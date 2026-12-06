@@ -1,0 +1,469 @@
+"""Arbitrage interne de Coloniser N, pas un moteur de partie complet."""
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass, replace
+from enum import Enum
+from types import MappingProxyType
+from typing import Callable, Optional
+
+
+class Action(str, Enum):
+    EMIGRATE = "emigrer_non_convertis"
+    VP_TO_VI = "transferer_vp_vers_vi"
+    MOVE = "deplacer"
+    FIRE = "tir_direct"
+    CONDITIONAL_FIRE = "tir_conditionnel"
+    ROBOT_ATTACK = "attaque_robots"
+    DROP_BOMB = "larguer_bombe"
+    GIFT_FLEET = "offrir_flotte"
+
+
+@dataclass(frozen=True)
+class Rule:
+    phase: str
+    historical: str
+    exclusive: bool = False
+    supported: bool = True
+
+
+CATALOGUE = MappingProxyType({
+    Action.EMIGRATE: Rule("5", "M_m E x N M_n"),
+    Action.VP_TO_VI: Rule("11", "M_m T x VP VI"),
+    Action.MOVE: Rule("14", "F_f MM n", exclusive=True),
+    Action.FIRE: Rule("14", "F_f * …", exclusive=True, supported=False),
+    Action.CONDITIONAL_FIRE: Rule("14", "F_f ? …", exclusive=True, supported=False),
+    Action.ROBOT_ATTACK: Rule("14", "F_f T x R", exclusive=True, supported=False),
+    Action.DROP_BOMB: Rule("14", "F_f L BOMBE", exclusive=True, supported=False),
+    Action.GIFT_FLEET: Rule("17", "F_f C : j", exclusive=True, supported=False),
+})
+
+
+@dataclass(frozen=True)
+class Profile:
+    rules: str = "classique-2002/1.0"
+    slice: str = "coloniser-n/1"
+    chose: bool = False
+    show_foreign_scores: bool = False
+    variants: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Order:
+    id: str
+    player: str  # Pseudonyme unique dans la partie pilote, pas un compte.
+    action: Action
+    subject: str
+    target: Optional[str] = None
+    amount: Optional[int] = None
+
+
+@dataclass(frozen=True)
+class Player:
+    id: str
+    role: str
+    ali: int
+    rad: int
+    dep: int
+    car: int
+    score: int = 0
+
+
+@dataclass(frozen=True)
+class World:
+    id: str
+    links: tuple[str, ...]
+    coordinates: tuple[int, int]
+    owner: Optional[str]
+    population: int
+    cap: int
+    industries: int
+    mp: int
+    mining_capacity: int
+    vp: int
+    vi: int = 0
+    active: Optional[int] = None  # Recalculé à la mise au point.
+    kind: str = "ordinaire"
+
+
+@dataclass(frozen=True)
+class Fleet:
+    id: str
+    owner: str
+    world: str
+    vc: int
+    vt: int
+    cargo_mp: int
+    peaceful: bool = True
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    game: str
+    turn: int
+    revision: str
+    profile: Profile
+    final_turn: int
+    players: tuple[Player, ...]
+    worlds: tuple[World, ...]
+    fleets: tuple[Fleet, ...]
+    # Le constructeur d'instantané de confiance doit déclarer tout état/effet
+    # hors DTO (trésors, populations converties, pillages, diplomatie, etc.).
+    other_mechanics: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class FrozenOrders:
+    game: str
+    turn: int
+    revision: str
+    orders: tuple[Order, ...]
+
+
+class InvalidTurn(ValueError):
+    """Entrée incohérente, sans résultat officiel."""
+
+    def __init__(self, reason: str, conflicts: tuple[tuple[str, ...], ...] = ()):
+        super().__init__(reason)
+        self.conflicts = conflicts
+
+
+class UnsupportedScenario(ValueError):
+    """Règle applicable au scénario mais hors tranche."""
+
+
+@dataclass(frozen=True)
+class PhaseFrame:
+    phase: str
+    worlds: tuple[World, ...]
+    fleets: tuple[Fleet, ...]
+
+
+@dataclass(frozen=True)
+class Outcome:
+    id: str
+    player: str
+    phase: str
+    applied: bool
+    reason: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class Event:
+    phase: str
+    kind: str
+    subject: str
+    player: Optional[str] = None
+    target: Optional[str] = None
+    amount: Optional[int] = None
+
+
+DrawKey = tuple[str, int, str, str, str, int]
+DrawSource = Callable[[DrawKey, int], int]
+
+
+@dataclass(frozen=True)
+class Draw:
+    key: DrawKey
+    bound: int  # Intervalle [0, bound).
+    value: int
+    version: str = "tirage-injecte/1"
+
+
+@dataclass(frozen=True)
+class Score:
+    player: str
+    total: int
+    motives: tuple[tuple[str, int], ...]
+
+    @property
+    def delta(self) -> int:
+        return sum(points for _, points in self.motives)
+
+
+@dataclass(frozen=True)
+class Resolution:
+    """Ne jamais servir directement cette structure à un joueur."""
+
+    game: str
+    turn: int
+    revision: str
+    profile: Profile
+    players: tuple[Player, ...]
+    phases: tuple[PhaseFrame, ...]
+    outcomes: tuple[Outcome, ...]
+    events: tuple[Event, ...]
+    draws: tuple[Draw, ...]
+    scores: tuple[Score, ...]
+
+    def phase(self, label: str) -> PhaseFrame:
+        return next(frame for frame in self.phases if frame.phase == label)
+
+    @property
+    def final(self) -> PhaseFrame:
+        return self.phase("mise_au_point")
+
+    def score(self, player: str) -> Score:
+        return next(score for score in self.scores if score.player == player)
+
+
+def _label(value):
+    return type(value) is str and bool(value.strip())
+
+
+def _natural(value):
+    return type(value) is int and value >= 0
+
+
+def order_shape(order: Order) -> bool:
+    if not isinstance(order, Order) or not isinstance(order.action, Action):
+        return False
+    if not all(_label(s) for s in (order.id, order.player, order.subject)):
+        return False
+    if order.action in (Action.EMIGRATE, Action.VP_TO_VI):
+        if not _natural(order.amount) or not order.amount:
+            return False
+        return _label(order.target) if order.action == Action.EMIGRATE else order.target is None
+    if order.action == Action.MOVE:
+        return _label(order.target) and order.amount is None
+    # Les autres actions ne sont reconnues que pour compter l'exclusivité.
+    return True
+
+
+def exclusive_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...], ...]:
+    by_fleet = defaultdict(list)
+    for order in orders:
+        if CATALOGUE[order.action].exclusive:
+            by_fleet[order.subject].append(order.id)
+    return tuple(sorted(tuple(sorted(ids)) for ids in by_fleet.values() if len(ids) > 1))
+
+
+def _index(records, kind):
+    if not isinstance(records, tuple) or any(not isinstance(record, kind) for record in records):
+        raise InvalidTurn(f"types_invalides:{kind.__name__}")
+    if any(not _label(record.id) for record in records):
+        raise InvalidTurn(f"identifiant_invalide:{kind.__name__}")
+    indexed = {record.id: record for record in sorted(records, key=lambda r: r.id)}
+    if len(indexed) != len(records):
+        raise InvalidTurn(f"identifiant_duplique:{kind.__name__}")
+    return indexed
+
+
+def _check_snapshot(state):
+    if not isinstance(state, Snapshot):
+        raise InvalidTurn("instantane_invalide")
+    if state.profile != Profile():
+        raise UnsupportedScenario("profil_ou_variante_hors_tranche")
+    if state.other_mechanics:
+        raise UnsupportedScenario("mecanismes_hors_tranche:" + ",".join(state.other_mechanics))
+    if not all(_label(v) for v in (state.game, state.revision)):
+        raise InvalidTurn("identite_instantane_invalide")
+    if not all(_natural(v) and v > 0 for v in (state.turn, state.final_turn)):
+        raise InvalidTurn("numero_de_tour_invalide")
+    if state.turn >= state.final_turn:
+        raise UnsupportedScenario("fin_de_partie")
+    players = _index(state.players, Player)
+    worlds = _index(state.worlds, World)
+    fleets = _index(state.fleets, Fleet)
+    if not players or not worlds:
+        raise InvalidTurn("instantane_vide")
+    for player in players.values():
+        if player.role not in ("empereur", "antiquaire"):
+            raise UnsupportedScenario("classe_hors_tranche")
+        if player.rad != 1 or player.ali not in (0, 1):
+            raise UnsupportedScenario("niveau_rad_ou_ali_hors_tranche")
+        if not all(_natural(v) for v in (player.rad, player.ali, player.dep, player.car)):
+            raise InvalidTurn("technologie_invalide")
+        if player.car < 1 or type(player.score) is not int:
+            raise InvalidTurn("joueur_invalide")
+    for world in worlds.values():
+        if world.kind != "ordinaire":
+            raise UnsupportedScenario("monde_special")
+        if world.owner is not None and world.owner not in players:
+            raise InvalidTurn("proprietaire_de_monde_inconnu")
+        quantities = (world.population, world.cap, world.industries, world.mp,
+                      world.mining_capacity, world.vp, world.vi)
+        if not all(_natural(v) for v in quantities):
+            raise InvalidTurn("quantite_de_monde_invalide")
+        if world.mining_capacity > 10:
+            raise InvalidTurn("capacite_miniere_invalide")
+        if world.population > world.cap:
+            raise UnsupportedScenario("surpopulation_initiale")
+        if world.owner is not None and world.population == 0:
+            raise InvalidTurn("monde_possede_sans_population")
+        if world.owner is not None and world.mining_capacity:
+            raise UnsupportedScenario("extraction_et_compteurs_monde_minier_deja_possede")
+        if (not isinstance(world.coordinates, tuple) or len(world.coordinates) != 2
+                or not all(_natural(v) for v in world.coordinates)):
+            raise InvalidTurn("coordonnees_invalides")
+        if (not isinstance(world.links, tuple) or not 1 <= len(world.links) <= 8
+                or any(not _label(link) for link in world.links)
+                or len(set(world.links)) != len(world.links)
+                or any(link == world.id or link not in worlds for link in world.links)):
+            raise InvalidTurn("liaison_invalide")
+    if any(world.id not in worlds[link].links for world in worlds.values() for link in world.links):
+        raise InvalidTurn("liaison_non_reciproque")
+    for fleet in fleets.values():
+        if fleet.world not in worlds:
+            raise InvalidTurn("position_de_flotte_inconnue")
+        if fleet.owner not in players or fleet.peaceful is not True:
+            raise UnsupportedScenario("flotte_neutre_ou_en_guerre")
+        if not all(_natural(v) for v in (fleet.vc, fleet.vt, fleet.cargo_mp)):
+            raise InvalidTurn("quantite_de_flotte_invalide")
+        if not (fleet.vc + fleet.vt):
+            raise UnsupportedScenario("capture_de_flotte_vide")
+        if fleet.cargo_mp > fleet.vc + fleet.vt * players[fleet.owner].car:
+            raise InvalidTurn("cargaison_hors_capacite")
+    return players, worlds, fleets
+
+
+def _check_orders(state, batch, players, worlds, fleets):
+    if not isinstance(batch, FrozenOrders) or (batch.game, batch.turn, batch.revision) != (
+        state.game, state.turn, state.revision
+    ):
+        raise InvalidTurn("lot_non_rattache_a_l_instantane")
+    if not isinstance(batch.orders, tuple) or not all(map(order_shape, batch.orders)):
+        raise InvalidTurn("ordre_mal_forme")
+    orders = tuple(sorted(batch.orders, key=lambda o: o.id))
+    if len({o.id for o in orders}) != len(orders):
+        raise InvalidTurn("identifiant_ordre_duplique")
+    conflicts = exclusive_conflicts(orders)
+    if conflicts:
+        raise InvalidTurn("ordres_exclusifs", conflicts)
+    if any(not CATALOGUE[o.action].supported for o in orders):
+        raise UnsupportedScenario("ordre_hors_tranche")
+    mp_budget = Counter()
+    for o in orders:
+        if o.player not in players:
+            raise InvalidTurn("joueur_d_ordre_inconnu")
+        if o.action == Action.EMIGRATE:
+            source = worlds.get(o.subject)
+            if source is None or source.owner != o.player or o.target not in source.links:
+                raise InvalidTurn("emigration_source_ou_liaison_invalide")
+            mp_budget[o.subject] += o.amount
+        elif o.action == Action.VP_TO_VI:
+            if o.subject not in worlds:
+                raise InvalidTurn("monde_de_transfert_inconnu")
+        else:
+            fleet = fleets.get(o.subject)
+            if fleet is None or fleet.owner != o.player:
+                raise InvalidTurn("flotte_non_possedee")
+            if o.target not in worlds[fleet.world].links:
+                raise UnsupportedScenario("deplacement_hors_saut_direct")
+            if players[o.player].dep < 1:
+                raise InvalidTurn("dep_insuffisant")
+    for subject, required in mp_budget.items():
+        w = worlds[subject]
+        if required > min(w.industries, w.population, w.mp):
+            raise InvalidTurn("budget_d_emigration_insuffisant")
+    return orders, mp_budget
+
+
+def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
+    """Résout uniquement le profil pilote. Aucun résultat partiel en cas de refus."""
+    players, worlds, fleets = _check_snapshot(state)
+    orders, expenses = _check_orders(state, batch, players, worlds, fleets)
+    phases, events, outcomes, draws = [], [], [], []
+
+    def frame(label):
+        phases.append(PhaseFrame(label, tuple(worlds.values()), tuple(fleets.values())))
+
+    def outcome(order, reason=None):
+        outcomes.append(Outcome(order.id, order.player, CATALOGUE[order.action].phase,
+                                reason is None, reason))
+
+    # Poids 5 : réserver tous les départs puis agréger les apports par joueur.
+    incoming = defaultdict(Counter)
+    for o in orders:
+        if o.action == Action.EMIGRATE:
+            incoming[o.target][o.player] += o.amount
+            events.append(Event("5", "emigration", o.subject, o.player, o.target, o.amount))
+            outcome(o)
+    for subject, cost in expenses.items():
+        w = worlds[subject]
+        worlds[subject] = replace(w, population=w.population - cost, mp=w.mp - cost)
+    captured = set()
+    for target, by_player in sorted(incoming.items()):
+        w = worlds[target]
+        population = w.population + sum(by_player.values())
+        if population > w.cap:
+            raise UnsupportedScenario("surpopulation_a_l_arrivee")
+        largest = max(by_player.values())
+        leaders = [p for p, n in by_player.items() if n == largest]
+        owner = w.owner
+        if owner is None and len(leaders) == 1:
+            owner = leaders[0]
+            captured.add(w.id)
+            events.append(Event("5", "capture_emigration", w.id, owner))
+        worlds[target] = replace(w, owner=owner, population=population)
+    if any(w.owner is not None and w.population == 0 for w in worlds.values()):
+        raise UnsupportedScenario("monde_vide_apres_emigration")
+    frame("5")
+
+    # Poids 11 : prendre la possession et les VP en début de phase, puis appliquer.
+    transfers = Counter()
+    for o in orders:
+        if o.action != Action.VP_TO_VI:
+            continue
+        w = worlds[o.subject]
+        if w.owner != o.player:
+            outcome(o, "possession_requise")
+        elif w.vp < o.amount:
+            outcome(o, "vp_insuffisants")
+        else:
+            transfers[w.id] += o.amount
+            outcome(o)
+            events.append(Event("11", "transfert_vp_vi", w.id, o.player, amount=o.amount))
+    for ident, amount in transfers.items():
+        w = worlds[ident]
+        if amount > w.vp:
+            raise UnsupportedScenario("conflit_de_ressource_transfert")
+        worlds[ident] = replace(w, vp=w.vp - amount, vi=w.vi + amount)
+    frame("11")
+
+    # Poids 14 puis capture : aucun monde traversé, aucune flotte vide/en guerre.
+    for o in orders:
+        if o.action == Action.MOVE:
+            f = fleets[o.subject]
+            fleets[f.id] = replace(f, world=o.target)
+            outcome(o)
+            events.append(Event("14", "deplacement", f.id, o.player, o.target))
+    frame("14")
+    frame("capture")
+
+    # R02 III.1.5–6 : ni croissance ni MP à la capture, ni MP au neutre.
+    # Le garde-fou exclut les colonies déjà possédées à capacité minière positive.
+    for w in worlds.values():
+        population = w.population
+        if w.id not in captured and population < w.cap:
+            whole, remainder = divmod(population, 10)
+            if remainder and population + whole < w.cap:
+                key = (state.game, state.turn, "mise_au_point", "croissance", w.id, 0)
+                try:
+                    value = source(key, 10)
+                except LookupError as exc:
+                    raise InvalidTurn(f"tirage_manquant:{key}") from exc
+                if type(value) is not int or not 0 <= value < 10:
+                    raise InvalidTurn(f"tirage_hors_borne:{key}")
+                draws.append(Draw(key, 10, value))
+                whole += value < remainder
+            population = min(w.cap, population + whole)
+        if population > w.population:
+            events.append(Event("mise_au_point", "croissance", w.id, amount=population - w.population))
+        worlds[w.id] = replace(w, population=population, active=min(w.industries, w.mp, population))
+    frame("mise_au_point")
+
+    scores = []
+    for p in players.values():
+        owned = [w for w in worlds.values() if w.owner == p.id]
+        motives = ()  # Aucun trésor ni destruction pour l'antiquaire du pilote.
+        if p.role == "empereur":
+            motives = (
+                ("populations", sum(w.population for w in owned) // 10),
+                ("industries", sum(w.industries for w in owned)),
+                ("industries_actives", sum(w.active for w in owned)),
+                ("capacite_miniere", sum(w.mining_capacity for w in owned)),
+            )
+        scores.append(Score(p.id, p.score + sum(points for _, points in motives), motives))
+    return Resolution(state.game, state.turn, state.revision, state.profile,
+                      tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
+                      tuple(draws), tuple(scores))
