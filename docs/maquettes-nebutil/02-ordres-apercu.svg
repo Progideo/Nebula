@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="870" viewBox="0 0 1440 870" role="img"><title>Ordres du tour 05 · aperçu</title><desc>Le brouillon et son aperçu restent distincts du reçu et de la carte officielle du tour 04.</desc>
+<defs><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#21364b" stroke-width="0.7" opacity="0.62"/></pattern></defs>
+<rect x="0" y="0" width="1440" height="870" rx="0" fill="#07111d" stroke="none" stroke-width="1"/>
+<rect x="26" y="20" width="1388" height="64" rx="12" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<circle cx="53" cy="52" r="9" fill="#07111d" stroke="#73eee5" stroke-width="2"/>
+<circle cx="53" cy="52" r="3" fill="#73eee5" stroke="none" stroke-width="1"/>
+<text x="72" y="60" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="2">NEBUTIL</text>
+<text x="190" y="58" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.5">NÉBULA  /  PILOTE PRIVÉ</text>
+<rect x="1190" y="38" width="200" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="1290.0" y="56" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">JOUEUR  ·  ASTER</text>
+<text x="511.5" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Rapport</text>
+<text x="603.0" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Carte</text>
+<rect x="649" y="34" width="82" height="36" rx="8" fill="#132d3e" stroke="#263b50" stroke-width="1"/>
+<text x="690.0" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">Ordres</text>
+<text x="798.0" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Diplomatie</text>
+<text x="34" y="118" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="1.7">02   /   PARCOURS JOUEUR</text>
+<text x="34" y="159" font-family="Helvetica, Arial, sans-serif" font-size="36" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Ordres du tour 05 · aperçu</text>
+<text x="35" y="188" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Le brouillon et son aperçu restent distincts du reçu et de la carte officielle du tour 04.</text>
+<rect x="1110" y="132" width="295" height="27" rx="7" fill="#3b2c25" stroke="none" stroke-width="1"/>
+<text x="1257.5" y="150" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#ffcf83" letter-spacing="0">TOUR 05  ·  14 AVR. 20:00 UTC</text>
+<line x1="34" y1="833" x2="1406" y2="833" stroke="#263b50" stroke-width="1"/>
+<text x="34" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">NÉBULA · NEBUTIL WEB</text>
+<text x="1406" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="end" fill="#7e99b0" letter-spacing="1.2">MAQUETTE DE VALIDATION · DONNÉES FICTIVES</text>
+<rect x="34" y="211" width="731" height="467" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
+<text x="54" y="245" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Brouillon 03</text>
+<rect x="539" y="230" width="202" height="27" rx="7" fill="#3b2c25" stroke="none" stroke-width="1"/>
+<text x="640.0" y="248" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#ffcf83" letter-spacing="0">NON DÉPOSÉ</text>
+<text x="55" y="275" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Contexte transmis depuis la carte · A0 → X</text>
+<rect x="54" y="296" width="690" height="64" rx="10" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="70" y="332" font-family="Menlo, monospace" font-size="15" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="0">01</text>
+<text x="115" y="321" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Émigrer de A0 vers X</text>
+<text x="115" y="342" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Population · 5 unités</text>
+<rect x="591" y="314" width="137" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="659.5" y="332" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">RECEVABLE</text>
+<rect x="54" y="375" width="690" height="64" rx="10" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="70" y="411" font-family="Menlo, monospace" font-size="15" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="0">02</text>
+<text x="115" y="400" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Convertir une protection sur X</text>
+<text x="115" y="421" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Conversion VP → VI · 1 unité</text>
+<rect x="591" y="393" width="137" height="27" rx="7" fill="#3b2c25" stroke="none" stroke-width="1"/>
+<text x="659.5" y="411" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#ffcf83" letter-spacing="0">CONDITION</text>
+<rect x="54" y="454" width="690" height="64" rx="10" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="70" y="490" font-family="Menlo, monospace" font-size="15" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="0">03</text>
+<text x="115" y="479" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Déplacer FA de N vers A0</text>
+<text x="115" y="500" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Trajet direct · 1 saut</text>
+<rect x="591" y="472" width="137" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="659.5" y="490" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">RECEVABLE</text>
+<rect x="54" y="542" width="158" height="35" rx="8" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="133.0" y="565" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#edf5fb" letter-spacing="0">Ajouter un ordre</text>
+<rect x="225" y="542" width="173" height="35" rx="8" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="311.5" y="565" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#edf5fb" letter-spacing="0">Vérifier les ordres</text>
+<rect x="411" y="542" width="166" height="35" rx="8" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="494.0" y="565" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#edf5fb" letter-spacing="0">Voir l’aperçu</text>
+<rect x="589" y="542" width="155" height="35" rx="8" fill="#73eee5" stroke="#73eee5" stroke-width="1"/>
+<text x="666.5" y="565" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#07111d" letter-spacing="0">Déposer</text>
+<line x1="54" y1="600" x2="742" y2="600" stroke="#263b50" stroke-width="1"/>
+<text x="54" y="621" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">ÉDITER L’ORDRE 01 · CHAMPS STRUCTURÉS</text>
+<rect x="54" y="631" width="183" height="35" rx="8" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="145.5" y="654" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#edf5fb" letter-spacing="0">Action · Émigrer ▾</text>
+<rect x="246" y="631" width="171" height="35" rx="8" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="331.5" y="654" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#edf5fb" letter-spacing="0">Origine · A0 ▾</text>
+<rect x="426" y="631" width="156" height="35" rx="8" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="504.0" y="654" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#edf5fb" letter-spacing="0">Cible · X ▾</text>
+<rect x="591" y="631" width="153" height="35" rx="8" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="667.5" y="654" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#edf5fb" letter-spacing="0">Population · 5</text>
+<rect x="781" y="211" width="625" height="467" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
+<text x="801" y="245" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Aperçu · non officiel</text>
+<rect x="1117" y="228" width="266" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="1250.0" y="246" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">BROUILLON 03 · RAPPORT 04</text>
+<text x="801" y="291" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">DÉDUCTIBLE SUR VOTRE CARTE</text>
+<text x="801" y="320" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Le trajet N → A0 est connu.</text>
+<text x="801" y="349" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Les ressources visibles permettent la tentative.</text>
+<line x1="801" y1="375" x2="1386" y2="375" stroke="#263b50" stroke-width="1"/>
+<text x="801" y="407" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#ffcf83" letter-spacing="1.2">SOUS CONDITION · PHASE 11</text>
+<text x="801" y="435" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">La conversion sur X ne peut réussir que si X vous</text>
+<text x="801" y="464" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">appartient à cette phase et possède au moins un VP.</text>
+<line x1="801" y1="513" x2="1386" y2="513" stroke="#263b50" stroke-width="1"/>
+<text x="801" y="545" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">NON SIMULÉ</text>
+<text x="801" y="575" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">La capture, les ordres adverses, les rencontres et</text>
+<text x="801" y="604" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">les tirages officiels ne sont pas prédits.</text>
+<text x="801" y="638" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#ffcf83" letter-spacing="0">Changer le brouillon rend cet aperçu périmé.</text>
+<rect x="34" y="695" width="1372" height="55" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="49" y="718" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#ffaaa1" letter-spacing="0.65">CONFLIT CERTAIN</text>
+<text x="49" y="738" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Deux mouvements pour FA → chaque ordre est signalé. Le bouton Déposer est désactivé pour cette révision.</text>
+<rect x="34" y="760" width="1372" height="55" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="49" y="783" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0.65">APERÇU PÉRIMÉ</text>
+<text x="49" y="803" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Après une modification, indiquer le brouillon courant et demander de recalculer l’aperçu, sans toucher au reçu déjà acquis.</text>
+</svg>

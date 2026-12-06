@@ -1,0 +1,69 @@
+# Lot 9 — Maquettes Nebutil web
+
+**Proposition à valider.** Ces planches statiques utilisent des exemples fictifs.
+Elles décrivent des parcours et leurs états, sans créer d'interface applicative
+ni déclencher d'action. Les écrans ne seront développés qu'après validation
+explicite des maquettes.
+
+## Parcours joueur
+
+Aster ouvre son rapport officiel du tour 04. En sélectionnant la capture de N,
+il retrouve le monde sur la carte et peut préparer un ordre sans ressaisir son
+identifiant. Il peut choisir un autre objet, comme A0 vers X, pour compléter son
+brouillon du tour 05. Il vérifie les diagnostics, consulte un aperçu non
+officiel et dépose ses ordres avant l'échéance. Le reçu privé de la dernière
+révision acceptée reste visible même si la tentative suivante est refusée.
+
+1. [Rapport et carte](maquettes-nebutil/01-rapport-carte.svg) — rapport, sélection synchronisée, fiches et comparaison avec le point de vue de Boréal.
+
+   ![Rapport officiel, carte des renseignements et fiche du monde N](maquettes-nebutil/01-rapport-carte.svg)
+
+2. [Saisie et aperçu](maquettes-nebutil/02-ordres-apercu.svg) — choix d'actions et de cibles, avertissement conditionnel et exemple d'erreur bloquante.
+
+   ![Brouillon avec formulaire structuré et aperçu explicitement non officiel](maquettes-nebutil/02-ordres-apercu.svg)
+
+3. [Dépôt et reçu](maquettes-nebutil/03-depot-recu.svg) — reçu valide malgré une révision refusée, dépôt à zéro ordre, absence de reçu et fermeture stricte à l'échéance.
+
+   ![Dernier reçu accepté et autres états possibles d'un dépôt](maquettes-nebutil/03-depot-recu.svg)
+
+4. [Diplomatie](maquettes-nebutil/04-diplomatie.svg) — l'échange avec Boréal s'ouvre depuis la rencontre officielle publiée au tour 04. L'exemple collectif illustre un refus générique, pas l'identité d'un tiers. Une conversation n'est pas un ordre.
+
+   ![Correspondants rencontrés, conversation fictive et refus collectif générique](maquettes-nebutil/04-diplomatie.svg)
+
+## Parcours arbitre
+
+L'arbitre désigné ouvre le suivi du tour 05. Après l'échéance, il voit le lot
+gelé en lecture seule, dont le dépôt vide de Boréal et l'ONR de Cygnus. Son
+autorisation vise **ce lot exact**, pas un tour générique. Si la résolution
+aboutit mais que la publication échoue, les joueurs continuent de voir le
+rapport 04. La reprise technique réutilise le résultat déjà enregistré sans
+nouvelle approbation. Les avis éventuels restent une étape distincte, non
+implémentée. En automatique avec l'option ONR et une absence, seul un
+administrateur habilité donne l'accord. Ce n'est pas un deuxième accord dans
+le mode arbitré.
+
+5. [Suivi du tour](maquettes-nebutil/05-suivi-arbitre.svg) — échéance, gel, accord, résolution privée, publication et reprise du bon point.
+
+   ![Suivi privé avec état du tour, ONR, lot gelé et accord de l'arbitre désigné](maquettes-nebutil/05-suivi-arbitre.svg)
+
+## Renseignements à respecter au développement
+
+| Vue | Disponible au rôle concerné | Ancien, inconnu ou non accessible |
+| --- | --- | --- |
+| Rapport, carte, recherche et fiches joueur | Sa projection du dernier tour publié, ses événements et son score, coordonnées selon RAD, flottes selon ALI | Une archive ne s'actualise pas. Un voisin signalé est placé schématiquement. Un champ inconnu n'est pas égal à zéro. N a des coordonnées pour Aster, mais pas pour Boréal dans l'exemple. Le reste du graphe est masqué. |
+| Saisie et aperçu joueur | Ordres propres, champs structurés, connaissances publiées, recevabilité connue et conditions | Aucun résultat officiel, tirage, rencontre anticipée ou ordre adverse. Modifier le brouillon rend l'aperçu périmé. |
+| Dépôt joueur | Son reçu (tour, révision, heure serveur et nombre d'ordres) | Aucune révision des autres joueurs, liste d'ONR ou référence du lot gelé. |
+| Diplomatie joueur | Conversations autorisées à partir de rencontres officielles publiées | Ni annuaire des joueurs inconnus, ni identité civile, ni explication qui identifie un membre bloquant. Un ancien message ne rafraîchit pas un renseignement. |
+| Suivi arbitre | Présence du dépôt, révision retenue, ONR, lot et journal d'arbitrage privés | Pas d'édition du lot et pas de lecture des conversations privées. Les éventuels avis ne rouvrent ni la résolution ni la publication. |
+
+## Périmètre soumis à validation
+
+- Conserver le rapport et la carte synchronisés avec la fiche d'objet et le contexte de saisie, sans promettre l'import ou l'export historique.
+- Garder la frontière entre aperçu, dépôt, résultat officiel et publication.
+- Valider la présentation séparée des parcours, de la diplomatie et de l'autorisation de lot. Les exemples ne prouvent pas les droits côté serveur. Le lot de développement les testera séparément.
+
+## Sources
+
+- [Référence 2002 approuvée, §§ 5–6](reference-jeu-2002.md#5-visibilité-et-parcours-joueur) et [décisions NBL-D02 et D04](decisions.md).
+- [Conception approuvée du lot 3](https://chatgpt.com/library?file_id=libfile_fde3_f-989f77370090819197a7b2490647cbca_72ea1bff1f588191993ad969985db4cb&account_id=personal), [scénario pilote approuvé du lot 4](https://chatgpt.com/library?file_id=libfile_fde3_f-635ee339e8a881919e92eb0513094d9c_72ea1bff1f588191993ad969985db4cb&account_id=personal) et cas V06, V07, V09.
+- [Clôture et ONR](cloture-onr.md), [reprise durable](reprise-durable.md), procédures [Nebutil web](../.agents/skills/nebula-nebutil-web/SKILL.md), [visibilité](../.agents/skills/nebula-visibilite/SKILL.md) et [exploitation](../.agents/skills/nebula-exploitation/SKILL.md).

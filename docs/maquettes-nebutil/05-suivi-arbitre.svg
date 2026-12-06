@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="870" viewBox="0 0 1440 870" role="img"><title>Suivi du tour 05 · autoriser le lot gelé</title><desc>En mode arbitré, l’arbitre désigné donne un accord lié à ce lot. Il ne peut pas modifier les dépôts.</desc>
+<defs><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#21364b" stroke-width="0.7" opacity="0.62"/></pattern></defs>
+<rect x="0" y="0" width="1440" height="870" rx="0" fill="#07111d" stroke="none" stroke-width="1"/>
+<rect x="26" y="20" width="1388" height="64" rx="12" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<circle cx="53" cy="52" r="9" fill="#07111d" stroke="#73eee5" stroke-width="2"/>
+<circle cx="53" cy="52" r="3" fill="#73eee5" stroke="none" stroke-width="1"/>
+<text x="72" y="60" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="2">NEBUTIL</text>
+<text x="190" y="58" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.5">NÉBULA  /  PILOTE PRIVÉ</text>
+<rect x="1190" y="38" width="200" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="1290.0" y="56" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">ARBITRE  ·  PRIVÉ</text>
+<rect x="466" y="34" width="145" height="36" rx="8" fill="#132d3e" stroke="#263b50" stroke-width="1"/>
+<text x="538.5" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">Suivi du tour</text>
+<text x="664.5" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Journal</text>
+<text x="34" y="118" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="1.7">05   /   PARCOURS ARBITRE</text>
+<text x="34" y="159" font-family="Helvetica, Arial, sans-serif" font-size="36" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Suivi du tour 05 · autoriser le lot gelé</text>
+<text x="35" y="188" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">En mode arbitré, l’arbitre désigné donne un accord lié à ce lot. Il ne peut pas modifier les dépôts.</text>
+<rect x="1110" y="132" width="295" height="27" rx="7" fill="#3b2c25" stroke="none" stroke-width="1"/>
+<text x="1257.5" y="150" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#ffcf83" letter-spacing="0">MODE ARBITRÉ · PILOTE</text>
+<line x1="34" y1="833" x2="1406" y2="833" stroke="#263b50" stroke-width="1"/>
+<text x="34" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">NÉBULA · NEBUTIL WEB</text>
+<text x="1406" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="end" fill="#7e99b0" letter-spacing="1.2">MAQUETTE DE VALIDATION · DONNÉES FICTIVES</text>
+<rect x="34" y="211" width="1372" height="87" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
+<text x="55" y="249" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#a6bacd" letter-spacing="0">01  DÉPÔTS</text>
+<text x="55" y="273" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Échéance 20:00 UTC</text>
+<text x="320" y="249" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#a6bacd" letter-spacing="0">02  GEL</text>
+<text x="320" y="273" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Scellé à 20:00 UTC</text>
+<rect x="579" y="223" width="247" height="60" rx="8" fill="#163544" stroke="#54868c" stroke-width="1"/>
+<text x="586" y="249" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0">03  AUTORISATION</text>
+<text x="586" y="273" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Attente arbitre</text>
+<text x="852" y="249" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#a6bacd" letter-spacing="0">04  RÉSOLUTION</text>
+<text x="852" y="273" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Pas de résultat</text>
+<text x="1118" y="249" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#a6bacd" letter-spacing="0">05  PUBLICATION</text>
+<text x="1118" y="273" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Rapport T04 visible</text>
+<rect x="34" y="315" width="719" height="355" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
+<text x="54" y="349" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Lot du tour 05 · lecture seule</text>
+<text x="54" y="377" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">JOUEUR</text>
+<text x="349" y="377" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">DERNIER DÉPÔT À TEMPS</text>
+<text x="606" y="377" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">STATUT</text>
+<line x1="54" y1="436" x2="732" y2="436" stroke="#263b50" stroke-width="1"/>
+<text x="54" y="422" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Aster</text>
+<text x="349" y="422" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Rév. 02 · 3 ordres</text>
+<text x="606" y="422" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0">ACCEPTÉ</text>
+<line x1="54" y1="485" x2="732" y2="485" stroke="#263b50" stroke-width="1"/>
+<text x="54" y="471" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Boréal</text>
+<text x="349" y="471" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Rév. 01 · 0 ordre</text>
+<text x="606" y="471" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0">VIDE EXPLICITE</text>
+<line x1="54" y1="534" x2="732" y2="534" stroke="#263b50" stroke-width="1"/>
+<text x="54" y="520" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Cygnus</text>
+<text x="349" y="520" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Aucun dépôt</text>
+<text x="606" y="520" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#ffcf83" letter-spacing="0">ONR</text>
+<text x="54" y="581" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Aucun ordre de substitution · automatismes moteur maintenus.</text>
+<text x="54" y="630" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#7e99b0" letter-spacing="0">Cette liste n’est jamais visible dans le parcours joueur.</text>
+<rect x="770" y="315" width="636" height="355" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
+<text x="790" y="349" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Autorisation du lot</text>
+<rect x="790" y="370" width="286" height="27" rx="7" fill="#3b2c25" stroke="none" stroke-width="1"/>
+<text x="933.0" y="388" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#ffcf83" letter-spacing="0">ARBITRE DÉSIGNÉ REQUIS</text>
+<text x="790" y="429" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Partie / Tour / Instantané</text>
+<text x="1385" y="429" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#edf5fb" letter-spacing="0">Pilote / 05 / R05</text>
+<line x1="790" y1="442" x2="1385" y2="442" stroke="#263b50" stroke-width="1"/>
+<text x="790" y="468" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Empreinte du gel</text>
+<text x="1385" y="468" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#edf5fb" letter-spacing="0">8fd21bc3…a40c</text>
+<line x1="790" y1="481" x2="1385" y2="481" stroke="#263b50" stroke-width="1"/>
+<text x="790" y="509" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Motif de la décision · journal privé</text>
+<rect x="790" y="519" width="595" height="37" rx="7" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="803" y="543" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Lot contrôlé, absence constatée.</text>
+<rect x="790" y="577" width="278" height="35" rx="8" fill="#73eee5" stroke="#73eee5" stroke-width="1"/>
+<text x="929.0" y="600" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#07111d" letter-spacing="0">Autoriser ce lot exact</text>
+<text x="790" y="626" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Accord répété sans effet. Un autre rôle ou lot est refusé.</text>
+<text x="790" y="651" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#7e99b0" letter-spacing="0">Avis après publication · étape séparée non câblée.</text>
+<rect x="34" y="685" width="1372" height="55" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="49" y="708" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0.65">SI LA PUBLICATION ÉCHOUE</text>
+<text x="49" y="728" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">« Résolu · non publié ». Rapport 04 encore visible. La reprise technique publie le résultat existant, sans nouvel accord ni recalcul.</text>
+<rect x="34" y="750" width="1372" height="55" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="49" y="773" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0.65">MODE AUTOMATIQUE</text>
+<text x="49" y="793" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Pas d’approbation par défaut. Avec l’option ONR et au moins une absence, seule l’autorisation d’un administrateur habilité est attendue.</text>
+</svg>

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="870" viewBox="0 0 1440 870" role="img"><title>Dépôt · garder le reçu de référence</title><desc>Une tentative refusée ou un brouillon modifié n’efface jamais le dernier dépôt accepté à temps.</desc>
+<defs><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#21364b" stroke-width="0.7" opacity="0.62"/></pattern></defs>
+<rect x="0" y="0" width="1440" height="870" rx="0" fill="#07111d" stroke="none" stroke-width="1"/>
+<rect x="26" y="20" width="1388" height="64" rx="12" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<circle cx="53" cy="52" r="9" fill="#07111d" stroke="#73eee5" stroke-width="2"/>
+<circle cx="53" cy="52" r="3" fill="#73eee5" stroke="none" stroke-width="1"/>
+<text x="72" y="60" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="2">NEBUTIL</text>
+<text x="190" y="58" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.5">NÉBULA  /  PILOTE PRIVÉ</text>
+<rect x="1190" y="38" width="200" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="1290.0" y="56" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">JOUEUR  ·  ASTER</text>
+<text x="511.5" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Rapport</text>
+<text x="603.0" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Carte</text>
+<rect x="649" y="34" width="82" height="36" rx="8" fill="#132d3e" stroke="#263b50" stroke-width="1"/>
+<text x="690.0" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">Ordres</text>
+<text x="798.0" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Diplomatie</text>
+<text x="34" y="118" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="1.7">03   /   PARCOURS JOUEUR</text>
+<text x="34" y="159" font-family="Helvetica, Arial, sans-serif" font-size="36" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Dépôt · garder le reçu de référence</text>
+<text x="35" y="188" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Une tentative refusée ou un brouillon modifié n’efface jamais le dernier dépôt accepté à temps.</text>
+<rect x="1110" y="132" width="295" height="27" rx="7" fill="#3b2c25" stroke="none" stroke-width="1"/>
+<text x="1257.5" y="150" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#ffcf83" letter-spacing="0">TOUR 05  ·  14 AVR. 20:00 UTC</text>
+<line x1="34" y1="833" x2="1406" y2="833" stroke="#263b50" stroke-width="1"/>
+<text x="34" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">NÉBULA · NEBUTIL WEB</text>
+<text x="1406" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="end" fill="#7e99b0" letter-spacing="1.2">MAQUETTE DE VALIDATION · DONNÉES FICTIVES</text>
+<rect x="34" y="211" width="733" height="458" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
+<text x="54" y="245" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Dernier dépôt accepté</text>
+<rect x="548" y="227" width="197" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="646.5" y="245" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">REÇU PRIVÉ · T05</text>
+<text x="56" y="308" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Révision acceptée</text>
+<text x="743" y="308" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#edf5fb" letter-spacing="0">02</text>
+<line x1="56" y1="321" x2="743" y2="321" stroke="#263b50" stroke-width="1"/>
+<text x="56" y="356" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Enregistrement serveur</text>
+<text x="743" y="356" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#edf5fb" letter-spacing="0">14 avril · 19:42:17 UTC</text>
+<line x1="56" y1="369" x2="743" y2="369" stroke="#263b50" stroke-width="1"/>
+<text x="56" y="404" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Nombre d’ordres</text>
+<text x="743" y="404" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#edf5fb" letter-spacing="0">3</text>
+<line x1="56" y1="417" x2="743" y2="417" stroke="#263b50" stroke-width="1"/>
+<text x="56" y="452" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Donnée conservée</text>
+<text x="743" y="452" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#73eee5" letter-spacing="0">Ce reçu est la référence</text>
+<line x1="56" y1="465" x2="743" y2="465" stroke="#263b50" stroke-width="1"/>
+<text x="56" y="506" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Ce reçu confirme un dépôt, pas la réussite des ordres.</text>
+<rect x="56" y="532" width="687" height="105" rx="9" fill="#39292c" stroke="#725256" stroke-width="1"/>
+<text x="72" y="559" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#ffaaa1" letter-spacing="1.2">DERNIÈRE TENTATIVE · REFUSÉE</text>
+<text x="72" y="586" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Deux mouvements exclusifs sont signalés sur FA.</text>
+<text x="72" y="611" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Le reçu de la révision 02 reste valable.</text>
+<rect x="782" y="211" width="624" height="458" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
+<text x="802" y="245" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Autres états du même panneau</text>
+<rect x="802" y="275" width="583" height="100" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="817" y="300" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="1.2">DÉPÔT VIDE EXPLICITE</text>
+<text x="817" y="328" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Confirmer « Déposer 0 ordre ».</text>
+<text x="817" y="350" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Un reçu à zéro ordre est émis ; ce n’est pas un ONR.</text>
+<rect x="802" y="389" width="583" height="100" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="817" y="414" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#ffcf83" letter-spacing="1.2">PAS DE DÉPÔT ACCEPTÉ</text>
+<text x="817" y="442" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Aucun reçu pour ce tour.</text>
+<text x="817" y="464" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Un brouillon ou un aperçu n’est pas un dépôt.</text>
+<rect x="802" y="503" width="583" height="100" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="817" y="528" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#ffaaa1" letter-spacing="1.2">ÉCHÉANCE ATTEINTE</text>
+<text x="817" y="556" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Nouveau dépôt refusé à 20:00 UTC ou après.</text>
+<text x="817" y="578" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Le reçu éventuellement acquis reste consultable.</text>
+<rect x="34" y="685" width="1372" height="55" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="49" y="708" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0.65">VUE JOUEUR UNIQUEMENT</text>
+<text x="49" y="728" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">L’écran ne présente ni l’état de dépôt des autres joueurs, ni la liste ONR, ni l’identité du lot gelé.</text>
+<rect x="34" y="749" width="1372" height="55" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="49" y="772" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0.65">VUE APRÈS CLÔTURE</text>
+<text x="49" y="792" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Afficher « dépôts clos » et conserver le reçu. Nulle possibilité d’ajout individuel, même si la clôture technique a pris du retard.</text>
+</svg>

@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="870" viewBox="0 0 1440 870" role="img"><title>Rapport du tour 04 · carte connue</title><desc>Un événement sélectionne le monde sur la carte et ouvre sa fiche, sans changer de rapport.</desc>
+<defs><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#21364b" stroke-width="0.7" opacity="0.62"/></pattern></defs>
+<rect x="0" y="0" width="1440" height="870" rx="0" fill="#07111d" stroke="none" stroke-width="1"/>
+<rect x="26" y="20" width="1388" height="64" rx="12" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<circle cx="53" cy="52" r="9" fill="#07111d" stroke="#73eee5" stroke-width="2"/>
+<circle cx="53" cy="52" r="3" fill="#73eee5" stroke="none" stroke-width="1"/>
+<text x="72" y="60" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="2">NEBUTIL</text>
+<text x="190" y="58" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.5">NÉBULA  /  PILOTE PRIVÉ</text>
+<rect x="1190" y="38" width="200" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="1290.0" y="56" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">JOUEUR  ·  ASTER</text>
+<rect x="466" y="34" width="91" height="36" rx="8" fill="#132d3e" stroke="#263b50" stroke-width="1"/>
+<text x="511.5" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">Rapport</text>
+<text x="603.0" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Carte</text>
+<text x="690.0" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Ordres</text>
+<text x="798.0" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Diplomatie</text>
+<text x="34" y="118" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="1.7">01   /   PARCOURS JOUEUR</text>
+<text x="34" y="159" font-family="Helvetica, Arial, sans-serif" font-size="36" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Rapport du tour 04 · carte connue</text>
+<text x="35" y="188" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Un événement sélectionne le monde sur la carte et ouvre sa fiche, sans changer de rapport.</text>
+<rect x="1110" y="132" width="295" height="27" rx="7" fill="#3b2c25" stroke="none" stroke-width="1"/>
+<text x="1257.5" y="150" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#ffcf83" letter-spacing="0">TOUR 05  ·  14 AVR. 20:00 UTC</text>
+<line x1="34" y1="833" x2="1406" y2="833" stroke="#263b50" stroke-width="1"/>
+<text x="34" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">NÉBULA · NEBUTIL WEB</text>
+<text x="1406" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="end" fill="#7e99b0" letter-spacing="1.2">MAQUETTE DE VALIDATION · DONNÉES FICTIVES</text>
+<rect x="34" y="211" width="318" height="559" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
+<text x="54" y="245" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Compte rendu</text>
+<rect x="54" y="260" width="126" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="117.0" y="278" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">OFFICIEL · T04</text>
+<rect x="187" y="256" width="146" height="35" rx="8" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="260.0" y="279" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#edf5fb" letter-spacing="0">Historique ▾</text>
+<rect x="54" y="307" width="278" height="80" rx="9" fill="#13303d" stroke="#42868b" stroke-width="1"/>
+<text x="69" y="331" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="1.2">CAPTURE   /   PHASE 05</text>
+<text x="69" y="357" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">N passe sous votre contrôle</text>
+<text x="69" y="377" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Sélection actuelle sur la carte →</text>
+<text x="55" y="428" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Conversion à N</text>
+<text x="55" y="450" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">1 protection VP convertie en VI</text>
+<line x1="54" y1="465" x2="332" y2="465" stroke="#263b50" stroke-width="1"/>
+<text x="55" y="494" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Déplacement de FA</text>
+<text x="55" y="516" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Flotte arrivée à N</text>
+<line x1="54" y1="531" x2="332" y2="531" stroke="#263b50" stroke-width="1"/>
+<text x="55" y="560" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Rencontre publiée</text>
+<text x="55" y="582" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Boréal · échange désormais ouvert</text>
+<line x1="54" y1="597" x2="332" y2="597" stroke="#263b50" stroke-width="1"/>
+<text x="55" y="646" font-family="Helvetica, Arial, sans-serif" font-size="34" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0">+15</text>
+<text x="134" y="643" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Score propre du tour</text>
+<text x="134" y="665" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0">Voir le détail →</text>
+<text x="54" y="694" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#7e99b0" letter-spacing="0">Archive T03 · A0, population observée 23</text>
+<rect x="54" y="715" width="278" height="35" rx="8" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="193.0" y="738" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#edf5fb" letter-spacing="0">Voir l’observation précédente</text>
+<rect x="364" y="211" width="702" height="559" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
+<text x="384" y="245" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Carte des renseignements</text>
+<rect x="827" y="228" width="218" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="936.0" y="246" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">GRAPHE CONNU · 1 SAUT</text>
+<rect x="385" y="274" width="660" height="395" rx="10" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<rect x="392" y="281" width="646" height="381" rx="0" fill="url(#grid)" stroke="none" stroke-width="1"/>
+<line x1="555" y1="430" x2="775" y2="430" stroke="#7098ae" stroke-width="3"/>
+<line x1="555" y1="430" x2="520" y2="375" stroke="#7098ae" stroke-width="2" stroke-dasharray="7 6"/>
+<line x1="775" y1="430" x2="942" y2="337" stroke="#755f65" stroke-width="2" stroke-dasharray="7 6"/>
+<circle cx="520" cy="375" r="11" fill="#0a1625" stroke="#a6bacd" stroke-width="2"/>
+<text x="520" y="353" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">X</text>
+<text x="520" y="408" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="middle" fill="#7e99b0" letter-spacing="0">signalé</text>
+<circle cx="942" cy="337" r="11" fill="#0a1625" stroke="#a6bacd" stroke-width="2"/>
+<text x="942" y="315" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">B0</text>
+<text x="942" y="370" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="middle" fill="#7e99b0" letter-spacing="0">signalé</text>
+<circle cx="555" cy="430" r="12" fill="#829caf" stroke="#edf5fb" stroke-width="2"/>
+<text x="555" y="465" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#edf5fb" letter-spacing="0">A0 · (0, 0)</text>
+<circle cx="775" cy="430" r="34" fill="#1b3c49" stroke="#315566" stroke-width="1"/>
+<circle cx="775" cy="430" r="18" fill="#73eee5" stroke="#ddfffb" stroke-width="2"/>
+<text x="775" y="485" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="middle" fill="#edf5fb" letter-spacing="0">N · (1, 0)</text>
+<text x="775" y="509" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="middle" fill="#a6bacd" letter-spacing="0">FA et FB observées</text>
+<circle cx="401" cy="699" r="7" fill="#73eee5" stroke="none" stroke-width="1"/>
+<text x="416" y="704" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Vu au tour 04</text>
+<rect x="565" y="692" width="14" height="14" rx="2" fill="#0a1625" stroke="#a6bacd" stroke-width="1"/>
+<text x="589" y="704" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Ancien · daté</text>
+<circle cx="749" cy="699" r="7" fill="#0a1625" stroke="#a6bacd" stroke-width="2"/>
+<text x="765" y="704" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Signalé · détail inconnu</text>
+<text x="385" y="744" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Liaisons révélées uniquement. X et B0 sont placés schématiquement.</text>
+<rect x="1078" y="211" width="328" height="559" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
+<text x="1098" y="245" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Fiche monde N</text>
+<rect x="1098" y="261" width="104" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="1150.0" y="279" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">VU · T04</text>
+<text x="1098" y="327" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Coordonnées</text>
+<text x="1383" y="327" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#edf5fb" letter-spacing="0">(1, 0)</text>
+<line x1="1098" y1="340" x2="1383" y2="340" stroke="#263b50" stroke-width="1"/>
+<text x="1098" y="369" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Dernier propriétaire vu</text>
+<text x="1383" y="369" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#edf5fb" letter-spacing="0">Aster</text>
+<line x1="1098" y1="382" x2="1383" y2="382" stroke="#263b50" stroke-width="1"/>
+<text x="1098" y="411" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Population</text>
+<text x="1383" y="411" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#edf5fb" letter-spacing="0">10</text>
+<line x1="1098" y1="424" x2="1383" y2="424" stroke="#263b50" stroke-width="1"/>
+<text x="1098" y="453" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Protections VP</text>
+<text x="1383" y="453" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#edf5fb" letter-spacing="0">0</text>
+<line x1="1098" y1="466" x2="1383" y2="466" stroke="#263b50" stroke-width="1"/>
+<text x="1098" y="495" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Vaisseaux VI</text>
+<text x="1383" y="495" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#edf5fb" letter-spacing="0">1</text>
+<line x1="1098" y1="508" x2="1383" y2="508" stroke="#263b50" stroke-width="1"/>
+<text x="1098" y="548" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">FLOTTES OBSERVÉES</text>
+<text x="1098" y="579" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">FA · 2 VC + 1 VT · 1 MP</text>
+<text x="1098" y="605" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">FB · 1 VC + 2 VT · Boréal</text>
+<text x="1098" y="638" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">L’autre cargaison n’est pas affichée.</text>
+<rect x="1098" y="691" width="285" height="35" rx="8" fill="#73eee5" stroke="#73eee5" stroke-width="1"/>
+<text x="1240.5" y="714" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#07111d" letter-spacing="0">Préparer un ordre depuis N</text>
+<text x="1098" y="752" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#7e99b0" letter-spacing="0">Source · rapport publié T04</text>
+<rect x="34" y="773" width="1372" height="55" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="49" y="796" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0.65">VUE COMPARÉE · BORÉAL</text>
+<text x="49" y="816" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Pour Boréal (RAD 1, ALI 0), N est vu sans coordonnées ; FA est affichée « total 3 ». La cargaison d’Aster reste masquée.</text>
+</svg>
