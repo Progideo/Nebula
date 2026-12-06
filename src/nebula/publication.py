@@ -1,0 +1,159 @@
+"""Application en mémoire de V09, indépendante de tout transport joueur."""
+
+from dataclasses import dataclass
+from itertools import combinations
+from threading import Lock
+from typing import Mapping, Optional, Union
+
+from .coloniser import DrawSource, FrozenOrders, Resolution, Snapshot, resolve_turn
+from .knowledge import (
+    DetailedFleet, Knowledge, OwnOutcome, OwnScore, PlayerReport, TotalFleet, project_report,
+)
+
+
+class PlayerAccessDenied(PermissionError):
+    """Même refus pour un objet absent, non publié ou non autorisé."""
+
+    def __init__(self):
+        super().__init__("acces_indisponible")
+
+
+class PublicationError(ValueError):
+    """Commande interne incompatible avec l'état de la partie."""
+
+
+@dataclass(frozen=True)
+class PublishedReport:
+    knowledge: Knowledge
+    foreign_fleets: tuple[Union[DetailedFleet, TotalFleet], ...] = ()
+    captures: tuple[str, ...] = ()
+    orders: tuple[OwnOutcome, ...] = ()
+    score: Optional[OwnScore] = None
+
+    @classmethod
+    def _from_candidate(cls, report: PlayerReport) -> "PublishedReport":
+        view = report.knowledge
+        knowledge = Knowledge(
+            view.game, view.player, view.turn, view.dep, view.worlds,
+            view.own_fleets, view.encounters,
+        )
+        return cls(knowledge, report.foreign_fleets, report.captures, report.orders, report.score)
+
+
+@dataclass(frozen=True)
+class _ResolvedTurn:
+    initial: Snapshot
+    batch: FrozenOrders
+    result: Resolution
+
+
+class GamePublication:
+    """Une instance par partie, amorcée avec des rapports déjà officiels.
+
+    Le constructeur, resolve et publish sont réservés à l'orchestrateur de
+    confiance. Pour les deux opérations joueur, le futur adaptateur fournit
+    l'identifiant du compte authentifié, jamais un compte choisi par le client.
+    """
+
+    def __init__(
+        self, members: Mapping[str, str], initial_reports: tuple[PublishedReport, ...],
+    ):
+        members = dict(members)  # Compte privé vers pseudonyme local à la partie.
+        if not members or any(type(key) is not str or not key.strip()
+                              for item in members.items() for key in item):
+            raise PublicationError("membres_invalides")
+        players = frozenset(members.values())
+        if len(players) != len(members):
+            raise PublicationError("pseudonyme_duplique")
+        if any(type(report) is not PublishedReport or type(report.knowledge) is not Knowledge
+               for report in initial_reports):
+            raise PublicationError("rapports_deja_publies_requis")
+        by_player = {report.knowledge.player: report for report in initial_reports}
+        origins = {(r.knowledge.game, r.knowledge.turn) for r in initial_reports}
+        if (by_player.keys() != players or len(initial_reports) != len(players)
+                or len(origins) != 1):
+            raise PublicationError("ensemble_initial_incomplet_ou_incoherent")
+        game, turn = next(iter(origins))
+        if type(game) is not str or not game or type(turn) is not int or turn < 0:
+            raise PublicationError("identite_de_partie_invalide")
+
+        self._game = game
+        self._members = members
+        self._players = players
+        self._published: dict[int, dict[str, PublishedReport]] = {turn: by_player}
+        self._resolved: dict[int, _ResolvedTurn] = {}
+        self._lock = Lock()
+
+    def resolve(self, initial: Snapshot, batch: FrozenOrders, draw: DrawSource) -> None:
+        """Scelle au plus un résultat officiel sans modifier ce que les joueurs voient."""
+        with self._lock:
+            if initial.game != self._game:
+                raise PublicationError("instantane_d_une_autre_partie")
+            prior = self._resolved.get(initial.turn)
+            if prior is not None:
+                if (prior.initial, prior.batch) != (initial, batch):
+                    raise PublicationError("tour_deja_resolu_avec_d_autres_entrees")
+                return
+            if initial.turn != next(reversed(self._published)) + 1:
+                raise PublicationError("tour_non_suivant")
+            if {player.id for player in initial.players} != self._players:
+                raise PublicationError("participants_differents")
+            result = resolve_turn(initial, batch, draw)
+            self._resolved[initial.turn] = _ResolvedTurn(initial, batch, result)
+
+    def publish(self, turn: int) -> None:
+        """Prépare tous les rapports, puis les rend visibles en une opération."""
+        with self._lock:
+            if type(turn) is not int:
+                raise PublicationError("numero_de_tour_invalide")
+            if turn in self._published:
+                return
+            prior_turn = next(reversed(self._published))
+            pending = self._resolved.get(turn)
+            if pending is None or turn != prior_turn + 1:
+                raise PublicationError("tour_non_resolu")
+            prior = self._published[prior_turn]
+            prepared = {}
+            for player in sorted(self._players):
+                candidate = project_report(pending.result, prior[player].knowledge)
+                if (candidate.knowledge.game, candidate.knowledge.turn,
+                        candidate.knowledge.player) != (self._game, turn, player):
+                    raise PublicationError("projection_mal_rattachee")
+                prepared[player] = PublishedReport._from_candidate(candidate)
+
+            # L'unique écriture visible est faite après toutes les projections.
+            # Les droits se lisent dans ce même ensemble, pas dans un autre registre.
+            self._published[turn] = prepared
+
+    def _pseudonym(self, account: str) -> str:
+        if type(account) is not str or account not in self._members:
+            raise PlayerAccessDenied()
+        return self._members[account]
+
+    def report(self, account: str, turn: Optional[int] = None) -> PublishedReport:
+        """Le compte ne permet de lire que son propre rapport, même dans l'historique."""
+        with self._lock:
+            player = self._pseudonym(account)
+            if turn is None:
+                turn = next(reversed(self._published))
+            if type(turn) is not int or turn not in self._published:
+                raise PlayerAccessDenied()
+            return self._published[turn][player]
+
+    def authorize_exchange(self, account: str, recipients: tuple[str, ...]) -> None:
+        """Autorise l'ensemble ou refuse sans indiquer quel participant manque."""
+        with self._lock:
+            sender = self._pseudonym(account)
+            if (type(recipients) is not tuple or not recipients
+                    or any(type(player) is not str for player in recipients)):
+                raise PlayerAccessDenied()
+            participants = (sender, *recipients)
+            if len(set(participants)) != len(participants) or any(
+                player not in self._players for player in participants
+            ):
+                raise PlayerAccessDenied()
+            reports = self._published[next(reversed(self._published))]
+            for left, right in combinations(participants, 2):
+                if (right not in reports[left].knowledge.encounters
+                        or left not in reports[right].knowledge.encounters):
+                    raise PlayerAccessDenied()

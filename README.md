@@ -6,6 +6,7 @@ Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
 - [Référence de jeu Nébula classique 2002](docs/reference-jeu-2002.md)
 - [Registre des décisions](docs/decisions.md)
 - [Lot 5 — Tranche moteur Coloniser N](docs/coloniser-n.md)
+- [Lot 6 — Publication et diplomatie (V09)](docs/publication-diplomatie.md)
 - [nebula-regles](.agents/skills/nebula-regles/SKILL.md) — spécifier une mécanique
   à partir de la référence approuvée.
 - [nebula-recette-tours](.agents/skills/nebula-recette-tours/SKILL.md) — concevoir
