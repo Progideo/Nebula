@@ -41,8 +41,8 @@ Lire [le registre des décisions](docs/decisions.md) avant un lot lié aux règl
 - Identifier le résultat, le périmètre et les critères d'acceptation avant de coder.
   Faire de petits changements vérifiables. Couvrir les nouveaux comportements et
   les régressions dans le même lot.
-- Exécuter les contrôles de [CONTRIBUTING.md](CONTRIBUTING.md) et rapporter les
-  preuves et les limites. Ne jamais déclarer un test passé s'il n'a pas été exécuté.
+- Rapporter les contrôles réalisés, les preuves et les limites. Ne jamais
+  déclarer un test passé s'il n'a pas été exécuté.
 - Utiliser `nebula-regles` pour l'analyse des mécaniques et `nebula-recette-tours`
   pour la recette d'arbitrage. Ne pas ajouter de dépendance ou de générateur
   sans besoin du lot.

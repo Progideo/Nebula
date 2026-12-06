@@ -1,29 +1,15 @@
 # Nébula
 
-Refonte web en Python du jeu de stratégie par correspondance Nébula. Le projet
-vise à préserver les mécaniques historiques et à moderniser la préparation des
-ordres, l'arbitrage et les échanges entre joueurs.
+Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
+Le dépôt contient uniquement l'arborescence et les instructions de départ.
+Il n'y a pas encore de code, de tests exécutables ni de CI.
 
-**État** — dépôt initialisé. Le moteur, l'interface et les parties jouables ne
-sont pas encore implémentés.
+- [Instructions du projet](AGENTS.md)
+- [Référence des règles et décisions](docs/decisions.md)
+- `src/nebula/` et `tests/` — emplacements réservés au futur code et aux tests.
+- [nebula-regles](.agents/skills/nebula-regles/SKILL.md) — spécifier une mécanique
+  à partir de la référence approuvée.
+- [nebula-recette-tours](.agents/skills/nebula-recette-tours/SKILL.md) — concevoir
+  les scénarios de vérification de l'arbitrage et de la visibilité.
 
-## Démarrage local
-
-Python 3.12 ou 3.13.
-
-```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e '.[dev]'
-python -m nebula --version
-python -m unittest discover -s tests -v
-ruff check .
-ruff format --check .
-```
-
-## Repères
-
-- [Décisions et sources](docs/decisions.md)
-- [Séparation du moteur et du site](docs/architecture.md)
-- [Contribuer et travailler avec Codex](CONTRIBUTING.md)
-- [Instructions de projet](AGENTS.md)
+Ouvrir Codex à la racine du dépôt pour utiliser les skills propres à Nebula.
