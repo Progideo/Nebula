@@ -1,27 +1,28 @@
 # Décisions de projet
 
+La [référence de jeu Nébula classique 2002](reference-jeu-2002.md), révision 1.0 acceptée le 6 décembre 2026, regroupe les sources, les matrices de règles, les interprétations et les premiers cas de recette.
+
 ## NBL-D01 — Référence de jeu (acceptée)
 
-Retenir la version 2002 des règles de Nébula, indiquée au 16 septembre 2002
-sur la [page des règles Ludimail](https://nebula.ludimail.net/regles/).
-Référence de travail publique : [PDF des règles](https://nebula.ludimail.net/regles/Regles_Nebula.pdf).
+Retenir le [PDF des règles de S. Charlier](https://nebula.ludimail.net/regles/Regles_Nebula.pdf) daté du 14 septembre 2002 et [annoncé par Ludimail le 16 septembre](https://nebula.ludimail.net/regles/).
 
-Les pages HTML plus anciennes, notes d'arbitrage et versions de Nebutil
-sont des sources complémentaires. Ne pas mélanger les versions. En cas
-d'écart, relever les sections, pages et conséquences avant arbitrage. Pour
-chaque partie, figer la version de règles et les variantes effectivement activées.
-Le PDF n'est pas redistribué dans ce dépôt.
+Les pages HTML plus anciennes, la FAQ, les notes d'arbitrage et Nebutil sont complémentaires. Une divergence se documente avant d'être retenue et ne change pas la règle silencieusement. Le PDF n'est pas redistribué dans ce dépôt. Figer la version, la carte finale, les paramètres et les variantes à la création de chaque partie.
 
 ## NBL-D02 — Échanges après rencontre (acceptée)
 
-Dans une partie, un joueur ne peut échanger avec un autre joueur qu'après
-leur rencontre en jeu. Le serveur doit appliquer cette règle aux échanges
-privés comme aux envois collectifs sans exposer l'identité réelle des joueurs.
-La modélisation précise de la rencontre et son moment d'effet sont à
-spécifier à partir de la référence avant implémentation.
+Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui se sont rencontrés dans la partie. La rencontre doit être officielle et publiée avant d'ouvrir la messagerie. L'identité réelle ne doit jamais être exposée aux autres joueurs. La [matrice de visibilité](reference-jeu-2002.md#5-visibilité-et-parcours-joueur) distingue contact, connaissance du nom et rencontre.
 
-## Hors périmètre du dépôt initial
+## NBL-D03 — La Chose est optionnelle (acceptée)
 
-Parité des formats historiques, politiques d'archivage, variantes du pilote
-et seuils d'automatisation restent à préciser. Aucune règle, ouverture de
-partie ou publication automatique n'est encore implémentée.
+L'arbitre ou l'administrateur choisit à la création si la Chose participe. Désactivée, elle n'est pas placée et n'agit pas. Aucune source ne décrit précisément son comportement. De futurs effets pourront être proposés et éventuellement inspirés de témoignages, sans être présentés comme des règles historiques. Une partie qui l'active doit pointer vers un comportement défini et versionné. Cette décision ne valide aucun effet particulier.
+
+## NBL-D04 — Modes de gestion et validation des tours (acceptée)
+
+- **Automatisé.** Le système résout, publie et notifie sans intervention humaine. Une option permet de demander la validation d'un administrateur, avant la résolution, uniquement si au moins un joueur n'a pas rendu ses ordres (ONR).
+- **Arbitré.** L'arbitre valide chaque tour avant la résolution, avec ou sans ONR.
+
+Dans les deux modes, le lot d'ordres est gelé à la clôture. La validation ne le modifie pas. Résolution, publication et notification gardent des reprises distinctes. Le [tableau de gestion](reference-jeu-2002.md#6-gestion-des-parties-et-tours-onr) précise les six cas.
+
+## Hors périmètre de la référence documentaire
+
+Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
