@@ -21,7 +21,7 @@
 <text x="1406" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="end" fill="#7e99b0" letter-spacing="1.2">MAQUETTE DE VALIDATION · DONNÉES FICTIVES</text>
 <rect x="34" y="211" width="1372" height="87" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
 <text x="55" y="249" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#a6bacd" letter-spacing="0">01  DÉPÔTS</text>
-<text x="55" y="273" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Échéance 20:00 UTC</text>
+<text x="55" y="273" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">14 avr. · 20:00 UTC</text>
 <text x="320" y="249" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#a6bacd" letter-spacing="0">02  GEL</text>
 <text x="320" y="273" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Scellé à 20:00 UTC</text>
 <rect x="579" y="223" width="247" height="60" rx="8" fill="#163544" stroke="#54868c" stroke-width="1"/>
@@ -67,9 +67,12 @@
 <text x="929.0" y="600" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#07111d" letter-spacing="0">Autoriser ce lot exact</text>
 <text x="790" y="626" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Accord répété sans effet. Un autre rôle ou lot est refusé.</text>
 <text x="790" y="651" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#7e99b0" letter-spacing="0">Avis après publication · étape séparée non câblée.</text>
-<rect x="34" y="685" width="1372" height="55" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
-<text x="49" y="708" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0.65">SI LA PUBLICATION ÉCHOUE</text>
-<text x="49" y="728" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">« Résolu · non publié ». Rapport 04 encore visible. La reprise technique publie le résultat existant, sans nouvel accord ni recalcul.</text>
+<rect x="34" y="685" width="665" height="55" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="49" y="708" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0.65">APRÈS ACCORD · RÉSOLUTION EN ATTENTE</text>
+<text x="49" y="728" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Arbitre désigné · 20:01 UTC · 8fd21bc3…a40c · bouton inactif.</text>
+<rect x="713" y="685" width="693" height="55" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="728" y="708" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0.65">PANNE DE PUBLICATION · RÉSOLU NON PUBLIÉ</text>
+<text x="728" y="728" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Rapport 04 visible. Reprise technique sans nouvel accord ni recalcul.</text>
 <rect x="34" y="750" width="1372" height="55" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
 <text x="49" y="773" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0.65">MODE AUTOMATIQUE</text>
 <text x="49" y="793" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Pas d’approbation par défaut. Avec l’option ONR et au moins une absence, seule l’autorisation d’un administrateur habilité est attendue.</text>

@@ -14,7 +14,7 @@ brouillon du tour 05. Il vérifie les diagnostics, consulte un aperçu non
 officiel et dépose ses ordres avant l'échéance. Le reçu privé de la dernière
 révision acceptée reste visible même si la tentative suivante est refusée.
 
-1. [Rapport et carte](maquettes-nebutil/01-rapport-carte.svg) — rapport, sélection synchronisée, fiches et comparaison avec le point de vue de Boréal.
+1. [Rapport et carte](maquettes-nebutil/01-rapport-carte.svg) — rapport, sélection synchronisée, fiches et comparaison avec le point de vue de Boréal, en annotation de maquette hors écran joueur.
 
    ![Rapport officiel, carte des renseignements et fiche du monde N](maquettes-nebutil/01-rapport-carte.svg)
 
@@ -32,7 +32,8 @@ révision acceptée reste visible même si la tentative suivante est refusée.
 
 ## Parcours arbitre
 
-L'arbitre désigné ouvre le suivi du tour 05. Après l'échéance, il voit le lot
+L'arbitre désigné ouvre le suivi du tour 05. L'échéance est affichée dans le
+fuseau de la partie fictive (UTC). Après l'échéance, il voit le lot
 gelé en lecture seule, dont le dépôt vide de Boréal et l'ONR de Cygnus. Son
 autorisation vise **ce lot exact**, pas un tour générique. Si la résolution
 aboutit mais que la publication échoue, les joueurs continuent de voir le
@@ -42,7 +43,7 @@ implémentée. En automatique avec l'option ONR et une absence, seul un
 administrateur habilité donne l'accord. Ce n'est pas un deuxième accord dans
 le mode arbitré.
 
-5. [Suivi du tour](maquettes-nebutil/05-suivi-arbitre.svg) — échéance, gel, accord, résolution privée, publication et reprise du bon point.
+5. [Suivi du tour](maquettes-nebutil/05-suivi-arbitre.svg) — échéance, gel, accord, résolution privée, publication confirmation horodatée et reprise du bon point.
 
    ![Suivi privé avec état du tour, ONR, lot gelé et accord de l'arbitre désigné](maquettes-nebutil/05-suivi-arbitre.svg)
 
