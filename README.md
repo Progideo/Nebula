@@ -8,6 +8,7 @@ Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
 - [Lot 5 — Tranche moteur Coloniser N](docs/coloniser-n.md)
 - [Lot 6 — Publication et diplomatie (V09)](docs/publication-diplomatie.md)
 - [Lot 7 — Clôture des dépôts et ONR](docs/cloture-onr.md)
+- [Lot 8 — Stockage durable et reprise après redémarrage](docs/reprise-durable.md)
 - [Journal de reprise](docs/journal-reprise.md)
 - [nebula-regles](.agents/skills/nebula-regles/SKILL.md) — spécifier une mécanique
   à partir de la référence approuvée.

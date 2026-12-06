@@ -1,0 +1,253 @@
+"""Format JSON fermé du point de reprise SQLite, pas une API joueur."""
+
+from dataclasses import dataclass, fields
+from datetime import datetime
+from functools import lru_cache
+import json
+from typing import Optional, Union, get_args, get_origin, get_type_hints
+
+from .coloniser import (
+    Action, Draw, DrawKey, Event, Fleet, Order, Outcome, PhaseFrame, Player, Profile,
+    Resolution, Score, Snapshot, World, order_shape,
+)
+from .knowledge import DetailedFleet, Knowledge, OwnFleet, OwnOutcome, OwnScore, TotalFleet
+from .knowledge import WorldDetails, WorldIntel
+from .publication import GamePublication, PublishedReport, _ResolvedTurn
+from .turns import AcceptedSubmission, Authorization, BatchRef, GameTurns, Mode, Receipt, Role
+from .turns import _close, _label, _utc
+
+
+VERSION = 1
+DRAW_VERSION = "tirage-injecte/1"
+
+
+@dataclass(frozen=True)
+class PlannedDraw:
+    key: DrawKey
+    bound: int
+    value: int
+
+
+@dataclass(frozen=True)
+class DrawPlan:
+    reference: BatchRef
+    version: str
+    entries: tuple[PlannedDraw, ...]
+
+    def draw(self, key: DrawKey, bound: int) -> int:
+        for entry in self.entries:
+            if entry.key == key:
+                if entry.bound != bound:
+                    raise ValueError("borne_de_tirage_incompatible")
+                return entry.value
+        raise KeyError(key)
+
+
+@dataclass(frozen=True)
+class _Freeze:
+    reference: BatchRef
+    onr: tuple[str, ...]
+    closed_at: datetime
+
+
+@dataclass(frozen=True)
+class _TurnState:
+    initial: Snapshot
+    deadline: datetime
+    cutoff_observed_at: Optional[datetime]
+    submissions: tuple[AcceptedSubmission, ...]
+    freeze: Optional[_Freeze]
+    authorization: Optional[Authorization]
+    plan: Optional[DrawPlan]
+    result: Optional[Resolution]
+    reports: tuple[PublishedReport, ...]
+
+
+@dataclass(frozen=True)
+class _Checkpoint:
+    members: tuple[tuple[str, str], ...]
+    mode: Mode
+    administrators: tuple[str, ...]
+    referee: Optional[str]
+    initial_reports: tuple[PublishedReport, ...]
+    turns: tuple[_TurnState, ...]
+
+
+# Aucun nom de module/classe ne vient des données. Les annotations de ce
+# sous-ensemble fermé (pas celles du fichier) définissent les types JSON.
+_RECORDS = frozenset((
+    _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, World, Fleet,
+    AcceptedSubmission, Receipt, BatchRef, Authorization, Order, DrawPlan, PlannedDraw,
+    Resolution, PhaseFrame, Outcome, Event, Draw, Score, PublishedReport, Knowledge,
+    WorldIntel, WorldDetails, OwnFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnScore,
+))
+_ENUMS = frozenset((Action, Mode, Role))
+
+
+def _require(condition):
+    if not condition:
+        raise ValueError("point_de_reprise_incoherent")
+
+
+def _unique_fields(pairs):
+    pairs = list(pairs)
+    obj = dict(pairs)
+    _require(len(obj) == len(pairs))
+    return obj
+
+
+def _encode_extra(value):
+    cls = type(value)
+    if cls is datetime:
+        return _utc(value).isoformat()
+    if cls in _RECORDS:
+        return {attr.name: getattr(value, attr.name) for attr in fields(cls)}
+    raise TypeError("type_de_reprise_non_autorise")
+
+
+@lru_cache(maxsize=None)
+def _annotations(cls):
+    hints = get_type_hints(cls)
+    return {field.name: hints[field.name] for field in fields(cls)}
+
+
+def _decode(expected, value):
+    origin, args = get_origin(expected), get_args(expected)
+    if origin is Union:
+        for candidate in args:
+            try:
+                return _decode(candidate, value)
+            except ValueError:
+                continue
+        raise ValueError("union_de_reprise_incorrecte")
+    if origin is tuple:
+        _require(type(value) is list)
+        if len(args) == 2 and args[1] is Ellipsis:
+            return tuple(_decode(args[0], item) for item in value)
+        _require(len(value) == len(args))
+        return tuple(_decode(kind, item) for kind, item in zip(args, value))
+    if expected in _ENUMS:
+        _require(type(value) is str)
+        return expected(value)
+    if expected is datetime:
+        _require(type(value) is str)
+        date = _utc(datetime.fromisoformat(value))
+        _require(date.isoformat() == value)
+        return date
+    if expected in _RECORDS:
+        definition = _annotations(expected)
+        _require(type(value) is dict and value.keys() == definition.keys())
+        return expected(**{name: _decode(kind, value[name]) for name, kind in definition.items()})
+    _require(expected in (str, int, bool, type(None)) and type(value) is expected)
+    return value
+
+
+def _reports_in_order(reports):
+    return tuple(reports[player] for player in sorted(reports))
+
+
+def capture(app: GameTurns, plans: dict[int, DrawPlan]) -> str:
+    publication = app._publication
+    initial = next(iter(publication._published.values()))
+    timeline = []
+    for number, turn in sorted(app._turns.items()):
+        batch = turn.batch
+        freeze = None if batch is None else _Freeze(batch.reference, batch.onr, batch.closed_at)
+        result = publication._resolved[number].result if number in publication._resolved else None
+        submissions = tuple(turn.submissions[key] for key in sorted(turn.submissions))
+        timeline.append(_TurnState(
+            turn.initial, turn.deadline, turn.cutoff_observed_at, submissions, freeze,
+            turn.authorization, plans.get(number), result,
+            _reports_in_order(publication._published.get(number, {})),
+        ))
+    checkpoint = _Checkpoint(tuple(sorted(app._members.items())), app._mode,
+                             tuple(sorted(app._administrators)), app._referee,
+                             _reports_in_order(initial), tuple(timeline))
+    return json.dumps(checkpoint, sort_keys=True, separators=(",", ":"), default=_encode_extra)
+
+
+def valid_plan(plan: DrawPlan, reference: BatchRef) -> bool:
+    if plan.reference != reference or plan.version != DRAW_VERSION:
+        return False
+    keys = set()
+    for entry in plan.entries:
+        key = entry.key
+        if not (type(key) is tuple and len(key) == 6
+                and key[:2] == (reference.game, reference.turn)
+                and _label(key[0]) and type(key[1]) is int
+                and all(_label(part) for part in key[2:5])
+                and type(key[5]) is int and key[5] >= 0
+                and type(entry.bound) is int and type(entry.value) is int
+                and 0 <= entry.value < entry.bound and key not in keys):
+            return False
+        keys.add(key)
+    return plan.entries == tuple(sorted(plan.entries, key=lambda entry: entry.key))
+
+
+def _restore_submissions(app, turn, record):
+    number = turn.initial.turn
+    for entry in record.submissions:
+        receipt = entry.receipt
+        _require(entry.player in app._players and entry.player not in turn.submissions)
+        _require(receipt.turn == number and receipt.revision >= 1
+                 and receipt.registered_at < turn.deadline and receipt.order_count == len(entry.orders))
+        _require(all(order.player == entry.player and order_shape(order) for order in entry.orders)
+                 and len({order.id for order in entry.orders}) == len(entry.orders))
+        turn.submissions[entry.player] = entry
+
+
+def _restore_turn(app, plans, record):
+    initial, cutoff = record.initial, record.cutoff_observed_at
+    number = initial.turn
+    _require(number not in app._turns)
+    app.open(initial, record.deadline)
+    turn = app._turns[number]
+    _require(cutoff is None or cutoff >= record.deadline)
+    turn.cutoff_observed_at = cutoff
+    _restore_submissions(app, turn, record)
+
+    freeze, grant, plan, result = record.freeze, record.authorization, record.plan, record.result
+    if freeze is None:
+        _require(grant is None and plan is None and result is None and not record.reports)
+        return
+    _require(cutoff is not None and freeze.closed_at >= cutoff)
+    batch = _close(turn, app._players, app._mode, freeze.closed_at)
+    _require((batch.reference, batch.onr) == (freeze.reference, freeze.onr))
+    turn.batch = batch
+    if grant is not None:
+        _require(grant.reference == batch.reference and grant.role is batch.required_role
+                 and _label(grant.actor) and _label(grant.reason) and app._may_authorize(grant.actor, grant.role))
+        turn.authorization = grant
+    if plan is not None:
+        _require(valid_plan(plan, batch.reference))
+        plans[number] = plan
+    if result is None:
+        _require(not record.reports)
+        return
+    _require(plan is not None and (batch.required_role is None or grant is not None))
+    _require((result.game, result.turn, result.revision, result.profile) ==
+             (initial.game, number, initial.revision, initial.profile)
+             and tuple(sorted(player.id for player in result.players)) == app._players)
+    planned = {entry.key: (entry.bound, entry.value) for entry in plan.entries}
+    _require(len({draw.key for draw in result.draws}) == len(result.draws)
+             and all(draw.version == plan.version and planned.get(draw.key) == (draw.bound, draw.value)
+                     for draw in result.draws))
+    app._publication._resolved[number] = _ResolvedTurn(
+        initial, batch.engine_batch, result, batch.local_order_ids,
+    )
+    if record.reports:
+        published = GamePublication(app._members, record.reports)
+        _require(published._game == initial.game and number in published._published)
+        app._publication._published[number] = published._published[number]
+
+
+def restore(payload: str, clock) -> tuple[GameTurns, dict[int, DrawPlan]]:
+    state = _decode(_Checkpoint, json.loads(payload, object_pairs_hook=_unique_fields))
+    members = dict(state.members)
+    _require(len(members) == len(state.members))
+    app = GameTurns(members, state.initial_reports, clock=clock, mode=state.mode,
+                    administrators=state.administrators, referee=state.referee)
+    plans: dict[int, DrawPlan] = {}
+    for turn in state.turns:
+        _restore_turn(app, plans, turn)
+    return app, plans
