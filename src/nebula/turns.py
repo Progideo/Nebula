@@ -91,6 +91,7 @@ class _Turn:
     submissions: dict[str, AcceptedSubmission] = field(default_factory=dict)
     batch: Optional[ClosedBatch] = None
     authorization: Optional[Authorization] = None
+    cutoff_observed_at: Optional[datetime] = None
 
 
 def _utc(value: datetime) -> datetime:
@@ -177,6 +178,13 @@ class GameTurns:
             raise TurnFlowError("tour_non_ouvert")
         return self._turns[number]
 
+    def _observe_time(self, turn: _Turn) -> datetime:
+        """À appeler sous verrou. Une échéance observée ne peut être rouverte."""
+        now = _utc(self._clock())
+        if turn.cutoff_observed_at is None and now >= turn.deadline:
+            turn.cutoff_observed_at = now
+        return now
+
     def open(self, initial: Snapshot, deadline: datetime) -> None:
         """Enregistre l'instantané et l'échéance déjà décidés par l'orchestrateur."""
         deadline = _utc(deadline)
@@ -205,17 +213,17 @@ class GameTurns:
             turn = self._turn(number)
             if turn.batch is not None:
                 raise TurnFlowError("tour_gele")
-            if _utc(self._clock()) >= turn.deadline:
+            if turn.cutoff_observed_at is not None or self._observe_time(turn) >= turn.deadline:
                 raise TurnFlowError("depot_tardif")
             view = self._publication.report(account, number - 1).knowledge
             review = validate(view, turn.initial.profile, orders)
-            if not review.accepted:
-                return SubmissionResult(review)
             previous = turn.submissions.get(player)
             revision = 1 if previous is None else previous.receipt.revision + 1
-            registered_at = _utc(self._clock())
+            registered_at = self._observe_time(turn)
             if registered_at >= turn.deadline:
                 raise TurnFlowError("depot_tardif")
+            if not review.accepted:
+                return SubmissionResult(review)
             receipt = Receipt(number, revision, registered_at, len(orders))
             turn.submissions[player] = AcceptedSubmission(player, receipt, orders)
             return SubmissionResult(review, receipt)
@@ -231,10 +239,11 @@ class GameTurns:
         with self._lock:
             turn = self._turn(number)
             if turn.batch is None:
-                now = _utc(self._clock())
-                if now < turn.deadline:
+                now = self._observe_time(turn)
+                observed = turn.cutoff_observed_at
+                if observed is None:
                     raise TurnFlowError("avant_echeance")
-                turn.batch = _close(turn, self._players, self._mode, now)
+                turn.batch = _close(turn, self._players, self._mode, max(now, observed))
             return turn.batch
 
     def authorize(self, actor: str, reference: BatchRef, reason: str) -> Authorization:

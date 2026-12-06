@@ -30,14 +30,17 @@ du précédent. Répéter l'ouverture avec les mêmes entrées est sans effet.
 - **Dépôt.** Le compte authentifié détermine le pseudonyme. Seule sa
   connaissance publiée au tour précédent et le profil public sont utilisés
   par `validate`. Avant d'enregistrer, le serveur échantillonne l'heure UTC
-  sous le même verrou que le gel. À l'instant H ou après, aucun nouveau dépôt
-  ne modifie l'état, même si la clôture est retardée. Pour ce lot, le point
-  d'enregistrement est cette transition sous verrou dans un seul processus.
+  sous le même verrou que le gel. Le premier constat d'une heure à H ou après
+  est conservé, y compris lorsqu'il entraîne le refus d'un dépôt. Un recul
+  ultérieur de l'horloge ne permet pas d'accepter un dépôt. Pour ce lot, le
+  point d'enregistrement est cette transition sous verrou dans un seul processus.
 - **Reçu.** Une tentative refusée ne change ni la révision ni le reçu
   précédent. Le reçu privé indique tour, révision, heure et nombre d'ordres.
   Un dépôt explicite à zéro ordre a un reçu. Un brouillon n'en a pas.
-- **Gel.** À H ou après, le premier déclenchement scelle les dernières
-  révisions acceptées et les ONR. Les suivants retrouvent le même objet.
+- **Gel.** Dès que H a été atteint, le premier déclenchement de la clôture
+  scelle les dernières révisions acceptées et les ONR. Si l'heure courante
+  est revenue en arrière, le gel est daté au plus tôt au premier franchissement
+  observé. Les déclenchements suivants retrouvent le même objet.
   La référence du gel associe partie, tour, révision de l'instantané et
   empreinte versionnée des entrées et de leur provenance. Elle couvre
   l'instantané, l'échéance, le mode, la révision, l'heure et le contenu de
@@ -73,6 +76,7 @@ service absent. La suite vérifie notamment les cas suivants.
 | --- | --- |
 | Lot 4, § 3 et § 6, T12, V04 | A dépose deux révisions acceptées, la dernière à H moins une microseconde. Deux mouvements exclusifs sont ensuite refusés. B dépose zéro ordre. C ne fait qu'un aperçu et essaie de déposer exactement à H. Clôture en retard, A2 et B1 sont conservés, C seul est ONR. |
 | Lot 4, § 6, T12 | Pendant une validation commencée à temps, l'heure atteint H et deux clôtures sont déclenchées. Le dépôt en cours ne s'enregistre pas. Les deux clôtures retrouvent le même gel et la révision précédente est retenue. |
+| Lot 4, § 3, T12 | Une tentative arrivée à H ou achevant sa validation après H est refusée. Après un recul à H moins une microseconde, les dépôts restent fermés. Le gel conserve les dépôts antérieurs et date au plus tôt du premier franchissement attesté. |
 | NBL-D04, T14 | Sans garde ONR, les deux variantes passent sans validation. Avec garde, seule la variante ONR exige l'administrateur. En arbitré, les deux variantes exigent l'arbitre désigné. Pas de résolution sans le bon accord, pas de publication prématurée, pas de seconde exécution au rejeu. |
 | NBL-D04, § 6, T14 | Refus avant gel et pour un autre acteur, une autre partie, un autre tour, un autre instantané ou une autre empreinte. Rejet d'un lot contenant les mêmes ordres mais une autre révision ou un dépôt vide à la place d'un ONR. |
 | Lot 2 § 2 et V07, lot 3, lot 4 § 3 | Modifier un secret ou un dépôt adverse ne change pas la réponse de saisie. Des identifiants locaux identiques ne mélangent pas les ordres, ni les rapports. Un absent garde zéro ordre et sa population peut quand même croître (B0, 20 → 22). |
@@ -81,7 +85,7 @@ service absent. La suite vérifie notamment les cas suivants.
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-Vérification locale sur Python 3.9.6, 26 tests réussis, dont les 18 des lots
+Vérification locale sur Python 3.9.6, 27 tests réussis, dont les 18 des lots
 5–6. La matrice est exercée par six sous-cas. Aucun stockage durable,
 redémarrage, planificateur, vraie notification, interface ni partie réelle
 n'a été testé.

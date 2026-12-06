@@ -120,6 +120,40 @@ class ClotureONR(unittest.TestCase):
         self.assertIs(frozen.accepted[0].receipt, first)
         self.assertEqual(frozen.accepted[0].orders, A_ORDERS)
 
+    def test_T12_franchissement_observe_survit_au_recul_horloge_avant_gel(self):
+        for at_validation in (False, True):
+            with self.subTest(at_validation=at_validation):
+                self.now = H - 2 * TICK
+                app = self.service()
+                first = app.submit(ACCOUNT_A, TURN, A_ORDERS).receipt
+                observed = H + TICK if at_validation else H
+
+                def validate_while_clock_ticks(*args):
+                    review = validate(*args)
+                    self.now = observed
+                    return review
+
+                with self.assertRaisesRegex(TurnFlowError, "depot_tardif"):
+                    if at_validation:
+                        with patch("nebula.turns.validate", side_effect=validate_while_clock_ticks):
+                            app.submit(ACCOUNT_A, TURN, ())
+                    else:
+                        self.now = observed
+                        app.submit(ACCOUNT_A, TURN, ())
+                self.now = H - TICK
+                for account in (ACCOUNT_A, ACCOUNT_B):
+                    with self.assertRaisesRegex(TurnFlowError, "depot_tardif"):
+                        app.submit(account, TURN, ())
+                self.assertIs(app.receipt(ACCOUNT_A, TURN), first)
+                self.assertIsNone(app.receipt(ACCOUNT_B, TURN))
+                frozen = app.close(TURN)
+                self.assertEqual(frozen.closed_at, observed)
+                self.assertEqual(frozen.onr, ("B", "C"))
+                self.assertIs(frozen.accepted[0].receipt, first)
+                self.assertEqual(frozen.accepted[0].orders, A_ORDERS)
+                self.now = H + 10 * TICK
+                self.assertIs(app.close(TURN), frozen)
+
     def test_T14_six_cases_jusqu_aux_rapports_publics(self):
         matrix = (
             (Mode.AUTOMATED, False, None),
