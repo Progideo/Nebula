@@ -1,6 +1,6 @@
 """Application en mémoire de V09, indépendante de tout transport joueur."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import combinations
 from threading import Lock
 from typing import Mapping, Optional, Union
@@ -45,12 +45,13 @@ class _ResolvedTurn:
     initial: Snapshot
     batch: FrozenOrders
     result: Resolution
+    local_order_ids: tuple[tuple[str, str], ...]
 
 
 class GamePublication:
     """Une instance par partie, amorcée avec des rapports déjà officiels.
 
-    Le constructeur, resolve et publish sont réservés à l'orchestrateur de
+    Le constructeur, _resolve et publish sont réservés à l'orchestrateur de
     confiance. Pour les deux opérations joueur, le futur adaptateur fournit
     l'identifiant du compte authentifié, jamais un compte choisi par le client.
     """
@@ -84,14 +85,17 @@ class GamePublication:
         self._resolved: dict[int, _ResolvedTurn] = {}
         self._lock = Lock()
 
-    def resolve(self, initial: Snapshot, batch: FrozenOrders, draw: DrawSource) -> None:
+    def _resolve(
+        self, initial: Snapshot, batch: FrozenOrders, draw: DrawSource,
+        local_order_ids: tuple[tuple[str, str], ...] = (),
+    ) -> None:
         """Scelle au plus un résultat officiel sans modifier ce que les joueurs voient."""
         with self._lock:
             if initial.game != self._game:
                 raise PublicationError("instantane_d_une_autre_partie")
             prior = self._resolved.get(initial.turn)
             if prior is not None:
-                if (prior.initial, prior.batch) != (initial, batch):
+                if (prior.initial, prior.batch, prior.local_order_ids) != (initial, batch, local_order_ids):
                     raise PublicationError("tour_deja_resolu_avec_d_autres_entrees")
                 return
             if initial.turn != next(reversed(self._published)) + 1:
@@ -99,7 +103,7 @@ class GamePublication:
             if {player.id for player in initial.players} != self._players:
                 raise PublicationError("participants_differents")
             result = resolve_turn(initial, batch, draw)
-            self._resolved[initial.turn] = _ResolvedTurn(initial, batch, result)
+            self._resolved[initial.turn] = _ResolvedTurn(initial, batch, result, local_order_ids)
 
     def publish(self, turn: int) -> None:
         """Prépare tous les rapports, puis les rend visibles en une opération."""
@@ -114,11 +118,16 @@ class GamePublication:
                 raise PublicationError("tour_non_resolu")
             prior = self._published[prior_turn]
             prepared = {}
+            local_ids = dict(pending.local_order_ids)
             for player in sorted(self._players):
                 candidate = project_report(pending.result, prior[player].knowledge)
                 if (candidate.knowledge.game, candidate.knowledge.turn,
                         candidate.knowledge.player) != (self._game, turn, player):
                     raise PublicationError("projection_mal_rattachee")
+                if local_ids:
+                    candidate = replace(candidate, orders=tuple(
+                        replace(outcome, id=local_ids[outcome.id]) for outcome in candidate.orders
+                    ))
                 prepared[player] = PublishedReport._from_candidate(candidate)
 
             # L'unique écriture visible est faite après toutes les projections.

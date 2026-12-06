@@ -1,0 +1,281 @@
+"""Dépôts, clôture et autorisation de la tranche Coloniser N, en mémoire."""
+
+from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime, timedelta, timezone
+from enum import Enum
+from hashlib import sha256
+import json
+from threading import Lock
+from typing import Callable, Mapping, Optional
+
+from .coloniser import DrawSource, FrozenOrders, Order, Snapshot
+from .knowledge import Review, validate
+from .publication import GamePublication, PlayerAccessDenied, PublicationError, PublishedReport
+
+
+class TurnFlowError(PublicationError):
+    """Transition incompatible avec l'état du tour."""
+
+
+class AuthorizationDenied(PermissionError):
+    def __init__(self):
+        super().__init__("autorisation_indisponible")
+
+
+class Mode(str, Enum):
+    AUTOMATED = "automatise"
+    AUTOMATED_ONR = "automatise_validation_onr"
+    REFEREED = "arbitre"
+
+
+class Role(str, Enum):
+    ADMINISTRATOR = "administrateur"
+    REFEREE = "arbitre"
+
+
+@dataclass(frozen=True)
+class Receipt:
+    turn: int
+    revision: int
+    registered_at: datetime
+    order_count: int
+
+
+@dataclass(frozen=True)
+class SubmissionResult:
+    review: Review
+    receipt: Optional[Receipt] = None
+
+
+@dataclass(frozen=True)
+class AcceptedSubmission:
+    player: str
+    receipt: Receipt
+    orders: tuple[Order, ...]
+
+
+@dataclass(frozen=True)
+class BatchRef:
+    game: str
+    turn: int
+    snapshot_revision: str
+    digest: str
+
+
+@dataclass(frozen=True)
+class ClosedBatch:
+    """Trace interne du gel. Ne jamais renvoyer cette structure à un joueur."""
+
+    reference: BatchRef
+    accepted: tuple[AcceptedSubmission, ...]
+    onr: tuple[str, ...]
+    required_role: Optional[Role]
+    engine_batch: FrozenOrders
+    local_order_ids: tuple[tuple[str, str], ...]
+    closed_at: datetime
+
+
+@dataclass(frozen=True)
+class Authorization:
+    actor: str
+    role: Role
+    reference: BatchRef
+    recorded_at: datetime
+    reason: str
+
+
+@dataclass
+class _Turn:
+    initial: Snapshot
+    deadline: datetime
+    submissions: dict[str, AcceptedSubmission] = field(default_factory=dict)
+    batch: Optional[ClosedBatch] = None
+    authorization: Optional[Authorization] = None
+
+
+def _utc(value: datetime) -> datetime:
+    if type(value) is not datetime or value.utcoffset() != timedelta(0):
+        raise TurnFlowError("heure_utc_requise")
+    return value.astimezone(timezone.utc)
+
+
+def _label(value) -> bool:
+    return type(value) is str and bool(value.strip())
+
+
+def _close(
+    turn: _Turn, players: tuple[str, ...], mode: Mode, now: datetime,
+) -> ClosedBatch:
+    onr = tuple(player for player in players if player not in turn.submissions)
+    accepted = tuple(turn.submissions[player] for player in players if player in turn.submissions)
+    required = None
+    if mode is Mode.REFEREED:
+        required = Role.REFEREE
+    elif mode is Mode.AUTOMATED_ONR and onr:
+        required = Role.ADMINISTRATOR
+
+    # Les identifiants de saisie sont uniques par dépôt, pas par partie.
+    # Préfixer par une longueur rend la qualification injective.
+    engine_orders = []
+    local_ids = []
+    revisions = []
+    for submission in accepted:
+        orders = []
+        for order in submission.orders:
+            ident = f"{len(order.player)}:{order.player}{order.id}"
+            engine_orders.append(replace(order, id=ident))
+            local_ids.append((ident, order.id))
+            orders.append((order.id, order.action.value, order.subject, order.target, order.amount))
+        revisions.append((submission.player, submission.receipt.revision,
+                          submission.receipt.registered_at.isoformat(), orders))
+    initial = turn.initial
+    context = (initial.game, initial.turn, initial.revision)
+    identity = ("nebula/lot-gele/1", asdict(initial), turn.deadline.isoformat(),
+                mode.value, revisions, onr)
+    encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
+    digest = sha256(encoded).hexdigest()
+    return ClosedBatch(BatchRef(*context, digest), accepted, onr, required,
+                       FrozenOrders(*context, tuple(engine_orders)), tuple(local_ids), now)
+
+
+class GameTurns:
+    """Frontière applicative de confiance pour une partie, dans un processus.
+
+    Le transport fournit les comptes depuis des sessions authentifiées. Seuls
+    submit, receipt, report et authorize_exchange sont des opérations joueur.
+    L'horloge fournie par le serveur est consultée sous verrou, jamais par le moteur.
+    """
+
+    def __init__(
+        self, members: Mapping[str, str], initial_reports: tuple[PublishedReport, ...],
+        *, clock: Callable[[], datetime], mode: Mode, administrators: tuple[str, ...] = (),
+        referee: Optional[str] = None,
+    ):
+        if type(mode) is not Mode or not callable(clock):
+            raise TurnFlowError("configuration_gestion_invalide")
+        if type(administrators) is not tuple or any(not _label(a) for a in administrators):
+            raise TurnFlowError("administrateurs_invalides")
+        if (referee is not None or mode is Mode.REFEREED) and not _label(referee):
+            raise TurnFlowError("arbitre_designe_requis")
+        if mode is Mode.AUTOMATED_ONR and not administrators:
+            raise TurnFlowError("administrateur_habilite_requis")
+        self._members = dict(members)
+        self._publication = GamePublication(self._members, initial_reports)
+        self._players = tuple(sorted(self._members.values()))
+        self._mode, self._clock = mode, clock
+        self._administrators, self._referee = frozenset(administrators), referee
+        self._turns: dict[int, _Turn] = {}
+        self._lock = Lock()
+
+    def _player(self, account: str) -> str:
+        if type(account) is not str or account not in self._members:
+            raise PlayerAccessDenied()
+        return self._members[account]
+
+    def _turn(self, number: int) -> _Turn:
+        if type(number) is not int or number not in self._turns:
+            raise TurnFlowError("tour_non_ouvert")
+        return self._turns[number]
+
+    def open(self, initial: Snapshot, deadline: datetime) -> None:
+        """Enregistre l'instantané et l'échéance déjà décidés par l'orchestrateur."""
+        deadline = _utc(deadline)
+        with self._lock:
+            if (type(initial) is not Snapshot or type(initial.turn) is not int
+                    or not _label(initial.revision)):
+                raise TurnFlowError("instantane_invalide")
+            last = self._publication.report(next(iter(self._members))).knowledge
+            if initial.game != last.game:
+                raise TurnFlowError("instantane_d_une_autre_partie")
+            existing = self._turns.get(initial.turn)
+            if existing is not None:
+                if (existing.initial, existing.deadline) != (initial, deadline):
+                    raise TurnFlowError("tour_deja_ouvert")
+                return
+            if initial.turn != last.turn + 1:
+                raise TurnFlowError("tour_non_suivant")
+            if sorted(player.id for player in initial.players) != list(self._players):
+                raise TurnFlowError("participants_differents")
+            self._turns[initial.turn] = _Turn(initial, deadline)
+
+    def submit(self, account: str, number: int, orders: tuple[Order, ...]) -> SubmissionResult:
+        """Tente d'enregistrer une révision explicite, éventuellement vide."""
+        with self._lock:
+            player = self._player(account)
+            turn = self._turn(number)
+            if turn.batch is not None:
+                raise TurnFlowError("tour_gele")
+            if _utc(self._clock()) >= turn.deadline:
+                raise TurnFlowError("depot_tardif")
+            view = self._publication.report(account, number - 1).knowledge
+            review = validate(view, turn.initial.profile, orders)
+            if not review.accepted:
+                return SubmissionResult(review)
+            previous = turn.submissions.get(player)
+            revision = 1 if previous is None else previous.receipt.revision + 1
+            registered_at = _utc(self._clock())
+            if registered_at >= turn.deadline:
+                raise TurnFlowError("depot_tardif")
+            receipt = Receipt(number, revision, registered_at, len(orders))
+            turn.submissions[player] = AcceptedSubmission(player, receipt, orders)
+            return SubmissionResult(review, receipt)
+
+    def receipt(self, account: str, number: int) -> Optional[Receipt]:
+        with self._lock:
+            player = self._player(account)
+            submission = self._turn(number).submissions.get(player)
+            return None if submission is None else submission.receipt
+
+    def close(self, number: int) -> ClosedBatch:
+        """Gèle les révisions inscrites avant H. Un rejeu retrouve le même objet."""
+        with self._lock:
+            turn = self._turn(number)
+            if turn.batch is None:
+                now = _utc(self._clock())
+                if now < turn.deadline:
+                    raise TurnFlowError("avant_echeance")
+                turn.batch = _close(turn, self._players, self._mode, now)
+            return turn.batch
+
+    def authorize(self, actor: str, reference: BatchRef, reason: str) -> Authorization:
+        """Inscrit l'autorisation sans exécuter le moteur ni publier."""
+        with self._lock:
+            if not (_label(actor) and _label(reason) and type(reference) is BatchRef
+                    and type(reference.turn) is int):
+                raise AuthorizationDenied()
+            turn = self._turns.get(reference.turn)
+            batch = turn.batch if turn is not None else None
+            if batch is None or batch.reference != reference:
+                raise AuthorizationDenied()
+            role = batch.required_role
+            if not (
+                (role is Role.ADMINISTRATOR and actor in self._administrators)
+                or (role is Role.REFEREE and actor == self._referee)
+            ):
+                raise AuthorizationDenied()
+            if turn.authorization is None:
+                turn.authorization = Authorization(actor, role, reference, _utc(self._clock()), reason)
+            return turn.authorization
+
+    def resolve(self, number: int, draw: DrawSource) -> None:
+        with self._lock:
+            turn = self._turn(number)
+            batch = turn.batch
+            if batch is None:
+                raise TurnFlowError("tour_non_gele")
+            if batch.required_role is not None:
+                grant = turn.authorization
+                if grant is None or (grant.reference, grant.role) != (batch.reference, batch.required_role):
+                    raise TurnFlowError("autorisation_requise")
+            self._publication._resolve(turn.initial, batch.engine_batch, draw, batch.local_order_ids)
+
+    def publish(self, number: int) -> None:
+        with self._lock:
+            self._turn(number)
+            self._publication.publish(number)
+
+    def report(self, account: str, number: Optional[int] = None) -> PublishedReport:
+        return self._publication.report(account, number)
+
+    def authorize_exchange(self, account: str, recipients: tuple[str, ...]) -> None:
+        self._publication.authorize_exchange(account, recipients)
