@@ -43,7 +43,7 @@ implémentée. En automatique avec l'option ONR et une absence, seul un
 administrateur habilité donne l'accord. Ce n'est pas un deuxième accord dans
 le mode arbitré.
 
-5. [Suivi du tour](maquettes-nebutil/05-suivi-arbitre.svg) — échéance, gel, accord, résolution privée, publication confirmation horodatée et reprise du bon point.
+5. [Suivi du tour](maquettes-nebutil/05-suivi-arbitre.svg) — échéance, gel, accord et confirmation horodatée, résolution privée, publication et reprise.
 
    ![Suivi privé avec état du tour, ONR, lot gelé et accord de l'arbitre désigné](maquettes-nebutil/05-suivi-arbitre.svg)
 
