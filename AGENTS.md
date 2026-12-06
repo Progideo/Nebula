@@ -46,3 +46,13 @@ Lire [le registre des décisions](docs/decisions.md) avant un lot lié aux règl
 - Utiliser `nebula-regles` pour l'analyse des mécaniques et `nebula-recette-tours`
   pour la recette d'arbitrage. Ne pas ajouter de dépendance ou de générateur
   sans besoin du lot.
+
+## Consignes complémentaires par lot
+
+- Pour clôture, ONR, traitements planifiés et reprise, appliquer
+  [nebula-exploitation](.agents/skills/nebula-exploitation/SKILL.md).
+- Pour les projections et droits d'accès, appliquer
+  [nebula-visibilite](.agents/skills/nebula-visibilite/SKILL.md).
+- Pour la conception et les maquettes, appliquer
+  [nebula-nebutil-web](.agents/skills/nebula-nebutil-web/SKILL.md).
+  Attendre la validation explicite des maquettes avant de développer les écrans.
