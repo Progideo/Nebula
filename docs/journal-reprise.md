@@ -6,15 +6,10 @@
 | 2–4 | Spécification moteur/recette, conception Nebutil web, scénario de pilote approuvés et référencés dans les lots techniques | Conception seule, ni interface ni lancement autorisés. |
 | 5 | [Tranche Python « Coloniser N »](coloniser-n.md), V01–V08 | Moteur en mémoire, périmètre de règles volontairement étroit. |
 | 6 | [Publication et diplomatie](publication-diplomatie.md), V09, fusion `bd96fed` | Résultat privé jusqu'à publication, droits selon les rencontres publiées. |
-| 7 | [Clôture des dépôts et ONR](cloture-onr.md), T12/T14 (volet en mémoire) | Aucun mécanisme de reprise après arrêt du processus. |
+| 7 | [Clôture des dépôts et ONR](cloture-onr.md), T12/T14 (volet en mémoire), fusion `4c99e43` | Le gel et les autorisations sont distincts du moteur. |
+| 8 | [Stockage SQLite et reprise](reprise-durable.md), dépôt, gel, autorisation, résultat privé et publication reprenables | Une partie par fichier local. Pas de planificateur, notification ou archivage jouable. |
 
-**Prochaine étape — lot 8.** Stockage durable et reprise après redémarrage.
-Conserver les entrées de rejeu, le gel, l'autorisation, le résultat privé et
-les publications. Vérifier les interruptions aux frontières d'écriture et
-la réouverture sans doublon ni changement de droits. La notification reste
-une étape distincte, sans envoi réel.
-
-**Étape suivante.** Préparer les maquettes joueur/arbitre (rapport et carte,
+**Prochaine étape — maquettes.** Préparer les parcours joueur/arbitre (rapport et carte,
 saisie, aperçu et reçu, diplomatie, suivi d'un tour). Attendre la validation
 explicite des maquettes avant de développer les écrans. Aucun déploiement ni
 lancement de partie n'est autorisé à ce stade.

@@ -185,6 +185,12 @@ class GameTurns:
             turn.cutoff_observed_at = now
         return now
 
+    def _may_authorize(self, actor: str, role: Optional[Role]) -> bool:
+        return (
+            (role is Role.ADMINISTRATOR and actor in self._administrators)
+            or (role is Role.REFEREE and actor == self._referee)
+        )
+
     def open(self, initial: Snapshot, deadline: datetime) -> None:
         """Enregistre l'instantané et l'échéance déjà décidés par l'orchestrateur."""
         deadline = _utc(deadline)
@@ -257,10 +263,7 @@ class GameTurns:
             if batch is None or batch.reference != reference:
                 raise AuthorizationDenied()
             role = batch.required_role
-            if not (
-                (role is Role.ADMINISTRATOR and actor in self._administrators)
-                or (role is Role.REFEREE and actor == self._referee)
-            ):
+            if not self._may_authorize(actor, role):
                 raise AuthorizationDenied()
             if turn.authorization is None:
                 turn.authorization = Authorization(actor, role, reference, _utc(self._clock()), reason)

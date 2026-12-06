@@ -1,0 +1,226 @@
+"""Adaptateur SQLite local et transactionnel de GameTurns (une partie par fichier)."""
+
+from datetime import datetime
+from hashlib import sha256
+from pathlib import Path
+import sqlite3
+from typing import Callable, Mapping, Optional, Union
+
+from . import _checkpoint
+from ._checkpoint import DrawPlan, PlannedDraw
+from .coloniser import DrawKey, Order, Snapshot
+from .publication import PublishedReport
+from .turns import Authorization, BatchRef, ClosedBatch, GameTurns, Mode, Receipt
+from .turns import SubmissionResult, TurnFlowError
+
+
+class DurabilityError(ValueError):
+    """Point de reprise absent, incohérent ou incompatible, ou écriture échouée."""
+
+
+def _digest(payload: str) -> str:
+    return sha256(payload.encode("utf-8")).hexdigest()
+
+
+class DurableGame:
+    """Commandes internes et opérations joueur identiques à la frontière en mémoire.
+
+    Une connexion SQLite par instance, à fermer après usage. Chaque transaction
+    repart du dernier état commité, y compris entre deux connexions indépendantes.
+    Les mêmes identités authentifiées que pour GameTurns viennent du transport.
+    """
+
+    def __init__(self, connection: sqlite3.Connection, clock: Callable[[], datetime]):
+        self._connection, self._clock = connection, clock
+
+    @classmethod
+    def _connect(cls, path: Path, clock: Callable[[], datetime]) -> "DurableGame":
+        if not callable(clock):
+            raise DurabilityError("horloge_requise")
+        try:
+            connection = sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True,
+                                         isolation_level=None)
+        except sqlite3.Error as exc:
+            raise DurabilityError("stockage_indisponible") from exc
+        try:
+            connection.execute("PRAGMA synchronous=FULL")
+            return cls(connection, clock)
+        except sqlite3.Error as exc:
+            connection.close()
+            raise DurabilityError("stockage_indisponible") from exc
+
+    @classmethod
+    def create(
+        cls, path: Union[Path, str], members: Mapping[str, str],
+        initial_reports: tuple[PublishedReport, ...], *, clock: Callable[[], datetime],
+        mode: Mode, administrators: tuple[str, ...] = (), referee: Optional[str] = None,
+    ) -> "DurableGame":
+        app = GameTurns(members, initial_reports, clock=clock, mode=mode,
+                        administrators=administrators, referee=referee)
+        payload = cls._payload(app, {}, clock)
+        path = Path(path)
+        try:
+            path.touch(mode=0o600, exist_ok=False)
+        except FileExistsError as exc:
+            raise DurabilityError("stockage_existant") from exc
+        except OSError as exc:
+            raise DurabilityError("stockage_indisponible") from exc
+        game = cls._connect(path, clock)
+        try:
+            with game._connection:
+                game._connection.execute("BEGIN IMMEDIATE")
+                game._connection.execute("""
+                    CREATE TABLE nebula_checkpoint (
+                        id INTEGER PRIMARY KEY CHECK (id = 1),
+                        version INTEGER NOT NULL,
+                        payload TEXT NOT NULL,
+                        digest TEXT NOT NULL
+                    )
+                """)
+                game._connection.execute("INSERT INTO nebula_checkpoint VALUES (1, ?, ?, ?)",
+                                         (_checkpoint.VERSION, payload, _digest(payload)))
+        except sqlite3.Error as exc:
+            game.close_connection()
+            raise DurabilityError("ecriture_impossible") from exc
+        return game
+
+    @classmethod
+    def reopen(cls, path: Union[Path, str], *, clock: Callable[[], datetime]) -> "DurableGame":
+        game = cls._connect(Path(path), clock)
+        try:
+            game._read()
+        except BaseException:
+            game.close_connection()
+            raise
+        return game
+
+    def __enter__(self) -> "DurableGame":
+        return self
+
+    def __exit__(self, *exc):
+        self.close_connection()
+
+    def close_connection(self) -> None:
+        self._connection.close()
+
+    @staticmethod
+    def _restore(payload: str, clock: Callable[[], datetime]):
+        try:
+            return _checkpoint.restore(payload, clock)
+        except (ValueError, TypeError, OverflowError, RecursionError) as exc:
+            raise DurabilityError("etat_corrompu") from exc
+
+    @classmethod
+    def _payload(cls, app: GameTurns, plans: dict[int, DrawPlan], clock: Callable[[], datetime],
+                 previous: Optional[str] = None) -> str:
+        try:
+            payload = _checkpoint.capture(app, plans)
+        except (ValueError, TypeError, OverflowError, RecursionError) as exc:
+            raise DurabilityError("etat_invalide") from exc
+        if payload != previous:
+            cls._restore(payload, clock)  # Ne jamais commiter un état non restaurable.
+        return payload
+
+    def _read(self):
+        try:
+            row = self._connection.execute(
+                "SELECT version, payload, digest FROM nebula_checkpoint WHERE id = 1"
+            ).fetchone()
+        except sqlite3.Error as exc:
+            raise DurabilityError("etat_corrompu") from exc
+        if row is None:
+            raise DurabilityError("etat_corrompu")
+        version, payload, digest = row
+        if type(version) is not int or version != _checkpoint.VERSION:
+            raise DurabilityError("version_etat_incompatible")
+        if type(payload) is not str or _digest(payload) != digest:
+            raise DurabilityError("etat_corrompu")
+        app, plans = self._restore(payload, self._clock)
+        return app, plans, payload
+
+    def _write_row(self, payload: str) -> None:
+        self._connection.execute(
+            "UPDATE nebula_checkpoint SET payload = ?, digest = ? WHERE id = 1",
+            (payload, _digest(payload)),
+        )
+
+    def _apply(self, command):
+        try:
+            with self._connection:
+                self._connection.execute("BEGIN IMMEDIATE")
+                app, plans, previous = self._read()
+                response = command(app, plans)
+                payload = self._payload(app, plans, self._clock, previous)
+                if payload != previous:
+                    self._write_row(payload)
+        except sqlite3.Error as exc:
+            raise DurabilityError("ecriture_impossible") from exc
+        return response  # Un reçu n'est retourné qu'après le commit.
+
+    def open(self, initial: Snapshot, deadline: datetime) -> None:
+        self._apply(lambda app, plans: app.open(initial, deadline))
+
+    def submit(self, account: str, number: int, orders: tuple[Order, ...]) -> SubmissionResult:
+        def command(app, plans):
+            try:
+                return app.submit(account, number, orders)
+            except TurnFlowError as exc:
+                if exc.args != ("depot_tardif",):
+                    raise
+                # Un refus peut avoir mémorisé le premier franchissement de H.
+                # Faire commiter cet effet avant de retourner le refus au client.
+                return exc
+
+        response = self._apply(command)
+        if isinstance(response, TurnFlowError):
+            raise response
+        return response
+
+    def receipt(self, account: str, number: int) -> Optional[Receipt]:
+        app, _, _ = self._read()
+        return app.receipt(account, number)
+
+    def close(self, number: int) -> ClosedBatch:
+        return self._apply(lambda app, plans: app.close(number))
+
+    def authorize(self, actor: str, reference: BatchRef, reason: str) -> Authorization:
+        return self._apply(lambda app, plans: app.authorize(actor, reference, reason))
+
+    def prepare_draws(self, number: int, entries: Mapping[DrawKey, tuple[int, int]]) -> None:
+        """Fixe et commite le plan (clé → (borne, valeur)) sans aucun calcul moteur."""
+        def command(app, plans):
+            batch = app._turn(number).batch
+            if batch is None:
+                raise TurnFlowError("tour_non_gele")
+            try:
+                draws = tuple(PlannedDraw(key, *values) for key, values in sorted(entries.items()))
+            except (AttributeError, TypeError, ValueError) as exc:
+                raise DurabilityError("plan_de_tirages_invalide") from exc
+            plan = DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, draws)
+            if not _checkpoint.valid_plan(plan, batch.reference):
+                raise DurabilityError("plan_de_tirages_invalide")
+            if number in plans and plans[number] != plan:
+                raise DurabilityError("plan_de_tirages_deja_fixe")
+            plans[number] = plan
+
+        self._apply(command)
+
+    def resolve(self, number: int) -> None:
+        def command(app, plans):
+            app._turn(number)  # Même validation d'identité que le service en mémoire.
+            if number not in plans:
+                raise DurabilityError("plan_de_tirages_requis")
+            app.resolve(number, plans[number].draw)
+
+        self._apply(command)
+
+    def publish(self, number: int) -> None:
+        self._apply(lambda app, plans: app.publish(number))
+
+    def report(self, account: str, number: Optional[int] = None) -> PublishedReport:
+        app, _, _ = self._read()
+        return app.report(account, number)
+
+    def authorize_exchange(self, account: str, recipients: tuple[str, ...]) -> None:
+        app, _, _ = self._read()
+        app.authorize_exchange(account, recipients)
