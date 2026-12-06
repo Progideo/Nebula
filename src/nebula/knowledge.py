@@ -1,0 +1,261 @@
+"""Saisie sur connaissance publiée et projection individuelle après arbitrage."""
+
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import Optional, Union
+
+from .coloniser import Action, CATALOGUE, Order, Profile, Resolution, exclusive_conflicts, order_shape
+
+
+@dataclass(frozen=True)
+class WorldDetails:
+    owner: Optional[str]  # None signifie neutre seulement s'il existe des détails.
+    population: int
+    cap: int
+    industries: int
+    mp: int
+    mining_capacity: int
+    vp: int
+    vi: int
+
+
+@dataclass(frozen=True)
+class WorldIntel:
+    id: str
+    seen_turn: Optional[int] = None  # None : signalé seulement.
+    links: tuple[str, ...] = ()
+    coordinates: Optional[tuple[int, int]] = None
+    details: Optional[WorldDetails] = None
+
+
+@dataclass(frozen=True)
+class OwnFleet:
+    id: str
+    world: str
+    vc: int
+    vt: int
+    cargo_mp: int
+
+
+@dataclass(frozen=True)
+class _KnowledgeData:
+    game: str
+    player: str
+    turn: int
+    dep: int
+    worlds: tuple[WorldIntel, ...]
+    own_fleets: tuple[OwnFleet, ...]
+    encounters: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Knowledge(_KnowledgeData):
+    """Connaissance déjà publiée, fournie par l'appelant de confiance."""
+
+
+@dataclass(frozen=True)
+class ProjectedKnowledge(_KnowledgeData):
+    """Prochaine vue candidate. Ce type n'est pas accepté à la saisie."""
+
+
+@dataclass(frozen=True)
+class Diagnostic:
+    severity: str
+    code: str
+    orders: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Review:
+    diagnostics: tuple[Diagnostic, ...]
+
+    @property
+    def accepted(self) -> bool:
+        return not any(d.severity == "erreur" for d in self.diagnostics)
+
+
+@dataclass(frozen=True)
+class PreviewEffect:
+    order: str
+    action: Action
+    subject: str
+    target: Optional[str]
+    amount: Optional[int]
+    conditions: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Preview:
+    review: Review
+    certain: tuple[PreviewEffect, ...]
+    conditional: tuple[PreviewEffect, ...]
+
+
+def _require_published(view):
+    if type(view) is not Knowledge:
+        raise TypeError("connaissance_publiee_requise")
+
+
+def validate(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Review:
+    """Ne lit aucun état réel, adversaire, ou aléa. Ne modifie aucune soumission."""
+    _require_published(view)
+    if profile != Profile():
+        return Review((Diagnostic("erreur", "profil_hors_tranche"),))
+    if not isinstance(orders, tuple) or any(not order_shape(o) or o.player != view.player for o in orders):
+        return Review((Diagnostic("erreur", "ordre_mal_forme_ou_non_autorise"),))
+    if len({o.id for o in orders}) != len(orders):
+        return Review((Diagnostic("erreur", "identifiant_ordre_duplique"),))
+
+    diagnostics = [Diagnostic("erreur", "ordres_exclusifs", ids) for ids in exclusive_conflicts(orders)]
+    worlds = {w.id: w for w in view.worlds}
+    fleets = {f.id: f for f in view.own_fleets}
+    expenses, transfers = defaultdict(list), defaultdict(list)
+    potential_captures = set()
+
+    def owned_details(w):
+        if w and w.seen_turn == view.turn and w.details and w.details.owner == view.player:
+            return w.details
+        return None
+
+    for o in sorted(orders, key=lambda x: x.id):
+        if not CATALOGUE[o.action].supported:
+            diagnostics.append(Diagnostic("erreur", "ordre_hors_tranche", (o.id,)))
+        elif o.action == Action.EMIGRATE:
+            w = worlds.get(o.subject)
+            if owned_details(w) is None or o.target not in w.links:
+                diagnostics.append(Diagnostic("erreur", "source_ou_liaison_non_autorisee", (o.id,)))
+            else:
+                expenses[o.subject].append(o)
+                target = worlds.get(o.target)
+                if not target or target.seen_turn != view.turn or not target.details or target.details.owner is None:
+                    potential_captures.add(o.target)
+        elif o.action == Action.VP_TO_VI:
+            transfers[o.subject].append(o)
+        else:
+            fleet = fleets.get(o.subject)
+            origin = worlds.get(fleet.world) if fleet else None
+            if not origin or o.target not in origin.links or not (fleet.vc + fleet.vt) or view.dep < 1:
+                diagnostics.append(Diagnostic("erreur", "flotte_ou_liaison_non_autorisee", (o.id,)))
+
+    for ident, claims in sorted(expenses.items()):
+        w = owned_details(worlds[ident])
+        if sum(o.amount for o in claims) > min(w.industries, w.population, w.mp):
+            diagnostics.append(Diagnostic("erreur", "budget_connu_insuffisant", tuple(o.id for o in claims)))
+    for ident, claims in sorted(transfers.items()):
+        details = owned_details(worlds.get(ident))
+        ids = tuple(o.id for o in claims)
+        if details is not None:
+            if sum(o.amount for o in claims) > details.vp:
+                diagnostics.append(Diagnostic("erreur", "vp_connus_insuffisants", ids))
+        elif ident in potential_captures:
+            diagnostics.append(Diagnostic("condition", "possession_et_vp_a_verifier", ids))
+        else:
+            diagnostics.append(Diagnostic("erreur", "possession_non_etablie", ids))
+    return Review(tuple(diagnostics))
+
+
+def preview(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Preview:
+    """Projette des intentions conditionnelles, jamais des résultats officiels."""
+    review = validate(view, profile, orders)
+    if not review.accepted:
+        return Preview(review, (), ())
+    conditions = {
+        Action.EMIGRATE: ("preconditions_au_poids_5", "aucune_capture_garantie"),
+        Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),
+        Action.MOVE: ("flotte_en_mesure_de_se_deplacer_au_poids_14",),
+    }
+    effects = tuple(
+        PreviewEffect(o.id, o.action, o.subject, o.target, o.amount, conditions[o.action])
+        for o in sorted(orders, key=lambda o: o.id)
+    )
+    return Preview(review, (), effects)
+
+
+@dataclass(frozen=True)
+class DetailedFleet:
+    id: str
+    owner: str
+    world: str
+    vc: int
+    vt: int
+
+
+@dataclass(frozen=True)
+class TotalFleet:
+    id: str
+    owner: str
+    world: str
+    total: int
+
+
+@dataclass(frozen=True)
+class OwnOutcome:
+    id: str
+    phase: str
+    applied: bool
+
+
+@dataclass(frozen=True)
+class OwnScore:
+    delta: int
+    total: int
+    motives: tuple[tuple[str, int], ...]
+
+
+@dataclass(frozen=True)
+class PlayerReport:
+    knowledge: ProjectedKnowledge
+    foreign_fleets: tuple[Union[DetailedFleet, TotalFleet], ...]
+    captures: tuple[str, ...]
+    orders: tuple[OwnOutcome, ...]
+    score: OwnScore
+
+
+def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
+    """Construit une liste blanche de données. Ne publie ni ne donne un droit."""
+    _require_published(prior)
+    viewer = next((p for p in result.players if p.id == prior.player), None)
+    if (prior.game != result.game or prior.turn != result.turn - 1 or viewer is None):
+        raise ValueError("connaissance_non_rattachee_au_joueur_et_au_tour")
+    player = viewer.id
+    prior_fleets = result.phase("5").fleets
+    own = tuple(f for f in result.final.fleets if f.owner == player)
+    at_end = {f.world for f in own}
+    visible = at_end | {f.world for f in prior_fleets if f.owner == player}
+    visible.update(w.id for w in result.final.worlds if w.owner == player)
+    visible.update(e.target for e in result.events if e.kind == "emigration" and e.player == player)
+
+    intel = {w.id: w for w in prior.worlds}  # souvenirs datés précédemment publiés
+    for w in result.final.worlds:
+        if w.id not in visible:
+            continue
+        intel[w.id] = WorldIntel(
+            w.id, result.turn, tuple(sorted(w.links)),
+            w.coordinates if w.owner == player else None,  # RAD 1, seul niveau de la tranche.
+            WorldDetails(w.owner, w.population, w.cap, w.industries, w.mp,
+                         w.mining_capacity, w.vp, w.vi),
+        )
+        for neighbour in w.links:
+            intel.setdefault(neighbour, WorldIntel(neighbour))
+
+    foreign = tuple(f for f in result.final.fleets if f.owner != player and f.world in visible)
+    foreign_view = tuple(
+        DetailedFleet(f.id, f.owner, f.world, f.vc, f.vt) if viewer.ali == 1
+        else TotalFleet(f.id, f.owner, f.world, f.vc + f.vt)
+        for f in foreign
+    )
+    # Constat mutuel de fin de tour. Ni une émigration seule ni un voisin signalé
+    # ne crée une rencontre. Aucune publication ou permission de messagerie ici.
+    encounters = set(prior.encounters) | {f.owner for f in foreign if f.world in at_end}
+    candidate = ProjectedKnowledge(
+        prior.game, player, result.turn, viewer.dep, tuple(intel[k] for k in sorted(intel)),
+        tuple(OwnFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp) for f in own),
+        tuple(sorted(encounters)),
+    )
+    captures = tuple(e.subject for e in result.events
+                     if e.kind == "capture_emigration" and e.subject in visible)
+    own_orders = tuple(OwnOutcome(o.id, o.phase, o.applied)
+                       for o in result.outcomes if o.player == player)
+    score = result.score(player)
+    return PlayerReport(candidate, foreign_view, captures, own_orders,
+                        OwnScore(score.delta, score.total, score.motives))
