@@ -57,12 +57,12 @@ class PublicationV09(unittest.TestCase):
         with self.assertRaises(PublicationError):
             self.game.publish(STATE.turn)
         with patch("nebula.publication.project_report", wraps=project_report) as projector:
-            self.assertIsNone(self.game.resolve(STATE, BATCH, self.draw))
+            self.assertIsNone(self.game._resolve(STATE, BATCH, self.draw))
             projector.assert_not_called()
         self.assert_unpublished()
 
     def test_V09_rapports_individuels_et_droits_apres_publication(self):
-        self.game.resolve(STATE, BATCH, self.draw)
+        self.game._resolve(STATE, BATCH, self.draw)
         self.assertIsNone(self.game.publish(STATE.turn))
         a, b, c = (self.game.report(account) for account in MEMBERS)
         self.assertEqual(tuple(r.knowledge.turn for r in (a, b, c)), (4, 4, 4))
@@ -121,17 +121,17 @@ class PublicationV09(unittest.TestCase):
             return project_report(result, prior)
 
         with patch("nebula.publication.resolve_turn", wraps=resolve_turn) as engine:
-            self.game.resolve(STATE, BATCH, self.draw)
+            self.game._resolve(STATE, BATCH, self.draw)
             with patch("nebula.publication.project_report", side_effect=fail_on_last) as projector:
                 with self.assertRaisesRegex(RuntimeError, "panne simulee"):
                     self.game.publish(4)
                 self.assertEqual([player for _, player in attempted], ["A", "B", "C"])
                 self.assert_unpublished()
-                self.game.resolve(STATE, BATCH, self.draw)
+                self.game._resolve(STATE, BATCH, self.draw)
                 self.game.publish(4)
                 published = tuple(self.game.report(account) for account in MEMBERS)
                 self.game.publish(4)
-                self.game.resolve(STATE, BATCH, self.draw)
+                self.game._resolve(STATE, BATCH, self.draw)
                 self.assertTrue(all(self.game.report(account) is item
                                     for account, item in zip(MEMBERS, published)))
                 self.assertEqual(projector.call_count, 6)
@@ -142,28 +142,28 @@ class PublicationV09(unittest.TestCase):
 
     def test_panne_du_moteur_ne_produit_aucun_resultat_publiable(self):
         with self.assertRaises(InvalidTurn):
-            self.game.resolve(STATE, replace(BATCH, revision="autre-revision"), self.draw)
+            self.game._resolve(STATE, replace(BATCH, revision="autre-revision"), self.draw)
         with self.assertRaises(PublicationError):
             self.game.publish(4)
         self.draw.assert_not_called()
         self.assert_unpublished()
-        self.game.resolve(STATE, BATCH, self.draw)
+        self.game._resolve(STATE, BATCH, self.draw)
         self.game.publish(4)
         self.assertEqual(self.game.report(ACCOUNT_A).knowledge.turn, 4)
 
     def test_resolve_refuse_une_autre_partie_un_autre_lot_ou_un_tour_saute(self):
         with self.assertRaises(PublicationError):
-            self.game.resolve(replace(STATE, game="autre-partie"), BATCH, self.draw)
+            self.game._resolve(replace(STATE, game="autre-partie"), BATCH, self.draw)
         with self.assertRaises(PublicationError):
-            self.game.resolve(replace(STATE, turn=5), BATCH, self.draw)
+            self.game._resolve(replace(STATE, turn=5), BATCH, self.draw)
         with self.assertRaises(PublicationError):
-            self.game.resolve(replace(STATE, players=INITIAL.players), BATCH, self.draw)
+            self.game._resolve(replace(STATE, players=INITIAL.players), BATCH, self.draw)
         self.draw.assert_not_called()
-        self.game.resolve(STATE, BATCH, self.draw)
+        self.game._resolve(STATE, BATCH, self.draw)
         with self.assertRaises(PublicationError):
-            self.game.resolve(STATE, replace(BATCH, orders=()), self.draw)
+            self.game._resolve(STATE, replace(BATCH, orders=()), self.draw)
         with self.assertRaises(PublicationError):
-            self.game.resolve(replace(STATE, final_turn=STATE.final_turn + 1), BATCH, self.draw)
+            self.game._resolve(replace(STATE, final_turn=STATE.final_turn + 1), BATCH, self.draw)
         self.assert_unpublished()
         self.game.publish(4)
         self.draw.assert_called_once()
@@ -177,7 +177,7 @@ class PublicationV09(unittest.TestCase):
                                       *self.initial_reports[1:]))
 
     def test_refuse_une_projection_destinee_a_un_autre_joueur(self):
-        self.game.resolve(STATE, BATCH, self.draw)
+        self.game._resolve(STATE, BATCH, self.draw)
 
         def wrong_recipient(result, prior):
             return project_report(result, VIEW_A if prior.player == "B" else prior)
@@ -191,7 +191,7 @@ class PublicationV09(unittest.TestCase):
 
     def test_contact_non_mutuel_ne_cree_pas_de_droit_et_ne_revoque_pas_un_droit_acquis(self):
         no_rendezvous = replace(BATCH, orders=tuple(o for o in ORDERS if o.id != "b-mouvement"))
-        self.game.resolve(STATE, no_rendezvous, self.draw)
+        self.game._resolve(STATE, no_rendezvous, self.draw)
         self.game.publish(4)
         b = self.game.report(ACCOUNT_B)
         self.assertEqual(tuple(f.owner for f in b.foreign_fleets), ("A",))
@@ -201,7 +201,7 @@ class PublicationV09(unittest.TestCase):
         encountered = tuple(replace(report, knowledge=replace(report.knowledge, encounters=peers))
                             for report, peers in zip(self.initial_reports, (("B",), ("A",), ())))
         continuing = GamePublication(MEMBERS, encountered)
-        continuing.resolve(STATE, no_rendezvous, self.draw)
+        continuing._resolve(STATE, no_rendezvous, self.draw)
         continuing.publish(4)
         self.assertEqual(continuing.report(ACCOUNT_B).knowledge.encounters, ("A",))
         self.assertIsNone(continuing.authorize_exchange(ACCOUNT_A, ("B",)))

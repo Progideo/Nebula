@@ -22,7 +22,9 @@ N ». Aucun changement au moteur, à son aléa ni aux règles de colonisation.
 `GamePublication` est instancié par partie à partir de rapports déjà publiés et
 d'une correspondance privée compte–pseudonyme. Ces entrées d'amorçage sont internes.
 
-- `resolve` appelle le moteur avec l'instantané, le lot gelé et l'aléa.
+- La primitive interne `_resolve` appelle le moteur avec l'instantané, le lot
+  gelé et l'aléa. Le [lot 7](cloture-onr.md) appelle cette primitive uniquement
+  depuis `GameTurns.resolve`, après vérification du gel et de son autorisation.
   Le résultat officiel est privé. Un nouvel appel avec le même instantané et le
   même lot réutilise ce résultat. Des entrées différentes pour ce tour sont refusées.
 - `publish` projette un rapport par joueur, vérifie son destinataire et prépare
