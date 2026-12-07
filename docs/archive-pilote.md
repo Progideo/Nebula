@@ -19,3 +19,8 @@ publié. L'archive utilise le même calcul de place et n'ouvre aucune vue
 sur les objets ou les scores adverses. Une panne avant l'écriture de la
 publication ne rend aucun résultat visible. La reprise réutilise le
 résultat privé déjà enregistré et ne permet pas un tour supplémentaire.
+
+Le profil [`tresors-statiques/3`](scores-tresors.md#t09c6--familles-sur-un-monde-et-palier-d25)
+ajoute les familles au même classement. Le rapport personnel distingue
+les points de famille du tour et le bonus du dernier tour. L'archive
+conserve la même visibilité et ne détaille pas la composition des familles.
