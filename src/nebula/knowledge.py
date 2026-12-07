@@ -1,12 +1,12 @@
 """Saisie sur connaissance publiée et projection individuelle après arbitrage."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Optional, Union
 
 from .coloniser import (
-    Action, CONSTRUCTION_PROFILE, Order, Profile, Resolution, action_supported,
-    exclusive_conflicts, order_shape, profile_supported,
+    Action, PROBE_PROFILE, Order, Profile, Resolution, action_supported, construction_supported,
+    exclusive_conflicts, order_shape, probe_cargo_supported, profile_supported,
 )
 
 
@@ -32,6 +32,18 @@ class WorldIntel:
 
 
 @dataclass(frozen=True)
+class BlackHoleIntel(WorldIntel):
+    """Identification d'un trou noir, sans détails ni voisinage accordés par le sondage."""
+
+    kind: str = "trou_noir"
+
+    def __post_init__(self):
+        if (self.kind != "trou_noir" or type(self.seen_turn) is not int or self.seen_turn < 0
+                or self.links != () or self.coordinates is not None or self.details is not None):
+            raise ValueError("identification_trou_noir_invalide")
+
+
+@dataclass(frozen=True)
 class OwnFleet:
     id: str
     world: str
@@ -46,7 +58,7 @@ class _KnowledgeData:
     player: str
     turn: int
     dep: int
-    worlds: tuple[WorldIntel, ...]
+    worlds: tuple[Union[WorldIntel, BlackHoleIntel], ...]
     own_fleets: tuple[OwnFleet, ...]
     encounters: tuple[str, ...] = ()
 
@@ -125,13 +137,30 @@ def validate(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Re
         fleet = fleets.get(order.target)
         return owned_details(world) is not None and fleet is not None and fleet.world == world.id
 
-    planned_fleets = {
-        order.target for order in orders if order.action is Action.BUILD_VC and can_build(order)
-    } if profile == CONSTRUCTION_PROFILE else set()
+    planned_builds = Counter()
+    probes = defaultdict(list)
 
-    for o in sorted(orders, key=lambda x: x.id):
+    def can_probe(order):
+        fleet = fleets.get(order.subject)
+        origin = worlds.get(fleet.world) if fleet else None
+        return origin is not None and order.target in origin.links
+
+    if construction_supported(profile):
+        for order in orders:
+            if order.action is Action.BUILD_VC and can_build(order):
+                planned_builds[order.target] += order.amount
+    ordered = sorted(orders, key=lambda order: order.id)
+    if profile == PROBE_PROFILE:
+        for order in ordered:
+            if order.action is Action.PROBE_VC and can_probe(order):
+                probes[order.subject].append(order.id)
+
+    for o in ordered:
         if not action_supported(profile, o.action):
             diagnostics.append(Diagnostic("erreur", "ordre_hors_tranche", (o.id,)))
+        elif o.action is Action.PROBE_VC:
+            if not can_probe(o):
+                diagnostics.append(Diagnostic("erreur", "sondage_flotte_ou_liaison_non_autorisee", (o.id,)))
         elif o.action is Action.BUILD_VC:
             if not can_build(o):
                 diagnostics.append(Diagnostic("erreur", "construction_source_ou_flotte_non_autorisee", (o.id,)))
@@ -139,7 +168,8 @@ def validate(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Re
                 expenses[o.subject].append(o)
         elif o.action == Action.EMIGRATE:
             w = worlds.get(o.subject)
-            if owned_details(w) is None or o.target not in w.links:
+            if (owned_details(w) is None or o.target not in w.links
+                    or profile == PROBE_PROFILE and isinstance(worlds.get(o.target), BlackHoleIntel)):
                 diagnostics.append(Diagnostic("erreur", "source_ou_liaison_non_autorisee", (o.id,)))
             else:
                 expenses[o.subject].append(o)
@@ -152,9 +182,16 @@ def validate(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Re
             fleet = fleets.get(o.subject)
             origin = worlds.get(fleet.world) if fleet else None
             if (not origin or o.target not in origin.links or view.dep < 1
-                    or not (fleet.vc + fleet.vt or fleet.id in planned_fleets)):
+                    or fleet.vc + fleet.vt - len(probes.get(fleet.id, ())) + planned_builds[fleet.id] <= 0
+                    or profile == PROBE_PROFILE and isinstance(worlds.get(o.target), BlackHoleIntel)):
                 diagnostics.append(Diagnostic("erreur", "flotte_ou_liaison_non_autorisee", (o.id,)))
 
+    for ident, ids in sorted(probes.items()):
+        fleet = fleets[ident]
+        if len(ids) > fleet.vc:
+            diagnostics.append(Diagnostic("erreur", "vc_de_sondage_insuffisants", tuple(ids)))
+        elif not probe_cargo_supported(fleet.vc, fleet.vt, fleet.cargo_mp, len(ids)):
+            diagnostics.append(Diagnostic("erreur", "cargaison_sondage_hors_tranche", tuple(ids)))
     for ident, claims in sorted(expenses.items()):
         w = owned_details(worlds[ident])
         if sum(o.amount for o in claims) > min(w.industries, w.population, w.mp):
@@ -178,6 +215,7 @@ def preview(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Pre
     if not review.accepted:
         return Preview(review, (), ())
     conditions = {
+        Action.PROBE_VC: ("vc_disponible_au_poids_2", "rapport_prive_en_fin_de_tour"),
         Action.BUILD_VC: ("possession_et_orbite_au_poids_3", "budget_up_au_poids_3"),
         Action.EMIGRATE: ("preconditions_au_poids_5", "aucune_capture_garantie"),
         Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),
@@ -243,10 +281,16 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
     visible = at_end | {f.world for f in prior_fleets if f.owner == player}
     visible.update(w.id for w in result.final.worlds if w.owner == player)
     visible.update(e.target for e in result.events if e.kind == "emigration" and e.player == player)
+    probed = {e.target for e in result.events if e.kind == "sondage_vc" and e.player == player}
+    visible.update(probed)
 
     intel = {w.id: w for w in prior.worlds}  # souvenirs datés précédemment publiés
     for w in result.final.worlds:
         if w.id not in visible:
+            continue
+        if w.kind == "trou_noir":
+            if w.id in probed:
+                intel[w.id] = BlackHoleIntel(w.id, result.turn)
             continue
         intel[w.id] = WorldIntel(
             w.id, result.turn, tuple(sorted(w.links)),
