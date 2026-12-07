@@ -1,0 +1,17 @@
+# M09a — Classement des captures ordinaires
+
+La primitive `capture-ordinaire-r02/1` reçoit la situation privée d’un seul monde au moment de la capture. Le [règlement du 14 septembre 2002](https://nebula.ludimail.net/regles/Regles_Nebula.pdf), § VIII.1 p. 47, place cette étape automatique après le poids 15 et la conversion, avant les actions du poids 16. Ce n’est pas un ordre de joueur. Les § VII.2 p. 41, VII.3.4 p. 43 et VII.4 p. 44 déterminent les forces en présence et les cas de capture.
+
+| Situation au moment de la capture | Classement retenu |
+| --- | --- |
+| Aucun vaisseau en guerre. | Le propriétaire d’un monde peuplé ne change pas et les flottes sans VC ni VT deviennent neutres. Une flotte non vide en paix ne compte pas comme vaisseau en guerre. |
+| Monde peuplé non protégé, un seul joueur possède des VC ou VT en guerre. | Le monde et les enveloppes vides reviennent à ce joueur. Si c’est déjà le propriétaire du monde, il reste propriétaire. Plusieurs flottes du même joueur ne créent pas plusieurs camps. |
+| Monde peuplé non protégé, plusieurs joueurs ont des vaisseaux en guerre. | Dans le domaine sans alliance, le monde reste ou devient neutre. Aucun vainqueur n’est choisi d’après le nombre de flottes ou de vaisseaux. Le sort des enveloppes vides n’est pas déduit. |
+| Monde peuplé protégé par au moins un VI ou VP. | Le propriétaire est conservé, y compris si le monde est neutre. Les protections comptent comme vaisseaux en guerre de leur camp. La FAQ R‑L01 confirme que le propriétaire dont les protections sont le seul camp en guerre peut prendre une enveloppe déjà neutre. |
+| Aucune population ordinaire restante. | Le monde est neutre, même sous protection ou si un seul joueur a des vaisseaux en guerre. Les VI et VP ne sont ni retirés ni réattribués par la primitive. |
+
+La [FAQ historique](https://nebula.ludimail.net/FAQ.html), R‑C01 et R‑L02, confirme que des camps en guerre concurrents neutralisent un monde sans protection. R‑L02 indique aussi que la direction d’une alliance peut changer le résultat. R‑L03 et R‑L04 corroborent la neutralité des mondes sans population, avec ou sans protection. La FAQ complète R02 sans introduire de nouvelle priorité entre des candidats.
+
+La primitive refuse toute alliance pertinente et le cas d’une flotte neutre déjà armée. Elle refuse également le résultat complet si une enveloppe vide coexiste avec plusieurs camps en guerre, une protection neutre, un prétendant sur un monde sans population, ou appartient à un tiers sur un monde protégé. Les textes retenus ne fixent pas le sort de l’enveloppe dans toutes ces configurations. Par exemple, sur un monde de P doté d’un VI où A a un VT en guerre, le monde reste à P. Pour une enveloppe vide appartenant à D, les sources ne départagent pas maintien, neutralisation ou prise. Ce point devra être fixé avant un élargissement du domaine.
+
+`classify_ordinary_capture` ne modifie rien. L’appelant doit fournir les forces réellement présentes après les autres phases, déclarer les alliances locales pertinentes et ne pas l’utiliser pour les mondes spéciaux ou les effets de classe. Le résultat ne décide ni l’attitude ultérieure d’une flotte ni les conséquences économiques de la capture. Mines et compteurs, rapports, pillages, cadeaux et rejeu d’un tour ne sont pas raccordés. Les [oracles unitaires](../tests/test_ordinary_capture.py) vérifient les cas admis, les refus, l’absence de mutation et l’indépendance de l’ordre des flottes.
