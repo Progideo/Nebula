@@ -76,3 +76,36 @@ le dossier rejoue sans la base SQLite.
 
 Ce cas n'ajoute pas les trésors, les règles propres aux autres classes,
 ni les bonus historiques. Aucun déclenchement, avis ou lancement réel.
+
+## Pilote ordinaire v5
+
+`pilote-ordinaire/5` prolonge le profil expérimental
+`annulation-embuscade/1`, y compris les flottes vidées par un tir et les
+embuscades isolées déjà couvertes. Il autorise la publication terminale et
+l’archive privée existantes, sans changer les pilotes v1 à v4 ni élargir les
+gardes des [embuscades et de leur annulation](embuscades.md). Ce n’est pas
+une finale du jeu classique complet. Aucun trésor, bonus historique,
+autre classe, ordonnance d’exploitation ni nouvelle interface n’est ajouté.
+
+La [recette spécifique](../tests/test_terminal_combat_pilot.py) réutilise
+deux combats sur des mondes distincts. Une flotte subit une embuscade en
+traversant N et termine sur S avec 4 VC et 4 MP, après la perte de 8 VC et
+6 MP. En B0, un tir détruit le dernier VT d’une autre flotte et son MP.
+L’enveloppe vide reste en B0 puis devient neutre. A garde 30 habitants,
+30 industries et 30 industries actives sur A0. Son score final est donc
+**63 points** (3 + 30 + 30). L’antiquaire B reste à **0** sans trésor. Un
+second oracle vérifie séparément qu’un `Z m` du propriétaire peut annuler
+l’embuscade dans ce profil et ne modifie pas la flotte défensive.
+
+Le dernier tour fictif est arbitré. A remet deux révisions avant
+l’échéance et seule la seconde entre dans le lot gelé. L’absence de dépôt
+de B reste un ONR, même si B tente de confirmer zéro ordre à H. Le calcul
+attend l’accord de l’arbitre sur l’empreinte exacte du lot. Avant publication,
+aucun rapport final ni aucune archive n’est accessible. Après publication
+et réouverture de SQLite, chaque joueur lit uniquement son archive et ses
+anciens rapports, sans nouveau dépôt. Le dossier interne rejoue le résultat
+à l’identique une fois la base supprimée. Aucun transport n’est activé.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_terminal_combat_pilot.py -v
+```

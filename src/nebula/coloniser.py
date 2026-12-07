@@ -175,10 +175,11 @@ MINING_PILOT_PROFILE = Profile(slice="pilote-ordinaire/4")
 FLEET_DESTRUCTION_PROFILE = Profile(slice="flottes-videes/1")
 FLEET_AMBUSH_PROFILE = Profile(slice="embuscade-orbite/1")
 AMBUSH_SUPPRESSION_PROFILE = Profile(slice="annulation-embuscade/1")
+COMBAT_PILOT_PROFILE = Profile(slice="pilote-ordinaire/5")
 
 
 def ambush_suppression_supported(profile: Profile) -> bool:
-    return profile == AMBUSH_SUPPRESSION_PROFILE
+    return profile in (AMBUSH_SUPPRESSION_PROFILE, COMBAT_PILOT_PROFILE)
 
 
 def fleet_ambush_supported(profile: Profile) -> bool:
@@ -258,7 +259,8 @@ def route_supported(profile: Profile) -> bool:
 
 
 def terminal_turn_supported(profile: Profile) -> bool:
-    return profile in (COMPLETION_PROFILE, ORDINARY_PILOT_PROFILE, EXTENDED_PILOT_PROFILE, MINING_PILOT_PROFILE)
+    return profile in (COMPLETION_PROFILE, ORDINARY_PILOT_PROFILE, EXTENDED_PILOT_PROFILE,
+                       MINING_PILOT_PROFILE, COMBAT_PILOT_PROFILE)
 
 
 def mining_supported(profile: Profile) -> bool:
