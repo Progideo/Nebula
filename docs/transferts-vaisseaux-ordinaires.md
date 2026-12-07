@@ -24,3 +24,20 @@ Sources consultées : [R02, PDF du 14 septembre 2002](https://nebula.ludimail.ne
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_vessel_transfers.py -v
 PYTHONPATH=src python3 -m unittest discover -s tests -q
 ```
+
+## Formulaires dans le brouillon
+
+Le profil du tour ne propose que les transferts qu’il prend en charge.
+Une source de flotte doit vous appartenir. Une source au sol doit être
+un monde vu au dernier rapport et possédé. Pour un envoi à une flotte,
+le choix est limité aux flottes propres ou aux flottes d’un autre joueur
+publiées dans l’orbite. Une flotte neutre ou située ailleurs ne figure pas
+dans la liste.
+
+Le brouillon groupe l’ordre sous le monde de départ. L’aperçu rappelle
+que les retraits précèdent les apports. Il ne garantit pas que la situation
+sera identique au poids 11. Le dépôt reste explicite. La composition des
+flottes ne change dans les rapports qu’après publication. Le
+[test WSGI/SQLite des transferts](../tests/test_ordinary_transfers_web.py)
+vérifie notamment l’envoi à une flotte d’un autre joueur sans publier
+le détail des ordres de celui qui envoie.

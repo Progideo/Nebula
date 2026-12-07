@@ -8,11 +8,13 @@ from urllib.parse import urlencode
 from ._draft_route import RouteSelection, encode_path, next_steps
 from ._report_html import shell
 from .coloniser import (
-    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, Order, Profile, RouteOrder,
+    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_PROBES,
+    Order, Profile, RouteOrder,
     WorldNameOrder, black_hole_traversal_supported,
 )
 from .drafts import (
-    DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, WORLD_DEVELOPMENT, Draft, ForeignFleet, OrderChoice, choices, world_of,
+    DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, TRANSFER_TO_FLEET, WORLD_DEVELOPMENT, Draft, ForeignFleet,
+    OrderChoice, choices, world_of,
 )
 from .knowledge import (
     BlackHoleIntel, Diagnostic, IndustryPreviewEffect, Knowledge, OwnPosturedFleet, PreviewEffect, preview, validate,
@@ -24,12 +26,21 @@ _ACTIONS = {
     Action.NAME_WORLD: "Nommer le monde",
     Action.MOVE: "Déplacer la flotte",
     Action.PROBE_VC: "Sonder un monde",
+    Action.PROBE_VI: "Sonder un monde avec un VI",
+    Action.PROBE_VP: "Sonder un monde avec un VP",
     Action.FIRE_PROTECTIONS: "Tirer sur les protections du monde",
     Action.FIRE: "Tir direct",
     Action.CONDITIONAL_FIRE: "Tir conditionnel",
     Action.SET_PEACE: "Mettre en paix",
     Action.SET_WAR: "Mettre en guerre",
     Action.VP_TO_VI: "Convertir des VP en VI",
+    Action.VI_TO_VP: "Convertir des VI en VP",
+    Action.TRANSFER_VC: "Transférer des VC à une flotte",
+    Action.TRANSFER_VT: "Transférer des VT à une flotte",
+    Action.TRANSFER_VI_TO_FLEET: "Transférer des VI à une flotte",
+    Action.TRANSFER_VP_TO_FLEET: "Transférer des VP à une flotte",
+    Action.TRANSFER_VC_TO_VI: "Renforcer les industries avec des VC",
+    Action.TRANSFER_VC_TO_VP: "Renforcer les populations avec des VC",
     Action.CONVERT_VC_TO_VT: "Transformer des VC en VT",
     Action.BUILD_VC: "Construire des VC",
     Action.BUILD_VT: "Construire des VT",
@@ -58,6 +69,9 @@ _DIAGNOSTICS = {
     "flotte_vide_pour_tir": "Cette flotte n’a pas de vaisseau disponible pour tirer.",
     "sondage_flotte_ou_liaison_non_autorisee": "Monde ou flotte indisponible pour sonder d’après le rapport.",
     "vc_de_sondage_insuffisants": "Un VC est nécessaire par sondage.",
+    "sondage_monde_ou_liaison_non_autorise": "Monde de départ ou liaison indisponible pour sonder d’après le rapport.",
+    "vi_de_sondage_insuffisants": "Pas assez de VI d’ouverture pour ces sondages.",
+    "vp_de_sondage_insuffisants": "Pas assez de VP d’ouverture pour ces sondages.",
     "cargaison_sondage_hors_tranche": "Ce profil ne gère pas le surplus de cargaison après sondage.",
     "cargaison_apres_sondage_a_verifier": "La place restante sera vérifiée après la perte du VC.",
     "tir_protections_ou_orbite_non_autorise": "Tir sur protections indisponible d’après le rapport.",
@@ -67,8 +81,15 @@ _DIAGNOSTICS = {
     "posture_flotte_non_possedee": "Cette flotte ne vous appartient pas d’après le rapport.",
     "budget_connu_insuffisant": "Ressources connues insuffisantes pour les ordres de production de ce monde.",
     "activite_miniere_non_publiee": "Le nombre d’industries actives de cette mine n’est pas publié. Le budget reste à vérifier.",
-    "vp_connus_insuffisants": "Protections connues insuffisantes pour les conversions de ce monde.",
+    "vi_connus_insuffisants": "Pas assez de VI connus sur ce monde pour cet ordre.",
+    "vp_connus_insuffisants": "Pas assez de VP connus sur ce monde pour cet ordre.",
     "vc_de_transfert_insuffisants": "Pas assez de VC disponibles avant les transferts.",
+    "vt_de_transfert_insuffisants": "Pas assez de VT disponibles avant les transferts.",
+    "vi_de_transfert_insuffisants": "Pas assez de VI disponibles avant les transferts.",
+    "vp_de_transfert_insuffisants": "Pas assez de VP disponibles avant les transferts.",
+    "cargaison_transfert_hors_tranche": "Les retraits ne laisseraient pas assez de place pour la cargaison.",
+    "transfert_flottes_ou_orbite_non_autorise": "Flotte source ou destinataire indisponible dans cette orbite.",
+    "transfert_vaisseaux_ou_orbite_non_autorise": "Source, destinataire ou orbite non établis dans le rapport.",
     "cargaison_conversion_vt_a_verifier": "La capacité de cargaison sera vérifiée après la transformation.",
     "transformation_vt_non_autorisee": "Transformation indisponible selon votre classe et vos flottes publiées.",
     "possession_et_vp_a_verifier": "Possession et protections à vérifier à la phase 11.",
@@ -97,6 +118,8 @@ _CONDITIONS = {
     "possession_au_poids_11": "Confirmer la conversion uniquement si le monde vous appartient à la phase 11.",
     "stock_vp_au_poids_11": "Le nombre de protections nécessaire doit être disponible à cette phase.",
     "possession_orbite_et_stock_au_poids_11": "La possession, l’orbite et le stock sont vérifiés à la phase 11.",
+    "orbite_et_stock_vc_avant_poids_11": "L’orbite et le stock de VC sont vérifiés avant les apports de la phase 11.",
+    "orbite_et_stock_vt_avant_poids_11": "L’orbite et le stock de VT sont vérifiés avant les apports de la phase 11.",
     "aucun_retransfert": "Les vaisseaux reçus ou transformés ne peuvent pas être retransférés durant cette phase.",
     "flotte_en_mesure_de_se_deplacer_au_poids_14": "Flotte en mesure de se déplacer à la phase 14.",
     "aucune_sortie_ni_perte_anticipee": "Aucune sortie ni perte n’est annoncée par l’aperçu.",
@@ -154,6 +177,9 @@ def _label(view: Knowledge, order: Order) -> str:
         return f"Convertir des VP en VI sur {order.subject}"
     if order.action is Action.CONVERT_VC_TO_VT:
         return f"Transformer des VC en VT sur {order.subject}"
+    if order.action in VESSEL_TRANSFERS:
+        suffix = f" vers {order.target}" if order.target is not None else ""
+        return f"{_ACTIONS[order.action]} · {order.subject}{suffix}"
     if order.action in BUILD_ACTIONS:
         destination = f" sur la flotte {order.target}" if order.target else f" sur {order.subject}"
         return _ACTIONS[order.action] + destination
@@ -164,6 +190,8 @@ def _label(view: Knowledge, order: Order) -> str:
         return f"{_ACTIONS[order.action]} · {order.subject} vise {order.target}"
     if order.action is Action.PROBE_VC:
         return f"Sonder {order.target} avec {order.subject}"
+    if order.action in WORLD_PROBES:
+        return f"Sonder {order.target} avec un {WORLD_PROBES[order.action].upper()} de {order.subject}"
     if order.action is Action.FIRE_PROTECTIONS:
         return f"Tirer sur les protections avec {order.subject}"
     if order.action in POSTURES:
@@ -197,6 +225,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
     if (choice.action in (Action.MOVE, Action.CONVERT_VC_TO_VT) or choice.action in MP_ACTIONS
             or choice.action in COMBAT_ACTIONS or choice.action in POSTURES or choice.action in FLEET_SCOUTING):
         title += f" {choice.subject}"
+    elif choice.action in VESSEL_TRANSFERS and not VESSEL_TRANSFERS[choice.action].source_world:
+        title += f" · {choice.subject}"
     fields = []
     if choice.action is Action.NAME_WORLD:
         name = edit.name if isinstance(edit, WorldNameOrder) else ""
@@ -211,8 +241,9 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                           f'{escape(target)}{" · Trou noir identifié" if target in holes else ""}</option>'
                           for target in choice.targets)
         label = ("Flotte visée" if choice.action in COMBAT_ACTIONS
-                 else "Monde à sonder" if choice.action is Action.PROBE_VC
-                 else "Flotte en orbite" if choice.action in FLEET_BUILD_TYPES else "Destination")
+                 else "Monde à sonder" if choice.action is Action.PROBE_VC or choice.action in WORLD_PROBES
+                 else "Flotte en orbite" if choice.action in FLEET_BUILD_TYPES
+                 else "Flotte destinataire" if choice.action in TRANSFER_TO_FLEET else "Destination")
         fields.append(f'<label>{label} <select name="cible" required>{options}</select></label>')
         if holes:
             fields.append("<small>Si vous choisissez un trou noir, la sortie est aléatoire. "
@@ -221,6 +252,10 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         fields.append('<small>Phase 14 · Cible visible dans votre dernier rapport, en orbite du même monde.</small>')
     if choice.action is Action.PROBE_VC:
         fields.append("<small>Phase 2 · Consomme un VC. Aucun déplacement ni nouvelle rencontre.</small>")
+    if choice.action in WORLD_PROBES:
+        ship = WORLD_PROBES[choice.action].upper()
+        fields.append(f"<small>Phase 2 · Consomme un {ship} déjà présent sur ce monde. "
+                      "Aucun déplacement ni nouvelle rencontre.</small>")
     if choice.action is Action.FIRE_PROTECTIONS:
         fields.append("<small>Phase 14 · Vise seulement les protections du monde d’orbite.</small>")
     if choice.action in POSTURES:
@@ -253,6 +288,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             fields.append(f'<small>{escape(form_detail[1])}</small>')
         if choice.action is Action.CONVERT_VC_TO_VT:
             fields.append("<small>Phase 11 · Les VT restent sur cette flotte et peuvent charger des MP à la phase 13.</small>")
+        elif choice.action in VESSEL_TRANSFERS and choice.action is not Action.VP_TO_VI:
+            fields.append("<small>Phase 11 · Les retraits se font avant les apports. Les vaisseaux reçus ne peuvent pas repartir dans cette phase.</small>")
         if choice.action in DRAFT_RESEARCH:
             fields.append('<small>Phase 3 · Budget partagé d’unités de production. '
                           'La progression dépend du crédit et sera calculée en résolution.</small>')
@@ -362,6 +399,8 @@ def _entry(
 
 def _render_effect(label: str, effect: PreviewEffect) -> str:
     texts = [_CONDITIONS[condition] for condition in effect.conditions]
+    if effect.action in WORLD_PROBES:
+        texts.insert(0, f"Un {WORLD_PROBES[effect.action].upper()} est consommé à la phase 2 si le sondage a lieu.")
     if isinstance(effect, IndustryPreviewEffect) and effect.cost is not None:
         unit = "unités de production (UP)" if effect.resource == "UP" else "VI"
         texts.append(f"D’après le rapport, le coût est de {effect.cost} {unit}.")

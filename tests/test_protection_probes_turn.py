@@ -10,7 +10,6 @@ from nebula.coloniser import (
     Action, CATALOGUE, EMPTY_FLEET_CAPTURE_PROFILE, InvalidTurn, Order, PROTECTION_PROBE_PROFILE as PROFILE,
     TRADE_PILOT_PROFILE, UnsupportedScenario,
 )
-from nebula.drafts import choices
 from nebula.durable import DurableGame
 from nebula.knowledge import BlackHoleIntel, WorldIntel, preview, project_report
 from nebula.publication import PlayerAccessDenied, PublishedReport
@@ -108,7 +107,6 @@ class ProtectionProbeTests(unittest.TestCase):
         self.assertEqual(previews[0], previews[1])
         self.assertTrue(previews[0].review.accepted)
         self.assertFalse(previews[0].certain)
-        self.assertFalse({Action.PROBE_VI, Action.PROBE_VP} & {c.action for c in choices(A, "A0", PROFILE)})
 
         ordinary = run(order, state=change(STATE, "BH", kind="ordinaire", cap=7))
         self.assertIs(type(record(project_report(ordinary, A).knowledge.worlds, "BH")), WorldIntel)
