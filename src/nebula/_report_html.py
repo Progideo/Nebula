@@ -56,12 +56,31 @@ header strong { color: var(--accent); letter-spacing: .09em; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: .35rem .8rem; margin: .9rem 0; }
 dd { margin: 0; text-align: right; font-weight: 650; }
 #fiche { scroll-margin-top: .75rem; }
+.draft-columns { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: .8rem; margin: 1rem 0; }
+.order-group, .order-form fieldset { border: 1px solid var(--border); border-radius: .55rem;
+  padding: .65rem; margin-bottom: .65rem; overflow-wrap: anywhere; }
+.order-row { padding-top: .45rem; border-top: 1px solid var(--border); }
+.order-row + .order-row { margin-top: .7rem; }
+.order-row-actions, .order-form fieldset { display: flex; align-items: center;
+  flex-wrap: wrap; gap: .55rem; }
+.order-form label { display: inline-flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.order-form input[type=number] { width: 6.8rem; }
+button, select, input { font: inherit; max-width: 100%; }
+button, select, input[type=number] { padding: .3rem .5rem; border: 1px solid var(--border);
+  border-radius: .35rem; background: #0a1625; }
+button { color: var(--accent); cursor: pointer; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #ffd287; }
+.order-form { margin-top: .8rem; }
+#saisie ~ nav a[aria-current="true"] { font-weight: 800; color: #fff; }
+.blocking { color: #ffaaa1; }
+.condition { color: #ffcf83; }
 @media (max-width: 65rem) {
   .columns { grid-template-columns: minmax(15rem, 1.4fr) minmax(14rem, 1fr); }
   .report { grid-column: 1 / -1; }
 }
 @media (max-width: 39rem) {
-  .columns { grid-template-columns: minmax(0, 1fr); }
+  .columns, .draft-columns { grid-template-columns: minmax(0, 1fr); }
   .map { min-height: 12rem; }
 }
 """
@@ -173,6 +192,7 @@ def _world_details(
 
 def render_page(
     report: PublishedReport, selected: Optional[WorldIntel], *, previous: Optional[int], route: str,
+    drafts_route: Optional[str] = None,
 ) -> str:
     view = report.knowledge
     heading = f"Rapport du tour {view.turn:02d}"
@@ -189,9 +209,16 @@ def render_page(
     info = ("<h2>Fiche du monde</h2><p>Sélectionnez une case sur la carte "
             "ou un monde dans le compte rendu.</p>" if selected is None
             else _world_details(report, selected, edges, world_href))
+    drafts_nav = ""
+    if drafts_route is not None:
+        drafts_nav = f'<a href="{drafts_route}">Ordres</a>'
+        if selected is not None:
+            draft_query = urlencode({"rapport": view.turn, "monde": selected.id})
+            info += (f'<p><a href="{escape(f"{drafts_route}?{draft_query}")}">'
+                     "Préparer un ordre ici</a></p>")
     content = (
         f'<body><header><strong>Nebula</strong><nav aria-label="Rapports publiés">'
-        f'<a href="{route}">Rapport courant</a>{prior_href}</nav></header>'
+        f'<a href="{route}">Rapport courant</a>{prior_href}{drafts_nav}</nav></header>'
         f'<main><div class="intro"><h1>{heading}</h1>'
         f'<p class="muted">Officiel · joueur {escape(view.player)}</p></div>'
         f'<div class="columns">{_report(report, world_href)}'

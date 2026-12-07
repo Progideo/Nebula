@@ -19,6 +19,13 @@ et aux liaisons. Les renseignements détaillés restent dans la fiche latérale.
 lecture seule sur les projections déjà publiées, vérifiée sur 47 tests.
 Les accès métier et le moteur restent inchangés.
 
-**Prochain lot.** Relier un monde sélectionné à la saisie du tour, puis rendre
-le brouillon par monde et son aperçu non officiel. Aucun déploiement, envoi
-ni lancement de partie n'est autorisé à ce stade.
+**Lot 11 — [Ordres par monde et aperçu](ordres-apercu-web.md).** Brouillon
+privé de la tranche, saisie depuis la carte, diagnostics et aperçu non officiel.
+Le brouillon ne vaut pas dépôt.
+
+**Lot 12a — [Contexte de dépôt](contexte-depot.md).** Projection du prochain
+tour et du seul reçu du joueur, en mémoire et après réouverture SQLite.
+
+**Prochain lot.** Relier un dépôt explicite au brouillon et afficher le reçu
+privé sans perdre un dépôt antérieur en cas de refus. Aucun déploiement,
+envoi ni lancement de partie n'est autorisé à ce stade.
