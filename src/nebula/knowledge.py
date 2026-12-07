@@ -519,6 +519,8 @@ def preview(
         Action.RESEARCH_CAR: ("budget_up_au_poids_3", "credit_car_a_verifier"),
         Action.RESEARCH_ATT: ("budget_up_au_poids_3", "credit_att_et_plafond_a_verifier"),
         Action.RESEARCH_DEF: ("budget_up_au_poids_3", "credit_def_et_plafond_a_verifier"),
+        Action.RESEARCH_RAD: ("budget_up_au_poids_3", "credit_rad_et_plafond_a_verifier"),
+        Action.RESEARCH_ALI: ("budget_up_au_poids_3", "credit_ali_et_portee_a_verifier"),
         Action.RAISE_POPULATION_CAP: ("possession_initiale", "budget_up_apres_surpopulation", "augmentation_au_poids_4"),
         Action.BUILD_INDUSTRY: ("possession_initiale", "budget_up_du_tour", "construction_au_poids_6"),
         Action.CONVERT_VI_TO_INDUSTRY: ("possession_initiale", "vi_disponibles_avant_poids_7"),

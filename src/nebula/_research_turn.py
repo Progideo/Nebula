@@ -3,14 +3,17 @@
 from collections import Counter
 from dataclasses import replace
 
-from .research import ResearchCredit, Technology, allocate_research, standard_terms
+from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate_research, standard_terms
 
 
 _FIELDS = {
     Technology.DEP: ("dep", "dep_credit"), Technology.CAR: ("car", "car_credit"),
     Technology.ATT: ("att", "att_credit"), Technology.DEF: ("defence", "def_credit"),
+    Technology.RAD: ("rad", "rad_credit"), Technology.ALI: ("ali", "ali_credit"),
 }
 _LEGACY = (Technology.DEP, Technology.CAR)
+_COMBAT = (Technology.ATT, Technology.DEF)
+_OBSERVATION = (Technology.RAD, Technology.ALI)
 
 # Les deux classes admises par le profil ont les mêmes termes DEP.
 _DEP_TERMS = standard_terms("empereur", Technology.DEP)
@@ -23,8 +26,9 @@ def _allocate(player, technology, amount):
     return allocate_research(terms, credit, amount)
 
 
-def validate_research(player, *, with_combat=False):
-    for technology in (_FIELDS if with_combat else _LEGACY):
+def validate_research(player, *, with_combat=False, with_observation=False):
+    technologies = _LEGACY + (_COMBAT if with_combat else ()) + (_OBSERVATION if with_observation else ())
+    for technology in technologies:
         _allocate(player, technology, 0)
 
 
@@ -35,6 +39,9 @@ def advance_research(players, investments):
     levels = {}
     for (ident, technology), amount in sorted(totals.items()):
         progress = _allocate(players[ident], technology, amount)
+        if technology is Technology.ALI and progress.level > 1:
+            # ALI n'a pas de plafond historique. Les droits d'ALI 2+ ne sont pas raccordés.
+            raise ResearchOutsideSlice("niveau_ali_hors_tranche")
         level, retained = _FIELDS[technology]
         current = levels.setdefault(ident, {})
         current.update({level: progress.level, retained: progress.retained_up})

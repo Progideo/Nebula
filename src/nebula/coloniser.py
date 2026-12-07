@@ -27,6 +27,8 @@ class Action(str, Enum):
     RESEARCH_CAR = "rechercher_car"
     RESEARCH_ATT = "rechercher_att"
     RESEARCH_DEF = "rechercher_def"
+    RESEARCH_RAD = "rechercher_rad"
+    RESEARCH_ALI = "rechercher_ali"
     RAISE_POPULATION_CAP = "agrandir_limite_population"
     BUILD_INDUSTRY = "construire_industrie"
     CONVERT_VI_TO_INDUSTRY = "convertir_vi_en_industrie"
@@ -68,6 +70,8 @@ CATALOGUE = MappingProxyType({
     Action.RESEARCH_CAR: Rule("3", "M_m C x CAR", supported=False),
     Action.RESEARCH_ATT: Rule("3", "M_m C x ATT", supported=False),
     Action.RESEARCH_DEF: Rule("3", "M_m C x DEF", supported=False),
+    Action.RESEARCH_RAD: Rule("3", "M_m C x RAD", supported=False),
+    Action.RESEARCH_ALI: Rule("3", "M_m C x ALI", supported=False),
     Action.RAISE_POPULATION_CAP: Rule("4", "M_m C x P", supported=False),
     Action.BUILD_INDUSTRY: Rule("6", "M_m C x I", supported=False),
     Action.CONVERT_VI_TO_INDUSTRY: Rule("7", "VI M_m C x I", supported=False),
@@ -108,7 +112,8 @@ BUILD_ACTIONS = frozenset(FLEET_BUILD_TYPES) | frozenset(WORLD_BUILD_TYPES)
 # La première tranche expose ces deux actions aux adaptateurs existants.
 RESEARCH_ACTIONS = MappingProxyType({Action.RESEARCH_DEP: Technology.DEP, Action.RESEARCH_CAR: Technology.CAR})
 COMBAT_RESEARCH_ACTIONS = MappingProxyType({Action.RESEARCH_ATT: Technology.ATT, Action.RESEARCH_DEF: Technology.DEF})
-ALL_RESEARCH_ACTIONS = MappingProxyType({**RESEARCH_ACTIONS, **COMBAT_RESEARCH_ACTIONS})
+OBSERVATION_RESEARCH_ACTIONS = MappingProxyType({Action.RESEARCH_RAD: Technology.RAD, Action.RESEARCH_ALI: Technology.ALI})
+ALL_RESEARCH_ACTIONS = MappingProxyType({**RESEARCH_ACTIONS, **COMBAT_RESEARCH_ACTIONS, **OBSERVATION_RESEARCH_ACTIONS})
 INDUSTRY_ACTIONS = frozenset((Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY))
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 MP_ACTIONS = frozenset((Action.UNLOAD_MP, Action.LOAD_MP))
@@ -140,10 +145,15 @@ ORDINARY_PILOT_PROFILE = Profile(slice="pilote-ordinaire/2")
 INDUSTRY_PROFILE = Profile(slice="industries-ordinaires/1")
 POPULATION_PROFILE = Profile(slice="plafond-population/1")
 COMBAT_RESEARCH_PROFILE = Profile(slice="recherche-att-def/1")
+OBSERVATION_RESEARCH_PROFILE = Profile(slice="recherche-rad-ali/1")
+
+
+def observation_research_supported(profile: Profile) -> bool:
+    return profile == OBSERVATION_RESEARCH_PROFILE
 
 
 def combat_research_supported(profile: Profile) -> bool:
-    return profile == COMBAT_RESEARCH_PROFILE
+    return profile == COMBAT_RESEARCH_PROFILE or observation_research_supported(profile)
 
 
 def population_supported(profile: Profile) -> bool:
@@ -211,6 +221,8 @@ def action_supported(profile: Profile, action: Action) -> bool:
         return research_supported(profile)
     if action in COMBAT_RESEARCH_ACTIONS:
         return combat_research_supported(profile)
+    if action in OBSERVATION_RESEARCH_ACTIONS:
+        return observation_research_supported(profile)
     if action in INDUSTRY_ACTIONS:
         return industry_supported(profile)
     if action is Action.RAISE_POPULATION_CAP:
@@ -290,7 +302,17 @@ class CombatResearchPlayer(ResearchPlayer):
     def_credit: int = 0
 
 
+@dataclass(frozen=True)
+class ObservationResearchPlayer(CombatResearchPlayer):
+    """Crédits d'observation privés, indépendants des capacités publiées."""
+
+    rad_credit: int = 0
+    ali_credit: int = 0
+
+
 def _combat_player_type(profile: Profile):
+    if observation_research_supported(profile):
+        return ObservationResearchPlayer
     if combat_research_supported(profile):
         return CombatResearchPlayer
     return ResearchPlayer if research_supported(profile) else CombatPlayer
@@ -338,7 +360,7 @@ class Snapshot:
     revision: str
     profile: Profile
     final_turn: int
-    players: tuple[Union[Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer], ...]
+    players: tuple[Union[Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer, ObservationResearchPlayer], ...]
     worlds: tuple[Union[World, MiningWorld], ...]
     fleets: tuple[Fleet, ...]
     # Le constructeur d'instantané de confiance doit déclarer tout état/effet
@@ -423,7 +445,7 @@ class Resolution:
     turn: int
     revision: str
     profile: Profile
-    players: tuple[Union[Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer], ...]
+    players: tuple[Union[Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer, ObservationResearchPlayer], ...]
     phases: tuple[PhaseFrame, ...]
     outcomes: tuple[Outcome, ...]
     events: tuple[Event, ...]
@@ -536,7 +558,8 @@ def _check_snapshot(state):
                 raise InvalidTurn("technologie_de_combat_invalide")
             if isinstance(player, ResearchPlayer):
                 try:
-                    validate_research(player, with_combat=expected is CombatResearchPlayer)
+                    validate_research(player, with_combat=isinstance(player, CombatResearchPlayer),
+                                      with_observation=expected is ObservationResearchPlayer)
                 except ValueError as error:
                     raise InvalidTurn("technologie_de_recherche_invalide") from error
         elif isinstance(player, CombatPlayer):

@@ -7,7 +7,8 @@ import json
 from typing import Optional, Union, get_args, get_origin, get_type_hints
 
 from .coloniser import (
-    Action, CombatPlayer, CombatResearchPlayer, Draw, DrawKey, Event, Fleet, MiningWorld, Order, Outcome,
+    Action, CombatPlayer, CombatResearchPlayer, Draw, DrawKey, Event, Fleet, MiningWorld, ObservationResearchPlayer,
+    Order, Outcome,
     PhaseFrame, Player, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, order_shape,
 )
@@ -96,7 +97,7 @@ class _Checkpoint:
 # sous-ensemble fermé (pas celles du fichier) définissent les types JSON.
 _RECORDS = frozenset((
     _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer,
-    World, MiningWorld, Fleet,
+    ObservationResearchPlayer, World, MiningWorld, Fleet,
     AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, DrawPlan, PlannedDraw, SeedPlan,
     Resolution, PhaseFrame, Outcome, Event, Draw, Score, PublishedReport, Knowledge,
     WorldIntel, BlackHoleIntel, WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails,
