@@ -252,10 +252,24 @@ ALI_INTELLIGENCE_PROFILE = Profile(slice="renseignements-ali/1")
 STATIC_TREASURES_PROFILE = Profile(slice="tresors-statiques/1")
 TERMINAL_TREASURES_PROFILE = Profile(slice="tresors-statiques/2")
 TREASURE_FAMILIES_PROFILE = Profile(slice="tresors-statiques/3")
+WORLD_CAPTURE_TREASURES_PROFILE = Profile(slice="tresors-capture-monde/1")
+
+
+def treasure_world_capture_supported(profile: Profile) -> bool:
+    return profile == WORLD_CAPTURE_TREASURES_PROFILE
+
+
+def treasure_families_supported(profile: Profile) -> bool:
+    return profile == TREASURE_FAMILIES_PROFILE or treasure_world_capture_supported(profile)
+
+
+def treasure_collections_supported(profile: Profile) -> bool:
+    return profile == TERMINAL_TREASURES_PROFILE or treasure_families_supported(profile)
 
 
 def static_treasures_supported(profile: Profile) -> bool:
-    return profile in (STATIC_TREASURES_PROFILE, TERMINAL_TREASURES_PROFILE, TREASURE_FAMILIES_PROFILE)
+    # L'inventaire et ses supports sont fixes, même quand un monde change de détenteur.
+    return profile == STATIC_TREASURES_PROFILE or treasure_collections_supported(profile)
 
 
 def ali_intelligence_supported(profile: Profile) -> bool:
@@ -444,9 +458,9 @@ def route_supported(profile: Profile) -> bool:
 
 
 def terminal_turn_supported(profile: Profile) -> bool:
-    return profile in (COMPLETION_PROFILE, ORDINARY_PILOT_PROFILE, EXTENDED_PILOT_PROFILE,
-                       MINING_PILOT_PROFILE, COMBAT_PILOT_PROFILE, TRADE_PILOT_PROFILE, PROBE_CAPTURE_PILOT_PROFILE,
-                       TERMINAL_TREASURES_PROFILE, TREASURE_FAMILIES_PROFILE)
+    return (profile in (COMPLETION_PROFILE, ORDINARY_PILOT_PROFILE, EXTENDED_PILOT_PROFILE,
+                        MINING_PILOT_PROFILE, COMBAT_PILOT_PROFILE, TRADE_PILOT_PROFILE, PROBE_CAPTURE_PILOT_PROFILE)
+            or treasure_collections_supported(profile))
 
 
 def mining_supported(profile: Profile) -> bool:
@@ -1061,13 +1075,16 @@ def _check_snapshot(state):
             holder = fleets.get(item.holder)
             if holder is None:
                 raise InvalidTurn("contenant_de_tresor_inconnu")
-    families_supported = state.profile == TREASURE_FAMILIES_PROFILE
-    if state.treasures and collection_outside_slice(
-        state.treasures, players, worlds, families_supported=families_supported,
-        museums_supported=state.profile in (TERMINAL_TREASURES_PROFILE, TREASURE_FAMILIES_PROFILE),
-    ):
-        raise UnsupportedScenario("famille_de_tresors_hors_tranche" if families_supported
-                                  else "collection_de_tresors_hors_tranche")
+    # Vérifier l'état d'ouverture. Le profil de capture revérifie l'éligibilité
+    # des familles avec le détenteur final avant d'attribuer les points.
+    if state.treasures:
+        families_supported = treasure_families_supported(state.profile)
+        if collection_outside_slice(
+            state.treasures, players, worlds, families_supported=families_supported,
+            museums_supported=treasure_collections_supported(state.profile),
+        ):
+            raise UnsupportedScenario("famille_de_tresors_hors_tranche" if families_supported
+                                      else "collection_de_tresors_hors_tranche")
     return players, worlds, fleets
 
 
@@ -1438,7 +1455,8 @@ def _remove_mine_possession(world):
 
 
 def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_envelopes=False,
-                   neutralize_mines=False, neutral_protected_envelopes=False, armed_neutrals=False):
+                   neutralize_mines=False, neutral_protected_envelopes=False, armed_neutrals=False,
+                   on_world_capture=None):
     try:
         planned = plan_ordinary_capture(worlds, fleets, capture_mines=capture_mines,
                                         complete_envelopes=complete_envelopes, neutralize_mines=neutralize_mines,
@@ -1455,6 +1473,8 @@ def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_enve
                 changed = _remove_mine_possession(changed) if changed.owner is None else _start_mine_possession(changed)
             worlds[world.id] = changed
             if decision.world_reason is WorldCaptureReason.CAPTURE:
+                if on_world_capture is not None and decision.world_owner is not None:
+                    on_world_capture(world, changed)
                 events.append(Event("capture", "capture_ordinaire", world.id, decision.world_owner, world.owner))
             else:
                 events.append(Event("capture", "neutralisation_monde_dispute", world.id, world.owner))
@@ -1623,6 +1643,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # Un contenant doit rester stable à chaque phase, pas seulement au bilan.
     # Refuser aussi les trajets et conversions avant simulation : plusieurs
     # étapes dans la même phase pourraient annuler leur effet visible.
+    treasure_world_capture = treasure_world_capture_supported(state.profile)
     treasure_holders = holder_fingerprints(state.treasures, worlds, fleets) if state.treasures else {}
     treasure_fleets = {ident for (location, ident) in treasure_holders if location is TreasureLocation.FLEET}
     if treasure_fleets:
@@ -1633,6 +1654,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         (not transfer.source_world and order.subject in treasure_fleets)
                         or (not transfer.destination_world and order.target in treasure_fleets)))):
                 raise UnsupportedScenario("contenant_de_tresor_non_statique")
+
+    def accept_treasure_world_capture(before, after):
+        # Seule une attribution par l'étape de capture décale ce repère.
+        # Un cadeau qui rendrait ensuite le monde à l'ancien joueur échoue.
+        key = (TreasureLocation.WORLD, before.id)
+        if before.kind == "ordinaire" and before.population > 0 and treasure_holders.get(key) == (before.owner,):
+            treasure_holders[key] = (after.owner,)
 
     def frame(label):
         if treasure_holders and holder_fingerprints(state.treasures, worlds, fleets) != treasure_holders:
@@ -1968,11 +1996,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     frame("14")
     if capture_supported(state.profile):
         # Étape automatique après la conversion du poids 15, avant le poids 16.
-        captured.update(_apply_capture(worlds, fleets, events, capture_mines=mine_conventions,
-                                       complete_envelopes=empty_fleet_capture_supported(state.profile),
-                                       neutralize_mines=neutral_mines_supported(state.profile),
-                                       neutral_protected_envelopes=neutral_protected_envelopes_supported(state.profile),
-                                       armed_neutrals=armed_neutrals_supported(state.profile)))
+        captured.update(_apply_capture(
+            worlds, fleets, events, capture_mines=mine_conventions,
+            complete_envelopes=empty_fleet_capture_supported(state.profile),
+            neutralize_mines=neutral_mines_supported(state.profile),
+            neutral_protected_envelopes=neutral_protected_envelopes_supported(state.profile),
+            armed_neutrals=armed_neutrals_supported(state.profile),
+            on_world_capture=accept_treasure_world_capture if treasure_world_capture else None,
+        ))
     elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)
     frame("capture")
@@ -2069,13 +2100,17 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                            trade_markets, phases, players, draw)
         except TradeOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
+    if treasure_world_capture and state.treasures and collection_outside_slice(
+        state.treasures, players, worlds, museums_supported=True, families_supported=True,
+    ):
+        raise UnsupportedScenario("famille_de_tresors_hors_tranche")
     scores = []
     treasure_points = treasure_motives(state.treasures, players, worlds, fleets) if state.treasures else {}
     collection_points = {}
-    if state.profile in (TERMINAL_TREASURES_PROFILE, TREASURE_FAMILIES_PROFILE) and state.treasures:
+    if treasure_collections_supported(state.profile) and state.treasures:
         collection_points = collection_motives(
             state.treasures, players, worlds, fleets, final=state.turn == state.final_turn,
-            families_supported=state.profile == TREASURE_FAMILIES_PROFILE,
+            families_supported=treasure_families_supported(state.profile),
         )
     for p in players.values():
         owned = [w for w in worlds.values() if w.owner == p.id]

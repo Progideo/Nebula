@@ -208,3 +208,11 @@ pilote réel.
   comptent dans les points récurrents du détenteur sur un profil optatif
   statique. Seuls les motifs agrégés apparaissent dans son rapport. Les
   mouvements, familles, musées et bonus de fin restent hors tranche.
+
+- Les profils terminaux des [trésors prépositionnés](scores-tresors.md#t09c5--musées-et-bonus-au-dernier-tour-du-pilote-statique)
+  comptent les musées, les tomes et les collections, puis les familles dans
+  `tresors-statiques/3` (D22 à D25). Le profil optatif
+  [`tresors-capture-monde/1`](scores-tresors.md#t09c7--trésors-dun-monde-capturé)
+  attribue en plus les trésors d’un monde habité à son nouveau propriétaire
+  après capture militaire. Ni les objets, ni la limite des autres
+  changements de support, ni les projections adverses ne sont élargis.

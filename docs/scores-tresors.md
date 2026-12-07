@@ -148,3 +148,35 @@ et [la recette de la finale](../tests/test_terminal_treasure_families_pilot.py).
 L'amorce, l'immobilité de l'inventaire et de ses supports, la fermeture du
 tour final et les limites sur La Chose sont celles du profil `/2`.
 Aucune partie réelle ni déploiement ne sont couverts par ce lot.
+
+
+## T09c.7 — Trésors d’un monde capturé
+
+Sources : [R02](https://nebula.ludimail.net/regles/Regles_Nebula.pdf)
+§ III.6, p. 11, situe les trésors sur un monde ou une flotte et attribue
+leurs points au détenteur ; § VII.4, pp. 44–45, définit la capture
+ordinaire ; § VIII.1, pp. 46–48, sépare la capture et le décompte.
+L’application retenue est la possession des pièces déjà présentes par
+le propriétaire du monde au décompte du tour. La prise n'est ni un
+déchargement ni un nouvel ordre historique ou web.
+
+Le profil optatif terminal `tresors-capture-monde/1` reprend le barème
+de `tresors-statiques/3`. Il admet qu’un monde ordinaire habité porteur
+soit capturé par un joueur lors de la phase de capture militaire.
+La pièce reste attachée au même monde et le catalogue exhaustif de la partie
+ne change pas. Une neutralisation, une prise par émigration, un don ou
+un changement de support de flotte porteuse restent hors tranche.
+Les profils statiques `/1`, `/2` et `/3` conservent leurs garde-fous.
+
+| Cas | Résultat attendu |
+| --- | --- |
+| P appartient à A au poids 14, B l’obtient à la capture. P porte cinq statues et un petit diamant. | B reçoit 210 points de trésors ordinaires, 30 de trésor spécial et 10 de famille au même tour. La flotte stable d’A et ses propres pièces ne sont pas transférées. |
+| Réouverture et prochain tour | L’inventaire reste identique. Le propriétaire du monde porteur doit correspondre au résultat officiel précédent. Le calcul des primes suit D22 à D25 et n’utilise pas de copie du catalogue par joueur. |
+| Limites de résolution | Une bascule ultérieure au poids 17 reste refusée, même si elle rend le monde à son propriétaire initial. Une famille devenue admissible chez le nouvel Antiquaire est revalidée avant le score. |
+| Visibilité et archive | Les deux rapports ne montrent que leurs propres motifs agrégés, après publication. Ni les pièces ni leur emplacement ne sont révélés par ce lot. Le classement terminal est privé jusqu’à publication. |
+
+La [recette durable et de rejeu](../tests/test_world_capture_treasures_pilot.py)
+fige ce cas, contrôle les rapports de deux joueurs, la reprise sans
+recalcul, le passage au dernier tour puis l’archive. Aucun déploiement,
+ouverture de partie réelle, transfert d’objet ou nouvelle interface de
+trésors n'est couvert.
