@@ -7,7 +7,8 @@ from typing import Optional, Protocol, Union
 
 from ._draft_route import graph_of, initial_steps
 from .coloniser import (
-    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, Order, Profile, action_supported,
+    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS, POSTURES,
+    VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported,
 )
 from .knowledge import BlackHoleIntel, DetailedFleet, Knowledge, TotalFleet, merchant_is_published
 
@@ -20,11 +21,14 @@ DRAFT_RESEARCH = (
 
 ForeignFleet = Union[DetailedFleet, TotalFleet]
 FLEET_SCOUTING = frozenset((Action.PROBE_VC, Action.FIRE_PROTECTIONS))
+WORLD_TO_FLEET = (Action.TRANSFER_VI_TO_FLEET, Action.TRANSFER_VP_TO_FLEET)
+FLEET_TO_WORLD = (Action.TRANSFER_VC_TO_VI, Action.TRANSFER_VC_TO_VP)
+TRANSFER_TO_FLEET = frozenset(FLEET_TRANSFER_TYPES) | frozenset(WORLD_TO_FLEET)
 TARGETED_ORDERS = (frozenset((Action.EMIGRATE, Action.MOVE, Action.PROBE_VC))
-                   | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS)
+                   | frozenset(WORLD_PROBES) | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS | TRANSFER_TO_FLEET)
 WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Action.RAISE_POPULATION_CAP)
-REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.VP_TO_VI, Action.CONVERT_VC_TO_VT, *WORLD_DEVELOPMENT))
-                     | BUILD_ACTIONS | frozenset(DRAFT_RESEARCH))
+REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, *WORLD_DEVELOPMENT)) | BUILD_ACTIONS
+                     | frozenset(DRAFT_RESEARCH) | frozenset(VESSEL_TRANSFERS))
 DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS | frozenset(POSTURES)
                  | FLEET_SCOUTING | {Action.ROUTE, Action.NAME_WORLD})
 
@@ -157,6 +161,8 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
     options = []
     if targets and owned:
         options.append(OrderChoice(Action.EMIGRATE, world, targets))
+        options.extend(OrderChoice(action, world, targets) for action, ship in WORLD_PROBES.items()
+                       if action_supported(profile, action) and getattr(intel.details, ship) > 0)
     if targets:
         options.extend(OrderChoice(Action.MOVE, fleet.id, targets) for fleet in own_fleets)
     if (own_fleets and view.dep >= 2 and action_supported(profile, Action.ROUTE)
@@ -192,6 +198,22 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
                 options.extend(OrderChoice(action, f.id) for f in own_fleets)
         seen_targets = tuple(sorted({f.id for f in foreign_fleets
                                      if f.world == world and f.owner not in (None, view.player)}))
+        present = set(seen_targets) | {f.id for f in own_fleets}
+        if owned:
+            if action_supported(profile, Action.VI_TO_VP):
+                options.append(OrderChoice(Action.VI_TO_VP, world))
+            if present:
+                options.extend(OrderChoice(action, world, tuple(sorted(present))) for action in WORLD_TO_FLEET
+                               if action_supported(profile, action))
+        if details is not None and details.owner is not None:
+            for action in FLEET_TO_WORLD:
+                if action_supported(profile, action):
+                    options.extend(OrderChoice(action, f.id) for f in own_fleets)
+        for source in own_fleets:
+            recipients = tuple(sorted(present - {source.id}))
+            if recipients:
+                options.extend(OrderChoice(action, source.id, recipients) for action in FLEET_TRANSFER_TYPES
+                               if action_supported(profile, action))
         if seen_targets:
             for action in (Action.FIRE, Action.CONDITIONAL_FIRE):
                 if action_supported(profile, action):
@@ -204,10 +226,12 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
 
 def world_of(view: Knowledge, order: Order) -> Optional[str]:
     """Classement d'affichage, indépendant de l'ordre de résolution."""
-    if (order.action in {Action.EMIGRATE, Action.VP_TO_VI, Action.NAME_WORLD} or order.action in BUILD_ACTIONS
-            or order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT):
+    transfer = VESSEL_TRANSFERS.get(order.action)
+    if (order.action in {Action.EMIGRATE, Action.NAME_WORLD} or order.action in BUILD_ACTIONS
+            or transfer is not None and transfer.source_world
+            or order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT or order.action in WORLD_PROBES):
         return order.subject
-    if (order.action in (Action.MOVE, Action.ROUTE, Action.CONVERT_VC_TO_VT)
+    if (order.action in (Action.MOVE, Action.ROUTE) or transfer is not None
             or order.action in MP_ACTIONS or order.action in COMBAT_ACTIONS
             or order.action in POSTURES or order.action in FLEET_SCOUTING):
         return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)

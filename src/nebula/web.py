@@ -16,7 +16,7 @@ from ._enrollment_web import EnrollmentSource, enrollment_page
 from ._preparation_web import preparation_page
 from ._referee_web import RefereeSource, referee_page
 from ._report_html import STYLE, render_page, shell
-from .coloniser import Profile, duel_supported
+from .coloniser import Profile, transfer_supported
 from .diplomacy import ConversationStorageError, Conversations, DiplomacySource
 from .drafts import DraftRevisionConflict, DraftStorage, DraftStorageError, DraftStore, DraftUnavailable
 from .enrollment import EnrollmentStorageError
@@ -257,7 +257,7 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                     view = published.knowledge
                 else:
                     view = context.knowledge
-                    published = _read(source, account, view.turn) if duel_supported(active_profile) else None
+                    published = _read(source, account, view.turn) if transfer_supported(active_profile) else None
                     if published is not None and published.knowledge != view:
                         raise DraftUnavailable()
                 deposit_href = deposit_url(deposit_route, context) if context is not None else None
