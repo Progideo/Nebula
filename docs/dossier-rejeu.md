@@ -1,0 +1,7 @@
+# Dossier de rejeu d’arbitrage
+
+La [référence classique 2002](reference-jeu-2002.md), le [scénario pilote](https://chatgpt.com/library?file_id=libfile_fde3_f-635ee339e8a881919e92eb0513094d9c_72ea1bff1f588191993ad969985db4cb&account_id=personal) et les [maquettes approuvées](maquettes-preparation-archives.md) distinguent les rapports propres du joueur, le rejeu interne et la reprise du service complet. Cette interface Python interne ne crée aucune route HTTP et ne publie aucun dossier.
+
+`capture_replay(game, tour)` lit un tour déjà publié. Le format `nebula/rejeu-arbitrage/1` contient uniquement le profil et l'instantané du moteur, la référence du lot gelé, les ordres structurés, l'aléa enregistré et l'empreinte du résultat attendu. Il n'exporte pas le registre des comptes, les autorisations nominatives, les rapports ni les conversations. Il contient néanmoins l'état réel et les ordres de tous les joueurs, à conserver uniquement côté arbitrage.
+
+`replay(payload)` vérifie le format et la cohérence de la référence, recalcule sans effet de bord et refuse une différence avec le résultat attesté. L'empreinte détecte une corruption accidentelle, pas une réécriture qui recalcule volontairement ses deux empreintes. Le dossier ne remplace pas la sauvegarde du service et ne crée ni nouvelle partie ni nouvel accord. La recette locale vérifie les deux sources d'aléa, le trajet structuré, le refus avant publication et le réexamen sans fichier SQLite original.
