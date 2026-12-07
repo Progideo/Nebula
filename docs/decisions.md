@@ -165,6 +165,27 @@ l’absence de résultat fixe et de liaison. Le bassin uniforme, les deux
 tirages de pertes et le sort précis de la cargaison constituent la
 convention de Nebula. Voir [la tranche et ses oracles](traversee-trou-noir.md).
 
+## NBL-D15 — Attribution et posture d’une enveloppe vide (acceptée le 7 décembre 2026)
+
+Plusieurs camps en guerre laissent l’enveloppe vide neutre, sans
+attributaire. Par exemple, le VI du propriétaire P et le VT en guerre de
+A empêchent toute attribution, même si le monde protégé reste à P.
+Un seul camp joueur peut prendre une enveloppe, y compris sur un monde
+inhabité, dont la propriété reste neutre. Sans camp en guerre, l’enveloppe
+est neutre.
+
+Une enveloppe capturée est en guerre chez son nouveau propriétaire,
+comme lorsqu’elle était précédemment neutre. Elle ne reprend pas la paix
+de l’ancien propriétaire. Une enveloppe qui devient ou reste neutre est
+en guerre. Si l’enveloppe reste au même propriétaire joueur, sa posture ne
+change pas.
+
+R02 §§ VII.2 et VII.4, p. 41 et 44, distingue le joueur neutre, les
+vaisseaux en guerre et la propriété du monde. La
+[FAQ R-L01 à R-L04](https://nebula.ludimail.net/FAQ.html) complète ces
+exemples. D15 précise les résultats de l’enveloppe et sa posture sans
+modifier la capture du monde. Voir [les oracles D15](enveloppes-vides.md).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

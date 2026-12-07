@@ -86,12 +86,14 @@ def _check_inputs(site, fleets, local_alliances):
 
 def classify_ordinary_capture(
     site: CaptureSite, fleets: tuple[OrbitFleet, ...], *, local_alliances: tuple[tuple[str, str], ...] = (),
+    complete_envelopes: bool = False,
 ) -> CaptureDecision:
     """Détermine la possession, à partir des seules forces encore en orbite.
 
     L'appelant de confiance fournit la situation après conversion. Aucun
     transfert, changement d'attitude, traitement minier ou effet particulier
-    de classe n'est appliqué ici.
+    de classe n'est appliqué ici. D15 ne modifie que le classement des
+    enveloppes et laisse intact le classement du monde.
     """
     _check_inputs(site, fleets, local_alliances)
     owner = site.owner if site.population else None
@@ -116,13 +118,13 @@ def classify_ordinary_capture(
     if empty and armed:
         if None in armed:
             raise CaptureOutsideSlice("enveloppe_protection_neutre_hors_tranche")
-        if len(armed) > 1:
-            raise CaptureOutsideSlice("enveloppe_plusieurs_camps_hors_tranche")
-        if not site.population:
-            raise CaptureOutsideSlice("enveloppe_monde_sans_population_hors_tranche")
-        if protected and any(f.owner not in (None, owner) for f in empty):
-            # FAQ R-L01 tranche ici l'enveloppe neutre, pas celle déjà à un tiers.
-            raise CaptureOutsideSlice("enveloppe_tierce_sur_monde_protege_hors_tranche")
-    fleet_owner = next(iter(armed)) if empty and armed else None
+        if not complete_envelopes:
+            if len(armed) > 1:
+                raise CaptureOutsideSlice("enveloppe_plusieurs_camps_hors_tranche")
+            if not site.population:
+                raise CaptureOutsideSlice("enveloppe_monde_sans_population_hors_tranche")
+            if protected and any(f.owner not in (None, owner) for f in empty):
+                raise CaptureOutsideSlice("enveloppe_tierce_sur_monde_protege_hors_tranche")
+    fleet_owner = next(iter(armed)) if empty and len(armed) == 1 else None
     envelopes = tuple(EmptyFleetDecision(f.id, fleet_owner) for f in empty)
     return CaptureDecision(world_owner, reason, tuple(sorted(armed, key=lambda p: (p is not None, p or ""))), envelopes)

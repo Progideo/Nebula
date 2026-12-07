@@ -192,10 +192,15 @@ BLACK_HOLE_TRAVERSAL_PROFILE = Profile(slice="traversee-trou-noir/1")
 MERCHANT_TRADE_PROFILE = Profile(slice="marchand-livraisons/1")
 TRADE_PILOT_PROFILE = Profile(slice="pilote-ordinaire/6")
 MERCHANT_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt/1")
+EMPTY_FLEET_CAPTURE_PROFILE = Profile(slice="capture-enveloppes/1")
+
+
+def empty_fleet_capture_supported(profile: Profile) -> bool:
+    return profile == EMPTY_FLEET_CAPTURE_PROFILE
 
 
 def merchant_conversion_supported(profile: Profile) -> bool:
-    return profile == MERCHANT_CONVERSION_PROFILE
+    return profile == MERCHANT_CONVERSION_PROFILE or empty_fleet_capture_supported(profile)
 
 
 def merchant_trade_supported(profile: Profile) -> bool:
@@ -1119,9 +1124,10 @@ def _start_mine_possession(world):
     return MiningWorld(**data, possession_turns=1)
 
 
-def _apply_capture(worlds, fleets, events, *, capture_mines=False):
+def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_envelopes=False):
     try:
-        planned = plan_ordinary_capture(worlds, fleets, capture_mines=capture_mines)
+        planned = plan_ordinary_capture(worlds, fleets, capture_mines=capture_mines,
+                                        complete_envelopes=complete_envelopes)
     except CaptureOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     captured = set()
@@ -1138,9 +1144,13 @@ def _apply_capture(worlds, fleets, events, *, capture_mines=False):
         for envelope in decision.empty_fleets:
             fleet = fleets[envelope.id]
             if fleet.owner != envelope.owner:
-                # La seule transition admise d'une enveloppe est vers le neutre.
-                fleets[fleet.id] = replace(fleet, owner=None, peaceful=False)
-                events.append(Event("capture", "neutralisation_flotte_vide", fleet.id, fleet.owner, world.id))
+                # D15 : une nouvelle possession ne reprend pas la paix de
+                # l'ancien propriétaire. Sans changement, garder la posture.
+                fleets[fleet.id] = replace(fleet, owner=envelope.owner, peaceful=False)
+                event = (Event("capture", "neutralisation_flotte_vide", fleet.id, fleet.owner, world.id)
+                         if envelope.owner is None else
+                         Event("capture", "capture_flotte_vide", fleet.id, envelope.owner, world.id))
+                events.append(event)
     return captured
 
 
@@ -1505,7 +1515,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     frame("14")
     if capture_supported(state.profile):
         # Étape automatique après la conversion du poids 15, avant le poids 16.
-        captured.update(_apply_capture(worlds, fleets, events, capture_mines=mine_conventions))
+        captured.update(_apply_capture(worlds, fleets, events, capture_mines=mine_conventions,
+                                       complete_envelopes=empty_fleet_capture_supported(state.profile)))
     elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)
     frame("capture")
