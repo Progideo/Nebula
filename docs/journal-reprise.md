@@ -204,3 +204,7 @@ pilote réel.
 - La [recette ALI et relances](recette-pilote-integrale.md) couvre trois
   tours, un ONR et la reprise après panne de publication. Elle ne
   qualifie pas le dernier tour de ce profil ni une partie réelle.
+- Les [trésors prépositionnés](scores-tresors.md#t09c1--points-récurrents-pour-un-inventaire-prépositionné)
+  comptent dans les points récurrents du détenteur sur un profil optatif
+  statique. Seuls les motifs agrégés apparaissent dans son rapport. Les
+  mouvements, familles, musées et bonus de fin restent hors tranche.

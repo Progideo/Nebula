@@ -26,6 +26,8 @@ from .published_names import NamesFreeze, PublishedNames
 from .turns import AcceptedSubmission, Authorization, BatchRef, GameTurns, Mode, Receipt, Role
 from .turns import _close, _label, _utc
 from .turn_random import SEED_VERSION, joint_seed_value, valid_seed
+from .treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
+from .treasure_scores import SpecialTreasure
 
 
 VERSION = 1
@@ -107,14 +109,14 @@ _RECORDS = frozenset((
     ObservationResearchPlayer, World, MiningWorld, NamedWorld, PlunderedWorld, PlunderedMiningWorld, PlunderedNamedWorld, Fleet,
     AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, WorldNameOrder, DrawPlan, PlannedDraw, SeedPlan,
     Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, Event, Draw, Score, PublishedReport,
-    PublishedNames, NamesFreeze, KnownMilitaryTechnology,
+    PublishedNames, NamesFreeze, KnownMilitaryTechnology, OrdinaryTreasure, SpecialTreasurePiece,
     Knowledge,
     WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
     WorldDetails, MiningWorldDetails, IndustryWorldDetails,
     IndustryMineDetails, ActiveIndustryMineDetails,
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnScore,
 ))
-_ENUMS = frozenset((Action, Mode, Role))
+_ENUMS = frozenset((Action, Mode, Role, TreasureLocation, SpecialTreasure))
 
 
 def _require(condition):
@@ -143,7 +145,7 @@ def _encode_extra(value):
         if cls is _Freeze and value.name_binding is None:
             record.pop("name_binding")
         if cls in (Snapshot, Resolution):
-            for name in ("plunder_grants", "mp_loading_grants"):
+            for name in ("plunder_grants", "mp_loading_grants", "treasures"):
                 if record[name] is None:
                     record.pop(name)
         return record
@@ -191,7 +193,7 @@ def _decode(expected, value):
             else:
                 _require(value["name_binding"] is not None)
         if expected in (Snapshot, Resolution) and type(value) is dict:
-            for key in ("plunder_grants", "mp_loading_grants"):
+            for key in ("plunder_grants", "mp_loading_grants", "treasures"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
                 else:
@@ -300,7 +302,8 @@ def _restore_turn(app, plans, record):
              (initial.game, number, initial.revision, initial.profile)
              and tuple(sorted(player.id for player in result.players)) == app._players
              and valid_plunder_grants(result.profile, app._players, result.plunder_grants)
-             and valid_mp_loading_grants(result.profile, app._players, result.mp_loading_grants))
+             and valid_mp_loading_grants(result.profile, app._players, result.mp_loading_grants)
+             and result.treasures == initial.treasures)
     _require(len({draw.key for draw in result.draws}) == len(result.draws))
     for draw in result.draws:
         _require(draw.version == DRAW_VERSION)

@@ -139,6 +139,8 @@ _MOTIVES = {
     "capacite_miniere": "Capacité minière",
     "pillages": "Pillages",
     "flottes_possedees": "Flottes possédées",
+    "tresors_ordinaires": "Trésors ordinaires",
+    "tresors_speciaux": "Trésors spéciaux",
 }
 
 
