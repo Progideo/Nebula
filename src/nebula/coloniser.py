@@ -229,10 +229,15 @@ FROZEN_NAMES_PROFILE = Profile(slice="noms-geles/1")
 FLEET_GIFT_PROFILE = Profile(slice="cadeaux-flottes/1")
 PLUNDER_DECLARATIONS_PROFILE = Profile(slice="declarations-pilleurs/1")
 CARGO_OWNERSHIP_PROFILE = Profile(slice="cargaison-changement-proprietaire/1")
+CONTESTED_PLUNDER_PROFILE = Profile(slice="pillages-concurrents/1")
+
+
+def contested_plunder_supported(profile: Profile) -> bool:
+    return profile == CONTESTED_PLUNDER_PROFILE
 
 
 def cargo_ownership_supported(profile: Profile) -> bool:
-    return profile == CARGO_OWNERSHIP_PROFILE
+    return profile == CARGO_OWNERSHIP_PROFILE or contested_plunder_supported(profile)
 
 
 def plunder_declarations_supported(profile: Profile) -> bool:
@@ -1402,13 +1407,13 @@ def _resolve_plunder_declarations(state, batch, orders, players, events, outcome
     return tuple(sorted(result.state.pairs(Permission.PLUNDER)))
 
 
-def _apply_world_plunder(initial_worlds, worlds, orders, players, events, outcome, *, effective_pi=frozenset()):
+def _apply_world_plunder(state, worlds, orders, players, events, outcome, *, effective_pi=frozenset(), priority_draw=None):
     plundered = set()
     points = Counter()
     candidates = tuple(o for o in orders if o.action is Action.PLUNDER_WORLD)
-    opening = {w.id: w.owner for w in initial_worlds}
+    opening = {w.id: w.owner for w in state.worlds}
     reasons = {}
-    eligible = Counter()
+    eligible = defaultdict(list)
     for order in candidates:
         world = worlds[order.subject]
         countdown = getattr(world, "plunder_countdown", 0)
@@ -1420,9 +1425,20 @@ def _apply_world_plunder(initial_worlds, worlds, orders, players, events, outcom
         elif not replace(facts, prior_plunder_countdown=countdown).may_plunder(order.player, **parameters):
             reasons[order.id] = "pillage_monde_en_recuperation"
         else:
-            eligible[world.id] += 1
-    if any(count > 1 for count in eligible.values()):
-        raise UnsupportedScenario("pillages_concurrents_hors_tranche")
+            eligible[world.id].append(order)
+    for world_id, group in sorted(eligible.items()):
+        if len(group) < 2:
+            continue
+        if priority_draw is None:
+            raise UnsupportedScenario("pillages_concurrents_hors_tranche")
+        # Au plus un ordre par auteur et par monde a déjà été vérifié.
+        # Ni les identifiants d'ordre ni leur rang de dépôt n'indexent le tirage.
+        contenders = sorted(group, key=lambda order: order.player)
+        key = (state.game, state.turn, "16", "priorite_pillage", world_id, 0)
+        winner = contenders[priority_draw(key, len(contenders))]
+        for loser in contenders:
+            if loser.id != winner.id:
+                reasons[loser.id] = "pillage_non_prioritaire"
     for order in candidates:
         if order.id in reasons:
             outcome(order, reasons[order.id])
@@ -1817,7 +1833,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _apply_world_names(state.worlds, worlds, batch.orders, events, outcome)
         if world_plunder_supported(state.profile):
             plundered, plunder_points = _apply_world_plunder(
-                state.worlds, worlds, orders, players, events, outcome, effective_pi=frozenset(plunder_grants or ()),
+                state, worlds, orders, players, events, outcome, effective_pi=frozenset(plunder_grants or ()),
+                priority_draw=draw if contested_plunder_supported(state.profile) else None,
             )
         frame("16")
     if piracy_supported(state.profile):

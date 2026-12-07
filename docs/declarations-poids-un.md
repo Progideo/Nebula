@@ -56,6 +56,8 @@ et [l'exemple de la déclaration de pilleur](https://nebula.ludimail.net/regles/
 illustrent la propriété ou l'autorisation sans montrer deux ordres
 admissibles. La présence de deux Pirates en orbite n'est pas en soi
 un droit de pillage (§ VII.4, p. 44).
+Le [profil D20](pillages-concurrents.md) ajoute le tirage de priorité
+sans modifier `declarations-pilleurs/1`.
 
 Seul l'auteur reçoit le résultat individuel de sa déclaration. Le
 registre des droits fait partie de l'instantané et du résultat
