@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="790" viewBox="0 0 1260 790" fill="#edf5fb" role="img" aria-labelledby="titre description">
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="1004" viewBox="0 0 1260 1004" fill="#edf5fb" role="img" aria-labelledby="titre description">
   <title id="titre">Nebula — Préparer une déclaration ou un cadeau</title>
-  <desc id="description">Maquette. Les déclarations sont des ordres sans monde. Les cadeaux restent sous leur monde. Les destinataires viennent du dernier rapport. Les deux actions rejoignent les autres ordres du tour, avec un aperçu et un bouton d’envoi communs. La messagerie est indépendante.</desc>
+  <desc id="description">Maquette de la page Ordres après l’ajout d’une déclaration et d’un cadeau. Les trois ordres du brouillon sont visibles par groupe sur la même page. L’aperçu est ouvert à côté de la liste. Le bouton Envoyer mes ordres se trouve sous la liste complète.</desc>
   <style>
     text { font-family: Helvetica, Arial, sans-serif; }
     .large { font-size: 35px; font-weight: bold; }
@@ -16,7 +16,7 @@
     .btn { fill: #73eee5; stroke: #73eee5; }
     .btn-txt { fill: #07111d; font-size: 15px; font-weight: bold; }
   </style>
-  <rect width="1260" height="790" fill="#07111d"/>
+  <rect width="1260" height="1004" fill="#07111d"/>
   <rect class="panel" x="28" y="21" width="1204" height="62" rx="12"/>
   <circle cx="55" cy="52" r="9" stroke="#73eee5" fill="none" stroke-width="2"/>
   <circle cx="55" cy="52" r="3" fill="#73eee5"/>
@@ -66,14 +66,47 @@
   <rect class="btn" x="666" y="540" width="189" height="34" rx="7"/>
   <text fill="#07111d" class="btn-txt" x="680" y="562">Ajouter au brouillon</text>
 
-  <rect class="panel" x="28" y="618" width="1204" height="102" rx="14"/>
-  <text class="heading" x="52" y="658">Mes ordres du tour</text>
-  <text class="body muted" x="52" y="685">Les déclarations et les cadeaux s’ajoutent à vos autres ordres.</text>
-  <rect class="field" x="876" y="651" width="103" height="36" rx="7"/>
-  <text class="label" x="927.5" y="674" text-anchor="middle">Aperçu</text>
-  <rect class="btn" x="993" y="651" width="215" height="36" rx="7"/>
-  <text class="btn-txt" x="1100.5" y="674" text-anchor="middle">Envoyer mes ordres</text>
-  <line x1="28" y1="745" x2="1232" y2="745" stroke="#263b50"/>
-  <text class="tag" x="28" y="770">NEBULA</text>
-  <text class="tag muted" x="1232" y="770" text-anchor="end">MAQUETTE À VALIDER · DONNÉES FICTIVES</text>
+  <g id="liste-ordres">
+    <rect class="panel" x="28" y="618" width="760" height="276" rx="14"/>
+    <text class="heading" x="52" y="658">Mes ordres du tour</text>
+    <text class="body muted" x="764" y="658" text-anchor="end">3 ordres</text>
+
+    <g id="ordre-declaration">
+      <rect class="field" x="52" y="676" width="712" height="59" rx="7"/>
+      <text class="tag" x="67" y="698">SANS MONDE</text>
+      <text class="body" x="67" y="720">Autoriser Boréal à charger des matières premières</text>
+      <text class="body muted" x="748" y="711" text-anchor="end">Ajouté</text>
+    </g>
+    <g id="ordre-existant">
+      <rect class="field" x="52" y="746" width="712" height="59" rx="7"/>
+      <text class="tag" x="67" y="768">MONDE A0</text>
+      <text class="body" x="67" y="790">Émigrer de A0 vers X (5 unités)</text>
+    </g>
+    <g id="ordre-cadeau">
+      <rect class="field" x="52" y="816" width="712" height="59" rx="7"/>
+      <text class="tag" x="67" y="838">MONDE N</text>
+      <text class="body" x="67" y="860">Offrir le monde N à Boréal</text>
+      <text class="body muted" x="748" y="851" text-anchor="end">Ajouté</text>
+    </g>
+  </g>
+
+  <g id="apercu-dans-la-page">
+    <rect class="panel" x="812" y="618" width="420" height="276" rx="14"/>
+    <rect class="field" x="836" y="637" width="372" height="39" rx="7"/>
+    <text class="label" x="852" y="662">Aperçu</text>
+    <path d="m1180 659 6-6 6 6" stroke="#a6bacd" stroke-width="1.5" fill="none"/>
+    <text class="body muted" x="836" y="708">Vérifications d’après votre dernier rapport.</text>
+    <text class="label amber" x="836" y="749">À savoir avant d’envoyer</text>
+    <text class="body" x="836" y="776">Pour offrir le monde N, vous devez encore</text>
+    <text class="body" x="836" y="799">le posséder au moment du don.</text>
+    <text class="body muted" x="836" y="842">Le résultat sera dans votre prochain rapport.</text>
+  </g>
+
+  <g id="envoi-du-tour">
+    <rect class="btn" x="993" y="913" width="239" height="39" rx="7"/>
+    <text class="btn-txt" x="1112.5" y="938" text-anchor="middle">Envoyer mes ordres</text>
+  </g>
+  <line x1="28" y1="965" x2="1232" y2="965" stroke="#263b50"/>
+  <text class="tag" x="28" y="987">NEBULA</text>
+  <text class="tag muted" x="1232" y="987" text-anchor="end">MAQUETTE À VALIDER · DONNÉES FICTIVES</text>
 </svg>
