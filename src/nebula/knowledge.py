@@ -6,12 +6,14 @@ from typing import Optional, Union
 
 from ._logistics_turn import repeated_logistics
 from ._radar import radar_coordinates
+from ._research_turn import dep_investment_limit, potential_dep
 from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS,
-    VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
+    RESEARCH_ACTIONS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
     action_supported, construction_supported, exclusive_conflicts, order_shape,
-    probe_cargo_supported, probe_supported, profile_supported, radar_supported, transfer_supported, world_transfers_supported,
+    probe_cargo_supported, probe_supported, profile_supported, radar_supported, research_supported,
+    transfer_supported, world_transfers_supported,
 )
 
 
@@ -182,6 +184,15 @@ def validate(
             else:
                 planned_protection[order.subject, WORLD_BUILD_TYPES[order.action]] += order.amount
     ordered = sorted(orders, key=lambda order: order.id)
+    available_dep = view.dep
+    if research_supported(profile):
+        investments = tuple(o for o in ordered if o.action is Action.RESEARCH_DEP
+                            and owned_details(worlds.get(o.subject)) is not None)
+        up = sum(o.amount for o in investments)
+        if up > dep_investment_limit(view.dep):
+            diagnostics.append(Diagnostic("erreur", "up_au_dela_du_plafond", tuple(o.id for o in investments)))
+        else:
+            available_dep = potential_dep(view.dep, up)
     if probe_supported(profile):
         for order in ordered:
             if order.action is Action.PROBE_VC and can_probe(order):
@@ -273,6 +284,12 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "construction_source_ou_flotte_non_autorisee", (o.id,)))
             else:
                 expenses[o.subject].append(o)
+        elif o.action in RESEARCH_ACTIONS:
+            if owned_details(worlds.get(o.subject)) is None:
+                diagnostics.append(Diagnostic("erreur", "recherche_monde_non_possede", (o.id,)))
+            else:
+                expenses[o.subject].append(o)
+                diagnostics.append(Diagnostic("condition", "credit_de_recherche_non_publie", (o.id,)))
         elif o.action == Action.EMIGRATE:
             w = worlds.get(o.subject)
             if (owned_details(w) is None or o.target not in w.links
@@ -305,7 +322,7 @@ def validate(
             denied = "flotte_ou_liaison_non_autorisee"
             if o.action is Action.ROUTE:
                 denied = "trajet_non_autorise"
-                allowed = (fleet is not None and len(o.path) <= view.dep
+                allowed = (fleet is not None and len(o.path) <= available_dep
                            and connected_path(fleet.world, o.path, graph)
                            and not any(isinstance(worlds.get(step), BlackHoleIntel) for step in o.path))
             else:
@@ -315,6 +332,8 @@ def validate(
             if not allowed:
                 diagnostics.append(Diagnostic("erreur", denied, (o.id,)))
                 continue
+            if o.action is Action.ROUTE and len(o.path) > view.dep:
+                diagnostics.append(Diagnostic("condition", "dep_a_verifier_apres_recherche", (o.id,)))
             if available_ships(fleet) <= 0:
                 possible_receipt = potential_external_receipt(fleet)
                 diagnostics.append(Diagnostic(
@@ -403,6 +422,8 @@ def preview(
         Action.BUILD_VT: ("possession_et_orbite_au_poids_3", "budget_up_au_poids_3"),
         Action.BUILD_VI: ("possession_au_poids_3", "budget_up_au_poids_3"),
         Action.BUILD_VP: ("possession_au_poids_3", "budget_up_au_poids_3"),
+        Action.RESEARCH_DEP: ("budget_up_au_poids_3", "credit_dep_et_plafond_a_verifier"),
+        Action.RESEARCH_CAR: ("budget_up_au_poids_3", "credit_car_a_verifier"),
         Action.EMIGRATE: ("preconditions_au_poids_5", "aucune_capture_garantie"),
         Action.UNLOAD_MP: ("cargaison_disponible_au_poids_8", "orbite_avant_deplacement"),
         Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),
