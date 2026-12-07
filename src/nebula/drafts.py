@@ -6,15 +6,21 @@ from threading import Lock
 from typing import Optional
 
 from .coloniser import (
-    Action, BUILD_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, RESEARCH_ACTIONS, Order, Profile, action_supported,
+    Action, BUILD_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, Order, Profile, action_supported,
 )
 from .knowledge import BlackHoleIntel, Knowledge
 
 
+# Liste d'interface distincte des recherches reconnues par le moteur.
+DRAFT_RESEARCH = (
+    Action.RESEARCH_DEP, Action.RESEARCH_CAR, Action.RESEARCH_ATT,
+    Action.RESEARCH_DEF, Action.RESEARCH_RAD, Action.RESEARCH_ALI,
+)
+
 TARGETED_ORDERS = frozenset((Action.EMIGRATE, Action.MOVE)) | frozenset(FLEET_BUILD_TYPES)
 WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Action.RAISE_POPULATION_CAP)
 REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.VP_TO_VI, *WORLD_DEVELOPMENT))
-                     | BUILD_ACTIONS | frozenset(RESEARCH_ACTIONS))
+                     | BUILD_ACTIONS | frozenset(DRAFT_RESEARCH))
 DRAFT_ACTIONS = TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS
 
 
@@ -123,7 +129,7 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile()) -> tuple[
                 options.append(OrderChoice(action, world))
             elif own_fleets:
                 options.append(OrderChoice(action, world, tuple(f.id for f in own_fleets)))
-        options.extend(OrderChoice(action, world) for action in RESEARCH_ACTIONS if action_supported(profile, action))
+        options.extend(OrderChoice(action, world) for action in DRAFT_RESEARCH if action_supported(profile, action))
         options.extend(OrderChoice(action, world) for action in WORLD_DEVELOPMENT if action_supported(profile, action))
     if not isinstance(intel, BlackHoleIntel):
         for action in (Action.UNLOAD_MP, Action.LOAD_MP):
@@ -135,7 +141,7 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile()) -> tuple[
 def world_of(view: Knowledge, order: Order) -> Optional[str]:
     """Classement d'affichage, indépendant de l'ordre de résolution."""
     if (order.action in {Action.EMIGRATE, Action.VP_TO_VI} or order.action in BUILD_ACTIONS
-            or order.action in RESEARCH_ACTIONS or order.action in WORLD_DEVELOPMENT):
+            or order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT):
         return order.subject
     if order.action is Action.MOVE or order.action in MP_ACTIONS:
         return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)

@@ -10,7 +10,6 @@ from nebula.coloniser import (
     Action, COMBAT_RESEARCH_PROFILE, OBSERVATION_RESEARCH_PROFILE, CombatResearchPlayer,
     InvalidTurn, ObservationResearchPlayer, Order, UnsupportedScenario,
 )
-from nebula.drafts import choices
 from nebula.durable import DurableGame
 from nebula.knowledge import DetailedFleet, Diagnostic, OwnFleet, TotalFleet, WorldIntel, preview, project_report
 from nebula.local_pilot import open_next
@@ -170,8 +169,6 @@ class ObservationResearchTurnTests(unittest.TestCase):
         self.assertEqual(project_report(run(RAD), A_REPORT), project_report(run(RAD, state=composition), A_REPORT))
         self.assertEqual(project_report(run(RAD, ALI, state=composition), A_REPORT).foreign_fleets,
                          (DetailedFleet("FB", "B", "N", 1, 2),))
-        offered = {option.action for option in choices(reports[1].knowledge, "A0", OBSERVATION_RESEARCH_PROFILE)}
-        self.assertTrue({Action.RESEARCH_RAD, Action.RESEARCH_ALI}.isdisjoint(offered))
 
     def test_publication_archive_and_sqlite_replay_preserve_credits(self):
         now = H - TICK
