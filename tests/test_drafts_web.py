@@ -1,10 +1,10 @@
 """Recette WSGI de la saisie structurée et de l'aperçu non officiel."""
 
 from dataclasses import replace
-from html import escape
 from io import BytesIO
 from re import sub
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlencode
 
 from nebula.coloniser import Action, Profile
@@ -14,6 +14,10 @@ from nebula.web import create_app
 from test_coloniser_n import DRAWS, VIEW_A, VIEW_B
 from test_publication import ACCOUNT_A, ACCOUNT_B, C_HOME, MEMBERS, STATE, VIEW_C, BATCH
 from test_web import request
+
+
+def without_draft_tokens(body):
+    return sub(r'(name="jeton" value=")[^"]+', r'\1jeton', body)
 
 
 class DraftWeb(unittest.TestCase):
@@ -104,7 +108,10 @@ class DraftWeb(unittest.TestCase):
         self.assertEqual(hidden, unknown)
         self.assertEqual(hidden["status"], "404 Not Found")
         self.assertEqual(self.drafts.read(ACCOUNT_A, VIEW_A).orders, ())
-        self.assertNotIn(escape("FA"), self.open(account=ACCOUNT_B)["body"])
+        with patch("nebula.drafts.token_urlsafe", return_value="jeton-test-contient-FA"):
+            body = self.open(account=ACCOUNT_B)["body"]
+        self.assertIn('name="jeton" value="jeton-test-contient-FA"', body)
+        self.assertNotIn("FA", without_draft_tokens(body))
         with_foreign_id = self.command("ajouter", action=Action.MOVE.value, sujet="FB", cible="N")
         self.assertEqual(with_foreign_id["status"], "404 Not Found")
 
@@ -151,7 +158,7 @@ class DraftWeb(unittest.TestCase):
                 self.order(Action.MOVE, "FA", cible="A0")
                 self.command("apercu")
                 res = self.open("rapport=4&monde=N")["body"]
-                comparable = sub(r'(name="jeton" value=")[^"]+', r'\1jeton', res)
+                comparable = without_draft_tokens(res)
                 self.assertNotIn(C_HOME, comparable)
                 self.assertNotIn("FB", comparable)
                 return comparable
