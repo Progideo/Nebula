@@ -56,9 +56,13 @@ class DurableGame:
         cls, path: Union[Path, str], members: Mapping[str, str],
         initial_reports: tuple[PublishedReport, ...], *, clock: Callable[[], datetime],
         mode: Mode, administrators: tuple[str, ...] = (), referee: Optional[str] = None,
+        first_turn: Optional[tuple[Snapshot, datetime]] = None,
     ) -> "DurableGame":
+        """Enregistre les premiers rapports et, le cas échéant, la fenêtre suivante ensemble."""
         app = GameTurns(members, initial_reports, clock=clock, mode=mode,
                         administrators=administrators, referee=referee)
+        if first_turn is not None:
+            app.open(*first_turn)
         payload = cls._payload(app, {}, clock)
         path = Path(path)
         try:
