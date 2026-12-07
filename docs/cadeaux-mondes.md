@@ -21,12 +21,13 @@ aucune exclusivité. Le cadeau ne rejoue aucune capture ni aucun
 piratage. Il n'ajoute pas de contact diplomatique.
 
 Deux offres du même auteur pour un même monde sont rejetées au dépôt.
-Un cadeau qui pourrait être suivi d'une nouvelle cession du même monde au
-poids 17 reste hors tranche. Seul un ordre du propriétaire courant
-peut transférer le monde, et aucune priorité par identifiant n'est
-attribuée. Un ordre émanant d'un ancien propriétaire qui ne pourrait
-pas redevenir propriétaire par un cadeau de ce poids échoue sans
-bloquer l'ordre valide du nouveau propriétaire.
+[D21](decisions.md#nbl-d21--un-cadeau-de-monde-par-tour-acceptée-le-7-décembre-2026)
+limite le transfert à un seul cadeau par monde. Toutes les possessions
+sont vérifiées sur le même état, à l’entrée du poids 17. Si A donne
+son monde à B, l’ordre de B pour le donner à C reste sans effet ce
+tour. Ni l'ordre de dépôt ni l'identifiant des ordres ne départagent
+les joueurs. B peut redéposer son ordre au tour suivant. Il n'est
+jamais reporté automatiquement.
 
 ## Production, possession et visibilité
 
@@ -68,6 +69,8 @@ possession. Pour la croissance, [A5](reference-jeu-2002.md#7-écarts-et-décisio
 écarte l'interdiction générale de F03, tout en maintenant les
 restrictions propres aux captures et pillages. A9 interdit
 d'anticiper une rencontre, pas d'anticiper une capture.
+La limite d'un don et l'absence de report automatique sont des
+décisions D21, indépendantes des exemples historiques.
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_world_gift_turn.py -v

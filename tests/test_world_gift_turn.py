@@ -158,9 +158,15 @@ class WorldGiftTurnTests(unittest.TestCase):
                 self.assertEqual(record(game.report("compte-C", 5).knowledge.worlds, "P").details.owner, "C")
 
     def test_multiple_cadeaux_cannot_chain_and_old_profiles_do_not_gain_the_order(self):
-        for order_list in ((GIFT, CAPTURE_GIFT), (CAPTURE_GIFT, GIFT)):
-            with self.assertRaisesRegex(UnsupportedScenario, "cadeaux_concurrents_monde_hors_tranche"):
-                run(*order_list)
+        for sender, recipient in ((GIFT, CAPTURE_GIFT),
+                                  (replace(GIFT, id="z-A"), replace(CAPTURE_GIFT, id="0-B"))):
+            for order_list in ((sender, recipient), (recipient, sender)):
+                result = run(*order_list)
+                self.assertTrue(record(result.outcomes, sender.id).applied)
+                self.assertEqual(record(result.outcomes, recipient.id).reason, "monde_non_possede")
+                self.assertEqual(record(result.final.worlds, "P").owner, "B")
+                self.assertEqual([e for e in result.events if e.kind == "cadeau_monde"],
+                                 [Event("17", "cadeau_monde", "P", "A", "B")])
         with self.assertRaisesRegex(InvalidTurn, "cadeaux_monde_multiples"):
             run(GIFT, replace(GIFT, id="double"))
         state = replace(BASE, profile=CONTESTED_PLUNDER_PROFILE)
@@ -169,6 +175,41 @@ class WorldGiftTurnTests(unittest.TestCase):
         simple = run(CAPTURE, CAPTURE_GIFT, GIFT)
         self.assertFalse(record(simple.outcomes, GIFT.id).applied)
         self.assertTrue(record(simple.outcomes, CAPTURE_GIFT.id).applied)
+
+    def test_recipient_must_redeposit_the_gift_next_turn_no_chain_or_public_result(self):
+        now = H - TICK
+        clock = lambda: now
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "don-d21.sqlite3"
+            with DurableGame.create(path, MEMBERS, published(), clock=clock, mode=Mode.AUTOMATED,
+                                    first_turn=(BASE, H)) as game:
+                self.assertIsNotNone(game.submit("compte-B", 4, (CAPTURE_GIFT,)).receipt)
+                self.assertIsNotNone(game.submit("compte-A", 4, (GIFT,)).receipt)
+                now = H
+                game.close(4)
+                game.prepare_draws(4, {})
+                game.resolve(4)
+                game.publish(4)
+                a, b, third = (game.report(f"compte-{name}", 4) for name in "ABC")
+                self.assertTrue(record(a.orders, GIFT.id).applied)
+                self.assertFalse(record(b.orders, CAPTURE_GIFT.id).applied)
+                self.assertEqual(record(b.knowledge.worlds, "P").details.owner, "B")
+                self.assertEqual(third.orders, ())
+                deadline = H + timedelta(hours=1)
+                opened = open_next(game, 4, deadline, "redépôt-d21")
+                self.assertIsNone(game.receipt("compte-B", 5))
+                self.assertIsNotNone(game.submit("compte-B", 5, (CAPTURE_GIFT,)).receipt)
+                now = deadline
+                game.close(5)
+                game.prepare_draws(5, {})
+                game.resolve(5)
+                game.publish(5)
+                self.assertEqual(opened.turn, 5)
+                self.assertTrue(record(game.report("compte-B", 5).orders, CAPTURE_GIFT.id).applied)
+                new_owner = game.report("compte-C", 5)
+                self.assertEqual(record(new_owner.knowledge.worlds, "P").details.owner, "C")
+                self.assertEqual(new_owner.orders, ())
+                self.assertEqual(game.report("compte-A", 5).orders, ())
 
     def test_addresses_with_the_same_name_do_not_make_world_and_fleet_gifts_exclusive(self):
         state = replace(BASE, fleets=(*BASE.fleets, Fleet("P", "A", "P", 1, 0, 0)))

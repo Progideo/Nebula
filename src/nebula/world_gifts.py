@@ -1,9 +1,8 @@
 """Poids 17 : transfert de mondes ordinaires, indépendant des flottes."""
 
-from collections import defaultdict
 from dataclasses import replace
 
-from .coloniser import Action, Event, MiningWorld, UnsupportedScenario
+from .coloniser import Action, Event, MiningWorld
 from .published_names import bind_published_names
 
 
@@ -13,28 +12,23 @@ def apply_world_gifts(batch, worlds, players, events, outcome):
     if not orders:
         return frozenset()
     names = bind_published_names(batch.name_binding.reports, players.keys(), game=batch.game, turn=batch.turn)
-    reasons = {}
-    candidates = defaultdict(list)
+    planned = []
     for order in orders:
+        world = worlds.get(order.subject)
         if not names[order.player].permits_reference(order.target, game=batch.game, turn=batch.turn,
                                                     player=order.player):
-            reasons[order.id] = "destinataire_non_autorise"
-            continue
-        candidates[order.subject].append(order)
-        world = worlds.get(order.subject)
-        if world is None or world.kind != "ordinaire" or world.owner != order.player:
-            reasons[order.id] = "monde_non_possede"
-    for group in candidates.values():
-        eligible = [order for order in group if order.id not in reasons]
-        if len(eligible) > 1 or (eligible and any(order.player == eligible[0].target for order in group)):
-            # Ne pas décider si une réception peut alimenter un autre cadeau du même poids.
-            raise UnsupportedScenario("cadeaux_concurrents_monde_hors_tranche")
+            reason = "destinataire_non_autorise"
+        elif world is None or world.kind != "ordinaire" or world.owner != order.player:
+            reason = "monde_non_possede"
+        else:
+            reason = None
+        planned.append((order, world, reason))
 
     gifted = set()
-    for order in orders:
-        reason = reasons.get(order.id)
+    # Un unique propriétaire par monde et un ordre par auteur ont été vérifiés.
+    # D21 : le nouveau propriétaire n'entre pas dans le plan de ce poids.
+    for order, world, reason in planned:
         if reason is None:
-            world = worlds[order.subject]
             fields = {"possession_turns": 0} if isinstance(world, MiningWorld) else {}
             worlds[world.id] = replace(world, owner=order.target, **fields)
             gifted.add(world.id)
