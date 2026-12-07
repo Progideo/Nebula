@@ -218,10 +218,15 @@ MERCHANT_WORLD_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt-mo
 WORLD_PLUNDER_PROFILE = Profile(slice="pillage-ordinaire/1")
 PIRACY_PROFILE = Profile(slice="piratage-automatique/1")
 PIRATE_PLUNDER_PROFILE = Profile(slice="pillage-du-pirate/1")
+PUBLISHED_NAMES_PROFILE = Profile(slice="noms-connus/1")
+
+
+def published_names_supported(profile: Profile) -> bool:
+    return profile == PUBLISHED_NAMES_PROFILE
 
 
 def pirate_plunder_supported(profile: Profile) -> bool:
-    return profile == PIRATE_PLUNDER_PROFILE
+    return profile == PIRATE_PLUNDER_PROFILE or published_names_supported(profile)
 
 
 def piracy_supported(profile: Profile) -> bool:
