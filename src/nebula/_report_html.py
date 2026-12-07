@@ -126,6 +126,7 @@ _MOTIVES = {
     "populations": "Populations",
     "industries": "Industries",
     "industries_actives": "Industries actives",
+    "livraisons_mp": "Livraisons de matières premières",
     "capacite_miniere": "Capacité minière",
 }
 

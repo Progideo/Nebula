@@ -12,6 +12,7 @@ from ._blockade_turn import BlockadeWindow
 from ._capture_turn import guard_industrial_blockade, plan_ordinary_capture, posture_conflicts
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
 from ._industry_turn import INDUSTRY_ROLES, industry_cost
+from ._merchant_turn import TradeOutsideSlice, trade_points
 from ._logistics_turn import LogisticsOutsideSlice, plan_mp, repeated_logistics
 from ._research_turn import advance_research, validate_research
 from ._protection_turn import ProtectionOutsideSlice, plan_protection_shots
@@ -185,10 +186,15 @@ WORLD_NAMING_PROFILE = Profile(slice="nommage-mondes/1")
 MINING_WORKFORCE_PROFILE = Profile(slice="mines-population-locale/1")
 BLACK_HOLE_EMIGRATION_PROFILE = Profile(slice="emigration-trou-noir/1")
 BLACK_HOLE_TRAVERSAL_PROFILE = Profile(slice="traversee-trou-noir/1")
+MERCHANT_TRADE_PROFILE = Profile(slice="marchand-livraisons/1")
+
+
+def merchant_trade_supported(profile: Profile) -> bool:
+    return profile == MERCHANT_TRADE_PROFILE
 
 
 def black_hole_traversal_supported(profile: Profile) -> bool:
-    return profile == BLACK_HOLE_TRAVERSAL_PROFILE
+    return profile == BLACK_HOLE_TRAVERSAL_PROFILE or merchant_trade_supported(profile)
 
 
 def black_hole_emigration_supported(profile: Profile) -> bool:
@@ -686,7 +692,7 @@ def _check_snapshot(state):
         raise InvalidTurn("instantane_vide")
     allowed_radar = (0, 1, 2, 3) if radar_supported(state.profile) else (1,)
     for player in players.values():
-        if player.role not in INDUSTRY_ROLES:
+        if player.role not in INDUSTRY_ROLES and not (merchant_trade_supported(state.profile) and player.role == "marchand"):
             raise UnsupportedScenario("classe_hors_tranche")
         if player.rad not in allowed_radar or player.ali not in (0, 1):
             raise UnsupportedScenario("niveau_rad_ou_ali_hors_tranche")
@@ -1162,6 +1168,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     blockades = None
     mine_conventions = mining_conventions_supported(state.profile)
     local_mining_workforce = mining_workforce_supported(state.profile)
+    trade_markets = {}
 
     def frame(label):
         if blockades is not None and label != "mise_au_point":
@@ -1348,6 +1355,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
 
     if logistics_supported(state.profile):
         _apply_mp_orders(orders, Action.UNLOAD_MP, worlds, fleets, players, outcome, events)
+        if merchant_trade_supported(state.profile):
+            trade_markets = worlds.copy()
         frame("8")
 
     # Poids 11 : les apports de cette phase ne sont jamais une source de retraits.
@@ -1538,6 +1547,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         worlds[w.id] = replace(w, population=population, active=active)
     frame("mise_au_point")
 
+    merchant_awards = Counter()
+    if trade_markets:
+        try:
+            opening_owners = {world.id: world.owner for world in state.worlds}
+            merchant_awards = trade_points(state.game, state.turn, events, opening_owners,
+                                           trade_markets, phases, players, draw)
+        except TradeOutsideSlice as error:
+            raise UnsupportedScenario(str(error)) from error
     scores = []
     for p in players.values():
         owned = [w for w in worlds.values() if w.owner == p.id]
@@ -1549,6 +1566,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 ("industries_actives", sum(w.active for w in owned)),
                 ("capacite_miniere", sum(w.mining_capacity for w in owned)),
             )
+        elif merchant_awards[p.id]:
+            motives = (("livraisons_mp", merchant_awards[p.id]),)
         scores.append(Score(p.id, p.score + sum(points for _, points in motives), motives))
     return Resolution(state.game, state.turn, state.revision, state.profile,
                       tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
