@@ -23,7 +23,7 @@ ForeignFleet = Union[DetailedFleet, TotalFleet]
 FLEET_SCOUTING = frozenset((Action.PROBE_VC, Action.FIRE_PROTECTIONS))
 WORLD_TO_FLEET = (Action.TRANSFER_VI_TO_FLEET, Action.TRANSFER_VP_TO_FLEET)
 FLEET_TO_WORLD = (Action.TRANSFER_VC_TO_VI, Action.TRANSFER_VC_TO_VP)
-TRANSFER_TO_FLEET = frozenset(FLEET_TRANSFER_TYPES) | frozenset(WORLD_TO_FLEET)
+TRANSFER_TO_FLEET = frozenset(FLEET_TRANSFER_TYPES) | frozenset(WORLD_TO_FLEET) | {Action.CONVERT_VC_TO_VT_ON_FLEET}
 TARGETED_ORDERS = (frozenset((Action.EMIGRATE, Action.MOVE, Action.PROBE_VC))
                    | frozenset(WORLD_PROBES) | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS | TRANSFER_TO_FLEET)
 WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Action.RAISE_POPULATION_CAP)
@@ -184,6 +184,11 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
     if not isinstance(intel, BlackHoleIntel):
         if own_fleets and action_supported(profile, Action.CONVERT_VC_TO_VT) and merchant_is_published(view):
             options.extend(OrderChoice(Action.CONVERT_VC_TO_VT, f.id) for f in own_fleets)
+        merchant_transfer = Action.CONVERT_VC_TO_VT_ON_FLEET
+        if len(own_fleets) > 1 and action_supported(profile, merchant_transfer) and merchant_is_published(view):
+            options.extend(OrderChoice(merchant_transfer, source.id,
+                                       tuple(f.id for f in own_fleets if f.id != source.id))
+                           for source in own_fleets)
         if targets and action_supported(profile, Action.PROBE_VC):
             options.extend(OrderChoice(Action.PROBE_VC, f.id, targets) for f in own_fleets if f.vc)
         details = intel.details if intel.seen_turn == view.turn else None

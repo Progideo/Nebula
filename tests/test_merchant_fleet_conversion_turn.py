@@ -10,7 +10,6 @@ from nebula.coloniser import (
     Action, CATALOGUE, InvalidTurn, MERCHANT_FLEET_CONVERSION_PROFILE as PROFILE, Order, PROTECTION_PROBE_PROFILE,
     TRADE_PILOT_PROFILE, UnsupportedScenario,
 )
-from nebula.drafts import choices
 from nebula.durable import DurableGame
 from nebula.knowledge import preview, project_report
 from nebula.publication import PlayerAccessDenied, PublishedReport
@@ -103,7 +102,6 @@ class MerchantFleetConversionTests(unittest.TestCase):
         self.assertTrue(accepted.review.accepted)
         self.assertFalse(accepted.certain)
         self.assertIn("cargaison_conversion_vt_a_verifier", {d.code for d in accepted.review.diagnostics})
-        self.assertNotIn(normal.action, {choice.action for choice in choices(a.knowledge, "A0", PROFILE)})
 
         for invalid in (replace(normal, target=DONOR), replace(normal, target="B-visite"),
                         replace(normal, target="inconnue"), replace(normal, target=None),

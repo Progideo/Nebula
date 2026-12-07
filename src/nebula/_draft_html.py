@@ -42,6 +42,7 @@ _ACTIONS = {
     Action.TRANSFER_VC_TO_VI: "Renforcer les industries avec des VC",
     Action.TRANSFER_VC_TO_VP: "Renforcer les populations avec des VC",
     Action.CONVERT_VC_TO_VT: "Transformer des VC en VT",
+    Action.CONVERT_VC_TO_VT_ON_FLEET: "Transformer des VC en VT sur une autre flotte",
     Action.BUILD_VC: "Construire des VC",
     Action.BUILD_VT: "Construire des VT",
     Action.BUILD_VI: "Construire des VI",
@@ -269,7 +270,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
     form_detail = _WORLD_DEVELOPMENT_FORMS.get(choice.action)
     if choice.action in REQUIRED_QUANTITY or choice.action in MP_ACTIONS:
         label = {Action.EMIGRATE: "Population", Action.VP_TO_VI: "Protections VP",
-                 Action.CONVERT_VC_TO_VT: "VC à transformer"}.get(choice.action, "Quantité")
+                 Action.CONVERT_VC_TO_VT: "VC à transformer",
+                 Action.CONVERT_VC_TO_VT_ON_FLEET: "VC à transformer"}.get(choice.action, "Quantité")
         if choice.action in MP_ACTIONS:
             label = "Quantité de MP (facultative)"
         elif choice.action in DRAFT_RESEARCH:
@@ -290,6 +292,9 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             fields.append("<small>Phase 11 · Les VT restent sur cette flotte et peuvent charger des MP à la phase 13.</small>")
         elif choice.action in VESSEL_TRANSFERS and choice.action is not Action.VP_TO_VI:
             fields.append("<small>Phase 11 · Les retraits se font avant les apports. Les vaisseaux reçus ne peuvent pas repartir dans cette phase.</small>")
+            if choice.action is Action.CONVERT_VC_TO_VT_ON_FLEET:
+                fields.append("<small>Les MP restent sur la flotte de départ. "
+                              "Si la transformation réussit, les VT arrivent sur la flotte destinataire.</small>")
         if choice.action in DRAFT_RESEARCH:
             fields.append('<small>Phase 3 · Budget partagé d’unités de production. '
                           'La progression dépend du crédit et sera calculée en résolution.</small>')
