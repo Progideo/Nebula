@@ -43,6 +43,15 @@ peut choisir marchand à l’inscription. Le test Chromium garde un parcours
 sans argument pour v1 et rejoue le scénario avec `--profil v6` et un
 marchand. Les deux profils sont aussi éprouvés par les tests WSGI/SQLite.
 
+Pour tester aussi le sondage depuis la carte, lancer le
+[pilote v7](recette-pilote-integrale.md#pilote-ordinaire-v7) avec
+`PYTHONPATH=src python3 examples/recette_multirole.py --profil v7`.
+Le monde de départ dispose d'un VI. Sur ce monde, la commande
+**Sonder un monde avec un VI** propose un voisin connu. Le lancement reste local,
+avec des comptes et des échéances fictifs. Le scénario v7 est vérifié
+par les tests WSGI/SQLite, tandis que les scénarios Chromium ci-dessous
+restent v1 et v6.
+
 Les [tests WSGI/SQLite](../tests/test_recette_multirole.py) vérifient les
 rôles, les transitions et les refus sans ouvrir de socket. La
 [recette de reprise](recette-pilote-integrale.md) couvre séparément les

@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from examples.recette_multirole import ROLES, _bound_to_host, fictional_session, main
-from nebula.coloniser import Action, COMPLETION_PROFILE, TRADE_PILOT_PROFILE
+from nebula.coloniser import Action, COMPLETION_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, TRADE_PILOT_PROFILE
 from nebula.drafts import DraftStorageError
 from test_pilot_end_to_end import get_form, options, request
 
@@ -16,12 +16,17 @@ class MultiRoleRecipeTests(unittest.TestCase):
     def test_pilot_v6_can_provision_and_finish_with_a_merchant(self):
         self._run_roles_cycle(TRADE_PILOT_PROFILE, "marchand")
 
+    def test_pilot_v7_prepares_and_recovers_a_protection_probe(self):
+        self._run_roles_cycle(PROBE_CAPTURE_PILOT_PROFILE, "marchand")
+
     def test_explicit_cli_switch_keeps_the_existing_default(self):
         with patch("examples.recette_multirole._serve") as serve:
             self.assertEqual(main([]), 0)
             self.assertEqual(serve.call_args.args[0]._profile, COMPLETION_PROFILE)
             self.assertEqual(main(["--profil", "v6"]), 0)
             self.assertEqual(serve.call_args.args[0]._profile, TRADE_PILOT_PROFILE)
+            self.assertEqual(main(["--profil", "v7"]), 0)
+            self.assertEqual(serve.call_args.args[0]._profile, PROBE_CAPTURE_PILOT_PROFILE)
 
     def _run_roles_cycle(self, profile, first_role):
         def loopback(source):
@@ -74,7 +79,8 @@ class MultiRoleRecipeTests(unittest.TestCase):
                 session.command("lancer")
             get("joueur-a", "/reprendre", "404 Not Found")
             initial = get("joueur-a", f"/ordres?monde={starts[0]}")
-            self.assertEqual("Nommer le monde" in initial, profile == TRADE_PILOT_PROFILE)
+            self.assertEqual("Nommer le monde" in initial, profile != COMPLETION_PROFILE)
+            self.assertEqual('value="sonder_vi"' in initial, profile == PROBE_CAPTURE_PILOT_PROFILE)
             order, html = get_form(initial, operation="ajouter", action=Action.EMIGRATE.value)
             dest = options(html, "cible")[0]
             post("joueur-a", "/ordres", dict(order, cible=dest, quantite="1"))
@@ -94,6 +100,15 @@ class MultiRoleRecipeTests(unittest.TestCase):
             enlever, _ = get_form(brouillon, operation="enlever")
             post("joueur-a", "/ordres", enlever)
             self.assertIn("Aperçu périmé", get("joueur-a", "/ordres"))
+            with_probe = profile == PROBE_CAPTURE_PILOT_PROFILE
+            if with_probe:
+                probe, html = get_form(get("joueur-a", f"/ordres?monde={starts[0]}"), operation="ajouter",
+                                       action=Action.PROBE_VI.value)
+                target = options(html, "cible")[0]
+                post("joueur-a", "/ordres", dict(probe, cible=target))
+                self.assertEqual(session.command("reprendre"), "tour=1")
+                self.assertIn(f"Sonder {target} avec un VI", get("joueur-a", "/ordres"))
+                self.assertNotIn(f"Sonder {target} avec un VI", get("joueur-b", "/ordres"))
 
             for turn in (1, 2):
                 get("joueur-a", f"/arbitrage?tour={turn}", "404 Not Found")
@@ -101,13 +116,17 @@ class MultiRoleRecipeTests(unittest.TestCase):
                 get("joueur-a", "/archive", "404 Not Found")
                 self.assertEqual(session.command("publier"), "attente_echeance")
                 form, _ = get_form(get("joueur-a", "/depot"))
-                post("joueur-a", "/depot", form, "422 Unprocessable Entity")
-                receipt_page = post("joueur-a", "/depot", dict(form, confirmer_vide="oui"))
-                self.assertIn("Nombre d’ordres</dt><dd>0", get("joueur-a", receipt_page))
+                has_order = with_probe and turn == 1
+                if has_order:
+                    receipt_page = post("joueur-a", "/depot", form)
+                else:
+                    post("joueur-a", "/depot", form, "422 Unprocessable Entity")
+                    receipt_page = post("joueur-a", "/depot", dict(form, confirmer_vide="oui"))
+                self.assertIn(f"Nombre d’ordres</dt><dd>{int(has_order)}", get("joueur-a", receipt_page))
                 self.assertEqual(session.command("clore"), f"lot_gele={turn}")
                 self.assertEqual(session.command("publier"), "attente_accord")
                 view = get("arbitre", f"/arbitrage?tour={turn}")
-                self.assertIn("Vide explicite", view)
+                self.assertEqual("Vide explicite" in view, not has_order)
                 self.assertIn(">ONR<", view)
                 approve, _ = get_form(view)
                 approve["motif"] = "Recette multi-rôle fictive"
@@ -117,6 +136,9 @@ class MultiRoleRecipeTests(unittest.TestCase):
                 self.assertEqual(session.command("publier"), "publie")
                 self.assertIn(f"Rapport du tour {turn:02}", get("joueur-a", "/rapport"))
                 if turn == 1:
+                    if with_probe:
+                        self.assertEqual(session._game.report(ROLES["joueur-a"][0]).orders[0].phase, "2")
+                        self.assertFalse(session._game.report(ROLES["joueur-b"][0]).orders)
                     self.assertEqual(session.command("suivant"), "tour=2")
 
             self.assertIn("Aube locale 1", get("joueur-a", "/archive"))

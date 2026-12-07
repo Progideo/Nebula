@@ -203,6 +203,7 @@ TRADE_PILOT_PROFILE = Profile(slice="pilote-ordinaire/6")
 MERCHANT_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt/1")
 EMPTY_FLEET_CAPTURE_PROFILE = Profile(slice="capture-enveloppes/1")
 PROTECTION_PROBE_PROFILE = Profile(slice="sondage-protections/1")
+PROBE_CAPTURE_PILOT_PROFILE = Profile(slice="pilote-ordinaire/7")
 MERCHANT_FLEET_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt-flottes/1")
 
 
@@ -211,7 +212,8 @@ def merchant_fleet_conversion_supported(profile: Profile) -> bool:
 
 
 def protection_probe_supported(profile: Profile) -> bool:
-    return profile == PROTECTION_PROBE_PROFILE or merchant_fleet_conversion_supported(profile)
+    return (profile in (PROTECTION_PROBE_PROFILE, PROBE_CAPTURE_PILOT_PROFILE)
+            or merchant_fleet_conversion_supported(profile))
 
 
 def empty_fleet_capture_supported(profile: Profile) -> bool:
@@ -328,7 +330,7 @@ def route_supported(profile: Profile) -> bool:
 
 def terminal_turn_supported(profile: Profile) -> bool:
     return profile in (COMPLETION_PROFILE, ORDINARY_PILOT_PROFILE, EXTENDED_PILOT_PROFILE,
-                       MINING_PILOT_PROFILE, COMBAT_PILOT_PROFILE, TRADE_PILOT_PROFILE)
+                       MINING_PILOT_PROFILE, COMBAT_PILOT_PROFILE, TRADE_PILOT_PROFILE, PROBE_CAPTURE_PILOT_PROFILE)
 
 
 def mining_supported(profile: Profile) -> bool:
