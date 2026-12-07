@@ -1,7 +1,8 @@
 # Nebula — Maquette des trésors
 
-**Proposition à valider.** Cette planche statique utilise une partie fictive.
-Elle ne modifie ni le moteur, ni les rapports, ni les écrans existants.
+**Maquette validée le 7 décembre 2026.** Les planches statiques
+utilisent une partie fictive. Elles décrivent le parcours du profil
+`tresors-web/1`.
 
 ## Parcours proposé
 
@@ -48,7 +49,7 @@ brouillon reste modifiable jusqu’à l’échéance.
 
 ![Page Ordres validée avec un formulaire de trésor ajouté au bloc de création, les quatre ordres sous le bloc, puis le bouton d’envoi.](maquettes-nebutil/10-tresors.svg)
 
-## Visibilité proposée pour la première version
+## Visibilité de la première version
 
 | Situation | Affichage et action |
 | --- | --- |
@@ -58,15 +59,15 @@ brouillon reste modifiable jusqu’à l’échéance.
 | Inventaire propre vide ou aucun destinataire admissible | « Aucun trésor détenu dans ce rapport » ou « Aucune flotte connue dans cette orbite ». Les liens, erreurs et listes ne distinguent pas un objet caché d’un objet inexistant. |
 | Tour clos, résolu mais non publié, ou profil incompatible | Le dernier rapport publié reste consultable. Aucun futur inventaire, résultat adverse ou détail du catalogue de la partie n’est révélé. |
 
-Le choix **inventaire propre seulement** est une proposition pour ce
-premier écran. Dans l’exemple de R02 § V.3, un rapport historique
+Le premier écran affiche **l’inventaire propre seulement**. Dans
+l’exemple de R02 § V.3, un rapport historique
 montre aussi une pièce identifiée sur une flotte adverse. Étendre
 ensuite cet affichage aux observations autorisées demanderait une
 projection explicite. Ce n’est pas une interdiction de les observer
 dans les règles de jeu ni une permission de les chercher dans
 l’état de l’arbitre.
 
-## Vérifications attendues avant réalisation
+## Critères de recette
 
 - Les 12 pièces au sol et les deux pièces de FA sont toutes
   présentes dans des listes distinctes. Refaire le contrôle avec
@@ -92,4 +93,5 @@ la [référence de jeu approuvée](reference-jeu-2002.md#5-visibilité-et-parcou
 les [décisions D23 à D27](decisions.md) et la
 [recette du moteur de trésors](scores-tresors.md). Le portage et la
 syntaxe historique sont décrits par [R02](https://nebula.ludimail.net/regles/Regles_Nebula.pdf),
-§ V.3, pp. 24–25. Aucun code d’écran dans ce lot.
+§ V.3, pp. 24–25. La [recette web](../tests/test_treasure_web_pilot.py)
+contrôle le parcours et les droits en conditions fictives.

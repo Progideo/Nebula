@@ -10,12 +10,12 @@ from ._diplomacy_html import render_diplomacy
 from ._draft_web import _params
 from .diplomacy import Conversations, DiplomacySource
 from .knowledge import Knowledge
-from .publication import PlayerAccessDenied, PublishedReport
+from .publication import PlayerAccessDenied, PublishedReport, PublishedTreasureReport
 
 
 def _read(source: DiplomacySource, account: str) -> Knowledge:
     report = source.report(account)
-    if type(report) is not PublishedReport or type(report.knowledge) is not Knowledge:
+    if type(report) not in (PublishedReport, PublishedTreasureReport) or type(report.knowledge) is not Knowledge:
         raise PlayerAccessDenied()
     return report.knowledge
 

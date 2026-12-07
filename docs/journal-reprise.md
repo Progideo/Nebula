@@ -251,3 +251,9 @@ pilote réel.
   conserve les trésors sur une flotte vidée par des tirs orbitaux.
   Sauvegarder l’enveloppe et son détenteur final, ou son état neutre,
   sans recréer de coques ni suivre un saut qui n’a pas eu lieu.
+
+- Le [profil de récupération des flottes vides](scores-tresors.md#t09c14--récupérer-les-trésors-dune-flotte-déjà-vide)
+  permet au tour suivant la capture d’une enveloppe restée neutre.
+  Ne pas anticiper cette capture dans l’ouverture. Le résultat
+  neutre du tour précédent conserve précisément la pièce, sa flotte
+  et son orbite.

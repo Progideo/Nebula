@@ -378,3 +378,73 @@ de ce tour. Elle n’étend pas la capture des flottes déjà vides à
 l’ouverture.
 Voir [les tests moteur](../tests/test_treasure_fleet_depletion_turn.py)
 et [la recette durable](../tests/test_treasure_fleet_depletion_pilot.py).
+
+
+## T09c.14 — Récupérer les trésors d’une flotte déjà vide
+
+Le [règlement 2002 R02](https://nebula.ludimail.net/regles/Regles_Nebula.pdf)
+autorise le portage sur flotte vide (§ V.3, p. 24) et réévalue
+l’attribution de ces flottes à chaque tour (§ VII.4, p. 44).
+La [FAQ R-L01](https://nebula.ludimail.net/FAQ.html) illustre la
+prise d’une enveloppe après disparition du camp adverse.
+Les décisions [D15 et D27](decisions.md) fixent l’attribution,
+la posture et la conservation des trésors.
+
+Le profil optionnel `tresors-capture-flotte-vide/1` hérite de
+`tresors-flotte-videe/1`. Il autorise l’attribution D15 d’une
+flotte porteuse qui était déjà vide à l’entrée des tirs orbitaux.
+Le même identifiant, la même orbite et les mêmes coques nulles
+sont conservés. Cette attribution ne nécessite aucun ordre de
+prise de trésor. Elle peut concerner une enveloppe neutre déjà
+présente à l’ouverture ou une flotte vide chargée au poids 12.
+
+| Cas | Oracle |
+| --- | --- |
+| Des tirs vident une flotte au tour 4 et aucun camp en guerre ne la prend. | La flotte devient neutre. Les trésors ne quittent pas son bord et ne rapportent aucun point ce tour. |
+| Au tour 5, un joueur devient le seul camp en guerre à la même orbite. | Il prend l’enveloppe et ses trésors selon D15. Si le monde est inhabité, il reste neutre. |
+| Aucun camp, ou plusieurs camps en guerre, à la capture. | L’enveloppe reste ou devient neutre. Les trésors restent au même support et dans le catalogue initial. |
+| Reprise au tour suivant. | Elle restitue la neutralité et le support du tour 4. Un état qui s’attribue la flotte avant le tour 5 est refusé. |
+
+Ni le transfert de coques d’une flotte déjà porteuse au poids 11,
+ni les pertes partielles, les embuscades, les trous noirs et le
+piratage ne sont élargis. Rien ne change pour les rapports joueurs
+et les profils précédents. Voir [les oracles moteur](../tests/test_treasure_empty_fleet_capture_turn.py)
+et [la recette de récupération sur deux tours](../tests/test_treasure_empty_fleet_capture_pilot.py).
+
+
+## T09d — Inventaire privé et ordres de trésor sur le web
+
+Le profil optionnel `tresors-web/1` hérite de
+`tresors-capture-flotte-vide/1`. Les calculs de détention et les
+poids 10 et 12 sont inchangés. Le parcours suit la
+[maquette validée des trésors](maquette-tresors.md) et la
+[page Ordres déjà validée](maquette-ordres-diplomatiques.md).
+
+- La fiche de monde lit le rapport authentifié. Elle liste toutes
+  les pièces propres au sol et toutes celles à bord, par flotte.
+  Le musée appartient au monde, pas à la flotte. Le rapport archivé
+  conserve ses données, sans action d’ordre.
+- La création d’ordres propose une pièce de ce rapport. Les
+  destinataires sont les flottes publiées de joueurs à la même
+  orbite, hors flotte porteuse de départ. L’écran ne montre ni
+  inventaire ni occupation de capacité adverse. Un ordre peut
+  encore échouer au poids prévu selon la détention réelle.
+- Le brouillon est sous les formulaires. La vue intégrale présente
+  tous les groupes et seule cette vue permet de vérifier l’envoi.
+  Une fiche ou une vue locale ne produit aucune preuve de vue
+  intégrale. La confirmation porte sur la même révision de tous
+  les ordres. Une liste intégrale vide accepte un dépôt vide
+  explicite.
+- À la création d’une partie de ce profil par l’orchestrateur,
+  l’amorce privée est dérivée de l’instantané initial avant
+  enregistrement. Les publications suivantes dérivent exclusivement
+  du résultat officiel. La reprise contrôle exactement chaque
+  inventaire et musée contre sa source. Elle n’ajoute aucun champ
+  aux anciens rapports.
+
+Les tests [de publication et de dépôt](../tests/test_own_treasure_publication.py)
+et [du parcours web](../tests/test_treasure_web_pilot.py) couvrent
+le transfert entre classes, les deux poids sur une même pièce,
+le refus d’un identifiant caché ou absent, le musée, la publication
+et les preuves d’envoi. Aucun changement de barème, de règle de
+capture ou de périmètre des profils précédents.

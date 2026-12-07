@@ -12,14 +12,17 @@ from .coloniser import (
     Action, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
-    static_treasures_supported, treasure_unload_available, treasure_unload_supported,
+    order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
-from .knowledge import Diagnostic, Knowledge, Review, validate
-from .publication import GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport
+from .knowledge import Diagnostic, Knowledge, Review, treasure_order_available, validate
+from .publication import (
+    GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport, PublishedTreasureReport,
+    treasure_report_matches,
+)
 from .published_names import NamesFreeze, PublishedNames
 from .refereeing import RefereeTurn, project_referee_turn
-from .treasure_inventory import holder_fingerprints, valid_inventory
+from .treasure_inventory import TreasureLocation, holder_fingerprints, valid_inventory
 
 
 class TurnFlowError(PublicationError):
@@ -300,6 +303,14 @@ class GameTurns:
                         raise TurnFlowError("contenants_de_tresors_differents_du_resultat")
             elif not valid_inventory(initial.treasures, enabled=False):
                 raise TurnFlowError("inventaire_de_tresors_invalide")
+            if previous is None:
+                reports = self._publication._published[last.turn]
+                if treasure_web_supported(initial.profile):
+                    if any(not treasure_report_matches(reports[player.id], player, initial.worlds,
+                                                       initial.fleets, initial.treasures) for player in initial.players):
+                        raise TurnFlowError("amorce_tresors_non_rattachee")
+                elif any(type(report) is PublishedTreasureReport for report in reports.values()):
+                    raise TurnFlowError("inventaire_publie_hors_profil")
             if frozen_names_supported(initial.profile):
                 self._publication._previous_names_at(initial)
             self._turns[initial.turn] = _Turn(initial, deadline)
@@ -314,7 +325,18 @@ class GameTurns:
             if turn.cutoff_observed_at is not None or self._observe_time(turn) >= turn.deadline:
                 raise TurnFlowError("depot_tardif")
             published = self._publication.report(account, number - 1)
-            if treasure_unload_supported(turn.initial.profile):
+            if treasure_web_supported(turn.initial.profile):
+                candidates = frozenset(t.id for t in published.own_treasures
+                                       if t.location is TreasureLocation.FLEET)
+                review = validate(published.knowledge, turn.initial.profile, orders,
+                                  foreign_fleets=published.foreign_fleets, own_unloadable_treasures=candidates)
+                if isinstance(orders, tuple) and all(order_shape(o) and o.player == player for o in orders):
+                    unavailable = tuple(sorted(o.id for o in orders
+                                               if o.action in (Action.LOAD_TREASURE, Action.UNLOAD_TREASURE)
+                                               and not treasure_order_available(published, o)))
+                    if unavailable:
+                        review = Review((Diagnostic("erreur", "ordre_tresor_indisponible", unavailable),))
+            elif treasure_unload_supported(turn.initial.profile):
                 # Ne transmettre au contrôle que les identifiants autorisés
                 # pour ce joueur. Ni le rapport ni l'aperçu ne lisent l'inventaire.
                 owned = frozenset(

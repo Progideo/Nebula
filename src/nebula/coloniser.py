@@ -263,10 +263,20 @@ TREASURE_TRANSFER_PROFILE = Profile(slice="tresors-transferts/1")
 TREASURE_DIRECT_MOVE_PROFILE = Profile(slice="tresors-trajet-direct/1")
 FLEET_GIFT_TREASURES_PROFILE = Profile(slice="tresors-cadeau-flotte/1")
 DEPLETED_FLEET_TREASURES_PROFILE = Profile(slice="tresors-flotte-videe/1")
+EMPTY_FLEET_CAPTURE_TREASURES_PROFILE = Profile(slice="tresors-capture-flotte-vide/1")
+TREASURE_WEB_PROFILE = Profile(slice="tresors-web/1")
+
+
+def treasure_web_supported(profile: Profile) -> bool:
+    return profile == TREASURE_WEB_PROFILE
+
+
+def treasure_empty_fleet_capture_supported(profile: Profile) -> bool:
+    return profile == EMPTY_FLEET_CAPTURE_TREASURES_PROFILE or treasure_web_supported(profile)
 
 
 def treasure_fleet_depletion_supported(profile: Profile) -> bool:
-    return profile == DEPLETED_FLEET_TREASURES_PROFILE
+    return profile == DEPLETED_FLEET_TREASURES_PROFILE or treasure_empty_fleet_capture_supported(profile)
 
 
 def treasure_fleet_gift_supported(profile: Profile) -> bool:
@@ -1756,7 +1766,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     treasure_world_capture = treasure_world_capture_supported(state.profile)
     treasure_direct_move = treasure_direct_move_supported(state.profile)
     treasure_depletion = treasure_fleet_depletion_supported(state.profile)
-    depleted_carriers = set()
+    attributable_carriers = set()
     guarded_treasures = treasures or ()
     treasure_holders = holder_fingerprints(guarded_treasures, worlds, fleets)
     treasure_fleets = {ident for (location, ident) in treasure_holders if location is TreasureLocation.FLEET}
@@ -1798,10 +1808,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # Seule la disparition de toutes les coques, attestée par les tirs,
         # fait évoluer ici le repère ; la flotte et les pièces restent en orbite.
         treasure_holders[key] = (before.owner, before.world, 0, 0)
-        depleted_carriers.add(before.id)
+        attributable_carriers.add(before.id)
 
     def accept_treasure_envelope_attribution(before, after):
-        if before.id not in depleted_carriers:
+        if before.id not in attributable_carriers:
             return
         key = (TreasureLocation.FLEET, before.id)
         if (before.vc or before.vt or before.cargo_mp
@@ -2090,6 +2100,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         aggressions = tuple(Attempt(s.order.id, s.order.player, s.defender, Fire.DIRECT) for s in protections)
         carriers_before_combat = ({piece.holder: fleets[piece.holder] for piece in treasures or ()
                                    if piece.location is TreasureLocation.FLEET} if treasure_depletion else {})
+        if treasure_empty_fleet_capture_supported(state.profile):
+            # Les enveloppes déjà vides et porteuses avant les tirs, incluant
+            # celles chargées à 12, peuvent aussi être attribuées selon D15.
+            for fleet in carriers_before_combat.values():
+                key = (TreasureLocation.FLEET, fleet.id)
+                if (not (fleet.vc or fleet.vt or fleet.cargo_mp)
+                        and treasure_holders.get(key) == (fleet.owner, fleet.world, 0, 0)):
+                    attributable_carriers.add(fleet.id)
         try:
             combat = resolve_combat_shots(selected, fleets, players, movers,
                                          chains=combat_chains_supported(state.profile), direct_flees=direct_flees,
@@ -2203,7 +2221,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             neutral_protected_envelopes=neutral_protected_envelopes_supported(state.profile),
             armed_neutrals=armed_neutrals_supported(state.profile),
             on_world_capture=accept_treasure_world_capture if treasure_world_capture else None,
-            on_empty_fleet_attribution=accept_treasure_envelope_attribution if depleted_carriers else None,
+            on_empty_fleet_attribution=accept_treasure_envelope_attribution if attributable_carriers else None,
         ))
     elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)

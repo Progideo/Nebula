@@ -14,16 +14,16 @@ from .coloniser import (
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
     ali_intelligence_supported, frozen_names_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
-    treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported,
+    treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
 from .knowledge import DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnOutcome, OwnPosturedFleet, OwnScore, TotalFleet
 from .knowledge import (
     ActiveIndustryMineDetails, BlackHoleIntel, IndustryMineDetails, IndustryWorldDetails, KnownMilitaryTechnology,
-    MiningWorldDetails,
+    MiningWorldDetails, OwnTreasure, treasure_order_available,
     NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
-from .publication import GamePublication, PublishedReport, _ResolvedTurn
+from .publication import GamePublication, PublishedReport, PublishedTreasureReport, _ResolvedTurn, treasure_report_matches
 from .published_names import NamesFreeze, PublishedNames
 from .turns import AcceptedSubmission, Authorization, BatchRef, GameTurns, Mode, Receipt, Role
 from .turns import _close, _label, _utc
@@ -93,7 +93,7 @@ class _TurnState:
     authorization: Optional[Authorization]
     plan: Optional[RandomPlan]
     result: Optional[Resolution]
-    reports: tuple[PublishedReport, ...]
+    reports: tuple[Union[PublishedReport, PublishedTreasureReport], ...]
 
 
 @dataclass(frozen=True)
@@ -102,7 +102,7 @@ class _Checkpoint:
     mode: Mode
     administrators: tuple[str, ...]
     referee: Optional[str]
-    initial_reports: tuple[PublishedReport, ...]
+    initial_reports: tuple[Union[PublishedReport, PublishedTreasureReport], ...]
     turns: tuple[_TurnState, ...]
 
 
@@ -112,7 +112,8 @@ _RECORDS = frozenset((
     _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer,
     ObservationResearchPlayer, World, MiningWorld, NamedWorld, PlunderedWorld, PlunderedMiningWorld, PlunderedNamedWorld, Fleet,
     AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, WorldNameOrder, DrawPlan, PlannedDraw, SeedPlan,
-    Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, Event, Draw, Score, PublishedReport,
+    Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, Event, Draw, Score,
+    PublishedReport, PublishedTreasureReport, OwnTreasure,
     PublishedNames, NamesFreeze, KnownMilitaryTechnology, OrdinaryTreasure, SpecialTreasurePiece,
     Knowledge,
     WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
@@ -141,7 +142,7 @@ def _encode_extra(value):
         return _utc(value).isoformat()
     if cls in _RECORDS:
         record = {attr.name: getattr(value, attr.name) for attr in fields(cls)}
-        if cls is PublishedReport:
+        if cls in (PublishedReport, PublishedTreasureReport):
             if value.known_names is None:
                 record.pop("known_names")
             if not value.known_military:
@@ -187,7 +188,7 @@ def _decode(expected, value):
         return date
     if expected in _RECORDS:
         definition = _annotations(expected)
-        if expected is PublishedReport and type(value) is dict:
+        if expected in (PublishedReport, PublishedTreasureReport) and type(value) is dict:
             for key in ("known_names", "known_military"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
@@ -267,11 +268,16 @@ def _restore_submissions(app, turn, record):
                  and receipt.registered_at < turn.deadline and receipt.order_count == len(entry.orders))
         _require(all(order.player == entry.player and order_shape(order) for order in entry.orders)
                  and len({order.id for order in entry.orders}) == len(entry.orders))
-        if treasure_unload_supported(turn.initial.profile):
+        if treasure_web_supported(turn.initial.profile):
+            orders = tuple(o for o in entry.orders if o.action in (Action.LOAD_TREASURE, Action.UNLOAD_TREASURE))
+            report = app._publication._published[number - 1][entry.player]
+            _require(not treasure_unload_conflicts(orders) and not treasure_load_conflicts(orders)
+                     and all(treasure_order_available(report, order) for order in orders))
+        elif treasure_unload_supported(turn.initial.profile):
             _require(not treasure_unload_conflicts(entry.orders)
                      and all(treasure_unload_available(turn.initial, entry.player, order.subject)
                              for order in entry.orders if order.action is Action.UNLOAD_TREASURE))
-        if treasure_transfer_supported(turn.initial.profile):
+        if treasure_transfer_supported(turn.initial.profile) and not treasure_web_supported(turn.initial.profile):
             _require(not treasure_load_conflicts(entry.orders))
             loads = tuple(order for order in entry.orders if order.action is Action.LOAD_TREASURE)
             if loads:
@@ -376,8 +382,13 @@ def _restore_turn(app, plans, record):
         _require(all((r.known_names is not None) == published_names_supported(initial.profile)
                      for r in record.reports))
         _require(ali_intelligence_supported(initial.profile) or not any(r.known_military for r in record.reports))
+        _require(all((type(r) is PublishedTreasureReport) == treasure_web_supported(initial.profile)
+                     for r in record.reports))
         published = GamePublication(app._members, record.reports)
         _require(published._game == initial.game and number in published._published)
+        if treasure_web_supported(initial.profile):
+            _require(all(treasure_report_matches(published._published[number][p.id], p, result.final.worlds,
+                                                 result.final.fleets, result.treasures) for p in result.players))
         app._publication._published[number] = published._published[number]
 
 

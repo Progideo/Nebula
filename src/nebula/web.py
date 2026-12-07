@@ -9,20 +9,20 @@ from typing import Callable, Optional, Protocol, cast
 from urllib.parse import parse_qs, quote_from_bytes
 
 from ._archive_html import render_archive
-from ._deposit_web import DepositSource, _closed, deposit_page, deposit_url, read_context
+from ._deposit_web import DepositSource, _closed, complete_view_token, deposit_page, deposit_url, read_context
 from ._diplomacy_web import diplomacy_page
 from ._draft_web import draft_page
 from ._enrollment_web import EnrollmentSource, enrollment_page
 from ._preparation_web import preparation_page
 from ._referee_web import RefereeSource, referee_page
 from ._report_html import STYLE, render_page, shell
-from .coloniser import Profile, published_names_supported, transfer_supported
+from .coloniser import Profile, published_names_supported, transfer_supported, treasure_web_supported
 from .diplomacy import ConversationStorageError, Conversations, DiplomacySource
 from .drafts import DraftRevisionConflict, DraftStorage, DraftStorageError, DraftStore, DraftUnavailable, published_recipients
 from .enrollment import EnrollmentStorageError
 from .knowledge import Knowledge
 from .preparation import DurablePreparation
-from .publication import OwnArchive, PlayerAccessDenied, PublishedReport
+from .publication import OwnArchive, PlayerAccessDenied, PublishedReport, PublishedTreasureReport
 from .turns import AuthorizationDenied
 
 
@@ -84,7 +84,7 @@ def _selection(query: str) -> tuple[Optional[int], Optional[str]]:
 
 def _read(source: ReportSource, account: str, turn: Optional[int]) -> PublishedReport:
     report = source.report(account, turn)
-    if (type(report) is not PublishedReport or type(report.knowledge) is not Knowledge
+    if (type(report) not in (PublishedReport, PublishedTreasureReport) or type(report.knowledge) is not Knowledge
             or turn is not None and report.knowledge.turn != turn):
         raise PlayerAccessDenied()
     return report
@@ -253,23 +253,33 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                 if context is None and profile is None:
                     raise DraftUnavailable()
                 active_profile = context.profile if context is not None else profile
+                treasure_web = treasure_web_supported(active_profile)
                 if context is None:
                     published = _read(source, account, None)
                     view = published.knowledge
                 else:
                     view = context.knowledge
                     published = (_read(source, account, view.turn)
-                                 if transfer_supported(active_profile) or published_names_supported(active_profile) else None)
+                                 if treasure_web or transfer_supported(active_profile)
+                                 or published_names_supported(active_profile) else None)
                     if published is not None and published.knowledge != view:
                         raise DraftUnavailable()
+                treasure_report = published if treasure_web and type(published) is PublishedTreasureReport else None
+                open_turn = context is not None and not _closed(context, web_clock)
+                treasure_active = treasure_report is not None and open_turn
+                if treasure_web and (treasure_report is None or method == "POST" and not treasure_active):
+                    raise DraftUnavailable()
                 deposit_href = deposit_url(deposit_route, context) if context is not None else None
                 page, location = draft_page(environ, view, account, active_profile, store, orders_route,
                                             deposit_href=deposit_href,
-                                            deposit_action=(deposit_route if context is not None
-                                                            and not _closed(context, web_clock) else None),
+                                            deposit_action=deposit_route if open_turn else None,
                                             foreign_fleets=published.foreign_fleets if published is not None else (),
                                             recipients=published_recipients(view, published.known_names)
-                                            if published is not None else ())
+                                            if published is not None else (),
+                                            treasure_report=treasure_report, treasure_active=treasure_active,
+                                            complete_view_token=(lambda draft: complete_view_token(
+                                                deposit_secret, account, context, draft))
+                                            if treasure_web and open_turn and method == "GET" else None)
             except DraftStorageError:
                 return _response(start_response, "503 Service Unavailable", _DRAFTS_UNAVAILABLE, method=method)
             except DraftRevisionConflict:
@@ -290,10 +300,15 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
             selected = next((w for w in report.knowledge.worlds if w.id == world_id), None)
             if world_id is not None and selected is None:
                 raise PlayerAccessDenied()
+            treasure_report = type(report) is PublishedTreasureReport
             has_draft = archive is None and profile is not None
-            if archive is None and deposits is not None and not has_draft:
+            if archive is None and deposits is not None and (treasure_report or not has_draft):
                 context = read_context(deposits, account)
                 has_draft = context is not None and context.knowledge == report.knowledge
+                if treasure_report:
+                    has_draft = has_draft and treasure_web_supported(context.profile) and not _closed(context, web_clock)
+            elif treasure_report:
+                has_draft = False
             current_report = (has_draft or conversations is not None) and (
                 requested_turn is None or _read(source, account, None).knowledge.turn == report.knowledge.turn
             )

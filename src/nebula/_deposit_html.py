@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 
 from ._draft_html import _hidden, _message
 from ._report_html import shell
+from .coloniser import treasure_web_supported
 from .drafts import Draft
 from .knowledge import Review
 from .turns import PlayerTurn, Receipt
@@ -83,7 +84,8 @@ def render_deposit(
     if closed:
         form = '<p><strong>Dépôts clos</strong> · Aucun ajout possible, même avant le gel technique.</p>'
     else:
-        form = f'<p><a href="{orders_href}#fin-des-ordres">Vérifier et envoyer mes ordres</a></p>'
+        label = "Voir mon brouillon complet" if treasure_web_supported(turn.profile) else "Vérifier et envoyer mes ordres"
+        form = f'<p><a href="{orders_href}#fin-des-ordres">{label}</a></p>'
     h = f"Dépôt du tour {turn.number:02d}"
     count = len(draft.orders)
     label = "ordre" if count <= 1 else "ordres"

@@ -13,7 +13,7 @@ from . import _checkpoint
 from ._checkpoint import DrawPlan, PlannedDraw, RandomPlan, SeedPlan
 from .turn_random import SEED_VERSION
 from .coloniser import DrawKey, Order, Snapshot
-from .publication import OwnArchive, PublishedReport
+from .publication import OwnArchive, PublishedReport, seed_treasure_reports
 from .refereeing import RefereeTurn
 from .turns import Authorization, BatchRef, ClosedBatch, GameTurns, Mode, Receipt
 from .turns import PlayerTurn, SubmissionResult, TurnFlowError, _utc
@@ -63,6 +63,8 @@ class DurableGame:
         first_turn: Optional[tuple[Snapshot, datetime]] = None,
     ) -> "DurableGame":
         """Enregistre les premiers rapports et, le cas échéant, la fenêtre suivante ensemble."""
+        if first_turn is not None:
+            initial_reports = seed_treasure_reports(first_turn[0], initial_reports)
         app = GameTurns(members, initial_reports, clock=clock, mode=mode,
                         administrators=administrators, referee=referee)
         if first_turn is not None:

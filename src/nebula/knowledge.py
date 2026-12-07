@@ -25,11 +25,13 @@ from .coloniser import (
     probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
     published_names_supported, radar_supported, research_supported,
     transfer_supported, treasure_load_conflicts, treasure_transfer_supported, treasure_unload_conflicts,
-    treasure_unload_supported,
+    treasure_unload_supported, treasure_web_supported,
     world_gift_conflicts, world_gift_supported, world_plunder_supported, world_transfers_supported,
 )
 from .population import MAX_ARRIVAL_EXCESS
 from .published_names import PublishedNames
+from .treasure_inventory import OrdinaryTreasure, TreasureLocation
+from .treasure_scores import SpecialTreasure, museum_points
 from .world_phase import valid_world_name
 
 
@@ -703,9 +705,11 @@ def validate(
 def preview(
     view: Knowledge, profile: Profile, orders: tuple[Order, ...], *,
     foreign_fleets: tuple[Union["DetailedFleet", "TotalFleet"], ...] = (),
+    own_unloadable_treasures: frozenset[str] = frozenset(),
 ) -> Preview:
     """Projette des intentions conditionnelles, jamais des résultats officiels."""
-    review = validate(view, profile, orders, foreign_fleets=foreign_fleets)
+    review = validate(view, profile, orders, foreign_fleets=foreign_fleets,
+                      own_unloadable_treasures=own_unloadable_treasures)
     if not review.accepted:
         return Preview(review, (), ())
     conditions = {
@@ -739,6 +743,7 @@ def preview(
         Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),
         Action.TRANSFER_VC: ("orbite_et_stock_vc_avant_poids_11", "aucun_retransfert"),
         Action.TRANSFER_VT: ("orbite_et_stock_vt_avant_poids_11", "aucun_retransfert"),
+        Action.UNLOAD_TREASURE: ("detention_et_orbite_au_poids_10_a_verifier",),
         Action.LOAD_TREASURE: ("detention_et_orbite_au_poids_12_a_verifier",),
         Action.LOAD_MP: ("possession_au_poids_13", "stock_et_place_au_poids_13"),
         Action.MOVE: ("flotte_en_mesure_de_se_deplacer_au_poids_14",),
@@ -839,6 +844,106 @@ class PlayerReport:
     score: OwnScore
     known_names: Optional[PublishedNames] = None
     known_military: tuple[KnownMilitaryTechnology, ...] = ()
+
+
+@dataclass(frozen=True)
+class OwnTreasure:
+    """Une pièce et son support publiés uniquement à son détenteur."""
+
+    id: str
+    label: str
+    location: TreasureLocation
+    holder: str
+    world: str
+
+    def __post_init__(self):
+        if (type(self.location) is not TreasureLocation
+                or any(type(value) is not str or not value.strip()
+                       for value in (self.id, self.label, self.holder, self.world))
+                or self.location is TreasureLocation.WORLD and self.holder != self.world):
+            raise ValueError("tresor_publie_invalide")
+
+
+@dataclass(frozen=True)
+class PlayerTreasureReport(PlayerReport):
+    own_treasures: tuple[OwnTreasure, ...] = ()
+    museum_worlds: tuple[str, ...] = ()
+
+
+_SPECIAL_LABELS = {
+    SpecialTreasure.SMALL_DIAMOND: "Petit diamant",
+    SpecialTreasure.LARGE_DIAMOND: "Grand diamant",
+    SpecialTreasure.HUGE_DIAMOND: "Très grand diamant",
+    SpecialTreasure.GIANT_DIAMOND: "Diamant gigantesque",
+    SpecialTreasure.SMALL_EATER: "Petit mangeur de points",
+    SpecialTreasure.LARGE_EATER: "Grand mangeur de points",
+    SpecialTreasure.HUGE_EATER: "Très grand mangeur de points",
+    SpecialTreasure.GIANT_EATER: "Mangeur de points gigantesque",
+    SpecialTreasure.TOME: "Tome magique",
+}
+# Le moteur compare des clés de famille. L'accord est une présentation,
+# jamais une modification des clés canoniques qui calculent les points.
+_FEMININE_NOUNS = frozenset(("arche", "couronne", "croix", "épée", "graine", "machine",
+                            "monnaie", "potion", "serpe", "statue", "flûte"))
+_FEMININE_ADJECTIVES = {
+    "ancien": "ancienne", "brillant": "brillante", "doré": "dorée", "maudit": "maudite",
+    "noir": "noire", "perdu": "perdue", "royal": "royale", "sacré": "sacrée",
+}
+
+
+def _treasure_label(piece) -> str:
+    if type(piece) is OrdinaryTreasure:
+        adjective = (_FEMININE_ADJECTIVES.get(piece.adjective, piece.adjective)
+                     if piece.noun in _FEMININE_NOUNS else piece.adjective)
+        return f"{piece.noun.capitalize()} {adjective}"
+    label = _SPECIAL_LABELS[piece.kind]
+    return f"{label} · {piece.id}" if piece.kind is SpecialTreasure.TOME else label
+
+
+def project_own_treasures(player, worlds, fleets, treasures):
+    """Liste blanche de possession. Ne projette ni observations adverses ni catalogue."""
+    by_world = {world.id: world for world in worlds if world.owner == player.id}
+    by_fleet = {fleet.id: fleet for fleet in fleets if fleet.owner == player.id}
+    own, on_world = [], Counter()
+    for piece in treasures:
+        if piece.location is TreasureLocation.WORLD:
+            if piece.holder not in by_world:
+                continue
+            world = piece.holder
+            on_world[world] += 1
+        else:
+            carrier = by_fleet.get(piece.holder)
+            if carrier is None:
+                continue
+            world = carrier.world
+        own.append(OwnTreasure(piece.id, _treasure_label(piece), piece.location, piece.holder, world))
+    museums = (tuple(sorted(w for w, count in on_world.items() if museum_points(count).per_turn))
+               if player.role == "antiquaire" else ())
+    return tuple(own), museums
+
+
+def treasure_destinations(view, foreign_fleets, piece):
+    """Destinations de l'écran, calculées exclusivement depuis le rapport."""
+    orbit = next((world for world in view.worlds if world.id == piece.world), None)
+    if orbit is None or isinstance(orbit, BlackHoleIntel):
+        return ()
+    return tuple(fleet for fleet in (*view.own_fleets, *(f for f in foreign_fleets if f.owner is not None))
+                 if fleet.world == piece.world
+                 and (piece.location is not TreasureLocation.FLEET or fleet.id != piece.holder))
+
+
+def treasure_order_available(report, order) -> bool:
+    """Ne déduit jamais la détention lors de la résolution."""
+    piece = next((t for t in getattr(report, "own_treasures", ()) if t.id == order.subject), None)
+    if piece is None:
+        return False
+    if order.action is Action.UNLOAD_TREASURE:
+        return (piece.location is TreasureLocation.FLEET
+                and any(w.id == piece.world and not isinstance(w, BlackHoleIntel)
+                        for w in report.knowledge.worlds))
+    return (order.action is Action.LOAD_TREASURE
+            and any(f.id == order.target for f in treasure_destinations(
+                report.knowledge, report.foreign_fleets, piece)))
 
 
 def project_report(result: Resolution, prior: Knowledge, *,
@@ -959,5 +1064,9 @@ def project_report(result: Resolution, prior: Knowledge, *,
     own_orders = tuple(OwnBlackHoleOutcome(o.id, o.phase, o.applied, o.passage) if isinstance(o, BlackHoleOutcome)
                        else OwnOutcome(o.id, o.phase, o.applied) for o in outcomes)
     score = result.score(player)
-    return PlayerReport(candidate, foreign_view, captures, own_orders,
-                        OwnScore(score.delta, score.total, score.motives), known_names, known_military)
+    fields = (candidate, foreign_view, captures, own_orders,
+              OwnScore(score.delta, score.total, score.motives), known_names, known_military)
+    if treasure_web_supported(result.profile):
+        inventory = project_own_treasures(viewer, result.final.worlds, result.final.fleets, result.treasures or ())
+        return PlayerTreasureReport(*fields, *inventory)
+    return PlayerReport(*fields)

@@ -1,16 +1,18 @@
 """Validation du transport et sélection des opérations du brouillon joueur."""
 
 from re import fullmatch
-from typing import Optional
+from typing import Callable, Optional
 from urllib.parse import parse_qs, urlencode
 
 from ._draft_html import render_draft
 from ._draft_route import RouteSelection, decode_path, route_origin
-from .coloniser import Action, MP_ACTIONS, Order, Profile, RouteOrder, WorldNameOrder, order_shape
+from .coloniser import Action, MP_ACTIONS, Order, Profile, RouteOrder, WorldNameOrder, order_shape, treasure_web_supported
 from .drafts import (
-    DRAFT_ACTIONS, REQUIRED_QUANTITY, TARGETED_ORDERS, DraftStorage, DraftUnavailable, ForeignFleet, choices, world_of,
+    DRAFT_ACTIONS, REQUIRED_QUANTITY, TARGETED_ORDERS, TREASURE_ORDERS,
+    Draft, DraftStorage, DraftUnavailable, ForeignFleet, choices, world_of,
 )
-from .knowledge import Knowledge
+from .knowledge import Knowledge, treasure_order_available
+from .publication import PublishedTreasureReport
 
 
 def _params(raw: str, size: int, *, max_fields: int = 10, allow_blank: bool = False) -> dict[str, str]:
@@ -45,7 +47,8 @@ def _body(environ, *, max_fields: int = 10, allow_blank: bool = False) -> dict[s
 
 
 def _order(view: Knowledge, profile: Profile, values: dict[str, str],
-           foreign_fleets: tuple[ForeignFleet, ...], recipients: tuple[str, ...]) -> Order:
+           foreign_fleets: tuple[ForeignFleet, ...], recipients: tuple[str, ...],
+           treasure_report: Optional[PublishedTreasureReport], treasure_active: bool) -> Order:
     action = Action(values["action"])
     subject = values["sujet"]
     if action not in DRAFT_ACTIONS:
@@ -57,6 +60,11 @@ def _order(view: Knowledge, profile: Profile, values: dict[str, str],
             raise DraftUnavailable()
         return order
     candidate = Order("en-attente", view.player, action, subject, values.get("cible"))
+    if action in TREASURE_ORDERS:
+        if (not treasure_active or not treasure_web_supported(profile) or treasure_report is None
+                or not order_shape(candidate) or not treasure_order_available(treasure_report, candidate)):
+            raise DraftUnavailable()
+        return candidate
     origin = world_of(view, candidate)
     options = choices(view, origin, profile, foreign_fleets=foreign_fleets, recipients=recipients)
     option = next((item for item in options if item.action is action and item.subject == subject), None)
@@ -76,16 +84,24 @@ def _order(view: Knowledge, profile: Profile, values: dict[str, str],
 def _get(
     environ, view: Knowledge, account: str, profile: Profile, store: DraftStorage, route: str,
     *, deposit_href: Optional[str], deposit_action: Optional[str], foreign_fleets: tuple[ForeignFleet, ...],
-    recipients: tuple[str, ...],
+    recipients: tuple[str, ...], treasure_report: Optional[PublishedTreasureReport], treasure_active: bool,
+    complete_view_token: Optional[Callable[[Draft], str]],
 ) -> tuple[Optional[str], Optional[str]]:
     values = _params(environ.get("QUERY_STRING", ""), 4096)
-    if values.keys() - {"rapport", "monde", "modifier", "itineraire", "chemin"}:
+    if values.keys() - {"rapport", "monde", "modifier", "itineraire", "chemin", "tresor"}:
         raise ValueError
     if "rapport" in values and _number(values["rapport"]) != view.turn:
         raise DraftUnavailable()
     selected = values.get("monde")
     worlds = {world.id for world in view.worlds}
     if selected is not None and selected not in worlds:
+        raise DraftUnavailable()
+    treasure_selection = values.get("tresor")
+    if treasure_selection is not None and (
+        not treasure_active or treasure_report is None or values.keys() & {"modifier", "itineraire", "chemin"}
+        or not any(piece.id == treasure_selection and (selected is None or selected == piece.world)
+                   for piece in treasure_report.own_treasures)
+    ):
         raise DraftUnavailable()
     selection = None
     if "itineraire" in values:
@@ -106,7 +122,7 @@ def _get(
         edit = next((line for line in draft.orders if line.id == values["modifier"]), None)
         if edit is None:
             raise DraftUnavailable()
-        origin = world_of(view, edit)
+        origin = world_of(view, edit, treasure_report.own_treasures if treasure_report is not None else ())
         if selected is not None and selected != origin:
             raise DraftUnavailable()
         if selection is not None:
@@ -128,14 +144,18 @@ def _get(
         owned = {item.id for item in view.worlds if item.seen_turn == view.turn
                  and item.details is not None and item.details.owner == view.player}
         selected = min(owned or worlds)
+    complete = not values.keys() & {"monde", "modifier", "itineraire", "chemin"}
+    token = complete_view_token(draft) if complete and complete_view_token is not None else None
     return render_draft(view, profile, draft, selected, edit, route, deposit_href=deposit_href,
                         foreign_fleets=foreign_fleets, selection=selection, deposit_action=deposit_action,
-                        recipients=recipients), None
+                        recipients=recipients, treasure_report=treasure_report, treasure_active=treasure_active,
+                        complete=complete, complete_view_token=token, treasure_selection=treasure_selection), None
 
 
 def _post(
     environ, view: Knowledge, account: str, profile: Profile, store: DraftStorage, route: str,
     *, foreign_fleets: tuple[ForeignFleet, ...], recipients: tuple[str, ...],
+    treasure_report: Optional[PublishedTreasureReport], treasure_active: bool,
 ) -> tuple[None, str]:
     if environ.get("QUERY_STRING"):
         raise ValueError
@@ -168,11 +188,12 @@ def _post(
             or any(not value for key, value in values.items() if key not in optional)):
         raise ValueError
 
-    order = _order(view, profile, values, foreign_fleets, recipients) if operation in {"ajouter", "modifier"} else None
+    order = (_order(view, profile, values, foreign_fleets, recipients, treasure_report, treasure_active)
+             if operation in {"ajouter", "modifier"} else None)
     store.change(account, view, revision=_number(values["revision"]), token=values["jeton"],
                  operation=operation, row=values.get("ordre"), order=order)
     query = {"rapport": view.turn}
-    if order is not None and (origin := world_of(view, order)) is not None:
+    if order is not None and order.action not in TREASURE_ORDERS and (origin := world_of(view, order)) is not None:
         query["monde"] = origin
     anchor = "#apercu" if operation == "apercu" else ""
     return None, f"{route}?{urlencode(query)}{anchor}"
@@ -182,8 +203,12 @@ def draft_page(
     environ, view: Knowledge, account: str, profile: Profile, store: DraftStorage, route: str,
     *, deposit_href: Optional[str] = None, deposit_action: Optional[str] = None,
     foreign_fleets: tuple[ForeignFleet, ...] = (), recipients: tuple[str, ...] = (),
+    treasure_report: Optional[PublishedTreasureReport] = None, treasure_active: bool = False,
+    complete_view_token: Optional[Callable[[Draft], str]] = None,
 ) -> tuple[Optional[str], Optional[str]]:
     if environ["REQUEST_METHOD"] == "POST":
-        return _post(environ, view, account, profile, store, route, foreign_fleets=foreign_fleets, recipients=recipients)
+        return _post(environ, view, account, profile, store, route, foreign_fleets=foreign_fleets,
+                     recipients=recipients, treasure_report=treasure_report, treasure_active=treasure_active)
     return _get(environ, view, account, profile, store, route, deposit_href=deposit_href, deposit_action=deposit_action,
-                foreign_fleets=foreign_fleets, recipients=recipients)
+                foreign_fleets=foreign_fleets, recipients=recipients, treasure_report=treasure_report,
+                treasure_active=treasure_active, complete_view_token=complete_view_token)
