@@ -39,3 +39,27 @@ Les oracles du règlement, le prorata D05, les limites et la reprise
 SQLite sont vérifiés dans un jeu fictif, avec rejeu une fois la base
 supprimée. Aucune nouvelle interface, route ou autorisation de
 publication n’est ajoutée.
+
+## T09m — Stock non livré et reprises du tour
+
+Le profil optatif `marchand-livraisons-reprises/1` reprend
+`tresors-piratage/1`. Il applique [D28](decisions.md#nbl-d28--les-chargements-utilisent-dabord-le-stock-non-livré-acceptée-le-7-décembre-2026)
+sans changer les règles de chargement. Le stock non livré est celui
+disponible juste avant le poids 8, après les dépenses des phases
+précédentes. Un chargement refusé n’est pas déduit du score.
+
+Le total effectivement chargé au poids 13 utilise d’abord ce
+stock. S’il le dépasse, la différence est imputée aux dépôts à
+proportion de tous les apports réels, même ceux du propriétaire ou
+d’une autre classe. Cette attribution utilise les plus forts restes
+de D05 avec un tirage de départage dédié si nécessaire. Après cette
+déduction, seules les livraisons nettes des marchands sur un monde
+adverse entrent dans le plafond de deux MP par industrie et le
+barème de sept points par MP.
+
+La [recette](../tests/test_merchant_reload_turn.py) compare le stock
+existant, les chargements aboutis et les scores individuels. Elle
+ne change ni les marchés admissibles, ni la garde sur les demandes
+concurrentes, ni l’aperçu. Les profils précédents conservent leur
+refus si une livraison éligible est suivie d’un chargement sur le
+même monde au cours du tour.

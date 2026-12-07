@@ -267,10 +267,15 @@ EMPTY_FLEET_CAPTURE_TREASURES_PROFILE = Profile(slice="tresors-capture-flotte-vi
 TREASURE_WEB_PROFILE = Profile(slice="tresors-web/1")
 TREASURE_ROUTE_PROFILE = Profile(slice="tresors-trajets-ordinaires/1")
 TREASURE_PIRACY_PROFILE = Profile(slice="tresors-piratage/1")
+MERCHANT_RELOAD_PROFILE = Profile(slice="marchand-livraisons-reprises/1")
+
+
+def merchant_reload_supported(profile: Profile) -> bool:
+    return profile == MERCHANT_RELOAD_PROFILE
 
 
 def treasure_piracy_supported(profile: Profile) -> bool:
-    return profile == TREASURE_PIRACY_PROFILE
+    return profile == TREASURE_PIRACY_PROFILE or merchant_reload_supported(profile)
 
 
 def treasure_route_supported(profile: Profile) -> bool:
@@ -1771,6 +1776,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     mine_conventions = mining_conventions_supported(state.profile)
     local_mining_workforce = mining_workforce_supported(state.profile)
     trade_markets = {}
+    stocks_before_deliveries = None
     plunder_grants = mp_loading_grants = None
 
     # Un contenant doit rester stable à chaque phase, pas seulement au bilan.
@@ -2065,6 +2071,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         frame("7")
 
     if logistics_supported(state.profile):
+        if merchant_reload_supported(state.profile):
+            stocks_before_deliveries = {ident: world.mp for ident, world in worlds.items()}
         _apply_mp_orders(orders, Action.UNLOAD_MP, worlds, fleets, players, outcome, events)
         if merchant_trade_supported(state.profile):
             trade_markets = worlds.copy()
@@ -2385,8 +2393,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     if trade_markets:
         try:
             opening_owners = {world.id: world.owner for world in state.worlds}
-            merchant_awards = trade_points(state.game, state.turn, events, opening_owners,
-                                           trade_markets, phases, players, draw)
+            merchant_awards = trade_points(
+                state.game, state.turn, events, opening_owners, trade_markets, phases, players, draw,
+                stocks_before_deliveries=stocks_before_deliveries,
+            )
         except TradeOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
     if treasure_world_capture and treasures and collection_outside_slice(
