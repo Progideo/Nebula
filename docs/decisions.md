@@ -61,6 +61,56 @@ R02 § IV.7 indique le total des VC du propriétaire. R02 § VII.3.4 précise
 l'effet offensif d'une mise en paix mais pas cet effet défensif. La décision
 en fait une convention explicite du projet.
 
+## NBL-D08 — Main-d’œuvre des nouveaux habitants (acceptée le 7 décembre 2026)
+
+Un habitant né pendant la mise au point peut produire immédiatement et
+est disponible pour l'extraction de MP de ce tour. Par exemple, si un
+monde sans autre dépense de main-d’œuvre passe de 7 à 8 habitants et
+que sa capacité minière est de 10, il extrait 8 MP. Cette décision ne
+dit pas comment compter le travail d'un habitant ayant émigré au cours
+du même tour dans les cas litigieux.
+
+R02 §§ III.1.6 et VIII.1, p. 8 et 47, exclut les habitants déjà occupés et
+place la croissance avant l'extraction. Le texte ne précise pas
+explicitement la disponibilité immédiate des nouveaux habitants.
+
+## NBL-D09 — Compteur d’une mine capturée (acceptée le 7 décembre 2026)
+
+Compter le tour de capture comme premier tour de possession du nouveau
+propriétaire. À la mise au point de ce tour, le nouveau compteur vaut 1
+indépendamment de la durée de possession du précédent propriétaire.
+Cela ne rétablit ni croissance ni extraction au tour de capture, et
+ne modifie pas le traitement des cadeaux.
+
+R02 §§ III.1.5–6, VII.4 et VIII.1, p. 7–8 et 44–47, distingue la prise et
+la mise au point. Le point de départ du compteur lors d'une capture est
+une convention du projet.
+
+## NBL-D10 — Surplus de cargaison après sondage (acceptée le 7 décembre 2026)
+
+Au poids 2, après le sacrifice d'un VC pour sonder, perdre seulement la
+quantité qui ne tient plus dans la flotte. Conserver la cargaison jusqu'à
+sa nouvelle capacité, calculée avec le CAR en vigueur à cette phase.
+Un nouveau VC construit ou un niveau de CAR atteint au poids 3 ne
+récupère pas le surplus déjà perdu.
+
+R02 §§ IV.3.5, V.1 et VIII.1, p. 18, 22 et 46, fixe la capacité et le
+sacrifice du VC. Le sort du surplus est une convention du projet.
+
+## NBL-D11 — Arrondi des tirs concentrés de flottes (acceptée le 7 décembre 2026)
+
+Pour plusieurs tirs actifs visant la même flotte, additionner leurs
+puissances exactes, puis appliquer une seule fois l'arrondi de puissance
+et la défense de la cible. Les arrondis du tir individuel restent
+inchangés. Deux tirs de puissance 0,5 contre des VC à défense 100
+détruisent ensemble un VC, si la cible en possède au moins un.
+Ce choix ne fixe pas de répartition des pertes entre tireurs, de points
+associés ou de priorité entre VI et VP pour les tirs sur un monde.
+
+R02 § VII.1.2 p. 36–38 expose le calcul par tir, et § VIII.1 p. 47
+organise la simultanéité. Le regroupement avant arrondi est une
+convention du projet.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
