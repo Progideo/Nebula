@@ -58,6 +58,7 @@ class Action(str, Enum):
     TRANSFER_VC = "transferer_vc_flotte"
     TRANSFER_VT = "transferer_vt_flotte"
     CONVERT_VC_TO_VT = "convertir_vc_en_vt"
+    CONVERT_VC_TO_VT_ON_FLEET = "convertir_vc_en_vt_flotte"
     LOAD_MP = "charger_mp"
     MOVE = "deplacer"
     ROUTE = "suivre_trajet"
@@ -109,6 +110,7 @@ CATALOGUE = MappingProxyType({
     Action.TRANSFER_VC: Rule("11", "F_f T x VC F_g"),
     Action.TRANSFER_VT: Rule("11", "F_f T x VT F_g"),
     Action.CONVERT_VC_TO_VT: Rule("11", "F_f T x VC VT", supported=False),
+    Action.CONVERT_VC_TO_VT_ON_FLEET: Rule("11", "F_f T x VC VT F_g", supported=False),
     Action.LOAD_MP: Rule("13", "F_f C (x) MP", supported=False),
     Action.MOVE: Rule("14", "F_f MM n", exclusive=True),
     Action.ROUTE: Rule("14", "F_f MM m n ... o", exclusive=True, supported=False),
@@ -130,7 +132,8 @@ VESSEL_TRANSFERS = MappingProxyType({
     Action.TRANSFER_VP_TO_FLEET: VesselTransfer(True, "vp", False, "vc"),
     Action.TRANSFER_VC_TO_VI: VesselTransfer(False, "vc", True, "vi"),
     Action.TRANSFER_VC_TO_VP: VesselTransfer(False, "vc", True, "vp"),
-    Action.CONVERT_VC_TO_VT: VesselTransfer(False, "vc", False, "vt", same_fleet=True),
+    Action.CONVERT_VC_TO_VT: VesselTransfer(False, "vc", False, "vt", same_fleet=True, merchant_only=True),
+    Action.CONVERT_VC_TO_VT_ON_FLEET: VesselTransfer(False, "vc", False, "vt", merchant_only=True),
     **{action: VesselTransfer(False, ship, False, ship) for action, ship in FLEET_TRANSFER_TYPES.items()},
 })
 FLEET_BUILD_TYPES = MappingProxyType({Action.BUILD_VC: "vc", Action.BUILD_VT: "vt"})
@@ -200,10 +203,15 @@ TRADE_PILOT_PROFILE = Profile(slice="pilote-ordinaire/6")
 MERCHANT_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt/1")
 EMPTY_FLEET_CAPTURE_PROFILE = Profile(slice="capture-enveloppes/1")
 PROTECTION_PROBE_PROFILE = Profile(slice="sondage-protections/1")
+MERCHANT_FLEET_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt-flottes/1")
+
+
+def merchant_fleet_conversion_supported(profile: Profile) -> bool:
+    return profile == MERCHANT_FLEET_CONVERSION_PROFILE
 
 
 def protection_probe_supported(profile: Profile) -> bool:
-    return profile == PROTECTION_PROBE_PROFILE
+    return profile == PROTECTION_PROBE_PROFILE or merchant_fleet_conversion_supported(profile)
 
 
 def empty_fleet_capture_supported(profile: Profile) -> bool:
@@ -352,6 +360,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action is Action.CONVERT_VC_TO_VT_ON_FLEET:
+        return merchant_fleet_conversion_supported(profile)
     if action is Action.CONVERT_VC_TO_VT:
         return merchant_conversion_supported(profile)
     if action is Action.NAME_WORLD:
@@ -902,9 +912,10 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             production[o.subject] += o.amount
             emigration[o.subject] += o.amount
         elif world_transfers_supported(state.profile) and o.action in VESSEL_TRANSFERS:
-            if o.action is Action.CONVERT_VC_TO_VT and players[o.player].role != "marchand":
+            rule = VESSEL_TRANSFERS[o.action]
+            if rule.merchant_only and players[o.player].role != "marchand":
                 raise InvalidTurn("transformation_vt_non_autorisee")
-            _check_transfer_endpoints(o, VESSEL_TRANSFERS[o.action], worlds, fleets)
+            _check_transfer_endpoints(o, rule, worlds, fleets)
         elif o.action == Action.VP_TO_VI:
             if o.subject not in worlds:
                 raise InvalidTurn("monde_de_transfert_inconnu")
@@ -988,7 +999,8 @@ def _check_transfer_endpoints(order, rule, worlds, fleets) -> None:
     if not rule.destination_world and not rule.same_fleet:
         receiver = fleets.get(order.target)
         if (receiver is None or receiver.owner is None or receiver.world != orbit
-                or not rule.source_world and receiver.id == source.id):
+                or not rule.source_world and receiver.id == source.id
+                or rule.merchant_only and receiver.owner != order.player):
             raise InvalidTurn("transfert_vaisseaux_ou_orbite_invalide")
 
 
