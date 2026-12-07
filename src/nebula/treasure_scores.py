@@ -85,6 +85,25 @@ def wanted_categories_end_bonus(role: str, *, noun_complete: bool, adjective_com
     return wanted_category_end_bonus(role) * (noun_complete + adjective_complete)
 
 
+def wanted_collection_end_bonus(
+    role: str, *,
+    initial_pairs: frozenset[tuple[str, str]],
+    owned_pairs: frozenset[tuple[str, str]],
+) -> int:
+    """Bonus D22/D24 pour des paires ordinaires prévalidées, au dernier tour."""
+    _role(role)
+    if type(initial_pairs) is not frozenset or type(owned_pairs) is not frozenset:
+        raise ValueError("paires_de_collection_non_figees")
+    noun, adjective = FAVOURITES[role]
+    required_noun = {pair for pair in initial_pairs if pair[0] == noun}
+    required_adjective = {pair for pair in initial_pairs if pair[1] == adjective}
+    return wanted_categories_end_bonus(
+        role,
+        noun_complete=bool(required_noun) and required_noun <= owned_pairs,
+        adjective_complete=bool(required_adjective) and required_adjective <= owned_pairs,
+    )
+
+
 @dataclass(frozen=True)
 class CollectionPoints:
     per_turn: int
