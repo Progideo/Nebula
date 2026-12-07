@@ -70,7 +70,7 @@ def next_snapshot(game: DurableGame, previous: int, revision: str) -> Snapshot:
     players = tuple(replace(p, score=points[p.id]) for p in outcome.players)
     return replace(original, turn=number, revision=revision, players=players,
                    worlds=outcome.final.worlds, fleets=outcome.final.fleets, plunder_grants=outcome.plunder_grants,
-                   mp_loading_grants=outcome.mp_loading_grants)
+                   mp_loading_grants=outcome.mp_loading_grants, treasures=outcome.treasures)
 
 
 def open_next(game: DurableGame, previous: int, deadline: datetime, revision: str) -> Snapshot:

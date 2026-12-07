@@ -9,15 +9,16 @@ from threading import Lock
 from typing import Callable, Mapping, Optional
 
 from .coloniser import (
-    Action, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, Order, DIRECTIONAL_DECLARATIONS, Profile,
-    RouteOrder, Snapshot, WorldNameOrder, frozen_names_supported, piracy_supported, pirate_plunder_supported,
+    Action, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
+    RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
-    valid_mp_loading_grants, valid_plunder_grants,
+    static_treasures_supported, valid_mp_loading_grants, valid_plunder_grants,
 )
 from .knowledge import Diagnostic, Knowledge, Review, validate
 from .publication import GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport
 from .published_names import NamesFreeze, PublishedNames
 from .refereeing import RefereeTurn, project_referee_turn
+from .treasure_inventory import holder_fingerprints, valid_inventory
 
 
 class TurnFlowError(PublicationError):
@@ -162,6 +163,8 @@ def _close(
         initial_fields.pop("plunder_grants")  # Empreinte historique des instantanés sans PI/NPI.
     if initial.mp_loading_grants is None:
         initial_fields.pop("mp_loading_grants")
+    if initial.treasures is None:
+        initial_fields.pop("treasures")
     identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
@@ -278,6 +281,24 @@ class GameTurns:
                 prior = self._publication._resolved.get(initial.turn - 1)
                 if prior is None or initial.mp_loading_grants != prior.result.mp_loading_grants:
                     raise TurnFlowError("declarations_chargeurs_mp_differentes_du_resultat")
+            if static_treasures_supported(initial.profile):
+                try:
+                    _, worlds, fleets = _check_snapshot(initial)
+                except (InvalidTurn, UnsupportedScenario) as error:
+                    raise TurnFlowError(str(error)) from error
+                if previous is not None:
+                    prior = self._publication._resolved.get(initial.turn - 1)
+                    if prior is None or initial.treasures != prior.result.treasures:
+                        raise TurnFlowError("inventaire_de_tresors_different_du_resultat")
+                    final = prior.result.final
+                    old_worlds = {w.id: w for w in final.worlds}
+                    old_fleets = {f.id: f for f in final.fleets}
+                    if holder_fingerprints(initial.treasures, worlds, fleets) != holder_fingerprints(
+                        initial.treasures, old_worlds, old_fleets
+                    ):
+                        raise TurnFlowError("contenants_de_tresors_differents_du_resultat")
+            elif not valid_inventory(initial.treasures, enabled=False):
+                raise TurnFlowError("inventaire_de_tresors_invalide")
             if frozen_names_supported(initial.profile):
                 self._publication._previous_names_at(initial)
             self._turns[initial.turn] = _Turn(initial, deadline)

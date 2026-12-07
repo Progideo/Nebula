@@ -26,6 +26,9 @@ from .ordinary_capture import CaptureOutsideSlice, WorldCaptureReason
 from .population import MAX_ARRIVAL_EXCESS, opening_losses, plan_capacity
 from .published_names import NamesFreeze
 from .research import ResearchOutsideSlice, Technology
+from .treasure_inventory import (
+    EngineTreasure, TreasureLocation, collection_outside_slice, holder_fingerprints, treasure_motives, valid_inventory,
+)
 from .world_phase import WorldAtWeight16, ordinary_plunder_loss, pirate_plunder_points, valid_world_name
 
 
@@ -245,10 +248,15 @@ NEUTRAL_PROTECTED_ENVELOPES_PROFILE = Profile(slice="enveloppes-protections-neut
 ARMED_NEUTRALS_PROFILE = Profile(slice="flottes-neutres-armees/1")
 MP_LOADING_RIGHTS_PROFILE = Profile(slice="droits-chargement-mp/1")
 ALI_INTELLIGENCE_PROFILE = Profile(slice="renseignements-ali/1")
+STATIC_TREASURES_PROFILE = Profile(slice="tresors-statiques/1")
+
+
+def static_treasures_supported(profile: Profile) -> bool:
+    return profile == STATIC_TREASURES_PROFILE
 
 
 def ali_intelligence_supported(profile: Profile) -> bool:
-    return profile == ALI_INTELLIGENCE_PROFILE
+    return profile == ALI_INTELLIGENCE_PROFILE or static_treasures_supported(profile)
 
 
 def mp_loading_rights_supported(profile: Profile) -> bool:
@@ -679,6 +687,7 @@ class Snapshot:
     other_mechanics: tuple[str, ...] = ()
     plunder_grants: Optional[tuple[tuple[str, str], ...]] = None
     mp_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
+    treasures: Optional[tuple[EngineTreasure, ...]] = None
 
 
 @dataclass(frozen=True)
@@ -781,6 +790,7 @@ class Resolution:
     scores: tuple[Score, ...]
     plunder_grants: Optional[tuple[tuple[str, str], ...]] = None
     mp_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
+    treasures: Optional[tuple[EngineTreasure, ...]] = None
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -1034,6 +1044,21 @@ def _check_snapshot(state):
             raise UnsupportedScenario("capture_de_flotte_vide")
         if fleet.cargo_mp > fleet.vc + fleet.vt * players[fleet.owner].car:
             raise InvalidTurn("cargaison_hors_capacite")
+    if not valid_inventory(state.treasures, enabled=static_treasures_supported(state.profile)):
+        raise InvalidTurn("inventaire_de_tresors_invalide")
+    for item in state.treasures or ():
+        if item.location is TreasureLocation.WORLD:
+            holder = worlds.get(item.holder)
+            if holder is None:
+                raise InvalidTurn("contenant_de_tresor_inconnu")
+            if holder.kind != "ordinaire":
+                raise UnsupportedScenario("contenant_de_tresor_hors_tranche")
+        else:
+            holder = fleets.get(item.holder)
+            if holder is None:
+                raise InvalidTurn("contenant_de_tresor_inconnu")
+    if state.treasures and collection_outside_slice(state.treasures, players, worlds):
+        raise UnsupportedScenario("collection_de_tresors_hors_tranche")
     return players, worlds, fleets
 
 
@@ -1586,7 +1611,23 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     trade_markets = {}
     plunder_grants = mp_loading_grants = None
 
+    # Un contenant doit rester stable à chaque phase, pas seulement au bilan.
+    # Refuser aussi les trajets et conversions avant simulation : plusieurs
+    # étapes dans la même phase pourraient annuler leur effet visible.
+    treasure_holders = holder_fingerprints(state.treasures, worlds, fleets) if state.treasures else {}
+    treasure_fleets = {ident for (location, ident) in treasure_holders if location is TreasureLocation.FLEET}
+    if treasure_fleets:
+        for order in orders:
+            transfer = VESSEL_TRANSFERS.get(order.action)
+            if ((order.action in MOVEMENTS and order.subject in treasure_fleets)
+                    or (transfer is not None and (
+                        (not transfer.source_world and order.subject in treasure_fleets)
+                        or (not transfer.destination_world and order.target in treasure_fleets)))):
+                raise UnsupportedScenario("contenant_de_tresor_non_statique")
+
     def frame(label):
+        if treasure_holders and holder_fingerprints(state.treasures, worlds, fleets) != treasure_holders:
+            raise UnsupportedScenario("contenant_de_tresor_non_statique")
         if blockades is not None and label != "mise_au_point":
             try:
                 blockades.require_stable(worlds, fleets)
@@ -2020,9 +2061,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         except TradeOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
     scores = []
+    treasure_points = treasure_motives(state.treasures, players, worlds, fleets) if state.treasures else {}
     for p in players.values():
         owned = [w for w in worlds.values() if w.owner == p.id]
-        motives = ()  # Aucun trésor ni destruction pour l'antiquaire du pilote.
+        motives = ()
         if p.role == "empereur":
             motives = (
                 ("populations", sum(w.population for w in owned) // 10),
@@ -2039,7 +2081,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             motives = (("flottes_possedees", 5 * sum(f.owner == p.id for f in fleets.values())),)
         if plunder_points[p.id]:
             motives += (("pillages", plunder_points[p.id]),)
+        motives += treasure_points.get(p.id, ())
         scores.append(Score(p.id, p.score + sum(points for _, points in motives), motives))
     return Resolution(state.game, state.turn, state.revision, state.profile,
                       tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
-                      tuple(draws), tuple(scores), plunder_grants, mp_loading_grants)
+                      tuple(draws), tuple(scores), plunder_grants, mp_loading_grants, state.treasures)
