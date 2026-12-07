@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="790" viewBox="0 0 1260 790" role="img" aria-labelledby="titre description">
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="790" viewBox="0 0 1260 790" fill="#edf5fb" role="img" aria-labelledby="titre description">
   <title id="titre">Nebula — Préparer une déclaration ou un cadeau</title>
   <desc id="description">Maquette. Les déclarations sont des ordres sans monde. Les cadeaux restent sous leur monde. Les destinataires viennent du rapport officiel et la messagerie n’est pas activée par ces ordres.</desc>
   <style>
-    text { font-family: Helvetica, Arial, sans-serif; fill: #edf5fb; }
+    text { font-family: Helvetica, Arial, sans-serif; }
     .large { font-size: 35px; font-weight: bold; }
     .brand { font-size: 23px; font-weight: bold; letter-spacing: 2px; }
     .heading { font-size: 22px; font-weight: bold; }
@@ -31,8 +31,8 @@
   <text class="tag" x="30" y="121">09 / PARCOURS JOUEUR</text>
   <text class="large" x="28" y="166">Préparer une déclaration ou un cadeau</text>
   <text class="body muted" x="30" y="197">Ordres du tour 05 · Destinataires issus du rapport officiel du tour 04</text>
-  <rect x="1037" y="145" width="195" height="30" rx="7" fill="#3b2c25"/>
-  <text class="tag amber" x="1056" y="165">BROUILLON NON DÉPOSÉ</text>
+  <rect x="1007" y="145" width="225" height="30" rx="7" fill="#3b2c25"/>
+  <text class="tag amber" x="1024" y="165">BROUILLON NON DÉPOSÉ</text>
 
   <rect class="panel" x="28" y="225" width="590" height="369" rx="14"/>
   <text class="tag" x="52" y="258">SANS MONDE · PHASE 1</text>
@@ -48,7 +48,7 @@
   <text class="body muted" x="52" y="490">Si l’ordre est déposé et résolu, Boréal pourra charger des MP</text>
   <text class="body muted" x="52" y="513">sur vos mondes. Cela ne lui donne pas le droit de vous écrire.</text>
   <rect class="btn" x="52" y="540" width="189" height="34" rx="7"/>
-  <text class="btn-txt" x="66" y="562">Ajouter au brouillon</text>
+  <text fill="#07111d" class="btn-txt" x="66" y="562">Ajouter au brouillon</text>
 
   <rect class="panel" x="642" y="225" width="590" height="369" rx="14"/>
   <text class="tag" x="666" y="258">MONDE N · PHASE 17</text>
@@ -64,7 +64,7 @@
   <text class="body muted" x="666" y="490">Le monde doit encore vous appartenir au moment du don.</text>
   <text class="body muted" x="666" y="513">Ses flottes ne sont pas comprises dans le cadeau.</text>
   <rect class="btn" x="666" y="540" width="189" height="34" rx="7"/>
-  <text class="btn-txt" x="680" y="562">Ajouter au brouillon</text>
+  <text fill="#07111d" class="btn-txt" x="680" y="562">Ajouter au brouillon</text>
 
   <rect class="panel" x="28" y="618" width="1204" height="102" rx="14"/>
   <text class="tag" x="52" y="649">DEUX ENTRÉES, UN SEUL BROUILLON D’ORDRES</text>
