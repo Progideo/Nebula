@@ -145,6 +145,8 @@ _MOTIVES = {
     "bonus_final_musees": "Bonus final des musées",
     "bonus_final_tomes": "Bonus final des tomes",
     "bonus_final_collections": "Bonus final des collections",
+    "tresors_familles": "Familles de trésors",
+    "bonus_final_familles": "Bonus final des familles",
 }
 
 
