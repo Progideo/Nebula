@@ -4,9 +4,10 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Optional, Union
 
+from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES,
-    WORLD_BUILD_TYPES, Order, Profile, Resolution,
+    WORLD_BUILD_TYPES, Order, Profile, Resolution, RouteOrder,
     action_supported, construction_supported, exclusive_conflicts, order_shape,
     probe_cargo_supported, probe_supported, profile_supported, transfer_supported,
 )
@@ -106,6 +107,11 @@ class PreviewEffect:
 
 
 @dataclass(frozen=True)
+class RoutePreviewEffect(PreviewEffect):
+    path: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Preview:
     review: Review
     certain: tuple[PreviewEffect, ...]
@@ -132,6 +138,7 @@ def validate(
 
     diagnostics = [Diagnostic("erreur", "ordres_exclusifs", ids) for ids in exclusive_conflicts(orders)]
     worlds = {w.id: w for w in view.worlds}
+    graph = {w.id: w.links for w in view.worlds} if any(o.action is Action.ROUTE for o in orders) else {}
     fleets = {f.id: f for f in view.own_fleets}
     expenses, transfers = defaultdict(list), defaultdict(list)
     potential_captures = set()
@@ -237,16 +244,24 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "flotte_vide_pour_tir", (o.id,)))
         else:
             fleet = fleets.get(o.subject)
-            origin = worlds.get(fleet.world) if fleet else None
-            if (not origin or o.target not in origin.links or view.dep < 1
-                    or probe_supported(profile) and isinstance(worlds.get(o.target), BlackHoleIntel)):
-                diagnostics.append(Diagnostic("erreur", "flotte_ou_liaison_non_autorisee", (o.id,)))
+            denied = "flotte_ou_liaison_non_autorisee"
+            if o.action is Action.ROUTE:
+                denied = "trajet_non_autorise"
+                allowed = (fleet is not None and len(o.path) <= view.dep
+                           and connected_path(fleet.world, o.path, graph)
+                           and not any(isinstance(worlds.get(step), BlackHoleIntel) for step in o.path))
+            else:
+                origin = worlds.get(fleet.world) if fleet else None
+                allowed = (origin and o.target in origin.links and view.dep >= 1
+                           and not (probe_supported(profile) and isinstance(worlds.get(o.target), BlackHoleIntel)))
+            if not allowed:
+                diagnostics.append(Diagnostic("erreur", denied, (o.id,)))
                 continue
             if available_ships(fleet) <= 0:
                 possible_receipt = transfer_supported(profile) and fleet.world in neighbours.values()
                 diagnostics.append(Diagnostic(
                     "condition" if possible_receipt else "erreur",
-                    "flotte_non_vide_apres_transferts" if possible_receipt else "flotte_ou_liaison_non_autorisee",
+                    "flotte_non_vide_apres_transferts" if possible_receipt else denied,
                     (o.id,),
                 ))
 
@@ -307,13 +322,15 @@ def preview(
         Action.TRANSFER_VC: ("orbite_et_stock_vc_avant_poids_11", "aucun_retransfert"),
         Action.TRANSFER_VT: ("orbite_et_stock_vt_avant_poids_11", "aucun_retransfert"),
         Action.MOVE: ("flotte_en_mesure_de_se_deplacer_au_poids_14",),
+        Action.ROUTE: ("flotte_en_mesure_de_se_deplacer_au_poids_14", "trajet_sans_interaction_hors_tranche"),
         Action.FIRE: ("flottes_en_orbite_au_poids_14", "aucun_degats_anticipe"),
         Action.CONDITIONAL_FIRE: ("flottes_en_orbite_au_poids_14", "agression_directe_requise"),
     }
-    effects = tuple(
-        PreviewEffect(o.id, o.action, o.subject, o.target, o.amount, conditions[o.action])
-        for o in sorted(orders, key=lambda o: o.id)
-    )
+    def effect(order):
+        fields = (order.id, order.action, order.subject, order.target, order.amount, conditions[order.action])
+        return RoutePreviewEffect(*fields, order.path) if isinstance(order, RouteOrder) else PreviewEffect(*fields)
+
+    effects = tuple(effect(o) for o in sorted(orders, key=lambda o: o.id))
     return Preview(review, (), effects)
 
 
@@ -370,6 +387,7 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
     visible = at_end | {f.world for f in prior_fleets if f.owner == player}
     visible.update(w.id for w in result.final.worlds if w.owner == player)
     visible.update(e.target for e in result.events if e.kind == "emigration" and e.player == player)
+    visible.update(e.target for e in result.events if e.kind == "saut_trajet" and e.player == player)
     probed = {e.target for e in result.events if e.kind == "sondage_vc" and e.player == player}
     visible.update(probed)
 
