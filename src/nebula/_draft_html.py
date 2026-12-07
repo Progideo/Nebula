@@ -6,7 +6,7 @@ from typing import Optional
 from urllib.parse import urlencode
 
 from ._report_html import shell
-from .coloniser import Action, BUILD_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, Order, Profile
+from .coloniser import Action, BUILD_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, RESEARCH_ACTIONS, Order, Profile
 from .drafts import REQUIRED_QUANTITY, Draft, OrderChoice, choices, world_of
 from .knowledge import Diagnostic, Knowledge, preview, validate
 
@@ -21,6 +21,8 @@ _ACTIONS = {
     Action.BUILD_VP: "Construire des VP",
     Action.LOAD_MP: "Charger des matières premières",
     Action.UNLOAD_MP: "Décharger des matières premières",
+    Action.RESEARCH_DEP: "Rechercher le déplacement (DEP)",
+    Action.RESEARCH_CAR: "Rechercher la cargaison (CAR)",
 }
 _DIAGNOSTICS = {
     "profil_hors_tranche": "Profil hors de la tranche disponible.",
@@ -36,6 +38,8 @@ _DIAGNOSTICS = {
     "flotte_logistique_non_autorisee": "Cette flotte n’est pas disponible pour cet ordre.",
     "cargaison_connue_mp_insuffisante": "La cargaison connue ne contient pas assez de matières premières.",
     "possession_monde_de_charge_non_etablie": "Le rapport et le brouillon n’établissent pas la possession du monde.",
+    "credit_de_recherche_non_publie": "Le crédit déjà acquis ne figure pas dans le rapport. La progression reste à vérifier.",
+    "up_au_dela_du_plafond": "L’investissement dépasse les unités nécessaires pour atteindre le plafond.",
 }
 _CONDITIONS = {
     "preconditions_au_poids_5": "Préconditions de l’émigration à vérifier à la phase 5.",
@@ -50,6 +54,8 @@ _CONDITIONS = {
     "orbite_avant_deplacement": "Le déchargement se fait sur le monde d’orbite avant le déplacement.",
     "possession_au_poids_13": "Le monde doit vous appartenir à la phase 13.",
     "stock_et_place_au_poids_13": "Le stock du monde et la place libre dans la flotte seront vérifiés à la phase 13.",
+    "credit_dep_et_plafond_a_verifier": "Le crédit déjà acquis et le plafond DEP seront vérifiés en résolution.",
+    "credit_car_a_verifier": "Le crédit CAR déjà acquis sera pris en compte en résolution.",
 }
 
 
@@ -66,6 +72,8 @@ def _label(view: Knowledge, order: Order) -> str:
     if order.action in MP_ACTIONS:
         limit = " · Quantité maximale" if order.amount is None else ""
         return f"{_ACTIONS[order.action]} · flotte {order.subject}{limit}"
+    if order.action in RESEARCH_ACTIONS:
+        return f"{_ACTIONS[order.action]} sur {order.subject}"
     return "Ordre non pris en charge"
 
 
@@ -103,6 +111,8 @@ def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: 
         label = {Action.EMIGRATE: "Population", Action.VP_TO_VI: "Protections VP"}.get(choice.action, "Quantité")
         if choice.action in MP_ACTIONS:
             label = "Quantité de MP (facultative)"
+        elif choice.action in RESEARCH_ACTIONS:
+            label = "Unités de production à investir"
         amount = edit.amount if edit is not None and edit.amount is not None else ""
         required = " required" if choice.action in REQUIRED_QUANTITY else ""
         fields.append(f'<label>{label} <input name="quantite" type="number" min="1" step="1" '

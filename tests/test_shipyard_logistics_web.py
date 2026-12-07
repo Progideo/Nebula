@@ -12,6 +12,7 @@ from nebula.turns import Mode
 from nebula.web import create_app
 from test_mp_logistics import STATE, VIEW_A, VIEW_B
 from test_pilot_end_to_end import get_form, request
+from test_research_turn import A as A_RESEARCH, B as B_RESEARCH, STATE as RESEARCH_STATE
 from test_turns import H, TICK
 
 
@@ -85,5 +86,37 @@ class ShipyardLogisticsWeb(unittest.TestCase):
         self.assertNotIn('value="decharger_mp"', page)
         straight, _ = self.form(app, a, "B0", Action.MOVE)
         self.assertEqual(request(app, "/ordres", a, dict(straight, action="decharger_mp"))[0], "404 Not Found")
+        self.assertEqual(request(app, "/ordres", a, dict(straight, action="rechercher_dep", sujet="A0",
+                                                          quantite="10"))[0], "404 Not Found")
         self.assertEqual(request(app, "/ordres", a, dict(straight, cible="N", secret=""))[0], "404 Not Found")
         self.assertEqual(self.store.read(a, VIEW_A).orders, ())
+
+    def test_research_inputs_are_private_and_only_the_published_result_awards_depth(self):
+        a, b = "compte-a", "compte-b"
+        reports = tuple(PublishedReport(k) for k in (A_RESEARCH, B_RESEARCH))
+        with DurableGame.create(self.path, {a: "A", b: "B"}, reports, clock=lambda: self.now,
+                                mode=Mode.AUTOMATED, first_turn=(RESEARCH_STATE, H)) as game:
+            app = create_app(game, clock=lambda: self.now, enable_submissions=True)
+            for action in (Action.RESEARCH_DEP, Action.RESEARCH_CAR):
+                fields, html = self.form(app, a, "A0", action)
+                self.assertIn("Unités de production à investir", html)
+                self.assertEqual(request(app, "/ordres", a, dict(fields, quantite=""))[0], "404 Not Found")
+                self.assertEqual(request(app, "/ordres", a, dict(fields, sujet="B0", quantite="10"))[0], "404 Not Found")
+                self.assertEqual(request(app, "/ordres", a, dict(fields, quantite="10"))[0], "303 See Other")
+            fields, _ = get_form(request(app, "/ordres", a)[2], operation="apercu")
+            self.assertEqual(request(app, "/ordres", a, fields)[0], "303 See Other")
+            page = request(app, "/ordres", a)[2]
+            self.assertIn('data-monde="A0"', page)
+            self.assertIn("Le crédit déjà acquis ne figure pas dans le rapport.", page)
+            self.assertNotIn("Ordre indisponible d’après ce rapport.", page)
+            self.assertIn("Le crédit déjà acquis et le plafond DEP seront vérifiés en résolution.", page)
+            self.assertNotIn("sera acquis", page)
+            self.assertNotIn("Rechercher le déplacement (DEP) sur A0", request(app, "/ordres", b)[2])
+            self.assertEqual(game.report(a).knowledge.dep, 3)
+            deposit, _ = get_form(request(app, "/depot", a)[2])
+            self.assertEqual(request(app, "/depot", a, deposit)[0], "303 See Other")
+            self.now = H
+            self.assertEqual(run_due(game, 4, {}), Progress.PUBLISHED)
+            self.assertEqual(game.report(a).knowledge.dep, 4)
+            self.assertEqual(game.report(b).knowledge.dep, 3)
+            self.assertEqual(game.report(b).orders, ())
