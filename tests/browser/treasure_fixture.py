@@ -1,9 +1,12 @@
 """Serveurs joueur de la recette Chromium des trésors, en partie fictive.
 
 PYTHONPATH=src:tests python3 -u tests/browser/treasure_fixture.py
-Commandes sur stdin : resoudre, publier, quitter. Les URL ne pilotent pas le tour.
+Commandes sur stdin : resoudre, publier, quitter. L'option --finale ouvre
+le dernier tour déjà précédé d'une publication et accepte aussi reprendre.
+Les URL ne pilotent pas le tour.
 """
 
+from argparse import ArgumentParser
 from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
@@ -14,7 +17,9 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
+from nebula.durable import DurableGame
 from nebula.durable_drafts import DurableDraftStore
+from nebula.local_pilot import next_snapshot
 from nebula.treasure_inventory import SpecialTreasurePiece, TreasureLocation
 from nebula.treasure_scores import SpecialTreasure
 from nebula.web import create_app
@@ -56,22 +61,47 @@ def read_commands(commands, stream):
     commands.put("quitter")
 
 
-def main(stream=sys.stdin):
+def main(stream=sys.stdin, *, finale=False):
     now = H - TICK
+    state, number, deadline, roles = STATE, TOUR, H, ROLES
+    if finale:
+        from test_terminal_treasure_web_pilot import FINAL, PRIOR, STATE as FINAL_STATE
+
+        state, number, deadline = FINAL_STATE, FINAL, H + TICK
+        roles = (*ROLES, ("joueur-c", "compte-C"), ("tiers", "compte-intrus"))
 
     def clock():
         return now
 
     with ExitStack() as stack:
         folder = Path(stack.enter_context(TemporaryDirectory(prefix="nebula-recette-tresors-")))
-        game = stack.enter_context(create_game(folder / "partie.sqlite", clock, STATE))
-        drafts = DurableDraftStore.create(folder / "brouillons.sqlite")
+        game_path = folder / "partie.sqlite"
+        drafts_path = folder / "brouillons.sqlite"
+        connections = stack.enter_context(ExitStack())
+        game = connections.enter_context(create_game(game_path, clock, state))
+        drafts = DurableDraftStore.create(drafts_path)
+        if finale:
+            now = H
+            game.close(PRIOR)
+            game.prepare_draws(PRIOR, {})
+            game.resolve(PRIOR)
+            game.publish(PRIOR)
+            game.open(next_snapshot(game, PRIOR, "finale-web-5"), deadline)
+
+        def player_app():
+            return create_app(game, profile=state.profile, drafts=drafts, enable_submissions=True,
+                              enable_archive=finale, clock=clock)
+
+        application = player_app()
+
+        def live_app(environ, start_response):
+            return application(environ, start_response)
+
         selector = stack.enter_context(DefaultSelector())
-        application = create_app(game, profile=STATE.profile, drafts=drafts, enable_submissions=True, clock=clock)
-        for name, account in ROLES:
-            server = stack.enter_context(make_server(HOST, 0, application, handler_class=QuietLocalHandler))
+        for name, account in roles:
+            server = stack.enter_context(make_server(HOST, 0, live_app, handler_class=QuietLocalHandler))
             port = server.server_port
-            server.set_app(player_origin(application, account, port))
+            server.set_app(player_origin(live_app, account, port))
             selector.register(server, EVENT_READ)
             print(f"{name} http://{HOST}:{port}/rapport", flush=True)
 
@@ -89,19 +119,26 @@ def main(stream=sys.stdin):
                 if command == "quitter":
                     return
                 if command == "resoudre" and phase == "ouvert":
-                    now = H
-                    game.close(TOUR)
-                    game.prepare_draws(TOUR, {})
-                    game.resolve(TOUR)
+                    now = deadline
+                    game.close(number)
+                    game.prepare_draws(number, {})
+                    game.resolve(number)
                     phase = "resolu"
+                elif command == "reprendre" and finale and phase == "resolu":
+                    connections.close()
+                    game = connections.enter_context(DurableGame.reopen(game_path, clock=clock))
+                    drafts = DurableDraftStore.reopen(drafts_path)
+                    application = player_app()
                 elif command == "publier" and phase == "resolu":
-                    game.publish(TOUR)
+                    game.publish(number)
                     phase = "publie"
                 else:
                     print("REFUS commande indisponible", flush=True)
                     continue
-                print(f"OK {command} tour={TOUR}", flush=True)
+                print(f"OK {command} tour={number}", flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = ArgumentParser(description="Recette locale et fictive des trésors")
+    parser.add_argument("--finale", action="store_true", help="ouvrir le dernier tour d'une partie fictive")
+    main(finale=parser.parse_args().finale)
