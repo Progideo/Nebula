@@ -18,3 +18,4 @@ Sources : maquette 07 approuvée dans la PR #31, [R02 du 14 septembre 2002](http
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_preparation_web.py -v
 PYTHONPATH=src python3 -m unittest discover -s tests -q
 ```
+Les dotations sont lisibles séparément. Après un contrôle réussi, la comparaison C1–C4 agrège les mondes ordinaires, industries et capacités minières par distance sans téléportation. Elle n’affiche ni comptes ni durée. Une retouche retire cette projection jusqu’au contrôle suivant. Ce tableau est descriptif et ne fixe pas de seuil d’équilibrage.
