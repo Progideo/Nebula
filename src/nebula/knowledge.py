@@ -13,7 +13,7 @@ from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
     ALL_RESEARCH_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
-    action_supported, construction_supported, exclusive_conflicts, industry_supported, order_shape,
+    action_supported, capture_supported, construction_supported, exclusive_conflicts, industry_supported, order_shape,
     population_supported, probe_cargo_supported, probe_supported, profile_supported, radar_supported, research_supported,
     transfer_supported, world_transfers_supported,
 )
@@ -86,13 +86,20 @@ class OwnFleet:
 
 
 @dataclass(frozen=True)
+class OwnPosturedFleet(OwnFleet):
+    """Attitude déjà publiée de sa propre flotte dans les profils de capture."""
+
+    peaceful: bool
+
+
+@dataclass(frozen=True)
 class _KnowledgeData:
     game: str
     player: str
     turn: int
     dep: int
     worlds: tuple[Union[WorldIntel, BlackHoleIntel], ...]
-    own_fleets: tuple[OwnFleet, ...]
+    own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet], ...]
     encounters: tuple[str, ...] = ()
 
 
@@ -669,10 +676,13 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
     encounters = set(prior.encounters) | {
         f.owner for f in foreign if f.owner is not None and f.world in at_end
     }
+    if capture_supported(result.profile):
+        own_fleets = tuple(OwnPosturedFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful) for f in own)
+    else:
+        own_fleets = tuple(OwnFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp) for f in own)
     candidate = ProjectedKnowledge(
         prior.game, player, result.turn, viewer.dep, tuple(intel[k] for k in sorted(intel)),
-        tuple(OwnFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp) for f in own),
-        tuple(sorted(encounters)),
+        own_fleets, tuple(sorted(encounters)),
     )
     captures = tuple(dict.fromkeys(e.subject for e in result.events
                                    if e.kind in ("capture_emigration", "capture_ordinaire") and e.subject in visible))

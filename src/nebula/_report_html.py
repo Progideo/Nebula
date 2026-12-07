@@ -5,7 +5,7 @@ from typing import Callable, Optional
 from urllib.parse import urlencode
 
 from ._player_map import connections, render_map, world_status
-from .knowledge import DetailedFleet, TotalFleet, WorldIntel
+from .knowledge import DetailedFleet, OwnPosturedFleet, TotalFleet, WorldIntel
 from .publication import PublishedReport
 
 
@@ -194,10 +194,15 @@ def _world_details(
         lines.append('<p class="muted">Aucune liaison publiée pour ce monde.</p>')
 
     lines.append("<h3>Flottes publiées dans ce rapport</h3>")
-    fleets = [
-        f'<li>{escape(fleet.id)} · {fleet.vc} VC + {fleet.vt} VT · {fleet.cargo_mp} MP en cargaison</li>'
-        for fleet in view.own_fleets if fleet.world == world.id
-    ]
+    fleets = []
+    for fleet in view.own_fleets:
+        if fleet.world != world.id:
+            continue
+        posture = ""
+        if isinstance(fleet, OwnPosturedFleet):
+            posture = " · En paix" if fleet.peaceful else " · En guerre"
+        fleets.append(f'<li>{escape(fleet.id)} · {fleet.vc} VC + {fleet.vt} VT · {fleet.cargo_mp} MP en cargaison'
+                      f'{posture}</li>')
     for foreign in report.foreign_fleets:
         if foreign.world != world.id:
             continue
