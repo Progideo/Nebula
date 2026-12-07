@@ -14,11 +14,26 @@ brouillon du tour 05. Il vérifie les diagnostics, consulte un aperçu non
 officiel et dépose ses ordres avant l'échéance. Le reçu privé de la dernière
 révision acceptée reste visible même si la tentative suivante est refusée.
 
-1. [Rapport et carte](maquettes-nebutil/01-rapport-carte.svg) — rapport, sélection synchronisée, fiches et comparaison avec le point de vue de Boréal, en annotation de maquette hors écran joueur.
+**Ordres du tour.** La liste regroupe les ordres par identifiant de monde. Un
+ordre local apparaît sous le monde où il s’applique. Un déplacement ou un
+transfert apparaît sous le monde de départ, avec la destination dans le
+libellé et sans seconde ligne sous la destination. Les ordres sans monde de
+rattachement ont une section « Sans monde ». Ce classement ne change ni le
+contenu du dépôt ni l’ordre de résolution.
+
+**Carte.** Chaque monde est un carré avec son identifiant à l’intérieur.
+L’espace entre les mondes est réservé aux liaisons révélées, tracées de bord
+à bord. Aucun commentaire, texte, coordonnée ou trait de renvoi en pointillés
+n’est accolé aux mondes. La sélection ouvre la fiche latérale, qui présente
+les seuls renseignements autorisés, dont leur date d’observation, les
+coordonnées si elles sont connues, les flottes et les liaisons connues. Les
+voisins sans coordonnées gardent un placement schématique.
+
+1. [Rapport et carte](maquettes-nebutil/01-rapport-carte.svg) — rapport, carte à cases compactes, sélection synchronisée, fiche latérale et comparaison avec le point de vue de Boréal, en annotation de maquette hors écran joueur.
 
    ![Rapport officiel, carte des renseignements et fiche du monde N](maquettes-nebutil/01-rapport-carte.svg)
 
-2. [Saisie et aperçu](maquettes-nebutil/02-ordres-apercu.svg) — choix d'actions et de cibles, avertissement conditionnel et exemple d'erreur bloquante.
+2. [Saisie et aperçu](maquettes-nebutil/02-ordres-apercu.svg) — liste d’ordres par monde, choix d'actions et de cibles, avertissement conditionnel et exemple d'erreur bloquante.
 
    ![Brouillon avec formulaire structuré et aperçu explicitement non officiel](maquettes-nebutil/02-ordres-apercu.svg)
 
@@ -65,6 +80,7 @@ deuxième accord dans le mode arbitré.
 ## Périmètre soumis à validation
 
 - Conserver le rapport et la carte synchronisés avec la fiche d'objet et le contexte de saisie, sans promettre l'import ou l'export historique.
+- Vérifier que plusieurs ordres d’un même monde partagent une section, qu’un trajet n’apparaît qu’une fois et qu’un ordre sans monde reste accessible. La carte reste lisible sans libellé extérieur aux cases ni renvoi vers une annotation. La fiche latérale change avec la sélection, sans révéler de donnée cachée.
 - Garder la frontière entre aperçu, dépôt, résultat officiel et publication.
 - Afficher Nebula sur les cinq planches. Dans le suivi arbitre, montrer l’attente d’accord dans Résolution, sans étape Autorisation distincte. La résolution ne commence qu’après l’accord requis sur le lot gelé.
 - Valider la présentation des parcours joueur et arbitre. Les exemples ne prouvent pas les droits côté serveur. Le lot de développement les testera séparément.

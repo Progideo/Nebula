@@ -12,6 +12,8 @@
 **Lot 9 — [Maquettes Nebula](maquettes-nebutil.md).** Cinq planches de
 conception soumises à validation, sans développement d’écran. Le suivi arbitre
 présente l’accord préalable dans Résolution, sans modifier le contrat d’exploitation.
+Le parcours joueur groupe les ordres par monde et réserve la carte aux cases
+et aux liaisons. Les renseignements détaillés restent dans la fiche latérale.
 
 **Prochaine étape.** Attendre la validation explicite des maquettes joueur
 et arbitre avant de développer les écrans. Aucun déploiement, envoi ni
