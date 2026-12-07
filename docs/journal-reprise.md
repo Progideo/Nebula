@@ -94,7 +94,7 @@ La [matrice de couverture](couverture-classique.md) est le point d’entrée
 pour la parité 2002. Les quatre [décisions D08–D11](decisions.md) sont
 appliquées dans le profil `mines-conventions/1` et couvertes ensemble
 dans le [pilote terminal v4](recette-pilote-integrale.md#pilote-ordinaire-v4).
-Les enveloppes disputées restent hors tranche. Les conventions pour la
+Les enveloppes disputées restent hors de ces premiers profils. La
 main-d’œuvre après émigration et le nommage ont leurs propres profils.
 Les vérifications GitHub utilisent Python 3.9, Python 3.12 et Chromium.
 La [recette Chromium](recette-navigateur-multirole.md) partage une seule
@@ -149,3 +149,24 @@ pilote réel.
   4/6 sans naissance ni autre tâche, les rendements deviennent 4 et 6 MP.
   Les industries actives sont comptées ensuite et le nouveau stock n’est
   utilisable que pour les ordres d’un tour ultérieur.
+
+## Traversée, livraisons et pilote v6
+
+- [D14](decisions.md) qualifie le [saut direct par un trou noir](traversee-trou-noir.md).
+  La destination peut être le départ, et aucun lien n’est ajouté à la carte.
+  Même vide, la flotte atteint le monde tiré. Le joueur connaît ses pertes
+  dans le rapport publié et n’a un avertissement en saisie que pour un
+  trou noir déjà identifié. L’[émigration vers un trou noir](emigration-trou-noir.md)
+  reste un cas distinct. Les habitants sont perdus, sans arrivée ailleurs.
+- Le marchand marque les [points de ses livraisons effectives](marchand-livraisons.md)
+  sur un marché adverse stable. Un profil distinct lui permet de
+  [transformer des VC en VT sur la même flotte](marchand-transformation-vt.md)
+  au poids 11, sans réutiliser les coques dans la même phase.
+- Le [pilote v6](recette-pilote-integrale.md#pilote-ordinaire-v6) archive
+  la traversée et le score marchand uniquement après publication. Le
+  [lanceur local](recette-navigateur-multirole.md) a une option v6 et
+  conserve v1 comme défaut pour la recette Chromium.
+- [D15](enveloppes-vides.md) arbitre les enveloppes vides sans alliances.
+  Plusieurs camps les laissent neutres. Un camp unique peut les prendre
+  même sur un monde inhabité, sans acquérir ce monde. Une prise se fait
+  en guerre et ne crée pas de rencontre. Ce profil ne modifie pas v6.
