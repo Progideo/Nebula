@@ -44,7 +44,7 @@ def demo_app(player, *, enable_submissions=False, enable_refereeing=False):
         publication = GamePublication(MEMBERS, reports)
         publication._resolve(STATE, BATCH, lambda key, bound: DRAWS[key])
         publication.publish(STATE.turn)
-        app = create_app(publication, profile=Profile())
+        app = create_app(publication, profile=Profile(), enable_diplomacy=True)
     def local_app(environ, start_response):
         return app({**environ, "REMOTE_USER": account}, start_response)
 

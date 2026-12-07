@@ -20,6 +20,7 @@ Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
 - [Suivi arbitre et accord](docs/suivi-arbitre-web.md)
 - [Lot 15a — Enchaîner le tour](docs/orchestration-tour.md)
 - [Lot 16a — Conversations privées](docs/diplomatie-conversations.md)
+- [Lot 16b — Diplomatie joueur](docs/diplomatie-web.md)
 - [Journal de reprise](docs/journal-reprise.md)
 - [nebula-regles](.agents/skills/nebula-regles/SKILL.md) — spécifier une mécanique
   à partir de la référence approuvée.
