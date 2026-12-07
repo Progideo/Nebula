@@ -169,10 +169,15 @@ PROBE_SURPLUS_PROFILE = Profile(slice="sondage-cargaison/2")
 CONCENTRATED_FIRE_PROFILE = Profile(slice="tirs-concentres/1")
 MINING_CONVENTIONS_PROFILE = Profile(slice="mines-conventions/1")
 MINING_PILOT_PROFILE = Profile(slice="pilote-ordinaire/4")
+FLEET_DESTRUCTION_PROFILE = Profile(slice="flottes-videes/1")
+
+
+def fleet_destruction_supported(profile: Profile) -> bool:
+    return profile == FLEET_DESTRUCTION_PROFILE
 
 
 def mining_conventions_supported(profile: Profile) -> bool:
-    return profile in (MINING_CONVENTIONS_PROFILE, MINING_PILOT_PROFILE)
+    return profile in (MINING_CONVENTIONS_PROFILE, MINING_PILOT_PROFILE) or fleet_destruction_supported(profile)
 
 
 def concentrated_fire_supported(profile: Profile) -> bool:
@@ -1253,7 +1258,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             combat = resolve_combat_shots(selected, fleets, players, movers,
                                          chains=combat_chains_supported(state.profile), direct_flees=direct_flees,
                                          aggressions=aggressions,
-                                         concentrated=concentrated_fire_supported(state.profile))
+                                         concentrated=concentrated_fire_supported(state.profile),
+                                         allow_fleet_depletion=fleet_destruction_supported(state.profile))
         except CombatOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
         for shot in combat.shots:

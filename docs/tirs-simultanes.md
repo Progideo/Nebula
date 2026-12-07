@@ -70,3 +70,49 @@ qui fuit sous plusieurs tirs et la destruction totale restent hors tranche.
 Les [oracles D11](../tests/test_concentrated_fire_turn.py) vérifient
 le cas discriminant, la cargaison, les conditions, les refus et le rejeu
 SQLite indépendant de la base.
+
+## M10b — Flottes vidées par un tir
+
+Le profil expérimental `flottes-videes/1` reprend `mines-conventions/1`.
+Il n’ajoute pas d’ordre, de réglage de partie, de donnée de rapport ni de
+format de point de reprise. Les profils précédents, dont `pilote-ordinaire/4`,
+gardent leur refus de ce cas. Le profil expérimental n’est pas activé dans
+les pilotes existants.
+
+| Cas | Résultat et référence |
+| --- | --- |
+| Tir au poids 14 | Les vaisseaux sont détruits jusqu’au dernier et toute la cargaison homogène de MP est perdue puisque la capacité devient nulle. Aucun surplus n’est déposé sur le monde. L’identifiant de la flotte demeure en orbite. Si elle avait un tir actif, celui-ci lit quand même l’instantané de début de poids. R02 §§ III.4, VII.1.2 et VIII.1, p. 9, 37–38 et 47. |
+| Fuite sous un tir isolé | La destruction est calculée avec la défense de fuite habituelle. Sans aucun VC ni VT, le saut ne se fait pas et l’enveloppe reste au monde d’origine. Le moteur garde le résultat d’ordre « flotte vide » et n’enregistre ni saut ni visite d’arrivée. R02 § VII.1.6 p. 41 et § VIII.1 p. 47. |
+| Après le poids 15 | À la capture, sur un monde sans aucun vaisseau en guerre, l’enveloppe vide devient neutre. Les VI et VP comptent comme vaisseaux en guerre. Si le propriétaire était déjà le seul camp qualifié, il garde la flotte vide. Les cas antérieurement refusés par la classification et la garde de posture restent refusés en bloc. R02 §§ VII.3.4, VII.4 et VIII.1, p. 43–44 et 47. |
+| Tir concentré sur une cible immobile | NBL-D11 donne un calcul commun des pertes. Au dernier vaisseau, la même règle s’applique à l’enveloppe. Les pertes ne sont toujours pas attribuées à un tireur. La fuite concentrée et les autres fuites hors duel isolé restent exclues. |
+
+L’oracle prend 18 VC attaquants à 67, face à 1 VC et 1 VT défendeurs
+transportant 3 MP sur une capacité de 3. Les 13 touches suffisent à perdre
+les deux vaisseaux, même avec le CDef de fuite de 0,85. La flotte vidée est
+encore présente au poids 14 avec 0 MP, puis devient neutre lorsqu’aucun
+vaisseau en guerre ne reste. Un second exemple fait perdre simultanément
+leur seul VC à chacune des deux flottes. Le tir conditionnel du défenseur
+reste appliqué puisqu’il était actif avant les pertes. Aucun tirage n’est
+ajouté et aucun point n’est attribué pour ces destructions.
+
+La suite n’introduit aucune posture pour une enveloppe fraîchement prise à
+un tiers. Par exemple, avec un survivant en guerre contre un monde peuplé
+non protégé, la règle générale de capture indique le nouveau propriétaire
+mais le comportement de l’enveloppe nouvellement possédée demeure hors
+tranche. Le cas d’une enveloppe sur un monde sans population avec un camp
+armé reste également refusé. Les gardes héritées sur les flottes déjà
+vides avant le tir, les groupes non admis, les changements de blocage et
+les conditions minières restent inchangées.
+
+Sources consultées. [Règlement du 14 septembre 2002](https://nebula.ludimail.net/regles/Regles_Nebula.pdf)
+via l’[index Ludimail](https://nebula.ludimail.net/regles/).
+La [FAQ historique R-L01](https://nebula.ludimail.net/FAQ.html) confirme une
+capture d’enveloppe déjà neutre et n’est pas extrapolée à sa posture après
+une prise à un tiers. Le rapport joueur reste limité aux renseignements
+et ordres propres déjà prévus. Avant publication la base officielle ne
+livre aucun détail de résolution. La recette vérifie aussi le maintien de
+l’enveloppe au tour suivant et le rejeu du dossier hors de SQLite.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_fleet_destruction_turn.py -v
+```

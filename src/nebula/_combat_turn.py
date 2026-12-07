@@ -56,7 +56,7 @@ def resolve_combat_shots(
     orders: tuple["Order", ...], fleets: dict[str, "Fleet"],
     players: dict[str, "CombatPlayer"], movers: set[str], *, chains: bool = False,
     direct_flees: AbstractSet[str] = frozenset(), aggressions: tuple[Attempt, ...] = (),
-    concentrated: bool = False,
+    concentrated: bool = False, allow_fleet_depletion: bool = False,
 ) -> CombatResult:
     """Calcule les dommages sur l'état qui précède tous les tirs du poids 14."""
     attempts = []
@@ -111,7 +111,9 @@ def resolve_combat_shots(
                                     a_fires=True, b_fires=False, b_flees=target in fleeing)
             survivor = shot.b
             damage[shooter, target] = shot.at_b
-        if not (survivor.vc + survivor.vt):
+        # Dans la tranche ouverte, III.4 garde la flotte sans ses vaisseaux;
+        # le moteur règle ensuite le mouvement et l'enveloppe au poids de capture.
+        if not allow_fleet_depletion and not (survivor.vc + survivor.vt):
             reason = ("fuite_flotte_detruite_hors_tranche" if target in fleeing
                       else "combat_flotte_detruite_hors_tranche")
             raise CombatOutsideSlice(reason)
