@@ -15,6 +15,7 @@ from nebula.turns import Mode
 from nebula.web import create_app
 from test_observation_research_turn import A_REPORT, B_REPORT, prior_view
 from test_pilot_end_to_end import get_form, request
+from test_radar_projection import change
 from test_research_turn import MEMBERS
 from test_turns import H, TICK
 from test_world_plunder_turn import MINE
@@ -107,3 +108,49 @@ class WorldPlunderWebTests(TestCase):
                 overview, _ = get_form(page, operation="apercu")
                 self.status(app, "/ordres", dict(overview, operation="ajouter", action=ACTION, sujet="A0"),
                             expected="404 Not Found")
+
+    def test_emperor_draft_can_be_submitted_and_published_mine_distinguishes_capacity_from_score(self):
+        empire = replace(MINE, players=(replace(MINE.players[0], role="empereur"), MINE.players[1]))
+        state = change(empire, "A0", possession_turns=3)
+        now = H - TICK
+        clock = lambda: now
+        period = timedelta(hours=1)
+        with TemporaryDirectory() as temporary:
+            with DurableGame.create(Path(temporary) / "jeu.sqlite", MEMBERS, reports(state), clock=clock,
+                                    mode=Mode.AUTOMATED, first_turn=(state, H)) as game:
+                app = create_app(game, clock=clock, enable_submissions=True)
+                before = self.status(app, REPORT)
+                self.assertIn("<dt>Capacité minière</dt><dd>3</dd>", before)
+                self.assertNotIn("Suspendue par le pillage", before)
+                form, html = get_form(self.status(app, PATH), operation="ajouter", action=ACTION)
+                self.assertIn("aucun point de capacité à l’Empereur", html)
+                self.status(app, "/ordres", form, expected="303 See Other")
+                deposit, _ = get_form(self.status(app, "/depot"))
+                self.status(app, "/depot", deposit, expected="303 See Other")
+                self.assertEqual(game.receipt(ACCOUNT, state.turn).order_count, 1)
+
+                for offset in range(5):
+                    turn = state.turn + offset
+                    now = H + offset * period
+                    game.close(turn)
+                    game.prepare_seed(turn, "98" * 32)
+                    game.resolve(turn)
+                    game.publish(turn)
+                    page = self.status(app, REPORT)
+                    if offset < 4:
+                        capacity = 3 if offset < 3 else 4
+                        self.assertIn(f"<dt>Capacité minière acquise</dt><dd>{capacity}</dd>", page)
+                        self.assertIn("Suspendue par le pillage", page)
+                        self.assertIn("<dt>Matières premières</dt><dd>7</dd>", page)
+                        self.assertIn("Capacité minière · +0", page)
+                        earlier = self.status(app, REPORT, account="compte-B")
+                        self.assertNotIn("Suspendue par le pillage", earlier)
+                        open_next(game, turn, now + period, f"suite-{turn}")
+                    else:
+                        self.assertIn("<dt>Capacité minière</dt><dd>4</dd>", page)
+                        self.assertIn("<dt>Matières premières</dt><dd>11</dd>", page)
+                        self.assertIn("Capacité minière · +4", page)
+                        self.assertNotIn("Suspendue par le pillage", page)
+                archive = self.status(app, f"/rapport?tour={state.turn}&monde=A0")
+                self.assertIn("<dt>Capacité minière acquise</dt><dd>3</dd>", archive)
+                self.assertIn("Capacité minière · +0", archive)

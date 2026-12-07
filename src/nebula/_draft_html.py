@@ -117,8 +117,6 @@ _DIAGNOSTICS = {
     "monde_a_piller_indisponible": "Ce monde ne peut pas être choisi d’après le rapport.",
     "pillages_multiples_meme_monde": "Ne préparez qu’un ordre de pillage par monde.",
     "pillage_monde_en_recuperation": "Le dernier rapport indique que ce monde ne sera pas rétabli à la phase 16.",
-    "score_empereur_mine_pillee_hors_tranche": "Le score d’une mine pillée par l’Empereur n’est pas géré dans ce profil.",
-    "palier_mine_pillee_hors_tranche": "Le palier de capacité de cette mine pendant le pillage n’est pas géré dans ce profil.",
 }
 _CONDITIONS = {
     "possession_au_poids_16": "L’ordre ne s’applique que si ce monde vous appartient à la phase 16.",
@@ -249,6 +247,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
     if choice.action is Action.PLUNDER_WORLD:
         fields.append("<small>Phase 16 · Le monde doit vous appartenir après la capture et avoir récupéré d’un pillage précédent. "
                       "Un pillage réussi coûte 40 points dans ce profil et bloque l’extraction pendant quatre tours.</small>")
+        fields.append("<small>Si le monde est minier, sa capacité acquise est conservée, mais elle ne rapporte aucun point de capacité à l’Empereur pendant l’arrêt.</small>")
     if choice.targets:
         holes = ({world.id for world in view.worlds if isinstance(world, BlackHoleIntel)} & set(choice.targets)
                  if choice.action is Action.MOVE and black_hole_traversal_supported(profile) else set())

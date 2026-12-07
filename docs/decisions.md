@@ -198,6 +198,26 @@ Son exemple porte sur un effectif divisible par trois. Cette convention
 ne fixe aucun prorata entre convertis et non-convertis. Voir [le profil
 et les cas exécutables](phases-du-monde.md#pillage-ordinaire-raccordé-au-poids-16).
 
+## NBL-D17 — Capacité minière pendant la récupération (acceptée le 7 décembre 2026)
+
+Pendant le tour du pillage et les trois suivants, la capacité minière
+effective est nulle. La mine n'extrait pas de MP et vaut 0 point de capacité
+à l'Empereur, même si sa capacité nominale affichée vaut 3. Dès récupération,
+le score retient à nouveau la capacité effective, pas le nombre de MP
+effectivement extraites. Un nouveau pillage relance les quatre tours.
+
+Le compteur de possession et les paliers de sept tours ne sont pas
+suspendus. Une capacité de 3 passe à 4 dès le septième tour de possession,
+même pendant le blocage. Cela ne rétablit ni l'extraction ni les points de
+capacité avant récupération. La limite reste de 10. La capture conserve le
+délai propre au monde et applique le compteur du nouveau propriétaire selon
+D09, sans extraction au tour de capture.
+
+R02 § III.1.6, p. 8, définit le palier. § V.2, p. 23, distingue en pratique
+le blocage et la capacité nominale du rapport. § VI.1, p. 27, rattache
+les points de l'Empereur à la capacité sans expliciter ce blocage. D17 fixe
+leur interaction. Voir [la recette](phases-du-monde.md#pillage-ordinaire-raccordé-au-poids-16).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
