@@ -3,7 +3,9 @@
 from dataclasses import replace
 import unittest
 
-from nebula.coloniser import Action, Event, Fleet, Order, UnsupportedScenario, WORLD_CAPTURE_TREASURES_PROFILE
+from nebula.coloniser import (
+    Action, Event, Fleet, Order, UnsupportedScenario, WORLD_CAPTURE_TREASURES_PROFILE, _check_snapshot,
+)
 from nebula.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
 from nebula.treasure_scores import SpecialTreasure
 from test_radar_projection import change
@@ -79,4 +81,4 @@ class TreasureWorldCaptureGuardTests(unittest.TestCase):
                                            "serpe", f"qualificatif-{i:02}") for i in range(15))
         state = change(replace(TRACKED, treasures=oversized), "P", owner="B")
         with self.assertRaisesRegex(UnsupportedScenario, "^famille_de_tresors_hors_tranche$"):
-            run(state=state)
+            _check_snapshot(state)
