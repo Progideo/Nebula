@@ -8,8 +8,8 @@ import json
 from threading import Lock
 from typing import Callable, Mapping, Optional
 
-from .coloniser import DrawSource, FrozenOrders, Order, Snapshot
-from .knowledge import Review, validate
+from .coloniser import DrawSource, FrozenOrders, Order, Profile, Snapshot
+from .knowledge import Knowledge, Review, validate
 from .publication import GamePublication, PlayerAccessDenied, PublicationError, PublishedReport
 
 
@@ -39,6 +39,18 @@ class Receipt:
     revision: int
     registered_at: datetime
     order_count: int
+
+
+@dataclass(frozen=True)
+class PlayerTurn:
+    """Un contexte de dépôt propre au joueur, à partir du rapport publié."""
+
+    number: int
+    deadline: datetime
+    knowledge: Knowledge
+    profile: Profile
+    receipt: Optional[Receipt]
+    sealed: bool
 
 
 @dataclass(frozen=True)
@@ -143,7 +155,7 @@ class GameTurns:
     """Frontière applicative de confiance pour une partie, dans un processus.
 
     Le transport fournit les comptes depuis des sessions authentifiées. Seuls
-    submit, receipt, report et authorize_exchange sont des opérations joueur.
+    submit, receipt, player_turn, report et authorize_exchange sont des opérations joueur.
     L'horloge fournie par le serveur est consultée sous verrou, jamais par le moteur.
     """
 
@@ -233,6 +245,20 @@ class GameTurns:
             receipt = Receipt(number, revision, registered_at, len(orders))
             turn.submissions[player] = AcceptedSubmission(player, receipt, orders)
             return SubmissionResult(review, receipt)
+
+    def player_turn(self, account: str) -> Optional[PlayerTurn]:
+        """Lit la fenêtre suivante et le dernier reçu propre, sans effet sur l'heure."""
+        with self._lock:
+            player = self._player(account)
+            view = self._publication.report(account).knowledge
+            number = view.turn + 1
+            turn = self._turns.get(number)
+            if turn is None:
+                return None
+            submission = turn.submissions.get(player)
+            return PlayerTurn(number, turn.deadline, view, turn.initial.profile,
+                              None if submission is None else submission.receipt,
+                              turn.batch is not None)
 
     def receipt(self, account: str, number: int) -> Optional[Receipt]:
         with self._lock:
