@@ -192,7 +192,8 @@ def _world_details(
             ships = f"{foreign.total} vaisseaux au total"
         else:
             continue
-        fleets.append(f"<li>{escape(foreign.id)} · {escape(foreign.owner)} · {ships}</li>")
+        owner = "Neutre" if foreign.owner is None else foreign.owner
+        fleets.append(f"<li>{escape(foreign.id)} · {escape(owner)} · {ships}</li>")
     if fleets:
         lines.append(f'<ul>{"".join(fleets)}</ul>')
     else:

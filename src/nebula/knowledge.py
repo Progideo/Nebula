@@ -4,7 +4,10 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Optional, Union
 
-from .coloniser import Action, CATALOGUE, Order, Profile, Resolution, exclusive_conflicts, order_shape
+from .coloniser import (
+    Action, CONSTRUCTION_PROFILE, Order, Profile, Resolution, action_supported,
+    exclusive_conflicts, order_shape, profile_supported,
+)
 
 
 @dataclass(frozen=True)
@@ -99,7 +102,7 @@ def _require_published(view):
 def validate(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Review:
     """Ne lit aucun état réel, adversaire, ou aléa. Ne modifie aucune soumission."""
     _require_published(view)
-    if profile != Profile():
+    if not profile_supported(profile):
         return Review((Diagnostic("erreur", "profil_hors_tranche"),))
     if not isinstance(orders, tuple) or any(not order_shape(o) or o.player != view.player for o in orders):
         return Review((Diagnostic("erreur", "ordre_mal_forme_ou_non_autorise"),))
@@ -117,9 +120,23 @@ def validate(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Re
             return w.details
         return None
 
+    def can_build(order):
+        world = worlds.get(order.subject)
+        fleet = fleets.get(order.target)
+        return owned_details(world) is not None and fleet is not None and fleet.world == world.id
+
+    planned_fleets = {
+        order.target for order in orders if order.action is Action.BUILD_VC and can_build(order)
+    } if profile == CONSTRUCTION_PROFILE else set()
+
     for o in sorted(orders, key=lambda x: x.id):
-        if not CATALOGUE[o.action].supported:
+        if not action_supported(profile, o.action):
             diagnostics.append(Diagnostic("erreur", "ordre_hors_tranche", (o.id,)))
+        elif o.action is Action.BUILD_VC:
+            if not can_build(o):
+                diagnostics.append(Diagnostic("erreur", "construction_source_ou_flotte_non_autorisee", (o.id,)))
+            else:
+                expenses[o.subject].append(o)
         elif o.action == Action.EMIGRATE:
             w = worlds.get(o.subject)
             if owned_details(w) is None or o.target not in w.links:
@@ -134,7 +151,8 @@ def validate(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Re
         else:
             fleet = fleets.get(o.subject)
             origin = worlds.get(fleet.world) if fleet else None
-            if not origin or o.target not in origin.links or not (fleet.vc + fleet.vt) or view.dep < 1:
+            if (not origin or o.target not in origin.links or view.dep < 1
+                    or not (fleet.vc + fleet.vt or fleet.id in planned_fleets)):
                 diagnostics.append(Diagnostic("erreur", "flotte_ou_liaison_non_autorisee", (o.id,)))
 
     for ident, claims in sorted(expenses.items()):
@@ -160,6 +178,7 @@ def preview(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Pre
     if not review.accepted:
         return Preview(review, (), ())
     conditions = {
+        Action.BUILD_VC: ("possession_et_orbite_au_poids_3", "budget_up_au_poids_3"),
         Action.EMIGRATE: ("preconditions_au_poids_5", "aucune_capture_garantie"),
         Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),
         Action.MOVE: ("flotte_en_mesure_de_se_deplacer_au_poids_14",),
@@ -174,7 +193,7 @@ def preview(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Pre
 @dataclass(frozen=True)
 class DetailedFleet:
     id: str
-    owner: str
+    owner: Optional[str]
     world: str
     vc: int
     vt: int
@@ -183,7 +202,7 @@ class DetailedFleet:
 @dataclass(frozen=True)
 class TotalFleet:
     id: str
-    owner: str
+    owner: Optional[str]
     world: str
     total: int
 
@@ -246,7 +265,9 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
     )
     # Constat mutuel de fin de tour. Ni une émigration seule ni un voisin signalé
     # ne crée une rencontre. Aucune publication ou permission de messagerie ici.
-    encounters = set(prior.encounters) | {f.owner for f in foreign if f.world in at_end}
+    encounters = set(prior.encounters) | {
+        f.owner for f in foreign if f.owner is not None and f.world in at_end
+    }
     candidate = ProjectedKnowledge(
         prior.game, player, result.turn, viewer.dep, tuple(intel[k] for k in sorted(intel)),
         tuple(OwnFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp) for f in own),
