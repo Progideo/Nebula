@@ -1,0 +1,191 @@
+"""Recette manuelle de Nebula sur une partie temporaire et des rôles fictifs."""
+
+from contextlib import ExitStack, contextmanager
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+from pathlib import Path
+from queue import Empty, Queue
+from selectors import DefaultSelector, EVENT_READ
+import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
+from wsgiref.simple_server import WSGIRequestHandler, make_server
+
+from nebula.coloniser import COMPLETION_PROFILE
+from nebula.enrollment import DurableEnrollment, EnrollmentConfig
+from nebula.local_pilot import open_next, provision_pilot
+from nebula.preparation import DurablePreparation
+from nebula.runner import run_due
+from nebula.start_setup import Resources, StartSettings
+from nebula.turns import Mode
+from nebula.web import create_app
+
+
+HOST = "127.0.0.1"
+ROLES = {
+    "joueur-a": ("recette-compte-a", "/inscription"),
+    "joueur-b": ("recette-compte-b", "/inscription"),
+    "admin": ("recette-compte-admin", "/preparation"),
+    "arbitre": ("recette-compte-arbitre", "/preparation"),
+}
+_DEADLINE = datetime(2099, 1, 1, 12, tzinfo=timezone.utc)
+_DELAY = timedelta(days=7)
+_CREATION = frozenset(("/preparation", "/inscription"))
+
+
+class Session:
+    """Sources fictives partagées. Une seule boucle utilise la connexion SQLite."""
+
+    def __init__(self, root: Path):
+        game = "nebula-recette-multirole"
+        config = EnrollmentConfig(game, "classique-2002/1.0", Mode.REFEREED, 7, 1, 3)
+        accounts = tuple(ROLES[role][0] for role in ("joueur-a", "joueur-b"))
+        self._enrollment = DurableEnrollment.create(root / "creation.sqlite3", config, accounts)
+        settings = StartSettings(game, Resources(7, 10, 3, 9, 0), Resources(0, 0, 0, 0, 0),
+                                 initial_rad=1, fleet_vc=1, duration_min=1, duration_max=3, mode=config.mode)
+        self._admin, self._referee = ROLES["admin"][0], ROLES["arbitre"][0]
+        self._preparation = DurablePreparation.create(
+            self._enrollment, settings, administrators=(self._admin,), referee=self._referee,
+        )
+        self._creation = create_app(enrollment=self._enrollment, preparation=self._preparation)
+        self._path = root / "partie.sqlite3"
+        self._game = self._application = None
+        self._number = 0
+        self._deadline = _DEADLINE
+        self._now = _DEADLINE - timedelta(seconds=1)
+
+    def _clock(self):
+        return self._now
+
+    def for_role(self, role):
+        actor, entry = ROLES[role]
+
+        def app(environ, start_response):
+            path = environ.get("PATH_INFO")
+            target = entry if path == "/" else path
+            source = self._creation if target in _CREATION or self._application is None else self._application
+            return source({**environ, "PATH_INFO": target, "REMOTE_USER": actor}, start_response)
+
+        return app
+
+    def command(self, command: str) -> str:
+        """Transition d'opérateur, jamais accessible à une requête HTTP."""
+        if command == "etat":
+            return f"tour={self._number}"
+        if command == "lancer":
+            if self._game is not None:
+                raise ValueError("partie_deja_initialisee")
+            start = self._preparation.frozen_dossier(self._referee)
+            self._game = provision_pilot(self._path, start, COMPLETION_PROFILE, self._deadline, "recette-1",
+                                         clock=self._clock, administrators=(self._admin,), referee=self._referee)
+            self._application = create_app(self._game, clock=self._clock, enable_submissions=True,
+                                           enable_refereeing=True, enable_archive=True)
+            self._number = 1
+            return "tour=1"
+        if command not in ("clore", "publier", "suivant"):
+            raise ValueError("commande_inconnue")
+        if self._game is None:
+            raise ValueError("partie_non_initialisee")
+        game, number = self._game, self._number
+        if command == "clore":
+            self._now = self._deadline
+            game.close(number)
+            return f"lot_gele={number}"
+        if command == "publier":
+            seed = sha256(f"nebula-recette-fictive/{number}".encode()).hexdigest()
+            return run_due(game, number, seed=seed).value
+        deadline = self._deadline + _DELAY
+        opened = open_next(game, number, deadline, f"recette-{number + 1}")
+        self._number, self._deadline = opened.turn, deadline
+        return f"tour={self._number}"
+
+    def close(self):
+        if self._game is not None:
+            self._game.close_connection()
+
+
+@contextmanager
+def fictional_session():
+    with TemporaryDirectory(prefix="nebula-recette-multirole-") as folder:
+        session = Session(Path(folder))
+        try:
+            yield session
+        finally:
+            session.close()
+
+
+def _bound_to_host(application, port):
+    expected = f"{HOST}:{port}"
+
+    def app(environ, start_response):
+        if environ.get("HTTP_HOST") != expected:
+            start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8"),
+                                             ("Cache-Control", "no-store")])
+            return [b"Nebula"]
+        return application(environ, start_response)
+
+    return app
+
+
+class _QuietHandler(WSGIRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+
+def _read_console(queue, stream):
+    for line in stream:
+        queue.put(line.strip())
+    queue.put("quitter")
+
+
+def _serve(session, stream):
+    with ExitStack() as stack:
+        selector = stack.enter_context(DefaultSelector())
+        addresses = {}
+        for role, (_, path) in ROLES.items():
+            app = session.for_role(role)
+            server = stack.enter_context(make_server(HOST, 0, app, handler_class=_QuietHandler))
+            port = server.server_port
+            server.set_app(_bound_to_host(app, port))
+            selector.register(server, EVENT_READ)
+            addresses[role] = f"http://{HOST}:{port}{path}"
+        for role, address in addresses.items():
+            print(f"{role} {address}", flush=True)
+        print("Commandes locales : lancer, clore, publier, suivant, etat, quitter", flush=True)
+        commands = Queue()
+        # Le lecteur ne touche jamais à la partie ou à SQLite.
+        Thread(target=_read_console, args=(commands, stream), daemon=True).start()
+        while True:
+            for key, _ in selector.select(timeout=0.25):
+                key.fileobj.handle_request()
+            while True:
+                try:
+                    command = commands.get_nowait()
+                except Empty:
+                    break
+                if not command:
+                    continue
+                if command == "quitter":
+                    return
+                try:
+                    status = session.command(command)
+                except (ValueError, PermissionError) as error:
+                    print(f"REFUS {command} {error}", flush=True)
+                else:
+                    print(f"OK {command} {status}", flush=True)
+
+
+def main():
+    try:
+        with fictional_session() as session:
+            _serve(session, sys.stdin)
+    except KeyboardInterrupt:
+        return 0
+    except OSError as error:
+        print(f"Nebula · boucle locale indisponible ({error.strerror or error})", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
