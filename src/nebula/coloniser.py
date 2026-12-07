@@ -187,10 +187,11 @@ MINING_WORKFORCE_PROFILE = Profile(slice="mines-population-locale/1")
 BLACK_HOLE_EMIGRATION_PROFILE = Profile(slice="emigration-trou-noir/1")
 BLACK_HOLE_TRAVERSAL_PROFILE = Profile(slice="traversee-trou-noir/1")
 MERCHANT_TRADE_PROFILE = Profile(slice="marchand-livraisons/1")
+TRADE_PILOT_PROFILE = Profile(slice="pilote-ordinaire/6")
 
 
 def merchant_trade_supported(profile: Profile) -> bool:
-    return profile == MERCHANT_TRADE_PROFILE
+    return profile in (MERCHANT_TRADE_PROFILE, TRADE_PILOT_PROFILE)
 
 
 def black_hole_traversal_supported(profile: Profile) -> bool:
@@ -295,7 +296,7 @@ def route_supported(profile: Profile) -> bool:
 
 def terminal_turn_supported(profile: Profile) -> bool:
     return profile in (COMPLETION_PROFILE, ORDINARY_PILOT_PROFILE, EXTENDED_PILOT_PROFILE,
-                       MINING_PILOT_PROFILE, COMBAT_PILOT_PROFILE)
+                       MINING_PILOT_PROFILE, COMBAT_PILOT_PROFILE, TRADE_PILOT_PROFILE)
 
 
 def mining_supported(profile: Profile) -> bool:

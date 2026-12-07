@@ -109,3 +109,22 @@ anciens rapports, sans nouveau dépôt. Le dossier interne rejoue le résultat
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_terminal_combat_pilot.py -v
 ```
+
+## Pilote ordinaire v6
+
+Le profil fictif `pilote-ordinaire/6` étend la qualification de fin de
+partie à la [traversée directe d’un trou noir](traversee-trou-noir.md) et
+aux [livraisons marchandes](marchand-livraisons.md). Les profils v1 à v5
+et les profils expérimentaux conservent leurs capacités antérieures.
+
+Dans le [test de fin de partie](../tests/test_terminal_trade_pilot.py),
+A décharge dix MP sur un marché à quatre industries et envoie une autre
+flotte dans un trou noir. B ne dépose rien. L’accord se fait sur le lot
+gelé, puis le résultat reste privé tant que le tour n’est pas publié.
+La reprise publie les pertes et les 56 points dans le rapport d’A, met
+à disposition les archives individuelles et ne crée pas de tour suivant,
+même si une échéance avait été fournie. Le dossier rejoue les mêmes
+tirages et résultats après suppression de SQLite.
+
+Ce pilote reste partiel et fictif. Il ne raccorde ni les trésors, ni tous
+les effets des sept classes, ni un calendrier ou un transport réel.
