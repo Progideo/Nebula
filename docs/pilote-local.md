@@ -42,3 +42,23 @@ de SQLite. Les autres recettes isolent les pannes et les notifications.
 Le [scénario pilote](https://chatgpt.com/library?file_id=libfile_fde3_f-635ee339e8a881919e92eb0513094d9c_72ea1bff1f588191993ad969985db4cb&account_id=personal), le [contrat du tour zéro](tour-zero.md) et les [maquettes complémentaires approuvées](maquettes-preparation-archives.md) séparent le gel de la première publication. Un `StartDossier` reste donc sans effet tant que le service interne n'appelle pas `provision_pilot` avec un emplacement local neuf, un profil compatible et une échéance. Le mode vient du dossier et non d'une deuxième saisie libre.
 
 Le service vérifie l'instantané contre le profil de moteur avant l'écriture. Il crée un seul point de reprise réunissant les rapports propres du tour zéro et la fenêtre du tour 1. Aucun résultat de tour ni avis n'est déclenché. Une erreur pendant la première transaction ne réserve pas le nom final. Si le point initial existe déjà, il reste intact et peut être rouvert. Les tests de réouverture, de panne d’écriture et de séparation des deux vues utilisent uniquement des comptes fictifs. Le nouvel écran de préparation et une procédure de déploiement restent distincts de ce service interne.
+
+## Tour zéro des profils à noms officiels
+
+Lorsqu’un profil prend en charge les noms officiels, le lancement local
+ajoute au rapport zéro une rubrique vide propre à chaque joueur.
+Aucune identité d’un autre participant n’y est déduite de la liste
+d’inscription. Les droits PI/NPI et C/N partent de registres vides
+seulement dans les profils qui les utilisent. Le dossier de préparation
+figé reste inchangé et les profils antérieurs ne reçoivent aucun
+champ supplémentaire. Un dossier préparé ne peut pas injecter de rencontre,
+de nom déjà connu ni de renseignement militaire initial.
+
+La recette qualifie l’ouverture, les refus de déclaration à un destinataire
+inconnu, le gel et la publication du premier tour en partie fictive, puis
+la réouverture SQLite. Elle ne lève ni les restrictions des classes et
+dotations des profils ni les conditions d’ouverture d’une partie réelle.
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest test_local_pilot -v
+```

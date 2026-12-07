@@ -5,8 +5,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional, Union
 
-from .coloniser import Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, terminal_turn_supported
+from .coloniser import (
+    Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, mp_loading_rights_supported,
+    plunder_declarations_supported, published_names_supported, terminal_turn_supported,
+)
 from .durable import DurableGame
+from .knowledge import Knowledge
+from .publication import PublishedReport
+from .published_names import PublishedNames
 from .start_setup import StartDossier
 from .turns import TurnFlowError
 
@@ -24,10 +30,26 @@ def provision_pilot(
     if duel_supported(profile):
         player_type = _combat_player_type(profile)
         players = tuple(player_type(p.id, p.role, p.ali, p.rad, p.dep, p.car, p.score) for p in players)
-    initial = Snapshot(start.settings.game, 1, revision, profile, start.final_turn,
-                       players, start.worlds, start.fleets)
+    initial = Snapshot(
+        start.settings.game, 1, revision, profile, start.final_turn, players, start.worlds, start.fleets,
+        plunder_grants=() if plunder_declarations_supported(profile) else None,
+        mp_loading_grants=() if mp_loading_rights_supported(profile) else None,
+    )
     _check_snapshot(initial)
-    return DurableGame.create(path, dict(start.bindings), start.reports, clock=clock,
+    reports = start.reports
+    if published_names_supported(profile):
+        # Le dossier de départ n'a ni rencontre ni annuaire. La rubrique
+        # officielle commence vide pour chacun, même si leurs comptes existent.
+        if (type(reports) is not tuple
+                or any(type(report) is not PublishedReport or type(report.knowledge) is not Knowledge
+                       or report.knowledge.turn != 0 or report.knowledge.game != start.settings.game
+                       or report.knowledge.encounters or report.known_names is not None or report.known_military
+                       for report in reports)):
+            raise TurnFlowError("rapport_initial_de_noms_incompatible")
+        reports = tuple(replace(report, known_names=PublishedNames(
+            start.settings.game, 0, report.knowledge.player, (),
+        )) for report in reports)
+    return DurableGame.create(path, dict(start.bindings), reports, clock=clock,
                               mode=start.settings.mode, administrators=administrators,
                               referee=referee, first_turn=(initial, deadline))
 

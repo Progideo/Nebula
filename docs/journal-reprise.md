@@ -189,3 +189,18 @@ pilote réel.
   suit 80/50/40/30/20 selon le rang du monde. Le profil distinct
   réutilise le formulaire et crédite le score privé après résolution.
   Le droit de l'ancien propriétaire par `PI/NPI` reste hors tranche.
+
+## Noms officiels, renseignement ALI et relances
+
+- [Les formulaires diplomatiques](maquette-ordres-diplomatiques.md)
+  préparent déclarations et cadeaux à partir des noms publiés. Le
+  [contrôle précédant l’envoi](depot-web.md) reste distinct du reçu.
+- Les [renseignements militaires ALI](recherche-technologique.md#m03e--renseignements-ali-et-contre-espionnage)
+  sont projetés dans le seul rapport individuel. Le nouveau profil
+  s’amorce avec [des rubriques de noms vides au tour zéro](pilote-local.md#tour-zéro-des-profils-à-noms-officiels).
+- Les [relances privées H−48 et H−6](relances-ordres.md) excluent les
+  dépôts acceptés, même vides, et n’installent ni planificateur ni
+  transport. Une réserve dont l’issue est inconnue n’est pas rejouée.
+- La [recette ALI et relances](recette-pilote-integrale.md) couvre trois
+  tours, un ONR et la reprise après panne de publication. Elle ne
+  qualifie pas le dernier tour de ce profil ni une partie réelle.

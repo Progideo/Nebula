@@ -11,8 +11,12 @@ from nebula.durable import DurableGame, DurabilityError
 from nebula.galaxy import GalaxySpec, generate_galaxy
 from nebula.local_pilot import next_snapshot, open_next, provision_pilot
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
-from nebula.coloniser import CONSTRUCTION_PROFILE, ROUTE_PROFILE, Snapshot, UnsupportedScenario
+from nebula.coloniser import (
+    ALI_INTELLIGENCE_PROFILE, CONSTRUCTION_PROFILE, MP_LOADING_RIGHTS_PROFILE, PUBLISHED_NAMES_PROFILE,
+    ROUTE_PROFILE, Action, Order, Snapshot, UnsupportedScenario,
+)
 from nebula.publication import PlayerAccessDenied
+from nebula.published_names import PublishedNames
 from nebula.runner import Progress, run_due
 from nebula.turns import AuthorizationDenied, Mode, TurnFlowError
 from test_turns import H, REFEREE, TICK
@@ -132,6 +136,57 @@ class LocalPilot(TestCase):
             game.authorize(REFEREE, batch.reference, "Recette fictive")
             self.assertEqual(run_due(game, 1, {}), Progress.PUBLISHED)
             self.assertEqual(game.report("compte-a", 0), self.start.report("compte-a"))
+
+    def test_amorce_les_profils_de_noms_et_les_droits_sans_reveler_d_annuaire(self):
+        players = (("compte-a", "A"), ("compte-b", "B"), ("compte-c", "C"))
+        profiles = (
+            (PUBLISHED_NAMES_PROFILE, None, None),
+            (MP_LOADING_RIGHTS_PROFILE, (), ()),
+            (ALI_INTELLIGENCE_PROFILE, (), ()),
+        )
+        for pos, (profile, plunder, loading) in enumerate(profiles):
+            with self.subTest(profile=profile):
+                self.db = self.db.with_name(f"amorce-{pos}.sqlite")
+                self.now = H - TICK
+                with self.provision(profile=profile) as game:
+                    for account, name in players:
+                        report = game.report(account, 0)
+                        self.assertEqual(report.known_names, PublishedNames(self.start.settings.game, 0, name, ()))
+                        self.assertEqual(report.known_military, ())
+                        self.assertEqual(report.knowledge, self.start.report(account).knowledge)
+                        self.assertIsNone(self.start.report(account).known_names)
+                    if loading == ():
+                        order = Order("avant-rencontre", "A", Action.GRANT_LOAD_MP, "A", "B")
+                        refused = game.submit("compte-a", 1, (order,))
+                        self.assertIsNone(refused.receipt)
+                        self.assertEqual({diag.code for diag in refused.review.diagnostics},
+                                         {"destinataire_non_autorise"})
+                    for account, _ in players:
+                        self.assertIsNotNone(game.submit(account, 1, ()).receipt)
+                    self.now = H
+                    batch = game.close(1)
+                    self.assertEqual(batch.onr, ())
+                    game.authorize(REFEREE, batch.reference, "Recette fictive")
+                    self.assertEqual(run_due(game, 1, {}), Progress.PUBLISHED)
+                    following = next_snapshot(game, 1, "rev-suivante")
+                    self.assertEqual((following.plunder_grants, following.mp_loading_grants), (plunder, loading))
+                with DurableGame.reopen(self.db, clock=self.clock) as game:
+                    for account, name in players:
+                        report = game.report(account, 1)
+                        self.assertEqual(report.known_names.names, ())
+                        self.assertEqual(report.known_names.player, name)
+                        self.assertEqual(report.known_military, ())
+
+    def test_refuse_une_rubrique_de_noms_preexistante_au_depart(self):
+        report, *other = self.start.reports
+        forged = replace(report, known_names=PublishedNames(
+            report.knowledge.game, 0, report.knowledge.player, ("B",),
+        ))
+        for wrong in (forged, None):
+            with self.subTest(report=wrong):
+                with self.assertRaisesRegex(TurnFlowError, "rapport_initial_de_noms_incompatible"):
+                    self.provision(start=replace(self.start, reports=(wrong, *other)), profile=ALI_INTELLIGENCE_PROFILE)
+                self.assertFalse(self.db.exists())
 
     def test_aucun_fichier_si_preparation_incompatible_ou_non_restaurable(self):
         with self.assertRaisesRegex(TurnFlowError, "dossier_et_profil_incompatibles"):
