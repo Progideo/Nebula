@@ -4,7 +4,7 @@ from html import escape
 from itertools import count
 from typing import Callable, Optional
 
-from .knowledge import Knowledge, WorldIntel
+from .knowledge import BlackHoleIntel, Knowledge, WorldIntel
 
 
 _TILE = 52
@@ -14,6 +14,9 @@ _MARGIN = 20
 
 
 def world_status(world: WorldIntel, report_turn: int) -> tuple[str, str]:
+    if isinstance(world, BlackHoleIntel):
+        style = "courant" if world.seen_turn == report_turn else "ancien"
+        return style, f"Trou noir identifié au tour {world.seen_turn:02d}"
     if world.seen_turn is None:
         return "signale", "Signalé · non observé"
     if world.seen_turn == report_turn:

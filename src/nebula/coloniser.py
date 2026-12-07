@@ -8,6 +8,7 @@ from typing import Callable, Optional
 
 
 class Action(str, Enum):
+    PROBE_VC = "sonder_vc"
     BUILD_VC = "construire_vc"
     EMIGRATE = "emigrer_non_convertis"
     VP_TO_VI = "transferer_vp_vers_vi"
@@ -28,6 +29,7 @@ class Rule:
 
 
 CATALOGUE = MappingProxyType({
+    Action.PROBE_VC: Rule("2", "F_f S M_m"),
     Action.BUILD_VC: Rule("3", "M_m C x VC F_f"),
     Action.EMIGRATE: Rule("5", "M_m E x N M_n"),
     Action.VP_TO_VI: Rule("11", "M_m T x VP VI"),
@@ -50,16 +52,29 @@ class Profile:
 
 
 CONSTRUCTION_PROFILE = Profile(slice="construction-vc/1")
+PROBE_PROFILE = Profile(slice="sondage-vc/1")
+
+
+def construction_supported(profile: Profile) -> bool:
+    return profile in (CONSTRUCTION_PROFILE, PROBE_PROFILE)
 
 
 def profile_supported(profile: Profile) -> bool:
-    return profile in (Profile(), CONSTRUCTION_PROFILE)
+    return profile == Profile() or construction_supported(profile)
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
-    return profile_supported(profile) and CATALOGUE[action].supported and (
-        action is not Action.BUILD_VC or profile == CONSTRUCTION_PROFILE
-    )
+    if action is Action.PROBE_VC:
+        return profile == PROBE_PROFILE
+    if action is Action.BUILD_VC:
+        return construction_supported(profile)
+    return profile_supported(profile) and CATALOGUE[action].supported
+
+
+def probe_cargo_supported(vc: int, vt: int, cargo_mp: int, probes: int) -> bool:
+    # La tranche traite le cas sans surplus sur la capacité minimale attestée.
+    # Elle n'alloue pas les MP aux VC envoyés et ne simule pas une perte de cargo.
+    return cargo_mp <= vc - probes + vt
 
 
 @dataclass(frozen=True)
@@ -238,7 +253,7 @@ def order_shape(order: Order) -> bool:
         if not _natural(order.amount) or not order.amount:
             return False
         return order.target is None if order.action is Action.VP_TO_VI else _label(order.target)
-    if order.action == Action.MOVE:
+    if order.action in (Action.PROBE_VC, Action.MOVE):
         return _label(order.target) and order.amount is None
     # Les autres actions ne sont reconnues que pour compter l'exclusivité.
     return True
@@ -291,7 +306,8 @@ def _check_snapshot(state):
         if player.car < 1 or type(player.score) is not int:
             raise InvalidTurn("joueur_invalide")
     for world in worlds.values():
-        if world.kind != "ordinaire":
+        black_hole = world.kind == "trou_noir" and state.profile == PROBE_PROFILE
+        if world.kind != "ordinaire" and not black_hole:
             raise UnsupportedScenario("monde_special")
         if world.owner is not None and world.owner not in players:
             raise InvalidTurn("proprietaire_de_monde_inconnu")
@@ -299,6 +315,8 @@ def _check_snapshot(state):
                       world.mining_capacity, world.vp, world.vi)
         if not all(_natural(v) for v in quantities):
             raise InvalidTurn("quantite_de_monde_invalide")
+        if black_hole and (world.owner is not None or any(quantities)):
+            raise InvalidTurn("trou_noir_non_vide")
         if world.mining_capacity > 10:
             raise InvalidTurn("capacite_miniere_invalide")
         if world.population > world.cap:
@@ -320,7 +338,9 @@ def _check_snapshot(state):
     for fleet in fleets.values():
         if fleet.world not in worlds:
             raise InvalidTurn("position_de_flotte_inconnue")
-        if fleet.owner is None and state.profile == CONSTRUCTION_PROFILE:
+        if worlds[fleet.world].kind == "trou_noir":
+            raise UnsupportedScenario("flotte_sur_trou_noir_hors_tranche")
+        if fleet.owner is None and construction_supported(state.profile):
             if (fleet.peaceful is not False
                     or any(type(v) is not int or v != 0 for v in (fleet.vc, fleet.vt, fleet.cargo_mp))):
                 raise UnsupportedScenario("flotte_neutre_non_vide_ou_en_paix")
@@ -329,7 +349,7 @@ def _check_snapshot(state):
             raise UnsupportedScenario("flotte_neutre_ou_en_guerre")
         if not all(_natural(v) for v in (fleet.vc, fleet.vt, fleet.cargo_mp)):
             raise InvalidTurn("quantite_de_flotte_invalide")
-        if not (fleet.vc + fleet.vt) and state.profile != CONSTRUCTION_PROFILE:
+        if not (fleet.vc + fleet.vt) and not construction_supported(state.profile):
             raise UnsupportedScenario("capture_de_flotte_vide")
         if fleet.cargo_mp > fleet.vc + fleet.vt * players[fleet.owner].car:
             raise InvalidTurn("cargaison_hors_capacite")
@@ -353,10 +373,16 @@ def _check_orders(state, batch, players, worlds, fleets):
         raise UnsupportedScenario("ordre_hors_tranche")
     production = Counter()
     emigration = Counter()
+    probes = Counter()
     for o in orders:
         if o.player not in players:
             raise InvalidTurn("joueur_d_ordre_inconnu")
-        if o.action is Action.BUILD_VC:
+        if o.action is Action.PROBE_VC:
+            fleet = fleets.get(o.subject)
+            if fleet is None or fleet.owner != o.player or o.target not in worlds[fleet.world].links:
+                raise InvalidTurn("sondage_flotte_ou_liaison_invalide")
+            probes[fleet.id] += 1
+        elif o.action is Action.BUILD_VC:
             source, fleet = worlds.get(o.subject), fleets.get(o.target)
             if (source is None or source.owner != o.player or fleet is None
                     or fleet.owner != o.player or fleet.world != source.id):
@@ -366,6 +392,8 @@ def _check_orders(state, batch, players, worlds, fleets):
             source = worlds.get(o.subject)
             if source is None or source.owner != o.player or o.target not in source.links:
                 raise InvalidTurn("emigration_source_ou_liaison_invalide")
+            if worlds[o.target].kind == "trou_noir":
+                raise UnsupportedScenario("emigration_trou_noir_hors_tranche")
             production[o.subject] += o.amount
             emigration[o.subject] += o.amount
         elif o.action == Action.VP_TO_VI:
@@ -377,8 +405,16 @@ def _check_orders(state, batch, players, worlds, fleets):
                 raise InvalidTurn("flotte_non_possedee")
             if o.target not in worlds[fleet.world].links:
                 raise UnsupportedScenario("deplacement_hors_saut_direct")
+            if worlds[o.target].kind == "trou_noir":
+                raise UnsupportedScenario("traversee_trou_noir_hors_tranche")
             if players[o.player].dep < 1:
                 raise InvalidTurn("dep_insuffisant")
+    for ident, required in probes.items():
+        fleet = fleets[ident]
+        if required > fleet.vc:
+            raise InvalidTurn("vc_de_sondage_insuffisants")
+        if not probe_cargo_supported(fleet.vc, fleet.vt, fleet.cargo_mp, required):
+            raise UnsupportedScenario("cargaison_sondage_hors_tranche")
     for subject, required in production.items():
         w = worlds[subject]
         if required > min(w.industries, w.population, w.mp):
@@ -416,9 +452,19 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         outcomes.append(Outcome(order.id, order.player, CATALOGUE[order.action].phase,
                                 reason is None, reason))
 
+    # Poids 2 : le VC est consommé avant les constructions, sans mouvement.
+    if state.profile == PROBE_PROFILE:
+        for order in orders:
+            if order.action is Action.PROBE_VC:
+                fleet = fleets[order.subject]
+                fleets[fleet.id] = replace(fleet, vc=fleet.vc - 1)
+                outcome(order)
+                events.append(Event("2", "sondage_vc", fleet.id, order.player, order.target, 1))
+        frame("2")
+
     # Poids 3 : le budget commun a déjà été contrôlé sur l'état de départ.
     # Les constructions de même poids sont des additions commutatives.
-    if state.profile == CONSTRUCTION_PROFILE:
+    if construction_supported(state.profile):
         for order in orders:
             if order.action is Action.BUILD_VC:
                 world, fleet = worlds[order.subject], fleets[order.target]
@@ -488,7 +534,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             outcome(o)
             events.append(Event("14", "deplacement", f.id, o.player, o.target))
     frame("14")
-    if state.profile == CONSTRUCTION_PROFILE:
+    if construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)
     frame("capture")
 
