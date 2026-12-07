@@ -119,3 +119,13 @@ def seed_publication_notices(game: DurableGame, ledger: NoticeLedger, turn: int)
         return 0
     return ledger.enqueue(tuple(NoticeKey(entry.initial.game, turn, player, "rapport_publie")
                                 for player in app._players))
+
+
+def reconcile_publication_notices(game: DurableGame, ledger: NoticeLedger) -> int:
+    """Prépare les avis manquants à partir d'une lecture cohérente du service."""
+    app, _, _ = game._read()
+    keys = tuple(NoticeKey(turn.initial.game, number, player, "rapport_publie")
+                 for number, turn in sorted(app._turns.items())
+                 if app._publication._progress(number)[1]
+                 for player in app._players)
+    return ledger.enqueue(keys)
