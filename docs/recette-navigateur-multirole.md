@@ -102,6 +102,18 @@ est contrôlée à `lancer`, une fois le dossier gelé.
 Garder le fichier hors du dépôt et le conserver séparément si
 l’on souhaite reproduire le placement initial.
 
+La recette Chromium de ce lanceur part de l’inscription, avec
+quatre rôles isolés et un plan de test à placements connus. Elle
+supprime la copie du plan après l’annonce des ports, refuse
+le lancement avant le gel, puis compare les inventaires du tour
+zéro aux résultats attendus. Une fiche de monde neutre reste
+accessible sans révéler la pièce qui s’y trouve. La reprise
+retrouve les mêmes inventaires et un brouillon de déchargement,
+sans dépôt implicite ni accès au fichier supprimé. Après confirmation
+du dépôt et autorisation de l’arbitre, le rapport du tour 1 montre
+la pièce déchargée au sol, tandis que le rapport du tour zéro
+la montre toujours à bord.
+
 ## Recette navigateur des trésors
 
 Le scénario utilise le profil `tresors-web/1` et deux sessions
@@ -134,7 +146,8 @@ origines. Les ports locaux ne constituent pas une authentification.
 ## Vérification automatique dans Chromium
 
 Le job **Recette navigateur · Chromium** du [workflow de tests](../.github/workflows/tests.yml)
-exécute le [parcours multirôle](../tests/browser/recette_multirole.test.cjs)
+exécute les [parcours multirôles](../tests/browser/recette_multirole.test.cjs),
+dont le lancement avec plan de trésors,
 et le [parcours des trésors](../tests/browser/recette_tresors.test.cjs)
 à chaque pull request et sur `main`. Il ouvre des contextes isolés dans
 Chromium sans interface graphique. Il utilise les lanceurs ci-dessus

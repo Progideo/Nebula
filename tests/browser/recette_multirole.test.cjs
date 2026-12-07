@@ -2,7 +2,9 @@
 
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { resolve } = require('node:path');
+const { mkdtemp, rm, unlink, writeFile } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join, resolve } = require('node:path');
 const { createInterface } = require('node:readline');
 const { setTimeout: delay } = require('node:timers/promises');
 const { test } = require('node:test');
@@ -12,10 +14,21 @@ const ROOT = resolve(__dirname, '../..');
 const ROLES = ['joueur-a', 'joueur-b', 'admin', 'arbitre'];
 const AUBE = 'Aube locale';
 const BRAISE = 'Braise locale';
+const PRIVATE_PLAN_MARKERS = new WeakMap();
 
-function fixture(testCase, profile) {
+function hasPlanMarker(text, markers) {
+  return markers.some(marker => text.includes(marker));
+}
+
+function assertNoPlanMarker(text, markers) {
+  assert.ok(!hasPlanMarker(text, markers), 'La graine et le chemin du plan restent privés');
+}
+
+function fixture(testCase, profile, plan) {
   const args = ['-u', 'examples/recette_multirole.py'];
   if (profile) args.push('--profil', profile);
+  if (plan) args.push('--plan-tresors', plan.path);
+  const markers = plan?.markers || [];
   const child = spawn(process.env.NEBULA_PYTHON || 'python3', args, {
     cwd: ROOT,
     env: { ...process.env, PYTHONPATH: 'src' },
@@ -32,13 +45,17 @@ function fixture(testCase, profile) {
     if (!child.stdin.writableEnded) child.stdin.end('quitter\n');
     if (await Promise.race([finished, delay(3000, null, { ref: false })]) === null) child.kill('SIGKILL');
     output.close();
-    return finished;
+    const result = await finished;
+    assertNoPlanMarker(logs, markers);
+    return result;
   }
   testCase.after(stop);
 
   async function line() {
     const result = await Promise.race([lines.next(), delay(8000, null, { ref: false })]);
+    assertNoPlanMarker(logs, markers);
     assert.ok(result && !result.done, `Sortie du lanceur indisponible\n${logs}`);
+    assertNoPlanMarker(result.value, markers);
     return result.value;
   }
 
@@ -69,7 +86,9 @@ function fixture(testCase, profile) {
 }
 
 async function assertNoPrivateAccount(page) {
-  assert.doesNotMatch(await page.content(), /recette-compte-/);
+  const html = await page.content();
+  assert.doesNotMatch(html, /recette-compte-/);
+  assertNoPlanMarker(html, PRIVATE_PLAN_MARKERS.get(page) || []);
 }
 
 async function go(role, path, expected = 200) {
@@ -249,21 +268,25 @@ async function prepareProbe(session, a, b, home) {
   assert.match(await a.page.locator('.order-row').innerText(), /avec un VI/);
 }
 
-async function playTurn(session, a, b, admin, referee, number, hasProbe = false) {
+async function playTurn(session, a, b, admin, referee, number, hasProbe = false, hasUnload = false) {
+  const depositor = hasUnload ? b : a;
+  const absent = hasUnload ? a : b;
+  const hasOrder = hasProbe || hasUnload;
   const suffix = String(number).padStart(2, '0');
   const arbitration = `/arbitrage?tour=${number}`;
   await go(a, arbitration, 404);
   await go(b, arbitration, 404);
   await go(admin, arbitration, 404);
   await go(a, '/archive', 404);
-  await go(a, '/depot');
-  assert.match(await a.page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
-  await a.page.getByRole('link', { name: 'Vérifier et envoyer mes ordres' }).click();
-  await submit(a.page, a.page.getByRole('button', { name: 'Envoyer mes ordres' }), 200);
-  const dialog = a.page.getByRole('dialog', { name: 'Vérifier mes ordres' });
+  await go(depositor, '/depot');
+  assert.match(await depositor.page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
+  const draftLink = hasUnload ? 'Voir mon brouillon complet' : 'Vérifier et envoyer mes ordres';
+  await depositor.page.getByRole('link', { name: draftLink }).click();
+  await submit(depositor.page, depositor.page.getByRole('button', { name: 'Envoyer mes ordres' }), 200);
+  const dialog = depositor.page.getByRole('dialog', { name: 'Vérifier mes ordres' });
   const checkbox = dialog.getByRole('checkbox', { name: /Je confirme que je dépose zéro ordre/ });
   const confirm = dialog.getByRole('button', { name: 'Confirmer l’envoi' });
-  if (hasProbe) {
+  if (hasOrder) {
     assert.equal(await checkbox.count(), 0);
   } else {
     await confirm.click();
@@ -271,18 +294,30 @@ async function playTurn(session, a, b, admin, referee, number, hasProbe = false)
     assert.match(await dialog.innerText(), /Aucun nouvel envoi pour l’instant/);
     await checkbox.check();
   }
-  await submit(a.page, confirm);
-  assert.match(await a.page.locator('#recu').innerText(), hasProbe ? /Nombre d’ordres\s+1/ : /Nombre d’ordres\s+0/);
-  await go(b, '/depot');
-  assert.match(await b.page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
+  if (hasUnload) {
+    assert.match(await dialog.innerText(), /1 ordre pour le tour 01/);
+    assert.match(await dialog.innerText(), /Aucun nouvel envoi pour l’instant/);
+    const receiptTab = await depositor.page.context().newPage();
+    await go({ ...depositor, page: receiptTab }, '/depot');
+    assert.match(await receiptTab.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
+    await receiptTab.close();
+  }
+  await submit(depositor.page, confirm);
+  assert.match(await depositor.page.locator('#recu').innerText(),
+    hasOrder ? /Nombre d’ordres\s+1/ : /Nombre d’ordres\s+0/);
+  await go(absent, '/depot');
+  assert.match(await absent.page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
 
   await session.command('clore', `OK clore lot_gele=${number}`);
   await session.command('publier', 'OK publier attente_accord');
   await go(referee, arbitration);
   const page = referee.page;
   const rows = page.getByRole('row');
-  assert.match(await rows.filter({ hasText: `${AUBE} 1` }).innerText(), hasProbe ? /1 ordre.*Accepté/s : /Vide explicite/);
-  assert.match(await rows.filter({ hasText: `${BRAISE} 1` }).innerText(), /\bONR\b/);
+  const submitted = hasUnload ? BRAISE : AUBE;
+  const missing = hasUnload ? AUBE : BRAISE;
+  assert.match(await rows.filter({ hasText: `${submitted} 1` }).innerText(),
+    hasOrder ? /1 ordre.*Accepté/s : /Vide explicite/);
+  assert.match(await rows.filter({ hasText: `${missing} 1` }).innerText(), /\bONR\b/);
   const steps = await page.locator('.milestones strong').allTextContents();
   assert.deepEqual(steps, ['Dépôts', 'Gel', 'Résolution', 'Publication']);
   await page.getByLabel('Motif de la décision · journal privé').fill('Recette navigateur fictive');
@@ -303,17 +338,17 @@ async function playTurn(session, a, b, admin, referee, number, hasProbe = false)
     const report = await role.page.locator('main').innerText();
     assert.doesNotMatch(report, /ONR|Recette navigateur fictive/);
     if (hasProbe && role === a) assert.match(report, /phase 2 · appliqué/);
+    else if (hasUnload && role === b) assert.match(report, /phase 10 · appliqué/);
     else assert.doesNotMatch(report, /Résultats de vos ordres/);
   }
 }
 
-async function playRecipe(t, profile) {
-  const session = fixture(t, profile);
-  const address = await session.addresses();
+async function localPlayers(t, address, markers = []) {
   const browser = await chromium.launch({ headless: true });
   t.after(() => browser.close());
   const outsideRequests = new Set();
-  const [a, b, admin, referee] = await Promise.all(ROLES.map(async name => {
+  const consoleLeaks = new Set();
+  const players = await Promise.all(ROLES.map(async name => {
     const entry = address[name];
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
     const outside = url => new URL(url).origin !== entry.origin;
@@ -328,11 +363,30 @@ async function playRecipe(t, profile) {
       outsideRequests.add(url);
       return route.abort();
     });
+    context.on('page', page => {
+      PRIVATE_PLAN_MARKERS.set(page, markers);
+      page.on('console', message => {
+        if (hasPlanMarker(message.text(), markers)) consoleLeaks.add(name);
+      });
+      page.setDefaultTimeout(7000);
+      page.setDefaultNavigationTimeout(7000);
+    });
     const page = await context.newPage();
-    page.setDefaultTimeout(7000);
-    page.setDefaultNavigationTimeout(7000);
     return { name, page, entry };
   }));
+  return {
+    players,
+    assertPrivateNetwork() {
+      assert.deepEqual([...outsideRequests], [], 'Aucune requête de page vers un autre rôle ou un service externe');
+      assert.equal(consoleLeaks.size, 0, 'Aucune donnée du plan dans la console des pages');
+    },
+  };
+}
+
+async function playRecipe(t, profile) {
+  const session = fixture(t, profile);
+  const local = await localPlayers(t, await session.addresses());
+  const [a, b, admin, referee] = local.players;
 
   await session.command('etat', 'OK etat tour=0');
   await enroll(a, AUBE, profile ? 'marchand' : 'empereur');
@@ -375,7 +429,7 @@ async function playRecipe(t, profile) {
   }
   await go(referee, '/archive', 404);
   await go(admin, '/archive', 404);
-  assert.deepEqual([...outsideRequests], [], 'Aucune requête de page vers un autre rôle ou un service externe');
+  local.assertPrivateNetwork();
   await session.stop();
 }
 
@@ -385,3 +439,116 @@ test('Chromium, pilote v6 : marchand, deux tours et archives privées',
   { timeout: 120_000 }, t => playRecipe(t, 'v6'));
 test('Chromium, pilote v7 : sondage VI, résultat privé et archives',
   { timeout: 120_000 }, t => playRecipe(t, 'v7'));
+
+const TREASURE_PLAN = {
+  version: 'placement-tresors/1',
+  graine: 'b1'.repeat(32),
+  catalogue: [
+    { type: 'ordinaire', id: 'statue-test', nom: 'statue', adjectif: 'ancien' },
+    { type: 'special', id: 'diamant-test', special: 'petit_diamant' },
+    { type: 'ordinaire', id: 'piece-0', nom: 'couronne', adjectif: 'adjectif-0' },
+    { type: 'ordinaire', id: 'piece-1', nom: 'couronne', adjectif: 'adjectif-1' },
+    { type: 'ordinaire', id: 'neutre-10', nom: 'anneau', adjectif: 'adjectif-10' },
+  ],
+};
+const NEUTRAL_TREASURES = /statue-test|diamant-test|neutre-10|Statue ancienne|Petit diamant|Anneau adjectif-10/;
+const A_TREASURE = /piece-1|Couronne adjectif-1/;
+const B_TREASURE = /piece-0|Couronne adjectif-0/;
+
+function worldTreasures(page) {
+  return page.locator('section[aria-labelledby="tresors-publies"]');
+}
+
+async function treasureReportFiche(role, path) {
+  await go(role, path);
+  const content = await role.page.content();
+  assert.doesNotMatch(content, NEUTRAL_TREASURES);
+  assert.equal(await role.page.getByRole('button', { name: 'Envoyer mes ordres' }).count(), 0);
+  return content;
+}
+
+test('Chromium, plan de trésors : gel, lancement et reprise des inventaires privés',
+  { timeout: 120_000 }, async t => {
+    const planFolder = await mkdtemp(join(tmpdir(), 'nebula-plan-chromium-'));
+    t.after(() => rm(planFolder, { recursive: true, force: true }));
+    const filename = 'catalogue-fictif-exclusivement-local.json';
+    const path = join(planFolder, filename);
+    const markers = [filename, path, TREASURE_PLAN.graine];
+    await writeFile(path, JSON.stringify(TREASURE_PLAN), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    const session = fixture(t, 'tresors', { path, markers });
+    const addresses = await session.addresses();
+    await unlink(path); // Le lanceur a lu le plan, aucune réouverture ne doit désormais réussir.
+    const local = await localPlayers(t, addresses, markers);
+    const [a, b, admin, referee] = local.players;
+
+    await session.command('etat', 'OK etat tour=0');
+    await session.command('lancer', 'REFUS lancer preparation_non_gelee');
+    for (const role of local.players) await go(role, '/plan-tresors', 404);
+    await enroll(a, AUBE, 'empereur');
+    await enroll(b, BRAISE, 'antiquaire');
+    assert.equal(await prepare(admin, referee), '10');
+    await go(a, '/rapport', 404);
+    await go(referee, '/lancer', 404);
+    await session.command('lancer', 'OK lancer tour=1');
+    await session.command('lancer', 'REFUS lancer partie_deja_initialisee');
+
+    const homeA = '/rapport?tour=0&monde=10';
+    const homeB = '/rapport?tour=0&monde=9';
+    const reportA = await treasureReportFiche(a, homeA);
+    const reportB = await treasureReportFiche(b, homeB);
+    assert.doesNotMatch(reportA, B_TREASURE);
+    assert.doesNotMatch(reportB, A_TREASURE);
+    const aStock = worldTreasures(a.page);
+    const bStock = worldTreasures(b.page);
+    assert.equal(await aStock.locator('h4 + ul > li').count(), 1);
+    assert.match(await aStock.locator('h4 + ul > li').innerText(), /^Couronne adjectif-1\b/);
+    assert.match(await aStock.innerText(), /Aucun de vos trésors à bord/);
+    assert.match(await bStock.innerText(), /Aucun de vos trésors au sol/);
+    const onBoard = bStock.getByRole('heading', { name: 'Flotte 9-1', exact: true }).locator('xpath=following-sibling::ul[1]/li');
+    assert.equal(await onBoard.count(), 1);
+    assert.match(await onBoard.innerText(), /^Couronne adjectif-0\b/);
+
+    // La pièce neutre « anneau » est au monde 5, voisin affiché et accessible à B.
+    await treasureReportFiche(b, '/rapport?tour=0&monde=5');
+    assert.equal(await b.page.locator('#fiche h2').textContent(), 'Monde 5');
+    assert.equal(await worldTreasures(b.page).locator('li').count(), 0);
+
+    await go(b, homeB);
+    await onBoard.getByRole('link', { name: 'Décharger sur le monde' }).click();
+    assert.equal(new URL(b.page.url()).searchParams.get('tresor'), 'piece-0');
+    const unload = b.page.locator('form.order-form')
+      .filter({ has: b.page.locator('input[name="action"][value="decharger_tresor"]') })
+      .filter({ has: b.page.locator('input[name="sujet"][value="piece-0"]') });
+    assert.match(await unload.innerText(), /Couronne adjectif-0 · depuis la flotte 9-1/);
+    assert.equal(await b.page.getByRole('button', { name: 'Envoyer mes ordres' }).count(), 0);
+    await submit(b.page, unload.getByRole('button', { name: 'Ajouter au brouillon' }));
+    const draftRows = b.page.locator('section[aria-labelledby="brouillon"] .order-row');
+    assert.equal(await draftRows.count(), 1);
+    const draft = await draftRows.innerText();
+    assert.match(draft, /Décharger Couronne adjectif-0 sur le monde 9/);
+    await go(b, '/depot');
+    assert.match(await b.page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
+    await session.command('reprendre', 'OK reprendre tour=1');
+    assert.equal(await treasureReportFiche(a, homeA), reportA);
+    assert.equal(await treasureReportFiche(b, homeB), reportB);
+    await go(a, '/ordres');
+    assert.equal(await a.page.locator('.order-row').count(), 0);
+    await go(b, '/ordres');
+    const recoveredOrders = await b.page.content();
+    assert.doesNotMatch(recoveredOrders, NEUTRAL_TREASURES);
+    assert.doesNotMatch(recoveredOrders, A_TREASURE);
+    assert.equal(await draftRows.innerText(), draft);
+    assert.equal(await b.page.getByRole('button', { name: 'Envoyer mes ordres' }).count(), 1);
+
+    await playTurn(session, a, b, admin, referee, 1, false, true);
+    assert.doesNotMatch(await treasureReportFiche(a, '/rapport?tour=1&monde=10'), B_TREASURE);
+    await treasureReportFiche(b, '/rapport?tour=1&monde=9');
+    assert.equal(await bStock.locator('h4 + ul > li').count(), 1);
+    assert.match(await bStock.locator('h4 + ul > li').innerText(), /^Couronne adjectif-0\b/);
+    assert.match(await bStock.innerText(), /Aucun de vos trésors à bord/);
+    await treasureReportFiche(b, homeB);
+    assert.match(await onBoard.innerText(), /^Couronne adjectif-0\b/);
+    assert.equal(await bStock.getByRole('link', { name: /Décharger|Charger/ }).count(), 0);
+    local.assertPrivateNetwork();
+    await session.stop();
+  });
