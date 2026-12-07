@@ -1,0 +1,83 @@
+"""Retraits et livraisons ordinaires des vaisseaux au poids 11 (R02 V.4)."""
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass, replace
+from typing import Mapping, Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .coloniser import Action, Fleet, Order, World
+
+
+class TransferOutsideSlice(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class VesselTransfer:
+    source_world: bool
+    source_ship: str
+    destination_world: bool
+    destination_ship: str
+
+    @property
+    def event(self) -> str:
+        old = self.source_ship
+        new = self.destination_ship
+        return f"transfert_{old}" if old == new else f"transfert_{old}_{new}"
+
+
+@dataclass(frozen=True)
+class TransferAttempt:
+    order: "Order"
+    destination: str
+    reason: Optional[str] = None
+
+
+def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Action", VesselTransfer],
+                          worlds: dict[str, "World"], fleets: dict[str, "Fleet"]):
+    """Seuls les stocks du début du poids 11 peuvent être réservés.
+
+    Les types, l'orbite et l'existence des deux extrémités sont déjà contrôlés.
+    La possession du monde source, elle, peut avoir changé au poids 5.
+    """
+    original = {True: worlds, False: fleets}
+    withdrawals, deliveries = defaultdict(Counter), defaultdict(Counter)
+    attempts = []
+    for order in orders:
+        rule = catalogue.get(order.action)
+        if rule is None:
+            continue
+        source = original[rule.source_world][order.subject]
+        orbit = source.id if rule.source_world else source.world
+        target = orbit if rule.destination_world else order.target
+
+        if source.owner != order.player:
+            attempts.append(TransferAttempt(order, target, "possession_requise"))
+            continue
+        if getattr(source, rule.source_ship) < order.amount:
+            attempts.append(TransferAttempt(order, target, f"{rule.source_ship}_insuffisants"))
+            continue
+        if rule.destination_world and worlds[target].owner is None:
+            raise TransferOutsideSlice("protection_de_monde_neutre_hors_tranche")
+
+        withdrawals[(rule.source_world, source.id)][rule.source_ship] += order.amount
+        deliveries[(rule.destination_world, target)][rule.destination_ship] += order.amount
+        attempts.append(TransferAttempt(order, target))
+
+    # Le registre réel n'est pas modifié, même si une autre source est hors tranche.
+    after = {True: dict(worlds), False: dict(fleets)}
+    for (is_world, ident), quantities in sorted(withdrawals.items()):
+        source = after[is_world][ident]
+        remainder = {ship: getattr(source, ship) - amount for ship, amount in quantities.items()}
+        if min(remainder.values()) < 0:
+            raise TransferOutsideSlice("conflit_de_ressource_transfert" if is_world
+                                       else "conflit_de_ressource_transfert_flotte")
+        if not is_world and source.cargo_mp > remainder.get("vc", source.vc) + remainder.get("vt", source.vt):
+            raise TransferOutsideSlice("cargaison_transfert_hors_tranche")
+        after[is_world][ident] = replace(source, **remainder)
+    for (is_world, ident), quantities in sorted(deliveries.items()):
+        destination = after[is_world][ident]
+        after[is_world][ident] = replace(destination, **{
+            ship: getattr(destination, ship) + amount for ship, amount in quantities.items()
+        })
+    return after[True], after[False], tuple(attempts)

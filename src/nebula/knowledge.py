@@ -8,9 +8,9 @@ from ._logistics_turn import repeated_logistics
 from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS,
-    WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
+    VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
     action_supported, construction_supported, exclusive_conflicts, order_shape,
-    probe_cargo_supported, probe_supported, profile_supported, transfer_supported,
+    probe_cargo_supported, probe_supported, profile_supported, transfer_supported, world_transfers_supported,
 )
 
 
@@ -164,7 +164,7 @@ def validate(
         fleet = fleets.get(order.target)
         return fleet is not None and fleet.world == world.id
 
-    planned_fleet_builds, planned_vp = Counter(), Counter()
+    planned_fleet_builds, planned_protection = Counter(), Counter()
     probes = defaultdict(list)
 
     def can_probe(order):
@@ -178,8 +178,8 @@ def validate(
                 continue
             if order.action in FLEET_BUILD_TYPES:
                 planned_fleet_builds[order.target, FLEET_BUILD_TYPES[order.action]] += order.amount
-            elif order.action is Action.BUILD_VP:
-                planned_vp[order.subject] += order.amount
+            else:
+                planned_protection[order.subject, WORLD_BUILD_TYPES[order.action]] += order.amount
     ordered = sorted(orders, key=lambda order: order.id)
     if probe_supported(profile):
         for order in ordered:
@@ -189,15 +189,53 @@ def validate(
     neighbours = {f.id: f.world for f in foreign_fleets if f.owner not in (None, view.player)}
     locations = {**neighbours, **{key: fleet.world for key, fleet in fleets.items()}}
     fleet_claims = defaultdict(list)
+    world_claims = defaultdict(list)
     known_receipts = Counter()
     known_withdrawals = Counter()
+    extended_transfers = world_transfers_supported(profile)
+    invalid_transfers = set()
 
     def can_transfer(order):
         donor = fleets.get(order.subject)
         return (donor is not None and order.target != donor.id
                 and locations.get(order.target) == donor.world)
 
-    if transfer_supported(profile):
+    if extended_transfers:
+        # Lire les émigrations connues avant de classer une source de poids 11.
+        for order in ordered:
+            if order.action is not Action.EMIGRATE:
+                continue
+            origin, target = worlds.get(order.subject), worlds.get(order.target)
+            if (owned_details(origin) is not None and order.target in origin.links
+                    and not isinstance(target, BlackHoleIntel)
+                    and (target is None or target.seen_turn != view.turn or not target.details
+                         or target.details.owner is None)):
+                potential_captures.add(order.target)
+        for order in ordered:
+            rule = VESSEL_TRANSFERS.get(order.action)
+            if rule is None:
+                continue
+            if rule.source_world:
+                world = worlds.get(order.subject)
+                orbit = order.subject if world is not None and not isinstance(world, BlackHoleIntel) and (
+                    owned_details(world) is not None or order.subject in potential_captures
+                ) else None
+            else:
+                fleet = fleets.get(order.subject)
+                orbit = fleet.world if fleet is not None else None
+            if (orbit is None or isinstance(worlds.get(orbit), BlackHoleIntel)
+                    or not rule.destination_world and (locations.get(order.target) != orbit
+                        or not rule.source_world and order.target == order.subject)):
+                invalid_transfers.add(order.id)
+                continue
+            if rule.source_world:
+                world_claims[order.subject, rule.source_ship].append(order)
+            else:
+                fleet_claims[order.subject, rule.source_ship].append(order)
+                known_withdrawals[order.subject] += order.amount
+            if not rule.destination_world and order.target in fleets:
+                known_receipts[order.target] += order.amount
+    elif transfer_supported(profile):
         for order in ordered:
             if order.action in FLEET_TRANSFER_TYPES and can_transfer(order):
                 fleet_claims[(order.subject, FLEET_TRANSFER_TYPES[order.action])].append(order)
@@ -215,6 +253,13 @@ def validate(
     def available_ships(fleet):
         return (ships_after_construction(fleet)
                 - known_withdrawals[fleet.id] + known_receipts[fleet.id])
+
+    def potential_external_receipt(fleet):
+        if transfer_supported(profile) and fleet.world in neighbours.values():
+            return True
+        orbit = worlds.get(fleet.world)
+        return bool(extended_transfers and orbit and orbit.seen_turn == view.turn and orbit.details
+                    and orbit.details.owner not in (None, view.player))
 
     for o in ordered:
         if not action_supported(profile, o.action):
@@ -237,6 +282,9 @@ def validate(
                 target = worlds.get(o.target)
                 if not target or target.seen_turn != view.turn or not target.details or target.details.owner is None:
                     potential_captures.add(o.target)
+        elif extended_transfers and o.action in VESSEL_TRANSFERS:
+            if o.id in invalid_transfers:
+                diagnostics.append(Diagnostic("erreur", "transfert_vaisseaux_ou_orbite_non_autorise", (o.id,)))
         elif o.action == Action.VP_TO_VI:
             transfers[o.subject].append(o)
         elif o.action in FLEET_TRANSFER_TYPES:
@@ -267,7 +315,7 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", denied, (o.id,)))
                 continue
             if available_ships(fleet) <= 0:
-                possible_receipt = transfer_supported(profile) and fleet.world in neighbours.values()
+                possible_receipt = potential_external_receipt(fleet)
                 diagnostics.append(Diagnostic(
                     "condition" if possible_receipt else "erreur",
                     "flotte_non_vide_apres_transferts" if possible_receipt else denied,
@@ -316,6 +364,13 @@ def validate(
         capacity = ships_after_construction(fleet) - known_withdrawals[ident]
         if ident not in insufficient and fleet.cargo_mp - known_unloads[ident] > capacity:
             diagnostics.append(Diagnostic("erreur", "cargaison_transfert_hors_tranche", tuple(sorted(ids))))
+    for (ident, ship), claims in sorted(world_claims.items()):
+        details = owned_details(worlds.get(ident))
+        ids = tuple(o.id for o in claims)
+        if details is None:
+            diagnostics.append(Diagnostic("condition", "possession_et_vaisseaux_a_verifier", ids))
+        elif sum(o.amount for o in claims) > getattr(details, ship) + planned_protection[ident, ship]:
+            diagnostics.append(Diagnostic("erreur", f"{ship}_connus_insuffisants", ids))
     for ident, claims in sorted(expenses.items()):
         w = owned_details(worlds[ident])
         if sum(o.amount for o in claims) > min(w.industries, w.population, w.mp):
@@ -324,7 +379,7 @@ def validate(
         details = owned_details(worlds.get(ident))
         ids = tuple(o.id for o in claims)
         if details is not None:
-            if sum(o.amount for o in claims) > details.vp + planned_vp[ident]:
+            if sum(o.amount for o in claims) > details.vp + planned_protection[ident, "vp"]:
                 diagnostics.append(Diagnostic("erreur", "vp_connus_insuffisants", ids))
         elif ident in potential_captures:
             diagnostics.append(Diagnostic("condition", "possession_et_vp_a_verifier", ids))
@@ -358,6 +413,9 @@ def preview(
         Action.FIRE: ("flottes_en_orbite_au_poids_14", "aucun_degats_anticipe"),
         Action.CONDITIONAL_FIRE: ("flottes_en_orbite_au_poids_14", "agression_directe_requise"),
     }
+    if world_transfers_supported(profile):
+        conditions.update({a: ("possession_orbite_et_stock_au_poids_11", "aucun_retransfert")
+                           for a in VESSEL_TRANSFERS})
     def effect(order):
         fields = (order.id, order.action, order.subject, order.target, order.amount, conditions[order.action])
         return RoutePreviewEffect(*fields, order.path) if isinstance(order, RouteOrder) else PreviewEffect(*fields)
