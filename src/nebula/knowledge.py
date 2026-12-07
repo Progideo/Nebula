@@ -23,7 +23,7 @@ from .coloniser import (
     plunder_conflicts, plunder_declaration_conflicts, plunder_declarations_supported, population_supported,
     probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
     published_names_supported, radar_supported, research_supported,
-    transfer_supported, world_plunder_supported, world_transfers_supported,
+    transfer_supported, world_gift_conflicts, world_gift_supported, world_plunder_supported, world_transfers_supported,
 )
 from .population import MAX_ARRIVAL_EXCESS
 from .published_names import PublishedNames
@@ -248,6 +248,9 @@ def validate(
     if world_plunder_supported(profile):
         diagnostics.extend(Diagnostic("erreur", "pillages_multiples_meme_monde", ids)
                            for ids in plunder_conflicts(orders))
+    if world_gift_supported(profile):
+        diagnostics.extend(Diagnostic("erreur", "cadeaux_monde_multiples", ids)
+                           for ids in world_gift_conflicts(orders))
     if plunder_declarations_supported(profile):
         diagnostics.extend(Diagnostic("erreur", "declarations_contradictoires", ids)
                            for ids in plunder_declaration_conflicts(orders))
@@ -423,6 +426,9 @@ def validate(
         elif o.action is Action.GIFT_FLEET:
             if o.subject not in fleets or type(o.target) is not str or not o.target.strip() or o.amount is not None:
                 diagnostics.append(Diagnostic("erreur", "ordre_de_cadeau_invalide", (o.id,)))
+        elif o.action is Action.GIFT_WORLD:
+            if o.subject not in worlds or isinstance(worlds[o.subject], BlackHoleIntel):
+                diagnostics.append(Diagnostic("erreur", "monde_a_offrir_indisponible", (o.id,)))
         elif o.action is Action.SUPPRESS_AMBUSH:
             if owned_details(worlds.get(o.subject)) is None:
                 diagnostics.append(Diagnostic("erreur", "annulation_embuscade_monde_non_possede", (o.id,)))
@@ -678,6 +684,7 @@ def preview(
         Action.DECLARE_PLUNDERER: ("nom_publie_requis",),
         Action.REVOKE_PLUNDERER: ("nom_publie_requis",),
         Action.GIFT_FLEET: ("nom_publie_requis", "possession_au_poids_17"),
+        Action.GIFT_WORLD: ("nom_publie_requis", "possession_monde_au_poids_17"),
         Action.SET_PEACE: ("posture_au_poids_1", "aucune_capture_garantie"),
         Action.SET_WAR: ("posture_au_poids_1", "aucune_capture_garantie"),
         Action.SUPPRESS_AMBUSH: ("possession_au_poids_1", "annulation_embuscade_a_verifier"),

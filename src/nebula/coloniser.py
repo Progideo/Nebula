@@ -76,6 +76,7 @@ class Action(str, Enum):
     NAME_WORLD = "nommer_monde"
     PLUNDER_WORLD = "piller_monde"
     GIFT_FLEET = "offrir_flotte"
+    GIFT_WORLD = "offrir_monde"
 
 
 @dataclass(frozen=True)
@@ -133,6 +134,7 @@ CATALOGUE = MappingProxyType({
     Action.NAME_WORLD: Rule("16", 'M_m = "Nom"', supported=False),
     Action.PLUNDER_WORLD: Rule("16", "M_m P", supported=False),
     Action.GIFT_FLEET: Rule("17", "F_f C : j", exclusive=True, supported=False),
+    Action.GIFT_WORLD: Rule("17", "M_m C : j", supported=False),
 })
 
 
@@ -230,10 +232,15 @@ FLEET_GIFT_PROFILE = Profile(slice="cadeaux-flottes/1")
 PLUNDER_DECLARATIONS_PROFILE = Profile(slice="declarations-pilleurs/1")
 CARGO_OWNERSHIP_PROFILE = Profile(slice="cargaison-changement-proprietaire/1")
 CONTESTED_PLUNDER_PROFILE = Profile(slice="pillages-concurrents/1")
+WORLD_GIFT_PROFILE = Profile(slice="cadeaux-mondes/1")
+
+
+def world_gift_supported(profile: Profile) -> bool:
+    return profile == WORLD_GIFT_PROFILE
 
 
 def contested_plunder_supported(profile: Profile) -> bool:
-    return profile == CONTESTED_PLUNDER_PROFILE
+    return profile == CONTESTED_PLUNDER_PROFILE or world_gift_supported(profile)
 
 
 def cargo_ownership_supported(profile: Profile) -> bool:
@@ -431,6 +438,8 @@ def action_supported(profile: Profile, action: Action) -> bool:
         return plunder_declarations_supported(profile)
     if action is Action.GIFT_FLEET:
         return fleet_gift_supported(profile)
+    if action is Action.GIFT_WORLD:
+        return world_gift_supported(profile)
     if action is Action.PLUNDER_WORLD:
         return world_plunder_supported(profile)
     if action in (Action.CONVERT_VI_TO_VT_ON_FLEET, Action.CONVERT_VP_TO_VT_ON_FLEET):
@@ -771,6 +780,8 @@ def order_shape(order: Order) -> bool:
         return False
     if order.action in PLUNDER_DECLARATIONS:
         return order.subject == order.player and _label(order.target) and order.amount is None
+    if order.action is Action.GIFT_WORLD:
+        return _label(order.target) and order.amount is None
     if order.action in POSTURES or order.action in (Action.FIRE_PROTECTIONS, Action.SUPPRESS_AMBUSH,
                                                     Action.PLUNDER_WORLD):
         return order.target is None and order.amount is None
@@ -813,6 +824,14 @@ def plunder_declaration_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str,
             per_target[order.player, order.target][order.action].append(order.id)
     return tuple(sorted(tuple(sorted(ident for group in actions.values() for ident in group))
                         for actions in per_target.values() if len(actions) > 1))
+
+
+def world_gift_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...], ...]:
+    by_actor_world = defaultdict(list)
+    for order in orders:
+        if order.action is Action.GIFT_WORLD:
+            by_actor_world[order.player, order.subject].append(order.id)
+    return tuple(sorted(tuple(sorted(ids)) for ids in by_actor_world.values() if len(ids) > 1))
 
 
 def exclusive_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...], ...]:
@@ -1003,6 +1022,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     conflicts = plunder_conflicts(orders)
     if conflicts:
         raise InvalidTurn("pillages_multiples_meme_monde", conflicts)
+    conflicts = world_gift_conflicts(orders)
+    if conflicts:
+        raise InvalidTurn("cadeaux_monde_multiples", conflicts)
     production = Counter()
     emigration = Counter()
     emigration_targets = {(o.player, o.target) for o in orders if o.action is Action.EMIGRATE}
@@ -1017,6 +1039,8 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             if not _label(o.target) or o.amount is not None:
                 raise InvalidTurn("ordre_de_cadeau_invalide")
             continue  # La propriété qui fait foi est celle du poids 17.
+        if o.action is Action.GIFT_WORLD:
+            continue  # Le monde doit appartenir à l'auteur au poids 17.
         if o.action is Action.NAME_WORLD:
             if o.subject not in worlds:
                 raise InvalidTurn("monde_a_nommer_indisponible")
@@ -1840,9 +1864,16 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     if piracy_supported(state.profile):
         _apply_piracy(worlds, fleets, players, events, lose_excess=cargo_ownership_supported(state.profile))
         frame("piratage")
+    gifted_worlds = frozenset()
     if fleet_gift_supported(state.profile):
         from .fleet_gifts import resolve_fleet_gifts_v1, resolve_fleet_gifts_v2
 
+        if world_gift_supported(state.profile):
+            from .world_gifts import apply_world_gifts
+
+            gifted_worlds = apply_world_gifts(
+                batch, worlds, players, events, outcome,
+            )
         resolve_gifts = resolve_fleet_gifts_v2 if cargo_ownership_supported(state.profile) else resolve_fleet_gifts_v1
         gifts = resolve_gifts(batch, tuple(fleets.values()), tuple(players.values()), batch.name_binding.reports)
         fleets.update((f.id, f) for f in gifts.fleets)
@@ -1874,7 +1905,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 migrants = expenses[w.id] + sum(incoming.get(w.id, {}).values())
             # D17 : le pillage bloque l'extraction, pas le palier d'ancienneté.
             available = 0 if unproductive_mine else max(0, workforce - workers)
-            mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, available)
+            mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, available,
+                                        gifted=w.id in gifted_worlds)
             if mine.capacity > w.mining_capacity:
                 events.append(Event("mise_au_point", "augmentation_capacite_miniere", w.id, w.owner,
                                     amount=mine.capacity - w.mining_capacity))

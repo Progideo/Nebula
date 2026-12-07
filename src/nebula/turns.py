@@ -290,7 +290,8 @@ class GameTurns:
                 review = validate(published.knowledge, turn.initial.profile, orders)
             if review.accepted:
                 undisclosed_targets = tuple(sorted(o.id for o in orders
-                                                   if (o.action is Action.GIFT_FLEET or o.action in PLUNDER_DECLARATIONS)
+                                                   if (o.action in (Action.GIFT_FLEET, Action.GIFT_WORLD)
+                                                       or o.action in PLUNDER_DECLARATIONS)
                                                    and (published.known_names is None or not
                                                         published.known_names.permits_reference(
                                                             o.target, game=turn.initial.game,

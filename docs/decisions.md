@@ -257,6 +257,22 @@ les préconditions et la phase, mais ne fixent pas de priorité.
 [Le profil et sa recette](pillages-concurrents.md) distinguent cette
 nouvelle convention du comportement historique attesté.
 
+## NBL-D21 — Un cadeau de monde par tour (acceptée le 7 décembre 2026)
+
+Un monde ordinaire ne peut être donné qu'une fois par tour. Les droits
+de donner sont lus au début du poids 17, après capture, nommage, pillage
+et piratage. Si A possède le monde et le donne à B, le don de B à C
+ne prend pas effet ce tour, quel que soit l'ordre des lignes ou leurs
+identifiants. B doit refaire sa demande au tour suivant et passer les
+conditions ordinaires. Aucun ordre n'est reporté automatiquement.
+Plusieurs offres du même monde par le même auteur restent rejetées
+au dépôt.
+
+R02 § VII.3.6, p. 43–44, et § VIII.1, p. 47, définissent le don et sa
+phase, sans déterminer une chaîne de plusieurs dons du même monde.
+[T10f](cadeaux-mondes.md) applique D21 sans déduire davantage de droits
+de la cession.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
