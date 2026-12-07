@@ -74,6 +74,8 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(headers["Location"], "/pilote%20prive/preparation")
         admin_page = request(self.app)[2]
         self.assertIn("Vérifier la carte", admin_page)
+        self.assertIn("Voir les ressources de départ", admin_page)
+        self.assertNotIn("Comparer les couronnes", admin_page)
         self.assertNotIn("Valider les affectations", admin_page)
         checks = form(admin_page, "verifier")
         self.assertTrue(request(self.app, "POST", fields=checks)[0].startswith("303"))
@@ -82,6 +84,8 @@ class PreparationTests(unittest.TestCase):
         self.assertNotIn("Geler la configuration", ref_page)
         self.assertNotIn("Recréer la carte", ref_page)
         self.assertIn("Aster", ref_page)
+        self.assertIn("Comparer les couronnes C1 à C4", ref_page)
+        self.assertIn("Comparer les couronnes C1 à C4", request(self.app)[2])
         for account in (A, B, ADMIN, REFEREE):
             self.assertNotIn(account, ref_page)
 
@@ -91,6 +95,7 @@ class PreparationTests(unittest.TestCase):
         self.setup.retouch(ADMIN, first, second, add=True, expected_revision=view.revision)
         current = self.setup.read(REFEREE)
         self.assertFalse(current.checked)
+        self.assertEqual(current.crowns, ())
         self.setup.verify(ADMIN, expected_revision=current.revision)
         after = self.setup.read(REFEREE)
         self.assertEqual(after.problem, "departs_trop_proches")
@@ -128,6 +133,13 @@ class PreparationTests(unittest.TestCase):
         self.assertIsNone(reopened.read(ADMIN).final_turn)
         self.assertEqual(reopened.frozen_dossier(REFEREE).final_turn, 13)
         self.assertEqual(reopened.read(REFEREE).final_turn, 13)
+        self.assertEqual(ready.crowns, reopened.frozen_dossier(REFEREE).crowns())
+        self.assertEqual(ready.crowns, reopened.read(ADMIN).crowns)
+        self.assertTrue(all([c.jumps for c in values] == [1, 2, 3, 4]
+                            for _, values in ready.crowns))
+        self.assertTrue(all(c.worlds == 1 and c.industries == c.mining_capacity == 0
+                            for _, values in ready.crowns for c in values))
+        self.assertNotIn("aucun tour ouvert", request(self.app, account=REFEREE)[2])
         for outsider in (A, ADMIN):
             with self.assertRaises(PlayerAccessDenied):
                 reopened.frozen_dossier(outsider)

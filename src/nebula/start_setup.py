@@ -1,6 +1,7 @@
 """Dossier privé de préparation du tour zéro, sans publication ni lancement."""
 
 from dataclasses import dataclass
+from typing import Mapping
 from unicodedata import normalize
 
 from .coloniser import Fleet, Player, World
@@ -67,6 +68,22 @@ class Crown:
     mining_capacity: int
 
 
+def summarize_crowns(
+    galaxy: DraftGalaxy, resources: Mapping[str, tuple[int, int]],
+) -> tuple[tuple[str, tuple[Crown, ...]], ...]:
+    """Distances de déplacement ordinaire et dotations, sans identité ni seuil."""
+    summaries = []
+    for origin in galaxy.starts:
+        paths = distances(galaxy, origin)
+        groups = []
+        for radius in range(1, 5):
+            members = tuple(dots for world, dots in resources.items() if paths.get(world) == radius)
+            groups.append(Crown(radius, len(members), sum(value[0] for value in members),
+                                sum(value[1] for value in members)))
+        summaries.append((origin, tuple(groups)))
+    return tuple(summaries)
+
+
 @dataclass(frozen=True)
 class StartDossier:
     """À conserver côté arbitre. Seule report(compte) sert un document joueur."""
@@ -92,16 +109,8 @@ class StartDossier:
 
     def crowns(self) -> tuple[tuple[str, tuple[Crown, ...]], ...]:
         """Couronnes privées C1–C4. Indicateurs descriptifs, sans seuil inventé."""
-        summaries = []
-        for origin in self.galaxy.starts:
-            paths = distances(self.galaxy, origin)
-            groups = []
-            for radius in range(1, 5):
-                members = tuple(w for w in self.worlds if paths.get(w.id) == radius)
-                groups.append(Crown(radius, len(members), sum(w.industries for w in members),
-                                    sum(w.mining_capacity for w in members)))
-            summaries.append((origin, tuple(groups)))
-        return tuple(summaries)
+        resources = {world.id: (world.industries, world.mining_capacity) for world in self.worlds}
+        return summarize_crowns(self.galaxy, resources)
 
 
 def _canonical_name(value):

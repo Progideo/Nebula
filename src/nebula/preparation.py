@@ -9,7 +9,10 @@ from typing import Optional
 from .enrollment import DurableEnrollment, EnrollmentStorageError, _key, _label
 from .galaxy import DraftGalaxy, GalaxyError, GalaxySpec, MapWorld, generate_galaxy, validate_galaxy
 from .publication import PlayerAccessDenied
-from .start_setup import ChosenEntry, EntryChoice, Resources, StartDossier, StartSettings, _settings, freeze_start
+from .start_setup import (
+    ChosenEntry, Crown, EntryChoice, Resources, StartDossier, StartSettings, _settings,
+    freeze_start, summarize_crowns,
+)
 from .turns import Mode, Role
 
 
@@ -44,6 +47,9 @@ class PreparationView:
     selections: tuple[StartingSelection, ...]
     sealed: bool
     final_turn: Optional[int]
+    home_resources: Resources
+    other_resources: Resources
+    crowns: tuple[tuple[str, tuple[Crown, ...]], ...]
 
 
 @dataclass(frozen=True)
@@ -245,11 +251,19 @@ class DurablePreparation:
             choices = tuple(item.choices for _, item in snapshot.entries) if role is Role.REFEREE else ()
             valid = bool(ref and state.validation and ref == state.validation.enrollment_ref)
             checked = state.control == "valide"
+            crowns = ()
+            if checked and state.draft is not None:
+                starts = set(state.draft.starts)
+                resources = {world.id: state.settings.home if world.id in starts else state.settings.other
+                             for world in state.draft.worlds if not world.black_hole}
+                crowns = summarize_crowns(state.draft, {name: (r.industries, r.mining)
+                                                        for name, r in resources.items()})
             return PreparationView(state.settings.game, state.settings.rules, state.settings.mode, role, state.revision,
                                    state.draft, checked, None if checked else state.control, len(snapshot.entries),
                                    choices, ref, valid, state.validation.selections if valid else (),
                                    state.final_turn is not None,
-                                   state.final_turn if role is Role.REFEREE else None)
+                                   state.final_turn if role is Role.REFEREE else None,
+                                   state.settings.home, state.settings.other, crowns)
 
     def generate(self, actor: str, spec: GalaxySpec, seed: int, *, expected_revision: int) -> None:
         with self._enrollment._transaction(write=True) as db:

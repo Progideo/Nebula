@@ -26,6 +26,30 @@ def _select(name, label, choices):
     ) + '</select></label>'
 
 
+def _resources(view):
+    def row(name, resources):
+        return (f'<tr><th scope="row">{name}</th><td>{resources.population}/{resources.capacity}</td>'
+                f'<td>{resources.industries}</td><td>{resources.mp}</td><td>{resources.mining}</td>'
+                f'<td>{resources.vi}/{resources.vp}</td></tr>')
+
+    return ('<details><summary>Voir les ressources de départ</summary><div class="referee-table">'
+            '<table><thead><tr><th>Type</th><th>Population/plafond</th><th>Industries</th><th>MP</th>'
+            '<th>Capacité minière</th><th>VI/VP</th></tr></thead><tbody>'
+            f'{row("Départ", view.home_resources)}{row("Monde ordinaire", view.other_resources)}'
+            '</tbody></table></div></details>')
+
+
+def _crowns(view):
+    if not view.crowns:
+        return ""
+    rows = "".join(f'<tr><th scope="row">{escape(name)} · C{value.jumps}</th>'
+                   f'<td>{value.worlds}</td><td>{value.industries}</td><td>{value.mining_capacity}</td></tr>'
+                   for name, sequence in view.crowns for value in sequence)
+    return ('<details><summary>Comparer les couronnes C1 à C4</summary><p>Sans téléportation.</p>'
+            '<div class="referee-table"><table><thead><tr><th>Départ et distance</th><th>Mondes</th>'
+            f'<th>Industries</th><th>Capacité minière</th></tr></thead><tbody>{rows}</tbody></table></div></details>')
+
+
 def preparation_html(view, route, ticket, error=None):
     def form(operation, foreground, content=""):
         fields = {"operation": operation, "revision": str(view.revision), "jeton": ticket(operation)}
@@ -102,11 +126,12 @@ def preparation_html(view, route, ticket, error=None):
                    '<table><thead><tr><th>Monde</th><th>Type</th><th>Liaisons</th></tr></thead>'
                    f'<tbody>{rows}</tbody></table></div></details>')
     alert = f'<p class="blocking" role="alert">{escape(error)}</p>' if error else ""
-    status = "Configuration gelée · aucun tour ouvert" if view.sealed else "Brouillon de configuration · aucun tour ouvert"
+    status = "Configuration gelée" if view.sealed else "Brouillon de configuration"
     return shell("Préparation", '<header><strong>Nebula</strong><span>Parcours de partie</span></header>'
                  '<main class="enrollment"><section><h1>Préparer la partie</h1>'
                  f'<p>{status}</p><p>Règles {escape(view.rules)} · {_MODES[view.mode]} · La Chose désactivée</p>'
                  f'<p>{map_status} · {view.registered} inscriptions enregistrées</p>{alert}'
-                 f'<h2>Contrôles de carte</h2><p>{controls}</p>{listing}{assignments}{work}</section>'
+                 f'<h2>Contrôles de carte</h2><p>{controls}</p>{listing}{_resources(view)}{_crowns(view)}'
+                 f'{assignments}{work}</section>'
                  '<aside><h2>Geler ne lance pas la partie</h2>'
                  '<p>Aucun rapport n’est publié depuis cet écran.</p></aside></main>')
