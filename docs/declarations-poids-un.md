@@ -16,7 +16,7 @@ Sources réellement consultées : [PDF du 14 septembre 2002](https://nebula.ludi
 
 Les droits sont immédiats au poids 1, mais ne se déduisent ni en sens inverse ni par transitivité. Répéter un ordre compatible ne crée pas un second effet. Des ordres admissibles opposés portant sur le même droit, le même déclarant et la même cible suspendent entièrement cette résolution. R02 ne fixe pas de priorité entre de tels ordres, et la tranche n’en invente pas. Les ordres inadmissibles ne participent pas à ce contrôle, pour ne rien révéler sur les cibles non autorisées.
 
-Cette primitive ne donne pas encore effet aux nouvelles déclarations dans un tour jouable. Le code appelant devra conserver leur résultat dans l’état réel et fournir la rubrique officielle des noms lors du raccordement. La paix et la guerre des flottes, le Jihad, les embuscades et leurs effets restent hors lot.
+Les profils ci-dessous raccordent seulement les droits explicitement cités et conservent leur résultat dans l’état réel. Le code appelant fournit la rubrique officielle des noms. La paix et la guerre des flottes, le Jihad, les embuscades et leurs effets restent hors lot.
 
 ## T08b · Raccordement de PI et NPI
 
@@ -68,6 +68,46 @@ de déclaration n'est ajouté par cette tranche.
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_plunder_declarations_turn.py -v
+```
+
+## T12a · Déclarer et retirer le droit de charger des MP
+
+Le profil optatif `droits-chargement-mp/1` prolonge
+`flottes-neutres-armees/1`. Les ordres structurés `declarer_chargeur_mp`
+et `retirer_chargeur_mp` correspondent à `C : j` et `N : j`. Le sujet
+est l’auteur, la cible est le pseudonyme officiellement publié au tour
+précédent et l’ordre ne porte pas de quantité. La déclaration et son
+retrait agissent dès le poids 1. Comme pour PI/NPI, deux déclarations
+opposées sur le même droit ne sont pas départagées par la saisie.
+Déclarer la même personne chargeur et pilleur n’est pas contradictoire.
+
+Au poids 13, le propriétaire courant peut charger ses propres MP. Un
+autre joueur le peut uniquement si ce propriétaire l’a déclaré chargeur.
+Il doit utiliser une flotte propre en orbite. Le stock, la place selon le
+CAR du chargeur et les gardes de concurrence existantes s’appliquent aussi
+aux chargements autorisés. Un monde neutre ne confère aucun droit.
+
+Si B déclare A chargeur, avec 6 MP sur le monde de B et 3 places libres
+dans la flotte de A, charger 2 laisse 4 MP sur le monde et met 2 MP dans
+la flotte. Si B retire le droit au même tour, aucun transfert n’a lieu.
+Le droit peut s’exercer sur un monde que B prend par émigration au
+poids 5. Une déclaration dans l’autre sens ne donne pas cet accès.
+
+La [référence approuvée](reference-jeu-2002.md) reprend les §§ V.3,
+VII.3.2 et VIII.1 de R02 (p. 23–24, 42 et 46–47). Le [texte historique
+H99, § VII.3.2](https://nebula.ludimail.net/regles/RegleHTML/reghtm-VII.html)
+confirme le droit directionnel et son retrait, distincts de l’alliance.
+
+Le dépôt structuré peut proposer un chargement conditionnel sur un monde
+adverse observé. L’aperçu n’interroge pas le registre privé et ne prédit
+pas l’autorisation. Le gel, le point de reprise et le dossier de rejeu
+conservent les droits, sans les exporter dans les rapports. Seul l’auteur
+reçoit le résultat de sa déclaration. Les formulaires existants et les
+anciens profils sont inchangés. CP/NCP, DP/NDP et alliances restent hors
+tranche.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_mp_loading_rights_turn.py -v
 ```
 
 ```sh

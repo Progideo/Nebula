@@ -33,15 +33,18 @@ def repeated_logistics(orders: tuple["Order", ...]) -> tuple[tuple[str, ...], ..
 
 
 def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dict[str, "Fleet"],
-            players: dict[str, "Player"], *, loading: bool) -> tuple[MpTransfer, ...]:
+            players: dict[str, "Player"], *, loading: bool,
+            loading_grants: Optional[frozenset[tuple[str, str]]] = None) -> tuple[MpTransfer, ...]:
     """Stocks et capacité sont lus avant toute exécution de cette phase."""
     plans = []
     total_loads = Counter()
     for order in orders:
         fleet = fleets[order.subject]
         world = worlds[fleet.world]
-        if loading and world.owner != order.player:
-            plans.append(MpTransfer(order, world.id, 0, "possession_requise"))
+        if (loading and world.owner != order.player
+                and (loading_grants is None or (world.owner, order.player) not in loading_grants)):
+            refusal = "possession_requise" if loading_grants is None else "autorisation_chargement_mp_requise"
+            plans.append(MpTransfer(order, world.id, 0, refusal))
             continue
         if loading:
             free = fleet.vc + fleet.vt * players[order.player].car - fleet.cargo_mp

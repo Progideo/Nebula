@@ -1,4 +1,4 @@
-"""Poids 1 de R02, déclarations directionnelles non raccordées aux profils."""
+"""Poids 1 de R02, résolution des déclarations directionnelles."""
 
 from collections import defaultdict
 from dataclasses import dataclass, field, replace

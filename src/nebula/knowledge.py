@@ -13,14 +13,14 @@ from ._research_turn import dep_investment_limit, potential_dep
 from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
-    ALL_RESEARCH_ACTIONS, PLUNDER_DECLARATIONS, POSTURES, PROBE_EVENTS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
+    ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, PROBE_EVENTS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder,
     action_supported, armed_neutrals_supported, black_hole_traversal_supported, capture_supported, construction_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, order_shape,
     merchant_conversion_supported, merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
-    plunder_conflicts, plunder_declaration_conflicts, plunder_declarations_supported, population_supported,
+    declaration_conflicts, mp_loading_rights_supported, plunder_conflicts, plunder_declarations_supported, population_supported,
     probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
     published_names_supported, radar_supported, research_supported,
     transfer_supported, world_gift_conflicts, world_gift_supported, world_plunder_supported, world_transfers_supported,
@@ -253,7 +253,7 @@ def validate(
                            for ids in world_gift_conflicts(orders))
     if plunder_declarations_supported(profile):
         diagnostics.extend(Diagnostic("erreur", "declarations_contradictoires", ids)
-                           for ids in plunder_declaration_conflicts(orders))
+                           for ids in declaration_conflicts(tuple(o for o in orders if action_supported(profile, o.action))))
     worlds = {w.id: w for w in view.worlds}
     graph = {w.id: w.links for w in view.worlds} if any(o.action is Action.ROUTE for o in orders) else {}
     fleets = {f.id: f for f in view.own_fleets}
@@ -423,7 +423,7 @@ def validate(
     for o in ordered:
         if not action_supported(profile, o.action):
             diagnostics.append(Diagnostic("erreur", "ordre_hors_tranche", (o.id,)))
-        elif o.action in PLUNDER_DECLARATIONS:
+        elif o.action in DIRECTIONAL_DECLARATIONS:
             continue  # La liaison au nom officiel appartient au dépôt, pas à la carte.
         elif o.action in POSTURES:
             if o.subject not in fleets:
@@ -572,6 +572,9 @@ def validate(
         elif owned_details(origin) is None:
             if fleet.world in potential_captures:
                 diagnostics.append(Diagnostic("condition", "possession_a_verifier_au_poids_13", (o.id,)))
+            elif (mp_loading_rights_supported(profile) and fresh_details(origin) is not None
+                  and fresh_details(origin).owner is not None):
+                diagnostics.append(Diagnostic("condition", "autorisation_chargement_mp_a_verifier", (o.id,)))
             else:
                 diagnostics.append(Diagnostic("erreur", "possession_monde_de_charge_non_etablie", (o.id,)))
 
@@ -688,6 +691,8 @@ def preview(
     conditions = {
         Action.DECLARE_PLUNDERER: ("nom_publie_requis",),
         Action.REVOKE_PLUNDERER: ("nom_publie_requis",),
+        Action.GRANT_LOAD_MP: ("nom_publie_requis",),
+        Action.REVOKE_LOAD_MP: ("nom_publie_requis",),
         Action.GIFT_FLEET: ("nom_publie_requis", "possession_au_poids_17"),
         Action.GIFT_WORLD: ("nom_publie_requis", "possession_monde_au_poids_17"),
         Action.SET_PEACE: ("posture_au_poids_1", "aucune_capture_garantie"),
@@ -726,6 +731,8 @@ def preview(
     if plunder_declarations_supported(profile):
         conditions[Action.PLUNDER_WORLD] = ("possession_ou_autorisation_au_poids_16",
                                             "recuperation_apres_pillage_a_verifier")
+    if mp_loading_rights_supported(profile):
+        conditions[Action.LOAD_MP] = ("possession_ou_autorisation_au_poids_13", "stock_et_place_au_poids_13")
     if population_supported(profile):
         conditions[Action.EMIGRATE] += ("places_au_poids_5_a_verifier",)
     if black_hole_traversal_supported(profile):
