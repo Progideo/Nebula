@@ -61,7 +61,7 @@ Aucun profil de partie ni classement final n'est modifié.
 
 R02 § III.6, p. 11–13, distingue les deux critères recherchés et
 attribue une prime finale à une catégorie entière. La
-[FAQ R-U2](https://nebula.ludimail.net/FAQ.html) signale que le nombre
+[FAQ U-2](https://nebula.ludimail.net/FAQ.html) signale que le nombre
 de trésors par catégorie peut être inférieur selon la partie. La
 [décision D24](decisions.md#nbl-d24--collection-complète-selon-les-trésors-de-la-partie-acceptée-le-7-décembre-2026)
 fixe le dénominateur au catalogue privé des trésors ordinaires placés
