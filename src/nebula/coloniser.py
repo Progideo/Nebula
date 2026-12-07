@@ -234,10 +234,15 @@ CARGO_OWNERSHIP_PROFILE = Profile(slice="cargaison-changement-proprietaire/1")
 CONTESTED_PLUNDER_PROFILE = Profile(slice="pillages-concurrents/1")
 WORLD_GIFT_PROFILE = Profile(slice="cadeaux-mondes/1")
 NEUTRAL_MINES_PROFILE = Profile(slice="neutralisation-mines/1")
+NEUTRAL_PROTECTED_ENVELOPES_PROFILE = Profile(slice="enveloppes-protections-neutres/1")
+
+
+def neutral_protected_envelopes_supported(profile: Profile) -> bool:
+    return profile == NEUTRAL_PROTECTED_ENVELOPES_PROFILE
 
 
 def neutral_mines_supported(profile: Profile) -> bool:
-    return profile == NEUTRAL_MINES_PROFILE
+    return profile == NEUTRAL_MINES_PROFILE or neutral_protected_envelopes_supported(profile)
 
 
 def world_gift_supported(profile: Profile) -> bool:
@@ -1360,10 +1365,11 @@ def _remove_mine_possession(world):
 
 
 def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_envelopes=False,
-                   neutralize_mines=False):
+                   neutralize_mines=False, neutral_protected_envelopes=False):
     try:
         planned = plan_ordinary_capture(worlds, fleets, capture_mines=capture_mines,
-                                        complete_envelopes=complete_envelopes, neutralize_mines=neutralize_mines)
+                                        complete_envelopes=complete_envelopes, neutralize_mines=neutralize_mines,
+                                        neutral_protected_envelopes=neutral_protected_envelopes)
     except CaptureOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     captured = set()
@@ -1861,7 +1867,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # Étape automatique après la conversion du poids 15, avant le poids 16.
         captured.update(_apply_capture(worlds, fleets, events, capture_mines=mine_conventions,
                                        complete_envelopes=empty_fleet_capture_supported(state.profile),
-                                       neutralize_mines=neutral_mines_supported(state.profile)))
+                                       neutralize_mines=neutral_mines_supported(state.profile),
+                                       neutral_protected_envelopes=neutral_protected_envelopes_supported(state.profile)))
     elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)
     frame("capture")
