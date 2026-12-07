@@ -162,6 +162,8 @@ test('Trésors privés du monde au reçu puis au rapport du nouveau détenteur',
   await go(a, CURRENT);
   assert.doesNotMatch(await a.page.content(), /Statue ancienne|sol-00/);
   assert.doesNotMatch(await a.page.content(), HIDDEN_A);
+  const aInitialCargo = (await aboard(a.page, 'FA').allTextContents()).map(label => label.split(' · ')[0]);
+  assert.equal(aInitialCargo.length, 1);
   await go(b, '/arbitrage', 404);
   await go(b, '/rapport');
   await page.locator('.map svg a').filter({ hasText: /^N$/ }).click();
@@ -275,7 +277,8 @@ test('Trésors privés du monde au reçu puis au rapport du nouveau détenteur',
 
   await session.command('publier');
   await go(a, NEXT);
-  assert.match(await aboard(a.page, 'FA').innerText(), /Statue ancienne/);
+  assert.deepEqual((await aboard(a.page, 'FA').allTextContents()).sort(),
+    [...aInitialCargo, 'Statue ancienne'].sort());
   assert.doesNotMatch(await a.page.content(), HIDDEN_A);
   assert.equal(await a.page.getByRole('heading', { name: 'Résultats de vos ordres' }).count(), 0);
   await go(b, NEXT);
