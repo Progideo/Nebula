@@ -320,3 +320,34 @@ gardent leur refus du déplacement d’une flotte porteuse. Voir
 [les tests moteur](../tests/test_treasure_fleet_move_turn.py) et
 [la recette durable](../tests/test_treasure_fleet_move_pilot.py).
 Aucun déploiement ni partie réelle.
+
+
+## T09c.12 — Trésors d’une flotte donnée
+
+[R02](https://nebula.ludimail.net/regles/Regles_Nebula.pdf) § VII.3.6,
+pp. 43–44, prévoit qu’une flotte donnée est mise en paix et que ce
+qu’elle transporte, trésors compris, est donné avec elle. Le § VIII.1,
+p. 47, place le don au poids 17, après la capture, le pillage et le
+piratage. Le destinataire doit être connu de nom dans le rapport
+précédent du donneur.
+
+Le profil optionnel `tresors-cadeau-flotte/1` hérite de
+`tresors-trajet-direct/1`. Seul un don exécuté par le résolveur du
+poids 17 transmet la détention des pièces à bord. L’identifiant de
+la flotte, son orbite et ses coques ne changent pas. Il n’y a ni
+nouvel ordre, ni transfert séparé de l’inventaire. L’excédent de
+matières premières peut être perdu selon D19, indépendamment des
+trésors qui n’occupent pas de place.
+
+| Cas | Oracle |
+| --- | --- |
+| Une flotte reçoit un diamant au poids 12, puis son propriétaire l’offre au poids 17. | Le diamant reste sur la même flotte. Le bénéficiaire, quelle que soit sa classe, est le seul à obtenir les points de ce diamant. |
+| Un ordre de don est refusé ou la flotte est également destinée à se déplacer. | Aucun don n’est appliqué dans le premier cas. Le dépôt conflictuel est rejeté dans le second selon l’exclusivité existante. |
+| Le tour suivant reprend le résultat. | Le nouveau propriétaire peut larguer la pièce. Un nouvel état qui restaurerait l’ancien propriétaire est refusé. Les archives restent privées et le rejeu conserve le résultat. |
+
+Le don d’un monde ne concerne que les pièces à sa surface, même s’il
+existe une flotte portant le même identifiant. Les profils précédents
+conservent leurs gardes. Ce lot ne raccorde ni la capture ou le
+piratage de flottes porteuses, ni la saisie web de l’inventaire.
+Voir [les tests moteur](../tests/test_treasure_fleet_gift_turn.py)
+et [la recette durable](../tests/test_treasure_fleet_gift_pilot.py).

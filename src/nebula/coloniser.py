@@ -261,10 +261,15 @@ WORLD_GIFT_TREASURES_PROFILE = Profile(slice="tresors-cadeau-monde/1")
 TREASURE_UNLOAD_PROFILE = Profile(slice="tresors-dechargement/1")
 TREASURE_TRANSFER_PROFILE = Profile(slice="tresors-transferts/1")
 TREASURE_DIRECT_MOVE_PROFILE = Profile(slice="tresors-trajet-direct/1")
+FLEET_GIFT_TREASURES_PROFILE = Profile(slice="tresors-cadeau-flotte/1")
+
+
+def treasure_fleet_gift_supported(profile: Profile) -> bool:
+    return profile == FLEET_GIFT_TREASURES_PROFILE
 
 
 def treasure_direct_move_supported(profile: Profile) -> bool:
-    return profile == TREASURE_DIRECT_MOVE_PROFILE
+    return profile == TREASURE_DIRECT_MOVE_PROFILE or treasure_fleet_gift_supported(profile)
 
 
 def treasure_transfer_supported(profile: Profile) -> bool:
@@ -2192,6 +2197,24 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         treasure_holders[key] = (worlds[world_id].owner,)
         resolve_gifts = resolve_fleet_gifts_v2 if cargo_ownership_supported(state.profile) else resolve_fleet_gifts_v1
         gifts = resolve_gifts(batch, tuple(fleets.values()), tuple(players.values()), batch.name_binding.reports)
+        if treasure_holders and treasure_fleet_gift_supported(state.profile):
+            after_gifts = {fleet.id: fleet for fleet in gifts.fleets}
+            for event in gifts.events:
+                if event.phase != "17" or event.kind != "cadeau_flotte":
+                    continue
+                key = (TreasureLocation.FLEET, event.subject)
+                anchor = treasure_holders.get(key)
+                if anchor is None:
+                    continue
+                before, after = fleets[event.subject], after_gifts[event.subject]
+                if (anchor != (before.owner, before.world, before.vc, before.vt)
+                        or event.player != before.owner or event.target is None
+                        or (after.owner, after.world, after.vc, after.vt) != (event.target, *anchor[1:])
+                        or after.peaceful is not True):
+                    raise UnsupportedScenario("contenant_de_tresor_non_statique")
+                # L'orbite et les coques restent ancrées. D19 et la mise en
+                # paix du don ne changent pas le support des pièces à bord.
+                treasure_holders[key] = (event.target, *anchor[1:])
         fleets.update((f.id, f) for f in gifts.fleets)
         events.extend(gifts.events)
         outcomes.extend(gifts.outcomes)
