@@ -8,8 +8,12 @@ from test_pilot_end_to_end import get_form, options, request
 
 class MultiRoleRecipeTests(unittest.TestCase):
     def test_roles_overlay_the_same_fictional_game(self):
+        def loopback(source):
+            app = _bound_to_host(source, 9876)
+            return lambda env, start: app({**env, "HTTP_HOST": "127.0.0.1:9876"}, start)
+
         with fictional_session() as session:
-            apps = {role: session.for_role(role) for role in ROLES}
+            apps = {role: loopback(session.for_role(role)) for role in ROLES}
 
             def get(role, target, expected="200 OK"):
                 status, _, page = request(apps[role], target, "compte-externe")
@@ -95,6 +99,48 @@ class MultiRoleRecipeTests(unittest.TestCase):
         for host, expected in (("127.0.0.1:9876", "200 OK"), ("localhost:9876", "404 Not Found"),
                                ("127.0.0.1:9875", "404 Not Found"), ("foreign.test", "404 Not Found")):
             status = []
-            self.assertEqual(bound({"HTTP_HOST": host}, lambda state, _: status.append(state)), [b"Nebula"])
+            self.assertEqual(list(bound({"HTTP_HOST": host}, lambda state, _: status.append(state))), [b"Nebula"])
             self.assertEqual(status, [expected])
         self.assertEqual(calls, ["127.0.0.1:9876"])
+
+    def test_local_redirects_are_forwarded_and_invalid_locations_are_replaced(self):
+        local = (
+            "/", "/rapport?tour=1#fiche", "/ordres?rapport=0&monde=%C3%89toile",
+            "/arbitrage?tour=2#resolution", "/archive?nom=un%20nom",
+        )
+        invalid = (
+            "", "rapport?tour=1", "https://example.invalid/", "//example.invalid/", "///example.invalid/",
+            "\\example.invalid/", "/\\example.invalid/", "/%5cexample.invalid/", "/%2fexample.invalid/",
+            "/rapport%0d%0aX", "/rapport\nX", "/rapport\rX", "/rapport\tX", "/rapport\x00X",
+            "/rapport\x7fX", " /rapport", "/rapport avec espace", "/rapport%X", "/rapport%FF",
+        )
+
+        def respond(values, *, lazy):
+            emitted = []
+
+            def application(environ, start):
+                def payload():
+                    start("303 See Other", [("Location", values[0])] +
+                          [("location", value) for value in values[1:]])
+                    yield b"redirect-body"
+
+                return payload() if lazy else list(payload())
+
+            response = _bound_to_host(application, 9876)
+            result = list(response({"HTTP_HOST": "127.0.0.1:9876"},
+                                   lambda status, headers, exc_info=None: emitted.append((status, headers))))
+            self.assertEqual(len(emitted), 1)
+            status, headers = emitted[0]
+            return status, dict(headers), result
+
+        for lazy in (False, True):
+            for location in local:
+                with self.subTest(lazy=lazy, location=location):
+                    self.assertEqual(respond((location,), lazy=lazy),
+                                     ("303 See Other", {"Location": location}, [b"redirect-body"]))
+            for values in (*((location,) for location in invalid), ("/rapport", "/archive")):
+                with self.subTest(lazy=lazy, locations=values):
+                    status, headers, body = respond(values, lazy=lazy)
+                    self.assertEqual(status, "502 Bad Gateway")
+                    self.assertNotIn("location", {header.lower() for header in headers})
+                    self.assertEqual(body, [b"Nebula"])
