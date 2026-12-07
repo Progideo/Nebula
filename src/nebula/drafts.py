@@ -8,7 +8,7 @@ from typing import Optional, Protocol, Union
 from ._draft_route import graph_of, initial_steps
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS, POSTURES,
-    VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported,
+    VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported, armed_neutrals_supported, mp_loading_rights_supported,
 )
 from .knowledge import BlackHoleIntel, DetailedFleet, Knowledge, TotalFleet, merchant_is_published
 
@@ -149,6 +149,8 @@ class OrderChoice:
     action: Action
     subject: str
     targets: tuple[str, ...] = ()
+    neutral_targets: tuple[str, ...] = ()
+    conditional_loading: bool = False
 
 
 def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
@@ -224,18 +226,24 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
             for action in FLEET_TO_WORLD:
                 if action_supported(profile, action):
                     options.extend(OrderChoice(action, f.id) for f in own_fleets)
+        neutral_targets = (tuple(sorted({f.id for f in foreign_fleets if f.world == world and f.owner is None}))
+                           if armed_neutrals_supported(profile) else ())
         for source in own_fleets:
-            recipients = tuple(sorted(present - {source.id}))
+            recipients = tuple(sorted((present | set(neutral_targets)) - {source.id}))
             if recipients:
-                options.extend(OrderChoice(action, source.id, recipients) for action in FLEET_TRANSFER_TYPES
-                               if action_supported(profile, action))
+                options.extend(OrderChoice(action, source.id, recipients, neutral_targets)
+                               for action in FLEET_TRANSFER_TYPES if action_supported(profile, action))
         if seen_targets:
             for action in (Action.FIRE, Action.CONDITIONAL_FIRE):
                 if action_supported(profile, action):
                     options.extend(OrderChoice(action, f.id, seen_targets) for f in own_fleets if f.vc + f.vt)
-        for action in (Action.UNLOAD_MP, Action.LOAD_MP):
-            if action_supported(profile, action) and (owned or action is Action.UNLOAD_MP):
-                options.extend(OrderChoice(action, fleet.id) for fleet in own_fleets)
+        if action_supported(profile, Action.UNLOAD_MP):
+            options.extend(OrderChoice(Action.UNLOAD_MP, fleet.id) for fleet in own_fleets)
+        foreign_loading = (mp_loading_rights_supported(profile) and details is not None
+                           and details.owner not in (None, view.player))
+        if action_supported(profile, Action.LOAD_MP) and (owned or foreign_loading):
+            options.extend(OrderChoice(Action.LOAD_MP, fleet.id, conditional_loading=foreign_loading)
+                           for fleet in own_fleets)
     return tuple(options)
 
 
