@@ -448,3 +448,12 @@ le transfert entre classes, les deux poids sur une même pièce,
 le refus d’un identifiant caché ou absent, le musée, la publication
 et les preuves d’envoi. Aucun changement de barème, de règle de
 capture ou de périmètre des profils précédents.
+
+## T09e — Recette navigateur des trésors
+
+La [recette Chromium](recette-navigateur-multirole.md#recette-navigateur-des-trésors)
+rejoue T09d dans un navigateur réel avec deux joueurs fictifs.
+Elle vérifie en particulier l’inventaire intégral sur petit écran,
+la préparation et l’envoi du brouillon complet, puis les deux
+rapports après résolution et publication séparées. Elle ne modifie
+aucun profil de jeu ni écran.
