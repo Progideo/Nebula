@@ -1,4 +1,4 @@
-"""Raccord de duels isolés au poids 14. Pas de règle de capture ou de fuite."""
+"""Tirs de flottes au poids 14, sans règle de capture ni de fuite."""
 
 from dataclasses import dataclass, replace
 from typing import Optional, TYPE_CHECKING
@@ -39,7 +39,7 @@ class Shot:
 
 def resolve_combat_shots(
     orders: tuple["Order", ...], fleets: dict[str, "Fleet"],
-    players: dict[str, "CombatPlayer"], movers: set[str],
+    players: dict[str, "CombatPlayer"], movers: set[str], *, chains: bool = False,
 ) -> tuple[Shot, ...]:
     """Calcule les dommages sur l'état qui précède tous les tirs du poids 14."""
     attempts = []
@@ -54,25 +54,27 @@ def resolve_combat_shots(
     triggered = set(triggered_counterfires(tuple(attempts), {}))
     active = {(o.subject, o.target) for o in orders
               if Fire(o.action.value) is Fire.DIRECT or o.id in triggered}
-    pairs = {tuple(sorted(direction)) for direction in active}
-    if len({ident for pair in pairs for ident in pair}) != 2 * len(pairs):
-        raise CombatOutsideSlice("combat_multilateral_hors_tranche")
+    if chains:
+        if len({target for _, target in active}) != len(active):
+            raise CombatOutsideSlice("tirs_concentres_hors_tranche")
+    else:
+        pairs = {tuple(sorted(direction)) for direction in active}
+        if len({ident for pair in pairs for ident in pair}) != 2 * len(pairs):
+            raise CombatOutsideSlice("combat_multilateral_hors_tranche")
     if any(target in movers for _, target in active):
         raise CombatOutsideSlice("fuite_combat_hors_tranche")
 
     damage = {}
     remaining = {}
-    for a, b in sorted(pairs):
-        first, second = fleets[a], fleets[b]
-        duel = resolve_exchange(_force(first, players[first.owner]), _force(second, players[second.owner]),
-                                a_fires=(a, b) in active, b_fires=(b, a) in active)
-        if not (duel.a.vc + duel.a.vt) or not (duel.b.vc + duel.b.vt):
+    # Exactement un tir par cible au plus. Construire tous les effets
+    # avant de modifier la moindre flotte, y compris dans une chaîne.
+    for shooter, target in sorted(active):
+        first, second = fleets[shooter], fleets[target]
+        shot = resolve_exchange(_force(first, players[first.owner]), _force(second, players[second.owner]),
+                                a_fires=True, b_fires=False)
+        if not (shot.b.vc + shot.b.vt):
             raise CombatOutsideSlice("combat_flotte_detruite_hors_tranche")
-        remaining[a] = replace(first, vc=duel.a.vc, vt=duel.a.vt, cargo_mp=duel.a.cargo)
-        remaining[b] = replace(second, vc=duel.b.vc, vt=duel.b.vt, cargo_mp=duel.b.cargo)
-        if (a, b) in active:
-            damage[a, b] = duel.at_b
-        if (b, a) in active:
-            damage[b, a] = duel.at_a
+        remaining[target] = replace(second, vc=shot.b.vc, vt=shot.b.vt, cargo_mp=shot.b.cargo)
+        damage[shooter, target] = shot.at_b
     fleets.update(remaining)
     return tuple(Shot(order, damage.get((order.subject, order.target))) for order in orders)

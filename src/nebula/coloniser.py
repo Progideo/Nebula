@@ -146,10 +146,15 @@ INDUSTRY_PROFILE = Profile(slice="industries-ordinaires/1")
 POPULATION_PROFILE = Profile(slice="plafond-population/1")
 COMBAT_RESEARCH_PROFILE = Profile(slice="recherche-att-def/1")
 OBSERVATION_RESEARCH_PROFILE = Profile(slice="recherche-rad-ali/1")
+COMBAT_CHAINS_PROFILE = Profile(slice="combat-chaines/1")
+
+
+def combat_chains_supported(profile: Profile) -> bool:
+    return profile == COMBAT_CHAINS_PROFILE
 
 
 def observation_research_supported(profile: Profile) -> bool:
-    return profile == OBSERVATION_RESEARCH_PROFILE
+    return profile == OBSERVATION_RESEARCH_PROFILE or combat_chains_supported(profile)
 
 
 def combat_research_supported(profile: Profile) -> bool:
@@ -1068,7 +1073,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         selected = tuple(o for o in orders if o.action in COMBAT_ACTIONS)
         try:
             shots = resolve_combat_shots(selected, fleets, players,
-                                        {o.subject for o in orders if o.action in MOVEMENTS})
+                                        {o.subject for o in orders if o.action in MOVEMENTS},
+                                        chains=combat_chains_supported(state.profile))
         except CombatOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
         for shot in shots:
