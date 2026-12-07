@@ -221,10 +221,15 @@ PIRACY_PROFILE = Profile(slice="piratage-automatique/1")
 PIRATE_PLUNDER_PROFILE = Profile(slice="pillage-du-pirate/1")
 PUBLISHED_NAMES_PROFILE = Profile(slice="noms-connus/1")
 FROZEN_NAMES_PROFILE = Profile(slice="noms-geles/1")
+FLEET_GIFT_PROFILE = Profile(slice="cadeaux-flottes/1")
+
+
+def fleet_gift_supported(profile: Profile) -> bool:
+    return profile == FLEET_GIFT_PROFILE
 
 
 def frozen_names_supported(profile: Profile) -> bool:
-    return profile == FROZEN_NAMES_PROFILE
+    return profile == FROZEN_NAMES_PROFILE or fleet_gift_supported(profile)
 
 
 def published_names_supported(profile: Profile) -> bool:
@@ -402,6 +407,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action is Action.GIFT_FLEET:
+        return fleet_gift_supported(profile)
     if action is Action.PLUNDER_WORLD:
         return world_plunder_supported(profile)
     if action in (Action.CONVERT_VI_TO_VT_ON_FLEET, Action.CONVERT_VP_TO_VT_ON_FLEET):
@@ -959,6 +966,10 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     for o in orders:
         if o.action in POSTURES or o.action is Action.SUPPRESS_AMBUSH:  # Déclarations du poids 1.
             continue
+        if o.action is Action.GIFT_FLEET:
+            if not _label(o.target) or o.amount is not None:
+                raise InvalidTurn("ordre_de_cadeau_invalide")
+            continue  # La propriété qui fait foi est celle du poids 17.
         if o.action is Action.NAME_WORLD:
             if o.subject not in worlds:
                 raise InvalidTurn("monde_a_nommer_indisponible")
@@ -1731,6 +1742,15 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     if piracy_supported(state.profile):
         _apply_piracy(worlds, fleets, players, events)
         frame("piratage")
+    if fleet_gift_supported(state.profile):
+        from .fleet_gifts import resolve_fleet_gifts_v1
+
+        gifts = resolve_fleet_gifts_v1(batch, tuple(fleets.values()), tuple(players.values()),
+                                     batch.name_binding.reports)
+        fleets.update((f.id, f) for f in gifts.fleets)
+        events.extend(gifts.events)
+        outcomes.extend(gifts.outcomes)
+        frame("17")
 
     # R02 III.1.5–6 et VIII.1 : compteurs, croissance, extraction, activité.
     for w in worlds.values():
