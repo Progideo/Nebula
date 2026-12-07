@@ -12,7 +12,7 @@ from ._research_turn import dep_investment_limit, potential_dep
 from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
-    ALL_RESEARCH_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
+    ALL_RESEARCH_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, NamedWorld, Order, Profile, Resolution, RouteOrder,
     action_supported, capture_supported, construction_supported, exclusive_conflicts, industry_supported, order_shape,
     mixed_protection_fire_supported,
     population_supported, probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
@@ -20,6 +20,7 @@ from .coloniser import (
     transfer_supported, world_transfers_supported,
 )
 from .population import MAX_ARRIVAL_EXCESS
+from .world_phase import valid_world_name
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,18 @@ class BlackHoleIntel(WorldIntel):
 
 
 @dataclass(frozen=True)
+class NamedWorldIntel(WorldIntel):
+    """Libellé observé à la même date que les détails, jamais sur un simple signalement."""
+
+    name: str = ""
+
+    def __post_init__(self):
+        if (type(self.seen_turn) is not int or self.seen_turn < 0 or self.details is None
+                or not valid_world_name(self.name)):
+            raise ValueError("nom_de_monde_non_observe")
+
+
+@dataclass(frozen=True)
 class OwnFleet:
     id: str
     world: str
@@ -100,7 +113,7 @@ class _KnowledgeData:
     player: str
     turn: int
     dep: int
-    worlds: tuple[Union[WorldIntel, BlackHoleIntel], ...]
+    worlds: tuple[Union[WorldIntel, BlackHoleIntel, NamedWorldIntel], ...]
     own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet], ...]
     encounters: tuple[str, ...] = ()
 
@@ -330,6 +343,11 @@ def validate(
         elif o.action is Action.SUPPRESS_AMBUSH:
             if owned_details(worlds.get(o.subject)) is None:
                 diagnostics.append(Diagnostic("erreur", "annulation_embuscade_monde_non_possede", (o.id,)))
+        elif o.action is Action.NAME_WORLD:
+            site = worlds.get(o.subject)
+            details = fresh_details(site)
+            if site is None or isinstance(site, BlackHoleIntel) or details is not None and details.mining_capacity:
+                diagnostics.append(Diagnostic("erreur", "monde_a_nommer_indisponible", (o.id,)))
         elif o.action is Action.PROBE_VC:
             if not can_probe(o):
                 diagnostics.append(Diagnostic("erreur", "sondage_flotte_ou_liaison_non_autorisee", (o.id,)))
@@ -573,6 +591,7 @@ def preview(
         Action.LOAD_MP: ("possession_au_poids_13", "stock_et_place_au_poids_13"),
         Action.MOVE: ("flotte_en_mesure_de_se_deplacer_au_poids_14",),
         Action.ROUTE: ("flotte_en_mesure_de_se_deplacer_au_poids_14", "trajet_sans_interaction_hors_tranche"),
+        Action.NAME_WORLD: ("possession_au_poids_16",),
         Action.FIRE: ("flottes_en_orbite_au_poids_14", "aucun_degats_anticipe"),
         Action.FIRE_PROTECTIONS: ("flotte_en_orbite_et_protections_au_poids_14", "aucun_degats_anticipe"),
         Action.CONDITIONAL_FIRE: ("flottes_en_orbite_au_poids_14", "agression_directe_requise"),
@@ -676,9 +695,8 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
                         else MiningWorldDetails(*details, w.possession_turns))
         else:
             observed = IndustryWorldDetails(*details, viewer.role) if industrial else WorldDetails(*details)
-        intel[w.id] = WorldIntel(
-            w.id, result.turn, tuple(sorted(w.links)), coordinates, observed,
-        )
+        common = w.id, result.turn, tuple(sorted(w.links)), coordinates, observed
+        intel[w.id] = NamedWorldIntel(*common, name=w.name) if isinstance(w, NamedWorld) else WorldIntel(*common)
         for neighbour in w.links:
             intel.setdefault(neighbour, WorldIntel(neighbour))
 

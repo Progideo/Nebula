@@ -1,6 +1,6 @@
 # T08 · Piller, nommer et régler le tour d’un cadeau
 
-Cette tranche fournit des primitives de résolution officielles. Elle n’ajoute pas d’ordres jouables. Les profils courants n’ont ni historique du pillage, ni déclarations PI/NPI, ni nom de monde, ni capture d’un monde déjà possédé, ni cadeau. Aucun profil, checkpoint, rapport ou aperçu n’est modifié.
+Le lot initial fournit des primitives de résolution officielles sans ordre jouable. À cette étape, aucun profil, checkpoint, rapport ou aperçu n’était modifié. Le raccordement ultérieur du seul nommage est décrit dans la dernière section.
 
 La référence est le [PDF R02 du 14 septembre 2002](https://nebula.ludimail.net/regles/Regles_Nebula.pdf), avec les décisions A5–A6 et l’oracle T08 de la [référence du jeu](reference-jeu-2002.md).
 
@@ -20,4 +20,51 @@ Ces primitives ne changent pas le propriétaire ou le nom. Elles ne résolvent p
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_world_phase.py -v
 PYTHONPATH=src python3 -m unittest discover -s tests -q
+```
+
+## Nommage raccordé au poids 16
+
+Le profil expérimental `nommage-mondes/1` reprend `tirs-protections-mixtes/1`
+et ajoute `WorldNameOrder`. Le sujet reste l’identifiant de carte. Le
+libellé est un champ séparé et n’est pas une autre façon de désigner le
+monde dans un ordre. Une première attribution crée un `NamedWorld`. La
+tranche prend en charge les mondes ordinaires non miniers, y compris après
+une capture ordinaire, sans activer le pillage ni les cadeaux.
+
+R02 § III.1.1 p. 6 réserve le nommage au propriétaire, distingue le
+numéro du monde de son nom et permet de remplacer le nom. § VIII.1 p. 47
+place ce contrôle au poids 16, après la capture. A6 confirme que la
+permission de piller ne donne pas le droit de nommer. L’[exemple historique
+Capture–Nommage–Cadeau](https://nebula.ludimail.net/regles/capture-nommage-cadeau.htm)
+illustre un nommage anticipé non exclusif, sans effet si la prise échoue.
+Dans cette tranche, l’ancien propriétaire ne peut donc pas renommer le
+monde après sa perte, mais le nouveau propriétaire peut le faire. Un simple
+changement de propriétaire ne modifie pas le nom existant.
+
+Le libellé est du texte non vide sur une ligne. Le guillemet ASCII et
+`@` sont exclus par R02. Les caractères de contrôle et séparateurs de
+ligne ne sont pas acceptés comme texte. Aucune longueur maximale n’est
+ajoutée et aucun effacement par nom vide n’est raccordé. Si plusieurs
+ordres valides visent le même monde, seul le dernier ordre du propriétaire
+courant dans **le tuple réellement déposé et gelé** s’applique. Le tri
+interne des identifiants ne change pas cette priorité. Le texte et sa
+position sont inclus dans l’empreinte du gel.
+
+L’aperçu vérifie seulement le texte et les connaissances déjà publiées.
+Sur un monde connu, la possession au poids 16 reste une condition, même
+si le rapport précédent indiquait un autre propriétaire. Un monde caché
+n’est pas proposé par l’aperçu. Le nom n’est projeté qu’avec les détails
+actuellement observés du monde. Un simple signalement ne le donne pas, et
+un souvenir conserve le dernier nom observé sans le rafraîchir. Le nommage
+ne crée ni observation ni rencontre. Aucun formulaire ou affichage
+supplémentaire n’est ouvert.
+
+Les dossiers et points de reprise acceptent les trois formes additives
+`WorldNameOrder`, `NamedWorld` et `NamedWorldIntel`. Les autres ordres,
+mondes et observations gardent leur représentation. Les tests couvrent
+la prise par les forces, la priorité de dépôt, les deux rapports privés,
+le rejeu sans la base et la reprise du nom au tour suivant.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_world_naming_turn.py -v
 ```

@@ -22,6 +22,7 @@ from .mining import settle_ordinary_mine
 from .ordinary_capture import CaptureOutsideSlice, WorldCaptureReason
 from .population import MAX_ARRIVAL_EXCESS, opening_losses, plan_capacity
 from .research import ResearchOutsideSlice, Technology
+from .world_phase import WorldAtWeight16, valid_world_name
 
 
 class Action(str, Enum):
@@ -60,6 +61,7 @@ class Action(str, Enum):
     CONDITIONAL_FIRE = "tir_conditionnel"
     ROBOT_ATTACK = "attaque_robots"
     DROP_BOMB = "larguer_bombe"
+    NAME_WORLD = "nommer_monde"
     GIFT_FLEET = "offrir_flotte"
 
 
@@ -107,6 +109,7 @@ CATALOGUE = MappingProxyType({
     Action.CONDITIONAL_FIRE: Rule("14", "F_f ? F_g", exclusive=True, supported=False),
     Action.ROBOT_ATTACK: Rule("14", "F_f T x R", exclusive=True, supported=False),
     Action.DROP_BOMB: Rule("14", "F_f L BOMBE", exclusive=True, supported=False),
+    Action.NAME_WORLD: Rule("16", 'M_m = "Nom"', supported=False),
     Action.GIFT_FLEET: Rule("17", "F_f C : j", exclusive=True, supported=False),
 })
 
@@ -177,10 +180,15 @@ FLEET_AMBUSH_PROFILE = Profile(slice="embuscade-orbite/1")
 AMBUSH_SUPPRESSION_PROFILE = Profile(slice="annulation-embuscade/1")
 COMBAT_PILOT_PROFILE = Profile(slice="pilote-ordinaire/5")
 MIXED_PROTECTIONS_PROFILE = Profile(slice="tirs-protections-mixtes/1")
+WORLD_NAMING_PROFILE = Profile(slice="nommage-mondes/1")
+
+
+def world_naming_supported(profile: Profile) -> bool:
+    return profile == WORLD_NAMING_PROFILE
 
 
 def mixed_protection_fire_supported(profile: Profile) -> bool:
-    return profile == MIXED_PROTECTIONS_PROFILE
+    return profile == MIXED_PROTECTIONS_PROFILE or world_naming_supported(profile)
 
 
 def ambush_suppression_supported(profile: Profile) -> bool:
@@ -297,6 +305,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action is Action.NAME_WORLD:
+        return world_naming_supported(profile)
     if action is Action.SUPPRESS_AMBUSH:
         return ambush_suppression_supported(profile)
     if action in POSTURES:
@@ -351,6 +361,14 @@ class Order:
 @dataclass(frozen=True)
 class RouteOrder(Order):
     path: tuple[str, ...] = ()  # Mondes atteints, sans la position initiale.
+
+
+@dataclass(frozen=True)
+class WorldNameOrder(Order):
+    name: str = ""  # Libellé d'un monde. Le sujet reste son identifiant de carte.
+
+
+EngineOrder = Union[Order, RouteOrder, WorldNameOrder]
 
 
 @dataclass(frozen=True)
@@ -429,6 +447,13 @@ class MiningWorld(World):
 
 
 @dataclass(frozen=True)
+class NamedWorld(World):
+    """Monde ordinaire non minier dont le libellé n’est jamais l’identifiant."""
+
+    name: str = ""
+
+
+@dataclass(frozen=True)
 class Fleet:
     id: str
     owner: Optional[str]  # None identifie une enveloppe neutre dans la tranche T02.
@@ -447,7 +472,7 @@ class Snapshot:
     profile: Profile
     final_turn: int
     players: tuple[Union[Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer, ObservationResearchPlayer], ...]
-    worlds: tuple[Union[World, MiningWorld], ...]
+    worlds: tuple[Union[World, MiningWorld, NamedWorld], ...]
     fleets: tuple[Fleet, ...]
     # Le constructeur d'instantané de confiance doit déclarer tout état/effet
     # hors DTO (trésors, populations converties, pillages, diplomatie, etc.).
@@ -459,7 +484,7 @@ class FrozenOrders:
     game: str
     turn: int
     revision: str
-    orders: tuple[Order, ...]
+    orders: tuple[EngineOrder, ...]
 
 
 class InvalidTurn(ValueError):
@@ -477,7 +502,7 @@ class UnsupportedScenario(ValueError):
 @dataclass(frozen=True)
 class PhaseFrame:
     phase: str
-    worlds: tuple[Union[World, MiningWorld], ...]
+    worlds: tuple[Union[World, MiningWorld, NamedWorld], ...]
     fleets: tuple[Fleet, ...]
 
 
@@ -565,7 +590,10 @@ def order_shape(order: Order) -> bool:
     if order.action is Action.ROUTE:
         return (type(order) is RouteOrder and order.target is None and order.amount is None
                 and type(order.path) is tuple and len(order.path) >= 2 and all(map(_label, order.path)))
-    if isinstance(order, RouteOrder):
+    if order.action is Action.NAME_WORLD:
+        return (type(order) is WorldNameOrder and order.target is None and order.amount is None
+                and valid_world_name(order.name))
+    if isinstance(order, (RouteOrder, WorldNameOrder)):
         return False
     if order.action in POSTURES or order.action in (Action.FIRE_PROTECTIONS, Action.SUPPRESS_AMBUSH):
         return order.target is None and order.amount is None
@@ -666,6 +694,11 @@ def _check_snapshot(state):
             raise InvalidTurn("trou_noir_non_vide")
         if world.mining_capacity > 10:
             raise InvalidTurn("capacite_miniere_invalide")
+        if isinstance(world, NamedWorld):
+            if not world_naming_supported(state.profile) or world.kind != "ordinaire" or world.mining_capacity:
+                raise UnsupportedScenario("nommage_monde_hors_tranche")
+            if not valid_world_name(world.name):
+                raise InvalidTurn("nom_de_monde_invalide")
         if world.population > world.cap:
             if not population_supported(state.profile):
                 raise UnsupportedScenario("surpopulation_initiale")
@@ -750,7 +783,10 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     for o in orders:
         if o.action in POSTURES or o.action is Action.SUPPRESS_AMBUSH:  # Déclarations du poids 1.
             continue
-        if o.action is Action.PROBE_VC:
+        if o.action is Action.NAME_WORLD:
+            if o.subject not in worlds:
+                raise InvalidTurn("monde_a_nommer_indisponible")
+        elif o.action is Action.PROBE_VC:
             fleet = fleets.get(o.subject)
             if fleet is None or fleet.owner != o.player or o.target not in worlds[fleet.world].links:
                 raise InvalidTurn("sondage_flotte_ou_liaison_invalide")
@@ -1052,6 +1088,34 @@ def _apply_capture(worlds, fleets, events, *, capture_mines=False):
                 fleets[fleet.id] = replace(fleet, owner=None, peaceful=False)
                 events.append(Event("capture", "neutralisation_flotte_vide", fleet.id, fleet.owner, world.id))
     return captured
+
+
+def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome):
+    declared = tuple(o for o in frozen_orders if o.action is Action.NAME_WORLD)
+    if not declared:
+        return
+    opening = {w.id: w.owner for w in initial_worlds}
+    winners = {}
+    # Le gel conserve le tuple déposé; le tri technique du moteur ne décide pas du dernier nom.
+    for order in declared:
+        world = worlds[order.subject]
+        facts = WorldAtWeight16(opening[world.id], world.owner)
+        if not facts.may_name(order.player):
+            continue
+        if world.kind != "ordinaire" or world.mining_capacity:
+            raise UnsupportedScenario("nommage_monde_hors_tranche")
+        winners[world.id] = order.id
+    for order in sorted(declared, key=lambda o: o.id):
+        world = worlds[order.subject]
+        if world.owner != order.player:
+            outcome(order, "nommage_monde_non_possede")
+        elif winners[world.id] != order.id:
+            outcome(order, "nommage_remplace")
+        else:
+            data = {field.name: getattr(world, field.name) for field in fields(World)}
+            worlds[world.id] = NamedWorld(**data, name=order.name)
+            outcome(order)
+            events.append(Event("16", "nommage_monde", world.id, order.player))
 
 
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
@@ -1359,6 +1423,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _neutralize_empty_fleets(worlds, fleets, events)
     frame("capture")
     guard_blockade()
+    if world_naming_supported(state.profile):
+        _apply_world_names(state.worlds, worlds, batch.orders, events, outcome)
+        frame("16")
 
     # R02 III.1.5–6 et VIII.1 : compteurs, croissance, extraction, activité.
     for w in worlds.values():

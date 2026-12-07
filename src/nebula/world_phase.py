@@ -1,4 +1,4 @@
-"""R02 A5–A6, politiques de phase officielles non raccordées au moteur.
+"""R02 A5–A6, politiques officielles des phases d’un monde.
 
 Les propriétaires, la classe, les déclarations et les événements sont des
 faits déjà arbitrés, pas des données fournies par un joueur ou un aperçu.
@@ -6,6 +6,13 @@ faits déjà arbitrés, pas des données fournies par un joueur ou un aperçu.
 
 from dataclasses import dataclass
 from typing import Callable, FrozenSet, Optional, Tuple
+from unicodedata import category
+
+
+def valid_world_name(value) -> bool:
+    """Libellé non vide sur une ligne, sans les deux délimiteurs interdits par R02."""
+    return (type(value) is str and bool(value.strip()) and '"' not in value and "@" not in value
+            and not any(category(char) in ("Cc", "Cs", "Zl", "Zp") for char in value))
 
 
 def _has_recovered(prior_countdown: int) -> bool:
