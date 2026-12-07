@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from typing import Optional, Union
 
 from .coloniser import (
-    Action, COMBAT_ACTIONS, FLEET_TRANSFER_TYPES, Order, Profile, Resolution,
+    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES,
+    WORLD_BUILD_TYPES, Order, Profile, Resolution,
     action_supported, construction_supported, exclusive_conflicts, order_shape,
     probe_cargo_supported, probe_supported, profile_supported, transfer_supported,
 )
@@ -142,10 +143,14 @@ def validate(
 
     def can_build(order):
         world = worlds.get(order.subject)
+        if owned_details(world) is None:
+            return False
+        if order.action in WORLD_BUILD_TYPES:
+            return True
         fleet = fleets.get(order.target)
-        return owned_details(world) is not None and fleet is not None and fleet.world == world.id
+        return fleet is not None and fleet.world == world.id
 
-    planned_builds = Counter()
+    planned_fleet_builds, planned_vp = Counter(), Counter()
     probes = defaultdict(list)
 
     def can_probe(order):
@@ -155,8 +160,12 @@ def validate(
 
     if construction_supported(profile):
         for order in orders:
-            if order.action is Action.BUILD_VC and can_build(order):
-                planned_builds[order.target] += order.amount
+            if order.action not in BUILD_ACTIONS or not action_supported(profile, order.action) or not can_build(order):
+                continue
+            if order.action in FLEET_BUILD_TYPES:
+                planned_fleet_builds[order.target, FLEET_BUILD_TYPES[order.action]] += order.amount
+            elif order.action is Action.BUILD_VP:
+                planned_vp[order.subject] += order.amount
     ordered = sorted(orders, key=lambda order: order.id)
     if probe_supported(profile):
         for order in ordered:
@@ -182,8 +191,15 @@ def validate(
                 if order.target in fleets:
                     known_receipts[order.target] += order.amount
 
+    def own_stock(fleet, ship):
+        return (getattr(fleet, ship) + planned_fleet_builds[fleet.id, ship]
+                - (len(probes.get(fleet.id, ())) if ship == "vc" else 0))
+
+    def ships_after_construction(fleet):
+        return own_stock(fleet, "vc") + own_stock(fleet, "vt")
+
     def available_ships(fleet):
-        return (fleet.vc + fleet.vt + planned_builds[fleet.id] - len(probes.get(fleet.id, ()))
+        return (ships_after_construction(fleet)
                 - known_withdrawals[fleet.id] + known_receipts[fleet.id])
 
     for o in ordered:
@@ -192,7 +208,7 @@ def validate(
         elif o.action is Action.PROBE_VC:
             if not can_probe(o):
                 diagnostics.append(Diagnostic("erreur", "sondage_flotte_ou_liaison_non_autorisee", (o.id,)))
-        elif o.action is Action.BUILD_VC:
+        elif o.action in BUILD_ACTIONS:
             if not can_build(o):
                 diagnostics.append(Diagnostic("erreur", "construction_source_ou_flotte_non_autorisee", (o.id,)))
             else:
@@ -244,7 +260,7 @@ def validate(
     insufficient = set()
     for (ident, ship), claims in sorted(fleet_claims.items()):
         fleet = fleets[ident]
-        available = fleet.vc + planned_builds[ident] - len(probes.get(ident, ())) if ship == "vc" else fleet.vt
+        available = own_stock(fleet, ship)
         all_withdrawals[ident].extend(o.id for o in claims)
         if sum(o.amount for o in claims) > available:
             insufficient.add(ident)
@@ -252,7 +268,7 @@ def validate(
                                           tuple(o.id for o in claims)))
     for ident, ids in sorted(all_withdrawals.items()):
         fleet = fleets[ident]
-        capacity = fleet.vc + fleet.vt + planned_builds[ident] - len(probes.get(ident, ())) - known_withdrawals[ident]
+        capacity = ships_after_construction(fleet) - known_withdrawals[ident]
         if ident not in insufficient and fleet.cargo_mp > capacity:
             diagnostics.append(Diagnostic("erreur", "cargaison_transfert_hors_tranche", tuple(sorted(ids))))
     for ident, claims in sorted(expenses.items()):
@@ -263,7 +279,7 @@ def validate(
         details = owned_details(worlds.get(ident))
         ids = tuple(o.id for o in claims)
         if details is not None:
-            if sum(o.amount for o in claims) > details.vp:
+            if sum(o.amount for o in claims) > details.vp + planned_vp[ident]:
                 diagnostics.append(Diagnostic("erreur", "vp_connus_insuffisants", ids))
         elif ident in potential_captures:
             diagnostics.append(Diagnostic("condition", "possession_et_vp_a_verifier", ids))
@@ -283,6 +299,9 @@ def preview(
     conditions = {
         Action.PROBE_VC: ("vc_disponible_au_poids_2", "rapport_prive_en_fin_de_tour"),
         Action.BUILD_VC: ("possession_et_orbite_au_poids_3", "budget_up_au_poids_3"),
+        Action.BUILD_VT: ("possession_et_orbite_au_poids_3", "budget_up_au_poids_3"),
+        Action.BUILD_VI: ("possession_au_poids_3", "budget_up_au_poids_3"),
+        Action.BUILD_VP: ("possession_au_poids_3", "budget_up_au_poids_3"),
         Action.EMIGRATE: ("preconditions_au_poids_5", "aucune_capture_garantie"),
         Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),
         Action.TRANSFER_VC: ("orbite_et_stock_vc_avant_poids_11", "aucun_retransfert"),
