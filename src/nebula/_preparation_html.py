@@ -101,9 +101,9 @@ def preparation_html(view, route, ticket, error=None):
             retouch = (_select("premier", "Premier monde", worlds) + _select("second", "Second monde", worlds)
                        + _select("liaison", "Action sur la liaison", (("ajouter", "Ajouter"), ("retirer", "Retirer"))))
             work += form("retoucher", "Retoucher la liaison", retouch) + form("verifier", "Vérifier la carte")
-    elif not view.sealed and view.role is Role.REFEREE and view.checked:
+    if not view.sealed and view.can_finalize and view.checked:
         if view.registered != len(draft.starts):
-            work = '<p>Le nombre d’inscriptions enregistrées doit correspondre au nombre de départs.</p>'
+            work += '<p>Le nombre d’inscriptions enregistrées doit correspondre au nombre de départs.</p>'
         else:
             starts = tuple((world, f"Monde {world}") for world in draft.starts)
             picks = []
@@ -113,7 +113,7 @@ def preparation_html(view, route, ticket, error=None):
                 picks.append(f'<fieldset><legend>Inscription {i}</legend>'
                              f'{_select(f"choix{i}", "Préférence", options)}{_select(f"depart{i}", "Départ", starts)}'
                              '</fieldset>')
-            work = form("valider", "Valider les affectations", ''.join(picks))
+            work += form("valider", "Valider les affectations", ''.join(picks))
             if view.validated:
                 work += form("geler", "Geler la configuration")
 

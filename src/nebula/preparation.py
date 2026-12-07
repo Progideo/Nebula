@@ -30,6 +30,10 @@ class StartingSelection:
     world: str
 
 
+def _finalizer(mode: Mode) -> Role:
+    return Role.REFEREE if mode is Mode.REFEREED else Role.ADMINISTRATOR
+
+
 @dataclass(frozen=True)
 class PreparationView:
     game: str
@@ -50,6 +54,10 @@ class PreparationView:
     home_resources: Resources
     other_resources: Resources
     crowns: tuple[tuple[str, tuple[Crown, ...]], ...]
+
+    @property
+    def can_finalize(self) -> bool:
+        return self.role is _finalizer(self.mode)
 
 
 @dataclass(frozen=True)
@@ -219,6 +227,12 @@ class DurablePreparation:
             raise PlayerAccessDenied()
         return state, actor_role
 
+    def _access_finalizer(self, db, actor):
+        state, role = self._access(db, actor)
+        if role is not _finalizer(state.settings.mode):
+            raise PlayerAccessDenied()
+        return state
+
     @staticmethod
     def _mutable(state, expected_revision):
         if state.final_turn is not None or type(expected_revision) is not int or state.revision != expected_revision:
@@ -247,8 +261,9 @@ class DurablePreparation:
         with self._enrollment._transaction() as db:
             state, role = self._access(db, actor)
             snapshot = self._snapshot(db)
-            ref = _reference(snapshot) if role is Role.REFEREE else None
-            choices = tuple(item.choices for _, item in snapshot.entries) if role is Role.REFEREE else ()
+            can_finalize = role is _finalizer(state.settings.mode)
+            ref = _reference(snapshot) if can_finalize else None
+            choices = tuple(item.choices for _, item in snapshot.entries) if can_finalize else ()
             valid = bool(ref and state.validation and ref == state.validation.enrollment_ref)
             checked = state.control == "valide"
             crowns = ()
@@ -262,7 +277,7 @@ class DurablePreparation:
                                    state.draft, checked, None if checked else state.control, len(snapshot.entries),
                                    choices, ref, valid, state.validation.selections if valid else (),
                                    state.final_turn is not None,
-                                   state.final_turn if role is Role.REFEREE else None,
+                                   state.final_turn if can_finalize else None,
                                    state.settings.home, state.settings.other, crowns)
 
     def generate(self, actor: str, spec: GalaxySpec, seed: int, *, expected_revision: int) -> None:
@@ -312,7 +327,7 @@ class DurablePreparation:
     def validate(self, actor: str, selections: tuple[StartingSelection, ...], *,
                  expected_revision: int, enrollment_ref: str) -> None:
         with self._enrollment._transaction(write=True) as db:
-            state, _ = self._access(db, actor, Role.REFEREE)
+            state = self._access_finalizer(db, actor)
             self._mutable(state, expected_revision)
             snapshot = self._snapshot(db)
             if state.control != "valide" or enrollment_ref != _reference(snapshot):
@@ -325,7 +340,7 @@ class DurablePreparation:
 
     def freeze(self, actor: str, *, expected_revision: int, enrollment_ref: str) -> None:
         with self._enrollment._transaction(write=True) as db:
-            state, _ = self._access(db, actor, Role.REFEREE)
+            state = self._access_finalizer(db, actor)
             self._mutable(state, expected_revision)
             snapshot = self._snapshot(db)
             if (state.control != "valide" or state.validation is None
@@ -338,7 +353,7 @@ class DurablePreparation:
     def frozen_dossier(self, actor: str) -> StartDossier:
         """Entrée de confiance du futur amarrage. Aucun rapport n'est publié ici."""
         with self._enrollment._transaction() as db:
-            state, _ = self._access(db, actor, Role.REFEREE)
+            state = self._access_finalizer(db, actor)
             if state.final_turn is None or state.validation is None:
                 raise PreparationConflict("preparation_non_gelee")
             _, sealed = self._enrollment._meta(db)

@@ -185,16 +185,39 @@ class PreparationTests(unittest.TestCase):
         self.assertFalse(self.setup.read(REFEREE).sealed)
         self.assertTrue(self.setup.read(REFEREE).validated)
 
-    def test_automated_mode_has_no_arbitre_or_forgeable_freeze(self):
-        config = replace(CONFIG, game="test-autre", mode=Mode.AUTOMATED_ONR)
-        store = DurableEnrollment.create(self.path.with_name("automate.sqlite3"), config, (A, B))
-        settings = replace(SETTINGS, game=config.game, mode=config.mode)
-        setup = DurablePreparation.create(store, settings, administrators=(ADMIN,))
-        app = create_app(preparation=setup)
-        self.assertIn("Validation administrateur si ONR", request(app)[2])
-        self.assertNotIn("Geler la configuration", request(app)[2])
-        with self.assertRaises(PlayerAccessDenied):
-            setup.freeze(ADMIN, expected_revision=0, enrollment_ref="imite")
+    def test_automated_modes_allow_one_private_setup_without_referee(self):
+        for mode in (Mode.AUTOMATED, Mode.AUTOMATED_ONR):
+            with self.subTest(mode=mode):
+                config = replace(CONFIG, game="test-autre", mode=mode)
+                store = DurableEnrollment.create(self.path.with_name(mode.value + ".sqlite3"), config, (A, B))
+                store.save(A, CHOICES, expected_revision=0)
+                store.save(B, self.b_choices, expected_revision=0)
+                settings = replace(SETTINGS, game=config.game, mode=config.mode)
+                setup = DurablePreparation.create(store, settings, administrators=(ADMIN,))
+                app = create_app(preparation=setup, enrollment=store)
+                initial = request(app)[2]
+                self.assertEqual("Validation administrateur si ONR" in initial, mode is Mode.AUTOMATED_ONR)
+                self.assertNotIn("Geler la configuration", initial)
+                with self.assertRaises(PreparationConflict):
+                    setup.freeze(ADMIN, expected_revision=0, enrollment_ref="imite")
+                self.assertTrue(request(app, account=REFEREE)[0].startswith("404"))
+                setup.generate(ADMIN, SPEC, 1229, expected_revision=0)
+                setup.verify(ADMIN, expected_revision=1)
+                page = request(app)[2]
+                self.assertIn("Vérifier la carte", page)
+                self.assertIn("Valider les affectations", page)
+                picks = form(page, "valider")
+                starts = setup.read(ADMIN).draft.starts
+                picks.update({f"choix{i}": "1" for i in range(1, 3)})
+                picks.update({f"depart{i}": world for i, world in enumerate(starts, 1)})
+                self.assertTrue(request(app, "POST", account=A, fields=picks)[0].startswith("404"))
+                self.assertTrue(request(app, "POST", fields=picks)[0].startswith("303"))
+                self.assertTrue(request(app, "POST", fields=form(request(app)[2], "geler"))[0].startswith("303"))
+                self.assertTrue(store.read(A).sealed)
+                self.assertEqual(setup.frozen_dossier(ADMIN).settings.mode, mode)
+                self.assertEqual(setup.read(ADMIN).final_turn, 13)
+                self.assertTrue(request(app, account=A, path="/rapport")[0].startswith("404"))
+                self.assertNotIn("Dernier tour calculé", request(app, account=A, path="/inscription")[2])
 
 
 if __name__ == "__main__":
