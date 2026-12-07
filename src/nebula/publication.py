@@ -5,11 +5,14 @@ from itertools import combinations
 from threading import Lock
 from typing import Mapping, Optional, Union
 
-from .coloniser import DrawSource, FrozenOrders, InvalidTurn, Resolution, Snapshot, resolve_turn, terminal_turn_supported
+from .coloniser import (
+    DrawSource, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Resolution, Snapshot,
+    frozen_names_supported, resolve_turn, terminal_turn_supported,
+)
 from .knowledge import (
     DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnOutcome, OwnScore, PlayerReport, TotalFleet, project_report,
 )
-from .published_names import PublishedNames, bind_published_names
+from .published_names import NamesFreeze, PublishedNames, bind_published_names, canonical_published_names
 
 
 class PlayerAccessDenied(PermissionError):
@@ -107,6 +110,25 @@ class GamePublication:
         self._resolved: dict[int, _ResolvedTurn] = {}
         self._lock = Lock()
 
+    def _previous_names_at(self, initial: Snapshot) -> tuple[PublishedNames, ...]:
+        """Source interne. L'appelant sérialise le cycle de publication."""
+        previous = initial.turn - 1
+        if initial.game != self._game or previous != next(reversed(self._published)):
+            raise PublicationError("source_des_noms_geles_non_publiee")
+        rubrics = []
+        for player, report in self._published[previous].items():
+            names = report.known_names
+            if (type(names) is not PublishedNames
+                    or (report.knowledge.game, report.knowledge.turn, report.knowledge.player)
+                    != (initial.game, previous, player)
+                    or names.player != player):
+                raise PublicationError("noms_publies_non_rattaches")
+            rubrics.append(names)
+        try:
+            return canonical_published_names(tuple(rubrics), self._players, game=initial.game, turn=initial.turn)
+        except InvalidTurn as error:
+            raise PublicationError("noms_publies_non_rattaches") from error
+
     def _resolve(
         self, initial: Snapshot, batch: FrozenOrders, draw: DrawSource,
         local_order_ids: tuple[tuple[str, str], ...] = (),
@@ -130,6 +152,11 @@ class GamePublication:
                     raise PublicationError("tour_final_inchangeable")
             if {player.id for player in initial.players} != self._players:
                 raise PublicationError("participants_differents")
+            if frozen_names_supported(initial.profile):
+                if not isinstance(batch, FrozenOrdersWithNames) or type(batch.name_binding) is not NamesFreeze:
+                    raise PublicationError("noms_geles_requis")
+                if batch.name_binding.reports != self._previous_names_at(initial):
+                    raise PublicationError("noms_geles_differents_de_la_publication")
             result = resolve_turn(initial, batch, draw)
             self._resolved[initial.turn] = _ResolvedTurn(initial, batch, result, local_order_ids)
 
@@ -147,9 +174,12 @@ class GamePublication:
             prior = self._published[prior_turn]
             prepared = {}
             local_ids = dict(pending.local_order_ids)
+            frozen_names = ({entry.player: entry for entry in pending.batch.name_binding.reports}
+                            if isinstance(pending.batch, FrozenOrdersWithNames) else None)
             for player in sorted(self._players):
                 previous = prior[player]
-                prior_names = {} if previous.known_names is None else {"prior_names": previous.known_names}
+                names = frozen_names[player] if frozen_names is not None else previous.known_names
+                prior_names = {} if names is None else {"prior_names": names}
                 candidate = project_report(pending.result, previous.knowledge, **prior_names)
                 if (candidate.knowledge.game, candidate.knowledge.turn,
                         candidate.knowledge.player) != (self._game, turn, player):

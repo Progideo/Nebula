@@ -6,12 +6,16 @@ import json
 from re import fullmatch
 
 from ._checkpoint import RandomPlan, _decode, _encode_extra, _unique_fields, valid_plan
-from .coloniser import EngineOrder, FrozenOrders, Resolution, Snapshot, resolve_turn
+from .coloniser import (
+    EngineOrder, FrozenOrders, FrozenOrdersWithNames, Resolution, Snapshot, frozen_names_supported, resolve_turn,
+)
 from .durable import DurableGame
+from .published_names import NamesFreeze
 from .turns import BatchRef, TurnFlowError
 
 
 FORMAT = "nebula/rejeu-arbitrage/1"
+NAMES_FORMAT = "nebula/rejeu-arbitrage/2"
 
 
 class ReplayError(ValueError):
@@ -45,20 +49,28 @@ def capture_replay(game: DurableGame, number: int) -> str:
         "aleatoire": plans[number],
         "resultat_sha256": _digest(entry.result),
     }
+    if isinstance(entry.batch, FrozenOrdersWithNames):
+        body["format"] = NAMES_FORMAT
+        body["liaison_noms"] = entry.batch.name_binding
     return _canonical({"dossier": body, "sha256": _digest(body)})
 
 
 def replay(payload: str) -> Resolution:
-    """Valide un export interne v1 et recalcule le résultat sans effet externe."""
+    """Valide un export interne et recalcule le résultat sans effet externe."""
     try:
         envelope = json.loads(payload, object_pairs_hook=_unique_fields)
         if type(envelope) is not dict or envelope.keys() != {"dossier", "sha256"}:
             raise ValueError
         body, checksum = envelope["dossier"], envelope["sha256"]
         if (type(body) is not dict or type(checksum) is not str or not checksum.isascii()
-                or not compare_digest(_digest(body), checksum)
-                or body.keys() != {"format", "reference", "instantane", "ordres_moteur", "aleatoire", "resultat_sha256"}
-                or body["format"] != FORMAT):
+                or not compare_digest(_digest(body), checksum)):
+            raise ValueError
+        manifest_fields = {"format", "reference", "instantane", "ordres_moteur", "aleatoire", "resultat_sha256"}
+        version = body.get("format")
+        names_attached = version == NAMES_FORMAT
+        if names_attached:
+            manifest_fields.add("liaison_noms")
+        if version not in (FORMAT, NAMES_FORMAT) or body.keys() != manifest_fields:
             raise ValueError
         reference = _decode(BatchRef, body["reference"])
         initial = _decode(Snapshot, body["instantane"])
@@ -69,9 +81,18 @@ def replay(payload: str) -> Resolution:
                 or not fullmatch(r"[0-9a-f]{64}", reference.digest)
                 or (reference.game, reference.turn, reference.snapshot_revision) != (
                     initial.game, initial.turn, initial.revision)
-                or not valid_plan(plan, reference)):
+                or not valid_plan(plan, reference)
+                or names_attached != frozen_names_supported(initial.profile)):
             raise ValueError
-        result = resolve_turn(initial, FrozenOrders(initial.game, initial.turn, initial.revision, orders), plan.draw)
+        context = initial.game, initial.turn, initial.revision, orders
+        if names_attached:
+            binding = _decode(NamesFreeze, body["liaison_noms"])
+            if not compare_digest(reference.digest, binding.lot_digest()):
+                raise ValueError
+            batch = FrozenOrdersWithNames(*context, binding)
+        else:
+            batch = FrozenOrders(*context)
+        result = resolve_turn(initial, batch, plan.draw)
     except (TypeError, ValueError, RecursionError) as error:
         raise ReplayError("dossier_de_rejeu_incoherent") from error
     if not compare_digest(_digest(result), expect):

@@ -43,3 +43,41 @@ antérieur et la séparation des droits de messagerie.
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_published_names_turn.py -v
 ```
+
+## T10d · Rattacher les noms au lot gelé
+
+Le profil optatif `noms-geles/1` prolonge `noms-connus/1`. À
+l'ouverture, le serveur requiert un rapport publié au tour précédent
+avec une rubrique de noms pour chaque joueur, y compris les rubriques
+vides. Au gel, il relit ces seules publications, sans prendre un
+rapport non publié, une rencontre web ou une donnée de saisie pour
+source. Le lot moteur conserve cette rubrique pour chaque joueur,
+même si celui-ci n'a déposé aucun ordre. Le jeu, le tour source,
+le pseudonyme du rapport et les noms doivent être rattachés au bon
+joueur et à la bonne partie. Les doublons et les noms hors partie
+sont refusés.
+
+Les noms et leurs rubriques sont triés par pseudonyme, sans changer
+leur appartenance. Le gel conserve le SHA-256 de cet ensemble en plus
+du SHA-256 du lot avant liaison. La référence finale est le SHA-256
+des deux empreintes sous `nebula/lot-gele/2`. Ainsi une autorisation
+ou un plan aléatoire préparés pour un lot avec d'autres noms ne
+peuvent pas valoir pour ce lot. À résolution et à reprise, la liaison
+est comparée aux sources officielles. À publication, la projection
+du tour suivant reprend la rubrique de ce gel, jamais un brouillon.
+
+Le dossier interne `nebula/rejeu-arbitrage/2` conserve la preuve
+nécessaire au rejeu hors base. Il contrôle sa cohérence avec la
+référence gelée et les identités, sans prétendre fournir une signature
+externe. Il ne contient pas les rapports complets, les comptes ou les
+preuves de rencontre web. Les anciens profils, points de reprise et
+dossiers v1 gardent leur forme et leurs empreintes.
+
+Cette liaison prépare les poids 1 et 17 de R02 (§ VII.3, p. 42 et
+§ VIII.1, p. 47). Elle n'active ni déclaration, ni cadeau, ni nouvel
+écran. Un nom connu pendant le tour 4 n'apparaît que dans le gel du
+tour 5, à condition que le rapport 4 ait été publié.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_frozen_names_turn.py -v
+```
