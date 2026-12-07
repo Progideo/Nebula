@@ -7,8 +7,8 @@ from typing import Union
 from unicodedata import normalize
 
 from .treasure_scores import (
-    SpecialTreasure, museum_points, ordinary_treasure_points, special_treasure_points,
-    tome_end_bonus, wanted_collection_end_bonus,
+    FAMILY_MAX_SIZE, FAMILY_MIN_SIZE, SpecialTreasure, family_points, museum_points,
+    ordinary_treasure_points, special_treasure_points, tome_end_bonus, wanted_collection_end_bonus,
 )
 
 
@@ -67,22 +67,24 @@ def valid_inventory(treasures, *, enabled):
             and all(count <= (9 if kind is SpecialTreasure.TOME else 1) for kind, count in special.items()))
 
 
-def _antiquarian_worlds(players, worlds):
-    return {w.id for w in worlds.values() if w.owner is not None and players[w.owner].role == "antiquaire"}
-
-
-def collection_outside_slice(treasures, players, worlds, *, museums_supported=False):
-    """Les familles restent hors tranche même si le barème des musées est actif."""
-    antiquarian_worlds = _antiquarian_worlds(players, worlds)
+def _antiquarian_world_collections(treasures, players, worlds, *, count_families):
+    eligible = {w.id for w in worlds.values() if w.owner is not None and players[w.owner].role == "antiquaire"}
     at_world, nouns, adjectives = Counter(), Counter(), Counter()
     for item in treasures:
-        if item.location is TreasureLocation.WORLD and item.holder in antiquarian_worlds:
+        if item.location is TreasureLocation.WORLD and item.holder in eligible:
             at_world[item.holder] += 1
-            if type(item) is OrdinaryTreasure:
+            if count_families and type(item) is OrdinaryTreasure:
                 nouns[item.holder, item.noun] += 1
                 adjectives[item.holder, item.adjective] += 1
+    return at_world, nouns, adjectives
+
+
+def collection_outside_slice(treasures, players, worlds, *, museums_supported=False, families_supported=False):
+    """Refuse les collections non raccordées ou dépassant le domaine du barème."""
+    at_world, nouns, adjectives = _antiquarian_world_collections(treasures, players, worlds, count_families=True)
+    family_max = FAMILY_MAX_SIZE if families_supported else FAMILY_MIN_SIZE - 1
     return ((not museums_supported and any(count >= 12 for count in at_world.values()))
-            or any(count >= 5 for counts in (nouns, adjectives) for count in counts.values()))
+            or any(count > family_max for counts in (nouns, adjectives) for count in counts.values()))
 
 
 def treasure_motives(treasures, players, worlds, fleets):
@@ -101,17 +103,15 @@ def treasure_motives(treasures, players, worlds, fleets):
             ) if totals[owner]) for owner in players}
 
 
-def collection_motives(treasures, players, worlds, fleets, *, final: bool):
-    """Motifs privés du profil statique terminal, sans effets ni tirages."""
-    antiquarian_worlds = _antiquarian_worlds(players, worlds)
-    at_world, tomes = Counter(), Counter()
-    placed, held = set(), defaultdict(set)
-    for item in treasures:
-        on_world = item.location is TreasureLocation.WORLD
-        if on_world and item.holder in antiquarian_worlds:
-            at_world[item.holder] += 1
-        if final:
-            owner = (worlds if on_world else fleets)[item.holder].owner
+def collection_motives(treasures, players, worlds, fleets, *, final: bool, families_supported=False):
+    """Motifs privés d'un profil statique terminal, sans effets ni tirages."""
+    at_world, nouns, adjectives = _antiquarian_world_collections(
+        treasures, players, worlds, count_families=families_supported,
+    )
+    placed, held, tomes = set(), defaultdict(set), Counter()
+    if final:
+        for item in treasures:
+            owner = (worlds if item.location is TreasureLocation.WORLD else fleets)[item.holder].owner
             if type(item) is OrdinaryTreasure:
                 pair = (item.noun, item.adjective)
                 # Les trésors neutres restent dans le catalogue de départ.
@@ -129,13 +129,23 @@ def collection_motives(treasures, players, worlds, fleets, *, final: bool):
         if final:
             end[owner] += points.end_bonus
 
+    recurring_families, final_families = Counter(), Counter()
+    for same_adjective, by_world in ((False, nouns), (True, adjectives)):
+        for (world_id, _), count in by_world.items():
+            owner = worlds[world_id].owner
+            points = family_points(count, same_adjective=same_adjective, on_world=True)
+            recurring_families[owner] += points.per_turn
+            if final:
+                final_families[owner] += points.end_bonus
+
     catalogue = frozenset(placed)
     result = {}
     for owner, player in players.items():
-        motives = [("tresors_musees", recurrent[owner])]
+        motives = [("tresors_musees", recurrent[owner]), ("tresors_familles", recurring_families[owner])]
         if final:
             motives.extend((
                 ("bonus_final_musees", end[owner]),
+                ("bonus_final_familles", final_families[owner]),
                 ("bonus_final_tomes", tome_end_bonus(tomes[owner])),
                 ("bonus_final_collections", wanted_collection_end_bonus(
                     player.role, initial_pairs=catalogue, owned_pairs=frozenset(held[owner]),
