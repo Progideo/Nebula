@@ -12,7 +12,7 @@ from .turns import Role
 
 
 _ADMIN = frozenset(("generer", "retoucher", "verifier"))
-_REFEREE = frozenset(("valider", "geler"))
+_FINALIZE = frozenset(("valider", "geler"))
 _COMMON = {"operation", "revision", "jeton"}
 _OPTIONS = {
     "generer": {"largeur", "hauteur", "mondes", "departs", "trous", "densite", "graine"},
@@ -30,7 +30,7 @@ def _token(secret, actor, game, revision, operation, enrollments):
 
 def _render(view, route, secret, actor, error=None):
     def ticket(operation):
-        ref = view.enrollment_ref if operation in _REFEREE else None
+        ref = view.enrollment_ref if operation in _FINALIZE else None
         return _token(secret, actor, view.game, view.revision, operation, ref)
     return preparation_html(view, route, ticket, error)
 
@@ -45,15 +45,15 @@ def preparation_page(environ, source, actor, route, secret):
     if not _COMMON.issubset(fields):
         raise PlayerAccessDenied()
     op = fields["operation"]
-    if op not in (_ADMIN if view.role is Role.ADMINISTRATOR else _REFEREE):
+    if not (op in _ADMIN and view.role is Role.ADMINISTRATOR or op in _FINALIZE and view.can_finalize):
         raise PlayerAccessDenied()
     revision = _number(fields["revision"])
-    ref = fields.get("inscriptions") if op in _REFEREE else None
+    ref = fields.get("inscriptions") if op in _FINALIZE else None
     expected = _token(secret, actor, view.game, revision, op, ref)
     if not compare_digest(expected.encode("ascii"), fields["jeton"].encode("utf-8")):
         raise PlayerAccessDenied()
     try:
-        if revision != view.revision or view.sealed or op in _REFEREE and ref != view.enrollment_ref:
+        if revision != view.revision or view.sealed or op in _FINALIZE and ref != view.enrollment_ref:
             raise PreparationConflict()
         fields_expected = _OPTIONS.get(op)
         if op == "valider":
