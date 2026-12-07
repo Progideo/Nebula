@@ -1,0 +1,206 @@
+"""Vue HTML du rapport, de la carte et de la fiche latérale."""
+
+from html import escape
+from typing import Callable, Optional
+from urllib.parse import urlencode
+
+from ._player_map import connections, render_map, world_status
+from .knowledge import DetailedFleet, TotalFleet, WorldIntel
+from .publication import PublishedReport
+
+
+STYLE = """
+:root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; color: #edf5fb;
+  background: #07111d; --panel: #0c1b2c; --border: #355067;
+  --muted: #adc2d3; --accent: #73eee5; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 100rem; padding: 1rem clamp(1rem, 3vw, 2.5rem); }
+a { color: var(--accent); text-underline-offset: .18em; }
+a:focus-visible, .map:focus-visible { outline: 3px solid #ffd287; outline-offset: 3px; }
+h1, h2, h3, p { margin: 0 0 .65rem; }
+h1 { font-size: clamp(1.5rem, 3vw, 2.2rem); }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1rem; }
+ul { margin: 0 0 .9rem; padding-left: 1.2rem; }
+li + li { margin-top: .25rem; }
+header, nav { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.3rem; }
+header, section, aside { background: var(--panel); border: 1px solid var(--border);
+  border-radius: .75rem; padding: 1rem; }
+header { margin-bottom: 1.4rem; justify-content: space-between; }
+header strong { color: var(--accent); letter-spacing: .09em; }
+.intro { margin-bottom: 1rem; }
+.muted, dt, .legend { color: var(--muted); }
+.columns { display: grid; align-items: start; grid-template-columns:
+  minmax(13rem, 1fr) minmax(18rem, 2fr) minmax(14rem, 1fr); gap: .8rem; }
+.columns > * { min-width: 0; overflow-wrap: anywhere; }
+.map { display: flex; min-height: min(55vw, 22rem);
+  background: #081524; border: 1px solid var(--border); border-radius: .55rem;
+  margin-bottom: .6rem; overflow: auto; max-height: 36rem; }
+.map svg { display: block; flex: none; margin: auto; }
+.map line { stroke: #91b1c8; stroke-width: 2.5; }
+.map rect { stroke: #adc2d3; stroke-width: 2; fill: #294457; }
+.map rect.signale { fill: #081524; }
+.map rect.ancien { fill: #223446; stroke-dasharray: 5 3; }
+.map a { text-decoration: none; }
+.map text { fill: #edf5fb; font-weight: 750; dominant-baseline: central; text-anchor: middle; }
+.map a[aria-current="true"] rect { stroke: #fff; stroke-width: 3; fill: var(--accent); }
+.map a[aria-current="true"] text { fill: #07111d; }
+.map a:hover rect, .map a:focus-visible rect { stroke: #ffd287; stroke-width: 3; }
+.legend { display: flex; flex-wrap: wrap; gap: .55rem 1rem; padding: 0;
+  list-style: none; font-size: .87rem; }
+.legend li { display: flex; align-items: center; gap: .4rem; margin: 0; }
+.mark { display: inline-block; width: .8rem; height: .8rem; border-radius: .12rem;
+  background: #294457; border: 1px solid #adc2d3; }
+.mark.ancien { border-style: dashed; background: #223446; }
+.mark.signale { background: #081524; }
+dl { display: grid; grid-template-columns: 1fr auto; gap: .35rem .8rem; margin: .9rem 0; }
+dd { margin: 0; text-align: right; font-weight: 650; }
+#fiche { scroll-margin-top: .75rem; }
+@media (max-width: 65rem) {
+  .columns { grid-template-columns: minmax(15rem, 1.4fr) minmax(14rem, 1fr); }
+  .report { grid-column: 1 / -1; }
+}
+@media (max-width: 39rem) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .map { min-height: 12rem; }
+}
+"""
+
+
+def shell(title: str, body: str) -> str:
+    return (
+        '<!doctype html><html lang="fr"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f'<title>Nebula · {escape(title)}</title><style>{STYLE}</style></head>'
+        f'{body}</html>'
+    )
+
+
+_MOTIVES = {
+    "populations": "Populations",
+    "industries": "Industries",
+    "industries_actives": "Industries actives",
+    "capacite_miniere": "Capacité minière",
+}
+
+
+def _report(report: PublishedReport, world_href: Callable[[str], str]) -> str:
+    known = {world.id for world in report.knowledge.worlds}
+    captures = [
+        f'<li>Capture observée · <a href="{world_href(world)}">monde {escape(world)}</a></li>'
+        for world in report.captures if world in known
+    ]
+    contents = ['<section class="report" aria-labelledby="compte-rendu">',
+                '<h2 id="compte-rendu">Compte rendu</h2>', "<h3>Événements</h3>"]
+    if captures:
+        contents.append(f'<ul>{"".join(captures)}</ul>')
+    else:
+        contents.append('<p class="muted">Aucune capture publiée dans ce rapport.</p>')
+
+    if report.orders:
+        items = "".join(
+            f'<li>{escape(order.id)} · phase {escape(order.phase)} · '
+            f'{"appliqué" if order.applied else "sans effet"}</li>'
+            for order in report.orders
+        )
+        contents.append(f"<h3>Résultats de vos ordres</h3><ul>{items}</ul>")
+    if report.knowledge.encounters:
+        players = ", ".join(escape(player) for player in report.knowledge.encounters)
+        contents.append(f"<h3>Rencontres publiées</h3><p>{players}</p>")
+    if report.score is not None:
+        score = report.score
+        contents.append(f"<h3>Votre score</h3><p>{score.total} points · {score.delta:+d} ce tour</p>")
+        if score.motives:
+            items = "".join(f'<li>{escape(_MOTIVES.get(label, label))} · {delta:+d}</li>'
+                            for label, delta in score.motives)
+            contents.append(f"<ul>{items}</ul>")
+    contents.append("</section>")
+    return "".join(contents)
+
+
+def _world_details(
+    report: PublishedReport, world: WorldIntel, edges: tuple[tuple[str, str], ...],
+    world_href: Callable[[str], str],
+) -> str:
+    view = report.knowledge
+    _, status = world_status(world, view.turn)
+    coordinates = "Inconnues"
+    if world.coordinates is not None:
+        coordinates = f"({world.coordinates[0]}, {world.coordinates[1]})"
+    facts = [("Coordonnées", coordinates)]
+    details = world.details
+    if details is not None:
+        facts += [
+            ("Propriétaire observé", "Neutre" if details.owner is None else details.owner),
+            ("Population", str(details.population)), ("Plafond de population", str(details.cap)),
+            ("Industries", str(details.industries)), ("Matières premières", str(details.mp)),
+            ("Capacité minière", str(details.mining_capacity)),
+            ("Protections VP", str(details.vp)), ("Vaisseaux VI", str(details.vi)),
+        ]
+
+    lines = [f'<h2>Monde {escape(world.id)}</h2>', f'<p class="muted">{status}</p>',
+             "<dl>", *(f"<dt>{label}</dt><dd>{escape(value)}</dd>" for label, value in facts), "</dl>"]
+    neighbours = sorted(right if left == world.id else left
+                        for left, right in edges if world.id in (left, right))
+    lines.append("<h3>Liaisons connues</h3>")
+    if neighbours:
+        links = ", ".join(f'<a href="{world_href(name)}">{escape(name)}</a>' for name in neighbours)
+        lines.append(f"<p>{links}</p>")
+    else:
+        lines.append('<p class="muted">Aucune liaison publiée pour ce monde.</p>')
+
+    lines.append("<h3>Flottes publiées dans ce rapport</h3>")
+    fleets = [
+        f'<li>{escape(fleet.id)} · {fleet.vc} VC + {fleet.vt} VT · {fleet.cargo_mp} MP en cargaison</li>'
+        for fleet in view.own_fleets if fleet.world == world.id
+    ]
+    for foreign in report.foreign_fleets:
+        if foreign.world != world.id:
+            continue
+        if isinstance(foreign, DetailedFleet):
+            ships = f"{foreign.vc} VC + {foreign.vt} VT"
+        elif isinstance(foreign, TotalFleet):
+            ships = f"{foreign.total} vaisseaux au total"
+        else:
+            continue
+        fleets.append(f"<li>{escape(foreign.id)} · {escape(foreign.owner)} · {ships}</li>")
+    if fleets:
+        lines.append(f'<ul>{"".join(fleets)}</ul>')
+    else:
+        lines.append('<p class="muted">Aucun renseignement de flotte publié ici.</p>')
+    return "".join(lines)
+
+
+def render_page(
+    report: PublishedReport, selected: Optional[WorldIntel], *, previous: Optional[int], route: str,
+) -> str:
+    view = report.knowledge
+    heading = f"Rapport du tour {view.turn:02d}"
+    edges = connections(view.worlds)
+
+    def world_href(world: str) -> str:
+        query = urlencode({"tour": view.turn, "monde": world})
+        return escape(f"{route}?{query}#fiche")
+
+    prior_href = "" if previous is None else (
+        f'<a href="{route}?tour={previous}">Rapport précédent · tour {previous:02d}</a>'
+    )
+    svg = render_map(view, edges, selected.id if selected else None, world_href)
+    info = ("<h2>Fiche du monde</h2><p>Sélectionnez une case sur la carte "
+            "ou un monde dans le compte rendu.</p>" if selected is None
+            else _world_details(report, selected, edges, world_href))
+    content = (
+        f'<body><header><strong>Nebula</strong><nav aria-label="Rapports publiés">'
+        f'<a href="{route}">Rapport courant</a>{prior_href}</nav></header>'
+        f'<main><div class="intro"><h1>{heading}</h1>'
+        f'<p class="muted">Officiel · joueur {escape(view.player)}</p></div>'
+        f'<div class="columns">{_report(report, world_href)}'
+        '<section aria-labelledby="carte"><h2 id="carte">Carte des renseignements</h2>'
+        f'<div class="map" role="region" aria-label="Zone de carte" tabindex="0">{svg}</div>'
+        f'<ul class="legend"><li><span class="mark" aria-hidden="true"></span>Vu au tour {view.turn:02d}</li>'
+        '<li><span class="mark ancien" aria-hidden="true"></span>Observation ancienne</li>'
+        '<li><span class="mark signale" aria-hidden="true"></span>Monde signalé</li></ul>'
+        '<p class="muted">Le placement est schématique en l’absence de coordonnées publiées.</p>'
+        f'</section><aside id="fiche" aria-label="Fiche latérale">{info}</aside></div></main></body>'
+    )
+    return shell(heading, content)

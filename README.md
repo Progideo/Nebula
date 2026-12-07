@@ -9,6 +9,8 @@ Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
 - [Lot 6 — Publication et diplomatie (V09)](docs/publication-diplomatie.md)
 - [Lot 7 — Clôture des dépôts et ONR](docs/cloture-onr.md)
 - [Lot 8 — Stockage durable et reprise après redémarrage](docs/reprise-durable.md)
+- [Lot 9 — Maquettes Nebula](docs/maquettes-nebutil.md)
+- [Lot 10 — Rapport et carte](docs/rapport-carte-web.md)
 - [Journal de reprise](docs/journal-reprise.md)
 - [nebula-regles](.agents/skills/nebula-regles/SKILL.md) — spécifier une mécanique
   à partir de la référence approuvée.
@@ -20,5 +22,8 @@ La tranche Python se teste sans dépendance externe depuis la racine du dépôt.
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
+
+Pour visualiser le parcours en local avec les données fictives de V09, suivre
+[la démonstration Rapport et carte](docs/rapport-carte-web.md#démonstration-locale).
 
 Ouvrir Codex à la racine du dépôt pour utiliser les skills propres à Nebula.

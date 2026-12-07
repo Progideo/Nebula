@@ -15,6 +15,10 @@ présente l’accord préalable dans Résolution, sans modifier le contrat d’e
 Le parcours joueur groupe les ordres par monde et réserve la carte aux cases
 et aux liaisons. Les renseignements détaillés restent dans la fiche latérale.
 
-**Prochaine étape.** Développer la première tranche web « Rapport et carte »
-en lecture seule, sur les projections déjà publiées. Aucun déploiement, envoi
+**Lot 10 — [Rapport et carte](rapport-carte-web.md).** Première tranche web en
+lecture seule sur les projections déjà publiées, vérifiée sur 47 tests.
+Les accès métier et le moteur restent inchangés.
+
+**Prochain lot.** Relier un monde sélectionné à la saisie du tour, puis rendre
+le brouillon par monde et son aperçu non officiel. Aucun déploiement, envoi
 ni lancement de partie n'est autorisé à ce stade.
