@@ -253,3 +253,35 @@ le transport en mouvement, les formulaires, la partie réelle et le
 déploiement ne sont pas dans cette tranche.
 
 Voir [la recette du dépôt, du score et de la reprise](../tests/test_treasure_unload_pilot.py).
+
+
+## T09c.10 — Transferts sans restriction de classe
+
+[R02](https://nebula.ludimail.net/regles/Regles_Nebula.pdf) § V.3,
+pp. 24–25, atteste `T_t F_f`, l’encombrement nul, la coprésence
+et l’ordre du propriétaire de l’objet. Ses restrictions liées à
+l’Antiquaire sont remplacées par la [décision D26](decisions.md),
+pas présentées comme la règle historique. R02 § VIII.1, p. 46,
+place le chargement au poids 12, après le largage et les transferts
+de vaisseaux.
+
+Le profil terminal optionnel `tresors-transferts/1` hérite de
+`tresors-dechargement/1`. L’ordre structuré `charger_tresor` désigne
+la pièce et la flotte de destination. Le donneur peut charger depuis
+un monde ou une flotte dont il détient le trésor. La flotte de
+destination doit appartenir à un joueur et être sur le même monde,
+indépendamment des classes. Une flotte qui reçoit une pièce reste
+soumise aux garde-fous statiques à partir du chargement. Les
+barèmes et le nombre d’objets du catalogue restent inchangés.
+
+| Cas | Résultat attendu |
+| --- | --- |
+| A largue sur le monde de B au poids 10. B propose la pièce à une flotte de C sur ce monde. | Après le poids 10, B détient la pièce. Au poids 12, B peut la transférer à C, même si C n’est pas Antiquaire. Seul C obtient les points au décompte. |
+| A essaie de charger après avoir perdu la pièce. C essaie de la retransférer au même poids. | Les deux ordres sont sans effet. Les chargements sont évalués sur le même état d’entrée au poids 12, sans reprise du transfert à l’intérieur de cette phase. |
+| Objet inconnu ou non détenu, orbite différente ou flotte non disponible. | L’ordre ne déplace rien et l’issue interne est uniforme. Les doublons d’un même donneur pour la même pièce ne réservent pas la pièce au détriment de son détenteur légitime. |
+| Dépôt, publication et reprise | La flotte cible doit figurer dans le dernier rapport du joueur. Le dépôt et l’aperçu ne vérifient pas la détention future et ne sondent pas l’inventaire caché. Le point de reprise reconstruit le déchargement au poids 10 et le plan du poids 12, sans relancer un tour. |
+
+Les gardes sur les mouvements et le don d’une flotte porteuse restent en
+place. Les pièces ne sont pas publiées dans le rapport. Aucun formulaire
+ni lancement réel n’est ajouté. Voir [les oracles moteur](../tests/test_treasure_transfer_turn.py)
+et [la recette durable](../tests/test_treasure_transfer_pilot.py).

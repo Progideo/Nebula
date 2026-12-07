@@ -338,6 +338,22 @@ La décision ne redéfinit pas le catalogue, et le profil pilote
 ne traite pas de famille de plus de 14 trésors.
 Voir [la recette des familles](scores-tresors.md).
 
+## NBL-D26 — Transfert de trésor sans restriction de classe (acceptée le 7 décembre 2026)
+
+Au poids 12, le détenteur d'un trésor peut l'envoyer depuis son monde
+ou sa flotte vers une flotte du même monde. La flotte de destination
+peut appartenir au détenteur ou à un autre joueur, quelles que soient
+les classes du donneur et du destinataire. Une permission de chargeur
+ne confère pas la détention d'un trésor sur un monde adverse.
+
+R02 § V.3, pp. 24–25, distingue les chargements ordinaires et les
+exceptions de l'Antiquaire. D26 écarte ces restrictions de classe
+pour les transferts de trésors. Il ne change ni le détenteur habilité
+à donner l'ordre, ni la coprésence, ni l'encombrement nul, ni la
+séparation R02 § VIII.1, p. 46, du largage au poids 10 et du
+chargement au poids 12. Les profils antérieurs ne changent pas.
+Voir [le profil et ses oracles](scores-tresors.md#t09c10--transferts-sans-restriction-de-classe).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

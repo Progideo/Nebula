@@ -76,6 +76,24 @@ def same_treasure_catalogue(initial, final) -> bool:
                for before, after in zip(initial, final))
 
 
+def load_treasure_piece(piece, donor, receiver_id, worlds, fleets):
+    """Projette un transfert admissible à l'entrée du poids 12, sans mutation."""
+    receiver = fleets.get(receiver_id)
+    if piece is None or receiver is None or receiver.owner is None:
+        return None
+    world = worlds.get(receiver.world)
+    if world is None or world.kind != "ordinaire":
+        return None
+    if piece.location is TreasureLocation.WORLD:
+        if world.id != piece.holder or world.owner != donor:
+            return None
+    else:
+        source = fleets.get(piece.holder)
+        if source is None or source.id == receiver.id or source.world != world.id or source.owner != donor:
+            return None
+    return replace(piece, location=TreasureLocation.FLEET, holder=receiver.id)
+
+
 def _antiquarian_world_collections(treasures, players, worlds, *, count_families):
     eligible = {w.id for w in worlds.values() if w.owner is not None and players[w.owner].role == "antiquaire"}
     at_world, nouns, adjectives = Counter(), Counter(), Counter()

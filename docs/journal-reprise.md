@@ -228,3 +228,9 @@ pilote réel.
   même adverse. Le point de reprise vérifie le support déplacé à partir
   du lot gelé et des issues du moteur. Aucun chargement, changement
   d’écran ou élargissement de l’aperçu.
+
+- Le [profil des transferts de trésors](scores-tresors.md#t09c10--transferts-sans-restriction-de-classe)
+  applique D26 au poids 12. Distinguer le détenteur après largage, le
+  chargement figé avant tout retransfert et le détenteur final au score.
+  La recette couvre le destinataire non Antiquaire, la non-divulgation
+  et la reprise sans recalcul du tour.
