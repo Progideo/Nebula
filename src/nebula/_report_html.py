@@ -90,6 +90,13 @@ button, select, input[type=number] { padding: .3rem .5rem; border: 1px solid var
 button { color: var(--accent); cursor: pointer; }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #ffd287; }
 .order-form { margin-top: .8rem; }
+.enrollment { max-width: 43rem; margin: 0 auto; overflow-wrap: anywhere; }
+.enrollment aside { margin-top: .8rem; }
+.enrollment .order-form fieldset { flex-wrap: wrap; gap: .55rem 1rem; min-width: 0; }
+.enrollment .order-form label { display: grid; gap: .15rem; min-width: 0; }
+.enrollment input[type=text] { min-width: 0; padding: .3rem .5rem; border: 1px solid var(--border);
+  border-radius: .35rem; background: #0a1625; }
+.enrollment button { background: var(--accent); color: #07111d; font-weight: 700; }
 #saisie ~ nav a[aria-current="true"] { font-weight: 800; color: #fff; }
 .blocking { color: #ffaaa1; }
 .condition { color: #ffcf83; }

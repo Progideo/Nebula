@@ -12,11 +12,13 @@ from ._archive_html import render_archive
 from ._deposit_web import DepositSource, deposit_page, deposit_url, read_context
 from ._diplomacy_web import diplomacy_page
 from ._draft_web import draft_page
+from ._enrollment_web import EnrollmentSource, enrollment_page
 from ._referee_web import RefereeSource, referee_page
 from ._report_html import STYLE, render_page, shell
 from .coloniser import Profile
 from .diplomacy import Conversations, DiplomacySource
 from .drafts import DraftRevisionConflict, DraftStore, DraftUnavailable
+from .enrollment import EnrollmentStorageError
 from .knowledge import Knowledge
 from .publication import OwnArchive, PlayerAccessDenied, PublishedReport
 from .turns import AuthorizationDenied
@@ -32,6 +34,7 @@ class ReportSource(Protocol):
 _STYLE_HASH = b64encode(sha256(STYLE.encode("utf-8")).digest()).decode("ascii")
 _UNAVAILABLE = shell("Rapport indisponible", "<main><h1>Rapport indisponible</h1></main>")
 _DIPLOMACY_UNAVAILABLE = shell("Échange indisponible", "<main><h1>Échange indisponible</h1></main>")
+_ENROLLMENT_UNAVAILABLE = shell("Inscription indisponible", "<main><h1>Inscription indisponible</h1></main>")
 _METHOD = shell("Méthode non autorisée", "<main><h1>Méthode non autorisée</h1></main>")
 _STALE = shell("Brouillon modifié", "<main><h1>Brouillon modifié</h1>"
                "<p>Rechargez l’écran des ordres avant de réessayer.</p></main>")
@@ -93,13 +96,19 @@ def _has_previous(source: ReportSource, account: str, turn: int) -> bool:
     return True
 
 
-def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
+def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profile] = None,
                drafts: Optional[DraftStore] = None, enable_submissions: bool = False,
                clock: Optional[Callable[[], datetime]] = None, enable_refereeing: bool = False,
-               enable_diplomacy: bool = False, enable_archive: bool = False):
+               enable_diplomacy: bool = False, enable_archive: bool = False,
+               enrollment: Optional[EnrollmentSource] = None):
     """Attend REMOTE_USER du transport de confiance, sans authentifier en HTTP."""
 
     store = DraftStore() if drafts is None else drafts
+    if source is None and enrollment is None:
+        raise TypeError("service_de_rapport_ou_d_inscription_requis")
+    if enrollment is not None and not all(callable(getattr(enrollment, method, None)) for method in ("read", "save")):
+        raise TypeError("service_d_inscription_requis")
+    enrollment_secret = token_bytes(32) if enrollment is not None else b""
     if enable_submissions and not all(callable(getattr(source, method, None))
                                       for method in ("player_turn", "submit", "receipt")):
         raise TypeError("service_de_depot_requis")
@@ -136,7 +145,11 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
         is_referee = path == "/arbitrage" and refereeing is not None
         is_diplomacy = path == "/diplomatie" and conversations is not None
         is_archive = path == "/archive" and enable_archive
-        forms = is_draft or is_deposit or is_referee or is_diplomacy
+        is_enrollment = path == "/inscription" and enrollment is not None
+        enrollment_path = enrollment is not None and isinstance(path, str) and (
+            is_enrollment or path.startswith("/inscription/")
+        )
+        forms = is_draft or is_deposit or is_referee or is_diplomacy or is_enrollment
         methods = {"GET", "HEAD", "POST"} if forms else {"GET", "HEAD"}
         if method not in methods:
             return _response(start_response, "405 Method Not Allowed", _METHOD,
@@ -145,6 +158,8 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
         account = environ.get("REMOTE_USER")
         if not account or path not in {"/", "/rapport"} and not (forms or is_archive):
             denied = _DIPLOMACY_UNAVAILABLE if is_diplomacy else _UNAVAILABLE
+            if enrollment_path:
+                denied = _ENROLLMENT_UNAVAILABLE
             return _response(start_response, "404 Not Found", denied, method=method)
 
         prefix = quote_from_bytes(environ.get("SCRIPT_NAME", "").encode("latin-1").strip(b"/"),
@@ -158,6 +173,20 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
             except PlayerAccessDenied:
                 return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
             return _response(start_response, "200 OK", render_archive(archived, f"{base}/rapport"), method=method)
+
+        if is_enrollment:
+            try:
+                status, page, location = enrollment_page(environ, enrollment, account,
+                                                         f"{base}/inscription", enrollment_secret)
+            except (PlayerAccessDenied, ValueError):
+                return _response(start_response, "404 Not Found", _ENROLLMENT_UNAVAILABLE, method=method)
+            except EnrollmentStorageError:
+                return _response(start_response, "503 Service Unavailable", _ENROLLMENT_UNAVAILABLE, method=method)
+            return _response(start_response, status, page, method=method, forms=True, location=location)
+
+        if source is None:
+            return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
+
         diplomacy_route = f"{base}/diplomatie"
         if is_diplomacy:
             try:
