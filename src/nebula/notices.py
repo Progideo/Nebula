@@ -1,13 +1,20 @@
 """Registre interne des avis. Aucun transport externe n'est fourni."""
 
 from dataclasses import dataclass
+from datetime import timedelta
 from enum import Enum
 from pathlib import Path
 import sqlite3
-from typing import Optional
+from typing import Callable, Optional
 from uuid import uuid4
 
 from .durable import DurableGame
+from .turns import GameTurns, _utc
+
+
+REMINDER_H48 = "ordres_h48"
+REMINDER_H6 = "ordres_h6"
+_ORDER_REMINDERS = frozenset((REMINDER_H48, REMINDER_H6))
 
 
 class NoticeState(str, Enum):
@@ -88,8 +95,20 @@ class NoticeLedger:
         return None if row is None else row[0]
 
     def reserve(self, key: NoticeKey) -> Optional[str]:
+        if key.kind in _ORDER_REMINDERS:
+            # Un rappel préinscrit peut ne plus être dû depuis un dépôt ou H.
+            raise ValueError("relance_a_reverifier")
+        return self._reserve(key)
+
+    def _reserve(self, key: NoticeKey, *, eligible: Optional[Callable[[], bool]] = None) -> Optional[str]:
         token = uuid4().hex
         with self._connection:
+            if eligible is not None:
+                # L'attente éventuelle du verrou des avis fait partie de la
+                # limite du créneau. Lire l'horloge après l'avoir obtenu.
+                self._connection.execute("BEGIN IMMEDIATE")
+                if not eligible():
+                    return None
             updated = self._connection.execute("""
                 UPDATE notice SET state=?, token=?
                 WHERE game=? AND turn=? AND player=? AND kind=? AND state=?
@@ -129,3 +148,37 @@ def reconcile_publication_notices(game: DurableGame, ledger: NoticeLedger) -> in
                  if app._publication._progress(number)[1]
                  for player in app._players)
     return ledger.enqueue(keys)
+
+
+def _due_order_reminder_keys(app: GameTurns, number: int) -> tuple[NoticeKey, ...]:
+    turn = app._turn(number)
+    if turn.batch is not None or turn.cutoff_observed_at is not None:
+        return ()
+    remaining = turn.deadline - _utc(app._clock())
+    if not timedelta(0) < remaining <= timedelta(hours=48):
+        return ()
+    kind = REMINDER_H6 if remaining <= timedelta(hours=6) else REMINDER_H48
+    return tuple(NoticeKey(turn.initial.game, number, player, kind)
+                 for player in app._players if player not in turn.submissions)
+
+
+def reconcile_order_reminders(game: DurableGame, ledger: NoticeLedger, number: int) -> int:
+    """Préinscrit le créneau courant. Une préinscription n'autorise aucun envoi."""
+    app, _, _ = game._read()
+    return ledger.enqueue(_due_order_reminder_keys(app, number))
+
+
+def reserve_order_reminder(game: DurableGame, ledger: NoticeLedger, key: NoticeKey) -> Optional[str]:
+    """Rattrape les dépôts intervenus depuis la préparation, sous verrou SQLite."""
+    if type(key) is not NoticeKey or key.kind not in _ORDER_REMINDERS:
+        raise ValueError("cle_relance_invalide")
+    key.values()
+
+    def reserve(app, _plans):
+        if key.turn not in app._turns:
+            return None
+        # Toujours checkpoint puis registre. Une panne après la réserve ne
+        # doit pas rendre le jeton à nouveau disponible sans preuve certaine.
+        return ledger._reserve(key, eligible=lambda: key in _due_order_reminder_keys(app, key.turn))
+
+    return game._apply(reserve)

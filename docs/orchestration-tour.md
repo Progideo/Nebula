@@ -42,8 +42,10 @@ rattraper les avis d'une publication antérieure. La base des avis ne crée
 que les clés manquantes. Une panne entre commit de publication et écriture
 du registre n'impose donc ni recalcul, ni republication, ni renvoi d'avis.
 
-Cette fonction interne n'ouvre pas le tour suivant, n'installe aucun
-planificateur et n'appelle aucun transport de notification. Elle ne peut
+Tant que l’échéance n’est pas atteinte, le cycle peut préparer les
+[relances privées H−48 et H−6](relances-ordres.md), distinctes des avis
+de publication. Cette fonction interne n'ouvre pas le tour suivant,
+n'installe aucun planificateur et n'appelle aucun transport de notification. Elle ne peut
 pas préparer d'avis pour un résultat privé non publié.
 
 ## Ouvrir le prochain tour sur un calendrier explicite

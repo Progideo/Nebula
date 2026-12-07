@@ -36,5 +36,6 @@ Sur données fictives, aucun avis avant publication même après calcul.
 Une fois publié, un avis par joueur et pas de doublon à la réouverture.
 Un échec certain peut libérer un essai et seul le jeton courant peut
 enregistrer son issue. Un résultat inconnu ne peut pas être repris
-automatiquement. Les relances planifiées et le transport effectif ne
-sont pas livrés ici.
+automatiquement. Les [relances d’ordres H−48 et H−6](relances-ordres.md)
+utilisent ce registre par une réserve distincte. Aucun transport effectif
+n’est fourni.
