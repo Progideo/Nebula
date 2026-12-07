@@ -5,10 +5,11 @@ from itertools import combinations
 from threading import Lock
 from typing import Mapping, Optional, Union
 
-from .coloniser import DrawSource, FrozenOrders, Resolution, Snapshot, resolve_turn, terminal_turn_supported
+from .coloniser import DrawSource, FrozenOrders, InvalidTurn, Resolution, Snapshot, resolve_turn, terminal_turn_supported
 from .knowledge import (
     DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnOutcome, OwnScore, PlayerReport, TotalFleet, project_report,
 )
+from .published_names import PublishedNames, bind_published_names
 
 
 class PlayerAccessDenied(PermissionError):
@@ -29,6 +30,7 @@ class PublishedReport:
     captures: tuple[str, ...] = ()
     orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome], ...] = ()
     score: Optional[OwnScore] = None
+    known_names: Optional[PublishedNames] = None
 
     @classmethod
     def _from_candidate(cls, report: PlayerReport) -> "PublishedReport":
@@ -37,7 +39,7 @@ class PublishedReport:
             view.game, view.player, view.turn, view.dep, view.worlds,
             view.own_fleets, view.encounters,
         )
-        return cls(knowledge, report.foreign_fleets, report.captures, report.orders, report.score)
+        return cls(knowledge, report.foreign_fleets, report.captures, report.orders, report.score, report.known_names)
 
 
 @dataclass(frozen=True)
@@ -89,6 +91,14 @@ class GamePublication:
         game, turn = next(iter(origins))
         if type(game) is not str or not game or type(turn) is not int or turn < 0:
             raise PublicationError("identite_de_partie_invalide")
+        names = tuple(r.known_names for r in initial_reports if r.known_names is not None)
+        if names:
+            try:
+                bind_published_names(names, players, game=game, turn=turn + 1)
+                if any(r.known_names.player != r.knowledge.player for r in initial_reports):
+                    raise InvalidTurn("noms_publies_non_rattaches")
+            except InvalidTurn as error:
+                raise PublicationError("noms_publies_non_rattaches") from error
 
         self._game = game
         self._members = members
@@ -138,7 +148,9 @@ class GamePublication:
             prepared = {}
             local_ids = dict(pending.local_order_ids)
             for player in sorted(self._players):
-                candidate = project_report(pending.result, prior[player].knowledge)
+                previous = prior[player]
+                prior_names = {} if previous.known_names is None else {"prior_names": previous.known_names}
+                candidate = project_report(pending.result, previous.knowledge, **prior_names)
                 if (candidate.knowledge.game, candidate.knowledge.turn,
                         candidate.knowledge.player) != (self._game, turn, player):
                     raise PublicationError("projection_mal_rattachee")

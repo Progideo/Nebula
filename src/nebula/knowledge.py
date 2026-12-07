@@ -21,10 +21,11 @@ from .coloniser import (
     industry_supported, order_shape,
     merchant_conversion_supported, merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
     plunder_conflicts, population_supported, probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
-    radar_supported, research_supported,
+    published_names_supported, radar_supported, research_supported,
     transfer_supported, world_plunder_supported, world_transfers_supported,
 )
 from .population import MAX_ARRIVAL_EXCESS
+from .published_names import PublishedNames
 from .world_phase import valid_world_name
 
 
@@ -764,9 +765,11 @@ class PlayerReport:
     captures: tuple[str, ...]
     orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome], ...]
     score: OwnScore
+    known_names: Optional[PublishedNames] = None
 
 
-def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
+def project_report(result: Resolution, prior: Knowledge, *,
+                   prior_names: Optional[PublishedNames] = None) -> PlayerReport:
     """Construit une liste blanche de données. Ne publie ni ne donne un droit."""
     _require_published(prior)
     viewer = next((p for p in result.players if p.id == prior.player), None)
@@ -850,9 +853,17 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
     if empty_fleet_capture_supported(result.profile):
         contact_worlds = {f.world for f in own if f.vc or f.vt}
         excluded_fleets = {f.id for f in foreign if not (f.vc or f.vt)}
-    encounters = set(prior.encounters) | {
+    witnessed = {
         f.owner for f in foreign if f.owner is not None and f.world in contact_worlds and f.id not in excluded_fleets
     }
+    encounters = set(prior.encounters) | witnessed
+    known_names = None
+    if published_names_supported(result.profile):
+        if prior_names is not None:
+            # Vérifie le rattachement même lorsque aucun nouveau nom n'est acquis.
+            prior_names.permits_reference(None, game=result.game, turn=result.turn, player=player)
+        old_names = prior_names.names if prior_names is not None else ()
+        known_names = PublishedNames(result.game, result.turn, player, tuple(sorted(set(old_names) | witnessed)))
     if capture_supported(result.profile):
         own_fleets = tuple(OwnPosturedFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful) for f in own)
     else:
@@ -867,4 +878,4 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
                        else OwnOutcome(o.id, o.phase, o.applied) for o in outcomes)
     score = result.score(player)
     return PlayerReport(candidate, foreign_view, captures, own_orders,
-                        OwnScore(score.delta, score.total, score.motives))
+                        OwnScore(score.delta, score.total, score.motives), known_names)

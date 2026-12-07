@@ -11,7 +11,7 @@ from .coloniser import (
     Action, CombatPlayer, CombatResearchPlayer, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
     BlackHoleOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
-    ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder, order_shape,
+    ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder, order_shape, published_names_supported,
 )
 from .knowledge import DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnOutcome, OwnPosturedFleet, OwnScore, TotalFleet
 from .knowledge import (
@@ -19,6 +19,7 @@ from .knowledge import (
     NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
 from .publication import GamePublication, PublishedReport, _ResolvedTurn
+from .published_names import PublishedNames
 from .turns import AcceptedSubmission, Authorization, BatchRef, GameTurns, Mode, Receipt, Role
 from .turns import _close, _label, _utc
 from .turn_random import SEED_VERSION, joint_seed_value, valid_seed
@@ -101,7 +102,8 @@ _RECORDS = frozenset((
     _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer,
     ObservationResearchPlayer, World, MiningWorld, NamedWorld, PlunderedWorld, PlunderedMiningWorld, PlunderedNamedWorld, Fleet,
     AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, WorldNameOrder, DrawPlan, PlannedDraw, SeedPlan,
-    Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, Event, Draw, Score, PublishedReport, Knowledge,
+    Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, Event, Draw, Score, PublishedReport, PublishedNames,
+    Knowledge,
     WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
     WorldDetails, MiningWorldDetails, IndustryWorldDetails,
     IndustryMineDetails, ActiveIndustryMineDetails,
@@ -127,7 +129,10 @@ def _encode_extra(value):
     if cls is datetime:
         return _utc(value).isoformat()
     if cls in _RECORDS:
-        return {attr.name: getattr(value, attr.name) for attr in fields(cls)}
+        record = {attr.name: getattr(value, attr.name) for attr in fields(cls)}
+        if cls is PublishedReport and value.known_names is None:
+            record.pop("known_names")
+        return record
     raise TypeError("type_de_reprise_non_autorise")
 
 
@@ -162,6 +167,8 @@ def _decode(expected, value):
         return date
     if expected in _RECORDS:
         definition = _annotations(expected)
+        if expected is PublishedReport and type(value) is dict and "known_names" not in value:
+            definition = {name: kind for name, kind in definition.items() if name != "known_names"}
         _require(type(value) is dict and value.keys() == definition.keys())
         return expected(**{name: _decode(kind, value[name]) for name, kind in definition.items()})
     _require(expected in (str, int, bool, type(None)) and type(value) is expected)
@@ -272,6 +279,8 @@ def _restore_turn(app, plans, record):
         initial, batch.engine_batch, result, batch.local_order_ids,
     )
     if record.reports:
+        _require(all((r.known_names is not None) == published_names_supported(initial.profile)
+                     for r in record.reports))
         published = GamePublication(app._members, record.reports)
         _require(published._game == initial.game and number in published._published)
         app._publication._published[number] = published._published[number]

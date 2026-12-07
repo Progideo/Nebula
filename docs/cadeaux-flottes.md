@@ -10,7 +10,12 @@ La primitive interne `cadeau-flotte-r02/1` vérifie et applique le poids 17 pour
 
 `resolve_fleet_gifts_v1` reçoit un lot gelé complet pour repérer les conflits d’exclusivité, les flottes au début du poids 17 et les joueurs déjà contrôlés par l’arbitre. Il attend un enregistrement `PublishedNames` par joueur, de la même partie et du tour précédent. L’appelant de confiance doit former ces données à partir de la rubrique officielle publiée. Ni la carte, ni les traces, ni les noms saisis par un joueur, ni les rencontres de messagerie ne constituent cette rubrique. `PublishedNames.permits_reference` exprime la précondition commune aux déclarations, sans les appliquer. Le résultat de la phase est privé et ne contient pas la liste des noms connus.
 
-Les rapports actuels ne stockent pas la rubrique des noms connus. Le format de reprise, les profils en place, leurs empreintes, les rapports joueurs et la messagerie ne changent donc pas. Avant raccordement, il faut une source officielle des acquisitions de noms et leur enregistrement dans l’entrée du tour, lié au rapport précédent pour le rejeu. Les conditions historiques d’acquisition ne sont pas inférées depuis l’affichage ni depuis les droits d’échange. Aucun cadeau de monde, trésor, déclaration, capture ou piratage n’est ajouté par ce lot.
+Les anciens rapports ne stockent pas la rubrique des noms connus. Le
+[profil optatif T10c](noms-officiels.md) la publie désormais pour une
+première situation attestée. Avant raccordement du cadeau, il reste à
+rattacher cette rubrique au lot d'ordres gelé et à l'entrée du tour
+pour le rejeu. Les conditions historiques d'acquisition ne sont pas
+inférées depuis l'affichage ni depuis les droits d'échange.
 
 Si la cargaison ne tient plus après changement de propriétaire, la primitive refuse le scénario sans inventer de perte ou de déchargement. R02 § IV.3.5, p. 18 et § V.3, p. 23 rattachent la capacité des VT au niveau CAR du propriétaire, mais ne précisent pas le sort du surplus lors d’un cadeau. Par exemple, un VT contenant deux MP chez un donneur à CAR 2 ne peut en contenir qu’une chez un receveur à CAR 1. Cette garde n’est pas une règle de refus de cadeau destinée aux joueurs.
 
