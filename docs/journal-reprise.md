@@ -55,7 +55,7 @@ ont été fusionnées sans changer les cinq premières.
 | Moteur | [Constructions](construction-vaisseaux.md), [sondage](sondage-vc.md), [transferts](transferts-flottes.md), [duel](duel-tour.md), [trajets ordinaires](trajets-ordinaires.md), [mines](extraction-mines.md) | Profils partiels versionnés, pas de mécanisme supposé pour les cas non attestés. Les profils minier et de fin restent distincts. |
 | Primitives non raccordées | [Conversion et robots](conversion-robots.md), [phases du monde](phases-du-monde.md), [cadeaux](cadeaux-flottes.md), [scores partagés](scores-partages.md) et [trésors](scores-tresors.md) | Un barème ou un cas isolé ne rend pas la famille d'ordres jouable. |
 | Exploitation | [Registre d’avis](avis-publication.md), [graine du tour](graine-tour.md), [archive propre](archive-pilote.md) et [dossier de rejeu](dossier-rejeu.md) | Aucun envoi réel et aucune orchestration avec une infrastructure de production. Le rejeu ne restaure pas le service complet. |
-| Recette | [Parcours fictif intégral](recette-pilote-integrale.md) avec WSGI, deux fichiers SQLite et panne de publication | Vérification programmatique du transport, pas une qualification navigateur ni une partie classique complète. |
+| Recette | [Parcours fictif intégral](recette-pilote-integrale.md) avec WSGI, trois fichiers SQLite, panne de publication et avis non confirmé | Vérification programmatique du transport web et état d’avis seul, pas une qualification navigateur ni une partie classique complète. |
 
 **Suite.** Raccorder les règles et ordres encore isolés ou absents, terminer
 l’exploitation et qualifier l’application dans un navigateur. Voir les
