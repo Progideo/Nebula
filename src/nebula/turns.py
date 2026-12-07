@@ -9,8 +9,9 @@ from threading import Lock
 from typing import Callable, Mapping, Optional
 
 from .coloniser import (
-    Action, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, Order, Profile, RouteOrder, Snapshot,
-    WorldNameOrder, frozen_names_supported, piracy_supported, pirate_plunder_supported, transfer_supported,
+    Action, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, Order, PLUNDER_DECLARATIONS, Profile,
+    RouteOrder, Snapshot, WorldNameOrder, frozen_names_supported, piracy_supported, pirate_plunder_supported,
+    plunder_declarations_supported, transfer_supported, valid_plunder_grants,
 )
 from .knowledge import Diagnostic, Knowledge, Review, validate
 from .publication import GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport
@@ -155,7 +156,10 @@ def _close(
                           submission.receipt.registered_at.isoformat(), orders))
     initial = turn.initial
     context = (initial.game, initial.turn, initial.revision)
-    identity = ("nebula/lot-gele/1", asdict(initial), turn.deadline.isoformat(),
+    initial_fields = asdict(initial)
+    if initial.plunder_grants is None:
+        initial_fields.pop("plunder_grants")  # Empreinte historique des instantanés sans PI/NPI.
+    identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
     digest = sha256(encoded).hexdigest()
@@ -259,6 +263,12 @@ class GameTurns:
                 raise TurnFlowError("partie_terminee")
             if sorted(player.id for player in initial.players) != list(self._players):
                 raise TurnFlowError("participants_differents")
+            if not valid_plunder_grants(initial.profile, self._players, initial.plunder_grants):
+                raise TurnFlowError("declarations_pilleurs_invalides")
+            if previous is not None and plunder_declarations_supported(initial.profile):
+                prior = self._publication._resolved.get(initial.turn - 1)
+                if prior is None or initial.plunder_grants != prior.result.plunder_grants:
+                    raise TurnFlowError("declarations_pilleurs_differentes_du_resultat")
             if frozen_names_supported(initial.profile):
                 self._publication._previous_names_at(initial)
             self._turns[initial.turn] = _Turn(initial, deadline)
@@ -279,7 +289,8 @@ class GameTurns:
             else:
                 review = validate(published.knowledge, turn.initial.profile, orders)
             if review.accepted:
-                undisclosed_targets = tuple(sorted(o.id for o in orders if o.action is Action.GIFT_FLEET
+                undisclosed_targets = tuple(sorted(o.id for o in orders
+                                                   if (o.action is Action.GIFT_FLEET or o.action in PLUNDER_DECLARATIONS)
                                                    and (published.known_names is None or not
                                                         published.known_names.permits_reference(
                                                             o.target, game=turn.initial.game,

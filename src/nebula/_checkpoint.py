@@ -12,7 +12,7 @@ from .coloniser import (
     BlackHoleOutcome, FrozenOrdersWithNames, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
-    frozen_names_supported, order_shape, published_names_supported,
+    frozen_names_supported, order_shape, published_names_supported, valid_plunder_grants,
 )
 from .knowledge import DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnOutcome, OwnPosturedFleet, OwnScore, TotalFleet
 from .knowledge import (
@@ -137,6 +137,8 @@ def _encode_extra(value):
             record.pop("known_names")
         if cls is _Freeze and value.name_binding is None:
             record.pop("name_binding")
+        if cls in (Snapshot, Resolution) and value.plunder_grants is None:
+            record.pop("plunder_grants")
         return record
     raise TypeError("type_de_reprise_non_autorise")
 
@@ -179,6 +181,11 @@ def _decode(expected, value):
                 definition = {name: kind for name, kind in definition.items() if name != "name_binding"}
             else:
                 _require(value["name_binding"] is not None)
+        if expected in (Snapshot, Resolution) and type(value) is dict:
+            if "plunder_grants" not in value:
+                definition = {name: kind for name, kind in definition.items() if name != "plunder_grants"}
+            else:
+                _require(value["plunder_grants"] is not None)
         _require(type(value) is dict and value.keys() == definition.keys())
         return expected(**{name: _decode(kind, value[name]) for name, kind in definition.items()})
     _require(expected in (str, int, bool, type(None)) and type(value) is expected)
@@ -281,7 +288,8 @@ def _restore_turn(app, plans, record):
     _require(plan is not None and (batch.required_role is None or grant is not None))
     _require((result.game, result.turn, result.revision, result.profile) ==
              (initial.game, number, initial.revision, initial.profile)
-             and tuple(sorted(player.id for player in result.players)) == app._players)
+             and tuple(sorted(player.id for player in result.players)) == app._players
+             and valid_plunder_grants(result.profile, app._players, result.plunder_grants))
     _require(len({draw.key for draw in result.draws}) == len(result.draws))
     for draw in result.draws:
         _require(draw.version == DRAW_VERSION)

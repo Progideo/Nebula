@@ -173,6 +173,9 @@ monde capturé ce tour avant le pillage. Il n'a pas besoin d'une flotte
 sur place. Le même ordre échoue si le monde a été perdu entre-temps
 ou si son délai d'ouverture est supérieur à 1. Aucun ordre ni effet
 de `PI/NPI` n'est activé et le cas de deux pilleurs autorisés reste ouvert.
+Le profil optatif [`declarations-pilleurs/1`](declarations-poids-un.md#t08b--raccordement-de-pi-et-npi)
+est la seule extension de cette règle au Pirate évincé. Il ne résout
+pas le cas de deux ordres admissibles concurrents.
 
 Le barème est **80, 50, 40, 30, puis 20 points** par pillage réussi. Il
 utilise le rang du **monde**, y compris si le premier pillage a été fait

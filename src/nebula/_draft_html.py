@@ -10,7 +10,7 @@ from ._report_html import shell
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_PROBES,
     Order, Profile, RouteOrder,
-    WorldNameOrder, black_hole_traversal_supported, pirate_plunder_supported,
+    WorldNameOrder, black_hole_traversal_supported, pirate_plunder_supported, plunder_declarations_supported,
 )
 from .drafts import (
     DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, TRANSFER_TO_FLEET, WORLD_DEVELOPMENT, WORLD_TO_MERCHANT_FLEET,
@@ -118,9 +118,12 @@ _DIAGNOSTICS = {
     "pillages_multiples_meme_monde": "Ne préparez qu’un ordre de pillage par monde.",
     "pillage_monde_en_recuperation": "Le dernier rapport indique que ce monde ne sera pas rétabli à la phase 16.",
     "pillage_du_pirate_hors_tranche": "Le pillage de monde par le Pirate n’est pas activé dans ce profil.",
+    "declarations_contradictoires": "Un joueur ne peut pas être déclaré pilleur et non-pilleur au même tour.",
 }
 _CONDITIONS = {
     "possession_au_poids_16": "L’ordre ne s’applique que si ce monde vous appartient à la phase 16.",
+    "possession_ou_autorisation_au_poids_16": "Il faut posséder le monde à la phase 16 ou, pour un Pirate évincé, "
+                                           "l’avoir possédé à l’ouverture et être autorisé par le nouveau propriétaire.",
     "recuperation_apres_pillage_a_verifier": "Le monde doit aussi avoir récupéré d’un pillage précédent à la phase 16.",
     "preconditions_au_poids_5": "Préconditions de l’émigration à vérifier à la phase 5.",
     "aucune_capture_garantie": "Aucune capture garantie.",
@@ -246,14 +249,20 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         fields.append("<small>Phase 16 · Il faut être propriétaire du monde après la capture. "
                       "L’identifiant de carte ne change pas.</small>")
     if choice.action is Action.PLUNDER_WORLD:
+        possession = (
+            "Phase 16 · Vous devez posséder le monde à cette phase, ou l’avoir possédé à l’ouverture "
+            "et en être déclaré pilleur par le nouveau propriétaire si vous jouez le Pirate. "
+            "Le monde doit avoir récupéré d’un pillage précédent."
+            if plunder_declarations_supported(profile)
+            else "Phase 16 · Le monde doit vous appartenir après la capture et avoir récupéré d’un pillage précédent."
+        )
         consequence = (
             "Un pillage réussi bloque l’extraction pendant quatre tours. Le Pirate marque des points selon le rang "
             "du pillage de ce monde. Pour les autres classes, un pillage réussi coûte 40 points."
             if pirate_plunder_supported(profile)
             else "Un pillage réussi coûte 40 points dans ce profil et bloque l’extraction pendant quatre tours."
         )
-        fields.append("<small>Phase 16 · Le monde doit vous appartenir après la capture et avoir récupéré d’un pillage précédent. "
-                      f"{consequence}</small>")
+        fields.append(f"<small>{possession} {consequence}</small>")
         fields.append("<small>Si le monde est minier, sa capacité acquise est conservée, mais elle ne rapporte aucun point de capacité à l’Empereur pendant l’arrêt.</small>")
     if choice.targets:
         holes = ({world.id for world in view.worlds if isinstance(world, BlackHoleIntel)} & set(choice.targets)
