@@ -15,6 +15,7 @@ from .knowledge import BlackHoleIntel, WorldDetails, WorldIntel
 from .publication import GamePublication, PublishedReport, _ResolvedTurn
 from .turns import AcceptedSubmission, Authorization, BatchRef, GameTurns, Mode, Receipt, Role
 from .turns import _close, _label, _utc
+from .turn_random import SEED_VERSION, joint_seed_value, valid_seed
 
 
 VERSION = 1
@@ -44,6 +45,21 @@ class DrawPlan:
 
 
 @dataclass(frozen=True)
+class SeedPlan:
+    reference: BatchRef
+    version: str
+    seed: str
+
+    def draw(self, key: DrawKey, bound: int) -> int:
+        if not _valid_key(key, self.reference):
+            raise KeyError(key)
+        return joint_seed_value(self.seed, self.reference.digest, key, bound)
+
+
+RandomPlan = Union[DrawPlan, SeedPlan]
+
+
+@dataclass(frozen=True)
 class _Freeze:
     reference: BatchRef
     onr: tuple[str, ...]
@@ -58,7 +74,7 @@ class _TurnState:
     submissions: tuple[AcceptedSubmission, ...]
     freeze: Optional[_Freeze]
     authorization: Optional[Authorization]
-    plan: Optional[DrawPlan]
+    plan: Optional[RandomPlan]
     result: Optional[Resolution]
     reports: tuple[PublishedReport, ...]
 
@@ -77,7 +93,7 @@ class _Checkpoint:
 # sous-ensemble fermé (pas celles du fichier) définissent les types JSON.
 _RECORDS = frozenset((
     _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, World, Fleet,
-    AcceptedSubmission, Receipt, BatchRef, Authorization, Order, DrawPlan, PlannedDraw,
+    AcceptedSubmission, Receipt, BatchRef, Authorization, Order, DrawPlan, PlannedDraw, SeedPlan,
     Resolution, PhaseFrame, Outcome, Event, Draw, Score, PublishedReport, Knowledge,
     WorldIntel, BlackHoleIntel, WorldDetails, OwnFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnScore,
 ))
@@ -146,7 +162,7 @@ def _reports_in_order(reports):
     return tuple(reports[player] for player in sorted(reports))
 
 
-def capture(app: GameTurns, plans: dict[int, DrawPlan]) -> str:
+def capture(app: GameTurns, plans: dict[int, RandomPlan]) -> str:
     publication = app._publication
     initial = next(iter(publication._published.values()))
     timeline = []
@@ -166,17 +182,23 @@ def capture(app: GameTurns, plans: dict[int, DrawPlan]) -> str:
     return json.dumps(checkpoint, sort_keys=True, separators=(",", ":"), default=_encode_extra)
 
 
-def valid_plan(plan: DrawPlan, reference: BatchRef) -> bool:
+def _valid_key(key, reference: BatchRef) -> bool:
+    return (type(key) is tuple and len(key) == 6
+            and key[:2] == (reference.game, reference.turn)
+            and _label(key[0]) and type(key[1]) is int
+            and all(_label(part) for part in key[2:5])
+            and type(key[5]) is int and key[5] >= 0)
+
+
+def valid_plan(plan: RandomPlan, reference: BatchRef) -> bool:
+    if type(plan) is SeedPlan:
+        return plan.reference == reference and plan.version == SEED_VERSION and valid_seed(plan.seed)
     if plan.reference != reference or plan.version != DRAW_VERSION:
         return False
     keys = set()
     for entry in plan.entries:
         key = entry.key
-        if not (type(key) is tuple and len(key) == 6
-                and key[:2] == (reference.game, reference.turn)
-                and _label(key[0]) and type(key[1]) is int
-                and all(_label(part) for part in key[2:5])
-                and type(key[5]) is int and key[5] >= 0
+        if not (_valid_key(key, reference)
                 and type(entry.bound) is int and type(entry.value) is int
                 and 0 <= entry.value < entry.bound and key not in keys):
             return False
@@ -228,10 +250,14 @@ def _restore_turn(app, plans, record):
     _require((result.game, result.turn, result.revision, result.profile) ==
              (initial.game, number, initial.revision, initial.profile)
              and tuple(sorted(player.id for player in result.players)) == app._players)
-    planned = {entry.key: (entry.bound, entry.value) for entry in plan.entries}
-    _require(len({draw.key for draw in result.draws}) == len(result.draws)
-             and all(draw.version == plan.version and planned.get(draw.key) == (draw.bound, draw.value)
-                     for draw in result.draws))
+    _require(len({draw.key for draw in result.draws}) == len(result.draws))
+    for draw in result.draws:
+        _require(draw.version == DRAW_VERSION)
+        try:
+            value = plan.draw(draw.key, draw.bound)
+        except (KeyError, ValueError) as exc:
+            raise ValueError("point_de_reprise_incoherent") from exc
+        _require(value == draw.value)
     app._publication._resolved[number] = _ResolvedTurn(
         initial, batch.engine_batch, result, batch.local_order_ids,
     )
@@ -241,13 +267,13 @@ def _restore_turn(app, plans, record):
         app._publication._published[number] = published._published[number]
 
 
-def restore(payload: str, clock) -> tuple[GameTurns, dict[int, DrawPlan]]:
+def restore(payload: str, clock) -> tuple[GameTurns, dict[int, RandomPlan]]:
     state = _decode(_Checkpoint, json.loads(payload, object_pairs_hook=_unique_fields))
     members = dict(state.members)
     _require(len(members) == len(state.members))
     app = GameTurns(members, state.initial_reports, clock=clock, mode=state.mode,
                     administrators=state.administrators, referee=state.referee)
-    plans: dict[int, DrawPlan] = {}
+    plans: dict[int, RandomPlan] = {}
     for turn in state.turns:
         _restore_turn(app, plans, turn)
     return app, plans
