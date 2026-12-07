@@ -11,7 +11,7 @@ Sources effectivement consultées. [Règlement du 14 septembre 2002](https://neb
 | Famille d'antiquaire détenue au même endroit | Barème par nombre et type de correspondance. Zéro si réunie sur une flotte. |
 | Douze trésors distincts ou plus réunis sur un monde d'antiquaire | Un seul musée par monde selon [D23](decisions.md#nbl-d23--un-musée-par-monde-acceptée-le-7-décembre-2026). 100 points par tour et 1000 au décompte final. |
 
-La tranche ne traite ni la génération, ni les mouvements, ni l'agrégation des inventaires. Le cumul des primes finales par nom et par adjectif est calculable séparément à partir de leur complétude, sans l'évaluer sur l'inventaire dans cette tranche. La liste blanche publiée, le classement final et l'attribution officielle des points restent à raccorder après la spécification de l'inventaire et de ses droits de lecture.
+La tranche ne traite ni la génération, ni les mouvements, ni l'agrégation des inventaires. Les primitives calculent les primes finales par nom et par adjectif à partir d'un catalogue initial et d'une possession finale fournis, sans brancher le calcul sur une partie. La liste blanche publiée, le classement final et l'attribution officielle des points restent à raccorder après la spécification de l'inventaire et de ses droits de lecture.
 
 ## T09c.1 — Points récurrents pour un inventaire prépositionné
 
@@ -56,3 +56,29 @@ et 1000 à la fin de partie. Deux mondes distincts qui réunissent chacun
 le seuil ouvrent chacun ce barème. Le profil `tresors-statiques/1`
 continue de refuser les inventaires qui déclencheraient un musée.
 Aucun profil de partie ni classement final n'est modifié.
+
+## T09c.4 — Collection complète selon les trésors de la partie
+
+R02 § III.6, p. 11–13, distingue les deux critères recherchés et
+attribue une prime finale à une catégorie entière. La
+[FAQ R-U2](https://nebula.ludimail.net/FAQ.html) signale que le nombre
+de trésors par catégorie peut être inférieur selon la partie. La
+[décision D24](decisions.md#nbl-d24--collection-complète-selon-les-trésors-de-la-partie-acceptée-le-7-décembre-2026)
+fixe le dénominateur au catalogue privé des trésors ordinaires placés
+au départ, sans exiger le catalogue théorique complet.
+
+La primitive reçoit deux ensembles figés de paires distinctes (nom,
+adjectif) prévalidées. Le premier représente tout le catalogue initial.
+Le second représente la possession d'un seul joueur au dernier tour.
+Une catégorie recherchée est complète si elle n'est pas vide et si
+toutes ses paires initiales figurent parmi les possessions finales.
+Une paire hors catalogue ne remplace jamais un trésor initial absent.
+Une paire du catalogue qui correspond aux deux critères est requise
+dans les deux catégories. Les trésors spéciaux ne sont pas des paires
+ordinaires. Le calcul applique D22 quand les deux catégories sont complètes.
+
+Les oracles dans `tests/test_treasure_scores.py` comparent 8/8 et 7/8,
+y compris si une autre croix hors catalogue est détenue au dernier tour.
+Ils couvrent une catégorie vide et un trésor partagé entre les deux
+catégories. Aucun catalogue n'est créé ou persisté ici. Aucun profil,
+score récurrent ou classement officiel n'est modifié.
