@@ -5,7 +5,7 @@ import unittest
 from nebula.treasure_scores import (
     CollectionPoints, SpecialTreasure, family_points, museum_points,
     ordinary_treasure_points, special_treasure_points, tome_end_bonus,
-    wanted_category_end_bonus,
+    wanted_categories_end_bonus, wanted_category_end_bonus,
 )
 
 
@@ -42,6 +42,27 @@ class TreasureScoresTests(unittest.TestCase):
                          (0, 0, 0, 500, 1000, 1500, 2000, 2500, 3000, 3500))
         self.assertEqual((wanted_category_end_bonus("antiquaire"),
                           wanted_category_end_bonus("missionnaire")), (1500, 500))
+
+    def test_end_bonus_adds_complete_noun_and_adjective_categories(self):
+        for role, unit in (("antiquaire", 1500), ("missionnaire", 500)):
+            for noun, adjective, expected in (
+                (False, False, 0), (True, False, unit),
+                (False, True, unit), (True, True, 2 * unit),
+            ):
+                with self.subTest(role=role, noun=noun, adjective=adjective):
+                    self.assertEqual(wanted_categories_end_bonus(
+                        role, noun_complete=noun, adjective_complete=adjective,
+                    ), expected)
+
+    def test_end_bonus_requires_boolean_completion_flags(self):
+        for flags in ((1, False), (False, "oui")):
+            with self.subTest(flags=flags):
+                with self.assertRaisesRegex(ValueError, "etat_de_collection_invalide"):
+                    wanted_categories_end_bonus(
+                        "antiquaire", noun_complete=flags[0], adjective_complete=flags[1],
+                    )
+        with self.assertRaisesRegex(ValueError, "classe_inconnue"):
+            wanted_categories_end_bonus("inconnue", noun_complete=False, adjective_complete=False)
 
     def test_family_size_and_location(self):
         table = (0, 0, 0, 0, 0, 100, 150, 250, 400, 600, 850, 1150, 1500, 1900, 2350)
