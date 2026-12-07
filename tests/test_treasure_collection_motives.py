@@ -1,4 +1,4 @@
-"""Oracles R02 §§ III.6, VI.3–3.1 et conventions D22–D24 pour l'inventaire statique."""
+"""Oracles R02 §§ III.6, VI.3–3.1 et conventions D22–D25 pour l'inventaire statique."""
 
 from types import SimpleNamespace
 import unittest
@@ -93,3 +93,62 @@ class CollectionMotivesTests(unittest.TestCase):
         for family in (name_family, adjective_family):
             with self.subTest(family=family):
                 self.assertTrue(collection_outside_slice(family, PLAYERS, WORLDS, museums_supported=True))
+
+    def test_families_share_a_piece_between_axes_and_aggregate_distinct_worlds(self):
+        pieces = ordinary(WORLD, "B", (
+            *(("serpe", adjective) for adjective in ("invisible", "noir", "perdu", "brillant", "doré")),
+            *((noun, "invisible") for noun in ("arche", "croix", "épée", "machine")),
+        )) + ordinary(WORLD, "C", (
+            ("potion", adjective) for adjective in ("invisible", "noir", "perdu", "brillant", "doré")
+        ))
+        pieces = tuple(sorted(pieces, key=lambda item: item.id))
+        self.assertTrue(valid_inventory(pieces, enabled=True))
+        self.assertTrue(collection_outside_slice(pieces, PLAYERS, WORLDS, museums_supported=True))
+        self.assertFalse(collection_outside_slice(
+            pieces, PLAYERS, WORLDS, museums_supported=True, families_supported=True,
+        ))
+        self.assertEqual(collection_motives(
+            pieces, PLAYERS, WORLDS, FLEETS, final=False, families_supported=True,
+        ), {"A": (), "B": (("tresors_familles", 30),)})
+        self.assertEqual(collection_motives(
+            pieces, PLAYERS, WORLDS, FLEETS, final=True, families_supported=True,
+        ), {"A": (), "B": (("tresors_familles", 30), ("bonus_final_familles", 300))})
+
+    def test_families_do_not_join_worlds_or_include_specials_fleets_or_other_owners(self):
+        pieces = (ordinary(WORLD, "B", (
+            ("serpe", adjective) for adjective in ("invisible", "noir", "perdu", "brillant")
+        )) + (tome(1, WORLD, "B"),)
+            + ordinary(WORLD, "C", (("serpe", "doré"),))
+            + ordinary(FLEET, "A", (("statue", f"caractere-{i}") for i in range(5)))
+            + ordinary(WORLD, "A", (("coffre", f"caractere-{i}") for i in range(5)))
+            + ordinary(WORLD, "N", (("potion", f"caractere-{i}") for i in range(5))))
+        pieces = tuple(sorted(pieces, key=lambda item: item.id))
+        self.assertTrue(valid_inventory(pieces, enabled=True))
+        self.assertEqual(collection_motives(
+            pieces, PLAYERS, WORLDS, FLEETS, final=False, families_supported=True,
+        ), {"A": (), "B": ()})
+
+    def test_name_cap_keeps_full_adjective_tier_and_does_not_reduce_museums(self):
+        name_family = ordinary(WORLD, "B", (("serpe", f"qualificatif-{i:02}") for i in range(14)))
+        adjective_family = ordinary(WORLD, "C", ((f"objet-{i:02}", "invisible") for i in range(14)))
+        pieces = tuple(sorted(name_family + adjective_family, key=lambda item: item.id))
+        self.assertTrue(valid_inventory(pieces, enabled=True))
+        self.assertFalse(collection_outside_slice(
+            pieces, PLAYERS, WORLDS, museums_supported=True, families_supported=True,
+        ))
+        self.assertEqual(collection_motives(
+            pieces, PLAYERS, WORLDS, FLEETS, final=True, families_supported=True,
+        ), {"A": (), "B": (("tresors_musees", 200), ("tresors_familles", 425),
+                           ("bonus_final_musees", 2000), ("bonus_final_familles", 4250))})
+
+    def test_families_larger_than_fourteen_remain_outside_slice_on_both_axes(self):
+        for pairs in (
+            (("serpe", f"qualificatif-{i:02}") for i in range(15)),
+            ((f"objet-{i:02}", "invisible") for i in range(15)),
+        ):
+            pieces = ordinary(WORLD, "B", pairs)
+            with self.subTest(pieces=pieces):
+                self.assertTrue(valid_inventory(pieces, enabled=True))
+                self.assertTrue(collection_outside_slice(
+                    pieces, PLAYERS, WORLDS, museums_supported=True, families_supported=True,
+                ))
