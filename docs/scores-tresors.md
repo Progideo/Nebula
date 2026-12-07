@@ -457,3 +457,72 @@ Elle vérifie en particulier l’inventaire intégral sur petit écran,
 la préparation et l’envoi du brouillon complet, puis les deux
 rapports après résolution et publication séparées. Elle ne modifie
 aucun profil de jeu ni écran.
+
+## T09f — Placement privé au lancement
+
+Le catalogue est fourni explicitement, sans position. Le
+[règlement de 2002, § III.6, p. 11–13](https://nebula.ludimail.net/regles/Regles_Nebula.pdf)
+distingue pièces ordinaires et spéciales. La [FAQ U-2 à U-4](https://nebula.ludimail.net/FAQ.html)
+cite une quantité variable selon la partie et décrit pour Jarnac un
+placement aléatoire entre mondes et flottes, avec un monde de départ
+éligible. Le lot n’instaure ni nombre automatique ni sélection dans
+le catalogue théorique. La Chose reste exclue suivant D03.
+
+Le placement `placement-tresors/1` donne à chaque pièce la même
+chance d’être au sol ou à bord. Dans chaque famille, le support est
+tiré uniformément. Cela est une convention d’implémentation, pas
+une affirmation sur le générateur historique. Les mondes ordinaires,
+leurs flottes même vides et les supports neutres peuvent recevoir
+plusieurs pièces. Les trous noirs sont exclus. Sur une même partie
+avec les mêmes supports et la même graine privée, les mêmes
+identifiants donnent le même placement, indépendamment de l’ordre
+des entrées.
+
+### Provisionnement interne
+
+Passer à `provision_pilot` un plan `treasure_setup` construit côté
+opérateur à partir d’un dossier de départ déjà gelé. Par exemple,
+pour une partie de recette et un catalogue de deux pièces :
+
+```python
+from secrets import token_hex
+from nebula.coloniser import TREASURE_WEB_PROFILE
+from nebula.local_pilot import provision_pilot
+from nebula.treasure_scores import SpecialTreasure
+from nebula.treasure_setup import OrdinaryTreasureSpec, SpecialTreasureSpec, TreasureSetup
+
+plan = TreasureSetup(
+    catalogue=(
+        OrdinaryTreasureSpec("t-01", "couronne", "royal"),
+        SpecialTreasureSpec("t-02", SpecialTreasure.SMALL_DIAMOND),
+    ),
+    seed=token_hex(32),
+)
+with provision_pilot(path, start, TREASURE_WEB_PROFILE, deadline, revision,
+                     clock=clock, treasure_setup=plan) as game:
+    report = game.report(account, 0)
+```
+
+Utiliser une graine privée générée indépendamment de la carte.
+Ne pas la transmettre aux joueurs ni la dériver du réglage
+public de la carte. Pour auditer ultérieurement le placement,
+conserver le plan et sa version séparément, côté opérateur.
+La base de partie ne contient que le résultat matérialisé.
+Le tour zéro ne publie pour chacun que ses propres pièces.
+Les reprises et les tours suivants reprennent l’inventaire
+figé sans relancer le placement.
+
+Cette entrée est réservée aux profils qui gèrent l’attribution
+d’une enveloppe déjà vide. Une flotte porteuse, vide au départ,
+peut en effet devenir neutre au premier tour sans perdre ses
+trésors. L’entrée historique `treasures=` reste disponible pour
+un inventaire déjà placé, mais ne se combine pas avec
+`treasure_setup=`. Un plan vide est explicite et n’ajoute
+aucune pièce.
+
+La [recette de placement](../tests/test_treasure_setup.py) fixe
+des sorties reproductibles et des refus. La
+[recette de provisionnement](../tests/test_treasure_provisioning.py)
+couvre la publication privée du tour zéro, la reprise sans graine
+et la conservation des pièces sur une flotte devenue neutre.
+Le lot ne crée pas de nouvel écran et ne lance pas de partie réelle.

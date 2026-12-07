@@ -1,0 +1,139 @@
+"""Placement privé d'un catalogue explicite, sans génération de pièces (T09f).
+
+R02 § III.6, pp. 11–13 et D03 bornent les pièces prises en charge. La FAQ
+historique U-3 atteste le tirage moitié monde, moitié flotte, et autorise
+les mondes de départ. Le choix uniforme du support dans chaque famille
+est la convention de placement versionnée de Nebula.
+"""
+
+from dataclasses import dataclass, field, replace
+from hashlib import sha256
+from json import dumps
+from typing import Union
+
+from .coloniser import Fleet, World
+from .galaxy import GalaxyError, validate_galaxy
+from .start_setup import StartDossier, StartSettings
+from .treasure_inventory import (
+    EngineTreasure, OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation, _canonical_label, valid_inventory,
+)
+from .treasure_scores import SpecialTreasure
+from .turn_random import joint_seed_value, valid_seed
+
+
+TREASURE_SETUP_VERSION = "placement-tresors/1"
+_INVALID = "placement_tresors_invalide"
+
+
+class TreasureSetupError(ValueError):
+    """Le placement est refusé sans exposer sa configuration privée."""
+
+
+@dataclass(frozen=True)
+class OrdinaryTreasureSpec:
+    id: str
+    noun: str
+    adjective: str
+
+
+@dataclass(frozen=True)
+class SpecialTreasureSpec:
+    id: str
+    kind: SpecialTreasure
+
+
+@dataclass(frozen=True)
+class TreasureSetup:
+    catalogue: tuple[Union[OrdinaryTreasureSpec, SpecialTreasureSpec], ...] = field(repr=False)
+    seed: str = field(repr=False)
+    version: str = TREASURE_SETUP_VERSION
+
+
+def _catalogue(setup: TreasureSetup) -> tuple[EngineTreasure, ...]:
+    if (type(setup) is not TreasureSetup or type(setup.version) is not str
+            or setup.version != TREASURE_SETUP_VERSION or not valid_seed(setup.seed)
+            or type(setup.catalogue) is not tuple):
+        raise TreasureSetupError(_INVALID)
+    # Le même validateur que le moteur vérifie IDs, paires et multiplicités.
+    catalogue = []
+    for spec in setup.catalogue:
+        if type(spec) is OrdinaryTreasureSpec:
+            piece = OrdinaryTreasure(spec.id, TreasureLocation.WORLD, "_catalogue", spec.noun, spec.adjective)
+        elif type(spec) is SpecialTreasureSpec:
+            piece = SpecialTreasurePiece(spec.id, TreasureLocation.WORLD, "_catalogue", spec.kind)
+        else:
+            raise TreasureSetupError(_INVALID)
+        if not _canonical_label(piece.id):
+            raise TreasureSetupError(_INVALID)
+        catalogue.append(piece)
+    ordered = tuple(sorted(catalogue, key=lambda piece: piece.id))
+    if not valid_inventory(ordered, enabled=True):
+        raise TreasureSetupError(_INVALID)
+    return ordered
+
+
+def _supports(start: StartDossier) -> tuple[tuple[str, ...], tuple[tuple[str, str], ...]]:
+    if (type(start) is not StartDossier or type(start.settings) is not StartSettings
+            or not _canonical_label(start.settings.game) or not _canonical_label(start.settings.rules)
+            or start.settings.chose is not False
+            or type(start.worlds) is not tuple or type(start.fleets) is not tuple):
+        raise TreasureSetupError(_INVALID)
+    try:
+        validate_galaxy(start.galaxy)
+    except GalaxyError:
+        raise TreasureSetupError(_INVALID) from None
+    cells = {cell.id: cell for cell in start.galaxy.worlds}
+    worlds = {}
+    for world in start.worlds:
+        if type(world) is not World or not _canonical_label(world.id) or world.id in worlds:
+            raise TreasureSetupError(_INVALID)
+        cell = cells.get(world.id)
+        if (cell is None or type(world.kind) is not str
+                or world.kind != ("trou_noir" if cell.black_hole else "ordinaire")
+                or type(world.coordinates) is not tuple or any(type(n) is not int for n in world.coordinates)
+                or world.coordinates != cell.position
+                or type(world.links) is not tuple or any(type(link) is not str for link in world.links)
+                or world.links != cell.links):
+            raise TreasureSetupError(_INVALID)
+        worlds[world.id] = world.kind
+    if worlds.keys() != cells.keys():
+        raise TreasureSetupError(_INVALID)
+    fleets = {}
+    for fleet in start.fleets:
+        if (type(fleet) is not Fleet or not _canonical_label(fleet.id) or fleet.id in fleets
+                or not _canonical_label(fleet.world) or fleet.world not in worlds):
+            raise TreasureSetupError(_INVALID)
+        fleets[fleet.id] = fleet.world
+    return (tuple(sorted(world for world, kind in worlds.items() if kind == "ordinaire")),
+            tuple(sorted((fleet, world) for fleet, world in fleets.items() if worlds[world] == "ordinaire")))
+
+
+def place_treasures(setup: TreasureSetup, start: StartDossier) -> tuple[EngineTreasure, ...]:
+    """Place chaque pièce exactement une fois, avec remise, sans modifier le dossier.
+
+    Le domaine du tirage lie la version, la partie, la règle et les seuls
+    supports admissibles canoniques. Il ne dépend ni de la graine de carte, ni
+    des comptes, ni de l'ordre ou du nombre de pièces au catalogue.
+    """
+    catalogue = _catalogue(setup)
+    worlds, fleets = _supports(start)
+    if int(setup.seed, 16) == start.galaxy.seed or (catalogue and (not worlds or not fleets)):
+        raise TreasureSetupError(_INVALID)
+    if not catalogue:
+        return ()
+    game = start.settings.game
+    payload = dumps((TREASURE_SETUP_VERSION, game, start.settings.rules, worlds, fleets),
+                    ensure_ascii=True, separators=(",", ":")).encode("ascii")
+    scope = sha256(payload).hexdigest()
+    fleet_ids = tuple(fleet for fleet, _ in fleets)
+    placed = []
+    for piece in catalogue:
+        family = joint_seed_value(setup.seed, scope, (game, 0, TREASURE_SETUP_VERSION, "famille", piece.id, 0), 2)
+        if family == 0:
+            location, holders = TreasureLocation.WORLD, worlds
+        else:
+            location, holders = TreasureLocation.FLEET, fleet_ids
+        key = (game, 0, TREASURE_SETUP_VERSION, location.value, piece.id, 0)
+        holder = holders[joint_seed_value(setup.seed, scope, key, len(holders))]
+        placed.append(replace(piece, location=location, holder=holder))
+    return tuple(placed)
