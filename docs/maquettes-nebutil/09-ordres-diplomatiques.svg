@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="790" viewBox="0 0 1260 790" role="img" aria-labelledby="titre description">
+  <title id="titre">Nebula — Préparer une déclaration ou un cadeau</title>
+  <desc id="description">Maquette. Les déclarations sont des ordres sans monde. Les cadeaux restent sous leur monde. Les destinataires viennent du rapport officiel et la messagerie n’est pas activée par ces ordres.</desc>
+  <style>
+    text { font-family: Helvetica, Arial, sans-serif; fill: #edf5fb; }
+    .large { font-size: 35px; font-weight: bold; }
+    .brand { font-size: 23px; font-weight: bold; letter-spacing: 2px; }
+    .heading { font-size: 22px; font-weight: bold; }
+    .label { font-size: 16px; font-weight: bold; }
+    .body { font-size: 15px; }
+    .muted { fill: #a6bacd; }
+    .tag { font-size: 13px; font-weight: bold; letter-spacing: 1.4px; fill: #73eee5; }
+    .amber { fill: #ffcf83; }
+    .panel { fill: #0c1b2c; stroke: #263b50; }
+    .field { fill: #101f33; stroke: #4a667d; }
+    .btn { fill: #73eee5; stroke: #73eee5; }
+    .btn-txt { fill: #07111d; font-size: 15px; font-weight: bold; }
+  </style>
+  <rect width="1260" height="790" fill="#07111d"/>
+  <rect class="panel" x="28" y="21" width="1204" height="62" rx="12"/>
+  <circle cx="55" cy="52" r="9" stroke="#73eee5" fill="none" stroke-width="2"/>
+  <circle cx="55" cy="52" r="3" fill="#73eee5"/>
+  <text class="brand" x="75" y="60">Nebula</text>
+  <text class="body muted" x="415" y="58">Rapport</text>
+  <text class="body muted" x="500" y="58">Carte</text>
+  <rect x="557" y="35" width="78" height="35" rx="7" fill="#13313b"/>
+  <text class="label" x="571" y="58">Ordres</text>
+  <text class="body muted" x="655" y="58">Diplomatie</text>
+  <text class="tag" x="1060" y="58">JOUEUR · ASTER</text>
+
+  <text class="tag" x="30" y="121">09 / PARCOURS JOUEUR</text>
+  <text class="large" x="28" y="166">Préparer une déclaration ou un cadeau</text>
+  <text class="body muted" x="30" y="197">Ordres du tour 05 · Destinataires issus du rapport officiel du tour 04</text>
+  <rect x="1037" y="145" width="195" height="30" rx="7" fill="#3b2c25"/>
+  <text class="tag amber" x="1056" y="165">BROUILLON NON DÉPOSÉ</text>
+
+  <rect class="panel" x="28" y="225" width="590" height="369" rx="14"/>
+  <text class="tag" x="52" y="258">SANS MONDE · PHASE 1</text>
+  <text class="heading" x="52" y="291">Préparer une déclaration</text>
+  <text class="label" x="52" y="326">Action</text>
+  <rect class="field" x="52" y="338" width="542" height="42" rx="7"/>
+  <text class="body" x="66" y="364">Autoriser le chargement de matières premières</text>
+  <path d="m573 355 5 5 5-5" stroke="#a6bacd" stroke-width="1.5" fill="none"/>
+  <text class="label" x="52" y="410">Joueur connu dans le rapport</text>
+  <rect class="field" x="52" y="420" width="542" height="42" rx="7"/>
+  <text class="body" x="66" y="446">Boréal</text>
+  <path d="m573 437 5 5 5-5" stroke="#a6bacd" stroke-width="1.5" fill="none"/>
+  <text class="body muted" x="52" y="490">Si l’ordre est déposé et résolu, Boréal pourra charger des MP</text>
+  <text class="body muted" x="52" y="513">sur vos mondes. Cela ne lui donne pas le droit de vous écrire.</text>
+  <rect class="btn" x="52" y="540" width="189" height="34" rx="7"/>
+  <text class="btn-txt" x="66" y="562">Ajouter au brouillon</text>
+
+  <rect class="panel" x="642" y="225" width="590" height="369" rx="14"/>
+  <text class="tag" x="666" y="258">MONDE N · PHASE 17</text>
+  <text class="heading" x="666" y="291">Préparer un cadeau</text>
+  <text class="label" x="666" y="326">Objet à offrir</text>
+  <rect class="field" x="666" y="338" width="542" height="42" rx="7"/>
+  <text class="body" x="680" y="364">Monde N</text>
+  <path d="m1187 355 5 5 5-5" stroke="#a6bacd" stroke-width="1.5" fill="none"/>
+  <text class="label" x="666" y="410">Joueur connu dans le rapport</text>
+  <rect class="field" x="666" y="420" width="542" height="42" rx="7"/>
+  <text class="body" x="680" y="446">Boréal</text>
+  <path d="m1187 437 5 5 5-5" stroke="#a6bacd" stroke-width="1.5" fill="none"/>
+  <text class="body muted" x="666" y="490">Le monde doit encore vous appartenir au moment du don.</text>
+  <text class="body muted" x="666" y="513">Ses flottes ne sont pas comprises dans le cadeau.</text>
+  <rect class="btn" x="666" y="540" width="189" height="34" rx="7"/>
+  <text class="btn-txt" x="680" y="562">Ajouter au brouillon</text>
+
+  <rect class="panel" x="28" y="618" width="1204" height="102" rx="14"/>
+  <text class="tag" x="52" y="649">DEUX ENTRÉES, UN SEUL BROUILLON D’ORDRES</text>
+  <text class="body" x="52" y="679">Déclaration sous « Sans monde » · Cadeau sous le monde concerné · Aperçu non officiel · Dépôt séparé</text>
+  <text class="body muted" x="52" y="702">Sans destinataire connu, aucun choix n’est proposé. La messagerie garde sa propre liste de correspondants.</text>
+  <line x1="28" y1="745" x2="1232" y2="745" stroke="#263b50"/>
+  <text class="tag" x="28" y="770">NEBULA</text>
+  <text class="tag muted" x="1232" y="770" text-anchor="end">MAQUETTE À VALIDER · DONNÉES FICTIVES</text>
+</svg>
