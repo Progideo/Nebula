@@ -6,6 +6,12 @@ ne garantit ni la possession au poids 16, ni le résultat. Un monde dont
 le dernier rapport confirme qu’il n’aura pas récupéré bloque le dépôt.
 Le brouillon et l’aperçu ne modifient pas le rapport et ne créent pas de reçu.
 
+Le [profil `pillage-du-pirate/1`](phases-du-monde.md#pillage-du-pirate-sur-un-monde-possédé)
+réutilise le même formulaire. L'aide distingue le barème du Pirate et
+le coût des autres classes, sans calculer le prochain score. Le Pirate
+peut déposer l'ordre dans ce profil. Le profil précédent
+`piratage-automatique/1` refuse toujours son dépôt et ne crée pas de reçu.
+
 La fiche latérale affiche le nombre de pillages et le délai à la date
 d’observation, uniquement lorsque la projection les contient. Le score
 de pillage reste celui de son seul auteur. Une observation ancienne ne

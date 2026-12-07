@@ -10,7 +10,7 @@ from typing import Callable, Mapping, Optional
 
 from .coloniser import (
     Action, DrawSource, EngineOrder, FrozenOrders, Order, Profile, RouteOrder, Snapshot, WorldNameOrder,
-    piracy_supported, transfer_supported,
+    piracy_supported, pirate_plunder_supported, transfer_supported,
 )
 from .knowledge import Diagnostic, Knowledge, Review, validate
 from .publication import GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport
@@ -265,6 +265,7 @@ class GameTurns:
             else:
                 review = validate(published.knowledge, turn.initial.profile, orders)
             if (review.accepted and piracy_supported(turn.initial.profile)
+                    and not pirate_plunder_supported(turn.initial.profile)
                     and any(p.id == player and p.role == "pirate" for p in turn.initial.players)):
                 unsupported = tuple(sorted(o.id for o in orders if o.action is Action.PLUNDER_WORLD))
                 if unsupported:

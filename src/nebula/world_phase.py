@@ -29,6 +29,13 @@ def ordinary_plunder_loss(population: int) -> int:
     return min(population - 1, (population + 1) // 3)
 
 
+def pirate_plunder_points(world_plunder_number: int) -> int:
+    """R02 VI.2 : barème du Pirate, d'après le rang du pillage sur ce monde."""
+    if type(world_plunder_number) is not int or world_plunder_number < 1:
+        raise ValueError("rang_pillage_invalide")
+    return (80, 50, 40, 30, 20)[min(world_plunder_number, 5) - 1]
+
+
 @dataclass(frozen=True)
 class WorldAtWeight16:
     """Les deux propriétaires s'observent avant tout cadeau du poids 17."""

@@ -10,7 +10,7 @@ from ._report_html import shell
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_PROBES,
     Order, Profile, RouteOrder,
-    WorldNameOrder, black_hole_traversal_supported,
+    WorldNameOrder, black_hole_traversal_supported, pirate_plunder_supported,
 )
 from .drafts import (
     DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, TRANSFER_TO_FLEET, WORLD_DEVELOPMENT, WORLD_TO_MERCHANT_FLEET,
@@ -246,8 +246,14 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         fields.append("<small>Phase 16 · Il faut être propriétaire du monde après la capture. "
                       "L’identifiant de carte ne change pas.</small>")
     if choice.action is Action.PLUNDER_WORLD:
+        consequence = (
+            "Un pillage réussi bloque l’extraction pendant quatre tours. Le Pirate marque des points selon le rang "
+            "du pillage de ce monde. Pour les autres classes, un pillage réussi coûte 40 points."
+            if pirate_plunder_supported(profile)
+            else "Un pillage réussi coûte 40 points dans ce profil et bloque l’extraction pendant quatre tours."
+        )
         fields.append("<small>Phase 16 · Le monde doit vous appartenir après la capture et avoir récupéré d’un pillage précédent. "
-                      "Un pillage réussi coûte 40 points dans ce profil et bloque l’extraction pendant quatre tours.</small>")
+                      f"{consequence}</small>")
         fields.append("<small>Si le monde est minier, sa capacité acquise est conservée, mais elle ne rapporte aucun point de capacité à l’Empereur pendant l’arrêt.</small>")
     if choice.targets:
         holes = ({world.id for world in view.worlds if isinstance(world, BlackHoleIntel)} & set(choice.targets)

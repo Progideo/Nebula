@@ -185,3 +185,7 @@ pilote réel.
   poids 16 dans un profil optatif. Ratio 3 contre 1 inclusif et prise en
   guerre, sans réévaluer la capture du monde. Les alliances, les cadeaux
   et le pillage du Pirate restent à raccorder au moteur de tour.
+- Le [pillage du Pirate](phases-du-monde.md#pillage-du-pirate-sur-un-monde-possédé)
+  suit 80/50/40/30/20 selon le rang du monde. Le profil distinct
+  réutilise le formulaire et crédite le score privé après résolution.
+  Le droit de l'ancien propriétaire par `PI/NPI` reste hors tranche.

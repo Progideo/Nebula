@@ -22,6 +22,8 @@ ce profil. Sont aussi hors tranche le pillage par le Pirate et `PI/NPI`,
 les cadeaux, les trésors, la variante multiclasse, la cargaison dépassant le
 CAR du nouveau propriétaire et les cas déjà refusés par la garde de
 blocage industriel variable. Aucune perte de cargaison n'est inventée.
+Le [profil cumulatif suivant](phases-du-monde.md#pillage-du-pirate-sur-un-monde-possédé)
+ajoute le pillage du Pirate sur un monde qu'il possède, sans modifier D18.
 
 `tests/test_piracy_turn.py` couvre le seuil, les postures, le déroulement du
 tour, le décompte des forces et du score, la comparaison des rapports,
