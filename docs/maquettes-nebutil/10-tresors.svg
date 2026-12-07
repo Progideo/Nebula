@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="880" viewBox="0 0 1240 880" fill="#edf5fb" role="img" aria-labelledby="title description">
+  <title id="title">Nebula — Consulter ses trésors et préparer un transfert</title>
+  <desc id="description">À gauche, la fiche du monde N distingue les trésors au sol des trésors à bord. À droite, Aster retrouve sa statue et sélectionne une flotte de Boréal dans la même orbite. Il ajoute l’ordre au brouillon du monde N et dispose du bouton d’envoi sous la liste complète. Exemple fictif, sans action réelle.</desc>
+  <style>
+    text { font-family: Helvetica, Arial, sans-serif; }
+    .brand { font-size: 23px; font-weight: 700; letter-spacing: 2px; }
+    .title { font-size: 34px; font-weight: 700; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .label { font-size: 16px; font-weight: 700; }
+    .body { font-size: 16px; }
+    .small { font-size: 14px; }
+    .tag { font-size: 13px; font-weight: 700; letter-spacing: 1.4px; fill: #73eee5; }
+    .muted { fill: #a6bacd; }
+    .amber { fill: #ffd291; }
+    .panel { fill: #0c1b2c; stroke: #263b50; }
+    .field { fill: #101f33; stroke: #476279; }
+    .btn { fill: #73eee5; }
+    .btn-text { fill: #07111d; font-size: 15px; font-weight: 700; }
+  </style>
+  <rect width="1240" height="880" fill="#07111d"/>
+  <rect class="panel" x="28" y="22" width="1184" height="62" rx="12"/>
+  <circle cx="56" cy="53" r="8" fill="none" stroke="#73eee5" stroke-width="2"/>
+  <circle cx="56" cy="53" r="3" fill="#73eee5"/>
+  <text class="brand" x="75" y="61">Nebula</text>
+  <text class="body muted" x="423" y="59">Rapport</text>
+  <text class="body muted" x="511" y="59">Carte</text>
+  <rect x="565" y="37" width="81" height="33" rx="7" fill="#13313b"/>
+  <text class="label" x="580" y="59">Ordres</text>
+  <text class="body muted" x="668" y="59">Diplomatie</text>
+  <text class="tag" x="995" y="59">ASTER · ANTIQUAIRE</text>
+
+  <text class="tag" x="29" y="120">10 / PARCOURS JOUEUR · PROPOSITION</text>
+  <text class="title" x="27" y="165">Consulter ses trésors, préparer un ordre</text>
+  <text class="body muted" x="29" y="195">Dernier rapport publié · tour 04</text>
+  <text class="body muted" x="967" y="195">Ordres ouverts · tour 05</text>
+
+  <rect class="panel" x="28" y="223" width="484" height="560" rx="13"/>
+  <text class="tag" x="50" y="259">01 / FICHE DEPUIS LA CARTE</text>
+  <rect x="50" y="278" width="47" height="47" rx="7" fill="#14313c" stroke="#73eee5"/>
+  <text class="heading" x="66" y="310">N</text>
+  <text class="heading" x="112" y="299">Monde N</text>
+  <text class="small muted" x="112" y="322">À vous · observé au tour 04</text>
+  <line x1="50" y1="345" x2="489" y2="345" stroke="#263b50"/>
+
+  <text class="label" x="50" y="375">Au sol</text>
+  <text class="small muted" x="50" y="400">12 trésors · 1 musée</text>
+  <rect class="field" x="50" y="415" width="438" height="60" rx="8"/>
+  <text class="body" x="66" y="450">La statue ancienne</text>
+  <rect x="315" y="429" width="158" height="31" rx="7" fill="#14313c"/>
+  <text class="small" x="328" y="450" fill="#9bf8ef">Charger sur une flotte</text>
+  <text class="small muted" x="50" y="498">Voir les 11 autres pièces au sol</text>
+  <line x1="50" y1="524" x2="489" y2="524" stroke="#263b50"/>
+
+  <text class="label" x="50" y="553">À bord de vos flottes</text>
+  <text class="small muted" x="50" y="578">Flotte A2 · en orbite de N</text>
+  <rect class="field" x="50" y="593" width="438" height="60" rx="8"/>
+  <text class="body" x="66" y="628">Petit diamant</text>
+  <rect x="327" y="607" width="146" height="31" rx="7" fill="#14313c"/>
+  <text class="small" x="339" y="628" fill="#9bf8ef">Décharger sur N</text>
+  <text class="small muted" x="50" y="690">Les pièces à bord ne comptent pas pour le musée de N.</text>
+  <text class="small muted" x="50" y="723">Le détail des points figure dans le rapport publié.</text>
+
+  <rect class="panel" x="528" y="223" width="684" height="560" rx="13"/>
+  <text class="tag" x="551" y="259">02 / ORDRES · MONDE N</text>
+  <text class="heading" x="551" y="292">Charger sur une flotte</text>
+  <text class="small muted" x="552" y="323">Pièce</text>
+  <rect class="field" x="552" y="333" width="635" height="42" rx="7"/>
+  <text class="body" x="566" y="360">La statue ancienne · monde N</text>
+  <text class="small muted" x="552" y="402">Flotte de destination · orbite de N</text>
+  <rect class="field" x="552" y="412" width="635" height="42" rx="7"/>
+  <text class="body" x="566" y="439">B3 · Boréal</text>
+  <path d="M1158 428l7 7 7-7" fill="none" stroke="#a6bacd" stroke-width="2"/>
+  <text class="small muted" x="552" y="480">Flottes connues dans cette orbite, sans restriction de classe du joueur.</text>
+  <text class="small amber" x="552" y="505">La réussite dépend de la situation au moment du chargement.</text>
+  <rect class="btn" x="552" y="521" width="198" height="37" rx="7"/>
+  <text class="btn-text" x="568" y="545">Ajouter au brouillon</text>
+  <line x1="552" y1="579" x2="1187" y2="579" stroke="#263b50"/>
+
+  <text class="label" x="552" y="609">Mes ordres du tour</text>
+  <text class="small muted" x="1042" y="609">Exemple après ajout</text>
+  <text class="small" x="552" y="637"><tspan font-weight="700">Monde N</tspan><tspan dx="16">Charger la statue ancienne sur B3</tspan></text>
+  <text class="small" x="552" y="665"><tspan font-weight="700">Monde X</tspan><tspan dx="16">Déplacer la flotte A1 vers Y</tspan></text>
+  <rect class="btn" x="552" y="689" width="198" height="40" rx="7"/>
+  <text class="btn-text" x="568" y="714">Envoyer mes ordres</text>
+  <text class="small muted" x="766" y="714">Ouvre « Vérifier mes ordres »</text>
+  <text class="small muted" x="552" y="752">Un ajout au brouillon ne change pas le reçu du dernier dépôt.</text>
+
+  <rect class="panel" x="28" y="803" width="1184" height="46" rx="8"/>
+  <text class="small muted" x="49" y="832">Données fictives · l’inventaire affiché n’inclut pas de pièces adverses ou non publiées.</text>
+</svg>
