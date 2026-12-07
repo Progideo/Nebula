@@ -23,6 +23,19 @@ L'arbitre ou l'administrateur choisit à la création si la Chose participe. Dé
 
 Dans les deux modes, le lot d'ordres est gelé à la clôture. La validation ne le modifie pas. Résolution, publication et notification gardent des reprises distinctes. Le [tableau de gestion](reference-jeu-2002.md#6-gestion-des-parties-et-tours-onr) précise les six cas.
 
+## NBL-D05 — Arrondi des scores partagés (acceptée le 7 décembre 2026)
+
+Calculer les quotas exacts à partir des contributions, attribuer leurs parties
+entières, puis distribuer les points restants aux plus grands restes. En cas
+d'égalité au seuil d'attribution seulement, tirer au sort parmi les joueurs
+concernés, sans remise, avec l'aléa journalisé du tour. Le total est conservé
+et le résultat ne dépend pas de l'ordre de saisie. Ainsi 120 points pour des
+contributions de 4 et 5 donnent 53 et 67.
+
+Le PDF R02, § VI.6.2, p. 35, donne un exemple de prorata sans préciser
+l'arrondi. Cette décision complète A8 en tant que convention de projet. Elle
+ne modifie ni l'éligibilité aux points ni les plafonds propres à chaque règle.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
