@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlencode
 
 from ._draft_html import render_draft
 from ._draft_route import RouteSelection, decode_path, route_origin
-from .coloniser import Action, MP_ACTIONS, Order, Profile, RouteOrder, order_shape
+from .coloniser import Action, MP_ACTIONS, Order, Profile, RouteOrder, WorldNameOrder, order_shape
 from .drafts import (
     DRAFT_ACTIONS, REQUIRED_QUANTITY, TARGETED_ORDERS, DraftStorage, DraftUnavailable, ForeignFleet, choices, world_of,
 )
@@ -64,7 +64,10 @@ def _order(view: Knowledge, profile: Profile, values: dict[str, str],
         raise DraftUnavailable()
     raw_amount = values.get("quantite", "")
     amount = _number(raw_amount) if raw_amount else None
-    final = Order(candidate.id, candidate.player, action, subject, candidate.target, amount)
+    if action is Action.NAME_WORLD:
+        final = WorldNameOrder(candidate.id, candidate.player, action, subject, name=values["nom"])
+    else:
+        final = Order(candidate.id, candidate.player, action, subject, candidate.target, amount)
     if not order_shape(final):
         raise ValueError
     return final
@@ -157,6 +160,8 @@ def _post(
             optional.add("quantite")
         if action is Action.ROUTE:
             extras.add("chemin")
+        if action is Action.NAME_WORLD:
+            extras.add("nom")
     if (operation not in {"ajouter", "modifier", "enlever", "apercu"} or values.keys() - optional != base | extras
             or any(not value for key, value in values.items() if key not in optional)):
         raise ValueError

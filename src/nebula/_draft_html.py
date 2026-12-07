@@ -7,7 +7,10 @@ from urllib.parse import urlencode
 
 from ._draft_route import RouteSelection, encode_path, next_steps
 from ._report_html import shell
-from .coloniser import Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, Order, Profile, RouteOrder
+from .coloniser import (
+    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, Order, Profile, RouteOrder,
+    WorldNameOrder,
+)
 from .drafts import (
     DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, WORLD_DEVELOPMENT, Draft, ForeignFleet, OrderChoice, choices, world_of,
 )
@@ -16,6 +19,7 @@ from .knowledge import Diagnostic, IndustryPreviewEffect, Knowledge, OwnPostured
 
 _ACTIONS = {
     Action.EMIGRATE: "Émigrer",
+    Action.NAME_WORLD: "Nommer le monde",
     Action.MOVE: "Déplacer la flotte",
     Action.PROBE_VC: "Sonder un monde",
     Action.FIRE_PROTECTIONS: "Tirer sur les protections du monde",
@@ -79,6 +83,7 @@ _DIAGNOSTICS = {
     "surpopulation_et_mine_hors_tranche": "Ce profil ne prend pas en charge la surpopulation sur un monde minier.",
 }
 _CONDITIONS = {
+    "possession_au_poids_16": "Le nom ne s’applique que si ce monde vous appartient à la phase 16.",
     "preconditions_au_poids_5": "Préconditions de l’émigration à vérifier à la phase 5.",
     "aucune_capture_garantie": "Aucune capture garantie.",
     "posture_au_poids_1": "La posture sera appliquée à la phase 1.",
@@ -126,6 +131,8 @@ _WORLD_DEVELOPMENT_FORMS = {
 
 
 def _label(view: Knowledge, order: Order) -> str:
+    if isinstance(order, WorldNameOrder):
+        return f"Nommer {order.subject} « {order.name} »"
     if order.action is Action.EMIGRATE:
         return f"Émigrer de {order.subject} vers {order.target}"
     if order.action is Action.MOVE:
@@ -179,6 +186,11 @@ def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: 
             or choice.action in COMBAT_ACTIONS or choice.action in POSTURES or choice.action in FLEET_SCOUTING):
         title += f" {choice.subject}"
     fields = []
+    if choice.action is Action.NAME_WORLD:
+        name = edit.name if isinstance(edit, WorldNameOrder) else ""
+        fields.append(f'<label>Nom du monde <input name="nom" type="text" value="{escape(name)}" required></label>')
+        fields.append("<small>Phase 16 · Il faut être propriétaire du monde après la capture. "
+                      "L’identifiant de carte ne change pas.</small>")
     if choice.targets:
         options = "".join(f'<option value="{escape(target)}"'
                           f'{" selected" if edit is not None and edit.target == target else ""}>'
