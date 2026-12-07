@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1260" height="790" viewBox="0 0 1260 790" fill="#edf5fb" role="img" aria-labelledby="titre description">
   <title id="titre">Nebula — Préparer une déclaration ou un cadeau</title>
-  <desc id="description">Maquette. Les déclarations sont des ordres sans monde. Les cadeaux restent sous leur monde. Les destinataires viennent du rapport officiel et la messagerie n’est pas activée par ces ordres.</desc>
+  <desc id="description">Maquette. Les déclarations sont des ordres sans monde. Les cadeaux restent sous leur monde. Les destinataires viennent du dernier rapport. Les deux actions rejoignent les autres ordres du tour, avec un aperçu et un bouton d’envoi communs. La messagerie est indépendante.</desc>
   <style>
     text { font-family: Helvetica, Arial, sans-serif; }
     .large { font-size: 35px; font-weight: bold; }
@@ -30,9 +30,9 @@
 
   <text class="tag" x="30" y="121">09 / PARCOURS JOUEUR</text>
   <text class="large" x="28" y="166">Préparer une déclaration ou un cadeau</text>
-  <text class="body muted" x="30" y="197">Ordres du tour 05 · Destinataires issus du rapport officiel du tour 04</text>
+  <text class="body muted" x="30" y="197">Ordres du tour 05 · Destinataires connus dans le rapport du tour 04</text>
   <rect x="1007" y="145" width="225" height="30" rx="7" fill="#3b2c25"/>
-  <text class="tag amber" x="1024" y="165">BROUILLON NON DÉPOSÉ</text>
+  <text class="tag amber" x="1024" y="165">ORDRES NON ENVOYÉS</text>
 
   <rect class="panel" x="28" y="225" width="590" height="369" rx="14"/>
   <text class="tag" x="52" y="258">SANS MONDE · PHASE 1</text>
@@ -45,8 +45,8 @@
   <rect class="field" x="52" y="420" width="542" height="42" rx="7"/>
   <text class="body" x="66" y="446">Boréal</text>
   <path d="m573 437 5 5 5-5" stroke="#a6bacd" stroke-width="1.5" fill="none"/>
-  <text class="body muted" x="52" y="490">Si l’ordre est déposé et résolu, Boréal pourra charger des MP</text>
-  <text class="body muted" x="52" y="513">sur vos mondes. Cela ne lui donne pas le droit de vous écrire.</text>
+  <text class="body muted" x="52" y="490">Si l’ordre prend effet, Boréal pourra charger des matières</text>
+  <text class="body muted" x="52" y="513">premières sur vos mondes. Cela ne lui permet pas de vous écrire.</text>
   <rect class="btn" x="52" y="540" width="189" height="34" rx="7"/>
   <text fill="#07111d" class="btn-txt" x="66" y="562">Ajouter au brouillon</text>
 
@@ -67,9 +67,12 @@
   <text fill="#07111d" class="btn-txt" x="680" y="562">Ajouter au brouillon</text>
 
   <rect class="panel" x="28" y="618" width="1204" height="102" rx="14"/>
-  <text class="tag" x="52" y="649">DEUX ENTRÉES, UN SEUL BROUILLON D’ORDRES</text>
-  <text class="body" x="52" y="679">Déclaration sous « Sans monde » · Cadeau sous le monde concerné · Aperçu non officiel · Dépôt séparé</text>
-  <text class="body muted" x="52" y="702">Sans destinataire connu, aucun choix n’est proposé. La messagerie garde sa propre liste de correspondants.</text>
+  <text class="heading" x="52" y="658">Mes ordres du tour</text>
+  <text class="body muted" x="52" y="685">Les déclarations et les cadeaux s’ajoutent à vos autres ordres.</text>
+  <rect class="field" x="876" y="651" width="103" height="36" rx="7"/>
+  <text class="label" x="927.5" y="674" text-anchor="middle">Aperçu</text>
+  <rect class="btn" x="993" y="651" width="215" height="36" rx="7"/>
+  <text class="btn-txt" x="1100.5" y="674" text-anchor="middle">Envoyer mes ordres</text>
   <line x1="28" y1="745" x2="1232" y2="745" stroke="#263b50"/>
   <text class="tag" x="28" y="770">NEBULA</text>
   <text class="tag muted" x="1232" y="770" text-anchor="end">MAQUETTE À VALIDER · DONNÉES FICTIVES</text>
