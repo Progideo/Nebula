@@ -88,6 +88,68 @@ class RepriseDurable(unittest.TestCase):
         with self.reopen() as game:
             self.assertEqual(game.receipt(ACCOUNT_A, TURN), first.receipt)
 
+    def test_sauvegarde_avant_publication_restauree_sans_recalcul_ni_divulgation(self):
+        frozen = self.prepare()
+        backup = self.path.with_name("sauvegarde.sqlite3")
+        restored = self.path.with_name("restauree.sqlite3")
+        with self.reopen() as game:
+            game.resolve(TURN)
+            a_receipt = game.receipt(ACCOUNT_A, TURN)
+            game.backup_to(backup)
+            game.publish(TURN)
+            published = tuple(game.report(account, TURN) for account in MEMBERS)
+        self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+        self.path.unlink()
+        with patch.object(DurableGame, "reopen", side_effect=AssertionError("ouverture séparée")):
+            DurableGame.restore_copy(backup, restored, clock=lambda: self.now)
+        with patch("nebula.publication.resolve_turn", side_effect=AssertionError("aucun recalcul")):
+            with DurableGame.reopen(restored, clock=lambda: self.now) as game:
+                self.assert_previous_reports(game)
+                self.assertEqual(game.close(TURN), frozen)
+                self.assertEqual(game.receipt(ACCOUNT_A, TURN), a_receipt)
+                self.assertIsNone(game.receipt(ACCOUNT_C, TURN))
+                game.resolve(TURN)
+                game.publish(TURN)
+                self.assertEqual(tuple(game.report(account, TURN) for account in MEMBERS), published)
+                with patch("nebula.publication.project_report", side_effect=AssertionError("aucune reprojection")):
+                    game.publish(TURN)
+        with DurableGame.reopen(backup, clock=lambda: self.now) as saved:
+            self.assert_previous_reports(saved)
+
+    def test_sauvegarde_du_commit_avant_validation_d_une_ecriture_concurrente(self):
+        backup = self.path.with_name("pendant-depot.sqlite3")
+        original = DurableGame._write_row
+        with self.create() as game, self.reopen() as writer:
+            def snapshot_after_uncommitted_write(instance, payload):
+                original(instance, payload)
+                game.backup_to(backup)
+
+            with patch.object(DurableGame, "_write_row", snapshot_after_uncommitted_write):
+                accepted = writer.submit(ACCOUNT_A, TURN, ()).receipt
+            self.assertEqual(game.receipt(ACCOUNT_A, TURN), accepted)
+        with DurableGame.reopen(backup, clock=lambda: self.now) as saved:
+            self.assertIsNone(saved.receipt(ACCOUNT_A, TURN))
+
+    def test_copie_corrompue_et_panne_d_installation_ne_creent_pas_de_fichier(self):
+        backup = self.path.with_name("copie.sqlite3")
+        restored = self.path.with_name("restauree.sqlite3")
+        with self.create() as game:
+            with patch("nebula.durable.link", side_effect=OSError("panne")):
+                with self.assertRaisesRegex(DurabilityError, "stockage_indisponible"):
+                    game.backup_to(backup)
+            self.assertEqual(tuple(self.path.parent.iterdir()), (self.path,))
+            game.backup_to(backup)
+            before = backup.read_bytes()
+            with self.assertRaisesRegex(DurabilityError, "stockage_existant"):
+                game.backup_to(backup)
+            self.assertEqual(backup.read_bytes(), before)
+        with closing(sqlite3.connect(backup)) as corrupted, corrupted:
+            corrupted.execute("UPDATE nebula_checkpoint SET digest = 'corrompu'")
+        with self.assertRaisesRegex(DurabilityError, "etat_corrompu"):
+            DurableGame.restore_copy(backup, restored, clock=lambda: self.now)
+        self.assertFalse(restored.exists())
+        self.assertCountEqual(self.path.parent.iterdir(), (self.path, backup))
+
     def prepare(self, mode=Mode.REFEREED):
         with self.create(mode) as game:
             game.submit(ACCOUNT_A, TURN, A_ORDERS)

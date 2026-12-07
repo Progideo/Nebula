@@ -39,16 +39,17 @@ class DurableGame:
         self._connection, self._clock = connection, clock
 
     @classmethod
-    def _connect(cls, path: Path, clock: Callable[[], datetime]) -> "DurableGame":
+    def _connect(cls, path: Path, clock: Callable[[], datetime], *, read_only=False) -> "DurableGame":
         if not callable(clock):
             raise DurabilityError("horloge_requise")
         try:
-            connection = sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True,
+            connection = sqlite3.connect(path.resolve().as_uri() + ("?mode=ro" if read_only else "?mode=rw"), uri=True,
                                          isolation_level=None)
         except sqlite3.Error as exc:
             raise DurabilityError("stockage_indisponible") from exc
         try:
-            connection.execute("PRAGMA synchronous=FULL")
+            if not read_only:
+                connection.execute("PRAGMA synchronous=FULL")
             return cls(connection, clock)
         except sqlite3.Error as exc:
             connection.close()
@@ -67,7 +68,12 @@ class DurableGame:
         if first_turn is not None:
             app.open(*first_turn)
         payload = cls._payload(app, {}, clock)
-        path = Path(path)
+        installed = Path(path)
+        cls._install_checkpoint(installed, payload, clock)
+        return cls.reopen(installed, clock=clock)
+
+    @classmethod
+    def _install_checkpoint(cls, path: Path, payload: str, clock: Callable[[], datetime]) -> None:
         try:
             # Créer sur le même volume, à l'abri d'un dossier privé. Le chemin
             # final n'apparaît qu'après la clôture du premier commit SQLite.
@@ -93,9 +99,20 @@ class DurableGame:
             raise DurabilityError("stockage_indisponible") from exc
         except sqlite3.Error as exc:
             raise DurabilityError("ecriture_impossible") from exc
-        # Toutes les connexions suivantes et leurs journaux utilisent le même
-        # nom final. Aucune connexion ouverte sur le fichier temporaire ne fuit.
-        return cls.reopen(path, clock=clock)
+        # Toutes les connexions suivantes et leurs journaux utilisent le nom final.
+
+    def backup_to(self, path: Union[Path, str]) -> None:
+        """Copie interne du dernier état officiel commité, vers un fichier neuf."""
+        _, _, payload = self._read()
+        self._install_checkpoint(Path(path), payload, self._clock)
+
+    @classmethod
+    def restore_copy(cls, backup: Union[Path, str], destination: Union[Path, str], *,
+                     clock: Callable[[], datetime]) -> None:
+        """Valide et restaure localement une copie sans modifier la source ni écraser une partie."""
+        with cls._connect(Path(backup), clock, read_only=True) as source:
+            _, _, payload = source._read()
+        cls._install_checkpoint(Path(destination), payload, clock)
 
     @classmethod
     def reopen(cls, path: Union[Path, str], *, clock: Callable[[], datetime]) -> "DurableGame":
