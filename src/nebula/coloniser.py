@@ -32,6 +32,8 @@ class Action(str, Enum):
     SET_WAR = "mettre_flotte_en_guerre"
     SUPPRESS_AMBUSH = "annuler_embuscade"
     PROBE_VC = "sonder_vc"
+    PROBE_VI = "sonder_vi"
+    PROBE_VP = "sonder_vp"
     BUILD_VC = "construire_vc"
     BUILD_VT = "construire_vt"
     BUILD_VI = "construire_vi"
@@ -81,6 +83,8 @@ CATALOGUE = MappingProxyType({
     Action.SET_WAR: Rule("1", "F_f G", supported=False),
     Action.SUPPRESS_AMBUSH: Rule("1", "Z m", supported=False),
     Action.PROBE_VC: Rule("2", "F_f S M_m"),
+    Action.PROBE_VI: Rule("2", "VI M_m S M_n", supported=False),
+    Action.PROBE_VP: Rule("2", "VP M_m S M_n", supported=False),
     Action.BUILD_VC: Rule("3", "M_m C x VC F_f"),
     Action.BUILD_VT: Rule("3", "M_m C x VT F_f"),
     Action.BUILD_VI: Rule("3", "M_m C x VI"),
@@ -131,6 +135,8 @@ VESSEL_TRANSFERS = MappingProxyType({
 })
 FLEET_BUILD_TYPES = MappingProxyType({Action.BUILD_VC: "vc", Action.BUILD_VT: "vt"})
 WORLD_BUILD_TYPES = MappingProxyType({Action.BUILD_VI: "vi", Action.BUILD_VP: "vp"})
+WORLD_PROBES = MappingProxyType({Action.PROBE_VI: "vi", Action.PROBE_VP: "vp"})
+PROBE_EVENTS = frozenset(("sondage_vc", "sondage_vi", "sondage_vp"))
 BUILD_ACTIONS = frozenset(FLEET_BUILD_TYPES) | frozenset(WORLD_BUILD_TYPES)
 # La première tranche expose ces deux actions aux adaptateurs existants.
 RESEARCH_ACTIONS = MappingProxyType({Action.RESEARCH_DEP: Technology.DEP, Action.RESEARCH_CAR: Technology.CAR})
@@ -193,10 +199,15 @@ MERCHANT_TRADE_PROFILE = Profile(slice="marchand-livraisons/1")
 TRADE_PILOT_PROFILE = Profile(slice="pilote-ordinaire/6")
 MERCHANT_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt/1")
 EMPTY_FLEET_CAPTURE_PROFILE = Profile(slice="capture-enveloppes/1")
+PROTECTION_PROBE_PROFILE = Profile(slice="sondage-protections/1")
+
+
+def protection_probe_supported(profile: Profile) -> bool:
+    return profile == PROTECTION_PROBE_PROFILE
 
 
 def empty_fleet_capture_supported(profile: Profile) -> bool:
-    return profile == EMPTY_FLEET_CAPTURE_PROFILE
+    return profile == EMPTY_FLEET_CAPTURE_PROFILE or protection_probe_supported(profile)
 
 
 def merchant_conversion_supported(profile: Profile) -> bool:
@@ -373,6 +384,8 @@ def action_supported(profile: Profile, action: Action) -> bool:
         return world_transfers_supported(profile)
     if action is Action.PROBE_VC:
         return probe_supported(profile)
+    if action in WORLD_PROBES:
+        return protection_probe_supported(profile)
     if action is Action.BUILD_VC:
         return construction_supported(profile)
     if action in BUILD_ACTIONS:
@@ -661,7 +674,7 @@ def order_shape(order: Order) -> bool:
         if order.action in WORLD_BUILD_TYPES:
             return order.target is None
         return _label(order.target)
-    if order.action in (Action.PROBE_VC, Action.MOVE):
+    if order.action in (Action.PROBE_VC, Action.MOVE) or order.action in WORLD_PROBES:
         return _label(order.target) and order.amount is None
     # Le profil de combat vérifie la cible flotte lors de ses gardes.
     # Les anciens lots gardent leur diagnostic d'exclusivité avant le refus.
@@ -833,6 +846,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     emigration = Counter()
     emigration_targets = {(o.player, o.target) for o in orders if o.action is Action.EMIGRATE}
     probes = Counter()
+    world_probes = Counter()
     graph = {w.id: w.links for w in worlds.values()} if route_supported(state.profile) else {}
     for o in orders:
         if o.action in POSTURES or o.action is Action.SUPPRESS_AMBUSH:  # Déclarations du poids 1.
@@ -845,6 +859,11 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             if fleet is None or fleet.owner != o.player or o.target not in worlds[fleet.world].links:
                 raise InvalidTurn("sondage_flotte_ou_liaison_invalide")
             probes[fleet.id] += 1
+        elif o.action in WORLD_PROBES:
+            world = worlds.get(o.subject)
+            if world is None or world.owner != o.player or o.target not in world.links:
+                raise InvalidTurn("sondage_monde_ou_liaison_invalide")
+            world_probes[world.id, WORLD_PROBES[o.action]] += 1
         elif o.action in BUILD_ACTIONS:
             source = worlds.get(o.subject)
             if source is None or source.owner != o.player:
@@ -938,6 +957,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
         if (not probe_surplus_supported(state.profile)
                 and not probe_cargo_supported(fleet.vc, fleet.vt, fleet.cargo_mp, required)):
             raise UnsupportedScenario("cargaison_sondage_hors_tranche")
+    for (ident, ship), required in world_probes.items():
+        if required > getattr(worlds[ident], ship):
+            raise InvalidTurn(f"{ship}_de_sondage_insuffisants")
     for subject, required in production.items():
         w = worlds[subject]
         blocked = blockades.budgets.get(subject) if blockades is not None else None
@@ -1260,7 +1282,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     guard_blockade()
     expenses = _check_orders(state, orders, players, worlds, fleets, blockades=blockades)
 
-    # Poids 2 : le VC est consommé avant les constructions, sans mouvement.
+    # Poids 2 : le vaisseau est consommé avant les constructions, sans mouvement.
     if probe_supported(state.profile):
         losses = Counter()
         trim = probe_surplus_supported(state.profile)
@@ -1276,6 +1298,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 fleets[fleet.id] = replace(fleet, vc=vc, cargo_mp=cargo)
                 outcome(order)
                 events.append(Event("2", "sondage_vc", fleet.id, order.player, order.target, 1))
+            elif order.action in WORLD_PROBES:
+                world = worlds[order.subject]
+                ship = WORLD_PROBES[order.action]
+                worlds[world.id] = replace(world, **{ship: getattr(world, ship) - 1})
+                outcome(order)
+                events.append(Event("2", f"sondage_{ship}", world.id, order.player, order.target, 1))
         for fleet_id, amount in sorted(losses.items()):
             if amount:
                 events.append(Event("2", "perte_mp_sondage", fleet_id, fleets[fleet_id].owner, amount=amount))
