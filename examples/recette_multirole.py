@@ -14,6 +14,9 @@ from urllib.parse import unquote, urlsplit
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 from nebula.coloniser import COMPLETION_PROFILE
+from nebula.drafts import DraftStorageError
+from nebula.durable import DurableGame
+from nebula.durable_drafts import DurableDraftStore
 from nebula.enrollment import DurableEnrollment, EnrollmentConfig
 from nebula.local_pilot import open_next, provision_pilot
 from nebula.preparation import DurablePreparation
@@ -51,6 +54,8 @@ class Session:
         )
         self._creation = create_app(enrollment=self._enrollment, preparation=self._preparation)
         self._path = root / "partie.sqlite3"
+        self._draft_path = root / "brouillons.sqlite3"
+        self._drafts = DurableDraftStore.create(self._draft_path)
         self._game = self._application = None
         self._number = 0
         self._deadline = _DEADLINE
@@ -58,6 +63,10 @@ class Session:
 
     def _clock(self):
         return self._now
+
+    def _game_app(self, game, drafts):
+        return create_app(game, drafts=drafts, clock=self._clock, enable_submissions=True,
+                          enable_refereeing=True, enable_archive=True)
 
     def for_role(self, role):
         actor, entry = ROLES[role]
@@ -80,15 +89,26 @@ class Session:
             start = self._preparation.frozen_dossier(self._referee)
             self._game = provision_pilot(self._path, start, COMPLETION_PROFILE, self._deadline, "recette-1",
                                          clock=self._clock, administrators=(self._admin,), referee=self._referee)
-            self._application = create_app(self._game, clock=self._clock, enable_submissions=True,
-                                           enable_refereeing=True, enable_archive=True)
+            self._application = self._game_app(self._game, self._drafts)
             self._number = 1
             return "tour=1"
-        if command not in ("clore", "publier", "suivant"):
+        if command not in ("clore", "publier", "suivant", "reprendre"):
             raise ValueError("commande_inconnue")
         if self._game is None:
             raise ValueError("partie_non_initialisee")
         game, number = self._game, self._number
+        if command == "reprendre":
+            try:
+                drafts = DurableDraftStore.reopen(self._draft_path)
+            except DraftStorageError as error:
+                raise ValueError("brouillons_indisponibles") from error
+            with ExitStack() as stack:
+                resumed = stack.enter_context(DurableGame.reopen(self._path, clock=self._clock))
+                application = self._game_app(resumed, drafts)
+                stack.pop_all()
+            self._game, self._drafts, self._application = resumed, drafts, application
+            game.close_connection()
+            return f"tour={number}"
         if command == "clore":
             self._now = self._deadline
             game.close(number)
@@ -191,7 +211,7 @@ def _serve(session, stream):
             addresses[role] = f"http://{HOST}:{port}{path}"
         for role, address in addresses.items():
             print(f"{role} {address}", flush=True)
-        print("Commandes locales : lancer, clore, publier, suivant, etat, quitter", flush=True)
+        print("Commandes locales : lancer, clore, publier, suivant, reprendre, etat, quitter", flush=True)
         commands = Queue()
         # Le lecteur ne touche jamais à la partie ou à SQLite.
         Thread(target=_read_console, args=(commands, stream), daemon=True).start()

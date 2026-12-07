@@ -23,14 +23,17 @@ du joueur et `/arbitrage` à celle de l'arbitre, selon l'étape.
 | --- | --- |
 | Inscription | Dans chaque onglet joueur, remplir trois préférences avec des pseudonymes fictifs distincts, une classe parmi empereur et antiquaire et la durée 2. Chaque joueur ne voit que ses choix. |
 | Préparation | Depuis l'administration, générer une carte de largeur 10, hauteur 1, 10 mondes, deux départs, 0 trou noir, densité 0 et graine 1229. Vérifier la carte. Dans l'onglet arbitre, affecter le choix 1 et deux départs différents, valider puis geler. Avant la commande locale `lancer`, le rapport n'est pas ouvert. |
-| Rapport et ordres | Vérifier la carte et la fiche latérale du joueur A en fenêtre large puis en fenêtre d'environ 390 pixels. Parcourir les liens au clavier. Les mondes restent dans leurs cases et les liaisons distinctes. Préparer un ordre depuis une fiche, calculer l'aperçu et vérifier l'absence de reçu, puis enlever l'ordre. Les ordres sont regroupés sous le monde concerné. |
+| Rapport et ordres | Vérifier la carte et la fiche latérale du joueur A en fenêtre large puis en fenêtre d'environ 390 pixels. Parcourir les liens au clavier. Préparer un ordre depuis une fiche et calculer l'aperçu. Saisir `reprendre` au terminal, puis recharger le navigateur. A retrouve son ordre groupé et son aperçu, toujours sans reçu. B ne voit pas cet ordre dans son brouillon. Enlever ensuite l'ordre de A. |
 | Gel et arbitrage | Pour A, confirmer explicitement zéro ordre depuis Dépôt. B ne dépose rien. Dans le terminal, saisir `clore`. L'arbitre voit le dépôt vide et l'ONR séparément. Un joueur ne peut pas ouvrir `/arbitrage`. Enregistrer l'accord sur le lot en Résolution. Le rapport officiel reste inaccessible à ce stade. Au terminal, saisir `publier` puis rafraîchir le rapport. Une seconde commande `publier` ne crée pas une nouvelle publication. |
 | Archive | Saisir `suivant` et recommencer un tour. Après la publication du dernier tour, chaque joueur ouvre son archive et ses rapports précédents. Le brouillon et le dépôt sont fermés; l'arbitre ne peut pas ouvrir une archive de joueur. |
 
 Le terminal contrôle seulement cette simulation (`etat`, `lancer`,
-`clore`, `publier`, `suivant`, `quitter`). Le navigateur ne peut pas
+`clore`, `publier`, `suivant`, `reprendre`, `quitter`). Le navigateur ne peut pas
 appeler ces commandes. Aucune notification n'est envoyée. Ce scénario
 utilise `fin-pilote-sans-tresors/1`, distinct des pilotes v2/v3.
+La commande `reprendre` reconstruit le service de partie et le brouillon
+depuis les deux fichiers SQLite temporaires, sans arrêter les écoutes.
+Elle ne redémarre ni le processus ni la préparation de partie.
 
 Les [tests WSGI/SQLite](../tests/test_recette_multirole.py) vérifient les
 rôles, les transitions et les refus sans ouvrir de socket. La
@@ -55,7 +58,8 @@ système.
 
 La recette vérifie en particulier les cases et liaisons du SVG, la fiche à
 droite sur écran large puis dessous à 390 pixels, la sélection du monde par
-Tab et Entrée, le brouillon groupé et son aperçu périmé après modification,
+Tab et Entrée, la reprise du brouillon groupé avec aperçu mais sans dépôt,
+son isolement entre joueurs et son aperçu périmé après modification,
 les refus d’accès, le dépôt vide et l’ONR distincts, l’accord avant
 publication et les archives propres en lecture seule. La géométrie et le
 clavier sont vérifiés dans Chromium, sans prétendre couvrir tous les

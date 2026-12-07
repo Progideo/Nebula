@@ -191,7 +191,8 @@ async function checkMap(page, home) {
   assert.equal(await worldLink.getAttribute('aria-current'), 'true');
 }
 
-async function prepareDraft(page, home) {
+async function prepareDraft(session, a, b, home) {
+  const { page } = a;
   await page.getByRole('link', { name: 'Préparer un ordre ici' }).click();
   assert.equal(await page.getByRole('heading', { level: 1 }).innerText(), 'Ordres du tour 01');
   assert.equal(new URL(page.url()).searchParams.get('monde'), home);
@@ -206,7 +207,15 @@ async function prepareDraft(page, home) {
   assert.match(await page.locator('#apercu').innerText(), /Aucune capture garantie/);
   await page.getByRole('link', { name: 'Dépôt et reçu' }).click();
   assert.match(await page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
+  await session.command('reprendre', 'OK reprendre tour=1');
+  assert.equal((await page.reload()).status(), 200);
+  assert.match(await page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
+  await go(b, '/ordres');
+  assert.equal(await b.page.locator('.order-row').count(), 0);
   await page.getByRole('link', { name: 'Brouillon', exact: true }).click();
+  assert.equal(await page.locator('.order-group').getAttribute('data-monde'), home);
+  assert.match(await page.locator('.order-row').innerText(), /Émigrer/);
+  assert.match(await page.locator('#apercu').innerText(), /Rapport 00 · révision 1/);
   await submit(page, page.getByRole('button', { name: 'Enlever' }));
   assert.match(await page.locator('main').innerText(), /Aucun ordre préparé/);
   assert.match(await page.locator('#apercu').innerText(), /Aperçu périmé/);
@@ -300,7 +309,7 @@ test('Quatre rôles, deux tours et archives privées dans Chromium', { timeout: 
 
   await go(a, '/rapport');
   await checkMap(a.page, home);
-  await prepareDraft(a.page, home);
+  await prepareDraft(session, a, b, home);
   await playTurn(session, a, b, admin, referee, 1);
   await session.command('suivant', 'OK suivant tour=2');
   await playTurn(session, a, b, admin, referee, 2);

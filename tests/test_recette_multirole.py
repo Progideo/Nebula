@@ -1,8 +1,11 @@
 """Contrats du harnais local, sans ouverture de socket pendant ces tests."""
 
 import unittest
+from unittest.mock import patch
 
 from examples.recette_multirole import ROLES, _bound_to_host, fictional_session
+from nebula.coloniser import Action
+from nebula.drafts import DraftStorageError
 from test_pilot_end_to_end import get_form, options, request
 
 
@@ -26,6 +29,8 @@ class MultiRoleRecipeTests(unittest.TestCase):
                 return headers.get("Location")
 
             self.assertEqual(session.command("etat"), "tour=0")
+            with self.assertRaisesRegex(ValueError, "partie_non_initialisee"):
+                session.command("reprendre")
             with self.assertRaisesRegex(ValueError, "preparation_non_gelee"):
                 session.command("lancer")
             get("joueur-a", "/archive", "404 Not Found")
@@ -54,6 +59,27 @@ class MultiRoleRecipeTests(unittest.TestCase):
             self.assertEqual(session.command("lancer"), "tour=1")
             with self.assertRaisesRegex(ValueError, "partie_deja_initialisee"):
                 session.command("lancer")
+            get("joueur-a", "/reprendre", "404 Not Found")
+            order, html = get_form(get("joueur-a", f"/ordres?monde={starts[0]}"),
+                                   operation="ajouter", action=Action.EMIGRATE.value)
+            dest = options(html, "cible")[0]
+            post("joueur-a", "/ordres", dict(order, cible=dest, quantite="1"))
+            avant, _ = get_form(get("joueur-a", "/ordres"), operation="apercu")
+            post("joueur-a", "/ordres", avant)
+            with patch("examples.recette_multirole.DurableDraftStore.reopen",
+                       side_effect=DraftStorageError("simulation_indisponible")):
+                with self.assertRaisesRegex(ValueError, "brouillons_indisponibles"):
+                    session.command("reprendre")
+                self.assertIn('class="order-row"', get("joueur-a", "/ordres"))
+            self.assertEqual(session.command("reprendre"), "tour=1")
+            brouillon = get("joueur-a", "/ordres")
+            self.assertIn('class="order-row"', brouillon)
+            self.assertIn("Rapport 00 · révision 1", brouillon)
+            self.assertNotIn('class="order-row"', get("joueur-b", "/ordres"))
+            self.assertIn("Aucun reçu pour ce tour", get("joueur-a", "/depot"))
+            enlever, _ = get_form(brouillon, operation="enlever")
+            post("joueur-a", "/ordres", enlever)
+            self.assertIn("Aperçu périmé", get("joueur-a", "/ordres"))
 
             for turn in (1, 2):
                 get("joueur-a", f"/arbitrage?tour={turn}", "404 Not Found")
