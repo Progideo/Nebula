@@ -1,4 +1,4 @@
-# Nébula
+# Nebula
 
 Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
 
@@ -16,11 +16,14 @@ Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
 - [Lot 12b — Dépôt et reçu](docs/depot-web.md)
 - [Lot 13a — Carte torique de brouillon](docs/carte-brouillon.md)
 - [Lot 13b — Préparer le tour zéro](docs/tour-zero.md)
+- [Inscription](docs/inscription-web.md), [préparation](docs/preparation-web.md) et [archive privée](docs/archive-pilote.md)
 - [Moteur T02 — Construire des VC](docs/construction-vc.md)
 - [Suivi arbitre et accord](docs/suivi-arbitre-web.md)
 - [Lot 15a — Enchaîner le tour](docs/orchestration-tour.md)
 - [Lot 16a — Conversations privées](docs/diplomatie-conversations.md)
 - [Lot 16b — Diplomatie joueur](docs/diplomatie-web.md)
+- [Recette fictive intégrale](docs/recette-pilote-integrale.md) et [dossier interne de rejeu](docs/dossier-rejeu.md)
+- [Conditions d’achèvement](docs/plan-achevement.md)
 - [Journal de reprise](docs/journal-reprise.md)
 - [nebula-regles](.agents/skills/nebula-regles/SKILL.md) — spécifier une mécanique
   à partir de la référence approuvée.
@@ -28,6 +31,7 @@ Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
   les scénarios de vérification de l'arbitrage et de la visibilité.
 
 La tranche Python se teste sans dépendance externe depuis la racine du dépôt.
+La même suite tourne dans GitHub Actions sur Python 3.9 et 3.12.
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -v
