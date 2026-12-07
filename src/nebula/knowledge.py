@@ -16,7 +16,7 @@ from .coloniser import (
     ALL_RESEARCH_ACTIONS, PLUNDER_DECLARATIONS, POSTURES, PROBE_EVENTS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder,
-    action_supported, black_hole_traversal_supported, capture_supported, construction_supported,
+    action_supported, armed_neutrals_supported, black_hole_traversal_supported, capture_supported, construction_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, order_shape,
     merchant_conversion_supported, merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
@@ -330,6 +330,8 @@ def validate(
 
     neighbours = {f.id: f.world for f in foreign_fleets if f.owner not in (None, view.player)}
     locations = {**neighbours, **{key: fleet.world for key, fleet in fleets.items()}}
+    neutral_locations = ({f.id: f.world for f in foreign_fleets if f.owner is None}
+                         if armed_neutrals_supported(profile) else {})
     fleet_claims = defaultdict(list)
     world_claims = defaultdict(list)
     known_receipts = Counter()
@@ -372,8 +374,11 @@ def validate(
             else:
                 fleet = fleets.get(order.subject)
                 orbit = fleet.world if fleet is not None else None
+            destination = locations.get(order.target)
+            if destination is None and order.action in FLEET_TRANSFER_TYPES:
+                destination = neutral_locations.get(order.target)
             if (orbit is None or isinstance(worlds.get(orbit), BlackHoleIntel)
-                    or not rule.destination_world and not rule.same_fleet and (locations.get(order.target) != orbit
+                    or not rule.destination_world and not rule.same_fleet and (destination != orbit
                         or not rule.source_world and order.target == order.subject)):
                 invalid_transfers.add(order.id)
                 continue
