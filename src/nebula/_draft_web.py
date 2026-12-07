@@ -6,7 +6,9 @@ from urllib.parse import parse_qs, urlencode
 
 from ._draft_html import render_draft
 from .coloniser import Action, MP_ACTIONS, Order, Profile, order_shape
-from .drafts import DRAFT_ACTIONS, REQUIRED_QUANTITY, TARGETED_ORDERS, DraftStore, DraftUnavailable, choices, world_of
+from .drafts import (
+    DRAFT_ACTIONS, REQUIRED_QUANTITY, TARGETED_ORDERS, DraftStore, DraftUnavailable, ForeignFleet, choices, world_of,
+)
 from .knowledge import Knowledge
 
 
@@ -41,14 +43,15 @@ def _body(environ, *, max_fields: int = 10, allow_blank: bool = False) -> dict[s
     return _params(raw.decode("ascii"), 8192, max_fields=max_fields, allow_blank=allow_blank)
 
 
-def _order(view: Knowledge, profile: Profile, values: dict[str, str]) -> Order:
+def _order(view: Knowledge, profile: Profile, values: dict[str, str],
+           foreign_fleets: tuple[ForeignFleet, ...]) -> Order:
     action = Action(values["action"])
     subject = values["sujet"]
     if action not in DRAFT_ACTIONS:
         raise DraftUnavailable()
     candidate = Order("en-attente", view.player, action, subject, values.get("cible"))
     origin = world_of(view, candidate)
-    options = choices(view, origin, profile) if origin is not None else ()
+    options = choices(view, origin, profile, foreign_fleets=foreign_fleets) if origin is not None else ()
     option = next((item for item in options if item.action is action and item.subject == subject), None)
     if option is None or candidate.target is not None and candidate.target not in option.targets:
         raise DraftUnavailable()
@@ -62,7 +65,7 @@ def _order(view: Knowledge, profile: Profile, values: dict[str, str]) -> Order:
 
 def _get(
     environ, view: Knowledge, account: str, profile: Profile, store: DraftStore, route: str,
-    *, deposit_href: Optional[str] = None,
+    *, deposit_href: Optional[str], foreign_fleets: tuple[ForeignFleet, ...],
 ) -> tuple[str, Optional[str]]:
     values = _params(environ.get("QUERY_STRING", ""), 4096)
     if values.keys() - {"rapport", "monde", "modifier"}:
@@ -84,11 +87,13 @@ def _get(
         owned = {item.id for item in view.worlds if item.seen_turn == view.turn
                  and item.details is not None and item.details.owner == view.player}
         selected = min(owned or worlds)
-    return render_draft(view, profile, draft, selected, edit, route, deposit_href=deposit_href), None
+    return render_draft(view, profile, draft, selected, edit, route, deposit_href=deposit_href,
+                        foreign_fleets=foreign_fleets), None
 
 
 def _post(
     environ, view: Knowledge, account: str, profile: Profile, store: DraftStore, route: str,
+    *, foreign_fleets: tuple[ForeignFleet, ...],
 ) -> tuple[None, str]:
     if environ.get("QUERY_STRING"):
         raise ValueError
@@ -117,7 +122,7 @@ def _post(
             or any(not value for key, value in values.items() if key not in optional)):
         raise ValueError
 
-    order = _order(view, profile, values) if operation in {"ajouter", "modifier"} else None
+    order = _order(view, profile, values, foreign_fleets) if operation in {"ajouter", "modifier"} else None
     store.change(account, view, revision=_number(values["revision"]), token=values["jeton"],
                  operation=operation, row=values.get("ordre"), order=order)
     query = {"rapport": view.turn}
@@ -129,8 +134,9 @@ def _post(
 
 def draft_page(
     environ, view: Knowledge, account: str, profile: Profile, store: DraftStore, route: str,
-    *, deposit_href: Optional[str] = None,
+    *, deposit_href: Optional[str] = None, foreign_fleets: tuple[ForeignFleet, ...] = (),
 ) -> tuple[Optional[str], Optional[str]]:
     if environ["REQUEST_METHOD"] == "POST":
-        return _post(environ, view, account, profile, store, route)
-    return _get(environ, view, account, profile, store, route, deposit_href=deposit_href)
+        return _post(environ, view, account, profile, store, route, foreign_fleets=foreign_fleets)
+    return _get(environ, view, account, profile, store, route, deposit_href=deposit_href,
+                foreign_fleets=foreign_fleets)

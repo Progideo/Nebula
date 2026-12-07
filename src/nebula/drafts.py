@@ -3,12 +3,12 @@
 from dataclasses import dataclass, replace
 from secrets import compare_digest, token_urlsafe
 from threading import Lock
-from typing import Optional
+from typing import Optional, Union
 
 from .coloniser import (
-    Action, BUILD_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, Order, Profile, action_supported,
+    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, Order, Profile, action_supported,
 )
-from .knowledge import BlackHoleIntel, Knowledge
+from .knowledge import BlackHoleIntel, DetailedFleet, Knowledge, TotalFleet
 
 
 # Liste d'interface distincte des recherches reconnues par le moteur.
@@ -17,7 +17,8 @@ DRAFT_RESEARCH = (
     Action.RESEARCH_DEF, Action.RESEARCH_RAD, Action.RESEARCH_ALI,
 )
 
-TARGETED_ORDERS = frozenset((Action.EMIGRATE, Action.MOVE)) | frozenset(FLEET_BUILD_TYPES)
+ForeignFleet = Union[DetailedFleet, TotalFleet]
+TARGETED_ORDERS = frozenset((Action.EMIGRATE, Action.MOVE)) | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS
 WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Action.RAISE_POPULATION_CAP)
 REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.VP_TO_VI, *WORLD_DEVELOPMENT))
                      | BUILD_ACTIONS | frozenset(DRAFT_RESEARCH))
@@ -105,7 +106,8 @@ class OrderChoice:
     targets: tuple[str, ...] = ()
 
 
-def choices(view: Knowledge, world: str, profile: Profile = Profile()) -> tuple[OrderChoice, ...]:
+def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
+            foreign_fleets: tuple[ForeignFleet, ...] = ()) -> tuple[OrderChoice, ...]:
     worlds = {item.id: item for item in view.worlds}
     intel = worlds.get(world)
     if intel is None:
@@ -132,6 +134,12 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile()) -> tuple[
         options.extend(OrderChoice(action, world) for action in DRAFT_RESEARCH if action_supported(profile, action))
         options.extend(OrderChoice(action, world) for action in WORLD_DEVELOPMENT if action_supported(profile, action))
     if not isinstance(intel, BlackHoleIntel):
+        seen_targets = tuple(sorted({f.id for f in foreign_fleets
+                                     if f.world == world and f.owner not in (None, view.player)}))
+        if seen_targets:
+            for action in (Action.FIRE, Action.CONDITIONAL_FIRE):
+                if action_supported(profile, action):
+                    options.extend(OrderChoice(action, f.id, seen_targets) for f in own_fleets if f.vc + f.vt)
         for action in (Action.UNLOAD_MP, Action.LOAD_MP):
             if action_supported(profile, action) and (owned or action is Action.UNLOAD_MP):
                 options.extend(OrderChoice(action, fleet.id) for fleet in own_fleets)
@@ -143,6 +151,6 @@ def world_of(view: Knowledge, order: Order) -> Optional[str]:
     if (order.action in {Action.EMIGRATE, Action.VP_TO_VI} or order.action in BUILD_ACTIONS
             or order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT):
         return order.subject
-    if order.action is Action.MOVE or order.action in MP_ACTIONS:
+    if order.action is Action.MOVE or order.action in MP_ACTIONS or order.action in COMBAT_ACTIONS:
         return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)
     return None
