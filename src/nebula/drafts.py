@@ -5,12 +5,14 @@ from secrets import compare_digest, token_urlsafe
 from threading import Lock
 from typing import Optional
 
-from .coloniser import Action, BUILD_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, Order, Profile, action_supported
+from .coloniser import (
+    Action, BUILD_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, RESEARCH_ACTIONS, Order, Profile, action_supported,
+)
 from .knowledge import BlackHoleIntel, Knowledge
 
 
 TARGETED_ORDERS = frozenset((Action.EMIGRATE, Action.MOVE)) | frozenset(FLEET_BUILD_TYPES)
-REQUIRED_QUANTITY = frozenset((Action.EMIGRATE, Action.VP_TO_VI)) | BUILD_ACTIONS
+REQUIRED_QUANTITY = frozenset((Action.EMIGRATE, Action.VP_TO_VI)) | BUILD_ACTIONS | frozenset(RESEARCH_ACTIONS)
 DRAFT_ACTIONS = TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS
 
 
@@ -119,6 +121,7 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile()) -> tuple[
                 options.append(OrderChoice(action, world))
             elif own_fleets:
                 options.append(OrderChoice(action, world, tuple(f.id for f in own_fleets)))
+        options.extend(OrderChoice(action, world) for action in RESEARCH_ACTIONS if action_supported(profile, action))
     if not isinstance(intel, BlackHoleIntel):
         for action in (Action.UNLOAD_MP, Action.LOAD_MP):
             if action_supported(profile, action) and (owned or action is Action.UNLOAD_MP):
@@ -128,7 +131,8 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile()) -> tuple[
 
 def world_of(view: Knowledge, order: Order) -> Optional[str]:
     """Classement d'affichage, indépendant de l'ordre de résolution."""
-    if order.action in {Action.EMIGRATE, Action.VP_TO_VI} or order.action in BUILD_ACTIONS:
+    if (order.action in {Action.EMIGRATE, Action.VP_TO_VI} or order.action in BUILD_ACTIONS
+            or order.action in RESEARCH_ACTIONS):
         return order.subject
     if order.action is Action.MOVE or order.action in MP_ACTIONS:
         return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)
