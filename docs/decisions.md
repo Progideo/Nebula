@@ -371,6 +371,28 @@ les trésors dans ce cas. D27 tranche leur conservation à bord sans
 modifier les règles de capture D15.
 Voir [le profil et les oracles](scores-tresors.md#t09c13--trésors-dune-flotte-vidée-au-combat).
 
+## NBL-D28 — Les chargements utilisent d’abord le stock non livré (acceptée le 7 décembre 2026)
+
+Pour le score des marchands, les MP effectivement chargées au poids
+13 sont d’abord imputées au stock qui restait sur le monde juste
+avant les déchargements du poids 8. Seul le prélèvement qui dépasse
+ce stock diminue les livraisons du tour éligibles au score. Le
+prélèvement sur les livraisons est réparti entre tous les apports
+effectifs du monde au prorata, en unités entières selon D05. Le
+barème de 7 points et le plafond collectif s’appliquent ensuite aux
+seules livraisons nettes des marchands sur un monde adverse.
+
+Avec 10 MP en stock, des livraisons de 6 et 4 et un chargement de 6,
+les deux marchands gardent tous leurs points (42 et 28, sans effet
+du plafond). Avec 4 MP en stock, le même chargement ampute leurs
+livraisons d’une MP chacun. Ils gagnent alors 35 et 21 points.
+
+R02 § VI.7 p. 35 exclut du score les MP déchargées puis rechargées
+le même tour. § VIII.1 pp. 46–47 place le décompte après les
+chargements, sans attribuer ceux-ci à un stock ou à un livreur.
+D28 fixe la priorité du stock et ne modifie ni la quantité ni le
+droit de charger. Voir [la recette](marchand-livraisons.md#t09m--stock-non-livré-et-reprises-du-tour).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
