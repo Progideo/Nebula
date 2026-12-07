@@ -39,9 +39,9 @@ Pour refaire ce scénario avec le [pilote v6](recette-pilote-integrale.md#pilote
 utiliser `PYTHONPATH=src python3 examples/recette_multirole.py --profil v6`.
 Ce choix se fait au démarrage du lanceur, jamais depuis le navigateur. Le
 scénario reste sur des données fictives et une base temporaire. Le joueur A
-peut choisir marchand à l’inscription. Le parcours automatique Chromium
-ci-dessous garde le profil v1 par défaut. Le cycle v6 est aussi testé au
-niveau des formulaires et de SQLite, sans navigateur.
+peut choisir marchand à l’inscription. Le test Chromium garde un parcours
+sans argument pour v1 et rejoue le scénario avec `--profil v6` et un
+marchand. Les deux profils sont aussi éprouvés par les tests WSGI/SQLite.
 
 Les [tests WSGI/SQLite](../tests/test_recette_multirole.py) vérifient les
 rôles, les transitions et les refus sans ouvrir de socket. La
@@ -53,8 +53,8 @@ constater la lisibilité ni la navigation au clavier.
 
 Le job **Recette navigateur · Chromium** du [workflow de tests](../.github/workflows/tests.yml)
 exécute le [parcours Playwright](../tests/browser/recette_multirole.test.cjs) à
-chaque pull request et sur `main`. Il ouvre quatre contextes isolés dans
-le même Chromium sans interface graphique. Il réutilise le lanceur ci-dessus
+chaque pull request et sur `main`. Il ouvre quatre contextes isolés par
+scénario dans Chromium sans interface graphique. Il réutilise le lanceur ci-dessus
 et envoie ses commandes opérateur sur l’entrée standard, sans ajouter de
 route HTTP ni de notification. Le lanceur refuse les en-têtes de
 redirection qui ne désignent pas un chemin valide à la même origine. Le
@@ -72,6 +72,10 @@ les refus d’accès, le dépôt vide et l’ONR distincts, l’accord avant
 publication et les archives propres en lecture seule. La géométrie et le
 clavier sont vérifiés dans Chromium, sans prétendre couvrir tous les
 navigateurs ni remplacer la lecture visuelle de la recette manuelle.
+Le scénario v6 vérifie le choix de la classe marchand et ouvre le
+formulaire de nommage. Il ne simule pas de traversée de trou noir. Le
+[test WSGI de la traversée](../tests/test_black_hole_traversal.py)
+vérifie cette règle séparément.
 
 Pour exécuter le même test depuis la racine sur une machine où les écoutes
 locales sont autorisées, utiliser Node.js 24 et le seul paquet

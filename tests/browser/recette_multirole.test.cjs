@@ -13,8 +13,10 @@ const ROLES = ['joueur-a', 'joueur-b', 'admin', 'arbitre'];
 const AUBE = 'Aube locale';
 const BRAISE = 'Braise locale';
 
-function fixture(testCase) {
-  const child = spawn(process.env.NEBULA_PYTHON || 'python3', ['-u', 'examples/recette_multirole.py'], {
+function fixture(testCase, profile) {
+  const args = ['-u', 'examples/recette_multirole.py'];
+  if (profile) args.push('--profil', profile);
+  const child = spawn(process.env.NEBULA_PYTHON || 'python3', args, {
     cwd: ROOT,
     env: { ...process.env, PYTHONPATH: 'src' },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -268,8 +270,8 @@ async function playTurn(session, a, b, admin, referee, number) {
   }
 }
 
-test('Quatre rôles, deux tours et archives privées dans Chromium', { timeout: 120_000 }, async t => {
-  const session = fixture(t);
+async function playRecipe(t, profile) {
+  const session = fixture(t, profile);
   const address = await session.addresses();
   const browser = await chromium.launch({ headless: true });
   t.after(() => browser.close());
@@ -296,7 +298,7 @@ test('Quatre rôles, deux tours et archives privées dans Chromium', { timeout: 
   }));
 
   await session.command('etat', 'OK etat tour=0');
-  await enroll(a, AUBE, 'empereur');
+  await enroll(a, AUBE, profile === 'v6' ? 'marchand' : 'empereur');
   await enroll(b, BRAISE, 'antiquaire');
   await go(a, '/inscription');
   assert.doesNotMatch(await a.page.content(), new RegExp(BRAISE));
@@ -309,6 +311,10 @@ test('Quatre rôles, deux tours et archives privées dans Chromium', { timeout: 
 
   await go(a, '/rapport');
   await checkMap(a.page, home);
+  await go(a, `/ordres?monde=${encodeURIComponent(home)}`);
+  assert.equal(await a.page.getByRole('group', { name: 'Nommer le monde', exact: true }).count(),
+    profile === 'v6' ? 1 : 0);
+  await go(a, `/rapport?tour=0&monde=${encodeURIComponent(home)}#fiche`);
   await prepareDraft(session, a, b, home);
   await playTurn(session, a, b, admin, referee, 1);
   await session.command('suivant', 'OK suivant tour=2');
@@ -330,4 +336,9 @@ test('Quatre rôles, deux tours et archives privées dans Chromium', { timeout: 
   await go(admin, '/archive', 404);
   assert.deepEqual([...outsideRequests], [], 'Aucune requête de page vers un autre rôle ou un service externe');
   await session.stop();
-});
+}
+
+test('Chromium, profil par défaut : quatre rôles, deux tours et archives privées',
+  { timeout: 120_000 }, t => playRecipe(t));
+test('Chromium, pilote v6 : marchand, deux tours et archives privées',
+  { timeout: 120_000 }, t => playRecipe(t, 'v6'));
