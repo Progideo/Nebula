@@ -18,3 +18,44 @@ Le refus de périmètre d’arbitrage ne vaut pas un rejet de saisie ni un mouve
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_route_turn.py -v
 PYTHONPATH=src python3 -m unittest discover -s tests -q
 ```
+
+## Préparer un itinéraire dans l’éditeur web
+
+Dans les profils qui prennent en charge le trajet, la fiche du monde de
+départ ouvre l’éditeur d’ordres existant. Sur une flotte propre, le lien
+« Préparer un itinéraire » affiche les liaisons publiées vers la prochaine
+étape. Le joueur peut retirer la dernière étape et revenir en arrière.
+Ces lectures n’initialisent ni ne modifient le brouillon, même en cas de
+refus. Si un lien direct valide est ouvert avant le premier accès à
+l’écran normal des ordres, il redirige vers cet écran, qui initialise le
+brouillon vide et son jeton comme auparavant. L’enregistrement d’au moins
+**deux sauts** passe par le formulaire et la révision habituels. Une fois
+ajouté, l’ordre reste classé sous le monde d’origine et son édition
+recharge les étapes dans l’ordre. Un seul saut garde son formulaire
+« Déplacer la flotte ».
+
+Le serveur vérifie à nouveau la flotte et chaque liaison contre le même
+rapport, avec le DEP **déjà publié**, même si un ordre de recherche DEP
+figure dans le brouillon. Un monde simplement signalé n’offre pas de
+suite sans liaison publiée. Les trous noirs déjà identifiés ne sont pas
+proposés ni acceptés. Un refus de saisie ne confirme pas l’existence d’un
+monde ni d’une liaison absente du rapport. L’aperçu montre l’intention en
+attendant l’arbitrage du passage, sans annoncer d’embuscade, d’arrivée ni
+d’observation. Aucun changement des règles de déplacement ou de combat
+n’est ajouté à cette interface.
+
+Le stockage facultatif SQLite accepte une sixième valeur JSON, le tableau
+ordonné d’étapes, seulement pour `RouteOrder`. Les ordres ordinaires
+gardent leur représentation à cinq valeurs. Il n’y a ni réécriture à la
+réouverture ni migration. Une ancienne version du magasin ne peut pas lire
+un brouillon qui contient ce nouveau type. Le dépôt reste une action
+séparée et seule sa confirmation peut produire un reçu.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_route_forms_web.py -v
+```
+
+La recette contrôle la navigation sans JavaScript, le contrôle de chaque
+liaison, le refus des étapes cachées ou hors DEP, l’invariance si une
+protection non publiée change, l’édition et le dépôt après réouverture
+SQLite, et la conservation des anciens ordres.

@@ -5,8 +5,9 @@ from html import escape
 from typing import Optional
 from urllib.parse import urlencode
 
+from ._draft_route import RouteSelection, encode_path, next_steps
 from ._report_html import shell
-from .coloniser import Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, Order, Profile
+from .coloniser import Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, Order, Profile, RouteOrder
 from .drafts import (
     DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, WORLD_DEVELOPMENT, Draft, ForeignFleet, OrderChoice, choices, world_of,
 )
@@ -44,6 +45,8 @@ _DIAGNOSTICS = {
     "ordres_exclusifs": "Ordres exclusifs pour une même flotte.",
     "source_ou_liaison_non_autorisee": "Monde de départ ou liaison indisponible.",
     "flotte_ou_liaison_non_autorisee": "Flotte ou liaison indisponible d’après le rapport.",
+    "trajet_non_autorise": "Itinéraire indisponible d’après le rapport.",
+    "flotte_non_vide_apres_transferts": "Les transferts doivent laisser des vaisseaux dans la flotte au départ.",
     "tir_flottes_ou_orbite_non_autorise": "Tir indisponible d’après le rapport.",
     "flotte_vide_pour_tir": "Cette flotte n’a pas de vaisseau disponible pour tirer.",
     "sondage_flotte_ou_liaison_non_autorisee": "Monde ou flotte indisponible pour sonder d’après le rapport.",
@@ -82,6 +85,10 @@ _CONDITIONS = {
     "possession_au_poids_11": "Confirmer la conversion uniquement si le monde vous appartient à la phase 11.",
     "stock_vp_au_poids_11": "Le nombre de protections nécessaire doit être disponible à cette phase.",
     "flotte_en_mesure_de_se_deplacer_au_poids_14": "Flotte en mesure de se déplacer à la phase 14.",
+    "trajet_sans_interaction_hors_tranche": (
+        "Le passage dépend de la résolution. Aucune embuscade ni observation n’est prédite."
+    ),
+    "dep_a_verifier_apres_recherche": "Le DEP sera vérifié en résolution.",
     "flottes_en_orbite_au_poids_14": "Les deux flottes doivent être en orbite du même monde à la phase 14.",
     "aucun_degats_anticipe": "Les pertes éventuelles ne sont pas calculées dans l’aperçu.",
     "vc_disponible_au_poids_2": "Un VC est consommé à la phase 2.",
@@ -123,6 +130,9 @@ def _label(view: Knowledge, order: Order) -> str:
         return f"Émigrer de {order.subject} vers {order.target}"
     if order.action is Action.MOVE:
         return f"Déplacer {order.subject} de {world_of(view, order)} vers {order.target}"
+    if isinstance(order, RouteOrder):
+        worlds = " → ".join((world_of(view, order) or "Départ inconnu", *order.path))
+        return f"Itinéraire {order.subject} · {worlds}"
     if order.action is Action.VP_TO_VI:
         return f"Convertir des VP en VI sur {order.subject}"
     if order.action in BUILD_ACTIONS:
@@ -222,6 +232,37 @@ def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: 
     )
 
 
+def _route_form(
+    route: str, view: Knowledge, draft: Draft, origin: str, selection: RouteSelection, edit: Optional[Order],
+) -> str:
+    path = selection.path
+    params = {"monde": origin, "itineraire": selection.fleet}
+    if edit is not None:
+        params["modifier"] = edit.id
+
+    def link(steps, label):
+        return f'<a href="{_link(route, view, **params, chemin=encode_path(steps))}#saisie">{escape(label)}</a>'
+
+    steps = "".join(f"<li>{escape(step)}</li>" for step in path)
+    chosen = f'<ol aria-label="Étapes choisies">{steps}</ol>' if steps else '<p>Aucune étape choisie.</p>'
+    next_links = "".join(f'<li>{link((*path, step), "Ajouter l’étape " + step)}</li>'
+                         for step in next_steps(view, origin, path))
+    next_options = f'<ul aria-label="Étapes suivantes possibles">{next_links}</ul>' if next_links else ""
+    undo = f'<p>{link(path[:-1], "Retirer la dernière étape")}</p>' if path else ""
+    submit = '<p>Choisissez au moins deux sauts pour enregistrer un itinéraire.</p>'
+    if len(path) >= 2:
+        operation = "ajouter" if edit is None else "modifier"
+        submit = (f'<form method="post" action="{route}" class="order-form">'
+                  f'{_controls(view, draft, operation, edit.id if edit else None)}'
+                  f'{_hidden("action", Action.ROUTE.value)}{_hidden("sujet", selection.fleet)}'
+                  f'{_hidden("chemin", encode_path(path))}<button>Enregistrer l’itinéraire</button></form>')
+    return (f'<div><h3>Itinéraire de {escape(selection.fleet)}</h3><p>Départ {escape(origin)}</p>'
+            f'<p>Le DEP publié permet de préparer jusqu’à {view.dep} sauts.</p>{chosen}{undo}{next_options}{submit}'
+            '<p class="muted">Seules les liaisons du rapport sont proposées. Les trous noirs déjà identifiés sont '
+            'exclus. Un ordre de recherche n’augmente pas la limite de saisie. Le passage sera vérifié en résolution '
+            'et peut être refusé. Aucune embuscade ni observation n’est prédite.</p></div>')
+
+
 def _message(diagnostic: Diagnostic) -> str:
     tone, title = ("blocking", "Bloquant") if diagnostic.severity == "erreur" else ("condition", "Condition")
     explanation = _DIAGNOSTICS.get(diagnostic.code, "Ordre indisponible d’après ce rapport.")
@@ -260,7 +301,7 @@ def _listing(route: str, view: Knowledge, draft: Draft, diagnostics: tuple[Diagn
 
 def _entry(
     route: str, view: Knowledge, profile: Profile, draft: Draft, world: Optional[str], edit: Optional[Order],
-    *, foreign_fleets: tuple[ForeignFleet, ...],
+    *, foreign_fleets: tuple[ForeignFleet, ...], selection: Optional[RouteSelection],
 ) -> str:
     links = []
     for item in sorted(view.worlds, key=lambda ident: ident.id):
@@ -269,8 +310,15 @@ def _entry(
     rendered = []
     if world is not None:
         for choice in choices(view, world, profile, foreign_fleets=foreign_fleets):
-            if edit is None or choice.action is edit.action and choice.subject == edit.subject:
+            if edit is not None and (choice.action is not edit.action or choice.subject != edit.subject):
+                continue
+            if choice.action is not Action.ROUTE:
                 rendered.append(_form(route, view, draft, choice, edit))
+            elif selection is not None and selection.fleet == choice.subject:
+                rendered.append(_route_form(route, view, draft, world, selection, edit))
+            else:
+                href = _link(route, view, monde=world, itineraire=choice.subject)
+                rendered.append(f'<p><a href="{href}#saisie">Préparer un itinéraire pour {escape(choice.subject)}</a></p>')
     heading = ("Modifier l’ordre" if edit is not None else "Ajouter un ordre")
     if world is not None:
         heading += f" · Monde {world}"
@@ -290,6 +338,7 @@ def _render_effect(label: str, effect: PreviewEffect) -> str:
 def render_draft(
     view: Knowledge, profile: Profile, draft: Draft, selected: Optional[str], edit: Optional[Order], route: str,
     *, deposit_href: Optional[str] = None, foreign_fleets: tuple[ForeignFleet, ...] = (),
+    selection: Optional[RouteSelection] = None,
 ) -> str:
     heading = f"Ordres du tour {view.turn + 1:02d}"
     simulation = (preview(view, profile, draft.orders, foreign_fleets=foreign_fleets)
@@ -316,7 +365,7 @@ def render_draft(
         f'<main><h1>{heading}</h1><p>Brouillon · Non déposé · révision {draft.revision} · rapport {view.turn:02d}</p>'
         '<p class="muted">Le brouillon n’est pas un dépôt.</p><div class="draft-columns">'
         f'{_listing(route, view, draft, review.diagnostics)}'
-        f'{_entry(route, view, profile, draft, selected, edit, foreign_fleets=foreign_fleets)}'
+        f'{_entry(route, view, profile, draft, selected, edit, foreign_fleets=foreign_fleets, selection=selection)}'
         '</div><section id="apercu" aria-labelledby="apercu-titre">'
         f'<h2 id="apercu-titre">Aperçu non officiel</h2>{detail}'
         '<p class="muted">Les effets conditionnels reposent uniquement sur votre rapport publié. '
