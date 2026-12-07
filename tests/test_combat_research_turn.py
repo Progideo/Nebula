@@ -10,7 +10,6 @@ from nebula.coloniser import (
     Action, COMBAT_RESEARCH_PROFILE, CombatResearchPlayer, Fleet, InvalidTurn,
     Order, POPULATION_PROFILE, ResearchPlayer, UnsupportedScenario,
 )
-from nebula.drafts import choices
 from nebula.durable import DurableGame
 from nebula.galaxy import GalaxySpec, generate_galaxy
 from nebula.knowledge import Diagnostic, preview, project_report
@@ -113,7 +112,7 @@ class CombatResearchTurnTests(unittest.TestCase):
             run(state=replace(STATE, profile=POPULATION_PROFILE))
 
 
-    def test_v07_never_projects_hidden_combat_tech_or_adds_a_web_form(self):
+    def test_v07_never_projects_hidden_combat_tech(self):
         alternative = replace(STATE, players=(STATE.players[0],
                                                replace(STATE.players[1], att=5, defence=6, att_credit=9, def_credit=4)))
         left = run(ATT)
@@ -130,9 +129,6 @@ class CombatResearchTurnTests(unittest.TestCase):
                       views[0].review.diagnostics)
         self.assertNotIn("ordre-combat-secret", repr(a_reports[1]))
         self.assertNotIn("att_credit", repr(a_reports[1]))
-        offered = {choice.action for choice in choices(a_reports[1].knowledge, "A0", COMBAT_RESEARCH_PROFILE)}
-        self.assertIn(Action.RESEARCH_DEP, offered)
-        self.assertTrue({Action.RESEARCH_ATT, Action.RESEARCH_DEF}.isdisjoint(offered))
 
     def test_sqlite_keeps_partial_credits_across_tours_and_validates_player_shape(self):
         now = H - TICK

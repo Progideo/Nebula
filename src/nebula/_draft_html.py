@@ -6,8 +6,10 @@ from typing import Optional
 from urllib.parse import urlencode
 
 from ._report_html import shell
-from .coloniser import Action, BUILD_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, RESEARCH_ACTIONS, Order, Profile
-from .drafts import REQUIRED_QUANTITY, WORLD_DEVELOPMENT, Draft, OrderChoice, choices, world_of
+from .coloniser import Action, BUILD_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, Order, Profile
+from .drafts import (
+    DRAFT_RESEARCH, REQUIRED_QUANTITY, WORLD_DEVELOPMENT, Draft, OrderChoice, choices, world_of,
+)
 from .knowledge import Diagnostic, IndustryPreviewEffect, Knowledge, PreviewEffect, preview, validate
 
 
@@ -23,6 +25,10 @@ _ACTIONS = {
     Action.UNLOAD_MP: "Décharger des matières premières",
     Action.RESEARCH_DEP: "Rechercher le déplacement (DEP)",
     Action.RESEARCH_CAR: "Rechercher la cargaison (CAR)",
+    Action.RESEARCH_ATT: "Rechercher l’attaque (ATT)",
+    Action.RESEARCH_DEF: "Rechercher la défense (DEF)",
+    Action.RESEARCH_RAD: "Rechercher le radar (RAD)",
+    Action.RESEARCH_ALI: "Étudier les civilisations (ALI)",
     Action.BUILD_INDUSTRY: "Construire des industries",
     Action.CONVERT_VI_TO_INDUSTRY: "Transformer des VI en industries",
     Action.RAISE_POPULATION_CAP: "Augmenter le plafond de population",
@@ -67,6 +73,12 @@ _CONDITIONS = {
     "stock_et_place_au_poids_13": "Le stock du monde et la place libre dans la flotte seront vérifiés à la phase 13.",
     "credit_dep_et_plafond_a_verifier": "Le crédit déjà acquis et le plafond DEP seront vérifiés en résolution.",
     "credit_car_a_verifier": "Le crédit CAR déjà acquis sera pris en compte en résolution.",
+    "credit_att_et_plafond_a_verifier": "Le crédit ATT et le plafond seront vérifiés en résolution.",
+    "credit_def_et_plafond_a_verifier": "Le crédit DEF et le plafond seront vérifiés en résolution.",
+    "credit_rad_et_plafond_a_verifier": "Le crédit RAD et le plafond seront vérifiés en résolution.",
+    "credit_ali_et_portee_a_verifier": (
+        "Le crédit ALI sera vérifié en résolution. Une progression au-delà du niveau 1 sort de cette tranche."
+    ),
     "possession_initiale": "Le monde doit vous appartenir avant l’application des ordres.",
     "budget_up_du_tour": "Les unités de production sont partagées entre les ordres de ce monde.",
     "construction_au_poids_6": "La construction d’industries est évaluée à la phase 6.",
@@ -95,7 +107,7 @@ def _label(view: Knowledge, order: Order) -> str:
     if order.action in MP_ACTIONS:
         limit = " · Quantité maximale" if order.amount is None else ""
         return f"{_ACTIONS[order.action]} · flotte {order.subject}{limit}"
-    if order.action in RESEARCH_ACTIONS or order.action in WORLD_DEVELOPMENT:
+    if order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT:
         return f"{_ACTIONS[order.action]} sur {order.subject}"
     return "Ordre non pris en charge"
 
@@ -135,7 +147,7 @@ def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: 
         label = {Action.EMIGRATE: "Population", Action.VP_TO_VI: "Protections VP"}.get(choice.action, "Quantité")
         if choice.action in MP_ACTIONS:
             label = "Quantité de MP (facultative)"
-        elif choice.action in RESEARCH_ACTIONS:
+        elif choice.action in DRAFT_RESEARCH:
             label = "Unités de production à investir"
         elif form_detail is not None:
             label = form_detail[0]
@@ -149,6 +161,9 @@ def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: 
             fields.append('<small>La possession et les protections doivent être vérifiées.</small>')
         if form_detail is not None:
             fields.append(f'<small>{escape(form_detail[1])}</small>')
+        if choice.action in DRAFT_RESEARCH:
+            fields.append('<small>Phase 3 · Budget partagé d’unités de production. '
+                          'La progression dépend du crédit et sera calculée en résolution.</small>')
     return (
         f'<form method="post" action="{route}" class="order-form"><fieldset><legend>{escape(title)}</legend>'
         f'{_controls(view, draft, operation, None if edit is None else edit.id)}'
