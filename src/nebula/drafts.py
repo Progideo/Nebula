@@ -5,8 +5,13 @@ from secrets import compare_digest, token_urlsafe
 from threading import Lock
 from typing import Optional
 
-from .coloniser import Action, Order
-from .knowledge import Knowledge
+from .coloniser import Action, BUILD_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, Order, Profile, action_supported
+from .knowledge import BlackHoleIntel, Knowledge
+
+
+TARGETED_ORDERS = frozenset((Action.EMIGRATE, Action.MOVE)) | frozenset(FLEET_BUILD_TYPES)
+REQUIRED_QUANTITY = frozenset((Action.EMIGRATE, Action.VP_TO_VI)) | BUILD_ACTIONS
+DRAFT_ACTIONS = TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS
 
 
 class DraftUnavailable(LookupError):
@@ -90,28 +95,41 @@ class OrderChoice:
     targets: tuple[str, ...] = ()
 
 
-def choices(view: Knowledge, world: str) -> tuple[OrderChoice, ...]:
+def choices(view: Knowledge, world: str, profile: Profile = Profile()) -> tuple[OrderChoice, ...]:
     worlds = {item.id: item for item in view.worlds}
     intel = worlds.get(world)
     if intel is None:
         return ()
     targets = tuple(sorted(set(intel.links) & worlds.keys()))
+    own_fleets = tuple(f for f in sorted(view.own_fleets, key=lambda f: f.id) if f.world == world)
+    owned = intel.seen_turn == view.turn and intel.details and intel.details.owner == view.player
     options = []
-    if targets and intel.seen_turn == view.turn and intel.details and intel.details.owner == view.player:
+    if targets and owned:
         options.append(OrderChoice(Action.EMIGRATE, world, targets))
     if targets:
-        options.extend(OrderChoice(Action.MOVE, fleet.id, targets)
-                       for fleet in sorted(view.own_fleets, key=lambda item: item.id) if fleet.world == world)
+        options.extend(OrderChoice(Action.MOVE, fleet.id, targets) for fleet in own_fleets)
     # Une conversion peut être préparée pour un monde signalé en prévision
     # d'une acquisition ; l'aperçu n'annonce jamais que celle-ci réussira.
     options.append(OrderChoice(Action.VP_TO_VI, world))
+    if owned:
+        for action in (Action.BUILD_VC, Action.BUILD_VT, Action.BUILD_VI, Action.BUILD_VP):
+            if not action_supported(profile, action):
+                continue
+            if action not in FLEET_BUILD_TYPES:
+                options.append(OrderChoice(action, world))
+            elif own_fleets:
+                options.append(OrderChoice(action, world, tuple(f.id for f in own_fleets)))
+    if not isinstance(intel, BlackHoleIntel):
+        for action in (Action.UNLOAD_MP, Action.LOAD_MP):
+            if action_supported(profile, action) and (owned or action is Action.UNLOAD_MP):
+                options.extend(OrderChoice(action, fleet.id) for fleet in own_fleets)
     return tuple(options)
 
 
 def world_of(view: Knowledge, order: Order) -> Optional[str]:
     """Classement d'affichage, indépendant de l'ordre de résolution."""
-    if order.action in {Action.EMIGRATE, Action.VP_TO_VI}:
+    if order.action in {Action.EMIGRATE, Action.VP_TO_VI} or order.action in BUILD_ACTIONS:
         return order.subject
-    if order.action is Action.MOVE:
+    if order.action is Action.MOVE or order.action in MP_ACTIONS:
         return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)
     return None

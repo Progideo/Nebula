@@ -6,8 +6,8 @@ from typing import Optional
 from urllib.parse import urlencode
 
 from ._report_html import shell
-from .coloniser import Action, Order, Profile
-from .drafts import Draft, OrderChoice, choices, world_of
+from .coloniser import Action, BUILD_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, Order, Profile
+from .drafts import REQUIRED_QUANTITY, Draft, OrderChoice, choices, world_of
 from .knowledge import Diagnostic, Knowledge, preview, validate
 
 
@@ -15,16 +15,27 @@ _ACTIONS = {
     Action.EMIGRATE: "Émigrer",
     Action.MOVE: "Déplacer la flotte",
     Action.VP_TO_VI: "Convertir des VP en VI",
+    Action.BUILD_VC: "Construire des VC",
+    Action.BUILD_VT: "Construire des VT",
+    Action.BUILD_VI: "Construire des VI",
+    Action.BUILD_VP: "Construire des VP",
+    Action.LOAD_MP: "Charger des matières premières",
+    Action.UNLOAD_MP: "Décharger des matières premières",
 }
 _DIAGNOSTICS = {
     "profil_hors_tranche": "Profil hors de la tranche disponible.",
     "ordres_exclusifs": "Ordres exclusifs pour une même flotte.",
     "source_ou_liaison_non_autorisee": "Monde de départ ou liaison indisponible.",
     "flotte_ou_liaison_non_autorisee": "Flotte ou liaison indisponible d’après le rapport.",
-    "budget_connu_insuffisant": "Ressources connues insuffisantes pour l’ensemble des émigrations de ce monde.",
+    "budget_connu_insuffisant": "Ressources connues insuffisantes pour les ordres de production de ce monde.",
     "vp_connus_insuffisants": "Protections connues insuffisantes pour les conversions de ce monde.",
     "possession_et_vp_a_verifier": "Possession et protections à vérifier à la phase 11.",
     "possession_non_etablie": "Le brouillon et les renseignements publiés n’établissent pas la possession de ce monde.",
+    "construction_source_ou_flotte_non_autorisee": "Monde de construction ou flotte indisponible.",
+    "ordres_mp_multiples_hors_tranche": "Ne préparez qu’un chargement et qu’un déchargement par flotte.",
+    "flotte_logistique_non_autorisee": "Cette flotte n’est pas disponible pour cet ordre.",
+    "cargaison_connue_mp_insuffisante": "La cargaison connue ne contient pas assez de matières premières.",
+    "possession_monde_de_charge_non_etablie": "Le rapport et le brouillon n’établissent pas la possession du monde.",
 }
 _CONDITIONS = {
     "preconditions_au_poids_5": "Préconditions de l’émigration à vérifier à la phase 5.",
@@ -32,6 +43,13 @@ _CONDITIONS = {
     "possession_au_poids_11": "Confirmer la conversion uniquement si le monde vous appartient à la phase 11.",
     "stock_vp_au_poids_11": "Le nombre de protections nécessaire doit être disponible à cette phase.",
     "flotte_en_mesure_de_se_deplacer_au_poids_14": "Flotte en mesure de se déplacer à la phase 14.",
+    "possession_et_orbite_au_poids_3": "Vérifier la possession du monde et l’orbite de la flotte à la phase 3.",
+    "possession_au_poids_3": "Vérifier la possession du monde à la phase 3.",
+    "budget_up_au_poids_3": "Les unités de production doivent être disponibles pour la construction.",
+    "cargaison_disponible_au_poids_8": "La cargaison doit être disponible à la phase 8.",
+    "orbite_avant_deplacement": "Le déchargement se fait sur le monde d’orbite avant le déplacement.",
+    "possession_au_poids_13": "Le monde doit vous appartenir à la phase 13.",
+    "stock_et_place_au_poids_13": "Le stock du monde et la place libre dans la flotte seront vérifiés à la phase 13.",
 }
 
 
@@ -42,6 +60,12 @@ def _label(view: Knowledge, order: Order) -> str:
         return f"Déplacer {order.subject} de {world_of(view, order)} vers {order.target}"
     if order.action is Action.VP_TO_VI:
         return f"Convertir des VP en VI sur {order.subject}"
+    if order.action in BUILD_ACTIONS:
+        destination = f" sur la flotte {order.target}" if order.target else f" sur {order.subject}"
+        return _ACTIONS[order.action] + destination
+    if order.action in MP_ACTIONS:
+        limit = " · Quantité maximale" if order.amount is None else ""
+        return f"{_ACTIONS[order.action]} · flotte {order.subject}{limit}"
     return "Ordre non pris en charge"
 
 
@@ -66,19 +90,25 @@ def _controls(view: Knowledge, draft: Draft, operation: str, order: Optional[str
 def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: Optional[Order]) -> str:
     operation = "ajouter" if edit is None else "modifier"
     title = _ACTIONS[choice.action]
-    if choice.action is Action.MOVE:
+    if choice.action is Action.MOVE or choice.action in MP_ACTIONS:
         title += f" {choice.subject}"
     fields = []
     if choice.targets:
         options = "".join(f'<option value="{escape(target)}"'
                           f'{" selected" if edit is not None and edit.target == target else ""}>'
                           f'{escape(target)}</option>' for target in choice.targets)
-        fields.append(f'<label>Destination <select name="cible" required>{options}</select></label>')
-    if choice.action in {Action.EMIGRATE, Action.VP_TO_VI}:
-        label = "Population" if choice.action is Action.EMIGRATE else "Protections VP"
-        amount = edit.amount if edit is not None else ""
+        label = "Flotte en orbite" if choice.action in FLEET_BUILD_TYPES else "Destination"
+        fields.append(f'<label>{label} <select name="cible" required>{options}</select></label>')
+    if choice.action in REQUIRED_QUANTITY or choice.action in MP_ACTIONS:
+        label = {Action.EMIGRATE: "Population", Action.VP_TO_VI: "Protections VP"}.get(choice.action, "Quantité")
+        if choice.action in MP_ACTIONS:
+            label = "Quantité de MP (facultative)"
+        amount = edit.amount if edit is not None and edit.amount is not None else ""
+        required = " required" if choice.action in REQUIRED_QUANTITY else ""
         fields.append(f'<label>{label} <input name="quantite" type="number" min="1" step="1" '
-                      f'value="{amount}" required></label>')
+                      f'value="{amount}"{required}></label>')
+        if choice.action in MP_ACTIONS:
+            fields.append('<small>Laissez vide pour transférer le maximum possible.</small>')
         if choice.action is Action.VP_TO_VI:
             fields.append('<small>La possession et les protections doivent être vérifiées.</small>')
     return (
@@ -127,7 +157,7 @@ def _listing(route: str, view: Knowledge, draft: Draft, diagnostics: tuple[Diagn
 
 
 def _entry(
-    route: str, view: Knowledge, draft: Draft, world: Optional[str], edit: Optional[Order],
+    route: str, view: Knowledge, profile: Profile, draft: Draft, world: Optional[str], edit: Optional[Order],
 ) -> str:
     links = []
     for item in sorted(view.worlds, key=lambda ident: ident.id):
@@ -135,7 +165,7 @@ def _entry(
         links.append(f'<a href="{_link(route, view, monde=item.id)}"{current}>{escape(item.id)}</a>')
     rendered = []
     if world is not None:
-        for choice in choices(view, world):
+        for choice in choices(view, world, profile):
             if edit is None or choice.action is edit.action and choice.subject == edit.subject:
                 rendered.append(_form(route, view, draft, choice, edit))
     heading = ("Modifier l’ordre" if edit is not None else "Ajouter un ordre")
@@ -175,7 +205,7 @@ def render_draft(
         f'<nav aria-label="Joueur"><a href="{escape(f"{back}?{query}#fiche")}">Rapport et carte</a>{deposit}</nav></header>'
         f'<main><h1>{heading}</h1><p>Brouillon · Non déposé · révision {draft.revision} · rapport {view.turn:02d}</p>'
         '<p class="muted">Le brouillon n’est pas un dépôt.</p><div class="draft-columns">'
-        f'{_listing(route, view, draft, review.diagnostics)}{_entry(route, view, draft, selected, edit)}'
+        f'{_listing(route, view, draft, review.diagnostics)}{_entry(route, view, profile, draft, selected, edit)}'
         '</div><section id="apercu" aria-labelledby="apercu-titre">'
         f'<h2 id="apercu-titre">Aperçu non officiel</h2>{detail}'
         '<p class="muted">Les effets conditionnels reposent uniquement sur votre rapport publié. '
