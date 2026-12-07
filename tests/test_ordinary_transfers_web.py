@@ -12,7 +12,7 @@ from nebula.knowledge import TotalFleet
 from nebula.publication import PublishedReport
 from nebula.turns import Mode
 from nebula.web import create_app
-from test_pilot_end_to_end import get_form, options, request
+from test_pilot_end_to_end import deposit_form, get_form, options, request
 import test_transferts_flottes as legacy
 from test_turns import H, TICK
 from test_vessel_transfers import A, B, SEEN_B, STATE
@@ -69,7 +69,7 @@ class OrdinaryTransfersWebTests(unittest.TestCase):
                 self.assertEqual(request(app, "/ordres", "a", form)[0], "303 See Other")
                 self.assertIn("ne peuvent pas être retransférés", request(app, _ADDR, "a")[2])
                 self.assertIsNone(db.receipt("a", 4))
-                form, _ = get_form(request(app, "/depot", "a")[2])
+                form, _ = deposit_form(app, "a")
                 self.assertEqual(request(app, "/depot", "a", form)[0], "303 See Other")
                 self.assertEqual(db.receipt("a", 4).order_count, 3)
                 now = H
@@ -120,6 +120,6 @@ class OrdinaryTransfersWebTests(unittest.TestCase):
                 self.assertNotIn('value="transferer_vi_vers_vp"', page)
                 self.assertEqual(request(app, "/ordres", "compte-a", dict(form, cible="FB", quantite="1"))[0],
                                  "303 See Other")
-                deposit, _ = get_form(request(app, "/depot", "compte-a")[2])
+                deposit, _ = deposit_form(app, "compte-a")
                 self.assertEqual(request(app, "/depot", "compte-a", deposit)[0], "303 See Other")
                 self.assertEqual(db.receipt("compte-a", 4).order_count, 1)

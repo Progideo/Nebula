@@ -14,7 +14,7 @@ from nebula.turns import Mode
 from nebula.web import create_app
 from test_armed_neutrals_turn import DONOR, NEUTRAL, orbit
 from test_mp_loading_rights_turn import A, GRANT, STATE
-from test_pilot_end_to_end import get_form, request
+from test_pilot_end_to_end import deposit_form, get_form, request
 from test_plunder_declarations_turn import MEMBERS, published
 from test_research_turn import record
 from test_turns import H, TICK
@@ -45,7 +45,7 @@ class ForeignLogisticsFormsWeb(unittest.TestCase):
         result = request(app, "/ordres", account)[2]
         self.assertIn("Aperçu non officiel", result)
         self.assertNotIn("Aperçu bloqué", result)
-        deposit, _ = get_form(request(app, "/depot", account)[2])
+        deposit, _ = deposit_form(app, account)
         self.assertEqual(request(app, "/depot", account, deposit)[0], "303 See Other")
         return result
 

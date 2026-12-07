@@ -15,7 +15,7 @@ from nebula.publication import PublishedReport
 from nebula.turns import Mode
 from nebula.web import create_app
 from test_capture_turn import A_REPORT, B_REPORT, STATE, prior_view, record
-from test_pilot_end_to_end import get_form, request
+from test_pilot_end_to_end import deposit_form, get_form, request
 from test_research_turn import MEMBERS
 from test_turns import H, TICK
 
@@ -78,7 +78,7 @@ class PostureFormsWebTests(unittest.TestCase):
         preview = self.page(app, "/ordres?monde=N#apercu")
         self.assertIn("La posture sera appliquée à la phase 1.", preview)
         self.assertIn("Aucune capture garantie.", preview)
-        form, _ = get_form(self.page(app, "/depot"))
+        form, _ = deposit_form(app, "compte-A")
         self.post(app, form, "/depot")
         self.assertEqual(game.receipt("compte-A", 4).order_count, 2)
         self.assertNotIn(" · En guerre", self.page(app, "/rapport?monde=N"))
@@ -102,7 +102,7 @@ class PostureFormsWebTests(unittest.TestCase):
             peace, html = self.fields(continued, Action.SET_PEACE, "/ordres?monde=B0")
             self.assertIn("Dernière posture publiée · en guerre.", html)
             self.post(continued, peace)
-            form, _ = get_form(self.page(continued, "/depot"))
+            form, _ = deposit_form(continued, "compte-A")
             self.post(continued, form, "/depot")
             self.publish(reopened, 5, next_deadline)
             self.assertTrue(reopened.report("compte-A").knowledge.own_fleets[0].peaceful)
@@ -124,7 +124,7 @@ class PostureFormsWebTests(unittest.TestCase):
         form, _ = self.fields(app, Action.SET_PEACE)
         self.post(app, form)
         self.assertIn("Choisissez une seule posture pour cette flotte.", self.page(app))
-        form, _ = get_form(self.page(app, "/depot"))
+        form, _ = deposit_form(app, "compte-A")
         self.post(app, form, "/depot", status="422 Unprocessable Entity")
         self.assertIsNone(game.receipt("compte-A", 4))
 

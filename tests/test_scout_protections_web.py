@@ -12,7 +12,7 @@ from nebula.publication import PublishedReport
 from nebula.runner import Progress, run_due
 from nebula.turns import Mode
 from nebula.web import create_app
-from test_pilot_end_to_end import get_form, options, request
+from test_pilot_end_to_end import deposit_form, get_form, options, request
 from test_probe_surplus_turn import A as PROBE_A, B_REPORT as PROBE_B, STATE as PROBE
 from test_protection_fire_turn import A_REPORT, B_REPORT, STATE as PROTECTION, view
 from test_research_turn import MEMBERS, record
@@ -49,7 +49,7 @@ class ScoutAndProtectionFormsTests(unittest.TestCase):
 
     def deposit(self, game, app):
         self.assertIsNone(game.receipt(A, 4))
-        fields, _ = get_form(self.page(app, "/depot"))
+        fields, _ = deposit_form(app, A)
         self.post(app, fields, "/depot")
         self.assertEqual(game.receipt(A, 4).order_count, 1)
         self.now = H

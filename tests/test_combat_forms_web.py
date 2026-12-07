@@ -12,7 +12,7 @@ from nebula.knowledge import DetailedFleet, TotalFleet
 from nebula.turns import Mode
 from nebula.web import create_app
 from test_combat_chains_turn import STATE, own_report
-from test_pilot_end_to_end import get_form, options, request
+from test_pilot_end_to_end import deposit_form, get_form, options, request
 from test_turns import H, TICK
 
 
@@ -67,7 +67,7 @@ class CombatFormsWebTests(unittest.TestCase):
         self.assertNotIn("FC vise", preview)
         self.assertIsNone(game.receipt("a", 4))
         for account in "abc":
-            fields, _ = get_form(self.page(app, "/depot", account))
+            fields, _ = deposit_form(app, account)
             self.assertEqual(request(app, "/depot", account, fields)[0], "303 See Other")
             self.assertEqual(game.receipt(account, 4).order_count, 1)
         self.now = H
@@ -93,7 +93,7 @@ class CombatFormsWebTests(unittest.TestCase):
         blocked = self.calculate(app)
         self.assertIn("Ordres exclusifs pour une même flotte.", blocked)
         self.assertIn("Aperçu bloqué", blocked)
-        fields, _ = get_form(self.page(app, "/depot"))
+        fields, _ = deposit_form(app, "a")
         self.assertEqual(request(app, "/depot", "a", fields)[0], "422 Unprocessable Entity")
         self.assertIsNone(game.receipt("a", 4))
 

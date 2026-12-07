@@ -14,7 +14,7 @@ from nebula.turns import Mode
 from nebula.web import create_app
 from test_merchant_fleet_conversion_turn import DONOR, RECIPIENT, STATE
 from test_merchant_trade_turn import reports
-from test_pilot_end_to_end import get_form, options, request
+from test_pilot_end_to_end import deposit_form, get_form, options, request
 from test_research_turn import record
 from test_turns import H, TICK
 
@@ -92,8 +92,7 @@ class MerchantFleetConversionWebTests(unittest.TestCase):
                 self.assertEqual(db.report("a"), initial[0])
                 self.assertIsNone(db.receipt("a", 4))
 
-                _, confirmation = self.status(app, "/depot", "a")
-                deposit, _ = get_form(confirmation)
+                deposit, _ = deposit_form(app, "a")
                 self.status(app, "/depot", "a", deposit, expected="303 See Other")
                 self.assertEqual(db.receipt("a", 4).order_count, 1)
                 now = H

@@ -2,13 +2,17 @@
 
 from dataclasses import replace
 from datetime import datetime
+from hmac import compare_digest, digest
+from json import dumps
 from typing import Callable, Optional, Protocol
 from urllib.parse import urlencode
 
-from ._deposit_html import historical_receipt, render_deposit
+from ._deposit_html import historical_receipt, render_confirmation, render_deposit
+from ._draft_html import render_draft
+from ._send_checks import send_reminders
 from ._draft_web import _body, _number, _params
 from .coloniser import Order
-from .drafts import DraftRevisionConflict, DraftStorage, DraftUnavailable
+from .drafts import Draft, DraftRevisionConflict, DraftStorage, DraftUnavailable, published_recipients
 from .knowledge import Knowledge
 from .publication import PublishedReport
 from .turns import PlayerTurn, Receipt, SubmissionResult, TurnFlowError
@@ -88,9 +92,35 @@ def _historical_page(source: DepositSource, account: str, query: dict[str, str],
     return historical_receipt(number, _read_receipt(source, account, number), route)
 
 
+def _confirmation_token(secret: bytes, account: str, context: PlayerTurn, draft: Draft) -> str:
+    identity = [account, context.knowledge.game, context.knowledge.turn, context.number,
+                draft.revision, draft.token]
+    return digest(secret, dumps(identity, separators=(",", ":")).encode("utf-8"), "sha256").hex()
+
+
+def _preflight(
+    source: DepositSource, account: str, context: PlayerTurn, draft: Draft, route: str,
+    clock: Callable[[], datetime], secret: bytes,
+) -> tuple[str, str, Optional[str]]:
+    if _closed(context, clock):
+        return "409 Conflict", render_deposit(context, draft, route, closed=True), None
+    view = context.knowledge
+    published = source.report(account, view.turn)
+    if type(published) is not PublishedReport or published.knowledge != view:
+        raise DraftUnavailable()
+    dialog = render_confirmation(context, draft, route,
+                                 reminders=send_reminders(view, draft.orders),
+                                 token=_confirmation_token(secret, account, context, draft))
+    orders_route = f'{route.rsplit("/", 1)[0]}/ordres'
+    page = render_draft(view, context.profile, draft, None, None, orders_route,
+                        deposit_href=deposit_url(route, context), foreign_fleets=published.foreign_fleets,
+                        confirmation=dialog, recipients=published_recipients(view, published.known_names))
+    return "200 OK", page, None
+
+
 def deposit_page(
     environ, source: DepositSource, account: str, store: DraftStorage, route: str,
-    clock: Callable[[], datetime],
+    clock: Callable[[], datetime], secret: bytes,
 ) -> tuple[str, str, Optional[str]]:
     context = read_context(source, account)
     query = _params(environ.get("QUERY_STRING", ""), 4096)
@@ -108,7 +138,9 @@ def deposit_page(
     view = context.knowledge
     base = {"rapport", "tour", "revision", "jeton"}
     form = _body(environ)
-    if query or form.keys() not in (base, base | {"confirmer_vide"}) or not _matches(context, form):
+    checking = form.keys() == base | {"verifier"} and form.get("verifier") == "oui"
+    confirming = form.keys() in (base | {"confirmation_envoi"}, base | {"confirmation_envoi", "confirmer_vide"})
+    if query or not (checking or confirming) or not _matches(context, form):
         raise DraftUnavailable()
     try:
         draft = store.checked(account, view, revision=_number(form["revision"]), token=form["jeton"])
@@ -116,6 +148,12 @@ def deposit_page(
         page = render_deposit(context, store.read(account, view), route, closed=_closed(context, clock),
                               notice="Le brouillon a changé. Vérifiez la nouvelle révision avant de déposer.")
         return "409 Conflict", page, None
+
+    if checking:
+        return _preflight(source, account, context, draft, route, clock, secret)
+    expected = _confirmation_token(secret, account, context, draft)
+    if not compare_digest(expected.encode("ascii"), form["confirmation_envoi"].encode("utf-8")):
+        raise DraftUnavailable()
 
     confirmation = form.get("confirmer_vide")
     if not draft.orders and confirmation != "oui" or draft.orders and confirmation is not None:

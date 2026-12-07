@@ -14,7 +14,7 @@ from nebula.publication import PublishedReport
 from nebula.turns import Mode
 from nebula.web import create_app
 from test_observation_research_turn import A_REPORT, B_REPORT, prior_view
-from test_pilot_end_to_end import get_form, request
+from test_pilot_end_to_end import deposit_form, get_form, request
 from test_radar_projection import change
 from test_research_turn import MEMBERS
 from test_turns import H, TICK
@@ -67,7 +67,7 @@ class WorldPlunderWebTests(TestCase):
                 self.assertIsNone(game.receipt(ACCOUNT, turn))
                 self.assertNotIn("Pillages observés", self.status(app, REPORT))
 
-                deposit, _ = get_form(self.status(app, "/depot"))
+                deposit, _ = deposit_form(app, ACCOUNT)
                 self.status(app, "/depot", deposit, expected="303 See Other")
                 self.assertEqual(game.receipt(ACCOUNT, turn).order_count, 1)
                 now = H
@@ -89,7 +89,7 @@ class WorldPlunderWebTests(TestCase):
                 self.status(app, "/ordres", form, expected="303 See Other")
                 page = self.status(app, PATH)
                 self.assertIn("Le dernier rapport indique que ce monde ne sera pas rétabli", page)
-                deposit, _ = get_form(self.status(app, "/depot"))
+                deposit, _ = deposit_form(app, ACCOUNT)
                 refused = self.status(app, "/depot", deposit, expected="422 Unprocessable Entity")
                 self.assertIn("Le dernier rapport indique que ce monde ne sera pas rétabli", refused)
                 self.assertIsNone(game.receipt(ACCOUNT, turn + 1))
@@ -122,7 +122,7 @@ class WorldPlunderWebTests(TestCase):
                     form, html = get_form(self.status(app, PATH), operation="ajouter", action=ACTION)
                     self.assertEqual("Le Pirate marque des points" in html, profile == PIRATE_PLUNDER_PROFILE)
                     self.status(app, "/ordres", form, expected="303 See Other")
-                    deposit, _ = get_form(self.status(app, "/depot"))
+                    deposit, _ = deposit_form(app, ACCOUNT)
                     self.assertIsNone(game.receipt(ACCOUNT, state.turn))
                     if profile == PIRACY_PROFILE:
                         refused = self.status(app, "/depot", deposit, expected="422 Unprocessable Entity")
@@ -162,7 +162,7 @@ class WorldPlunderWebTests(TestCase):
                 form, html = get_form(self.status(app, PATH), operation="ajouter", action=ACTION)
                 self.assertIn("aucun point de capacité à l’Empereur", html)
                 self.status(app, "/ordres", form, expected="303 See Other")
-                deposit, _ = get_form(self.status(app, "/depot"))
+                deposit, _ = deposit_form(app, ACCOUNT)
                 self.status(app, "/depot", deposit, expected="303 See Other")
                 self.assertEqual(game.receipt(ACCOUNT, state.turn).order_count, 1)
 

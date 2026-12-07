@@ -9,12 +9,12 @@ from ._draft_route import RouteSelection, encode_path, next_steps
 from ._report_html import shell
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_PROBES,
-    Order, Profile, RouteOrder,
+    DIRECTIONAL_DECLARATIONS, Order, Profile, RouteOrder, action_supported,
     WorldNameOrder, black_hole_traversal_supported, pirate_plunder_supported, plunder_declarations_supported,
 )
 from .drafts import (
     DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, TRANSFER_TO_FLEET, WORLD_DEVELOPMENT, WORLD_TO_MERCHANT_FLEET,
-    Draft, ForeignFleet, OrderChoice, choices, world_of,
+    DIPLOMATIC_ORDERS, Draft, ForeignFleet, OrderChoice, choices, world_of,
 )
 from .knowledge import (
     BlackHoleIntel, Diagnostic, IndustryPreviewEffect, Knowledge, OwnPosturedFleet, PreviewEffect, preview, validate,
@@ -25,6 +25,12 @@ _ACTIONS = {
     Action.EMIGRATE: "Émigrer",
     Action.NAME_WORLD: "Nommer le monde",
     Action.PLUNDER_WORLD: "Piller le monde",
+    Action.GRANT_LOAD_MP: "Autoriser le chargement de matières premières",
+    Action.REVOKE_LOAD_MP: "Retirer l’autorisation de charger des matières premières",
+    Action.DECLARE_PLUNDERER: "Déclarer un pilleur",
+    Action.REVOKE_PLUNDERER: "Retirer un pilleur",
+    Action.GIFT_WORLD: "Offrir le monde",
+    Action.GIFT_FLEET: "Offrir la flotte",
     Action.MOVE: "Déplacer la flotte",
     Action.PROBE_VC: "Sonder un monde",
     Action.PROBE_VI: "Sonder un monde avec un VI",
@@ -63,6 +69,11 @@ _ACTIONS = {
     Action.RAISE_POPULATION_CAP: "Augmenter le plafond de population",
 }
 _DIAGNOSTICS = {
+    "declarations_contradictoires": "Deux déclarations s’opposent pour ce même droit et ce même joueur.",
+    "cadeaux_monde_multiples": "Un seul cadeau est possible pour ce monde.",
+    "destinataire_non_autorise": "Ce destinataire ne figure pas dans les noms connus du dernier rapport.",
+    "monde_a_offrir_indisponible": "Ce monde n’est pas disponible pour un cadeau.",
+    "ordre_de_cadeau_invalide": "Cette flotte n’est pas disponible pour un cadeau.",
     "profil_hors_tranche": "Profil hors de la tranche disponible.",
     "ordres_exclusifs": "Ordres exclusifs pour une même flotte.",
     "source_ou_liaison_non_autorisee": "Monde de départ ou liaison indisponible.",
@@ -119,9 +130,11 @@ _DIAGNOSTICS = {
     "pillages_multiples_meme_monde": "Ne préparez qu’un ordre de pillage par monde.",
     "pillage_monde_en_recuperation": "Le dernier rapport indique que ce monde ne sera pas rétabli à la phase 16.",
     "pillage_du_pirate_hors_tranche": "Le pillage de monde par le Pirate n’est pas activé dans ce profil.",
-    "declarations_contradictoires": "Un joueur ne peut pas être déclaré pilleur et non-pilleur au même tour.",
 }
 _CONDITIONS = {
+    "nom_publie_requis": "Le destinataire doit figurer dans les noms connus du dernier rapport.",
+    "possession_au_poids_17": "La flotte doit vous appartenir au moment du don.",
+    "possession_monde_au_poids_17": "Le monde doit vous appartenir au moment du don.",
     "possession_au_poids_16": "L’ordre ne s’applique que si ce monde vous appartient à la phase 16.",
     "possession_ou_autorisation_au_poids_16": "Il faut posséder le monde à la phase 16 ou, pour un Pirate évincé, "
                                            "l’avoir possédé à l’ouverture et être autorisé par le nouveau propriétaire.",
@@ -181,6 +194,10 @@ _WORLD_DEVELOPMENT_FORMS = {
 def _label(view: Knowledge, order: Order) -> str:
     if isinstance(order, WorldNameOrder):
         return f"Nommer {order.subject} « {order.name} »"
+    if order.action in (Action.GIFT_WORLD, Action.GIFT_FLEET):
+        return f"{_ACTIONS[order.action]} {order.subject} à {order.target}"
+    if order.action in DIRECTIONAL_DECLARATIONS:
+        return f"{_ACTIONS[order.action]} · {order.target}"
     if order.action is Action.EMIGRATE:
         return f"Émigrer de {order.subject} vers {order.target}"
     if order.action is Action.PLUNDER_WORLD:
@@ -239,6 +256,8 @@ def _controls(view: Knowledge, draft: Draft, operation: str, order: Optional[str
 def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: OrderChoice, edit: Optional[Order]) -> str:
     operation = "ajouter" if edit is None else "modifier"
     title = _ACTIONS[choice.action]
+    if choice.action in (Action.GIFT_WORLD, Action.GIFT_FLEET):
+        title += f" {choice.subject}"
     if (choice.action in (Action.MOVE, Action.CONVERT_VC_TO_VT) or choice.action in MP_ACTIONS
             or choice.action in COMBAT_ACTIONS or choice.action in POSTURES or choice.action in FLEET_SCOUTING):
         title += f" {choice.subject}"
@@ -266,6 +285,14 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         )
         fields.append(f"<small>{possession} {consequence}</small>")
         fields.append("<small>Si le monde est minier, sa capacité acquise est conservée, mais elle ne rapporte aucun point de capacité à l’Empereur pendant l’arrêt.</small>")
+    if choice.action in (Action.GIFT_WORLD, Action.GIFT_FLEET):
+        subject = "Le monde" if choice.action is Action.GIFT_WORLD else "La flotte"
+        details = ("Les flottes en orbite ne sont pas comprises dans le cadeau."
+                   if choice.action is Action.GIFT_WORLD else
+                   "La flotte passe en paix. Elle ne peut ni se déplacer ni tirer pendant ce tour.")
+        fields.append(f"<small>{subject} doit encore vous appartenir au moment du don. {details}</small>")
+    elif choice.action in DIRECTIONAL_DECLARATIONS:
+        fields.append("<small>Cette déclaration ne donne pas le droit d’écrire au destinataire.</small>")
     if choice.targets:
         holes = ({world.id for world in view.worlds if isinstance(world, BlackHoleIntel)} & set(choice.targets)
                  if choice.action is Action.MOVE and black_hole_traversal_supported(profile) else set())
@@ -278,7 +305,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                           f'{" selected" if edit is not None and edit.target == target else ""}>'
                           f'{escape(target)}{suffix(target)}</option>'
                           for target in choice.targets)
-        label = ("Flotte visée" if choice.action in COMBAT_ACTIONS
+        label = ("Joueur connu dans le rapport" if choice.action in DIPLOMATIC_ORDERS
+                 else "Flotte visée" if choice.action in COMBAT_ACTIONS
                  else "Monde à sonder" if choice.action is Action.PROBE_VC or choice.action in WORLD_PROBES
                  else "Flotte en orbite" if choice.action in FLEET_BUILD_TYPES
                  else "Flotte destinataire" if choice.action in TRANSFER_TO_FLEET else "Destination")
@@ -353,7 +381,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         f'<form method="post" action="{route}" class="order-form"><fieldset><legend>{escape(title)}</legend>'
         f'{_controls(view, draft, operation, None if edit is None else edit.id)}'
         f'{_hidden("action", choice.action.value)}{_hidden("sujet", choice.subject)}'
-        f'{"".join(fields)}<button>{"Ajouter l’ordre" if edit is None else "Enregistrer la modification"}</button>'
+        f'{"".join(fields)}<button>{"Ajouter au brouillon" if edit is None else "Enregistrer la modification"}</button>'
         '</fieldset></form>'
     )
 
@@ -399,13 +427,13 @@ def _listing(route: str, view: Knowledge, draft: Draft, diagnostics: tuple[Diagn
     rows = defaultdict(list)
     for order in draft.orders:
         rows[world_of(view, order)].append(order)
-    content = ['<section aria-labelledby="brouillon"><h2 id="brouillon">Brouillon par monde</h2>']
+    content = ['<section aria-labelledby="brouillon"><h2 id="brouillon">Mes ordres du tour</h2>']
     generic = "".join(_message(diagnostic) for diagnostic in diagnostics if not diagnostic.orders)
     if generic:
         content.append(f"<ul>{generic}</ul>")
     if not rows:
         content.append("<p>Aucun ordre préparé.</p>")
-    for world in sorted(rows, key=lambda name: (name is None, name or "")):
+    for world in sorted(rows, key=lambda name: (name is not None, name or "")):
         name = "Sans monde" if world is None else f"Monde {world}"
         content.append(f'<div class="order-group" data-monde="{escape(world or "")}"><h3>{escape(name)}</h3>')
         for order in rows[world]:
@@ -428,14 +456,22 @@ def _listing(route: str, view: Knowledge, draft: Draft, diagnostics: tuple[Diagn
 def _entry(
     route: str, view: Knowledge, profile: Profile, draft: Draft, world: Optional[str], edit: Optional[Order],
     *, foreign_fleets: tuple[ForeignFleet, ...], selection: Optional[RouteSelection],
+    recipients: tuple[str, ...],
 ) -> str:
     links = []
     for item in sorted(view.worlds, key=lambda ident: ident.id):
         current = ' aria-current="true"' if item.id == world else ""
         links.append(f'<a href="{_link(route, view, monde=item.id)}"{current}>{escape(item.id)}</a>')
     rendered = []
+    if (edit is None or edit.action in DIRECTIONAL_DECLARATIONS) and any(
+            action_supported(profile, action) for action in DIRECTIONAL_DECLARATIONS):
+        declarations = choices(view, None, profile, recipients=recipients)
+        forms = "".join(_form(route, view, profile, draft, choice, edit)
+                        for choice in declarations if edit is None or edit.action is choice.action)
+        message = "<p>Aucun destinataire connu dans le dernier rapport.</p>"
+        rendered.append(f'<div class="order-group"><h3>Sans monde</h3>{forms or message}</div>')
     if world is not None:
-        for choice in choices(view, world, profile, foreign_fleets=foreign_fleets):
+        for choice in choices(view, world, profile, foreign_fleets=foreign_fleets, recipients=recipients):
             if edit is not None and (choice.action is not edit.action or choice.subject != edit.subject):
                 continue
             if choice.action is not Action.ROUTE:
@@ -463,10 +499,19 @@ def _render_effect(label: str, effect: PreviewEffect) -> str:
     return f"<li>{escape(label)}<ul>" + "".join(f"<li>{escape(text)}</li>" for text in texts) + "</ul></li>"
 
 
+def send_form(view: Knowledge, draft: Draft, deposit_action: str) -> str:
+    fields = (_hidden("rapport", view.turn) + _hidden("tour", view.turn + 1)
+              + _hidden("revision", draft.revision) + _hidden("jeton", draft.token)
+              + _hidden("verifier", "oui"))
+    return (f'<form class="send-orders" action="{escape(deposit_action)}" method="post">{fields}'
+            '<button>Envoyer mes ordres</button></form>')
+
+
 def render_draft(
     view: Knowledge, profile: Profile, draft: Draft, selected: Optional[str], edit: Optional[Order], route: str,
     *, deposit_href: Optional[str] = None, foreign_fleets: tuple[ForeignFleet, ...] = (),
-    selection: Optional[RouteSelection] = None,
+    selection: Optional[RouteSelection] = None, deposit_action: Optional[str] = None,
+    confirmation: str = "", recipients: tuple[str, ...] = (),
 ) -> str:
     heading = f"Ordres du tour {view.turn + 1:02d}"
     simulation = (preview(view, profile, draft.orders, foreign_fleets=foreign_fleets)
@@ -487,18 +532,20 @@ def render_draft(
     back = f'{route.rsplit("/", 1)[0]}/rapport'
     query = urlencode({"tour": view.turn, **({"monde": selected} if selected is not None else {})})
     deposit = "" if deposit_href is None else f'<a href="{escape(deposit_href)}">Dépôt et reçu</a>'
+    legacy = (f'<section id="apercu" aria-labelledby="apercu-titre">'
+              f'<h2 id="apercu-titre">Aperçu non officiel</h2>{detail}'
+              '<p class="muted">Les effets conditionnels reposent uniquement sur votre rapport publié. '
+              'L’aperçu ne prédit ni résultat officiel, ni rencontre, ni tirage.</p></section>'
+              if draft.preview_revision is not None and not confirmation else "")
+    send = send_form(view, draft, deposit_action) if deposit_action is not None else ""
+    inert = ' inert' if confirmation else ''
     content = (
-        '<body><header><strong>Nebula</strong>'
+        f'<body><div{inert}><header><strong>Nebula</strong>'
         f'<nav aria-label="Joueur"><a href="{escape(f"{back}?{query}#fiche")}">Rapport et carte</a>{deposit}</nav></header>'
         f'<main><h1>{heading}</h1><p>Brouillon · Non déposé · révision {draft.revision} · rapport {view.turn:02d}</p>'
         '<p class="muted">Le brouillon n’est pas un dépôt.</p><div class="draft-columns">'
         f'{_listing(route, view, draft, review.diagnostics)}'
-        f'{_entry(route, view, profile, draft, selected, edit, foreign_fleets=foreign_fleets, selection=selection)}'
-        '</div><section id="apercu" aria-labelledby="apercu-titre">'
-        f'<h2 id="apercu-titre">Aperçu non officiel</h2>{detail}'
-        '<p class="muted">Les effets conditionnels reposent uniquement sur votre rapport publié. '
-        'L’aperçu ne prédit ni résultat officiel, ni rencontre, ni tirage.</p>'
-        f'<form method="post" action="{route}">{_controls(view, draft, "apercu")}'
-        '<button>Calculer l’aperçu</button></form></section></main></body>'
+        f'{_entry(route, view, profile, draft, selected, edit, foreign_fleets=foreign_fleets, selection=selection, recipients=recipients)}'
+        f'</div>{legacy}<div id="fin-des-ordres">{send}</div></main></div>{confirmation}</body>'
     )
     return shell(heading, content)

@@ -11,7 +11,7 @@ from nebula.runner import Progress, run_due
 from nebula.turns import Mode
 from nebula.web import create_app
 from test_mp_logistics import STATE, VIEW_A, VIEW_B
-from test_pilot_end_to_end import get_form, request
+from test_pilot_end_to_end import deposit_form, get_form, request
 from test_research_turn import A as A_RESEARCH, B as B_RESEARCH, STATE as RESEARCH_STATE
 from test_turns import H, TICK
 
@@ -65,7 +65,7 @@ class ShipyardLogisticsWeb(unittest.TestCase):
             page = request(app, "/ordres", account)[2]
             self.assertIn("Aperçu non officiel", page)
             self.assertNotIn("Aperçu bloqué", page)
-            deposit, _ = get_form(request(app, "/depot", account)[2])
+            deposit, _ = deposit_form(app, account)
             self.assertEqual(request(app, "/depot", account, deposit)[0], "303 See Other")
             self.assertEqual(game.receipt(account, 4).order_count, expected_count)
         a_page = request(app, "/ordres", a)[2]
@@ -113,7 +113,7 @@ class ShipyardLogisticsWeb(unittest.TestCase):
             self.assertNotIn("sera acquis", page)
             self.assertNotIn("Rechercher le déplacement (DEP) sur A0", request(app, "/ordres", b)[2])
             self.assertEqual(game.report(a).knowledge.dep, 3)
-            deposit, _ = get_form(request(app, "/depot", a)[2])
+            deposit, _ = deposit_form(app, a)
             self.assertEqual(request(app, "/depot", a, deposit)[0], "303 See Other")
             self.now = H
             self.assertEqual(run_due(game, 4, {}), Progress.PUBLISHED)

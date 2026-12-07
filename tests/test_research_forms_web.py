@@ -17,7 +17,7 @@ from nebula.turns import Mode
 from nebula.web import create_app
 from test_combat_research_turn import A_REPORT as COMBAT_A, B_REPORT as COMBAT_B, STATE as COMBAT
 from test_combat_tour import FIRE_B
-from test_pilot_end_to_end import get_form, request
+from test_pilot_end_to_end import deposit_form, get_form, request
 from test_research_turn import MEMBERS, STATE as LEGACY, record
 from test_observation_research_turn import A_REPORT as RADAR_A, B_REPORT as RADAR_B, STATE as RADAR
 from test_turns import H, TICK
@@ -79,7 +79,7 @@ class ResearchFormsWeb(unittest.TestCase):
         return self.page(app)
 
     def deposit(self, app):
-        fields, _ = get_form(self.page(app, "/depot"))
+        fields, _ = deposit_form(app, A)
         location, _ = self.post(app, fields, path="/depot")
         return self.page(app, location)
 

@@ -1,5 +1,10 @@
 # Lot 11 — Ordres par monde et aperçu Nebula
 
+**Parcours joueur actuel.** Le bouton de calcul décrit dans ce lot n’est
+plus proposé. [Les vérifications avant envoi](depot-web.md) se font dans
+une fenêtre ouverte depuis la liste des ordres. Le calcul sur connaissances
+publiées reste séparé de l’arbitrage.
+
 Première partie de la planche 02. Depuis la fiche du dernier rapport,
 « Préparer un ordre » ouvre un brouillon du tour suivant dans le contexte
 du monde sélectionné. Les ordres apparaissent sous le monde d'origine

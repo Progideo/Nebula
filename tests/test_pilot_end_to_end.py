@@ -61,16 +61,31 @@ def request(app, route, account, fields=None, method=None):
     return response[0], response[1], page
 
 
-def get_form(page, *, operation=None, action=None):
+def get_form(page, *, operation=None, action=None, field=None):
+    legacy = None
     for html in re.findall(r"<form\b.*?</form>", page, re.DOTALL):
         fields = {key: unescape(value) for key, value in re.findall(
             r'<input type="hidden" name="([^"]+)" value="([^"]*)">', html
         )}
-        if (operation is None or fields.get("operation") == operation) and (
-            action is None or fields.get("action") == action
-        ):
+        if {"rapport", "revision", "jeton"} <= fields.keys():
+            legacy = {key: fields[key] for key in ("rapport", "revision", "jeton")}
+        if ((operation is None or fields.get("operation") == operation)
+                and (action is None or fields.get("action") == action)
+                and (field is None or field in fields)):
             return fields, html
+    # Les tests de l'ancien calcul passent encore par le protocole HTTP,
+    # sans réintroduire son bouton dans la vue des ordres.
+    if operation == "apercu" and legacy is not None:
+        return dict(legacy, operation=operation), ""
     raise AssertionError("Formulaire attendu indisponible")
+
+
+def deposit_form(app, account):
+    fields, _ = get_form(request(app, "/ordres", account)[2], field="verifier")
+    status, _, dialog = request(app, "/depot", account, fields)
+    if status != "200 OK":
+        raise AssertionError(f"Vérification de l’envoi : {status}")
+    return get_form(dialog, field="confirmation_envoi")
 
 
 def options(form, field):
@@ -230,7 +245,7 @@ class PilotEndToEnd(unittest.TestCase):
             self.post(app, "/ordres", A, remove)
             deposit = request(app, "/depot", A)[2]
             self.assertIn("brouillon révision 2 · 0 ordre", deposit)
-            empty, _ = get_form(deposit)
+            empty, _ = deposit_form(app, A)
             self.assertEqual(request(app, "/depot", A, empty)[0], "422 Unprocessable Entity")
             self.assertIsNone(game.receipt(A, 1))
             receipt_link = self.post(app, "/depot", A, dict(empty, confirmer_vide="oui"))
@@ -245,7 +260,7 @@ class PilotEndToEnd(unittest.TestCase):
             next_deadline = DEADLINE + timedelta(days=7)
             open_next(game, 1, next_deadline, "recette-2")
             destination = self.add_move(app)
-            nonempty, _ = get_form(request(app, "/depot", A)[2])
+            nonempty, _ = deposit_form(app, A)
             self.post(app, "/depot", A, nonempty)
             self.now = next_deadline
             reference = self.approve(app, game, 2, 1)
@@ -337,7 +352,7 @@ class PilotEndToEnd(unittest.TestCase):
             return values.get("cible")
 
         def submit(app):
-            fields, _ = get_form(request(app, "/depot", A)[2])
+            fields, _ = deposit_form(app, A)
             self.post(app, "/depot", A, fields)
 
         with provision_pilot(self.pilot_file, start, EXTENDED_PILOT_PROFILE, DEADLINE, "v3-1", clock=self.clock,

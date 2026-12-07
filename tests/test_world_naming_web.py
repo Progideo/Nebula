@@ -14,7 +14,7 @@ from nebula.durable import DurableGame
 from nebula.durable_drafts import DurableDraftStore
 from nebula.turns import Mode
 from nebula.web import create_app
-from test_pilot_end_to_end import get_form, request
+from test_pilot_end_to_end import deposit_form, get_form, request
 from test_turns import H, TICK
 from test_world_naming_turn import MEMBERS, STATE, prior_reports
 
@@ -64,7 +64,7 @@ class WorldNamingWebTests(TestCase):
                 self.assertEqual(request(app, "/ordres", ACCOUNT, preview)[0], "303 See Other")
                 _, _, page = request(app, "/depot", ACCOUNT)
                 self.assertIn("Aucun reçu pour ce tour", page)
-                form, _ = get_form(page)
+                form, _ = deposit_form(app, ACCOUNT)
                 self.assertEqual(request(app, "/depot", ACCOUNT, form)[0], "303 See Other")
                 self.assertEqual(game.receipt(ACCOUNT, STATE.turn).order_count, 1)
                 now = H

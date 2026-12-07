@@ -17,7 +17,7 @@ from nebula.turns import Mode
 from nebula.web import create_app
 from test_black_hole_traversal import A, B, JUMP, MEMBERS, change, draws, record, run
 from test_empty_fleet_capture_turn import defended, report_with_fleets
-from test_pilot_end_to_end import get_form, request
+from test_pilot_end_to_end import deposit_form, get_form, request
 from test_protection_probes_turn import probe, view_initial
 from test_turns import H, REFEREE, TICK
 
@@ -52,7 +52,7 @@ class TerminalExplorationPilotTests(unittest.TestCase):
                 self.assertEqual(request(app, "/ordres", A_ACCOUNT, form)[0], "303 See Other")
                 self.assertNotIn("Trou noir identifié", request(app, current, A_ACCOUNT)[2])
                 self.assertIsNone(game.receipt(A_ACCOUNT, number))
-                deposit, _ = get_form(request(app, "/depot", A_ACCOUNT)[2])
+                deposit, _ = deposit_form(app, A_ACCOUNT)
                 self.assertEqual(request(app, "/depot", A_ACCOUNT, deposit)[0], "303 See Other")
                 self.assertEqual(game.receipt(A_ACCOUNT, number).order_count, 2)
 
