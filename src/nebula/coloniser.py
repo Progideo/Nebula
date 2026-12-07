@@ -1,7 +1,7 @@
 """Arbitrage interne de Coloniser N, pas un moteur de partie complet."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from enum import Enum
 from types import MappingProxyType
 from typing import Callable, Optional, Union
@@ -167,10 +167,15 @@ EXTENDED_PILOT_PROFILE = Profile(slice="pilote-ordinaire/3")
 PROTECTION_FIRE_PROFILE = Profile(slice="tirs-protections/1")
 PROBE_SURPLUS_PROFILE = Profile(slice="sondage-cargaison/2")
 CONCENTRATED_FIRE_PROFILE = Profile(slice="tirs-concentres/1")
+MINING_CONVENTIONS_PROFILE = Profile(slice="mines-conventions/1")
+
+
+def mining_conventions_supported(profile: Profile) -> bool:
+    return profile == MINING_CONVENTIONS_PROFILE
 
 
 def concentrated_fire_supported(profile: Profile) -> bool:
-    return profile == CONCENTRATED_FIRE_PROFILE
+    return profile == CONCENTRATED_FIRE_PROFILE or mining_conventions_supported(profile)
 
 
 def probe_surplus_supported(profile: Profile) -> bool:
@@ -990,16 +995,24 @@ def _opening_population(state, worlds, draw, events):
         events.append(Event("initialisation", "mortalite_surpopulation", ident, world.owner, amount=lost))
 
 
-def _apply_capture(worlds, fleets, events):
+def _start_mine_possession(world):
+    # D09 : la capacité acquise reste au monde, pas l'ancienneté du précédent propriétaire.
+    data = {field.name: getattr(world, field.name) for field in fields(World)}
+    return MiningWorld(**data, possession_turns=1)
+
+
+def _apply_capture(worlds, fleets, events, *, capture_mines=False):
     try:
-        planned = plan_ordinary_capture(worlds, fleets)
+        planned = plan_ordinary_capture(worlds, fleets, capture_mines=capture_mines)
     except CaptureOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     captured = set()
     for world, decision in planned:
         if decision.world_owner != world.owner:
             captured.add(world.id)
-            worlds[world.id] = replace(world, owner=decision.world_owner)
+            changed = replace(world, owner=decision.world_owner)
+            worlds[world.id] = (_start_mine_possession(changed)
+                                if capture_mines and world.mining_capacity else changed)
             if decision.world_reason is WorldCaptureReason.CAPTURE:
                 events.append(Event("capture", "capture_ordinaire", world.id, decision.world_owner, world.owner))
             else:
@@ -1020,6 +1033,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     phases, events, outcomes, draws = [], [], [], []
     construction_workers = Counter()
     blockades = None
+    mine_conventions = mining_conventions_supported(state.profile)
 
     def frame(label):
         if blockades is not None and label != "mise_au_point":
@@ -1171,12 +1185,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         leaders = [p for p, n in by_player.items() if n == largest]
         owner = w.owner
         if owner is None and len(leaders) == 1:
-            if mining_supported(state.profile) and w.mining_capacity:
+            if mining_supported(state.profile) and not mine_conventions and w.mining_capacity:
                 raise UnsupportedScenario("compteur_capture_miniere_hors_tranche")
             owner = leaders[0]
             captured.add(w.id)
             events.append(Event("5", "capture_emigration", w.id, owner))
-        worlds[target] = replace(w, owner=owner, population=population)
+        changed = replace(w, owner=owner, population=population)
+        worlds[target] = (_start_mine_possession(changed)
+                          if mine_conventions and w.mining_capacity and owner != w.owner else changed)
     if any(w.owner is not None and w.population == 0 for w in worlds.values()):
         raise UnsupportedScenario("monde_vide_apres_emigration")
     frame("5")
@@ -1282,7 +1298,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     frame("14")
     if capture_supported(state.profile):
         # Étape automatique après la conversion du poids 15, avant le poids 16.
-        captured.update(_apply_capture(worlds, fleets, events))
+        captured.update(_apply_capture(worlds, fleets, events, capture_mines=mine_conventions))
     elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)
     frame("capture")
@@ -1294,26 +1310,28 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         workers = construction_workers[w.id]
         migrants = 0
         population = w.population
-        if isinstance(w, MiningWorld):
-            migrants = expenses[w.id] + sum(incoming.get(w.id, {}).values())
-            mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, max(0, population - workers))
-            if mine.capacity > w.mining_capacity:
-                events.append(Event("mise_au_point", "augmentation_capacite_miniere", w.id, w.owner,
-                                    amount=mine.capacity - w.mining_capacity))
         if w.id not in captured and population < w.cap:
             whole, remainder = divmod(population, 10)
             if remainder and population + whole < w.cap:
                 key = (state.game, state.turn, "mise_au_point", "croissance", w.id, 0)
                 whole += draw(key, 10) < remainder
             population = min(w.cap, population + whole)
+        # D09 : à la prise, le compteur vaut déjà 1, sans extraction ni palier.
+        # D08 : pour une possession continue, les naissances précèdent l'extraction.
+        workforce = population if mine_conventions else w.population
+        if isinstance(w, MiningWorld) and not (mine_conventions and w.id in captured):
+            migrants = expenses[w.id] + sum(incoming.get(w.id, {}).values())
+            mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, max(0, workforce - workers))
+            if mine.capacity > w.mining_capacity:
+                events.append(Event("mise_au_point", "augmentation_capacite_miniere", w.id, w.owner,
+                                    amount=mine.capacity - w.mining_capacity))
         if population > w.population:
             events.append(Event("mise_au_point", "croissance", w.id, amount=population - w.population))
         if mine is not None:
-            # Ne tranche pas si les nouveaux habitants minent dès ce tour,
-            # ni si le coût en travail des émigrés se retranche après leur départ.
-            if min(mine.capacity, max(0, w.population - workers - migrants)) != mine.extracted:
+            # Ni le travail des migrants ni le cumul des tâches ne sont tranchés.
+            if min(mine.capacity, max(0, workforce - workers - migrants)) != mine.extracted:
                 raise UnsupportedScenario("emigration_et_mine_hors_tranche")
-            if min(mine.capacity, max(0, population - workers)) != mine.extracted:
+            if not mine_conventions and min(mine.capacity, max(0, population - workers)) != mine.extracted:
                 raise UnsupportedScenario("croissance_et_main_d_oeuvre_miniere_hors_tranche")
             mp = w.mp + mine.extracted
             active = min(w.industries, mp, population)

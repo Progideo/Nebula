@@ -24,7 +24,7 @@ def guard_industrial_blockade(worlds, fleets):
             raise CaptureOutsideSlice("blocage_production_hors_tranche")
 
 
-def plan_ordinary_capture(worlds, fleets):
+def plan_ordinary_capture(worlds, fleets, *, capture_mines=False):
     """Valide la totalité de la phase avant d'appliquer une attribution."""
     by_world = defaultdict(list)
     for fleet in fleets.values():
@@ -36,7 +36,10 @@ def plan_ordinary_capture(worlds, fleets):
         site = CaptureSite(world.owner, world.population, world.vi, world.vp)
         decision = classify_ordinary_capture(site, tuple(by_world.get(world.id, ())))
         if decision.world_owner != world.owner and world.mining_capacity:
-            raise CaptureOutsideSlice("capture_ordinaire_de_mine_hors_tranche")
+            if not capture_mines:
+                raise CaptureOutsideSlice("capture_ordinaire_de_mine_hors_tranche")
+            if decision.world_owner is None:
+                raise CaptureOutsideSlice("neutralisation_miniere_hors_tranche")
         for envelope in decision.empty_fleets:
             if envelope.owner is not None and envelope.owner != fleets[envelope.id].owner:
                 # La règle explicite de mise en paix concerne les cadeaux seuls.
