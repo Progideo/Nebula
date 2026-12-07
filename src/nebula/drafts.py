@@ -9,7 +9,7 @@ from ._draft_route import graph_of, initial_steps
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, Order, Profile, action_supported,
 )
-from .knowledge import BlackHoleIntel, DetailedFleet, Knowledge, TotalFleet
+from .knowledge import BlackHoleIntel, DetailedFleet, Knowledge, TotalFleet, merchant_is_published
 
 
 # Liste d'interface distincte des recherches reconnues par le moteur.
@@ -23,7 +23,7 @@ FLEET_SCOUTING = frozenset((Action.PROBE_VC, Action.FIRE_PROTECTIONS))
 TARGETED_ORDERS = (frozenset((Action.EMIGRATE, Action.MOVE, Action.PROBE_VC))
                    | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS)
 WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Action.RAISE_POPULATION_CAP)
-REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.VP_TO_VI, *WORLD_DEVELOPMENT))
+REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.VP_TO_VI, Action.CONVERT_VC_TO_VT, *WORLD_DEVELOPMENT))
                      | BUILD_ACTIONS | frozenset(DRAFT_RESEARCH))
 DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS | frozenset(POSTURES)
                  | FLEET_SCOUTING | {Action.ROUTE, Action.NAME_WORLD})
@@ -176,6 +176,8 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
         options.extend(OrderChoice(action, world) for action in DRAFT_RESEARCH if action_supported(profile, action))
         options.extend(OrderChoice(action, world) for action in WORLD_DEVELOPMENT if action_supported(profile, action))
     if not isinstance(intel, BlackHoleIntel):
+        if own_fleets and action_supported(profile, Action.CONVERT_VC_TO_VT) and merchant_is_published(view):
+            options.extend(OrderChoice(Action.CONVERT_VC_TO_VT, f.id) for f in own_fleets)
         if targets and action_supported(profile, Action.PROBE_VC):
             options.extend(OrderChoice(Action.PROBE_VC, f.id, targets) for f in own_fleets if f.vc)
         details = intel.details if intel.seen_turn == view.turn else None
@@ -205,7 +207,8 @@ def world_of(view: Knowledge, order: Order) -> Optional[str]:
     if (order.action in {Action.EMIGRATE, Action.VP_TO_VI, Action.NAME_WORLD} or order.action in BUILD_ACTIONS
             or order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT):
         return order.subject
-    if (order.action in (Action.MOVE, Action.ROUTE) or order.action in MP_ACTIONS or order.action in COMBAT_ACTIONS
+    if (order.action in (Action.MOVE, Action.ROUTE, Action.CONVERT_VC_TO_VT)
+            or order.action in MP_ACTIONS or order.action in COMBAT_ACTIONS
             or order.action in POSTURES or order.action in FLEET_SCOUTING):
         return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)
     return None

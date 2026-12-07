@@ -25,9 +25,19 @@ se déplace ensuite avec 7 MP. Le contre-oracle montre qu’un VC reçu d’une
 autre flotte n’est pas convertible avant le tour suivant.
 
 Le profil ne couvre ni la conversion vers une autre flotte, ni VI→VT,
-ni VP→VT, ni le sens inverse. Aucun nouveau formulaire n’est ajouté.
-Les formats de sauvegarde et les profils antérieurs sont conservés.
+ni VP→VT, ni le sens inverse. Les formats de sauvegarde et les profils
+antérieurs sont conservés.
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_merchant_conversion_turn.py -v
 ```
+
+## Saisie dans le brouillon
+
+Dans un profil prenant en charge l’ordre, **Transformer des VC en VT**
+apparaît pour les flottes propres lorsque la classe de marchand figure
+déjà dans le rapport du joueur. Le formulaire demande une quantité,
+sans flotte cible. Le brouillon reste groupé sous le monde d’orbite.
+L’aperçu rappelle la phase 11 et ne modifie ni la flotte publiée ni le
+reçu de dépôt. Après publication, la fiche latérale indique la nouvelle
+composition selon les droits habituels du rapport.
