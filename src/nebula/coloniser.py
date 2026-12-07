@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import Callable, Optional, Union
 
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
+from ._route_turn import connected_path, transit_outside_slice
 
 
 class Action(str, Enum):
@@ -20,6 +21,7 @@ class Action(str, Enum):
     TRANSFER_VC = "transferer_vc_flotte"
     TRANSFER_VT = "transferer_vt_flotte"
     MOVE = "deplacer"
+    ROUTE = "suivre_trajet"
     FIRE = "tir_direct"
     CONDITIONAL_FIRE = "tir_conditionnel"
     ROBOT_ATTACK = "attaque_robots"
@@ -46,6 +48,7 @@ CATALOGUE = MappingProxyType({
     Action.TRANSFER_VC: Rule("11", "F_f T x VC F_g"),
     Action.TRANSFER_VT: Rule("11", "F_f T x VT F_g"),
     Action.MOVE: Rule("14", "F_f MM n", exclusive=True),
+    Action.ROUTE: Rule("14", "F_f MM m n ... o", exclusive=True, supported=False),
     Action.FIRE: Rule("14", "F_f * F_g", exclusive=True, supported=False),
     Action.CONDITIONAL_FIRE: Rule("14", "F_f ? F_g", exclusive=True, supported=False),
     Action.ROBOT_ATTACK: Rule("14", "F_f T x R", exclusive=True, supported=False),
@@ -59,6 +62,7 @@ FLEET_BUILD_TYPES = MappingProxyType({Action.BUILD_VC: "vc", Action.BUILD_VT: "v
 WORLD_BUILD_TYPES = MappingProxyType({Action.BUILD_VI: "vi", Action.BUILD_VP: "vp"})
 BUILD_ACTIONS = frozenset(FLEET_BUILD_TYPES) | frozenset(WORLD_BUILD_TYPES)
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
+MOVEMENTS = frozenset((Action.MOVE, Action.ROUTE))
 
 
 @dataclass(frozen=True)
@@ -75,10 +79,15 @@ PROBE_PROFILE = Profile(slice="sondage-vc/1")
 TRANSFER_PROFILE = Profile(slice="transferts-flottes/1")
 DUEL_PROFILE = Profile(slice="duel-tour/1")
 SHIPYARD_PROFILE = Profile(slice="construction-vaisseaux/1")
+ROUTE_PROFILE = Profile(slice="trajet-ordinaire/1")
+
+
+def route_supported(profile: Profile) -> bool:
+    return profile == ROUTE_PROFILE
 
 
 def duel_supported(profile: Profile) -> bool:
-    return profile in (DUEL_PROFILE, SHIPYARD_PROFILE)
+    return profile in (DUEL_PROFILE, SHIPYARD_PROFILE) or route_supported(profile)
 
 
 def transfer_supported(profile: Profile) -> bool:
@@ -100,6 +109,8 @@ def profile_supported(profile: Profile) -> bool:
 def action_supported(profile: Profile, action: Action) -> bool:
     if action in COMBAT_ACTIONS:
         return duel_supported(profile)
+    if action is Action.ROUTE:
+        return route_supported(profile)
     if action in FLEET_TRANSFER_TYPES:
         return transfer_supported(profile)
     if action is Action.PROBE_VC:
@@ -107,7 +118,7 @@ def action_supported(profile: Profile, action: Action) -> bool:
     if action is Action.BUILD_VC:
         return construction_supported(profile)
     if action in BUILD_ACTIONS:
-        return profile == SHIPYARD_PROFILE
+        return profile == SHIPYARD_PROFILE or route_supported(profile)
     return profile_supported(profile) and CATALOGUE[action].supported
 
 
@@ -125,6 +136,11 @@ class Order:
     subject: str
     target: Optional[str] = None
     amount: Optional[int] = None
+
+
+@dataclass(frozen=True)
+class RouteOrder(Order):
+    path: tuple[str, ...] = ()  # Mondes atteints, sans la position initiale.
 
 
 @dataclass(frozen=True)
@@ -297,6 +313,11 @@ def order_shape(order: Order) -> bool:
         return False
     if not all(_label(s) for s in (order.id, order.player, order.subject)):
         return False
+    if order.action is Action.ROUTE:
+        return (type(order) is RouteOrder and order.target is None and order.amount is None
+                and type(order.path) is tuple and len(order.path) >= 2 and all(map(_label, order.path)))
+    if isinstance(order, RouteOrder):
+        return False
     if (order.action in FLEET_TRANSFER_TYPES or order.action in BUILD_ACTIONS
             or order.action in (Action.EMIGRATE, Action.VP_TO_VI)):
         if not _natural(order.amount) or not order.amount:
@@ -432,6 +453,7 @@ def _check_orders(state, batch, players, worlds, fleets):
     production = Counter()
     emigration = Counter()
     probes = Counter()
+    graph = {w.id: w.links for w in worlds.values()} if route_supported(state.profile) else {}
     for o in orders:
         if o.player not in players:
             raise InvalidTurn("joueur_d_ordre_inconnu")
@@ -472,6 +494,16 @@ def _check_orders(state, batch, players, worlds, fleets):
             if (donor is None or donor.owner != o.player or receiver is None or receiver.owner is None
                     or donor.id == receiver.id or donor.world != receiver.world):
                 raise InvalidTurn("transfert_flottes_ou_orbite_invalide")
+        elif o.action is Action.ROUTE:
+            fleet = fleets.get(o.subject)
+            if fleet is None or fleet.owner != o.player:
+                raise InvalidTurn("flotte_non_possedee")
+            if len(o.path) > players[o.player].dep:
+                raise InvalidTurn("dep_insuffisant")
+            if not connected_path(fleet.world, o.path, graph):
+                raise InvalidTurn("trajet_liaison_invalide")
+            if any(worlds[step].kind == "trou_noir" for step in o.path):
+                raise UnsupportedScenario("traversee_trou_noir_hors_tranche")
         else:
             fleet = fleets.get(o.subject)
             if fleet is None or fleet.owner != o.player:
@@ -641,7 +673,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         selected = tuple(o for o in orders if o.action in COMBAT_ACTIONS)
         try:
             shots = resolve_combat_shots(selected, fleets, players,
-                                        {o.subject for o in orders if o.action is Action.MOVE})
+                                        {o.subject for o in orders if o.action in MOVEMENTS})
         except CombatOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
         for shot in shots:
@@ -656,16 +688,27 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     events.append(Event("14", f"perte_{kind}_combat", order.target, fleets[order.target].owner,
                                         order.subject, amount))
 
+    # Les interactions sont examinées avant tout saut, sur le même état.
+    if any(o.action is Action.ROUTE for o in orders):
+        eligible = tuple((o, o.path if o.action is Action.ROUTE else (o.target,))
+                         for o in orders if o.action in MOVEMENTS and fleets[o.subject].vc + fleets[o.subject].vt)
+        if transit_outside_slice(eligible, fleets, worlds):
+            raise UnsupportedScenario("interaction_en_trajet_hors_tranche")
+
     # Poids 14 : seul le contenu de la flotte à cette phase rend le saut possible.
     for o in orders:
-        if o.action == Action.MOVE:
+        if o.action in MOVEMENTS:
             f = fleets[o.subject]
             if not (f.vc + f.vt):
                 outcome(o, "flotte_vide")
                 continue
-            fleets[f.id] = replace(f, world=o.target)
             outcome(o)
-            events.append(Event("14", "deplacement", f.id, o.player, o.target))
+            if o.action is Action.ROUTE:
+                fleets[f.id] = replace(f, world=o.path[-1])
+                events.extend(Event("14", "saut_trajet", f.id, o.player, step) for step in o.path)
+            else:
+                fleets[f.id] = replace(f, world=o.target)
+                events.append(Event("14", "deplacement", f.id, o.player, o.target))
     frame("14")
     if construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)
