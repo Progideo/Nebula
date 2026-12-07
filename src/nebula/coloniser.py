@@ -155,10 +155,15 @@ COMBAT_RESEARCH_PROFILE = Profile(slice="recherche-att-def/1")
 OBSERVATION_RESEARCH_PROFILE = Profile(slice="recherche-rad-ali/1")
 COMBAT_CHAINS_PROFILE = Profile(slice="combat-chaines/1")
 CAPTURE_PROFILE = Profile(slice="capture-ordinaire/1")
+FLEE_PROFILE = Profile(slice="fuite-directe/1")
+
+
+def flee_supported(profile: Profile) -> bool:
+    return profile == FLEE_PROFILE
 
 
 def capture_supported(profile: Profile) -> bool:
-    return profile == CAPTURE_PROFILE
+    return profile == CAPTURE_PROFILE or flee_supported(profile)
 
 
 def combat_chains_supported(profile: Profile) -> bool:
@@ -1136,10 +1141,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # Poids 14 : tirs sur l'état de début de phase avant les déplacements.
     if duel_supported(state.profile):
         selected = tuple(o for o in orders if o.action in COMBAT_ACTIONS)
+        movers = {o.subject for o in orders if o.action in MOVEMENTS}
+        direct_flees = ({o.subject for o in orders if o.action is Action.MOVE}
+                        if flee_supported(state.profile) else set())
         try:
-            shots = resolve_combat_shots(selected, fleets, players,
-                                        {o.subject for o in orders if o.action in MOVEMENTS},
-                                        chains=combat_chains_supported(state.profile))
+            shots = resolve_combat_shots(selected, fleets, players, movers,
+                                        chains=combat_chains_supported(state.profile), direct_flees=direct_flees)
         except CombatOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
         for shot in shots:

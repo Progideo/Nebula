@@ -31,3 +31,18 @@ Ce lot transcrit les ordres R02 VII.1.1 et VII.1.3 dans le [formulaire par monde
 L'aperçu vérifie la disponibilité sur le seul rapport connu et signale les ordres exclusifs. Il ne prédit ni pertes ni riposte. Le service utilise le rapport exact du contexte de dépôt et revalide le dépôt explicite. Créer, modifier ou prévisualiser un ordre ne produit pas de reçu.
 
 La [recette WSGI et SQLite](../tests/test_combat_forms_web.py) vérifie les cibles refusées, une modification et un aperçu périmé, la stabilité à composition adverse différente et l'absence de formulaire dans un profil sans combat. Elle teste aussi le cycle M08b depuis trois brouillons par monde, avec trois dépôts distincts. Les pertes sont publiées seulement après la résolution officielle. Il s'agit exclusivement de parties fictives.
+
+## M08d — Fuite lors d’un saut direct
+
+Le profil `fuite-directe/1` prolonge `capture-ordinaire/1`. Il n’ajoute pas d’ordre. Un saut direct validé par les règles habituelles devient une fuite pour le tir reçu sur son monde d’origine. Le [R02 du 14 septembre 2002](https://nebula.ludimail.net/regles/Regles_Nebula.pdf), § VII.1.6 p. 41, divise par deux le coefficient de défense **effectif** de la flotte touchée, cargaison comprise. L’arrondi des pertes intervient après cette division. Les forces de tir et les capacités de départ restent l’instantané commun du poids 14, conformément au § VIII.1 p. 47. Les VC sont détruits avant les VT, puis seule la cargaison qui ne tient plus dans la capacité restante est perdue (§ VII.1.2 p. 37–38).
+
+Dans l’exemple Miria–Gaskor, les 18 VC de Miria touchent 13 fois. Le coefficient effectif de Gaskor passe de `917/850` à `917/1700`. Les pertes arrondies passent de 15 à 8 vaisseaux. Gaskor perd 4 VC et 4 VT, puis ses 9 VT restants quittent le monde d’origine avec leurs 12 MP. Il ne tire pas en même temps, le mouvement et le tir étant exclusifs.
+
+| Limite de la tranche | Comportement |
+| --- | --- |
+| Combat isolé | La fuite touchée exige un seul tireur et aucun autre tir actif impliquant les deux mêmes flottes. Les autres combats du profil restent possibles s’ils sont indépendants. Les tirs concentrés restent refusés. |
+| Déplacement | Seul le saut direct validé peut compter comme une fuite. Une cible qui emprunte un trajet multi-sauts est refusée, sans simuler d’embuscade. À l’arrivée, les gardes existantes de mouvement, production et capture s’appliquent, sans nouvelle modification de défense ni exception de capture. |
+| Destruction totale | La tranche refuse le lot. Elle ne détermine ni le devenir de l’enveloppe interceptée ni le statut qui en résulterait. |
+| Visibilité | Aucun changement de l’aperçu, des formulaires ou du format des rapports. Un mouvement adverse non publié n’est pas une information d’aperçu. Les archives et profils précédents ne changent pas. |
+
+Les [oracles M08d](../tests/test_flee_turn.py) comparent le duel d’origine, les coefficients exacts avant et après division, la capacité restante en cas de cargaison plus forte, les cas exclus et une capture déjà attestée à l’arrivée. Le dossier d’arbitrage se rejoue sans base SQLite après la publication.

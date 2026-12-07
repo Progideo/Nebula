@@ -49,13 +49,16 @@ def _attack_strength(force: NavalForce) -> Fraction:
     return Fraction(force.vc * force.vc_attack + force.vt * 30, 100)
 
 
-def _shot(shooter: NavalForce, target: NavalForce) -> Damage:
+def _shot(shooter: NavalForce, target: NavalForce, *, fleeing: bool = False) -> Damage:
     count = target.vc + target.vt
     if not count:
         return Damage(0, Fraction(0), 0, 0, 0)
     hit = ceil(_attack_strength(shooter))
     defence = (Fraction(target.vc * target.vc_defence + target.vt * 70, count * 100)
                * (1 + Fraction(target.cargo, target.capacity)))
+    if fleeing:
+        # VII.1.6 : diviser le coefficient effectif, après la cargaison.
+        defence /= 2
     losses = min(count, ceil(hit * defence))
     vc = min(losses, target.vc)
     vt = losses - vc
@@ -68,13 +71,14 @@ def _remaining(original: NavalForce, damage: Damage) -> NavalForce:
                    cargo=original.cargo - damage.cargo_lost)
 
 
-def resolve_exchange(a: NavalForce, b: NavalForce, *, a_fires: bool, b_fires: bool) -> Duel:
+def resolve_exchange(a: NavalForce, b: NavalForce, *, a_fires: bool, b_fires: bool,
+                     a_flees: bool = False, b_flees: bool = False) -> Duel:
     """Un ou deux tirs, calculés sans jamais modifier les forces de départ."""
     _validate(a)
     _validate(b)
     no_damage = Damage(0, Fraction(0), 0, 0, 0)
-    at_a = _shot(b, a) if b_fires else no_damage
-    at_b = _shot(a, b) if a_fires else no_damage
+    at_a = _shot(b, a, fleeing=a_flees) if b_fires else no_damage
+    at_b = _shot(a, b, fleeing=b_flees) if a_fires else no_damage
     return Duel(_remaining(a, at_a), _remaining(b, at_b), at_a, at_b)
 
 
