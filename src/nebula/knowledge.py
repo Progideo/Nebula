@@ -191,6 +191,7 @@ def validate(
     expenses, transfers, conversions = defaultdict(list), defaultdict(list), defaultdict(list)
     potential_captures = set()
     logistics = []
+    protection_targets = defaultdict(list)
     arrivals = defaultdict(list)
     planned_capacity = Counter()
     planned_departures = Counter()
@@ -376,6 +377,19 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "transfert_flottes_ou_orbite_non_autorise", (o.id,)))
         elif o.action in MP_ACTIONS:
             logistics.append(o)
+        elif o.action is Action.FIRE_PROTECTIONS:
+            fleet = fleets.get(o.subject)
+            details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
+            if (details is None or details.owner in (None, view.player) or details.mining_capacity
+                    or not (details.vi or details.vp)):
+                diagnostics.append(Diagnostic("erreur", "tir_protections_ou_orbite_non_autorise", (o.id,)))
+            elif available_ships(fleet) <= 0:
+                diagnostics.append(Diagnostic("erreur", "flotte_vide_pour_tir", (o.id,)))
+            else:
+                protection_targets[fleet.world].append(o.id)
+                if details.vi and details.vp:
+                    diagnostics.append(Diagnostic("condition", "protections_mixtes_destruction_totale_a_verifier",
+                                                  (o.id,)))
         elif o.action in COMBAT_ACTIONS:
             fleet = fleets.get(o.subject)
             if (fleet is None or type(o.target) is not str or o.amount is not None
@@ -408,6 +422,8 @@ def validate(
                     (o.id,),
                 ))
 
+    diagnostics.extend(Diagnostic("erreur", "tirs_concentres_protections_hors_tranche", tuple(ids))
+                       for _, ids in sorted(protection_targets.items()) if len(ids) > 1)
     repeated = repeated_logistics(tuple(logistics))
     diagnostics.extend(Diagnostic("erreur", "ordres_mp_multiples_hors_tranche", group) for group in repeated)
     repeated_ids = {order_id for group in repeated for order_id in group}
@@ -549,6 +565,7 @@ def preview(
         Action.MOVE: ("flotte_en_mesure_de_se_deplacer_au_poids_14",),
         Action.ROUTE: ("flotte_en_mesure_de_se_deplacer_au_poids_14", "trajet_sans_interaction_hors_tranche"),
         Action.FIRE: ("flottes_en_orbite_au_poids_14", "aucun_degats_anticipe"),
+        Action.FIRE_PROTECTIONS: ("flotte_en_orbite_et_protections_au_poids_14", "aucun_degats_anticipe"),
         Action.CONDITIONAL_FIRE: ("flottes_en_orbite_au_poids_14", "agression_directe_requise"),
     }
     if population_supported(profile):

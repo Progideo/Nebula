@@ -41,7 +41,7 @@ class Shot:
 def resolve_combat_shots(
     orders: tuple["Order", ...], fleets: dict[str, "Fleet"],
     players: dict[str, "CombatPlayer"], movers: set[str], *, chains: bool = False,
-    direct_flees: AbstractSet[str] = frozenset(),
+    direct_flees: AbstractSet[str] = frozenset(), aggressions: tuple[Attempt, ...] = (),
 ) -> tuple[Shot, ...]:
     """Calcule les dommages sur l'état qui précède tous les tirs du poids 14."""
     attempts = []
@@ -53,7 +53,7 @@ def resolve_combat_shots(
 
     # Le profil n'a aucune déclaration d'alliance. Nul tir conditionnel
     # déclenché n'est réinjecté en tant qu'agression initiale.
-    triggered = set(triggered_counterfires(tuple(attempts), {}))
+    triggered = set(triggered_counterfires((*attempts, *aggressions), {}))
     active = {(o.subject, o.target) for o in orders
               if Fire(o.action.value) is Fire.DIRECT or o.id in triggered}
     if chains:
