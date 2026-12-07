@@ -7,6 +7,11 @@ trou noir peut être la destination de cet ordre si la liaison est publiée.
 Les itinéraires à plusieurs sauts par un trou noir et leur composeur
 restent inchangés.
 
+Le formulaire de saut direct signale le trou noir quand son type figure
+déjà au rapport, avec un avertissement sur la sortie et les pertes. Un
+voisin seulement signalé conserve son libellé, sans indice sur son type
+réel. La sélection ne dépose pas d’ordre et ne tire aucune issue.
+
 | Point | Source et comportement |
 | --- | --- |
 | Moment | [R02, 14 septembre 2002](https://nebula.ludimail.net/regles/Regles_Nebula.pdf), §§ III.3–4, V.5 et VIII.1, p. 9–10, 25–26 et 46–47. [Déroulement H99](https://nebula.ludimail.net/regles/eval.html), étape 14. Le mouvement reste exclusif. La flotte quitte son orbite après les tirs et doit avoir au moins une coque à cet instant. Une flotte déjà vidée à l’origine ne part pas et ne tire aucune sortie. |
