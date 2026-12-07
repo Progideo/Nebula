@@ -7,8 +7,8 @@ from urllib.parse import urlencode
 
 from ._report_html import shell
 from .coloniser import Action, BUILD_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, RESEARCH_ACTIONS, Order, Profile
-from .drafts import REQUIRED_QUANTITY, Draft, OrderChoice, choices, world_of
-from .knowledge import Diagnostic, Knowledge, preview, validate
+from .drafts import REQUIRED_QUANTITY, WORLD_DEVELOPMENT, Draft, OrderChoice, choices, world_of
+from .knowledge import Diagnostic, IndustryPreviewEffect, Knowledge, PreviewEffect, preview, validate
 
 
 _ACTIONS = {
@@ -23,6 +23,9 @@ _ACTIONS = {
     Action.UNLOAD_MP: "Décharger des matières premières",
     Action.RESEARCH_DEP: "Rechercher le déplacement (DEP)",
     Action.RESEARCH_CAR: "Rechercher la cargaison (CAR)",
+    Action.BUILD_INDUSTRY: "Construire des industries",
+    Action.CONVERT_VI_TO_INDUSTRY: "Transformer des VI en industries",
+    Action.RAISE_POPULATION_CAP: "Augmenter le plafond de population",
 }
 _DIAGNOSTICS = {
     "profil_hors_tranche": "Profil hors de la tranche disponible.",
@@ -40,6 +43,14 @@ _DIAGNOSTICS = {
     "possession_monde_de_charge_non_etablie": "Le rapport et le brouillon n’établissent pas la possession du monde.",
     "credit_de_recherche_non_publie": "Le crédit déjà acquis ne figure pas dans le rapport. La progression reste à vérifier.",
     "up_au_dela_du_plafond": "L’investissement dépasse les unités nécessaires pour atteindre le plafond.",
+    "industrie_monde_non_possede": "Le rapport doit confirmer que ce monde vous appartient.",
+    "agrandissement_monde_non_possede": "Le rapport doit confirmer que ce monde vous appartient.",
+    "cout_classe_non_publie": "Votre classe ne figure pas dans le rapport. Le coût reste à vérifier.",
+    "vi_de_conversion_insuffisants": "Pas assez de VI pour ces conversions avant la phase 7.",
+    "budget_apres_surpopulation_a_verifier": "Les pertes possibles à l’ouverture peuvent réduire le budget de production.",
+    "place_a_verifier_au_poids_5": "Le nombre de places à l’arrivée ne peut être confirmé avant la phase 5.",
+    "surpopulation_a_l_arrivee": "Les arrivées dépasseraient le plafond augmenté de dix habitants.",
+    "surpopulation_et_mine_hors_tranche": "Ce profil ne prend pas en charge la surpopulation sur un monde minier.",
 }
 _CONDITIONS = {
     "preconditions_au_poids_5": "Préconditions de l’émigration à vérifier à la phase 5.",
@@ -56,6 +67,18 @@ _CONDITIONS = {
     "stock_et_place_au_poids_13": "Le stock du monde et la place libre dans la flotte seront vérifiés à la phase 13.",
     "credit_dep_et_plafond_a_verifier": "Le crédit déjà acquis et le plafond DEP seront vérifiés en résolution.",
     "credit_car_a_verifier": "Le crédit CAR déjà acquis sera pris en compte en résolution.",
+    "possession_initiale": "Le monde doit vous appartenir avant l’application des ordres.",
+    "budget_up_du_tour": "Les unités de production sont partagées entre les ordres de ce monde.",
+    "construction_au_poids_6": "La construction d’industries est évaluée à la phase 6.",
+    "vi_disponibles_avant_poids_7": "Seuls les VI disponibles avant la phase 7 peuvent être transformés.",
+    "budget_up_apres_surpopulation": "Les unités de production sont vérifiées après les éventuelles pertes à l’ouverture.",
+    "augmentation_au_poids_4": "L’augmentation est évaluée à la phase 4, avant l’émigration.",
+    "places_au_poids_5_a_verifier": "La place à l’arrivée reste à vérifier à la phase 5.",
+}
+_WORLD_DEVELOPMENT_FORMS = {
+    Action.BUILD_INDUSTRY: ("Nombre d’industries", "Phase 6 · Budget partagé d’unités de production."),
+    Action.CONVERT_VI_TO_INDUSTRY: ("Nombre d’industries", "Phase 7 · Utilise des VI déjà disponibles à cette phase."),
+    Action.RAISE_POPULATION_CAP: ("Places à ajouter", "Phase 4 · Une unité de production par place, avant l’émigration."),
 }
 
 
@@ -72,7 +95,7 @@ def _label(view: Knowledge, order: Order) -> str:
     if order.action in MP_ACTIONS:
         limit = " · Quantité maximale" if order.amount is None else ""
         return f"{_ACTIONS[order.action]} · flotte {order.subject}{limit}"
-    if order.action in RESEARCH_ACTIONS:
+    if order.action in RESEARCH_ACTIONS or order.action in WORLD_DEVELOPMENT:
         return f"{_ACTIONS[order.action]} sur {order.subject}"
     return "Ordre non pris en charge"
 
@@ -107,12 +130,15 @@ def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: 
                           f'{escape(target)}</option>' for target in choice.targets)
         label = "Flotte en orbite" if choice.action in FLEET_BUILD_TYPES else "Destination"
         fields.append(f'<label>{label} <select name="cible" required>{options}</select></label>')
+    form_detail = _WORLD_DEVELOPMENT_FORMS.get(choice.action)
     if choice.action in REQUIRED_QUANTITY or choice.action in MP_ACTIONS:
         label = {Action.EMIGRATE: "Population", Action.VP_TO_VI: "Protections VP"}.get(choice.action, "Quantité")
         if choice.action in MP_ACTIONS:
             label = "Quantité de MP (facultative)"
         elif choice.action in RESEARCH_ACTIONS:
             label = "Unités de production à investir"
+        elif form_detail is not None:
+            label = form_detail[0]
         amount = edit.amount if edit is not None and edit.amount is not None else ""
         required = " required" if choice.action in REQUIRED_QUANTITY else ""
         fields.append(f'<label>{label} <input name="quantite" type="number" min="1" step="1" '
@@ -121,6 +147,8 @@ def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: 
             fields.append('<small>Laissez vide pour transférer le maximum possible.</small>')
         if choice.action is Action.VP_TO_VI:
             fields.append('<small>La possession et les protections doivent être vérifiées.</small>')
+        if form_detail is not None:
+            fields.append(f'<small>{escape(form_detail[1])}</small>')
     return (
         f'<form method="post" action="{route}" class="order-form"><fieldset><legend>{escape(title)}</legend>'
         f'{_controls(view, draft, operation, None if edit is None else edit.id)}'
@@ -186,6 +214,14 @@ def _entry(
             f'<nav aria-label="Choisir un monde connu">{"".join(links)}</nav>{actions}</section>')
 
 
+def _render_effect(label: str, effect: PreviewEffect) -> str:
+    texts = [_CONDITIONS[condition] for condition in effect.conditions]
+    if isinstance(effect, IndustryPreviewEffect) and effect.cost is not None:
+        unit = "unités de production (UP)" if effect.resource == "UP" else "VI"
+        texts.append(f"D’après le rapport, le coût est de {effect.cost} {unit}.")
+    return f"<li>{escape(label)}<ul>" + "".join(f"<li>{escape(text)}</li>" for text in texts) + "</ul></li>"
+
+
 def render_draft(
     view: Knowledge, profile: Profile, draft: Draft, selected: Optional[str], edit: Optional[Order], route: str,
     *, deposit_href: Optional[str] = None,
@@ -200,10 +236,7 @@ def render_draft(
         detail = "<p>Aperçu bloqué. Corrigez les diagnostics du brouillon.</p>"
     else:
         labels = {order.id: _label(view, order) for order in draft.orders}
-        items = "".join(f'<li>{escape(labels[effect.order])}<ul>'
-                        + "".join(f"<li>{escape(_CONDITIONS[condition])}</li>"
-                                  for condition in effect.conditions) + "</ul></li>"
-                        for effect in simulation.conditional)
+        items = "".join(_render_effect(labels[effect.order], effect) for effect in simulation.conditional)
         detail = (f'<p>Rapport {view.turn:02d} · révision {draft.revision}</p>'
                   + (f"<ul>{items}</ul>" if items else "<p>Aucun effet à présenter.</p>"))
 
