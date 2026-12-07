@@ -14,7 +14,7 @@ from ._piracy_turn import plan_piracy
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
 from ._industry_turn import INDUSTRY_ROLES, industry_cost
 from ._merchant_turn import TradeOutsideSlice, trade_points
-from ._logistics_turn import LogisticsOutsideSlice, plan_mp, repeated_logistics
+from ._logistics_turn import LogisticsOutsideSlice, ownership_cargo_overflow, plan_mp, repeated_logistics
 from ._research_turn import advance_research, validate_research
 from ._protection_turn import ProtectionOutsideSlice, plan_protection_shots
 from ._route_turn import connected_path, transit_outside_slice
@@ -228,10 +228,15 @@ PUBLISHED_NAMES_PROFILE = Profile(slice="noms-connus/1")
 FROZEN_NAMES_PROFILE = Profile(slice="noms-geles/1")
 FLEET_GIFT_PROFILE = Profile(slice="cadeaux-flottes/1")
 PLUNDER_DECLARATIONS_PROFILE = Profile(slice="declarations-pilleurs/1")
+CARGO_OWNERSHIP_PROFILE = Profile(slice="cargaison-changement-proprietaire/1")
+
+
+def cargo_ownership_supported(profile: Profile) -> bool:
+    return profile == CARGO_OWNERSHIP_PROFILE
 
 
 def plunder_declarations_supported(profile: Profile) -> bool:
-    return profile == PLUNDER_DECLARATIONS_PROFILE
+    return profile == PLUNDER_DECLARATIONS_PROFILE or cargo_ownership_supported(profile)
 
 
 def fleet_gift_supported(profile: Profile) -> bool:
@@ -1444,16 +1449,19 @@ def _apply_world_plunder(initial_worlds, worlds, orders, players, events, outcom
     return plundered, points
 
 
-def _apply_piracy(worlds, fleets, players, events):
+def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False):
     captures = plan_piracy(worlds, fleets, players)
+    excess = {fleet_id: ownership_cargo_overflow(fleets[fleet_id], players[pirate].car)
+              for fleet_id, pirate in captures}
+    if not lose_excess and any(excess.values()):
+        raise UnsupportedScenario("cargaison_piratage_hors_tranche")
     for fleet_id, pirate in captures:
         fleet = fleets[fleet_id]
-        if fleet.cargo_mp > fleet.vc + fleet.vt * players[pirate].car:
-            raise UnsupportedScenario("cargaison_piratage_hors_tranche")
-    for fleet_id, pirate in captures:
-        fleet = fleets[fleet_id]
-        fleets[fleet_id] = replace(fleet, owner=pirate, peaceful=False)
+        lost = excess[fleet_id]
+        fleets[fleet_id] = replace(fleet, owner=pirate, peaceful=False, cargo_mp=fleet.cargo_mp - lost)
         events.append(Event("piratage", "piratage_flotte", fleet_id, pirate, fleet.owner))
+        if lost:
+            events.append(Event("piratage", "perte_mp_changement_proprietaire", fleet_id, pirate, amount=lost))
 
 
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
@@ -1813,13 +1821,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             )
         frame("16")
     if piracy_supported(state.profile):
-        _apply_piracy(worlds, fleets, players, events)
+        _apply_piracy(worlds, fleets, players, events, lose_excess=cargo_ownership_supported(state.profile))
         frame("piratage")
     if fleet_gift_supported(state.profile):
-        from .fleet_gifts import resolve_fleet_gifts_v1
+        from .fleet_gifts import resolve_fleet_gifts_v1, resolve_fleet_gifts_v2
 
-        gifts = resolve_fleet_gifts_v1(batch, tuple(fleets.values()), tuple(players.values()),
-                                     batch.name_binding.reports)
+        resolve_gifts = resolve_fleet_gifts_v2 if cargo_ownership_supported(state.profile) else resolve_fleet_gifts_v1
+        gifts = resolve_gifts(batch, tuple(fleets.values()), tuple(players.values()), batch.name_binding.reports)
         fleets.update((f.id, f) for f in gifts.fleets)
         events.extend(gifts.events)
         outcomes.extend(gifts.outcomes)

@@ -1,7 +1,8 @@
-"""Poids 17 de R02, primitive d'arbitrage non raccordée aux parties."""
+"""Poids 17 de R02, arbitre des cadeaux de flotte."""
 
 from dataclasses import dataclass, field, replace
 
+from ._logistics_turn import ownership_cargo_overflow
 from .coloniser import (
     Action, Event, Fleet, FrozenOrders, InvalidTurn, Outcome, Player, UnsupportedScenario,
     exclusive_conflicts, order_shape,
@@ -10,6 +11,7 @@ from .published_names import PublishedNames as PublishedNames, bind_published_na
 
 
 FLEET_GIFT_RULE = "cadeau-flotte-r02/1"
+FLEET_GIFT_WITH_OVERFLOW_RULE = "cadeau-flotte-r02/2"
 
 
 @dataclass(frozen=True)
@@ -22,14 +24,28 @@ class FleetGiftResolution:
     version: str = field(default=FLEET_GIFT_RULE, init=False)
 
 
+@dataclass(frozen=True)
+class FleetGiftResolutionWithOverflow(FleetGiftResolution):
+    version: str = field(default=FLEET_GIFT_WITH_OVERFLOW_RULE, init=False)
+
+
 def resolve_fleet_gifts_v1(batch: FrozenOrders, phase_fleets: tuple[Fleet, ...],
                            players: tuple[Player, ...],
                            prior_names: tuple[PublishedNames, ...]) -> FleetGiftResolution:
-    """Applique les cadeaux de flotte dans un lot complet, sans autre effet.
+    """Applique les cadeaux en refusant un dépassement du CAR du destinataire."""
+    return _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, lose_excess=False)
 
-    Flottes et joueurs ont déjà été contrôlés par l'arbitre. Les flottes sont
-    celles du début du poids 17, après les captures et sans cadeaux appliqués.
-    """
+
+def resolve_fleet_gifts_v2(batch: FrozenOrders, phase_fleets: tuple[Fleet, ...],
+                           players: tuple[Player, ...],
+                           prior_names: tuple[PublishedNames, ...]) -> FleetGiftResolution:
+    """Applique les cadeaux selon D19, avec perte immédiate de l'excédent."""
+    return _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, lose_excess=True)
+
+
+def _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, *, lose_excess):
+    # Les flottes et joueurs ont été contrôlés par l'arbitre. On lit l'état
+    # du début du poids 17, après capture et piratage, sans cadeaux préappliqués.
     if (not isinstance(batch, FrozenOrders) or type(batch.turn) is not int or batch.turn < 1
             or type(batch.orders) is not tuple or not all(map(order_shape, batch.orders))
             or len({order.id for order in batch.orders}) != len(batch.orders)):
@@ -56,11 +72,14 @@ def resolve_fleet_gifts_v1(batch: FrozenOrders, phase_fleets: tuple[Fleet, ...],
         elif fleet is None or fleet.owner != order.player:
             reason = "flotte_non_possedee"
         else:
-            capacity = fleet.vc + fleet.vt * participants[order.target].car
-            if fleet.cargo_mp > capacity:
+            lost = ownership_cargo_overflow(fleet, participants[order.target].car)
+            if lost and not lose_excess:
                 raise UnsupportedScenario("cargaison_cadeau_hors_tranche")
-            fleets[fleet.id] = replace(fleet, owner=order.target, peaceful=True)
+            fleets[fleet.id] = replace(fleet, owner=order.target, peaceful=True, cargo_mp=fleet.cargo_mp - lost)
             events.append(Event("17", "cadeau_flotte", fleet.id, order.player, order.target))
+            if lost:
+                events.append(Event("17", "perte_mp_changement_proprietaire", fleet.id, order.target, amount=lost))
             reason = None
         outcomes.append(Outcome(order.id, order.player, "17", reason is None, reason))
-    return FleetGiftResolution(tuple(fleets[key] for key in sorted(fleets)), tuple(outcomes), tuple(events))
+    result_type = FleetGiftResolutionWithOverflow if lose_excess else FleetGiftResolution
+    return result_type(tuple(fleets[key] for key in sorted(fleets)), tuple(outcomes), tuple(events))
