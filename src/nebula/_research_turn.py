@@ -32,15 +32,15 @@ def validate_research(player, *, with_combat=False, with_observation=False):
         _allocate(player, technology, 0)
 
 
-def advance_research(players, investments):
+def advance_research(players, investments, *, with_ali_intelligence=False):
     totals = Counter()
     for player, technology, amount in investments:
         totals[player, technology] += amount
     levels = {}
     for (ident, technology), amount in sorted(totals.items()):
         progress = _allocate(players[ident], technology, amount)
-        if technology is Technology.ALI and progress.level > 1:
-            # ALI n'a pas de plafond historique. Les droits d'ALI 2+ ne sont pas raccordés.
+        if technology is Technology.ALI and progress.level > 1 and not with_ali_intelligence:
+            # Les profils antérieurs ne publient pas les renseignements militaires.
             raise ResearchOutsideSlice("niveau_ali_hors_tranche")
         level, retained = _FIELDS[technology]
         current = levels.setdefault(ident, {})

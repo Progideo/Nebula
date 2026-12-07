@@ -244,10 +244,15 @@ NEUTRAL_PROTECTED_ENVELOPES_PROFILE = Profile(slice="enveloppes-protections-neut
 
 ARMED_NEUTRALS_PROFILE = Profile(slice="flottes-neutres-armees/1")
 MP_LOADING_RIGHTS_PROFILE = Profile(slice="droits-chargement-mp/1")
+ALI_INTELLIGENCE_PROFILE = Profile(slice="renseignements-ali/1")
+
+
+def ali_intelligence_supported(profile: Profile) -> bool:
+    return profile == ALI_INTELLIGENCE_PROFILE
 
 
 def mp_loading_rights_supported(profile: Profile) -> bool:
-    return profile == MP_LOADING_RIGHTS_PROFILE
+    return profile == MP_LOADING_RIGHTS_PROFILE or ali_intelligence_supported(profile)
 
 
 def armed_neutrals_supported(profile: Profile) -> bool:
@@ -931,7 +936,7 @@ def _check_snapshot(state):
                 and not (merchant_trade_supported(state.profile) and player.role == "marchand")
                 and not (piracy_supported(state.profile) and player.role == "pirate")):
             raise UnsupportedScenario("classe_hors_tranche")
-        if player.rad not in allowed_radar or player.ali not in (0, 1):
+        if player.rad not in allowed_radar or (not ali_intelligence_supported(state.profile) and player.ali not in (0, 1)):
             raise UnsupportedScenario("niveau_rad_ou_ali_hors_tranche")
         if not all(_natural(v) for v in (player.rad, player.ali, player.dep, player.car)):
             raise InvalidTurn("technologie_invalide")
@@ -1685,6 +1690,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 players.update(advance_research(
                     players, ((o.player, ALL_RESEARCH_ACTIONS[o.action], o.amount)
                               for o in orders if o.action in ALL_RESEARCH_ACTIONS),
+                    with_ali_intelligence=ali_intelligence_supported(state.profile),
                 ))
             except ResearchOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
