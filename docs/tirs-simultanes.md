@@ -11,3 +11,15 @@ La primitive `tirs-directs-convergents/1` reçoit un instantané privé de force
 | Cas discriminant non tranché | Deux tireurs n’ayant chacun qu’un VC à attaque 50 contre des VC à défense 100 donnent deux pertes si leur puissance est arrondie séparément, une si leurs puissances sont d’abord fusionnées. La primitive refuse le cas. Elle ne déduit ni crédit pour chaque tireur en cas de surnombre, ni ordre de retrait global pour une cargaison et des vaisseaux mixtes. |
 
 Les [oracles](../tests/test_fleet_volley.py) vérifient la permutation des tirs, les pertes communes plafonnées, l’absence de mutation et les refus. Cette primitive n’est pas raccordée à l’arbitrage des tours, aux rapports ou au web. Riposte conditionnelle, embuscade, fuite, protections au sol, points, disparition d’enveloppes, captures et rapprochement de flottes restent inchangés.
+
+## M08b — Chaînes et cycles dans la résolution
+
+Le profil `combat-chaines/1` reprend la tranche d'observation et active au poids 14 les chaînes et cycles de tirs de flottes. Les profils précédents, y compris le pilote v2, conservent leur garde sur les duels isolés. Le règlement 2002, § VII.1.1–3 p. 36–39 et § VIII.1 p. 46–47, sépare le relevé des dégâts potentiels, le déclenchement conditionnel et l'application des pertes. Le raccord utilise le calcul réglementaire du duel, une fois par tir actif, toujours avec les effectifs et la cargaison de début de poids.
+
+Au plus un tir peut atteindre une cible. Un conditionnel non déclenché ne compte pas parmi les tirs reçus. Les conditionnels activés ne propagent pas de nouveaux déclenchements et un ordre de tir reste exclusif avec les autres ordres de flotte concernés. Plusieurs tirs actifs sur la même cible refusent le lot, même lorsque le total est calculable isolément par M08a. L'attribution de dégâts, les arrondis de tirs concentrés et leur influence éventuelle sur les scores n'y sont pas intégrés.
+
+Dans le cycle testé, A, B et C débutent avec respectivement 10, 12 et 14 VC. Les coefficients d'attaque sont 50, 55 et 61. La défense vaut 100 pour A et B et 90 pour C. Les tirs A→B, B→C et C→A font perdre 5, 7 et 9 VC. Il en reste ainsi 1, 7 et 7 après le poids 14, quel que soit l'ordre de soumission. Le tir de B est calculé avec ses 12 VC du début du poids, pas avec les 7 survivants.
+
+Une cible qui se déplace, une flotte impliquée vide ou une flotte entièrement détruite restent hors tranche. La résolution ne décide donc ni du statut d'une enveloppe vidée ni d'une capture. Les protections planétaires, alliances et scores supplémentaires sont inchangés. Aucun ordre de tir nouveau n'est ouvert dans l'éditeur web. L'aperçu ne révèle ni pertes ni déclenchements, et le rapport publié garde la visibilité ALI et les comptes rendus propres de chaque joueur. Aucun format d'instantané ou de rapport n'est changé.
+
+Les [oracles M08b](../tests/test_combat_chains_turn.py) couvrent les chaînes, les cycles, les conditionnels, les refus, la non-régression de l'ancien profil, les rapports séparés et le rejeu après disparition de la base SQLite.
