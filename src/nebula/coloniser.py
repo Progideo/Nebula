@@ -12,6 +12,8 @@ class Action(str, Enum):
     BUILD_VC = "construire_vc"
     EMIGRATE = "emigrer_non_convertis"
     VP_TO_VI = "transferer_vp_vers_vi"
+    TRANSFER_VC = "transferer_vc_flotte"
+    TRANSFER_VT = "transferer_vt_flotte"
     MOVE = "deplacer"
     FIRE = "tir_direct"
     CONDITIONAL_FIRE = "tir_conditionnel"
@@ -33,6 +35,8 @@ CATALOGUE = MappingProxyType({
     Action.BUILD_VC: Rule("3", "M_m C x VC F_f"),
     Action.EMIGRATE: Rule("5", "M_m E x N M_n"),
     Action.VP_TO_VI: Rule("11", "M_m T x VP VI"),
+    Action.TRANSFER_VC: Rule("11", "F_f T x VC F_g"),
+    Action.TRANSFER_VT: Rule("11", "F_f T x VT F_g"),
     Action.MOVE: Rule("14", "F_f MM n", exclusive=True),
     Action.FIRE: Rule("14", "F_f * …", exclusive=True, supported=False),
     Action.CONDITIONAL_FIRE: Rule("14", "F_f ? …", exclusive=True, supported=False),
@@ -40,6 +44,9 @@ CATALOGUE = MappingProxyType({
     Action.DROP_BOMB: Rule("14", "F_f L BOMBE", exclusive=True, supported=False),
     Action.GIFT_FLEET: Rule("17", "F_f C : j", exclusive=True, supported=False),
 })
+
+
+FLEET_TRANSFER_TYPES = MappingProxyType({Action.TRANSFER_VC: "vc", Action.TRANSFER_VT: "vt"})
 
 
 @dataclass(frozen=True)
@@ -53,10 +60,15 @@ class Profile:
 
 CONSTRUCTION_PROFILE = Profile(slice="construction-vc/1")
 PROBE_PROFILE = Profile(slice="sondage-vc/1")
+TRANSFER_PROFILE = Profile(slice="transferts-flottes/1")
+
+
+def probe_supported(profile: Profile) -> bool:
+    return profile in (PROBE_PROFILE, TRANSFER_PROFILE)
 
 
 def construction_supported(profile: Profile) -> bool:
-    return profile in (CONSTRUCTION_PROFILE, PROBE_PROFILE)
+    return profile == CONSTRUCTION_PROFILE or probe_supported(profile)
 
 
 def profile_supported(profile: Profile) -> bool:
@@ -64,8 +76,10 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action in FLEET_TRANSFER_TYPES:
+        return profile == TRANSFER_PROFILE
     if action is Action.PROBE_VC:
-        return profile == PROBE_PROFILE
+        return probe_supported(profile)
     if action is Action.BUILD_VC:
         return construction_supported(profile)
     return profile_supported(profile) and CATALOGUE[action].supported
@@ -249,7 +263,7 @@ def order_shape(order: Order) -> bool:
         return False
     if not all(_label(s) for s in (order.id, order.player, order.subject)):
         return False
-    if order.action in (Action.BUILD_VC, Action.EMIGRATE, Action.VP_TO_VI):
+    if order.action in FLEET_TRANSFER_TYPES or order.action in (Action.BUILD_VC, Action.EMIGRATE, Action.VP_TO_VI):
         if not _natural(order.amount) or not order.amount:
             return False
         return order.target is None if order.action is Action.VP_TO_VI else _label(order.target)
@@ -306,7 +320,7 @@ def _check_snapshot(state):
         if player.car < 1 or type(player.score) is not int:
             raise InvalidTurn("joueur_invalide")
     for world in worlds.values():
-        black_hole = world.kind == "trou_noir" and state.profile == PROBE_PROFILE
+        black_hole = world.kind == "trou_noir" and probe_supported(state.profile)
         if world.kind != "ordinaire" and not black_hole:
             raise UnsupportedScenario("monde_special")
         if world.owner is not None and world.owner not in players:
@@ -399,6 +413,11 @@ def _check_orders(state, batch, players, worlds, fleets):
         elif o.action == Action.VP_TO_VI:
             if o.subject not in worlds:
                 raise InvalidTurn("monde_de_transfert_inconnu")
+        elif o.action in FLEET_TRANSFER_TYPES:
+            donor, receiver = fleets.get(o.subject), fleets.get(o.target)
+            if (donor is None or donor.owner != o.player or receiver is None or receiver.owner is None
+                    or donor.id == receiver.id or donor.world != receiver.world):
+                raise InvalidTurn("transfert_flottes_ou_orbite_invalide")
         else:
             fleet = fleets.get(o.subject)
             if fleet is None or fleet.owner != o.player:
@@ -422,6 +441,36 @@ def _check_orders(state, batch, players, worlds, fleets):
                       else "budget_de_production_insuffisant")
             raise InvalidTurn(reason)
     return orders, emigration
+
+
+def _fleet_transfers(orders, fleets, outcome, events) -> None:
+    withdrawals = defaultdict(Counter)
+    deliveries = defaultdict(Counter)
+    # Toutes les disponibilités sont lues avant tout apport de poids 11.
+    for order in orders:
+        ship = FLEET_TRANSFER_TYPES.get(order.action)
+        if ship is None:
+            continue
+        source = fleets[order.subject]
+        if getattr(source, ship) < order.amount:
+            outcome(order, f"{ship}_insuffisants")
+            continue
+        withdrawals[source.id][ship] += order.amount
+        deliveries[order.target][ship] += order.amount
+        outcome(order)
+        events.append(Event("11", f"transfert_{ship}", source.id, order.player, order.target, order.amount))
+
+    for ident, totals in sorted(withdrawals.items()):
+        fleet = fleets[ident]
+        vc, vt = fleet.vc - totals["vc"], fleet.vt - totals["vt"]
+        if min(vc, vt) < 0:
+            raise UnsupportedScenario("conflit_de_ressource_transfert_flotte")
+        if fleet.cargo_mp > vc + vt:
+            raise UnsupportedScenario("cargaison_transfert_hors_tranche")
+        fleets[ident] = replace(fleet, vc=vc, vt=vt)
+    for ident, totals in sorted(deliveries.items()):
+        fleet = fleets[ident]
+        fleets[ident] = replace(fleet, vc=fleet.vc + totals["vc"], vt=fleet.vt + totals["vt"])
 
 
 def _neutralize_empty_fleets(worlds, fleets, events) -> None:
@@ -453,7 +502,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                 reason is None, reason))
 
     # Poids 2 : le VC est consommé avant les constructions, sans mouvement.
-    if state.profile == PROBE_PROFILE:
+    if probe_supported(state.profile):
         for order in orders:
             if order.action is Action.PROBE_VC:
                 fleet = fleets[order.subject]
@@ -521,6 +570,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if amount > w.vp:
             raise UnsupportedScenario("conflit_de_ressource_transfert")
         worlds[ident] = replace(w, vp=w.vp - amount, vi=w.vi + amount)
+    if state.profile == TRANSFER_PROFILE:
+        _fleet_transfers(orders, fleets, outcome, events)
     frame("11")
 
     # Poids 14 : seul le contenu de la flotte à cette phase rend le saut possible.
