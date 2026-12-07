@@ -180,3 +180,37 @@ fige ce cas, contrôle les rapports de deux joueurs, la reprise sans
 recalcul, le passage au dernier tour puis l’archive. Aucun déploiement,
 ouverture de partie réelle, transfert d’objet ou nouvelle interface de
 trésors n'est couvert.
+
+
+## T09c.8 — Trésors d’un monde donné
+
+[R02](https://nebula.ludimail.net/regles/Regles_Nebula.pdf) § VII.3.6,
+p. 44, inclut explicitement les trésors présents à la surface dans le
+cadeau. Les §§ III.6, p. 11, et VIII.1, pp. 47–48, ancrent respectivement
+la détention par le propriétaire du support et le décompte après le don.
+
+Le profil terminal optionnel `tresors-cadeau-monde/1` hérite de
+`tresors-capture-monde/1` et autorise la bascule d’un monde porteur
+lors d’un don `M_m C : j` réussi au poids 17. Il réutilise l’ordre
+structuré `offrir_monde` et ses contraintes, dont le nom du destinataire
+dans le rapport gelé et la possession à l’entrée du poids 17.
+[D21](decisions.md#nbl-d21--un-cadeau-de-monde-par-tour-acceptée-le-7-décembre-2026)
+continue d’empêcher une chaîne de deux dons du même monde dans un tour.
+Une capture militaire puis un seul don du monde reste possible,
+y compris un don vers son propriétaire initial.
+
+| Cas | Résultat attendu |
+| --- | --- |
+| A possède P, B capture P puis l’offre à C au poids 17. | C est le seul détenteur des trésors de P au décompte. Les pièces restent sur P, sans modification du catalogue. |
+| P abrite une flotte de B portant un trésor et ayant le même identifiant P que le monde. | Le don du monde ne donne pas la flotte ni ses pièces. B conserve ses 40 points de diamant à bord. |
+| C reçoit les cinq statues et le petit diamant de P au dernier tour. | Dans la recette, l’Empereur C reçoit 5 points pour la statue royale, 10 pour le petit diamant et 500 de bonus final d’adjectif. L’Antiquaire B, détenteur intermédiaire, n’obtient aucun point de famille pour ce monde. |
+| Publication, archives et rejeu | Avant publication, aucun résultat terminal n’est visible. Après réouverture et publication, seuls les résultats propres sont visibles, sans ordre adverse ni identité de trésor. Le dossier privé permet le rejeu sans SQLite. |
+
+Les règles de production du don ne changent pas. Les flottes porteuses
+et les objets restent immobiles dans ce profil. Le don d’une flotte
+porteuse, l’émigration et la neutralisation d’un monde porteur restent
+hors tranche. Le profil `tresors-capture-monde/1` conserve son refus
+d’un don qui changerait le détenteur d’un monde porteur après capture.
+Voir [la recette durable](../tests/test_world_gift_treasures_pilot.py)
+et [les gardes du poids 17](../tests/test_treasure_world_gift_guards.py).
+Aucun nouveau formulaire, déploiement ni ouverture de partie réelle.
