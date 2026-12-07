@@ -162,3 +162,44 @@ parité des anciennes notations à l'écran restent hors tranche.
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_world_plunder_turn.py -v
 ```
+
+## Pillage du Pirate sur un monde possédé
+
+Le profil optatif `pillage-du-pirate/1` prolonge
+[`piratage-automatique/1`](piratage-automatique.md) sans changer ce dernier.
+Il raccorde le premier cas de R02 § VI.2.1 p. 28 : le Pirate peut donner
+`M_m P` pour un monde ordinaire qui lui appartient au poids 16, dont un
+monde capturé ce tour avant le pillage. Il n'a pas besoin d'une flotte
+sur place. Le même ordre échoue si le monde a été perdu entre-temps
+ou si son délai d'ouverture est supérieur à 1. Aucun ordre ni effet
+de `PI/NPI` n'est activé et le cas de deux pilleurs autorisés reste ouvert.
+
+Le barème est **80, 50, 40, 30, puis 20 points** par pillage réussi. Il
+utilise le rang du **monde**, y compris si le premier pillage a été fait
+par un autre joueur ou par une autre classe. R02 § V.2 p. 23 décrit
+`Pi=1` comme le premier pillage, avant de distinguer récompense et
+malus selon la classe. L'annexe p. 52 rattache `Pi` au monde sans nommer
+l'auteur. Le cas de R02 § VI.2.1 p. 28 associe 80 points à la première
+fois du monde et laisse 20 habitants sur 30. Il sert aussi d'oracle
+pour ne pas soustraire le malus de destruction aux disparitions
+du pillage. Les autres classes restent à −40 points (R02 p. 23).
+L'ancienne proposition H99 de points proportionnels aux ressources
+et de perte de MP n'est pas retenue dans le profil R02.
+
+D16 et D17 restent inchangées. Le stock de MP ne diminue pas, la
+croissance est suspendue ce tour-là et l'extraction s'arrête quatre tours.
+Le compteur de possession et ses paliers restent distincts du rang de
+pillage. Par exemple, après un premier pillage par un Antiquaire (−40),
+un Pirate qui récupère le monde doit attendre la fin du délai, puis peut
+le piller comme deuxième pillage (50 points). Le piratage de flottes
+intervient ensuite et son score reste distinct.
+
+Le [formulaire](formulaire-pillage.md) présente le barème par rang sans
+calculer d'effet chiffré sur un monde. Le motif de score est réservé
+au Pirate dans son rapport publié. Les autres rapports ne montrent
+que le monde tel qu'il est observable, sans dévoiler l'ordre ni le
+score d'un autre joueur. Aucun format de point de reprise n'est changé.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p 'test_*plunder*.py' -v
+```

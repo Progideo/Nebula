@@ -25,7 +25,7 @@ from .mining import settle_ordinary_mine
 from .ordinary_capture import CaptureOutsideSlice, WorldCaptureReason
 from .population import MAX_ARRIVAL_EXCESS, opening_losses, plan_capacity
 from .research import ResearchOutsideSlice, Technology
-from .world_phase import WorldAtWeight16, ordinary_plunder_loss, valid_world_name
+from .world_phase import WorldAtWeight16, ordinary_plunder_loss, pirate_plunder_points, valid_world_name
 
 
 class Action(str, Enum):
@@ -217,10 +217,15 @@ MERCHANT_FLEET_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt-fl
 MERCHANT_WORLD_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt-mondes/1")
 WORLD_PLUNDER_PROFILE = Profile(slice="pillage-ordinaire/1")
 PIRACY_PROFILE = Profile(slice="piratage-automatique/1")
+PIRATE_PLUNDER_PROFILE = Profile(slice="pillage-du-pirate/1")
+
+
+def pirate_plunder_supported(profile: Profile) -> bool:
+    return profile == PIRATE_PLUNDER_PROFILE
 
 
 def piracy_supported(profile: Profile) -> bool:
-    return profile == PIRACY_PROFILE
+    return profile == PIRACY_PROFILE or pirate_plunder_supported(profile)
 
 
 def world_plunder_supported(profile: Profile) -> bool:
@@ -936,7 +941,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             if o.subject not in worlds:
                 raise InvalidTurn("monde_a_nommer_indisponible")
         elif o.action is Action.PLUNDER_WORLD:
-            if players[o.player].role == "pirate":
+            if players[o.player].role == "pirate" and not pirate_plunder_supported(state.profile):
                 raise UnsupportedScenario("pillage_du_pirate_hors_tranche")
             if o.subject not in worlds or worlds[o.subject].kind != "ordinaire":
                 raise InvalidTurn("monde_a_piller_indisponible")
@@ -1302,9 +1307,9 @@ def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome):
             events.append(Event("16", "nommage_monde", world.id, order.player))
 
 
-def _apply_world_plunder(worlds, orders, events, outcome):
+def _apply_world_plunder(worlds, orders, players, events, outcome):
     plundered = set()
-    penalties = Counter()
+    points = Counter()
     for order in orders:
         if order.action is not Action.PLUNDER_WORLD:
             continue
@@ -1314,12 +1319,13 @@ def _apply_world_plunder(worlds, orders, events, outcome):
         if world.owner != order.player:
             outcome(order, "pillage_monde_non_possede")
             continue
-        if not facts.may_plunder(order.player, is_pirate=False):
+        is_pirate = players[order.player].role == "pirate"
+        if not facts.may_plunder(order.player, is_pirate=is_pirate):
             outcome(order, "pillage_monde_en_recuperation")
             continue
         lost = ordinary_plunder_loss(world.population)
-        changes = dict(population=world.population - lost, plunder_countdown=4,
-                       plunder_count=getattr(world, "plunder_count", 0) + 1)
+        count = getattr(world, "plunder_count", 0) + 1
+        changes = dict(population=world.population - lost, plunder_countdown=4, plunder_count=count)
         if isinstance(world, PlunderedWorld):
             worlds[world.id] = replace(world, **changes)
         else:
@@ -1331,10 +1337,10 @@ def _apply_world_plunder(worlds, orders, events, outcome):
             data = {field.name: getattr(world, field.name) for field in fields(source_type)}
             worlds[world.id] = updated_type(**{**data, **changes})
         plundered.add(world.id)
-        penalties[order.player] -= 40  # R02 V.2, seules les classes non pirates sont présentes.
+        points[order.player] += pirate_plunder_points(count) if is_pirate else -40
         outcome(order)
         events.append(Event("16", "pillage_monde", world.id, order.player, amount=lost))
-    return plundered, penalties
+    return plundered, points
 
 
 def _apply_piracy(worlds, fleets, players, events):
@@ -1694,11 +1700,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _neutralize_empty_fleets(worlds, fleets, events)
     frame("capture")
     guard_blockade()
-    plundered, plunder_penalties = frozenset(), Counter()
+    plundered, plunder_points = frozenset(), Counter()
     if world_naming_supported(state.profile):
         _apply_world_names(state.worlds, worlds, batch.orders, events, outcome)
         if world_plunder_supported(state.profile):
-            plundered, plunder_penalties = _apply_world_plunder(worlds, orders, events, outcome)
+            plundered, plunder_points = _apply_world_plunder(worlds, orders, players, events, outcome)
         frame("16")
     if piracy_supported(state.profile):
         _apply_piracy(worlds, fleets, players, events)
@@ -1784,8 +1790,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             motives = (("livraisons_mp", merchant_awards[p.id]),)
         elif p.role == "pirate":
             motives = (("flottes_possedees", 5 * sum(f.owner == p.id for f in fleets.values())),)
-        if plunder_penalties[p.id]:
-            motives += (("pillages", plunder_penalties[p.id]),)
+        if plunder_points[p.id]:
+            motives += (("pillages", plunder_points[p.id]),)
         scores.append(Score(p.id, p.score + sum(points for _, points in motives), motives))
     return Resolution(state.game, state.turn, state.revision, state.profile,
                       tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
