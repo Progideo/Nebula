@@ -25,6 +25,7 @@ Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
 - [Recette fictive intégrale](docs/recette-pilote-integrale.md) et [dossier interne de rejeu](docs/dossier-rejeu.md)
 - [Conditions d’achèvement](docs/plan-achevement.md)
 - [Couverture des phases du classique 2002](docs/couverture-classique.md)
+- [Piratage automatique D18](docs/piratage-automatique.md)
 - [Journal de reprise](docs/journal-reprise.md)
 - [nebula-regles](.agents/skills/nebula-regles/SKILL.md) — spécifier une mécanique
   à partir de la référence approuvée.

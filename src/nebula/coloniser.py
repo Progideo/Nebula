@@ -10,6 +10,7 @@ from ._ambush_turn import AmbushOutsideSlice, plan_fleet_ambushes
 from ._black_hole_turn import BlackHolePassage, plan_black_hole_passage
 from ._blockade_turn import BlockadeWindow
 from ._capture_turn import guard_industrial_blockade, plan_ordinary_capture, posture_conflicts
+from ._piracy_turn import plan_piracy
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
 from ._industry_turn import INDUSTRY_ROLES, industry_cost
 from ._merchant_turn import TradeOutsideSlice, trade_points
@@ -215,10 +216,15 @@ PROBE_CAPTURE_PILOT_PROFILE = Profile(slice="pilote-ordinaire/7")
 MERCHANT_FLEET_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt-flottes/1")
 MERCHANT_WORLD_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt-mondes/1")
 WORLD_PLUNDER_PROFILE = Profile(slice="pillage-ordinaire/1")
+PIRACY_PROFILE = Profile(slice="piratage-automatique/1")
+
+
+def piracy_supported(profile: Profile) -> bool:
+    return profile == PIRACY_PROFILE
 
 
 def world_plunder_supported(profile: Profile) -> bool:
-    return profile == WORLD_PLUNDER_PROFILE
+    return profile == WORLD_PLUNDER_PROFILE or piracy_supported(profile)
 
 
 def merchant_world_conversion_supported(profile: Profile) -> bool:
@@ -786,7 +792,9 @@ def _check_snapshot(state):
         raise InvalidTurn("instantane_vide")
     allowed_radar = (0, 1, 2, 3) if radar_supported(state.profile) else (1,)
     for player in players.values():
-        if player.role not in INDUSTRY_ROLES and not (merchant_trade_supported(state.profile) and player.role == "marchand"):
+        if (player.role not in INDUSTRY_ROLES
+                and not (merchant_trade_supported(state.profile) and player.role == "marchand")
+                and not (piracy_supported(state.profile) and player.role == "pirate")):
             raise UnsupportedScenario("classe_hors_tranche")
         if player.rad not in allowed_radar or player.ali not in (0, 1):
             raise UnsupportedScenario("niveau_rad_ou_ali_hors_tranche")
@@ -928,6 +936,8 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             if o.subject not in worlds:
                 raise InvalidTurn("monde_a_nommer_indisponible")
         elif o.action is Action.PLUNDER_WORLD:
+            if players[o.player].role == "pirate":
+                raise UnsupportedScenario("pillage_du_pirate_hors_tranche")
             if o.subject not in worlds or worlds[o.subject].kind != "ordinaire":
                 raise InvalidTurn("monde_a_piller_indisponible")
         elif o.action is Action.PROBE_VC:
@@ -1327,6 +1337,18 @@ def _apply_world_plunder(worlds, orders, events, outcome):
     return plundered, penalties
 
 
+def _apply_piracy(worlds, fleets, players, events):
+    captures = plan_piracy(worlds, fleets, players)
+    for fleet_id, pirate in captures:
+        fleet = fleets[fleet_id]
+        if fleet.cargo_mp > fleet.vc + fleet.vt * players[pirate].car:
+            raise UnsupportedScenario("cargaison_piratage_hors_tranche")
+    for fleet_id, pirate in captures:
+        fleet = fleets[fleet_id]
+        fleets[fleet_id] = replace(fleet, owner=pirate, peaceful=False)
+        events.append(Event("piratage", "piratage_flotte", fleet_id, pirate, fleet.owner))
+
+
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
     """Résout uniquement le profil pilote. Aucun résultat partiel en cas de refus."""
     players, worlds, fleets = _check_snapshot(state)
@@ -1678,6 +1700,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if world_plunder_supported(state.profile):
             plundered, plunder_penalties = _apply_world_plunder(worlds, orders, events, outcome)
         frame("16")
+    if piracy_supported(state.profile):
+        _apply_piracy(worlds, fleets, players, events)
+        frame("piratage")
 
     # R02 III.1.5–6 et VIII.1 : compteurs, croissance, extraction, activité.
     for w in worlds.values():
@@ -1757,6 +1782,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             )
         elif merchant_awards[p.id]:
             motives = (("livraisons_mp", merchant_awards[p.id]),)
+        elif p.role == "pirate":
+            motives = (("flottes_possedees", 5 * sum(f.owner == p.id for f in fleets.values())),)
         if plunder_penalties[p.id]:
             motives += (("pillages", plunder_penalties[p.id]),)
         scores.append(Score(p.id, p.score + sum(points for _, points in motives), motives))

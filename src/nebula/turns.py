@@ -9,9 +9,10 @@ from threading import Lock
 from typing import Callable, Mapping, Optional
 
 from .coloniser import (
-    DrawSource, EngineOrder, FrozenOrders, Order, Profile, RouteOrder, Snapshot, WorldNameOrder, transfer_supported,
+    Action, DrawSource, EngineOrder, FrozenOrders, Order, Profile, RouteOrder, Snapshot, WorldNameOrder,
+    piracy_supported, transfer_supported,
 )
-from .knowledge import Knowledge, Review, validate
+from .knowledge import Diagnostic, Knowledge, Review, validate
 from .publication import GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport
 from .refereeing import RefereeTurn, project_referee_turn
 
@@ -263,6 +264,12 @@ class GameTurns:
                                   foreign_fleets=published.foreign_fleets)
             else:
                 review = validate(published.knowledge, turn.initial.profile, orders)
+            if (review.accepted and piracy_supported(turn.initial.profile)
+                    and any(p.id == player and p.role == "pirate" for p in turn.initial.players)):
+                unsupported = tuple(sorted(o.id for o in orders if o.action is Action.PLUNDER_WORLD))
+                if unsupported:
+                    review = Review((*review.diagnostics,
+                                     Diagnostic("erreur", "pillage_du_pirate_hors_tranche", unsupported)))
             previous = turn.submissions.get(player)
             revision = 1 if previous is None else previous.receipt.revision + 1
             registered_at = self._observe_time(turn)
