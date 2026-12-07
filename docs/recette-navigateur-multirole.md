@@ -59,15 +59,45 @@ rôles, les transitions et les refus sans ouvrir de socket. La
 incidents de publication. Les tests sans navigateur ne suffisent pas à
 constater la lisibilité ni la navigation au clavier.
 
+## Recette navigateur des trésors
+
+Le scénario utilise le profil `tresors-web/1` et deux sessions
+isolées de Chromium sur une partie fictive. Le donneur B est Antiquaire.
+Il détient douze trésors au sol sur N et un diamant dans chacune
+de ses deux flottes.
+Le destinataire A est Empereur et sa flotte est à la même orbite.
+Le scénario [du dépôt web](../tests/test_treasure_web_pilot.py)
+contrôle aussi les soumissions refusées et les données masquées.
+
+| Étape | Vérification dans Chromium |
+| --- | --- |
+| Rapport du donneur, fiche de N | Sur écran étroit, les douze trésors au sol et le diamant embarqué sont tous consultables. Les liens ouvrent la pièce choisie. La fiche et la liste locale n’affichent pas le bouton d’envoi. |
+| Vue intégrale des ordres | Un chargement sur la flotte de A et un autre ordre apparaissent dans deux groupes. Les formulaires précèdent la liste. Le bouton suit la liste et le reçu n’existe qu’après confirmation. |
+| Résolution privée puis publication | Les vues du tour précédent restent seules accessibles jusqu’à la publication. Ensuite A voit la statue à bord. B ne possède plus que onze pièces au sol sur N et ne voit plus de musée. Les deux flottes de B sont désormais à N et gardent des inventaires distincts. Le rapport antérieur de B conserve la statue et le musée, en lecture seule. |
+
+Pour refaire les vérifications à la main depuis la racine :
+
+```sh
+PYTHONPATH=src:tests python3 -u tests/browser/treasure_fixture.py
+```
+
+Ouvrir les deux adresses affichées. Dans la fiche de N pour B,
+choisir la statue au sol, puis la flotte de A. Le terminal
+accepte `resoudre`, `publier` et `quitter`. Il ne constitue pas
+une route web et ne prend aucune base ni aucun compte réels.
+Le test automatique bloque les requêtes de page vers les autres
+origines. Les ports locaux ne constituent pas une authentification.
+
 ## Vérification automatique dans Chromium
 
 Le job **Recette navigateur · Chromium** du [workflow de tests](../.github/workflows/tests.yml)
-exécute le [parcours Playwright](../tests/browser/recette_multirole.test.cjs) à
-chaque pull request et sur `main`. Il ouvre quatre contextes isolés par
-scénario dans Chromium sans interface graphique. Il réutilise le lanceur ci-dessus
+exécute le [parcours multirôle](../tests/browser/recette_multirole.test.cjs)
+et le [parcours des trésors](../tests/browser/recette_tresors.test.cjs)
+à chaque pull request et sur `main`. Il ouvre des contextes isolés dans
+Chromium sans interface graphique. Il utilise les lanceurs ci-dessus
 et envoie ses commandes opérateur sur l’entrée standard, sans ajouter de
-route HTTP ni de notification. Le lanceur refuse les en-têtes de
-redirection qui ne désignent pas un chemin valide à la même origine. Le
+route HTTP ni de notification. Le lanceur multirôle refuse les en-têtes
+de redirection qui ne désignent pas un chemin valide à la même origine. Le
 routage Playwright intercepte le premier saut d'une requête de page hors
 origine. Une écoute indépendante des requêtes consigne aussi les sauts
 ultérieurs et fait échouer le test si une URL extérieure à l’origine du
@@ -98,6 +128,7 @@ prefix=$(mktemp -d)
 npm install --prefix "$prefix" --no-save --no-package-lock --ignore-scripts playwright-core@1.65.2
 "$prefix/node_modules/.bin/playwright-core" install --only-shell chromium
 NODE_PATH="$prefix/node_modules" node --test tests/browser/recette_multirole.test.cjs
+NODE_PATH="$prefix/node_modules" node --test tests/browser/recette_tresors.test.cjs
 ```
 
 Sous Linux, ajouter `--with-deps` à l’installation de Chromium comme dans le
