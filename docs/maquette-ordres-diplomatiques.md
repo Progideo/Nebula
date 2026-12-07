@@ -3,7 +3,7 @@
 Proposition à valider. Cette planche complète l’écran **Ordres** et
 ne modifie pas la messagerie. Rien n’est exécuté depuis la maquette.
 
-![Déclaration sans monde et cadeau rattaché au monde N](maquettes-nebutil/09-ordres-diplomatiques.svg)
+![Page Ordres après les ajouts, avec la liste du tour, l’aperçu et le bouton d’envoi sous la liste](maquettes-nebutil/09-ordres-diplomatiques.svg)
 
 ## Où trouve-t-on chaque action ?
 
@@ -13,15 +13,31 @@ ne modifie pas la messagerie. Rien n’est exécuté depuis la maquette.
 | Fiche d’un monde ou d’une flotte, puis **Ordres** | Préparer un cadeau de monde ou de flotte selon le profil. L’aperçu rappelle les conditions de possession au poids 17. Une flotte offerte passe en paix et ne peut pas aussi se déplacer ou tirer. | Sous le monde ou l’orbite de départ, sans doubler l’ordre sous sa destination. |
 | **Diplomatie** | Lire et envoyer les messages aux joueurs ayant une rencontre mutuelle publiée. Une déclaration ou un don ne part jamais de l’éditeur de messages. | Aucun ordre n’est créé par un message. |
 
+## Ajouter, vérifier, envoyer
+
+**Ajouter au brouillon** fait apparaître l’ordre immédiatement dans
+**Mes ordres du tour**, sur la même page et dans le bon groupe. La liste
+contient tous les ordres du brouillon, y compris ceux déjà préparés. Elle
+reste visible sans ouvrir l’aperçu.
+
+**Aperçu** ouvre un panneau sur la page **Ordres**, sans changer d’écran.
+Il indique les problèmes détectables et les conditions à connaître,
+d’après les ordres et les renseignements du joueur. Il est facultatif
+et une modification du brouillon rend l’aperçu précédent périmé.
+
+**Envoyer mes ordres** est placé sous la liste complète. Il envoie tous
+les ordres du tour en une fois, déclarations et cadeaux compris. Seul
+un envoi accepté donne un reçu.
+
 Sur petit écran, les formulaires se placent sous la section qui les ouvre,
-sans dialogue flottant. **Ajouter au brouillon** ajoute l’action aux autres
-ordres du tour. **Aperçu** permet de les relire et de voir les problèmes
-déjà détectables. **Envoyer mes ordres** envoie tous les ordres du tour en
-une fois, déclarations et cadeaux compris. Modifier le brouillon rend
-l’aperçu précédent périmé. Seul un envoi accepté donne un reçu.
+sans dialogue flottant. L’aperçu s’affiche sous la liste, avant l’envoi.
 
 ## États à recetter après validation
 
+- Avec un ordre déjà présent, ajouter une déclaration et un cadeau.
+  Les trois ordres sont visibles immédiatement dans la même liste, sans
+  recharger la page ni ouvrir l’aperçu. Ouvrir et fermer l’aperçu ne change
+  ni la liste ni l’emplacement de l’envoi après le dernier ordre.
 - Un seul nom connu est suffisant pour préparer un ordre autorisé. Un nom
   officiellement connu n’apparaît pas comme correspondant sans rencontre
   mutuelle publiée. Sans aucun nom, présenter « Aucun destinataire connu
