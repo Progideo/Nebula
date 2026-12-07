@@ -1,7 +1,8 @@
-"""Tirs de flottes au poids 14, sans règle de capture ni de fuite."""
+"""Tirs de flottes au poids 14, avec fuite limitée selon le profil."""
 
+from collections import Counter
 from dataclasses import dataclass, replace
-from typing import Optional, TYPE_CHECKING
+from typing import AbstractSet, Optional, TYPE_CHECKING
 
 from .duel import Attempt, Damage, Fire, NavalForce, resolve_exchange, triggered_counterfires
 
@@ -40,6 +41,7 @@ class Shot:
 def resolve_combat_shots(
     orders: tuple["Order", ...], fleets: dict[str, "Fleet"],
     players: dict[str, "CombatPlayer"], movers: set[str], *, chains: bool = False,
+    direct_flees: AbstractSet[str] = frozenset(),
 ) -> tuple[Shot, ...]:
     """Calcule les dommages sur l'état qui précède tous les tirs du poids 14."""
     attempts = []
@@ -61,8 +63,14 @@ def resolve_combat_shots(
         pairs = {tuple(sorted(direction)) for direction in active}
         if len({ident for pair in pairs for ident in pair}) != 2 * len(pairs):
             raise CombatOutsideSlice("combat_multilateral_hors_tranche")
-    if any(target in movers for _, target in active):
+    fleeing = {target for _, target in active} & movers
+    if fleeing - direct_flees:
         raise CombatOutsideSlice("fuite_combat_hors_tranche")
+    if fleeing:
+        involved = Counter(fleet for pair in active for fleet in pair)
+        if any(target in fleeing and (involved[shooter] != 1 or involved[target] != 1)
+               for shooter, target in active):
+            raise CombatOutsideSlice("fuite_combat_non_isole_hors_tranche")
 
     damage = {}
     remaining = {}
@@ -71,9 +79,11 @@ def resolve_combat_shots(
     for shooter, target in sorted(active):
         first, second = fleets[shooter], fleets[target]
         shot = resolve_exchange(_force(first, players[first.owner]), _force(second, players[second.owner]),
-                                a_fires=True, b_fires=False)
+                                a_fires=True, b_fires=False, b_flees=target in fleeing)
         if not (shot.b.vc + shot.b.vt):
-            raise CombatOutsideSlice("combat_flotte_detruite_hors_tranche")
+            reason = ("fuite_flotte_detruite_hors_tranche" if target in fleeing
+                      else "combat_flotte_detruite_hors_tranche")
+            raise CombatOutsideSlice(reason)
         remaining[target] = replace(second, vc=shot.b.vc, vt=shot.b.vt, cargo_mp=shot.b.cargo)
         damage[shooter, target] = shot.at_b
     fleets.update(remaining)
