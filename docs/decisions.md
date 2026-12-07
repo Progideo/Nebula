@@ -273,6 +273,20 @@ phase, sans déterminer une chaîne de plusieurs dons du même monde.
 [T10f](cadeaux-mondes.md) applique D21 sans déduire davantage de droits
 de la cession.
 
+## NBL-D22 — Cumul des bonus de collection recherchée (acceptée le 7 décembre 2026)
+
+Au décompte final, une collection complète selon le nom recherché et une
+collection complète selon l’adjectif recherché donnent chacune leur bonus.
+Ainsi, si les deux sont complètes, l’Antiquaire reçoit 3 000 points
+et chacune des autres classes en reçoit 1 000. Avec une seule collection
+complète, le bonus reste de 1 500 ou 500 points selon la classe.
+
+R02 § III.6, p. 12–13, distingue les deux catégories et fixe le barème
+unitaire dans le tableau retenu par A11, sans préciser leur cumul.
+D22 fixe le cumul comme convention de Nebula. Il ne tranche pas le
+nombre de musées sur un monde ni ne modifie leurs points.
+Voir [les barèmes et leurs tests](scores-tresors.md).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
