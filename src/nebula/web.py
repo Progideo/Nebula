@@ -17,7 +17,7 @@ from ._preparation_web import preparation_page
 from ._referee_web import RefereeSource, referee_page
 from ._report_html import STYLE, render_page, shell
 from .coloniser import Profile, duel_supported
-from .diplomacy import Conversations, DiplomacySource
+from .diplomacy import ConversationStorageError, Conversations, DiplomacySource
 from .drafts import DraftRevisionConflict, DraftStore, DraftUnavailable
 from .enrollment import EnrollmentStorageError
 from .knowledge import Knowledge
@@ -104,7 +104,8 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                clock: Optional[Callable[[], datetime]] = None, enable_refereeing: bool = False,
                enable_diplomacy: bool = False, enable_archive: bool = False,
                enrollment: Optional[EnrollmentSource] = None,
-               preparation: Optional[DurablePreparation] = None):
+               preparation: Optional[DurablePreparation] = None,
+               conversation_store: Optional[Conversations] = None):
     """Attend REMOTE_USER du transport de confiance, sans authentifier en HTTP."""
 
     store = DraftStore() if drafts is None else drafts
@@ -130,7 +131,11 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
     if enable_diplomacy and not callable(getattr(source, "authorize_exchange", None)):
         raise TypeError("service_diplomatique_requis")
     diplomacy = cast(DiplomacySource, source) if enable_diplomacy else None
-    conversations = Conversations(diplomacy, web_clock) if diplomacy is not None else None
+    if conversation_store is not None and (diplomacy is None or not isinstance(conversation_store, Conversations)
+                                           or not conversation_store.uses_source(diplomacy)):
+        raise TypeError("source_de_conversations_incompatible")
+    conversations = (conversation_store if conversation_store is not None else
+                     Conversations(diplomacy, web_clock) if diplomacy is not None else None)
     diplomacy_secret = token_bytes(32) if enable_diplomacy else b""
     own_archive = getattr(source, "own_archive", None)
     if enable_archive and not callable(own_archive):
@@ -214,6 +219,8 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                                                         account, diplomacy_route, diplomacy_secret)
             except (PlayerAccessDenied, ValueError):
                 return _response(start_response, "404 Not Found", _DIPLOMACY_UNAVAILABLE, method=method)
+            except ConversationStorageError:
+                return _response(start_response, "503 Service Unavailable", _DIPLOMACY_UNAVAILABLE, method=method)
             return _response(start_response, status, page, method=method, forms=True, location=location)
 
         if is_referee:
