@@ -141,6 +141,10 @@ _MOTIVES = {
     "flottes_possedees": "Flottes possédées",
     "tresors_ordinaires": "Trésors ordinaires",
     "tresors_speciaux": "Trésors spéciaux",
+    "tresors_musees": "Musées",
+    "bonus_final_musees": "Bonus final des musées",
+    "bonus_final_tomes": "Bonus final des tomes",
+    "bonus_final_collections": "Bonus final des collections",
 }
 
 
