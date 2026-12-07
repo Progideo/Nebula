@@ -33,3 +33,15 @@ aucune clôture. Après H, un accord obligatoire n'est pas contourné,
 qu'il revienne à l'arbitre ou à l'administrateur en garde ONR. Une
 projection en panne laisse l'ancien rapport visible. Après réouverture,
 la reprise publie le résultat sans refaire le calcul.
+## Cycle interne du tour ouvert
+
+`run_open_cycle(game, ledger)` choisit le tour déjà ouvert et, s'il est à
+échéance, avance avec la graine générée en interne. Il attend les accords
+requis sans les fabriquer. En l'absence de tour ouvert, il peut encore
+rattraper les avis d'une publication antérieure. La base des avis ne crée
+que les clés manquantes. Une panne entre commit de publication et écriture
+du registre n'impose donc ni recalcul, ni republication, ni renvoi d'avis.
+
+Cette fonction interne n'ouvre pas le tour suivant, n'installe aucun
+planificateur et n'appelle aucun transport de notification. Elle ne peut
+pas préparer d'avis pour un résultat privé non publié.

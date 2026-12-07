@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from sqlite3 import OperationalError
 from tempfile import TemporaryDirectory
 from threading import Barrier
 from unittest import TestCase
@@ -9,7 +10,8 @@ from unittest.mock import patch
 
 from nebula.durable import DurableGame, DurabilityError
 from nebula.publication import PlayerAccessDenied, PublishedReport
-from nebula.runner import Progress, run_due
+from nebula.notices import NoticeKey, NoticeLedger, NoticeState
+from nebula.runner import GameCycle, Progress, run_due, run_open_cycle
 from nebula.turns import Mode, TurnFlowError
 from test_coloniser_n import VIEW_A, VIEW_B
 from test_durable import PLAN
@@ -170,3 +172,35 @@ class Cycle(TestCase):
                     game.ensure_random_plan(TURN)
                     self.assertEqual(game._read()[1][TURN].reference, batch.reference)
                     random.assert_called_once_with(32)
+
+    def test_cycle_tour_ouvert_attend_puis_prepare_les_avis(self):
+        game = self.create(Mode.AUTOMATED_ONR)
+        path = self.db.with_name("avis.sqlite")
+        key_a = NoticeKey(STATE.game, TURN, "A", "rapport_publie")
+        with NoticeLedger(path) as ledger, patch("nebula.durable.token_hex", return_value="71" * 32) as gen:
+            self.assertEqual(run_open_cycle(game, ledger), GameCycle(TURN, Progress.WAIT_DEADLINE, 0))
+            self.now = H
+            self.assertEqual(run_open_cycle(game, ledger), GameCycle(TURN, Progress.WAIT_APPROVAL, 0))
+            self.assertIsNone(ledger.state(key_a))
+            gen.assert_not_called()
+            batch = game.close(TURN)
+            game.authorize(ADMIN, batch.reference, "Vérification d’absence fictive")
+            self.assertEqual(run_open_cycle(game, ledger), GameCycle(TURN, Progress.PUBLISHED, 3))
+            self.assertEqual(run_open_cycle(game, ledger), GameCycle(None, None, 0))
+            self.assertEqual(ledger.state(key_a), NoticeState.PENDING)
+            gen.assert_called_once_with(32)
+
+    def test_cycle_rattrape_avis_apres_commit_sans_tour_ouvert(self):
+        game = self.create(Mode.AUTOMATED)
+        self.now = H
+        path = self.db.with_name("avis.sqlite")
+        with NoticeLedger(path) as ledger, patch.object(ledger, "enqueue", side_effect=OperationalError("avis")):
+            with self.assertRaisesRegex(OperationalError, "avis"):
+                run_open_cycle(game, ledger)
+        with DurableGame.reopen(self.db, clock=lambda: self.now) as reopened, NoticeLedger(path) as ledger, \
+             patch("nebula.publication.resolve_turn", side_effect=AssertionError("recalcul")), \
+             patch("nebula.publication.project_report", side_effect=AssertionError("republication")):
+            self.assertEqual(reopened.report(ACCOUNT_A, TURN).knowledge.turn, TURN)
+            self.assertIsNone(reopened.player_turn(ACCOUNT_A))
+            self.assertEqual(run_open_cycle(reopened, ledger), GameCycle(None, None, 3))
+            self.assertEqual(run_open_cycle(reopened, ledger), GameCycle(None, None, 0))

@@ -1,10 +1,12 @@
-"""Avancement interne d'un tour SQLite, sans planificateur ni notification."""
+"""Avancement interne SQLite, sans planificateur ni transport de notification."""
 
+from dataclasses import dataclass
 from enum import Enum
 from typing import Mapping, Optional
 
 from .coloniser import DrawKey
 from .durable import DurableGame
+from .notices import NoticeLedger, reconcile_publication_notices
 from .turns import TurnFlowError
 
 
@@ -13,6 +15,21 @@ class Progress(str, Enum):
     WAIT_APPROVAL = "attente_accord"
     WAIT_DRAWS = "attente_plan_tirages"
     PUBLISHED = "publie"
+
+
+@dataclass(frozen=True)
+class GameCycle:
+    turn: Optional[int]
+    progress: Optional[Progress]
+    notices_prepared: int
+
+
+def run_open_cycle(game: DurableGame, ledger: NoticeLedger) -> GameCycle:
+    """Avance le tour ouvert s'il y en a un, puis rattrape les avis non préparés."""
+    app, _, _ = game._read()
+    number = next((n for n in sorted(app._turns) if not app._publication._progress(n)[1]), None)
+    progress = None if number is None else run_due(game, number, use_system_seed=True)
+    return GameCycle(number, progress, reconcile_publication_notices(game, ledger))
 
 
 def run_due(
