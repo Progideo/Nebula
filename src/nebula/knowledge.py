@@ -197,6 +197,12 @@ def _industry_role(details):
     return None
 
 
+def merchant_is_published(view: Knowledge) -> bool:
+    """La classe est fixe et ne se déduit que des données propres déjà publiées."""
+    return {_industry_role(w.details) for w in view.worlds
+            if w.details and w.details.owner == view.player} - {None} == {"marchand"}
+
+
 def validate(
     view: Knowledge, profile: Profile, orders: tuple[Order, ...], *,
     foreign_fleets: tuple[Union["DetailedFleet", "TotalFleet"], ...] = (),
@@ -286,9 +292,7 @@ def validate(
     local_vt = Counter()
     extended_transfers = world_transfers_supported(profile)
     invalid_transfers = set()
-    known_merchant = (merchant_conversion_supported(profile) and
-                      {_industry_role(w.details) for w in worlds.values()
-                       if w.details and w.details.owner == view.player} - {None} == {"marchand"})
+    known_merchant = merchant_conversion_supported(profile) and merchant_is_published(view)
 
     def can_transfer(order):
         donor = fleets.get(order.subject)

@@ -30,6 +30,7 @@ _ACTIONS = {
     Action.SET_PEACE: "Mettre en paix",
     Action.SET_WAR: "Mettre en guerre",
     Action.VP_TO_VI: "Convertir des VP en VI",
+    Action.CONVERT_VC_TO_VT: "Transformer des VC en VT",
     Action.BUILD_VC: "Construire des VC",
     Action.BUILD_VT: "Construire des VT",
     Action.BUILD_VI: "Construire des VI",
@@ -67,6 +68,9 @@ _DIAGNOSTICS = {
     "budget_connu_insuffisant": "Ressources connues insuffisantes pour les ordres de production de ce monde.",
     "activite_miniere_non_publiee": "Le nombre d’industries actives de cette mine n’est pas publié. Le budget reste à vérifier.",
     "vp_connus_insuffisants": "Protections connues insuffisantes pour les conversions de ce monde.",
+    "vc_de_transfert_insuffisants": "Pas assez de VC disponibles avant les transferts.",
+    "cargaison_conversion_vt_a_verifier": "La capacité de cargaison sera vérifiée après la transformation.",
+    "transformation_vt_non_autorisee": "Transformation indisponible selon votre classe et vos flottes publiées.",
     "possession_et_vp_a_verifier": "Possession et protections à vérifier à la phase 11.",
     "possession_non_etablie": "Le brouillon et les renseignements publiés n’établissent pas la possession de ce monde.",
     "construction_source_ou_flotte_non_autorisee": "Monde de construction ou flotte indisponible.",
@@ -92,6 +96,8 @@ _CONDITIONS = {
     "posture_au_poids_1": "La posture sera appliquée à la phase 1.",
     "possession_au_poids_11": "Confirmer la conversion uniquement si le monde vous appartient à la phase 11.",
     "stock_vp_au_poids_11": "Le nombre de protections nécessaire doit être disponible à cette phase.",
+    "possession_orbite_et_stock_au_poids_11": "La possession, l’orbite et le stock sont vérifiés à la phase 11.",
+    "aucun_retransfert": "Les vaisseaux reçus ou transformés ne peuvent pas être retransférés durant cette phase.",
     "flotte_en_mesure_de_se_deplacer_au_poids_14": "Flotte en mesure de se déplacer à la phase 14.",
     "aucune_sortie_ni_perte_anticipee": "Aucune sortie ni perte n’est annoncée par l’aperçu.",
     "trajet_sans_interaction_hors_tranche": (
@@ -146,6 +152,8 @@ def _label(view: Knowledge, order: Order) -> str:
         return f"Itinéraire {order.subject} · {worlds}"
     if order.action is Action.VP_TO_VI:
         return f"Convertir des VP en VI sur {order.subject}"
+    if order.action is Action.CONVERT_VC_TO_VT:
+        return f"Transformer des VC en VT sur {order.subject}"
     if order.action in BUILD_ACTIONS:
         destination = f" sur la flotte {order.target}" if order.target else f" sur {order.subject}"
         return _ACTIONS[order.action] + destination
@@ -186,7 +194,7 @@ def _controls(view: Knowledge, draft: Draft, operation: str, order: Optional[str
 def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: OrderChoice, edit: Optional[Order]) -> str:
     operation = "ajouter" if edit is None else "modifier"
     title = _ACTIONS[choice.action]
-    if (choice.action is Action.MOVE or choice.action in MP_ACTIONS
+    if (choice.action in (Action.MOVE, Action.CONVERT_VC_TO_VT) or choice.action in MP_ACTIONS
             or choice.action in COMBAT_ACTIONS or choice.action in POSTURES or choice.action in FLEET_SCOUTING):
         title += f" {choice.subject}"
     fields = []
@@ -225,7 +233,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         fields.append("<small>Phase 1 · Cet ordre ne garantit aucune capture.</small>")
     form_detail = _WORLD_DEVELOPMENT_FORMS.get(choice.action)
     if choice.action in REQUIRED_QUANTITY or choice.action in MP_ACTIONS:
-        label = {Action.EMIGRATE: "Population", Action.VP_TO_VI: "Protections VP"}.get(choice.action, "Quantité")
+        label = {Action.EMIGRATE: "Population", Action.VP_TO_VI: "Protections VP",
+                 Action.CONVERT_VC_TO_VT: "VC à transformer"}.get(choice.action, "Quantité")
         if choice.action in MP_ACTIONS:
             label = "Quantité de MP (facultative)"
         elif choice.action in DRAFT_RESEARCH:
@@ -242,6 +251,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             fields.append('<small>La possession et les protections doivent être vérifiées.</small>')
         if form_detail is not None:
             fields.append(f'<small>{escape(form_detail[1])}</small>')
+        if choice.action is Action.CONVERT_VC_TO_VT:
+            fields.append("<small>Phase 11 · Les VT restent sur cette flotte et peuvent charger des MP à la phase 13.</small>")
         if choice.action in DRAFT_RESEARCH:
             fields.append('<small>Phase 3 · Budget partagé d’unités de production. '
                           'La progression dépend du crédit et sera calculée en résolution.</small>')
