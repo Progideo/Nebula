@@ -410,3 +410,41 @@ ni les pertes partielles, les embuscades, les trous noirs et le
 piratage ne sont élargis. Rien ne change pour les rapports joueurs
 et les profils précédents. Voir [les oracles moteur](../tests/test_treasure_empty_fleet_capture_turn.py)
 et [la recette de récupération sur deux tours](../tests/test_treasure_empty_fleet_capture_pilot.py).
+
+
+## T09d — Inventaire privé et ordres de trésor sur le web
+
+Le profil optionnel `tresors-web/1` hérite de
+`tresors-capture-flotte-vide/1`. Les calculs de détention et les
+poids 10 et 12 sont inchangés. Le parcours suit la
+[maquette validée des trésors](maquette-tresors.md) et la
+[page Ordres déjà validée](maquette-ordres-diplomatiques.md).
+
+- La fiche de monde lit le rapport authentifié. Elle liste toutes
+  les pièces propres au sol et toutes celles à bord, par flotte.
+  Le musée appartient au monde, pas à la flotte. Le rapport archivé
+  conserve ses données, sans action d’ordre.
+- La création d’ordres propose une pièce de ce rapport. Les
+  destinataires sont les flottes publiées de joueurs à la même
+  orbite, hors flotte porteuse de départ. L’écran ne montre ni
+  inventaire ni occupation de capacité adverse. Un ordre peut
+  encore échouer au poids prévu selon la détention réelle.
+- Le brouillon est sous les formulaires. La vue intégrale présente
+  tous les groupes et seule cette vue permet de vérifier l’envoi.
+  Une fiche ou une vue locale ne produit aucune preuve de vue
+  intégrale. La confirmation porte sur la même révision de tous
+  les ordres. Une liste intégrale vide accepte un dépôt vide
+  explicite.
+- À la création d’une partie de ce profil par l’orchestrateur,
+  l’amorce privée est dérivée de l’instantané initial avant
+  enregistrement. Les publications suivantes dérivent exclusivement
+  du résultat officiel. La reprise contrôle exactement chaque
+  inventaire et musée contre sa source. Elle n’ajoute aucun champ
+  aux anciens rapports.
+
+Les tests [de publication et de dépôt](../tests/test_own_treasure_publication.py)
+et [du parcours web](../tests/test_treasure_web_pilot.py) couvrent
+le transfert entre classes, les deux poids sur une même pièce,
+le refus d’un identifiant caché ou absent, le musée, la publication
+et les preuves d’envoi. Aucun changement de barème, de règle de
+capture ou de périmètre des profils précédents.

@@ -264,10 +264,15 @@ TREASURE_DIRECT_MOVE_PROFILE = Profile(slice="tresors-trajet-direct/1")
 FLEET_GIFT_TREASURES_PROFILE = Profile(slice="tresors-cadeau-flotte/1")
 DEPLETED_FLEET_TREASURES_PROFILE = Profile(slice="tresors-flotte-videe/1")
 EMPTY_FLEET_CAPTURE_TREASURES_PROFILE = Profile(slice="tresors-capture-flotte-vide/1")
+TREASURE_WEB_PROFILE = Profile(slice="tresors-web/1")
+
+
+def treasure_web_supported(profile: Profile) -> bool:
+    return profile == TREASURE_WEB_PROFILE
 
 
 def treasure_empty_fleet_capture_supported(profile: Profile) -> bool:
-    return profile == EMPTY_FLEET_CAPTURE_TREASURES_PROFILE
+    return profile == EMPTY_FLEET_CAPTURE_TREASURES_PROFILE or treasure_web_supported(profile)
 
 
 def treasure_fleet_depletion_supported(profile: Profile) -> bool:

@@ -1,6 +1,7 @@
 """Brouillons privés et transitions, séparés des dépôts et du moteur."""
 
 from dataclasses import dataclass, replace
+from hashlib import sha256
 from secrets import compare_digest, token_urlsafe
 from threading import Lock
 from typing import Optional, Protocol, Union
@@ -11,7 +12,7 @@ from .coloniser import (
     DIRECTIONAL_DECLARATIONS, VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported,
     armed_neutrals_supported, mp_loading_rights_supported,
 )
-from .knowledge import BlackHoleIntel, DetailedFleet, Knowledge, TotalFleet, merchant_is_published
+from .knowledge import BlackHoleIntel, DetailedFleet, Knowledge, OwnTreasure, TotalFleet, merchant_is_published
 from .published_names import PublishedNames
 
 
@@ -29,14 +30,15 @@ FLEET_TO_WORLD = (Action.TRANSFER_VC_TO_VI, Action.TRANSFER_VC_TO_VP)
 TRANSFER_TO_FLEET = (frozenset(FLEET_TRANSFER_TYPES) | frozenset((*WORLD_TO_FLEET, *WORLD_TO_MERCHANT_FLEET))
                      | {Action.CONVERT_VC_TO_VT_ON_FLEET})
 DIPLOMATIC_ORDERS = DIRECTIONAL_DECLARATIONS | {Action.GIFT_FLEET, Action.GIFT_WORLD}
+TREASURE_ORDERS = frozenset((Action.LOAD_TREASURE, Action.UNLOAD_TREASURE))
 TARGETED_ORDERS = (frozenset((Action.EMIGRATE, Action.MOVE, Action.PROBE_VC))
                    | frozenset(WORLD_PROBES) | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS | TRANSFER_TO_FLEET
-                   | DIPLOMATIC_ORDERS)
+                   | DIPLOMATIC_ORDERS | {Action.LOAD_TREASURE})
 WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Action.RAISE_POPULATION_CAP)
 REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, *WORLD_DEVELOPMENT)) | BUILD_ACTIONS
                      | frozenset(DRAFT_RESEARCH) | frozenset(VESSEL_TRANSFERS))
 DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS | frozenset(POSTURES)
-                 | FLEET_SCOUTING | {Action.ROUTE, Action.NAME_WORLD, Action.PLUNDER_WORLD})
+                 | FLEET_SCOUTING | TREASURE_ORDERS | {Action.ROUTE, Action.NAME_WORLD, Action.PLUNDER_WORLD})
 
 
 class DraftUnavailable(LookupError):
@@ -268,8 +270,14 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
     return tuple(options)
 
 
-def world_of(view: Knowledge, order: Order) -> Optional[str]:
+def treasure_entry_anchor(action: Action, piece: OwnTreasure) -> str:
+    return f"saisie-tresors-{action.value}-{sha256(piece.id.encode('utf-8')).hexdigest()}"
+
+
+def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...] = ()) -> Optional[str]:
     """Classement d'affichage, indépendant de l'ordre de résolution."""
+    if order.action in TREASURE_ORDERS:
+        return next((piece.world for piece in own_treasures if piece.id == order.subject), None)
     transfer = VESSEL_TRANSFERS.get(order.action)
     if (order.action in {Action.EMIGRATE, Action.NAME_WORLD, Action.PLUNDER_WORLD, Action.GIFT_WORLD}
             or order.action in BUILD_ACTIONS

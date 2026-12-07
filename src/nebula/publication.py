@@ -7,13 +7,15 @@ from typing import Mapping, Optional, Union
 
 from .coloniser import (
     DrawSource, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Resolution, Snapshot,
-    frozen_names_supported, resolve_turn, terminal_turn_supported,
+    frozen_names_supported, resolve_turn, terminal_turn_supported, treasure_web_supported,
 )
 from .knowledge import (
-    DetailedFleet, KnownMilitaryTechnology, Knowledge, OwnBlackHoleOutcome, OwnOutcome, OwnScore, PlayerReport,
-    TotalFleet, project_report,
+    DetailedFleet, KnownMilitaryTechnology, Knowledge, OwnBlackHoleOutcome, OwnOutcome, OwnScore, OwnTreasure,
+    PlayerReport, PlayerTreasureReport, TotalFleet, project_own_treasures, project_report,
 )
 from .published_names import NamesFreeze, PublishedNames, bind_published_names, canonical_published_names
+from .treasure_inventory import TreasureLocation
+from .treasure_scores import museum_points
 
 
 class PlayerAccessDenied(PermissionError):
@@ -60,8 +62,66 @@ class PublishedReport:
             view.game, view.player, view.turn, view.dep, view.worlds,
             view.own_fleets, view.encounters,
         )
-        return cls(knowledge, report.foreign_fleets, report.captures, report.orders, report.score,
-                   report.known_names, report.known_military)
+        fields = (knowledge, report.foreign_fleets, report.captures, report.orders, report.score,
+                  report.known_names, report.known_military)
+        if type(report) is PlayerTreasureReport:
+            return PublishedTreasureReport(*fields, report.own_treasures, report.museum_worlds)
+        return cls(*fields)
+
+
+@dataclass(frozen=True)
+class PublishedTreasureReport(PublishedReport):
+    own_treasures: tuple[OwnTreasure, ...] = ()
+    museum_worlds: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        super().__post_init__()
+        if (type(self.own_treasures) is not tuple
+                or any(type(item) is not OwnTreasure for item in self.own_treasures)
+                or type(self.museum_worlds) is not tuple
+                or any(type(world) is not str for world in self.museum_worlds)):
+            raise ValueError("inventaire_publie_invalide")
+        known = self.knowledge
+        fleets = {fleet.id: fleet.world for fleet in known.own_fleets}
+        worlds = {world.id for world in known.worlds if world.seen_turn == known.turn
+                  and world.details is not None and world.details.owner == known.player}
+        ids = tuple(item.id for item in self.own_treasures)
+        if (ids != tuple(sorted(set(ids))) or self.museum_worlds != tuple(sorted(set(self.museum_worlds)))
+                or any(item.world not in worlds if item.location is TreasureLocation.WORLD
+                       else fleets.get(item.holder) != item.world for item in self.own_treasures)
+                or any(not museum_points(sum(t.location is TreasureLocation.WORLD and t.holder == world
+                                             for t in self.own_treasures)).per_turn
+                       for world in self.museum_worlds)):
+            raise ValueError("inventaire_publie_invalide")
+
+
+def treasure_report_matches(report, player, worlds, fleets, treasures) -> bool:
+    """Lie l'inventaire individuel conservé à sa seule source de confiance."""
+    return (type(report) is PublishedTreasureReport
+            and (report.own_treasures, report.museum_worlds) ==
+            project_own_treasures(player, worlds, fleets, treasures))
+
+
+def seed_treasure_reports(initial: Snapshot, reports: tuple[PublishedReport, ...]) -> tuple[PublishedReport, ...]:
+    """Prépare l'amorce privée d'une partie neuve avant son premier enregistrement."""
+    if not treasure_web_supported(initial.profile):
+        return reports
+    players = {player.id: player for player in initial.players}
+    projected = []
+    for report in reports:
+        view = report.knowledge
+        if (view.game != initial.game or view.turn != initial.turn - 1 or view.player not in players
+                or type(report) not in (PublishedReport, PublishedTreasureReport)):
+            raise PublicationError("amorce_tresors_non_rattachee")
+        own, museums = project_own_treasures(players[view.player], initial.worlds, initial.fleets,
+                                              initial.treasures or ())
+        if type(report) is PublishedTreasureReport and (report.own_treasures, report.museum_worlds) != (own, museums):
+            raise PublicationError("amorce_tresors_non_rattachee")
+        projected.append(PublishedTreasureReport(
+            view, report.foreign_fleets, report.captures, report.orders, report.score,
+            report.known_names, report.known_military, own, museums,
+        ))
+    return tuple(projected)
 
 
 @dataclass(frozen=True)
@@ -102,8 +162,8 @@ class GamePublication:
         players = frozenset(members.values())
         if len(players) != len(members):
             raise PublicationError("pseudonyme_duplique")
-        if any(type(report) is not PublishedReport or type(report.knowledge) is not Knowledge
-               for report in initial_reports):
+        if any(type(report) not in (PublishedReport, PublishedTreasureReport)
+               or type(report.knowledge) is not Knowledge for report in initial_reports):
             raise PublicationError("rapports_deja_publies_requis")
         by_player = {report.knowledge.player: report for report in initial_reports}
         origins = {(r.knowledge.game, r.knowledge.turn) for r in initial_reports}

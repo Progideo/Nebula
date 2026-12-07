@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="1587" viewBox="0 0 1260 1587" fill="#edf5fb" role="img" aria-labelledby="titre description">
+  <title id="titre">Nebula — Préparer mes ordres</title>
+  <desc id="description">Maquette de la page Ordres avec trois formulaires de création, déclaration, cadeau et chargement d’un trésor. La liste unique affiche les quatre ordres du tour regroupés sous Sans monde, A0 et N. Le bouton Envoyer mes ordres suit la liste complète. Après le clic, la fenêtre Vérifier mes ordres propose Annuler ou Confirmer l’envoi.</desc>
+  <style>
+    text { font-family: Helvetica, Arial, sans-serif; }
+    .large { font-size: 35px; font-weight: bold; }
+    .brand { font-size: 23px; font-weight: bold; letter-spacing: 2px; }
+    .heading { font-size: 22px; font-weight: bold; }
+    .label { font-size: 16px; font-weight: bold; }
+    .body { font-size: 15px; }
+    .muted { fill: #a6bacd; }
+    .tag { font-size: 13px; font-weight: bold; letter-spacing: 1.4px; fill: #73eee5; }
+    .amber { fill: #ffcf83; }
+    .panel { fill: #0c1b2c; stroke: #263b50; }
+    .field { fill: #101f33; stroke: #4a667d; }
+    .btn { fill: #73eee5; stroke: #73eee5; }
+    .btn-txt { fill: #07111d; font-size: 15px; font-weight: bold; }
+  </style>
+  <rect width="1260" height="1587" fill="#07111d"/>
+  <rect class="panel" x="28" y="21" width="1204" height="62" rx="12"/>
+  <circle cx="55" cy="52" r="9" stroke="#73eee5" fill="none" stroke-width="2"/>
+  <circle cx="55" cy="52" r="3" fill="#73eee5"/>
+  <text class="brand" x="75" y="60">Nebula</text>
+  <text class="body muted" x="415" y="58">Rapport</text>
+  <text class="body muted" x="500" y="58">Carte</text>
+  <rect x="557" y="35" width="78" height="35" rx="7" fill="#13313b"/>
+  <text class="label" x="571" y="58">Ordres</text>
+  <text class="body muted" x="655" y="58">Diplomatie</text>
+  <text class="tag" x="1060" y="58">JOUEUR · ASTER</text>
+
+  <text class="tag" x="30" y="121">10 / PARCOURS JOUEUR</text>
+  <text class="large" x="28" y="166">Préparer mes ordres</text>
+  <text class="body muted" x="30" y="197">Ordres du tour 05 · Destinataires connus dans le rapport du tour 04</text>
+  <rect x="1007" y="145" width="225" height="30" rx="7" fill="#3b2c25"/>
+  <text class="tag amber" x="1024" y="165">ORDRES NON ENVOYÉS</text>
+
+  <rect class="panel" x="28" y="225" width="590" height="369" rx="14"/>
+  <text class="tag" x="52" y="258">SANS MONDE · PHASE 1</text>
+  <text class="heading" x="52" y="291">Préparer une déclaration</text>
+  <text class="label" x="52" y="326">Action</text>
+  <rect class="field" x="52" y="338" width="542" height="42" rx="7"/>
+  <text class="body" x="66" y="364">Autoriser le chargement de matières premières</text>
+  <path d="m573 355 5 5 5-5" stroke="#a6bacd" stroke-width="1.5" fill="none"/>
+  <text class="label" x="52" y="410">Joueur connu dans le rapport</text>
+  <rect class="field" x="52" y="420" width="542" height="42" rx="7"/>
+  <text class="body" x="66" y="446">Boréal</text>
+  <path d="m573 437 5 5 5-5" stroke="#a6bacd" stroke-width="1.5" fill="none"/>
+  <text class="body muted" x="52" y="490">Si l’ordre prend effet, Boréal pourra charger des matières</text>
+  <text class="body muted" x="52" y="513">premières sur vos mondes. Cela ne lui permet pas de vous écrire.</text>
+  <rect class="btn" x="52" y="540" width="189" height="34" rx="7"/>
+  <text fill="#07111d" class="btn-txt" x="66" y="562">Ajouter au brouillon</text>
+
+  <rect class="panel" x="642" y="225" width="590" height="369" rx="14"/>
+  <text class="tag" x="666" y="258">MONDE N · PHASE 17</text>
+  <text class="heading" x="666" y="291">Préparer un cadeau</text>
+  <text class="label" x="666" y="326">Objet à offrir</text>
+  <rect class="field" x="666" y="338" width="542" height="42" rx="7"/>
+  <text class="body" x="680" y="364">Monde N</text>
+  <path d="m1187 355 5 5 5-5" stroke="#a6bacd" stroke-width="1.5" fill="none"/>
+  <text class="label" x="666" y="410">Joueur connu dans le rapport</text>
+  <rect class="field" x="666" y="420" width="542" height="42" rx="7"/>
+  <text class="body" x="680" y="446">Boréal</text>
+  <path d="m1187 437 5 5 5-5" stroke="#a6bacd" stroke-width="1.5" fill="none"/>
+  <text class="body muted" x="666" y="490">Le monde doit encore vous appartenir au moment du don.</text>
+  <text class="body muted" x="666" y="513">Ses flottes ne sont pas comprises dans le cadeau.</text>
+  <rect class="btn" x="666" y="540" width="189" height="34" rx="7"/>
+  <text fill="#07111d" class="btn-txt" x="680" y="562">Ajouter au brouillon</text>
+
+  <g id="creation-tresor">
+    <rect class="panel" x="28" y="618" width="1204" height="236" rx="14"/>
+    <text class="tag" x="52" y="651">MONDE N · POIDS 12</text>
+    <text class="heading" x="52" y="684">Charger un trésor</text>
+    <text class="label" x="52" y="716">Trésor au sol</text>
+    <rect class="field" x="52" y="727" width="542" height="42" rx="7"/>
+    <text class="body" x="66" y="753">La statue ancienne</text>
+    <path d="m573 744 5 5 5-5" stroke="#a6bacd" stroke-width="1.5" fill="none"/>
+    <text class="label" x="666" y="716">Flotte destinataire</text>
+    <rect class="field" x="666" y="727" width="542" height="42" rx="7"/>
+    <text class="body" x="680" y="753">B3 · Boréal</text>
+    <path d="m1187 744 5 5 5-5" stroke="#a6bacd" stroke-width="1.5" fill="none"/>
+    <text class="body muted" x="52" y="789">La flotte doit être en orbite du monde N au moment du chargement, et le trésor doit toujours vous appartenir.</text>
+    <rect class="btn" x="52" y="801" width="189" height="34" rx="7"/>
+    <text fill="#07111d" class="btn-txt" x="66" y="823">Ajouter au brouillon</text>
+  </g>
+
+  <g id="liste-ordres">
+    <rect class="panel" x="28" y="878" width="1204" height="333" rx="14"/>
+    <text class="heading" x="52" y="918">Mes ordres du tour</text>
+    <text class="body muted" x="1208" y="918" text-anchor="end">4 ordres</text>
+
+    <g id="ordre-declaration">
+      <rect class="field" x="52" y="936" width="1156" height="59" rx="7"/>
+      <text class="tag" x="67" y="958">SANS MONDE</text>
+      <text class="body" x="67" y="980">Autoriser Boréal à charger des matières premières</text>
+      <text class="body muted" x="1192" y="971" text-anchor="end">Ajouté</text>
+    </g>
+    <g id="ordre-existant">
+      <rect class="field" x="52" y="1006" width="1156" height="59" rx="7"/>
+      <text class="tag" x="67" y="1028">MONDE A0</text>
+      <text class="body" x="67" y="1050">Émigrer de A0 vers X (5 unités)</text>
+    </g>
+    <g id="groupe-monde-n">
+      <rect class="field" x="52" y="1076" width="1156" height="116" rx="7"/>
+      <text class="tag" x="67" y="1098">MONDE N</text>
+      <g id="ordre-cadeau">
+        <text class="body" x="67" y="1120">Offrir le monde N à Boréal</text>
+        <text class="body muted" x="1192" y="1120" text-anchor="end">Ajouté</text>
+      </g>
+      <line x1="67" y1="1136" x2="1192" y2="1136" stroke="#263b50"/>
+      <g id="ordre-chargement">
+        <text class="body" x="67" y="1166">Charger « La statue ancienne » depuis le sol sur B3 · Boréal</text>
+        <text class="body muted" x="1192" y="1166" text-anchor="end">Ajouté</text>
+      </g>
+    </g>
+  </g>
+
+  <g id="envoi-du-tour">
+    <rect class="btn" x="993" y="1230" width="239" height="39" rx="7"/>
+    <text class="btn-txt" x="1112.5" y="1255" text-anchor="middle">Envoyer mes ordres</text>
+  </g>
+  <line x1="28" y1="1297" x2="1232" y2="1297" stroke="#263b50"/>
+  <text class="tag" x="28" y="1325">APRÈS LE CLIC SUR « ENVOYER MES ORDRES »</text>
+  <g id="verification-envoi">
+    <rect class="panel" x="289" y="1344" width="682" height="190" rx="14"/>
+    <text class="heading" x="313" y="1379">Vérifier mes ordres</text>
+    <text class="body muted" x="313" y="1408">4 ordres pour le tour 05. Aucun nouvel envoi pour l’instant.</text>
+    <text class="body" x="313" y="1438">• Flotte FA sans ordre.</text>
+    <text class="body" x="313" y="1461">• Monde N : industries sans ordre de production.</text>
+    <rect class="field" x="641" y="1480" width="110" height="34" rx="7"/>
+    <text class="label" x="696" y="1502" text-anchor="middle">Annuler</text>
+    <rect class="btn" x="763" y="1480" width="184" height="34" rx="7"/>
+    <text class="btn-txt" x="855" y="1502" text-anchor="middle">Confirmer l’envoi</text>
+  </g>
+  <text class="tag" x="28" y="1564">NEBULA</text>
+  <text class="tag muted" x="1232" y="1564" text-anchor="end">PARCOURS JOUEUR · DONNÉES FICTIVES</text>
+</svg>

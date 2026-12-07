@@ -11,18 +11,24 @@ from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_PROBES,
     DIRECTIONAL_DECLARATIONS, Order, Profile, RouteOrder, action_supported,
     WorldNameOrder, black_hole_traversal_supported, pirate_plunder_supported, plunder_declarations_supported,
+    treasure_web_supported,
 )
 from .drafts import (
     DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, TRANSFER_TO_FLEET, WORLD_DEVELOPMENT, WORLD_TO_MERCHANT_FLEET,
-    DIPLOMATIC_ORDERS, Draft, ForeignFleet, OrderChoice, choices, world_of,
+    DIPLOMATIC_ORDERS, TREASURE_ORDERS, Draft, ForeignFleet, OrderChoice, choices, treasure_entry_anchor, world_of,
 )
 from .knowledge import (
-    BlackHoleIntel, Diagnostic, IndustryPreviewEffect, Knowledge, OwnPosturedFleet, PreviewEffect, preview, validate,
+    BlackHoleIntel, Diagnostic, IndustryPreviewEffect, Knowledge, OwnPosturedFleet, OwnTreasure, PreviewEffect,
+    preview, treasure_destinations, treasure_order_available, validate,
 )
+from .publication import PublishedTreasureReport
+from .treasure_inventory import TreasureLocation
 
 
 _ACTIONS = {
     Action.EMIGRATE: "Émigrer",
+    Action.LOAD_TREASURE: "Charger un trésor",
+    Action.UNLOAD_TREASURE: "Décharger un trésor",
     Action.NAME_WORLD: "Nommer le monde",
     Action.PLUNDER_WORLD: "Piller le monde",
     Action.GRANT_LOAD_MP: "Autoriser le chargement de matières premières",
@@ -69,6 +75,11 @@ _ACTIONS = {
     Action.RAISE_POPULATION_CAP: "Augmenter le plafond de population",
 }
 _DIAGNOSTICS = {
+    "tresor_a_decharger_indisponible": "Ce trésor ne peut pas être déchargé d’après votre rapport.",
+    "ordre_tresor_indisponible": "Cet ordre n’est pas disponible d’après votre rapport.",
+    "flotte_destinataire_indisponible": "Cette flotte n’est pas disponible d’après votre rapport.",
+    "chargements_tresor_multiples": "Ne préparez qu’un chargement par trésor.",
+    "dechargements_tresor_multiples": "Ne préparez qu’un déchargement par trésor.",
     "declarations_contradictoires": "Deux déclarations s’opposent pour ce même droit et ce même joueur.",
     "cadeaux_monde_multiples": "Un seul cadeau est possible pour ce monde.",
     "destinataire_non_autorise": "Ce destinataire ne figure pas dans les noms connus du dernier rapport.",
@@ -132,6 +143,8 @@ _DIAGNOSTICS = {
     "pillage_du_pirate_hors_tranche": "Le pillage de monde par le Pirate n’est pas activé dans ce profil.",
 }
 _CONDITIONS = {
+    "detention_et_orbite_au_poids_10_a_verifier": "Le déchargement est vérifié au poids 10, avant les déplacements.",
+    "detention_et_orbite_au_poids_12_a_verifier": "Le détenteur et l’orbite sont vérifiés au poids 12.",
     "nom_publie_requis": "Le destinataire doit figurer dans les noms connus du dernier rapport.",
     "possession_au_poids_17": "La flotte doit vous appartenir au moment du don.",
     "possession_monde_au_poids_17": "Le monde doit vous appartenir au moment du don.",
@@ -192,7 +205,14 @@ _WORLD_DEVELOPMENT_FORMS = {
 }
 
 
-def _label(view: Knowledge, order: Order) -> str:
+def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...] = ()) -> str:
+    if order.action in TREASURE_ORDERS:
+        piece = next((item for item in own_treasures if item.id == order.subject), None)
+        if piece is None:
+            return "Trésor indisponible dans le rapport"
+        if order.action is Action.LOAD_TREASURE:
+            return f"Charger {piece.label} sur la flotte {order.target}"
+        return f"Décharger {piece.label} sur le monde {piece.world}"
     if isinstance(order, WorldNameOrder):
         return f"Nommer {order.subject} « {order.name} »"
     if order.action in (Action.GIFT_WORLD, Action.GIFT_FLEET):
@@ -424,11 +444,19 @@ def _message(diagnostic: Diagnostic) -> str:
     return f'<li class="{tone}"><strong>{title}</strong> · {escape(explanation)}</li>'
 
 
-def _listing(route: str, view: Knowledge, draft: Draft, diagnostics: tuple[Diagnostic, ...]) -> str:
+def _listing(
+    route: str, view: Knowledge, draft: Draft, diagnostics: tuple[Diagnostic, ...],
+    *, own_treasures: tuple[OwnTreasure, ...] = (), partial: bool = False, selected: Optional[str] = None,
+    editable: bool = True,
+) -> str:
     rows = defaultdict(list)
     for order in draft.orders:
-        rows[world_of(view, order)].append(order)
+        world = world_of(view, order, own_treasures)
+        if not partial or world == selected:
+            rows[world].append(order)
     content = ['<section aria-labelledby="brouillon"><h2 id="brouillon">Mes ordres du tour</h2>']
+    if partial:
+        content.append(f'<p>Vue partielle · <a href="{_link(route, view)}#brouillon">Voir tous mes ordres</a></p>')
     generic = "".join(_message(diagnostic) for diagnostic in diagnostics if not diagnostic.orders)
     if generic:
         content.append(f"<ul>{generic}</ul>")
@@ -440,14 +468,16 @@ def _listing(route: str, view: Knowledge, draft: Draft, diagnostics: tuple[Diagn
         for order in rows[world]:
             feedback = "".join(_message(diagnostic) for diagnostic in diagnostics if order.id in diagnostic.orders)
             amount = "" if order.amount is None else f" · Quantité {order.amount}"
-            content.append(
-                f'<article class="order-row" data-ordre="{escape(order.id)}">'
-                f'<p><strong>{escape(_label(view, order))}</strong>{amount}</p>'
-                f'{f"<ul>{feedback}</ul>" if feedback else ""}'
+            actions = (
                 '<div class="order-row-actions">'
                 f'<a href="{_link(route, view, modifier=order.id)}">Modifier</a>'
                 f'<form method="post" action="{route}">{_controls(view, draft, "enlever", order.id)}'
-                '<button>Enlever</button></form></div></article>'
+                '<button>Enlever</button></form></div>'
+            ) if editable else ""
+            content.append(
+                f'<article class="order-row" data-ordre="{escape(order.id)}">'
+                f'<p><strong>{escape(_label(view, order, own_treasures))}</strong>{amount}</p>'
+                f'{f"<ul>{feedback}</ul>" if feedback else ""}{actions}</article>'
             )
         content.append("</div>")
     content.append("</section>")
@@ -490,6 +520,76 @@ def _entry(
             f'<nav aria-label="Choisir un monde connu">{"".join(links)}</nav>{actions}</section>')
 
 
+def _treasure_entry(
+    route: str, view: Knowledge, draft: Draft, report: PublishedTreasureReport,
+    selected: Optional[str], edit: Optional[Order], *, complete: bool, treasure_selection: Optional[str],
+) -> str:
+    pieces = sorted((piece for piece in report.own_treasures if complete or piece.world == selected),
+                    key=lambda item: (item.world, item.label, item.id))
+
+    def may_unload(piece: OwnTreasure) -> bool:
+        candidate = Order("en-attente", view.player, Action.UNLOAD_TREASURE, piece.id)
+        return treasure_order_available(report, candidate)
+
+    active_id = edit.subject if edit is not None else treasure_selection
+    piece = next((item for item in pieces if item.id == active_id), None)
+    if active_id is None:
+        piece = next((item for item in pieces if may_unload(item)
+                      or treasure_destinations(view, report.foreign_fleets, item)), pieces[0] if pieces else None)
+
+    picker = ""
+    if piece is not None and edit is None:
+        options = []
+        for item in pieces:
+            chosen = " selected" if item.id == piece.id else ""
+            support = "Au sol" if item.location is TreasureLocation.WORLD else f"Flotte {item.holder}"
+            label = f"{item.label} · Monde {item.world} · {support}"
+            options.append(f'<option value="{escape(item.id)}"{chosen}>{escape(label)}</option>')
+        context = _hidden("rapport", view.turn)
+        if not complete and selected is not None:
+            context += _hidden("monde", selected)
+        picker = (
+            f'<form method="get" action="{escape(route)}#saisie-tresors">{context}'
+            f'<label>Trésor<select name="tresor">{"".join(options)}</select></label>'
+            '<button>Choisir ce trésor</button></form>'
+        )
+    forms = []
+    if piece is not None:
+        source = "depuis le sol" if piece.location is TreasureLocation.WORLD else f"depuis la flotte {piece.holder}"
+        targets = treasure_destinations(view, report.foreign_fleets, piece)
+        for action in (Action.LOAD_TREASURE, Action.UNLOAD_TREASURE):
+            if edit is not None and edit.action is not action:
+                continue
+            if action is Action.LOAD_TREASURE:
+                if not targets:
+                    continue
+                options = []
+                for fleet in sorted(targets, key=lambda item: item.id):
+                    owner = getattr(fleet, "owner", view.player)
+                    label = f"{fleet.id} · {owner}"
+                    chosen = " selected" if edit is not None and edit.target == fleet.id else ""
+                    options.append(f'<option value="{escape(fleet.id)}"{chosen}>{escape(label)}</option>')
+                target = f'<label>Flotte destinataire<select name="cible" required>{"".join(options)}</select></label>'
+                description = "Même orbite · Poids 12"
+            else:
+                if not may_unload(piece):
+                    continue
+                target = ""
+                description = "Vers le sol · Poids 10"
+            fields = _controls(view, draft, "ajouter" if edit is None else "modifier", edit.id if edit else None)
+            fields += _hidden("action", action.value) + _hidden("sujet", piece.id)
+            button = "Ajouter au brouillon" if edit is None else "Enregistrer la modification"
+            title = f"{_ACTIONS[action]} · Monde {piece.world}"
+            anchor = treasure_entry_anchor(action, piece)
+            forms.append(
+                f'<form id="{anchor}" class="order-form" method="post" action="{escape(route)}">{fields}'
+                f'<h3>{escape(title)}</h3><p>{escape(piece.label)} · {escape(source)}</p>'
+                f'{target}<p class="muted">{description}</p><button>{button}</button></form>'
+            )
+    detail = "".join(forms) or "<p>Aucun ordre de trésor disponible ici d’après votre rapport.</p>"
+    return f'<section aria-labelledby="saisie-tresors"><h2 id="saisie-tresors">Ordres de trésor</h2>{picker}{detail}</section>'
+
+
 def _render_effect(label: str, effect: PreviewEffect) -> str:
     texts = [_CONDITIONS[condition] for condition in effect.conditions]
     if effect.action in WORLD_PROBES:
@@ -500,10 +600,12 @@ def _render_effect(label: str, effect: PreviewEffect) -> str:
     return f"<li>{escape(label)}<ul>" + "".join(f"<li>{escape(text)}</li>" for text in texts) + "</ul></li>"
 
 
-def send_form(view: Knowledge, draft: Draft, deposit_action: str) -> str:
+def send_form(view: Knowledge, draft: Draft, deposit_action: str, complete_view_token: Optional[str] = None) -> str:
     fields = (_hidden("rapport", view.turn) + _hidden("tour", view.turn + 1)
               + _hidden("revision", draft.revision) + _hidden("jeton", draft.token)
               + _hidden("verifier", "oui"))
+    if complete_view_token is not None:
+        fields += _hidden("vue_integrale", complete_view_token)
     return (f'<form class="send-orders" action="{escape(deposit_action)}" method="post">{fields}'
             '<button>Envoyer mes ordres</button></form>')
 
@@ -513,19 +615,27 @@ def render_draft(
     *, deposit_href: Optional[str] = None, foreign_fleets: tuple[ForeignFleet, ...] = (),
     selection: Optional[RouteSelection] = None, deposit_action: Optional[str] = None,
     confirmation: str = "", recipients: tuple[str, ...] = (),
+    treasure_report: Optional[PublishedTreasureReport] = None, treasure_active: bool = False,
+    complete: bool = True, complete_view_token: Optional[str] = None, treasure_selection: Optional[str] = None,
 ) -> str:
     heading = f"Ordres du tour {view.turn + 1:02d}"
-    simulation = (preview(view, profile, draft.orders, foreign_fleets=foreign_fleets)
+    own_treasures = treasure_report.own_treasures if treasure_report is not None else ()
+    treasure_web = treasure_web_supported(profile)
+    treasure_validation = ({"own_unloadable_treasures": frozenset(
+        piece.id for piece in own_treasures if treasure_order_available(
+            treasure_report, Order("en-attente", view.player, Action.UNLOAD_TREASURE, piece.id)))}
+        if treasure_report is not None else {})
+    simulation = (preview(view, profile, draft.orders, foreign_fleets=foreign_fleets, **treasure_validation)
                   if draft.preview_revision == draft.revision else None)
     review = (simulation.review if simulation is not None
-              else validate(view, profile, draft.orders, foreign_fleets=foreign_fleets))
+              else validate(view, profile, draft.orders, foreign_fleets=foreign_fleets, **treasure_validation))
     if simulation is None:
         detail = ("<p>Aperçu périmé. Recalculez-le pour cette révision.</p>"
                   if draft.preview_revision is not None else "<p>Aucun aperçu pour cette révision.</p>")
     elif not review.accepted:
         detail = "<p>Aperçu bloqué. Corrigez les diagnostics du brouillon.</p>"
     else:
-        labels = {order.id: _label(view, order) for order in draft.orders}
+        labels = {order.id: _label(view, order, own_treasures) for order in draft.orders}
         items = "".join(_render_effect(labels[effect.order], effect) for effect in simulation.conditional)
         detail = (f'<p>Rapport {view.turn:02d} · révision {draft.revision}</p>'
                   + (f"<ul>{items}</ul>" if items else "<p>Aucun effet à présenter.</p>"))
@@ -538,15 +648,31 @@ def render_draft(
               '<p class="muted">Les effets conditionnels reposent uniquement sur votre rapport publié. '
               'L’aperçu ne prédit ni résultat officiel, ni rencontre, ni tirage.</p></section>'
               if draft.preview_revision is not None and not confirmation else "")
-    send = send_form(view, draft, deposit_action) if deposit_action is not None else ""
+    may_send = deposit_action is not None and (not treasure_web or complete and complete_view_token is not None)
+    send = send_form(view, draft, deposit_action, complete_view_token) if may_send else ""
+    listing = _listing(route, view, draft, review.diagnostics, own_treasures=own_treasures,
+                       partial=treasure_web and not complete, selected=selected, editable=not treasure_web or treasure_active)
+    entry = ("" if treasure_web and (not treasure_active or edit is not None and edit.action in TREASURE_ORDERS) else
+             _entry(route, view, profile, draft, selected, edit, foreign_fleets=foreign_fleets,
+                    selection=selection, recipients=recipients))
+    if treasure_web:
+        treasure_entry = (_treasure_entry(route, view, draft, treasure_report, selected, edit, complete=complete,
+                                          treasure_selection=treasure_selection)
+                          if treasure_active and treasure_report is not None
+                          and (edit is None or edit.action in TREASURE_ORDERS) else "")
+        closed_notice = ('' if treasure_active else
+                         '<p class="muted">Aucun dépôt ouvert · Brouillon en lecture seule.</p>')
+        orders = f'{closed_notice}{entry}{treasure_entry}{listing}'
+        if not complete:
+            legacy = ""
+    else:
+        orders = f'<div class="draft-columns">{listing}{entry}</div>'
     inert = ' inert' if confirmation else ''
     content = (
         f'<body><div{inert}><header><strong>Nebula</strong>'
         f'<nav aria-label="Joueur"><a href="{escape(f"{back}?{query}#fiche")}">Rapport et carte</a>{deposit}</nav></header>'
         f'<main><h1>{heading}</h1><p>Brouillon · Non déposé · révision {draft.revision} · rapport {view.turn:02d}</p>'
-        '<p class="muted">Le brouillon n’est pas un dépôt.</p><div class="draft-columns">'
-        f'{_listing(route, view, draft, review.diagnostics)}'
-        f'{_entry(route, view, profile, draft, selected, edit, foreign_fleets=foreign_fleets, selection=selection, recipients=recipients)}'
-        f'</div>{legacy}<div id="fin-des-ordres">{send}</div></main></div>{confirmation}</body>'
+        '<p class="muted">Le brouillon n’est pas un dépôt.</p>'
+        f'{orders}{legacy}<div id="fin-des-ordres">{send}</div></main></div>{confirmation}</body>'
     )
     return shell(heading, content)
