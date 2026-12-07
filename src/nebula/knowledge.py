@@ -5,9 +5,9 @@ from dataclasses import dataclass
 from typing import Optional, Union
 
 from .coloniser import (
-    Action, FLEET_TRANSFER_TYPES, Order, Profile, Resolution, TRANSFER_PROFILE,
+    Action, COMBAT_ACTIONS, FLEET_TRANSFER_TYPES, Order, Profile, Resolution,
     action_supported, construction_supported, exclusive_conflicts, order_shape,
-    probe_cargo_supported, probe_supported, profile_supported,
+    probe_cargo_supported, probe_supported, profile_supported, transfer_supported,
 )
 
 
@@ -159,7 +159,7 @@ def validate(
             if order.action is Action.PROBE_VC and can_probe(order):
                 probes[order.subject].append(order.id)
 
-    neighbours = {f.id: f.world for f in foreign_fleets if f.owner is not None}
+    neighbours = {f.id: f.world for f in foreign_fleets if f.owner not in (None, view.player)}
     locations = {**neighbours, **{key: fleet.world for key, fleet in fleets.items()}}
     fleet_claims = defaultdict(list)
     known_receipts = Counter()
@@ -170,13 +170,17 @@ def validate(
         return (donor is not None and order.target != donor.id
                 and locations.get(order.target) == donor.world)
 
-    if profile == TRANSFER_PROFILE:
+    if transfer_supported(profile):
         for order in ordered:
             if order.action in FLEET_TRANSFER_TYPES and can_transfer(order):
                 fleet_claims[(order.subject, FLEET_TRANSFER_TYPES[order.action])].append(order)
                 known_withdrawals[order.subject] += order.amount
                 if order.target in fleets:
                     known_receipts[order.target] += order.amount
+
+    def available_ships(fleet):
+        return (fleet.vc + fleet.vt + planned_builds[fleet.id] - len(probes.get(fleet.id, ()))
+                - known_withdrawals[fleet.id] + known_receipts[fleet.id])
 
     for o in ordered:
         if not action_supported(profile, o.action):
@@ -204,6 +208,13 @@ def validate(
         elif o.action in FLEET_TRANSFER_TYPES:
             if not can_transfer(o):
                 diagnostics.append(Diagnostic("erreur", "transfert_flottes_ou_orbite_non_autorise", (o.id,)))
+        elif o.action in COMBAT_ACTIONS:
+            fleet = fleets.get(o.subject)
+            if (fleet is None or type(o.target) is not str or o.amount is not None
+                    or neighbours.get(o.target) != fleet.world):
+                diagnostics.append(Diagnostic("erreur", "tir_flottes_ou_orbite_non_autorise", (o.id,)))
+            elif available_ships(fleet) <= 0:
+                diagnostics.append(Diagnostic("erreur", "flotte_vide_pour_tir", (o.id,)))
         else:
             fleet = fleets.get(o.subject)
             origin = worlds.get(fleet.world) if fleet else None
@@ -211,10 +222,8 @@ def validate(
                     or probe_supported(profile) and isinstance(worlds.get(o.target), BlackHoleIntel)):
                 diagnostics.append(Diagnostic("erreur", "flotte_ou_liaison_non_autorisee", (o.id,)))
                 continue
-            inventory = (fleet.vc + fleet.vt + planned_builds[fleet.id] - len(probes.get(fleet.id, ()))
-                         - known_withdrawals[fleet.id] + known_receipts[fleet.id])
-            if inventory <= 0:
-                possible_receipt = profile == TRANSFER_PROFILE and fleet.world in neighbours.values()
+            if available_ships(fleet) <= 0:
+                possible_receipt = transfer_supported(profile) and fleet.world in neighbours.values()
                 diagnostics.append(Diagnostic(
                     "condition" if possible_receipt else "erreur",
                     "flotte_non_vide_apres_transferts" if possible_receipt else "flotte_ou_liaison_non_autorisee",
@@ -275,6 +284,8 @@ def preview(
         Action.TRANSFER_VC: ("orbite_et_stock_vc_avant_poids_11", "aucun_retransfert"),
         Action.TRANSFER_VT: ("orbite_et_stock_vt_avant_poids_11", "aucun_retransfert"),
         Action.MOVE: ("flotte_en_mesure_de_se_deplacer_au_poids_14",),
+        Action.FIRE: ("flottes_en_orbite_au_poids_14", "aucun_degats_anticipe"),
+        Action.CONDITIONAL_FIRE: ("flottes_en_orbite_au_poids_14", "agression_directe_requise"),
     }
     effects = tuple(
         PreviewEffect(o.id, o.action, o.subject, o.target, o.amount, conditions[o.action])
