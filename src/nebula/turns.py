@@ -278,6 +278,15 @@ class GameTurns:
                                   foreign_fleets=published.foreign_fleets)
             else:
                 review = validate(published.knowledge, turn.initial.profile, orders)
+            if review.accepted:
+                undisclosed_targets = tuple(sorted(o.id for o in orders if o.action is Action.GIFT_FLEET
+                                                   and (published.known_names is None or not
+                                                        published.known_names.permits_reference(
+                                                            o.target, game=turn.initial.game,
+                                                            turn=number, player=player))))
+                if undisclosed_targets:
+                    review = Review((*review.diagnostics,
+                                     Diagnostic("erreur", "destinataire_non_autorise", undisclosed_targets)))
             if (review.accepted and piracy_supported(turn.initial.profile)
                     and not pirate_plunder_supported(turn.initial.profile)
                     and any(p.id == player and p.role == "pirate" for p in turn.initial.players)):
