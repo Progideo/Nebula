@@ -14,18 +14,18 @@ from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
     ALL_RESEARCH_ACTIONS, POSTURES, PROBE_EVENTS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
-    BlackHoleOutcome, MiningWorld, NamedWorld,
+    BlackHoleOutcome, MiningWorld, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder,
     action_supported, black_hole_traversal_supported, capture_supported, construction_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, order_shape,
     merchant_conversion_supported, merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
-    population_supported, probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
+    plunder_conflicts, population_supported, probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
     radar_supported, research_supported,
-    transfer_supported, world_transfers_supported,
+    transfer_supported, world_plunder_supported, world_transfers_supported,
 )
 from .population import MAX_ARRIVAL_EXCESS
-from .world_phase import valid_world_name
+from .world_phase import plunder_overlaps_mining_threshold, valid_world_name
 
 
 @dataclass(frozen=True)
@@ -108,6 +108,27 @@ class NamedWorldIntel(WorldIntel):
 
 
 @dataclass(frozen=True)
+class PlunderedWorldIntel(WorldIntel):
+    """Décompte Pi du seul tour d'observation, sans identité du pilleur."""
+
+    plunder_count: int = 0
+    plunder_countdown: int = 0
+
+    def __post_init__(self):
+        if (type(self.seen_turn) is not int or self.seen_turn < 0 or self.details is None
+                or type(self.plunder_count) is not int or self.plunder_count < 1
+                or type(self.plunder_countdown) is not int or not 0 <= self.plunder_countdown <= 4):
+            raise ValueError("pillage_de_monde_non_observe")
+
+
+@dataclass(frozen=True)
+class PlunderedNamedWorldIntel(NamedWorldIntel, PlunderedWorldIntel):
+    def __post_init__(self):
+        NamedWorldIntel.__post_init__(self)
+        PlunderedWorldIntel.__post_init__(self)
+
+
+@dataclass(frozen=True)
 class OwnFleet:
     id: str
     world: str
@@ -129,7 +150,7 @@ class _KnowledgeData:
     player: str
     turn: int
     dep: int
-    worlds: tuple[Union[WorldIntel, BlackHoleIntel, NamedWorldIntel], ...]
+    worlds: tuple[Union[WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel], ...]
     own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet], ...]
     encounters: tuple[str, ...] = ()
 
@@ -201,8 +222,12 @@ def _industry_role(details):
 
 def merchant_is_published(view: Knowledge) -> bool:
     """La classe est fixe et ne se déduit que des données propres déjà publiées."""
+    return _own_role_is_published(view, "marchand")
+
+
+def _own_role_is_published(view: Knowledge, role: str) -> bool:
     return {_industry_role(w.details) for w in view.worlds
-            if w.details and w.details.owner == view.player} - {None} == {"marchand"}
+            if w.details and w.details.owner == view.player} - {None} == {role}
 
 
 def validate(
@@ -222,6 +247,11 @@ def validate(
     eligible_postures = tuple(o for o in orders if o.action in POSTURES and action_supported(profile, o.action))
     diagnostics.extend(Diagnostic("erreur", "postures_incompatibles", ids)
                        for ids in posture_conflicts(eligible_postures, POSTURES))
+    plunder_profile = world_plunder_supported(profile)
+    empire_published = plunder_profile and _own_role_is_published(view, "empereur")
+    if plunder_profile:
+        diagnostics.extend(Diagnostic("erreur", "pillages_multiples_meme_monde", ids)
+                           for ids in plunder_conflicts(orders))
     worlds = {w.id: w for w in view.worlds}
     graph = {w.id: w.links for w in view.worlds} if any(o.action is Action.ROUTE for o in orders) else {}
     fleets = {f.id: f for f in view.own_fleets}
@@ -397,6 +427,20 @@ def validate(
             details = fresh_details(site)
             if site is None or isinstance(site, BlackHoleIntel) or details is not None and details.mining_capacity:
                 diagnostics.append(Diagnostic("erreur", "monde_a_nommer_indisponible", (o.id,)))
+        elif o.action is Action.PLUNDER_WORLD:
+            site = worlds.get(o.subject)
+            details = fresh_details(site)
+            own = owned_details(site)
+            if site is None or isinstance(site, BlackHoleIntel):
+                diagnostics.append(Diagnostic("erreur", "monde_a_piller_indisponible", (o.id,)))
+            elif (isinstance(site, PlunderedWorldIntel) and site.seen_turn == view.turn
+                  and site.plunder_countdown > 1):
+                diagnostics.append(Diagnostic("erreur", "pillage_monde_en_recuperation", (o.id,)))
+            elif empire_published and details is not None and details.mining_capacity:
+                diagnostics.append(Diagnostic("erreur", "score_empereur_mine_pillee_hors_tranche", (o.id,)))
+            elif (isinstance(own, MiningWorldDetails)
+                  and plunder_overlaps_mining_threshold(own.mining_capacity, own.possession_turns)):
+                diagnostics.append(Diagnostic("erreur", "palier_mine_pillee_hors_tranche", (o.id,)))
         elif o.action is Action.PROBE_VC:
             if not can_probe(o):
                 diagnostics.append(Diagnostic("erreur", "sondage_flotte_ou_liaison_non_autorisee", (o.id,)))
@@ -662,6 +706,7 @@ def preview(
         Action.MOVE: ("flotte_en_mesure_de_se_deplacer_au_poids_14",),
         Action.ROUTE: ("flotte_en_mesure_de_se_deplacer_au_poids_14", "trajet_sans_interaction_hors_tranche"),
         Action.NAME_WORLD: ("possession_au_poids_16",),
+        Action.PLUNDER_WORLD: ("possession_au_poids_16", "recuperation_apres_pillage_a_verifier"),
         Action.FIRE: ("flottes_en_orbite_au_poids_14", "aucun_degats_anticipe"),
         Action.FIRE_PROTECTIONS: ("flotte_en_orbite_et_protections_au_poids_14", "aucun_degats_anticipe"),
         Action.CONDITIONAL_FIRE: ("flottes_en_orbite_au_poids_14", "agression_directe_requise"),
@@ -785,7 +830,14 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
         else:
             observed = IndustryWorldDetails(*details, viewer.role) if industrial else WorldDetails(*details)
         common = w.id, result.turn, tuple(sorted(w.links)), coordinates, observed
-        intel[w.id] = NamedWorldIntel(*common, name=w.name) if isinstance(w, NamedWorld) else WorldIntel(*common)
+        if isinstance(w, PlunderedWorld):
+            record = dict(plunder_count=w.plunder_count, plunder_countdown=w.plunder_countdown)
+            if isinstance(w, NamedWorld):
+                intel[w.id] = PlunderedNamedWorldIntel(*common, name=w.name, **record)
+            else:
+                intel[w.id] = PlunderedWorldIntel(*common, **record)
+        else:
+            intel[w.id] = NamedWorldIntel(*common, name=w.name) if isinstance(w, NamedWorld) else WorldIntel(*common)
         for neighbour in w.links:
             intel.setdefault(neighbour, WorldIntel(neighbour))
 

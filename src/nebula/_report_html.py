@@ -6,7 +6,8 @@ from urllib.parse import urlencode
 
 from ._player_map import connections, render_map, world_status
 from .knowledge import (
-    ActiveIndustryMineDetails, DetailedFleet, NamedWorldIntel, OwnBlackHoleOutcome, OwnPosturedFleet, TotalFleet, WorldIntel,
+    ActiveIndustryMineDetails, DetailedFleet, NamedWorldIntel, OwnBlackHoleOutcome, OwnPosturedFleet,
+    PlunderedWorldIntel, TotalFleet, WorldIntel,
 )
 from .publication import PublishedReport
 
@@ -128,6 +129,7 @@ _MOTIVES = {
     "industries_actives": "Industries actives",
     "livraisons_mp": "Livraisons de matières premières",
     "capacite_miniere": "Capacité minière",
+    "pillages": "Pillages",
 }
 
 
@@ -198,6 +200,11 @@ def _world_details(
             ("Matières premières", str(details.mp)), ("Capacité minière", str(details.mining_capacity)),
             ("Protections VP", str(details.vp)), ("Vaisseaux VI", str(details.vi)),
         ]
+        if isinstance(world, PlunderedWorldIntel):
+            facts.append(("Pillages observés", str(world.plunder_count)))
+            recovery = str(world.plunder_countdown) if world.plunder_countdown else "Monde rétabli"
+            label = "Tours de récupération restants lors de l’observation"
+            facts.append((label, recovery))
 
     lines = [f'<h2>Monde {escape(world.id)}</h2>', f'<p class="muted">{status}</p>',
              "<dl>", *(f"<dt>{label}</dt><dd>{escape(value)}</dd>" for label, value in facts), "</dl>"]

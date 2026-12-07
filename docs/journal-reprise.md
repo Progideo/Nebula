@@ -170,3 +170,12 @@ pilote réel.
   Plusieurs camps les laissent neutres. Un camp unique peut les prendre
   même sur un monde inhabité, sans acquérir ce monde. Une prise se fait
   en guerre et ne crée pas de rencontre. Ce profil ne modifie pas v6.
+- [D16](decisions.md) fixe l'arrondi du [pillage ordinaire](phases-du-monde.md#pillage-ordinaire-raccordé-au-poids-16)
+  au poids 16 : 31 et 32 habitants en laissent 21. Le profil dédié règle
+  les quatre tours sans extraction et conserve les compteurs à la reprise.
+  Le [brouillon et la fiche latérale](formulaire-pillage.md) couvrent cet ordre.
+  Le score impérial et le palier d’une mine bloquée restent à arbitrer.
+  La classe Pirate, ses permissions et les populations spécialisées sont hors lot.
+- Le marchand peut aussi [transformer des VC vers une autre flotte propre](formulaire-conversion-vt-flottes.md)
+  et [des VI ou VP d’un monde vers une flotte propre](formulaire-conversion-vt-mondes.md).
+  Les formulaires ne proposent que les destinations propres déjà publiées.

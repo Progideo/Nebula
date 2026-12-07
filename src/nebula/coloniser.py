@@ -24,7 +24,7 @@ from .mining import settle_ordinary_mine
 from .ordinary_capture import CaptureOutsideSlice, WorldCaptureReason
 from .population import MAX_ARRIVAL_EXCESS, opening_losses, plan_capacity
 from .research import ResearchOutsideSlice, Technology
-from .world_phase import WorldAtWeight16, valid_world_name
+from .world_phase import WorldAtWeight16, ordinary_plunder_loss, plunder_overlaps_mining_threshold, valid_world_name
 
 
 class Action(str, Enum):
@@ -70,6 +70,7 @@ class Action(str, Enum):
     ROBOT_ATTACK = "attaque_robots"
     DROP_BOMB = "larguer_bombe"
     NAME_WORLD = "nommer_monde"
+    PLUNDER_WORLD = "piller_monde"
     GIFT_FLEET = "offrir_flotte"
 
 
@@ -124,6 +125,7 @@ CATALOGUE = MappingProxyType({
     Action.ROBOT_ATTACK: Rule("14", "F_f T x R", exclusive=True, supported=False),
     Action.DROP_BOMB: Rule("14", "F_f L BOMBE", exclusive=True, supported=False),
     Action.NAME_WORLD: Rule("16", 'M_m = "Nom"', supported=False),
+    Action.PLUNDER_WORLD: Rule("16", "M_m P", supported=False),
     Action.GIFT_FLEET: Rule("17", "F_f C : j", exclusive=True, supported=False),
 })
 
@@ -212,10 +214,15 @@ PROTECTION_PROBE_PROFILE = Profile(slice="sondage-protections/1")
 PROBE_CAPTURE_PILOT_PROFILE = Profile(slice="pilote-ordinaire/7")
 MERCHANT_FLEET_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt-flottes/1")
 MERCHANT_WORLD_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt-mondes/1")
+WORLD_PLUNDER_PROFILE = Profile(slice="pillage-ordinaire/1")
+
+
+def world_plunder_supported(profile: Profile) -> bool:
+    return profile == WORLD_PLUNDER_PROFILE
 
 
 def merchant_world_conversion_supported(profile: Profile) -> bool:
-    return profile == MERCHANT_WORLD_CONVERSION_PROFILE
+    return profile == MERCHANT_WORLD_CONVERSION_PROFILE or world_plunder_supported(profile)
 
 
 def merchant_fleet_conversion_supported(profile: Profile) -> bool:
@@ -373,6 +380,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action is Action.PLUNDER_WORLD:
+        return world_plunder_supported(profile)
     if action in (Action.CONVERT_VI_TO_VT_ON_FLEET, Action.CONVERT_VP_TO_VT_ON_FLEET):
         return merchant_world_conversion_supported(profile)
     if action is Action.CONVERT_VC_TO_VT_ON_FLEET:
@@ -530,6 +539,27 @@ class NamedWorld(World):
 
 
 @dataclass(frozen=True)
+class PlunderedWorld(World):
+    """Historique du monde, distinct de l'ancienneté d'un propriétaire."""
+
+    plunder_count: int = 0
+    plunder_countdown: int = 0
+
+
+@dataclass(frozen=True)
+class PlunderedMiningWorld(MiningWorld, PlunderedWorld):
+    pass
+
+
+@dataclass(frozen=True)
+class PlunderedNamedWorld(NamedWorld, PlunderedWorld):
+    pass
+
+
+EngineWorld = Union[World, MiningWorld, NamedWorld, PlunderedWorld, PlunderedMiningWorld, PlunderedNamedWorld]
+
+
+@dataclass(frozen=True)
 class Fleet:
     id: str
     owner: Optional[str]  # None identifie une enveloppe neutre dans la tranche T02.
@@ -548,7 +578,7 @@ class Snapshot:
     profile: Profile
     final_turn: int
     players: tuple[Union[Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer, ObservationResearchPlayer], ...]
-    worlds: tuple[Union[World, MiningWorld, NamedWorld], ...]
+    worlds: tuple[EngineWorld, ...]
     fleets: tuple[Fleet, ...]
     # Le constructeur d'instantané de confiance doit déclarer tout état/effet
     # hors DTO (trésors, populations converties, pillages, diplomatie, etc.).
@@ -578,7 +608,7 @@ class UnsupportedScenario(ValueError):
 @dataclass(frozen=True)
 class PhaseFrame:
     phase: str
-    worlds: tuple[Union[World, MiningWorld, NamedWorld], ...]
+    worlds: tuple[EngineWorld, ...]
     fleets: tuple[Fleet, ...]
 
 
@@ -681,7 +711,8 @@ def order_shape(order: Order) -> bool:
                 and valid_world_name(order.name))
     if isinstance(order, (RouteOrder, WorldNameOrder)):
         return False
-    if order.action in POSTURES or order.action in (Action.FIRE_PROTECTIONS, Action.SUPPRESS_AMBUSH):
+    if order.action in POSTURES or order.action in (Action.FIRE_PROTECTIONS, Action.SUPPRESS_AMBUSH,
+                                                    Action.PLUNDER_WORLD):
         return order.target is None and order.amount is None
     if order.action in MP_ACTIONS:
         return order.target is None and (order.amount is None or _natural(order.amount) and order.amount > 0)
@@ -705,6 +736,14 @@ def order_shape(order: Order) -> bool:
     # Les anciens lots gardent leur diagnostic d'exclusivité avant le refus.
     # Les autres actions ne sont reconnues que pour compter l'exclusivité.
     return True
+
+
+def plunder_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...], ...]:
+    by_actor_world = defaultdict(list)
+    for order in orders:
+        if order.action is Action.PLUNDER_WORLD:
+            by_actor_world[order.player, order.subject].append(order.id)
+    return tuple(sorted(tuple(sorted(ids)) for ids in by_actor_world.values() if len(ids) > 1))
 
 
 def exclusive_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...], ...]:
@@ -781,6 +820,12 @@ def _check_snapshot(state):
             raise InvalidTurn("trou_noir_non_vide")
         if world.mining_capacity > 10:
             raise InvalidTurn("capacite_miniere_invalide")
+        if isinstance(world, PlunderedWorld):
+            if not world_plunder_supported(state.profile) or world.kind != "ordinaire":
+                raise UnsupportedScenario("historique_de_pillage_hors_tranche")
+            if (not _natural(world.plunder_count) or not world.plunder_count
+                    or not _natural(world.plunder_countdown) or world.plunder_countdown > 4):
+                raise InvalidTurn("historique_de_pillage_invalide")
         if isinstance(world, NamedWorld):
             if not world_naming_supported(state.profile) or world.kind != "ordinaire" or world.mining_capacity:
                 raise UnsupportedScenario("nommage_monde_hors_tranche")
@@ -867,6 +912,9 @@ def _ordered_batch(state, batch, players):
 
 
 def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
+    conflicts = plunder_conflicts(orders)
+    if conflicts:
+        raise InvalidTurn("pillages_multiples_meme_monde", conflicts)
     production = Counter()
     emigration = Counter()
     emigration_targets = {(o.player, o.target) for o in orders if o.action is Action.EMIGRATE}
@@ -879,6 +927,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
         if o.action is Action.NAME_WORLD:
             if o.subject not in worlds:
                 raise InvalidTurn("monde_a_nommer_indisponible")
+        elif o.action is Action.PLUNDER_WORLD:
+            if o.subject not in worlds or worlds[o.subject].kind != "ordinaire":
+                raise InvalidTurn("monde_a_piller_indisponible")
         elif o.action is Action.PROBE_VC:
             fleet = fleets.get(o.subject)
             if fleet is None or fleet.owner != o.player or o.target not in worlds[fleet.world].links:
@@ -1169,7 +1220,12 @@ def _opening_population(state, worlds, draw, events):
 
 def _start_mine_possession(world):
     # D09 : la capacité acquise reste au monde, pas l'ancienneté du précédent propriétaire.
+    if isinstance(world, MiningWorld):
+        return replace(world, possession_turns=1)
     data = {field.name: getattr(world, field.name) for field in fields(World)}
+    if isinstance(world, PlunderedWorld):
+        return PlunderedMiningWorld(**data, possession_turns=1, plunder_count=world.plunder_count,
+                                   plunder_countdown=world.plunder_countdown)
     return MiningWorld(**data, possession_turns=1)
 
 
@@ -1225,10 +1281,55 @@ def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome):
         elif winners[world.id] != order.id:
             outcome(order, "nommage_remplace")
         else:
-            data = {field.name: getattr(world, field.name) for field in fields(World)}
-            worlds[world.id] = NamedWorld(**data, name=order.name)
+            if isinstance(world, NamedWorld):
+                worlds[world.id] = replace(world, name=order.name)
+            else:
+                plundered = isinstance(world, PlunderedWorld)
+                data = {field.name: getattr(world, field.name) for field in fields(PlunderedWorld if plundered else World)}
+                named_type = PlunderedNamedWorld if plundered else NamedWorld
+                worlds[world.id] = named_type(**data, name=order.name)
             outcome(order)
             events.append(Event("16", "nommage_monde", world.id, order.player))
+
+
+def _apply_world_plunder(worlds, players, orders, events, outcome, *, captured):
+    plundered = set()
+    penalties = Counter()
+    for order in orders:
+        if order.action is not Action.PLUNDER_WORLD:
+            continue
+        world = worlds[order.subject]
+        countdown = getattr(world, "plunder_countdown", 0)
+        facts = WorldAtWeight16(None, world.owner, countdown)
+        if world.owner != order.player:
+            outcome(order, "pillage_monde_non_possede")
+            continue
+        if not facts.may_plunder(order.player, is_pirate=False):
+            outcome(order, "pillage_monde_en_recuperation")
+            continue
+        if world.mining_capacity and players[order.player].role == "empereur":
+            raise UnsupportedScenario("score_empereur_mine_pillee_hors_tranche")
+        if isinstance(world, MiningWorld) and plunder_overlaps_mining_threshold(
+                world.mining_capacity, world.possession_turns, captured=world.id in captured):
+            raise UnsupportedScenario("palier_mine_pillee_hors_tranche")
+        lost = ordinary_plunder_loss(world.population)
+        changes = dict(population=world.population - lost, plunder_countdown=4,
+                       plunder_count=getattr(world, "plunder_count", 0) + 1)
+        if isinstance(world, PlunderedWorld):
+            worlds[world.id] = replace(world, **changes)
+        else:
+            source_type, updated_type = (
+                (MiningWorld, PlunderedMiningWorld) if isinstance(world, MiningWorld) else
+                (NamedWorld, PlunderedNamedWorld) if isinstance(world, NamedWorld) else
+                (World, PlunderedWorld)
+            )
+            data = {field.name: getattr(world, field.name) for field in fields(source_type)}
+            worlds[world.id] = updated_type(**{**data, **changes})
+        plundered.add(world.id)
+        penalties[order.player] -= 40  # R02 V.2, seules les classes non pirates sont présentes.
+        outcome(order)
+        events.append(Event("16", "pillage_monde", world.id, order.player, amount=lost))
+    return plundered, penalties
 
 
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
@@ -1576,8 +1677,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _neutralize_empty_fleets(worlds, fleets, events)
     frame("capture")
     guard_blockade()
+    plundered, plunder_penalties = frozenset(), Counter()
     if world_naming_supported(state.profile):
         _apply_world_names(state.worlds, worlds, batch.orders, events, outcome)
+        if world_plunder_supported(state.profile):
+            plundered, plunder_penalties = _apply_world_plunder(worlds, players, orders, events, outcome, captured=captured)
         frame("16")
 
     # R02 III.1.5–6 et VIII.1 : compteurs, croissance, extraction, activité.
@@ -1586,7 +1690,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         workers = construction_workers[w.id]
         migrants = 0
         population = w.population
-        if w.id not in captured and population < w.cap:
+        recovery = {}
+        if isinstance(w, PlunderedWorld) and w.id not in plundered:
+            recovery["plunder_countdown"] = max(0, w.plunder_countdown - 1)
+        unproductive_mine = w.id in plundered or getattr(w, "plunder_countdown", 0) > 1
+        if unproductive_mine and w.mining_capacity and w.owner and players[w.owner].role == "empereur":
+            raise UnsupportedScenario("score_empereur_mine_pillee_hors_tranche")
+        if w.id not in captured and w.id not in plundered and population < w.cap:
             whole, remainder = divmod(population, 10)
             if remainder and population + whole < w.cap:
                 key = (state.game, state.turn, "mise_au_point", "croissance", w.id, 0)
@@ -1598,8 +1708,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if isinstance(w, MiningWorld) and not (mine_conventions and w.id in captured):
             if not local_mining_workforce:
                 migrants = expenses[w.id] + sum(incoming.get(w.id, {}).values())
-            mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, max(0, workforce - workers))
+            available = 0 if unproductive_mine else max(0, workforce - workers)
+            mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, available)
             if mine.capacity > w.mining_capacity:
+                if unproductive_mine:
+                    raise UnsupportedScenario("palier_mine_pillee_hors_tranche")
                 events.append(Event("mise_au_point", "augmentation_capacite_miniere", w.id, w.owner,
                                     amount=mine.capacity - w.mining_capacity))
         if population > w.population:
@@ -1621,10 +1734,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             if mine.extracted:
                 events.append(Event("mise_au_point", "extraction_mp", w.id, w.owner, amount=mine.extracted))
             worlds[w.id] = replace(w, population=population, active=active, mp=mp,
-                                   mining_capacity=mine.capacity, possession_turns=mine.possession_turns)
+                                   mining_capacity=mine.capacity, possession_turns=mine.possession_turns,
+                                   **recovery)
             continue
         active = blockades.active(w, population) if blockades is not None else min(w.industries, w.mp, population)
-        worlds[w.id] = replace(w, population=population, active=active)
+        worlds[w.id] = replace(w, population=population, active=active, **recovery)
     frame("mise_au_point")
 
     merchant_awards = Counter()
@@ -1648,6 +1762,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             )
         elif merchant_awards[p.id]:
             motives = (("livraisons_mp", merchant_awards[p.id]),)
+        if plunder_penalties[p.id]:
+            motives += (("pillages", plunder_penalties[p.id]),)
         scores.append(Score(p.id, p.score + sum(points for _, points in motives), motives))
     return Resolution(state.game, state.turn, state.revision, state.profile,
                       tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
