@@ -124,7 +124,7 @@ class CaptureTurnTests(unittest.TestCase):
         with self.assertRaisesRegex(UnsupportedScenario, "blocage_production_hors_tranche"):
             run(convert, state=new_industry)
 
-    def test_stance_conflicts_old_profiles_foreign_fleet_and_no_new_form(self):
+    def test_stance_conflicts_old_profiles_and_foreign_fleet(self):
         with self.assertRaisesRegex(InvalidTurn, "postures_incompatibles"):
             run(WAR, PEACE)
         with self.assertRaisesRegex(InvalidTurn, "posture_flotte_non_possedee"):
@@ -138,7 +138,7 @@ class CaptureTurnTests(unittest.TestCase):
         self.assertEqual(forecast.certain, ())
         self.assertFalse(preview(A_REPORT, CAPTURE_PROFILE, (WAR, PEACE)).review.accepted)
         self.assertFalse(preview(A_REPORT, CAPTURE_PROFILE, (replace(WAR, subject="FB"),)).review.accepted)
-        offered = {choice.action for choice in choices(A_REPORT, "N", CAPTURE_PROFILE)}
+        offered = {choice.action for choice in choices(A_REPORT, "N", COMBAT_CHAINS_PROFILE)}
         self.assertTrue({Action.SET_PEACE, Action.SET_WAR}.isdisjoint(offered))
 
     def test_a_world_taken_twice_has_one_capture_link_for_an_authorized_view(self):

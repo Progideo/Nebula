@@ -27,3 +27,25 @@ Les interactions non calculées gardent des refus visibles au niveau moteur. Pou
 Les captures ordinaires paraissent uniquement dans la liste des mondes que le rapport autorise déjà à observer. Un ancien propriétaire sans observation actuelle garde son souvenir daté et n’obtient pas de détail nouveau. Les archives antérieures ne changent pas. L’aperçu valide la possession de la flotte d’après le rapport et présente la posture comme une intention sans promettre de capture, de renseignement ou de succès. Aucun formulaire nouveau, aucune publication de posture supplémentaire et aucun changement de format d’un ancien profil.
 
 Les [tests M09b](../tests/test_capture_turn.py) couvrent la capture après arrivée, la protection, la neutralité sans population, le blocage et ses gardes, la séparation des vues avant et après publication et le rejeu d’un dossier publié après réouverture SQLite.
+
+## M09e — Posture propre dans la fiche et le brouillon
+
+Les profils qui prennent en charge les déclarations au poids 1 proposent
+« Mettre en paix » et « Mettre en guerre » sous le monde d’orbite dans le
+[brouillon validé](maquettes-nebutil.md). La sélection est limitée aux
+flottes propres du rapport courant. L’ordre ne reçoit ni cible ni quantité
+et ne crée pas de dépôt. Deux postures opposées pour une même flotte
+bloquent le brouillon et ne sont pas départagées par la saisie.
+
+La fiche latérale affiche l’attitude de la flotte propre uniquement si
+elle figure dans un rapport publié. La dernière posture ne change pas à
+la saisie. Si le rapport ne porte pas cette information, l’écran ne la
+déduit pas. Les flottes adverses, les anciens rapports et les profils sans
+capture conservent leur projection précédente. Aucun renseignement
+adverse n'est ajouté par ce lot.
+
+La [recette WSGI/SQLite](../tests/test_posture_forms_web.py) dépose une
+déclaration et un saut depuis le brouillon, vérifie leur publication dans
+la fiche, puis rouvre la base et dépose le passage en paix au tour suivant.
+Elle vérifie également l’absence de reçu implicite, les paramètres rejetés
+et le maintien de l’ancienne projection pour les profils précédents.

@@ -6,11 +6,11 @@ from typing import Optional
 from urllib.parse import urlencode
 
 from ._report_html import shell
-from .coloniser import Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, Order, Profile
+from .coloniser import Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, Order, Profile
 from .drafts import (
     DRAFT_RESEARCH, REQUIRED_QUANTITY, WORLD_DEVELOPMENT, Draft, ForeignFleet, OrderChoice, choices, world_of,
 )
-from .knowledge import Diagnostic, IndustryPreviewEffect, Knowledge, PreviewEffect, preview, validate
+from .knowledge import Diagnostic, IndustryPreviewEffect, Knowledge, OwnPosturedFleet, PreviewEffect, preview, validate
 
 
 _ACTIONS = {
@@ -18,6 +18,8 @@ _ACTIONS = {
     Action.MOVE: "Déplacer la flotte",
     Action.FIRE: "Tir direct",
     Action.CONDITIONAL_FIRE: "Tir conditionnel",
+    Action.SET_PEACE: "Mettre en paix",
+    Action.SET_WAR: "Mettre en guerre",
     Action.VP_TO_VI: "Convertir des VP en VI",
     Action.BUILD_VC: "Construire des VC",
     Action.BUILD_VT: "Construire des VT",
@@ -42,6 +44,8 @@ _DIAGNOSTICS = {
     "flotte_ou_liaison_non_autorisee": "Flotte ou liaison indisponible d’après le rapport.",
     "tir_flottes_ou_orbite_non_autorise": "Tir indisponible d’après le rapport.",
     "flotte_vide_pour_tir": "Cette flotte n’a pas de vaisseau disponible pour tirer.",
+    "postures_incompatibles": "Choisissez une seule posture pour cette flotte.",
+    "posture_flotte_non_possedee": "Cette flotte ne vous appartient pas d’après le rapport.",
     "budget_connu_insuffisant": "Ressources connues insuffisantes pour les ordres de production de ce monde.",
     "vp_connus_insuffisants": "Protections connues insuffisantes pour les conversions de ce monde.",
     "possession_et_vp_a_verifier": "Possession et protections à vérifier à la phase 11.",
@@ -65,6 +69,7 @@ _DIAGNOSTICS = {
 _CONDITIONS = {
     "preconditions_au_poids_5": "Préconditions de l’émigration à vérifier à la phase 5.",
     "aucune_capture_garantie": "Aucune capture garantie.",
+    "posture_au_poids_1": "La posture sera appliquée à la phase 1.",
     "possession_au_poids_11": "Confirmer la conversion uniquement si le monde vous appartient à la phase 11.",
     "stock_vp_au_poids_11": "Le nombre de protections nécessaire doit être disponible à cette phase.",
     "flotte_en_mesure_de_se_deplacer_au_poids_14": "Flotte en mesure de se déplacer à la phase 14.",
@@ -116,6 +121,8 @@ def _label(view: Knowledge, order: Order) -> str:
         return f"{_ACTIONS[order.action]} · flotte {order.subject}{limit}"
     if order.action in COMBAT_ACTIONS:
         return f"{_ACTIONS[order.action]} · {order.subject} vise {order.target}"
+    if order.action in POSTURES:
+        return f"{_ACTIONS[order.action]} · flotte {order.subject}"
     if order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT:
         return f"{_ACTIONS[order.action]} sur {order.subject}"
     return "Ordre non pris en charge"
@@ -142,7 +149,8 @@ def _controls(view: Knowledge, draft: Draft, operation: str, order: Optional[str
 def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: Optional[Order]) -> str:
     operation = "ajouter" if edit is None else "modifier"
     title = _ACTIONS[choice.action]
-    if choice.action is Action.MOVE or choice.action in MP_ACTIONS or choice.action in COMBAT_ACTIONS:
+    if (choice.action is Action.MOVE or choice.action in MP_ACTIONS
+            or choice.action in COMBAT_ACTIONS or choice.action in POSTURES):
         title += f" {choice.subject}"
     fields = []
     if choice.targets:
@@ -154,6 +162,14 @@ def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: 
         fields.append(f'<label>{label} <select name="cible" required>{options}</select></label>')
     if choice.action in COMBAT_ACTIONS:
         fields.append('<small>Phase 14 · Cible visible dans votre dernier rapport, en orbite du même monde.</small>')
+    if choice.action in POSTURES:
+        known = next((f for f in view.own_fleets if f.id == choice.subject), None)
+        if isinstance(known, OwnPosturedFleet):
+            state = "en paix" if known.peaceful else "en guerre"
+            fields.append(f"<small>Dernière posture publiée · {state}.</small>")
+        else:
+            fields.append("<small>Posture non publiée dans ce rapport.</small>")
+        fields.append("<small>Phase 1 · Cet ordre ne garantit aucune capture.</small>")
     form_detail = _WORLD_DEVELOPMENT_FORMS.get(choice.action)
     if choice.action in REQUIRED_QUANTITY or choice.action in MP_ACTIONS:
         label = {Action.EMIGRATE: "Population", Action.VP_TO_VI: "Protections VP"}.get(choice.action, "Quantité")
