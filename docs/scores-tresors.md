@@ -7,11 +7,11 @@ Sources effectivement consultées. [Règlement du 14 septembre 2002](https://neb
 | Nom et adjectif d'un trésor normal, classe du propriétaire | Priorité au trésor le plus recherché, puis à un seul critère correspondant. La malédiction s'ajoute au barème usuel sauf pour l'antiquaire. |
 | Type de trésor spécial | Barèmes des diamants, des mangeurs et des tomes. Aucun effet ni score associé à la Chose n'est introduit. |
 | Nombre de tomes distincts au dernier tour | Un seul bonus de 500 à 3500, pour toutes les classes, selon A11. |
-| Une catégorie recherchée complète | Bonus de 1500 pour l'antiquaire ou de 500 pour les autres classes selon A11. |
+| Collections recherchées complètes, par nom ou par adjectif | Chaque catégorie rapporte 1500 à l'antiquaire et 500 aux autres classes selon A11. Les deux bonus se cumulent selon [D22](decisions.md#nbl-d22--cumul-des-bonus-de-collection-recherchée-acceptée-le-7-décembre-2026). |
 | Famille d'antiquaire détenue au même endroit | Barème par nombre et type de correspondance. Zéro si réunie sur une flotte. |
 | Douze trésors distincts ou plus réunis sur un monde d'antiquaire | 100 par tour et 1000 en bonus final dans le cas où un seul musée est possible. |
 
-La tranche ne traite ni la génération, ni les mouvements, ni l'agrégation des inventaires. Pour 24 trésors ou plus sur un monde, elle ne présume pas du cumul de musées. Elle ne décide pas non plus si le bonus global peut être touché deux fois par le même joueur lorsqu'il réunit les deux catégories recherchées. La liste blanche publiée, le classement final et l'attribution officielle des points restent à raccorder après la spécification de l'inventaire et de ses droits de lecture.
+La tranche ne traite ni la génération, ni les mouvements, ni l'agrégation des inventaires. Pour 24 trésors ou plus sur un monde, elle ne présume pas du cumul de musées. Le cumul des primes finales par nom et par adjectif est calculable séparément à partir de leur complétude, sans l'évaluer sur l'inventaire dans cette tranche. La liste blanche publiée, le classement final et l'attribution officielle des points restent à raccorder après la spécification de l'inventaire et de ses droits de lecture.
 
 ## T09c.1 — Points récurrents pour un inventaire prépositionné
 
@@ -29,4 +29,14 @@ Les clés normalisées de nom et d'adjectif sont des données de confiance, pas 
 
 L'inventaire figé fait partie de l'empreinte et du dossier d'arbitrage privé, dont le codec est fermé. Il n'apparaît pas dans le brouillon, la carte, les rapports joueurs, ni l'archive joueur. Le test de non-régression compare à l'empreinte et au contenu SQLite sérialisé capturés sous le profil ALI précédent.
 
-Aucun chargement, déchargement ou déplacement de trésor, aucune génération, aucun calcul des familles, musées ou bonus finaux, aucun classement et aucune règle de la Chose n'est ajouté. Les deux arbitrages sur les cumuls restent ouverts.
+Aucun chargement, déchargement ou déplacement de trésor, aucune génération, aucun calcul des familles, musées ou bonus finaux, aucun classement et aucune règle de la Chose n'est ajouté. L'arbitrage sur le cumul des musées reste ouvert.
+
+## T09c.2 — Cumul des primes finales de collection
+
+La primitive privée reçoit deux états de complétude déjà validés, un pour le
+nom recherché et un pour l'adjectif recherché. Les oracles dans
+`tests/test_treasure_scores.py` vérifient 0 sans collection, 1500 ou 500 pour
+l'une ou l'autre, puis respectivement 3000 ou 1000 pour les deux. Ils
+préservent le barème d'une seule catégorie et le refus du cumul de musées.
+Aucun profil de partie ne change et cette primitive ne publie ni classement
+ni score final.
