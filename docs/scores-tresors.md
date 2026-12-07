@@ -351,3 +351,30 @@ conservent leurs gardes. Ce lot ne raccorde ni la capture ou le
 piratage de flottes porteuses, ni la saisie web de l’inventaire.
 Voir [les tests moteur](../tests/test_treasure_fleet_gift_turn.py)
 et [la recette durable](../tests/test_treasure_fleet_gift_pilot.py).
+
+
+## T09c.13 — Trésors d’une flotte vidée au combat
+
+La [décision D27](decisions.md) complète R02 § III.4, V.3, VII.1.6
+et VII.4. Dans le profil optionnel `tresors-flotte-videe/1`, héritier
+de `tresors-cadeau-flotte/1`, les tirs orbitaux du poids 14 peuvent
+détruire tous les vaisseaux d’une flotte porteuse. Les trésors restent
+à bord de la même enveloppe. Celle-ci ne fait pas le saut direct
+qu’elle avait éventuellement ordonné. L’attribution de l’enveloppe
+reste celle de D15.
+
+| Cas | Oracle |
+| --- | --- |
+| Les tirs du poids 14 vident une flotte qui tentait un saut direct. | Aucun saut. La flotte conserve son identifiant et l’orbite d’origine. Les pièces restent à bord et ne sont pas affectées par la perte des matières premières. |
+| La flotte vidée est capturée. | Le camp retenu par D15 détient toutes les pièces au décompte. Le tireur ne gagne pas de point par le seul fait d’avoir tiré. |
+| La flotte vidée devient neutre. | Le catalogue et le support restent inchangés. Aucun joueur ne reçoit les points des pièces restées sur cette flotte neutre. |
+| Réouverture et rejeu. | L’ouverture reprend l’enveloppe et son détenteur depuis le dernier résultat. Le nouveau propriétaire peut larguer la pièce depuis l’orbite réelle au tour suivant. |
+
+Ce lot ne modifie ni les profils précédents ni les projections.
+Les pertes partielles, les routes avec embuscade, les trous noirs
+et le piratage d’une flotte porteuse ne sont pas raccordés ici.
+L’attribution couverte est celle de l’enveloppe vidée par les tirs
+de ce tour. Elle n’étend pas la capture des flottes déjà vides à
+l’ouverture.
+Voir [les tests moteur](../tests/test_treasure_fleet_depletion_turn.py)
+et [la recette durable](../tests/test_treasure_fleet_depletion_pilot.py).
