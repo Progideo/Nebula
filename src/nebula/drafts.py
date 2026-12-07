@@ -1,9 +1,9 @@
-"""Brouillons privés en mémoire, séparés des dépôts et du moteur."""
+"""Brouillons privés et transitions, séparés des dépôts et du moteur."""
 
 from dataclasses import dataclass, replace
 from secrets import compare_digest, token_urlsafe
 from threading import Lock
-from typing import Optional, Union
+from typing import Optional, Protocol, Union
 
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, Order, Profile, action_supported,
@@ -35,6 +35,10 @@ class DraftRevisionConflict(ValueError):
     """Le formulaire ne correspond plus à la révision courante."""
 
 
+class DraftStorageError(RuntimeError):
+    """Stockage privé indisponible ou illisible, sans détail à publier."""
+
+
 @dataclass(frozen=True)
 class Draft:
     revision: int
@@ -42,6 +46,52 @@ class Draft:
     preview_revision: Optional[int]
     token: str
     _next_id: int
+
+
+class DraftStorage(Protocol):
+    """Seule frontière utilisée par les formulaires. Le service de tours reste distinct."""
+
+    def read(self, account: str, view: Knowledge) -> Draft:
+        ...
+
+    def checked(self, account: str, view: Knowledge, *, revision: int, token: str) -> Draft:
+        ...
+
+    def change(
+        self, account: str, view: Knowledge, *, revision: int, token: str, operation: str,
+        row: Optional[str] = None, order: Optional[Order] = None,
+    ) -> Draft:
+        ...
+
+
+def _new_draft() -> Draft:
+    return Draft(0, (), None, token_urlsafe(32), 1)
+
+
+def _check_draft(draft: Optional[Draft], revision: int, token: str) -> Draft:
+    if draft is None or not compare_digest(draft.token.encode("ascii"), token.encode("utf-8")):
+        raise DraftUnavailable()
+    if revision != draft.revision:
+        raise DraftRevisionConflict()
+    return draft
+
+
+def _change_draft(draft: Draft, operation: str, row: Optional[str], order: Optional[Order]) -> Draft:
+    if operation == "apercu":
+        return replace(draft, preview_revision=draft.revision)
+    if operation == "ajouter" and order is not None:
+        new = replace(order, id=f"o{draft._next_id:03d}")
+        return replace(draft, revision=draft.revision + 1, orders=(*draft.orders, new),
+                       _next_id=draft._next_id + 1)
+    if operation == "enlever" or operation == "modifier" and order is not None:
+        if not any(line.id == row for line in draft.orders):
+            raise DraftUnavailable()
+        if operation == "enlever":
+            orders = tuple(line for line in draft.orders if line.id != row)
+        else:
+            orders = tuple(replace(order, id=line.id) if line.id == row else line for line in draft.orders)
+        return replace(draft, revision=draft.revision + 1, orders=orders)
+    raise DraftUnavailable()
 
 
 class DraftStore:
@@ -53,25 +103,17 @@ class DraftStore:
 
     def _get(self, key: tuple[str, str, int]) -> Draft:
         if key not in self._drafts:
-            self._drafts[key] = Draft(0, (), None, token_urlsafe(32), 1)
+            self._drafts[key] = _new_draft()
         return self._drafts[key]
 
     def read(self, account: str, view: Knowledge) -> Draft:
         with self._lock:
             return self._get((account, view.game, view.turn))
 
-    def _checked(self, key: tuple[str, str, int], revision: int, token: str) -> Draft:
-        draft = self._get(key)
-        if not compare_digest(draft.token.encode("ascii"), token.encode("utf-8")):
-            raise DraftUnavailable()
-        if revision != draft.revision:
-            raise DraftRevisionConflict()
-        return draft
-
     def checked(self, account: str, view: Knowledge, *, revision: int, token: str) -> Draft:
         """Capture atomiquement la révision explicitement confirmée."""
         with self._lock:
-            return self._checked((account, view.game, view.turn), revision, token)
+            return _check_draft(self._get((account, view.game, view.turn)), revision, token)
 
     def change(
         self, account: str, view: Knowledge, *, revision: int, token: str, operation: str,
@@ -80,23 +122,8 @@ class DraftStore:
         """Vérification et édition indivisibles. Ne reçoit aucun dépôt officiel."""
         key = account, view.game, view.turn
         with self._lock:
-            draft = self._checked(key, revision, token)
-            if operation == "apercu":
-                result = replace(draft, preview_revision=draft.revision)
-            elif operation == "ajouter" and order is not None:
-                new = replace(order, id=f"o{draft._next_id:03d}")
-                result = replace(draft, revision=draft.revision + 1, orders=(*draft.orders, new),
-                                 _next_id=draft._next_id + 1)
-            elif operation == "enlever" or operation == "modifier" and order is not None:
-                if not any(line.id == row for line in draft.orders):
-                    raise DraftUnavailable()
-                orders = tuple(line for line in draft.orders if line.id != row)
-                if operation == "modifier":
-                    orders = tuple(replace(order, id=line.id) if line.id == row else line
-                                   for line in draft.orders)
-                result = replace(draft, revision=draft.revision + 1, orders=orders)
-            else:
-                raise DraftUnavailable()
+            draft = _check_draft(self._get(key), revision, token)
+            result = _change_draft(draft, operation, row, order)
             self._drafts[key] = result
             return result
 

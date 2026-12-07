@@ -18,7 +18,7 @@ from ._referee_web import RefereeSource, referee_page
 from ._report_html import STYLE, render_page, shell
 from .coloniser import Profile, duel_supported
 from .diplomacy import ConversationStorageError, Conversations, DiplomacySource
-from .drafts import DraftRevisionConflict, DraftStore, DraftUnavailable
+from .drafts import DraftRevisionConflict, DraftStorage, DraftStorageError, DraftStore, DraftUnavailable
 from .enrollment import EnrollmentStorageError
 from .knowledge import Knowledge
 from .preparation import DurablePreparation
@@ -39,6 +39,7 @@ _DIPLOMACY_UNAVAILABLE = shell("Échange indisponible", "<main><h1>Échange indi
 _ENROLLMENT_UNAVAILABLE = shell("Inscription indisponible", "<main><h1>Inscription indisponible</h1></main>")
 _PREPARATION_UNAVAILABLE = shell("Préparation indisponible", "<main><h1>Préparation indisponible</h1></main>")
 _METHOD = shell("Méthode non autorisée", "<main><h1>Méthode non autorisée</h1></main>")
+_DRAFTS_UNAVAILABLE = shell("Brouillon indisponible", "<main><h1>Brouillon indisponible</h1></main>")
 _STALE = shell("Brouillon modifié", "<main><h1>Brouillon modifié</h1>"
                "<p>Rechargez l’écran des ordres avant de réessayer.</p></main>")
 
@@ -100,7 +101,7 @@ def _has_previous(source: ReportSource, account: str, turn: int) -> bool:
 
 
 def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profile] = None,
-               drafts: Optional[DraftStore] = None, enable_submissions: bool = False,
+               drafts: Optional[DraftStorage] = None, enable_submissions: bool = False,
                clock: Optional[Callable[[], datetime]] = None, enable_refereeing: bool = False,
                enable_diplomacy: bool = False, enable_archive: bool = False,
                enrollment: Optional[EnrollmentSource] = None,
@@ -237,6 +238,8 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
             try:
                 status, page, location = deposit_page(environ, deposits, account, store, deposit_route,
                                                       web_clock)
+            except DraftStorageError:
+                return _response(start_response, "503 Service Unavailable", _DRAFTS_UNAVAILABLE, method=method)
             except (DraftUnavailable, PlayerAccessDenied, ValueError):
                 return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
             return _response(start_response, status, page, method=method, forms=True, location=location)
@@ -261,6 +264,8 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                 page, location = draft_page(environ, view, account, active_profile, store, orders_route,
                                             deposit_href=deposit_href,
                                             foreign_fleets=published.foreign_fleets if published is not None else ())
+            except DraftStorageError:
+                return _response(start_response, "503 Service Unavailable", _DRAFTS_UNAVAILABLE, method=method)
             except DraftRevisionConflict:
                 return _response(start_response, "409 Conflict", _STALE, method=method)
             except (DraftUnavailable, PlayerAccessDenied, ValueError):

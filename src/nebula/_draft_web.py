@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlencode
 from ._draft_html import render_draft
 from .coloniser import Action, MP_ACTIONS, Order, Profile, order_shape
 from .drafts import (
-    DRAFT_ACTIONS, REQUIRED_QUANTITY, TARGETED_ORDERS, DraftStore, DraftUnavailable, ForeignFleet, choices, world_of,
+    DRAFT_ACTIONS, REQUIRED_QUANTITY, TARGETED_ORDERS, DraftStorage, DraftUnavailable, ForeignFleet, choices, world_of,
 )
 from .knowledge import Knowledge
 
@@ -64,7 +64,7 @@ def _order(view: Knowledge, profile: Profile, values: dict[str, str],
 
 
 def _get(
-    environ, view: Knowledge, account: str, profile: Profile, store: DraftStore, route: str,
+    environ, view: Knowledge, account: str, profile: Profile, store: DraftStorage, route: str,
     *, deposit_href: Optional[str], foreign_fleets: tuple[ForeignFleet, ...],
 ) -> tuple[str, Optional[str]]:
     values = _params(environ.get("QUERY_STRING", ""), 4096)
@@ -92,7 +92,7 @@ def _get(
 
 
 def _post(
-    environ, view: Knowledge, account: str, profile: Profile, store: DraftStore, route: str,
+    environ, view: Knowledge, account: str, profile: Profile, store: DraftStorage, route: str,
     *, foreign_fleets: tuple[ForeignFleet, ...],
 ) -> tuple[None, str]:
     if environ.get("QUERY_STRING"):
@@ -133,7 +133,7 @@ def _post(
 
 
 def draft_page(
-    environ, view: Knowledge, account: str, profile: Profile, store: DraftStore, route: str,
+    environ, view: Knowledge, account: str, profile: Profile, store: DraftStorage, route: str,
     *, deposit_href: Optional[str] = None, foreign_fleets: tuple[ForeignFleet, ...] = (),
 ) -> tuple[Optional[str], Optional[str]]:
     if environ["REQUEST_METHOD"] == "POST":
