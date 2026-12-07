@@ -30,7 +30,7 @@ le formulaire. Le contexte appartient au dernier rapport publié de ce
 compte. Un rapport archivé ne devient pas une entrée de saisie d'un autre
 tour.
 
-Le magasin de brouillons est **en mémoire**. Les actions passent par un
+Le magasin de brouillons est **en mémoire par défaut**. Les actions passent par un
 formulaire structuré. Le jeton privé et la révision attendue protègent les
 modifications du brouillon privé rattaché au compte, à la partie et au
 rapport de départ. L'aperçu est non officiel. Une autre
@@ -57,3 +57,47 @@ ordres sans les déposer.
 Python 3.9.6, 57 tests réussis dont 8 nouveaux pour ce lot. Le réviseur a
 rejoué le parcours WSGI sur la démonstration et contrôlé l'absence de
 modification d'un reçu préexistant. Le rendu navigateur n'a pas été vérifié.
+
+## Stockage SQLite facultatif
+
+L’adaptateur `DurableDraftStore` vise la reprise de la saisie, pas le
+lancement d’une partie. Créer le fichier une seule fois dans un répertoire
+privé, séparé du fichier d’arbitrage, puis l’ouvrir à chaque démarrage.
+L’application laisse son stockage en mémoire si `drafts` n’est pas fourni.
+
+```python
+from nebula.durable_drafts import DurableDraftStore
+from nebula.web import create_app
+
+# À l'initialisation du répertoire de travail :
+store = DurableDraftStore.create(path)
+# Au démarrage suivant, à la place de create() :
+store = DurableDraftStore.reopen(path)
+app = create_app(source, drafts=store, enable_submissions=True)
+```
+
+Le format local v1 contient le compte authentifié, la partie, le tour du
+rapport de départ, le pseudonyme correspondant, le jeton, les révisions,
+le prochain identifiant de ligne et les ordres structurés en JSON. Il ne
+stocke ni projection du monde ni résultat d'aperçu, et ne crée aucune route
+pour lire un ancien brouillon. L'aperçu est recalculé à partir du rapport
+autorisé lorsque sa révision est encore courante. Il n'existe pas de
+migration automatique depuis les brouillons en mémoire.
+
+Chaque opération ouvre puis ferme sa propre connexion. Deux soumissions
+simultanées d'une édition sur la même révision ne peuvent pas toutes deux
+réussir. L'édition ne change jamais un dépôt accepté. Au dépôt, l'adaptateur
+capture la révision confirmée en lecture SQLite puis libère sa transaction.
+Le service officiel continue de décider seul si cette copie est acceptée et
+horodatée. Il ne s'agit pas d'une transaction commune aux deux fichiers.
+En cas d'échec du magasin, Ordres et Dépôt rendent un refus neutre, sans
+recréer de brouillon vide par défaut ni remplacer le dernier reçu accepté.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_durable_drafts.py -v
+```
+
+La recette couvre la reprise, l'isolation des comptes, parties et rapports,
+la concurrence sur le jeton et la révision, un échec d'écriture et le
+parcours WSGI de saisie puis dépôt dans le service officiel. Aucun
+transport ni partie réelle n'est nécessaire.

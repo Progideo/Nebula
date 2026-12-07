@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from ._deposit_html import historical_receipt, render_deposit
 from ._draft_web import _body, _number, _params
 from .coloniser import Order
-from .drafts import DraftRevisionConflict, DraftStore, DraftUnavailable
+from .drafts import DraftRevisionConflict, DraftStorage, DraftUnavailable
 from .knowledge import Knowledge
 from .publication import PublishedReport
 from .turns import PlayerTurn, Receipt, SubmissionResult, TurnFlowError
@@ -89,7 +89,7 @@ def _historical_page(source: DepositSource, account: str, query: dict[str, str],
 
 
 def deposit_page(
-    environ, source: DepositSource, account: str, store: DraftStore, route: str,
+    environ, source: DepositSource, account: str, store: DraftStorage, route: str,
     clock: Callable[[], datetime],
 ) -> tuple[str, str, Optional[str]]:
     context = read_context(source, account)
