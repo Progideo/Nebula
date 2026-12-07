@@ -536,3 +536,16 @@ Le plan est validé en mémoire avant l’écoute locale. Il n’est
 ni transmis à l’interface, ni relu après le lancement. Le
 tout premier placement se fait sur le dossier gelé au moment
 de `lancer`. Les profils de recette précédents restent inchangés.
+
+## T09h — Recetter le lancement avec plan dans Chromium
+
+La [recette multirôle](recette-navigateur-multirole.md#lancer-la-recette-multirôle-avec-un-plan-de-trésors)
+vérifie le vrai lanceur, de l’inscription au gel, puis au placement
+initial et à la reprise SQLite. Le catalogue de recette distingue
+les deux inventaires propres et une pièce neutre sur une fiche
+autorisée. Le plan temporaire est supprimé avant le gel.
+Le brouillon repris ne produit pas de reçu avant confirmation.
+Au premier tour, le déchargement autorisé est publié sans modifier
+l’inventaire archivé du tour zéro.
+Ce parcours complète T09e, qui vérifie le transfert et sa
+publication à partir d’une partie déjà préparée.
