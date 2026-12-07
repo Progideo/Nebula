@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from wsgiref.simple_server import make_server
 
-from nebula.coloniser import COMPLETION_PROFILE
+from nebula.coloniser import ORDINARY_PILOT_PROFILE
 from nebula.enrollment import DurableEnrollment, EnrollmentConfig
 from nebula.galaxy import GalaxySpec
 from nebula.local_pilot import open_next, provision_pilot
@@ -18,7 +18,7 @@ from nebula.turns import Mode
 from nebula.web import create_app
 
 
-VIEWS = ("inscription", "preparation", "affectations", "archive")
+VIEWS = ("inscription", "preparation", "affectations", "ordres", "archive")
 _PLAYERS = (("demo-compte-aster", "Aster", "empereur"), ("demo-compte-boreal", "Boréal", "antiquaire"))
 _ADMIN = "demo-administrateur"
 _REFEREE = "demo-arbitre"
@@ -49,7 +49,7 @@ def demo_view(view):
         draft = DurablePreparation.create(enrollment, settings, administrators=(_ADMIN,), referee=_REFEREE)
         draft.generate(_ADMIN, GalaxySpec(18, 10, 50, 2), 99, expected_revision=0)
         draft.verify(_ADMIN, expected_revision=1)
-        if view != "archive":
+        if view in {"preparation", "affectations"}:
             actor = _ADMIN if view == "preparation" else _REFEREE
             yield _with_actor(create_app(enrollment=enrollment, preparation=draft), actor), "/preparation"
             return
@@ -61,14 +61,18 @@ def demo_view(view):
         validated = draft.read(_REFEREE)
         draft.freeze(_REFEREE, expected_revision=validated.revision, enrollment_ref=validated.enrollment_ref)
         deadline = datetime(2099, 1, 1, 12, tzinfo=timezone.utc)
-        now = deadline
+        now = deadline - timedelta(seconds=1) if view == "ordres" else deadline
 
         def clock():
             return now
 
         start = draft.frozen_dossier(_REFEREE)
-        with provision_pilot(root / "partie.sqlite", start, COMPLETION_PROFILE, deadline,
+        with provision_pilot(root / "partie.sqlite", start, ORDINARY_PILOT_PROFILE, deadline,
                              "demo-1", clock=clock, referee=_REFEREE) as game:
+            if view == "ordres":
+                app = create_app(game, enable_submissions=True, clock=clock)
+                yield _with_actor(app, player), "/ordres"
+                return
             for number in range(1, start.final_turn + 1):
                 batch = game.close(number)
                 game.authorize(_REFEREE, batch.reference, "Partie fictive préremplie")

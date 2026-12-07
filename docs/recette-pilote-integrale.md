@@ -29,7 +29,7 @@ PYTHONPATH=src python3 examples/parcours_pilote.py --vue inscription
 ```
 
 Ouvrir l’adresse locale affichée. Pour changer de vue, arrêter le script et
-remplacer `inscription` par `preparation`, `affectations` ou `archive`. Le
+remplacer `inscription` par `preparation`, `affectations`, `ordres` ou `archive`. Le
 serveur écoute uniquement sur `127.0.0.1`. Chaque démarrage repart de données
-fictives. Le test vérifie les quatre pages en mémoire WSGI et ne qualifie pas le
+fictives. Le test vérifie les cinq pages en mémoire WSGI et ne qualifie pas le
 rendu dans un navigateur.
