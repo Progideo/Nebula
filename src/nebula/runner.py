@@ -8,7 +8,7 @@ from typing import Mapping, Optional
 from .coloniser import DrawKey, _check_snapshot
 from .durable import DurableGame
 from .local_pilot import next_snapshot
-from .notices import NoticeLedger, reconcile_publication_notices
+from .notices import NoticeLedger, reconcile_order_reminders, reconcile_publication_notices
 from .turns import TurnFlowError, _label, _utc
 
 
@@ -24,6 +24,7 @@ class GameCycle:
     turn: Optional[int]
     progress: Optional[Progress]
     notices_prepared: int
+    reminders_prepared: int = 0
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,7 @@ class ScheduledCycle:
     notices_prepared: int = 0
     next_turn: Optional[int] = None
     opened: bool = False
+    reminders_prepared: int = 0
 
 
 def run_scheduled_cycle(game: DurableGame, ledger: NoticeLedger, number: int,
@@ -48,6 +50,8 @@ def run_scheduled_cycle(game: DurableGame, ledger: NoticeLedger, number: int,
             raise ValueError("ouverture_planifiee_invalide")
         _utc(opening.deadline)
     progress = run_due(game, number, use_system_seed=True)
+    if progress is Progress.WAIT_DEADLINE:
+        return ScheduledCycle(progress, reminders_prepared=reconcile_order_reminders(game, ledger, number))
     if progress is not Progress.PUBLISHED:
         return ScheduledCycle(progress)
     notices = reconcile_publication_notices(game, ledger)
@@ -68,7 +72,9 @@ def run_open_cycle(game: DurableGame, ledger: NoticeLedger) -> GameCycle:
     app, _, _ = game._read()
     number = next((n for n in sorted(app._turns) if not app._publication._progress(n)[1]), None)
     progress = None if number is None else run_due(game, number, use_system_seed=True)
-    return GameCycle(number, progress, reconcile_publication_notices(game, ledger))
+    reminders = (reconcile_order_reminders(game, ledger, number)
+                 if number is not None and progress is Progress.WAIT_DEADLINE else 0)
+    return GameCycle(number, progress, reconcile_publication_notices(game, ledger), reminders)
 
 
 def run_due(

@@ -178,7 +178,7 @@ class Cycle(TestCase):
         path = self.db.with_name("avis.sqlite")
         key_a = NoticeKey(STATE.game, TURN, "A", "rapport_publie")
         with NoticeLedger(path) as ledger, patch("nebula.durable.token_hex", return_value="71" * 32) as gen:
-            self.assertEqual(run_open_cycle(game, ledger), GameCycle(TURN, Progress.WAIT_DEADLINE, 0))
+            self.assertEqual(run_open_cycle(game, ledger), GameCycle(TURN, Progress.WAIT_DEADLINE, 0, reminders_prepared=1))
             self.now = H
             self.assertEqual(run_open_cycle(game, ledger), GameCycle(TURN, Progress.WAIT_APPROVAL, 0))
             self.assertIsNone(ledger.state(key_a))

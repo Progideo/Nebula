@@ -62,6 +62,7 @@ class ScheduledCycleTests(TestCase):
         with NoticeLedger(self.notices) as ledger:
             early = run_scheduled_cycle(game, ledger, TURN, self.plan)
             self.assertEqual((early.progress, early.next_turn, early.opened), (Progress.WAIT_DEADLINE, None, False))
+            self.assertEqual((early.notices_prepared, early.reminders_prepared), (0, 1))
             self.now = H
             denied = run_scheduled_cycle(game, ledger, TURN, self.plan)
             self.assertEqual((denied.progress, denied.next_turn, denied.opened), (Progress.WAIT_APPROVAL, None, False))
