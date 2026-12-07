@@ -67,8 +67,41 @@ Un lecteur voit l'ancien état tant que le nouvel état n'est pas commité.
 
 Le fichier de données, y compris les rapports privés, reste réservé à
 l'application. Ce lot vise un processus ou plusieurs connexions locales,
-pas un stockage partagé entre hôtes. Il ne traite ni les migrations de
-format ni l'archivage/restauration d'une copie externe.
+pas un stockage partagé entre hôtes. Il ne traite pas les migrations de format.
+
+## Copie privée et restauration locale
+
+Ces opérations internes couvrent la reprise d'une partie du
+[scénario pilote, §§ 4–6](https://chatgpt.com/library?file_id=libfile_fde3_f-635ee339e8a881919e92eb0513094d9c_72ea1bff1f588191993ad969985db4cb&account_id=personal).
+Elles ne constituent ni une route Web ni un nouveau mode de partie.
+
+- `game.backup_to(chemin_neuf)` lit le checkpoint SQLite déjà validé,
+  avec son empreinte et son schéma, puis l'installe dans un nouveau fichier privé.
+  Une écriture concurrente non validée n'entre pas dans la copie.
+- `DurableGame.restore_copy(copie, destination_neuve, clock=horloge_utc)`
+  vérifie la source en lecture seule et installe son état tel quel.
+  L'installation se termine lorsque le fichier prend son nom final.
+  Ouvrir la partie avec `DurableGame.reopen` dans une opération séparée.
+- Sur un volume local avec liens physiques, le nom final est créé après
+  l'écriture complète, sans remplacer une destination existante. Une
+  copie corrompue produit un refus sans destination.
+
+Ces fichiers incluent les comptes rattachés, les dépôts, le suivi d'arbitrage
+et les rapports privés. Ils restent réservés à l'exploitation. Ils
+ne sont pas un [dossier de rejeu](dossier-rejeu.md) et ne copient pas les
+bases séparées de préparation, brouillons, conversations ou avis.
+Une copie de partie seule ne suffit donc pas pour basculer un service en
+activité. L'automatisation, la rétention et une sauvegarde coordonnée de
+tous les fichiers sont hors de ce lot.
+
+La recette simule notamment une perte de la base après résolution, restaure
+les rapports encore privés, retrouve le gel et le reçu, puis publie le
+résultat mémorisé sans recalcul. Elle vérifie également qu'une publication
+répétée ne reprojette aucun rapport.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_durable.py -v
+```
 
 ## Preuves locales
 
