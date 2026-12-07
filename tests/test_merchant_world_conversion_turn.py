@@ -129,8 +129,8 @@ class MerchantWorldConversionTests(unittest.TestCase):
         views = tuple(reports(STATE))
         initial, witness, c = views
         self.assertTrue(preview(initial.knowledge, PROFILE, (vi, vp)).review.accepted)
-        self.assertFalse({vi.action, vp.action} & {item.action for item in choices(initial.knowledge, "A0", PROFILE)})
         for old in (MERCHANT_FLEET_CONVERSION_PROFILE, TRADE_PILOT_PROFILE, PROBE_CAPTURE_PILOT_PROFILE):
+            self.assertFalse({vi.action, vp.action} & {item.action for item in choices(initial.knowledge, "A0", old)})
             with self.assertRaisesRegex(UnsupportedScenario, "ordre_hors_tranche"):
                 run(vi, state=replace(STATE, profile=old))
         for order in (replace(vi, target="B-visite"), replace(vi, target="cachée"), replace(vi, target=None),
