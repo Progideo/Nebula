@@ -13,9 +13,10 @@ from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
     RESEARCH_ACTIONS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
     action_supported, construction_supported, exclusive_conflicts, industry_supported, order_shape,
-    probe_cargo_supported, probe_supported, profile_supported, radar_supported, research_supported,
+    population_supported, probe_cargo_supported, probe_supported, profile_supported, radar_supported, research_supported,
     transfer_supported, world_transfers_supported,
 )
+from .population import MAX_ARRIVAL_EXCESS
 
 
 @dataclass(frozen=True)
@@ -179,11 +180,17 @@ def validate(
     expenses, transfers, conversions = defaultdict(list), defaultdict(list), defaultdict(list)
     potential_captures = set()
     logistics = []
+    arrivals = defaultdict(list)
+    planned_capacity = Counter()
+    planned_departures = Counter()
+    pop_extension = population_supported(profile)
+
+    def fresh_details(w):
+        return w.details if w and w.seen_turn == view.turn else None
 
     def owned_details(w):
-        if w and w.seen_turn == view.turn and w.details and w.details.owner == view.player:
-            return w.details
-        return None
+        details = fresh_details(w)
+        return details if details and details.owner == view.player else None
 
     def can_build(order):
         world = worlds.get(order.subject)
@@ -317,6 +324,12 @@ def validate(
             else:
                 expenses[o.subject].append(o)
                 diagnostics.append(Diagnostic("condition", "credit_de_recherche_non_publie", (o.id,)))
+        elif o.action is Action.RAISE_POPULATION_CAP:
+            if owned_details(worlds.get(o.subject)) is None:
+                diagnostics.append(Diagnostic("erreur", "agrandissement_monde_non_possede", (o.id,)))
+            else:
+                expenses[o.subject].append(o)
+                planned_capacity[o.subject] += o.amount
         elif o.action in INDUSTRY_ACTIONS:
             details = owned_details(worlds.get(o.subject))
             if details is None:
@@ -333,6 +346,9 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "source_ou_liaison_non_autorisee", (o.id,)))
             else:
                 expenses[o.subject].append(o)
+                if pop_extension:
+                    arrivals[o.target].append(o)
+                    planned_departures[o.subject] += o.amount
                 target = worlds.get(o.target)
                 if not target or target.seen_turn != view.turn or not target.details or target.details.owner is None:
                     potential_captures.add(o.target)
@@ -445,10 +461,33 @@ def validate(
     for ident, claims in sorted(expenses.items()):
         w = owned_details(worlds[ident])
         industries = sum(o.amount for o in claims if o.action is Action.BUILD_INDUSTRY)
-        low, _ = industry_cost_range(_industry_role(w), industries, conversion=False)
+        low, high = industry_cost_range(_industry_role(w), industries, conversion=False)
         allocated = sum(o.amount for o in claims if o.action is not Action.BUILD_INDUSTRY)
-        if allocated + low > min(w.industries, w.population, w.mp):
-            diagnostics.append(Diagnostic("erreur", "budget_connu_insuffisant", tuple(o.id for o in claims)))
+        available = min(w.industries, w.population, w.mp)
+        ids = tuple(o.id for o in claims)
+        if allocated + low > available:
+            diagnostics.append(Diagnostic("erreur", "budget_connu_insuffisant", ids))
+        elif pop_extension and w.population > w.cap:
+            guaranteed = min(w.industries, w.cap, w.mp)
+            if guaranteed < available and allocated + high > guaranteed:
+                diagnostics.append(Diagnostic("condition", "budget_apres_surpopulation_a_verifier", ids))
+    for ident, claims in sorted(arrivals.items()):
+        target = fresh_details(worlds.get(ident))
+        ids = tuple(o.id for o in claims)
+        if target is None or target.owner not in (None, view.player):
+            diagnostics.append(Diagnostic("condition", "place_a_verifier_au_poids_5", ids))
+            continue
+        capacity = target.cap + planned_capacity[ident]
+        limit = capacity if target.mining_capacity else capacity + MAX_ARRIVAL_EXCESS
+        incoming = sum(o.amount for o in claims)
+        outgoing = planned_departures[ident]
+        survivors_min = max(0, min(target.population, target.cap) - outgoing)
+        survivors_max = max(0, target.population - outgoing)
+        if survivors_min + incoming > limit:
+            reason = "surpopulation_et_mine_hors_tranche" if target.mining_capacity else "surpopulation_a_l_arrivee"
+            diagnostics.append(Diagnostic("erreur", reason, ids))
+        elif survivors_max + incoming > limit:
+            diagnostics.append(Diagnostic("condition", "place_a_verifier_au_poids_5", ids))
     for ident, claims in sorted(transfers.items()):
         details = owned_details(worlds.get(ident))
         ids = tuple(o.id for o in claims)
@@ -478,6 +517,7 @@ def preview(
         Action.BUILD_VP: ("possession_au_poids_3", "budget_up_au_poids_3"),
         Action.RESEARCH_DEP: ("budget_up_au_poids_3", "credit_dep_et_plafond_a_verifier"),
         Action.RESEARCH_CAR: ("budget_up_au_poids_3", "credit_car_a_verifier"),
+        Action.RAISE_POPULATION_CAP: ("possession_initiale", "budget_up_apres_surpopulation", "augmentation_au_poids_4"),
         Action.BUILD_INDUSTRY: ("possession_initiale", "budget_up_du_tour", "construction_au_poids_6"),
         Action.CONVERT_VI_TO_INDUSTRY: ("possession_initiale", "vi_disponibles_avant_poids_7"),
         Action.EMIGRATE: ("preconditions_au_poids_5", "aucune_capture_garantie"),
@@ -491,6 +531,8 @@ def preview(
         Action.FIRE: ("flottes_en_orbite_au_poids_14", "aucun_degats_anticipe"),
         Action.CONDITIONAL_FIRE: ("flottes_en_orbite_au_poids_14", "agression_directe_requise"),
     }
+    if population_supported(profile):
+        conditions[Action.EMIGRATE] += ("places_au_poids_5_a_verifier",)
     if world_transfers_supported(profile):
         conditions.update({a: ("possession_orbite_et_stock_au_poids_11", "aucun_retransfert")
                            for a in VESSEL_TRANSFERS})
