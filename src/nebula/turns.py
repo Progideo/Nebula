@@ -217,6 +217,7 @@ class GameTurns:
         deadline = _utc(deadline)
         with self._lock:
             if (type(initial) is not Snapshot or type(initial.turn) is not int
+                    or type(initial.final_turn) is not int or initial.final_turn < 1
                     or not _label(initial.revision)):
                 raise TurnFlowError("instantane_invalide")
             last = self._publication.report(next(iter(self._members))).knowledge
@@ -230,8 +231,11 @@ class GameTurns:
             if initial.turn != last.turn + 1:
                 raise TurnFlowError("tour_non_suivant")
             previous = self._turns.get(initial.turn - 1)
-            if previous is not None and initial.profile != previous.initial.profile:
-                raise TurnFlowError("profil_de_partie_inchangeable")
+            if previous is not None:
+                if initial.profile != previous.initial.profile:
+                    raise TurnFlowError("profil_de_partie_inchangeable")
+                if initial.final_turn != previous.initial.final_turn:
+                    raise TurnFlowError("tour_final_inchangeable")
             if sorted(player.id for player in initial.players) != list(self._players):
                 raise TurnFlowError("participants_differents")
             self._turns[initial.turn] = _Turn(initial, deadline)

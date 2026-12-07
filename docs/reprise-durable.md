@@ -41,6 +41,13 @@ Une version inconnue, une empreinte invalide ou des liens incohérents entre
 étapes sont refusés. L'empreinte détecte la corruption ordinaire, pas une
 réécriture délibérée de la base et de son empreinte.
 
+Le [tour final secret NBL-D06](decisions.md#nbl-d06--tour-final-à-la-demi-unité-acceptée-le-7-décembre-2026)
+est calculé lors de la préparation. À partir du premier instantané ouvert,
+ni l'ouverture du suivant ni une résolution directe ne peuvent modifier ce
+numéro. La réouverture SQLite réapplique la garde sans exposer ce paramètre
+dans les rapports ou les contextes de dépôt. Cela ne rend pas encore le
+dernier tour jouable ni l'archivage disponible.
+
 Les transitions suivantes relisent le dernier état sous verrou d'écriture
 SQLite (`BEGIN IMMEDIATE`) puis le valident et le remplacent en un seul commit.
 Un lecteur voit l'ancien état tant que le nouvel état n'est pas commité.

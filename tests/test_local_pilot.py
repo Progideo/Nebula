@@ -1,6 +1,6 @@
 """Pilote synthétique de plusieurs tours, sans transport ni vrai déploiement."""
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -83,3 +83,21 @@ class LocalPilot(TestCase):
             with self.assertRaisesRegex(TurnFlowError, "final"):
                 open_next(game, 1, H + timedelta(days=7), "p2")
             self.assertIsNone(game.player_turn("compte-a"))
+
+    def test_tour_final_fixe_et_absent_de_la_vue_apres_reprise_sqlite(self):
+        with self.create(Mode.AUTOMATED) as game:
+            self.assertNotIn("final_turn", repr(asdict(game.player_turn("compte-a"))))
+            self.now = H
+            self.assertEqual(run_due(game, 1, {}), Progress.PUBLISHED)
+            next_turn = next_snapshot(game, 1, "p2")
+        with DurableGame.reopen(self.db, clock=self.clock) as game:
+            self.assertEqual(next_turn.final_turn, self.start.final_turn)
+            deadline = H + timedelta(days=7)
+            for wrong in (next_turn.final_turn - 1, next_turn.final_turn + 1):
+                with self.assertRaisesRegex(TurnFlowError, "tour_final_inchangeable"):
+                    game.open(replace(next_turn, final_turn=wrong), deadline)
+                self.assertIsNone(game.player_turn("compte-a"))
+            game.open(next_turn, deadline)
+            for account in ("compte-a", "compte-b"):
+                self.assertNotIn("final_turn", repr(asdict(game.player_turn(account))))
+                self.assertNotIn("final_turn", repr(asdict(game.report(account))))
