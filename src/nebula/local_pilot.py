@@ -2,10 +2,33 @@
 
 from dataclasses import replace
 from datetime import datetime
+from pathlib import Path
+from typing import Callable, Optional, Union
 
-from .coloniser import Snapshot
+from .coloniser import CombatPlayer, Profile, Snapshot, _check_snapshot, duel_supported
 from .durable import DurableGame
+from .start_setup import StartDossier
 from .turns import TurnFlowError
+
+
+def provision_pilot(
+    path: Union[Path, str], start: StartDossier, profile: Profile,
+    deadline: datetime, revision: str, *, clock: Callable[[], datetime],
+    administrators: tuple[str, ...] = (), referee: Optional[str] = None,
+) -> DurableGame:
+    """Action interne explicite. Aucun HTTP opérateur ni avis aux joueurs ici."""
+    if (type(start) is not StartDossier or type(profile) is not Profile
+            or start.settings.rules != profile.rules or start.settings.chose != profile.chose):
+        raise TurnFlowError("dossier_et_profil_incompatibles")
+    players = start.players
+    if duel_supported(profile):
+        players = tuple(CombatPlayer(p.id, p.role, p.ali, p.rad, p.dep, p.car, p.score) for p in players)
+    initial = Snapshot(start.settings.game, 1, revision, profile, start.final_turn,
+                       players, start.worlds, start.fleets)
+    _check_snapshot(initial)
+    return DurableGame.create(path, dict(start.bindings), start.reports, clock=clock,
+                              mode=start.settings.mode, administrators=administrators,
+                              referee=referee, first_turn=(initial, deadline))
 
 
 def next_snapshot(game: DurableGame, previous: int, revision: str) -> Snapshot:

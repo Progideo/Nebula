@@ -5,12 +5,13 @@ from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
-from nebula.durable import DurableGame
+from nebula.durable import DurableGame, DurabilityError
 from nebula.galaxy import GalaxySpec, generate_galaxy
-from nebula.local_pilot import next_snapshot, open_next
+from nebula.local_pilot import next_snapshot, open_next, provision_pilot
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
-from nebula.coloniser import CONSTRUCTION_PROFILE, Snapshot
+from nebula.coloniser import CONSTRUCTION_PROFILE, ROUTE_PROFILE, Snapshot, UnsupportedScenario
 from nebula.publication import PlayerAccessDenied
 from nebula.runner import Progress, run_due
 from nebula.turns import AuthorizationDenied, Mode, TurnFlowError
@@ -101,3 +102,48 @@ class LocalPilot(TestCase):
             for account in ("compte-a", "compte-b"):
                 self.assertNotIn("final_turn", repr(asdict(game.player_turn(account))))
                 self.assertNotIn("final_turn", repr(asdict(game.report(account))))
+
+    def provision(self, start=None, profile=CONSTRUCTION_PROFILE, referee=REFEREE):
+        return provision_pilot(self.db, self.start if start is None else start, profile,
+                               H, "rev-init", clock=self.clock, referee=referee)
+
+    def test_gel_seul_sans_effet_et_publication_initiale_atomique(self):
+        self.assertFalse(self.db.exists())
+        with self.provision(profile=ROUTE_PROFILE) as game:
+            self.assertEqual(game.report("compte-a"), self.start.report("compte-a"))
+            self.assertEqual(game.report("compte-b"), self.start.report("compte-b"))
+            self.assertNotEqual(game.report("compte-a"), game.report("compte-b"))
+            with self.assertRaises(PlayerAccessDenied):
+                game.report("A")
+            window = game.player_turn("compte-a")
+            self.assertEqual((window.number, window.deadline, window.profile), (1, H, ROUTE_PROFILE))
+            self.assertNotIn("final_turn", repr(asdict(window)))
+            self.assertNotIn("compte-b", repr(asdict(game.report("compte-a"))))
+            self.assertIsNone(window.receipt)
+            self.assertEqual(game.submit("compte-a", 1, ()).receipt.order_count, 0)
+        with self.assertRaisesRegex(DurabilityError, "stockage_existant"):
+            self.provision(profile=ROUTE_PROFILE)
+        with DurableGame.reopen(self.db, clock=self.clock) as game:
+            self.assertEqual(game.receipt("compte-a", 1).revision, 1)
+            self.now = H
+            self.assertEqual(run_due(game, 1, {}), Progress.WAIT_APPROVAL)
+            batch = game.close(1)
+            self.assertEqual(batch.onr, ("B", "C"))
+            game.authorize(REFEREE, batch.reference, "Recette fictive")
+            self.assertEqual(run_due(game, 1, {}), Progress.PUBLISHED)
+            self.assertEqual(game.report("compte-a", 0), self.start.report("compte-a"))
+
+    def test_aucun_fichier_si_preparation_incompatible_ou_non_restaurable(self):
+        with self.assertRaisesRegex(TurnFlowError, "dossier_et_profil_incompatibles"):
+            self.provision(profile=replace(CONSTRUCTION_PROFILE, rules="inconnues"))
+        with self.assertRaisesRegex(TurnFlowError, "arbitre_designe_requis"):
+            self.provision(referee=None)
+        wrong_class = replace(self.start.players[0], role="explorateur")
+        with self.assertRaisesRegex(UnsupportedScenario, "classe_hors_tranche"):
+            self.provision(start=replace(self.start, players=(wrong_class, *self.start.players[1:])))
+        with patch("nebula.durable._checkpoint.capture", side_effect=ValueError):
+            with self.assertRaisesRegex(DurabilityError, "etat_invalide"):
+                self.provision()
+        self.assertFalse(self.db.exists())
+        with self.provision() as game:
+            self.assertEqual(game.player_turn("compte-a").number, 1)
