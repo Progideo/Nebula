@@ -27,6 +27,7 @@ from .research import ResearchOutsideSlice, Technology
 class Action(str, Enum):
     SET_PEACE = "mettre_flotte_en_paix"
     SET_WAR = "mettre_flotte_en_guerre"
+    SUPPRESS_AMBUSH = "annuler_embuscade"
     PROBE_VC = "sonder_vc"
     BUILD_VC = "construire_vc"
     BUILD_VT = "construire_vt"
@@ -73,6 +74,7 @@ class Rule:
 CATALOGUE = MappingProxyType({
     Action.SET_PEACE: Rule("1", "F_f P", supported=False),
     Action.SET_WAR: Rule("1", "F_f G", supported=False),
+    Action.SUPPRESS_AMBUSH: Rule("1", "Z m", supported=False),
     Action.PROBE_VC: Rule("2", "F_f S M_m"),
     Action.BUILD_VC: Rule("3", "M_m C x VC F_f"),
     Action.BUILD_VT: Rule("3", "M_m C x VT F_f"),
@@ -172,10 +174,15 @@ MINING_CONVENTIONS_PROFILE = Profile(slice="mines-conventions/1")
 MINING_PILOT_PROFILE = Profile(slice="pilote-ordinaire/4")
 FLEET_DESTRUCTION_PROFILE = Profile(slice="flottes-videes/1")
 FLEET_AMBUSH_PROFILE = Profile(slice="embuscade-orbite/1")
+AMBUSH_SUPPRESSION_PROFILE = Profile(slice="annulation-embuscade/1")
+
+
+def ambush_suppression_supported(profile: Profile) -> bool:
+    return profile == AMBUSH_SUPPRESSION_PROFILE
 
 
 def fleet_ambush_supported(profile: Profile) -> bool:
-    return profile == FLEET_AMBUSH_PROFILE
+    return profile == FLEET_AMBUSH_PROFILE or ambush_suppression_supported(profile)
 
 
 def fleet_destruction_supported(profile: Profile) -> bool:
@@ -283,6 +290,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action is Action.SUPPRESS_AMBUSH:
+        return ambush_suppression_supported(profile)
     if action in POSTURES:
         return capture_supported(profile)
     if action in RESEARCH_ACTIONS:
@@ -551,7 +560,7 @@ def order_shape(order: Order) -> bool:
                 and type(order.path) is tuple and len(order.path) >= 2 and all(map(_label, order.path)))
     if isinstance(order, RouteOrder):
         return False
-    if order.action in POSTURES or order.action is Action.FIRE_PROTECTIONS:
+    if order.action in POSTURES or order.action in (Action.FIRE_PROTECTIONS, Action.SUPPRESS_AMBUSH):
         return order.target is None and order.amount is None
     if order.action in MP_ACTIONS:
         return order.target is None and (order.amount is None or _natural(order.amount) and order.amount > 0)
@@ -732,7 +741,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     probes = Counter()
     graph = {w.id: w.links for w in worlds.values()} if route_supported(state.profile) else {}
     for o in orders:
-        if o.action in POSTURES:  # Déjà validé et appliqué au poids 1.
+        if o.action in POSTURES or o.action is Action.SUPPRESS_AMBUSH:  # Déclarations du poids 1.
             continue
         if o.action is Action.PROBE_VC:
             fleet = fleets.get(o.subject)
@@ -1044,6 +1053,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     orders = _ordered_batch(state, batch, players)
     phases, events, outcomes, draws = [], [], [], []
     construction_workers = Counter()
+    suppressed_ambushes = {}
     blockades = None
     mine_conventions = mining_conventions_supported(state.profile)
 
@@ -1084,6 +1094,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if conflicts:
             raise InvalidTurn("postures_incompatibles", conflicts)
         for order in orders:
+            if order.action is Action.SUPPRESS_AMBUSH:
+                world = worlds.get(order.subject)
+                if world is None or world.kind != "ordinaire" or world.owner != order.player:
+                    raise InvalidTurn("annulation_embuscade_monde_non_possede")
+                suppressed_ambushes[world.id] = order.player
+                outcome(order)
+                events.append(Event("1", "annulation_embuscade", world.id, order.player))
+                continue
             if order.action not in POSTURES:
                 continue
             fleet = fleets.get(order.subject)
@@ -1295,7 +1313,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if fleet_ambush_supported(state.profile):
             try:
                 ambushes = plan_fleet_ambushes(eligible, fleets, worlds, players,
-                                              {o.subject for o in orders if CATALOGUE[o.action].exclusive})
+                                              {o.subject for o in orders if CATALOGUE[o.action].exclusive},
+                                              suppressed=suppressed_ambushes)
             except AmbushOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
         elif transit_outside_slice(eligible, fleets, worlds):
