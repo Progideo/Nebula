@@ -48,6 +48,8 @@ n'est pas interprété comme une règle de refus dans le jeu historique.
 Le [profil D19](cargaison-changement-proprietaire.md) traite le surplus
 lors d’un cadeau réussi. Cette règle ne remplace pas la garde
 historique de `cadeaux-flottes/1`.
+Le [profil de cadeau de monde](cadeaux-mondes.md) raccorde séparément
+`M_m C : j` au même poids. Les deux ordres ne visent pas les mêmes objets.
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_fleet_gift_turn.py -v
