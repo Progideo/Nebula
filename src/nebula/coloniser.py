@@ -166,10 +166,15 @@ BLOCKADE_PROFILE = Profile(slice="blocage-industriel/1")
 EXTENDED_PILOT_PROFILE = Profile(slice="pilote-ordinaire/3")
 PROTECTION_FIRE_PROFILE = Profile(slice="tirs-protections/1")
 PROBE_SURPLUS_PROFILE = Profile(slice="sondage-cargaison/2")
+CONCENTRATED_FIRE_PROFILE = Profile(slice="tirs-concentres/1")
+
+
+def concentrated_fire_supported(profile: Profile) -> bool:
+    return profile == CONCENTRATED_FIRE_PROFILE
 
 
 def probe_surplus_supported(profile: Profile) -> bool:
-    return profile == PROBE_SURPLUS_PROFILE
+    return profile == PROBE_SURPLUS_PROFILE or concentrated_fire_supported(profile)
 
 
 def protection_fire_supported(profile: Profile) -> bool:
@@ -1228,22 +1233,30 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         if flee_supported(state.profile) else set())
         aggressions = tuple(Attempt(s.order.id, s.order.player, s.defender, Fire.DIRECT) for s in protections)
         try:
-            shots = resolve_combat_shots(selected, fleets, players, movers,
-                                        chains=combat_chains_supported(state.profile), direct_flees=direct_flees,
-                                        aggressions=aggressions)
+            combat = resolve_combat_shots(selected, fleets, players, movers,
+                                         chains=combat_chains_supported(state.profile), direct_flees=direct_flees,
+                                         aggressions=aggressions,
+                                         concentrated=concentrated_fire_supported(state.profile))
         except CombatOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
-        for shot in shots:
+        for shot in combat.shots:
             order, damage = shot.order, shot.damage
-            if damage is None:
+            if damage is None and not shot.grouped:
                 outcome(order, "condition_non_remplie")
                 continue
             outcome(order)
             events.append(Event("14", "tir_flotte", order.subject, order.player, order.target))
+            if damage is not None:
+                for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
+                    if amount:
+                        events.append(Event("14", f"perte_{kind}_combat", order.target, fleets[order.target].owner,
+                                            order.subject, amount))
+        for group in combat.grouped_losses:
+            damage, target = group.damage, group.target
+            events.append(Event("14", "tir_concentre", target, fleets[target].owner, amount=group.count))
             for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
                 if amount:
-                    events.append(Event("14", f"perte_{kind}_combat", order.target, fleets[order.target].owner,
-                                        order.subject, amount))
+                    events.append(Event("14", f"perte_{kind}_combat", target, fleets[target].owner, amount=amount))
 
     # Les interactions sont examinées avant tout saut, sur le même état.
     if any(o.action is Action.ROUTE for o in orders):

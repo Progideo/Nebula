@@ -1,10 +1,10 @@
 """Tirs de flottes au poids 14, avec fuite limitée selon le profil."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from typing import AbstractSet, Optional, TYPE_CHECKING
 
-from .duel import Attempt, Damage, Fire, NavalForce, resolve_exchange, triggered_counterfires
+from .duel import Attempt, Damage, Fire, NavalForce, resolve_concentrated, resolve_exchange, triggered_counterfires
 
 if TYPE_CHECKING:
     from .coloniser import CombatPlayer, Fleet, Order
@@ -35,14 +35,29 @@ class CombatOutsideSlice(ValueError):
 @dataclass(frozen=True)
 class Shot:
     order: "Order"
-    damage: Optional[Damage]  # None : condition non remplie.
+    damage: Optional[Damage]  # Tir isolé, sinon pas de perte attribuée à cet ordre.
+    grouped: bool = False
+
+
+@dataclass(frozen=True)
+class GroupedLoss:
+    target: str
+    count: int
+    damage: Damage
+
+
+@dataclass(frozen=True)
+class CombatResult:
+    shots: tuple[Shot, ...]
+    grouped_losses: tuple[GroupedLoss, ...]
 
 
 def resolve_combat_shots(
     orders: tuple["Order", ...], fleets: dict[str, "Fleet"],
     players: dict[str, "CombatPlayer"], movers: set[str], *, chains: bool = False,
     direct_flees: AbstractSet[str] = frozenset(), aggressions: tuple[Attempt, ...] = (),
-) -> tuple[Shot, ...]:
+    concentrated: bool = False,
+) -> CombatResult:
     """Calcule les dommages sur l'état qui précède tous les tirs du poids 14."""
     attempts = []
     for order in orders:
@@ -56,8 +71,11 @@ def resolve_combat_shots(
     triggered = set(triggered_counterfires((*attempts, *aggressions), {}))
     active = {(o.subject, o.target) for o in orders
               if Fire(o.action.value) is Fire.DIRECT or o.id in triggered}
+    incoming = defaultdict(list)
+    for shooter, target in sorted(active):
+        incoming[target].append(shooter)
     if chains:
-        if len({target for _, target in active}) != len(active):
+        if not concentrated and any(len(firing) > 1 for firing in incoming.values()):
             raise CombatOutsideSlice("tirs_concentres_hors_tranche")
     else:
         pairs = {tuple(sorted(direction)) for direction in active}
@@ -73,18 +91,33 @@ def resolve_combat_shots(
             raise CombatOutsideSlice("fuite_combat_non_isole_hors_tranche")
 
     damage = {}
+    grouped_losses = {}
     remaining = {}
-    # Exactement un tir par cible au plus. Construire tous les effets
-    # avant de modifier la moindre flotte, y compris dans une chaîne.
+    # Tous les tirs lisent le même instantané. Une cible groupée ne porte
+    # qu'une perte commune, jamais un crédit attribué à un tireur.
     for shooter, target in sorted(active):
-        first, second = fleets[shooter], fleets[target]
-        shot = resolve_exchange(_force(first, players[first.owner]), _force(second, players[second.owner]),
-                                a_fires=True, b_fires=False, b_flees=target in fleeing)
-        if not (shot.b.vc + shot.b.vt):
+        if target in grouped_losses:
+            continue
+        second = fleets[target]
+        target_force = _force(second, players[second.owner])
+        firing = incoming[target]
+        if len(firing) > 1:
+            forces = tuple(_force(fleets[ident], players[fleets[ident].owner]) for ident in firing)
+            survivor, loss = resolve_concentrated(forces, target_force)
+            grouped_losses[target] = GroupedLoss(target, len(firing), loss)
+        else:
+            first = fleets[shooter]
+            shot = resolve_exchange(_force(first, players[first.owner]), target_force,
+                                    a_fires=True, b_fires=False, b_flees=target in fleeing)
+            survivor = shot.b
+            damage[shooter, target] = shot.at_b
+        if not (survivor.vc + survivor.vt):
             reason = ("fuite_flotte_detruite_hors_tranche" if target in fleeing
                       else "combat_flotte_detruite_hors_tranche")
             raise CombatOutsideSlice(reason)
-        remaining[target] = replace(second, vc=shot.b.vc, vt=shot.b.vt, cargo_mp=shot.b.cargo)
-        damage[shooter, target] = shot.at_b
+        remaining[target] = replace(second, vc=survivor.vc, vt=survivor.vt, cargo_mp=survivor.cargo)
     fleets.update(remaining)
-    return tuple(Shot(order, damage.get((order.subject, order.target))) for order in orders)
+    shots = tuple(Shot(order, damage.get((order.subject, order.target)),
+                       order.target in grouped_losses and (order.subject, order.target) in active)
+                  for order in orders)
+    return CombatResult(shots, tuple(grouped_losses[ident] for ident in sorted(grouped_losses)))

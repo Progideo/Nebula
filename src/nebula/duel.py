@@ -49,11 +49,11 @@ def _attack_strength(force: NavalForce) -> Fraction:
     return Fraction(force.vc * force.vc_attack + force.vt * 30, 100)
 
 
-def _shot(shooter: NavalForce, target: NavalForce, *, fleeing: bool = False) -> Damage:
+def _damage_for_strength(strength: Fraction, target: NavalForce, *, fleeing: bool = False) -> Damage:
     count = target.vc + target.vt
     if not count:
         return Damage(0, Fraction(0), 0, 0, 0)
-    hit = ceil(_attack_strength(shooter))
+    hit = ceil(strength)
     defence = (Fraction(target.vc * target.vc_defence + target.vt * 70, count * 100)
                * (1 + Fraction(target.cargo, target.capacity)))
     if fleeing:
@@ -64,6 +64,10 @@ def _shot(shooter: NavalForce, target: NavalForce, *, fleeing: bool = False) -> 
     vt = losses - vc
     saved = target.capacity - vc - vt * target.car
     return Damage(hit, defence, vc, vt, max(0, target.cargo - saved))
+
+
+def _shot(shooter: NavalForce, target: NavalForce, *, fleeing: bool = False) -> Damage:
+    return _damage_for_strength(_attack_strength(shooter), target, fleeing=fleeing)
 
 
 def _remaining(original: NavalForce, damage: Damage) -> NavalForce:
@@ -80,6 +84,18 @@ def resolve_exchange(a: NavalForce, b: NavalForce, *, a_fires: bool, b_fires: bo
     at_a = _shot(b, a, fleeing=a_flees) if b_fires else no_damage
     at_b = _shot(a, b, fleeing=b_flees) if a_fires else no_damage
     return Duel(_remaining(a, at_a), _remaining(b, at_b), at_a, at_b)
+
+
+def resolve_concentrated(shooters: tuple[NavalForce, ...], target: NavalForce) -> tuple[NavalForce, Damage]:
+    """NBL-D11 : la somme exacte subit un seul arrondi et une seule défense."""
+    if type(shooters) is not tuple or len(shooters) < 2:
+        raise ValueError("tirs_concentres_invalides")
+    _validate(target)
+    for shooter in shooters:
+        _validate(shooter)
+    strength = sum((_attack_strength(shooter) for shooter in shooters), Fraction(0))
+    damage = _damage_for_strength(strength, target)
+    return _remaining(target, damage), damage
 
 
 def resolve_duel(a: NavalForce, b: NavalForce) -> Duel:
