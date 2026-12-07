@@ -10,6 +10,7 @@ from . import _checkpoint
 from ._checkpoint import DrawPlan, PlannedDraw
 from .coloniser import DrawKey, Order, Snapshot
 from .publication import PublishedReport
+from .refereeing import RefereeTurn
 from .turns import Authorization, BatchRef, ClosedBatch, GameTurns, Mode, Receipt
 from .turns import PlayerTurn, SubmissionResult, TurnFlowError
 
@@ -179,6 +180,10 @@ class DurableGame:
     def player_turn(self, account: str) -> Optional[PlayerTurn]:
         app, _, _ = self._read()
         return app.player_turn(account)
+
+    def referee_turn(self, actor: str, number: Optional[int] = None) -> RefereeTurn:
+        app, _, _ = self._read()
+        return app.referee_turn(actor, number)
 
     def receipt(self, account: str, number: int) -> Optional[Receipt]:
         app, _, _ = self._read()

@@ -134,6 +134,11 @@ class GamePublication:
             # Les droits se lisent dans ce même ensemble, pas dans un autre registre.
             self._published[turn] = prepared
 
+    def _progress(self, turn: int) -> tuple[bool, bool]:
+        """Lecture interne de l'avancement, sans résultat ni vues."""
+        with self._lock:
+            return turn in self._resolved, turn in self._published
+
     def _pseudonym(self, account: str) -> str:
         if type(account) is not str or account not in self._members:
             raise PlayerAccessDenied()

@@ -33,6 +33,16 @@ header strong { color: var(--accent); letter-spacing: .09em; }
 .columns { display: grid; align-items: start; grid-template-columns:
   minmax(13rem, 1fr) minmax(18rem, 2fr) minmax(14rem, 1fr); gap: .8rem; }
 .columns > * { min-width: 0; overflow-wrap: anywhere; }
+.milestones { display: grid; padding: 0; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: .75rem; list-style: none; }
+.milestones li { border: 1px solid var(--border); border-radius: .55rem; margin: 0; padding: .65rem; }
+.referee-table { overflow-x: auto; }
+.referee-table table { width: 100%; border-collapse: collapse; }
+.referee-table th, .referee-table td { text-align: left; padding: .3rem; border-bottom: 1px solid var(--border); }
+#resolution { overflow-wrap: anywhere; }
+#resolution textarea { display: block; margin: .4rem 0; width: 100%; font: inherit;
+  background: #0a1625; border: 1px solid var(--border); border-radius: .35rem; }
+#resolution form { margin-bottom: .65rem; }
 .map { display: flex; min-height: min(55vw, 22rem);
   background: #081524; border: 1px solid var(--border); border-radius: .55rem;
   margin-bottom: .6rem; overflow: auto; max-height: 36rem; }

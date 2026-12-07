@@ -33,6 +33,9 @@ brouillon, confirmation du zéro ordre, échéance stricte et reçu propre.
 paramétrable reproductible et validation des retouches. Préparer ensuite
 les dotations, les inscriptions et la projection du tour zéro.
 
-**Suite.** Suivi arbitre et autorisation du lot exact, puis l'orchestration,
-la diplomatie publiée et l'intégration des familles de règles 2002. Aucun
+**[Suivi arbitre](suivi-arbitre-web.md).** Projection privée du tour et
+autorisation du lot exact, sans lancement du calcul.
+
+**Suite.** Orchestration, diplomatie publiée, création et tour zéro, et
+intégration des familles de règles 2002. Aucun
 déploiement, envoi ni lancement de partie n'est autorisé à ce stade.
