@@ -3,15 +3,21 @@
 **Proposition à valider.** Cette planche statique utilise une partie fictive.
 Elle ne modifie ni le moteur, ni les rapports, ni les écrans existants.
 
-![Aster consulte ses trésors et prépare un chargement pour la flotte d’un autre joueur à la même orbite](maquettes-nebutil/10-tresors.svg)
-
 ## Parcours proposé
+
+### Fiche du monde et de ses flottes
 
 Depuis le dernier rapport publié, Aster ouvre le monde N sur la carte.
 La fiche latérale sépare les pièces **au sol** et les pièces **à bord**
-de ses flottes. Les coordonnées et la carte ne changent pas. Les
-mondes restent des carrés avec leur identifiant à l’intérieur et
-la fiche porte la date de la dernière observation.
+de ses flottes, en distinguant chaque flotte. Toutes les pièces
+autorisées sont affichées, y compris quand la fiche devient longue.
+On fait défiler la page, sans liste tronquée, pagination, repli
+par défaut ni lien « Voir les autres pièces ». Les coordonnées et
+la carte ne changent pas. La fiche porte la date de la dernière
+observation. Elle permet de préparer un ordre, sans bouton d’envoi
+du tour.
+
+![La fiche du monde N affiche les douze trésors au sol et les deux trésors de FA. Elle n’affiche pas le bouton d’envoi.](maquettes-nebutil/11-fiche-tresors.svg)
 
 | Point de départ | Action | Ce que le joueur vérifie |
 | --- | --- | --- |
@@ -19,14 +25,28 @@ la fiche porte la date de la dernière observation.
 | Pièce à bord d’une flotte propre | **Décharger sur le monde** | La destination est le monde ordinaire de l’orbite de départ. Le joueur n’a pas besoin de le posséder. Un saut prévu plus tard ne change pas le lieu du déchargement. |
 | Monde d’un Antiquaire | **Musée** dans la fiche et le score publié | Un seul musée pour le monde à partir de 12 pièces au sol. Les pièces à bord sont exclues. Les points déjà publiés sont distincts de l’inventaire ou des ordres en attente. |
 
-**Ajouter au brouillon** insère l’ordre dans la section du monde de
-départ sans quitter **Ordres**. Il ne réserve pas le trésor et ne
-garantit pas le résultat. Les ordres de tous les mondes restent
-visibles. **Envoyer mes ordres**, sous la liste complète, ouvre
-**Vérifier mes ordres**. Seul **Confirmer l’envoi** déclenche le
-dépôt. Si la vérification détecte un doublon ou si
+### Page Ordres
+
+La [maquette des ordres déjà validée](maquette-ordres-diplomatiques.md)
+reste la référence. Le formulaire de trésor s’ajoute au bloc de
+création de nouveaux ordres. **Mes ordres du tour**, avec tous les
+ordres déjà créés et ceux nouvellement ajoutés, reste sous ce bloc
+sur ordinateur comme sur petit écran. **Ajouter au brouillon**
+insère l’ordre dans le groupe de son monde de départ. Cela ne
+réserve pas le trésor et ne garantit pas le résultat.
+
+**Envoyer mes ordres** est affiché uniquement sous la liste intégrale
+du tour. Il est absent des fiches et de toute vue partielle, filtrée, paginée
+ou en cours de chargement. Une liste complète plus longue que
+l’écran reste complète et peut défiler jusqu’au bouton. Une liste
+intégrale vide permet toujours le dépôt explicite à zéro ordre.
+Le clic ouvre **Vérifier mes
+ordres**. Seul **Confirmer l’envoi** déclenche le dépôt. Si la
+vérification détecte un doublon ou si
 le dépôt est refusé, le dernier reçu accepté reste valable et le
 brouillon reste modifiable jusqu’à l’échéance.
+
+![Page Ordres validée avec un formulaire de trésor ajouté au bloc de création, les quatre ordres sous le bloc, puis le bouton d’envoi.](maquettes-nebutil/10-tresors.svg)
 
 ## Visibilité proposée pour la première version
 
@@ -48,8 +68,10 @@ l’état de l’arbitre.
 
 ## Vérifications attendues avant réalisation
 
-- Une pièce au sol et une pièce à bord sur la même orbite apparaissent
-  dans des listes distinctes. Une destination publiée de classe
+- Les 12 pièces au sol et les deux pièces de FA sont toutes
+  présentes dans des listes distinctes. Refaire le contrôle avec
+  plusieurs flottes et assez de pièces pour faire défiler la page.
+  Une destination publiée de classe
   différente reste proposée. Un changement de cargaison adverse
   cachée ne modifie ni cette liste ni les diagnostics.
 - Un largage puis un saut placent la pièce au départ. Un chargement
@@ -58,6 +80,10 @@ l’état de l’arbitre.
 - Un monde de l’Antiquaire avec 24 pièces affiche toujours un seul
   musée. Le dénominateur d’une collection finale et les pièces
   neutres ou adverses ne sont pas révélés par cet écran.
+- La page Ordres complète montre les quatre ordres, sans filtre,
+  sous les formulaires. Son unique bouton d’envoi suit la
+  dernière ligne. Il n’est pas rendu dans une vue limitée à N
+  ni dans la fiche de monde ou de flotte.
 - Un brouillon n’altère pas le rapport ni le reçu. Une publication
   valide, et elle seule, met à jour l’inventaire et les lignes de score.
 
