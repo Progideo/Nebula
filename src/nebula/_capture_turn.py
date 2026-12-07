@@ -24,7 +24,8 @@ def guard_industrial_blockade(worlds, fleets):
             raise CaptureOutsideSlice("blocage_production_hors_tranche")
 
 
-def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envelopes=False):
+def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envelopes=False,
+                          neutralize_mines=False):
     """Valide la totalité de la phase avant d'appliquer une attribution."""
     by_world = defaultdict(list)
     for fleet in fleets.values():
@@ -39,7 +40,7 @@ def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envel
         if decision.world_owner != world.owner and world.mining_capacity:
             if not capture_mines:
                 raise CaptureOutsideSlice("capture_ordinaire_de_mine_hors_tranche")
-            if decision.world_owner is None:
+            if decision.world_owner is None and not neutralize_mines:
                 raise CaptureOutsideSlice("neutralisation_miniere_hors_tranche")
         if not complete_envelopes and any(envelope.owner is not None and envelope.owner != fleets[envelope.id].owner
                                           for envelope in decision.empty_fleets):
