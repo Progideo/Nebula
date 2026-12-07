@@ -55,6 +55,7 @@ class Action(str, Enum):
     TRANSFER_VC_TO_VP = "transferer_vc_vers_vp"
     TRANSFER_VC = "transferer_vc_flotte"
     TRANSFER_VT = "transferer_vt_flotte"
+    CONVERT_VC_TO_VT = "convertir_vc_en_vt"
     LOAD_MP = "charger_mp"
     MOVE = "deplacer"
     ROUTE = "suivre_trajet"
@@ -103,6 +104,7 @@ CATALOGUE = MappingProxyType({
     Action.TRANSFER_VC_TO_VP: Rule("11", "F_f T x VC VP", supported=False),
     Action.TRANSFER_VC: Rule("11", "F_f T x VC F_g"),
     Action.TRANSFER_VT: Rule("11", "F_f T x VT F_g"),
+    Action.CONVERT_VC_TO_VT: Rule("11", "F_f T x VC VT", supported=False),
     Action.LOAD_MP: Rule("13", "F_f C (x) MP", supported=False),
     Action.MOVE: Rule("14", "F_f MM n", exclusive=True),
     Action.ROUTE: Rule("14", "F_f MM m n ... o", exclusive=True, supported=False),
@@ -124,6 +126,7 @@ VESSEL_TRANSFERS = MappingProxyType({
     Action.TRANSFER_VP_TO_FLEET: VesselTransfer(True, "vp", False, "vc"),
     Action.TRANSFER_VC_TO_VI: VesselTransfer(False, "vc", True, "vi"),
     Action.TRANSFER_VC_TO_VP: VesselTransfer(False, "vc", True, "vp"),
+    Action.CONVERT_VC_TO_VT: VesselTransfer(False, "vc", False, "vt", same_fleet=True),
     **{action: VesselTransfer(False, ship, False, ship) for action, ship in FLEET_TRANSFER_TYPES.items()},
 })
 FLEET_BUILD_TYPES = MappingProxyType({Action.BUILD_VC: "vc", Action.BUILD_VT: "vt"})
@@ -188,10 +191,15 @@ BLACK_HOLE_EMIGRATION_PROFILE = Profile(slice="emigration-trou-noir/1")
 BLACK_HOLE_TRAVERSAL_PROFILE = Profile(slice="traversee-trou-noir/1")
 MERCHANT_TRADE_PROFILE = Profile(slice="marchand-livraisons/1")
 TRADE_PILOT_PROFILE = Profile(slice="pilote-ordinaire/6")
+MERCHANT_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt/1")
+
+
+def merchant_conversion_supported(profile: Profile) -> bool:
+    return profile == MERCHANT_CONVERSION_PROFILE
 
 
 def merchant_trade_supported(profile: Profile) -> bool:
-    return profile in (MERCHANT_TRADE_PROFILE, TRADE_PILOT_PROFILE)
+    return profile in (MERCHANT_TRADE_PROFILE, TRADE_PILOT_PROFILE) or merchant_conversion_supported(profile)
 
 
 def black_hole_traversal_supported(profile: Profile) -> bool:
@@ -328,6 +336,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action is Action.CONVERT_VC_TO_VT:
+        return merchant_conversion_supported(profile)
     if action is Action.NAME_WORLD:
         return world_naming_supported(profile)
     if action is Action.SUPPRESS_AMBUSH:
@@ -635,7 +645,8 @@ def order_shape(order: Order) -> bool:
     if order.action in VESSEL_TRANSFERS:
         if not _natural(order.amount) or not order.amount:
             return False
-        return order.target is None if VESSEL_TRANSFERS[order.action].destination_world else _label(order.target)
+        rule = VESSEL_TRANSFERS[order.action]
+        return order.target is None if rule.destination_world or rule.same_fleet else _label(order.target)
     if (order.action in ALL_RESEARCH_ACTIONS or order.action in INDUSTRY_ACTIONS
             or order.action is Action.RAISE_POPULATION_CAP):
         return order.target is None and _natural(order.amount) and order.amount > 0
@@ -867,6 +878,8 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             production[o.subject] += o.amount
             emigration[o.subject] += o.amount
         elif world_transfers_supported(state.profile) and o.action in VESSEL_TRANSFERS:
+            if o.action is Action.CONVERT_VC_TO_VT and players[o.player].role != "marchand":
+                raise InvalidTurn("transformation_vt_non_autorisee")
             _check_transfer_endpoints(o, VESSEL_TRANSFERS[o.action], worlds, fleets)
         elif o.action == Action.VP_TO_VI:
             if o.subject not in worlds:
@@ -945,7 +958,7 @@ def _check_transfer_endpoints(order, rule, worlds, fleets) -> None:
         if source is None or source.owner != order.player:
             raise InvalidTurn("transfert_vaisseaux_ou_orbite_invalide")
         orbit = source.world
-    if not rule.destination_world:
+    if not rule.destination_world and not rule.same_fleet:
         receiver = fleets.get(order.target)
         if (receiver is None or receiver.owner is None or receiver.world != orbit
                 or not rule.source_world and receiver.id == source.id):
@@ -1006,9 +1019,9 @@ def _legacy_weight_eleven(orders, worlds, fleets, outcome, events, *, transfer_f
         _fleet_transfers(orders, fleets, outcome, events)
 
 
-def _ordinary_weight_eleven(orders, worlds, fleets, outcome, events):
+def _ordinary_weight_eleven(orders, worlds, fleets, players, outcome, events):
     try:
-        worlds, fleets, attempts = plan_vessel_transfers(orders, VESSEL_TRANSFERS, worlds, fleets)
+        worlds, fleets, attempts = plan_vessel_transfers(orders, VESSEL_TRANSFERS, worlds, fleets, players)
     except TransferOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     for attempt in attempts:
@@ -1362,7 +1375,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
 
     # Poids 11 : les apports de cette phase ne sont jamais une source de retraits.
     if world_transfers_supported(state.profile):
-        worlds, fleets = _ordinary_weight_eleven(orders, worlds, fleets, outcome, events)
+        worlds, fleets = _ordinary_weight_eleven(orders, worlds, fleets, players, outcome, events)
     else:
         _legacy_weight_eleven(orders, worlds, fleets, outcome, events,
                               transfer_fleets=transfer_supported(state.profile))
