@@ -257,3 +257,8 @@ pilote réel.
   Ne pas anticiper cette capture dans l’ouverture. Le résultat
   neutre du tour précédent conserve précisément la pièce, sa flotte
   et son orbite.
+
+- Le [placement de départ T09f](scores-tresors.md#t09f--placement-privé-au-lancement)
+  construit l’inventaire une seule fois à partir d’un catalogue
+  explicite. La base durable reprend les positions obtenues et
+  ne recalcule pas à partir de la graine privée.

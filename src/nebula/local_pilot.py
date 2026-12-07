@@ -8,6 +8,7 @@ from typing import Callable, Optional, Union
 from .coloniser import (
     Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, mp_loading_rights_supported,
     plunder_declarations_supported, published_names_supported, terminal_turn_supported,
+    treasure_empty_fleet_capture_supported,
 )
 from .durable import DurableGame
 from .knowledge import Knowledge
@@ -15,6 +16,7 @@ from .publication import PublishedReport
 from .published_names import PublishedNames
 from .start_setup import StartDossier
 from .treasure_inventory import EngineTreasure
+from .treasure_setup import TreasureSetup, place_treasures
 from .turns import TurnFlowError
 
 
@@ -23,11 +25,16 @@ def provision_pilot(
     deadline: datetime, revision: str, *, clock: Callable[[], datetime],
     administrators: tuple[str, ...] = (), referee: Optional[str] = None,
     treasures: Optional[tuple[EngineTreasure, ...]] = None,
+    treasure_setup: Optional[TreasureSetup] = None,
 ) -> DurableGame:
-    """Amorce interne avec inventaire privé explicite pour les profils à trésors."""
+    """Amorce interne avec inventaire privé placé ou plan explicite de placement."""
     if (type(start) is not StartDossier or type(profile) is not Profile
             or start.settings.rules != profile.rules or start.settings.chose != profile.chose):
         raise TurnFlowError("dossier_et_profil_incompatibles")
+    if treasure_setup is not None:
+        if treasures is not None or not treasure_empty_fleet_capture_supported(profile):
+            raise TurnFlowError("placement_de_tresors_incompatible")
+        treasures = place_treasures(treasure_setup, start)
     players = start.players
     if duel_supported(profile):
         player_type = _combat_player_type(profile)
