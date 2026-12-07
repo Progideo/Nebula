@@ -262,10 +262,15 @@ TREASURE_UNLOAD_PROFILE = Profile(slice="tresors-dechargement/1")
 TREASURE_TRANSFER_PROFILE = Profile(slice="tresors-transferts/1")
 TREASURE_DIRECT_MOVE_PROFILE = Profile(slice="tresors-trajet-direct/1")
 FLEET_GIFT_TREASURES_PROFILE = Profile(slice="tresors-cadeau-flotte/1")
+DEPLETED_FLEET_TREASURES_PROFILE = Profile(slice="tresors-flotte-videe/1")
+
+
+def treasure_fleet_depletion_supported(profile: Profile) -> bool:
+    return profile == DEPLETED_FLEET_TREASURES_PROFILE
 
 
 def treasure_fleet_gift_supported(profile: Profile) -> bool:
-    return profile == FLEET_GIFT_TREASURES_PROFILE
+    return profile == FLEET_GIFT_TREASURES_PROFILE or treasure_fleet_depletion_supported(profile)
 
 
 def treasure_direct_move_supported(profile: Profile) -> bool:
@@ -1556,7 +1561,7 @@ def _remove_mine_possession(world):
 
 def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_envelopes=False,
                    neutralize_mines=False, neutral_protected_envelopes=False, armed_neutrals=False,
-                   on_world_capture=None):
+                   on_world_capture=None, on_empty_fleet_attribution=None):
     try:
         planned = plan_ordinary_capture(worlds, fleets, capture_mines=capture_mines,
                                         complete_envelopes=complete_envelopes, neutralize_mines=neutralize_mines,
@@ -1583,7 +1588,10 @@ def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_enve
             if fleet.owner != envelope.owner:
                 # D15 : une nouvelle possession ne reprend pas la paix de
                 # l'ancien propriétaire. Sans changement, garder la posture.
-                fleets[fleet.id] = replace(fleet, owner=envelope.owner, peaceful=False)
+                attributed = replace(fleet, owner=envelope.owner, peaceful=False)
+                fleets[fleet.id] = attributed
+                if on_empty_fleet_attribution is not None:
+                    on_empty_fleet_attribution(fleet, attributed)
                 event = (Event("capture", "neutralisation_flotte_vide", fleet.id, fleet.owner, world.id)
                          if envelope.owner is None else
                          Event("capture", "capture_flotte_vide", fleet.id, envelope.owner, world.id))
@@ -1747,6 +1755,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # étapes dans la même phase pourraient annuler leur effet visible.
     treasure_world_capture = treasure_world_capture_supported(state.profile)
     treasure_direct_move = treasure_direct_move_supported(state.profile)
+    treasure_depletion = treasure_fleet_depletion_supported(state.profile)
+    depleted_carriers = set()
     guarded_treasures = treasures or ()
     treasure_holders = holder_fingerprints(guarded_treasures, worlds, fleets)
     treasure_fleets = {ident for (location, ident) in treasure_holders if location is TreasureLocation.FLEET}
@@ -1775,6 +1785,30 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         key = (TreasureLocation.WORLD, before.id)
         if before.kind == "ordinaire" and before.population > 0 and treasure_holders.get(key) == (before.owner,):
             treasure_holders[key] = (after.owner,)
+
+    def accept_treasure_fleet_depletion(before, after, damage):
+        if not (before.vc + before.vt) or after.vc + after.vt:
+            return
+        key = (TreasureLocation.FLEET, before.id)
+        if (treasure_holders.get(key) != (before.owner, before.world, before.vc, before.vt)
+                or (damage.vc_lost, damage.vt_lost, damage.cargo_lost)
+                != (before.vc, before.vt, before.cargo_mp)
+                or after != replace(before, vc=0, vt=0, cargo_mp=0)):
+            raise UnsupportedScenario("contenant_de_tresor_non_statique")
+        # Seule la disparition de toutes les coques, attestée par les tirs,
+        # fait évoluer ici le repère ; la flotte et les pièces restent en orbite.
+        treasure_holders[key] = (before.owner, before.world, 0, 0)
+        depleted_carriers.add(before.id)
+
+    def accept_treasure_envelope_attribution(before, after):
+        if before.id not in depleted_carriers:
+            return
+        key = (TreasureLocation.FLEET, before.id)
+        if (before.vc or before.vt or before.cargo_mp
+                or treasure_holders.get(key) != (before.owner, before.world, 0, 0)
+                or after != replace(before, owner=after.owner, peaceful=False)):
+            raise UnsupportedScenario("contenant_de_tresor_non_statique")
+        treasure_holders[key] = (after.owner, before.world, 0, 0)
 
     def frame(label):
         if treasure_holders and holder_fingerprints(guarded_treasures, worlds, fleets) != treasure_holders:
@@ -2054,6 +2088,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         direct_flees = ({o.subject for o in orders if o.action is Action.MOVE}
                         if flee_supported(state.profile) else set())
         aggressions = tuple(Attempt(s.order.id, s.order.player, s.defender, Fire.DIRECT) for s in protections)
+        carriers_before_combat = ({piece.holder: fleets[piece.holder] for piece in treasures or ()
+                                   if piece.location is TreasureLocation.FLEET} if treasure_depletion else {})
         try:
             combat = resolve_combat_shots(selected, fleets, players, movers,
                                          chains=combat_chains_supported(state.profile), direct_flees=direct_flees,
@@ -2070,12 +2106,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             outcome(order)
             events.append(Event("14", "tir_flotte", order.subject, order.player, order.target))
             if damage is not None:
+                if order.target in carriers_before_combat:
+                    accept_treasure_fleet_depletion(
+                        carriers_before_combat[order.target], fleets[order.target], damage,
+                    )
                 for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
                     if amount:
                         events.append(Event("14", f"perte_{kind}_combat", order.target, fleets[order.target].owner,
                                             order.subject, amount))
         for group in combat.grouped_losses:
             damage, target = group.damage, group.target
+            if target in carriers_before_combat:
+                accept_treasure_fleet_depletion(carriers_before_combat[target], fleets[target], damage)
             events.append(Event("14", "tir_concentre", target, fleets[target].owner, amount=group.count))
             for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
                 if amount:
@@ -2161,6 +2203,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             neutral_protected_envelopes=neutral_protected_envelopes_supported(state.profile),
             armed_neutrals=armed_neutrals_supported(state.profile),
             on_world_capture=accept_treasure_world_capture if treasure_world_capture else None,
+            on_empty_fleet_attribution=accept_treasure_envelope_attribution if depleted_carriers else None,
         ))
     elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)

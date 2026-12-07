@@ -246,3 +246,8 @@ pilote réel.
   Seul le bénéficiaire d’un don appliqué les détient au décompte et
   peut les larguer à l’ouverture suivante. Le piratage et la capture
   de flottes porteuses restent hors tranche.
+
+- Le [profil D27](scores-tresors.md#t09c13--trésors-dune-flotte-vidée-au-combat)
+  conserve les trésors sur une flotte vidée par des tirs orbitaux.
+  Sauvegarder l’enveloppe et son détenteur final, ou son état neutre,
+  sans recréer de coques ni suivre un saut qui n’a pas eu lieu.

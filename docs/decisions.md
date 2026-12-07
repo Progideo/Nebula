@@ -354,6 +354,23 @@ séparation R02 § VIII.1, p. 46, du largage au poids 10 et du
 chargement au poids 12. Les profils antérieurs ne changent pas.
 Voir [le profil et ses oracles](scores-tresors.md#t09c10--transferts-sans-restriction-de-classe).
 
+## NBL-D27 — Les trésors restent sur la flotte vidée au combat (acceptée le 7 décembre 2026)
+
+Lorsqu’au combat une flotte perd son dernier vaisseau, les trésors
+embarqués restent sur cette même flotte, désormais vide. Ils ne sont
+ni détruits ni déposés sur le monde. Si la flotte vide est capturée,
+son nouveau propriétaire détient les pièces. Si elle devient neutre,
+aucun joueur ne reçoit leurs points tant qu’elle reste neutre.
+
+R02 § III.4, p. 9, dit que les flottes elles-mêmes sont indestructibles.
+Le § V.3, p. 24, indique qu’une flotte vide peut transporter des trésors
+sans encombrement. Le § VII.1.6, p. 41, annule la fuite si tous les
+vaisseaux sont perdus, et le § VII.4, p. 44, traite la capture de
+l’enveloppe. Ces passages ne disent pas expressément ce que deviennent
+les trésors dans ce cas. D27 tranche leur conservation à bord sans
+modifier les règles de capture D15.
+Voir [le profil et les oracles](scores-tresors.md#t09c13--trésors-dune-flotte-vidée-au-combat).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
