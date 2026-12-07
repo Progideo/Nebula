@@ -59,6 +59,8 @@ class Action(str, Enum):
     TRANSFER_VT = "transferer_vt_flotte"
     CONVERT_VC_TO_VT = "convertir_vc_en_vt"
     CONVERT_VC_TO_VT_ON_FLEET = "convertir_vc_en_vt_flotte"
+    CONVERT_VI_TO_VT_ON_FLEET = "convertir_vi_en_vt_flotte"
+    CONVERT_VP_TO_VT_ON_FLEET = "convertir_vp_en_vt_flotte"
     LOAD_MP = "charger_mp"
     MOVE = "deplacer"
     ROUTE = "suivre_trajet"
@@ -111,6 +113,8 @@ CATALOGUE = MappingProxyType({
     Action.TRANSFER_VT: Rule("11", "F_f T x VT F_g"),
     Action.CONVERT_VC_TO_VT: Rule("11", "F_f T x VC VT", supported=False),
     Action.CONVERT_VC_TO_VT_ON_FLEET: Rule("11", "F_f T x VC VT F_g", supported=False),
+    Action.CONVERT_VI_TO_VT_ON_FLEET: Rule("11", "M_m T x VI VT F_f", supported=False),
+    Action.CONVERT_VP_TO_VT_ON_FLEET: Rule("11", "M_m T x VP VT F_f", supported=False),
     Action.LOAD_MP: Rule("13", "F_f C (x) MP", supported=False),
     Action.MOVE: Rule("14", "F_f MM n", exclusive=True),
     Action.ROUTE: Rule("14", "F_f MM m n ... o", exclusive=True, supported=False),
@@ -134,6 +138,8 @@ VESSEL_TRANSFERS = MappingProxyType({
     Action.TRANSFER_VC_TO_VP: VesselTransfer(False, "vc", True, "vp"),
     Action.CONVERT_VC_TO_VT: VesselTransfer(False, "vc", False, "vt", same_fleet=True, merchant_only=True),
     Action.CONVERT_VC_TO_VT_ON_FLEET: VesselTransfer(False, "vc", False, "vt", merchant_only=True),
+    Action.CONVERT_VI_TO_VT_ON_FLEET: VesselTransfer(True, "vi", False, "vt", merchant_only=True),
+    Action.CONVERT_VP_TO_VT_ON_FLEET: VesselTransfer(True, "vp", False, "vt", merchant_only=True),
     **{action: VesselTransfer(False, ship, False, ship) for action, ship in FLEET_TRANSFER_TYPES.items()},
 })
 FLEET_BUILD_TYPES = MappingProxyType({Action.BUILD_VC: "vc", Action.BUILD_VT: "vt"})
@@ -205,10 +211,15 @@ EMPTY_FLEET_CAPTURE_PROFILE = Profile(slice="capture-enveloppes/1")
 PROTECTION_PROBE_PROFILE = Profile(slice="sondage-protections/1")
 PROBE_CAPTURE_PILOT_PROFILE = Profile(slice="pilote-ordinaire/7")
 MERCHANT_FLEET_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt-flottes/1")
+MERCHANT_WORLD_CONVERSION_PROFILE = Profile(slice="marchand-transformation-vt-mondes/1")
+
+
+def merchant_world_conversion_supported(profile: Profile) -> bool:
+    return profile == MERCHANT_WORLD_CONVERSION_PROFILE
 
 
 def merchant_fleet_conversion_supported(profile: Profile) -> bool:
-    return profile == MERCHANT_FLEET_CONVERSION_PROFILE
+    return profile == MERCHANT_FLEET_CONVERSION_PROFILE or merchant_world_conversion_supported(profile)
 
 
 def protection_probe_supported(profile: Profile) -> bool:
@@ -362,6 +373,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action in (Action.CONVERT_VI_TO_VT_ON_FLEET, Action.CONVERT_VP_TO_VT_ON_FLEET):
+        return merchant_world_conversion_supported(profile)
     if action is Action.CONVERT_VC_TO_VT_ON_FLEET:
         return merchant_fleet_conversion_supported(profile)
     if action is Action.CONVERT_VC_TO_VT:

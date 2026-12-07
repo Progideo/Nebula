@@ -68,7 +68,9 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
         deliveries[(rule.destination_world, target)][rule.destination_ship] += order.amount
         if rule.same_fleet:
             local_vt[source.id] += order.amount
-        if rule.merchant_only:
+        # Les mondes et les flottes peuvent porter le même identifiant.
+        # Ce registre ne concerne que la capacité des flottes donneuses.
+        if rule.merchant_only and not rule.source_world:
             merchant_sources.add(source.id)
         attempts.append(TransferAttempt(order, target))
 
