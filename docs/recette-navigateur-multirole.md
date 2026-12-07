@@ -48,9 +48,10 @@ Pour tester aussi le sondage depuis la carte, lancer le
 `PYTHONPATH=src python3 examples/recette_multirole.py --profil v7`.
 Le monde de départ dispose d'un VI. Sur ce monde, la commande
 **Sonder un monde avec un VI** propose un voisin connu. Le lancement reste local,
-avec des comptes et des échéances fictifs. Le scénario v7 est vérifié
-par les tests WSGI/SQLite, tandis que les scénarios Chromium ci-dessous
-restent v1 et v6.
+avec des comptes et des échéances fictifs. Le scénario Chromium v7
+dépose un sondage après réouverture du brouillon, puis vérifie que son
+résultat n'apparaît qu'après publication, dans le rapport de son auteur.
+Les scénarios v1 et v6 restent également exécutés.
 
 Les [tests WSGI/SQLite](../tests/test_recette_multirole.py) vérifient les
 rôles, les transitions et les refus sans ouvrir de socket. La
