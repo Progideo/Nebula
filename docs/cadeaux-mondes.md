@@ -2,7 +2,7 @@
 
 Le profil optatif `cadeaux-mondes/1` prolonge
 `pillages-concurrents/1` et raccorde `M_m C : j` à l'ordre
-structuré `offrir_monde`. Aucun autre profil n'active cet ordre.
+structuré `offrir_monde`. Les profils suivants en héritent par leurs gardes.
 
 ## Saisie et résolution
 
@@ -50,8 +50,10 @@ du donneur. Le statut officiel reste privé jusqu'à la publication.
 Un tiers n'observe que ce qui lui est permis par les règles
 ordinaires. Aucun écran ni formulaire de cadeau n'est ajouté.
 
-Les mondes spéciaux, convertis, robots et trésors restent hors
-tranche. Les gardes précédentes sur le blocage industriel variable
+Les mondes spéciaux, convertis, robots et l’inventaire de trésors
+restent hors de cette tranche initiale. Le [profil à trésors
+déjà placés](scores-tresors.md#t09c8--trésors-dun-monde-donné) en étend
+le cas d’un monde offert sans déplacer ses objets. Les gardes précédentes sur le blocage industriel variable
 et le changement de propriétaire d'un marché marchand restent
 applicables. Le nommage d'un monde minier n'est pas élargi.
 
