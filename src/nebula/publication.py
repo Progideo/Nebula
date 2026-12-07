@@ -100,6 +100,9 @@ class GamePublication:
                 return
             if initial.turn != next(reversed(self._published)) + 1:
                 raise PublicationError("tour_non_suivant")
+            previous = self._resolved.get(initial.turn - 1)
+            if previous is not None and initial.profile != previous.initial.profile:
+                raise PublicationError("profil_de_partie_inchangeable")
             if {player.id for player in initial.players} != self._players:
                 raise PublicationError("participants_differents")
             result = resolve_turn(initial, batch, draw)

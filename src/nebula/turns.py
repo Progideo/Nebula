@@ -228,6 +228,9 @@ class GameTurns:
                 return
             if initial.turn != last.turn + 1:
                 raise TurnFlowError("tour_non_suivant")
+            previous = self._turns.get(initial.turn - 1)
+            if previous is not None and initial.profile != previous.initial.profile:
+                raise TurnFlowError("profil_de_partie_inchangeable")
             if sorted(player.id for player in initial.players) != list(self._players):
                 raise TurnFlowError("participants_differents")
             self._turns[initial.turn] = _Turn(initial, deadline)

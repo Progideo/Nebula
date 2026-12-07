@@ -151,9 +151,10 @@ class DraftWeb(unittest.TestCase):
                 self.order(Action.MOVE, "FA", cible="A0")
                 self.command("apercu")
                 res = self.open("rapport=4&monde=N")["body"]
-                self.assertNotIn(C_HOME, res)
-                self.assertNotIn("FB", res)
-                return sub(r'(name="jeton" value=")[^"]+', r'\1jeton', res)
+                comparable = sub(r'(name="jeton" value=")[^"]+', r'\1jeton', res)
+                self.assertNotIn(C_HOME, comparable)
+                self.assertNotIn("FB", comparable)
+                return comparable
             finally:
                 self.game, self.app, self.drafts = old_game, old_app, old_store
 
