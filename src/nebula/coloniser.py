@@ -6,6 +6,7 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Callable, Optional, Union
 
+from ._blockade_turn import BlockadeWindow
 from ._capture_turn import guard_industrial_blockade, plan_ordinary_capture, posture_conflicts
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
 from ._industry_turn import INDUSTRY_ROLES, industry_cost
@@ -13,6 +14,7 @@ from ._logistics_turn import LogisticsOutsideSlice, plan_mp, repeated_logistics
 from ._research_turn import advance_research, validate_research
 from ._route_turn import connected_path, transit_outside_slice
 from ._vessel_transfers import TransferOutsideSlice, VesselTransfer, plan_vessel_transfers
+from .industry_blockade import BlockadeOutsideSlice
 from .mining import settle_ordinary_mine
 from .ordinary_capture import CaptureOutsideSlice, WorldCaptureReason
 from .population import MAX_ARRIVAL_EXCESS, opening_losses, plan_capacity
@@ -156,10 +158,15 @@ OBSERVATION_RESEARCH_PROFILE = Profile(slice="recherche-rad-ali/1")
 COMBAT_CHAINS_PROFILE = Profile(slice="combat-chaines/1")
 CAPTURE_PROFILE = Profile(slice="capture-ordinaire/1")
 FLEE_PROFILE = Profile(slice="fuite-directe/1")
+BLOCKADE_PROFILE = Profile(slice="blocage-industriel/1")
+
+
+def blockade_supported(profile: Profile) -> bool:
+    return profile == BLOCKADE_PROFILE
 
 
 def flee_supported(profile: Profile) -> bool:
-    return profile == FLEE_PROFILE
+    return profile == FLEE_PROFILE or blockade_supported(profile)
 
 
 def capture_supported(profile: Profile) -> bool:
@@ -679,7 +686,7 @@ def _ordered_batch(state, batch, players):
     return orders
 
 
-def _check_orders(state, orders, players, worlds, fleets):
+def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     production = Counter()
     emigration = Counter()
     emigration_targets = {(o.player, o.target) for o in orders if o.action is Action.EMIGRATE}
@@ -726,6 +733,8 @@ def _check_orders(state, orders, players, worlds, fleets):
                 raise InvalidTurn("emigration_source_ou_liaison_invalide")
             if worlds[o.target].kind == "trou_noir":
                 raise UnsupportedScenario("emigration_trou_noir_hors_tranche")
+            if blockades is not None and (o.subject in blockades.budgets or o.target in blockades.budgets):
+                raise UnsupportedScenario("emigration_et_blocage_hors_tranche")
             production[o.subject] += o.amount
             emigration[o.subject] += o.amount
         elif world_transfers_supported(state.profile) and o.action in VESSEL_TRANSFERS:
@@ -777,7 +786,9 @@ def _check_orders(state, orders, players, worlds, fleets):
             raise UnsupportedScenario("cargaison_sondage_hors_tranche")
     for subject, required in production.items():
         w = worlds[subject]
-        if required > min(w.industries, w.population, w.mp):
+        blocked = blockades.budgets.get(subject) if blockades is not None else None
+        budget = blocked.available if blocked is not None else min(w.industries, w.population, w.mp)
+        if required > budget:
             reason = ("budget_d_emigration_insuffisant" if state.profile == Profile()
                       else "budget_de_production_insuffisant")
             raise InvalidTurn(reason)
@@ -979,8 +990,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     orders = _ordered_batch(state, batch, players)
     phases, events, outcomes, draws = [], [], [], []
     construction_workers = Counter()
+    blockades = None
 
     def frame(label):
+        if blockades is not None and label != "mise_au_point":
+            try:
+                blockades.require_stable(worlds, fleets)
+            except BlockadeOutsideSlice as error:
+                raise UnsupportedScenario(str(error)) from error
         phases.append(PhaseFrame(label, tuple(worlds.values()), tuple(fleets.values())))
 
     def outcome(order, reason=None):
@@ -998,7 +1015,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         return value
 
     def guard_blockade():
-        if capture_supported(state.profile):
+        if capture_supported(state.profile) and not blockade_supported(state.profile):
             try:
                 guard_industrial_blockade(worlds, fleets)
             except CaptureOutsideSlice as error:
@@ -1020,9 +1037,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             fleets[fleet.id] = replace(fleet, peaceful=POSTURES[order.action])
             outcome(order)
             events.append(Event("1", order.action.value, fleet.id, order.player))
+        if blockade_supported(state.profile):
+            try:
+                blockades = BlockadeWindow(worlds, fleets)
+            except BlockadeOutsideSlice as error:
+                raise UnsupportedScenario(str(error)) from error
+            for ident, capacity in blockades.budgets.items():
+                if capacity.blocked:
+                    events.append(Event("1", "blocage_industriel", ident, worlds[ident].owner,
+                                        amount=capacity.blocked))
         frame("1")
     guard_blockade()
-    expenses = _check_orders(state, orders, players, worlds, fleets)
+    expenses = _check_orders(state, orders, players, worlds, fleets, blockades=blockades)
 
     # Poids 2 : le VC est consommé avant les constructions, sans mouvement.
     if probe_supported(state.profile):
@@ -1227,7 +1253,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             worlds[w.id] = replace(w, population=population, active=active, mp=mp,
                                    mining_capacity=mine.capacity, possession_turns=mine.possession_turns)
             continue
-        worlds[w.id] = replace(w, population=population, active=min(w.industries, w.mp, population))
+        active = blockades.active(w, population) if blockades is not None else min(w.industries, w.mp, population)
+        worlds[w.id] = replace(w, population=population, active=active)
     frame("mise_au_point")
 
     scores = []

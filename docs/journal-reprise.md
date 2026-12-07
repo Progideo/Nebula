@@ -61,3 +61,39 @@ ont été fusionnées sans changer les cinq premières.
 l’exploitation et qualifier l’application dans un navigateur. Voir les
 [conditions d’achèvement](plan-achevement.md). Aucun déploiement, envoi
 ni lancement de partie réelle dans la recette ci-dessus.
+
+## Point de reprise du pilote élargi
+
+La [recette intégrale fictive](recette-pilote-integrale.md) relie
+inscription, préparation, dépôt, gel, résolution, publication et archivage
+sur le profil terminal sans trésors. Le pilote v2 étend la
+[démonstration locale](recette-pilote-integrale.md#vues-de-démonstration)
+et dispose d'une [recette séparée pour son dernier tour](archive-pilote.md).
+Aucun de ces parcours n'ouvre de partie réelle.
+
+- La [recherche technologique](recherche-technologique.md) couvre DEP, CAR,
+  ATT, DEF, RAD de 0 à 3 et ALI de 0 à 1 dans des profils distincts. Les
+  [formulaires existants](formulaires-construction-logistique.md) ne dévoilent
+  ni les crédits, ni l’état caché, ni un résultat avant publication.
+- Le [profil distinct de combat en chaîne](tirs-simultanes.md) raccorde
+  les tirs au poids 14 avec un tir actif au plus par cible. Le brouillon
+  propose un tir direct ou conditionnel contre une flotte du même monde visible
+  dans le rapport. La recette effectue trois dépôts indépendants avant
+  résolution et compare les rapports propres résultants.
+- Les [captures ordinaires](captures-ordinaires.md) s’appliquent après les
+  déplacements dans le profil dédié. Les postures paix/guerre ont leurs
+  formulaires et l’attitude publiée d’une flotte propre apparaît dans la
+  fiche latérale, sans révéler celle des flottes adverses.
+- La [fuite directe](tirs-simultanes.md) sous un tir isolé dispose d’un
+  profil dédié. La [convention NBL-D07](decisions.md) compte les VC
+  propres en paix dans la défense des industries. Le [budget de
+  production sous blocus](blocage-industriel.md) s'applique sur une orbite
+  stable dans un profil distinct. L'aperçu ne déduit pas la pression réelle.
+
+La [matrice de couverture](couverture-classique.md) est le point d’entrée
+pour la parité 2002. Les cas discriminants encore ouverts sont documentés
+dans leurs lots, notamment l’arrondi des tirs concentrés, le surplus
+après sondage et les compteurs des mines capturées. Aucun résultat n’est supposé pour ces cas. Les preuves
+automatisées exécutées sur GitHub utilisent Python 3.9 et 3.12. Elles ne
+remplacent ni la qualification dans un navigateur, ni la validation d’un
+déploiement et d’un pilote réel.
