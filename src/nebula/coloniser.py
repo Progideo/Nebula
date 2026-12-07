@@ -182,10 +182,15 @@ COMBAT_PILOT_PROFILE = Profile(slice="pilote-ordinaire/5")
 MIXED_PROTECTIONS_PROFILE = Profile(slice="tirs-protections-mixtes/1")
 WORLD_NAMING_PROFILE = Profile(slice="nommage-mondes/1")
 MINING_WORKFORCE_PROFILE = Profile(slice="mines-population-locale/1")
+BLACK_HOLE_EMIGRATION_PROFILE = Profile(slice="emigration-trou-noir/1")
+
+
+def black_hole_emigration_supported(profile: Profile) -> bool:
+    return profile == BLACK_HOLE_EMIGRATION_PROFILE
 
 
 def mining_workforce_supported(profile: Profile) -> bool:
-    return profile == MINING_WORKFORCE_PROFILE
+    return profile == MINING_WORKFORCE_PROFILE or black_hole_emigration_supported(profile)
 
 
 def world_naming_supported(profile: Profile) -> bool:
@@ -832,7 +837,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             source = worlds.get(o.subject)
             if source is None or source.owner != o.player or o.target not in source.links:
                 raise InvalidTurn("emigration_source_ou_liaison_invalide")
-            if worlds[o.target].kind == "trou_noir":
+            if worlds[o.target].kind == "trou_noir" and not black_hole_emigration_supported(state.profile):
                 raise UnsupportedScenario("emigration_trou_noir_hors_tranche")
             if blockades is not None and (o.subject in blockades.budgets or o.target in blockades.budgets):
                 raise UnsupportedScenario("emigration_et_blocage_hors_tranche")
@@ -1280,10 +1285,16 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # Poids 5 : réserver tous les départs puis agréger les apports par joueur.
     incoming = defaultdict(Counter)
     for o in orders:
-        if o.action == Action.EMIGRATE:
+        if o.action is not Action.EMIGRATE:
+            continue
+        if worlds[o.target].kind == "trou_noir":
+            # R02 IV.2 p.15 : aucun arrivant, ni ici ni sur un autre monde.
+            # La trace interne n'est pas une arrivée utilisable pour la projection.
+            events.append(Event("5", "emigration_perdue", o.subject, o.player, o.target, o.amount))
+        else:
             incoming[o.target][o.player] += o.amount
             events.append(Event("5", "emigration", o.subject, o.player, o.target, o.amount))
-            outcome(o)
+        outcome(o)
     for subject, cost in expenses.items():
         w = worlds[subject]
         worlds[subject] = replace(w, population=w.population - cost, mp=w.mp - cost)
