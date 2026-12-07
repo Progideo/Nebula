@@ -222,3 +222,9 @@ pilote réel.
   poids 17. Le score et les primes ne reviennent qu’au propriétaire
   final. Une flotte en orbite ne suit pas le don du monde et les
   profils antérieurs conservent leurs gardes.
+
+- Le profil [`tresors-dechargement/1`](scores-tresors.md#t09c9--déchargement-de-trésor-au-poids-10)
+  raccorde le largage au poids 10 sur le monde de l’orbite initiale,
+  même adverse. Le point de reprise vérifie le support déplacé à partir
+  du lot gelé et des issues du moteur. Aucun chargement, changement
+  d’écran ou élargissement de l’aperçu.

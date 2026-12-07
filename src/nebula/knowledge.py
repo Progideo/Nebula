@@ -24,7 +24,8 @@ from .coloniser import (
     declaration_conflicts, mp_loading_rights_supported, plunder_conflicts, plunder_declarations_supported, population_supported,
     probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
     published_names_supported, radar_supported, research_supported,
-    transfer_supported, world_gift_conflicts, world_gift_supported, world_plunder_supported, world_transfers_supported,
+    transfer_supported, treasure_unload_conflicts, treasure_unload_supported,
+    world_gift_conflicts, world_gift_supported, world_plunder_supported, world_transfers_supported,
 )
 from .population import MAX_ARRIVAL_EXCESS
 from .published_names import PublishedNames
@@ -232,8 +233,9 @@ def merchant_is_published(view: Knowledge) -> bool:
 def validate(
     view: Knowledge, profile: Profile, orders: tuple[Order, ...], *,
     foreign_fleets: tuple[Union["DetailedFleet", "TotalFleet"], ...] = (),
+    own_unloadable_treasures: frozenset[str] = frozenset(),
 ) -> Review:
-    """Ne lit que la connaissance et les positions de flotte déjà publiées."""
+    """Valide la vue publiée, avec une autorisation propre optionnelle au dépôt."""
     _require_published(view)
     if not profile_supported(profile):
         return Review((Diagnostic("erreur", "profil_hors_tranche"),))
@@ -252,6 +254,9 @@ def validate(
     if world_gift_supported(profile):
         diagnostics.extend(Diagnostic("erreur", "cadeaux_monde_multiples", ids)
                            for ids in world_gift_conflicts(orders))
+    if treasure_unload_supported(profile):
+        diagnostics.extend(Diagnostic("erreur", "dechargements_tresor_multiples", ids)
+                           for ids in treasure_unload_conflicts(orders))
     if plunder_declarations_supported(profile):
         diagnostics.extend(Diagnostic("erreur", "declarations_contradictoires", ids)
                            for ids in declaration_conflicts(tuple(o for o in orders if action_supported(profile, o.action))))
@@ -432,6 +437,9 @@ def validate(
         elif o.action is Action.GIFT_FLEET:
             if o.subject not in fleets or type(o.target) is not str or not o.target.strip() or o.amount is not None:
                 diagnostics.append(Diagnostic("erreur", "ordre_de_cadeau_invalide", (o.id,)))
+        elif o.action is Action.UNLOAD_TREASURE:
+            if o.subject not in own_unloadable_treasures:
+                diagnostics.append(Diagnostic("erreur", "tresor_a_decharger_indisponible", (o.id,)))
         elif o.action is Action.GIFT_WORLD:
             if o.subject not in worlds or isinstance(worlds[o.subject], BlackHoleIntel):
                 diagnostics.append(Diagnostic("erreur", "monde_a_offrir_indisponible", (o.id,)))

@@ -12,7 +12,8 @@ from .coloniser import (
     Action, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
-    static_treasures_supported, valid_mp_loading_grants, valid_plunder_grants,
+    static_treasures_supported, treasure_unload_available, treasure_unload_supported,
+    valid_mp_loading_grants, valid_plunder_grants,
 )
 from .knowledge import Diagnostic, Knowledge, Review, validate
 from .publication import GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport
@@ -313,7 +314,16 @@ class GameTurns:
             if turn.cutoff_observed_at is not None or self._observe_time(turn) >= turn.deadline:
                 raise TurnFlowError("depot_tardif")
             published = self._publication.report(account, number - 1)
-            if transfer_supported(turn.initial.profile):
+            if treasure_unload_supported(turn.initial.profile):
+                # Ne transmettre au contrôle que les identifiants autorisés
+                # pour ce joueur. Ni le rapport ni l'aperçu ne lisent l'inventaire.
+                owned = frozenset(
+                    item.id for item in turn.initial.treasures
+                    if treasure_unload_available(turn.initial, player, item.id)
+                )
+                review = validate(published.knowledge, turn.initial.profile, orders,
+                                  foreign_fleets=published.foreign_fleets, own_unloadable_treasures=owned)
+            elif transfer_supported(turn.initial.profile):
                 review = validate(published.knowledge, turn.initial.profile, orders,
                                   foreign_fleets=published.foreign_fleets)
             else:

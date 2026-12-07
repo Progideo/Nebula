@@ -214,3 +214,42 @@ d’un don qui changerait le détenteur d’un monde porteur après capture.
 Voir [la recette durable](../tests/test_world_gift_treasures_pilot.py)
 et [les gardes du poids 17](../tests/test_treasure_world_gift_guards.py).
 Aucun nouveau formulaire, déploiement ni ouverture de partie réelle.
+
+
+## T09c.9 — Déchargement de trésor au poids 10
+
+[R02](https://nebula.ludimail.net/regles/Regles_Nebula.pdf) § V.3,
+pp. 24–25, atteste l’encombrement nul et l’ordre `T_t M`. Le propriétaire
+de la flotte largue la pièce sur le monde où elle se trouve au début
+du tour, sans obligation de posséder le monde. Le chapitre VIII.1,
+p. 46, place ce déchargement au poids 10, avant les transferts et les
+chargements.
+
+Le profil terminal `tresors-dechargement/1` hérite de
+`tresors-cadeau-monde/1` et ajoute l’ordre structuré `decharger_tresor`
+désignant la pièce. Il couvre les mondes ordinaires, possédés,
+adverses ou neutres. Chaque largage conserve l’identité et les
+caractéristiques de la pièce, ne modifie que son support et ne
+touche pas à la cargaison de matières premières. Une flotte vide
+peut avoir transporté la pièce. La famille, le musée, la collection
+et le score utilisent la détention effective au décompte.
+
+| Cas | Oracle |
+| --- | --- |
+| La flotte de B largue un petit diamant sur le monde P d’A. | Au poids 10 la pièce est posée sur P. Au décompte, A obtient les 10 points et B ne compte plus ce diamant. |
+| B dépose deux ordres pour la même pièce. | Le dépôt entier est rejeté. Aucun ordre adverse ne peut réserver ou déplacer la pièce. |
+| Une pièce est inexistante, non détenue ou non transportée sur une flotte du joueur. | Le même diagnostic de dépôt ne confirme aucune information adverse. L’aperçu ne lit pas l’inventaire privé et aucun formulaire n’est ajouté. |
+| Le résultat conservé présente le bon catalogue avec un mauvais support. | Le point de reprise refuse le transfert non attesté. Le prochain tour doit reprendre exactement la position et le porteur issus du résultat précédent. |
+
+L’amorce reste privée. Le déchargement réussi est conservé avec ses
+entrées dans le dossier interne de rejeu. Le rapport ne révèle pas
+l’identifiant de la pièce et ne publie que les résultats du joueur
+et ses agrégats de score. Les gardes des flottes porteuses initiales
+restent conservatrices, même après largage. Les mondes déjà porteurs
+restent eux aussi soumis aux limites des profils précédents. Les
+profils antérieurs gardent leur égalité d’inventaire en reprise.
+Le chargement au poids 12, les transferts de trésors entre flottes,
+le transport en mouvement, les formulaires, la partie réelle et le
+déploiement ne sont pas dans cette tranche.
+
+Voir [la recette du dépôt, du score et de la reprise](../tests/test_treasure_unload_pilot.py).
