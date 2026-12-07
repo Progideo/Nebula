@@ -86,6 +86,14 @@ def resolve_exchange(a: NavalForce, b: NavalForce, *, a_fires: bool, b_fires: bo
     return Duel(_remaining(a, at_a), _remaining(b, at_b), at_a, at_b)
 
 
+def resolve_ambush_attack(attacker: NavalForce, target: NavalForce) -> tuple[NavalForce, Damage]:
+    """R02 VII.1.5 : attaque doublée, sans le malus défensif d'une fuite."""
+    _validate(attacker)
+    _validate(target)
+    damage = _damage_for_strength(2 * _attack_strength(attacker), target)
+    return _remaining(target, damage), damage
+
+
 def resolve_concentrated(shooters: tuple[NavalForce, ...], target: NavalForce) -> tuple[NavalForce, Damage]:
     """NBL-D11 : la somme exacte subit un seul arrondi et une seule défense."""
     if type(shooters) is not tuple or len(shooters) < 2:
