@@ -1,0 +1,219 @@
+"""Dossier privé de préparation du tour zéro, sans publication ni lancement."""
+
+from dataclasses import dataclass
+from unicodedata import normalize
+
+from .coloniser import Fleet, Player, World
+from .galaxy import DraftGalaxy, distances, validate_galaxy
+from .knowledge import Knowledge, OwnFleet, WorldDetails, WorldIntel
+from .publication import PlayerAccessDenied, PublishedReport
+from .turns import Mode
+
+
+CLASSIC_ROLES = frozenset((
+    "empereur", "pirate", "antiquaire", "missionnaire", "robotron", "explorateur", "marchand",
+))
+
+
+class StartSetupError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class EntryChoice:
+    role: str
+    pseudonym: str
+    final_turn: int
+
+
+@dataclass(frozen=True)
+class ChosenEntry:
+    account: str
+    choices: tuple[EntryChoice, ...]
+    selected: int  # Le choix retenu par l'arbitre, zéro pour le premier.
+
+
+@dataclass(frozen=True)
+class Resources:
+    population: int
+    capacity: int
+    industries: int
+    mp: int
+    mining: int
+    vp: int = 0
+    vi: int = 0
+
+
+@dataclass(frozen=True)
+class StartSettings:
+    game: str
+    home: Resources
+    other: Resources
+    initial_rad: int = 0
+    fleet_vc: int = 0
+    fleet_vt: int = 0
+    duration_min: int = 10
+    duration_max: int = 30
+    rules: str = "classique-2002/1.0"
+    chose: bool = False
+    mode: Mode = Mode.REFEREED
+
+
+@dataclass(frozen=True)
+class Crown:
+    jumps: int
+    worlds: int
+    industries: int
+    mining_capacity: int
+
+
+@dataclass(frozen=True)
+class StartDossier:
+    """À conserver côté arbitre. Seule report(compte) sert un document joueur."""
+
+    galaxy: DraftGalaxy
+    settings: StartSettings
+    entries: tuple[ChosenEntry, ...]
+    final_turn: int
+    players: tuple[Player, ...]
+    worlds: tuple[World, ...]
+    fleets: tuple[Fleet, ...]
+    bindings: tuple[tuple[str, str], ...]
+    reports: tuple[PublishedReport, ...]
+
+    def report(self, account: str) -> PublishedReport:
+        if type(account) is not str:
+            raise PlayerAccessDenied()
+        name = dict(self.bindings).get(account)
+        for report in self.reports:
+            if report.knowledge.player == name:
+                return report
+        raise PlayerAccessDenied()
+
+    def crowns(self) -> tuple[tuple[str, tuple[Crown, ...]], ...]:
+        """Couronnes privées C1–C4. Indicateurs descriptifs, sans seuil inventé."""
+        summaries = []
+        for origin in self.galaxy.starts:
+            paths = distances(self.galaxy, origin)
+            groups = []
+            for radius in range(1, 5):
+                members = tuple(w for w in self.worlds if paths.get(w.id) == radius)
+                groups.append(Crown(radius, len(members), sum(w.industries for w in members),
+                                    sum(w.mining_capacity for w in members)))
+            summaries.append((origin, tuple(groups)))
+        return tuple(summaries)
+
+
+def _canonical_name(value):
+    return normalize("NFKC", value).casefold()
+
+
+def _positive_label(value):
+    return type(value) is str and bool(value.strip()) and value == value.strip()
+
+
+def _settings(settings):
+    if type(settings) is not StartSettings:
+        raise StartSetupError("parametres_incoherents")
+    if settings.chose is True:
+        raise StartSetupError("chose_sans_comportement_versionne")
+    if (not _positive_label(settings.game) or settings.rules != "classique-2002/1.0"
+            or settings.chose is not False or type(settings.mode) is not Mode):
+        raise StartSetupError("parametres_incoherents")
+    for resource in (settings.home, settings.other):
+        if type(resource) is not Resources:
+            raise StartSetupError("dotation_invalide")
+        quantities = (resource.population, resource.capacity, resource.industries,
+                      resource.mp, resource.mining, resource.vp, resource.vi)
+        if (any(type(n) is not int or n < 0 for n in quantities)
+                or resource.population > resource.capacity or resource.mining > 10):
+            raise StartSetupError("dotation_invalide")
+    if not settings.home.population or settings.home.industries <= settings.other.industries:
+        raise StartSetupError("dotation_de_depart_invalide")
+    if (any(type(n) is not int or n < 0 for n in
+            (settings.initial_rad, settings.fleet_vc, settings.fleet_vt,
+             settings.duration_min, settings.duration_max))
+            or settings.initial_rad > 3 or not 1 <= settings.duration_min <= settings.duration_max):
+        raise StartSetupError("parametres_incoherents")
+
+
+def _entries(settings, entries, wanted):
+    if type(entries) is not tuple or len(entries) != wanted:
+        raise StartSetupError("inscriptions_incompletes")
+    accounts, names = set(), set()
+    selected = {}
+    for entry in entries:
+        if (type(entry) is not ChosenEntry or not _positive_label(entry.account)
+                or _canonical_name(entry.account) in accounts or type(entry.choices) is not tuple
+                or type(entry.selected) is not int or not 0 <= entry.selected < len(entry.choices)):
+            raise StartSetupError("inscription_invalide")
+        accounts.add(_canonical_name(entry.account))
+        for choice in entry.choices:
+            if (type(choice) is not EntryChoice or type(choice.role) is not str
+                    or choice.role not in CLASSIC_ROLES or not _positive_label(choice.pseudonym)
+                    or type(choice.final_turn) is not int
+                    or not settings.duration_min <= choice.final_turn <= settings.duration_max):
+                raise StartSetupError("choix_invalide")
+        picked = entry.choices[entry.selected]
+        if _canonical_name(picked.pseudonym) in names:
+            raise StartSetupError("pseudonyme_deja_utilise")
+        names.add(_canonical_name(picked.pseudonym))
+        selected[entry.account] = picked
+    if accounts & names:
+        raise StartSetupError("pseudonyme_identique_a_un_compte_prive")
+    return selected
+
+
+def _duration(choices):
+    whole, remainder = divmod(sum(choice.final_turn for choice in choices), len(choices))
+    # NBL-D06 : en cas de demi exact, conserver le tour supérieur.
+    return whole + (2 * remainder >= len(choices))
+
+
+def _report(settings, player, home, worlds, fleet):
+    index = {world.id: world for world in worlds}
+    current = WorldIntel(
+        home.id, 0, home.links, home.coordinates if player.rad >= 1 else None,
+        WorldDetails(home.owner, home.population, home.cap, home.industries, home.mp,
+                     home.mining_capacity, home.vp, home.vi),
+    )
+    neighbours = tuple(WorldIntel(name, coordinates=index[name].coordinates if player.rad == 3 else None)
+                       for name in home.links)
+    own = tuple(OwnFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp) for f in fleet if f.owner == player.id)
+    return PublishedReport(Knowledge(settings.game, player.id, 0, player.dep,
+                                      tuple(sorted((current, *neighbours), key=lambda w: w.id)), own))
+
+
+def freeze_start(
+    galaxy: DraftGalaxy, settings: StartSettings, entries: tuple[ChosenEntry, ...],
+    assignments: tuple[tuple[str, str], ...],
+) -> StartDossier:
+    """Prépare, mais ne persiste ni ne publie, une version immuable du tour zéro."""
+    validate_galaxy(galaxy)
+    _settings(settings)
+    if galaxy.spec.black_holes:
+        raise StartSetupError("projection_initiale_trous_noirs_non_implementee")
+    selected = _entries(settings, entries, galaxy.spec.players)
+    if (type(assignments) is not tuple or len(assignments) != galaxy.spec.players
+            or any(type(a) is not tuple or len(a) != 2
+                   or not all(_positive_label(item) for item in a) for a in assignments)
+            or {pair[0] for pair in assignments} != {c.pseudonym for c in selected.values()}
+            or {pair[1] for pair in assignments} != set(galaxy.starts)):
+        raise StartSetupError("affectation_des_departs_invalide")
+    by_name = {choice.pseudonym: choice for choice in selected.values()}
+    owners = {world: name for name, world in assignments}
+    players = tuple(Player(name, by_name[name].role, ali=0, rad=settings.initial_rad, dep=3, car=1)
+                    for name, _ in assignments)
+    worlds = []
+    for cell in galaxy.worlds:
+        owner = owners.get(cell.id)
+        r = settings.home if owner else settings.other
+        worlds.append(World(cell.id, cell.links, cell.position, owner, r.population, r.capacity,
+                            r.industries, r.mp, r.mining, r.vp, r.vi))
+    fleets = tuple(Fleet(f"{home}-{i}", name, home, settings.fleet_vc, settings.fleet_vt, 0)
+                   for name, home in assignments for i in range(1, 6))
+    index = {world.id: world for world in worlds}
+    reports = tuple(_report(settings, player, index[home], worlds, fleets)
+                    for player, (_, home) in zip(players, assignments))
+    return StartDossier(galaxy, settings, entries, _duration(tuple(selected.values())), players,
+                        tuple(worlds), fleets, tuple((a, c.pseudonym) for a, c in selected.items()), reports)

@@ -36,6 +36,17 @@ Le PDF R02, § VI.6.2, p. 35, donne un exemple de prorata sans préciser
 l'arrondi. Cette décision complète A8 en tant que convention de projet. Elle
 ne modifie ni l'éligibilité aux points ni les plafonds propres à chaque règle.
 
+## NBL-D06 — Tour final à la demi-unité (acceptée le 7 décembre 2026)
+
+Calculer la moyenne des durées des choix retenus. Conserver l'entier le plus
+proche, et prendre le supérieur si la moyenne est exactement entre deux
+entiers. Une moyenne de 12,5 donne le tour 13. Le calcul exact n'est pas
+communiqué aux joueurs avant la fin de partie.
+
+R02, §§ II et VIII, p. 5–6 et 48, prescrit le tour final secret et la
+moyenne arrondie mais ne fixe pas le départage à la demi-unité. Ce point
+est une convention du projet.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
