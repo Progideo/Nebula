@@ -103,6 +103,7 @@ _DIAGNOSTICS = {
     "ordres_mp_multiples_hors_tranche": "Ne préparez qu’un chargement et qu’un déchargement par flotte.",
     "flotte_logistique_non_autorisee": "Cette flotte n’est pas disponible pour cet ordre.",
     "cargaison_connue_mp_insuffisante": "La cargaison connue ne contient pas assez de matières premières.",
+    "autorisation_chargement_mp_a_verifier": "L’autorisation de charger sur ce monde sera vérifiée à la résolution.",
     "possession_monde_de_charge_non_etablie": "Le rapport et le brouillon n’établissent pas la possession du monde.",
     "credit_de_recherche_non_publie": "Le crédit déjà acquis ne figure pas dans le rapport. La progression reste à vérifier.",
     "up_au_dela_du_plafond": "L’investissement dépasse les unités nécessaires pour atteindre le plafond.",
@@ -152,6 +153,7 @@ _CONDITIONS = {
     "cargaison_disponible_au_poids_8": "La cargaison doit être disponible à la phase 8.",
     "orbite_avant_deplacement": "Le déchargement se fait sur le monde d’orbite avant le déplacement.",
     "possession_au_poids_13": "Le monde doit vous appartenir à la phase 13.",
+    "possession_ou_autorisation_au_poids_13": "À la phase 13, vous devez posséder le monde ou avoir l’autorisation de son propriétaire.",
     "stock_et_place_au_poids_13": "Le stock du monde et la place libre dans la flotte seront vérifiés à la phase 13.",
     "credit_dep_et_plafond_a_verifier": "Le crédit déjà acquis et le plafond DEP seront vérifiés en résolution.",
     "credit_car_a_verifier": "Le crédit CAR déjà acquis sera pris en compte en résolution.",
@@ -267,9 +269,14 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
     if choice.targets:
         holes = ({world.id for world in view.worlds if isinstance(world, BlackHoleIntel)} & set(choice.targets)
                  if choice.action is Action.MOVE and black_hole_traversal_supported(profile) else set())
+        def suffix(target):
+            if target in choice.neutral_targets:
+                return " · Flotte neutre"
+            return " · Trou noir identifié" if target in holes else ""
+
         options = "".join(f'<option value="{escape(target)}"'
                           f'{" selected" if edit is not None and edit.target == target else ""}>'
-                          f'{escape(target)}{" · Trou noir identifié" if target in holes else ""}</option>'
+                          f'{escape(target)}{suffix(target)}</option>'
                           for target in choice.targets)
         label = ("Flotte visée" if choice.action in COMBAT_ACTIONS
                  else "Monde à sonder" if choice.action is Action.PROBE_VC or choice.action in WORLD_PROBES
@@ -279,6 +286,9 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         if holes:
             fields.append("<small>Si vous choisissez un trou noir, la sortie est aléatoire. "
                           "La flotte peut perdre tous ses vaisseaux.</small>")
+        if choice.neutral_targets:
+            fields.append("<small>Armer une flotte neutre peut lui permettre de prendre le monde "
+                          "ou d’en empêcher la capture.</small>")
     if choice.action in COMBAT_ACTIONS:
         fields.append('<small>Phase 14 · Cible visible dans votre dernier rapport, en orbite du même monde.</small>')
     if choice.action is Action.PROBE_VC:
@@ -316,6 +326,9 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                       f'value="{amount}"{required}></label>')
         if choice.action in MP_ACTIONS:
             fields.append('<small>Laissez vide pour transférer le maximum possible.</small>')
+            if choice.conditional_loading:
+                fields.append("<small>Phase 13 · Le chargement dépend de l’autorisation du propriétaire "
+                              "du monde à cette phase.</small>")
         if choice.action is Action.VP_TO_VI:
             fields.append('<small>La possession et les protections doivent être vérifiées.</small>')
         if form_detail is not None:

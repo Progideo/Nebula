@@ -23,3 +23,30 @@ Le même brouillon propose ATT et DEF dans les profils qui prennent en charge [l
 L’action correspond à une dépense d’UP entière et positive au poids 3, sans cible ni niveau demandé, sur un monde dont le rapport courant établit la possession. Le serveur vérifie ces conditions aussi bien à l’ajout qu’à la modification. L’aperçu rappelle la phase et le budget commun et ne promet aucune progression, victoire ou information. Il n’expose ni niveau ni crédit non publié. Il précise qu’un passage au-delà d’ALI 1 sort de cette tranche, sans en faire un plafond historique.
 
 Seul le dépôt séparé transmet une révision au service de tours. Les résultats des recherches n’affectent le rapport qu’après résolution et publication. La [recette WSGI sur SQLite fictive](../tests/test_research_forms_web.py) vérifie les profils, les refus et l’invariance de l’aperçu face à des niveaux ou crédits cachés.
+
+## Flotte neutre et chargement conditionnel
+
+Le formulaire de transfert ordinaire d’un VC ou d’un VT propose les
+flottes neutres de la même orbite, uniquement si elles figurent au
+rapport publié et si le [profil flottes neutres armées](flottes-neutres-armees.md)
+est actif. Il les identifie dans la liste et rappelle qu’armer le
+neutre peut lui permettre de disputer ou prendre le monde. Il ne les
+propose pas pour un tir, une conversion marchande ou un transfert
+depuis des protections.
+
+Dans le [profil avec autorisation de chargement](declarations-poids-un.md#t12a--déclarer-et-retirer-le-droit-de-charger-des-mp),
+le formulaire de chargement est accessible à une flotte propre en
+orbite d’un monde adverse dont le propriétaire figure dans le rapport
+courant. Le formulaire et l’aperçu ne disent pas si ce propriétaire a
+accordé le droit. La quantité est toujours facultative, et le stock,
+la place et l’autorisation sont vérifiés au poids 13. Les anciens
+profils gardent leur formulaire limité à un monde possédé.
+
+Les mêmes choix contrôlent l’affichage et le POST. Ni la saisie ni
+l’aperçu ne modifient le reçu, et seuls les rapports publiés montrent
+les résultats des ordres propres. Les déclarations C/N et PI/NPI
+ne disposent pas d’un formulaire dans cette tranche.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_foreign_logistics_forms_web.py -v
+```
