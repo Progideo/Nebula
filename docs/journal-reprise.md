@@ -240,3 +240,9 @@ pilote réel.
   poids 14. L’orbite de fin du tour, et non l’ancienne orbite, gouverne
   le largage au tour suivant. L’inventaire reste privé ; aucun trajet
   avec trou noir ni changement de propriétaire de flotte n’est ajouté.
+
+- Dans [le profil des dons de flottes porteuses](scores-tresors.md#t09c12--trésors-dune-flotte-donnée),
+  les trésors embarqués ne changent pas de flotte au poids 17.
+  Seul le bénéficiaire d’un don appliqué les détient au décompte et
+  peut les larguer à l’ouverture suivante. Le piratage et la capture
+  de flottes porteuses restent hors tranche.
