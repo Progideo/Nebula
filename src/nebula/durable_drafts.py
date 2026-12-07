@@ -7,7 +7,7 @@ from re import fullmatch
 import sqlite3
 from typing import Optional, Union
 
-from .coloniser import Action, MP_ACTIONS, Order, order_shape
+from .coloniser import Action, MP_ACTIONS, Order, RouteOrder, order_shape
 from .drafts import (
     DRAFT_ACTIONS, REQUIRED_QUANTITY, TARGETED_ORDERS, Draft, DraftStorageError, DraftUnavailable,
     _change_draft, _check_draft, _new_draft,
@@ -28,7 +28,7 @@ def _key(account: str, view: Knowledge) -> tuple[str, str, int]:
 
 
 def _encode_order(order: Order, player: str) -> list:
-    if (type(order) is not Order or order.player != player or type(order.action) is not Action
+    if (type(order) not in (Order, RouteOrder) or order.player != player or type(order.action) is not Action
             or order.action not in DRAFT_ACTIONS or not order_shape(order)
             or (order.action in TARGETED_ORDERS) != (order.target is not None)
             or order.target is not None and (type(order.target) is not str or not order.target.strip())
@@ -36,7 +36,10 @@ def _encode_order(order: Order, player: str) -> list:
             or order.amount is not None and (order.action not in (REQUIRED_QUANTITY | MP_ACTIONS)
                                              or type(order.amount) is not int or order.amount <= 0)):
         raise ValueError
-    return [order.id, order.action.value, order.subject, order.target, order.amount]
+    fields = [order.id, order.action.value, order.subject, order.target, order.amount]
+    if isinstance(order, RouteOrder):
+        fields.append(list(order.path))
+    return fields
 
 
 def _decode_orders(encoded, player, next_id):
@@ -45,15 +48,20 @@ def _decode_orders(encoded, player, next_id):
         raise ValueError
     last, orders = 0, []
     for values in raw:
-        if type(values) is not list or len(values) != 5:
+        if type(values) is not list or len(values) not in (5, 6):
             raise ValueError
-        ident, action, subject, target, amount = values
+        ident, action, subject, target, amount, *steps = values
         if type(ident) is not str or not fullmatch(r"o[0-9]{3,19}", ident):
             raise ValueError
         number = int(ident[1:])
         if not last < number < next_id or f"o{number:03d}" != ident:
             raise ValueError
-        order = Order(ident, player, Action(action), subject, target, amount)
+        if steps:
+            if type(steps[0]) is not list:
+                raise ValueError
+            order = RouteOrder(ident, player, Action(action), subject, target, amount, path=tuple(steps[0]))
+        else:
+            order = Order(ident, player, Action(action), subject, target, amount)
         _encode_order(order, player)  # Les mêmes invariants à l'écriture et à la reprise.
         orders.append(order)
         last = number
@@ -132,12 +140,16 @@ class DurableDraftStore:
         except (TypeError, ValueError, RecursionError) as error:
             raise DraftStorageError(_FAILURE) from error
 
-    def read(self, account: str, view: Knowledge) -> Draft:
+    def peek(self, account: str, view: Knowledge) -> Optional[Draft]:
         key = _key(account, view)
         with self._transaction() as db:
-            existing = self._read(db, key, view.player)
+            return self._read(db, key, view.player)
+
+    def read(self, account: str, view: Knowledge) -> Draft:
+        existing = self.peek(account, view)
         if existing is not None:
             return existing
+        key = _key(account, view)
         # Une première lecture concurrente ne doit pas créer deux jetons.
         with self._transaction(write=True) as db:
             existing = self._read(db, key, view.player)

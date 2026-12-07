@@ -5,6 +5,7 @@ from secrets import compare_digest, token_urlsafe
 from threading import Lock
 from typing import Optional, Protocol, Union
 
+from ._draft_route import graph_of, initial_steps
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, Order, Profile, action_supported,
 )
@@ -24,7 +25,8 @@ TARGETED_ORDERS = (frozenset((Action.EMIGRATE, Action.MOVE, Action.PROBE_VC))
 WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Action.RAISE_POPULATION_CAP)
 REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.VP_TO_VI, *WORLD_DEVELOPMENT))
                      | BUILD_ACTIONS | frozenset(DRAFT_RESEARCH))
-DRAFT_ACTIONS = TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS | frozenset(POSTURES) | FLEET_SCOUTING
+DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS | frozenset(POSTURES)
+                 | FLEET_SCOUTING | {Action.ROUTE})
 
 
 class DraftUnavailable(LookupError):
@@ -52,6 +54,10 @@ class DraftStorage(Protocol):
     """Seule frontière utilisée par les formulaires. Le service de tours reste distinct."""
 
     def read(self, account: str, view: Knowledge) -> Draft:
+        ...
+
+    def peek(self, account: str, view: Knowledge) -> Optional[Draft]:
+        """Lit un brouillon existant sans créer la révision zéro."""
         ...
 
     def checked(self, account: str, view: Knowledge, *, revision: int, token: str) -> Draft:
@@ -110,6 +116,10 @@ class DraftStore:
         with self._lock:
             return self._get((account, view.game, view.turn))
 
+    def peek(self, account: str, view: Knowledge) -> Optional[Draft]:
+        with self._lock:
+            return self._drafts.get((account, view.game, view.turn))
+
     def checked(self, account: str, view: Knowledge, *, revision: int, token: str) -> Draft:
         """Capture atomiquement la révision explicitement confirmée."""
         with self._lock:
@@ -149,6 +159,9 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
         options.append(OrderChoice(Action.EMIGRATE, world, targets))
     if targets:
         options.extend(OrderChoice(Action.MOVE, fleet.id, targets) for fleet in own_fleets)
+    if (own_fleets and view.dep >= 2 and action_supported(profile, Action.ROUTE)
+            and initial_steps(graph_of(view), world)):
+        options.extend(OrderChoice(Action.ROUTE, fleet.id) for fleet in own_fleets)
     # Une conversion peut être préparée pour un monde signalé en prévision
     # d'une acquisition ; l'aperçu n'annonce jamais que celle-ci réussira.
     options.append(OrderChoice(Action.VP_TO_VI, world))
@@ -190,7 +203,7 @@ def world_of(view: Knowledge, order: Order) -> Optional[str]:
     if (order.action in {Action.EMIGRATE, Action.VP_TO_VI} or order.action in BUILD_ACTIONS
             or order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT):
         return order.subject
-    if (order.action is Action.MOVE or order.action in MP_ACTIONS or order.action in COMBAT_ACTIONS
+    if (order.action in (Action.MOVE, Action.ROUTE) or order.action in MP_ACTIONS or order.action in COMBAT_ACTIONS
             or order.action in POSTURES or order.action in FLEET_SCOUTING):
         return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)
     return None
