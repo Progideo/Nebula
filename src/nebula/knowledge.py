@@ -5,8 +5,9 @@ from dataclasses import dataclass
 from typing import Optional, Union
 
 from .coloniser import (
-    Action, PROBE_PROFILE, Order, Profile, Resolution, action_supported, construction_supported,
-    exclusive_conflicts, order_shape, probe_cargo_supported, profile_supported,
+    Action, FLEET_TRANSFER_TYPES, Order, Profile, Resolution, TRANSFER_PROFILE,
+    action_supported, construction_supported, exclusive_conflicts, order_shape,
+    probe_cargo_supported, probe_supported, profile_supported,
 )
 
 
@@ -111,8 +112,11 @@ def _require_published(view):
         raise TypeError("connaissance_publiee_requise")
 
 
-def validate(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Review:
-    """Ne lit aucun état réel, adversaire, ou aléa. Ne modifie aucune soumission."""
+def validate(
+    view: Knowledge, profile: Profile, orders: tuple[Order, ...], *,
+    foreign_fleets: tuple[Union["DetailedFleet", "TotalFleet"], ...] = (),
+) -> Review:
+    """Ne lit que la connaissance et les positions de flotte déjà publiées."""
     _require_published(view)
     if not profile_supported(profile):
         return Review((Diagnostic("erreur", "profil_hors_tranche"),))
@@ -150,10 +154,29 @@ def validate(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Re
             if order.action is Action.BUILD_VC and can_build(order):
                 planned_builds[order.target] += order.amount
     ordered = sorted(orders, key=lambda order: order.id)
-    if profile == PROBE_PROFILE:
+    if probe_supported(profile):
         for order in ordered:
             if order.action is Action.PROBE_VC and can_probe(order):
                 probes[order.subject].append(order.id)
+
+    neighbours = {f.id: f.world for f in foreign_fleets if f.owner is not None}
+    locations = {**neighbours, **{key: fleet.world for key, fleet in fleets.items()}}
+    fleet_claims = defaultdict(list)
+    known_receipts = Counter()
+    known_withdrawals = Counter()
+
+    def can_transfer(order):
+        donor = fleets.get(order.subject)
+        return (donor is not None and order.target != donor.id
+                and locations.get(order.target) == donor.world)
+
+    if profile == TRANSFER_PROFILE:
+        for order in ordered:
+            if order.action in FLEET_TRANSFER_TYPES and can_transfer(order):
+                fleet_claims[(order.subject, FLEET_TRANSFER_TYPES[order.action])].append(order)
+                known_withdrawals[order.subject] += order.amount
+                if order.target in fleets:
+                    known_receipts[order.target] += order.amount
 
     for o in ordered:
         if not action_supported(profile, o.action):
@@ -169,7 +192,7 @@ def validate(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Re
         elif o.action == Action.EMIGRATE:
             w = worlds.get(o.subject)
             if (owned_details(w) is None or o.target not in w.links
-                    or profile == PROBE_PROFILE and isinstance(worlds.get(o.target), BlackHoleIntel)):
+                    or probe_supported(profile) and isinstance(worlds.get(o.target), BlackHoleIntel)):
                 diagnostics.append(Diagnostic("erreur", "source_ou_liaison_non_autorisee", (o.id,)))
             else:
                 expenses[o.subject].append(o)
@@ -178,13 +201,25 @@ def validate(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Re
                     potential_captures.add(o.target)
         elif o.action == Action.VP_TO_VI:
             transfers[o.subject].append(o)
+        elif o.action in FLEET_TRANSFER_TYPES:
+            if not can_transfer(o):
+                diagnostics.append(Diagnostic("erreur", "transfert_flottes_ou_orbite_non_autorise", (o.id,)))
         else:
             fleet = fleets.get(o.subject)
             origin = worlds.get(fleet.world) if fleet else None
             if (not origin or o.target not in origin.links or view.dep < 1
-                    or fleet.vc + fleet.vt - len(probes.get(fleet.id, ())) + planned_builds[fleet.id] <= 0
-                    or profile == PROBE_PROFILE and isinstance(worlds.get(o.target), BlackHoleIntel)):
+                    or probe_supported(profile) and isinstance(worlds.get(o.target), BlackHoleIntel)):
                 diagnostics.append(Diagnostic("erreur", "flotte_ou_liaison_non_autorisee", (o.id,)))
+                continue
+            inventory = (fleet.vc + fleet.vt + planned_builds[fleet.id] - len(probes.get(fleet.id, ()))
+                         - known_withdrawals[fleet.id] + known_receipts[fleet.id])
+            if inventory <= 0:
+                possible_receipt = profile == TRANSFER_PROFILE and fleet.world in neighbours.values()
+                diagnostics.append(Diagnostic(
+                    "condition" if possible_receipt else "erreur",
+                    "flotte_non_vide_apres_transferts" if possible_receipt else "flotte_ou_liaison_non_autorisee",
+                    (o.id,),
+                ))
 
     for ident, ids in sorted(probes.items()):
         fleet = fleets[ident]
@@ -192,6 +227,21 @@ def validate(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Re
             diagnostics.append(Diagnostic("erreur", "vc_de_sondage_insuffisants", tuple(ids)))
         elif not probe_cargo_supported(fleet.vc, fleet.vt, fleet.cargo_mp, len(ids)):
             diagnostics.append(Diagnostic("erreur", "cargaison_sondage_hors_tranche", tuple(ids)))
+    all_withdrawals = defaultdict(list)
+    insufficient = set()
+    for (ident, ship), claims in sorted(fleet_claims.items()):
+        fleet = fleets[ident]
+        available = fleet.vc + planned_builds[ident] - len(probes.get(ident, ())) if ship == "vc" else fleet.vt
+        all_withdrawals[ident].extend(o.id for o in claims)
+        if sum(o.amount for o in claims) > available:
+            insufficient.add(ident)
+            diagnostics.append(Diagnostic("erreur", f"{ship}_de_transfert_insuffisants",
+                                          tuple(o.id for o in claims)))
+    for ident, ids in sorted(all_withdrawals.items()):
+        fleet = fleets[ident]
+        capacity = fleet.vc + fleet.vt + planned_builds[ident] - len(probes.get(ident, ())) - known_withdrawals[ident]
+        if ident not in insufficient and fleet.cargo_mp > capacity:
+            diagnostics.append(Diagnostic("erreur", "cargaison_transfert_hors_tranche", tuple(sorted(ids))))
     for ident, claims in sorted(expenses.items()):
         w = owned_details(worlds[ident])
         if sum(o.amount for o in claims) > min(w.industries, w.population, w.mp):
@@ -209,9 +259,12 @@ def validate(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Re
     return Review(tuple(diagnostics))
 
 
-def preview(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Preview:
+def preview(
+    view: Knowledge, profile: Profile, orders: tuple[Order, ...], *,
+    foreign_fleets: tuple[Union["DetailedFleet", "TotalFleet"], ...] = (),
+) -> Preview:
     """Projette des intentions conditionnelles, jamais des résultats officiels."""
-    review = validate(view, profile, orders)
+    review = validate(view, profile, orders, foreign_fleets=foreign_fleets)
     if not review.accepted:
         return Preview(review, (), ())
     conditions = {
@@ -219,6 +272,8 @@ def preview(view: Knowledge, profile: Profile, orders: tuple[Order, ...]) -> Pre
         Action.BUILD_VC: ("possession_et_orbite_au_poids_3", "budget_up_au_poids_3"),
         Action.EMIGRATE: ("preconditions_au_poids_5", "aucune_capture_garantie"),
         Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),
+        Action.TRANSFER_VC: ("orbite_et_stock_vc_avant_poids_11", "aucun_retransfert"),
+        Action.TRANSFER_VT: ("orbite_et_stock_vt_avant_poids_11", "aucun_retransfert"),
         Action.MOVE: ("flotte_en_mesure_de_se_deplacer_au_poids_14",),
     }
     effects = tuple(
