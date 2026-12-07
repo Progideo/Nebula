@@ -9,9 +9,10 @@ from typing import Optional, Union, get_args, get_origin, get_type_hints
 from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
     Action, CombatPlayer, CombatResearchPlayer, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
-    BlackHoleOutcome, Order, Outcome,
+    BlackHoleOutcome, FrozenOrdersWithNames, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
-    ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder, order_shape, published_names_supported,
+    ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
+    frozen_names_supported, order_shape, published_names_supported,
 )
 from .knowledge import DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnOutcome, OwnPosturedFleet, OwnScore, TotalFleet
 from .knowledge import (
@@ -19,7 +20,7 @@ from .knowledge import (
     NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
 from .publication import GamePublication, PublishedReport, _ResolvedTurn
-from .published_names import PublishedNames
+from .published_names import NamesFreeze, PublishedNames
 from .turns import AcceptedSubmission, Authorization, BatchRef, GameTurns, Mode, Receipt, Role
 from .turns import _close, _label, _utc
 from .turn_random import SEED_VERSION, joint_seed_value, valid_seed
@@ -71,6 +72,7 @@ class _Freeze:
     reference: BatchRef
     onr: tuple[str, ...]
     closed_at: datetime
+    name_binding: Optional[NamesFreeze] = None
 
 
 @dataclass(frozen=True)
@@ -102,7 +104,8 @@ _RECORDS = frozenset((
     _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer,
     ObservationResearchPlayer, World, MiningWorld, NamedWorld, PlunderedWorld, PlunderedMiningWorld, PlunderedNamedWorld, Fleet,
     AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, WorldNameOrder, DrawPlan, PlannedDraw, SeedPlan,
-    Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, Event, Draw, Score, PublishedReport, PublishedNames,
+    Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, Event, Draw, Score, PublishedReport,
+    PublishedNames, NamesFreeze,
     Knowledge,
     WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
     WorldDetails, MiningWorldDetails, IndustryWorldDetails,
@@ -132,6 +135,8 @@ def _encode_extra(value):
         record = {attr.name: getattr(value, attr.name) for attr in fields(cls)}
         if cls is PublishedReport and value.known_names is None:
             record.pop("known_names")
+        if cls is _Freeze and value.name_binding is None:
+            record.pop("name_binding")
         return record
     raise TypeError("type_de_reprise_non_autorise")
 
@@ -169,6 +174,11 @@ def _decode(expected, value):
         definition = _annotations(expected)
         if expected is PublishedReport and type(value) is dict and "known_names" not in value:
             definition = {name: kind for name, kind in definition.items() if name != "known_names"}
+        if expected is _Freeze and type(value) is dict:
+            if "name_binding" not in value:
+                definition = {name: kind for name, kind in definition.items() if name != "name_binding"}
+            else:
+                _require(value["name_binding"] is not None)
         _require(type(value) is dict and value.keys() == definition.keys())
         return expected(**{name: _decode(kind, value[name]) for name, kind in definition.items()})
     _require(expected in (str, int, bool, type(None)) and type(value) is expected)
@@ -185,7 +195,9 @@ def capture(app: GameTurns, plans: dict[int, RandomPlan]) -> str:
     timeline = []
     for number, turn in sorted(app._turns.items()):
         batch = turn.batch
-        freeze = None if batch is None else _Freeze(batch.reference, batch.onr, batch.closed_at)
+        binding = (batch.engine_batch.name_binding
+                   if batch is not None and isinstance(batch.engine_batch, FrozenOrdersWithNames) else None)
+        freeze = None if batch is None else _Freeze(batch.reference, batch.onr, batch.closed_at, binding)
         result = publication._resolved[number].result if number in publication._resolved else None
         submissions = tuple(turn.submissions[key] for key in sorted(turn.submissions))
         timeline.append(_TurnState(
@@ -250,7 +262,10 @@ def _restore_turn(app, plans, record):
         _require(grant is None and plan is None and result is None and not record.reports)
         return
     _require(cutoff is not None and freeze.closed_at >= cutoff)
-    batch = _close(turn, app._players, app._mode, freeze.closed_at)
+    source = app._publication._previous_names_at(initial) if frozen_names_supported(initial.profile) else None
+    batch = _close(turn, app._players, app._mode, freeze.closed_at, prior_names=source)
+    binding = batch.engine_batch.name_binding if isinstance(batch.engine_batch, FrozenOrdersWithNames) else None
+    _require(freeze.name_binding == binding)
     _require((batch.reference, batch.onr) == (freeze.reference, freeze.onr))
     turn.batch = batch
     if grant is not None:

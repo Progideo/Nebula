@@ -9,11 +9,12 @@ from threading import Lock
 from typing import Callable, Mapping, Optional
 
 from .coloniser import (
-    Action, DrawSource, EngineOrder, FrozenOrders, Order, Profile, RouteOrder, Snapshot, WorldNameOrder,
-    piracy_supported, pirate_plunder_supported, transfer_supported,
+    Action, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, Order, Profile, RouteOrder, Snapshot,
+    WorldNameOrder, frozen_names_supported, piracy_supported, pirate_plunder_supported, transfer_supported,
 )
 from .knowledge import Diagnostic, Knowledge, Review, validate
 from .publication import GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport
+from .published_names import NamesFreeze, PublishedNames
 from .refereeing import RefereeTurn, project_referee_turn
 
 
@@ -123,6 +124,7 @@ def _label(value) -> bool:
 
 def _close(
     turn: _Turn, players: tuple[str, ...], mode: Mode, now: datetime,
+    *, prior_names: Optional[tuple[PublishedNames, ...]] = None,
 ) -> ClosedBatch:
     onr = tuple(player for player in players if player not in turn.submissions)
     accepted = tuple(turn.submissions[player] for player in players if player in turn.submissions)
@@ -157,8 +159,18 @@ def _close(
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
     digest = sha256(encoded).hexdigest()
+    if frozen_names_supported(initial.profile):
+        if prior_names is None:
+            raise TurnFlowError("source_des_noms_geles_non_publiee")
+        binding = NamesFreeze.bind(digest, prior_names, players, game=initial.game, turn=initial.turn)
+        digest = binding.lot_digest()
+        engine_batch = FrozenOrdersWithNames(*context, tuple(engine_orders), binding)
+    else:
+        if prior_names is not None:
+            raise TurnFlowError("noms_geles_hors_profil")
+        engine_batch = FrozenOrders(*context, tuple(engine_orders))
     return ClosedBatch(BatchRef(*context, digest), accepted, onr, required,
-                       FrozenOrders(*context, tuple(engine_orders)), tuple(local_ids), now)
+                       engine_batch, tuple(local_ids), now)
 
 
 class GameTurns:
@@ -247,6 +259,8 @@ class GameTurns:
                 raise TurnFlowError("partie_terminee")
             if sorted(player.id for player in initial.players) != list(self._players):
                 raise TurnFlowError("participants_differents")
+            if frozen_names_supported(initial.profile):
+                self._publication._previous_names_at(initial)
             self._turns[initial.turn] = _Turn(initial, deadline)
 
     def submit(self, account: str, number: int, orders: tuple[Order, ...]) -> SubmissionResult:
@@ -332,7 +346,9 @@ class GameTurns:
                 observed = turn.cutoff_observed_at
                 if observed is None:
                     raise TurnFlowError("avant_echeance")
-                turn.batch = _close(turn, self._players, self._mode, max(now, observed))
+                source = (self._publication._previous_names_at(turn.initial)
+                          if frozen_names_supported(turn.initial.profile) else None)
+                turn.batch = _close(turn, self._players, self._mode, max(now, observed), prior_names=source)
             return turn.batch
 
     def authorize(self, actor: str, reference: BatchRef, reason: str) -> Authorization:

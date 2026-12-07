@@ -24,6 +24,7 @@ from .industry_blockade import BlockadeOutsideSlice
 from .mining import settle_ordinary_mine
 from .ordinary_capture import CaptureOutsideSlice, WorldCaptureReason
 from .population import MAX_ARRIVAL_EXCESS, opening_losses, plan_capacity
+from .published_names import NamesFreeze
 from .research import ResearchOutsideSlice, Technology
 from .world_phase import WorldAtWeight16, ordinary_plunder_loss, pirate_plunder_points, valid_world_name
 
@@ -219,10 +220,15 @@ WORLD_PLUNDER_PROFILE = Profile(slice="pillage-ordinaire/1")
 PIRACY_PROFILE = Profile(slice="piratage-automatique/1")
 PIRATE_PLUNDER_PROFILE = Profile(slice="pillage-du-pirate/1")
 PUBLISHED_NAMES_PROFILE = Profile(slice="noms-connus/1")
+FROZEN_NAMES_PROFILE = Profile(slice="noms-geles/1")
+
+
+def frozen_names_supported(profile: Profile) -> bool:
+    return profile == FROZEN_NAMES_PROFILE
 
 
 def published_names_supported(profile: Profile) -> bool:
-    return profile == PUBLISHED_NAMES_PROFILE
+    return profile == PUBLISHED_NAMES_PROFILE or frozen_names_supported(profile)
 
 
 def pirate_plunder_supported(profile: Profile) -> bool:
@@ -609,6 +615,11 @@ class FrozenOrders:
     orders: tuple[EngineOrder, ...]
 
 
+@dataclass(frozen=True)
+class FrozenOrdersWithNames(FrozenOrders):
+    name_binding: NamesFreeze
+
+
 class InvalidTurn(ValueError):
     """Entrée incohérente, sans résultat officiel."""
 
@@ -912,6 +923,12 @@ def _ordered_batch(state, batch, players):
         state.game, state.turn, state.revision
     ):
         raise InvalidTurn("lot_non_rattache_a_l_instantane")
+    if frozen_names_supported(state.profile):
+        if not isinstance(batch, FrozenOrdersWithNames) or type(batch.name_binding) is not NamesFreeze:
+            raise InvalidTurn("noms_geles_requis")
+        batch.name_binding.verify(players.keys(), game=state.game, turn=state.turn)
+    elif isinstance(batch, FrozenOrdersWithNames):
+        raise InvalidTurn("noms_geles_hors_profil")
     if not isinstance(batch.orders, tuple) or not all(map(order_shape, batch.orders)):
         raise InvalidTurn("ordre_mal_forme")
     orders = tuple(sorted(batch.orders, key=lambda o: o.id))
