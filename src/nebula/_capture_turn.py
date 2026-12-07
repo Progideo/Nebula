@@ -1,0 +1,45 @@
+"""Adaptation du domaine ordinaire à un état privé de fin de tour."""
+
+from collections import defaultdict
+
+from .ordinary_capture import CaptureOutsideSlice, CaptureSite, OrbitFleet, classify_ordinary_capture
+
+
+def posture_conflicts(orders, actions):
+    groups = defaultdict(list)
+    for order in orders:
+        if order.action in actions:
+            groups[order.subject].append(order)
+    return tuple(sorted(tuple(sorted(o.id for o in group)) for group in groups.values()
+                        if len({o.action for o in group}) > 1))
+
+
+def guard_industrial_blockade(worlds, fleets):
+    """Ne calcule pas IV.7. Refuse quand des VC hostiles pourraient agir."""
+    for fleet in fleets.values():
+        if fleet.peaceful or not fleet.vc:
+            continue
+        world = worlds[fleet.world]
+        if world.industries and world.owner is not None and world.owner != fleet.owner:
+            raise CaptureOutsideSlice("blocage_production_hors_tranche")
+
+
+def plan_ordinary_capture(worlds, fleets):
+    """Valide la totalité de la phase avant d'appliquer une attribution."""
+    by_world = defaultdict(list)
+    for fleet in fleets.values():
+        by_world[fleet.world].append(OrbitFleet(fleet.id, fleet.owner, fleet.vc, fleet.vt, fleet.peaceful))
+    planned = []
+    for world in worlds.values():
+        if world.kind != "ordinaire":
+            continue
+        site = CaptureSite(world.owner, world.population, world.vi, world.vp)
+        decision = classify_ordinary_capture(site, tuple(by_world.get(world.id, ())))
+        if decision.world_owner != world.owner and world.mining_capacity:
+            raise CaptureOutsideSlice("capture_ordinaire_de_mine_hors_tranche")
+        for envelope in decision.empty_fleets:
+            if envelope.owner is not None and envelope.owner != fleets[envelope.id].owner:
+                # La règle explicite de mise en paix concerne les cadeaux seuls.
+                raise CaptureOutsideSlice("posture_enveloppe_capturee_hors_tranche")
+        planned.append((world, decision))
+    return tuple(planned)

@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from typing import Optional, Union
 
+from ._capture_turn import posture_conflicts
 from ._industry_turn import INDUSTRY_ROLES, industry_cost, industry_cost_range
 from ._logistics_turn import repeated_logistics
 from ._radar import radar_coordinates
@@ -11,7 +12,7 @@ from ._research_turn import dep_investment_limit, potential_dep
 from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
-    ALL_RESEARCH_ACTIONS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
+    ALL_RESEARCH_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
     action_supported, construction_supported, exclusive_conflicts, industry_supported, order_shape,
     population_supported, probe_cargo_supported, probe_supported, profile_supported, radar_supported, research_supported,
     transfer_supported, world_transfers_supported,
@@ -174,6 +175,9 @@ def validate(
         return Review((Diagnostic("erreur", "identifiant_ordre_duplique"),))
 
     diagnostics = [Diagnostic("erreur", "ordres_exclusifs", ids) for ids in exclusive_conflicts(orders)]
+    eligible_postures = tuple(o for o in orders if o.action in POSTURES and action_supported(profile, o.action))
+    diagnostics.extend(Diagnostic("erreur", "postures_incompatibles", ids)
+                       for ids in posture_conflicts(eligible_postures, POSTURES))
     worlds = {w.id: w for w in view.worlds}
     graph = {w.id: w.links for w in view.worlds} if any(o.action is Action.ROUTE for o in orders) else {}
     fleets = {f.id: f for f in view.own_fleets}
@@ -310,6 +314,9 @@ def validate(
     for o in ordered:
         if not action_supported(profile, o.action):
             diagnostics.append(Diagnostic("erreur", "ordre_hors_tranche", (o.id,)))
+        elif o.action in POSTURES:
+            if o.subject not in fleets:
+                diagnostics.append(Diagnostic("erreur", "posture_flotte_non_possedee", (o.id,)))
         elif o.action is Action.PROBE_VC:
             if not can_probe(o):
                 diagnostics.append(Diagnostic("erreur", "sondage_flotte_ou_liaison_non_autorisee", (o.id,)))
@@ -510,6 +517,8 @@ def preview(
     if not review.accepted:
         return Preview(review, (), ())
     conditions = {
+        Action.SET_PEACE: ("posture_au_poids_1", "aucune_capture_garantie"),
+        Action.SET_WAR: ("posture_au_poids_1", "aucune_capture_garantie"),
         Action.PROBE_VC: ("vc_disponible_au_poids_2", "rapport_prive_en_fin_de_tour"),
         Action.BUILD_VC: ("possession_et_orbite_au_poids_3", "budget_up_au_poids_3"),
         Action.BUILD_VT: ("possession_et_orbite_au_poids_3", "budget_up_au_poids_3"),
@@ -665,8 +674,8 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
         tuple(OwnFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp) for f in own),
         tuple(sorted(encounters)),
     )
-    captures = tuple(e.subject for e in result.events
-                     if e.kind == "capture_emigration" and e.subject in visible)
+    captures = tuple(dict.fromkeys(e.subject for e in result.events
+                                   if e.kind in ("capture_emigration", "capture_ordinaire") and e.subject in visible))
     own_orders = tuple(OwnOutcome(o.id, o.phase, o.applied)
                        for o in result.outcomes if o.player == player)
     score = result.score(player)
