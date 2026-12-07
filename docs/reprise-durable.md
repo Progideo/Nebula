@@ -21,7 +21,12 @@ crée pas de planificateur, d'API HTTP, de notification, ni de partie jouée.
 
 ## Contrat
 
-`DurableGame.create` produit un fichier neuf. `DurableGame.reopen` exige
+`DurableGame.create` produit un fichier neuf. Le premier point est écrit et
+fermé dans un répertoire temporaire privé du même volume avant d'être
+installé sous son nom définitif, sans écraser de fichier existant. Une
+erreur SQLite avant ce point ne laisse pas un fichier vide à ce nom. Le
+volume local doit prendre en charge les liens physiques.
+`DurableGame.reopen` exige
 un fichier existant et l'horloge UTC du serveur. Il ne demande pas les
 données de la partie ni les paramètres d'aléa déjà enregistrés. Utiliser une
 connexion par instance et par fil d'exécution, puis la fermer, par exemple
