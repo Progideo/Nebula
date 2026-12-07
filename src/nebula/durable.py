@@ -2,9 +2,11 @@
 
 from datetime import datetime
 from hashlib import sha256
+from os import link
 from pathlib import Path
 from secrets import token_hex
 import sqlite3
+from tempfile import TemporaryDirectory
 from typing import Callable, Mapping, Optional, Union
 
 from . import _checkpoint
@@ -67,29 +69,33 @@ class DurableGame:
         payload = cls._payload(app, {}, clock)
         path = Path(path)
         try:
-            path.touch(mode=0o600, exist_ok=False)
+            # Créer sur le même volume, à l'abri d'un dossier privé. Le chemin
+            # final n'apparaît qu'après la clôture du premier commit SQLite.
+            with TemporaryDirectory(dir=path.parent, prefix=".nebula-amorce-") as private:
+                staged = Path(private) / "checkpoint.sqlite"
+                staged.touch(mode=0o600, exist_ok=False)
+                with cls._connect(staged, clock) as game, game._connection:
+                    game._connection.execute("BEGIN IMMEDIATE")
+                    game._connection.execute("""
+                        CREATE TABLE nebula_checkpoint (
+                            id INTEGER PRIMARY KEY CHECK (id = 1),
+                            version INTEGER NOT NULL,
+                            payload TEXT NOT NULL,
+                            digest TEXT NOT NULL
+                        )
+                    """)
+                    game._connection.execute("INSERT INTO nebula_checkpoint VALUES (1, ?, ?, ?)",
+                                             (_checkpoint.VERSION, payload, _digest(payload)))
+                link(staged, path)
         except FileExistsError as exc:
             raise DurabilityError("stockage_existant") from exc
         except OSError as exc:
             raise DurabilityError("stockage_indisponible") from exc
-        game = cls._connect(path, clock)
-        try:
-            with game._connection:
-                game._connection.execute("BEGIN IMMEDIATE")
-                game._connection.execute("""
-                    CREATE TABLE nebula_checkpoint (
-                        id INTEGER PRIMARY KEY CHECK (id = 1),
-                        version INTEGER NOT NULL,
-                        payload TEXT NOT NULL,
-                        digest TEXT NOT NULL
-                    )
-                """)
-                game._connection.execute("INSERT INTO nebula_checkpoint VALUES (1, ?, ?, ?)",
-                                         (_checkpoint.VERSION, payload, _digest(payload)))
         except sqlite3.Error as exc:
-            game.close_connection()
             raise DurabilityError("ecriture_impossible") from exc
-        return game
+        # Toutes les connexions suivantes et leurs journaux utilisent le même
+        # nom final. Aucune connexion ouverte sur le fichier temporaire ne fuit.
+        return cls.reopen(path, clock=clock)
 
     @classmethod
     def reopen(cls, path: Union[Path, str], *, clock: Callable[[], datetime]) -> "DurableGame":

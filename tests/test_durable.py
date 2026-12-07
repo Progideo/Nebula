@@ -47,6 +47,47 @@ class RepriseDurable(unittest.TestCase):
     def reopen(self):
         return DurableGame.reopen(self.path, clock=lambda: self.now)
 
+    def test_panne_sqlite_initiale_ne_reserve_pas_le_nom_final(self):
+        connect = sqlite3.connect
+
+        def refuse_point(*args, **kwargs):
+            connection = connect(*args, **kwargs)
+            connection.set_authorizer(lambda event, table, *_: sqlite3.SQLITE_DENY
+                                      if event == sqlite3.SQLITE_INSERT and table == "nebula_checkpoint"
+                                      else sqlite3.SQLITE_OK)
+            return connection
+
+        with patch("nebula.durable.sqlite3.connect", side_effect=refuse_point):
+            with self.assertRaisesRegex(DurabilityError, "ecriture_impossible"):
+                self.create()
+        self.assertFalse(self.path.exists())
+        self.assertEqual(tuple(self.path.parent.iterdir()), ())
+        with self.create() as game:
+            self.assertEqual(game.report(ACCOUNT_A), self.reports[0])
+
+    def test_premier_point_deja_commite_avant_apparition_et_jamais_ecrase(self):
+        materializations = []
+
+        def inspect_then_install(staged, destination):
+            self.assertTrue(staged.is_file())
+            self.assertFalse(destination.exists())
+            with closing(sqlite3.connect(staged.as_uri() + "?mode=ro", uri=True)) as db:
+                version, payload, digest = db.execute("SELECT version,payload,digest FROM nebula_checkpoint").fetchone()
+            self.assertEqual(version, 1)
+            self.assertEqual(sha256(payload.encode("utf-8")).hexdigest(), digest)
+            materializations.append(destination)
+            os.link(staged, destination)
+
+        with patch("nebula.durable.link", side_effect=inspect_then_install):
+            with self.create() as game:
+                first = game.submit(ACCOUNT_A, TURN, ())
+        self.assertEqual(materializations, [self.path])
+        with self.assertRaisesRegex(DurabilityError, "stockage_existant"):
+            self.create()
+        self.assertEqual(tuple(self.path.parent.iterdir()), (self.path,))
+        with self.reopen() as game:
+            self.assertEqual(game.receipt(ACCOUNT_A, TURN), first.receipt)
+
     def prepare(self, mode=Mode.REFEREED):
         with self.create(mode) as game:
             game.submit(ACCOUNT_A, TURN, A_ORDERS)
