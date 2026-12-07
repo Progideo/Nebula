@@ -1,12 +1,15 @@
 """Inventaire privé prépositionné. Aucun ordre ni génération des trésors."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from enum import Enum
 from typing import Union
 from unicodedata import normalize
 
-from .treasure_scores import SpecialTreasure, ordinary_treasure_points, special_treasure_points
+from .treasure_scores import (
+    SpecialTreasure, museum_points, ordinary_treasure_points, special_treasure_points,
+    tome_end_bonus, wanted_collection_end_bonus,
+)
 
 
 class TreasureLocation(str, Enum):
@@ -64,10 +67,13 @@ def valid_inventory(treasures, *, enabled):
             and all(count <= (9 if kind is SpecialTreasure.TOME else 1) for kind, count in special.items()))
 
 
-def collection_outside_slice(treasures, players, worlds):
-    """Refuse les bonus récurrents absents, sans décider combien sont dus."""
-    antiquarian_worlds = {w.id for w in worlds.values()
-                          if w.owner is not None and players[w.owner].role == "antiquaire"}
+def _antiquarian_worlds(players, worlds):
+    return {w.id for w in worlds.values() if w.owner is not None and players[w.owner].role == "antiquaire"}
+
+
+def collection_outside_slice(treasures, players, worlds, *, museums_supported=False):
+    """Les familles restent hors tranche même si le barème des musées est actif."""
+    antiquarian_worlds = _antiquarian_worlds(players, worlds)
     at_world, nouns, adjectives = Counter(), Counter(), Counter()
     for item in treasures:
         if item.location is TreasureLocation.WORLD and item.holder in antiquarian_worlds:
@@ -75,7 +81,7 @@ def collection_outside_slice(treasures, players, worlds):
             if type(item) is OrdinaryTreasure:
                 nouns[item.holder, item.noun] += 1
                 adjectives[item.holder, item.adjective] += 1
-    return (any(count >= 12 for count in at_world.values())
+    return ((not museums_supported and any(count >= 12 for count in at_world.values()))
             or any(count >= 5 for counts in (nouns, adjectives) for count in counts.values()))
 
 
@@ -93,6 +99,50 @@ def treasure_motives(treasures, players, worlds, fleets):
     return {owner: tuple((label, totals[owner]) for label, totals in (
                 ("tresors_ordinaires", ordinary), ("tresors_speciaux", special),
             ) if totals[owner]) for owner in players}
+
+
+def collection_motives(treasures, players, worlds, fleets, *, final: bool):
+    """Motifs privés du profil statique terminal, sans effets ni tirages."""
+    antiquarian_worlds = _antiquarian_worlds(players, worlds)
+    at_world, tomes = Counter(), Counter()
+    placed, held = set(), defaultdict(set)
+    for item in treasures:
+        on_world = item.location is TreasureLocation.WORLD
+        if on_world and item.holder in antiquarian_worlds:
+            at_world[item.holder] += 1
+        if final:
+            owner = (worlds if on_world else fleets)[item.holder].owner
+            if type(item) is OrdinaryTreasure:
+                pair = (item.noun, item.adjective)
+                # Les trésors neutres restent dans le catalogue de départ.
+                placed.add(pair)
+                if owner is not None:
+                    held[owner].add(pair)
+            elif owner is not None and item.kind is SpecialTreasure.TOME:
+                tomes[owner] += 1
+
+    recurrent, end = Counter(), Counter()
+    for world_id, count in at_world.items():
+        owner = worlds[world_id].owner
+        points = museum_points(count)
+        recurrent[owner] += points.per_turn
+        if final:
+            end[owner] += points.end_bonus
+
+    catalogue = frozenset(placed)
+    result = {}
+    for owner, player in players.items():
+        motives = [("tresors_musees", recurrent[owner])]
+        if final:
+            motives.extend((
+                ("bonus_final_musees", end[owner]),
+                ("bonus_final_tomes", tome_end_bonus(tomes[owner])),
+                ("bonus_final_collections", wanted_collection_end_bonus(
+                    player.role, initial_pairs=catalogue, owned_pairs=frozenset(held[owner]),
+                )),
+            ))
+        result[owner] = tuple((label, points) for label, points in motives if points)
+    return result
 
 
 def holder_fingerprints(treasures, worlds, fleets):
