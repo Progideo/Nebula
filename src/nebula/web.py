@@ -16,7 +16,7 @@ from ._enrollment_web import EnrollmentSource, enrollment_page
 from ._preparation_web import preparation_page
 from ._referee_web import RefereeSource, referee_page
 from ._report_html import STYLE, render_page, shell
-from .coloniser import Profile
+from .coloniser import Profile, duel_supported
 from .diplomacy import Conversations, DiplomacySource
 from .drafts import DraftRevisionConflict, DraftStore, DraftUnavailable
 from .enrollment import EnrollmentStorageError
@@ -241,11 +241,19 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                 context = read_context(deposits, account) if deposits is not None else None
                 if context is None and profile is None:
                     raise DraftUnavailable()
-                view = context.knowledge if context is not None else _read(source, account, None).knowledge
                 active_profile = context.profile if context is not None else profile
+                if context is None:
+                    published = _read(source, account, None)
+                    view = published.knowledge
+                else:
+                    view = context.knowledge
+                    published = _read(source, account, view.turn) if duel_supported(active_profile) else None
+                    if published is not None and published.knowledge != view:
+                        raise DraftUnavailable()
                 deposit_href = deposit_url(deposit_route, context) if context is not None else None
                 page, location = draft_page(environ, view, account, active_profile, store, orders_route,
-                                            deposit_href=deposit_href)
+                                            deposit_href=deposit_href,
+                                            foreign_fleets=published.foreign_fleets if published is not None else ())
             except DraftRevisionConflict:
                 return _response(start_response, "409 Conflict", _STALE, method=method)
             except (DraftUnavailable, PlayerAccessDenied, ValueError):

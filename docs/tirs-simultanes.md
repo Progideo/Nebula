@@ -23,3 +23,11 @@ Dans le cycle testé, A, B et C débutent avec respectivement 10, 12 et 14 VC. L
 Une cible qui se déplace, une flotte impliquée vide ou une flotte entièrement détruite restent hors tranche. La résolution ne décide donc ni du statut d'une enveloppe vidée ni d'une capture. Les protections planétaires, alliances et scores supplémentaires sont inchangés. Aucun ordre de tir nouveau n'est ouvert dans l'éditeur web. L'aperçu ne révèle ni pertes ni déclenchements, et le rapport publié garde la visibilité ALI et les comptes rendus propres de chaque joueur. Aucun format d'instantané ou de rapport n'est changé.
 
 Les [oracles M08b](../tests/test_combat_chains_turn.py) couvrent les chaînes, les cycles, les conditionnels, les refus, la non-régression de l'ancien profil, les rapports séparés et le rejeu après disparition de la base SQLite.
+
+## M08c — Préparer un tir dans le brouillon par monde
+
+Ce lot transcrit les ordres R02 VII.1.1 et VII.1.3 dans le [formulaire par monde déjà validé](maquettes-nebutil.md). Il n'ouvre aucun écran ou mécanisme moteur supplémentaire. Lorsque le profil le permet, une flotte propre non vide du rapport courant peut recevoir un « Tir direct » ou un « Tir conditionnel ». Le sélecteur n'affiche que les flottes adverses déjà publiées dans la même orbite. Il ne se fonde ni sur la composition, ni sur la puissance, ni sur la cargaison. Aucun identifiant de cible inconnu ou neutre et aucun autre monde ne sont acceptés par le serveur. L'ordre reste sous son monde d'origine.
+
+L'aperçu vérifie la disponibilité sur le seul rapport connu et signale les ordres exclusifs. Il ne prédit ni pertes ni riposte. Le service utilise le rapport exact du contexte de dépôt et revalide le dépôt explicite. Créer, modifier ou prévisualiser un ordre ne produit pas de reçu.
+
+La [recette WSGI et SQLite](../tests/test_combat_forms_web.py) vérifie les cibles refusées, une modification et un aperçu périmé, la stabilité à composition adverse différente et l'absence de formulaire dans un profil sans combat. Elle teste aussi le cycle M08b depuis trois brouillons par monde, avec trois dépôts distincts. Les pertes sont publiées seulement après la résolution officielle. Il s'agit exclusivement de parties fictives.
