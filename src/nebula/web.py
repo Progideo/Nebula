@@ -1,4 +1,4 @@
-"""Adaptateur WSGI de lecture des rapports privés. Aucun accès à l'état réel."""
+"""Adaptateur WSGI pour rapports privés et brouillons, sans état réel."""
 
 from base64 import b64encode
 from hashlib import sha256
@@ -6,7 +6,10 @@ from re import fullmatch
 from typing import Optional, Protocol
 from urllib.parse import parse_qs, quote_from_bytes
 
+from ._draft_web import draft_page
 from ._report_html import STYLE, render_page, shell
+from .coloniser import Profile
+from .drafts import DraftRevisionConflict, DraftStore, DraftUnavailable
 from .knowledge import Knowledge
 from .publication import PlayerAccessDenied, PublishedReport
 
@@ -21,10 +24,14 @@ class ReportSource(Protocol):
 _STYLE_HASH = b64encode(sha256(STYLE.encode("utf-8")).digest()).decode("ascii")
 _UNAVAILABLE = shell("Rapport indisponible", "<main><h1>Rapport indisponible</h1></main>")
 _METHOD = shell("Méthode non autorisée", "<main><h1>Méthode non autorisée</h1></main>")
+_STALE = shell("Brouillon modifié", "<main><h1>Brouillon modifié</h1>"
+               "<p>Rechargez l’écran des ordres avant de réessayer.</p></main>")
 
 
-def _response(start_response, status: str, page: str, *, method: str):
+def _response(start_response, status: str, page: str, *, method: str,
+              forms: bool = False, location: Optional[str] = None):
     body = page.encode("utf-8")
+    form_action = "'self'" if forms else "'none'"
     headers = [
         ("Content-Type", "text/html; charset=utf-8"),
         ("Content-Length", str(len(body))),
@@ -33,10 +40,12 @@ def _response(start_response, status: str, page: str, *, method: str):
         ("X-Content-Type-Options", "nosniff"),
         ("Content-Security-Policy",
          f"default-src 'none'; style-src 'sha256-{_STYLE_HASH}'; "
-         "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+         f"base-uri 'none'; form-action {form_action}; frame-ancestors 'none'"),
     ]
     if status == "405 Method Not Allowed":
-        headers.append(("Allow", "GET, HEAD"))
+        headers.append(("Allow", "GET, HEAD, POST" if forms else "GET, HEAD"))
+    if location is not None:
+        headers.append(("Location", location))
     start_response(status, headers)
     return [b"" if method == "HEAD" else body]
 
@@ -75,17 +84,41 @@ def _has_previous(source: ReportSource, account: str, turn: int) -> bool:
     return True
 
 
-def create_app(source: ReportSource):
+def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
+               drafts: Optional[DraftStore] = None):
     """Attend REMOTE_USER du transport de confiance, sans authentifier en HTTP."""
+
+    store = DraftStore() if drafts is None else drafts
 
     def app(environ, start_response):
         method = environ["REQUEST_METHOD"]
-        if method not in {"GET", "HEAD"}:
-            return _response(start_response, "405 Method Not Allowed", _METHOD, method=method)
+        path = environ.get("PATH_INFO")
+        is_draft = path == "/ordres" and profile is not None
+        methods = {"GET", "HEAD", "POST"} if is_draft else {"GET", "HEAD"}
+        if method not in methods:
+            return _response(start_response, "405 Method Not Allowed", _METHOD,
+                             method=method, forms=is_draft)
 
         account = environ.get("REMOTE_USER")
-        if environ.get("PATH_INFO") not in {"/", "/rapport"} or not account:
+        if not account or path not in {"/", "/rapport"} and not is_draft:
             return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
+
+        prefix = quote_from_bytes(environ.get("SCRIPT_NAME", "").encode("latin-1").strip(b"/"),
+                                  safe="/")
+        base = f"/{prefix}" if prefix else ""
+        orders_route = f"{base}/ordres"
+        if is_draft:
+            try:
+                view = _read(source, account, None).knowledge
+                page, location = draft_page(environ, view, account, profile, store, orders_route)
+            except DraftRevisionConflict:
+                return _response(start_response, "409 Conflict", _STALE, method=method)
+            except (DraftUnavailable, PlayerAccessDenied, ValueError):
+                return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
+            if location is not None:
+                return _response(start_response, "303 See Other", "", method=method, location=location)
+            return _response(start_response, "200 OK", page, method=method, forms=True)
+
         try:
             requested_turn, world_id = _selection(environ.get("QUERY_STRING", ""))
         except ValueError:
@@ -95,15 +128,16 @@ def create_app(source: ReportSource):
             selected = next((w for w in report.knowledge.worlds if w.id == world_id), None)
             if world_id is not None and selected is None:
                 raise PlayerAccessDenied()
+            current_report = profile is not None and (
+                requested_turn is None or _read(source, account, None).knowledge.turn == report.knowledge.turn
+            )
         except PlayerAccessDenied:
             return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
 
         turn = report.knowledge.turn
         previous = turn - 1 if _has_previous(source, account, turn) else None
-        prefix = quote_from_bytes(environ.get("SCRIPT_NAME", "").encode("latin-1").strip(b"/"),
-                                  safe="/")
-        route = f"/{prefix}/rapport" if prefix else "/rapport"
-        page = render_page(report, selected, previous=previous, route=route)
+        page = render_page(report, selected, previous=previous, route=f"{base}/rapport",
+                           drafts_route=orders_route if current_report else None)
         return _response(start_response, "200 OK", page, method=method)
 
     return app

@@ -1,0 +1,109 @@
+"""Brouillons privés en mémoire, séparés des dépôts et du moteur."""
+
+from dataclasses import dataclass, replace
+from secrets import compare_digest, token_urlsafe
+from threading import Lock
+from typing import Optional
+
+from .coloniser import Action, Order
+from .knowledge import Knowledge
+
+
+class DraftUnavailable(LookupError):
+    """Réponse commune à une demande inconnue ou non autorisée."""
+
+
+class DraftRevisionConflict(ValueError):
+    """Le formulaire ne correspond plus à la révision courante."""
+
+
+@dataclass(frozen=True)
+class Draft:
+    revision: int
+    orders: tuple[Order, ...]
+    preview_revision: Optional[int]
+    token: str
+    _next_id: int
+
+
+class DraftStore:
+    """Une copie par compte, partie et rapport publié, dans ce processus."""
+
+    def __init__(self):
+        self._drafts: dict[tuple[str, str, int], Draft] = {}
+        self._lock = Lock()
+
+    def _get(self, key: tuple[str, str, int]) -> Draft:
+        if key not in self._drafts:
+            self._drafts[key] = Draft(0, (), None, token_urlsafe(32), 1)
+        return self._drafts[key]
+
+    def read(self, account: str, view: Knowledge) -> Draft:
+        with self._lock:
+            return self._get((account, view.game, view.turn))
+
+    def change(
+        self, account: str, view: Knowledge, *, revision: int, token: str, operation: str,
+        row: Optional[str] = None, order: Optional[Order] = None,
+    ) -> Draft:
+        """Vérification et édition indivisibles. Ne reçoit aucun dépôt officiel."""
+        key = account, view.game, view.turn
+        with self._lock:
+            draft = self._get(key)
+            if not compare_digest(draft.token.encode("ascii"), token.encode("utf-8")):
+                raise DraftUnavailable()
+            if revision != draft.revision:
+                raise DraftRevisionConflict()
+
+            if operation == "apercu":
+                result = replace(draft, preview_revision=draft.revision)
+            elif operation == "ajouter" and order is not None:
+                new = replace(order, id=f"o{draft._next_id:03d}")
+                result = replace(draft, revision=draft.revision + 1, orders=(*draft.orders, new),
+                                 _next_id=draft._next_id + 1)
+            elif operation == "enlever" or operation == "modifier" and order is not None:
+                if not any(line.id == row for line in draft.orders):
+                    raise DraftUnavailable()
+                orders = tuple(line for line in draft.orders if line.id != row)
+                if operation == "modifier":
+                    orders = tuple(replace(order, id=line.id) if line.id == row else line
+                                   for line in draft.orders)
+                result = replace(draft, revision=draft.revision + 1, orders=orders)
+            else:
+                raise DraftUnavailable()
+            self._drafts[key] = result
+            return result
+
+
+@dataclass(frozen=True)
+class OrderChoice:
+    action: Action
+    subject: str
+    targets: tuple[str, ...] = ()
+
+
+def choices(view: Knowledge, world: str) -> tuple[OrderChoice, ...]:
+    worlds = {item.id: item for item in view.worlds}
+    intel = worlds.get(world)
+    if intel is None:
+        return ()
+    targets = tuple(sorted(set(intel.links) & worlds.keys()))
+    options = []
+    if targets and intel.seen_turn == view.turn and intel.details and intel.details.owner == view.player:
+        options.append(OrderChoice(Action.EMIGRATE, world, targets))
+    if targets:
+        options.extend(OrderChoice(Action.MOVE, fleet.id, targets)
+                       for fleet in sorted(view.own_fleets, key=lambda item: item.id) if fleet.world == world)
+    # Une conversion peut être préparée pour un monde signalé en prévision
+    # d'une acquisition ; l'aperçu n'annonce jamais que celle-ci réussira.
+    options.append(OrderChoice(Action.VP_TO_VI, world))
+    return tuple(options)
+
+
+def world_of(view: Knowledge, order: Order) -> Optional[str]:
+    """Classement d'affichage, indépendant de l'ordre de résolution."""
+    if order.action in {Action.EMIGRATE, Action.VP_TO_VI}:
+        return order.subject
+    if order.action is Action.MOVE:
+        return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)
+    return None

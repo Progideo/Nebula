@@ -6,6 +6,7 @@ Ne jamais utiliser cet exemple comme mécanisme d'authentification.
 from argparse import ArgumentParser
 from wsgiref.simple_server import make_server
 
+from nebula.coloniser import Profile
 from nebula.publication import GamePublication, PublishedReport
 from nebula.web import create_app
 from test_coloniser_n import DRAWS, VIEW_A, VIEW_B
@@ -19,7 +20,7 @@ def demo_app(player):
     )
     publication._resolve(STATE, BATCH, lambda key, bound: DRAWS[key])
     publication.publish(STATE.turn)
-    app = create_app(publication)
+    app = create_app(publication, profile=Profile())
     account = {"A": ACCOUNT_A, "B": ACCOUNT_B}[player]
 
     def local_app(environ, start_response):
