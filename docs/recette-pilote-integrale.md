@@ -58,3 +58,21 @@ sont admises dans le v3. Avant publication, l'archive reste inaccessible,
 même après résolution. Ces contrôles restent fictifs. Ils ne remplacent ni la
 qualification du navigateur ni la validation d'une partie intégrant les sept
 classes et l'ensemble des règles de 2002.
+
+## Pilote ordinaire v4
+
+Le profil terminal `pilote-ordinaire/4` reprend le moteur des
+[conventions minières](extraction-mines.md), avec les arbitrages du
+sondage et du tir concentré. Les profils v1–v3 et
+`mines-conventions/1` gardent leur droit de terminaison précédent.
+
+Le [dernier tour fictif](../tests/test_terminal_mining_pilot.py) réunit
+trois joueurs, dont un ONR. Une mine produit 8 MP grâce à sa naissance,
+une autre passe à un tour de possession après une émigration et ne
+produit pas, une sonde perd un seul MP excédentaire et deux demi-tirs
+détruisent un seul VC. L'archive de **17 points** n'apparaît qu'après
+publication officielle. La réouverture conserve les archives propres et
+le dossier rejoue sans la base SQLite.
+
+Ce cas n'ajoute pas les trésors, les règles propres aux autres classes,
+ni les bonus historiques. Aucun déclenchement, avis ou lancement réel.

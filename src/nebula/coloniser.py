@@ -168,10 +168,11 @@ PROTECTION_FIRE_PROFILE = Profile(slice="tirs-protections/1")
 PROBE_SURPLUS_PROFILE = Profile(slice="sondage-cargaison/2")
 CONCENTRATED_FIRE_PROFILE = Profile(slice="tirs-concentres/1")
 MINING_CONVENTIONS_PROFILE = Profile(slice="mines-conventions/1")
+MINING_PILOT_PROFILE = Profile(slice="pilote-ordinaire/4")
 
 
 def mining_conventions_supported(profile: Profile) -> bool:
-    return profile == MINING_CONVENTIONS_PROFILE
+    return profile in (MINING_CONVENTIONS_PROFILE, MINING_PILOT_PROFILE)
 
 
 def concentrated_fire_supported(profile: Profile) -> bool:
@@ -239,7 +240,7 @@ def route_supported(profile: Profile) -> bool:
 
 
 def terminal_turn_supported(profile: Profile) -> bool:
-    return profile in (COMPLETION_PROFILE, ORDINARY_PILOT_PROFILE, EXTENDED_PILOT_PROFILE)
+    return profile in (COMPLETION_PROFILE, ORDINARY_PILOT_PROFILE, EXTENDED_PILOT_PROFILE, MINING_PILOT_PROFILE)
 
 
 def mining_supported(profile: Profile) -> bool:
