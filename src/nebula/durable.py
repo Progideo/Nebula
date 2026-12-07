@@ -16,7 +16,7 @@ from .coloniser import DrawKey, Order, Snapshot
 from .publication import OwnArchive, PublishedReport
 from .refereeing import RefereeTurn
 from .turns import Authorization, BatchRef, ClosedBatch, GameTurns, Mode, Receipt
-from .turns import PlayerTurn, SubmissionResult, TurnFlowError
+from .turns import PlayerTurn, SubmissionResult, TurnFlowError, _utc
 
 
 class DurabilityError(ValueError):
@@ -189,6 +189,21 @@ class DurableGame:
 
     def open(self, initial: Snapshot, deadline: datetime) -> None:
         self._apply(lambda app, plans: app.open(initial, deadline))
+
+    def open_future(self, initial: Snapshot, deadline: datetime) -> bool:
+        """Ouverture interne non rétroactive, répétable sous le verrou du checkpoint."""
+        if type(initial) is not Snapshot:
+            raise TurnFlowError("instantane_invalide")
+        deadline = _utc(deadline)
+
+        def command(app, _plans):
+            existing = initial.turn in app._turns
+            if not existing and deadline <= _utc(self._clock()):
+                raise TurnFlowError("echeance_suivante_expiree")
+            app.open(initial, deadline)
+            return not existing
+
+        return self._apply(command)
 
     def submit(self, account: str, number: int, orders: tuple[Order, ...]) -> SubmissionResult:
         def command(app, plans):

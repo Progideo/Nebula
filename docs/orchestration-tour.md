@@ -45,3 +45,31 @@ du registre n'impose donc ni recalcul, ni republication, ni renvoi d'avis.
 Cette fonction interne n'ouvre pas le tour suivant, n'installe aucun
 planificateur et n'appelle aucun transport de notification. Elle ne peut
 pas préparer d'avis pour un résultat privé non publié.
+
+## Ouvrir le prochain tour sur un calendrier explicite
+
+`run_scheduled_cycle(game, ledger, tour, ScheduledOpening(echeance_utc, revision))`
+enchaîne un tour déjà ouvert puis, seulement après publication, ouvre le
+suivant selon l’échéance fournie par l’appelant. Sans plan d’ouverture il
+s’arrête après la préparation des avis. Le plan n’est pas un nouvel écran
+ni un ordonnanceur. Aucune échéance n’est déduite, aucune partie n’est
+lancée et aucun message n’est envoyé.
+
+Avant l’échéance ou en attente d’accord, le prochain tour reste fermé.
+Après publication, le cycle prépare d’abord les avis manquants, puis
+vérifie que l’état suivant est résoluble dans le profil en cours. La
+première ouverture exige une échéance future, contrôlée sous le même
+verrou SQLite que l’enregistrement. Une répétition du même plan ne
+rouvre pas un tour et une échéance différente ne le modifie pas. Le
+dernier tour garde son caractère secret dans les vues joueur. Une fois
+publié, il mène aux archives et non à une nouvelle fenêtre de dépôt.
+
+En cas de panne du registre après publication, la reprise vérifie la
+publication déjà commise sans la recalculer, complète le registre et
+ouvre le suivant une seule fois. Une échéance devenue passée reste
+refusée et n’entraîne pas de report automatique. Au prochain appel
+avec une échéance future explicite, il n’est pas nécessaire de republier.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_scheduled_cycle.py -v
+```
