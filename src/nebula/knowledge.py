@@ -16,7 +16,8 @@ from .coloniser import (
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, PROBE_EVENTS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder,
-    action_supported, armed_neutrals_supported, black_hole_traversal_supported, capture_supported, construction_supported,
+    action_supported, ali_intelligence_supported, armed_neutrals_supported, black_hole_traversal_supported,
+    capture_supported, construction_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, order_shape,
     merchant_conversion_supported, merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
@@ -728,6 +729,8 @@ def preview(
         Action.FIRE_PROTECTIONS: ("flotte_en_orbite_et_protections_au_poids_14", "aucun_degats_anticipe"),
         Action.CONDITIONAL_FIRE: ("flottes_en_orbite_au_poids_14", "agression_directe_requise"),
     }
+    if ali_intelligence_supported(profile):
+        conditions[Action.RESEARCH_ALI] = ("budget_up_au_poids_3", "credit_ali_en_resolution")
     if plunder_declarations_supported(profile):
         conditions[Action.PLUNDER_WORLD] = ("possession_ou_autorisation_au_poids_16",
                                             "recuperation_apres_pillage_a_verifier")
@@ -793,6 +796,21 @@ class OwnScore:
 
 
 @dataclass(frozen=True)
+class KnownMilitaryTechnology:
+    """Seuls les niveaux autorisés, par pseudonyme de la partie."""
+
+    player: str
+    defence: int
+    attack: Optional[int] = None
+
+    def __post_init__(self):
+        if (type(self.player) is not str or not self.player
+                or type(self.defence) is not int or not 1 <= self.defence <= 12
+                or self.attack is not None and (type(self.attack) is not int or not 1 <= self.attack <= 12)):
+            raise ValueError("renseignement_militaire_invalide")
+
+
+@dataclass(frozen=True)
 class PlayerReport:
     knowledge: ProjectedKnowledge
     foreign_fleets: tuple[Union[DetailedFleet, TotalFleet], ...]
@@ -800,6 +818,7 @@ class PlayerReport:
     orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome], ...]
     score: OwnScore
     known_names: Optional[PublishedNames] = None
+    known_military: tuple[KnownMilitaryTechnology, ...] = ()
 
 
 def project_report(result: Resolution, prior: Knowledge, *,
@@ -876,7 +895,7 @@ def project_report(result: Resolution, prior: Knowledge, *,
 
     foreign = tuple(f for f in result.final.fleets if f.owner != player and f.world in visible)
     foreign_view = tuple(
-        DetailedFleet(f.id, f.owner, f.world, f.vc, f.vt) if viewer.ali == 1
+        DetailedFleet(f.id, f.owner, f.world, f.vc, f.vt) if viewer.ali >= 1
         else TotalFleet(f.id, f.owner, f.world, f.vc + f.vt)
         for f in foreign
     )
@@ -898,6 +917,15 @@ def project_report(result: Resolution, prior: Knowledge, *,
             prior_names.permits_reference(None, game=result.game, turn=result.turn, player=player)
         old_names = prior_names.names if prior_names is not None else ()
         known_names = PublishedNames(result.game, result.turn, player, tuple(sorted(set(old_names) | witnessed)))
+    known_military = ()
+    if ali_intelligence_supported(result.profile) and viewer.ali >= 2 and known_names is not None:
+        known = set(known_names.names)
+        known_military = tuple(
+            KnownMilitaryTechnology(target.id, target.defence, target.att if viewer.ali >= 3 else None)
+            for target in sorted(result.players, key=lambda p: p.id)
+            if target.id != player and target.id in known
+            and (target.ali < 4 or viewer.ali >= target.ali)
+        )
     if capture_supported(result.profile):
         own_fleets = tuple(OwnPosturedFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful) for f in own)
     else:
@@ -912,4 +940,4 @@ def project_report(result: Resolution, prior: Knowledge, *,
                        else OwnOutcome(o.id, o.phase, o.applied) for o in outcomes)
     score = result.score(player)
     return PlayerReport(candidate, foreign_view, captures, own_orders,
-                        OwnScore(score.delta, score.total, score.motives), known_names)
+                        OwnScore(score.delta, score.total, score.motives), known_names, known_military)

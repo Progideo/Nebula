@@ -173,6 +173,7 @@ _CONDITIONS = {
     "credit_att_et_plafond_a_verifier": "Le crédit ATT et le plafond seront vérifiés en résolution.",
     "credit_def_et_plafond_a_verifier": "Le crédit DEF et le plafond seront vérifiés en résolution.",
     "credit_rad_et_plafond_a_verifier": "Le crédit RAD et le plafond seront vérifiés en résolution.",
+    "credit_ali_en_resolution": "Le crédit ALI est pris en compte en résolution. Aucun renseignement militaire n’est annoncé.",
     "credit_ali_et_portee_a_verifier": (
         "Le crédit ALI sera vérifié en résolution. Une progression au-delà du niveau 1 sort de cette tranche."
     ),

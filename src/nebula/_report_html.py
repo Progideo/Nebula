@@ -172,6 +172,12 @@ def _report(report: PublishedReport, world_href: Callable[[str], str]) -> str:
     if report.knowledge.encounters:
         players = ", ".join(escape(player) for player in report.knowledge.encounters)
         contents.append(f"<h3>Rencontres publiées</h3><p>{players}</p>")
+    if report.known_military:
+        rows = []
+        for technology in report.known_military:
+            attack = "" if technology.attack is None else f" · Attaque (ATT) {technology.attack}"
+            rows.append(f'<li>{escape(technology.player)} · Défense (DEF) {technology.defence}{attack}</li>')
+        contents.append(f'<h3>Niveaux militaires connus</h3><ul>{"".join(rows)}</ul>')
     if report.score is not None:
         score = report.score
         contents.append(f"<h3>Votre score</h3><p>{score.total} points · {score.delta:+d} ce tour</p>")

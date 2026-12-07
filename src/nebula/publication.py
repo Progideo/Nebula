@@ -10,7 +10,8 @@ from .coloniser import (
     frozen_names_supported, resolve_turn, terminal_turn_supported,
 )
 from .knowledge import (
-    DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnOutcome, OwnScore, PlayerReport, TotalFleet, project_report,
+    DetailedFleet, KnownMilitaryTechnology, Knowledge, OwnBlackHoleOutcome, OwnOutcome, OwnScore, PlayerReport,
+    TotalFleet, project_report,
 )
 from .published_names import NamesFreeze, PublishedNames, bind_published_names, canonical_published_names
 
@@ -34,6 +35,23 @@ class PublishedReport:
     orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome], ...] = ()
     score: Optional[OwnScore] = None
     known_names: Optional[PublishedNames] = None
+    known_military: tuple[KnownMilitaryTechnology, ...] = ()
+
+    def __post_init__(self):
+        if type(self.known_military) is not tuple:
+            raise ValueError("renseignements_militaires_non_rattaches")
+        if not self.known_military:
+            return
+        names = self.known_names
+        if (type(names) is not PublishedNames
+                or (names.game, names.turn, names.player) !=
+                (self.knowledge.game, self.knowledge.turn, self.knowledge.player)
+                or any(type(item) is not KnownMilitaryTechnology or item.player == names.player
+                       or item.player not in names.names for item in self.known_military)):
+            raise ValueError("renseignements_militaires_non_rattaches")
+        ids = tuple(item.player for item in self.known_military)
+        if ids != tuple(sorted(set(ids))):
+            raise ValueError("renseignements_militaires_non_rattaches")
 
     @classmethod
     def _from_candidate(cls, report: PlayerReport) -> "PublishedReport":
@@ -42,7 +60,8 @@ class PublishedReport:
             view.game, view.player, view.turn, view.dep, view.worlds,
             view.own_fleets, view.encounters,
         )
-        return cls(knowledge, report.foreign_fleets, report.captures, report.orders, report.score, report.known_names)
+        return cls(knowledge, report.foreign_fleets, report.captures, report.orders, report.score,
+                   report.known_names, report.known_military)
 
 
 @dataclass(frozen=True)

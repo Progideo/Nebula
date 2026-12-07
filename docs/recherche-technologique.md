@@ -45,3 +45,64 @@ Le profil `recherche-rad-ali/1` prolonge la recherche ATT/DEF et ajoute uniqueme
 | Saisie, publication et anciens rapports. | L’aperçu ne lit que le rapport publié et ne peut pas promettre une acquisition si le crédit n’y figure pas. La résolution fournit les droits au rapport candidat, mais seule la publication le rend accessible. Les rapports et archives antérieurs ne changent jamais. Pas de nouveaux formulaires ni de champ de niveau ou de crédit dans les rapports. |
 
 Les [oracles M03d](../tests/test_observation_research_turn.py) comparent les deux joueurs, les quatre seuils RAD, la composition masquée à ALI 0, l’absence d’extension de la rencontre et le rejeu SQLite. Le checkpoint conserve une forme nouvelle seulement pour l’état privé de ce profil et laisse les empreintes anciennes intactes.
+
+## M03e — Renseignements ALI et contre-espionnage
+
+Le profil optatif `renseignements-ali/1` prolonge `droits-chargement-mp/1`,
+tranche cumulant notamment les noms du rapport gelés, les déclarations
+et les cadeaux. Les anciens profils conservent leur garde ALI 0–1 et
+leur message d’aperçu. La version de règles par partie reste inchangée.
+
+Sources consultées : [R02, 14 septembre 2002](https://nebula.ludimail.net/regles/Regles_Nebula.pdf)
+§ IV.3.6 p. 18, § IV.4 p. 18–20 et § VIII.1 p. 46–47,
+[référence approuvée § 5 et A9](reference-jeu-2002.md#5-visibilité-et-parcours-joueur),
+[acquisition et gel des noms](noms-officiels.md), et
+[conception approuvée du lot 3](https://chatgpt.com/library?file_id=libfile_fde3_f-989f77370090819197a7b2490647cbca_72ea1bff1f588191993ad969985db4cb&account_id=personal)
+§ 3. Les ordres d’espionnage de statistiques `M_m C x E y` de R02
+§ IV.4 ne sont pas raccordés par M03e.
+
+| ALI du joueur qui reçoit le rapport | Composition d’une flotte étrangère déjà observable | Niveaux du joueur connu |
+| --- | --- | --- |
+| 0 | Total VC + VT | Aucun |
+| 1 | VC et VT séparés | Aucun |
+| 2 | VC et VT séparés | DEF |
+| 3 et plus | VC et VT séparés | DEF et ATT |
+
+Un joueur à ALI 4 ou plus masque ses deux niveaux militaires aux
+observateurs dont l’ALI est strictement inférieur au sien. La composition
+d’une flotte déjà observable reste inchangée. Ainsi ALI 3 ne révèle
+aucune statistique d’une cible ALI 4, ALI 4 ou 5 reçoit les deux valeurs
+d’une cible ALI 4, et ALI 4 ne les reçoit pas d’une cible ALI 5. Le
+rapport n’ajoute ni niveau ALI adverse ni raison de l’absence d’une
+valeur. La cargaison adverse, les comptes privés et les crédits de
+recherche ne font pas partie de la projection.
+
+M03e réutilise les pseudonymes de la rubrique officielle du rapport
+produit à la mise au point, y compris les noms déjà connus dont les
+flottes ne sont plus en vue. Un nom acquis par la présence co-orbitante
+raccordée peut recevoir ses niveaux dans ce même rapport, uniquement
+après publication. Le simple RAD, les contacts du registre de la
+messagerie ou la visibilité d’un monde ne remplacent pas cette rubrique.
+Aucun droit de messagerie, de déclaration ou de cadeau n’est avancé.
+
+`rechercher_ali` (`M_m C x ALI`) reste une dépense d’UP au poids 3
+sur un monde possédé du joueur. Elle reprend les coûts par classe
+du barème R02, conserve le crédit de la catégorie et n’impose pas de
+plafond. Sur un monde à 35 UP, un empereur à ALI 1, crédit 4, qui dépense
+21 UP acquiert cinq niveaux, passe à ALI 6, remet son crédit à zéro et
+consomme 21 MP. La projection utilise les niveaux acquis au poids 3
+par les deux côtés. Elle ne change pas les pertes, le score, la carte
+ni le gel.
+
+La rubrique n’ajoute qu’un bloc de texte au compte rendu déjà validé.
+L’instantané SQLite stocke seulement les niveaux effectivement projetés
+avec le rapport publié, sans nouvelle clé pour les rapports qui n’en ont
+pas. Le dossier de rejeu reste un dossier moteur interne, sans rapport
+ni compte utilisateur. La recette couvre les cas 0 à 3, les frontières
+du contre-espionnage, un voisin RAD seul, les valeurs masquées, une
+publication après redémarrage, le rejeu et la rétrocompatibilité des
+profils antérieurs. Elle n’ouvre aucune partie réelle.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_ali_intelligence_turn.py -v
+```

@@ -12,11 +12,13 @@ from .coloniser import (
     BlackHoleOutcome, FrozenOrdersWithNames, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
-    frozen_names_supported, order_shape, published_names_supported, valid_mp_loading_grants, valid_plunder_grants,
+    ali_intelligence_supported, frozen_names_supported, order_shape, published_names_supported,
+    valid_mp_loading_grants, valid_plunder_grants,
 )
 from .knowledge import DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnOutcome, OwnPosturedFleet, OwnScore, TotalFleet
 from .knowledge import (
-    ActiveIndustryMineDetails, BlackHoleIntel, IndustryMineDetails, IndustryWorldDetails, MiningWorldDetails,
+    ActiveIndustryMineDetails, BlackHoleIntel, IndustryMineDetails, IndustryWorldDetails, KnownMilitaryTechnology,
+    MiningWorldDetails,
     NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
 from .publication import GamePublication, PublishedReport, _ResolvedTurn
@@ -105,7 +107,7 @@ _RECORDS = frozenset((
     ObservationResearchPlayer, World, MiningWorld, NamedWorld, PlunderedWorld, PlunderedMiningWorld, PlunderedNamedWorld, Fleet,
     AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, WorldNameOrder, DrawPlan, PlannedDraw, SeedPlan,
     Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, Event, Draw, Score, PublishedReport,
-    PublishedNames, NamesFreeze,
+    PublishedNames, NamesFreeze, KnownMilitaryTechnology,
     Knowledge,
     WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
     WorldDetails, MiningWorldDetails, IndustryWorldDetails,
@@ -133,8 +135,11 @@ def _encode_extra(value):
         return _utc(value).isoformat()
     if cls in _RECORDS:
         record = {attr.name: getattr(value, attr.name) for attr in fields(cls)}
-        if cls is PublishedReport and value.known_names is None:
-            record.pop("known_names")
+        if cls is PublishedReport:
+            if value.known_names is None:
+                record.pop("known_names")
+            if not value.known_military:
+                record.pop("known_military")
         if cls is _Freeze and value.name_binding is None:
             record.pop("name_binding")
         if cls in (Snapshot, Resolution):
@@ -176,8 +181,10 @@ def _decode(expected, value):
         return date
     if expected in _RECORDS:
         definition = _annotations(expected)
-        if expected is PublishedReport and type(value) is dict and "known_names" not in value:
-            definition = {name: kind for name, kind in definition.items() if name != "known_names"}
+        if expected is PublishedReport and type(value) is dict:
+            for key in ("known_names", "known_military"):
+                if key not in value:
+                    definition = {name: kind for name, kind in definition.items() if name != key}
         if expected is _Freeze and type(value) is dict:
             if "name_binding" not in value:
                 definition = {name: kind for name, kind in definition.items() if name != "name_binding"}
@@ -308,6 +315,7 @@ def _restore_turn(app, plans, record):
     if record.reports:
         _require(all((r.known_names is not None) == published_names_supported(initial.profile)
                      for r in record.reports))
+        _require(ali_intelligence_supported(initial.profile) or not any(r.known_military for r in record.reports))
         published = GamePublication(app._members, record.reports)
         _require(published._game == initial.game and number in published._published)
         app._publication._published[number] = published._published[number]
