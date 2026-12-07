@@ -36,3 +36,25 @@ résolution ni après résolution privée, mais seulement après publication.
 Deux joueurs rencontrés peuvent lire le même fil et se répondre. Un
 tiers ne peut ni le lire ni répondre. Tous les membres d'un groupe
 doivent s'être rencontrés par paires.
+
+## Stockage durable facultatif
+
+Le service en mémoire reste le comportement par défaut. L'adaptateur
+`DurableConversations.create(path, source, clock)` crée un fichier
+SQLite privé. À la reprise, utiliser `DurableConversations.reopen` avec
+la source courante et l'injecter par `conversation_store` dans
+`create_app`, avec `enable_diplomacy=True`. Le montage refuse une source
+différente de celle qui fournit les rapports et les autorisations.
+
+Le fichier contient les pseudonymes de la partie, les participants fixes
+et les messages. Il ne contient ni identités de compte, ni rapports, ni
+reçus. Chaque lecture ou réponse revérifie les droits en vigueur.
+L'ouverture d'un fil enregistre ses participants et son premier message
+dans la même transaction. Les réponses simultanées restent distinctes.
+Une panne SQLite ne crée ni fil partiel ni message visible et se traduit
+par une indisponibilité neutre.
+
+Ce stockage n'active aucun transport externe ni sauvegarde automatique.
+Les [tests](../tests/test_durable_conversations.py) couvrent publication
+préalable, reprise WSGI, séparation des comptes et des parties,
+concurrence et retour arrière.

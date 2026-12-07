@@ -21,6 +21,10 @@ class InvalidMessage(ValueError):
     pass
 
 
+class ConversationStorageError(RuntimeError):
+    """Le stockage privé n'est pas disponible."""
+
+
 @dataclass(frozen=True)
 class Message:
     author: str
@@ -43,6 +47,9 @@ class Conversations:
         self._clock = clock
         self._rooms: dict[tuple[str, str], Conversation] = {}
         self._lock = Lock()
+
+    def uses_source(self, source: DiplomacySource) -> bool:
+        return source is self._source
 
     def _identity(self, account: str) -> tuple[str, str]:
         view = self._source.report(account).knowledge
