@@ -15,7 +15,8 @@ from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
     ALL_RESEARCH_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, BlackHoleOutcome, MiningWorld, NamedWorld,
     Order, Profile, Resolution, RouteOrder,
-    action_supported, black_hole_traversal_supported, capture_supported, construction_supported, exclusive_conflicts,
+    action_supported, black_hole_traversal_supported, capture_supported, construction_supported,
+    empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, order_shape,
     merchant_conversion_supported, merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
     population_supported, probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
@@ -779,8 +780,13 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
     )
     # Constat mutuel de fin de tour. Ni une émigration seule ni un voisin signalé
     # ne crée une rencontre. Aucune publication ou permission de messagerie ici.
+    # D15 n'utilise pas une enveloppe vide comme présence, de part ou d'autre.
+    contact_worlds, excluded_fleets = at_end, empty_landings
+    if empty_fleet_capture_supported(result.profile):
+        contact_worlds = {f.world for f in own if f.vc or f.vt}
+        excluded_fleets = {f.id for f in foreign if not (f.vc or f.vt)}
     encounters = set(prior.encounters) | {
-        f.owner for f in foreign if f.owner is not None and f.world in at_end and f.id not in empty_landings
+        f.owner for f in foreign if f.owner is not None and f.world in contact_worlds and f.id not in excluded_fleets
     }
     if capture_supported(result.profile):
         own_fleets = tuple(OwnPosturedFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful) for f in own)
