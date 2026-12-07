@@ -5,7 +5,7 @@ from typing import Callable, Optional
 from urllib.parse import urlencode
 
 from ._player_map import connections, render_map, world_status
-from .knowledge import DetailedFleet, NamedWorldIntel, OwnPosturedFleet, TotalFleet, WorldIntel
+from .knowledge import ActiveIndustryMineDetails, DetailedFleet, NamedWorldIntel, OwnPosturedFleet, TotalFleet, WorldIntel
 from .publication import PublishedReport
 
 
@@ -179,8 +179,13 @@ def _world_details(
         facts += [
             ("Propriétaire observé", "Neutre" if details.owner is None else details.owner),
             ("Population", str(details.population)), ("Plafond de population", str(details.cap)),
-            ("Industries", str(details.industries)), ("Matières premières", str(details.mp)),
-            ("Capacité minière", str(details.mining_capacity)),
+            ("Industries", str(details.industries)),
+        ]
+        if (isinstance(details, ActiveIndustryMineDetails) and details.owner == view.player
+                and world.seen_turn == view.turn):
+            facts.append(("Industries actives au prochain tour", str(details.active)))
+        facts += [
+            ("Matières premières", str(details.mp)), ("Capacité minière", str(details.mining_capacity)),
             ("Protections VP", str(details.vp)), ("Vaisseaux VI", str(details.vi)),
         ]
 

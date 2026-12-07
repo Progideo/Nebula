@@ -125,6 +125,25 @@ sens sans identifier le type prioritaire. Le choix de VP est une
 convention de Nebula. Elle ne s'étend pas aux protections d'une autre
 cible, aux embuscades ou aux tirs concentrés sur un même monde.
 
+## NBL-D13 — Population locale disponible pour la mine (acceptée le 7 décembre 2026)
+
+Calculer l'extraction à partir de la population présente sur le monde après
+l'émigration et les naissances. Les arrivants peuvent travailler à la mine
+de destination dès ce tour, comme les nouveau-nés selon NBL-D08. Les
+départs ont déjà réduit la population d'origine et ne sont pas décomptés
+une seconde fois. Les habitants occupés à d'autres tâches restent exclus.
+Sans naissance ni autre tâche, deux mines initialement peuplées de cinq
+habitants, avec une capacité suffisante, extraient 4 et 6 MP si l'une envoie
+un habitant à l'autre.
+
+R02 §§ III.1.6 et VIII.1, p. 8 et 46–47, place l'émigration avant la mise
+au point et, à la mise au point, la croissance avant l'extraction puis
+le calcul des industries actives. L'utilisation de la population nette,
+arrivants compris, est la convention de Nebula pour ce décompte. Les MP
+extraites sont créditées seulement à la mise au point et ne financent pas
+les ordres de ce tour. Le traitement du tour de capture reste celui de
+NBL-D09. Voir [l'oracle D13](extraction-mines.md).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
