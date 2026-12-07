@@ -104,9 +104,7 @@ def family_points(count: int, *, same_adjective: bool, on_world: bool) -> Collec
 
 
 def museum_points(count: int) -> CollectionPoints:
-    """Nombre de trésors distincts sur un monde d'antiquaire, pour un seul musée possible."""
+    """Barème D23 pour un monde d'antiquaire, à partir de son nombre de trésors distincts."""
     if type(count) is not int or count < 0:
         raise ValueError("taille_de_musee_invalide")
-    if count >= 24:
-        raise ValueError("cumul_de_musees_hors_tranche")
     return CollectionPoints(100, 1000) if count >= 12 else CollectionPoints(0, 0)
