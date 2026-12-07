@@ -5,3 +5,18 @@ Sources effectivement consultées. [Règlement du 14 septembre 2002](https://neb
 La primitive décrit les six technologies et calcule une progression à partir d’UP déjà allouées. L’état conserve le crédit de la catégorie, sans transfert entre catégories. Exemple du PDF, un DEP de 4 et quatre UP conservées donnent DEP 5 exactement après six UP supplémentaires. Les coûts et caps des différentes classes sont testés séparément, y compris ceux de CAR et ALI sans plafond. Au-delà d’un plafond fini, aucun remboursement, report ni gaspillage d’UP n’est supposé. Le cas est refusé par cette tranche.
 
 Le moteur, le débit de MP, la visibilité radar/ALI et les effets du nouveau niveau sur les poids suivants ne sont pas raccordés ici. Les projections restent inchangées. Voir [tests de recherche](../tests/test_research.py).
+
+## M03b — DEP et CAR dans la résolution
+
+Le profil distinct `recherche-dep-car/1` raccorde uniquement DEP et CAR à la tranche cumulant transferts ordinaires et RAD 0–3. Les classes admises restent l’empereur et l’antiquaire. Le profil sélectionne explicitement le barème R02 de M03a `bareme-r02-derniere-partie/1`, sans imposer ces valeurs aux autres profils.
+
+| Règle ou frontière | Contrat vérifié |
+| --- | --- |
+| R02 § IV.3 p. 15, § III.1, § VIII.1 p. 46. Ordres structurés `rechercher_dep` et `rechercher_car`, monde possédé, quantité entière d’UP strictement positive, aucune cible. | Le budget de départ est partagé avec constructions et émigration. Une UP affectée coûte une MP et mobilise une unité de production sans consommer la population. Les mondes cumulent par joueur et par technologie, sans priorité entre les lignes. Les poids suivants ne financent pas la recherche. |
+| R02 § IV.3.1 p. 16 et § VIII.1 p. 46–47. | DEP gagné au poids 3 disponible sur le trajet du poids 14. Chaque liaison et les gardes existantes restent obligatoires. L’investissement exact au plafond est admis. Au-delà, la tranche refuse le lot sans inventer de traitement pour l’excédent. |
+| R02 § IV.3.5 p. 18, § VII.1.3 p. 38 et § VIII.1 p. 46–47. | CAR gagné au poids 3 disponible pour le chargement de MP au poids 13. Le niveau rejoint l’état courant du moteur, y compris les calculs existants qui lisent déjà CAR. Pas de nouvelle mécanique de transport ni d’élargissement des gardes de cargaison des sondages et transferts. |
+| Crédits partiels persistants et séparation de l’aperçu. | `ResearchPlayer` garde deux crédits privés dans l’état et le checkpoint. La provision interne commence à zéro. L’aperçu ne lit que le dernier rapport publié. Il ne promet pas un niveau et ne permet un trajet dépassant le DEP publié qu’à titre conditionnel si la dépense DEP prévue pourrait suffire avec un crédit compatible et que le chemin est déjà connu. |
+
+Le rapport existant publie uniquement le DEP acquis du joueur et les issues de ses propres ordres. La publication de son CAR et de ses crédits, attestée pour les comptes rendus historiques, reste hors tranche, comme les nouveaux formulaires, les classes et variantes supplémentaires et les recherches ATT, DEF, RAD et ALI. Les champs et empreintes des anciens joueurs et profils ne sont pas modifiés. Les oracles sont dans [les tests d’intégration](../tests/test_research_turn.py) et [les tests de projection radar](../tests/test_radar_projection.py), dont la reprise d’un ancien checkpoint à l’octet près.
+
+Un trajet admis sous condition dans l’aperçu peut encore faire refuser le lot officiel si le DEP réellement acquis est insuffisant. Cette tranche expérimentale ne raccourcit pas le trajet et ne publie pas de résultat partiel.

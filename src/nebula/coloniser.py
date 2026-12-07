@@ -8,9 +8,11 @@ from typing import Callable, Optional, Union
 
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
 from ._logistics_turn import LogisticsOutsideSlice, plan_mp, repeated_logistics
+from ._research_turn import advance_research, validate_research
 from ._route_turn import connected_path, transit_outside_slice
 from ._vessel_transfers import TransferOutsideSlice, VesselTransfer, plan_vessel_transfers
 from .mining import settle_ordinary_mine
+from .research import ResearchOutsideSlice, Technology
 
 
 class Action(str, Enum):
@@ -19,6 +21,8 @@ class Action(str, Enum):
     BUILD_VT = "construire_vt"
     BUILD_VI = "construire_vi"
     BUILD_VP = "construire_vp"
+    RESEARCH_DEP = "rechercher_dep"
+    RESEARCH_CAR = "rechercher_car"
     EMIGRATE = "emigrer_non_convertis"
     UNLOAD_MP = "decharger_mp"
     VP_TO_VI = "transferer_vp_vers_vi"
@@ -53,6 +57,8 @@ CATALOGUE = MappingProxyType({
     Action.BUILD_VT: Rule("3", "M_m C x VT F_f"),
     Action.BUILD_VI: Rule("3", "M_m C x VI"),
     Action.BUILD_VP: Rule("3", "M_m C x VP"),
+    Action.RESEARCH_DEP: Rule("3", "M_m C x DEP", supported=False),
+    Action.RESEARCH_CAR: Rule("3", "M_m C x CAR", supported=False),
     Action.EMIGRATE: Rule("5", "M_m E x N M_n"),
     Action.UNLOAD_MP: Rule("8", "F_f D (x) MP", supported=False),
     Action.VP_TO_VI: Rule("11", "M_m T x VP VI"),
@@ -87,6 +93,7 @@ VESSEL_TRANSFERS = MappingProxyType({
 FLEET_BUILD_TYPES = MappingProxyType({Action.BUILD_VC: "vc", Action.BUILD_VT: "vt"})
 WORLD_BUILD_TYPES = MappingProxyType({Action.BUILD_VI: "vi", Action.BUILD_VP: "vp"})
 BUILD_ACTIONS = frozenset(FLEET_BUILD_TYPES) | frozenset(WORLD_BUILD_TYPES)
+RESEARCH_ACTIONS = MappingProxyType({Action.RESEARCH_DEP: Technology.DEP, Action.RESEARCH_CAR: Technology.CAR})
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 MP_ACTIONS = frozenset((Action.UNLOAD_MP, Action.LOAD_MP))
 MOVEMENTS = frozenset((Action.MOVE, Action.ROUTE))
@@ -112,10 +119,15 @@ MINING_PROFILE = Profile(slice="mines-ordinaires/1")
 LOGISTICS_PROFILE = Profile(slice="logistique-mp/1")
 WORLD_TRANSFERS_PROFILE = Profile(slice="transferts-ordinaires/1")
 RADAR_PROFILE = Profile(slice="radar-ordinaire/1")
+RESEARCH_PROFILE = Profile(slice="recherche-dep-car/1")
+
+
+def research_supported(profile: Profile) -> bool:
+    return profile == RESEARCH_PROFILE
 
 
 def radar_supported(profile: Profile) -> bool:
-    return profile == RADAR_PROFILE
+    return profile == RADAR_PROFILE or research_supported(profile)
 
 
 def world_transfers_supported(profile: Profile) -> bool:
@@ -163,6 +175,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action in RESEARCH_ACTIONS:
+        return research_supported(profile)
     if action in COMBAT_ACTIONS:
         return duel_supported(profile)
     if action in MP_ACTIONS:
@@ -223,6 +237,14 @@ class CombatPlayer(Player):
 
 
 @dataclass(frozen=True)
+class ResearchPlayer(CombatPlayer):
+    """Crédit privé par technologie. DEP et CAR portent les niveaux acquis."""
+
+    dep_credit: int = 0
+    car_credit: int = 0
+
+
+@dataclass(frozen=True)
 class World:
     id: str
     links: tuple[str, ...]
@@ -264,7 +286,7 @@ class Snapshot:
     revision: str
     profile: Profile
     final_turn: int
-    players: tuple[Union[Player, CombatPlayer], ...]
+    players: tuple[Union[Player, CombatPlayer, ResearchPlayer], ...]
     worlds: tuple[Union[World, MiningWorld], ...]
     fleets: tuple[Fleet, ...]
     # Le constructeur d'instantané de confiance doit déclarer tout état/effet
@@ -349,7 +371,7 @@ class Resolution:
     turn: int
     revision: str
     profile: Profile
-    players: tuple[Union[Player, CombatPlayer], ...]
+    players: tuple[Union[Player, CombatPlayer, ResearchPlayer], ...]
     phases: tuple[PhaseFrame, ...]
     outcomes: tuple[Outcome, ...]
     events: tuple[Event, ...]
@@ -391,6 +413,8 @@ def order_shape(order: Order) -> bool:
         if not _natural(order.amount) or not order.amount:
             return False
         return order.target is None if VESSEL_TRANSFERS[order.action].destination_world else _label(order.target)
+    if order.action in RESEARCH_ACTIONS:
+        return order.target is None and _natural(order.amount) and order.amount > 0
     if order.action in BUILD_ACTIONS or order.action is Action.EMIGRATE:
         if not _natural(order.amount) or not order.amount:
             return False
@@ -454,8 +478,14 @@ def _check_snapshot(state):
         if player.car < 1 or type(player.score) is not int:
             raise InvalidTurn("joueur_invalide")
         if duel_supported(state.profile):
-            if type(player) is not CombatPlayer or not valid_combat_levels(player):
+            expected = ResearchPlayer if research_supported(state.profile) else CombatPlayer
+            if type(player) is not expected or not valid_combat_levels(player):
                 raise InvalidTurn("technologie_de_combat_invalide")
+            if expected is ResearchPlayer:
+                try:
+                    validate_research(player)
+                except ValueError as error:
+                    raise InvalidTurn("technologie_de_recherche_invalide") from error
         elif isinstance(player, CombatPlayer):
             raise UnsupportedScenario("technologie_de_combat_hors_tranche")
     for world in worlds.values():
@@ -557,6 +587,11 @@ def _check_orders(state, batch, players, worlds, fleets):
                 if fleet is None or fleet.owner != o.player or fleet.world != source.id:
                     raise InvalidTurn("construction_source_ou_flotte_invalide")
             production[o.subject] += o.amount
+        elif o.action in RESEARCH_ACTIONS:
+            source = worlds.get(o.subject)
+            if source is None or source.owner != o.player:
+                raise InvalidTurn("recherche_monde_non_possede")
+            production[o.subject] += o.amount
         elif o.action == Action.EMIGRATE:
             source = worlds.get(o.subject)
             if source is None or source.owner != o.player or o.target not in source.links:
@@ -590,7 +625,7 @@ def _check_orders(state, batch, players, worlds, fleets):
             fleet = fleets.get(o.subject)
             if fleet is None or fleet.owner != o.player:
                 raise InvalidTurn("flotte_non_possedee")
-            if len(o.path) > players[o.player].dep:
+            if not research_supported(state.profile) and len(o.path) > players[o.player].dep:
                 raise InvalidTurn("dep_insuffisant")
             if not connected_path(fleet.world, o.path, graph):
                 raise InvalidTurn("trajet_liaison_invalide")
@@ -768,10 +803,21 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         frame("2")
 
     # Poids 3 : le budget commun a déjà été contrôlé sur l'état de départ.
-    # Les constructions de même poids sont des additions commutatives.
+    # Construction et recherche dépensent des UP sans retirer de population.
     if construction_supported(state.profile):
+        if research_supported(state.profile):
+            try:
+                players.update(advance_research(
+                    players, ((o.player, RESEARCH_ACTIONS[o.action], o.amount)
+                              for o in orders if o.action in RESEARCH_ACTIONS),
+                ))
+            except ResearchOutsideSlice as error:
+                raise UnsupportedScenario(str(error)) from error
+            # Le parcours a été vérifié avant la recherche, mais pas son DEP.
+            if any(o.action is Action.ROUTE and len(o.path) > players[o.player].dep for o in orders):
+                raise InvalidTurn("dep_insuffisant")
         for order in orders:
-            if order.action not in BUILD_ACTIONS:
+            if order.action not in BUILD_ACTIONS and order.action not in RESEARCH_ACTIONS:
                 continue
             world = worlds[order.subject]
             world = replace(world, mp=world.mp - order.amount)
@@ -780,12 +826,16 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 field = FLEET_BUILD_TYPES[order.action]
                 fleet = fleets[order.target]
                 fleets[fleet.id] = replace(fleet, **{field: getattr(fleet, field) + order.amount})
+                event = f"construction_{field}"
+            elif order.action in RESEARCH_ACTIONS:
+                event = f"recherche_{RESEARCH_ACTIONS[order.action].value.lower()}"
             else:
                 field = WORLD_BUILD_TYPES[order.action]
                 world = replace(world, **{field: getattr(world, field) + order.amount})
+                event = f"construction_{field}"
             worlds[world.id] = world
             outcome(order)
-            events.append(Event("3", f"construction_{field}", world.id, order.player, order.target, order.amount))
+            events.append(Event("3", event, world.id, order.player, order.target, order.amount))
         frame("3")
 
     # Poids 5 : réserver tous les départs puis agréger les apports par joueur.
