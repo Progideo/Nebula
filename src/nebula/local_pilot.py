@@ -5,10 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional, Union
 
-from .coloniser import (
-    CombatPlayer, Profile, ResearchPlayer, Snapshot, _check_snapshot, duel_supported, research_supported,
-    terminal_turn_supported,
-)
+from .coloniser import Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, terminal_turn_supported
 from .durable import DurableGame
 from .start_setup import StartDossier
 from .turns import TurnFlowError
@@ -25,7 +22,7 @@ def provision_pilot(
         raise TurnFlowError("dossier_et_profil_incompatibles")
     players = start.players
     if duel_supported(profile):
-        player_type = ResearchPlayer if research_supported(profile) else CombatPlayer
+        player_type = _combat_player_type(profile)
         players = tuple(player_type(p.id, p.role, p.ali, p.rad, p.dep, p.car, p.score) for p in players)
     initial = Snapshot(start.settings.game, 1, revision, profile, start.final_turn,
                        players, start.worlds, start.fleets)
