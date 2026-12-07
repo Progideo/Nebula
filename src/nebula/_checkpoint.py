@@ -6,13 +6,14 @@ from functools import lru_cache
 import json
 from typing import Optional, Union, get_args, get_origin, get_type_hints
 
+from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
     Action, CombatPlayer, CombatResearchPlayer, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
-    Order, Outcome,
+    BlackHoleOutcome, Order, Outcome,
     PhaseFrame, Player, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder, order_shape,
 )
-from .knowledge import DetailedFleet, Knowledge, OwnFleet, OwnOutcome, OwnPosturedFleet, OwnScore, TotalFleet
+from .knowledge import DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnOutcome, OwnPosturedFleet, OwnScore, TotalFleet
 from .knowledge import (
     ActiveIndustryMineDetails, BlackHoleIntel, IndustryMineDetails, IndustryWorldDetails, MiningWorldDetails,
     NamedWorldIntel, WorldDetails, WorldIntel,
@@ -100,10 +101,10 @@ _RECORDS = frozenset((
     _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer,
     ObservationResearchPlayer, World, MiningWorld, NamedWorld, Fleet,
     AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, WorldNameOrder, DrawPlan, PlannedDraw, SeedPlan,
-    Resolution, PhaseFrame, Outcome, Event, Draw, Score, PublishedReport, Knowledge,
+    Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, Event, Draw, Score, PublishedReport, Knowledge,
     WorldIntel, BlackHoleIntel, NamedWorldIntel, WorldDetails, MiningWorldDetails, IndustryWorldDetails,
     IndustryMineDetails, ActiveIndustryMineDetails,
-    OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnScore,
+    OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnScore,
 ))
 _ENUMS = frozenset((Action, Mode, Role))
 

@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import Callable, Optional, Union
 
 from ._ambush_turn import AmbushOutsideSlice, plan_fleet_ambushes
+from ._black_hole_turn import BlackHolePassage, plan_black_hole_passage
 from ._blockade_turn import BlockadeWindow
 from ._capture_turn import guard_industrial_blockade, plan_ordinary_capture, posture_conflicts
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
@@ -183,10 +184,15 @@ MIXED_PROTECTIONS_PROFILE = Profile(slice="tirs-protections-mixtes/1")
 WORLD_NAMING_PROFILE = Profile(slice="nommage-mondes/1")
 MINING_WORKFORCE_PROFILE = Profile(slice="mines-population-locale/1")
 BLACK_HOLE_EMIGRATION_PROFILE = Profile(slice="emigration-trou-noir/1")
+BLACK_HOLE_TRAVERSAL_PROFILE = Profile(slice="traversee-trou-noir/1")
+
+
+def black_hole_traversal_supported(profile: Profile) -> bool:
+    return profile == BLACK_HOLE_TRAVERSAL_PROFILE
 
 
 def black_hole_emigration_supported(profile: Profile) -> bool:
-    return profile == BLACK_HOLE_EMIGRATION_PROFILE
+    return profile == BLACK_HOLE_EMIGRATION_PROFILE or black_hole_traversal_supported(profile)
 
 
 def mining_workforce_supported(profile: Profile) -> bool:
@@ -526,6 +532,16 @@ class Outcome:
 
 
 @dataclass(frozen=True)
+class BlackHoleOutcome:
+    id: str
+    player: str
+    phase: str
+    applied: bool
+    passage: BlackHolePassage
+    reason: Optional[str] = None
+
+
+@dataclass(frozen=True)
 class Event:
     phase: str
     kind: str
@@ -568,7 +584,7 @@ class Resolution:
     profile: Profile
     players: tuple[Union[Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer, ObservationResearchPlayer], ...]
     phases: tuple[PhaseFrame, ...]
-    outcomes: tuple[Outcome, ...]
+    outcomes: tuple[Union[Outcome, BlackHoleOutcome], ...]
     events: tuple[Event, ...]
     draws: tuple[Draw, ...]
     scores: tuple[Score, ...]
@@ -886,7 +902,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                 raise InvalidTurn("flotte_non_possedee")
             if o.target not in worlds[fleet.world].links:
                 raise UnsupportedScenario("deplacement_hors_saut_direct")
-            if worlds[o.target].kind == "trou_noir":
+            if worlds[o.target].kind == "trou_noir" and not black_hole_traversal_supported(state.profile):
                 raise UnsupportedScenario("traversee_trou_noir_hors_tranche")
             if players[o.player].dep < 1:
                 raise InvalidTurn("dep_insuffisant")
@@ -1402,10 +1418,24 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 if amount:
                     events.append(Event("14", f"perte_{kind}_combat", target, fleets[target].owner, amount=amount))
 
+    # D14 : tirer sur l'univers complet, avant les gardes d'interaction et de
+    # capture. Une sortie hors tranche ne se remplace jamais par une autre.
+    passages = {}
+    if black_hole_traversal_supported(state.profile):
+        ordinary_ids = tuple(sorted(w.id for w in worlds.values() if w.kind == "ordinaire"))
+        for o in orders:
+            if o.action is not Action.MOVE or worlds[o.target].kind != "trou_noir":
+                continue
+            f = fleets[o.subject]
+            if f.vc + f.vt:
+                passages[f.id] = plan_black_hole_passage(state.game, state.turn, f, o.target, ordinary_ids,
+                                                        players[o.player].car, draw)
+
     # Les interactions sont examinées avant tout saut, sur le même état.
     ambushes = {}
     if any(o.action is Action.ROUTE for o in orders):
-        eligible = tuple((o, o.path if o.action is Action.ROUTE else (o.target,))
+        eligible = tuple((o, o.path if o.action is Action.ROUTE else
+                          (passages[o.subject][0].exit if o.subject in passages else o.target,))
                          for o in orders if o.action in MOVEMENTS and fleets[o.subject].vc + fleets[o.subject].vt)
         if fleet_ambush_supported(state.profile):
             try:
@@ -1423,6 +1453,15 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             f = fleets[o.subject]
             if not (f.vc + f.vt):
                 outcome(o, "flotte_vide")
+                continue
+            if f.id in passages:
+                passage, fleets[f.id] = passages[f.id]
+                outcomes.append(BlackHoleOutcome(o.id, o.player, "14", True, passage))
+                events.append(Event("14", "traversee_trou_noir", f.id, o.player, passage.entrance))
+                events.append(Event("14", "sortie_trou_noir", f.id, o.player, passage.exit))
+                for kind, amount in (("vc", passage.vc_lost), ("vt", passage.vt_lost), ("mp", passage.mp_lost)):
+                    if amount:
+                        events.append(Event("14", f"perte_{kind}_trou_noir", f.id, o.player, amount=amount))
                 continue
             outcome(o)
             if o.action is Action.ROUTE:
