@@ -143,7 +143,7 @@ class ProtectionFireTurnTests(unittest.TestCase):
         self.assertTrue(checked.conditional)
         self.assertIsNone(checked.conditional[0].amount)
         self.assertFalse(preview(current, BLOCKADE_PROFILE, (FIRE,)).review.accepted)
-        self.assertNotIn(Action.FIRE_PROTECTIONS, {o.action for o in choices(current, "B0", PROTECTION_FIRE_PROFILE)})
+        self.assertNotIn(Action.FIRE_PROTECTIONS, {o.action for o in choices(current, "B0", BLOCKADE_PROFILE)})
         for world in (replace(record(current.worlds, "B0"), seen_turn=2),
                       replace(record(current.worlds, "B0"), details=None)):
             values = tuple(world if w.id == world.id else w for w in current.worlds)
