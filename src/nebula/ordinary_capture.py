@@ -86,7 +86,7 @@ def _check_inputs(site, fleets, local_alliances):
 
 def classify_ordinary_capture(
     site: CaptureSite, fleets: tuple[OrbitFleet, ...], *, local_alliances: tuple[tuple[str, str], ...] = (),
-    complete_envelopes: bool = False,
+    complete_envelopes: bool = False, neutral_protected_envelopes: bool = False,
 ) -> CaptureDecision:
     """Détermine la possession, à partir des seules forces encore en orbite.
 
@@ -116,7 +116,7 @@ def classify_ordinary_capture(
 
     empty = tuple(sorted((f for f in fleets if not (f.vc or f.vt)), key=lambda f: f.id))
     if empty and armed:
-        if None in armed:
+        if None in armed and not neutral_protected_envelopes:
             raise CaptureOutsideSlice("enveloppe_protection_neutre_hors_tranche")
         if not complete_envelopes:
             if len(armed) > 1:
