@@ -8,7 +8,7 @@ import json
 from threading import Lock
 from typing import Callable, Mapping, Optional
 
-from .coloniser import DrawSource, FrozenOrders, Order, Profile, Snapshot, TRANSFER_PROFILE
+from .coloniser import DrawSource, FrozenOrders, Order, Profile, Snapshot, transfer_supported
 from .knowledge import Knowledge, Review, validate
 from .publication import GamePublication, PlayerAccessDenied, PublicationError, PublishedReport
 from .refereeing import RefereeTurn, project_referee_turn
@@ -245,7 +245,7 @@ class GameTurns:
             if turn.cutoff_observed_at is not None or self._observe_time(turn) >= turn.deadline:
                 raise TurnFlowError("depot_tardif")
             published = self._publication.report(account, number - 1)
-            if turn.initial.profile == TRANSFER_PROFILE:
+            if transfer_supported(turn.initial.profile):
                 review = validate(published.knowledge, turn.initial.profile, orders,
                                   foreign_fleets=published.foreign_fleets)
             else:

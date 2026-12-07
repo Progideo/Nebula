@@ -64,12 +64,19 @@ def _remaining(original: NavalForce, damage: Damage) -> NavalForce:
                    cargo=original.cargo - damage.cargo_lost)
 
 
-def resolve_duel(a: NavalForce, b: NavalForce) -> Duel:
-    """Deux tirs simultanés, toujours calculés sur les flottes initiales."""
+def resolve_exchange(a: NavalForce, b: NavalForce, *, a_fires: bool, b_fires: bool) -> Duel:
+    """Un ou deux tirs, calculés sans jamais modifier les forces de départ."""
     _validate(a)
     _validate(b)
-    at_a, at_b = _shot(b, a), _shot(a, b)
+    no_damage = Damage(0, Fraction(0), 0, 0, 0)
+    at_a = _shot(b, a) if b_fires else no_damage
+    at_b = _shot(a, b) if a_fires else no_damage
     return Duel(_remaining(a, at_a), _remaining(b, at_b), at_a, at_b)
+
+
+def resolve_duel(a: NavalForce, b: NavalForce) -> Duel:
+    """Deux tirs simultanés, toujours calculés sur les flottes initiales."""
+    return resolve_exchange(a, b, a_fires=True, b_fires=True)
 
 
 class Fire(str, Enum):

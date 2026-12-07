@@ -4,7 +4,9 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from enum import Enum
 from types import MappingProxyType
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
+
+from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
 
 
 class Action(str, Enum):
@@ -38,8 +40,8 @@ CATALOGUE = MappingProxyType({
     Action.TRANSFER_VC: Rule("11", "F_f T x VC F_g"),
     Action.TRANSFER_VT: Rule("11", "F_f T x VT F_g"),
     Action.MOVE: Rule("14", "F_f MM n", exclusive=True),
-    Action.FIRE: Rule("14", "F_f * …", exclusive=True, supported=False),
-    Action.CONDITIONAL_FIRE: Rule("14", "F_f ? …", exclusive=True, supported=False),
+    Action.FIRE: Rule("14", "F_f * F_g", exclusive=True, supported=False),
+    Action.CONDITIONAL_FIRE: Rule("14", "F_f ? F_g", exclusive=True, supported=False),
     Action.ROBOT_ATTACK: Rule("14", "F_f T x R", exclusive=True, supported=False),
     Action.DROP_BOMB: Rule("14", "F_f L BOMBE", exclusive=True, supported=False),
     Action.GIFT_FLEET: Rule("17", "F_f C : j", exclusive=True, supported=False),
@@ -47,6 +49,7 @@ CATALOGUE = MappingProxyType({
 
 
 FLEET_TRANSFER_TYPES = MappingProxyType({Action.TRANSFER_VC: "vc", Action.TRANSFER_VT: "vt"})
+COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 
 
 @dataclass(frozen=True)
@@ -61,10 +64,15 @@ class Profile:
 CONSTRUCTION_PROFILE = Profile(slice="construction-vc/1")
 PROBE_PROFILE = Profile(slice="sondage-vc/1")
 TRANSFER_PROFILE = Profile(slice="transferts-flottes/1")
+DUEL_PROFILE = Profile(slice="duel-tour/1")
+
+
+def transfer_supported(profile: Profile) -> bool:
+    return profile in (TRANSFER_PROFILE, DUEL_PROFILE)
 
 
 def probe_supported(profile: Profile) -> bool:
-    return profile in (PROBE_PROFILE, TRANSFER_PROFILE)
+    return profile == PROBE_PROFILE or transfer_supported(profile)
 
 
 def construction_supported(profile: Profile) -> bool:
@@ -76,8 +84,10 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action in COMBAT_ACTIONS:
+        return profile == DUEL_PROFILE
     if action in FLEET_TRANSFER_TYPES:
-        return profile == TRANSFER_PROFILE
+        return transfer_supported(profile)
     if action is Action.PROBE_VC:
         return probe_supported(profile)
     if action is Action.BUILD_VC:
@@ -110,6 +120,14 @@ class Player:
     dep: int
     car: int
     score: int = 0
+
+
+@dataclass(frozen=True)
+class CombatPlayer(Player):
+    """Niveaux explicites propres à la tranche de combat."""
+
+    att: int = 1
+    defence: int = 1
 
 
 @dataclass(frozen=True)
@@ -147,7 +165,7 @@ class Snapshot:
     revision: str
     profile: Profile
     final_turn: int
-    players: tuple[Player, ...]
+    players: tuple[Union[Player, CombatPlayer], ...]
     worlds: tuple[World, ...]
     fleets: tuple[Fleet, ...]
     # Le constructeur d'instantané de confiance doit déclarer tout état/effet
@@ -232,7 +250,7 @@ class Resolution:
     turn: int
     revision: str
     profile: Profile
-    players: tuple[Player, ...]
+    players: tuple[Union[Player, CombatPlayer], ...]
     phases: tuple[PhaseFrame, ...]
     outcomes: tuple[Outcome, ...]
     events: tuple[Event, ...]
@@ -269,6 +287,8 @@ def order_shape(order: Order) -> bool:
         return order.target is None if order.action is Action.VP_TO_VI else _label(order.target)
     if order.action in (Action.PROBE_VC, Action.MOVE):
         return _label(order.target) and order.amount is None
+    # Le profil de combat vérifie la cible flotte lors de ses gardes.
+    # Les anciens lots gardent leur diagnostic d'exclusivité avant le refus.
     # Les autres actions ne sont reconnues que pour compter l'exclusivité.
     return True
 
@@ -319,6 +339,11 @@ def _check_snapshot(state):
             raise InvalidTurn("technologie_invalide")
         if player.car < 1 or type(player.score) is not int:
             raise InvalidTurn("joueur_invalide")
+        if state.profile == DUEL_PROFILE:
+            if type(player) is not CombatPlayer or not valid_combat_levels(player):
+                raise InvalidTurn("technologie_de_combat_invalide")
+        elif isinstance(player, CombatPlayer):
+            raise UnsupportedScenario("technologie_de_combat_hors_tranche")
     for world in worlds.values():
         black_hole = world.kind == "trou_noir" and probe_supported(state.profile)
         if world.kind != "ordinaire" and not black_hole:
@@ -413,6 +438,13 @@ def _check_orders(state, batch, players, worlds, fleets):
         elif o.action == Action.VP_TO_VI:
             if o.subject not in worlds:
                 raise InvalidTurn("monde_de_transfert_inconnu")
+        elif o.action in COMBAT_ACTIONS:
+            if not _label(o.target) or o.amount is not None:
+                raise InvalidTurn("ordre_mal_forme")
+            attacker, target = fleets.get(o.subject), fleets.get(o.target)
+            if (attacker is None or attacker.owner != o.player or target is None or target.owner is None
+                    or target.owner == attacker.owner or target.world != attacker.world):
+                raise InvalidTurn("tir_flottes_ou_orbite_invalide")
         elif o.action in FLEET_TRANSFER_TYPES:
             donor, receiver = fleets.get(o.subject), fleets.get(o.target)
             if (donor is None or donor.owner != o.player or receiver is None or receiver.owner is None
@@ -570,9 +602,29 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if amount > w.vp:
             raise UnsupportedScenario("conflit_de_ressource_transfert")
         worlds[ident] = replace(w, vp=w.vp - amount, vi=w.vi + amount)
-    if state.profile == TRANSFER_PROFILE:
+    if transfer_supported(state.profile):
         _fleet_transfers(orders, fleets, outcome, events)
     frame("11")
+
+    # Poids 14 : tirs sur l'état de début de phase avant les déplacements.
+    if state.profile == DUEL_PROFILE:
+        selected = tuple(o for o in orders if o.action in COMBAT_ACTIONS)
+        try:
+            shots = resolve_combat_shots(selected, fleets, players,
+                                        {o.subject for o in orders if o.action is Action.MOVE})
+        except CombatOutsideSlice as error:
+            raise UnsupportedScenario(str(error)) from error
+        for shot in shots:
+            order, damage = shot.order, shot.damage
+            if damage is None:
+                outcome(order, "condition_non_remplie")
+                continue
+            outcome(order)
+            events.append(Event("14", "tir_flotte", order.subject, order.player, order.target))
+            for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
+                if amount:
+                    events.append(Event("14", f"perte_{kind}_combat", order.target, fleets[order.target].owner,
+                                        order.subject, amount))
 
     # Poids 14 : seul le contenu de la flotte à cette phase rend le saut possible.
     for o in orders:
