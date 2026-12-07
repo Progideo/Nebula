@@ -3,6 +3,7 @@
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
+from secrets import token_hex
 import sqlite3
 from typing import Callable, Mapping, Optional, Union
 
@@ -231,6 +232,25 @@ class DurableGame:
             if number in plans and plans[number] != plan:
                 raise DurabilityError("plan_de_tirages_deja_fixe")
             plans[number] = plan
+
+        self._apply(command)
+
+    def ensure_random_plan(self, number: int) -> None:
+        """Fixe un aléa privé si nécessaire, sans remplacer un plan déjà commité."""
+        def command(app, plans):
+            turn = app._turn(number)
+            batch = turn.batch
+            if batch is None:
+                raise TurnFlowError("tour_non_gele")
+            if number not in plans:
+                grant = turn.authorization
+                if batch.required_role is not None and (grant is None or
+                        (grant.reference, grant.role) != (batch.reference, batch.required_role)):
+                    raise TurnFlowError("autorisation_requise")
+                plan = SeedPlan(batch.reference, SEED_VERSION, token_hex(32))
+                if not _checkpoint.valid_plan(plan, batch.reference):
+                    raise DurabilityError("graine_de_tirages_invalide")
+                plans[number] = plan
 
         self._apply(command)
 

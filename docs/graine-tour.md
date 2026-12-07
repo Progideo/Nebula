@@ -27,6 +27,15 @@ et une graine. La graine ne figure pas dans les rapports ni l'aperçu.
 Les valeurs publiques ne dépendent pas d'un état pseudo-aléatoire
 global ou de l'ordre d'appel.
 
+L'orchestrateur interne peut également demander `use_system_seed=True`.
+Après le gel et l'accord éventuel, SQLite vérifie sous verrou si le lot a
+déjà un plan. À défaut, le service génère les 32 octets et les enregistre
+dans la même transaction. Deux appels concurrents ne peuvent ni tirer
+deux graines officielles ni remplacer une source manuelle existante. Une
+panne du moteur ou de la publication ne recrée pas de graine. L'option
+n'ouvre pas de tour, ne planifie pas son exécution et ne modifie pas le
+mode de gestion.
+
 ## Recette
 
 ```sh

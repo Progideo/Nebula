@@ -18,6 +18,7 @@ class Progress(str, Enum):
 def run_due(
     game: DurableGame, number: int,
     plan: Optional[Mapping[DrawKey, tuple[int, int]]] = None, *, seed: Optional[str] = None,
+    use_system_seed: bool = False,
 ) -> Progress:
     """Progresse jusqu'à la publication ou la prochaine condition manquante.
 
@@ -25,7 +26,7 @@ def run_due(
     propre transaction et ses règles de rejeu dans DurableGame. Aucun accord
     n'est fabriqué et une panne est remontée, sans effacer l'étape précédente.
     """
-    if plan is not None and seed is not None:
+    if type(use_system_seed) is not bool or sum((plan is not None, seed is not None, use_system_seed)) > 1:
         raise ValueError("sources_aleatoires_incompatibles")
     try:
         frozen = game.close(number)
@@ -55,6 +56,8 @@ def run_due(
                 game.prepare_seed(number, seed)
             elif plan is not None:
                 game.prepare_draws(number, plan)
+            elif use_system_seed:
+                game.ensure_random_plan(number)
             else:
                 return Progress.WAIT_DRAWS
         game.resolve(number)
