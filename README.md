@@ -13,6 +13,8 @@ Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
 - [Lot 10 — Rapport et carte](docs/rapport-carte-web.md)
 - [Lot 11 — Ordres par monde et aperçu](docs/ordres-apercu-web.md)
 - [Lot 12a — Contexte de dépôt](docs/contexte-depot.md)
+- [Lot 12b — Dépôt et reçu](docs/depot-web.md)
+- [Lot 13a — Carte torique de brouillon](docs/carte-brouillon.md)
 - [Journal de reprise](docs/journal-reprise.md)
 - [nebula-regles](.agents/skills/nebula-regles/SKILL.md) — spécifier une mécanique
   à partir de la référence approuvée.

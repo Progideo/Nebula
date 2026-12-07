@@ -148,6 +148,7 @@ def _entry(
 
 def render_draft(
     view: Knowledge, profile: Profile, draft: Draft, selected: Optional[str], edit: Optional[Order], route: str,
+    *, deposit_href: Optional[str] = None,
 ) -> str:
     heading = f"Ordres du tour {view.turn + 1:02d}"
     simulation = preview(view, profile, draft.orders) if draft.preview_revision == draft.revision else None
@@ -168,9 +169,10 @@ def render_draft(
 
     back = f'{route.rsplit("/", 1)[0]}/rapport'
     query = urlencode({"tour": view.turn, **({"monde": selected} if selected is not None else {})})
+    deposit = "" if deposit_href is None else f'<a href="{escape(deposit_href)}">Dépôt et reçu</a>'
     content = (
         '<body><header><strong>Nebula</strong>'
-        f'<nav aria-label="Joueur"><a href="{escape(f"{back}?{query}#fiche")}">Rapport et carte</a></nav></header>'
+        f'<nav aria-label="Joueur"><a href="{escape(f"{back}?{query}#fiche")}">Rapport et carte</a>{deposit}</nav></header>'
         f'<main><h1>{heading}</h1><p>Brouillon · Non déposé · révision {draft.revision} · rapport {view.turn:02d}</p>'
         '<p class="muted">Le brouillon n’est pas un dépôt.</p><div class="draft-columns">'
         f'{_listing(route, view, draft, review.diagnostics)}{_entry(route, view, draft, selected, edit)}'

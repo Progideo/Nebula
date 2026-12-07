@@ -1,11 +1,13 @@
 """Adaptateur WSGI pour rapports privés et brouillons, sans état réel."""
 
 from base64 import b64encode
+from datetime import datetime, timezone
 from hashlib import sha256
 from re import fullmatch
-from typing import Optional, Protocol
+from typing import Callable, Optional, Protocol, cast
 from urllib.parse import parse_qs, quote_from_bytes
 
+from ._deposit_web import DepositSource, deposit_page, deposit_url, read_context
 from ._draft_web import draft_page
 from ._report_html import STYLE, render_page, shell
 from .coloniser import Profile
@@ -85,32 +87,57 @@ def _has_previous(source: ReportSource, account: str, turn: int) -> bool:
 
 
 def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
-               drafts: Optional[DraftStore] = None):
+               drafts: Optional[DraftStore] = None, enable_submissions: bool = False,
+               clock: Optional[Callable[[], datetime]] = None):
     """Attend REMOTE_USER du transport de confiance, sans authentifier en HTTP."""
 
     store = DraftStore() if drafts is None else drafts
+    if enable_submissions and not all(callable(getattr(source, method, None))
+                                      for method in ("player_turn", "submit", "receipt")):
+        raise TypeError("service_de_depot_requis")
+    deposits = cast(DepositSource, source) if enable_submissions else None
+
+    # Pour afficher l'échéance, jamais pour décider de la recevabilité du POST.
+    display_clock = (lambda: datetime.now(timezone.utc)) if clock is None else clock
 
     def app(environ, start_response):
         method = environ["REQUEST_METHOD"]
         path = environ.get("PATH_INFO")
-        is_draft = path == "/ordres" and profile is not None
-        methods = {"GET", "HEAD", "POST"} if is_draft else {"GET", "HEAD"}
+        is_draft = path == "/ordres" and (profile is not None or deposits is not None)
+        is_deposit = path == "/depot" and deposits is not None
+        forms = is_draft or is_deposit
+        methods = {"GET", "HEAD", "POST"} if forms else {"GET", "HEAD"}
         if method not in methods:
             return _response(start_response, "405 Method Not Allowed", _METHOD,
-                             method=method, forms=is_draft)
+                             method=method, forms=forms)
 
         account = environ.get("REMOTE_USER")
-        if not account or path not in {"/", "/rapport"} and not is_draft:
+        if not account or path not in {"/", "/rapport"} and not forms:
             return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
 
         prefix = quote_from_bytes(environ.get("SCRIPT_NAME", "").encode("latin-1").strip(b"/"),
                                   safe="/")
         base = f"/{prefix}" if prefix else ""
         orders_route = f"{base}/ordres"
+        deposit_route = f"{base}/depot"
+        if is_deposit:
+            try:
+                status, page, location = deposit_page(environ, deposits, account, store, deposit_route,
+                                                      display_clock)
+            except (DraftUnavailable, PlayerAccessDenied, ValueError):
+                return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
+            return _response(start_response, status, page, method=method, forms=True, location=location)
+
         if is_draft:
             try:
-                view = _read(source, account, None).knowledge
-                page, location = draft_page(environ, view, account, profile, store, orders_route)
+                context = read_context(deposits, account) if deposits is not None else None
+                if context is None and profile is None:
+                    raise DraftUnavailable()
+                view = context.knowledge if context is not None else _read(source, account, None).knowledge
+                active_profile = context.profile if context is not None else profile
+                deposit_href = deposit_url(deposit_route, context) if context is not None else None
+                page, location = draft_page(environ, view, account, active_profile, store, orders_route,
+                                            deposit_href=deposit_href)
             except DraftRevisionConflict:
                 return _response(start_response, "409 Conflict", _STALE, method=method)
             except (DraftUnavailable, PlayerAccessDenied, ValueError):
@@ -128,10 +155,14 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
             selected = next((w for w in report.knowledge.worlds if w.id == world_id), None)
             if world_id is not None and selected is None:
                 raise PlayerAccessDenied()
-            current_report = profile is not None and (
+            has_draft = profile is not None
+            if deposits is not None and not has_draft:
+                context = read_context(deposits, account)
+                has_draft = context is not None and context.knowledge == report.knowledge
+            current_report = has_draft and (
                 requested_turn is None or _read(source, account, None).knowledge.turn == report.knowledge.turn
             )
-        except PlayerAccessDenied:
+        except (DraftUnavailable, PlayerAccessDenied):
             return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
 
         turn = report.knowledge.turn
