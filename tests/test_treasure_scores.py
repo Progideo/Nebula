@@ -75,12 +75,17 @@ class TreasureScoresTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "famille_invalide"):
             family_points(14, same_adjective=False, on_world=True)
 
-    def test_museum_threshold_and_no_undocumented_multiple_museum_policy(self):
+    def test_museum_threshold_and_at_most_one_per_world(self):
         self.assertEqual(museum_points(11), CollectionPoints(0, 0))
-        self.assertEqual(museum_points(12), CollectionPoints(100, 1000))
-        self.assertEqual(museum_points(23), CollectionPoints(100, 1000))
-        with self.assertRaisesRegex(ValueError, "cumul_de_musees_hors_tranche"):
-            museum_points(24)
+        for count in (12, 23, 24, 25, 36):
+            with self.subTest(count=count):
+                self.assertEqual(museum_points(count), CollectionPoints(100, 1000))
+
+    def test_museum_rejects_invalid_counts(self):
+        for count in (False, -1, 12.0):
+            with self.subTest(count=count):
+                with self.assertRaisesRegex(ValueError, "taille_de_musee_invalide"):
+                    museum_points(count)
 
     def test_refuses_malformed_parameters(self):
         for count in (False, -1, 10, 2.5):
