@@ -244,6 +244,19 @@ le CAR de son propriétaire. R02 § VI.2.2, p. 28, et § VII.3.6, p. 44,
 prévoient le transfert avec le contenu mais n’explicitent pas le sort
 du surplus. D19 fixe cette interaction dans le [profil et sa recette](cargaison-changement-proprietaire.md).
 
+## NBL-D20 — Priorité des pillages simultanés (acceptée le 7 décembre 2026)
+
+Si plusieurs ordres sont admissibles au poids 16 pour un même monde,
+un seul a effet. Le tirage donne à chacun la même chance de l'emporter.
+Les ordres non prioritaires ne touchent ni la population, ni le compteur
+du monde, ni les points. Un ordre non admissible ne participe jamais
+au tirage. Avec zéro ou un candidat, aucun tirage n’est effectué.
+
+R02 § V.2, p. 23, § VI.2.1, p. 28, et § VIII.1, p. 46–47, justifient
+les préconditions et la phase, mais ne fixent pas de priorité.
+[Le profil et sa recette](pillages-concurrents.md) distinguent cette
+nouvelle convention du comportement historique attesté.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
