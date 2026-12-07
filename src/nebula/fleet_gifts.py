@@ -1,36 +1,15 @@
 """Poids 17 de R02, primitive d'arbitrage non raccordée aux parties."""
 
 from dataclasses import dataclass, field, replace
-from typing import Optional
 
 from .coloniser import (
     Action, Event, Fleet, FrozenOrders, InvalidTurn, Outcome, Player, UnsupportedScenario,
     exclusive_conflicts, order_shape,
 )
+from .published_names import PublishedNames as PublishedNames, bind_published_names
 
 
 FLEET_GIFT_RULE = "cadeau-flotte-r02/1"
-
-
-@dataclass(frozen=True)
-class PublishedNames:
-    """Rubrique officielle individuelle, à fournir par l'appelant de confiance.
-
-    Ce ne sont ni les participants de la partie, ni les rencontres de la
-    messagerie, ni les noms observés dans un résultat encore non publié.
-    """
-
-    game: str
-    turn: int
-    player: str
-    names: tuple[str, ...]
-
-    def permits_reference(self, target: Optional[str], *, game: str, turn: int, player: str) -> bool:
-        """Précondition directionnelle de R02 VII.3, commune aux déclarations."""
-        if (type(self.turn) is not int or type(turn) is not int or turn < 1
-                or (self.game, self.turn, self.player) != (game, turn - 1, player)):
-            raise InvalidTurn("noms_publies_non_rattaches")
-        return type(target) is str and target != player and target in self.names
 
 
 @dataclass(frozen=True)
@@ -41,25 +20,6 @@ class FleetGiftResolution:
     outcomes: tuple[Outcome, ...]
     events: tuple[Event, ...]
     version: str = field(default=FLEET_GIFT_RULE, init=False)
-
-
-def _name_ledger(batch, prior_names, players):
-    entries = {}
-    if type(prior_names) is not tuple:
-        raise InvalidTurn("noms_publies_non_rattaches")
-    for report in prior_names:
-        if (type(report) is not PublishedNames or report.game != batch.game
-                or type(report.turn) is not int or report.turn != batch.turn - 1
-                or type(report.player) is not str or report.player not in players or report.player in entries
-                or type(report.names) is not tuple or any(
-                    type(name) is not str or name == report.player or name not in players
-                    for name in report.names
-                ) or len(set(report.names)) != len(report.names)):
-            raise InvalidTurn("noms_publies_non_rattaches")
-        entries[report.player] = report
-    if entries.keys() != players.keys():
-        raise InvalidTurn("noms_publies_non_rattaches")
-    return entries
 
 
 def resolve_fleet_gifts_v1(batch: FrozenOrders, phase_fleets: tuple[Fleet, ...],
@@ -79,7 +39,7 @@ def resolve_fleet_gifts_v1(batch: FrozenOrders, phase_fleets: tuple[Fleet, ...],
         raise InvalidTurn("ordres_exclusifs", conflicts)
 
     participants = {player.id: player for player in players}
-    ledger = _name_ledger(batch, prior_names, participants)
+    ledger = bind_published_names(prior_names, participants.keys(), game=batch.game, turn=batch.turn)
     fleets = {fleet.id: fleet for fleet in phase_fleets}
     outcomes, events = [], []
     for order in sorted(batch.orders, key=lambda o: o.id):
