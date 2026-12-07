@@ -12,6 +12,9 @@ from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat
 class Action(str, Enum):
     PROBE_VC = "sonder_vc"
     BUILD_VC = "construire_vc"
+    BUILD_VT = "construire_vt"
+    BUILD_VI = "construire_vi"
+    BUILD_VP = "construire_vp"
     EMIGRATE = "emigrer_non_convertis"
     VP_TO_VI = "transferer_vp_vers_vi"
     TRANSFER_VC = "transferer_vc_flotte"
@@ -35,6 +38,9 @@ class Rule:
 CATALOGUE = MappingProxyType({
     Action.PROBE_VC: Rule("2", "F_f S M_m"),
     Action.BUILD_VC: Rule("3", "M_m C x VC F_f"),
+    Action.BUILD_VT: Rule("3", "M_m C x VT F_f"),
+    Action.BUILD_VI: Rule("3", "M_m C x VI"),
+    Action.BUILD_VP: Rule("3", "M_m C x VP"),
     Action.EMIGRATE: Rule("5", "M_m E x N M_n"),
     Action.VP_TO_VI: Rule("11", "M_m T x VP VI"),
     Action.TRANSFER_VC: Rule("11", "F_f T x VC F_g"),
@@ -49,6 +55,9 @@ CATALOGUE = MappingProxyType({
 
 
 FLEET_TRANSFER_TYPES = MappingProxyType({Action.TRANSFER_VC: "vc", Action.TRANSFER_VT: "vt"})
+FLEET_BUILD_TYPES = MappingProxyType({Action.BUILD_VC: "vc", Action.BUILD_VT: "vt"})
+WORLD_BUILD_TYPES = MappingProxyType({Action.BUILD_VI: "vi", Action.BUILD_VP: "vp"})
+BUILD_ACTIONS = frozenset(FLEET_BUILD_TYPES) | frozenset(WORLD_BUILD_TYPES)
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 
 
@@ -65,10 +74,15 @@ CONSTRUCTION_PROFILE = Profile(slice="construction-vc/1")
 PROBE_PROFILE = Profile(slice="sondage-vc/1")
 TRANSFER_PROFILE = Profile(slice="transferts-flottes/1")
 DUEL_PROFILE = Profile(slice="duel-tour/1")
+SHIPYARD_PROFILE = Profile(slice="construction-vaisseaux/1")
+
+
+def duel_supported(profile: Profile) -> bool:
+    return profile in (DUEL_PROFILE, SHIPYARD_PROFILE)
 
 
 def transfer_supported(profile: Profile) -> bool:
-    return profile in (TRANSFER_PROFILE, DUEL_PROFILE)
+    return profile == TRANSFER_PROFILE or duel_supported(profile)
 
 
 def probe_supported(profile: Profile) -> bool:
@@ -85,13 +99,15 @@ def profile_supported(profile: Profile) -> bool:
 
 def action_supported(profile: Profile, action: Action) -> bool:
     if action in COMBAT_ACTIONS:
-        return profile == DUEL_PROFILE
+        return duel_supported(profile)
     if action in FLEET_TRANSFER_TYPES:
         return transfer_supported(profile)
     if action is Action.PROBE_VC:
         return probe_supported(profile)
     if action is Action.BUILD_VC:
         return construction_supported(profile)
+    if action in BUILD_ACTIONS:
+        return profile == SHIPYARD_PROFILE
     return profile_supported(profile) and CATALOGUE[action].supported
 
 
@@ -281,10 +297,13 @@ def order_shape(order: Order) -> bool:
         return False
     if not all(_label(s) for s in (order.id, order.player, order.subject)):
         return False
-    if order.action in FLEET_TRANSFER_TYPES or order.action in (Action.BUILD_VC, Action.EMIGRATE, Action.VP_TO_VI):
+    if (order.action in FLEET_TRANSFER_TYPES or order.action in BUILD_ACTIONS
+            or order.action in (Action.EMIGRATE, Action.VP_TO_VI)):
         if not _natural(order.amount) or not order.amount:
             return False
-        return order.target is None if order.action is Action.VP_TO_VI else _label(order.target)
+        if order.action in WORLD_BUILD_TYPES or order.action is Action.VP_TO_VI:
+            return order.target is None
+        return _label(order.target)
     if order.action in (Action.PROBE_VC, Action.MOVE):
         return _label(order.target) and order.amount is None
     # Le profil de combat vérifie la cible flotte lors de ses gardes.
@@ -339,7 +358,7 @@ def _check_snapshot(state):
             raise InvalidTurn("technologie_invalide")
         if player.car < 1 or type(player.score) is not int:
             raise InvalidTurn("joueur_invalide")
-        if state.profile == DUEL_PROFILE:
+        if duel_supported(state.profile):
             if type(player) is not CombatPlayer or not valid_combat_levels(player):
                 raise InvalidTurn("technologie_de_combat_invalide")
         elif isinstance(player, CombatPlayer):
@@ -421,11 +440,14 @@ def _check_orders(state, batch, players, worlds, fleets):
             if fleet is None or fleet.owner != o.player or o.target not in worlds[fleet.world].links:
                 raise InvalidTurn("sondage_flotte_ou_liaison_invalide")
             probes[fleet.id] += 1
-        elif o.action is Action.BUILD_VC:
-            source, fleet = worlds.get(o.subject), fleets.get(o.target)
-            if (source is None or source.owner != o.player or fleet is None
-                    or fleet.owner != o.player or fleet.world != source.id):
+        elif o.action in BUILD_ACTIONS:
+            source = worlds.get(o.subject)
+            if source is None or source.owner != o.player:
                 raise InvalidTurn("construction_source_ou_flotte_invalide")
+            if o.action in FLEET_BUILD_TYPES:
+                fleet = fleets.get(o.target)
+                if fleet is None or fleet.owner != o.player or fleet.world != source.id:
+                    raise InvalidTurn("construction_source_ou_flotte_invalide")
             production[o.subject] += o.amount
         elif o.action == Action.EMIGRATE:
             source = worlds.get(o.subject)
@@ -547,12 +569,20 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # Les constructions de même poids sont des additions commutatives.
     if construction_supported(state.profile):
         for order in orders:
-            if order.action is Action.BUILD_VC:
-                world, fleet = worlds[order.subject], fleets[order.target]
-                worlds[world.id] = replace(world, mp=world.mp - order.amount)
-                fleets[fleet.id] = replace(fleet, vc=fleet.vc + order.amount)
-                outcome(order)
-                events.append(Event("3", "construction_vc", world.id, order.player, fleet.id, order.amount))
+            if order.action not in BUILD_ACTIONS:
+                continue
+            world = worlds[order.subject]
+            world = replace(world, mp=world.mp - order.amount)
+            if order.action in FLEET_BUILD_TYPES:
+                field = FLEET_BUILD_TYPES[order.action]
+                fleet = fleets[order.target]
+                fleets[fleet.id] = replace(fleet, **{field: getattr(fleet, field) + order.amount})
+            else:
+                field = WORLD_BUILD_TYPES[order.action]
+                world = replace(world, **{field: getattr(world, field) + order.amount})
+            worlds[world.id] = world
+            outcome(order)
+            events.append(Event("3", f"construction_{field}", world.id, order.player, order.target, order.amount))
         frame("3")
 
     # Poids 5 : réserver tous les départs puis agréger les apports par joueur.
@@ -607,7 +637,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     frame("11")
 
     # Poids 14 : tirs sur l'état de début de phase avant les déplacements.
-    if state.profile == DUEL_PROFILE:
+    if duel_supported(state.profile):
         selected = tuple(o for o in orders if o.action in COMBAT_ACTIONS)
         try:
             shots = resolve_combat_shots(selected, fleets, players,
