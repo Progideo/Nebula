@@ -285,3 +285,38 @@ Les gardes sur les mouvements et le don d’une flotte porteuse restent en
 place. Les pièces ne sont pas publiées dans le rapport. Aucun formulaire
 ni lancement réel n’est ajouté. Voir [les oracles moteur](../tests/test_treasure_transfer_turn.py)
 et [la recette durable](../tests/test_treasure_transfer_pilot.py).
+
+
+## T09c.11 — Saut direct d’une flotte porteuse
+
+[R02](https://nebula.ludimail.net/regles/Regles_Nebula.pdf) § V.3,
+p. 24, définit les trésors comme des cargaisons sans encombrement.
+Le § V.5, pp. 25–26, exige une flotte non vide et une liaison
+pour sauter. Le § VIII.1, pp. 46–47, place le chargement au poids 12
+et le déplacement, après les tirs, au poids 14.
+
+Le profil terminal optionnel `tresors-trajet-direct/1` hérite de
+`tresors-transferts/1`. Une flotte porteuse à l’ouverture ou
+receveuse au poids 12 peut utiliser l’ordre existant de déplacement
+direct sur une liaison entre deux mondes ordinaires. Seule son orbite
+change à l’exécution du saut. La pièce reste sur la même flotte,
+sans effet sur la capacité, les coques ni le propriétaire. Le saut
+n’est pas un ordre de transfert de trésor ni une nouvelle forme
+historique.
+
+| Cas | Oracle |
+| --- | --- |
+| C reçoit un diamant sur sa flotte FC au poids 12 et saute de N vers P au poids 14. | Le support de la pièce est FC avant et après le saut. Le décompte du tour donne les points à C. |
+| C largue avant de sauter au même tour. | Le trésor reste sur le monde de départ. Le saut n’emmène que les pièces effectivement à bord. |
+| Reprise et tour suivant | Une reprise conserve le dernier porteur et son orbite d’arrivée. Replacer FC en orbite de N dans l’ouverture suivante est refusé. Au tour suivant, un largage à P utilise cette nouvelle orbite initiale. |
+| Mouvement non exécuté ou hors domaine | Le cas non exécuté ne change pas l’orbite autorisée. Les routes multi-sauts et les trous noirs d’une flotte porteuse restent hors tranche. Une flotte vidée n’obtient pas de mouvement grâce à ses trésors. |
+
+Le profil ne rend pas les changements de coques, de propriétaire ou
+les pertes de flottes porteuses calculables au-delà des gardes
+existantes. Aucun changement de projection n’est ajouté : seul
+le déplacement habituel apparaît selon les droits publiés, sans
+inventaire adverse ni confirmation de trésor. Les profils précédents
+gardent leur refus du déplacement d’une flotte porteuse. Voir
+[les tests moteur](../tests/test_treasure_fleet_move_turn.py) et
+[la recette durable](../tests/test_treasure_fleet_move_pilot.py).
+Aucun déploiement ni partie réelle.
