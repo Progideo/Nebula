@@ -14,7 +14,7 @@ from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
     ALL_RESEARCH_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, NamedWorld, Order, Profile, Resolution, RouteOrder,
     action_supported, capture_supported, construction_supported, exclusive_conflicts, industry_supported, order_shape,
-    mixed_protection_fire_supported,
+    mining_workforce_supported, mixed_protection_fire_supported,
     population_supported, probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
     radar_supported, research_supported,
     transfer_supported, world_transfers_supported,
@@ -53,13 +53,24 @@ class IndustryMineDetails(MiningWorldDetails):
 
 
 @dataclass(frozen=True)
+class ActiveIndustryMineDetails(IndustryMineDetails):
+    """Industries actives au prochain tour, seulement pour le propriétaire observé."""
+
+    active: int
+
+    def __post_init__(self):
+        if type(self.active) is not int or not 0 <= self.active <= min(self.industries, self.population, self.mp):
+            raise ValueError("industrie_active_miniere_invalide")
+
+
+@dataclass(frozen=True)
 class WorldIntel:
     id: str
     seen_turn: Optional[int] = None  # None : signalé seulement.
     links: tuple[str, ...] = ()
     coordinates: Optional[tuple[int, int]] = None
     details: Optional[Union[
-        WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails,
+        WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails, ActiveIndustryMineDetails,
     ]] = None
 
 
@@ -520,9 +531,14 @@ def validate(
         low, high = industry_cost_range(_industry_role(w), industries, conversion=False)
         allocated = sum(o.amount for o in claims if o.action is not Action.BUILD_INDUSTRY)
         available = min(w.industries, w.population, w.mp)
+        known_active = mining_workforce_supported(profile) and isinstance(w, ActiveIndustryMineDetails)
+        if known_active:
+            available = min(available, w.active)
         ids = tuple(o.id for o in claims)
         if allocated + low > available:
             diagnostics.append(Diagnostic("erreur", "budget_connu_insuffisant", ids))
+        elif mining_workforce_supported(profile) and w.mining_capacity and not known_active:
+            diagnostics.append(Diagnostic("condition", "activite_miniere_non_publiee", ids))
         elif pop_extension and w.population > w.cap:
             guaranteed = min(w.industries, w.cap, w.mp)
             if guaranteed < available and allocated + high > guaranteed:
@@ -691,8 +707,11 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
         details = (w.owner, w.population, w.cap, w.industries, w.mp, w.mining_capacity, w.vp, w.vi)
         industrial = industry_supported(result.profile) and w.owner == player
         if isinstance(w, MiningWorld):
-            observed = (IndustryMineDetails(*details, w.possession_turns, viewer.role) if industrial
-                        else MiningWorldDetails(*details, w.possession_turns))
+            if industrial and mining_workforce_supported(result.profile):
+                observed = ActiveIndustryMineDetails(*details, w.possession_turns, viewer.role, w.active)
+            else:
+                observed = (IndustryMineDetails(*details, w.possession_turns, viewer.role) if industrial
+                            else MiningWorldDetails(*details, w.possession_turns))
         else:
             observed = IndustryWorldDetails(*details, viewer.role) if industrial else WorldDetails(*details)
         common = w.id, result.turn, tuple(sorted(w.links)), coordinates, observed

@@ -63,6 +63,7 @@ _DIAGNOSTICS = {
     "postures_incompatibles": "Choisissez une seule posture pour cette flotte.",
     "posture_flotte_non_possedee": "Cette flotte ne vous appartient pas d’après le rapport.",
     "budget_connu_insuffisant": "Ressources connues insuffisantes pour les ordres de production de ce monde.",
+    "activite_miniere_non_publiee": "Le nombre d’industries actives de cette mine n’est pas publié. Le budget reste à vérifier.",
     "vp_connus_insuffisants": "Protections connues insuffisantes pour les conversions de ce monde.",
     "possession_et_vp_a_verifier": "Possession et protections à vérifier à la phase 11.",
     "possession_non_etablie": "Le brouillon et les renseignements publiés n’établissent pas la possession de ce monde.",

@@ -53,3 +53,46 @@ L'aperçu ne prédit ni naissance ni extraction, et ne rend pas publique la pré
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_mining_conventions_turn.py -v
 ```
+
+## D13 · Main-d’œuvre locale après émigration
+
+Le profil distinct `mines-population-locale/1` reprend
+`nommage-mondes/1`. D13 est une convention d’interprétation de
+R02 § III.1.6 p. 8 et § VIII.1 p. 47. Le premier passage exclut les
+habitants occupés et le second place l’extraction après l’émigration et la
+croissance. Le profil utilise la population **restée ou arrivée** sur le
+monde, puis les naissances du même tour (D08), et retire les autres tâches
+de production déjà engagées sur le monde. Le départ a déjà été déduit de
+la population au poids 5. Il n’est pas retranché une seconde fois. Un
+arrivant peut travailler sur son monde d’arrivée, y compris chez un autre
+propriétaire. L’émigration conserve son coût d’une UP par personne selon
+R02 § IV.2 p. 14.
+
+| Moment | Décompte |
+| --- | --- |
+| Avant les ordres | Les UP sont limitées par les industries, la population, le stock d’ouverture et, pour une mine ayant déjà fait sa mise au point, son activité enregistrée au tour précédent. Sans valeur précédente, par exemple dans un instantané initial, le minimum ordinaire s’applique. Les MP extraites en fin de tour ne financent pas un ordre du tour qui les a produites. |
+| Extraction | Les travailleurs disponibles sont les habitants locaux après départs, arrivées et croissance, moins les travailleurs occupés à d’autres tâches de production. L’extraction est bornée à la capacité de la mine actualisée, comme auparavant. |
+| Activité suivante | R02 § VIII.1 p. 47 calcule les industries actives à partir des habitants restés libres après extraction. Le profil les borne aussi au stock final de MP et au nombre d’installations. Ce plafond suit le monde jusqu’au prochain instantané. |
+| Capture | D09 ne change pas. La mine ne croît pas et n’extrait pas au tour de sa prise. Le compteur du nouveau propriétaire vaut 1 et le traitement de l’activité des mines fraîchement capturées reste celui de D09. |
+
+Dans l’oracle discriminant, un habitant quitte un monde minier de 5
+habitants pour un autre de 5. Sans naissance ni autre tâche, ils passent
+à 4 et 6 habitants et produisent respectivement **4 et 6 MP**, au lieu de
+5 et 5 sans départ. Le monde source paie l’UP avec son stock d’ouverture de
+4 MP. Son stock final vaut donc 7 MP et celui de la destination passe de
+3 à 9 MP. Les deux mines emploient toute leur population à l’extraction,
+d’où zéro industrie active au tour suivant, malgré leurs MP. Un second
+oracle vérifie un plafond de 3 UP sur une mine dont le minimum physique
+est de 4.
+
+Le rapport publié ne montre ce décompte d’industries actives qu’au
+propriétaire. L’aperçu utilise ce plafond seulement s’il fait partie du
+rapport. Il ne prédit ni naissance, ni extraction ni activité calculée pour
+la prochaine mise au point. Aucun nouvel ordre ni nouvel écran n’est ajouté
+et les anciens profils conservent leurs gardes et leur format respectifs. Les
+contre-oracles et la reprise SQLite portent sur deux tours, y compris la
+limite de production après réouverture et le rejeu sans la base.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_local_mining_workforce_turn.py -v
+```

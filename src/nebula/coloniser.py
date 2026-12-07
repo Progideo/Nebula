@@ -181,10 +181,15 @@ AMBUSH_SUPPRESSION_PROFILE = Profile(slice="annulation-embuscade/1")
 COMBAT_PILOT_PROFILE = Profile(slice="pilote-ordinaire/5")
 MIXED_PROTECTIONS_PROFILE = Profile(slice="tirs-protections-mixtes/1")
 WORLD_NAMING_PROFILE = Profile(slice="nommage-mondes/1")
+MINING_WORKFORCE_PROFILE = Profile(slice="mines-population-locale/1")
+
+
+def mining_workforce_supported(profile: Profile) -> bool:
+    return profile == MINING_WORKFORCE_PROFILE
 
 
 def world_naming_supported(profile: Profile) -> bool:
-    return profile == WORLD_NAMING_PROFILE
+    return profile == WORLD_NAMING_PROFILE or mining_workforce_supported(profile)
 
 
 def mixed_protection_fire_supported(profile: Profile) -> bool:
@@ -718,8 +723,13 @@ def _check_snapshot(state):
                 raise UnsupportedScenario("compteur_mine_hors_tranche")
             if world.owner is None or not world.mining_capacity or not _natural(world.possession_turns):
                 raise InvalidTurn("compteur_mine_invalide")
-            if world.active is not None and world.active != min(world.industries, world.population, world.mp):
-                raise UnsupportedScenario("industrie_active_miniere_initiale_hors_tranche")
+            if world.active is not None:
+                maximum = min(world.industries, world.population, world.mp)
+                if mining_workforce_supported(state.profile):
+                    if not _natural(world.active) or world.active > maximum:
+                        raise InvalidTurn("industrie_active_miniere_invalide")
+                elif world.active != maximum:
+                    raise UnsupportedScenario("industrie_active_miniere_initiale_hors_tranche")
         if (not isinstance(world.coordinates, tuple) or len(world.coordinates) != 2
                 or not all(_natural(v) for v in world.coordinates)):
             raise InvalidTurn("coordonnees_invalides")
@@ -886,6 +896,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
         w = worlds[subject]
         blocked = blockades.budgets.get(subject) if blockades is not None else None
         budget = blocked.available if blocked is not None else min(w.industries, w.population, w.mp)
+        if mining_workforce_supported(state.profile) and isinstance(w, MiningWorld) and w.active is not None:
+            # Le décompte de la mise au point précédente limite le budget d'ouverture.
+            budget = min(budget, w.active)
         if required > budget:
             reason = ("budget_d_emigration_insuffisant" if state.profile == Profile()
                       else "budget_de_production_insuffisant")
@@ -1127,6 +1140,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     suppressed_ambushes = {}
     blockades = None
     mine_conventions = mining_conventions_supported(state.profile)
+    local_mining_workforce = mining_workforce_supported(state.profile)
 
     def frame(label):
         if blockades is not None and label != "mise_au_point":
@@ -1443,7 +1457,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # D08 : pour une possession continue, les naissances précèdent l'extraction.
         workforce = population if mine_conventions else w.population
         if isinstance(w, MiningWorld) and not (mine_conventions and w.id in captured):
-            migrants = expenses[w.id] + sum(incoming.get(w.id, {}).values())
+            if not local_mining_workforce:
+                migrants = expenses[w.id] + sum(incoming.get(w.id, {}).values())
             mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, max(0, workforce - workers))
             if mine.capacity > w.mining_capacity:
                 events.append(Event("mise_au_point", "augmentation_capacite_miniere", w.id, w.owner,
@@ -1451,15 +1466,19 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if population > w.population:
             events.append(Event("mise_au_point", "croissance", w.id, amount=population - w.population))
         if mine is not None:
-            # Ni le travail des migrants ni le cumul des tâches ne sont tranchés.
-            if min(mine.capacity, max(0, workforce - workers - migrants)) != mine.extracted:
-                raise UnsupportedScenario("emigration_et_mine_hors_tranche")
-            if not mine_conventions and min(mine.capacity, max(0, population - workers)) != mine.extracted:
-                raise UnsupportedScenario("croissance_et_main_d_oeuvre_miniere_hors_tranche")
             mp = w.mp + mine.extracted
-            active = min(w.industries, mp, population)
-            if active != min(w.industries, mp, max(0, population - workers - migrants - mine.extracted)):
-                raise UnsupportedScenario("industrie_et_main_d_oeuvre_miniere_hors_tranche")
+            if local_mining_workforce:
+                # D13 : le poids 5 a déjà retiré les départs et crédité les arrivées.
+                # Les autres tâches et l'extraction laissent la main-d'œuvre active du tour suivant.
+                active = min(w.industries, mp, max(0, population - workers - mine.extracted))
+            else:
+                if min(mine.capacity, max(0, workforce - workers - migrants)) != mine.extracted:
+                    raise UnsupportedScenario("emigration_et_mine_hors_tranche")
+                if not mine_conventions and min(mine.capacity, max(0, population - workers)) != mine.extracted:
+                    raise UnsupportedScenario("croissance_et_main_d_oeuvre_miniere_hors_tranche")
+                active = min(w.industries, mp, population)
+                if active != min(w.industries, mp, max(0, population - workers - migrants - mine.extracted)):
+                    raise UnsupportedScenario("industrie_et_main_d_oeuvre_miniere_hors_tranche")
             if mine.extracted:
                 events.append(Event("mise_au_point", "extraction_mp", w.id, w.owner, amount=mine.extracted))
             worlds[w.id] = replace(w, population=population, active=active, mp=mp,
