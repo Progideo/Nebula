@@ -24,6 +24,7 @@ from .knowledge import (
 _ACTIONS = {
     Action.EMIGRATE: "Émigrer",
     Action.NAME_WORLD: "Nommer le monde",
+    Action.PLUNDER_WORLD: "Piller le monde",
     Action.MOVE: "Déplacer la flotte",
     Action.PROBE_VC: "Sonder un monde",
     Action.PROBE_VI: "Sonder un monde avec un VI",
@@ -113,9 +114,15 @@ _DIAGNOSTICS = {
     "place_a_verifier_au_poids_5": "Le nombre de places à l’arrivée ne peut être confirmé avant la phase 5.",
     "surpopulation_a_l_arrivee": "Les arrivées dépasseraient le plafond augmenté de dix habitants.",
     "surpopulation_et_mine_hors_tranche": "Ce profil ne prend pas en charge la surpopulation sur un monde minier.",
+    "monde_a_piller_indisponible": "Ce monde ne peut pas être choisi d’après le rapport.",
+    "pillages_multiples_meme_monde": "Ne préparez qu’un ordre de pillage par monde.",
+    "pillage_monde_en_recuperation": "Le dernier rapport indique que ce monde ne sera pas rétabli à la phase 16.",
+    "score_empereur_mine_pillee_hors_tranche": "Le score d’une mine pillée par l’Empereur n’est pas géré dans ce profil.",
+    "palier_mine_pillee_hors_tranche": "Le palier de capacité de cette mine pendant le pillage n’est pas géré dans ce profil.",
 }
 _CONDITIONS = {
-    "possession_au_poids_16": "Le nom ne s’applique que si ce monde vous appartient à la phase 16.",
+    "possession_au_poids_16": "L’ordre ne s’applique que si ce monde vous appartient à la phase 16.",
+    "recuperation_apres_pillage_a_verifier": "Le monde doit aussi avoir récupéré d’un pillage précédent à la phase 16.",
     "preconditions_au_poids_5": "Préconditions de l’émigration à vérifier à la phase 5.",
     "aucune_capture_garantie": "Aucune capture garantie.",
     "posture_au_poids_1": "La posture sera appliquée à la phase 1.",
@@ -172,6 +179,8 @@ def _label(view: Knowledge, order: Order) -> str:
         return f"Nommer {order.subject} « {order.name} »"
     if order.action is Action.EMIGRATE:
         return f"Émigrer de {order.subject} vers {order.target}"
+    if order.action is Action.PLUNDER_WORLD:
+        return f"Piller {order.subject}"
     if order.action is Action.MOVE:
         return f"Déplacer {order.subject} de {world_of(view, order)} vers {order.target}"
     if isinstance(order, RouteOrder):
@@ -237,6 +246,9 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         fields.append(f'<label>Nom du monde <input name="nom" type="text" value="{escape(name)}" required></label>')
         fields.append("<small>Phase 16 · Il faut être propriétaire du monde après la capture. "
                       "L’identifiant de carte ne change pas.</small>")
+    if choice.action is Action.PLUNDER_WORLD:
+        fields.append("<small>Phase 16 · Le monde doit vous appartenir après la capture et avoir récupéré d’un pillage précédent. "
+                      "Un pillage réussi coûte 40 points dans ce profil et bloque l’extraction pendant quatre tours.</small>")
     if choice.targets:
         holes = ({world.id for world in view.worlds if isinstance(world, BlackHoleIntel)} & set(choice.targets)
                  if choice.action is Action.MOVE and black_hole_traversal_supported(profile) else set())

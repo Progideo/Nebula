@@ -10,13 +10,13 @@ from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
     Action, CombatPlayer, CombatResearchPlayer, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
     BlackHoleOutcome, Order, Outcome,
-    PhaseFrame, Player, Profile,
+    PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder, order_shape,
 )
 from .knowledge import DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnOutcome, OwnPosturedFleet, OwnScore, TotalFleet
 from .knowledge import (
     ActiveIndustryMineDetails, BlackHoleIntel, IndustryMineDetails, IndustryWorldDetails, MiningWorldDetails,
-    NamedWorldIntel, WorldDetails, WorldIntel,
+    NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
 from .publication import GamePublication, PublishedReport, _ResolvedTurn
 from .turns import AcceptedSubmission, Authorization, BatchRef, GameTurns, Mode, Receipt, Role
@@ -99,10 +99,11 @@ class _Checkpoint:
 # sous-ensemble fermé (pas celles du fichier) définissent les types JSON.
 _RECORDS = frozenset((
     _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer,
-    ObservationResearchPlayer, World, MiningWorld, NamedWorld, Fleet,
+    ObservationResearchPlayer, World, MiningWorld, NamedWorld, PlunderedWorld, PlunderedMiningWorld, PlunderedNamedWorld, Fleet,
     AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, WorldNameOrder, DrawPlan, PlannedDraw, SeedPlan,
     Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, Event, Draw, Score, PublishedReport, Knowledge,
-    WorldIntel, BlackHoleIntel, NamedWorldIntel, WorldDetails, MiningWorldDetails, IndustryWorldDetails,
+    WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
+    WorldDetails, MiningWorldDetails, IndustryWorldDetails,
     IndustryMineDetails, ActiveIndustryMineDetails,
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnScore,
 ))

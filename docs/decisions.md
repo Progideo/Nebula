@@ -186,6 +186,18 @@ vaisseaux en guerre et la propriété du monde. La
 exemples. D15 précise les résultats de l’enveloppe et sa posture sans
 modifier la capture du monde. Voir [les oracles D15](enveloppes-vides.md).
 
+## NBL-D16 — Arrondi du pillage ordinaire (acceptée le 7 décembre 2026)
+
+Arrondir au plus proche le tiers de la population ordinaire qui disparaît
+au poids 16. Avant un pillage, 31 habitants donnent une perte de 10 et
+32 une perte de 11. Dans les deux cas il en reste 21. Le calcul est exact
+en entiers et sans tirage. Il laisse au moins un habitant, comme dans R02.
+
+R02 § VI.2.1, p. 27–28, prescrit le tiers et le plancher d'un habitant.
+Son exemple porte sur un effectif divisible par trois. Cette convention
+ne fixe aucun prorata entre convertis et non-convertis. Voir [le profil
+et les cas exécutables](phases-du-monde.md#pillage-ordinaire-raccordé-au-poids-16).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

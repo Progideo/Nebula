@@ -1,6 +1,6 @@
 # T08 · Piller, nommer et régler le tour d’un cadeau
 
-Le lot initial fournit des primitives de résolution officielles sans ordre jouable. À cette étape, aucun profil, checkpoint, rapport ou aperçu n’était modifié. Le raccordement ultérieur du seul nommage est décrit dans la dernière section.
+Le lot initial fournit des primitives de résolution officielles sans ordre jouable. À cette étape, aucun profil, checkpoint, rapport ou aperçu n’était modifié. Les raccordements du nommage et du pillage ordinaire sont décrits ci-dessous.
 
 La référence est le [PDF R02 du 14 septembre 2002](https://nebula.ludimail.net/regles/Regles_Nebula.pdf), avec les décisions A5–A6 et l’oracle T08 de la [référence du jeu](reference-jeu-2002.md).
 
@@ -86,4 +86,80 @@ reprise, l’isolation des comptes et le rendu comme texte.
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_world_naming_web.py -v
+```
+
+## Pillage ordinaire raccordé au poids 16
+
+Le profil `pillage-ordinaire/1` prolonge `marchand-transformation-vt-mondes/1`
+et ajoute l'ordre structuré `piller_monde`, code historique `M_m P`, avec
+l'identifiant du monde comme seul argument. Les autres profils et les
+pilotes existants n'activent pas cet ordre.
+
+Après la capture et avant la mise au point, le propriétaire courant peut
+piller un monde ordinaire si son délai d'ouverture est de 0 ou 1. Aucun
+vaisseau présent n'est exigé. Ainsi l'ordre de l'ancien propriétaire peut
+échouer et celui du nouveau réussir au même poids. Nommage et pillage ne
+changent pas le propriétaire et n'influent pas sur l'autorisation de l'autre
+ordre. Deux lignes du même joueur pour le même monde sont rejetées, sans
+trancher un conflit futur entre deux pilleurs individuellement autorisés.
+
+Le pillage enlève un tiers arrondi au plus proche (D16), conserve au moins
+un habitant, laisse le stock de MP et les industries intacts, et attribue
+un motif de score de −40 pour chacune des classes non pirates du profil.
+La croissance est suspendue uniquement ce tour-là. Les industries restent
+utilisables selon les conditions générales et les effectifs restants.
+
+Le nombre de pillages est attaché au monde. Son délai est de 4 dans le
+rapport du tour du pillage, puis 3, 2, 1 et 0 si le monde n'est pas repillé.
+Le tour qui s'ouvre avec 1 permet de repiller. Sans nouveau pillage,
+l'extraction reprend ce même tour si aucune autre condition ne l'empêche.
+Capacité et production ne sont pas confondues : le PDF p. 23 montre
+toujours la capacité nominale `(+1)` dans un rapport de pillage, tout en
+appelant nulle la capacité durant le blocage. Le texte ne tranche pas le
+calcul des points de capacité de l'Empereur (p. 27) ni le franchissement
+d'un palier minier de sept tours (p. 8) pendant l'interruption. La tranche
+refuse ces deux cas sans publier de résultat partiel et ne commence pas
+un pillage si l'un des quatre tours bloqués atteint déjà un palier. Par
+exemple une mine ayant deux tours de possession en ouverture est admissible,
+mais avec trois à six tours elle atteindrait le prochain palier. Hors de ces cas,
+le délai bloque l'extraction sans effacer la capacité inscrite. Il est
+conservé lors d'un changement de propriétaire, distinct du compteur D09.
+Une capture par un Empereur pendant la récupération peut donc nécessiter
+un arbitrage du score même sans nouvel ordre de pillage.
+
+Le rapport publié restitue les compteurs comme observation datée, et
+seulement pour les mondes dont les détails sont observables. Un monde
+simplement signalé ne révèle rien. Un souvenir n'est pas actualisé hors
+observation. L'adversaire ne reçoit ni le détail de l'ordre ni son motif
+de score, même s'il voit le monde. L'aperçu vérifie le sujet connu et
+indique les conditions sans calculer ni pertes, ni réussite, ni score.
+Un délai supérieur à 1 au dernier rapport interdit la saisie. Si les données
+actuelles montrent une mine et que le joueur connaît sa propre classe
+d'Empereur, le score est hors tranche quelle que soit la propriété actuelle
+de la cible. Le palier minier se vérifie uniquement d'après une mine propre
+au dernier rapport. Aucune conclusion n'est tirée d'une ancienne observation
+du monde ou de la classe cachée d'un adversaire. Le [formulaire du brouillon et la fiche latérale](formulaire-pillage.md)
+utilisent uniquement les informations publiées.
+
+**Sources et oracles.** R02 § III.1.6 p. 8 (capacité acquise), § V.2 p. 23
+(ordre, récupération et −40), § VI.2.1 p. 27–28 (population et exception
+pirate), § VIII.1 p. 47 (poids 16) et annexe p. 52 (notation `Pi`).
+[H99](https://nebula.ludimail.net/regles/new_regles.html) confirme que les
+MP ne disparaissent plus et que les mines sont bloquées quatre tours.
+[H99 « Pillage – Cadeau »](https://nebula.ludimail.net/regles/pillage-cadeau.htm)
+confirme la non-exclusivité, sans activer les cadeaux. Avec 31 habitants,
+7 MP et une capacité de 3 au deuxième tour de possession, le premier
+pillage laisse 21 habitants et 7 MP. Après les trois ouvertures suivantes,
+le rapport affiche `Pi=1/1`. Au septième tour de possession, sans
+repillage et avec une main-d'œuvre suffisante, la capacité passe à 4 et
+le stock à 11 MP. Une mine repillable en dehors du palier peut, elle,
+être repillée lorsque l'ouverture affiche `Pi=1/1`.
+
+Les tests couvrent l'arrondi, la capture, les doubles ordres, l'aperçu,
+la reprise SQLite et le rejeu sans la base. La classe Pirate, le piratage
+de flottes, `PI/NPI`, la conversion et les robots, les cadeaux et la
+parité des anciennes notations à l'écran restent hors tranche.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_world_plunder_turn.py -v
 ```
