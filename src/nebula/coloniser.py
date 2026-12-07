@@ -165,10 +165,15 @@ FLEE_PROFILE = Profile(slice="fuite-directe/1")
 BLOCKADE_PROFILE = Profile(slice="blocage-industriel/1")
 EXTENDED_PILOT_PROFILE = Profile(slice="pilote-ordinaire/3")
 PROTECTION_FIRE_PROFILE = Profile(slice="tirs-protections/1")
+PROBE_SURPLUS_PROFILE = Profile(slice="sondage-cargaison/2")
+
+
+def probe_surplus_supported(profile: Profile) -> bool:
+    return profile == PROBE_SURPLUS_PROFILE
 
 
 def protection_fire_supported(profile: Profile) -> bool:
-    return profile == PROTECTION_FIRE_PROFILE
+    return profile == PROTECTION_FIRE_PROFILE or probe_surplus_supported(profile)
 
 
 def blockade_supported(profile: Profile) -> bool:
@@ -800,7 +805,8 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
         fleet = fleets[ident]
         if required > fleet.vc:
             raise InvalidTurn("vc_de_sondage_insuffisants")
-        if not probe_cargo_supported(fleet.vc, fleet.vt, fleet.cargo_mp, required):
+        if (not probe_surplus_supported(state.profile)
+                and not probe_cargo_supported(fleet.vc, fleet.vt, fleet.cargo_mp, required)):
             raise UnsupportedScenario("cargaison_sondage_hors_tranche")
     for subject, required in production.items():
         w = worlds[subject]
@@ -1070,12 +1076,23 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
 
     # Poids 2 : le VC est consommé avant les constructions, sans mouvement.
     if probe_supported(state.profile):
+        losses = Counter()
+        trim = probe_surplus_supported(state.profile)
         for order in orders:
             if order.action is Action.PROBE_VC:
                 fleet = fleets[order.subject]
-                fleets[fleet.id] = replace(fleet, vc=fleet.vc - 1)
+                vc = fleet.vc - 1
+                cargo = fleet.cargo_mp
+                if trim:
+                    # D10 : utiliser le CAR du poids 2, avant toute recherche.
+                    cargo = min(cargo, vc + fleet.vt * players[order.player].car)
+                    losses[fleet.id] += fleet.cargo_mp - cargo
+                fleets[fleet.id] = replace(fleet, vc=vc, cargo_mp=cargo)
                 outcome(order)
                 events.append(Event("2", "sondage_vc", fleet.id, order.player, order.target, 1))
+        for fleet_id, amount in sorted(losses.items()):
+            if amount:
+                events.append(Event("2", "perte_mp_sondage", fleet_id, fleets[fleet_id].owner, amount=amount))
         frame("2")
 
     # Poids 3 : le budget commun a déjà été contrôlé sur l'état de départ.

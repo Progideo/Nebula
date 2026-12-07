@@ -78,3 +78,20 @@ PYTHONPATH=src python3 -m unittest discover -s tests -q
 ```
 
 Aucune partie réelle, création d’écran ou téléportation.
+
+## D10 — Cargaison après sacrifice du VC
+
+Le profil `sondage-cargaison/2` applique [NBL-D10](decisions.md).
+Au poids 2, la capacité est celle des VC restants et des VT avec le
+CAR en vigueur à cet instant. Seul le dépassement est perdu. La
+construction et la recherche du poids 3 ne recréent pas la cargaison.
+Les anciens profils conservent leur borne conservatrice.
+
+Dans [les oracles D10](../tests/test_probe_surplus_turn.py), 2 VC, 1 VT
+à CAR 2 et 4 MP deviennent 1 VC, 1 VT et 3 MP après un sondage. Avec
+deux sondages il reste 2 MP, même après amélioration de CAR et ajout
+d'un VC au poids 3. Une cargaison qui tient encore n'est pas touchée.
+La validation ne révèle pas CAR et présente le risque comme conditionnel
+si le minimum connu ne suffit pas. L'événement de perte est interne,
+et le rapport de l'autre joueur reste inchangé. Aucun nouveau
+formulaire ni règle de passage par un trou noir n'est ajouté.
