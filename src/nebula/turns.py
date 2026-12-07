@@ -11,6 +11,7 @@ from typing import Callable, Mapping, Optional
 from .coloniser import DrawSource, FrozenOrders, Order, Profile, Snapshot
 from .knowledge import Knowledge, Review, validate
 from .publication import GamePublication, PlayerAccessDenied, PublicationError, PublishedReport
+from .refereeing import RefereeTurn, project_referee_turn
 
 
 class TurnFlowError(PublicationError):
@@ -174,6 +175,12 @@ class GameTurns:
         if mode is Mode.AUTOMATED_ONR and not administrators:
             raise TurnFlowError("administrateur_habilite_requis")
         self._members = dict(members)
+        validation_accounts = (
+            (referee,) if mode is Mode.REFEREED else
+            administrators if mode is Mode.AUTOMATED_ONR else ()
+        )
+        if self._members.keys() & set(validation_accounts):
+            raise TurnFlowError("compte_joueur_et_role_d_arbitrage_incompatibles")
         self._publication = GamePublication(self._members, initial_reports)
         self._players = tuple(sorted(self._members.values()))
         self._mode, self._clock = mode, clock
@@ -199,7 +206,7 @@ class GameTurns:
         return now
 
     def _may_authorize(self, actor: str, role: Optional[Role]) -> bool:
-        return (
+        return actor not in self._members and (
             (role is Role.ADMINISTRATOR and actor in self._administrators)
             or (role is Role.REFEREE and actor == self._referee)
         )
@@ -260,6 +267,27 @@ class GameTurns:
             return PlayerTurn(number, turn.deadline, view, turn.initial.profile,
                               None if submission is None else submission.receipt,
                               turn.batch is not None, turn.cutoff_observed_at is not None)
+
+    def referee_turn(self, actor: str, number: Optional[int] = None) -> RefereeTurn:
+        """Suivi privé destiné à l'arbitre ou à l'administrateur de garde ONR."""
+        with self._lock:
+            if not _label(actor):
+                raise AuthorizationDenied()
+            if self._mode is Mode.REFEREED and self._may_authorize(actor, Role.REFEREE):
+                role = Role.REFEREE
+            elif self._mode is Mode.AUTOMATED_ONR and self._may_authorize(actor, Role.ADMINISTRATOR):
+                role = Role.ADMINISTRATOR
+            else:
+                raise AuthorizationDenied()
+            if number is None and self._turns:
+                number = max(self._turns)
+            turn = self._turns.get(number) if type(number) is int else None
+            if turn is None or (role is Role.ADMINISTRATOR and
+                                (turn.batch is None or turn.batch.required_role is not role)):
+                raise AuthorizationDenied()
+            resolved, published = self._publication._progress(number)
+            return project_referee_turn(turn, self._players, self._mode, role,
+                                        resolved=resolved, published=published)
 
     def receipt(self, account: str, number: int) -> Optional[Receipt]:
         with self._lock:

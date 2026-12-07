@@ -4,16 +4,19 @@ from base64 import b64encode
 from datetime import datetime, timezone
 from hashlib import sha256
 from re import fullmatch
+from secrets import token_bytes
 from typing import Callable, Optional, Protocol, cast
 from urllib.parse import parse_qs, quote_from_bytes
 
 from ._deposit_web import DepositSource, deposit_page, deposit_url, read_context
 from ._draft_web import draft_page
+from ._referee_web import RefereeSource, referee_page
 from ._report_html import STYLE, render_page, shell
 from .coloniser import Profile
 from .drafts import DraftRevisionConflict, DraftStore, DraftUnavailable
 from .knowledge import Knowledge
 from .publication import PlayerAccessDenied, PublishedReport
+from .turns import AuthorizationDenied
 
 
 class ReportSource(Protocol):
@@ -88,7 +91,7 @@ def _has_previous(source: ReportSource, account: str, turn: int) -> bool:
 
 def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
                drafts: Optional[DraftStore] = None, enable_submissions: bool = False,
-               clock: Optional[Callable[[], datetime]] = None):
+               clock: Optional[Callable[[], datetime]] = None, enable_refereeing: bool = False):
     """Attend REMOTE_USER du transport de confiance, sans authentifier en HTTP."""
 
     store = DraftStore() if drafts is None else drafts
@@ -96,6 +99,11 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
                                       for method in ("player_turn", "submit", "receipt")):
         raise TypeError("service_de_depot_requis")
     deposits = cast(DepositSource, source) if enable_submissions else None
+    if enable_refereeing and not all(callable(getattr(source, method, None))
+                                      for method in ("referee_turn", "authorize")):
+        raise TypeError("service_d_arbitrage_requis")
+    refereeing = cast(RefereeSource, source) if enable_refereeing else None
+    referee_secret = token_bytes(32) if enable_refereeing else b""
 
     # Pour afficher l'échéance, jamais pour décider de la recevabilité du POST.
     display_clock = (lambda: datetime.now(timezone.utc)) if clock is None else clock
@@ -105,7 +113,8 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
         path = environ.get("PATH_INFO")
         is_draft = path == "/ordres" and (profile is not None or deposits is not None)
         is_deposit = path == "/depot" and deposits is not None
-        forms = is_draft or is_deposit
+        is_referee = path == "/arbitrage" and refereeing is not None
+        forms = is_draft or is_deposit or is_referee
         methods = {"GET", "HEAD", "POST"} if forms else {"GET", "HEAD"}
         if method not in methods:
             return _response(start_response, "405 Method Not Allowed", _METHOD,
@@ -118,6 +127,14 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
         prefix = quote_from_bytes(environ.get("SCRIPT_NAME", "").encode("latin-1").strip(b"/"),
                                   safe="/")
         base = f"/{prefix}" if prefix else ""
+        if is_referee:
+            try:
+                status, page, location = referee_page(environ, refereeing, account, f"{base}/arbitrage",
+                                                      referee_secret, display_clock)
+            except (AuthorizationDenied, PlayerAccessDenied, ValueError):
+                return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
+            return _response(start_response, status, page, method=method, forms=True, location=location)
+
         orders_route = f"{base}/ordres"
         deposit_route = f"{base}/depot"
         if is_deposit:
