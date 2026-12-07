@@ -1,9 +1,9 @@
 # Lot 9 — Maquettes Nebula
 
-**Proposition à valider.** Ces planches statiques utilisent des exemples fictifs.
+**Maquettes validées le 7 décembre 2026.** Ces planches statiques utilisent des exemples fictifs.
 Elles décrivent des parcours et leurs états, sans créer d'interface applicative
-ni déclencher d'action. Les écrans ne seront développés qu'après validation
-explicite des maquettes. **Nebula** est le seul nom du jeu affiché sur les écrans.
+ni déclencher d'action. La validation ouvre le développement des écrans,
+pas le lancement d'une partie ni un déploiement. **Nebula** est le seul nom du jeu affiché sur les écrans.
 
 ## Parcours joueur
 
@@ -77,13 +77,13 @@ deuxième accord dans le mode arbitré.
 | Diplomatie joueur | Conversations autorisées à partir de rencontres officielles publiées | Ni annuaire des joueurs inconnus, ni identité civile, ni explication qui identifie un membre bloquant. Un ancien message ne rafraîchit pas un renseignement. |
 | Suivi arbitre | Présence du dépôt, révision retenue, ONR, lot et journal d'arbitrage privés | Pas d'édition du lot et pas de lecture des conversations privées. Les éventuels avis ne rouvrent ni la résolution ni la publication. |
 
-## Périmètre soumis à validation
+## Critères à respecter au développement
 
 - Conserver le rapport et la carte synchronisés avec la fiche d'objet et le contexte de saisie, sans promettre l'import ou l'export historique.
 - Vérifier que plusieurs ordres d’un même monde partagent une section, qu’un trajet n’apparaît qu’une fois et qu’un ordre sans monde reste accessible. La carte reste lisible sans libellé extérieur aux cases ni renvoi vers une annotation. La fiche latérale change avec la sélection, sans révéler de donnée cachée.
 - Garder la frontière entre aperçu, dépôt, résultat officiel et publication.
 - Afficher Nebula sur les cinq planches. Dans le suivi arbitre, montrer l’attente d’accord dans Résolution, sans étape Autorisation distincte. La résolution ne commence qu’après l’accord requis sur le lot gelé.
-- Valider la présentation des parcours joueur et arbitre. Les exemples ne prouvent pas les droits côté serveur. Le lot de développement les testera séparément.
+- Les parcours joueur et arbitre sont validés. Les exemples ne prouvent pas les droits côté serveur. Le lot de développement les testera séparément.
 
 ## Sources
 
