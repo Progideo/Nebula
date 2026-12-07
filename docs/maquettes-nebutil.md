@@ -1,9 +1,9 @@
-# Lot 9 — Maquettes Nebutil web
+# Lot 9 — Maquettes Nebula
 
 **Proposition à valider.** Ces planches statiques utilisent des exemples fictifs.
 Elles décrivent des parcours et leurs états, sans créer d'interface applicative
 ni déclencher d'action. Les écrans ne seront développés qu'après validation
-explicite des maquettes.
+explicite des maquettes. **Nebula** est le seul nom du jeu affiché sur les écrans.
 
 ## Parcours joueur
 
@@ -34,16 +34,21 @@ révision acceptée reste visible même si la tentative suivante est refusée.
 
 L'arbitre désigné ouvre le suivi du tour 05. L'échéance est affichée dans le
 fuseau de la partie fictive (UTC). Après l'échéance, il voit le lot
-gelé en lecture seule, dont le dépôt vide de Boréal et l'ONR de Cygnus. Son
-autorisation vise **ce lot exact**, pas un tour générique. Si la résolution
-aboutit mais que la publication échoue, les joueurs continuent de voir le
-rapport 04. La reprise technique réutilise le résultat déjà enregistré sans
-nouvelle approbation. Les avis éventuels restent une étape distincte, non
-implémentée. En automatique avec l'option ONR et une absence, seul un
-administrateur habilité donne l'accord. Ce n'est pas un deuxième accord dans
-le mode arbitré.
+gelé en lecture seule, dont le dépôt vide de Boréal et l'ONR de Cygnus. Le suivi
+présente quatre étapes **Dépôts → Gel → Résolution → Publication**. Dans
+**Résolution**, « En attente de l’accord de l’arbitre » indique que le calcul
+n'a pas commencé. L'arbitre peut autoriser la résolution de **ce lot exact**
+ou la laisser en attente. Sans accord, le lot reste gelé et aucun calcul
+ne démarre. L'accord est horodaté et conservé dans le journal privé.
 
-5. [Suivi du tour](maquettes-nebutil/05-suivi-arbitre.svg) — échéance, gel, accord et confirmation horodatée, résolution privée, publication et reprise.
+Si la résolution aboutit mais que la publication échoue, les joueurs
+continuent de voir le rapport 04. La reprise technique réutilise le résultat
+déjà enregistré sans nouvelle approbation. Les avis éventuels restent une
+étape distincte, non implémentée. En automatique avec l'option ONR et une
+absence, seul un administrateur habilité donne l'accord. Ce n'est pas un
+deuxième accord dans le mode arbitré.
+
+5. [Suivi du tour](maquettes-nebutil/05-suivi-arbitre.svg) — échéance, gel, accord et confirmation horodatée dans l’étape Résolution, calcul privé, publication et reprise.
 
    ![Suivi privé avec état du tour, ONR, lot gelé et accord de l'arbitre désigné](maquettes-nebutil/05-suivi-arbitre.svg)
 
@@ -61,10 +66,11 @@ le mode arbitré.
 
 - Conserver le rapport et la carte synchronisés avec la fiche d'objet et le contexte de saisie, sans promettre l'import ou l'export historique.
 - Garder la frontière entre aperçu, dépôt, résultat officiel et publication.
-- Valider la présentation séparée des parcours, de la diplomatie et de l'autorisation de lot. Les exemples ne prouvent pas les droits côté serveur. Le lot de développement les testera séparément.
+- Afficher Nebula sur les cinq planches. Dans le suivi arbitre, montrer l’attente d’accord dans Résolution, sans étape Autorisation distincte. La résolution ne commence qu’après l’accord requis sur le lot gelé.
+- Valider la présentation des parcours joueur et arbitre. Les exemples ne prouvent pas les droits côté serveur. Le lot de développement les testera séparément.
 
 ## Sources
 
 - [Référence 2002 approuvée, §§ 5–6](reference-jeu-2002.md#5-visibilité-et-parcours-joueur) et [décisions NBL-D02 et D04](decisions.md).
 - [Conception approuvée du lot 3](https://chatgpt.com/library?file_id=libfile_fde3_f-989f77370090819197a7b2490647cbca_72ea1bff1f588191993ad969985db4cb&account_id=personal), [scénario pilote approuvé du lot 4](https://chatgpt.com/library?file_id=libfile_fde3_f-635ee339e8a881919e92eb0513094d9c_72ea1bff1f588191993ad969985db4cb&account_id=personal) et cas V06, V07, V09.
-- [Clôture et ONR](cloture-onr.md), [reprise durable](reprise-durable.md), procédures [Nebutil web](../.agents/skills/nebula-nebutil-web/SKILL.md), [visibilité](../.agents/skills/nebula-visibilite/SKILL.md) et [exploitation](../.agents/skills/nebula-exploitation/SKILL.md).
+- [Clôture et ONR](cloture-onr.md), [reprise durable](reprise-durable.md), procédures [conception des écrans](../.agents/skills/nebula-nebutil-web/SKILL.md), [visibilité](../.agents/skills/nebula-visibilite/SKILL.md) et [exploitation](../.agents/skills/nebula-exploitation/SKILL.md).

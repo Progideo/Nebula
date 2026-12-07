@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="870" viewBox="0 0 1440 870" role="img"><title>Dépôt · garder le reçu de référence</title><desc>Une tentative refusée ou un brouillon modifié n’efface jamais le dernier dépôt accepté à temps.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="870" viewBox="0 0 1440 870" role="img"><title>Nebula · Dépôt · garder le reçu de référence</title><desc>Une tentative refusée ou un brouillon modifié n’efface jamais le dernier dépôt accepté à temps.</desc>
 <defs><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#21364b" stroke-width="0.7" opacity="0.62"/></pattern></defs>
 <rect x="0" y="0" width="1440" height="870" rx="0" fill="#07111d" stroke="none" stroke-width="1"/>
 <rect x="26" y="20" width="1388" height="64" rx="12" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
 <circle cx="53" cy="52" r="9" fill="#07111d" stroke="#73eee5" stroke-width="2"/>
 <circle cx="53" cy="52" r="3" fill="#73eee5" stroke="none" stroke-width="1"/>
-<text x="72" y="60" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="2">NEBUTIL</text>
-<text x="190" y="58" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.5">NÉBULA  /  PILOTE PRIVÉ</text>
+<text x="72" y="60" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="2">Nebula</text>
+<text x="190" y="58" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.5">PILOTE PRIVÉ</text>
 <rect x="1190" y="38" width="200" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
 <text x="1290.0" y="56" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">JOUEUR  ·  ASTER</text>
 <text x="511.5" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Rapport</text>
@@ -19,7 +19,7 @@
 <rect x="1110" y="132" width="295" height="27" rx="7" fill="#3b2c25" stroke="none" stroke-width="1"/>
 <text x="1257.5" y="150" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#ffcf83" letter-spacing="0">TOUR 05  ·  14 AVR. 20:00 UTC</text>
 <line x1="34" y1="833" x2="1406" y2="833" stroke="#263b50" stroke-width="1"/>
-<text x="34" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">NÉBULA · NEBUTIL WEB</text>
+<text x="34" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">Nebula</text>
 <text x="1406" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="end" fill="#7e99b0" letter-spacing="1.2">MAQUETTE DE VALIDATION · DONNÉES FICTIVES</text>
 <rect x="34" y="211" width="733" height="458" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
 <text x="54" y="245" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Dernier dépôt accepté</text>

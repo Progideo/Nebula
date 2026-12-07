@@ -9,8 +9,9 @@
 | 7 | [Clôture des dépôts et ONR](cloture-onr.md), T12/T14 (volet en mémoire), fusion `4c99e43` | Le gel et les autorisations sont distincts du moteur. |
 | 8 | [Stockage SQLite et reprise](reprise-durable.md), dépôt, gel, autorisation, résultat privé et publication reprenables, fusion `00885f9` | Une partie par fichier local. Pas de planificateur, notification ou archivage jouable. |
 
-**Lot 9 — [Maquettes Nebutil web](maquettes-nebutil.md).** Cinq planches de
-conception soumises à validation, sans développement d’écran.
+**Lot 9 — [Maquettes Nebula](maquettes-nebutil.md).** Cinq planches de
+conception soumises à validation, sans développement d’écran. Le suivi arbitre
+présente l’accord préalable dans Résolution, sans modifier le contrat d’exploitation.
 
 **Prochaine étape.** Attendre la validation explicite des maquettes joueur
 et arbitre avant de développer les écrans. Aucun déploiement, envoi ni
