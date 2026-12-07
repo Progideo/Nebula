@@ -14,7 +14,7 @@ from threading import Thread
 from urllib.parse import unquote, urlsplit
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
-from nebula.coloniser import COMPLETION_PROFILE, TRADE_PILOT_PROFILE, Profile
+from nebula.coloniser import COMPLETION_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, TRADE_PILOT_PROFILE, Profile
 from nebula.drafts import DraftStorageError
 from nebula.durable import DurableGame
 from nebula.durable_drafts import DurableDraftStore
@@ -37,7 +37,7 @@ ROLES = {
 _DEADLINE = datetime(2099, 1, 1, 12, tzinfo=timezone.utc)
 _DELAY = timedelta(days=7)
 _CREATION = frozenset(("/preparation", "/inscription"))
-_PROFILES = {"v1": COMPLETION_PROFILE, "v6": TRADE_PILOT_PROFILE}
+_PROFILES = {"v1": COMPLETION_PROFILE, "v6": TRADE_PILOT_PROFILE, "v7": PROBE_CAPTURE_PILOT_PROFILE}
 
 
 class Session:
@@ -48,7 +48,8 @@ class Session:
         config = EnrollmentConfig(game, "classique-2002/1.0", Mode.REFEREED, 7, 1, 3)
         accounts = tuple(ROLES[role][0] for role in ("joueur-a", "joueur-b"))
         self._enrollment = DurableEnrollment.create(root / "creation.sqlite3", config, accounts)
-        settings = StartSettings(game, Resources(7, 10, 3, 9, 0), Resources(0, 0, 0, 0, 0),
+        home = Resources(7, 10, 3, 9, 0, vi=int(profile == PROBE_CAPTURE_PILOT_PROFILE))
+        settings = StartSettings(game, home, Resources(0, 0, 0, 0, 0),
                                  initial_rad=1, fleet_vc=1, duration_min=1, duration_max=3, mode=config.mode)
         self._admin, self._referee = ROLES["admin"][0], ROLES["arbitre"][0]
         self._preparation = DurablePreparation.create(
@@ -241,7 +242,7 @@ def _serve(session, stream):
 def main(argv=None):
     parser = ArgumentParser(description="Recette locale et fictive de Nebula")
     parser.add_argument("--profil", choices=tuple(_PROFILES), default="v1",
-                        help="v1 (par défaut) ou pilote ordinaire v6")
+                        help="v1 (par défaut), v6 ou v7")
     args = parser.parse_args(argv)
     try:
         with fictional_session(_PROFILES[args.profil]) as session:

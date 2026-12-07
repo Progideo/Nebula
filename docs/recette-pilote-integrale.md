@@ -128,3 +128,31 @@ tirages et résultats après suppression de SQLite.
 
 Ce pilote reste partiel et fictif. Il ne raccorde ni les trésors, ni tous
 les effets des sept classes, ni un calendrier ou un transport réel.
+
+## Pilote ordinaire v7
+
+Le profil fictif `pilote-ordinaire/7` prolonge la recette v6 avec le
+[sondage par VI et VP](sondage-vi-vp.md), la
+[conversion marchande sur une même flotte](marchand-transformation-vt.md)
+et la [capture d'enveloppes vides](enveloppes-vides.md). Les autres
+profils, dont v6, ne gagnent aucun ordre ni effet.
+
+Dans le [test de finale](../tests/test_terminal_exploration_pilot.py), A
+prépare un sondage VI et une traversée directe dans le brouillon, puis
+dépose explicitement les deux ordres. B est ONR. Au poids 2, le VI est
+consommé. Au poids 14, la traversée vide la flotte. B n'en récupère que
+l'enveloppe, en guerre, grâce à ses protections au point d'arrivée.
+L'accord de l'arbitre et le résultat privé ne publient encore rien.
+Après réouverture de SQLite, A reçoit ses ordres et son résultat de
+traversée. B reçoit la flotte, sans information sur le trajet. Les
+deux archives s'ouvrent et aucun nouveau tour ne démarre. Le rejeu
+reproduit le résultat à l'identique sans SQLite. Les avis sont seulement
+préparés dans un registre local.
+
+Le [lanceur](recette-navigateur-multirole.md) propose `--profil v7`
+sur des données fictives. La dotation de départ comprend un VI pour
+essayer l'ordre de sondage sur un voisin dès le premier tour. Le test
+de recette locale vérifie ce parcours avec deux comptes, persistance
+du brouillon, clôture, accord, publication et archive. Ce profil
+n'active ni la conversion marchande vers une autre flotte ni les
+fonctionnalités encore hors tranche.
