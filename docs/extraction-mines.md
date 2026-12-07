@@ -96,3 +96,38 @@ limite de production après réouverture et le rejeu sans la base.
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_local_mining_workforce_turn.py -v
 ```
+
+## Neutralisation d'une mine disputée
+
+Le profil optatif `neutralisation-mines/1` prolonge
+`cadeaux-mondes/1` et applique la capture ordinaire à une mine
+possédée qui devient neutre. Il ne rend pas
+capturable un monde dont les protections empêchent déjà la prise.
+Selon [R02](https://nebula.ludimail.net/regles/Regles_Nebula.pdf),
+§ VII.4, p. 44, un monde non protégé où plusieurs camps ennemis
+débarquent en guerre peut devenir neutre. Le § III.1.6, p. 8,
+interdit aux mondes neutres de produire des MP. Le § III.1.5, p. 7,
+interrompt la croissance lorsqu'un monde change de propriétaire.
+
+La neutralisation retire le compteur d'appartenance, mais garde
+le stock, la capacité acquise et, le cas échéant, l'historique de
+pillage et son délai restant. Au tour de la neutralisation, il n'y
+a ni croissance, ni extraction, ni palier minier. Une reprise
+ultérieure ouvre une nouvelle ancienneté à 1 selon D09, sans
+réutiliser celle du précédent propriétaire. Le délai de récupération
+d'un pillage continue de diminuer selon D17.
+
+Exemple testé : une mine à 30 habitants, 7 MP, capacité 4 et compteur
+6 devient neutre. Elle reste à 30 habitants et 7 MP, avec une capacité
+de 4, sans compteur ni palier. Si un camp la reprend au tour suivant,
+son compteur vaut 1 et son stock reste à 7 MP. Après un tour de
+possession continue, il vaut 2, et le stock passe à 11 MP.
+
+Les rapports n'indiquent la neutralisation que via la vue ordinaire
+du monde, pour les joueurs qui l'observent. Les profils antérieurs
+conservent leur garde, et la recette couvre le cas pillé, la
+réouverture SQLite, la recapture et le rejeu hors base.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_mine_neutralisation_turn.py -v
+```

@@ -233,10 +233,15 @@ PLUNDER_DECLARATIONS_PROFILE = Profile(slice="declarations-pilleurs/1")
 CARGO_OWNERSHIP_PROFILE = Profile(slice="cargaison-changement-proprietaire/1")
 CONTESTED_PLUNDER_PROFILE = Profile(slice="pillages-concurrents/1")
 WORLD_GIFT_PROFILE = Profile(slice="cadeaux-mondes/1")
+NEUTRAL_MINES_PROFILE = Profile(slice="neutralisation-mines/1")
+
+
+def neutral_mines_supported(profile: Profile) -> bool:
+    return profile == NEUTRAL_MINES_PROFILE
 
 
 def world_gift_supported(profile: Profile) -> bool:
-    return profile == WORLD_GIFT_PROFILE
+    return profile == WORLD_GIFT_PROFILE or neutral_mines_supported(profile)
 
 
 def contested_plunder_supported(profile: Profile) -> bool:
@@ -1348,10 +1353,17 @@ def _start_mine_possession(world):
     return MiningWorld(**data, possession_turns=1)
 
 
-def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_envelopes=False):
+def _remove_mine_possession(world):
+    # Le stock, la capacité acquise et l'historique Pi appartiennent au monde.
+    neutral_type = PlunderedWorld if isinstance(world, PlunderedWorld) else World
+    return neutral_type(**{attribute.name: getattr(world, attribute.name) for attribute in fields(neutral_type)})
+
+
+def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_envelopes=False,
+                   neutralize_mines=False):
     try:
         planned = plan_ordinary_capture(worlds, fleets, capture_mines=capture_mines,
-                                        complete_envelopes=complete_envelopes)
+                                        complete_envelopes=complete_envelopes, neutralize_mines=neutralize_mines)
     except CaptureOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     captured = set()
@@ -1359,8 +1371,9 @@ def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_enve
         if decision.world_owner != world.owner:
             captured.add(world.id)
             changed = replace(world, owner=decision.world_owner)
-            worlds[world.id] = (_start_mine_possession(changed)
-                                if capture_mines and world.mining_capacity else changed)
+            if capture_mines and world.mining_capacity:
+                changed = _remove_mine_possession(changed) if changed.owner is None else _start_mine_possession(changed)
+            worlds[world.id] = changed
             if decision.world_reason is WorldCaptureReason.CAPTURE:
                 events.append(Event("capture", "capture_ordinaire", world.id, decision.world_owner, world.owner))
             else:
@@ -1847,7 +1860,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     if capture_supported(state.profile):
         # Étape automatique après la conversion du poids 15, avant le poids 16.
         captured.update(_apply_capture(worlds, fleets, events, capture_mines=mine_conventions,
-                                       complete_envelopes=empty_fleet_capture_supported(state.profile)))
+                                       complete_envelopes=empty_fleet_capture_supported(state.profile),
+                                       neutralize_mines=neutral_mines_supported(state.profile)))
     elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)
     frame("capture")
