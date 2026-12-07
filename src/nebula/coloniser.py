@@ -28,7 +28,7 @@ from .published_names import NamesFreeze
 from .research import ResearchOutsideSlice, Technology
 from .treasure_inventory import (
     EngineTreasure, TreasureLocation, collection_motives, collection_outside_slice, holder_fingerprints,
-    treasure_motives, valid_inventory,
+    load_treasure_piece, treasure_motives, valid_inventory,
 )
 from .world_phase import WorldAtWeight16, ordinary_plunder_loss, pirate_plunder_points, valid_world_name
 
@@ -60,6 +60,7 @@ class Action(str, Enum):
     EMIGRATE = "emigrer_non_convertis"
     UNLOAD_MP = "decharger_mp"
     UNLOAD_TREASURE = "decharger_tresor"
+    LOAD_TREASURE = "charger_tresor"
     VP_TO_VI = "transferer_vp_vers_vi"
     VI_TO_VP = "transferer_vi_vers_vp"
     TRANSFER_VI_TO_FLEET = "transferer_vi_vers_flotte"
@@ -121,6 +122,7 @@ CATALOGUE = MappingProxyType({
     Action.EMIGRATE: Rule("5", "M_m E x N M_n"),
     Action.UNLOAD_MP: Rule("8", "F_f D (x) MP", supported=False),
     Action.UNLOAD_TREASURE: Rule("10", "T_t M", supported=False),
+    Action.LOAD_TREASURE: Rule("12", "T_t F_f", supported=False),
     Action.VP_TO_VI: Rule("11", "M_m T x VP VI"),
     Action.VI_TO_VP: Rule("11", "M_m T x VI VP", supported=False),
     Action.TRANSFER_VI_TO_FLEET: Rule("11", "M_m T x VI F_f", supported=False),
@@ -257,10 +259,15 @@ TREASURE_FAMILIES_PROFILE = Profile(slice="tresors-statiques/3")
 WORLD_CAPTURE_TREASURES_PROFILE = Profile(slice="tresors-capture-monde/1")
 WORLD_GIFT_TREASURES_PROFILE = Profile(slice="tresors-cadeau-monde/1")
 TREASURE_UNLOAD_PROFILE = Profile(slice="tresors-dechargement/1")
+TREASURE_TRANSFER_PROFILE = Profile(slice="tresors-transferts/1")
+
+
+def treasure_transfer_supported(profile: Profile) -> bool:
+    return profile == TREASURE_TRANSFER_PROFILE
 
 
 def treasure_unload_supported(profile: Profile) -> bool:
-    return profile == TREASURE_UNLOAD_PROFILE
+    return profile == TREASURE_UNLOAD_PROFILE or treasure_transfer_supported(profile)
 
 
 def treasure_world_gift_supported(profile: Profile) -> bool:
@@ -514,6 +521,8 @@ def action_supported(profile: Profile, action: Action) -> bool:
         return world_gift_supported(profile)
     if action is Action.UNLOAD_TREASURE:
         return treasure_unload_supported(profile)
+    if action is Action.LOAD_TREASURE:
+        return treasure_transfer_supported(profile)
     if action is Action.PLUNDER_WORLD:
         return world_plunder_supported(profile)
     if action in (Action.CONVERT_VI_TO_VT_ON_FLEET, Action.CONVERT_VP_TO_VT_ON_FLEET):
@@ -862,6 +871,8 @@ def order_shape(order: Order) -> bool:
         return _label(order.target) and order.amount is None
     if order.action is Action.UNLOAD_TREASURE:
         return type(order) is Order and order.target is None and order.amount is None
+    if order.action is Action.LOAD_TREASURE:
+        return type(order) is Order and _label(order.target) and order.amount is None
     if order.action in POSTURES or order.action in (Action.FIRE_PROTECTIONS, Action.SUPPRESS_AMBUSH,
                                                     Action.PLUNDER_WORLD):
         return order.target is None and order.amount is None
@@ -919,6 +930,14 @@ def treasure_unload_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...
     by_actor_treasure = defaultdict(list)
     for order in orders:
         if order.action is Action.UNLOAD_TREASURE:
+            by_actor_treasure[order.player, order.subject].append(order.id)
+    return tuple(sorted(tuple(sorted(ids)) for ids in by_actor_treasure.values() if len(ids) > 1))
+
+
+def treasure_load_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...], ...]:
+    by_actor_treasure = defaultdict(list)
+    for order in orders:
+        if order.action is Action.LOAD_TREASURE:
             by_actor_treasure[order.player, order.subject].append(order.id)
     return tuple(sorted(tuple(sorted(ids)) for ids in by_actor_treasure.values() if len(ids) > 1))
 
@@ -1171,6 +1190,18 @@ def _plan_treasure_unloads(state, orders):
     return tuple(planned)
 
 
+def plan_treasure_loads(treasures, worlds, fleets, orders) -> tuple[tuple[Order, Optional[EngineTreasure]], ...]:
+    """Plan privé du poids 12, lu avant toute attribution de ce poids."""
+    loads = sorted((order for order in orders if order.action is Action.LOAD_TREASURE), key=lambda o: o.id)
+    by_actor_treasure = Counter((order.player, order.subject) for order in loads)
+    pieces = {piece.id: piece for piece in treasures or ()}
+    return tuple((
+        order,
+        load_treasure_piece(pieces.get(order.subject), order.player, order.target, worlds, fleets)
+        if by_actor_treasure[order.player, order.subject] == 1 else None,
+    ) for order in loads)
+
+
 def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     conflicts = plunder_conflicts(orders)
     if conflicts:
@@ -1196,6 +1227,8 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             continue  # Le monde doit appartenir à l'auteur au poids 17.
         if o.action is Action.UNLOAD_TREASURE:
             continue  # Déjà contrôlé à l'ouverture par le plan privé du poids 10.
+        if o.action is Action.LOAD_TREASURE:
+            continue  # La détention et les flottes du poids 12 ne sont pas anticipées.
         if o.action is Action.NAME_WORLD:
             if o.subject not in worlds:
                 raise InvalidTurn("monde_a_nommer_indisponible")
@@ -1943,6 +1976,27 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _legacy_weight_eleven(orders, worlds, fleets, outcome, events,
                               transfer_fleets=transfer_supported(state.profile))
     frame("11")
+
+    if treasure_transfer_supported(state.profile):
+        loads = plan_treasure_loads(treasures, worlds, fleets, orders)
+        loaded_pieces = {piece.id: piece for _, piece in loads if piece is not None}
+        if loaded_pieces:
+            receivers = {piece.holder for piece in loaded_pieces.values()}
+            # Un aller-retour peut laisser une empreinte finale identique.
+            if any(order.action in MOVEMENTS and order.subject in receivers for order in orders):
+                raise UnsupportedScenario("contenant_de_tresor_non_statique")
+            treasures = tuple(loaded_pieces.get(piece.id, piece) for piece in treasures)
+            new_supports = tuple(loaded_pieces.values())
+            guarded_treasures += new_supports
+            for key, value in holder_fingerprints(new_supports, worlds, fleets).items():
+                treasure_holders.setdefault(key, value)
+        for order, piece in loads:
+            if piece is None:
+                outcome(order, "tresor_a_charger_indisponible")
+            else:
+                outcome(order)
+                events.append(Event("12", "chargement_tresor", piece.id, order.player, piece.holder))
+        frame("12")
 
     if logistics_supported(state.profile):
         _apply_mp_orders(orders, Action.LOAD_MP, worlds, fleets, players, outcome, events,

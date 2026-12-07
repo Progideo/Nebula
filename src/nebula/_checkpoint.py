@@ -13,6 +13,7 @@ from .coloniser import (
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
     ali_intelligence_supported, frozen_names_supported, order_shape, published_names_supported,
+    plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
@@ -270,6 +271,14 @@ def _restore_submissions(app, turn, record):
             _require(not treasure_unload_conflicts(entry.orders)
                      and all(treasure_unload_available(turn.initial, entry.player, order.subject)
                              for order in entry.orders if order.action is Action.UNLOAD_TREASURE))
+        if treasure_transfer_supported(turn.initial.profile):
+            _require(not treasure_load_conflicts(entry.orders))
+            loads = tuple(order for order in entry.orders if order.action is Action.LOAD_TREASURE)
+            if loads:
+                report = app._publication._published.get(number - 1, {}).get(entry.player)
+                _require(report is not None)
+                destinations = {f.id for f in (*report.knowledge.own_fleets, *report.foreign_fleets)}
+                _require(all(order.target in destinations for order in loads))
         turn.submissions[entry.player] = entry
 
 
@@ -294,6 +303,23 @@ def _valid_result_treasures(initial, orders, result):
         item = expected[order.subject]
         expected[order.subject] = replace(item, location=TreasureLocation.WORLD, holder=orbits[item.holder])
         moved.add(order.subject)
+    if treasure_transfer_supported(initial.profile) and any(order.action is Action.LOAD_TREASURE for order in orders):
+        phase = tuple(frame for frame in result.phases if frame.phase == "11")
+        if len(phase) != 1 or len(actual) != len(result.outcomes):
+            return False
+        worlds = {w.id: w for w in phase[0].worlds}
+        fleets = {f.id: f for f in phase[0].fleets}
+        if len(worlds) != len(phase[0].worlds) or len(fleets) != len(phase[0].fleets):
+            return False
+        loads = plan_treasure_loads(tuple(expected.values()), worlds, fleets, orders)
+        for order, loaded in loads:
+            outcome = actual.get(order.id)
+            reason = "tresor_a_charger_indisponible" if loaded is None else None
+            if (outcome is None or outcome.phase != "12" or outcome.player != order.player
+                    or outcome.applied != (loaded is not None) or outcome.reason != reason):
+                return False
+            if loaded is not None:
+                expected[loaded.id] = loaded
     return result.treasures == tuple(expected.values())
 
 

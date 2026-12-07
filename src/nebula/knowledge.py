@@ -24,7 +24,8 @@ from .coloniser import (
     declaration_conflicts, mp_loading_rights_supported, plunder_conflicts, plunder_declarations_supported, population_supported,
     probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
     published_names_supported, radar_supported, research_supported,
-    transfer_supported, treasure_unload_conflicts, treasure_unload_supported,
+    transfer_supported, treasure_load_conflicts, treasure_transfer_supported, treasure_unload_conflicts,
+    treasure_unload_supported,
     world_gift_conflicts, world_gift_supported, world_plunder_supported, world_transfers_supported,
 )
 from .population import MAX_ARRIVAL_EXCESS
@@ -254,6 +255,9 @@ def validate(
     if world_gift_supported(profile):
         diagnostics.extend(Diagnostic("erreur", "cadeaux_monde_multiples", ids)
                            for ids in world_gift_conflicts(orders))
+    if treasure_transfer_supported(profile):
+        diagnostics.extend(Diagnostic("erreur", "chargements_tresor_multiples", ids)
+                           for ids in treasure_load_conflicts(orders))
     if treasure_unload_supported(profile):
         diagnostics.extend(Diagnostic("erreur", "dechargements_tresor_multiples", ids)
                            for ids in treasure_unload_conflicts(orders))
@@ -263,6 +267,8 @@ def validate(
     worlds = {w.id: w for w in view.worlds}
     graph = {w.id: w.links for w in view.worlds} if any(o.action is Action.ROUTE for o in orders) else {}
     fleets = {f.id: f for f in view.own_fleets}
+    known_treasure_targets = (set(fleets) | {f.id for f in foreign_fleets}
+                              if treasure_transfer_supported(profile) else set())
     expenses, transfers, conversions = defaultdict(list), defaultdict(list), defaultdict(list)
     potential_captures = set()
     logistics = []
@@ -437,6 +443,11 @@ def validate(
         elif o.action is Action.GIFT_FLEET:
             if o.subject not in fleets or type(o.target) is not str or not o.target.strip() or o.amount is not None:
                 diagnostics.append(Diagnostic("erreur", "ordre_de_cadeau_invalide", (o.id,)))
+        elif o.action is Action.LOAD_TREASURE:
+            # L'inventaire et la détention au poids 12 ne sont pas des
+            # données du brouillon, y compris après une dépose au poids 10.
+            if o.target not in known_treasure_targets:
+                diagnostics.append(Diagnostic("erreur", "flotte_destinataire_indisponible", (o.id,)))
         elif o.action is Action.UNLOAD_TREASURE:
             if o.subject not in own_unloadable_treasures:
                 diagnostics.append(Diagnostic("erreur", "tresor_a_decharger_indisponible", (o.id,)))
@@ -728,6 +739,7 @@ def preview(
         Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),
         Action.TRANSFER_VC: ("orbite_et_stock_vc_avant_poids_11", "aucun_retransfert"),
         Action.TRANSFER_VT: ("orbite_et_stock_vt_avant_poids_11", "aucun_retransfert"),
+        Action.LOAD_TREASURE: ("detention_et_orbite_au_poids_12_a_verifier",),
         Action.LOAD_MP: ("possession_au_poids_13", "stock_et_place_au_poids_13"),
         Action.MOVE: ("flotte_en_mesure_de_se_deplacer_au_poids_14",),
         Action.ROUTE: ("flotte_en_mesure_de_se_deplacer_au_poids_14", "trajet_sans_interaction_hors_tranche"),
