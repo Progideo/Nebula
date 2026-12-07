@@ -14,6 +14,7 @@ from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
     ALL_RESEARCH_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
     action_supported, capture_supported, construction_supported, exclusive_conflicts, industry_supported, order_shape,
+    mixed_protection_fire_supported,
     population_supported, probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
     radar_supported, research_supported,
     transfer_supported, world_transfers_supported,
@@ -391,7 +392,7 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "flotte_vide_pour_tir", (o.id,)))
             else:
                 protection_targets[fleet.world].append(o.id)
-                if details.vi and details.vp:
+                if details.vi and details.vp and not mixed_protection_fire_supported(profile):
                     diagnostics.append(Diagnostic("condition", "protections_mixtes_destruction_totale_a_verifier",
                                                   (o.id,)))
         elif o.action in COMBAT_ACTIONS:

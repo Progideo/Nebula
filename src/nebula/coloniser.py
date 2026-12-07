@@ -176,10 +176,15 @@ FLEET_DESTRUCTION_PROFILE = Profile(slice="flottes-videes/1")
 FLEET_AMBUSH_PROFILE = Profile(slice="embuscade-orbite/1")
 AMBUSH_SUPPRESSION_PROFILE = Profile(slice="annulation-embuscade/1")
 COMBAT_PILOT_PROFILE = Profile(slice="pilote-ordinaire/5")
+MIXED_PROTECTIONS_PROFILE = Profile(slice="tirs-protections-mixtes/1")
+
+
+def mixed_protection_fire_supported(profile: Profile) -> bool:
+    return profile == MIXED_PROTECTIONS_PROFILE
 
 
 def ambush_suppression_supported(profile: Profile) -> bool:
-    return profile in (AMBUSH_SUPPRESSION_PROFILE, COMBAT_PILOT_PROFILE)
+    return profile in (AMBUSH_SUPPRESSION_PROFILE, COMBAT_PILOT_PROFILE) or mixed_protection_fire_supported(profile)
 
 
 def fleet_ambush_supported(profile: Profile) -> bool:
@@ -1255,7 +1260,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # Au poids 14 les tirs sur protections sont appliqués en premier.
     protection_orders = tuple(o for o in orders if o.action is Action.FIRE_PROTECTIONS)
     try:
-        protections = plan_protection_shots(protection_orders, worlds, fleets, players)
+        protections = plan_protection_shots(protection_orders, worlds, fleets, players,
+                                            mixed=mixed_protection_fire_supported(state.profile))
     except ProtectionOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     targeted_worlds = {shot.world for shot in protections}

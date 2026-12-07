@@ -111,6 +111,20 @@ R02 § VII.1.2 p. 36–38 expose le calcul par tir, et § VIII.1 p. 47
 organise la simultanéité. Le regroupement avant arrondi est une
 convention du projet.
 
+## NBL-D12 — Pertes partielles VI et VP (acceptée le 7 décembre 2026)
+
+Pour un tir direct sur les protections d'un monde, après avoir calculé
+le nombre total de pertes, retirer les vaisseaux du type le plus nombreux
+à chaque perte. À égalité, retirer un VP plutôt qu'un VI, sans tirage.
+Avec 5 VI et 2 VP et quatre pertes, il reste 2 VI et 1 VP.
+
+R02 § VII.1.1–2, p. 36–38, distingue la cible et calcule le total.
+La [FAQ historique, R-J04](https://nebula.ludimail.net/FAQ.html) atteste
+la priorité au type le plus nombreux et départage toujours dans le même
+sens sans identifier le type prioritaire. Le choix de VP est une
+convention de Nebula. Elle ne s'étend pas aux protections d'une autre
+cible, aux embuscades ou aux tirs concentrés sur un même monde.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

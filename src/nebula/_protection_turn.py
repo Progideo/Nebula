@@ -24,7 +24,15 @@ class ProtectionShot:
     vp_lost: int
 
 
-def _protection_losses(shooter: NavalForce, vi: int, vp: int, defence: int) -> tuple[int, int]:
+def _mixed_protection_losses(vi: int, vp: int, losses: int) -> tuple[int, int]:
+    """R-J04 et D12. Épuiser l'écart, puis enlever des paires VP/VI."""
+    excess = min(losses, abs(vi - vp))
+    pairs, tie = divmod(losses - excess, 2)
+    return pairs + (excess if vi > vp else 0), pairs + tie + (excess if vp > vi else 0)
+
+
+def _protection_losses(shooter: NavalForce, vi: int, vp: int, defence: int, *,
+                       mixed: bool = False) -> tuple[int, int]:
     total = vi + vp
     if not total:
         raise ProtectionOutsideSlice("protections_absentes_hors_tranche")
@@ -34,11 +42,13 @@ def _protection_losses(shooter: NavalForce, vi: int, vp: int, defence: int) -> t
     if loss == total:
         return vi, vp
     if vi and vp:
-        raise ProtectionOutsideSlice("repartition_protections_mixtes_hors_tranche")
+        if not mixed:
+            raise ProtectionOutsideSlice("repartition_protections_mixtes_hors_tranche")
+        return _mixed_protection_losses(vi, vp, loss)
     return (loss, 0) if vi else (0, loss)
 
 
-def plan_protection_shots(orders, worlds, fleets, players) -> tuple[ProtectionShot, ...]:
+def plan_protection_shots(orders, worlds, fleets, players, *, mixed: bool = False) -> tuple[ProtectionShot, ...]:
     orbits = Counter(fleets[o.subject].world for o in orders)
     if any(count > 1 for count in orbits.values()):
         raise ProtectionOutsideSlice("tirs_concentres_protections_hors_tranche")
@@ -51,6 +61,6 @@ def plan_protection_shots(orders, worlds, fleets, players) -> tuple[ProtectionSh
         if not (fleet.vc + fleet.vt):
             raise ProtectionOutsideSlice("tir_protections_flotte_vide_hors_tranche")
         defence = _DEFENCE[players[world.owner].defence]
-        vi, vp = _protection_losses(_force(fleet, players[order.player]), world.vi, world.vp, defence)
+        vi, vp = _protection_losses(_force(fleet, players[order.player]), world.vi, world.vp, defence, mixed=mixed)
         shots.append(ProtectionShot(order, world.id, world.owner, vi, vp))
     return tuple(shots)
