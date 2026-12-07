@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from ._report_html import shell
 from .coloniser import Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, Order, Profile
 from .drafts import (
-    DRAFT_RESEARCH, REQUIRED_QUANTITY, WORLD_DEVELOPMENT, Draft, ForeignFleet, OrderChoice, choices, world_of,
+    DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, WORLD_DEVELOPMENT, Draft, ForeignFleet, OrderChoice, choices, world_of,
 )
 from .knowledge import Diagnostic, IndustryPreviewEffect, Knowledge, OwnPosturedFleet, PreviewEffect, preview, validate
 
@@ -16,6 +16,8 @@ from .knowledge import Diagnostic, IndustryPreviewEffect, Knowledge, OwnPostured
 _ACTIONS = {
     Action.EMIGRATE: "Émigrer",
     Action.MOVE: "Déplacer la flotte",
+    Action.PROBE_VC: "Sonder un monde",
+    Action.FIRE_PROTECTIONS: "Tirer sur les protections du monde",
     Action.FIRE: "Tir direct",
     Action.CONDITIONAL_FIRE: "Tir conditionnel",
     Action.SET_PEACE: "Mettre en paix",
@@ -44,6 +46,13 @@ _DIAGNOSTICS = {
     "flotte_ou_liaison_non_autorisee": "Flotte ou liaison indisponible d’après le rapport.",
     "tir_flottes_ou_orbite_non_autorise": "Tir indisponible d’après le rapport.",
     "flotte_vide_pour_tir": "Cette flotte n’a pas de vaisseau disponible pour tirer.",
+    "sondage_flotte_ou_liaison_non_autorisee": "Monde ou flotte indisponible pour sonder d’après le rapport.",
+    "vc_de_sondage_insuffisants": "Un VC est nécessaire par sondage.",
+    "cargaison_sondage_hors_tranche": "Ce profil ne gère pas le surplus de cargaison après sondage.",
+    "cargaison_apres_sondage_a_verifier": "La place restante sera vérifiée après la perte du VC.",
+    "tir_protections_ou_orbite_non_autorise": "Tir sur protections indisponible d’après le rapport.",
+    "protections_mixtes_destruction_totale_a_verifier": "Un tir contre des protections mixtes n’est pris en charge que si elles disparaissent toutes.",
+    "tirs_concentres_protections_hors_tranche": "Ne préparez qu’un tir sur les protections d’un même monde.",
     "postures_incompatibles": "Choisissez une seule posture pour cette flotte.",
     "posture_flotte_non_possedee": "Cette flotte ne vous appartient pas d’après le rapport.",
     "budget_connu_insuffisant": "Ressources connues insuffisantes pour les ordres de production de ce monde.",
@@ -75,6 +84,9 @@ _CONDITIONS = {
     "flotte_en_mesure_de_se_deplacer_au_poids_14": "Flotte en mesure de se déplacer à la phase 14.",
     "flottes_en_orbite_au_poids_14": "Les deux flottes doivent être en orbite du même monde à la phase 14.",
     "aucun_degats_anticipe": "Les pertes éventuelles ne sont pas calculées dans l’aperçu.",
+    "vc_disponible_au_poids_2": "Un VC est consommé à la phase 2.",
+    "rapport_prive_en_fin_de_tour": "Le résultat du sondage ne figure que dans votre rapport publié.",
+    "flotte_en_orbite_et_protections_au_poids_14": "Orbite et protections à vérifier à la phase 14.",
     "agression_directe_requise": "Le tir dépend d’une agression directe. Son déclenchement n’est pas prédit.",
     "possession_et_orbite_au_poids_3": "Vérifier la possession du monde et l’orbite de la flotte à la phase 3.",
     "possession_au_poids_3": "Vérifier la possession du monde à la phase 3.",
@@ -121,6 +133,10 @@ def _label(view: Knowledge, order: Order) -> str:
         return f"{_ACTIONS[order.action]} · flotte {order.subject}{limit}"
     if order.action in COMBAT_ACTIONS:
         return f"{_ACTIONS[order.action]} · {order.subject} vise {order.target}"
+    if order.action is Action.PROBE_VC:
+        return f"Sonder {order.target} avec {order.subject}"
+    if order.action is Action.FIRE_PROTECTIONS:
+        return f"Tirer sur les protections avec {order.subject}"
     if order.action in POSTURES:
         return f"{_ACTIONS[order.action]} · flotte {order.subject}"
     if order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT:
@@ -150,7 +166,7 @@ def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: 
     operation = "ajouter" if edit is None else "modifier"
     title = _ACTIONS[choice.action]
     if (choice.action is Action.MOVE or choice.action in MP_ACTIONS
-            or choice.action in COMBAT_ACTIONS or choice.action in POSTURES):
+            or choice.action in COMBAT_ACTIONS or choice.action in POSTURES or choice.action in FLEET_SCOUTING):
         title += f" {choice.subject}"
     fields = []
     if choice.targets:
@@ -158,10 +174,15 @@ def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: 
                           f'{" selected" if edit is not None and edit.target == target else ""}>'
                           f'{escape(target)}</option>' for target in choice.targets)
         label = ("Flotte visée" if choice.action in COMBAT_ACTIONS
+                 else "Monde à sonder" if choice.action is Action.PROBE_VC
                  else "Flotte en orbite" if choice.action in FLEET_BUILD_TYPES else "Destination")
         fields.append(f'<label>{label} <select name="cible" required>{options}</select></label>')
     if choice.action in COMBAT_ACTIONS:
         fields.append('<small>Phase 14 · Cible visible dans votre dernier rapport, en orbite du même monde.</small>')
+    if choice.action is Action.PROBE_VC:
+        fields.append("<small>Phase 2 · Consomme un VC. Aucun déplacement ni nouvelle rencontre.</small>")
+    if choice.action is Action.FIRE_PROTECTIONS:
+        fields.append("<small>Phase 14 · Vise seulement les protections du monde d’orbite.</small>")
     if choice.action in POSTURES:
         known = next((f for f in view.own_fleets if f.id == choice.subject), None)
         if isinstance(known, OwnPosturedFleet):
