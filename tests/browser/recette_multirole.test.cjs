@@ -223,7 +223,29 @@ async function prepareDraft(session, a, b, home) {
   assert.match(await page.locator('#apercu').innerText(), /Aperçu périmé/);
 }
 
-async function playTurn(session, a, b, admin, referee, number) {
+async function prepareProbe(session, a, b, home) {
+  const path = `/ordres?monde=${encodeURIComponent(home)}`;
+  await go(a, path);
+  const probe = a.page.getByRole('group', { name: 'Sonder un monde avec un VI', exact: true });
+  assert.match(await probe.innerText(), /Phase 2 · Consomme un VI/);
+  const target = probe.getByLabel('Monde à sonder');
+  const candidates = await target.locator('option').evaluateAll(options => options.map(option => option.value));
+  assert.ok(candidates.length >= 1 && candidates.every(candidate => candidate && candidate !== home));
+  assert.equal(await probe.locator('input[name="quantite"]').count(), 0);
+  await target.selectOption(candidates[0]);
+  await submit(a.page, probe.getByRole('button', { name: 'Ajouter l’ordre' }));
+  assert.equal(await a.page.locator('.order-group').getAttribute('data-monde'), home);
+  await submit(a.page, a.page.getByRole('button', { name: 'Calculer l’aperçu' }));
+  assert.match(await a.page.locator('#apercu').innerText(), /Le résultat du sondage ne figure que dans votre rapport publié/);
+  await session.command('reprendre', 'OK reprendre tour=1');
+  await go(b, '/ordres');
+  assert.equal(await b.page.locator('.order-row').count(), 0);
+  await go(a, path);
+  assert.match(await a.page.locator('.order-row').innerText(), /avec un VI/);
+  assert.match(await a.page.locator('#apercu').innerText(), /Rapport 00 · révision/);
+}
+
+async function playTurn(session, a, b, admin, referee, number, hasProbe = false) {
   const suffix = String(number).padStart(2, '0');
   const arbitration = `/arbitrage?tour=${number}`;
   await go(a, arbitration, 404);
@@ -232,13 +254,20 @@ async function playTurn(session, a, b, admin, referee, number) {
   await go(a, '/archive', 404);
   await go(a, '/depot');
   const checkbox = a.page.getByRole('checkbox', { name: /Je confirme que je dépose zéro ordre/ });
-  const deposit = a.page.getByRole('button', { name: 'Déposer 0 ordre' });
-  await deposit.click();
-  assert.ok(await checkbox.evaluate(field => field.validity.valueMissing && field === document.activeElement));
   assert.match(await a.page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
-  await checkbox.check();
-  await submit(a.page, deposit);
-  assert.match(await a.page.locator('#recu').innerText(), /Nombre d’ordres\s+0/);
+  if (hasProbe) {
+    assert.equal(await checkbox.count(), 0);
+    await submit(a.page, a.page.getByRole('button', { name: 'Déposer cette révision' }));
+    assert.match(await a.page.locator('#recu').innerText(), /Nombre d’ordres\s+1/);
+  } else {
+    const deposit = a.page.getByRole('button', { name: 'Déposer 0 ordre' });
+    await deposit.click();
+    assert.ok(await checkbox.evaluate(field => field.validity.valueMissing && field === document.activeElement));
+    assert.match(await a.page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
+    await checkbox.check();
+    await submit(a.page, deposit);
+    assert.match(await a.page.locator('#recu').innerText(), /Nombre d’ordres\s+0/);
+  }
   await go(b, '/depot');
   assert.match(await b.page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
 
@@ -247,7 +276,7 @@ async function playTurn(session, a, b, admin, referee, number) {
   await go(referee, arbitration);
   const page = referee.page;
   const rows = page.getByRole('row');
-  assert.match(await rows.filter({ hasText: `${AUBE} 1` }).innerText(), /Vide explicite/);
+  assert.match(await rows.filter({ hasText: `${AUBE} 1` }).innerText(), hasProbe ? /1 ordre.*Accepté/s : /Vide explicite/);
   assert.match(await rows.filter({ hasText: `${BRAISE} 1` }).innerText(), /\bONR\b/);
   const steps = await page.locator('.milestones strong').allTextContents();
   assert.deepEqual(steps, ['Dépôts', 'Gel', 'Résolution', 'Publication']);
@@ -266,7 +295,10 @@ async function playTurn(session, a, b, admin, referee, number) {
   for (const role of [a, b]) {
     await go(role, '/rapport');
     assert.equal(await role.page.getByRole('heading', { level: 1 }).innerText(), `Rapport du tour ${suffix}`);
-    assert.doesNotMatch(await role.page.locator('main').innerText(), /ONR|Recette navigateur fictive/);
+    const report = await role.page.locator('main').innerText();
+    assert.doesNotMatch(report, /ONR|Recette navigateur fictive/);
+    if (hasProbe && role === a) assert.match(report, /phase 2 · appliqué/);
+    else assert.doesNotMatch(report, /Résultats de vos ordres/);
   }
 }
 
@@ -298,7 +330,7 @@ async function playRecipe(t, profile) {
   }));
 
   await session.command('etat', 'OK etat tour=0');
-  await enroll(a, AUBE, profile === 'v6' ? 'marchand' : 'empereur');
+  await enroll(a, AUBE, profile ? 'marchand' : 'empereur');
   await enroll(b, BRAISE, 'antiquaire');
   await go(a, '/inscription');
   assert.doesNotMatch(await a.page.content(), new RegExp(BRAISE));
@@ -313,10 +345,14 @@ async function playRecipe(t, profile) {
   await checkMap(a.page, home);
   await go(a, `/ordres?monde=${encodeURIComponent(home)}`);
   assert.equal(await a.page.getByRole('group', { name: 'Nommer le monde', exact: true }).count(),
-    profile === 'v6' ? 1 : 0);
+    profile ? 1 : 0);
+  const hasProbe = profile === 'v7';
+  assert.equal(await a.page.getByRole('group', { name: 'Sonder un monde avec un VI', exact: true }).count(),
+    hasProbe ? 1 : 0);
   await go(a, `/rapport?tour=0&monde=${encodeURIComponent(home)}#fiche`);
   await prepareDraft(session, a, b, home);
-  await playTurn(session, a, b, admin, referee, 1);
+  if (hasProbe) await prepareProbe(session, a, b, home);
+  await playTurn(session, a, b, admin, referee, 1, hasProbe);
   await session.command('suivant', 'OK suivant tour=2');
   await playTurn(session, a, b, admin, referee, 2);
 
@@ -342,3 +378,5 @@ test('Chromium, profil par défaut : quatre rôles, deux tours et archives priv�
   { timeout: 120_000 }, t => playRecipe(t));
 test('Chromium, pilote v6 : marchand, deux tours et archives privées',
   { timeout: 120_000 }, t => playRecipe(t, 'v6'));
+test('Chromium, pilote v7 : sondage VI, résultat privé et archives',
+  { timeout: 120_000 }, t => playRecipe(t, 'v7'));
