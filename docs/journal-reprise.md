@@ -94,8 +94,8 @@ La [matrice de couverture](couverture-classique.md) est le point d’entrée
 pour la parité 2002. Les quatre [décisions D08–D11](decisions.md) sont
 appliquées dans le profil `mines-conventions/1` et couvertes ensemble
 dans le [pilote terminal v4](recette-pilote-integrale.md#pilote-ordinaire-v4).
-Les cas encore ouverts, notamment l’affectation des travailleurs déplacés
-lorsqu’elle change la production et le sort des enveloppes disputées, sont bornés dans leurs lots.
+Les enveloppes disputées restent hors tranche. Les conventions pour la
+main-d’œuvre après émigration et le nommage ont leurs propres profils.
 Les vérifications GitHub utilisent Python 3.9, Python 3.12 et Chromium.
 La [recette Chromium](recette-navigateur-multirole.md) partage une seule
 partie entre deux joueurs, l’administrateur et l’arbitre, sans utiliser de
@@ -137,3 +137,15 @@ pilote réel.
   donne un résultat déterministe aux pertes partielles. L’aperçu ne
   calcule pas les pertes. Le rapport publié montre les protections
   restantes lorsque le monde est observable.
+- Le [cycle sur calendrier explicite](orchestration-tour.md#ouvrir-le-prochain-tour-sur-un-calendrier-explicite)
+  ouvre au plus un tour à une échéance fournie, après accord si nécessaire,
+  publication et rattrapage des avis. Il n’installe pas de planificateur
+  et n’envoie pas d’avis.
+- Le [nommage](phases-du-monde.md#nommage-raccordé-au-poids-16) se décide après
+  capture, d’après le dernier ordre du propriétaire courant. Le rapport
+  met le nom observé dans la fiche latérale et garde l’identifiant de carte.
+- [D13](decisions.md) raccorde la [main-d’œuvre locale](extraction-mines.md)
+  à l’extraction en fin de tour. Avec un transfert de population de 5/5 à
+  4/6 sans naissance ni autre tâche, les rendements deviennent 4 et 6 MP.
+  Les industries actives sont comptées ensuite et le nouveau stock n’est
+  utilisable que pour les ordres d’un tour ultérieur.
