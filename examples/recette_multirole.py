@@ -5,10 +5,12 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from pathlib import Path
 from queue import Empty, Queue
+from re import fullmatch
 from selectors import DefaultSelector, EVENT_READ
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+from urllib.parse import unquote, urlsplit
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 from nebula.coloniser import COMPLETION_PROFILE
@@ -114,15 +116,53 @@ def fictional_session():
             session.close()
 
 
+class _NonLocalLocation(ValueError):
+    pass
+
+
+def _local_location(value):
+    if not isinstance(value, str) or not fullmatch(r"/(?:[A-Za-z0-9._~!$&'()*+,;=:@/?#-]|%[0-9A-Fa-f]{2})*", value):
+        return False
+    try:
+        parsed = urlsplit(value)
+        decoded = unquote(value, errors="strict")
+    except ValueError:
+        return False
+    return not (parsed.scheme or parsed.netloc or decoded.startswith("//") or "\\" in decoded
+                or any(ord(c) < 32 or ord(c) == 127 for c in decoded))
+
+
 def _bound_to_host(application, port):
     expected = f"{HOST}:{port}"
+    neutral_headers = [("Content-Type", "text/plain; charset=utf-8"), ("Cache-Control", "no-store")]
 
     def app(environ, start_response):
         if environ.get("HTTP_HOST") != expected:
-            start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8"),
-                                             ("Cache-Control", "no-store")])
+            start_response("404 Not Found", list(neutral_headers))
             return [b"Nebula"]
-        return application(environ, start_response)
+
+        def guarded_start(status, headers, exc_info=None):
+            targets = [value for name, value in headers if name.lower() == "location"]
+            if targets and (len(targets) != 1 or not _local_location(targets[0])):
+                raise _NonLocalLocation()
+            if exc_info is None:
+                return start_response(status, headers)
+            return start_response(status, headers, exc_info)
+
+        def body():
+            response = None
+            try:
+                response = application(environ, guarded_start)
+                yield from response
+            except _NonLocalLocation:
+                # WSGI remplace les en-têtes seulement s'ils n'ont pas déjà été envoyés.
+                start_response("502 Bad Gateway", list(neutral_headers), sys.exc_info())
+                yield b"Nebula"
+            finally:
+                if hasattr(response, "close"):
+                    response.close()
+
+        return body()
 
     return app
 
