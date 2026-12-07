@@ -18,6 +18,45 @@ Les droits sont immédiats au poids 1, mais ne se déduisent ni en sens inverse 
 
 Cette primitive ne donne pas encore effet aux nouvelles déclarations dans un tour jouable. Le code appelant devra conserver leur résultat dans l’état réel et fournir la rubrique officielle des noms lors du raccordement. La paix et la guerre des flottes, le Jihad, les embuscades et leurs effets restent hors lot.
 
+## T08b · Raccordement de PI et NPI
+
+Le profil optatif `declarations-pilleurs/1` descend de
+`cadeaux-flottes/1`. Il raccorde seulement la déclaration de pilleur
+et son retrait, suivant [R02](https://nebula.ludimail.net/regles/Regles_Nebula.pdf)
+§ VI.2.1 p. 28, § VII.3 p. 42 et § VIII.1 p. 46–47, et l'interprétation
+[A6](reference-jeu-2002.md#7-conflits-de-sources-et-arbitrages).
+Les autres déclarations de la primitive ne sont pas activées.
+
+L'ordre structuré prend l'auteur comme sujet et le pseudonyme du
+destinataire comme cible. Les codes historiques restent `PI : j` et
+`NPI : j`. Au dépôt, le destinataire doit figurer dans le rapport
+publié de l'auteur au tour précédent. Les déclarations contradictoires
+du même auteur pour une même cible sont rejetées avant le gel. Au
+poids 1, la [rubrique gelée](noms-officiels.md#t10d--rattacher-les-noms-au-lot-gelé)
+reste la source de vérification de l'arbitrage. Les paires effectives
+`(déclarant, pilleur)` persistent d'un tour au suivant et n'ont pas
+d'effet en sens inverse.
+
+Au poids 16, le propriétaire courant peut toujours piller. Un ancien
+propriétaire peut aussi piller s'il est Pirate, si le monde lui
+appartenait à l'ouverture, et si le nouveau propriétaire l'a déclaré
+pilleur sans avoir révoqué le droit. Le monde doit avoir récupéré
+d'un pillage antérieur. Le nommage ne suit pas cette exception.
+Si deux ordres sont admissibles pour le même monde, le profil refuse
+le scénario sans modifier l'état ni départager les joueurs. L'ordre
+de saisie et les identifiants ne servent pas à imposer une priorité.
+
+Seul l'auteur reçoit le résultat individuel de sa déclaration. Le
+registre des droits fait partie de l'instantané et du résultat
+privés, y compris au redémarrage et dans le rejeu. Il n'est pas
+ajouté aux rapports, à la carte ou aux dépôts publics. Les profils
+antérieurs gardent leurs champs et empreintes. Aucun formulaire
+de déclaration n'est ajouté par cette tranche.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_plunder_declarations_turn.py -v
+```
+
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_declarations.py -v
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_fleet_gifts.py -v

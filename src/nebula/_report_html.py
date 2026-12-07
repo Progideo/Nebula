@@ -130,6 +130,7 @@ _MOTIVES = {
     "livraisons_mp": "Livraisons de matières premières",
     "capacite_miniere": "Capacité minière",
     "pillages": "Pillages",
+    "flottes_possedees": "Flottes possédées",
 }
 
 

@@ -140,6 +140,7 @@ class WorldPlunderWebTests(TestCase):
                     game.publish(state.turn)
                     page = self.status(app, REPORT)
                     self.assertIn("Pillages · +80", page)
+                    self.assertIn("Flottes possédées · +", page)
                     self.assertIn("<dt>Population</dt><dd>21</dd>", page)
                     self.assertIn("<dt>Matières premières</dt><dd>7</dd>", page)
                     self.assertIn("Suspendue par le pillage", page)

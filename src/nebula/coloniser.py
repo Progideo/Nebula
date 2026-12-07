@@ -30,6 +30,8 @@ from .world_phase import WorldAtWeight16, ordinary_plunder_loss, pirate_plunder_
 
 
 class Action(str, Enum):
+    DECLARE_PLUNDERER = "declarer_pilleur"
+    REVOKE_PLUNDERER = "retirer_pilleur"
     SET_PEACE = "mettre_flotte_en_paix"
     SET_WAR = "mettre_flotte_en_guerre"
     SUPPRESS_AMBUSH = "annuler_embuscade"
@@ -85,6 +87,8 @@ class Rule:
 
 
 CATALOGUE = MappingProxyType({
+    Action.DECLARE_PLUNDERER: Rule("1", "PI : j", supported=False),
+    Action.REVOKE_PLUNDERER: Rule("1", "NPI : j", supported=False),
     Action.SET_PEACE: Rule("1", "F_f P", supported=False),
     Action.SET_WAR: Rule("1", "F_f G", supported=False),
     Action.SUPPRESS_AMBUSH: Rule("1", "Z m", supported=False),
@@ -158,6 +162,7 @@ OBSERVATION_RESEARCH_ACTIONS = MappingProxyType({Action.RESEARCH_RAD: Technology
 ALL_RESEARCH_ACTIONS = MappingProxyType({**RESEARCH_ACTIONS, **COMBAT_RESEARCH_ACTIONS, **OBSERVATION_RESEARCH_ACTIONS})
 INDUSTRY_ACTIONS = frozenset((Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY))
 POSTURES = MappingProxyType({Action.SET_PEACE: True, Action.SET_WAR: False})
+PLUNDER_DECLARATIONS = frozenset((Action.DECLARE_PLUNDERER, Action.REVOKE_PLUNDERER))
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 MP_ACTIONS = frozenset((Action.UNLOAD_MP, Action.LOAD_MP))
 MOVEMENTS = frozenset((Action.MOVE, Action.ROUTE))
@@ -222,10 +227,15 @@ PIRATE_PLUNDER_PROFILE = Profile(slice="pillage-du-pirate/1")
 PUBLISHED_NAMES_PROFILE = Profile(slice="noms-connus/1")
 FROZEN_NAMES_PROFILE = Profile(slice="noms-geles/1")
 FLEET_GIFT_PROFILE = Profile(slice="cadeaux-flottes/1")
+PLUNDER_DECLARATIONS_PROFILE = Profile(slice="declarations-pilleurs/1")
+
+
+def plunder_declarations_supported(profile: Profile) -> bool:
+    return profile == PLUNDER_DECLARATIONS_PROFILE
 
 
 def fleet_gift_supported(profile: Profile) -> bool:
-    return profile == FLEET_GIFT_PROFILE
+    return profile == FLEET_GIFT_PROFILE or plunder_declarations_supported(profile)
 
 
 def frozen_names_supported(profile: Profile) -> bool:
@@ -407,6 +417,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action in PLUNDER_DECLARATIONS:
+        return plunder_declarations_supported(profile)
     if action is Action.GIFT_FLEET:
         return fleet_gift_supported(profile)
     if action is Action.PLUNDER_WORLD:
@@ -612,6 +624,7 @@ class Snapshot:
     # Le constructeur d'instantané de confiance doit déclarer tout état/effet
     # hors DTO (trésors, populations converties, pillages, diplomatie, etc.).
     other_mechanics: tuple[str, ...] = ()
+    plunder_grants: Optional[tuple[tuple[str, str], ...]] = None
 
 
 @dataclass(frozen=True)
@@ -712,6 +725,7 @@ class Resolution:
     events: tuple[Event, ...]
     draws: tuple[Draw, ...]
     scores: tuple[Score, ...]
+    plunder_grants: Optional[tuple[tuple[str, str], ...]] = None
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -745,6 +759,8 @@ def order_shape(order: Order) -> bool:
                 and valid_world_name(order.name))
     if isinstance(order, (RouteOrder, WorldNameOrder)):
         return False
+    if order.action in PLUNDER_DECLARATIONS:
+        return order.subject == order.player and _label(order.target) and order.amount is None
     if order.action in POSTURES or order.action in (Action.FIRE_PROTECTIONS, Action.SUPPRESS_AMBUSH,
                                                     Action.PLUNDER_WORLD):
         return order.target is None and order.amount is None
@@ -780,6 +796,15 @@ def plunder_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...], ...]:
     return tuple(sorted(tuple(sorted(ids)) for ids in by_actor_world.values() if len(ids) > 1))
 
 
+def plunder_declaration_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...], ...]:
+    per_target = defaultdict(lambda: defaultdict(list))
+    for order in orders:
+        if order.action in PLUNDER_DECLARATIONS:
+            per_target[order.player, order.target][order.action].append(order.id)
+    return tuple(sorted(tuple(sorted(ident for group in actions.values() for ident in group))
+                        for actions in per_target.values() if len(actions) > 1))
+
+
 def exclusive_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...], ...]:
     by_fleet = defaultdict(list)
     for order in orders:
@@ -797,6 +822,15 @@ def _index(records, kind):
     if len(indexed) != len(records):
         raise InvalidTurn(f"identifiant_duplique:{kind.__name__}")
     return indexed
+
+
+def valid_plunder_grants(profile, players, grants) -> bool:
+    if not plunder_declarations_supported(profile):
+        return grants is None
+    return (type(grants) is tuple and all(
+        type(pair) is tuple and len(pair) == 2 and all(_label(p) and p in players for p in pair)
+        and pair[0] != pair[1] for pair in grants
+    ) and grants == tuple(sorted(set(grants))))
 
 
 def _check_snapshot(state):
@@ -818,6 +852,8 @@ def _check_snapshot(state):
     fleets = _index(state.fleets, Fleet)
     if not players or not worlds:
         raise InvalidTurn("instantane_vide")
+    if not valid_plunder_grants(state.profile, players, state.plunder_grants):
+        raise InvalidTurn("declarations_pilleurs_invalides")
     allowed_radar = (0, 1, 2, 3) if radar_supported(state.profile) else (1,)
     for player in players.values():
         if (player.role not in INDUSTRY_ROLES
@@ -964,7 +1000,8 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     world_probes = Counter()
     graph = {w.id: w.links for w in worlds.values()} if route_supported(state.profile) else {}
     for o in orders:
-        if o.action in POSTURES or o.action is Action.SUPPRESS_AMBUSH:  # Déclarations du poids 1.
+        if (o.action in POSTURES or o.action in PLUNDER_DECLARATIONS
+                or o.action is Action.SUPPRESS_AMBUSH):  # Déclarations du poids 1.
             continue
         if o.action is Action.GIFT_FLEET:
             if not _label(o.target) or o.amount is not None:
@@ -1340,22 +1377,53 @@ def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome):
             events.append(Event("16", "nommage_monde", world.id, order.player))
 
 
-def _apply_world_plunder(worlds, orders, players, events, outcome):
+def _resolve_plunder_declarations(state, batch, orders, players, events, outcomes):
+    from .declarations import (
+        DeclarationAction, DeclarationBatch, DeclarationOrder, DeclarationState, Permission, resolve_declarations_v1,
+    )
+
+    prior = DeclarationState(state.game, state.turn - 1, frozenset(players), frozenset(
+        (declarant, recipient, Permission.PLUNDER) for declarant, recipient in state.plunder_grants
+    ))
+    declarations = tuple(
+        DeclarationOrder(order.id, order.player, DeclarationAction(order.action.value), order.target)
+        for order in orders if order.action in PLUNDER_DECLARATIONS
+    )
+    result = resolve_declarations_v1(prior, DeclarationBatch(state.game, state.turn, declarations),
+                                     batch.name_binding.reports)
+    outcomes.extend(result.outcomes)
+    events.extend(Event("1", "declarer_pilleur" if change.enabled else "retirer_pilleur",
+                        change.target, change.declarant) for change in result.changes)
+    return tuple(sorted(result.state.pairs(Permission.PLUNDER)))
+
+
+def _apply_world_plunder(initial_worlds, worlds, orders, players, events, outcome, *, effective_pi=frozenset()):
     plundered = set()
     points = Counter()
-    for order in orders:
-        if order.action is not Action.PLUNDER_WORLD:
-            continue
+    candidates = tuple(o for o in orders if o.action is Action.PLUNDER_WORLD)
+    opening = {w.id: w.owner for w in initial_worlds}
+    reasons = {}
+    eligible = Counter()
+    for order in candidates:
         world = worlds[order.subject]
         countdown = getattr(world, "plunder_countdown", 0)
-        facts = WorldAtWeight16(None, world.owner, countdown)
-        if world.owner != order.player:
-            outcome(order, "pillage_monde_non_possede")
-            continue
         is_pirate = players[order.player].role == "pirate"
-        if not facts.may_plunder(order.player, is_pirate=is_pirate):
-            outcome(order, "pillage_monde_en_recuperation")
+        facts = WorldAtWeight16(opening[world.id], world.owner)
+        parameters = {"is_pirate": is_pirate, "effective_pi": effective_pi}
+        if not facts.may_plunder(order.player, **parameters):
+            reasons[order.id] = "pillage_monde_non_possede"
+        elif not replace(facts, prior_plunder_countdown=countdown).may_plunder(order.player, **parameters):
+            reasons[order.id] = "pillage_monde_en_recuperation"
+        else:
+            eligible[world.id] += 1
+    if any(count > 1 for count in eligible.values()):
+        raise UnsupportedScenario("pillages_concurrents_hors_tranche")
+    for order in candidates:
+        if order.id in reasons:
+            outcome(order, reasons[order.id])
             continue
+        world = worlds[order.subject]
+        is_pirate = players[order.player].role == "pirate"
         lost = ordinary_plunder_loss(world.population)
         count = getattr(world, "plunder_count", 0) + 1
         changes = dict(population=world.population - lost, plunder_countdown=4, plunder_count=count)
@@ -1399,6 +1467,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     mine_conventions = mining_conventions_supported(state.profile)
     local_mining_workforce = mining_workforce_supported(state.profile)
     trade_markets = {}
+    plunder_grants = None
 
     def frame(label):
         if blockades is not None and label != "mise_au_point":
@@ -1433,6 +1502,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _opening_population(state, worlds, draw, events)
         frame("initialisation")
     if capture_supported(state.profile):
+        if plunder_declarations_supported(state.profile):
+            plunder_grants = _resolve_plunder_declarations(state, batch, orders, players, events, outcomes)
         conflicts = posture_conflicts(orders, POSTURES)
         if conflicts:
             raise InvalidTurn("postures_incompatibles", conflicts)
@@ -1737,7 +1808,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     if world_naming_supported(state.profile):
         _apply_world_names(state.worlds, worlds, batch.orders, events, outcome)
         if world_plunder_supported(state.profile):
-            plundered, plunder_points = _apply_world_plunder(worlds, orders, players, events, outcome)
+            plundered, plunder_points = _apply_world_plunder(
+                state.worlds, worlds, orders, players, events, outcome, effective_pi=frozenset(plunder_grants or ()),
+            )
         frame("16")
     if piracy_supported(state.profile):
         _apply_piracy(worlds, fleets, players, events)
@@ -1837,4 +1910,4 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         scores.append(Score(p.id, p.score + sum(points for _, points in motives), motives))
     return Resolution(state.game, state.turn, state.revision, state.profile,
                       tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
-                      tuple(draws), tuple(scores))
+                      tuple(draws), tuple(scores), plunder_grants)
