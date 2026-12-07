@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import Mapping, Optional, TYPE_CHECKING
 
 from ._combat_turn import _force
 from .duel import Damage, resolve_ambush_attack
@@ -24,7 +24,8 @@ class Ambush:
     damage: Damage
 
 
-def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive):
+def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
+                        suppressed: Optional[Mapping[str, str]] = None):
     """Examine l'état après les tirs avant de déplacer la moindre flotte."""
     occupants = defaultdict(list)
     planned = defaultdict(set)
@@ -40,12 +41,20 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive):
         victim = fleets[order.subject]
         for step, ident in enumerate(path[:-1]):
             site = worlds[ident]
-            if (site.owner != victim.owner and (site.vi or site.vp)
-                    or planned[ident] - {victim.owner}):
+            declarer = suppressed.get(ident) if suppressed else None
+            if (planned[ident] - {victim.owner}
+                    or declarer is None and site.owner != victim.owner and (site.vi or site.vp)):
                 raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
             foreign = tuple(f for f in occupants[ident] if f.owner != victim.owner)
             if any(f.id in moving for f in foreign):
                 raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
+            if declarer is not None:
+                if site.owner != declarer:
+                    raise AmbushOutsideSlice("annulation_embuscade_possession_changee_hors_tranche")
+                if any(f.owner != declarer and not f.peaceful and f.id not in exclusive for f in occupants[ident]):
+                    raise AmbushOutsideSlice("annulation_embuscade_forces_tierces_hors_tranche")
+                # Z m désactive les tirs automatiques du lieu, pas ses forces ni ses protections.
+                continue
             shooters = tuple(f for f in foreign if not f.peaceful and f.id not in exclusive)
             if not shooters:
                 continue

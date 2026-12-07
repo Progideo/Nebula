@@ -326,6 +326,9 @@ def validate(
         elif o.action in POSTURES:
             if o.subject not in fleets:
                 diagnostics.append(Diagnostic("erreur", "posture_flotte_non_possedee", (o.id,)))
+        elif o.action is Action.SUPPRESS_AMBUSH:
+            if owned_details(worlds.get(o.subject)) is None:
+                diagnostics.append(Diagnostic("erreur", "annulation_embuscade_monde_non_possede", (o.id,)))
         elif o.action is Action.PROBE_VC:
             if not can_probe(o):
                 diagnostics.append(Diagnostic("erreur", "sondage_flotte_ou_liaison_non_autorisee", (o.id,)))
@@ -546,6 +549,7 @@ def preview(
     conditions = {
         Action.SET_PEACE: ("posture_au_poids_1", "aucune_capture_garantie"),
         Action.SET_WAR: ("posture_au_poids_1", "aucune_capture_garantie"),
+        Action.SUPPRESS_AMBUSH: ("possession_au_poids_1", "annulation_embuscade_a_verifier"),
         Action.PROBE_VC: ("vc_disponible_au_poids_2", "rapport_prive_en_fin_de_tour"),
         Action.BUILD_VC: ("possession_et_orbite_au_poids_3", "budget_up_au_poids_3"),
         Action.BUILD_VT: ("possession_et_orbite_au_poids_3", "budget_up_au_poids_3"),
