@@ -24,6 +24,7 @@ Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
 - [Lot 16b — Diplomatie joueur](docs/diplomatie-web.md)
 - [Recette fictive intégrale](docs/recette-pilote-integrale.md) et [dossier interne de rejeu](docs/dossier-rejeu.md)
 - [Conditions d’achèvement](docs/plan-achevement.md)
+- [Couverture des phases du classique 2002](docs/couverture-classique.md)
 - [Journal de reprise](docs/journal-reprise.md)
 - [nebula-regles](.agents/skills/nebula-regles/SKILL.md) — spécifier une mécanique
   à partir de la référence approuvée.
@@ -40,7 +41,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 Pour visualiser le parcours en local avec les données fictives de V09, suivre
 [la démonstration Rapport et carte](docs/rapport-carte-web.md#démonstration-locale).
 
-Pour voir l’inscription, la préparation ou l’archive dans un navigateur local,
+Pour parcourir l’inscription, la préparation, les ordres ou l’archive dans un navigateur local,
 lancer la [démonstration fictive du pilote](docs/recette-pilote-integrale.md#vues-de-démonstration).
 
 Ouvrir Codex à la racine du dépôt pour utiliser les skills propres à Nebula.
