@@ -176,6 +176,17 @@ class PublicationV09(unittest.TestCase):
             GamePublication(MEMBERS, (PublishedReport(candidate.knowledge),
                                       *self.initial_reports[1:]))
 
+    def test_refuse_changement_du_tour_final_meme_sans_service_de_depot(self):
+        self.game._resolve(STATE, BATCH, self.draw)
+        self.game.publish(STATE.turn)
+        changed = replace(STATE, turn=STATE.turn + 1, final_turn=STATE.final_turn + 1)
+        batch = replace(BATCH, turn=changed.turn)
+        with patch("nebula.publication.resolve_turn") as engine:
+            with self.assertRaisesRegex(PublicationError, "tour_final_inchangeable"):
+                self.game._resolve(changed, batch, self.draw)
+            engine.assert_not_called()
+        self.assert_denied(self.game.report, ACCOUNT_A, changed.turn)
+
     def test_refuse_une_projection_destinee_a_un_autre_joueur(self):
         self.game._resolve(STATE, BATCH, self.draw)
 

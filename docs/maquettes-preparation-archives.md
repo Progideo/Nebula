@@ -1,6 +1,6 @@
 # Nebula — Maquettes complémentaires de préparation et d'archive
 
-**À valider.** Exemples fictifs. Les cinq maquettes joueur et arbitre
+**Validées le 7 décembre 2026.** Exemples fictifs. Les cinq maquettes joueur et arbitre
 déjà approuvées ne changent pas. Cette planche propose les écrans qui les
 précèdent et les suivent. Aucun bouton de la maquette n'exécute d'action.
 
