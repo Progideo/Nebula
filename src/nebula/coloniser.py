@@ -253,10 +253,15 @@ STATIC_TREASURES_PROFILE = Profile(slice="tresors-statiques/1")
 TERMINAL_TREASURES_PROFILE = Profile(slice="tresors-statiques/2")
 TREASURE_FAMILIES_PROFILE = Profile(slice="tresors-statiques/3")
 WORLD_CAPTURE_TREASURES_PROFILE = Profile(slice="tresors-capture-monde/1")
+WORLD_GIFT_TREASURES_PROFILE = Profile(slice="tresors-cadeau-monde/1")
+
+
+def treasure_world_gift_supported(profile: Profile) -> bool:
+    return profile == WORLD_GIFT_TREASURES_PROFILE
 
 
 def treasure_world_capture_supported(profile: Profile) -> bool:
-    return profile == WORLD_CAPTURE_TREASURES_PROFILE
+    return profile == WORLD_CAPTURE_TREASURES_PROFILE or treasure_world_gift_supported(profile)
 
 
 def treasure_families_supported(profile: Profile) -> bool:
@@ -1656,8 +1661,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 raise UnsupportedScenario("contenant_de_tresor_non_statique")
 
     def accept_treasure_world_capture(before, after):
-        # Seule une attribution par l'étape de capture décale ce repère.
-        # Un cadeau qui rendrait ensuite le monde à l'ancien joueur échoue.
+        # La capture avance uniquement le repère du monde attribué.
+        # Le poids 17 ne peut l'avancer de nouveau que si son profil le permet.
         key = (TreasureLocation.WORLD, before.id)
         if before.kind == "ordinaire" and before.population > 0 and treasure_holders.get(key) == (before.owner,):
             treasure_holders[key] = (after.owner,)
@@ -2030,6 +2035,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             gifted_worlds = apply_world_gifts(
                 batch, worlds, players, events, outcome,
             )
+            if treasure_holders and treasure_world_gift_supported(state.profile):
+                # La barrière précédente a vérifié tous les détenteurs. Seuls
+                # les dons de monde réussis déplacent maintenant leur repère.
+                for world_id in gifted_worlds:
+                    key = (TreasureLocation.WORLD, world_id)
+                    if key in treasure_holders:
+                        treasure_holders[key] = (worlds[world_id].owner,)
         resolve_gifts = resolve_fleet_gifts_v2 if cargo_ownership_supported(state.profile) else resolve_fleet_gifts_v1
         gifts = resolve_gifts(batch, tuple(fleets.values()), tuple(players.values()), batch.name_binding.reports)
         fleets.update((f.id, f) for f in gifts.fleets)
