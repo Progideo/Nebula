@@ -43,6 +43,14 @@ header strong { color: var(--accent); letter-spacing: .09em; }
 #resolution textarea { display: block; margin: .4rem 0; width: 100%; font: inherit;
   background: #0a1625; border: 1px solid var(--border); border-radius: .35rem; }
 #resolution form { margin-bottom: .65rem; }
+.diplomacy-contacts { display: flex; flex-wrap: wrap; gap: .35rem 1rem; }
+.diplomacy textarea { display: block; min-width: 100%; max-width: 100%;
+  background: #0a1625; margin: .4rem 0; border: 1px solid var(--border);
+  border-radius: .35rem; font: inherit; }
+.diplomacy-messages { padding: 0; list-style: none; }
+.diplomacy-messages header { padding: .35rem .55rem; margin: 0 0 .4rem; }
+.diplomacy-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+.diplomacy [aria-current="page"] { font-weight: 800; }
 .map { display: flex; min-height: min(55vw, 22rem);
   background: #081524; border: 1px solid var(--border); border-radius: .55rem;
   margin-bottom: .6rem; overflow: auto; max-height: 36rem; }
@@ -203,7 +211,7 @@ def _world_details(
 
 def render_page(
     report: PublishedReport, selected: Optional[WorldIntel], *, previous: Optional[int], route: str,
-    drafts_route: Optional[str] = None,
+    drafts_route: Optional[str] = None, diplomacy_route: Optional[str] = None,
 ) -> str:
     view = report.knowledge
     heading = f"Rapport du tour {view.turn:02d}"
@@ -220,6 +228,7 @@ def render_page(
     info = ("<h2>Fiche du monde</h2><p>Sélectionnez une case sur la carte "
             "ou un monde dans le compte rendu.</p>" if selected is None
             else _world_details(report, selected, edges, world_href))
+    diplomacy_nav = "" if diplomacy_route is None else f'<a href="{diplomacy_route}">Diplomatie</a>'
     drafts_nav = ""
     if drafts_route is not None:
         drafts_nav = f'<a href="{drafts_route}">Ordres</a>'
@@ -229,7 +238,7 @@ def render_page(
                      "Préparer un ordre ici</a></p>")
     content = (
         f'<body><header><strong>Nebula</strong><nav aria-label="Rapports publiés">'
-        f'<a href="{route}">Rapport courant</a>{prior_href}{drafts_nav}</nav></header>'
+        f'<a href="{route}">Rapport courant</a>{prior_href}{drafts_nav}{diplomacy_nav}</nav></header>'
         f'<main><div class="intro"><h1>{heading}</h1>'
         f'<p class="muted">Officiel · joueur {escape(view.player)}</p></div>'
         f'<div class="columns">{_report(report, world_href)}'

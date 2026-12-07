@@ -9,10 +9,12 @@ from typing import Callable, Optional, Protocol, cast
 from urllib.parse import parse_qs, quote_from_bytes
 
 from ._deposit_web import DepositSource, deposit_page, deposit_url, read_context
+from ._diplomacy_web import diplomacy_page
 from ._draft_web import draft_page
 from ._referee_web import RefereeSource, referee_page
 from ._report_html import STYLE, render_page, shell
 from .coloniser import Profile
+from .diplomacy import Conversations, DiplomacySource
 from .drafts import DraftRevisionConflict, DraftStore, DraftUnavailable
 from .knowledge import Knowledge
 from .publication import PlayerAccessDenied, PublishedReport
@@ -28,6 +30,7 @@ class ReportSource(Protocol):
 
 _STYLE_HASH = b64encode(sha256(STYLE.encode("utf-8")).digest()).decode("ascii")
 _UNAVAILABLE = shell("Rapport indisponible", "<main><h1>Rapport indisponible</h1></main>")
+_DIPLOMACY_UNAVAILABLE = shell("Échange indisponible", "<main><h1>Échange indisponible</h1></main>")
 _METHOD = shell("Méthode non autorisée", "<main><h1>Méthode non autorisée</h1></main>")
 _STALE = shell("Brouillon modifié", "<main><h1>Brouillon modifié</h1>"
                "<p>Rechargez l’écran des ordres avant de réessayer.</p></main>")
@@ -91,7 +94,8 @@ def _has_previous(source: ReportSource, account: str, turn: int) -> bool:
 
 def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
                drafts: Optional[DraftStore] = None, enable_submissions: bool = False,
-               clock: Optional[Callable[[], datetime]] = None, enable_refereeing: bool = False):
+               clock: Optional[Callable[[], datetime]] = None, enable_refereeing: bool = False,
+               enable_diplomacy: bool = False):
     """Attend REMOTE_USER du transport de confiance, sans authentifier en HTTP."""
 
     store = DraftStore() if drafts is None else drafts
@@ -105,8 +109,14 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
     refereeing = cast(RefereeSource, source) if enable_refereeing else None
     referee_secret = token_bytes(32) if enable_refereeing else b""
 
-    # Pour afficher l'échéance, jamais pour décider de la recevabilité du POST.
-    display_clock = (lambda: datetime.now(timezone.utc)) if clock is None else clock
+    # L'horloge web affiche les échéances et date les messages; seul le service
+    # de tours décide de l'heure effective du dépôt et de l'accord.
+    web_clock = (lambda: datetime.now(timezone.utc)) if clock is None else clock
+    if enable_diplomacy and not callable(getattr(source, "authorize_exchange", None)):
+        raise TypeError("service_diplomatique_requis")
+    diplomacy = cast(DiplomacySource, source) if enable_diplomacy else None
+    conversations = Conversations(diplomacy, web_clock) if diplomacy is not None else None
+    diplomacy_secret = token_bytes(32) if enable_diplomacy else b""
 
     def app(environ, start_response):
         method = environ["REQUEST_METHOD"]
@@ -114,7 +124,8 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
         is_draft = path == "/ordres" and (profile is not None or deposits is not None)
         is_deposit = path == "/depot" and deposits is not None
         is_referee = path == "/arbitrage" and refereeing is not None
-        forms = is_draft or is_deposit or is_referee
+        is_diplomacy = path == "/diplomatie" and conversations is not None
+        forms = is_draft or is_deposit or is_referee or is_diplomacy
         methods = {"GET", "HEAD", "POST"} if forms else {"GET", "HEAD"}
         if method not in methods:
             return _response(start_response, "405 Method Not Allowed", _METHOD,
@@ -122,15 +133,25 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
 
         account = environ.get("REMOTE_USER")
         if not account or path not in {"/", "/rapport"} and not forms:
-            return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
+            denied = _DIPLOMACY_UNAVAILABLE if is_diplomacy else _UNAVAILABLE
+            return _response(start_response, "404 Not Found", denied, method=method)
 
         prefix = quote_from_bytes(environ.get("SCRIPT_NAME", "").encode("latin-1").strip(b"/"),
                                   safe="/")
         base = f"/{prefix}" if prefix else ""
+        diplomacy_route = f"{base}/diplomatie"
+        if is_diplomacy:
+            try:
+                status, page, location = diplomacy_page(environ, diplomacy, conversations,
+                                                        account, diplomacy_route, diplomacy_secret)
+            except (PlayerAccessDenied, ValueError):
+                return _response(start_response, "404 Not Found", _DIPLOMACY_UNAVAILABLE, method=method)
+            return _response(start_response, status, page, method=method, forms=True, location=location)
+
         if is_referee:
             try:
                 status, page, location = referee_page(environ, refereeing, account, f"{base}/arbitrage",
-                                                      referee_secret, display_clock)
+                                                      referee_secret, web_clock)
             except (AuthorizationDenied, PlayerAccessDenied, ValueError):
                 return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
             return _response(start_response, status, page, method=method, forms=True, location=location)
@@ -140,7 +161,7 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
         if is_deposit:
             try:
                 status, page, location = deposit_page(environ, deposits, account, store, deposit_route,
-                                                      display_clock)
+                                                      web_clock)
             except (DraftUnavailable, PlayerAccessDenied, ValueError):
                 return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
             return _response(start_response, status, page, method=method, forms=True, location=location)
@@ -176,7 +197,7 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
             if deposits is not None and not has_draft:
                 context = read_context(deposits, account)
                 has_draft = context is not None and context.knowledge == report.knowledge
-            current_report = has_draft and (
+            current_report = (has_draft or conversations is not None) and (
                 requested_turn is None or _read(source, account, None).knowledge.turn == report.knowledge.turn
             )
         except (DraftUnavailable, PlayerAccessDenied):
@@ -185,7 +206,8 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
         turn = report.knowledge.turn
         previous = turn - 1 if _has_previous(source, account, turn) else None
         page = render_page(report, selected, previous=previous, route=f"{base}/rapport",
-                           drafts_route=orders_route if current_report else None)
+                           drafts_route=orders_route if current_report and has_draft else None,
+                           diplomacy_route=diplomacy_route if current_report and conversations is not None else None)
         return _response(start_response, "200 OK", page, method=method)
 
     return app

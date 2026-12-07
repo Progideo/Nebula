@@ -41,7 +41,7 @@ autorisation du lot exact, sans lancement du calcul.
 
 **Lots de poursuite.** [Orchestration durable](orchestration-tour.md)
 sans planificateur ni notification, [conversations privées](diplomatie-conversations.md)
-en mémoire, [construction de VC T02](construction-vc.md).
+en mémoire et [écran Diplomatie](diplomatie-web.md), [construction de VC T02](construction-vc.md).
 
 **Suite.** Enchaîner les familles de règles restantes de 2002, achever
 la création et le pilotage, et qualifier un parcours de bout en bout en
