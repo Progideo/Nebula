@@ -91,9 +91,16 @@ Aucun de ces parcours n'ouvre de partie réelle.
   stable dans un profil distinct. L'aperçu ne déduit pas la pression réelle.
 
 La [matrice de couverture](couverture-classique.md) est le point d’entrée
-pour la parité 2002. Les cas discriminants encore ouverts sont documentés
-dans leurs lots, notamment l’arrondi des tirs concentrés, le surplus
-après sondage et les compteurs des mines capturées. Aucun résultat n’est supposé pour ces cas. Les preuves
+pour la parité 2002. Les quatre [décisions D08–D11](decisions.md) sont
+appliquées dans le profil `mines-conventions/1` et couvertes ensemble
+dans le [pilote terminal v4](recette-pilote-integrale.md#pilote-ordinaire-v4).
+Les cas encore ouverts, notamment l’affectation des travailleurs déplacés
+lorsqu’elle change la production, la priorité des pertes partielles VI/VP
+et le sort des enveloppes disputées, sont bornés dans leurs lots.
+Les preuves
 automatisées exécutées sur GitHub utilisent Python 3.9 et 3.12. Elles ne
 remplacent ni la qualification dans un navigateur, ni la validation d’un
 déploiement et d’un pilote réel.
+La [recette fictive multi-rôle](recette-navigateur-multirole.md) partage
+une seule partie entre les deux joueurs, l’administrateur et l’arbitre,
+sans utiliser de compte réel.
