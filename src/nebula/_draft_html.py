@@ -9,12 +9,14 @@ from ._draft_route import RouteSelection, encode_path, next_steps
 from ._report_html import shell
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, Order, Profile, RouteOrder,
-    WorldNameOrder,
+    WorldNameOrder, black_hole_traversal_supported,
 )
 from .drafts import (
     DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, WORLD_DEVELOPMENT, Draft, ForeignFleet, OrderChoice, choices, world_of,
 )
-from .knowledge import Diagnostic, IndustryPreviewEffect, Knowledge, OwnPosturedFleet, PreviewEffect, preview, validate
+from .knowledge import (
+    BlackHoleIntel, Diagnostic, IndustryPreviewEffect, Knowledge, OwnPosturedFleet, PreviewEffect, preview, validate,
+)
 
 
 _ACTIONS = {
@@ -181,7 +183,7 @@ def _controls(view: Knowledge, draft: Draft, operation: str, order: Optional[str
     return "".join(fields)
 
 
-def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: Optional[Order]) -> str:
+def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: OrderChoice, edit: Optional[Order]) -> str:
     operation = "ajouter" if edit is None else "modifier"
     title = _ACTIONS[choice.action]
     if (choice.action is Action.MOVE or choice.action in MP_ACTIONS
@@ -194,13 +196,19 @@ def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: 
         fields.append("<small>Phase 16 · Il faut être propriétaire du monde après la capture. "
                       "L’identifiant de carte ne change pas.</small>")
     if choice.targets:
+        holes = ({world.id for world in view.worlds if isinstance(world, BlackHoleIntel)} & set(choice.targets)
+                 if choice.action is Action.MOVE and black_hole_traversal_supported(profile) else set())
         options = "".join(f'<option value="{escape(target)}"'
                           f'{" selected" if edit is not None and edit.target == target else ""}>'
-                          f'{escape(target)}</option>' for target in choice.targets)
+                          f'{escape(target)}{" · Trou noir identifié" if target in holes else ""}</option>'
+                          for target in choice.targets)
         label = ("Flotte visée" if choice.action in COMBAT_ACTIONS
                  else "Monde à sonder" if choice.action is Action.PROBE_VC
                  else "Flotte en orbite" if choice.action in FLEET_BUILD_TYPES else "Destination")
         fields.append(f'<label>{label} <select name="cible" required>{options}</select></label>')
+        if holes:
+            fields.append("<small>Si vous choisissez un trou noir, la sortie est aléatoire. "
+                          "La flotte peut perdre tous ses vaisseaux.</small>")
     if choice.action in COMBAT_ACTIONS:
         fields.append('<small>Phase 14 · Cible visible dans votre dernier rapport, en orbite du même monde.</small>')
     if choice.action is Action.PROBE_VC:
@@ -327,7 +335,7 @@ def _entry(
             if edit is not None and (choice.action is not edit.action or choice.subject != edit.subject):
                 continue
             if choice.action is not Action.ROUTE:
-                rendered.append(_form(route, view, draft, choice, edit))
+                rendered.append(_form(route, view, profile, draft, choice, edit))
             elif selection is not None and selection.fleet == choice.subject:
                 rendered.append(_route_form(route, view, draft, world, selection, edit))
             else:
