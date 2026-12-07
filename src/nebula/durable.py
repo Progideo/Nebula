@@ -11,7 +11,7 @@ from ._checkpoint import DrawPlan, PlannedDraw
 from .coloniser import DrawKey, Order, Snapshot
 from .publication import PublishedReport
 from .turns import Authorization, BatchRef, ClosedBatch, GameTurns, Mode, Receipt
-from .turns import SubmissionResult, TurnFlowError
+from .turns import PlayerTurn, SubmissionResult, TurnFlowError
 
 
 class DurabilityError(ValueError):
@@ -175,6 +175,10 @@ class DurableGame:
         if isinstance(response, TurnFlowError):
             raise response
         return response
+
+    def player_turn(self, account: str) -> Optional[PlayerTurn]:
+        app, _, _ = self._read()
+        return app.player_turn(account)
 
     def receipt(self, account: str, number: int) -> Optional[Receipt]:
         app, _, _ = self._read()
