@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import Callable, Optional, Union
 
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
+from ._logistics_turn import LogisticsOutsideSlice, plan_mp, repeated_logistics
 from ._route_turn import connected_path, transit_outside_slice
 from .mining import settle_ordinary_mine
 
@@ -18,9 +19,11 @@ class Action(str, Enum):
     BUILD_VI = "construire_vi"
     BUILD_VP = "construire_vp"
     EMIGRATE = "emigrer_non_convertis"
+    UNLOAD_MP = "decharger_mp"
     VP_TO_VI = "transferer_vp_vers_vi"
     TRANSFER_VC = "transferer_vc_flotte"
     TRANSFER_VT = "transferer_vt_flotte"
+    LOAD_MP = "charger_mp"
     MOVE = "deplacer"
     ROUTE = "suivre_trajet"
     FIRE = "tir_direct"
@@ -45,9 +48,11 @@ CATALOGUE = MappingProxyType({
     Action.BUILD_VI: Rule("3", "M_m C x VI"),
     Action.BUILD_VP: Rule("3", "M_m C x VP"),
     Action.EMIGRATE: Rule("5", "M_m E x N M_n"),
+    Action.UNLOAD_MP: Rule("8", "F_f D (x) MP", supported=False),
     Action.VP_TO_VI: Rule("11", "M_m T x VP VI"),
     Action.TRANSFER_VC: Rule("11", "F_f T x VC F_g"),
     Action.TRANSFER_VT: Rule("11", "F_f T x VT F_g"),
+    Action.LOAD_MP: Rule("13", "F_f C (x) MP", supported=False),
     Action.MOVE: Rule("14", "F_f MM n", exclusive=True),
     Action.ROUTE: Rule("14", "F_f MM m n ... o", exclusive=True, supported=False),
     Action.FIRE: Rule("14", "F_f * F_g", exclusive=True, supported=False),
@@ -63,6 +68,7 @@ FLEET_BUILD_TYPES = MappingProxyType({Action.BUILD_VC: "vc", Action.BUILD_VT: "v
 WORLD_BUILD_TYPES = MappingProxyType({Action.BUILD_VI: "vi", Action.BUILD_VP: "vp"})
 BUILD_ACTIONS = frozenset(FLEET_BUILD_TYPES) | frozenset(WORLD_BUILD_TYPES)
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
+MP_ACTIONS = frozenset((Action.UNLOAD_MP, Action.LOAD_MP))
 MOVEMENTS = frozenset((Action.MOVE, Action.ROUTE))
 
 
@@ -83,10 +89,15 @@ SHIPYARD_PROFILE = Profile(slice="construction-vaisseaux/1")
 ROUTE_PROFILE = Profile(slice="trajet-ordinaire/1")
 COMPLETION_PROFILE = Profile(slice="fin-pilote-sans-tresors/1")
 MINING_PROFILE = Profile(slice="mines-ordinaires/1")
+LOGISTICS_PROFILE = Profile(slice="logistique-mp/1")
+
+
+def logistics_supported(profile: Profile) -> bool:
+    return profile == LOGISTICS_PROFILE
 
 
 def route_supported(profile: Profile) -> bool:
-    return profile in (ROUTE_PROFILE, COMPLETION_PROFILE)
+    return profile in (ROUTE_PROFILE, COMPLETION_PROFILE) or logistics_supported(profile)
 
 
 def terminal_turn_supported(profile: Profile) -> bool:
@@ -94,7 +105,7 @@ def terminal_turn_supported(profile: Profile) -> bool:
 
 
 def mining_supported(profile: Profile) -> bool:
-    return profile == MINING_PROFILE
+    return profile == MINING_PROFILE or logistics_supported(profile)
 
 
 def shipyard_supported(profile: Profile) -> bool:
@@ -124,6 +135,8 @@ def profile_supported(profile: Profile) -> bool:
 def action_supported(profile: Profile, action: Action) -> bool:
     if action in COMBAT_ACTIONS:
         return duel_supported(profile)
+    if action in MP_ACTIONS:
+        return logistics_supported(profile)
     if action is Action.ROUTE:
         return route_supported(profile)
     if action in FLEET_TRANSFER_TYPES:
@@ -340,6 +353,8 @@ def order_shape(order: Order) -> bool:
                 and type(order.path) is tuple and len(order.path) >= 2 and all(map(_label, order.path)))
     if isinstance(order, RouteOrder):
         return False
+    if order.action in MP_ACTIONS:
+        return order.target is None and (order.amount is None or _natural(order.amount) and order.amount > 0)
     if (order.action in FLEET_TRANSFER_TYPES or order.action in BUILD_ACTIONS
             or order.action in (Action.EMIGRATE, Action.VP_TO_VI)):
         if not _natural(order.amount) or not order.amount:
@@ -483,6 +498,8 @@ def _check_orders(state, batch, players, worlds, fleets):
         raise InvalidTurn("ordres_exclusifs", conflicts)
     if any(not action_supported(state.profile, o.action) for o in orders):
         raise UnsupportedScenario("ordre_hors_tranche")
+    if repeated_logistics(tuple(o for o in orders if o.action in MP_ACTIONS)):
+        raise UnsupportedScenario("ordres_mp_multiples_hors_tranche")
     production = Counter()
     emigration = Counter()
     probes = Counter()
@@ -527,6 +544,10 @@ def _check_orders(state, batch, players, worlds, fleets):
             if (donor is None or donor.owner != o.player or receiver is None or receiver.owner is None
                     or donor.id == receiver.id or donor.world != receiver.world):
                 raise InvalidTurn("transfert_flottes_ou_orbite_invalide")
+        elif o.action in MP_ACTIONS:
+            fleet = fleets.get(o.subject)
+            if fleet is None or fleet.owner != o.player:
+                raise InvalidTurn("logistique_flotte_non_possedee")
         elif o.action is Action.ROUTE:
             fleet = fleets.get(o.subject)
             if fleet is None or fleet.owner != o.player:
@@ -607,6 +628,26 @@ def _neutralize_empty_fleets(worlds, fleets, events) -> None:
             events.append(Event("capture", "neutralisation_flotte_vide", fleet.id, fleet.owner, world.id))
 
 
+def _apply_mp_orders(orders, action, worlds, fleets, players, outcome, events) -> None:
+    selected = tuple(o for o in orders if o.action is action)
+    loading = action is Action.LOAD_MP
+    try:
+        planned = plan_mp(selected, worlds, fleets, players, loading=loading)
+    except LogisticsOutsideSlice as error:
+        raise UnsupportedScenario(str(error)) from error
+    for entry in planned:
+        order = entry.order
+        outcome(order, entry.refusal)
+        if entry.refusal is not None:
+            continue
+        fleet, world = fleets[order.subject], worlds[entry.world]
+        delta = entry.amount if loading else -entry.amount
+        fleets[fleet.id] = replace(fleet, cargo_mp=fleet.cargo_mp + delta)
+        worlds[world.id] = replace(world, mp=world.mp - delta)
+        events.append(Event(CATALOGUE[action].phase, "chargement_mp" if loading else "dechargement_mp",
+                            fleet.id, order.player, world.id, entry.amount))
+
+
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
     """Résout uniquement le profil pilote. Aucun résultat partiel en cas de refus."""
     players, worlds, fleets = _check_snapshot(state)
@@ -682,6 +723,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         raise UnsupportedScenario("monde_vide_apres_emigration")
     frame("5")
 
+    if logistics_supported(state.profile):
+        _apply_mp_orders(orders, Action.UNLOAD_MP, worlds, fleets, players, outcome, events)
+        frame("8")
+
     # Poids 11 : prendre la possession et les VP en début de phase, puis appliquer.
     transfers = Counter()
     for o in orders:
@@ -704,6 +749,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     if transfer_supported(state.profile):
         _fleet_transfers(orders, fleets, outcome, events)
     frame("11")
+
+    if logistics_supported(state.profile):
+        _apply_mp_orders(orders, Action.LOAD_MP, worlds, fleets, players, outcome, events)
+        frame("13")
 
     # Poids 14 : tirs sur l'état de début de phase avant les déplacements.
     if duel_supported(state.profile):

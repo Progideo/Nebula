@@ -4,9 +4,10 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Optional, Union
 
+from ._logistics_turn import repeated_logistics
 from ._route_turn import connected_path
 from .coloniser import (
-    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES,
+    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS,
     WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
     action_supported, construction_supported, exclusive_conflicts, order_shape,
     probe_cargo_supported, probe_supported, profile_supported, transfer_supported,
@@ -147,6 +148,7 @@ def validate(
     fleets = {f.id: f for f in view.own_fleets}
     expenses, transfers = defaultdict(list), defaultdict(list)
     potential_captures = set()
+    logistics = []
 
     def owned_details(w):
         if w and w.seen_turn == view.turn and w.details and w.details.owner == view.player:
@@ -240,6 +242,8 @@ def validate(
         elif o.action in FLEET_TRANSFER_TYPES:
             if not can_transfer(o):
                 diagnostics.append(Diagnostic("erreur", "transfert_flottes_ou_orbite_non_autorise", (o.id,)))
+        elif o.action in MP_ACTIONS:
+            logistics.append(o)
         elif o.action in COMBAT_ACTIONS:
             fleet = fleets.get(o.subject)
             if (fleet is None or type(o.target) is not str or o.amount is not None
@@ -270,6 +274,27 @@ def validate(
                     (o.id,),
                 ))
 
+    repeated = repeated_logistics(tuple(logistics))
+    diagnostics.extend(Diagnostic("erreur", "ordres_mp_multiples_hors_tranche", group) for group in repeated)
+    repeated_ids = {order_id for group in repeated for order_id in group}
+    known_unloads = Counter()
+    for o in logistics:
+        fleet = fleets.get(o.subject)
+        origin = worlds.get(fleet.world) if fleet is not None else None
+        if fleet is None or isinstance(origin, BlackHoleIntel):
+            diagnostics.append(Diagnostic("erreur", "flotte_logistique_non_autorisee", (o.id,)))
+        elif o.action is Action.UNLOAD_MP:
+            amount = fleet.cargo_mp if o.amount is None else o.amount
+            if amount > fleet.cargo_mp:
+                diagnostics.append(Diagnostic("erreur", "cargaison_connue_mp_insuffisante", (o.id,)))
+            elif o.id not in repeated_ids:
+                known_unloads[fleet.id] = amount
+        elif owned_details(origin) is None:
+            if fleet.world in potential_captures:
+                diagnostics.append(Diagnostic("condition", "possession_a_verifier_au_poids_13", (o.id,)))
+            else:
+                diagnostics.append(Diagnostic("erreur", "possession_monde_de_charge_non_etablie", (o.id,)))
+
     for ident, ids in sorted(probes.items()):
         fleet = fleets[ident]
         if len(ids) > fleet.vc:
@@ -289,7 +314,7 @@ def validate(
     for ident, ids in sorted(all_withdrawals.items()):
         fleet = fleets[ident]
         capacity = ships_after_construction(fleet) - known_withdrawals[ident]
-        if ident not in insufficient and fleet.cargo_mp > capacity:
+        if ident not in insufficient and fleet.cargo_mp - known_unloads[ident] > capacity:
             diagnostics.append(Diagnostic("erreur", "cargaison_transfert_hors_tranche", tuple(sorted(ids))))
     for ident, claims in sorted(expenses.items()):
         w = owned_details(worlds[ident])
@@ -323,9 +348,11 @@ def preview(
         Action.BUILD_VI: ("possession_au_poids_3", "budget_up_au_poids_3"),
         Action.BUILD_VP: ("possession_au_poids_3", "budget_up_au_poids_3"),
         Action.EMIGRATE: ("preconditions_au_poids_5", "aucune_capture_garantie"),
+        Action.UNLOAD_MP: ("cargaison_disponible_au_poids_8", "orbite_avant_deplacement"),
         Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),
         Action.TRANSFER_VC: ("orbite_et_stock_vc_avant_poids_11", "aucun_retransfert"),
         Action.TRANSFER_VT: ("orbite_et_stock_vt_avant_poids_11", "aucun_retransfert"),
+        Action.LOAD_MP: ("possession_au_poids_13", "stock_et_place_au_poids_13"),
         Action.MOVE: ("flotte_en_mesure_de_se_deplacer_au_poids_14",),
         Action.ROUTE: ("flotte_en_mesure_de_se_deplacer_au_poids_14", "trajet_sans_interaction_hors_tranche"),
         Action.FIRE: ("flottes_en_orbite_au_poids_14", "aucun_degats_anticipe"),
