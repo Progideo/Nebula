@@ -302,6 +302,24 @@ barème. D23 explicite la limite d'un musée par monde. Elle ne modifie
 ni les points propres à chaque trésor, ni les familles, ni le cumul D22.
 Voir [le barème et ses tests](scores-tresors.md).
 
+## NBL-D24 — Collection complète selon les trésors de la partie (acceptée le 7 décembre 2026)
+
+Pour chaque catégorie recherchée (nom et adjectif), les trésors requis
+sont les trésors ordinaires qui correspondent à la catégorie et qui ont
+été placés à la création de cette partie. Ce catalogue privé est figé.
+Le joueur doit tous les posséder au décompte final. Ainsi, si huit
+trésors d'une catégorie ont été placés, en posséder huit suffit et
+en posséder sept ne rapporte pas le bonus. Une catégorie sans trésor
+placé ne rapporte aucun bonus. D22 s'applique si les deux catégories
+distinctes sont complètes.
+
+R02 § III.6, p. 11–13, définit les catégories et le bonus, sans fixer
+explicitement le catalogue de référence pour une partie à inventaire
+réduit. La FAQ U-2 indique qu'une partie peut contenir moins de trésors.
+D24 fixe le catalogue de partie comme référence, sans modifier la
+taille des familles ni le barème D23 des musées.
+Voir [le calcul et ses tests](scores-tresors.md).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
