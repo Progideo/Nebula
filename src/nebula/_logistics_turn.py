@@ -1,0 +1,58 @@
+"""Planifie les transferts de MP sur une seule phase, sans modifier l'instantané."""
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from typing import Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .coloniser import Fleet, Order, Player, World
+
+
+class LogisticsOutsideSlice(ValueError):
+    """La tranche ne fixe aucun partage ni traitement d'une quantité excessive."""
+
+
+@dataclass(frozen=True)
+class MpTransfer:
+    order: "Order"
+    world: str
+    amount: int
+    refusal: Optional[str] = None
+
+
+def repeated_logistics(orders: tuple["Order", ...]) -> tuple[tuple[str, ...], ...]:
+    by_phase_and_fleet = defaultdict(list)
+    for order in orders:
+        by_phase_and_fleet[order.action, order.subject].append(order.id)
+    return tuple(sorted(tuple(sorted(ids)) for ids in by_phase_and_fleet.values() if len(ids) > 1))
+
+
+def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dict[str, "Fleet"],
+            players: dict[str, "Player"], *, loading: bool) -> tuple[MpTransfer, ...]:
+    """Stocks et capacité sont lus avant toute exécution de cette phase."""
+    plans = []
+    total_loads = Counter()
+    for order in orders:
+        fleet = fleets[order.subject]
+        world = worlds[fleet.world]
+        if loading and world.owner != order.player:
+            plans.append(MpTransfer(order, world.id, 0, "possession_requise"))
+            continue
+        if loading:
+            free = fleet.vc + fleet.vt * players[order.player].car - fleet.cargo_mp
+            available = min(world.mp, free)
+        else:
+            available = fleet.cargo_mp
+        if available < 0:
+            raise LogisticsOutsideSlice("capacite_logistique_hors_tranche")
+        amount = available if order.amount is None else order.amount
+        if amount > available:
+            raise LogisticsOutsideSlice("quantite_chargement_mp_hors_tranche" if loading
+                                        else "quantite_dechargement_mp_hors_tranche")
+        if loading:
+            total_loads[world.id] += amount
+        refusal = None if amount else ("aucune_mp_chargeable" if loading else "aucune_mp_a_decharger")
+        plans.append(MpTransfer(order, world.id, amount, refusal))
+    if any(total > worlds[ident].mp for ident, total in total_loads.items()):
+        raise LogisticsOutsideSlice("conflit_chargement_mp_hors_tranche")
+    return tuple(plans)
