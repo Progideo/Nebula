@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from typing import Mapping, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .coloniser import Action, Fleet, Order, World
+    from .coloniser import Action, Fleet, Order, Player, World
 
 
 class TransferOutsideSlice(ValueError):
@@ -18,6 +18,7 @@ class VesselTransfer:
     source_ship: str
     destination_world: bool
     destination_ship: str
+    same_fleet: bool = False
 
     @property
     def event(self) -> str:
@@ -34,7 +35,7 @@ class TransferAttempt:
 
 
 def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Action", VesselTransfer],
-                          worlds: dict[str, "World"], fleets: dict[str, "Fleet"]):
+                          worlds: dict[str, "World"], fleets: dict[str, "Fleet"], players: dict[str, "Player"]):
     """Seuls les stocks du début du poids 11 peuvent être réservés.
 
     Les types, l'orbite et l'existence des deux extrémités sont déjà contrôlés.
@@ -42,6 +43,7 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
     """
     original = {True: worlds, False: fleets}
     withdrawals, deliveries = defaultdict(Counter), defaultdict(Counter)
+    local_vt = Counter()
     attempts = []
     for order in orders:
         rule = catalogue.get(order.action)
@@ -49,7 +51,7 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
             continue
         source = original[rule.source_world][order.subject]
         orbit = source.id if rule.source_world else source.world
-        target = orbit if rule.destination_world else order.target
+        target = orbit if rule.destination_world else (source.id if rule.same_fleet else order.target)
 
         if source.owner != order.player:
             attempts.append(TransferAttempt(order, target, "possession_requise"))
@@ -62,6 +64,8 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
 
         withdrawals[(rule.source_world, source.id)][rule.source_ship] += order.amount
         deliveries[(rule.destination_world, target)][rule.destination_ship] += order.amount
+        if rule.same_fleet:
+            local_vt[source.id] += order.amount
         attempts.append(TransferAttempt(order, target))
 
     # Le registre réel n'est pas modifié, même si une autre source est hors tranche.
@@ -72,8 +76,14 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
         if min(remainder.values()) < 0:
             raise TransferOutsideSlice("conflit_de_ressource_transfert" if is_world
                                        else "conflit_de_ressource_transfert_flotte")
-        if not is_world and source.cargo_mp > remainder.get("vc", source.vc) + remainder.get("vt", source.vt):
-            raise TransferOutsideSlice("cargaison_transfert_hors_tranche")
+        if not is_world:
+            vc, vt = remainder.get("vc", source.vc), remainder.get("vt", source.vt)
+            # Une conversion sur place conserve la cargaison avec le CAR réel.
+            # Les apports d'autres sources ne réparent pas une surcharge, et
+            # la garde historique des autres transferts n'est pas élargie.
+            capacity = vc + (vt + local_vt[ident]) * players[source.owner].car if local_vt[ident] else vc + vt
+            if source.cargo_mp > capacity:
+                raise TransferOutsideSlice("cargaison_transfert_hors_tranche")
         after[is_world][ident] = replace(source, **remainder)
     for (is_world, ident), quantities in sorted(deliveries.items()):
         destination = after[is_world][ident]

@@ -17,7 +17,7 @@ from .coloniser import (
     Order, Profile, Resolution, RouteOrder,
     action_supported, black_hole_traversal_supported, capture_supported, construction_supported, exclusive_conflicts,
     industry_supported, order_shape,
-    merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
+    merchant_conversion_supported, merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
     population_supported, probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
     radar_supported, research_supported,
     transfer_supported, world_transfers_supported,
@@ -283,8 +283,12 @@ def validate(
     world_claims = defaultdict(list)
     known_receipts = Counter()
     known_withdrawals = Counter()
+    local_vt = Counter()
     extended_transfers = world_transfers_supported(profile)
     invalid_transfers = set()
+    known_merchant = (merchant_conversion_supported(profile) and
+                      {_industry_role(w.details) for w in worlds.values()
+                       if w.details and w.details.owner == view.player} - {None} == {"marchand"})
 
     def can_transfer(order):
         donor = fleets.get(order.subject)
@@ -306,6 +310,9 @@ def validate(
             rule = VESSEL_TRANSFERS.get(order.action)
             if rule is None:
                 continue
+            if rule.same_fleet and not known_merchant:
+                invalid_transfers.add(order.id)
+                continue
             if rule.source_world:
                 world = worlds.get(order.subject)
                 orbit = order.subject if world is not None and not isinstance(world, BlackHoleIntel) and (
@@ -315,7 +322,7 @@ def validate(
                 fleet = fleets.get(order.subject)
                 orbit = fleet.world if fleet is not None else None
             if (orbit is None or isinstance(worlds.get(orbit), BlackHoleIntel)
-                    or not rule.destination_world and (locations.get(order.target) != orbit
+                    or not rule.destination_world and not rule.same_fleet and (locations.get(order.target) != orbit
                         or not rule.source_world and order.target == order.subject)):
                 invalid_transfers.add(order.id)
                 continue
@@ -324,7 +331,10 @@ def validate(
             else:
                 fleet_claims[order.subject, rule.source_ship].append(order)
                 known_withdrawals[order.subject] += order.amount
-            if not rule.destination_world and order.target in fleets:
+            if rule.same_fleet:
+                local_vt[order.subject] += order.amount
+                known_receipts[order.subject] += order.amount
+            elif not rule.destination_world and order.target in fleets:
                 known_receipts[order.target] += order.amount
     elif transfer_supported(profile):
         for order in ordered:
@@ -410,7 +420,9 @@ def validate(
                     potential_captures.add(o.target)
         elif extended_transfers and o.action in VESSEL_TRANSFERS:
             if o.id in invalid_transfers:
-                diagnostics.append(Diagnostic("erreur", "transfert_vaisseaux_ou_orbite_non_autorise", (o.id,)))
+                reason = ("transformation_vt_non_autorisee" if o.action is Action.CONVERT_VC_TO_VT
+                          else "transfert_vaisseaux_ou_orbite_non_autorise")
+                diagnostics.append(Diagnostic("erreur", reason, (o.id,)))
         elif o.action == Action.VP_TO_VI:
             transfers[o.subject].append(o)
         elif o.action in FLEET_TRANSFER_TYPES:
@@ -508,9 +520,12 @@ def validate(
                                           tuple(o.id for o in claims)))
     for ident, ids in sorted(all_withdrawals.items()):
         fleet = fleets[ident]
-        capacity = ships_after_construction(fleet) - known_withdrawals[ident]
+        capacity = ships_after_construction(fleet) - known_withdrawals[ident] + local_vt[ident]
         if ident not in insufficient and fleet.cargo_mp - known_unloads[ident] > capacity:
-            diagnostics.append(Diagnostic("erreur", "cargaison_transfert_hors_tranche", tuple(sorted(ids))))
+            if local_vt[ident]:
+                diagnostics.append(Diagnostic("condition", "cargaison_conversion_vt_a_verifier", tuple(sorted(ids))))
+            else:
+                diagnostics.append(Diagnostic("erreur", "cargaison_transfert_hors_tranche", tuple(sorted(ids))))
     conversion_costs = {}
     for ident, claims in sorted(conversions.items()):
         details = owned_details(worlds[ident])
