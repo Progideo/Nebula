@@ -5,7 +5,7 @@ import unittest
 from nebula.treasure_scores import (
     CollectionPoints, SpecialTreasure, family_points, museum_points,
     ordinary_treasure_points, special_treasure_points, tome_end_bonus,
-    wanted_categories_end_bonus, wanted_category_end_bonus,
+    wanted_categories_end_bonus, wanted_category_end_bonus, wanted_collection_end_bonus,
 )
 
 
@@ -63,6 +63,58 @@ class TreasureScoresTests(unittest.TestCase):
                     )
         with self.assertRaisesRegex(ValueError, "classe_inconnue"):
             wanted_categories_end_bonus("inconnue", noun_complete=False, adjective_complete=False)
+
+    def test_collection_bonus_uses_the_eight_pieces_placed_at_start(self):
+        initial = frozenset(("croix", adjective) for adjective in (
+            "ancien", "brillant", "doré", "invisible", "maudit", "noir", "perdu", "royal",
+        ))
+        not_placed = {("croix", "sacré")}
+        not_owned = {("croix", "maudit")}
+        for owned, expected in (
+            (initial, 500),
+            (initial - not_owned, 0),
+            ((initial - not_owned) | not_placed, 0),
+            (initial | not_placed, 500),
+        ):
+            with self.subTest(owned=owned):
+                self.assertEqual(wanted_collection_end_bonus(
+                    "missionnaire", initial_pairs=initial, owned_pairs=owned,
+                ), expected)
+
+    def test_empty_category_pays_no_bonus(self):
+        for initial in (frozenset(), frozenset({("couronne", "royal")})):
+            with self.subTest(initial=initial):
+                self.assertEqual(wanted_collection_end_bonus(
+                    "missionnaire", initial_pairs=initial,
+                    owned_pairs=initial | {("croix", "sacré")},
+                ), 0)
+
+    def test_shared_piece_is_required_in_both_complete_categories(self):
+        for role, noun, adjective, unit in (
+            ("antiquaire", "statue", "ancien", 1500),
+            ("missionnaire", "croix", "sacré", 500),
+        ):
+            shared = (noun, adjective)
+            name_only = (noun, "invisible")
+            adjective_only = ("machine", adjective)
+            initial = frozenset({shared, name_only, adjective_only})
+            for catalogue, owned, expected in (
+                (initial, initial, 2 * unit),
+                (initial, initial - {shared}, 0),
+                (initial, initial - {name_only}, unit),
+                (initial, initial - {adjective_only}, unit),
+                (frozenset({shared}), frozenset({shared}), 2 * unit),
+            ):
+                with self.subTest(role=role, catalogue=catalogue, owned=owned):
+                    self.assertEqual(wanted_collection_end_bonus(
+                        role, initial_pairs=catalogue, owned_pairs=owned,
+                    ), expected)
+
+    def test_collection_bonus_requires_frozen_sets(self):
+        for initial, owned in ((set(), frozenset()), (frozenset(), set())):
+            with self.subTest(initial=initial, owned=owned):
+                with self.assertRaisesRegex(ValueError, "paires_de_collection_non_figees"):
+                    wanted_collection_end_bonus("antiquaire", initial_pairs=initial, owned_pairs=owned)
 
     def test_family_size_and_location(self):
         table = (0, 0, 0, 0, 0, 100, 150, 250, 400, 600, 850, 1150, 1500, 1900, 2350)
