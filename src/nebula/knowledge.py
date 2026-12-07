@@ -350,8 +350,8 @@ def validate(
             else:
                 fleet_claims[order.subject, rule.source_ship].append(order)
                 known_withdrawals[order.subject] += order.amount
-            if rule.merchant_only:
-                merchant_sources.add(order.subject)
+                if rule.merchant_only:
+                    merchant_sources.add(order.subject)
             if rule.same_fleet:
                 local_vt[order.subject] += order.amount
                 known_receipts[order.subject] += order.amount
