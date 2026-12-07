@@ -13,7 +13,7 @@ from urllib.parse import urlencode, urlsplit
 from wsgiref.util import setup_testing_defaults
 
 from nebula.arbitration_replay import ReplayError, capture_replay, replay
-from nebula.coloniser import Action, COMPLETION_PROFILE
+from nebula.coloniser import Action, COMPLETION_PROFILE, EXTENDED_PILOT_PROFILE
 from nebula.durable import DurableGame
 from nebula.enrollment import DurableEnrollment, EnrollmentConfig
 from nebula.knowledge import project_report
@@ -95,10 +95,10 @@ class PilotEndToEnd(unittest.TestCase):
         self.assertEqual(status, "303 See Other", body)
         return headers["Location"]
 
-    def enroll_and_prepare(self):
+    def enroll_and_prepare(self, starting=Resources(7, 10, 3, 9, 0)):
         config = EnrollmentConfig("recette-creation", "classique-2002/1.0", Mode.REFEREED, 7, 1, 3)
         enrollment = DurableEnrollment.create(self.creation_file, config, (A, B))
-        settings = StartSettings(config.game, Resources(7, 10, 3, 9, 0), Resources(0, 0, 0, 0, 0),
+        settings = StartSettings(config.game, starting, Resources(0, 0, 0, 0, 0),
                                  initial_rad=1, fleet_vc=1, duration_min=1, duration_max=3, mode=config.mode)
         preparation = DurablePreparation.create(enrollment, settings, administrators=(ADMIN,), referee=REFEREE)
         app = create_app(enrollment=enrollment, preparation=preparation)
@@ -318,6 +318,98 @@ class PilotEndToEnd(unittest.TestCase):
         self.assertEqual(replayed, official)
         self.assertGreater(len(replayed.draws), 0)
         self.assertIn(destination, tuple(e.target for e in replayed.events if e.kind == "deplacement"))
+
+
+    def test_v3_qualifies_phase_one_and_production_until_terminal_publication(self):
+        start = self.enroll_and_prepare(Resources(20, 20, 13, 20, 0))
+        own_start = next(w.id for w in start.worlds if w.owner == ALIASES[0])
+
+        def web(game):
+            return create_app(game, clock=self.clock, enable_submissions=True, enable_refereeing=True,
+                              enable_archive=True)
+
+        def add(app, world, action, **values):
+            form, html = get_form(request(app, f"/ordres?monde={world}", A)[2],
+                                  operation="ajouter", action=action.value)
+            if values.get("cible") == "premier_choix":
+                values["cible"] = options(html, "cible")[0]
+            self.post(app, "/ordres", A, dict(form, **values))
+            return values.get("cible")
+
+        def submit(app):
+            fields, _ = get_form(request(app, "/depot", A)[2])
+            self.post(app, "/depot", A, fields)
+
+        with provision_pilot(self.pilot_file, start, EXTENDED_PILOT_PROFILE, DEADLINE, "v3-1", clock=self.clock,
+                             administrators=(ADMIN,), referee=REFEREE) as game:
+            app = web(game)
+            self.assertEqual(game.report(A), start.report(A))
+            add(app, own_start, Action.RESEARCH_CAR, quantite="2")
+            add(app, own_start, Action.SET_WAR)
+            destination = add(app, own_start, Action.MOVE, cible="premier_choix")
+            self.assertIsNone(game.receipt(A, 1))
+            submit(app)
+            self.now = DEADLINE
+            self.approve(app, game, 1, 3)
+            self.assertEqual(run_due(game, 1, seed="31" * 32), Progress.PUBLISHED)
+            published_first = game.report(A)
+            fleet = published_first.knowledge.own_fleets[0]
+            self.assertEqual((fleet.world, fleet.peaceful), (destination, False))
+            self.assertIn(" · En guerre", request(app, f"/rapport?monde={destination}", A)[2])
+            self.assertEqual(request(app, "/archive", A)[0], "404 Not Found")
+            follow = DEADLINE + timedelta(days=1)
+            opened = open_next(game, 1, follow, "v3-2")
+            player = next(p for p in opened.players if p.id == ALIASES[0])
+            self.assertEqual((player.car, player.car_credit, player.score), (1, 2, 28))
+
+            # Le brouillon regroupe la posture et le saut sous l’orbite actuelle,
+            # distincte du monde d’origine des dépenses de production.
+            add(app, destination, Action.SET_PEACE)
+            add(app, destination, Action.MOVE, cible=own_start)
+            add(app, own_start, Action.RESEARCH_CAR, quantite="8")
+            add(app, own_start, Action.RAISE_POPULATION_CAP, quantite="1")
+            add(app, own_start, Action.BUILD_INDUSTRY, quantite="1")
+            page = request(app, f"/ordres?monde={own_start}", A)[2]
+            self.assertIn(f'data-monde="{destination}"', page)
+            self.assertIn(f'data-monde="{own_start}"', page)
+            self.assertIsNone(game.receipt(A, 2))
+            submit(app)
+            self.now = follow
+            reference = self.approve(app, game, 2, 5)
+
+            def interrupted(*args):
+                raise RuntimeError("publication terminale interrompue")
+
+            with patch("nebula.publication.project_report", side_effect=interrupted):
+                with self.assertRaisesRegex(RuntimeError, "publication terminale interrompue"):
+                    run_due(game, 2, seed="32" * 32)
+            self.assertEqual(game.report(A), published_first)
+            self.assertEqual(request(app, "/archive", A)[0], "404 Not Found")
+
+        with DurableGame.reopen(self.pilot_file, clock=self.clock) as game:
+            self.assertEqual(game.close(2).reference, reference)
+            with patch("nebula.publication.resolve_turn") as solve:
+                self.assertEqual(run_due(game, 2), Progress.PUBLISHED)
+                solve.assert_not_called()
+            archive = game.own_archive(A)
+            self.assertEqual(archive, OwnArchive(2, ALIASES[0], 1, 49, False, (2, 1, 0)))
+            self.assertEqual(game.own_archive(B).total, 0)
+            self.assertEqual(game.report(A, 1), published_first)
+            f = game.report(A).knowledge.own_fleets[0]
+            self.assertEqual((f.world, f.peaceful), (own_start, True))
+            scored = game._read()[0]._publication._resolved[2].result
+            body = request(web(game), "/archive", A)[2]
+            self.assertNotIn(ALIASES[1], body)
+            self.assertEqual(request(web(game), "/ordres", A)[0], "404 Not Found")
+            replay_data = capture_replay(game, 2)
+        self.pilot_file.unlink()
+        r = replay(replay_data)
+        self.assertEqual(r, scored)
+        self.assertEqual(r.profile, EXTENDED_PILOT_PROFILE)
+        home = next(w for w in r.final.worlds if w.id == own_start)
+        self.assertEqual((home.population, home.cap, home.industries, home.mp), (21, 21, 14, 5))
+        player = next(p for p in r.players if p.id == ALIASES[0])
+        self.assertEqual((player.car, player.car_credit), (2, 0))
 
 
 if __name__ == "__main__":
