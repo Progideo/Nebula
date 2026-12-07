@@ -156,3 +156,41 @@ de recette locale vérifie ce parcours avec deux comptes, persistance
 du brouillon, clôture, accord, publication et archive. Ce profil
 n'active ni la conversion marchande vers une autre flotte ni les
 fonctionnalités encore hors tranche.
+
+## Répétition sur trois tours avec ALI et relances
+
+Le [scénario approuvé, § 3 à 6](https://chatgpt.com/library?file_id=libfile_fde3_f-635ee339e8a881919e92eb0513094d9c_72ea1bff1f588191993ad969985db4cb&account_id=personal)
+fixe le dépôt zéro, l’ONR, les créneaux et la reprise. La répétition
+applique [NBL-D04](decisions.md#nbl-d04--modes-de-gestion-et-validation-des-tours-acceptée),
+le [contrat des relances](relances-ordres.md) et le
+[contrat des avis](avis-publication.md). Les oracles de révélation et de
+masquage reprennent [R02 § IV.3.6, p. 18](https://nebula.ludimail.net/regles/Regles_Nebula.pdf)
+et sa [tranche M03e](recherche-technologique.md#m03e--renseignements-ali-et-contre-espionnage).
+
+Le [test de répétition](../tests/test_pilote_ali_relances.py) utilise le profil
+`renseignements-ali/1`, un instantané fictif avant le tour 4, deux fichiers
+SQLite temporaires et une horloge UTC injectée. Les échéances des trois
+tours sont espacées de sept jours. Le mode est automatique avec validation
+administrateur uniquement en cas d’ONR.
+
+| Tour | Données du scénario | Résultat attendu |
+| --- | --- | --- |
+| 4 | A dépose un ordre de recherche de 15 UP et atteint ALI 3. B confirme un dépôt de zéro ordre après la préparation de H−48. C garde un brouillon et tente de le déposer à H. Une panne interrompt la projection du rapport de B après le calcul officiel. | Seul C peut être relancé aux deux créneaux. La réserve H−48 de B est refusée après son dépôt et C est le seul ONR. Le lot attend l’administrateur. Aucun rapport ni avis du tour 4 avant la publication complète. Après réouverture, une seule publication, sans nouveau calcul. A reçoit DEF 9 et ATT 7 de B. B à ALI 2 ne reçoit que DEF 3 de A. |
+| 5 | C revient et confirme zéro ordre, comme A. B investit 8 UP et atteint ALI 4. Une confirmation d’avis de B est perdue après la réserve, tandis que celle de A est enregistrée. | Aucun ONR ni accord requis. A connaît toujours B, mais ne reçoit plus ses niveaux militaires dans le rapport 5. Le rapport 4 reste inchangé. Le tour suivant est ouvert. L’avis déjà confirmé de A et l’avis incertain de B ne sont pas réservés à nouveau. |
+| 6 | A investit 5 UP et atteint aussi ALI 4. B et C remettent zéro ordre. | À ALI égal, A revoit DEF 9 et ATT 7. La réouverture ne répète pas les publications acquises. Les trois dossiers internes rejouent les résultats exacts hors base. Le registre d’avis ne contient que des clés partie/tour/pseudonyme/type et les données d’état de ces avis, aucune adresse de compte. |
+
+Les ordres et le reçu du premier tour passent par le service WSGI
+existant avec comptes fictifs. Les niveaux sont aussi comparés dans les
+rapports HTML. Les états d’avis sont enregistrés comme données d’essai
+dans le registre, sans transport ni remise effective.
+
+Ce cas ne qualifie ni une finale sous `renseignements-ali/1`, ni un
+ordonnanceur, une authentification, un navigateur réel ou une politique
+de relance en production. La fin et les archives restent vérifiées sur
+les profils terminaux fictifs décrits ci-dessus. Cette répétition n’est
+pas une autorisation de lancer une partie ni de passer en publication
+automatique réelle.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_pilote_ali_relances.py -v
+```
