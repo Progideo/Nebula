@@ -265,10 +265,11 @@ FLEET_GIFT_TREASURES_PROFILE = Profile(slice="tresors-cadeau-flotte/1")
 DEPLETED_FLEET_TREASURES_PROFILE = Profile(slice="tresors-flotte-videe/1")
 EMPTY_FLEET_CAPTURE_TREASURES_PROFILE = Profile(slice="tresors-capture-flotte-vide/1")
 TREASURE_WEB_PROFILE = Profile(slice="tresors-web/1")
+TREASURE_ROUTE_PROFILE = Profile(slice="tresors-trajets-ordinaires/1")
 
 
 def treasure_web_supported(profile: Profile) -> bool:
-    return profile == TREASURE_WEB_PROFILE
+    return profile in (TREASURE_WEB_PROFILE, TREASURE_ROUTE_PROFILE)
 
 
 def treasure_empty_fleet_capture_supported(profile: Profile) -> bool:
@@ -1761,10 +1762,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     plunder_grants = mp_loading_grants = None
 
     # Un contenant doit rester stable à chaque phase, pas seulement au bilan.
-    # Refuser aussi les trajets et conversions avant simulation : plusieurs
+    # Vérifier aussi les trajets et conversions avant simulation : plusieurs
     # étapes dans la même phase pourraient annuler leur effet visible.
     treasure_world_capture = treasure_world_capture_supported(state.profile)
     treasure_direct_move = treasure_direct_move_supported(state.profile)
+    treasure_routes = state.profile == TREASURE_ROUTE_PROFILE
     treasure_depletion = treasure_fleet_depletion_supported(state.profile)
     attributable_carriers = set()
     guarded_treasures = treasures or ()
@@ -1772,12 +1774,30 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     treasure_fleets = {ident for (location, ident) in treasure_holders if location is TreasureLocation.FLEET}
 
     def supported_treasure_move(order):
-        if not treasure_direct_move or order.action is not Action.MOVE:
+        if not treasure_direct_move:
             return False
         origin = worlds[fleets[order.subject].world]
+        if order.action is Action.ROUTE:
+            # Laisser le validateur de trajet signaler les étapes inconnues
+            # comme des liaisons invalides, y compris pour un porteur initial.
+            return (treasure_routes and origin.kind == "ordinaire"
+                    and all(worlds[step].kind == "ordinaire" for step in order.path if step in worlds))
+        if order.action is not Action.MOVE:
+            return False
         target = worlds.get(order.target)
         return (target is not None and origin.kind == target.kind == "ordinaire"
                 and target.id in origin.links)
+
+    def advance_treasure_orbit(order, fleet, destination, *, ambush=False):
+        key = (TreasureLocation.FLEET, fleet.id)
+        anchor = treasure_holders.get(key)
+        if anchor is None:
+            return
+        if (ambush or not supported_treasure_move(order)
+                or anchor != (fleet.owner, fleet.world, fleet.vc, fleet.vt)):
+            raise UnsupportedScenario("contenant_de_tresor_non_statique")
+        # Le déplacement attesté ne change que l'orbite du support.
+        treasure_holders[key] = (anchor[0], destination, *anchor[2:])
 
     if treasure_fleets:
         for order in orders:
@@ -2189,6 +2209,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             outcome(o)
             if o.action is Action.ROUTE:
                 ambush = ambushes.get(f.id)
+                advance_treasure_orbit(o, f, o.path[-1], ambush=ambush is not None)
                 fleets[f.id] = replace(ambush.survivor if ambush else f, world=o.path[-1])
                 for index, step in enumerate(o.path):
                     events.append(Event("14", "saut_trajet", f.id, o.player, step))
@@ -2200,15 +2221,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                 events.append(Event("14", f"perte_{kind}_embuscade", f.id, o.player,
                                                     ambush.defender, amount))
             else:
-                key = (TreasureLocation.FLEET, f.id)
-                anchor = treasure_holders.get(key)
-                if anchor is not None:
-                    if (not supported_treasure_move(o)
-                            or anchor != (f.owner, f.world, f.vc, f.vt)):
-                        raise UnsupportedScenario("contenant_de_tresor_non_statique")
-                    # Le saut réussi n'autorise que l'orbite. Une perte avant
-                    # mouvement ou une attribution ultérieure reste refusée.
-                    treasure_holders[key] = (anchor[0], o.target, *anchor[2:])
+                advance_treasure_orbit(o, f, o.target)
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
     frame("14")
