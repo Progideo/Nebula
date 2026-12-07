@@ -10,25 +10,25 @@ from .drafts import DraftStore, DraftUnavailable, choices, world_of
 from .knowledge import Knowledge
 
 
-def _params(raw: str, size: int) -> dict[str, str]:
+def _params(raw: str, size: int, *, max_fields: int = 10, allow_blank: bool = False) -> dict[str, str]:
     if not raw:
         return {}
     if len(raw) > size:
         raise ValueError
     params = parse_qs(raw, keep_blank_values=True, strict_parsing=True,
-                      encoding="utf-8", errors="strict", max_num_fields=10)
-    if any(len(entries) != 1 or not entries[0] for entries in params.values()):
+                      encoding="utf-8", errors="strict", max_num_fields=max_fields)
+    if any(len(entries) != 1 or not allow_blank and not entries[0] for entries in params.values()):
         raise ValueError
     return {key: vals[0] for key, vals in params.items()}
 
 
-def _number(value: str) -> int:
-    if not fullmatch(r"[0-9]{1,18}", value):
+def _number(value: str, *, digits: int = 18) -> int:
+    if not fullmatch(rf"[0-9]{{1,{digits}}}", value):
         raise ValueError
     return int(value)
 
 
-def _body(environ) -> dict[str, str]:
+def _body(environ, *, max_fields: int = 10, allow_blank: bool = False) -> dict[str, str]:
     content_type = environ.get("CONTENT_TYPE", "").partition(";")[0].strip().lower()
     if content_type != "application/x-www-form-urlencoded":
         raise ValueError
@@ -38,7 +38,7 @@ def _body(environ) -> dict[str, str]:
     raw = environ["wsgi.input"].read(size)
     if len(raw) != size:
         raise ValueError
-    return _params(raw.decode("ascii"), 8192)
+    return _params(raw.decode("ascii"), 8192, max_fields=max_fields, allow_blank=allow_blank)
 
 
 def _order(view: Knowledge, values: dict[str, str]) -> Order:
