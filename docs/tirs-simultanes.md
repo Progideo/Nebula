@@ -46,3 +46,27 @@ Dans l’exemple Miria–Gaskor, les 18 VC de Miria touchent 13 fois. Le coeffic
 | Visibilité | Aucun changement de l’aperçu, des formulaires ou du format des rapports. Un mouvement adverse non publié n’est pas une information d’aperçu. Les archives et profils précédents ne changent pas. |
 
 Les [oracles M08d](../tests/test_flee_turn.py) comparent le duel d’origine, les coefficients exacts avant et après division, la capacité restante en cas de cargaison plus forte, les cas exclus et une capture déjà attestée à l’arrivée. Le dossier d’arbitrage se rejoue sans base SQLite après la publication.
+
+## D11 — Concentrer les tirs visant une flotte
+
+Dans le profil `tirs-concentres/1`, [NBL-D11](decisions.md) regroupe les
+tirs actifs par flotte cible. Le moteur additionne leurs puissances
+exactes avant le premier arrondi du calcul R02. Il applique une seule
+fois le coefficient effectif de défense, cargaison comprise, puis
+répartit les pertes entre VC et VT selon le même ordre que le duel.
+Deux tirs de puissance 0,5 sur des VC à défense 100 causent une perte
+unique, pas deux. Les autres profils conservent leurs limites.
+
+Les tirs se calculent sur les mêmes forces initiales au poids 14.
+Un conditionnel non déclenché ne contribue pas à la somme et une
+riposte déclenchée n'en provoque pas une autre. Le moteur journalise le
+tir propre de chaque flotte, puis une perte commune par type sans
+crédit individuel ni nouveau score.
+
+L'aperçu ne calcule ni les pertes ni le nombre de tireurs. Le rapport
+ne publie que les résultats d'ordres propres et les flottes déjà
+autorisées. La concentration sur des protections terrestres, une cible
+qui fuit sous plusieurs tirs et la destruction totale restent hors tranche.
+Les [oracles D11](../tests/test_concentrated_fire_turn.py) vérifient
+le cas discriminant, la cargaison, les conditions, les refus et le rejeu
+SQLite indépendant de la base.
