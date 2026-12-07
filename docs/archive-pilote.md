@@ -9,3 +9,13 @@ Le profil de démonstration `pilote-ordinaire/2` permet aussi de terminer une pa
 `/archive` est en lecture seule, désactivé par défaut. Il ne reçoit que le pseudonyme et le résultat propres au compte authentifié, ainsi que la liste des numéros de rapports déjà publiés. Aucun choix de compte dans l'URL, aucun classement des autres joueurs, aucune identité de compte ni aucun export d'arbitrage. Le résultat final n'est utilisable ni pendant le gel ni après une résolution privée non publiée. Après publication, les rapports masquent la navigation de saisie, les ouvertures futures sont refusées et la diplomatie est fermée, aucune archive des conversations n'étant fournie. Aucune notification n'est envoyée.
 
 La recette emploie trois comptes fictifs et un dernier tour rapproché. Elle vérifie les anciens profils, les rapports distincts des joueurs, le résultat ex æquo, l'absence de duplication, la réouverture SQLite avant et après publication et les chemins HTTP directs. Voir [test_final_archive.py](../tests/test_final_archive.py).
+
+## Pilote terminal avec trésors prépositionnés
+
+Le profil fictif [`tresors-statiques/2`](scores-tresors.md#t09c5--musées-et-bonus-au-dernier-tour-du-pilote-statique)
+ajoute au score officiel les musées et les primes finales de musées, de
+tomes et de collections. Leur détail agrégé reste dans le rapport propre
+publié. L'archive utilise le même calcul de place et n'ouvre aucune vue
+sur les objets ou les scores adverses. Une panne avant l'écriture de la
+publication ne rend aucun résultat visible. La reprise réutilise le
+résultat privé déjà enregistré et ne permet pas un tour supplémentaire.
