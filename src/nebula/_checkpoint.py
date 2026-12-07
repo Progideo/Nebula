@@ -11,7 +11,9 @@ from .coloniser import (
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, order_shape,
 )
 from .knowledge import DetailedFleet, Knowledge, OwnFleet, OwnOutcome, OwnScore, TotalFleet
-from .knowledge import BlackHoleIntel, MiningWorldDetails, WorldDetails, WorldIntel
+from .knowledge import (
+    BlackHoleIntel, IndustryMineDetails, IndustryWorldDetails, MiningWorldDetails, WorldDetails, WorldIntel,
+)
 from .publication import GamePublication, PublishedReport, _ResolvedTurn
 from .turns import AcceptedSubmission, Authorization, BatchRef, GameTurns, Mode, Receipt, Role
 from .turns import _close, _label, _utc
@@ -95,7 +97,8 @@ _RECORDS = frozenset((
     _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, ResearchPlayer, World, MiningWorld, Fleet,
     AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, DrawPlan, PlannedDraw, SeedPlan,
     Resolution, PhaseFrame, Outcome, Event, Draw, Score, PublishedReport, Knowledge,
-    WorldIntel, BlackHoleIntel, WorldDetails, MiningWorldDetails, OwnFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnScore,
+    WorldIntel, BlackHoleIntel, WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails,
+    OwnFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnScore,
 ))
 _ENUMS = frozenset((Action, Mode, Role))
 

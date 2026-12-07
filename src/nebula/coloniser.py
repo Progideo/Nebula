@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import Callable, Optional, Union
 
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
+from ._industry_turn import INDUSTRY_ROLES, industry_cost
 from ._logistics_turn import LogisticsOutsideSlice, plan_mp, repeated_logistics
 from ._research_turn import advance_research, validate_research
 from ._route_turn import connected_path, transit_outside_slice
@@ -23,6 +24,8 @@ class Action(str, Enum):
     BUILD_VP = "construire_vp"
     RESEARCH_DEP = "rechercher_dep"
     RESEARCH_CAR = "rechercher_car"
+    BUILD_INDUSTRY = "construire_industrie"
+    CONVERT_VI_TO_INDUSTRY = "convertir_vi_en_industrie"
     EMIGRATE = "emigrer_non_convertis"
     UNLOAD_MP = "decharger_mp"
     VP_TO_VI = "transferer_vp_vers_vi"
@@ -59,6 +62,8 @@ CATALOGUE = MappingProxyType({
     Action.BUILD_VP: Rule("3", "M_m C x VP"),
     Action.RESEARCH_DEP: Rule("3", "M_m C x DEP", supported=False),
     Action.RESEARCH_CAR: Rule("3", "M_m C x CAR", supported=False),
+    Action.BUILD_INDUSTRY: Rule("6", "M_m C x I", supported=False),
+    Action.CONVERT_VI_TO_INDUSTRY: Rule("7", "VI M_m C x I", supported=False),
     Action.EMIGRATE: Rule("5", "M_m E x N M_n"),
     Action.UNLOAD_MP: Rule("8", "F_f D (x) MP", supported=False),
     Action.VP_TO_VI: Rule("11", "M_m T x VP VI"),
@@ -94,6 +99,7 @@ FLEET_BUILD_TYPES = MappingProxyType({Action.BUILD_VC: "vc", Action.BUILD_VT: "v
 WORLD_BUILD_TYPES = MappingProxyType({Action.BUILD_VI: "vi", Action.BUILD_VP: "vp"})
 BUILD_ACTIONS = frozenset(FLEET_BUILD_TYPES) | frozenset(WORLD_BUILD_TYPES)
 RESEARCH_ACTIONS = MappingProxyType({Action.RESEARCH_DEP: Technology.DEP, Action.RESEARCH_CAR: Technology.CAR})
+INDUSTRY_ACTIONS = frozenset((Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY))
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 MP_ACTIONS = frozenset((Action.UNLOAD_MP, Action.LOAD_MP))
 MOVEMENTS = frozenset((Action.MOVE, Action.ROUTE))
@@ -121,10 +127,15 @@ WORLD_TRANSFERS_PROFILE = Profile(slice="transferts-ordinaires/1")
 RADAR_PROFILE = Profile(slice="radar-ordinaire/1")
 RESEARCH_PROFILE = Profile(slice="recherche-dep-car/1")
 ORDINARY_PILOT_PROFILE = Profile(slice="pilote-ordinaire/2")
+INDUSTRY_PROFILE = Profile(slice="industries-ordinaires/1")
+
+
+def industry_supported(profile: Profile) -> bool:
+    return profile == INDUSTRY_PROFILE
 
 
 def research_supported(profile: Profile) -> bool:
-    return profile in (RESEARCH_PROFILE, ORDINARY_PILOT_PROFILE)
+    return profile in (RESEARCH_PROFILE, ORDINARY_PILOT_PROFILE) or industry_supported(profile)
 
 
 def radar_supported(profile: Profile) -> bool:
@@ -178,6 +189,8 @@ def profile_supported(profile: Profile) -> bool:
 def action_supported(profile: Profile, action: Action) -> bool:
     if action in RESEARCH_ACTIONS:
         return research_supported(profile)
+    if action in INDUSTRY_ACTIONS:
+        return industry_supported(profile)
     if action in COMBAT_ACTIONS:
         return duel_supported(profile)
     if action in MP_ACTIONS:
@@ -414,7 +427,7 @@ def order_shape(order: Order) -> bool:
         if not _natural(order.amount) or not order.amount:
             return False
         return order.target is None if VESSEL_TRANSFERS[order.action].destination_world else _label(order.target)
-    if order.action in RESEARCH_ACTIONS:
+    if order.action in RESEARCH_ACTIONS or order.action in INDUSTRY_ACTIONS:
         return order.target is None and _natural(order.amount) and order.amount > 0
     if order.action in BUILD_ACTIONS or order.action is Action.EMIGRATE:
         if not _natural(order.amount) or not order.amount:
@@ -470,7 +483,7 @@ def _check_snapshot(state):
         raise InvalidTurn("instantane_vide")
     allowed_radar = (0, 1, 2, 3) if radar_supported(state.profile) else (1,)
     for player in players.values():
-        if player.role not in ("empereur", "antiquaire"):
+        if player.role not in INDUSTRY_ROLES:
             raise UnsupportedScenario("classe_hors_tranche")
         if player.rad not in allowed_radar or player.ali not in (0, 1):
             raise UnsupportedScenario("niveau_rad_ou_ali_hors_tranche")
@@ -569,6 +582,7 @@ def _check_orders(state, batch, players, worlds, fleets):
         raise UnsupportedScenario("ordres_mp_multiples_hors_tranche")
     production = Counter()
     emigration = Counter()
+    emigration_targets = {(o.player, o.target) for o in orders if o.action is Action.EMIGRATE}
     probes = Counter()
     graph = {w.id: w.links for w in worlds.values()} if route_supported(state.profile) else {}
     for o in orders:
@@ -593,6 +607,14 @@ def _check_orders(state, batch, players, worlds, fleets):
             if source is None or source.owner != o.player:
                 raise InvalidTurn("recherche_monde_non_possede")
             production[o.subject] += o.amount
+        elif o.action in INDUSTRY_ACTIONS:
+            world = worlds.get(o.subject)
+            if world is not None and world.owner is None and (o.player, world.id) in emigration_targets:
+                raise UnsupportedScenario("capture_et_industrie_hors_tranche")
+            if world is None or world.owner != o.player:
+                raise InvalidTurn("industrie_monde_non_possede")
+            if o.action is Action.BUILD_INDUSTRY:
+                production[world.id] += industry_cost(players[o.player].role, o.amount, conversion=False)
         elif o.action == Action.EMIGRATE:
             source = worlds.get(o.subject)
             if source is None or source.owner != o.player or o.target not in source.links:
@@ -779,6 +801,30 @@ def _apply_mp_orders(orders, action, worlds, fleets, players, outcome, events) -
                             fleet.id, order.player, world.id, entry.amount))
 
 
+def _apply_industries(orders, worlds, players, workers, outcome, events, *, conversion):
+    action = Action.CONVERT_VI_TO_INDUSTRY if conversion else Action.BUILD_INDUSTRY
+    costs = tuple((o, industry_cost(players[o.player].role, o.amount, conversion=conversion))
+                  for o in orders if o.action is action)
+    if conversion:
+        required = Counter()
+        for o, cost in costs:
+            required[o.subject] += cost
+        if any(worlds[ident].vi < total for ident, total in required.items()):
+            raise InvalidTurn("vi_de_conversion_insuffisants")
+    for o, cost in costs:
+        world = worlds[o.subject]
+        changes = {"industries": world.industries + o.amount}
+        if conversion:
+            changes["vi"] = world.vi - cost
+        else:
+            changes["mp"] = world.mp - cost
+            workers[world.id] += cost
+        worlds[world.id] = replace(world, **changes)
+        outcome(o)
+        phase = CATALOGUE[o.action].phase
+        events.append(Event(phase, o.action.value, world.id, o.player, amount=o.amount))
+
+
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
     """Résout uniquement le profil pilote. Aucun résultat partiel en cas de refus."""
     players, worlds, fleets = _check_snapshot(state)
@@ -868,6 +914,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     if any(w.owner is not None and w.population == 0 for w in worlds.values()):
         raise UnsupportedScenario("monde_vide_apres_emigration")
     frame("5")
+
+    if industry_supported(state.profile):
+        _apply_industries(orders, worlds, players, construction_workers, outcome, events, conversion=False)
+        frame("6")
+        _apply_industries(orders, worlds, players, construction_workers, outcome, events, conversion=True)
+        frame("7")
 
     if logistics_supported(state.profile):
         _apply_mp_orders(orders, Action.UNLOAD_MP, worlds, fleets, players, outcome, events)
