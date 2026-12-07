@@ -12,8 +12,10 @@ from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat
 from ._industry_turn import INDUSTRY_ROLES, industry_cost
 from ._logistics_turn import LogisticsOutsideSlice, plan_mp, repeated_logistics
 from ._research_turn import advance_research, validate_research
+from ._protection_turn import ProtectionOutsideSlice, plan_protection_shots
 from ._route_turn import connected_path, transit_outside_slice
 from ._vessel_transfers import TransferOutsideSlice, VesselTransfer, plan_vessel_transfers
+from .duel import Attempt, Fire
 from .industry_blockade import BlockadeOutsideSlice
 from .mining import settle_ordinary_mine
 from .ordinary_capture import CaptureOutsideSlice, WorldCaptureReason
@@ -52,6 +54,7 @@ class Action(str, Enum):
     MOVE = "deplacer"
     ROUTE = "suivre_trajet"
     FIRE = "tir_direct"
+    FIRE_PROTECTIONS = "tir_protections"
     CONDITIONAL_FIRE = "tir_conditionnel"
     ROBOT_ATTACK = "attaque_robots"
     DROP_BOMB = "larguer_bombe"
@@ -97,6 +100,7 @@ CATALOGUE = MappingProxyType({
     Action.MOVE: Rule("14", "F_f MM n", exclusive=True),
     Action.ROUTE: Rule("14", "F_f MM m n ... o", exclusive=True, supported=False),
     Action.FIRE: Rule("14", "F_f * F_g", exclusive=True, supported=False),
+    Action.FIRE_PROTECTIONS: Rule("14", "F_f * M", exclusive=True, supported=False),
     Action.CONDITIONAL_FIRE: Rule("14", "F_f ? F_g", exclusive=True, supported=False),
     Action.ROBOT_ATTACK: Rule("14", "F_f T x R", exclusive=True, supported=False),
     Action.DROP_BOMB: Rule("14", "F_f L BOMBE", exclusive=True, supported=False),
@@ -160,10 +164,15 @@ CAPTURE_PROFILE = Profile(slice="capture-ordinaire/1")
 FLEE_PROFILE = Profile(slice="fuite-directe/1")
 BLOCKADE_PROFILE = Profile(slice="blocage-industriel/1")
 EXTENDED_PILOT_PROFILE = Profile(slice="pilote-ordinaire/3")
+PROTECTION_FIRE_PROFILE = Profile(slice="tirs-protections/1")
+
+
+def protection_fire_supported(profile: Profile) -> bool:
+    return profile == PROTECTION_FIRE_PROFILE
 
 
 def blockade_supported(profile: Profile) -> bool:
-    return profile in (BLOCKADE_PROFILE, EXTENDED_PILOT_PROFILE)
+    return profile in (BLOCKADE_PROFILE, EXTENDED_PILOT_PROFILE) or protection_fire_supported(profile)
 
 
 def flee_supported(profile: Profile) -> bool:
@@ -259,6 +268,8 @@ def action_supported(profile: Profile, action: Action) -> bool:
         return industry_supported(profile)
     if action is Action.RAISE_POPULATION_CAP:
         return population_supported(profile)
+    if action is Action.FIRE_PROTECTIONS:
+        return protection_fire_supported(profile)
     if action in COMBAT_ACTIONS:
         return duel_supported(profile)
     if action in MP_ACTIONS:
@@ -513,7 +524,7 @@ def order_shape(order: Order) -> bool:
                 and type(order.path) is tuple and len(order.path) >= 2 and all(map(_label, order.path)))
     if isinstance(order, RouteOrder):
         return False
-    if order.action in POSTURES:
+    if order.action in POSTURES or order.action is Action.FIRE_PROTECTIONS:
         return order.target is None and order.amount is None
     if order.action in MP_ACTIONS:
         return order.target is None and (order.amount is None or _natural(order.amount) and order.amount > 0)
@@ -743,6 +754,12 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
         elif o.action == Action.VP_TO_VI:
             if o.subject not in worlds:
                 raise InvalidTurn("monde_de_transfert_inconnu")
+        elif o.action is Action.FIRE_PROTECTIONS:
+            fleet = fleets.get(o.subject)
+            world = worlds[fleet.world] if fleet is not None else None
+            if (fleet is None or fleet.owner != o.player or world.kind != "ordinaire"
+                    or world.mining_capacity or world.owner in (None, o.player)):
+                raise InvalidTurn("tir_protections_ou_orbite_invalide")
         elif o.action in COMBAT_ACTIONS:
             if not _label(o.target) or o.amount is not None:
                 raise InvalidTurn("ordre_mal_forme")
@@ -1165,15 +1182,38 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _apply_mp_orders(orders, Action.LOAD_MP, worlds, fleets, players, outcome, events)
         frame("13")
 
-    # Poids 14 : tirs sur l'état de début de phase avant les déplacements.
+    # Au poids 14 les tirs sur protections sont appliqués en premier.
+    protection_orders = tuple(o for o in orders if o.action is Action.FIRE_PROTECTIONS)
+    try:
+        protections = plan_protection_shots(protection_orders, worlds, fleets, players)
+    except ProtectionOutsideSlice as error:
+        raise UnsupportedScenario(str(error)) from error
+    targeted_worlds = {shot.world for shot in protections}
+    if targeted_worlds and any(
+        o.action is Action.ROUTE and fleets[o.subject].vc + fleets[o.subject].vt
+        and any(step in targeted_worlds for step in o.path[:-1]) for o in orders
+    ):
+        raise UnsupportedScenario("traversee_monde_vise_hors_tranche")
+    for shot in protections:
+        order, world = shot.order, worlds[shot.world]
+        worlds[world.id] = replace(world, vi=world.vi - shot.vi_lost, vp=world.vp - shot.vp_lost)
+        outcome(order)
+        events.append(Event("14", "tir_protections", order.subject, order.player, world.id))
+        for kind, amount in (("vi", shot.vi_lost), ("vp", shot.vp_lost)):
+            if amount:
+                events.append(Event("14", f"perte_{kind}_combat", world.id, world.owner, order.subject, amount))
+
+    # Les tirs de flotte sont calculés sur les forces originales avant tout mouvement.
     if duel_supported(state.profile):
         selected = tuple(o for o in orders if o.action in COMBAT_ACTIONS)
         movers = {o.subject for o in orders if o.action in MOVEMENTS}
         direct_flees = ({o.subject for o in orders if o.action is Action.MOVE}
                         if flee_supported(state.profile) else set())
+        aggressions = tuple(Attempt(s.order.id, s.order.player, s.defender, Fire.DIRECT) for s in protections)
         try:
             shots = resolve_combat_shots(selected, fleets, players, movers,
-                                        chains=combat_chains_supported(state.profile), direct_flees=direct_flees)
+                                        chains=combat_chains_supported(state.profile), direct_flees=direct_flees,
+                                        aggressions=aggressions)
         except CombatOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
         for shot in shots:
