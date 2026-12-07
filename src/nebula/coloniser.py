@@ -268,10 +268,15 @@ TREASURE_WEB_PROFILE = Profile(slice="tresors-web/1")
 TREASURE_ROUTE_PROFILE = Profile(slice="tresors-trajets-ordinaires/1")
 TREASURE_PIRACY_PROFILE = Profile(slice="tresors-piratage/1")
 MERCHANT_RELOAD_PROFILE = Profile(slice="marchand-livraisons-reprises/1")
+TREASURE_BLACK_HOLE_PROFILE = Profile(slice="tresors-traversee-trou-noir/1")
+
+
+def treasure_black_hole_supported(profile: Profile) -> bool:
+    return profile == TREASURE_BLACK_HOLE_PROFILE
 
 
 def merchant_reload_supported(profile: Profile) -> bool:
-    return profile == MERCHANT_RELOAD_PROFILE
+    return profile == MERCHANT_RELOAD_PROFILE or treasure_black_hole_supported(profile)
 
 
 def treasure_piracy_supported(profile: Profile) -> bool:
@@ -1785,6 +1790,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     treasure_world_capture = treasure_world_capture_supported(state.profile)
     treasure_direct_move = treasure_direct_move_supported(state.profile)
     treasure_routes = treasure_route_supported(state.profile)
+    treasure_black_holes = treasure_black_hole_supported(state.profile)
     treasure_depletion = treasure_fleet_depletion_supported(state.profile)
     attributable_carriers = set()
     guarded_treasures = treasures or ()
@@ -1803,7 +1809,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if order.action is not Action.MOVE:
             return False
         target = worlds.get(order.target)
-        return (target is not None and origin.kind == target.kind == "ordinaire"
+        return (target is not None and origin.kind == "ordinaire"
+                and (target.kind == "ordinaire" or treasure_black_holes and target.kind == "trou_noir")
                 and target.id in origin.links)
 
     def advance_treasure_orbit(order, fleet, destination, *, ambush=False):
@@ -1816,6 +1823,29 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             raise UnsupportedScenario("contenant_de_tresor_non_statique")
         # Le déplacement attesté ne change que l'orbite du support.
         treasure_holders[key] = (anchor[0], destination, *anchor[2:])
+
+    def accept_treasure_black_hole(order, before, after, passage):
+        key = (TreasureLocation.FLEET, before.id)
+        anchor = treasure_holders.get(key)
+        if anchor is None:
+            return
+        vc = before.vc - passage.vc_lost
+        vt = before.vt - passage.vt_lost
+        mp = min(before.cargo_mp, vc + vt * players[before.owner].car)
+        destination = worlds.get(passage.exit)
+        if (not treasure_black_holes or not supported_treasure_move(order)
+                or anchor != (before.owner, before.world, before.vc, before.vt)
+                or passage.fleet != before.id or passage.entrance != order.target
+                or destination is None or destination.kind != "ordinaire"
+                or not 0 <= vc <= before.vc or not 0 <= vt <= before.vt
+                or passage.mp_lost != before.cargo_mp - mp
+                or after != replace(before, world=passage.exit, vc=vc, vt=vt, cargo_mp=mp)):
+            raise UnsupportedScenario("contenant_de_tresor_non_statique")
+        # D14 conserve l'enveloppe et applique les règles d'attribution à la
+        # sortie. Les trésors n'occupent aucune place, même sans coque.
+        treasure_holders[key] = (before.owner, passage.exit, vc, vt)
+        if not (vc or vt):
+            attributable_carriers.add(before.id)
 
     if treasure_fleets:
         for order in orders:
@@ -2235,7 +2265,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 outcome(o, "flotte_vide")
                 continue
             if f.id in passages:
-                passage, fleets[f.id] = passages[f.id]
+                passage, arrived = passages[f.id]
+                accept_treasure_black_hole(o, f, arrived, passage)
+                fleets[f.id] = arrived
                 outcomes.append(BlackHoleOutcome(o.id, o.player, "14", True, passage))
                 events.append(Event("14", "traversee_trou_noir", f.id, o.player, passage.entrance))
                 events.append(Event("14", "sortie_trou_noir", f.id, o.player, passage.exit))
