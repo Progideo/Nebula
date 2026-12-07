@@ -13,7 +13,8 @@ from ._research_turn import dep_investment_limit, potential_dep
 from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
-    ALL_RESEARCH_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, BlackHoleOutcome, MiningWorld, NamedWorld,
+    ALL_RESEARCH_ACTIONS, POSTURES, PROBE_EVENTS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
+    BlackHoleOutcome, MiningWorld, NamedWorld,
     Order, Profile, Resolution, RouteOrder,
     action_supported, black_hole_traversal_supported, capture_supported, construction_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -251,11 +252,19 @@ def validate(
 
     planned_fleet_builds, planned_protection = Counter(), Counter()
     probes = defaultdict(list)
+    world_probes = defaultdict(list)
 
     def can_probe(order):
         fleet = fleets.get(order.subject)
         origin = worlds.get(fleet.world) if fleet else None
         return origin is not None and order.target in origin.links
+
+    def can_probe_from_world(order):
+        origin = worlds.get(order.subject)
+        return owned_details(origin) is not None and order.target in origin.links and order.target in worlds
+
+    def world_stock(ident, details, ship):
+        return getattr(details, ship) + planned_protection[ident, ship] - len(world_probes.get((ident, ship), ()))
 
     if construction_supported(profile):
         for order in orders:
@@ -283,6 +292,9 @@ def validate(
         for order in ordered:
             if order.action is Action.PROBE_VC and can_probe(order):
                 probes[order.subject].append(order.id)
+            elif (order.action in WORLD_PROBES and action_supported(profile, order.action)
+                  and can_probe_from_world(order)):
+                world_probes[order.subject, WORLD_PROBES[order.action]].append(order.id)
 
     neighbours = {f.id: f.world for f in foreign_fleets if f.owner not in (None, view.player)}
     locations = {**neighbours, **{key: fleet.world for key, fleet in fleets.items()}}
@@ -384,6 +396,9 @@ def validate(
         elif o.action is Action.PROBE_VC:
             if not can_probe(o):
                 diagnostics.append(Diagnostic("erreur", "sondage_flotte_ou_liaison_non_autorisee", (o.id,)))
+        elif o.action in WORLD_PROBES:
+            if not can_probe_from_world(o):
+                diagnostics.append(Diagnostic("erreur", "sondage_monde_ou_liaison_non_autorise", (o.id,)))
         elif o.action in BUILD_ACTIONS:
             if not can_build(o):
                 diagnostics.append(Diagnostic("erreur", "construction_source_ou_flotte_non_autorisee", (o.id,)))
@@ -513,6 +528,9 @@ def validate(
                 diagnostics.append(Diagnostic("condition", "cargaison_apres_sondage_a_verifier", tuple(ids)))
             else:
                 diagnostics.append(Diagnostic("erreur", "cargaison_sondage_hors_tranche", tuple(ids)))
+    for (ident, ship), ids in sorted(world_probes.items()):
+        if len(ids) > getattr(owned_details(worlds[ident]), ship):
+            diagnostics.append(Diagnostic("erreur", f"{ship}_de_sondage_insuffisants", tuple(ids)))
     all_withdrawals = defaultdict(list)
     insufficient = set()
     for (ident, ship), claims in sorted(fleet_claims.items()):
@@ -537,7 +555,7 @@ def validate(
         low, high = industry_cost_range(_industry_role(details),
                                         sum(o.amount for o in claims), conversion=True)
         conversion_costs[ident] = low, high
-        available = details.vi + planned_protection[ident, "vi"]
+        available = world_stock(ident, details, "vi")
         if low > available:
             diagnostics.append(Diagnostic("erreur", "vi_de_conversion_insuffisants", tuple(o.id for o in claims)))
     for (ident, ship), claims in sorted(world_claims.items()):
@@ -547,7 +565,7 @@ def validate(
             diagnostics.append(Diagnostic("condition", "possession_et_vaisseaux_a_verifier", ids))
         else:
             required = sum(o.amount for o in claims)
-            available = getattr(details, ship) + planned_protection[ident, ship]
+            available = world_stock(ident, details, ship)
             low, high = conversion_costs.get(ident, (0, 0)) if ship == "vi" else (0, 0)
             if required + low > available:
                 diagnostics.append(Diagnostic("erreur", f"{ship}_connus_insuffisants", ids))
@@ -592,7 +610,7 @@ def validate(
         details = owned_details(worlds.get(ident))
         ids = tuple(o.id for o in claims)
         if details is not None:
-            if sum(o.amount for o in claims) > details.vp + planned_protection[ident, "vp"]:
+            if sum(o.amount for o in claims) > world_stock(ident, details, "vp"):
                 diagnostics.append(Diagnostic("erreur", "vp_connus_insuffisants", ids))
         elif ident in potential_captures:
             diagnostics.append(Diagnostic("condition", "possession_et_vp_a_verifier", ids))
@@ -614,6 +632,8 @@ def preview(
         Action.SET_WAR: ("posture_au_poids_1", "aucune_capture_garantie"),
         Action.SUPPRESS_AMBUSH: ("possession_au_poids_1", "annulation_embuscade_a_verifier"),
         Action.PROBE_VC: ("vc_disponible_au_poids_2", "rapport_prive_en_fin_de_tour"),
+        Action.PROBE_VI: ("rapport_prive_en_fin_de_tour",),
+        Action.PROBE_VP: ("rapport_prive_en_fin_de_tour",),
         Action.BUILD_VC: ("possession_et_orbite_au_poids_3", "budget_up_au_poids_3"),
         Action.BUILD_VT: ("possession_et_orbite_au_poids_3", "budget_up_au_poids_3"),
         Action.BUILD_VI: ("possession_au_poids_3", "budget_up_au_poids_3"),
@@ -726,7 +746,7 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
     visible.update(e.target for e in result.events if e.kind == "saut_trajet" and e.player == player)
     outcomes = tuple(o for o in result.outcomes if o.player == player)
     passages = tuple(o.passage for o in outcomes if isinstance(o, BlackHoleOutcome))
-    identified_holes = {e.target for e in result.events if e.kind == "sondage_vc" and e.player == player}
+    identified_holes = {e.target for e in result.events if e.kind in PROBE_EVENTS and e.player == player}
     identified_holes.update(p.entrance for p in passages)
     visible.update(identified_holes)
 
