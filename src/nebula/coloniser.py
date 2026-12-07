@@ -6,6 +6,7 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Callable, Optional, Union
 
+from ._ambush_turn import AmbushOutsideSlice, plan_fleet_ambushes
 from ._blockade_turn import BlockadeWindow
 from ._capture_turn import guard_industrial_blockade, plan_ordinary_capture, posture_conflicts
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
@@ -170,10 +171,15 @@ CONCENTRATED_FIRE_PROFILE = Profile(slice="tirs-concentres/1")
 MINING_CONVENTIONS_PROFILE = Profile(slice="mines-conventions/1")
 MINING_PILOT_PROFILE = Profile(slice="pilote-ordinaire/4")
 FLEET_DESTRUCTION_PROFILE = Profile(slice="flottes-videes/1")
+FLEET_AMBUSH_PROFILE = Profile(slice="embuscade-orbite/1")
+
+
+def fleet_ambush_supported(profile: Profile) -> bool:
+    return profile == FLEET_AMBUSH_PROFILE
 
 
 def fleet_destruction_supported(profile: Profile) -> bool:
-    return profile == FLEET_DESTRUCTION_PROFILE
+    return profile == FLEET_DESTRUCTION_PROFILE or fleet_ambush_supported(profile)
 
 
 def mining_conventions_supported(profile: Profile) -> bool:
@@ -1282,10 +1288,17 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     events.append(Event("14", f"perte_{kind}_combat", target, fleets[target].owner, amount=amount))
 
     # Les interactions sont examinées avant tout saut, sur le même état.
+    ambushes = {}
     if any(o.action is Action.ROUTE for o in orders):
         eligible = tuple((o, o.path if o.action is Action.ROUTE else (o.target,))
                          for o in orders if o.action in MOVEMENTS and fleets[o.subject].vc + fleets[o.subject].vt)
-        if transit_outside_slice(eligible, fleets, worlds):
+        if fleet_ambush_supported(state.profile):
+            try:
+                ambushes = plan_fleet_ambushes(eligible, fleets, worlds, players,
+                                              {o.subject for o in orders if CATALOGUE[o.action].exclusive})
+            except AmbushOutsideSlice as error:
+                raise UnsupportedScenario(str(error)) from error
+        elif transit_outside_slice(eligible, fleets, worlds):
             raise UnsupportedScenario("interaction_en_trajet_hors_tranche")
 
     # Poids 14 : seul le contenu de la flotte à cette phase rend le saut possible.
@@ -1297,8 +1310,17 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 continue
             outcome(o)
             if o.action is Action.ROUTE:
-                fleets[f.id] = replace(f, world=o.path[-1])
-                events.extend(Event("14", "saut_trajet", f.id, o.player, step) for step in o.path)
+                ambush = ambushes.get(f.id)
+                fleets[f.id] = replace(ambush.survivor if ambush else f, world=o.path[-1])
+                for index, step in enumerate(o.path):
+                    events.append(Event("14", "saut_trajet", f.id, o.player, step))
+                    if ambush is not None and ambush.step == index:
+                        damage = ambush.damage
+                        events.append(Event("14", "embuscade", f.id, o.player, step))
+                        for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
+                            if amount:
+                                events.append(Event("14", f"perte_{kind}_embuscade", f.id, o.player,
+                                                    ambush.defender, amount))
             else:
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
