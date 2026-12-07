@@ -287,6 +287,21 @@ D22 fixe le cumul comme convention de Nebula. Il ne tranche pas le
 nombre de musées sur un monde ni ne modifie leurs points.
 Voir [les barèmes et leurs tests](scores-tresors.md).
 
+## NBL-D23 — Un musée par monde (acceptée le 7 décembre 2026)
+
+Sur un monde possédé par un Antiquaire, au moins 12 trésors distincts
+réunis sur ce monde forment un seul musée. Les trésors d'une flotte
+ne comptent pas. Ajouter des trésors au-delà du seuil ne crée pas de
+second musée. Ainsi, 24 trésors sur un monde donnent 100 points par
+tour et 1 000 en bonus final. Douze trésors sur chacun de deux mondes
+du même Antiquaire donnent deux musées, soit 200 points par tour et
+2 000 en bonus final.
+
+R02 §§ VI.3 et VI.3.1, p. 28–29, établit le seuil, le lieu et le
+barème. D23 explicite la limite d'un musée par monde. Elle ne modifie
+ni les points propres à chaque trésor, ni les familles, ni le cumul D22.
+Voir [le barème et ses tests](scores-tresors.md).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
