@@ -5,7 +5,7 @@ from itertools import combinations
 from threading import Lock
 from typing import Mapping, Optional, Union
 
-from .coloniser import DrawSource, FrozenOrders, Resolution, Snapshot, resolve_turn
+from .coloniser import DrawSource, FrozenOrders, Resolution, Snapshot, resolve_turn, terminal_turn_supported
 from .knowledge import (
     DetailedFleet, Knowledge, OwnOutcome, OwnScore, PlayerReport, TotalFleet, project_report,
 )
@@ -46,6 +46,18 @@ class _ResolvedTurn:
     batch: FrozenOrders
     result: Resolution
     local_order_ids: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class OwnArchive:
+    """Projection privée d'une partie terminée et officiellement publiée."""
+
+    turn: int
+    player: str
+    position: int
+    total: int
+    tied: bool
+    report_turns: tuple[int, ...]
 
 
 class GamePublication:
@@ -160,10 +172,34 @@ class GamePublication:
                 raise PlayerAccessDenied()
             return self._published[turn][player]
 
+    def own_archive(self, account: str) -> Optional[OwnArchive]:
+        with self._lock:
+            player = self._pseudonym(account)
+            pending = self._published_terminal()
+            if pending is None:
+                return None
+            scores = pending.result.scores
+            total = pending.result.score(player).total
+            position = 1 + sum(score.total > total for score in scores)
+            tied = sum(score.total == total for score in scores) > 1
+            return OwnArchive(pending.result.turn, player, position, total, tied,
+                              tuple(sorted(self._published, reverse=True)))
+
+    def _published_terminal(self) -> Optional[_ResolvedTurn]:
+        """À appeler sous verrou. Le calcul privé n'entraîne pas de fin visible."""
+        last = next(reversed(self._published))
+        pending = self._resolved.get(last)
+        if (pending is not None and terminal_turn_supported(pending.initial.profile)
+                and pending.initial.final_turn == last):
+            return pending
+        return None
+
     def authorize_exchange(self, account: str, recipients: tuple[str, ...]) -> None:
         """Autorise l'ensemble ou refuse sans indiquer quel participant manque."""
         with self._lock:
             sender = self._pseudonym(account)
+            if self._published_terminal() is not None:
+                raise PlayerAccessDenied()
             if (type(recipients) is not tuple or not recipients
                     or any(type(player) is not str for player in recipients)):
                 raise PlayerAccessDenied()

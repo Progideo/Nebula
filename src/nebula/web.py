@@ -8,6 +8,7 @@ from secrets import token_bytes
 from typing import Callable, Optional, Protocol, cast
 from urllib.parse import parse_qs, quote_from_bytes
 
+from ._archive_html import render_archive
 from ._deposit_web import DepositSource, deposit_page, deposit_url, read_context
 from ._diplomacy_web import diplomacy_page
 from ._draft_web import draft_page
@@ -17,7 +18,7 @@ from .coloniser import Profile
 from .diplomacy import Conversations, DiplomacySource
 from .drafts import DraftRevisionConflict, DraftStore, DraftUnavailable
 from .knowledge import Knowledge
-from .publication import PlayerAccessDenied, PublishedReport
+from .publication import OwnArchive, PlayerAccessDenied, PublishedReport
 from .turns import AuthorizationDenied
 
 
@@ -95,7 +96,7 @@ def _has_previous(source: ReportSource, account: str, turn: int) -> bool:
 def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
                drafts: Optional[DraftStore] = None, enable_submissions: bool = False,
                clock: Optional[Callable[[], datetime]] = None, enable_refereeing: bool = False,
-               enable_diplomacy: bool = False):
+               enable_diplomacy: bool = False, enable_archive: bool = False):
     """Attend REMOTE_USER du transport de confiance, sans authentifier en HTTP."""
 
     store = DraftStore() if drafts is None else drafts
@@ -117,6 +118,15 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
     diplomacy = cast(DiplomacySource, source) if enable_diplomacy else None
     conversations = Conversations(diplomacy, web_clock) if diplomacy is not None else None
     diplomacy_secret = token_bytes(32) if enable_diplomacy else b""
+    own_archive = getattr(source, "own_archive", None)
+    if enable_archive and not callable(own_archive):
+        raise TypeError("service_d_archive_requis")
+
+    def read_archive(account: str) -> Optional[OwnArchive]:
+        view = own_archive(account) if callable(own_archive) else None
+        if view is not None and type(view) is not OwnArchive:
+            raise PlayerAccessDenied()
+        return view
 
     def app(environ, start_response):
         method = environ["REQUEST_METHOD"]
@@ -125,6 +135,7 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
         is_deposit = path == "/depot" and deposits is not None
         is_referee = path == "/arbitrage" and refereeing is not None
         is_diplomacy = path == "/diplomatie" and conversations is not None
+        is_archive = path == "/archive" and enable_archive
         forms = is_draft or is_deposit or is_referee or is_diplomacy
         methods = {"GET", "HEAD", "POST"} if forms else {"GET", "HEAD"}
         if method not in methods:
@@ -132,16 +143,26 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
                              method=method, forms=forms)
 
         account = environ.get("REMOTE_USER")
-        if not account or path not in {"/", "/rapport"} and not forms:
+        if not account or path not in {"/", "/rapport"} and not (forms or is_archive):
             denied = _DIPLOMACY_UNAVAILABLE if is_diplomacy else _UNAVAILABLE
             return _response(start_response, "404 Not Found", denied, method=method)
 
         prefix = quote_from_bytes(environ.get("SCRIPT_NAME", "").encode("latin-1").strip(b"/"),
                                   safe="/")
         base = f"/{prefix}" if prefix else ""
+        if is_archive:
+            try:
+                archived = read_archive(account)
+                if archived is None or environ.get("QUERY_STRING", ""):
+                    raise PlayerAccessDenied()
+            except PlayerAccessDenied:
+                return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
+            return _response(start_response, "200 OK", render_archive(archived, f"{base}/rapport"), method=method)
         diplomacy_route = f"{base}/diplomatie"
         if is_diplomacy:
             try:
+                if read_archive(account) is not None:
+                    raise PlayerAccessDenied()
                 status, page, location = diplomacy_page(environ, diplomacy, conversations,
                                                         account, diplomacy_route, diplomacy_secret)
             except (PlayerAccessDenied, ValueError):
@@ -168,6 +189,8 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
 
         if is_draft:
             try:
+                if read_archive(account) is not None:
+                    raise DraftUnavailable()
                 context = read_context(deposits, account) if deposits is not None else None
                 if context is None and profile is None:
                     raise DraftUnavailable()
@@ -190,11 +213,12 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
             return _response(start_response, "404 Not Found", _UNAVAILABLE, method=method)
         try:
             report = _read(source, account, requested_turn)
+            archive = read_archive(account)
             selected = next((w for w in report.knowledge.worlds if w.id == world_id), None)
             if world_id is not None and selected is None:
                 raise PlayerAccessDenied()
-            has_draft = profile is not None
-            if deposits is not None and not has_draft:
+            has_draft = archive is None and profile is not None
+            if archive is None and deposits is not None and not has_draft:
                 context = read_context(deposits, account)
                 has_draft = context is not None and context.knowledge == report.knowledge
             current_report = (has_draft or conversations is not None) and (
@@ -207,7 +231,9 @@ def create_app(source: ReportSource, *, profile: Optional[Profile] = None,
         previous = turn - 1 if _has_previous(source, account, turn) else None
         page = render_page(report, selected, previous=previous, route=f"{base}/rapport",
                            drafts_route=orders_route if current_report and has_draft else None,
-                           diplomacy_route=diplomacy_route if current_report and conversations is not None else None)
+                           diplomacy_route=diplomacy_route if archive is None and current_report
+                           and conversations is not None else None,
+                           archive_route=f"{base}/archive" if enable_archive and archive is not None else None)
         return _response(start_response, "200 OK", page, method=method)
 
     return app

@@ -212,6 +212,7 @@ def _world_details(
 def render_page(
     report: PublishedReport, selected: Optional[WorldIntel], *, previous: Optional[int], route: str,
     drafts_route: Optional[str] = None, diplomacy_route: Optional[str] = None,
+    archive_route: Optional[str] = None,
 ) -> str:
     view = report.knowledge
     heading = f"Rapport du tour {view.turn:02d}"
@@ -229,6 +230,7 @@ def render_page(
             "ou un monde dans le compte rendu.</p>" if selected is None
             else _world_details(report, selected, edges, world_href))
     diplomacy_nav = "" if diplomacy_route is None else f'<a href="{diplomacy_route}">Diplomatie</a>'
+    archive_nav = "" if archive_route is None else f'<a href="{escape(archive_route)}">Archive</a>'
     drafts_nav = ""
     if drafts_route is not None:
         drafts_nav = f'<a href="{drafts_route}">Ordres</a>'
@@ -238,7 +240,7 @@ def render_page(
                      "Préparer un ordre ici</a></p>")
     content = (
         f'<body><header><strong>Nebula</strong><nav aria-label="Rapports publiés">'
-        f'<a href="{route}">Rapport courant</a>{prior_href}{drafts_nav}{diplomacy_nav}</nav></header>'
+        f'<a href="{route}">Rapport courant</a>{prior_href}{drafts_nav}{diplomacy_nav}{archive_nav}</nav></header>'
         f'<main><div class="intro"><h1>{heading}</h1>'
         f'<p class="muted">Officiel · joueur {escape(view.player)}</p></div>'
         f'<div class="columns">{_report(report, world_href)}'
