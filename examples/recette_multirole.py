@@ -11,10 +11,13 @@ from selectors import DefaultSelector, EVENT_READ
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+from typing import Optional
 from urllib.parse import unquote, urlsplit
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
-from nebula.coloniser import COMPLETION_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, TRADE_PILOT_PROFILE, Profile
+from nebula.coloniser import (
+    COMPLETION_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, TRADE_PILOT_PROFILE, TREASURE_WEB_PROFILE, Profile,
+)
 from nebula.drafts import DraftStorageError
 from nebula.durable import DurableGame
 from nebula.durable_drafts import DurableDraftStore
@@ -23,6 +26,8 @@ from nebula.local_pilot import open_next, provision_pilot
 from nebula.preparation import DurablePreparation
 from nebula.runner import run_due
 from nebula.start_setup import Resources, StartSettings
+from nebula.treasure_plan import load_treasure_plan
+from nebula.treasure_setup import TreasureSetup, TreasureSetupError
 from nebula.turns import Mode
 from nebula.web import create_app
 
@@ -37,13 +42,21 @@ ROLES = {
 _DEADLINE = datetime(2099, 1, 1, 12, tzinfo=timezone.utc)
 _DELAY = timedelta(days=7)
 _CREATION = frozenset(("/preparation", "/inscription"))
-_PROFILES = {"v1": COMPLETION_PROFILE, "v6": TRADE_PILOT_PROFILE, "v7": PROBE_CAPTURE_PILOT_PROFILE}
+_PROFILES = {
+    "v1": COMPLETION_PROFILE, "v6": TRADE_PILOT_PROFILE, "v7": PROBE_CAPTURE_PILOT_PROFILE,
+    "tresors": TREASURE_WEB_PROFILE,
+}
 
 
 class Session:
     """Sources fictives partagées. Une seule boucle utilise la connexion SQLite."""
 
-    def __init__(self, root: Path, profile: Profile = COMPLETION_PROFILE):
+    def __init__(self, root: Path, profile: Profile = COMPLETION_PROFILE, *,
+                 treasure_setup: Optional[TreasureSetup] = None):
+        if ((profile == TREASURE_WEB_PROFILE) != (treasure_setup is not None)
+                or treasure_setup is not None and type(treasure_setup) is not TreasureSetup):
+            raise TreasureSetupError("plan_tresors_incompatible")
+        self._treasure_setup = treasure_setup
         game = "nebula-recette-multirole"
         config = EnrollmentConfig(game, "classique-2002/1.0", Mode.REFEREED, 7, 1, 3)
         accounts = tuple(ROLES[role][0] for role in ("joueur-a", "joueur-b"))
@@ -91,8 +104,14 @@ class Session:
             if self._game is not None:
                 raise ValueError("partie_deja_initialisee")
             start = self._preparation.frozen_dossier(self._referee)
-            self._game = provision_pilot(self._path, start, self._profile, self._deadline, "recette-1",
-                                         clock=self._clock, administrators=(self._admin,), referee=self._referee)
+            try:
+                self._game = provision_pilot(
+                    self._path, start, self._profile, self._deadline, "recette-1", clock=self._clock,
+                    administrators=(self._admin,), referee=self._referee, treasure_setup=self._treasure_setup,
+                )
+            except TreasureSetupError:
+                raise ValueError("placement_tresors_indisponible") from None
+            self._treasure_setup = None
             self._application = self._game_app(self._game, self._drafts)
             self._number = 1
             return "tour=1"
@@ -131,9 +150,10 @@ class Session:
 
 
 @contextmanager
-def fictional_session(profile: Profile = COMPLETION_PROFILE):
+def fictional_session(profile: Profile = COMPLETION_PROFILE, *, treasure_setup: Optional[TreasureSetup] = None):
     with TemporaryDirectory(prefix="nebula-recette-multirole-") as folder:
-        session = Session(Path(folder), profile)
+        session = Session(Path(folder), profile, treasure_setup=treasure_setup)
+        del treasure_setup
         try:
             yield session
         finally:
@@ -239,13 +259,33 @@ def _serve(session, stream):
                     print(f"OK {command} {status}", flush=True)
 
 
+class _RecipeArguments(ArgumentParser):
+    def error(self, message):
+        # argparse peut répéter une valeur fournie si la commande est mal formée.
+        super().error("arguments de la recette invalides")
+
+
 def main(argv=None):
-    parser = ArgumentParser(description="Recette locale et fictive de Nebula")
+    parser = _RecipeArguments(description="Recette locale et fictive de Nebula")
     parser.add_argument("--profil", choices=tuple(_PROFILES), default="v1",
-                        help="v1 (par défaut), v6 ou v7")
+                        help="v1 (par défaut), v6, v7 ou tresors")
+    parser.add_argument("--plan-tresors", metavar="FICHIER", action="append",
+                        help="plan privé JSON requis avec le profil tresors uniquement")
     args = parser.parse_args(argv)
+    profile = _PROFILES[args.profil]
+    paths = args.plan_tresors or ()
+    if len(paths) != int(profile == TREASURE_WEB_PROFILE):
+        parser.exit(2, "Nebula · utiliser --profil tresors et --plan-tresors ensemble\n")
+    setup = None
+    if paths:
+        try:
+            setup = load_treasure_plan(Path(paths[0]))
+        except TreasureSetupError:
+            parser.exit(2, "Nebula · plan de trésors indisponible ou invalide\n")
+    del args, paths
     try:
-        with fictional_session(_PROFILES[args.profil]) as session:
+        with fictional_session(profile, treasure_setup=setup) as session:
+            del setup
             _serve(session, sys.stdin)
     except KeyboardInterrupt:
         return 0

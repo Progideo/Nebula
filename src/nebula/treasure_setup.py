@@ -72,6 +72,11 @@ def _catalogue(setup: TreasureSetup) -> tuple[EngineTreasure, ...]:
     return ordered
 
 
+def validate_treasure_setup(setup: TreasureSetup) -> None:
+    """Vérifie le plan privé sans carte et sans exécuter de tirage."""
+    _catalogue(setup)
+
+
 def _supports(start: StartDossier) -> tuple[tuple[str, ...], tuple[tuple[str, str], ...]]:
     if (type(start) is not StartDossier or type(start.settings) is not StartSettings
             or not _canonical_label(start.settings.game) or not _canonical_label(start.settings.rules)
