@@ -45,11 +45,15 @@ def _validate(force: NavalForce):
         raise ValueError("flotte_de_duel_invalide")
 
 
+def _attack_strength(force: NavalForce) -> Fraction:
+    return Fraction(force.vc * force.vc_attack + force.vt * 30, 100)
+
+
 def _shot(shooter: NavalForce, target: NavalForce) -> Damage:
     count = target.vc + target.vt
     if not count:
         return Damage(0, Fraction(0), 0, 0, 0)
-    hit = ceil(Fraction(shooter.vc * shooter.vc_attack + shooter.vt * 30, 100))
+    hit = ceil(_attack_strength(shooter))
     defence = (Fraction(target.vc * target.vc_defence + target.vt * 70, count * 100)
                * (1 + Fraction(target.cargo, target.capacity)))
     losses = min(count, ceil(hit * defence))
