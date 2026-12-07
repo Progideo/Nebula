@@ -1,6 +1,6 @@
 """Format JSON fermé du point de reprise SQLite, pas une API joueur."""
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from datetime import datetime
 from functools import lru_cache
 import json
@@ -13,6 +13,7 @@ from .coloniser import (
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
     ali_intelligence_supported, frozen_names_supported, order_shape, published_names_supported,
+    treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
 from .knowledge import DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnOutcome, OwnPosturedFleet, OwnScore, TotalFleet
@@ -26,7 +27,9 @@ from .published_names import NamesFreeze, PublishedNames
 from .turns import AcceptedSubmission, Authorization, BatchRef, GameTurns, Mode, Receipt, Role
 from .turns import _close, _label, _utc
 from .turn_random import SEED_VERSION, joint_seed_value, valid_seed
-from .treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
+from .treasure_inventory import (
+    OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation, same_treasure_catalogue,
+)
 from .treasure_scores import SpecialTreasure
 
 
@@ -263,7 +266,35 @@ def _restore_submissions(app, turn, record):
                  and receipt.registered_at < turn.deadline and receipt.order_count == len(entry.orders))
         _require(all(order.player == entry.player and order_shape(order) for order in entry.orders)
                  and len({order.id for order in entry.orders}) == len(entry.orders))
+        if treasure_unload_supported(turn.initial.profile):
+            _require(not treasure_unload_conflicts(entry.orders)
+                     and all(treasure_unload_available(turn.initial, entry.player, order.subject)
+                             for order in entry.orders if order.action is Action.UNLOAD_TREASURE))
         turn.submissions[entry.player] = entry
+
+
+def _valid_result_treasures(initial, orders, result):
+    if not treasure_unload_supported(initial.profile):
+        return result.treasures == initial.treasures
+    if not same_treasure_catalogue(initial.treasures, result.treasures):
+        return False
+    expected = {item.id: item for item in initial.treasures}
+    orbits = {fleet.id: fleet.world for fleet in initial.fleets}
+    actual = {outcome.id: outcome for outcome in result.outcomes}
+    moved = set()
+    for order in orders:
+        if order.action is not Action.UNLOAD_TREASURE:
+            continue
+        outcome = actual.get(order.id)
+        if (outcome is None or not outcome.applied or outcome.reason is not None or outcome.phase != "10"
+                or outcome.player != order.player):
+            return False
+        if order.subject in moved or not treasure_unload_available(initial, order.player, order.subject):
+            return False
+        item = expected[order.subject]
+        expected[order.subject] = replace(item, location=TreasureLocation.WORLD, holder=orbits[item.holder])
+        moved.add(order.subject)
+    return result.treasures == tuple(expected.values())
 
 
 def _restore_turn(app, plans, record):
@@ -303,7 +334,7 @@ def _restore_turn(app, plans, record):
              and tuple(sorted(player.id for player in result.players)) == app._players
              and valid_plunder_grants(result.profile, app._players, result.plunder_grants)
              and valid_mp_loading_grants(result.profile, app._players, result.mp_loading_grants)
-             and result.treasures == initial.treasures)
+             and _valid_result_treasures(initial, batch.engine_batch.orders, result))
     _require(len({draw.key for draw in result.draws}) == len(result.draws))
     for draw in result.draws:
         _require(draw.version == DRAW_VERSION)

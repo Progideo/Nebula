@@ -1,7 +1,7 @@
-"""Inventaire privé prépositionné. Aucun ordre ni génération des trésors."""
+"""Inventaire privé des trésors, sans génération."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Union
 from unicodedata import normalize
@@ -65,6 +65,15 @@ def valid_inventory(treasures, *, enabled):
     # R02 III.6 : paires distinctes, quatre diamants, quatre mangeurs, neuf tomes.
     return (ids == sorted(set(ids)) and len(pairs) <= 182
             and all(count <= (9 if kind is SpecialTreasure.TOME else 1) for kind, count in special.items()))
+
+
+def same_treasure_catalogue(initial, final) -> bool:
+    """Compare deux inventaires canoniques en ignorant seulement leurs supports."""
+    if (not valid_inventory(initial, enabled=True) or not valid_inventory(final, enabled=True)
+            or len(initial) != len(final)):
+        return False
+    return all(replace(before, location=after.location, holder=after.holder) == after
+               for before, after in zip(initial, final))
 
 
 def _antiquarian_world_collections(treasures, players, worlds, *, count_families):
