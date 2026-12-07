@@ -378,3 +378,35 @@ de ce tour. Elle n’étend pas la capture des flottes déjà vides à
 l’ouverture.
 Voir [les tests moteur](../tests/test_treasure_fleet_depletion_turn.py)
 et [la recette durable](../tests/test_treasure_fleet_depletion_pilot.py).
+
+
+## T09c.14 — Récupérer les trésors d’une flotte déjà vide
+
+Le [règlement 2002 R02](https://nebula.ludimail.net/regles/Regles_Nebula.pdf)
+autorise le portage sur flotte vide (§ V.3, p. 24) et réévalue
+l’attribution de ces flottes à chaque tour (§ VII.4, p. 44).
+La [FAQ R-L01](https://nebula.ludimail.net/FAQ.html) illustre la
+prise d’une enveloppe après disparition du camp adverse.
+Les décisions [D15 et D27](decisions.md) fixent l’attribution,
+la posture et la conservation des trésors.
+
+Le profil optionnel `tresors-capture-flotte-vide/1` hérite de
+`tresors-flotte-videe/1`. Il autorise l’attribution D15 d’une
+flotte porteuse qui était déjà vide à l’entrée des tirs orbitaux.
+Le même identifiant, la même orbite et les mêmes coques nulles
+sont conservés. Cette attribution ne nécessite aucun ordre de
+prise de trésor. Elle peut concerner une enveloppe neutre déjà
+présente à l’ouverture ou une flotte vide chargée au poids 12.
+
+| Cas | Oracle |
+| --- | --- |
+| Des tirs vident une flotte au tour 4 et aucun camp en guerre ne la prend. | La flotte devient neutre. Les trésors ne quittent pas son bord et ne rapportent aucun point ce tour. |
+| Au tour 5, un joueur devient le seul camp en guerre à la même orbite. | Il prend l’enveloppe et ses trésors selon D15. Si le monde est inhabité, il reste neutre. |
+| Aucun camp, ou plusieurs camps en guerre, à la capture. | L’enveloppe reste ou devient neutre. Les trésors restent au même support et dans le catalogue initial. |
+| Reprise au tour suivant. | Elle restitue la neutralité et le support du tour 4. Un état qui s’attribue la flotte avant le tour 5 est refusé. |
+
+Ni le transfert de coques d’une flotte déjà porteuse au poids 11,
+ni les pertes partielles, les embuscades, les trous noirs et le
+piratage ne sont élargis. Rien ne change pour les rapports joueurs
+et les profils précédents. Voir [les oracles moteur](../tests/test_treasure_empty_fleet_capture_turn.py)
+et [la recette de récupération sur deux tours](../tests/test_treasure_empty_fleet_capture_pilot.py).
