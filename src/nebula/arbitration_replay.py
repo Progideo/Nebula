@@ -4,10 +4,9 @@ from hashlib import sha256
 from hmac import compare_digest
 import json
 from re import fullmatch
-from typing import Union
 
 from ._checkpoint import RandomPlan, _decode, _encode_extra, _unique_fields, valid_plan
-from .coloniser import FrozenOrders, Order, Resolution, RouteOrder, Snapshot, resolve_turn
+from .coloniser import EngineOrder, FrozenOrders, Resolution, Snapshot, resolve_turn
 from .durable import DurableGame
 from .turns import BatchRef, TurnFlowError
 
@@ -63,7 +62,7 @@ def replay(payload: str) -> Resolution:
             raise ValueError
         reference = _decode(BatchRef, body["reference"])
         initial = _decode(Snapshot, body["instantane"])
-        orders = _decode(tuple[Union[Order, RouteOrder], ...], body["ordres_moteur"])
+        orders = _decode(tuple[EngineOrder, ...], body["ordres_moteur"])
         plan = _decode(RandomPlan, body["aleatoire"])
         expect = body["resultat_sha256"]
         if (type(expect) is not str or not fullmatch(r"[0-9a-f]{64}", expect)

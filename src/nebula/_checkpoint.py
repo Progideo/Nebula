@@ -7,14 +7,14 @@ import json
 from typing import Optional, Union, get_args, get_origin, get_type_hints
 
 from .coloniser import (
-    Action, CombatPlayer, CombatResearchPlayer, Draw, DrawKey, Event, Fleet, MiningWorld, ObservationResearchPlayer,
+    Action, CombatPlayer, CombatResearchPlayer, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
     Order, Outcome,
     PhaseFrame, Player, Profile,
-    ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, order_shape,
+    ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder, order_shape,
 )
 from .knowledge import DetailedFleet, Knowledge, OwnFleet, OwnOutcome, OwnPosturedFleet, OwnScore, TotalFleet
 from .knowledge import (
-    BlackHoleIntel, IndustryMineDetails, IndustryWorldDetails, MiningWorldDetails, WorldDetails, WorldIntel,
+    BlackHoleIntel, IndustryMineDetails, IndustryWorldDetails, MiningWorldDetails, NamedWorldIntel, WorldDetails, WorldIntel,
 )
 from .publication import GamePublication, PublishedReport, _ResolvedTurn
 from .turns import AcceptedSubmission, Authorization, BatchRef, GameTurns, Mode, Receipt, Role
@@ -97,10 +97,10 @@ class _Checkpoint:
 # sous-ensemble fermé (pas celles du fichier) définissent les types JSON.
 _RECORDS = frozenset((
     _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer,
-    ObservationResearchPlayer, World, MiningWorld, Fleet,
-    AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, DrawPlan, PlannedDraw, SeedPlan,
+    ObservationResearchPlayer, World, MiningWorld, NamedWorld, Fleet,
+    AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, WorldNameOrder, DrawPlan, PlannedDraw, SeedPlan,
     Resolution, PhaseFrame, Outcome, Event, Draw, Score, PublishedReport, Knowledge,
-    WorldIntel, BlackHoleIntel, WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails,
+    WorldIntel, BlackHoleIntel, NamedWorldIntel, WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails,
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnScore,
 ))
 _ENUMS = frozenset((Action, Mode, Role))

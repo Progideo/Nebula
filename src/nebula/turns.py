@@ -6,9 +6,11 @@ from enum import Enum
 from hashlib import sha256
 import json
 from threading import Lock
-from typing import Callable, Mapping, Optional, Union
+from typing import Callable, Mapping, Optional
 
-from .coloniser import DrawSource, FrozenOrders, Order, Profile, RouteOrder, Snapshot, transfer_supported
+from .coloniser import (
+    DrawSource, EngineOrder, FrozenOrders, Order, Profile, RouteOrder, Snapshot, WorldNameOrder, transfer_supported,
+)
 from .knowledge import Knowledge, Review, validate
 from .publication import GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport
 from .refereeing import RefereeTurn, project_referee_turn
@@ -65,7 +67,7 @@ class SubmissionResult:
 class AcceptedSubmission:
     player: str
     receipt: Receipt
-    orders: tuple[Union[Order, RouteOrder], ...]
+    orders: tuple[EngineOrder, ...]
 
 
 @dataclass(frozen=True)
@@ -141,7 +143,11 @@ def _close(
             engine_orders.append(replace(order, id=ident))
             local_ids.append((ident, order.id))
             entry = (order.id, order.action.value, order.subject, order.target, order.amount)
-            orders.append((*entry, order.path) if isinstance(order, RouteOrder) else entry)
+            if isinstance(order, RouteOrder):
+                entry = (*entry, order.path)
+            elif isinstance(order, WorldNameOrder):
+                entry = (*entry, order.name)
+            orders.append(entry)
         revisions.append((submission.player, submission.receipt.revision,
                           submission.receipt.registered_at.isoformat(), orders))
     initial = turn.initial
