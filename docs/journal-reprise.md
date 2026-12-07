@@ -95,12 +95,45 @@ pour la parité 2002. Les quatre [décisions D08–D11](decisions.md) sont
 appliquées dans le profil `mines-conventions/1` et couvertes ensemble
 dans le [pilote terminal v4](recette-pilote-integrale.md#pilote-ordinaire-v4).
 Les cas encore ouverts, notamment l’affectation des travailleurs déplacés
-lorsqu’elle change la production, la priorité des pertes partielles VI/VP
-et le sort des enveloppes disputées, sont bornés dans leurs lots.
-Les preuves
-automatisées exécutées sur GitHub utilisent Python 3.9 et 3.12. Elles ne
-remplacent ni la qualification dans un navigateur, ni la validation d’un
-déploiement et d’un pilote réel.
-La [recette fictive multi-rôle](recette-navigateur-multirole.md) partage
-une seule partie entre les deux joueurs, l’administrateur et l’arbitre,
-sans utiliser de compte réel.
+lorsqu’elle change la production et le sort des enveloppes disputées, sont bornés dans leurs lots.
+Les vérifications GitHub utilisent Python 3.9, Python 3.12 et Chromium.
+La [recette Chromium](recette-navigateur-multirole.md) partage une seule
+partie entre deux joueurs, l’administrateur et l’arbitre, sans utiliser de
+compte réel. Elle couvre la carte au clavier et sur petit écran, le gel du
+lot et l’accord avant publication, les archives propres et la reprise d’un
+brouillon avec aperçu, sans reçu. Cela ne valide pas un déploiement ou un
+pilote réel.
+
+## Combat en transit et stockage joueur
+
+- Les tirs orbitaux peuvent [vider une flotte](tirs-simultanes.md)
+  en conservant son enveloppe. L’[embuscade isolée](embuscades.md) peut
+  infliger des pertes sur une étape intermédiaire sans interrompre le
+  reste du trajet si la flotte survit. Ces deux lots ont leurs profils.
+  Ils ne lèvent pas les ambiguïtés sur les enveloppes disputées ni sur la
+  destruction totale par embuscade.
+- Les [brouillons](ordres-apercu-web.md) et les [conversations](diplomatie-conversations.md)
+  disposent de stockages SQLite distincts. Un brouillon rouvert n’est pas
+  un dépôt, et une conversation réouverte exige toujours les rencontres
+  mutuelles publiées. Aucun transport d’avis n’est ajouté.
+- Le [composeur de trajet](trajets-ordinaires.md) laisse avancer ou revenir
+  sans sauver d’ordre. Il prend ses liaisons et son DEP dans le rapport
+  publié. Les vrais effets et le reçu restent de la responsabilité
+  du moteur et du dépôt officiel.
+- Une [copie locale de la partie](reprise-durable.md#copie-privée-et-restauration-locale)
+  permet de restaurer le checkpoint après résolution et de reprendre la
+  publication sans recalcul. La copie ne couvre pas les autres bases du
+  service et n'est pas une sauvegarde coordonnée de la plateforme.
+
+- [L’annulation d’embuscade ciblée](embuscades.md) s’applique pour un
+  seul tour à des forces propres, sur un monde admissible. L’annulation
+  globale et l’autorité sur les flottes tierces ne sont pas tranchées.
+- Le [pilote terminal v5](recette-pilote-integrale.md#pilote-ordinaire-v5)
+  achève une partie fictive avec un ONR, une destruction directe et une
+  embuscade isolée. Les archives restent privées et le dossier se rejoue
+  sans la base. Les trésors et les règles propres aux autres classes
+  ne font pas partie de cette recette.
+- La [convention D12](decisions.md) sur les [protections mixtes](tirs-protections.md#m11--défense-mixte-avec-pertes-partielles)
+  donne un résultat déterministe aux pertes partielles. L’aperçu ne
+  calcule pas les pertes. Le rapport publié montre les protections
+  restantes lorsque le monde est observable.
