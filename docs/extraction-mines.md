@@ -30,3 +30,26 @@ En cas de désaccord entre les décomptes, le moteur n’invente ni rendement ni
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_mining_turn.py -v
 PYTHONPATH=src python3 -m unittest discover -s tests -q
 ```
+
+## D08 et D09 · Profil `mines-conventions/1`
+
+Ce profil reprend aussi les tirs concentrés et le sondage avec perte du
+seul surplus. Leurs gardes restent distinctes. Un oracle cumule la
+croissance d'une mine, la perte d'une MP après sondage et l'arrondi unique
+de deux tirs de 0,5 sur un même tour.
+
+Ce profil expérimental reprend `blocage-industriel/1` et applique deux [conventions du projet](decisions.md), sans modifier les profils enregistrés, les ordres ni le format des sauvegardes.
+
+| Cas | Effet du nouveau profil |
+| --- | --- |
+| NBL-D08, possession continue | Après le tirage de croissance habituel, les nouveau-nés sont disponibles pour l'extraction. On retire les travailleurs déjà engagés par des tâches de production, puis on borne l'extraction à la capacité actualisée. Un monde sans autre tâche passe de 7 à 8 habitants et extrait 8 MP avec une capacité de 10. Sans naissance, il extrait 7 MP. Aucun tirage propre à l'extraction. R02 §§ III.1.6 et VIII.1, p. 8 et 47, fixe les tâches et l'ordre, pas cette disponibilité. |
+| NBL-D09, prise par émigration ordinaire | Au poids 5, une mine neutre rejoint l'auteur du plus grand apport strict, avec ses protections existantes. Le nouveau compteur vaut 1 à cette phase. Un ex æquo ne donne ni propriétaire ni compteur à ce poids. L'émigration n'attribue pas de flotte. R02 §§ IV.2, VII.4 et VIII.1, p. 14–15 et 44–46, et règle A2. |
+| NBL-D09, prise par les forces | Après le poids 15, une capture de mine ordinaire non protégée déjà admise par la classification VII.4 reçoit le même compteur à 1. L'ancien compteur disparaît. La capacité acquise et le stock restent au monde. Aucun palier, extraction ou croissance n'est appliqué à une mine capturée, peu importe le poids de la prise. Un ancien compteur de 6 n'attribue pas le palier 7 au nouveau propriétaire. R02 §§ III.1.5–6, VII.4 et VIII.1, p. 7–9 et 44–47, ne fixe pas le point de départ fixé par D09. |
+
+La mise au point suivante fait passer le compteur à 2 si le propriétaire conserve la mine. Sa première hausse de capacité après la prise survient au septième tour depuis celle-ci, en comptant le tour de capture. Le cadeau garde sa règle distincte dans la primitive et reste hors de l'arbitrage de ce profil. La surpopulation minière, la neutralisation d'une mine possédée sans nouveau propriétaire qualifié et le blocage industriel minier restent hors tranche. Pour une mine déjà possédée et non capturée, le résultat doit rester identique que l'on retranche ou non les habitants déplacés au tour courant. Les cas où le cumul des travaux empêche de déterminer les industries actives restent eux aussi refusés.
+
+L'aperçu ne prédit ni naissance ni extraction, et ne rend pas publique la présence d'une mine. Le compteur fait partie des détails déjà autorisés du monde et les archives ne sont pas réécrites. Les tests couvrent les deux poids de prise, un ex æquo, le premier palier, les différences de visibilité, l'absence de résultat si une garde de main-d'œuvre échoue après une capture provisoire, ainsi que la réouverture SQLite et le rejeu indépendant.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_mining_conventions_turn.py -v
+```
