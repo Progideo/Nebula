@@ -33,3 +33,28 @@ remplacer `inscription` par `preparation`, `affectations`, `ordres` ou `archive`
 serveur écoute uniquement sur `127.0.0.1`. Chaque démarrage repart de données
 fictives. Le test vérifie les cinq pages en mémoire WSGI et ne qualifie pas le
 rendu dans un navigateur.
+
+## Pilote ordinaire v3
+
+Le profil fictif `pilote-ordinaire/3` ouvre la publication terminale avec
+les opérations ordinaires déjà raccordées : postures, capture, fuite,
+blocus sur orbite stable, production, recherche et logistique. Ce profil
+n'étend pas la portée de chacune de ces règles. Il ne calcule ni
+trésor ni bonus final historique. Les profils de règles non terminaux
+et les pilotes précédents gardent leur contrat et leurs anciens rapports.
+
+Une seconde [recette WSGI/SQLite](../tests/test_pilot_end_to_end.py) part de
+l'inscription et du même gel arbitré. A prépare sa flotte, se déplace et
+investit deux UP en CAR. B ne dépose pas d'ordre. Au dernier tour, A remet
+sa flotte en paix, revient à son départ et dépense treize UP réparties
+entre CAR, plafond de population et construction d'industrie. Après
+panne de projection, la reprise publie le résultat déjà calculé et
+l'archive de 49 points reste propre au seul compte de A. Le dossier
+rejoue sans base et retrouve CAR 2, 21 habitants, 14 industries et 5 MP.
+
+Le [test de terminaison sous blocus](../tests/test_blockade_turn.py) relie
+séparément l'oracle NBL-D07 et la publication terminale. Les 24 UP
+sont admises dans le v3. Avant publication, l'archive reste inaccessible,
+même après résolution. Ces contrôles restent fictifs. Ils ne remplacent ni la
+qualification du navigateur ni la validation d'une partie intégrant les sept
+classes et l'ensemble des règles de 2002.

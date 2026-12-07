@@ -159,10 +159,11 @@ COMBAT_CHAINS_PROFILE = Profile(slice="combat-chaines/1")
 CAPTURE_PROFILE = Profile(slice="capture-ordinaire/1")
 FLEE_PROFILE = Profile(slice="fuite-directe/1")
 BLOCKADE_PROFILE = Profile(slice="blocage-industriel/1")
+EXTENDED_PILOT_PROFILE = Profile(slice="pilote-ordinaire/3")
 
 
 def blockade_supported(profile: Profile) -> bool:
-    return profile == BLOCKADE_PROFILE
+    return profile in (BLOCKADE_PROFILE, EXTENDED_PILOT_PROFILE)
 
 
 def flee_supported(profile: Profile) -> bool:
@@ -214,7 +215,7 @@ def route_supported(profile: Profile) -> bool:
 
 
 def terminal_turn_supported(profile: Profile) -> bool:
-    return profile in (COMPLETION_PROFILE, ORDINARY_PILOT_PROFILE)
+    return profile in (COMPLETION_PROFILE, ORDINARY_PILOT_PROFILE, EXTENDED_PILOT_PROFILE)
 
 
 def mining_supported(profile: Profile) -> bool:

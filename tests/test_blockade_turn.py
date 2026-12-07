@@ -6,7 +6,10 @@ import unittest
 
 from nebula import _checkpoint
 from nebula.arbitration_replay import capture_replay, replay
-from nebula.coloniser import Action, BLOCKADE_PROFILE, FLEE_PROFILE, Fleet, InvalidTurn, MiningWorld, Order, UnsupportedScenario
+from nebula.coloniser import (
+    Action, BLOCKADE_PROFILE, EXTENDED_PILOT_PROFILE, FLEE_PROFILE, Fleet, InvalidTurn, MiningWorld, Order,
+    UnsupportedScenario,
+)
 from nebula.durable import DurableGame
 from nebula.knowledge import DetailedFleet, OwnFleet, TotalFleet, preview
 from nebula.publication import PublishedReport
@@ -61,6 +64,35 @@ class BlockadeTurnTests(unittest.TestCase):
         self.assertEqual((car.car, car.car_credit), (3, 4))
         with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
             run(replace(RESEARCH, amount=25))
+
+    def test_extended_pilot_can_publish_terminal_blockade_without_changing_baseline_profiles(self):
+        terminal = replace(STATE, final_turn=STATE.turn)
+        with self.assertRaisesRegex(UnsupportedScenario, "fin_de_partie"):
+            run(RESEARCH, state=terminal)
+        terminal = replace(terminal, profile=EXTENDED_PILOT_PROFILE)
+        now = H - TICK
+        clock = lambda: now
+        a = prior_view(A_REPORT, terminal, "empereur")
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "blocus-final.sqlite3"
+            reports = (PublishedReport(a), PublishedReport(B_REPORT))
+            with DurableGame.create(path, MEMBERS, reports, clock=clock, mode=Mode.AUTOMATED,
+                                    first_turn=(terminal, H)) as game:
+                self.assertIsNotNone(game.submit("compte-A", 4, (RESEARCH,)).receipt)
+                now = H
+                game.close(4)
+                game.prepare_seed(4, "d9" * 32)
+                game.resolve(4)
+                self.assertIsNone(game.own_archive("compte-A"))
+                game.publish(4)
+            with DurableGame.reopen(path, clock=clock) as game:
+                archived = game.own_archive("compte-A")
+                self.assertEqual((archived.turn, archived.position, archived.report_turns), (4, 1, (4, 3)))
+                self.assertIsNone(game.player_turn("compte-A"))
+                terminal_result = game._read()[0]._publication._resolved[4].result
+                self.assertEqual(a0(terminal_result).mp, 1)
+                self.assertEqual(next(e.amount for e in terminal_result.events if e.kind == "blocage_industriel"), 1)
+                self.assertEqual(replay(capture_replay(game, 4)), terminal_result)
 
     def test_declarations_take_effect_before_spending_and_peaceful_enemies_never_block(self):
         full = replace(RESEARCH, amount=25)
