@@ -36,15 +36,15 @@ class IndustryBlockadeTests(unittest.TestCase):
                          Blockade(3, 2))
         self.assertEqual(without_resource_limit("D", 5, 0, 0, (replace(orbit[0], peaceful=True),)), Blockade(0, 5))
 
-    def test_bornes_de_defense_en_paix(self):
-        friendly = OrbitFleet("D1", "D", 3, 0, True)
-        hostile = OrbitFleet("E1", "E", 8, 0, False)
-        with self.assertRaisesRegex(BlockadeOutsideSlice, "defense_propre_en_paix_hors_tranche"):
-            without_resource_limit("D", 12, 0, 0, (friendly, hostile))
-        self.assertEqual(without_resource_limit("D", 4, 0, 0, (friendly, hostile)), Blockade(4, 0))
-        self.assertEqual(without_resource_limit("D", 12, 4, 0, (friendly, hostile)), Blockade(0, 12))
-        with self.assertRaisesRegex(BlockadeOutsideSlice, "defense_propre_en_paix_hors_tranche"):
-            industry_blockade("D", 30, 100, 25, 3, 1, (replace(friendly, vc=2), replace(hostile, vc=10)))
+    def test_convention_d07_own_peace_defends_but_does_not_block(self):
+        friendly = OrbitFleet("M", "Miria", 2, 20, True)
+        hostile = OrbitFleet("G", "Gaskor", 10, 0, False)
+        self.assertEqual(industry_blockade("Miria", 30, 100, 25, 3, 1, (friendly, hostile)),
+                         Blockade(1, 24))
+        self.assertEqual(industry_blockade("Miria", 30, 100, 25, 3, 1, (hostile,)), Blockade(3, 22))
+        self.assertEqual(industry_blockade("Miria", 30, 100, 25, 3, 1, (replace(friendly, peaceful=False), hostile)),
+                         Blockade(1, 24))
+        self.assertEqual(industry_blockade("Gaskor", 30, 100, 25, 0, 0, (friendly,)), Blockade(0, 25))
 
     def test_entrees_invalides_et_flotte_neutre_armee_refusee(self):
         enemy = OrbitFleet("E1", "E", 8, 0, False)
