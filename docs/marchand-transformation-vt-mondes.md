@@ -38,8 +38,8 @@ L’aperçu s’appuie sur la classe et les flottes propres publiées, la
 possession et les stocks connus. Une acquisition prévue au poids 5
 est conditionnelle. Aucun état adverse ni résultat d’arbitrage n’est
 lu pour établir l’aperçu. Le compte rendu privé ne donne ni ordre ni
-cargaison d’autrui. Aucun formulaire n’est ajouté et les profils
-précédents n’ouvrent pas les deux actions.
+cargaison d’autrui. Les [formulaires du brouillon par monde](formulaire-conversion-vt-mondes.md)
+n’ouvrent pas ces deux actions dans les profils précédents.
 
 Dans l’oracle avec CAR 2, le monde part de 3 VI et 2 VP et transforme
 deux de chaque. Il lui reste 1 VI, aucun VP et le même stock de MP.

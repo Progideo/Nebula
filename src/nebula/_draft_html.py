@@ -13,8 +13,8 @@ from .coloniser import (
     WorldNameOrder, black_hole_traversal_supported,
 )
 from .drafts import (
-    DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, TRANSFER_TO_FLEET, WORLD_DEVELOPMENT, Draft, ForeignFleet,
-    OrderChoice, choices, world_of,
+    DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, TRANSFER_TO_FLEET, WORLD_DEVELOPMENT, WORLD_TO_MERCHANT_FLEET,
+    Draft, ForeignFleet, OrderChoice, choices, world_of,
 )
 from .knowledge import (
     BlackHoleIntel, Diagnostic, IndustryPreviewEffect, Knowledge, OwnPosturedFleet, PreviewEffect, preview, validate,
@@ -43,6 +43,8 @@ _ACTIONS = {
     Action.TRANSFER_VC_TO_VP: "Renforcer les populations avec des VC",
     Action.CONVERT_VC_TO_VT: "Transformer des VC en VT",
     Action.CONVERT_VC_TO_VT_ON_FLEET: "Transformer des VC en VT sur une autre flotte",
+    Action.CONVERT_VI_TO_VT_ON_FLEET: "Transformer des VI du monde en VT",
+    Action.CONVERT_VP_TO_VT_ON_FLEET: "Transformer des VP du monde en VT",
     Action.BUILD_VC: "Construire des VC",
     Action.BUILD_VT: "Construire des VT",
     Action.BUILD_VI: "Construire des VI",
@@ -92,7 +94,8 @@ _DIAGNOSTICS = {
     "transfert_flottes_ou_orbite_non_autorise": "Flotte source ou destinataire indisponible dans cette orbite.",
     "transfert_vaisseaux_ou_orbite_non_autorise": "Source, destinataire ou orbite non établis dans le rapport.",
     "cargaison_conversion_vt_a_verifier": "La capacité de cargaison sera vérifiée après la transformation.",
-    "transformation_vt_non_autorisee": "Transformation indisponible selon votre classe et vos flottes publiées.",
+    "transformation_vt_non_autorisee": "Transformation indisponible selon votre classe, le monde et vos flottes publiées.",
+    "possession_et_vaisseaux_a_verifier": "La possession du monde et ses vaisseaux seront vérifiés à la phase 11.",
     "possession_et_vp_a_verifier": "Possession et protections à vérifier à la phase 11.",
     "possession_non_etablie": "Le brouillon et les renseignements publiés n’établissent pas la possession de ce monde.",
     "construction_source_ou_flotte_non_autorisee": "Monde de construction ou flotte indisponible.",
@@ -271,6 +274,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
     if choice.action in REQUIRED_QUANTITY or choice.action in MP_ACTIONS:
         label = {Action.EMIGRATE: "Population", Action.VP_TO_VI: "Protections VP",
                  Action.CONVERT_VC_TO_VT: "VC à transformer",
+                 Action.CONVERT_VI_TO_VT_ON_FLEET: "VI à transformer",
+                 Action.CONVERT_VP_TO_VT_ON_FLEET: "VP à transformer",
                  Action.CONVERT_VC_TO_VT_ON_FLEET: "VC à transformer"}.get(choice.action, "Quantité")
         if choice.action in MP_ACTIONS:
             label = "Quantité de MP (facultative)"
@@ -295,6 +300,12 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             if choice.action is Action.CONVERT_VC_TO_VT_ON_FLEET:
                 fields.append("<small>Les MP restent sur la flotte de départ. "
                               "Si la transformation réussit, les VT arrivent sur la flotte destinataire.</small>")
+            elif choice.action in WORLD_TO_MERCHANT_FLEET:
+                fields.append("<small>Il faut posséder le monde à la phase 11. "
+                              "Chaque protection transformée donne un VT à votre flotte, sans transférer de MP.</small>")
+                if not any(w.id == choice.subject and w.seen_turn == view.turn and w.details is not None
+                           and w.details.owner == view.player for w in view.worlds):
+                    fields.append("<small>Pour un monde neutre, préparez aussi l’émigration qui pourrait vous en donner la possession.</small>")
         if choice.action in DRAFT_RESEARCH:
             fields.append('<small>Phase 3 · Budget partagé d’unités de production. '
                           'La progression dépend du crédit et sera calculée en résolution.</small>')

@@ -22,8 +22,10 @@ DRAFT_RESEARCH = (
 ForeignFleet = Union[DetailedFleet, TotalFleet]
 FLEET_SCOUTING = frozenset((Action.PROBE_VC, Action.FIRE_PROTECTIONS))
 WORLD_TO_FLEET = (Action.TRANSFER_VI_TO_FLEET, Action.TRANSFER_VP_TO_FLEET)
+WORLD_TO_MERCHANT_FLEET = (Action.CONVERT_VI_TO_VT_ON_FLEET, Action.CONVERT_VP_TO_VT_ON_FLEET)
 FLEET_TO_WORLD = (Action.TRANSFER_VC_TO_VI, Action.TRANSFER_VC_TO_VP)
-TRANSFER_TO_FLEET = frozenset(FLEET_TRANSFER_TYPES) | frozenset(WORLD_TO_FLEET) | {Action.CONVERT_VC_TO_VT_ON_FLEET}
+TRANSFER_TO_FLEET = (frozenset(FLEET_TRANSFER_TYPES) | frozenset((*WORLD_TO_FLEET, *WORLD_TO_MERCHANT_FLEET))
+                     | {Action.CONVERT_VC_TO_VT_ON_FLEET})
 TARGETED_ORDERS = (frozenset((Action.EMIGRATE, Action.MOVE, Action.PROBE_VC))
                    | frozenset(WORLD_PROBES) | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS | TRANSFER_TO_FLEET)
 WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Action.RAISE_POPULATION_CAP)
@@ -182,16 +184,22 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
         options.extend(OrderChoice(action, world) for action in DRAFT_RESEARCH if action_supported(profile, action))
         options.extend(OrderChoice(action, world) for action in WORLD_DEVELOPMENT if action_supported(profile, action))
     if not isinstance(intel, BlackHoleIntel):
-        if own_fleets and action_supported(profile, Action.CONVERT_VC_TO_VT) and merchant_is_published(view):
+        known_merchant = bool(own_fleets) and merchant_is_published(view)
+        if known_merchant and action_supported(profile, Action.CONVERT_VC_TO_VT):
             options.extend(OrderChoice(Action.CONVERT_VC_TO_VT, f.id) for f in own_fleets)
         merchant_transfer = Action.CONVERT_VC_TO_VT_ON_FLEET
-        if len(own_fleets) > 1 and action_supported(profile, merchant_transfer) and merchant_is_published(view):
+        if len(own_fleets) > 1 and known_merchant and action_supported(profile, merchant_transfer):
             options.extend(OrderChoice(merchant_transfer, source.id,
                                        tuple(f.id for f in own_fleets if f.id != source.id))
                            for source in own_fleets)
         if targets and action_supported(profile, Action.PROBE_VC):
             options.extend(OrderChoice(Action.PROBE_VC, f.id, targets) for f in own_fleets if f.vc)
         details = intel.details if intel.seen_turn == view.turn else None
+        # La possession peut être acquise par émigration au poids 5. Ce
+        # choix ne permet pas à lui seul de déposer l’ordre sur un monde neutre.
+        if known_merchant and (details is None or details.owner in (None, view.player)):
+            options.extend(OrderChoice(action, world, tuple(f.id for f in own_fleets))
+                           for action in WORLD_TO_MERCHANT_FLEET if action_supported(profile, action))
         if action_supported(profile, Action.NAME_WORLD) and (details is None or not details.mining_capacity):
             options.append(OrderChoice(Action.NAME_WORLD, world))
         if (action_supported(profile, Action.FIRE_PROTECTIONS) and details is not None
