@@ -7,7 +7,8 @@ import sqlite3
 from typing import Callable, Mapping, Optional, Union
 
 from . import _checkpoint
-from ._checkpoint import DrawPlan, PlannedDraw
+from ._checkpoint import DrawPlan, PlannedDraw, RandomPlan, SeedPlan
+from .turn_random import SEED_VERSION
 from .coloniser import DrawKey, Order, Snapshot
 from .publication import PublishedReport
 from .refereeing import RefereeTurn
@@ -112,7 +113,7 @@ class DurableGame:
             raise DurabilityError("etat_corrompu") from exc
 
     @classmethod
-    def _payload(cls, app: GameTurns, plans: dict[int, DrawPlan], clock: Callable[[], datetime],
+    def _payload(cls, app: GameTurns, plans: dict[int, RandomPlan], clock: Callable[[], datetime],
                  previous: Optional[str] = None) -> str:
         try:
             payload = _checkpoint.capture(app, plans)
@@ -208,6 +209,21 @@ class DurableGame:
             plan = DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, draws)
             if not _checkpoint.valid_plan(plan, batch.reference):
                 raise DurabilityError("plan_de_tirages_invalide")
+            if number in plans and plans[number] != plan:
+                raise DurabilityError("plan_de_tirages_deja_fixe")
+            plans[number] = plan
+
+        self._apply(command)
+
+    def prepare_seed(self, number: int, seed: str) -> None:
+        """Fixe une graine pour le lot exact, avant le premier calcul."""
+        def command(app, plans):
+            batch = app._turn(number).batch
+            if batch is None:
+                raise TurnFlowError("tour_non_gele")
+            plan = SeedPlan(batch.reference, SEED_VERSION, seed)
+            if not _checkpoint.valid_plan(plan, batch.reference):
+                raise DurabilityError("graine_tirage_invalide")
             if number in plans and plans[number] != plan:
                 raise DurabilityError("plan_de_tirages_deja_fixe")
             plans[number] = plan
