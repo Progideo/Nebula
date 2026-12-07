@@ -3,19 +3,32 @@
 import unittest
 from unittest.mock import patch
 
-from examples.recette_multirole import ROLES, _bound_to_host, fictional_session
-from nebula.coloniser import Action
+from examples.recette_multirole import ROLES, _bound_to_host, fictional_session, main
+from nebula.coloniser import Action, COMPLETION_PROFILE, TRADE_PILOT_PROFILE
 from nebula.drafts import DraftStorageError
 from test_pilot_end_to_end import get_form, options, request
 
 
 class MultiRoleRecipeTests(unittest.TestCase):
     def test_roles_overlay_the_same_fictional_game(self):
+        self._run_roles_cycle(COMPLETION_PROFILE, "empereur")
+
+    def test_pilot_v6_can_provision_and_finish_with_a_merchant(self):
+        self._run_roles_cycle(TRADE_PILOT_PROFILE, "marchand")
+
+    def test_explicit_cli_switch_keeps_the_existing_default(self):
+        with patch("examples.recette_multirole._serve") as serve:
+            self.assertEqual(main([]), 0)
+            self.assertEqual(serve.call_args.args[0]._profile, COMPLETION_PROFILE)
+            self.assertEqual(main(["--profil", "v6"]), 0)
+            self.assertEqual(serve.call_args.args[0]._profile, TRADE_PILOT_PROFILE)
+
+    def _run_roles_cycle(self, profile, first_role):
         def loopback(source):
             app = _bound_to_host(source, 9876)
             return lambda env, start: app({**env, "HTTP_HOST": "127.0.0.1:9876"}, start)
 
-        with fictional_session() as session:
+        with fictional_session(profile) as session:
             apps = {role: loopback(session.for_role(role)) for role in ROLES}
 
             def get(role, target, expected="200 OK"):
@@ -36,7 +49,7 @@ class MultiRoleRecipeTests(unittest.TestCase):
             get("joueur-a", "/archive", "404 Not Found")
             get("joueur-b", "/lancer", "404 Not Found")
             for role, pseudonym, profession in (
-                ("joueur-a", "Aube locale", "empereur"), ("joueur-b", "Braise locale", "antiquaire")
+                ("joueur-a", "Aube locale", first_role), ("joueur-b", "Braise locale", "antiquaire")
             ):
                 entry, _ = get_form(get(role, "/inscription"))
                 for rank in range(1, 4):
@@ -60,8 +73,9 @@ class MultiRoleRecipeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "partie_deja_initialisee"):
                 session.command("lancer")
             get("joueur-a", "/reprendre", "404 Not Found")
-            order, html = get_form(get("joueur-a", f"/ordres?monde={starts[0]}"),
-                                   operation="ajouter", action=Action.EMIGRATE.value)
+            initial = get("joueur-a", f"/ordres?monde={starts[0]}")
+            self.assertEqual("Nommer le monde" in initial, profile == TRADE_PILOT_PROFILE)
+            order, html = get_form(initial, operation="ajouter", action=Action.EMIGRATE.value)
             dest = options(html, "cible")[0]
             post("joueur-a", "/ordres", dict(order, cible=dest, quantite="1"))
             avant, _ = get_form(get("joueur-a", "/ordres"), operation="apercu")

@@ -35,6 +35,14 @@ La commande `reprendre` reconstruit le service de partie et le brouillon
 depuis les deux fichiers SQLite temporaires, sans arrêter les écoutes.
 Elle ne redémarre ni le processus ni la préparation de partie.
 
+Pour refaire ce scénario avec le [pilote v6](recette-pilote-integrale.md#pilote-ordinaire-v6),
+utiliser `PYTHONPATH=src python3 examples/recette_multirole.py --profil v6`.
+Ce choix se fait au démarrage du lanceur, jamais depuis le navigateur. Le
+scénario reste sur des données fictives et une base temporaire. Le joueur A
+peut choisir marchand à l’inscription. Le parcours automatique Chromium
+ci-dessous garde le profil v1 par défaut. Le cycle v6 est aussi testé au
+niveau des formulaires et de SQLite, sans navigateur.
+
 Les [tests WSGI/SQLite](../tests/test_recette_multirole.py) vérifient les
 rôles, les transitions et les refus sans ouvrir de socket. La
 [recette de reprise](recette-pilote-integrale.md) couvre séparément les

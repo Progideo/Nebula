@@ -1,5 +1,6 @@
 """Recette manuelle de Nebula sur une partie temporaire et des rôles fictifs."""
 
+from argparse import ArgumentParser
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
@@ -13,7 +14,7 @@ from threading import Thread
 from urllib.parse import unquote, urlsplit
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
-from nebula.coloniser import COMPLETION_PROFILE
+from nebula.coloniser import COMPLETION_PROFILE, TRADE_PILOT_PROFILE, Profile
 from nebula.drafts import DraftStorageError
 from nebula.durable import DurableGame
 from nebula.durable_drafts import DurableDraftStore
@@ -36,12 +37,13 @@ ROLES = {
 _DEADLINE = datetime(2099, 1, 1, 12, tzinfo=timezone.utc)
 _DELAY = timedelta(days=7)
 _CREATION = frozenset(("/preparation", "/inscription"))
+_PROFILES = {"v1": COMPLETION_PROFILE, "v6": TRADE_PILOT_PROFILE}
 
 
 class Session:
     """Sources fictives partagées. Une seule boucle utilise la connexion SQLite."""
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, profile: Profile = COMPLETION_PROFILE):
         game = "nebula-recette-multirole"
         config = EnrollmentConfig(game, "classique-2002/1.0", Mode.REFEREED, 7, 1, 3)
         accounts = tuple(ROLES[role][0] for role in ("joueur-a", "joueur-b"))
@@ -54,6 +56,7 @@ class Session:
         )
         self._creation = create_app(enrollment=self._enrollment, preparation=self._preparation)
         self._path = root / "partie.sqlite3"
+        self._profile = profile
         self._draft_path = root / "brouillons.sqlite3"
         self._drafts = DurableDraftStore.create(self._draft_path)
         self._game = self._application = None
@@ -87,7 +90,7 @@ class Session:
             if self._game is not None:
                 raise ValueError("partie_deja_initialisee")
             start = self._preparation.frozen_dossier(self._referee)
-            self._game = provision_pilot(self._path, start, COMPLETION_PROFILE, self._deadline, "recette-1",
+            self._game = provision_pilot(self._path, start, self._profile, self._deadline, "recette-1",
                                          clock=self._clock, administrators=(self._admin,), referee=self._referee)
             self._application = self._game_app(self._game, self._drafts)
             self._number = 1
@@ -127,9 +130,9 @@ class Session:
 
 
 @contextmanager
-def fictional_session():
+def fictional_session(profile: Profile = COMPLETION_PROFILE):
     with TemporaryDirectory(prefix="nebula-recette-multirole-") as folder:
-        session = Session(Path(folder))
+        session = Session(Path(folder), profile)
         try:
             yield session
         finally:
@@ -235,9 +238,13 @@ def _serve(session, stream):
                     print(f"OK {command} {status}", flush=True)
 
 
-def main():
+def main(argv=None):
+    parser = ArgumentParser(description="Recette locale et fictive de Nebula")
+    parser.add_argument("--profil", choices=tuple(_PROFILES), default="v1",
+                        help="v1 (par défaut) ou pilote ordinaire v6")
+    args = parser.parse_args(argv)
     try:
-        with fictional_session() as session:
+        with fictional_session(_PROFILES[args.profil]) as session:
             _serve(session, sys.stdin)
     except KeyboardInterrupt:
         return 0
