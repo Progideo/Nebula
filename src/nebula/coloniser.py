@@ -266,10 +266,19 @@ DEPLETED_FLEET_TREASURES_PROFILE = Profile(slice="tresors-flotte-videe/1")
 EMPTY_FLEET_CAPTURE_TREASURES_PROFILE = Profile(slice="tresors-capture-flotte-vide/1")
 TREASURE_WEB_PROFILE = Profile(slice="tresors-web/1")
 TREASURE_ROUTE_PROFILE = Profile(slice="tresors-trajets-ordinaires/1")
+TREASURE_PIRACY_PROFILE = Profile(slice="tresors-piratage/1")
+
+
+def treasure_piracy_supported(profile: Profile) -> bool:
+    return profile == TREASURE_PIRACY_PROFILE
+
+
+def treasure_route_supported(profile: Profile) -> bool:
+    return profile == TREASURE_ROUTE_PROFILE or treasure_piracy_supported(profile)
 
 
 def treasure_web_supported(profile: Profile) -> bool:
-    return profile in (TREASURE_WEB_PROFILE, TREASURE_ROUTE_PROFILE)
+    return profile == TREASURE_WEB_PROFILE or treasure_route_supported(profile)
 
 
 def treasure_empty_fleet_capture_supported(profile: Profile) -> bool:
@@ -1731,7 +1740,7 @@ def _apply_world_plunder(state, worlds, orders, players, events, outcome, *, eff
     return plundered, points
 
 
-def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False):
+def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False, on_capture=None):
     captures = plan_piracy(worlds, fleets, players)
     excess = {fleet_id: ownership_cargo_overflow(fleets[fleet_id], players[pirate].car)
               for fleet_id, pirate in captures}
@@ -1740,7 +1749,10 @@ def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False):
     for fleet_id, pirate in captures:
         fleet = fleets[fleet_id]
         lost = excess[fleet_id]
-        fleets[fleet_id] = replace(fleet, owner=pirate, peaceful=False, cargo_mp=fleet.cargo_mp - lost)
+        after = replace(fleet, owner=pirate, peaceful=False, cargo_mp=fleet.cargo_mp - lost)
+        if on_capture is not None:
+            on_capture(fleet, after)
+        fleets[fleet_id] = after
         events.append(Event("piratage", "piratage_flotte", fleet_id, pirate, fleet.owner))
         if lost:
             events.append(Event("piratage", "perte_mp_changement_proprietaire", fleet_id, pirate, amount=lost))
@@ -1766,7 +1778,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # étapes dans la même phase pourraient annuler leur effet visible.
     treasure_world_capture = treasure_world_capture_supported(state.profile)
     treasure_direct_move = treasure_direct_move_supported(state.profile)
-    treasure_routes = state.profile == TREASURE_ROUTE_PROFILE
+    treasure_routes = treasure_route_supported(state.profile)
     treasure_depletion = treasure_fleet_depletion_supported(state.profile)
     attributable_carriers = set()
     guarded_treasures = treasures or ()
@@ -1839,6 +1851,23 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 or after != replace(before, owner=after.owner, peaceful=False)):
             raise UnsupportedScenario("contenant_de_tresor_non_statique")
         treasure_holders[key] = (after.owner, before.world, 0, 0)
+
+    def accept_treasure_piracy(before, after):
+        key = (TreasureLocation.FLEET, before.id)
+        anchor = treasure_holders.get(key)
+        if anchor is None:
+            return
+        pirate = players.get(after.owner)
+        if (anchor != (before.owner, before.world, before.vc, before.vt)
+                or pirate is None or pirate.role != "pirate" or pirate.id == before.owner
+                or worlds[before.world].kind != "ordinaire"):
+            raise UnsupportedScenario("contenant_de_tresor_non_statique")
+        mp = before.cargo_mp - ownership_cargo_overflow(before, pirate.car)
+        if after != replace(before, owner=pirate.id, peaceful=False, cargo_mp=mp):
+            raise UnsupportedScenario("contenant_de_tresor_non_statique")
+        # R02 VI.2.2 : le Pirate prend le même support avec son contenu.
+        # D19 ne déleste que les MP excédentaires, pas les pièces.
+        treasure_holders[key] = (pirate.id, *anchor[1:])
 
     def frame(label):
         if treasure_holders and holder_fingerprints(guarded_treasures, worlds, fleets) != treasure_holders:
@@ -2250,7 +2279,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             )
         frame("16")
     if piracy_supported(state.profile):
-        _apply_piracy(worlds, fleets, players, events, lose_excess=cargo_ownership_supported(state.profile))
+        _apply_piracy(
+            worlds, fleets, players, events, lose_excess=cargo_ownership_supported(state.profile),
+            on_capture=accept_treasure_piracy if treasure_holders and treasure_piracy_supported(state.profile) else None,
+        )
         frame("piratage")
     gifted_worlds = frozenset()
     if fleet_gift_supported(state.profile):
