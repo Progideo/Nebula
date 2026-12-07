@@ -320,6 +320,24 @@ D24 fixe le catalogue de partie comme référence, sans modifier la
 taille des familles ni le barème D23 des musées.
 Voir [le calcul et ses tests](scores-tresors.md).
 
+## NBL-D25 — Famille de même nom plafonnée au palier de 13 (acceptée le 7 décembre 2026)
+
+Sur un monde d'Antiquaire, une famille de 14 trésors ordinaires
+distincts de même nom rapporte autant qu'une famille de 13, soit
+190 points par tour et 1 900 points en bonus final. Une famille de
+14 trésors de même adjectif conserve son barème de 235 points par
+tour et 2 350 en bonus final.
+
+R02 § III.6, p. 11, présente 13 noms et 14 adjectifs. La FAQ U-2
+atteste 14 trésors possibles pour un même nom, tandis que R02
+§ VI.3.1, p. 29, réserve le dernier palier aux familles de même
+adjectif. D25 maintient ce barème sans exclure ni retrancher la
+14e pièce. Cette pièce reste comptée pour ses autres effets
+éventuels, notamment un musée, une famille d'adjectif ou D24.
+La décision ne redéfinit pas le catalogue, et le profil pilote
+ne traite pas de famille de plus de 14 trésors.
+Voir [la recette des familles](scores-tresors.md).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
