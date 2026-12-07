@@ -38,16 +38,19 @@ Avec RAD 3, les voisins signalés obtiennent leurs positions, sans autres
 informations sur eux. Aucun autre départ ni son propriétaire n'est dévoilé.
 Un compte ne peut pas lire le rapport d'un autre joueur.
 
-La projection initiale des trous noirs n'est pas encore représentée.
-Une carte qui en contient est refusée à cette frontière, sans en
-supprimer silencieusement. La Chose sans comportement versionné est
-refusée. Les règles de classes non prises en charge par le moteur
-restent des prérequis avant toute partie jouée.
+Un trou noir est sans population ni ressources. Au tour zéro, les
+voisins sont signalés par identifiant après projection. La nature d'un
+trou noir voisin est indiquée seulement à l'explorateur. RAD 3 peut en
+autoriser la position exacte indépendamment de la nature. Le voisin
+trou noir ne publie aucun voisinage supplémentaire (R02 § III.3 p. 9,
+§ IV.3.4 p. 17 et § VI.6.3 p. 35). La traversée reste hors périmètre.
+La Chose sans comportement versionné est refusée. Les règles de classes
+non prises en charge par le moteur restent des prérequis avant jeu.
 
 ## Recette
 
 ```sh
-PYTHONPATH=src python3 -m unittest discover -s tests -p test_start_setup.py -v
+PYTHONPATH=src python3 -m unittest discover -s tests -p 'test_start_*.py' -v
 ```
 
 Contrôler le choix d'inscription conservé, une moyenne exacte et un cas
@@ -56,5 +59,6 @@ coordonnées RAD autorisées. Vérifier l'absence de fuite du dernier tour,
 des comptes et des départs adverses, ainsi que le refus d'une configuration
 incohérente ou impliquant la Chose sans comportement.
 
-Six tests ajoutés, revue indépendante favorable. Dans la suite intégrée,
-110 tests réussis sous Python 3.9.6.
+La première version sans trous noirs a ajouté six tests. Le contrôle
+de la projection initiale d'un trou noir ajoute un test WSGI et SQLite.
+Revue indépendante favorable.

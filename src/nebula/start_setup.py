@@ -5,7 +5,7 @@ from unicodedata import normalize
 
 from .coloniser import Fleet, Player, World
 from .galaxy import DraftGalaxy, distances, validate_galaxy
-from .knowledge import Knowledge, OwnFleet, WorldDetails, WorldIntel
+from .knowledge import BlackHoleIntel, Knowledge, OwnFleet, WorldDetails, WorldIntel
 from .publication import PlayerAccessDenied, PublishedReport
 from .turns import Mode
 
@@ -177,8 +177,14 @@ def _report(settings, player, home, worlds, fleet):
         WorldDetails(home.owner, home.population, home.cap, home.industries, home.mp,
                      home.mining_capacity, home.vp, home.vi),
     )
-    neighbours = tuple(WorldIntel(name, coordinates=index[name].coordinates if player.rad == 3 else None)
-                       for name in home.links)
+    neighbours = []
+    for name in home.links:
+        neighbour = index[name]
+        position = neighbour.coordinates if player.rad == 3 else None
+        if neighbour.kind == "trou_noir" and player.role == "explorateur":
+            neighbours.append(BlackHoleIntel(name, 0, coordinates=position))
+        else:
+            neighbours.append(WorldIntel(name, coordinates=position))
     own = tuple(OwnFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp) for f in fleet if f.owner == player.id)
     return PublishedReport(Knowledge(settings.game, player.id, 0, player.dep,
                                       tuple(sorted((current, *neighbours), key=lambda w: w.id)), own))
@@ -191,8 +197,6 @@ def freeze_start(
     """Prépare, mais ne persiste ni ne publie, une version immuable du tour zéro."""
     validate_galaxy(galaxy)
     _settings(settings)
-    if galaxy.spec.black_holes:
-        raise StartSetupError("projection_initiale_trous_noirs_non_implementee")
     selected = _entries(settings, entries, galaxy.spec.players)
     if (type(assignments) is not tuple or len(assignments) != galaxy.spec.players
             or any(type(a) is not tuple or len(a) != 2
@@ -206,6 +210,10 @@ def freeze_start(
                     for name, _ in assignments)
     worlds = []
     for cell in galaxy.worlds:
+        if cell.black_hole:
+            worlds.append(World(cell.id, cell.links, cell.position, None, 0, 0, 0, 0, 0, 0,
+                                kind="trou_noir"))
+            continue
         owner = owners.get(cell.id)
         r = settings.home if owner else settings.other
         worlds.append(World(cell.id, cell.links, cell.position, owner, r.population, r.capacity,

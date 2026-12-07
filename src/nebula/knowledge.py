@@ -34,13 +34,17 @@ class WorldIntel:
 
 @dataclass(frozen=True)
 class BlackHoleIntel(WorldIntel):
-    """Identification d'un trou noir, sans détails ni voisinage accordés par le sondage."""
+    """Identification privée, sans détails ni voisinage. Position si autorisée séparément."""
 
     kind: str = "trou_noir"
 
     def __post_init__(self):
         if (self.kind != "trou_noir" or type(self.seen_turn) is not int or self.seen_turn < 0
-                or self.links != () or self.coordinates is not None or self.details is not None):
+                or self.links != () or self.details is not None):
+            raise ValueError("identification_trou_noir_invalide")
+        if self.coordinates is not None and (type(self.coordinates) is not tuple
+                                             or len(self.coordinates) != 2
+                                             or any(type(n) is not int or n < 0 for n in self.coordinates)):
             raise ValueError("identification_trou_noir_invalide")
 
 
