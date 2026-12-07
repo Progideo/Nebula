@@ -576,3 +576,13 @@ précédent ni rendre un ordre possible depuis l’archive. Le dossier
 privé se rejoue sans le fichier de partie. Cette vérification suit
 le transport WSGI, sans ajouter de scénario Chromium ni qualifier
 la finale complète de toutes les classes.
+
+## T09j — Parcourir la finale dans Chromium
+
+La [recette navigateur](recette-navigateur-multirole.md#finale-privée-des-trésors)
+reprend les mêmes oracles que T09i. Elle vérifie la confirmation
+du dépôt depuis la page Ordres, la fermeture des accès jusqu’à
+publication même après réouverture de SQLite, puis les trois
+archives privées et le refus du compte non inscrit. L’archive
+permet de relire les rapports sans réactiver les ordres. Aucun
+écran, barème ni profil ne change.

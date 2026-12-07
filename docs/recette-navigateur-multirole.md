@@ -143,12 +143,38 @@ une route web et ne prend aucune base ni aucun compte réels.
 Le test automatique bloque les requêtes de page vers les autres
 origines. Les ports locaux ne constituent pas une authentification.
 
+### Finale privée des trésors
+
+Le second scénario part du tour 4 publié et du dernier tour
+ouvert, sur la [partie fictive T09i](scores-tresors.md#t09i--recetter-la-finale-privée-du-profil-web).
+Les trois joueurs et un compte non inscrit utilisent des origines
+locales isolées. Depuis la fiche de N, B charge la couronne royale
+sur la flotte FA de A puis confirme l’envoi depuis la liste complète.
+
+Les archives et le rapport du tour 5 restent indisponibles après
+résolution et après réouverture de SQLite. Après publication,
+les classements individuels attendus sont A 1er avec 1 171 points,
+B 2e avec 505 et C 3e avec 2. L’ancien rapport de B garde le musée
+et sa couronne. Son rapport final indique onze pièces au sol,
+sans musée. Les archives ne permettent ni de préparer ni de
+déposer un ordre. Le compte non inscrit ne reçoit aucun rapport
+ni classement.
+
+```sh
+PYTHONPATH=src:tests python3 -u tests/browser/treasure_fixture.py --finale
+```
+
+Les commandes `resoudre`, `reprendre`, `publier` et `quitter`
+passent uniquement par le terminal. La reprise rouvre la base
+fictive sans changer les adresses affichées. Ne pas confondre
+ce parcours avec une qualification de toutes les classes.
+
 ## Vérification automatique dans Chromium
 
 Le job **Recette navigateur · Chromium** du [workflow de tests](../.github/workflows/tests.yml)
 exécute les [parcours multirôles](../tests/browser/recette_multirole.test.cjs),
 dont le lancement avec plan de trésors,
-et le [parcours des trésors](../tests/browser/recette_tresors.test.cjs)
+et les [parcours des trésors](../tests/browser/recette_tresors.test.cjs)
 à chaque pull request et sur `main`. Il ouvre des contextes isolés dans
 Chromium sans interface graphique. Il utilise les lanceurs ci-dessus
 et envoie ses commandes opérateur sur l’entrée standard, sans ajouter de

@@ -15,10 +15,14 @@ const HISTORIC = '/rapport?tour=3&monde=N';
 const NEXT = '/rapport?tour=4&monde=N';
 const HIDDEN_B = /secret-adverse|secret-neutre|Baguette brillant(?:e)?|Flûte perdu(?:e)?/;
 const HIDDEN_A = /secret-neutre|diamant-propre|diamant-fd|Flûte perdu(?:e)?|Petit diamant|Grand diamant/;
-const PRIVATE_ACCOUNTS = /compte-[ABC]\b/;
+const PRIVATE_ACCOUNTS = /compte-(?:[ABC]|intrus)\b/;
 
-function fixture(t) {
-  const child = spawn(process.env.NEBULA_PYTHON || 'python3', ['-u', 'tests/browser/treasure_fixture.py'], {
+function fixture(t, { finale = false } = {}) {
+  const roles = finale ? [...ROLES, 'joueur-c', 'tiers'] : ROLES;
+  const number = finale ? 5 : 4;
+  const args = ['-u', 'tests/browser/treasure_fixture.py'];
+  if (finale) args.push('--finale');
+  const child = spawn(process.env.NEBULA_PYTHON || 'python3', args, {
     cwd: ROOT,
     env: {
       ...process.env, PYTHONDONTWRITEBYTECODE: '1',
@@ -50,7 +54,7 @@ function fixture(t) {
   return {
     async addresses() {
       const urls = [];
-      for (const role of ROLES) {
+      for (const role of roles) {
         const [seen, href] = (await line()).split(' ');
         assert.equal(seen, role);
         const url = new URL(href);
@@ -59,12 +63,12 @@ function fixture(t) {
         assert.equal(url.pathname, '/rapport');
         urls.push(url);
       }
-      assert.notEqual(urls[0].origin, urls[1].origin);
+      assert.equal(new Set(urls.map(url => url.origin)).size, roles.length);
       return urls;
     },
     async command(command) {
       child.stdin.write(`${command}\n`);
-      assert.equal(await line(), `OK ${command} tour=4`);
+      assert.equal(await line(), `OK ${command} tour=${number}`);
     },
     async stop() {
       assert.deepEqual(await stop(), { code: 0, signal: null }, logs);
@@ -301,3 +305,148 @@ test('Trésors privés du monde au reçu puis au rapport du nouveau détenteur',
   assert.deepEqual([...outside], []);
   await session.stop();
 });
+
+const FINAL = '/rapport?tour=5&monde=N';
+const ROYAL = 'couronne-royale-a-transferer';
+const NEUTRAL = /Statue ancienne|secret-neutre/;
+
+async function pendingFinal(players) {
+  for (const [role, score] of players) {
+    await go(role, '/archive', 404);
+    await go(role, FINAL, 404);
+    await go(role, '/rapport');
+    assert.equal(await role.page.getByRole('heading', { level: 1 }).innerText(), 'Rapport du tour 04');
+    const report = await role.page.locator('main').innerText();
+    assert.equal(await role.page.getByText(new RegExp(`^${score} points · `, 'u')).count(), 1);
+    assert.doesNotMatch(report, /Bonus final|Partie terminée/);
+  }
+}
+
+async function readonly(page) {
+  await noSend(page);
+  assert.equal(await page.locator('form').count(), 0);
+  assert.equal(await page.getByRole('link', { name: 'Ordres', exact: true }).count(), 0);
+}
+
+test('Finale des trésors : publication après reprise, classement et historique privés',
+  { timeout: 60000 }, async t => {
+    const session = fixture(t, { finale: true });
+    const browsers = await session.addresses();
+    const browser = await chromium.launch({ headless: true });
+    t.after(() => browser.close());
+    const outside = new Set();
+    const [a, b, c, thirdParty] = await Promise.all(browsers.map(entry =>
+      player(browser, entry, { width: 1280, height: 900 }, outside)));
+    const page = b.page;
+
+    await go(thirdParty, NEXT, 404);
+    await go(thirdParty, '/archive', 404);
+    const priorPlayers = [[a, 78], [b, 310], [c, 1]];
+    await pendingFinal(priorPlayers);
+    await go(a, NEXT);
+    assert.match(await aboard(a.page, 'FA').innerText(), /Couronne ancienne/);
+    assert.doesNotMatch(await inventory(a.page).innerText(), /Couronne royale|Petit diamant/);
+    await go(b, NEXT);
+    assert.equal(await ground(page).count(), 12);
+    assert.match(await inventory(page).innerText(), /Musée/);
+    const groundBefore = (await ground(page).allTextContents()).map(label => label.split(' · ')[0]);
+    await noSend(page);
+    await ground(page).filter({ hasText: /^Couronne royale/ })
+      .getByRole('link', { name: 'Charger sur une flotte' }).click();
+    assert.equal(new URL(page.url()).searchParams.get('tresor'), ROYAL);
+    await noSend(page);
+    const load = orderForm(page, 'charger_tresor', ROYAL);
+    assert.match(await load.innerText(), /Poids 12/);
+    const target = load.getByLabel('Flotte destinataire');
+    assert.deepEqual(await target.locator('option').evaluateAll(options => options.map(item => item.value)), ['FA', 'FB']);
+    await target.selectOption('FA');
+    await submit(page, load.getByRole('button', { name: 'Ajouter au brouillon' }));
+    assert.match(await page.locator('section[aria-labelledby="brouillon"]').innerText(),
+      /Charger Couronne royale sur la flotte FA/);
+    await submit(page, page.getByRole('button', { name: 'Envoyer mes ordres', exact: true }), 200);
+    const dialog = page.getByRole('dialog', { name: 'Vérifier mes ordres' });
+    assert.match(await dialog.innerText(), /1 ordre pour le tour 05/);
+    assert.match(await dialog.innerText(), /Aucun nouvel envoi pour l’instant/);
+    const receiptBefore = await b.context.newPage();
+    await go(b, '/depot', 200, receiptBefore);
+    assert.match(await receiptBefore.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
+    await receiptBefore.close();
+    await submit(page, dialog.getByRole('button', { name: 'Confirmer l’envoi' }));
+    assert.match(await page.locator('#recu').innerText(), /Nombre d’ordres\s+1/);
+
+    await session.command('resoudre');
+    await pendingFinal(priorPlayers);
+    await go(b, NEXT);
+    assert.match(await inventory(page).innerText(), /Musée/);
+    assert.match(await inventory(page).innerText(), /Couronne royale/);
+    const beforeRestart = await inventory(page).innerHTML();
+    await session.command('reprendre');
+    await pendingFinal(priorPlayers);
+    await go(b, NEXT);
+    assert.equal(await inventory(page).innerHTML(), beforeRestart);
+    await noSend(page);
+    await go(b, '/depot?rapport=4&tour=5');
+    assert.match(await page.locator('#recu').innerText(), /Nombre d’ordres\s+1/);
+    await go(b, '/reprendre', 404);
+
+    await session.command('publier');
+    await go(a, FINAL);
+    assert.match(await a.page.locator('main').innerText(), /1171 points · \+1093 ce tour/);
+    assert.match(await a.page.locator('main').innerText(), /Bonus final des collections · \+1000/);
+    assert.deepEqual((await aboard(a.page, 'FA').allTextContents()).sort(), ['Couronne ancienne', 'Couronne royale']);
+    assert.doesNotMatch(await a.page.content(), /Petit diamant|505 points|Résultats de vos ordres/);
+    await readonly(a.page);
+    await go(b, FINAL);
+    assert.match(await page.locator('main').innerText(), /505 points · \+195 ce tour/);
+    assert.match(await page.locator('main').innerText(), /phase 12 · appliqué/);
+    assert.equal(await ground(page).count(), 11);
+    assert.match(await aboard(page, 'FB').innerText(), /Petit diamant/);
+    assert.doesNotMatch(await page.locator('main').innerText(), /Musée|Bonus final|Couronne ancienne|Couronne royale|1171 points/);
+    await readonly(page);
+    await go(c, FINAL);
+    assert.match(await c.page.locator('main').innerText(), /2 points · \+1 ce tour/);
+    assert.doesNotMatch(await c.page.locator('main').innerText(), /Couronne|Petit diamant|Résultats de vos ordres/);
+    for (const role of [a, b, c]) assert.doesNotMatch(await role.page.content(), NEUTRAL);
+
+    const standings = [[a, 'A', 1, 1171], [b, 'B', 2, 505], [c, 'C', 3, 2]];
+    for (const [role, pseudonym, rank, score] of standings) {
+      await go(role, '/archive');
+      const archive = await role.page.content();
+      assert.match(archive, new RegExp(`<dt>Mon pseudonyme</dt><dd>${pseudonym}</dd>`));
+      assert.match(archive, new RegExp(`<dt>Classement</dt><dd>Place ${rank}</dd>`));
+      assert.match(archive, new RegExp(`<dt>Points</dt><dd>${score}</dd>`));
+      for (const [, other, , otherScore] of standings) {
+        if (other !== pseudonym) {
+          assert.doesNotMatch(archive, new RegExp(`<dt>Mon pseudonyme</dt><dd>${other}</dd>`));
+          assert.doesNotMatch(archive, new RegExp(`<dt>Points</dt><dd>${otherScore}</dd>`));
+        }
+      }
+      assert.doesNotMatch(archive, /Couronne royale|Petit diamant|phase 12/);
+      await readonly(role.page);
+      await role.page.getByRole('link', { name: 'Ouvrir mon rapport final', exact: true }).click();
+      assert.equal(new URL(role.page.url()).searchParams.get('tour'), '5');
+      await readonly(role.page);
+      await go(role, '/ordres?rapport=4', 404);
+    }
+
+    await go(b, '/archive');
+    await page.getByRole('link', { name: 'Tour 04', exact: true }).click();
+    await page.locator('.map svg a').filter({ hasText: /^N$/ }).click();
+    assert.equal(new URL(page.url()).searchParams.get('tour'), '4');
+    assert.deepEqual(await ground(page).allTextContents(), groundBefore);
+    assert.match(await inventory(page).innerText(), /Couronne royale/);
+    assert.match(await inventory(page).innerText(), /Musée/);
+    assert.match(await page.locator('main').innerText(), /310 points · \+310 ce tour/);
+    assert.match(await page.locator('main').innerText(), /Musées · \+100/);
+    assert.doesNotMatch(await page.content(), /phase 12 · appliqué|Bonus final/);
+    await readonly(page);
+    await go(b, '/depot?rapport=4&tour=5');
+    assert.match(await page.locator('#recu').innerText(), /Nombre d’ordres\s+1/);
+    await readonly(page);
+    await go(a, '/archive?joueur=B', 404);
+    await go(thirdParty, FINAL, 404);
+    await go(thirdParty, '/archive', 404);
+
+    assert.deepEqual([...outside], []);
+    await session.stop();
+  });
