@@ -78,6 +78,13 @@ def wanted_category_end_bonus(role: str) -> int:
     return 1500 if _role(role) else 500
 
 
+def wanted_categories_end_bonus(role: str, *, noun_complete: bool, adjective_complete: bool) -> int:
+    """Somme des primes finales des deux catégories reconnues complètes (D22)."""
+    if type(noun_complete) is not bool or type(adjective_complete) is not bool:
+        raise ValueError("etat_de_collection_invalide")
+    return wanted_category_end_bonus(role) * (noun_complete + adjective_complete)
+
+
 @dataclass(frozen=True)
 class CollectionPoints:
     per_turn: int
