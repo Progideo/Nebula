@@ -10,7 +10,7 @@ from . import _checkpoint
 from ._checkpoint import DrawPlan, PlannedDraw, RandomPlan, SeedPlan
 from .turn_random import SEED_VERSION
 from .coloniser import DrawKey, Order, Snapshot
-from .publication import PublishedReport
+from .publication import OwnArchive, PublishedReport
 from .refereeing import RefereeTurn
 from .turns import Authorization, BatchRef, ClosedBatch, GameTurns, Mode, Receipt
 from .turns import PlayerTurn, SubmissionResult, TurnFlowError
@@ -249,6 +249,10 @@ class DurableGame:
     def report(self, account: str, number: Optional[int] = None) -> PublishedReport:
         app, _, _ = self._read()
         return app.report(account, number)
+
+    def own_archive(self, account: str) -> Optional[OwnArchive]:
+        app, _, _ = self._read()
+        return app.own_archive(account)
 
     def authorize_exchange(self, account: str, recipients: tuple[str, ...]) -> None:
         app, _, _ = self._read()

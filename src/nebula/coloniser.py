@@ -80,10 +80,15 @@ TRANSFER_PROFILE = Profile(slice="transferts-flottes/1")
 DUEL_PROFILE = Profile(slice="duel-tour/1")
 SHIPYARD_PROFILE = Profile(slice="construction-vaisseaux/1")
 ROUTE_PROFILE = Profile(slice="trajet-ordinaire/1")
+COMPLETION_PROFILE = Profile(slice="fin-pilote-sans-tresors/1")
 
 
 def route_supported(profile: Profile) -> bool:
-    return profile == ROUTE_PROFILE
+    return profile in (ROUTE_PROFILE, COMPLETION_PROFILE)
+
+
+def terminal_turn_supported(profile: Profile) -> bool:
+    return profile == COMPLETION_PROFILE
 
 
 def duel_supported(profile: Profile) -> bool:
@@ -363,7 +368,8 @@ def _check_snapshot(state):
         raise InvalidTurn("identite_instantane_invalide")
     if not all(_natural(v) and v > 0 for v in (state.turn, state.final_turn)):
         raise InvalidTurn("numero_de_tour_invalide")
-    if state.turn >= state.final_turn:
+    if state.turn > state.final_turn or (state.turn == state.final_turn
+                                         and not terminal_turn_supported(state.profile)):
         raise UnsupportedScenario("fin_de_partie")
     players = _index(state.players, Player)
     worlds = _index(state.worlds, World)

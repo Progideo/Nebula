@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional, Union
 
-from .coloniser import CombatPlayer, Profile, Snapshot, _check_snapshot, duel_supported
+from .coloniser import CombatPlayer, Profile, Snapshot, _check_snapshot, duel_supported, terminal_turn_supported
 from .durable import DurableGame
 from .start_setup import StartDossier
 from .turns import TurnFlowError
@@ -39,7 +39,8 @@ def next_snapshot(game: DurableGame, previous: int, revision: str) -> Snapshot:
         raise TurnFlowError("resultat_non_publie")
     original = turn.initial
     number = previous + 1
-    if number >= original.final_turn:
+    if number > original.final_turn or (number == original.final_turn
+                                        and not terminal_turn_supported(original.profile)):
         raise TurnFlowError("tour_final_hors_tranche")
     outcome = app._publication._resolved[previous].result
     points = {score.player: score.total for score in outcome.scores}

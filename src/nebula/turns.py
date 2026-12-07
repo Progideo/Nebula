@@ -10,7 +10,7 @@ from typing import Callable, Mapping, Optional, Union
 
 from .coloniser import DrawSource, FrozenOrders, Order, Profile, RouteOrder, Snapshot, transfer_supported
 from .knowledge import Knowledge, Review, validate
-from .publication import GamePublication, PlayerAccessDenied, PublicationError, PublishedReport
+from .publication import GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport
 from .refereeing import RefereeTurn, project_referee_turn
 
 
@@ -236,6 +236,8 @@ class GameTurns:
                     raise TurnFlowError("profil_de_partie_inchangeable")
                 if initial.final_turn != previous.initial.final_turn:
                     raise TurnFlowError("tour_final_inchangeable")
+            if initial.turn > initial.final_turn:
+                raise TurnFlowError("partie_terminee")
             if sorted(player.id for player in initial.players) != list(self._players):
                 raise TurnFlowError("participants_differents")
             self._turns[initial.turn] = _Turn(initial, deadline)
@@ -355,6 +357,9 @@ class GameTurns:
 
     def report(self, account: str, number: Optional[int] = None) -> PublishedReport:
         return self._publication.report(account, number)
+
+    def own_archive(self, account: str) -> Optional[OwnArchive]:
+        return self._publication.own_archive(account)
 
     def authorize_exchange(self, account: str, recipients: tuple[str, ...]) -> None:
         self._publication.authorize_exchange(account, recipients)
