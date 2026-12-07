@@ -7,9 +7,14 @@
 | 5 | [Tranche Python « Coloniser N »](coloniser-n.md), V01–V08 | Moteur en mémoire, périmètre de règles volontairement étroit. |
 | 6 | [Publication et diplomatie](publication-diplomatie.md), V09, fusion `bd96fed` | Résultat privé jusqu'à publication, droits selon les rencontres publiées. |
 | 7 | [Clôture des dépôts et ONR](cloture-onr.md), T12/T14 (volet en mémoire), fusion `4c99e43` | Le gel et les autorisations sont distincts du moteur. |
-| 8 | [Stockage SQLite et reprise](reprise-durable.md), dépôt, gel, autorisation, résultat privé et publication reprenables | Une partie par fichier local. Pas de planificateur, notification ou archivage jouable. |
+| 8 | [Stockage SQLite et reprise](reprise-durable.md), dépôt, gel, autorisation, résultat privé et publication reprenables, fusion `00885f9` | Une partie par fichier local. Pas de planificateur, notification ou archivage jouable. |
 
-**Prochaine étape — maquettes.** Préparer les parcours joueur/arbitre (rapport et carte,
-saisie, aperçu et reçu, diplomatie, suivi d'un tour). Attendre la validation
-explicite des maquettes avant de développer les écrans. Aucun déploiement ni
-lancement de partie n'est autorisé à ce stade.
+**Lot 9 — [Maquettes Nebula](maquettes-nebutil.md).** Cinq planches de
+conception validées le 7 décembre 2026, sans développement d’écran. Le suivi arbitre
+présente l’accord préalable dans Résolution, sans modifier le contrat d’exploitation.
+Le parcours joueur groupe les ordres par monde et réserve la carte aux cases
+et aux liaisons. Les renseignements détaillés restent dans la fiche latérale.
+
+**Prochaine étape.** Développer la première tranche web « Rapport et carte »
+en lecture seule, sur les projections déjà publiées. Aucun déploiement, envoi
+ni lancement de partie n'est autorisé à ce stade.

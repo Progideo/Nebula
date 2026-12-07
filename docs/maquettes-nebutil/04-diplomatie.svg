@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="870" viewBox="0 0 1440 870" role="img"><title>Nebula · Diplomatie · rencontres publiées</title><desc>La liste des correspondants vient du dernier rapport publié, pas d’un annuaire de partie.</desc>
+<defs><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#21364b" stroke-width="0.7" opacity="0.62"/></pattern></defs>
+<rect x="0" y="0" width="1440" height="870" rx="0" fill="#07111d" stroke="none" stroke-width="1"/>
+<rect x="26" y="20" width="1388" height="64" rx="12" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<circle cx="53" cy="52" r="9" fill="#07111d" stroke="#73eee5" stroke-width="2"/>
+<circle cx="53" cy="52" r="3" fill="#73eee5" stroke="none" stroke-width="1"/>
+<text x="72" y="60" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="2">Nebula</text>
+<text x="190" y="58" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.5">PILOTE PRIVÉ</text>
+<rect x="1190" y="38" width="200" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="1290.0" y="56" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">JOUEUR  ·  ASTER</text>
+<text x="511.5" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Rapport</text>
+<text x="603.0" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Carte</text>
+<text x="690.0" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#a6bacd" letter-spacing="0">Ordres</text>
+<rect x="739" y="34" width="118" height="36" rx="8" fill="#132d3e" stroke="#263b50" stroke-width="1"/>
+<text x="798.0" y="57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">Diplomatie</text>
+<text x="34" y="118" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="1.7">04   /   PARCOURS JOUEUR</text>
+<text x="34" y="159" font-family="Helvetica, Arial, sans-serif" font-size="36" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Diplomatie · rencontres publiées</text>
+<text x="35" y="188" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">La liste des correspondants vient du dernier rapport publié, pas d’un annuaire de partie.</text>
+<rect x="1110" y="132" width="295" height="27" rx="7" fill="#3b2c25" stroke="none" stroke-width="1"/>
+<text x="1257.5" y="150" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#ffcf83" letter-spacing="0">TOUR 05  ·  14 AVR. 20:00 UTC</text>
+<line x1="34" y1="833" x2="1406" y2="833" stroke="#263b50" stroke-width="1"/>
+<text x="34" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">Nebula</text>
+<text x="1406" y="854" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="end" fill="#7e99b0" letter-spacing="1.2">MAQUETTE DE VALIDATION · DONNÉES FICTIVES</text>
+<rect x="34" y="211" width="326" height="466" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
+<text x="54" y="245" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Correspondants</text>
+<rect x="53" y="261" width="268" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="187.0" y="279" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">RENCONTRES PUBLIÉES</text>
+<rect x="53" y="311" width="288" height="77" rx="9" fill="#153541" stroke="#42868b" stroke-width="1"/>
+<circle cx="82" cy="347" r="15" fill="#20394c" stroke="#73eee5" stroke-width="1"/>
+<text x="82" y="352" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">B</text>
+<text x="109" y="340" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Boréal</text>
+<text x="109" y="364" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Rencontre · N · tour 04</text>
+<text x="54" y="428" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Contact courant non requis</text>
+<text x="54" y="455" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Une rencontre publiée reste</text>
+<text x="54" y="477" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">acquise si la flotte s’éloigne.</text>
+<rect x="54" y="523" width="287" height="35" rx="8" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="197.5" y="546" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#edf5fb" letter-spacing="0">Nouvelle conversation</text>
+<rect x="372" y="211" width="622" height="466" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
+<text x="392" y="245" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Aster ↔ Boréal</text>
+<rect x="790" y="226" width="185" height="27" rx="7" fill="#13313b" stroke="none" stroke-width="1"/>
+<text x="882.5" y="244" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#73eee5" letter-spacing="0">RENCONTRE OFFICIELLE</text>
+<text x="395" y="284" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#7e99b0" letter-spacing="1.2">CONVERSATION FICTIVE</text>
+<rect x="394" y="302" width="484" height="66" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="410" y="329" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0">Boréal · exemple</text>
+<text x="410" y="351" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#edf5fb" letter-spacing="0">Peut-on convenir d’un passage pacifique ?</text>
+<text x="395" y="411" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#a6bacd" letter-spacing="0">Écrire à Boréal</text>
+<rect x="394" y="427" width="578" height="86" rx="8" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="408" y="455" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#7e99b0" letter-spacing="0">Votre brouillon privé…</text>
+<rect x="792" y="526" width="180" height="35" rx="8" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="882.0" y="549" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#7e99b0" letter-spacing="0">Envoyer · maquette</text>
+<line x1="394" y1="586" x2="973" y2="586" stroke="#263b50" stroke-width="1"/>
+<text x="394" y="615" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Parler d’un accord ne crée ni ordre ni déclaration de jeu.</text>
+<text x="394" y="638" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Les actions formelles sont préparées dans Ordres.</text>
+<rect x="1005" y="211" width="401" height="466" rx="14" fill="#0c1b2c" stroke="#263b50" stroke-width="1"/>
+<text x="1025" y="245" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Cas d’un échange collectif</text>
+<rect x="1024" y="263" width="360" height="27" rx="7" fill="#3b2c25" stroke="none" stroke-width="1"/>
+<text x="1204.0" y="281" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#ffcf83" letter-spacing="0">ÉTAT DE REFUS GÉNÉRIQUE</text>
+<text x="1024" y="321" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">Le groupe sélectionné</text>
+<text x="1024" y="349" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="700" text-anchor="start" fill="#edf5fb" letter-spacing="0">n’est pas disponible.</text>
+<text x="1024" y="396" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Le refus ne précise ni le membre</text>
+<text x="1024" y="420" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">bloquant ni si un autre pseudonyme</text>
+<text x="1024" y="444" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">existe dans la partie.</text>
+<line x1="1024" y1="485" x2="1385" y2="485" stroke="#263b50" stroke-width="1"/>
+<text x="1024" y="518" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Le droit est revérifié à l’envoi,</text>
+<text x="1024" y="541" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">à l’ajout et à la réponse collective.</text>
+<text x="1024" y="615" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#7e99b0" letter-spacing="0">Aucun score adverse ni identité civile.</text>
+<rect x="34" y="695" width="1372" height="55" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="49" y="718" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0.65">AVANT PUBLICATION</text>
+<text x="49" y="738" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">« Aucune rencontre publiée pour le moment. » Un aperçu, une trace ou un contact unilatéral ne débloquent pas le bouton.</text>
+<rect x="34" y="758" width="1372" height="55" rx="9" fill="#0a1625" stroke="#263b50" stroke-width="1"/>
+<text x="49" y="781" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#73eee5" letter-spacing="0.65">DROIT DE GROUPE</text>
+<text x="49" y="801" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#a6bacd" letter-spacing="0">Chaque paire doit s’être rencontrée. Deux échanges privés séparément autorisés n’autorisent pas forcément un groupe.</text>
+</svg>
