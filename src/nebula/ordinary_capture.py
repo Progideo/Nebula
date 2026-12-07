@@ -1,0 +1,128 @@
+"""Classification privée et locale de la capture ordinaire (R02 VII.4)."""
+
+from dataclasses import dataclass
+from enum import Enum
+from typing import Optional
+
+
+CAPTURE_VERSION = "capture-ordinaire-r02/1"
+
+
+class CaptureOutsideSlice(ValueError):
+    """L'oracle ne tranche pas ce cas, sans aucun résultat partiel."""
+
+
+class WorldCaptureReason(str, Enum):
+    NO_POPULATION = "monde_sans_population"
+    PROTECTED = "protections_en_place"
+    NO_HOSTILE = "aucun_adversaire_en_guerre"
+    CAPTURE = "capture_ordinaire"
+    CONTESTED = "concurrence_neutralisante"
+
+
+@dataclass(frozen=True)
+class CaptureSite:
+    owner: Optional[str]
+    population: int
+    vi: int
+    vp: int
+    kind: str = "ordinaire"
+
+
+@dataclass(frozen=True)
+class OrbitFleet:
+    id: str
+    owner: Optional[str]
+    vc: int
+    vt: int
+    peaceful: bool
+
+
+@dataclass(frozen=True)
+class EmptyFleetDecision:
+    id: str
+    owner: Optional[str]
+
+
+@dataclass(frozen=True)
+class CaptureDecision:
+    world_owner: Optional[str]
+    world_reason: WorldCaptureReason
+    war_owners: tuple[Optional[str], ...]  # None désigne le camp neutre si protégé.
+    empty_fleets: tuple[EmptyFleetDecision, ...]
+
+
+def _label(value):
+    return type(value) is str and bool(value.strip())
+
+
+def _owner(value):
+    return value is None or _label(value)
+
+
+def _counts(*values):
+    return all(type(value) is int and value >= 0 for value in values)
+
+
+def _check_inputs(site, fleets, local_alliances):
+    if (type(site) is not CaptureSite or not _owner(site.owner)
+            or not _counts(site.population, site.vi, site.vp)
+            or not _label(site.kind) or type(fleets) is not tuple or type(local_alliances) is not tuple):
+        raise ValueError("etat_de_capture_invalide")
+    ids = set()
+    for fleet in fleets:
+        if (type(fleet) is not OrbitFleet or not _label(fleet.id) or fleet.id in ids or not _owner(fleet.owner)
+                or not _counts(fleet.vc, fleet.vt) or type(fleet.peaceful) is not bool
+                or fleet.owner is None and fleet.peaceful):
+            raise ValueError("flotte_de_capture_invalide")
+        ids.add(fleet.id)
+    if site.kind != "ordinaire":
+        raise CaptureOutsideSlice("type_de_monde_hors_tranche")
+    if local_alliances:
+        raise CaptureOutsideSlice("alliances_de_capture_hors_tranche")
+    if any(f.owner is None and f.vc + f.vt for f in fleets):
+        raise CaptureOutsideSlice("flotte_neutre_armee_hors_tranche")
+
+
+def classify_ordinary_capture(
+    site: CaptureSite, fleets: tuple[OrbitFleet, ...], *, local_alliances: tuple[tuple[str, str], ...] = (),
+) -> CaptureDecision:
+    """Détermine la possession, à partir des seules forces encore en orbite.
+
+    L'appelant de confiance fournit la situation après conversion. Aucun
+    transfert, changement d'attitude, traitement minier ou effet particulier
+    de classe n'est appliqué ici.
+    """
+    _check_inputs(site, fleets, local_alliances)
+    owner = site.owner if site.population else None
+    armed = {f.owner for f in fleets if not f.peaceful and f.vc + f.vt}
+    protected = bool(site.vi or site.vp)
+    if protected:
+        # Les protections comptent aussi (VII.4), y compris neutres (VII.2).
+        armed.add(owner)
+
+    if not site.population:
+        world_owner, reason = None, WorldCaptureReason.NO_POPULATION
+    elif protected:
+        world_owner, reason = owner, WorldCaptureReason.PROTECTED
+    elif not armed or armed == {owner}:
+        world_owner, reason = owner, WorldCaptureReason.NO_HOSTILE
+    elif len(armed) == 1:
+        world_owner, reason = next(iter(armed)), WorldCaptureReason.CAPTURE
+    else:
+        world_owner, reason = None, WorldCaptureReason.CONTESTED
+
+    empty = tuple(sorted((f for f in fleets if not (f.vc or f.vt)), key=lambda f: f.id))
+    if empty and armed:
+        if None in armed:
+            raise CaptureOutsideSlice("enveloppe_protection_neutre_hors_tranche")
+        if len(armed) > 1:
+            raise CaptureOutsideSlice("enveloppe_plusieurs_camps_hors_tranche")
+        if not site.population:
+            raise CaptureOutsideSlice("enveloppe_monde_sans_population_hors_tranche")
+        if protected and any(f.owner not in (None, owner) for f in empty):
+            # FAQ R-L01 tranche ici l'enveloppe neutre, pas celle déjà à un tiers.
+            raise CaptureOutsideSlice("enveloppe_tierce_sur_monde_protege_hors_tranche")
+    fleet_owner = next(iter(armed)) if empty and armed else None
+    envelopes = tuple(EmptyFleetDecision(f.id, fleet_owner) for f in empty)
+    return CaptureDecision(world_owner, reason, tuple(sorted(armed, key=lambda p: (p is not None, p or ""))), envelopes)
