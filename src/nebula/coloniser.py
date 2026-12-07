@@ -13,6 +13,7 @@ from ._research_turn import advance_research, validate_research
 from ._route_turn import connected_path, transit_outside_slice
 from ._vessel_transfers import TransferOutsideSlice, VesselTransfer, plan_vessel_transfers
 from .mining import settle_ordinary_mine
+from .population import MAX_ARRIVAL_EXCESS, opening_losses, plan_capacity
 from .research import ResearchOutsideSlice, Technology
 
 
@@ -24,6 +25,7 @@ class Action(str, Enum):
     BUILD_VP = "construire_vp"
     RESEARCH_DEP = "rechercher_dep"
     RESEARCH_CAR = "rechercher_car"
+    RAISE_POPULATION_CAP = "agrandir_limite_population"
     BUILD_INDUSTRY = "construire_industrie"
     CONVERT_VI_TO_INDUSTRY = "convertir_vi_en_industrie"
     EMIGRATE = "emigrer_non_convertis"
@@ -62,6 +64,7 @@ CATALOGUE = MappingProxyType({
     Action.BUILD_VP: Rule("3", "M_m C x VP"),
     Action.RESEARCH_DEP: Rule("3", "M_m C x DEP", supported=False),
     Action.RESEARCH_CAR: Rule("3", "M_m C x CAR", supported=False),
+    Action.RAISE_POPULATION_CAP: Rule("4", "M_m C x P", supported=False),
     Action.BUILD_INDUSTRY: Rule("6", "M_m C x I", supported=False),
     Action.CONVERT_VI_TO_INDUSTRY: Rule("7", "VI M_m C x I", supported=False),
     Action.EMIGRATE: Rule("5", "M_m E x N M_n"),
@@ -128,10 +131,15 @@ RADAR_PROFILE = Profile(slice="radar-ordinaire/1")
 RESEARCH_PROFILE = Profile(slice="recherche-dep-car/1")
 ORDINARY_PILOT_PROFILE = Profile(slice="pilote-ordinaire/2")
 INDUSTRY_PROFILE = Profile(slice="industries-ordinaires/1")
+POPULATION_PROFILE = Profile(slice="plafond-population/1")
+
+
+def population_supported(profile: Profile) -> bool:
+    return profile == POPULATION_PROFILE
 
 
 def industry_supported(profile: Profile) -> bool:
-    return profile == INDUSTRY_PROFILE
+    return profile == INDUSTRY_PROFILE or population_supported(profile)
 
 
 def research_supported(profile: Profile) -> bool:
@@ -191,6 +199,8 @@ def action_supported(profile: Profile, action: Action) -> bool:
         return research_supported(profile)
     if action in INDUSTRY_ACTIONS:
         return industry_supported(profile)
+    if action is Action.RAISE_POPULATION_CAP:
+        return population_supported(profile)
     if action in COMBAT_ACTIONS:
         return duel_supported(profile)
     if action in MP_ACTIONS:
@@ -427,7 +437,8 @@ def order_shape(order: Order) -> bool:
         if not _natural(order.amount) or not order.amount:
             return False
         return order.target is None if VESSEL_TRANSFERS[order.action].destination_world else _label(order.target)
-    if order.action in RESEARCH_ACTIONS or order.action in INDUSTRY_ACTIONS:
+    if (order.action in RESEARCH_ACTIONS or order.action in INDUSTRY_ACTIONS
+            or order.action is Action.RAISE_POPULATION_CAP):
         return order.target is None and _natural(order.amount) and order.amount > 0
     if order.action in BUILD_ACTIONS or order.action is Action.EMIGRATE:
         if not _natural(order.amount) or not order.amount:
@@ -517,7 +528,12 @@ def _check_snapshot(state):
         if world.mining_capacity > 10:
             raise InvalidTurn("capacite_miniere_invalide")
         if world.population > world.cap:
-            raise UnsupportedScenario("surpopulation_initiale")
+            if not population_supported(state.profile):
+                raise UnsupportedScenario("surpopulation_initiale")
+            if world.population - world.cap > MAX_ARRIVAL_EXCESS:
+                raise UnsupportedScenario("surpopulation_initiale_hors_limite")
+            if world.mining_capacity:
+                raise UnsupportedScenario("surpopulation_et_mine_hors_tranche")
         if world.owner is not None and world.population == 0:
             raise InvalidTurn("monde_possede_sans_population")
         if world.owner is not None and world.mining_capacity:
@@ -563,7 +579,7 @@ def _check_snapshot(state):
     return players, worlds, fleets
 
 
-def _check_orders(state, batch, players, worlds, fleets):
+def _ordered_batch(state, batch, players):
     if not isinstance(batch, FrozenOrders) or (batch.game, batch.turn, batch.revision) != (
         state.game, state.turn, state.revision
     ):
@@ -580,14 +596,18 @@ def _check_orders(state, batch, players, worlds, fleets):
         raise UnsupportedScenario("ordre_hors_tranche")
     if repeated_logistics(tuple(o for o in orders if o.action in MP_ACTIONS)):
         raise UnsupportedScenario("ordres_mp_multiples_hors_tranche")
+    if any(o.player not in players for o in orders):
+        raise InvalidTurn("joueur_d_ordre_inconnu")
+    return orders
+
+
+def _check_orders(state, orders, players, worlds, fleets):
     production = Counter()
     emigration = Counter()
     emigration_targets = {(o.player, o.target) for o in orders if o.action is Action.EMIGRATE}
     probes = Counter()
     graph = {w.id: w.links for w in worlds.values()} if route_supported(state.profile) else {}
     for o in orders:
-        if o.player not in players:
-            raise InvalidTurn("joueur_d_ordre_inconnu")
         if o.action is Action.PROBE_VC:
             fleet = fleets.get(o.subject)
             if fleet is None or fleet.owner != o.player or o.target not in worlds[fleet.world].links:
@@ -607,6 +627,11 @@ def _check_orders(state, batch, players, worlds, fleets):
             if source is None or source.owner != o.player:
                 raise InvalidTurn("recherche_monde_non_possede")
             production[o.subject] += o.amount
+        elif o.action is Action.RAISE_POPULATION_CAP:
+            world = worlds.get(o.subject)
+            if world is None or world.owner != o.player:
+                raise InvalidTurn("agrandissement_monde_non_possede")
+            production[world.id] += plan_capacity(world.cap, o.amount).production_units
         elif o.action in INDUSTRY_ACTIONS:
             world = worlds.get(o.subject)
             if world is not None and world.owner is None and (o.player, world.id) in emigration_targets:
@@ -676,7 +701,7 @@ def _check_orders(state, batch, players, worlds, fleets):
             reason = ("budget_d_emigration_insuffisant" if state.profile == Profile()
                       else "budget_de_production_insuffisant")
             raise InvalidTurn(reason)
-    return orders, emigration
+    return emigration
 
 
 def _check_transfer_endpoints(order, rule, worlds, fleets) -> None:
@@ -825,10 +850,30 @@ def _apply_industries(orders, worlds, players, workers, outcome, events, *, conv
         events.append(Event(phase, o.action.value, world.id, o.player, amount=o.amount))
 
 
+def _opening_population(state, worlds, draw, events):
+    for ident, world in worlds.items():
+        if world.population <= world.cap:
+            continue
+
+        def mortality(_kind, index, bound):
+            # Cette tranche n'a que des non-convertis : aucun tirage de catégorie.
+            key = (state.game, state.turn, "initialisation", "surpopulation", ident, index)
+            return draw(key, bound)
+
+        lost = opening_losses(world.population, 0, world.cap, mortality).nonconverted
+        if not lost:
+            continue
+        survivors = world.population - lost
+        # VII.4 : un monde sans population est neutre, indépendamment des VI/VP.
+        owner = world.owner if survivors else None
+        worlds[ident] = replace(world, population=survivors, owner=owner)
+        events.append(Event("initialisation", "mortalite_surpopulation", ident, world.owner, amount=lost))
+
+
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
     """Résout uniquement le profil pilote. Aucun résultat partiel en cas de refus."""
     players, worlds, fleets = _check_snapshot(state)
-    orders, expenses = _check_orders(state, batch, players, worlds, fleets)
+    orders = _ordered_batch(state, batch, players)
     phases, events, outcomes, draws = [], [], [], []
     construction_workers = Counter()
 
@@ -838,6 +883,21 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     def outcome(order, reason=None):
         outcomes.append(Outcome(order.id, order.player, CATALOGUE[order.action].phase,
                                 reason is None, reason))
+
+    def draw(key, bound):
+        try:
+            value = source(key, bound)
+        except LookupError as exc:
+            raise InvalidTurn(f"tirage_manquant:{key}") from exc
+        if type(value) is not int or not 0 <= value < bound:
+            raise InvalidTurn(f"tirage_hors_borne:{key}")
+        draws.append(Draw(key, bound, value))
+        return value
+
+    if population_supported(state.profile):
+        _opening_population(state, worlds, draw, events)
+        frame("initialisation")
+    expenses = _check_orders(state, orders, players, worlds, fleets)
 
     # Poids 2 : le VC est consommé avant les constructions, sans mouvement.
     if probe_supported(state.profile):
@@ -885,6 +945,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             events.append(Event("3", event, world.id, order.player, order.target, order.amount))
         frame("3")
 
+    if population_supported(state.profile):
+        for order in orders:
+            if order.action is not Action.RAISE_POPULATION_CAP:
+                continue
+            world = worlds[order.subject]
+            plan = plan_capacity(world.cap, order.amount)
+            worlds[world.id] = replace(world, cap=plan.new_cap, mp=world.mp - plan.production_units)
+            construction_workers[world.id] += plan.production_units
+            outcome(order)
+            events.append(Event("4", order.action.value, world.id, order.player, amount=order.amount))
+        frame("4")
+
     # Poids 5 : réserver tous les départs puis agréger les apports par joueur.
     incoming = defaultdict(Counter)
     for o in orders:
@@ -900,7 +972,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         w = worlds[target]
         population = w.population + sum(by_player.values())
         if population > w.cap:
-            raise UnsupportedScenario("surpopulation_a_l_arrivee")
+            if not population_supported(state.profile) or population - w.cap > MAX_ARRIVAL_EXCESS:
+                raise UnsupportedScenario("surpopulation_a_l_arrivee")
+            if w.mining_capacity:
+                raise UnsupportedScenario("surpopulation_et_mine_hors_tranche")
         largest = max(by_player.values())
         leaders = [p for p, n in by_player.items() if n == largest]
         owner = w.owner
@@ -999,14 +1074,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             whole, remainder = divmod(population, 10)
             if remainder and population + whole < w.cap:
                 key = (state.game, state.turn, "mise_au_point", "croissance", w.id, 0)
-                try:
-                    value = source(key, 10)
-                except LookupError as exc:
-                    raise InvalidTurn(f"tirage_manquant:{key}") from exc
-                if type(value) is not int or not 0 <= value < 10:
-                    raise InvalidTurn(f"tirage_hors_borne:{key}")
-                draws.append(Draw(key, 10, value))
-                whole += value < remainder
+                whole += draw(key, 10) < remainder
             population = min(w.cap, population + whole)
         if population > w.population:
             events.append(Event("mise_au_point", "croissance", w.id, amount=population - w.population))
