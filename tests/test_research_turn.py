@@ -5,7 +5,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from nebula.coloniser import (
-    Action, Order, RADAR_PROFILE, RESEARCH_PROFILE, ResearchPlayer, UnsupportedScenario, InvalidTurn,
+    Action, Order, ORDINARY_PILOT_PROFILE, RADAR_PROFILE, RESEARCH_PROFILE, ResearchPlayer,
+    UnsupportedScenario, InvalidTurn,
 )
 from nebula.durable import DurableGame
 from nebula.knowledge import Diagnostic, Knowledge, OwnFleet, WorldDetails, WorldIntel, preview, project_report
@@ -13,6 +14,7 @@ from nebula.galaxy import GalaxySpec, generate_galaxy
 from nebula.local_pilot import open_next, provision_pilot
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
 from nebula.publication import PublishedReport
+from nebula.runner import Progress, run_due
 from nebula.turns import Mode
 from test_route_turn import STATE as BASE, ROUTE, finish, replace_world
 from test_turns import H, TICK
@@ -51,6 +53,31 @@ def run(*orders, state=STATE):
 
 
 class ResearchTurnTests(unittest.TestCase):
+    def test_expanded_pilot_can_publish_a_terminal_turn_with_logistics_and_research(self):
+        terminal = replace(STATE, final_turn=STATE.turn)
+        with self.assertRaisesRegex(UnsupportedScenario, "fin_de_partie"):
+            run(DEP, LOAD, TRIP, CAR, state=terminal)
+        terminal = replace(terminal, profile=ORDINARY_PILOT_PROFILE)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "profil-cumulatif.sqlite"
+            now = H - TICK
+            clock = lambda: now
+            with DurableGame.create(path, MEMBERS, (PublishedReport(A), PublishedReport(B)), clock=clock,
+                                    mode=Mode.AUTOMATED, first_turn=(terminal, H)) as game:
+                receipt = game.submit("compte-A", terminal.turn, (DEP, LOAD, TRIP, CAR)).receipt
+                self.assertEqual(receipt.order_count, 4)
+                self.assertIsNone(game.own_archive("compte-A"))
+                now = H
+                self.assertEqual(run_due(game, terminal.turn, {}), Progress.PUBLISHED)
+            with DurableGame.reopen(path, clock=clock) as game:
+                report = game.report("compte-A")
+                self.assertEqual(report.knowledge.dep, 4)
+                self.assertEqual(record(report.knowledge.own_fleets, "FA").world, "W4")
+                self.assertEqual(record(report.knowledge.own_fleets, "FT").cargo_mp, 4)
+                self.assertEqual(game.own_archive("compte-A").turn, terminal.turn)
+                self.assertFalse(game.report("compte-B").orders)
+                self.assertIsNone(game.player_turn("compte-A"))
+
     def test_weight_three_changes_cargo_at_thirteen_and_movement_at_fourteen(self):
         orders = (LOAD, TRIP, CAR, DEP)
         result = run(*orders)

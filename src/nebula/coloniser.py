@@ -120,10 +120,11 @@ LOGISTICS_PROFILE = Profile(slice="logistique-mp/1")
 WORLD_TRANSFERS_PROFILE = Profile(slice="transferts-ordinaires/1")
 RADAR_PROFILE = Profile(slice="radar-ordinaire/1")
 RESEARCH_PROFILE = Profile(slice="recherche-dep-car/1")
+ORDINARY_PILOT_PROFILE = Profile(slice="pilote-ordinaire/2")
 
 
 def research_supported(profile: Profile) -> bool:
-    return profile == RESEARCH_PROFILE
+    return profile in (RESEARCH_PROFILE, ORDINARY_PILOT_PROFILE)
 
 
 def radar_supported(profile: Profile) -> bool:
@@ -143,7 +144,7 @@ def route_supported(profile: Profile) -> bool:
 
 
 def terminal_turn_supported(profile: Profile) -> bool:
-    return profile == COMPLETION_PROFILE
+    return profile in (COMPLETION_PROFILE, ORDINARY_PILOT_PROFILE)
 
 
 def mining_supported(profile: Profile) -> bool:

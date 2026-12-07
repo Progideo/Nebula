@@ -10,6 +10,7 @@ class DemoParcoursTests(unittest.TestCase):
             ("inscription", "Dernier enregistrement", "Boréal"),
             ("preparation", "Comparer les couronnes C1 à C4", "Aster"),
             ("affectations", "Valider les affectations", "demo-arbitre"),
+            ("ordres", "Construire des VT", "Boréal"),
             ("archive", "Aucun nouveau dépôt", "Boréal"),
         )
         for view, expected, hidden in examples:
