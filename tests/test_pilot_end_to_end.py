@@ -1,0 +1,294 @@
+"""Recette fictive 14d. Deux vraies bases temporaires, aucun démarrage réel."""
+
+from datetime import datetime, timedelta, timezone
+from html import unescape
+from io import BytesIO
+from pathlib import Path
+import re
+import sqlite3
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from urllib.parse import urlencode, urlsplit
+from wsgiref.util import setup_testing_defaults
+
+from nebula.arbitration_replay import ReplayError, capture_replay, replay
+from nebula.coloniser import Action, COMPLETION_PROFILE
+from nebula.durable import DurableGame
+from nebula.enrollment import DurableEnrollment, EnrollmentConfig
+from nebula.knowledge import project_report
+from nebula.local_pilot import open_next, provision_pilot
+from nebula.preparation import DurablePreparation
+from nebula.publication import OwnArchive
+from nebula.runner import Progress, run_due
+from nebula.start_setup import EntryChoice, Resources, StartSettings
+from nebula.turns import Mode, Role, TurnFlowError
+from nebula.web import create_app
+
+
+A, B = "identite-privee-recette-a", "identite-privee-recette-b"
+ADMIN, REFEREE = "identite-privee-recette-admin", "identite-privee-recette-arbitre"
+ALIASES = "Aube-de-recette", "Braise-de-recette"
+PREFERENCES = {
+    A: (EntryChoice("empereur", "Dune-non-retenue", 3), EntryChoice("empereur", ALIASES[0], 1),
+        EntryChoice("antiquaire", "Givre-non-retenu", 3)),
+    B: (EntryChoice("antiquaire", ALIASES[1], 2), EntryChoice("empereur", "Orage-non-retenu", 3),
+        EntryChoice("antiquaire", "Source-non-retenue", 3)),
+}
+DEADLINE = datetime(2035, 1, 3, 19, tzinfo=timezone.utc)
+
+
+def request(app, route, account, fields=None, method=None):
+    location = urlsplit(route)
+    env = {}
+    setup_testing_defaults(env)
+    env.update(REQUEST_METHOD=method or ("GET" if fields is None else "POST"),
+               PATH_INFO=location.path, QUERY_STRING=location.query)
+    if account is not None:
+        env["REMOTE_USER"] = account
+    if fields is not None:
+        data = urlencode(fields).encode("ascii")
+        env.update(CONTENT_TYPE="application/x-www-form-urlencoded", CONTENT_LENGTH=str(len(data)))
+        env["wsgi.input"] = BytesIO(data)
+    response = []
+    stream = app(env, lambda status, headers: response.extend((status, dict(headers))))
+    try:
+        page = b"".join(stream).decode("utf-8")
+    finally:
+        if hasattr(stream, "close"):
+            stream.close()
+    return response[0], response[1], page
+
+
+def get_form(page, *, operation=None, action=None):
+    for html in re.findall(r"<form\b.*?</form>", page, re.DOTALL):
+        fields = {key: unescape(value) for key, value in re.findall(
+            r'<input type="hidden" name="([^"]+)" value="([^"]*)">', html
+        )}
+        if (operation is None or fields.get("operation") == operation) and (
+            action is None or fields.get("action") == action
+        ):
+            return fields, html
+    raise AssertionError("Formulaire attendu indisponible")
+
+
+def options(form, field):
+    selector = re.search(rf'<select name="{field}"[^>]*>(.*?)</select>', form, re.DOTALL)
+    if selector is None:
+        raise AssertionError(f"Sélection {field} indisponible")
+    return [unescape(item) for item in re.findall(r'<option value="([^"]+)"', selector[1])]
+
+
+class PilotEndToEnd(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.creation_file = Path(temp.name) / "creation-fictive.sqlite"
+        self.pilot_file = Path(temp.name) / "pilote-fictif.sqlite"
+        self.now = DEADLINE - timedelta(seconds=1)
+        self.clock = lambda: self.now
+
+    def post(self, app, route, account, fields):
+        status, headers, body = request(app, route, account, fields)
+        self.assertEqual(status, "303 See Other", body)
+        return headers["Location"]
+
+    def enroll_and_prepare(self):
+        config = EnrollmentConfig("recette-creation", "classique-2002/1.0", Mode.REFEREED, 7, 1, 3)
+        enrollment = DurableEnrollment.create(self.creation_file, config, (A, B))
+        settings = StartSettings(config.game, Resources(7, 10, 3, 9, 0), Resources(0, 0, 0, 0, 0),
+                                 initial_rad=1, fleet_vc=1, duration_min=1, duration_max=3, mode=config.mode)
+        preparation = DurablePreparation.create(enrollment, settings, administrators=(ADMIN,), referee=REFEREE)
+        app = create_app(enrollment=enrollment, preparation=preparation)
+        for account, picks in PREFERENCES.items():
+            opening = request(app, "/inscription", account)[2]
+            fields, _ = get_form(opening)
+            for rank, pick in enumerate(picks, 1):
+                fields.update({f"classe{rank}": pick.role, f"pseudonyme{rank}": pick.pseudonym,
+                               f"duree{rank}": str(pick.final_turn)})
+            self.post(app, "/inscription", account, fields)
+            self.assertNotIn(account, request(app, "/inscription", account)[2])
+        self.assertEqual(enrollment.read(A).latest.choices, PREFERENCES[A])
+        self.assertNotIn(ALIASES[1], request(app, "/inscription", A)[2])
+        self.assertEqual(request(app, "/preparation", A)[0], "404 Not Found")
+        self.assertEqual(request(app, "/rapport", A)[0], "404 Not Found")
+
+        def prep_form(actor, operation):
+            return get_form(request(app, "/preparation", actor)[2], operation=operation)
+
+        generated, _ = prep_form(ADMIN, "generer")
+        self.post(app, "/preparation", ADMIN, dict(generated, largeur=10, hauteur=1, mondes=10,
+                                                   departs=2, trous=0, densite=0, graine=1229))
+        # Créer une liaison trop courte, constater le contrôle négatif et la retirer.
+        first, second = preparation.read(ADMIN).draft.starts
+        for operation, diagnosis in (("ajouter", "moins de six sauts"), ("retirer", "Carte vérifiée")):
+            retouch, _ = prep_form(ADMIN, "retoucher")
+            self.post(app, "/preparation", ADMIN, dict(retouch, premier=first, second=second, liaison=operation))
+            self.post(app, "/preparation", ADMIN, prep_form(ADMIN, "verifier")[0])
+            self.assertIn(diagnosis, request(app, "/preparation", ADMIN)[2])
+
+        fields, form = prep_form(REFEREE, "valider")
+        starts = options(form, "depart1")
+        self.post(app, "/preparation", REFEREE, dict(fields, choix1=2, choix2=1, depart1=starts[0], depart2=starts[1]))
+        reviewed = request(app, "/preparation", REFEREE)[2]
+        self.assertIn(f"{ALIASES[0]} · préférence 2", reviewed)
+        self.assertNotIn(A, reviewed)
+        freeze, _ = get_form(reviewed, operation="geler")
+        self.assertEqual(request(app, "/preparation", ADMIN, freeze)[0], "404 Not Found")
+        with sqlite3.connect(self.creation_file) as db:
+            db.execute("""CREATE TRIGGER fictive_panne BEFORE UPDATE ON preparation
+                         WHEN NEW.final_turn IS NOT NULL BEGIN SELECT RAISE(ABORT, 'recette'); END""")
+        self.assertEqual(request(app, "/preparation", REFEREE, freeze)[0], "503 Service Unavailable")
+        self.assertFalse(enrollment.read(A).sealed)
+        with sqlite3.connect(self.creation_file) as db:
+            db.execute("DROP TRIGGER fictive_panne")
+        self.post(app, "/preparation", REFEREE, freeze)
+
+        enrollment = DurableEnrollment.reopen(self.creation_file)
+        preparation = DurablePreparation.reopen(enrollment)
+        self.assertTrue(enrollment.read(A).sealed and enrollment.read(B).sealed)
+        self.assertTrue(preparation.read(REFEREE).sealed)
+        self.assertIsNone(preparation.read(ADMIN).final_turn)
+        self.assertIn("Dernier tour calculé · 2", request(app, "/preparation", REFEREE)[2])
+        self.assertNotIn("<form", request(app, "/inscription", A)[2])
+        self.assertEqual(request(app, "/rapport", A)[0], "404 Not Found")
+        self.assertFalse(self.pilot_file.exists())
+        dossier = preparation.frozen_dossier(REFEREE)
+        self.assertEqual(dossier.bindings, tuple(zip((A, B), ALIASES)))
+        self.assertEqual(tuple(entry.selected for entry in dossier.entries), (1, 0))
+        self.assertEqual(dossier.final_turn, 2)  # 1 et 2 → 1,5 → 2 selon NBL-D06.
+        return dossier
+
+    def add_move(self, app):
+        fields, form = get_form(request(app, "/ordres", A)[2], operation="ajouter", action=Action.MOVE.value)
+        target = options(form, "cible")[0]
+        self.post(app, "/ordres", A, dict(fields, cible=target))
+        return target
+
+    def approve(self, app, game, turn, accepted_orders):
+        self.assertEqual(run_due(game, turn), Progress.WAIT_APPROVAL)
+        batch = game.close(turn)
+        self.assertEqual(batch.required_role, Role.REFEREE)
+        self.assertEqual(batch.onr, (ALIASES[1],))
+        self.assertEqual(tuple((one.player, one.receipt.order_count) for one in batch.accepted),
+                         ((ALIASES[0], accepted_orders),))
+        view = request(app, f"/arbitrage?tour={turn}", REFEREE)[2]
+        self.assertIn(">ONR<", view)
+        if accepted_orders == 0:
+            self.assertIn("Vide explicite", view)
+        fields, _ = get_form(view)
+        self.assertEqual(fields["empreinte"], batch.reference.digest)
+        fields["motif"] = f"Contrôle fictif du tour {turn}"
+        self.assertEqual(request(app, "/arbitrage", A, fields)[0], "404 Not Found")
+        self.assertEqual(run_due(game, turn), Progress.WAIT_APPROVAL)
+        self.post(app, "/arbitrage", REFEREE, fields)
+        self.assertIn("Accord enregistré", request(app, f"/arbitrage?tour={turn}", REFEREE)[2])
+        self.assertEqual(game.report(A).knowledge.turn, turn - 1)
+        return batch.reference
+
+    def test_from_enrollment_to_own_archive_and_offline_replay(self):
+        start = self.enroll_and_prepare()
+
+        def web(game):
+            return create_app(game, clock=self.clock, enable_submissions=True, enable_refereeing=True,
+                              enable_archive=True)
+
+        with provision_pilot(self.pilot_file, start, COMPLETION_PROFILE, DEADLINE, "recette-1", clock=self.clock,
+                             administrators=(ADMIN,), referee=REFEREE) as game:
+            app = web(game)
+            self.assertEqual(game.report(A).knowledge.turn, 0)
+            self.assertIn(ALIASES[0], request(app, "/rapport", A)[2])
+            self.assertEqual(request(app, "/rapport", ALIASES[0])[0], "404 Not Found")
+            self.assertEqual(request(app, "/archive", A)[0], "404 Not Found")
+            self.add_move(app)
+            remove, _ = get_form(request(app, "/ordres", A)[2], operation="enlever")
+            self.post(app, "/ordres", A, remove)
+            deposit = request(app, "/depot", A)[2]
+            self.assertIn("brouillon révision 2 · 0 ordre", deposit)
+            empty, _ = get_form(deposit)
+            self.assertEqual(request(app, "/depot", A, empty)[0], "422 Unprocessable Entity")
+            self.assertIsNone(game.receipt(A, 1))
+            receipt_link = self.post(app, "/depot", A, dict(empty, confirmer_vide="oui"))
+            self.assertIn("<dt>Nombre d’ordres</dt><dd>0</dd>", request(app, receipt_link, A)[2])
+            self.assertIsNone(game.receipt(B, 1))
+            self.now = DEADLINE
+            self.approve(app, game, 1, 0)
+            self.assertEqual(run_due(game, 1, seed="14" * 32), Progress.PUBLISHED)
+            last_published = {account: game.report(account) for account in (A, B)}
+            self.assertEqual(request(app, "/archive", A)[0], "404 Not Found")
+
+            next_deadline = DEADLINE + timedelta(days=7)
+            open_next(game, 1, next_deadline, "recette-2")
+            destination = self.add_move(app)
+            nonempty, _ = get_form(request(app, "/depot", A)[2])
+            self.post(app, "/depot", A, nonempty)
+            self.now = next_deadline
+            reference = self.approve(app, game, 2, 1)
+
+            seen = []
+
+            def fail_second(result, prior):
+                seen.append(prior.player)
+                if len(seen) == 2:
+                    raise RuntimeError("panne fictive lors du second rapport")
+                return project_report(result, prior)
+
+            with patch("nebula.publication.project_report", side_effect=fail_second):
+                with self.assertRaisesRegex(RuntimeError, "second rapport"):
+                    run_due(game, 2, seed="24" * 32)
+            self.assertEqual(tuple(seen), ALIASES)
+            self.assertIn("Résolu, non publié", request(app, "/arbitrage?tour=2", REFEREE)[2])
+            for account in (A, B):
+                self.assertEqual(game.report(account), last_published[account])
+                self.assertEqual(request(app, "/rapport?tour=2", account)[0], "404 Not Found")
+                self.assertEqual(request(app, "/archive", account)[0], "404 Not Found")
+            with self.assertRaisesRegex(ReplayError, "tour_non_publie"):
+                capture_replay(game, 2)
+
+        with DurableGame.reopen(self.pilot_file, clock=self.clock) as game:
+            app = web(game)
+            self.assertEqual(game.close(2).reference, reference)
+            self.assertEqual(request(app, "/archive", A)[0], "404 Not Found")
+            with patch("nebula.publication.resolve_turn") as solve, \
+                    patch("nebula.publication.project_report", wraps=project_report) as project:
+                self.assertEqual(run_due(game, 2), Progress.PUBLISHED)
+                self.assertEqual(run_due(game, 2), Progress.PUBLISHED)
+                solve.assert_not_called()
+                self.assertEqual(project.call_count, 2)
+            expectations = ((A, OwnArchive(2, ALIASES[0], 1, 12, False, (2, 1, 0))),
+                            (B, OwnArchive(2, ALIASES[1], 2, 0, False, (2, 1, 0))))
+            for (account, expected), other in zip(expectations, reversed(ALIASES)):
+                self.assertEqual(game.own_archive(account), expected)
+                status, headers, page = request(app, "/archive", account)
+                self.assertEqual(status, "200 OK")
+                self.assertEqual(headers["Cache-Control"], "private, no-store")
+                self.assertIn(expected.player, page)
+                self.assertIn("Rapport final publié · tour 02", page)
+                self.assertIn('href="/rapport?tour=0"', page)
+                self.assertIn("Aucun nouveau dépôt", page)
+                for secret in (other, A, B, ADMIN, REFEREE, "non-retenu", "<form", "tirage"):
+                    self.assertNotIn(secret, page)
+                for route in ("/depot", "/ordres", "/rejeu"):
+                    self.assertEqual(request(app, route, account)[0], "404 Not Found")
+                self.assertEqual(game.report(account, 0), start.report(account))
+                self.assertEqual(game.report(account, 1), last_published[account])
+            self.assertEqual(request(app, "/archive", None)[0], "404 Not Found")
+            self.assertEqual(request(app, "/archive", ALIASES[0])[0], "404 Not Found")
+            self.assertEqual(request(app, "/archive", A, method="POST")[0], "405 Method Not Allowed")
+            with self.assertRaisesRegex(TurnFlowError, "tour_final_hors_tranche"):
+                open_next(game, 2, next_deadline + timedelta(days=7), "recette-3")
+            payload = capture_replay(game, 2)
+            official = game._read()[0]._publication._resolved[2].result
+
+        # Le calcul du dossier interne reste possible sans la base du service.
+        self.pilot_file.unlink()
+        for never_in_replay in (A, B, ADMIN, REFEREE, "non-retenu"):
+            self.assertNotIn(never_in_replay, payload)
+        replayed = replay(payload)
+        self.assertEqual(replayed, official)
+        self.assertGreater(len(replayed.draws), 0)
+        self.assertIn(destination, tuple(e.target for e in replayed.events if e.kind == "deplacement"))
+
+
+if __name__ == "__main__":
+    unittest.main()

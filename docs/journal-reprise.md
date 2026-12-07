@@ -43,7 +43,21 @@ autorisation du lot exact, sans lancement du calcul.
 sans planificateur ni notification, [conversations privées](diplomatie-conversations.md)
 en mémoire et [écran Diplomatie](diplomatie-web.md), [construction de VC T02](construction-vc.md).
 
-**Suite.** Enchaîner les familles de règles restantes de 2002, achever
-la création et le pilotage, et qualifier un parcours de bout en bout en
-environnement isolé. Aucun
-déploiement, envoi ni lancement de partie n'est autorisé à ce stade.
+**Migration GitHub.** Le dépôt [Progideo/Nebula](https://github.com/Progideo/Nebula)
+conserve les PR et l'historique du dépôt d'origine. La première exécution
+après transfert a validé les deux versions de Python. Les trois
+[maquettes complémentaires approuvées](maquettes-preparation-archives.md)
+ont été fusionnées sans changer les cinq premières.
+
+| Bloc | Vérifié | Limite actuelle |
+| --- | --- | --- |
+| Création | [Inscription privée](inscription-web.md), [préparation, couronnes et gel atomique](preparation-web.md), [amorce du pilote](pilote-local.md) | Session fournie par un transport de confiance, aucun lancement depuis un écran. |
+| Moteur | [Constructions](construction-vaisseaux.md), [sondage](sondage-vc.md), [transferts](transferts-flottes.md), [duel](duel-tour.md), [trajets ordinaires](trajets-ordinaires.md), [mines](extraction-mines.md) | Profils partiels versionnés, pas de mécanisme supposé pour les cas non attestés. Les profils minier et de fin restent distincts. |
+| Primitives non raccordées | [Conversion et robots](conversion-robots.md), [phases du monde](phases-du-monde.md), [cadeaux](cadeaux-flottes.md), [scores partagés](scores-partages.md) et [trésors](scores-tresors.md) | Un barème ou un cas isolé ne rend pas la famille d'ordres jouable. |
+| Exploitation | [Registre d’avis](avis-publication.md), [graine du tour](graine-tour.md), [archive propre](archive-pilote.md) et [dossier de rejeu](dossier-rejeu.md) | Aucun envoi réel et aucune orchestration avec une infrastructure de production. Le rejeu ne restaure pas le service complet. |
+| Recette | [Parcours fictif intégral](recette-pilote-integrale.md) avec WSGI, deux fichiers SQLite et panne de publication | Vérification programmatique du transport, pas une qualification navigateur ni une partie classique complète. |
+
+**Suite.** Raccorder les règles et ordres encore isolés ou absents, terminer
+l’exploitation et qualifier l’application dans un navigateur. Voir les
+[conditions d’achèvement](plan-achevement.md). Aucun déploiement, envoi
+ni lancement de partie réelle dans la recette ci-dessus.
