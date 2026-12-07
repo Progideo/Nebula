@@ -48,7 +48,7 @@ class EmptyFleetDecision:
 class CaptureDecision:
     world_owner: Optional[str]
     world_reason: WorldCaptureReason
-    war_owners: tuple[Optional[str], ...]  # None désigne le camp neutre si protégé.
+    war_owners: tuple[Optional[str], ...]  # None désigne le camp neutre.
     empty_fleets: tuple[EmptyFleetDecision, ...]
 
 
@@ -64,7 +64,7 @@ def _counts(*values):
     return all(type(value) is int and value >= 0 for value in values)
 
 
-def _check_inputs(site, fleets, local_alliances):
+def _check_inputs(site, fleets, local_alliances, *, armed_neutrals):
     if (type(site) is not CaptureSite or not _owner(site.owner)
             or not _counts(site.population, site.vi, site.vp)
             or not _label(site.kind) or type(fleets) is not tuple or type(local_alliances) is not tuple):
@@ -80,13 +80,14 @@ def _check_inputs(site, fleets, local_alliances):
         raise CaptureOutsideSlice("type_de_monde_hors_tranche")
     if local_alliances:
         raise CaptureOutsideSlice("alliances_de_capture_hors_tranche")
-    if any(f.owner is None and f.vc + f.vt for f in fleets):
+    if not armed_neutrals and any(f.owner is None and f.vc + f.vt for f in fleets):
         raise CaptureOutsideSlice("flotte_neutre_armee_hors_tranche")
 
 
 def classify_ordinary_capture(
     site: CaptureSite, fleets: tuple[OrbitFleet, ...], *, local_alliances: tuple[tuple[str, str], ...] = (),
     complete_envelopes: bool = False, neutral_protected_envelopes: bool = False,
+    armed_neutrals: bool = False,
 ) -> CaptureDecision:
     """Détermine la possession, à partir des seules forces encore en orbite.
 
@@ -95,7 +96,7 @@ def classify_ordinary_capture(
     de classe n'est appliqué ici. D15 ne modifie que le classement des
     enveloppes et laisse intact le classement du monde.
     """
-    _check_inputs(site, fleets, local_alliances)
+    _check_inputs(site, fleets, local_alliances, armed_neutrals=armed_neutrals)
     owner = site.owner if site.population else None
     armed = {f.owner for f in fleets if not f.peaceful and f.vc + f.vt}
     protected = bool(site.vi or site.vp)
@@ -116,7 +117,7 @@ def classify_ordinary_capture(
 
     empty = tuple(sorted((f for f in fleets if not (f.vc or f.vt)), key=lambda f: f.id))
     if empty and armed:
-        if None in armed and not neutral_protected_envelopes:
+        if protected and owner is None and not neutral_protected_envelopes:
             raise CaptureOutsideSlice("enveloppe_protection_neutre_hors_tranche")
         if not complete_envelopes:
             if len(armed) > 1:

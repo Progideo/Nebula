@@ -236,9 +236,15 @@ WORLD_GIFT_PROFILE = Profile(slice="cadeaux-mondes/1")
 NEUTRAL_MINES_PROFILE = Profile(slice="neutralisation-mines/1")
 NEUTRAL_PROTECTED_ENVELOPES_PROFILE = Profile(slice="enveloppes-protections-neutres/1")
 
+ARMED_NEUTRALS_PROFILE = Profile(slice="flottes-neutres-armees/1")
+
+
+def armed_neutrals_supported(profile: Profile) -> bool:
+    return profile == ARMED_NEUTRALS_PROFILE
+
 
 def neutral_protected_envelopes_supported(profile: Profile) -> bool:
-    return profile == NEUTRAL_PROTECTED_ENVELOPES_PROFILE
+    return profile == NEUTRAL_PROTECTED_ENVELOPES_PROFILE or armed_neutrals_supported(profile)
 
 
 def neutral_mines_supported(profile: Profile) -> bool:
@@ -984,8 +990,8 @@ def _check_snapshot(state):
         if worlds[fleet.world].kind == "trou_noir":
             raise UnsupportedScenario("flotte_sur_trou_noir_hors_tranche")
         if fleet.owner is None and construction_supported(state.profile):
-            if (fleet.peaceful is not False
-                    or any(type(v) is not int or v != 0 for v in (fleet.vc, fleet.vt, fleet.cargo_mp))):
+            if (fleet.peaceful is not False or not all(_natural(v) for v in (fleet.vc, fleet.vt, fleet.cargo_mp))
+                    or fleet.cargo_mp or (fleet.vc or fleet.vt) and not armed_neutrals_supported(state.profile)):
                 raise UnsupportedScenario("flotte_neutre_non_vide_ou_en_paix")
             continue
         stance_allowed = fleet.peaceful is True or capture_supported(state.profile) and fleet.peaceful is False
@@ -1110,7 +1116,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             rule = VESSEL_TRANSFERS[o.action]
             if rule.merchant_only and players[o.player].role != "marchand":
                 raise InvalidTurn("transformation_vt_non_autorisee")
-            _check_transfer_endpoints(o, rule, worlds, fleets)
+            _check_transfer_endpoints(o, rule, worlds, fleets,
+                                      allow_neutral_receiver=(armed_neutrals_supported(state.profile)
+                                                              and o.action in FLEET_TRANSFER_TYPES))
         elif o.action == Action.VP_TO_VI:
             if o.subject not in worlds:
                 raise InvalidTurn("monde_de_transfert_inconnu")
@@ -1180,7 +1188,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     return emigration
 
 
-def _check_transfer_endpoints(order, rule, worlds, fleets) -> None:
+def _check_transfer_endpoints(order, rule, worlds, fleets, *, allow_neutral_receiver=False) -> None:
     if rule.source_world:
         source = worlds.get(order.subject)
         if source is None or source.kind != "ordinaire":
@@ -1193,7 +1201,7 @@ def _check_transfer_endpoints(order, rule, worlds, fleets) -> None:
         orbit = source.world
     if not rule.destination_world and not rule.same_fleet:
         receiver = fleets.get(order.target)
-        if (receiver is None or receiver.owner is None or receiver.world != orbit
+        if (receiver is None or (receiver.owner is None and not allow_neutral_receiver) or receiver.world != orbit
                 or not rule.source_world and receiver.id == source.id
                 or rule.merchant_only and receiver.owner != order.player):
             raise InvalidTurn("transfert_vaisseaux_ou_orbite_invalide")
@@ -1365,11 +1373,12 @@ def _remove_mine_possession(world):
 
 
 def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_envelopes=False,
-                   neutralize_mines=False, neutral_protected_envelopes=False):
+                   neutralize_mines=False, neutral_protected_envelopes=False, armed_neutrals=False):
     try:
         planned = plan_ordinary_capture(worlds, fleets, capture_mines=capture_mines,
                                         complete_envelopes=complete_envelopes, neutralize_mines=neutralize_mines,
-                                        neutral_protected_envelopes=neutral_protected_envelopes)
+                                        neutral_protected_envelopes=neutral_protected_envelopes,
+                                        armed_neutrals=armed_neutrals)
     except CaptureOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     captured = set()
@@ -1868,7 +1877,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         captured.update(_apply_capture(worlds, fleets, events, capture_mines=mine_conventions,
                                        complete_envelopes=empty_fleet_capture_supported(state.profile),
                                        neutralize_mines=neutral_mines_supported(state.profile),
-                                       neutral_protected_envelopes=neutral_protected_envelopes_supported(state.profile)))
+                                       neutral_protected_envelopes=neutral_protected_envelopes_supported(state.profile),
+                                       armed_neutrals=armed_neutrals_supported(state.profile)))
     elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)
     frame("capture")
