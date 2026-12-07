@@ -14,9 +14,11 @@ ne modifie pas la messagerie. Rien n’est exécuté depuis la maquette.
 | **Diplomatie** | Lire et envoyer les messages aux joueurs ayant une rencontre mutuelle publiée. Une déclaration ou un don ne part jamais de l’éditeur de messages. | Aucun ordre n’est créé par un message. |
 
 Sur petit écran, les formulaires se placent sous la section qui les ouvre,
-sans dialogue flottant. Chaque action exige un ajout explicite. **Aperçu**
-et **Déposer les ordres** restent les commandes existantes. L’ajout rend
-un aperçu précédent périmé et ne crée ni reçu ni résultat officiel.
+sans dialogue flottant. **Ajouter au brouillon** ajoute l’action aux autres
+ordres du tour. **Aperçu** permet de les relire et de voir les problèmes
+déjà détectables. **Envoyer mes ordres** envoie tous les ordres du tour en
+une fois, déclarations et cadeaux compris. Modifier le brouillon rend
+l’aperçu précédent périmé. Seul un envoi accepté donne un reçu.
 
 ## États à recetter après validation
 
