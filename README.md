@@ -40,4 +40,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 Pour visualiser le parcours en local avec les données fictives de V09, suivre
 [la démonstration Rapport et carte](docs/rapport-carte-web.md#démonstration-locale).
 
+Pour voir l’inscription, la préparation ou l’archive dans un navigateur local,
+lancer la [démonstration fictive du pilote](docs/recette-pilote-integrale.md#vues-de-démonstration).
+
 Ouvrir Codex à la racine du dépôt pour utiliser les skills propres à Nebula.

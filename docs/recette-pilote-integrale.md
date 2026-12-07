@@ -15,3 +15,20 @@ La durée rapprochée est limitée à cette recette `fin-pilote-sans-tresors/1`.
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_pilot_end_to_end.py -v
 PYTHONPATH=src python3 -m unittest discover -s tests -q
 ```
+
+## Vues de démonstration
+
+Depuis la racine du dépôt, le script local ne lit aucune base existante. Il
+crée uniquement des fichiers SQLite temporaires et utilise le même rendu web
+que la recette. Le rôle est fixé au démarrage et ne peut pas être choisi par
+une requête. Ce script ne fournit pas une authentification de production.
+
+```sh
+PYTHONPATH=src python3 examples/parcours_pilote.py --vue inscription
+```
+
+Ouvrir l’adresse locale affichée. Pour changer de vue, arrêter le script et
+remplacer `inscription` par `preparation`, `affectations` ou `archive`. Le
+serveur écoute uniquement sur `127.0.0.1`. Chaque démarrage repart de données
+fictives. Le test vérifie les quatre pages en mémoire WSGI et ne qualifie pas le
+rendu dans un navigateur.
