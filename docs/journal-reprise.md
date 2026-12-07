@@ -30,12 +30,20 @@ tour et du seul reçu du joueur, en mémoire et après réouverture SQLite.
 brouillon, confirmation du zéro ordre, échéance stricte et reçu propre.
 
 **Lot 13a — [Carte torique de brouillon](carte-brouillon.md).** Graphe
-paramétrable reproductible et validation des retouches. Préparer ensuite
-les dotations, les inscriptions et la projection du tour zéro.
+paramétrable reproductible et validation des retouches.
+
+**Lot 13b — [Tour zéro](tour-zero.md).** Dotations et choix retenus,
+rapports propres, carte classique sans trou noir dans ce lot et dernier
+tour secret. Un demi exact monte à l'entier supérieur (NBL-D06).
 
 **[Suivi arbitre](suivi-arbitre-web.md).** Projection privée du tour et
 autorisation du lot exact, sans lancement du calcul.
 
-**Suite.** Orchestration, diplomatie publiée, création et tour zéro, et
-intégration des familles de règles 2002. Aucun
+**Lots de poursuite.** [Orchestration durable](orchestration-tour.md)
+sans planificateur ni notification, [conversations privées](diplomatie-conversations.md)
+en mémoire, [construction de VC T02](construction-vc.md).
+
+**Suite.** Enchaîner les familles de règles restantes de 2002, achever
+la création et le pilotage, et qualifier un parcours de bout en bout en
+environnement isolé. Aucun
 déploiement, envoi ni lancement de partie n'est autorisé à ce stade.
