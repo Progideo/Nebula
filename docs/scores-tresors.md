@@ -122,3 +122,29 @@ les inventaires qui déclencheraient un musée ou une famille. Le profil
 Il n'ajoute ni classe, ni génération, ni transfert de trésor, ni
 comportement de La Chose. Aucun déploiement ni lancement de partie réelle
 n'est couvert par ce lot.
+
+
+## T09c.6 — Familles sur un monde et palier D25
+
+Le profil terminal optatif `tresors-statiques/3` reprend `/2` et
+ajoute les familles de trésors à l'inventaire statique et à son score.
+Les versions `/1` et `/2` conservent leurs refus et leur calcul.
+Les règles attestées se trouvent dans R02 § VI.3.1, p. 29. La
+[FAQ U-2](https://nebula.ludimail.net/FAQ.html) permet 14 trésors de même
+nom, cas pour lequel [D25](decisions.md#nbl-d25--famille-de-même-nom-plafonnée-au-palier-de-13-acceptée-le-7-décembre-2026)
+retient le plafonnement du barème, sans retirer la 14e pièce de l'inventaire.
+
+| Cas | Oracle du pilote |
+| --- | --- |
+| Familles d'Antiquaire | Regrouper sur chaque monde possédé, indépendamment par nom et adjectif. Un groupe de 4 ne rapporte rien. Un trésor peut contribuer aux deux groupes. Les points récurrents s'ajoutent aux points ordinaires et au musée éventuel. |
+| 14 trésors du même nom | Barème de 13. 190 points par tour, 1900 au dernier tour en plus du récurrent. |
+| 14 trésors du même adjectif | Barème de 14. 235 points par tour, 2350 au dernier tour en plus du récurrent. |
+| Non-éligibilité et limites | Aucun point de famille pour les trésors spéciaux, la flotte, le monde neutre ou le monde d'une autre classe. Les groupes de deux mondes ne sont jamais réunis. Famille de plus de 14 hors tranche. |
+| Publication privée et rejeu | Une famille de 14 par axe partageant une pièce rapporte 425 chaque tour et 4250 en prime finale. Le rapport affiche l'agrégat du joueur, sans objet ni détail adverse. Le classement paraît après publication et le résultat est rejouable hors base. |
+
+Voir [les barèmes](../tests/test_treasure_scores.py),
+[les oracles d'inventaire](../tests/test_treasure_collection_motives.py)
+et [la recette de la finale](../tests/test_terminal_treasure_families_pilot.py).
+L'amorce, l'immobilité de l'inventaire et de ses supports, la fermeture du
+tour final et les limites sur La Chose sont celles du profil `/2`.
+Aucune partie réelle ni déploiement ne sont couverts par ce lot.
