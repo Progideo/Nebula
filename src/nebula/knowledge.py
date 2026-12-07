@@ -6,7 +6,7 @@ from typing import Optional, Union
 
 from ._black_hole_turn import BlackHolePassage
 from ._capture_turn import posture_conflicts
-from ._industry_turn import INDUSTRY_ROLES, industry_cost, industry_cost_range
+from ._industry_turn import INDUSTRY_COST_ROLES, industry_cost, industry_cost_range
 from ._logistics_turn import repeated_logistics
 from ._radar import radar_coordinates
 from ._research_turn import dep_investment_limit, potential_dep
@@ -17,7 +17,7 @@ from .coloniser import (
     Order, Profile, Resolution, RouteOrder,
     action_supported, black_hole_traversal_supported, capture_supported, construction_supported, exclusive_conflicts,
     industry_supported, order_shape,
-    mining_workforce_supported, mixed_protection_fire_supported,
+    merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
     population_supported, probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
     radar_supported, research_supported,
     transfer_supported, world_transfers_supported,
@@ -192,7 +192,7 @@ def _require_published(view):
 
 
 def _industry_role(details):
-    if isinstance(details, (IndustryWorldDetails, IndustryMineDetails)) and details.own_role in INDUSTRY_ROLES:
+    if isinstance(details, (IndustryWorldDetails, IndustryMineDetails)) and details.own_role in INDUSTRY_COST_ROLES:
         return details.own_role
     return None
 
@@ -264,10 +264,14 @@ def validate(
         investments = tuple(o for o in ordered if o.action is Action.RESEARCH_DEP
                             and owned_details(worlds.get(o.subject)) is not None)
         up = sum(o.amount for o in investments)
-        if up > dep_investment_limit(view.dep):
+        roles = ({_industry_role(owned_details(w)) for w in worlds.values()} - {None}
+                 if merchant_trade_supported(profile) else set())
+        role = next(iter(roles)) if len(roles) == 1 else None
+        if up > dep_investment_limit(view.dep, role):
             diagnostics.append(Diagnostic("erreur", "up_au_dela_du_plafond", tuple(o.id for o in investments)))
         else:
-            available_dep = potential_dep(view.dep, up)
+            earliest = role or ("marchand" if merchant_trade_supported(profile) else None)
+            available_dep = potential_dep(view.dep, up, earliest)
     if probe_supported(profile):
         for order in ordered:
             if order.action is Action.PROBE_VC and can_probe(order):

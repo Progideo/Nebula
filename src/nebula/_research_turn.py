@@ -48,12 +48,14 @@ def advance_research(players, investments):
     return {ident: replace(players[ident], **changes) for ident, changes in levels.items()}
 
 
-def dep_investment_limit(dep):
-    return max(0, _DEP_TERMS.maximum - dep) * _DEP_TERMS.cost
+def dep_investment_limit(dep, role=None):
+    terms = standard_terms(role, Technology.DEP) if role is not None else _DEP_TERMS
+    return max(0, terms.maximum - dep) * terms.cost
 
 
-def potential_dep(dep, up):
+def potential_dep(dep, up, role=None):
     """Borne avec le plus haut crédit possible, jamais une prédiction."""
     if up <= 0:
         return dep
-    return min(_DEP_TERMS.maximum, dep + (up + _DEP_TERMS.cost - 1) // _DEP_TERMS.cost)
+    terms = standard_terms(role, Technology.DEP) if role is not None else _DEP_TERMS
+    return min(terms.maximum, dep + (up + terms.cost - 1) // terms.cost)
