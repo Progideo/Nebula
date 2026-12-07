@@ -7,11 +7,11 @@ import json
 from typing import Optional, Union, get_args, get_origin, get_type_hints
 
 from .coloniser import (
-    Action, CombatPlayer, Draw, DrawKey, Event, Fleet, Order, Outcome, PhaseFrame, Player, Profile,
+    Action, CombatPlayer, Draw, DrawKey, Event, Fleet, MiningWorld, Order, Outcome, PhaseFrame, Player, Profile,
     Resolution, RouteOrder, Score, Snapshot, World, order_shape,
 )
 from .knowledge import DetailedFleet, Knowledge, OwnFleet, OwnOutcome, OwnScore, TotalFleet
-from .knowledge import BlackHoleIntel, WorldDetails, WorldIntel
+from .knowledge import BlackHoleIntel, MiningWorldDetails, WorldDetails, WorldIntel
 from .publication import GamePublication, PublishedReport, _ResolvedTurn
 from .turns import AcceptedSubmission, Authorization, BatchRef, GameTurns, Mode, Receipt, Role
 from .turns import _close, _label, _utc
@@ -92,10 +92,10 @@ class _Checkpoint:
 # Aucun nom de module/classe ne vient des données. Les annotations de ce
 # sous-ensemble fermé (pas celles du fichier) définissent les types JSON.
 _RECORDS = frozenset((
-    _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, World, Fleet,
+    _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, World, MiningWorld, Fleet,
     AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, DrawPlan, PlannedDraw, SeedPlan,
     Resolution, PhaseFrame, Outcome, Event, Draw, Score, PublishedReport, Knowledge,
-    WorldIntel, BlackHoleIntel, WorldDetails, OwnFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnScore,
+    WorldIntel, BlackHoleIntel, WorldDetails, MiningWorldDetails, OwnFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnScore,
 ))
 _ENUMS = frozenset((Action, Mode, Role))
 

@@ -7,7 +7,7 @@ from typing import Optional, Union
 from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES,
-    WORLD_BUILD_TYPES, Order, Profile, Resolution, RouteOrder,
+    WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
     action_supported, construction_supported, exclusive_conflicts, order_shape,
     probe_cargo_supported, probe_supported, profile_supported, transfer_supported,
 )
@@ -26,12 +26,17 @@ class WorldDetails:
 
 
 @dataclass(frozen=True)
+class MiningWorldDetails(WorldDetails):
+    possession_turns: int
+
+
+@dataclass(frozen=True)
 class WorldIntel:
     id: str
     seen_turn: Optional[int] = None  # None : signalé seulement.
     links: tuple[str, ...] = ()
     coordinates: Optional[tuple[int, int]] = None
-    details: Optional[WorldDetails] = None
+    details: Optional[Union[WorldDetails, MiningWorldDetails]] = None
 
 
 @dataclass(frozen=True)
@@ -399,11 +404,13 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
             if w.id in probed:
                 intel[w.id] = BlackHoleIntel(w.id, result.turn)
             continue
+        details = (w.owner, w.population, w.cap, w.industries, w.mp, w.mining_capacity, w.vp, w.vi)
+        observed = (MiningWorldDetails(*details, w.possession_turns) if isinstance(w, MiningWorld)
+                    else WorldDetails(*details))
         intel[w.id] = WorldIntel(
             w.id, result.turn, tuple(sorted(w.links)),
             w.coordinates if w.owner == player else None,  # RAD 1, seul niveau de la tranche.
-            WorldDetails(w.owner, w.population, w.cap, w.industries, w.mp,
-                         w.mining_capacity, w.vp, w.vi),
+            observed,
         )
         for neighbour in w.links:
             intel.setdefault(neighbour, WorldIntel(neighbour))

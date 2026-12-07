@@ -8,6 +8,7 @@ from typing import Callable, Optional, Union
 
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
 from ._route_turn import connected_path, transit_outside_slice
+from .mining import settle_ordinary_mine
 
 
 class Action(str, Enum):
@@ -81,6 +82,7 @@ DUEL_PROFILE = Profile(slice="duel-tour/1")
 SHIPYARD_PROFILE = Profile(slice="construction-vaisseaux/1")
 ROUTE_PROFILE = Profile(slice="trajet-ordinaire/1")
 COMPLETION_PROFILE = Profile(slice="fin-pilote-sans-tresors/1")
+MINING_PROFILE = Profile(slice="mines-ordinaires/1")
 
 
 def route_supported(profile: Profile) -> bool:
@@ -91,8 +93,16 @@ def terminal_turn_supported(profile: Profile) -> bool:
     return profile == COMPLETION_PROFILE
 
 
+def mining_supported(profile: Profile) -> bool:
+    return profile == MINING_PROFILE
+
+
+def shipyard_supported(profile: Profile) -> bool:
+    return profile == SHIPYARD_PROFILE or mining_supported(profile) or route_supported(profile)
+
+
 def duel_supported(profile: Profile) -> bool:
-    return profile in (DUEL_PROFILE, SHIPYARD_PROFILE) or route_supported(profile)
+    return profile == DUEL_PROFILE or shipyard_supported(profile)
 
 
 def transfer_supported(profile: Profile) -> bool:
@@ -123,7 +133,7 @@ def action_supported(profile: Profile, action: Action) -> bool:
     if action is Action.BUILD_VC:
         return construction_supported(profile)
     if action in BUILD_ACTIONS:
-        return profile == SHIPYARD_PROFILE or route_supported(profile)
+        return shipyard_supported(profile)
     return profile_supported(profile) and CATALOGUE[action].supported
 
 
@@ -185,6 +195,13 @@ class World:
 
 
 @dataclass(frozen=True)
+class MiningWorld(World):
+    """Monde minier ordinaire dont le propriétaire a un compteur attesté."""
+
+    possession_turns: int = 0
+
+
+@dataclass(frozen=True)
 class Fleet:
     id: str
     owner: Optional[str]  # None identifie une enveloppe neutre dans la tranche T02.
@@ -203,7 +220,7 @@ class Snapshot:
     profile: Profile
     final_turn: int
     players: tuple[Union[Player, CombatPlayer], ...]
-    worlds: tuple[World, ...]
+    worlds: tuple[Union[World, MiningWorld], ...]
     fleets: tuple[Fleet, ...]
     # Le constructeur d'instantané de confiance doit déclarer tout état/effet
     # hors DTO (trésors, populations converties, pillages, diplomatie, etc.).
@@ -233,7 +250,7 @@ class UnsupportedScenario(ValueError):
 @dataclass(frozen=True)
 class PhaseFrame:
     phase: str
-    worlds: tuple[World, ...]
+    worlds: tuple[Union[World, MiningWorld], ...]
     fleets: tuple[Fleet, ...]
 
 
@@ -409,7 +426,17 @@ def _check_snapshot(state):
         if world.owner is not None and world.population == 0:
             raise InvalidTurn("monde_possede_sans_population")
         if world.owner is not None and world.mining_capacity:
-            raise UnsupportedScenario("extraction_et_compteurs_monde_minier_deja_possede")
+            if not mining_supported(state.profile):
+                raise UnsupportedScenario("extraction_et_compteurs_monde_minier_deja_possede")
+            if not isinstance(world, MiningWorld):
+                raise InvalidTurn("compteur_mine_requis")
+        if isinstance(world, MiningWorld):
+            if not mining_supported(state.profile):
+                raise UnsupportedScenario("compteur_mine_hors_tranche")
+            if world.owner is None or not world.mining_capacity or not _natural(world.possession_turns):
+                raise InvalidTurn("compteur_mine_invalide")
+            if world.active is not None and world.active != min(world.industries, world.population, world.mp):
+                raise UnsupportedScenario("industrie_active_miniere_initiale_hors_tranche")
         if (not isinstance(world.coordinates, tuple) or len(world.coordinates) != 2
                 or not all(_natural(v) for v in world.coordinates)):
             raise InvalidTurn("coordonnees_invalides")
@@ -585,6 +612,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     players, worlds, fleets = _check_snapshot(state)
     orders, expenses = _check_orders(state, batch, players, worlds, fleets)
     phases, events, outcomes, draws = [], [], [], []
+    construction_workers = Counter()
 
     def frame(label):
         phases.append(PhaseFrame(label, tuple(worlds.values()), tuple(fleets.values())))
@@ -611,6 +639,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 continue
             world = worlds[order.subject]
             world = replace(world, mp=world.mp - order.amount)
+            construction_workers[world.id] += order.amount
             if order.action in FLEET_BUILD_TYPES:
                 field = FLEET_BUILD_TYPES[order.action]
                 fleet = fleets[order.target]
@@ -643,6 +672,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         leaders = [p for p, n in by_player.items() if n == largest]
         owner = w.owner
         if owner is None and len(leaders) == 1:
+            if mining_supported(state.profile) and w.mining_capacity:
+                raise UnsupportedScenario("compteur_capture_miniere_hors_tranche")
             owner = leaders[0]
             captured.add(w.id)
             events.append(Event("5", "capture_emigration", w.id, owner))
@@ -720,10 +751,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _neutralize_empty_fleets(worlds, fleets, events)
     frame("capture")
 
-    # R02 III.1.5–6 : ni croissance ni MP à la capture, ni MP au neutre.
-    # Le garde-fou exclut les colonies déjà possédées à capacité minière positive.
+    # R02 III.1.5–6 et VIII.1 : compteurs, croissance, extraction, activité.
     for w in worlds.values():
+        mine = None
+        workers = construction_workers[w.id]
+        migrants = 0
         population = w.population
+        if isinstance(w, MiningWorld):
+            migrants = expenses[w.id] + sum(incoming.get(w.id, {}).values())
+            mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, max(0, population - workers))
+            if mine.capacity > w.mining_capacity:
+                events.append(Event("mise_au_point", "augmentation_capacite_miniere", w.id, w.owner,
+                                    amount=mine.capacity - w.mining_capacity))
         if w.id not in captured and population < w.cap:
             whole, remainder = divmod(population, 10)
             if remainder and population + whole < w.cap:
@@ -739,6 +778,22 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             population = min(w.cap, population + whole)
         if population > w.population:
             events.append(Event("mise_au_point", "croissance", w.id, amount=population - w.population))
+        if mine is not None:
+            # Ne tranche pas si les nouveaux habitants minent dès ce tour,
+            # ni si le coût en travail des émigrés se retranche après leur départ.
+            if min(mine.capacity, max(0, w.population - workers - migrants)) != mine.extracted:
+                raise UnsupportedScenario("emigration_et_mine_hors_tranche")
+            if min(mine.capacity, max(0, population - workers)) != mine.extracted:
+                raise UnsupportedScenario("croissance_et_main_d_oeuvre_miniere_hors_tranche")
+            mp = w.mp + mine.extracted
+            active = min(w.industries, mp, population)
+            if active != min(w.industries, mp, max(0, population - workers - migrants - mine.extracted)):
+                raise UnsupportedScenario("industrie_et_main_d_oeuvre_miniere_hors_tranche")
+            if mine.extracted:
+                events.append(Event("mise_au_point", "extraction_mp", w.id, w.owner, amount=mine.extracted))
+            worlds[w.id] = replace(w, population=population, active=active, mp=mp,
+                                   mining_capacity=mine.capacity, possession_turns=mine.possession_turns)
+            continue
         worlds[w.id] = replace(w, population=population, active=min(w.industries, w.mp, population))
     frame("mise_au_point")
 
