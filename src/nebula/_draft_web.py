@@ -60,6 +60,7 @@ def _order(view: Knowledge, values: dict[str, str]) -> Order:
 
 def _get(
     environ, view: Knowledge, account: str, profile: Profile, store: DraftStore, route: str,
+    *, deposit_href: Optional[str] = None,
 ) -> tuple[str, Optional[str]]:
     values = _params(environ.get("QUERY_STRING", ""), 4096)
     if values.keys() - {"rapport", "monde", "modifier"}:
@@ -81,7 +82,7 @@ def _get(
         owned = {item.id for item in view.worlds if item.seen_turn == view.turn
                  and item.details is not None and item.details.owner == view.player}
         selected = min(owned or worlds)
-    return render_draft(view, profile, draft, selected, edit, route), None
+    return render_draft(view, profile, draft, selected, edit, route, deposit_href=deposit_href), None
 
 
 def _post(
@@ -124,7 +125,8 @@ def _post(
 
 def draft_page(
     environ, view: Knowledge, account: str, profile: Profile, store: DraftStore, route: str,
+    *, deposit_href: Optional[str] = None,
 ) -> tuple[Optional[str], Optional[str]]:
     if environ["REQUEST_METHOD"] == "POST":
         return _post(environ, view, account, store, route)
-    return _get(environ, view, account, profile, store, route)
+    return _get(environ, view, account, profile, store, route, deposit_href=deposit_href)

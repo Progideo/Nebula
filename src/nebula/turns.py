@@ -51,6 +51,7 @@ class PlayerTurn:
     profile: Profile
     receipt: Optional[Receipt]
     sealed: bool
+    cutoff_observed: bool = False
 
 
 @dataclass(frozen=True)
@@ -258,7 +259,7 @@ class GameTurns:
             submission = turn.submissions.get(player)
             return PlayerTurn(number, turn.deadline, view, turn.initial.profile,
                               None if submission is None else submission.receipt,
-                              turn.batch is not None)
+                              turn.batch is not None, turn.cutoff_observed_at is not None)
 
     def receipt(self, account: str, number: int) -> Optional[Receipt]:
         with self._lock:

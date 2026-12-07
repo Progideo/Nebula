@@ -1,0 +1,143 @@
+"""Frontière HTTP du dépôt. Le service de tours décide et horodate."""
+
+from dataclasses import replace
+from datetime import datetime
+from typing import Callable, Optional, Protocol
+from urllib.parse import urlencode
+
+from ._deposit_html import historical_receipt, render_deposit
+from ._draft_web import _body, _number, _params
+from .coloniser import Order
+from .drafts import DraftRevisionConflict, DraftStore, DraftUnavailable
+from .knowledge import Knowledge
+from .publication import PublishedReport
+from .turns import PlayerTurn, Receipt, SubmissionResult, TurnFlowError
+
+
+class DepositSource(Protocol):
+    """Capacités joueur du même service que la lecture des rapports."""
+
+    def report(self, account: str, number: Optional[int] = None) -> PublishedReport:
+        ...
+
+    def receipt(self, account: str, number: int) -> Optional[Receipt]:
+        ...
+
+    def player_turn(self, account: str) -> Optional[PlayerTurn]:
+        ...
+
+    def submit(self, account: str, number: int, orders: tuple[Order, ...]) -> SubmissionResult:
+        ...
+
+
+def read_context(source: DepositSource, account: str) -> Optional[PlayerTurn]:
+    context = source.player_turn(account)
+    if context is not None and (
+        type(context) is not PlayerTurn or type(context.knowledge) is not Knowledge
+        or context.number != context.knowledge.turn + 1
+    ):
+        raise DraftUnavailable()
+    return context
+
+
+def deposit_url(route: str, context: PlayerTurn) -> str:
+    return f"{route}?{urlencode({'rapport': context.knowledge.turn, 'tour': context.number})}"
+
+
+def _closed(context: PlayerTurn, clock: Callable[[], datetime]) -> bool:
+    return context.sealed or context.cutoff_observed or clock() >= context.deadline
+
+
+def _matches(context: PlayerTurn, supplied: dict[str, str]) -> bool:
+    return _number(supplied["rapport"]) == context.knowledge.turn and _number(supplied["tour"]) == context.number
+
+
+def _fresh_or_closed(source: DepositSource, account: str, context: PlayerTurn) -> PlayerTurn:
+    fresh = read_context(source, account)
+    if fresh is not None and fresh.knowledge == context.knowledge and fresh.number == context.number:
+        return fresh
+    # La publication entre deux lectures ne donne jamais droit à basculer
+    # vers le nouveau tour dans la réponse à la tentative précédente.
+    return replace(context, sealed=True, receipt=_read_receipt(source, account, context.number))
+
+
+def _read_receipt(source: DepositSource, account: str, number: int) -> Optional[Receipt]:
+    try:
+        receipt = source.receipt(account, number)
+    except TurnFlowError as error:
+        raise DraftUnavailable() from error
+    if receipt is not None and receipt.turn != number:
+        raise DraftUnavailable()
+    return receipt
+
+
+def _historical_page(source: DepositSource, account: str, query: dict[str, str], route: str) -> str:
+    if query.keys() != {"rapport", "tour"}:
+        raise DraftUnavailable()
+    prior, number = _number(query["rapport"]), _number(query["tour"])
+    if number != prior + 1:
+        raise DraftUnavailable()
+    previous = source.report(account, prior)
+    published = source.report(account, number)
+    if (type(previous) is not PublishedReport or type(published) is not PublishedReport
+            or type(previous.knowledge) is not Knowledge or type(published.knowledge) is not Knowledge
+            or previous.knowledge.turn != prior or published.knowledge.turn != number
+            or previous.knowledge.game != published.knowledge.game
+            or previous.knowledge.player != published.knowledge.player):
+        raise DraftUnavailable()
+    return historical_receipt(number, _read_receipt(source, account, number), route)
+
+
+def deposit_page(
+    environ, source: DepositSource, account: str, store: DraftStore, route: str,
+    clock: Callable[[], datetime],
+) -> tuple[str, str, Optional[str]]:
+    context = read_context(source, account)
+    query = _params(environ.get("QUERY_STRING", ""), 4096)
+    if environ["REQUEST_METHOD"] != "POST":
+        if query and (context is None or query.keys() != {"rapport", "tour"} or not _matches(context, query)):
+            return "200 OK", _historical_page(source, account, query, route), None
+        if context is None:
+            raise DraftUnavailable()
+        draft = store.read(account, context.knowledge)
+        page = render_deposit(context, draft, route, closed=_closed(context, clock))
+        return "200 OK", page, None
+
+    if context is None:
+        raise DraftUnavailable()
+    view = context.knowledge
+    base = {"rapport", "tour", "revision", "jeton"}
+    form = _body(environ)
+    if query or form.keys() not in (base, base | {"confirmer_vide"}) or not _matches(context, form):
+        raise DraftUnavailable()
+    try:
+        draft = store.checked(account, view, revision=_number(form["revision"]), token=form["jeton"])
+    except DraftRevisionConflict:
+        page = render_deposit(context, store.read(account, view), route, closed=_closed(context, clock),
+                              notice="Le brouillon a changé. Vérifiez la nouvelle révision avant de déposer.")
+        return "409 Conflict", page, None
+
+    confirmation = form.get("confirmer_vide")
+    if not draft.orders and confirmation != "oui" or draft.orders and confirmation is not None:
+        page = render_deposit(context, draft, route, closed=_closed(context, clock),
+                              notice="Pour déposer zéro ordre, confirmez explicitement un brouillon vide.")
+        return "422 Unprocessable Entity", page, None
+
+    try:
+        result = source.submit(account, context.number, draft.orders)
+    except TurnFlowError as error:
+        if error.args not in (("depot_tardif",), ("tour_gele",)):
+            raise DraftUnavailable() from error
+        current = _fresh_or_closed(source, account, context)
+        page = render_deposit(current, store.read(account, view), route, closed=True,
+                              notice="Dépôt refusé. L’échéance est atteinte ou le tour est gelé.")
+        return "409 Conflict", page, None
+
+    if result.receipt is None:
+        current = _fresh_or_closed(source, account, context)
+        page = render_deposit(current, store.read(account, view), route, closed=_closed(current, clock),
+                              notice=f"Dépôt refusé pour le brouillon révision {draft.revision}.",
+                              rejected=result.review)
+        return "422 Unprocessable Entity", page, None
+
+    return "303 See Other", "", deposit_url(route, context) + "#recu"

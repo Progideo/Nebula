@@ -26,6 +26,13 @@ Le brouillon ne vaut pas dépôt.
 **Lot 12a — [Contexte de dépôt](contexte-depot.md).** Projection du prochain
 tour et du seul reçu du joueur, en mémoire et après réouverture SQLite.
 
-**Prochain lot.** Relier un dépôt explicite au brouillon et afficher le reçu
-privé sans perdre un dépôt antérieur en cas de refus. Aucun déploiement,
-envoi ni lancement de partie n'est autorisé à ce stade.
+**Lot 12b — [Dépôt et reçu](depot-web.md).** Dépôt joueur distinct du
+brouillon, confirmation du zéro ordre, échéance stricte et reçu propre.
+
+**Lot 13a — [Carte torique de brouillon](carte-brouillon.md).** Graphe
+paramétrable reproductible et validation des retouches. Préparer ensuite
+les dotations, les inscriptions et la projection du tour zéro.
+
+**Suite.** Suivi arbitre et autorisation du lot exact, puis l'orchestration,
+la diplomatie publiée et l'intégration des familles de règles 2002. Aucun
+déploiement, envoi ni lancement de partie n'est autorisé à ce stade.

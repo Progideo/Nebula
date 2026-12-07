@@ -42,6 +42,19 @@ class DraftStore:
         with self._lock:
             return self._get((account, view.game, view.turn))
 
+    def _checked(self, key: tuple[str, str, int], revision: int, token: str) -> Draft:
+        draft = self._get(key)
+        if not compare_digest(draft.token.encode("ascii"), token.encode("utf-8")):
+            raise DraftUnavailable()
+        if revision != draft.revision:
+            raise DraftRevisionConflict()
+        return draft
+
+    def checked(self, account: str, view: Knowledge, *, revision: int, token: str) -> Draft:
+        """Capture atomiquement la révision explicitement confirmée."""
+        with self._lock:
+            return self._checked((account, view.game, view.turn), revision, token)
+
     def change(
         self, account: str, view: Knowledge, *, revision: int, token: str, operation: str,
         row: Optional[str] = None, order: Optional[Order] = None,
@@ -49,12 +62,7 @@ class DraftStore:
         """Vérification et édition indivisibles. Ne reçoit aucun dépôt officiel."""
         key = account, view.game, view.turn
         with self._lock:
-            draft = self._get(key)
-            if not compare_digest(draft.token.encode("ascii"), token.encode("utf-8")):
-                raise DraftUnavailable()
-            if revision != draft.revision:
-                raise DraftRevisionConflict()
-
+            draft = self._checked(key, revision, token)
             if operation == "apercu":
                 result = replace(draft, preview_revision=draft.revision)
             elif operation == "ajouter" and order is not None:
