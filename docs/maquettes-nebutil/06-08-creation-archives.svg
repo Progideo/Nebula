@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1020" viewBox="0 0 1440 1020" role="img">
+<title>Nebula · Inscription, préparation et archives</title>
+<desc>Trois maquettes indépendantes et fictives pour le début et la fin de partie. Le tour final reste secret jusqu’à la publication finale.</desc>
+<rect x="0" y="0" width="1440" height="1020" rx="0" fill="#07111d" stroke="none"/>
+<rect x="26" y="20" width="1388" height="64" rx="12" fill="#0a1625" stroke="#355067"/>
+<text x="48" y="59" fill="#edf5fb" font-family="Arial, sans-serif" font-size="24" font-weight="750">Nebula</text>
+<text x="165" y="58" fill="#adc2d3" font-family="Arial, sans-serif" font-size="13" font-weight="700">PARCOURS DE PARTIE</text>
+<text x="34" y="137" fill="#edf5fb" font-family="Arial, sans-serif" font-size="37" font-weight="750">De l’inscription à l’archivage</text>
+<text x="35" y="166" fill="#adc2d3" font-family="Arial, sans-serif" font-size="16" font-weight="400">Trois vues à valider · exemples fictifs · aucun bouton n’exécute d’action</text>
+<rect x="34" y="204" width="448" height="728" rx="12" fill="#0c1b2c" stroke="#355067"/>
+<text x="54" y="240" fill="#73eee5" font-family="Arial, sans-serif" font-size="13" font-weight="700">06  /  JOUEUR</text>
+<text x="54" y="280" fill="#edf5fb" font-family="Arial, sans-serif" font-size="27" font-weight="750">S’inscrire à la partie</text>
+<text x="54" y="308" fill="#adc2d3" font-family="Arial, sans-serif" font-size="15" font-weight="400">Pilote privé · Mode arbitré · 7 jours par tour</text>
+<text x="54" y="340" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">DURÉE 10–30 TOURS · SANS DÉPÔT = ONR</text>
+<rect x="54" y="358" width="408" height="100" rx="8" fill="#112334" stroke="#355067"/>
+<text x="68" y="382" fill="#edf5fb" font-family="Arial, sans-serif" font-size="15" font-weight="700">Préférence 1</text>
+<text x="80" y="408" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Classe</text>
+<rect x="68" y="418" width="155" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="80" y="443" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">Empereur</text>
+<text x="242" y="408" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Pseudonyme</text>
+<rect x="230" y="418" width="133" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="242" y="443" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">Aster</text>
+<text x="382" y="408" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Tour final</text>
+<rect x="370" y="418" width="78" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="382" y="443" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">12</text>
+<rect x="54" y="469" width="408" height="100" rx="8" fill="#112334" stroke="#355067"/>
+<text x="68" y="493" fill="#edf5fb" font-family="Arial, sans-serif" font-size="15" font-weight="700">Préférence 2</text>
+<text x="80" y="519" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Classe</text>
+<rect x="68" y="529" width="155" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="80" y="554" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">Explorateur</text>
+<text x="242" y="519" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Pseudonyme</text>
+<rect x="230" y="529" width="133" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="242" y="554" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">Altaïr</text>
+<text x="382" y="519" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Tour final</text>
+<rect x="370" y="529" width="78" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="382" y="554" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">14</text>
+<rect x="54" y="580" width="408" height="100" rx="8" fill="#112334" stroke="#355067"/>
+<text x="68" y="604" fill="#edf5fb" font-family="Arial, sans-serif" font-size="15" font-weight="700">Préférence 3</text>
+<text x="80" y="630" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Classe</text>
+<rect x="68" y="640" width="155" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="80" y="665" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">Antiquaire</text>
+<text x="242" y="630" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Pseudonyme</text>
+<rect x="230" y="640" width="133" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="242" y="665" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">Ambre</text>
+<text x="382" y="630" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Tour final</text>
+<rect x="370" y="640" width="78" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="382" y="665" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">11</text>
+<rect x="54" y="708" width="220" height="42" rx="7" fill="#73eee5" stroke="#355067"/>
+<text x="68" y="735" fill="#07111d" font-family="Arial, sans-serif" font-size="14" font-weight="700">Enregistrer mes préférences</text>
+<rect x="54" y="794" width="408" height="96" rx="8" fill="#102638" stroke="#355067"/>
+<text x="68" y="821" fill="#73eee5" font-family="Arial, sans-serif" font-size="14" font-weight="700">VOTRE COMPTE RESTE PRIVÉ</text>
+<text x="68" y="845" fill="#adc2d3" font-family="Arial, sans-serif" font-size="13" font-weight="400">Les autres joueurs ne voient ni vos choix,</text>
+<text x="68" y="863" fill="#adc2d3" font-family="Arial, sans-serif" font-size="13" font-weight="400">ni votre compte, ni la durée retenue.</text>
+<rect x="496" y="204" width="448" height="728" rx="12" fill="#0c1b2c" stroke="#355067"/>
+<text x="516" y="240" fill="#73eee5" font-family="Arial, sans-serif" font-size="13" font-weight="700">07  /  ARBITRE OU ADMINISTRATEUR</text>
+<text x="516" y="280" fill="#edf5fb" font-family="Arial, sans-serif" font-size="27" font-weight="750">Préparer la partie</text>
+<text x="516" y="308" fill="#adc2d3" font-family="Arial, sans-serif" font-size="15" font-weight="400">Brouillon de configuration · aucun tour ouvert</text>
+<text x="528" y="344" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Version de règles</text>
+<rect x="516" y="354" width="198" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="528" y="379" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">Classique 2002</text>
+<text x="738" y="344" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Gestion</text>
+<rect x="726" y="354" width="198" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="738" y="379" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">Arbitré</text>
+<text x="528" y="429" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Carte et graine</text>
+<rect x="516" y="439" width="198" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="528" y="464" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">18 × 12 · 1229</text>
+<text x="738" y="429" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Mondes et trous noirs</text>
+<rect x="726" y="439" width="198" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="738" y="464" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">74 · 5</text>
+<text x="528" y="514" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">La Chose</text>
+<rect x="516" y="524" width="198" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="528" y="549" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">Désactivée</text>
+<text x="738" y="514" fill="#adc2d3" font-family="Arial, sans-serif" font-size="12" font-weight="700">Départs</text>
+<rect x="726" y="524" width="198" height="38" rx="6" fill="#081524" stroke="#355067"/>
+<text x="738" y="549" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="650">3 / 3 affectés</text>
+<rect x="516" y="589" width="408" height="86" rx="8" fill="#112334" stroke="#355067"/>
+<text x="530" y="615" fill="#73eee5" font-family="Arial, sans-serif" font-size="16" font-weight="700">Contrôles de carte</text>
+<text x="530" y="641" fill="#edf5fb" font-family="Arial, sans-serif" font-size="14" font-weight="400">Départs ≥ 6 sauts · sans téléportation</text>
+<text x="530" y="662" fill="#adc2d3" font-family="Arial, sans-serif" font-size="13" font-weight="400">Dernier tour calculé · réservé au suivi privé</text>
+<rect x="516" y="708" width="183" height="42" rx="7" fill="#73eee5" stroke="#355067"/>
+<text x="530" y="735" fill="#07111d" font-family="Arial, sans-serif" font-size="14" font-weight="700">Vérifier la carte</text>
+<rect x="706" y="708" width="195" height="42" rx="7" fill="#273745" stroke="#355067"/>
+<text x="720" y="735" fill="#adc2d3" font-family="Arial, sans-serif" font-size="14" font-weight="700">Geler la configuration</text>
+<rect x="516" y="794" width="408" height="96" rx="8" fill="#102638" stroke="#355067"/>
+<text x="530" y="821" fill="#73eee5" font-family="Arial, sans-serif" font-size="14" font-weight="700">GEL ≠ LANCEMENT</text>
+<text x="530" y="845" fill="#adc2d3" font-family="Arial, sans-serif" font-size="13" font-weight="400">Le lancement est distinct. La création ne</text>
+<text x="530" y="863" fill="#adc2d3" font-family="Arial, sans-serif" font-size="13" font-weight="400">publie aucun rapport aux joueurs.</text>
+<rect x="958" y="204" width="448" height="728" rx="12" fill="#0c1b2c" stroke="#355067"/>
+<text x="978" y="240" fill="#73eee5" font-family="Arial, sans-serif" font-size="13" font-weight="700">08  /  JOUEUR</text>
+<text x="978" y="280" fill="#edf5fb" font-family="Arial, sans-serif" font-size="27" font-weight="750">Partie terminée</text>
+<text x="978" y="308" fill="#adc2d3" font-family="Arial, sans-serif" font-size="15" font-weight="400">Rapport final publié · tour 13</text>
+<rect x="978" y="335" width="408" height="142" rx="8" fill="#112334" stroke="#355067"/>
+<text x="993" y="367" fill="#edf5fb" font-family="Arial, sans-serif" font-size="18" font-weight="700">Mon résultat final</text>
+<text x="993" y="395" fill="#73eee5" font-family="Arial, sans-serif" font-size="14" font-weight="700">1 ex æquo</text>
+<text x="1096" y="395" fill="#edf5fb" font-family="Arial, sans-serif" font-size="15" font-weight="700">Mon pseudonyme · Aster</text>
+<text x="1308" y="395" fill="#edf5fb" font-family="Arial, sans-serif" font-size="15" font-weight="700">542</text>
+<text x="993" y="441" fill="#adc2d3" font-family="Arial, sans-serif" font-size="14" font-weight="400">L’archive n’affiche que votre résultat propre.</text>
+<rect x="978" y="494" width="408" height="164" rx="8" fill="#112334" stroke="#355067"/>
+<text x="993" y="526" fill="#edf5fb" font-family="Arial, sans-serif" font-size="18" font-weight="700">Mes rapports</text>
+<text x="993" y="554" fill="#edf5fb" font-family="Arial, sans-serif" font-size="15" font-weight="400">Dernier rapport · tour 13 · officiel</text>
+<text x="993" y="579" fill="#edf5fb" font-family="Arial, sans-serif" font-size="15" font-weight="400">Historique des tours précédents</text>
+<text x="993" y="607" fill="#adc2d3" font-family="Arial, sans-serif" font-size="13" font-weight="400">Les anciens rapports ne sont pas réactualisés.</text>
+<text x="993" y="635" fill="#ffcf83" font-family="Arial, sans-serif" font-size="14" font-weight="700">Aucun nouveau dépôt</text>
+<rect x="978" y="708" width="214" height="42" rx="7" fill="#73eee5" stroke="#355067"/>
+<text x="992" y="735" fill="#07111d" font-family="Arial, sans-serif" font-size="14" font-weight="700">Ouvrir mes rapports</text>
+<rect x="978" y="794" width="408" height="96" rx="8" fill="#102638" stroke="#355067"/>
+<text x="992" y="821" fill="#73eee5" font-family="Arial, sans-serif" font-size="14" font-weight="700">ARCHIVE EN LECTURE SEULE</text>
+<text x="992" y="845" fill="#adc2d3" font-family="Arial, sans-serif" font-size="13" font-weight="400">Le dossier d’arbitrage reste séparé de</text>
+<text x="992" y="863" fill="#adc2d3" font-family="Arial, sans-serif" font-size="13" font-weight="400">l’archive consultable par le joueur.</text>
+<text x="34" y="977" fill="#adc2d3" font-family="Arial, sans-serif" font-size="13" font-weight="700">Nebula</text>
+<text x="1094" y="977" fill="#adc2d3" font-family="Arial, sans-serif" font-size="13" font-weight="700">MAQUETTES · DONNÉES FICTIVES</text>
+</svg>
