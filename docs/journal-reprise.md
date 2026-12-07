@@ -262,3 +262,12 @@ pilote réel.
   construit l’inventaire une seule fois à partir d’un catalogue
   explicite. La base durable reprend les positions obtenues et
   ne recalcule pas à partir de la graine privée.
+
+- Le [lanceur et sa recette Chromium](scores-tresors.md#t09h--recetter-le-lancement-avec-plan-dans-chromium)
+  couvrent l’inscription, le gel, le placement et le premier tour
+  sans accès au plan supprimé ni dépôt implicite après reprise.
+- La [finale privée T09i](scores-tresors.md#t09i--recetter-la-finale-privée-du-profil-web)
+  vérifie par WSGI un transfert de trésor au dernier tour, le
+  décompte du détenteur final, la publication différée et le rejeu
+  à partir du dossier privé. Il ne s’agit pas d’une qualification
+  de toute la finale classique.

@@ -549,3 +549,30 @@ Au premier tour, le déchargement autorisé est publié sans modifier
 l’inventaire archivé du tour zéro.
 Ce parcours complète T09e, qui vérifie le transfert et sa
 publication à partir d’une partie déjà préparée.
+
+## T09i — Recetter la finale privée du profil web
+
+La [recette de finale](../tests/test_terminal_treasure_web_pilot.py)
+relie le dépôt web d’un transfert entre deux classes, la résolution
+du dernier tour et l’archive privée de `tresors-web/1`. Elle applique
+le transfert D26 au poids 12 avant le décompte, le musée D23 selon
+les seules pièces restées au sol et la collection D24 selon le
+catalogue initial. Les règles et les barèmes restent ceux de la
+[référence 2002 v1.0](reference-jeu-2002.md) et des
+[décisions approuvées](decisions.md).
+
+Dans ce scénario, le don de la couronne royale fait passer le monde
+de l’Antiquaire de douze à onze pièces au sol. L’Empereur complète
+ses deux catégories et reçoit deux primes de 500 points (D22).
+Le rapport final attend 1 171 points pour l’Empereur (1er) et 505
+pour l’Antiquaire (2e). Son musée ne rapporte ni points récurrents
+ni prime finale au dernier tour. Les 100 points du tour précédent
+restent acquis.
+
+La résolution n’ouvre aucun accès au rapport final. Après
+réouverture du fichier SQLite, la publication donne à chacun son
+propre rapport et son propre classement, sans modifier le rapport
+précédent ni rendre un ordre possible depuis l’archive. Le dossier
+privé se rejoue sans le fichier de partie. Cette vérification suit
+le transport WSGI, sans ajouter de scénario Chromium ni qualifier
+la finale complète de toutes les classes.
