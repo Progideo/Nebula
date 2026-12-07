@@ -6,6 +6,7 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Callable, Optional, Union
 
+from ._capture_turn import guard_industrial_blockade, plan_ordinary_capture, posture_conflicts
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
 from ._industry_turn import INDUSTRY_ROLES, industry_cost
 from ._logistics_turn import LogisticsOutsideSlice, plan_mp, repeated_logistics
@@ -13,11 +14,14 @@ from ._research_turn import advance_research, validate_research
 from ._route_turn import connected_path, transit_outside_slice
 from ._vessel_transfers import TransferOutsideSlice, VesselTransfer, plan_vessel_transfers
 from .mining import settle_ordinary_mine
+from .ordinary_capture import CaptureOutsideSlice, WorldCaptureReason
 from .population import MAX_ARRIVAL_EXCESS, opening_losses, plan_capacity
 from .research import ResearchOutsideSlice, Technology
 
 
 class Action(str, Enum):
+    SET_PEACE = "mettre_flotte_en_paix"
+    SET_WAR = "mettre_flotte_en_guerre"
     PROBE_VC = "sonder_vc"
     BUILD_VC = "construire_vc"
     BUILD_VT = "construire_vt"
@@ -61,6 +65,8 @@ class Rule:
 
 
 CATALOGUE = MappingProxyType({
+    Action.SET_PEACE: Rule("1", "F_f P", supported=False),
+    Action.SET_WAR: Rule("1", "F_f G", supported=False),
     Action.PROBE_VC: Rule("2", "F_f S M_m"),
     Action.BUILD_VC: Rule("3", "M_m C x VC F_f"),
     Action.BUILD_VT: Rule("3", "M_m C x VT F_f"),
@@ -115,6 +121,7 @@ COMBAT_RESEARCH_ACTIONS = MappingProxyType({Action.RESEARCH_ATT: Technology.ATT,
 OBSERVATION_RESEARCH_ACTIONS = MappingProxyType({Action.RESEARCH_RAD: Technology.RAD, Action.RESEARCH_ALI: Technology.ALI})
 ALL_RESEARCH_ACTIONS = MappingProxyType({**RESEARCH_ACTIONS, **COMBAT_RESEARCH_ACTIONS, **OBSERVATION_RESEARCH_ACTIONS})
 INDUSTRY_ACTIONS = frozenset((Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY))
+POSTURES = MappingProxyType({Action.SET_PEACE: True, Action.SET_WAR: False})
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 MP_ACTIONS = frozenset((Action.UNLOAD_MP, Action.LOAD_MP))
 MOVEMENTS = frozenset((Action.MOVE, Action.ROUTE))
@@ -147,10 +154,15 @@ POPULATION_PROFILE = Profile(slice="plafond-population/1")
 COMBAT_RESEARCH_PROFILE = Profile(slice="recherche-att-def/1")
 OBSERVATION_RESEARCH_PROFILE = Profile(slice="recherche-rad-ali/1")
 COMBAT_CHAINS_PROFILE = Profile(slice="combat-chaines/1")
+CAPTURE_PROFILE = Profile(slice="capture-ordinaire/1")
+
+
+def capture_supported(profile: Profile) -> bool:
+    return profile == CAPTURE_PROFILE
 
 
 def combat_chains_supported(profile: Profile) -> bool:
-    return profile == COMBAT_CHAINS_PROFILE
+    return profile == COMBAT_CHAINS_PROFILE or capture_supported(profile)
 
 
 def observation_research_supported(profile: Profile) -> bool:
@@ -222,6 +234,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action in POSTURES:
+        return capture_supported(profile)
     if action in RESEARCH_ACTIONS:
         return research_supported(profile)
     if action in COMBAT_RESEARCH_ACTIONS:
@@ -486,6 +500,8 @@ def order_shape(order: Order) -> bool:
                 and type(order.path) is tuple and len(order.path) >= 2 and all(map(_label, order.path)))
     if isinstance(order, RouteOrder):
         return False
+    if order.action in POSTURES:
+        return order.target is None and order.amount is None
     if order.action in MP_ACTIONS:
         return order.target is None and (order.amount is None or _natural(order.amount) and order.amount > 0)
     if order.action in VESSEL_TRANSFERS:
@@ -624,7 +640,8 @@ def _check_snapshot(state):
                     or any(type(v) is not int or v != 0 for v in (fleet.vc, fleet.vt, fleet.cargo_mp))):
                 raise UnsupportedScenario("flotte_neutre_non_vide_ou_en_paix")
             continue
-        if fleet.owner not in players or fleet.peaceful is not True:
+        stance_allowed = fleet.peaceful is True or capture_supported(state.profile) and fleet.peaceful is False
+        if fleet.owner not in players or not stance_allowed:
             raise UnsupportedScenario("flotte_neutre_ou_en_guerre")
         if not all(_natural(v) for v in (fleet.vc, fleet.vt, fleet.cargo_mp)):
             raise InvalidTurn("quantite_de_flotte_invalide")
@@ -664,6 +681,8 @@ def _check_orders(state, orders, players, worlds, fleets):
     probes = Counter()
     graph = {w.id: w.links for w in worlds.values()} if route_supported(state.profile) else {}
     for o in orders:
+        if o.action in POSTURES:  # Déjà validé et appliqué au poids 1.
+            continue
         if o.action is Action.PROBE_VC:
             fleet = fleets.get(o.subject)
             if fleet is None or fleet.owner != o.player or o.target not in worlds[fleet.world].links:
@@ -926,6 +945,29 @@ def _opening_population(state, worlds, draw, events):
         events.append(Event("initialisation", "mortalite_surpopulation", ident, world.owner, amount=lost))
 
 
+def _apply_capture(worlds, fleets, events):
+    try:
+        planned = plan_ordinary_capture(worlds, fleets)
+    except CaptureOutsideSlice as error:
+        raise UnsupportedScenario(str(error)) from error
+    captured = set()
+    for world, decision in planned:
+        if decision.world_owner != world.owner:
+            captured.add(world.id)
+            worlds[world.id] = replace(world, owner=decision.world_owner)
+            if decision.world_reason is WorldCaptureReason.CAPTURE:
+                events.append(Event("capture", "capture_ordinaire", world.id, decision.world_owner, world.owner))
+            else:
+                events.append(Event("capture", "neutralisation_monde_dispute", world.id, world.owner))
+        for envelope in decision.empty_fleets:
+            fleet = fleets[envelope.id]
+            if fleet.owner != envelope.owner:
+                # La seule transition admise d'une enveloppe est vers le neutre.
+                fleets[fleet.id] = replace(fleet, owner=None, peaceful=False)
+                events.append(Event("capture", "neutralisation_flotte_vide", fleet.id, fleet.owner, world.id))
+    return captured
+
+
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
     """Résout uniquement le profil pilote. Aucun résultat partiel en cas de refus."""
     players, worlds, fleets = _check_snapshot(state)
@@ -950,9 +992,31 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         draws.append(Draw(key, bound, value))
         return value
 
+    def guard_blockade():
+        if capture_supported(state.profile):
+            try:
+                guard_industrial_blockade(worlds, fleets)
+            except CaptureOutsideSlice as error:
+                raise UnsupportedScenario(str(error)) from error
+
     if population_supported(state.profile):
         _opening_population(state, worlds, draw, events)
         frame("initialisation")
+    if capture_supported(state.profile):
+        conflicts = posture_conflicts(orders, POSTURES)
+        if conflicts:
+            raise InvalidTurn("postures_incompatibles", conflicts)
+        for order in orders:
+            if order.action not in POSTURES:
+                continue
+            fleet = fleets.get(order.subject)
+            if fleet is None or fleet.owner != order.player:
+                raise InvalidTurn("posture_flotte_non_possedee")
+            fleets[fleet.id] = replace(fleet, peaceful=POSTURES[order.action])
+            outcome(order)
+            events.append(Event("1", order.action.value, fleet.id, order.player))
+        frame("1")
+    guard_blockade()
     expenses = _check_orders(state, orders, players, worlds, fleets)
 
     # Poids 2 : le VC est consommé avant les constructions, sans mouvement.
@@ -1045,6 +1109,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     if any(w.owner is not None and w.population == 0 for w in worlds.values()):
         raise UnsupportedScenario("monde_vide_apres_emigration")
     frame("5")
+    guard_blockade()
 
     if industry_supported(state.profile):
         _apply_industries(orders, worlds, players, construction_workers, outcome, events, conversion=False)
@@ -1111,9 +1176,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
     frame("14")
-    if construction_supported(state.profile):
+    if capture_supported(state.profile):
+        # Étape automatique après la conversion du poids 15, avant le poids 16.
+        captured.update(_apply_capture(worlds, fleets, events))
+    elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)
     frame("capture")
+    guard_blockade()
 
     # R02 III.1.5–6 et VIII.1 : compteurs, croissance, extraction, activité.
     for w in worlds.values():
