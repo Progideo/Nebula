@@ -1,0 +1,105 @@
+"""Barèmes privés des trésors de R02, sans gestion d'inventaire."""
+
+from dataclasses import dataclass
+from enum import Enum
+from types import MappingProxyType
+
+
+FAVOURITES = MappingProxyType({
+    "empereur": ("couronne", "royal"),
+    "pirate": ("épée", "brillant"),
+    "missionnaire": ("croix", "sacré"),
+    "antiquaire": ("statue", "ancien"),
+    "robotron": ("machine", "noir"),
+    "explorateur": ("arche", "perdu"),
+    "marchand": ("monnaie", "doré"),
+})
+
+
+class SpecialTreasure(str, Enum):
+    SMALL_DIAMOND = "petit_diamant"
+    LARGE_DIAMOND = "grand_diamant"
+    HUGE_DIAMOND = "tres_grand_diamant"
+    GIANT_DIAMOND = "diamant_gigantesque"
+    SMALL_EATER = "petit_mangeur"
+    LARGE_EATER = "grand_mangeur"
+    HUGE_EATER = "tres_grand_mangeur"
+    GIANT_EATER = "mangeur_gigantesque"
+    TOME = "tome_magique"
+
+
+_SPECIAL = MappingProxyType({
+    SpecialTreasure.SMALL_DIAMOND: (10, 30),
+    SpecialTreasure.LARGE_DIAMOND: (20, 30),
+    SpecialTreasure.HUGE_DIAMOND: (30, 40),
+    SpecialTreasure.GIANT_DIAMOND: (40, 40),
+    SpecialTreasure.SMALL_EATER: (-15, 30),
+    SpecialTreasure.LARGE_EATER: (-30, 30),
+    SpecialTreasure.HUGE_EATER: (-35, 40),
+    SpecialTreasure.GIANT_EATER: (-40, 40),
+    SpecialTreasure.TOME: (0, 30),
+})
+
+
+def _role(role: str) -> bool:
+    if type(role) is not str or role not in FAVOURITES:
+        raise ValueError("classe_inconnue")
+    return role == "antiquaire"
+
+
+def ordinary_treasure_points(role: str, noun: str, adjective: str) -> int:
+    """Les deux clés grammaticales déjà validées par un inventaire de confiance."""
+    antiquarian = _role(role)
+    if not all(type(value) is str and bool(value) and value == value.strip().lower()
+               for value in (noun, adjective)):
+        raise ValueError("cle_de_tresor_invalide")
+    favourite_noun, favourite_adj = FAVOURITES[role]
+    matches = (noun == favourite_noun) + (adjective == favourite_adj)
+    points = (15, 30, 90) if antiquarian else (0, 5, 15)
+    return points[matches] - (10 if adjective == "maudit" and not antiquarian else 0)
+
+
+def special_treasure_points(role: str, treasure: SpecialTreasure) -> int:
+    antiquarian = _role(role)
+    if type(treasure) is not SpecialTreasure:
+        raise ValueError("tresor_special_hors_bareme")
+    return _SPECIAL[treasure][antiquarian]
+
+
+def tome_end_bonus(count: int) -> int:
+    """Un unique palier sur le nombre total de tomes distincts possédés."""
+    if type(count) is not int or not 0 <= count <= 9:
+        raise ValueError("nombre_de_tomes_invalide")
+    return 500 * max(count - 2, 0)
+
+
+def wanted_category_end_bonus(role: str) -> int:
+    """Prime pour une catégorie déjà reconnue complète, pas son cumul."""
+    return 1500 if _role(role) else 500
+
+
+@dataclass(frozen=True)
+class CollectionPoints:
+    per_turn: int
+    end_bonus: int
+
+
+_FAMILIES = (100, 150, 250, 400, 600, 850, 1150, 1500, 1900, 2350)
+
+
+def family_points(count: int, *, same_adjective: bool, on_world: bool) -> CollectionPoints:
+    """Famille d'un antiquaire, regroupée par nom ou par adjectif."""
+    if (type(same_adjective) is not bool or type(on_world) is not bool
+            or type(count) is not int or not 0 <= count <= (14 if same_adjective else 13)):
+        raise ValueError("famille_invalide")
+    end = _FAMILIES[count - 5] if on_world and count >= 5 else 0
+    return CollectionPoints(end // 10, end)
+
+
+def museum_points(count: int) -> CollectionPoints:
+    """Nombre de trésors distincts sur un monde d'antiquaire, pour un seul musée possible."""
+    if type(count) is not int or count < 0:
+        raise ValueError("taille_de_musee_invalide")
+    if count >= 24:
+        raise ValueError("cumul_de_musees_hors_tranche")
+    return CollectionPoints(100, 1000) if count >= 12 else CollectionPoints(0, 0)
