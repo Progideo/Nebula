@@ -4,14 +4,15 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from typing import Optional, Union
 
+from ._industry_turn import INDUSTRY_ROLES, industry_cost, industry_cost_range
 from ._logistics_turn import repeated_logistics
 from ._radar import radar_coordinates
 from ._research_turn import dep_investment_limit, potential_dep
 from ._route_turn import connected_path
 from .coloniser import (
-    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS,
+    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
     RESEARCH_ACTIONS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
-    action_supported, construction_supported, exclusive_conflicts, order_shape,
+    action_supported, construction_supported, exclusive_conflicts, industry_supported, order_shape,
     probe_cargo_supported, probe_supported, profile_supported, radar_supported, research_supported,
     transfer_supported, world_transfers_supported,
 )
@@ -35,12 +36,26 @@ class MiningWorldDetails(WorldDetails):
 
 
 @dataclass(frozen=True)
+class IndustryWorldDetails(WorldDetails):
+    """Classe du joueur seulement, jointe aux détails de son monde courant."""
+
+    own_role: str
+
+
+@dataclass(frozen=True)
+class IndustryMineDetails(MiningWorldDetails):
+    own_role: str
+
+
+@dataclass(frozen=True)
 class WorldIntel:
     id: str
     seen_turn: Optional[int] = None  # None : signalé seulement.
     links: tuple[str, ...] = ()
     coordinates: Optional[tuple[int, int]] = None
-    details: Optional[Union[WorldDetails, MiningWorldDetails]] = None
+    details: Optional[Union[
+        WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails,
+    ]] = None
 
 
 @dataclass(frozen=True)
@@ -121,6 +136,12 @@ class RoutePreviewEffect(PreviewEffect):
 
 
 @dataclass(frozen=True)
+class IndustryPreviewEffect(PreviewEffect):
+    resource: str
+    cost: Optional[int]
+
+
+@dataclass(frozen=True)
 class Preview:
     review: Review
     certain: tuple[PreviewEffect, ...]
@@ -130,6 +151,12 @@ class Preview:
 def _require_published(view):
     if type(view) is not Knowledge:
         raise TypeError("connaissance_publiee_requise")
+
+
+def _industry_role(details):
+    if isinstance(details, (IndustryWorldDetails, IndustryMineDetails)) and details.own_role in INDUSTRY_ROLES:
+        return details.own_role
+    return None
 
 
 def validate(
@@ -149,7 +176,7 @@ def validate(
     worlds = {w.id: w for w in view.worlds}
     graph = {w.id: w.links for w in view.worlds} if any(o.action is Action.ROUTE for o in orders) else {}
     fleets = {f.id: f for f in view.own_fleets}
-    expenses, transfers = defaultdict(list), defaultdict(list)
+    expenses, transfers, conversions = defaultdict(list), defaultdict(list), defaultdict(list)
     potential_captures = set()
     logistics = []
 
@@ -290,6 +317,15 @@ def validate(
             else:
                 expenses[o.subject].append(o)
                 diagnostics.append(Diagnostic("condition", "credit_de_recherche_non_publie", (o.id,)))
+        elif o.action in INDUSTRY_ACTIONS:
+            details = owned_details(worlds.get(o.subject))
+            if details is None:
+                diagnostics.append(Diagnostic("erreur", "industrie_monde_non_possede", (o.id,)))
+            else:
+                claims = conversions if o.action is Action.CONVERT_VI_TO_INDUSTRY else expenses
+                claims[o.subject].append(o)
+                if not _industry_role(details):
+                    diagnostics.append(Diagnostic("condition", "cout_classe_non_publie", (o.id,)))
         elif o.action == Action.EMIGRATE:
             w = worlds.get(o.subject)
             if (owned_details(w) is None or o.target not in w.links
@@ -384,16 +420,34 @@ def validate(
         capacity = ships_after_construction(fleet) - known_withdrawals[ident]
         if ident not in insufficient and fleet.cargo_mp - known_unloads[ident] > capacity:
             diagnostics.append(Diagnostic("erreur", "cargaison_transfert_hors_tranche", tuple(sorted(ids))))
+    conversion_costs = {}
+    for ident, claims in sorted(conversions.items()):
+        details = owned_details(worlds[ident])
+        low, high = industry_cost_range(_industry_role(details),
+                                        sum(o.amount for o in claims), conversion=True)
+        conversion_costs[ident] = low, high
+        available = details.vi + planned_protection[ident, "vi"]
+        if low > available:
+            diagnostics.append(Diagnostic("erreur", "vi_de_conversion_insuffisants", tuple(o.id for o in claims)))
     for (ident, ship), claims in sorted(world_claims.items()):
         details = owned_details(worlds.get(ident))
         ids = tuple(o.id for o in claims)
         if details is None:
             diagnostics.append(Diagnostic("condition", "possession_et_vaisseaux_a_verifier", ids))
-        elif sum(o.amount for o in claims) > getattr(details, ship) + planned_protection[ident, ship]:
-            diagnostics.append(Diagnostic("erreur", f"{ship}_connus_insuffisants", ids))
+        else:
+            required = sum(o.amount for o in claims)
+            available = getattr(details, ship) + planned_protection[ident, ship]
+            low, high = conversion_costs.get(ident, (0, 0)) if ship == "vi" else (0, 0)
+            if required + low > available:
+                diagnostics.append(Diagnostic("erreur", f"{ship}_connus_insuffisants", ids))
+            elif required + high > available:
+                diagnostics.append(Diagnostic("condition", "vi_a_verifier_apres_conversion", ids))
     for ident, claims in sorted(expenses.items()):
         w = owned_details(worlds[ident])
-        if sum(o.amount for o in claims) > min(w.industries, w.population, w.mp):
+        industries = sum(o.amount for o in claims if o.action is Action.BUILD_INDUSTRY)
+        low, _ = industry_cost_range(_industry_role(w), industries, conversion=False)
+        allocated = sum(o.amount for o in claims if o.action is not Action.BUILD_INDUSTRY)
+        if allocated + low > min(w.industries, w.population, w.mp):
             diagnostics.append(Diagnostic("erreur", "budget_connu_insuffisant", tuple(o.id for o in claims)))
     for ident, claims in sorted(transfers.items()):
         details = owned_details(worlds.get(ident))
@@ -424,6 +478,8 @@ def preview(
         Action.BUILD_VP: ("possession_au_poids_3", "budget_up_au_poids_3"),
         Action.RESEARCH_DEP: ("budget_up_au_poids_3", "credit_dep_et_plafond_a_verifier"),
         Action.RESEARCH_CAR: ("budget_up_au_poids_3", "credit_car_a_verifier"),
+        Action.BUILD_INDUSTRY: ("possession_initiale", "budget_up_du_tour", "construction_au_poids_6"),
+        Action.CONVERT_VI_TO_INDUSTRY: ("possession_initiale", "vi_disponibles_avant_poids_7"),
         Action.EMIGRATE: ("preconditions_au_poids_5", "aucune_capture_garantie"),
         Action.UNLOAD_MP: ("cargaison_disponible_au_poids_8", "orbite_avant_deplacement"),
         Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),
@@ -438,8 +494,16 @@ def preview(
     if world_transfers_supported(profile):
         conditions.update({a: ("possession_orbite_et_stock_au_poids_11", "aucun_retransfert")
                            for a in VESSEL_TRANSFERS})
+    own_worlds = {w.id: w.details for w in view.worlds
+                  if w.seen_turn == view.turn and w.details and w.details.owner == view.player}
+
     def effect(order):
         fields = (order.id, order.action, order.subject, order.target, order.amount, conditions[order.action])
+        if order.action in INDUSTRY_ACTIONS:
+            conversion = order.action is Action.CONVERT_VI_TO_INDUSTRY
+            role = _industry_role(own_worlds.get(order.subject))
+            cost = None if role is None else industry_cost(role, order.amount, conversion=conversion)
+            return IndustryPreviewEffect(*fields, "VI" if conversion else "UP", cost)
         return RoutePreviewEffect(*fields, order.path) if isinstance(order, RouteOrder) else PreviewEffect(*fields)
 
     effects = tuple(effect(o) for o in sorted(orders, key=lambda o: o.id))
@@ -518,8 +582,12 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
                 intel[w.id] = BlackHoleIntel(w.id, result.turn, coordinates=coordinates)
             continue
         details = (w.owner, w.population, w.cap, w.industries, w.mp, w.mining_capacity, w.vp, w.vi)
-        observed = (MiningWorldDetails(*details, w.possession_turns) if isinstance(w, MiningWorld)
-                    else WorldDetails(*details))
+        industrial = industry_supported(result.profile) and w.owner == player
+        if isinstance(w, MiningWorld):
+            observed = (IndustryMineDetails(*details, w.possession_turns, viewer.role) if industrial
+                        else MiningWorldDetails(*details, w.possession_turns))
+        else:
+            observed = IndustryWorldDetails(*details, viewer.role) if industrial else WorldDetails(*details)
         intel[w.id] = WorldIntel(
             w.id, result.turn, tuple(sorted(w.links)), coordinates, observed,
         )
