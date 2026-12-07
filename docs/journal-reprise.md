@@ -174,8 +174,10 @@ pilote réel.
   au poids 16 : 31 et 32 habitants en laissent 21. Le profil dédié règle
   les quatre tours sans extraction et conserve les compteurs à la reprise.
   Le [brouillon et la fiche latérale](formulaire-pillage.md) couvrent cet ordre.
-  Le score impérial et le palier d’une mine bloquée restent à arbitrer.
   La classe Pirate, ses permissions et les populations spécialisées sont hors lot.
+- [D17](decisions.md) crédite le palier de possession même sous blocage.
+  Les mines bloquées ne rapportent ni MP ni points de capacité à
+  l'Empereur. Les deux bénéfices redeviennent possibles à la récupération.
 - Le marchand peut aussi [transformer des VC vers une autre flotte propre](formulaire-conversion-vt-flottes.md)
   et [des VI ou VP d’un monde vers une flotte propre](formulaire-conversion-vt-mondes.md).
   Les formulaires ne proposent que les destinations propres déjà publiées.

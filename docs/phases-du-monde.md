@@ -113,19 +113,18 @@ Le nombre de pillages est attaché au monde. Son délai est de 4 dans le
 rapport du tour du pillage, puis 3, 2, 1 et 0 si le monde n'est pas repillé.
 Le tour qui s'ouvre avec 1 permet de repiller. Sans nouveau pillage,
 l'extraction reprend ce même tour si aucune autre condition ne l'empêche.
-Capacité et production ne sont pas confondues : le PDF p. 23 montre
-toujours la capacité nominale `(+1)` dans un rapport de pillage, tout en
-appelant nulle la capacité durant le blocage. Le texte ne tranche pas le
-calcul des points de capacité de l'Empereur (p. 27) ni le franchissement
-d'un palier minier de sept tours (p. 8) pendant l'interruption. La tranche
-refuse ces deux cas sans publier de résultat partiel et ne commence pas
-un pillage si l'un des quatre tours bloqués atteint déjà un palier. Par
-exemple une mine ayant deux tours de possession en ouverture est admissible,
-mais avec trois à six tours elle atteindrait le prochain palier. Hors de ces cas,
-le délai bloque l'extraction sans effacer la capacité inscrite. Il est
-conservé lors d'un changement de propriétaire, distinct du compteur D09.
-Une capture par un Empereur pendant la récupération peut donc nécessiter
-un arbitrage du score même sans nouvel ordre de pillage.
+La [décision D17](decisions.md#nbl-d17--capacité-minière-pendant-la-récupération-acceptée-le-7-décembre-2026)
+distingue capacité nominale et effective. Comme dans le rapport du PDF
+p. 23, la capacité nominale reste inscrite pendant le blocage et atteint
+son palier dès le septième tour de possession, quel que soit le délai.
+La capacité effective vaut zéro pendant les quatre tours bloqués. Elle
+ne donne alors ni MP ni points de capacité à l'Empereur. Un rapport avec
+`Pi=…/1` indique que le tour publié était encore bloqué et que le suivant
+récupérera sans repillage. Le score utilise de nouveau la capacité dès
+cette récupération, même si la main-d'œuvre ne permet pas de l'extraire
+entièrement. Une capture conserve le délai du monde. Elle remet le compteur
+de possession à 1 et interdit l'extraction de ce tour selon D09, sans
+modifier la règle D17 de score liée à la récupération.
 
 Le rapport publié restitue les compteurs comme observation datée, et
 seulement pour les mondes dont les détails sont observables. Un monde
@@ -133,12 +132,9 @@ simplement signalé ne révèle rien. Un souvenir n'est pas actualisé hors
 observation. L'adversaire ne reçoit ni le détail de l'ordre ni son motif
 de score, même s'il voit le monde. L'aperçu vérifie le sujet connu et
 indique les conditions sans calculer ni pertes, ni réussite, ni score.
-Un délai supérieur à 1 au dernier rapport interdit la saisie. Si les données
-actuelles montrent une mine et que le joueur connaît sa propre classe
-d'Empereur, le score est hors tranche quelle que soit la propriété actuelle
-de la cible. Le palier minier se vérifie uniquement d'après une mine propre
-au dernier rapport. Aucune conclusion n'est tirée d'une ancienne observation
-du monde ou de la classe cachée d'un adversaire. Le [formulaire du brouillon et la fiche latérale](formulaire-pillage.md)
+Un délai supérieur à 1 sur une observation du dernier rapport bloque le
+dépôt. Ni la classe Empereur ni l'imminence d'un palier n'interdisent
+désormais l'ordre. Le [formulaire et la fiche latérale](formulaire-pillage.md)
 utilisent uniquement les informations publiées.
 
 **Sources et oracles.** R02 § III.1.6 p. 8 (capacité acquise), § V.2 p. 23
@@ -152,8 +148,11 @@ confirme la non-exclusivité, sans activer les cadeaux. Avec 31 habitants,
 pillage laisse 21 habitants et 7 MP. Après les trois ouvertures suivantes,
 le rapport affiche `Pi=1/1`. Au septième tour de possession, sans
 repillage et avec une main-d'œuvre suffisante, la capacité passe à 4 et
-le stock à 11 MP. Une mine repillable en dehors du palier peut, elle,
-être repillée lorsque l'ouverture affiche `Pi=1/1`.
+le stock à 11 MP. Si le pillage a lieu dès le septième tour de possession,
+la capacité passe à 4 au même tour, sans point de capacité ni nouveau MP
+au cours des quatre tours bloqués. Elle vaut 4 points à l'Empereur à la
+reprise. Un repillage à l'ouverture `Pi=1/1` reste possible, avec ou sans
+palier ce tour-là.
 
 Les tests couvrent l'arrondi, la capture, les doubles ordres, l'aperçu,
 la reprise SQLite et le rejeu sans la base. La classe Pirate, le piratage

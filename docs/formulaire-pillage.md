@@ -12,6 +12,12 @@ de pillage reste celui de son seul auteur. Une observation ancienne ne
 se rafraîchit pas automatiquement. Aucun nouvel écran ou droit d’accès
 n’est créé.
 
+Sur une mine bloquée, la fiche affiche la capacité acquise et signale
+séparément l’arrêt de l’extraction. La capacité peut augmenter au palier
+habituel sans rétablir l’extraction ni les points de capacité de l’Empereur.
+Après récupération, la fiche affiche la capacité disponible et le rapport
+de l’Empereur rétablit son crédit de capacité.
+
 La [recette WSGI sur SQLite](../tests/test_world_plunder_web.py) vérifie
 le refus d’un monde hors rapport, le refus dans un ancien profil, le
 dépôt explicite et la publication, ainsi que la récupération au tour suivant.

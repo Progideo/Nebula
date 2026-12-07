@@ -29,14 +29,6 @@ def ordinary_plunder_loss(population: int) -> int:
     return min(population - 1, (population + 1) // 3)
 
 
-def plunder_overlaps_mining_threshold(capacity: int, possession_turns: int, *, captured: bool = False) -> bool:
-    """Un palier réel tombe dans la fenêtre des quatre tours sans extraction."""
-    if not 0 < capacity < 10:
-        return False
-    first = possession_turns if captured else possession_turns + 1
-    return any(turns > 0 and turns % 7 == 0 for turns in range(first, first + 4))
-
-
 @dataclass(frozen=True)
 class WorldAtWeight16:
     """Les deux propriétaires s'observent avant tout cadeau du poids 17."""

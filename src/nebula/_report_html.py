@@ -196,8 +196,11 @@ def _world_details(
         if (isinstance(details, ActiveIndustryMineDetails) and details.owner == view.player
                 and world.seen_turn == view.turn):
             facts.append(("Industries actives au prochain tour", str(details.active)))
+        mine_blocked = (isinstance(world, PlunderedWorldIntel) and world.plunder_countdown > 0
+                        and details.mining_capacity > 0)
+        capacity_label = "Capacité minière acquise" if mine_blocked else "Capacité minière"
         facts += [
-            ("Matières premières", str(details.mp)), ("Capacité minière", str(details.mining_capacity)),
+            ("Matières premières", str(details.mp)), (capacity_label, str(details.mining_capacity)),
             ("Protections VP", str(details.vp)), ("Vaisseaux VI", str(details.vi)),
         ]
         if isinstance(world, PlunderedWorldIntel):
@@ -205,6 +208,8 @@ def _world_details(
             recovery = str(world.plunder_countdown) if world.plunder_countdown else "Monde rétabli"
             label = "Tours de récupération restants lors de l’observation"
             facts.append((label, recovery))
+        if mine_blocked:
+            facts.append(("Extraction lors de l’observation", "Suspendue par le pillage"))
 
     lines = [f'<h2>Monde {escape(world.id)}</h2>', f'<p class="muted">{status}</p>',
              "<dl>", *(f"<dt>{label}</dt><dd>{escape(value)}</dd>" for label, value in facts), "</dl>"]

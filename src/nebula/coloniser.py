@@ -24,7 +24,7 @@ from .mining import settle_ordinary_mine
 from .ordinary_capture import CaptureOutsideSlice, WorldCaptureReason
 from .population import MAX_ARRIVAL_EXCESS, opening_losses, plan_capacity
 from .research import ResearchOutsideSlice, Technology
-from .world_phase import WorldAtWeight16, ordinary_plunder_loss, plunder_overlaps_mining_threshold, valid_world_name
+from .world_phase import WorldAtWeight16, ordinary_plunder_loss, valid_world_name
 
 
 class Action(str, Enum):
@@ -1292,7 +1292,7 @@ def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome):
             events.append(Event("16", "nommage_monde", world.id, order.player))
 
 
-def _apply_world_plunder(worlds, players, orders, events, outcome, *, captured):
+def _apply_world_plunder(worlds, orders, events, outcome):
     plundered = set()
     penalties = Counter()
     for order in orders:
@@ -1307,11 +1307,6 @@ def _apply_world_plunder(worlds, players, orders, events, outcome, *, captured):
         if not facts.may_plunder(order.player, is_pirate=False):
             outcome(order, "pillage_monde_en_recuperation")
             continue
-        if world.mining_capacity and players[order.player].role == "empereur":
-            raise UnsupportedScenario("score_empereur_mine_pillee_hors_tranche")
-        if isinstance(world, MiningWorld) and plunder_overlaps_mining_threshold(
-                world.mining_capacity, world.possession_turns, captured=world.id in captured):
-            raise UnsupportedScenario("palier_mine_pillee_hors_tranche")
         lost = ordinary_plunder_loss(world.population)
         changes = dict(population=world.population - lost, plunder_countdown=4,
                        plunder_count=getattr(world, "plunder_count", 0) + 1)
@@ -1681,7 +1676,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     if world_naming_supported(state.profile):
         _apply_world_names(state.worlds, worlds, batch.orders, events, outcome)
         if world_plunder_supported(state.profile):
-            plundered, plunder_penalties = _apply_world_plunder(worlds, players, orders, events, outcome, captured=captured)
+            plundered, plunder_penalties = _apply_world_plunder(worlds, orders, events, outcome)
         frame("16")
 
     # R02 III.1.5–6 et VIII.1 : compteurs, croissance, extraction, activité.
@@ -1694,8 +1689,6 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if isinstance(w, PlunderedWorld) and w.id not in plundered:
             recovery["plunder_countdown"] = max(0, w.plunder_countdown - 1)
         unproductive_mine = w.id in plundered or getattr(w, "plunder_countdown", 0) > 1
-        if unproductive_mine and w.mining_capacity and w.owner and players[w.owner].role == "empereur":
-            raise UnsupportedScenario("score_empereur_mine_pillee_hors_tranche")
         if w.id not in captured and w.id not in plundered and population < w.cap:
             whole, remainder = divmod(population, 10)
             if remainder and population + whole < w.cap:
@@ -1708,11 +1701,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if isinstance(w, MiningWorld) and not (mine_conventions and w.id in captured):
             if not local_mining_workforce:
                 migrants = expenses[w.id] + sum(incoming.get(w.id, {}).values())
+            # D17 : le pillage bloque l'extraction, pas le palier d'ancienneté.
             available = 0 if unproductive_mine else max(0, workforce - workers)
             mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, available)
             if mine.capacity > w.mining_capacity:
-                if unproductive_mine:
-                    raise UnsupportedScenario("palier_mine_pillee_hors_tranche")
                 events.append(Event("mise_au_point", "augmentation_capacite_miniere", w.id, w.owner,
                                     amount=mine.capacity - w.mining_capacity))
         if population > w.population:
@@ -1758,7 +1750,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 ("populations", sum(w.population for w in owned) // 10),
                 ("industries", sum(w.industries for w in owned)),
                 ("industries_actives", sum(w.active for w in owned)),
-                ("capacite_miniere", sum(w.mining_capacity for w in owned)),
+                # D17 : après la mise au point, Pi=0 rend à nouveau la capacité
+                # effective. Le nombre de MP extraites n'entre pas dans ce score.
+                ("capacite_miniere", sum(w.mining_capacity for w in owned
+                                         if not getattr(w, "plunder_countdown", 0))),
             )
         elif merchant_awards[p.id]:
             motives = (("livraisons_mp", merchant_awards[p.id]),)
