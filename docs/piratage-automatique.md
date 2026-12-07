@@ -24,6 +24,8 @@ CAR du nouveau propriétaire et les cas déjà refusés par la garde de
 blocage industriel variable. Aucune perte de cargaison n'est inventée.
 Le [profil cumulatif suivant](phases-du-monde.md#pillage-du-pirate-sur-un-monde-possédé)
 ajoute le pillage du Pirate sur un monde qu'il possède, sans modifier D18.
+Le [profil D19](cargaison-changement-proprietaire.md) traite, dans un
+profil distinct, le surplus lors d’un piratage réussi.
 
 `tests/test_piracy_turn.py` couvre le seuil, les postures, le déroulement du
 tour, le décompte des forces et du score, la comparaison des rapports,

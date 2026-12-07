@@ -45,6 +45,10 @@ couvrir les cadeaux de monde, les trésors, les flottes non possédées
 au dépôt ou les interactions déjà exclues. Le dépassement de CAR
 n'est pas interprété comme une règle de refus dans le jeu historique.
 
+Le [profil D19](cargaison-changement-proprietaire.md) traite le surplus
+lors d’un cadeau réussi. Cette règle ne remplace pas la garde
+historique de `cadeaux-flottes/1`.
+
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_fleet_gift_turn.py -v
 ```

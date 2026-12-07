@@ -230,6 +230,20 @@ R02 § VI.2.2, p. 28, fixe les forces prises en compte, mais ne tranche
 pas explicitement ces deux points. § VIII.1, p. 47, distingue la capture
 et le piratage. Voir [la recette D18](piratage-automatique.md).
 
+## NBL-D19 — Excédent de cargaison lors d’un changement de propriétaire (acceptée le 7 décembre 2026)
+
+Lors d’un cadeau ou d’un piratage réussi, la flotte garde au plus la
+capacité permise par le CAR du nouveau propriétaire. L’excédent de
+matières premières disparaît aussitôt et n’est pas déposé sur le
+monde. Le changement de propriétaire est bien effectué. Par exemple,
+un VT qui transporte 2 MP à CAR 2 n’en garde qu’une s’il passe à un
+propriétaire de CAR 1. Une cargaison d’une seule MP n’est pas réduite.
+
+R02 § IV.3.5, p. 18, et § V.3, p. 23, fixent la capacité du VT selon
+le CAR de son propriétaire. R02 § VI.2.2, p. 28, et § VII.3.6, p. 44,
+prévoient le transfert avec le contenu mais n’explicitent pas le sort
+du surplus. D19 fixe cette interaction dans le [profil et sa recette](cargaison-changement-proprietaire.md).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

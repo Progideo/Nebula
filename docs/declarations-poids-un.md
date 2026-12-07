@@ -24,7 +24,7 @@ Le profil optatif `declarations-pilleurs/1` descend de
 `cadeaux-flottes/1`. Il raccorde seulement la déclaration de pilleur
 et son retrait, suivant [R02](https://nebula.ludimail.net/regles/Regles_Nebula.pdf)
 § VI.2.1 p. 28, § VII.3 p. 42 et § VIII.1 p. 46–47, et l'interprétation
-[A6](reference-jeu-2002.md#7-conflits-de-sources-et-arbitrages).
+[A6](reference-jeu-2002.md#7-écarts-et-décisions-dinterprétation).
 Les autres déclarations de la primitive ne sont pas activées.
 
 L'ordre structuré prend l'auteur comme sujet et le pseudonyme du
@@ -45,6 +45,17 @@ d'un pillage antérieur. Le nommage ne suit pas cette exception.
 Si deux ordres sont admissibles pour le même monde, le profil refuse
 le scénario sans modifier l'état ni départager les joueurs. L'ordre
 de saisie et les identifiants ne servent pas à imposer une priorité.
+
+Le PDF autorise les deux acteurs séparément (§ V.2, p. 23, et
+§ VI.2.1, p. 28), mais ne décrit pas leur concurrence. Le délai de
+récupération est un argument pour ne piller qu'une fois, pas une
+règle de priorité. Le § VIII.1, p. 46–47, place les pillages au
+même poids et ne donne aucune priorité de saisie. La
+[FAQ Ludimail, R-M09 et O-02](https://nebula.ludimail.net/FAQ.html)
+et [l'exemple de la déclaration de pilleur](https://nebula.ludimail.net/regles/pilleur.htm)
+illustrent la propriété ou l'autorisation sans montrer deux ordres
+admissibles. La présence de deux Pirates en orbite n'est pas en soi
+un droit de pillage (§ VII.4, p. 44).
 
 Seul l'auteur reçoit le résultat individuel de sa déclaration. Le
 registre des droits fait partie de l'instantané et du résultat
