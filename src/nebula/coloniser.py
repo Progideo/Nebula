@@ -9,6 +9,7 @@ from typing import Callable, Optional, Union
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
 from ._logistics_turn import LogisticsOutsideSlice, plan_mp, repeated_logistics
 from ._route_turn import connected_path, transit_outside_slice
+from ._vessel_transfers import TransferOutsideSlice, VesselTransfer, plan_vessel_transfers
 from .mining import settle_ordinary_mine
 
 
@@ -21,6 +22,11 @@ class Action(str, Enum):
     EMIGRATE = "emigrer_non_convertis"
     UNLOAD_MP = "decharger_mp"
     VP_TO_VI = "transferer_vp_vers_vi"
+    VI_TO_VP = "transferer_vi_vers_vp"
+    TRANSFER_VI_TO_FLEET = "transferer_vi_vers_flotte"
+    TRANSFER_VP_TO_FLEET = "transferer_vp_vers_flotte"
+    TRANSFER_VC_TO_VI = "transferer_vc_vers_vi"
+    TRANSFER_VC_TO_VP = "transferer_vc_vers_vp"
     TRANSFER_VC = "transferer_vc_flotte"
     TRANSFER_VT = "transferer_vt_flotte"
     LOAD_MP = "charger_mp"
@@ -50,6 +56,11 @@ CATALOGUE = MappingProxyType({
     Action.EMIGRATE: Rule("5", "M_m E x N M_n"),
     Action.UNLOAD_MP: Rule("8", "F_f D (x) MP", supported=False),
     Action.VP_TO_VI: Rule("11", "M_m T x VP VI"),
+    Action.VI_TO_VP: Rule("11", "M_m T x VI VP", supported=False),
+    Action.TRANSFER_VI_TO_FLEET: Rule("11", "M_m T x VI F_f", supported=False),
+    Action.TRANSFER_VP_TO_FLEET: Rule("11", "M_m T x VP F_f", supported=False),
+    Action.TRANSFER_VC_TO_VI: Rule("11", "F_f T x VC VI", supported=False),
+    Action.TRANSFER_VC_TO_VP: Rule("11", "F_f T x VC VP", supported=False),
     Action.TRANSFER_VC: Rule("11", "F_f T x VC F_g"),
     Action.TRANSFER_VT: Rule("11", "F_f T x VT F_g"),
     Action.LOAD_MP: Rule("13", "F_f C (x) MP", supported=False),
@@ -64,6 +75,15 @@ CATALOGUE = MappingProxyType({
 
 
 FLEET_TRANSFER_TYPES = MappingProxyType({Action.TRANSFER_VC: "vc", Action.TRANSFER_VT: "vt"})
+VESSEL_TRANSFERS = MappingProxyType({
+    Action.VP_TO_VI: VesselTransfer(True, "vp", True, "vi"),
+    Action.VI_TO_VP: VesselTransfer(True, "vi", True, "vp"),
+    Action.TRANSFER_VI_TO_FLEET: VesselTransfer(True, "vi", False, "vc"),
+    Action.TRANSFER_VP_TO_FLEET: VesselTransfer(True, "vp", False, "vc"),
+    Action.TRANSFER_VC_TO_VI: VesselTransfer(False, "vc", True, "vi"),
+    Action.TRANSFER_VC_TO_VP: VesselTransfer(False, "vc", True, "vp"),
+    **{action: VesselTransfer(False, ship, False, ship) for action, ship in FLEET_TRANSFER_TYPES.items()},
+})
 FLEET_BUILD_TYPES = MappingProxyType({Action.BUILD_VC: "vc", Action.BUILD_VT: "vt"})
 WORLD_BUILD_TYPES = MappingProxyType({Action.BUILD_VI: "vi", Action.BUILD_VP: "vp"})
 BUILD_ACTIONS = frozenset(FLEET_BUILD_TYPES) | frozenset(WORLD_BUILD_TYPES)
@@ -90,10 +110,15 @@ ROUTE_PROFILE = Profile(slice="trajet-ordinaire/1")
 COMPLETION_PROFILE = Profile(slice="fin-pilote-sans-tresors/1")
 MINING_PROFILE = Profile(slice="mines-ordinaires/1")
 LOGISTICS_PROFILE = Profile(slice="logistique-mp/1")
+WORLD_TRANSFERS_PROFILE = Profile(slice="transferts-ordinaires/1")
+
+
+def world_transfers_supported(profile: Profile) -> bool:
+    return profile == WORLD_TRANSFERS_PROFILE
 
 
 def logistics_supported(profile: Profile) -> bool:
-    return profile == LOGISTICS_PROFILE
+    return profile == LOGISTICS_PROFILE or world_transfers_supported(profile)
 
 
 def route_supported(profile: Profile) -> bool:
@@ -141,6 +166,8 @@ def action_supported(profile: Profile, action: Action) -> bool:
         return route_supported(profile)
     if action in FLEET_TRANSFER_TYPES:
         return transfer_supported(profile)
+    if action in VESSEL_TRANSFERS and action is not Action.VP_TO_VI:
+        return world_transfers_supported(profile)
     if action is Action.PROBE_VC:
         return probe_supported(profile)
     if action is Action.BUILD_VC:
@@ -355,11 +382,14 @@ def order_shape(order: Order) -> bool:
         return False
     if order.action in MP_ACTIONS:
         return order.target is None and (order.amount is None or _natural(order.amount) and order.amount > 0)
-    if (order.action in FLEET_TRANSFER_TYPES or order.action in BUILD_ACTIONS
-            or order.action in (Action.EMIGRATE, Action.VP_TO_VI)):
+    if order.action in VESSEL_TRANSFERS:
         if not _natural(order.amount) or not order.amount:
             return False
-        if order.action in WORLD_BUILD_TYPES or order.action is Action.VP_TO_VI:
+        return order.target is None if VESSEL_TRANSFERS[order.action].destination_world else _label(order.target)
+    if order.action in BUILD_ACTIONS or order.action is Action.EMIGRATE:
+        if not _natural(order.amount) or not order.amount:
+            return False
+        if order.action in WORLD_BUILD_TYPES:
             return order.target is None
         return _label(order.target)
     if order.action in (Action.PROBE_VC, Action.MOVE):
@@ -529,6 +559,8 @@ def _check_orders(state, batch, players, worlds, fleets):
                 raise UnsupportedScenario("emigration_trou_noir_hors_tranche")
             production[o.subject] += o.amount
             emigration[o.subject] += o.amount
+        elif world_transfers_supported(state.profile) and o.action in VESSEL_TRANSFERS:
+            _check_transfer_endpoints(o, VESSEL_TRANSFERS[o.action], worlds, fleets)
         elif o.action == Action.VP_TO_VI:
             if o.subject not in worlds:
                 raise InvalidTurn("monde_de_transfert_inconnu")
@@ -583,6 +615,24 @@ def _check_orders(state, batch, players, worlds, fleets):
     return orders, emigration
 
 
+def _check_transfer_endpoints(order, rule, worlds, fleets) -> None:
+    if rule.source_world:
+        source = worlds.get(order.subject)
+        if source is None or source.kind != "ordinaire":
+            raise InvalidTurn("transfert_vaisseaux_ou_orbite_invalide")
+        orbit = source.id
+    else:
+        source = fleets.get(order.subject)
+        if source is None or source.owner != order.player:
+            raise InvalidTurn("transfert_vaisseaux_ou_orbite_invalide")
+        orbit = source.world
+    if not rule.destination_world:
+        receiver = fleets.get(order.target)
+        if (receiver is None or receiver.owner is None or receiver.world != orbit
+                or not rule.source_world and receiver.id == source.id):
+            raise InvalidTurn("transfert_vaisseaux_ou_orbite_invalide")
+
+
 def _fleet_transfers(orders, fleets, outcome, events) -> None:
     withdrawals = defaultdict(Counter)
     deliveries = defaultdict(Counter)
@@ -611,6 +661,45 @@ def _fleet_transfers(orders, fleets, outcome, events) -> None:
     for ident, totals in sorted(deliveries.items()):
         fleet = fleets[ident]
         fleets[ident] = replace(fleet, vc=fleet.vc + totals["vc"], vt=fleet.vt + totals["vt"])
+
+
+def _legacy_weight_eleven(orders, worlds, fleets, outcome, events, *, transfer_fleets):
+    """Conserve l'ancienne tranche VP→VI et des transferts entre flottes."""
+    transfers = Counter()
+    for o in orders:
+        if o.action != Action.VP_TO_VI:
+            continue
+        w = worlds[o.subject]
+        if w.owner != o.player:
+            outcome(o, "possession_requise")
+        elif w.vp < o.amount:
+            outcome(o, "vp_insuffisants")
+        else:
+            transfers[w.id] += o.amount
+            outcome(o)
+            events.append(Event("11", "transfert_vp_vi", w.id, o.player, amount=o.amount))
+    for ident, amount in transfers.items():
+        w = worlds[ident]
+        if amount > w.vp:
+            raise UnsupportedScenario("conflit_de_ressource_transfert")
+        worlds[ident] = replace(w, vp=w.vp - amount, vi=w.vi + amount)
+    if transfer_fleets:
+        _fleet_transfers(orders, fleets, outcome, events)
+
+
+def _ordinary_weight_eleven(orders, worlds, fleets, outcome, events):
+    try:
+        worlds, fleets, attempts = plan_vessel_transfers(orders, VESSEL_TRANSFERS, worlds, fleets)
+    except TransferOutsideSlice as error:
+        raise UnsupportedScenario(str(error)) from error
+    for attempt in attempts:
+        order = attempt.order
+        outcome(order, attempt.reason)
+        if attempt.reason is None:
+            rule = VESSEL_TRANSFERS[order.action]
+            target = None if rule.source_world and rule.destination_world else attempt.destination
+            events.append(Event("11", rule.event, order.subject, order.player, target, order.amount))
+    return worlds, fleets
 
 
 def _neutralize_empty_fleets(worlds, fleets, events) -> None:
@@ -727,27 +816,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _apply_mp_orders(orders, Action.UNLOAD_MP, worlds, fleets, players, outcome, events)
         frame("8")
 
-    # Poids 11 : prendre la possession et les VP en début de phase, puis appliquer.
-    transfers = Counter()
-    for o in orders:
-        if o.action != Action.VP_TO_VI:
-            continue
-        w = worlds[o.subject]
-        if w.owner != o.player:
-            outcome(o, "possession_requise")
-        elif w.vp < o.amount:
-            outcome(o, "vp_insuffisants")
-        else:
-            transfers[w.id] += o.amount
-            outcome(o)
-            events.append(Event("11", "transfert_vp_vi", w.id, o.player, amount=o.amount))
-    for ident, amount in transfers.items():
-        w = worlds[ident]
-        if amount > w.vp:
-            raise UnsupportedScenario("conflit_de_ressource_transfert")
-        worlds[ident] = replace(w, vp=w.vp - amount, vi=w.vi + amount)
-    if transfer_supported(state.profile):
-        _fleet_transfers(orders, fleets, outcome, events)
+    # Poids 11 : les apports de cette phase ne sont jamais une source de retraits.
+    if world_transfers_supported(state.profile):
+        worlds, fleets = _ordinary_weight_eleven(orders, worlds, fleets, outcome, events)
+    else:
+        _legacy_weight_eleven(orders, worlds, fleets, outcome, events,
+                              transfer_fleets=transfer_supported(state.profile))
     frame("11")
 
     if logistics_supported(state.profile):
