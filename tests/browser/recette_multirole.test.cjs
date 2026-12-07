@@ -78,14 +78,14 @@ async function go(role, path, expected = 200) {
   await assertNoPrivateAccount(role.page);
 }
 
-async function submit(page, button) {
+async function submit(page, button, status = 303) {
   // Les formulaires graphiques redirigent parfois vers la même URL.
   const [post, result] = await Promise.all([
     page.waitForResponse(response => response.request().method() === 'POST'),
     page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
     button.click(),
   ]);
-  assert.equal(post.status(), 303, post.url());
+  assert.equal(post.status(), status, post.url());
   assert.equal(result.status(), 200, result.url());
   await assertNoPrivateAccount(page);
 }
@@ -200,13 +200,21 @@ async function prepareDraft(session, a, b, home) {
   assert.equal(new URL(page.url()).searchParams.get('monde'), home);
   const order = page.getByRole('group', { name: 'Émigrer', exact: true });
   await order.getByLabel('Population', { exact: true }).fill('1');
-  await submit(page, order.getByRole('button', { name: 'Ajouter l’ordre' }));
+  await submit(page, order.getByRole('button', { name: 'Ajouter au brouillon' }));
   assert.equal(await page.locator('.order-group').count(), 1);
   assert.equal(await page.locator('.order-group').getAttribute('data-monde'), home);
   assert.match(await page.locator('.order-row').innerText(), /Émigrer/);
-  await submit(page, page.getByRole('button', { name: 'Calculer l’aperçu' }));
-  assert.match(await page.locator('#apercu').innerText(), /Rapport 00 · révision/);
-  assert.match(await page.locator('#apercu').innerText(), /Aucune capture garantie/);
+  const send = page.getByRole('button', { name: 'Envoyer mes ordres' });
+  assert.equal(await page.getByRole('button', { name: /aperçu/i }).count(), 0);
+  assert.ok(await send.evaluate(button => document.querySelector('.order-row').compareDocumentPosition(button)
+    & Node.DOCUMENT_POSITION_FOLLOWING));
+  await submit(page, send, 200);
+  const dialog = page.getByRole('dialog', { name: 'Vérifier mes ordres' });
+  assert.match(await dialog.innerText(), /Flotte .+ sans ordre/);
+  assert.match(await dialog.innerText(), /Aucun nouvel envoi pour l’instant/);
+  await Promise.all([page.waitForNavigation(), dialog.getByRole('button', { name: 'Annuler' }).click()]);
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.match(await page.locator('.order-row').innerText(), /Émigrer/);
   await page.getByRole('link', { name: 'Dépôt et reçu' }).click();
   assert.match(await page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
   await session.command('reprendre', 'OK reprendre tour=1');
@@ -217,10 +225,9 @@ async function prepareDraft(session, a, b, home) {
   await page.getByRole('link', { name: 'Brouillon', exact: true }).click();
   assert.equal(await page.locator('.order-group').getAttribute('data-monde'), home);
   assert.match(await page.locator('.order-row').innerText(), /Émigrer/);
-  assert.match(await page.locator('#apercu').innerText(), /Rapport 00 · révision 1/);
+  assert.equal(await page.locator('.order-row').count(), 1);
   await submit(page, page.getByRole('button', { name: 'Enlever' }));
   assert.match(await page.locator('main').innerText(), /Aucun ordre préparé/);
-  assert.match(await page.locator('#apercu').innerText(), /Aperçu périmé/);
 }
 
 async function prepareProbe(session, a, b, home) {
@@ -233,16 +240,13 @@ async function prepareProbe(session, a, b, home) {
   assert.ok(candidates.length >= 1 && candidates.every(candidate => candidate && candidate !== home));
   assert.equal(await probe.locator('input[name="quantite"]').count(), 0);
   await target.selectOption(candidates[0]);
-  await submit(a.page, probe.getByRole('button', { name: 'Ajouter l’ordre' }));
+  await submit(a.page, probe.getByRole('button', { name: 'Ajouter au brouillon' }));
   assert.equal(await a.page.locator('.order-group').getAttribute('data-monde'), home);
-  await submit(a.page, a.page.getByRole('button', { name: 'Calculer l’aperçu' }));
-  assert.match(await a.page.locator('#apercu').innerText(), /Le résultat du sondage ne figure que dans votre rapport publié/);
   await session.command('reprendre', 'OK reprendre tour=1');
   await go(b, '/ordres');
   assert.equal(await b.page.locator('.order-row').count(), 0);
   await go(a, path);
   assert.match(await a.page.locator('.order-row').innerText(), /avec un VI/);
-  assert.match(await a.page.locator('#apercu').innerText(), /Rapport 00 · révision/);
 }
 
 async function playTurn(session, a, b, admin, referee, number, hasProbe = false) {
@@ -253,21 +257,22 @@ async function playTurn(session, a, b, admin, referee, number, hasProbe = false)
   await go(admin, arbitration, 404);
   await go(a, '/archive', 404);
   await go(a, '/depot');
-  const checkbox = a.page.getByRole('checkbox', { name: /Je confirme que je dépose zéro ordre/ });
   assert.match(await a.page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
+  await a.page.getByRole('link', { name: 'Vérifier et envoyer mes ordres' }).click();
+  await submit(a.page, a.page.getByRole('button', { name: 'Envoyer mes ordres' }), 200);
+  const dialog = a.page.getByRole('dialog', { name: 'Vérifier mes ordres' });
+  const checkbox = dialog.getByRole('checkbox', { name: /Je confirme que je dépose zéro ordre/ });
+  const confirm = dialog.getByRole('button', { name: 'Confirmer l’envoi' });
   if (hasProbe) {
     assert.equal(await checkbox.count(), 0);
-    await submit(a.page, a.page.getByRole('button', { name: 'Déposer cette révision' }));
-    assert.match(await a.page.locator('#recu').innerText(), /Nombre d’ordres\s+1/);
   } else {
-    const deposit = a.page.getByRole('button', { name: 'Déposer 0 ordre' });
-    await deposit.click();
+    await confirm.click();
     assert.ok(await checkbox.evaluate(field => field.validity.valueMissing && field === document.activeElement));
-    assert.match(await a.page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
+    assert.match(await dialog.innerText(), /Aucun nouvel envoi pour l’instant/);
     await checkbox.check();
-    await submit(a.page, deposit);
-    assert.match(await a.page.locator('#recu').innerText(), /Nombre d’ordres\s+0/);
   }
+  await submit(a.page, confirm);
+  assert.match(await a.page.locator('#recu').innerText(), hasProbe ? /Nombre d’ordres\s+1/ : /Nombre d’ordres\s+0/);
   await go(b, '/depot');
   assert.match(await b.page.locator('#recu').innerText(), /Aucun reçu pour ce tour/);
 

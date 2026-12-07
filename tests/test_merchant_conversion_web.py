@@ -12,7 +12,7 @@ from nebula.publication import PublishedReport
 from nebula.turns import Mode
 from nebula.web import create_app
 from test_merchant_conversion_turn import STATE, reports
-from test_pilot_end_to_end import get_form, request
+from test_pilot_end_to_end import deposit_form, get_form, request
 from test_turns import H, TICK
 
 
@@ -55,7 +55,7 @@ class MerchantConversionWebTests(unittest.TestCase):
                 self.assertEqual(request(app, "/ordres", "a", overview)[0], "303 See Other")
                 self.assertIn("ne peuvent pas être retransférés", request(app, _PATH, "a")[2])
                 self.assertIsNone(db.receipt("a", 4))
-                deposit, _ = get_form(request(app, "/depot", "a")[2])
+                deposit, _ = deposit_form(app, "a")
                 self.assertEqual(request(app, "/depot", "a", deposit)[0], "303 See Other")
                 self.assertEqual(db.receipt("a", 4).order_count, 1)
                 now = H

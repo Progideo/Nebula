@@ -9,16 +9,16 @@ from typing import Callable, Optional, Protocol, cast
 from urllib.parse import parse_qs, quote_from_bytes
 
 from ._archive_html import render_archive
-from ._deposit_web import DepositSource, deposit_page, deposit_url, read_context
+from ._deposit_web import DepositSource, _closed, deposit_page, deposit_url, read_context
 from ._diplomacy_web import diplomacy_page
 from ._draft_web import draft_page
 from ._enrollment_web import EnrollmentSource, enrollment_page
 from ._preparation_web import preparation_page
 from ._referee_web import RefereeSource, referee_page
 from ._report_html import STYLE, render_page, shell
-from .coloniser import Profile, transfer_supported
+from .coloniser import Profile, published_names_supported, transfer_supported
 from .diplomacy import ConversationStorageError, Conversations, DiplomacySource
-from .drafts import DraftRevisionConflict, DraftStorage, DraftStorageError, DraftStore, DraftUnavailable
+from .drafts import DraftRevisionConflict, DraftStorage, DraftStorageError, DraftStore, DraftUnavailable, published_recipients
 from .enrollment import EnrollmentStorageError
 from .knowledge import Knowledge
 from .preparation import DurablePreparation
@@ -120,6 +120,7 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                                       for method in ("player_turn", "submit", "receipt")):
         raise TypeError("service_de_depot_requis")
     deposits = cast(DepositSource, source) if enable_submissions else None
+    deposit_secret = token_bytes(32) if enable_submissions else b""
     if enable_refereeing and not all(callable(getattr(source, method, None))
                                       for method in ("referee_turn", "authorize")):
         raise TypeError("service_d_arbitrage_requis")
@@ -237,7 +238,7 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
         if is_deposit:
             try:
                 status, page, location = deposit_page(environ, deposits, account, store, deposit_route,
-                                                      web_clock)
+                                                      web_clock, deposit_secret)
             except DraftStorageError:
                 return _response(start_response, "503 Service Unavailable", _DRAFTS_UNAVAILABLE, method=method)
             except (DraftUnavailable, PlayerAccessDenied, ValueError):
@@ -257,13 +258,18 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                     view = published.knowledge
                 else:
                     view = context.knowledge
-                    published = _read(source, account, view.turn) if transfer_supported(active_profile) else None
+                    published = (_read(source, account, view.turn)
+                                 if transfer_supported(active_profile) or published_names_supported(active_profile) else None)
                     if published is not None and published.knowledge != view:
                         raise DraftUnavailable()
                 deposit_href = deposit_url(deposit_route, context) if context is not None else None
                 page, location = draft_page(environ, view, account, active_profile, store, orders_route,
                                             deposit_href=deposit_href,
-                                            foreign_fleets=published.foreign_fleets if published is not None else ())
+                                            deposit_action=(deposit_route if context is not None
+                                                            and not _closed(context, web_clock) else None),
+                                            foreign_fleets=published.foreign_fleets if published is not None else (),
+                                            recipients=published_recipients(view, published.known_names)
+                                            if published is not None else ())
             except DraftStorageError:
                 return _response(start_response, "503 Service Unavailable", _DRAFTS_UNAVAILABLE, method=method)
             except DraftRevisionConflict:

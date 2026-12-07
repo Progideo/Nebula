@@ -115,7 +115,10 @@ class MultiRoleRecipeTests(unittest.TestCase):
                 get("admin", f"/arbitrage?tour={turn}", "404 Not Found")
                 get("joueur-a", "/archive", "404 Not Found")
                 self.assertEqual(session.command("publier"), "attente_echeance")
-                form, _ = get_form(get("joueur-a", "/depot"))
+                verification, _ = get_form(get("joueur-a", "/ordres"), field="verifier")
+                dialog_status, _, dialog = request(apps["joueur-a"], "/depot", "compte-externe", verification)
+                self.assertEqual(dialog_status, "200 OK", dialog)
+                form, _ = get_form(dialog, field="confirmation_envoi")
                 has_order = with_probe and turn == 1
                 if has_order:
                     receipt_page = post("joueur-a", "/depot", form)

@@ -20,7 +20,7 @@ def _time(timestamp: datetime) -> str:
 
 def _receipt(receipt: Optional[Receipt]) -> str:
     if receipt is None:
-        details = "<p>Aucun reçu pour ce tour. Un brouillon ou un aperçu n’est pas un dépôt.</p>"
+        details = "<p>Aucun reçu pour ce tour. Le brouillon n’a pas encore été envoyé.</p>"
     else:
         details = (
             f'<dl><dt>Tour</dt><dd>{receipt.turn:02d}</dd>'
@@ -42,19 +42,33 @@ def historical_receipt(number: int, receipt: Optional[Receipt], route: str) -> s
     ))
 
 
-def _form(turn: PlayerTurn, draft: Draft, route: str) -> str:
-    fields = (
-        _hidden("rapport", turn.knowledge.turn) + _hidden("tour", turn.number)
-        + _hidden("revision", draft.revision) + _hidden("jeton", draft.token)
+def render_confirmation(
+    turn: PlayerTurn, draft: Draft, route: str, *, reminders: tuple[str, ...],
+    token: str,
+) -> str:
+    base = route.rsplit("/", 1)[0]
+    cancel = escape(f"{base}/ordres#fin-des-ordres")
+    count = len(draft.orders)
+    label = "ordre" if count <= 1 else "ordres"
+    checks = "".join(f"<li>{escape(item)}</li>" for item in reminders)
+    items = f"<ul>{checks}</ul>" if checks else "<p>Aucun point suspect détecté.</p>"
+    fields = (_hidden("rapport", turn.knowledge.turn) + _hidden("tour", turn.number)
+              + _hidden("revision", draft.revision) + _hidden("jeton", draft.token)
+              + _hidden("confirmation_envoi", token))
+    empty = ('' if count else
+             '<p><label><input type="checkbox" name="confirmer_vide" value="oui" required>'
+             ' Je confirme que je dépose zéro ordre pour ce tour.</label></p>')
+    return (
+        '<div class="send-overlay"><dialog class="send-dialog" open aria-modal="true" '
+        'aria-labelledby="confirmation-titre" aria-describedby="confirmation-detail">'
+        '<h2 id="confirmation-titre">Vérifier mes ordres</h2>'
+        f'<p id="confirmation-detail">{count} {label} pour le tour {turn.number:02d}. '
+        'Aucun nouvel envoi pour l’instant.</p>'
+        f'{items}<form method="get" action="{cancel}"><button autofocus>Annuler</button></form>'
+        f'<form method="post" action="{escape(route)}">{fields}{empty}'
+        '<div class="send-actions"><button>Confirmer l’envoi</button></div></form>'
+        '</dialog></div>'
     )
-    if draft.orders:
-        confirm = ""
-        action = "Déposer cette révision"
-    else:
-        confirm = ('<p><label><input type="checkbox" name="confirmer_vide" value="oui" required>'
-                   ' Je confirme que je dépose zéro ordre pour ce tour.</label></p>')
-        action = "Déposer 0 ordre"
-    return f'<form method="post" action="{route}">{fields}{confirm}<button>{action}</button></form>'
 
 
 def render_deposit(
@@ -69,7 +83,7 @@ def render_deposit(
     if closed:
         form = '<p><strong>Dépôts clos</strong> · Aucun ajout possible, même avant le gel technique.</p>'
     else:
-        form = _form(turn, draft, route)
+        form = f'<p><a href="{orders_href}#fin-des-ordres">Vérifier et envoyer mes ordres</a></p>'
     h = f"Dépôt du tour {turn.number:02d}"
     count = len(draft.orders)
     label = "ordre" if count <= 1 else "ordres"

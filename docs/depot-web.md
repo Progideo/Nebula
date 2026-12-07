@@ -1,8 +1,9 @@
 # Lot 12b — Dépôt explicite et reçu privé
 
-Le brouillon et l'aperçu restent des outils de préparation. La remise a
-son propre écran. Elle ne se produit que lorsque le joueur confirme le
-dépôt de la révision exacte du brouillon pour le tour attendu. Un brouillon
+Depuis le brouillon, le bouton **Envoyer mes ordres**, sous la liste complète,
+ouvre **Vérifier mes ordres** sans rien déposer. **Annuler** revient au
+brouillon. **Confirmer l’envoi** présente la révision vérifiée au service
+des tours. L’écran de reçu reste séparé. Un brouillon
 vide demande une confirmation distincte et produit alors un reçu à zéro
 ordre. Sans dépôt accepté il n'y a pas de reçu, ce qui est distinct de ce
 zéro. Aucun détail sur les autres joueurs ou le lot gelé n'est exposé.
@@ -24,8 +25,10 @@ zéro. Aucun détail sur les autres joueurs ou le lot gelé n'est exposé.
 Le transport fournit `REMOTE_USER` après authentification. Avec
 `create_app(source, enable_submissions=True)`, le joueur utilise
 `GET /depot` et `POST /depot`. Le serveur récupère le contexte sur la source
-du jeu. La requête de dépôt est liée au compte, rapport, tour, numéro de
-révision et jeton du brouillon. L'application prend une copie immuable et
+du jeu. Le formulaire de confirmation est signé et lié au compte, à la partie, au
+rapport, au tour, à la révision et au jeton du brouillon. Un redémarrage
+de l’application oblige à refaire cette vérification. Sans confirmation
+valide, rien n’est enregistré. L’application prend une copie immuable et
 appelle `submit`; lui seul valide, note l'heure effective et décide si le
 dépôt est enregistré. Un autre brouillon ne peut se substituer au brouillon
 confirmé. Le gel bloque toute modification du dépôt.
@@ -37,13 +40,26 @@ la même adresse ouvre le reçu propre dans l'historique, sans formulaire.
 Ce n'est pas une promesse de réussite des actions. Résolution,
 gel, publication et notification ne sont pas déclenchés par cette vue.
 
+## Rappels avant l’envoi
+
+Les rappels ne lisent que le dernier rapport individuel et le brouillon.
+Un ordre mentionnant un monde ou un pseudonyme de même nom ne compte pas
+pour une flotte. Une construction ou un transfert à destination d’une
+flotte propre compte comme tâche. La production couvre les ordres qui
+utilisent des unités de production, dont la recherche et l’émigration,
+pas une conversion financée uniquement par des VI. Un monde non possédé,
+un renseignement ancien ou une capacité publiée à zéro n’est pas signalé.
+La capacité est une indication publiée, pas une prédiction de la résolution.
+Les refus certains du service des tours et le traitement de l’échéance
+ne changent pas.
+
 ## Démonstration locale fictive
 
 ```sh
 PYTHONPATH=src:tests python3 examples/rapport_carte.py --joueur A --depot
 ```
 
-Ouvrir [l’écran de dépôt de la démonstration](http://127.0.0.1:8765/depot).
+Ouvrir [les ordres de la démonstration](http://127.0.0.1:8765/ordres).
 Le tour fictif T04 est ouvert en mémoire avec une horloge fixée juste avant
 l'échéance. Le dépôt peut être essayé avec zéro ordre confirmé ou depuis
 l'onglet Ordres. Ce serveur local n'utilise aucun compte ni dépôt réel.

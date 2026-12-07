@@ -37,6 +37,9 @@ voisins sans coordonnées gardent un placement schématique.
 
    ![Brouillon avec formulaire structuré et aperçu explicitement non officiel](maquettes-nebutil/02-ordres-apercu.svg)
 
+   Le bouton d’aperçu de cette planche est remplacé par la
+   [vérification à l’envoi](maquette-ordres-diplomatiques.md#ajouter-vérifier-envoyer).
+
 3. [Dépôt et reçu](maquettes-nebutil/03-depot-recu.svg) — reçu valide malgré une révision refusée, dépôt à zéro ordre, absence de reçu et fermeture stricte à l'échéance.
 
    ![Dernier reçu accepté et autres états possibles d'un dépôt](maquettes-nebutil/03-depot-recu.svg)

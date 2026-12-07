@@ -15,6 +15,7 @@ from nebula.publication import PublishedReport
 from nebula.turns import GameTurns, Mode
 from nebula.web import create_app
 from test_coloniser_n import DRAWS, VIEW_A, VIEW_B
+from test_pilot_end_to_end import get_form
 from test_publication import ACCOUNT_A, ACCOUNT_B, ACCOUNT_C, C_HOME, MEMBERS, STATE, VIEW_C
 from test_turns import DRAW_N, H, TICK, TURN
 from test_web import request
@@ -36,16 +37,32 @@ class DepositWeb(unittest.TestCase):
     def get(self, account=ACCOUNT_A, query="", **kwargs):
         return request(self.app, query, path="/depot", account=account, **kwargs)
 
+    def send(self, path, account, fields):
+        content = urlencode(fields).encode("ascii")
+        return request(self.app, path=path, account=account, method="POST",
+                       CONTENT_TYPE="application/x-www-form-urlencoded", CONTENT_LENGTH=str(len(content)),
+                       **{"wsgi.input": BytesIO(content)})
+
     def post(self, path, account=ACCOUNT_A, **overrides):
         view = self.game.report(account).knowledge if account in MEMBERS else VIEW_A
         draft = self.drafts.read(account, view)
         fields = {"rapport": view.turn, "revision": draft.revision, "jeton": draft.token}
-        if path == "/depot":
-            fields["tour"] = view.turn + 1
-        content = urlencode({**fields, **overrides}).encode("ascii")
-        return request(self.app, path=path, account=account, method="POST",
-                       CONTENT_TYPE="application/x-www-form-urlencoded", CONTENT_LENGTH=str(len(content)),
-                       **{"wsgi.input": BytesIO(content)})
+        if path != "/depot":
+            return self.send(path, account, {**fields, **overrides})
+        fields["tour"] = view.turn + 1
+        check = self.send(path, account, {**fields, **{k: v for k, v in overrides.items() if k != "confirmer_vide"},
+                                          "verifier": "oui"})
+        if check["status"] != "200 OK":
+            return check
+        confirm, _ = get_form(check["body"], field="confirmation_envoi")
+        return self.send(path, account, {**confirm, **overrides})
+
+    def prepare(self, account=ACCOUNT_A):
+        page = request(self.app, path="/ordres", account=account)
+        fields, _ = get_form(page["body"], field="verifier")
+        dialog = self.send("/depot", account, fields)
+        self.assertEqual(dialog["status"], "200 OK", dialog["body"])
+        return dialog
 
     def add_move(self, target):
         result = self.post("/ordres", operation="ajouter", action=Action.MOVE.value, sujet="FA", cible=target)
@@ -74,9 +91,9 @@ class DepositWeb(unittest.TestCase):
         self.assertIn("Ce reçu confirme un dépôt, pas la réussite des ordres.", refused["body"])
 
     def test_zero_explicitement_confirme_et_absence_sont_distincts(self):
-        empty = self.get(account=ACCOUNT_B)["body"]
+        empty = self.prepare(ACCOUNT_B)["body"]
         self.assertIn('name="confirmer_vide"', empty)
-        self.assertIn("Aucun reçu pour ce tour", empty)
+        self.assertIn("Aucun nouvel envoi pour l’instant.", empty)
         unconfirmed = self.post("/depot", account=ACCOUNT_B)
         self.assertEqual(unconfirmed["status"], "422 Unprocessable Entity")
         self.assertIsNone(self.game.receipt(ACCOUNT_B, TURN))
@@ -94,10 +111,11 @@ class DepositWeb(unittest.TestCase):
         self.add_move("N")
         self.assertEqual(self.post("/depot")["status"], "303 See Other")
         receipt = self.game.receipt(ACCOUNT_A, TURN)
+        checked, _ = get_form(self.prepare()["body"], field="confirmation_envoi")
         self.now = H
         self.assertIn("Dépôts clos", self.get()["body"])
         self.assertNotIn("Déposer cette révision", self.get()["body"])
-        too_late = self.post("/depot")
+        too_late = self.send("/depot", ACCOUNT_A, checked)
         self.assertEqual(too_late["status"], "409 Conflict")
         self.assertIn("Dépôts clos", too_late["body"])
         self.assertIs(self.game.receipt(ACCOUNT_A, TURN), receipt)
@@ -203,6 +221,37 @@ class DepositWeb(unittest.TestCase):
             self.assertNotIn(secret, a)
         self.assertEqual(self.get(method="HEAD")["body"], "")
         self.assertEqual(request(create_app(self.game), path="/depot")["status"], "404 Not Found")
+
+    def test_popup_prive_et_sans_ecriture_avant_confirmation(self):
+        self.add_move("N")
+        ordinary = request(self.app, path="/ordres")["body"]
+        self.assertNotIn("Calculer l’aperçu", ordinary)
+        self.assertLess(ordinary.index('data-ordre="o001"'), ordinary.index("Envoyer mes ordres"))
+        self.assertNotIn("<dialog", ordinary)
+        initial = self.drafts.read(ACCOUNT_A, VIEW_A)
+        bare, _ = get_form(ordinary, field="verifier")
+        del bare["verifier"]
+        self.assertEqual(self.send("/depot", ACCOUNT_A, bare)["status"], "404 Not Found")
+        warnings = self.prepare(ACCOUNT_A)["body"]
+        dialog = warnings.split("<dialog", 1)[1]
+        self.assertIn('aria-modal="true"', dialog)
+        self.assertIn("Annuler", dialog)
+        self.assertIn("Confirmer l’envoi", dialog)
+        self.assertIn("industries sans ordre de production", dialog)
+        self.assertNotIn("Flotte FA sans ordre", dialog)
+        self.assertNotIn("Flotte FB", dialog)
+        self.assertNotIn(C_HOME, dialog)
+        self.assertIsNone(self.game.receipt(ACCOUNT_A, TURN))
+        back = request(self.app, path="/ordres")
+        self.assertNotIn("<dialog", back["body"])
+        self.assertEqual(self.drafts.read(ACCOUNT_A, VIEW_A), initial)
+        checked, _ = get_form(warnings, field="confirmation_envoi")
+        counterfeit = dict(checked, confirmation_envoi="incorrect")
+        self.assertEqual(self.send("/depot", ACCOUNT_A, counterfeit)["status"], "404 Not Found")
+        self.assertIsNone(self.game.receipt(ACCOUNT_A, TURN))
+        self.add_move("X")
+        self.assertEqual(self.send("/depot", ACCOUNT_A, checked)["status"], "409 Conflict")
+        self.assertIsNone(self.game.receipt(ACCOUNT_A, TURN))
 
     def test_depot_sur_sqlite_reouvert_et_recu_commite(self):
         with TemporaryDirectory() as directory:

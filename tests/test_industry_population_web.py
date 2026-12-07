@@ -14,7 +14,7 @@ from nebula.runner import Progress, run_due
 from nebula.turns import Mode
 from nebula.web import create_app
 from test_industry_turn import STATE, revise_view
-from test_pilot_end_to_end import get_form, request
+from test_pilot_end_to_end import deposit_form, get_form, request
 from test_research_turn import A, B, MEMBERS, record
 from test_route_turn import replace_world
 from test_turns import H, TICK
@@ -71,7 +71,7 @@ class IndustryPopulationWeb(unittest.TestCase):
         return self.page(app)
 
     def deposit(self, app, expect="303 See Other"):
-        fields, _ = get_form(self.page(app, "/depot"))
+        fields, _ = deposit_form(app, ACCOUNT_A)
         return self.post(app, fields, path="/depot", expect=expect)
 
     def test_industry_draft_edit_preview_then_submit_and_publish(self):

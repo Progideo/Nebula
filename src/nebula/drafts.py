@@ -8,9 +8,11 @@ from typing import Optional, Protocol, Union
 from ._draft_route import graph_of, initial_steps
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS, POSTURES,
-    VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported, armed_neutrals_supported, mp_loading_rights_supported,
+    DIRECTIONAL_DECLARATIONS, VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported,
+    armed_neutrals_supported, mp_loading_rights_supported,
 )
 from .knowledge import BlackHoleIntel, DetailedFleet, Knowledge, TotalFleet, merchant_is_published
+from .published_names import PublishedNames
 
 
 # Liste d'interface distincte des recherches reconnues par le moteur.
@@ -26,8 +28,10 @@ WORLD_TO_MERCHANT_FLEET = (Action.CONVERT_VI_TO_VT_ON_FLEET, Action.CONVERT_VP_T
 FLEET_TO_WORLD = (Action.TRANSFER_VC_TO_VI, Action.TRANSFER_VC_TO_VP)
 TRANSFER_TO_FLEET = (frozenset(FLEET_TRANSFER_TYPES) | frozenset((*WORLD_TO_FLEET, *WORLD_TO_MERCHANT_FLEET))
                      | {Action.CONVERT_VC_TO_VT_ON_FLEET})
+DIPLOMATIC_ORDERS = DIRECTIONAL_DECLARATIONS | {Action.GIFT_FLEET, Action.GIFT_WORLD}
 TARGETED_ORDERS = (frozenset((Action.EMIGRATE, Action.MOVE, Action.PROBE_VC))
-                   | frozenset(WORLD_PROBES) | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS | TRANSFER_TO_FLEET)
+                   | frozenset(WORLD_PROBES) | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS | TRANSFER_TO_FLEET
+                   | DIPLOMATIC_ORDERS)
 WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Action.RAISE_POPULATION_CAP)
 REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, *WORLD_DEVELOPMENT)) | BUILD_ACTIONS
                      | frozenset(DRAFT_RESEARCH) | frozenset(VESSEL_TRANSFERS))
@@ -153,8 +157,21 @@ class OrderChoice:
     conditional_loading: bool = False
 
 
-def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
-            foreign_fleets: tuple[ForeignFleet, ...] = ()) -> tuple[OrderChoice, ...]:
+def published_recipients(view: Knowledge, names: Optional[PublishedNames]) -> tuple[str, ...]:
+    if names is None:
+        return ()
+    if (type(names) is not PublishedNames
+            or (names.game, names.player, names.turn) != (view.game, view.player, view.turn)
+            or type(names.names) is not tuple or any(type(name) is not str or not name for name in names.names)):
+        raise DraftUnavailable()
+    return tuple(sorted(set(names.names) - {view.player}))
+
+
+def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(), *,
+            foreign_fleets: tuple[ForeignFleet, ...] = (), recipients: tuple[str, ...] = ()) -> tuple[OrderChoice, ...]:
+    if world is None:
+        return tuple(OrderChoice(action, view.player, recipients) for action in Action
+                     if recipients and action in DIRECTIONAL_DECLARATIONS and action_supported(profile, action))
     worlds = {item.id: item for item in view.worlds}
     intel = worlds.get(world)
     if intel is None:
@@ -186,6 +203,10 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
         options.extend(OrderChoice(action, world) for action in DRAFT_RESEARCH if action_supported(profile, action))
         options.extend(OrderChoice(action, world) for action in WORLD_DEVELOPMENT if action_supported(profile, action))
     if not isinstance(intel, BlackHoleIntel):
+        if recipients and action_supported(profile, Action.GIFT_WORLD):
+            options.append(OrderChoice(Action.GIFT_WORLD, world, recipients))
+        if recipients and action_supported(profile, Action.GIFT_FLEET):
+            options.extend(OrderChoice(Action.GIFT_FLEET, fleet.id, recipients) for fleet in own_fleets)
         known_merchant = bool(own_fleets) and merchant_is_published(view)
         if known_merchant and action_supported(profile, Action.CONVERT_VC_TO_VT):
             options.extend(OrderChoice(Action.CONVERT_VC_TO_VT, f.id) for f in own_fleets)
@@ -250,11 +271,12 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
 def world_of(view: Knowledge, order: Order) -> Optional[str]:
     """Classement d'affichage, indépendant de l'ordre de résolution."""
     transfer = VESSEL_TRANSFERS.get(order.action)
-    if (order.action in {Action.EMIGRATE, Action.NAME_WORLD, Action.PLUNDER_WORLD} or order.action in BUILD_ACTIONS
+    if (order.action in {Action.EMIGRATE, Action.NAME_WORLD, Action.PLUNDER_WORLD, Action.GIFT_WORLD}
+            or order.action in BUILD_ACTIONS
             or transfer is not None and transfer.source_world
             or order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT or order.action in WORLD_PROBES):
         return order.subject
-    if (order.action in (Action.MOVE, Action.ROUTE) or transfer is not None
+    if (order.action in (Action.MOVE, Action.ROUTE, Action.GIFT_FLEET) or transfer is not None
             or order.action in MP_ACTIONS or order.action in COMBAT_ACTIONS
             or order.action in POSTURES or order.action in FLEET_SCOUTING):
         return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)

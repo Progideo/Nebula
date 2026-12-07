@@ -19,7 +19,7 @@ from nebula.publication import PublishedReport
 from nebula.turns import Mode
 from nebula.web import create_app
 from test_coloniser_n import VIEW_A, VIEW_B
-from test_pilot_end_to_end import get_form
+from test_pilot_end_to_end import deposit_form, get_form
 from test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
 from test_turns import H, TICK, TURN
 from test_web import request
@@ -163,7 +163,7 @@ class DurableDraftTests(unittest.TestCase):
             page = request(app, path="/ordres")
             preview, _ = get_form(page["body"], operation="apercu")
             self.assertEqual(post(app, "/ordres", preview)["status"], "303 See Other")
-            deposit, _ = get_form(request(app, path="/depot")["body"])
+            deposit, _ = deposit_form(app, ACCOUNT_A)
             self.assertIsNone(game.receipt(ACCOUNT_A, TURN))
             self.assertIsNone(game.receipt(ACCOUNT_B, TURN))
 
@@ -177,6 +177,7 @@ class DurableDraftTests(unittest.TestCase):
             refused = post(app, "/depot", deposit, account=ACCOUNT_B)
             self.assertEqual(refused["status"], "404 Not Found")
             self.assertIsNone(game.receipt(ACCOUNT_B, TURN))
+            deposit, _ = deposit_form(app, ACCOUNT_A)
             accepted = post(app, "/depot", deposit)
             self.assertEqual(accepted["status"], "303 See Other")
             anchor = urlsplit(accepted["headers"]["Location"])

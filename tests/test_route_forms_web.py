@@ -19,7 +19,7 @@ from nebula.publication import GamePublication, PublishedReport
 from nebula.turns import GameTurns, Mode
 from nebula.web import create_app
 from test_durable_drafts import post
-from test_pilot_end_to_end import get_form
+from test_pilot_end_to_end import deposit_form, get_form
 from test_publication import ACCOUNT_A, ACCOUNT_B
 from test_route_turn import A, B, STATE, replace_world
 from test_turns import H, TICK
@@ -134,7 +134,7 @@ class RouteFormsWeb(unittest.TestCase):
                 self.assertIn("Aperçu périmé", browse(app, edited["headers"]["Location"])["body"])
                 self.assertEqual(drafts.read(ACCOUNT_A, A).orders, (replace(previous.orders[0], path=("W1", "W2")),))
                 self.assertIsNone(game.receipt(ACCOUNT_A, 4))
-                deposit, _ = get_form(browse(app, "/depot")["body"])
+                deposit, _ = deposit_form(app, ACCOUNT_A)
                 self.assertEqual(post(app, "/depot", deposit, account=ACCOUNT_B)["status"], "404 Not Found")
                 accepted = post(app, "/depot", deposit)
                 self.assertEqual(accepted["status"], "303 See Other")

@@ -101,6 +101,14 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px s
   border-radius: .35rem; background: #0a1625; }
 .enrollment button { background: var(--accent); color: #07111d; font-weight: 700; }
 #saisie ~ nav a[aria-current="true"] { font-weight: 800; color: #fff; }
+.send-orders { display: flex; justify-content: flex-end; margin-top: .65rem; }
+.send-orders button, .send-actions button { color: #07111d; background: var(--accent); font-weight: 700; }
+.send-overlay { position: fixed; z-index: 2; inset: 0; background: rgb(0 0 0 / 72%);
+  display: grid; place-items: center; padding: 1rem; }
+.send-dialog[open] { position: relative; width: min(100%, 36rem); max-height: calc(100vh - 2rem);
+  margin: 0; overflow: auto; color: #edf5fb; background: var(--panel); border: 1px solid var(--border);
+  border-radius: .8rem; padding: 1.2rem; overflow-wrap: anywhere; }
+.send-dialog form { display: inline-block; margin-right: .5rem; margin-top: .55rem; }
 .blocking { color: #ffaaa1; }
 .condition { color: #ffcf83; }
 @media (max-width: 65rem) {

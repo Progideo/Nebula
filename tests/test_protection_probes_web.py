@@ -6,7 +6,7 @@ import unittest
 from nebula.coloniser import Action, EMPTY_FLEET_CAPTURE_PROFILE
 from nebula.knowledge import BlackHoleIntel, WorldIntel
 from nebula.publication import PlayerAccessDenied
-from test_pilot_end_to_end import get_form, options, request
+from test_pilot_end_to_end import deposit_form, get_form, options, request
 from test_protection_probes_turn import A as A_VIEW, B as B_VIEW, STATE, change, record, view_initial
 import test_scout_protections_web as scout_web
 from test_turns import H
@@ -52,7 +52,7 @@ class ProtectionProbeFormsTests(unittest.TestCase):
         self.assertEqual((game.report(A), game.report(B)), prior)
         self.assertIsNone(game.receipt(A, 4))
 
-        fields, _ = get_form(self.page(app, "/depot"))
+        fields, _ = deposit_form(app, A)
         self.post(app, fields, "/depot")
         self.assertEqual(game.receipt(A, 4).order_count, 2)
         self.now = H
