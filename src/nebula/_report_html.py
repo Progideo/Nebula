@@ -5,7 +5,7 @@ from typing import Callable, Optional
 from urllib.parse import urlencode
 
 from ._player_map import connections, render_map, world_status
-from .knowledge import DetailedFleet, OwnPosturedFleet, TotalFleet, WorldIntel
+from .knowledge import DetailedFleet, NamedWorldIntel, OwnPosturedFleet, TotalFleet, WorldIntel
 from .publication import PublishedReport
 
 
@@ -172,6 +172,8 @@ def _world_details(
     if world.coordinates is not None:
         coordinates = f"({world.coordinates[0]}, {world.coordinates[1]})"
     facts = [("Coordonnées", coordinates)]
+    if isinstance(world, NamedWorldIntel):
+        facts.insert(0, ("Nom observé", world.name))
     details = world.details
     if details is not None:
         facts += [

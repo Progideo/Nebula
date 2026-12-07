@@ -7,7 +7,7 @@ from re import fullmatch
 import sqlite3
 from typing import Optional, Union
 
-from .coloniser import Action, MP_ACTIONS, Order, RouteOrder, order_shape
+from .coloniser import Action, MP_ACTIONS, Order, RouteOrder, WorldNameOrder, order_shape
 from .drafts import (
     DRAFT_ACTIONS, REQUIRED_QUANTITY, TARGETED_ORDERS, Draft, DraftStorageError, DraftUnavailable,
     _change_draft, _check_draft, _new_draft,
@@ -28,7 +28,7 @@ def _key(account: str, view: Knowledge) -> tuple[str, str, int]:
 
 
 def _encode_order(order: Order, player: str) -> list:
-    if (type(order) not in (Order, RouteOrder) or order.player != player or type(order.action) is not Action
+    if (type(order) not in (Order, RouteOrder, WorldNameOrder) or order.player != player or type(order.action) is not Action
             or order.action not in DRAFT_ACTIONS or not order_shape(order)
             or (order.action in TARGETED_ORDERS) != (order.target is not None)
             or order.target is not None and (type(order.target) is not str or not order.target.strip())
@@ -39,6 +39,8 @@ def _encode_order(order: Order, player: str) -> list:
     fields = [order.id, order.action.value, order.subject, order.target, order.amount]
     if isinstance(order, RouteOrder):
         fields.append(list(order.path))
+    elif isinstance(order, WorldNameOrder):
+        fields.append(order.name)
     return fields
 
 
@@ -56,12 +58,17 @@ def _decode_orders(encoded, player, next_id):
         number = int(ident[1:])
         if not last < number < next_id or f"o{number:03d}" != ident:
             raise ValueError
+        action = Action(action)
         if steps:
-            if type(steps[0]) is not list:
+            extension = steps[0]
+            if action is Action.ROUTE and type(extension) is list:
+                order = RouteOrder(ident, player, action, subject, target, amount, path=tuple(extension))
+            elif action is Action.NAME_WORLD and type(extension) is str:
+                order = WorldNameOrder(ident, player, action, subject, target, amount, name=extension)
+            else:
                 raise ValueError
-            order = RouteOrder(ident, player, Action(action), subject, target, amount, path=tuple(steps[0]))
         else:
-            order = Order(ident, player, Action(action), subject, target, amount)
+            order = Order(ident, player, action, subject, target, amount)
         _encode_order(order, player)  # Les mêmes invariants à l'écriture et à la reprise.
         orders.append(order)
         last = number

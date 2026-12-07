@@ -56,8 +56,7 @@ si le rapport précédent indiquait un autre propriétaire. Un monde caché
 n’est pas proposé par l’aperçu. Le nom n’est projeté qu’avec les détails
 actuellement observés du monde. Un simple signalement ne le donne pas, et
 un souvenir conserve le dernier nom observé sans le rafraîchir. Le nommage
-ne crée ni observation ni rencontre. Aucun formulaire ou affichage
-supplémentaire n’est ouvert.
+ne crée ni observation ni rencontre.
 
 Les dossiers et points de reprise acceptent les trois formes additives
 `WorldNameOrder`, `NamedWorld` et `NamedWorldIntel`. Les autres ordres,
@@ -67,4 +66,24 @@ le rejeu sans la base et la reprise du nom au tour suivant.
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_world_naming_turn.py -v
+```
+
+## Nommage dans le brouillon web
+
+Dans le profil qui le permet, l’action **Nommer le monde** prend un texte
+sur une ligne pour le monde sélectionné. Le serveur n’accepte qu’un monde
+du rapport et exclut un trou noir identifié ou une mine vue au dernier
+tour. Il ne laisse pas entendre qu’une prise anticipée réussira. L’aperçu
+indique seulement la condition de propriété à la phase 16, et aucun reçu
+n’est créé avant le dépôt explicite. Le brouillon SQLite rouvre les noms
+et garde les anciens formats à cinq champs et les chemins existants.
+
+Après publication, la **fiche latérale** affiche le nom issu du seul
+rapport du joueur. Le nom ne remplace pas l’identifiant dans la carte et
+ne change aucune liaison. Une page d’un ancien tour ne reçoit pas le
+nouveau nom. La recette WSGI vérifie la saisie, la modification, la
+reprise, l’isolation des comptes et le rendu comme texte.
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -p test_world_naming_web.py -v
 ```

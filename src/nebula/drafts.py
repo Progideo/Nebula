@@ -26,7 +26,7 @@ WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Actio
 REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.VP_TO_VI, *WORLD_DEVELOPMENT))
                      | BUILD_ACTIONS | frozenset(DRAFT_RESEARCH))
 DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS | frozenset(POSTURES)
-                 | FLEET_SCOUTING | {Action.ROUTE})
+                 | FLEET_SCOUTING | {Action.ROUTE, Action.NAME_WORLD})
 
 
 class DraftUnavailable(LookupError):
@@ -179,6 +179,8 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
         if targets and action_supported(profile, Action.PROBE_VC):
             options.extend(OrderChoice(Action.PROBE_VC, f.id, targets) for f in own_fleets if f.vc)
         details = intel.details if intel.seen_turn == view.turn else None
+        if action_supported(profile, Action.NAME_WORLD) and (details is None or not details.mining_capacity):
+            options.append(OrderChoice(Action.NAME_WORLD, world))
         if (action_supported(profile, Action.FIRE_PROTECTIONS) and details is not None
                 and details.owner not in (None, view.player) and not details.mining_capacity
                 and (details.vi or details.vp)):
@@ -200,7 +202,7 @@ def choices(view: Knowledge, world: str, profile: Profile = Profile(), *,
 
 def world_of(view: Knowledge, order: Order) -> Optional[str]:
     """Classement d'affichage, indépendant de l'ordre de résolution."""
-    if (order.action in {Action.EMIGRATE, Action.VP_TO_VI} or order.action in BUILD_ACTIONS
+    if (order.action in {Action.EMIGRATE, Action.VP_TO_VI, Action.NAME_WORLD} or order.action in BUILD_ACTIONS
             or order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT):
         return order.subject
     if (order.action in (Action.MOVE, Action.ROUTE) or order.action in MP_ACTIONS or order.action in COMBAT_ACTIONS
