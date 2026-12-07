@@ -59,6 +59,49 @@ rôles, les transitions et les refus sans ouvrir de socket. La
 incidents de publication. Les tests sans navigateur ne suffisent pas à
 constater la lisibilité ni la navigation au clavier.
 
+## Lancer la recette multirôle avec un plan de trésors
+
+Le lanceur multirôle accepte aussi le profil `tresors`. Ce
+profil demande un fichier JSON privé avec une version, une graine
+privée distincte de la graine de carte, et un catalogue explicite.
+Les profils `v1`, `v6` et `v7` ne prennent pas ce fichier.
+Le catalogue suivant, à deux pièces, est un exemple fictif :
+
+```sh
+dossier_plan=$(mktemp -d)
+(
+  umask 077
+  graine=$(python3 -c 'from secrets import token_hex; print(token_hex(32))')
+  cat > "$dossier_plan/plan-tresors.json" <<JSON
+{
+  "version": "placement-tresors/1",
+  "graine": "$graine",
+  "catalogue": [
+    {"type": "ordinaire", "id": "statue-test", "nom": "statue", "adjectif": "ancien"},
+    {"type": "special", "id": "diamant-test", "special": "petit_diamant"}
+  ]
+}
+JSON
+)
+PYTHONPATH=src python3 examples/recette_multirole.py --profil tresors --plan-tresors "$dossier_plan/plan-tresors.json"
+```
+
+Utiliser les quatre adresses locales comme dans la recette
+multirôle. Inscrire les joueurs, vérifier la carte et geler les
+affectations. La commande terminal `lancer` applique le
+[placement privé](scores-tresors.md#t09f--placement-privé-au-lancement)
+sur le dossier gelé. Au tour zéro, chaque joueur voit uniquement
+ses pièces. La commande `reprendre` relit les positions figées
+dans SQLite. Elle ne relit ni le fichier ni sa graine.
+
+Le JSON n’accepte ni attribut de position ni clé supplémentaire.
+Un catalogue vide `[]` est permis s’il est explicite. Le lanceur
+refuse un fichier illisible ou non conforme avant d’ouvrir les
+ports, sans afficher son contenu. La compatibilité avec la carte
+est contrôlée à `lancer`, une fois le dossier gelé.
+Garder le fichier hors du dépôt et le conserver séparément si
+l’on souhaite reproduire le placement initial.
+
 ## Recette navigateur des trésors
 
 Le scénario utilise le profil `tresors-web/1` et deux sessions

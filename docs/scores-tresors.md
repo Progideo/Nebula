@@ -526,3 +526,13 @@ des sorties reproductibles et des refus. La
 couvre la publication privée du tour zéro, la reprise sans graine
 et la conservation des pièces sur une flotte devenue neutre.
 Le lot ne crée pas de nouvel écran et ne lance pas de partie réelle.
+
+## T09g — Charger un plan dans le lanceur de recette
+
+Le [lanceur local multirôle](recette-navigateur-multirole.md#lancer-la-recette-multirôle-avec-un-plan-de-trésors)
+raccorde T09f au parcours depuis l’inscription jusqu’au gel.
+L’opérateur indique `--profil tresors --plan-tresors <chemin>`.
+Le plan est validé en mémoire avant l’écoute locale. Il n’est
+ni transmis à l’interface, ni relu après le lancement. Le
+tout premier placement se fait sur le dossier gelé au moment
+de `lancer`. Les profils de recette précédents restent inchangés.
