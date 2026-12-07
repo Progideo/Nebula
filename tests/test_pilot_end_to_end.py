@@ -1,4 +1,4 @@
-"""Recette fictive 14d. Deux vraies bases temporaires, aucun démarrage réel."""
+"""Recette fictive 14d. Bases temporaires, aucun démarrage ni transport réel."""
 
 from datetime import datetime, timedelta, timezone
 from html import unescape
@@ -18,6 +18,7 @@ from nebula.durable import DurableGame
 from nebula.enrollment import DurableEnrollment, EnrollmentConfig
 from nebula.knowledge import project_report
 from nebula.local_pilot import open_next, provision_pilot
+from nebula.notices import NoticeKey, NoticeLedger, NoticeState, seed_publication_notices
 from nebula.preparation import DurablePreparation
 from nebula.publication import OwnArchive
 from nebula.runner import Progress, run_due
@@ -85,6 +86,7 @@ class PilotEndToEnd(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.creation_file = Path(temp.name) / "creation-fictive.sqlite"
         self.pilot_file = Path(temp.name) / "pilote-fictif.sqlite"
+        self.notice_file = Path(temp.name) / "avis-fictifs.sqlite"
         self.now = DEADLINE - timedelta(seconds=1)
         self.clock = lambda: self.now
 
@@ -186,8 +188,31 @@ class PilotEndToEnd(unittest.TestCase):
         self.assertEqual(game.report(A).knowledge.turn, turn - 1)
         return batch.reference
 
+    def check_notice_recovery(self, game, first, second):
+        with NoticeLedger(self.notice_file) as ledger:
+            self.assertEqual(seed_publication_notices(game, ledger, 2), 2)
+            first_attempt = ledger.reserve(first)
+            self.assertIsNotNone(first_attempt)
+            self.assertTrue(ledger.record(first, first_attempt, NoticeState.DELIVERED))
+            uncertain = ledger.reserve(second)
+            self.assertIsNotNone(uncertain)
+        # Panne simulée après la tentative d'avis B, aucune confirmation persistée.
+        with NoticeLedger(self.notice_file) as ledger:
+            self.assertEqual(seed_publication_notices(game, ledger, 2), 0)
+            self.assertEqual(ledger.state(first), NoticeState.DELIVERED)
+            self.assertEqual(ledger.state(second), NoticeState.UNCONFIRMED)
+            for key in (first, second):
+                self.assertIsNone(ledger.reserve(key))
+            self.assertEqual(ledger.unconfirmed_attempt(second), uncertain)
+            self.assertFalse(ledger.record(second, first_attempt, NoticeState.DELIVERED))
+            # Une confirmation ultérieure du résultat n'est pas un renvoi.
+            self.assertTrue(ledger.record(second, uncertain, NoticeState.DELIVERED))
+            self.assertIsNone(ledger.reserve(second))
+
     def test_from_enrollment_to_own_archive_and_offline_replay(self):
         start = self.enroll_and_prepare()
+        first_notice, second_notice = (NoticeKey(start.settings.game, 2, alias, "rapport_publie")
+                                       for alias in ALIASES)
 
         def web(game):
             return create_app(game, clock=self.clock, enable_submissions=True, enable_refereeing=True,
@@ -237,6 +262,10 @@ class PilotEndToEnd(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "second rapport"):
                     run_due(game, 2, seed="24" * 32)
             self.assertEqual(tuple(seen), ALIASES)
+            with NoticeLedger(self.notice_file) as ledger:
+                self.assertEqual(seed_publication_notices(game, ledger, 2), 0)
+                self.assertIsNone(ledger.state(first_notice))
+                self.assertIsNone(ledger.state(second_notice))
             self.assertIn("Résolu, non publié", request(app, "/arbitrage?tour=2", REFEREE)[2])
             for account in (A, B):
                 self.assertEqual(game.report(account), last_published[account])
@@ -255,6 +284,7 @@ class PilotEndToEnd(unittest.TestCase):
                 self.assertEqual(run_due(game, 2), Progress.PUBLISHED)
                 solve.assert_not_called()
                 self.assertEqual(project.call_count, 2)
+            self.check_notice_recovery(game, first_notice, second_notice)
             expectations = ((A, OwnArchive(2, ALIASES[0], 1, 12, False, (2, 1, 0))),
                             (B, OwnArchive(2, ALIASES[1], 2, 0, False, (2, 1, 0))))
             for (account, expected), other in zip(expectations, reversed(ALIASES)):
