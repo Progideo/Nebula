@@ -227,8 +227,12 @@ class DurableEnrollment:
     def seal(self, expected_snapshot: EnrollmentSnapshot) -> None:
         """Verrouille cette capture exacte sans choisir de préférence ni ouvrir de tour."""
         with self._transaction(write=True) as db:
-            config, sealed = self._meta(db)
-            if type(expected_snapshot) is not EnrollmentSnapshot or expected_snapshot != self._snapshot(db, config):
-                raise EnrollmentConflict("preferences_non_modifiees")
-            if not sealed:
-                db.execute("UPDATE enrollment SET sealed = 1 WHERE id = 1")
+            self._seal_snapshot(db, expected_snapshot)
+
+    def _seal_snapshot(self, db, expected_snapshot):
+        """Partage la transaction englobante avec la préparation locale."""
+        config, sealed = self._meta(db)
+        if type(expected_snapshot) is not EnrollmentSnapshot or expected_snapshot != self._snapshot(db, config):
+            raise EnrollmentConflict("preferences_non_modifiees")
+        if not sealed:
+            db.execute("UPDATE enrollment SET sealed = 1 WHERE id = 1")
