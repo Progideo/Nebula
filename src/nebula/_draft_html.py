@@ -117,6 +117,7 @@ _DIAGNOSTICS = {
     "monde_a_piller_indisponible": "Ce monde ne peut pas être choisi d’après le rapport.",
     "pillages_multiples_meme_monde": "Ne préparez qu’un ordre de pillage par monde.",
     "pillage_monde_en_recuperation": "Le dernier rapport indique que ce monde ne sera pas rétabli à la phase 16.",
+    "pillage_du_pirate_hors_tranche": "Le pillage de monde par le Pirate n’est pas activé dans ce profil.",
 }
 _CONDITIONS = {
     "possession_au_poids_16": "L’ordre ne s’applique que si ce monde vous appartient à la phase 16.",

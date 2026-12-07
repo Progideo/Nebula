@@ -218,6 +218,18 @@ le blocage et la capacité nominale du rapport. § VI.1, p. 27, rattache
 les points de l'Empereur à la capacité sans expliciter ce blocage. D17 fixe
 leur interaction. Voir [la recette](phases-du-monde.md#pillage-ordinaire-raccordé-au-poids-16).
 
+## NBL-D18 — Seuil et posture du piratage (acceptée le 7 décembre 2026)
+
+Le rapport de force de 3 contre 1 est inclusif. À défense comptée de
+10 vaisseaux, 29 VC en guerre ne suffisent pas, 30 suffisent. Au moins un
+VC en guerre reste nécessaire quand la défense comptée est nulle.
+Toute flotte piratée passe en guerre chez le Pirate, même si elle était
+en paix. Le changement n'ouvre pas une seconde phase de capture du monde.
+
+R02 § VI.2.2, p. 28, fixe les forces prises en compte, mais ne tranche
+pas explicitement ces deux points. § VIII.1, p. 47, distingue la capture
+et le piratage. Voir [la recette D18](piratage-automatique.md).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

@@ -181,3 +181,7 @@ pilote réel.
 - Le marchand peut aussi [transformer des VC vers une autre flotte propre](formulaire-conversion-vt-flottes.md)
   et [des VI ou VP d’un monde vers une flotte propre](formulaire-conversion-vt-mondes.md).
   Les formulaires ne proposent que les destinations propres déjà publiées.
+- [D18](piratage-automatique.md) raccorde le piratage automatique après le
+  poids 16 dans un profil optatif. Ratio 3 contre 1 inclusif et prise en
+  guerre, sans réévaluer la capture du monde. Les alliances, les cadeaux
+  et le pillage du Pirate restent à raccorder au moteur de tour.
