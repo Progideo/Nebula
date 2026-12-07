@@ -216,3 +216,9 @@ pilote réel.
   attribue en plus les trésors d’un monde habité à son nouveau propriétaire
   après capture militaire. Ni les objets, ni la limite des autres
   changements de support, ni les projections adverses ne sont élargis.
+
+- Le profil [`tresors-cadeau-monde/1`](scores-tresors.md#t09c8--trésors-dun-monde-donné)
+  conserve les trésors posés sur leur monde lors d’un don réussi au
+  poids 17. Le score et les primes ne reviennent qu’au propriétaire
+  final. Une flotte en orbite ne suit pas le don du monde et les
+  profils antérieurs conservent leurs gardes.
