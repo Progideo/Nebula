@@ -144,6 +144,27 @@ extraites sont créditées seulement à la mise au point et ne financent pas
 les ordres de ce tour. Le traitement du tour de capture reste celui de
 NBL-D09. Voir [l'oracle D13](extraction-mines.md).
 
+## NBL-D14 — Traversée d’un trou noir et pertes de flotte (acceptée le 7 décembre 2026)
+
+Tirer la sortie uniformément parmi tous les mondes ordinaires réels de la
+partie, monde de départ compris. Ne créer aucune liaison, notamment pas de
+retour garanti depuis la sortie. Pour une flotte de N coques, tirer
+uniformément un nombre entier de pertes de 0 à N inclus, puis choisir au
+hasard les coques perdues sans remise et sans priorité entre VC et VT.
+
+Conserver uniquement les MP qui tiennent dans les coques survivantes selon
+le CAR en vigueur. Avec 2 VC, 3 VT, CAR 2 et 6 MP, perdre un VC et un VT
+laisse 1 VC, 2 VT et 5 MP. S’il ne reste aucune coque, la même enveloppe
+arrive au monde tiré et suit les règles usuelles de capture ou de
+neutralisation.
+
+R02 §§ III.3–4, p. 9, donne la téléportation aléatoire, les pertes de 0 à
+100 % et la persistance des enveloppes. La
+[FAQ, R-H01 et R-H02](https://nebula.ludimail.net/FAQ.html) confirme
+l’absence de résultat fixe et de liaison. Le bassin uniforme, les deux
+tirages de pertes et le sort précis de la cargaison constituent la
+convention de Nebula. Voir [la tranche et ses oracles](traversee-trou-noir.md).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

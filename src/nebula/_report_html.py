@@ -5,7 +5,9 @@ from typing import Callable, Optional
 from urllib.parse import urlencode
 
 from ._player_map import connections, render_map, world_status
-from .knowledge import ActiveIndustryMineDetails, DetailedFleet, NamedWorldIntel, OwnPosturedFleet, TotalFleet, WorldIntel
+from .knowledge import (
+    ActiveIndustryMineDetails, DetailedFleet, NamedWorldIntel, OwnBlackHoleOutcome, OwnPosturedFleet, TotalFleet, WorldIntel,
+)
 from .publication import PublishedReport
 
 
@@ -142,11 +144,18 @@ def _report(report: PublishedReport, world_href: Callable[[str], str]) -> str:
         contents.append('<p class="muted">Aucune capture publiée dans ce rapport.</p>')
 
     if report.orders:
-        items = "".join(
-            f'<li>{escape(order.id)} · phase {escape(order.phase)} · '
-            f'{"appliqué" if order.applied else "sans effet"}</li>'
-            for order in report.orders
-        )
+        rows = []
+        for order in report.orders:
+            text = (f'<li>{escape(order.id)} · phase {escape(order.phase)} · '
+                    f'{"appliqué" if order.applied else "sans effet"}')
+            if isinstance(order, OwnBlackHoleOutcome):
+                passage = order.passage
+                text += (f' · Passage par le trou noir <a href="{world_href(passage.entrance)}">'
+                         f'{escape(passage.entrance)}</a> · Flotte {escape(passage.fleet)} · Sortie '
+                         f'<a href="{world_href(passage.exit)}">{escape(passage.exit)}</a>'
+                         f' · Pertes du passage {passage.vc_lost} VC, {passage.vt_lost} VT et {passage.mp_lost} MP')
+            rows.append(text + '</li>')
+        items = "".join(rows)
         contents.append(f"<h3>Résultats de vos ordres</h3><ul>{items}</ul>")
     if report.knowledge.encounters:
         players = ", ".join(escape(player) for player in report.knowledge.encounters)

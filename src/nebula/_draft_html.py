@@ -91,6 +91,7 @@ _CONDITIONS = {
     "possession_au_poids_11": "Confirmer la conversion uniquement si le monde vous appartient à la phase 11.",
     "stock_vp_au_poids_11": "Le nombre de protections nécessaire doit être disponible à cette phase.",
     "flotte_en_mesure_de_se_deplacer_au_poids_14": "Flotte en mesure de se déplacer à la phase 14.",
+    "aucune_sortie_ni_perte_anticipee": "Aucune sortie ni perte n’est annoncée par l’aperçu.",
     "trajet_sans_interaction_hors_tranche": (
         "Le passage dépend de la résolution. Aucune embuscade ni observation n’est prédite."
     ),

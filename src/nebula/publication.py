@@ -7,7 +7,7 @@ from typing import Mapping, Optional, Union
 
 from .coloniser import DrawSource, FrozenOrders, Resolution, Snapshot, resolve_turn, terminal_turn_supported
 from .knowledge import (
-    DetailedFleet, Knowledge, OwnOutcome, OwnScore, PlayerReport, TotalFleet, project_report,
+    DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnOutcome, OwnScore, PlayerReport, TotalFleet, project_report,
 )
 
 
@@ -27,7 +27,7 @@ class PublishedReport:
     knowledge: Knowledge
     foreign_fleets: tuple[Union[DetailedFleet, TotalFleet], ...] = ()
     captures: tuple[str, ...] = ()
-    orders: tuple[OwnOutcome, ...] = ()
+    orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome], ...] = ()
     score: Optional[OwnScore] = None
 
     @classmethod

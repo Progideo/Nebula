@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from typing import Optional, Union
 
+from ._black_hole_turn import BlackHolePassage
 from ._capture_turn import posture_conflicts
 from ._industry_turn import INDUSTRY_ROLES, industry_cost, industry_cost_range
 from ._logistics_turn import repeated_logistics
@@ -12,8 +13,10 @@ from ._research_turn import dep_investment_limit, potential_dep
 from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
-    ALL_RESEARCH_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, NamedWorld, Order, Profile, Resolution, RouteOrder,
-    action_supported, capture_supported, construction_supported, exclusive_conflicts, industry_supported, order_shape,
+    ALL_RESEARCH_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, BlackHoleOutcome, MiningWorld, NamedWorld,
+    Order, Profile, Resolution, RouteOrder,
+    action_supported, black_hole_traversal_supported, capture_supported, construction_supported, exclusive_conflicts,
+    industry_supported, order_shape,
     mining_workforce_supported, mixed_protection_fire_supported,
     population_supported, probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
     radar_supported, research_supported,
@@ -442,7 +445,8 @@ def validate(
             else:
                 origin = worlds.get(fleet.world) if fleet else None
                 allowed = (origin and o.target in origin.links and view.dep >= 1
-                           and not (probe_supported(profile) and isinstance(worlds.get(o.target), BlackHoleIntel)))
+                           and (black_hole_traversal_supported(profile) or not (
+                               probe_supported(profile) and isinstance(worlds.get(o.target), BlackHoleIntel))))
             if not allowed:
                 diagnostics.append(Diagnostic("erreur", denied, (o.id,)))
                 continue
@@ -614,6 +618,8 @@ def preview(
     }
     if population_supported(profile):
         conditions[Action.EMIGRATE] += ("places_au_poids_5_a_verifier",)
+    if black_hole_traversal_supported(profile):
+        conditions[Action.MOVE] += ("aucune_sortie_ni_perte_anticipee",)
     if world_transfers_supported(profile):
         conditions.update({a: ("possession_orbite_et_stock_au_poids_11", "aucun_retransfert")
                            for a in VESSEL_TRANSFERS})
@@ -658,6 +664,11 @@ class OwnOutcome:
 
 
 @dataclass(frozen=True)
+class OwnBlackHoleOutcome(OwnOutcome):
+    passage: BlackHolePassage
+
+
+@dataclass(frozen=True)
 class OwnScore:
     delta: int
     total: int
@@ -669,7 +680,7 @@ class PlayerReport:
     knowledge: ProjectedKnowledge
     foreign_fleets: tuple[Union[DetailedFleet, TotalFleet], ...]
     captures: tuple[str, ...]
-    orders: tuple[OwnOutcome, ...]
+    orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome], ...]
     score: OwnScore
 
 
@@ -681,17 +692,26 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
         raise ValueError("connaissance_non_rattachee_au_joueur_et_au_tour")
     player = viewer.id
     prior_fleets = result.phase("5").fleets
+    teleported = {o.passage.fleet for o in result.outcomes if isinstance(o, BlackHoleOutcome)}
+    empty_landings = {f.id for f in result.final.fleets if f.id in teleported and not (f.vc or f.vt)}
     own = tuple(f for f in result.final.fleets if f.owner == player)
-    at_end = {f.world for f in own}
+    at_end = {f.world for f in own if f.id not in empty_landings}
     visible = at_end | {f.world for f in prior_fleets if f.owner == player}
     visible.update(w.id for w in result.final.worlds if w.owner == player)
     visible.update(e.target for e in result.events if e.kind == "emigration" and e.player == player)
     visible.update(e.target for e in result.events if e.kind == "saut_trajet" and e.player == player)
-    probed = {e.target for e in result.events if e.kind == "sondage_vc" and e.player == player}
-    visible.update(probed)
+    outcomes = tuple(o for o in result.outcomes if o.player == player)
+    passages = tuple(o.passage for o in outcomes if isinstance(o, BlackHoleOutcome))
+    identified_holes = {e.target for e in result.events if e.kind == "sondage_vc" and e.player == player}
+    identified_holes.update(p.entrance for p in passages)
+    visible.update(identified_holes)
 
     has_radar_levels = radar_supported(result.profile)
     intel = {w.id: w for w in prior.worlds}  # souvenirs datés précédemment publiés
+    for passage in passages:
+        # Sans présence éligible après le passage, le point de sortie privé
+        # est seulement signalé. Une enveloppe vide n'étend pas l'observation.
+        intel.setdefault(passage.exit, WorldIntel(passage.exit))
     for w in result.final.worlds:
         if w.id not in visible:
             continue
@@ -701,7 +721,7 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
         else:
             coordinates = w.coordinates if w.owner == player else None
         if w.kind == "trou_noir":
-            if w.id in probed:
+            if w.id in identified_holes:
                 intel[w.id] = BlackHoleIntel(w.id, result.turn, coordinates=coordinates)
             continue
         details = (w.owner, w.population, w.cap, w.industries, w.mp, w.mining_capacity, w.vp, w.vi)
@@ -737,7 +757,7 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
     # Constat mutuel de fin de tour. Ni une émigration seule ni un voisin signalé
     # ne crée une rencontre. Aucune publication ou permission de messagerie ici.
     encounters = set(prior.encounters) | {
-        f.owner for f in foreign if f.owner is not None and f.world in at_end
+        f.owner for f in foreign if f.owner is not None and f.world in at_end and f.id not in empty_landings
     }
     if capture_supported(result.profile):
         own_fleets = tuple(OwnPosturedFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful) for f in own)
@@ -749,8 +769,8 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
     )
     captures = tuple(dict.fromkeys(e.subject for e in result.events
                                    if e.kind in ("capture_emigration", "capture_ordinaire") and e.subject in visible))
-    own_orders = tuple(OwnOutcome(o.id, o.phase, o.applied)
-                       for o in result.outcomes if o.player == player)
+    own_orders = tuple(OwnBlackHoleOutcome(o.id, o.phase, o.applied, o.passage) if isinstance(o, BlackHoleOutcome)
+                       else OwnOutcome(o.id, o.phase, o.applied) for o in outcomes)
     score = result.score(player)
     return PlayerReport(candidate, foreign_view, captures, own_orders,
                         OwnScore(score.delta, score.total, score.motives))
