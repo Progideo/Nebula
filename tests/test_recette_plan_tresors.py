@@ -9,7 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from examples.recette_multirole import ROLES, _bound_to_host, fictional_session, main
-from nebula.coloniser import TREASURE_WEB_PROFILE
+from nebula.coloniser import Action, TREASURE_BLACK_HOLE_PROFILE, TREASURE_WEB_PROFILE
 from nebula.publication import PublishedTreasureReport
 from nebula.treasure_inventory import TreasureLocation
 from nebula.treasure_plan import load_treasure_plan
@@ -35,9 +35,11 @@ class RecipeTreasurePlanTests(TestCase):
     def test_cli_refuse_le_couple_incomplet_et_les_arguments_sans_repeter_les_valeurs(self):
         cases = (
             ["--profil", "tresors"],
+            ["--profil", "tresors-trou-noir"],
             ["--plan-tresors", PLAN_NAME],
             ["--profil", "v6", "--plan-tresors", PLAN_NAME],
             ["--profil", "tresors", "--plan-tresors", PLAN_NAME, "--plan-tresors", PLAN_NAME],
+            ["--profil", "tresors-trou-noir", "--plan-tresors", PLAN_NAME, "--plan-tresors", PLAN_NAME],
             ["--profil", "tresors", "--plan-tresors", PLAN_NAME, "valeur-privative-recette"],
         )
         for arguments in cases:
@@ -49,11 +51,14 @@ class RecipeTreasurePlanTests(TestCase):
     def test_cli_valide_avant_creation_et_refuse_neutrement_le_fichier_malforme_ou_absent(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / PLAN_NAME
-            path.write_text(plan_json()[:-2], encoding="utf-8")
-            error1 = self.assert_cli_refused(["--profil", "tresors", "--plan-tresors", str(path)])
-            path.unlink()
-            error2 = self.assert_cli_refused(["--profil", "tresors", "--plan-tresors", str(path)])
-            self.assertEqual(error1, error2)
+            for profil in ("tresors", "tresors-trou-noir"):
+                with self.subTest(profil=profil):
+                    arguments = ["--profil", profil, "--plan-tresors", str(path)]
+                    path.write_text(plan_json()[:-2], encoding="utf-8")
+                    error1 = self.assert_cli_refused(arguments)
+                    path.unlink()
+                    error2 = self.assert_cli_refused(arguments)
+                    self.assertEqual(error1, error2)
 
     def test_plan_vide_explicite_et_couple_verifie_egalement_en_interne(self):
         with TemporaryDirectory() as folder:
@@ -70,6 +75,12 @@ class RecipeTreasurePlanTests(TestCase):
             self.fail("Les profils antérieurs ne chargent aucun plan.")
 
     def test_cli_materiel_un_plan_lu_une_fois_apres_gel_et_reprise_sans_fichier(self):
+        self.check_cli_launch("tresors", TREASURE_WEB_PROFILE)
+
+    def test_cli_trou_noir_fige_le_profil_et_permet_un_depot_apres_reprise(self):
+        self.check_cli_launch("tresors-trou-noir", TREASURE_BLACK_HOLE_PROFILE, confirm_order=True)
+
+    def check_cli_launch(self, selector, profile, *, confirm_order=False):
         with TemporaryDirectory() as folder:
             path = Path(folder) / PLAN_NAME
             path.write_text(plan_json(), encoding="utf-8")
@@ -77,12 +88,13 @@ class RecipeTreasurePlanTests(TestCase):
             def serve(session, _stream):
                 # Le fichier ne doit plus être nécessaire à partir de l'écoute.
                 path.unlink()
-                self.check_preparation_lancement_reprise(session)
+                self.assertEqual(session._profile, profile)
+                self.check_preparation_lancement_reprise(session, profile, confirm_order=confirm_order)
 
             with patch("examples.recette_multirole._serve", side_effect=serve) as mocked_serve, patch(
                 "examples.recette_multirole.load_treasure_plan", wraps=load_treasure_plan,
             ) as load, redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
-                self.assertEqual(main(["--profil", "tresors", "--plan-tresors", str(path)]), 0)
+                self.assertEqual(main(["--profil", selector, "--plan-tresors", str(path)]), 0)
             load.assert_called_once_with(path)
             mocked_serve.assert_called_once()
             self.assertEqual((out.getvalue(), err.getvalue()), ("", ""))
@@ -103,7 +115,7 @@ class RecipeTreasurePlanTests(TestCase):
         serve.assert_not_called()
         return stderr
 
-    def check_preparation_lancement_reprise(self, session):
+    def check_preparation_lancement_reprise(self, session, profile, *, confirm_order=False):
         apps = {role: _bound_to_host(session.for_role(role), 9876) for role in ROLES}
 
         def call(role, path, fields=None, expected="200 OK"):
@@ -172,11 +184,44 @@ class RecipeTreasurePlanTests(TestCase):
         self.assertNotIn("Couronne adjectif-1", page_b)
         self.assertNotIn("Musée", page_b)
         state = session._game._read()[0]._turn(1).initial
+        self.assertEqual(state.profile, profile)
         self.assertEqual(tuple((t.id, t.holder) for t in state.treasures),
                          (("diamant-test", "3"), ("piece-0", "9-1"), ("piece-1", "10"), ("statue-test", "3")))
+        if confirm_order:
+            local_orders = call("joueur-b", "/ordres?rapport=0&monde=9&tresor=piece-0")
+            self.assertNotIn("Envoyer mes ordres", local_orders)
+            unload, _ = get_form(local_orders, operation="ajouter", action=Action.UNLOAD_TREASURE.value)
+            self.assertEqual(unload["sujet"], "piece-0")
+            call("joueur-b", "/ordres", unload, "303 See Other")
+            self.assertIn("Aucun reçu pour ce tour", call("joueur-b", "/depot"))
         self.assertEqual(session.command("reprendre"), "tour=1")
         self.assertIsNone(session._treasure_setup)
         self.assertEqual(session._game._read()[0]._turn(1).initial, state)
         self.assertEqual(tuple(session._game.report(ROLES[role][0], 0) for role in ("joueur-a", "joueur-b")), reports)
         self.assertEqual(call("joueur-a", "/rapport?tour=0&monde=10"), page_a)
         self.assertEqual(call("joueur-b", "/rapport?tour=0&monde=9"), page_b)
+        if confirm_order:
+            self.check_first_turn(session, call)
+
+    def check_first_turn(self, session, call):
+        complete = call("joueur-b", "/ordres")
+        self.assertIn("Décharger Couronne adjectif-0 sur le monde 9", complete)
+        check, _ = get_form(complete, field="verifier")
+        self.assertIn("vue_integrale", check)
+        dialog = call("joueur-b", "/depot", check)
+        self.assertIn("1 ordre pour le tour 01", dialog)
+        self.assertIn("Aucun reçu pour ce tour", call("joueur-b", "/depot"))
+        confirm, _ = get_form(dialog, field="confirmation_envoi")
+        call("joueur-b", "/depot", confirm, "303 See Other")
+        account = ROLES["joueur-b"][0]
+        self.assertEqual(session._game.receipt(account, 1).order_count, 1)
+        self.assertEqual(session.command("clore"), "lot_gele=1")
+        self.assertEqual(session.command("publier"), "attente_accord")
+        approval, _ = get_form(call("arbitre", "/arbitrage?tour=1"), field="empreinte")
+        call("arbitre", "/arbitrage", dict(approval, motif="Recette fictive"), "303 See Other")
+        self.assertEqual(session.command("publier"), "publie")
+        current = session._game.report(account, 1)
+        self.assertEqual(tuple((t.id, t.location, t.holder) for t in current.own_treasures),
+                         (("piece-0", TreasureLocation.WORLD, "9"),))
+        self.assertIn("phase 10 · appliqué", call("joueur-b", "/rapport?tour=1&monde=9"))
+        self.assertNotIn("Couronne adjectif-0", call("joueur-a", "/rapport?tour=1&monde=10"))

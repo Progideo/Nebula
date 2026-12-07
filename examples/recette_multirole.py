@@ -16,7 +16,8 @@ from urllib.parse import unquote, urlsplit
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 from nebula.coloniser import (
-    COMPLETION_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, TRADE_PILOT_PROFILE, TREASURE_WEB_PROFILE, Profile,
+    COMPLETION_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, TRADE_PILOT_PROFILE, TREASURE_BLACK_HOLE_PROFILE,
+    TREASURE_WEB_PROFILE, Profile, treasure_web_supported,
 )
 from nebula.drafts import DraftStorageError
 from nebula.durable import DurableGame
@@ -45,6 +46,7 @@ _CREATION = frozenset(("/preparation", "/inscription"))
 _PROFILES = {
     "v1": COMPLETION_PROFILE, "v6": TRADE_PILOT_PROFILE, "v7": PROBE_CAPTURE_PILOT_PROFILE,
     "tresors": TREASURE_WEB_PROFILE,
+    "tresors-trou-noir": TREASURE_BLACK_HOLE_PROFILE,
 }
 
 
@@ -53,7 +55,7 @@ class Session:
 
     def __init__(self, root: Path, profile: Profile = COMPLETION_PROFILE, *,
                  treasure_setup: Optional[TreasureSetup] = None):
-        if ((profile == TREASURE_WEB_PROFILE) != (treasure_setup is not None)
+        if (treasure_web_supported(profile) != (treasure_setup is not None)
                 or treasure_setup is not None and type(treasure_setup) is not TreasureSetup):
             raise TreasureSetupError("plan_tresors_incompatible")
         self._treasure_setup = treasure_setup
@@ -268,14 +270,14 @@ class _RecipeArguments(ArgumentParser):
 def main(argv=None):
     parser = _RecipeArguments(description="Recette locale et fictive de Nebula")
     parser.add_argument("--profil", choices=tuple(_PROFILES), default="v1",
-                        help="v1 (par défaut), v6, v7 ou tresors")
+                        help="profil du pilote fictif (v1 par défaut)")
     parser.add_argument("--plan-tresors", metavar="FICHIER", action="append",
-                        help="plan privé JSON requis avec le profil tresors uniquement")
+                        help="plan privé JSON requis avec tresors ou tresors-trou-noir uniquement")
     args = parser.parse_args(argv)
     profile = _PROFILES[args.profil]
     paths = args.plan_tresors or ()
-    if len(paths) != int(profile == TREASURE_WEB_PROFILE):
-        parser.exit(2, "Nebula · utiliser --profil tresors et --plan-tresors ensemble\n")
+    if len(paths) != int(treasure_web_supported(profile)):
+        parser.exit(2, "Nebula · indiquer un seul --plan-tresors avec tresors ou tresors-trou-noir\n")
     setup = None
     if paths:
         try:

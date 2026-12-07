@@ -467,15 +467,15 @@ async function treasureReportFiche(role, path) {
   return content;
 }
 
-test('Chromium, plan de trésors : gel, lancement et reprise des inventaires privés',
-  { timeout: 120_000 }, async t => {
+function treasureRecipe(profile) {
+  return async t => {
     const planFolder = await mkdtemp(join(tmpdir(), 'nebula-plan-chromium-'));
     t.after(() => rm(planFolder, { recursive: true, force: true }));
     const filename = 'catalogue-fictif-exclusivement-local.json';
     const path = join(planFolder, filename);
     const markers = [filename, path, TREASURE_PLAN.graine];
     await writeFile(path, JSON.stringify(TREASURE_PLAN), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
-    const session = fixture(t, 'tresors', { path, markers });
+    const session = fixture(t, profile, { path, markers });
     const addresses = await session.addresses();
     await unlink(path); // Le lanceur a lu le plan, aucune réouverture ne doit désormais réussir.
     const local = await localPlayers(t, addresses, markers);
@@ -551,4 +551,10 @@ test('Chromium, plan de trésors : gel, lancement et reprise des inventaires pri
     assert.equal(await bStock.getByRole('link', { name: /Décharger|Charger/ }).count(), 0);
     local.assertPrivateNetwork();
     await session.stop();
-  });
+  };
+}
+
+test('Chromium, plan de trésors : gel, lancement et reprise des inventaires privés',
+  { timeout: 120_000 }, treasureRecipe('tresors'));
+test('Chromium, profil trésors et trous noirs : lancement avec plan privé et premier dépôt',
+  { timeout: 120_000 }, treasureRecipe('tresors-trou-noir'));
