@@ -234,3 +234,9 @@ pilote réel.
   chargement figé avant tout retransfert et le détenteur final au score.
   La recette couvre le destinataire non Antiquaire, la non-divulgation
   et la reprise sans recalcul du tour.
+
+- Dans [`tresors-trajet-direct/1`](scores-tresors.md#t09c11--saut-direct-dune-flotte-porteuse),
+  une flotte transportant une pièce peut effectuer un saut direct au
+  poids 14. L’orbite de fin du tour, et non l’ancienne orbite, gouverne
+  le largage au tour suivant. L’inventaire reste privé ; aucun trajet
+  avec trou noir ni changement de propriétaire de flotte n’est ajouté.

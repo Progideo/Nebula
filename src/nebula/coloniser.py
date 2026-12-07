@@ -260,10 +260,15 @@ WORLD_CAPTURE_TREASURES_PROFILE = Profile(slice="tresors-capture-monde/1")
 WORLD_GIFT_TREASURES_PROFILE = Profile(slice="tresors-cadeau-monde/1")
 TREASURE_UNLOAD_PROFILE = Profile(slice="tresors-dechargement/1")
 TREASURE_TRANSFER_PROFILE = Profile(slice="tresors-transferts/1")
+TREASURE_DIRECT_MOVE_PROFILE = Profile(slice="tresors-trajet-direct/1")
+
+
+def treasure_direct_move_supported(profile: Profile) -> bool:
+    return profile == TREASURE_DIRECT_MOVE_PROFILE
 
 
 def treasure_transfer_supported(profile: Profile) -> bool:
-    return profile == TREASURE_TRANSFER_PROFILE
+    return profile == TREASURE_TRANSFER_PROFILE or treasure_direct_move_supported(profile)
 
 
 def treasure_unload_supported(profile: Profile) -> bool:
@@ -1736,13 +1741,24 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # Refuser aussi les trajets et conversions avant simulation : plusieurs
     # étapes dans la même phase pourraient annuler leur effet visible.
     treasure_world_capture = treasure_world_capture_supported(state.profile)
+    treasure_direct_move = treasure_direct_move_supported(state.profile)
     guarded_treasures = treasures or ()
     treasure_holders = holder_fingerprints(guarded_treasures, worlds, fleets)
     treasure_fleets = {ident for (location, ident) in treasure_holders if location is TreasureLocation.FLEET}
+
+    def supported_treasure_move(order):
+        if not treasure_direct_move or order.action is not Action.MOVE:
+            return False
+        origin = worlds[fleets[order.subject].world]
+        target = worlds.get(order.target)
+        return (target is not None and origin.kind == target.kind == "ordinaire"
+                and target.id in origin.links)
+
     if treasure_fleets:
         for order in orders:
             transfer = VESSEL_TRANSFERS.get(order.action)
-            if ((order.action in MOVEMENTS and order.subject in treasure_fleets)
+            if ((order.action in MOVEMENTS and order.subject in treasure_fleets
+                 and not supported_treasure_move(order))
                     or (transfer is not None and (
                         (not transfer.source_world and order.subject in treasure_fleets)
                         or (not transfer.destination_world and order.target in treasure_fleets)))):
@@ -1983,7 +1999,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if loaded_pieces:
             receivers = {piece.holder for piece in loaded_pieces.values()}
             # Un aller-retour peut laisser une empreinte finale identique.
-            if any(order.action in MOVEMENTS and order.subject in receivers for order in orders):
+            if any(order.action in MOVEMENTS and order.subject in receivers
+                   and not supported_treasure_move(order) for order in orders):
                 raise UnsupportedScenario("contenant_de_tresor_non_statique")
             treasures = tuple(loaded_pieces.get(piece.id, piece) for piece in treasures)
             new_supports = tuple(loaded_pieces.values())
@@ -2118,6 +2135,15 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                 events.append(Event("14", f"perte_{kind}_embuscade", f.id, o.player,
                                                     ambush.defender, amount))
             else:
+                key = (TreasureLocation.FLEET, f.id)
+                anchor = treasure_holders.get(key)
+                if anchor is not None:
+                    if (not supported_treasure_move(o)
+                            or anchor != (f.owner, f.world, f.vc, f.vt)):
+                        raise UnsupportedScenario("contenant_de_tresor_non_statique")
+                    # Le saut réussi n'autorise que l'orbite. Une perte avant
+                    # mouvement ou une attribution ultérieure reste refusée.
+                    treasure_holders[key] = (anchor[0], o.target, *anchor[2:])
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
     frame("14")
