@@ -47,6 +47,20 @@ R02, §§ II et VIII, p. 5–6 et 48, prescrit le tour final secret et la
 moyenne arrondie mais ne fixe pas le départage à la demi-unité. Ce point
 est une convention du projet.
 
+## NBL-D07 — Défense des industries par les VC propres en paix (acceptée le 7 décembre 2026)
+
+Les VC du propriétaire en orbite défendent ses industries, que leur flotte
+soit en paix ou en guerre. Une flotte en paix ne bloque toujours pas la
+production des autres joueurs. Cette convention concerne le calcul industriel
+et ne rend pas une flotte en paix éligible à la capture ou à l’embuscade.
+
+Dans le [cas R02 p. 22](blocage-industriel.md), les 10 VC ennemis dépassent
+de trois la défense composée de 3 VI et 1 VP. Le monde dispose de 22 UP.
+Deux VC propres en paix portent cette défense à neuf et le budget à 24 UP.
+R02 § IV.7 indique le total des VC du propriétaire. R02 § VII.3.4 précise
+l'effet offensif d'une mise en paix mais pas cet effet défensif. La décision
+en fait une convention explicite du projet.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

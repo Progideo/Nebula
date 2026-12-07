@@ -6,11 +6,11 @@ from typing import Optional
 from .ordinary_capture import OrbitFleet
 
 
-BLOCKADE_VERSION = "blocage-industriel-r02/1"
+BLOCKADE_VERSION = "blocage-industriel-r02/2"
 
 
 class BlockadeOutsideSlice(ValueError):
-    """Deux lectures du calcul défensif ne donnent pas la même capacité."""
+    """La situation ne relève pas du blocage industriel ordinaire."""
 
 
 @dataclass(frozen=True)
@@ -39,7 +39,7 @@ def industry_blockade(
         raise ValueError("etat_de_blocage_invalide")
 
     ids = set()
-    hostile = own_armed = own_peaceful = 0
+    hostile = own_vc = 0
     for fleet in orbit:
         if (type(fleet) is not OrbitFleet or not _label(fleet.id) or fleet.id in ids
                 or not all(map(_count, (fleet.vc, fleet.vt))) or type(fleet.peaceful) is not bool):
@@ -51,18 +51,13 @@ def industry_blockade(
         elif not _label(fleet_owner):
             raise ValueError("flotte_de_blocage_invalide")
         elif fleet_owner == owner:
-            if fleet.peaceful:
-                own_peaceful += fleet.vc
-            else:
-                own_armed += fleet.vc
+            # NBL-D07 : un VC propre défend même si sa flotte est en paix.
+            own_vc += fleet.vc
         elif not fleet.peaceful and (fleet_owner, owner) not in alliances:
             hostile += fleet.vc
         ids.add(fleet.id)
 
-    defence = 2 * vi + vp + own_armed
+    defence = 2 * vi + vp + own_vc
     base = min(industries, population, mp)
-    upper = min(base, max(0, hostile - defence))
-    lower = min(base, max(0, hostile - defence - own_peaceful))
-    if lower != upper:
-        raise BlockadeOutsideSlice("defense_propre_en_paix_hors_tranche")
-    return Blockade(upper, base - upper)
+    blocked = min(base, max(0, hostile - defence))
+    return Blockade(blocked, base - blocked)
