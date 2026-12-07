@@ -111,10 +111,15 @@ COMPLETION_PROFILE = Profile(slice="fin-pilote-sans-tresors/1")
 MINING_PROFILE = Profile(slice="mines-ordinaires/1")
 LOGISTICS_PROFILE = Profile(slice="logistique-mp/1")
 WORLD_TRANSFERS_PROFILE = Profile(slice="transferts-ordinaires/1")
+RADAR_PROFILE = Profile(slice="radar-ordinaire/1")
+
+
+def radar_supported(profile: Profile) -> bool:
+    return profile == RADAR_PROFILE
 
 
 def world_transfers_supported(profile: Profile) -> bool:
-    return profile == WORLD_TRANSFERS_PROFILE
+    return profile == WORLD_TRANSFERS_PROFILE or radar_supported(profile)
 
 
 def logistics_supported(profile: Profile) -> bool:
@@ -438,10 +443,11 @@ def _check_snapshot(state):
     fleets = _index(state.fleets, Fleet)
     if not players or not worlds:
         raise InvalidTurn("instantane_vide")
+    allowed_radar = (0, 1, 2, 3) if radar_supported(state.profile) else (1,)
     for player in players.values():
         if player.role not in ("empereur", "antiquaire"):
             raise UnsupportedScenario("classe_hors_tranche")
-        if player.rad != 1 or player.ali not in (0, 1):
+        if player.rad not in allowed_radar or player.ali not in (0, 1):
             raise UnsupportedScenario("niveau_rad_ou_ali_hors_tranche")
         if not all(_natural(v) for v in (player.rad, player.ali, player.dep, player.car)):
             raise InvalidTurn("technologie_invalide")

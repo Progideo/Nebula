@@ -1,16 +1,17 @@
 """Saisie sur connaissance publiée et projection individuelle après arbitrage."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional, Union
 
 from ._logistics_turn import repeated_logistics
+from ._radar import radar_coordinates
 from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS,
     VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
     action_supported, construction_supported, exclusive_conflicts, order_shape,
-    probe_cargo_supported, probe_supported, profile_supported, transfer_supported, world_transfers_supported,
+    probe_cargo_supported, probe_supported, profile_supported, radar_supported, transfer_supported, world_transfers_supported,
 )
 
 
@@ -481,24 +482,37 @@ def project_report(result: Resolution, prior: Knowledge) -> PlayerReport:
     probed = {e.target for e in result.events if e.kind == "sondage_vc" and e.player == player}
     visible.update(probed)
 
+    has_radar_levels = radar_supported(result.profile)
     intel = {w.id: w for w in prior.worlds}  # souvenirs datés précédemment publiés
     for w in result.final.worlds:
         if w.id not in visible:
             continue
+        remembered = intel.get(w.id)
+        if has_radar_levels:
+            coordinates = remembered.coordinates if remembered is not None else None
+        else:
+            coordinates = w.coordinates if w.owner == player else None
         if w.kind == "trou_noir":
             if w.id in probed:
-                intel[w.id] = BlackHoleIntel(w.id, result.turn)
+                intel[w.id] = BlackHoleIntel(w.id, result.turn, coordinates=coordinates)
             continue
         details = (w.owner, w.population, w.cap, w.industries, w.mp, w.mining_capacity, w.vp, w.vi)
         observed = (MiningWorldDetails(*details, w.possession_turns) if isinstance(w, MiningWorld)
                     else WorldDetails(*details))
         intel[w.id] = WorldIntel(
-            w.id, result.turn, tuple(sorted(w.links)),
-            w.coordinates if w.owner == player else None,  # RAD 1, seul niveau de la tranche.
-            observed,
+            w.id, result.turn, tuple(sorted(w.links)), coordinates, observed,
         )
         for neighbour in w.links:
             intel.setdefault(neighbour, WorldIntel(neighbour))
+
+    if has_radar_levels:
+        positions = radar_coordinates(result.final.worlds, visible, player, viewer.rad)
+        # En RAD 0 le rapport n'exporte aucune position, même mémorisée.
+        # Les niveaux supérieurs conservent les anciennes positions exactes.
+        for ident, world in intel.items():
+            location = positions.get(ident, world.coordinates) if viewer.rad else None
+            if location != world.coordinates:
+                intel[ident] = replace(world, coordinates=location)
 
     foreign = tuple(f for f in result.final.fleets if f.owner != player and f.world in visible)
     foreign_view = tuple(
