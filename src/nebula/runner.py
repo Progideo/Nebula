@@ -1,13 +1,15 @@
 """Avancement interne SQLite, sans planificateur ni transport de notification."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from typing import Mapping, Optional
 
-from .coloniser import DrawKey
+from .coloniser import DrawKey, _check_snapshot
 from .durable import DurableGame
+from .local_pilot import next_snapshot
 from .notices import NoticeLedger, reconcile_publication_notices
-from .turns import TurnFlowError
+from .turns import TurnFlowError, _label, _utc
 
 
 class Progress(str, Enum):
@@ -22,6 +24,43 @@ class GameCycle:
     turn: Optional[int]
     progress: Optional[Progress]
     notices_prepared: int
+
+
+@dataclass(frozen=True)
+class ScheduledOpening:
+    deadline: datetime
+    revision: str
+
+
+@dataclass(frozen=True)
+class ScheduledCycle:
+    progress: Progress
+    notices_prepared: int = 0
+    next_turn: Optional[int] = None
+    opened: bool = False
+
+
+def run_scheduled_cycle(game: DurableGame, ledger: NoticeLedger, number: int,
+                        opening: Optional[ScheduledOpening] = None) -> ScheduledCycle:
+    """Avance un tour choisi, puis ouvre au plus un tour à une échéance explicite."""
+    if opening is not None:
+        if type(opening) is not ScheduledOpening or not _label(opening.revision):
+            raise ValueError("ouverture_planifiee_invalide")
+        _utc(opening.deadline)
+    progress = run_due(game, number, use_system_seed=True)
+    if progress is not Progress.PUBLISHED:
+        return ScheduledCycle(progress)
+    notices = reconcile_publication_notices(game, ledger)
+    if opening is None:
+        return ScheduledCycle(progress, notices)
+    app, _, _ = game._read()
+    previous = app._turn(number).initial
+    if previous.turn == previous.final_turn:
+        return ScheduledCycle(progress, notices)
+    state = next_snapshot(game, number, opening.revision)
+    _check_snapshot(state)
+    created = game.open_future(state, opening.deadline)
+    return ScheduledCycle(progress, notices, state.turn, created)
 
 
 def run_open_cycle(game: DurableGame, ledger: NoticeLedger) -> GameCycle:
