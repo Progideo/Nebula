@@ -20,3 +20,15 @@ Le profil distinct `recherche-dep-car/1` raccorde uniquement DEP et CAR à la tr
 Le rapport existant publie uniquement le DEP acquis du joueur et les issues de ses propres ordres. La publication de son CAR et de ses crédits, attestée pour les comptes rendus historiques, reste hors tranche, comme les nouveaux formulaires, les classes et variantes supplémentaires et les recherches ATT, DEF, RAD et ALI. Les champs et empreintes des anciens joueurs et profils ne sont pas modifiés. Les oracles sont dans [les tests d’intégration](../tests/test_research_turn.py) et [les tests de projection radar](../tests/test_radar_projection.py), dont la reprise d’un ancien checkpoint à l’octet près.
 
 Un trajet admis sous condition dans l’aperçu peut encore faire refuser le lot officiel si le DEP réellement acquis est insuffisant. Cette tranche expérimentale ne raccourcit pas le trajet et ne publie pas de résultat partiel.
+
+## M03c — ATT et DEF dans le duel du même tour
+
+Le profil distinct `recherche-att-def/1` prolonge Plafond de population, Industries et les recherches DEP/CAR sans modifier leurs anciens instantanés. Il conserve les deux classes de la tranche et le barème R02 versionné. Les actions moteur `rechercher_att` et `rechercher_def` correspondent respectivement à `M_m C x ATT` et `M_m C x DEF`. Elles désignent un monde possédé, sans cible supplémentaire, et une quantité entière strictement positive d’UP.
+
+| Règle | Contrat vérifié |
+| --- | --- |
+| R02 § IV p. 14, § IV.3 p. 15–17 et § VIII.1 p. 46. | Le débit a lieu au poids 3 avec les vaisseaux et les autres recherches. Le budget du monde reste partagé avec le plafond du poids 4, l’émigration et la construction d’industries. Les crédits sont distincts par joueur et technologie et s’accumulent entre les mondes et les tours. |
+| R02 § IV.3.2–3 p. 16–17. | L’empereur achète un niveau ATT pour 5 UP et un niveau DEF pour 10 UP, avec des plafonds respectifs de 12 et 10. L’antiquaire paie 10 et 5 UP pour des plafonds de 10 et 12. Les coefficients de VC suivent la table imprimée. ATT 1 puis 2 donne 50 puis 55 et DEF 1 puis 2 donne 100 puis 90. Les coefficients des VT restent inchangés. La tranche refuse le dépassement du plafond sans inventer de report. |
+| R02 § VII.1.2 p. 37–38 et § VIII.1 p. 46–47. | La technologie acquise au poids 3 est immédiatement disponible. Au poids 14, le duel existant lit les niveaux mis à jour pour chacun des tirs simultanés. Dans l’oracle de deux flottes de 20 VC, sans recherche chacune perd 10 VC. Si une seule développe ATT et DEF au même tour, elle subit 9 pertes et en inflige 11. |
+
+L’aperçu générique peut valider la dépense à partir des renseignements propres publiés, sans prédire le niveau acquis ni les pertes. Le rapport conserve le même format et n’y ajoute ni niveaux ATT/DEF ni crédits pour aucun joueur. Aucun nouveau formulaire, ni recherche RAD ou ALI, ni effet sur les relations, ni nouvelle règle de combat multilatéral. Les [oracles M03c](../tests/test_combat_research_turn.py) couvrent les coûts, les plafonds, la confidentialité, SQLite, le rejeu et l’empreinte exacte d’un ancien checkpoint DEP/CAR avec crédits non nuls.

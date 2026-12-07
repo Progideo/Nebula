@@ -11,7 +11,7 @@ from ._research_turn import dep_investment_limit, potential_dep
 from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
-    RESEARCH_ACTIONS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
+    ALL_RESEARCH_ACTIONS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, MiningWorld, Order, Profile, Resolution, RouteOrder,
     action_supported, construction_supported, exclusive_conflicts, industry_supported, order_shape,
     population_supported, probe_cargo_supported, probe_supported, profile_supported, radar_supported, research_supported,
     transfer_supported, world_transfers_supported,
@@ -318,7 +318,7 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "construction_source_ou_flotte_non_autorisee", (o.id,)))
             else:
                 expenses[o.subject].append(o)
-        elif o.action in RESEARCH_ACTIONS:
+        elif o.action in ALL_RESEARCH_ACTIONS:
             if owned_details(worlds.get(o.subject)) is None:
                 diagnostics.append(Diagnostic("erreur", "recherche_monde_non_possede", (o.id,)))
             else:
@@ -517,6 +517,8 @@ def preview(
         Action.BUILD_VP: ("possession_au_poids_3", "budget_up_au_poids_3"),
         Action.RESEARCH_DEP: ("budget_up_au_poids_3", "credit_dep_et_plafond_a_verifier"),
         Action.RESEARCH_CAR: ("budget_up_au_poids_3", "credit_car_a_verifier"),
+        Action.RESEARCH_ATT: ("budget_up_au_poids_3", "credit_att_et_plafond_a_verifier"),
+        Action.RESEARCH_DEF: ("budget_up_au_poids_3", "credit_def_et_plafond_a_verifier"),
         Action.RAISE_POPULATION_CAP: ("possession_initiale", "budget_up_apres_surpopulation", "augmentation_au_poids_4"),
         Action.BUILD_INDUSTRY: ("possession_initiale", "budget_up_du_tour", "construction_au_poids_6"),
         Action.CONVERT_VI_TO_INDUSTRY: ("possession_initiale", "vi_disponibles_avant_poids_7"),

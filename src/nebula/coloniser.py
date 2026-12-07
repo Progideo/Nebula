@@ -25,6 +25,8 @@ class Action(str, Enum):
     BUILD_VP = "construire_vp"
     RESEARCH_DEP = "rechercher_dep"
     RESEARCH_CAR = "rechercher_car"
+    RESEARCH_ATT = "rechercher_att"
+    RESEARCH_DEF = "rechercher_def"
     RAISE_POPULATION_CAP = "agrandir_limite_population"
     BUILD_INDUSTRY = "construire_industrie"
     CONVERT_VI_TO_INDUSTRY = "convertir_vi_en_industrie"
@@ -64,6 +66,8 @@ CATALOGUE = MappingProxyType({
     Action.BUILD_VP: Rule("3", "M_m C x VP"),
     Action.RESEARCH_DEP: Rule("3", "M_m C x DEP", supported=False),
     Action.RESEARCH_CAR: Rule("3", "M_m C x CAR", supported=False),
+    Action.RESEARCH_ATT: Rule("3", "M_m C x ATT", supported=False),
+    Action.RESEARCH_DEF: Rule("3", "M_m C x DEF", supported=False),
     Action.RAISE_POPULATION_CAP: Rule("4", "M_m C x P", supported=False),
     Action.BUILD_INDUSTRY: Rule("6", "M_m C x I", supported=False),
     Action.CONVERT_VI_TO_INDUSTRY: Rule("7", "VI M_m C x I", supported=False),
@@ -101,7 +105,10 @@ VESSEL_TRANSFERS = MappingProxyType({
 FLEET_BUILD_TYPES = MappingProxyType({Action.BUILD_VC: "vc", Action.BUILD_VT: "vt"})
 WORLD_BUILD_TYPES = MappingProxyType({Action.BUILD_VI: "vi", Action.BUILD_VP: "vp"})
 BUILD_ACTIONS = frozenset(FLEET_BUILD_TYPES) | frozenset(WORLD_BUILD_TYPES)
+# La première tranche expose ces deux actions aux adaptateurs existants.
 RESEARCH_ACTIONS = MappingProxyType({Action.RESEARCH_DEP: Technology.DEP, Action.RESEARCH_CAR: Technology.CAR})
+COMBAT_RESEARCH_ACTIONS = MappingProxyType({Action.RESEARCH_ATT: Technology.ATT, Action.RESEARCH_DEF: Technology.DEF})
+ALL_RESEARCH_ACTIONS = MappingProxyType({**RESEARCH_ACTIONS, **COMBAT_RESEARCH_ACTIONS})
 INDUSTRY_ACTIONS = frozenset((Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY))
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 MP_ACTIONS = frozenset((Action.UNLOAD_MP, Action.LOAD_MP))
@@ -132,10 +139,15 @@ RESEARCH_PROFILE = Profile(slice="recherche-dep-car/1")
 ORDINARY_PILOT_PROFILE = Profile(slice="pilote-ordinaire/2")
 INDUSTRY_PROFILE = Profile(slice="industries-ordinaires/1")
 POPULATION_PROFILE = Profile(slice="plafond-population/1")
+COMBAT_RESEARCH_PROFILE = Profile(slice="recherche-att-def/1")
+
+
+def combat_research_supported(profile: Profile) -> bool:
+    return profile == COMBAT_RESEARCH_PROFILE
 
 
 def population_supported(profile: Profile) -> bool:
-    return profile == POPULATION_PROFILE
+    return profile == POPULATION_PROFILE or combat_research_supported(profile)
 
 
 def industry_supported(profile: Profile) -> bool:
@@ -197,6 +209,8 @@ def profile_supported(profile: Profile) -> bool:
 def action_supported(profile: Profile, action: Action) -> bool:
     if action in RESEARCH_ACTIONS:
         return research_supported(profile)
+    if action in COMBAT_RESEARCH_ACTIONS:
+        return combat_research_supported(profile)
     if action in INDUSTRY_ACTIONS:
         return industry_supported(profile)
     if action is Action.RAISE_POPULATION_CAP:
@@ -269,6 +283,20 @@ class ResearchPlayer(CombatPlayer):
 
 
 @dataclass(frozen=True)
+class CombatResearchPlayer(ResearchPlayer):
+    """Le crédit ATT et DEF s'ajoute seulement dans le nouveau profil."""
+
+    att_credit: int = 0
+    def_credit: int = 0
+
+
+def _combat_player_type(profile: Profile):
+    if combat_research_supported(profile):
+        return CombatResearchPlayer
+    return ResearchPlayer if research_supported(profile) else CombatPlayer
+
+
+@dataclass(frozen=True)
 class World:
     id: str
     links: tuple[str, ...]
@@ -310,7 +338,7 @@ class Snapshot:
     revision: str
     profile: Profile
     final_turn: int
-    players: tuple[Union[Player, CombatPlayer, ResearchPlayer], ...]
+    players: tuple[Union[Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer], ...]
     worlds: tuple[Union[World, MiningWorld], ...]
     fleets: tuple[Fleet, ...]
     # Le constructeur d'instantané de confiance doit déclarer tout état/effet
@@ -395,7 +423,7 @@ class Resolution:
     turn: int
     revision: str
     profile: Profile
-    players: tuple[Union[Player, CombatPlayer, ResearchPlayer], ...]
+    players: tuple[Union[Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer], ...]
     phases: tuple[PhaseFrame, ...]
     outcomes: tuple[Outcome, ...]
     events: tuple[Event, ...]
@@ -437,7 +465,7 @@ def order_shape(order: Order) -> bool:
         if not _natural(order.amount) or not order.amount:
             return False
         return order.target is None if VESSEL_TRANSFERS[order.action].destination_world else _label(order.target)
-    if (order.action in RESEARCH_ACTIONS or order.action in INDUSTRY_ACTIONS
+    if (order.action in ALL_RESEARCH_ACTIONS or order.action in INDUSTRY_ACTIONS
             or order.action is Action.RAISE_POPULATION_CAP):
         return order.target is None and _natural(order.amount) and order.amount > 0
     if order.action in BUILD_ACTIONS or order.action is Action.EMIGRATE:
@@ -503,12 +531,12 @@ def _check_snapshot(state):
         if player.car < 1 or type(player.score) is not int:
             raise InvalidTurn("joueur_invalide")
         if duel_supported(state.profile):
-            expected = ResearchPlayer if research_supported(state.profile) else CombatPlayer
+            expected = _combat_player_type(state.profile)
             if type(player) is not expected or not valid_combat_levels(player):
                 raise InvalidTurn("technologie_de_combat_invalide")
-            if expected is ResearchPlayer:
+            if isinstance(player, ResearchPlayer):
                 try:
-                    validate_research(player)
+                    validate_research(player, with_combat=expected is CombatResearchPlayer)
                 except ValueError as error:
                     raise InvalidTurn("technologie_de_recherche_invalide") from error
         elif isinstance(player, CombatPlayer):
@@ -622,7 +650,7 @@ def _check_orders(state, orders, players, worlds, fleets):
                 if fleet is None or fleet.owner != o.player or fleet.world != source.id:
                     raise InvalidTurn("construction_source_ou_flotte_invalide")
             production[o.subject] += o.amount
-        elif o.action in RESEARCH_ACTIONS:
+        elif o.action in ALL_RESEARCH_ACTIONS:
             source = worlds.get(o.subject)
             if source is None or source.owner != o.player:
                 raise InvalidTurn("recherche_monde_non_possede")
@@ -915,8 +943,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if research_supported(state.profile):
             try:
                 players.update(advance_research(
-                    players, ((o.player, RESEARCH_ACTIONS[o.action], o.amount)
-                              for o in orders if o.action in RESEARCH_ACTIONS),
+                    players, ((o.player, ALL_RESEARCH_ACTIONS[o.action], o.amount)
+                              for o in orders if o.action in ALL_RESEARCH_ACTIONS),
                 ))
             except ResearchOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
@@ -924,7 +952,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             if any(o.action is Action.ROUTE and len(o.path) > players[o.player].dep for o in orders):
                 raise InvalidTurn("dep_insuffisant")
         for order in orders:
-            if order.action not in BUILD_ACTIONS and order.action not in RESEARCH_ACTIONS:
+            if order.action not in BUILD_ACTIONS and order.action not in ALL_RESEARCH_ACTIONS:
                 continue
             world = worlds[order.subject]
             world = replace(world, mp=world.mp - order.amount)
@@ -934,8 +962,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 fleet = fleets[order.target]
                 fleets[fleet.id] = replace(fleet, **{field: getattr(fleet, field) + order.amount})
                 event = f"construction_{field}"
-            elif order.action in RESEARCH_ACTIONS:
-                event = f"recherche_{RESEARCH_ACTIONS[order.action].value.lower()}"
+            elif order.action in ALL_RESEARCH_ACTIONS:
+                event = f"recherche_{ALL_RESEARCH_ACTIONS[order.action].value.lower()}"
             else:
                 field = WORLD_BUILD_TYPES[order.action]
                 world = replace(world, **{field: getattr(world, field) + order.amount})

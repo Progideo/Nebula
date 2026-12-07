@@ -6,7 +6,11 @@ from dataclasses import replace
 from .research import ResearchCredit, Technology, allocate_research, standard_terms
 
 
-_FIELDS = {Technology.DEP: ("dep", "dep_credit"), Technology.CAR: ("car", "car_credit")}
+_FIELDS = {
+    Technology.DEP: ("dep", "dep_credit"), Technology.CAR: ("car", "car_credit"),
+    Technology.ATT: ("att", "att_credit"), Technology.DEF: ("defence", "def_credit"),
+}
+_LEGACY = (Technology.DEP, Technology.CAR)
 
 # Les deux classes admises par le profil ont les mêmes termes DEP.
 _DEP_TERMS = standard_terms("empereur", Technology.DEP)
@@ -19,8 +23,8 @@ def _allocate(player, technology, amount):
     return allocate_research(terms, credit, amount)
 
 
-def validate_research(player):
-    for technology in _FIELDS:
+def validate_research(player, *, with_combat=False):
+    for technology in (_FIELDS if with_combat else _LEGACY):
         _allocate(player, technology, 0)
 
 

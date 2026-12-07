@@ -7,7 +7,8 @@ import json
 from typing import Optional, Union, get_args, get_origin, get_type_hints
 
 from .coloniser import (
-    Action, CombatPlayer, Draw, DrawKey, Event, Fleet, MiningWorld, Order, Outcome, PhaseFrame, Player, Profile,
+    Action, CombatPlayer, CombatResearchPlayer, Draw, DrawKey, Event, Fleet, MiningWorld, Order, Outcome,
+    PhaseFrame, Player, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, order_shape,
 )
 from .knowledge import DetailedFleet, Knowledge, OwnFleet, OwnOutcome, OwnScore, TotalFleet
@@ -94,7 +95,8 @@ class _Checkpoint:
 # Aucun nom de module/classe ne vient des données. Les annotations de ce
 # sous-ensemble fermé (pas celles du fichier) définissent les types JSON.
 _RECORDS = frozenset((
-    _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, ResearchPlayer, World, MiningWorld, Fleet,
+    _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer,
+    World, MiningWorld, Fleet,
     AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, DrawPlan, PlannedDraw, SeedPlan,
     Resolution, PhaseFrame, Outcome, Event, Draw, Score, PublishedReport, Knowledge,
     WorldIntel, BlackHoleIntel, WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails,
