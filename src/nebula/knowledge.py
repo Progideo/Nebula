@@ -303,6 +303,7 @@ def validate(
     known_receipts = Counter()
     known_withdrawals = Counter()
     local_vt = Counter()
+    merchant_sources = set()
     extended_transfers = world_transfers_supported(profile)
     invalid_transfers = set()
     known_merchant = merchant_conversion_supported(profile) and merchant_is_published(view)
@@ -327,7 +328,8 @@ def validate(
             rule = VESSEL_TRANSFERS.get(order.action)
             if rule is None:
                 continue
-            if rule.same_fleet and not known_merchant:
+            if rule.merchant_only and (not known_merchant or not action_supported(profile, order.action)
+                                       or not rule.same_fleet and order.target not in fleets):
                 invalid_transfers.add(order.id)
                 continue
             if rule.source_world:
@@ -348,6 +350,8 @@ def validate(
             else:
                 fleet_claims[order.subject, rule.source_ship].append(order)
                 known_withdrawals[order.subject] += order.amount
+            if rule.merchant_only:
+                merchant_sources.add(order.subject)
             if rule.same_fleet:
                 local_vt[order.subject] += order.amount
                 known_receipts[order.subject] += order.amount
@@ -440,7 +444,7 @@ def validate(
                     potential_captures.add(o.target)
         elif extended_transfers and o.action in VESSEL_TRANSFERS:
             if o.id in invalid_transfers:
-                reason = ("transformation_vt_non_autorisee" if o.action is Action.CONVERT_VC_TO_VT
+                reason = ("transformation_vt_non_autorisee" if VESSEL_TRANSFERS[o.action].merchant_only
                           else "transfert_vaisseaux_ou_orbite_non_autorise")
                 diagnostics.append(Diagnostic("erreur", reason, (o.id,)))
         elif o.action == Action.VP_TO_VI:
@@ -545,7 +549,9 @@ def validate(
         fleet = fleets[ident]
         capacity = ships_after_construction(fleet) - known_withdrawals[ident] + local_vt[ident]
         if ident not in insufficient and fleet.cargo_mp - known_unloads[ident] > capacity:
-            if local_vt[ident]:
+            remaining_vt = (own_stock(fleet, "vt") + local_vt[ident]
+                            - sum(o.amount for o in fleet_claims.get((ident, "vt"), ())))
+            if ident in merchant_sources and remaining_vt > 0:
                 diagnostics.append(Diagnostic("condition", "cargaison_conversion_vt_a_verifier", tuple(sorted(ids))))
             else:
                 diagnostics.append(Diagnostic("erreur", "cargaison_transfert_hors_tranche", tuple(sorted(ids))))

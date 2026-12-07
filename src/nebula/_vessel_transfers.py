@@ -19,6 +19,7 @@ class VesselTransfer:
     destination_world: bool
     destination_ship: str
     same_fleet: bool = False
+    merchant_only: bool = False
 
     @property
     def event(self) -> str:
@@ -44,6 +45,7 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
     original = {True: worlds, False: fleets}
     withdrawals, deliveries = defaultdict(Counter), defaultdict(Counter)
     local_vt = Counter()
+    merchant_sources = set()
     attempts = []
     for order in orders:
         rule = catalogue.get(order.action)
@@ -66,6 +68,8 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
         deliveries[(rule.destination_world, target)][rule.destination_ship] += order.amount
         if rule.same_fleet:
             local_vt[source.id] += order.amount
+        if rule.merchant_only:
+            merchant_sources.add(source.id)
         attempts.append(TransferAttempt(order, target))
 
     # Le registre réel n'est pas modifié, même si une autre source est hors tranche.
@@ -78,10 +82,11 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
                                        else "conflit_de_ressource_transfert_flotte")
         if not is_world:
             vc, vt = remainder.get("vc", source.vc), remainder.get("vt", source.vt)
-            # Une conversion sur place conserve la cargaison avec le CAR réel.
-            # Les apports d'autres sources ne réparent pas une surcharge, et
-            # la garde historique des autres transferts n'est pas élargie.
-            capacity = vc + (vt + local_vt[ident]) * players[source.owner].car if local_vt[ident] else vc + vt
+            # Une transformation marchande utilise le CAR réel des coques
+            # que le donneur conserve. Seuls les VT transformés sur place
+            # contribuent immédiatement, pas les livraisons entre flottes.
+            capacity = (vc + (vt + local_vt[ident]) * players[source.owner].car
+                        if ident in merchant_sources else vc + vt)
             if source.cargo_mp > capacity:
                 raise TransferOutsideSlice("cargaison_transfert_hors_tranche")
         after[is_world][ident] = replace(source, **remainder)
