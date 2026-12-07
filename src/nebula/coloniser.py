@@ -27,7 +27,8 @@ from .population import MAX_ARRIVAL_EXCESS, opening_losses, plan_capacity
 from .published_names import NamesFreeze
 from .research import ResearchOutsideSlice, Technology
 from .treasure_inventory import (
-    EngineTreasure, TreasureLocation, collection_outside_slice, holder_fingerprints, treasure_motives, valid_inventory,
+    EngineTreasure, TreasureLocation, collection_motives, collection_outside_slice, holder_fingerprints,
+    treasure_motives, valid_inventory,
 )
 from .world_phase import WorldAtWeight16, ordinary_plunder_loss, pirate_plunder_points, valid_world_name
 
@@ -249,10 +250,11 @@ ARMED_NEUTRALS_PROFILE = Profile(slice="flottes-neutres-armees/1")
 MP_LOADING_RIGHTS_PROFILE = Profile(slice="droits-chargement-mp/1")
 ALI_INTELLIGENCE_PROFILE = Profile(slice="renseignements-ali/1")
 STATIC_TREASURES_PROFILE = Profile(slice="tresors-statiques/1")
+TERMINAL_TREASURES_PROFILE = Profile(slice="tresors-statiques/2")
 
 
 def static_treasures_supported(profile: Profile) -> bool:
-    return profile == STATIC_TREASURES_PROFILE
+    return profile in (STATIC_TREASURES_PROFILE, TERMINAL_TREASURES_PROFILE)
 
 
 def ali_intelligence_supported(profile: Profile) -> bool:
@@ -442,7 +444,8 @@ def route_supported(profile: Profile) -> bool:
 
 def terminal_turn_supported(profile: Profile) -> bool:
     return profile in (COMPLETION_PROFILE, ORDINARY_PILOT_PROFILE, EXTENDED_PILOT_PROFILE,
-                       MINING_PILOT_PROFILE, COMBAT_PILOT_PROFILE, TRADE_PILOT_PROFILE, PROBE_CAPTURE_PILOT_PROFILE)
+                       MINING_PILOT_PROFILE, COMBAT_PILOT_PROFILE, TRADE_PILOT_PROFILE, PROBE_CAPTURE_PILOT_PROFILE,
+                       TERMINAL_TREASURES_PROFILE)
 
 
 def mining_supported(profile: Profile) -> bool:
@@ -1057,7 +1060,9 @@ def _check_snapshot(state):
             holder = fleets.get(item.holder)
             if holder is None:
                 raise InvalidTurn("contenant_de_tresor_inconnu")
-    if state.treasures and collection_outside_slice(state.treasures, players, worlds):
+    if state.treasures and collection_outside_slice(
+        state.treasures, players, worlds, museums_supported=state.profile == TERMINAL_TREASURES_PROFILE,
+    ):
         raise UnsupportedScenario("collection_de_tresors_hors_tranche")
     return players, worlds, fleets
 
@@ -2062,6 +2067,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             raise UnsupportedScenario(str(error)) from error
     scores = []
     treasure_points = treasure_motives(state.treasures, players, worlds, fleets) if state.treasures else {}
+    collection_points = {}
+    if state.profile == TERMINAL_TREASURES_PROFILE and state.treasures:
+        collection_points = collection_motives(
+            state.treasures, players, worlds, fleets, final=state.turn == state.final_turn,
+        )
     for p in players.values():
         owned = [w for w in worlds.values() if w.owner == p.id]
         motives = ()
@@ -2081,7 +2091,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             motives = (("flottes_possedees", 5 * sum(f.owner == p.id for f in fleets.values())),)
         if plunder_points[p.id]:
             motives += (("pillages", plunder_points[p.id]),)
-        motives += treasure_points.get(p.id, ())
+        motives += treasure_points.get(p.id, ()) + collection_points.get(p.id, ())
         scores.append(Score(p.id, p.score + sum(points for _, points in motives), motives))
     return Resolution(state.game, state.turn, state.revision, state.profile,
                       tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),

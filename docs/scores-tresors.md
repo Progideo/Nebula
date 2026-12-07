@@ -11,7 +11,7 @@ Sources effectivement consultées. [Règlement du 14 septembre 2002](https://neb
 | Famille d'antiquaire détenue au même endroit | Barème par nombre et type de correspondance. Zéro si réunie sur une flotte. |
 | Douze trésors distincts ou plus réunis sur un monde d'antiquaire | Un seul musée par monde selon [D23](decisions.md#nbl-d23--un-musée-par-monde-acceptée-le-7-décembre-2026). 100 points par tour et 1000 au décompte final. |
 
-La tranche ne traite ni la génération, ni les mouvements, ni l'agrégation des inventaires. Les primitives calculent les primes finales par nom et par adjectif à partir d'un catalogue initial et d'une possession finale fournis, sans brancher le calcul sur une partie. La liste blanche publiée, le classement final et l'attribution officielle des points restent à raccorder après la spécification de l'inventaire et de ses droits de lecture.
+La tranche ne traite ni la génération, ni les mouvements, ni l'agrégation des inventaires. Les primitives calculent les primes finales par nom et par adjectif à partir d'un catalogue initial et d'une possession finale fournis. Le profil fictif terminal T09c.5 ci-dessous raccorde ces barèmes à un inventaire immobile, sans modifier le profil historique.
 
 ## T09c.1 — Points récurrents pour un inventaire prépositionné
 
@@ -82,3 +82,43 @@ y compris si une autre croix hors catalogue est détenue au dernier tour.
 Ils couvrent une catégorie vide et un trésor partagé entre les deux
 catégories. Aucun catalogue n'est créé ou persisté ici. Aucun profil,
 score récurrent ou classement officiel n'est modifié.
+
+
+## T09c.5 — Musées et bonus au dernier tour du pilote statique
+
+Sources consultées : R02 § III.6, p. 11–13, § VI.3–3.1, p. 28–29,
+§§ II et VIII, p. 5–6 et 47–48. La [référence approuvée A11](reference-jeu-2002.md#7-écarts-et-décisions-dinterprétation)
+retient le tableau des primes finales. Les [décisions D22 à D24](decisions.md)
+complètent la répartition des collections et le seuil des musées.
+La conception Nebutil approuvée (lot 3) et le scénario fictif approuvé
+(lot 4) distinguent la résolution privée, sa publication et la reprise.
+
+Le nouveau profil optatif `tresors-statiques/2` peut se terminer. Son amorce
+interne exige l'inventaire privé exhaustif, même vide, fourni explicitement.
+Toutes les paires ordinaires placées, y compris les pièces neutres, font
+partie du catalogue initial. Le lot gelé et le dossier privé de rejeu
+contiennent cet inventaire. Les supports et l'inventaire restent immobiles
+selon les gardes du profil statique. La possession est celle du
+propriétaire du monde ou de la flotte, pas celle d'un observateur.
+
+| Score | Application et oracle |
+| --- | --- |
+| Musée, D23 | Un monde d'Antiquaire avec 24 trésors rapporte 100 par tour, y compris le dernier, et 1000 en prime finale. Deux mondes admissibles rapportent 200 et 2000. Les trésors d'une flotte, d'un monde neutre ou d'une autre classe ne créent pas de musée. |
+| Tomes, R02 § III.6 et A11 | Ne compter que les tomes détenus par le joueur. Un seul palier final, 500 pour trois tomes. Les points récurrents propres aux tomes ne changent pas. |
+| Collections, D22 et D24 | Comparer les paires possédées au catalogue initial, séparément par nom et par adjectif. Les deux catégories complètes d'un Empereur valent 1000 au dernier tour. Une catégorie vide ou un trésor requis encore neutre ne donne pas sa prime. |
+| Classement, R02 § VIII et A11 | Ajouter les montants au total du dernier tour avant d'établir la place. Dans la fixture, A mène après le tour 4. Le score final publié place B premier à 2600 et A deuxième à 2126. |
+
+Avant la publication finale, aucune archive finale n'est lisible. Les
+rapports publiés exposent uniquement les montants agrégés du joueur, sans
+identifiant d'objet, inventaire, compte privé ou détail de score adverse.
+La recette provoque une panne d'écriture de publication, rouvre SQLite,
+publie sans recalcul ni doublon, puis rejoue le résultat hors base.
+Voir [les oracles de barème](../tests/test_treasure_collection_motives.py)
+et [la recette de bout en bout](../tests/test_terminal_treasures_pilot.py).
+
+Le profil `tresors-statiques/1` reste non terminal et refuse toujours
+les inventaires qui déclencheraient un musée ou une famille. Le profil
+`/2` refuse encore les familles qui rapporteraient des points.
+Il n'ajoute ni classe, ni génération, ni transfert de trésor, ni
+comportement de La Chose. Aucun déploiement ni lancement de partie réelle
+n'est couvert par ce lot.

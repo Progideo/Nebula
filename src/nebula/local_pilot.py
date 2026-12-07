@@ -14,6 +14,7 @@ from .knowledge import Knowledge
 from .publication import PublishedReport
 from .published_names import PublishedNames
 from .start_setup import StartDossier
+from .treasure_inventory import EngineTreasure
 from .turns import TurnFlowError
 
 
@@ -21,8 +22,9 @@ def provision_pilot(
     path: Union[Path, str], start: StartDossier, profile: Profile,
     deadline: datetime, revision: str, *, clock: Callable[[], datetime],
     administrators: tuple[str, ...] = (), referee: Optional[str] = None,
+    treasures: Optional[tuple[EngineTreasure, ...]] = None,
 ) -> DurableGame:
-    """Action interne explicite. Aucun HTTP opérateur ni avis aux joueurs ici."""
+    """Amorce interne avec inventaire privé explicite pour les profils à trésors."""
     if (type(start) is not StartDossier or type(profile) is not Profile
             or start.settings.rules != profile.rules or start.settings.chose != profile.chose):
         raise TurnFlowError("dossier_et_profil_incompatibles")
@@ -34,6 +36,7 @@ def provision_pilot(
         start.settings.game, 1, revision, profile, start.final_turn, players, start.worlds, start.fleets,
         plunder_grants=() if plunder_declarations_supported(profile) else None,
         mp_loading_grants=() if mp_loading_rights_supported(profile) else None,
+        treasures=treasures,
     )
     _check_snapshot(initial)
     reports = start.reports
