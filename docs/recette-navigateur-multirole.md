@@ -114,6 +114,23 @@ du dépôt et autorisation de l’arbitre, le rapport du tour 1 montre
 la pièce déchargée au sol, tandis que le rapport du tour zéro
 la montre toujours à bord.
 
+### Lancer le profil avec traversées de porteuses
+
+Le lanceur fictif offre aussi le profil cumulatif qui inclut
+[la traversée directe d’un trou noir avec des trésors](traversee-tresors.md),
+sans modifier l’option `tresors` précédente.
+
+```sh
+PYTHONPATH=src python3 examples/recette_multirole.py --profil tresors-trou-noir --plan-tresors "$dossier_plan/plan-tresors.json"
+```
+
+Le même contrat de confidentialité s’applique au plan. La recette
+Chromium vérifie sur cette option le lancement après gel, la
+reprise du brouillon et le premier ordre confirmé et publié. Elle
+utilise une carte sans trou noir pour isoler le lanceur. Les
+pertes et l’attribution à la sortie sont couvertes par la recette
+de moteur du profil.
+
 ## Recette navigateur des trésors
 
 Le scénario utilise le profil `tresors-web/1` et deux sessions
