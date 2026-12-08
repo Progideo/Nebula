@@ -956,6 +956,21 @@ def treasure_order_available(report, order) -> bool:
                 report.knowledge, report.foreign_fleets, piece)))
 
 
+def identify_explorer_black_holes(intel, worlds, *, role: str, turn: int) -> None:
+    """Précise la nature de voisins déjà publiables, sans étendre la vue."""
+    if role != "explorateur":
+        return
+    neighbours = {name for anchor in intel.values()
+                  if anchor.seen_turn == turn and anchor.details is not None
+                  for name in anchor.links}
+    for world in worlds:
+        if world.kind != "trou_noir" or world.id not in neighbours:
+            continue
+        projected = intel.get(world.id)
+        if projected is not None and not isinstance(projected, BlackHoleIntel):
+            intel[world.id] = BlackHoleIntel(world.id, turn, coordinates=projected.coordinates)
+
+
 def project_report(result: Resolution, prior: Knowledge, *,
                    prior_names: Optional[PublishedNames] = None) -> PlayerReport:
     """Construit une liste blanche de données. Ne publie ni ne donne un droit."""
@@ -1019,6 +1034,7 @@ def project_report(result: Resolution, prior: Knowledge, *,
         for neighbour in w.links:
             intel.setdefault(neighbour, WorldIntel(neighbour))
 
+    identify_explorer_black_holes(intel, result.final.worlds, role=viewer.role, turn=result.turn)
     if has_radar_levels:
         positions = radar_coordinates(result.final.worlds, visible, player, viewer.rad)
         # En RAD 0 le rapport n'exporte aucune position, même mémorisée.
