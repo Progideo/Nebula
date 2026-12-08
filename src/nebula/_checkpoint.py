@@ -9,15 +9,18 @@ from typing import Optional, Union, get_args, get_origin, get_type_hints
 from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
     Action, CombatPlayer, CombatResearchPlayer, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
-    BlackHoleOutcome, FrozenOrdersWithNames, Order, Outcome,
+    BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
-    ali_intelligence_supported, frozen_names_supported, order_shape, published_names_supported,
+    ali_intelligence_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
-from .knowledge import DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnOutcome, OwnPosturedFleet, OwnScore, TotalFleet
+from .knowledge import (
+    DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnMpLoadOutcome, OwnOutcome, OwnPosturedFleet, OwnScore,
+    TotalFleet,
+)
 from .knowledge import (
     ActiveIndustryMineDetails, BlackHoleIntel, IndustryMineDetails, IndustryWorldDetails, KnownMilitaryTechnology,
     MiningWorldDetails, OwnTreasure, treasure_order_available,
@@ -112,14 +115,14 @@ _RECORDS = frozenset((
     _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer,
     ObservationResearchPlayer, World, MiningWorld, NamedWorld, PlunderedWorld, PlunderedMiningWorld, PlunderedNamedWorld, Fleet,
     AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, WorldNameOrder, DrawPlan, PlannedDraw, SeedPlan,
-    Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, Event, Draw, Score,
+    Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, MpLoadOutcome, Event, Draw, Score,
     PublishedReport, PublishedTreasureReport, OwnTreasure,
     PublishedNames, NamesFreeze, KnownMilitaryTechnology, OrdinaryTreasure, SpecialTreasurePiece,
     Knowledge,
     WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
     WorldDetails, MiningWorldDetails, IndustryWorldDetails,
     IndustryMineDetails, ActiveIndustryMineDetails,
-    OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnScore,
+    OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnScore,
 ))
 _ENUMS = frozenset((Action, Mode, Role, TreasureLocation, SpecialTreasure))
 
@@ -329,6 +332,58 @@ def _valid_result_treasures(initial, orders, result):
     return result.treasures == tuple(expected.values())
 
 
+def _valid_result_mp_loads(profile, orders, result):
+    detailed = tuple(o for o in result.outcomes if isinstance(o, MpLoadOutcome))
+    if not mp_load_report_supported(profile):
+        return not detailed
+    loads = {order.id: order for order in orders if order.action is Action.LOAD_MP}
+    if len(loads) != len(detailed) or set(loads) != {o.id for o in detailed}:
+        return False
+    flows = tuple(e for e in result.events if e.kind == "chargement_mp")
+    if not loads:
+        return not flows
+    frames = tuple(frame for frame in result.phases if frame.phase in ("12", "13"))
+    if tuple(frame.phase for frame in frames) != ("12", "13"):
+        return False
+    before, after = ({fleet.id: fleet for fleet in frame.fleets} for frame in frames)
+    old_worlds, new_worlds = ({world.id: world for world in frame.worlds} for frame in frames)
+    players = {player.id: player for player in result.players}
+    permissions = frozenset(result.mp_loading_grants or ())
+    transferred = {}
+    expected = []
+    for outcome in detailed:
+        order = loads[outcome.id]
+        origin, loaded = before.get(order.subject), after.get(order.subject)
+        if (origin is None or loaded is None or outcome.player != order.player
+                or origin.owner != order.player
+                or loaded != replace(origin, cargo_mp=origin.cargo_mp + outcome.amount)):
+            return False
+        if outcome.amount:
+            world = old_worlds.get(origin.world)
+            player = players.get(order.player)
+            if (world is None or player is None
+                    or (world.owner != player.id and (world.owner, player.id) not in permissions)
+                    or outcome.amount > origin.vc + origin.vt * player.car - origin.cargo_mp
+                    or (order.amount is not None and outcome.amount > order.amount)):
+                return False
+            transferred[world.id] = transferred.get(world.id, 0) + outcome.amount
+            expected.append(Event("13", "chargement_mp", origin.id, outcome.player, origin.world, outcome.amount))
+    if flows != tuple(expected):
+        return False
+    if any(old_worlds[ident].mp < amount for ident, amount in transferred.items()):
+        return False
+    return new_worlds == {ident: replace(world, mp=world.mp - transferred.get(ident, 0))
+                          for ident, world in old_worlds.items()}
+
+
+def _valid_report_mp_loads(report, result, local_ids):
+    published = tuple(o for o in report.orders if isinstance(o, OwnMpLoadOutcome))
+    expected = tuple(OwnMpLoadOutcome(local_ids.get(o.id, o.id), o.phase, o.applied, o.amount)
+                     for o in result.outcomes
+                     if isinstance(o, MpLoadOutcome) and o.player == report.knowledge.player)
+    return published == expected
+
+
 def _restore_turn(app, plans, record):
     initial, cutoff = record.initial, record.cutoff_observed_at
     number = initial.turn
@@ -366,6 +421,7 @@ def _restore_turn(app, plans, record):
              and tuple(sorted(player.id for player in result.players)) == app._players
              and valid_plunder_grants(result.profile, app._players, result.plunder_grants)
              and valid_mp_loading_grants(result.profile, app._players, result.mp_loading_grants)
+             and _valid_result_mp_loads(initial.profile, batch.engine_batch.orders, result)
              and _valid_result_treasures(initial, batch.engine_batch.orders, result))
     _require(len({draw.key for draw in result.draws}) == len(result.draws))
     for draw in result.draws:
@@ -386,6 +442,8 @@ def _restore_turn(app, plans, record):
                      for r in record.reports))
         published = GamePublication(app._members, record.reports)
         _require(published._game == initial.game and number in published._published)
+        local_ids = dict(batch.local_order_ids)
+        _require(all(_valid_report_mp_loads(report, result, local_ids) for report in record.reports))
         if treasure_web_supported(initial.profile):
             _require(all(treasure_report_matches(published._published[number][p.id], p, result.final.worlds,
                                                  result.final.fleets, result.treasures) for p in result.players))

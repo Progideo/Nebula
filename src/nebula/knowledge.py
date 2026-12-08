@@ -14,7 +14,7 @@ from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, PROBE_EVENTS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
-    BlackHoleOutcome, MiningWorld, NamedWorld, PlunderedWorld,
+    BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder,
     action_supported, ali_intelligence_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported,
@@ -814,6 +814,16 @@ class OwnBlackHoleOutcome(OwnOutcome):
 
 
 @dataclass(frozen=True)
+class OwnMpLoadOutcome(OwnOutcome):
+    amount: int
+
+    def __post_init__(self):
+        if (self.phase != "13" or type(self.amount) is not int or self.amount < 0
+                or self.applied != bool(self.amount)):
+            raise ValueError("chargement_mp_projete_invalide")
+
+
+@dataclass(frozen=True)
 class OwnScore:
     delta: int
     total: int
@@ -840,7 +850,7 @@ class PlayerReport:
     knowledge: ProjectedKnowledge
     foreign_fleets: tuple[Union[DetailedFleet, TotalFleet], ...]
     captures: tuple[str, ...]
-    orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome], ...]
+    orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome], ...]
     score: OwnScore
     known_names: Optional[PublishedNames] = None
     known_military: tuple[KnownMilitaryTechnology, ...] = ()
@@ -1061,8 +1071,11 @@ def project_report(result: Resolution, prior: Knowledge, *,
     )
     captures = tuple(dict.fromkeys(e.subject for e in result.events
                                    if e.kind in ("capture_emigration", "capture_ordinaire") and e.subject in visible))
-    own_orders = tuple(OwnBlackHoleOutcome(o.id, o.phase, o.applied, o.passage) if isinstance(o, BlackHoleOutcome)
-                       else OwnOutcome(o.id, o.phase, o.applied) for o in outcomes)
+    own_orders = tuple(
+        OwnBlackHoleOutcome(o.id, o.phase, o.applied, o.passage) if isinstance(o, BlackHoleOutcome)
+        else OwnMpLoadOutcome(o.id, o.phase, o.applied, o.amount) if isinstance(o, MpLoadOutcome)
+        else OwnOutcome(o.id, o.phase, o.applied) for o in outcomes
+    )
     score = result.score(player)
     fields = (candidate, foreign_view, captures, own_orders,
               OwnScore(score.delta, score.total, score.motives), known_names, known_military)

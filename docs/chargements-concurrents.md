@@ -29,3 +29,28 @@ Les anciens profils conservent leur comportement.
 La [recette](../tests/test_mp_contention_turn.py) vérifie le
 partage, la conservation des MP, les droits, les classements
 du Marchand et le rejeu hors base.
+
+## T09r — Quantité chargée dans le rapport propre
+
+Le profil optatif `rapport-chargements-mp/1` reprend
+`chargements-mp-concurrents/1`. Dans le rapport publié,
+une ligne de chargement indique à son seul auteur la quantité
+effectivement embarquée au poids 13. Elle indique zéro si
+l’ordre n’a rien chargé. Aucun montant ni demande d’un autre
+joueur n’est repris sur cette ligne.
+
+Le calcul ne se déduit pas de la soute en fin de tour. Une
+flotte peut, par exemple, charger 3 MP puis être donnée à un
+joueur dont la capacité est plus faible. Le résultat d’ordre reste
+3 MP, même si la cargaison finale est inférieure ou si l’auteur
+n’a plus la flotte. L’aperçu et les droits D29 restent inchangés.
+
+La reprise contrôle ce nombre contre l’événement de chargement,
+la variation de soute et le débit du stock du poids 13, puis rattache chaque ligne
+publiée au numéro d’ordre local de son auteur. Aucun rapport
+ancien ni profil précédent n’acquiert ce champ.
+Voir [la recette et le rejeu](../tests/test_mp_load_report.py).
+
+Pour sélectionner ce profil sur une partie fictive, utiliser
+`--profil rapport-chargements-mp --plan-tresors <fichier>`
+dans le [lanceur local](recette-navigateur-multirole.md#charger-des-matières-premières-en-concurrence).

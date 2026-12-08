@@ -9,7 +9,9 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from examples.recette_multirole import ROLES, _bound_to_host, fictional_session, main
-from nebula.coloniser import Action, MP_CONTENTION_PROFILE, TREASURE_BLACK_HOLE_PROFILE, TREASURE_WEB_PROFILE
+from nebula.coloniser import (
+    Action, MP_CONTENTION_PROFILE, MP_LOAD_REPORT_PROFILE, TREASURE_BLACK_HOLE_PROFILE, TREASURE_WEB_PROFILE,
+)
 from nebula.publication import PublishedTreasureReport
 from nebula.treasure_inventory import TreasureLocation
 from nebula.treasure_plan import load_treasure_plan
@@ -37,6 +39,7 @@ class RecipeTreasurePlanTests(TestCase):
             ["--profil", "tresors"],
             ["--profil", "tresors-trou-noir"],
             ["--profil", "chargements-mp-concurrents"],
+            ["--profil", "rapport-chargements-mp"],
             ["--plan-tresors", PLAN_NAME],
             ["--profil", "v6", "--plan-tresors", PLAN_NAME],
             ["--profil", "tresors", "--plan-tresors", PLAN_NAME, "--plan-tresors", PLAN_NAME],
@@ -53,7 +56,7 @@ class RecipeTreasurePlanTests(TestCase):
     def test_cli_valide_avant_creation_et_refuse_neutrement_le_fichier_malforme_ou_absent(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / PLAN_NAME
-            for profil in ("tresors", "tresors-trou-noir", "chargements-mp-concurrents"):
+            for profil in ("tresors", "tresors-trou-noir", "chargements-mp-concurrents", "rapport-chargements-mp"):
                 with self.subTest(profil=profil):
                     arguments = ["--profil", profil, "--plan-tresors", str(path)]
                     path.write_text(plan_json()[:-2], encoding="utf-8")
@@ -84,6 +87,9 @@ class RecipeTreasurePlanTests(TestCase):
 
     def test_cli_chargements_concurrents_fige_le_profil_et_conserve_les_inventaires_prives(self):
         self.check_cli_launch("chargements-mp-concurrents", MP_CONTENTION_PROFILE, confirm_order=True)
+
+    def test_cli_rapport_chargements_fige_le_profil_sans_plan_persistant(self):
+        self.check_cli_launch("rapport-chargements-mp", MP_LOAD_REPORT_PROFILE, confirm_order=True)
 
     def check_cli_launch(self, selector, profile, *, confirm_order=False):
         with TemporaryDirectory() as folder:

@@ -270,10 +270,15 @@ TREASURE_PIRACY_PROFILE = Profile(slice="tresors-piratage/1")
 MERCHANT_RELOAD_PROFILE = Profile(slice="marchand-livraisons-reprises/1")
 TREASURE_BLACK_HOLE_PROFILE = Profile(slice="tresors-traversee-trou-noir/1")
 MP_CONTENTION_PROFILE = Profile(slice="chargements-mp-concurrents/1")
+MP_LOAD_REPORT_PROFILE = Profile(slice="rapport-chargements-mp/1")
+
+
+def mp_load_report_supported(profile: Profile) -> bool:
+    return profile == MP_LOAD_REPORT_PROFILE
 
 
 def mp_contention_supported(profile: Profile) -> bool:
-    return profile == MP_CONTENTION_PROFILE
+    return profile == MP_CONTENTION_PROFILE or mp_load_report_supported(profile)
 
 
 def treasure_black_hole_supported(profile: Profile) -> bool:
@@ -833,6 +838,21 @@ class BlackHoleOutcome:
 
 
 @dataclass(frozen=True)
+class MpLoadOutcome:
+    id: str
+    player: str
+    phase: str
+    applied: bool
+    amount: int
+    reason: Optional[str] = None
+
+    def __post_init__(self):
+        if (self.phase != "13" or type(self.amount) is not int or self.amount < 0
+                or self.applied != bool(self.amount) or (self.reason is None) != self.applied):
+            raise ValueError("chargement_mp_resultat_invalide")
+
+
+@dataclass(frozen=True)
 class Event:
     phase: str
     kind: str
@@ -875,7 +895,7 @@ class Resolution:
     profile: Profile
     players: tuple[Union[Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer, ObservationResearchPlayer], ...]
     phases: tuple[PhaseFrame, ...]
-    outcomes: tuple[Union[Outcome, BlackHoleOutcome], ...]
+    outcomes: tuple[Union[Outcome, BlackHoleOutcome, MpLoadOutcome], ...]
     events: tuple[Event, ...]
     draws: tuple[Draw, ...]
     scores: tuple[Score, ...]
@@ -1514,7 +1534,7 @@ def _neutralize_empty_fleets(worlds, fleets, events) -> None:
 
 
 def _apply_mp_orders(orders, action, worlds, fleets, players, outcome, events, *, loading_grants=None,
-                     allocate=None) -> None:
+                     allocate=None, report_loads=False) -> None:
     selected = tuple(o for o in orders if o.action is action)
     loading = action is Action.LOAD_MP
     try:
@@ -1524,7 +1544,10 @@ def _apply_mp_orders(orders, action, worlds, fleets, players, outcome, events, *
         raise UnsupportedScenario(str(error)) from error
     for entry in planned:
         order = entry.order
-        outcome(order, entry.refusal)
+        if report_loads:
+            outcome(order, entry.refusal, loaded_mp=entry.amount)
+        else:
+            outcome(order, entry.refusal)
         if entry.refusal is not None:
             continue
         fleet, world = fleets[order.subject], worlds[entry.world]
@@ -1922,9 +1945,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 raise UnsupportedScenario(str(error)) from error
         phases.append(PhaseFrame(label, tuple(worlds.values()), tuple(fleets.values())))
 
-    def outcome(order, reason=None):
-        outcomes.append(Outcome(order.id, order.player, CATALOGUE[order.action].phase,
-                                reason is None, reason))
+    def outcome(order, reason=None, *, loaded_mp=None):
+        phase = CATALOGUE[order.action].phase
+        if loaded_mp is None:
+            outcomes.append(Outcome(order.id, order.player, phase, reason is None, reason))
+        else:
+            outcomes.append(MpLoadOutcome(order.id, order.player, phase, reason is None, loaded_mp, reason))
 
     def draw(key, bound):
         try:
@@ -2169,7 +2195,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
 
         _apply_mp_orders(orders, Action.LOAD_MP, worlds, fleets, players, outcome, events,
                          loading_grants=None if mp_loading_grants is None else frozenset(mp_loading_grants),
-                         allocate=allocate)
+                         allocate=allocate, report_loads=mp_load_report_supported(state.profile))
         frame("13")
 
     # Au poids 14 les tirs sur protections sont appliqués en premier.
