@@ -131,6 +131,29 @@ utilise une carte sans trou noir pour isoler le lanceur. Les
 pertes et l’attribution à la sortie sont couvertes par la recette
 de moteur du profil.
 
+### Charger des matières premières en concurrence
+
+L’option `--profil chargements-mp-concurrents --plan-tresors <fichier>`
+sélectionne [le profil D29](chargements-concurrents.md) dans le
+lanceur fictif. Les profils précédents gardent leurs options
+et le même contrat de confidentialité pour le fichier de plan.
+
+La [recette Chromium](../tests/browser/recette_mp_concurrents.test.cjs)
+isole la phase de chargement. Le propriétaire demande 6 MP et un
+joueur autorisé en demande 4, pour un stock commun de 5. Les
+joueurs déposent séparément, puis retrouvent respectivement 3 et
+2 MP dans leurs propres soutes après publication. Aucun accès
+au reçu ni à l’ordre de l’autre joueur n’est ouvert. Le rapport
+du tour précédent garde le stock et les soutes non modifiés.
+
+```sh
+PYTHONPATH=src:tests python3 -u tests/browser/mp_contention_fixture.py
+```
+
+Cette partie est préconfigurée pour l’exercice. Les commandes
+`resoudre`, `reprendre`, `publier` et `quitter` sont locales
+au terminal et ne sont pas des routes de l’application.
+
 ## Recette navigateur des trésors
 
 Le scénario utilise le profil `tresors-web/1` et deux sessions
@@ -191,7 +214,8 @@ ce parcours avec une qualification de toutes les classes.
 Le job **Recette navigateur · Chromium** du [workflow de tests](../.github/workflows/tests.yml)
 exécute les [parcours multirôles](../tests/browser/recette_multirole.test.cjs),
 dont le lancement avec plan de trésors,
-et les [parcours des trésors](../tests/browser/recette_tresors.test.cjs)
+les [parcours des trésors](../tests/browser/recette_tresors.test.cjs)
+et la [recette du partage des chargements](../tests/browser/recette_mp_concurrents.test.cjs)
 à chaque pull request et sur `main`. Il ouvre des contextes isolés dans
 Chromium sans interface graphique. Il utilise les lanceurs ci-dessus
 et envoie ses commandes opérateur sur l’entrée standard, sans ajouter de

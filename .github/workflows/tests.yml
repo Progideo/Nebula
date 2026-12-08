@@ -58,3 +58,5 @@ jobs:
         run: NODE_PATH="$RUNNER_TEMP/nebula-browser/node_modules" node --test tests/browser/recette_multirole.test.cjs
       - name: Vérifier le transfert de trésor dans le navigateur
         run: NODE_PATH="$RUNNER_TEMP/nebula-browser/node_modules" node --test tests/browser/recette_tresors.test.cjs
+      - name: Vérifier les chargements concurrents dans le navigateur
+        run: NODE_PATH="$RUNNER_TEMP/nebula-browser/node_modules" node --test tests/browser/recette_mp_concurrents.test.cjs
