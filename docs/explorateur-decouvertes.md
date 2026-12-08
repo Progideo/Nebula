@@ -42,3 +42,24 @@ les compteurs différents d’un monde à l’autre, le plancher zéro
 et l’invariance à l’ordre des joueurs. Le calcul renvoie les
 points et les incréments séparément, sans ouvrir un profil,
 modifier des compteurs historiques ni décider du plafond de la MEVA.
+
+## T09v — Préparer le bilan privé de découverte
+
+`settle_exploration` assemble les premières localisations (R02 § VI.6,
+pp. 32–33) et les observations simultanées (D30). Il reçoit, pour
+chaque Explorateur, la mémoire privée, les mentions déjà autorisées et
+les présences finales éligibles. Les compteurs fournis sont ceux établis
+après les MEVA et avant les observations (R02 § VIII.1, p. 47).
+Les points de localisation et d’observation restent séparés.
+
+Si deux Explorateurs observent le même monde à compteur zéro, ils
+marquent chacun 40 points d’observation. Celui qui le connaissait
+déjà ne gagne pas à nouveau les 20 points de localisation. Le prochain
+compteur vaut 2. Une première observation sans points incrémente
+quand même le compteur. Une mention sans présence n’en a pas besoin.
+
+Le résultat ordonne les joueurs et les compteurs par identifiant
+pour le rejeu. Il ne modifie ni les entrées ni une archive. Il ne
+sélectionne pas les mentions, ne publie aucune information et
+n’active ni tour zéro, ni MEVA, ni potentiel de départ, ni nouveau
+profil jouable. Voir les [tests du bilan](../tests/test_exploration_turn.py).
