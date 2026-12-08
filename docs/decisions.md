@@ -393,6 +393,28 @@ chargements, sans attribuer ceux-ci à un stock ou à un livreur.
 D28 fixe la priorité du stock et ne modifie ni la quantité ni le
 droit de charger. Voir [la recette](marchand-livraisons.md#t09m--stock-non-livré-et-reprises-du-tour).
 
+## NBL-D29 — Prorata des chargements de MP sans priorité au propriétaire (acceptée le 7 décembre 2026)
+
+Au poids 13, lorsque le stock d’un monde ne couvre pas les
+demandes autorisées, partager les MP disponibles au prorata
+des quantités demandées. Le propriétaire ne passe pas avant
+les autres joueurs autorisés. S’il reste 5 MP et que le
+propriétaire en demande 6 et un autre joueur 4, ils obtiennent
+respectivement 3 et 2 MP.
+
+Les demandes sont d’abord agrégées par joueur, puis la part de
+chacun est répartie entre ses flottes demandeuses. À chacune
+de ces étapes, allouer des quantités entières par la méthode
+des plus forts restes (D05) et ne tirer au sort que pour un
+reste à égalité qui ne peut être servi intégralement. Le
+décompte marchand D28 utilise les quantités attribuées.
+
+R02 § V.3 p. 24 fixe les droits de chargement et la capacité.
+§ VIII.1 p. 47 signale la résolution des conflits de chargement
+sans donner leur mode de partage. D29 fixe ce mode sans changer
+les droits, ni les demandes de chargement de populations ou de robots.
+Voir [la recette](chargements-concurrents.md).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
