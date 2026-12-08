@@ -16,8 +16,8 @@ from urllib.parse import unquote, urlsplit
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 from nebula.coloniser import (
-    COMPLETION_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, TRADE_PILOT_PROFILE, TREASURE_BLACK_HOLE_PROFILE,
-    TREASURE_WEB_PROFILE, Profile, treasure_web_supported,
+    COMPLETION_PROFILE, MP_CONTENTION_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, TRADE_PILOT_PROFILE,
+    TREASURE_BLACK_HOLE_PROFILE, TREASURE_WEB_PROFILE, Profile, treasure_web_supported,
 )
 from nebula.drafts import DraftStorageError
 from nebula.durable import DurableGame
@@ -47,6 +47,7 @@ _PROFILES = {
     "v1": COMPLETION_PROFILE, "v6": TRADE_PILOT_PROFILE, "v7": PROBE_CAPTURE_PILOT_PROFILE,
     "tresors": TREASURE_WEB_PROFILE,
     "tresors-trou-noir": TREASURE_BLACK_HOLE_PROFILE,
+    "chargements-mp-concurrents": MP_CONTENTION_PROFILE,
 }
 
 
@@ -271,13 +272,14 @@ def main(argv=None):
     parser = _RecipeArguments(description="Recette locale et fictive de Nebula")
     parser.add_argument("--profil", choices=tuple(_PROFILES), default="v1",
                         help="profil du pilote fictif (v1 par défaut)")
+    plan_profiles = ", ".join(name for name, profile in _PROFILES.items() if treasure_web_supported(profile))
     parser.add_argument("--plan-tresors", metavar="FICHIER", action="append",
-                        help="plan privé JSON requis avec tresors ou tresors-trou-noir uniquement")
+                        help=f"plan privé JSON requis avec ces profils uniquement : {plan_profiles}")
     args = parser.parse_args(argv)
     profile = _PROFILES[args.profil]
     paths = args.plan_tresors or ()
     if len(paths) != int(treasure_web_supported(profile)):
-        parser.exit(2, "Nebula · indiquer un seul --plan-tresors avec tresors ou tresors-trou-noir\n")
+        parser.exit(2, f"Nebula · un seul --plan-tresors est requis avec ces profils : {plan_profiles}\n")
     setup = None
     if paths:
         try:
