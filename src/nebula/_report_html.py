@@ -8,7 +8,7 @@ from ._player_map import connections, render_map, world_status
 from .coloniser import Action, Order
 from .drafts import treasure_entry_anchor
 from .knowledge import (
-    ActiveIndustryMineDetails, DetailedFleet, NamedWorldIntel, OwnBlackHoleOutcome, OwnPosturedFleet,
+    ActiveIndustryMineDetails, DetailedFleet, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnPosturedFleet,
     PlunderedWorldIntel, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
 )
 from .publication import PublishedReport, PublishedTreasureReport
@@ -177,6 +177,8 @@ def _report(report: PublishedReport, world_href: Callable[[str], str]) -> str:
                          f'{escape(passage.entrance)}</a> · Flotte {escape(passage.fleet)} · Sortie '
                          f'<a href="{world_href(passage.exit)}">{escape(passage.exit)}</a>'
                          f' · Pertes du passage {passage.vc_lost} VC, {passage.vt_lost} VT et {passage.mp_lost} MP')
+            elif isinstance(order, OwnMpLoadOutcome):
+                text += f' · {order.amount} MP chargées'
             rows.append(text + '</li>')
         items = "".join(rows)
         contents.append(f"<h3>Résultats de vos ordres</h3><ul>{items}</ul>")

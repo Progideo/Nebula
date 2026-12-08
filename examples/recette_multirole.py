@@ -16,7 +16,7 @@ from urllib.parse import unquote, urlsplit
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 from nebula.coloniser import (
-    COMPLETION_PROFILE, MP_CONTENTION_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, TRADE_PILOT_PROFILE,
+    COMPLETION_PROFILE, MP_CONTENTION_PROFILE, MP_LOAD_REPORT_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, TRADE_PILOT_PROFILE,
     TREASURE_BLACK_HOLE_PROFILE, TREASURE_WEB_PROFILE, Profile, treasure_web_supported,
 )
 from nebula.drafts import DraftStorageError
@@ -48,6 +48,7 @@ _PROFILES = {
     "tresors": TREASURE_WEB_PROFILE,
     "tresors-trou-noir": TREASURE_BLACK_HOLE_PROFILE,
     "chargements-mp-concurrents": MP_CONTENTION_PROFILE,
+    "rapport-chargements-mp": MP_LOAD_REPORT_PROFILE,
 }
 
 

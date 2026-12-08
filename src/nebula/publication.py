@@ -10,7 +10,8 @@ from .coloniser import (
     frozen_names_supported, resolve_turn, terminal_turn_supported, treasure_web_supported,
 )
 from .knowledge import (
-    DetailedFleet, KnownMilitaryTechnology, Knowledge, OwnBlackHoleOutcome, OwnOutcome, OwnScore, OwnTreasure,
+    DetailedFleet, KnownMilitaryTechnology, Knowledge, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnOutcome, OwnScore,
+    OwnTreasure,
     PlayerReport, PlayerTreasureReport, TotalFleet, project_own_treasures, project_report,
 )
 from .published_names import NamesFreeze, PublishedNames, bind_published_names, canonical_published_names
@@ -34,7 +35,7 @@ class PublishedReport:
     knowledge: Knowledge
     foreign_fleets: tuple[Union[DetailedFleet, TotalFleet], ...] = ()
     captures: tuple[str, ...] = ()
-    orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome], ...] = ()
+    orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome], ...] = ()
     score: Optional[OwnScore] = None
     known_names: Optional[PublishedNames] = None
     known_military: tuple[KnownMilitaryTechnology, ...] = ()
