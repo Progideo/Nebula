@@ -6,7 +6,7 @@ from unicodedata import normalize
 
 from .coloniser import Fleet, Player, World
 from .galaxy import DraftGalaxy, distances, validate_galaxy
-from .knowledge import BlackHoleIntel, Knowledge, OwnFleet, WorldDetails, WorldIntel
+from .knowledge import Knowledge, OwnFleet, WorldDetails, WorldIntel, identify_explorer_black_holes
 from .publication import PlayerAccessDenied, PublishedReport
 from .turns import Mode
 
@@ -186,17 +186,15 @@ def _report(settings, player, home, worlds, fleet):
         WorldDetails(home.owner, home.population, home.cap, home.industries, home.mp,
                      home.mining_capacity, home.vp, home.vi),
     )
-    neighbours = []
+    intel = {current.id: current}
     for name in home.links:
         neighbour = index[name]
         position = neighbour.coordinates if player.rad == 3 else None
-        if neighbour.kind == "trou_noir" and player.role == "explorateur":
-            neighbours.append(BlackHoleIntel(name, 0, coordinates=position))
-        else:
-            neighbours.append(WorldIntel(name, coordinates=position))
+        intel[name] = WorldIntel(name, coordinates=position)
+    identify_explorer_black_holes(intel, worlds, role=player.role, turn=0)
     own = tuple(OwnFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp) for f in fleet if f.owner == player.id)
     return PublishedReport(Knowledge(settings.game, player.id, 0, player.dep,
-                                      tuple(sorted((current, *neighbours), key=lambda w: w.id)), own))
+                                      tuple(intel[name] for name in sorted(intel)), own))
 
 
 def freeze_start(
