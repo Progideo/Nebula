@@ -34,14 +34,24 @@ class Discovery:
         return 20 * len(self.localized)
 
 
+def _exploration_presences(players, worlds, fleets):
+    """Index des présences éligibles, limité aux joueurs demandés."""
+    present = {player: set() for player in players}
+    ordinary = {world.id: world for world in worlds if world.kind == "ordinaire"}
+    for world in ordinary.values():
+        if world.owner in present and (world.vi or world.vp):
+            present[world.owner].add(world.id)
+    for fleet in fleets:
+        if fleet.owner in present and fleet.world in ordinary and (fleet.vc or fleet.vt):
+            present[fleet.owner].add(fleet.world)
+    return {player: frozenset(sites) for player, sites in present.items()}
+
+
 def exploration_presence(player: str, worlds, fleets) -> frozenset[str]:
     """Présence finale dans un instantané, pas une vue du joueur."""
     if type(player) is not str or not player.strip():
         raise ValueError("joueur_exploration_invalide")
-    ordinary = {world.id: world for world in worlds if world.kind == "ordinaire"}
-    here = {world.id for world in ordinary.values() if world.owner == player and (world.vi or world.vp)}
-    here.update(f.world for f in fleets if f.owner == player and f.world in ordinary and (f.vc or f.vt))
-    return frozenset(here)
+    return _exploration_presences((player,), worlds, fleets)[player]
 
 
 def discover(memory: ExplorationMemory, mentioned: frozenset[str], present: frozenset[str]) -> Discovery:
@@ -99,6 +109,13 @@ class ExplorationFacts:
 
 
 @dataclass(frozen=True)
+class ExplorationInput:
+    """Mémoire privée et mentions du tour déjà autorisées pour ce joueur."""
+    memory: ExplorationMemory
+    mentioned: frozenset[str]
+
+
+@dataclass(frozen=True)
 class ExplorerTurnDiscovery:
     player: str
     discovery: Discovery
@@ -131,3 +148,18 @@ def settle_exploration(
         tuple(ExplorerTurnDiscovery(player, discoveries[player], score) for player, score in award.scores),
         tuple((world, previous_counts[world] + increments.get(world, 0)) for world in sorted(previous_counts)),
     )
+
+
+def settle_exploration_from_final_state(
+    previous_counts: Mapping[str, int], inputs: Mapping[str, ExplorationInput], *, worlds, fleets,
+) -> ExplorationTurn:
+    """Compose le bilan privé depuis un seul état final, sans choisir les mentions."""
+    if (not isinstance(inputs, Mapping) or
+            any(type(entry) is not ExplorationInput for entry in inputs.values())):
+        raise ValueError("entrees_exploration_invalides")
+    _world_ids(frozenset(inputs))
+    present = _exploration_presences(inputs, worlds, fleets)
+    return settle_exploration(previous_counts, {
+        player: ExplorationFacts(entry.memory, entry.mentioned, present[player])
+        for player, entry in inputs.items()
+    })

@@ -63,3 +63,28 @@ pour le rejeu. Il ne modifie ni les entrées ni une archive. Il ne
 sélectionne pas les mentions, ne publie aucune information et
 n’active ni tour zéro, ni MEVA, ni potentiel de départ, ni nouveau
 profil jouable. Voir les [tests du bilan](../tests/test_exploration_turn.py).
+
+## T09w — Prendre les présences dans l’état final commun
+
+`settle_exploration_from_final_state` dérive les présences du seul
+état final fourni, après les changements de propriétaire et de
+support (R02 § VI.6.1, p. 33 et § VIII.1, p. 47). Dans un monde
+ordinaire, un VC ou VT propre en orbite suffit, ou un VI ou VP
+sur un monde possédé à cette étape. Les flottes vides, un autre
+propriétaire et les trous noirs ne donnent pas de présence.
+Plusieurs vaisseaux du même joueur au même monde ne comptent
+qu’une fois.
+
+L’appelant fournit seulement la mémoire privée et les mentions
+déjà autorisées pour les Explorateurs concernés. Si une présence
+finale manque dans ces mentions, le bilan est refusé sans ajouter
+de monde. Une mention d’ancien transit, de sondage ou d’un trou
+noir n’est donc jamais transformée en présence. Le calcul réutilise
+le bilan T09v et son D30. Il ne traite ni le PE, ni la MEVA,
+ni le tour zéro, ne produit aucun rapport public et n’active
+pas de profil jouable.
+
+La [recette](../tests/test_exploration_turn.py) vérifie 40 points
+d’observation pour deux Explorateurs présents au même monde à
+compteur zéro, sans attribuer les présences d’un tiers et sans
+effet de l’ordre des entrées.
