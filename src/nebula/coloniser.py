@@ -269,10 +269,15 @@ TREASURE_ROUTE_PROFILE = Profile(slice="tresors-trajets-ordinaires/1")
 TREASURE_PIRACY_PROFILE = Profile(slice="tresors-piratage/1")
 MERCHANT_RELOAD_PROFILE = Profile(slice="marchand-livraisons-reprises/1")
 TREASURE_BLACK_HOLE_PROFILE = Profile(slice="tresors-traversee-trou-noir/1")
+MP_CONTENTION_PROFILE = Profile(slice="chargements-mp-concurrents/1")
+
+
+def mp_contention_supported(profile: Profile) -> bool:
+    return profile == MP_CONTENTION_PROFILE
 
 
 def treasure_black_hole_supported(profile: Profile) -> bool:
-    return profile == TREASURE_BLACK_HOLE_PROFILE
+    return profile == TREASURE_BLACK_HOLE_PROFILE or mp_contention_supported(profile)
 
 
 def merchant_reload_supported(profile: Profile) -> bool:
@@ -1508,11 +1513,13 @@ def _neutralize_empty_fleets(worlds, fleets, events) -> None:
             events.append(Event("capture", "neutralisation_flotte_vide", fleet.id, fleet.owner, world.id))
 
 
-def _apply_mp_orders(orders, action, worlds, fleets, players, outcome, events, *, loading_grants=None) -> None:
+def _apply_mp_orders(orders, action, worlds, fleets, players, outcome, events, *, loading_grants=None,
+                     allocate=None) -> None:
     selected = tuple(o for o in orders if o.action is action)
     loading = action is Action.LOAD_MP
     try:
-        planned = plan_mp(selected, worlds, fleets, players, loading=loading, loading_grants=loading_grants)
+        planned = plan_mp(selected, worlds, fleets, players, loading=loading, loading_grants=loading_grants,
+                          allocate=allocate)
     except LogisticsOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     for entry in planned:
@@ -2152,8 +2159,17 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         frame("12")
 
     if logistics_supported(state.profile):
+        allocate = None
+        if mp_contention_supported(state.profile):
+            from .score_split import SplitContext, split_points
+
+            def allocate(reason, world, stock, demands):
+                return dict(split_points(SplitContext(state.game, state.turn, "13", reason, world),
+                                         stock, demands, draw).points)
+
         _apply_mp_orders(orders, Action.LOAD_MP, worlds, fleets, players, outcome, events,
-                         loading_grants=None if mp_loading_grants is None else frozenset(mp_loading_grants))
+                         loading_grants=None if mp_loading_grants is None else frozenset(mp_loading_grants),
+                         allocate=allocate)
         frame("13")
 
     # Au poids 14 les tirs sur protections sont appliqués en premier.

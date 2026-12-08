@@ -1,7 +1,7 @@
 """Planifie les transferts de MP sur une seule phase, sans modifier l'instantané."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -34,7 +34,8 @@ def repeated_logistics(orders: tuple["Order", ...]) -> tuple[tuple[str, ...], ..
 
 def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dict[str, "Fleet"],
             players: dict[str, "Player"], *, loading: bool,
-            loading_grants: Optional[frozenset[tuple[str, str]]] = None) -> tuple[MpTransfer, ...]:
+            loading_grants: Optional[frozenset[tuple[str, str]]] = None,
+            allocate=None) -> tuple[MpTransfer, ...]:
     """Stocks et capacité sont lus avant toute exécution de cette phase."""
     plans = []
     total_loads = Counter()
@@ -48,7 +49,7 @@ def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dic
             continue
         if loading:
             free = fleet.vc + fleet.vt * players[order.player].car - fleet.cargo_mp
-            available = min(world.mp, free)
+            available = free if allocate is not None else min(world.mp, free)
         else:
             available = fleet.cargo_mp
         if available < 0:
@@ -61,6 +62,30 @@ def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dic
             total_loads[world.id] += amount
         refusal = None if amount else ("aucune_mp_chargeable" if loading else "aucune_mp_a_decharger")
         plans.append(MpTransfer(order, world.id, amount, refusal))
-    if any(total > worlds[ident].mp for ident, total in total_loads.items()):
-        raise LogisticsOutsideSlice("conflit_chargement_mp_hors_tranche")
+    shortages = {ident for ident, total in total_loads.items() if total > worlds[ident].mp}
+    if shortages:
+        if allocate is None:
+            raise LogisticsOutsideSlice("conflit_chargement_mp_hors_tranche")
+        grants = _share_mp(plans, worlds, shortages, allocate)
+        plans = [replace(plan, amount=grants[plan.order.subject],
+                         refusal=None if grants[plan.order.subject] else "aucune_mp_chargeable")
+                 if plan.order.subject in grants else plan for plan in plans]
     return tuple(plans)
+
+
+def _share_mp(plans, worlds, shortages, allocate):
+    requests = defaultdict(lambda: defaultdict(dict))
+    for plan in plans:
+        if plan.amount and plan.world in shortages:
+            requests[plan.world][plan.order.player][plan.order.subject] = plan.amount
+
+    grants = {}
+    for world, by_player in sorted(requests.items()):
+        totals = {player: sum(fleets.values()) for player, fleets in by_player.items()}
+        shares = allocate("chargements_mp_joueurs", world, worlds[world].mp, totals)
+        for player, fleets in sorted(by_player.items()):
+            if shares[player] == totals[player]:
+                grants.update(fleets)
+            else:
+                grants.update(allocate(f"chargements_mp_flottes/{player}", world, shares[player], fleets))
+    return grants
