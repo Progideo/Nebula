@@ -24,6 +24,12 @@ class MevaAward:
     draws: tuple[Draw, ...]
 
 
+@dataclass(frozen=True)
+class CountedMeva:
+    award: MevaAward
+    count_after_meva: int
+
+
 def _valid_id(value):
     return type(value) is str and bool(value.strip())
 
@@ -86,3 +92,14 @@ def settle_meva(
             trace.append(Draw(key, bound, pick))
 
     return MevaAward(tuple(sorted(losses.items())), scores.points, applied - mining, mining, tuple(trace))
+
+
+def settle_meva_from_exploration_count(
+    game: str, turn: int, world: str, count_before_meva: int,
+    sacrifices: tuple[MevaSacrifice, ...], draw: DrawSource,
+) -> CountedMeva:
+    """D31 : places au poids 12 depuis le compteur brut, avant les observations du tour."""
+    if type(count_before_meva) is not int or count_before_meva < 0:
+        raise ValueError("compteur_exploration_invalide")
+    award = settle_meva(game, turn, world, max(0, 8 - count_before_meva), sacrifices, draw)
+    return CountedMeva(award, count_before_meva + award.population + award.mining)
