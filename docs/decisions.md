@@ -415,6 +415,22 @@ sans donner leur mode de partage. D29 fixe ce mode sans changer
 les droits, ni les demandes de chargement de populations ou de robots.
 Voir [la recette](chargements-concurrents.md).
 
+## NBL-D30 — Même compteur pour les premières observations simultanées (acceptée le 8 décembre 2026)
+
+Sur un même monde lors d’un même tour, toutes les premières
+observations valides utilisent le compteur tel qu’il était
+avant cette série d’observations. Leurs points sont calculés
+ensemble, sans tirage. Le compteur augmente ensuite d’une
+unité par première observation. Si deux Explorateurs observent
+un monde dont le compteur vaut zéro, chacun gagne 40 points
+et les observations ajoutent deux unités au compteur.
+
+R02 § VI.6 et VI.6.1 pp. 32–33 fixe le score et l’incrément
+d’une observation. § VIII.1 p. 47 place les observations à
+la mise au point après les MEVA. Ces passages ne donnent
+aucune priorité entre observateurs du même tour. Voir
+[le calcul et la recette](explorateur-decouvertes.md#t09u--compter-les-observations-simultanées).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

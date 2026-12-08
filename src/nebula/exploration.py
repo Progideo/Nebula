@@ -1,5 +1,7 @@
 """Faits et mémoire de découverte de l'Explorateur, sans publication."""
 
+from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 
@@ -62,3 +64,28 @@ def observation_points(previous_count: int) -> int:
     if type(previous_count) is not int or previous_count < 0:
         raise ValueError("compteur_exploration_invalide")
     return max(0, 40 - 10 * previous_count)
+
+
+@dataclass(frozen=True)
+class ObservationAward:
+    scores: tuple[tuple[str, int], ...]
+    increments: tuple[tuple[str, int], ...]
+
+
+def award_simultaneous_observations(
+    previous_counts: Mapping[str, int], first_observations: Mapping[str, frozenset[str]],
+) -> ObservationAward:
+    """D30 : le même compteur antérieur sert à tous les observateurs du tour."""
+    if not isinstance(previous_counts, Mapping) or not isinstance(first_observations, Mapping):
+        raise ValueError("observations_simultanees_invalides")
+    _world_ids(frozenset(previous_counts))
+    _world_ids(frozenset(first_observations))
+    rate = {ident: observation_points(count) for ident, count in previous_counts.items()}
+    scores, increments = [], Counter()
+    for player, worlds in sorted(first_observations.items()):
+        _world_ids(worlds)
+        if not worlds <= rate.keys():
+            raise ValueError("compteur_exploration_absent")
+        scores.append((player, sum(rate[ident] for ident in worlds)))
+        increments.update(worlds)
+    return ObservationAward(tuple(scores), tuple(sorted(increments.items())))
