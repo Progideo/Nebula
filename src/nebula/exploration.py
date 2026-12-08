@@ -89,3 +89,45 @@ def award_simultaneous_observations(
         scores.append((player, sum(rate[ident] for ident in worlds)))
         increments.update(worlds)
     return ObservationAward(tuple(scores), tuple(sorted(increments.items())))
+
+
+@dataclass(frozen=True)
+class ExplorationFacts:
+    memory: ExplorationMemory
+    mentioned: frozenset[str]
+    present: frozenset[str]
+
+
+@dataclass(frozen=True)
+class ExplorerTurnDiscovery:
+    player: str
+    discovery: Discovery
+    observation_points: int
+
+
+@dataclass(frozen=True)
+class ExplorationTurn:
+    players: tuple[ExplorerTurnDiscovery, ...]
+    next_counts: tuple[tuple[str, int], ...]
+
+
+def settle_exploration(
+    previous_counts: Mapping[str, int], facts: Mapping[str, ExplorationFacts],
+) -> ExplorationTurn:
+    """Bilan privé des découvertes, sur faits filtrés et compteurs après les MEVA."""
+    if (not isinstance(facts, Mapping) or
+            any(type(entry) is not ExplorationFacts for entry in facts.values())):
+        raise ValueError("faits_exploration_invalides")
+    _world_ids(frozenset(facts))
+    discoveries = {
+        player: discover(entry.memory, entry.mentioned, entry.present)
+        for player, entry in facts.items()
+    }
+    award = award_simultaneous_observations(
+        previous_counts, {player: discovery.observed for player, discovery in discoveries.items()},
+    )
+    increments = dict(award.increments)
+    return ExplorationTurn(
+        tuple(ExplorerTurnDiscovery(player, discoveries[player], score) for player, score in award.scores),
+        tuple((world, previous_counts[world] + increments.get(world, 0)) for world in sorted(previous_counts)),
+    )
