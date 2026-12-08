@@ -25,6 +25,20 @@ faits nécessaires au calcul.
 
 Cette brique ne publie aucun score et n’admet pas la classe
 dans une partie jouable. La sélection des mentions qui ouvrent
-des points, l’amorce du tour zéro, l’évolution du compteur, les
-cas simultanés, le potentiel des mondes de départ et la MEVA
-restent distincts du calcul individuel.
+des points, l’amorce du tour zéro, le potentiel des mondes de
+départ et la MEVA restent distincts du calcul individuel.
+
+## T09u — Compter les observations simultanées
+
+Avec [D30](decisions.md#nbl-d30--même-compteur-pour-les-premières-observations-simultanées-acceptée-le-8-décembre-2026),
+le calcul de fin de tour reçoit les premières observations déjà
+filtrées et le compteur de chaque monde à cet instant. Il garantit
+le même barème à tous les joueurs qui découvrent le même monde
+par présence ce tour. À compteur zéro, deux observateurs marquent
+40 points chacun et le résultat ajoute deux observations.
+
+La [recette](../tests/test_exploration_simultanee.py) couvre aussi
+les compteurs différents d’un monde à l’autre, le plancher zéro
+et l’invariance à l’ordre des joueurs. Le calcul renvoie les
+points et les incréments séparément, sans ouvrir un profil,
+modifier des compteurs historiques ni décider du plafond de la MEVA.
