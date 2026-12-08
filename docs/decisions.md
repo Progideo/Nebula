@@ -431,6 +431,25 @@ la mise au point après les MEVA. Ces passages ne donnent
 aucune priorité entre observateurs du même tour. Voir
 [le calcul et la recette](explorateur-decouvertes.md#t09u--compter-les-observations-simultanées).
 
+## NBL-D31 — Quota partagé des mises en valeur (acceptée le 8 décembre 2026)
+
+Les MEVA effectivement accomplies et les premières observations des
+tours précédents alimentent le même compteur brut E. Au poids 12,
+il reste au maximum `max(0, 8 − E)` places de MEVA. Seules les MEVA
+effectives incrémentent ensuite E à ce poids, pas l’excédent sacrifié.
+Les premières observations du tour n’interviennent qu’à la mise au
+point suivant D30. Elles continuent d’incrémenter E, même si les
+points d’observation sont nuls et même si E atteint ou dépasse 8.
+
+R02 § VI.6.2, pp. 33–34, décrit l’incrément d’une observation
+sans mise en valeur et donne un exemple avec deux MEVA minières
+pour E = 3/8, où cinq places restent disponibles. § VIII.1 p. 47
+place les MEVA au poids 12 et les observations à la mise au point.
+À E = 7 (cinq MEVA effectives et deux premières observations),
+deux Explorateurs offrant chacun un VC se disputent une place.
+Ils marquent chacun 10 points et un seul effet s’applique.
+Voir [le calcul et la recette](meva-partage.md#d31--quota-partagé-avant-les-observations).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

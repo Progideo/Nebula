@@ -3,7 +3,8 @@
 from unittest import TestCase
 from unittest.mock import Mock
 
-from nebula.meva import MevaSacrifice, settle_meva
+from nebula.exploration import ExplorationFacts, ExplorationMemory, settle_exploration
+from nebula.meva import MevaSacrifice, settle_meva, settle_meva_from_exploration_count
 
 
 CONCURRENT = (
@@ -88,3 +89,56 @@ class MevaTests(TestCase):
         missing = Mock(side_effect=KeyError("absence"))
         with self.assertRaisesRegex(ValueError, "tirage_effets_meva_manquant"):
             settle_meva("jeu", 8, "M", 6, CONCURRENT, missing)
+
+
+class SharedExplorationCountTests(TestCase):
+    def test_d31_quota_counts_old_observations_but_applies_new_ones_after_meva(self):
+        sacrifices = (MevaSacrifice("A", "F1", "CM", 1), MevaSacrifice("B", "F2", "P", 1))
+        pick = Mock(return_value=1)
+        # Cinq MEVA réelles et deux premières observations ont déjà alimenté E.
+        result = settle_meva_from_exploration_count("jeu", 8, "M", 5 + 2, sacrifices, pick)
+        award = result.award
+        self.assertEqual(award.losses, (("F1", 1), ("F2", 1)))
+        self.assertEqual(award.points, (("A", 10), ("B", 10)))
+        self.assertEqual((award.population, award.mining, result.count_after_meva), (1, 0, 8))
+        pick.assert_called_once_with(("jeu", 8, "12", "effets-meva/1", "M", 0), 2)
+
+        here = frozenset({"M"})
+        observations = settle_exploration(
+            {"M": result.count_after_meva},
+            {player: ExplorationFacts(ExplorationMemory(here), here, here) for player in ("A", "B")},
+        )
+        self.assertEqual(tuple((entry.player, entry.observation_points) for entry in observations.players),
+                         (("A", 0), ("B", 0)))
+        self.assertEqual(observations.next_counts, (("M", 10),))
+        previous = dict(observations.next_counts)["M"]
+        no_draw = Mock(side_effect=AssertionError("aucune place, aucun tirage"))
+        with self.assertRaisesRegex(ValueError, "sursouscription_meva_hors_perimetre"):
+            settle_meva_from_exploration_count("jeu", 9, "M", previous, sacrifices, no_draw)
+        next_meva = settle_meva_from_exploration_count("jeu", 9, "M", previous, (), no_draw)
+        self.assertEqual(next_meva.count_after_meva, 10)
+        self.assertEqual(next_meva.award.losses, ())
+        no_draw.assert_not_called()
+
+    def test_d31_counts_only_effective_meva_and_never_clamps_the_raw_counter(self):
+        no_draw = Mock(side_effect=AssertionError("aucun effet aléatoire"))
+        one = (MevaSacrifice("A", "F1", "P", 1),)
+        result = settle_meva_from_exploration_count("jeu", 8, "M", 2, one, no_draw)
+        self.assertEqual((result.count_after_meva, result.award.population, result.award.points),
+                         (3, 1, (("A", 20),)))
+        here = frozenset({"M"})
+        observed = settle_exploration({"M": result.count_after_meva}, {
+            "B": ExplorationFacts(ExplorationMemory(here), here, here),
+        })
+        # D30 lit le compteur après la MEVA : 10 points, pas les 20 qu'aurait donnés E=2.
+        self.assertEqual(observed.players[0].observation_points, 10)
+        self.assertEqual(observed.next_counts, (("M", 4),))
+        for previous in (0, 8, 10):
+            with self.subTest(previous=previous):
+                untouched = settle_meva_from_exploration_count("jeu", 8, "M", previous, (), no_draw)
+                self.assertEqual(untouched.count_after_meva, previous)
+                self.assertEqual((untouched.award.population, untouched.award.mining), (0, 0))
+        for invalid in (-1, True, 1.0, "7", None):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "compteur_exploration_invalide"):
+                settle_meva_from_exploration_count("jeu", 8, "M", invalid, (), no_draw)
+        no_draw.assert_not_called()

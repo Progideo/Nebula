@@ -36,3 +36,22 @@ pas traitée. Restent également hors tranche les critères
 d’admissibilité des ordres, le calcul du nombre de places,
 l’application des effets à la croissance ou aux mines, le
 compteur d’observations, le profil jouable et les rapports.
+
+## D31 — Quota partagé avant les observations
+
+`settle_meva_from_exploration_count` reçoit E au poids 12 et
+déduit les places d’après [NBL-D31](decisions.md). Les premières
+observations antérieures prennent chacune une place, comme les
+MEVA effectives antérieures. Aux cinq MEVA et deux observations
+correspond E = 7. Deux Explorateurs sacrifiant chacun un VC
+perdent leurs deux VC, marquent 10 points chacun et produisent
+ensemble un seul effet. Le compteur au sortir du poids 12
+vaut 8.
+
+Ce compteur peut être fourni ensuite aux premières observations
+de D30. Deux nouvelles observations marquent alors zéro point
+chacune et portent E à 10. Au prochain poids 12, cela donne
+zéro place, sans écraser le compteur brut. La
+[recette](../tests/test_meva.py) exerce les deux calculs dans
+cet ordre, sans les raccorder à la résolution officielle,
+et sans changer les cas de sursouscription hors périmètre.
