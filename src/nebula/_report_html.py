@@ -8,7 +8,7 @@ from ._player_map import connections, render_map, world_status
 from .coloniser import Action, Order
 from .drafts import treasure_entry_anchor
 from .knowledge import (
-    ActiveIndustryMineDetails, DetailedFleet, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnPosturedFleet,
+    ActiveIndustryMineDetails, DetailedFleet, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnPosturedFleet,
     PlunderedWorldIntel, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
 )
 from .publication import PublishedReport, PublishedTreasureReport
@@ -206,6 +206,15 @@ def _report(report: PublishedReport, world_href: Callable[[str], str]) -> str:
     return "".join(contents)
 
 
+def meva_indicator(world: WorldIntel, report_turn: int) -> Optional[str]:
+    """NBL-D39 : valeur brute publiée, datée si l'observation est ancienne."""
+    details = world.details
+    if not isinstance(details, MevaWorldDetails):
+        return None
+    text = f"E = {details.meva_count}/8"
+    return text if world.seen_turn == report_turn else f"{text} au tour {world.seen_turn:02d}"
+
+
 def _world_details(
     report: PublishedReport, world: WorldIntel, edges: tuple[tuple[str, str], ...],
     world_href: Callable[[str], str],
@@ -242,9 +251,14 @@ def _world_details(
             facts.append((label, recovery))
         if mine_blocked:
             facts.append(("Extraction lors de l’observation", "Suspendue par le pillage"))
+    indicator = meva_indicator(world, view.turn)
+    if indicator is not None:
+        facts.append(("Mises en valeur", indicator))
 
     lines = [f'<h2>Monde {escape(world.id)}</h2>', f'<p class="muted">{status}</p>',
              "<dl>", *(f"<dt>{label}</dt><dd>{escape(value)}</dd>" for label, value in facts), "</dl>"]
+    if indicator is not None:
+        lines.append('<p class="muted">Indicateur public, visible de tout joueur qui voit le monde.</p>')
     neighbours = sorted(right if left == world.id else left
                         for left, right in edges if world.id in (left, right))
     lines.append("<h3>Liaisons connues</h3>")

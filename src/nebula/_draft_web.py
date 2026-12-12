@@ -48,7 +48,8 @@ def _body(environ, *, max_fields: int = 10, allow_blank: bool = False) -> dict[s
 
 def _order(view: Knowledge, profile: Profile, values: dict[str, str],
            foreign_fleets: tuple[ForeignFleet, ...], recipients: tuple[str, ...],
-           treasure_report: Optional[PublishedTreasureReport], treasure_active: bool) -> Order:
+           treasure_report: Optional[PublishedTreasureReport], treasure_active: bool,
+           own_role: Optional[str] = None) -> Order:
     action = Action(values["action"])
     subject = values["sujet"]
     if action not in DRAFT_ACTIONS:
@@ -66,7 +67,7 @@ def _order(view: Knowledge, profile: Profile, values: dict[str, str],
             raise DraftUnavailable()
         return candidate
     origin = world_of(view, candidate)
-    options = choices(view, origin, profile, foreign_fleets=foreign_fleets, recipients=recipients)
+    options = choices(view, origin, profile, foreign_fleets=foreign_fleets, recipients=recipients, own_role=own_role)
     option = next((item for item in options if item.action is action and item.subject == subject), None)
     if option is None or candidate.target is not None and candidate.target not in option.targets:
         raise DraftUnavailable()
@@ -78,6 +79,11 @@ def _order(view: Knowledge, profile: Profile, values: dict[str, str],
         final = Order(candidate.id, candidate.player, action, subject, candidate.target, amount)
     if not order_shape(final):
         raise ValueError
+    if action is Action.MEVA:
+        # Maquette MEVA : de 1 au total des VC publiés de la flotte, sans plafond aux places.
+        fleet = next(f for f in view.own_fleets if f.id == subject)
+        if final.amount > fleet.vc:
+            raise ValueError
     return final
 
 
@@ -85,7 +91,7 @@ def _get(
     environ, view: Knowledge, account: str, profile: Profile, store: DraftStorage, route: str,
     *, deposit_href: Optional[str], deposit_action: Optional[str], foreign_fleets: tuple[ForeignFleet, ...],
     recipients: tuple[str, ...], treasure_report: Optional[PublishedTreasureReport], treasure_active: bool,
-    complete_view_token: Optional[Callable[[Draft], str]],
+    complete_view_token: Optional[Callable[[Draft], str]], own_role: Optional[str] = None,
 ) -> tuple[Optional[str], Optional[str]]:
     values = _params(environ.get("QUERY_STRING", ""), 4096)
     if values.keys() - {"rapport", "monde", "modifier", "itineraire", "chemin", "tresor"}:
@@ -149,13 +155,14 @@ def _get(
     return render_draft(view, profile, draft, selected, edit, route, deposit_href=deposit_href,
                         foreign_fleets=foreign_fleets, selection=selection, deposit_action=deposit_action,
                         recipients=recipients, treasure_report=treasure_report, treasure_active=treasure_active,
-                        complete=complete, complete_view_token=token, treasure_selection=treasure_selection), None
+                        complete=complete, complete_view_token=token, treasure_selection=treasure_selection,
+                        own_role=own_role), None
 
 
 def _post(
     environ, view: Knowledge, account: str, profile: Profile, store: DraftStorage, route: str,
     *, foreign_fleets: tuple[ForeignFleet, ...], recipients: tuple[str, ...],
-    treasure_report: Optional[PublishedTreasureReport], treasure_active: bool,
+    treasure_report: Optional[PublishedTreasureReport], treasure_active: bool, own_role: Optional[str] = None,
 ) -> tuple[None, str]:
     if environ.get("QUERY_STRING"):
         raise ValueError
@@ -188,7 +195,7 @@ def _post(
             or any(not value for key, value in values.items() if key not in optional)):
         raise ValueError
 
-    order = (_order(view, profile, values, foreign_fleets, recipients, treasure_report, treasure_active)
+    order = (_order(view, profile, values, foreign_fleets, recipients, treasure_report, treasure_active, own_role)
              if operation in {"ajouter", "modifier"} else None)
     store.change(account, view, revision=_number(values["revision"]), token=values["jeton"],
                  operation=operation, row=values.get("ordre"), order=order)
@@ -204,11 +211,12 @@ def draft_page(
     *, deposit_href: Optional[str] = None, deposit_action: Optional[str] = None,
     foreign_fleets: tuple[ForeignFleet, ...] = (), recipients: tuple[str, ...] = (),
     treasure_report: Optional[PublishedTreasureReport] = None, treasure_active: bool = False,
-    complete_view_token: Optional[Callable[[Draft], str]] = None,
+    complete_view_token: Optional[Callable[[Draft], str]] = None, own_role: Optional[str] = None,
 ) -> tuple[Optional[str], Optional[str]]:
     if environ["REQUEST_METHOD"] == "POST":
         return _post(environ, view, account, profile, store, route, foreign_fleets=foreign_fleets,
-                     recipients=recipients, treasure_report=treasure_report, treasure_active=treasure_active)
+                     recipients=recipients, treasure_report=treasure_report, treasure_active=treasure_active,
+                     own_role=own_role)
     return _get(environ, view, account, profile, store, route, deposit_href=deposit_href, deposit_action=deposit_action,
                 foreign_fleets=foreign_fleets, recipients=recipients, treasure_report=treasure_report,
-                treasure_active=treasure_active, complete_view_token=complete_view_token)
+                treasure_active=treasure_active, complete_view_token=complete_view_token, own_role=own_role)

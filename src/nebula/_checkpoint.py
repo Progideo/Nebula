@@ -23,7 +23,7 @@ from .knowledge import (
 )
 from .knowledge import (
     ActiveIndustryMineDetails, BlackHoleIntel, IndustryMineDetails, IndustryWorldDetails, KnownMilitaryTechnology,
-    MiningWorldDetails, OwnTreasure, treasure_order_available,
+    MevaWorldDetails, MiningWorldDetails, OwnTreasure, treasure_order_available,
     NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
 from .publication import GamePublication, PublishedReport, PublishedTreasureReport, _ResolvedTurn, treasure_report_matches
@@ -121,7 +121,7 @@ _RECORDS = frozenset((
     PublishedNames, NamesFreeze, KnownMilitaryTechnology, OrdinaryTreasure, SpecialTreasurePiece,
     Knowledge, ExplorationLedger, MevaLedger, ExplorerLedgerEntry, StartPotential,
     WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
-    WorldDetails, MiningWorldDetails, IndustryWorldDetails,
+    WorldDetails, MiningWorldDetails, IndustryWorldDetails, MevaWorldDetails,
     IndustryMineDetails, ActiveIndustryMineDetails,
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnScore,
 ))

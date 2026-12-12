@@ -64,6 +64,8 @@ class PlayerTurn:
     receipt: Optional[Receipt]
     sealed: bool
     cutoff_observed: bool = False
+    # Classe du joueur lui-même, jointe seulement dans le profil MEVA (T09z-d).
+    own_role: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -405,9 +407,11 @@ class GameTurns:
             if turn is None:
                 return None
             submission = turn.submissions.get(player)
+            own_role = (next(p.role for p in turn.initial.players if p.id == player)
+                         if explorer_meva_supported(turn.initial.profile) else None)
             return PlayerTurn(number, turn.deadline, view, turn.initial.profile,
                               None if submission is None else submission.receipt,
-                              turn.batch is not None, turn.cutoff_observed_at is not None)
+                              turn.batch is not None, turn.cutoff_observed_at is not None, own_role)
 
     def referee_turn(self, actor: str, number: Optional[int] = None) -> RefereeTurn:
         """Suivi privé destiné à l'arbitre ou à l'administrateur de garde ONR."""

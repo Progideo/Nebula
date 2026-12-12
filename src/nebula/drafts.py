@@ -12,9 +12,16 @@ from .coloniser import (
     DIRECTIONAL_DECLARATIONS, VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported,
     armed_neutrals_supported, mp_loading_rights_supported,
 )
-from .knowledge import BlackHoleIntel, DetailedFleet, Knowledge, OwnTreasure, TotalFleet, merchant_is_published
+from .knowledge import (
+    BlackHoleIntel, DetailedFleet, Knowledge, MevaWorldDetails, OwnTreasure, TotalFleet, merchant_is_published,
+)
 from .published_names import PublishedNames
 
+
+# T09z-d : seul l'effet population est résolu par le profil MEVA. La
+# capacité minière (CM) reste refusée au dépôt jusqu'à un lot ultérieur.
+MEVA_DRAFT_EFFECTS = ("P",)
+MEVA_PLACES = 8
 
 # Liste d'interface distincte des recherches reconnues par le moteur.
 DRAFT_RESEARCH = (
@@ -33,9 +40,9 @@ DIPLOMATIC_ORDERS = DIRECTIONAL_DECLARATIONS | {Action.GIFT_FLEET, Action.GIFT_W
 TREASURE_ORDERS = frozenset((Action.LOAD_TREASURE, Action.UNLOAD_TREASURE))
 TARGETED_ORDERS = (frozenset((Action.EMIGRATE, Action.MOVE, Action.PROBE_VC))
                    | frozenset(WORLD_PROBES) | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS | TRANSFER_TO_FLEET
-                   | DIPLOMATIC_ORDERS | {Action.LOAD_TREASURE})
+                   | DIPLOMATIC_ORDERS | {Action.LOAD_TREASURE, Action.MEVA})
 WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Action.RAISE_POPULATION_CAP)
-REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, *WORLD_DEVELOPMENT)) | BUILD_ACTIONS
+REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.MEVA, *WORLD_DEVELOPMENT)) | BUILD_ACTIONS
                      | frozenset(DRAFT_RESEARCH) | frozenset(VESSEL_TRANSFERS))
 DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS | frozenset(POSTURES)
                  | FLEET_SCOUTING | TREASURE_ORDERS | {Action.ROUTE, Action.NAME_WORLD, Action.PLUNDER_WORLD})
@@ -169,8 +176,18 @@ def published_recipients(view: Knowledge, names: Optional[PublishedNames]) -> tu
     return tuple(sorted(set(names.names) - {view.player}))
 
 
+def meva_places(view: Knowledge, world: str) -> Optional[int]:
+    """Places restantes `max(0, 8 − E)` (D31) d'après le seul indicateur du dernier rapport."""
+    intel = next((item for item in view.worlds if item.id == world), None)
+    if intel is None or intel.seen_turn != view.turn or not isinstance(intel.details, MevaWorldDetails):
+        return None
+    return max(0, MEVA_PLACES - intel.details.meva_count)
+
+
 def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(), *,
-            foreign_fleets: tuple[ForeignFleet, ...] = (), recipients: tuple[str, ...] = ()) -> tuple[OrderChoice, ...]:
+            foreign_fleets: tuple[ForeignFleet, ...] = (), recipients: tuple[str, ...] = (),
+            own_role: Optional[str] = None) -> tuple[OrderChoice, ...]:
+    """`own_role` est la classe du joueur lui-même, fournie seulement par le profil MEVA."""
     if world is None:
         return tuple(OrderChoice(action, view.player, recipients) for action in Action
                      if recipients and action in DIRECTIONAL_DECLARATIONS and action_supported(profile, action))
@@ -219,6 +236,9 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                            for source in own_fleets)
         if targets and action_supported(profile, Action.PROBE_VC):
             options.extend(OrderChoice(Action.PROBE_VC, f.id, targets) for f in own_fleets if f.vc)
+        if action_supported(profile, Action.MEVA) and own_role == "explorateur":
+            # R02 § VI.6.2 : flotte propre en orbite avec au moins un VC publié.
+            options.extend(OrderChoice(Action.MEVA, f.id, MEVA_DRAFT_EFFECTS) for f in own_fleets if f.vc)
         details = intel.details if intel.seen_turn == view.turn else None
         # La possession peut être acquise par émigration au poids 5. Ce
         # choix ne permet pas à lui seul de déposer l’ordre sur un monde neutre.
@@ -286,6 +306,6 @@ def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ..
         return order.subject
     if (order.action in (Action.MOVE, Action.ROUTE, Action.GIFT_FLEET) or transfer is not None
             or order.action in MP_ACTIONS or order.action in COMBAT_ACTIONS
-            or order.action in POSTURES or order.action in FLEET_SCOUTING):
+            or order.action in POSTURES or order.action in FLEET_SCOUTING or order.action is Action.MEVA):
         return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)
     return None
