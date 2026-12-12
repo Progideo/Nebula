@@ -179,9 +179,22 @@ class MissionaryDepositTests(unittest.TestCase):
         members = {"compte-m": "M", "compte-e": "E", "compte-j": "J"}
         app = GameTurns(members, reports, clock=lambda: H - TICK, mode=Mode.AUTOMATED)
         app.open(orbit, H)
-        refused = app.submit("compte-m", 4, (Order("m-tir", "M", Action.FIRE, "FM", "FE"),))
-        self.assertIsNone(refused.receipt)
-        self.assertIn("tir_du_missionnaire_hors_tranche", {d.code for d in refused.review.diagnostics})
+        for action in (Action.FIRE, Action.CONDITIONAL_FIRE):
+            with self.subTest(action=action):
+                refused = app.submit("compte-m", 4, (Order("m-tir", "M", action, "FM", "FE"),))
+                self.assertIsNone(refused.receipt)
+                self.assertIn("tir_du_missionnaire_hors_tranche", {d.code for d in refused.review.diagnostics})
+        # Le brouillon ne propose pas de tir au Missionnaire, mais le propose à l'Empereur.
+        from nebula.drafts import choices
+        fires = {Action.FIRE, Action.CONDITIONAL_FIRE}
+        m_turn, e_turn = app.player_turn("compte-m"), app.player_turn("compte-e")
+        self.assertEqual(m_turn.own_role, "missionnaire")
+        m_options = choices(m_view, "M0", orbit.profile, foreign_fleets=reports[0].foreign_fleets,
+                            own_role=m_turn.own_role)
+        e_options = choices(e_view, "M0", orbit.profile, foreign_fleets=reports[1].foreign_fleets,
+                            own_role=e_turn.own_role)
+        self.assertFalse(fires & {o.action for o in m_options})
+        self.assertEqual(fires & {o.action for o in e_options}, fires)
         self.assertIsNotNone(app.submit("compte-e", 4, (Order("e-tir", "E", Action.FIRE, "FE", "FM"),)).receipt)
         accepted = app.submit("compte-m", 4, (Order("m-va", "M", Action.MOVE, "FM", "N"),))
         self.assertIsNotNone(accepted.receipt, accepted.review.diagnostics)

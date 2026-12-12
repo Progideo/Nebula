@@ -16,7 +16,7 @@ Source : [règlement R02 du 14 septembre 2002](https://nebula.ludimail.net/regle
 | Surpopulation au prorata N / C | § IV.6 p. 21 | M2 |
 | 20 points supplémentaires par monde entièrement converti | § VI.4 p. 29 | M2, quand les convertis existent |
 | 1 point par tour pour 10 convertis possédés | § VI.4 p. 29 | M2 (arrondi à préciser : par monde ou au total) |
-| Conversion automatique : 0,25 par converti et par VC en guerre, arrondi aléatoire, flottes en paix et VT exclues | § VI.4.2 p. 30 ; § VIII.1 p. 47 (après les combats, avant la capture) | M3, en raccordant la primitive T07 |
+| Conversion automatique : 0,25 par converti et par VC en guerre, arrondi aléatoire, flottes en paix et VT exclues | § VI.4.2 p. 30 ; § VII.3.4 p. 43 ; § VIII.1 p. 47 (après les combats, avant la capture) | M3, en raccordant la primitive T07 |
 | Capture d’un monde entièrement converti, avec ses protections | § VI.4.2 p. 30 ; § VII.4 p. 44 | M3 |
 | Conflit de foi entre missionnaires, A3 | § VI.4.2 pp. 30–31 | M3 (primitive T07 déjà vérifiée) |
 | Exception du pillage qui rend un monde entièrement converti | § VI.4.2 p. 30 ; § VI.2.1 pp. 27–28 | M3, avec le pillage |
@@ -50,7 +50,7 @@ Le rapport privé l’affiche sous le libellé « Mondes possédés ».
 Les motifs de conversion (20 points par monde entièrement converti,
 1 point pour 10 convertis) ne sont pas publiés : le modèle de
 population n’a pas de convertis dans ce profil, et aucun ne peut y
-apparaître. La conversion exige des VC en guerre (§ VI.4.2) et le profil
+apparaître. La conversion exige des VC en guerre (§ VI.4.2 ; § VII.3.4 p. 43) et le profil
 n’admet que des flottes en paix ; un instantané avec une flotte en
 guerre est refusé (`flotte_neutre_ou_en_guerre`).
 

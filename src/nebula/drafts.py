@@ -189,7 +189,7 @@ def meva_places(view: Knowledge, world: str) -> Optional[int]:
 def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(), *,
             foreign_fleets: tuple[ForeignFleet, ...] = (), recipients: tuple[str, ...] = (),
             own_role: Optional[str] = None) -> tuple[OrderChoice, ...]:
-    """`own_role` est la classe du joueur lui-même, fournie seulement par le profil MEVA."""
+    """`own_role` est la classe du joueur lui-même, fournie seulement par les profils MEVA et Missionnaire."""
     if world is None:
         return tuple(OrderChoice(action, view.player, recipients) for action in Action
                      if recipients and action in DIRECTIONAL_DECLARATIONS and action_supported(profile, action))
@@ -279,7 +279,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             if recipients:
                 options.extend(OrderChoice(action, source.id, recipients, neutral_targets)
                                for action in FLEET_TRANSFER_TYPES if action_supported(profile, action))
-        if seen_targets:
+        if seen_targets and own_role != "missionnaire":
             for action in (Action.FIRE, Action.CONDITIONAL_FIRE):
                 if action_supported(profile, action):
                     options.extend(OrderChoice(action, f.id, seen_targets) for f in own_fleets if f.vc + f.vt)

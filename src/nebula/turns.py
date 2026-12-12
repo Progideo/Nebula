@@ -416,7 +416,8 @@ class GameTurns:
                 return None
             submission = turn.submissions.get(player)
             own_role = (next(p.role for p in turn.initial.players if p.id == player)
-                         if explorer_meva_supported(turn.initial.profile) else None)
+                         if explorer_meva_supported(turn.initial.profile)
+                         or missionary_possession_supported(turn.initial.profile) else None)
             return PlayerTurn(number, turn.deadline, view, turn.initial.profile,
                               None if submission is None else submission.receipt,
                               turn.batch is not None, turn.cutoff_observed_at is not None, own_role)
