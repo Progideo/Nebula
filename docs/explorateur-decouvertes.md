@@ -127,7 +127,8 @@ Explorateur avec `report_mentions`, celles que son rapport publiera.
 Il compte ensuite trois motifs de son score privé : 20 points par
 nouvelle localisation (D36), les premières observations selon D30
 et le PE des départs adverses (D32, D34). Le résultat porte le
-registre suivant. Le tour suivant doit le reprendre à l’identique,
+registre suivant. Un tour de ce profil ne s’ouvre pas sans registre,
+et le tour suivant doit reprendre celui du résultat à l’identique,
 sinon l’ouverture est refusée. Le point de reprise SQLite le
 conserve.
 

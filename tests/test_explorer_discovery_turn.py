@@ -4,6 +4,7 @@ R02 § VI.6 et VI.6.1 pp. 32–33, § VIII.1 p. 47 ; NBL-D30, D32 à D34, D36.
 """
 
 from dataclasses import asdict, replace
+import json
 from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -150,6 +151,34 @@ class ExplorerDiscoveryTurnTests(unittest.TestCase):
                 for hidden in ("ExplorationLedger", "StartPotential", "counts", "initial_owner"):
                     self.assertNotIn(hidden, text)
 
+    def test_two_explorers_share_an_adverse_start_equally(self):
+        both = finish(A_TO_W1, C_TO_B0, state=replace(STATE, fleets=(
+            *STATE.fleets, Fleet("FA2", "A", "B0", 0, 1, 0))))
+        # D32 : 400 disponibles, 200 chacun, PE à 0.
+        self.assertEqual((motives(both, "A")["potentiel_exploration"], motives(both, "C")["potentiel_exploration"]),
+                         (200, 200))
+        self.assertEqual(both.exploration.starts[1], StartPotential("B0", "B", 0))
+
+    def test_protection_on_an_owned_world_is_a_presence(self):
+        # R02 § VI.6.1 : un monde possédé avec un VI ou un VP est observé.
+        state = replace(STATE, worlds=tuple(replace(w, owner="C", vi=1) if w.id == "Y" else w for w in WORLDS))
+        result = finish(state=state)
+        self.assertEqual(motives(result, "C")["observations"], 40)
+        self.assertEqual(motives(result, "C")["localisations"], 40)  # Y et le trou noir H
+        self.assertEqual(dict(result.exploration.counts)["Y"], 1)
+
+    def test_explorer_combat_levels_follow_r02_maxima(self):
+        # R02 § IV.3.2–3 pp. 16–17 : ATT et DEF plafonnés à 9 pour l'Explorateur.
+        for field in ("att", "defence"):
+            with self.subTest(field=field):
+                at_max = replace(STATE, players=tuple(replace(p, **{field: 9}) if p.id == "A" else p
+                                                      for p in STATE.players))
+                finish(state=at_max)
+                over = replace(STATE, players=tuple(replace(p, **{field: 10}) if p.id == "A" else p
+                                                    for p in STATE.players))
+                with self.assertRaises(InvalidTurn):
+                    finish(state=over)
+
     def test_private_report_labels_the_three_motives(self):
         from nebula._report_html import _report
         report = PublishedReport._from_candidate(project_report(finish(A_TO_W1, C_TO_B0), C))
@@ -170,6 +199,8 @@ class ExplorerDiscoveryDurableTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "explorateur.sqlite3"
             with DurableGame.create(path, MEMBERS, reports, clock=clock, mode=Mode.AUTOMATED) as game:
+                with self.assertRaisesRegex(TurnFlowError, "registre_exploration_absent_ou_hors_tranche"):
+                    game.open(replace(STATE, exploration=None), H)
                 game.open(STATE, H)
                 self.assertIsNotNone(game.submit("compte-A", 4, (A_TO_W1,)).receipt)
                 self.assertIsNotNone(game.submit("compte-C", 4, (C_TO_B0,)).receipt)
@@ -177,6 +208,16 @@ class ExplorerDiscoveryDurableTests(unittest.TestCase):
                 game.close(4)
                 game.prepare_seed(4, "42" * 32)
                 game.resolve(4)
+                _, _, payload = game._read()
+                # Un départ dont le titulaire change dans le point de reprise est refusé.
+                parsed = json.loads(payload)
+                parsed["turns"][0]["result"]["exploration"]["starts"][1]["initial_owner"] = "C"
+                with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
+                    _checkpoint.restore(json.dumps(parsed), clock)
+                parsed = json.loads(payload)
+                del parsed["turns"][0]["result"]["exploration"]
+                with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
+                    _checkpoint.restore(json.dumps(parsed), clock)
             with DurableGame.reopen(path, clock=clock) as game:
                 game.publish(4)
                 own = game.report("compte-C").score

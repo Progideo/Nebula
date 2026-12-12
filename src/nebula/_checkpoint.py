@@ -430,9 +430,12 @@ def _restore_turn(app, plans, record):
             check_ledger(result.exploration,
                          explorers={p.id for p in result.players if p.role == "explorateur"},
                          ordinary_worlds={w.id for w in result.final.worlds if w.kind == "ordinaire"},
-                         players=app._players)
+                         players=app._players, worlds={w.id for w in result.final.worlds})
         except ValueError as exc:
             raise ValueError("point_de_reprise_incoherent") from exc
+        # Les départs et leurs titulaires sont figés depuis la création.
+        _require(tuple((s.world, s.initial_owner) for s in result.exploration.starts)
+                 == tuple((s.world, s.initial_owner) for s in initial.exploration.starts))
     _require(len({draw.key for draw in result.draws}) == len(result.draws))
     for draw in result.draws:
         _require(draw.version == DRAW_VERSION)

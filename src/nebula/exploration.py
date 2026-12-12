@@ -197,7 +197,7 @@ def _sorted_ids(values) -> bool:
             and list(values) == sorted(set(values)))
 
 
-def check_ledger(ledger, *, explorers, ordinary_worlds, players) -> None:
+def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None) -> None:
     """Refuse un registre incomplet, désordonné ou incohérent avec l'instantané."""
     if type(ledger) is not ExplorationLedger:
         raise ValueError("registre_exploration_invalide")
@@ -205,7 +205,9 @@ def check_ledger(ledger, *, explorers, ordinary_worlds, players) -> None:
     if (type(entries) is not tuple or any(type(e) is not ExplorerLedgerEntry for e in entries)
             or [e.player for e in entries] != sorted(explorers)
             or any(not _sorted_ids(e.localized) or not _sorted_ids(e.observed)
-                   or not set(e.observed) <= set(e.localized) for e in entries)):
+                   or not set(e.observed) <= set(e.localized)
+                   or not set(e.observed) <= set(ordinary_worlds)
+                   or worlds is not None and not set(e.localized) <= set(worlds) for e in entries)):
         raise ValueError("memoire_exploration_invalide")
     if (type(counts) is not tuple or any(type(item) is not tuple or len(item) != 2 for item in counts)
             or [ident for ident, _ in counts] != sorted(ordinary_worlds)

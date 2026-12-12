@@ -1193,7 +1193,7 @@ def _check_snapshot(state):
             check_ledger(state.exploration,
                          explorers={p.id for p in players.values() if p.role == "explorateur"},
                          ordinary_worlds={w.id for w in worlds.values() if w.kind == "ordinaire"},
-                         players=players.keys())
+                         players=players.keys(), worlds=worlds.keys())
         except ValueError as error:
             raise InvalidTurn(str(error)) from error
     elif state.exploration is not None:
