@@ -2,7 +2,7 @@
 
 R02 § VI.6.2 pp. 33–35 (trois tours d'avance par VC CM, exemple M_55
 de capacité nulle), § III.1.6 p. 7 (sept tours de possession, plafond
-10) ; NBL-D08, D09, D31, D35, D37, D41 et D42.
+10) ; NBL-D08, D09, D31, D35, D37, D41 à D44.
 """
 
 from dataclasses import replace
@@ -218,9 +218,22 @@ class MiningMevaTurnTests(unittest.TestCase):
         then = finish(state=following(taken, state))
         self.assertEqual((final_world(then, "W1").possession_turns, final_world(then, "W1").mp), (2, 2))
 
-    def test_capture_and_cm_in_the_same_turn_is_outside_the_slice(self):
-        with self.assertRaisesRegex(UnsupportedScenario, "meva_capacite_miniere_monde_pris_au_tour_hors_tranche"):
-            finish(emigrate("e"), meva("w", "A", "FW", 1))
+    def test_d44_cm_on_a_world_taken_at_weight_five_profits_the_taker(self):
+        # B prend W1 (capacité 2) au poids 5 ; A y sacrifie 1 VC CM au poids 12.
+        # D09 : compteur 1 sans extraction ; D44 : + 3 pour B, soit 4.
+        one = finish(emigrate("e"), meva("w", "A", "FW", 1))
+        w1 = final_world(one, "W1")
+        self.assertEqual((w1.owner, w1.possession_turns, w1.mining_capacity, w1.mp), ("B", 1, 2, 0))
+        self.assertEqual(mining_of(one), (("W1", "B", 3),))
+        # Avec 2 VC : 1 + 6 = 7, la capacité passe à 3 dès ce tour (D37), toujours sans extraction.
+        two = finish(emigrate("e"), meva("w", "A", "FW", 2))
+        w1 = final_world(two, "W1")
+        self.assertEqual((w1.possession_turns, w1.mining_capacity, w1.mp), (1, 3, 0))
+        self.assertEqual(mining_of(two), (("W1", "B", 6),))
+        # Tour suivant : compteur 8, extraction ordinaire de la nouvelle capacité.
+        then = finish(state=following(two, STATE))
+        w1 = final_world(then, "W1")
+        self.assertEqual((w1.possession_turns, w1.mining_capacity, w1.mp), (2, 3, 3))
         # L'effet population sur ce monde reste possible au même tour.
         result = finish(emigrate("e"), meva("w", "A", "FW", 1, "P"),
                         draws={("mines", 4, "mise_au_point", "croissance_meva", "W1", 0): 0})

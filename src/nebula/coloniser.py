@@ -550,7 +550,7 @@ def route_supported(profile: Profile) -> bool:
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
-    """T09z-e : effet capacité minière, mines possédées et compteurs (D08, D09, D37, D41, D42).
+    """T09z-e : effet capacité minière, mines possédées et compteurs (D08, D09, D37, D41 à D44).
 
     Ce profil ne passe pas par `mining_conventions_supported`, dont la chaîne
     activerait aussi les tirs concentrés, la capture, la recherche, etc.
@@ -1909,12 +1909,6 @@ def _weight_twelve_meva(state, orders, positions, worlds, fleets, players, outco
 
     mines = explorer_meva_mines_supported(state.profile)
     if mines:
-        opening_owners = {w.id: w.owner for w in state.worlds}
-        if any(worlds[ident].owner != opening_owners[ident] and any(item.kind == "CM" for item in items)
-               for ident, items in sacrifices.items()):
-            # Prise du poids 5 puis CM au poids 12 : ni D09 ni D37 ne disent si
-            # l'avance profite au nouveau propriétaire dès son tour de prise.
-            raise UnsupportedScenario("meva_capacite_miniere_monde_pris_au_tour_hors_tranche")
         mining = {ident: (owner, advance) for ident, owner, advance in state.exploration.mining}
     counts, growth = dict(state.exploration.counts), dict(state.exploration.growth)
     points = Counter()
@@ -1930,7 +1924,11 @@ def _weight_twelve_meva(state, orders, positions, worlds, fleets, players, outco
                 # R02 § VI.6.2 : chaque effet CM avance de trois tours la prochaine
                 # augmentation, pour le propriétaire courant. NBL-D41 : sur un monde
                 # neutre l'avance est perdue, la MEVA reste comptée dans E et notée.
-                _, advance = mining.get(ident, (owner, 0))
+                # NBL-D44 : après une prise du poids 5, l'avance profite au preneur ;
+                # celle d'un ancien propriétaire ne lui est jamais transmise.
+                previous_owner, advance = mining.get(ident, (owner, 0))
+                if previous_owner != owner:
+                    advance = 0
                 mining[ident] = (owner, advance + 3 * award.mining)
         points.update(dict(award.points))
         counts[ident] = counted.count_after_meva
@@ -2581,7 +2579,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             owner, advance = pending_mines[w.id]
             # NBL-D42 : une prise ou une neutralisation efface l'avance. D09 fixe
             # déjà le compteur du preneur. Sur une capacité nulle, le compteur disparaît.
-            if owner == w.owner and w.id not in captured:
+            # NBL-D44 : une avance du poids 12 au nom du preneur du tour est conservée.
+            if owner == w.owner:
                 meva_advance = advance
         workers = construction_workers[w.id]
         migrants = 0
@@ -2617,8 +2616,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 # T09z-e : R02 § VI.6.2, NBL-D37 et exemple M_55 de capacité nulle.
                 if type(w) not in (World, MiningWorld) or w.id in gifted_worlds:
                     raise UnsupportedScenario("avance_miniere_meva_hors_tranche")
-                mine = settle_meva_mine(w.mining_capacity, getattr(w, "possession_turns", None),
-                                        opening_advance.get(w.id, 0), meva_advance, available)
+                if w.id in captured:
+                    # NBL-D44 et D09 : compteur 1 + avance, sans extraction au tour de prise.
+                    # Les paliers franchis s'appliquent dès ce tour (D37, D43).
+                    mine = settle_meva_mine(w.mining_capacity, 0 if w.mining_capacity else None,
+                                            0, meva_advance, 0)
+                else:
+                    mine = settle_meva_mine(w.mining_capacity, getattr(w, "possession_turns", None),
+                                            opening_advance.get(w.id, 0), meva_advance, available)
                 next_mines[w.id] = (w.owner, mine.advance)
                 if mine.possession_turns is None:
                     mine = None  # Capacité toujours nulle : le compteur reste au registre.

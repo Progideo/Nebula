@@ -291,7 +291,7 @@ que les mondes miniers possédés avec leur compteur de possession.
 Sources : R02 § VI.6.2 pp. 33–35 (« avancera de trois tours par VC
 sacrifié la prochaine augmentation de la capacité minière », exemples
 M_50 et M_55), § III.1.6 p. 7 (sept tours, plafond 10, capacité nulle
-sans compteur), [D08, D09, D35, D37, D41 et D42](decisions.md).
+sans compteur), [D08, D09, D35, D37, D41 à D44](decisions.md).
 
 - **Profil.** Les mines possédées suivent les conventions D08
   (naissances disponibles pour l’extraction), D09 (prise par
@@ -313,13 +313,14 @@ sans compteur), [D08, D09, D35, D37, D41 et D42](decisions.md).
   anciens registres se relisent sans changement.
 - **Poids 12.** Chaque effet CM tiré (D35) ajoute 3 à l’avance du
   propriétaire courant. Sur un monde neutre, l’avance est perdue, mais
-  la MEVA compte dans E et rapporte ses points (D41). Un effet CM
-  visant un monde pris au poids 5 du même tour est refusé
-  (`meva_capacite_miniere_monde_pris_au_tour_hors_tranche`).
+  la MEVA compte dans E et rapporte ses points (D41). Sur un monde pris
+  au poids 5 du même tour, l’avance profite au preneur : compteur 1
+  (D09) plus 3 par effet, sans extraction, paliers appliqués dès ce
+  tour ([D44](decisions.md)).
 - **Capacité positive (D37).** Le compteur effectif vaut possession +
   avance. À la mise au point, la possession augmente de 1 comme
   d’habitude et la capacité gagne un point par multiple de 7 franchi
-  depuis l’ouverture, jusqu’à 10. L’extraction utilise la capacité
+  depuis l’ouverture, jusqu’à 10 ([D43](decisions.md)). L’extraction utilise la capacité
   actualisée. Un monde sans avance garde le calcul historique.
 - **Capacité nulle (M_55).** L’avance est le compteur. Il ne compte pas
   le tour de la MEVA, puis augmente de 1 à chaque mise au point
@@ -366,6 +367,9 @@ Exemples de la [recette](../tests/test_explorer_meva_mines_turn.py) :
   Maxtor prend W1 par émigration au tour suivant avec un compteur de 1.
 - D35 : 2 VC CM et 1 VC P pour 2 places donnent, selon le tirage,
   2 effets CM (avance 6) ou 1 CM et 1 P.
+- D44 : Maxtor prend W1 par émigration et A y sacrifie 2 VC CM au même
+  tour. Le compteur de Maxtor vaut 1 + 6 = 7, la capacité passe à 3
+  sans extraction ce tour, puis W1 extrait 3 MP au tour suivant.
 
 Limites :
 
@@ -382,8 +386,6 @@ Limites :
   faute d’ordre de cadeau dans les profils de l’Explorateur.
 - Le compteur de possession et son avance ne sont pas affichés, comme
   le prévoit la maquette validée pour une première version.
-- Un effet CM sur un monde pris au même tour, avant le poids 12, reste
-  hors tranche faute de règle.
 - Un dossier de départ dont un monde possédé a une capacité minière
   positive est refusé à l’amorce (`compteur_mine_requis`) : le compteur
   initial d’un départ n’est pas fixé.
