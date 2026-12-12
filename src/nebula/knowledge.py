@@ -17,7 +17,7 @@ from .coloniser import (
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder,
     action_supported, ali_intelligence_supported, armed_neutrals_supported, black_hole_traversal_supported,
-    capture_supported, construction_supported,
+    capture_supported, construction_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, order_shape,
     merchant_conversion_supported, merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
@@ -54,6 +54,21 @@ class MiningWorldDetails(WorldDetails):
 
 
 @dataclass(frozen=True)
+class MevaWorldDetails(WorldDetails):
+    """Indicateur public E du profil MEVA, publié à tout joueur qui voit le monde.
+
+    R02 § VI.6.2 p. 33 (« visible par tous ») et NBL-D39 : valeur brute
+    du compteur après les MEVA et les observations du tour, même au-delà de 8.
+    """
+
+    meva_count: int
+
+    def __post_init__(self):
+        if type(self.meva_count) is not int or self.meva_count < 0:
+            raise ValueError("indicateur_meva_invalide")
+
+
+@dataclass(frozen=True)
 class IndustryWorldDetails(WorldDetails):
     """Classe du joueur seulement, jointe aux détails de son monde courant."""
 
@@ -84,6 +99,7 @@ class WorldIntel:
     coordinates: Optional[tuple[int, int]] = None
     details: Optional[Union[
         WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails, ActiveIndustryMineDetails,
+        MevaWorldDetails,
     ]] = None
 
 
@@ -1003,6 +1019,9 @@ def project_report(result: Resolution, prior: Knowledge, *,
     outcomes = scope.outcomes
 
     has_radar_levels = radar_supported(result.profile)
+    # NBL-D39 : seul le compteur E sort du registre privé, jamais la mémoire,
+    # les départs, le PE ou la croissance.
+    meva_counts = dict(result.exploration.counts) if explorer_meva_supported(result.profile) else None
     intel = {w.id: w for w in prior.worlds}  # souvenirs datés précédemment publiés
     for w in result.final.worlds:
         if w.id not in mentions.described and w.id not in mentions.identified_holes:
@@ -1025,6 +1044,11 @@ def project_report(result: Resolution, prior: Knowledge, *,
                             else MiningWorldDetails(*details, w.possession_turns))
         else:
             observed = IndustryWorldDetails(*details, viewer.role) if industrial else WorldDetails(*details)
+        if meva_counts is not None and w.kind == "ordinaire":
+            # Ce profil n'a ni mine possédée ni industrie détaillée (T09z-d).
+            if type(observed) is not WorldDetails or w.id not in meva_counts:
+                raise ValueError("indicateur_meva_hors_tranche")
+            observed = MevaWorldDetails(*details, meva_counts[w.id])
         common = w.id, result.turn, tuple(sorted(w.links)), coordinates, observed
         if isinstance(w, PlunderedWorld):
             record = dict(plunder_count=w.plunder_count, plunder_countdown=w.plunder_countdown)

@@ -279,7 +279,8 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                                             treasure_report=treasure_report, treasure_active=treasure_active,
                                             complete_view_token=(lambda draft: complete_view_token(
                                                 deposit_secret, account, context, draft))
-                                            if treasure_web and open_turn and method == "GET" else None)
+                                            if treasure_web and open_turn and method == "GET" else None,
+                                            own_role=context.own_role if context is not None else None)
             except DraftStorageError:
                 return _response(start_response, "503 Service Unavailable", _DRAFTS_UNAVAILABLE, method=method)
             except DraftRevisionConflict:

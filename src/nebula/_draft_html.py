@@ -6,7 +6,7 @@ from typing import Optional
 from urllib.parse import urlencode
 
 from ._draft_route import RouteSelection, encode_path, next_steps
-from ._report_html import shell
+from ._report_html import meva_indicator, shell
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_PROBES,
     DIRECTIONAL_DECLARATIONS, Order, Profile, RouteOrder, action_supported,
@@ -15,7 +15,8 @@ from .coloniser import (
 )
 from .drafts import (
     DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, TRANSFER_TO_FLEET, WORLD_DEVELOPMENT, WORLD_TO_MERCHANT_FLEET,
-    DIPLOMATIC_ORDERS, TREASURE_ORDERS, Draft, ForeignFleet, OrderChoice, choices, treasure_entry_anchor, world_of,
+    DIPLOMATIC_ORDERS, TREASURE_ORDERS, Draft, ForeignFleet, OrderChoice, choices, meva_places,
+    treasure_entry_anchor, world_of,
 )
 from .knowledge import (
     BlackHoleIntel, Diagnostic, IndustryPreviewEffect, Knowledge, OwnPosturedFleet, OwnTreasure, PreviewEffect,
@@ -142,6 +143,11 @@ _DIAGNOSTICS = {
     "pillages_multiples_meme_monde": "Ne préparez qu’un ordre de pillage par monde.",
     "pillage_monde_en_recuperation": "Le dernier rapport indique que ce monde ne sera pas rétabli à la phase 16.",
     "pillage_du_pirate_hors_tranche": "Le pillage de monde par le Pirate n’est pas activé dans ce profil.",
+    "meva_flotte_ou_monde_non_autorise": "Flotte ou monde indisponible pour une mise en valeur d’après le rapport.",
+    "meva_capacite_miniere_hors_tranche": "La mise en valeur de la capacité minière n’est pas encore disponible.",
+    "meva_reservee_a_l_explorateur": "Seul l’Explorateur peut mettre un monde en valeur.",
+    "vc_meva_au_dela_des_vc_connus": "La flotte engage plus de VC qu’elle n’en a d’après le rapport et les "
+                                     "constructions prévues. Un transfert peut encore compléter.",
 }
 _CONDITIONS = {
     "detention_et_orbite_au_poids_10_a_verifier": "Le déchargement est vérifié au poids 10, avant les déplacements.",
@@ -198,7 +204,68 @@ _CONDITIONS = {
     "budget_up_apres_surpopulation": "Les unités de production sont vérifiées après les éventuelles pertes à l’ouverture.",
     "augmentation_au_poids_4": "L’augmentation est évaluée à la phase 4, avant l’émigration.",
     "places_au_poids_5_a_verifier": "La place à l’arrivée reste à vérifier à la phase 5.",
+    "vc_disponibles_au_poids_12": "Les VC de la flotte sont comptés à la phase 12, après sondages, constructions "
+                                  "et transferts.",
+    "places_au_poids_12_a_verifier": "Les places restantes et les MEVA d’autres Explorateurs sont vérifiées "
+                                     "à la phase 12. Aucune place n’est réservée.",
 }
+_MEVA_EFFECTS = {"P": "population", "CM": "capacité minière"}
+
+
+def meva_warning(places: int) -> str:
+    """Maquette MEVA validée : avertissement, pas refus (D35 autorise l'ordre)."""
+    return f"Au-delà de {places} places, tous les VC engagés seront perdus (D35)."
+
+
+def _meva_overflows(view: Knowledge, orders: tuple[Order, ...]) -> dict[str, int]:
+    """Mondes dont les VC de ses propres MEVA dépassent les places du dernier rapport."""
+    engaged = defaultdict(int)
+    for order in orders:
+        if order.action is Action.MEVA and order.amount is not None:
+            world = world_of(view, order)
+            if world is not None:
+                engaged[world] += order.amount
+    overflows = {}
+    for world, total in engaged.items():
+        places = meva_places(view, world)
+        if places is not None and total > places:
+            overflows[world] = places
+    return overflows
+
+
+def _meva_fields(view: Knowledge, choice: OrderChoice, edit: Optional[Order]) -> list[str]:
+    fleet = next(f for f in view.own_fleets if f.id == choice.subject)
+    world = fleet.world
+    fields = [f"<p>Flotte {escape(fleet.id)} · {fleet.vc} VC en orbite de {escape(world)}</p>"]
+    options = "".join(f'<option value="{effect}"{" selected" if edit is not None and edit.target == effect else ""}>'
+                      f'{_MEVA_EFFECTS[effect].capitalize()}</option>' for effect in choice.targets)
+    amount = edit.amount if edit is not None and edit.amount is not None else ""
+    fields.append(f'<label>VC sacrifiés <input name="quantite" type="number" min="1" max="{fleet.vc}" step="1" '
+                  f'value="{amount}" required></label>')
+    fields.append(f"<small>De 1 à {fleet.vc} VC, selon la flotte publiée.</small>")
+    fields.append(f'<label>Effet <select name="cible" required>{options}</select></label>')
+    fields.append("<small>La capacité minière n’est pas encore proposée dans ce profil.</small>")
+    places = meva_places(view, world)
+    intel = next(item for item in view.worlds if item.id == world)
+    if places is None:
+        indicator = meva_indicator(intel, view.turn)
+        known = f" Dernier indicateur connu : {indicator}." if indicator is not None else ""
+        fields.append(f"<small>Le dernier rapport ne publie pas d’indicateur à jour pour ce monde. "
+                      f"Les places restantes ne sont pas calculées.{escape(known)}</small>")
+    else:
+        count = f"{places} place reste" if places < 2 else f"{places} places restent"
+        fields.append(f"<p>Selon le rapport du tour {view.turn:02d}, {count} au plus sur {escape(world)} "
+                      f"({escape(meva_indicator(intel, view.turn))}).</p>")
+        fields.append("<small>Si les VC engagés sur ce monde, par vous ou par d’autres Explorateurs, dépassent "
+                      "les places restantes, tous sont perdus. Les points et les effets sont limités aux places "
+                      "(règle D35).</small>")
+        if max(fleet.vc, amount or 0) > places:
+            fields.append(f'<p class="condition"><strong>Avertissement</strong> · {escape(meva_warning(places))}</p>')
+    fields.append("<small>Phase 12 · Effet conditionnel : dépend des MEVA d’autres Explorateurs et de la présence "
+                  "de la flotte et de ses VC à cette phase. Aucune place n’est réservée.</small>")
+    return fields
+
+
 _WORLD_DEVELOPMENT_FORMS = {
     Action.BUILD_INDUSTRY: ("Nombre d’industries", "Phase 6 · Budget partagé d’unités de production."),
     Action.CONVERT_VI_TO_INDUSTRY: ("Nombre d’industries", "Phase 7 · Utilise des VI déjà disponibles à cette phase."),
@@ -250,6 +317,9 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
         return f"Sonder {order.target} avec un {WORLD_PROBES[order.action].upper()} de {order.subject}"
     if order.action is Action.FIRE_PROTECTIONS:
         return f"Tirer sur les protections avec {order.subject}"
+    if order.action is Action.MEVA:
+        effect = _MEVA_EFFECTS.get(order.target, order.target)
+        return f"Mettre en valeur {world_of(view, order)} avec {order.amount} VC de {order.subject} · {effect}"
     if order.action in POSTURES:
         return f"{_ACTIONS[order.action]} · flotte {order.subject}"
     if order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT:
@@ -280,12 +350,15 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
     title = _ACTIONS[choice.action]
     if choice.action in (Action.GIFT_WORLD, Action.GIFT_FLEET):
         title += f" {choice.subject}"
-    if (choice.action in (Action.MOVE, Action.CONVERT_VC_TO_VT) or choice.action in MP_ACTIONS
+    if choice.action is Action.MEVA:
+        world = next(f.world for f in view.own_fleets if f.id == choice.subject)
+        title = f"Mettre en valeur {world} · flotte {choice.subject}"
+    elif (choice.action in (Action.MOVE, Action.CONVERT_VC_TO_VT) or choice.action in MP_ACTIONS
             or choice.action in COMBAT_ACTIONS or choice.action in POSTURES or choice.action in FLEET_SCOUTING):
         title += f" {choice.subject}"
     elif choice.action in VESSEL_TRANSFERS and not VESSEL_TRANSFERS[choice.action].source_world:
         title += f" · {choice.subject}"
-    fields = []
+    fields = _meva_fields(view, choice, edit) if choice.action is Action.MEVA else []
     if choice.action is Action.NAME_WORLD:
         name = edit.name if isinstance(edit, WorldNameOrder) else ""
         fields.append(f'<label>Nom du monde <input name="nom" type="text" value="{escape(name)}" required></label>')
@@ -315,7 +388,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         fields.append(f"<small>{subject} doit encore vous appartenir au moment du don. {details}</small>")
     elif choice.action in DIRECTIONAL_DECLARATIONS:
         fields.append("<small>Cette déclaration ne donne pas le droit d’écrire au destinataire.</small>")
-    if choice.targets:
+    if choice.targets and choice.action is not Action.MEVA:
         holes = ({world.id for world in view.worlds if isinstance(world, BlackHoleIntel)} & set(choice.targets)
                  if choice.action is Action.MOVE and black_hole_traversal_supported(profile) else set())
         def suffix(target):
@@ -358,7 +431,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             fields.append("<small>Posture non publiée dans ce rapport.</small>")
         fields.append("<small>Phase 1 · Cet ordre ne garantit aucune capture.</small>")
     form_detail = _WORLD_DEVELOPMENT_FORMS.get(choice.action)
-    if choice.action in REQUIRED_QUANTITY or choice.action in MP_ACTIONS:
+    if (choice.action in REQUIRED_QUANTITY or choice.action in MP_ACTIONS) and choice.action is not Action.MEVA:
         label = {Action.EMIGRATE: "Population", Action.VP_TO_VI: "Protections VP",
                  Action.CONVERT_VC_TO_VT: "VC à transformer",
                  Action.CONVERT_VI_TO_VT_ON_FLEET: "VI à transformer",
@@ -450,6 +523,7 @@ def _listing(
     *, own_treasures: tuple[OwnTreasure, ...] = (), partial: bool = False, selected: Optional[str] = None,
     editable: bool = True,
 ) -> str:
+    overflows = _meva_overflows(view, draft.orders)
     rows = defaultdict(list)
     for order in draft.orders:
         world = world_of(view, order, own_treasures)
@@ -468,6 +542,9 @@ def _listing(
         content.append(f'<div class="order-group" data-monde="{escape(world or "")}"><h3>{escape(name)}</h3>')
         for order in rows[world]:
             feedback = "".join(_message(diagnostic) for diagnostic in diagnostics if order.id in diagnostic.orders)
+            if order.action is Action.MEVA and world in overflows:
+                feedback += (f'<li class="condition"><strong>Avertissement</strong> · '
+                             f'{escape(meva_warning(overflows[world]))}</li>')
             amount = "" if order.amount is None else f" · Quantité {order.amount}"
             actions = (
                 '<div class="order-row-actions">'
@@ -488,7 +565,7 @@ def _listing(
 def _entry(
     route: str, view: Knowledge, profile: Profile, draft: Draft, world: Optional[str], edit: Optional[Order],
     *, foreign_fleets: tuple[ForeignFleet, ...], selection: Optional[RouteSelection],
-    recipients: tuple[str, ...],
+    recipients: tuple[str, ...], own_role: Optional[str] = None,
 ) -> str:
     links = []
     for item in sorted(view.worlds, key=lambda ident: ident.id):
@@ -503,7 +580,8 @@ def _entry(
         message = "<p>Aucun destinataire connu dans le dernier rapport.</p>"
         rendered.append(f'<div class="order-group"><h3>Sans monde</h3>{forms or message}</div>')
     if world is not None:
-        for choice in choices(view, world, profile, foreign_fleets=foreign_fleets, recipients=recipients):
+        for choice in choices(view, world, profile, foreign_fleets=foreign_fleets, recipients=recipients,
+                              own_role=own_role):
             if edit is not None and (choice.action is not edit.action or choice.subject != edit.subject):
                 continue
             if choice.action is not Action.ROUTE:
@@ -591,8 +669,10 @@ def _treasure_entry(
     return f'<section aria-labelledby="saisie-tresors"><h2 id="saisie-tresors">Ordres de trésor</h2>{picker}{detail}</section>'
 
 
-def _render_effect(label: str, effect: PreviewEffect) -> str:
+def _render_effect(label: str, effect: PreviewEffect, warning: Optional[str] = None) -> str:
     texts = [_CONDITIONS[condition] for condition in effect.conditions]
+    if warning is not None:
+        texts.append(warning)
     if effect.action in WORLD_PROBES:
         texts.insert(0, f"Un {WORLD_PROBES[effect.action].upper()} est consommé à la phase 2 si le sondage a lieu.")
     if isinstance(effect, IndustryPreviewEffect) and effect.cost is not None:
@@ -618,6 +698,7 @@ def render_draft(
     confirmation: str = "", recipients: tuple[str, ...] = (),
     treasure_report: Optional[PublishedTreasureReport] = None, treasure_active: bool = False,
     complete: bool = True, complete_view_token: Optional[str] = None, treasure_selection: Optional[str] = None,
+    own_role: Optional[str] = None,
 ) -> str:
     heading = f"Ordres du tour {view.turn + 1:02d}"
     own_treasures = treasure_report.own_treasures if treasure_report is not None else ()
@@ -637,7 +718,11 @@ def render_draft(
         detail = "<p>Aperçu bloqué. Corrigez les diagnostics du brouillon.</p>"
     else:
         labels = {order.id: _label(view, order, own_treasures) for order in draft.orders}
-        items = "".join(_render_effect(labels[effect.order], effect) for effect in simulation.conditional)
+        overflows = _meva_overflows(view, draft.orders)
+        warnings = {order.id: meva_warning(overflows[world_of(view, order)]) for order in draft.orders
+                    if order.action is Action.MEVA and world_of(view, order) in overflows}
+        items = "".join(_render_effect(labels[effect.order], effect, warnings.get(effect.order))
+                        for effect in simulation.conditional)
         detail = (f'<p>Rapport {view.turn:02d} · révision {draft.revision}</p>'
                   + (f"<ul>{items}</ul>" if items else "<p>Aucun effet à présenter.</p>"))
 
@@ -655,7 +740,7 @@ def render_draft(
                        partial=treasure_web and not complete, selected=selected, editable=not treasure_web or treasure_active)
     entry = ("" if treasure_web and (not treasure_active or edit is not None and edit.action in TREASURE_ORDERS) else
              _entry(route, view, profile, draft, selected, edit, foreign_fleets=foreign_fleets,
-                    selection=selection, recipients=recipients))
+                    selection=selection, recipients=recipients, own_role=own_role))
     if treasure_web:
         treasure_entry = (_treasure_entry(route, view, draft, treasure_report, selected, edit, complete=complete,
                                           treasure_selection=treasure_selection)

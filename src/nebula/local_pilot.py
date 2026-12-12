@@ -1,6 +1,6 @@
 """Enchaîner les instantanés d'une simulation locale sur une tranche existante."""
 
-from dataclasses import replace
+from dataclasses import astuple, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional, Union
@@ -13,7 +13,7 @@ from .coloniser import (
 )
 from .durable import DurableGame
 from .exploration import seed_exploration_ledger
-from .knowledge import Knowledge
+from .knowledge import Knowledge, MevaWorldDetails, WorldDetails
 from .publication import PublishedReport
 from .published_names import PublishedNames
 from .start_setup import StartDossier
@@ -65,9 +65,26 @@ def provision_pilot(
         reports = tuple(replace(report, known_names=PublishedNames(
             start.settings.game, 0, report.knowledge.player, (),
         )) for report in reports)
+    if explorer_meva_supported(profile):
+        reports = tuple(_with_meva_indicator(report, initial.exploration) for report in reports)
     return DurableGame.create(path, dict(start.bindings), reports, clock=clock,
                               mode=start.settings.mode, administrators=administrators,
                               referee=referee, first_turn=(initial, deadline))
+
+
+def _with_meva_indicator(report: PublishedReport, ledger) -> PublishedReport:
+    """NBL-D39 : le rapport du tour zéro publie E = 0 sur les mondes ordinaires vus en détail."""
+    counts = dict(ledger.counts)
+    if type(report) is not PublishedReport or type(report.knowledge) is not Knowledge:
+        raise TurnFlowError("rapport_initial_meva_incompatible")
+    worlds = []
+    for world in report.knowledge.worlds:
+        if world.details is not None and world.seen_turn == 0:
+            if type(world.details) is not WorldDetails or world.id not in counts:
+                raise TurnFlowError("rapport_initial_meva_incompatible")
+            world = replace(world, details=MevaWorldDetails(*astuple(world.details), counts[world.id]))
+        worlds.append(world)
+    return replace(report, knowledge=replace(report.knowledge, worlds=tuple(worlds)))
 
 
 def next_snapshot(game: DurableGame, previous: int, revision: str) -> Snapshot:

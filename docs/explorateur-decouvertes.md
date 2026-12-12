@@ -144,7 +144,7 @@ que les trois motifs de score de l’Explorateur.
 Restent hors de ce profil :
 
 - la MEVA, ajoutée par le profil `explorateur-meva/1` (T09z-c) ;
-- l’indicateur public E = x/8 ;
+- l’indicateur public E = x/8, publié par ce même profil (T09z-d) ;
 - la perte d’un point par population détruite ;
 - les combinaisons avec les autres profils.
 
@@ -221,9 +221,61 @@ Restent hors de ce profil :
 - l’effet capacité minière, refusé au dépôt et à l’ouverture
   (`meva_capacite_miniere_hors_tranche`). Il suppose les compteurs de
   possession que ce profil ne gère pas, avec D37 et D38 ;
-- l’indicateur public E = x/8 (D39) et le formulaire de la
-  [maquette validée](maquette-meva.md), au lot suivant ;
 - la perte d’un point par population détruite ;
 - une flotte chargée de MP : retirer ses VC peut laisser une cargaison
   sans place (`cargaison_et_meva_hors_tranche`). Ce profil ne charge
   pas de MP et ses flottes de départ n’en portent pas.
+
+## T09z-d — Indicateur public et formulaire
+
+Sources : R02 § VI.6.2 p. 33 (indicateur `E = 3/8` « visible par
+tous »), [D31, D35 et D39](decisions.md) et la
+[maquette MEVA validée](maquette-meva.md). Ces écrans ne concernent que
+le profil `explorateur-meva/1`.
+
+- **Indicateur.** Le rapport de chaque joueur, quelle que soit sa
+  classe, joint `MevaWorldDetails.meva_count` aux détails de tout monde
+  ordinaire décrit ce tour. C’est la valeur brute de E après les MEVA
+  du poids 12 et les observations de la mise au point, même au-delà
+  de 8 (D39). Le rapport du tour zéro publie E = 0 sur les mondes vus
+  en détail. Un souvenir plus ancien reste tel qu’il a été publié. Rien
+  d’autre ne sort du registre privé : ni mémoire, ni départs, ni PE, ni
+  croissance. Les autres profils gardent des rapports identiques et les
+  anciens points de reprise se relisent sans changement. Ce profil n’a
+  ni mine possédée ni industrie détaillée, donc seuls les détails
+  ordinaires reçoivent l’indicateur.
+- **Fiche.** La fiche du monde affiche « Mises en valeur E = x/8 » pour
+  une observation du rapport courant et « E = x/8 au tour t » pour une
+  observation ancienne.
+- **Formulaire.** Sur la fiche d’un monde qui n’est pas un trou noir,
+  l’Explorateur voit « Mettre en valeur » pour chaque flotte propre en
+  orbite avec au moins un VC publié. La classe du joueur vient de son
+  propre contexte de dépôt. Les autres classes ne voient pas le
+  formulaire et le serveur refuse un envoi forgé. Les champs sont la
+  flotte, les VC sacrifiés (de 1 aux VC publiés de la flotte, sans
+  plafond aux places) et l’effet. Seul l’effet **Population** est
+  proposé : la capacité minière reste refusée au dépôt
+  (`meva_capacite_miniere_hors_tranche`) et viendra avec un lot
+  ultérieur.
+- **Places et avertissement.** Si le dernier rapport publie E pour ce
+  monde, le formulaire rappelle les places restantes `max(0, 8 − E)`.
+  Quand les VC dépassent ces places, le formulaire, la ligne du
+  brouillon et l’aperçu affichent « Au-delà de N places, tous les VC
+  engagés seront perdus (D35). » Ce n’est pas un refus. Pour la ligne
+  et l’aperçu, on additionne les MEVA propres du brouillon sur ce monde.
+  Sans indicateur à jour, aucune place n’est calculée et la fiche
+  rappelle le dernier indicateur daté.
+- **Brouillon.** L’ordre se range sous le monde de la flotte. L’aperçu
+  le marque comme effet conditionnel au poids 12, sans réserver de
+  place.
+
+Exemple de la [recette](../tests/test_explorer_meva_screens.py). W1
+est publié avec E = 6/8. A, Explorateur, prépare 3 VC de FA en
+Population. Le formulaire et le brouillon annoncent 2 places et
+l’avertissement D35. B, Empereur, ne voit que l’indicateur. Après
+publication, A a perdu les 3 VC et marque 40 points. A et B voient
+tous deux E = 8/8.
+
+Limites : la croissance et le maximum de population majorés ne sont
+pas présentés comme des effets de la MEVA. L’avertissement ne tient
+pas compte des MEVA d’autres Explorateurs, qui restent inconnues.
