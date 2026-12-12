@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import Callable, Optional, Union
 
 from .coloniser import (
-    Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, explorer_discovery_supported, explorer_meva_supported,
+    Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, explorer_discovery_supported,
+    explorer_meva_mines_supported, explorer_meva_supported,
     mp_loading_rights_supported,
     plunder_declarations_supported, published_names_supported, terminal_turn_supported,
     treasure_empty_fleet_capture_supported,
@@ -48,7 +49,8 @@ def provision_pilot(
         treasures=treasures,
         # D33 : seul le dossier de départ fixe les départs et la mémoire initiale.
         exploration=(seed_exploration_ledger(start.players, start.worlds, start.fleets, start.reports,
-                                             meva=explorer_meva_supported(profile))
+                                             meva=explorer_meva_supported(profile),
+                                             mines=explorer_meva_mines_supported(profile))
                      if explorer_discovery_supported(profile) else None),
     )
     _check_snapshot(initial)

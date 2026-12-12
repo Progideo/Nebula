@@ -220,7 +220,8 @@ Restent hors de ce profil :
 
 - l’effet capacité minière, refusé au dépôt et à l’ouverture
   (`meva_capacite_miniere_hors_tranche`). Il suppose les compteurs de
-  possession que ce profil ne gère pas, avec D37 et D38 ;
+  possession que ce profil ne gère pas. Le profil distinct
+  `explorateur-meva-mines/1` l’ajoute ([T09z-e](#t09z-e--effet-capacité-minière)) ;
 - la perte d’un point par population détruite ;
 - une flotte chargée de MP : retirer ses VC peut laisser une cargaison
   sans place (`cargaison_et_meva_hors_tranche`). Ce profil ne charge
@@ -255,8 +256,9 @@ le profil `explorateur-meva/1`.
   flotte, les VC sacrifiés (de 1 aux VC publiés de la flotte, sans
   plafond aux places) et l’effet. Seul l’effet **Population** est
   proposé : la capacité minière reste refusée au dépôt
-  (`meva_capacite_miniere_hors_tranche`) et viendra avec un lot
-  ultérieur.
+  (`meva_capacite_miniere_hors_tranche`). Le profil
+  `explorateur-meva-mines/1` propose aussi **Capacité minière**
+  ([T09z-e](#t09z-e--effet-capacité-minière)).
 - **Places et avertissement.** Si le dernier rapport publie E pour ce
   monde, le formulaire rappelle les places restantes `max(0, 8 − E)`.
   Quand les VC dépassent ces places, le formulaire, la ligne du
@@ -277,5 +279,113 @@ publication, A a perdu les 3 VC et marque 40 points. A et B voient
 tous deux E = 8/8.
 
 Limites : la croissance et le maximum de population majorés ne sont
-pas présentés comme des effets de la MEVA. L’avertissement ne tient
+pas présentés comme des effets de la MEVA, ni, avec T09z-e, l’avance
+du compteur minier. L’avertissement ne tient
 pas compte des MEVA d’autres Explorateurs, qui restent inconnues.
+
+## T09z-e — Effet capacité minière
+
+Le profil `explorateur-meva-mines/1` reprend `explorateur-meva/1`
+(T09z-c et T09z-d) et ajoute l’effet **CM** (`F_f E x VC CM`) ainsi
+que les mondes miniers possédés avec leur compteur de possession.
+Sources : R02 § VI.6.2 pp. 33–35 (« avancera de trois tours par VC
+sacrifié la prochaine augmentation de la capacité minière », exemples
+M_50 et M_55), § III.1.6 p. 7 (sept tours, plafond 10, capacité nulle
+sans compteur), [D08, D09, D35, D37, D41 à D44](decisions.md).
+
+- **Profil.** Les mines possédées suivent les conventions D08
+  (naissances disponibles pour l’extraction), D09 (prise par
+  émigration : compteur 1) et D13 (main-d’œuvre locale, voir
+  [D13](extraction-mines.md#d13--main-dœuvre-locale-après-émigration)).
+  Le profil ne passe ni par `mining_conventions_supported`, dont la
+  chaîne activerait aussi les tirs concentrés, la capture, les
+  industries et la logistique, ni par `mining_workforce_supported`,
+  dont la chaîne activerait le nommage et les protections mixtes :
+  `local_mining_workforce_supported` raccorde D13 seul. Il
+  n’ajoute ni posture, ni cadeau de monde, ni autre ordre. Le dépôt,
+  l’ouverture du moteur et le formulaire acceptent l’effet CM. Le
+  profil `explorateur-meva/1` le refuse toujours.
+- **Registre.** `MevaMinesLedger` ajoute à `MevaLedger` la liste triée
+  `mining` des triplets (monde, propriétaire, avance) des mondes
+  possédés ayant une avance. Le contrôle exige un monde ordinaire, le
+  propriétaire courant du monde, une avance entière d’au moins 1, et
+  moins de 7 sur une capacité nulle. Le lanceur l’amorce vide. Les
+  anciens registres se relisent sans changement.
+- **Poids 12.** Chaque effet CM tiré (D35) ajoute 3 à l’avance du
+  propriétaire courant. Sur un monde neutre, l’avance est perdue, mais
+  la MEVA compte dans E et rapporte ses points (D41). Sur un monde pris
+  au poids 5 du même tour, l’avance profite au preneur : compteur 1
+  (D09) plus 3 par effet, sans extraction, paliers appliqués dès ce
+  tour ([D44](decisions.md)).
+- **Capacité positive (D37).** Le compteur effectif vaut possession +
+  avance. À la mise au point, la possession augmente de 1 comme
+  d’habitude et la capacité gagne un point par multiple de 7 franchi
+  depuis l’ouverture, jusqu’à 10 ([D43](decisions.md)). L’extraction utilise la capacité
+  actualisée. Un monde sans avance garde le calcul historique.
+- **Capacité nulle (M_55).** L’avance est le compteur. Il ne compte pas
+  le tour de la MEVA, puis augmente de 1 à chaque mise au point
+  suivante, plus 3 par nouvel effet. Au premier multiple de 7, la
+  capacité devient 1 et le monde devient une mine de possession 0, avec
+  une avance égale au compteur. Le compteur effectif reste donc
+  continu.
+- **Main-d’œuvre locale (D13).** Comme dans `mines-population-locale/1`,
+  l’extraction emploie les habitants restés ou arrivés après le poids 5,
+  naissances comprises, moins les travailleurs des constructions. Les
+  industries actives du tour suivant sont les habitants restés libres,
+  bornées par les industries et le stock final de MP. Elles limitent
+  le budget de production du tour suivant (émigration, constructions).
+  Une mine peu peuplée qui a des industries, une mine qui s’ouvre sur
+  une capacité nulle ou une émigration depuis une mine ne font donc
+  plus échouer le tour. Exemples : A0 (2 habitants, 2 industries,
+  5 MP) reçoit 3 VC CM, s’ouvre et extrait 1 MP, puis n’a qu’une
+  industrie active ; M1 (3 habitants, 2 industries) extrait 2 MP et
+  garde une industrie active ; M1 (3 habitants) envoie 2 habitants
+  vers W1 et le dernier extrait 1 MP.
+- **Prise (D42).** Si le propriétaire change, l’avance disparaît et D09
+  fixe le compteur du preneur. Sur une capacité nulle, le compteur
+  disparaît.
+- **Rapport.** Tout monde ordinaire décrit garde le seul indicateur
+  E = x/8, mine possédée comprise. Ni le compteur de possession, ni
+  l’avance, ni le registre ne sont publiés. Comme le prévoit D13, le
+  propriétaire d’une mine reçoit en plus ses industries actives au
+  prochain tour (`ActiveMevaMineDetails`), affichées dans son rapport :
+  l’aperçu et le dépôt refusent (`budget_connu_insuffisant`) un lot que
+  ce plafond ferait échouer à la résolution. Les points restent ceux de
+  T09z-c (motif « Mises en valeur »).
+
+Exemples de la [recette](../tests/test_explorer_meva_mines_turn.py) :
+
+- D37 : M1, possédé depuis 5 tours, de capacité 2, reçoit 1 VC CM. La
+  MEVA porte son compteur à 8, la mise au point à 9 : la capacité passe
+  à 3 et M1 extrait 3 MP. La capacité 4 arrive cinq tours plus tard,
+  au compteur 14. Avec 4 VC, les paliers 7 et 14 sont franchis au même
+  tour (capacité 4). À la capacité 9, 3 VC donnent 10, plafond compris.
+- M_55 : A0, de capacité nulle, reçoit 1 VC CM. Son compteur vaut 3
+  au sortir du tour, puis 4, 5 et 6. Le quatrième tour suivant, il
+  atteint 7 : la capacité passe à 1 et A0 extrait 1 MP.
+- D41 : 1 VC CM sur W1 neutre rapporte 20 points et E = 1, sans avance.
+  Maxtor prend W1 par émigration au tour suivant avec un compteur de 1.
+- D35 : 2 VC CM et 1 VC P pour 2 places donnent, selon le tirage,
+  2 effets CM (avance 6) ou 1 CM et 1 P.
+- D44 : Maxtor prend W1 par émigration et A y sacrifie 2 VC CM au même
+  tour. Le compteur de Maxtor vaut 1 + 6 = 7, la capacité passe à 3
+  sans extraction ce tour, puis W1 extrait 3 MP au tour suivant.
+
+Limites :
+
+- La prise d’un monde possédé (D42 et D09) n’est pas atteignable dans
+  ce profil : il n’a ni posture de guerre ni cadeau, et l’émigration ne
+  prend que des mondes neutres. La recette force seulement un changement
+  de propriétaire à l’étape de capture, sans marquer le monde comme pris
+  au tour. Elle vérifie que ce changement efface l’avance, pas le
+  compteur de 1 fixé par D09.
+- Une avance sur un monde déjà à la capacité 10 est conservée au
+  registre. Elle n’a aucun effet tant que le cadeau de monde (D38) n’est
+  pas pris en charge.
+- Le cadeau de monde après une MEVA CM (D38) n’est pas pris en charge,
+  faute d’ordre de cadeau dans les profils de l’Explorateur.
+- Le compteur de possession et son avance ne sont pas affichés, comme
+  le prévoit la maquette validée pour une première version.
+- Un dossier de départ dont un monde possédé a une capacité minière
+  positive est refusé à l’amorce (`compteur_mine_requis`) : le compteur
+  initial d’un départ n’est pas fixé.

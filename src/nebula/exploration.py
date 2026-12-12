@@ -203,14 +203,32 @@ class MevaLedger(ExplorationLedger):
     growth: tuple[tuple[str, int], ...] = ()
 
 
+@dataclass(frozen=True)
+class MevaMinesLedger(MevaLedger):
+    """Registre du profil `explorateur-meva-mines/1` (T09z-e).
+
+    `mining` liste, triés par monde, les triplets (monde, propriétaire,
+    avance) des mondes possédés dont le compteur de possession a été avancé
+    par des effets CM (R02 § VI.6.2 : trois tours par VC, NBL-D37). Sur un
+    monde de capacité nulle, l'avance est le compteur lui-même (R02, M_55).
+    L'entrée disparaît si le monde change de propriétaire (NBL-D42).
+    """
+    mining: tuple[tuple[str, str, int], ...] = ()
+
+
 def _sorted_ids(values) -> bool:
     return (type(values) is tuple and all(type(v) is str and v.strip() for v in values)
             and list(values) == sorted(set(values)))
 
 
-def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None, meva=False) -> None:
-    """Refuse un registre incomplet, désordonné ou incohérent avec l'instantané."""
-    if type(ledger) is not (MevaLedger if meva else ExplorationLedger):
+def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None, meva=False,
+                 mines=False, owners=None) -> None:
+    """Refuse un registre incomplet, désordonné ou incohérent avec l'instantané.
+
+    `owners`, fourni avec `mines`, donne le propriétaire de chaque monde.
+    """
+    expected = MevaMinesLedger if mines else MevaLedger if meva else ExplorationLedger
+    if type(ledger) is not expected:
         raise ValueError("registre_exploration_invalide")
     entries, counts, starts = ledger.explorers, ledger.counts, ledger.starts
     if (type(entries) is not tuple or any(type(e) is not ExplorerLedgerEntry for e in entries)
@@ -236,13 +254,22 @@ def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None, me
                 or any(ident not in ordinary_worlds or type(value) is not int or not 1 <= value <= 8
                        for ident, value in growth)):
             raise ValueError("croissance_meva_invalide")
+    if mines:
+        mining = ledger.mining
+        if (type(mining) is not tuple or any(type(item) is not tuple or len(item) != 3 for item in mining)
+                or [ident for ident, _, _ in mining] != sorted({ident for ident, _, _ in mining})
+                or any(ident not in ordinary_worlds or owner not in players
+                       or owners is None or owners.get(ident) != owner
+                       or type(advance) is not int or advance < 1
+                       for ident, owner, advance in mining)):
+            raise ValueError("avance_miniere_meva_invalide")
 
 
 def ledger_memory(entry: ExplorerLedgerEntry) -> ExplorationMemory:
     return ExplorationMemory(frozenset(entry.localized), frozenset(entry.observed))
 
 
-def seed_exploration_ledger(players, worlds, fleets, reports, *, meva=False) -> ExplorationLedger:
+def seed_exploration_ledger(players, worlds, fleets, reports, *, meva=False, mines=False) -> ExplorationLedger:
     """D33 : amorce du tour zéro, sans point ni compteur.
 
     Chaque Explorateur mémorise comme localisés les mondes de son rapport du
@@ -275,7 +302,8 @@ def seed_exploration_ledger(players, worlds, fleets, reports, *, meva=False) -> 
         entries.append(ExplorerLedgerEntry(player, tuple(sorted(localized)), tuple(sorted(observed))))
     ordinary = sorted(w.id for w in worlds if w.kind == "ordinaire")
     starts = sorted((w.id, w.owner) for w in worlds if w.kind == "ordinaire" and w.owner is not None)
-    return (MevaLedger if meva else ExplorationLedger)(
+    # T09z-e : aucune avance minière avant le premier poids 12.
+    return (MevaMinesLedger if mines else MevaLedger if meva else ExplorationLedger)(
         tuple(entries), tuple((ident, 0) for ident in ordinary),
         tuple(StartPotential(world, owner, 0) for world, owner in starts),
     )

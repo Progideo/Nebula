@@ -10,7 +10,7 @@ from ._draft_route import graph_of, initial_steps
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS, POSTURES,
     DIRECTIONAL_DECLARATIONS, VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported,
-    armed_neutrals_supported, mp_loading_rights_supported,
+    armed_neutrals_supported, explorer_meva_mines_supported, mp_loading_rights_supported,
 )
 from .knowledge import (
     BlackHoleIntel, DetailedFleet, Knowledge, MevaWorldDetails, OwnTreasure, TotalFleet, merchant_is_published,
@@ -18,9 +18,11 @@ from .knowledge import (
 from .published_names import PublishedNames
 
 
-# T09z-d : seul l'effet population est résolu par le profil MEVA. La
-# capacité minière (CM) reste refusée au dépôt jusqu'à un lot ultérieur.
+# T09z-d : seul l'effet population est résolu par le profil `explorateur-meva/1`,
+# qui refuse la capacité minière (CM) au dépôt. T09z-e : le profil
+# `explorateur-meva-mines/1` propose les deux effets.
 MEVA_DRAFT_EFFECTS = ("P",)
+MEVA_MINES_DRAFT_EFFECTS = ("P", "CM")
 MEVA_PLACES = 8
 
 # Liste d'interface distincte des recherches reconnues par le moteur.
@@ -238,7 +240,8 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             options.extend(OrderChoice(Action.PROBE_VC, f.id, targets) for f in own_fleets if f.vc)
         if action_supported(profile, Action.MEVA) and own_role == "explorateur":
             # R02 § VI.6.2 : flotte propre en orbite avec au moins un VC publié.
-            options.extend(OrderChoice(Action.MEVA, f.id, MEVA_DRAFT_EFFECTS) for f in own_fleets if f.vc)
+            effects = MEVA_MINES_DRAFT_EFFECTS if explorer_meva_mines_supported(profile) else MEVA_DRAFT_EFFECTS
+            options.extend(OrderChoice(Action.MEVA, f.id, effects) for f in own_fleets if f.vc)
         details = intel.details if intel.seen_turn == view.turn else None
         # La possession peut être acquise par émigration au poids 5. Ce
         # choix ne permet pas à lui seul de déposer l’ordre sur un monde neutre.

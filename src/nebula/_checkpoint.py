@@ -12,7 +12,7 @@ from .coloniser import (
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
-    ali_intelligence_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
+    ali_intelligence_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
@@ -23,11 +23,11 @@ from .knowledge import (
 )
 from .knowledge import (
     ActiveIndustryMineDetails, BlackHoleIntel, IndustryMineDetails, IndustryWorldDetails, KnownMilitaryTechnology,
-    MevaWorldDetails, MiningWorldDetails, OwnTreasure, treasure_order_available,
+    ActiveMevaMineDetails, MevaWorldDetails, MiningWorldDetails, OwnTreasure, treasure_order_available,
     NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
 from .publication import GamePublication, PublishedReport, PublishedTreasureReport, _ResolvedTurn, treasure_report_matches
-from .exploration import ExplorationLedger, ExplorerLedgerEntry, MevaLedger, StartPotential, check_ledger
+from .exploration import ExplorationLedger, ExplorerLedgerEntry, MevaLedger, MevaMinesLedger, StartPotential, check_ledger
 from .published_names import NamesFreeze, PublishedNames
 from .turns import AcceptedSubmission, Authorization, BatchRef, GameTurns, Mode, Receipt, Role
 from .turns import _close, _label, _utc
@@ -119,10 +119,10 @@ _RECORDS = frozenset((
     Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, MpLoadOutcome, Event, Draw, Score,
     PublishedReport, PublishedTreasureReport, OwnTreasure,
     PublishedNames, NamesFreeze, KnownMilitaryTechnology, OrdinaryTreasure, SpecialTreasurePiece,
-    Knowledge, ExplorationLedger, MevaLedger, ExplorerLedgerEntry, StartPotential,
+    Knowledge, ExplorationLedger, MevaLedger, MevaMinesLedger, ExplorerLedgerEntry, StartPotential,
     WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
     WorldDetails, MiningWorldDetails, IndustryWorldDetails, MevaWorldDetails,
-    IndustryMineDetails, ActiveIndustryMineDetails,
+    IndustryMineDetails, ActiveIndustryMineDetails, ActiveMevaMineDetails,
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnScore,
 ))
 _ENUMS = frozenset((Action, Mode, Role, TreasureLocation, SpecialTreasure))
@@ -431,7 +431,9 @@ def _restore_turn(app, plans, record):
                          explorers={p.id for p in result.players if p.role == "explorateur"},
                          ordinary_worlds={w.id for w in result.final.worlds if w.kind == "ordinaire"},
                          players=app._players, worlds={w.id for w in result.final.worlds},
-                         meva=explorer_meva_supported(initial.profile))
+                         meva=explorer_meva_supported(initial.profile),
+                         mines=explorer_meva_mines_supported(initial.profile),
+                         owners={w.id: w.owner for w in result.final.worlds})
         except ValueError as exc:
             raise ValueError("point_de_reprise_incoherent") from exc
         # Les départs et leurs titulaires sont figés depuis la création.

@@ -71,3 +71,10 @@ suite D31 où E dépasse 8.
 Le profil `explorateur-meva/1` appelle cette brique au poids 12 pour
 chaque monde ayant des sacrifices admis. Voir
 [le profil](explorateur-decouvertes.md#t09z-c--profil-explorateur-meva1--ordre-meva-et-effet-population).
+
+## T09z-e — Effet capacité minière
+
+Le profil `explorateur-meva-mines/1` applique aussi les effets CM
+tirés par cette brique : trois tours d’avance par effet pour le
+propriétaire du monde (D37), perdus sur un monde neutre (D41). Voir
+[le profil](explorateur-decouvertes.md#t09z-e--effet-capacité-minière).

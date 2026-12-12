@@ -21,10 +21,10 @@ from ._route_turn import connected_path, transit_outside_slice
 from ._vessel_transfers import TransferOutsideSlice, VesselTransfer, plan_vessel_transfers
 from .duel import Attempt, Fire
 from .industry_blockade import BlockadeOutsideSlice
-from .mining import settle_ordinary_mine
+from .mining import settle_meva_mine, settle_ordinary_mine
 from .ordinary_capture import CaptureOutsideSlice, WorldCaptureReason
 from .population import MAX_ARRIVAL_EXCESS, opening_losses, plan_capacity
-from .exploration import ExplorationLedger, MevaLedger, check_ledger
+from .exploration import ExplorationLedger, MevaLedger, MevaMinesLedger, check_ledger
 from .published_names import NamesFreeze
 from .research import ResearchOutsideSlice, Technology
 from .treasure_inventory import (
@@ -276,6 +276,7 @@ MP_CONTENTION_PROFILE = Profile(slice="chargements-mp-concurrents/1")
 MP_LOAD_REPORT_PROFILE = Profile(slice="rapport-chargements-mp/1")
 EXPLORER_DISCOVERY_PROFILE = Profile(slice="explorateur-decouvertes/1")
 EXPLORER_MEVA_PROFILE = Profile(slice="explorateur-meva/1")
+EXPLORER_MEVA_MINES_PROFILE = Profile(slice="explorateur-meva-mines/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -450,6 +451,15 @@ def mining_workforce_supported(profile: Profile) -> bool:
     return profile == MINING_WORKFORCE_PROFILE or black_hole_emigration_supported(profile)
 
 
+def local_mining_workforce_supported(profile: Profile) -> bool:
+    """NBL-D13 : main-d'œuvre locale de la mine et activité enregistrée.
+
+    T09z-e reprend D13 sans passer par `mining_workforce_supported`, dont la
+    chaîne activerait aussi le nommage, les protections mixtes, etc.
+    """
+    return mining_workforce_supported(profile) or explorer_meva_mines_supported(profile)
+
+
 def world_naming_supported(profile: Profile) -> bool:
     return profile == WORLD_NAMING_PROFILE or mining_workforce_supported(profile)
 
@@ -539,9 +549,18 @@ def route_supported(profile: Profile) -> bool:
             or explorer_discovery_supported(profile) or logistics_supported(profile))
 
 
+def explorer_meva_mines_supported(profile: Profile) -> bool:
+    """T09z-e : effet capacité minière, mines possédées et compteurs (D08, D09, D37, D41 à D44).
+
+    Ce profil ne passe pas par `mining_conventions_supported`, dont la chaîne
+    activerait aussi les tirs concentrés, la capture, la recherche, etc.
+    """
+    return profile == EXPLORER_MEVA_MINES_PROFILE
+
+
 def explorer_meva_supported(profile: Profile) -> bool:
     """T09z-c : ordre MEVA, pertes, points, compteur E et effet population."""
-    return profile == EXPLORER_MEVA_PROFILE
+    return profile == EXPLORER_MEVA_PROFILE or explorer_meva_mines_supported(profile)
 
 
 def explorer_discovery_supported(profile: Profile) -> bool:
@@ -556,7 +575,7 @@ def terminal_turn_supported(profile: Profile) -> bool:
 
 
 def mining_supported(profile: Profile) -> bool:
-    return profile == MINING_PROFILE or logistics_supported(profile)
+    return profile == MINING_PROFILE or logistics_supported(profile) or explorer_meva_mines_supported(profile)
 
 
 def shipyard_supported(profile: Profile) -> bool:
@@ -804,7 +823,7 @@ class Snapshot:
     plunder_grants: Optional[tuple[tuple[str, str], ...]] = None
     mp_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
     treasures: Optional[tuple[EngineTreasure, ...]] = None
-    exploration: Optional[Union[MevaLedger, ExplorationLedger]] = None
+    exploration: Optional[Union[MevaMinesLedger, MevaLedger, ExplorationLedger]] = None
 
 
 @dataclass(frozen=True)
@@ -923,7 +942,7 @@ class Resolution:
     plunder_grants: Optional[tuple[tuple[str, str], ...]] = None
     mp_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
     treasures: Optional[tuple[EngineTreasure, ...]] = None
-    exploration: Optional[Union[MevaLedger, ExplorationLedger]] = None
+    exploration: Optional[Union[MevaMinesLedger, MevaLedger, ExplorationLedger]] = None
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -1167,7 +1186,7 @@ def _check_snapshot(state):
                 raise InvalidTurn("compteur_mine_invalide")
             if world.active is not None:
                 maximum = min(world.industries, world.population, world.mp)
-                if mining_workforce_supported(state.profile):
+                if local_mining_workforce_supported(state.profile):
                     if not _natural(world.active) or world.active > maximum:
                         raise InvalidTurn("industrie_active_miniere_invalide")
                 elif world.active != maximum:
@@ -1209,9 +1228,15 @@ def _check_snapshot(state):
                          explorers={p.id for p in players.values() if p.role == "explorateur"},
                          ordinary_worlds={w.id for w in worlds.values() if w.kind == "ordinaire"},
                          players=players.keys(), worlds=worlds.keys(),
-                         meva=explorer_meva_supported(state.profile))
+                         meva=explorer_meva_supported(state.profile),
+                         mines=explorer_meva_mines_supported(state.profile),
+                         owners={w.id: w.owner for w in worlds.values()})
         except ValueError as error:
             raise InvalidTurn(str(error)) from error
+        if explorer_meva_mines_supported(state.profile) and any(
+                not worlds[ident].mining_capacity and advance >= 7 for ident, _, advance in state.exploration.mining):
+            # Sur une capacité nulle, un compteur de 7 aurait déjà donné la capacité 1.
+            raise InvalidTurn("avance_miniere_meva_invalide")
     elif state.exploration is not None:
         raise UnsupportedScenario("registre_exploration_hors_tranche")
     for item in state.treasures or ():
@@ -1409,7 +1434,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                 raise InvalidTurn("meva_reservee_a_l_explorateur")
             if worlds[fleet.world].kind != "ordinaire":
                 raise InvalidTurn("meva_monde_invalide")
-            if o.target == "CM":
+            if o.target == "CM" and not explorer_meva_mines_supported(state.profile):
                 raise UnsupportedScenario("meva_capacite_miniere_hors_tranche")
         elif o.action is Action.FIRE_PROTECTIONS:
             fleet = fleets.get(o.subject)
@@ -1467,7 +1492,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
         w = worlds[subject]
         blocked = blockades.budgets.get(subject) if blockades is not None else None
         budget = blocked.available if blocked is not None else min(w.industries, w.population, w.mp)
-        if mining_workforce_supported(state.profile) and isinstance(w, MiningWorld) and w.active is not None:
+        if local_mining_workforce_supported(state.profile) and isinstance(w, MiningWorld) and w.active is not None:
             # Le décompte de la mise au point précédente limite le budget d'ouverture.
             budget = min(budget, w.active)
         if required > budget:
@@ -1882,6 +1907,9 @@ def _weight_twelve_meva(state, orders, positions, worlds, fleets, players, outco
         if o.action is Action.MEVA:
             outcome(o, refusals.get(o.id))
 
+    mines = explorer_meva_mines_supported(state.profile)
+    if mines:
+        mining = {ident: (owner, advance) for ident, owner, advance in state.exploration.mining}
     counts, growth = dict(state.exploration.counts), dict(state.exploration.growth)
     points = Counter()
     for ident in sorted(sacrifices):
@@ -1889,7 +1917,21 @@ def _weight_twelve_meva(state, orders, positions, worlds, fleets, players, outco
             state.game, state.turn, ident, counts[ident], tuple(sacrifices[ident]), draw)
         award = counted.award
         if award.mining:
-            raise UnsupportedScenario("meva_capacite_miniere_hors_tranche")
+            if not mines:
+                raise UnsupportedScenario("meva_capacite_miniere_hors_tranche")
+            owner = worlds[ident].owner
+            if owner is not None:
+                # R02 § VI.6.2 : chaque effet CM avance de trois tours la prochaine
+                # augmentation, pour le propriétaire courant. NBL-D41 : sur un monde
+                # neutre l'avance est perdue, la MEVA reste comptée dans E et notée.
+                # NBL-D44 : après une prise du poids 5, l'avance profite au preneur ;
+                # celle d'un ancien propriétaire ne lui est jamais transmise.
+                # Défensif : le registre d'ouverture ne porte que le propriétaire courant,
+                # et l'émigration ne prend que des mondes neutres.
+                previous_owner, advance = mining.get(ident, (owner, 0))
+                if previous_owner != owner:
+                    advance = 0
+                mining[ident] = (owner, advance + 3 * award.mining)
         points.update(dict(award.points))
         counts[ident] = counted.count_after_meva
         if award.population:
@@ -1899,6 +1941,9 @@ def _weight_twelve_meva(state, orders, positions, worlds, fleets, players, outco
             growth[ident] = growth.get(ident, 0) + award.population
         events.append(Event("12", "mise_en_valeur", ident, amount=award.population + award.mining))
     ledger = replace(state.exploration, counts=tuple(sorted(counts.items())), growth=tuple(sorted(growth.items())))
+    if mines:
+        ledger = replace(ledger, mining=tuple((ident, owner, advance)
+                                              for ident, (owner, advance) in sorted(mining.items())))
     return ledger, points
 
 
@@ -1912,8 +1957,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     construction_workers = Counter()
     suppressed_ambushes = {}
     blockades = None
-    mine_conventions = mining_conventions_supported(state.profile)
-    local_mining_workforce = mining_workforce_supported(state.profile)
+    # T09z-e : D08 et D09 sans la chaîne de profils de `mining_conventions_supported`.
+    mine_conventions = mining_conventions_supported(state.profile) or explorer_meva_mines_supported(state.profile)
+    # T09z-e : D13 sans la chaîne de `mining_workforce_supported`.
+    local_mining_workforce = local_mining_workforce_supported(state.profile)
     trade_markets = {}
     stocks_before_deliveries = None
     plunder_grants = mp_loading_grants = None
@@ -2522,8 +2569,21 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
 
     # R02 III.1.5–6 et VIII.1 : compteurs, croissance, extraction, activité.
     growth_bonus = dict(exploration.growth) if meva_points is not None else {}
+    meva_mines = explorer_meva_mines_supported(state.profile)
+    if meva_mines:
+        opening_advance = {ident: advance for ident, _, advance in state.exploration.mining}
+        pending_mines = {ident: (owner, advance) for ident, owner, advance in exploration.mining}
+        next_mines = {}
     for w in worlds.values():
         mine = None
+        meva_advance = None
+        if meva_mines and w.id in pending_mines:
+            owner, advance = pending_mines[w.id]
+            # NBL-D42 : une prise ou une neutralisation efface l'avance. D09 fixe
+            # déjà le compteur du preneur. Sur une capacité nulle, le compteur disparaît.
+            # NBL-D44 : une avance du poids 12 au nom du preneur du tour est conservée.
+            if owner == w.owner:
+                meva_advance = advance
         workers = construction_workers[w.id]
         migrants = 0
         population = w.population
@@ -2548,14 +2608,34 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # D09 : à la prise, le compteur vaut déjà 1, sans extraction ni palier.
         # D08 : pour une possession continue, les naissances précèdent l'extraction.
         workforce = population if mine_conventions else w.population
-        if isinstance(w, MiningWorld) and not (mine_conventions and w.id in captured):
+        if (isinstance(w, MiningWorld) and not (mine_conventions and w.id in captured)
+                or meva_advance is not None):
             if not local_mining_workforce:
                 migrants = expenses[w.id] + sum(incoming.get(w.id, {}).values())
             # D17 : le pillage bloque l'extraction, pas le palier d'ancienneté.
             available = 0 if unproductive_mine else max(0, workforce - workers)
-            mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, available,
-                                        gifted=w.id in gifted_worlds)
-            if mine.capacity > w.mining_capacity:
+            if meva_advance is not None:
+                # T09z-e : R02 § VI.6.2, NBL-D37 et exemple M_55 de capacité nulle.
+                if type(w) not in (World, MiningWorld) or w.id in gifted_worlds:
+                    raise UnsupportedScenario("avance_miniere_meva_hors_tranche")
+                if w.id in captured:
+                    # NBL-D44 et D09 : compteur 1 + avance, sans extraction au tour de prise.
+                    # Les paliers franchis s'appliquent dès ce tour (D37, D43).
+                    mine = settle_meva_mine(w.mining_capacity, 0 if w.mining_capacity else None,
+                                            0, meva_advance, 0)
+                else:
+                    mine = settle_meva_mine(w.mining_capacity, getattr(w, "possession_turns", None),
+                                            opening_advance.get(w.id, 0), meva_advance, available)
+                next_mines[w.id] = (w.owner, mine.advance)
+                if mine.possession_turns is None:
+                    mine = None  # Capacité toujours nulle : le compteur reste au registre.
+                elif not isinstance(w, MiningWorld):
+                    # Premier multiple de 7 : la mine s'ouvre, l'avance porte le compteur.
+                    w = MiningWorld(**{f.name: getattr(w, f.name) for f in fields(World)}, possession_turns=0)
+            else:
+                mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, available,
+                                            gifted=w.id in gifted_worlds)
+            if mine is not None and mine.capacity > w.mining_capacity:
                 events.append(Event("mise_au_point", "augmentation_capacite_miniere", w.id, w.owner,
                                     amount=mine.capacity - w.mining_capacity))
         if population > w.population:
@@ -2583,6 +2663,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         active = blockades.active(w, population) if blockades is not None else min(w.industries, w.mp, population)
         worlds[w.id] = replace(w, population=population, active=active, **recovery)
     frame("mise_au_point")
+    if meva_mines:
+        exploration = replace(exploration, mining=tuple(
+            (ident, owner, advance) for ident, (owner, advance) in sorted(next_mines.items())))
 
     merchant_awards = Counter()
     if trade_markets:

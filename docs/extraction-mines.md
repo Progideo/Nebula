@@ -97,6 +97,11 @@ limite de production après réouverture et le rejeu sans la base.
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_local_mining_workforce_turn.py -v
 ```
 
+Le profil de l’Explorateur `explorateur-meva-mines/1` applique aussi D13
+à ses mines possédées, sans le reste de la chaîne de
+`mines-population-locale/1`. Voir
+[T09z-e](explorateur-decouvertes.md#t09z-e--effet-capacité-minière).
+
 ## Neutralisation d'une mine disputée
 
 Le profil optatif `neutralisation-mines/1` prolonge
