@@ -228,7 +228,8 @@ def seed_exploration_ledger(players, worlds, fleets, reports) -> ExplorationLedg
     """D33 : amorce du tour zéro, sans point ni compteur.
 
     Chaque Explorateur mémorise comme localisés les mondes de son rapport du
-    tour zéro et comme observés ceux où il a déjà une présence recevable.
+    tour zéro et comme observés son départ et ceux où il a déjà une présence
+    recevable.
     Les compteurs E valent 0 et le PE de chaque départ commence à 0. Le
     titulaire d'un départ est le propriétaire du monde à la création.
     """
@@ -242,10 +243,15 @@ def seed_exploration_ledger(players, worlds, fleets, reports) -> ExplorationLedg
     if any(player not in by_player for player in explorers):
         raise ValueError("rapports_du_tour_zero_invalides")
     presences = _exploration_presences(explorers, worlds, fleets)
+    homes = {}
+    for world in worlds:
+        if world.kind == "ordinaire" and world.owner is not None:
+            homes.setdefault(world.owner, set()).add(world.id)
     entries = []
     for player in explorers:
         localized = by_player[player]
-        observed = presences[player]
+        # D33 : le départ ne rapportera jamais d'observation, même sans flotte.
+        observed = presences[player] | frozenset(homes.get(player, ()))
         if not observed <= localized:
             raise ValueError("presence_sans_localisation_publiable")
         entries.append(ExplorerLedgerEntry(player, tuple(sorted(localized)), tuple(sorted(observed))))

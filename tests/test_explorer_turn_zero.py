@@ -4,9 +4,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from nebula.coloniser import EXPLORER_DISCOVERY_PROFILE, ROUTE_PROFILE, Action, FrozenOrders, Order, UnsupportedScenario, resolve_turn
+from nebula.coloniser import (
+    EXPLORER_DISCOVERY_PROFILE, ROUTE_PROFILE, Action, FrozenOrders, Order, Player, UnsupportedScenario, World,
+    resolve_turn,
+)
 from nebula.exploration import ExplorerLedgerEntry, StartPotential, seed_exploration_ledger
 from nebula.galaxy import GalaxySpec, generate_galaxy
+from nebula.knowledge import BlackHoleIntel, Knowledge, WorldIntel
+from nebula.publication import PublishedReport
 from nebula.local_pilot import provision_pilot
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
 from test_turns import H, REFEREE, TICK
@@ -16,12 +21,12 @@ NAMES = ("A", "B", "C")
 ROLES = {"A": "explorateur", "B": "empereur", "C": "explorateur"}
 
 
-def dossier():
+def dossier(fleet_vc=1):
     draft = generate_galaxy(GalaxySpec(18, 10, 50, 3), 99)
     entries = tuple(ChosenEntry("compte-" + name.lower(), (EntryChoice(ROLES[name], name, value),), 0)
                     for name, value in zip(NAMES, (11, 12, 13)))
     settings = StartSettings("explorateurs", Resources(20, 20, 3, 9, 0), Resources(0, 0, 0, 0, 0),
-                             initial_rad=1, fleet_vc=1)
+                             initial_rad=1, fleet_vc=fleet_vc)
     return draft, freeze_start(draft, settings, entries, tuple(zip(NAMES, draft.starts)))
 
 
@@ -77,6 +82,27 @@ class ExplorerTurnZeroTests(unittest.TestCase):
         self.assertEqual(dict(result.score("A").motives)["localisations"], 20 * len(unseen))
         self.assertEqual(dict(result.score("A").motives)["observations"], 40)
         self.assertEqual(dict(result.exploration.counts)[target], 1)
+
+    def test_start_without_fleet_is_still_observed(self):
+        # D33 : le départ ne rapporte jamais d'observation, même si les flottes de départ sont vides.
+        _, start = dossier(fleet_vc=0)
+        self.assertTrue(all(not (f.vc or f.vt) for f in start.fleets))
+        ledger = seed_exploration_ledger(start.players, start.worlds, start.fleets, start.reports)
+        self.assertEqual({e.player: e.observed for e in ledger.explorers},
+                         {player: (self.homes[player],) for player in ("A", "C")})
+
+    def test_neighbour_black_hole_on_the_turn_zero_report_is_localised(self):
+        # Fixture minimale : le départ D de A a pour voisins un trou noir H et un monde N.
+        worlds = (World("D", ("H", "N"), (0, 0), "A", 20, 20, 3, 9, 0, 0),
+                  World("H", ("D",), (1, 0), None, 0, 0, 0, 0, 0, 0, kind="trou_noir"),
+                  World("N", ("D",), (0, 1), None, 0, 0, 0, 0, 0, 0))
+        players = (Player("A", "explorateur", 0, 1, 3, 1),)
+        report = PublishedReport(Knowledge("synthese", "A", 0, 3, (
+            WorldIntel("D", 0, ("H", "N")), BlackHoleIntel("H", 0), WorldIntel("N")), ()))
+        ledger = seed_exploration_ledger(players, worlds, (), (report,))
+        self.assertEqual(ledger.explorers, (ExplorerLedgerEntry("A", ("D", "H", "N"), ("D",)),))
+        self.assertEqual(ledger.counts, (("D", 0), ("N", 0)))
+        self.assertEqual(ledger.starts, (StartPotential("D", "A", 0),))
 
     def test_seed_is_only_built_for_the_explorer_profile(self):
         # Hors de ce profil, aucun registre n'est amorcé et la classe reste refusée.

@@ -157,8 +157,9 @@ R02 § IV.3.2–3 pp. 16–17) sont ajoutés pour la validation des joueurs.
 `explorateur-decouvertes/1` avec `seed_exploration_ledger`. Chaque
 Explorateur mémorise comme localisés les mondes de son rapport du
 tour zéro (départ, voisins signalés, trous noirs voisins identifiés).
-Les mondes où il a déjà une présence recevable, en pratique son départ,
-sont mémorisés comme observés. Aucun point n’est compté, tous les
+Son départ, même sans flotte, et les mondes où il a déjà une présence
+recevable sont mémorisés comme observés : le départ ne rapportera
+jamais de points d’observation. Aucun point n’est compté, tous les
 compteurs E valent 0 et le PE de chaque départ vaut 0. Le titulaire
 initial de chaque départ est son propriétaire dans le dossier de création.
 
