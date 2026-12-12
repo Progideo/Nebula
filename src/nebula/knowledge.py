@@ -707,6 +707,15 @@ def validate(
         if known_active:
             available = min(available, w.active)
         ids = tuple(o.id for o in claims)
+        departures = sum(o.amount for o in claims if o.action is Action.EMIGRATE)
+        own_arrivals = sum(o.amount for o in orders if o.action is Action.EMIGRATE and o.target == ident)
+        # Profils population : la surpopulation peut tuer tout l'excédent avant le poids 5.
+        survivors = min(w.population, w.cap) if pop_extension else w.population
+        if departures and departures >= survivors + own_arrivals:
+            # Le moteur refuse un monde possédé vidé au poids 5 (`monde_vide_apres_emigration`) :
+            # le refuser dès le dépôt évite l'échec du tour gelé.
+            diagnostics.append(Diagnostic("erreur", "emigration_videant_le_monde_hors_tranche",
+                                          tuple(o.id for o in claims if o.action is Action.EMIGRATE)))
         if allocated + low > available:
             diagnostics.append(Diagnostic("erreur", "budget_connu_insuffisant", ids))
         elif local_mining_workforce_supported(profile) and w.mining_capacity and not known_active:
