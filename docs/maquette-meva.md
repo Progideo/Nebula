@@ -1,7 +1,8 @@
 # Nebula — Maquette de la mise en valeur (MEVA)
 
-**Maquette à valider.** La planche statique utilise une partie fictive.
-Aucun écran ni ordre MEVA n’est développé avant validation explicite.
+**Maquette validée le 12 décembre 2026**, avec un avertissement quand
+le nombre de VC dépasse les places restantes du rapport. La planche
+statique utilise une partie fictive.
 
 Sources : R02 § VI.6.2 pp. 33–35 (ordre `F_f E x VC P` ou `CM`,
 indicateur « visible par tous », cas particulier), § VIII.1 p. 47
@@ -41,12 +42,13 @@ indicateur « visible par tous », cas particulier), § VIII.1 p. 47
 | Classe autre qu’Explorateur | Indicateur visible, formulaire absent. |
 | Arbitre | Inchangé : ordres gelés et résultat dans le suivi existant. |
 
-## Points à valider
+## Choix validés
 
 - **Saisie des VC.** Le champ propose de 1 au total des VC publiés de
-  la flotte. Il ne plafonne pas aux places restantes, car un autre
-  Explorateur peut aussi en utiliser et D35 s’applique au dépassement.
-  L’alternative serait d’avertir au-delà des places.
+  la flotte, sans plafonner aux places restantes. Au-delà des places
+  du rapport, le formulaire et l’aperçu affichent un avertissement :
+  « Au-delà de N places, tous les VC engagés seront perdus (D35). »
+  Ce n’est pas un refus, car D35 autorise l’ordre.
 - **Indicateur public.** Il est affiché dans la fiche de tout monde
   vu en détail, pour toutes les classes.
 - **Effets.** La croissance (+2,5 % par VC et +5 au maximum de

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1260" height="1500" viewBox="0 0 1260 1500" fill="#edf5fb" role="img" aria-labelledby="titre description">
   <title id="titre">Nebula — Mettre en valeur un monde (MEVA)</title>
-  <desc id="description">Maquette à valider. Aster, Explorateur, ouvre la fiche du monde W1 depuis le rapport du tour 04. La fiche affiche l’indicateur public E = 3/8 et la flotte FA avec 4 VC. Le formulaire Mettre en valeur propose la flotte, le nombre de VC et l’effet, population ou capacité minière, avec un avertissement sur le partage des places. L’ordre ajouté apparaît dans Mes ordres du tour, au-dessus du bouton Envoyer mes ordres. Après publication, le rapport du tour 05 affiche E = 5/8 et le motif de score Mises en valeur.</desc>
+  <desc id="description">Maquette validée. Aster, Explorateur, ouvre la fiche du monde W1 depuis le rapport du tour 04. La fiche affiche l’indicateur public E = 3/8 et la flotte FA avec 4 VC. Le formulaire Mettre en valeur propose la flotte, le nombre de VC et l’effet, population ou capacité minière, avec un avertissement sur le partage des places. L’ordre ajouté apparaît dans Mes ordres du tour, au-dessus du bouton Envoyer mes ordres. Après publication, le rapport du tour 05 affiche E = 5/8 et le motif de score Mises en valeur.</desc>
   <style>
     text { font-family: Helvetica, Arial, sans-serif; }
     .large { font-size: 35px; font-weight: bold; }
@@ -30,7 +30,7 @@
   <text class="body muted" x="655" y="58">Diplomatie</text>
   <text class="tag" x="1208" y="58" text-anchor="end">JOUEUR · ASTER · EXPLORATEUR</text>
 
-  <text class="tag" x="30" y="121">12 / PARCOURS JOUEUR · MAQUETTE À VALIDER</text>
+  <text class="tag" x="30" y="121">12 / PARCOURS JOUEUR · MAQUETTE VALIDÉE</text>
   <text class="large" x="28" y="166">Mettre en valeur un monde</text>
   <text class="body muted" x="30" y="197">Ordres du tour 05 · Fiche du monde W1 issue du rapport du tour 04</text>
   <rect x="1007" y="145" width="225" height="30" rx="7" fill="#3b2c25"/>
@@ -83,7 +83,7 @@
     <text class="body muted" x="546" y="524">Si plusieurs Explorateurs dépassent ensemble les places restantes,</text>
     <text class="body muted" x="546" y="546">tous les VC engagés sont perdus. Les points et les effets sont</text>
     <text class="body muted" x="546" y="568">partagés dans la limite des places (règle D35).</text>
-    <text class="body muted" x="546" y="592">Résultat attendu sans concurrence : 2 VC perdus, 40 points, 2 effets.</text>
+    <text class="body muted" x="546" y="592">Sans concurrence : 2 VC perdus, 40 points, 2 effets. Au-delà de 5 VC, un avertissement s’affiche.</text>
     <rect class="btn" x="546" y="606" width="189" height="34" rx="7"/>
     <text class="btn-txt" x="560" y="628">Ajouter au brouillon</text>
   </g>
@@ -130,5 +130,5 @@
   <text class="body muted" x="28" y="1350">Pour les autres joueurs qui voient W1 au tour 05 : seul E = 5/8 change. Ni l’ordre ni les points d’Aster ne leur sont montrés.</text>
   <text class="body muted" x="28" y="1376">Une observation ancienne de W1 affiche « E = 3/8 au tour 04 » en lecture seule.</text>
   <text class="tag" x="28" y="1470">NEBULA</text>
-  <text class="tag muted" x="1232" y="1470" text-anchor="end">PARCOURS JOUEUR · DONNÉES FICTIVES · À VALIDER</text>
+  <text class="tag muted" x="1232" y="1470" text-anchor="end">PARCOURS JOUEUR · DONNÉES FICTIVES</text>
 </svg>
