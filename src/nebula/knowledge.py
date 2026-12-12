@@ -709,7 +709,9 @@ def validate(
         ids = tuple(o.id for o in claims)
         departures = sum(o.amount for o in claims if o.action is Action.EMIGRATE)
         own_arrivals = sum(o.amount for o in orders if o.action is Action.EMIGRATE and o.target == ident)
-        if departures and departures >= w.population + own_arrivals:
+        # Profils population : la surpopulation peut tuer tout l'excédent avant le poids 5.
+        survivors = min(w.population, w.cap) if pop_extension else w.population
+        if departures and departures >= survivors + own_arrivals:
             # Le moteur refuse un monde possédé vidé au poids 5 (`monde_vide_apres_emigration`) :
             # le refuser dès le dépôt évite l'échec du tour gelé.
             diagnostics.append(Diagnostic("erreur", "emigration_videant_le_monde_hors_tranche",

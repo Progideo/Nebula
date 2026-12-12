@@ -8,7 +8,7 @@ doit le refuser aussi, sinon un lot accepté ferait échouer le tour gelé.
 import unittest
 
 from nebula.coloniser import (
-    EXPLORER_DISCOVERY_PROFILE, Action, CombatPlayer, FrozenOrders, Order, Snapshot, UnsupportedScenario, World,
+    EXPLORER_DISCOVERY_PROFILE, POPULATION_PROFILE, Action, CombatPlayer, FrozenOrders, Order, Snapshot, UnsupportedScenario, World,
     resolve_turn,
 )
 from nebula.exploration import ExplorationLedger, ExplorerLedgerEntry, StartPotential
@@ -43,6 +43,16 @@ class EmptyingEmigrationTests(unittest.TestCase):
         self.assertFalse(refused.accepted)
         self.assertIn("emigration_videant_le_monde_hors_tranche", {d.code for d in refused.diagnostics})
         self.assertTrue(validate(VIEW, EXPLORER_DISCOVERY_PROFILE, (emigrate("e", 1),)).accepted)
+
+    def test_population_profiles_count_only_guaranteed_survivors(self):
+        # 12 habitants pour un maximum de 10 : la surpopulation peut tuer les 2 en trop avant le poids 5.
+        view = Knowledge("vide", "A", 3, 3, (
+            WorldIntel("A0", 3, ("W1",), details=WorldDetails("A", 12, 10, 20, 20, 0, 0, 0)), WorldIntel("W1"),
+        ), ())
+        refused = validate(view, POPULATION_PROFILE, (emigrate("e", 10),))
+        self.assertIn("emigration_videant_le_monde_hors_tranche", {d.code for d in refused.diagnostics})
+        self.assertNotIn("emigration_videant_le_monde_hors_tranche",
+                         {d.code for d in validate(view, POPULATION_PROFILE, (emigrate("e", 9),)).diagnostics})
 
 
 if __name__ == "__main__":
