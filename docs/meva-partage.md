@@ -31,8 +31,8 @@ E1 marque 53 points et E2 67. Les tirages peuvent donner
 La [recette](../tests/test_meva.py) vérifie ces deux issues,
 les bornes de tirage, D05 et le rejeu.
 
-La sursouscription d’un seul joueur ou avec zéro place n’est
-pas traitée. Restent également hors tranche les critères
+Le dépassement par un seul joueur ou sans place suit D35
+(section ci-dessous). Restent hors tranche les critères
 d’admissibilité des ordres, le calcul du nombre de places,
 l’application des effets à la croissance ou aux mines, le
 compteur d’observations, le profil jouable et les rapports.
@@ -54,4 +54,14 @@ chacune et portent E à 10. Au prochain poids 12, cela donne
 zéro place, sans écraser le compteur brut. La
 [recette](../tests/test_meva.py) exerce les deux calculs dans
 cet ordre, sans les raccorder à la résolution officielle,
-et sans changer les cas de sursouscription hors périmètre.
+le dépassement sans place suivant D35.
+
+## D35 — Dépassement seul ou sans place
+
+[D35](decisions.md) remplace le refus `sursouscription_meva_hors_perimetre`.
+Au-delà des places, seul ou à plusieurs, tous les VC engagés sont
+perdus et les points et effets sont limités aux places. À deux places,
+un Explorateur seul engageant 3 VC CM marque 40 points et produit
+2 effets CM. Sans place, les VC sont perdus sans point, effet ni
+tirage. La [recette](../tests/test_meva.py) couvre ces cas et la
+suite D31 où E dépasse 8.

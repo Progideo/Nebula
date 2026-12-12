@@ -450,6 +450,72 @@ deux Explorateurs offrant chacun un VC se disputent une place.
 Ils marquent chacun 10 points et un seul effet s’applique.
 Voir [le calcul et la recette](meva-partage.md#d31--quota-partagé-avant-les-observations).
 
+## NBL-D32 — PE partagé à parts égales (acceptée le 12 décembre 2026)
+
+Lorsque plusieurs Explorateurs marquent le potentiel d’exploration (PE)
+d’un même monde de départ au même tour, chacun reçoit
+`min(300, ⌊PE disponible / n⌋)` points, sans tirage. Le reste indivisible
+demeure au monde pour le tour suivant. Avec un PE antérieur de 300 et
+trois Explorateurs, 400 sont disponibles : chacun marque 133 points et
+le monde garde 1 PE.
+
+R02 § VI.6, p. 33, Remarque : « ils marquent chacun le même nombre de
+points ». D32 écarte pour ce barème le partage D05 que A8 prévoyait
+pour les fractions. D05 reste applicable aux autres scores partagés.
+Voir [le calcul](scores-partages.md#d32-et-d34--parts-égales-et-départ-transféré).
+
+## NBL-D33 — Tour zéro sans points de découverte (acceptée le 12 décembre 2026)
+
+Le rapport du tour zéro amorce la mémoire de l’Explorateur. Les mondes
+qu’il mentionne sont mémorisés comme localisés, et le départ et les
+mondes où se trouvent ses vaisseaux comme observés. Cette amorce ne
+rapporte aucun point et n’incrémente aucun compteur E. Le PE d’un
+monde de départ vaut 0 au tour zéro et reçoit son premier crédit de
+100 au tour 1. Un départ adverse jamais visité vaut donc 300 au tour 3.
+
+R02 § VI.6 et VI.6.1, pp. 32–33, définit la localisation et
+l’observation sans traiter le tour zéro, et dit que le PE « commence
+à 0 et augmente de 100 tous les tours ».
+
+## NBL-D34 — Le PE d’un départ transféré continue (acceptée le 12 décembre 2026)
+
+Un monde de départ garde son PE quel que soit son propriétaire courant.
+Seul son titulaire initial, celui de la création de la partie, ne peut
+pas en marquer les points. Si le départ de A, avec un PE de 200, est
+capturé par B, et si B et C ont un VC ou un VT en orbite au tour
+suivant, ils se partagent 300 points, soit 150 chacun.
+
+R02 § VI.6, p. 32, parle des points « par monde de départ observé
+(excepté le sien bien sûr) », sans lien avec le propriétaire courant.
+Voir [le calcul](scores-partages.md#d32-et-d34--parts-égales-et-départ-transféré).
+
+## NBL-D35 — MEVA au-delà des places restantes (acceptée le 12 décembre 2026)
+
+Lorsque les sacrifices de MEVA d’un monde dépassent les places restantes
+(D31), qu’ils viennent d’un seul ou de plusieurs Explorateurs, tous
+les VC engagés sont perdus. Les points (20 par place) et les effets
+sont limités aux places, et les effets sont tirés parmi les VC engagés.
+À E = 6, un Explorateur seul qui engage 3 VC CM les perd tous,
+marque 40 points et produit 2 effets CM. À E ≥ 8, tous les VC
+engagés sont perdus sans point ni effet.
+
+R02 § VI.6.2, pp. 34–35, ne traite que le dépassement par plusieurs
+Explorateurs. D35 prolonge ce cas particulier.
+Voir [le calcul](meva-partage.md#d35--dépassement-seul-ou-sans-place).
+
+## NBL-D36 — Toute mention du rapport vaut localisation (acceptée le 12 décembre 2026)
+
+Un monde est localisé la première fois qu’il apparaît sur le rapport
+de l’Explorateur, qu’il y soit décrit sur sa propre ligne ou seulement
+signalé par son numéro comme voisin ou comme sortie privée. Un
+Explorateur qui arrive sur un monde inconnu W ayant trois voisins
+jamais mentionnés marque 4 × 20 = 80 points de localisation.
+
+R02 § VI.6.1, p. 33 : un joueur localise un monde « quand il le voit
+pour la première fois sur son compte rendu ». Un trou noir, connu
+par son numéro, y est dit « localisable ». Les mentions sont celles
+de [`report_mentions`](explorateur-decouvertes.md#t09z-a--partager-les-mentions-du-rapport).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

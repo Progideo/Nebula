@@ -40,26 +40,32 @@ def merchant_points(context: SplitContext, industries: int, eligible_mp: Mapping
     return split_points(context, 7 * credited, eligible_mp, draw)
 
 
-def explorer_points(context: SplitContext, previous_pe: int, eligible: tuple[str, ...],
-                    draw: DrawSource) -> ExplorationAward:
-    """Ajoute 100 PE à un départ, paie les explorateurs éligibles puis solde."""
+def explorer_points(context: SplitContext, previous_pe: int, eligible: tuple[str, ...]) -> ExplorationAward:
+    """Ajoute 100 PE à un départ, paie à parts égales les explorateurs éligibles puis solde.
+
+    D32 : chacun reçoit min(300, ⌊PE disponible / n⌋), sans tirage. Le reste
+    indivisible demeure au monde pour le tour suivant.
+    """
+    if (type(context) is not SplitContext or type(context.turn) is not int or context.turn < 0
+            or not all(_valid_id(v) for v in (context.game, context.phase, context.reason, context.world))):
+        raise ValueError("contexte_pe_invalide")
     if type(previous_pe) is not int or previous_pe < 0:
         raise ValueError("pe_invalide")
     if (type(eligible) is not tuple or any(type(p) is not str or not p.strip() for p in eligible)
             or len(set(eligible)) != len(eligible)):
         raise ValueError("explorateurs_invalides")
     available = previous_pe + 100
-    total = min(available, 300 * len(eligible))
-    result = split_points(context, total, dict.fromkeys(eligible, 1), draw)
-    return ExplorationAward(result, available - total)
+    share = min(300, available // len(eligible)) if eligible else 0
+    points = tuple((player, share) for player in sorted(eligible))
+    return ExplorationAward(ScoreSplit(points, ()), available - share * len(eligible))
 
 
 def settle_starting_world_potential(
     game: str, turn: int, starts: Mapping[str, StartingWorldPotential], explorers: frozenset[str],
-    *, worlds: Iterable[World], fleets: Iterable[Fleet], draw: DrawSource,
+    *, worlds: Iterable[World], fleets: Iterable[Fleet],
 ) -> tuple[tuple[str, ExplorationAward], ...]:
-    """Bilan privé du PE des départs encore détenus par leur titulaire initial."""
-    if not _valid_id(game) or type(turn) is not int or turn < 1 or not callable(draw):
+    """Bilan privé du PE des départs, quel que soit leur propriétaire courant (D34)."""
+    if not _valid_id(game) or type(turn) is not int or turn < 1:
         raise ValueError("contexte_pe_invalide")
     if (not isinstance(starts, Mapping) or
             any(not _valid_id(ident) or type(start) is not StartingWorldPotential
@@ -74,8 +80,6 @@ def settle_starting_world_potential(
             continue
         if world.kind != "ordinaire" or world.id in checked:
             raise ValueError("monde_depart_pe_invalide")
-        if world.owner != starts[world.id].initial_owner:
-            raise ValueError("proprietaire_depart_pe_hors_perimetre")
         checked.add(world.id)
     if checked != starts.keys():
         raise ValueError("monde_depart_pe_absent")
@@ -89,7 +93,7 @@ def settle_starting_world_potential(
     return tuple(
         (ident, explorer_points(
             SplitContext(game, turn, "mise_au_point", "potentiel_exploration", ident),
-            starts[ident].previous_pe, tuple(sorted(eligible[ident])), draw,
+            starts[ident].previous_pe, tuple(sorted(eligible[ident])),
         ))
         for ident in sorted(starts)
     )

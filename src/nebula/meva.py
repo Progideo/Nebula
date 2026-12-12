@@ -38,7 +38,7 @@ def settle_meva(
     game: str, turn: int, world: str, available: int,
     sacrifices: tuple[MevaSacrifice, ...], draw: DrawSource,
 ) -> MevaAward:
-    """R02 § VI.6.2 et D05, sans valider d'ordre ni modifier l'état du monde."""
+    """R02 § VI.6.2, D05 et D35, sans valider d'ordre ni modifier l'état du monde."""
     if not _valid_id(game) or not _valid_id(world) or type(turn) is not int or turn < 1 or not callable(draw):
         raise ValueError("contexte_meva_invalide")
     if type(available) is not int or not 0 <= available <= 8:
@@ -61,8 +61,8 @@ def settle_meva(
 
     spent = sum(contributions.values())
     applied = min(spent, available)
-    if spent > available and (not available or len(contributions) < 2):
-        raise ValueError("sursouscription_meva_hors_perimetre")
+    # D35 : au-delà des places, seul ou à plusieurs, tous les VC engagés
+    # sont perdus. Sans place, aucun point ni effet.
     scores = split_points(SplitContext(game, turn, "12", "points-meva", world), 20 * applied, contributions, draw)
 
     trace = list(scores.draws)
