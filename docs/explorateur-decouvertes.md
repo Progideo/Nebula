@@ -88,3 +88,25 @@ La [recette](../tests/test_exploration_turn.py) vérifie 40 points
 d’observation pour deux Explorateurs présents au même monde à
 compteur zéro, sans attribuer les présences d’un tiers et sans
 effet de l’ordre des entrées.
+
+## T09z-a — Partager les mentions du rapport
+
+R02 § VI.6.1 p. 33 rattache la localisation à ce que le joueur voit
+sur son compte rendu. `report_mentions` donne, pour un joueur et un
+résultat, les mondes décrits sur leur propre ligne, les trous noirs
+identifiés par sondage ou traversée et les mondes seulement signalés
+(voisins et sorties privées). `project_report` construit le rapport
+à partir de cette même fonction, sans changer aucun rapport existant.
+Le moteur pourra donc calculer les points avant la projection sans
+dupliquer la règle de visibilité.
+
+La nature d’un voisin trou noir indiquée à l’Explorateur (T09s) reste
+un signalement. La fonction ne lit ni la connaissance précédente ni la
+classe, et un monde caché modifié ne change pas les mentions.
+
+Le choix des mentions qui rapportent 20 points n’est pas tranché :
+un voisin signalé par son seul numéro vaut-il une localisation ? Ce
+lot ne compte aucun point et fonctionne sous les deux lectures. La
+[recette](../tests/test_report_mentions.py) vérifie, sur huit
+scénarios réels, que les entrées du rapport sont exactement les
+souvenirs précédents plus ces mentions.

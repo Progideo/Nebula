@@ -13,7 +13,7 @@ from ._research_turn import dep_investment_limit, potential_dep
 from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
-    ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, PROBE_EVENTS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
+    ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder,
     action_supported, ali_intelligence_supported, armed_neutrals_supported, black_hole_traversal_supported,
@@ -30,6 +30,7 @@ from .coloniser import (
 )
 from .population import MAX_ARRIVAL_EXCESS
 from .published_names import PublishedNames
+from .report_mentions import report_scope
 from .treasure_inventory import OrdinaryTreasure, TreasureLocation
 from .treasure_scores import SpecialTreasure, museum_points
 from .world_phase import valid_world_name
@@ -979,29 +980,15 @@ def project_report(result: Resolution, prior: Knowledge, *,
     if (prior.game != result.game or prior.turn != result.turn - 1 or viewer is None):
         raise ValueError("connaissance_non_rattachee_au_joueur_et_au_tour")
     player = viewer.id
-    prior_fleets = result.phase("5").fleets
-    teleported = {o.passage.fleet for o in result.outcomes if isinstance(o, BlackHoleOutcome)}
-    empty_landings = {f.id for f in result.final.fleets if f.id in teleported and not (f.vc or f.vt)}
-    own = tuple(f for f in result.final.fleets if f.owner == player)
-    at_end = {f.world for f in own if f.id not in empty_landings}
-    visible = at_end | {f.world for f in prior_fleets if f.owner == player}
-    visible.update(w.id for w in result.final.worlds if w.owner == player)
-    visible.update(e.target for e in result.events if e.kind == "emigration" and e.player == player)
-    visible.update(e.target for e in result.events if e.kind == "saut_trajet" and e.player == player)
-    outcomes = tuple(o for o in result.outcomes if o.player == player)
-    passages = tuple(o.passage for o in outcomes if isinstance(o, BlackHoleOutcome))
-    identified_holes = {e.target for e in result.events if e.kind in PROBE_EVENTS and e.player == player}
-    identified_holes.update(p.entrance for p in passages)
-    visible.update(identified_holes)
+    scope = report_scope(result, player)
+    mentions, visible = scope.mentions, scope.visible
+    own, at_end, empty_landings = scope.own, scope.at_end, scope.empty_landings
+    outcomes = scope.outcomes
 
     has_radar_levels = radar_supported(result.profile)
     intel = {w.id: w for w in prior.worlds}  # souvenirs datés précédemment publiés
-    for passage in passages:
-        # Sans présence éligible après le passage, le point de sortie privé
-        # est seulement signalé. Une enveloppe vide n'étend pas l'observation.
-        intel.setdefault(passage.exit, WorldIntel(passage.exit))
     for w in result.final.worlds:
-        if w.id not in visible:
+        if w.id not in mentions.described and w.id not in mentions.identified_holes:
             continue
         remembered = intel.get(w.id)
         if has_radar_levels:
@@ -1009,8 +996,7 @@ def project_report(result: Resolution, prior: Knowledge, *,
         else:
             coordinates = w.coordinates if w.owner == player else None
         if w.kind == "trou_noir":
-            if w.id in identified_holes:
-                intel[w.id] = BlackHoleIntel(w.id, result.turn, coordinates=coordinates)
+            intel[w.id] = BlackHoleIntel(w.id, result.turn, coordinates=coordinates)
             continue
         details = (w.owner, w.population, w.cap, w.industries, w.mp, w.mining_capacity, w.vp, w.vi)
         industrial = industry_supported(result.profile) and w.owner == player
@@ -1031,8 +1017,10 @@ def project_report(result: Resolution, prior: Knowledge, *,
                 intel[w.id] = PlunderedWorldIntel(*common, **record)
         else:
             intel[w.id] = NamedWorldIntel(*common, name=w.name) if isinstance(w, NamedWorld) else WorldIntel(*common)
-        for neighbour in w.links:
-            intel.setdefault(neighbour, WorldIntel(neighbour))
+    # Voisins et sorties privées sans présence éligible restent signalés.
+    # Une enveloppe vide n'étend pas l'observation.
+    for neighbour in sorted(mentions.signalled):
+        intel.setdefault(neighbour, WorldIntel(neighbour))
 
     identify_explorer_black_holes(intel, result.final.worlds, role=viewer.role, turn=result.turn)
     if has_radar_levels:

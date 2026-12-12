@@ -1,0 +1,79 @@
+"""Mondes mentionnés par le rapport d'un joueur, sans projeter leur contenu.
+
+R02 § VI.6.1 p. 33 rattache la localisation à ce que le joueur voit sur
+son compte rendu. Le moteur et la projection doivent donc partager la
+même liste. Ce module ne décide pas quelles mentions rapportent des points.
+"""
+
+from dataclasses import dataclass
+
+from .coloniser import PROBE_EVENTS, BlackHoleOutcome, Fleet, Resolution
+
+
+@dataclass(frozen=True)
+class ReportMentions:
+    """Mondes nouveaux ou rafraîchis par le rapport de ce tour.
+
+    `described` : mondes ordinaires décrits sur leur propre ligne.
+    `identified_holes` : trous noirs identifiés par sondage ou traversée.
+    `signalled` : voisins et sorties seulement signalés, hors des deux autres.
+    La nature d'un voisin trou noir indiquée à l'explorateur reste un signalement.
+    """
+    described: frozenset[str]
+    identified_holes: frozenset[str]
+    signalled: frozenset[str]
+
+    @property
+    def all(self) -> frozenset[str]:
+        return self.described | self.identified_holes | self.signalled
+
+
+@dataclass(frozen=True)
+class ReportScope:
+    """Périmètre interne de projection. Ne jamais le servir à un joueur."""
+    mentions: ReportMentions
+    visible: frozenset[str]
+    at_end: frozenset[str]
+    empty_landings: frozenset[str]
+    own: tuple[Fleet, ...]
+    outcomes: tuple[object, ...]
+
+
+def report_scope(result: Resolution, player: str) -> ReportScope:
+    prior_fleets = result.phase("5").fleets
+    teleported = {o.passage.fleet for o in result.outcomes if isinstance(o, BlackHoleOutcome)}
+    empty_landings = {f.id for f in result.final.fleets if f.id in teleported and not (f.vc or f.vt)}
+    own = tuple(f for f in result.final.fleets if f.owner == player)
+    at_end = {f.world for f in own if f.id not in empty_landings}
+    visible = at_end | {f.world for f in prior_fleets if f.owner == player}
+    visible.update(w.id for w in result.final.worlds if w.owner == player)
+    visible.update(e.target for e in result.events if e.kind == "emigration" and e.player == player)
+    visible.update(e.target for e in result.events if e.kind == "saut_trajet" and e.player == player)
+    outcomes = tuple(o for o in result.outcomes if o.player == player)
+    passages = tuple(o.passage for o in outcomes if isinstance(o, BlackHoleOutcome))
+    probed_or_crossed = {e.target for e in result.events if e.kind in PROBE_EVENTS and e.player == player}
+    probed_or_crossed.update(p.entrance for p in passages)
+    visible.update(probed_or_crossed)
+
+    described, holes, neighbours = set(), set(), set()
+    for w in result.final.worlds:
+        if w.id not in visible:
+            continue
+        if w.kind == "trou_noir":
+            if w.id in probed_or_crossed:
+                holes.add(w.id)
+            continue
+        described.add(w.id)
+        neighbours.update(w.links)
+    # Une sortie privée sans présence éligible est seulement signalée.
+    neighbours.update(p.exit for p in passages)
+    mentions = ReportMentions(
+        frozenset(described), frozenset(holes), frozenset(neighbours - described - holes),
+    )
+    return ReportScope(mentions, frozenset(visible), frozenset(at_end), frozenset(empty_landings),
+                       own, outcomes)
+
+
+def report_mentions(result: Resolution, player: str) -> ReportMentions:
+    """Liste partagée par le moteur et `project_report` pour un joueur."""
+    return report_scope(result, player).mentions
