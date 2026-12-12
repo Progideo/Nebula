@@ -8,7 +8,7 @@ from ._player_map import connections, render_map, world_status
 from .coloniser import Action, Order
 from .drafts import treasure_entry_anchor
 from .knowledge import (
-    ActiveIndustryMineDetails, DetailedFleet, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnPosturedFleet,
+    ActiveIndustryMineDetails, ConvertedWorldDetails, DetailedFleet, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnPosturedFleet,
     ActiveMevaMineDetails, PlunderedWorldIntel, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
 )
 from .publication import PublishedReport, PublishedTreasureReport
@@ -143,6 +143,8 @@ _MOTIVES = {
     "pillages": "Pillages",
     "flottes_possedees": "Flottes possédées",
     "mondes_possedes": "Mondes possédés",
+    "mondes_convertis": "Mondes convertis",
+    "convertis": "Convertis",
     "localisations": "Mondes localisés",
     "observations": "Mondes observés",
     "potentiel_exploration": "Potentiel d’exploration des mondes de départ",
@@ -235,6 +237,9 @@ def _world_details(
             ("Population", str(details.population)), ("Plafond de population", str(details.cap)),
             ("Industries", str(details.industries)),
         ]
+        if isinstance(details, ConvertedWorldDetails):
+            # R02 § III.1.5 p. 8 : [P=86(167)/12C:"Miria"].
+            facts.insert(-2, ("Convertis", f"{details.converts} · Foi de {details.faith}"))
         if (isinstance(details, (ActiveIndustryMineDetails, ActiveMevaMineDetails))
                 and details.owner == view.player
                 and world.seen_turn == view.turn):

@@ -278,6 +278,7 @@ EXPLORER_DISCOVERY_PROFILE = Profile(slice="explorateur-decouvertes/1")
 EXPLORER_MEVA_PROFILE = Profile(slice="explorateur-meva/1")
 EXPLORER_MEVA_MINES_PROFILE = Profile(slice="explorateur-meva-mines/1")
 MISSIONARY_POSSESSION_PROFILE = Profile(slice="missionnaire-possession/1")
+MISSIONARY_CONVERTS_PROFILE = Profile(slice="missionnaire-convertis/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -546,7 +547,8 @@ def logistics_supported(profile: Profile) -> bool:
 
 
 def route_supported(profile: Profile) -> bool:
-    return (profile in (ROUTE_PROFILE, COMPLETION_PROFILE, MISSIONARY_POSSESSION_PROFILE)
+    return (profile in (ROUTE_PROFILE, COMPLETION_PROFILE)
+            or missionary_possession_supported(profile)
             or explorer_discovery_supported(profile) or logistics_supported(profile))
 
 
@@ -555,8 +557,19 @@ def missionary_possession_supported(profile: Profile) -> bool:
 
     Conversion, Jihad, martyrs et pénalités de combat restent hors tranche.
     Le profil reprend les trajets ordinaires, où toutes les flottes sont en paix.
+    Le lot M2 (`missionnaire-convertis/1`) le prolonge sans autre mécanique.
     """
-    return profile == MISSIONARY_POSSESSION_PROFILE
+    return profile == MISSIONARY_POSSESSION_PROFILE or missionary_converts_supported(profile)
+
+
+def missionary_converts_supported(profile: Profile) -> bool:
+    """Lot M2 : convertis dans l'état, capture par conversion complète et points.
+
+    R02 § III.1.5, § VI.4 et § VI.4.2, NBL-D46 et NBL-D47. Pas de conversion
+    automatique (M3), ni d'ordres E x C / E x N (M4). Ce profil ne rejoint
+    aucun autre maillon que celui de M1.
+    """
+    return profile == MISSIONARY_CONVERTS_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -818,6 +831,19 @@ class Fleet:
 
 
 @dataclass(frozen=True)
+class Converts:
+    """Convertis d'une seule Foi sur un monde (R02 § III.1.5 et § VI.4.2).
+
+    `faith` est l'identifiant du Missionnaire ; les autres populations du
+    monde sont des non-convertis. Profil `missionnaire-convertis/1` seulement.
+    """
+
+    world: str
+    faith: str
+    count: int
+
+
+@dataclass(frozen=True)
 class Snapshot:
     game: str
     turn: int
@@ -834,6 +860,7 @@ class Snapshot:
     mp_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
     treasures: Optional[tuple[EngineTreasure, ...]] = None
     exploration: Optional[Union[MevaMinesLedger, MevaLedger, ExplorationLedger]] = None
+    converts: Optional[tuple[Converts, ...]] = None  # Triés par monde, profil M2 seulement.
 
 
 @dataclass(frozen=True)
@@ -953,6 +980,7 @@ class Resolution:
     mp_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
     treasures: Optional[tuple[EngineTreasure, ...]] = None
     exploration: Optional[Union[MevaMinesLedger, MevaLedger, ExplorationLedger]] = None
+    converts: Optional[tuple[Converts, ...]] = None  # État final du profil M2.
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -1100,6 +1128,35 @@ def _valid_grant_pairs(supported, players, grants) -> bool:
         type(pair) is tuple and len(pair) == 2 and all(_label(p) and p in players for p in pair)
         and pair[0] != pair[1] for pair in grants
     ) and grants == tuple(sorted(set(grants))))
+
+
+def check_converts(converts, players, worlds) -> dict[str, tuple[str, int]]:
+    """Invariants des convertis du profil M2 ; rend {monde: (Foi, convertis)}.
+
+    R02 § VI.4.2 p. 30 : une seule Foi reste sur un monde, et un monde
+    entièrement converti passe au Missionnaire de cette Foi. Un instantané qui
+    montre un tel monde à un autre propriétaire est donc incohérent.
+    """
+    if type(converts) is not tuple or any(type(entry) is not Converts for entry in converts):
+        raise InvalidTurn("convertis_invalides")
+    idents = [entry.world for entry in converts]
+    if any(type(ident) is not str for ident in idents) or idents != sorted(set(idents)):
+        # Trié par monde, une seule entrée (donc une seule Foi) par monde.
+        raise InvalidTurn("convertis_non_tries_ou_plusieurs_fois")
+    index = {}
+    for entry in converts:
+        world = worlds.get(entry.world)
+        if world is None or world.kind != "ordinaire":
+            raise InvalidTurn("convertis_monde_invalide")
+        faith = players.get(entry.faith) if type(entry.faith) is str else None
+        if faith is None or faith.role != "missionnaire":
+            raise InvalidTurn("convertis_foi_invalide")
+        if type(entry.count) is not int or not 0 < entry.count <= world.population:
+            raise InvalidTurn("convertis_nombre_invalide")
+        if entry.count == world.population and world.owner != entry.faith:
+            raise InvalidTurn("monde_entierement_converti_non_capture")
+        index[entry.world] = (entry.faith, entry.count)
+    return index
 
 
 def _check_snapshot(state):
@@ -1250,6 +1307,10 @@ def _check_snapshot(state):
             raise InvalidTurn("avance_miniere_meva_invalide")
     elif state.exploration is not None:
         raise UnsupportedScenario("registre_exploration_hors_tranche")
+    if missionary_converts_supported(state.profile):
+        check_converts(state.converts, players, worlds)
+    elif state.converts is not None:
+        raise UnsupportedScenario("convertis_hors_tranche")
     for item in state.treasures or ():
         if item.location is TreasureLocation.WORLD:
             holder = worlds.get(item.holder)
@@ -1966,6 +2027,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     """Résout uniquement le profil pilote. Aucun résultat partiel en cas de refus."""
     players, worlds, fleets = _check_snapshot(state)
     orders = _ordered_batch(state, batch, players)
+    # Lot M2 : {monde: (Foi, convertis)}. Les autres populations sont non converties.
+    converts = (check_converts(state.converts, players, worlds)
+                if missionary_converts_supported(state.profile) else None)
     unloads = _plan_treasure_unloads(state, orders) if treasure_unload_supported(state.profile) else ()
     treasures = state.treasures
     phases, events, outcomes, draws = [], [], [], []
@@ -2264,6 +2328,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             incoming[o.target][o.player] += o.amount
             events.append(Event("5", "emigration", o.subject, o.player, o.target, o.amount))
         outcome(o)
+    if converts:
+        for subject, cost in sorted(expenses.items()):
+            # NBL-D46 : l'ordre raccordé est « E x N » et n'emmène que des
+            # non-convertis. E x C / E x P attendent le lot M4. Déjà refusé au dépôt.
+            if subject in converts and cost > worlds[subject].population - converts[subject][1]:
+                raise UnsupportedScenario("emigration_de_convertis_hors_tranche")
     for subject, cost in expenses.items():
         w = worlds[subject]
         worlds[subject] = replace(w, population=w.population - cost, mp=w.mp - cost)
@@ -2523,6 +2593,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         ))
     elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)
+    if converts:
+        # R02 § VI.4.2 p. 30 et § VIII.1 p. 47 : à l'étape de capture, un monde
+        # entièrement converti passe au Missionnaire de cette Foi, avec ses
+        # protections. Il compte comme capturé (pas de croissance, § III.1.5).
+        for ident, (faith, count) in sorted(converts.items()):
+            w = worlds[ident]
+            if count == w.population and w.owner != faith:
+                if type(w) is not World:
+                    raise UnsupportedScenario("capture_par_conversion_hors_tranche")
+                worlds[ident] = replace(w, owner=faith)
+                captured.add(ident)
+                events.append(Event("capture", "capture_conversion", ident, faith, w.owner))
     frame("capture")
     guard_blockade()
     plundered, plunder_points = frozenset(), Counter()
@@ -2620,6 +2702,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     key = (state.game, state.turn, "mise_au_point", "croissance", w.id, 0)
                     whole += draw(key, 10) < remainder
             population = min(w.cap, population + whole)
+        if converts and w.id in converts:
+            faith, count = converts[w.id]
+            if count > population:
+                raise UnsupportedScenario("convertis_au_dela_de_la_population")
+            if count == w.population:
+                # R02 § III.1.5 p. 8 : la croissance d'un monde entièrement
+                # converti donne des convertis ; ailleurs, des non-convertis.
+                converts[w.id] = (faith, population)
         # D09 : à la prise, le compteur vaut déjà 1, sans extraction ni palier.
         # D08 : pour une possession continue, les naissances précèdent l'extraction.
         workforce = population if mine_conventions else w.population
@@ -2723,16 +2813,27 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             motives = (("flottes_possedees", 5 * sum(f.owner == p.id for f in fleets.values())),)
         elif p.role == "missionnaire":
             # R02 § VI.4 p. 29 et NBL-D45 : mondes possédés après la capture,
-            # dans l'état final de la mise au point. Sans convertis dans ce
-            # profil, les motifs de conversion ne s'appliquent pas.
+            # dans l'état final de la mise au point. Sans convertis dans le
+            # profil M1, les motifs de conversion ne s'appliquent pas.
             motives = (("mondes_possedes", 5 * len(owned)),)
+            if converts is not None:
+                # NBL-D47 : 20 points par monde possédé entièrement converti à sa
+                # Foi, et 1 point pour 10 convertis de sa Foi dans toute la
+                # galaxie, quel que soit le propriétaire, arrondi au total.
+                faithful = {ident: count for ident, (faith, count) in converts.items() if faith == p.id}
+                motives += (
+                    ("mondes_convertis", 20 * sum(faithful.get(w.id) == w.population for w in owned)),
+                    ("convertis", sum(faithful.values()) // 10),
+                )
         if plunder_points[p.id]:
             motives += (("pillages", plunder_points[p.id]),)
         motives += treasure_points.get(p.id, ()) + collection_points.get(p.id, ())
         scores.append(Score(p.id, p.score + sum(points for _, points in motives), motives))
     result = Resolution(state.game, state.turn, state.revision, state.profile,
                         tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
-                        tuple(draws), tuple(scores), plunder_grants, mp_loading_grants, treasures)
+                        tuple(draws), tuple(scores), plunder_grants, mp_loading_grants, treasures,
+                        converts=None if converts is None else tuple(
+                            Converts(ident, faith, count) for ident, (faith, count) in sorted(converts.items())))
     if not explorer_discovery_supported(state.profile):
         return result
     # Après la projection des mentions, sur le même résultat que les rapports.

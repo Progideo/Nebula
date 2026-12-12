@@ -8,11 +8,11 @@ from typing import Optional, Union, get_args, get_origin, get_type_hints
 
 from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
-    Action, CombatPlayer, CombatResearchPlayer, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
+    Action, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
-    ali_intelligence_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
+    ali_intelligence_supported, check_converts, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
@@ -23,7 +23,8 @@ from .knowledge import (
 )
 from .knowledge import (
     ActiveIndustryMineDetails, BlackHoleIntel, IndustryMineDetails, IndustryWorldDetails, KnownMilitaryTechnology,
-    ActiveMevaMineDetails, MevaWorldDetails, MiningWorldDetails, OwnTreasure, treasure_order_available,
+    ActiveMevaMineDetails, ConvertedWorldDetails, MevaWorldDetails, MiningWorldDetails, OwnTreasure,
+    treasure_order_available,
     NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
 from .publication import GamePublication, PublishedReport, PublishedTreasureReport, _ResolvedTurn, treasure_report_matches
@@ -122,7 +123,7 @@ _RECORDS = frozenset((
     Knowledge, ExplorationLedger, MevaLedger, MevaMinesLedger, ExplorerLedgerEntry, StartPotential,
     WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
     WorldDetails, MiningWorldDetails, IndustryWorldDetails, MevaWorldDetails,
-    IndustryMineDetails, ActiveIndustryMineDetails, ActiveMevaMineDetails,
+    IndustryMineDetails, ActiveIndustryMineDetails, ActiveMevaMineDetails, ConvertedWorldDetails, Converts,
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnScore,
 ))
 _ENUMS = frozenset((Action, Mode, Role, TreasureLocation, SpecialTreasure))
@@ -154,7 +155,7 @@ def _encode_extra(value):
         if cls is _Freeze and value.name_binding is None:
             record.pop("name_binding")
         if cls in (Snapshot, Resolution):
-            for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration"):
+            for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts"):
                 if record[name] is None:
                     record.pop(name)
         return record
@@ -202,7 +203,7 @@ def _decode(expected, value):
             else:
                 _require(value["name_binding"] is not None)
         if expected in (Snapshot, Resolution) and type(value) is dict:
-            for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration"):
+            for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
                 else:
@@ -425,6 +426,13 @@ def _restore_turn(app, plans, record):
              and _valid_result_mp_loads(initial.profile, batch.engine_batch.orders, result)
              and _valid_result_treasures(initial, batch.engine_batch.orders, result))
     _require((result.exploration is None) == (initial.exploration is None))
+    _require((result.converts is None) == (initial.converts is None))
+    if result.converts is not None:
+        try:
+            check_converts(result.converts, {p.id: p for p in result.players},
+                           {w.id: w for w in result.final.worlds})
+        except ValueError as exc:
+            raise ValueError("point_de_reprise_incoherent") from exc
     if result.exploration is not None:
         try:
             check_ledger(result.exploration,

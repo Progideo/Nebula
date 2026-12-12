@@ -148,6 +148,8 @@ _DIAGNOSTICS = {
     "meva_capacite_miniere_hors_tranche": "La mise en valeur de la capacité minière n’est pas encore disponible.",
     "meva_reservee_a_l_explorateur": "Seul l’Explorateur peut mettre un monde en valeur.",
     "tir_du_missionnaire_hors_tranche": "Le Missionnaire ne peut pas donner d’ordre de tir dans cette partie.",
+    "emigration_de_convertis_hors_tranche": "Cette émigration dépasse les non-convertis du monde d’après le "
+                                            "rapport : l’émigration de convertis n’est pas encore disponible.",
     "vc_meva_au_dela_des_vc_connus": "La flotte engage plus de VC qu’elle n’en a d’après le rapport et les "
                                      "constructions prévues. Un transfert peut encore compléter.",
 }

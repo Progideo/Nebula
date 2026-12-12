@@ -12,10 +12,10 @@ from .coloniser import (
     Action, COMBAT_ACTIONS, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
-    explorer_discovery_supported, explorer_meva_supported, missionary_possession_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
+    explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_possession_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
-from .knowledge import Diagnostic, Knowledge, Review, treasure_order_available, validate
+from .knowledge import Diagnostic, Knowledge, Review, converts_report_matches, treasure_order_available, validate
 from .publication import (
     GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport, PublishedTreasureReport,
     treasure_report_matches,
@@ -173,6 +173,8 @@ def _close(
         initial_fields.pop("treasures")
     if initial.exploration is None:
         initial_fields.pop("exploration")
+    if initial.converts is None:
+        initial_fields.pop("converts")  # Empreinte historique des instantanés sans convertis.
     identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
@@ -296,6 +298,18 @@ class GameTurns:
                 prior = self._publication._resolved.get(initial.turn - 1)
                 if prior is None or initial.exploration != prior.result.exploration:
                     raise TurnFlowError("registre_exploration_different_du_resultat")
+            if (initial.converts is None) == missionary_converts_supported(initial.profile):
+                raise TurnFlowError("convertis_absents_ou_hors_tranche")
+            if previous is not None and initial.converts is not None:
+                # Lot M2 : les convertis suivent exactement le résultat officiel.
+                prior = self._publication._resolved.get(initial.turn - 1)
+                if prior is None or initial.converts != prior.result.converts:
+                    raise TurnFlowError("convertis_differents_du_resultat")
+            if initial.converts is not None and any(
+                    not converts_report_matches(report.knowledge, initial.converts)
+                    for report in self._publication._published[last.turn].values()):
+                # NBL-D46 : le dépôt lit les convertis publiés ; ils doivent être ceux du tour.
+                raise TurnFlowError("convertis_publies_differents_de_l_instantane")
             if static_treasures_supported(initial.profile):
                 try:
                     _, worlds, fleets = _check_snapshot(initial)

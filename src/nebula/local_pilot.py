@@ -7,7 +7,7 @@ from typing import Callable, Optional, Union
 
 from .coloniser import (
     Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, explorer_discovery_supported,
-    explorer_meva_mines_supported, explorer_meva_supported,
+    explorer_meva_mines_supported, explorer_meva_supported, missionary_converts_supported,
     mp_loading_rights_supported,
     plunder_declarations_supported, published_names_supported, terminal_turn_supported,
     treasure_empty_fleet_capture_supported,
@@ -52,6 +52,8 @@ def provision_pilot(
                                              meva=explorer_meva_supported(profile),
                                              mines=explorer_meva_mines_supported(profile))
                      if explorer_discovery_supported(profile) else None),
+        # Lot M2 : aucun converti au départ ; la conversion arrive avec M3.
+        converts=() if missionary_converts_supported(profile) else None,
     )
     _check_snapshot(initial)
     reports = start.reports
@@ -106,7 +108,7 @@ def next_snapshot(game: DurableGame, previous: int, revision: str) -> Snapshot:
     return replace(original, turn=number, revision=revision, players=players,
                    worlds=outcome.final.worlds, fleets=outcome.final.fleets, plunder_grants=outcome.plunder_grants,
                    mp_loading_grants=outcome.mp_loading_grants, treasures=outcome.treasures,
-                   exploration=outcome.exploration)
+                   exploration=outcome.exploration, converts=outcome.converts)
 
 
 def open_next(game: DurableGame, previous: int, deadline: datetime, revision: str) -> Snapshot:
