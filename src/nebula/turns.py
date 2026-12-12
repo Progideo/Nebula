@@ -12,7 +12,7 @@ from .coloniser import (
     Action, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
-    order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
+    explorer_discovery_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
 from .knowledge import Diagnostic, Knowledge, Review, treasure_order_available, validate
@@ -169,6 +169,8 @@ def _close(
         initial_fields.pop("mp_loading_grants")
     if initial.treasures is None:
         initial_fields.pop("treasures")
+    if initial.exploration is None:
+        initial_fields.pop("exploration")
     identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
@@ -285,6 +287,13 @@ class GameTurns:
                 prior = self._publication._resolved.get(initial.turn - 1)
                 if prior is None or initial.mp_loading_grants != prior.result.mp_loading_grants:
                     raise TurnFlowError("declarations_chargeurs_mp_differentes_du_resultat")
+            if (initial.exploration is None) == explorer_discovery_supported(initial.profile):
+                raise TurnFlowError("registre_exploration_absent_ou_hors_tranche")
+            if previous is not None and initial.exploration is not None:
+                # T09z : le registre privé suit exactement le résultat officiel.
+                prior = self._publication._resolved.get(initial.turn - 1)
+                if prior is None or initial.exploration != prior.result.exploration:
+                    raise TurnFlowError("registre_exploration_different_du_resultat")
             if static_treasures_supported(initial.profile):
                 try:
                     _, worlds, fleets = _check_snapshot(initial)

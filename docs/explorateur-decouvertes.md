@@ -110,3 +110,44 @@ lot ne compte aucun point et fonctionne sous les deux lectures. La
 [recette](../tests/test_report_mentions.py) vérifie, sur huit
 scénarios réels, que les entrées du rapport sont exactement les
 souvenirs précédents plus ces mentions.
+
+## T09z — Profil `explorateur-decouvertes/1`
+
+Ce profil optatif admet l’Explorateur avec les trajets ordinaires.
+Sources : R02 § VI.6 et VI.6.1 pp. 32–33, § VIII.1 p. 47,
+[D30, D32 à D34 et D36](decisions.md). L’instantané porte un registre
+privé `ExplorationLedger` :
+
+- la mémoire de chaque Explorateur ;
+- le compteur brut E de chaque monde ordinaire ;
+- le PE et le titulaire initial de chaque départ.
+
+À la mise au point, le moteur calcule les mentions de chaque
+Explorateur avec `report_mentions`, celles que son rapport publiera.
+Il compte ensuite trois motifs de son score privé : 20 points par
+nouvelle localisation (D36), les premières observations selon D30
+et le PE des départs adverses (D32, D34). Le résultat porte le
+registre suivant. Un tour de ce profil ne s’ouvre pas sans registre,
+et le tour suivant doit reprendre celui du résultat à l’identique,
+sinon l’ouverture est refusée. Le point de reprise SQLite le
+conserve.
+
+Exemple de la [recette](../tests/test_explorer_discovery_turn.py).
+A part de son départ et arrive sur W1, inconnu, qui a pour voisins
+W2 et le trou noir H. A marque 40 points de localisation (W2 et H)
+et 40 points d’observation. C arrive sur le départ de B, qu’il avait
+déjà localisé. Il marque 40 points d’observation et 300 des
+400 PE. Le départ garde 100 PE. Ni le registre, ni les compteurs,
+ni le PE n’apparaissent dans un rapport. Le rapport privé n’ajoute
+que les trois motifs de score de l’Explorateur.
+
+Restent hors de ce profil :
+
+- la MEVA, faute d’ordre et de maquette ;
+- l’amorce du tour zéro (D33), car le lanceur ne crée pas encore le registre ;
+- l’indicateur public E = x/8 ;
+- la perte d’un point par population détruite ;
+- les combinaisons avec les autres profils.
+
+Les niveaux maximaux d’ATT et de DEF de l’Explorateur (9 et 9,
+R02 § IV.3.2–3 pp. 16–17) sont ajoutés pour la validation des joueurs.

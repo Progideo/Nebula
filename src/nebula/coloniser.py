@@ -24,6 +24,7 @@ from .industry_blockade import BlockadeOutsideSlice
 from .mining import settle_ordinary_mine
 from .ordinary_capture import CaptureOutsideSlice, WorldCaptureReason
 from .population import MAX_ARRIVAL_EXCESS, opening_losses, plan_capacity
+from .exploration import ExplorationLedger, check_ledger
 from .published_names import NamesFreeze
 from .research import ResearchOutsideSlice, Technology
 from .treasure_inventory import (
@@ -271,6 +272,7 @@ MERCHANT_RELOAD_PROFILE = Profile(slice="marchand-livraisons-reprises/1")
 TREASURE_BLACK_HOLE_PROFILE = Profile(slice="tresors-traversee-trou-noir/1")
 MP_CONTENTION_PROFILE = Profile(slice="chargements-mp-concurrents/1")
 MP_LOAD_REPORT_PROFILE = Profile(slice="rapport-chargements-mp/1")
+EXPLORER_DISCOVERY_PROFILE = Profile(slice="explorateur-decouvertes/1")
 
 
 def mp_load_report_supported(profile: Profile) -> bool:
@@ -528,7 +530,13 @@ def logistics_supported(profile: Profile) -> bool:
 
 
 def route_supported(profile: Profile) -> bool:
-    return profile in (ROUTE_PROFILE, COMPLETION_PROFILE) or logistics_supported(profile)
+    return (profile in (ROUTE_PROFILE, COMPLETION_PROFILE, EXPLORER_DISCOVERY_PROFILE)
+            or logistics_supported(profile))
+
+
+def explorer_discovery_supported(profile: Profile) -> bool:
+    """T09z : localisations, observations et PE de l'Explorateur, sans MEVA."""
+    return profile == EXPLORER_DISCOVERY_PROFILE
 
 
 def terminal_turn_supported(profile: Profile) -> bool:
@@ -784,6 +792,7 @@ class Snapshot:
     plunder_grants: Optional[tuple[tuple[str, str], ...]] = None
     mp_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
     treasures: Optional[tuple[EngineTreasure, ...]] = None
+    exploration: Optional[ExplorationLedger] = None
 
 
 @dataclass(frozen=True)
@@ -902,6 +911,7 @@ class Resolution:
     plunder_grants: Optional[tuple[tuple[str, str], ...]] = None
     mp_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
     treasures: Optional[tuple[EngineTreasure, ...]] = None
+    exploration: Optional[ExplorationLedger] = None
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -1075,7 +1085,8 @@ def _check_snapshot(state):
     for player in players.values():
         if (player.role not in INDUSTRY_ROLES
                 and not (merchant_trade_supported(state.profile) and player.role == "marchand")
-                and not (piracy_supported(state.profile) and player.role == "pirate")):
+                and not (piracy_supported(state.profile) and player.role == "pirate")
+                and not (explorer_discovery_supported(state.profile) and player.role == "explorateur")):
             raise UnsupportedScenario("classe_hors_tranche")
         if player.rad not in allowed_radar or (not ali_intelligence_supported(state.profile) and player.ali not in (0, 1)):
             raise UnsupportedScenario("niveau_rad_ou_ali_hors_tranche")
@@ -1177,6 +1188,16 @@ def _check_snapshot(state):
             raise InvalidTurn("cargaison_hors_capacite")
     if not valid_inventory(state.treasures, enabled=static_treasures_supported(state.profile)):
         raise InvalidTurn("inventaire_de_tresors_invalide")
+    if explorer_discovery_supported(state.profile):
+        try:
+            check_ledger(state.exploration,
+                         explorers={p.id for p in players.values() if p.role == "explorateur"},
+                         ordinary_worlds={w.id for w in worlds.values() if w.kind == "ordinaire"},
+                         players=players.keys(), worlds=worlds.keys())
+        except ValueError as error:
+            raise InvalidTurn(str(error)) from error
+    elif state.exploration is not None:
+        raise UnsupportedScenario("registre_exploration_hors_tranche")
     for item in state.treasures or ():
         if item.location is TreasureLocation.WORLD:
             holder = worlds.get(item.holder)
@@ -2506,6 +2527,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             motives += (("pillages", plunder_points[p.id]),)
         motives += treasure_points.get(p.id, ()) + collection_points.get(p.id, ())
         scores.append(Score(p.id, p.score + sum(points for _, points in motives), motives))
-    return Resolution(state.game, state.turn, state.revision, state.profile,
-                      tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
-                      tuple(draws), tuple(scores), plunder_grants, mp_loading_grants, treasures)
+    result = Resolution(state.game, state.turn, state.revision, state.profile,
+                        tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
+                        tuple(draws), tuple(scores), plunder_grants, mp_loading_grants, treasures)
+    if not explorer_discovery_supported(state.profile):
+        return result
+    # Après la projection des mentions, sur le même résultat que les rapports.
+    from ._exploration_turn import settle_explorers
+    explorer_motives, ledger = settle_explorers(result, state.exploration)
+    scores = tuple(
+        replace(score, total=score.total + sum(points for _, points in explorer_motives[score.player]),
+                motives=score.motives + explorer_motives[score.player])
+        if score.player in explorer_motives else score
+        for score in result.scores
+    )
+    return replace(result, scores=scores, exploration=ledger)

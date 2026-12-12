@@ -163,3 +163,62 @@ def settle_exploration_from_final_state(
         player: ExplorationFacts(entry.memory, entry.mentioned, present[player])
         for player, entry in inputs.items()
     })
+
+
+@dataclass(frozen=True)
+class ExplorerLedgerEntry:
+    """Mémoire privée d'un Explorateur, listes triées pour le stockage."""
+    player: str
+    localized: tuple[str, ...]
+    observed: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class StartPotential:
+    """PE d'un monde de départ et son titulaire de création (D33, D34)."""
+    world: str
+    initial_owner: str
+    pe: int
+
+
+@dataclass(frozen=True)
+class ExplorationLedger:
+    """État privé d'exploration porté par l'instantané, jamais projeté tel quel.
+
+    `counts` donne le compteur brut E (D31) de chaque monde ordinaire.
+    """
+    explorers: tuple[ExplorerLedgerEntry, ...]
+    counts: tuple[tuple[str, int], ...]
+    starts: tuple[StartPotential, ...]
+
+
+def _sorted_ids(values) -> bool:
+    return (type(values) is tuple and all(type(v) is str and v.strip() for v in values)
+            and list(values) == sorted(set(values)))
+
+
+def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None) -> None:
+    """Refuse un registre incomplet, désordonné ou incohérent avec l'instantané."""
+    if type(ledger) is not ExplorationLedger:
+        raise ValueError("registre_exploration_invalide")
+    entries, counts, starts = ledger.explorers, ledger.counts, ledger.starts
+    if (type(entries) is not tuple or any(type(e) is not ExplorerLedgerEntry for e in entries)
+            or [e.player for e in entries] != sorted(explorers)
+            or any(not _sorted_ids(e.localized) or not _sorted_ids(e.observed)
+                   or not set(e.observed) <= set(e.localized)
+                   or not set(e.observed) <= set(ordinary_worlds)
+                   or worlds is not None and not set(e.localized) <= set(worlds) for e in entries)):
+        raise ValueError("memoire_exploration_invalide")
+    if (type(counts) is not tuple or any(type(item) is not tuple or len(item) != 2 for item in counts)
+            or [ident for ident, _ in counts] != sorted(ordinary_worlds)
+            or any(type(value) is not int or value < 0 for _, value in counts)):
+        raise ValueError("compteurs_exploration_invalides")
+    if (type(starts) is not tuple or any(type(s) is not StartPotential for s in starts)
+            or [s.world for s in starts] != sorted({s.world for s in starts})
+            or any(s.world not in ordinary_worlds or s.initial_owner not in players
+                   or type(s.pe) is not int or s.pe < 0 for s in starts)):
+        raise ValueError("departs_exploration_invalides")
+
+
+def ledger_memory(entry: ExplorerLedgerEntry) -> ExplorationMemory:
+    return ExplorationMemory(frozenset(entry.localized), frozenset(entry.observed))

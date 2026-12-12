@@ -27,6 +27,7 @@ from .knowledge import (
     NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
 from .publication import GamePublication, PublishedReport, PublishedTreasureReport, _ResolvedTurn, treasure_report_matches
+from .exploration import ExplorationLedger, ExplorerLedgerEntry, StartPotential, check_ledger
 from .published_names import NamesFreeze, PublishedNames
 from .turns import AcceptedSubmission, Authorization, BatchRef, GameTurns, Mode, Receipt, Role
 from .turns import _close, _label, _utc
@@ -118,7 +119,7 @@ _RECORDS = frozenset((
     Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, MpLoadOutcome, Event, Draw, Score,
     PublishedReport, PublishedTreasureReport, OwnTreasure,
     PublishedNames, NamesFreeze, KnownMilitaryTechnology, OrdinaryTreasure, SpecialTreasurePiece,
-    Knowledge,
+    Knowledge, ExplorationLedger, ExplorerLedgerEntry, StartPotential,
     WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
     WorldDetails, MiningWorldDetails, IndustryWorldDetails,
     IndustryMineDetails, ActiveIndustryMineDetails,
@@ -153,7 +154,7 @@ def _encode_extra(value):
         if cls is _Freeze and value.name_binding is None:
             record.pop("name_binding")
         if cls in (Snapshot, Resolution):
-            for name in ("plunder_grants", "mp_loading_grants", "treasures"):
+            for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration"):
                 if record[name] is None:
                     record.pop(name)
         return record
@@ -201,7 +202,7 @@ def _decode(expected, value):
             else:
                 _require(value["name_binding"] is not None)
         if expected in (Snapshot, Resolution) and type(value) is dict:
-            for key in ("plunder_grants", "mp_loading_grants", "treasures"):
+            for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
                 else:
@@ -423,6 +424,18 @@ def _restore_turn(app, plans, record):
              and valid_mp_loading_grants(result.profile, app._players, result.mp_loading_grants)
              and _valid_result_mp_loads(initial.profile, batch.engine_batch.orders, result)
              and _valid_result_treasures(initial, batch.engine_batch.orders, result))
+    _require((result.exploration is None) == (initial.exploration is None))
+    if result.exploration is not None:
+        try:
+            check_ledger(result.exploration,
+                         explorers={p.id for p in result.players if p.role == "explorateur"},
+                         ordinary_worlds={w.id for w in result.final.worlds if w.kind == "ordinaire"},
+                         players=app._players, worlds={w.id for w in result.final.worlds})
+        except ValueError as exc:
+            raise ValueError("point_de_reprise_incoherent") from exc
+        # Les départs et leurs titulaires sont figés depuis la création.
+        _require(tuple((s.world, s.initial_owner) for s in result.exploration.starts)
+                 == tuple((s.world, s.initial_owner) for s in initial.exploration.starts))
     _require(len({draw.key for draw in result.draws}) == len(result.draws))
     for draw in result.draws:
         _require(draw.version == DRAW_VERSION)
