@@ -1,7 +1,7 @@
 """Saisie sur connaissance publiée et projection individuelle après arbitrage."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields as dataclass_fields, replace
 from typing import Optional, Union
 
 from ._black_hole_turn import BlackHolePassage
@@ -16,7 +16,7 @@ from .coloniser import (
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder,
-    action_supported, ali_intelligence_supported, missionary_converts_supported, armed_neutrals_supported, black_hole_traversal_supported,
+    action_supported, ali_intelligence_supported, missionary_conversion_supported, missionary_converts_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, local_mining_workforce_supported, order_shape,
@@ -97,9 +97,13 @@ class ConvertedWorldDetails(WorldDetails):
     faith: str
 
     def __post_init__(self):
-        if (type(self.converts) is not int or not 0 < self.converts <= self.population
-                or type(self.faith) is not str or not self.faith.strip()):
-            raise ValueError("convertis_publies_invalides")
+        _check_published_converts(self)
+
+
+def _check_published_converts(details):
+    if (type(details.converts) is not int or not 0 < details.converts <= details.population
+            or type(details.faith) is not str or not details.faith.strip()):
+        raise ValueError("convertis_publies_invalides")
 
 
 @dataclass(frozen=True)
@@ -112,6 +116,48 @@ class IndustryWorldDetails(WorldDetails):
 @dataclass(frozen=True)
 class IndustryMineDetails(MiningWorldDetails):
     own_role: str
+
+
+@dataclass(frozen=True)
+class ConvertedMiningWorldDetails(MiningWorldDetails):
+    """Lot M3 : convertis publiés avec la population d'une mine observée."""
+
+    converts: int
+    faith: str
+
+    def __post_init__(self):
+        _check_published_converts(self)
+
+
+@dataclass(frozen=True)
+class ConvertedIndustryWorldDetails(IndustryWorldDetails):
+    """Lot M3 : convertis publiés au propriétaire, avec sa classe."""
+
+    converts: int
+    faith: str
+
+    def __post_init__(self):
+        _check_published_converts(self)
+
+
+@dataclass(frozen=True)
+class ConvertedIndustryMineDetails(IndustryMineDetails):
+    """Lot M3 : convertis publiés au propriétaire d'une mine, avec sa classe."""
+
+    converts: int
+    faith: str
+
+    def __post_init__(self):
+        _check_published_converts(self)
+
+
+# Détails qui publient des convertis, et variante convertie de chaque détail de base.
+CONVERTED_DETAILS = (ConvertedWorldDetails, ConvertedMiningWorldDetails, ConvertedIndustryWorldDetails,
+                     ConvertedIndustryMineDetails)
+_CONVERTED_VARIANTS = {
+    WorldDetails: ConvertedWorldDetails, MiningWorldDetails: ConvertedMiningWorldDetails,
+    IndustryWorldDetails: ConvertedIndustryWorldDetails, IndustryMineDetails: ConvertedIndustryMineDetails,
+}
 
 
 @dataclass(frozen=True)
@@ -133,7 +179,8 @@ class WorldIntel:
     coordinates: Optional[tuple[int, int]] = None
     details: Optional[Union[
         WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails, ActiveIndustryMineDetails,
-        MevaWorldDetails, ActiveMevaMineDetails, ConvertedWorldDetails,
+        MevaWorldDetails, ActiveMevaMineDetails, ConvertedWorldDetails, ConvertedMiningWorldDetails,
+        ConvertedIndustryWorldDetails, ConvertedIndustryMineDetails,
     ]] = None
 
 
@@ -733,8 +780,10 @@ def validate(
             # NBL-D46 : l'ordre raccordé « E x N » n'emmène que des non-convertis
             # connus. Émigrer des convertis attend E x C / E x P (lot M4). Sans
             # surpopulation dans ce profil, la population publiée est celle du poids 5.
-            known_converts = w.converts if isinstance(w, ConvertedWorldDetails) else 0
-            if departures > w.population - known_converts:
+            known_converts = w.converts if isinstance(w, CONVERTED_DETAILS) else 0
+            # Lot M3 : la surpopulation d'ouverture peut ne tuer que des non-convertis.
+            excess = max(0, w.population - w.cap) if pop_extension and known_converts else 0
+            if departures > w.population - known_converts - excess:
                 diagnostics.append(Diagnostic("erreur", "emigration_de_convertis_hors_tranche",
                                               tuple(o.id for o in claims if o.action is Action.EMIGRATE)))
         if departures and departures >= survivors + own_arrivals:
@@ -1111,9 +1160,13 @@ def project_report(result: Resolution, prior: Knowledge, *,
             else:
                 observed = MevaWorldDetails(*details, meva_counts[w.id])
         if converts is not None and w.id in converts:
-            if type(observed) is not WorldDetails:
+            # M2 : seuls les détails de base existent. M3 : mondes industriels et mines.
+            variant = (_CONVERTED_VARIANTS.get(type(observed)) if missionary_conversion_supported(result.profile)
+                       else ConvertedWorldDetails if type(observed) is WorldDetails else None)
+            if variant is None:
                 raise ValueError("convertis_publies_hors_tranche")
-            observed = ConvertedWorldDetails(*details, converts[w.id].count, converts[w.id].faith)
+            observed = variant(**{f.name: getattr(observed, f.name) for f in dataclass_fields(observed)},
+                               converts=converts[w.id].count, faith=converts[w.id].faith)
         common = w.id, result.turn, tuple(sorted(w.links)), coordinates, observed
         if isinstance(w, PlunderedWorld):
             record = dict(plunder_count=w.plunder_count, plunder_countdown=w.plunder_countdown)
@@ -1206,7 +1259,7 @@ def converts_report_matches(view, converts) -> bool:
         details = world.details
         if world.seen_turn != view.turn or details is None:
             continue
-        published = ((details.faith, details.converts) if isinstance(details, ConvertedWorldDetails) else None)
+        published = ((details.faith, details.converts) if isinstance(details, CONVERTED_DETAILS) else None)
         if published != expected.get(world.id):
             return False
     return True

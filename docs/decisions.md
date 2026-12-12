@@ -682,6 +682,62 @@ Recommandation retenue selon la consigne du propriétaire du projet du
 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m2--profil-missionnaire-convertis1).
 
+## NBL-D48 — La capture par conversion prime sur la capture ordinaire (acceptée le 12 décembre 2026)
+
+À l’étape « Capture » (R02 § VIII.1, p. 47), un monde entièrement converti
+après l’étape « Conversion » appartient au Missionnaire de cette Foi, avec ses
+protections, quelles que soient les flottes en guerre présentes. La capture
+ordinaire (§ VII.4) ne le prend ni ne le neutralise, qu’il vienne d’être
+converti ou qu’il le soit déjà. Les enveloppes vides de ce monde suivent la
+règle ordinaire, le monde étant compté au Missionnaire, dont les protections
+deviennent des vaisseaux en guerre. Un monde partiellement converti reste
+soumis à la capture ordinaire et garde ses convertis.
+
+E0, monde non protégé de l’Empereur E, compte 10 habitants. Miria y a
+40 VC en guerre (10 conversions) et l’Empereur P 3 VC en guerre. La capture
+ordinaire seule rendrait E0 neutre (deux camps en guerre) ; avec D48, E0 passe
+à Miria. M0, monde de Miria entièrement converti, accueille seul P en
+guerre : la capture ordinaire le donnerait à P ; avec D48, il reste à Miria.
+Si M0 n’avait que 9 convertis sur 10, P le prendrait avec ses 9 convertis.
+
+R02 § VII.4, pp. 44–45, dit qu’un monde entièrement converti est
+« automatiquement capturé » et qu’il « ne peut plus être capturé à moins de
+déconvertir une partie de la population ou de robotiser le monde » ; § VI.4.2,
+p. 30, le capture « avec ses protections » et § VII.3.4, p. 43, le fait même
+chez un allié. Aucun passage ne règle l’ordre entre les deux captures au sein
+de l’étape ; la lecture retenue est la seule qui respecte ces trois phrases.
+Recommandation retenue selon la consigne du propriétaire du projet du
+12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
+
+## NBL-D49 — Ce que les convertis et la perte d’un monde font voir (acceptée le 12 décembre 2026)
+
+Dans le rapport d’un tour, un Missionnaire voit, comme s’il y avait une
+flotte, l’état final des mondes où se trouvent ses convertis en fin de tour et
+de ceux où il en a perdu ce tour (Foi perdante d’un conflit, mortalité de
+surpopulation) : description du monde, convertis publiés, flottes en orbite et
+captures. Cette vue ne crée aucune rencontre ni droit de messagerie. L’ancien
+propriétaire d’un monde pris par conversion le voit aussi à la fin du tour,
+même sans flotte sur place. Les autres règles de visibilité ne changent pas,
+y compris pour une perte par capture ordinaire.
+
+Maxtor possède M_15, où Miria a 12 convertis sans y avoir de flotte : Miria
+reçoit la description de M_15 et ses flottes en orbite. Jason perd ses
+40 convertis de N dans un conflit de Foi gagné par Miria : il reçoit l’état
+final de N. Si M_15 devient entièrement converti, Maxtor voit M_15 passé à
+Miria et la capture figure dans son rapport. Sans D49, Miria marquerait des
+points pour des convertis qu’elle ne voit pas (motif `convertis` de D47) et
+Maxtor perdrait un monde sans en être informé.
+
+R02 § VI.4.3, p. 31, dit que les convertis « se font un plaisir d’informer le
+missionnaire de tout ce qui s’y passe ». § IV.4, pp. 18–19, ne traite que des
+statistiques d’espionnage, qui restent hors tranche. § VIII, p. 46, décrit le
+compte rendu comme « la description de tous les mondes et flottes que vous
+possédez ou que vous avez croisé ce tour-ci ». L’étendue exacte de
+l’information est une convention du projet. Recommandation retenue selon la
+consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

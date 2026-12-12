@@ -13,13 +13,14 @@ Source : [règlement R02 du 14 septembre 2002](https://nebula.ludimail.net/regle
 | ATT et DEF au plus 10, coût 10 UP par niveau | § IV.3.2–3 pp. 16–17 | **M1** pour les maxima ; le coût suit la table de recherche existante |
 | Composition N / C de la population, notation `[P=86(167)/12C:"Miria"]` | § III.1.5 pp. 7–8 | **M2** (`missionnaire-convertis/1`) : convertis d’une seule Foi par monde, publiés avec la population |
 | Croissance en non-convertis, sauf monde entièrement converti | § III.1.5 p. 8 | **M2** |
-| Surpopulation au prorata N / C | § IV.6 p. 21 | Avec un profil de population (le profil M2 n’a pas de surpopulation) |
+| Surpopulation au prorata N / C | § IV.6 p. 21 | **M3** (`missionnaire-conversion/1`), surpopulation d’ouverture |
 | 20 points supplémentaires par monde entièrement converti | § VI.4 p. 29 | **M2** |
 | 1 point par tour pour 10 convertis possédés | § VI.4 p. 29 | **M2**, au total de la galaxie ([NBL-D47](decisions.md#nbl-d47--1-point-pour-10-convertis-au-total-de-la-galaxie-acceptée-le-12-décembre-2026)) |
-| Conversion automatique : 0,25 par converti et par VC en guerre, arrondi aléatoire, flottes en paix et VT exclues | § VI.4.2 p. 30 ; § VII.3.4 p. 43 ; § VIII.1 p. 47 (après les combats, avant la capture) | M3, en raccordant la primitive T07 |
-| Capture d’un monde entièrement converti, avec ses protections | § VI.4.2 p. 30 ; § VII.4 p. 44 | **M2** à l’étape de capture ; M3 pour les mondes convertis par conversion automatique |
-| Conflit de foi entre missionnaires, A3 | § VI.4.2 pp. 30–31 | M3 (primitive T07 déjà vérifiée) |
-| Exception du pillage qui rend un monde entièrement converti | § VI.4.2 p. 30 ; § VI.2.1 pp. 27–28 | M3, avec le pillage |
+| Conversion automatique : 0,25 par converti et par VC en guerre, arrondi aléatoire, flottes en paix et VT exclues | § VI.4.2 p. 30 ; § VII.3.4 p. 43 ; § VIII.1 p. 47 (après les combats, avant la capture) | **M3**, primitive T07 raccordée |
+| Capture d’un monde entièrement converti, avec ses protections | § VI.4.2 p. 30 ; § VII.4 p. 44 | **M2** à l’étape de capture ; **M3** avec la capture ordinaire ([NBL-D48](decisions.md#nbl-d48--la-capture-par-conversion-prime-sur-la-capture-ordinaire-acceptée-le-12-décembre-2026)) |
+| Conflit de foi entre missionnaires, A3 | § VI.4.2 pp. 30–31 | **M3** (primitive T07 raccordée) |
+| Exception du pillage qui rend un monde entièrement converti | § VI.4.2 p. 30 ; § VI.2.1 pp. 27–28 | Avec le pillage (absent de la base de M3) |
+| Information du Missionnaire par ses convertis ; information de l’ancien propriétaire | § VI.4.3 p. 31 | **M3** ([NBL-D49](decisions.md#nbl-d49--ce-que-les-convertis-et-la-perte-dun-monde-font-voir-acceptée-le-12-décembre-2026)) |
 | Émigration, chargement et déchargement de convertis (`E x C`, `C x C`, `D x C`) | § IV.2 pp. 14–15 ; § V.3 pp. 23–24 | M4 ; dès M2, l’émigration raccordée (« E x N ») n’emmène que des non-convertis ([NBL-D46](decisions.md#nbl-d46--lémigration-raccordée-nemmène-que-des-non-convertis-acceptée-le-12-décembre-2026)) |
 | Déconversion par PC (`F_f D x PC`), 1 chance sur 2 par PC, points du marchand | § VI.4.3 p. 31 ; § VI.7 p. 35 ; § VIII.1 p. 46 (poids 9) | M5 |
 | −1 point par vaisseau, population ou industrie détruit en combat, sauf Jihad | § VI.4 p. 29 | M6 |
@@ -125,8 +126,8 @@ converti qui n’appartient pas au Missionnaire de cette Foi.
   `next_snapshot` transporte les convertis du résultat ; l’ouverture d’un
   tour refuse des convertis différents du résultat précédent.
 
-Restent hors tranche : la conversion automatique et le conflit de Foi
-(M3), les ordres `E x C`, `E x N`, `C x C`, `D x C` (M4), la déconversion
+Restent hors tranche dans ce profil : la conversion automatique et le conflit de Foi
+(livrés par M3 dans un profil distinct), les ordres `E x C`, `E x N`, `C x C`, `D x C` (M4), la déconversion
 (M5), les martyrs, les pénalités de combat et le Jihad (M6, M7), la
 surpopulation au prorata, l’espionnage par les convertis et les tirs
 sélectifs des VP. Aucun converti ne peut apparaître en partie amorcée par
@@ -137,3 +138,85 @@ des instantanés amorcés.
 PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_convertis.py -v
 ```
 
+
+## M3 — Profil `missionnaire-conversion/1`
+
+Ce profil optatif réunit M1 et M2 sur la base de `capture-ordinaire/1`, la
+plus petite qui admet des flottes en guerre (§ VII.3.4 p. 43) : ordres de
+posture, capture ordinaire, tirs de flotte et chaînes de tirs, recherche,
+industries, logistique MP, mines, plafond et surpopulation. Il ajoute aux
+maillons de cette base les seuls maillons du Missionnaire ; les profils
+existants ne changent pas. Classes admises : celles de la base et le
+Missionnaire, avec ses maxima ATT/DEF 10 et ses points (D45 à D47).
+
+- **Conversion** (§ VI.4.2 pp. 30–31 ; § VIII.1 p. 47), après les combats et
+  les déplacements du poids 14 et avant la capture : sur chaque monde peuplé,
+  chaque Missionnaire a pour unités ses convertis présents plus les VC de ses
+  flottes en guerre présentes (ni VT, ni VI, ni flotte en paix, ni VC d’une
+  autre classe), même sur le monde d’un autre joueur. Ses nouveaux convertis
+  potentiels valent un quart des unités, avec un arrondi aléatoire
+  (`round_converts`, tirage de borne 4 seulement en cas de fraction, clé
+  `(partie, tour, "conversion", "arrondi_conversion", "monde:Foi", 0)`).
+  Une Foi seule obtient au plus la population du monde ; aucun tirage
+  n’est fait si son résultat est déjà certain. Plusieurs Foi en lice : conflit
+  `resolve_faith` (A3) sur les potentiels, sans tenir compte de la population,
+  clé `(partie, tour, "conversion", "conflit_de_foi", monde, 0)`, distribution
+  dans l’ordre des identifiants de Foi ; le gagnant garde au plus la population,
+  les convertis des autres Foi redeviennent des non-convertis. Événements
+  `conversion`, `conflit_de_foi`, `convertis_perdus`.
+- **Capture** ([NBL-D48](decisions.md#nbl-d48--la-capture-par-conversion-prime-sur-la-capture-ordinaire-acceptée-le-12-décembre-2026)) :
+  un monde entièrement converti passe à sa Foi avec ses protections
+  (`capture_conversion`), même disputé, et ne peut être pris par la capture
+  ordinaire ; un monde partiellement converti reste soumis à la capture
+  ordinaire et garde ses convertis. La prise par conversion d’une mine est
+  refusée (`capture_par_conversion_hors_tranche`), comme la capture ordinaire
+  d’une mine dans la base ; une conversion partielle d’une mine est résolue.
+- **Population** : la surpopulation d’ouverture tire la catégorie de chaque
+  excédentaire au prorata N / C (`opening_losses`, clé
+  `surpopulation_categorie`), avant sa chance sur deux de mourir (clé
+  historique `surpopulation`, inchangée sans convertis) ; événement
+  `mortalite_convertis`. Un monde vidé perd propriétaire et convertis. Le
+  dépôt de « E x N » tient compte du pire cas (tous les excédentaires
+  non convertis meurent) pour garder la parité avec la garde de D46 à la
+  résolution. Constructions, industries, recherche et logistique ne
+  changent pas l’effectif ; la croissance suit M2. Aucun ordre de la base
+  ne tue de population : pas de tir sur les populations ni sur les
+  protections, pas de bombe, de robots ni de pillage.
+- **Visibilité** ([NBL-D49](decisions.md#nbl-d49--ce-que-les-convertis-et-la-perte-dun-monde-font-voir-acceptée-le-12-décembre-2026)) :
+  le Missionnaire voit les mondes où sont ses convertis en fin de tour et ceux
+  où il en a perdu ; l’ancien propriétaire voit le monde qu’il perd par
+  conversion. Le motif `convertis` (D47) ne porte donc que sur des mondes que
+  le Missionnaire voit. Les convertis sont publiés sur tous les détails de la
+  base : `ConvertedWorldDetails`, `ConvertedIndustryWorldDetails` (monde du
+  lecteur), `ConvertedMiningWorldDetails` et `ConvertedIndustryMineDetails`.
+- **Pilote** : `provision_pilot` amorce le profil avec `converts=()` ; une
+  flotte mise en guerre sur le monde de départ y fait apparaître des convertis.
+
+Restent hors tranche, sans résultat partiel :
+
+- tout tir direct ou conditionnel d’un Missionnaire
+  (`tir_du_missionnaire_hors_tranche`), au dépôt comme à la résolution ;
+- le Jihad, les martyrs et les pénalités de destruction (M6, M7) : la base
+  n’a aucun tir sur les populations, donc aucun martyr possible ; le tir d’un
+  autre joueur sur une flotte du Missionnaire ne coûte que des vaisseaux ;
+- la déconversion (M5), « E x C », « E x P », « C x C », « D x C » (M4),
+  émigrer des convertis restant refusé au dépôt et à la résolution (D46) ;
+- le pillage, les cadeaux de monde, les alliances et les tirs sélectifs des
+  VP, absents de la base ; l’espionnage des convertis ;
+- comme dans la base, un VC en guerre sur un monde industriel d’un autre
+  joueur est refusé (`blocage_production_hors_tranche`) : la conversion par
+  flotte ne porte que sur les mondes du Missionnaire, les mondes neutres et
+  les mondes ennemis sans industrie, alors que les convertis déjà présents
+  convertissent partout ;
+- la prise par conversion d’une mine (compteur D09 non raccordé dans la base).
+
+La [recette](../tests/test_missionnaire_conversion.py) couvre l’arrondi et
+son tirage borné, les exemples R02 du conflit (60/40 → 70 %, 10/5/3 →
+78/22/0 %), les exclusions (paix, VT, VI, autres classes), la capture avec
+protections, D48, la surpopulation au prorata, les refus avec parité dépôt
+et résolution, D49 et l’absence de fuite vers les tiers, le rejeu et l’ordre
+de saisie, le point de reprise et un pilote durable sur deux tours.
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_conversion.py -v
+```

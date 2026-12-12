@@ -30,3 +30,6 @@ PYTHONPATH=src python3 -m unittest discover -s tests -p test_conversion.py -v
 Les garde-fous de composition des populations, le Jihad, le calcul des
 unités admissibles en jeu, la conversion et la capture dans l'ordre des
 phases, la déconversion et le score restent à raccorder.
+
+Le lot M3 raccorde la conversion et le conflit de Foi au moteur de tour dans
+le profil [`missionnaire-conversion/1`](missionnaire.md#m3--profil-missionnaire-conversion1).
