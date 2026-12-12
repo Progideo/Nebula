@@ -179,8 +179,8 @@ class MevaChoiceTests(unittest.TestCase):
         self.assertNotIn(WARNING.format(2), body.split('id="saisie"')[0])
         body = self.page(view(7), orders, preview=True)
         listing, _, rest = body.partition('id="saisie"')
-        self.assertIn(WARNING.format(1), listing)
-        self.assertIn(WARNING.format(1), rest.partition('id="apercu"')[2])
+        self.assertIn(WARNING.format(1).replace("places", "place"), listing)
+        self.assertIn(WARNING.format(1).replace("places", "place"), rest.partition('id="apercu"')[2])
         self.assertIn("Aucune place n’est réservée.", rest.partition('id="apercu"')[2])
 
 

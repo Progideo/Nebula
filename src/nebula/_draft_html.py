@@ -214,7 +214,7 @@ _MEVA_EFFECTS = {"P": "population", "CM": "capacité minière"}
 
 def meva_warning(places: int) -> str:
     """Maquette MEVA validée : avertissement, pas refus (D35 autorise l'ordre)."""
-    return f"Au-delà de {places} places, tous les VC engagés seront perdus (D35)."
+    return f"Au-delà de {places} place{'s' if places > 1 else ''}, tous les VC engagés seront perdus (D35)."
 
 
 def _meva_overflows(view: Knowledge, orders: tuple[Order, ...]) -> dict[str, int]:
