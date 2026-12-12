@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="1500" viewBox="0 0 1260 1500" fill="#edf5fb" role="img" aria-labelledby="titre description">
+  <title id="titre">Nebula — Mettre en valeur un monde (MEVA)</title>
+  <desc id="description">Maquette validée. Aster, Explorateur, ouvre la fiche du monde W1 depuis le rapport du tour 04. La fiche affiche l’indicateur public E = 3/8 et la flotte FA avec 4 VC. Le formulaire Mettre en valeur propose la flotte, le nombre de VC et l’effet, population ou capacité minière, avec un avertissement sur le partage des places. L’ordre ajouté apparaît dans Mes ordres du tour, au-dessus du bouton Envoyer mes ordres. Après publication, le rapport du tour 05 affiche E = 5/8 et le motif de score Mises en valeur.</desc>
+  <style>
+    text { font-family: Helvetica, Arial, sans-serif; }
+    .large { font-size: 35px; font-weight: bold; }
+    .brand { font-size: 23px; font-weight: bold; letter-spacing: 2px; }
+    .heading { font-size: 22px; font-weight: bold; }
+    .label { font-size: 16px; font-weight: bold; }
+    .body { font-size: 15px; }
+    .small { font-size: 13px; }
+    .muted { fill: #a6bacd; }
+    .tag { font-size: 13px; font-weight: bold; letter-spacing: 1.4px; fill: #73eee5; }
+    .amber { fill: #ffcf83; }
+    .panel { fill: #0c1b2c; stroke: #263b50; }
+    .field { fill: #101f33; stroke: #4a667d; }
+    .chosen { fill: #13313b; stroke: #73eee5; }
+    .btn { fill: #73eee5; stroke: #73eee5; }
+    .btn-txt { fill: #07111d; font-size: 15px; font-weight: bold; }
+  </style>
+  <rect width="1260" height="1500" fill="#07111d"/>
+  <rect class="panel" x="28" y="21" width="1204" height="62" rx="12"/>
+  <circle cx="55" cy="52" r="9" stroke="#73eee5" fill="none" stroke-width="2"/>
+  <circle cx="55" cy="52" r="3" fill="#73eee5"/>
+  <text class="brand" x="75" y="60">Nebula</text>
+  <text class="body muted" x="415" y="58">Rapport</text>
+  <text class="body muted" x="500" y="58">Carte</text>
+  <rect x="557" y="35" width="78" height="35" rx="7" fill="#13313b"/>
+  <text class="label" x="571" y="58">Ordres</text>
+  <text class="body muted" x="655" y="58">Diplomatie</text>
+  <text class="tag" x="1208" y="58" text-anchor="end">JOUEUR · ASTER · EXPLORATEUR</text>
+
+  <text class="tag" x="30" y="121">12 / PARCOURS JOUEUR · MAQUETTE VALIDÉE</text>
+  <text class="large" x="28" y="166">Mettre en valeur un monde</text>
+  <text class="body muted" x="30" y="197">Ordres du tour 05 · Fiche du monde W1 issue du rapport du tour 04</text>
+  <rect x="1007" y="145" width="225" height="30" rx="7" fill="#3b2c25"/>
+  <text class="tag amber" x="1024" y="165">ORDRES NON ENVOYÉS</text>
+
+  <g id="fiche-monde">
+    <rect class="panel" x="28" y="225" width="470" height="430" rx="14"/>
+    <text class="tag" x="52" y="258">FICHE · OBSERVÉ AU TOUR 04</text>
+    <text class="heading" x="52" y="291">Monde W1</text>
+    <text class="body muted" x="52" y="320">Neutre · Population 10 (max 20) · MP 3</text>
+    <g id="indicateur-e">
+      <rect class="field" x="52" y="340" width="422" height="92" rx="7"/>
+      <text class="label" x="68" y="368">Mises en valeur  E = 3/8</text>
+      <rect x="68" y="384" width="390" height="14" rx="4" fill="#101f33" stroke="#4a667d"/>
+      <rect x="68" y="384" width="146" height="14" rx="4" fill="#73eee5"/>
+      <text class="small muted" x="68" y="420">Indicateur public, visible de tout joueur qui voit le monde.</text>
+    </g>
+    <text class="label" x="52" y="468">Vos flottes en orbite</text>
+    <rect class="field" x="52" y="480" width="422" height="44" rx="7"/>
+    <text class="body" x="68" y="507">FA · 4 VC · 1 VT</text>
+    <text class="body muted" x="52" y="556">Préparer depuis ce monde :</text>
+    <rect class="chosen" x="52" y="570" width="200" height="36" rx="7"/>
+    <text class="label" x="68" y="594">Mettre en valeur</text>
+    <rect class="field" x="262" y="570" width="128" height="36" rx="7"/>
+    <text class="body muted" x="278" y="594">Déplacer</text>
+    <text class="small muted" x="52" y="634">La fiche ne propose pas l’envoi du tour.</text>
+  </g>
+
+  <g id="formulaire-meva">
+    <rect class="panel" x="522" y="225" width="710" height="430" rx="14"/>
+    <text class="tag" x="546" y="258">MONDE W1 · POIDS 12</text>
+    <text class="heading" x="546" y="291">Mettre en valeur W1</text>
+    <text class="label" x="546" y="326">Flotte</text>
+    <rect class="field" x="546" y="338" width="320" height="42" rx="7"/>
+    <text class="body" x="560" y="364">FA · 4 VC en orbite</text>
+    <path d="m845 355 5 5 5-5" stroke="#a6bacd" stroke-width="1.5" fill="none"/>
+    <text class="label" x="890" y="326">VC sacrifiés</text>
+    <rect class="field" x="890" y="338" width="150" height="42" rx="7"/>
+    <text class="body" x="904" y="364">2</text>
+    <text class="small muted" x="1052" y="364">de 1 à 4</text>
+    <text class="label" x="546" y="412">Effet</text>
+    <rect class="field" x="546" y="424" width="320" height="42" rx="7"/>
+    <circle cx="566" cy="445" r="7" fill="none" stroke="#a6bacd" stroke-width="1.5"/>
+    <text class="body" x="582" y="450">Population</text>
+    <rect class="chosen" x="890" y="424" width="318" height="42" rx="7"/>
+    <circle cx="910" cy="445" r="7" fill="none" stroke="#73eee5" stroke-width="1.5"/>
+    <circle cx="910" cy="445" r="3.5" fill="#73eee5"/>
+    <text class="body" x="926" y="450">Capacité minière</text>
+    <text class="body" x="546" y="500">Selon le rapport du tour 04, 5 places restent au plus sur W1.</text>
+    <text class="body muted" x="546" y="524">Si plusieurs Explorateurs dépassent ensemble les places restantes,</text>
+    <text class="body muted" x="546" y="546">tous les VC engagés sont perdus. Les points et les effets sont</text>
+    <text class="body muted" x="546" y="568">partagés dans la limite des places (règle D35).</text>
+    <text class="body muted" x="546" y="592">Sans concurrence : 2 VC perdus, 40 points, 2 effets. Au-delà de 5 VC, un avertissement s’affiche.</text>
+    <rect class="btn" x="546" y="606" width="189" height="34" rx="7"/>
+    <text class="btn-txt" x="560" y="628">Ajouter au brouillon</text>
+  </g>
+
+  <g id="liste-ordres">
+    <rect class="panel" x="28" y="680" width="1204" height="250" rx="14"/>
+    <text class="heading" x="52" y="720">Mes ordres du tour</text>
+    <text class="body muted" x="1208" y="720" text-anchor="end">2 ordres</text>
+    <rect class="field" x="52" y="738" width="1156" height="59" rx="7"/>
+    <text class="tag" x="67" y="760">MONDE A0</text>
+    <text class="body" x="67" y="782">Déplacer FB de A0 vers W2</text>
+    <rect class="field" x="52" y="808" width="1156" height="100" rx="7"/>
+    <text class="tag" x="67" y="830">MONDE W1</text>
+    <text class="body" x="67" y="854">Mettre en valeur W1 avec 2 VC de FA · capacité minière</text>
+    <text class="body muted" x="1192" y="854" text-anchor="end">Ajouté</text>
+    <text class="small amber" x="67" y="880">Effet conditionnel : dépend des MEVA d’autres Explorateurs et de la présence de FA au poids 12.</text>
+  </g>
+
+  <g id="envoi-du-tour">
+    <rect class="btn" x="993" y="948" width="239" height="39" rx="7"/>
+    <text class="btn-txt" x="1112.5" y="973" text-anchor="middle">Envoyer mes ordres</text>
+  </g>
+
+  <line x1="28" y1="1012" x2="1232" y2="1012" stroke="#263b50"/>
+  <text class="tag" x="28" y="1040">APRÈS PUBLICATION DU TOUR 05 · RAPPORT D’ASTER</text>
+  <g id="rapport-apres">
+    <rect class="panel" x="28" y="1058" width="590" height="250" rx="14"/>
+    <text class="heading" x="52" y="1094">Monde W1 · observé au tour 05</text>
+    <text class="label" x="52" y="1130">Mises en valeur  E = 5/8</text>
+    <rect x="52" y="1146" width="390" height="14" rx="4" fill="#101f33" stroke="#4a667d"/>
+    <rect x="52" y="1146" width="244" height="14" rx="4" fill="#73eee5"/>
+    <text class="body muted" x="52" y="1190">FA · 2 VC · 1 VT</text>
+    <text class="body muted" x="52" y="1216">Ordre « Mettre en valeur W1 » appliqué : 2 VC sacrifiés.</text>
+    <text class="small muted" x="52" y="1250">Les effets sur la croissance et la capacité minière suivent</text>
+    <text class="small muted" x="52" y="1270">les notations du monde, sans révéler les ordres d’autrui.</text>
+    <rect class="panel" x="642" y="1058" width="590" height="250" rx="14"/>
+    <text class="heading" x="666" y="1094">Votre score</text>
+    <text class="body" x="666" y="1126">1 240 points · +60 ce tour</text>
+    <text class="body" x="666" y="1160">• Mises en valeur · +40</text>
+    <text class="body" x="666" y="1186">• Mondes localisés · +20</text>
+    <text class="body" x="666" y="1212">• Mondes observés · +0</text>
+    <text class="body" x="666" y="1238">• Potentiel d’exploration des mondes de départ · +0</text>
+  </g>
+  <text class="body muted" x="28" y="1350">Pour les autres joueurs qui voient W1 au tour 05 : seul E = 5/8 change. Ni l’ordre ni les points d’Aster ne leur sont montrés.</text>
+  <text class="body muted" x="28" y="1376">Une observation ancienne de W1 affiche « E = 3/8 au tour 04 » en lecture seule.</text>
+  <text class="tag" x="28" y="1470">NEBULA</text>
+  <text class="tag muted" x="1232" y="1470" text-anchor="end">PARCOURS JOUEUR · DONNÉES FICTIVES</text>
+</svg>
