@@ -3,7 +3,8 @@
 from dataclasses import replace
 import unittest
 
-from nebula.knowledge import BlackHoleIntel, project_report
+from nebula.coloniser import Event
+from nebula.knowledge import BlackHoleIntel, WorldIntel, project_report
 from nebula.report_mentions import ReportMentions, report_mentions
 
 import test_black_hole_traversal as traversal
@@ -72,6 +73,26 @@ class ReportMentionsTests(unittest.TestCase):
                          ReportMentions(frozenset({"A0"}), frozenset({"H"}), frozenset({"B0", "N"})))
         self.assertEqual(report_mentions(probes.resolve((probes.PROBE,)), "A"),
                          ReportMentions(frozenset({"A0", "B0"}), frozenset(), frozenset({"H", "N"})))
+
+    def test_black_hole_exits_are_signalled_with_explicit_expectations(self):
+        crossed = traversal.run(traversal.JUMP, plan=traversal.draws())
+        self.assertEqual(report_mentions(crossed, "A"),
+                         ReportMentions(frozenset({"A0", "T"}), frozenset({"BH"}), frozenset({"B0", "H", "N"})))
+        # La flotte vidée en sortie ne donne aucune présence : RX reste signalé.
+        empty = traversal.run(traversal.JUMP, plan=traversal.draws("RX", lost=5, indices=(0, 0, 0, 0, 0)))
+        self.assertEqual(report_mentions(empty, "A"),
+                         ReportMentions(frozenset({"A0"}), frozenset({"BH"}), frozenset({"H", "N", "RX"})))
+
+    def test_visible_black_hole_without_identification_is_only_signalled(self):
+        # Résultat synthétique : un saut vers H rend le trou noir visible
+        # sans sondage ni traversée. Sa nature n'est pas publiée.
+        result = radar.finish()
+        jumped = replace(result, events=(*result.events, Event("14", "saut_trajet", "FA", "A", "H")))
+        mentions = report_mentions(jumped, "A")
+        self.assertNotIn("H", mentions.described | mentions.identified_holes)
+        self.assertIn("H", mentions.signalled)
+        self.assertEqual({w.id: w for w in project_report(jumped, radar.A).knowledge.worlds}["H"],
+                         WorldIntel("H"))
 
     def test_hidden_world_change_does_not_change_mentions(self):
         # T n'est que signalé à B et inconnu de A. Ni son stock ni une

@@ -13,7 +13,7 @@ from ._research_turn import dep_investment_limit, potential_dep
 from ._route_turn import connected_path
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
-    ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, PROBE_EVENTS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
+    ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder,
     action_supported, ali_intelligence_supported, armed_neutrals_supported, black_hole_traversal_supported,

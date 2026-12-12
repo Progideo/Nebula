@@ -36,8 +36,7 @@ class ReportScope:
     at_end: frozenset[str]
     empty_landings: frozenset[str]
     own: tuple[Fleet, ...]
-    outcomes: tuple
-    passages: tuple
+    outcomes: tuple[object, ...]
 
 
 def report_scope(result: Resolution, player: str) -> ReportScope:
@@ -72,7 +71,7 @@ def report_scope(result: Resolution, player: str) -> ReportScope:
         frozenset(described), frozenset(holes), frozenset(neighbours - described - holes),
     )
     return ReportScope(mentions, frozenset(visible), frozenset(at_end), frozenset(empty_landings),
-                       own, outcomes, passages)
+                       own, outcomes)
 
 
 def report_mentions(result: Resolution, player: str) -> ReportMentions:
