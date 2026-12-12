@@ -42,6 +42,8 @@ class SharedScores(TestCase):
         self.assertEqual((capped.points.points, capped.remaining), ((("A", 300), ("B", 300), ("C", 300)), 200))
         with self.assertRaisesRegex(ValueError, "explorateurs"):
             explorer_points(self.e, 10, ("A", "A"))
+        with self.assertRaisesRegex(ValueError, "contexte_pe_invalide"):
+            explorer_points(SplitContext("jeu", 8, "mise_au_point", "exploration", " "), 10, ("A",))
 
 
 def site(ident, owner, *, kind="ordinaire"):

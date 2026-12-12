@@ -19,7 +19,8 @@ barème du tour restent distincts.
   de 300 par bénéficiaire. Ne pas compter une présence au départ propre
   ou un sondage seul comme éligibles. Pour 400 après crédit et deux
   explorateurs, 200 chacun. Le reste reste au monde.
-- Plus forts restes et éventuel départage rejouable suivent NBL-D05.
+- Plus forts restes et éventuel départage rejouable suivent NBL-D05 pour
+  les marchands. Le PE se partage à parts égales sans tirage (D32).
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_shared_scores.py -v
@@ -47,22 +48,20 @@ ou la propre flotte du titulaire du départ ne comptent pas.
 Seuls les mondes explicitement fournis comme départs comptent.
 
 Le titulaire du départ est celui de la création, non le
-propriétaire au début du tour. Si le propriétaire final d’un
-départ diffère de ce titulaire, le lot est hors périmètre et le
-calcul refuse de produire un bilan, sans consommer de tirage.
-Il ne tranche pas les effets d’un changement de propriétaire
-sur le PE et ne calcule rien au tour zéro.
+propriétaire au début du tour. Depuis D34, un départ transféré
+garde son PE et seul ce titulaire est exclu. Le calcul ne
+traite pas le tour zéro (D33).
 
 La primitive existante `explorer_points` crédite les 100 PE du
 tour une seule fois par départ et conserve le plafond individuel
 de 300. Si le solde antérieur est de 300 et si deux Explorateurs
 sont présents, ils marquent 200 chacun et le solde devient
 zéro. Sans visite admissible, le crédit reste au monde.
-L’arrondi entier D05 et ses tirages sont conservés par monde
-dans le résultat, sans dépendre de l’ordre des entrées.
+Depuis D32, les parts sont égales et entières, sans tirage, et
+le résultat ne dépend pas de l’ordre des entrées.
 
 La [recette](../tests/test_shared_scores.py) couvre le plafond,
-les départs indépendants, un tour suivant et un départage rejoué.
+les départs indépendants, un tour suivant et l’ordre des entrées.
 Le moteur, les profils jouables, le stockage, la MEVA et les
 rapports publics ne sont pas modifiés.
 
@@ -76,7 +75,6 @@ Explorateurs : 133 chacun, il reste 1.
 [D34](decisions.md) lève le refus d’un départ transféré.
 `settle_starting_world_potential` paie tout Explorateur présent sauf
 le titulaire initial, que le monde soit à un autre joueur ou neutre.
-Les sections précédentes qui décrivent le partage D05 du PE et le refus
-d’un départ transféré sont remplacées par ces règles. La
+La
 [recette](../tests/test_shared_scores.py) couvre trois Explorateurs,
 le plafond, l’ordre des entrées et le départ capturé.

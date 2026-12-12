@@ -46,7 +46,8 @@ def explorer_points(context: SplitContext, previous_pe: int, eligible: tuple[str
     D32 : chacun reçoit min(300, ⌊PE disponible / n⌋), sans tirage. Le reste
     indivisible demeure au monde pour le tour suivant.
     """
-    if type(context) is not SplitContext:
+    if (type(context) is not SplitContext or type(context.turn) is not int or context.turn < 0
+            or not all(_valid_id(v) for v in (context.game, context.phase, context.reason, context.world))):
         raise ValueError("contexte_pe_invalide")
     if type(previous_pe) is not int or previous_pe < 0:
         raise ValueError("pe_invalide")
