@@ -516,6 +516,53 @@ pour la première fois sur son compte rendu ». Un trou noir, connu
 par son numéro, y est dit « localisable ». Les mentions sont celles
 de [`report_mentions`](explorateur-decouvertes.md#t09z-a--partager-les-mentions-du-rapport).
 
+## NBL-D37 — MEVA minière qui franchit un multiple de 7 (acceptée le 12 décembre 2026)
+
+Quand une MEVA de capacité minière fait passer le compteur de
+possession par un multiple de 7, la capacité minière augmente dès la
+mise au point de ce tour. La prochaine augmentation a lieu au multiple
+suivant. Un monde possédé depuis 5 tours, de capacité 2, reçoit 1 VC
+en CM : son compteur passe de 5 à 8, la capacité passe à 3 à cette
+mise au point et la prochaine augmentation aura lieu à 14.
+
+R02 § VI.6.2, p. 34 : chaque VC « avancera de trois tours la prochaine
+augmentation de la capacité minière ». Aucun exemple ne franchit un
+multiple de 7. Mise en œuvre prévue dans un lot ultérieur.
+
+## NBL-D38 — Compteur minier d’un monde offert après MEVA (acceptée le 12 décembre 2026)
+
+Lors du cadeau d’un monde, le nouveau propriétaire reçoit le compteur
+de possession diminué des multiples de 7 qui ont déjà servi à augmenter
+la capacité minière. Maxtor possède un monde depuis 3 tours et l’a mis
+en valeur avec 2 VC en CM : son compteur vaut 9. S’il le donne, le
+nouveau propriétaire part de 9 − 7 = 2. Le nombre de MEVA (E) ne change pas.
+
+R02 § VI.6.2, p. 34 : « seule la différence de compteur n’ayant pas
+encore servi à augmenter la capacité minière sera indiquée ». Mise en
+œuvre prévue dans un lot ultérieur.
+
+## NBL-D39 — Indicateur E au-delà de 8 (acceptée le 12 décembre 2026)
+
+L’indicateur public des mises en valeur affiche la valeur brute du
+compteur E, même au-delà de 8. Un monde à 5 MEVA et 5 premières
+observations affiche E = 10/8. Les places restantes valent toujours
+`max(0, 8 − E)` (D31).
+
+R02 § VI.6.2, p. 33, montre l’indicateur sous la forme `E = 3/8` sans
+traiter le dépassement que D31 permet par les observations.
+
+## NBL-D40 — MEVA d’une flotte dans l’ordre de saisie (acceptée le 12 décembre 2026)
+
+Quand une flotte n’a plus, au poids 12, assez de VC pour toutes ses
+MEVA, elles s’exécutent dans l’ordre où le joueur les a saisies. Un
+ordre qui demande plus que les VC restants est refusé sans perte, et
+les ordres suivants sont encore examinés. FA a 3 VC, en transfère 2 au
+poids 11 et demande `E 1 VC P` puis `E 2 VC P` : la première MEVA
+passe (20 points), la seconde est refusée.
+
+R02 § VI.6.2 et § VIII.1 ne traitent pas ce cas. L’ordre de saisie est
+celui du lot gelé.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

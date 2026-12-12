@@ -192,14 +192,25 @@ class ExplorationLedger:
     starts: tuple[StartPotential, ...]
 
 
+@dataclass(frozen=True)
+class MevaLedger(ExplorationLedger):
+    """Registre du profil MEVA : VC de population déjà appliqués par monde.
+
+    `growth` liste, triés, les mondes ayant reçu au moins un effet P
+    (R02 § VI.6.2 : +2,5 % de croissance par VC, de façon permanente).
+    Le maximum de population (+5 par VC) est porté par le monde lui-même.
+    """
+    growth: tuple[tuple[str, int], ...] = ()
+
+
 def _sorted_ids(values) -> bool:
     return (type(values) is tuple and all(type(v) is str and v.strip() for v in values)
             and list(values) == sorted(set(values)))
 
 
-def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None) -> None:
+def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None, meva=False) -> None:
     """Refuse un registre incomplet, désordonné ou incohérent avec l'instantané."""
-    if type(ledger) is not ExplorationLedger:
+    if type(ledger) is not (MevaLedger if meva else ExplorationLedger):
         raise ValueError("registre_exploration_invalide")
     entries, counts, starts = ledger.explorers, ledger.counts, ledger.starts
     if (type(entries) is not tuple or any(type(e) is not ExplorerLedgerEntry for e in entries)
@@ -218,13 +229,20 @@ def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None) ->
             or any(s.world not in ordinary_worlds or s.initial_owner not in players
                    or type(s.pe) is not int or s.pe < 0 for s in starts)):
         raise ValueError("departs_exploration_invalides")
+    if meva:
+        growth = ledger.growth
+        if (type(growth) is not tuple or any(type(item) is not tuple or len(item) != 2 for item in growth)
+                or [ident for ident, _ in growth] != sorted({ident for ident, _ in growth})
+                or any(ident not in ordinary_worlds or type(value) is not int or not 1 <= value <= 8
+                       for ident, value in growth)):
+            raise ValueError("croissance_meva_invalide")
 
 
 def ledger_memory(entry: ExplorerLedgerEntry) -> ExplorationMemory:
     return ExplorationMemory(frozenset(entry.localized), frozenset(entry.observed))
 
 
-def seed_exploration_ledger(players, worlds, fleets, reports) -> ExplorationLedger:
+def seed_exploration_ledger(players, worlds, fleets, reports, *, meva=False) -> ExplorationLedger:
     """D33 : amorce du tour zéro, sans point ni compteur.
 
     Chaque Explorateur mémorise comme localisés les mondes de son rapport du
@@ -257,7 +275,7 @@ def seed_exploration_ledger(players, worlds, fleets, reports) -> ExplorationLedg
         entries.append(ExplorerLedgerEntry(player, tuple(sorted(localized)), tuple(sorted(observed))))
     ordinary = sorted(w.id for w in worlds if w.kind == "ordinaire")
     starts = sorted((w.id, w.owner) for w in worlds if w.kind == "ordinaire" and w.owner is not None)
-    return ExplorationLedger(
+    return (MevaLedger if meva else ExplorationLedger)(
         tuple(entries), tuple((ident, 0) for ident in ordinary),
         tuple(StartPotential(world, owner, 0) for world, owner in starts),
     )

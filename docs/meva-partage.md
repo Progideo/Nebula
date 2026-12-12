@@ -65,3 +65,9 @@ un Explorateur seul engageant 3 VC CM marque 40 points et produit
 2 effets CM. Sans place, les VC sont perdus sans point, effet ni
 tirage. La [recette](../tests/test_meva.py) couvre ces cas et la
 suite D31 où E dépasse 8.
+
+## T09z-c — Raccord au tour
+
+Le profil `explorateur-meva/1` appelle cette brique au poids 12 pour
+chaque monde ayant des sacrifices admis. Voir
+[le profil](explorateur-decouvertes.md#t09z-c--profil-explorateur-meva1--ordre-meva-et-effet-population).
