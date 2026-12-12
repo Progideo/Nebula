@@ -222,3 +222,36 @@ def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None) ->
 
 def ledger_memory(entry: ExplorerLedgerEntry) -> ExplorationMemory:
     return ExplorationMemory(frozenset(entry.localized), frozenset(entry.observed))
+
+
+def seed_exploration_ledger(players, worlds, fleets, reports) -> ExplorationLedger:
+    """D33 : amorce du tour zéro, sans point ni compteur.
+
+    Chaque Explorateur mémorise comme localisés les mondes de son rapport du
+    tour zéro et comme observés ceux où il a déjà une présence recevable.
+    Les compteurs E valent 0 et le PE de chaque départ commence à 0. Le
+    titulaire d'un départ est le propriétaire du monde à la création.
+    """
+    by_player = {}
+    for report in reports:
+        knowledge = report.knowledge
+        if knowledge.turn != 0 or knowledge.player in by_player:
+            raise ValueError("rapports_du_tour_zero_invalides")
+        by_player[knowledge.player] = frozenset(item.id for item in knowledge.worlds)
+    explorers = sorted(p.id for p in players if p.role == "explorateur")
+    if any(player not in by_player for player in explorers):
+        raise ValueError("rapports_du_tour_zero_invalides")
+    presences = _exploration_presences(explorers, worlds, fleets)
+    entries = []
+    for player in explorers:
+        localized = by_player[player]
+        observed = presences[player]
+        if not observed <= localized:
+            raise ValueError("presence_sans_localisation_publiable")
+        entries.append(ExplorerLedgerEntry(player, tuple(sorted(localized)), tuple(sorted(observed))))
+    ordinary = sorted(w.id for w in worlds if w.kind == "ordinaire")
+    starts = sorted((w.id, w.owner) for w in worlds if w.kind == "ordinaire" and w.owner is not None)
+    return ExplorationLedger(
+        tuple(entries), tuple((ident, 0) for ident in ordinary),
+        tuple(StartPotential(world, owner, 0) for world, owner in starts),
+    )
