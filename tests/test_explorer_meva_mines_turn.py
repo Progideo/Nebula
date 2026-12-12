@@ -17,13 +17,14 @@ from nebula.coloniser import (
     EXPLORER_DISCOVERY_PROFILE, EXPLORER_MEVA_MINES_PROFILE, EXPLORER_MEVA_PROFILE, Action, CombatPlayer, Fleet,
     FrozenOrders, InvalidTurn, MiningWorld, Order, Snapshot, UnsupportedScenario, World, action_supported,
     capture_supported, concentrated_fire_supported, explorer_discovery_supported, explorer_meva_mines_supported,
-    explorer_meva_supported, industry_supported, logistics_supported, mining_conventions_supported,
-    mining_supported, population_supported, resolve_turn,
+    explorer_meva_supported, industry_supported, local_mining_workforce_supported, logistics_supported,
+    mining_conventions_supported, mining_supported, mining_workforce_supported, population_supported, resolve_turn,
+    world_naming_supported,
 )
 from nebula.exploration import (
     ExplorationLedger, ExplorerLedgerEntry, MevaLedger, MevaMinesLedger, StartPotential, check_ledger,
 )
-from nebula.knowledge import Knowledge, MevaWorldDetails, OwnFleet, WorldIntel, preview, project_report
+from nebula.knowledge import ActiveMevaMineDetails, Knowledge, MevaWorldDetails, OwnFleet, WorldIntel, preview, project_report
 from nebula.mining import MevaMineResult, settle_meva_mine
 from nebula.publication import PublishedReport
 
@@ -171,6 +172,8 @@ class MiningMevaTurnTests(unittest.TestCase):
         self.assertEqual(final_world(result, "M1").mining_capacity, 10)
         later = run(8, (meva("m", "A", "FA", 3),), state=state)
         self.assertTrue(all(final_world(r, "M1").mining_capacity == 10 for r in later))
+        # L'avance reste au registre à la capacité 10, sans effet tant que D38 n'est pas pris en charge.
+        self.assertTrue(all(mining_of(r) == (("M1", "B", 9),) for r in later))
 
     def test_r02_m55_zero_capacity_counter_starts_with_the_meva(self):
         # R02 : « Miranda:0:3 » après 1 VC, puis la capacité passe à +1 après encore 4 tours.
@@ -223,37 +226,46 @@ class MiningMevaTurnTests(unittest.TestCase):
                         draws={("mines", 4, "mise_au_point", "croissance_meva", "W1", 0): 0})
         self.assertEqual(final_world(result, "W1").owner, "B")
 
-    def test_d42_capture_after_cm_restarts_the_counter_and_drops_the_advance(self):
-        # Le profil n'a aucune prise de monde possédé (ni posture de guerre, ni cadeau).
-        # La prise D09 est simulée à l'étape de capture pour vérifier la mise au point.
+    def test_d42_owner_change_erases_the_advance(self):
+        """Un changement de propriétaire efface l'avance (NBL-D42).
+
+        La prise D42/D09 d'un monde possédé n'est pas atteignable dans ce profil :
+        ni posture de guerre, ni cadeau, et l'émigration ne prend que des mondes
+        neutres. La recette force seulement le changement de propriétaire à
+        l'étape de capture. Le monde n'est pas marqué comme pris au tour, donc le
+        compteur de 1 fixé par D09 n'est pas vérifié ici.
+        """
         state = with_mine(possession_turns=3)
         first = finish(meva("m", "A", "FA", 2), state=state)
         m1 = final_world(first, "M1")
-        # Exemple D42 : 3 tours (4 avec ce tour) et 2 VC CM, compteur effectif 10, capacité 3.
+        # Exemple D42 : possession 3 et 2 VC CM, compteur 9 après la MEVA,
+        # puis 10 avec la mise au point (possession 4 + avance 6) : capacité 3.
         self.assertEqual((m1.possession_turns, m1.mining_capacity, mining_of(first)), (4, 3, (("M1", "B", 6),)))
+        # Sans changement de propriétaire, l'avance est conservée.
+        self.assertEqual(mining_of(finish(state=following(first, state))), (("M1", "B", 6),))
         original = coloniser._neutralize_empty_fleets
 
-        def capture_by_a(worlds, fleets, events):
+        def m1_to_a(worlds, fleets, events):
             original(worlds, fleets, events)
             worlds["M1"] = coloniser._start_mine_possession(replace(worlds["M1"], owner="A"))
 
-        with mock.patch.object(coloniser, "_neutralize_empty_fleets", capture_by_a):
+        with mock.patch.object(coloniser, "_neutralize_empty_fleets", m1_to_a):
             taken = finish(state=following(first, state))
         m1 = final_world(taken, "M1")
-        # Le compteur repart de 1 sans l'ancienne avance (4 + 6). La simulation ne marque pas
-        # le monde comme pris au tour : la mise au point ordinaire le porte ensuite à 2.
-        self.assertEqual((m1.owner, m1.possession_turns, m1.mining_capacity), ("A", 2, 3))
+        self.assertEqual((m1.owner, m1.mining_capacity), ("A", 3))
         self.assertEqual(mining_of(taken), ())
-        # À capacité nulle, le compteur disparaît avec le changement de propriétaire.
+        # À capacité nulle, le compteur disparaît aussi quand A0 passe de A à B.
         zero = finish(meva("m", "A", "FH", 1))
+        self.assertEqual(mining_of(zero), (("A0", "A", 3),))
 
-        def neutral_a0(worlds, fleets, events):
+        def a0_to_b(worlds, fleets, events):
             original(worlds, fleets, events)
             worlds["A0"] = replace(worlds["A0"], owner="B")
 
-        with mock.patch.object(coloniser, "_neutralize_empty_fleets", neutral_a0):
+        with mock.patch.object(coloniser, "_neutralize_empty_fleets", a0_to_b):
             lost = finish(state=following(zero, STATE))
-        self.assertEqual((final_world(lost, "A0").mining_capacity, mining_of(lost)), (0, ()))
+        a0 = final_world(lost, "A0")
+        self.assertEqual((a0.owner, a0.mining_capacity, mining_of(lost)), ("B", 0, ()))
 
     def test_d35_mixed_effects_are_drawn_among_the_sacrificed_vc(self):
         state = replace(STATE, exploration=replace(LEDGER, counts=(("A0", 0), ("B0", 0), ("M1", 6), ("W1", 0))))
@@ -297,8 +309,11 @@ class MiningMevaTurnTests(unittest.TestCase):
             report = PublishedReport._from_candidate(project_report(result, prior))
             with self.subTest(player=player):
                 m1 = next(w for w in report.knowledge.worlds if w.id == "M1")
-                self.assertIs(type(m1.details), MevaWorldDetails)
+                # NBL-D13 : seul le propriétaire reçoit l'activité de sa mine (10 habitants, 0 industrie).
+                self.assertIs(type(m1.details), ActiveMevaMineDetails if player == "B" else MevaWorldDetails)
                 self.assertEqual((m1.details.mining_capacity, m1.details.meva_count), (3, 1))
+                if player == "B":
+                    self.assertEqual(m1.details.active, 0)
                 payload = json.dumps(report, default=_checkpoint._encode_extra)
                 for private in ('"mining":', '"possession_turns"', '"advance"', '"growth"'):
                     self.assertNotIn(private, payload)
@@ -310,6 +325,83 @@ class MiningMevaTurnTests(unittest.TestCase):
         self.assertEqual(finish(*orders, state=state, draws=draws), finish(*orders, state=state, draws=draws))
         self.assertEqual(finish(*orders, state=state, draws=draws),
                          finish(*reversed(orders), state=state, draws=draws))
+
+
+def with_worlds(**changes):
+    return replace(STATE, worlds=tuple(replace(w, **changes[w.id]) if w.id in changes else w for w in WORLDS))
+
+
+class LocalMiningWorkforceTests(unittest.TestCase):
+    """NBL-D13 : main-d'œuvre locale des mines, comme `mines-population-locale/1`.
+
+    Avant ce raccordement, les trois cas ci-dessous faisaient échouer tout le tour
+    (`industrie_et_main_d_oeuvre_miniere_hors_tranche` ou `emigration_et_mine_hors_tranche`).
+    """
+
+    def test_profile_uses_d13_without_the_mining_workforce_chain(self):
+        self.assertTrue(local_mining_workforce_supported(EXPLORER_MEVA_MINES_PROFILE))
+        for supported in (mining_workforce_supported, world_naming_supported):
+            with self.subTest(function=supported.__name__):
+                self.assertFalse(supported(EXPLORER_MEVA_MINES_PROFILE))
+        for other in (EXPLORER_MEVA_PROFILE, EXPLORER_DISCOVERY_PROFILE):
+            with self.subTest(profile=other):
+                self.assertFalse(local_mining_workforce_supported(other))
+
+    def test_zero_capacity_world_opening_as_a_mine_keeps_one_free_worker(self):
+        # A0 : 2 habitants, 2 industries, 5 MP. 3 VC CM : 9 + 1 = 10, la mine s'ouvre et extrait 1 MP.
+        state = with_worlds(A0=dict(population=2, industries=2, mp=5))
+        state = replace(state, fleets=tuple(replace(f, vc=3) if f.id == "FH" else f for f in state.fleets))
+        result = finish(meva("h", "A", "FH", 3), state=state)
+        a0 = final_world(result, "A0")
+        self.assertIs(type(a0), MiningWorld)
+        # Un habitant extrait, l'autre reste libre : une industrie active au tour suivant.
+        self.assertEqual((a0.mining_capacity, a0.possession_turns, a0.population, a0.mp, a0.active),
+                         (1, 0, 2, 6, 1))
+        self.assertEqual(mining_of(result), (("A0", "A", 9),))
+        # Le plafond publié au propriétaire borne le budget suivant, à l'aperçu comme au moteur.
+        nxt = following(result, state)
+        report = PublishedReport._from_candidate(
+            project_report(result, Knowledge(STATE.game, "A", 3, 3, (), ()))).knowledge
+        details = next(w for w in report.worlds if w.id == "A0").details
+        self.assertEqual((type(details), details.active), (ActiveMevaMineDetails, 1))
+        self.assertEqual(final_world(finish(Order("e", "A", Action.EMIGRATE, "A0", "W1", 1), state=nxt),
+                                     "A0").population, 1)
+        too_much = Order("e", "A", Action.EMIGRATE, "A0", "W1", 2)
+        self.assertIn("budget_connu_insuffisant",
+                      [d.code for d in preview(report, EXPLORER_MEVA_MINES_PROFILE, (too_much,)).review.diagnostics])
+        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
+            finish(too_much, state=nxt)
+
+    def test_owned_mine_with_industries_and_few_inhabitants(self):
+        # M1 : 3 habitants, 2 industries, capacité 2, sans ordre. 2 extraits, 1 libre.
+        state = with_worlds(M1=dict(population=3, industries=2))
+        result = finish(state=state)
+        m1 = final_world(result, "M1")
+        self.assertEqual((m1.population, m1.mp, m1.mining_capacity, m1.possession_turns, m1.active), (3, 2, 2, 6, 1))
+        report = PublishedReport._from_candidate(
+            project_report(result, Knowledge(STATE.game, "B", 3, 3, (), ()))).knowledge
+        details = next(w for w in report.worlds if w.id == "M1").details
+        self.assertEqual((type(details), details.active), (ActiveMevaMineDetails, 1))
+        # Le tour suivant se résout depuis cet instantané (activité inférieure au minimum physique) :
+        # septième tour de possession, capacité 3, les 3 habitants extraient.
+        nxt = following(result, state)
+        then = final_world(finish(state=nxt), "M1")
+        self.assertEqual((then.mining_capacity, then.mp, then.active), (3, 5, 0))
+        too_much = Order("e", "B", Action.EMIGRATE, "M1", "W1", 2)
+        self.assertIn("budget_connu_insuffisant",
+                      [d.code for d in preview(report, EXPLORER_MEVA_MINES_PROFILE, (too_much,)).review.diagnostics])
+        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
+            finish(too_much, state=nxt)
+
+    def test_emigration_from_a_low_population_mine(self):
+        # M1 : 3 habitants, 2 industries, 2 MP ; 2 partent vers W1. Le dernier habitant extrait 1 MP.
+        state = with_worlds(M1=dict(population=3, industries=2, mp=2))
+        result = finish(Order("e", "B", Action.EMIGRATE, "M1", "W1", 2), state=state)
+        m1, w1 = final_world(result, "M1"), final_world(result, "W1")
+        self.assertEqual((m1.population, m1.mp, m1.active), (1, 1, 0))
+        # W1 neutre est pris par émigration : D09, compteur 1, sans extraction.
+        self.assertEqual((w1.owner, w1.population, w1.possession_turns, w1.mp), ("B", 12, 1, 0))
+        self.assertIn(("extraction_mp", "M1", 1), [(e.kind, e.subject, e.amount) for e in result.events])
 
 
 class SettleMevaMineTests(unittest.TestCase):
@@ -478,7 +570,11 @@ class MevaMinesScreenTests(unittest.TestCase):
                 theirs = game.report(b)
                 m1 = next(w for w in theirs.knowledge.worlds if w.id == "M1")
                 self.assertEqual((type(m1.details), m1.details.mining_capacity, m1.details.meva_count),
-                                 (MevaWorldDetails, 3, 1))
+                                 (ActiveMevaMineDetails, 3, 1))
+                # NBL-D13 : l'activité de la mine n'est affichée qu'à son propriétaire.
+                label = "<dt>Industries actives au prochain tour</dt>"
+                self.assertIn(f"{label}<dd>{m1.details.active}</dd>", request(app, "/rapport?monde=M1", b)[2])
+                self.assertNotIn(label, request(app, "/rapport?monde=M1", a)[2])
             finally:
                 game.close_connection()
 

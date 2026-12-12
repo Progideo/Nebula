@@ -4,7 +4,7 @@ from .coloniser import (
     ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, FLEET_BUILD_TYPES, MOVEMENTS, MP_ACTIONS,
     POSTURES, VESSEL_TRANSFERS, Action, Order,
 )
-from .knowledge import ActiveIndustryMineDetails, Knowledge
+from .knowledge import ActiveIndustryMineDetails, ActiveMevaMineDetails, Knowledge
 
 
 _FLEET_SUBJECTS = (MOVEMENTS | MP_ACTIONS | frozenset(POSTURES) | {
@@ -41,7 +41,8 @@ def send_reminders(view: Knowledge, orders: tuple[Order, ...]) -> tuple[str, ...
         if (world.seen_turn != view.turn or details is None or details.owner != view.player
                 or world.id in producing):
             continue
-        known_capacity = (details.active if isinstance(details, ActiveIndustryMineDetails)
+        active = isinstance(details, (ActiveIndustryMineDetails, ActiveMevaMineDetails))
+        known_capacity = (details.active if active
                           else min(details.industries, details.population, details.mp))
         if known_capacity > 0:
             reminders.append(f"Monde {world.id} : industries sans ordre de production.")

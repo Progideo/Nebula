@@ -294,10 +294,14 @@ M_50 et M_55), § III.1.6 p. 7 (sept tours, plafond 10, capacité nulle
 sans compteur), [D08, D09, D35, D37, D41 et D42](decisions.md).
 
 - **Profil.** Les mines possédées suivent les conventions D08
-  (naissances disponibles pour l’extraction) et D09 (prise par
-  émigration : compteur 1). Le profil ne passe pas par
-  `mining_conventions_supported`, dont la chaîne activerait aussi les
-  tirs concentrés, la capture, les industries et la logistique. Il
+  (naissances disponibles pour l’extraction), D09 (prise par
+  émigration : compteur 1) et D13 (main-d’œuvre locale, voir
+  [D13](extraction-mines.md#d13--main-dœuvre-locale-après-émigration)).
+  Le profil ne passe ni par `mining_conventions_supported`, dont la
+  chaîne activerait aussi les tirs concentrés, la capture, les
+  industries et la logistique, ni par `mining_workforce_supported`,
+  dont la chaîne activerait le nommage et les protections mixtes :
+  `local_mining_workforce_supported` raccorde D13 seul. Il
   n’ajoute ni posture, ni cadeau de monde, ni autre ordre. Le dépôt,
   l’ouverture du moteur et le formulaire acceptent l’effet CM. Le
   profil `explorateur-meva/1` le refuse toujours.
@@ -323,12 +327,29 @@ sans compteur), [D08, D09, D35, D37, D41 et D42](decisions.md).
   capacité devient 1 et le monde devient une mine de possession 0, avec
   une avance égale au compteur. Le compteur effectif reste donc
   continu.
+- **Main-d’œuvre locale (D13).** Comme dans `mines-population-locale/1`,
+  l’extraction emploie les habitants restés ou arrivés après le poids 5,
+  naissances comprises, moins les travailleurs des constructions. Les
+  industries actives du tour suivant sont les habitants restés libres,
+  bornées par les industries et le stock final de MP. Elles limitent
+  le budget de production du tour suivant (émigration, constructions).
+  Une mine peu peuplée qui a des industries, une mine qui s’ouvre sur
+  une capacité nulle ou une émigration depuis une mine ne font donc
+  plus échouer le tour. Exemples : A0 (2 habitants, 2 industries,
+  5 MP) reçoit 3 VC CM, s’ouvre et extrait 1 MP, puis n’a qu’une
+  industrie active ; M1 (3 habitants, 2 industries) extrait 2 MP et
+  garde une industrie active ; M1 (3 habitants) envoie 2 habitants
+  vers W1 et le dernier extrait 1 MP.
 - **Prise (D42).** Si le propriétaire change, l’avance disparaît et D09
   fixe le compteur du preneur. Sur une capacité nulle, le compteur
   disparaît.
 - **Rapport.** Tout monde ordinaire décrit garde le seul indicateur
   E = x/8, mine possédée comprise. Ni le compteur de possession, ni
-  l’avance, ni le registre ne sont publiés. Les points restent ceux de
+  l’avance, ni le registre ne sont publiés. Comme le prévoit D13, le
+  propriétaire d’une mine reçoit en plus ses industries actives au
+  prochain tour (`ActiveMevaMineDetails`), affichées dans son rapport :
+  l’aperçu et le dépôt refusent (`budget_connu_insuffisant`) un lot que
+  ce plafond ferait échouer à la résolution. Les points restent ceux de
   T09z-c (motif « Mises en valeur »).
 
 Exemples de la [recette](../tests/test_explorer_meva_mines_turn.py) :
@@ -348,8 +369,15 @@ Exemples de la [recette](../tests/test_explorer_meva_mines_turn.py) :
 
 Limites :
 
-- D42 n’est pas atteignable de bout en bout : ce profil n’a aucune prise
-  de monde possédé. La recette la simule à l’étape de capture.
+- La prise d’un monde possédé (D42 et D09) n’est pas atteignable dans
+  ce profil : il n’a ni posture de guerre ni cadeau, et l’émigration ne
+  prend que des mondes neutres. La recette force seulement un changement
+  de propriétaire à l’étape de capture, sans marquer le monde comme pris
+  au tour. Elle vérifie que ce changement efface l’avance, pas le
+  compteur de 1 fixé par D09.
+- Une avance sur un monde déjà à la capacité 10 est conservée au
+  registre. Elle n’a aucun effet tant que le cadeau de monde (D38) n’est
+  pas pris en charge.
 - Le cadeau de monde après une MEVA CM (D38) n’est pas pris en charge,
   faute d’ordre de cadeau dans les profils de l’Explorateur.
 - Le compteur de possession et son avance ne sont pas affichés, comme

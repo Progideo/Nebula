@@ -451,6 +451,15 @@ def mining_workforce_supported(profile: Profile) -> bool:
     return profile == MINING_WORKFORCE_PROFILE or black_hole_emigration_supported(profile)
 
 
+def local_mining_workforce_supported(profile: Profile) -> bool:
+    """NBL-D13 : main-d'œuvre locale de la mine et activité enregistrée.
+
+    T09z-e reprend D13 sans passer par `mining_workforce_supported`, dont la
+    chaîne activerait aussi le nommage, les protections mixtes, etc.
+    """
+    return mining_workforce_supported(profile) or explorer_meva_mines_supported(profile)
+
+
 def world_naming_supported(profile: Profile) -> bool:
     return profile == WORLD_NAMING_PROFILE or mining_workforce_supported(profile)
 
@@ -1177,7 +1186,7 @@ def _check_snapshot(state):
                 raise InvalidTurn("compteur_mine_invalide")
             if world.active is not None:
                 maximum = min(world.industries, world.population, world.mp)
-                if mining_workforce_supported(state.profile):
+                if local_mining_workforce_supported(state.profile):
                     if not _natural(world.active) or world.active > maximum:
                         raise InvalidTurn("industrie_active_miniere_invalide")
                 elif world.active != maximum:
@@ -1483,7 +1492,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
         w = worlds[subject]
         blocked = blockades.budgets.get(subject) if blockades is not None else None
         budget = blocked.available if blocked is not None else min(w.industries, w.population, w.mp)
-        if mining_workforce_supported(state.profile) and isinstance(w, MiningWorld) and w.active is not None:
+        if local_mining_workforce_supported(state.profile) and isinstance(w, MiningWorld) and w.active is not None:
             # Le décompte de la mise au point précédente limite le budget d'ouverture.
             budget = min(budget, w.active)
         if required > budget:
@@ -1950,7 +1959,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     blockades = None
     # T09z-e : D08 et D09 sans la chaîne de profils de `mining_conventions_supported`.
     mine_conventions = mining_conventions_supported(state.profile) or explorer_meva_mines_supported(state.profile)
-    local_mining_workforce = mining_workforce_supported(state.profile)
+    # T09z-e : D13 sans la chaîne de `mining_workforce_supported`.
+    local_mining_workforce = local_mining_workforce_supported(state.profile)
     trade_markets = {}
     stocks_before_deliveries = None
     plunder_grants = mp_loading_grants = None

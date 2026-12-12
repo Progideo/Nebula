@@ -9,7 +9,7 @@ from .coloniser import Action, Order
 from .drafts import treasure_entry_anchor
 from .knowledge import (
     ActiveIndustryMineDetails, DetailedFleet, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnPosturedFleet,
-    PlunderedWorldIntel, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
+    ActiveMevaMineDetails, PlunderedWorldIntel, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
 )
 from .publication import PublishedReport, PublishedTreasureReport
 from .treasure_inventory import TreasureLocation
@@ -234,7 +234,8 @@ def _world_details(
             ("Population", str(details.population)), ("Plafond de population", str(details.cap)),
             ("Industries", str(details.industries)),
         ]
-        if (isinstance(details, ActiveIndustryMineDetails) and details.owner == view.player
+        if (isinstance(details, (ActiveIndustryMineDetails, ActiveMevaMineDetails))
+                and details.owner == view.player
                 and world.seen_turn == view.turn):
             facts.append(("Industries actives au prochain tour", str(details.active)))
         mine_blocked = (isinstance(world, PlunderedWorldIntel) and world.plunder_countdown > 0

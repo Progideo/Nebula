@@ -19,7 +19,7 @@ from .coloniser import (
     action_supported, ali_intelligence_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
-    industry_supported, order_shape,
+    industry_supported, local_mining_workforce_supported, order_shape,
     merchant_conversion_supported, merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
     declaration_conflicts, mp_loading_rights_supported, plunder_conflicts, plunder_declarations_supported, population_supported,
     probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
@@ -69,6 +69,22 @@ class MevaWorldDetails(WorldDetails):
 
 
 @dataclass(frozen=True)
+class ActiveMevaMineDetails(MevaWorldDetails):
+    """T09z-e et NBL-D13 : industries actives au prochain tour d'une mine.
+
+    Publié seulement au propriétaire observé, comme dans le profil D13, pour
+    que l'aperçu connaisse le plafond de production du tour suivant.
+    """
+
+    active: int
+
+    def __post_init__(self):
+        super().__post_init__()
+        if type(self.active) is not int or not 0 <= self.active <= min(self.industries, self.population, self.mp):
+            raise ValueError("industrie_active_miniere_invalide")
+
+
+@dataclass(frozen=True)
 class IndustryWorldDetails(WorldDetails):
     """Classe du joueur seulement, jointe aux détails de son monde courant."""
 
@@ -99,7 +115,7 @@ class WorldIntel:
     coordinates: Optional[tuple[int, int]] = None
     details: Optional[Union[
         WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails, ActiveIndustryMineDetails,
-        MevaWorldDetails,
+        MevaWorldDetails, ActiveMevaMineDetails,
     ]] = None
 
 
@@ -686,13 +702,14 @@ def validate(
         low, high = industry_cost_range(_industry_role(w), industries, conversion=False)
         allocated = sum(o.amount for o in claims if o.action is not Action.BUILD_INDUSTRY)
         available = min(w.industries, w.population, w.mp)
-        known_active = mining_workforce_supported(profile) and isinstance(w, ActiveIndustryMineDetails)
+        known_active = (local_mining_workforce_supported(profile)
+                        and isinstance(w, (ActiveIndustryMineDetails, ActiveMevaMineDetails)))
         if known_active:
             available = min(available, w.active)
         ids = tuple(o.id for o in claims)
         if allocated + low > available:
             diagnostics.append(Diagnostic("erreur", "budget_connu_insuffisant", ids))
-        elif mining_workforce_supported(profile) and w.mining_capacity and not known_active:
+        elif local_mining_workforce_supported(profile) and w.mining_capacity and not known_active:
             diagnostics.append(Diagnostic("condition", "activite_miniere_non_publiee", ids))
         elif pop_extension and w.population > w.cap:
             guaranteed = min(w.industries, w.cap, w.mp)
@@ -1050,7 +1067,11 @@ def project_report(result: Resolution, prior: Knowledge, *,
             mines = explorer_meva_mines_supported(result.profile) and type(observed) is MiningWorldDetails
             if type(observed) is not WorldDetails and not mines or w.id not in meva_counts:
                 raise ValueError("indicateur_meva_hors_tranche")
-            observed = MevaWorldDetails(*details, meva_counts[w.id])
+            if mines and w.owner == player and isinstance(w, MiningWorld) and w.active is not None:
+                # NBL-D13 : seul le propriétaire connaît l'activité retenue après l'extraction.
+                observed = ActiveMevaMineDetails(*details, meva_counts[w.id], w.active)
+            else:
+                observed = MevaWorldDetails(*details, meva_counts[w.id])
         common = w.id, result.turn, tuple(sorted(w.links)), coordinates, observed
         if isinstance(w, PlunderedWorld):
             record = dict(plunder_count=w.plunder_count, plunder_countdown=w.plunder_countdown)
