@@ -484,7 +484,9 @@ def fleet_destruction_supported(profile: Profile) -> bool:
 
 
 def mining_conventions_supported(profile: Profile) -> bool:
-    return profile in (MINING_CONVENTIONS_PROFILE, MINING_PILOT_PROFILE) or fleet_destruction_supported(profile)
+    # Lot M3 : `missionnaire-conversion/1` se greffe sur `mines-conventions/1`.
+    return (profile in (MINING_CONVENTIONS_PROFILE, MINING_PILOT_PROFILE) or fleet_destruction_supported(profile)
+            or missionary_conversion_supported(profile))
 
 
 def concentrated_fire_supported(profile: Profile) -> bool:
@@ -508,7 +510,7 @@ def flee_supported(profile: Profile) -> bool:
 
 
 def capture_supported(profile: Profile) -> bool:
-    return profile == CAPTURE_PROFILE or flee_supported(profile) or missionary_conversion_supported(profile)
+    return profile == CAPTURE_PROFILE or flee_supported(profile)
 
 
 def combat_chains_supported(profile: Profile) -> bool:
@@ -576,9 +578,11 @@ def missionary_converts_supported(profile: Profile) -> bool:
 def missionary_conversion_supported(profile: Profile) -> bool:
     """Lot M3 : conversion automatique et conflit de Foi (R02 § VI.4.2, § VIII.1).
 
-    Le profil reprend M1 et M2 sur la base de `capture-ordinaire/1`, la plus
-    petite qui admet des flottes en guerre (§ VII.3.4 p. 43). Capture par
-    conversion et capture ordinaire selon NBL-D48, visibilité selon NBL-D49.
+    Le profil reprend M1 et M2 sur la base de `mines-conventions/1`, la plus
+    petite qui admet des flottes en guerre (§ VII.3.4 p. 43) avec le blocage
+    IV.7 et la capture d'une mine selon D09. Capture par conversion et capture
+    ordinaire selon NBL-D48, mines et relevé du blocage selon NBL-D50,
+    visibilité selon NBL-D49.
     Jihad, martyrs, pénalités de combat, déconversion et E x C restent hors tranche.
     """
     return profile == MISSIONARY_CONVERSION_PROFILE
@@ -1526,6 +1530,10 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             if (fleet is None or fleet.owner != o.player or world.kind != "ordinaire"
                     or world.mining_capacity or world.owner in (None, o.player)):
                 raise InvalidTurn("tir_protections_ou_orbite_invalide")
+            if players[o.player].role == "missionnaire":
+                # Lot M3 : détruire des protections coûte aussi des points au
+                # Missionnaire (R02 § VI.4 p. 29), décompte non raccordé.
+                raise UnsupportedScenario("tir_du_missionnaire_hors_tranche")
         elif o.action in COMBAT_ACTIONS:
             if not _label(o.target) or o.amount is not None:
                 raise InvalidTurn("ordre_mal_forme")
@@ -1848,7 +1856,7 @@ def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_enve
         planned = plan_ordinary_capture(worlds, fleets, capture_mines=capture_mines,
                                         complete_envelopes=complete_envelopes, neutralize_mines=neutralize_mines,
                                         neutral_protected_envelopes=neutral_protected_envelopes,
-                                        armed_neutrals=armed_neutrals)
+                                        armed_neutrals=armed_neutrals, converted_worlds=converted_worlds)
     except CaptureOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     captured = set()
@@ -2660,6 +2668,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
     frame("14")
     converted_worlds = frozenset()
+    owners_before_capture = {ident: w.owner for ident, w in worlds.items()}
     if conversion_enabled:
         _apply_conversion(state, worlds, fleets, players, converts, events, draw)
         # R02 § VI.4.2 et § VII.4 p. 44, NBL-D48 : à l'étape de capture, un monde
@@ -2672,11 +2681,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             faith = converts[ident][0]
             if w.owner == faith:
                 continue
-            if type(w) is not World or w.mining_capacity:
-                # Le compteur d'une mine prise (D09) n'est pas raccordé dans ce profil,
-                # comme pour la capture ordinaire d'une mine (`capture-ordinaire/1`).
-                raise UnsupportedScenario("capture_par_conversion_hors_tranche")
-            worlds[ident] = replace(w, owner=faith)
+            changed = replace(w, owner=faith)
+            if w.mining_capacity:
+                # NBL-D50 : comme la capture ordinaire d'une mine dans `mines-conventions/1`
+                # (D09) : compteur du Missionnaire à 1, capacité acquise et stock conservés,
+                # ni croissance, ni extraction, ni palier au tour de la prise.
+                changed = _start_mine_possession(changed)
+            worlds[ident] = changed
             captured.add(ident)
             events.append(Event("capture", "capture_conversion", ident, faith, w.owner))
     if capture_supported(state.profile):
@@ -2705,6 +2716,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 worlds[ident] = replace(w, owner=faith)
                 captured.add(ident)
                 events.append(Event("capture", "capture_conversion", ident, faith, w.owner))
+    if blockades is not None and conversion_enabled:
+        # NBL-D50 : la production du tour est engagée ; un monde qui change de
+        # propriétaire à l'étape de capture (conversion ou capture ordinaire)
+        # reprend son relevé de blocage face au nouveau propriétaire.
+        blockades.retake(worlds, fleets, sorted(ident for ident, owner in owners_before_capture.items()
+                                                if worlds[ident].owner != owner))
     frame("capture")
     guard_blockade()
     plundered, plunder_points = frozenset(), Counter()

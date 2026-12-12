@@ -404,7 +404,8 @@ class GameTurns:
                     and any(p.id == player and p.role == "missionnaire" for p in turn.initial.players)):
                 # R02 § VI.4 p. 29 : les pertes de points du Missionnaire au
                 # combat ne sont pas raccordées. Refuser au dépôt plutôt qu'à la résolution.
-                unsupported = tuple(sorted(o.id for o in orders if o.action in COMBAT_ACTIONS))
+                unsupported = tuple(sorted(o.id for o in orders
+                                           if o.action in COMBAT_ACTIONS or o.action is Action.FIRE_PROTECTIONS))
                 if unsupported:
                     review = Review((*review.diagnostics,
                                      Diagnostic("erreur", "tir_du_missionnaire_hors_tranche", unsupported)))

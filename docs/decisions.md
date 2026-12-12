@@ -738,6 +738,41 @@ l’information est une convention du projet. Recommandation retenue selon la
 consigne du propriétaire du projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
 
+## NBL-D50 — Mine prise par conversion et blocage repris à la capture (acceptée le 12 décembre 2026)
+
+Dans `missionnaire-conversion/1`, bâti sur `mines-conventions/1`, une mine
+prise par conversion suit D09 comme une mine prise par les forces : le
+compteur du Missionnaire vaut 1, la capacité acquise et le stock restent au
+monde, sans croissance, extraction ni palier au tour de la prise. Une mine
+neutre entièrement convertie ouvre de même un compteur à 1. Un monde
+entièrement converti n’est jamais neutralisé par la capture ordinaire
+(D48), même s’il est minier et disputé. Le blocage industriel (IV.7) reste
+relevé au poids 1 et fixe le budget des UP du tour ; à l’étape « Capture »,
+un monde qui change de propriétaire, par conversion ou par capture
+ordinaire, reprend son relevé face au nouveau propriétaire et à l’orbite de
+cette étape, pour la seule activité de la mise au point. Une mine n’a pas de
+relevé : sa mise au point n’utilise pas le blocage. Le tour suivant relève
+de nouveau le blocage au poids 1.
+
+E0, monde d’E sans protection, a 10 habitants, 10 industries et 20 MP.
+Miria y a 40 VC en guerre : au poids 1, les 10 UP d’E sont bloquées. Les
+10 conversions font passer E0 à Miria, dont les VC défendent désormais le
+monde : 10 industries actives à la mise au point, au lieu d’un refus
+`blocage_industriel_variable_hors_tranche` dans la base. Si P y a aussi
+45 VC en guerre, E0 passe quand même à Miria (D48) et 45 − 40 = 5 industries
+sont bloquées : 5 actives. Si E0 est une mine de capacité 2 au compteur 6,
+Miria la prend au compteur 1 avec ses 20 MP, sans extraction ; au tour
+suivant, compteur 2 et 22 MP.
+
+R02 § VIII.1, pp. 46–47, place la production aux poids 6 et 7, la capture
+après le poids 15 et l’activité à la mise au point ; § IV.7, pp. 21–22, ne
+compte que les VC adverses en guerre ; § VI.4.2, p. 30, capture le monde
+converti « avec ses protections ». Le point de départ du compteur (D09) et
+la reprise du relevé sont des conventions du projet ; `blocage-industriel/1`
+et ses successeurs refusent toujours tout changement du relevé. Recommandation
+retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

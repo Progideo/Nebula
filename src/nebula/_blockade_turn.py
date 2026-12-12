@@ -18,21 +18,33 @@ class _Site:
     orbit: tuple[OrbitFleet, ...]
 
 
-def _sites(worlds, fleets):
+def _orbits(fleets):
     by_world = defaultdict(list)
     for fleet in fleets.values():
         by_world[fleet.world].append(OrbitFleet(fleet.id, fleet.owner, fleet.vc, fleet.vt, fleet.peaceful))
+    return by_world
 
+
+def _site(world, by_world):
+    if world.owner is None or not world.industries:
+        return None
+    orbit = tuple(sorted(by_world.get(world.id, ()), key=lambda f: f.id))
+    if not any(f.owner != world.owner and not f.peaceful and f.vc for f in orbit):
+        return None
+    if world.kind != "ordinaire" or world.mining_capacity:
+        raise BlockadeOutsideSlice("blocage_industriel_minier_hors_tranche")
+    return _Site(world.owner, world.industries, world.population, world.cap, world.vi, world.vp, orbit)
+
+
+def _sites(worlds, fleets, skip=frozenset()):
+    by_world = _orbits(fleets)
     sites = {}
     for world in worlds.values():
-        if world.owner is None or not world.industries:
+        if world.id in skip:
             continue
-        orbit = tuple(sorted(by_world.get(world.id, ()), key=lambda f: f.id))
-        if not any(f.owner != world.owner and not f.peaceful and f.vc for f in orbit):
-            continue
-        if world.kind != "ordinaire" or world.mining_capacity:
-            raise BlockadeOutsideSlice("blocage_industriel_minier_hors_tranche")
-        sites[world.id] = _Site(world.owner, world.industries, world.population, world.cap, world.vi, world.vp, orbit)
+        site = _site(world, by_world)
+        if site is not None:
+            sites[world.id] = site
     return sites
 
 
@@ -41,14 +53,33 @@ class BlockadeWindow:
 
     def __init__(self, worlds, fleets):
         self._sites = _sites(worlds, fleets)
+        self._unsurveyed = frozenset()
         self.budgets = {
             ident: industry_blockade(s.owner, s.industries, s.population, worlds[ident].mp, s.vi, s.vp, s.orbit)
             for ident, s in self._sites.items()
         }
 
     def require_stable(self, worlds, fleets):
-        if self._sites != _sites(worlds, fleets):
+        if self._sites != _sites(worlds, fleets, self._unsurveyed):
             raise BlockadeOutsideSlice("blocage_industriel_variable_hors_tranche")
+
+    def retake(self, worlds, fleets, changed):
+        """NBL-D50 : relevé repris à l'étape de capture pour les mondes qui changent de propriétaire.
+
+        La production du tour a déjà été engagée sous le blocage du poids 1 ;
+        la mise au point calcule l'activité face au nouveau propriétaire. Une
+        mine n'a pas de relevé : sa mise au point n'utilise pas le blocage.
+        """
+        by_world = _orbits(fleets)
+        for ident in changed:
+            self._sites.pop(ident, None)
+            world = worlds[ident]
+            if world.mining_capacity:
+                self._unsurveyed |= {ident}
+                continue
+            site = _site(world, by_world)
+            if site is not None:
+                self._sites[ident] = site
 
     def active(self, world, population):
         site = self._sites.get(world.id)
