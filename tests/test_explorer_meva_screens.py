@@ -171,6 +171,11 @@ class MevaChoiceTests(unittest.TestCase):
         self.assertIn("Dernier indicateur connu : E = 3/8 au tour 02.", form)
         self.assertNotIn('value="mettre_en_valeur"', self.page(view(), role="empereur"))
 
+    def test_warning_wording_without_place(self):
+        from nebula._draft_html import meva_warning
+        self.assertEqual(meva_warning(0), "Aucune place ne reste : tous les VC engagés seront perdus (D35).")
+        self.assertEqual(meva_warning(1), "Au-delà de 1 place, tous les VC engagés seront perdus (D35).")
+
     def test_listing_and_preview_warn_when_own_vc_exceed_the_places(self):
         orders = (meva("x", "A", "FA", 2),)
         body = self.page(view(6), orders, preview=True)
