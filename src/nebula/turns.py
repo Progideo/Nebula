@@ -169,6 +169,8 @@ def _close(
         initial_fields.pop("mp_loading_grants")
     if initial.treasures is None:
         initial_fields.pop("treasures")
+    if initial.exploration is None:
+        initial_fields.pop("exploration")
     identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
@@ -285,6 +287,11 @@ class GameTurns:
                 prior = self._publication._resolved.get(initial.turn - 1)
                 if prior is None or initial.mp_loading_grants != prior.result.mp_loading_grants:
                     raise TurnFlowError("declarations_chargeurs_mp_differentes_du_resultat")
+            if previous is not None and initial.exploration is not None:
+                # T09z : le registre privé suit exactement le résultat officiel.
+                prior = self._publication._resolved.get(initial.turn - 1)
+                if prior is None or initial.exploration != prior.result.exploration:
+                    raise TurnFlowError("registre_exploration_different_du_resultat")
             if static_treasures_supported(initial.profile):
                 try:
                     _, worlds, fleets = _check_snapshot(initial)
