@@ -17,7 +17,7 @@ from .coloniser import (
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder,
     action_supported, ali_intelligence_supported, armed_neutrals_supported, black_hole_traversal_supported,
-    capture_supported, construction_supported, explorer_meva_supported,
+    capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, order_shape,
     merchant_conversion_supported, merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
@@ -550,7 +550,7 @@ def validate(
             fleet = fleets.get(o.subject)
             if fleet is None or fleet.world not in worlds or isinstance(worlds[fleet.world], BlackHoleIntel):
                 diagnostics.append(Diagnostic("erreur", "meva_flotte_ou_monde_non_autorise", (o.id,)))
-            elif o.target == "CM":
+            elif o.target == "CM" and not explorer_meva_mines_supported(profile):
                 diagnostics.append(Diagnostic("erreur", "meva_capacite_miniere_hors_tranche", (o.id,)))
             else:
                 meva_claims[fleet.id].append(o)
@@ -1045,8 +1045,10 @@ def project_report(result: Resolution, prior: Knowledge, *,
         else:
             observed = IndustryWorldDetails(*details, viewer.role) if industrial else WorldDetails(*details)
         if meva_counts is not None and w.kind == "ordinaire":
-            # Ce profil n'a ni mine possédée ni industrie détaillée (T09z-d).
-            if type(observed) is not WorldDetails or w.id not in meva_counts:
+            # Ces profils n'ont pas d'industrie détaillée (T09z-d). T09z-e : une mine
+            # possédée garde l'indicateur seul, sans compteur de possession ni avance.
+            mines = explorer_meva_mines_supported(result.profile) and type(observed) is MiningWorldDetails
+            if type(observed) is not WorldDetails and not mines or w.id not in meva_counts:
                 raise ValueError("indicateur_meva_hors_tranche")
             observed = MevaWorldDetails(*details, meva_counts[w.id])
         common = w.id, result.turn, tuple(sorted(w.links)), coordinates, observed

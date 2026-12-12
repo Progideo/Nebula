@@ -527,7 +527,7 @@ mise au point et la prochaine augmentation aura lieu à 14.
 
 R02 § VI.6.2, p. 34 : chaque VC « avancera de trois tours la prochaine
 augmentation de la capacité minière ». Aucun exemple ne franchit un
-multiple de 7. Mise en œuvre prévue dans un lot ultérieur.
+multiple de 7. Mise en œuvre : [T09z-e](explorateur-decouvertes.md#t09z-e--effet-capacité-minière).
 
 ## NBL-D38 — Compteur minier d’un monde offert après MEVA (acceptée le 12 décembre 2026)
 
@@ -562,6 +562,31 @@ passe (20 points), la seconde est refusée.
 
 R02 § VI.6.2 et § VIII.1 ne traitent pas ce cas. L’ordre de saisie est
 celui du lot gelé.
+
+## NBL-D41 — MEVA minière sur un monde neutre (acceptée le 12 décembre 2026)
+
+Une MEVA de capacité minière effectuée sur un monde neutre ne donne
+aucune avance de compteur : l’avance est perdue. La MEVA compte
+toujours dans E et rapporte ses points. E1 sacrifie 1 VC en CM sur le
+monde neutre W de capacité 2 : il marque 20 points et E augmente de 1.
+Si Maxtor prend W plus tard, son compteur démarre comme pour toute
+prise (NBL-D09).
+
+R02 § VI.6.2, p. 34, avance « la prochaine augmentation de la capacité
+minière », qui suppose un propriétaire (§ III.1.6, p. 7 : un monde
+neutre ne produit pas). Le texte ne traite pas le monde neutre.
+Voir [T09z-e](explorateur-decouvertes.md#t09z-e--effet-capacité-minière).
+
+## NBL-D42 — Prise d’un monde après une MEVA minière (acceptée le 12 décembre 2026)
+
+Lors d’une prise, le compteur du nouveau propriétaire repart de 1
+(NBL-D09) et l’avance acquise par les MEVA de capacité minière est
+perdue. Miranda possède W depuis 3 tours et l’a mis en valeur avec
+2 VC en CM : son compteur vaut 9. Si Maxtor prend W, son compteur vaut 1.
+
+R02 § VI.6.2, p. 34, ne traite que le cadeau (NBL-D38). D42 applique à
+la prise la règle de D09.
+Voir [T09z-e](explorateur-decouvertes.md#t09z-e--effet-capacité-minière).
 
 ## Hors périmètre de la référence documentaire
 

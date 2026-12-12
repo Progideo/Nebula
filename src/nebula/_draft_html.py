@@ -246,7 +246,13 @@ def _meva_fields(view: Knowledge, choice: OrderChoice, edit: Optional[Order]) ->
                   f'value="{amount}" required></label>')
     fields.append(f"<small>De 1 à {fleet.vc} VC, selon la flotte publiée.</small>")
     fields.append(f'<label>Effet <select name="cible" required>{options}</select></label>')
-    fields.append("<small>La capacité minière n’est pas encore proposée dans ce profil.</small>")
+    if "CM" in choice.targets:
+        # T09z-e : R02 § VI.6.2 et NBL-D41. L'avance n'est pas publiée.
+        fields.append("<small>Capacité minière : chaque VC avance de trois tours la prochaine augmentation de "
+                      "la capacité minière du propriétaire. Sur un monde neutre, l’avance est perdue (règle D41), "
+                      "mais la mise en valeur compte et rapporte ses points.</small>")
+    else:
+        fields.append("<small>La capacité minière n’est pas encore proposée dans ce profil.</small>")
     places = meva_places(view, world)
     intel = next(item for item in view.worlds if item.id == world)
     if places is None:
