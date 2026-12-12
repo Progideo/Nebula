@@ -2330,8 +2330,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         outcome(o)
     if converts:
         for subject, cost in sorted(expenses.items()):
-            # NBL-D46 : « E x P » prend d'abord les non-convertis. Au-delà, il
-            # faudrait les ordres E x C / E x N du lot M4. Déjà refusé au dépôt.
+            # NBL-D46 : l'ordre raccordé est « E x N » et n'emmène que des
+            # non-convertis. E x C / E x P attendent le lot M4. Déjà refusé au dépôt.
             if subject in converts and cost > worlds[subject].population - converts[subject][1]:
                 raise UnsupportedScenario("emigration_de_convertis_hors_tranche")
     for subject, cost in expenses.items():

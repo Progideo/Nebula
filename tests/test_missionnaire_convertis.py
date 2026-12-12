@@ -1,7 +1,7 @@
 """Deuxième lot du Missionnaire : profil `missionnaire-convertis/1`.
 
 R02 § III.1.5 pp. 7–8 (population N / C, croissance), § IV.2 pp. 14–15
-(« E x P »), § VI.4 p. 29 (points), § VI.4.2 p. 30 (une seule Foi, capture
+(« E x N »), § VI.4 p. 29 (points), § VI.4.2 p. 30 (une seule Foi, capture
 d'un monde entièrement converti avec ses protections), § VIII.1 p. 47
 (étape « Capture ») ; NBL-D45, NBL-D46 et NBL-D47.
 """
@@ -190,6 +190,26 @@ class ConvertsTurnTests(unittest.TestCase):
         nxt = finish(state=following(STATE, result, "c5"))
         self.assertEqual((final(nxt, "E0").population, converts(nxt)["E0"]), (8, ("M", 8)))
         self.assertFalse(any(e.kind == "capture_conversion" for e in nxt.events))
+
+    def test_an_arrival_on_the_emptied_world_prevents_the_capture(self):
+        # E vide E0 de ses non-convertis, mais M y émigre 1 non-converti de M1.
+        result = finish(E_ALL_N, Order("m-vers-e0", "M", Action.EMIGRATE, "M1", "E0", 1))
+        self.assertEqual((final(result, "E0").owner, converts(result)["E0"]), ("E", ("M", 7)))
+        self.assertFalse(any(e.kind == "capture_conversion" for e in result.events))
+
+    def test_arrivals_on_a_fully_converted_world_end_its_twenty_points(self):
+        result = finish(Order("e-vers-m0", "E", Action.EMIGRATE, "E0", "M0", 2))
+        self.assertEqual(final(result, "M0").owner, "M")
+        self.assertEqual(converts(result)["M0"], ("M", 10))
+        self.assertGreater(final(result, "M0").population, 10)
+        self.assertEqual(motives(result, "M")["mondes_convertis"], 0)
+
+    def test_a_missionary_emptying_his_own_world_loses_it_to_the_other_faith(self):
+        # M1, monde de M, abrite 8 convertis de J : ses 2 non-convertis partent.
+        result = finish(Order("m-vide-m1", "M", Action.EMIGRATE, "M1", "M0", 2))
+        self.assertEqual((final(result, "M1").owner, converts(result)["M1"]), ("J", ("J", 8)))
+        self.assertIn(Event("capture", "capture_conversion", "M1", "J", "M"), result.events)
+        self.assertEqual(motives(result, "J"), {"mondes_possedes": 10, "mondes_convertis": 20, "convertis": 0})
 
     def test_capture_report_lists_the_conversion_for_an_observer(self):
         result = finish(E_ALL_N)

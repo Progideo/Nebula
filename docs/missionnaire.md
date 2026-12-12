@@ -15,12 +15,12 @@ Source : [règlement R02 du 14 septembre 2002](https://nebula.ludimail.net/regle
 | Croissance en non-convertis, sauf monde entièrement converti | § III.1.5 p. 8 | **M2** |
 | Surpopulation au prorata N / C | § IV.6 p. 21 | Avec un profil de population (le profil M2 n’a pas de surpopulation) |
 | 20 points supplémentaires par monde entièrement converti | § VI.4 p. 29 | **M2** |
-| 1 point par tour pour 10 convertis possédés | § VI.4 p. 29 | **M2**, au total de la galaxie ([NBL-D47](decisions.md)) |
+| 1 point par tour pour 10 convertis possédés | § VI.4 p. 29 | **M2**, au total de la galaxie ([NBL-D47](decisions.md#nbl-d47--1-point-pour-10-convertis-au-total-de-la-galaxie-acceptée-le-12-décembre-2026)) |
 | Conversion automatique : 0,25 par converti et par VC en guerre, arrondi aléatoire, flottes en paix et VT exclues | § VI.4.2 p. 30 ; § VII.3.4 p. 43 ; § VIII.1 p. 47 (après les combats, avant la capture) | M3, en raccordant la primitive T07 |
 | Capture d’un monde entièrement converti, avec ses protections | § VI.4.2 p. 30 ; § VII.4 p. 44 | **M2** à l’étape de capture ; M3 pour les mondes convertis par conversion automatique |
 | Conflit de foi entre missionnaires, A3 | § VI.4.2 pp. 30–31 | M3 (primitive T07 déjà vérifiée) |
 | Exception du pillage qui rend un monde entièrement converti | § VI.4.2 p. 30 ; § VI.2.1 pp. 27–28 | M3, avec le pillage |
-| Émigration, chargement et déchargement de convertis (`E x C`, `C x C`, `D x C`) | § IV.2 pp. 14–15 ; § V.3 pp. 23–24 | M4 ; « E x P » prend d’abord les non-convertis dès M2 ([NBL-D46](decisions.md)) |
+| Émigration, chargement et déchargement de convertis (`E x C`, `C x C`, `D x C`) | § IV.2 pp. 14–15 ; § V.3 pp. 23–24 | M4 ; dès M2, l’émigration raccordée (« E x N ») n’emmène que des non-convertis ([NBL-D46](decisions.md#nbl-d46--lémigration-raccordée-nemmène-que-des-non-convertis-acceptée-le-12-décembre-2026)) |
 | Déconversion par PC (`F_f D x PC`), 1 chance sur 2 par PC, points du marchand | § VI.4.3 p. 31 ; § VI.7 p. 35 ; § VIII.1 p. 46 (poids 9) | M5 |
 | −1 point par vaisseau, population ou industrie détruit en combat, sauf Jihad | § VI.4 p. 29 | M6 |
 | 2 points par martyr, sauf s’il est tué par la cible du Jihad | § VI.4 p. 29 | M6, après les tirs sur les populations |
@@ -93,8 +93,8 @@ entrées pour un monde (une seule Foi reste, § VI.4.2), Foi qui n’est pas un
 Missionnaire, nombre nul ou supérieur à la population, monde entièrement
 converti qui n’appartient pas au Missionnaire de cette Foi.
 
-- **Émigration (poids 5)** : « E x P » prend d’abord les non-convertis
-  ([NBL-D46](decisions.md)). Émigrer au-delà des non-convertis du monde est
+- **Émigration (poids 5)** : l’ordre raccordé, « E x N », n’emmène que des non-convertis
+  ([NBL-D46](decisions.md#nbl-d46--lémigration-raccordée-nemmène-que-des-non-convertis-acceptée-le-12-décembre-2026)). Émigrer au-delà des non-convertis du monde est
   refusé au dépôt et gardé à la résolution
   (`emigration_de_convertis_hors_tranche`). Sans surpopulation dans ce
   profil, les non-convertis publiés au propriétaire sont ceux du poids 5 ;
@@ -113,7 +113,7 @@ converti qui n’appartient pas au Missionnaire de cette Foi.
   `mondes_possedes` (5 par monde, D45), `mondes_convertis` (20 par monde
   possédé entièrement converti à sa Foi) et `convertis` (total de ses
   convertis dans la galaxie divisé par 10, arrondi à l’inférieur,
-  [NBL-D47](decisions.md)). Libellés du rapport privé : « Mondes possédés »,
+  [NBL-D47](decisions.md#nbl-d47--1-point-pour-10-convertis-au-total-de-la-galaxie-acceptée-le-12-décembre-2026)). Libellés du rapport privé : « Mondes possédés »,
   « Mondes convertis », « Convertis ».
 - **Publication** : partout où un rapport décrit la population d’un monde,
   `ConvertedWorldDetails` y ajoute le nombre de convertis et la Foi

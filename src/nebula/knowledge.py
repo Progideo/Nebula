@@ -730,8 +730,8 @@ def validate(
         # Profils population : la surpopulation peut tuer tout l'excédent avant le poids 5.
         survivors = min(w.population, w.cap) if pop_extension else w.population
         if missionary_converts_supported(profile):
-            # NBL-D46 : « E x P » prend d'abord les non-convertis connus. Émigrer
-            # des convertis attend les ordres E x C / E x N (lot M4). Sans
+            # NBL-D46 : l'ordre raccordé « E x N » n'emmène que des non-convertis
+            # connus. Émigrer des convertis attend E x C / E x P (lot M4). Sans
             # surpopulation dans ce profil, la population publiée est celle du poids 5.
             known_converts = w.converts if isinstance(w, ConvertedWorldDetails) else 0
             if departures > w.population - known_converts:

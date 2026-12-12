@@ -636,25 +636,28 @@ comme premier tour de possession. Recommandation retenue selon la
 consigne du propriétaire du projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m1--profil-missionnaire-possession1).
 
-## NBL-D46 — « E x P » prend d’abord les non-convertis (acceptée le 12 décembre 2026)
+## NBL-D46 — L’émigration raccordée n’emmène que des non-convertis (acceptée le 12 décembre 2026)
 
-L’ordre d’émigration du moteur est l’ordre « E x P » de R02 : il prend
-d’abord les non-convertis du monde de départ. Tant que les ordres
-« E x C » et « E x N » ne sont pas raccordés (lot M4), émigrer plus de
-populations que le monde n’a de non-convertis est hors tranche : refus au
-dépôt (`emigration_de_convertis_hors_tranche`, sur la somme des départs du
+L’ordre d’émigration du moteur (`emigrer_non_convertis`) correspond à
+« M_m E x N M_n » de R02 § IV.2 (voir [l’émigration](emigration-trou-noir.md)) :
+il n’emmène que des non-convertis. Tant que « E x C » et « E x P » ne sont
+pas raccordés (lot M4), émigrer plus de populations que le monde n’a de
+non-convertis est hors tranche : refus au dépôt
+(`emigration_de_convertis_hors_tranche`, sur la somme des départs du
 monde) et garde à la résolution. Les arrivées sont des non-convertis.
 M_15, possédé par Maxtor, a 86 populations dont 12 converties à la Foi de
 Miria : Maxtor peut émigrer jusqu’à 74 populations ; un ordre de 75, ou
 deux ordres de 40, sont refusés. S’il émigre ses 74 non-convertis, les 12
 convertis restent seuls et le monde passe à Miria à l’étape de capture.
 
-R02 § IV.2, pp. 14–15, laisse le programme « choisir à votre place » pour
-« E x P » sans fixer de priorité. Prendre d’abord les non-convertis est la
-seule lecture qui n’exige ni tirage ni règle d’attribution d’une émigration
-de convertis d’un autre joueur (« c’est le propriétaire des convertis
-émigrés qui capture le monde s’il est neutre »). Recommandation retenue
-selon la consigne du propriétaire du projet du 12 décembre 2026.
+Cette décision ne tranche pas la répartition de « E x P », que R02 laisse
+au programme (« Le programme se fera un plaisir de choisir à votre
+place »). Elle sera fixée avec le lot M4 ; l’analogue attesté le plus
+proche est le chargement et le déchargement « C x P » / « D x P » de
+§ V.3, qui conservent le rapport entre convertis et non-convertis
+présents. Pour M_15, « E 43 P » donnerait alors environ 37 non-convertis
+et 6 convertis. Recommandation retenue selon la consigne du propriétaire
+du projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m2--profil-missionnaire-convertis1).
 
 ## NBL-D47 — 1 point pour 10 convertis, au total de la galaxie (acceptée le 12 décembre 2026)
@@ -666,7 +669,11 @@ Il se lit sur l’état final du tour, comme D45. Jason a 7 convertis sur son
 monde M_1, 8 sur M_2 possédé par un Empereur et 5 sur M_3 possédé par un
 autre Missionnaire : 20 convertis donnent 2 points, alors qu’un arrondi
 par monde donnerait 0 + 0 + 0 = 0. Les 20 points supplémentaires d’un monde
-entièrement converti restent réservés aux mondes qu’il possède.
+entièrement converti restent réservés aux mondes qu’il possède, et se
+comptent eux aussi à chaque tour, comme le résume la
+[référence approuvée](reference-jeu-2002.md) (« Par tour, +5 par monde
+possédé, +20 supplémentaires si entièrement converti ») : M0 entièrement
+converti pendant 10 tours rapporte 200 points, et non une prime unique de 20.
 
 R02 § VI.4, p. 29, compte « 10 convertis possédés » sans préciser le
 monde ; les convertis d’un autre monde restent à la Foi du Missionnaire
