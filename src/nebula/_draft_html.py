@@ -108,6 +108,7 @@ _DIAGNOSTICS = {
     "postures_incompatibles": "Choisissez une seule posture pour cette flotte.",
     "posture_flotte_non_possedee": "Cette flotte ne vous appartient pas d’après le rapport.",
     "budget_connu_insuffisant": "Ressources connues insuffisantes pour les ordres de production de ce monde.",
+    "emigration_videant_le_monde_hors_tranche": "Cette émigration viderait le monde : gardez au moins une population.",
     "activite_miniere_non_publiee": "Le nombre d’industries actives de cette mine n’est pas publié. Le budget reste à vérifier.",
     "vi_connus_insuffisants": "Pas assez de VI connus sur ce monde pour cet ordre.",
     "vp_connus_insuffisants": "Pas assez de VP connus sur ce monde pour cet ordre.",
