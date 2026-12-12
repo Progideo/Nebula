@@ -182,7 +182,9 @@ Ce profil reprend `explorateur-decouvertes/1` et ajoute l’ordre
 - **Saisie.** Le dépôt refuse l’ordre d’un joueur d’une autre classe
   (`meva_reservee_a_l_explorateur`), d’une flotte inconnue ou en orbite
   d’un trou noir. L’aperçu indique que les VC et les places se
-  vérifient au poids 12, sans réserver de place.
+  vérifient au poids 12, sans réserver de place. Il avertit
+  (`vc_meva_au_dela_des_vc_connus`) quand une flotte engage plus de VC
+  qu’elle n’en a selon le rapport et les constructions prévues.
 - **Poids 12.** Les VC sont comptés après sondages, constructions et
   transferts. Si une flotte n’a plus assez de VC pour tous ses ordres
   MEVA, ils sont tous refusés (`vc_meva_insuffisants_au_poids_12`) sans
@@ -219,4 +221,7 @@ Restent hors de ce profil :
   possession que ce profil ne gère pas, avec D37 et D38 ;
 - l’indicateur public E = x/8 (D39) et le formulaire de la
   [maquette validée](maquette-meva.md), au lot suivant ;
-- la perte d’un point par population détruite.
+- la perte d’un point par population détruite ;
+- une flotte chargée de MP : retirer ses VC peut laisser une cargaison
+  sans place (`cargaison_et_meva_hors_tranche`). Ce profil ne charge
+  pas de MP et ses flottes de départ n’en portent pas.

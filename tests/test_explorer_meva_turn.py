@@ -196,12 +196,15 @@ class ExplorerMevaTurnTests(unittest.TestCase):
         self.assertIn("Mises en valeur · +40", _report(report, lambda ident: "#" + ident))
 
     def test_preview_marks_weight_twelve_conditions(self):
-        from nebula.knowledge import BlackHoleIntel, Knowledge, OwnFleet, WorldIntel, preview
+        from nebula.knowledge import BlackHoleIntel, Diagnostic, Knowledge, OwnFleet, WorldIntel, preview
         view = Knowledge(STATE.game, "A", 3, 3, (WorldIntel("W1", 3, ("A0", "H")), BlackHoleIntel("H", 3)),
                          (OwnFleet("FA", "W1", 3, 0, 0), OwnFleet("FH", "H", 1, 0, 0)))
         shown = preview(view, EXPLORER_MEVA_PROFILE, (meva("m", "A", "FA", 5),))
         self.assertTrue(shown.review.accepted)
         self.assertEqual(shown.conditional[0].conditions, ("vc_disponibles_au_poids_12", "places_au_poids_12_a_verifier"))
+        # 5 VC demandés pour 3 connus : avertissement, pas refus (un transfert peut compléter).
+        self.assertEqual(shown.review.diagnostics, (Diagnostic("condition", "vc_meva_au_dela_des_vc_connus", ("m",)),))
+        self.assertEqual(preview(view, EXPLORER_MEVA_PROFILE, (meva("m", "A", "FA", 3),)).review.diagnostics, ())
         for order, code in ((meva("m", "A", "FH", 1), "meva_flotte_ou_monde_non_autorise"),
                             (meva("m", "A", "FX", 1), "meva_flotte_ou_monde_non_autorise"),
                             (meva("m", "A", "FA", 1, "CM"), "meva_capacite_miniere_hors_tranche")):

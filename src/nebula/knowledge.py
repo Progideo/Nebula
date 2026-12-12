@@ -273,6 +273,7 @@ def validate(
     known_treasure_targets = (set(fleets) | {f.id for f in foreign_fleets}
                               if treasure_transfer_supported(profile) else set())
     expenses, transfers, conversions = defaultdict(list), defaultdict(list), defaultdict(list)
+    meva_claims = defaultdict(list)
     potential_captures = set()
     logistics = []
     protection_targets = defaultdict(list)
@@ -535,6 +536,8 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "meva_flotte_ou_monde_non_autorise", (o.id,)))
             elif o.target == "CM":
                 diagnostics.append(Diagnostic("erreur", "meva_capacite_miniere_hors_tranche", (o.id,)))
+            else:
+                meva_claims[fleet.id].append(o)
         elif o.action is Action.FIRE_PROTECTIONS:
             fleet = fleets.get(o.subject)
             details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
@@ -696,6 +699,11 @@ def validate(
             diagnostics.append(Diagnostic("erreur", reason, ids))
         elif survivors_max + incoming > limit:
             diagnostics.append(Diagnostic("condition", "place_a_verifier_au_poids_5", ids))
+    for ident, claims in sorted(meva_claims.items()):
+        # Des VC reçus au poids 11 peuvent encore couvrir l'écart : simple avertissement.
+        if sum(o.amount for o in claims) > own_stock(fleets[ident], "vc"):
+            diagnostics.append(Diagnostic("condition", "vc_meva_au_dela_des_vc_connus",
+                                          tuple(o.id for o in claims)))
     for ident, claims in sorted(transfers.items()):
         details = owned_details(worlds.get(ident))
         ids = tuple(o.id for o in claims)
