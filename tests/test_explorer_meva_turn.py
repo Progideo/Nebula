@@ -140,14 +140,25 @@ class ExplorerMevaTurnTests(unittest.TestCase):
         self.assertEqual(result.exploration.growth, ())
         self.assertEqual(dict(result.exploration.counts)["W1"], 10)  # Observation de C seulement.
 
-    def test_vc_are_counted_at_weight_twelve(self):
-        # Deux ordres de la même flotte dépassent ses 3 VC : les deux sont refusés ensemble.
-        result = finish(meva("a1", "A", "FA", 2), meva("a2", "A", "FA", 2))
+    def test_d40_orders_of_a_fleet_run_in_input_order(self):
+        # FA a 3 VC. D40 : le premier ordre saisi passe, le suivant est refusé sans perte,
+        # un troisième qui tient dans le reste passe encore.
+        orders = (meva("z", "A", "FA", 2), meva("b", "A", "FA", 2), meva("a", "A", "FA", 1))
+        result = finish(*orders, draws={GROWTH_W1: 0})
         self.assertEqual({(o.id, o.applied, o.reason) for o in result.outcomes},
-                         {("a1", False, "vc_meva_insuffisants_au_poids_12"),
-                          ("a2", False, "vc_meva_insuffisants_au_poids_12")})
-        self.assertEqual(final_fleet(result, "FA").vc, 3)
-        self.assertEqual(motives(result, "A")["mises_en_valeur"], 0)
+                         {("z", True, None), ("b", False, "vc_meva_insuffisants_au_poids_12"), ("a", True, None)})
+        self.assertEqual((final_fleet(result, "FA").vc, motives(result, "A")["mises_en_valeur"]), (0, 60))
+        # Dans l'autre ordre de saisie, « b » passe à la place de « z ».
+        swapped = finish(orders[1], orders[0], orders[2], draws={GROWTH_W1: 0})
+        self.assertEqual({o.id for o in swapped.outcomes if not o.applied}, {"z"})
+
+    def test_vc_are_counted_at_weight_twelve(self):
+        # Après un transfert de 2 VC au poids 11, FA n'a plus qu'1 VC : 1 VC P passe, 2 VC P non.
+        give = Order("a-don", "A", Action.TRANSFER_VC, "FA", "FC", 2)
+        result = finish(give, meva("a1", "A", "FA", 2), meva("a2", "A", "FA", 1), draws={GROWTH_W1: 0})
+        self.assertEqual({(o.id, o.applied) for o in result.outcomes if o.phase == "12"},
+                         {("a1", False), ("a2", True)})
+        self.assertEqual((final_fleet(result, "FA").vc, motives(result, "A")["mises_en_valeur"]), (0, 20))
         # Un transfert du poids 11 fournit les VC sacrifiés au poids 12.
         gift = Order("c-don", "C", Action.TRANSFER_VC, "FC", "FA", 2)
         result = finish(gift, meva("a1", "A", "FA", 2), meva("a2", "A", "FA", 2), draws={GROWTH_W1: 0})

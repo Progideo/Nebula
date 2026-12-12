@@ -1845,13 +1845,14 @@ def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False, on_capt
             events.append(Event("piratage", "perte_mp_changement_proprietaire", fleet_id, pirate, amount=lost))
 
 
-def _weight_twelve_meva(state, orders, worlds, fleets, players, outcome, events, draw):
-    """R02 § VI.6.2 et VIII.1 (poids 12), NBL-D31 et D35.
+def _weight_twelve_meva(state, orders, positions, worlds, fleets, players, outcome, events, draw):
+    """R02 § VI.6.2 et VIII.1 (poids 12), NBL-D31, D35 et D40.
 
     Les VC sont comptés au poids 12, après sondages, constructions et
-    transferts. Tous les ordres d'une flotte sont refusés ensemble si elle
-    n'a plus assez de VC. Renvoie le registre avant observations et les
-    points de mise en valeur de chaque Explorateur.
+    transferts. D40 : les MEVA d'une flotte s'exécutent dans l'ordre de
+    saisie (`positions`, rang dans le lot gelé). Un ordre qui demande plus
+    que les VC restants est refusé sans perte, les suivants sont examinés.
+    Renvoie le registre avant observations et les points de chaque Explorateur.
     """
     from .meva import MevaSacrifice, settle_meva_from_exploration_count
 
@@ -1861,22 +1862,25 @@ def _weight_twelve_meva(state, orders, worlds, fleets, players, outcome, events,
             by_fleet[o.subject].append(o)
     refusals, sacrifices = {}, defaultdict(list)
     for ident in sorted(by_fleet):
-        group, fleet = by_fleet[ident], fleets.get(ident)
-        required = sum(o.amount for o in group)
-        if fleet is None or any(fleet.owner != o.player for o in group):
-            refusals[ident] = "flotte_meva_indisponible_au_poids_12"
-        elif required > fleet.vc:
-            refusals[ident] = "vc_meva_insuffisants_au_poids_12"
-        else:
-            remaining = fleet.vc - required
+        fleet = fleets.get(ident)
+        spent = 0
+        for o in sorted(by_fleet[ident], key=lambda order: positions[order.id]):
+            if fleet is None or fleet.owner != o.player:
+                refusals[o.id] = "flotte_meva_indisponible_au_poids_12"
+            elif spent + o.amount > fleet.vc:
+                refusals[o.id] = "vc_meva_insuffisants_au_poids_12"
+            else:
+                spent += o.amount
+                sacrifices[fleet.world].append(MevaSacrifice(o.player, ident, o.target, o.amount))
+        if spent:
+            remaining = fleet.vc - spent
             if fleet.cargo_mp > remaining + fleet.vt * players[fleet.owner].car:
                 raise UnsupportedScenario("cargaison_et_meva_hors_tranche")
-            sacrifices[fleet.world].extend(MevaSacrifice(o.player, ident, o.target, o.amount) for o in group)
             fleets[ident] = replace(fleet, vc=remaining)
-            events.append(Event("12", "sacrifice_meva", ident, fleet.owner, fleet.world, amount=required))
+            events.append(Event("12", "sacrifice_meva", ident, fleet.owner, fleet.world, amount=spent))
     for o in orders:
         if o.action is Action.MEVA:
-            outcome(o, refusals.get(o.subject))
+            outcome(o, refusals.get(o.id))
 
     counts, growth = dict(state.exploration.counts), dict(state.exploration.growth)
     points = Counter()
@@ -2287,7 +2291,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     exploration = state.exploration
     meva_points = None
     if explorer_meva_supported(state.profile):
-        exploration, meva_points = _weight_twelve_meva(state, orders, worlds, fleets, players, outcome, events, draw)
+        positions = {o.id: rank for rank, o in enumerate(batch.orders)}
+        exploration, meva_points = _weight_twelve_meva(state, orders, positions, worlds, fleets, players,
+                                                       outcome, events, draw)
         frame("12")
 
     if logistics_supported(state.profile):

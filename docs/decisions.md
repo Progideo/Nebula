@@ -551,6 +551,18 @@ observations affiche E = 10/8. Les places restantes valent toujours
 R02 § VI.6.2, p. 33, montre l’indicateur sous la forme `E = 3/8` sans
 traiter le dépassement que D31 permet par les observations.
 
+## NBL-D40 — MEVA d’une flotte dans l’ordre de saisie (acceptée le 12 décembre 2026)
+
+Quand une flotte n’a plus, au poids 12, assez de VC pour toutes ses
+MEVA, elles s’exécutent dans l’ordre où le joueur les a saisies. Un
+ordre qui demande plus que les VC restants est refusé sans perte, et
+les ordres suivants sont encore examinés. FA a 3 VC, en transfère 2 au
+poids 11 et demande `E 1 VC P` puis `E 2 VC P` : la première MEVA
+passe (20 points), la seconde est refusée.
+
+R02 § VI.6.2 et § VIII.1 ne traitent pas ce cas. L’ordre de saisie est
+celui du lot gelé.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

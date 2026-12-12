@@ -176,7 +176,7 @@ Ce profil reprend `explorateur-decouvertes/1` et ajoute l’ordre
 `MEVA` (« Mettre en valeur le monde »), code historique
 `F_f E x VC P` ou `CM`, non exclusif, au poids 12. Sources : R02
 § VI.6 p. 32 (20 points par MEVA), § VI.6.2 pp. 33–35, § III.1.5 p. 7,
-§ VIII.1 p. 47, [D05, D31 et D35](decisions.md) et la
+§ VIII.1 p. 47, [D05, D31, D35 et D40](decisions.md) et la
 [brique de partage](meva-partage.md).
 
 - **Saisie.** Le dépôt refuse l’ordre d’un joueur d’une autre classe
@@ -186,9 +186,10 @@ Ce profil reprend `explorateur-decouvertes/1` et ajoute l’ordre
   (`vc_meva_au_dela_des_vc_connus`) quand une flotte engage plus de VC
   qu’elle n’en a selon le rapport et les constructions prévues.
 - **Poids 12.** Les VC sont comptés après sondages, constructions et
-  transferts. Si une flotte n’a plus assez de VC pour tous ses ordres
-  MEVA, ils sont tous refusés (`vc_meva_insuffisants_au_poids_12`) sans
-  perte. Sinon les VC sont retirés, puis chaque monde est réglé par
+  transferts. Les MEVA d’une flotte s’exécutent dans l’ordre de saisie
+  ([D40](decisions.md)) : un ordre qui dépasse les VC restants est
+  refusé sans perte (`vc_meva_insuffisants_au_poids_12`). Les VC des
+  ordres admis sont retirés, puis chaque monde est réglé par
   `settle_meva_from_exploration_count` : places `max(0, 8 − E)`,
   20 points par place partagés selon D05, D35 au-delà des places.
   E augmente du nombre de MEVA effectives, avant les observations.
