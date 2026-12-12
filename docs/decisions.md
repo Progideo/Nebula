@@ -606,7 +606,9 @@ Prolonge D37.
 
 Quand un monde est pris par émigration au poids 5 et reçoit un effet CM
 au poids 12 du même tour, l’avance profite au preneur. Son compteur vaut
-1 (D09) plus 3 par effet, sans extraction ce tour. Les paliers franchis
+1 (D09) plus 3 par effet, sans extraction ce tour. Sur un monde de
+capacité nulle, le compteur est l’avance seule, comme dans l’exemple
+M_55 de R02. Les paliers franchis
 s’appliquent dès cette mise au point (D37, D43). W, neutre et de
 capacité 2, est pris par B ; A y sacrifie 2 VC CM : le compteur de B
 vaut 1 + 6 = 7 et la capacité passe à 3. L’avance d’un ancien

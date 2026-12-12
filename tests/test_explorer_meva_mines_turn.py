@@ -218,6 +218,26 @@ class MiningMevaTurnTests(unittest.TestCase):
         then = finish(state=following(taken, state))
         self.assertEqual((final_world(then, "W1").possession_turns, final_world(then, "W1").mp), (2, 2))
 
+    def test_d44_on_a_zero_capacity_world_follows_m55(self):
+        # W1 de capacité nulle : le compteur est l'avance seule (M_55), sans le 1 de D09.
+        state = replace(STATE, worlds=tuple(replace(w, mining_capacity=0) if w.id == "W1" else w for w in WORLDS))
+        one = finish(emigrate("e"), meva("w", "A", "FW", 1), state=state)
+        self.assertEqual((type(final_world(one, "W1")), mining_of(one)), (World, (("W1", "B", 3),)))
+        two = finish(emigrate("e"), meva("w", "A", "FW", 2), state=state)
+        self.assertEqual(mining_of(two), (("W1", "B", 6),))
+        opened = finish(state=following(two, state))
+        w1 = final_world(opened, "W1")
+        self.assertEqual((type(w1), w1.mining_capacity, w1.possession_turns), (MiningWorld, 1, 0))
+
+    def test_published_owner_mine_details_survive_the_checkpoint(self):
+        from nebula.publication import PublishedReport
+        result = finish(meva("m", "A", "FA", 1))
+        prior = Knowledge(STATE.game, "B", 3, 3, (WorldIntel("M1", 3, ("A0", "B0", "W1")),), ())
+        report = PublishedReport._from_candidate(project_report(result, prior))
+        self.assertTrue(any(isinstance(w.details, ActiveMevaMineDetails) for w in report.knowledge.worlds))
+        payload = json.loads(json.dumps(report, default=_checkpoint._encode_extra))
+        self.assertEqual(_checkpoint._decode(PublishedReport, payload), report)
+
     def test_d44_cm_on_a_world_taken_at_weight_five_profits_the_taker(self):
         # B prend W1 (capacité 2) au poids 5 ; A y sacrifie 1 VC CM au poids 12.
         # D09 : compteur 1 sans extraction ; D44 : + 3 pour B, soit 4.

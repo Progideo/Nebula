@@ -1926,6 +1926,8 @@ def _weight_twelve_meva(state, orders, positions, worlds, fleets, players, outco
                 # neutre l'avance est perdue, la MEVA reste comptée dans E et notée.
                 # NBL-D44 : après une prise du poids 5, l'avance profite au preneur ;
                 # celle d'un ancien propriétaire ne lui est jamais transmise.
+                # Défensif : le registre d'ouverture ne porte que le propriétaire courant,
+                # et l'émigration ne prend que des mondes neutres.
                 previous_owner, advance = mining.get(ident, (owner, 0))
                 if previous_owner != owner:
                     advance = 0
