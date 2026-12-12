@@ -9,10 +9,10 @@ from threading import Lock
 from typing import Callable, Mapping, Optional
 
 from .coloniser import (
-    Action, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
+    Action, COMBAT_ACTIONS, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
-    explorer_discovery_supported, explorer_meva_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
+    explorer_discovery_supported, explorer_meva_supported, missionary_possession_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
 from .knowledge import Diagnostic, Knowledge, Review, treasure_order_available, validate
@@ -386,6 +386,14 @@ class GameTurns:
                 if reserved:
                     review = Review((*review.diagnostics,
                                      Diagnostic("erreur", "meva_reservee_a_l_explorateur", reserved)))
+            if (review.accepted and missionary_possession_supported(turn.initial.profile)
+                    and any(p.id == player and p.role == "missionnaire" for p in turn.initial.players)):
+                # R02 § VI.4 p. 29 : les pertes de points du Missionnaire au
+                # combat ne sont pas raccordées. Refuser au dépôt plutôt qu'à la résolution.
+                unsupported = tuple(sorted(o.id for o in orders if o.action in COMBAT_ACTIONS))
+                if unsupported:
+                    review = Review((*review.diagnostics,
+                                     Diagnostic("erreur", "tir_du_missionnaire_hors_tranche", unsupported)))
             previous = turn.submissions.get(player)
             revision = 1 if previous is None else previous.receipt.revision + 1
             registered_at = self._observe_time(turn)
@@ -408,7 +416,8 @@ class GameTurns:
                 return None
             submission = turn.submissions.get(player)
             own_role = (next(p.role for p in turn.initial.players if p.id == player)
-                         if explorer_meva_supported(turn.initial.profile) else None)
+                         if explorer_meva_supported(turn.initial.profile)
+                         or missionary_possession_supported(turn.initial.profile) else None)
             return PlayerTurn(number, turn.deadline, view, turn.initial.profile,
                               None if submission is None else submission.receipt,
                               turn.batch is not None, turn.cutoff_observed_at is not None, own_role)
