@@ -145,6 +145,7 @@ _MOTIVES = {
     "localisations": "Mondes localisés",
     "observations": "Mondes observés",
     "potentiel_exploration": "Potentiel d’exploration des mondes de départ",
+    "mises_en_valeur": "Mises en valeur",
     "tresors_ordinaires": "Trésors ordinaires",
     "tresors_speciaux": "Trésors spéciaux",
     "tresors_musees": "Musées",

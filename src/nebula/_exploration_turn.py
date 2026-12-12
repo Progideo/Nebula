@@ -1,9 +1,12 @@
 """T09z : découvertes et PE de l'Explorateur à la mise au point.
 
 R02 § VI.6 et VI.6.1, pp. 32–33, § VIII.1 p. 47 ; NBL-D30 à D36.
-Aucune MEVA dans ce profil : le compteur avant observations est celui
-de l'ouverture. Le registre renvoyé reste privé au moteur.
+Sans MEVA, le compteur avant observations est celui de l'ouverture.
+Avec le profil MEVA, il sort du poids 12 (NBL-D31). Le registre renvoyé
+reste privé au moteur.
 """
+
+from dataclasses import replace
 
 from .exploration import (
     ExplorationInput, ExplorationLedger, ExplorerLedgerEntry, StartPotential,
@@ -13,8 +16,12 @@ from .report_mentions import report_mentions
 from .shared_scores import StartingWorldPotential, settle_starting_world_potential
 
 
-def settle_explorers(result, ledger: ExplorationLedger):
-    """Renvoie les motifs de score par Explorateur et le registre suivant."""
+def settle_explorers(result, ledger: ExplorationLedger, meva_points=None):
+    """Renvoie les motifs de score par Explorateur et le registre suivant.
+
+    `meva_points`, fourni seulement par le profil MEVA, ajoute le motif
+    des mises en valeur du poids 12 (R02 § VI.6 : 20 points par MEVA).
+    """
     final = result.final
     explorers = frozenset(entry.player for entry in ledger.explorers)
     # D36 : toute mention du rapport de ce tour vaut localisation.
@@ -47,9 +54,11 @@ def settle_explorers(result, ledger: ExplorationLedger):
             ("observations", item.observation_points),
             ("potentiel_exploration", pe_points[item.player]),
         )
+        if meva_points is not None:
+            motives[item.player] += (("mises_en_valeur", meva_points.get(item.player, 0)),)
     remaining = dict((ident, award.remaining) for ident, award in potentials)
-    next_ledger = ExplorationLedger(
-        tuple(entries), discoveries.next_counts,
-        tuple(StartPotential(s.world, s.initial_owner, remaining[s.world]) for s in ledger.starts),
+    next_ledger = replace(
+        ledger, explorers=tuple(entries), counts=discoveries.next_counts,
+        starts=tuple(StartPotential(s.world, s.initial_owner, remaining[s.world]) for s in ledger.starts),
     )
     return motives, next_ledger

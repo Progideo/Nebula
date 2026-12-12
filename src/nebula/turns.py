@@ -12,7 +12,7 @@ from .coloniser import (
     Action, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
-    explorer_discovery_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
+    explorer_discovery_supported, explorer_meva_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
 from .knowledge import Diagnostic, Knowledge, Review, treasure_order_available, validate
@@ -377,6 +377,13 @@ class GameTurns:
                 if unsupported:
                     review = Review((*review.diagnostics,
                                      Diagnostic("erreur", "pillage_du_pirate_hors_tranche", unsupported)))
+            if (review.accepted and explorer_meva_supported(turn.initial.profile)
+                    and any(p.id == player and p.role != "explorateur" for p in turn.initial.players)):
+                # R02 § VI.6.2 : seule la classe Explorateur met en valeur un monde.
+                reserved = tuple(sorted(o.id for o in orders if o.action is Action.MEVA))
+                if reserved:
+                    review = Review((*review.diagnostics,
+                                     Diagnostic("erreur", "meva_reservee_a_l_explorateur", reserved)))
             previous = turn.submissions.get(player)
             revision = 1 if previous is None else previous.receipt.revision + 1
             registered_at = self._observe_time(turn)

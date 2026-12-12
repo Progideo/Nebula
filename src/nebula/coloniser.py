@@ -24,7 +24,7 @@ from .industry_blockade import BlockadeOutsideSlice
 from .mining import settle_ordinary_mine
 from .ordinary_capture import CaptureOutsideSlice, WorldCaptureReason
 from .population import MAX_ARRIVAL_EXCESS, opening_losses, plan_capacity
-from .exploration import ExplorationLedger, check_ledger
+from .exploration import ExplorationLedger, MevaLedger, check_ledger
 from .published_names import NamesFreeze
 from .research import ResearchOutsideSlice, Technology
 from .treasure_inventory import (
@@ -86,6 +86,7 @@ class Action(str, Enum):
     PLUNDER_WORLD = "piller_monde"
     GIFT_FLEET = "offrir_flotte"
     GIFT_WORLD = "offrir_monde"
+    MEVA = "mettre_en_valeur"
 
 
 @dataclass(frozen=True)
@@ -136,6 +137,7 @@ CATALOGUE = MappingProxyType({
     Action.CONVERT_VC_TO_VT_ON_FLEET: Rule("11", "F_f T x VC VT F_g", supported=False),
     Action.CONVERT_VI_TO_VT_ON_FLEET: Rule("11", "M_m T x VI VT F_f", supported=False),
     Action.CONVERT_VP_TO_VT_ON_FLEET: Rule("11", "M_m T x VP VT F_f", supported=False),
+    Action.MEVA: Rule("12", "F_f E x VC P|CM"),
     Action.LOAD_MP: Rule("13", "F_f C (x) MP", supported=False),
     Action.MOVE: Rule("14", "F_f MM n", exclusive=True),
     Action.ROUTE: Rule("14", "F_f MM m n ... o", exclusive=True, supported=False),
@@ -273,6 +275,9 @@ TREASURE_BLACK_HOLE_PROFILE = Profile(slice="tresors-traversee-trou-noir/1")
 MP_CONTENTION_PROFILE = Profile(slice="chargements-mp-concurrents/1")
 MP_LOAD_REPORT_PROFILE = Profile(slice="rapport-chargements-mp/1")
 EXPLORER_DISCOVERY_PROFILE = Profile(slice="explorateur-decouvertes/1")
+EXPLORER_MEVA_PROFILE = Profile(slice="explorateur-meva/1")
+# R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
+MEVA_EFFECTS = ("P", "CM")
 
 
 def mp_load_report_supported(profile: Profile) -> bool:
@@ -530,13 +535,18 @@ def logistics_supported(profile: Profile) -> bool:
 
 
 def route_supported(profile: Profile) -> bool:
-    return (profile in (ROUTE_PROFILE, COMPLETION_PROFILE, EXPLORER_DISCOVERY_PROFILE)
-            or logistics_supported(profile))
+    return (profile in (ROUTE_PROFILE, COMPLETION_PROFILE)
+            or explorer_discovery_supported(profile) or logistics_supported(profile))
+
+
+def explorer_meva_supported(profile: Profile) -> bool:
+    """T09z-c : ordre MEVA, pertes, points, compteur E et effet population."""
+    return profile == EXPLORER_MEVA_PROFILE
 
 
 def explorer_discovery_supported(profile: Profile) -> bool:
-    """T09z : localisations, observations et PE de l'Explorateur, sans MEVA."""
-    return profile == EXPLORER_DISCOVERY_PROFILE
+    """T09z : localisations, observations et PE de l'Explorateur."""
+    return profile == EXPLORER_DISCOVERY_PROFILE or explorer_meva_supported(profile)
 
 
 def terminal_turn_supported(profile: Profile) -> bool:
@@ -574,6 +584,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action is Action.MEVA:
+        return explorer_meva_supported(profile)
     if action in MP_LOADING_DECLARATIONS:
         return mp_loading_rights_supported(profile)
     if action in PLUNDER_DECLARATIONS:
@@ -792,7 +804,7 @@ class Snapshot:
     plunder_grants: Optional[tuple[tuple[str, str], ...]] = None
     mp_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
     treasures: Optional[tuple[EngineTreasure, ...]] = None
-    exploration: Optional[ExplorationLedger] = None
+    exploration: Optional[Union[MevaLedger, ExplorationLedger]] = None
 
 
 @dataclass(frozen=True)
@@ -911,7 +923,7 @@ class Resolution:
     plunder_grants: Optional[tuple[tuple[str, str], ...]] = None
     mp_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
     treasures: Optional[tuple[EngineTreasure, ...]] = None
-    exploration: Optional[ExplorationLedger] = None
+    exploration: Optional[Union[MevaLedger, ExplorationLedger]] = None
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -974,6 +986,9 @@ def order_shape(order: Order) -> bool:
         return _label(order.target)
     if order.action in (Action.PROBE_VC, Action.MOVE) or order.action in WORLD_PROBES:
         return _label(order.target) and order.amount is None
+    if order.action is Action.MEVA:
+        return (type(order) is Order and order.target in MEVA_EFFECTS
+                and _natural(order.amount) and order.amount > 0)
     # Le profil de combat vérifie la cible flotte lors de ses gardes.
     # Les anciens lots gardent leur diagnostic d'exclusivité avant le refus.
     # Les autres actions ne sont reconnues que pour compter l'exclusivité.
@@ -1193,7 +1208,8 @@ def _check_snapshot(state):
             check_ledger(state.exploration,
                          explorers={p.id for p in players.values() if p.role == "explorateur"},
                          ordinary_worlds={w.id for w in worlds.values() if w.kind == "ordinaire"},
-                         players=players.keys(), worlds=worlds.keys())
+                         players=players.keys(), worlds=worlds.keys(),
+                         meva=explorer_meva_supported(state.profile))
         except ValueError as error:
             raise InvalidTurn(str(error)) from error
     elif state.exploration is not None:
@@ -1385,6 +1401,16 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
         elif o.action == Action.VP_TO_VI:
             if o.subject not in worlds:
                 raise InvalidTurn("monde_de_transfert_inconnu")
+        elif o.action is Action.MEVA:
+            fleet = fleets.get(o.subject)
+            if fleet is None or fleet.owner != o.player:
+                raise InvalidTurn("flotte_non_possedee")
+            if players[o.player].role != "explorateur":
+                raise InvalidTurn("meva_reservee_a_l_explorateur")
+            if worlds[fleet.world].kind != "ordinaire":
+                raise InvalidTurn("meva_monde_invalide")
+            if o.target == "CM":
+                raise UnsupportedScenario("meva_capacite_miniere_hors_tranche")
         elif o.action is Action.FIRE_PROTECTIONS:
             fleet = fleets.get(o.subject)
             world = worlds[fleet.world] if fleet is not None else None
@@ -1819,6 +1845,59 @@ def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False, on_capt
             events.append(Event("piratage", "perte_mp_changement_proprietaire", fleet_id, pirate, amount=lost))
 
 
+def _weight_twelve_meva(state, orders, worlds, fleets, players, outcome, events, draw):
+    """R02 § VI.6.2 et VIII.1 (poids 12), NBL-D31 et D35.
+
+    Les VC sont comptés au poids 12, après sondages, constructions et
+    transferts. Tous les ordres d'une flotte sont refusés ensemble si elle
+    n'a plus assez de VC. Renvoie le registre avant observations et les
+    points de mise en valeur de chaque Explorateur.
+    """
+    from .meva import MevaSacrifice, settle_meva_from_exploration_count
+
+    by_fleet = defaultdict(list)
+    for o in orders:
+        if o.action is Action.MEVA:
+            by_fleet[o.subject].append(o)
+    refusals, sacrifices = {}, defaultdict(list)
+    for ident in sorted(by_fleet):
+        group, fleet = by_fleet[ident], fleets.get(ident)
+        required = sum(o.amount for o in group)
+        if fleet is None or any(fleet.owner != o.player for o in group):
+            refusals[ident] = "flotte_meva_indisponible_au_poids_12"
+        elif required > fleet.vc:
+            refusals[ident] = "vc_meva_insuffisants_au_poids_12"
+        else:
+            remaining = fleet.vc - required
+            if fleet.cargo_mp > remaining + fleet.vt * players[fleet.owner].car:
+                raise UnsupportedScenario("cargaison_et_meva_hors_tranche")
+            sacrifices[fleet.world].extend(MevaSacrifice(o.player, ident, o.target, o.amount) for o in group)
+            fleets[ident] = replace(fleet, vc=remaining)
+            events.append(Event("12", "sacrifice_meva", ident, fleet.owner, fleet.world, amount=required))
+    for o in orders:
+        if o.action is Action.MEVA:
+            outcome(o, refusals.get(o.subject))
+
+    counts, growth = dict(state.exploration.counts), dict(state.exploration.growth)
+    points = Counter()
+    for ident in sorted(sacrifices):
+        counted = settle_meva_from_exploration_count(
+            state.game, state.turn, ident, counts[ident], tuple(sacrifices[ident]), draw)
+        award = counted.award
+        if award.mining:
+            raise UnsupportedScenario("meva_capacite_miniere_hors_tranche")
+        points.update(dict(award.points))
+        counts[ident] = counted.count_after_meva
+        if award.population:
+            # Effets permanents : +5 au maximum de population et +2,5 % de croissance par VC.
+            world = worlds[ident]
+            worlds[ident] = replace(world, cap=world.cap + 5 * award.population)
+            growth[ident] = growth.get(ident, 0) + award.population
+        events.append(Event("12", "mise_en_valeur", ident, amount=award.population + award.mining))
+    ledger = replace(state.exploration, counts=tuple(sorted(counts.items())), growth=tuple(sorted(growth.items())))
+    return ledger, points
+
+
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
     """Résout uniquement le profil pilote. Aucun résultat partiel en cas de refus."""
     players, worlds, fleets = _check_snapshot(state)
@@ -2205,6 +2284,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 events.append(Event("12", "chargement_tresor", piece.id, order.player, piece.holder))
         frame("12")
 
+    exploration = state.exploration
+    meva_points = None
+    if explorer_meva_supported(state.profile):
+        exploration, meva_points = _weight_twelve_meva(state, orders, worlds, fleets, players, outcome, events, draw)
+        frame("12")
+
     if logistics_supported(state.profile):
         allocate = None
         if mp_contention_supported(state.profile):
@@ -2430,6 +2515,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         frame("17")
 
     # R02 III.1.5–6 et VIII.1 : compteurs, croissance, extraction, activité.
+    growth_bonus = dict(exploration.growth) if meva_points is not None else {}
     for w in worlds.values():
         mine = None
         workers = construction_workers[w.id]
@@ -2440,10 +2526,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             recovery["plunder_countdown"] = max(0, w.plunder_countdown - 1)
         unproductive_mine = w.id in plundered or getattr(w, "plunder_countdown", 0) > 1
         if w.id not in captured and w.id not in plundered and population < w.cap:
-            whole, remainder = divmod(population, 10)
-            if remainder and population + whole < w.cap:
-                key = (state.game, state.turn, "mise_au_point", "croissance", w.id, 0)
-                whole += draw(key, 10) < remainder
+            bonus = growth_bonus.get(w.id, 0)
+            if bonus:
+                # R02 § III.1.5 et VI.6.2 : taux de 10 % + 2,5 % par VC, par quarantièmes.
+                whole, remainder = divmod(population * (4 + bonus), 40)
+                if remainder and population + whole < w.cap:
+                    key = (state.game, state.turn, "mise_au_point", "croissance_meva", w.id, 0)
+                    whole += draw(key, 40) < remainder
+            else:
+                whole, remainder = divmod(population, 10)
+                if remainder and population + whole < w.cap:
+                    key = (state.game, state.turn, "mise_au_point", "croissance", w.id, 0)
+                    whole += draw(key, 10) < remainder
             population = min(w.cap, population + whole)
         # D09 : à la prise, le compteur vaut déjà 1, sans extraction ni palier.
         # D08 : pour une possession continue, les naissances précèdent l'extraction.
@@ -2534,7 +2628,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         return result
     # Après la projection des mentions, sur le même résultat que les rapports.
     from ._exploration_turn import settle_explorers
-    explorer_motives, ledger = settle_explorers(result, state.exploration)
+    explorer_motives, ledger = settle_explorers(result, exploration, meva_points)
     scores = tuple(
         replace(score, total=score.total + sum(points for _, points in explorer_motives[score.player]),
                 motives=score.motives + explorer_motives[score.player])

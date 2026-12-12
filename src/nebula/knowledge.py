@@ -529,6 +529,12 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "transfert_flottes_ou_orbite_non_autorise", (o.id,)))
         elif o.action in MP_ACTIONS:
             logistics.append(o)
+        elif o.action is Action.MEVA:
+            fleet = fleets.get(o.subject)
+            if fleet is None or fleet.world not in worlds or isinstance(worlds[fleet.world], BlackHoleIntel):
+                diagnostics.append(Diagnostic("erreur", "meva_flotte_ou_monde_non_autorise", (o.id,)))
+            elif o.target == "CM":
+                diagnostics.append(Diagnostic("erreur", "meva_capacite_miniere_hors_tranche", (o.id,)))
         elif o.action is Action.FIRE_PROTECTIONS:
             fleet = fleets.get(o.subject)
             details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
@@ -746,6 +752,8 @@ def preview(
         Action.TRANSFER_VT: ("orbite_et_stock_vt_avant_poids_11", "aucun_retransfert"),
         Action.UNLOAD_TREASURE: ("detention_et_orbite_au_poids_10_a_verifier",),
         Action.LOAD_TREASURE: ("detention_et_orbite_au_poids_12_a_verifier",),
+        # D31 et D35 : les places et les VC se comptent au poids 12, sans réservation.
+        Action.MEVA: ("vc_disponibles_au_poids_12", "places_au_poids_12_a_verifier"),
         Action.LOAD_MP: ("possession_au_poids_13", "stock_et_place_au_poids_13"),
         Action.MOVE: ("flotte_en_mesure_de_se_deplacer_au_poids_14",),
         Action.ROUTE: ("flotte_en_mesure_de_se_deplacer_au_poids_14", "trajet_sans_interaction_hors_tranche"),

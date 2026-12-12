@@ -143,7 +143,7 @@ que les trois motifs de score de l’Explorateur.
 
 Restent hors de ce profil :
 
-- la MEVA, faute d’ordre et de maquette ;
+- la MEVA, ajoutée par le profil `explorateur-meva/1` (T09z-c) ;
 - l’indicateur public E = x/8 ;
 - la perte d’un point par population détruite ;
 - les combinaisons avec les autres profils.
@@ -169,3 +169,54 @@ un voisin marque 40 points d’observation, plus 20 par voisin de ce
 monde absent de son rapport du tour zéro. La
 [recette](../tests/test_explorer_turn_zero.py) part d’une galaxie
 générée et d’un dossier figé à trois joueurs.
+
+## T09z-c — Profil `explorateur-meva/1` : ordre MEVA et effet population
+
+Ce profil reprend `explorateur-decouvertes/1` et ajoute l’ordre
+`MEVA` (« Mettre en valeur le monde »), code historique
+`F_f E x VC P` ou `CM`, non exclusif, au poids 12. Sources : R02
+§ VI.6 p. 32 (20 points par MEVA), § VI.6.2 pp. 33–35, § III.1.5 p. 7,
+§ VIII.1 p. 47, [D05, D31 et D35](decisions.md) et la
+[brique de partage](meva-partage.md).
+
+- **Saisie.** Le dépôt refuse l’ordre d’un joueur d’une autre classe
+  (`meva_reservee_a_l_explorateur`), d’une flotte inconnue ou en orbite
+  d’un trou noir. L’aperçu indique que les VC et les places se
+  vérifient au poids 12, sans réserver de place.
+- **Poids 12.** Les VC sont comptés après sondages, constructions et
+  transferts. Si une flotte n’a plus assez de VC pour tous ses ordres
+  MEVA, ils sont tous refusés (`vc_meva_insuffisants_au_poids_12`) sans
+  perte. Sinon les VC sont retirés, puis chaque monde est réglé par
+  `settle_meva_from_exploration_count` : places `max(0, 8 − E)`,
+  20 points par place partagés selon D05, D35 au-delà des places.
+  E augmente du nombre de MEVA effectives, avant les observations.
+- **Effet population.** Chaque effet P ajoute 5 au maximum de
+  population du monde et 2,5 % à son taux de croissance, de façon
+  permanente et quel que soit le propriétaire. La croissance de la mise
+  au point, qui suit le poids 12, applique la règle de III.1.5 au taux
+  majoré : avec 3 VC, 63 populations donnent 11 de plus et 2,5 % de
+  chances d’en avoir 12. Le calcul se fait en quarantièmes
+  (`croissance_meva`, borne 40). Un monde sans MEVA garde le tirage
+  historique sur 10.
+- **Score.** Chaque Explorateur reçoit le motif « Mises en valeur »,
+  y compris à 0.
+- **Registre.** `MevaLedger` ajoute à `ExplorationLedger` le nombre de
+  VC P déjà appliqués par monde (`growth`, entre 1 et 8). Le point de
+  reprise le conserve et le contrôle, et le registre d’un ancien profil
+  se relit sans changement.
+
+Exemple de la [recette](../tests/test_explorer_meva_turn.py). A
+sacrifie 2 VC P sur W1, à 10 populations pour un maximum de 10 et
+E = 0. Il perd 2 VC et marque 40 points. W1 passe à un maximum de 20
+et à 15 % de croissance : 1 population de plus, et une seconde avec
+un tirage inférieur à 20 sur 40. E vaut 2 au sortir du poids 12. C,
+qui observe W1 pour la première fois, marque 40 − 20 = 20 points.
+
+Restent hors de ce profil :
+
+- l’effet capacité minière, refusé au dépôt et à l’ouverture
+  (`meva_capacite_miniere_hors_tranche`). Il suppose les compteurs de
+  possession que ce profil ne gère pas, avec D37 et D38 ;
+- l’indicateur public E = x/8 (D39) et le formulaire de la
+  [maquette validée](maquette-meva.md), au lot suivant ;
+- la perte d’un point par population détruite.

@@ -39,6 +39,7 @@ _ACTIONS = {
     Action.GIFT_FLEET: "Offrir la flotte",
     Action.MOVE: "Déplacer la flotte",
     Action.PROBE_VC: "Sonder un monde",
+    Action.MEVA: "Mettre en valeur le monde",
     Action.PROBE_VI: "Sonder un monde avec un VI",
     Action.PROBE_VP: "Sonder un monde avec un VP",
     Action.FIRE_PROTECTIONS: "Tirer sur les protections du monde",
