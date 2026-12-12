@@ -619,6 +619,23 @@ MEVA (poids 12) : le monde a déjà un propriétaire quand il est mis en
 valeur. Recommandation retenue selon la consigne du propriétaire du
 projet du 12 décembre 2026.
 
+## NBL-D45 — Mondes du Missionnaire comptés à la mise au point (acceptée le 12 décembre 2026)
+
+Les 5 points par tour et par monde possédé du Missionnaire se comptent
+sur les propriétaires de l’état final du tour, après la capture, le
+pillage et les cadeaux. Un monde pris au cours du tour rapporte dès ce
+tour, un monde perdu au cours du tour ne rapporte rien. Miria possède
+M0 et M1 et prend le monde neutre N par émigration : elle marque 15
+points ce tour, puis 15 au tour suivant si rien ne change.
+
+R02 § VI.4, p. 29, dit « 5 points par tour par monde possédé » sans
+fixer l’instant du décompte. § VIII.1, p. 47, place la capture avant la
+mise au point. Les scores déjà raccordés de l’Empereur et du Pirate se
+lisent sur le même état final, et D09 compte déjà le tour de capture
+comme premier tour de possession. Recommandation retenue selon la
+consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m1--profil-missionnaire-possession1).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

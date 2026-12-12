@@ -277,6 +277,7 @@ MP_LOAD_REPORT_PROFILE = Profile(slice="rapport-chargements-mp/1")
 EXPLORER_DISCOVERY_PROFILE = Profile(slice="explorateur-decouvertes/1")
 EXPLORER_MEVA_PROFILE = Profile(slice="explorateur-meva/1")
 EXPLORER_MEVA_MINES_PROFILE = Profile(slice="explorateur-meva-mines/1")
+MISSIONARY_POSSESSION_PROFILE = Profile(slice="missionnaire-possession/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -545,8 +546,17 @@ def logistics_supported(profile: Profile) -> bool:
 
 
 def route_supported(profile: Profile) -> bool:
-    return (profile in (ROUTE_PROFILE, COMPLETION_PROFILE)
+    return (profile in (ROUTE_PROFILE, COMPLETION_PROFILE, MISSIONARY_POSSESSION_PROFILE)
             or explorer_discovery_supported(profile) or logistics_supported(profile))
+
+
+def missionary_possession_supported(profile: Profile) -> bool:
+    """Premier lot du Missionnaire : 5 points par monde possédé (R02 § VI.4, NBL-D45).
+
+    Conversion, Jihad, martyrs et pénalités de combat restent hors tranche.
+    Le profil reprend les trajets ordinaires, où toutes les flottes sont en paix.
+    """
+    return profile == MISSIONARY_POSSESSION_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -1120,7 +1130,8 @@ def _check_snapshot(state):
         if (player.role not in INDUSTRY_ROLES
                 and not (merchant_trade_supported(state.profile) and player.role == "marchand")
                 and not (piracy_supported(state.profile) and player.role == "pirate")
-                and not (explorer_discovery_supported(state.profile) and player.role == "explorateur")):
+                and not (explorer_discovery_supported(state.profile) and player.role == "explorateur")
+                and not (missionary_possession_supported(state.profile) and player.role == "missionnaire")):
             raise UnsupportedScenario("classe_hors_tranche")
         if player.rad not in allowed_radar or (not ali_intelligence_supported(state.profile) and player.ali not in (0, 1)):
             raise UnsupportedScenario("niveau_rad_ou_ali_hors_tranche")
@@ -1449,6 +1460,10 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             if (attacker is None or attacker.owner != o.player or target is None or target.owner is None
                     or target.owner == attacker.owner or target.world != attacker.world):
                 raise InvalidTurn("tir_flottes_ou_orbite_invalide")
+            if players[o.player].role == "missionnaire":
+                # R02 § VI.4 p. 29 : chaque destruction coûte un point au
+                # Missionnaire, sauf en Jihad. Aucun de ces décomptes n'est raccordé.
+                raise UnsupportedScenario("tir_du_missionnaire_hors_tranche")
         elif o.action in FLEET_TRANSFER_TYPES:
             donor, receiver = fleets.get(o.subject), fleets.get(o.target)
             if (donor is None or donor.owner != o.player or receiver is None or receiver.owner is None
@@ -2706,6 +2721,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             motives = (("livraisons_mp", merchant_awards[p.id]),)
         elif p.role == "pirate":
             motives = (("flottes_possedees", 5 * sum(f.owner == p.id for f in fleets.values())),)
+        elif p.role == "missionnaire":
+            # R02 § VI.4 p. 29 et NBL-D45 : mondes possédés après la capture,
+            # dans l'état final de la mise au point. Sans convertis dans ce
+            # profil, les motifs de conversion ne s'appliquent pas.
+            motives = (("mondes_possedes", 5 * len(owned)),)
         if plunder_points[p.id]:
             motives += (("pillages", plunder_points[p.id]),)
         motives += treasure_points.get(p.id, ()) + collection_points.get(p.id, ())

@@ -142,6 +142,7 @@ _MOTIVES = {
     "capacite_miniere": "Capacité minière",
     "pillages": "Pillages",
     "flottes_possedees": "Flottes possédées",
+    "mondes_possedes": "Mondes possédés",
     "localisations": "Mondes localisés",
     "observations": "Mondes observés",
     "potentiel_exploration": "Potentiel d’exploration des mondes de départ",
