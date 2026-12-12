@@ -65,3 +65,18 @@ La [recette](../tests/test_shared_scores.py) couvre le plafond,
 les départs indépendants, un tour suivant et un départage rejoué.
 Le moteur, les profils jouables, le stockage, la MEVA et les
 rapports publics ne sont pas modifiés.
+
+## D32 et D34 — Parts égales et départ transféré
+
+[D32](decisions.md) remplace pour le PE le partage D05. `explorer_points`
+verse à chaque Explorateur éligible `min(300, ⌊(PE + 100) / n⌋)`,
+sans tirage, et laisse le reste au monde. Avec un PE de 300 et trois
+Explorateurs : 133 chacun, il reste 1.
+
+[D34](decisions.md) lève le refus d’un départ transféré.
+`settle_starting_world_potential` paie tout Explorateur présent sauf
+le titulaire initial, que le monde soit à un autre joueur ou neutre.
+Les sections précédentes qui décrivent le partage D05 du PE et le refus
+d’un départ transféré sont remplacées par ces règles. La
+[recette](../tests/test_shared_scores.py) couvre trois Explorateurs,
+le plafond, l’ordre des entrées et le départ capturé.

@@ -55,3 +55,13 @@ zéro place, sans écraser le compteur brut. La
 [recette](../tests/test_meva.py) exerce les deux calculs dans
 cet ordre, sans les raccorder à la résolution officielle,
 et sans changer les cas de sursouscription hors périmètre.
+
+## D35 — Dépassement seul ou sans place
+
+[D35](decisions.md) remplace le refus `sursouscription_meva_hors_perimetre`.
+Au-delà des places, seul ou à plusieurs, tous les VC engagés sont
+perdus et les points et effets sont limités aux places. À deux places,
+un Explorateur seul engageant 3 VC CM marque 40 points et produit
+2 effets CM. Sans place, les VC sont perdus sans point, effet ni
+tirage. La [recette](../tests/test_meva.py) couvre ces cas et la
+suite D31 où E dépasse 8.

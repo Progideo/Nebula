@@ -67,11 +67,28 @@ class MevaTests(TestCase):
             ("effets-meva/1", 3, 2),
         ))
 
-    def test_does_not_arbitrate_unattested_overflow_and_validates_before_draws(self):
-        draw = Mock(side_effect=AssertionError("aucun tirage sur un état hors périmètre"))
+    def test_d35_single_player_overflow_loses_every_engaged_vc(self):
+        # E = 6 : deux places. Un seul Explorateur engage 3 VC CM.
+        pick = Mock(side_effect=AssertionError("un seul type, aucun tirage"))
+        award = settle_meva("jeu", 8, "M", 2, (MevaSacrifice("E", "F", "CM", 3),), pick)
+        self.assertEqual((award.losses, award.points, award.population, award.mining),
+                         ((("F", 3),), (("E", 40),), 0, 2))
+        mixed = settle_meva("jeu", 8, "M", 1, (MevaSacrifice("E", "F", "CM", 1), MevaSacrifice("E", "F", "P", 1)),
+                            lambda key, bound: 1)
+        self.assertEqual((mixed.losses, mixed.points, mixed.population, mixed.mining),
+                         ((("F", 2),), (("E", 20),), 1, 0))
+        self.assertEqual(tuple((d.key[3], d.bound, d.value) for d in mixed.draws), (("effets-meva/1", 2, 1),))
+
+    def test_d35_without_places_everything_engaged_is_lost_for_nothing(self):
+        pick = Mock(side_effect=AssertionError("aucune place, aucun tirage"))
+        award = settle_meva("jeu", 8, "M", 0, CONCURRENT, pick)
+        self.assertEqual(award.losses, (("F45", 2), ("F50", 4), ("F75", 3)))
+        self.assertEqual((award.points, award.population, award.mining, award.draws),
+                         ((("E1", 0), ("E2", 0)), 0, 0, ()))
+
+    def test_validates_before_draws(self):
+        draw = Mock(side_effect=AssertionError("aucun tirage sur une entrée invalide"))
         for available, sacrifices, error in (
-            (0, CONCURRENT, "sursouscription_meva_hors_perimetre"),
-            (1, (CONCURRENT[0],), "sursouscription_meva_hors_perimetre"),
             (True, CONCURRENT, "places_meva_invalides"),
             (9, CONCURRENT, "places_meva_invalides"),
             (6, (MevaSacrifice("E1", "F50", "inconnu", 4),), "sacrifices_meva_invalides"),
@@ -113,8 +130,9 @@ class SharedExplorationCountTests(TestCase):
         self.assertEqual(observations.next_counts, (("M", 10),))
         previous = dict(observations.next_counts)["M"]
         no_draw = Mock(side_effect=AssertionError("aucune place, aucun tirage"))
-        with self.assertRaisesRegex(ValueError, "sursouscription_meva_hors_perimetre"):
-            settle_meva_from_exploration_count("jeu", 9, "M", previous, sacrifices, no_draw)
+        full = settle_meva_from_exploration_count("jeu", 9, "M", previous, sacrifices, no_draw)
+        self.assertEqual((full.award.losses, full.award.points, full.count_after_meva),
+                         ((("F1", 1), ("F2", 1)), (("A", 0), ("B", 0)), 10))
         next_meva = settle_meva_from_exploration_count("jeu", 9, "M", previous, (), no_draw)
         self.assertEqual(next_meva.count_after_meva, 10)
         self.assertEqual(next_meva.award.losses, ())
