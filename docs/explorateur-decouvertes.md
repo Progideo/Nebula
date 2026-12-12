@@ -144,10 +144,28 @@ que les trois motifs de score de l’Explorateur.
 Restent hors de ce profil :
 
 - la MEVA, faute d’ordre et de maquette ;
-- l’amorce du tour zéro (D33), car le lanceur ne crée pas encore le registre ;
 - l’indicateur public E = x/8 ;
 - la perte d’un point par population détruite ;
 - les combinaisons avec les autres profils.
 
 Les niveaux maximaux d’ATT et de DEF de l’Explorateur (9 et 9,
 R02 § IV.3.2–3 pp. 16–17) sont ajoutés pour la validation des joueurs.
+
+## T09z-b — Amorcer le registre au lancement (D33)
+
+`provision_pilot` crée le registre du tour 1 pour le profil
+`explorateur-decouvertes/1` avec `seed_exploration_ledger`. Chaque
+Explorateur mémorise comme localisés les mondes de son rapport du
+tour zéro (départ, voisins signalés, trous noirs voisins identifiés).
+Son départ, même sans flotte, et les mondes où il a déjà une présence
+recevable sont mémorisés comme observés : le départ ne rapportera
+jamais de points d’observation. Aucun point n’est compté, tous les
+compteurs E valent 0 et le PE de chaque départ vaut 0. Le titulaire
+initial de chaque départ est son propriétaire dans le dossier de création.
+
+Au tour 1, un Explorateur resté sur son départ ne marque rien et
+chaque départ reçoit son premier crédit de 100 PE. Celui qui gagne
+un voisin marque 40 points d’observation, plus 20 par voisin de ce
+monde absent de son rapport du tour zéro. La
+[recette](../tests/test_explorer_turn_zero.py) part d’une galaxie
+générée et d’un dossier figé à trois joueurs.
