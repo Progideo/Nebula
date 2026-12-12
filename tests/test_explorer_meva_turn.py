@@ -216,6 +216,11 @@ class ExplorerMevaTurnTests(unittest.TestCase):
         # 5 VC demandés pour 3 connus : avertissement, pas refus (un transfert peut compléter).
         self.assertEqual(shown.review.diagnostics, (Diagnostic("condition", "vc_meva_au_dela_des_vc_connus", ("m",)),))
         self.assertEqual(preview(view, EXPLORER_MEVA_PROFILE, (meva("m", "A", "FA", 3),)).review.diagnostics, ())
+        # Exemple D40 : 2 VC transférés hors de FA, puis 1 + 2 VC engagés.
+        give = Order("t", "A", Action.TRANSFER_VC, "FA", "FX", 2)
+        warned = preview(view, EXPLORER_MEVA_PROFILE, (give, meva("m1", "A", "FA", 1), meva("m2", "A", "FA", 2)))
+        self.assertIn(Diagnostic("condition", "vc_meva_au_dela_des_vc_connus", ("m1", "m2")),
+                      warned.review.diagnostics)
         for order, code in ((meva("m", "A", "FH", 1), "meva_flotte_ou_monde_non_autorise"),
                             (meva("m", "A", "FX", 1), "meva_flotte_ou_monde_non_autorise"),
                             (meva("m", "A", "FA", 1, "CM"), "meva_capacite_miniere_hors_tranche")):

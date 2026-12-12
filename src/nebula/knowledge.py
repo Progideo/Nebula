@@ -701,7 +701,8 @@ def validate(
             diagnostics.append(Diagnostic("condition", "place_a_verifier_au_poids_5", ids))
     for ident, claims in sorted(meva_claims.items()):
         # Des VC reçus au poids 11 peuvent encore couvrir l'écart : simple avertissement.
-        if sum(o.amount for o in claims) > own_stock(fleets[ident], "vc"):
+        given = sum(o.amount for o in orders if o.action is Action.TRANSFER_VC and o.subject == ident)
+        if sum(o.amount for o in claims) > own_stock(fleets[ident], "vc") - given:
             diagnostics.append(Diagnostic("condition", "vc_meva_au_dela_des_vc_connus",
                                           tuple(o.id for o in claims)))
     for ident, claims in sorted(transfers.items()):

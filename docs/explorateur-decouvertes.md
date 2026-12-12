@@ -184,7 +184,8 @@ Ce profil reprend `explorateur-decouvertes/1` et ajoute l’ordre
   d’un trou noir. L’aperçu indique que les VC et les places se
   vérifient au poids 12, sans réserver de place. Il avertit
   (`vc_meva_au_dela_des_vc_connus`) quand une flotte engage plus de VC
-  qu’elle n’en a selon le rapport et les constructions prévues.
+  qu’elle n’en a selon le rapport, ses constructions, sondages et
+  transferts de VC prévus.
 - **Poids 12.** Les VC sont comptés après sondages, constructions et
   transferts. Les MEVA d’une flotte s’exécutent dans l’ordre de saisie
   ([D40](decisions.md)) : un ordre qui dépasse les VC restants est
