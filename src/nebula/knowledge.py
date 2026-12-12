@@ -16,7 +16,7 @@ from .coloniser import (
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder,
-    action_supported, ali_intelligence_supported, armed_neutrals_supported, black_hole_traversal_supported,
+    action_supported, ali_intelligence_supported, missionary_converts_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, local_mining_workforce_supported, order_shape,
@@ -85,6 +85,24 @@ class ActiveMevaMineDetails(MevaWorldDetails):
 
 
 @dataclass(frozen=True)
+class ConvertedWorldDetails(WorldDetails):
+    """Convertis présents sur un monde dont la population est publiée.
+
+    R02 § III.1.5 p. 8 : `[P=86(167)/12C:"Miria"]`. Publié à tout joueur qui
+    voit déjà la population de ce monde, jamais au-delà (profil M2). La Foi
+    est l'identifiant de partie du Missionnaire, comme le propriétaire observé.
+    """
+
+    converts: int
+    faith: str
+
+    def __post_init__(self):
+        if (type(self.converts) is not int or not 0 < self.converts <= self.population
+                or type(self.faith) is not str or not self.faith.strip()):
+            raise ValueError("convertis_publies_invalides")
+
+
+@dataclass(frozen=True)
 class IndustryWorldDetails(WorldDetails):
     """Classe du joueur seulement, jointe aux détails de son monde courant."""
 
@@ -115,7 +133,7 @@ class WorldIntel:
     coordinates: Optional[tuple[int, int]] = None
     details: Optional[Union[
         WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails, ActiveIndustryMineDetails,
-        MevaWorldDetails, ActiveMevaMineDetails,
+        MevaWorldDetails, ActiveMevaMineDetails, ConvertedWorldDetails,
     ]] = None
 
 
@@ -711,6 +729,14 @@ def validate(
         own_arrivals = sum(o.amount for o in orders if o.action is Action.EMIGRATE and o.target == ident)
         # Profils population : la surpopulation peut tuer tout l'excédent avant le poids 5.
         survivors = min(w.population, w.cap) if pop_extension else w.population
+        if missionary_converts_supported(profile):
+            # NBL-D46 : « E x P » prend d'abord les non-convertis connus. Émigrer
+            # des convertis attend les ordres E x C / E x N (lot M4). Sans
+            # surpopulation dans ce profil, la population publiée est celle du poids 5.
+            known_converts = w.converts if isinstance(w, ConvertedWorldDetails) else 0
+            if departures > w.population - known_converts:
+                diagnostics.append(Diagnostic("erreur", "emigration_de_convertis_hors_tranche",
+                                              tuple(o.id for o in claims if o.action is Action.EMIGRATE)))
         if departures and departures >= survivors + own_arrivals:
             # Le moteur refuse un monde possédé vidé au poids 5 (`monde_vide_apres_emigration`) :
             # le refuser dès le dépôt évite l'échec du tour gelé.
@@ -1048,6 +1074,9 @@ def project_report(result: Resolution, prior: Knowledge, *,
     # NBL-D39 : seul le compteur E sort du registre privé, jamais la mémoire,
     # les départs, le PE ou la croissance.
     meva_counts = dict(result.exploration.counts) if explorer_meva_supported(result.profile) else None
+    # Lot M2 : les convertis suivent la population publiée, monde par monde.
+    converts = ({entry.world: entry for entry in result.converts}
+                if missionary_converts_supported(result.profile) else None)
     intel = {w.id: w for w in prior.worlds}  # souvenirs datés précédemment publiés
     for w in result.final.worlds:
         if w.id not in mentions.described and w.id not in mentions.identified_holes:
@@ -1081,6 +1110,10 @@ def project_report(result: Resolution, prior: Knowledge, *,
                 observed = ActiveMevaMineDetails(*details, meva_counts[w.id], w.active)
             else:
                 observed = MevaWorldDetails(*details, meva_counts[w.id])
+        if converts is not None and w.id in converts:
+            if type(observed) is not WorldDetails:
+                raise ValueError("convertis_publies_hors_tranche")
+            observed = ConvertedWorldDetails(*details, converts[w.id].count, converts[w.id].faith)
         common = w.id, result.turn, tuple(sorted(w.links)), coordinates, observed
         if isinstance(w, PlunderedWorld):
             record = dict(plunder_count=w.plunder_count, plunder_countdown=w.plunder_countdown)
@@ -1147,7 +1180,8 @@ def project_report(result: Resolution, prior: Knowledge, *,
         own_fleets, tuple(sorted(encounters)),
     )
     captures = tuple(dict.fromkeys(e.subject for e in result.events
-                                   if e.kind in ("capture_emigration", "capture_ordinaire") and e.subject in visible))
+                                   if e.kind in ("capture_emigration", "capture_ordinaire", "capture_conversion")
+                                   and e.subject in visible))
     own_orders = tuple(
         OwnBlackHoleOutcome(o.id, o.phase, o.applied, o.passage) if isinstance(o, BlackHoleOutcome)
         else OwnMpLoadOutcome(o.id, o.phase, o.applied, o.amount) if isinstance(o, MpLoadOutcome)
@@ -1160,3 +1194,19 @@ def project_report(result: Resolution, prior: Knowledge, *,
         inventory = project_own_treasures(viewer, result.final.worlds, result.final.fleets, result.treasures or ())
         return PlayerTreasureReport(*fields, *inventory)
     return PlayerReport(*fields)
+
+
+def converts_report_matches(view, converts) -> bool:
+    """Les détails frais d'un rapport publient exactement les convertis de l'instantané.
+
+    Garantit la parité entre le refus au dépôt (NBL-D46) et la résolution.
+    """
+    expected = {entry.world: (entry.faith, entry.count) for entry in converts or ()}
+    for world in view.worlds:
+        details = world.details
+        if world.seen_turn != view.turn or details is None:
+            continue
+        published = ((details.faith, details.converts) if isinstance(details, ConvertedWorldDetails) else None)
+        if published != expected.get(world.id):
+            return False
+    return True

@@ -636,6 +636,45 @@ comme premier tour de possession. Recommandation retenue selon la
 consigne du propriétaire du projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m1--profil-missionnaire-possession1).
 
+## NBL-D46 — « E x P » prend d’abord les non-convertis (acceptée le 12 décembre 2026)
+
+L’ordre d’émigration du moteur est l’ordre « E x P » de R02 : il prend
+d’abord les non-convertis du monde de départ. Tant que les ordres
+« E x C » et « E x N » ne sont pas raccordés (lot M4), émigrer plus de
+populations que le monde n’a de non-convertis est hors tranche : refus au
+dépôt (`emigration_de_convertis_hors_tranche`, sur la somme des départs du
+monde) et garde à la résolution. Les arrivées sont des non-convertis.
+M_15, possédé par Maxtor, a 86 populations dont 12 converties à la Foi de
+Miria : Maxtor peut émigrer jusqu’à 74 populations ; un ordre de 75, ou
+deux ordres de 40, sont refusés. S’il émigre ses 74 non-convertis, les 12
+convertis restent seuls et le monde passe à Miria à l’étape de capture.
+
+R02 § IV.2, pp. 14–15, laisse le programme « choisir à votre place » pour
+« E x P » sans fixer de priorité. Prendre d’abord les non-convertis est la
+seule lecture qui n’exige ni tirage ni règle d’attribution d’une émigration
+de convertis d’un autre joueur (« c’est le propriétaire des convertis
+émigrés qui capture le monde s’il est neutre »). Recommandation retenue
+selon la consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m2--profil-missionnaire-convertis1).
+
+## NBL-D47 — 1 point pour 10 convertis, au total de la galaxie (acceptée le 12 décembre 2026)
+
+Le motif « 1 point par tour pour 10 convertis possédés » porte sur le total
+des convertis de la Foi du Missionnaire dans toute la galaxie, quel que
+soit le propriétaire des mondes, arrondi à l’inférieur une seule fois.
+Il se lit sur l’état final du tour, comme D45. Jason a 7 convertis sur son
+monde M_1, 8 sur M_2 possédé par un Empereur et 5 sur M_3 possédé par un
+autre Missionnaire : 20 convertis donnent 2 points, alors qu’un arrondi
+par monde donnerait 0 + 0 + 0 = 0. Les 20 points supplémentaires d’un monde
+entièrement converti restent réservés aux mondes qu’il possède.
+
+R02 § VI.4, p. 29, compte « 10 convertis possédés » sans préciser le
+monde ; les convertis d’un autre monde restent à la Foi du Missionnaire
+(§ III.1.5 p. 8, notation `/12C:"Miria"` sur un monde de Maxtor).
+Recommandation retenue selon la consigne du propriétaire du projet du
+12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m2--profil-missionnaire-convertis1).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
