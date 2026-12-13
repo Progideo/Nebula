@@ -2944,8 +2944,9 @@ actives (24 MP) ; s’il sonde avec 1 VC au poids 2 (défense 8), 23 ; si 1 habi
 au poids 5 (1 UP), 23 aussi. Sans protection ni flotte d’A, la flotte de B arrivée en guerre prend A0
 à la capture et le défend : 25 industries actives pour B. Dans `pilote-ordinaire/7` (D13),
 si A0 est une mine de capacité 1 et que la flotte de B y arrive, A0 extrait 1 MP (26) : min(30, 26,
-99) − 1 = 25 industries actives, publiées ; au tour suivant, le siège bloque 1 UP sur 27
-et l’activité publiée limite le budget à 25 UP (limite de NBL-D51).
+99) − 1 = 25 industries actives, publiées ; au tour suivant, le siège bloque 1 UP sur 26,
+soit 25 UP, et l’activité publiée donne la même limite ; si la flotte de B est repartie, la
+base est de 26 UP et seule l’activité publiée la limite à 25 UP (limite de NBL-D51).
 
 R02 § IV.7, pp. 21–22 : la production est suspendue « par la simple présence d’un
 ennemi », et « pour chaque VC ennemi dépassant le nombre de VC du propriétaire, une

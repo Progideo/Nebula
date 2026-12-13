@@ -427,7 +427,7 @@ class VariableBlockadeTests(unittest.TestCase):
     def test_mine_with_d13_keeps_the_published_activity_as_next_limit(self):
         # v7 (D13) : FB arrive sur la mine A0 (capacité 1). Mise au point : 26 MP, min(30, 26, 99) − 1
         # = 25 industries actives, publiées. Au tour suivant, le siège est relevé au poids 1
-        # (1 UP bloquée sur 27) et l'activité publiée limite le budget : 25 UP, pas 26.
+        # (1 UP bloquée sur 26) : 25 UP ; l'activité publiée, 25, donne la même limite.
         state = replace(set_fleet(MINE, "FB", world="N"), profile=PROBE_CAPTURE_PILOT_PROFILE)
         result = self.outcome(Order("arrivee", "B", Action.MOVE, "FB", "A0"), state=state)
         self.assertEqual((a0(result).mp, a0(result).active), (26, 25))
@@ -435,6 +435,12 @@ class VariableBlockadeTests(unittest.TestCase):
         self.assertEqual(a0(run(replace(RESEARCH, amount=25), state=nxt), "3").mp, 1)
         with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
             run(replace(RESEARCH, amount=26), state=nxt)
+        # Le siège seul donne déjà 25 UP (1 bloquée sur 26) : FB repartie, la base est de 26 UP et
+        # seule l'activité publiée (NBL-D51) limite le budget à 25.
+        lifted = set_fleet(nxt, "FB", world="N")
+        self.assertEqual(a0(run(replace(RESEARCH, amount=25), state=lifted), "3").mp, 1)
+        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
+            run(replace(RESEARCH, amount=26), state=lifted)
 
     def test_an_unchanged_survey_gives_the_same_result(self):
         # Rien ne change après le poids 1 : même résultat avant et après P2.

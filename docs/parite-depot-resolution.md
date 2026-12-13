@@ -642,7 +642,10 @@ Le fuzz sans biais de `test_robotron_combat` a montré qu’un refus du blocage
 couvrait une limite de la garde : « VI M_m C x I » sur une mine assiégée consomme
 des VI au poids 7 (coût de la classe) ; si le monde perd toutes ses protections,
 la capture le neutralise (`neutralisation_miniere_hors_tranche`). Le contrôle de
-capture compte désormais ces VI perdus.
+capture compte désormais ces VI perdus. Le même décompte retire aussi de faux refus
+`capture_en_orbite_hors_tranche` : `main` comptait encore les VI construits puis
+convertis (6 lots sur 47 156 et 20 sur 65 289 dans les générateurs de la revue,
+vérifiés seuls puis suivis de 3 tours sans ordre).
 
 Invariant de NBL-D70 (un lot accepté, résolu seul puis suivi de tours sans
 ordre, ne lève pas hors information cachée), mesuré par les générateurs de la

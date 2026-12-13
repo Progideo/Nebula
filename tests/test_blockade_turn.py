@@ -141,7 +141,7 @@ class BlockadeTurnTests(unittest.TestCase):
         ):
             with self.subTest(action=action):
                 self.assertEqual(a0(run(action)).active, active)
-        # Les tirs qui détruisent déjà toute la cible restent refusés par leur garde historique.
+        # FA passe à 9 VC pour que le tir ne la détruise pas entièrement (garde de destruction complète).
         fired = run(Order("tir", "B", Action.FIRE, "FB", "FA"), state=set_fleet(STATE, "FA", vc=9))
         self.assertEqual((record(fired.final.fleets, "FA").vc, a0(fired).active), (4, 25))
         arriving = set_fleet(STATE, "FB", world="N")
