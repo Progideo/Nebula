@@ -10,7 +10,8 @@ Un cinquième argument `robots` joue le profil `robotron-robots/1` (lot R3) avec
 au départ (mesures de NBL-D76) ; `construction` joue le profil `robotron-construction/1` (lot R4) sur les
 mêmes départs, avec des ordres de robots tirés du rapport publié (mesures de NBL-D81) ; `attaque` joue le
 profil `robotron-attaque/1` (lot R5) avec, en plus, des attaques de robots tirées du rapport publié
-(mesures de NBL-D88).
+(mesures de NBL-D88) ; `emigration` joue le profil `robotron-emigration/1` (lot R6) avec, en plus, des
+émigrations de robots tirées du rapport publié (mesures de NBL-D95).
 
 Structure (différente de `fuzz_state` / `fuzz_orders` de la recette et de `fuzz2.py` de la deuxième revue) :
 - départ réel : galaxie générée (trous noirs possibles), dossier de départ gelé, rapports du tour zéro ;
@@ -33,7 +34,7 @@ from dataclasses import asdict, replace
 from datetime import timedelta
 
 from nebula.coloniser import (
-    ROBOT_ACTIONS, ROBOTRON_ATTACK_PROFILE, ROBOTRON_COMBAT_PROFILE as PROFILE, ROBOTRON_CONSTRUCTION_PROFILE, ROBOTRON_ROBOTS_PROFILE, Action, MiningWorld, FrozenOrders, InvalidTurn, ObservationResearchPlayer as P,
+    ROBOT_ACTIONS, ROBOTRON_ATTACK_PROFILE, ROBOTRON_EMIGRATION_PROFILE, ROBOTRON_COMBAT_PROFILE as PROFILE, ROBOTRON_CONSTRUCTION_PROFILE, ROBOTRON_ROBOTS_PROFILE, Action, MiningWorld, FrozenOrders, InvalidTurn, ObservationResearchPlayer as P,
     Order, RouteOrder, Snapshot, UnsupportedScenario, World, resolve_turn,
 )
 from nebula.population import plan_capacity
@@ -123,7 +124,7 @@ def robotize(rng, worlds, reports):
     return tuple(out), tuple(patched), tuple(sorted(chosen))
 
 
-def make_start(rng, seed, robots=False, construction=False, attack=False):
+def make_start(rng, seed, robots=False, construction=False, attack=False, emigration=False):
     for attempt in range(60):
         n = rng.randint(16, 28)
         w = rng.randint(5, 7)
@@ -165,8 +166,8 @@ def make_start(rng, seed, robots=False, construction=False, attack=False):
     reports = tuple(next(r for r in start.reports if r.knowledge.player == ident) for ident, _ in ROLES)
     if robots:
         worlds, reports, chosen = robotize(rng, state.worlds, reports)
-        profile = (ROBOTRON_ATTACK_PROFILE if attack else ROBOTRON_CONSTRUCTION_PROFILE if construction
-                   else ROBOTRON_ROBOTS_PROFILE)
+        profile = (ROBOTRON_EMIGRATION_PROFILE if emigration else ROBOTRON_ATTACK_PROFILE if attack
+                   else ROBOTRON_CONSTRUCTION_PROFILE if construction else ROBOTRON_ROBOTS_PROFILE)
         state = replace(state, profile=profile, worlds=worlds, robots=chosen)
     return state, reports
 
@@ -330,7 +331,49 @@ def attack_orders(rng, fresh, own, me, add, orders):
         add(Action.ROBOT_ATTACK, f.id, None, amount)
 
 
-def gen_orders(rng, report, me, mode, construction=False, attack=False):
+def robot_emigration_orders(rng, fresh, known_links, me, orders):
+    """Lot R6 : émigrations de robots des mondes robotisés propres publiés (toute classe), refus compris.
+
+    Sept fois sur dix par monde (trois fois sur dix seulement s'il n'a aucun voisin vu au tour, neutre ou
+    robotisé propre, non minier) : vers un voisin connu (quatre fois sur cinq un tel voisin), de 1 robot au
+    budget publié, parfois tous les robots ou au-delà du budget ; parfois une seconde. Trois fois sur quatre,
+    les autres dépenses du monde et les « E x N » vers la même destination sont retirés du lot ; parfois un
+    « E x N » du même monde (refus attendu).
+    """
+    spend = {Action.EMIGRATE, Action.RAISE_POPULATION_CAP, Action.BUILD_VI, Action.BUILD_VP, Action.BUILD_VC,
+             Action.BUILD_VT, Action.BUILD_INDUSTRY, Action.BUILD_ROBOTS, *RESEARCH}
+    count = [0]
+
+    def add(action, subject, target, amount):
+        # Identifiants propres : le lot a pu perdre des ordres, et `len(orders)` se répéter.
+        count[0] += 1
+        orders.append(Order(f"{me.lower()}e{count[0]:02d}", me, action, subject, target, amount))
+
+    for wid, d in fresh.items():
+        if d.owner != me or not robotized(d):
+            continue
+        links = known_links.get(wid, ())
+        if not links or rng.random() > 0.7:
+            continue
+        open_targets = [l for l in links if l in fresh and not fresh[l].mining_capacity
+                        and (fresh[l].owner is None or fresh[l].owner == me and robotized(fresh[l]))]
+        budget = min(d.industries, d.population, d.mp)
+        if not open_targets and rng.random() < 0.7:
+            continue
+        for _ in range(1 if rng.random() < 0.8 else 2):
+            target = rng.choice(open_targets) if open_targets and rng.random() < 0.8 else rng.choice(links)
+            if rng.random() < 0.75:
+                orders[:] = [o for o in orders if not (o.action in spend and o.subject == wid
+                                                       or o.action is Action.EMIGRATE and o.target == target)]
+            r = rng.random()
+            amount = (d.population if r < 0.08 else budget + 1 if r < 0.15
+                      else rng.randint(1, max(1, min(budget, d.population - 1))))
+            add(Action.EMIGRATE_ROBOTS, wid, target, amount)
+            if rng.random() < 0.05:
+                add(Action.EMIGRATE, wid, target, 1)
+
+
+def gen_orders(rng, report, me, mode, construction=False, attack=False, emigration=False):
     """Lot tiré du seul rapport publié. mode='bot' : sobre ; mode='fuzz' : combinaisons rares."""
     k = report.knowledge
     intel = {w.id: w for w in k.worlds}
@@ -469,10 +512,12 @@ def gen_orders(rng, report, me, mode, construction=False, attack=False):
                         orders[i] = replace(o, amount=max(1, (budget - total) // (5 if o.action is Action.BUILD_INDUSTRY else 1)))
                         cost = orders[i].amount * (5 if o.action is Action.BUILD_INDUSTRY else 1)
                     total += cost
+    if emigration and (fuzz or rng.random() < 0.4):
+        robot_emigration_orders(rng, fresh, known_links, me, orders)
     # Budget publié : on retire au hasard des dépenses tant qu'elles dépassent (75 % des lots).
     if rng.random() < 0.75:
         spend = {Action.EMIGRATE, Action.RAISE_POPULATION_CAP, Action.BUILD_VI, Action.BUILD_VP, Action.BUILD_VC,
-                 Action.BUILD_VT, Action.BUILD_INDUSTRY, Action.BUILD_ROBOTS, *RESEARCH}
+                 Action.BUILD_VT, Action.BUILD_INDUSTRY, Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS, *RESEARCH}
         def cost(o):
             if o.action is Action.BUILD_INDUSTRY:
                 return 5 * (o.amount or 0)
@@ -518,10 +563,12 @@ def ddmin(state, orders, seed, code):
     return tuple(cur)
 
 
-def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False, construction=False, attack=False):
+def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False, construction=False, attack=False,
+         emigration=False):
+    attack = attack or emigration
     construction = construction or attack
     try:
-        state, reports = make_start(rng, seed, robots or construction, construction, attack)
+        state, reports = make_start(rng, seed, robots or construction, construction, attack, emigration)
     except Exception as e:
         stats["depart_refuse:" + type(e).__name__ + ":" + str(e)[:40]] += 1
         return
@@ -539,7 +586,7 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
         lots = {}
         for p in g.state.players:
             report = g.report(p.id)
-            orders = gen_orders(rng, report, p.id, mode, construction, attack)
+            orders = gen_orders(rng, report, p.id, mode, construction, attack, emigration)
             if mode == "bot":
                 orders = bot_raids(rng, g.state, p.id, orders, p.dep)
             kept = g.deposit(p.id, orders, tally if mode == "fuzz" else None)
@@ -556,6 +603,9 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
                     stats["ordres_acceptes"] += len(orders)
                     robot_orders_count = sum(o.action in ROBOT_ACTIONS for o in orders)
                     stats["attaques_acceptees"] += sum(o.action is Action.ROBOT_ATTACK for o in orders)
+                    if emigration:
+                        stats["emigrations_de_robots_acceptees"] += sum(o.action is Action.EMIGRATE_ROBOTS
+                                                                         for o in orders)
                     if robot_orders_count:
                         stats["ordres_de_robots_acceptes"] += robot_orders_count
                     bad = chain(g.state, orders, seedk)
@@ -599,7 +649,9 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
         if robots or construction:
             # Lot R3 : mêmes contrôles que la recette (robots inchangés, points, populations, visibilité) ;
             # lot R4 : robots changés par les seuls ordres du tour.
-            if attack:
+            if emigration:
+                from test_robotron_emigration import check_turn
+            elif attack:
                 from test_robotron_attaque import check_turn
             elif construction:
                 from test_robotron_construction import check_turn
@@ -620,13 +672,14 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
             stats["orbites_multi"] += sum(1 for c in Counter((f.owner, f.world) for f in g.state.fleets).values() if c > 1)
 
 
-def play(base, count, warm=-1, fuzz_turns=5, robots=False, construction=False, attack=False):
+def play(base, count, warm=-1, fuzz_turns=5, robots=False, construction=False, attack=False, emigration=False):
     """(statistiques, levées des lots seuls, échantillons SEUL, refus par action) de `count` parties."""
     rng = random.Random(base)
     stats, alone, samples, tally = Counter(), Counter(), [], defaultdict(Counter)
     for i in range(count):
         w = warm if warm >= 0 else rng.randint(5, 10)
-        game(base * 10000 + i, rng, w, fuzz_turns, stats, alone, samples, tally, robots, construction, attack)
+        game(base * 10000 + i, rng, w, fuzz_turns, stats, alone, samples, tally, robots, construction, attack,
+             emigration)
     return stats, alone, samples, tally
 
 
@@ -636,7 +689,8 @@ if __name__ == "__main__":
     fz = int(sys.argv[4]) if len(sys.argv) > 4 else 4
     extra = sys.argv[5] if len(sys.argv) > 5 else ""
     stats, alone, samples, tally = play(base, count, warm, fz, robots=extra == "robots",
-                                        construction=extra == "construction", attack=extra == "attaque")
+                                        construction=extra == "construction", attack=extra == "attaque",
+                                        emigration=extra == "emigration")
     print("STATS", dict(sorted(stats.items())))
     print("ALONE", dict(alone))
     print("TALLY", {k: dict(v) for k, v in sorted(tally.items())})

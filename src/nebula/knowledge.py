@@ -16,7 +16,7 @@ from .coloniser import (
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder, UnsupportedScenario,
-    action_supported, ali_intelligence_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
+    action_supported, ali_intelligence_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, local_mining_workforce_supported, order_shape,
@@ -454,6 +454,7 @@ def validate(
                               if treasure_transfer_supported(profile) else set())
     expenses, transfers, conversions = defaultdict(list), defaultdict(list), defaultdict(list)
     robot_claims = defaultdict(list)
+    robot_arrivals = Counter()  # Lot R6 : robots émigrés par l'auteur vers chaque monde.
     meva_claims = defaultdict(list)
     potential_captures = set()
     logistics = []
@@ -510,6 +511,31 @@ def validate(
             fleet = fleets.get(order.target)
             if fleet is None or fleet.world != order.subject:
                 return "construction_source_ou_flotte_non_autorisee"
+        return None
+
+    def robot_emigration_refusal(order):
+        """Lot R6 : motif de refus d'une émigration de robots d'après le rapport publié, ou None."""
+        source = worlds.get(order.subject)
+        details = owned_details(source)
+        if (details is None or type(order.target) is not str or order.target not in source.links
+                or type(order.amount) is not int or order.amount <= 0):
+            return "source_ou_liaison_non_autorisee"
+        if not robotized(details):
+            return "emigration_robots_monde_humain"  # NBL-D90 : seule une population de robots émigre en robots.
+        target = worlds.get(order.target)
+        if isinstance(target, BlackHoleIntel):
+            return "emigration_trou_noir_hors_tranche"
+        arrival = fresh_details(target)
+        if arrival is None:
+            return "emigration_robots_monde_non_observe_hors_tranche"  # NBL-D93 : issue inconnue.
+        if details.mining_capacity or arrival.mining_capacity:
+            return "emigration_robots_mine_hors_tranche"
+        if arrival.owner == view.player and not robotized(arrival):
+            return "emigration_robots_monde_humain_hors_tranche"
+        if arrival.owner not in (None, view.player):
+            return "emigration_robots_monde_d_autrui_hors_tranche"
+        if any(e.action in EMIGRATIONS and e.target == order.target for e in orders):
+            return "emigration_robots_et_populations_hors_tranche"
         return None
 
     if construction_supported(profile):
@@ -787,6 +813,16 @@ def validate(
                 claims[o.subject].append(o)
                 if not _industry_role(details):
                     diagnostics.append(Diagnostic("condition", "cout_classe_non_publie", (o.id,)))
+        elif o.action is Action.EMIGRATE_ROBOTS:
+            # Lot R6 (R02 § IV.2 p. 15, § VII.4 p. 44) : « M_m E x R M_n » (NBL-D90 à NBL-D93). Le monde d'arrivée
+            # doit être vu au tour, avec sa population (prudence de NBL-D93).
+            reason = robot_emigration_refusal(o)
+            if reason is not None:
+                diagnostics.append(Diagnostic("erreur", reason, (o.id,)))
+            else:
+                expenses[o.subject].append(o)  # 1 UP par robot, budget commun du poids 3.
+                robot_claims[o.subject].append(o)
+                robot_arrivals[o.target] += o.amount
         elif o.action in EMIGRATIONS:
             w = worlds.get(o.subject)
             if (owned_details(w) is None or o.target not in w.links
@@ -802,7 +838,10 @@ def validate(
                     # a pu se vider, mais le refus reste prudent : l'accepter arrêterait le tour entier dans le cas
                     # le plus probable, où le monde est encore robotisé.
                     if robotized(owned_details(w)):
-                        diagnostics.append(Diagnostic("erreur", "emigration_de_robots_hors_tranche", (o.id,)))
+                        # Lot R6 (NBL-D90) : les robots émigrent par « E x R » ; « E x N » n'y trouve personne.
+                        code = ("emigration_non_convertis_monde_robotise" if robotron_emigration_supported(profile)
+                                else "emigration_de_robots_hors_tranche")
+                        diagnostics.append(Diagnostic("erreur", code, (o.id,)))
                     target = worlds.get(o.target)
                     if target is not None and robotized(target.details):
                         diagnostics.append(Diagnostic("erreur", "emigration_vers_monde_robotise_hors_tranche",
@@ -998,10 +1037,15 @@ def validate(
                     and o.action is not Action.ROBOTS_TO_INDUSTRY)
         built = sum(o.amount for o in claims if o.action is Action.BUILD_ROBOTS)
         late = sum(o.amount for o in claims if o.action is Action.ROBOTS_TO_INDUSTRY)
+        # Lot R6 (NBL-D91) : robots émigrés au poids 5 depuis ce monde, et reçus de ses autres mondes.
+        departed = sum(o.amount for o in claims if o.action is Action.EMIGRATE_ROBOTS)
+        gone, arrived = early + departed, robot_arrivals[ident]
         ids = tuple(o.id for o in claims if o.action is not Action.BUILD_ROBOTS)
-        if early > present or late > present - early + built:
+        if gone > present or late > present - gone + built + arrived:
             diagnostics.append(Diagnostic("erreur", "robots_insuffisants", ids))
-        elif early == present or late == present - early + built:
+        elif departed and gone == present:
+            diagnostics.append(Diagnostic("erreur", "monde_vide_apres_emigration_de_robots_hors_tranche", ids))
+        elif early == present or late == present - gone + built + arrived:
             diagnostics.append(Diagnostic("erreur", "monde_vide_apres_transformation_hors_tranche", ids))
     for ident, claims in sorted(expenses.items()):
         w = owned_details(worlds[ident])
@@ -1143,6 +1187,9 @@ def preview(
         Action.ROBOT_ATTACK: ("vc_et_orbite_au_poids_14", "vc_perdus_d_abord_sous_le_feu",
                               "agression_declenchant_les_tirs_conditionnels", "population_au_poids_14_a_verifier"),
         Action.EMIGRATE: ("preconditions_au_poids_5", "aucune_capture_garantie"),
+        # Lot R6 : R02 § IV.2 p. 15, § VII.4 p. 44 (NBL-D90 à NBL-D93).
+        Action.EMIGRATE_ROBOTS: ("preconditions_au_poids_5", "robots_traites_comme_une_attaque",
+                                 "population_au_poids_5_a_verifier"),
         Action.UNLOAD_MP: ("cargaison_disponible_au_poids_8", "orbite_avant_deplacement"),
         Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),
         Action.TRANSFER_VC: ("orbite_et_stock_vc_avant_poids_11", "aucun_retransfert"),

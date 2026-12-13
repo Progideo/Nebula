@@ -44,10 +44,12 @@ lot crée un nouveau profil chaîné `Profile(slice=...)`, avec un prédicat
   faite de robots. Depuis R4 (profil `robotron-construction/1` seulement), le
   Robotron construit des robots sur ses mondes robotisés et les transforme en
   VC, VI, VP ou industries. Depuis R5 (profil `robotron-attaque/1` seulement),
-  il lance des robots depuis ses flottes, et l’ensemble robotisé varie. Aucune
-  cargaison de populations (`Fleet` ne porte que des MP), ni émigration de
-  robots, ni tir sur les populations ou les industries.
-- Avant R1, aucun profil n’admettait la classe (`classe_hors_tranche`). R1 à R5
+  il lance des robots depuis ses flottes, et l’ensemble robotisé varie. Depuis R6
+  (profil `robotron-emigration/1` seulement), le propriétaire d’un monde
+  robotisé y émigre des robots (`emigrer_robots`, `M_m E x R M_n`). Aucune
+  cargaison de populations (`Fleet` ne porte que des MP), ni tir sur les
+  populations ou les industries.
+- Avant R1, aucun profil n’admettait la classe (`classe_hors_tranche`). R1 à R6
   l’admettent dans leurs seuls profils.
 
 ## Lots
@@ -59,13 +61,13 @@ lot crée un nouveau profil chaîné `Profile(slice=...)`, avec un prédicat
 | **R3** (livré) | `robotron-robots/1`, base `robotron-combat/1` | Robots dans l’état du monde, amorcés par l’instantané (comme M2 pour les convertis) : jamais avec des humains, au-delà du plafond sans surpopulation, publiés `P=25R` avec la population, hors des populations de l’Empereur, 20 points par monde robotisé possédé ; ni capture ordinaire, ni émigration depuis ou vers un monde robotisé ; garde du dépôt étendue | § III.1.5 ; § IV.4 ; § IV.6 ; § VI.2.1 p. 27 ; § VI.5 ; § VII.4 ; § VIII.1 | Croissance ([NBL-D72](decisions.md#nbl-d72--les-robots-ne-croissent-pas-acceptée-le-13-décembre-2026)), main-d’œuvre ([NBL-D73](decisions.md#nbl-d73--les-robots-font-fonctionner-industries-et-mines-acceptée-le-13-décembre-2026)), points et propriétaire non Robotron ([NBL-D74](decisions.md#nbl-d74--vingt-points-par-monde-robotisé-du-robotron-et-autres-propriétaires-acceptée-le-13-décembre-2026)), visibilité ([NBL-D75](decisions.md#nbl-d75--qui-voit-les-robots-dun-monde-acceptée-le-13-décembre-2026)), surpopulation, capture, émigration et garde ([NBL-D76](decisions.md#nbl-d76--surpopulation-capture-et-émigration-dun-monde-robotisé-et-garde-du-dépôt-acceptée-le-13-décembre-2026)) |
 | **R4** (livré) | `robotron-construction/1`, base `robotron-robots/1` | `M_m C x R` (poids 3, 1 UP), transformations `T x R F_f/VI/VP` (poids 3) et `T x R I` (poids 6), robots construits comptés comme émigrés au poids 5 ; garde du dépôt étendue | § III.1.5 ; § VI.5.1 p. 32 ; § VIII.1 | Qui et où ([NBL-D77](decisions.md#nbl-d77--qui-construit-et-transforme-des-robots-et-où-acceptée-le-13-décembre-2026)), quantités ([NBL-D78](decisions.md#nbl-d78--quantités-de-robots-transformés-acceptée-le-13-décembre-2026)), budget, poids et main-d’œuvre ([NBL-D79](decisions.md#nbl-d79--budget-main-dœuvre-et-poids-des-ordres-de-robots-acceptée-le-13-décembre-2026)), monde jamais vidé et limites de R3 ([NBL-D80](decisions.md#nbl-d80--un-monde-robotisé-nest-jamais-vidé-et-limites-de-r3-revues-acceptée-le-13-décembre-2026)), garde ([NBL-D81](decisions.md#nbl-d81--garde-du-dépôt-étendue-aux-ordres-de-robots-acceptée-le-13-décembre-2026)) |
 | **R5** (livré) | `robotron-attaque/1`, base `robotron-construction/1` | `F_f T x R` au poids 14 : 1 VC → 2 robots, échange 1 robot / 4 populations à l’arrondi inférieur, conflit avec les robots du monde (T07, A4), VC destinés aux robots perdus en premier sous le feu, capture avec protections, agression pour le tir conditionnel, 2 points par population tuée ; ensemble robotisé variable ; garde du dépôt étendue | § VI.5 ; § VI.5.1 ; § VII.1.3 ; § VII.4 ; § VIII.1 | Échange ([NBL-D82](decisions.md#nbl-d82--échange-entre-robots-et-populations-à-larrondi-inférieur-acceptée-le-13-décembre-2026)), cibles et capture ([NBL-D83](decisions.md#nbl-d83--cibles-de-lattaque-et-capture-par-les-robots-acceptée-le-13-décembre-2026)), points ([NBL-D84](decisions.md#nbl-d84--deux-points-par-population-humaine-tuée-acceptée-le-13-décembre-2026)), flotte ([NBL-D85](decisions.md#nbl-d85--la-flotte-qui-attaque-acceptée-le-13-décembre-2026)), plusieurs attaquants et autres classes ([NBL-D86](decisions.md#nbl-d86--plusieurs-attaquants-autres-classes-et-missionnaire-acceptée-le-13-décembre-2026)), limites de R3 et R4 et visibilité ([NBL-D87](decisions.md#nbl-d87--ensemble-robotisé-variable-limites-de-r3-et-r4-revues-visibilité-acceptée-le-13-décembre-2026)), garde ([NBL-D88](decisions.md#nbl-d88--garde-du-dépôt-étendue-à-lattaque-de-robots-acceptée-le-13-décembre-2026)) |
-| R6 | `robotron-emigration/1` | `M_m E x R M_n` au poids 5, traité comme une attaque ; robots au propriétaire du monde de départ | § IV.2 ; § VII.4 ; § VIII.1 | Émigration de robots par un non-Robotron (monde capturé) ; points des populations tuées par des robots d’un non-Robotron |
+| **R6** (livré) | `robotron-emigration/1`, base `robotron-attaque/1` | `M_m E x R M_n` au poids 5, traité comme une attaque : 1 UP par robot, par tout propriétaire d’un monde robotisé, monde de départ jamais vidé, renfort d’un monde robotisé propre, échange et capture avec protections d’un monde neutre ; autres arrivées hors tranche ; garde du dépôt étendue | § IV.2 ; § VII.4 ; § VIII.1 | Qui et coût ([NBL-D90](decisions.md#nbl-d90--qui-émigre-des-robots-et-à-quel-coût-acceptée-le-13-décembre-2026)), départ ([NBL-D91](decisions.md#nbl-d91--le-monde-de-départ-nest-jamais-vidé-acceptée-le-13-décembre-2026)), arrivées ([NBL-D92](decisions.md#nbl-d92--arrivée-sur-un-monde-robotisé-propre-ou-sur-un-monde-neutre-acceptée-le-13-décembre-2026)), hors tranche ([NBL-D93](decisions.md#nbl-d93--arrivées-hors-tranche-acceptée-le-13-décembre-2026)), visibilité, travail et points ([NBL-D94](decisions.md#nbl-d94--visibilité-travail-et-points-des-robots-émigrés-acceptée-le-13-décembre-2026)), garde ([NBL-D95](decisions.md#nbl-d95--garde-du-dépôt-étendue-à-lémigration-de-robots-acceptée-le-13-décembre-2026)) |
 | R7 | `robotron-bombe/1` | `F_f C BOMBE` (poids 15), `F_f L BOMBE` (poids 14, exclusif), monde rasé, +200 au Robotron, −100 aux autres (exception du Jihad, NBL-D66) | § VII.1.4 p. 39 ; § VI.5 | Populations, industries, VI et VP détruits par la bombe : comptent-ils aussi 2 points ? marque « monde bombé » et pillage |
 | R8 | à définir | Chargement et déchargement de robots (`C x R`, `D x R`) | § V.3 ; § VIII.1 (poids 5 et 13) | Dépend d’une cargaison de populations pour toutes les classes (limite déjà notée en M4) |
 | R9 | à définir | Tirs sur les populations et les industries, destruction de robots par le feu, 2 points par population et industrie | § VI.5 ; § VII.1 ; § VII.4 | Dépend du tir sur les populations, absent pour toutes les classes |
 
 Chaque lot reprend le précédent quand c’est possible ; R2 change de base, comme
-M3 pour le Missionnaire ; R3 reprend R2, R4 reprend R3, R5 reprend R4. La matrice des `*_supported` et d’`action_supported` des
+M3 pour le Missionnaire ; R3 reprend R2, R4 reprend R3, R5 reprend R4, R6 reprend R5. La matrice des `*_supported` et d’`action_supported` des
 profils existants doit rester identique à chaque lot.
 
 - **Combats hors tranche, avant tout usage réel** : la base de R1 accepte au
@@ -794,4 +796,121 @@ après le lot.
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_robotron_attaque.py -v
 PYTHONPATH=src:tests python3 tests/robotron_mi_partie.py 11000 150 7 4 attaque
+```
+
+## R6 — Profil `robotron-emigration/1`
+
+Ce profil optatif reprend R5 (`robotron-attaque/1`) et raccorde l’émigration de
+robots `M_m E x R M_n` (`emigrer_robots`) de § IV.2 pp. 14–15 au poids 5,
+« traitée comme une attaque de robots sur le monde où ils arrivent ».
+`robotron_emigration_supported` est chaîné sous `robotron_attack_supported`
+(vrai pour R5 et R6, donc pour R1 à R6) ; la matrice du profil est celle de R5
+plus ce prédicat et l’ordre, et celle des 92 autres profils est identique avant
+et après le lot (contrôle par script sur `main` et sur la branche, et
+`ProfileTests` de R1 à R6). Le chargement de robots, la bombe et les tirs sur
+les populations restent aux lots R7 à R9.
+
+- **Qui et coût**
+  ([NBL-D90](decisions.md#nbl-d90--qui-émigre-des-robots-et-à-quel-coût-acceptée-le-13-décembre-2026)) :
+  tout propriétaire d’un monde robotisé, quelle que soit sa classe, vers un
+  monde voisin ; 1 UP par robot, sur le budget commun du poids 3 ; les robots
+  appartiennent au propriétaire du monde de départ. « E x N » depuis un monde
+  robotisé devient invalide (`emigration_non_convertis_monde_robotise`) : le
+  refus `emigration_de_robots_hors_tranche` de R3 est levé dans ce seul profil.
+- **Départ**
+  ([NBL-D91](decisions.md#nbl-d91--le-monde-de-départ-nest-jamais-vidé-acceptée-le-13-décembre-2026)) :
+  les robots partent de ceux restés après le poids 3 ; le monde en garde au
+  moins un (`monde_vide_apres_emigration_de_robots_hors_tranche`), les robots
+  construits n’arrivant qu’après les départs ; robots arrivés et construits
+  sont transformables en industries au poids 6.
+- **Arrivées**
+  ([NBL-D92](decisions.md#nbl-d92--arrivée-sur-un-monde-robotisé-propre-ou-sur-un-monde-neutre-acceptée-le-13-décembre-2026)) :
+  sur un monde robotisé du même propriétaire, renfort sans plafond
+  (`renfort_robots`) ; sur un monde neutre, échange de NBL-D82 avec ses
+  populations au poids 5 et, s’il reste des robots, capture avec protections,
+  même sous des vaisseaux en guerre (`capture_robots`) ; sinon le monde reste
+  neutre, peuplé ou vide ; un monde neutre vide est pris avec tous les robots.
+- **Hors tranche**
+  ([NBL-D93](decisions.md#nbl-d93--arrivées-hors-tranche-acceptée-le-13-décembre-2026)) :
+  son propre monde humain, le monde humain ou robotisé d’un autre joueur, les
+  mines (départ ou arrivée), le trou noir, un monde d’arrivée non observé au
+  tour (dépôt), robots et populations vers un même monde, plusieurs joueurs vers
+  un même monde (`emigrations_robots_concurrentes_hors_tranche`, information
+  cachée).
+- **Visibilité, travail et points**
+  ([NBL-D94](decisions.md#nbl-d94--visibilité-travail-et-points-des-robots-émigrés-acceptée-le-13-décembre-2026)) :
+  le propriétaire voit le monde d’arrivée au tour suivant, pris ou non
+  (`report_scope`) ; la prise se voit comme une capture ordinaire ; les robots
+  émigrés ne travaillent pas au tour de leur arrivée (sans effet : budget fixé
+  à l’ouverture, mines hors tranche) ; 2 points par population humaine tuée au
+  seul Robotron, sous `populations_detruites`, cumulés avec ses attaques.
+- **Ensemble robotisé et point de reprise** : un monde neutre entre dans
+  l’ensemble par une émigration de robots, et aucun n’en sort par elle ; le
+  point de reprise accepte les arrivées des émigrations du lot gelé et refuse
+  qu’un monde en sorte hors des mondes attaqués. Les anciens points de reprise
+  de R2 à R5 se décodent et se recalculent à l’identique.
+- **Garde du dépôt**
+  ([NBL-D95](decisions.md#nbl-d95--garde-du-dépôt-étendue-à-lémigration-de-robots-acceptée-le-13-décembre-2026)) :
+  robots émigrés comptés en dépense (budget, MP, surpopulation), population
+  changée au départ et au renfort (blocage IV.7, capture des tours suivants),
+  et, vers un monde neutre, refus (`capture_en_orbite_hors_tranche`) dès
+  qu’une flotte étrangère est publiée sur l’orbite ou qu’une flotte propre peut
+  y être vidée par le lot.
+- **Brouillons et formulaires** : sur un monde robotisé possédé, « Émigrer des
+  robots » remplace « Émigrer » (`drafts`), avec le libellé « Nombre de
+  robots » et le formulaire « Phase 5 · Une unité de production par robot,
+  budget partagé » ; l’aperçu publie les conditions `preconditions_au_poids_5`,
+  `robots_traites_comme_une_attaque` et `population_au_poids_5_a_verifier`.
+
+**Mesures** (code final ; quatre générateurs étendus d’émigrations de robots
+tirées sans filtre, refus compris : bords de budget, tous les robots, au-delà,
+destinations neutres, robotisées propres, humaines, d’autrui, minières, non
+observées ; chaque lot accepté résolu seul sur les vrais rapports publiés puis
+suivi de trois tours sans ordre, ddmin des échecs ; contrôles à chaque tour :
+ensemble robotisé selon les évènements, robots des mondes selon les ordres,
+monde de départ jamais vidé, arrivée visible au tour suivant, points des
+populations tuées, populations, captures publiées hors vue, motif chez un autre
+joueur, rejeu) :
+
+| Générateur | Tirage | Lots acceptés | Levées d’un lot seul hors information cachée |
+| --- | --- | --- | --- |
+| Recette (`run_fuzz` avec `emigration_state`, `emigration_orders` et `check_turn`, trois tours sans ordre) | graines 4 à 30, 400 parties | 25 802 (49 039 ordres ; 3 558 lots avec 4 123 émigrations de robots) | 0 (304 par un monde non observé : 162 `emigration_vers_monde_robotise_hors_tranche`, 92 `blocage_industriel_variable_hors_tranche`, 31 `emigration_et_blocage_hors_tranche`, 11 `interaction_en_trajet_hors_tranche`, 5 `surpopulation_et_mine_hors_tranche`, 2 `surpopulation_a_l_arrivee`, 1 `neutralisation_miniere_hors_tranche` ; 9 de ces lots portent une émigration de robots) ; 4 043 émigrations de robots résolues, 1 294 captures, 2 265 renforts, 25 mondes neutres vidés, 7 021 populations tuées par émigration ; 28 028 tours sans ordre tous résolus |
+| Mi-partie (`tests/robotron_mi_partie.py <graine × 1000> 150 7 4 emigration`) | graines 11 000 à 15 149, 750 parties | 9 992 (59 148 ordres, dont 136 émigrations de robots) | 0 (119 par un monde non observé ou un trou noir : 67 `interaction_en_trajet_hors_tranche`, 48 `traversee_trou_noir_hors_tranche`, 2 `emigration_trou_noir_hors_tranche`, 1 `surpopulation_et_mine_hors_tranche`, 1 `blocage_industriel_variable_hors_tranche`) ; 380 émigrations de robots résolues, 205 captures, 132 renforts ; aucune partie arrêtée |
+| Générateur de la revue de R4 étendu de R5 puis de R6 (réel, hors dépôt) | graines 0 à 2 499, 2 500 parties | 27 958 (107 511 ordres) | 0 (289 par un monde non observé : 212 `interaction_en_trajet_hors_tranche`, 67 `blocage_industriel_variable_hors_tranche`, 10 `emigration_vers_monde_robotise_hors_tranche`) ; 632 émigrations de robots résolues seules, 90 captures, 530 renforts ; aucun rejeu différent |
+| Arènes de la revue de R5 étendues de R6 (réel, hors dépôt) | graines 60 à 2 059, 1 964 parties | 14 759 (1 048 émigrations de robots) | 0 (13 par un monde non observé : 9 `blocage_industriel_variable_hors_tranche`, 4 `emigration_vers_monde_robotise_hors_tranche`) ; émigration puis attaque du même monde au même tour comprise ; aucun rejeu différent |
+
+Soit 78 511 lots acceptés, aucune incohérence de robots, de points, de
+populations ni de visibilité. Dans la recette, sur 51 208 émigrations de robots
+déposées, l’aperçu en refuse 81 % (budget, monde non observé, mines, monde
+vidé, destinations hors tranche) et la garde 7 % (blocage IV.7, flotte
+étrangère sur un neutre). Les combinaisons de lots lèvent en outre
+`emigrations_robots_concurrentes_hors_tranche` (5 tours de la recette) et
+`attaques_robots_concurrentes_hors_tranche`, que le dépôt ne peut pas prévoir.
+Sur R2, R3, R4 et R5, recette (graines 1 et 2), mi-partie, empreinte des
+résolutions des modules de tests de R4, R5 et M7 et points de reprise de R2 à
+R5 (246 résolutions décodées et recalculées) sont identiques avant et après le
+lot.
+
+**Limites** :
+
+- la garde reste prudente : toute émigration de robots vers un monde neutre
+  sous une flotte étrangère publiée est refusée, si bien que la prise « même
+  si d’autres joueurs ont des vaisseaux en guerre », résolue par le moteur, ne
+  passe le dépôt que sous des flottes propres ; sa sûreté repose sur les
+  générateurs ci-dessus, pas sur une preuve ;
+- arrivées sur un monde humain (propre ou d’autrui), sur un monde robotisé
+  d’autrui, sur une mine ou un trou noir, mélange avec des émigrants humains et
+  émigrations concurrentes sont hors tranche (NBL-D93) ;
+- un monde pris au poids 5 n’est pas « immédiatement disponible pour les ordres
+  qui suivent » (§ VIII.1 p. 46) : ses ordres, déposés avant la prise, sont
+  refusés ;
+- le chargement de robots (R8), les tirs sur les populations (R9) et la bombe
+  (R7) restent à faire ; les levées par information cachée de R3 à R5
+  demeurent ;
+- les deux générateurs des revues étendus ne sont pas versés au dépôt ; la
+  recette et la mi-partie le sont.
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_robotron_emigration.py -v
+PYTHONPATH=src:tests python3 tests/robotron_mi_partie.py 11000 150 7 4 emigration
 ```

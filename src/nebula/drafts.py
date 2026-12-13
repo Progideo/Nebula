@@ -45,11 +45,12 @@ TREASURE_ORDERS = frozenset((Action.LOAD_TREASURE, Action.UNLOAD_TREASURE))
 # Lot R4 : ordres de robots d'un monde robotisé du Robotron ; « M_m T x R F_f » vise une flotte en orbite.
 ROBOT_ORDERS = (Action.BUILD_ROBOTS, Action.ROBOTS_TO_VC, Action.ROBOTS_TO_VI, Action.ROBOTS_TO_VP,
                 Action.ROBOTS_TO_INDUSTRY)
-TARGETED_ORDERS = (frozenset((Action.EMIGRATE, Action.MOVE, Action.PROBE_VC, Action.ROBOTS_TO_VC))
+TARGETED_ORDERS = (frozenset((Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.MOVE, Action.PROBE_VC, Action.ROBOTS_TO_VC))
                    | frozenset(WORLD_PROBES) | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS | TRANSFER_TO_FLEET
                    | DIPLOMATIC_ORDERS | {Action.LOAD_TREASURE, Action.MEVA})
 WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Action.RAISE_POPULATION_CAP)
-REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.MEVA, Action.ROBOT_ATTACK, *WORLD_DEVELOPMENT))
+REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.MEVA, Action.ROBOT_ATTACK,
+                                *WORLD_DEVELOPMENT))
                      | BUILD_ACTIONS | ROBOT_ACTIONS
                      | frozenset(DRAFT_RESEARCH) | frozenset(VESSEL_TRANSFERS))
 DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS | frozenset(POSTURES)
@@ -195,7 +196,7 @@ def meva_places(view: Knowledge, world: str) -> Optional[int]:
 def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(), *,
             foreign_fleets: tuple[ForeignFleet, ...] = (), recipients: tuple[str, ...] = (),
             own_role: Optional[str] = None) -> tuple[OrderChoice, ...]:
-    """`own_role` est la classe du joueur lui-même, fournie seulement par les profils MEVA, Missionnaire, R4 et R5."""
+    """`own_role` est la classe du joueur lui-même, fournie seulement par les profils MEVA, Missionnaire et R4 à R6."""
     if world is None:
         return tuple(OrderChoice(action, view.player, recipients) for action in Action
                      if recipients and action in DIRECTIONAL_DECLARATIONS and action_supported(profile, action))
@@ -208,7 +209,12 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
     owned = intel.seen_turn == view.turn and intel.details and intel.details.owner == view.player
     options = []
     if targets and owned:
-        options.append(OrderChoice(Action.EMIGRATE, world, targets))
+        if action_supported(profile, Action.EMIGRATE_ROBOTS) and robotized(intel.details):
+            # Lot R6 (R02 § IV.2 p. 15, NBL-D90) : un monde robotisé, quel que soit son propriétaire, émigre
+            # des robots ; ses voisins vus au tour sont proposés, l'aperçu tranche (NBL-D93).
+            options.append(OrderChoice(Action.EMIGRATE_ROBOTS, world, targets))
+        else:
+            options.append(OrderChoice(Action.EMIGRATE, world, targets))
         options.extend(OrderChoice(action, world, targets) for action, ship in WORLD_PROBES.items()
                        if action_supported(profile, action) and getattr(intel.details, ship) > 0)
     if targets:
@@ -323,7 +329,8 @@ def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ..
     if order.action in TREASURE_ORDERS:
         return next((piece.world for piece in own_treasures if piece.id == order.subject), None)
     transfer = VESSEL_TRANSFERS.get(order.action)
-    if (order.action in {Action.EMIGRATE, Action.NAME_WORLD, Action.PLUNDER_WORLD, Action.GIFT_WORLD}
+    if (order.action in {Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.NAME_WORLD, Action.PLUNDER_WORLD,
+                         Action.GIFT_WORLD}
             or order.action in BUILD_ACTIONS or order.action in ROBOT_ACTIONS
             or transfer is not None and transfer.source_world
             or order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT or order.action in WORLD_PROBES):

@@ -32,6 +32,7 @@ _ACTIONS = {
     Action.EMIGRATE: "Émigrer",
     Action.EMIGRATE_CONVERTS: "Émigrer des convertis",
     Action.EMIGRATE_POPULATIONS: "Émigrer des populations",
+    Action.EMIGRATE_ROBOTS: "Émigrer des robots",
     Action.LOAD_TREASURE: "Charger un trésor",
     Action.UNLOAD_TREASURE: "Décharger un trésor",
     Action.NAME_WORLD: "Nommer le monde",
@@ -88,6 +89,12 @@ _ACTIONS = {
     Action.ROBOT_ATTACK: "Lancer une attaque de robots",
 }
 _DIAGNOSTICS = {
+    "capture_en_orbite_hors_tranche": "Cet ordre pourrait changer qui possède le monde ou ses flottes vides "
+                                      "d’une façon que cette partie ne sait pas encore résoudre ; il est refusé.",
+    "emigration_et_blocage_hors_tranche": "Cette émigration toucherait un monde exposé au blocage industriel ; "
+                                          "elle est refusée dans cette partie.",
+    "budget_sous_blocage_hors_tranche": "Le budget de ce monde exposé au blocage industriel pourrait ne pas "
+                                        "suffire ; réduisez les dépenses.",
     "tresor_a_decharger_indisponible": "Ce trésor ne peut pas être déchargé d’après votre rapport.",
     "ordre_tresor_indisponible": "Cet ordre n’est pas disponible d’après votre rapport.",
     "flotte_destinataire_indisponible": "Cette flotte n’est pas disponible d’après votre rapport.",
@@ -181,6 +188,23 @@ _DIAGNOSTICS = {
                                                  "n’est pas encore disponible.",
     "emigration_de_robots_hors_tranche": "La population de ce monde est faite de robots : leur émigration "
                                          "n’est pas encore disponible.",
+    "emigration_non_convertis_monde_robotise": "La population de ce monde est faite de robots : émigrez-les "
+                                               "avec « Émigrer des robots ».",
+    "emigration_robots_monde_humain": "Ce monde est peuplé d’humains : il n’a pas de robots à émigrer.",
+    "emigration_robots_monde_non_observe_hors_tranche": "Le monde d’arrivée doit être vu à ce tour, avec sa "
+                                                        "population, pour y émigrer des robots.",
+    "emigration_robots_mine_hors_tranche": "L’émigration de robots depuis ou vers une mine n’est pas encore "
+                                           "disponible.",
+    "emigration_robots_monde_humain_hors_tranche": "Des robots émigrés sur l’un de vos mondes peuplés d’humains "
+                                                   "les combattraient : ce cas n’est pas encore disponible.",
+    "emigration_robots_monde_d_autrui_hors_tranche": "L’émigration de robots vers le monde d’un autre joueur "
+                                                     "n’est pas encore disponible : utilisez une attaque de "
+                                                     "robots.",
+    "emigration_robots_et_populations_hors_tranche": "Des robots et des populations émigrés vers le même monde "
+                                                     "s’entre-tueraient : ce cas n’est pas encore disponible.",
+    "monde_vide_apres_emigration_de_robots_hors_tranche": "Ces départs videraient le monde : gardez au moins "
+                                                          "un robot.",
+    "emigration_trou_noir_hors_tranche": "L’émigration vers un trou noir n’est pas disponible dans cette partie.",
     "emigration_vers_monde_robotise_hors_tranche": "Ce monde est robotisé : des populations qui y arriveraient "
                                                    "combattraient ses robots, ce qui n’est pas encore disponible.",
     "emigration_de_convertis_hors_tranche": "Cette émigration dépasse les non-convertis du monde d’après le "
@@ -256,6 +280,12 @@ _CONDITIONS = {
                                      "en premier : moins de robots peuvent être lancés.",
     "agression_declenchant_les_tirs_conditionnels": "L’attaque est une agression contre le propriétaire du "
                                                     "monde : elle déclenche ses tirs conditionnels.",
+    "robots_traites_comme_une_attaque": "Les robots émigrés sont traités comme une attaque de robots : sur un "
+                                        "monde neutre, un robot tue 4 populations et 4 populations tuent un "
+                                        "robot ; s’il reste des robots, vous prenez le monde avec ses "
+                                        "protections. Sur votre monde robotisé, ils s’ajoutent.",
+    "population_au_poids_5_a_verifier": "La population du monde d’arrivée est celle de la phase 5 ; les robots "
+                                        "émigrés ne travaillent qu’au tour suivant.",
     "population_au_poids_14_a_verifier": "Un robot tue 4 populations et 4 populations tuent un robot ; s’il reste "
                                          "des robots, vous prenez le monde. S’il ne reste rien, le monde devient "
                                          "neutre.",
@@ -346,6 +376,9 @@ _ROBOT_FORMS = {
                          "le monde garde au moins un robot.",
     Action.ROBOTS_TO_INDUSTRY: "Phase 6 · Douze robots par industrie, multiple de 12. Le monde garde au moins "
                                "un robot.",
+    Action.EMIGRATE_ROBOTS: "Phase 5 · Une unité de production par robot, budget partagé. Le monde garde au "
+                            "moins un robot. Vers votre monde robotisé, les robots s’ajoutent ; vers un monde "
+                            "neutre vu à ce tour, ils sont traités comme une attaque de robots.",
     Action.ROBOT_ATTACK: "Phase 14 · Deux robots par VC, nombre pair, lancés sur le monde d’orbite. Un robot tue "
                          "4 populations, 4 populations tuent un robot ; s’il reste des robots, vous prenez le "
                          "monde avec ses protections. Ordre exclusif : la flotte ne tire ni ne se déplace.",
@@ -373,6 +406,8 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
         return f"{_ACTIONS[order.action]} · {order.target}"
     if order.action is Action.EMIGRATE:
         return f"Émigrer de {order.subject} vers {order.target}"
+    if order.action is Action.EMIGRATE_ROBOTS:
+        return f"Émigrer {order.amount} robots de {order.subject} vers {order.target}"
     if order.action in (Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS):
         # Lot M4 : déposés hors brouillon (ordres structurés), mais lisibles ici.
         return f"{_ACTIONS[order.action]} de {order.subject} vers {order.target}"
@@ -536,7 +571,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             label = "Quantité de MP (facultative)"
         elif choice.action in DRAFT_RESEARCH:
             label = "Unités de production à investir"
-        elif choice.action in ROBOT_ACTIONS or choice.action is Action.ROBOT_ATTACK:
+        elif choice.action in ROBOT_ACTIONS or choice.action in (Action.ROBOT_ATTACK, Action.EMIGRATE_ROBOTS):
             label = "Nombre de robots"
         elif form_detail is not None:
             label = form_detail[0]
