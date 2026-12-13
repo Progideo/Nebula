@@ -796,14 +796,20 @@ def validate(
                 expenses[o.subject].append(o)
                 if robotron_robots_supported(profile):
                     # NBL-D76 : ni « E x N » depuis un monde robotisé (« E x R » attend le lot R6), ni
-                    # humains vers un monde robotisé (conflit des lots R5 et R6). Aucun ordre du profil ne
-                    # retire de robots : des robots observés, même lors d'un tour précédent, y sont encore.
+                    # humains vers un monde robotisé (conflit des lots R5 et R6). Aucun ordre de R3 ni de R4
+                    # ne retire de robots : des robots observés, même lors d'un tour précédent, y sont encore.
+                    # Lot R5 (NBL-D87) : l'attaque de robots fait varier l'ensemble ; seule l'observation de ce
+                    # tour fait foi (un monde vu robotisé plus tôt a pu se vider), le reste est à vérifier.
                     if robotized(owned_details(w)):
                         diagnostics.append(Diagnostic("erreur", "emigration_de_robots_hors_tranche", (o.id,)))
                     target = worlds.get(o.target)
                     if target is not None and robotized(target.details):
-                        diagnostics.append(Diagnostic("erreur", "emigration_vers_monde_robotise_hors_tranche",
-                                                      (o.id,)))
+                        fresh_only = action_supported(profile, Action.ROBOT_ATTACK)
+                        if not fresh_only or fresh_details(target) is not None:
+                            diagnostics.append(Diagnostic("erreur", "emigration_vers_monde_robotise_hors_tranche",
+                                                          (o.id,)))
+                        else:
+                            diagnostics.append(Diagnostic("condition", "robots_a_verifier_au_poids_5", (o.id,)))
                 if pop_extension:
                     arrivals[o.target].append(o)
                     planned_departures[o.subject] += o.amount
@@ -845,6 +851,19 @@ def validate(
                 if details.vi and details.vp and not mixed_protection_fire_supported(profile):
                     diagnostics.append(Diagnostic("condition", "protections_mixtes_destruction_totale_a_verifier",
                                                   (o.id,)))
+        elif o.action is Action.ROBOT_ATTACK:
+            # Lot R5 (R02 § VI.5.1 pp. 31–32) : « F_f T x R » sur le monde d'orbite de la flotte (NBL-D83,
+            # NBL-D85). Classe, VC du poids 14, cargaison et blocage : garde du dépôt (NBL-D88).
+            fleet = fleets.get(o.subject)
+            details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
+            if o.target is not None or type(o.amount) is not int or o.amount <= 0:
+                diagnostics.append(Diagnostic("erreur", "attaque_robots_ordre_invalide", (o.id,)))
+            elif fleet is None or details is None:
+                diagnostics.append(Diagnostic("erreur", "attaque_robots_flotte_ou_orbite_non_autorisee", (o.id,)))
+            elif o.amount % 2:
+                diagnostics.append(Diagnostic("erreur", "robots_quantite_non_multiple", (o.id,)))
+            elif details.mining_capacity:
+                diagnostics.append(Diagnostic("erreur", "attaque_robots_mine_hors_tranche", (o.id,)))
         elif o.action in COMBAT_ACTIONS:
             fleet = fleets.get(o.subject)
             if (fleet is None or type(o.target) is not str or o.amount is not None
@@ -1123,6 +1142,9 @@ def preview(
         Action.ROBOTS_TO_VI: ("possession_au_poids_3", "robots_de_l_ouverture"),
         Action.ROBOTS_TO_VP: ("possession_au_poids_3", "robots_de_l_ouverture"),
         Action.ROBOTS_TO_INDUSTRY: ("possession_initiale", "robots_au_poids_6", "construction_au_poids_6"),
+        # Lot R5 : R02 § VI.5.1 pp. 31–32, § VII.1.3 p. 39 et § VIII.1 p. 47 (NBL-D82 à NBL-D85).
+        Action.ROBOT_ATTACK: ("vc_et_orbite_au_poids_14", "vc_perdus_d_abord_sous_le_feu",
+                              "agression_declenchant_les_tirs_conditionnels", "population_au_poids_14_a_verifier"),
         Action.EMIGRATE: ("preconditions_au_poids_5", "aucune_capture_garantie"),
         Action.UNLOAD_MP: ("cargaison_disponible_au_poids_8", "orbite_avant_deplacement"),
         Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),
@@ -1549,7 +1571,8 @@ def project_report(result: Resolution, prior: Knowledge, *,
         own_fleets, tuple(sorted(encounters)),
     )
     captures = tuple(dict.fromkeys(e.subject for e in result.events
-                                   if e.kind in ("capture_emigration", "capture_ordinaire", "capture_conversion")
+                                   if e.kind in ("capture_emigration", "capture_ordinaire", "capture_conversion",
+                                                 "capture_robots")
                                    and e.subject in visible))
     own_orders = tuple(
         OwnBlackHoleOutcome(o.id, o.phase, o.applied, o.passage) if isinstance(o, BlackHoleOutcome)

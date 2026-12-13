@@ -2095,6 +2095,205 @@ que pour R2 et R3 (rapport publié, fiche, lot de l'auteur). Recommandation rete
 du propriétaire du projet du 13 décembre 2026 (invariant exigé pour ce profil).
 Voir [le Robotron](robotron.md#r4--profil-robotron-construction1).
 
+## NBL-D82 — Échange entre robots et populations, à l'arrondi inférieur (acceptée le 13 décembre 2026)
+
+Dans `robotron-attaque/1`, R robots lancés sur un monde de P populations humaines (ou d'un monde
+neutre peuplé) s'échangent en une seule fois : les robots tuent min(P, 4R) populations, les
+populations détruisent min(R, ⌊P/4⌋) robots. S'il reste des robots, ils occupent le monde (NBL-D83) ;
+sinon il reste P − 4R populations, ou personne si P = 4R. Aucun tirage, aucun reste fractionnaire.
+
+10 robots contre 39 populations : 39 populations tuées, ⌊39/4⌋ = 9 robots détruits, le monde est pris
+avec 1 robot. Lecture alternative (échange proportionnel, 39/4 = 9,75 arrondi à 10, ou combat par
+tranches où le dernier robot meurt sous les 3 dernières populations) : aucun robot ne survit, le
+monde est vidé et neutre, sans capture. 10 robots contre 45 populations : 40 populations tuées, les
+10 robots détruits, 5 populations restent, comme dans les deux lectures.
+
+R02 § VI.5.1 p. 31 : « 1 robot tue 4 populations et réciproquement 4 populations tuent 1 robot » ;
+p. 32 : « Si à la fin du combat des populations contre les robots il reste des robots, le robotron
+capture le monde ». Le texte donne un taux, pas d'arrondi ; « 4 populations tuent 1 robot » ne dit pas
+qu'un groupe de 3 en tue un. L'arrondi inférieur suit l'usage du projet (D53, NBL-D78 : pas de
+fraction de vaisseau ni de robot) et rend le résultat calculable au dépôt. Lectures alternatives
+écartées : arrondi au plus proche ou supérieur ; combat tour par tour avec tirage. Recommandation
+retenue selon la consigne du propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r5--profil-robotron-attaque1).
+
+## NBL-D83 — Cibles de l'attaque et capture par les robots (acceptée le 13 décembre 2026)
+
+Dans `robotron-attaque/1`, « F_f T x R » vise le monde d'orbite de la flotte au poids 14, après les
+déplacements :
+
+- **Monde humain d'autrui ou neutre peuplé** : échange de NBL-D82 ; s'il reste des robots, le
+  Robotron prend le monde avec ses protections, industries et VI/VP, même sous des vaisseaux en guerre
+  d'autres joueurs (évènement `capture_robots`, compté dans les captures du rapport) ; le monde
+  devient robotisé et ne produit pas de MP au tour de la capture. Si les populations restent, le
+  propriétaire est inchangé.
+- **Monde robotisé d'un autre propriétaire** : conflit de robots de T07 (duel A4) : le plus grand nombre
+  l'emporte et garde la différence ; à égalité, le monde est vidé et neutre.
+- **Monde robotisé du Robotron** : les robots s'ajoutent (`renfort_robots`), sans conflit.
+- **Monde neutre sans population** : les robots s'y posent tous et le prennent avec ses protections.
+- **Monde humain du Robotron** : échange de NBL-D82 ; s'il reste des robots, le monde devient
+  robotisé et reste au Robotron.
+- **Monde vidé** (P = 4R ou égalité de robots) : neutre, sans population ni robot, protections
+  conservées (`monde_vide_apres_attaque`).
+- **Mine** : hors tranche (`attaque_robots_mine_hors_tranche`, au dépôt et à la résolution) : compteurs
+  D08 et D09 et réserve de main-d'œuvre de NBL-D76 non tranchés pour un monde qui change de camp.
+
+N7 est neutre, sans population, avec 2 VP : « FM T 2 R » de Léo lui donne N7 avec 2 robots et 2 VP. Lecture alternative : § VII.4 p. 44
+interdit de capturer un monde sans population « sans ajout de populations ou de robots » ; si l'on
+exigeait des populations à tuer, N7 resterait neutre et les 2 robots seraient perdus. Sur E0 (Pierre,
+8 humains, FE de Pierre en guerre en orbite) : « FM T 4 R » prend E0 avec 2 robots ; lecture
+alternative (la capture ordinaire, § VII.4, exige qu'aucun autre joueur n'ait de vaisseau en
+guerre) : E0 resterait à Pierre avec 2 robots, ou neutre.
+
+R02 § VI.5.1 p. 32 : « le robotron capture le monde s'il ne le possédait déjà », « augmenter le nombre
+de robots qu'il possède sur un monde », exemple 60 contre 40 ; § VII.4 p. 44 : « Un robotron peut
+capturer un monde avec ses protections s'il réussit à faire une attaque de robots […] Et cela même si
+d'autres joueurs ont des vaisseaux en guerre », « Un monde sans population est toujours neutre et ne
+peut être capturé sans ajout de populations ou de robots » (les robots lancés sont un tel ajout) ;
+§ VII.4 p. 45 : « un monde entièrement robotisé n'est pas automatiquement capturé par le robotron qui a
+robotisé ce monde » se lit pour un monde robotisé d'autrui (NBL-D74) : rien ne le prend hors d'une
+attaque réussie. Lectures alternatives écartées : attaque d'un monde vide sans effet ; attaque de son
+propre monde humain refusée (le Robotron n'aurait aucun moyen de robotiser ses mondes de départ,
+NBL-D77) ; mines admises dès ce lot. Recommandation retenue selon la consigne du propriétaire du projet
+du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r5--profil-robotron-attaque1).
+
+## NBL-D84 — Deux points par population humaine tuée (acceptée le 13 décembre 2026)
+
+Dans `robotron-attaque/1`, le Robotron gagne 2 points par population humaine tuée par ses robots au
+tour, quel que soit le propriétaire du monde, le sien compris, sous le motif privé
+`populations_detruites`, publié à chaque tour, même à zéro, et seulement pour le Robotron. Les robots
+détruits (d'un autre propriétaire ou les siens) ne rapportent rien ; les 20 points par monde robotisé
+(NBL-D74) se comptent après la mise au point, mondes pris au tour compris.
+
+Léo lance 10 robots sur E0 (39 humains de Pierre) : +78 points, puis +20 par tour tant qu'il garde E0.
+S'il lance 60 robots sur le monde robotisé (40 robots) d'Inès : 0 point au titre des populations ;
+lecture alternative (un robot est une population pour le score, § III.1.5 : « trois types de
+population ») : +80. Robotiser son propre monde de 12 humains avec 4 robots : +24 ; lecture
+alternative : rien pour ses propres populations.
+
+R02 § VI.5 p. 31 : « 2 points par population détruite » ; § IV.4 p. 18 : « les robots ne sont pas pris
+en compte dans ce total » des populations ; l'objectif du Robotron est « de tuer le plus de
+populations possible ». Le texte ne distingue pas le propriétaire des populations tuées. Lectures
+alternatives écartées : robots détruits comptés comme populations ; populations propres exclues.
+Recommandation retenue selon la consigne du propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r5--profil-robotron-attaque1).
+
+## NBL-D85 — La flotte qui attaque (acceptée le 13 décembre 2026)
+
+Dans `robotron-attaque/1`, « F_f T x R » est un ordre exclusif du Robotron (`attaque_robots_reservee_au_robotron`
+sinon), sur une flotte qu'il possède (`attaque_robots_flotte_invalide`) :
+
+- x est pair (`robots_quantite_non_multiple`, comme NBL-D78) et x/2 ne dépasse pas les VC de la flotte
+  au poids 14 (`vc_d_attaque_insuffisants`) ;
+- les VC perdus sous le feu du poids 14 sont pris d'abord sur les x/2 qui devaient se transformer :
+  la flotte lance 2 × max(0, x/2 − VC perdus) robots ;
+- la flotte doit garder au moins un vaisseau (`attaque_robots_flotte_videe_hors_tranche`) et ne porter
+  aucune MP (`attaque_robots_cargaison_hors_tranche`) : une enveloppe vide en orbite d'un monde qui
+  change de camp, et sa cargaison, relèvent de D15 et D19, non tranchés ici ;
+- l'attaque est une agression contre le propriétaire du monde, qui déclenche ses tirs conditionnels
+  (« ? F_f ») au même poids ; elle ne l'est pas contre un monde neutre ni contre soi.
+
+FM (6 VC, 1 VT) dépose « FM T 8 R » et Pierre lui fait perdre 2 VC : FM lance 4 robots et garde 2 VC
+et 1 VT. Lecture alternative (pertes prises sur les VC qui ne se transforment pas) : 8 robots lancés,
+plus aucun VC. « FM T 12 R » sur FM (6 VC, 0 VT) est refusé au dépôt ; lecture
+alternative : FM devient une enveloppe vide en orbite d'un monde qui change de camp.
+
+R02 § VI.5.1 p. 31 : « ses flottes qui transforment 1 VC en deux robots » ; p. 32 : « ce sont les
+vaisseaux qui devaient se transformer en robots qui seront détruits en premier » ; § VII.1.3 p. 39 :
+« Est considéré comme une agression tout tir ou une attaque de robots » ; § VIII.1 p. 47 : attaques de
+robots au poids 14, conflits résolus après les déplacements. Lectures alternatives écartées : x
+impair arrondi ; flotte vidée admise ; perte répartie. Recommandation retenue selon la consigne du
+propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r5--profil-robotron-attaque1).
+
+## NBL-D86 — Plusieurs attaquants, autres classes et Missionnaire (acceptée le 13 décembre 2026)
+
+Dans `robotron-attaque/1` :
+
+- plusieurs flottes du même Robotron sur un même monde additionnent leurs robots avant l'échange ;
+- deux joueurs qui lancent des robots sur un même monde au même tour sont hors tranche
+  (`attaques_robots_concurrentes_hors_tranche`, levée de la résolution) : le dépôt ne peut pas le
+  prévoir (ordres d'autrui : information cachée de NBL-D70) ;
+- populations des autres classes : la base de la chaîne n'admet ni Missionnaire ni convertis, ni
+  population spécialisée (classes Empereur, Antiquaire et Robotron seulement) ; convertis et martyrs
+  (NBL-D61, NBL-D66) restent hors tranche, et les populations de l'Empereur se comptent sur ses mondes
+  humains après l'attaque.
+
+Léo lance 6 robots depuis FM et 4 depuis FN sur E0 (39 humains) : 10 robots, E0 pris avec 1 robot.
+Lecture alternative (une seule attaque par monde et par tour, la seconde refusée) : seuls les 6
+robots de FM combattent, tuent 24 populations et meurent tous ; E0 reste à Pierre avec 15 humains.
+
+R02 § VI.5.1 p. 32 : « On regarde le nombre de robots largués pour l'attaque » (un nombre par
+attaquant) ; A4 traite plusieurs forces de robots mais pas plusieurs attaquants contre des humains.
+Lectures alternatives écartées : une attaque par monde ; conflit à trois voies entre deux
+Robotrons et les humains, à trancher avec un lot multi-Robotron. Recommandation retenue selon la
+consigne du propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r5--profil-robotron-attaque1).
+
+## NBL-D87 — Ensemble robotisé variable, limites de R3 et R4 revues, visibilité (acceptée le 13 décembre 2026)
+
+Dans `robotron-attaque/1`, les mondes robotisés entrent dans l'ensemble (capture, robotisation de son
+propre monde) ou en sortent (monde vidé) par les seules attaques du tour ; le point de reprise
+l'accepte pour les mondes d'orbite des attaques du lot gelé et refuse tout autre changement. Un monde
+robotisé n'est jamais neutre : l'égalité de robots le vide (NBL-D83), si bien que
+`monde_robotise_neutre_hors_tranche` reste un refus de l'instantané.
+
+Limites de R3 et R4 revues :
+
+- le refus au dépôt d'une émigration vers un monde robotisé ne vaut que pour un monde observé
+  robotisé au tour courant ; un monde vu robotisé plus tôt a pu être vidé, et l'aperçu publie la
+  condition `robots_a_verifier_au_poids_5` (levée à la résolution si le monde l'est encore :
+  information cachée) ; dans R3 et R4, le refus des observations anciennes est inchangé ;
+- un monde observé humain au tour courant peut être robotisé au poids 14 du même tour, après
+  l'émigration du poids 5 : sans effet sur le dépôt ;
+- les robots arrivés au poids 14 ne travaillent pas sur une mine (les mines sont hors tranche) et ne
+  changent pas le budget du tour.
+
+Visibilité : la capture, les robots et la population du monde sont publiés au tour suivant à qui voit
+le monde à la fin du tour, selon NBL-D75 ; la capture figure dans les captures du rapport de ceux qui
+la voient. Le motif `populations_detruites` est privé (rapport du Robotron). Les évènements d'attaque,
+de populations tuées et de robots détruits ne sont pas publiés en tant que tels, comme les pertes au
+combat.
+
+Pierre voit au tour 3 E0 robotisé, à Inès (40 robots, NBL-D74) ; au tour 4, Léo y lance 40 robots
+et le vide : au tour 5, « E 2 N » de Pierre vers E0, non revu, est accepté avec une condition et
+capture E0 neutre. Lecture alternative (R3 inchangé) : refusé au dépôt d'après une observation périmée.
+
+R02 § VII.4 p. 44 ; § IV.4 p. 18 ; NBL-D75 et NBL-D76. Recommandation retenue selon la consigne du
+propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r5--profil-robotron-attaque1).
+
+## NBL-D88 — Garde du dépôt étendue à l'attaque de robots (acceptée le 13 décembre 2026)
+
+Dans `robotron-attaque/1`, l'invariant de NBL-D70 et NBL-D81 vaut pour l'attaque de robots : un lot
+accepté ne fait jamais lever seul la résolution, à son tour ni aux tours suivants sans ordre, hors
+information cachée (ordres des autres joueurs, monde non observé) et levées de la base sans ordre.
+L'issue dépend de la population au poids 14, que le joueur ne connaît pas exactement (pertes
+d'ouverture, émigrations) : la garde ne refuse que ce qui peut lever pour une population quelconque,
+au pire de ce qu'il connaît.
+
+- **VC du poids 14 au plus bas** : VC publiés de la flotte, plus constructions de VC, robots
+  transformés en VC et VC reçus d'une flotte propre, moins sondages, retraits et touches possibles
+  des tirs connus : x/2 au-delà, `vc_d_attaque_insuffisants` ; flotte vidée au pire,
+  `attaque_robots_flotte_videe_hors_tranche` ; MP à bord ou chargées au poids 13,
+  `attaque_robots_cargaison_hors_tranche` ;
+- **Blocage IV.7** : sur un monde industriel exposé (flotte étrangère publiée avec des VC), la prise
+  ou la population changée modifierait le relevé du blocage : refus
+  (`blocage_industriel_variable_hors_tranche`) ;
+- **Enveloppes** : une flotte étrangère sans vaisseau publiée, ou une flotte propre vidée au pire, en
+  orbite du monde attaqué : refus (`capture_en_orbite_hors_tranche`), D15 n'étant pas tranché pour un
+  monde qui change de camp au poids 14 ;
+- **Autres ordres** : mines, classe, parité et flotte sont refusés par l'aperçu (NBL-D83, NBL-D85).
+
+E0 (Pierre, 30 humains, 2 industries) a FE (Pierre, 2 VC) en orbite : « FM T 10 R » de Léo est refusé
+(blocage) ; sans industrie, il est accepté et ses trois issues (prise, humains restants, monde vidé)
+se résolvent. Lecture alternative : garde inchangée ; le tour entier lèverait à la résolution.
+
+R02 ne connaît pas ces limites (NBL-D70). Mesures : voir [le Robotron](robotron.md#r5--profil-robotron-attaque1).
+Recommandation retenue selon la consigne du propriétaire du projet du 13 décembre 2026 (invariant
+exigé pour ce profil).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

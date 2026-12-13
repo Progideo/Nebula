@@ -85,6 +85,7 @@ _ACTIONS = {
     Action.ROBOTS_TO_VI: "Transformer des robots en VI",
     Action.ROBOTS_TO_VP: "Transformer des robots en VP",
     Action.ROBOTS_TO_INDUSTRY: "Transformer des robots en industries",
+    Action.ROBOT_ATTACK: "Lancer une attaque de robots",
 }
 _DIAGNOSTICS = {
     "tresor_a_decharger_indisponible": "Ce trésor ne peut pas être déchargé d’après votre rapport.",
@@ -168,6 +169,18 @@ _DIAGNOSTICS = {
     "robots_insuffisants": "Pas assez de robots sur ce monde pour ces transformations.",
     "monde_vide_apres_transformation_hors_tranche": "Ces transformations videraient le monde : gardez au moins "
                                                     "un robot.",
+    "robots_a_verifier_au_poids_5": "Ce monde était robotisé lors d’une observation plus ancienne : s’il l’est "
+                                    "encore, l’émigration sera refusée.",
+    "attaque_robots_ordre_invalide": "Indiquez un nombre de robots, sans cible : ils sont lancés sur le monde d’orbite.",
+    "attaque_robots_flotte_ou_orbite_non_autorisee": "Flotte ou monde d’orbite indisponible d’après le rapport.",
+    "attaque_robots_mine_hors_tranche": "Une attaque de robots sur une mine n’est pas encore disponible.",
+    "attaque_robots_reservee_au_robotron": "Seul le Robotron peut lancer une attaque de robots.",
+    "vc_d_attaque_insuffisants": "Pas assez de VC sur la flotte à la phase 14 : deux robots par VC.",
+    "attaque_robots_flotte_videe_hors_tranche": "La flotte doit garder au moins un vaisseau après l’attaque.",
+    "attaque_robots_cargaison_hors_tranche": "Une flotte qui porte ou charge des MP ne peut pas encore lancer de "
+                                             "robots.",
+    "attaques_robots_concurrentes_hors_tranche": "Plusieurs joueurs lancent des robots sur ce monde : ce cas "
+                                                 "n’est pas encore disponible.",
     "emigration_de_robots_hors_tranche": "La population de ce monde est faite de robots : leur émigration "
                                          "n’est pas encore disponible.",
     "emigration_vers_monde_robotise_hors_tranche": "Ce monde est robotisé : des populations qui y arriveraient "
@@ -240,6 +253,14 @@ _CONDITIONS = {
     "construction_au_poids_6": "La construction d’industries est évaluée à la phase 6.",
     "robots_comptes_au_poids_5": "Les robots construits rejoignent le monde à la phase 5 et ne travaillent "
                                  "qu’au tour suivant.",
+    "vc_et_orbite_au_poids_14": "La flotte doit avoir assez de VC à la phase 14 et rester en orbite du monde.",
+    "vc_perdus_d_abord_sous_le_feu": "Si la flotte essuie des tirs, les VC destinés aux robots sont détruits "
+                                     "en premier : moins de robots peuvent être lancés.",
+    "agression_declenchant_les_tirs_conditionnels": "L’attaque est une agression contre le propriétaire du "
+                                                    "monde : elle déclenche ses tirs conditionnels.",
+    "population_au_poids_14_a_verifier": "Un robot tue 4 populations et 4 populations tuent un robot ; s’il reste "
+                                         "des robots, vous prenez le monde. S’il ne reste rien, le monde devient "
+                                         "neutre.",
     "robots_de_l_ouverture": "Seuls les robots présents à l’ouverture peuvent être transformés à la phase 3.",
     "robots_au_poids_6": "Les robots présents à la phase 6, construits compris, peuvent être transformés.",
     "vi_disponibles_avant_poids_7": "Seuls les VI disponibles avant la phase 7 peuvent être transformés.",
@@ -327,6 +348,9 @@ _ROBOT_FORMS = {
                          "le monde garde au moins un robot.",
     Action.ROBOTS_TO_INDUSTRY: "Phase 6 · Douze robots par industrie, multiple de 12. Le monde garde au moins "
                                "un robot.",
+    Action.ROBOT_ATTACK: "Phase 14 · Deux robots par VC, nombre pair, lancés sur le monde d’orbite. Un robot tue "
+                         "4 populations, 4 populations tuent un robot ; s’il reste des robots, vous prenez le "
+                         "monde avec ses protections. Ordre exclusif : la flotte ne tire ni ne se déplace.",
 }
 _WORLD_DEVELOPMENT_FORMS = {
     Action.BUILD_INDUSTRY: ("Nombre d’industries", "Phase 6 · Budget partagé d’unités de production."),
@@ -368,6 +392,8 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
     if order.action in VESSEL_TRANSFERS:
         suffix = f" vers {order.target}" if order.target is not None else ""
         return f"{_ACTIONS[order.action]} · {order.subject}{suffix}"
+    if order.action is Action.ROBOT_ATTACK:
+        return f"{_ACTIONS[order.action]} · flotte {order.subject} sur {world_of(view, order)} · {order.amount} robots"
     if order.action in ROBOT_ACTIONS:
         if order.target:
             return f"{_ACTIONS[order.action]} de {order.subject} vers la flotte {order.target} · {order.amount} robots"
@@ -424,7 +450,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         world = next(f.world for f in view.own_fleets if f.id == choice.subject)
         title = f"Mettre en valeur {world} · flotte {choice.subject}"
     elif (choice.action in (Action.MOVE, Action.CONVERT_VC_TO_VT) or choice.action in MP_ACTIONS
-            or choice.action in COMBAT_ACTIONS or choice.action in POSTURES or choice.action in FLEET_SCOUTING):
+            or choice.action in COMBAT_ACTIONS or choice.action in POSTURES or choice.action in FLEET_SCOUTING
+            or choice.action is Action.ROBOT_ATTACK):
         title += f" {choice.subject}"
     elif choice.action in VESSEL_TRANSFERS and not VESSEL_TRANSFERS[choice.action].source_world:
         title += f" · {choice.subject}"
@@ -511,13 +538,14 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             label = "Quantité de MP (facultative)"
         elif choice.action in DRAFT_RESEARCH:
             label = "Unités de production à investir"
-        elif choice.action in ROBOT_ACTIONS:
+        elif choice.action in ROBOT_ACTIONS or choice.action is Action.ROBOT_ATTACK:
             label = "Nombre de robots"
         elif form_detail is not None:
             label = form_detail[0]
         amount = edit.amount if edit is not None and edit.amount is not None else ""
         required = " required" if choice.action in REQUIRED_QUANTITY else ""
-        step = ROBOT_TRANSFORMS[choice.action][1] if choice.action in ROBOT_TRANSFORMS else 1
+        step = (ROBOT_TRANSFORMS[choice.action][1] if choice.action in ROBOT_TRANSFORMS
+                else 2 if choice.action is Action.ROBOT_ATTACK else 1)
         fields.append(f'<label>{label} <input name="quantite" type="number" min="{step}" step="{step}" '
                       f'value="{amount}"{required}></label>')
         if choice.action in MP_ACTIONS:

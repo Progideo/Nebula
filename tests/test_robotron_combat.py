@@ -134,8 +134,9 @@ def deposit(state, player, *orders):
 
 
 def following(state, result, revision):
+    # Lot R5 : les mondes robotisés suivent le résultat (inchangés dans R3 et R4, `None` ailleurs).
     return replace(state, turn=state.turn + 1, revision=revision, worlds=result.final.worlds,
-                   fleets=result.final.fleets,
+                   fleets=result.final.fleets, robots=result.robots,
                    players=tuple(replace(p, score=result.score(p.id).total) for p in result.players))
 
 
@@ -155,8 +156,10 @@ class ProfileTests(unittest.TestCase):
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
         self.assertGreater(len(profiles), 89)
         for profile in profiles:
-            # Les lots R3 (`robotron-robots/1`) et R4 (`robotron-construction/1`) prolongent la chaîne.
-            if profile not in (PROFILE, engine.ROBOTRON_ROBOTS_PROFILE, engine.ROBOTRON_CONSTRUCTION_PROFILE):
+            # Les lots R3 (`robotron-robots/1`), R4 (`robotron-construction/1`) et R5 (`robotron-attaque/1`)
+            # prolongent la chaîne.
+            if profile not in (PROFILE, engine.ROBOTRON_ROBOTS_PROFILE, engine.ROBOTRON_CONSTRUCTION_PROFILE,
+                               engine.ROBOTRON_ATTACK_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.robotron_combat_supported(profile))
         # R1 garde sa base : le prédicat de R2 n'y entre pas.
@@ -905,7 +908,7 @@ def chain(state, orders, seed, idle):
         except (InvalidTurn, UnsupportedScenario) as error:
             return k, str(error)
         state = replace(state, turn=state.turn + 1, revision=f"v{state.turn + 1}", worlds=result.final.worlds,
-                        fleets=result.final.fleets, players=tuple(result.players))
+                        fleets=result.final.fleets, players=tuple(result.players), robots=result.robots)
     return None
 
 

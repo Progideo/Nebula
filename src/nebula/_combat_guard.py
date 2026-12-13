@@ -33,7 +33,10 @@ Depuis R3 et R4, la garde couvre aussi les mondes robotisés (NBL-D76) et les
 ordres de robots de `robotron-construction/1` (NBL-D81) : VC transformés comptés
 dans la flotte, VI et VP transformés comme protections, « T x R I » comme
 industries construites, population changée pour le blocage, la capture et la
-main-d'œuvre minière.
+main-d'œuvre minière. Depuis R5, elle couvre l'attaque de robots de
+`robotron-attaque/1` (NBL-D88) : VC du poids 14 au plus bas, flotte vidée,
+cargaison, blocage d'un monde industriel exposé et enveloppes en orbite du monde
+attaqué, pour toute population du monde au poids 14.
 """
 
 from dataclasses import replace
@@ -630,6 +633,52 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
                 break
         if risky:
             refused[CAPTURE].update(ids)
+
+    # -- Attaques de robots (poids 14, lot R5, NBL-D88). La population du monde au poids 14 n'est pas
+    #    connue exactement (pertes d'ouverture tirées au sort, émigrations) ; toutes les issues (monde
+    #    robotisé et pris, humains survivants, monde vidé et neutre) se résolvent, sauf si le relevé IV.7
+    #    du monde change ou si une enveloppe vide s'y trouve. VC du poids 14 au plus bas : publiés, plus
+    #    constructions, robots transformés et VC reçus d'une flotte propre, moins sondages et retraits.
+    floor_vc, floor_vt = Counter(), Counter()
+    for o in orders:
+        amount = o.amount or 0
+        if o.action is Action.BUILD_VC and o.target in own:
+            floor_vc[o.target] += amount
+        elif o.action is Action.ROBOTS_TO_VC and o.target in own:
+            floor_vc[o.target] += amount // 2
+        elif o.action is Action.TRANSFER_VC and o.subject in own and o.target in own:
+            floor_vc[o.target] += amount
+    for o in orders:
+        if o.action is not Action.ROBOT_ATTACK or o.subject not in own:
+            continue
+        f = own[o.subject]
+        if me.role != "robotron":
+            refused["attaque_robots_reservee_au_robotron"].add(o.id)
+            continue
+        details = fresh(f.world)
+        if details is None or not isinstance(o.amount, int) or o.amount <= 0 or o.amount % 2:
+            continue  # Déjà refusé par l'aperçu.
+        vc = f.vc + floor_vc[f.id] - lost[f.id]["vc"]
+        vt = f.vt - lost[f.id]["vt"]
+        spent = o.amount // 2
+        if spent > vc:
+            refused["vc_d_attaque_insuffisants"].add(o.id)
+        elif spent == vc and vt <= 0:
+            refused["attaque_robots_flotte_videe_hors_tranche"].add(o.id)
+        elif getattr(f, "cargo_mp", 0) or any(c.action is Action.LOAD_MP and c.subject == f.id for c in orders):
+            refused["attaque_robots_cargaison_hors_tranche"].add(o.id)
+        industries = details.industries + (built_industries[f.world] if details.owner == player else 0)
+        if industries and (exposure.get(f.world)
+                           or any(owner is not None and vc_max for _, owner, vc_max, _ in foreign.get(f.world, ()))):
+            # Le relevé du blocage (IV.7) d'un monde industriel exposé, avant ou après la prise, changerait
+            # au poids 14 : population, propriétaire ou VC de la flotte (`blocage_industriel_variable_hors_tranche`).
+            refused[BLOCKADE].add(o.id)
+        envelopes = any(not total for _, _, _, total in foreign.get(f.world, ())) or any(
+            not size(g, "vc") + size(g, "vt") for g in fleets_at(f.world, final=True))
+        if envelopes:
+            # Une enveloppe vide sur un monde robotisé ou vidé changerait de camp (D15) ou ferait lever la
+            # capture de la base (`enveloppe_monde_sans_population_hors_tranche`).
+            refused[CAPTURE].add(o.id)
 
     # -- Trajets (poids 14) : la base n'admet aucune interaction aux mondes traversés.
     for o in orders:
