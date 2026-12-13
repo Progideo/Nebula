@@ -2,10 +2,14 @@
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
+from fractions import Fraction
 from types import MappingProxyType
 from typing import AbstractSet, Mapping, Optional, TYPE_CHECKING
 
-from .duel import Attempt, Damage, Fire, NavalForce, resolve_concentrated, resolve_exchange, triggered_counterfires
+from .duel import (
+    Attempt, Damage, Fire, NavalForce, _damage_for_strength, resolve_concentrated, resolve_exchange,
+    triggered_counterfires,
+)
 
 if TYPE_CHECKING:
     from .coloniser import CombatPlayer, Fleet, Order
@@ -47,6 +51,24 @@ def attack_power(fleet: "Fleet", player: "CombatPlayer", bonus: int = 0) -> int:
     `bonus` est le +4 du Jihad (NBL-D63) ; il ne change pas le CAtt des VT.
     """
     return fleet.vc * _ATTACK[player.att + bonus] + fleet.vt * 30
+
+
+def fire_may_deplete(shooters, level: int, total: int, defence: Optional[int]) -> bool:
+    """Un tir peut-il, au pire cas pour la cible, vider une flotte de taille publiée `total` ?
+
+    `shooters` : (VC, VT) des flottes d'un même tireur sur la même cible, additionnées
+    selon D11 (un seul arrondi) ; `level` : niveau d'ATT du tireur (avec le +4 du
+    Jihad s'il y a lieu, NBL-D63) ; `defence` : DEF publié du propriétaire visé, `None`
+    s'il est inconnu (DEF 1). Pire cas : le plus fort des coefficients VC et VT (70),
+    cargaison pleine (coefficient doublé), pas de fuite (qui divise la défense par deux).
+    Même formule que la résolution (R02 § VII.1.2 p. 37). Partagé par la garde du
+    Jihad (NBL-D63) et celle du lot R2 (NBL-D70).
+    """
+    strength = Fraction(sum(vc * _ATTACK[level] + vt * 30 for vc, vt in shooters), 100)
+    coefficient = max(_DEFENCE[1 if defence is None else defence], 70)
+    worst = NavalForce(total, 0, total, 0, coefficient, 1)
+    damage = _damage_for_strength(strength, worst)
+    return damage.vc_lost + damage.vt_lost >= total
 
 
 def split_grouped_loss(count: int, powers: tuple[tuple[str, int], ...]) -> dict[str, int]:

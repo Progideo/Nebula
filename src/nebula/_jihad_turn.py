@@ -9,11 +9,9 @@ le dépôt et la projection des rapports.
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from fractions import Fraction
 from typing import Mapping, Optional
 
-from ._combat_turn import _ATTACK, _DEFENCE
-from .duel import NavalForce, _damage_for_strength
+from ._combat_turn import _ATTACK, fire_may_deplete
 
 # R02 § VI.4.1 p. 29.
 JIHAD_ATTACK_BONUS = 4  # « il dispose de +4 en ATT contre son ennemi, quel que soit son niveau d'ATT »
@@ -233,9 +231,4 @@ def jihad_fire_may_deplete(shooters, attack: int, total: int, defence: Optional[
     coefficients VC et VT (70), cargaison pleine (coefficient doublé) et pas de
     fuite (qui divise la défense par deux).
     """
-    level = min(attack + JIHAD_ATTACK_BONUS, len(_ATTACK) - 1)
-    strength = Fraction(sum(vc * _ATTACK[level] + vt * 30 for vc, vt in shooters), 100)
-    coefficient = max(_DEFENCE[1 if defence is None else defence], 70)
-    worst = NavalForce(total, 0, total, 0, coefficient, 1)
-    damage = _damage_for_strength(strength, worst)
-    return damage.vc_lost + damage.vt_lost >= total
+    return fire_may_deplete(shooters, min(attack + JIHAD_ATTACK_BONUS, len(_ATTACK) - 1), total, defence)

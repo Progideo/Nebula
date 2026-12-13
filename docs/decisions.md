@@ -1463,6 +1463,148 @@ au tour, quel qu’en soit l’auteur. Recommandation retenue selon la consigne 
 propriétaire du projet du 12 décembre 2026.
 Voir [le Robotron](robotron.md#r1--profil-robotron-destructions1).
 
+## NBL-D68 — Part du Robotron dans une perte commune (acceptée le 13 décembre 2026)
+
+Dans `robotron-combat/1`, quand plusieurs flottes tirent sur la même flotte, la
+perte commune de D11 (VC et VT) est répartie entre les flottes tireuses comme
+pour le Missionnaire (NBL-D60, `split_grouped_loss`) : au prorata de la
+puissance exacte VC × CAtt + VT × 30, parties entières puis plus forts restes,
+égalités dans l’ordre des identifiants de flotte. Chaque Robotron gagne 2
+points par vaisseau de ses parts (NBL-D67), qu’il ait tiré directement ou par un
+tir conditionnel déclenché, quels que soient les autres tireurs (Empereur,
+Antiquaire, autre Robotron). La répartition ne change ni la perte ni le score
+des autres classes ; elle est sans tirage et ne dépend pas de l’ordre de saisie.
+Une trace interne `destruction_du_robotron` par part non nulle, publiée à
+personne, comme pour le tir isolé.
+
+Léo (M, Robotron, 6 VC d’ATT 1, puissance 300) et Maxtor (E, Empereur, 6 VC,
+300) tirent sur FP (20 VC de P) : 6 touches, 6 VC détruits, parts 3 et 3 : Léo
+gagne 6 points. Lecture « toute la perte à chaque tireur » : 12 points pour la
+même destruction, et 24 si Maxtor était aussi Robotron, alors que 6 vaisseaux
+seulement ont disparu. Lecture de R1 (« aucune part ») : 0 point. Deux
+Robotrons de 6 et 4 VC : 5 pertes, parts 3 et 2, soit 6 et 4 points.
+
+R02 § VI.5, p. 31 : « 2 points par vaisseau détruit » ; NBL-D67 lit « détruit
+par lui ». R02 ne prévoit pas de tir concentré (D11 est une convention du
+projet) ; la même convention vaut déjà pour le prix des tirs du Missionnaire
+(D60), et le total distribué égale ce qui est détruit. Lectures alternatives
+écartées : toute la perte à chaque tireur (points sans destruction
+correspondante), aucune part (un tir concentré ne rapporterait rien), partage
+égal par tireur (indépendant de la force engagée). Recommandation retenue selon
+la consigne du propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r2--profil-robotron-combat1).
+
+## NBL-D69 — VI et VP détruits par le Robotron (acceptée le 13 décembre 2026)
+
+Dans `robotron-combat/1`, les VI et VP qu’une flotte du Robotron détruit par un
+tir sur protections (« F_f * M », poids 14) sont des vaisseaux détruits : 2
+points chacun, dans le motif `vaisseaux_detruits`, comme les VC et VT. Les tirs
+sur protections de la base ne sont jamais concentrés
+(`tirs_concentres_protections_hors_tranche`) : tout ce que le tir détruit
+revient à son auteur. Les industries et les populations ne sont pas des
+vaisseaux et ne sont pas détruites par ce tir (§ VII.1.1, « ne tirer QUE sur
+les vaisseaux de protection ») ; leurs 2 points relèvent de R9.
+
+Une flotte de 6 VC d’ATT 1 du Robotron tire sur P0 (1 VI, 1 VP, DEF 1) : 3
+touches, les deux protections détruites, 4 points. Lecture « VC et VT
+seulement » : 0 point, alors que les mêmes 2 vaisseaux tirés par une flotte
+rapporteraient 4 points.
+
+R02 § VII.1.1 p. 36 : une flotte peut tirer sur « les vaisseaux de protection
+d’un monde » ; § III.1.5 et l’annexe nomment les VI et VP « vaisseaux de
+protection d’industrie » et « de population » ; § III.5.1 leur donne les
+caractéristiques d’un VC. La même lecture vaut pour la pénalité du
+Missionnaire (NBL-D59). Lecture alternative écartée : seuls VC et VT, vaisseaux
+de flotte. Recommandation retenue selon la consigne du propriétaire du projet
+du 12 décembre 2026.
+Voir [le Robotron](robotron.md#r2--profil-robotron-combat1).
+
+## NBL-D70 — Garde du dépôt de `robotron-combat/1` (acceptée le 13 décembre 2026)
+
+Dans `robotron-combat/1`, un lot accepté au dépôt (`GameTurns.submit`) ne doit
+pas faire lever la résolution pour une limite de la base que son auteur peut
+prévoir. Après l’aperçu, une garde (`combat_guard`) refuse, pour chaque joueur
+du profil (Robotron, Empereur, Antiquaire), à partir de son seul rapport publié,
+de sa fiche (ATT, crédit, rôle) et de son lot, au pire cas pour ce qu’il ignore :
+
+- `tir_destruction_complete_hors_tranche` : ses tirs directs ou conditionnels
+  sur une flotte qui pourraient la vider (formule de NBL-D63 sans le +4 :
+  flottes du même auteur additionnées, constructions et transferts vers la
+  flotte tireuse comptés comme des VC, recherche ATT du lot acquise, DEF publié
+  de la cible sinon 1, coefficient 70 des VT s’il est plus fort, cargaison
+  pleine, sans fuite) ; `combat_flotte_vide_hors_tranche` pour une cible vide ;
+- `repartition_protections_mixtes_hors_tranche` : un tir sur des protections
+  mixtes qui pourrait ne pas les détruire toutes (DEF publié, sinon 12) ;
+- `blocage_industriel_variable_hors_tranche`, `emigration_et_blocage_hors_tranche`,
+  `budget_sous_blocage_hors_tranche` : un ordre qui changerait le relevé IV.7
+  d’un monde industriel possédé où une flotte non possédée par son propriétaire
+  est ou arrive (flotte étrangère supposée en guerre et en VC) : départ, arrivée,
+  tir, transfert, sondage, construction, industrie, plafond, émigration, entrée
+  en guerre sur un monde sans protections ; une dépense qui dépasserait le
+  budget bloqué au pire cas ;
+- `capture_en_orbite_hors_tranche` : un ordre qui pourrait rendre l’étape de
+  capture non qualifiée (enveloppe vide attribuée à un autre camp ou disputée,
+  mine neutralisée, monde industriel pris), flottes étrangères en guerre ou en
+  paix ;
+- `interaction_en_trajet_hors_tranche` : un trajet par un monde observé ce tour
+  où se trouve une flotte d’un autre joueur ou des protections étrangères ;
+- `arrivee_en_guerre_monde_non_observe_hors_tranche` : l’arrivée d’une flotte
+  en guerre non vide dans un monde que l’auteur n’observe pas ce tour (une flotte
+  en paix peut explorer) ;
+- `main_d_oeuvre_miniere_hors_tranche` : une dépense ou une émigration sur sa
+  propre mine qui pourrait changer la main-d’œuvre de la mine ou des industries
+  (D13 n’est pas dans la base) ; condition suffisante : industries, extraction
+  maximale, ouvriers et migrants tiennent dans la population, sans la croissance.
+
+La garde ne lit jamais l’instantané ni les rapports des autres joueurs. Ce que
+l’auteur ne peut pas prévoir reste une limite de la base : ordres des autres
+joueurs (tirs concentrés de plusieurs joueurs sur une flotte ou des
+protections, fuite de la cible, transferts du poids 11, constructions de
+protections, trajets croisés) et état d’un monde non observé où entre une flotte
+en paix ou des émigrants. Les autres profils ne changent pas.
+
+Léo (M, Robotron, 6 VC d’ATT 1) est en orbite d’E0 avec FE (3 VC de Maxtor).
+« FM * FE » : dans la base, le dépôt l’accepte et la résolution lève
+`combat_flotte_detruite_hors_tranche` (3 touches, toute la flotte) ; le tour
+entier est bloqué. Ici, le dépôt le refuse (`tir_destruction_complete_hors_tranche`)
+et Léo peut redéposer ; sur FE de 7 VC (pire cas 6 pertes), le tir est accepté
+et rapporte 6 points. Lecture alternative : garder la limite de la base à la
+résolution (comme R1, M3 à M6), ou ne garder que les ordres du Robotron ; un
+tir d’Empereur qui vide une flotte bloquerait alors aussi le tour du Robotron.
+
+R02 ne connaît pas ces limites : elles viennent de la base `mines-conventions/1`
+(NBL-D07 à D11). La garde ne change aucune règle ; elle déplace un refus
+inévitable de la résolution, où il bloque le tour de tous, au dépôt, où l’auteur
+peut corriger. Le pire cas reprend la lecture de NBL-D63. Recommandation retenue
+selon la consigne du propriétaire du projet du 13 décembre 2026 (invariant exigé
+pour ce profil).
+Voir [le Robotron](robotron.md#r2--profil-robotron-combat1).
+
+## NBL-D71 — Embuscades hors de `robotron-combat/1` (acceptée le 13 décembre 2026)
+
+La base `mines-conventions/1` n’admet aucune embuscade : un trajet qui traverse
+un monde occupé par un autre joueur, ou protégé par un autre joueur, est refusé
+(`interaction_en_trajet_hors_tranche`). `robotron-combat/1` reste sur cette
+base : une flotte du Robotron n’embusque pas et n’est pas embusquée. Le dépôt
+refuse le trajet qui traverse un monde observé occupé ou protégé (NBL-D70) ; un
+monde non observé reste une limite de la base. Les destructions en embuscade
+(R02 § VII.1.5 pp. 39–40, CAtt doublé) compteront pour le Robotron selon
+NBL-D67 quand un lot chaîné sur `embuscade-orbite/1` les admettra.
+
+Léo (FM, 4 VC, en paix) fait « FM MM N E0 » alors que FX (3 VC en guerre de
+Pierre) est en orbite de N : refusé au dépôt. Sur une base à embuscades, FX
+tirerait gratuitement avec un CAtt doublé (3 × 100 / 100 = 3 touches) et FM
+arriverait à E0 avec 1 VC, sans point pour personne (FX n’est pas un Robotron) ;
+si FX était au Robotron, il gagnerait 6 points.
+
+R02 § VII.1.5 décrit l’embuscade ; la chaîne qui la raccorde
+(`embuscade-orbite/1`, `annulation-embuscade/1`) ajoute aussi le nommage, les
+protections mixtes, la main-d’œuvre minière et les flottes vidées, hors du
+périmètre de R2. Lecture alternative écartée : chaîner R2 sur
+`embuscade-orbite/1`, qui changerait la base de tout le lot. Recommandation
+retenue selon la consigne du propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r2--profil-robotron-combat1).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
