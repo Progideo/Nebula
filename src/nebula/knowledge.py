@@ -868,10 +868,11 @@ def validate(
             excess = max(0, w.population - w.cap) if pop_extension and known_converts else 0
             explicit_n = sum(o.amount for o in claims if o.action is Action.EMIGRATE)
             explicit_c = sum(o.amount for o in claims if o.action is Action.EMIGRATE_CONVERTS)
-            if explicit_n > w.population - known_converts - excess:
+            # Seuls les ordres présents sont contrôlés, sur un minimum jamais négatif.
+            if explicit_n and explicit_n > max(0, w.population - known_converts - excess):
                 diagnostics.append(Diagnostic("erreur", "emigration_non_convertis_insuffisants",
                                               tuple(o.id for o in claims if o.action is Action.EMIGRATE)))
-            if explicit_c > known_converts - excess:
+            if explicit_c and explicit_c > max(0, known_converts - excess):
                 diagnostics.append(Diagnostic("erreur", "emigration_convertis_insuffisants",
                                               tuple(o.id for o in claims if o.action is Action.EMIGRATE_CONVERTS)))
         elif missionary_converts_supported(profile):
@@ -881,7 +882,7 @@ def validate(
             known_converts = w.converts if isinstance(w, CONVERTED_DETAILS) else 0
             # Lot M3 : la surpopulation d'ouverture peut ne tuer que des non-convertis.
             excess = max(0, w.population - w.cap) if pop_extension and known_converts else 0
-            if departures > w.population - known_converts - excess:
+            if departures and departures > max(0, w.population - known_converts - excess):
                 diagnostics.append(Diagnostic("erreur", "emigration_de_convertis_hors_tranche",
                                               tuple(o.id for o in claims if o.action is Action.EMIGRATE)))
         if departures and departures >= survivors + own_arrivals:

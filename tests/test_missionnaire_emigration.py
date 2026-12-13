@@ -315,6 +315,25 @@ class RefusalTests(unittest.TestCase):
         for draws in worst.values():
             finish(*both, state=state, draws=draws)
 
+    def test_few_converts_on_an_overpopulated_world_refuse_only_present_orders(self):
+        # 14 habitants, plafond 10, 2 convertis : l'excédent (4) dépasse les convertis.
+        # Sans « E x C », rien n'est refusé ; « E 1 N » et « C 1 VP » restent recevables.
+        state = setup(converts=(Converts("E0", "M", 2),), E0={"population": 14, "cap": 10, "industries": 10, "vp": 1})
+        view = prior_view("E", state)
+        for order in (Order("n", "E", EN, "E0", "N", 1), Order("vp", "E", Action.BUILD_VP, "E0", amount=1)):
+            with self.subTest(order=order.action):
+                review = validate(view, PROFILE, (order,))
+                self.assertFalse({d.code for d in review.diagnostics} & M4_CODES, review.diagnostics)
+                self.assertTrue(review.accepted, review.diagnostics)
+                for draws in (Draws(surpopulation_categorie=0, surpopulation=0),
+                              Draws(surpopulation_categorie=lambda key, bound: bound - 1, surpopulation=0)):
+                    finish(order, state=state, draws=draws)
+        # Plus de convertis que le plafond : un ordre sans émigration n'est pas refusé.
+        crowded = setup(converts=(Converts("E0", "M", 12),), E0={"population": 14, "cap": 10, "industries": 10,
+                                                                   "vp": 1})
+        review = validate(prior_view("E", crowded), PROFILE, (Order("vp", "E", Action.BUILD_VP, "E0", amount=1),))
+        self.assertFalse({d.code for d in review.diagnostics} & M4_CODES, review.diagnostics)
+
     def test_converts_are_summed_over_the_orders_of_a_world(self):
         state = setup(converts=(Converts("E0", "M", 4),), E0=INDUSTRIAL)
         app = open_game(state)
