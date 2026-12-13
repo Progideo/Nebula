@@ -12,7 +12,7 @@ from .coloniser import (
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
-    ali_intelligence_supported, check_converts, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
+    ali_intelligence_supported, check_converts, check_robots, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
@@ -26,6 +26,7 @@ from .knowledge import (
     ActiveMevaMineDetails, ConvertedActiveIndustryMineDetails, ConvertedIndustryMineDetails,
     ConvertedIndustryWorldDetails, ConvertedMiningWorldDetails,
     ConvertedWorldDetails, MevaWorldDetails, MiningWorldDetails, OwnTreasure,
+    RobotIndustryMineDetails, RobotIndustryWorldDetails, RobotMiningWorldDetails, RobotWorldDetails,
     treasure_order_available,
     NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
@@ -129,6 +130,7 @@ _RECORDS = frozenset((
     WorldDetails, MiningWorldDetails, IndustryWorldDetails, MevaWorldDetails,
     IndustryMineDetails, ActiveIndustryMineDetails, ActiveMevaMineDetails, ConvertedWorldDetails, Converts,
     ConvertedMiningWorldDetails, ConvertedIndustryWorldDetails, ConvertedIndustryMineDetails, ConvertedActiveIndustryMineDetails,
+    RobotWorldDetails, RobotMiningWorldDetails, RobotIndustryWorldDetails, RobotIndustryMineDetails,
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnScore,
     JihadLedger, Jihad, WorldRecord, JihadIntel,
 ))
@@ -163,7 +165,7 @@ def _encode_extra(value):
         if cls is _Freeze and value.name_binding is None:
             record.pop("name_binding")
         if cls in (Snapshot, Resolution):
-            for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad"):
+            for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots"):
                 if record[name] is None:
                     record.pop(name)
         return record
@@ -212,7 +214,7 @@ def _decode(expected, value):
             else:
                 _require(value["name_binding"] is not None)
         if expected in (Snapshot, Resolution) and type(value) is dict:
-            for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad"):
+            for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
                 else:
@@ -440,6 +442,14 @@ def _restore_turn(app, plans, record):
         try:
             check_converts(result.converts, {p.id: p for p in result.players},
                            {w.id: w for w in result.final.worlds})
+        except ValueError as exc:
+            raise ValueError("point_de_reprise_incoherent") from exc
+    _require((result.robots is None) == (initial.robots is None))
+    if result.robots is not None:
+        # Lot R3 : aucun ordre du profil ne crée ni ne retire de robots.
+        _require(result.robots == initial.robots)
+        try:
+            check_robots(result.robots, {w.id: w for w in result.final.worlds})
         except ValueError as exc:
             raise ValueError("point_de_reprise_incoherent") from exc
     _require((result.jihad is None) == (initial.jihad is None))

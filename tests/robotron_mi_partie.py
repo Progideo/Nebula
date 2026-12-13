@@ -6,6 +6,8 @@ qu'un échantillon (`test_robotron_combat.MidGameFuzzTests`). Usage :
     PYTHONPATH=src:tests python3 tests/robotron_mi_partie.py <graine> <parties> [tours_amorce] [tours_fuzz]
 
 (`tours_amorce` -1 : 5 à 10 tirés au sort ; mesures de NBL-D70 : `<graine> 250 -1 5`, graines 11 à 40).
+Un cinquième argument `robots` joue le profil `robotron-robots/1` (lot R3) avec des mondes robotisés
+au départ (mesures de NBL-D76).
 
 Structure (différente de `fuzz_state` / `fuzz_orders` de la recette et de `fuzz2.py` de la deuxième revue) :
 - départ réel : galaxie générée (trous noirs possibles), dossier de départ gelé, rapports du tour zéro ;
@@ -28,7 +30,7 @@ from dataclasses import asdict, replace
 from datetime import timedelta
 
 from nebula.coloniser import (
-    ROBOTRON_COMBAT_PROFILE as PROFILE, Action, FrozenOrders, InvalidTurn, ObservationResearchPlayer as P,
+    ROBOTRON_COMBAT_PROFILE as PROFILE, ROBOTRON_ROBOTS_PROFILE, Action, MiningWorld, FrozenOrders, InvalidTurn, ObservationResearchPlayer as P,
     Order, RouteOrder, Snapshot, UnsupportedScenario, World, resolve_turn,
 )
 from nebula.population import plan_capacity
@@ -77,7 +79,47 @@ def chain(state, orders, seed, idle=3):
     return None
 
 
-def make_start(rng, seed):
+def robotize(rng, worlds, reports):
+    """Lot R3 : mondes robotisés au départ, publiés comme `project_report` les publierait (NBL-D75).
+
+    Le monde de départ de chaque Robotron une fois sur deux (robots parfois au-delà du plafond), puis un
+    à trois mondes ordinaires peuplés non possédés, donnés surtout aux Robotrons, mais aussi à l'Empereur
+    ou à l'Antiquaire (NBL-D74) ; une mine robotisée industrielle a assez de robots pour ses industries et l'extraction
+    maximale de 10 (NBL-D76).
+    """
+    from test_robotron_combat import robot_details
+    homes = {w.owner: w.id for w in worlds if w.owner}
+    chosen = {}
+    for ident, role in ROLES:
+        if role == "robotron" and rng.random() < 0.5:
+            chosen[homes[ident]] = ident
+    spare = [w.id for w in worlds if w.kind == "ordinaire" and not w.owner and w.population]
+    for ident in rng.sample(spare, min(len(spare), rng.randint(1, 3))):
+        chosen[ident] = rng.choice(("R", "S", "R", "S", "E", "A"))
+    out = []
+    for w in worlds:
+        if w.id in chosen:
+            count = ((w.industries + 10 if w.industries else w.mining_capacity + 1) + rng.randint(0, 15) if w.mining_capacity
+                     else w.cap + rng.randint(1, 20) if rng.random() < 0.3 else rng.randint(1, max(1, w.cap)))
+            data = dict(owner=chosen[w.id], population=count)
+            if w.mining_capacity and not isinstance(w, MiningWorld):
+                w = MiningWorld(**{f: getattr(w, f) for f in World.__dataclass_fields__}, possession_turns=rng.randint(0, 5))
+            w = replace(w, **data)
+        out.append(w)
+    index = {w.id: w for w in out}
+    patched = []
+    for report in reports:
+        intel = []
+        for wi in report.knowledge.worlds:
+            if wi.id in chosen and wi.details is not None:
+                w = index[wi.id]
+                wi = replace(wi, details=robot_details(replace(wi.details, owner=w.owner, population=w.population)))
+            intel.append(wi)
+        patched.append(replace(report, knowledge=replace(report.knowledge, worlds=tuple(intel))))
+    return tuple(out), tuple(patched), tuple(sorted(chosen))
+
+
+def make_start(rng, seed, robots=False):
     for attempt in range(60):
         n = rng.randint(16, 28)
         w = rng.randint(5, 7)
@@ -117,6 +159,9 @@ def make_start(rng, seed):
         players.append(P(ident, role, p.ali, p.rad, p.dep, p.car, 0, rng.randint(1, 3), rng.randint(1, 3)))
     state = Snapshot(settings.game, 1, "v1", PROFILE, 40, tuple(players), tuple(worlds), start.fleets)
     reports = tuple(next(r for r in start.reports if r.knowledge.player == ident) for ident, _ in ROLES)
+    if robots:
+        worlds, reports, chosen = robotize(rng, state.worlds, reports)
+        state = replace(state, profile=ROBOTRON_ROBOTS_PROFILE, worlds=worlds, robots=chosen)
     return state, reports
 
 
@@ -408,9 +453,9 @@ def ddmin(state, orders, seed, code):
     return tuple(cur)
 
 
-def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally):
+def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False):
     try:
-        state, reports = make_start(rng, seed)
+        state, reports = make_start(rng, seed, robots)
     except Exception as e:
         stats["depart_refuse:" + type(e).__name__ + ":" + str(e)[:40]] += 1
         return
@@ -480,6 +525,11 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally):
         same, result = info
         if not same:
             stats["rejeu_different"] += 1
+        if robots:
+            # Lot R3 : mêmes contrôles que la recette (robots inchangés, points, populations, visibilité).
+            from test_robotron_robots import check_turn
+            previous = replace(g.state, turn=g.state.turn - 1, worlds=result.phase("initialisation").worlds)
+            check_turn(stats, previous, result, g.app)
         for p in g.state.players:
             pub = repr(asdict(g.report(p.id)))
             if "destruction_du_robotron" in pub or ("vaisseaux_detruits" in pub and p.role != "robotron"):
@@ -492,13 +542,13 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally):
             stats["orbites_multi"] += sum(1 for c in Counter((f.owner, f.world) for f in g.state.fleets).values() if c > 1)
 
 
-def play(base, count, warm=-1, fuzz_turns=5):
+def play(base, count, warm=-1, fuzz_turns=5, robots=False):
     """(statistiques, levées des lots seuls, échantillons SEUL, refus par action) de `count` parties."""
     rng = random.Random(base)
     stats, alone, samples, tally = Counter(), Counter(), [], defaultdict(Counter)
     for i in range(count):
         w = warm if warm >= 0 else rng.randint(5, 10)
-        game(base * 10000 + i, rng, w, fuzz_turns, stats, alone, samples, tally)
+        game(base * 10000 + i, rng, w, fuzz_turns, stats, alone, samples, tally, robots)
     return stats, alone, samples, tally
 
 
@@ -506,7 +556,7 @@ if __name__ == "__main__":
     base, count = int(sys.argv[1]), int(sys.argv[2])
     warm = int(sys.argv[3]) if len(sys.argv) > 3 else 7
     fz = int(sys.argv[4]) if len(sys.argv) > 4 else 4
-    stats, alone, samples, tally = play(base, count, warm, fz)
+    stats, alone, samples, tally = play(base, count, warm, fz, robots=len(sys.argv) > 5 and sys.argv[5] == "robots")
     print("STATS", dict(sorted(stats.items())))
     print("ALONE", dict(alone))
     print("TALLY", {k: dict(v) for k, v in sorted(tally.items())})
