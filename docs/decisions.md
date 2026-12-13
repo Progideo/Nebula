@@ -738,7 +738,7 @@ Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
 Dans le rapport d’un tour, un Missionnaire voit, comme s’il y avait une
 flotte, l’état final des mondes où se trouvent ses convertis en fin de tour et
 de ceux où il en a perdu ce tour (Foi perdante d’un conflit, mortalité de
-surpopulation) : description du monde, convertis publiés, flottes en orbite et
+surpopulation, déconversion par PC depuis NBL-D57) : description du monde, convertis publiés, flottes en orbite et
 captures. Cette vue ne crée aucune rencontre ni droit de messagerie. L’ancien
 propriétaire d’un monde pris par conversion le voit aussi à la fin du tour,
 même sans flotte sur place. Les autres règles de visibilité ne changent pas,
