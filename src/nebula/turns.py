@@ -13,7 +13,7 @@ from .coloniser import (
     Action, COMBAT_ACTIONS, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
-    explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_combat_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
+    explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_combat_supported, robotron_construction_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
 from ._combat_guard import combat_guard
@@ -541,7 +541,8 @@ class GameTurns:
             submission = turn.submissions.get(player)
             own_role = (next(p.role for p in turn.initial.players if p.id == player)
                          if explorer_meva_supported(turn.initial.profile)
-                         or missionary_possession_supported(turn.initial.profile) else None)
+                         or missionary_possession_supported(turn.initial.profile)
+                         or robotron_construction_supported(turn.initial.profile) else None)
             return PlayerTurn(number, turn.deadline, view, turn.initial.profile,
                               None if submission is None else submission.receipt,
                               turn.batch is not None, turn.cutoff_observed_at is not None, own_role)

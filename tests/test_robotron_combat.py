@@ -155,8 +155,8 @@ class ProfileTests(unittest.TestCase):
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
         self.assertGreater(len(profiles), 89)
         for profile in profiles:
-            # Le lot R3 (`robotron-robots/1`) prolonge la chaîne et reprend ce prédicat.
-            if profile not in (PROFILE, engine.ROBOTRON_ROBOTS_PROFILE):
+            # Les lots R3 (`robotron-robots/1`) et R4 (`robotron-construction/1`) prolongent la chaîne.
+            if profile not in (PROFILE, engine.ROBOTRON_ROBOTS_PROFILE, engine.ROBOTRON_CONSTRUCTION_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.robotron_combat_supported(profile))
         # R1 garde sa base : le prédicat de R2 n'y entre pas.
@@ -945,14 +945,14 @@ GUARD_CODES = frozenset((
     "tir_protections_ou_orbite_invalide"))
 
 
-def fuzz_game(rng, seed, with_orders, without, tally, make_state=None, check=None):
+def fuzz_game(rng, seed, with_orders, without, tally, make_state=None, check=None, make_orders=None, idle=2):
     """Une partie : tour d'amorce sans ordre, `with_orders` tours avec ordres puis `without` sans ordre.
 
     Chaque tour passe par `GameTurns` : rapport publié, dépôt (second dépôt sans les ordres
     refusés), `close`, `resolve`, `publish`. Chaque lot accepté est aussi résolu seul (les autres
     joueurs sans ordre), suivi de deux tours sans ordre : c'est l'invariant de NBL-D70.
     Lot R3 : `make_state` tire le départ (mondes robotisés), `check(stats, state, result, app)` contrôle
-    chaque tour publié.
+    chaque tour publié. Lot R4 : `make_orders(rng, state, ident)` tire le lot (ordres de robots).
     """
     stats, alone, combined, stopped, deposits, actions = tally
     start = (make_state or fuzz_state)(rng, seed)
@@ -970,7 +970,7 @@ def fuzz_game(rng, seed, with_orders, without, tally, make_state=None, check=Non
         for p in state.players:
             if not 1 <= step <= with_orders:
                 break
-            report, orders = app.report("c-" + p.id), fuzz_orders(rng, state, p.id)
+            report, orders = app.report("c-" + p.id), (make_orders or fuzz_orders)(rng, state, p.id)
             first = app.submit("c-" + p.id, state.turn, orders)
             codes = {}
             for d in first.review.diagnostics:
@@ -1000,15 +1000,15 @@ def fuzz_game(rng, seed, with_orders, without, tally, make_state=None, check=Non
         now[0] = deadline
         batch = app.close(state.turn)
         draws = seed * 1000 + step
-        if lots and not chain(state, (), draws, 2):
+        if lots and not chain(state, (), draws, idle):
             for ident, (orders, report) in lots.items():
                 stats["lots_acceptes"] += 1
                 stats["ordres_acceptes"] += len(orders)
-                bad = chain(state, orders, draws, 2)
+                bad = chain(state, orders, draws, idle)
                 if bad:
                     hidden = unobserved_places(report, orders)
                     label = "seul"
-                    if hidden and not chain(state, tuple(o for o in orders if o.id not in hidden), draws, 2):
+                    if hidden and not chain(state, tuple(o for o in orders if o.id not in hidden), draws, idle):
                         label = "monde_non_observe"
                     alone[(label, bad[1])] += 1
         elif lots:
@@ -1047,11 +1047,11 @@ def fuzz_game(rng, seed, with_orders, without, tally, make_state=None, check=Non
         deadline += timedelta(days=7)
 
 
-def run_fuzz(base_seed, games, with_orders=3, without=2, make_state=None, check=None):
+def run_fuzz(base_seed, games, with_orders=3, without=2, make_state=None, check=None, make_orders=None, idle=2):
     rng = random.Random(base_seed)
     tally = (Counter(), Counter(), Counter(), Counter(), Counter(), defaultdict(Counter))
     for seed in range(games):
-        fuzz_game(rng, base_seed * 100000 + seed, with_orders, without, tally, make_state, check)
+        fuzz_game(rng, base_seed * 100000 + seed, with_orders, without, tally, make_state, check, make_orders, idle)
     return tally
 
 

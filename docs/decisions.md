@@ -1931,6 +1931,170 @@ mines robotisées industrielles finiraient par lever sans ordre). Recommandation
 projet du 12 décembre 2026.
 Voir [le Robotron](robotron.md#r3--profil-robotron-robots1).
 
+## NBL-D77 — Qui construit et transforme des robots, et où (acceptée le 13 décembre 2026)
+
+Dans `robotron-construction/1`, « M_m C x R » et « M_m T x R I | F_f | VI | VP » ne sont admis que
+du Robotron, sur un monde robotisé qu'il possède. Sur un monde peuplé d'humains, même le sien,
+l'ordre est refusé (`robots_monde_humain`) ; d'un autre joueur propriétaire d'un monde robotisé
+(NBL-D74), il est refusé (`robots_reserves_au_robotron`), transformations comprises ; sur un monde
+qu'il ne possède pas, `robots_monde_non_possede`. Ces refus sont des règles du jeu : l'aperçu les
+annonce au dépôt et la résolution les lève (`InvalidTurn`) si un lot les contient. Les VC
+transformés vont à une flotte de l'auteur en orbite du monde (`construction_source_ou_flotte_invalide`
+sinon, comme « M_m C x VC F_f »). Aucun point n'est gagné ni perdu par ces ordres : les 20 points par
+monde robotisé (NBL-D74) ne changent pas.
+
+J (Robotron) possède J0, 10 humains et 5 industries : « J0 C 2 R » est refusé au dépôt. Lecture
+alternative : les 2 robots construits, « comptés comme étant émigrés » au poids 5 (§ VIII.1),
+combattraient les humains (1 robot tue 4 populations, § VI.5.1) : 8 humains morts, 2 robots morts,
+J0 garde 2 humains ; avec « J0 C 3 R », les 10 humains et 2 robots mourraient (10 = 4 × 2,5), le
+monde resterait avec 1 robot et deviendrait robotisé. P (Empereur) possède P0 robotisé : « P0 T 2 R
+VI » est refusé ; lecture alternative (seuls les VC sont réservés au Robotron) : P0 gagnerait 1 VI.
+
+R02 § III.1.5 pp. 7–8 : « seul un joueur robotron peut construire des robots sur un monde. Cela
+implique nécessairement qu'il ait détruit toutes les populations humaines vivantes sur ce monde. En
+effet des robots et des populations humaines ne peuvent coexister sur un même monde » ; § VI.5.1 p. 32 :
+« Un robotron peut également construire directement des robots à partir de ses industries », « Enfin
+le robotron est le seul à pouvoir à l'inverse construire des VC à partir de ses robots. Il peut
+également construire des industries » ; la propriété spéciale du Robotron est « la robotisation »
+(§ VI.5 p. 31). La phrase de § VIII.1 sur les robots construits « comptés comme étant émigrés » règle
+leur place dans l'étape du poids 5 (lots R6 et R8, où d'autres robots ou populations peuvent arriver
+au même tour), pas une robotisation par construction que § III.1.5 exclut ; le conflit entre robots et
+humains, avec ses points (2 par population détruite), appartient à l'attaque de robots (lot R5). Le
+texte de § VI.5.1 décrit les capacités du Robotron ; un autre propriétaire n'a ni la propriété spéciale
+ni d'ordre de robots. Lectures alternatives écartées : conflit dès la construction sur un monde
+humain ; transformations en industries, VI et VP ouvertes à tout propriétaire d'un monde robotisé.
+Recommandation retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Robotron](robotron.md#r4--profil-robotron-construction1).
+
+## NBL-D78 — Quantités de robots transformés (acceptée le 13 décembre 2026)
+
+Dans `robotron-construction/1`, x désigne le nombre de robots transformés : il doit être pair pour
+« T x R F_f », « T x R VI » et « T x R VP » (x/2 vaisseaux), multiple de 12 pour « T x R I » (x/12
+industries). Sinon, l'ordre est refusé au dépôt et à la résolution (`robots_quantite_non_multiple`),
+sans arrondi ni robot perdu. « C x R » accepte tout x positif (1 UP par robot).
+
+M0 a 40 robots : « M0 T 13 R I » est refusé, et Léo peut redéposer « T 12 R I » (1 industrie, 28
+robots restent). Lectures alternatives : arrondi inférieur avec perte du reste (1 industrie, 27
+robots) ; arrondi inférieur sans perte (1 industrie, 28 robots, comme le refus suivi d'un ordre
+corrigé, mais sans que le joueur le sache) ; « T 3 R VI » donnerait 1 VI pour 3 ou 2 robots.
+
+R02 § VI.5.1 p. 32 : « les Robots du Monde m se Transforment en x/12 Industries », « en x/2 VC sur la
+flotte f », « en x/2 VI », « en x/2 VP » ; aucun arrondi n'est donné. § IV.5 p. 20 : « Il n'est pas
+possible de construire ½ industrie lors d'un tour et de la finir plus tard. » Le refus ne fait rien
+perdre au joueur et l'avertit au dépôt ; un arrondi changerait silencieusement le nombre de robots
+consommés. Lectures alternatives écartées : arrondi avec ou sans perte du reste. Recommandation
+retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Robotron](robotron.md#r4--profil-robotron-construction1).
+
+## NBL-D79 — Budget, main-d'œuvre et poids des ordres de robots (acceptée le 13 décembre 2026)
+
+Dans `robotron-construction/1` :
+
+- **Construction** : 1 UP par robot (une MP et un robot au travail par UP, comme toute
+  construction), pris sur le budget commun du poids 3, fixé à l'ouverture : min(industries, robots,
+  MP). Les robots construits rejoignent le monde au poids 5 (« comptés comme étant émigrés »), sans
+  plafond (NBL-D76), et ne travaillent qu'à partir du tour suivant : à la mise au point d'une mine,
+  ils comptent comme des migrants, ni ouvriers ni extracteurs.
+- **Transformations du poids 3** (VC, VI, VP) : elles puisent dans les robots de l'ouverture, ne
+  coûtent ni UP ni MP, et ne réduisent pas le budget du tour, fixé à l'ouverture ; les robots
+  construits au même poids ne peuvent pas être transformés au poids 3.
+- **Transformation en industries** (poids 6, avec les constructions d'industries) : elle puise dans
+  les robots présents après le poids 5, robots construits compris.
+
+M0 a 10 robots, 10 industries et 30 MP, et FM y stationne : « M0 C 10 VC FM » et « M0 T 8 R VI » sont
+acceptés : 10 VC, 4 VI, 2 robots restent ; au tour suivant, le budget vaut 2. Lecture alternative
+(budget après transformations) : min(10, 2, 30) = 2, et la construction de 10 VC est refusée. Mine
+robotisée de capacité 2, 8 industries, 18 robots : « C 1 I », « C 1 R », « C 2 VI » emploient 8
+ouvriers ; avec 2 extracteurs, il ne reste que 8 robots pour 9 industries, la base lève
+(`industrie_et_main_d_oeuvre_miniere_hors_tranche`) et la garde refuse au dépôt ; si le robot
+construit travaillait dès ce tour, le lot passerait. Avec « C 3 R » et « T 12 R I » sur un monde de
+10 robots, 1 industrie de plus et 1 robot restent (10 + 3 − 12) ; lecture alternative (poids 6 sur les seuls robots de
+l'ouverture) : refusé.
+
+R02 § VI.5.1 p. 32 : « le coût d'un robot est de 1 UP » ; § VIII.1 pp. 46–47 : « 3. Constructions de
+VC, VT, VI, VP, Robots, Espions et Technologies / Transformation de robots en VC, VI et VP » ; « Les
+robots qui ont été construits en 3. sont également comptés comme étant émigrés » (poids 5) ; « 6.
+Constructions d'industries » ; « Pour un poids donné l'ordre n'a plus d'importance » : les ordres du
+poids 3 ne dépendent pas les uns des autres, d'où un budget et des robots disponibles fixés avant ce
+poids. Les émigrants qui arrivent sur une mine ne travaillent pas au tour de leur arrivée dans la base
+(migrants de `mines-conventions/1`) ; les robots construits, « comptés comme émigrés », suivent la même
+règle. Lectures alternatives écartées : budget réduit par les transformations du même poids ; robots
+construits transformables au poids 3 ou au travail dès leur tour ; transformation en industries au
+poids 3. Recommandation retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Robotron](robotron.md#r4--profil-robotron-construction1).
+
+## NBL-D80 — Un monde robotisé n'est jamais vidé, et limites de R3 revues (acceptée le 13 décembre 2026)
+
+Dans `robotron-construction/1`, les transformations doivent laisser au moins un robot sur le monde
+après le poids 3 et après le poids 6 : sinon, l'ordre est refusé au dépôt et levé à la résolution
+(`monde_vide_apres_transformation_hors_tranche`) ; au-delà des robots disponibles,
+`robots_insuffisants`. Aucun ordre du profil ne robotise un monde humain (NBL-D77) ni ne vide un
+monde robotisé : l'ensemble des mondes robotisés reste celui de l'instantané, et seuls leurs robots
+changent.
+
+Conséquences pour deux limites de R3 (NBL-D76) :
+
+- le refus au dépôt d'une émigration vers un monde vu robotisé lors d'un tour précédent reste exact :
+  un monde robotisé le reste ; il sera à revoir avec R5 ou R6, qui feront varier l'ensemble ;
+- la réserve des mines robotisées industrielles (industries plus 10 robots) n'est pas relâchée : les
+  tours suivants sans ordre ne construisent rien, et la capacité minière peut monter jusqu'à 10. La
+  construction de robots permet en revanche de la tenir : sur une mine de capacité 2, 8 industries,
+  18 robots, « C 1 I » seul est refusé (19 robots requis), « C 1 I » avec « C 1 R » est accepté
+  (19 robots, 9 industries). Transformer des robots d'une telle mine sous la réserve est refusé
+  (`main_d_oeuvre_miniere_hors_tranche` au dépôt, `mine_robotisee_main_d_oeuvre_hors_tranche` à
+  la résolution).
+
+M0 a 10 robots : « M0 T 10 R VI » est refusé, même avec « M0 C 2 R » (le monde serait vide entre le
+poids 3 et le poids 5). Lecture alternative : M0 donne 5 VI et devient un monde sans population,
+donc neutre (§ VII.4 p. 44), avec ses industries et ses 5 VI ; Léo perdrait le monde et ses 20 points
+par tour.
+
+R02 § VII.4 p. 44 : « Un monde sans population est toujours neutre et ne peut être capturé sans
+ajout de populations ou de robots » ; la base ne représente pas un monde possédé sans population
+(`monde_vide_apres_emigration`, `emigration_videant_le_monde_hors_tranche` au dépôt). Le texte ne
+dit pas si un Robotron peut vider un monde en transformant ses robots ; le refus garde la possession
+et ne fait rien perdre au joueur, qui peut garder un robot. Lecture alternative écartée : monde
+vidé, rendu neutre avec ses industries et protections. Recommandation retenue selon la consigne du
+propriétaire du projet du 12 décembre 2026.
+Voir [le Robotron](robotron.md#r4--profil-robotron-construction1).
+
+## NBL-D81 — Garde du dépôt étendue aux ordres de robots (acceptée le 13 décembre 2026)
+
+Dans `robotron-construction/1`, l'invariant de NBL-D70 vaut aussi pour les ordres de robots : un lot
+accepté au dépôt ne fait jamais lever seul la résolution, ni à son tour ni aux tours suivants sans
+ordre, hors information cachée (ordres des autres joueurs, monde non observé) et levées de la base
+sans aucun ordre. Les règles de NBL-D77 à NBL-D80 sont vérifiées exactement par l'aperçu (mondes et
+robots propres, publiés sans perte d'ouverture, NBL-D76). La garde (`combat_guard`) les compte
+ensuite partout où un ordre de la base compte :
+
+- VC transformés : apport à la flotte au poids 3, pour le tir (`tir_destruction_complete_hors_tranche`),
+  les flottes vidées, le blocage et la capture ; VI et VP transformés : protections du monde ;
+  « T x R I » : industries construites (blocage, main-d'œuvre minière) ;
+- population changée (construits moins transformés) : tout ordre de robots sur un monde exposé au
+  blocage IV.7 (flotte étrangère publiée) est refusé (`blocage_industriel_variable_hors_tranche`),
+  comme une construction ; « C x R » entre dans le budget bloqué (`budget_sous_blocage_hors_tranche`)
+  et dans le stock de MP au poids 13 (`quantite_chargement_mp_hors_tranche`) ; la capture
+  incrémentale compte la population du monde robotisé après le lot (jamais prise, enveloppes D15) ;
+- mine propre : main-d'œuvre du tour sur les robots de l'ouverture moins les transformés (les
+  construits ne travaillent pas), réserve de NBL-D76 sur les robots après le lot, construits compris
+  (`main_d_oeuvre_miniere_hors_tranche`).
+
+Mesures (code final, chaque lot accepté rejoué seul sur les vrais rapports publiés puis trois tours
+sans ordre) : voir [le Robotron](robotron.md#r4--profil-robotron-construction1) ; 0 levée d'un lot
+seul hors information cachée sur plus de 20 000 lots de trois générateurs. Hors de ces tirages, rien
+n'est promis.
+
+Léo (M, Robotron) a FM (1 VC) en orbite de M0 (30 robots) avec FE (4 VC de Pierre) : « FM * FE » est
+accepté (1 touche au plus) ; avec « M0 T 20 R FM », FM tire avec 11 VC et peut vider FE : le dépôt
+refuse le lot (`tir_destruction_complete_hors_tranche`), que la base lèverait
+(`combat_flotte_detruite_hors_tranche`). Lecture alternative : garde inchangée, les VC transformés
+ignorés ; le tour entier serait bloqué à la résolution.
+
+R02 ne connaît pas ces limites (NBL-D70) ; la garde ne change aucune règle et lit les mêmes entrées
+que pour R2 et R3 (rapport publié, fiche, lot de l'auteur). Recommandation retenue selon la consigne
+du propriétaire du projet du 13 décembre 2026 (invariant exigé pour ce profil).
+Voir [le Robotron](robotron.md#r4--profil-robotron-construction1).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
