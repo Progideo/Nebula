@@ -1525,13 +1525,16 @@ Dans `robotron-combat/1`, un lot accepté au dépôt (`GameTurns.submit`) ne doi
 pas faire lever la résolution pour une limite de la base que son auteur peut
 prévoir. Après l’aperçu, une garde (`combat_guard`) refuse, pour chaque joueur
 du profil (Robotron, Empereur, Antiquaire), à partir de son seul rapport publié,
-de sa fiche (ATT, crédit, rôle) et de son lot, au pire cas pour ce qu’il ignore :
+de sa fiche (niveaux, crédits dont `att_credit`, CAR, rôle : données propres) et
+de son lot, au pire cas pour ce qu’il ignore :
 
 - `tir_destruction_complete_hors_tranche` : ses tirs directs ou conditionnels
   sur une flotte qui pourraient la vider (formule de NBL-D63 sans le +4 :
   flottes du même auteur additionnées, constructions et transferts vers la
   flotte tireuse comptés comme des VC, recherche ATT du lot acquise, DEF publié
-  de la cible sinon 1, coefficient 70 des VT s’il est plus fort, cargaison
+  de la cible sinon 1 — aucun DEF étranger n’est publié ici, les renseignements
+  militaires (`ali_intelligence_supported`) n’étant pas actifs dans ce profil —,
+  coefficient 70 des VT s’il est plus fort, cargaison
   pleine, sans fuite) ; `combat_flotte_vide_hors_tranche` pour une cible vide ;
 - `repartition_protections_mixtes_hors_tranche` : un tir sur des protections
   mixtes qui pourrait ne pas les détruire toutes (DEF publié, sinon 12) ;
@@ -1545,7 +1548,9 @@ de sa fiche (ATT, crédit, rôle) et de son lot, au pire cas pour ce qu’il ign
 - `capture_en_orbite_hors_tranche` : un ordre qui pourrait rendre l’étape de
   capture non qualifiée (enveloppe vide attribuée à un autre camp ou disputée,
   mine neutralisée, monde industriel pris), flottes étrangères en guerre ou en
-  paix ;
+  paix, l’auteur étant propriétaire d’un monde neutre où arrivent ses émigrants
+  (poids 5) ; une flotte étrangère compte tous ses vaisseaux comme des VC, même
+  si sa composition est publiée (`DetailedFleet` ne sert qu’au blocage) ;
 - `interaction_en_trajet_hors_tranche` : un trajet par un monde observé ce tour
   où se trouve une flotte d’un autre joueur ou des protections étrangères ;
 - `arrivee_en_guerre_monde_non_observe_hors_tranche` : l’arrivée d’une flotte
@@ -1554,7 +1559,36 @@ de sa fiche (ATT, crédit, rôle) et de son lot, au pire cas pour ce qu’il ign
 - `main_d_oeuvre_miniere_hors_tranche` : une dépense ou une émigration sur sa
   propre mine qui pourrait changer la main-d’œuvre de la mine ou des industries
   (D13 n’est pas dans la base) ; condition suffisante : industries, extraction
-  maximale, ouvriers et migrants tiennent dans la population, sans la croissance.
+  maximale, ouvriers et migrants tiennent dans la population, sans la croissance ;
+- sous les codes mêmes de la base, que le dépôt annonce ainsi :
+  `up_au_dela_du_plafond` (recherche au-delà du plafond d’une technologie,
+  calculée par `allocate_research` sur le niveau et le crédit de la fiche),
+  `niveau_ali_hors_tranche` (ALI au-delà de 1),
+  `quantite_chargement_mp_hors_tranche` (chargement explicite au-delà des MP
+  publiées moins les dépenses du lot sur le monde — constructions, recherche,
+  plafond, émigration, industries au coût de la classe —, ou de la place au plus
+  bas), `conflit_chargement_mp_hors_tranche` (plus d’un chargement du même
+  joueur sur un monde), `quantite_dechargement_mp_hors_tranche` (déchargement
+  explicite au-delà de la cargaison laissée par un sondage, D10),
+  `surpopulation_et_mine_hors_tranche` et `surpopulation_a_l_arrivee`
+  (émigration vers un monde observé d’un autre joueur au-delà du plafond d’une
+  mine, ou du plafond plus 10, population publiée comptée entière).
+
+Coût pour le joueur, mesuré sur les vrais rapports publiés (graines 4 à 9, 400
+parties chacune, ordres soumis au premier dépôt) : la garde refuse 33 % des tirs
+directs, 32 % des tirs conditionnels, 25 % des déplacements, 16 % des tirs sur
+protections, 10 % des sondages et 9 % des trajets (le réviseur mesurait avant la
+correction de la revue 36, 34, 25, 21, 14 et 11 %). Un Robotron d’ATT 10 ne tire
+que sur une flotte plus de 2,4 fois plus grande que la sienne ; une flotte en
+guerre n’entre pas dans un monde voisin non observé (contournement : la mettre
+en paix et la déplacer dans le même lot). Ce coût est temporaire : chaque refus
+tombera avec le lot qui qualifiera la situation dans la base.
+
+La base peut aussi lever sans aucun ordre, par la seule croissance de la
+population d’une mine (`industrie_et_main_d_oeuvre_miniere_hors_tranche`,
+environ 2 parties sur 2 400) ; la recette écarte les départs qui lèvent sans
+ordre et n’admet une levée d’un tour sans ordre que si la même partie, sans
+aucun lot, lève aussi.
 
 La garde ne lit jamais l’instantané ni les rapports des autres joueurs. Ce que
 l’auteur ne peut pas prévoir reste une limite de la base : ordres des autres

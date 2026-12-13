@@ -7,6 +7,8 @@ la garde refuse, pour chaque joueur, les ordres qui pourraient lever à la
 résolution d'après ce que le joueur sait déjà (son rapport publié, ses propres
 niveaux et ses propres ordres), au pire cas pour ce qu'il ignore (DEF et ATT des
 autres joueurs, attitude et composition des flottes étrangères, cargaison).
+Les refus que la base porte déjà sous un code précis (recherche au-delà du
+plafond, quantités de MP, surpopulation d'une mine) gardent ce code au dépôt.
 
 Ce que le joueur ne peut pas prévoir reste une limite de la base, mesurée par la
 recette : ordres des autres joueurs (tirs concentrés de plusieurs joueurs, fuite
@@ -30,7 +32,8 @@ from .duel import NavalForce, resolve_exchange
 from .industry_blockade import industry_blockade
 from .knowledge import BlackHoleIntel, DetailedFleet
 from .ordinary_capture import CaptureSite, OrbitFleet, classify_ordinary_capture
-from .population import plan_capacity
+from .population import MAX_ARRIVAL_EXCESS, plan_capacity
+from ._research_turn import _allocate
 from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate_research, standard_terms
 
 DEPLETION = "tir_destruction_complete_hors_tranche"
@@ -43,6 +46,14 @@ CAPTURE = "capture_en_orbite_hors_tranche"
 TRANSIT = "interaction_en_trajet_hors_tranche"
 UNSEEN = "arrivee_en_guerre_monde_non_observe_hors_tranche"
 MINE_WORKFORCE = "main_d_oeuvre_miniere_hors_tranche"
+# Codes de la base, repris tels quels : le refus du dépôt annonce celui de la résolution.
+RESEARCH_CAP = "up_au_dela_du_plafond"
+ALI_LEVEL = "niveau_ali_hors_tranche"
+LOAD_QUANTITY = "quantite_chargement_mp_hors_tranche"
+LOAD_CONFLICT = "conflit_chargement_mp_hors_tranche"
+UNLOAD_QUANTITY = "quantite_dechargement_mp_hors_tranche"
+MINE_CROWDING = "surpopulation_et_mine_hors_tranche"
+CROWDING = "surpopulation_a_l_arrivee"
 
 
 def _attack_level(me, orders) -> int:
@@ -243,6 +254,72 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         if sum(amount for _, amount in items) > available:
             refused[BUDGET].update(o.id for o, _ in items)
 
+    # -- Recherche (poids 3) : la base lève au-delà du plafond d'une technologie (`up_au_dela_du_plafond`)
+    #    et au-delà d'ALI 1 sans renseignements militaires (inactifs dans ce profil). Niveau et crédit
+    #    viennent de la fiche de l'auteur, donnée propre et exacte.
+    research = defaultdict(list)
+    for o in orders:
+        if o.action in ALL_RESEARCH_ACTIONS:
+            research[ALL_RESEARCH_ACTIONS[o.action]].append(o)
+    for technology, group in research.items():
+        try:
+            progress = _allocate(me, technology, sum(o.amount or 0 for o in group))
+        except ResearchOutsideSlice:
+            refused[RESEARCH_CAP].update(o.id for o in group)
+        except (ValueError, AttributeError):
+            continue  # Fiche ou montant invalides : refusés ailleurs.
+        else:
+            if technology is Technology.ALI and progress.level > 1:
+                refused[ALI_LEVEL].update(o.id for o in group)
+
+    # -- MP (poids 8 et 13) : la base lève sur une quantité explicite qu'elle ne peut pas transférer
+    #    et sur des chargements qui dépassent ensemble le stock du monde. Stock au poids 13 au plus bas :
+    #    MP publiées moins les dépenses du lot sur ce monde (constructions, recherche, plafond, émigration,
+    #    industries au coût de la classe) ; les déchargements, qui ne font qu'ajouter, sont ignorés.
+    #    Place au plus bas : VC et VT après sondages et transferts sortants, CAR de la fiche (avant recherche).
+    loads = defaultdict(list)
+    for o in orders:
+        if o.action is Action.LOAD_MP and o.subject in own:
+            loads[own[o.subject].world].append(o)
+    probes = Counter(o.subject for o in orders if o.action is Action.PROBE_VC)
+    for ident, group in loads.items():
+        if len(group) > 1:
+            refused[LOAD_CONFLICT].update(o.id for o in group)
+            continue
+        o = group[0]
+        if o.amount is None:
+            continue
+        details = fresh(ident)
+        f = own[o.subject]
+        room = (max(0, f.vc - lost[f.id]["vc"]) + max(0, f.vt - lost[f.id]["vt"]) * me.car
+                - getattr(f, "cargo_mp", 0))
+        stock = None if details is None else details.mp - sum(amount for _, amount in expenses.get(ident, ()))
+        if stock is None or o.amount > min(stock, room):
+            refused[LOAD_QUANTITY].add(o.id)
+    for o in orders:
+        if o.action is Action.UNLOAD_MP and o.amount is not None and o.subject in own and probes[o.subject]:
+            f = own[o.subject]
+            # D10 : un sondage du poids 2 réduit la cargaison à la place restante.
+            kept = min(f.cargo_mp, max(0, f.vc - probes[o.subject]) + f.vt * me.car)
+            if o.amount > kept:
+                refused[UNLOAD_QUANTITY].add(o.id)
+
+    # -- Émigration vers un monde observé d'un autre joueur (poids 5) : l'aperçu ne le vérifie pas
+    #    (place « à vérifier ») ; la base lève si les arrivants dépassent le plafond d'une mine, ou
+    #    le plafond plus 10 d'un autre monde. Population publiée au plus haut (sans départ).
+    arrivals = defaultdict(list)
+    for o in emigrations:
+        arrivals[o.target].append(o)
+    for ident, group in arrivals.items():
+        details = fresh(ident)
+        if details is None or details.owner in (None, player):
+            continue
+        total = details.population + sum(o.amount or 0 for o in group)
+        if details.mining_capacity and total > details.cap:
+            refused[MINE_CROWDING].update(o.id for o in group)
+        elif total > details.cap + MAX_ARRIVAL_EXCESS:
+            refused[CROWDING].update(o.id for o in group)
+
     # -- Mine propre (mise au point) : la base ne sépare pas la main-d'œuvre de la mine de celle
     #    des industries (D13 hors de la base) ; elle refuse un tour où l'emploi du poids 3 à 6 ou
     #    l'émigration changerait l'une ou l'autre. Condition suffisante : industries, extraction
@@ -288,6 +365,10 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         vp = max(0, details.vp + world_gain[ident]["vp"] - world_loss[ident]["vp"])
         protections = [(vi, vp)] + ([(0, 0)] if protection_fire.get(ident) else [])
         mine = bool(details.mining_capacity)
+        # Poids 5 : des émigrants de l'auteur, seuls arrivants de son lot, prennent un monde neutre.
+        owner = details.owner
+        if owner is None and any(o.amount for o in emigrations if o.target == ident):
+            owner = player
         own_orbit = tuple(OrbitFleet(f.id, player, size(f, "vc"), size(f, "vt"), peaceful[f.id])
                           for f in fleets_at(ident, final=True))
         risky = False
@@ -296,14 +377,14 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
                           for k, o, _, total in foreign.get(ident, ()))
             for v_i, v_p in protections:
                 try:
-                    decision = classify_ordinary_capture(CaptureSite(details.owner, max(0, population), v_i, v_p),
+                    decision = classify_ordinary_capture(CaptureSite(owner, max(0, population), v_i, v_p),
                                                          tuple(sorted(own_orbit + alien, key=lambda f: f.id)))
                 except CaptureOutsideSlice:
                     risky = True
                     break
                 owners = {f.id: f.owner for f in own_orbit + alien}
-                if (decision.world_owner != details.owner and (mine and decision.world_owner is None
-                                                                or details.industries)
+                if (decision.world_owner != owner and (mine and decision.world_owner is None
+                                                        or details.industries)
                         or any(e.owner is not None and e.owner != owners[e.id] for e in decision.empty_fleets)):
                     risky = True
                     break

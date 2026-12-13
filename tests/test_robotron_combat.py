@@ -8,7 +8,7 @@ d'un tir), § III.5.1 (VI et VP ont les caractéristiques d'un VC), § IV.5 p. 2
 NBL-D11, NBL-D60, NBL-D67, NBL-D68 à NBL-D70. Base `mines-conventions/1`.
 """
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import asdict, fields, replace
 from datetime import timedelta
 import random
@@ -381,6 +381,72 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(deposit(roomy, "M", build), set())
         self.assertIsNone(refusal(roomy, build))
 
+    def test_research_beyond_the_ceiling(self):
+        # Robotron M au plafond (ATT 10, DEF 10, RAD 3) : 2 UP de plus lèvent dans la base (IV.3).
+        for field, action in (("att", Action.RESEARCH_ATT), ("defence", Action.RESEARCH_DEF),
+                              ("rad", Action.RESEARCH_RAD)):
+            with self.subTest(action=action):
+                state = setup(players={"M": {field: 3 if field == "rad" else 10}},
+                              M0={"industries": 6, "mp": 20, "population": 20})
+                research = Order("m", "M", action, "M0", amount=2)
+                self.assertEqual(refusal(state, research), "up_au_dela_du_plafond")
+                self.assertEqual(deposit(state, "M", research), {"up_au_dela_du_plafond"})
+        # ATT 9 et 10 UP (coût 10) : le plafond est atteint exactement, accepté et résolu.
+        state = setup(players={"M": {"att": 9}}, M0={"industries": 10, "mp": 30, "population": 30})
+        research = Order("m", "M", Action.RESEARCH_ATT, "M0", amount=10)
+        self.assertEqual(deposit(state, "M", research), set())
+        self.assertIsNone(refusal(state, research))
+
+    def test_explicit_load_beyond_the_stock(self):
+        # 3 MP demandées sur M0 qui n'en a qu'1 : la base ne sait pas réduire la quantité.
+        state = setup(war("FM", "M", "M0", 2, 4), M0={"mp": 1})
+        load = Order("m", "M", Action.LOAD_MP, "FM", amount=3)
+        self.assertEqual(refusal(state, load), "quantite_chargement_mp_hors_tranche")
+        self.assertEqual(deposit(state, "M", load), {"quantite_chargement_mp_hors_tranche"})
+        # Le stock compte les dépenses du lot sur le monde : 9 MP, 6 construites, 3 chargées.
+        state = setup(war("FM", "M", "M0", 2, 4), M0={"mp": 9, "industries": 6, "population": 20})
+        build = Order("b", "M", Action.BUILD_VI, "M0", amount=6)
+        self.assertEqual(deposit(state, "M", build, Order("m", "M", Action.LOAD_MP, "FM", amount=3)), set())
+        self.assertIsNone(refusal(state, build, Order("m", "M", Action.LOAD_MP, "FM", amount=3)))
+        self.assertEqual(deposit(state, "M", build, Order("m", "M", Action.LOAD_MP, "FM", amount=4)),
+                         {"quantite_chargement_mp_hors_tranche"})
+        self.assertEqual(refusal(state, build, Order("m", "M", Action.LOAD_MP, "FM", amount=4)),
+                         "quantite_chargement_mp_hors_tranche")
+
+    def test_two_loads_on_one_world(self):
+        state = setup(war("FM", "M", "M0", 5), war("FN", "M", "M0", 5), M0={"mp": 3})
+        loads = (Order("m1", "M", Action.LOAD_MP, "FM", amount=2), Order("m2", "M", Action.LOAD_MP, "FN", amount=2))
+        self.assertEqual(refusal(state, *loads), "conflit_chargement_mp_hors_tranche")
+        self.assertEqual(deposit(state, "M", *loads), {"conflit_chargement_mp_hors_tranche"})
+        self.assertEqual(deposit(state, "M", loads[0]), set())
+        self.assertIsNone(refusal(state, loads[0]))
+
+    def test_emigration_to_a_disputed_neutral_mine(self):
+        # Les émigrants de M prennent la mine neutre N au poids 5 ; FK (K, en guerre) la dispute
+        # à la capture : la base ne sait pas neutraliser la mine.
+        emigrate = Order("m", "M", Action.EMIGRATE, "M0", "N", 3)
+        state = setup(war("FM", "M", "N", 5), war("FK", "K", "N", 5), N={"mining_capacity": 2},
+                      M0={"industries": 6, "population": 20})
+        self.assertEqual(refusal(state, emigrate), "neutralisation_miniere_hors_tranche")
+        self.assertEqual(deposit(state, "M", emigrate), {"capture_en_orbite_hors_tranche"})
+        # Sans flotte d'un autre joueur, la mine est prise sans dispute : accepté.
+        alone = setup(war("FM", "M", "N", 5), N={"mining_capacity": 2}, M0={"industries": 6, "population": 20})
+        self.assertEqual(deposit(alone, "M", emigrate), set())
+        self.assertIsNone(refusal(alone, emigrate))
+
+    def test_emigration_to_a_full_foreign_mine(self):
+        # FM, en paix, fait observer E0, mine pleine d'E (20 sur 20) : 2 arrivants de plus lèvent.
+        emigrate = Order("m", "M", Action.EMIGRATE, "M0", "E0", 2)
+        state = as_mine(setup(war("FM", "M", "E0", 3, peaceful=True), E0={"population": 20, "cap": 20, "industries": 4},
+                              M0={"industries": 6, "population": 20}), "E0")
+        self.assertEqual(refusal(state, emigrate), "surpopulation_et_mine_hors_tranche")
+        self.assertEqual(deposit(state, "M", emigrate), {"surpopulation_et_mine_hors_tranche"})
+        # Monde non minier : jusqu'à 10 arrivants au-delà du plafond, comme dans la base.
+        plain = setup(war("FM", "M", "E0", 3, peaceful=True), E0={"population": 20, "cap": 20, "industries": 4},
+                      M0={"industries": 6, "population": 20})
+        self.assertEqual(deposit(plain, "M", emigrate), set())
+        self.assertIsNone(refusal(plain, emigrate))
+
     def test_other_profiles_are_unchanged_at_deposit(self):
         # La garde ne vaut que pour `robotron-combat/1` : la base accepte le même tir au dépôt.
         state = setup(war("FM", "M", "E0", 6), war("FE", "E", "E0", 3))
@@ -442,19 +508,23 @@ class DurableTests(unittest.TestCase):
         restored.open(following(state, result, "v5"), H + timedelta(days=7))
 
 
-# --- Tirage non biaisé ---------------------------------------------------------------------------
+# --- Tirage non biaisé, sur les vrais rapports publiés -------------------------------------------
 
 MAXIMA = {"robotron": (10, 10), "empereur": (12, 10), "antiquaire": (10, 12)}
+ROLES = (("R", "robotron"), ("S", "robotron"), ("E", "empereur"), ("A", "antiquaire"))
+RESEARCH = (Action.RESEARCH_ATT, Action.RESEARCH_DEF, Action.RESEARCH_CAR, Action.RESEARCH_DEP,
+            Action.RESEARCH_RAD, Action.RESEARCH_ALI)
 
 
 def fuzz_state(rng, seed):
-    """Petite galaxie : deux Robotrons, un Empereur, un Antiquaire ; ATT et DEF aléatoires.
+    """Petite galaxie : deux Robotrons, un Empereur, un Antiquaire ; ATT, DEF, RAD, ALI et crédits aléatoires.
 
-    Mondes industriels, protections (souvent mixtes), mines ; flottes de 1 à 25 vaisseaux, VT
-    chargés, postures aléatoires, le plus souvent dans une à trois orbites communes.
+    Mondes industriels, protections (souvent mixtes), stocks de MP, mines possédées ou neutres ;
+    flottes de 1 à 25 vaisseaux, VT souvent chargés, postures aléatoires, le plus souvent dans une
+    à trois orbites communes.
     """
     from nebula.coloniser import ObservationResearchPlayer
-    count = rng.randint(4, 8)
+    count = rng.randint(5, 8)
     ids = [f"W{i}" for i in range(count)]
     links = {w: set() for w in ids}
     for i, w in enumerate(ids):
@@ -465,131 +535,135 @@ def fuzz_state(rng, seed):
         a, b = rng.sample(ids, 2)
         links[a].add(b)
         links[b].add(a)
-    roles = (("R", "robotron"), ("S", "robotron"), ("E", "empereur"), ("A", "antiquaire"))
-    owners = [p for p, _ in roles]
+    owners = [p for p, _ in ROLES]
     rng.shuffle(owners)
     worlds = []
     for i, w in enumerate(ids):
-        owner = owners[i] if i < 4 else (rng.choice(owners) if rng.random() < 0.4 else None)
-        population = rng.randint(1, 25) if owner else rng.choice((0, rng.randint(1, 10)))
-        industries = rng.choice((0, rng.randint(1, 6))) if owner else 0
-        vi, vp = rng.choice((0, 0, rng.randint(1, 5))), rng.choice((0, 0, rng.randint(1, 5)))
-        world = World(w, tuple(sorted(links[w])), (i, 2 * i), owner, population, 30, industries,
-                      rng.randint(0, 15), 0, vp, vi)
-        if owner and rng.random() < 0.12:
+        owner = owners[i] if i < 4 else (rng.choice(owners) if rng.random() < 0.35 else None)
+        population = rng.randint(1, 40) if owner else rng.choice((0, 0, rng.randint(1, 15)))
+        industries = rng.choice((0, rng.randint(1, 10))) if owner else 0
+        vi, vp = (rng.choice((0, 0, rng.randint(1, 8))), rng.choice((0, 0, rng.randint(1, 8)))) if owner else (0, 0)
+        world = World(w, tuple(sorted(links[w])), (i, 3 * i), owner, population,
+                      rng.randint(population, population + 30), industries, rng.randint(0, 25), 0, vp, vi)
+        roll = rng.random()
+        if owner and roll < 0.12:
             data = {f.name: getattr(world, f.name) for f in fields(World)}
-            data.update(mining_capacity=rng.randint(1, 3), vi=0, vp=0)
-            world = MiningWorld(**data, possession_turns=rng.randint(1, 4))
-        elif not owner and rng.random() < 0.15:
-            world = replace(world, mining_capacity=rng.randint(1, 3), vi=0, vp=0)
+            data.update(mining_capacity=rng.randint(1, 4), vi=0, vp=0)
+            world = MiningWorld(**data, possession_turns=rng.randint(1, 5))
+        elif not owner and roll < 0.15:
+            world = replace(world, mining_capacity=rng.randint(1, 4))
         worlds.append(world)
-    players = tuple(ObservationResearchPlayer(i, r, 0, 1, 3, 1, rng.randint(0, 50),
-                                              rng.randint(1, MAXIMA[r][0]), rng.randint(1, MAXIMA[r][1]))
-                    for i, r in roles)
-    arenas = rng.sample(ids, min(len(ids), rng.randint(1, 3)))
+    players = []
+    for ident, role in ROLES:
+        att, defence = rng.randint(1, MAXIMA[role][0]), rng.randint(1, MAXIMA[role][1])
+        players.append(ObservationResearchPlayer(
+            ident, role, rng.choice((0, 1)), rng.randint(1, 3), 3, 1, 0, att, defence,
+            att_credit=rng.randint(0, 3) if att < MAXIMA[role][0] else 0,
+            def_credit=rng.randint(0, 3) if defence < MAXIMA[role][1] else 0))
+    arenas = rng.sample(ids, rng.randint(1, 3))
     fleets = []
-    for ident, _ in roles:
-        for n in range(rng.randint(1, 3)):
+    for ident, _ in ROLES:
+        for n in range(rng.randint(1, 4)):
             size = rng.randint(1, 25)
             vt = rng.choice((0, 0, rng.randint(0, size)))
-            cargo = rng.randint(0, size) if vt and rng.random() < 0.6 else 0
-            fleets.append(Fleet(f"F{ident}{n}", ident, rng.choice(arenas) if rng.random() < 0.75 else rng.choice(ids),
-                                size - vt, vt, cargo, rng.random() < 0.25))
-    return Snapshot(f"r2-{seed}", 3, "v3", PROFILE, 30, players, tuple(worlds),
+            cargo = rng.randint(0, vt) if vt and rng.random() < 0.6 else 0
+            fleets.append(Fleet(f"F{ident}{n}", ident, rng.choice(arenas) if rng.random() < 0.7 else rng.choice(ids),
+                                size - vt, vt, cargo, rng.random() < 0.3))
+    return Snapshot(f"r2-{seed}", 1, "v1", PROFILE, 40, tuple(players), tuple(worlds),
                     tuple(sorted(fleets, key=lambda f: f.id)))
 
 
 def fuzz_orders(rng, state, ident):
     """Lot d'un joueur seul, tiré sans regarder les autres lots ni les limites de la base.
 
-    Tirs directs et conditionnels sur une flotte étrangère quelconque de l'orbite (donc souvent
-    concentrés, de plusieurs joueurs), tirs sur protections, fuites, déplacements et trajets,
-    transferts, sondages, postures, constructions, industries et émigrations.
+    Toutes les familles d'ordres du profil : postures, tirs directs et conditionnels sur une flotte
+    étrangère quelconque de l'orbite (donc souvent concentrés), tirs sur protections, déplacements
+    et trajets, transferts VC et VT, sondages, VC vers VI ou VP, chargement et déchargement de MP
+    (quantité explicite ou non), constructions VC, VT, VI et VP, industries construites et
+    transformées, six recherches, agrandissement du plafond, émigration, VI et VP échangés ou
+    versés à une flotte.
     """
     worlds = {w.id: w for w in state.worlds}
     own = [f for f in state.fleets if f.owner == ident]
     orders = []
 
     def new(action, subject, target=None, amount=None, path=None):
-        oid = f"{ident.lower()}-{len(orders) + 1}"
+        oid = f"{ident.lower()}{len(orders) + 1}"
         orders.append(RouteOrder(oid, ident, action, subject, None, None, tuple(path)) if path
                       else Order(oid, ident, action, subject, target, amount))
 
     for f in own:
-        if not f.vc + f.vt:
-            continue
-        foes = [g for g in state.fleets if g.world == f.world and g.owner not in (None, ident) and g.vc + g.vt]
         site = worlds[f.world]
-        roll = rng.random()
-        if roll < 0.08:
+        foes = [g for g in state.fleets if g.world == f.world and g.owner != ident]
+        mates = [g for g in own if g.world == f.world and g.id != f.id]
+        if rng.random() < 0.1:
             new(rng.choice((Action.SET_WAR, Action.SET_PEACE)), f.id)
-            roll = rng.random()
-        if foes and roll < 0.45:
-            new(rng.choice((FIRE, FIRE, CFIRE)), f.id, rng.choice(foes).id)
-        elif site.owner not in (None, ident) and (site.vi or site.vp) and roll < 0.55:
+        roll = rng.random()
+        if foes and roll < 0.4:
+            new(rng.choice((FIRE, CFIRE)), f.id, rng.choice(foes).id)
+        elif site.owner not in (None, ident) and roll < 0.5:
             new(PFIRE, f.id)
-        elif roll < 0.72:
+        elif roll < 0.65:
             new(Action.MOVE, f.id, rng.choice(site.links))
-        elif roll < 0.8:
-            step = rng.choice(site.links)
-            new(Action.ROUTE, f.id, path=(step, rng.choice(worlds[step].links)))
-        elif roll < 0.88 and f.vc:
-            mates = [g for g in own if g.world == f.world and g.id != f.id]
-            if mates:
-                new(Action.TRANSFER_VC, f.id, rng.choice(mates).id, rng.randint(1, f.vc))
-        elif roll < 0.92 and f.vc:
+        elif roll < 0.73:
+            path = [rng.choice(site.links)]
+            for _ in range(rng.randint(1, 2)):
+                path.append(rng.choice(worlds[path[-1]].links))
+            new(Action.ROUTE, f.id, path=path)
+        elif roll < 0.78 and mates:
+            new(rng.choice((Action.TRANSFER_VC, Action.TRANSFER_VT)), f.id, rng.choice(mates).id, rng.randint(1, 5))
+        elif roll < 0.82:
             new(Action.PROBE_VC, f.id, rng.choice(site.links))
+        elif roll < 0.86 and site.owner == ident:
+            new(rng.choice((Action.TRANSFER_VC_TO_VI, Action.TRANSFER_VC_TO_VP)), f.id, None, rng.randint(1, 4))
+        elif roll < 0.92:
+            new(rng.choice((Action.LOAD_MP, Action.UNLOAD_MP)), f.id, None, rng.choice((None, rng.randint(1, 5))))
     for w in state.worlds:
         if w.owner != ident:
             continue
         docked = [f for f in own if f.world == w.id]
-        roll = rng.random()
-        if docked and w.industries and roll < 0.3:
-            new(Action.BUILD_VC, w.id, rng.choice(docked).id, rng.randint(1, 3))
-        elif w.industries and roll < 0.4:
-            new(rng.choice((Action.BUILD_VI, Action.BUILD_VP)), w.id, None, rng.randint(1, 2))
-        elif w.industries and roll < 0.45:
-            new(Action.BUILD_INDUSTRY, w.id, None, 1)
-        elif w.population > 1 and roll < 0.6:
-            new(Action.EMIGRATE, w.id, rng.choice(w.links), rng.randint(1, w.population - 1))
+        for _ in range(rng.randint(0, 2)):
+            roll = rng.random()
+            if docked and roll < 0.2:
+                new(rng.choice((Action.BUILD_VC, Action.BUILD_VT)), w.id, rng.choice(docked).id, rng.randint(1, 4))
+            elif roll < 0.3:
+                new(rng.choice((Action.BUILD_VI, Action.BUILD_VP)), w.id, None, rng.randint(1, 3))
+            elif roll < 0.38:
+                new(rng.choice((Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY)), w.id, None, 1)
+            elif roll < 0.5:
+                new(rng.choice(RESEARCH), w.id, None, rng.randint(1, 8))
+            elif roll < 0.55:
+                new(Action.RAISE_POPULATION_CAP, w.id, None, rng.randint(1, 3))
+            elif roll < 0.72 and w.population > 1:
+                new(Action.EMIGRATE, w.id, rng.choice(w.links), rng.randint(1, max(1, w.population // 2)))
+            elif roll < 0.8 and (w.vi or w.vp):
+                new(rng.choice((Action.VP_TO_VI, Action.VI_TO_VP)), w.id, None, rng.randint(1, 3))
+            elif roll < 0.86 and docked and (w.vi or w.vp):
+                new(rng.choice((Action.TRANSFER_VI_TO_FLEET, Action.TRANSFER_VP_TO_FLEET)), w.id,
+                    rng.choice(docked).id, rng.randint(1, 3))
     return tuple(orders)
 
 
-def submit_with_retry(app, ident, orders, turn):
-    account = "compte-" + ident.lower()
-    first = app.submit(account, turn, orders)
-    if first.receipt is not None:
-        return orders, Counter()
-    codes = Counter(d.code for d in first.review.diagnostics if d.severity == "erreur")
-    flagged = {i for d in first.review.diagnostics if d.severity == "erreur" for i in d.orders}
-    kept = tuple(o for o in orders if o.id not in flagged)
-    return (kept if kept and app.submit(account, turn, kept).receipt is not None else ()), codes
+def chain(state, orders, seed, idle):
+    """Résout `orders` puis `idle` tours sans ordre ; rend (rang du tour, code) au premier refus, sinon None."""
+    for k in range(1 + idle):
+        try:
+            result = finish(*(orders if k == 0 else ()), state=state, draws=seeded_draws(seed + k))
+        except (InvalidTurn, UnsupportedScenario) as error:
+            return k, str(error)
+        state = replace(state, turn=state.turn + 1, revision=f"v{state.turn + 1}", worlds=result.final.worlds,
+                        fleets=result.final.fleets, players=tuple(result.players))
+    return None
 
 
-def outcome(state, orders, seed):
-    try:
-        return finish(*orders, state=state, draws=seeded_draws(seed)), None
-    except (UnsupportedScenario, InvalidTurn) as error:
-        return None, str(error)
-
-
-def idle(state, seed, turns):
-    """Instantané qui se résout sans aucun ordre pendant `turns` tours."""
-    for _ in range(turns):
-        result, refused = outcome(state, (), seed)
-        if refused:
-            return False
-        state = following(state, result, f"v{state.turn + 1}")
-    return True
-
-
-def unobserved(ident, state, orders):
-    """Le lot fait entrer une flotte ou des émigrants dans un monde que l'auteur n'observe pas ce tour."""
-    knowledge = view(ident, state).knowledge
-    fresh = {w.id for w in knowledge.worlds if w.seen_turn == knowledge.turn and w.details is not None}
-    return any(place not in fresh for o in orders
-               for place in (o.path if o.action is Action.ROUTE
-                             else (o.target,) if o.action in (Action.MOVE, Action.EMIGRATE) else ()))
+def unobserved_places(report, orders):
+    """Ordres du lot qui font entrer une flotte ou des émigrants dans un monde non observé ce tour."""
+    knowledge = report.knowledge
+    fresh = {w.id for w in knowledge.worlds
+             if getattr(w, "seen_turn", None) == knowledge.turn and getattr(w, "details", None) is not None}
+    return {o.id for o in orders
+            if any(place not in fresh for place in (o.path if o.action is Action.ROUTE else (o.target,)
+                                                    if o.action in (Action.MOVE, Action.EMIGRATE) else ()))}
 
 
 # Refus de la base que seuls les ordres d'autres joueurs (ou un monde non observé) peuvent provoquer.
@@ -601,95 +675,144 @@ HIDDEN = frozenset(("blocage_industriel_variable_hors_tranche", "emigration_et_b
                     "repartition_protections_mixtes_hors_tranche", "neutralisation_miniere_hors_tranche",
                     "blocage_industriel_minier_hors_tranche", "posture_enveloppe_capturee_hors_tranche",
                     "enveloppe_plusieurs_camps_hors_tranche", "enveloppe_tierce_sur_monde_protege_hors_tranche",
+                    "surpopulation_et_mine_hors_tranche", "surpopulation_a_l_arrivee",
                     "industrie_et_main_d_oeuvre_miniere_hors_tranche", "budget_de_production_insuffisant"))
+# Refus propres à la garde (NBL-D70), pour le taux de refus par ordre.
+GUARD_CODES = frozenset((
+    "tir_destruction_complete_hors_tranche", "combat_flotte_vide_hors_tranche",
+    "repartition_protections_mixtes_hors_tranche", "blocage_industriel_variable_hors_tranche",
+    "emigration_et_blocage_hors_tranche", "budget_sous_blocage_hors_tranche", "capture_en_orbite_hors_tranche",
+    "interaction_en_trajet_hors_tranche", "arrivee_en_guerre_monde_non_observe_hors_tranche",
+    "main_d_oeuvre_miniere_hors_tranche", "up_au_dela_du_plafond", "niveau_ali_hors_tranche",
+    "quantite_chargement_mp_hors_tranche", "conflit_chargement_mp_hors_tranche",
+    "quantite_dechargement_mp_hors_tranche", "surpopulation_et_mine_hors_tranche"))
 
 
-def run_fuzz(base_seed, seeds, with_orders=2, without=2):
-    """Tours avec ordres déposés par `GameTurns.submit` (second dépôt sans les ordres refusés), puis sans ordre.
+def fuzz_game(rng, seed, with_orders, without, tally):
+    """Une partie : tour d'amorce sans ordre, `with_orders` tours avec ordres puis `without` sans ordre.
 
-    Chaque lot accepté est aussi résolu seul (les autres joueurs sans ordre), puis suivi de
-    `without` tours sans ordre : c'est l'invariant de NBL-D70, qui ne doit jamais lever, sauf
-    si le lot fait entrer une flotte en paix ou des émigrants dans un monde non observé.
+    Chaque tour passe par `GameTurns` : rapport publié, dépôt (second dépôt sans les ordres
+    refusés), `close`, `resolve`, `publish`. Chaque lot accepté est aussi résolu seul (les autres
+    joueurs sans ordre), suivi de deux tours sans ordre : c'est l'invariant de NBL-D70.
     """
-    rng = random.Random(base_seed)
-    stats, combined, alone, deposits = Counter(), Counter(), Counter(), Counter()
-    for seed in range(seeds):
-        state = fuzz_state(rng, seed)
-        while not idle(state, seed, with_orders + without):
-            stats["instantanes_ecartes"] += 1
-            state = fuzz_state(rng, seed)
-        for step in range(with_orders + without):
-            batch = []
-            if step < with_orders:
-                app = open_game(state)
-                for p in state.players:
-                    kept, codes = submit_with_retry(app, p.id, fuzz_orders(rng, state, p.id), state.turn)
-                    deposits.update(codes)
-                    batch.extend(kept)
-                    if not kept:
-                        continue
-                    stats["lots_acceptes"] += 1
-                    current, lot = state, kept
-                    for k in range(1 + without):
-                        result, refused = outcome(current, lot, seed)
-                        if refused:
-                            label = "monde_non_observe" if unobserved(p.id, state, kept) else "seul"
-                            alone[(label, "avec ordres" if k == 0 else "sans ordre", refused)] += 1
-                            break
-                        current, lot = following(current, result, f"v{current.turn + 1}"), ()
-            kind = "avec" if step < with_orders else "sans"
-            result, refused = outcome(state, tuple(batch), seed)
-            stats[f"tours_{kind}_ordres"] += 1
-            if refused:
-                combined[(kind, refused)] += 1
+    stats, alone, combined, stopped, deposits, actions = tally
+    start = fuzz_state(rng, seed)
+    if chain(start, (), seed, 0):
+        stats["amorces_ecartees"] += 1  # La base lève déjà sans aucun ordre au premier tour (M4).
+        return
+    now = [H - TICK]
+    app = GameTurns({"c-" + p.id: p.id for p in start.players}, tuple(view(p.id, start) for p in start.players),
+                    clock=lambda: now[0], mode=Mode.AUTOMATED)
+    state, deadline, roles = start, H, {p.id: p.role for p in start.players}
+    for step in range(1 + with_orders + without):
+        app.open(state, deadline)
+        now[0] = deadline - TICK
+        lots = {}
+        for p in state.players:
+            if not 1 <= step <= with_orders:
                 break
-            stats[f"tours_{kind}_ordres_resolus"] += 1
-            roles = {p.id: p.role for p in state.players}
-            stats["tirs_du_robotron_acceptes"] += sum(roles[o.player] == "robotron" and o.action in (FIRE, CFIRE, PFIRE)
-                                                       for o in batch)
-            stats["tirs_concentres"] += sum(e.kind == "tir_concentre" for e in result.events)
-            stats["parts_du_robotron"] += sum(1 for e in result.events if e.kind == TRACE
-                                              and any(c.kind == "tir_concentre" and c.subject == e.target
-                                                      for c in result.events))
-            stats["protections_detruites_par_robotron"] += sum(
-                e.amount for e in result.events if e.kind == TRACE and e.target in {w.id for w in state.worlds})
-            for p in state.players:
-                points = motives(result, p.id).get(MOTIVE, 0)
-                if roles[p.id] == "robotron":
-                    expected = 2 * sum(e.amount for e in result.events if e.kind == TRACE and e.player == p.id)
-                    if points != expected:
-                        stats["points_incoherents"] += 1
-                    stats["points_du_robotron"] += points
-                elif MOTIVE in motives(result, p.id):
-                    stats["motif_hors_robotron"] += 1
-            state = following(state, result, f"v{state.turn + 1}")
-    return stats, combined, alone, deposits
+            report, orders = app.report("c-" + p.id), fuzz_orders(rng, state, p.id)
+            first = app.submit("c-" + p.id, state.turn, orders)
+            codes = {}
+            for d in first.review.diagnostics:
+                if d.severity == "erreur":
+                    deposits[d.code] += 1
+                    for i in d.orders:
+                        codes.setdefault(i, set()).add(d.code)
+            for o in orders:
+                actions[o.action.name]["soumis"] += 1
+                actions[o.action.name]["refus_garde" if codes.get(o.id, set()) & GUARD_CODES
+                                        else "refus_autre" if o.id in codes else "acceptes"] += 1
+            kept = orders if first.receipt is not None else tuple(o for o in orders if o.id not in codes)
+            if kept is not orders and (not kept or app.submit("c-" + p.id, state.turn, kept).receipt is None):
+                kept = ()
+                app.submit("c-" + p.id, state.turn, ())
+            if kept:
+                lots[p.id] = (kept, report)
+        now[0] = deadline
+        batch = app.close(state.turn)
+        draws = seed * 1000 + step
+        if lots and not chain(state, (), draws, 2):
+            for ident, (orders, report) in lots.items():
+                stats["lots_acceptes"] += 1
+                stats["ordres_acceptes"] += len(orders)
+                bad = chain(state, orders, draws, 2)
+                if bad:
+                    hidden = unobserved_places(report, orders)
+                    label = "seul"
+                    if hidden and not chain(state, tuple(o for o in orders if o.id not in hidden), draws, 2):
+                        label = "monde_non_observe"
+                    alone[(label, bad[1])] += 1
+        elif lots:
+            stats["base_sans_ordre_leve"] += 1
+        kind = "avec" if lots else "sans"
+        stats[f"tours_{kind}_ordres"] += 1
+        try:
+            app.resolve(state.turn, seeded_draws(draws))
+        except (InvalidTurn, UnsupportedScenario) as error:
+            if lots:
+                combined[str(error)] += 1
+            else:
+                # Tour sans ordre : la base lève-t-elle aussi sans qu'aucun lot n'ait été joué ?
+                natural = chain(start, (), seed * 1000, step) is not None
+                stopped[(str(error), "base_seule_leve_aussi" if natural else "apres_lots")] += 1
+            return
+        app.publish(state.turn)
+        result = app._publication._resolved[state.turn].result
+        if resolve_turn(state, batch.engine_batch, seeded_draws(draws)) != result:
+            stats["rejeu_different"] += 1
+        stats[f"tours_{kind}_ordres_resolus"] += 1
+        stats["tirs_du_robotron_acceptes"] += sum(roles[o.player] == "robotron" and o.action in (FIRE, CFIRE, PFIRE)
+                                                   for o in batch.engine_batch.orders)
+        for p in state.players:
+            points = motives(result, p.id).get(MOTIVE, 0)
+            published = repr(asdict(app.report("c-" + p.id)))
+            if TRACE in published or (MOTIVE in published and roles[p.id] != "robotron"):
+                stats["fuite"] += 1
+            if roles[p.id] == "robotron":
+                expected = 2 * sum(e.amount for e in result.events if e.kind == TRACE and e.player == p.id)
+                stats["points_incoherents"] += points != expected
+                stats["points_du_robotron"] += points
+        state = following(state, result, f"v{state.turn + 1}")
+        deadline += timedelta(days=7)
+
+
+def run_fuzz(base_seed, games, with_orders=3, without=2):
+    rng = random.Random(base_seed)
+    tally = (Counter(), Counter(), Counter(), Counter(), Counter(), defaultdict(Counter))
+    for seed in range(games):
+        fuzz_game(rng, base_seed * 100000 + seed, with_orders, without, tally)
+    return tally
 
 
 class UnbiasedFuzzTests(unittest.TestCase):
-    """NBL-D70, mesuré sans biais : graines 1 à 3, 200 galaxies chacune, 2 tours avec ordres puis 2 sans."""
+    """NBL-D70 sur les vrais rapports publiés : graines 1 à 3, 120 parties de 3 tours avec ordres puis 2 sans."""
 
     def test_no_accepted_lot_raises_on_its_own(self):
+        accepted = Counter()
         totals = Counter()
         for base_seed in (1, 2, 3):
-            stats, combined, alone, deposits = run_fuzz(base_seed, 200)
+            stats, alone, combined, stopped, deposits, actions = run_fuzz(base_seed, 120)
             with self.subTest(graine=base_seed):
-                # Invariant : un lot accepté, résolu seul puis suivi de tours sans ordre, ne lève jamais,
-                # sauf entrée en paix ou émigration dans un monde non observé (information cachée).
-                self.assertEqual({k: v for k, v in alone.items() if k[0] != "monde_non_observe"}, {})
-                self.assertTrue(all(k[2] in HIDDEN for k in alone), alone)
+                # Invariant : un lot accepté, résolu seul puis suivi de deux tours sans ordre, ne lève
+                # jamais, sauf par un monde qu'il n'observe pas (le même lot sans ces ordres passe).
+                self.assertEqual({k: n for k, n in alone.items() if k[0] != "monde_non_observe"}, {})
+                self.assertTrue(all(code in HIDDEN for _, code in alone), alone)
                 # Lots combinés : seules restent les limites de la base sur les ordres des autres joueurs.
-                self.assertTrue(all(code in HIDDEN for _, code in combined), combined)
-                self.assertFalse(any(kind == "sans" for kind, _ in combined), combined)
-                self.assertEqual(stats["points_incoherents"] + stats["motif_hors_robotron"], 0, stats)
+                self.assertTrue(all(code in HIDDEN for code in combined), combined)
+                # Un tour sans ordre ne lève que si la base lève aussi sans aucun lot (M4 de la revue).
+                self.assertEqual({k: n for k, n in stopped.items() if k[1] != "base_seule_leve_aussi"}, {})
+                self.assertEqual(stats["points_incoherents"] + stats["fuite"] + stats["rejeu_different"], 0, stats)
                 self.assertGreater(stats["tours_avec_ordres_resolus"], 0.9 * stats["tours_avec_ordres"], stats)
+                self.assertGreater(stats["tours_sans_ordres_resolus"], 0, stats)
             totals.update(stats)
-            totals.update({f"refus_combine:{code}": n for (_, code), n in combined.items()})
-            totals.update({f"refus_seul_non_observe:{code}": n for (_, _, code), n in alone.items()})
             totals.update({f"depot:{code}": n for code, n in deposits.items()})
-        for key in ("tirs_du_robotron_acceptes", "points_du_robotron", "parts_du_robotron",
-                    "protections_detruites_par_robotron", "depot:tir_destruction_complete_hors_tranche",
-                    "depot:blocage_industriel_variable_hors_tranche"):
+            accepted.update({name: c["acceptes"] for name, c in actions.items()})
+        # Toutes les familles d'ordres du profil sont tirées et certaines passent le dépôt.
+        families = {a.name for a in Action if action_supported(PROFILE, a)}
+        self.assertEqual({name for name in families if not accepted[name]}, set(), accepted)
+        for key in ("tirs_du_robotron_acceptes", "points_du_robotron", "lots_acceptes",
+                    "depot:tir_destruction_complete_hors_tranche", "depot:blocage_industriel_variable_hors_tranche"):
             self.assertGreater(totals[key], 0, (key, totals))
 
 
