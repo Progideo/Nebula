@@ -68,6 +68,8 @@ class Action(str, Enum):
     EMIGRATE = "emigrer_non_convertis"
     EMIGRATE_CONVERTS = "emigrer_convertis"
     EMIGRATE_POPULATIONS = "emigrer_populations"
+    # Lot R6 (`robotron-emigration/1`) : R02 § IV.2 p. 15, § VII.4 p. 44 et § VIII.1 p. 46.
+    EMIGRATE_ROBOTS = "emigrer_robots"
     UNLOAD_MP = "decharger_mp"
     UNLOAD_PC = "decharger_pc"
     UNLOAD_TREASURE = "decharger_tresor"
@@ -149,6 +151,8 @@ CATALOGUE = MappingProxyType({
     # Lot M4 (`missionnaire-emigration/1`) : R02 § IV.2 pp. 14–15.
     Action.EMIGRATE_CONVERTS: Rule("5", "M_m E x C M_n", supported=False),
     Action.EMIGRATE_POPULATIONS: Rule("5", "M_m E x P M_n", supported=False),
+    # Lot R6 (`robotron-emigration/1`) : émigration de robots, traitée comme une attaque de robots.
+    Action.EMIGRATE_ROBOTS: Rule("5", "M_m E x R M_n", supported=False),
     Action.UNLOAD_MP: Rule("8", "F_f D (x) MP", supported=False),
     # Lot M5 (`missionnaire-deconversion/1`) : R02 § V.3 p. 24, § VI.4.3 p. 31, § VIII.1 p. 46.
     Action.UNLOAD_PC: Rule("9", "F_f D (x) PC", supported=False),
@@ -330,6 +334,7 @@ ROBOTRON_COMBAT_PROFILE = Profile(slice="robotron-combat/1")
 ROBOTRON_ROBOTS_PROFILE = Profile(slice="robotron-robots/1")
 ROBOTRON_CONSTRUCTION_PROFILE = Profile(slice="robotron-construction/1")
 ROBOTRON_ATTACK_PROFILE = Profile(slice="robotron-attaque/1")
+ROBOTRON_EMIGRATION_PROFILE = Profile(slice="robotron-emigration/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -810,9 +815,23 @@ def robotron_attack_supported(profile: Profile) -> bool:
     grand nombre l'emporte (NBL-D83) ; 2 points par population humaine tuée (NBL-D84) ; VC perdus d'abord
     sous le feu, agression pour le tir conditionnel (NBL-D85). L'ensemble des mondes robotisés varie
     désormais (NBL-D87). Émigration et chargement de robots, bombe et tirs sur les populations restent
-    hors tranche (R6 à R9).
+    hors tranche (R6 à R9). Le lot R6 reprend tout ce profil.
     """
-    return profile == ROBOTRON_ATTACK_PROFILE
+    return profile == ROBOTRON_ATTACK_PROFILE or robotron_emigration_supported(profile)
+
+
+def robotron_emigration_supported(profile: Profile) -> bool:
+    """Lot R6 du Robotron : émigration de robots « M_m E x R M_n » (R02 § IV.2 p. 15, § VII.4 p. 44, § VIII.1).
+
+    Le profil reprend R5 et raccorde l'émigration de robots au poids 5, « traitée comme une attaque de
+    robots » : le propriétaire d'un monde robotisé, quelle que soit sa classe, y émigre des robots à 1 UP
+    par robot (NBL-D90), sans vider son monde (NBL-D91) ; sur son propre monde robotisé, ils s'ajoutent ;
+    sur un monde neutre, ils le prennent avec ses protections s'il en reste après l'échange de NBL-D82
+    (NBL-D92) ; un monde humain, propre ou d'autrui, un monde robotisé d'autrui et les mines restent hors
+    tranche (NBL-D93) ; les robots émigrés ne travaillent pas au tour de leur arrivée (NBL-D94).
+    Chargement de robots, bombe et tirs sur les populations restent hors tranche (R7 à R9).
+    """
+    return profile == ROBOTRON_EMIGRATION_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -873,6 +892,8 @@ def action_supported(profile: Profile, action: Action) -> bool:
         return robotron_construction_supported(profile)
     if action is Action.ROBOT_ATTACK:
         return robotron_attack_supported(profile)
+    if action is Action.EMIGRATE_ROBOTS:
+        return robotron_emigration_supported(profile)
     if action is Action.DECLARE_JIHAD:
         return missionary_jihad_supported(profile)
     if action is Action.UNLOAD_PC:
@@ -1297,7 +1318,7 @@ def order_shape(order: Order) -> bool:
     if (order.action in ALL_RESEARCH_ACTIONS or order.action in INDUSTRY_ACTIONS
             or order.action is Action.RAISE_POPULATION_CAP):
         return order.target is None and _natural(order.amount) and order.amount > 0
-    if order.action in BUILD_ACTIONS or order.action in EMIGRATIONS:
+    if order.action in BUILD_ACTIONS or order.action in EMIGRATIONS or order.action is Action.EMIGRATE_ROBOTS:
         if not _natural(order.amount) or not order.amount:
             return False
         if order.action in WORLD_BUILD_TYPES:
@@ -1730,12 +1751,15 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
         raise InvalidTurn("cadeaux_monde_multiples", conflicts)
     production = Counter()
     emigration = Counter()
-    emigration_targets = {(o.player, o.target) for o in orders if o.action in EMIGRATIONS}
+    emigration_targets = {(o.player, o.target) for o in orders
+                          if o.action in EMIGRATIONS or o.action is Action.EMIGRATE_ROBOTS}
     probes = Counter()
     world_probes = Counter()
     graph = {w.id: w.links for w in worlds.values()} if route_supported(state.profile) else {}
     robotized = frozenset(state.robots) if robotron_construction_supported(state.profile) else frozenset()
     attackers = defaultdict(set)  # Lot R5 : joueurs qui lancent des robots sur chaque monde.
+    # Lot R6 : joueurs qui émigrent des robots, ou des populations, vers chaque monde au poids 5.
+    robot_senders, human_senders = defaultdict(set), defaultdict(set)
     for o in orders:
         if (o.action in POSTURES or o.action in DIRECTIONAL_DECLARATIONS
                 or o.action in (Action.SUPPRESS_AMBUSH, Action.DECLARE_JIHAD)):  # Déclarations du poids 1.
@@ -1816,10 +1840,38 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                     fleet = fleets.get(o.target)
                     if fleet is None or fleet.owner != o.player or fleet.world != world.id:
                         raise InvalidTurn("construction_source_ou_flotte_invalide")
+        elif o.action is Action.EMIGRATE_ROBOTS:
+            # Lot R6 (R02 § IV.2 p. 15, § VII.4 p. 44, § VIII.1 p. 46) : « M_m E x R M_n », 1 UP par robot
+            # (NBL-D90) ; la population d'un monde robotisé n'est faite que de robots (§ III.1.5 p. 8).
+            source = worlds.get(o.subject)
+            if source is None or source.owner != o.player or o.target not in source.links:
+                raise InvalidTurn("emigration_source_ou_liaison_invalide")
+            if source.id not in robotized:
+                raise InvalidTurn("emigration_robots_monde_humain")
+            target = worlds[o.target]
+            if target.kind == "trou_noir":
+                raise UnsupportedScenario("emigration_trou_noir_hors_tranche")
+            if blockades is not None and (o.subject in blockades.budgets or o.target in blockades.budgets):
+                raise UnsupportedScenario("emigration_et_blocage_hors_tranche")
+            if (source.mining_capacity or isinstance(source, MiningWorld)
+                    or target.mining_capacity or isinstance(target, MiningWorld)):
+                # NBL-D93 : réserve de NBL-D76, compteurs D08 et D09 ; comme l'attaque (NBL-D83).
+                raise UnsupportedScenario("emigration_robots_mine_hors_tranche")
+            if target.owner == o.player and target.id not in robotized:
+                # NBL-D93 : conflit entre ses robots et ses propres humains au poids 5.
+                raise UnsupportedScenario("emigration_robots_monde_humain_hors_tranche")
+            if target.owner not in (None, o.player):
+                # NBL-D93 : monde humain ou robotisé d'un autre joueur, pris au poids 5 avant ses ordres.
+                raise UnsupportedScenario("emigration_robots_monde_d_autrui_hors_tranche")
+            robot_senders[target.id].add(o.player)
+            production[o.subject] += o.amount
+            emigration[o.subject] += o.amount
         elif o.action in EMIGRATIONS:
             source = worlds.get(o.subject)
             if source is None or source.owner != o.player or o.target not in source.links:
                 raise InvalidTurn("emigration_source_ou_liaison_invalide")
+            if worlds[o.target].kind != "trou_noir":
+                human_senders[o.target].add(o.player)
             if worlds[o.target].kind == "trou_noir" and not black_hole_emigration_supported(state.profile):
                 raise UnsupportedScenario("emigration_trou_noir_hors_tranche")
             if blockades is not None and (o.subject in blockades.budgets or o.target in blockades.budgets):
@@ -1927,6 +1979,13 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     for (ident, ship), required in world_probes.items():
         if required > getattr(worlds[ident], ship):
             raise InvalidTurn(f"{ship}_de_sondage_insuffisants")
+    for ident, senders in sorted(robot_senders.items()):
+        # NBL-D93 : au poids 5, des robots ne rencontrent ni des populations émigrées au même tour ni les robots
+        # d'un autre joueur.
+        if len(senders | human_senders[ident]) > 1:
+            raise UnsupportedScenario("emigrations_robots_concurrentes_hors_tranche")
+        if human_senders[ident]:
+            raise UnsupportedScenario("emigration_robots_et_populations_hors_tranche")
     robot_balance(orders, worlds)
     for subject, required in production.items():
         w = worlds[subject]
@@ -1950,9 +2009,18 @@ def robot_balance(orders, worlds) -> dict[str, tuple[int, int, int]]:
     du poids 3 puisent dans les robots de l'ouverture, celles du poids 6 dans ceux du poids 5
     (construits compris) ; le monde garde au moins un robot à chaque poids (NBL-D80). Rend
     `{monde: (poids 3, construits, poids 6)}`.
+
+    Lot R6 (NBL-D91) : les robots émigrés « E x R » partent au poids 5 des robots restés après le poids 3,
+    avant toute arrivée ; le monde de départ en garde au moins un. Les robots émigrés vers un monde propre
+    y sont disponibles au poids 6, comme les robots construits.
     """
-    balance = {}
+    balance, departed, arrived = {}, Counter(), Counter()
     for o in orders:
+        if o.action is Action.EMIGRATE_ROBOTS:
+            departed[o.subject] += o.amount
+            arrived[o.target] += o.amount
+            balance.setdefault(o.subject, (0, 0, 0))
+            continue
         if o.action not in ROBOT_ACTIONS:
             continue
         early, built, late = balance.get(o.subject, (0, 0, 0))
@@ -1965,9 +2033,13 @@ def robot_balance(orders, worlds) -> dict[str, tuple[int, int, int]]:
         balance[o.subject] = (early, built, late)
     for ident, (early, built, late) in sorted(balance.items()):
         population = worlds[ident].population
-        if early > population or late > population - early + built:
+        gone = early + departed[ident]
+        if gone > population or late > population - gone + built + arrived[ident]:
             raise InvalidTurn("robots_insuffisants")
-        if early == population or late == population - early + built:
+        if departed[ident] and gone == population:
+            # NBL-D91 : comme NBL-D80, un monde robotisé n'est jamais vidé par ses propres ordres.
+            raise UnsupportedScenario("monde_vide_apres_emigration_de_robots_hors_tranche")
+        if early == population or late == population - gone + built + arrived[ident]:
             # § VII.4 p. 44 : un monde sans population est neutre ; la base ne vide pas un monde possédé.
             raise UnsupportedScenario("monde_vide_apres_transformation_hors_tranche")
     return balance
@@ -2541,6 +2613,46 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
     return frozenset(robotized), kills
 
 
+def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events, kills):
+    """Lot R6 : robots émigrés au poids 5, « traités comme une attaque de robots » (R02 § IV.2 p. 15, § VII.4 p. 44).
+
+    `_check_orders` n'admet que deux arrivées : un monde robotisé du même propriétaire, où les robots
+    s'ajoutent sans plafond ni conflit (NBL-D92, NBL-D76), et un monde neutre, où chaque robot tue 4
+    populations et 4 populations tuent un robot, à l'arrondi inférieur (NBL-D82) : s'il reste des robots, le
+    propriétaire du monde de départ prend le monde avec ses protections, même sous des vaisseaux en guerre ;
+    sinon le monde reste neutre, avec les populations qui restent ou vide. Rend l'ensemble robotisé ; ajoute à
+    `kills` 2 points par population tuée, comptés au seul Robotron (NBL-D84).
+    """
+    robotized = set(robotized)
+    for ident, robots in sorted(robots_in.items()):
+        w, player = worlds[ident], robot_sender[ident]
+        if ident in robotized and w.owner == player:
+            worlds[ident] = replace(w, population=w.population + robots)
+            events.append(Event("5", "renfort_robots", ident, player, amount=robots))
+            continue
+        if w.owner is not None or ident in robotized:  # Contrôlé par `_check_orders` (NBL-D93).
+            raise UnsupportedScenario("emigration_robots_monde_d_autrui_hors_tranche")
+        killed, lost = min(w.population, 4 * robots), min(robots, w.population // 4)
+        if killed:
+            kills[player] += 2 * killed
+            events.append(Event("5", "populations_tuees", ident, player, None, killed))
+        if lost:
+            events.append(Event("5", "robots_detruits", ident, player, None, lost))
+        if robots > lost:
+            # § VII.4 p. 44 : « Le monde ne peut être capturé que si les robots émigrés détruisent toute la
+            # population et qu'au moins un robot survit. Et cela même si d'autres joueurs ont des vaisseaux en
+            # guerre sur ce monde. »
+            worlds[ident] = replace(w, owner=player, population=robots - lost)
+            robotized.add(ident)
+            captured.add(ident)
+            events.append(Event("5", "capture_robots", ident, player))
+        else:
+            worlds[ident] = replace(w, population=w.population - killed)
+            if killed == w.population:
+                events.append(Event("5", "monde_vide_apres_emigration_de_robots", ident, player))
+    return frozenset(robotized)
+
+
 def _resolve_directional_declarations(state, batch, orders, players, events, outcomes):
     from .declarations import (
         DeclarationAction, DeclarationBatch, DeclarationOrder, DeclarationState, Permission, resolve_declarations_v1,
@@ -2974,6 +3086,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             # NBL-D76 : « E x N » ne part pas d'un monde robotisé (« E x R » est le lot R6) ; des humains
             # arrivés sur un monde robotisé s'entre-tueraient avec les robots (§ VI.5.1, lots R5 et R6).
             if o.subject in robotized:
+                if robotron_emigration_supported(state.profile):
+                    # Lot R6 (NBL-D90) : la population d'un monde robotisé n'est faite que de robots, qui
+                    # émigrent par « E x R » ; « E x N » n'y trouve aucune population non convertie.
+                    raise InvalidTurn("emigration_non_convertis_monde_robotise")
                 raise UnsupportedScenario("emigration_de_robots_hors_tranche")
             if o.target in robotized:
                 raise UnsupportedScenario("emigration_vers_monde_robotise_hors_tranche")
@@ -3085,7 +3201,15 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     splits = _emigration_splits(orders, worlds, converts) if emigration_enabled else {}
     arriving = defaultdict(Counter)
     departed = Counter()
+    robots_in, robot_sender = Counter(), {}  # Lot R6 : robots émigrés vers chaque monde, et leur propriétaire.
     for o in orders:
+        if o.action is Action.EMIGRATE_ROBOTS:
+            # R02 § VIII.1 p. 46 : « Les robots appartiennent au propriétaire du monde d'où il vient ».
+            robots_in[o.target] += o.amount
+            robot_sender[o.target] = o.player
+            events.append(Event("5", "emigration_robots", o.subject, o.player, o.target, o.amount))
+            outcome(o)
+            continue
         if o.action not in EMIGRATIONS:
             continue
         nonconverted, converted = splits.get(o.id, (o.amount, 0))
@@ -3142,6 +3266,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         changed = replace(w, owner=owner, population=population)
         worlds[target] = (_start_mine_possession(changed)
                           if mine_conventions and w.mining_capacity and owner != w.owner else changed)
+    emigration_kills = Counter()
+    if robots_in:
+        robotized = _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events,
+                                               emigration_kills)
+        robots = robotized
     for ident, count in sorted(built_robots.items()):
         # R02 § VIII.1 p. 46 : « Les robots qui ont été construits en 3. sont également comptés comme
         # étant émigrés » ; sur un monde robotisé du constructeur, ils s'ajoutent à ses robots, sans
@@ -3448,12 +3577,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 advance_treasure_orbit(o, f, o.target)
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
-    robotron_kills = Counter()
+    robotron_kills = Counter(emigration_kills)
     if attacks:
         # Lot R5 : « Résolution des conflits issus des attaques de robots », après les déplacements
         # (R02 § VIII.1 p. 47). L'ensemble des mondes robotisés change (NBL-D87).
-        robotized, robotron_kills = _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized,
-                                                           captured, events, outcome)
+        robotized, attack_kills = _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized,
+                                                         captured, events, outcome)
+        robotron_kills.update(attack_kills)
         robots = robotized
     jihad_gains, ordinary_destructions = Counter(), tuple(destructions)
     if jihad_enabled:

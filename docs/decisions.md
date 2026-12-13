@@ -2499,6 +2499,187 @@ puis industries actives) ; NBL-D08, NBL-D13, NBL-D55, NBL-D79. Politique de
 version de NBL-D55 (correction sur place des refus du moteur), validée par le
 propriétaire du projet le 13 décembre 2026.
 
+## NBL-D90 — Qui émigre des robots, et à quel coût (acceptée le 13 décembre 2026)
+
+Dans `robotron-emigration/1`, « M_m E x R M_n » (`emigrer_robots`, poids 5) est admis pour le
+propriétaire d'un monde robotisé, quelle que soit sa classe (un Empereur qui possède un monde robotisé,
+NBL-D74, y compris), vers un monde voisin (`emigration_source_ou_liaison_invalide` sinon) :
+
+- la source doit être robotisée (`emigration_robots_monde_humain` sinon : un monde humain n'a pas de
+  robots, § III.1.5 p. 8) ;
+- 1 UP par robot émigré, pris sur le budget commun du poids 3 fixé à l'ouverture, min(industries,
+  robots, MP) (NBL-D79), avec les constructions du monde (`budget_connu_insuffisant` au dépôt) ;
+- les robots appartiennent au propriétaire du monde de départ ;
+- « E x N » depuis un monde robotisé, qui n'a pas de population non convertie, devient un ordre
+  invalide (`emigration_non_convertis_monde_robotise`, au dépôt et à la résolution) ; le refus
+  `emigration_de_robots_hors_tranche` de NBL-D76 est levé dans ce profil et reste inchangé ailleurs.
+
+Pierre (Empereur) possède E1, robotisé (6 robots, 3 industries, 4 MP) : « E1 E 2 R N2 » est accepté,
+coûte 2 UP et prend N2, neutre et vide, à Pierre avec 2 robots. Lecture alternative (ordre réservé au
+Robotron, comme l'attaque, NBL-D85, et la construction, NBL-D77) : refusé, et les robots d'E1 ne
+servent qu'à faire fonctionner ses industries. « E1 E 2 N N2 » est invalide ; lecture alternative
+(« E x N » lu comme « E x P », le programme choisissant le type de population) : 2 robots émigrés.
+
+R02 § IV.2 p. 14 : « Cette opération coûte 1 UP par population émigrée », « Il est possible d'émigrer
+tous les types de populations, aussi bien des populations normales que des convertis ou des robots » ;
+p. 15 : « M_m E x R M_n le Monde m Emigre x Robots sur le Monde n » ; § VIII.1 p. 46 : « Les robots
+appartiennent au propriétaire du monde d'où il vient, pas forcément au robotron qui les a créés ». Le
+texte réserve au Robotron la construction de robots et leur transformation en VC, jamais leur
+émigration. Lectures alternatives écartées : émigration réservée au Robotron ; coût nul (les robots ne
+sont pas des populations, § IV.4). Recommandation retenue selon la consigne du propriétaire du projet
+du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r6--profil-robotron-emigration1).
+
+## NBL-D91 — Le monde de départ n'est jamais vidé (acceptée le 13 décembre 2026)
+
+Dans `robotron-emigration/1`, les robots émigrés partent au poids 5 des robots restés après les
+transformations du poids 3, avant toute arrivée ; comme pour les transformations (NBL-D80), le monde de
+départ doit en garder au moins un :
+
+- au-delà des robots restés, `robots_insuffisants` ; exactement tous, `monde_vide_apres_emigration_de_robots_hors_tranche`
+  (au dépôt et à la résolution) ;
+- les robots construits au poids 3 rejoignent le monde au poids 5 après les départs (« comptés comme
+  étant émigrés ») : ils ne peuvent ni partir ni compter pour la réserve d'un robot ;
+- les robots arrivés sur un monde robotisé propre (NBL-D92) et les robots construits s'ajoutent avant
+  le poids 6 : la transformation en industries (`T x R I`) peut y puiser, le monde gardant toujours au
+  moins un robot.
+
+R2 (4 robots, 4 industries, 4 MP) : « R2 E 3 R N2 » laisse 1 robot ; « R2 E 4 R N2 » est refusé ;
+« R2 T 2 R VP », « R2 C 1 R » et « R2 E 2 R N2 » aussi : les 2 robots restés après le poids 3 partent
+tous, et le robot construit n'arrive qu'ensuite. Lecture alternative (robots construits comptés avant
+les départs) : ce dernier lot laisserait 1 robot. Autre lecture alternative (monde vidé admis, il
+devient neutre et sans robot, comme après une égalité de NBL-D83) : R2 serait perdu par le propre ordre
+de son propriétaire.
+
+R02 § VIII.1 p. 46 : constructions au poids 3, émigration au poids 5, « Les robots qui ont été
+construits en 3. sont également comptés comme étant émigrés » ; § VII.4 p. 44 : « Un monde sans
+population est toujours neutre ». Lecture retenue : la plus prudente, qui ne fait jamais perdre un
+monde par ses propres ordres (NBL-D80). Recommandation retenue selon la consigne du propriétaire du
+projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r6--profil-robotron-emigration1).
+
+## NBL-D92 — Arrivée sur un monde robotisé propre ou sur un monde neutre (acceptée le 13 décembre 2026)
+
+Dans `robotron-emigration/1`, l'émigration de robots est « traitée comme une attaque de robots sur le
+monde où ils arrivent », résolue au poids 5, après les émigrations de populations et avant l'arrivée
+des robots construits :
+
+- **Monde robotisé du même propriétaire** : renfort ; les robots s'ajoutent, sans plafond ni
+  surpopulation (NBL-D76), et le monde ne change pas de camp (`renfort_robots`).
+- **Monde neutre, peuplé** : échange de NBL-D82 avec ses populations au poids 5 (la croissance du
+  tour vient après) : min(P, 4R) populations tuées, min(R, ⌊P/4⌋) robots détruits. S'il reste des robots, le
+  propriétaire du monde de départ prend le monde avec ses protections, « même si d'autres joueurs ont
+  des vaisseaux en guerre » (`capture_robots`, dans les captures du rapport) ; il est robotisé et n'est
+  plus pris par la capture ordinaire (NBL-D76). Sinon il reste neutre, avec les populations qui
+  restent, ou vide (`monde_vide_apres_emigration_de_robots`).
+- **Monde neutre vide** : pris avec tous les robots, comme une attaque (NBL-D83).
+- **Plafond et surpopulation** : aucun pour les robots (NBL-D76), ni au départ ni à l'arrivée ; un
+  monde pris garde son plafond pour la suite.
+
+Léo émigre 3 robots de R0 sur N4, neutre : avec 9 ou 10 humains, il tue tout, perd 2 robots et prend
+N4 avec 1 robot et ses 2 VP ; avec 12 humains, N4 reste neutre et vide ; avec 13, il garde 1 humain.
+Sous une flotte en guerre de Pierre, la résolution prend N4 de la même façon, mais la garde du dépôt
+refuse l'ordre dès qu'une flotte étrangère est publiée sur l'orbite (NBL-D95). Lecture alternative (émigration ordinaire, § IV.2 : les
+émigrants s'ajoutent aux populations) : N4 serait pris avec 12 ou 13 habitants mêlant robots et
+humains, ce que § III.1.5 interdit. Autre lecture alternative (capture ordinaire, § VII.4, qui exige
+qu'aucun autre joueur n'ait de vaisseau en guerre) : N4 resterait neutre sous la flotte de Pierre. « R0
+E 4 R R2 » porte R2 de 3 à 7 robots, même au-delà de son plafond de 5 ; lecture alternative (marge de
+dix habitants des émigrations humaines) : sans effet ici, refus au-delà du plafond plus 10.
+
+R02 § IV.2 p. 14 ; § VII.4 p. 44 : « L'émigration de robots est traitée comme une attaque de robots.
+Le monde ne peut être capturé que si les robots émigrés détruisent toute la population et qu'au moins
+un robot survit. Et cela même si d'autres joueurs ont des vaisseaux en guerre sur ce monde » ;
+§ VI.5.1 p. 32 (renfort) ; § III.1.5 p. 7 (les robots dépassent le plafond). Recommandation retenue
+selon la consigne du propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r6--profil-robotron-emigration1).
+
+## NBL-D93 — Arrivées hors tranche (acceptée le 13 décembre 2026)
+
+Dans `robotron-emigration/1`, sont refusés au dépôt et levés à la résolution
+(`UnsupportedScenario`) :
+
+- **monde humain du même joueur** (`emigration_robots_monde_humain_hors_tranche`) : la robotisation
+  de son propre monde se fait par l'attaque (NBL-D83) ; au poids 5, elle croiserait les émigrations
+  humaines, le budget et la surpopulation du monde ;
+- **monde d'un autre joueur, humain ou robotisé** (`emigration_robots_monde_d_autrui_hors_tranche`) :
+  une prise au poids 5, avant les ordres du propriétaire (constructions d'industries, chargements,
+  tirs conditionnels), et le duel de T07 contre ses robots relèvent d'un lot ultérieur ;
+- **mines**, au départ ou à l'arrivée (`emigration_robots_mine_hors_tranche`) : réserve de NBL-D76 et
+  compteurs D08 et D09, comme l'attaque (NBL-D83) ;
+- **trou noir** (`emigration_trou_noir_hors_tranche`) ;
+- **monde d'arrivée non observé au tour** (`emigration_robots_monde_non_observe_hors_tranche`, dépôt
+  seulement) : il peut appartenir à un autre joueur, être une mine ou être robotisé ;
+- **robots et populations vers un même monde** (`emigration_robots_et_populations_hors_tranche`), et
+  **plusieurs joueurs** qui y émigrent des robots ou des populations au même tour
+  (`emigrations_robots_concurrentes_hors_tranche`, à la résolution : ordres d'autrui, information
+  cachée de NBL-D70) : § IV.2 désigne le nouveau propriétaire au plus grand nombre d'émigrants, sans
+  dire comment robots et humains s'y comptent.
+
+Léo, sur R0, voit E0 à Pierre (12 humains) : « R0 E 4 R E0 » est refusé ; lecture alternative (attaque
+au poids 5) : 4 robots tuent 12 humains, perdent 3 robots et prennent E0 avec 1 robot avant que Pierre
+n'y construise. Sur S0, robotisé d'Inès (5 robots) : refusé ; lecture alternative (duel de T07) :
+« R0 E 6 R S0 » prendrait S0 avec 1 robot. Sur RH, son monde humain (8 humains) : refusé ; lecture
+alternative : « R0 E 2 R RH » le robotise.
+
+R02 § IV.2 p. 14 ; § VI.5.1 p. 32 ; § VII.4 p. 44. Les lectures alternatives (fidèles au texte) sont
+renvoyées à un lot ultérieur pour garder ce lot petit. Recommandation retenue selon la consigne du
+propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r6--profil-robotron-emigration1).
+
+## NBL-D94 — Visibilité, travail et points des robots émigrés (acceptée le 13 décembre 2026)
+
+Dans `robotron-emigration/1` :
+
+- **Visibilité** : comme des populations émigrées, les robots renseignent leur propriétaire sur le
+  monde d'arrivée au tour suivant, qu'il soit pris ou non ; la prise se voit comme une capture
+  ordinaire (NBL-D75) ; les évènements d'émigration, de populations tuées et de robots détruits ne
+  sont pas publiés en tant que tels (NBL-D87).
+- **Travail** : les robots émigrés ne travaillent pas au tour de leur arrivée, comme les robots
+  construits (NBL-D79, D13) : le budget du poids 3 est fixé à l'ouverture et les mines sont hors
+  tranche (NBL-D93), si bien que la règle n'a aujourd'hui aucun effet. Un monde pris au poids 5 ne
+  produit rien au tour : ses ordres, déposés avant la prise, sont refusés au dépôt (monde non possédé).
+- **Points** : 2 points par population humaine tuée, au seul Robotron, sous le motif privé
+  `populations_detruites` (NBL-D84), cumulé avec ses attaques ; un autre propriétaire ne gagne rien
+  pour les humains que tuent ses robots ; les 20 points par monde robotisé (NBL-D74) comptent le monde
+  pris dès la mise au point du tour.
+
+Léo tue 9 humains de N4 par émigration et 12 par attaque au même tour : +42 points, puis +20 par tour
+tant qu'il garde N4. Pierre émigre 2 robots d'E1 sur N5 (8 humains) : N5 est vidé et reste neutre, sans point
+pour lui ; lecture alternative (2 points pour tout propriétaire de robots) : +16, contraire à § VI.5, qui donne ces points
+à la seule classe Robotron. Lecture alternative du travail (les robots arrivés travaillent dès
+l'arrivée, comme les humains de D13) : sans effet dans ce profil.
+
+R02 § IV.2 p. 14 : les émigrés « vont rapporter ce qui s'y passe le tour suivant au joueur qui les a
+envoyées » ; § VI.5 p. 31 ; § VIII.1 p. 46. Recommandation retenue selon la consigne du propriétaire
+du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r6--profil-robotron-emigration1).
+
+## NBL-D95 — Garde du dépôt étendue à l'émigration de robots (acceptée le 13 décembre 2026)
+
+Dans `robotron-emigration/1`, l'invariant de NBL-D70, NBL-D81 et NBL-D88 vaut pour l'émigration de
+robots : un lot accepté ne fait jamais lever seul la résolution, à son tour ni aux tours suivants sans
+ordre, hors information cachée (ordres des autres joueurs, monde non observé) et levées de la base sans
+ordre. L'aperçu refuse ce qui est hors tranche d'après le rapport publié (NBL-D93) ; la garde ajoute :
+
+- **Budget et MP** : les robots émigrés sont une dépense du poids 3, comptée avec les constructions
+  (blocage, MP chargées, surpopulation) ;
+- **Population changée** : départs et renforts changent la population de la source et d'un monde
+  robotisé propre ; ils sont pris en compte pour le blocage IV.7 (`emigration_et_blocage_hors_tranche`
+  sur un monde exposé, au départ comme à l'arrivée) et pour la capture ordinaire des tours suivants ;
+- **Monde neutre d'arrivée** : selon sa population au poids 5, qu'il ne connaît pas exactement (pertes
+  d'ouverture, croissance), le joueur prend le monde ou non ; une flotte étrangère publiée sur l'orbite
+  (blocage IV.7 d'un monde qui change de camp, enveloppe D15), ou une flotte propre vidée au pire par le
+  lot, rendraient une des issues non qualifiée : refus (`capture_en_orbite_hors_tranche`).
+
+N4 neutre (9 humains) porte FE, flotte de Pierre : « R0 E 3 R N4 » est refusé ; sans FE, il est
+accepté et ses trois issues (prise, humains restants, monde vidé) se résolvent. Lecture alternative :
+garde inchangée ; le tour entier lèverait à la résolution, ou la prise sous une flotte étrangère serait
+tranchée sans règle.
+
+R02 ne connaît pas ces limites (NBL-D70). Mesures : voir [le Robotron](robotron.md#r6--profil-robotron-emigration1).
+Recommandation retenue selon la consigne du propriétaire du projet du 13 décembre 2026 (invariant
+exigé pour ce profil).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

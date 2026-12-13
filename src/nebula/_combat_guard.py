@@ -36,7 +36,10 @@ industries construites, population changée pour le blocage, la capture et la
 main-d'œuvre minière. Depuis R5, elle couvre l'attaque de robots de
 `robotron-attaque/1` (NBL-D88) : VC du poids 14 au plus bas, flotte vidée,
 cargaison, blocage d'un monde industriel exposé et enveloppes en orbite du monde
-attaqué, pour toute population du monde au poids 14.
+attaqué, pour toute population du monde au poids 14. Depuis R6, elle couvre
+l'émigration de robots de `robotron-emigration/1` (NBL-D95) : dépense du budget et
+des MP, population changée au départ et au renfort (blocage, capture), et, vers
+un monde neutre, aucune flotte étrangère publiée ni enveloppe propre en orbite.
 """
 
 from dataclasses import replace
@@ -199,6 +202,14 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         elif o.action is Action.ROUTE and o.subject in own and o.path:
             destination[o.subject], steps[o.subject] = o.path[-1], tuple(o.path[:-1])
     emigrations = [o for o in orders if o.action in EMIGRATIONS]
+    # Lot R6 : robots émigrés au poids 5 (l'aperçu n'admet qu'un monde robotisé propre ou neutre à l'arrivée).
+    robot_emigrations = [o for o in orders if o.action is Action.EMIGRATE_ROBOTS and isinstance(o.amount, int)]
+    robots_out, robots_in = Counter(), Counter()
+    for o in robot_emigrations:
+        robots_out[o.subject] += o.amount
+        details = fresh(o.target)
+        if details is not None and details.owner == player:
+            robots_in[o.target] += o.amount
     built_industries = Counter(o.subject for o in orders if o.action in INDUSTRY_ACTIONS for _ in range(o.amount or 0))
     # Lot R4 : robots construits (arrivés au poids 5) et transformés (poids 3 et 6), par monde ;
     # « M_m T x R I » donne x/12 industries.
@@ -263,7 +274,7 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
 
     # -- Blocage industriel (IV.7) : la base exige un relevé stable du poids 1 à la capture.
     emigrants_to = defaultdict(set)
-    for o in emigrations:
+    for o in emigrations + robot_emigrations:
         emigrants_to[o.target].add(o.id)
 
     def exposed(ident) -> bool:
@@ -304,7 +315,7 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
 
     exposure = {ident: exposed(ident) for ident in worlds}
     for o in orders:
-        if o.action in EMIGRATIONS:
+        if o.action in EMIGRATIONS or o.action is Action.EMIGRATE_ROBOTS:
             if exposure.get(o.subject) or exposure.get(o.target):
                 refused[EMIGRATION].add(o.id)
         elif any(exposure.get(ident) for ident in touches(o)):
@@ -326,7 +337,7 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
     expenses = defaultdict(list)
     for o in orders:
         if (o.action in BUILD_ACTIONS or o.action in ALL_RESEARCH_ACTIONS or o.action in EMIGRATIONS
-                or o.action is Action.BUILD_ROBOTS):
+                or o.action in (Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS)):
             expenses[o.subject].append((o, o.amount or 0))
         elif o.action is Action.BUILD_INDUSTRY:
             expenses[o.subject].append((o, industry_cost(me.role, o.amount or 0, conversion=False)))
@@ -542,6 +553,12 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         elif o.action in EMIGRATIONS:
             touched[o.subject].add(o.id)
             touched[o.target].add(o.id)
+        elif o.action is Action.EMIGRATE_ROBOTS:
+            # Lot R6 : population changée au départ et sur un monde robotisé propre ; un monde neutre d'arrivée
+            # a sa propre règle ci-dessous.
+            touched[o.subject].add(o.id)
+            if o.target in robots_in:
+                touched[o.target].add(o.id)
         else:
             for ident in touches(o):
                 touched[ident].add(o.id)
@@ -595,7 +612,7 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         # plafond peut encore mourir. Ce dernier cas n'a de jumeau que si le lot ne change pas la population.
         cases = []
         # Lot R4 : robots construits et transformés sur un monde robotisé propre (jamais pris, NBL-D76).
-        robot_change = built_robots[ident] - spent_robots[ident]
+        robot_change = built_robots[ident] - spent_robots[ident] - robots_out[ident] + robots_in[ident]
         for start_population, start_owner in _openings(details):
             population = max(0, start_population + arriving - leaving + robot_change)
             # Poids 5 : des émigrants de l'auteur, seuls arrivants de son lot, prennent un monde neutre.
@@ -681,6 +698,18 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         if envelopes:
             # Une enveloppe vide sur un monde robotisé ou vidé changerait de camp (D15) ou ferait lever la
             # capture de la base (`enveloppe_monde_sans_population_hors_tranche`).
+            refused[CAPTURE].add(o.id)
+
+    # -- Émigration de robots vers un monde neutre (poids 5, lot R6, NBL-D95). Selon la population au poids 5,
+    #    les robots prennent le monde (robotisé, jamais repris par une capture ordinaire, NBL-D76), ou il reste
+    #    neutre, peuplé ou vide. Une flotte étrangère publiée sur l'orbite (blocage IV.7 d'un monde qui change
+    #    de camp, enveloppe D15) ou une flotte propre vidée au pire y rendraient l'issue non qualifiée : refus.
+    for o in robot_emigrations:
+        details = fresh(o.target)
+        if details is None or details.owner is not None:
+            continue  # Déjà refusé par l'aperçu, ou monde robotisé propre (contrôle de capture ci-dessus).
+        if foreign.get(o.target) or any(not size(g, "vc") + size(g, "vt")
+                                        for g in fleets_at(o.target, final=False) + fleets_at(o.target, final=True)):
             refused[CAPTURE].add(o.id)
 
     # -- Trajets (poids 14) : la base n'admet aucune interaction aux mondes traversés.

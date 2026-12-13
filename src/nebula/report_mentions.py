@@ -48,6 +48,8 @@ def report_scope(result: Resolution, player: str) -> ReportScope:
     visible = at_end | {f.world for f in prior_fleets if f.owner == player}
     visible.update(w.id for w in result.final.worlds if w.owner == player)
     visible.update(e.target for e in result.events if e.kind == "emigration" and e.player == player)
+    # Lot R6 (NBL-D94) : des robots émigrés renseignent leur propriétaire comme des populations (§ IV.2 p. 14).
+    visible.update(e.target for e in result.events if e.kind == "emigration_robots" and e.player == player)
     visible.update(e.target for e in result.events if e.kind == "saut_trajet" and e.player == player)
     if missionary_conversion_supported(result.profile):
         # NBL-D49 : l'ancien propriétaire apprend la perte d'un monde par conversion,
