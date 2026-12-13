@@ -104,7 +104,7 @@ class MiningTurnTests(unittest.TestCase):
         enough = resolve(replace(world, mining_capacity=3), (build,))
         self.assertEqual((final_world(enough).population, final_world(enough).mp, final_world(enough).active), (5, 7, 1))
 
-    def test_refuses_when_new_population_or_emigration_would_choose_yield(self):
+    def test_new_population_or_emigration_settles_the_mine_workforce(self):
         wants_workers = replace(A0, population=7, cap=8, mining_capacity=10, possession_turns=4)
         with before_p5(STATE.profile), self.assertRaisesRegex(UnsupportedScenario,
                                                               "croissance_et_main_d_oeuvre_miniere_hors_tranche"):
@@ -124,7 +124,7 @@ class MiningTurnTests(unittest.TestCase):
         enough = resolve(replace(A0, industries=1), (emigrates,), state=state, draw=lambda key, bound: 9)
         self.assertEqual((final_world(enough).mp, final_world(enough).mining_capacity), (7, 3))
 
-    def test_capture_of_existing_mine_does_not_guess_a_counter(self):
+    def test_capture_of_existing_mine_restarts_its_counter(self):
         a_without_mine = World("A0", ("N",), (0, 0), "A", 20, 20, 1, 2, 0, 0)
         state = replace(STATE, worlds=(a_without_mine, replace(N, cap=5), B0))
         moves = (Order("partir", "A", Action.EMIGRATE, "A0", "N", 1),)

@@ -218,7 +218,11 @@ P1 déplace au tour suivant un refus sans ordre sur une mine assiégée (voir
    protégé connu et surpopulation certaine.
 7. **P7 — Budget sous posture cachée (décision).** Exécution partielle ou
    publication de la pression subie.
-8. **P8 — Limites du combat.**
+8. **P8 — Limites du combat.** Inclut le tir accepté au dépôt sur une enveloppe publiée
+   vide et gardée par le propriétaire d’un monde protégé (NBL-D107), qui lève
+   `combat_flotte_vide_hors_tranche` dans les profils antérieurs à la capture : au minimum une
+   condition de dépôt, sur le modèle d’`EMPTY_TARGET` de la garde du Robotron (un refus serait
+   excessif, l’enveloppe pouvant recevoir des VC aux poids 3 ou 11).
 
 ## P1 — NBL-D55 réalisé
 

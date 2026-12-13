@@ -143,7 +143,7 @@ class ConstructionT02(unittest.TestCase):
         with self.assertRaisesRegex(InvalidTurn, "construction_source_ou_flotte_invalide"):
             resolve((BUILD,), following)
 
-    def test_capture_de_flotte_vide_sur_monde_protege_reste_hors_tranche(self):
+    def test_capture_de_flotte_vide_sur_monde_protege_suit_d15(self):
         protected = replace(STATE, worlds=tuple(replace(w, vi=1) if w.id == "A0" else w
                                                 for w in STATE.worlds))
         from parite_fuzz import before_p5

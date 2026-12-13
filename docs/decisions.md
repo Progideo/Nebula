@@ -3246,7 +3246,8 @@ serait excessif : mesuré sur 3 000 galaxies de `trajet-ordinaire/1`, `fin-pilot
 Exemples, dans `trajet-ordinaire/1`, `fin-pilote-sans-tresors/1` et `construction-vc/1`. N, monde d’E protégé
 par 2 VI, porte FV, enveloppe d’A : E prend FV, en paix (événement `capture_flotte_vide`). Sur N, monde d’A
 avec 1 VP, FV reste à A. Sur N neutre avec 1 VI, FV devient neutre et en guerre (`neutralisation_flotte_vide`).
-FA (2 VC d’A) et FB (1 VC d’A) sur N, monde d’E protégé : « FA T 2 VC FB » est accepté avec la condition ; FB
+Dans `trajet-ordinaire/1` et `fin-pilote-sans-tresors/1` seulement (`construction-vc/1` n’a pas de transfert de
+VC), FA (2 VC d’A) et FB (1 VC d’A) sur N, monde d’E protégé : « FA T 2 VC FB » est accepté avec la condition ; FB
 a 3 VC et E prend FA. Chaque fois, les trois tours suivants sans ordre se résolvent.
 
 R02 § VII.4 p. 44 : « On appelle vaisseau en guerre tout vaisseau (VC ou VT) se trouvant sur une flotte en

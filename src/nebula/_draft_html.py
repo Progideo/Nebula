@@ -159,7 +159,7 @@ _DIAGNOSTICS = {
     "vi_de_conversion_insuffisants": "Pas assez de VI pour ces conversions avant la phase 7.",
     "budget_apres_surpopulation_a_verifier": "Les pertes possibles à l’ouverture peuvent réduire le budget de production.",
     "place_a_verifier_au_poids_5": "Le nombre de places à l’arrivée ne peut être confirmé avant la phase 5.",
-    "enveloppe_prise_sur_monde_protege": "Vidée sur ce monde protégé, la flotte passera à son propriétaire (ou au neutre) à l’étape de capture.",
+    "enveloppe_prise_sur_monde_protege": "Vidée sur ce monde protégé, la flotte passera à son propriétaire (ou au neutre) à la fin du tour.",
     "surpopulation_a_l_arrivee": "Les arrivées dépasseraient le plafond augmenté de dix habitants.",
     "surpopulation_et_mine_hors_tranche": "Ce profil ne prend pas en charge la surpopulation sur un monde minier.",
     "monde_a_piller_indisponible": "Ce monde ne peut pas être choisi d’après le rapport.",
