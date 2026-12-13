@@ -4,7 +4,9 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ._combat_turn import _DEFENCE, _force
+from types import MappingProxyType
+
+from ._combat_turn import _DEFENCE, _force, jihad_bonus
 from .duel import NavalForce, resolve_exchange
 
 if TYPE_CHECKING:
@@ -48,7 +50,8 @@ def _protection_losses(shooter: NavalForce, vi: int, vp: int, defence: int, *,
     return (loss, 0) if vi else (0, loss)
 
 
-def plan_protection_shots(orders, worlds, fleets, players, *, mixed: bool = False) -> tuple[ProtectionShot, ...]:
+def plan_protection_shots(orders, worlds, fleets, players, *, mixed: bool = False,
+                          jihads=MappingProxyType({})) -> tuple[ProtectionShot, ...]:
     orbits = Counter(fleets[o.subject].world for o in orders)
     if any(count > 1 for count in orbits.values()):
         raise ProtectionOutsideSlice("tirs_concentres_protections_hors_tranche")
@@ -61,6 +64,8 @@ def plan_protection_shots(orders, worlds, fleets, players, *, mixed: bool = Fals
         if not (fleet.vc + fleet.vt):
             raise ProtectionOutsideSlice("tir_protections_flotte_vide_hors_tranche")
         defence = _DEFENCE[players[world.owner].defence]
-        vi, vp = _protection_losses(_force(fleet, players[order.player]), world.vi, world.vp, defence, mixed=mixed)
+        # NBL-D63 : +4 en ATT seulement si les protections appartiennent à la cible du Jihad.
+        shooter = _force(fleet, players[order.player], jihad_bonus(jihads, order.player, world.owner))
+        vi, vp = _protection_losses(shooter, world.vi, world.vp, defence, mixed=mixed)
         shots.append(ProtectionShot(order, world.id, world.owner, vi, vp))
     return tuple(shots)

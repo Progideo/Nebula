@@ -1,5 +1,6 @@
 """Dépôts, clôture et autorisation de la tranche Coloniser N, en mémoire."""
 
+from collections import defaultdict
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -12,10 +13,14 @@ from .coloniser import (
     Action, COMBAT_ACTIONS, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
-    explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
+    explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
-from .knowledge import Diagnostic, Knowledge, Review, converts_report_matches, treasure_order_available, validate
+from ._jihad_turn import declaration_refusal, jihad_fire_may_deplete, jihad_targets
+from .knowledge import (
+    Diagnostic, Knowledge, Review, TotalFleet, converts_report_matches, treasure_order_available, validate,
+)
+from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate_research, standard_terms
 from .publication import (
     GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport, PublishedTreasureReport,
     treasure_report_matches,
@@ -23,6 +28,57 @@ from .publication import (
 from .published_names import NamesFreeze, PublishedNames
 from .refereeing import RefereeTurn, project_referee_turn
 from .treasure_inventory import TreasureLocation, holder_fingerprints, valid_inventory
+
+
+def _jihad_overkill(initial: Snapshot, published: PublishedReport, player: str,
+                   orders: tuple[Order, ...]) -> tuple[str, ...]:
+    """NBL-D63 : tirs du Missionnaire en Jihad qui pourraient vider une flotte de sa cible.
+
+    La base refuse à la résolution une flotte vidée par un tir ; le +4 peut vider
+    une flotte que M6 laisserait en vie. La garde ne lit que ce que l'auteur sait
+    déjà : son Jihad (registre d'ouverture, ou déclaration du même lot, qui le
+    remplace au poids 1), ses flottes et ses propres ordres, son ATT et son crédit
+    de recherche, la taille et le propriétaire publiés de la flotte visée et, s'il
+    est publié, le DEF de sa cible. Rend les identifiants des tirs refusés.
+    """
+    me = next((p for p in initial.players if p.id == player), None)
+    if me is None or me.role != "missionnaire":
+        return ()
+    declared = [o.target for o in orders if o.action is Action.DECLARE_JIHAD]
+    aim = declared[-1] if declared else jihad_targets(initial.jihad).get(player)
+    if aim is None:
+        return ()
+    shots = [o for o in orders if o.action in (Action.FIRE, Action.CONDITIONAL_FIRE)]
+    if not shots:
+        return ()
+    foreign = {f.id: f for f in published.foreign_fleets}
+    own = {f.id: f for f in published.knowledge.own_fleets}
+    # Pire cas de l'auteur : ses constructions et transferts du lot vers la flotte
+    # tireuse comptent comme des VC, sa recherche ATT du lot comme acquise.
+    added = defaultdict(int)
+    for o in orders:
+        if o.amount is not None and o.target in own and o.action not in (Action.FIRE, Action.CONDITIONAL_FIRE):
+            added[o.target] += o.amount
+    terms = standard_terms(me.role, Technology.ATT)
+    invested = sum(o.amount for o in orders if o.action is Action.RESEARCH_ATT and o.amount)
+    try:
+        attack = allocate_research(terms, ResearchCredit(me.att, getattr(me, "att_credit", 0)), invested).level
+    except (ValueError, ResearchOutsideSlice):
+        attack = terms.maximum
+    defence = next((k.defence for k in published.known_military if k.player == aim), None)
+    by_target = defaultdict(list)
+    for o in shots:
+        target = foreign.get(o.target)
+        if target is not None and target.owner == aim and o.subject in own:
+            by_target[o.target].append(o)
+    refused = []
+    for ident, group in sorted(by_target.items()):
+        target = foreign[ident]
+        total = target.total if isinstance(target, TotalFleet) else target.vc + target.vt
+        shooters = tuple((own[o.subject].vc + added[o.subject], own[o.subject].vt) for o in group)
+        if jihad_fire_may_deplete(shooters, attack, total, defence):
+            refused.extend(o.id for o in group)
+    return tuple(sorted(refused))
 
 
 class TurnFlowError(PublicationError):
@@ -175,6 +231,8 @@ def _close(
         initial_fields.pop("exploration")
     if initial.converts is None:
         initial_fields.pop("converts")  # Empreinte historique des instantanés sans convertis.
+    if initial.jihad is None:
+        initial_fields.pop("jihad")  # Lot M7 : empreinte historique des instantanés sans Jihad.
     identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
@@ -305,6 +363,13 @@ class GameTurns:
                 prior = self._publication._resolved.get(initial.turn - 1)
                 if prior is None or initial.converts != prior.result.converts:
                     raise TurnFlowError("convertis_differents_du_resultat")
+            if (initial.jihad is None) == missionary_jihad_supported(initial.profile):
+                raise TurnFlowError("registre_jihad_absent_ou_hors_tranche")
+            if previous is not None and initial.jihad is not None:
+                # Lot M7 : Jihad et compteurs de corruption suivent exactement le résultat officiel.
+                prior = self._publication._resolved.get(initial.turn - 1)
+                if prior is None or initial.jihad != prior.result.jihad:
+                    raise TurnFlowError("registre_jihad_different_du_resultat")
             if initial.converts is not None and any(
                     not converts_report_matches(report.knowledge, initial.converts)
                     for report in self._publication._published[last.turn].values()):
@@ -410,6 +475,25 @@ class GameTurns:
                 if unsupported:
                     review = Review((*review.diagnostics,
                                      Diagnostic("erreur", "tir_du_missionnaire_hors_tranche", unsupported)))
+            if review.accepted and missionary_jihad_supported(turn.initial.profile):
+                # NBL-D62 : mêmes règles et mêmes codes qu'à la résolution, sur le registre
+                # d'ouverture ; l'aperçu a déjà vérifié la rencontre et l'unicité.
+                roles = {p.id: p.role for p in turn.initial.players}
+                refused = defaultdict(list)
+                for o in orders:
+                    if o.action is Action.DECLARE_JIHAD:
+                        code = declaration_refusal(turn.initial.jihad, roles, number, player, o.target)
+                        if code is not None:
+                            refused[code].append(o.id)
+                if refused:
+                    review = Review((*review.diagnostics, *(Diagnostic("erreur", code, tuple(sorted(ids)))
+                                                            for code, ids in sorted(refused.items()))))
+            if review.accepted and missionary_jihad_supported(turn.initial.profile):
+                overkill = _jihad_overkill(turn.initial, published, player, orders)
+                if overkill:
+                    review = Review((*review.diagnostics,
+                                     Diagnostic("erreur", "tir_en_jihad_destruction_complete_hors_tranche",
+                                                overkill)))
             previous = turn.submissions.get(player)
             revision = 1 if previous is None else previous.receipt.revision + 1
             registered_at = self._observe_time(turn)

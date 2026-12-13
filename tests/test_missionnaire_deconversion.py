@@ -94,10 +94,10 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual((CATALOGUE[PC].historical, CATALOGUE[PC].phase), ("F_f D (x) PC", "9"))
         self.assertEqual(CATALOGUE[MP].phase, "8")
         self.assertFalse(CATALOGUE[PC].exclusive)
-        # Aucun autre profil n'accepte les PC, hormis M6, qui reprend M5.
+        # Aucun autre profil n'accepte les PC, hormis M6 et M7, qui reprennent M5.
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
         for profile in profiles:
-            if profile not in (PROFILE, engine.MISSIONARY_PENALTIES_PROFILE):
+            if profile not in (PROFILE, engine.MISSIONARY_PENALTIES_PROFILE, engine.MISSIONARY_JIHAD_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(action_supported(profile, PC))
                     self.assertFalse(engine.missionary_deconversion_supported(profile))
