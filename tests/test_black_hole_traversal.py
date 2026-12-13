@@ -130,7 +130,8 @@ class BlackHoleTraversalTests(unittest.TestCase):
         hostile = replace(STATE, fleets=tuple(replace(f, peaceful=False) if f.id == "SONDE" else f
                                              for f in STATE.fleets))
         used = []
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_minier_hors_tranche"):
+        # NBL-D55 relève la mine N au poids 1 : la sonde en guerre qui y arrive change le relevé.
+        with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_variable_hors_tranche"):
             run(JUMP, state=hostile, plan=draws("N", 0, ()), observer=used)
         self.assertEqual(tuple(k for k, _ in used), (draw_key("sortie"), draw_key("nombre_pertes")))
         with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):

@@ -792,7 +792,9 @@ après le poids 15 et l’activité à la mise au point ; § IV.7, pp. 21–22, 
 compte que les VC adverses en guerre ; § VI.4.2, p. 30, capture le monde
 converti « avec ses protections ». Le point de départ du compteur (D09) et
 la reprise du relevé sont des conventions du projet ; `blocage-industriel/1`
-et ses successeurs refusent toujours tout changement du relevé. Recommandation
+et ses successeurs refusaient tout changement du relevé : depuis
+[NBL-D55](#nbl-d55--blocage-dune-mine-et-relevé-repris-à-la-capture-dans-les-profils-ordinaires-acceptée-le-13-décembre-2026),
+ils reprennent aussi le relevé à l’étape de capture. Recommandation
 retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
 
@@ -811,7 +813,7 @@ l’Empereur et, comme toute activité D13, limite le budget du tour suivant
 avec le relevé de ce tour. À l’étape de capture, une mine qui change de
 propriétaire reprend son relevé comme un monde ordinaire (D50). L’aperçu
 ignore les postures adverses, comme ailleurs. Les autres profils,
-`mines-conventions/1` compris, refusent toujours ce cas.
+`mines-conventions/1` compris, refusaient ce cas ; NBL-D55 y étend ce relevé.
 
 E0, mine d’E de capacité 2, a 10 habitants dont 9 convertis de Miria,
 4 industries et 20 MP ; E y garde 2 VC en guerre. Au tour 4, les 9 convertis
@@ -981,6 +983,65 @@ privé les nouveaux venus de leur conversion. § IV.2 p. 14 fait rapporter les
 d’ordre, et D49 informe la Foi. Recommandation retenue selon la consigne du
 propriétaire du projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m4--profil-missionnaire-emigration1).
+
+## NBL-D55 — Blocage d’une mine et relevé repris à la capture dans les profils ordinaires (acceptée le 13 décembre 2026)
+
+Dans `blocage-industriel/1` et dans tous les profils qui en reprennent le
+blocage industriel (`pilote-ordinaire/3` à `/7`, `mines-conventions/1`,
+`rapport-chargements-mp/1` et leurs voisins), deux règles du lot M3
+s’appliquent désormais hors du profil Missionnaire :
+
+1. Des VC en guerre d’un autre joueur sur une mine industrielle possédée
+   bloquent sa production comme sur un monde ordinaire (NBL-D07, NBL-D51) :
+   relevé au poids 1 et budget des UP du tour réduit d’autant, au lieu du
+   refus `blocage_industriel_minier_hors_tranche`. Croissance et extraction
+   ignorent le blocage. Les industries actives de la mise au point sont
+   l’activité du profil moins les UP que le relevé bloque : l’activité D13
+   là où D13 s’applique, sinon `min(industries, population, MP)` après
+   l’extraction. Sans D13, cette activité ne limite pas le budget du tour
+   suivant, que le relevé du poids 1 fixe de nouveau.
+2. À l’étape de capture, un monde qui change de propriétaire (capture
+   ordinaire ou neutralisation) ou dont une flotte change (enveloppe vide)
+   reprend son relevé face au nouveau propriétaire et à l’orbite de cette
+   étape, pour la seule activité de la mise au point (NBL-D50), au lieu du
+   refus `blocage_industriel_variable_hors_tranche`. Le budget du tour reste
+   celui du poids 1.
+
+Tout autre changement du relevé en cours de tour (arrivée, départ, tir,
+construction, sondage ou émigration) reste refusé. Un tour qui se résolvait
+déjà donne exactement le même résultat. Seuls des tours autrefois refusés,
+sans résultat officiel, sont désormais résolus. Le profil de partie ne change
+donc pas de version.
+
+A0, mine d’A de capacité 1 au compteur 1, a 30 industries, 100 habitants,
+25 MP, 3 VI et 1 VP ; A y a 2 VC en paix et B 10 VC en guerre. Les 10 VC
+dépassent d’une unité la défense de 9 (3 VI × 2, 1 VP, 2 VC selon D07) :
+A dispose de 24 UP et 25 UP sont refusées (`budget_de_production_insuffisant`),
+comme sur le monde ordinaire de R02 p. 22. Sans ordre, A0 passe au compteur 2
+et extrait 1 MP (26 MP) : min(30, 26, 100) − 1 = 25 industries actives, au
+lieu d’un tour refusé. Sans les 2 VC d’A, 3 UP sont bloquées : 23 industries
+actives. Au tour suivant, dans `blocage-industriel/1`, le budget vaut
+min(30, 100, 26) − 1 = 25 UP. E0, monde d’E sans protection, a 10 habitants,
+10 industries et 20 MP ; P y a 8 VC en guerre. Au poids 1, 8 des 10 UP d’E
+sont bloquées : E ne peut engager que 2 UP. À l’étape de capture, P prend
+E0 et ses VC le défendent : 10 industries actives, au lieu du refus
+`blocage_industriel_variable_hors_tranche`. Si E0 est une mine de capacité 2
+avec 4 industries, P la prend au compteur 1 (D09) avec ses 20 MP : 4 industries
+actives.
+
+R02 § IV.7, pp. 21–22, compte les VC adverses en guerre contre les industries
+de tout monde possédé, sans distinguer les mines. Il précise qu’une industrie
+bloquée « ne peut pas produire ». § VIII.1, pp. 46–47, place la production aux
+poids 6 et 7, la capture après le poids 15, l’extraction puis l’activité à la
+mise au point. Un tour sans ordre ne doit pas échouer du seul fait d’un siège
+ou d’une capture. Le fuzz de [la parité dépôt-résolution](parite-depot-resolution.md)
+le montre : ces deux refus formaient 53 % des refus automatiques des neuf
+profils du blocage mesurés (1 918 sur 3 615), et 100 % de ceux de
+`rapport-chargements-mp/1`. Une nouvelle version par profil aurait laissé
+les parties en cours sur ces refus sans rien protéger, puisque aucun résultat
+calculé ne change. Le test différentiel du lot le vérifie. Recommandation
+retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+Voir [la parité dépôt-résolution](parite-depot-resolution.md#p1--nbl-d55-réalisé).
 
 ## Hors périmètre de la référence documentaire
 

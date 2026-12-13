@@ -1,0 +1,331 @@
+"""Fuzz de parité entre le dépôt et la résolution, profil par profil.
+
+Invariant du projet : un lot accepté au dépôt (`knowledge.validate`, cœur de
+`GameTurns.submit`) ne doit jamais faire lever `InvalidTurn` ou
+`UnsupportedScenario` à la résolution. Ce module tire de petites galaxies
+d'Empereurs, des ordres variés filtrés par le contrôle du dépôt, et résout les
+tours 4 et 6 avec ces ordres, 5 et 7 sans ordre. Il compte les codes
+de refus de résolution, en séparant les refus automatiques (l'état seul fait
+échouer un tour sans ordre) des refus causés par un lot accepté.
+
+Usage d'analyse (docs/parite-depot-resolution.md) :
+
+    PYTHONPATH=src:tests python3 tests/parite_fuzz.py [graines] [--avant]
+
+`--avant` mesure le comportement antérieur au lot P1 (NBL-D55).
+
+Le module n'est pas un test : `test_parite_depot_resolution.py` s'en sert.
+"""
+
+from collections import Counter
+from dataclasses import fields, replace
+from hashlib import sha256
+import random
+import sys
+
+from nebula.coloniser import (
+    CAPTURE_PROFILE, COMBAT_PILOT_PROFILE, COMPLETION_PROFILE, EXTENDED_PILOT_PROFILE, MINING_CONVENTIONS_PROFILE,
+    MINING_PILOT_PROFILE, MINING_WORKFORCE_PROFILE, MP_LOAD_REPORT_PROFILE, NEUTRAL_MINES_PROFILE,
+    PROBE_CAPTURE_PILOT_PROFILE, ROUTE_PROFILE, TRADE_PILOT_PROFILE, Action, Fleet, FrozenOrders,
+    FrozenOrdersWithNames, InvalidTurn, MiningWorld, Order, Player, RouteOrder, Snapshot, UnsupportedScenario,
+    World, _combat_player_type, action_supported, capture_supported, construction_supported, duel_supported,
+    frozen_names_supported, industry_supported, mining_supported,
+    mining_workforce_supported, missionary_conversion_supported, mp_loading_rights_supported,
+    plunder_declarations_supported, population_supported, resolve_turn, static_treasures_supported,
+)
+from nebula.knowledge import (
+    ActiveIndustryMineDetails, DetailedFleet, IndustryMineDetails, IndustryWorldDetails, Knowledge, MiningWorldDetails,
+    OwnFleet, OwnPosturedFleet, WorldDetails, WorldIntel, validate,
+)
+from nebula.published_names import NamesFreeze, PublishedNames
+
+
+# Profils mesurés : demandés par le lot, lançables par `examples/recette_multirole.py`
+# (v1, v6, v7, rapport-chargements-mp) et maillons intermédiaires de la chaîne.
+PROFILES = (
+    ("trajet-ordinaire/1", ROUTE_PROFILE),
+    ("fin-pilote-sans-tresors/1", COMPLETION_PROFILE),
+    ("capture-ordinaire/1", CAPTURE_PROFILE),
+    ("pilote-ordinaire/3", EXTENDED_PILOT_PROFILE),
+    ("mines-conventions/1", MINING_CONVENTIONS_PROFILE),
+    ("pilote-ordinaire/4", MINING_PILOT_PROFILE),
+    ("pilote-ordinaire/5", COMBAT_PILOT_PROFILE),
+    ("mines-population-locale/1", MINING_WORKFORCE_PROFILE),
+    ("pilote-ordinaire/6", TRADE_PILOT_PROFILE),
+    ("pilote-ordinaire/7", PROBE_CAPTURE_PILOT_PROFILE),
+    ("neutralisation-mines/1", NEUTRAL_MINES_PROFILE),
+    ("rapport-chargements-mp/1", MP_LOAD_REPORT_PROFILE),
+)
+PLAYER_IDS = ("A", "E", "P")
+
+
+def make_player(profile, ident):
+    kind = _combat_player_type(profile) if duel_supported(profile) else Player
+    return kind(ident, "empereur", 1, 1, 3, 1, 0)
+
+
+def random_state(rng, profile, seed, turn=4):
+    """Petite galaxie d'Empereurs valide pour `profile` (anneau et corde)."""
+    ids = [f"W{i}" for i in range(rng.randint(3, 5))]
+    links = {ident: set() for ident in ids}
+    for i, ident in enumerate(ids):
+        other = ids[(i + 1) % len(ids)]
+        links[ident].add(other), links[other].add(ident)
+    a, b = rng.sample(ids, 2)
+    links[a].add(b), links[b].add(a)
+    mines = mining_supported(profile)
+    worlds = []
+    for ident in ids:
+        owner = rng.choice((None,) + PLAYER_IDS)
+        population = rng.randint(1, 12) if owner else rng.randint(0, 12)
+        cap = population + rng.randint(0, 6)
+        capacity = rng.choice((0, 0, 1, 3)) if mines else 0
+        if population_supported(profile) and not capacity and rng.random() < 0.1:
+            cap = max(1, population - rng.randint(1, 3))
+        world = World(ident, tuple(sorted(links[ident])), (1, 2), owner, population, cap,
+                      rng.choice((0, 0, 3, 10)), rng.randint(0, 15), capacity,
+                      rng.choice((0, 0, 1, 3)), rng.choice((0, 0, 1)))
+        if owner and capacity:
+            world = MiningWorld(*(getattr(world, f.name) for f in fields(World)),
+                                possession_turns=rng.randint(0, 8))
+        worlds.append(world)
+    war = capture_supported(profile)
+    empty = construction_supported(profile)
+    fleets = []
+    for n in range(rng.randint(1, 6)):
+        owner = rng.choice(PLAYER_IDS)
+        vc, vt = rng.choice((1, 1, 2, 4, 8, 12, 20)), rng.randint(0, 2)
+        if empty and rng.random() < 0.08:
+            vc = vt = 0
+        cargo = rng.randint(0, vc + vt) if rng.random() < 0.3 else 0
+        fleets.append(Fleet(f"F{n}", owner, rng.choice(ids), vc, vt, cargo,
+                            not war or rng.random() < 0.5))
+    players = tuple(make_player(profile, p) for p in PLAYER_IDS)
+    return Snapshot(f"parite-{seed}", turn, f"v{turn}", profile, 12, players, tuple(worlds), tuple(fleets),
+                    plunder_grants=() if plunder_declarations_supported(profile) else None,
+                    mp_loading_grants=() if mp_loading_rights_supported(profile) else None,
+                    treasures=() if static_treasures_supported(profile) else None)
+
+
+def _details(profile, world, viewer):
+    base = (world.owner, world.population, world.cap, world.industries, world.mp, world.mining_capacity,
+            world.vp, world.vi)
+    industrial = industry_supported(profile) and world.owner == viewer
+    if isinstance(world, MiningWorld):
+        if industrial and (mining_workforce_supported(profile) or missionary_conversion_supported(profile)):
+            active = world.active if world.active is not None else min(world.industries, world.population, world.mp)
+            return ActiveIndustryMineDetails(*base, world.possession_turns, "empereur", active)
+        if industrial:
+            return IndustryMineDetails(*base, world.possession_turns, "empereur")
+        return MiningWorldDetails(*base, world.possession_turns)
+    return IndustryWorldDetails(*base, "empereur") if industrial else WorldDetails(*base)
+
+
+def view_of(state, ident):
+    """Rapport publié du tour précédent, cohérent avec l'instantané (comme `project_report`)."""
+    profile = state.profile
+    seen = {w.id for w in state.worlds if w.owner == ident} | {f.world for f in state.fleets if f.owner == ident}
+    intel = {}
+    for w in state.worlds:
+        if w.id in seen:
+            intel[w.id] = WorldIntel(w.id, state.turn - 1, w.links, (1, 2), _details(profile, w, ident))
+    for w in state.worlds:
+        if w.id in seen:
+            for link in w.links:
+                intel.setdefault(link, WorldIntel(link))
+    own = tuple((OwnPosturedFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful) if capture_supported(profile)
+                 else OwnFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp))
+                for f in state.fleets if f.owner == ident)
+    view = Knowledge(state.game, ident, state.turn - 1, 3, tuple(intel[k] for k in sorted(intel)), own)
+    foreign = tuple(DetailedFleet(f.id, f.owner, f.world, f.vc, f.vt)
+                    for f in state.fleets if f.owner != ident and f.world in seen)
+    return view, foreign
+
+
+def random_orders(rng, state, ident):
+    """Ordres variés d'un joueur, limités aux actions raccordées du profil."""
+    profile = state.profile
+    worlds = {w.id: w for w in state.worlds}
+    orders = []
+
+    def add(action, *args, kind=Order, **kwargs):
+        if action_supported(profile, action):
+            orders.append(kind(f"{ident.lower()}-{len(orders)}", ident, action, *args, **kwargs))
+
+    for f in state.fleets:
+        if f.owner != ident:
+            continue
+        here = worlds[f.world]
+        roll = rng.random()
+        if roll < 0.15:
+            add(Action.SET_WAR if f.peaceful else Action.SET_PEACE, f.id)
+        if roll < 0.45:
+            add(Action.MOVE, f.id, rng.choice(here.links))
+        elif roll < 0.55:
+            first = rng.choice(here.links)
+            add(Action.ROUTE, f.id, kind=RouteOrder, path=(first, rng.choice(worlds[first].links)))
+        elif roll < 0.68:
+            targets = [g.id for g in state.fleets if g.world == f.world and g.owner not in (ident, None)]
+            if targets:
+                add(rng.choice((Action.FIRE, Action.CONDITIONAL_FIRE)), f.id, rng.choice(targets))
+        elif roll < 0.73:
+            add(Action.FIRE_PROTECTIONS, f.id)
+        elif roll < 0.78 and f.vc:
+            add(Action.PROBE_VC, f.id, rng.choice(here.links))
+        elif roll < 0.88 and f.vc:
+            mates = [g.id for g in state.fleets if g.world == f.world and g.owner == ident and g.id != f.id]
+            if here.owner == ident and rng.random() < 0.5:
+                add(rng.choice((Action.TRANSFER_VC_TO_VP, Action.TRANSFER_VC_TO_VI)), f.id,
+                    amount=rng.randint(1, f.vc))
+            elif mates:
+                add(Action.TRANSFER_VC, f.id, rng.choice(mates), rng.randint(1, f.vc))
+        elif roll < 0.94:
+            if f.cargo_mp:
+                add(Action.UNLOAD_MP, f.id, amount=rng.randint(1, f.cargo_mp))
+            elif here.owner == ident and here.mp:
+                add(Action.LOAD_MP, f.id, amount=1)
+    for w in state.worlds:
+        if w.owner != ident:
+            continue
+        if rng.random() < 0.3:
+            add(Action.EMIGRATE, w.id, rng.choice(w.links), rng.randint(1, 3))
+        if rng.random() < 0.25:
+            add(Action.RESEARCH_DEP, w.id, amount=rng.randint(1, 3))
+        if rng.random() < 0.15:
+            add(rng.choice((Action.BUILD_VI, Action.BUILD_VP)), w.id, amount=rng.randint(1, 2))
+        if rng.random() < 0.15:
+            own_here = [f.id for f in state.fleets if f.owner == ident and f.world == w.id]
+            if own_here:
+                add(Action.BUILD_VC, w.id, rng.choice(own_here), rng.randint(1, 2))
+        if rng.random() < 0.15:
+            add(Action.BUILD_INDUSTRY, w.id, amount=rng.randint(1, 2))
+        if rng.random() < 0.1:
+            add(Action.RAISE_POPULATION_CAP, w.id, amount=1)
+    return tuple(orders)
+
+
+def accepted_orders(state, ident, orders):
+    """Lot du joueur après correction : on retire les ordres en erreur, comme un joueur."""
+    view, foreign = view_of(state, ident)
+    for _ in range(4):
+        review = validate(view, state.profile, orders, foreign_fleets=foreign)
+        if review.accepted:
+            return orders, True
+        cited = {i for d in review.diagnostics if d.severity == "erreur" for i in d.orders}
+        if not cited:
+            return (), False
+        orders = tuple(o for o in orders if o.id not in cited)
+    return (), False
+
+
+def seeded_draws(seed):
+    def source(key, bound):
+        digest = sha256(repr((seed, key)).encode()).digest()
+        return int.from_bytes(digest[:8], "big") % bound
+    return source
+
+
+def frozen(state, orders):
+    if frozen_names_supported(state.profile):
+        reports = tuple(PublishedNames(state.game, state.turn - 1, p.id, ()) for p in state.players)
+        binding = NamesFreeze.bind("0" * 64, reports, [p.id for p in state.players],
+                                   game=state.game, turn=state.turn)
+        return FrozenOrdersWithNames(state.game, state.turn, state.revision, orders, binding)
+    return FrozenOrders(state.game, state.turn, state.revision, orders)
+
+
+def outcome_of(state, orders, seed):
+    try:
+        return resolve_turn(state, frozen(state, orders), seeded_draws(seed)), None
+    except (UnsupportedScenario, InvalidTurn) as error:
+        return None, str(error).split(":", 1)[0]
+
+
+def following(state, result, turn):
+    return replace(state, turn=turn, revision=f"v{turn}", worlds=result.final.worlds, fleets=result.final.fleets,
+                   players=tuple(replace(p, score=result.score(p.id).total) for p in result.players),
+                   plunder_grants=result.plunder_grants, mp_loading_grants=result.mp_loading_grants,
+                   treasures=result.treasures)
+
+
+# Tours joués : 4 et 6 avec ordres, 5 et 7 sans ordre.
+TURNS = ((4, True), (5, False), (6, True), (7, False))
+
+
+def run_galaxy(profile, seed, *, base_seed=20261213, turns=TURNS):
+    """Trace d'une galaxie : un triplet (tour, issue, code ou empreinte) par tour tenté.
+
+    L'issue vaut `resolu`, `ouverture` (l'instantané tiré refuse déjà le tour 4
+    sans ordre), `automatique` (après au moins un tour résolu, l'état refuse un
+    tour sans ordre) ou `ordres` (le tour sans ordre passerait, le lot accepté
+    au dépôt le fait refuser). La trace s'arrête au premier refus.
+    """
+    # Une graine par galaxie : un refus levé ne décale pas le tirage des suivantes.
+    rng = random.Random(f"{base_seed}-{profile.slice}-{seed}")
+    current, result, trace, accepted = random_state(rng, profile, seed), None, [], Counter()
+    for turn, with_orders in turns:
+        if turn != current.turn:
+            current = following(current, result, turn)
+        result, refusal = outcome_of(current, (), seed)
+        if refusal is not None:
+            trace.append((turn, "ouverture" if turn == turns[0][0] else "automatique", refusal))
+            break
+        if with_orders:
+            batch = []
+            for p in PLAYER_IDS:
+                orders, ok = accepted_orders(current, p, random_orders(rng, current, p))
+                batch.extend(orders)
+                accepted[ok] += 1
+            result, refusal = outcome_of(current, tuple(batch), seed)
+            if refusal is not None:
+                trace.append((turn, "ordres", refusal))
+                break
+        # Empreinte du résultat officiel : un tour déjà résolu doit le rester à l'identique.
+        trace.append((turn, "resolu", sha256(repr(result).encode()).hexdigest()[:16]))
+    return tuple(trace), accepted
+
+
+def run_profile(profile, seeds, **kwargs):
+    """Compteurs par issue et par code sur `seeds` galaxies."""
+    stats, codes = Counter(), {"ouverture": Counter(), "automatique": Counter(), "ordres": Counter()}
+    for seed in range(seeds):
+        trace, accepted = run_galaxy(profile, seed, **kwargs)
+        stats["lots_acceptes"] += accepted[True]
+        stats["lots_refuses"] += accepted[False]
+        for turn, kind, code in trace:
+            stats["tours"] += 1
+            stats[kind] += 1
+            stats["tours_avec_ordres"] += dict(kwargs.get("turns", TURNS))[turn] and kind in ("resolu", "ordres")
+            if kind != "resolu":
+                codes[kind][code] += 1
+    return stats, codes["ouverture"], codes["automatique"], codes["ordres"]
+
+
+def before_p1():
+    """Rétablit le comportement antérieur au lot P1 (NBL-D55) le temps d'une mesure."""
+    from unittest import mock
+    import nebula.coloniser as engine
+    return mock.patch.multiple(engine, mine_blockade_supported=engine.missionary_conversion_supported,
+                               blockade_retake_supported=engine.missionary_conversion_supported)
+
+
+def main(argv):
+    if "--avant" in argv:
+        argv = [a for a in argv if a != "--avant"]
+        with before_p1():
+            return main(argv)
+    seeds = int(argv[1]) if len(argv) > 1 else 400
+    for name, profile in PROFILES:
+        stats, opening, automatic, ordered = run_profile(profile, seeds)
+        print(f"\n## {name} — {seeds} galaxies, {stats['tours']} tours tentés, {stats['resolu']} résolus, "
+              f"lots refusés au dépôt {stats['lots_refuses']}/{stats['lots_refuses'] + stats['lots_acceptes']}")
+        print(f"   ouverture refusée : {stats['ouverture']}/{seeds} ; automatiques après un tour : "
+              f"{stats['automatique']} ; dus aux ordres : {stats['ordres']}/{stats['tours_avec_ordres']}")
+        codes = sorted(set(opening) | set(automatic) | set(ordered),
+                       key=lambda c: -(opening[c] + automatic[c] + ordered[c]))
+        for code in codes:
+            print(f"   {code:52s} ouverture={opening[code]:4d} auto={automatic[code]:4d} ordres={ordered[code]:4d}")
+
+
+if __name__ == "__main__":
+    main(sys.argv)

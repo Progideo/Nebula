@@ -529,10 +529,10 @@ class BlockadeTests(unittest.TestCase):
                 self.assertEqual(converts(result), expected)
                 # Les VC de M défendent désormais son monde : aucune industrie bloquée.
                 self.assertEqual((final(result, "E0").owner, final(result, "E0").active), ("M", 10))
-                # Sans NBL-D50, la base sort de la tranche (relevé variable).
+                # NBL-D55 : la base reprend aussi le relevé ; M y prend E0 par capture ordinaire.
                 base = replace(players_as_empire(state), converts=None, profile=MINING_CONVENTIONS_PROFILE)
-                with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_variable_hors_tranche"):
-                    finish(state=base)
+                settled = final(finish(state=base, draws=Draws(croissance=9)), "E0")
+                self.assertEqual((settled.owner, settled.active), ("M", 10))
         # Prise disputée (D48) : les 45 VC de P en guerre dépassent de 5 la défense de M.
         contested = setup(war("FM", "M", "E0", 40), war("FP", "P", "E0", 45), E0={"industries": 10})
         e0 = final(finish(state=contested), "E0")
@@ -559,12 +559,16 @@ class BlockadeTests(unittest.TestCase):
         self.assertTrue(next(o for o in finish(research, state=nxt_state).outcomes if o.id == "m-rech").applied)
         with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
             finish(replace(research, amount=3), state=nxt_state)
-        # La base et ses autres successeurs gardent leur limite.
+        # NBL-D55 : la base relève aussi la mine, avec le même budget de 2 UP ; sans
+        # conversion, E y est seul en guerre et reprend E0 à la capture (relevé repris).
         base = replace(players_as_empire(nxt_state), converts=None, profile=MINING_CONVENTIONS_PROFILE,
                        worlds=tuple(replace(w, active=None) if isinstance(w, MiningWorld) else w
                                     for w in nxt_state.worlds))
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_minier_hors_tranche"):
-            finish(state=base)
+        settled = finish(state=base)
+        self.assertIn(Event("1", "blocage_industriel", "E0", "M", amount=2), settled.events)
+        self.assertEqual((final(settled, "E0").owner, final(settled, "E0").active), ("E", 4))
+        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
+            finish(replace(research, amount=3), state=base)
 
     def test_a_neutral_industrial_mine_taken_by_conversion_resolves_the_next_turn(self):
         # Scénario B : P seul en guerre sur la mine neutre N, M la prend par conversion (D48).
@@ -588,9 +592,11 @@ class BlockadeTests(unittest.TestCase):
         self.assertEqual(converts(result), {"E0": ("M", 2)})
         with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
             finish(Order("e-rech", "E", Action.RESEARCH_DEP, "E0", amount=1), state=state)
+        # NBL-D55 : la base relève aussi la mine ; M, seul en guerre, la prend sans protection.
         base = replace(players_as_empire(state), converts=None, profile=MINING_CONVENTIONS_PROFILE)
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_minier_hors_tranche"):
-            finish(state=base)
+        settled = finish(state=base)
+        self.assertIn(Event("1", "blocage_industriel", "E0", "E", amount=4), settled.events)
+        self.assertEqual((final(settled, "E0").owner, final(settled, "E0").active), ("M", 4))
 
 
     def test_a_blockaded_mine_counts_its_active_industries_like_an_ordinary_world(self):
@@ -1112,8 +1118,8 @@ def base_of(state):
                                 for w in state.worlds))
 
 
-# La base refuse au poids 1 une mine bloquée que M3 relève (NBL-D51) : M3 peut alors
-# atteindre une autre limite de la base, plus loin dans le tour.
+# Avant NBL-D55, la base refusait au poids 1 une mine bloquée que M3 relève (NBL-D51) :
+# M3 pouvait alors atteindre une autre limite de la base, plus loin dans le tour.
 BASE_WEIGHT_ONE = frozenset(("blocage_industriel_minier_hors_tranche",))
 # Limites de la base à l'étape de capture : la base s'arrête au premier monde fautif ;
 # M3 passe les mondes entièrement convertis (NBL-D48) et peut s'arrêter sur un autre.

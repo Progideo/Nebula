@@ -211,7 +211,7 @@ Missionnaire, avec ses maxima ATT/DEF 10 et ses points (D45 à D47).
   change de propriétaire (conversion, capture ordinaire ou neutralisation), mine
   comprise, reprend son relevé face au nouveau propriétaire pour l’activité de
   la mise au point, au lieu du refus `blocage_industriel_variable_hors_tranche`
-  de la base. Tout monde dont une flotte change à cette étape (enveloppe
+  que la base opposait avant NBL-D55. Tout monde dont une flotte change à cette étape (enveloppe
   attribuée ou rendue neutre, D15 sur un monde de D48 ou de D52, ou enveloppe
   sans camp en guerre) est repris de même : l’orbite change, pas le budget.
 - **Population** : la surpopulation d’ouverture tire la catégorie de chaque

@@ -22,8 +22,22 @@ Les [tests](../tests/test_industry_blockade.py) vérifient les coefficients, l'o
 Le profil `blocage-industriel/1` prolonge `fuite-directe/1`. Le [R02 § VIII.1 p. 46](https://nebula.ludimail.net/regles/Regles_Nebula.pdf) rend les déclarations immédiatement actives au poids 1. Dans cette tranche, le relevé des forces est pris après ces déclarations. Il n’est utilisé que si les forces restent stables. R02 § IV.7 p. 21–22 et NBL-D07 donnent la formule dans cet état, mais ne fixent pas une règle de recalcul pour toutes les situations où l’orbite, la défense ou la production changent en cours de tour.
 
 - **Budget engagé.** Sur un monde industriel possédé, la pression des VC adverses en guerre est retranchée du minimum des industries, de la population et des MP disponibles, avec plancher zéro. Chaque UP engagée coûte toujours exactement une MP. Dans l’oracle NBL-D07, 24 UP sont acceptées et 25 refusées. Si l’adversaire passe en paix au poids 1, 25 UP sont disponibles. La formule elle-même reste dans la primitive M09c.
-- **Stabilité vérifiée aux phases suivantes.** Un nouveau blocus ou un changement de propriétaire, d’installation, de population, de plafond, de protection ou de force orbitale sort de la tranche. L’émigration à destination ou en provenance d’un site concerné est refusée même lorsque le bilan serait nul. Sondage consommant un VC, construction ou transformations modifiant les protections, tirs et mouvements qui changent l’orbite restent ainsi non qualifiés sur ces sites. Les mines et les alliances ne sont pas raccordées. Les anciennes gardes M09b continuent de s’appliquer aux profils antérieurs.
+- **Stabilité vérifiée aux phases suivantes.** Un nouveau blocus ou un changement de propriétaire, d’installation, de population, de plafond, de protection ou de force orbitale sort de la tranche. L’émigration à destination ou en provenance d’un site concerné est refusée même lorsque le bilan serait nul. Sondage consommant un VC, construction ou transformations modifiant les protections, tirs et mouvements qui changent l’orbite restent ainsi non qualifiés sur ces sites. Les alliances ne sont pas raccordées. Les mines le sont depuis NBL-D55 (voir plus bas). Les anciennes gardes M09b continuent de s’appliquer aux profils antérieurs.
 - **Activité en mise au point.** Le calcul reprend la même pression orbitale et les stocks et populations utilisés à la mise au point par ce moteur non minier (R02 § VIII.1 p. 47). Ce nombre n’est pas le budget engagé au poids 1. Après avoir dépensé 24 des 25 MP de l’oracle, il reste une MP et aucune industrie active sous une unité de blocage. Un déchargement de trois MP au poids 8 ne peut pas financer cette recherche, mais donne trois industries actives en mise au point, quand il reste quatre MP.
 - **Visibilité.** La trace exacte du blocage est interne. L’aperçu garde sa validation sur le budget maximal connu d’après le rapport et n’utilise ni posture ni défense non publiées. Un brouillon ou un dépôt recevable à ce contrôle ne promet donc pas que le budget officiel suffira. Aucun formulaire, rapport ou format de sauvegarde n’est ajouté.
 
 Les [oracles M09d](../tests/test_blockade_turn.py) couvrent 22 et 24 UP, les changements de posture, les refus de stabilité, l’aperçu identique face à une posture cachée différente, l’empreinte d’un ancien gel M08d et le rejeu après suppression du point de reprise SQLite.
+
+## Parité P1 — mines et reprise à la capture (NBL-D55)
+
+[NBL-D55](decisions.md#nbl-d55--blocage-dune-mine-et-relevé-repris-à-la-capture-dans-les-profils-ordinaires-acceptée-le-13-décembre-2026)
+étend à `blocage-industriel/1` et à tous ses successeurs deux règles du lot M3.
+Une mine industrielle assiégée est relevée comme un monde ordinaire (NBL-D51),
+au lieu du refus `blocage_industriel_minier_hors_tranche`. À l’étape de
+capture, un monde qui change de propriétaire ou d’orbite reprend son relevé
+pour l’activité de la mise au point (NBL-D50), au lieu du refus
+`blocage_industriel_variable_hors_tranche`. Le budget engagé au poids 1 et les
+autres gardes de stabilité ne changent pas. Sur l’oracle R02 p. 22 posé sur une
+mine de capacité 1, A dispose de 24 UP et compte 25 industries actives après
+l’extraction d’une MP. Les tours déjà résolus restent identiques. Voir
+[la parité dépôt-résolution](parite-depot-resolution.md).
