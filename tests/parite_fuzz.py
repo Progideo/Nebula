@@ -10,15 +10,18 @@ de refus de résolution, en séparant les refus automatiques (l'état seul fait
 
 Usage d'analyse (docs/parite-depot-resolution.md) :
 
-    PYTHONPATH=src:tests python3 tests/parite_fuzz.py [graines] [--avant | --avant-p4 | --avant-p2 | --avant-p3] \
-        [--pirates] [--traces]
+    PYTHONPATH=src:tests python3 tests/parite_fuzz.py [graines] \
+        [--avant | --avant-p4 | --avant-p2 | --avant-p3 | --avant-p5] [--pirates] [--traces] [--profils=a/1,b/1]
     PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer reference.json candidat.json
 
 `--avant` mesure le comportement antérieur au lot P1 (NBL-D55), donc aussi à P4 et P2 ;
 `--avant-p4` celui d'après P1 et avant le lot P4 (NBL-D89), donc aussi avant P2 ;
 `--avant-p2` celui d'après P4 et avant le lot P2 (NBL-D103), donc aussi avant P3 ;
-`--avant-p3` celui d'après P2 et avant le lot P3 (NBL-D105). `--pirates`
+`--avant-p3` celui d'après P2 et avant le lot P3 (NBL-D105), donc aussi avant P5 ;
+`--avant-p5` celui d'après P3 et avant le lot P5 (NBL-D106, NBL-D107). `--pirates`
 tire les profils du piratage automatique avec un Pirate (`PIRATE_PROFILES`).
+`--profils=a/1,b/1` tire les profils nommés (par leur tranche) au lieu de `PROFILES`.
+`--sans-ordre=N` ajoute N tours sans ordre après le tour 7 (tours 8 à 7 + N).
 `--traces` écrit, au lieu des compteurs, la trace JSON de chaque galaxie ;
 `--comparer reference.json candidat.json` compare deux de ces fichiers. Le fuzz
 différentiel compare ainsi deux moteurs lancés dans des processus séparés
@@ -137,7 +140,23 @@ def random_state(rng, profile, seed, turn=4, pirates=False):
     return Snapshot(f"parite-{seed}", turn, f"v{turn}", profile, 12, players, tuple(worlds), tuple(fleets),
                     plunder_grants=() if plunder_declarations_supported(profile) else None,
                     mp_loading_grants=() if mp_loading_rights_supported(profile) else None,
-                    treasures=() if static_treasures_supported(profile) else None)
+                    treasures=() if static_treasures_supported(profile) else None, **_class_ledgers(profile, worlds))
+
+
+def _class_ledgers(profile, worlds):
+    """Registres vides des profils Missionnaire et Robotron : ni convertis, ni robots, ni bombe (Empereurs seuls)."""
+    import nebula.coloniser as engine
+    from nebula._jihad_turn import seed_jihad_ledger
+    ledgers = {}
+    if engine.missionary_converts_supported(profile):
+        ledgers["converts"] = ()
+    if engine.missionary_jihad_supported(profile):
+        ledgers["jihad"] = seed_jihad_ledger(worlds)
+    if engine.robotron_robots_supported(profile):
+        ledgers["robots"] = ()
+    if engine.robotron_bomb_supported(profile):
+        ledgers["bombs"] = engine.BombLedger()
+    return ledgers
 
 
 def _details(profile, world, viewer, role="empereur"):
@@ -279,7 +298,8 @@ def following(state, result, turn):
     return replace(state, turn=turn, revision=f"v{turn}", worlds=result.final.worlds, fleets=result.final.fleets,
                    players=tuple(replace(p, score=result.score(p.id).total) for p in result.players),
                    plunder_grants=result.plunder_grants, mp_loading_grants=result.mp_loading_grants,
-                   treasures=result.treasures)
+                   treasures=result.treasures, converts=result.converts, jihad=result.jihad, robots=result.robots,
+                   bombs=result.bombs)
 
 
 # Tours joués : 4 et 6 avec ordres, 5 et 7 sans ordre.
@@ -335,6 +355,24 @@ def run_profile(profile, seeds, **kwargs):
     return stats, codes["ouverture"], codes["automatique"], codes["ordres"]
 
 
+def before_p5(profile):
+    """Rétablit le comportement de résolution antérieur au lot P5 (NBL-D106, NBL-D107) le temps d'une mesure.
+
+    Avant P5, la prise d'une mine sans D09 (`capture_ordinaire_de_mine_hors_tranche`,
+    `compteur_capture_miniere_hors_tranche`), le blocage industriel hors des profils du blocage
+    (`blocage_production_hors_tranche`), la main-d'œuvre minière hors blocage et sans D13
+    (`industrie_et_main_d_oeuvre_miniere_hors_tranche`, `emigration_et_mine_hors_tranche`,
+    `croissance_et_main_d_oeuvre_miniere_hors_tranche`) et une enveloppe sur un monde protégé hors
+    capture (`capture_de_flotte_vide_sur_monde_protege`) faisaient refuser le tour. `profile` est ignoré.
+    """
+    from unittest import mock
+    import nebula.coloniser as engine
+
+    off = lambda profile: False  # noqa: E731
+    return mock.patch.multiple(engine, mine_capture_fallback_supported=off, mine_workforce_fallback_supported=off,
+                               blockade_fallback_supported=off, empty_fleet_fallback_supported=off)
+
+
 def before_p3(profile):
     """Rétablit le comportement de résolution antérieur au lot P3 (NBL-D105) le temps d'une mesure.
 
@@ -343,12 +381,16 @@ def before_p3(profile):
     neutralisation d'une mine disputée (`neutralisation_miniere_hors_tranche`)
     dans les profils qui ne portaient pas D15, les protections du neutre ou
     `neutralisation-mines/1`. La garde du dépôt du Robotron lit le même prédicat.
-    `profile` est ignoré.
+    P5 (NBL-D106, NBL-D107), postérieur, est retiré aussi (`before_p5`). `profile` est ignoré.
     """
+    from contextlib import ExitStack
     from unittest import mock
     import nebula.coloniser as engine
 
-    return mock.patch.object(engine, "capture_fallback_supported", lambda profile: False)
+    stack = ExitStack()
+    stack.enter_context(before_p5(profile))
+    stack.enter_context(mock.patch.object(engine, "capture_fallback_supported", lambda profile: False))
+    return stack
 
 
 def before_p2(profile):
@@ -439,7 +481,7 @@ def before_p1(profile):
 
 def _profile_scope(profile, before):
     from contextlib import nullcontext
-    scopes = {"p1": before_p1, "p4": before_p4, "p2": before_p2, "p3": before_p3}
+    scopes = {"p1": before_p1, "p4": before_p4, "p2": before_p2, "p3": before_p3, "p5": before_p5}
     return scopes[before](profile) if before else nullcontext()
 
 
@@ -459,17 +501,24 @@ P3_CODES = frozenset(("enveloppe_tierce_sur_monde_protege_hors_tranche", "envelo
                       "enveloppe_protection_neutre_hors_tranche", "neutralisation_miniere_hors_tranche"))
 
 
+# Codes que P5 (NBL-D106, NBL-D107) peut lever : D09, blocage IV.7 hors des profils du blocage, enveloppe sur
+# un monde protégé hors capture. P5 lève aussi les codes de `P4_CODES` hors blocage (`capture-ordinaire/1`,
+# `fuite-directe/1`) : `compare_traces` les compte sous P4.
+P5_CODES = frozenset(("capture_ordinaire_de_mine_hors_tranche", "compteur_capture_miniere_hors_tranche",
+                      "blocage_production_hors_tranche", "capture_de_flotte_vide_sur_monde_protege"))
+
+
 def lot_of(code):
-    """Lot qui peut lever un refus de la référence : P3, P2 (référence postérieure à P1), puis P1 et P4."""
-    return ("p3" if code in P3_CODES else "p2" if code in P2_CODES else "p1" if code in P1_CODES
-            else "p4" if code in P4_CODES else None)
+    """Lot qui peut lever un refus de la référence : P5, P3, P2 (référence postérieure à P1), puis P1 et P4."""
+    return ("p5" if code in P5_CODES else "p3" if code in P3_CODES else "p2" if code in P2_CODES
+            else "p1" if code in P1_CODES else "p4" if code in P4_CODES else None)
 
 
 def compare_traces(reference, candidate):
     """Fuzz différentiel : compteurs, et galaxies où un tour déjà résolu change.
 
     Chaque tour résolu par la référence doit l'être à l'identique (même
-    empreinte). Un refus de la référence hors de `P1_CODES`, `P4_CODES`, `P2_CODES` et `P3_CODES` doit
+    empreinte). Un refus de la référence hors de `P1_CODES`, `P4_CODES`, `P2_CODES`, `P3_CODES` et `P5_CODES` doit
     rester le même ; un refus de ces codes peut se résoudre, ou s'arrêter plus
     loin sur un autre refus.
     """
@@ -506,22 +555,31 @@ def main(argv):
     flags = {a for a in argv if a.startswith("--")}
     argv = [a for a in argv if not a.startswith("--")]
     before = ("p1" if "--avant" in flags else "p4" if "--avant-p4" in flags
-              else "p2" if "--avant-p2" in flags else "p3" if "--avant-p3" in flags else None)
+              else "p2" if "--avant-p2" in flags else "p3" if "--avant-p3" in flags
+              else "p5" if "--avant-p5" in flags else None)
     pirates = "--pirates" in flags
+    profiles = PIRATE_PROFILES if pirates else PROFILES
+    extra = int(next((a.split("=", 1)[1] for a in flags if a.startswith("--sans-ordre=")), 0))
+    turns = TURNS + tuple((8 + i, False) for i in range(extra))
+    named = next((a.split("=", 1)[1] for a in flags if a.startswith("--profils=")), None)
+    if named:
+        import nebula.coloniser as engine
+        known = {v.slice: v for v in vars(engine).values() if isinstance(v, engine.Profile)}
+        profiles = tuple((name, known[name]) for name in named.split(","))
     if "--comparer" in flags:
         return print(compare_files(*argv[1:3]))
     seeds = int(argv[1]) if len(argv) > 1 else 400
     if "--traces" in flags:
         import json
         traces = {}
-        for name, profile in PIRATE_PROFILES if pirates else PROFILES:
+        for name, profile in profiles:
             with _profile_scope(profile, before):
-                traces[name] = [run_galaxy(profile, seed, pirates=pirates)[0] for seed in range(seeds)]
+                traces[name] = [run_galaxy(profile, seed, pirates=pirates, turns=turns)[0] for seed in range(seeds)]
         json.dump(traces, sys.stdout)
         return
-    for name, profile in PIRATE_PROFILES if pirates else PROFILES:
+    for name, profile in profiles:
         with _profile_scope(profile, before):
-            stats, opening, automatic, ordered = run_profile(profile, seeds, pirates=pirates)
+            stats, opening, automatic, ordered = run_profile(profile, seeds, pirates=pirates, turns=turns)
         print(f"\n## {name} — {seeds} galaxies, {stats['tours']} tours tentés, {stats['resolu']} résolus, "
               f"lots refusés au dépôt {stats['lots_refuses']}/{stats['lots_refuses'] + stats['lots_acceptes']}")
         print(f"   ouverture refusée : {stats['ouverture']}/{seeds} ; automatiques après un tour : "

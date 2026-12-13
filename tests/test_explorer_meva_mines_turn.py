@@ -278,8 +278,8 @@ class MiningMevaTurnTests(unittest.TestCase):
         self.assertEqual(mining_of(finish(state=following(first, state))), (("M1", "B", 6),))
         original = coloniser._neutralize_empty_fleets
 
-        def m1_to_a(worlds, fleets, events):
-            original(worlds, fleets, events)
+        def m1_to_a(worlds, fleets, events, **kwargs):
+            original(worlds, fleets, events, **kwargs)
             worlds["M1"] = coloniser._start_mine_possession(replace(worlds["M1"], owner="A"))
 
         with mock.patch.object(coloniser, "_neutralize_empty_fleets", m1_to_a):
@@ -291,8 +291,8 @@ class MiningMevaTurnTests(unittest.TestCase):
         zero = finish(meva("m", "A", "FH", 1))
         self.assertEqual(mining_of(zero), (("A0", "A", 3),))
 
-        def a0_to_b(worlds, fleets, events):
-            original(worlds, fleets, events)
+        def a0_to_b(worlds, fleets, events, **kwargs):
+            original(worlds, fleets, events, **kwargs)
             worlds["A0"] = replace(worlds["A0"], owner="B")
 
         with mock.patch.object(coloniser, "_neutralize_empty_fleets", a0_to_b):

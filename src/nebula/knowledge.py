@@ -1195,7 +1195,40 @@ def validate(
             diagnostics.append(Diagnostic("condition", "possession_et_vp_a_verifier", ids))
         else:
             diagnostics.append(Diagnostic("erreur", "possession_non_etablie", ids))
+    if construction_supported(profile) and not capture_supported(profile):
+        diagnostics.extend(_envelope_conditions(view, orders, fleets, worlds))
     return Review(tuple(diagnostics))
+
+
+def _envelope_conditions(view, orders, fleets, worlds):
+    """NBL-D107 (lot P5) : une flotte que le lot vide sur un monde protégé publié d'un autre joueur ou du neutre.
+
+    Hors capture, D15 donne alors l'enveloppe au propriétaire du monde (ou au neutre) à l'étape de
+    capture, au lieu du refus de la base. Simple condition : le lot reste accepté, la résolution le
+    tranche ; les protections peuvent tomber, ou d'autres VC arriver par transfert, avant cette étape.
+    """
+    removed, received, cited = Counter(), Counter(), defaultdict(list)
+    for o in orders:
+        if o.action in FLEET_TRANSFER_TYPES and type(o.amount) is int:
+            removed[o.subject] += o.amount
+            received[o.target] += o.amount
+            cited[o.subject].append(o.id)
+        elif o.action is Action.PROBE_VC:
+            removed[o.subject] += 1
+            cited[o.subject].append(o.id)
+        elif o.action in FLEET_BUILD_TYPES:
+            received[o.target] += 1
+    found = []
+    for ident, ids in sorted(cited.items()):
+        fleet = fleets.get(ident)
+        if fleet is None or received[ident] or removed[ident] < fleet.vc + fleet.vt:
+            continue
+        intel = worlds.get(fleet.world)
+        details = getattr(intel, "details", None)
+        if details is None or details.owner == view.player or not (details.vi or details.vp):
+            continue
+        found.append(Diagnostic("condition", "enveloppe_prise_sur_monde_protege", tuple(ids)))
+    return found
 
 
 def preview(

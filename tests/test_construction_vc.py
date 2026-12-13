@@ -146,8 +146,13 @@ class ConstructionT02(unittest.TestCase):
     def test_capture_de_flotte_vide_sur_monde_protege_reste_hors_tranche(self):
         protected = replace(STATE, worlds=tuple(replace(w, vi=1) if w.id == "A0" else w
                                                 for w in STATE.worlds))
-        with self.assertRaisesRegex(UnsupportedScenario, "capture_de_flotte_vide_sur_monde_protege"):
+        from parite_fuzz import before_p5
+        with before_p5(CONSTRUCTION_PROFILE), self.assertRaisesRegex(
+                UnsupportedScenario, "capture_de_flotte_vide_sur_monde_protege"):
             resolve((MOVE,), protected)
+        # NBL-D107 (lot P5) : D15. Le VI d'A est le seul camp en guerre : l'enveloppe FA reste à A, en paix.
+        kept = fleet(resolve((MOVE,), protected).final)
+        self.assertEqual((kept.owner, kept.world, kept.peaceful), ("A", "A0", True))
         self.assertEqual(fleet(resolve((BUILD, MOVE), protected).final).world, "N")
 
     def test_rejet_si_monde_flotte_ou_orbite_ne_correspondent_pas(self):

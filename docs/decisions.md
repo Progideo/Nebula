@@ -3150,6 +3150,124 @@ enveloppes qui restent en orbite font plus souvent atteindre `combat_flotte_vide
 flotte vide, lot P8). Recommandation retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
 Voir [la parité dépôt-résolution](parite-depot-resolution.md#p3--nbl-d105-réalisé).
 
+## NBL-D106 — D09, blocage IV.7 et main-d’œuvre minière dans les profils anciens, là où la base refuse (acceptée le 13 décembre 2026)
+
+Lot P5 de la [parité dépôt-résolution](parite-depot-resolution.md#p5--nbl-d106-réalisé). Trois règles déjà
+retenues et appliquées dans les profils suivants s’appliquent, sur place, aux profils anciens qui refusaient
+le tour à leur place. Trois prédicats nouveaux les portent ; aucun prédicat existant ne change de valeur.
+
+1. **Prise d’une mine (NBL-D09, `mine_capture_fallback_supported`, tout profil doté de mines).** Là où D09
+   manque (`mines-ordinaires/1` à `combat-chaines/1`, `capture-ordinaire/1`, `fuite-directe/1`,
+   `blocage-industriel/1`, `pilote-ordinaire/3`, `tirs-concentres/1`, `tirs-protections/1`,
+   `sondage-cargaison/2`), une mine prise à l’étape de capture ou par émigration suit `mines-conventions/1` :
+   compteur du preneur à 1, capacité acquise et stock conservés, ni croissance ni extraction au tour de la
+   prise. Une mine disputée est neutralisée (NBL-D105). Cela remplace
+   `capture_ordinaire_de_mine_hors_tranche` et `compteur_capture_miniere_hors_tranche`.
+2. **Blocage industriel (R02 § IV.7, `blockade_fallback_supported`).** `capture-ordinaire/1` et
+   `fuite-directe/1`, seuls profils de la capture sans blocage, relèvent le blocage avec les règles de
+   `blocage-industriel/1` (`_blockade_rules`) : relevé et budget au poids 1, D07, mine bloquée (NBL-D55),
+   relevé repris après chaque phase (NBL-D103) pour l’activité de la mise au point. Cela remplace
+   `blocage_production_hors_tranche`.
+3. **Main-d’œuvre d’une mine (NBL-D13 à la mise au point, `mine_workforce_fallback_supported`, tout profil
+   doté de mines).** Les profils sans D13 ni blocage (`mines-ordinaires/1` à `combat-chaines/1`,
+   `capture-ordinaire/1`, `fuite-directe/1`) comptent l’extraction et les industries actives selon NBL-D89,
+   au lieu de `industrie_et_main_d_oeuvre_miniere_hors_tranche`, `emigration_et_mine_hors_tranche` et
+   `croissance_et_main_d_oeuvre_miniere_hors_tranche`. Comme dans NBL-D89, le rapport ne publie pas l’activité,
+   elle ne limite pas le budget suivant, et l’instantané admet toute activité entière jusqu’à son maximum.
+
+Exemples. Dans `capture-ordinaire/1`, `pilote-ordinaire/3` et `blocage-industriel/1`, N, mine d’E (capacité 2,
+compteur 6), 10 habitants, 7 MP, sans protection, et FA, 4 VC d’A en guerre : A prend N au compteur 1, avec
+7 MP, sa capacité 2 et ses 10 habitants, sans croissance ni extraction ; au troisième tour suivant sans ordre,
+le compteur vaut 4 (au lieu de `capture_ordinaire_de_mine_hors_tranche`). Si FE, 2 VC d’E, y est aussi en
+guerre, N devient neutre avec 7 MP et sa capacité. Si N est neutre et vide et qu’A y émigre 2 habitants, A la
+prend au compteur 1 avec 2 habitants et 5 MP (au lieu de `compteur_capture_miniere_hors_tranche`). Dans
+`capture-ordinaire/1` et `fuite-directe/1`, N, monde d’E de 10 habitants, 10 industries, 20 MP et 2 VI, porte
+8 VC d’A en guerre : la défense vaut 4, 4 UP sont bloquées, E dispose de 6 UP (7 sont refusées,
+`budget_de_production_insuffisant`) et N compte 6 industries actives, comme dans `blocage-industriel/1` (au
+lieu de `blocage_production_hors_tranche`). A0, mine d’A (capacité 3, compteur 4) de 10 industries,
+5 habitants au plafond et 10 MP : 3 habitants extraient, 13 MP, et min(10, 13, 5 − 3) = 2 industries actives
+(au lieu de `industrie_et_main_d_oeuvre_miniere_hors_tranche`) ; au tour suivant, A peut encore engager
+min(10, 5, 13) = 5 UP.
+
+R02 § VII.4 p. 44 : « Tout monde capturé ne produit pas de MP au tour où il est capturé » ; § III.1.6 p. 8 :
+« Un monde qui change de propriétaire ne produit pas de MP » et « on regarde le nombre total de populations
+auquel on ôte le nombre de populations qui ont effectué une tâche (production, émigration,...) » ; § IV.7
+pp. 21–22 : « toute flotte ennemie (non alliée) peut empêcher vos industries de produire » ; § VIII.1
+pp. 46–47 (émigration, capture, puis croissance, extraction et activité à la mise au point). NBL-D09, NBL-D13,
+NBL-D55, NBL-D89, NBL-D103 et NBL-D105 en tranchent le détail ; le moteur les applique déjà ailleurs.
+
+Un tour déjà résolu donne exactement le même résultat : la prise d’une mine sans D09 et le blocage hors des
+profils du blocage faisaient toujours refuser le tour (sans VC adverse en guerre sur un monde industriel à
+aucun des trois contrôles de l’ancienne garde, le relevé du blocage reste vide et l’activité vaut
+`min(industries, MP, population)`) ; les refus de main-d’œuvre levaient dès que l’ancien calcul différait de
+D13, qui l’encadre sinon (NBL-D89). Seuls des tours refusés, sans résultat officiel, se résolvent. Aucun format
+publié ne change (`MiningWorldDetails` publiait déjà le compteur, l’événement `blocage_industriel` existe).
+
+Lectures écartées :
+
+- **Étendre les prédicats existants** (`mining_conventions_supported`, `blockade_supported`,
+  `mine_workforce_settlement_supported`) : ils portent aussi D08, le blocage du dépôt et d’autres chaînes de
+  profils ; la matrice des profils changerait au-delà des refus levés ;
+- **Nouvelles versions de profil** : les parties en cours resteraient sur ces refus sans rien protéger ;
+- **Refus au dépôt** : ces refus naissent surtout sans ordre (orbite tirée, arrivée d’autres joueurs, siège,
+  croissance), qu’aucun diagnostic ne prévient ;
+- **Limiter la main-d’œuvre à `capture-ordinaire/1`** (lecture littérale du plan) : `fuite-directe/1` et les
+  profils antérieurs à la capture dotés de mines gardaient les mêmes refus sans ordre (environ 30 % des
+  galaxies mesurées), que la même preuve lève.
+
+Politique de version de NBL-D55 (correction sur place des refus du moteur), validée par le propriétaire du
+projet le 13 décembre 2026 : aucun profil n’est créé ni renommé. Recommandation retenue selon la consigne du
+propriétaire du projet du 12 décembre 2026. Limites : voir NBL-D89 (activité sans effet sur le budget) ; la
+garde du dépôt du Robotron ne change pas (ses profils portent déjà ces règles).
+
+## NBL-D107 — Enveloppe sur un monde protégé, hors capture (acceptée le 13 décembre 2026)
+
+Lot P5 de la parité. Périmètre : les profils où les enveloppes vides sont neutralisées sans étape de capture
+(`construction_supported` sans `capture_supported` : `construction-vc/1` à `combat-chaines/1`, dont
+`trajet-ordinaire/1`, `fin-pilote-sans-tresors/1`, `missionnaire-possession/1`, `missionnaire-convertis/1`,
+`robotron-destructions/1` et les profils de l’Explorateur). Prédicat `empty_fleet_fallback_supported`.
+
+Une enveloppe vide sur un monde protégé suit D15, au lieu du refus `capture_de_flotte_vide_sur_monde_protege` :
+dans ces profils, toutes les flottes sont en paix ; les VI et VP du monde sont donc le seul camp en guerre. Sur
+le monde protégé d’un joueur, l’enveloppe lui revient (elle reste à lui si elle l’était déjà) ; sur un monde
+neutre protégé, elle devient neutre et en guerre (§ VII.2, protections du neutre comptées comme un camp,
+NBL-D105). Une enveloppe prise par un joueur reste **en paix** : ces profils n’ont pas de posture de guerre
+(l’instantané la refuse, le rapport ne la publie pas, aucun ordre de posture n’y est raccordé), et la
+posture de guerre de D15 ne sert qu’à l’étape de capture, absente ici. Hors monde protégé, rien ne change :
+l’enveloppe devient neutre.
+
+Au dépôt, une condition non bloquante `enveloppe_prise_sur_monde_protege` signale un lot qui vide, par des
+transferts de VC ou de VT ou un sondage, une flotte du joueur sur un monde protégé publié d’un autre joueur ou
+du neutre. Le lot n’est pas refusé : la résolution le tranche désormais, et des protections détruites ou des
+VC reçus dans la phase peuvent encore changer l’issue. Le refus au dépôt envisagé par le plan (classe (b))
+serait excessif : mesuré sur 3 000 galaxies de `trajet-ordinaire/1`, `fin-pilote-sans-tresors/1` et
+`transferts-flottes/1`, les 23 lots ainsi signalés et refusés avant P5 pour ce code se résolvent tous.
+
+Exemples, dans `trajet-ordinaire/1`, `fin-pilote-sans-tresors/1` et `construction-vc/1`. N, monde d’E protégé
+par 2 VI, porte FV, enveloppe d’A : E prend FV, en paix (événement `capture_flotte_vide`). Sur N, monde d’A
+avec 1 VP, FV reste à A. Sur N neutre avec 1 VI, FV devient neutre et en guerre (`neutralisation_flotte_vide`).
+FA (2 VC d’A) et FB (1 VC d’A) sur N, monde d’E protégé : « FA T 2 VC FB » est accepté avec la condition ; FB
+a 3 VC et E prend FA. Chaque fois, les trois tours suivants sans ordre se résolvent.
+
+R02 § VII.4 p. 44 : « On appelle vaisseau en guerre tout vaisseau (VC ou VT) se trouvant sur une flotte en
+guerre ou tout vaisseau de protection du monde (VI ou VP) » ; « le monde est capturé ainsi que toutes les
+flottes vides qui s’y trouvent » ; « Les flottes, elles, sont capturées à chaque tour. Ainsi toute flotte vide
+se retrouvant sur un monde où il n’y a pas un seul vaisseau en guerre deviendra neutre ; même si elle vous
+appartenait le tour précédent ». § VII.2 p. 41 : le joueur neutre est en guerre avec tout le monde. NBL-D15.
+
+Lectures écartées :
+
+- **Refus au dépôt seul (b)** : ne couvre ni l’enveloppe neutre sur un monde qui devient protégé, ni les
+  ordres d’autres joueurs, et serait excessif dès que la résolution tranche ;
+- **Posture de guerre de D15** : l’instantané de ces profils refuse toute flotte de joueur en guerre ; il
+  faudrait un nouveau format, sans effet de jeu puisque l’enveloppe ne capture rien ;
+- **Enveloppe toujours neutre** : contraire au § VII.4, où les VI et VP sont des vaisseaux en guerre.
+
+Un tour déjà résolu donne exactement le même résultat : la base refusait toute enveloppe sur un monde protégé.
+Aucun format publié ne change ; la projection des rencontres reste celle du profil (D15 n’y est pas étendue,
+comme dans NBL-D105). Politique de version de NBL-D55. Recommandation retenue
+selon la consigne du propriétaire du projet du 12 décembre 2026.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

@@ -142,8 +142,14 @@ class OrdinaryTransfersTests(unittest.TestCase):
         to_world = Order("protections", "A", Action.TRANSFER_VC_TO_VI, "FA", amount=1)
         with self.assertRaisesRegex(UnsupportedScenario, "protection_de_monde_neutre_hors_tranche"):
             run(to_world, state=replace(STATE, fleets=(replace(FA, world="N"), FB)))
-        with self.assertRaisesRegex(UnsupportedScenario, "capture_de_flotte_vide_sur_monde_protege"):
-            run(to_world, state=replace(STATE, fleets=(replace(FA, vc=1, vt=0, cargo_mp=0), FB)))
+        emptied = replace(STATE, fleets=(replace(FA, vc=1, vt=0, cargo_mp=0), FB))
+        from parite_fuzz import before_p5
+        with before_p5(STATE.profile), self.assertRaisesRegex(UnsupportedScenario,
+                                                              "capture_de_flotte_vide_sur_monde_protege"):
+            run(to_world, state=emptied)
+        # NBL-D107 (lot P5) : D15 ; le monde d'A, protégé, est le seul camp en guerre : l'enveloppe reste à A.
+        kept = next(f for f in run(to_world, state=emptied).final.fleets if f.id == FA.id)
+        self.assertEqual((kept.owner, kept.vc, kept.peaceful), ("A", 0, True))
         with self.assertRaisesRegex(UnsupportedScenario, "cargaison_transfert_hors_tranche"):
             run(to_world, replace(use, target="FA"), state=replace(STATE, fleets=(replace(FA, vc=1, vt=0), FB)))
         for bad in (replace(use, target=None), replace(use, amount=0), replace(to_world, target="WB")):

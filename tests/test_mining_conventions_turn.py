@@ -17,7 +17,7 @@ from test_radar_projection import change
 from test_research_turn import MEMBERS, record
 from test_route_turn import finish, no_draw
 from test_turns import H, TICK
-from parite_fuzz import before_p3
+from parite_fuzz import before_p3, before_p5
 
 
 STATE = change(replace(BASE, profile=MINING_CONVENTIONS_PROFILE), "N", population=4, cap=8, mining_capacity=3, mp=9)
@@ -83,8 +83,12 @@ class MiningConventionsTurnTests(unittest.TestCase):
         self.assertIsInstance(known, MiningWorldDetails)
         self.assertEqual(known.possession_turns, 1)
         self.assertEqual(report.captures, ("N",))
-        with self.assertRaisesRegex(UnsupportedScenario, "compteur_capture_miniere_hors_tranche"):
-            run(MIGRATE, state=replace(STATE, profile=BLOCKADE_PROFILE))
+        blockade = replace(STATE, profile=BLOCKADE_PROFILE)
+        with before_p5(BLOCKADE_PROFILE), self.assertRaisesRegex(UnsupportedScenario,
+                                                                 "compteur_capture_miniere_hors_tranche"):
+            run(MIGRATE, state=blockade)
+        # NBL-D106 (lot P5) : sans D09 propre, la base, qui refusait, applique D09 : même mine prise.
+        self.assertEqual(record(run(MIGRATE, state=blockade).final.worlds, "N"), settled)
 
     def test_protected_mine_uses_winning_immigration_and_never_awards_a_tie(self):
         state = change(STATE, "N", vi=1, vp=2, cap=7)
@@ -122,8 +126,12 @@ class MiningConventionsTurnTests(unittest.TestCase):
         next_result = run(state=follow)
         latest = record(next_result.final.worlds, "B0")
         self.assertEqual((latest.population, latest.mp, latest.mining_capacity, latest.possession_turns), (22, 9, 2, 2))
-        with self.assertRaisesRegex(UnsupportedScenario, "capture_ordinaire_de_mine_hors_tranche"):
-            run(MOVE, WAR, state=replace(state, profile=BLOCKADE_PROFILE))
+        blockade = replace(state, profile=BLOCKADE_PROFILE)
+        with before_p5(BLOCKADE_PROFILE), self.assertRaisesRegex(UnsupportedScenario,
+                                                                 "capture_ordinaire_de_mine_hors_tranche"):
+            run(MOVE, WAR, state=blockade)
+        # NBL-D106 (lot P5) : D09 appliquée là où la base refusait : même prise qu'ici.
+        self.assertEqual(record(run(MOVE, WAR, state=blockade).final.worlds, "B0"), settled)
 
     def test_seventh_turn_since_capture_raises_yield_only_once(self):
         result = run(MIGRATE)
@@ -164,8 +172,9 @@ class MiningConventionsTurnTests(unittest.TestCase):
                          (None, start.population, start.mp, 2))
 
     def test_sqlite_failure_after_tentative_mine_capture_remains_atomic(self):
-        # Depuis NBL-D89, `mines-conventions/1` résout l'émigration de la mine A0 (D13) : le refus
-        # après la prise provisoire de N vient de `capture-ordinaire/1`, sans D09 (lot P5).
+        # Depuis NBL-D89, `mines-conventions/1` résout l'émigration de la mine A0 (D13), et depuis NBL-D106
+        # (lot P5) `capture-ordinaire/1` aussi : le refus après la prise provisoire de N est celui du moteur
+        # antérieur à P5 (`before_p5`), qui refusait la prise sans D09.
         source = replace(mine_at(STATE, "A0", possession=4, population=6, cap=6, industries=1, mp=5,
                                  mining_capacity=5), profile=CAPTURE_PROFILE)
         prior = prior_view(A_REPORT, source, "empereur")
@@ -181,7 +190,8 @@ class MiningConventionsTurnTests(unittest.TestCase):
                 now = H
                 frozen = db.close(4)
                 db.prepare_draws(4, {(STATE.game, 4, "mise_au_point", "croissance", "A0", 0): (10, 9)})
-                with self.assertRaisesRegex(UnsupportedScenario, "compteur_capture_miniere_hors_tranche"):
+                with before_p5(CAPTURE_PROFILE), self.assertRaisesRegex(UnsupportedScenario,
+                                                                        "compteur_capture_miniere_hors_tranche"):
                     db.resolve(4)
             with DurableGame.reopen(path, clock=clock) as db:
                 self.assertEqual(db.close(4), frozen)

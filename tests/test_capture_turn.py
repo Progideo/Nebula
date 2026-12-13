@@ -7,7 +7,7 @@ import unittest
 from nebula import _checkpoint
 from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import (
-    Action, CAPTURE_PROFILE, COMBAT_CHAINS_PROFILE, Fleet, InvalidTurn, MiningWorld,
+    Action, CAPTURE_PROFILE, COMBAT_CHAINS_PROFILE, Event, Fleet, InvalidTurn, MiningWorld,
     Order, RouteOrder, UnsupportedScenario,
 )
 from nebula.drafts import choices
@@ -19,7 +19,7 @@ from test_observation_research_turn import A_REPORT, B_REPORT, RAD, STATE as OBS
 from test_radar_projection import change, finish
 from test_research_turn import MEMBERS, record
 from test_turns import H, TICK
-from parite_fuzz import before_p3
+from parite_fuzz import before_p3, before_p5
 
 
 STATE = change(replace(OBS, profile=CAPTURE_PROFILE), "B0", population=10, industries=0, mp=11)
@@ -108,8 +108,13 @@ class CaptureTurnTests(unittest.TestCase):
         start = record(STATE.worlds, "B0")
         mine = MiningWorld(**{**asdict(start), "mining_capacity": 2}, possession_turns=0)
         worlds = tuple(mine if w.id == mine.id else w for w in STATE.worlds)
-        with self.assertRaisesRegex(UnsupportedScenario, "capture_ordinaire_de_mine_hors_tranche"):
+        with before_p5(STATE.profile), self.assertRaisesRegex(UnsupportedScenario,
+                                                              "capture_ordinaire_de_mine_hors_tranche"):
             run(WAR, MOVE, state=replace(STATE, worlds=worlds))
+        # NBL-D106 (lot P5) : D09, comme `mines-conventions/1` : A prend la mine au compteur 1, sans extraction.
+        taken_mine = record(run(WAR, MOVE, state=replace(STATE, worlds=worlds)).final.worlds, "B0")
+        self.assertEqual((taken_mine.owner, taken_mine.possession_turns, taken_mine.mp, taken_mine.mining_capacity),
+                         ("A", 1, 11, 2))
         own_empty = replace(envelope, owner="B", peaceful=True)
         settled = run(state=replace(STATE, fleets=(*STATE.fleets, own_empty)))
         post = record(settled.final.fleets, "FV")
@@ -119,8 +124,16 @@ class CaptureTurnTests(unittest.TestCase):
         industrial = set_fleet(change(STATE, "B0", industries=2, population=10, cap=10),
                                "FA", world="B0", peaceful=False)
         invest = Order("production", "B", Action.RESEARCH_DEP, "B0", amount=1)
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_production_hors_tranche"):
+        with before_p5(STATE.profile), self.assertRaisesRegex(UnsupportedScenario, "blocage_production_hors_tranche"):
             run(invest, state=industrial)
+        # NBL-D106 (lot P5) : blocage IV.7 de `blocage-industriel/1`. 3 VC d'A en guerre contre les 2 VC de B
+        # en paix (NBL-D07) : 1 UP bloquée, B engage 1 UP sur 2 ; A prend ensuite B0 (seul camp en guerre).
+        blocked = run(invest, state=industrial)
+        self.assertIn(Event("1", "blocage_industriel", "B0", "B", amount=1), blocked.events)
+        self.assertTrue(blocked.outcomes[0].applied)
+        self.assertEqual(record(blocked.final.worlds, "B0").owner, "A")
+        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
+            run(replace(invest, amount=2), state=industrial)
         relaxed = run(PEACE, invest, state=industrial)
         self.assertTrue(record(relaxed.phase("1").fleets, "FA").peaceful)
         self.assertEqual(record(relaxed.phase("3").worlds, "B0").mp, 10)
@@ -130,12 +143,15 @@ class CaptureTurnTests(unittest.TestCase):
         self.assertEqual(record(safe.phase("3").worlds, "B0").mp, 10)
         self.assertEqual(record(safe.final.worlds, "B0").owner, "A")
         arrival = change(STATE, "B0", industries=2, vi=1)
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_production_hors_tranche"):
+        with before_p5(STATE.profile), self.assertRaisesRegex(UnsupportedScenario, "blocage_production_hors_tranche"):
             run(WAR, MOVE, state=arrival)
+        # Arrivée au poids 14 : relevé repris (NBL-D103) ; défense 1 VI × 2 + 2 VC de B ≥ 3 VC : rien de bloqué.
+        self.assertEqual(record(run(WAR, MOVE, state=arrival).final.worlds, "B0").active, 2)
         new_industry = set_fleet(change(STATE, "B0", vi=7), "FA", world="B0", peaceful=False)
         convert = Order("conversion", "B", Action.CONVERT_VI_TO_INDUSTRY, "B0", amount=1)
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_production_hors_tranche"):
+        with before_p5(STATE.profile), self.assertRaisesRegex(UnsupportedScenario, "blocage_production_hors_tranche"):
             run(convert, state=new_industry)
+        self.assertEqual(record(run(convert, state=new_industry).final.worlds, "B0").active, 1)
 
     def test_stance_conflicts_old_profiles_and_foreign_fleet(self):
         with self.assertRaisesRegex(InvalidTurn, "postures_incompatibles"):
