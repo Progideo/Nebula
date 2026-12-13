@@ -2993,6 +2993,65 @@ mais bloque l’activité de la mise au point. Recommandation retenue selon la c
 propriétaire du projet du 12 décembre 2026.
 Voir [la parité dépôt-résolution](parite-depot-resolution.md#p2--nbl-d103-réalisé).
 
+## NBL-D104 — Coût des industries de la classe du joueur au dépôt (acceptée le 13 décembre 2026)
+
+Périmètre : `GameTurns.submit`, tous les profils où « M_m C x I » ou « VI M_m C x I » est
+raccordé. Le dépôt passe à `knowledge.validate` la classe du joueur, lue dans sa fiche
+de l’instantané (`own_role`). Quand le rapport publié ne joint pas de classe aux détails
+du monde (rapport du tour zéro, ou classe Pirate et Explorateur, absentes de
+`INDUSTRY_COST_ROLES`), le contrôle du coût des industries prend le coût exact de cette
+classe (`industrial_plan`, le barème de la résolution) au lieu du plus bas de l’Empereur
+et de l’Antiquaire. Les codes ne changent pas : `vi_de_conversion_insuffisants`,
+`budget_connu_insuffisant`, `vi_connus_insuffisants`. L’aperçu, qui ne lit que le
+rapport, garde la condition `cout_classe_non_publie` et le bas de la fourchette ; aucun
+format publié ne change et la résolution n’est pas touchée.
+
+R02 § IV.5 p. 20 : une industrie coûte 4 UP ou 4 VI à l’Empereur, 5 UP et 5 VI au
+Missionnaire, 5 UP et 6 VI aux autres classes. Un Robotron de `robotron-combat/1` dont
+le monde de départ a 2 VI dépose au tour 1 « M_m C 2 VI » et « VI M_m C 1 I » : 4 VI au
+poids 7, assez pour un Empereur, pas pour lui. Avant NBL-D104, le lot était accepté
+(seule la condition `cout_classe_non_publie`), puis le tour gelé levait
+`vi_de_conversion_insuffisants` ; il est désormais refusé au dépôt. Le même lot avec
+4 VI au départ (6 au poids 7) est accepté et résolu (0 VI, 11 industries), comme celui
+d’un Empereur à 2 VI. Avec un budget de 8 UP, « M_m C 2 I » coûte 10 UP au Robotron :
+refusé au dépôt (`budget_connu_insuffisant`) au lieu de `budget_de_production_insuffisant`
+à la résolution.
+
+La classe est une donnée propre du joueur, déjà connue de lui ; elle ne révèle rien
+d’autre (NBL-D70 lit la même fiche pour la garde du Robotron). Le contrôle est celui que
+le dépôt applique depuis le tour 2 à toute classe publiée, sur les mêmes stocks
+(VI publiés, constructions et transformations du poids 3, sondes du poids 2) : un lot
+nouvellement refusé par `vi_de_conversion_insuffisants` ou `budget_connu_insuffisant` lève
+à la résolution ; un lot refusé par `vi_connus_insuffisants` (VI vers une flotte après une
+conversion) contient un ordre que la résolution refuserait (`vi_insuffisants`), comme dès
+le tour 2 quand la classe est publiée (mesure de
+[la parité dépôt-résolution](parite-depot-resolution.md#nbl-d104--coût-de-la-classe-au-dépôt)).
+
+Lectures écartées :
+
+- **Publier `own_role` dès le rapport du tour zéro** : nouveau format du rapport de
+  départ, rapports déjà publiés différents de ceux d’une partie rejouée ;
+- **Contrôle dans la seule garde du Robotron** (`_combat_guard`) : laisse l’Antiquaire, le
+  Marchand, le Missionnaire et le Pirate lever au tour gelé, et double un contrôle que
+  `validate` sait déjà faire ;
+- **Le plus haut coût des classes** quand le rapport se tait : refuserait des lots
+  valides d’un Empereur.
+
+Politique de version de NBL-D55 (correction sur place des refus du moteur) : aucun
+profil n’est créé ni renommé, aucun tour déjà résolu ne change (les ordres acceptés sont
+conservés tels quels par les points de reprise, sans nouveau contrôle). Limites : le
+brouillon web reste plus permissif que le dépôt au tour 1 (il annonce la condition
+`cout_classe_non_publie`).
+
+La même classe propre fixe deux autres contrôles du dépôt qui ne lisaient que le rapport.
+Le plafond de recherche DEP prenait celui de l’Empereur (10 UP par niveau) quand la classe
+n’était pas lue : au Marchand du tour 1 (8 UP) et au Pirate de tout tour (9 UP, sa classe
+n’entre pas dans le barème des industries). Au DEP 5, 19 UP passaient le dépôt (plafond 20)
+et levaient `up_au_dela_du_plafond` au tour gelé (plafond 18 du Pirate) ; la revue en a
+mesuré 55 sur 14 303 lots. Ils sont désormais refusés au dépôt. Les transformations en VT
+réservées au Marchand étaient refusées au tour 1 (`transformation_vt_non_autorisee`) alors
+que la résolution les accepte : elles sont désormais admises.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

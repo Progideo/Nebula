@@ -91,11 +91,11 @@ class ClotureONR(unittest.TestCase):
         validation_started, validatable, close_attempted = Event(), Event(), Event()
         self.now = H - TICK
 
-        def slow_validation(*args):
+        def slow_validation(*args, **kwargs):
             validation_started.set()
             if not validatable.wait(2):
                 raise RuntimeError("attente de la validation")
-            return validate(*args)
+            return validate(*args, **kwargs)
 
         def close():
             close_attempted.set()
@@ -128,8 +128,8 @@ class ClotureONR(unittest.TestCase):
                 first = app.submit(ACCOUNT_A, TURN, A_ORDERS).receipt
                 observed = H + TICK if at_validation else H
 
-                def validate_while_clock_ticks(*args):
-                    review = validate(*args)
+                def validate_while_clock_ticks(*args, **kwargs):
+                    review = validate(*args, **kwargs)
                     self.now = observed
                     return review
 

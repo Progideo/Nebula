@@ -210,7 +210,10 @@ script sur `main` et sur la branche, et `ProfileTests`).
   comptent toujours.
 - **Coût industriel** (§ IV.5 p. 20) : 5 UP par industrie construite, 6 VI par
   industrie transformée, publiés à l’aperçu (`IndustryPreviewEffect`) et contrôlés
-  au dépôt (`budget_connu_insuffisant`).
+  au dépôt (`budget_connu_insuffisant`). Le rapport du tour zéro ne publie pas la
+  classe : depuis [NBL-D104](decisions.md#nbl-d104--coût-des-industries-de-la-classe-du-joueur-au-dépôt-proposée-le-13-décembre-2026),
+  le dépôt la lit dans la fiche du joueur et contrôle aussi le tour 1 au coût du
+  Robotron (`vi_de_conversion_insuffisants` au lieu d’une levée du tour gelé).
 - **Garde du dépôt** ([NBL-D70](decisions.md#nbl-d70--garde-du-dépôt-de-robotron-combat1-acceptée-le-13-décembre-2026)),
   `src/nebula/_combat_guard.py`, appelée par `GameTurns.submit` pour tous les
   joueurs du profil, après l’aperçu : `tir_destruction_complete_hors_tranche`

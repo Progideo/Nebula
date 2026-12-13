@@ -26,7 +26,7 @@ from nebula.coloniser import (
     FrozenOrders, InvalidTurn, MiningWorld, Order, Profile, RouteOrder, Snapshot, UnsupportedScenario, World,
     action_supported, resolve_turn,
 )
-from nebula.knowledge import TotalFleet, WorldIntel, preview, project_report
+from nebula.knowledge import TotalFleet, WorldDetails, WorldIntel, preview, project_report
 from nebula.publication import PublishedReport
 from nebula.turns import GameTurns, Mode
 import parite_fuzz
@@ -1137,6 +1137,120 @@ class UnbiasedFuzzTests(unittest.TestCase):
 
 
 
+def turn_zero_game(home_vi, industries=10):
+    """Vrai départ de `robotron-combat/1` (rapports du tour zéro sans classe jointe), au tour 1.
+
+    R et S sont Robotrons (5 UP, 6 VI par industrie), E Empereur (4 UP, 4 VI), A Antiquaire (5 UP, 6 VI).
+    Chaque départ a 10 habitants (plafond 20), `industries` industries, 20 MP et `home_vi` VI.
+    """
+    from nebula.galaxy import GalaxySpec, generate_galaxy
+    from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
+    roles = (("R", "robotron"), ("S", "robotron"), ("E", "empereur"), ("A", "antiquaire"))
+    draft = generate_galaxy(GalaxySpec(18, 10, 50, 4), 99)
+    settings = StartSettings("tour-zero-industries", Resources(10, 20, industries, 20, 0, 0, home_vi),
+                             Resources(0, 5, 0, 3, 0), initial_rad=1, fleet_vc=1,
+                             duration_min=40, duration_max=40, mode=Mode.AUTOMATED)
+    entries = tuple(ChosenEntry("c-" + i, (EntryChoice(r, i, 40),), 0) for i, r in roles)
+    start = freeze_start(draft, settings, entries, tuple(zip([i for i, _ in roles], draft.starts)))
+    players = tuple(engine.ObservationResearchPlayer(p.id, p.role, p.ali, p.rad, p.dep, p.car, 0, 1, 1)
+                    for p in start.players)
+    state = Snapshot(settings.game, 1, "v1", PROFILE, 40, players, start.worlds, start.fleets)
+    app = GameTurns({"c-" + i: i for i, _ in roles}, start.reports, clock=lambda: H - TICK, mode=Mode.AUTOMATED)
+    app.open(state, H)
+    homes = {w.owner: w.id for w in state.worlds if w.owner}
+    return app, state, homes
+
+
+class TurnZeroIndustryCostTests(unittest.TestCase):
+    """NBL-D104 : au tour 1, le rapport du tour zéro ne publie pas la classe ; le dépôt la tient de la fiche.
+
+    Avant NBL-D104, le contrôle prenait le coût le plus bas des classes (4 VI, 4 UP de l'Empereur) :
+    « M_m C 2 VI » puis « VI M_m C 1 I » d'un Robotron à 2 VI était accepté, puis le tour gelé
+    levait `vi_de_conversion_insuffisants` (R02 § IV.5 p. 20 : 6 VI pour le Robotron).
+    """
+
+    def lot(self, homes, player, *extra):
+        home = homes[player]
+        return (Order(f"{player.lower()}-vi", player, Action.BUILD_VI, home, amount=2),
+                Order(f"{player.lower()}-conv", player, Action.CONVERT_VI_TO_INDUSTRY, home, amount=1)) + extra
+
+    def submit(self, app, player, orders):
+        result = app.submit("c-" + player, 1, orders)
+        return result, {d.code for d in result.review.diagnostics if d.severity == "erreur"}
+
+    def test_turn_zero_report_has_no_class(self):
+        app, _, homes = turn_zero_game(2)
+        details = next(w for w in app.report("c-R").knowledge.worlds if w.id == homes["R"]).details
+        self.assertIs(type(details), WorldDetails)
+
+    def test_robotron_conversion_short_of_six_vi_is_refused_at_deposit(self):
+        app, state, homes = turn_zero_game(2)
+        orders = self.lot(homes, "R")
+        result, codes = self.submit(app, "R", orders)
+        self.assertIsNone(result.receipt)
+        self.assertEqual(codes, {"vi_de_conversion_insuffisants"})
+        # Le même lot, gelé, faisait refuser le tour : 2 + 2 VI au poids 7 pour 6 VI.
+        self.assertEqual(refusal(state, *orders), "vi_de_conversion_insuffisants")
+        # L'aperçu, sans la fiche, garde la condition du coût non publié et le bas de la fourchette.
+        view = app.report("c-R")
+        shown = preview(view.knowledge, PROFILE, orders, foreign_fleets=view.foreign_fleets)
+        self.assertIn("cout_classe_non_publie", {d.code for d in shown.review.diagnostics})
+        self.assertTrue(shown.review.accepted)
+
+    def test_robotron_with_six_vi_and_emperor_with_four_are_accepted_and_resolved(self):
+        app, state, homes = turn_zero_game(4)
+        robotron = self.lot(homes, "R")
+        result, codes = self.submit(app, "R", robotron)
+        self.assertIsNotNone(result.receipt, codes)
+        after = record_world(finish(*robotron, state=state), homes["R"])
+        self.assertEqual((after.vi, after.industries), (0, 11))
+        app, state, homes = turn_zero_game(2)
+        emperor = self.lot(homes, "E")
+        result, codes = self.submit(app, "E", emperor)
+        self.assertIsNotNone(result.receipt, codes)
+        after = record_world(finish(*emperor, state=state), homes["E"])
+        self.assertEqual((after.vi, after.industries), (0, 11))
+        # L'Antiquaire paie 6 VI comme le Robotron : refusé à 4 VI, sans lever au tour gelé.
+        _, codes = self.submit(app, "A", self.lot(homes, "A"))
+        self.assertEqual(codes, {"vi_de_conversion_insuffisants"})
+
+    def test_robotron_industry_budget_uses_five_up(self):
+        # Budget de 8 UP (min(8 industries, 10 habitants, 20 MP)) : 2 industries coûtent 10 UP au
+        # Robotron, 8 à l'Empereur.
+        app, state, homes = turn_zero_game(0, industries=8)
+        for player, accepted in (("R", False), ("E", True)):
+            with self.subTest(player=player):
+                build = (Order(f"{player.lower()}-ind", player, Action.BUILD_INDUSTRY, homes[player], amount=2),)
+                result, codes = self.submit(app, player, build)
+                self.assertEqual(result.receipt is not None, accepted, codes)
+                if accepted:
+                    self.assertIsNone(refusal(state, *build))
+                else:
+                    self.assertEqual(codes, {"budget_connu_insuffisant"})
+                    self.assertEqual(refusal(state, *build), "budget_de_production_insuffisant")
+
+    def test_vi_transfer_after_conversion_counts_six_vi(self):
+        # 8 VI : la conversion en prend 6 au poids 7, il en reste 2 pour le poids 11. La résolution ne lève
+        # pas (elle refuse l'ordre, `vi_insuffisants`) ; le dépôt le refuse désormais d'après le coût exact.
+        app, state, homes = turn_zero_game(8)
+        home = homes["R"]
+        fleet = next(f.id for f in state.fleets if f.owner == "R" and f.world == home)
+        convert = Order("r-conv", "R", Action.CONVERT_VI_TO_INDUSTRY, home, amount=1)
+        for amount, accepted in ((3, False), (2, True)):
+            with self.subTest(amount=amount):
+                give = Order("r-don", "R", Action.TRANSFER_VI_TO_FLEET, home, fleet, amount)
+                result, codes = self.submit(app, "R", (convert, give))
+                self.assertEqual(result.receipt is not None, accepted, codes)
+                outcome = next(o for o in finish(convert, give, state=state).outcomes if o.id == give.id)
+                self.assertEqual(outcome.applied, accepted)
+                if not accepted:
+                    self.assertEqual(codes, {"vi_connus_insuffisants"})
+
+
+def record_world(result, ident):
+    return next(w for w in result.final.worlds if w.id == ident)
+
+
 class MidGameFuzzTests(unittest.TestCase):
     """NBL-D70 en mi-partie (`tests/robotron_mi_partie.py`, troisième revue) : échantillon de la suite.
 
@@ -1150,6 +1264,14 @@ class MidGameFuzzTests(unittest.TestCase):
         self.assertEqual({k: n for k, n in alone.items() if k[0] != "monde_non_observe"}, {}, samples[:1])
         self.assertGreater(stats["lots_acceptes"], 100, stats)
         self.assertGreater(stats["tours_resolus:fuzz"], 0, stats)
+
+    def test_turn_one_lots_do_not_raise_on_their_own(self):
+        # NBL-D104 : tours 1 et 2 tirés du seul rapport publié, sans amorce (tour 1 sur le rapport du
+        # tour zéro). Avant NBL-D104, 5 lots sur 400 levaient seuls (`vi_de_conversion_insuffisants`).
+        from robotron_mi_partie import play
+        stats, alone, samples, _ = play(11, 100, 0, 1)
+        self.assertEqual({k: n for k, n in alone.items() if k[0] != "monde_non_observe"}, {}, samples[:1])
+        self.assertGreater(stats["lots_acceptes"], 300, stats)
 
 
 if __name__ == "__main__":

@@ -441,8 +441,13 @@ def validate(
     view: Knowledge, profile: Profile, orders: tuple[Order, ...], *,
     foreign_fleets: tuple[Union["DetailedFleet", "TotalFleet"], ...] = (),
     own_unloadable_treasures: frozenset[str] = frozenset(),
+    own_role: Optional[str] = None,
 ) -> Review:
-    """Valide la vue publiée, avec une autorisation propre optionnelle au dépôt."""
+    """Valide la vue publiée, avec une autorisation propre optionnelle au dépôt.
+
+    `own_role` : classe du joueur lui-même, que le dépôt tient de sa fiche (NBL-D104). Elle fixe
+    le coût des industries quand le rapport ne la publie pas (rapport du tour zéro, Pirate).
+    """
     _require_published(view)
     if not profile_supported(profile):
         return Review((Diagnostic("erreur", "profil_hors_tranche"),))
@@ -588,7 +593,8 @@ def validate(
         up = sum(o.amount for o in investments)
         roles = ({_industry_role(owned_details(w)) for w in worlds.values()} - {None}
                  if merchant_trade_supported(profile) else set())
-        role = next(iter(roles)) if len(roles) == 1 else None
+        # La classe propre (NBL-D104) fixe le plafond quand le rapport ne la publie pas.
+        role = (next(iter(roles)) if len(roles) == 1 else None) or own_role
         if up > dep_investment_limit(view.dep, role):
             diagnostics.append(Diagnostic("erreur", "up_au_dela_du_plafond", tuple(o.id for o in investments)))
         else:
@@ -615,7 +621,8 @@ def validate(
     extended_transfers = world_transfers_supported(profile)
     invalid_transfers = set()
     neutral_protections = set()
-    known_merchant = merchant_conversion_supported(profile) and merchant_is_published(view)
+    known_merchant = merchant_conversion_supported(profile) and (merchant_is_published(view)
+                                                                 or own_role == "marchand")
 
     def can_transfer(order):
         donor = fleets.get(order.subject)
@@ -1060,7 +1067,7 @@ def validate(
     conversion_costs = {}
     for ident, claims in sorted(conversions.items()):
         details = owned_details(worlds[ident])
-        low, high = industry_cost_range(_industry_role(details),
+        low, high = industry_cost_range(_industry_role(details) or own_role,
                                         sum(o.amount for o in claims), conversion=True)
         conversion_costs[ident] = low, high
         available = world_stock(ident, details, "vi")
@@ -1100,7 +1107,7 @@ def validate(
     for ident, claims in sorted(expenses.items()):
         w = owned_details(worlds[ident])
         industries = sum(o.amount for o in claims if o.action is Action.BUILD_INDUSTRY)
-        low, high = industry_cost_range(_industry_role(w), industries, conversion=False)
+        low, high = industry_cost_range(_industry_role(w) or own_role, industries, conversion=False)
         allocated = sum(o.amount for o in claims if o.action is not Action.BUILD_INDUSTRY)
         available = min(w.industries, w.population, w.mp)
         known_active = (local_mining_workforce_supported(profile)

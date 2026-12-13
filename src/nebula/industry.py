@@ -15,6 +15,7 @@ _COSTS = MappingProxyType({
     "explorateur": (5, 6),
     "marchand": (5, 6),
 })
+CLASS_ROLES = tuple(_COSTS)
 
 
 @dataclass(frozen=True)

@@ -123,6 +123,20 @@ class MerchantConversionTests(unittest.TestCase):
         self.assertEqual(preview(again.knowledge, PROFILE, (order, LOAD)),
                          preview(a.knowledge, PROFILE, (order, LOAD)))
 
+    def test_turn_one_merchant_is_known_from_the_deposit(self):
+        """NBL-D104 : au tour 1, le rapport ne publie pas la classe ; le dépôt la tient de la fiche."""
+        from dataclasses import asdict, fields
+        from nebula.knowledge import WorldDetails, validate
+        names = {f.name for f in fields(WorldDetails)}
+        view = next(reports(STATE)).knowledge
+        classless = replace(view, worlds=tuple(
+            replace(w, details=WorldDetails(**{k: v for k, v in asdict(w.details).items() if k in names}))
+            if w.details is not None else w for w in view.worlds))
+        order = conversion()
+        for role, accepted in ((None, False), ("marchand", True), ("empereur", False)):
+            with self.subTest(role=role):
+                self.assertEqual(validate(classless, PROFILE, (order,), own_role=role).accepted, accepted)
+
     def test_sqlite_private_report_and_replay(self):
         order = conversion()
         now = H - TICK
