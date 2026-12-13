@@ -639,6 +639,63 @@ def capture_fallback_supported(profile: Profile) -> bool:
     return capture_supported(profile)
 
 
+def mine_capture_fallback_supported(profile: Profile) -> bool:
+    """Lot P5 de la parité (NBL-D106) : D09 là où la base refuse la prise d'une mine.
+
+    Tout profil doté de mines (`mining_supported`). Là où D09 manque (`mines-ordinaires/1` à
+    `combat-chaines/1`, `capture-ordinaire/1`, `fuite-directe/1`, `blocage-industriel/1`,
+    `pilote-ordinaire/3`, `tirs-concentres/1`, `tirs-protections/1`, `sondage-cargaison/2`), une mine
+    prise à l'étape de capture ou par émigration suit `mines-conventions/1` : compteur du preneur à 1,
+    capacité acquise et stock conservés, ni croissance ni extraction au tour de la prise ; une mine
+    disputée est neutralisée (NBL-D105). Cela remplace `capture_ordinaire_de_mine_hors_tranche` et
+    `compteur_capture_miniere_hors_tranche`. Sans effet là où le profil porte déjà D09.
+    """
+    return mining_supported(profile)
+
+
+def mine_workforce_fallback_supported(profile: Profile) -> bool:
+    """Lot P5 de la parité (NBL-D106) : NBL-D89 hors blocage.
+
+    Tout profil doté de mines. Ceux qui n'ont ni D13 ni le blocage (`mines-ordinaires/1` à
+    `combat-chaines/1`, `capture-ordinaire/1`, `fuite-directe/1`) comptent à la mise au point la
+    main-d'œuvre d'une mine selon D13, comme `mine_workforce_settlement_supported` depuis le lot P4,
+    au lieu des refus `industrie_et_main_d_oeuvre_miniere_hors_tranche`,
+    `emigration_et_mine_hors_tranche` et `croissance_et_main_d_oeuvre_miniere_hors_tranche`. Le
+    rapport ne publie toujours pas l'activité et elle ne limite pas le budget. Sans effet ailleurs.
+    """
+    return mining_supported(profile)
+
+
+def blockade_fallback_supported(profile: Profile) -> bool:
+    """Lot P5 de la parité (NBL-D106) : blocage IV.7 de `blocage-industriel/1` là où la base refuse.
+
+    `capture-ordinaire/1` et `fuite-directe/1` relèvent le blocage industriel avec les règles
+    de `blocage-industriel/1` (`_blockade_rules`), au lieu du refus
+    `blocage_production_hors_tranche`. Sans effet dans les profils qui ont déjà le blocage.
+    """
+    return capture_supported(profile)
+
+
+def empty_fleet_fallback_supported(profile: Profile) -> bool:
+    """Lot P5 de la parité (NBL-D107) : D15 pour une enveloppe sur un monde protégé, hors capture.
+
+    Dans les profils où les enveloppes vides sont neutralisées sans capture
+    (`construction_supported` sans `capture_supported`), une enveloppe sur un monde protégé suit
+    D15 au lieu du refus `capture_de_flotte_vide_sur_monde_protege` : les VI et VP du monde sont
+    le seul camp en guerre ; l'enveloppe passe au propriétaire du monde, ou devient neutre sur un
+    monde neutre. Sans posture de guerre dans ces profils, elle reste en paix (NBL-D107).
+    """
+    return construction_supported(profile)
+
+
+def _blockade_rules(profile: Profile) -> Profile:
+    """Profil dont le blocage industriel s'applique : `blocage-industriel/1` pour `capture-ordinaire/1`
+    et `fuite-directe/1` (NBL-D106), le profil lui-même ailleurs."""
+    if blockade_fallback_supported(profile) and not blockade_supported(profile):
+        return BLOCKADE_PROFILE
+    return profile
+
+
 def flee_supported(profile: Profile) -> bool:
     return profile == FLEE_PROFILE or blockade_supported(profile)
 
@@ -1673,7 +1730,9 @@ def _check_snapshot(state):
                         # NBL-D55 et NBL-D89 : dans un profil du blocage sans D13, l'activité publiée
                         # par la mise au point précédente (blocage et main-d'œuvre de la mine retirés)
                         # peut être inférieure au maximum. Elle ne limite pas le budget du tour.
-                        mine_blockade_supported(state.profile)
+                        # NBL-D106 : de même dans `capture-ordinaire/1` et `fuite-directe/1`, hors blocage.
+                        (mine_blockade_supported(state.profile)
+                         or mine_workforce_fallback_supported(state.profile))
                         and _natural(world.active) and world.active <= maximum):
                     raise UnsupportedScenario("industrie_active_miniere_initiale_hors_tranche")
         if (not isinstance(world.coordinates, tuple) or len(world.coordinates) != 2
@@ -1949,7 +2008,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             target = worlds[o.target]
             if target.kind == "trou_noir":
                 raise UnsupportedScenario("emigration_trou_noir_hors_tranche")
-            if (blockades is not None and not blockade_follow_supported(state.profile)
+            if (blockades is not None and not blockade_follow_supported(_blockade_rules(state.profile))
                     and (o.subject in blockades.budgets or o.target in blockades.budgets)):
                 # Avant NBL-D103 seulement : le relevé suit désormais la population émigrée.
                 raise UnsupportedScenario("emigration_et_blocage_hors_tranche")
@@ -1974,7 +2033,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                 human_senders[o.target].add(o.player)
             if worlds[o.target].kind == "trou_noir" and not black_hole_emigration_supported(state.profile):
                 raise UnsupportedScenario("emigration_trou_noir_hors_tranche")
-            if (blockades is not None and not blockade_follow_supported(state.profile)
+            if (blockades is not None and not blockade_follow_supported(_blockade_rules(state.profile))
                     and (o.subject in blockades.budgets or o.target in blockades.budgets)):
                 # Avant NBL-D103 seulement : le relevé suit désormais la population émigrée.
                 raise UnsupportedScenario("emigration_et_blocage_hors_tranche")
@@ -2267,7 +2326,7 @@ def _ordinary_weight_eleven(orders, worlds, fleets, players, outcome, events):
     return worlds, fleets
 
 
-def _neutralize_empty_fleets(worlds, fleets, events) -> None:
+def _neutralize_empty_fleets(worlds, fleets, events, *, fallback=False) -> None:
     # VII.4 : les VI et VP comptent comme vaisseaux en guerre. Les autres
     # rapports de force/captures de flottes sont exclus de la tranche.
     for fleet in fleets.values():
@@ -2275,7 +2334,18 @@ def _neutralize_empty_fleets(worlds, fleets, events) -> None:
             continue
         world = worlds[fleet.world]
         if world.vp or world.vi:
-            raise UnsupportedScenario("capture_de_flotte_vide_sur_monde_protege")
+            if not fallback:
+                raise UnsupportedScenario("capture_de_flotte_vide_sur_monde_protege")
+            # NBL-D107 (lot P5) : D15. Toutes les flottes de ces profils sont en paix : les VI et VP
+            # du monde sont le seul camp en guerre (§ VII.4 p. 44) ; le neutre en est un (NBL-D105).
+            # L'enveloppe passe au propriétaire du monde, ou devient neutre et en guerre (§ VII.2).
+            # Prise par un joueur, elle reste en paix : ces profils n'ont pas de posture de guerre.
+            if fleet.owner != world.owner:
+                fleets[fleet.id] = replace(fleet, owner=world.owner, peaceful=world.owner is not None)
+                events.append(Event("capture", "neutralisation_flotte_vide", fleet.id, fleet.owner, world.id)
+                              if world.owner is None else
+                              Event("capture", "capture_flotte_vide", fleet.id, world.owner, world.id))
+            continue
         if fleet.owner is not None:
             # VII.2 : une flotte neutre est toujours en guerre, mais ici sans vaisseau.
             fleets[fleet.id] = replace(fleet, owner=None, peaceful=False)
@@ -3095,7 +3165,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     mine_conventions = mining_conventions_supported(state.profile) or explorer_meva_mines_supported(state.profile)
     # T09z-e : D13 sans la chaîne de `mining_workforce_supported`. NBL-D89 : à la mise au point,
     # aussi dans les profils du blocage industriel.
-    local_mining_workforce = mine_workforce_settlement_supported(state.profile)
+    local_mining_workforce = (mine_workforce_settlement_supported(state.profile)
+                              # NBL-D106 (lot P5) : aussi hors blocage, dans `capture-ordinaire/1` et `fuite-directe/1`.
+                              or mine_workforce_fallback_supported(state.profile))
+    # NBL-D106 (lot P5) : D09 pour la prise d'une mine là où le profil ne la portait pas (la base refusait).
+    capture_mines = mine_conventions or mine_capture_fallback_supported(state.profile)
+    # NBL-D106 (lot P5) : blocage IV.7 de `blocage-industriel/1` dans `capture-ordinaire/1` et `fuite-directe/1`.
+    blockade_rules = _blockade_rules(state.profile)
     trade_markets = {}
     stocks_before_deliveries = None
     plunder_grants = mp_loading_grants = None
@@ -3226,7 +3302,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             raise UnsupportedScenario("contenant_de_tresor_non_statique")
         if blockades is not None and label != "mise_au_point":
             try:
-                if blockade_follow_supported(state.profile):
+                if blockade_follow_supported(blockade_rules):
                     # NBL-D103 : le relevé suit chaque phase ; le budget du poids 1 reste engagé.
                     blockades.follow(worlds, fleets)
                 else:
@@ -3253,7 +3329,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         return value
 
     def guard_blockade():
-        if capture_supported(state.profile) and not blockade_supported(state.profile):
+        # Avant NBL-D106 seulement : `capture-ordinaire/1` et `fuite-directe/1` relèvent désormais le blocage.
+        if capture_supported(state.profile) and not blockade_supported(blockade_rules):
             try:
                 guard_industrial_blockade(worlds, fleets)
             except CaptureOutsideSlice as error:
@@ -3295,7 +3372,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     ledger = declare(ledger, order.player, order.target, state.turn)
                     outcome(order)
                     events.append(Event("1", "declaration_jihad", order.player, order.player, order.target))
-        if blockade_supported(state.profile):
+        if blockade_supported(blockade_rules):
             try:
                 # NBL-D51 et NBL-D55 : le blocage d'une mine industrielle est relevé aussi.
                 blockades = BlockadeWindow(worlds, fleets)
@@ -3485,14 +3562,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         leaders = [p for p, n in by_player.items() if n == largest]
         owner = w.owner
         if owner is None and len(leaders) == 1:
-            if mining_supported(state.profile) and not mine_conventions and w.mining_capacity:
+            if mining_supported(state.profile) and not capture_mines and w.mining_capacity:
                 raise UnsupportedScenario("compteur_capture_miniere_hors_tranche")
             owner = leaders[0]
             captured.add(w.id)
             events.append(Event("5", "capture_emigration", w.id, owner))
         changed = replace(w, owner=owner, population=population)
         worlds[target] = (_start_mine_possession(changed)
-                          if mine_conventions and w.mining_capacity and owner != w.owner else changed)
+                          if capture_mines and w.mining_capacity and owner != w.owner else changed)
     emigration_kills = Counter()
     if robots_in:
         robotized = _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events,
@@ -3892,7 +3969,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     if capture_supported(state.profile):
         # Étape automatique après la conversion du poids 15, avant le poids 16.
         captured.update(_apply_capture(
-            worlds, fleets, events, capture_mines=mine_conventions,
+            worlds, fleets, events, capture_mines=capture_mines,
             complete_envelopes=empty_fleet_capture_supported(state.profile),
             neutralize_mines=neutral_mines_supported(state.profile),
             # NBL-D58 : le profil M5 reprend aussi les protections du neutre (`enveloppes-protections-neutres/1`).
@@ -3907,7 +3984,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             fallback=capture_fallback_supported(state.profile),
         ))
     elif construction_supported(state.profile):
-        _neutralize_empty_fleets(worlds, fleets, events)
+        # NBL-D107 (lot P5) : D15 sur un monde protégé, là où la base refusait.
+        _neutralize_empty_fleets(worlds, fleets, events, fallback=empty_fleet_fallback_supported(state.profile))
     if converts and not conversion_enabled:
         # R02 § VI.4.2 p. 30 et § VIII.1 p. 47 : à l'étape de capture, un monde
         # entièrement converti passe au Missionnaire de cette Foi, avec ses
@@ -3920,7 +3998,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 worlds[ident] = replace(w, owner=faith)
                 captured.add(ident)
                 events.append(Event("capture", "capture_conversion", ident, faith, w.owner))
-    if blockades is not None and blockade_retake_supported(state.profile):
+    if blockades is not None and blockade_retake_supported(blockade_rules):
         # NBL-D50, étendue à tous les profils du blocage par NBL-D55 : la
         # production du tour est engagée ; un monde qui change de
         # propriétaire à l'étape de capture (conversion, capture ordinaire ou
@@ -3949,7 +4027,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             worlds, fleets, players, events, lose_excess=cargo_ownership_supported(state.profile),
             on_capture=accept_treasure_piracy if treasure_holders and treasure_piracy_supported(state.profile) else None,
         )
-        if blockades is not None and blockade_retake_supported(state.profile):
+        if blockades is not None and blockade_retake_supported(blockade_rules):
             # NBL-D55 : comme à l'étape de capture, le piratage automatique change
             # l'orbite (propriétaire et posture des flottes prises), pas le budget
             # déjà engagé. Les mondes de ces flottes reprennent leur relevé pour la
@@ -3999,7 +4077,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         outcomes.extend(gifts.outcomes)
         frame("17")
 
-    if blockades is not None and blockade_follow_supported(state.profile):
+    if blockades is not None and blockade_follow_supported(blockade_rules):
         try:
             blockades.check()  # NBL-D103 : relevé de fin de tour, lu par l'activité ci-dessous.
         except BlockadeOutsideSlice as error:
@@ -4055,7 +4133,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # D08 : pour une possession continue, les naissances précèdent l'extraction.
         # D13 (NBL-D89 dans `blocage-industriel/1`, `pilote-ordinaire/3`, … sans D08) : naissances comprises.
         workforce = population if mine_conventions or local_mining_workforce else w.population
-        if (isinstance(w, MiningWorld) and not (mine_conventions and w.id in captured)
+        if (isinstance(w, MiningWorld) and not (capture_mines and w.id in captured)
                 or meva_advance is not None):
             # Lot R4 (NBL-D79) : les robots construits, comptés comme émigrés, ne travaillent pas ce tour.
             # Avec D13 (NBL-D89 pour les profils Robotron), ils ne comptent ni pour l'extraction ni pour

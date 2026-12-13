@@ -107,8 +107,16 @@ class BlockadeTurnTests(unittest.TestCase):
         self.assertEqual(a0(run(WAR, state=initially_peaceful)).active, 24)
         with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
             run(WAR, full, state=initially_peaceful)
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_production_hors_tranche"):
-            run(state=replace(STATE, profile=FLEE_PROFILE))
+        import parite_fuzz
+        with parite_fuzz.before_p5(FLEE_PROFILE):
+            with self.assertRaisesRegex(UnsupportedScenario, "blocage_production_hors_tranche"):
+                run(state=replace(STATE, profile=FLEE_PROFILE))
+        # NBL-D106 (lot P5) : `fuite-directe/1` relève le blocage de `blocage-industriel/1`.
+        flee = run(state=replace(STATE, profile=FLEE_PROFILE))
+        self.assertEqual(a0(flee).active, a0(run()).active)
+        blocked = lambda result: [e for e in result.events if e.kind == "blocage_industriel"]
+        self.assertEqual(blocked(flee), blocked(run()))
+        self.assertTrue(blocked(flee))
 
     def test_final_capacity_uses_actual_stocks_and_growth_not_initial_engaged_budget(self):
         unload = Order("mp-ultérieures", "B", Action.UNLOAD_MP, "FB", amount=3)

@@ -14,6 +14,7 @@ from nebula.publication import PublishedReport
 from nebula.turns import Mode
 from nebula.world_phase import settle_ordinary_world
 from test_turns import H, TICK
+from parite_fuzz import before_p5
 
 
 A0 = MiningWorld("A0", ("N",), (0, 0), "A", 20, 25, 0, 5, 2, 0, possession_turns=6)
@@ -92,32 +93,47 @@ class MiningTurnTests(unittest.TestCase):
         world = replace(A0, mining_capacity=8, possession_turns=4, industries=1, population=5, cap=5)
         no_work = resolve(replace(world, industries=0))
         self.assertEqual(final_world(no_work).mp, 10)
-        # With saturated mining and industry competing for people the rule is not guessed.
+        # With saturated mining and industry competing for people the rule was not guessed before P5.
         build = Order("batir", "A", Action.BUILD_VC, "A0", "FA", 1)
-        with self.assertRaisesRegex(UnsupportedScenario, "industrie_et_main_d_oeuvre_miniere_hors_tranche"):
+        with before_p5(STATE.profile), self.assertRaisesRegex(UnsupportedScenario,
+                                                              "industrie_et_main_d_oeuvre_miniere_hors_tranche"):
             resolve(world, (build,))
+        # NBL-D106 (lot P5) : D13 (NBL-D89) : 1 ouvrier, 4 extracteurs, plus personne pour l'industrie.
+        settled = final_world(resolve(world, (build,)))
+        self.assertEqual((settled.population, settled.mp, settled.active), (5, 8, 0))
         enough = resolve(replace(world, mining_capacity=3), (build,))
         self.assertEqual((final_world(enough).population, final_world(enough).mp, final_world(enough).active), (5, 7, 1))
 
-    def test_refuses_when_new_population_or_emigration_would_choose_yield(self):
+    def test_new_population_or_emigration_settles_the_mine_workforce(self):
         wants_workers = replace(A0, population=7, cap=8, mining_capacity=10, possession_turns=4)
-        with self.assertRaisesRegex(UnsupportedScenario, "croissance_et_main_d_oeuvre_miniere_hors_tranche"):
+        with before_p5(STATE.profile), self.assertRaisesRegex(UnsupportedScenario,
+                                                              "croissance_et_main_d_oeuvre_miniere_hors_tranche"):
             resolve(wants_workers, draw=lambda key, bound: 6)
+        # NBL-D106 (lot P5) : D13 compte la naissance : 8 habitants, 8 MP extraites.
+        born = final_world(resolve(wants_workers, draw=lambda key, bound: 6))
+        self.assertEqual((born.population, born.mp), (8, 13))
         self.assertEqual(final_world(resolve(wants_workers, draw=lambda key, bound: 7)).mp, 12)
         emigrates = Order("partir", "A", Action.EMIGRATE, "A0", "N", 1)
         state = replace(STATE, worlds=(A0, replace(N, mining_capacity=0, cap=5), B0))
-        with self.assertRaisesRegex(UnsupportedScenario, "emigration_et_mine_hors_tranche"):
-            close = replace(A0, industries=1, population=6, cap=6, mining_capacity=5)
+        close = replace(A0, industries=1, population=6, cap=6, mining_capacity=5)
+        with before_p5(STATE.profile), self.assertRaisesRegex(UnsupportedScenario, "emigration_et_mine_hors_tranche"):
             resolve(close, (emigrates,), state=state, draw=lambda key, bound: 9)
+        # NBL-D106 (lot P5) : D13 : 5 habitants après le départ, 4 MP extraites, aucune industrie active.
+        left = final_world(resolve(close, (emigrates,), state=state, draw=lambda key, bound: 9))
+        self.assertEqual((left.population, left.mp, left.active), (5, 9, 0))
         enough = resolve(replace(A0, industries=1), (emigrates,), state=state, draw=lambda key, bound: 9)
         self.assertEqual((final_world(enough).mp, final_world(enough).mining_capacity), (7, 3))
 
-    def test_capture_of_existing_mine_does_not_guess_a_counter(self):
+    def test_capture_of_existing_mine_restarts_its_counter(self):
         a_without_mine = World("A0", ("N",), (0, 0), "A", 20, 20, 1, 2, 0, 0)
         state = replace(STATE, worlds=(a_without_mine, replace(N, cap=5), B0))
         moves = (Order("partir", "A", Action.EMIGRATE, "A0", "N", 1),)
-        with self.assertRaisesRegex(UnsupportedScenario, "compteur_capture_miniere_hors_tranche"):
+        with before_p5(STATE.profile), self.assertRaisesRegex(UnsupportedScenario,
+                                                              "compteur_capture_miniere_hors_tranche"):
             resolve(a_without_mine, moves, state=state, draw=lambda key, bound: 9)
+        # NBL-D106 (lot P5) : D09 : compteur du preneur à 1, ni croissance ni extraction au tour de la prise.
+        taken = final_world(resolve(a_without_mine, moves, state=state, draw=lambda key, bound: 9), "N")
+        self.assertEqual((taken.owner, taken.population, taken.mp, taken.possession_turns), ("A", 5, 9, 1))
         zero = replace(state, worlds=(a_without_mine, replace(N, mining_capacity=0, cap=5), B0))
         final = final_world(resolve(a_without_mine, moves, state=zero, draw=lambda key, bound: 9), "N")
         self.assertEqual((final.owner, final.population, final.mp), ("A", 5, 9))
