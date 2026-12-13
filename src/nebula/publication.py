@@ -10,7 +10,7 @@ from .coloniser import (
     frozen_names_supported, resolve_turn, terminal_turn_supported, treasure_web_supported,
 )
 from .knowledge import (
-    DetailedFleet, KnownMilitaryTechnology, Knowledge, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnOutcome, OwnScore,
+    DetailedFleet, JihadIntel, KnownMilitaryTechnology, Knowledge, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnOutcome, OwnScore,
     OwnTreasure,
     PlayerReport, PlayerTreasureReport, TotalFleet, project_own_treasures, project_report,
 )
@@ -39,8 +39,14 @@ class PublishedReport:
     score: Optional[OwnScore] = None
     known_names: Optional[PublishedNames] = None
     known_military: tuple[KnownMilitaryTechnology, ...] = ()
+    # Lot M7, rapport du seul Missionnaire en Jihad. Python 3.9 n'a pas `kw_only` :
+    # ce champ précède ceux de `PublishedTreasureReport`, à passer par mot-clé (NBL-D65).
+    jihad: Optional[JihadIntel] = None
 
     def __post_init__(self):
+        if self.jihad is not None and (type(self.jihad) is not JihadIntel
+                                       or self.jihad.target == self.knowledge.player):
+            raise ValueError("jihad_publie_invalide")
         if type(self.known_military) is not tuple:
             raise ValueError("renseignements_militaires_non_rattaches")
         if not self.known_military:
@@ -66,8 +72,10 @@ class PublishedReport:
         fields = (knowledge, report.foreign_fleets, report.captures, report.orders, report.score,
                   report.known_names, report.known_military)
         if type(report) is PlayerTreasureReport:
-            return PublishedTreasureReport(*fields, report.own_treasures, report.museum_worlds)
-        return cls(*fields)
+            return PublishedTreasureReport(*fields, own_treasures=report.own_treasures,
+                                           museum_worlds=report.museum_worlds)
+        # Lot M7 : Jihad et mondes corrompus, au seul Missionnaire en Jihad (NBL-D65).
+        return cls(*fields, jihad=report.jihad)
 
 
 @dataclass(frozen=True)
@@ -77,6 +85,10 @@ class PublishedTreasureReport(PublishedReport):
 
     def __post_init__(self):
         super().__post_init__()
+        if self.jihad is not None:
+            # Aucun profil à trésors n'a de Jihad : un inventaire passé par position
+            # dans le champ hérité `jihad` est refusé (NBL-D65).
+            raise ValueError("jihad_publie_hors_profil")
         if (type(self.own_treasures) is not tuple
                 or any(type(item) is not OwnTreasure for item in self.own_treasures)
                 or type(self.museum_worlds) is not tuple
@@ -120,7 +132,7 @@ def seed_treasure_reports(initial: Snapshot, reports: tuple[PublishedReport, ...
             raise PublicationError("amorce_tresors_non_rattachee")
         projected.append(PublishedTreasureReport(
             view, report.foreign_fleets, report.captures, report.orders, report.score,
-            report.known_names, report.known_military, own, museums,
+            report.known_names, report.known_military, own_treasures=own, museum_worlds=museums,
         ))
     return tuple(projected)
 

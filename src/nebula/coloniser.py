@@ -11,8 +11,12 @@ from ._black_hole_turn import BlackHolePassage, plan_black_hole_passage
 from ._blockade_turn import BlockadeWindow, settled_activity
 from ._capture_turn import guard_industrial_blockade, plan_ordinary_capture, posture_conflicts
 from ._piracy_turn import plan_piracy
+from ._jihad_turn import (
+    JihadLedger, JihadLedgerError, check_jihad_ledger, corruption_index, declaration_refusal, declare,
+    is_corrupted, jihad_awards, jihad_conflicts, jihad_targets, settle_counters,
+)
 from ._combat_turn import (
-    CombatOutsideSlice, attack_power, resolve_combat_shots, split_grouped_loss, valid_combat_levels,
+    CombatOutsideSlice, attack_power, jihad_bonus, resolve_combat_shots, split_grouped_loss, valid_combat_levels,
 )
 from ._industry_turn import INDUSTRY_ROLES, industry_cost
 from ._merchant_turn import TradeOutsideSlice, trade_points
@@ -44,6 +48,7 @@ class Action(str, Enum):
     SET_PEACE = "mettre_flotte_en_paix"
     SET_WAR = "mettre_flotte_en_guerre"
     SUPPRESS_AMBUSH = "annuler_embuscade"
+    DECLARE_JIHAD = "declarer_jihad"
     PROBE_VC = "sonder_vc"
     PROBE_VI = "sonder_vi"
     PROBE_VP = "sonder_vp"
@@ -110,6 +115,8 @@ CATALOGUE = MappingProxyType({
     Action.SET_PEACE: Rule("1", "F_f P", supported=False),
     Action.SET_WAR: Rule("1", "F_f G", supported=False),
     Action.SUPPRESS_AMBUSH: Rule("1", "Z m", supported=False),
+    # Lot M7 (`missionnaire-jihad/1`) : R02 § VI.4.1 p. 29 et annexe « Liste des ordres ».
+    Action.DECLARE_JIHAD: Rule("1", "J:j", supported=False),
     Action.PROBE_VC: Rule("2", "F_f S M_m"),
     Action.PROBE_VI: Rule("2", "VI M_m S M_n", supported=False),
     Action.PROBE_VP: Rule("2", "VP M_m S M_n", supported=False),
@@ -298,6 +305,7 @@ MISSIONARY_CONVERSION_PROFILE = Profile(slice="missionnaire-conversion/1")
 MISSIONARY_EMIGRATION_PROFILE = Profile(slice="missionnaire-emigration/1")
 MISSIONARY_DECONVERSION_PROFILE = Profile(slice="missionnaire-deconversion/1")
 MISSIONARY_PENALTIES_PROFILE = Profile(slice="missionnaire-penalites/1")
+MISSIONARY_JIHAD_PROFILE = Profile(slice="missionnaire-jihad/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -668,12 +676,25 @@ def missionary_penalties_supported(profile: Profile) -> bool:
     Le profil reprend M5 et admet les tirs directs, conditionnels et sur
     protections du Missionnaire. Il perd 1 point par vaisseau qu'il détruit en
     combat (NBL-D59) ; dans un tir concentré, les pertes communes sont réparties
-    entre tireurs au prorata de leur puissance exacte (NBL-D60). Le Jihad (M7)
-    n'existe pas encore, l'exception « sauf Jihad » ne s'applique donc jamais.
+    entre tireurs au prorata de leur puissance exacte (NBL-D60). Le Jihad n'existe
+    pas dans ce profil, l'exception « sauf Jihad » ne s'y applique donc jamais.
     Aucun ordre de la base ne tue de population ni ne détruit d'industrie : les
-    martyrs et le tir sélectif des VP restent hors tranche (NBL-D61).
+    martyrs et le tir sélectif des VP restent hors tranche (NBL-D61). Le lot M7
+    reprend tout ce profil.
     """
-    return profile == MISSIONARY_PENALTIES_PROFILE
+    return profile == MISSIONARY_PENALTIES_PROFILE or missionary_jihad_supported(profile)
+
+
+def missionary_jihad_supported(profile: Profile) -> bool:
+    """Lot M7 : le Jihad (R02 § VI.4 et § VI.4.1 p. 29, § VIII.1 pp. 46–47).
+
+    Le profil reprend M6 et raccorde l'ordre « J:j » au poids 1 (NBL-D62), le
+    +4 en ATT contre la cible au-delà du maximum (NBL-D63), les 2 points par
+    vaisseau détruit en Jihad sans pénalité D59 (NBL-D64) et les compteurs de
+    corruption des mondes, publiés au Missionnaire (NBL-D65). Martyrs,
+    populations, industries et bombe restent hors tranche (NBL-D66).
+    """
+    return profile == MISSIONARY_JIHAD_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -730,6 +751,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action is Action.DECLARE_JIHAD:
+        return missionary_jihad_supported(profile)
     if action is Action.UNLOAD_PC:
         return missionary_deconversion_supported(profile)
     if action in CONVERT_EMIGRATIONS:
@@ -969,6 +992,7 @@ class Snapshot:
     treasures: Optional[tuple[EngineTreasure, ...]] = None
     exploration: Optional[Union[MevaMinesLedger, MevaLedger, ExplorationLedger]] = None
     converts: Optional[tuple[Converts, ...]] = None  # Triés par monde, profil M2 seulement.
+    jihad: Optional[JihadLedger] = None  # Lot M7 : Jihad et compteurs de corruption.
 
 
 @dataclass(frozen=True)
@@ -1089,6 +1113,7 @@ class Resolution:
     treasures: Optional[tuple[EngineTreasure, ...]] = None
     exploration: Optional[Union[MevaMinesLedger, MevaLedger, ExplorationLedger]] = None
     converts: Optional[tuple[Converts, ...]] = None  # État final du profil M2.
+    jihad: Optional[JihadLedger] = None  # Lot M7 : registre après la mise au point.
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -1122,7 +1147,7 @@ def order_shape(order: Order) -> bool:
                 and valid_world_name(order.name))
     if isinstance(order, (RouteOrder, WorldNameOrder)):
         return False
-    if order.action in DIRECTIONAL_DECLARATIONS:
+    if order.action in DIRECTIONAL_DECLARATIONS or order.action is Action.DECLARE_JIHAD:
         return order.subject == order.player and _label(order.target) and order.amount is None
     if order.action is Action.GIFT_WORLD:
         return _label(order.target) and order.amount is None
@@ -1431,6 +1456,14 @@ def _check_snapshot(state):
         check_converts(state.converts, players, worlds)
     elif state.converts is not None:
         raise UnsupportedScenario("convertis_hors_tranche")
+    if missionary_jihad_supported(state.profile):
+        try:
+            check_jihad_ledger(state.jihad, {p.id: p.role for p in players.values()}, worlds,
+                               last_turn=state.turn - 1)
+        except JihadLedgerError as error:
+            raise InvalidTurn(str(error)) from error
+    elif state.jihad is not None:
+        raise UnsupportedScenario("jihad_hors_tranche")
     for item in state.treasures or ():
         if item.location is TreasureLocation.WORLD:
             holder = worlds.get(item.holder)
@@ -1541,7 +1574,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     graph = {w.id: w.links for w in worlds.values()} if route_supported(state.profile) else {}
     for o in orders:
         if (o.action in POSTURES or o.action in DIRECTIONAL_DECLARATIONS
-                or o.action is Action.SUPPRESS_AMBUSH):  # Déclarations du poids 1.
+                or o.action in (Action.SUPPRESS_AMBUSH, Action.DECLARE_JIHAD)):  # Déclarations du poids 1.
             continue
         if o.action is Action.GIFT_FLEET:
             if not _label(o.target) or o.amount is not None:
@@ -2023,14 +2056,17 @@ def _apply_deconversion(state, orders, worlds, fleets, converts, contested, outc
 def destruction_penalties(destructions, players, jihad_targets=MappingProxyType({})) -> Counter:
     """Lot M6 : −1 point par vaisseau, population ou industrie détruit en combat (R02 § VI.4 p. 29).
 
-    `destructions` contient des quintuplets (auteur, unité, joueur visé, cible,
-    nombre). Seuls les Missionnaires perdent des points (NBL-D59). Point
-    d'extension du Jihad (M7) : `jihad_targets[missionnaire]` nomme sa cible,
-    dont les destructions ne coûtent rien ici ; M7 y ajoutera ses 2 points. Le
-    profil M6 n'a pas de Jihad : la table est toujours vide.
+    `destructions` contient des entrées (auteur, unité, joueur visé, cible,
+    nombre[, monde du tir]) ; le monde du tir, ajouté par M7, n'est pas lu ici.
+    Seuls les Missionnaires perdent des points (NBL-D59). `jihad_targets`
+    nomme la cible du Jihad de chaque Missionnaire (M7) : une destruction de
+    cette cible ne coûte rien ici. Dans M7, la résolution a déjà retiré toutes
+    les destructions en Jihad, y compris celles sur un monde corrompu, qui
+    rapportent 2 points (NBL-D64) ; la table sert de garde. Dans M6, elle est
+    toujours vide.
     """
     penalties = Counter()
-    for author, _, victim, _, count in destructions:
+    for author, _, victim, _, count, *_ in destructions:
         if players[author].role != "missionnaire" or not count:
             continue
         if victim is not None and jihad_targets.get(author) == victim:
@@ -2384,6 +2420,19 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # Lot M2 : {monde: (Foi, convertis)}. Les autres populations sont non converties.
     converts = (check_converts(state.converts, players, worlds)
                 if missionary_converts_supported(state.profile) else None)
+    # Lot M7 : registre du Jihad, même contrôle des déclarations qu'au dépôt (NBL-D62).
+    jihad_enabled = missionary_jihad_supported(state.profile)
+    ledger = state.jihad if jihad_enabled else None
+    if jihad_enabled:
+        conflicts = jihad_conflicts(orders, Action.DECLARE_JIHAD)
+        if conflicts:
+            raise InvalidTurn("declarations_de_jihad_multiples", conflicts)
+        roles = {p.id: p.role for p in players.values()}
+        for o in orders:
+            if o.action is Action.DECLARE_JIHAD:
+                refusal = declaration_refusal(ledger, roles, state.turn, o.player, o.target)
+                if refusal is not None:
+                    raise InvalidTurn(refusal)
     unloads = _plan_treasure_unloads(state, orders) if treasure_unload_supported(state.profile) else ()
     treasures = state.treasures
     phases, events, outcomes, draws = [], [], [], []
@@ -2581,6 +2630,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             fleets[fleet.id] = replace(fleet, peaceful=POSTURES[order.action])
             outcome(order)
             events.append(Event("1", order.action.value, fleet.id, order.player))
+        if jihad_enabled:
+            # R02 § VIII.1 p. 46 : les déclarations « sont immédiatement actives » ;
+            # la nouvelle annule la précédente (§ VI.4.1, NBL-D62).
+            for order in orders:
+                if order.action is Action.DECLARE_JIHAD:
+                    ledger = declare(ledger, order.player, order.target, state.turn)
+                    outcome(order)
+                    events.append(Event("1", "declaration_jihad", order.player, order.player, order.target))
         if blockade_supported(state.profile):
             try:
                 # NBL-D51 et NBL-D55 : le blocage d'une mine industrielle est relevé aussi.
@@ -2843,7 +2900,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     protection_orders = tuple(o for o in orders if o.action is Action.FIRE_PROTECTIONS)
     try:
         protections = plan_protection_shots(protection_orders, worlds, fleets, players,
-                                            mixed=mixed_protection_fire_supported(state.profile))
+                                            mixed=mixed_protection_fire_supported(state.profile),
+                                            jihads=jihad_targets(ledger))
     except ProtectionOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     targeted_worlds = {shot.world for shot in protections}
@@ -2853,15 +2911,22 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     ):
         raise UnsupportedScenario("traversee_monde_vise_hors_tranche")
     # Lot M6 (R02 § VI.4 p. 29, NBL-D59) : vaisseaux détruits par chaque tireur,
-    # (joueur, flotte tireuse, joueur visé, flotte ou monde visé, nombre), décomptés aux points.
+    # (joueur, flotte tireuse, joueur visé, flotte ou monde visé, nombre, monde du tir),
+    # décomptés aux points. Le monde du tir sert à la corruption de M7 (NBL-D64) : il est
+    # porté par chaque destruction, jamais deviné depuis l'identifiant de la cible.
     penalties_enabled = missionary_penalties_supported(state.profile)
     destructions = []
+    # Lot M7 (NBL-D64, NBL-D65) : corruption lue au poids 14, sur les compteurs
+    # d'ouverture et les propriétaires de ce moment, que les tirs ne changent pas.
+    owners_at_fire = {ident: w.owner for ident, w in worlds.items()}
+    records_at_fire = corruption_index(ledger)
     for shot in protections:
         order, world = shot.order, worlds[shot.world]
         worlds[world.id] = replace(world, vi=world.vi - shot.vi_lost, vp=world.vp - shot.vp_lost)
         outcome(order)
         events.append(Event("14", "tir_protections", order.subject, order.player, world.id))
-        destructions.append((order.player, order.subject, world.owner, world.id, shot.vi_lost + shot.vp_lost))
+        destructions.append((order.player, order.subject, world.owner, world.id, shot.vi_lost + shot.vp_lost,
+                             world.id))
         for kind, amount in (("vi", shot.vi_lost), ("vp", shot.vp_lost)):
             if amount:
                 events.append(Event("14", f"perte_{kind}_combat", world.id, world.owner, order.subject, amount))
@@ -2889,7 +2954,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                          chains=combat_chains_supported(state.profile), direct_flees=direct_flees,
                                          aggressions=aggressions,
                                          concentrated=concentrated_fire_supported(state.profile),
-                                         allow_fleet_depletion=fleet_destruction_supported(state.profile))
+                                         allow_fleet_depletion=fleet_destruction_supported(state.profile),
+                                         jihads=jihad_targets(ledger))
         except CombatOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
         for shot in combat.shots:
@@ -2901,7 +2967,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             events.append(Event("14", "tir_flotte", order.subject, order.player, order.target))
             if damage is not None:
                 destructions.append((order.player, order.subject, before_fire[order.target].owner, order.target,
-                                     damage.vc_lost + damage.vt_lost))
+                                     damage.vc_lost + damage.vt_lost, before_fire[order.target].world))
                 if order.target in carriers_before_combat:
                     accept_treasure_fleet_depletion(
                         carriers_before_combat[order.target], fleets[order.target], damage,
@@ -2919,10 +2985,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 # NBL-D60 : part de chaque tireur au prorata de sa puissance exacte (D11).
                 shooters = sorted((s.order for s in combat.shots if s.grouped and s.order.target == target),
                                   key=lambda o: o.subject)
+                # Lot M7 : la puissance d'un Missionnaire en Jihad contre la cible compte son +4 (NBL-D63).
+                aims = jihad_targets(ledger)
                 shares = split_grouped_loss(damage.vc_lost + damage.vt_lost, tuple(
-                    (o.subject, attack_power(before_fire[o.subject], players[o.player])) for o in shooters))
-                destructions.extend((o.player, o.subject, before_fire[target].owner, target, shares[o.subject])
-                                    for o in shooters)
+                    (o.subject, attack_power(before_fire[o.subject], players[o.player],
+                                             jihad_bonus(aims, o.player, before_fire[target].owner)))
+                    for o in shooters))
+                destructions.extend((o.player, o.subject, before_fire[target].owner, target, shares[o.subject],
+                                     before_fire[target].world) for o in shooters)
             for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
                 if amount:
                     events.append(Event("14", f"perte_{kind}_combat", target, fleets[target].owner, amount=amount))
@@ -2992,8 +3062,22 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 advance_treasure_orbit(o, f, o.target)
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
+    jihad_gains, ordinary_destructions = Counter(), tuple(destructions)
+    if jihad_enabled:
+        aims = jihad_targets(ledger)
+
+        def corrupted_site(author, site):
+            # R02 § VI.4.1 : la cible (flotte ou monde) était sur un monde corrompu par l'ennemi ;
+            # `site` est le monde du tir, porté par la destruction (monde visé ou orbite de la flotte).
+            return is_corrupted(records_at_fire.get(site), owners_at_fire[site], aims.get(author))
+
+        jihad_gains, ordinary_destructions, holy = jihad_awards(
+            destructions, {p.id: p.role for p in players.values()}, aims, corrupted_site)
+        for author, unit, _, target, count, _ in holy:
+            # Trace interne, non publiée : le motif « destructions_en_jihad » en fait la somme.
+            events.append(Event("14", "destruction_en_jihad", unit, author, target, count))
     if penalties_enabled:
-        for author, unit, _, target, count in destructions:
+        for author, unit, _, target, count, _ in ordinary_destructions:
             if count and players[author].role == "missionnaire":
                 # Trace interne, non publiée : le motif du rapport privé en fait la somme.
                 events.append(Event("14", "destruction_du_missionnaire", unit, author, target, count))
@@ -3251,6 +3335,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         active = blockades.active(w, population) if blockades is not None else min(w.industries, w.mp, population)
         worlds[w.id] = replace(w, population=population, active=active, **recovery)
     frame("mise_au_point")
+    if jihad_enabled:
+        # R02 § VIII.1 p. 47 : « On augmente les compteurs (possession, corruption de mondes) » (NBL-D65).
+        ledger = settle_counters(ledger, worlds.values(), events)
     if meva_mines:
         exploration = replace(exploration, mining=tuple(
             (ident, owner, advance) for ident, (owner, advance) in sorted(next_mines.items())))
@@ -3277,7 +3364,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             treasures, players, worlds, fleets, final=state.turn == state.final_turn,
             families_supported=treasure_families_supported(state.profile),
         )
-    penalties = destruction_penalties(destructions, players) if penalties_enabled else Counter()
+    # Lot M7 : la table des cibles du point d'extension de M6 ; les destructions en Jihad,
+    # y compris sur un monde corrompu, sont déjà retirées et rapportent 2 points (NBL-D64).
+    penalties = (destruction_penalties(ordinary_destructions, players, jihad_targets(ledger))
+                 if penalties_enabled else Counter())
     for p in players.values():
         owned = [w for w in worlds.values() if w.owner == p.id]
         motives = ()
@@ -3313,6 +3403,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             # NBL-D59 : publié seulement s'il n'est pas nul, pour qu'un tour sans tir du
             # Missionnaire garde le score de M5.
             motives += (("destructions_en_combat", penalties[p.id]),)
+        if jihad_gains[p.id]:
+            # NBL-D64 : publié seulement s'il n'est pas nul, comme le motif de D59.
+            motives += (("destructions_en_jihad", jihad_gains[p.id]),)
         if plunder_points[p.id]:
             motives += (("pillages", plunder_points[p.id]),)
         motives += treasure_points.get(p.id, ()) + collection_points.get(p.id, ())
@@ -3326,7 +3419,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
                         tuple(draws), tuple(scores), plunder_grants, mp_loading_grants, treasures,
                         converts=None if converts is None else tuple(
-                            Converts(ident, faith, count) for ident, (faith, count) in sorted(converts.items())))
+                            Converts(ident, faith, count) for ident, (faith, count) in sorted(converts.items())),
+                        jihad=ledger)
     if not explorer_discovery_supported(state.profile):
         return result
     # Après la projection des mentions, sur le même résultat que les rapports.

@@ -29,6 +29,8 @@ from .knowledge import (
     treasure_order_available,
     NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
+from ._jihad_turn import Jihad, JihadLedger, JihadLedgerError, WorldRecord, check_jihad_ledger
+from .knowledge import JihadIntel
 from .publication import GamePublication, PublishedReport, PublishedTreasureReport, _ResolvedTurn, treasure_report_matches
 from .exploration import ExplorationLedger, ExplorerLedgerEntry, MevaLedger, MevaMinesLedger, StartPotential, check_ledger
 from .published_names import NamesFreeze, PublishedNames
@@ -128,6 +130,7 @@ _RECORDS = frozenset((
     IndustryMineDetails, ActiveIndustryMineDetails, ActiveMevaMineDetails, ConvertedWorldDetails, Converts,
     ConvertedMiningWorldDetails, ConvertedIndustryWorldDetails, ConvertedIndustryMineDetails, ConvertedActiveIndustryMineDetails,
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnScore,
+    JihadLedger, Jihad, WorldRecord, JihadIntel,
 ))
 _ENUMS = frozenset((Action, Mode, Role, TreasureLocation, SpecialTreasure))
 
@@ -155,10 +158,12 @@ def _encode_extra(value):
                 record.pop("known_names")
             if not value.known_military:
                 record.pop("known_military")
+            if value.jihad is None:
+                record.pop("jihad")  # Lot M7 : empreinte inchangée sans Jihad publié.
         if cls is _Freeze and value.name_binding is None:
             record.pop("name_binding")
         if cls in (Snapshot, Resolution):
-            for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts"):
+            for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad"):
                 if record[name] is None:
                     record.pop(name)
         return record
@@ -197,16 +202,17 @@ def _decode(expected, value):
     if expected in _RECORDS:
         definition = _annotations(expected)
         if expected in (PublishedReport, PublishedTreasureReport) and type(value) is dict:
-            for key in ("known_names", "known_military"):
+            for key in ("known_names", "known_military", "jihad"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
+            _require(value.get("jihad", 0) is not None)
         if expected is _Freeze and type(value) is dict:
             if "name_binding" not in value:
                 definition = {name: kind for name, kind in definition.items() if name != "name_binding"}
             else:
                 _require(value["name_binding"] is not None)
         if expected in (Snapshot, Resolution) and type(value) is dict:
-            for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts"):
+            for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
                 else:
@@ -435,6 +441,13 @@ def _restore_turn(app, plans, record):
             check_converts(result.converts, {p.id: p for p in result.players},
                            {w.id: w for w in result.final.worlds})
         except ValueError as exc:
+            raise ValueError("point_de_reprise_incoherent") from exc
+    _require((result.jihad is None) == (initial.jihad is None))
+    if result.jihad is not None:
+        try:
+            check_jihad_ledger(result.jihad, {p.id: p.role for p in result.players},
+                               {w.id: w for w in result.final.worlds}, last_turn=result.turn)
+        except JihadLedgerError as exc:
             raise ValueError("point_de_reprise_incoherent") from exc
     if result.exploration is not None:
         try:

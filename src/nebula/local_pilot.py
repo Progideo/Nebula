@@ -7,12 +7,13 @@ from typing import Callable, Optional, Union
 
 from .coloniser import (
     Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, explorer_discovery_supported,
-    explorer_meva_mines_supported, explorer_meva_supported, missionary_converts_supported,
+    explorer_meva_mines_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported,
     mp_loading_rights_supported,
     plunder_declarations_supported, published_names_supported, terminal_turn_supported,
     treasure_empty_fleet_capture_supported,
 )
 from .durable import DurableGame
+from ._jihad_turn import seed_jihad_ledger
 from .exploration import seed_exploration_ledger
 from .knowledge import Knowledge, MevaWorldDetails, WorldDetails
 from .publication import PublishedReport
@@ -54,6 +55,8 @@ def provision_pilot(
                      if explorer_discovery_supported(profile) else None),
         # Lots M2 et M3 : aucun converti au départ ; M3 les fait apparaître par conversion.
         converts=() if missionary_converts_supported(profile) else None,
+        # Lot M7 (NBL-D65) : premiers propriétaires = mondes de départ, aucun compteur.
+        jihad=seed_jihad_ledger(start.worlds) if missionary_jihad_supported(profile) else None,
     )
     _check_snapshot(initial)
     reports = start.reports
@@ -108,7 +111,7 @@ def next_snapshot(game: DurableGame, previous: int, revision: str) -> Snapshot:
     return replace(original, turn=number, revision=revision, players=players,
                    worlds=outcome.final.worlds, fleets=outcome.final.fleets, plunder_grants=outcome.plunder_grants,
                    mp_loading_grants=outcome.mp_loading_grants, treasures=outcome.treasures,
-                   exploration=outcome.exploration, converts=outcome.converts)
+                   exploration=outcome.exploration, converts=outcome.converts, jihad=outcome.jihad)
 
 
 def open_next(game: DurableGame, previous: int, deadline: datetime, revision: str) -> Snapshot:

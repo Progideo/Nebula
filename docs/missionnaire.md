@@ -24,13 +24,13 @@ Source : [règlement R02 du 14 septembre 2002](https://nebula.ludimail.net/regle
 | Émigration de convertis (`E x C`, `E x P`), capture par la Foi des convertis émigrés | § IV.2 pp. 14–15 ; § V.3 p. 24 (prorata) | **M4** (`missionnaire-emigration/1`), prorata selon [NBL-D53](decisions.md#nbl-d53--répartition-de--e-x-p--au-prorata-acceptée-le-13-décembre-2026), arrivée et conflit de Foi selon [NBL-D54](decisions.md#nbl-d54--les-convertis-émigrés-restent-à-leur-foi-acceptée-le-13-décembre-2026) ; dès M2, « E x N » n’emmène que des non-convertis ([NBL-D46](decisions.md#nbl-d46--lémigration-raccordée-nemmène-que-des-non-convertis-acceptée-le-12-décembre-2026)) |
 | Chargement et déchargement de populations et de convertis (`C x C`, `D x C`, `C x P`, `D x P`) | § V.3 pp. 23–24 ; § VIII.1 pp. 46–47 (poids 5 et 13) | Hors M4 : aucune base ne transporte de population dans les flottes (seulement des MP) ; à livrer avec les chargements de populations |
 | Déconversion par PC (`F_f D x PC`), 1 chance sur 2 par PC, points du marchand | § V.3 p. 24 ; § VI.4.3 p. 31 ; § VI.7 p. 35 ; § VIII.1 p. 46 (poids 9) | **M5** (`missionnaire-deconversion/1`) : ordre selon [NBL-D56](decisions.md#nbl-d56--qui-décharge-des-pc-où-et-combien-acceptée-le-13-décembre-2026), tirages selon [NBL-D57](decisions.md#nbl-d57--un-tirage-par-pc-monde-par-monde-acceptée-le-13-décembre-2026), capture selon [NBL-D58](decisions.md#nbl-d58--monde-déconverti-et-règles-complètes-de-capture-acceptée-le-13-décembre-2026) ; points du Marchand hors tranche (classe absente de la base) |
-| −1 point par vaisseau, population ou industrie détruit en combat, sauf Jihad | § VI.4 p. 29 | **M6** (`missionnaire-penalites/1`) pour les vaisseaux, selon [NBL-D59](decisions.md#nbl-d59--ce-que-le-missionnaire-paie-pour-ses-tirs-acceptée-le-13-décembre-2026) et, dans un tir concentré, [NBL-D60](decisions.md#nbl-d60--part-du-missionnaire-dans-un-tir-concentré-acceptée-le-13-décembre-2026) ; aucune population ni industrie ne peut être détruite ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026)) ; exception du Jihad avec M7 |
-| 2 points par martyr, sauf s’il est tué par la cible du Jihad | § VI.4 p. 29 | Hors tranche ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026)) : aucune base ne tue de population ; après les tirs sur les populations |
-| Ordre `J:j`, un seul Jihad, changement après 5 tours | § VI.4.1 p. 29 ; annexe « Liste des ordres » | M7 |
-| +4 en ATT contre la cible du Jihad, au-delà du maximum | § VI.4.1 p. 29 | M7 |
-| 2 points par population, vaisseau ou industrie de la cible détruit, y compris sur un monde corrompu | § VI.4 et VI.4.1 p. 29 | M7 |
-| Mondes corrompus : premier capteur, propriétaire actuel ou 5 tours de possession, indication dans le CR | § VI.4.1 p. 29 ; § VIII.1 p. 47 (compteurs) | M7 |
-| Bombe sans pénalité de 100 points en Jihad | § VII.1.4 p. 39 | M7, avec la bombe |
+| −1 point par vaisseau, population ou industrie détruit en combat, sauf Jihad | § VI.4 p. 29 | **M6** (`missionnaire-penalites/1`) pour les vaisseaux, selon [NBL-D59](decisions.md#nbl-d59--ce-que-le-missionnaire-paie-pour-ses-tirs-acceptée-le-13-décembre-2026) et, dans un tir concentré, [NBL-D60](decisions.md#nbl-d60--part-du-missionnaire-dans-un-tir-concentré-acceptée-le-13-décembre-2026) ; aucune population ni industrie ne peut être détruite ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026)) ; exception du Jihad dans **M7** ([NBL-D64](decisions.md#nbl-d64--points-du-jihad-et-vaisseaux-dun-monde-corrompu-acceptée-le-13-décembre-2026)) |
+| 2 points par martyr, sauf s’il est tué par la cible du Jihad | § VI.4 p. 29 | Hors tranche ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026), [NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) : aucune base ne tue de population ; après les tirs sur les populations |
+| Ordre `J:j`, un seul Jihad, changement après 5 tours | § VI.4.1 p. 29 ; annexe « Liste des ordres » | **M7** (`missionnaire-jihad/1`), selon [NBL-D62](decisions.md#nbl-d62--lordre--jj--et-le-délai-de-cinq-tours-acceptée-le-13-décembre-2026) |
+| +4 en ATT contre la cible du Jihad, au-delà du maximum | § VI.4.1 p. 29 | **M7**, selon [NBL-D63](decisions.md#nbl-d63--le-4-en-att-ne-vaut-que-contre-la-cible-du-jihad-acceptée-le-13-décembre-2026) |
+| 2 points par population, vaisseau ou industrie de la cible détruit, y compris sur un monde corrompu | § VI.4 et VI.4.1 p. 29 | **M7** pour les vaisseaux, selon [NBL-D64](decisions.md#nbl-d64--points-du-jihad-et-vaisseaux-dun-monde-corrompu-acceptée-le-13-décembre-2026) ; populations et industries hors tranche ([NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) |
+| Mondes corrompus : premier capteur, propriétaire actuel ou 5 tours de possession, indication dans le CR | § VI.4.1 p. 29 ; § VIII.1 p. 47 (compteurs) | **M7**, selon [NBL-D65](decisions.md#nbl-d65--compteurs-de-corruption-et-indication-dans-le-compte-rendu-acceptée-le-13-décembre-2026) |
+| Bombe sans pénalité de 100 points en Jihad | § VII.1.4 p. 39 | Avec la bombe, absente de la base ([NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) |
 | Tirs sélectifs des VP sur convertis ou non-convertis | § VI.4.2 p. 30 ; § VII.1.1 p. 36 | Avec les tirs sur les populations ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026)) |
 | Statistiques d’espionnage des convertis | § IV.4 pp. 18–19 | Avec l’espionnage |
 | Trésor recherché : la croix sacrée | § III.6 pp. 11–12 | Déjà porté par les profils de trésors, hors de M1 |
@@ -619,4 +619,128 @@ par un Missionnaire.
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_martyrs.py -v
+```
+
+
+## M7 — Profil `missionnaire-jihad/1`
+
+Ce profil optatif reprend M6 (`missionnaire-penalites/1`, donc M5, M4, M3 et la
+base `mines-conventions/1`) et y raccorde le Jihad de R02 § VI.4 et § VI.4.1
+p. 29. Les autres profils, M6 compris, ne changent pas et refusent l’ordre
+(`ordre_hors_tranche`) au dépôt comme à la résolution, et tout registre de Jihad
+(`jihad_hors_tranche`). La matrice des `*_supported` et d’`action_supported` des
+87 autres profils est identique avant et après le lot ; celle de M7 est celle de
+M6 plus `missionary_jihad_supported` et `declarer_jihad`. Classes admises :
+celles de M3 à M6 (Empereur, Antiquaire, Missionnaire).
+
+| Ordre structuré | Code historique | Poids |
+| --- | --- | --- |
+| `declarer_jihad` (sujet : le Missionnaire ; cible : pseudonyme d’un joueur rencontré) | `J:j` | 1 |
+
+- **Déclaration** ([NBL-D62](decisions.md#nbl-d62--lordre--jj--et-le-délai-de-cinq-tours-acceptée-le-13-décembre-2026)) : immédiatement active, elle remplace la
+  précédente ; un seul Jihad par Missionnaire, sans ordre de levée. Nouvelle
+  déclaration admise à partir du tour T + 5 (T : tour de la déclaration en cours) ;
+  la même cible est toujours refusée ; un seul « J:j » par tour. La cible doit
+  être un joueur rencontré (rencontres du rapport précédent) : un pseudonyme
+  inconnu, le sien ou un joueur jamais rencontré reçoivent le même refus
+  (`cible_de_jihad_non_autorisee`). Les autres refus ont le même code au dépôt et
+  à la résolution : `jihad_reserve_au_missionnaire`, `jihad_deja_declare_a_cette_cible`,
+  `changement_de_jihad_trop_tot`, `declarations_de_jihad_multiples`
+  (`cible_de_jihad_invalide` à la résolution). Événement interne `declaration_jihad`.
+- **Registre** : `Snapshot.jihad` et `Resolution.jihad` (`JihadLedger`) portent
+  les Jihad (`Jihad(missionary, target, declared)`) et les compteurs de chaque
+  monde (`WorldRecord(world, first_owner, possession)`), contrôlés à l’ouverture
+  (`check_jihad_ledger`), dans le point de reprise, le dossier de rejeu et
+  l’empreinte du lot gelé ; hors de M7, le champ vaut `None` et les empreintes
+  historiques ne changent pas.
+- **+4 en ATT** ([NBL-D63](decisions.md#nbl-d63--le-4-en-att-ne-vaut-que-contre-la-cible-du-jihad-acceptée-le-13-décembre-2026)) : contre les flottes et les protections de la
+  cible, dans les tirs directs, conditionnels, concentrés (et la répartition D60)
+  et sur protections ; CAtt 157 et 173 aux niveaux 13 et 14. Pas de bonus contre
+  un tiers, même sur un monde corrompu. Le dépôt refuse
+  (`tir_en_jihad_destruction_complete_hors_tranche`) le tir direct ou
+  conditionnel du Missionnaire sur une flotte de sa cible (registre d’ouverture
+  ou déclaration du même lot) qui pourrait, au pire cas avec le +4, la vider :
+  pertes au moins égales à sa taille publiée (`TotalFleet`), avec le DEF publié
+  de la cible, sinon DEF 1, cargaison pleine et sans fuite.
+- **Points** ([NBL-D64](decisions.md#nbl-d64--points-du-jihad-et-vaisseaux-dun-monde-corrompu-acceptée-le-13-décembre-2026)) : +2 par vaisseau détruit de la cible, ou situé
+  sur un monde corrompu par elle, sans la pénalité de D59 ; la pénalité reste due
+  pour les autres. Motif `destructions_en_jihad` (« Destructions en Jihad »),
+  publié au seul Missionnaire, s’il n’est pas nul ; trace interne
+  `destruction_en_jihad`, publiée à personne. `destruction_penalties` reçoit la
+  table des cibles. Chaque destruction porte le monde du tir (monde visé, ou
+  orbite de la flotte visée avant les tirs) : la corruption ne le devine jamais
+  depuis l’identifiant de la cible, qu’une flotte peut partager avec un monde.
+- **Mondes corrompus** ([NBL-D65](decisions.md#nbl-d65--compteurs-de-corruption-et-indication-dans-le-compte-rendu-acceptée-le-13-décembre-2026)) : premier propriétaire et tours de
+  possession cumulés, amorcés au lancement (premier propriétaire = propriétaire
+  actuel, aucun tour compté : exact au tour 1, mais un amorçage en cours de
+  partie écrase le passé), augmentés à la mise au point. Le rapport du seul
+  Missionnaire en Jihad porte `JihadIntel` (cible, tour de déclaration, premier
+  tour de changement, mondes qu’il voit ce tour et que la cible a corrompus) ; la
+  fiche web l’affiche sous le nom du monde. Les rapports des autres joueurs sont
+  identiques avec ou sans Jihad.
+- **Martyrs, populations, industries, bombe** ([NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) : hors tranche,
+  comme dans M6 (NBL-D61) : l’exception des martyrs « sauf si le tueur est la
+  cible du Jihad » est sans objet, et la bombe n’est pas raccordée.
+- **Aperçu et brouillon** : l’aperçu vérifie la rencontre et l’unicité, avec les
+  conditions `jihad_actif_au_poids_1` et `remplace_le_jihad_precedent` ; le dépôt
+  (`GameTurns.submit`) ajoute la classe et le délai, sur le registre d’ouverture.
+  Le brouillon ne propose pas encore l’ordre : il se dépose comme ordre structuré
+  (dépôt, aperçu, pilote).
+- **Pilote** : `provision_pilot` amorce le registre ; `next_snapshot` le reporte ;
+  l’ouverture d’un tour refuse un registre différent du résultat précédent
+  (`registre_jihad_different_du_resultat`).
+
+Restent hors tranche : les populations et industries détruites, les martyrs et la
+bombe (D66) ; un formulaire de déclaration ; les limites de la base et de M3 à
+M6, inchangées. Le +4 peut vider une flotte de la cible que M6 laisserait en
+vie ; la base refuserait alors le tour à la résolution :
+`combat_flotte_detruite_hors_tranche`, ou `fuite_flotte_detruite_hors_tranche`
+si la flotte visée fuit. Le dépôt refuse donc ce tir quand, au pire cas, il
+pourrait vider la flotte (D63) : DEF publié de la cible s’il est connu du
+Missionnaire, sinon DEF 1 ; coefficient 70 des VT s’il est plus fort ;
+cargaison pleine ; pas de fuite, qui divise la défense par deux et couvre donc
+la variante de fuite ; ATT après la recherche ATT du lot ; constructions et
+transferts du lot vers la flotte tireuse comptés comme des VC ; plusieurs
+flottes du Missionnaire sur la même cible additionnées (D11). Reste la même
+limite de base que M6 pour un tir sans bonus : ce que le dépôt d’un joueur ne
+voit pas, transferts du poids 11 des autres joueurs (flotte visée allégée,
+flotte du Missionnaire alimentée) et tirs concentrés de plusieurs joueurs sur
+la même flotte ; la base refuse alors le tour à la résolution, comme M6.
+
+La [recette](../tests/test_missionnaire_jihad.py) couvre la déclaration active le
+tour même, le remplacement au tour T + 5 et son refus avant, la même cible, la
+persistance sans ordre, les refus avec parité (soi-même, pseudonyme inconnu, autre
+classe, doublon), la cible non rencontrée, l’aperçu ; le CAtt 13 et 14, ATT 10 → 14,
+l’absence de bonus contre un tiers ou pour la cible, le tir conditionnel, le tir
+concentré (D60), les protections de la cible et d’un monde corrompu d’un tiers ;
+les points (+2, sans pénalité, pénalité maintenue ailleurs), les trois conditions
+de corruption, la primitive, les scores inchangés des autres classes ; l’amorce
+et l’incrément des compteurs, le premier preneur par émigration, des possessions
+non consécutives, les registres invalides ; le rapport du Missionnaire et sa page
+web, l’absence de fuite vers les autres joueurs et des traces internes ; le rejeu
+et l’ordre de saisie ; un point de reprise et un pilote durable sur cinq tours
+(refus avant la rencontre, rencontre au tour 3, Jihad et tir au tour 4 : +2 au
+lieu de −1, refus de la même cible au tour 5). Sans Jihad, 70 galaxies de M6
+donnent les mêmes diagnostics de dépôt et le même résultat qu’en M6. Un tirage de
+300 galaxies (`combat_state` de M6 avec Jihad et compteurs aléatoires, au tour 4
+ou au tour 9 ; postures, sondages, PC, tirs et « J:j » valides ou non, déposés par
+`GameTurns.submit` avec un second dépôt sans les ordres refusés) joue trois
+tours, les deux derniers sans ordre : 253 tours avec ordres se résolvent ; les
+47 autres sont refusés à l’identique par M6 sur le même lot sans déclaration
+(seul un tir concentré de plusieurs joueurs pourrait encore s’en écarter) ; puis
+253 et 253 tours sans ordre. Sur ce tirage : 108 déclarations acceptées dont 28
+changements, 288 refus M7 au dépôt, 45 vaisseaux détruits en Jihad (90 points),
+dont 3 destructions sur un monde corrompu d’un tiers. La garde du dépôt est
+couverte par le scénario de la revue (4 VC d’ATT 1 en Jihad contre E depuis le
+tour 1, 3 VC d’E sur E0, « FM * FE » au tour 4 : refusé au dépôt, alors que la
+résolution aurait levé `combat_flotte_detruite_hors_tranche`), une flotte assez
+grosse (7 VC, admise), deux flottes du Missionnaire additionnées, la formule du
+pire cas, et un tirage de 150 parties sur quatre tours (deux avec ordres, deux
+sans ordre ; tirs et fuites aléatoires) où aucun lot accepté ne lève à la
+résolution, hors des limites de base que M6 lève à l’identique ; ce tirage
+échoue (fuite et combat) si la garde est retirée. Une flotte de P nommée « N »
+(comme le monde neutre N) en orbite d’E0 rapporte +4 comme une flotte « FX ».
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_jihad.py -v
 ```

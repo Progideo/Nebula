@@ -1305,6 +1305,238 @@ petite tranche. Recommandation retenue selon la consigne du propriétaire du
 projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m6--profil-missionnaire-penalites1).
 
+## NBL-D62 — L’ordre « J:j » et le délai de cinq tours (acceptée le 13 décembre 2026)
+
+Dans `missionnaire-jihad/1`, le Missionnaire déclare le Jihad par l’ordre
+structuré `declarer_jihad` (sujet : lui-même ; cible : le pseudonyme du joueur
+visé), correspondance historique « J:j », au poids 1. La déclaration est
+immédiatement active : elle vaut pour les tirs du poids 14 du même tour. Elle
+remplace la précédente (un seul Jihad à la fois) et reste active, sans ordre,
+jusqu’à la suivante ; aucun ordre ne lève un Jihad. Une nouvelle déclaration
+n’est admise qu’à partir du tour T + 5, T étant le tour de la déclaration en
+cours : le Jihad a alors été actif pendant cinq tours complets (T à T + 4).
+Viser à nouveau la cible en cours est refusé, quel que soit le tour : l’ordre
+serait sans effet. Un seul ordre « J:j » par Missionnaire et par tour.
+
+La cible doit être un autre joueur que le Missionnaire a rencontré (rencontres
+publiées dans son rapport du tour précédent) ; une autre Foi peut être visée.
+R02 ne l’exige pas, mais le projet ne permet de nommer que les joueurs connus
+(NBL-D02, [déclarations du poids 1](declarations-poids-un.md)) : un pseudonyme
+inconnu, le sien ou un joueur jamais rencontré reçoivent le même refus,
+`cible_de_jihad_non_autorisee`, sans divulgation. Les autres refus portent le
+même code au dépôt et à la résolution, calculés par la même fonction sur le
+registre d’ouverture : `jihad_reserve_au_missionnaire`,
+`jihad_deja_declare_a_cette_cible`, `changement_de_jihad_trop_tot`,
+`declarations_de_jihad_multiples` ; la résolution refuse une cible qui n’est
+pas un autre joueur (`cible_de_jihad_invalide`) sans vérifier la rencontre, que
+le dépôt garantit. Le Jihad en cours (cible, tour de déclaration) vit dans
+l’instantané (`Snapshot.jihad`, `Resolution.jihad`), le point de reprise et le
+dossier de rejeu.
+
+Miria déclare « J:E » au tour 4 : actif dès le poids 1 du tour 4. « J:P » est
+refusé aux tours 5 à 8 (`changement_de_jihad_trop_tot`) et admis au tour 9 ;
+le registre devient alors (Miria, P, 9). « J:E » au tour 9 est refusé
+(`jihad_deja_declare_a_cette_cible`).
+
+R02 § VI.4.1, p. 29 : « L’ordre de déclaration de Jihad est le suivant : J:j » ;
+« Le missionnaire peut changer son Jihad 5 tours après l’avoir déclaré. Il n’y a
+pas de limite au nombre de Jihads pouvant être déclarés sachant que la
+déclaration de Jihad envers un ennemi annule la précédente déclaration (un seul
+Jihad à la fois) » ; § VIII.1, p. 46 : les déclarations « sont immédiatement
+actives » ; annexe « Liste des ordres » : « J:j le Jihad est déclaré au joueur j
+(réservé au missionnaire) ». Compter « 5 tours après » à partir du tour suivant
+la déclaration (T + 6) ou permettre de renouveler la même cible n’apporterait
+rien que le texte ne dise. Recommandation retenue selon la consigne du propriétaire du projet du
+12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m7--profil-missionnaire-jihad1).
+
+## NBL-D63 — Le +4 en ATT ne vaut que contre la cible du Jihad (acceptée le 13 décembre 2026)
+
+Quand un Missionnaire en Jihad tire au poids 14 sur une unité de sa cible, son
+niveau d’ATT est augmenté de 4, au-delà de son maximum de 10 : tir direct, tir
+conditionnel déclenché, part d’un tir concentré (D11, et la répartition D60 lit
+la même puissance) et tir sur protections. L’unité est celle de la cible quand
+la flotte visée lui appartient, ou quand le monde dont on tire les VI et VP lui
+appartient, propriétaires lus avant les tirs. Le CAtt des niveaux 13 et 14 suit
+la règle du tableau, « augmenté d’un dixième » : arrondi de 50 × 1,1^(n − 1),
+soit 157 et 173, comme les niveaux 1 à 12 (50 à 143). Les VT gardent leur CAtt
+de 30. La cible n’a aucun bonus contre le Missionnaire. Les vaisseaux d’un
+autre joueur et les protections d’un autre propriétaire, même sur un monde
+corrompu, sont tirés sans bonus : le texte réserve le +4 au tir « contre son
+ennemi », « lorsqu’il tire sur son Jihad », alors que la corruption n’étend
+que les points (NBL-D64).
+
+FM, 4 VC de Miria (ATT 1), tire sur FE, 6 VC d’E (DEF 1) : sans Jihad,
+4 × 50 / 100 = 2 VC détruits ; en Jihad contre E, ATT 5 (CAtt 73),
+4 × 73 / 100 = 2,92 → 3. À ATT 10 sur 20 VC : 4 × 118 = 4,72 → 5, en Jihad
+4 × 173 = 6,92 → 7. Sur 6 VP d’E0 (monde d’E) : 2 sans Jihad, 3 en Jihad ; sur
+6 VP de P0, monde de P qu’E a possédé 5 tours : 2. FM (ATT 5 en Jihad, 292) et
+FP, 3 VC d’un Empereur (150), sur FE : 4,42 → 5 VC ; parts D60 3,30 et 1,70,
+soit 3 et 2.
+
+R02 § VI.4.1, p. 29 : « Lorsque le missionnaire déclare le Jihad, il dispose de
++4 en ATT contre son ennemi, quel que soit son niveau d’ATT. Ainsi un
+missionnaire peut avoir une ATT de 10. Dans ce cas lorsqu’il tire sur son Jihad,
+il a une ATT de 14 » ; § IV.3.2, p. 16 : tableau du CAtt et sa règle.
+
+Le +4 peut vider une flotte de la cible que M6 laisserait en vie ; la base
+refuse alors le tour à la résolution : `combat_flotte_detruite_hors_tranche`,
+ou `fuite_flotte_detruite_hors_tranche` si la flotte visée fuit (R02 § VII.1.6).
+Pour qu’un lot accepté ne lève jamais à la résolution, le profil M7 refuse au
+dépôt, avec le code `tir_en_jihad_destruction_complete_hors_tranche`, le tir
+direct ou conditionnel du Missionnaire sur une flotte de sa cible de Jihad
+(registre d’ouverture, ou déclaration du même lot, qui le remplace au poids 1)
+quand, au pire cas, ses pertes avec le +4 atteignent la taille publiée de cette
+flotte (`TotalFleet`). Même formule que la résolution (puissance exacte, un seul
+arrondi, D11 pour plusieurs flottes du Missionnaire sur la même cible) ; pire
+cas pour la cible : son DEF publié au Missionnaire (renseignement ALI), sinon
+DEF 1, le plus fort des coefficients VC et VT (70), cargaison pleine
+(coefficient doublé) et pas de fuite (qui divise la défense par deux, donc
+couvre la variante de fuite). Côté tireur : son ATT après la recherche ATT de son
+lot, comptée comme acquise, et ses flottes publiées augmentées des
+constructions et transferts de son lot vers elles, comptés comme des VC. La
+garde ne lit que ce que le Missionnaire connaît déjà et ne révèle rien. Ainsi,
+4 VC de Miria (ATT 1) en Jihad contre E depuis le tour 1 : « FM * FE » sur 3 VC
+d’E (DEF 1) touche 3, soit 6 pertes au pire cas doublé : refusé au dépôt pour
+une flotte FE de 6 VC ou moins, admis à partir de 7. Restent, comme dans M6
+pour un tir sans bonus, les limites de la base que le dépôt d’un joueur ne peut pas voir : les ordres des
+autres joueurs, transferts du poids 11 qui allègent la flotte visée ou
+alimentent celle du Missionnaire, tirs concentrés de plusieurs joueurs (D11)
+sur la même flotte ; la base refuse alors le tour à la résolution, comme M6.
+Les autres profils ne changent pas.
+
+Lecture alternative, que le propriétaire du projet peut arbitrer : « son
+Jihad » de § VI.4.1 désignerait tout ce qui rapporte en Jihad (§ VI.4.1, mondes
+corrompus), et le +4 vaudrait aussi pour les tirs contre des tiers sur un monde
+corrompu par la cible. La lecture retenue reste littérale : le +4 ne vaut que
+contre l’« ennemi ». Recommandation retenue selon la consigne du propriétaire du
+projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m7--profil-missionnaire-jihad1).
+
+## NBL-D64 — Points du Jihad et vaisseaux d’un monde corrompu (acceptée le 13 décembre 2026)
+
+Un Missionnaire en Jihad gagne 2 points par vaisseau qu’il détruit au poids 14
+(VC, VT, VI, VP, comptés comme en D59, parts de D60 comprises) quand ce vaisseau
+appartient à sa cible, ou quand il se trouvait sur un monde corrompu par sa
+cible (NBL-D65) : flotte en orbite de ce monde, ou protections de ce monde, quel
+que soit leur propriétaire. Une destruction en Jihad ne coûte jamais le point de
+D59 ; les autres destructions du Missionnaire le coûtent toujours. Les gains sont
+publiés dans son seul rapport privé sous le motif `destructions_en_jihad`
+(« Destructions en Jihad »), s’il n’est pas nul. La table des cibles du point
+d’extension `destruction_penalties` de M6 est remplie, et les destructions en
+Jihad lui sont retirées avant le décompte. La corruption est lue au poids 14 :
+compteurs d’ouverture et propriétaire de ce moment, sur le monde du tir que
+chaque destruction porte (monde visé, ou orbite de la flotte visée avant les
+tirs), jamais déduit de l’identifiant de la cible.
+
+Miria, en Jihad contre E : « FM * FE » détruit 3 VC, +6, aucune pénalité, score
+40 + 5 + 6 = 51. « FM * FP » sur FP de P en orbite d’E0 (monde d’E) détruit
+2 VC : +4. Le même tir en orbite de N, neutre et sans historique : −2 ; si E a
+été le premier propriétaire de N ou l’a possédé 5 tours : +4 ; 4 tours : −2.
+
+R02 § VI.4, p. 29 : « Contre l’adversaire à qui il a déclaré le Jihad : 2 points
+par population ou vaisseau ennemi ou industrie détruit » ; « Il perd un point
+[…] sauf s’il a déclaré le Jihad à cet adversaire » ; § VI.4.1 : « En Jihad le
+missionnaire gagne des points en détruisant des vaisseaux appartenant à son
+ennemi mais aussi en détruisant des vaisseaux et populations situés sur un monde
+ayant été corrompu par son ennemi ». Les vaisseaux d’un tiers sur un monde
+corrompu ne sont pas « à cet adversaire » : les compter +2 − 1 = +1 ferait payer
+au Missionnaire une destruction que § VI.4.1 range dans le Jihad ; ne leur
+donner que −1 effacerait la seconde moitié de la phrase. Recommandation retenue selon la consigne du propriétaire du projet du
+12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m7--profil-missionnaire-jihad1).
+
+## NBL-D65 — Compteurs de corruption et indication dans le compte rendu (acceptée le 13 décembre 2026)
+
+Le registre du Jihad garde, par monde, son premier propriétaire et, par joueur,
+le nombre de tours où il l’a possédé, non forcément consécutifs. Au lancement du
+profil (`provision_pilot`, ou un instantané amorcé par un constructeur de
+confiance), chaque monde possédé a son propriétaire actuel pour premier
+propriétaire, sans tour compté, et un monde neutre n’a pas d’historique. Au
+tour 1 de `provision_pilot`, c’est exact : les mondes possédés sont les mondes
+de départ, qu’aucun autre joueur n’a possédés. Limite : l’amorçage d’un
+instantané en cours de partie, lui, déclare le propriétaire actuel « premier
+propriétaire » même si le monde a été pris à un autre ; les tours de
+possession repartent de zéro, et un monde neutre y perd son historique
+(premier capteur, tours de possession). Le passé est donc écrasé, pas
+reconstitué. Ce lot n’amorce le registre qu’au lancement du profil. À la mise au point, chaque monde possédé dans l’état final
+ajoute 1 au compteur de son propriétaire ; un monde sans premier propriétaire
+reçoit le premier preneur des captures du tour (émigration, conversion, capture
+ordinaire), sinon son propriétaire final. Un monde est corrompu par un joueur
+s’il en est le premier propriétaire, le propriétaire actuel ou s’il l’a possédé
+5 tours ou plus. Les compteurs suivent l’instantané, le point de reprise, le
+rejeu et le pilote ; l’ouverture d’un tour refuse un registre différent du
+résultat précédent.
+
+Seul le Missionnaire en Jihad reçoit, dans son rapport, sa cible, le tour de sa
+déclaration et le premier tour où il peut la changer, et la liste des mondes
+qu’il voit ce tour (ceux qui reçoivent un détail dans son rapport) et que sa
+cible a corrompus, lus après la mise au point. Le rapport web l’affiche juste
+sous le nom du monde : « Monde corrompu par E · Jihad ». Les autres joueurs, la
+cible comprise, ne reçoivent ni le Jihad, ni la corruption, ni les compteurs ;
+leurs rapports sont identiques avec ou sans Jihad. Publier la corruption à tous
+les joueurs, ou vis-à-vis de tous, révélerait l’historique de possession des
+mondes à des joueurs qui n’en tirent aucun effet.
+
+Miria, en Jihad contre E depuis le tour 2, a FM en orbite d’E0 (monde d’E) ; M0,
+son monde, a été possédé 5 tours par E ; P0 a E pour premier propriétaire. Son
+rapport porte « E, tour 2, changement au tour 7 » et les mondes E0 et M0 ; P0,
+qu’elle ne voit pas, n’y figure pas. Un monde possédé par A, puis B, A, B, A, un
+tour neutre, A et B, a les compteurs A : 4 et B : 3.
+
+R02 § VI.4.1, p. 29 : « Un monde est corrompu si l’une des conditions suivantes
+est respectée : L’ennemi a été le premier à capturer le monde ; L’ennemi est le
+propriétaire actuel du monde ; L’ennemi a possédé 5 tours ou plus le monde (pas
+forcément consécutivement). Un tel monde est indiqué clairement dans le CR du
+joueur juste en-dessous du nom du monde » ; § VIII.1, p. 47, mise au point :
+« On augmente les compteurs (possession, corruption de mondes) ».
+
+Lecture retenue, « premier capteur = premier propriétaire » : les mondes de
+départ, attribués à la création, sont comptés comme pris par leur premier
+propriétaire, si bien qu’un monde de départ reste corrompu à vie par lui, même
+après l’avoir perdu. Autre lecture possible, que le propriétaire du projet peut
+arbitrer : « capturer » ne viserait que la prise d’un monde par capture
+(émigration, conversion, capture ordinaire), et un monde de départ n’aurait pas
+de premier capteur tant qu’il n’est pas pris. Cas limite : un monde neutre
+capturé puis neutralisé dans le même tour (neutre dans l’état final) ne reçoit
+pas de premier propriétaire à la mise au point ; le preneur suivant le
+deviendra (`settle_counters`). Recommandation retenue selon la consigne du
+propriétaire du projet du 12 décembre 2026.
+
+Le champ `jihad` des rapports (`PlayerReport`, `PublishedReport`) suit leurs
+champs historiques et précède, par héritage, l’inventaire propre des rapports à
+trésors (`own_treasures`, `museum_worlds`) : Python 3.9 n’a pas `kw_only`.
+Ces champs se passent par mot-clé ; un inventaire passé par position tombe dans
+`jihad` et le rapport est refusé (`jihad_publie_invalide`,
+`jihad_publie_hors_profil`), aucun profil à trésors n’ayant de Jihad.
+Voir [le Missionnaire](missionnaire.md#m7--profil-missionnaire-jihad1).
+
+## NBL-D66 — Martyrs, populations, industries et bombe du Jihad hors tranche (acceptée le 13 décembre 2026)
+
+Dans `missionnaire-jihad/1` comme dans M6 (NBL-D61), aucun ordre ne tue de
+population ni ne détruit d’industrie, et la bombe (« F_f L BOMBE ») n’est pas
+raccordée : elle est refusée au dépôt et à la résolution (`ordre_hors_tranche`).
+Restent donc hors tranche, sans résultat partiel : les 2 points par population ou
+industrie de la cible (ou d’un monde corrompu) détruite, la levée de la pénalité
+de 100 points de la bombe pour le Missionnaire en Jihad (§ VII.1.4) et
+l’exception des martyrs « sauf si le tueur est la cible du Jihad », sans objet
+tant qu’aucun converti ne peut être tué par un joueur. Le jour où ces ordres
+seront raccordés, le registre du Jihad fournira la cible et la corruption au
+poids 14 ; `jihad_awards` comptera les populations et industries comme les
+vaisseaux.
+
+Miria en Jihad contre E, sur E0 : « FM L BOMBE » et un tir sur les populations
+n’existent pas ; ses tirs ne changent ni la population ni les industries d’E0.
+
+R02 § VI.4, p. 29 : « 2 points par martyr * » et « * Sauf si la personne tuant
+le converti est celle à qui le missionnaire a déclaré le Jihad » ; « Larguer la
+bombe sur un des mondes de cet ennemi ne lui fait plus perdre de points » ;
+§ VII.1.4, p. 39 : « tout joueur non robotron utilisant la bombe se verra
+pénalisé de 100 points. La seule exception à cette règle est le missionnaire en
+Jihad ». Recommandation retenue selon la consigne du propriétaire du projet du
+12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m7--profil-missionnaire-jihad1).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
