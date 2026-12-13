@@ -145,6 +145,7 @@ _MOTIVES = {
     "mondes_possedes": "Mondes possédés",
     "mondes_convertis": "Mondes convertis",
     "convertis": "Convertis",
+    "destructions_en_combat": "Destructions en combat",
     "localisations": "Mondes localisés",
     "observations": "Mondes observés",
     "potentiel_exploration": "Potentiel d’exploration des mondes de départ",

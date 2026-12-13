@@ -11,7 +11,9 @@ from ._black_hole_turn import BlackHolePassage, plan_black_hole_passage
 from ._blockade_turn import BlockadeWindow
 from ._capture_turn import guard_industrial_blockade, plan_ordinary_capture, posture_conflicts
 from ._piracy_turn import plan_piracy
-from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
+from ._combat_turn import (
+    CombatOutsideSlice, attack_power, resolve_combat_shots, split_grouped_loss, valid_combat_levels,
+)
 from ._industry_turn import INDUSTRY_ROLES, industry_cost
 from ._merchant_turn import TradeOutsideSlice, trade_points
 from ._logistics_turn import LogisticsOutsideSlice, ownership_cargo_overflow, plan_mp, repeated_logistics
@@ -295,6 +297,7 @@ MISSIONARY_CONVERTS_PROFILE = Profile(slice="missionnaire-convertis/1")
 MISSIONARY_CONVERSION_PROFILE = Profile(slice="missionnaire-conversion/1")
 MISSIONARY_EMIGRATION_PROFILE = Profile(slice="missionnaire-emigration/1")
 MISSIONARY_DECONVERSION_PROFILE = Profile(slice="missionnaire-deconversion/1")
+MISSIONARY_PENALTIES_PROFILE = Profile(slice="missionnaire-penalites/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -630,9 +633,24 @@ def missionary_deconversion_supported(profile: Profile) -> bool:
     déchargement sur tout monde ordinaire (NBL-D56), une chance sur deux par PC
     de déconvertir un converti, tirée PC par PC (NBL-D57), et règles complètes
     de capture de D52 sur tous les mondes (NBL-D58). Les points du Marchand
-    restent hors tranche : la base n'admet pas le Marchand.
+    restent hors tranche : la base n'admet pas le Marchand. Le lot M6 reprend
+    tout ce profil.
     """
-    return profile == MISSIONARY_DECONVERSION_PROFILE
+    return profile == MISSIONARY_DECONVERSION_PROFILE or missionary_penalties_supported(profile)
+
+
+def missionary_penalties_supported(profile: Profile) -> bool:
+    """Lot M6 : tirs du Missionnaire et pénalités de destruction (R02 § VI.4 p. 29).
+
+    Le profil reprend M5 et admet les tirs directs, conditionnels et sur
+    protections du Missionnaire. Il perd 1 point par vaisseau qu'il détruit en
+    combat (NBL-D59) ; dans un tir concentré, les pertes communes sont réparties
+    entre tireurs au prorata de leur puissance exacte (NBL-D60). Le Jihad (M7)
+    n'existe pas encore, l'exception « sauf Jihad » ne s'applique donc jamais.
+    Aucun ordre de la base ne tue de population ni ne détruit d'industrie : les
+    martyrs et le tir sélectif des VP restent hors tranche (NBL-D61).
+    """
+    return profile == MISSIONARY_PENALTIES_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -1581,9 +1599,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             if (fleet is None or fleet.owner != o.player or world.kind != "ordinaire"
                     or world.mining_capacity or world.owner in (None, o.player)):
                 raise InvalidTurn("tir_protections_ou_orbite_invalide")
-            if players[o.player].role == "missionnaire":
+            if players[o.player].role == "missionnaire" and not missionary_penalties_supported(state.profile):
                 # Lot M3 : détruire des protections coûte aussi des points au
-                # Missionnaire (R02 § VI.4 p. 29), décompte non raccordé.
+                # Missionnaire (R02 § VI.4 p. 29), décompte raccordé par le lot M6.
                 raise UnsupportedScenario("tir_du_missionnaire_hors_tranche")
         elif o.action in COMBAT_ACTIONS:
             if not _label(o.target) or o.amount is not None:
@@ -1592,9 +1610,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             if (attacker is None or attacker.owner != o.player or target is None or target.owner is None
                     or target.owner == attacker.owner or target.world != attacker.world):
                 raise InvalidTurn("tir_flottes_ou_orbite_invalide")
-            if players[o.player].role == "missionnaire":
+            if players[o.player].role == "missionnaire" and not missionary_penalties_supported(state.profile):
                 # R02 § VI.4 p. 29 : chaque destruction coûte un point au
-                # Missionnaire, sauf en Jihad. Aucun de ces décomptes n'est raccordé.
+                # Missionnaire, sauf en Jihad. Décompte raccordé par le lot M6.
                 raise UnsupportedScenario("tir_du_missionnaire_hors_tranche")
         elif o.action in FLEET_TRANSFER_TYPES:
             donor, receiver = fleets.get(o.subject), fleets.get(o.target)
@@ -1965,6 +1983,25 @@ def _apply_deconversion(state, orders, worlds, fleets, converts, contested, outc
             contested[ident] = left
         elif left:
             converts[ident] = next(iter(left.items()))
+
+
+def destruction_penalties(destructions, players, jihad_targets=MappingProxyType({})) -> Counter:
+    """Lot M6 : −1 point par vaisseau, population ou industrie détruit en combat (R02 § VI.4 p. 29).
+
+    `destructions` contient des quintuplets (auteur, unité, joueur visé, cible,
+    nombre). Seuls les Missionnaires perdent des points (NBL-D59). Point
+    d'extension du Jihad (M7) : `jihad_targets[missionnaire]` nomme sa cible,
+    dont les destructions ne coûtent rien ici ; M7 y ajoutera ses 2 points. Le
+    profil M6 n'a pas de Jihad : la table est toujours vide.
+    """
+    penalties = Counter()
+    for author, _, victim, _, count in destructions:
+        if players[author].role != "missionnaire" or not count:
+            continue
+        if victim is not None and jihad_targets.get(author) == victim:
+            continue
+        penalties[author] -= count
+    return penalties
 
 
 def _half_down(numerator: int, denominator: int) -> int:
@@ -2782,11 +2819,16 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         and any(step in targeted_worlds for step in o.path[:-1]) for o in orders
     ):
         raise UnsupportedScenario("traversee_monde_vise_hors_tranche")
+    # Lot M6 (R02 § VI.4 p. 29, NBL-D59) : vaisseaux détruits par chaque tireur,
+    # (joueur, flotte tireuse, joueur visé, flotte ou monde visé, nombre), décomptés aux points.
+    penalties_enabled = missionary_penalties_supported(state.profile)
+    destructions = []
     for shot in protections:
         order, world = shot.order, worlds[shot.world]
         worlds[world.id] = replace(world, vi=world.vi - shot.vi_lost, vp=world.vp - shot.vp_lost)
         outcome(order)
         events.append(Event("14", "tir_protections", order.subject, order.player, world.id))
+        destructions.append((order.player, order.subject, world.owner, world.id, shot.vi_lost + shot.vp_lost))
         for kind, amount in (("vi", shot.vi_lost), ("vp", shot.vp_lost)):
             if amount:
                 events.append(Event("14", f"perte_{kind}_combat", world.id, world.owner, order.subject, amount))
@@ -2808,6 +2850,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 if (not (fleet.vc or fleet.vt or fleet.cargo_mp)
                         and treasure_holders.get(key) == (fleet.owner, fleet.world, 0, 0)):
                     attributable_carriers.add(fleet.id)
+        before_fire = dict(fleets)
         try:
             combat = resolve_combat_shots(selected, fleets, players, movers,
                                          chains=combat_chains_supported(state.profile), direct_flees=direct_flees,
@@ -2824,6 +2867,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             outcome(order)
             events.append(Event("14", "tir_flotte", order.subject, order.player, order.target))
             if damage is not None:
+                destructions.append((order.player, order.subject, before_fire[order.target].owner, order.target,
+                                     damage.vc_lost + damage.vt_lost))
                 if order.target in carriers_before_combat:
                     accept_treasure_fleet_depletion(
                         carriers_before_combat[order.target], fleets[order.target], damage,
@@ -2837,6 +2882,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             if target in carriers_before_combat:
                 accept_treasure_fleet_depletion(carriers_before_combat[target], fleets[target], damage)
             events.append(Event("14", "tir_concentre", target, fleets[target].owner, amount=group.count))
+            if penalties_enabled:
+                # NBL-D60 : part de chaque tireur au prorata de sa puissance exacte (D11).
+                shooters = sorted((s.order for s in combat.shots if s.grouped and s.order.target == target),
+                                  key=lambda o: o.subject)
+                shares = split_grouped_loss(damage.vc_lost + damage.vt_lost, tuple(
+                    (o.subject, attack_power(before_fire[o.subject], players[o.player])) for o in shooters))
+                destructions.extend((o.player, o.subject, before_fire[target].owner, target, shares[o.subject])
+                                    for o in shooters)
             for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
                 if amount:
                     events.append(Event("14", f"perte_{kind}_combat", target, fleets[target].owner, amount=amount))
@@ -2906,6 +2959,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 advance_treasure_orbit(o, f, o.target)
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
+    if penalties_enabled:
+        for author, unit, _, target, count in destructions:
+            if count and players[author].role == "missionnaire":
+                # Trace interne, non publiée : le motif du rapport privé en fait la somme.
+                events.append(Event("14", "destruction_du_missionnaire", unit, author, target, count))
     frame("14")
     converted_worlds = faith_worlds = frozenset()
     owners_before_capture = {ident: w.owner for ident, w in worlds.items()}
@@ -3173,6 +3231,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             treasures, players, worlds, fleets, final=state.turn == state.final_turn,
             families_supported=treasure_families_supported(state.profile),
         )
+    penalties = destruction_penalties(destructions, players) if penalties_enabled else Counter()
     for p in players.values():
         owned = [w for w in worlds.values() if w.owner == p.id]
         motives = ()
@@ -3204,6 +3263,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     ("mondes_convertis", 20 * sum(faithful.get(w.id) == w.population for w in owned)),
                     ("convertis", sum(faithful.values()) // 10),
                 )
+        if penalties[p.id]:
+            # NBL-D59 : publié seulement s'il n'est pas nul, pour qu'un tour sans tir du
+            # Missionnaire garde le score de M5.
+            motives += (("destructions_en_combat", penalties[p.id]),)
         if plunder_points[p.id]:
             motives += (("pillages", plunder_points[p.id]),)
         motives += treasure_points.get(p.id, ()) + collection_points.get(p.id, ())

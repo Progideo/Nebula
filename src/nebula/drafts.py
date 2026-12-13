@@ -10,7 +10,8 @@ from ._draft_route import graph_of, initial_steps
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS, POSTURES,
     DIRECTIONAL_DECLARATIONS, VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported,
-    armed_neutrals_supported, explorer_meva_mines_supported, mp_loading_rights_supported,
+    armed_neutrals_supported, explorer_meva_mines_supported, missionary_penalties_supported,
+    mp_loading_rights_supported,
 )
 from .knowledge import (
     BlackHoleIntel, DetailedFleet, Knowledge, MevaWorldDetails, OwnTreasure, TotalFleet, merchant_is_published,
@@ -253,7 +254,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
         if action_supported(profile, Action.PLUNDER_WORLD):
             options.append(OrderChoice(Action.PLUNDER_WORLD, world))
         if (action_supported(profile, Action.FIRE_PROTECTIONS) and details is not None
-                and own_role != "missionnaire"
+                and (own_role != "missionnaire" or missionary_penalties_supported(profile))
                 and details.owner not in (None, view.player) and not details.mining_capacity
                 and (details.vi or details.vp)):
             options.extend(OrderChoice(Action.FIRE_PROTECTIONS, f.id) for f in own_fleets if f.vc + f.vt)
@@ -280,7 +281,8 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             if recipients:
                 options.extend(OrderChoice(action, source.id, recipients, neutral_targets)
                                for action in FLEET_TRANSFER_TYPES if action_supported(profile, action))
-        if seen_targets and own_role != "missionnaire":
+        # Lot M6 : le Missionnaire peut tirer, au prix de ses points (NBL-D59).
+        if seen_targets and (own_role != "missionnaire" or missionary_penalties_supported(profile)):
             for action in (Action.FIRE, Action.CONDITIONAL_FIRE):
                 if action_supported(profile, action):
                     options.extend(OrderChoice(action, f.id, seen_targets) for f in own_fleets if f.vc + f.vt)
