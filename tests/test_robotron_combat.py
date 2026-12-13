@@ -506,21 +506,23 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(self.draws_raising(state, fits), set())
 
     def test_war_on_a_protected_industrial_mine(self):
-        # B3 : E0, mine d'E (4 industries, 5 VP). La base ne relève pas le blocage d'une mine.
+        # B3 : E0, mine d'E (4 industries, 5 VP). Depuis NBL-D55, la base relève le blocage d'une
+        # mine : la mise en guerre seule se résout ; la garde, prudente, la refuse encore (à relâcher
+        # dans un lot de parité).
         mine = {"industries": 4, "vp": 5, "population": 20, "cap": 30}
         state = as_mine(setup(war("FM", "M", "E0", 10, peaceful=True), E0=mine), "E0")
         self.assertIsNone(chain(state, (), 0, 2))
         set_war = Order("w", "M", Action.SET_WAR, "FM")
-        self.assertEqual(refusal(state, set_war), "blocage_industriel_minier_hors_tranche")
+        self.assertIsNone(refusal(state, set_war))
         self.assertEqual(deposit(state, "M", set_war), {"blocage_industriel_minier_hors_tranche"})
         # Mêmes conséquences, autres chemins : VC versés à une flotte en guerre, arrivée en guerre.
         armed = as_mine(setup(war("FM", "M", "E0", 0, 3), war("FN", "M", "E0", 5, peaceful=True), E0=mine), "E0")
         give = Order("t", "M", Action.TRANSFER_VC, "FN", "FM", 2)
-        self.assertEqual(chain(armed, (give,), 0, 2), (0, "blocage_industriel_minier_hors_tranche"))
+        self.assertEqual(chain(armed, (give,), 0, 2), (0, "blocage_industriel_variable_hors_tranche"))
         self.assertEqual(deposit(armed, "M", give), {"blocage_industriel_variable_hors_tranche"})
         coming = as_mine(setup(war("FM", "M", "N", 6), war("FN", "M", "E0", 5, peaceful=True), E0=mine), "E0")
         move = Order("m", "M", Action.MOVE, "FM", "E0")
-        self.assertEqual(chain(coming, (move,), 0, 2), (0, "blocage_industriel_minier_hors_tranche"))
+        self.assertEqual(chain(coming, (move,), 0, 2), (0, "blocage_industriel_variable_hors_tranche"))
         self.assertEqual(deposit(coming, "M", move), {"blocage_industriel_variable_hors_tranche"})
 
     def test_fleet_emptied_by_its_own_lot_does_not_leave(self):

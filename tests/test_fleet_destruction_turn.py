@@ -107,7 +107,8 @@ class FleetDestructionTurn(unittest.TestCase):
             run(FIRE_A, state=empty)
         hostile = replace(STATE, fleets=(replace(STATE.fleets[0], peaceful=False), STATE.fleets[1]))
         mining = mine_at(hostile, "N", possession=6, owner="B", population=10, cap=10, industries=1, mining_capacity=2)
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_minier_hors_tranche"):
+        # NBL-D55 relève désormais la mine ; le tir qui vide la flotte de B change l'orbite relevée.
+        with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_variable_hors_tranche"):
             run(FIRE_A, state=mining)
 
     def test_stationary_group_empties_once_but_grouped_flight_is_still_excluded(self):

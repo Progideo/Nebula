@@ -291,7 +291,9 @@ class RulesTests(unittest.TestCase):
         state = setup(war("FM", "M", "M0", 0), war("FE", "E", "M0", 5, peaceful=True),
                       M0={"industries": 3, "vi": 1})
         to_war = order("e", "E", Action.SET_WAR, "FE")
-        self.assertEqual(refusal(state, to_war), "blocage_industriel_variable_hors_tranche")
+        # Depuis NBL-D55, la base relève ce blocage et la résolution passe ; la garde, prudente,
+        # refuse encore la mise en guerre (à relâcher dans un lot de parité).
+        self.assertIsNone(refusal(state, to_war))
         self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "E", to_war))
         self.assertIsNone(refusal(state))
 

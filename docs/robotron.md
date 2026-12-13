@@ -462,6 +462,12 @@ Hors périmètre, comme en R1 : `GameTurns.open` accepte un instantané invalide
 PYTHONPATH=src:tests python3 -m unittest tests/test_robotron_combat.py -v
 ```
 
+Avec NBL-D55 (blocage d’une mine relevé dans les profils ordinaires, `robotron-combat/1`
+compris), la mise en guerre seule d’une flotte sur la mine industrielle d’un autre joueur
+se résout ; la garde de R2 la refuse encore (`blocage_industriel_minier_hors_tranche`), par
+prudence. Ce refus devenu excessif est à relâcher dans un lot de parité.
+
+
 ## R3 — Profil `robotron-robots/1`
 
 Ce profil optatif reprend R2 (`robotron-combat/1`) et ajoute les robots à l’état
@@ -566,6 +572,9 @@ et après le lot.
 PYTHONPATH=src:tests python3 -m unittest tests/test_robotron_robots.py -v
 PYTHONPATH=src:tests python3 tests/robotron_mi_partie.py 11 100 7 4 robots
 ```
+
+De même en R3 : avec NBL-D55, la mise en guerre sur un monde robotisé industriel
+et protégé se résout ; la garde la refuse encore (`capture_en_orbite_hors_tranche`).
 
 ## R4 — Profil `robotron-construction/1`
 
