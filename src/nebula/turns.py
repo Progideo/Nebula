@@ -20,7 +20,7 @@ from ._combat_guard import combat_guard
 from ._jihad_turn import declaration_refusal, jihad_fire_may_deplete, jihad_targets
 from .knowledge import (
     Diagnostic, Knowledge, Review, TotalFleet, bombs_report_matches, converts_report_matches, robots_report_matches,
-    population_cargo_report_matches,
+    population_cargo_report_matches, population_cargo_deposit_refusals,
     treasure_order_available, validate,
 )
 from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate_research, standard_terms
@@ -552,6 +552,13 @@ class GameTurns:
                 if guarded:
                     review = Review((*review.diagnostics, *(Diagnostic("erreur", code, ids)
                                                             for code, ids in guarded.items())))
+            if review.accepted and population_cargo_supported(turn.initial.profile):
+                # Lot C2 (NBL-D117) : sondage et cession d'une flotte chargée, à la CAR de la fiche.
+                me = next(p for p in turn.initial.players if p.id == player)
+                shrinking = population_cargo_deposit_refusals(published.knowledge, me.car, orders)
+                if shrinking:
+                    review = Review((*review.diagnostics, *(Diagnostic("erreur", code, ids)
+                                                            for code, ids in shrinking.items())))
             previous = turn.submissions.get(player)
             revision = 1 if previous is None else previous.receipt.revision + 1
             registered_at = self._observe_time(turn)

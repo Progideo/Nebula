@@ -1,8 +1,8 @@
-# Cargaison de populations — plan et lot C1
+# Cargaison de populations — plan, lots C1 et C2
 
 Mécanique commune à toutes les classes : une flotte transporte des populations (non-convertis N, convertis C et
 P, robots R) en plus des MP. Préalable du chargement de robots (R8) et du transport de convertis du
-Missionnaire. Décisions [NBL-D108 à NBL-D113](decisions.md).
+Missionnaire. Décisions [NBL-D108 à NBL-D113](decisions.md) (C1) et [NBL-D114 à NBL-D118](decisions.md) (C2).
 
 ## Sources
 
@@ -15,7 +15,10 @@ Missionnaire. Décisions [NBL-D108 à NBL-D113](decisions.md).
 | § IV.4 p. 18 | Statistiques « Cargaison transportée » distinctes des « Populations » |
 | § IV.6 p. 21 | Arrivées : au plus 10 au-delà de la limite du monde |
 | § VI.1 p. 27 | Empereur : 1 point par 10 populations contrôlées (sur ses mondes) |
-| § VII.1.2 p. 37 | Défense d’une flotte multipliée par (1 + cargaison / place) ; VC détruits d’abord pour garder la plus grande cargaison |
+| § VII.1.2 pp. 36–38 | Défense d’une flotte multipliée par (1 + C / C_m), « C = Cargaison de la flotte 2 (nombre de MP et de pop transportes) » ; VC détruits d’abord pour garder la plus grande cargaison ; exemple de Miria et GASKOR (`[12]=4+13T` → `[4]=2T` : la cargaison au-delà de la place restante est perdue) |
+| § VII.1.3 p. 39 | Tir conditionnel : part si le propriétaire de la cible commet une agression (tir, attaque de robots) |
+| § VII.4 p. 44 | Seules « les flottes vides » sont capturées (hors piratage) |
+| § VI.1 p. 27, § VI.3 p. 28, § VI.5 p. 31 | Empereur et Antiquaire : « Il perd un point par population (convertie ou non convertie) détruite » ; Robotron : « 2 points par population détruite » |
 | § VII.3.3 p. 42 | Déclarations « CP:j », « DP:j », « NCP », « NDP » (chargeur, déchargeur de populations) |
 | § VIII.1 pp. 46–47 | Poids 5 : émigration et déchargement des populations, « comptées comme des populations émigrées » ; poids 13 : chargement des MP, puis des populations N, C, R, et résolution des conflits de chargement |
 | p. 52 | Notation `F_8 "..." [4N]=3T` pour ses flottes ; `[?]=3` pour celles des autres |
@@ -32,13 +35,14 @@ Le combat (`duel.NavalForce`) connaît une cargaison homogène, les MP.
 | Lot | Périmètre | Sources | Résultat attendu |
 | --- | --- | --- | --- |
 | **C1** (ce lot) | Profil `cargaison-populations/1` (base R7) ; « F_f C (x) N » au poids 13 après les MP et « F_f D (x) N » au poids 5 sur son propre monde, place et limite d’arrivée ; cargaison dans l’instantané, le résultat, le point de reprise, le rapport (propriétaire seul) et le brouillon ; le reste hors tranche, refusé au dépôt quand prévisible | § V.3 ; § IV.3.5 ; § IV.6 ; § VIII.1 | NBL-D108 à NBL-D113 |
-| C2 | Combat et pertes d’une flotte chargée : cargaison totale (MP + populations) dans la défense, partage de la perte, flotte détruite ou capturée ; sondage et cession de vaisseaux d’une flotte chargée | § VII.1.2 p. 37 ; § VII.4 ; NBL-D19 | Levées `tir_sur_cargaison_populations_hors_tranche` et `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` retirées ; arbitrage du partage MP/populations |
+| **C2** (fait) | Combat et pertes d’une flotte chargée : cargaison totale (MP + populations) dans la défense, partage de la perte, flotte détruite ou capturée ; sondage et cession de vaisseaux d’une flotte chargée | § VII.1.2 p. 37 ; § VII.4 ; § VI.1, VI.3, VI.5 | NBL-D114 à NBL-D118 ; les deux levées retirées ; MP perdues d’abord |
 | C3 | Déclarations « CP:j », « DP:j », « NCP », « NDP » ; chargement et déchargement sur le monde d’autrui ; chargements concurrents (plusieurs flottes, plusieurs joueurs) | § V.3 ; § VII.3.3 ; § VIII.1 p. 47 | Partage du stock de population, comme celui des MP (lot des chargements concurrents) |
 | C4 | Déchargement sur un monde sans population : prise du monde | § V.3 p. 24 | Capture par déchargement, articulée avec l’émigration (NBL-D13) |
 | C5 | Convertis : « C x C », « D x C », « C x P », « D x P » (prorata NBL-D53), sur la chaîne du Missionnaire (maillon reprenant `population_cargo_supported`) | § V.3 ; § VI.3 | Convertis transportés, Foi à l’arrivée |
 | R8 | Robots : « C x R », « D x R » ; conflit robots–humains au déchargement | § V.3 ; § VI.5.1 ; § VIII.1 | Reprend C1 (et C2 si possible) dans la chaîne du Robotron |
 
-Chaque lot reprend le précédent dans un nouveau profil ; la matrice des `*_supported` et d’`action_supported`
+Chaque lot reprend le précédent dans un nouveau profil (C2 complète `cargaison-populations/1` sur place, jamais
+ouvert en partie réelle, NBL-D114) ; la matrice des `*_supported` et d’`action_supported`
 des profils existants reste identique. Restent hors du plan : trous noirs et cargaison (traversée refusée dans la
 chaîne), piratage et cadeaux d’une flotte chargée (classes absentes de la chaîne).
 
@@ -104,6 +108,8 @@ résolus, toutes identiques. L’empreinte d’un `Resolution` hachait son `repr
 
 ### Limites
 
+Les deux premiers points sont levés par le lot C2 (ci-dessous) ; ils décrivent l’état à la fin de C1.
+
 - Une flotte chargée ne tire pas, ne sonde pas, ne cède pas de vaisseaux, ne lance pas de robots et ne construit
   pas la bombe (refus au dépôt, prudents : une flotte entièrement déchargée au poids 5 reste « chargée à
   l’ouverture »). Un tir direct d’un autre joueur sur une flotte chargée arrête la résolution : information
@@ -122,3 +128,85 @@ résolus, toutes identiques. L’empreinte d’un `Resolution` hachait son `repr
   place : la CAR n’étant pas dans la vue publiée, une flotte avec des VT est toujours proposée.
 - Un seul chargement de populations par joueur et par monde ; ni monde d’autrui, ni déclaration (C3).
 - Ni convertis (C5), ni robots (R8), ni déchargement sur un monde vide (C4).
+
+## Lot C2
+
+Combat, sondage et cession d’une flotte chargée de populations. Décisions NBL-D114 à NBL-D118.
+
+- **Profil** : `cargaison-populations/1` complété sur place (NBL-D114) : jamais ouvert en partie réelle, proposé
+  par aucun lanceur ; aucun tour résolu sous C1 ne change, puisque chaque cas nouveau levait. Prédicats,
+  actions, instantané, résultat, empreinte du lot gelé et point de reprise sans champ nouveau.
+- **Combat** (NBL-D115) : `resolve_combat_shots(…, carried=…)` met MP + non-convertis dans la cargaison de la
+  défense (§ VII.1.2 p. 37, « nombre de MP et de pop transportes ») ; la place restante garde d’abord les
+  populations, les MP perdent le surplus, puis les non-convertis. Tir isolé, concentré (NBL-D11), conditionnel
+  déclenché, cible qui fuit ; une flotte chargée tire (la riposte se résout). Événements internes `perte_mp_combat`
+  (MP seules désormais) et `perte_n_combat`. Exemple de R02 p. 38 avec 5 MP et 7 non-convertis : `[4N]=2T`.
+- **Points** (NBL-D116) : chaque non-converti perdu est une population détruite par le tireur (Robotron +2,
+  Empereur et Antiquaire −1, motif `populations_detruites`) ; tir concentré partagé au prorata de la puissance
+  (NBL-D60) ; trace interne `populations_detruites_en_cargaison`. Les tirs sur les populations d’un monde restent
+  à R9 ; les martyrs (convertis) à C5.
+- **Sondage et cession** (NBL-D117) : admis si les vaisseaux restants (retraits du lot, CAR de l’ouverture) gardent
+  la cargaison de l’ouverture ; sinon `cargaison_de_populations_hors_tranche`, au dépôt (CAR de la fiche,
+  `population_cargo_deposit_refusals` dans `GameTurns.submit`) comme à la résolution (`population_cargo_refusals`
+  avec `population_cargo_holds`). L’aperçu, sans la CAR, refuse si seuls des VC restent trop peu nombreux, et pose
+  sinon la condition `place_de_cargaison_a_verifier`.
+- **Garde interne** : `_follow_population_cargo` vérifie à chaque phase propriétaire et place (MP + non-convertis
+  ≤ place) ; `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` n’est plus atteignable (mesuré : 0).
+  `tir_sur_cargaison_populations_hors_tranche` n’existe plus.
+- **Visibilité** (NBL-D118) : le propriétaire voit sa cargaison réduite ; les autres voient `[?]=n`, sans cargaison
+  ni perte ; seul le motif privé de points du tireur compte les populations qu’il a détruites.
+- **Reprise** : le point de reprise vérifie ouverture − déchargements + chargements − `perte_n_combat` ;
+  `local_pilot.next_snapshot` reprend `Resolution.population_cargo` sans changement.
+- Destruction complète d’une flotte chargée : toute la cargaison est perdue (place nulle) ; dans ce profil, la
+  base refuse au dépôt et lève à la résolution toute destruction complète, chargée ou non (lots de plusieurs
+  joueurs seulement). Capture : jamais, une flotte capturée est vide (§ VII.4 p. 44).
+
+### Mesures du lot C2
+
+Invariant de NBL-D70 sur les vrais rapports publiés (lot accepté, résolu seul puis trois tours sans ordre). Le
+générateur `combat_orders` (dans `tests/test_cargaison_populations.py`) ajoute au lot de C1 des tirs, directs ou
+conditionnels, sur les flottes chargées d’autrui et des sondages et cessions de ses flottes chargées, parfois
+au-delà de la place.
+
+| Générateur | Tirage | Lots acceptés | Cas C2 résolus | Levées d’un lot seul |
+| --- | --- | --- | --- | --- |
+| Recette, `cargo_orders` (celui de C1) | graines 1 à 12, 800 parties chacune | 47 702 (83 960 ordres) | 156 tirs sur une flotte chargée, 242 non-convertis perdus, 3 857 sondages ou cessions d’une flotte chargée | 0 ; 230 par un monde non observé (202 `emigration_vers_monde_robotise_hors_tranche`, 18 `interaction_en_trajet_hors_tranche`, 10 `surpopulation_et_mine_hors_tranche`) ; aucune par information cachée (C1 : 158 `tir_sur_cargaison_populations_hors_tranche`) |
+| Recette, `combat_orders` | graines 1 à 12, 800 parties chacune | 46 185 (84 498 ordres) | 4 020 tirs sur une flotte chargée, 7 915 non-convertis perdus (7 915 points de motif), 5 293 sondages ou cessions | 0 ; 209 par un monde non observé (dont 2 que le classement de la recette marque « seul » : le lot, accepté, lève `emigration_vers_monde_robotise_hors_tranche` vers un monde non observé ; retirer ces émigrations donne un lot que le dépôt refuse, `surpopulation_a_l_arrivee`, car elles libéraient la place d’un déchargement) ; aucune par information cachée |
+| Mi-partie (`tests/robotron_mi_partie.py <graine × 1000> 150 7 4 cargaison`) | graines 11 000 à 14 149, 600 parties | 7 286 (52 977 ordres ; 2 611 chargements et 1 276 déchargements acceptés) | 2 tirs sur une flotte chargée, 2 514 sondages ou cessions | 0 ; 75 par un monde non observé ou un trou noir (37 `traversee_trou_noir_hors_tranche`, 33 `interaction_en_trajet_hors_tranche`, 3 `surpopulation_et_mine_hors_tranche`, 2 `emigration_trou_noir_hors_tranche`) ; aucune par information cachée (C1 : 3) |
+
+Partout : `tir_sur_cargaison_populations_hors_tranche` et `cargaison_populations_et_perte_de_vaisseaux_hors_tranche`
+à 0, seul ou combiné ; aucune cargaison incohérente, au-delà de la place ou publiée différemment de l’instantané ;
+populations perdues seulement une fois les MP perdues, la flotte gardant autant de non-convertis que sa place
+(`partage_incoherent` à 0) ; pertes et points des populations détruites concordants ; contrôles de R3 à R7
+(robots, bombes, points) à 0 sur le résultat sans ces points ; aucune fuite de cargaison ni d’événement de
+cargaison ou de combat de cargaison dans le rapport d’un autre joueur ; rejeu identique ; aucune partie
+arrêtée. Lots combinés : seules des levées d’information cachée entre joueurs, de la base (dont
+`combat_flotte_detruite_hors_tranche`, 1 et 10, destruction complète par plusieurs joueurs).
+
+Échantillon de la suite (`FuzzTests`) : recette, graine 1, 40 parties avec `combat_orders` ; mi-partie, graine 17,
+2 parties (environ 4 s).
+
+**Matrice** : `*_supported` et `action_supported` des 96 profils (95 nommés et le profil par défaut) identiques à
+`main` (850e487), `cargaison-populations/1` compris.
+
+**Fuzz différentiel** contre `main` (850e487), `tests/parite_fuzz.py 300 --traces`, profils par défaut, Pirates et
+chaîne du Robotron (`--profils=robotron-destructions/1,…,robotron-bombe/1`) : 6 900 galaxies, 19 746 tours
+résolus, toutes identiques (`_combat_turn.py` modifié : sans populations transportées, `carried` est vide et le
+calcul inchangé).
+
+### Limites du lot C2
+
+- Une flotte chargée (ou qui charge) ne lance pas de robots et ne construit pas la bombe ; une porteuse de bombe
+  ne charge pas (`cargaison_de_populations_hors_tranche`, NBL-D117).
+- Sondage et cession bornés prudemment : cargaison et CAR de l’ouverture, sans les vaisseaux construits ou reçus
+  au même tour, et un déchargement du même tour ne libère pas la place. L’aperçu ne connaît pas la CAR : avec des
+  VT restants, il ne pose qu’une condition, le dépôt tranche.
+- Destruction complète d’une flotte : limite de la base (`combat_flotte_detruite_hors_tranche`), refusée au dépôt
+  au pire cas, atteinte seulement par des lots de plusieurs joueurs ; la cargaison serait entièrement perdue.
+- Le motif privé `populations_detruites` du tireur renseigne le nombre de non-convertis qu’il a détruits
+  (NBL-D118).
+- Le générateur de mi-partie vise rarement une flotte chargée (2 tirs sur 600 parties, aucune perte) : la recette
+  `combat_orders` couvre ce cas.
+- Restent C3 (monde d’autrui, déclarations, chargements concurrents), C4 (monde vide), C5 (convertis : partage des
+  pertes entre N et C, martyrs du Missionnaire), R8 (robots : partage des pertes à trancher) ; piratage et cadeaux
+  d’une flotte chargée (NBL-D19 pour les MP) avec les classes qui les portent.

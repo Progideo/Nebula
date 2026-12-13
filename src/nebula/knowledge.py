@@ -16,7 +16,7 @@ from .coloniser import (
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, POPULATION_CARGO_ACTIONS, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder,
-    UnsupportedScenario, population_cargo_refusals, population_cargo_supported,
+    UnsupportedScenario, population_cargo_refusals, population_cargo_supported, POPULATION_CARGO_SHRINK,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -1046,7 +1046,8 @@ def validate(
 
     if population_orders or (population_cargo_supported(profile)
                              and any(carried_population(f) for f in fleets.values())):
-        # Lot C1 (NBL-D113) : une flotte chargée à l'ouverture refuse aussi sondage, cession, robots et bombe.
+        # Lot C1 (NBL-D113) : une flotte chargée à l'ouverture refuse aussi robots et bombe ; lot C2 (NBL-D117) :
+        # sondage et cession bornés par la place.
         diagnostics.extend(_population_cargo_diagnostics(view, population_orders, orders, fleets, worlds,
                                                          arrivals if pop_extension else None))
     for o, fleet in pc_unloads:
@@ -1274,7 +1275,40 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
     carriers = frozenset(f.id for f in fleets.values() if carries_bomb(f))
     for code, ids in population_cargo_refusals(orders, positions, loaded, carriers).items():
         found.append(Diagnostic("erreur", code, ids))
+    # Lot C2 (NBL-D117) : sondage et cession d'une flotte chargée, bornés par la place. La CAR n'est pas
+    # publiée ici : refus si la cargaison dépasse la place quelle que soit la CAR (VC seuls), condition si
+    # elle dépasse la place à CAR 1 ; le dépôt juge à la CAR de la fiche (`population_cargo_deposit_refusals`).
+    base = set(population_cargo_refusals(orders, positions, loaded, carriers).get(POPULATION_CARGO_SHRINK, ()))
+
+    def shrinking(car_of):
+        holds = {f.id: (f.vc, f.vt, f.cargo_mp + carried_population(f), car_of(f))
+                 for f in fleets.values() if carried_population(f)}
+        return set(population_cargo_refusals(orders, positions, loaded, carriers, holds)
+                   .get(POPULATION_CARGO_SHRINK, ())) - base
+
+    # Une CAR égale à la cargaison fait tenir toute la cargaison dans un seul VT : refusé même ainsi, l'ordre
+    # ne laisse que des VC trop peu nombreux.
+    by_car = {1: shrinking(lambda f: 1), None: shrinking(lambda f: max(1, f.cargo_mp + carried_population(f)))}
+    if by_car[None]:
+        found.append(Diagnostic("erreur", POPULATION_CARGO_SHRINK, tuple(sorted(by_car[None]))))
+    if by_car[1] - by_car[None]:
+        found.append(Diagnostic("condition", "place_de_cargaison_a_verifier", tuple(sorted(by_car[1] - by_car[None]))))
     return found
+
+
+def population_cargo_deposit_refusals(view, car, orders) -> dict[str, tuple[str, ...]]:
+    """Lot C2 (NBL-D117) : au dépôt, sondage et cession d'une flotte chargée jugés à la CAR de la fiche.
+
+    Mêmes données que la résolution (`population_cargo_refusals` avec `population_cargo_holds`) : flottes
+    propres publiées, qui portent exactement la cargaison de l'instantané (`population_cargo_report_matches`).
+    """
+    fleets = view.own_fleets
+    holds = {f.id: (f.vc, f.vt, f.cargo_mp + carried_population(f), car) for f in fleets if carried_population(f)}
+    if not holds:
+        return {}
+    refused = population_cargo_refusals(orders, {f.id: f.world for f in fleets}, frozenset(holds),
+                                        frozenset(f.id for f in fleets if carries_bomb(f)), holds)
+    return {code: ids for code, ids in refused.items() if code == POPULATION_CARGO_SHRINK}
 
 
 def _envelope_conditions(view, orders, fleets, worlds):

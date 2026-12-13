@@ -973,10 +973,12 @@ def population_cargo_supported(profile: Profile) -> bool:
     ordinaire, sans le vider, dans la place laissée par les MP (VC : 1, VT : CAR) ; il les décharge au
     poids 5 sur son propre monde, où ils comptent comme des émigrés (NBL-D108 à NBL-D110). Les
     populations transportées ne travaillent, ne croissent ni ne comptent pour l'Empereur (NBL-D111) ; seul
-    le propriétaire de la flotte voit sa cargaison (NBL-D112). Mondes d'autrui ou neutres, déclarations
-    CP/DP, convertis, robots, mines, mondes robotisés, perte de vaisseaux d'une flotte chargée (combat,
-    sondage, transferts, robots, bombe) restent hors tranche, refusés au dépôt quand le joueur peut les
-    prévoir (NBL-D113).
+    le propriétaire de la flotte voit sa cargaison (NBL-D112). Lot C2, sur place (NBL-D114) : une flotte
+    chargée combat, sa défense comptant MP et populations, et la cargaison que sa place ne tient plus est
+    perdue, MP d'abord (NBL-D115) ; les populations détruites comptent pour le tireur (NBL-D116) ; elle sonde
+    et cède des vaisseaux tant que les restants gardent sa cargaison (NBL-D117). Mondes d'autrui ou neutres,
+    déclarations CP/DP, convertis, robots, mines, mondes robotisés, attaque de robots et bombe d'une flotte
+    chargée restent hors tranche, refusés au dépôt quand le joueur peut les prévoir (NBL-D113).
     """
     return robotron_population_cargo_supported(profile)
 
@@ -3214,60 +3216,80 @@ def _weight_twelve_meva(state, orders, positions, worlds, fleets, players, outco
 POPULATION_CARGO_SHRINK = "cargaison_de_populations_hors_tranche"
 POPULATION_CARGO_CONTENTION = "chargements_populations_concurrents_hors_tranche"
 POPULATION_CARGO_LOSS = "cargaison_populations_et_perte_de_vaisseaux_hors_tranche"
-POPULATION_CARGO_FIRE = "tir_sur_cargaison_populations_hors_tranche"
 
 
-def population_cargo_refusals(orders, positions, loaded, carriers) -> dict[str, tuple[str, ...]]:
-    """Lot C1 (NBL-D113) : ordres hors tranche d'après les seules flottes de l'auteur et ses ordres.
+def population_cargo_holds(fleets, players, cargo) -> dict[str, tuple[int, int, int, int]]:
+    """Lot C2 (NBL-D117) : (VC, VT, MP + populations, CAR) de chaque flotte chargée de populations.
+
+    Données propres de l'auteur à l'ouverture : instantané à la résolution, rapport publié et fiche au dépôt.
+    """
+    return {ident: (fleets[ident].vc, fleets[ident].vt, fleets[ident].cargo_mp + count,
+                    players[fleets[ident].owner].car)
+            for ident, count in cargo.items() if count and ident in fleets}
+
+
+def population_cargo_refusals(orders, positions, loaded, carriers, holds=None) -> dict[str, tuple[str, ...]]:
+    """Lots C1 et C2 (NBL-D113, NBL-D117) : ordres hors tranche d'après les seules flottes de l'auteur et ses ordres.
 
     Partagé par la résolution et le dépôt (même fonction, mêmes codes). `positions` : monde d'orbite de
     chaque flotte à l'ouverture (inchangé jusqu'au poids 14) ; `loaded` : flottes qui transportent des
-    populations à l'ouverture ; `carriers` : flottes qui portent une bombe à l'ouverture.
+    populations à l'ouverture ; `carriers` : flottes qui portent une bombe à l'ouverture ; `holds` :
+    `population_cargo_holds` des flottes chargées, ou `None` quand la CAR de l'auteur n'est pas connue
+    (aperçu sans la fiche : la place n'est alors pas jugée, le dépôt la juge).
 
     - `cargaison_de_populations_hors_tranche` : une flotte chargée à l'ouverture sonde (poids 2) ou cède
-      des vaisseaux (poids 11) ; une flotte chargée à l'ouverture ou qui charge des populations au poids 13
-      tire (poids 14 : la riposte la viserait), lance des robots (poids 14) ou construit une bombe (poids 15) ;
-      une flotte porteuse de bombe charge des populations. La cargaison entre dans la défense de la flotte
-      visée (§ VII.1.2 p. 37) et le partage de la perte entre MP et populations n'est pas tranché (lot C2).
+      des vaisseaux (poids 11) au-delà de ce que sa place permet : MP et populations de l'ouverture
+      supérieures à la place des vaisseaux restants, VC et VT retirés par le lot, à la CAR de l'ouverture
+      (NBL-D117) ; une flotte chargée à l'ouverture ou qui charge au poids 13 lance des robots (poids 14)
+      ou construit la bombe (poids 15) ; une flotte porteuse de bombe charge des populations. Depuis le
+      lot C2, une flotte chargée tire et peut être visée (NBL-D115).
     - `chargements_populations_concurrents_hors_tranche` : un même joueur charge des populations sur un
       même monde avec deux flottes ou plus (partage du stock de population, lot C3).
     """
     loading = {o.subject for o in orders if o.action is Action.LOAD_POPULATION}
     refused = defaultdict(set)
     by_site = defaultdict(list)
+    withdrawn, shrinking = defaultdict(Counter), defaultdict(set)
     for o in orders:
         a = o.action
         transfer = VESSEL_TRANSFERS.get(a)
-        if ((a is Action.PROBE_VC and o.subject in loaded)
-                or (transfer is not None and not transfer.source_world and o.subject in loaded)
-                or (a in (Action.ROBOT_ATTACK, Action.BUILD_BOMB, Action.FIRE, Action.CONDITIONAL_FIRE,
-                          Action.FIRE_PROTECTIONS) and o.subject in (loaded | loading))
+        if ((a is Action.PROBE_VC or transfer is not None and not transfer.source_world) and o.subject in loaded):
+            amount = 1 if a is Action.PROBE_VC else o.amount
+            ship = "vc" if a is Action.PROBE_VC else transfer.source_ship
+            withdrawn[o.subject][ship] += amount if type(amount) is int and amount > 0 else 0
+            shrinking[o.subject].add(o.id)
+        if ((a in (Action.ROBOT_ATTACK, Action.BUILD_BOMB) and o.subject in (loaded | loading))
                 or (a is Action.LOAD_POPULATION and o.subject in carriers)):
             refused[POPULATION_CARGO_SHRINK].add(o.id)
         if a is Action.LOAD_POPULATION and o.subject in positions:
             by_site[o.player, positions[o.subject]].append(o.id)
+    if holds is not None:
+        for ident, ids in shrinking.items():
+            vc, vt, total, car = holds[ident]
+            room = max(0, vc - withdrawn[ident]["vc"]) + max(0, vt - withdrawn[ident]["vt"]) * car
+            if total > room:
+                refused[POPULATION_CARGO_SHRINK].update(ids)
     for ids in by_site.values():
         if len(ids) > 1:
             refused[POPULATION_CARGO_CONTENTION].update(ids)
     return {code: tuple(sorted(ids)) for code, ids in sorted(refused.items())}
 
 
-def _follow_population_cargo(cargo, hulls, fleets, players) -> None:
-    """Lot C1 : une flotte chargée de populations ne perd ni vaisseau ni propriétaire (NBL-D113).
+def _follow_population_cargo(cargo, owners, fleets, players) -> None:
+    """Lots C1 et C2 : une flotte chargée de populations garde son propriétaire et la place de sa cargaison.
 
-    Les ordres de l'auteur qui le feraient sont refusés au dépôt et avant la simulation
-    (`population_cargo_refusals`) ; reste un tir d'un autre joueur, information cachée, dont le partage
-    de la perte entre MP et populations attend le lot C2.
+    Garde interne, que les règles rendent inatteignable : sondages et cessions sont bornés par la place
+    (`population_cargo_refusals`, NBL-D117), les pertes du combat déchargent la cargaison excédentaire
+    (NBL-D115), et une flotte qui garde des vaisseaux n'est jamais capturée (§ VII.4 p. 44, flottes vides
+    seulement).
     """
     for ident, count in cargo.items():
         if not count:
             continue
-        owner, vc, vt = hulls[ident]
         fleet = fleets.get(ident)
-        if (fleet is None or fleet.owner != owner or fleet.vc < vc or fleet.vt < vt
-                or fleet.cargo_mp + count > fleet.vc + fleet.vt * players[owner].car):
+        if (fleet is None or fleet.owner != owners[ident]
+                or fleet.cargo_mp + count > fleet.vc + fleet.vt * players[fleet.owner].car):
             raise UnsupportedScenario(POPULATION_CARGO_LOSS)
-        hulls[ident] = (owner, fleet.vc, fleet.vt)
 
 
 def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outcome, events) -> None:
@@ -3302,7 +3324,7 @@ def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outc
         events.append(Event("5", "dechargement_populations", fleet.id, o.player, world.id, amount))
 
 
-def _load_populations(orders, worlds, fleets, players, cargo, hulls, robotized, outcome, events) -> None:
+def _load_populations(orders, worlds, fleets, players, cargo, owners, robotized, outcome, events) -> None:
     """Lot C1, poids 13 : « F_f C (x) N » depuis son propre monde, après les MP (NBL-D109)."""
     for o in orders:
         if o.action is not Action.LOAD_POPULATION:
@@ -3325,7 +3347,7 @@ def _load_populations(orders, worlds, fleets, players, cargo, hulls, robotized, 
             outcome(o, "aucune_population_chargeable")
             continue
         cargo[fleet.id] = carried + amount
-        hulls[fleet.id] = (fleet.owner, fleet.vc, fleet.vt)
+        owners[fleet.id] = fleet.owner
         worlds[world.id] = replace(world, population=world.population - amount)
         outcome(o)
         events.append(Event("13", "chargement_populations", fleet.id, o.player, world.id, amount))
@@ -3349,10 +3371,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     bombed_worlds = set(state.bombs.worlds) if bomb_enabled else set()
     bombs_dropped, industry_kills, human_losses = Counter(), Counter(), Counter()
     # Lot C1 : non-convertis transportés à l'ouverture (`check_population_cargo` au contrôle d'instantané),
-    # et coques de chaque flotte chargée, suivies à chaque phase (NBL-D113).
+    # et propriétaire de chaque flotte chargée, suivi à chaque phase avec la place (NBL-D113, NBL-D117).
     cargo_enabled = population_cargo_supported(state.profile)
     population_cargo = {e.fleet: e.count for e in state.population_cargo} if cargo_enabled else {}
-    cargo_hulls = {ident: (fleets[ident].owner, fleets[ident].vc, fleets[ident].vt) for ident in population_cargo}
+    cargo_owners = {ident: fleets[ident].owner for ident in population_cargo}
+    # Lot C2 (NBL-D116) : populations transportées que chaque tireur détruit au poids 14.
+    cargo_kills = Counter()
     # Lot M7 : registre du Jihad, même contrôle des déclarations qu'au dépôt (NBL-D62).
     jihad_enabled = missionary_jihad_supported(state.profile)
     ledger = state.jihad if jihad_enabled else None
@@ -3510,8 +3534,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         treasure_holders[key] = (pirate.id, *anchor[1:])
 
     def frame(label):
-        if cargo_hulls:
-            _follow_population_cargo(population_cargo, cargo_hulls, fleets, players)
+        if cargo_owners:
+            _follow_population_cargo(population_cargo, cargo_owners, fleets, players)
         if treasure_holders and holder_fingerprints(guarded_treasures, worlds, fleets) != treasure_holders:
             raise UnsupportedScenario("contenant_de_tresor_non_statique")
         if blockades is not None and label != "mise_au_point":
@@ -3601,7 +3625,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     expenses = _check_orders(state, orders, players, worlds, fleets, blockades=blockades)
     if cargo_enabled:
         cargo_refusals = population_cargo_refusals(orders, {f.id: f.world for f in fleets.values()},
-                                                   frozenset(population_cargo), frozenset(carriers))
+                                                   frozenset(population_cargo), frozenset(carriers),
+                                                   population_cargo_holds(fleets, players, population_cargo))
         if cargo_refusals:
             raise UnsupportedScenario(next(iter(cargo_refusals)))
     for o in orders:
@@ -3915,18 +3940,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                          occupied=population_cargo if cargo_enabled else None)
         if cargo_enabled:
             # R02 § VIII.1 p. 47 : « Matières premières (MP) », puis « Populations (N, C, R) » (NBL-D109).
-            _load_populations(orders, worlds, fleets, players, population_cargo, cargo_hulls, robotized,
+            _load_populations(orders, worlds, fleets, players, population_cargo, cargo_owners, robotized,
                               outcome, events)
-            # § VII.1.2 p. 37 : la cargaison (MP et populations) entre dans la défense de la flotte visée. Un
-            # tir direct sur une flotte chargée attend le lot C2. Pour le tireur, la cargaison d'autrui est
-            # une information cachée (p. 52, `[?]`) ; ses propres flottes chargées ne tirent pas
-            # (`population_cargo_refusals`). Un tir conditionnel n'est tranché qu'au poids 14, une fois son
-            # déclenchement établi (§ VII.1.3 p. 39).
-            deferred = duel_supported(state.profile)
-            if any(population_cargo.get(o.target) and (o.action is Action.FIRE
-                                                       or (o.action in COMBAT_ACTIONS and not deferred))
-                   for o in orders):
-                raise UnsupportedScenario(POPULATION_CARGO_FIRE)
         frame("13")
 
     # Au poids 14 les tirs sur protections sont appliqués en premier.
@@ -4001,13 +4016,6 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 if (not (fleet.vc or fleet.vt or fleet.cargo_mp)
                         and treasure_holders.get(key) == (fleet.owner, fleet.world, 0, 0)):
                     attributable_carriers.add(fleet.id)
-        if cargo_enabled:
-            # Lot C1 : un tir conditionnel sur une flotte chargée ne lève que s'il part, c'est-à-dire si le
-            # propriétaire de la cible commet une agression (§ VII.1.3 p. 39). Ses flottes chargées ne
-            # tirent pas ; il tient donc entièrement ce cas (NBL-D113).
-            fired = firing_orders(selected, fleets, aggressions)
-            if any(o.id in fired and population_cargo.get(o.target) for o in selected):
-                raise UnsupportedScenario(POPULATION_CARGO_FIRE)
         before_fire = dict(fleets)
         try:
             combat = resolve_combat_shots(selected, fleets, players, movers,
@@ -4015,9 +4023,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                          aggressions=aggressions,
                                          concentrated=concentrated_fire_supported(state.profile),
                                          allow_fleet_depletion=fleet_destruction_supported(state.profile),
-                                         jihads=jihad_targets(ledger))
+                                         jihads=jihad_targets(ledger),
+                                         # Lot C2 (NBL-D115) : MP et populations dans la défense de la cible.
+                                         carried=population_cargo)
         except CombatOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
+        people_lost = dict(combat.population_losses)
         for shot in combat.shots:
             order, damage = shot.order, shot.damage
             if damage is None and not shot.grouped:
@@ -4033,10 +4044,17 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     accept_treasure_fleet_depletion(
                         carriers_before_combat[order.target], fleets[order.target], damage,
                     )
-                for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
+                lost_people = people_lost.get(order.target, 0)
+                for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost),
+                                     ("mp", damage.cargo_lost - lost_people), ("n", lost_people)):
                     if amount:
                         events.append(Event("14", f"perte_{kind}_combat", order.target, fleets[order.target].owner,
                                             order.subject, amount))
+                if lost_people:
+                    # NBL-D116 : le tireur d'un tir isolé détruit ces populations.
+                    cargo_kills[order.player] += lost_people
+                    events.append(Event("14", "populations_detruites_en_cargaison", order.subject, order.player,
+                                        order.target, lost_people))
         for group in combat.grouped_losses:
             damage, target = group.damage, group.target
             if target in carriers_before_combat:
@@ -4055,9 +4073,28 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     for o in shooters))
                 destructions.extend((o.player, o.subject, before_fire[target].owner, target, shares[o.subject],
                                      before_fire[target].world) for o in shooters)
-            for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
+            lost_people = people_lost.get(target, 0)
+            for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost),
+                                 ("mp", damage.cargo_lost - lost_people), ("n", lost_people)):
                 if amount:
                     events.append(Event("14", f"perte_{kind}_combat", target, fleets[target].owner, amount=amount))
+            if lost_people:
+                # NBL-D116 : part de chaque tireur au prorata de sa puissance exacte, comme ses vaisseaux
+                # détruits (NBL-D60, NBL-D68).
+                shooters = sorted((s.order for s in combat.shots if s.grouped and s.order.target == target),
+                                  key=lambda o: o.subject)
+                aims = jihad_targets(ledger)
+                shares = split_grouped_loss(lost_people, tuple(
+                    (o.subject, attack_power(before_fire[o.subject], players[o.player],
+                                             jihad_bonus(aims, o.player, before_fire[target].owner)))
+                    for o in shooters))
+                for o in shooters:
+                    if shares[o.subject]:
+                        cargo_kills[o.player] += shares[o.subject]
+                        events.append(Event("14", "populations_detruites_en_cargaison", o.subject, o.player,
+                                            target, shares[o.subject]))
+        for target, lost_people in combat.population_losses:
+            population_cargo[target] -= lost_people
 
     # D14 : tirer sur l'univers complet, avant les gardes d'interaction et de
     # capture. Une sortie hors tranche ne se remplace jamais par une autre.
@@ -4125,6 +4162,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
     robotron_kills = Counter(emigration_kills)
+    for author, count in sorted(cargo_kills.items()):
+        # Lot C2 (NBL-D116) : populations transportées détruites par un tir. Au Robotron, 2 points chacune
+        # (R02 § VI.5 p. 31) ; à l'Empereur et à l'Antiquaire, −1 (§ VI.1 p. 27, § VI.3 p. 28), même motif
+        # « populations_detruites » que les robots (NBL-D84) et la bombe (NBL-D99).
+        if players[author].role == "robotron":
+            robotron_kills[author] += 2 * count
+        else:
+            human_losses[author] -= count
     if attacks:
         # Lot R5 : « Résolution des conflits issus des attaques de robots », après les déplacements
         # (R02 § VIII.1 p. 47). L'ensemble des mondes robotisés change (NBL-D87).
@@ -4527,10 +4572,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 # publiés à chaque tour, même à zéro.
                 motives += (("bombes_larguees", BOMB_POINTS * bombs_dropped[p.id]),
                             ("industries_detruites", industry_kills[p.id]))
-        if bomb_enabled and p.role != "robotron" and bombs_dropped[p.id]:
+        if bomb_enabled and p.role != "robotron" and (bombs_dropped[p.id] or human_losses[p.id]):
             # Lot R7 (R02 § VII.1.4 p. 39, NBL-D99) : « tout joueur non robotron utilisant la bombe se verra
-            # pénalisé de 100 points » ; publié seulement s'il n'est pas nul, comme NBL-D59.
-            motives += (("bombes_larguees", BOMB_PENALTY * bombs_dropped[p.id]),)
+            # pénalisé de 100 points » ; publié seulement s'il n'est pas nul, comme NBL-D59. Lot C2 : des
+            # populations transportées détruites sans bombe (NBL-D116) ; seul ce lot en ajoute.
+            if bombs_dropped[p.id]:
+                motives += (("bombes_larguees", BOMB_PENALTY * bombs_dropped[p.id]),)
             if human_losses[p.id]:
                 # § VI.1 et § VI.3 : −1 par population humaine détruite par sa bombe (NBL-D99), publié
                 # seulement s'il n'est pas nul ; même motif que les populations tuées par le Robotron.

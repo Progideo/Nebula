@@ -492,10 +492,11 @@ def _restore_turn(app, plans, record):
     _require((result.population_cargo is None) == (initial.population_cargo is None))
     if result.population_cargo is not None:
         # Lot C1 : la cargaison finale est celle de l'ouverture, moins les déchargements du poids 5, plus les
-        # chargements du poids 13 (NBL-D109, NBL-D110), et tient dans les flottes finales de leur propriétaire.
+        # chargements du poids 13 (NBL-D109, NBL-D110), moins les pertes du combat du poids 14 (lot C2,
+        # NBL-D115), et tient dans les flottes finales de leur propriétaire.
         expected = Counter({e.fleet: e.count for e in initial.population_cargo})
         for e in result.events:
-            if e.kind == "dechargement_populations":
+            if e.kind in ("dechargement_populations", "perte_n_combat"):
                 expected[e.subject] -= e.amount
             elif e.kind == "chargement_populations":
                 expected[e.subject] += e.amount
