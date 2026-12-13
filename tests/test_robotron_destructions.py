@@ -12,6 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import random
 import unittest
+from unittest import mock
 
 import nebula.coloniser as engine
 from nebula._report_html import _MOTIVES, _report
@@ -235,6 +236,39 @@ def open_game(state):
     return app
 
 
+class ChainTests(unittest.TestCase):
+    """Un lot chaîné (R2) admettra tirs concentrés et tirs sur protections : R1 ne les compte pas."""
+
+    def test_only_isolated_fires_score_in_a_chained_profile(self):
+        # Profil chaîné simulé sur `mines-conventions/1`, qui a tirs concentrés et tirs sur
+        # protections, sans aucune décision de R2 : seules les destructions des tirs isolés comptent.
+        import test_missionnaire_conversion as base
+        real = engine.robotron_destructions_supported
+
+        def chained(profile):
+            return real(profile) or profile == engine.MINING_CONVENTIONS_PROFILE
+
+        players = tuple(replace(p, role="robotron") if p.role == "missionnaire" else p for p in base.PLAYERS)
+        state = base.setup(base.war("FJ", "J", "E0", 6), base.war("FK", "K", "E0", 6),
+                           base.war("FE", "E", "E0", 20), base.war("FM", "M", "P0", 8),
+                           base.war("FX", "M", "N", 8), base.war("FY", "P", "N", 20),
+                           state=replace(base.STATE, profile=engine.MINING_CONVENTIONS_PROFILE, players=players),
+                           P0={"vp": 2, "vi": 2})
+        state = replace(state, converts=None)
+        orders = (Order("j", "J", FIRE, "FJ", "FE"), Order("k", "K", FIRE, "FK", "FE"),
+                  Order("m-prot", "M", Action.FIRE_PROTECTIONS, "FM"), Order("m-tir", "M", FIRE, "FX", "FY"))
+        with mock.patch.object(engine, "robotron_destructions_supported", chained):
+            result = finish(*orders, state=state)
+        # Tir concentré de J et K : 6 VC perdus par FE, aucune part attribuée.
+        self.assertEqual(lost(result, "FE"), {"perte_vc_combat": 6})
+        self.assertEqual(motives(result, "J"), {MOTIVE: 0})
+        self.assertEqual(motives(result, "K"), {MOTIVE: 0})
+        # Tir sur protections de M (2 VI, 2 VP) : non compté ; son tir isolé (4 VC) : 8 points.
+        self.assertEqual(lost(result, "P0"), {"perte_vi_combat": 2, "perte_vp_combat": 2})
+        self.assertEqual(motives(result, "M"), {MOTIVE: 8})
+        self.assertEqual([(e.subject, e.amount) for e in result.events if e.kind == TRACE], [("FX", 4)])
+
+
 class DepositTests(unittest.TestCase):
     def test_deposit_accepts_the_robotron_fire_and_the_draft_offers_it(self):
         app = open_game(STATE)
@@ -340,6 +374,13 @@ def fuzz_orders(rng, state):
     La base `trajet-ordinaire/1` n'admet par orbite qu'un tir ou un échange entre deux flottes,
     sans fuite de la cible ni flotte vidée (limites communes à toutes les classes). Une fois sur
     dix, un monde reçoit des tirs sans ces précautions, pour recetter la parité de ces refus.
+
+    Biais assumé : le filtre `b.vc + b.vt > 3 * (a.vc + a.vt) + 2` ne garde, neuf fois sur dix,
+    que des cibles plus de trois fois plus grosses que le tireur, qui survivent au tir. Ce
+    générateur recette la parité avec la base, pas la fréquence des refus : sans ce filtre,
+    58 % à 72 % des lots contenant un tir accepté d'un Robotron lèvent à la résolution
+    (surtout `combat_flotte_detruite_hors_tranche`), à l'identique dans la base
+    (docs/robotron.md, recette de R1).
     """
     worlds = {w.id: w for w in state.worlds}
     orders, engaged = {p.id: [] for p in state.players}, set()

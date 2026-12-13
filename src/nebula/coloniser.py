@@ -683,6 +683,10 @@ def robotron_destructions_supported(profile: Profile) -> bool:
     que son tir isolé détruit au poids 14 lui rapporte 2 points. Robots, attaque
     de robots, robotisation, bombe, populations et industries détruites restent
     hors tranche : la base n'a ni robots ni ordre qui tue une population.
+    Comme `missionary_possession_supported`, ce prédicat est le premier maillon
+    de la chaîne du Robotron : chaque lot suivant y ajoute son propre prédicat
+    (`... or robotron_<lot>_supported(profile)`), qui reprend tout ce profil ;
+    le code teste toujours le prédicat, jamais le profil lui-même.
     """
     return profile == ROBOTRON_DESTRUCTIONS_PROFILE
 
@@ -2897,6 +2901,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # porté par chaque destruction, jamais deviné depuis l'identifiant de la cible.
     penalties_enabled = missionary_penalties_supported(state.profile)
     destructions = []
+    # Lot R1 (NBL-D67) : les seules destructions de tirs isolés, sous la même forme.
+    # Tirs sur protections et parts d'un tir concentré n'y entrent pas tant que R2
+    # n'a pas tranché ces cas (VI et VP comme vaisseaux, part d'une perte commune).
+    isolated_destructions = []
     # Lot M7 (NBL-D64, NBL-D65) : corruption lue au poids 14, sur les compteurs
     # d'ouverture et les propriétaires de ce moment, que les tirs ne changent pas.
     owners_at_fire = {ident: w.owner for ident, w in worlds.items()}
@@ -2949,6 +2957,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             if damage is not None:
                 destructions.append((order.player, order.subject, before_fire[order.target].owner, order.target,
                                      damage.vc_lost + damage.vt_lost, before_fire[order.target].world))
+                isolated_destructions.append(destructions[-1])
                 if order.target in carriers_before_combat:
                     accept_treasure_fleet_depletion(
                         carriers_before_combat[order.target], fleets[order.target], damage,
@@ -3060,9 +3069,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     robotron_gains = Counter()
     if robotron_destructions_supported(state.profile):
         # Lot R1 (R02 § VI.5 p. 31, NBL-D67) : 2 points par VC ou VT que le Robotron
-        # détruit lui-même. La base n'a ni tir concentré ni tir sur protections :
-        # chaque destruction vient d'un tir isolé, direct ou conditionnel déclenché.
-        for author, unit, _, target, count, _ in destructions:
+        # détruit lui-même par un tir isolé, direct ou conditionnel déclenché. La base
+        # n'a ni tir concentré ni tir sur protections ; un profil chaîné qui les
+        # admettrait ne les compterait pas avant que R2 n'en décide.
+        for author, unit, _, target, count, _ in isolated_destructions:
             if count and players[author].role == "robotron":
                 robotron_gains[author] += 2 * count
                 # Trace interne, non publiée : le motif du rapport privé en fait la somme.
@@ -3377,7 +3387,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     ("mondes_convertis", 20 * sum(faithful.get(w.id) == w.population for w in owned)),
                     ("convertis", sum(faithful.values()) // 10),
                 )
-        elif p.role == "robotron":
+        elif p.role == "robotron" and robotron_destructions_supported(state.profile):
             # Lot R1 (R02 § VI.5 p. 31, NBL-D67) : publié à chaque tour, même à zéro,
             # comme les mondes possédés du Missionnaire (D45). Sans robots dans ce
             # profil, les mondes robotisés ne sont pas publiés.
