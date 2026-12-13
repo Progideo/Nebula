@@ -196,11 +196,14 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
     # Flotte vidée par son propre lot (sondages du poids 2, transferts du poids 11) : au poids 14,
     # la base la laisse sur son orbite comme enveloppe vide, même si elle a un ordre de départ.
     # Le départ est refusé et la flotte comptée sur place (capture, blocage).
-    emptied = {k for k, f in own.items() if (gained[k] or lost[k]) and not size(f, "vc") + size(f, "vt")}
+    empty = {k for k, f in own.items() if not size(f, "vc") + size(f, "vt")}
+    emptied = {k for k in empty if gained[k] or lost[k]}
     destination, steps = {}, {}
     for o in orders:
         if o.action in (Action.MOVE, Action.ROUTE) and o.subject in emptied:
             refused[EMPTIED_MOVE].add(o.id)
+        elif o.action in (Action.MOVE, Action.ROUTE) and o.subject in empty:
+            continue  # Déjà vide : la base la laisse sur son orbite (`flotte_vide`), sans levée.
         elif o.action is Action.MOVE and o.subject in own:
             destination[o.subject] = o.target
         elif o.action is Action.ROUTE and o.subject in own and o.path:
@@ -375,17 +378,24 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         if sum(amount for _, amount in items) > guaranteed:
             refused[OVERCROWDED_BUDGET].update(o.id for o, _ in items)
 
-    # -- Transfert vers les protections d'un monde propre (poids 11) : la base lève
+    # -- Transfert vers les protections du monde d'orbite (poids 11) : la base lève
     #    (`protection_de_monde_neutre_hors_tranche`) si le monde est neutre à ce poids. Un monde propre
     #    de plafond nul peut perdre toute sa population à l'ouverture et redevenir neutre ; seuls les
-    #    émigrants du lot qui y arrivent le gardent au pire cas.
+    #    émigrants du lot qui y arrivent le gardent au pire cas. Un monde neutre vu au tour (un monde bombé
+    #    l'est toujours), ou d'autrui et qui peut redevenir neutre à l'ouverture, le reste au poids 11 sauf
+    #    si des émigrants du lot le prennent au poids 5 (NBL-D102 ; défaut antérieur à R7, corrigé sur place).
     for o in orders:
         rule = VESSEL_TRANSFERS.get(o.action)
         if rule is None or not rule.destination_world or rule.source_world or o.subject not in own:
             continue
         ident = own[o.subject].world
         details = fresh(ident)
-        if details is None or details.owner != player:
+        if details is None:
+            continue
+        if details.owner != player:
+            if (any(owner is None for _, owner in _openings(details))
+                    and not any((e.amount or 0) > 0 for e in emigrations if e.target == ident)):
+                refused[NEUTRAL_PROTECTION].add(o.id)
             continue
         kept = (_lowest(details)
                 - sum(e.amount or 0 for e in emigrations if e.subject == ident)

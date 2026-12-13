@@ -2782,8 +2782,11 @@ Dans `robotron-bombe/1` :
   `industries_detruites`, publié à chaque tour) et 2 par VI ou VP (`vaisseaux_detruits`, NBL-D69, avec
   la trace interne `destruction_du_robotron`) ; les robots détruits ne comptent pas (NBL-D84), ni les
   flottes en orbite, qui ne subissent rien ;
-- **autres classes** : 100 points de pénalité par bombe (`bombes_larguees`, négatif, publié seulement
-  s'il n'est pas nul, comme NBL-D59), sans gain de destruction ;
+- **autres classes** (Empereur, Antiquaire) : 100 points de pénalité par bombe (`bombes_larguees`,
+  négatif, publié seulement s'il n'est pas nul, comme NBL-D59), sans gain de destruction, et 1 point de
+  moins par population humaine que leur bombe détruit (`populations_detruites`, négatif, publié seulement
+  s'il n'est pas nul) : « Il perd un point par population (convertie ou non convertie) détruite » ; les
+  robots détruits ne coûtent rien ;
 - **plusieurs bombes du même joueur sur un monde au même tour** : chaque bombe compte (200 points ou
   −100), le monde n'est détruit qu'une fois, ses destructions comptées une fois ;
 - l'exception du Missionnaire en Jihad (NBL-D66) reste hors tranche : le Missionnaire n'est pas admis
@@ -2793,15 +2796,27 @@ Léo (Robotron) bombe E0 (10 habitants, 3 industries, 2 VI, 1 VP) : +200 +20 +6 
 alternative (la bombe vaut ses seuls 200 points, la destruction n'étant pas un tir) : +200 ; le texte
 compte « 2 points par population détruite » et « par industrie détruite » sans en exclure la bombe, et
 la bombe est l'arme du Robotron, « Son objectif est de tuer le plus de populations possible ». Sur P0
-robotisé (10 robots, 10 industries) : +200 +20, rien pour les robots. Pierre (Empereur) bombe N :
-−100.
+robotisé (10 robots, 10 industries) : +200 +20, rien pour les robots. Pierre (Empereur) bombe N
+(8 humains) : −100 −8 = −108 ; son propre monde E0 (10 humains) : −110.
+
+Le motif des populations détruites par l'Empereur ou l'Antiquaire n'existait pas : aucun combat de la
+base ne tue de population, et `destructions_en_combat` (NBL-D59) est la pénalité du seul Missionnaire,
+qui compte aussi vaisseaux et industries. Le motif retenu est celui des populations tuées par le Robotron
+(`populations_detruites`, « Populations détruites », NBL-D84), ici négatif. Lecture retenue, active
+(« qu'il détruit », comme NBL-D59 pour le Missionnaire) : le joueur qui largue perd les points des
+populations que sa bombe tue. Lecture alternative, passive (le joueur dont la population est détruite
+perd les points, quel qu'en soit l'auteur) : Pierre perdrait 10 points quand Léo bombe E0 ; écartée, car
+elle punirait la victime d'une perte qu'elle subit déjà, et le Missionnaire en Jihad, qui « ne perd
+plus » de points en larguant la bombe (§ VI.4), suppose que larguer en fait perdre à l'auteur.
 
 R02 § VI.5 p. 31 : « L'utilisation de la bombe lui fait gagner des points, contrairement aux autres
 joueurs » ; « 2 points par population détruite • 2 points par industrie détruite • 2 points par vaisseau
 détruit. • 200 points par bombe larguée » ; § VII.1.4 p. 39 : « tout joueur non robotron utilisant la
 bombe se verra pénalisé de 100 points. La seule exception à cette règle est le missionnaire en Jihad » ;
-§ VI.4 p. 29 : « Larguer la bombe sur un des mondes de cet ennemi ne lui fait plus perdre de points ».
-Recommandation retenue selon la consigne du propriétaire du projet du 13 décembre 2026.
+§ VI.4 p. 29 : « Larguer la bombe sur un des mondes de cet ennemi ne lui fait plus perdre de points » ;
+§ VI.1 p. 27 (Empereur) et § VI.3 p. 28 (Antiquaire) : « Il perd un point par population (convertie ou non
+convertie) détruite ». Recommandation retenue selon la consigne du propriétaire du projet du 13 décembre
+2026 ; points des autres classes amendés après revue (lecture contraire au texte corrigée).
 Voir [le Robotron](robotron.md#r7--profil-robotron-bombe1).
 
 ## NBL-D100 — Qui voit la bombe (acceptée le 13 décembre 2026)
@@ -2844,6 +2859,10 @@ résolution :
   (`bombes_concurrentes_hors_tranche`) : quel joueur détruit quoi (points) n'est pas tranché ; ce cas
   ne se voit qu'à la résolution (information cachée).
 
+Une construction peut aussi lever par information cachée : des tirs adverses au poids 14 qui laissent à
+la flotte exactement 25 VC et aucun VT la vident au poids 15 (`bombe_flotte_videe_hors_tranche`) ; la
+garde ne compte que les retraits du lot de l'auteur (NBL-D102).
+
 Les bombes d'un même joueur sur un même monde, elles, se résolvent (NBL-D99).
 
 Léo bombe N, que Karl attaque avec des robots au même tour : le tour lève. Lecture alternative
@@ -2874,11 +2893,24 @@ L'aperçu refuse ce qui est hors tranche d'après le rapport publié (NBL-D101) 
 - **Construction** : VC du poids 15 au plus bas (publiés, plus constructions, robots transformés et VC
   reçus, moins sondages, retraits et VC lancés en robots) : moins de 25 (`vc_de_bombe_insuffisants`),
   flotte vidée, cargaison ; et blocage IV.7 du monde de la flotte, au départ et à l'arrivée (les VC
-  d'une flotte en guerre changent entre le poids 1 et la capture).
+  d'une flotte en guerre changent entre le poids 1 et la capture) ;
+- **Enveloppe déjà vide** : une flotte propre vide au rapport, avec un ordre de déplacement ou de trajet,
+  reste sur son orbite (`flotte_vide` au poids 14, sans levée) ; la garde la compte sur place, pour le
+  largage comme pour la capture ordinaire (NBL-D70), l'attaque de robots (NBL-D88) et l'émigration de
+  robots (NBL-D95), au lieu de la tenir pour partie ;
+- **Transfert vers les protections d'un monde neutre** (antérieur à R7, rendu fréquent par les mondes
+  bombés) : « F_f T x VC VP » ou « VC VI » en orbite d'un monde neutre vu au tour, ou d'un monde d'autrui
+  que l'ouverture peut vider (surpopulation au pire, plafond nul), sans émigrant du lot qui le prenne au
+  poids 5, lève `protection_de_monde_neutre_hors_tranche` au poids 11 ; refus au dépôt, sous le même
+  code, comme l'aperçu de M4 et la garde des mondes propres. Le refus vaut aussi dans R2 à R6 :
+  correction sur place d'un défaut de la garde, sans changement de résolution ; seuls des lots qui font
+  lever le tour (au pire cas de l'ouverture, comme pour un monde propre) sont refusés.
 
 FM, vide et porteuse, et GM, en guerre avec 2 VC, sont en orbite de N : « FM L BOMBE » est refusé ;
-sans GM, ou GM en paix, il est accepté. Lecture alternative : garde inchangée ; le tour entier lèverait
-à la résolution.
+sans GM, ou GM en paix, il est accepté. Si FM a 3 VC et GM est vide avec un ordre de départ, le largage est
+aussi refusé : GM reste sur N. FE, 5 VC, en orbite de N neutre : « FE T 2 VC VP » est refusé ; avec une
+émigration de 3 habitants d'E0 vers N dans le même lot, il est accepté. Lecture alternative : garde
+inchangée ; le tour entier lèverait à la résolution.
 
 R02 ne connaît pas ces limites (NBL-D70). Mesures : voir [le Robotron](robotron.md#r7--profil-robotron-bombe1).
 Recommandation retenue selon la consigne du propriétaire du projet du 13 décembre 2026 (invariant

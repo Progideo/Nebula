@@ -66,7 +66,7 @@ lot crée un nouveau profil chaîné `Profile(slice=...)`, avec un prédicat
 | **R4** (livré) | `robotron-construction/1`, base `robotron-robots/1` | `M_m C x R` (poids 3, 1 UP), transformations `T x R F_f/VI/VP` (poids 3) et `T x R I` (poids 6), robots construits comptés comme émigrés au poids 5 ; garde du dépôt étendue | § III.1.5 ; § VI.5.1 p. 32 ; § VIII.1 | Qui et où ([NBL-D77](decisions.md#nbl-d77--qui-construit-et-transforme-des-robots-et-où-acceptée-le-13-décembre-2026)), quantités ([NBL-D78](decisions.md#nbl-d78--quantités-de-robots-transformés-acceptée-le-13-décembre-2026)), budget, poids et main-d’œuvre ([NBL-D79](decisions.md#nbl-d79--budget-main-dœuvre-et-poids-des-ordres-de-robots-acceptée-le-13-décembre-2026)), monde jamais vidé et limites de R3 ([NBL-D80](decisions.md#nbl-d80--un-monde-robotisé-nest-jamais-vidé-et-limites-de-r3-revues-acceptée-le-13-décembre-2026)), garde ([NBL-D81](decisions.md#nbl-d81--garde-du-dépôt-étendue-aux-ordres-de-robots-acceptée-le-13-décembre-2026)) |
 | **R5** (livré) | `robotron-attaque/1`, base `robotron-construction/1` | `F_f T x R` au poids 14 : 1 VC → 2 robots, échange 1 robot / 4 populations à l’arrondi inférieur, conflit avec les robots du monde (T07, A4), VC destinés aux robots perdus en premier sous le feu, capture avec protections, agression pour le tir conditionnel, 2 points par population tuée ; ensemble robotisé variable ; garde du dépôt étendue | § VI.5 ; § VI.5.1 ; § VII.1.3 ; § VII.4 ; § VIII.1 | Échange ([NBL-D82](decisions.md#nbl-d82--échange-entre-robots-et-populations-à-larrondi-inférieur-acceptée-le-13-décembre-2026)), cibles et capture ([NBL-D83](decisions.md#nbl-d83--cibles-de-lattaque-et-capture-par-les-robots-acceptée-le-13-décembre-2026)), points ([NBL-D84](decisions.md#nbl-d84--deux-points-par-population-humaine-tuée-acceptée-le-13-décembre-2026)), flotte ([NBL-D85](decisions.md#nbl-d85--la-flotte-qui-attaque-acceptée-le-13-décembre-2026)), plusieurs attaquants et autres classes ([NBL-D86](decisions.md#nbl-d86--plusieurs-attaquants-autres-classes-et-missionnaire-acceptée-le-13-décembre-2026)), limites de R3 et R4 et visibilité ([NBL-D87](decisions.md#nbl-d87--ensemble-robotisé-variable-limites-de-r3-et-r4-revues-visibilité-acceptée-le-13-décembre-2026)), garde ([NBL-D88](decisions.md#nbl-d88--garde-du-dépôt-étendue-à-lattaque-de-robots-acceptée-le-13-décembre-2026)) |
 | **R6** (livré) | `robotron-emigration/1`, base `robotron-attaque/1` | `M_m E x R M_n` au poids 5, traité comme une attaque : 1 UP par robot, par tout propriétaire d’un monde robotisé, monde de départ jamais vidé, renfort d’un monde robotisé propre, échange et capture avec protections d’un monde neutre ; autres arrivées hors tranche ; garde du dépôt étendue | § IV.2 ; § VII.4 ; § VIII.1 | Qui et coût ([NBL-D90](decisions.md#nbl-d90--qui-émigre-des-robots-et-à-quel-coût-acceptée-le-13-décembre-2026)), départ ([NBL-D91](decisions.md#nbl-d91--le-monde-de-départ-nest-jamais-vidé-acceptée-le-13-décembre-2026)), arrivées ([NBL-D92](decisions.md#nbl-d92--arrivée-sur-un-monde-robotisé-propre-ou-sur-un-monde-neutre-acceptée-le-13-décembre-2026)), hors tranche ([NBL-D93](decisions.md#nbl-d93--arrivées-hors-tranche-acceptée-le-13-décembre-2026)), visibilité, travail et points ([NBL-D94](decisions.md#nbl-d94--visibilité-travail-et-points-des-robots-émigrés-acceptée-le-13-décembre-2026)), garde ([NBL-D95](decisions.md#nbl-d95--garde-du-dépôt-étendue-à-lémigration-de-robots-acceptée-le-13-décembre-2026)) |
-| **R7** (livré) | `robotron-bombe/1`, base `robotron-emigration/1` | `F_f C BOMBE` (poids 15, 25 VC, toute classe admise), `F_f L BOMBE` (poids 14, exclusif, même par une flotte vide), monde rasé, neutre et marqué, flottes intactes, +200 et destructions au Robotron, −100 aux autres ; mines, bombes de plusieurs joueurs, bombe et attaque de robots sur un même monde hors tranche ; garde du dépôt étendue | § VI.5 ; § VII.1.3 ; § VII.1.4 ; § VIII.1 ; notations p. 49 | Construction ([NBL-D96](decisions.md#nbl-d96--construction-de-la-bombe-acceptée-le-13-décembre-2026)), largage ([NBL-D97](decisions.md#nbl-d97--largage-de-la-bombe-acceptée-le-13-décembre-2026)), effets ([NBL-D98](decisions.md#nbl-d98--effets-de-la-bombe-sur-le-monde-acceptée-le-13-décembre-2026)), points ([NBL-D99](decisions.md#nbl-d99--points-de-la-bombe-acceptée-le-13-décembre-2026)), visibilité ([NBL-D100](decisions.md#nbl-d100--qui-voit-la-bombe-acceptée-le-13-décembre-2026)), hors tranche ([NBL-D101](decisions.md#nbl-d101--bombe-hors-tranche-acceptée-le-13-décembre-2026)), garde ([NBL-D102](decisions.md#nbl-d102--garde-du-dépôt-étendue-à-la-bombe-acceptée-le-13-décembre-2026)) |
+| **R7** (livré) | `robotron-bombe/1`, base `robotron-emigration/1` | `F_f C BOMBE` (poids 15, 25 VC, toute classe admise), `F_f L BOMBE` (poids 14, exclusif, même par une flotte vide), monde rasé, neutre et marqué, flottes intactes, +200 et destructions au Robotron, −100 et −1 par population humaine détruite aux autres ; mines, bombes de plusieurs joueurs, bombe et attaque de robots sur un même monde hors tranche ; garde du dépôt étendue | § VI.5 ; § VII.1.3 ; § VII.1.4 ; § VIII.1 ; notations p. 49 | Construction ([NBL-D96](decisions.md#nbl-d96--construction-de-la-bombe-acceptée-le-13-décembre-2026)), largage ([NBL-D97](decisions.md#nbl-d97--largage-de-la-bombe-acceptée-le-13-décembre-2026)), effets ([NBL-D98](decisions.md#nbl-d98--effets-de-la-bombe-sur-le-monde-acceptée-le-13-décembre-2026)), points ([NBL-D99](decisions.md#nbl-d99--points-de-la-bombe-acceptée-le-13-décembre-2026)), visibilité ([NBL-D100](decisions.md#nbl-d100--qui-voit-la-bombe-acceptée-le-13-décembre-2026)), hors tranche ([NBL-D101](decisions.md#nbl-d101--bombe-hors-tranche-acceptée-le-13-décembre-2026)), garde ([NBL-D102](decisions.md#nbl-d102--garde-du-dépôt-étendue-à-la-bombe-acceptée-le-13-décembre-2026)) |
 | R8 | à définir | Chargement et déchargement de robots (`C x R`, `D x R`) | § V.3 ; § VIII.1 (poids 5 et 13) | Dépend d’une cargaison de populations pour toutes les classes (limite déjà notée en M4) |
 | R9 | à définir | Tirs sur les populations et les industries, destruction de robots par le feu, 2 points par population et industrie | § VI.5 ; § VII.1 ; § VII.4 | Dépend du tir sur les populations, absent pour toutes les classes |
 
@@ -960,8 +960,10 @@ robots et les tirs sur les populations restent aux lots R8 et R9.
   population humaine (`populations_detruites`), par industrie (nouveau motif
   `industries_detruites`) et par VI ou VP (`vaisseaux_detruits`) détruits ;
   rien pour les robots ; autres classes −100 par bombe (`bombes_larguees`,
-  publié s’il n’est pas nul) ; plusieurs bombes d’un joueur sur un monde :
-  chacune compte, la destruction une fois.
+  publié s’il n’est pas nul) et −1 par population humaine que leur bombe
+  détruit (`populations_detruites`, négatif, publié s’il n’est pas nul ;
+  § VI.1 et § VI.3, lecture active) ; plusieurs bombes d’un joueur sur un
+  monde : chacune compte, la destruction une fois.
 - **Visibilité**
   ([NBL-D100](decisions.md#nbl-d100--qui-voit-la-bombe-acceptée-le-13-décembre-2026)) :
   `OwnBombFleet`, `BombDetailedFleet`, `BombTotalFleet` à qui voit la flotte ;
@@ -973,7 +975,9 @@ robots et les tirs sur les populations restent aux lots R8 et R9.
   ([NBL-D101](decisions.md#nbl-d101--bombe-hors-tranche-acceptée-le-13-décembre-2026)) :
   mines (`bombe_mine_hors_tranche`), bombe et attaque de robots sur un même
   monde (`bombe_et_attaque_robots_hors_tranche`), bombes de plusieurs joueurs
-  sur un même monde (`bombes_concurrentes_hors_tranche`, information cachée).
+  sur un même monde (`bombes_concurrentes_hors_tranche`, information cachée) ;
+  construction vidée par des tirs adverses (`bombe_flotte_videe_hors_tranche`,
+  information cachée).
   L’exception du Missionnaire en Jihad (NBL-D66) reste hors tranche : la
   classe n’est pas admise.
 - **Point de reprise et ouverture** : le registre suit le lot gelé (flottes
@@ -988,11 +992,16 @@ robots et les tirs sur les populations restent aux lots R8 et R9.
   largage sur un monde industriel exposé au blocage IV.7, ou sur un monde où
   resteraient une enveloppe vide et une flotte armée ; construction avec moins
   de 25 VC connus au poids 15, flotte vidée, cargaison, VC changés sur un monde
-  exposé.
-- **Brouillons et formulaires** : « Construire la bombe » pour une flotte d’au
-  moins 25 VC publiés, « Larguer la bombe » pour une flotte porteuse en orbite
-  d’un monde vu au tour, hors mine ; formulaires sans quantité, avec la phase
-  et l’effet ; l’aperçu publie `bombe_larguee_meme_flotte_vide`,
+  exposé ; une flotte propre déjà vide avec un ordre de départ reste comptée
+  sur son orbite (`flotte_vide`) ; transfert vers les protections d’un monde
+  neutre vu au tour, ou d’autrui que l’ouverture peut vider, sans émigrant du
+  lot refusé
+  (`protection_de_monde_neutre_hors_tranche`, aussi dans R2 à R6, correction
+  sur place sans changement de résolution).
+- **Brouillons et formulaires** : « Construire la bombe » pour une flotte non
+  porteuse d’au moins 25 VC publiés qui garde un vaisseau, « Larguer la
+  bombe » pour une flotte porteuse en orbite d’un monde vu au tour, hors
+  mine ; formulaires sans quantité, avec la phase et l’effet ; l’aperçu publie `bombe_larguee_meme_flotte_vide`,
   `monde_rase_et_neutre_au_poids_14`, `points_ou_penalite_de_bombe`,
   `vc_au_poids_15` et `flotte_garde_un_vaisseau`.
 
@@ -1030,6 +1039,23 @@ construit), que le dépôt ne peut pas prévoir. Sur R2 à R6 et M7, recette
 empreinte des résolutions des modules de tests de R1 à R6 et M7 et points de
 reprise de R2 à R6 (6 fabriqués sous `main`, 4 de la revue de R6) sont
 identiques avant et après le lot.
+
+**Correctifs de revue** (enveloppe déjà vide avec un ordre de départ, points
+des populations détruites par la bombe d’une autre classe, transfert vers les
+protections d’un monde neutre, choix « Construire la bombe ») : générateur de
+la revue de R7 (`gen_bombe.py`, réel, dépôt compris), graines 71 à 74, 1 500
+parties chacune : 21 803 lots acceptés, 6 069 largages, 5 839 constructions
+appliquées, 0 levée d’un lot seul hors information cachée (259 par un monde non
+observé : 128 `emigration_vers_monde_robotise_hors_tranche`, 88
+`blocage_industriel_variable_hors_tranche`, 29
+`emigration_et_blocage_hors_tranche`, 14 `surpopulation_et_mine_hors_tranche`),
+aucune incohérence ; avant correctifs, la revue relevait le lot bloquant de
+l’enveloppe vide « déplacée » et 353 et 366 transferts vers un monde neutre
+levés seuls (graines 21 et 22). Recette, graines 1 à 4, 400 parties chacune : 4 481 lots
+acceptés, 0 levée d’un lot seul hors information cachée, aucune incohérence
+(points des autres classes compris). Recettes de R2, R4, R5 et R6 (graine 1,
+150 parties) identiques avant et après ; matrice des 94 autres profils
+inchangée.
 
 **Limites** :
 

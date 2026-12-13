@@ -296,7 +296,8 @@ _CONDITIONS = {
     "monde_rase_et_neutre_au_poids_14": "Le monde d’orbite perd toute population, robots compris, ses industries, "
                                         "VI, VP et MP ; son plafond tombe à 0 et il devient neutre.",
     "points_ou_penalite_de_bombe": "Le Robotron gagne 200 points par bombe et 2 par population, industrie ou "
-                                   "protection détruites ; toute autre classe perd 100 points par bombe.",
+                                   "protection détruites ; toute autre classe perd 100 points par bombe et 1 "
+                                   "par population humaine détruite.",
     "vc_au_poids_15": "La flotte doit avoir 25 VC à la phase 15, après les combats ; sinon rien n’est construit.",
     "flotte_garde_un_vaisseau": "La flotte doit garder au moins un vaisseau après la construction.",
     "vc_et_orbite_au_poids_14": "La flotte doit avoir assez de VC à la phase 14 et rester en orbite du monde.",
@@ -583,7 +584,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
     if choice.action is Action.DROP_BOMB:
         fields.append("<small>Phase 14 · Ordre exclusif, possible même si la flotte est vide. Le monde d’orbite est "
                       "entièrement détruit et devient neutre ; les flottes en orbite ne subissent rien. Le Robotron "
-                      "gagne 200 points par bombe ; toute autre classe perd 100 points.</small>")
+                      "gagne 200 points par bombe ; toute autre classe perd 100 points par bombe et 1 par population "
+                      "humaine détruite.</small>")
     if choice.action is Action.BUILD_BOMB:
         fields.append("<small>Phase 15 · Transforme 25 VC de la flotte en une bombe, après les combats. La flotte "
                       "la transporte et pourra la larguer à partir du tour suivant. Ordre non exclusif.</small>")

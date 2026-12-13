@@ -156,17 +156,20 @@ def check_turn(stats, state, result, app):
     for ident in built:
         stats["vc_de_bombe_incoherents"] += after[ident].vc != before[ident].vc - 25 or not after[ident].vc + after[ident].vt
     roles = {p.id: p.role for p in state.players}
-    killed = Counter()
+    killed, humans = Counter(), Counter()
     for e in result.events:
         if e.kind == "industries_detruites_par_bombe":
             killed[e.player] += e.amount
+        elif e.kind == "populations_tuees_par_bombe":
+            humans[e.player] += e.amount
     for p in state.players:
         got = points(result, p.id)
         if roles[p.id] == "robotron":
             stats["points_de_bombe_incoherents"] += (got.get(MOTIVE), got.get(INDUSTRY_MOTIVE)) != (
                 200 * dropped[p.id], 2 * killed[p.id])
         else:
-            stats["points_de_bombe_incoherents"] += got.get(MOTIVE) != (-100 * dropped[p.id] or None)
+            stats["points_de_bombe_incoherents"] += (got.get(MOTIVE), got.get(r5.MOTIVE)) != (
+                -100 * dropped[p.id] or None, -humans[p.id] or None)
             stats["motif_a_tort"] += INDUSTRY_MOTIVE in got
         report = app.report("c-" + p.id)
         stats["bombes_publiees_incoherentes"] += not bombs_report_matches(report, result.bombs)
@@ -264,13 +267,21 @@ class RulesTests(unittest.TestCase):
         self.assertEqual((points(result, "M")[r3.MOTIVE], points(result, "M")[INDUSTRY_MOTIVE]), (0, 20))
 
     def test_penalty_for_other_classes(self):
-        # « tout joueur non robotron utilisant la bombe se verra pénalisé de 100 points » ; aucun gain de destruction.
+        # « tout joueur non robotron utilisant la bombe se verra pénalisé de 100 points », sans gain de
+        # destruction ; l'Empereur « perd un point par population […] détruite » (§ VI.1), ici les 8 humains
+        # de N : −108.
         state = setup(war("FE", "E", "N", 1, peaceful=True), bombs=("FE",))
         result = finish(drop("d", "E", "FE"), state=state)
         got = points(result, "E")
-        self.assertEqual(got[MOTIVE], -100)
+        self.assertEqual((got[MOTIVE], got[r5.MOTIVE]), (-100, -8))
         self.assertNotIn(INDUSTRY_MOTIVE, got)
-        self.assertNotIn(r5.MOTIVE, got)
+        self.assertNotIn(r2.MOTIVE, got)
+        # Son propre monde E0 (10 humains) : −110 ; lecture active, la victime ne perd rien pour sa population.
+        own = setup(war("FE", "E", "E0", 1, peaceful=True), bombs=("FE",))
+        got = points(finish(drop("d", "E", "FE"), state=own), "E")
+        self.assertEqual((got[MOTIVE], got[r5.MOTIVE]), (-100, -10))
+        robotron = setup(war("FM", "M", "E0", 1, peaceful=True), bombs=("FM",))
+        self.assertNotIn(r5.MOTIVE, points(finish(drop("d", "M", "FM"), state=robotron), "E"))
         # Sans bombe, l'Empereur garde le score de R6 (motif absent) ; le Robotron publie ses motifs à zéro.
         quiet = finish(state=state)
         self.assertNotIn(MOTIVE, points(quiet, "E"))
@@ -406,6 +417,43 @@ class GuardTests(unittest.TestCase):
                         bombs=("FM",))
         self.assertIn("capture_en_orbite_hors_tranche", deposit(foreign, "M", o))
 
+    def test_envelope_already_empty_with_a_move(self):
+        # Une flotte propre déjà vide au rapport ne part pas (`flotte_vide`, poids 14) : son ordre de départ ne
+        # la retire pas de l'orbite bombée. FE (3 VC, en guerre) largue sur E0 où restent GE, vide, et FK.
+        state = setup(war("FE", "E", "E0", 3), Fleet("GE", "E", "E0", 0, 0, 0, False),
+                      war("FK", "K", "E0", 2, peaceful=True), bombs=("FE",))
+        d, m = drop("d", "E", "FE"), Order("m", "E", Action.MOVE, "GE", "N")
+        self.assertEqual(refusal(state, d, m), "enveloppe_monde_sans_population_hors_tranche")
+        self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "E", d, m))
+        result = finish(m, state=state)
+        self.assertEqual(next(f.world for f in result.final.fleets if f.id == "GE"), "E0")
+        self.assertIn("flotte_vide", {o.reason for o in result.outcomes if o.id == "m"})
+        # Même garde pour l'attaque de robots (NBL-D88) : l'enveloppe reste comptée sur l'orbite.
+        robots = setup(war("FM", "M", "E0", 6), Fleet("GM", "M", "E0", 0, 0, 0, False))
+        review = r2.open_game(robots).submit("compte-m", robots.turn, (
+            r5.attack("a", "M", "FM", 4), Order("m", "M", Action.MOVE, "GM", "M0"))).review
+        self.assertIn("a", {i for x in review.diagnostics if x.code == "capture_en_orbite_hors_tranche"
+                            for i in x.orders})
+
+    def test_transfer_to_the_protections_of_a_neutral_world(self):
+        # Défaut antérieur à R7, rendu fréquent par les mondes bombés : « F_f T x VC VP » en orbite d'un monde
+        # neutre vu au tour lève au poids 11 ; refusé au dépôt, aussi dans R2, sauf si une émigration du lot
+        # prend le monde au poids 5 (NBL-D102).
+        t = Order("t", "E", Action.TRANSFER_VC_TO_VP, "FE", None, 2)
+        e = Order("e", "E", Action.EMIGRATE, "E0", "N", 3)
+        for make in (r2.setup, setup):
+            state = make(war("FE", "E", "N", 5, peaceful=True), E0={"industries": 10, "population": 20, "cap": 30})
+            self.assertEqual(refusal(state, t), "protection_de_monde_neutre_hors_tranche")
+            self.assertIn("protection_de_monde_neutre_hors_tranche", deposit(state, "E", t))
+            self.assertEqual(deposit(state, "E", t, e), set())
+            self.assertIsNone(refusal(state, t, e))
+        # Monde bombé (neutre) ; monde d'autrui que l'ouverture peut vider (plafond nul) ; sinon accepté.
+        bombed = setup(war("FE", "E", "N", 5, peaceful=True), bombed=("N",), N={"population": 0, "cap": 0})
+        self.assertIn("protection_de_monde_neutre_hors_tranche", deposit(bombed, "E", t))
+        for cap, expected in ((0, {"protection_de_monde_neutre_hors_tranche"}), (10, set())):
+            other = setup(war("FE", "E", "J0", 5, peaceful=True), J0={"cap": cap})
+            self.assertEqual(deposit(other, "E", t), expected)
+
 
 class VisibilityTests(unittest.TestCase):
     def test_who_learns_about_the_bomb(self):
@@ -451,6 +499,11 @@ class DraftTests(unittest.TestCase):
         self.assertNotIn((DROP, "GM"), actions)
         self.assertIn((BUILD, "GM"), actions)
         self.assertNotIn((BUILD, "FM"), actions)
+        # Non proposée à une flotte porteuse ou que la construction viderait (25 VC, aucun VT).
+        crowded = r2.view("M", setup(war("FM", "M", "N", 30, 1, peaceful=True), war("GM", "M", "N", 25, peaceful=True),
+                                     war("HM", "M", "N", 25, 1, peaceful=True), bombs=("FM",))).knowledge
+        built = {c.subject for c in choices(crowded, "N", PROFILE, own_role="robotron") if c.action is BUILD}
+        self.assertEqual(built, {"HM"})
         self.assertFalse({c.action for c in choices(view, "N", BASE, own_role="robotron")} & {DROP, BUILD})
         # Toute classe admise construit et largue (NBL-D96).
         emperor = r2.view("E", setup(war("FE", "E", "N", 30, 1, peaceful=True))).knowledge

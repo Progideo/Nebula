@@ -849,7 +849,8 @@ def robotron_bomb_supported(profile: Profile) -> bool:
     population, robots compris, est tuée, industries, VI, VP et MP disparaissent, le plafond tombe à 0 et
     le monde devient neutre, marqué « bombé » ; les flottes en orbite ne subissent rien (NBL-D98). Le
     Robotron gagne 200 points par bombe larguée, plus 2 par population humaine, industrie, VI et VP
-    détruits ; tout autre joueur perd 100 points par bombe (NBL-D99). La bombe se voit sur la flotte et
+    détruits ; tout autre joueur perd 100 points par bombe et 1 par population humaine qu'elle détruit
+    (NBL-D99). La bombe se voit sur la flotte et
     le monde bombé à qui les voit (NBL-D100). Mines, bombes de plusieurs joueurs ou bombe et attaque de
     robots sur un même monde restent hors tranche (NBL-D101).
     """
@@ -2756,7 +2757,7 @@ BOMB_POINTS, BOMB_PENALTY = 200, -100  # § VI.5 p. 31 ; § VII.1.4 p. 39.
 
 
 def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_worlds, events, outcome,
-                   dropped, kills, gains, industry_kills):
+                   dropped, kills, gains, industry_kills, human_losses):
     """Lot R7 : bombes larguées au poids 14 (R02 § VII.1.4 p. 39). Rend l'ensemble robotisé.
 
     Chaque flotte porteuse qui largue perd sa bombe, même vide ou détruite au même poids (« il n'est pas
@@ -2767,7 +2768,8 @@ def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_
     comprises, NBL-D98) ; « le monde devient forcément neutre » et porte la marque des mondes bombés.
     Points (NBL-D99) : chaque bombe compte dans `dropped` ; au Robotron, 2 points par population humaine
     (`kills`), par VI ou VP (`gains`, avec la trace `destruction_du_robotron`) et par industrie
-    (`industry_kills`) détruites ; les robots détruits ne comptent pas (NBL-D84).
+    (`industry_kills`) détruites ; les robots détruits ne comptent pas (NBL-D84). Aux autres classes
+    (Empereur, Antiquaire), −1 point par population humaine que leur bombe détruit (`human_losses`).
     """
     hit = {}
     for o in orders:
@@ -2791,7 +2793,12 @@ def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_
                              ("mp_detruites_par_bombe", w.mp)):
             if amount:
                 events.append(Event("14", kind, ident, player, w.owner, amount))
-        if players[player].role == "robotron":
+        if players[player].role != "robotron":
+            # Empereur et Antiquaire (R02 § VI.1 p. 27, § VI.3 p. 28) : « Il perd un point par population
+            # (convertie ou non convertie) détruite » ; lecture active (celles que sa bombe détruit, comme
+            # NBL-D59), NBL-D99.
+            human_losses[player] -= humans
+        else:
             kills[player] += 2 * humans
             industry_kills[player] += 2 * w.industries
             if ships:
@@ -3028,7 +3035,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     bomb_enabled = robotron_bomb_supported(state.profile)
     carriers = set(state.bombs.fleets) if bomb_enabled else set()
     bombed_worlds = set(state.bombs.worlds) if bomb_enabled else set()
-    bombs_dropped, industry_kills = Counter(), Counter()
+    bombs_dropped, industry_kills, human_losses = Counter(), Counter(), Counter()
     # Lot M7 : registre du Jihad, même contrôle des déclarations qu'au dépôt (NBL-D62).
     jihad_enabled = missionary_jihad_supported(state.profile)
     ledger = state.jihad if jihad_enabled else None
@@ -3802,7 +3809,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # avec les conflits des attaques de robots ; « Les flottes qui se trouvent sur un monde qui se fait bomber
         # ne prennent pas de dégâts ».
         robotized = _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_worlds, events,
-                                   outcome, bombs_dropped, robotron_kills, robotron_gains, industry_kills)
+                                   outcome, bombs_dropped, robotron_kills, robotron_gains, industry_kills,
+                                   human_losses)
         robots = robotized
     frame("14")
     if bomb_enabled:
@@ -4156,6 +4164,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             # Lot R7 (R02 § VII.1.4 p. 39, NBL-D99) : « tout joueur non robotron utilisant la bombe se verra
             # pénalisé de 100 points » ; publié seulement s'il n'est pas nul, comme NBL-D59.
             motives += (("bombes_larguees", BOMB_PENALTY * bombs_dropped[p.id]),)
+            if human_losses[p.id]:
+                # § VI.1 et § VI.3 : −1 par population humaine détruite par sa bombe (NBL-D99), publié
+                # seulement s'il n'est pas nul ; même motif que les populations tuées par le Robotron.
+                motives += (("populations_detruites", human_losses[p.id]),)
         if penalties[p.id]:
             # NBL-D59 : publié seulement s'il n'est pas nul, pour qu'un tour sans tir du
             # Missionnaire garde le score de M5.
