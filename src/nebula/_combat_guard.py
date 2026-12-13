@@ -1,22 +1,29 @@
 """Lot R2 du Robotron : refus au dépôt de ce que la base ne sait pas résoudre (NBL-D70).
 
 La base `mines-conventions/1` refuse à la résolution, pour toutes les classes,
-plusieurs situations de combat, de blocage et de capture qu'elle ne qualifie
-pas. Dans `robotron-combat/1`, un lot accepté au dépôt ne doit pas les provoquer :
-la garde refuse, pour chaque joueur, les ordres qui pourraient lever à la
-résolution d'après ce que le joueur sait déjà (son rapport publié, ses propres
-niveaux et ses propres ordres), au pire cas pour ce qu'il ignore (DEF et ATT des
-autres joueurs, attitude et composition des flottes étrangères, cargaison).
-Les refus que la base porte déjà sous un code précis (recherche au-delà du
-plafond, quantités de MP, surpopulation d'une mine) gardent ce code au dépôt.
+plusieurs situations de combat, de blocage, de capture, de population et de
+trajet qu'elle ne qualifie pas. Dans `robotron-combat/1`, un lot accepté au
+dépôt ne doit jamais, résolu seul, les provoquer, ni ce tour ni aux tours
+suivants sans ordre : la garde refuse, pour chaque joueur, les ordres qui
+pourraient lever d'après ce que le joueur sait déjà (son rapport publié, sa
+propre fiche et ses propres ordres), au pire cas pour ce qu'il ignore (DEF et
+ATT des autres joueurs, attitude et composition des flottes étrangères,
+cargaison, tirage des pertes de surpopulation). Les refus que la base porte
+déjà sous un code précis (recherche au-delà du plafond, DEP insuffisant, budget
+de production, quantités de MP, surpopulation à l'arrivée, protections d'un
+monde neutre) gardent ce code au dépôt.
 
 Ce que le joueur ne peut pas prévoir reste une limite de la base, mesurée par la
 recette : ordres des autres joueurs (tirs concentrés de plusieurs joueurs, fuite
 de la cible, transferts du poids 11, constructions de protections, déplacements)
 et état des mondes qu'il n'observe pas ce tour.
 
-Ce module ne lit jamais l'instantané : le dépôt lui passe le rapport publié du
-joueur et sa seule fiche de joueur.
+Entrées : le rapport publié du joueur et sa fiche de joueur, tirée de
+l'instantané par le dépôt ; la fiche ne porte que des données propres au joueur
+(rôle, niveaux, crédits de recherche, CAR). La garde ne lit ni l'état des mondes
+et des flottes de l'instantané, ni les rapports des autres joueurs. Un refus
+fondé sur un crédit de recherche (`up_au_dela_du_plafond`, `dep_insuffisant`)
+révèle au joueur une part de son propre crédit, non publié (NBL-D70).
 """
 
 from collections import Counter, defaultdict
@@ -40,6 +47,7 @@ DEPLETION = "tir_destruction_complete_hors_tranche"
 EMPTY_TARGET = "combat_flotte_vide_hors_tranche"
 MIXED = "repartition_protections_mixtes_hors_tranche"
 BLOCKADE = "blocage_industriel_variable_hors_tranche"
+MINE_BLOCKADE = "blocage_industriel_minier_hors_tranche"
 EMIGRATION = "emigration_et_blocage_hors_tranche"
 BUDGET = "budget_sous_blocage_hors_tranche"
 CAPTURE = "capture_en_orbite_hors_tranche"
@@ -54,6 +62,10 @@ LOAD_CONFLICT = "conflit_chargement_mp_hors_tranche"
 UNLOAD_QUANTITY = "quantite_dechargement_mp_hors_tranche"
 MINE_CROWDING = "surpopulation_et_mine_hors_tranche"
 CROWDING = "surpopulation_a_l_arrivee"
+DEP_SHORT = "dep_insuffisant"
+OVERCROWDED_BUDGET = "budget_de_production_insuffisant"
+EMPTIED_MOVE = "deplacement_flotte_videe_hors_tranche"
+NEUTRAL_PROTECTION = "protection_de_monde_neutre_hors_tranche"
 
 
 def _attack_level(me, orders) -> int:
@@ -128,9 +140,15 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
     def size(f, ship):
         return max(0, getattr(f, ship) + gained[f.id][ship] - lost[f.id][ship])
 
+    # Flotte vidée par son propre lot (sondages du poids 2, transferts du poids 11) : au poids 14,
+    # la base la laisse sur son orbite comme enveloppe vide, même si elle a un ordre de départ.
+    # Le départ est refusé et la flotte comptée sur place (capture, blocage).
+    emptied = {k for k, f in own.items() if (gained[k] or lost[k]) and not size(f, "vc") + size(f, "vt")}
     destination, steps = {}, {}
     for o in orders:
-        if o.action is Action.MOVE and o.subject in own:
+        if o.action in (Action.MOVE, Action.ROUTE) and o.subject in emptied:
+            refused[EMPTIED_MOVE].add(o.id)
+        elif o.action is Action.MOVE and o.subject in own:
             destination[o.subject] = o.target
         elif o.action is Action.ROUTE and o.subject in own and o.path:
             destination[o.subject], steps[o.subject] = o.path[-1], tuple(o.path[:-1])
@@ -227,9 +245,15 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             refused[BLOCKADE].add(o.id)
         elif o.action is Action.SET_WAR and o.subject in own:
             # Une flotte qui entre en guerre sur un monde industriel exposé sans protections le prend.
-            ident = own[o.subject].world
-            details = fresh(ident)
-            if exposure.get(ident) and details is not None and not (details.vi or details.vp):
+            # Sur une mine industrielle d'un autre joueur, protégée ou non, la base ne relève pas le
+            # blocage (`blocage_industriel_minier_hors_tranche`) dès qu'une flotte en guerre y a des VC.
+            f = own[o.subject]
+            details = fresh(f.world)
+            if not exposure.get(f.world) or details is None:
+                continue
+            if details.mining_capacity and details.owner not in (None, player) and f.vc + gained[f.id]["vc"]:
+                refused[MINE_BLOCKADE].add(o.id)
+            elif not (details.vi or details.vp):
                 refused[BLOCKADE].add(o.id)
 
     # -- Budget du poids 1 sous blocage : flottes étrangères supposées en guerre, en VC.
@@ -249,10 +273,42 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             continue
         orbit = tuple(OrbitFleet(f.id, player, f.vc, f.vt, peaceful[f.id]) for f in fleets_at(ident, final=False))
         orbit += tuple(OrbitFleet(k, o, vc, 0, False) for k, o, vc, _ in foreign[ident] if o is not None)
-        available = industry_blockade(player, details.industries, details.population, details.mp,
-                                      details.vi, details.vp, orbit).available
+        available = industry_blockade(player, details.industries, min(details.population, details.cap),
+                                      details.mp, details.vi, details.vp, orbit).available
         if sum(amount for _, amount in items) > available:
             refused[BUDGET].update(o.id for o, _ in items)
+
+    # -- Budget du poids 1 d'un monde propre en surpopulation : les pertes d'ouverture sont tirées
+    #    au sort ; au pire, tout l'excédent meurt et la population tombe au plafond. La base lève
+    #    (`budget_de_production_insuffisant`) si les dépenses dépassent le budget de ce pire cas.
+    for ident, items in expenses.items():
+        details = fresh(ident)
+        if details is None or details.owner != player or details.population <= details.cap:
+            continue
+        guaranteed = min(details.industries, details.cap, details.mp)
+        active = getattr(details, "active", None)
+        if details.mining_capacity and active is not None:
+            guaranteed = min(guaranteed, active)
+        if sum(amount for _, amount in items) > guaranteed:
+            refused[OVERCROWDED_BUDGET].update(o.id for o, _ in items)
+
+    # -- Transfert vers les protections d'un monde propre (poids 11) : la base lève
+    #    (`protection_de_monde_neutre_hors_tranche`) si le monde est neutre à ce poids. Un monde propre
+    #    de plafond nul peut perdre toute sa population à l'ouverture et redevenir neutre ; seuls les
+    #    émigrants du lot qui y arrivent le gardent au pire cas.
+    for o in orders:
+        rule = VESSEL_TRANSFERS.get(o.action)
+        if rule is None or not rule.destination_world or rule.source_world or o.subject not in own:
+            continue
+        ident = own[o.subject].world
+        details = fresh(ident)
+        if details is None or details.owner != player:
+            continue
+        kept = (min(details.population, details.cap)
+                - sum(e.amount or 0 for e in emigrations if e.subject == ident)
+                + sum(e.amount or 0 for e in emigrations if e.target == ident))
+        if kept <= 0:
+            refused[NEUTRAL_PROTECTION].add(o.id)
 
     # -- Recherche (poids 3) : la base lève au-delà du plafond d'une technologie (`up_au_dela_du_plafond`)
     #    et au-delà d'ALI 1 sans renseignements militaires (inactifs dans ce profil). Niveau et crédit
@@ -271,6 +327,16 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         else:
             if technology is Technology.ALI and progress.level > 1:
                 refused[ALI_LEVEL].update(o.id for o in group)
+
+    # -- Trajets (poids 14) : la base vérifie le DEP après la recherche du poids 3. DEP au plus haut
+    #    ce tour : niveau et crédit de la fiche, plus la recherche DEP du lot.
+    try:
+        dep = _allocate(me, Technology.DEP, sum(o.amount or 0 for o in research.get(Technology.DEP, ()))).level
+    except (ResearchOutsideSlice, ValueError, AttributeError):
+        dep = me.dep
+    for o in orders:
+        if o.action is Action.ROUTE and o.subject in own and len(o.path or ()) > dep:
+            refused[DEP_SHORT].add(o.id)
 
     # -- MP (poids 8 et 13) : la base lève sur une quantité explicite qu'elle ne peut pas transférer
     #    et sur des chargements qui dépassent ensemble le stock du monde. Stock au poids 13 au plus bas :
@@ -304,44 +370,65 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             if o.amount > kept:
                 refused[UNLOAD_QUANTITY].add(o.id)
 
-    # -- Émigration vers un monde observé d'un autre joueur (poids 5) : l'aperçu ne le vérifie pas
-    #    (place « à vérifier ») ; la base lève si les arrivants dépassent le plafond d'une mine, ou
-    #    le plafond plus 10 d'un autre monde. Population publiée au plus haut (sans départ).
+    # -- Émigration vers un monde observé (poids 5) : l'aperçu n'en confirme pas toujours la place
+    #    (`place_a_verifier_au_poids_5`) ; la base lève si les arrivants dépassent le plafond d'une
+    #    mine, ou le plafond plus 10 d'un autre monde. Population au plus haut : publiée, sans perte
+    #    d'ouverture (aucun excédentaire ne meurt au pire) ni départ d'un autre joueur, moins les
+    #    départs du lot et avec l'agrandissement du lot sur un monde propre.
     arrivals = defaultdict(list)
     for o in emigrations:
         arrivals[o.target].append(o)
+    raised = Counter()
+    for o in orders:
+        if o.action is Action.RAISE_POPULATION_CAP:
+            raised[o.subject] += o.amount or 0
     for ident, group in arrivals.items():
         details = fresh(ident)
-        if details is None or details.owner in (None, player):
+        if details is None:
             continue
+        owned = details.owner == player
         total = details.population + sum(o.amount or 0 for o in group)
-        if details.mining_capacity and total > details.cap:
+        if owned:
+            total -= sum(o.amount or 0 for o in emigrations if o.subject == ident)
+        cap = details.cap + (raised[ident] if owned else 0)
+        if details.mining_capacity and total > cap:
             refused[MINE_CROWDING].update(o.id for o in group)
-        elif total > details.cap + MAX_ARRIVAL_EXCESS:
+        elif total > cap + MAX_ARRIVAL_EXCESS:
             refused[CROWDING].update(o.id for o in group)
 
     # -- Mine propre (mise au point) : la base ne sépare pas la main-d'œuvre de la mine de celle
     #    des industries (D13 hors de la base) ; elle refuse un tour où l'emploi du poids 3 à 6 ou
     #    l'émigration changerait l'une ou l'autre. Condition suffisante : industries, extraction
     #    maximale, ouvriers et migrants tiennent dans la population, sans compter la croissance.
-    for ident, items in expenses.items():
+    #    Les industries construites ou transformées par le lot comptent dès ce tour : sans elles, le
+    #    tour suivant sans ordre lèverait (`industrie_et_main_d_oeuvre_miniere_hors_tranche`).
+    mines = {o.subject for o in orders if o.action in INDUSTRY_ACTIONS} | set(expenses) | {
+        o.target for o in emigrations}
+    for ident in sorted(mines):
         details = fresh(ident)
         if details is None or details.owner != player or not details.mining_capacity:
             continue
+        items = expenses.get(ident, ())
         workers = sum(amount for o, amount in items if o.action not in EMIGRATIONS)
         leaving = sum(amount for o, amount in items if o.action in EMIGRATIONS)
-        arriving = sum(o.amount or 0 for o in emigrations if o.target == ident)
-        need = details.industries + min(10, details.mining_capacity + 1) + workers + 2 * leaving + arriving
+        incoming = [o for o in emigrations if o.target == ident]
+        arriving = sum(o.amount or 0 for o in incoming)
+        need = (details.industries + built_industries[ident] + min(10, details.mining_capacity + 1)
+                + workers + 2 * leaving + arriving)
         if need > details.population:
             refused[MINE_WORKFORCE].update(o.id for o, _ in items)
+            refused[MINE_WORKFORCE].update(o.id for o in incoming)
+            refused[MINE_WORKFORCE].update(o.id for o in orders
+                                           if o.action in INDUSTRY_ACTIONS and o.subject == ident)
     for o in emigrations:
         details = fresh(o.target)
-        if (details is not None and details.owner == player and details.mining_capacity
-                and o.target not in expenses):
-            need = details.industries + min(10, details.mining_capacity + 1) + sum(
-                e.amount or 0 for e in emigrations if e.target == o.target)
-            if need > details.population:
-                refused[MINE_WORKFORCE].add(o.id)
+        if (details is not None and details.owner not in (None, player) and details.mining_capacity
+              and details.population < details.industries + min(10, details.mining_capacity + 1)):
+            # Mine d'un autre joueur : les arrivants de l'auteur comptent comme migrants à la mise
+            # au point ; la base lève (`emigration_et_mine_hors_tranche`, `industrie_et_main_d_oeuvre_
+            # miniere_hors_tranche`) s'ils changent l'extraction ou l'activité. Condition suffisante :
+            # la population publiée, avant arrivées et croissance, couvre industries et extraction maximale.
+            refused[MINE_WORKFORCE].add(o.id)
 
     # -- Capture (étape automatique) : enveloppes vides, mines disputées, monde industriel pris.
     touched = defaultdict(set)

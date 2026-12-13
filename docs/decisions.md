@@ -1522,11 +1522,14 @@ Voir [le Robotron](robotron.md#r2--profil-robotron-combat1).
 ## NBL-D70 — Garde du dépôt de `robotron-combat/1` (acceptée le 13 décembre 2026)
 
 Dans `robotron-combat/1`, un lot accepté au dépôt (`GameTurns.submit`) ne doit
-pas faire lever la résolution pour une limite de la base que son auteur peut
-prévoir. Après l’aperçu, une garde (`combat_guard`) refuse, pour chaque joueur
-du profil (Robotron, Empereur, Antiquaire), à partir de son seul rapport publié,
-de sa fiche (niveaux, crédits dont `att_credit`, CAR, rôle : données propres) et
-de son lot, au pire cas pour ce qu’il ignore :
+jamais faire lever seul la résolution, ni à son tour ni aux tours suivants sans
+ordre. Seules restent admises les levées dues à une information cachée au
+dépôt (ordres des autres joueurs, monde non observé) et celles de la base sans
+aucun ordre. Après l’aperçu, une garde (`combat_guard`) refuse, pour chaque
+joueur du profil (Robotron, Empereur, Antiquaire), à partir de son rapport
+publié, de sa fiche (niveaux, crédits dont `att_credit` et `dep_credit`, CAR,
+rôle : données propres, que le dépôt tire de l’instantané) et de son lot, au
+pire cas pour ce qu’il ignore :
 
 - `tir_destruction_complete_hors_tranche` : ses tirs directs ou conditionnels
   sur une flotte qui pourraient la vider (formule de NBL-D63 sans le +4 :
@@ -1544,7 +1547,14 @@ de son lot, au pire cas pour ce qu’il ignore :
   est ou arrive (flotte étrangère supposée en guerre et en VC) : départ, arrivée,
   tir, transfert, sondage, construction, industrie, plafond, émigration, entrée
   en guerre sur un monde sans protections ; une dépense qui dépasserait le
-  budget bloqué au pire cas ;
+  budget bloqué au pire cas (population ramenée au plafond) ;
+- `blocage_industriel_minier_hors_tranche` (code de la base) : la mise en guerre
+  d’une flotte qui a ou reçoit des VC sur une mine industrielle d’un autre
+  joueur, protégée ou non ; les autres chemins vers le même état (VC versés à
+  une flotte en guerre, arrivée en guerre) tombent sous le blocage ci-dessus ;
+- `deplacement_flotte_videe_hors_tranche` : le départ (`MOVE`, `ROUTE`) d’une
+  flotte que le lot vide (sondages du poids 2, transferts du poids 11) : la base
+  la laisse sur son orbite comme enveloppe vide ; la garde la compte sur place ;
 - `capture_en_orbite_hors_tranche` : un ordre qui pourrait rendre l’étape de
   capture non qualifiée (enveloppe vide attribuée à un autre camp ou disputée,
   mine neutralisée, monde industriel pris), flottes étrangères en guerre ou en
@@ -1556,10 +1566,14 @@ de son lot, au pire cas pour ce qu’il ignore :
 - `arrivee_en_guerre_monde_non_observe_hors_tranche` : l’arrivée d’une flotte
   en guerre non vide dans un monde que l’auteur n’observe pas ce tour (une flotte
   en paix peut explorer) ;
-- `main_d_oeuvre_miniere_hors_tranche` : une dépense ou une émigration sur sa
-  propre mine qui pourrait changer la main-d’œuvre de la mine ou des industries
-  (D13 n’est pas dans la base) ; condition suffisante : industries, extraction
-  maximale, ouvriers et migrants tiennent dans la population, sans la croissance ;
+- `main_d_oeuvre_miniere_hors_tranche` : une dépense, une industrie construite
+  ou transformée, ou une émigration sur sa propre mine qui pourrait changer la
+  main-d’œuvre de la mine ou des industries, à ce tour ou au suivant (D13 n’est
+  pas dans la base) ; condition suffisante : industries (celles du lot
+  comprises), extraction maximale, ouvriers et migrants tiennent dans la
+  population, sans la croissance ; et une émigration vers la mine observée d’un
+  autre joueur dont la population publiée ne couvre pas industries et extraction
+  maximale (ses arrivants comptent comme migrants) ;
 - sous les codes mêmes de la base, que le dépôt annonce ainsi :
   `up_au_dela_du_plafond` (recherche au-delà du plafond d’une technologie,
   calculée par `allocate_research` sur le niveau et le crédit de la fiche),
@@ -1571,31 +1585,62 @@ de son lot, au pire cas pour ce qu’il ignore :
   joueur sur un monde), `quantite_dechargement_mp_hors_tranche` (déchargement
   explicite au-delà de la cargaison laissée par un sondage, D10),
   `surpopulation_et_mine_hors_tranche` et `surpopulation_a_l_arrivee`
-  (émigration vers un monde observé d’un autre joueur au-delà du plafond d’une
-  mine, ou du plafond plus 10, population publiée comptée entière).
+  (émigration vers un monde observé, propre, neutre ou d’un autre joueur,
+  au-delà du plafond d’une mine, ou du plafond plus 10 ; population publiée
+  comptée entière, car au pire aucun excédentaire ne meurt à l’ouverture, moins
+  les départs du lot et plus l’agrandissement du lot sur un monde propre),
+  `budget_de_production_insuffisant` (dépenses d’un monde propre en
+  surpopulation au-delà du budget garanti après les pertes d’ouverture
+  maximales : industries, plafond et MP), `dep_insuffisant` (trajet plus long
+  que le DEP atteint après la recherche DEP du lot, calculé par `_allocate` sur
+  le niveau et le crédit de la fiche ; l’aperçu ne l’admet que sous condition),
+  `protection_de_monde_neutre_hors_tranche` (VC versés aux VI ou VP d’un monde
+  propre de plafond nul que l’ouverture peut vider et rendre neutre avant le
+  poids 11).
 
-Coût pour le joueur, mesuré sur les vrais rapports publiés (graines 4 à 9, 400
-parties chacune, ordres soumis au premier dépôt) : la garde refuse 33 % des tirs
-directs, 32 % des tirs conditionnels, 25 % des déplacements, 16 % des tirs sur
-protections, 10 % des sondages et 9 % des trajets (le réviseur mesurait avant la
-correction de la revue 36, 34, 25, 21, 14 et 11 %). Un Robotron d’ATT 10 ne tire
-que sur une flotte plus de 2,4 fois plus grande que la sienne ; une flotte en
-guerre n’entre pas dans un monde voisin non observé (contournement : la mettre
-en paix et la déplacer dans le même lot). Ce coût est temporaire : chaque refus
-tombera avec le lot qui qualifiera la situation dans la base.
+Mesures sur les vrais rapports publiés, après la seconde revue (générateur
+`fuzz_state`/`fuzz_orders` de `tests/test_robotron_combat.py`, élargi : jusqu’à
+quatre ordres par flotte et trois par monde, DEP 3 à 7 avec crédit et trajets
+jusqu’à DEP + 2, mondes possédés en surpopulation, mines possédées protégées) :
+graines 4 à 12, 400 parties chacune, 5 841 lots acceptés, résolus seuls puis
+suivis de deux tours sans ordre, 0 levée hors monde non observé ; graines 1 à
+10 du générateur indépendant du réviseur (`fuzz2.py`, 500 parties chacune,
+trois tours sans ordre), 18 404 lots acceptés, 0 levée d’un lot seul hors monde
+non observé. Hors de ces tirages, rien n’est promis.
+
+Coût pour le joueur sur ce générateur (graines 4 à 12, ordres soumis, refus de
+la garde au premier ou au second dépôt — la garde ne tourne que sur un lot que
+l’aperçu accepte) : tirs directs 49 %, conditionnels 48 %, déplacements 44 %,
+tirs sur protections 32 %, sondages 30 %, transferts de VC 28 %, trajets 8 %.
+Ces taux, plus forts que ceux du générateur précédent (une action par flotte :
+33, 32, 25, 16, 10 et 9 %), viennent surtout des lots plus chargés : un seul
+ordre qui touche un monde bloqué refuse tous ceux du lot qui le touchent. Un
+Robotron d’ATT 10 ne tire que sur une flotte plus de 2,4 fois plus grande que
+la sienne ; une flotte en guerre n’entre pas dans un monde voisin non observé
+(contournement : la mettre en paix et la déplacer dans le même lot). Ce coût
+est temporaire : chaque refus tombera avec le lot qui qualifiera la situation
+dans la base.
 
 La base peut aussi lever sans aucun ordre, par la seule croissance de la
-population d’une mine (`industrie_et_main_d_oeuvre_miniere_hors_tranche`,
-environ 2 parties sur 2 400) ; la recette écarte les départs qui lèvent sans
-ordre et n’admet une levée d’un tour sans ordre que si la même partie, sans
-aucun lot, lève aussi.
+population d’une mine (`industrie_et_main_d_oeuvre_miniere_hors_tranche`) ; la
+recette écarte les départs qui lèvent sans ordre, ne mesure un tour avec ordres
+que si la base le résout sans aucun lot, et n’admet une levée d’un tour sans
+ordre que si la même partie, sans aucun lot, lève aussi. Dans `fuzz2.py`, les
+13 arrêts d’un tour sans ordre (graines 1 à 10) sont tous de ce type : la même
+partie sans aucun lot lève aussi.
 
-La garde ne lit jamais l’instantané ni les rapports des autres joueurs. Ce que
-l’auteur ne peut pas prévoir reste une limite de la base : ordres des autres
-joueurs (tirs concentrés de plusieurs joueurs sur une flotte ou des
-protections, fuite de la cible, transferts du poids 11, constructions de
-protections, trajets croisés) et état d’un monde non observé où entre une flotte
-en paix ou des émigrants. Les autres profils ne changent pas.
+La garde ne lit dans l’instantané que la fiche de l’auteur (données propres) ;
+elle ne lit ni l’état des mondes et des flottes, ni les rapports des autres
+joueurs. Comme la garde du Jihad (NBL-D63) avec `att_credit`, elle révèle au
+joueur une part de son propre crédit de recherche, non publié : un refus
+`up_au_dela_du_plafond` ou `dep_insuffisant`, puis une acceptation avec plus
+d’UP, lui en donnent un encadrement. Ce crédit lui appartient ; aucune donnée
+d’un autre joueur ne passe par la garde. Ce que l’auteur ne peut pas prévoir
+reste une limite de la base : ordres des autres joueurs (tirs concentrés de
+plusieurs joueurs sur une flotte ou des protections, fuite de la cible,
+transferts du poids 11, constructions de protections, protections retirées
+avant un tir, trajets croisés) et état d’un monde non observé où entre une
+flotte en paix ou des émigrants. Les autres profils ne changent pas.
 
 Léo (M, Robotron, 6 VC d’ATT 1) est en orbite d’E0 avec FE (3 VC de Maxtor).
 « FM * FE » : dans la base, le dépôt l’accepte et la résolution lève

@@ -222,12 +222,29 @@ script sur `main` et sur la branche, et `ProfileTests`).
   du même joueur sur un monde), `quantite_dechargement_mp_hors_tranche`
   (déchargement explicite au-delà de la cargaison laissée par un sondage, D10),
   `surpopulation_et_mine_hors_tranche` et `surpopulation_a_l_arrivee`
-  (émigration vers un monde observé d’un autre joueur au-delà du plafond d’une
-  mine, ou du plafond plus 10). Pour la capture, les émigrants de l’auteur
+  (émigration vers un monde observé — propre, neutre ou d’un autre joueur —
+  au-delà du plafond d’une mine, ou du plafond plus 10, population publiée
+  comptée entière moins les départs du lot, plafond agrandi par le lot),
+  `budget_de_production_insuffisant` (monde propre en surpopulation : dépenses
+  au-delà du budget garanti si tout l’excédent meurt à l’ouverture),
+  `dep_insuffisant` (trajet plus long que le DEP atteint après la recherche DEP
+  du lot), `blocage_industriel_minier_hors_tranche` (mise en guerre, avec des
+  VC, sur la mine industrielle d’un autre joueur, protégée ou non),
+  `protection_de_monde_neutre_hors_tranche` (VC versés aux protections d’un
+  monde propre de plafond nul, que l’ouverture peut rendre neutre) ;
+  `deplacement_flotte_videe_hors_tranche` refuse le départ d’une flotte que son
+  propre lot vide (elle resterait sur place, enveloppe vide) ;
+  `main_d_oeuvre_miniere_hors_tranche` compte les industries construites ou
+  transformées par le lot (sinon le tour suivant sans ordre lèverait) et refuse
+  l’émigration vers la mine d’un autre joueur trop peu peuplée pour ses
+  industries et son extraction. Pour la capture, les émigrants de l’auteur
   prennent un monde neutre au poids 5 : une mine neutre où une flotte d’un autre
   joueur pourrait la disputer est refusée (`capture_en_orbite_hors_tranche`).
-  Elle ne lit que le rapport publié, la fiche et le lot de l’auteur ; l’aperçu
-  (`validate`) est inchangé.
+  Elle lit le rapport publié, la fiche (données propres, tirée de l’instantané
+  par le dépôt) et le lot de l’auteur, jamais l’état des mondes ou des flottes ni
+  un autre rapport ; un refus fondé sur la recherche révèle au joueur une part
+  de son propre crédit, comme la garde du Jihad. L’aperçu (`validate`) est
+  inchangé.
 - **Embuscades** ([NBL-D71](decisions.md#nbl-d71--embuscades-hors-de-robotron-combat1-acceptée-le-13-décembre-2026)) :
   absentes de la base ; un trajet par un monde observé occupé ou protégé par un
   autre joueur est refusé au dépôt.
@@ -241,75 +258,102 @@ script sur `main` et sur la branche, et `ProfileTests`).
 - **Pilote et reprise** : aucun champ nouveau dans l’instantané ni dans le
   résultat ; point de reprise, dossier de rejeu et lot gelé inchangés.
 
-**Mesure de ce qui reste** (`UnbiasedFuzzTests`, `run_fuzz`, `fuzz_game`) : sur
-les vrais rapports publiés, comme une partie : chaque tour passe par
-`GameTurns` (`open`, `report`, `submit`, `close`, `resolve`, `publish`), un tour
-d’amorce sans ordre, trois tours avec ordres puis deux sans ordre. Galaxies de 5
-à 8 mondes (industries, protections souvent mixtes, stocks de MP, mines
-possédées ou neutres), deux Robotrons, un Empereur, un Antiquaire, ATT, DEF, RAD,
-ALI et crédits aléatoires jusqu’aux maxima de chaque classe, 1 à 4 flottes de 1 à
-25 vaisseaux par joueur, VT souvent chargés, 30 % en paix, le plus souvent sur une
-à trois orbites communes. Chaque joueur tire son lot seul, sans filtre de
-tranche, dans toutes les familles d’ordres du profil (32 actions) : postures,
+**Mesure de ce qui reste** (`UnbiasedFuzzTests`, `run_fuzz`, `fuzz_game`,
+générateur `fuzz_state`/`fuzz_orders`) : sur les vrais rapports publiés, comme
+une partie : chaque tour passe par `GameTurns` (`open`, `report`, `submit`,
+`close`, `resolve`, `publish`), un tour d’amorce sans ordre, trois tours avec
+ordres puis deux sans ordre. Galaxies de 5 à 8 mondes en chaîne avec raccourcis
+(industries, protections souvent mixtes, stocks de MP, un quart des mondes
+possédés en surpopulation jusqu’au plafond plus 10, mines possédées protégées ou
+non, mines neutres), deux Robotrons, un Empereur, un Antiquaire, ATT, DEF, DEP
+(3 à 7), RAD, ALI et crédits aléatoires jusqu’aux maxima de chaque classe, 1 à
+4 flottes de 1 à 25 vaisseaux par joueur, VT souvent chargés, 30 % en paix, le
+plus souvent sur une à trois orbites communes, dont une mine possédée une fois
+sur deux. Chaque joueur tire son lot seul, sans filtre de tranche, dans toutes
+les familles d’ordres du profil (32 actions), jusqu’à quatre ordres par flotte
+et trois par monde : postures (mise en guerre sur une mine d’un autre joueur),
 tirs directs et conditionnels (d’où des tirs concentrés de plusieurs joueurs),
-tirs sur protections, déplacements et trajets, transferts VC et VT, sondages, VC
-vers VI ou VP, chargement et déchargement de MP (quantité explicite ou non),
-constructions VC, VT, VI et VP, industries construites et transformées, six
-recherches, agrandissement du plafond, émigration, VI et VP échangés ou versés à
-une flotte ; le test vérifie que chaque famille passe le dépôt au moins une fois.
-Second dépôt sans les ordres refusés. Chaque lot accepté est aussi résolu seul
-(les autres joueurs sans ordre), suivi de deux tours sans ordre ; un échec n’est
-admis que si le même lot sans ses entrées dans un monde non observé passe.
+tirs sur protections, déplacements et trajets jusqu’à DEP + 2 sauts avec
+recherche DEP de faible montant, transferts VC et VT (dont ceux qui vident une
+flotte avant son départ), sondages multiples, VC vers VI ou VP, chargement et
+déchargement de MP, constructions VC, VT, VI et VP, industries construites et
+transformées, six recherches, agrandissement du plafond, émigration (souvent
+vers ses propres mondes, avec agrandissement du plafond d’arrivée), dépenses
+d’un monde surpeuplé entre budget garanti et budget publié, VI et VP échangés ou
+versés à une flotte ; le test vérifie que chaque famille passe le dépôt au moins
+une fois et que la garde a refusé au moins une fois `dep_insuffisant`,
+`budget_de_production_insuffisant`, `surpopulation_a_l_arrivee`,
+`blocage_industriel_minier_hors_tranche` et
+`deplacement_flotte_videe_hors_tranche`. Second dépôt sans les ordres refusés.
+Chaque lot accepté est aussi résolu seul (les autres joueurs sans ordre), suivi
+de deux tours sans ordre ; un échec n’est admis que si le même lot sans ses
+entrées dans un monde non observé passe.
 
-Le tirage écarte les instantanés de départ qui lèvent déjà au premier tour sans
-aucun ordre (environ 45 % : flotte étrangère en guerre sur un monde industriel
-ou une mine, limite de la base sans lien avec un lot). La base peut aussi lever
-plus tard sans aucun ordre, par la seule croissance de la population d’une mine
-(`industrie_et_main_d_oeuvre_miniere_hors_tranche`, 2 tours sur 4 089 tours sans
-ordre ci-dessous ; environ 2 parties sur 2 400 dans le tirage du réviseur) : le test
-l’admet seulement si la même partie, sans aucun lot, lève aussi. « Tours sans
-ordre tous résolus » repose donc sur ce filtrage des départs.
+La recette écarte les instantanés de départ qui lèvent déjà au premier tour sans
+aucun ordre (environ 63 % avec ce générateur : flotte étrangère en guerre sur un
+monde industriel ou une mine, limite de la base sans lien avec un lot), et ne
+mesure un tour avec ordres que si la base le résout sans aucun lot. La base peut
+aussi lever plus tard sans aucun ordre, par la seule croissance de la population
+d’une mine (`industrie_et_main_d_oeuvre_miniere_hors_tranche`) : le test l’admet
+seulement si la même partie, sans aucun lot, lève aussi. « Tours sans ordre tous
+résolus » repose donc sur ce filtrage.
 
-Dans la suite (graines 1 à 3, 120 parties chacune, moins de 10 s) : 848 lots
-acceptés, 0 levée d’un lot seul hors monde non observé ; 461 tours avec ordres
-résolus sur 476 ; 654 tours sans ordre, tous résolus. Hors suite, graines 4 à 9,
-400 parties chacune :
+Dans la suite (graines 1 à 3, 200 parties chacune, environ 11 s) : 1 073 lots
+acceptés, 0 levée d’un lot seul hors monde non observé ; 559 tours avec ordres
+résolus sur 579 ; 763 tours sans ordre, tous résolus. Hors suite, graines 4 à
+12, 400 parties chacune :
 
 | Mesure | Résultat |
 | --- | --- |
-| Lots acceptés, résolus seuls puis deux tours sans ordre | 5 415 ; 0 levée d’un lot seul, sauf 59 lots qui font entrer une flotte en paix ou des émigrants dans un monde non observé (40 `blocage_industriel_variable_hors_tranche`, 11 `interaction_en_trajet_hors_tranche`, 5 `emigration_et_blocage_hors_tranche`, 3 `surpopulation_et_mine_hors_tranche`) |
-| Tours avec ordres (tous les lots ensemble) | 2 998 ; 2 901 résolus (96,8 %), 97 refusés |
-| Refus combinés | 41 `blocage_industriel_variable_hors_tranche`, 20 `interaction_en_trajet_hors_tranche`, 13 `tirs_concentres_protections_hors_tranche`, 5 `emigration_et_blocage_hors_tranche`, 5 `fuite_combat_hors_tranche`, 4 `repartition_protections_mixtes_hors_tranche`, 4 `fuite_combat_non_isole_hors_tranche`, 3 `surpopulation_et_mine_hors_tranche`, 2 `industrie_et_main_d_oeuvre_miniere_hors_tranche` |
-| Tours sans ordre | 4 089 ; 4 087 résolus, 2 levées de la base sans aucun lot (croissance d’une mine) |
-| Tirs du Robotron acceptés ; points | 1 098 ; 4 420 points, cohérents avec les traces ; aucun motif ni trace publié à tort, rejeu identique |
-| Refus de la garde au dépôt | 2 488 `tir_destruction_complete_hors_tranche`, 1 919 `blocage_industriel_variable_hors_tranche`, 1 581 `arrivee_en_guerre_monde_non_observe_hors_tranche`, 330 `budget_sous_blocage_hors_tranche`, 199 `interaction_en_trajet_hors_tranche`, 140 `repartition_protections_mixtes_hors_tranche`, 113 `emigration_et_blocage_hors_tranche`, 101 `capture_en_orbite_hors_tranche`, 22 `up_au_dela_du_plafond`, 14 `surpopulation_et_mine_hors_tranche`, 11 `main_d_oeuvre_miniere_hors_tranche`, 7 `niveau_ali_hors_tranche`, 6 `quantite_chargement_mp_hors_tranche` |
+| Lots acceptés, résolus seuls puis deux tours sans ordre | 5 841 ; 0 levée d’un lot seul, sauf 99 lots qui font entrer une flotte en paix ou des émigrants dans un monde non observé (39 `emigration_et_blocage_hors_tranche`, 38 `blocage_industriel_variable_hors_tranche`, 14 `surpopulation_et_mine_hors_tranche`, 6 `interaction_en_trajet_hors_tranche`, 1 `surpopulation_a_l_arrivee`, 1 `neutralisation_miniere_hors_tranche`) |
+| Tours avec ordres (tous les lots ensemble) | 3 162 ; 3 051 résolus (96,5 %), 111 refusés |
+| Refus combinés | 38 `emigration_et_blocage_hors_tranche`, 37 `blocage_industriel_variable_hors_tranche`, 14 `surpopulation_et_mine_hors_tranche`, 11 `interaction_en_trajet_hors_tranche`, 4 `tirs_concentres_protections_hors_tranche`, 2 `repartition_protections_mixtes_hors_tranche`, 2 `surpopulation_a_l_arrivee`, 1 `neutralisation_miniere_hors_tranche`, 1 `combat_flotte_detruite_hors_tranche`, 1 `enveloppe_plusieurs_camps_hors_tranche` |
+| Tours sans ordre | 4 441 ; tous résolus |
+| Tirs du Robotron acceptés ; points | 273 ; 1 008 points, cohérents avec les traces ; aucun motif ni trace publié à tort, rejeu identique |
+| Refus de la garde au premier dépôt | 893 `blocage_industriel_variable_hors_tranche`, 663 `up_au_dela_du_plafond`, 403 `arrivee_en_guerre_monde_non_observe_hors_tranche`, 338 `tir_destruction_complete_hors_tranche`, 239 `budget_sous_blocage_hors_tranche`, 172 `emigration_et_blocage_hors_tranche`, 64 `interaction_en_trajet_hors_tranche`, 58 `capture_en_orbite_hors_tranche`, 47 `repartition_protections_mixtes_hors_tranche`, 46 `main_d_oeuvre_miniere_hors_tranche`, 35 `budget_de_production_insuffisant`, 16 `surpopulation_et_mine_hors_tranche`, 14 `quantite_chargement_mp_hors_tranche`, 8 `niveau_ali_hors_tranche`, 7 `blocage_industriel_minier_hors_tranche`, 5 `deplacement_flotte_videe_hors_tranche`, 3 `dep_insuffisant`, 2 `surpopulation_a_l_arrivee`, 2 `conflit_chargement_mp_hors_tranche` |
 
-Le tirage indépendant du réviseur (même principe, tours avec ordres puis sans
-ordre, six graines de 400 parties) donne aussi 0 levée d’un lot seul hors monde
-non observé après correction (avant : `up_au_dela_du_plafond`,
-`quantite_chargement_mp_hors_tranche`).
+Le générateur indépendant du réviseur (`fuzz2.py` : lots combinés par flotte et
+par monde, DEP 3 à 7, surpopulation, trois tours sans ordre), graines 1 à 10,
+500 parties chacune, donne 18 404 lots acceptés et 0 levée d’un lot seul hors
+monde non observé (avant correction : `blocage_industriel_minier_hors_tranche`,
+`enveloppe_plusieurs_camps_hors_tranche`, `posture_enveloppe_capturee_hors_tranche`,
+`enveloppe_monde_sans_population_hors_tranche`, `budget_de_production_insuffisant`,
+`dep_insuffisant`, `surpopulation_a_l_arrivee`). Ses 13 arrêts d’un tour sans
+ordre lèvent aussi dans la même partie sans aucun lot (croissance d’une mine).
+En cours de lot, les deux générateurs (recette, graines 4 à 30 ; `fuzz2.py`,
+graines 1 à 30) ont trouvé trois familles de plus, corrigées :
+émigration vers la mine d’un autre joueur trop peu peuplée
+(`emigration_et_mine_hors_tranche`), industrie transformée sur sa mine qui fait
+lever le tour suivant (`industrie_et_main_d_oeuvre_miniere_hors_tranche`), VC
+versés aux protections d’un monde propre de plafond nul
+(`protection_de_monde_neutre_hors_tranche`) ; après correction, 0 levée d’un lot
+seul sur ces graines aussi. Ces chiffres ne valent que pour ces générateurs.
 
-**Coût de la garde pour le joueur** : elle refuse au premier dépôt, sur ce
-tirage (graines 4 à 9, ordres soumis) :
+**Coût de la garde pour le joueur** : elle refuse, sur ce tirage (graines 4 à
+12, ordres soumis, refus de la garde au premier ou au second dépôt : elle ne
+tourne que sur un lot que l’aperçu accepte) :
 
 | Ordre | Refusé par la garde |
 | --- | --- |
-| Tir direct (`FIRE`) | 33 % (1 849 sur 5 671) |
-| Tir conditionnel (`CONDITIONAL_FIRE`) | 32 % (1 815 sur 5 700) |
-| Déplacement (`MOVE`) | 25 % (2 227 sur 9 018) |
-| Tir sur protections (`FIRE_PROTECTIONS`) | 16 % (412 sur 2 525) |
-| Transfert de VC | 11 % (48 sur 450) |
-| Sondage (`PROBE_VC`) | 10 % (231 sur 2 302) |
-| Trajet (`ROUTE`) | 9 % (256 sur 2 767) |
-| Autres ordres | 0 à 10 % (chargement de MP 0,4 %, recherche 3 à 6 %) |
+| Tir direct (`FIRE`) | 49 % (1 241 sur 2 521) |
+| Tir conditionnel (`CONDITIONAL_FIRE`) | 48 % (1 204 sur 2 505) |
+| Déplacement (`MOVE`) | 44 % (3 316 sur 7 529) |
+| Tir sur protections (`FIRE_PROTECTIONS`) | 32 % (787 sur 2 436) |
+| Sondage (`PROBE_VC`) | 30 % (4 044 sur 13 379) |
+| Transfert de VC | 28 % (1 136 sur 3 985) |
+| Trajet (`ROUTE`) | 8 % (550 sur 6 795) |
+| Autres ordres | 0 à 26 % (chargement de MP 6 %, recherche 6 à 24 %) |
 
-Le réviseur mesurait avant correction 36 % (tir direct), 34 % (conditionnel),
-25 % (déplacement), 21 % (protections), 14 % (sondage) et 11 % (trajet) ; sur
-son tirage après correction : 32 %, 32 %, 24 %, 16 %, 9 % et 9 %. Exemples :
+Ces taux dépassent ceux du générateur précédent (une action par flotte,
+premier dépôt : 33 %, 32 %, 25 %, 16 %, 10 % et 9 % pour tir direct,
+conditionnel, déplacement, protections, sondage et trajet) : les lots sont plus
+chargés, et un seul monde bloqué fait refuser tous les ordres du lot qui le
+touchent. Exemples :
 
 - un Robotron d’ATT 10 ne peut tirer que sur une flotte plus de 2,4 fois plus
-  grande que la sienne (5 VC : 13 vaisseaux au moins ; 10 VC : 25 ; 20 VC : 49),
-  moins si le DEF de la cible est publié (DEF 10 : 10, 18, 35) ;
+  grande que la sienne (5 VC : 13 vaisseaux au moins ; 10 VC : 25 ; 20 VC : 49) ;
+  aucun DEF étranger n’est publié dans ce profil, la garde retient donc DEF 1
+  pour toute cible ;
 - une flotte en guerre ne peut entrer dans un monde voisin non observé ce tour,
   même vide ; le contournement est de la mettre en paix (`SET_PEACE`, poids 1)
   et de la déplacer (`MOVE`) dans le même lot, accepté et résolu, au prix
@@ -328,7 +372,11 @@ refus de la base sur des informations cachées au dépôt, tous mesurés ci-dess
 tirs concentrés de plusieurs joueurs sur une flotte ou des protections, fuite ou
 trajet d’une flotte sous le feu d’un autre joueur, transferts du poids 11 qui
 allègent une cible, constructions de protections qui rendent un tir mixte,
-trajets croisés, et entrée en paix ou émigration dans un monde non observé. La
+protections retirées ou détruites avant un tir (`protections_absentes_hors_tranche`),
+trajets croisés, et entrée en paix ou émigration dans un monde non observé.
+La surpopulation est prise au pire cas des pertes d’ouverture : aucun mort pour
+la place à l’arrivée, tout l’excédent mort pour le budget, ce qui refuse aussi
+des lots que la plupart des tirages auraient résolus. La
 garde est prudente : elle refuse aussi des ordres que la résolution aurait
 admis (flotte étrangère en paix, DEF faible), et interdit à une flotte en guerre
 d’entrer dans un monde non observé ou dans un monde industriel ennemi (la base
