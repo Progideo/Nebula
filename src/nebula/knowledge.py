@@ -12,7 +12,7 @@ from ._radar import radar_coordinates
 from ._research_turn import dep_investment_limit, potential_dep
 from ._route_turn import connected_path
 from .coloniser import (
-    Action, BUILD_ACTIONS, COMBAT_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
+    Action, BUILD_ACTIONS, CARGO_ACTIONS, COMBAT_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS,
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder, UnsupportedScenario,
@@ -706,7 +706,7 @@ def validate(
         elif o.action in FLEET_TRANSFER_TYPES:
             if not can_transfer(o):
                 diagnostics.append(Diagnostic("erreur", "transfert_flottes_ou_orbite_non_autorise", (o.id,)))
-        elif o.action in MP_ACTIONS:
+        elif o.action in CARGO_ACTIONS:
             logistics.append(o)
         elif o.action is Action.MEVA:
             fleet = fleets.get(o.subject)
@@ -768,11 +768,14 @@ def validate(
     diagnostics.extend(Diagnostic("erreur", "ordres_mp_multiples_hors_tranche", group) for group in repeated)
     repeated_ids = {order_id for group in repeated for order_id in group}
     known_unloads = Counter()
+    pc_unloads = []
     for o in logistics:
         fleet = fleets.get(o.subject)
         origin = worlds.get(fleet.world) if fleet is not None else None
         if fleet is None or isinstance(origin, BlackHoleIntel):
             diagnostics.append(Diagnostic("erreur", "flotte_logistique_non_autorisee", (o.id,)))
+        elif o.action is Action.UNLOAD_PC:
+            pc_unloads.append((o, fleet))  # Après les MP du poids 8, lues ci-dessous.
         elif o.action is Action.UNLOAD_MP:
             amount = fleet.cargo_mp if o.amount is None else o.amount
             if amount > fleet.cargo_mp:
@@ -788,6 +791,19 @@ def validate(
             else:
                 diagnostics.append(Diagnostic("erreur", "possession_monde_de_charge_non_etablie", (o.id,)))
 
+    for o, fleet in pc_unloads:
+        # Lot M5 (NBL-D56) : la résolution lève `cargaison_pc_insuffisante` si x dépasse la
+        # cargaison du poids 9. Pire cas connu : sondage du poids 2 (D10, CAR au moins 1),
+        # puis MP du poids 8 (toute la cargaison connue sans quantité).
+        lowest = fleet.cargo_mp
+        if probes.get(fleet.id):
+            lowest = min(lowest, max(0, fleet.vc - len(probes[fleet.id])) + fleet.vt)
+        if o.amount is not None and o.amount > lowest - known_unloads[fleet.id]:
+            diagnostics.append(Diagnostic("erreur", "cargaison_pc_insuffisante", (o.id,)))
+        elif o.id not in repeated_ids:
+            # Les transferts du poids 11 voient la cargaison après les PC.
+            known_unloads[fleet.id] = (fleet.cargo_mp if o.amount is None
+                                       else known_unloads[fleet.id] + o.amount)
     for ident, ids in sorted(probes.items()):
         fleet = fleets[ident]
         if len(ids) > fleet.vc:
@@ -1001,6 +1017,9 @@ def preview(
     conditions[Action.EMIGRATE_CONVERTS] = conditions[Action.EMIGRATE] + ("capture_par_la_foi_des_convertis",)
     conditions[Action.EMIGRATE_POPULATIONS] = conditions[Action.EMIGRATE] + (
         "repartition_au_prorata_au_poids_5", "capture_par_la_foi_des_convertis")
+    # Lot M5 : la cargaison restante après le poids 8 ; une chance sur deux par PC (NBL-D57).
+    conditions[Action.UNLOAD_PC] = ("cargaison_disponible_au_poids_9", "orbite_avant_deplacement",
+                                    "deconversion_aleatoire")
     if black_hole_traversal_supported(profile):
         conditions[Action.MOVE] += ("aucune_sortie_ni_perte_anticipee",)
     if world_transfers_supported(profile):

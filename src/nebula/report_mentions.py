@@ -55,8 +55,10 @@ def report_scope(result: Resolution, player: str) -> ReportScope:
         # mondes où ils se trouvent en fin de tour ou qu'ils ont quittés ce tour.
         visible.update(e.subject for e in result.events if e.kind == "capture_conversion" and e.target == player)
         visible.update(c.world for c in result.converts if c.faith == player)
+        # Lot M5 : la Foi apprend aussi la perte de convertis déconvertis par des PC.
         visible.update(e.subject for e in result.events
-                       if e.kind in ("convertis_perdus", "mortalite_convertis") and e.player == player)
+                       if e.kind in ("convertis_perdus", "mortalite_convertis", "deconversion")
+                       and e.player == player)
     outcomes = tuple(o for o in result.outcomes if o.player == player)
     passages = tuple(o.passage for o in outcomes if isinstance(o, BlackHoleOutcome))
     probed_or_crossed = {e.target for e in result.events if e.kind in PROBE_EVENTS and e.player == player}

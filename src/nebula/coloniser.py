@@ -62,6 +62,7 @@ class Action(str, Enum):
     EMIGRATE_CONVERTS = "emigrer_convertis"
     EMIGRATE_POPULATIONS = "emigrer_populations"
     UNLOAD_MP = "decharger_mp"
+    UNLOAD_PC = "decharger_pc"
     UNLOAD_TREASURE = "decharger_tresor"
     LOAD_TREASURE = "charger_tresor"
     VP_TO_VI = "transferer_vp_vers_vi"
@@ -128,6 +129,8 @@ CATALOGUE = MappingProxyType({
     Action.EMIGRATE_CONVERTS: Rule("5", "M_m E x C M_n", supported=False),
     Action.EMIGRATE_POPULATIONS: Rule("5", "M_m E x P M_n", supported=False),
     Action.UNLOAD_MP: Rule("8", "F_f D (x) MP", supported=False),
+    # Lot M5 (`missionnaire-deconversion/1`) : R02 § V.3 p. 24, § VI.4.3 p. 31, § VIII.1 p. 46.
+    Action.UNLOAD_PC: Rule("9", "F_f D (x) PC", supported=False),
     Action.UNLOAD_TREASURE: Rule("10", "T_t M", supported=False),
     Action.LOAD_TREASURE: Rule("12", "T_t F_f", supported=False),
     Action.VP_TO_VI: Rule("11", "M_m T x VP VI"),
@@ -189,6 +192,8 @@ MP_LOADING_DECLARATIONS = frozenset((Action.GRANT_LOAD_MP, Action.REVOKE_LOAD_MP
 DIRECTIONAL_DECLARATIONS = PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 MP_ACTIONS = frozenset((Action.UNLOAD_MP, Action.LOAD_MP))
+# Lot M5 : les PC sont des MP de la cargaison déchargées au poids 9 (R02 § VI.4.3).
+CARGO_ACTIONS = MP_ACTIONS | frozenset((Action.UNLOAD_PC,))
 MOVEMENTS = frozenset((Action.MOVE, Action.ROUTE))
 # R02 § IV.2 : « E x N » partout, « E x C » et « E x P » dans le lot M4 seulement.
 CONVERT_EMIGRATIONS = frozenset((Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS))
@@ -289,6 +294,7 @@ MISSIONARY_POSSESSION_PROFILE = Profile(slice="missionnaire-possession/1")
 MISSIONARY_CONVERTS_PROFILE = Profile(slice="missionnaire-convertis/1")
 MISSIONARY_CONVERSION_PROFILE = Profile(slice="missionnaire-conversion/1")
 MISSIONARY_EMIGRATION_PROFILE = Profile(slice="missionnaire-emigration/1")
+MISSIONARY_DECONVERSION_PROFILE = Profile(slice="missionnaire-deconversion/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -634,9 +640,22 @@ def missionary_emigration_supported(profile: Profile) -> bool:
     se répartit au prorata selon NBL-D53 ; des convertis d'une autre Foi arrivés
     au poids 5 entrent dans le conflit de Foi de l'étape « Conversion » (NBL-D54).
     Les chargements et déchargements de populations restent hors tranche : la
-    base ne transporte aucune population dans les flottes.
+    base ne transporte aucune population dans les flottes. Le lot M5 reprend
+    tout ce profil.
     """
-    return profile == MISSIONARY_EMIGRATION_PROFILE
+    return profile == MISSIONARY_EMIGRATION_PROFILE or missionary_deconversion_supported(profile)
+
+
+def missionary_deconversion_supported(profile: Profile) -> bool:
+    """Lot M5 : déchargement de PC et déconversion (R02 § VI.4.3 p. 31, § VIII.1 p. 46).
+
+    Le profil reprend M4 et y raccorde l'ordre « F_f D (x) PC » au poids 9 :
+    déchargement sur tout monde ordinaire (NBL-D56), une chance sur deux par PC
+    de déconvertir un converti, tirée PC par PC (NBL-D57), et règles complètes
+    de capture de D52 sur tous les mondes (NBL-D58). Les points du Marchand
+    restent hors tranche : la base n'admet pas le Marchand.
+    """
+    return profile == MISSIONARY_DECONVERSION_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -693,6 +712,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action is Action.UNLOAD_PC:
+        return missionary_deconversion_supported(profile)
     if action in CONVERT_EMIGRATIONS:
         return missionary_emigration_supported(profile)
     if action is Action.MEVA:
@@ -1094,7 +1115,7 @@ def order_shape(order: Order) -> bool:
     if order.action in POSTURES or order.action in (Action.FIRE_PROTECTIONS, Action.SUPPRESS_AMBUSH,
                                                     Action.PLUNDER_WORLD):
         return order.target is None and order.amount is None
-    if order.action in MP_ACTIONS:
+    if order.action in CARGO_ACTIONS:
         return order.target is None and (order.amount is None or _natural(order.amount) and order.amount > 0)
     if order.action in VESSEL_TRANSFERS:
         if not _natural(order.amount) or not order.amount:
@@ -1437,7 +1458,7 @@ def _ordered_batch(state, batch, players):
         raise InvalidTurn("ordres_exclusifs", conflicts)
     if any(not action_supported(state.profile, o.action) for o in orders):
         raise UnsupportedScenario("ordre_hors_tranche")
-    if repeated_logistics(tuple(o for o in orders if o.action in MP_ACTIONS)):
+    if repeated_logistics(tuple(o for o in orders if o.action in CARGO_ACTIONS)):
         raise UnsupportedScenario("ordres_mp_multiples_hors_tranche")
     if any(o.player not in players for o in orders):
         raise InvalidTurn("joueur_d_ordre_inconnu")
@@ -1615,7 +1636,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             if (donor is None or donor.owner != o.player or receiver is None or receiver.owner is None
                     or donor.id == receiver.id or donor.world != receiver.world):
                 raise InvalidTurn("transfert_flottes_ou_orbite_invalide")
-        elif o.action in MP_ACTIONS:
+        elif o.action in CARGO_ACTIONS:
             fleet = fleets.get(o.subject)
             if fleet is None or fleet.owner != o.player:
                 raise InvalidTurn("logistique_flotte_non_possedee")
@@ -1908,6 +1929,77 @@ def _apply_conversion(state, worlds, fleets, players, converts, events, draw, co
         if count > previous:
             events.append(Event("conversion", "conversion", ident, winner, amount=count - previous))
         converts[ident] = (winner, count)
+
+
+def _apply_deconversion(state, orders, worlds, fleets, converts, contested, outcome, events, draw) -> None:
+    """Poids 9 et « Résolution des déchargements de PC » (lot M5, R02 § VIII.1 p. 46).
+
+    R02 § V.3 p. 24 et § VI.4.3 p. 31 : « F_f D (x) PC » décharge x MP de la
+    cargaison, toute la cargaison restante sans x, sur le monde d'orbite, quel
+    qu'il soit (NBL-D56). Les PC sont consommés, jamais ajoutés au stock. Chaque
+    PC a une chance sur deux de déconvertir un converti (NBL-D57) : les PC d'un
+    monde sont numérotés dans l'ordre des identifiants de flotte, un tirage de
+    borne 2 par PC (succès sur 0), clé `(partie, tour, "9", "deconversion", monde,
+    rang)`, jusqu'à ce qu'il n'y ait plus de converti. Si plusieurs Foi sont
+    présentes (arrivées du poids 5, NBL-D54), le converti déconverti est tiré
+    uniformément parmi les convertis restants (clé `deconversion_foi`, même rang).
+    """
+    by_world = defaultdict(list)
+    for order in orders:
+        if order.action is not Action.UNLOAD_PC:
+            continue
+        fleet = fleets[order.subject]
+        amount = fleet.cargo_mp if order.amount is None else order.amount
+        if amount > fleet.cargo_mp:
+            # Refusé au dépôt avec le même code (cargaison connue, MP du poids 8, sondage).
+            raise UnsupportedScenario("cargaison_pc_insuffisante")
+        if not amount:
+            outcome(order, "aucun_pc_a_decharger")
+            continue
+        fleets[fleet.id] = replace(fleet, cargo_mp=fleet.cargo_mp - amount)
+        outcome(order)
+        events.append(Event("9", "dechargement_pc", fleet.id, order.player, fleet.world, amount))
+        by_world[fleet.world].append((fleet.id, order.player, amount))
+    for ident, unloads in sorted(by_world.items()):
+        if ident in contested:
+            present = Counter(contested.pop(ident))
+        elif ident in converts:
+            faith, count = converts.pop(ident)
+            present = Counter({faith: count})
+        else:
+            present = Counter()
+        lost = Counter()
+        rank = 0
+        for fleet_id, player, amount in sorted(unloads):
+            effective = 0
+            for _ in range(amount):
+                remaining = sum(present.values())
+                if not remaining:
+                    break  # PC sans converti : perdus sans tirage, résultat certain.
+                success = draw((state.game, state.turn, "9", "deconversion", ident, rank), 2) == 0
+                if success:
+                    faiths = sorted(f for f, n in present.items() if n)
+                    faith = faiths[0]
+                    if len(faiths) > 1:
+                        pick = draw((state.game, state.turn, "9", "deconversion_foi", ident, rank), remaining)
+                        for faith in faiths:
+                            if pick < present[faith]:
+                                break
+                            pick -= present[faith]
+                    present[faith] -= 1
+                    lost[faith] += 1
+                    effective += 1
+                rank += 1
+            if effective:
+                # Trace interne pour un futur décompte du Marchand (R02 § VI.7), non publiée.
+                events.append(Event("9", "pc_efficaces", fleet_id, player, ident, effective))
+        for faith in sorted(lost):
+            events.append(Event("9", "deconversion", ident, faith, amount=lost[faith]))
+        left = Counter({faith: n for faith, n in present.items() if n})
+        if len(left) > 1:
+            contested[ident] = left
+        elif left:
+            converts[ident] = next(iter(left.items()))
 
 
 def _half_down(numerator: int, denominator: int) -> int:
@@ -2638,6 +2730,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             trade_markets = worlds.copy()
         frame("8")
 
+    deconversion_enabled = missionary_deconversion_supported(state.profile)
+    if deconversion_enabled:
+        # Lot M5 : « Déchargement des PC » puis « Résolution des déchargements de PC »,
+        # après les MP du poids 8 et avant les trésors du poids 10 (R02 § VIII.1 p. 46).
+        _apply_deconversion(state, orders, worlds, fleets, converts, contested, outcome, events, draw)
+        frame("9")
+
     if treasure_unload_supported(state.profile):
         if unloads:
             placed_pieces = {piece.id: piece for _, piece in unloads}
@@ -2851,6 +2950,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # conflit de Foi a eu lieu, suit D15 pour ses enveloppes et la
         # neutralisation d'une mine disputée de `neutralisation-mines/1`.
         faith_worlds = frozenset(converts) | {e.subject for e in events if e.kind == "conflit_de_foi"}
+        if deconversion_enabled:
+            # NBL-D58 : un ordre peut désormais retirer tous les convertis d'un monde ;
+            # les règles complètes de D52 valent pour tous les mondes de ce profil, avec
+            # les protections du neutre, pour qu'aucun tour, avec ou sans ordre, ne
+            # retombe sous les gardes de la base à l'étape de capture.
+            faith_worlds = frozenset(worlds)
         # R02 § VI.4.2 et § VII.4 p. 44, NBL-D48 : à l'étape de capture, un monde
         # entièrement converti passe à sa Foi avec ses protections, quelles que
         # soient les flottes en guerre présentes, et ne peut être capturé autrement.
@@ -2876,7 +2981,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             worlds, fleets, events, capture_mines=mine_conventions,
             complete_envelopes=empty_fleet_capture_supported(state.profile),
             neutralize_mines=neutral_mines_supported(state.profile),
-            neutral_protected_envelopes=neutral_protected_envelopes_supported(state.profile),
+            # NBL-D58 : le profil M5 reprend aussi les protections du neutre (`enveloppes-protections-neutres/1`).
+            neutral_protected_envelopes=neutral_protected_envelopes_supported(state.profile) or deconversion_enabled,
             armed_neutrals=armed_neutrals_supported(state.profile),
             on_world_capture=accept_treasure_world_capture if treasure_world_capture else None,
             on_empty_fleet_attribution=accept_treasure_envelope_attribution if attributable_carriers else None,

@@ -23,7 +23,7 @@ Source : [règlement R02 du 14 septembre 2002](https://nebula.ludimail.net/regle
 | Information du Missionnaire par ses convertis ; information de l’ancien propriétaire | § VI.4.3 p. 31 | **M3** ([NBL-D49](decisions.md#nbl-d49--ce-que-les-convertis-et-la-perte-dun-monde-font-voir-acceptée-le-12-décembre-2026)) |
 | Émigration de convertis (`E x C`, `E x P`), capture par la Foi des convertis émigrés | § IV.2 pp. 14–15 ; § V.3 p. 24 (prorata) | **M4** (`missionnaire-emigration/1`), prorata selon [NBL-D53](decisions.md#nbl-d53--répartition-de--e-x-p--au-prorata-acceptée-le-13-décembre-2026), arrivée et conflit de Foi selon [NBL-D54](decisions.md#nbl-d54--les-convertis-émigrés-restent-à-leur-foi-acceptée-le-13-décembre-2026) ; dès M2, « E x N » n’emmène que des non-convertis ([NBL-D46](decisions.md#nbl-d46--lémigration-raccordée-nemmène-que-des-non-convertis-acceptée-le-12-décembre-2026)) |
 | Chargement et déchargement de populations et de convertis (`C x C`, `D x C`, `C x P`, `D x P`) | § V.3 pp. 23–24 ; § VIII.1 pp. 46–47 (poids 5 et 13) | Hors M4 : aucune base ne transporte de population dans les flottes (seulement des MP) ; à livrer avec les chargements de populations |
-| Déconversion par PC (`F_f D x PC`), 1 chance sur 2 par PC, points du marchand | § VI.4.3 p. 31 ; § VI.7 p. 35 ; § VIII.1 p. 46 (poids 9) | M5 |
+| Déconversion par PC (`F_f D x PC`), 1 chance sur 2 par PC, points du marchand | § V.3 p. 24 ; § VI.4.3 p. 31 ; § VI.7 p. 35 ; § VIII.1 p. 46 (poids 9) | **M5** (`missionnaire-deconversion/1`) : ordre selon [NBL-D56](decisions.md#nbl-d56--qui-décharge-des-pc-où-et-combien-acceptée-le-13-décembre-2026), tirages selon [NBL-D57](decisions.md#nbl-d57--un-tirage-par-pc-monde-par-monde-acceptée-le-13-décembre-2026), capture selon [NBL-D58](decisions.md#nbl-d58--monde-déconverti-et-règles-complètes-de-capture-acceptée-le-13-décembre-2026) ; points du Marchand hors tranche (classe absente de la base) |
 | −1 point par vaisseau, population ou industrie détruit en combat, sauf Jihad | § VI.4 p. 29 | M6 |
 | 2 points par martyr, sauf s’il est tué par la cible du Jihad | § VI.4 p. 29 | M6, après les tirs sur les populations |
 | Ordre `J:j`, un seul Jihad, changement après 5 tours | § VI.4.1 p. 29 ; annexe « Liste des ordres » | M7 |
@@ -445,4 +445,97 @@ protections déposées.
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_emigration.py -v
+```
+
+
+## M5 — Profil `missionnaire-deconversion/1`
+
+Ce profil optatif reprend M4 (`missionnaire-emigration/1`, donc M3 et la base
+`mines-conventions/1`) et y raccorde le déchargement de produits de
+consommation de R02 § V.3 p. 24 et § VI.4.3 p. 31. Les autres profils, M4
+compris, ne changent pas et refusent l’ordre (`ordre_hors_tranche`) au dépôt
+comme à la résolution ; la matrice des `*_supported` et d’`action_supported`
+de tous les profils est identique avant et après le lot. Classes admises : celles
+de M3 et M4 (Empereur, Antiquaire, Missionnaire).
+
+| Ordre structuré | Code historique | Poids |
+| --- | --- | --- |
+| `decharger_mp` (inchangé) | `F_f D (x) MP` | 8 |
+| `decharger_pc` | `F_f D (x) PC` | 9, puis « Résolution des déchargements de PC » |
+
+- **Qui et où** ([NBL-D56](decisions.md#nbl-d56--qui-décharge-des-pc-où-et-combien-acceptée-le-13-décembre-2026)) :
+  le propriétaire de la flotte, quelle que soit sa classe, sur le monde
+  ordinaire de son orbite, possédé, étranger, neutre ou inhabité (« Il est
+  possible de décharger des MP sur n’importe quel monde »). Sans quantité, toute
+  la cargaison restante après le poids 8. Un seul ordre de PC par flotte. Les PC
+  sont consommés et ne vont jamais au stock du monde.
+- **Tirages** ([NBL-D57](decisions.md#nbl-d57--un-tirage-par-pc-monde-par-monde-acceptée-le-13-décembre-2026)) :
+  les PC d’un monde sont mis en commun et numérotés par identifiant de flotte ;
+  un tirage de borne 2 par PC (succès sur 0, clé `(partie, tour, "9",
+  "deconversion", monde, rang)`), jusqu’au dernier converti ; ensuite, ou sans
+  converti, aucun tirage. Plusieurs Foi présentes après le poids 5 : le converti
+  perdu est tiré uniformément parmi les restants (clé `deconversion_foi`). Le
+  résultat ne dépend pas de l’ordre de saisie. Événements internes
+  `dechargement_pc` (flotte), `pc_efficaces` (flotte) et `deconversion` (monde,
+  Foi), et un instantané de phase « 9 ».
+- **Monde déconverti** ([NBL-D58](decisions.md#nbl-d58--monde-déconverti-et-règles-complètes-de-capture-acceptée-le-13-décembre-2026)) :
+  le propriétaire ne change pas au poids 9 ; l’étape « Conversion » peut rendre
+  le monde de nouveau entièrement converti ; sinon D48 ne le protège plus et la
+  capture ordinaire s’applique, convertis conservés. Les règles complètes de
+  capture (D15, neutralisation d’une mine disputée, protections du neutre) valent
+  pour tous les mondes de ce profil, pour qu’aucun tour sans ordre ne retombe sous
+  les gardes de la base après la disparition des convertis d’un monde.
+- **Points** (§ VI.7 p. 35) : +15 par PC efficace et +1 par PC inutilisé ne
+  reviennent qu’au Marchand, que la base n’admet pas (`classe_hors_tranche`) ;
+  ces points restent hors tranche et aucun cas atteignable ne donne de résultat
+  faux. Aucune autre classe ne marque de point pour des PC ; les motifs du
+  Missionnaire (D45, D47) se lisent toujours sur l’état final.
+- **Parité dépôt / résolution** : `knowledge.validate` refuse une quantité qui
+  dépasse la cargaison connue moins les MP du poids 8, dans le pire cas du
+  sondage du poids 2 (D10), sous le code de la résolution
+  (`cargaison_pc_insuffisante`) ; une flotte absente ou d’un autre joueur
+  (`flotte_logistique_non_autorisee` au dépôt, `logistique_flotte_non_possedee`
+  à la résolution) ; deux ordres de PC d’une flotte (`ordres_mp_multiples_hors_tranche`).
+  Les PC libèrent la place que les transferts du poids 11 vérifient.
+- **Visibilité** (NBL-D49) : la Foi qui perd des convertis par déconversion voit
+  l’état final du monde, même sans converti restant ni flotte ; l’auteur ne voit
+  que le résultat de son ordre et le monde de son orbite ; les tiers n’apprennent
+  rien (rapports identiques avec ou sans PC). Le marqueur historique « PC=2 » et
+  l’indicateur « D » de flotte ne sont pas publiés.
+- **Aperçu et brouillon** : conditions `cargaison_disponible_au_poids_9`,
+  `orbite_avant_deplacement` et `deconversion_aleatoire` ; le brouillon affiche
+  l’ordre et explique ses refus, mais ne le propose pas encore : il se dépose
+  comme ordre structuré (dépôt, aperçu, pilote).
+
+Restent hors tranche : les points du Marchand et le Marchand lui-même dans cette
+base ; le chargement et le déchargement de populations (M4) ; l’indication
+publique des PC déchargés ; le Jihad, les martyrs et les pénalités (M6, M7) ; les
+limites de la base et de M3, inchangées hors de l’étape de capture (blocage
+variable, surpopulation d’une mine, etc.).
+
+La [recette](../tests/test_missionnaire_deconversion.py) couvre l’exemple chiffré
+de D57, la cargaison entière sans quantité, les PC sans converti (monde peuplé ou
+vide), toutes les classes sur tout monde, l’ordre sans cargaison restante,
+plusieurs flottes sur un monde (rangs indépendants des identifiants d’ordre),
+plusieurs Foi après une émigration de convertis, le monde entièrement converti
+pris par capture ordinaire, tenu par ses protections ou reconverti, les enveloppes
+d’un monde déconverti au tour suivant (D58, refus de M4 sur le même état), les
+refus avec parité (cargaison, poids 8, sondage, flotte, doublon), les transferts,
+l’aperçu, les libellés, l’absence de points, la visibilité de la Foi et des tiers,
+le rejeu et l’ordre de saisie, un point de reprise et un pilote durable sur deux
+tours (chargement de MP, puis PC). Sans ordre M5, 150 galaxies donnent les mêmes
+diagnostics de dépôt qu’en M4 et, pour les 126 lots que M4 résout, le même
+résultat (sans l’instantané « 9 ») ; 22 lots refusés par M4 à l’étape de capture
+se résolvent (D58), 2 sont refusés à l’identique. Un tirage de 500 galaxies
+(`emigration_state` de M4 avec cargaisons et flottes porteuses sur des mondes de
+Foi ; ordres de M4, PC, MP et sondages déposés par `GameTurns.submit`, avec un
+second dépôt sans les ordres refusés) joue trois tours, les deux derniers sans
+ordre : 495 tours 4 se résolvent, les 5 autres sont aussi refusés par M4 sans les
+PC (limites de la base), puis 495 tours 5 et 495 tours 6 ; 1 719 ordres de PC,
+1 573 déconversions, 7 361 PC inutilisés, 101 mondes entièrement déconvertis,
+13 mondes entièrement convertis qui ne le sont plus, 448 refus M5 au dépôt.
+Le tirage n’atteint pas plusieurs Foi au poids 9, couvertes par les cas unitaires.
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_deconversion.py -v
 ```
