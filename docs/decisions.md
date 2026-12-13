@@ -682,6 +682,193 @@ Recommandation retenue selon la consigne du propriétaire du projet du
 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m2--profil-missionnaire-convertis1).
 
+## NBL-D48 — La capture par conversion prime sur la capture ordinaire (acceptée le 12 décembre 2026)
+
+À l’étape « Capture » (R02 § VIII.1, p. 47), un monde entièrement converti
+après l’étape « Conversion » appartient au Missionnaire de cette Foi, avec ses
+protections, quelles que soient les flottes en guerre présentes. La capture
+ordinaire (§ VII.4) ne le prend ni ne le neutralise, qu’il vienne d’être
+converti ou qu’il le soit déjà. Les enveloppes vides de ce monde suivent la
+règle ordinaire, le monde étant compté au Missionnaire, dont les protections
+deviennent des vaisseaux en guerre : leur attribution et leur posture suivent
+NBL-D15 même dans un profil qui ne la reprend pas ailleurs (un seul camp en
+guerre prend l’enveloppe, qui passe en guerre ; plusieurs camps la laissent
+neutre). Un monde partiellement converti reste soumis à la capture ordinaire
+et garde ses convertis.
+
+E0, monde non protégé de l’Empereur E, compte 10 habitants. Miria y a
+40 VC en guerre (10 conversions) et l’Empereur P 3 VC en guerre. La capture
+ordinaire seule rendrait E0 neutre (deux camps en guerre) ; avec D48, E0 passe
+à Miria. M0, monde de Miria entièrement converti, accueille seul P en
+guerre : la capture ordinaire le donnerait à P ; avec D48, il reste à Miria.
+Si M0 n’avait que 5 convertis sur 10, ils vaudraient 1,25 : 6 ou 7 convertis
+après l’arrondi, M0 resterait partiellement converti et P le prendrait avec
+eux (avec 9 convertis, 2,25 suffisent à convertir tout M0, qui reste à Miria).
+Si E0 a 1 VP et 9 convertis de Miria, et qu’E vide sa flotte FE de 2 VC dans
+les VP d’E0, E0 passe à Miria avec 3 VP et l’enveloppe FE, désormais en
+guerre (`capture_flotte_vide`), au lieu d’un refus
+`enveloppe_tierce_sur_monde_protege_hors_tranche` ; il en va de même d’une
+enveloppe d’E restée du tour précédent.
+
+R02 § VII.4, pp. 44–45, dit qu’un monde entièrement converti est
+« automatiquement capturé » et qu’il « ne peut plus être capturé à moins de
+déconvertir une partie de la population ou de robotiser le monde » ; § VI.4.2,
+p. 30, le capture « avec ses protections » et § VII.3.4, p. 43, le fait même
+chez un allié. Aucun passage ne règle l’ordre entre les deux captures au sein
+de l’étape ; la lecture retenue est la seule qui respecte ces trois phrases.
+§ VII.4 capture le monde « ainsi que toutes les flottes vides » ; D15 fixe
+déjà le sort et la posture de ces enveloppes.
+Recommandation retenue selon la consigne du propriétaire du projet du
+12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
+
+## NBL-D49 — Ce que les convertis et la perte d’un monde font voir (acceptée le 12 décembre 2026)
+
+Dans le rapport d’un tour, un Missionnaire voit, comme s’il y avait une
+flotte, l’état final des mondes où se trouvent ses convertis en fin de tour et
+de ceux où il en a perdu ce tour (Foi perdante d’un conflit, mortalité de
+surpopulation) : description du monde, convertis publiés, flottes en orbite et
+captures. Cette vue ne crée aucune rencontre ni droit de messagerie. L’ancien
+propriétaire d’un monde pris par conversion le voit aussi à la fin du tour,
+même sans flotte sur place. Les autres règles de visibilité ne changent pas,
+y compris pour une perte par capture ordinaire.
+
+Maxtor possède M_15, où Miria a 12 convertis sans y avoir de flotte : Miria
+reçoit la description de M_15 et ses flottes en orbite. Jason perd ses
+40 convertis de N dans un conflit de Foi gagné par Miria : il reçoit l’état
+final de N. Si M_15 devient entièrement converti, Maxtor voit M_15 passé à
+Miria et la capture figure dans son rapport. Sans D49, Miria marquerait des
+points pour des convertis qu’elle ne voit pas (motif `convertis` de D47) et
+Maxtor perdrait un monde sans en être informé.
+
+R02 § VI.4.3, p. 31, dit que les convertis « se font un plaisir d’informer le
+missionnaire de tout ce qui s’y passe ». § IV.4, pp. 18–19, ne traite que des
+statistiques d’espionnage, qui restent hors tranche. § VIII, p. 46, décrit le
+compte rendu comme « la description de tous les mondes et flottes que vous
+possédez ou que vous avez croisé ce tour-ci ». L’étendue exacte de
+l’information est une convention du projet. Recommandation retenue selon la
+consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
+
+## NBL-D50 — Mine prise par conversion et blocage repris à la capture (acceptée le 12 décembre 2026)
+
+Dans `missionnaire-conversion/1`, bâti sur `mines-conventions/1`, une mine
+prise par conversion suit D09 comme une mine prise par les forces : le
+compteur du Missionnaire vaut 1, la capacité acquise et le stock restent au
+monde, sans croissance, extraction ni palier au tour de la prise. Une mine
+neutre entièrement convertie ouvre de même un compteur à 1. Un monde
+entièrement converti n’est jamais neutralisé par la capture ordinaire
+(D48), même s’il est minier et disputé. Le blocage industriel (IV.7) reste
+relevé au poids 1 et fixe le budget des UP du tour ; à l’étape « Capture »,
+un monde qui change de propriétaire, par conversion ou par capture
+ordinaire, reprend son relevé face au nouveau propriétaire et à l’orbite de
+cette étape, pour la seule activité de la mise au point. Une mine est
+reprise de même (NBL-D51, révisée le 13 décembre 2026). Le tour suivant relève
+de nouveau le blocage au poids 1.
+
+E0, monde d’E sans protection, a 10 habitants, 10 industries et 20 MP.
+Miria y a 40 VC en guerre : au poids 1, les 10 UP d’E sont bloquées. Les
+10 conversions font passer E0 à Miria, dont les VC défendent désormais le
+monde : 10 industries actives à la mise au point, au lieu d’un refus
+`blocage_industriel_variable_hors_tranche` dans la base. Si P y a aussi
+45 VC en guerre, E0 passe quand même à Miria (D48) et 45 − 40 = 5 industries
+sont bloquées : 5 actives. Si E0 est une mine de capacité 2 au compteur 6,
+Miria la prend au compteur 1 avec ses 20 MP, sans extraction ; au tour
+suivant, compteur 2 et 22 MP.
+
+R02 § VIII.1, pp. 46–47, place la production aux poids 6 et 7, la capture
+après le poids 15 et l’activité à la mise au point ; § IV.7, pp. 21–22, ne
+compte que les VC adverses en guerre ; § VI.4.2, p. 30, capture le monde
+converti « avec ses protections ». Le point de départ du compteur (D09) et
+la reprise du relevé sont des conventions du projet ; `blocage-industriel/1`
+et ses successeurs refusent toujours tout changement du relevé. Recommandation
+retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
+
+## NBL-D51 — Blocage d’une mine dans `missionnaire-conversion/1` (acceptée le 12 décembre 2026)
+
+Dans `missionnaire-conversion/1`, des VC en guerre d’un autre joueur sur une
+mine industrielle possédée bloquent sa production comme sur un monde
+ordinaire (IV.7, NBL-D07) : relevé au poids 1, budget des UP du tour réduit
+d’autant, au lieu du refus `blocage_industriel_minier_hors_tranche`. À la mise
+au point, la croissance et l’extraction suivent D08, D09 et D13 sans tenir
+compte du blocage, qui n’arrête que les industries ; les industries actives
+sont l’activité retenue par D13, moins les UP que le relevé bloque, comme pour
+`min(industries, population, MP)` sur un monde ordinaire. Cette activité est
+publiée au propriétaire, compte dans le motif « industries actives » de
+l’Empereur et, comme toute activité D13, limite le budget du tour suivant
+avec le relevé de ce tour. À l’étape de capture, une mine qui change de
+propriétaire reprend son relevé comme un monde ordinaire (D50). L’aperçu
+ignore les postures adverses, comme ailleurs. Les autres profils,
+`mines-conventions/1` compris, refusent toujours ce cas.
+
+E0, mine d’E de capacité 2, a 10 habitants dont 9 convertis de Miria,
+4 industries et 20 MP ; E y garde 2 VC en guerre. Au tour 4, les 9 convertis
+valent 2,25 : E0 passe à Miria au compteur 1. Au tour 5, sans ordre, les 2 VC
+d’E bloquent 2 des 4 UP de Miria : sa recherche de 2 UP passe, celle de 3 UP
+est refusée (`budget_de_production_insuffisant`). À la mise au point, E0 croît
+à 11 habitants et extrait 2 MP (22 MP) ; D13 laisse 4 industries, dont 2
+bloquées : 2 industries actives. Si E0, mine d’E avec 1 VP, 4 industries et
+20 MP, accueille 8 VC de Miria en guerre, 8 − 1 = 7 UP dépassent la défense :
+E compte 0 industrie active, comme sur un monde ordinaire ; la première
+lecture de D51, qui ignorait le blocage à la mise au point, lui en donnait 4,
+soit 4 points d’Empereur pour des industries qui ne produisent pas.
+
+R02 § IV.7, pp. 21–22, compte les VC adverses en guerre contre les industries
+d’un monde possédé sans distinguer les mines et dit qu’une industrie bloquée
+« ne peut pas produire » ; p. 18, les industries actives sont celles qui
+« peuvent effectivement produire » ; § VIII.1, pp. 46–47, place la production
+aux poids 6 et 7, l’extraction puis le calcul des industries actives à la mise
+au point. Le blocage retiré après l’activité D13 reprend le calcul du monde
+ordinaire. Conséquence de D13 : une mise en paix de l’assiégeant au poids 1
+suivant lève le relevé de ce tour, mais pas la limite de l’activité publiée
+au tour précédent, alors qu’un monde ordinaire retrouve tout son budget.
+Révision acceptée le 13 décembre 2026. Recommandation retenue selon la
+consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
+
+## NBL-D52 — Un monde de Foi suit les règles complètes de capture (acceptée le 13 décembre 2026)
+
+Dans `missionnaire-conversion/1`, à l’étape « Capture », un monde où des
+convertis sont présents après l’étape « Conversion », ou où un conflit de Foi
+a eu lieu ce tour, suit les règles complètes déjà retenues ailleurs, au lieu
+des refus de la base : ses enveloppes vides suivent NBL-D15 (un seul camp en
+guerre les prend, en guerre ; plusieurs camps les laissent neutres), et une
+mine disputée par plusieurs camps en guerre y est neutralisée comme dans
+`neutralisation-mines/1` (stock et capacité acquise conservés, compteur
+perdu, ni croissance ni extraction au tour). Les convertis restent au monde,
+qui peut ensuite passer à leur Foi (D48, D50). Un monde sans converti ni
+conflit garde les gardes de la base.
+
+E0, mine d’E de capacité 2 avec 20 MP, a 10 habitants dont 9 convertis de
+Miria ; E y a 12 VC en guerre, Jason 30 VC en guerre. Au tour 4, Miria
+(potentiel 12) l’emporte sur Jason (8) et prend la mine au compteur 1. Au
+tour 5, sans ordre, Jason l’emporte : ses 8 convertis rendent E0 partiellement
+converti, et E et Jason en guerre le disputent à Miria. La base refusait
+(`neutralisation_miniere_hors_tranche`) ; avec D52, E0 devient neutre avec
+10 habitants, 20 MP et sa capacité 2. Au tour 6, Jason, seul en lice, convertit
+tout E0 et le prend au compteur 1. De même, si E0 a 1 VP et l’enveloppe FE
+d’E en paix, avec 9 convertis de Miria et 20 VC de Jason en guerre, FE devient
+neutre au tour 4 quand Miria prend E0 (deux camps : ses VP et Jason) ; au
+tour 5, Jason gagne le conflit, E0 reste à Miria et FE reste neutre, au lieu
+du refus `enveloppe_plusieurs_camps_hors_tranche`.
+
+R02 § VI.4.2, pp. 30–31, fait de la conversion et du conflit de Foi des étapes
+automatiques ; § VII.4, p. 44, rend neutre un monde non protégé disputé
+« ainsi que toutes les flottes vides » ; § III.1.6, p. 8, et § III.1.5, p. 7,
+fondent la neutralisation des mines retenue par `neutralisation-mines/1`. Un
+tour sans ordre ne doit pas sortir de la tranche du seul fait de ces étapes.
+Appliquer D15 et la neutralisation à tout le profil aurait changé des cas
+sans Missionnaire, que la recette garde égaux à la base ; les limiter aux
+mondes pris par conversion au tour précédent demanderait une mémoire que
+l’instantané n’a pas, et laisserait un monde partiellement converti amorcé
+sous les refus. Le critère retenu se lit sur l’état du tour. Limite
+connue : si la surpopulation d’ouverture tue les derniers convertis d’un
+monde dont l’enveloppe a été neutralisée sous cette règle, ce monde reprend
+les gardes de la base (voir le Missionnaire, limites M3). Recommandation
+retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

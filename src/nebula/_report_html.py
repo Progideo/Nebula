@@ -8,7 +8,7 @@ from ._player_map import connections, render_map, world_status
 from .coloniser import Action, Order
 from .drafts import treasure_entry_anchor
 from .knowledge import (
-    ActiveIndustryMineDetails, ConvertedWorldDetails, DetailedFleet, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnPosturedFleet,
+    ActiveIndustryMineDetails, CONVERTED_DETAILS, DetailedFleet, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnPosturedFleet,
     ActiveMevaMineDetails, PlunderedWorldIntel, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
 )
 from .publication import PublishedReport, PublishedTreasureReport
@@ -237,7 +237,7 @@ def _world_details(
             ("Population", str(details.population)), ("Plafond de population", str(details.cap)),
             ("Industries", str(details.industries)),
         ]
-        if isinstance(details, ConvertedWorldDetails):
+        if isinstance(details, CONVERTED_DETAILS):
             # R02 § III.1.5 p. 8 : [P=86(167)/12C:"Miria"].
             facts.insert(-2, ("Convertis", f"{details.converts} · Foi de {details.faith}"))
         if (isinstance(details, (ActiveIndustryMineDetails, ActiveMevaMineDetails))

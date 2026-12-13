@@ -7,7 +7,7 @@ même liste. Ce module ne décide pas quelles mentions rapportent des points.
 
 from dataclasses import dataclass
 
-from .coloniser import PROBE_EVENTS, BlackHoleOutcome, Fleet, Resolution
+from .coloniser import PROBE_EVENTS, BlackHoleOutcome, Fleet, Resolution, missionary_conversion_supported
 
 
 @dataclass(frozen=True)
@@ -49,6 +49,14 @@ def report_scope(result: Resolution, player: str) -> ReportScope:
     visible.update(w.id for w in result.final.worlds if w.owner == player)
     visible.update(e.target for e in result.events if e.kind == "emigration" and e.player == player)
     visible.update(e.target for e in result.events if e.kind == "saut_trajet" and e.player == player)
+    if missionary_conversion_supported(result.profile):
+        # NBL-D49 : l'ancien propriétaire apprend la perte d'un monde par conversion,
+        # et le Missionnaire est informé par ses convertis (R02 § VI.4.3 p. 31) des
+        # mondes où ils se trouvent en fin de tour ou qu'ils ont quittés ce tour.
+        visible.update(e.subject for e in result.events if e.kind == "capture_conversion" and e.target == player)
+        visible.update(c.world for c in result.converts if c.faith == player)
+        visible.update(e.subject for e in result.events
+                       if e.kind in ("convertis_perdus", "mortalite_convertis") and e.player == player)
     outcomes = tuple(o for o in result.outcomes if o.player == player)
     passages = tuple(o.passage for o in outcomes if isinstance(o, BlackHoleOutcome))
     probed_or_crossed = {e.target for e in result.events if e.kind in PROBE_EVENTS and e.player == player}

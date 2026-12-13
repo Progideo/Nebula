@@ -52,7 +52,7 @@ def provision_pilot(
                                              meva=explorer_meva_supported(profile),
                                              mines=explorer_meva_mines_supported(profile))
                      if explorer_discovery_supported(profile) else None),
-        # Lot M2 : aucun converti au départ ; la conversion arrive avec M3.
+        # Lots M2 et M3 : aucun converti au départ ; M3 les fait apparaître par conversion.
         converts=() if missionary_converts_supported(profile) else None,
     )
     _check_snapshot(initial)

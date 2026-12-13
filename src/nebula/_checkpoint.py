@@ -23,7 +23,9 @@ from .knowledge import (
 )
 from .knowledge import (
     ActiveIndustryMineDetails, BlackHoleIntel, IndustryMineDetails, IndustryWorldDetails, KnownMilitaryTechnology,
-    ActiveMevaMineDetails, ConvertedWorldDetails, MevaWorldDetails, MiningWorldDetails, OwnTreasure,
+    ActiveMevaMineDetails, ConvertedActiveIndustryMineDetails, ConvertedIndustryMineDetails,
+    ConvertedIndustryWorldDetails, ConvertedMiningWorldDetails,
+    ConvertedWorldDetails, MevaWorldDetails, MiningWorldDetails, OwnTreasure,
     treasure_order_available,
     NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
@@ -124,6 +126,7 @@ _RECORDS = frozenset((
     WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
     WorldDetails, MiningWorldDetails, IndustryWorldDetails, MevaWorldDetails,
     IndustryMineDetails, ActiveIndustryMineDetails, ActiveMevaMineDetails, ConvertedWorldDetails, Converts,
+    ConvertedMiningWorldDetails, ConvertedIndustryWorldDetails, ConvertedIndustryMineDetails, ConvertedActiveIndustryMineDetails,
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnScore,
 ))
 _ENUMS = frozenset((Action, Mode, Role, TreasureLocation, SpecialTreasure))

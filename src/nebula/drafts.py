@@ -253,6 +253,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
         if action_supported(profile, Action.PLUNDER_WORLD):
             options.append(OrderChoice(Action.PLUNDER_WORLD, world))
         if (action_supported(profile, Action.FIRE_PROTECTIONS) and details is not None
+                and own_role != "missionnaire"
                 and details.owner not in (None, view.player) and not details.mining_capacity
                 and (details.vi or details.vp)):
             options.extend(OrderChoice(Action.FIRE_PROTECTIONS, f.id) for f in own_fleets if f.vc + f.vt)

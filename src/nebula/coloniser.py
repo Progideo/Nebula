@@ -279,6 +279,7 @@ EXPLORER_MEVA_PROFILE = Profile(slice="explorateur-meva/1")
 EXPLORER_MEVA_MINES_PROFILE = Profile(slice="explorateur-meva-mines/1")
 MISSIONARY_POSSESSION_PROFILE = Profile(slice="missionnaire-possession/1")
 MISSIONARY_CONVERTS_PROFILE = Profile(slice="missionnaire-convertis/1")
+MISSIONARY_CONVERSION_PROFILE = Profile(slice="missionnaire-conversion/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -457,9 +458,12 @@ def local_mining_workforce_supported(profile: Profile) -> bool:
     """NBL-D13 : main-d'œuvre locale de la mine et activité enregistrée.
 
     T09z-e reprend D13 sans passer par `mining_workforce_supported`, dont la
-    chaîne activerait aussi le nommage, les protections mixtes, etc.
+    chaîne activerait aussi le nommage, les protections mixtes, etc. Le lot M3
+    (`missionnaire-conversion/1`) le reprend de même.
     """
-    return mining_workforce_supported(profile) or explorer_meva_mines_supported(profile)
+    return (mining_workforce_supported(profile) or explorer_meva_mines_supported(profile)
+            # Lot M3 : une mine prise par conversion ne doit pas sortir de la tranche au tour suivant.
+            or missionary_conversion_supported(profile))
 
 
 def world_naming_supported(profile: Profile) -> bool:
@@ -483,7 +487,9 @@ def fleet_destruction_supported(profile: Profile) -> bool:
 
 
 def mining_conventions_supported(profile: Profile) -> bool:
-    return profile in (MINING_CONVENTIONS_PROFILE, MINING_PILOT_PROFILE) or fleet_destruction_supported(profile)
+    # Lot M3 : `missionnaire-conversion/1` se greffe sur `mines-conventions/1`.
+    return (profile in (MINING_CONVENTIONS_PROFILE, MINING_PILOT_PROFILE) or fleet_destruction_supported(profile)
+            or missionary_conversion_supported(profile))
 
 
 def concentrated_fire_supported(profile: Profile) -> bool:
@@ -569,7 +575,22 @@ def missionary_converts_supported(profile: Profile) -> bool:
     automatique (M3), ni d'ordres E x C / E x N (M4). Ce profil ne rejoint
     aucun autre maillon que celui de M1.
     """
-    return profile == MISSIONARY_CONVERTS_PROFILE
+    return profile == MISSIONARY_CONVERTS_PROFILE or missionary_conversion_supported(profile)
+
+
+def missionary_conversion_supported(profile: Profile) -> bool:
+    """Lot M3 : conversion automatique et conflit de Foi (R02 § VI.4.2, § VIII.1).
+
+    Le profil reprend M1 et M2 sur la base de `mines-conventions/1`, la plus
+    petite qui admet des flottes en guerre (§ VII.3.4 p. 43) avec le blocage
+    IV.7 et la capture d'une mine selon D09. Capture par conversion et capture
+    ordinaire selon NBL-D48 (enveloppes selon D15), mondes de Foi selon NBL-D52
+    (D15 et neutralisation d'une mine disputée), mines et relevé du blocage
+    selon NBL-D50, blocage d'une mine selon NBL-D51, main-d'œuvre minière D13,
+    visibilité selon NBL-D49.
+    Jihad, martyrs, pénalités de combat, déconversion et E x C restent hors tranche.
+    """
+    return profile == MISSIONARY_CONVERSION_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -1514,6 +1535,10 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             if (fleet is None or fleet.owner != o.player or world.kind != "ordinaire"
                     or world.mining_capacity or world.owner in (None, o.player)):
                 raise InvalidTurn("tir_protections_ou_orbite_invalide")
+            if players[o.player].role == "missionnaire":
+                # Lot M3 : détruire des protections coûte aussi des points au
+                # Missionnaire (R02 § VI.4 p. 29), décompte non raccordé.
+                raise UnsupportedScenario("tir_du_missionnaire_hors_tranche")
         elif o.action in COMBAT_ACTIONS:
             if not _label(o.target) or o.amount is not None:
                 raise InvalidTurn("ordre_mal_forme")
@@ -1730,17 +1755,22 @@ def _apply_industries(orders, worlds, players, workers, outcome, events, *, conv
         events.append(Event(phase, o.action.value, world.id, o.player, amount=o.amount))
 
 
-def _opening_population(state, worlds, draw, events):
+def _opening_population(state, worlds, draw, events, converts=None):
     for ident, world in worlds.items():
         if world.population <= world.cap:
             continue
+        faith, converted = (converts or {}).get(ident, (None, 0))
 
-        def mortality(_kind, index, bound):
-            # Cette tranche n'a que des non-convertis : aucun tirage de catégorie.
-            key = (state.game, state.turn, "initialisation", "surpopulation", ident, index)
+        def mortality(kind, index, bound):
+            # Sans convertis, aucun tirage de catégorie : clés historiques inchangées.
+            # Lot M3 : R02 § IV.6 p. 21, la catégorie de chaque excédentaire est
+            # tirée au prorata N / C avant sa chance sur deux de mourir.
+            label = "surpopulation" if kind == "survie" else "surpopulation_categorie"
+            key = (state.game, state.turn, "initialisation", label, ident, index)
             return draw(key, bound)
 
-        lost = opening_losses(world.population, 0, world.cap, mortality).nonconverted
+        loss = opening_losses(world.population - converted, converted, world.cap, mortality)
+        lost = loss.nonconverted + loss.converted
         if not lost:
             continue
         survivors = world.population - lost
@@ -1748,6 +1778,63 @@ def _opening_population(state, worlds, draw, events):
         owner = world.owner if survivors else None
         worlds[ident] = replace(world, population=survivors, owner=owner)
         events.append(Event("initialisation", "mortalite_surpopulation", ident, world.owner, amount=lost))
+        if loss.converted:
+            if converted - loss.converted:
+                converts[ident] = (faith, converted - loss.converted)
+            else:
+                del converts[ident]
+            events.append(Event("initialisation", "mortalite_convertis", ident, faith, amount=loss.converted))
+
+
+def _apply_conversion(state, worlds, fleets, players, converts, events, draw) -> None:
+    """Étape « Conversion » de R02 § VIII.1 p. 47, après les combats et avant la capture.
+
+    R02 § VI.4.2 pp. 30–31 et § VII.3.4 p. 43 : chaque converti et chaque VC
+    d'une flotte en guerre d'un Missionnaire convertit 0,25 population, même
+    chez un allié ; les flottes en paix, les VT et les VI ne convertissent pas.
+    Plusieurs Foi : conflit A3 sur les potentiels, sans tenir compte de la
+    population ; seule la Foi gagnante garde des convertis.
+    """
+    from .conversion import resolve_faith, round_converts  # Le module importe ce moteur.
+
+    units = defaultdict(Counter)
+    for ident, (faith, count) in converts.items():
+        units[ident][faith] += count
+    for fleet in fleets.values():
+        owner = players.get(fleet.owner) if fleet.owner is not None else None
+        if owner is not None and owner.role == "missionnaire" and not fleet.peaceful and fleet.vc:
+            units[fleet.world][owner.id] += fleet.vc
+    for ident in sorted(units):
+        world = worlds[ident]
+        if world.kind != "ordinaire" or not world.population:
+            continue
+        before_faith, before = converts.get(ident, (None, 0))
+        potentials = {}
+        for faith in sorted(units[ident]):
+            existing = before if faith == before_faith else 0
+            whole = units[ident][faith] // 4
+            if len(units[ident]) == 1 and existing + whole >= world.population:
+                # Foi seule et monde déjà entièrement convertible : aucun tirage utile.
+                gained = whole
+            else:
+                key = (state.game, state.turn, "conversion", "arrondi_conversion", f"{ident}:{faith}", 0)
+                gained, _ = round_converts(units[ident][faith], key, draw)
+            potentials[faith] = existing + gained
+        contenders = {faith: potential for faith, potential in potentials.items() if potential}
+        if not contenders:
+            continue
+        key = (state.game, state.turn, "conversion", "conflit_de_foi", ident, 0)
+        outcome = resolve_faith(contenders, world.population, key, draw)
+        winner, count = outcome.winner, outcome.converts
+        if len(contenders) > 1:
+            events.append(Event("conversion", "conflit_de_foi", ident, winner, amount=count))
+            if before_faith is not None and before_faith != winner:
+                # Les convertis de la Foi perdante redeviennent des non-convertis.
+                events.append(Event("conversion", "convertis_perdus", ident, before_faith, winner, before))
+        previous = before if winner == before_faith else 0
+        if count > previous:
+            events.append(Event("conversion", "conversion", ident, winner, amount=count - previous))
+        converts[ident] = (winner, count)
 
 
 def _start_mine_possession(world):
@@ -1769,17 +1856,23 @@ def _remove_mine_possession(world):
 
 def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_envelopes=False,
                    neutralize_mines=False, neutral_protected_envelopes=False, armed_neutrals=False,
-                   on_world_capture=None, on_empty_fleet_attribution=None):
+                   on_world_capture=None, on_empty_fleet_attribution=None, converted_worlds=frozenset(),
+                   faith_worlds=frozenset()):
     try:
         planned = plan_ordinary_capture(worlds, fleets, capture_mines=capture_mines,
                                         complete_envelopes=complete_envelopes, neutralize_mines=neutralize_mines,
                                         neutral_protected_envelopes=neutral_protected_envelopes,
-                                        armed_neutrals=armed_neutrals)
+                                        armed_neutrals=armed_neutrals, converted_worlds=converted_worlds,
+                                        faith_worlds=faith_worlds)
     except CaptureOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     captured = set()
     for world, decision in planned:
-        if decision.world_owner != world.owner:
+        if world.id in converted_worlds:
+            # NBL-D48 : un monde entièrement converti appartient déjà à sa Foi ;
+            # la capture ordinaire ne le prend ni ne le neutralise.
+            pass
+        elif decision.world_owner != world.owner:
             captured.add(world.id)
             changed = replace(world, owner=decision.world_owner)
             if capture_mines and world.mining_capacity:
@@ -2036,6 +2129,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     construction_workers = Counter()
     suppressed_ambushes = {}
     blockades = None
+    # NBL-D51 : relevé du blocage d'une mine industrielle (lot M3 seulement).
+    mine_blockades = missionary_conversion_supported(state.profile)
     # T09z-e : D08 et D09 sans la chaîne de profils de `mining_conventions_supported`.
     mine_conventions = mining_conventions_supported(state.profile) or explorer_meva_mines_supported(state.profile)
     # T09z-e : D13 sans la chaîne de `mining_workforce_supported`.
@@ -2199,8 +2294,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             except CaptureOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
 
+    conversion_enabled = missionary_conversion_supported(state.profile)
     if population_supported(state.profile):
-        _opening_population(state, worlds, draw, events)
+        _opening_population(state, worlds, draw, events, converts if conversion_enabled else None)
         frame("initialisation")
     if capture_supported(state.profile):
         if plunder_declarations_supported(state.profile):
@@ -2228,7 +2324,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             events.append(Event("1", order.action.value, fleet.id, order.player))
         if blockade_supported(state.profile):
             try:
-                blockades = BlockadeWindow(worlds, fleets)
+                # NBL-D51 : le profil M3 relève aussi le blocage d'une mine industrielle.
+                blockades = BlockadeWindow(worlds, fleets, mines=mine_blockades)
             except BlockadeOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
             for ident, capacity in blockades.budgets.items():
@@ -2580,6 +2677,35 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
     frame("14")
+    converted_worlds = faith_worlds = frozenset()
+    owners_before_capture = {ident: w.owner for ident, w in worlds.items()}
+    fleets_before_capture = dict(fleets)
+    if conversion_enabled:
+        _apply_conversion(state, worlds, fleets, players, converts, events, draw)
+        # NBL-D52 : la conversion seule ne doit jamais faire sortir de la tranche.
+        # Un monde où des convertis sont présents après la conversion, ou où un
+        # conflit de Foi a eu lieu, suit D15 pour ses enveloppes et la
+        # neutralisation d'une mine disputée de `neutralisation-mines/1`.
+        faith_worlds = frozenset(converts) | {e.subject for e in events if e.kind == "conflit_de_foi"}
+        # R02 § VI.4.2 et § VII.4 p. 44, NBL-D48 : à l'étape de capture, un monde
+        # entièrement converti passe à sa Foi avec ses protections, quelles que
+        # soient les flottes en guerre présentes, et ne peut être capturé autrement.
+        converted_worlds = frozenset(ident for ident, (_, count) in converts.items()
+                                     if count == worlds[ident].population)
+        for ident in sorted(converted_worlds):
+            w = worlds[ident]
+            faith = converts[ident][0]
+            if w.owner == faith:
+                continue
+            changed = replace(w, owner=faith)
+            if w.mining_capacity:
+                # NBL-D50 : comme la capture ordinaire d'une mine dans `mines-conventions/1`
+                # (D09) : compteur du Missionnaire à 1, capacité acquise et stock conservés,
+                # ni croissance, ni extraction, ni palier au tour de la prise.
+                changed = _start_mine_possession(changed)
+            worlds[ident] = changed
+            captured.add(ident)
+            events.append(Event("capture", "capture_conversion", ident, faith, w.owner))
     if capture_supported(state.profile):
         # Étape automatique après la conversion du poids 15, avant le poids 16.
         captured.update(_apply_capture(
@@ -2590,10 +2716,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             armed_neutrals=armed_neutrals_supported(state.profile),
             on_world_capture=accept_treasure_world_capture if treasure_world_capture else None,
             on_empty_fleet_attribution=accept_treasure_envelope_attribution if attributable_carriers else None,
+            converted_worlds=converted_worlds, faith_worlds=faith_worlds,
         ))
     elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)
-    if converts:
+    if converts and not conversion_enabled:
         # R02 § VI.4.2 p. 30 et § VIII.1 p. 47 : à l'étape de capture, un monde
         # entièrement converti passe au Missionnaire de cette Foi, avec ses
         # protections. Il compte comme capturé (pas de croissance, § III.1.5).
@@ -2605,6 +2732,17 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 worlds[ident] = replace(w, owner=faith)
                 captured.add(ident)
                 events.append(Event("capture", "capture_conversion", ident, faith, w.owner))
+    if blockades is not None and conversion_enabled:
+        # NBL-D50 : la production du tour est engagée ; un monde qui change de
+        # propriétaire à l'étape de capture (conversion, capture ordinaire ou
+        # neutralisation) reprend son relevé de blocage face au nouveau propriétaire,
+        # mine comprise (NBL-D51). Tout monde dont une flotte change à cette étape
+        # (enveloppe vide attribuée ou rendue neutre, D15 sur un monde de D48 ou de
+        # D52, ou enveloppe sans camp en guerre) est repris aussi : l'orbite relevée
+        # change, pas le budget déjà engagé.
+        changed = {ident for ident, owner in owners_before_capture.items() if worlds[ident].owner != owner}
+        changed |= {f.world for ident, f in fleets.items() if fleets_before_capture.get(ident) != f}
+        blockades.retake(worlds, fleets, sorted(changed))
     frame("capture")
     guard_blockade()
     plundered, plunder_points = frozenset(), Counter()
@@ -2751,6 +2889,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 # D13 : le poids 5 a déjà retiré les départs et crédité les arrivées.
                 # Les autres tâches et l'extraction laissent la main-d'œuvre active du tour suivant.
                 active = min(w.industries, mp, max(0, population - workers - mine.extracted))
+                if blockades is not None and mine_blockades:
+                    # NBL-D51 : une industrie bloquée ne peut pas produire (IV.7) ;
+                    # le blocage relevé se retire de l'activité D13, comme ailleurs.
+                    active = blockades.restrict(w, active)
             else:
                 if min(mine.capacity, max(0, workforce - workers - migrants)) != mine.extracted:
                     raise UnsupportedScenario("emigration_et_mine_hors_tranche")
@@ -2829,6 +2971,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             motives += (("pillages", plunder_points[p.id]),)
         motives += treasure_points.get(p.id, ()) + collection_points.get(p.id, ())
         scores.append(Score(p.id, p.score + sum(points for _, points in motives), motives))
+    if conversion_enabled:
+        # Invariants de M2 sur l'état final : une Foi par monde, convertis au plus
+        # égaux à la population, monde entièrement converti possédé par sa Foi.
+        check_converts(tuple(Converts(ident, faith, count) for ident, (faith, count) in sorted(converts.items())),
+                       players, worlds)
     result = Resolution(state.game, state.turn, state.revision, state.profile,
                         tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
                         tuple(draws), tuple(scores), plunder_grants, mp_loading_grants, treasures,
