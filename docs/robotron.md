@@ -565,7 +565,7 @@ et après le lot.
 - le refus au dépôt d’une émigration vers un monde vu robotisé lors d’un tour
   précédent repose sur l’invariance des mondes robotisés dans ce profil (aucun
   ordre n’en ajoute ni n’en retire) ; R4 la conserve (NBL-D80) ; R5, qui fait
-  varier l’ensemble, ne refuse plus que sur une observation du tour (NBL-D87) ;
+  varier l’ensemble, garde ce refus par prudence (NBL-D87) ;
 - les références au pillage (§ VI.2.1) citent p. 27 ici, p. 28 ailleurs : le
   paragraphe commence p. 27 et se poursuit p. 28 ; à harmoniser.
 
@@ -667,8 +667,8 @@ avant et après le lot.
   monde humain passe par l’attaque de robots (R5) ;
 - les levées par information cachée de R3 demeurent (émigration vers un monde
   robotisé non observé, blocage variable) ;
-- le refus d’une émigration vers un monde anciennement vu robotisé est revu par
-  R5 (observation du tour seulement, NBL-D87) ; R4 le garde, sans attaque ;
+- le refus d’une émigration vers un monde anciennement vu robotisé est gardé
+  par R5, par prudence (NBL-D87) ;
 - le générateur de la revue de R3 étendu n’est pas versé au dépôt ; la recette
   et la mi-partie le sont.
 
@@ -700,7 +700,8 @@ robots, la bombe et les tirs sur les populations restent aux lots R6 à R9.
   guerre (`capture_robots`, dans les captures du rapport) ; contre un monde
   robotisé d’autrui, duel de T07 (égalité : monde vidé et neutre) ; sur son
   monde robotisé, renfort ; sur un monde neutre vide, prise avec tous les
-  robots ; sur son propre monde humain, robotisation ; mines hors tranche
+  robots ; sur son propre monde humain, robotisation s’il reste des robots (sinon
+  les humains survivants restent humains) ; mines hors tranche
   (`attaque_robots_mine_hors_tranche`).
 - **Points**
   ([NBL-D84](decisions.md#nbl-d84--deux-points-par-population-humaine-tuée-acceptée-le-13-décembre-2026)) :
@@ -723,8 +724,8 @@ robots, la bombe et les tirs sur les populations restent aux lots R6 à R9.
   ([NBL-D87](decisions.md#nbl-d87--ensemble-robotisé-variable-limites-de-r3-et-r4-revues-visibilité-acceptée-le-13-décembre-2026)) :
   l’ensemble varie par les seules attaques (le point de reprise le vérifie) ;
   un monde robotisé n’est jamais neutre ; l’émigration vers un monde robotisé
-  n’est refusée au dépôt que sur une observation du tour, sinon l’aperçu publie
-  `robots_a_verifier_au_poids_5` ; capture, robots et population se voient au
+  est refusée au dépôt, même sur une observation ancienne (prudence) ; capture,
+  robots et population se voient au
   tour suivant comme une capture ordinaire (NBL-D75), les points restent privés.
 - **Garde du dépôt**
   ([NBL-D88](decisions.md#nbl-d88--garde-du-dépôt-étendue-à-lattaque-de-robots-acceptée-le-13-décembre-2026)) :
@@ -775,8 +776,12 @@ après le lot.
 - mines, flottes chargées ou vidées et attaques concurrentes de deux joueurs
   sont hors tranche ; l’émigration de robots (R6), leur chargement (R8), les
   tirs sur les populations (R9) et la bombe (R7) restent à faire ;
-- les levées par information cachée de R3 et R4 demeurent ; l’émigration vers
-  un monde vu robotisé lors d’un tour précédent en fait désormais partie ;
+- les levées par information cachée de R3 et R4 demeurent ;
+- le contrôle du point de reprise vérifie que l’ensemble robotisé ne change que
+  sur les mondes attaqués, sans recalculer le sens du changement ;
+- l’ancien propriétaire d’un monde pris par les robots ne l’apprend qu’à sa
+  prochaine observation, comme pour une capture ordinaire (NBL-D49 ne vaut que
+  pour la conversion) ;
 - le générateur de la revue de R4 étendu n’est pas versé au dépôt ; la recette
   et la mi-partie le sont.
 

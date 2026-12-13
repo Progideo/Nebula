@@ -2513,8 +2513,13 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
                 events.append(Event("14", "robots_detruits", ident, player, w.owner, lost))
             if robots > lost:
                 owner, population = player, robots - lost
+            elif w.population > killed:
+                # « Si ce sont les populations qui restent, il ne se passe rien » (§ VI.5.1 p. 32) : les
+                # humains survivants restent humains, même sur un monde du Robotron (NBL-D83).
+                worlds[ident] = replace(w, population=w.population - killed)
+                continue
             else:
-                owner, population = (w.owner, w.population - killed) if w.population > killed else (None, 0)
+                owner, population = None, 0
         if population and owner == player:
             robotized.add(ident)
             if w.owner != player:

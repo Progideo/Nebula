@@ -2242,7 +2242,9 @@ déplacements :
 - **Monde robotisé du Robotron** : les robots s'ajoutent (`renfort_robots`), sans conflit.
 - **Monde neutre sans population** : les robots s'y posent tous et le prennent avec ses protections.
 - **Monde humain du Robotron** : échange de NBL-D82 ; s'il reste des robots, le monde devient
-  robotisé et reste au Robotron.
+  robotisé et reste au Robotron ; sinon, « il ne se passe rien » (§ VI.5.1 p. 32) : les humains
+  survivants restent humains et croissent comme tels (30 humains contre 4 robots : 14 humains, puis
+  16 après la croissance ; 32 points).
 - **Monde vidé** (P = 4R ou égalité de robots) : neutre, sans population ni robot, protections
   conservées (`monde_vide_apres_attaque`).
 - **Mine** : hors tranche (`attaque_robots_mine_hors_tranche`, au dépôt et à la résolution) : compteurs
@@ -2351,10 +2353,11 @@ robotisé n'est jamais neutre : l'égalité de robots le vide (NBL-D83), si bien
 
 Limites de R3 et R4 revues :
 
-- le refus au dépôt d'une émigration vers un monde robotisé ne vaut que pour un monde observé
-  robotisé au tour courant ; un monde vu robotisé plus tôt a pu être vidé, et l'aperçu publie la
-  condition `robots_a_verifier_au_poids_5` (levée à la résolution si le monde l'est encore :
-  information cachée) ; dans R3 et R4, le refus des observations anciennes est inchangé ;
+- le refus au dépôt d'une émigration vers un monde vu robotisé, même lors d'un tour précédent, est
+  maintenu : un tel monde a pu être vidé depuis, mais l'accepter arrêterait le tour entier dans le cas
+  le plus probable, où il est encore robotisé (revue de R5). Lecture alternative écartée : accepter
+  sous condition et lever à la résolution si le monde est encore robotisé (information cachée) ; le
+  refus est prudent et ne révèle rien que le joueur n'ait déjà vu ;
 - un monde observé humain au tour courant peut être robotisé au poids 14 du même tour, après
   l'émigration du poids 5 : sans effet sur le dépôt ;
 - les robots arrivés au poids 14 ne travaillent pas sur une mine (les mines sont hors tranche) et ne

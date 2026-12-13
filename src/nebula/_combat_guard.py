@@ -639,7 +639,7 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
     #    robotisé et pris, humains survivants, monde vidé et neutre) se résolvent, sauf si le relevé IV.7
     #    du monde change ou si une enveloppe vide s'y trouve. VC du poids 14 au plus bas : publiés, plus
     #    constructions, robots transformés et VC reçus d'une flotte propre, moins sondages et retraits.
-    floor_vc, floor_vt = Counter(), Counter()
+    floor_vc = Counter()
     for o in orders:
         amount = o.amount or 0
         if o.action is Action.BUILD_VC and o.target in own:

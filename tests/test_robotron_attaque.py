@@ -300,6 +300,19 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(world(finish(Order("b", "J", Action.BUILD_ROBOTS, "J0", None, 2), state=nxt),
                                "J0").population, 6)
 
+    def test_own_human_world_that_holds_stays_human(self):
+        # Revue de R5 : « Si ce sont les populations qui restent, il ne se passe rien » (§ VI.5.1 p. 32).
+        # 4 robots contre 30 humains de J0 : 16 humains tués, 4 robots détruits ; 14 humains restent, et
+        # croissent comme des humains à la mise au point (+2).
+        state = setup(war("FJ", "J", "J0", 6), J0={"industries": 3, "population": 30, "cap": 30})
+        result = finish(attack("a", "J", "FJ", 4), state=state)
+        j0 = world(result, "J0")
+        self.assertEqual((j0.owner, j0.population), ("J", 16))
+        self.assertEqual([e.amount for e in result.events if e.kind == "croissance" and e.subject == "J0"], [2])
+        self.assertNotIn("J0", result.robots)
+        self.assertEqual(points(result, "J")[MOTIVE], 32)
+        self.assertEqual(points(result, "J").get("mondes_robotises", 0), 0)
+
     def test_reinforcing_an_own_robotized_world(self):
         # § VI.5.1 p. 32 : « augmenter le nombre de robots qu'il possède sur un monde ».
         state = setup(war("FM", "M", "M0", 5))
@@ -471,8 +484,10 @@ class VisibilityTests(unittest.TestCase):
         stale = replace(published.knowledge, worlds=tuple(
             replace(w, seen_turn=w.seen_turn - 1) if w.id == "P0" else w for w in published.knowledge.worlds))
         old = validate(stale, PROFILE, (emigrate,))
+        # Revue de R5 : le refus reste prudent sur une observation ancienne (sinon le tour entier s'arrête
+        # dans le cas le plus probable, où le monde est encore robotisé).
         self.assertEqual({(d.severity, d.code) for d in old.diagnostics if "robot" in d.code},
-                         {("condition", "robots_a_verifier_au_poids_5")})
+                         {("erreur", "emigration_vers_monde_robotise_hors_tranche")})
         self.assertIn("emigration_vers_monde_robotise_hors_tranche",
                       {d.code for d in validate(stale, BASE, (emigrate,)).diagnostics})
 
@@ -500,7 +515,7 @@ class DraftTests(unittest.TestCase):
         for condition in effects["a"]:
             self.assertIn(condition, _CONDITIONS)
         for code in ("vc_d_attaque_insuffisants", "attaque_robots_mine_hors_tranche",
-                     "attaque_robots_reservee_au_robotron", "robots_a_verifier_au_poids_5"):
+                     "attaque_robots_reservee_au_robotron"):
             self.assertIn(code, _DIAGNOSTICS)
         values = {"action": ATTACK.value, "sujet": "FM", "quantite": "4"}
         self.assertEqual(_order(view, PROFILE, values, (), (), None, False, "robotron"),

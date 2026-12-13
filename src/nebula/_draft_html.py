@@ -169,8 +169,6 @@ _DIAGNOSTICS = {
     "robots_insuffisants": "Pas assez de robots sur ce monde pour ces transformations.",
     "monde_vide_apres_transformation_hors_tranche": "Ces transformations videraient le monde : gardez au moins "
                                                     "un robot.",
-    "robots_a_verifier_au_poids_5": "Ce monde était robotisé lors d’une observation plus ancienne : s’il l’est "
-                                    "encore, l’émigration sera refusée.",
     "attaque_robots_ordre_invalide": "Indiquez un nombre de robots, sans cible : ils sont lancés sur le monde d’orbite.",
     "attaque_robots_flotte_ou_orbite_non_autorisee": "Flotte ou monde d’orbite indisponible d’après le rapport.",
     "attaque_robots_mine_hors_tranche": "Une attaque de robots sur une mine n’est pas encore disponible.",

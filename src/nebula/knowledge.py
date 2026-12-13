@@ -798,18 +798,15 @@ def validate(
                     # NBL-D76 : ni « E x N » depuis un monde robotisé (« E x R » attend le lot R6), ni
                     # humains vers un monde robotisé (conflit des lots R5 et R6). Aucun ordre de R3 ni de R4
                     # ne retire de robots : des robots observés, même lors d'un tour précédent, y sont encore.
-                    # Lot R5 (NBL-D87) : l'attaque de robots fait varier l'ensemble ; seule l'observation de ce
-                    # tour fait foi (un monde vu robotisé plus tôt a pu se vider), le reste est à vérifier.
+                    # Lot R5 (NBL-D87) : l'attaque de robots fait varier l'ensemble ; un monde vu robotisé plus tôt
+                    # a pu se vider, mais le refus reste prudent : l'accepter arrêterait le tour entier dans le cas
+                    # le plus probable, où le monde est encore robotisé.
                     if robotized(owned_details(w)):
                         diagnostics.append(Diagnostic("erreur", "emigration_de_robots_hors_tranche", (o.id,)))
                     target = worlds.get(o.target)
                     if target is not None and robotized(target.details):
-                        fresh_only = action_supported(profile, Action.ROBOT_ATTACK)
-                        if not fresh_only or fresh_details(target) is not None:
-                            diagnostics.append(Diagnostic("erreur", "emigration_vers_monde_robotise_hors_tranche",
-                                                          (o.id,)))
-                        else:
-                            diagnostics.append(Diagnostic("condition", "robots_a_verifier_au_poids_5", (o.id,)))
+                        diagnostics.append(Diagnostic("erreur", "emigration_vers_monde_robotise_hors_tranche",
+                                                      (o.id,)))
                 if pop_extension:
                     arrivals[o.target].append(o)
                     planned_departures[o.subject] += o.amount
