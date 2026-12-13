@@ -9,13 +9,14 @@ from typing import Optional, Protocol, Union
 from ._draft_route import graph_of, initial_steps
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS, POSTURES, ROBOT_ACTIONS,
+    POPULATION_CARGO_ACTIONS,
     DIRECTIONAL_DECLARATIONS, VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported,
     armed_neutrals_supported, explorer_meva_mines_supported, missionary_penalties_supported,
     mp_loading_rights_supported,
 )
 from .knowledge import (
     BlackHoleIntel, DetailedFleet, Knowledge, MevaWorldDetails, OwnTreasure, TotalFleet, merchant_is_published,
-    carries_bomb, robotized,
+    carried_population, carries_bomb, robotized,
 )
 from .published_names import PublishedNames
 
@@ -55,7 +56,9 @@ REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.
                      | frozenset(DRAFT_RESEARCH) | frozenset(VESSEL_TRANSFERS))
 DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS | frozenset(POSTURES)
                  | FLEET_SCOUTING | TREASURE_ORDERS | {Action.ROUTE, Action.NAME_WORLD, Action.PLUNDER_WORLD}
-                 | {Action.DROP_BOMB, Action.BUILD_BOMB})
+                 | {Action.DROP_BOMB, Action.BUILD_BOMB} | POPULATION_CARGO_ACTIONS)
+# Quantité facultative : « le plus possible » (MP, et non-convertis du lot C1).
+OPTIONAL_QUANTITY = MP_ACTIONS | POPULATION_CARGO_ACTIONS
 
 
 class DraftUnavailable(LookupError):
@@ -327,6 +330,18 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
         if action_supported(profile, Action.LOAD_MP) and (owned or foreign_loading):
             options.extend(OrderChoice(Action.LOAD_MP, fleet.id, conditional_loading=foreign_loading)
                            for fleet in own_fleets)
+        if (action_supported(profile, Action.LOAD_POPULATION) and owned and not details.mining_capacity
+                and not robotized(details)):
+            # Lot C1 (NBL-D108, NBL-D113) : son propre monde ordinaire et humain, hors mine ; une flotte
+            # porteuse de bombe ne charge pas de populations ; on décharge seulement ce qu'on transporte.
+            options.extend(OrderChoice(Action.UNLOAD_POPULATION, f.id) for f in own_fleets
+                           if carried_population(f))
+            # On charge seulement s'il reste de la place (VC + CAR × VT − MP − cargaison) et que le monde garde
+            # un habitant (NBL-D109). La vue publiée ne porte pas la CAR, connue d'au moins 1 : une flotte
+            # qui a des VT peut avoir de la place ; une flotte sans VT n'en a que si VC > MP + cargaison.
+            if details.population > 1:
+                options.extend(OrderChoice(Action.LOAD_POPULATION, f.id) for f in own_fleets
+                               if (f.vt or f.vc > f.cargo_mp + carried_population(f)) and not carries_bomb(f))
     return tuple(options)
 
 
@@ -346,7 +361,7 @@ def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ..
             or order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT or order.action in WORLD_PROBES):
         return order.subject
     if (order.action in (Action.MOVE, Action.ROUTE, Action.GIFT_FLEET) or transfer is not None
-            or order.action in MP_ACTIONS or order.action in COMBAT_ACTIONS
+            or order.action in OPTIONAL_QUANTITY or order.action in COMBAT_ACTIONS
             or order.action in POSTURES or order.action in FLEET_SCOUTING
             or order.action in (Action.MEVA, Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB)):
         return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)

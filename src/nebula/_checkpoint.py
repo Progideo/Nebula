@@ -1,5 +1,6 @@
 """Format JSON fermé du point de reprise SQLite, pas une API joueur."""
 
+from collections import Counter
 from dataclasses import dataclass, fields, replace
 from datetime import datetime
 from functools import lru_cache
@@ -8,7 +9,7 @@ from typing import Optional, Union, get_args, get_origin, get_type_hints
 
 from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
-    Action, BombLedger, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
+    Action, BombLedger, InvalidTurn, PopulationCargo, UnsupportedScenario, check_population_cargo, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
@@ -18,7 +19,7 @@ from .coloniser import (
     valid_mp_loading_grants, valid_plunder_grants,
 )
 from .knowledge import (
-    BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet,
+    BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet, OwnPopulationFleet,
     DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnMpLoadOutcome, OwnOutcome, OwnPosturedFleet, OwnScore,
     TotalFleet,
 )
@@ -135,6 +136,7 @@ _RECORDS = frozenset((
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnScore,
     JihadLedger, Jihad, WorldRecord, JihadIntel,
     BombLedger, OwnBombFleet, BombDetailedFleet, BombTotalFleet, BombedWorldIntel,
+    PopulationCargo, OwnPopulationFleet,
 ))
 _ENUMS = frozenset((Action, Mode, Role, TreasureLocation, SpecialTreasure))
 
@@ -168,7 +170,7 @@ def _encode_extra(value):
             record.pop("name_binding")
         if cls in (Snapshot, Resolution):
             for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
-                         "bombs"):
+                         "bombs", "population_cargo"):
                 if record[name] is None:
                     record.pop(name)
         return record
@@ -218,7 +220,7 @@ def _decode(expected, value):
                 _require(value["name_binding"] is not None)
         if expected in (Snapshot, Resolution) and type(value) is dict:
             for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
-                         "bombs"):
+                         "bombs", "population_cargo"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
                 else:
@@ -486,6 +488,23 @@ def _restore_turn(app, plans, record):
             check_bombs(result.bombs, {w.id: w for w in result.final.worlds},
                         {f.id: f for f in result.final.fleets})
         except ValueError as exc:
+            raise ValueError("point_de_reprise_incoherent") from exc
+    _require((result.population_cargo is None) == (initial.population_cargo is None))
+    if result.population_cargo is not None:
+        # Lot C1 : la cargaison finale est celle de l'ouverture, moins les déchargements du poids 5, plus les
+        # chargements du poids 13 (NBL-D109, NBL-D110), et tient dans les flottes finales de leur propriétaire.
+        expected = Counter({e.fleet: e.count for e in initial.population_cargo})
+        for e in result.events:
+            if e.kind == "dechargement_populations":
+                expected[e.subject] -= e.amount
+            elif e.kind == "chargement_populations":
+                expected[e.subject] += e.amount
+        _require({e.fleet: e.count for e in result.population_cargo} == {k: n for k, n in expected.items() if n})
+        try:
+            check_population_cargo(result.population_cargo, {p.id: p for p in result.players},
+                                   {f.id: f for f in result.final.fleets},
+                                   frozenset(result.bombs.fleets) if result.bombs is not None else frozenset())
+        except (InvalidTurn, UnsupportedScenario) as exc:
             raise ValueError("point_de_reprise_incoherent") from exc
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:

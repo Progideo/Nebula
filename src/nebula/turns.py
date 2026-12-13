@@ -14,12 +14,13 @@ from .coloniser import (
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
     explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_bomb_supported, robotron_combat_supported, robotron_construction_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
-    valid_mp_loading_grants, valid_plunder_grants,
+    valid_mp_loading_grants, valid_plunder_grants, population_cargo_supported,
 )
 from ._combat_guard import combat_guard
 from ._jihad_turn import declaration_refusal, jihad_fire_may_deplete, jihad_targets
 from .knowledge import (
     Diagnostic, Knowledge, Review, TotalFleet, bombs_report_matches, converts_report_matches, robots_report_matches,
+    population_cargo_report_matches,
     treasure_order_available, validate,
 )
 from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate_research, standard_terms
@@ -239,6 +240,8 @@ def _close(
         initial_fields.pop("robots")  # Lot R3 : empreinte historique des instantanés sans robots.
     if initial.bombs is None:
         initial_fields.pop("bombs")  # Lot R7 : empreinte historique des instantanés sans bombes.
+    if initial.population_cargo is None:
+        initial_fields.pop("population_cargo")  # Lot C1 : empreinte historique sans cargaison de populations.
     identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
@@ -400,6 +403,18 @@ class GameTurns:
                     for report in self._publication._published[last.turn].values()):
                 # NBL-D100 et NBL-D102 : l'aperçu et la garde lisent les bombes publiées.
                 raise TurnFlowError("bombes_publiees_differentes_de_l_instantane")
+            if (initial.population_cargo is None) == population_cargo_supported(initial.profile):
+                raise TurnFlowError("cargaison_populations_absente_ou_hors_tranche")
+            if previous is not None and initial.population_cargo is not None:
+                # Lot C1 : les populations transportées suivent exactement le résultat officiel.
+                prior = self._publication._resolved.get(initial.turn - 1)
+                if prior is None or initial.population_cargo != prior.result.population_cargo:
+                    raise TurnFlowError("cargaison_populations_differente_du_resultat")
+            if initial.population_cargo is not None and any(
+                    not population_cargo_report_matches(report.knowledge, initial.population_cargo)
+                    for report in self._publication._published[last.turn].values()):
+                # NBL-D112 et NBL-D113 : l'aperçu et la garde lisent la cargaison publiée.
+                raise TurnFlowError("cargaison_populations_publiee_differente_de_l_instantane")
             if initial.converts is not None and any(
                     not converts_report_matches(report.knowledge, initial.converts)
                     for report in self._publication._published[last.turn].values()):

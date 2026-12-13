@@ -70,7 +70,7 @@ from .coloniser import (
 )
 from .duel import NavalForce, resolve_exchange
 from .industry_blockade import industry_blockade
-from .knowledge import BlackHoleIntel, DetailedFleet, robotized
+from .knowledge import BlackHoleIntel, DetailedFleet, carried_population, robotized
 from .ordinary_capture import CaptureSite, OrbitFleet
 from .population import MAX_ARRIVAL_EXCESS, plan_capacity
 from ._research_turn import _allocate
@@ -448,8 +448,12 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             continue
         details = fresh(ident)
         f = own[o.subject]
+        # Lot C1 (NBL-D109) : les non-convertis transportés occupent aussi la place. Limite connue : ceux que
+        # le lot décharge au poids 5 restent comptés (refus par excès de prudence). Le déchargement peut
+        # échouer (monde perdu à l'ouverture, `possession_au_poids_5_requise`) et laisser la cargaison à
+        # bord ; les retirer pourrait accepter un chargement que la résolution lève (NBL-D70).
         room = (max(0, f.vc - lost[f.id]["vc"]) + max(0, f.vt - lost[f.id]["vt"]) * me.car
-                - getattr(f, "cargo_mp", 0))
+                - getattr(f, "cargo_mp", 0) - carried_population(f))
         stock = None if details is None else details.mp - sum(amount for _, amount in expenses.get(ident, ()))
         if stock is None or o.amount > min(stock, room):
             refused[LOAD_QUANTITY].add(o.id)
@@ -469,6 +473,11 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
     arrivals = defaultdict(list)
     for o in emigrations:
         arrivals[o.target].append(o)
+    for o in orders:
+        if o.action is Action.UNLOAD_POPULATION and o.subject in own:
+            # Lot C1 (NBL-D110) : les non-convertis déchargés au poids 5 comptent comme des émigrés.
+            f = own[o.subject]
+            arrivals[f.world].append(replace(o, amount=carried_population(f) if o.amount is None else o.amount))
     raised = Counter()
     for o in orders:
         if o.action is Action.RAISE_POPULATION_CAP:

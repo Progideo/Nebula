@@ -119,6 +119,13 @@ def view(ident, state):
             and w.seen_turn == knowledge.turn else w for w in knowledge.worlds))
         foreign = tuple(BombTotalFleet(*(getattr(f, n.name) for n in fields(f))) if f.id in carriers else f
                         for f in foreign)
+    if state.population_cargo:
+        # Lot C1 (NBL-D112) : ses propres flottes chargées publient leurs non-convertis.
+        from nebula.knowledge import OwnPopulationFleet
+        carried = {e.fleet: e.count for e in state.population_cargo}
+        knowledge = replace(knowledge, own_fleets=tuple(
+            OwnPopulationFleet(*(getattr(f, n.name) for n in fields(f)), carried[f.id]) if f.id in carried else f
+            for f in knowledge.own_fleets))
     return PublishedReport(knowledge, foreign)
 
 
@@ -150,6 +157,7 @@ def following(state, result, revision):
     # Lot R5 : les mondes robotisés suivent le résultat (inchangés dans R3 et R4, `None` ailleurs).
     return replace(state, turn=state.turn + 1, revision=revision, worlds=result.final.worlds,
                    fleets=result.final.fleets, robots=result.robots, bombs=result.bombs,
+                   population_cargo=result.population_cargo,
                    players=tuple(replace(p, score=result.score(p.id).total) for p in result.players))
 
 
@@ -170,10 +178,12 @@ class ProfileTests(unittest.TestCase):
         self.assertGreater(len(profiles), 89)
         for profile in profiles:
             # Les lots R3 (`robotron-robots/1`), R4 (`robotron-construction/1`), R5 (`robotron-attaque/1`),
-            # R6 (`robotron-emigration/1`) et R7 (`robotron-bombe/1`) prolongent la chaîne.
+            # R6 (`robotron-emigration/1`) et R7 (`robotron-bombe/1`) prolongent la chaîne,
+            # avec le lot C1 (`cargaison-populations/1`).
             if profile not in (PROFILE, engine.ROBOTRON_ROBOTS_PROFILE, engine.ROBOTRON_CONSTRUCTION_PROFILE,
                                engine.ROBOTRON_ATTACK_PROFILE, engine.ROBOTRON_EMIGRATION_PROFILE,
-                               engine.ROBOTRON_BOMB_PROFILE):
+                               engine.ROBOTRON_BOMB_PROFILE,
+                               engine.POPULATION_CARGO_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.robotron_combat_supported(profile))
         # R1 garde sa base : le prédicat de R2 n'y entre pas.
@@ -979,7 +989,7 @@ def chain(state, orders, seed, idle):
             return k, str(error)
         state = replace(state, turn=state.turn + 1, revision=f"v{state.turn + 1}", worlds=result.final.worlds,
                         fleets=result.final.fleets, players=tuple(result.players), robots=result.robots,
-                        bombs=result.bombs)
+                        bombs=result.bombs, population_cargo=result.population_cargo)
     return None
 
 
@@ -1019,7 +1029,8 @@ GUARD_CODES = frozenset((
     "tir_protections_ou_orbite_invalide"))
 
 
-def fuzz_game(rng, seed, with_orders, without, tally, make_state=None, check=None, make_orders=None, idle=2):
+def fuzz_game(rng, seed, with_orders, without, tally, make_state=None, check=None, make_orders=None, idle=2,
+              hidden_orders=None):
     """Une partie : tour d'amorce sans ordre, `with_orders` tours avec ordres puis `without` sans ordre.
 
     Chaque tour passe par `GameTurns` : rapport publié, dépôt (second dépôt sans les ordres
@@ -1027,6 +1038,8 @@ def fuzz_game(rng, seed, with_orders, without, tally, make_state=None, check=Non
     joueurs sans ordre), suivi de deux tours sans ordre : c'est l'invariant de NBL-D70.
     Lot R3 : `make_state` tire le départ (mondes robotisés), `check(stats, state, result, app)` contrôle
     chaque tour publié. Lot R4 : `make_orders(rng, state, ident)` tire le lot (ordres de robots).
+    Lot C1 : `hidden_orders(report, orders)` nomme les ordres qui dépendent d'une information que le rapport
+    ne publie pas (cargaison d'autrui) ; un lot qui ne lève plus sans eux est classé `information_cachee`.
     """
     stats, alone, combined, stopped, deposits, actions = tally
     start = (make_state or fuzz_state)(rng, seed)
@@ -1084,6 +1097,9 @@ def fuzz_game(rng, seed, with_orders, without, tally, make_state=None, check=Non
                     label = "seul"
                     if hidden and not chain(state, tuple(o for o in orders if o.id not in hidden), draws, idle):
                         label = "monde_non_observe"
+                    secret = hidden_orders(report, orders) if hidden_orders is not None and label == "seul" else ()
+                    if secret and not chain(state, tuple(o for o in orders if o.id not in secret), draws, idle):
+                        label = "information_cachee"
                     alone[(label, bad[1])] += 1
         elif lots:
             stats["base_sans_ordre_leve"] += 1
@@ -1121,11 +1137,13 @@ def fuzz_game(rng, seed, with_orders, without, tally, make_state=None, check=Non
         deadline += timedelta(days=7)
 
 
-def run_fuzz(base_seed, games, with_orders=3, without=2, make_state=None, check=None, make_orders=None, idle=2):
+def run_fuzz(base_seed, games, with_orders=3, without=2, make_state=None, check=None, make_orders=None, idle=2,
+             hidden_orders=None):
     rng = random.Random(base_seed)
     tally = (Counter(), Counter(), Counter(), Counter(), Counter(), defaultdict(Counter))
     for seed in range(games):
-        fuzz_game(rng, base_seed * 100000 + seed, with_orders, without, tally, make_state, check, make_orders, idle)
+        fuzz_game(rng, base_seed * 100000 + seed, with_orders, without, tally, make_state, check, make_orders, idle,
+                  hidden_orders)
     return tally
 
 
