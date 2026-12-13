@@ -8,7 +8,7 @@ from ._player_map import connections, render_map, world_status
 from .coloniser import Action, Order
 from .drafts import treasure_entry_anchor
 from .knowledge import (
-    ActiveIndustryMineDetails, CONVERTED_DETAILS, DetailedFleet, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnPosturedFleet,
+    ActiveIndustryMineDetails, CONVERTED_DETAILS, DetailedFleet, ROBOT_DETAILS, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnPosturedFleet,
     ActiveMevaMineDetails, PlunderedWorldIntel, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
 )
 from .publication import PublishedReport, PublishedTreasureReport
@@ -144,6 +144,7 @@ _MOTIVES = {
     "flottes_possedees": "Flottes possédées",
     "mondes_possedes": "Mondes possédés",
     "vaisseaux_detruits": "Vaisseaux détruits",
+    "mondes_robotises": "Mondes robotisés",
     "mondes_convertis": "Mondes convertis",
     "convertis": "Convertis",
     "destructions_en_combat": "Destructions en combat",
@@ -244,6 +245,9 @@ def _world_details(
             ("Population", str(details.population)), ("Plafond de population", str(details.cap)),
             ("Industries", str(details.industries)),
         ]
+        if isinstance(details, ROBOT_DETAILS):
+            # R02 § III.1.5 p. 8 : [P=25R(167)], des robots au-delà du plafond survivent (légende p. 52).
+            facts[-3] = ("Population", f"{details.population}R · robots")
         if isinstance(details, CONVERTED_DETAILS):
             # R02 § III.1.5 p. 8 : [P=86(167)/12C:"Miria"].
             facts.insert(-2, ("Convertis", f"{details.converts} · Foi de {details.faith}"))

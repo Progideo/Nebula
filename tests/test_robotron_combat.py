@@ -91,14 +91,32 @@ def as_emperors(state, profile=BASE):
 
 
 def view(ident, state):
-    """Rapport publié du tour précédent : mondes propres et orbites des flottes, voisins signalés."""
+    """Rapport publié du tour précédent : mondes propres et orbites des flottes, voisins signalés.
+
+    Lot R3 : les mondes robotisés de l'instantané (`state.robots`) sont publiés comme `project_report`
+    les publie, avec la population (NBL-D75).
+    """
     knowledge = prior_view(ident, replace(state, converts=()))
+    if state.robots:
+        knowledge = replace(knowledge, worlds=tuple(
+            replace(w, details=robot_details(w.details)) if w.id in state.robots and w.details is not None else w
+            for w in knowledge.worlds))
     seen = {w.id for w in knowledge.worlds}
     near = sorted({link for w in state.worlds if w.id in seen for link in w.links} - seen)
     knowledge = replace(knowledge, worlds=tuple(sorted(knowledge.worlds + tuple(WorldIntel(i) for i in near),
                                                        key=lambda w: w.id)))
     return PublishedReport(knowledge, tuple(TotalFleet(f.id, f.owner, f.world, f.vc + f.vt)
                                             for f in state.fleets if f.owner != ident and f.world in seen))
+
+
+def robot_details(details):
+    """Variante robotisée des détails, comme `project_report` dans `robotron-robots/1`."""
+    from nebula.knowledge import _ROBOT_VARIANTS, ActiveIndustryMineDetails, IndustryMineDetails
+    if type(details) is ActiveIndustryMineDetails:
+        # Hors de D13, `project_report` ne publie pas l'activité d'une mine.
+        details = IndustryMineDetails(*(getattr(details, f.name) for f in fields(IndustryMineDetails)))
+    variant = _ROBOT_VARIANTS[type(details)]
+    return variant(**{f.name: getattr(details, f.name) for f in fields(details)}, robots=details.population)
 
 
 def open_game(state, clock=None):
@@ -137,7 +155,8 @@ class ProfileTests(unittest.TestCase):
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
         self.assertGreater(len(profiles), 89)
         for profile in profiles:
-            if profile != PROFILE:
+            # Le lot R3 (`robotron-robots/1`) prolonge la chaîne et reprend ce prédicat.
+            if profile not in (PROFILE, engine.ROBOTRON_ROBOTS_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.robotron_combat_supported(profile))
         # R1 garde sa base : le prédicat de R2 n'y entre pas.
@@ -928,15 +947,17 @@ GUARD_CODES = frozenset((
     "tir_protections_ou_orbite_invalide"))
 
 
-def fuzz_game(rng, seed, with_orders, without, tally):
+def fuzz_game(rng, seed, with_orders, without, tally, make_state=None, check=None):
     """Une partie : tour d'amorce sans ordre, `with_orders` tours avec ordres puis `without` sans ordre.
 
     Chaque tour passe par `GameTurns` : rapport publié, dépôt (second dépôt sans les ordres
     refusés), `close`, `resolve`, `publish`. Chaque lot accepté est aussi résolu seul (les autres
     joueurs sans ordre), suivi de deux tours sans ordre : c'est l'invariant de NBL-D70.
+    Lot R3 : `make_state` tire le départ (mondes robotisés), `check(stats, state, result, app)` contrôle
+    chaque tour publié.
     """
     stats, alone, combined, stopped, deposits, actions = tally
-    start = fuzz_state(rng, seed)
+    start = (make_state or fuzz_state)(rng, seed)
     if chain(start, (), seed, 0):
         stats["amorces_ecartees"] += 1  # La base lève déjà sans aucun ordre au premier tour (M4).
         return
@@ -1022,15 +1043,17 @@ def fuzz_game(rng, seed, with_orders, without, tally):
                 expected = 2 * sum(e.amount for e in result.events if e.kind == TRACE and e.player == p.id)
                 stats["points_incoherents"] += points != expected
                 stats["points_du_robotron"] += points
+        if check is not None:
+            check(stats, state, result, app)
         state = following(state, result, f"v{state.turn + 1}")
         deadline += timedelta(days=7)
 
 
-def run_fuzz(base_seed, games, with_orders=3, without=2):
+def run_fuzz(base_seed, games, with_orders=3, without=2, make_state=None, check=None):
     rng = random.Random(base_seed)
     tally = (Counter(), Counter(), Counter(), Counter(), Counter(), defaultdict(Counter))
     for seed in range(games):
-        fuzz_game(rng, base_seed * 100000 + seed, with_orders, without, tally)
+        fuzz_game(rng, base_seed * 100000 + seed, with_orders, without, tally, make_state, check)
     return tally
 
 

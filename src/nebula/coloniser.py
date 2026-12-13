@@ -308,6 +308,7 @@ MISSIONARY_PENALTIES_PROFILE = Profile(slice="missionnaire-penalites/1")
 MISSIONARY_JIHAD_PROFILE = Profile(slice="missionnaire-jihad/1")
 ROBOTRON_DESTRUCTIONS_PROFILE = Profile(slice="robotron-destructions/1")
 ROBOTRON_COMBAT_PROFILE = Profile(slice="robotron-combat/1")
+ROBOTRON_ROBOTS_PROFILE = Profile(slice="robotron-robots/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -726,9 +727,25 @@ def robotron_combat_supported(profile: Profile) -> bool:
     de D60), les VI et VP qu'il détruit comptent comme vaisseaux (NBL-D69). Le
     dépôt refuse ce que la base ne sait pas résoudre et que le joueur peut
     prévoir (NBL-D70, `combat_guard`). Robots, bombe, populations et industries
-    détruites restent hors tranche.
+    détruites restent hors tranche. Le lot R3 reprend tout ce profil.
     """
-    return profile == ROBOTRON_COMBAT_PROFILE
+    return profile == ROBOTRON_COMBAT_PROFILE or robotron_robots_supported(profile)
+
+
+def robotron_robots_supported(profile: Profile) -> bool:
+    """Lot R3 du Robotron : robots dans l'état du monde (R02 § III.1.5, § IV.4, § VI.5, § VII.4).
+
+    Le profil reprend R2 (et sa garde du dépôt, NBL-D70) sans ordre nouveau. Les
+    robots sont amorcés par l'instantané (`Snapshot.robots`, mondes robotisés) :
+    la population d'un tel monde est entièrement faite de robots (`P=25R`), qui
+    ne croissent pas (NBL-D72), font fonctionner industries et mines (NBL-D73),
+    rapportent 20 points par tour au Robotron qui possède le monde, et à lui seul
+    (NBL-D74), sont publiés avec la population (NBL-D75), ne meurent pas de
+    surpopulation, ne sont pas pris par la capture ordinaire et n'émigrent ni ne
+    reçoivent d'émigrants dans ce lot (NBL-D76). Construction, transformation,
+    attaque et émigration de robots restent hors tranche (R4 à R6).
+    """
+    return profile == ROBOTRON_ROBOTS_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -1027,6 +1044,8 @@ class Snapshot:
     exploration: Optional[Union[MevaMinesLedger, MevaLedger, ExplorationLedger]] = None
     converts: Optional[tuple[Converts, ...]] = None  # Triés par monde, profil M2 seulement.
     jihad: Optional[JihadLedger] = None  # Lot M7 : Jihad et compteurs de corruption.
+    # Lot R3 : mondes robotisés, triés ; leur population est entièrement faite de robots (`P=25R`).
+    robots: Optional[tuple[str, ...]] = None
 
 
 @dataclass(frozen=True)
@@ -1148,6 +1167,7 @@ class Resolution:
     exploration: Optional[Union[MevaMinesLedger, MevaLedger, ExplorationLedger]] = None
     converts: Optional[tuple[Converts, ...]] = None  # État final du profil M2.
     jihad: Optional[JihadLedger] = None  # Lot M7 : registre après la mise au point.
+    robots: Optional[tuple[str, ...]] = None  # Lot R3 : mondes robotisés après la mise au point.
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -1334,6 +1354,39 @@ def _settled_mine_activity(world, fleets):
         return False
 
 
+MAX_MINING_CAPACITY = 10  # R02 § III.1.6 p. 8 : « La production maximale de MP que peut atteindre un monde est de 10 ».
+
+
+def check_robots(robots, worlds) -> frozenset[str]:
+    """Invariants des mondes robotisés du lot R3 ; rend leur ensemble.
+
+    R02 § III.1.5 pp. 7–8 : robots et populations humaines ne coexistent pas ;
+    la population d'un monde robotisé est donc entièrement faite de robots
+    (`[P=25R(167)]`), au moins un. § VII.4 p. 44 : un monde sans population est
+    neutre ; un monde robotisé neutre n'apparaît qu'avec les conflits de robots
+    (lots R5 et R6) et reste hors tranche ici.
+    """
+    if type(robots) is not tuple or any(type(ident) is not str for ident in robots):
+        raise InvalidTurn("robots_invalides")
+    if list(robots) != sorted(set(robots)):
+        raise InvalidTurn("robots_non_tries_ou_plusieurs_fois")
+    for ident in robots:
+        world = worlds.get(ident)
+        if world is None or world.kind != "ordinaire":
+            raise InvalidTurn("robots_monde_invalide")
+        if not _natural(world.population) or not world.population:
+            raise InvalidTurn("robots_monde_sans_population")
+        if world.owner is None:
+            raise UnsupportedScenario("monde_robotise_neutre_hors_tranche")
+        if world.mining_capacity and world.industries and world.population < world.industries + MAX_MINING_CAPACITY:
+            # NBL-D76 : les robots ne croissent pas (NBL-D72) quand la capacité minière, elle, monte
+            # jusqu'à 10 ; sans D13, la base lèverait un jour sans ordre
+            # (`industrie_et_main_d_oeuvre_miniere_hors_tranche`). Une mine industrielle robotisée
+            # garde donc assez de robots pour ses industries et l'extraction maximale.
+            raise UnsupportedScenario("mine_robotisee_main_d_oeuvre_hors_tranche")
+    return frozenset(robots)
+
+
 def _check_snapshot(state):
     if not isinstance(state, Snapshot):
         raise InvalidTurn("instantane_invalide")
@@ -1357,6 +1410,10 @@ def _check_snapshot(state):
         raise InvalidTurn("declarations_pilleurs_invalides")
     if not valid_mp_loading_grants(state.profile, players, state.mp_loading_grants):
         raise InvalidTurn("declarations_chargeurs_mp_invalides")
+    if not robotron_robots_supported(state.profile) and state.robots is not None:
+        raise UnsupportedScenario("robots_hors_tranche")
+    # Lot R3 (NBL-D76) : les robots dépassent le plafond sans limite ni surpopulation.
+    robotized = frozenset(state.robots) if type(state.robots) is tuple else frozenset()
     allowed_radar = (0, 1, 2, 3) if radar_supported(state.profile) else (1,)
     for player in players.values():
         if (player.role not in INDUSTRY_ROLES
@@ -1409,7 +1466,7 @@ def _check_snapshot(state):
                 raise UnsupportedScenario("nommage_monde_hors_tranche")
             if not valid_world_name(world.name):
                 raise InvalidTurn("nom_de_monde_invalide")
-        if world.population > world.cap:
+        if world.population > world.cap and world.id not in robotized:
             if not population_supported(state.profile):
                 raise UnsupportedScenario("surpopulation_initiale")
             if world.population - world.cap > MAX_ARRIVAL_EXCESS:
@@ -1491,6 +1548,8 @@ def _check_snapshot(state):
         check_converts(state.converts, players, worlds)
     elif state.converts is not None:
         raise UnsupportedScenario("convertis_hors_tranche")
+    if robotron_robots_supported(state.profile):
+        check_robots(state.robots, worlds)
     if missionary_jihad_supported(state.profile):
         try:
             check_jihad_ledger(state.jihad, {p.id: p.role for p in players.values()}, worlds,
@@ -1922,9 +1981,10 @@ def _apply_industries(orders, worlds, players, workers, outcome, events, *, conv
         events.append(Event(phase, o.action.value, world.id, o.player, amount=o.amount))
 
 
-def _opening_population(state, worlds, draw, events, converts=None):
+def _opening_population(state, worlds, draw, events, converts=None, robotized=frozenset()):
     for ident, world in worlds.items():
-        if world.population <= world.cap:
+        if world.population <= world.cap or ident in robotized:
+            # Lot R3 (R02 § III.1.5 p. 7, légende p. 52 « P=50R(26) ») : pas de surpopulation pour les robots.
             continue
         faith, converted = (converts or {}).get(ident, (None, 0))
 
@@ -2455,6 +2515,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # Lot M2 : {monde: (Foi, convertis)}. Les autres populations sont non converties.
     converts = (check_converts(state.converts, players, worlds)
                 if missionary_converts_supported(state.profile) else None)
+    # Lot R3 : mondes robotisés de l'ouverture. Aucun ordre du profil n'en crée ni n'en retire :
+    # ni construction, ni attaque, ni émigration de robots (R4 à R6), ni capture (NBL-D76).
+    robots = check_robots(state.robots, worlds) if robotron_robots_supported(state.profile) else None
+    robotized = robots or frozenset()
     # Lot M7 : registre du Jihad, même contrôle des déclarations qu'au dépôt (NBL-D62).
     jihad_enabled = missionary_jihad_supported(state.profile)
     ledger = state.jihad if jihad_enabled else None
@@ -2639,7 +2703,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
 
     conversion_enabled = missionary_conversion_supported(state.profile)
     if population_supported(state.profile):
-        _opening_population(state, worlds, draw, events, converts if conversion_enabled else None)
+        _opening_population(state, worlds, draw, events, converts if conversion_enabled else None, robotized)
         frame("initialisation")
     if capture_supported(state.profile):
         if plunder_declarations_supported(state.profile):
@@ -2686,6 +2750,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         frame("1")
     guard_blockade()
     expenses = _check_orders(state, orders, players, worlds, fleets, blockades=blockades)
+    for o in orders:
+        if o.action in EMIGRATIONS and robotized:
+            # NBL-D76 : « E x N » ne part pas d'un monde robotisé (« E x R » est le lot R6) ; des humains
+            # arrivés sur un monde robotisé s'entre-tueraient avec les robots (§ VI.5.1, lots R5 et R6).
+            if o.subject in robotized:
+                raise UnsupportedScenario("emigration_de_robots_hors_tranche")
+            if o.target in robotized:
+                raise UnsupportedScenario("emigration_vers_monde_robotise_hors_tranche")
 
     # Poids 2 : le vaisseau est consommé avant les constructions, sans mouvement.
     if probe_supported(state.profile):
@@ -3181,7 +3253,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             armed_neutrals=armed_neutrals_supported(state.profile),
             on_world_capture=accept_treasure_world_capture if treasure_world_capture else None,
             on_empty_fleet_attribution=accept_treasure_envelope_attribution if attributable_carriers else None,
-            converted_worlds=converted_worlds, faith_worlds=faith_worlds,
+            # NBL-D76 : un monde robotisé n'est pris qu'en détruisant ses robots (§ VII.4 p. 45) ; comme
+            # un monde entièrement converti (NBL-D48), il n'est ni pris ni neutralisé, enveloppes selon D15.
+            converted_worlds=converted_worlds | robotized, faith_worlds=faith_worlds,
         ))
     elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)
@@ -3300,7 +3374,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if isinstance(w, PlunderedWorld) and w.id not in plundered:
             recovery["plunder_countdown"] = max(0, w.plunder_countdown - 1)
         unproductive_mine = w.id in plundered or getattr(w, "plunder_countdown", 0) > 1
-        if w.id not in captured and w.id not in plundered and population < w.cap:
+        # NBL-D72 : les robots ne croissent pas (ils se construisent, lot R4).
+        if w.id not in captured and w.id not in plundered and population < w.cap and w.id not in robotized:
             bonus = growth_bonus.get(w.id, 0)
             if bonus:
                 # R02 § III.1.5 et VI.6.2 : taux de 10 % + 2,5 % par VC, par quarantièmes.
@@ -3426,7 +3501,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         motives = ()
         if p.role == "empereur":
             motives = (
-                ("populations", sum(w.population for w in owned) // 10),
+                # R02 § IV.4 p. 18 : les robots ne comptent pas dans le total des populations (NBL-D74).
+                ("populations", sum(w.population for w in owned if w.id not in robotized) // 10),
                 ("industries", sum(w.industries for w in owned)),
                 ("industries_actives", sum(w.active for w in owned)),
                 # D17 : après la mise au point, Pi=0 rend à nouveau la capacité
@@ -3457,6 +3533,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             # comme les mondes possédés du Missionnaire (D45). Sans robots dans ce
             # profil, les mondes robotisés ne sont pas publiés.
             motives = (("vaisseaux_detruits", robotron_gains[p.id]),)
+            if robots is not None:
+                # Lot R3 (R02 § VI.5 p. 31, NBL-D74) : 20 points par monde robotisé qu'il possède
+                # après la mise au point, publiés à chaque tour, même à zéro.
+                motives += (("mondes_robotises", 20 * sum(w.id in robotized for w in owned)),)
         if penalties[p.id]:
             # NBL-D59 : publié seulement s'il n'est pas nul, pour qu'un tour sans tir du
             # Missionnaire garde le score de M5.
@@ -3478,7 +3558,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         tuple(draws), tuple(scores), plunder_grants, mp_loading_grants, treasures,
                         converts=None if converts is None else tuple(
                             Converts(ident, faith, count) for ident, (faith, count) in sorted(converts.items())),
-                        jihad=ledger)
+                        jihad=ledger, robots=None if robots is None else tuple(sorted(robots)))
+    if robots is not None:
+        # Invariants de R3 sur l'état final : mondes robotisés possédés et peuplés.
+        check_robots(result.robots, {w.id: w for w in result.final.worlds})
     if not explorer_discovery_supported(state.profile):
         return result
     # Après la projection des mentions, sur le même résultat que les rapports.

@@ -30,6 +30,7 @@ fondé sur un crédit de recherche (`up_au_dela_du_plafond`, `dep_insuffisant`)
 révèle au joueur une part de son propre crédit, non publié (NBL-D70).
 """
 
+from dataclasses import replace
 from itertools import combinations
 from collections import Counter, defaultdict
 
@@ -42,7 +43,7 @@ from .coloniser import (
 )
 from .duel import NavalForce, resolve_exchange
 from .industry_blockade import industry_blockade
-from .knowledge import BlackHoleIntel, DetailedFleet
+from .knowledge import BlackHoleIntel, DetailedFleet, robotized
 from .ordinary_capture import CaptureSite, OrbitFleet, classify_ordinary_capture
 from .population import MAX_ARRIVAL_EXCESS, plan_capacity
 from ._research_turn import _allocate
@@ -81,10 +82,19 @@ def _openings(details) -> list[tuple[int, object]]:
     population tombe au plafond ; un monde sans population redevient neutre (VII.4), même protégé.
     """
     cases = [(details.population, details.owner)]
-    low = min(details.population, details.cap)
+    low = _lowest(details)
     if low < details.population:
         cases.append((low, details.owner if low else None))
     return cases
+
+
+def _lowest(details) -> int:
+    """Population au plus bas après l'ouverture : le plafond au pire, sauf pour des robots.
+
+    Lot R3 (NBL-D76) : les robots ne meurent pas de surpopulation ; un monde robotisé garde sa
+    population publiée, même au-delà de son plafond.
+    """
+    return details.population if robotized(details) else min(details.population, details.cap)
 
 
 def _attack_level(me, orders) -> int:
@@ -300,7 +310,7 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             continue
         orbit = tuple(OrbitFleet(f.id, player, f.vc, f.vt, peaceful[f.id]) for f in fleets_at(ident, final=False))
         orbit += tuple(OrbitFleet(k, o, vc, 0, False) for k, o, vc, _ in foreign[ident] if o is not None)
-        available = industry_blockade(player, details.industries, min(details.population, details.cap),
+        available = industry_blockade(player, details.industries, _lowest(details),
                                       details.mp, details.vi, details.vp, orbit).available
         if sum(amount for _, amount in items) > available:
             refused[BUDGET].update(o.id for o, _ in items)
@@ -310,7 +320,8 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
     #    (`budget_de_production_insuffisant`) si les dépenses dépassent le budget de ce pire cas.
     for ident, items in expenses.items():
         details = fresh(ident)
-        if details is None or details.owner != player or details.population <= details.cap:
+        if (details is None or details.owner != player or details.population <= details.cap
+                or robotized(details)):
             continue
         guaranteed = min(details.industries, details.cap, details.mp)
         active = getattr(details, "active", None)
@@ -331,7 +342,7 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         details = fresh(ident)
         if details is None or details.owner != player:
             continue
-        kept = (min(details.population, details.cap)
+        kept = (_lowest(details)
                 - sum(e.amount or 0 for e in emigrations if e.subject == ident)
                 + sum(e.amount or 0 for e in emigrations if e.target == ident))
         if kept <= 0:
@@ -347,7 +358,7 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         details = fresh(o.subject)
         if details is None or details.owner != player:
             continue
-        if min(details.population, details.cap) - sum(e.amount or 0 for e in emigrations if e.subject == o.subject) <= 0:
+        if _lowest(details) - sum(e.amount or 0 for e in emigrations if e.subject == o.subject) <= 0:
             refused["industrie_monde_non_possede"].add(o.id)
 
     # -- Recherche (poids 3) : la base lève au-delà du plafond d'une technologie (`up_au_dela_du_plafond`)
@@ -455,6 +466,10 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         arriving = sum(o.amount or 0 for o in incoming)
         need = (details.industries + built_industries[ident] + min(10, details.mining_capacity + 1)
                 + workers + 2 * leaving + arriving)
+        if robotized(details) and details.industries + built_industries[ident]:
+            # Lot R3 (NBL-D76) : des robots ne croissent pas ; aux tours suivants sans ordre, la capacité
+            # peut monter jusqu'à 10. Invariant de l'instantané, que le lot doit préserver.
+            need = max(need, details.industries + built_industries[ident] + 10)
         if need > details.population:
             refused[MINE_WORKFORCE].update(o.id for o, _ in items)
             refused[MINE_WORKFORCE].update(o.id for o in incoming)
@@ -492,16 +507,23 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             for ident in touches(o):
                 touched[ident].add(o.id)
 
-    def capture(site, fleets, owner, industrial, mine):
+    def capture(site, fleets, owner, industrial, mine, robots=False):
         """(levée, issue, signalée) : la base lève à la capture ; issue (possession avant et après,
-        enveloppes) ; signalée : la possession d'un monde industriel ou minier, ou une enveloppe, change de camp."""
+        enveloppes) ; signalée : la possession d'un monde industriel ou minier, ou une enveloppe, change de camp.
+
+        Lot R3 (NBL-D76) : un monde robotisé n'est ni pris ni neutralisé (comme un monde entièrement converti,
+        NBL-D48) ; ses enveloppes suivent D15, qui peut les attribuer ou les rendre neutres.
+        """
         try:
-            decision = classify_ordinary_capture(site, tuple(sorted(fleets, key=lambda f: f.id)))
+            decision = classify_ordinary_capture(site, tuple(sorted(fleets, key=lambda f: f.id)),
+                                                 complete_envelopes=robots)
         except CaptureOutsideSlice:
             return True, None, True
+        if robots:
+            decision = replace(decision, world_owner=owner)
         owners = {f.id: f.owner for f in fleets}
         flagged = (decision.world_owner != owner and (mine and decision.world_owner is None or industrial)
-                   or any(e.owner is not None and e.owner != owners[e.id] for e in decision.empty_fleets))
+                   or any((robots or e.owner is not None) and e.owner != owners[e.id] for e in decision.empty_fleets))
         outcome = (owner, decision.world_owner, tuple((e.id, e.owner) for e in decision.empty_fleets))
         return False, outcome, flagged
 
@@ -515,6 +537,7 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         vp = max(0, details.vp + world_gain[ident]["vp"] - world_loss[ident]["vp"])
         protections = [(vi, vp)] + ([(0, 0)] if protection_fire.get(ident) else [])
         mine = bool(details.mining_capacity)
+        robots = robotized(details)
         # Industries : la prise d'un monde ordinaire neutre et industriel n'est un risque que si une
         # flotte étrangère est publiée sur l'orbite (blocage au tour suivant) ; d'un monde possédé ou
         # d'une mine (main-d'œuvre minière au tour suivant), toujours.
@@ -540,7 +563,7 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             # n'y change rien (constructions et transferts du monde sans effet).
             shields = protections + ([(details.vi, details.vp)] if start_owner != details.owner else [])
             cases.append((population, owner, (start_population, start_owner), shields))
-            low = min(population, details.cap)
+            low = population if robots else min(population, details.cap)
             if low < population:
                 later = (low, owner if low else None)
                 cases.append((*later, None if arriving or leaving else later, shields))
@@ -559,12 +582,12 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             idle = None
             if twin is not None:
                 raised, idle, _ = capture(CaptureSite(twin[1], twin[0], details.vi, details.vp),
-                                          idle_orbit + alien, twin[1], industrial(twin[1]), mine)
+                                          idle_orbit + alien, twin[1], industrial(twin[1]), mine, robots)
                 if raised:
                     continue
             for v_i, v_p in shields:
                 raised, outcome, flagged = capture(CaptureSite(owner, population, v_i, v_p), own_orbit + alien,
-                                                   owner, industrial(owner), mine)
+                                                   owner, industrial(owner), mine, robots)
                 if raised or flagged and outcome != idle:
                     risky = True
                     break

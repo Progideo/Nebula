@@ -153,6 +153,10 @@ _DIAGNOSTICS = {
     "meva_capacite_miniere_hors_tranche": "La mise en valeur de la capacité minière n’est pas encore disponible.",
     "meva_reservee_a_l_explorateur": "Seul l’Explorateur peut mettre un monde en valeur.",
     "tir_du_missionnaire_hors_tranche": "Le Missionnaire ne peut pas donner d’ordre de tir dans cette partie.",
+    "emigration_de_robots_hors_tranche": "La population de ce monde est faite de robots : leur émigration "
+                                         "n’est pas encore disponible.",
+    "emigration_vers_monde_robotise_hors_tranche": "Ce monde est robotisé : des populations qui y arriveraient "
+                                                   "combattraient ses robots, ce qui n’est pas encore disponible.",
     "emigration_de_convertis_hors_tranche": "Cette émigration dépasse les non-convertis du monde d’après le "
                                             "rapport : l’émigration de convertis n’est pas encore disponible.",
     "emigration_non_convertis_insuffisants": "Cette émigration dépasse les non-convertis que le monde garde "
