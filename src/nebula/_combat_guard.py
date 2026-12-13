@@ -562,7 +562,7 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             for ident in touches(o):
                 touched[ident].add(o.id)
 
-    def capture(site, fleets, owner, industrial, mine, robots=False):
+    def capture(site, fleets, owner, industrial, mine, robots=False, fallback=fallback):
         """(levée, issue, signalée) : la base lève à la capture ; issue (possession avant et après,
         enveloppes) ; signalée : la possession d'un monde industriel ou minier, ou une enveloppe, change de camp.
 
@@ -646,7 +646,8 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             idle = None
             if twin is not None:
                 raised, idle, _ = capture(CaptureSite(twin[1], twin[0], details.vi, details.vp),
-                                          idle_orbit + alien, twin[1], industrial(twin[1]), mine, robots)
+                                          idle_orbit + alien, twin[1], industrial(twin[1]), mine, robots,
+                                          fallback=False)
                 if raised:
                     continue
             for v_i, v_p in shields:

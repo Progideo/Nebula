@@ -1204,10 +1204,11 @@ class ThreeTurnTests(unittest.TestCase):
                     stats["transferts"] += sum(o.action in (Action.TRANSFER_VC, Action.TRANSFER_VC_TO_VP,
                                                             Action.TRANSFER_VC_TO_VI) for o in orders)
             result, refusal = outcome_of(state, tuple(batch), seed)
+            _, base_refusal = outcome_of(base_of(state), tuple(batch), seed)
             # Base d'avant le lot P3 (NBL-D105), qui refusait les enveloppes et la mine disputée
-            # que D52 tranche ; depuis P3, la base les tranche aussi.
+            # que D52 tranche : elle ne sert qu'à compter les tours que M3 résolvait seul.
             with before_p3(state.profile):
-                _, base_refusal = outcome_of(base_of(state), tuple(batch), seed)
+                _, old_base_refusal = outcome_of(base_of(state), tuple(batch), seed)
             with self.subTest(seed=seed, turn=4, refusal=refusal, base=base_refusal):
                 # Tour 4 avec ordres : M3 ne refuse que ce que la base refuse aussi.
                 if refusal is not None:
@@ -1219,7 +1220,7 @@ class ThreeTurnTests(unittest.TestCase):
             if refusal is not None:
                 continue
             stats["tour_4_resolus"] += 1
-            stats["tour_4_base_refuse_m3_resout"] += base_refusal is not None
+            stats["tour_4_base_refuse_m3_resout"] += old_base_refusal is not None
             current = state
             for turn, revision in ((5, "v5"), (6, "v6")):
                 current = following(current, result, revision)

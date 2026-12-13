@@ -3090,7 +3090,7 @@ déjà sans refus.
 Exemples, dans `pilote-ordinaire/6` (v6). N, monde d'E de 10 habitants et 2 VI, porte FV, enveloppe vide
 d'A en paix : seul camp en guerre par ses VI, E prend FV, qui passe en guerre ; N reste à E avec ses 2 VI
 (au lieu de `enveloppe_tierce_sur_monde_protege_hors_tranche`). Si N est sans protection et que FA (4 VC
-d'A) et FE (2 VC d'E) y sont en guerre, N est neutralisé avec ses 10 habitants et l'enveloppe FV de P
+d'A) et FE (2 VC d'E) y sont en guerre, N est neutralisé avec ses 10 habitants et FV, ici enveloppe vide d'un tiers P,
 devient neutre et en guerre (au lieu de `enveloppe_plusieurs_camps_hors_tranche`). Si FA y est seule en
 guerre et que FV est à E, en paix, A prend N et FV, en guerre (au lieu de
 `posture_enveloppe_capturee_hors_tranche`). Si N est neutre et vide, A prend FV et N reste neutre (au lieu de

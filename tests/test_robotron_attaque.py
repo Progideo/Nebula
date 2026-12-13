@@ -411,6 +411,19 @@ class RulesTests(unittest.TestCase):
 
 
 class GuardTests(unittest.TestCase):
+    def test_twin_without_the_lot_keeps_the_rules_before_p3(self):
+        # NBL-D105 : J0, monde industriel d'E, porte FV, enveloppe d'E en paix, et F1 (6 VC de J). Avant
+        # P3, la base levait sans le lot (enveloppe et plusieurs camps) et excusait le lot ; le jumeau sans
+        # le lot garde cette lecture, sinon « SET_PEACE F3 », que main acceptait, serait refusé.
+        for j_peace in (True, False):
+            with self.subTest(j_peace=j_peace):
+                state = setup(Fleet("F3", "E", "J0", 10, 1, 0, False), Fleet("F7", "E", "J0", 0, 0, 0, True),
+                              Fleet("F1", "J", "J0", 6, 0, 0, j_peace),
+                              J0={"owner": "E", "population": 2, "cap": 3, "industries": 3})
+                lot = (Order("e0", "E", Action.SET_PEACE, "F3"),)
+                self.assertEqual(r2.deposit(state, "E", *lot), set())
+                self.assertEqual({r2.chain(state, lot, seed, 3) for seed in range(5)}, {None})
+
     def test_blockade(self):
         # NBL-D88 : sur un monde industriel exposé au blocage IV.7 (flotte étrangère publiée, ou flotte
         # propre en guerre sur le monde d'un autre), la population change au poids 14 : la base levait.

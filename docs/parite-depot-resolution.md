@@ -930,6 +930,14 @@ SQLite de `test_fleet_destruction_turn`).
   publiée ou d’une enveloppe propre en orbite (NBL-D95) : toutes les issues (monde robotisé, humains
   restants, monde vidé) se résolvent depuis NBL-D103 et NBL-D105.
 
+Le « jumeau » (la même hypothèse sans le lot, qui excuse un lot quand la base lèverait de toute
+façon) reste classé avec les règles d’avant P3 (`fallback=False`). Sinon, une hypothèse que la base
+levait avant P3 sans le lot n’excuse plus rien, et un lot que `origin/main` acceptait, comme
+« SET_PEACE » d’une flotte d’E sur son monde industriel J0 qui porte une enveloppe d’E et 6 VC de J,
+serait refusé (`capture_en_orbite_hors_tranche`) alors que la base le résout. La revue en a mesuré
+10 sur 23 883 lots ; après correction, aucun lot accepté par `origin/main` n’est refusé (9 336 lots)
+et NBL-D70 tient (12 022 lots, 0 levée seule).
+
 Le diagnostic `capture_en_orbite_hors_tranche` de `src/nebula/_draft_html.py` ne parle plus des
 flottes vides. Restent le budget du poids 1 sous blocage, le changement de camp d’un monde
 industriel, le départ d’une flotte vidée par son propre lot et l’arrivée en guerre dans un monde
