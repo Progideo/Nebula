@@ -1,0 +1,515 @@
+"""Générateur de mi-partie pour `robotron-combat/1` (NBL-D70), repris du troisième réviseur (`gen3.py`).
+
+Outil de recette hors de la découverte de `unittest` (nom sans préfixe `test`) ; la suite n'en joue
+qu'un échantillon (`test_robotron_combat.MidGameFuzzTests`). Usage :
+
+    PYTHONPATH=src:tests python3 tests/robotron_mi_partie.py <graine> <parties> [tours_amorce] [tours_fuzz]
+
+(`tours_amorce` -1 : 5 à 10 tirés au sort ; mesures de NBL-D70 : `<graine> 250 -1 5`, graines 11 à 40).
+
+Structure (différente de `fuzz_state` / `fuzz_orders` de la recette et de `fuzz2.py` de la deuxième revue) :
+- départ réel : galaxie générée (trous noirs possibles), dossier de départ gelé, rapports du tour zéro ;
+  mondes non possédés retouchés (population, plafond, MP, mines neutres, parfois industries) ;
+- 5 à 10 tours d'amorce joués par un joueur scripté par classe (expansion par émigration, construction
+  de VC/VT, chargement/déchargement, exploration en paix, mise en guerre et tirs quand une cible est vue),
+  chaque lot passant par le dépôt réel (garde comprise) ;
+- puis tours « fuzz » : les ordres sont tirés du SEUL rapport publié (pas de l'instantané) : chaînes de
+  transferts entre plusieurs flottes d'une orbite, VT construits puis chargés, déchargements sur mondes
+  étrangers, sondages vers mondes non propres, recherches RAD/ALI, plafonds, VC→VI/VP puis VI→flotte,
+  émigrations multiples, trajets, tirs multiples ;
+- chaque lot accepté est rejoué seul puis 3 tours sans ordre ; une levée est classée « monde_non_observe »
+  si retirer les entrées en monde non observé la fait disparaître, ou si le lot réduit (ddmin) ne tient
+  qu'à ces entrées ; sinon « SEUL ». Un tour n'est mesuré que si la base le résout sans aucun lot.
+"""
+import random
+import sys
+from collections import Counter, defaultdict
+from dataclasses import asdict, replace
+from datetime import timedelta
+
+from nebula.coloniser import (
+    ROBOTRON_COMBAT_PROFILE as PROFILE, Action, FrozenOrders, InvalidTurn, ObservationResearchPlayer as P,
+    Order, RouteOrder, Snapshot, UnsupportedScenario, World, resolve_turn,
+)
+from nebula.population import plan_capacity
+from nebula.galaxy import GalaxySpec, generate_galaxy
+from nebula.knowledge import BlackHoleIntel, DetailedFleet
+from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
+from nebula.turns import GameTurns, Mode
+from test_missionnaire_conversion import seeded_draws
+from test_turns import H, TICK
+
+ROLES = (("R", "robotron"), ("S", "robotron"), ("E", "empereur"), ("A", "antiquaire"))
+RESEARCH = (Action.RESEARCH_ATT, Action.RESEARCH_DEF, Action.RESEARCH_CAR, Action.RESEARCH_DEP,
+            Action.RESEARCH_RAD, Action.RESEARCH_ALI)
+GUARD = frozenset((
+    "tir_destruction_complete_hors_tranche", "combat_flotte_vide_hors_tranche",
+    "repartition_protections_mixtes_hors_tranche", "blocage_industriel_variable_hors_tranche",
+    "emigration_et_blocage_hors_tranche", "budget_sous_blocage_hors_tranche", "capture_en_orbite_hors_tranche",
+    "interaction_en_trajet_hors_tranche", "arrivee_en_guerre_monde_non_observe_hors_tranche",
+    "main_d_oeuvre_miniere_hors_tranche", "up_au_dela_du_plafond", "niveau_ali_hors_tranche",
+    "quantite_chargement_mp_hors_tranche", "conflit_chargement_mp_hors_tranche",
+    "quantite_dechargement_mp_hors_tranche", "surpopulation_et_mine_hors_tranche", "surpopulation_a_l_arrivee",
+    "dep_insuffisant", "budget_de_production_insuffisant", "blocage_industriel_minier_hors_tranche",
+    "deplacement_flotte_videe_hors_tranche", "protection_de_monde_neutre_hors_tranche",
+    "tir_protections_ou_orbite_invalide"))
+
+
+def nxt(state, result):
+    return replace(state, turn=state.turn + 1, revision=f"v{state.turn + 1}", worlds=result.final.worlds,
+                   fleets=result.final.fleets, players=tuple(result.players))
+
+
+def run(state, orders, seed):
+    try:
+        return resolve_turn(state, FrozenOrders(state.game, state.turn, state.revision, tuple(orders)),
+                            seeded_draws(seed)), None
+    except (InvalidTurn, UnsupportedScenario) as e:
+        return None, f"{type(e).__name__}:{e}"
+
+
+def chain(state, orders, seed, idle=3):
+    for k in range(1 + idle):
+        res, err = run(state, orders if k == 0 else (), seed + k)
+        if err:
+            return k, err
+        state = nxt(state, res)
+    return None
+
+
+def make_start(rng, seed):
+    for attempt in range(60):
+        n = rng.randint(16, 28)
+        w = rng.randint(5, 7)
+        h = max(4, -(-n // w) + rng.randint(0, 2))
+        spec = GalaxySpec(w, h, n, 4, black_holes=rng.choice((0, 0, 1)), density=rng.choice((5, 10, 25, 40)))
+        try:
+            draft = generate_galaxy(spec, seed + attempt)
+            break
+        except Exception:
+            continue
+    else:
+        raise RuntimeError("galaxie")
+    pop = rng.randint(8, 25)
+    home = Resources(pop, pop + rng.randint(0, 15), rng.randint(3, 12), rng.randint(5, 30), 0,
+                     rng.choice((0, rng.randint(1, 5))), rng.choice((0, rng.randint(1, 5))))
+    other = Resources(0, rng.randint(0, 20), 0, rng.randint(0, 10), 0)
+    settings = StartSettings(f"g3-{seed}", home, other, initial_rad=rng.randint(1, 3),
+                             fleet_vc=rng.randint(1, 6), fleet_vt=rng.randint(0, 2),
+                             duration_min=40, duration_max=40, mode=Mode.AUTOMATED)
+    entries = tuple(ChosenEntry("c-" + i, (EntryChoice(r, i, 40),), 0) for i, r in ROLES)
+    start = freeze_start(draft, settings, entries, tuple(zip([i for i, _ in ROLES], draft.starts)))
+    homes = {wd.id for wd in start.worlds if wd.owner}
+    worlds = []
+    for wd in start.worlds:
+        if wd.kind != "ordinaire" or wd.id in homes:
+            worlds.append(wd)
+            continue
+        cap = rng.randint(0, 30)
+        popn = rng.choice((0, 0, rng.randint(0, cap)))
+        mine = rng.randint(1, 4) if rng.random() < 0.25 else 0
+        ind = rng.randint(1, 4) if rng.random() < 0.08 else 0
+        worlds.append(replace(wd, population=popn, cap=cap, mp=rng.randint(0, 25), mining_capacity=mine,
+                              industries=ind if popn else 0))
+    players = []
+    for (ident, role), p in zip(ROLES, start.players):
+        assert p.id == ident
+        players.append(P(ident, role, p.ali, p.rad, p.dep, p.car, 0, rng.randint(1, 3), rng.randint(1, 3)))
+    state = Snapshot(settings.game, 1, "v1", PROFILE, 40, tuple(players), tuple(worlds), start.fleets)
+    reports = tuple(next(r for r in start.reports if r.knowledge.player == ident) for ident, _ in ROLES)
+    return state, reports
+
+
+class Game:
+    def __init__(self, state, reports):
+        self.now = [H - TICK]
+        self.app = GameTurns({"c-" + p.id: p.id for p in state.players}, reports,
+                             clock=lambda: self.now[0], mode=Mode.AUTOMATED)
+        self.state, self.deadline = state, H
+        self.app.open(state, self.deadline)
+        self.now[0] = self.deadline - TICK
+
+    def report(self, pid):
+        return self.app.report("c-" + pid)
+
+    def submit(self, pid, orders):
+        res = self.app.submit("c-" + pid, self.state.turn, tuple(orders))
+        errs = defaultdict(set)
+        for d in res.review.diagnostics:
+            if d.severity == "erreur":
+                for i in d.orders:
+                    errs[i].add(d.code)
+                if not d.orders:
+                    errs["*"].add(d.code)
+        return res.receipt is not None, errs
+
+    def deposit(self, pid, orders, tally=None):
+        """Dépôts successifs sans les ordres refusés ; rend le lot accepté."""
+        for attempt in range(4):
+            if not orders:
+                self.submit(pid, ())
+                return ()
+            ok, errs = self.submit(pid, orders)
+            if tally is not None:
+                for o in orders:
+                    key = o.action.name
+                    tally[key]["soumis_%d" % attempt] += 1
+                    if errs.get(o.id, set()) & GUARD:
+                        tally[key]["garde_%d" % attempt] += 1
+                    elif o.id in errs:
+                        tally[key]["autre_%d" % attempt] += 1
+                        for c in errs[o.id]:
+                            tally["CODES"][c] += 1
+            if ok:
+                return tuple(orders)
+            orders = tuple(o for o in orders if o.id not in errs)
+            if "*" in errs:
+                orders = ()
+        self.submit(pid, ())
+        return ()
+
+    def advance(self, seed):
+        self.now[0] = self.deadline
+        batch = self.app.close(self.state.turn)
+        try:
+            self.app.resolve(self.state.turn, seeded_draws(seed))
+        except (InvalidTurn, UnsupportedScenario) as e:
+            return f"{type(e).__name__}:{e}", None
+        self.app.publish(self.state.turn)
+        result = self.app._publication._resolved[self.state.turn].result
+        replay = resolve_turn(self.state, batch.engine_batch, seeded_draws(seed))
+        self.state = nxt(self.state, result)
+        self.deadline += timedelta(days=7)
+        self.app.open(self.state, self.deadline)
+        self.now[0] = self.deadline - TICK
+        return None, (replay == result, result)
+
+
+def bfs_path(state, src, dst):
+    links = {w.id: w.links for w in state.worlds if w.kind == "ordinaire"}
+    prev, todo = {src: None}, [src]
+    for here in todo:
+        if here == dst:
+            break
+        for nb in links.get(here, ()):
+            if nb in links and nb not in prev:
+                prev[nb] = here
+                todo.append(nb)
+    if dst not in prev:
+        return None
+    path = []
+    while dst != src:
+        path.append(dst)
+        dst = prev[dst]
+    return path[::-1]
+
+
+def bot_raids(rng, state, me, orders, dep):
+    """Amorce seulement : quelques flottes partent en paix vers le départ d'un autre joueur."""
+    homes = [w.id for w in state.worlds if w.owner and w.owner != me]
+    used = {o.subject for o in orders}
+    out = []
+    for f in state.fleets:
+        if f.owner != me or f.id in used or rng.random() > 0.35 or not homes:
+            continue
+        path = bfs_path(state, f.world, rng.choice(homes))
+        if not path:
+            continue
+        path = path[:max(1, dep)]
+        n = len(orders) + len(out)
+        out.append(Order(f"{me.lower()}{n + 1:02d}", me, Action.SET_PEACE, f.id))
+        if len(path) == 1:
+            out.append(Order(f"{me.lower()}{n + 2:02d}", me, Action.MOVE, f.id, path[0]))
+        else:
+            out.append(RouteOrder(f"{me.lower()}{n + 2:02d}", me, Action.ROUTE, f.id, None, None, tuple(path)))
+    return tuple(orders) + tuple(out)
+
+
+def gen_orders(rng, report, me, mode):
+    """Lot tiré du seul rapport publié. mode='bot' : sobre ; mode='fuzz' : combinaisons rares."""
+    k = report.knowledge
+    intel = {w.id: w for w in k.worlds}
+    fresh = {i: w.details for i, w in intel.items()
+             if not isinstance(w, BlackHoleIntel) and w.seen_turn == k.turn and w.details is not None}
+    known_links = {i: w.links for i, w in intel.items() if w.links}
+    own = list(k.own_fleets)
+    foreign = defaultdict(list)
+    for f in report.foreign_fleets:
+        foreign[f.world].append(f)
+    orders = []
+    fuzz = mode == "fuzz"
+
+    def add(action, subject, target=None, amount=None, path=None):
+        oid = f"{me.lower()}{len(orders) + 1:02d}"
+        if path is not None:
+            orders.append(RouteOrder(oid, me, action, subject, None, None, tuple(path)))
+        else:
+            orders.append(Order(oid, me, action, subject, target, amount))
+
+    def walk(start, length):
+        path, here = [], start
+        for _ in range(length):
+            nb = known_links.get(here)
+            if not nb:
+                break
+            here = rng.choice(nb)
+            path.append(here)
+        return path
+
+    by_world = defaultdict(list)
+    for f in own:
+        by_world[f.world].append(f)
+    # Orbites : chaînes de transferts entre flottes propres.
+    for wid, group in by_world.items():
+        if len(group) >= 2 and rng.random() < (0.6 if fuzz else 0.3):
+            rng.shuffle(group)
+            chain_len = rng.randint(2, len(group))
+            for a, b in zip(group[:chain_len], group[1:chain_len]):
+                kind = rng.choice((Action.TRANSFER_VC, Action.TRANSFER_VC, Action.TRANSFER_VT))
+                have = a.vc if kind is Action.TRANSFER_VC else a.vt
+                amt = rng.choice((have, max(1, have // 2), rng.randint(1, 6))) if fuzz else max(1, have)
+                if amt:
+                    add(kind, a.id, b.id, amt)
+    for f in own:
+        here = fresh.get(f.world)
+        links = known_links.get(f.world, ())
+        foes = foreign.get(f.world, [])
+        r = rng.random()
+        steps = rng.sample(("posture", "fire", "pfire", "probe", "move", "route", "load", "unload", "vcw",
+                            "build", "feedw"), rng.randint(1, 4 if fuzz else 2))
+        for st in steps:
+            if st == "posture" and (fuzz or foes):
+                add(Action.SET_WAR if rng.random() < 0.6 else Action.SET_PEACE, f.id)
+            elif st == "fire" and foes:
+                for _ in range(rng.randint(1, 2 if fuzz else 1)):
+                    add(rng.choice((Action.FIRE, Action.CONDITIONAL_FIRE)), f.id, rng.choice(foes).id)
+            elif st == "pfire" and here is not None and here.owner not in (None, me) and (here.vi or here.vp or fuzz):
+                add(Action.FIRE_PROTECTIONS, f.id)
+            elif st == "probe" and links and f.vc:
+                targets = [l for l in links if (fresh.get(l) is None or fresh[l].owner != me)] or list(links)
+                for _ in range(rng.randint(1, min(3, f.vc) if fuzz else 1)):
+                    add(Action.PROBE_VC, f.id, rng.choice(targets))
+            elif st == "move" and links:
+                if fuzz and rng.random() < 0.3:
+                    add(Action.SET_PEACE, f.id)
+                add(Action.MOVE, f.id, rng.choice(links))
+            elif st == "route" and links:
+                p = walk(f.world, rng.randint(2, k.dep + (1 if fuzz else 0)))
+                if len(p) >= 2:
+                    add(Action.ROUTE, f.id, path=p)
+            elif st == "load" and here is not None and here.mp:
+                amt = None if rng.random() < 0.5 else rng.randint(1, max(1, here.mp))
+                add(Action.LOAD_MP, f.id, None, amt)
+            elif st == "unload" and (f.cargo_mp or fuzz):
+                amt = None if rng.random() < 0.5 else rng.randint(1, max(1, f.cargo_mp or 3))
+                add(Action.UNLOAD_MP, f.id, None, amt)
+            elif st == "vcw" and here is not None and here.owner == me and f.vc:
+                add(rng.choice((Action.TRANSFER_VC_TO_VI, Action.TRANSFER_VC_TO_VP)), f.id, None,
+                    rng.randint(1, f.vc))
+            elif st == "build" and here is not None and here.owner == me:
+                kind = rng.choice((Action.BUILD_VC, Action.BUILD_VT))
+                add(kind, f.world, f.id, rng.randint(1, max(1, min(here.mp, here.industries, 6))))
+                if kind is Action.BUILD_VT and rng.random() < 0.6:
+                    add(Action.LOAD_MP, f.id, None, None if rng.random() < 0.5 else rng.randint(1, 4))
+            elif st == "feedw" and here is not None and here.owner == me and (here.vi or here.vp):
+                kind = Action.TRANSFER_VI_TO_FLEET if here.vi else Action.TRANSFER_VP_TO_FLEET
+                add(kind, f.world, f.id, rng.randint(1, max(here.vi, here.vp)))
+                if foes and rng.random() < 0.5:
+                    add(Action.FIRE, f.id, rng.choice(foes).id)
+    for wid, d in fresh.items():
+        if d.owner != me:
+            continue
+        budget = max(1, min(d.industries, d.population, d.mp))
+        links = known_links.get(wid, ())
+        spent0 = len(orders)
+        for _ in range(rng.randint(1, 4 if fuzz else 2)):
+            r = rng.random()
+            if r < 0.25 and d.population > 2 and links:
+                tgt = rng.choice(links)
+                amt = rng.randint(1, max(1, min(d.population // 2, 8)))
+                add(Action.EMIGRATE, wid, tgt, amt)
+                if fuzz and rng.random() < 0.3 and fresh.get(tgt) is not None and fresh[tgt].owner == me:
+                    add(Action.RAISE_POPULATION_CAP, tgt, None, rng.randint(1, 4))
+            elif r < 0.45:
+                tech = rng.choice(RESEARCH) if fuzz else rng.choice((Action.RESEARCH_ATT, Action.RESEARCH_DEF,
+                                                                     Action.RESEARCH_DEP, Action.RESEARCH_CAR))
+                add(tech, wid, None, rng.randint(1, budget if not fuzz else rng.choice((2, budget, 12))))
+            elif r < 0.55:
+                add(rng.choice((Action.BUILD_VI, Action.BUILD_VP)), wid, None, rng.randint(1, max(1, budget // 2)))
+            elif r < 0.62:
+                add(rng.choice((Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY)), wid, None, 1)
+            elif r < 0.72:
+                add(Action.RAISE_POPULATION_CAP, wid, None, rng.randint(1, max(1, budget)))
+            elif r < 0.8 and (d.vi or d.vp):
+                add(rng.choice((Action.VP_TO_VI, Action.VI_TO_VP)), wid, None, rng.randint(1, max(d.vi, d.vp)))
+            elif r < 0.9 and fuzz and (d.vi or d.vp) and by_world.get(wid):
+                f = rng.choice(by_world[wid])
+                add(rng.choice((Action.TRANSFER_VI_TO_FLEET, Action.TRANSFER_VP_TO_FLEET)), wid, f.id,
+                    rng.randint(1, max(d.vi, d.vp)))
+        if rng.random() < 0.7:
+            # Dépenses du monde ramenées au budget publié (sinon l'aperçu refuse tout).
+            spend = (Action.EMIGRATE, Action.RAISE_POPULATION_CAP, Action.BUILD_VI, Action.BUILD_VP,
+                     Action.BUILD_INDUSTRY) + RESEARCH
+            total = 0
+            for i in range(spent0, len(orders)):
+                o = orders[i]
+                if o.subject == wid and o.action in spend and o.amount:
+                    cost = o.amount * (5 if o.action is Action.BUILD_INDUSTRY else 1)
+                    if total + cost > budget:
+                        orders[i] = replace(o, amount=max(1, (budget - total) // (5 if o.action is Action.BUILD_INDUSTRY else 1)))
+                        cost = orders[i].amount * (5 if o.action is Action.BUILD_INDUSTRY else 1)
+                    total += cost
+    # Budget publié : on retire au hasard des dépenses tant qu'elles dépassent (75 % des lots).
+    if rng.random() < 0.75:
+        spend = {Action.EMIGRATE, Action.RAISE_POPULATION_CAP, Action.BUILD_VI, Action.BUILD_VP, Action.BUILD_VC,
+                 Action.BUILD_VT, Action.BUILD_INDUSTRY, *RESEARCH}
+        def cost(o):
+            if o.action is Action.BUILD_INDUSTRY:
+                return 5 * (o.amount or 0)
+            if o.action is Action.RAISE_POPULATION_CAP:
+                d = fresh.get(o.subject)
+                return plan_capacity(d.cap, o.amount).production_units if d else 0
+            return o.amount or 0
+        for wid, d in fresh.items():
+            if d.owner != me:
+                continue
+            budget = min(d.industries, d.population, d.mp)
+            mine = [o for o in orders if o.action in spend and o.subject == wid]
+            rng.shuffle(mine)
+            while mine and sum(cost(o) for o in mine) > budget:
+                drop = mine.pop()
+                orders.remove(drop)
+                if drop.action in (Action.BUILD_VT,):
+                    pass
+    rng.shuffle(orders)
+    return tuple(orders)
+
+
+def entering_unobserved(report, orders):
+    k = report.knowledge
+    fresh = {w.id for w in k.worlds if getattr(w, "seen_turn", None) == k.turn and getattr(w, "details", None) is not None}
+    return {o.id for o in orders if any(p not in fresh for p in (
+        o.path if o.action is Action.ROUTE else (o.target,) if o.action in (Action.MOVE, Action.EMIGRATE) else ()))}
+
+
+def ddmin(state, orders, seed, code):
+    """Sous-lot minimal qui lève encore avec le même message."""
+    cur = list(orders)
+    changed = True
+    while changed and len(cur) > 1:
+        changed = False
+        for i in range(len(cur)):
+            trial = cur[:i] + cur[i + 1:]
+            bad = chain(state, trial, seed)
+            if bad and bad[1] == code:
+                cur = trial
+                changed = True
+                break
+    return tuple(cur)
+
+
+def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally):
+    try:
+        state, reports = make_start(rng, seed)
+    except Exception as e:
+        stats["depart_refuse:" + type(e).__name__ + ":" + str(e)[:40]] += 1
+        return
+    if chain(state, (), seed, 1):
+        stats["amorces_ecartees"] += 1
+        return
+    try:
+        g = Game(state, reports)
+    except Exception as e:
+        stats["ouverture_refusee:" + type(e).__name__ + ":" + str(e)[:60]] += 1
+        return
+    stats["parties"] += 1
+    for step in range(warm + fuzz_turns):
+        mode = "bot" if step < warm else "fuzz"
+        lots = {}
+        for p in g.state.players:
+            report = g.report(p.id)
+            orders = gen_orders(rng, report, p.id, mode)
+            if mode == "bot":
+                orders = bot_raids(rng, g.state, p.id, orders, p.dep)
+            kept = g.deposit(p.id, orders, tally if mode == "fuzz" else None)
+            if kept:
+                lots[p.id] = (kept, report)
+        seedk = seed * 100 + step
+        base_ok = chain(g.state, (), seedk, 3) is None
+        if mode == "fuzz" and lots:
+            if not base_ok:
+                stats["base_sans_ordre_leve"] += 1
+            else:
+                for pid, (orders, report) in lots.items():
+                    stats["lots_acceptes"] += 1
+                    stats["ordres_acceptes"] += len(orders)
+                    bad = chain(g.state, orders, seedk)
+                    if not bad:
+                        continue
+                    hidden = entering_unobserved(report, orders)
+                    label = "SEUL"
+                    holes = {w.id for w in report.knowledge.worlds if isinstance(w, BlackHoleIntel)}
+                    if any(set(o.path if o.action is Action.ROUTE else (o.target,)) & holes for o in orders
+                           if o.action in (Action.MOVE, Action.ROUTE, Action.EMIGRATE)):
+                        stats["lot_vers_trou_noir_connu_accepte"] += 1
+                    if hidden and not chain(g.state, tuple(o for o in orders if o.id not in hidden), seedk):
+                        label = "monde_non_observe"
+                    elif hidden and {o.id for o in ddmin(g.state, orders, seedk, bad[1])} <= hidden:
+                        # Le lot réduit ne tient qu'aux ordres vers des mondes non observés : retirer
+                        # ceux-ci du lot entier peut révéler une autre levée, d'un lot jamais déposé.
+                        label = "monde_non_observe"
+                    alone[(label, bad[0], bad[1])] += 1
+                    if label == "SEUL":
+                        samples.append((seed, step, pid, g.state, orders, bad, report, seedk))
+        elif mode == "bot":
+            stats["lots_amorce"] += len(lots)
+        # Combinaison : on retire des lots tant que l'ensemble lève (information cachée entre joueurs).
+        combined = [o for pid in sorted(lots) for o in lots[pid][0]]
+        if lots and run(g.state, combined, seedk)[1]:
+            stats["tour_combine_leve:" + mode] += 1
+            for pid in sorted(lots, key=lambda _: rng.random()):
+                g.submit(pid, ())
+                del lots[pid]
+                combined = [o for q in sorted(lots) for o in lots[q][0]]
+                if not run(g.state, combined, seedk)[1]:
+                    break
+        err, info = g.advance(seedk)
+        if err:
+            stats[f"partie_arretee:{mode}:{'avec' if lots else 'sans'}:{err}"] += 1
+            return
+        same, result = info
+        if not same:
+            stats["rejeu_different"] += 1
+        for p in g.state.players:
+            pub = repr(asdict(g.report(p.id)))
+            if "destruction_du_robotron" in pub or ("vaisseaux_detruits" in pub and p.role != "robotron"):
+                stats["fuite"] += 1
+        stats["tours_resolus:" + mode] += 1
+        if mode == "fuzz":
+            stats["flottes_moy_x100"] += 0
+            stats["mondes_possedes"] += sum(1 for w in g.state.worlds if w.owner)
+            stats["flottes"] += len(g.state.fleets)
+            stats["orbites_multi"] += sum(1 for c in Counter((f.owner, f.world) for f in g.state.fleets).values() if c > 1)
+
+
+def play(base, count, warm=-1, fuzz_turns=5):
+    """(statistiques, levées des lots seuls, échantillons SEUL, refus par action) de `count` parties."""
+    rng = random.Random(base)
+    stats, alone, samples, tally = Counter(), Counter(), [], defaultdict(Counter)
+    for i in range(count):
+        w = warm if warm >= 0 else rng.randint(5, 10)
+        game(base * 10000 + i, rng, w, fuzz_turns, stats, alone, samples, tally)
+    return stats, alone, samples, tally
+
+
+if __name__ == "__main__":
+    base, count = int(sys.argv[1]), int(sys.argv[2])
+    warm = int(sys.argv[3]) if len(sys.argv) > 3 else 7
+    fz = int(sys.argv[4]) if len(sys.argv) > 4 else 4
+    stats, alone, samples, tally = play(base, count, warm, fz)
+    print("STATS", dict(sorted(stats.items())))
+    print("ALONE", dict(alone))
+    print("TALLY", {k: dict(v) for k, v in sorted(tally.items())})
+    for seed, step, pid, state, orders, bad, report, seedk in samples[:5]:
+        print("--- ECHANTILLON", seed, step, pid, bad, "seedk", seedk)
+        print("  minimal", ddmin(state, orders, seedk, bad[1]))
