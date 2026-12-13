@@ -22,7 +22,9 @@ _DEFENCE = (0, 100, 90, 81, 73, 66, 59, 53, 48, 43, 39, 35, 31)
 
 def valid_combat_levels(player: "CombatPlayer") -> bool:
     maxima = {"empereur": (12, 10), "antiquaire": (10, 12), "marchand": (9, 8), "pirate": (10, 10),
-              "explorateur": (9, 9), "missionnaire": (10, 10)}
+              "explorateur": (9, 9), "missionnaire": (10, 10),
+              # Lot R1 : R02 § IV.3.2–3 pp. 16–17, 10 pour « les autres personnages ».
+              "robotron": (10, 10)}
     att_max, def_max = maxima[player.role]
     return (type(player.att) is int and 1 <= player.att <= att_max
             and type(player.defence) is int and 1 <= player.defence <= def_max)

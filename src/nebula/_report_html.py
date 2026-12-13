@@ -143,6 +143,7 @@ _MOTIVES = {
     "pillages": "Pillages",
     "flottes_possedees": "Flottes possédées",
     "mondes_possedes": "Mondes possédés",
+    "vaisseaux_detruits": "Vaisseaux détruits",
     "mondes_convertis": "Mondes convertis",
     "convertis": "Convertis",
     "destructions_en_combat": "Destructions en combat",
