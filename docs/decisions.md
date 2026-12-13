@@ -658,6 +658,17 @@ proche est le chargement et le déchargement « C x P » / « D x P » de
 présents. Pour M_15, « E 43 P » donnerait alors environ 37 non-convertis
 et 6 convertis. Recommandation retenue selon la consigne du propriétaire
 du projet du 12 décembre 2026.
+
+Mise à jour du 13 décembre 2026 : D46 reste la règle de
+`missionnaire-convertis/1` et `missionnaire-conversion/1`. Dans
+`missionnaire-emigration/1` (lot M4), « E x C » et « E x P » sont raccordés ;
+« E x N » n’y emmène toujours que des non-convertis, mais un ordre qui en
+demande trop n’est plus « hors tranche » : il est refusé au dépôt et gardé à la
+résolution sous le code `emigration_non_convertis_insuffisants`, avec le même
+pire cas de surpopulation. La répartition de « E x P » est fixée par
+[NBL-D53](#nbl-d53--répartition-de--e-x-p--au-prorata-acceptée-le-13-décembre-2026)
+(exactement 37 et 6 pour M_15), l’arrivée de convertis par
+[NBL-D54](#nbl-d54--les-convertis-émigrés-restent-à-leur-foi-acceptée-le-13-décembre-2026).
 Voir [le Missionnaire](missionnaire.md#m2--profil-missionnaire-convertis1).
 
 ## NBL-D47 — 1 point pour 10 convertis, au total de la galaxie (acceptée le 12 décembre 2026)
@@ -868,6 +879,85 @@ monde dont l’enveloppe a été neutralisée sous cette règle, ce monde repren
 les gardes de la base (voir le Missionnaire, limites M3). Recommandation
 retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
+
+## NBL-D53 — Répartition de « E x P » au prorata (acceptée le 13 décembre 2026)
+
+Dans `missionnaire-emigration/1`, l’ordre « M_m E x P M_n » emmène des
+non-convertis et des convertis dans le rapport où ils sont présents au poids 5,
+comme « C x P » et « D x P » de § V.3, sans tirage. Le calcul se fait monde de
+départ par monde de départ, après l’ouverture (surpopulation comprise) : les
+ordres « E x N » et « E x C » du même monde sont d’abord retirés de leur
+catégorie ; il reste N’ non-convertis et C’ convertis. Les ordres « E x P » de ce
+monde sont pris dans l’ordre de leurs identifiants, et la part convertie de leur
+cumul est `P × C’ / (N’ + C’)` arrondie au plus proche, la demi-unité allant aux
+non-convertis ; chaque ordre reçoit l’écart de ce cumul avec celui de l’ordre
+précédent. Le total ne dépend que de la somme des ordres, jamais de l’ordre de
+saisie, et aucune catégorie ne peut être dépassée.
+
+M_15, monde de Maxtor, a 86 habitants dont 12 convertis de Miria : « E 43 P »
+emmène 43 × 12 / 86 = 6 convertis et 37 non-convertis ; vers un monde neutre,
+Maxtor (37) l’emporte sur la Foi de Miria (6, NBL-D54). Un monde de 4 habitants
+dont 2 convertis : « E 1 P » emmène 1 non-converti (0,5 → 0), « E 3 P » 2
+non-convertis et 1 converti (1,5 → 1) ; deux ordres « a » et « b » d’une
+population chacun donnent un cumul de 0 puis de 1 converti, porté par « b ».
+E0, 10 habitants dont 4 convertis, avec « E 2 C » et « E 4 P » : il reste 6 N et
+2 C, et « E 4 P » emmène 3 N et 1 C.
+
+R02 § IV.2, p. 15, laisse le choix au programme ; § V.3, p. 24, conserve le
+rapport pour les ordres « P » de chargement et de déchargement. Un arrondi
+déterministe, plutôt qu’un tirage, garde l’aperçu exact, ne crée aucune clé de
+tirage nouvelle et laisse le rejeu indépendant de l’ordre de saisie ; la
+demi-unité aux non-convertis évite qu’un « E x P » serve davantage une Foi
+étrangère que le strict rapport. Le refus au dépôt de « E x N » et « E x C »
+au-delà de leur catégorie, dans le pire cas de surpopulation (tous les
+excédentaires tirés dans cette catégorie, puis morts), suffit : la part de
+« E x P » ne dépasse jamais ce qui reste, puisque le budget du poids 3 borne
+déjà toutes les émigrations par la population. Recommandation retenue selon la
+consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m4--profil-missionnaire-emigration1).
+
+## NBL-D54 — Les convertis émigrés restent à leur Foi (acceptée le 13 décembre 2026)
+
+Dans `missionnaire-emigration/1`, seul le propriétaire du monde de départ
+donne l’ordre « E x C » ou « E x P », mais les convertis émigrés restent à la
+Foi du monde de départ. Au poids 5, ils comptent pour cette Foi et non pour le
+donneur d’ordre : sur un monde neutre, la Foi capture avec la même règle de
+majorité et d’égalité que les autres émigrants (§ IV.2, § VII.4). À l’arrivée,
+ils rejoignent les convertis de leur Foi. S’ils arrivent sur un monde qui porte
+une autre Foi, ou si deux Foi arrivent au même tour, les Foi présentes restent
+côte à côte jusqu’à l’étape « Conversion » du même tour, où elles entrent dans
+le conflit A3 déjà raccordé (`resolve_faith`) avec leurs convertis présents et
+leurs VC en guerre ; les convertis des Foi perdantes redeviennent des
+non-convertis (`convertis_perdus`). La visibilité reste celle de D49 : le
+donneur d’ordre voit le monde d’arrivée comme pour toute émigration, et rien
+de plus ; la Foi le voit par ses convertis, présents ou perdus.
+
+Maxtor émigre de E0 vers N, neutre et vide : avec « E 2 N » et « E 3 C » de
+convertis de Miria, Miria prend N (3 contre 2) ; avec 3 et 3, N reste neutre ;
+si Jason émigre 3 non-convertis de K0 vers N au même tour que « E 3 C », il y a
+égalité entre Jason et la Foi de Miria, pas avec Maxtor. P0, monde de P, a
+10 habitants dont 5 convertis de Jason ; Maxtor y émigre 3 convertis de Miria :
+P0 a 13 habitants et reste à P. À l’étape « Conversion », Jason a 5 + 1,25 et
+Miria 3 + 0,75 convertis potentiels ; avec 6 contre 3, Jason garde ses convertis
+avec 5 chances sur 6 et les 3 convertis de Miria redeviennent des
+non-convertis, sinon Miria garde 3 convertis et Jason perd ses 5. Si Maxtor
+émigre 3 convertis de Miria et K, Missionnaire, 2 convertis de Jason vers N
+neutre, Miria prend N au poids 5 (3 contre 2) et le conflit (70 % contre 30 %)
+décide des convertis qui y restent.
+
+R02 § IV.2, p. 15 : « c’est le propriétaire des convertis émigrés qui capture
+le monde s’il est neutre (i.e. pour résoudre l’émigration, on considère que
+c’est le propriétaire des convertis qui a émigré) ». § VI.4.2, pp. 30–31, fait
+du conflit de Foi la conséquence de « convertis de plusieurs missionnaires […]
+sur un même monde », chaque Missionnaire convertissant « comme s’il était seul »
+avant le tirage ; § VIII.1, p. 46, limite la « résolution des conflits issus de
+l’émigration » au poids 5 à la détermination du propriétaire. Résoudre le
+conflit dès le poids 5 aurait demandé un second tirage A3 au même tour et
+privé les nouveaux venus de leur conversion. § IV.2 p. 14 fait rapporter les
+émigrants « au joueur qui les a envoyés » : la base l’applique au donneur
+d’ordre, et D49 informe la Foi. Recommandation retenue selon la consigne du
+propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m4--profil-missionnaire-emigration1).
 
 ## Hors périmètre de la référence documentaire
 

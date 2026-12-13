@@ -21,7 +21,8 @@ Source : [règlement R02 du 14 septembre 2002](https://nebula.ludimail.net/regle
 | Conflit de foi entre missionnaires, A3 | § VI.4.2 pp. 30–31 | **M3** (primitive T07 raccordée) |
 | Exception du pillage qui rend un monde entièrement converti | § VI.4.2 p. 30 ; § VI.2.1 pp. 27–28 | Avec le pillage (absent de la base de M3) |
 | Information du Missionnaire par ses convertis ; information de l’ancien propriétaire | § VI.4.3 p. 31 | **M3** ([NBL-D49](decisions.md#nbl-d49--ce-que-les-convertis-et-la-perte-dun-monde-font-voir-acceptée-le-12-décembre-2026)) |
-| Émigration, chargement et déchargement de convertis (`E x C`, `C x C`, `D x C`) | § IV.2 pp. 14–15 ; § V.3 pp. 23–24 | M4 ; dès M2, l’émigration raccordée (« E x N ») n’emmène que des non-convertis ([NBL-D46](decisions.md#nbl-d46--lémigration-raccordée-nemmène-que-des-non-convertis-acceptée-le-12-décembre-2026)) |
+| Émigration de convertis (`E x C`, `E x P`), capture par la Foi des convertis émigrés | § IV.2 pp. 14–15 ; § V.3 p. 24 (prorata) | **M4** (`missionnaire-emigration/1`), prorata selon [NBL-D53](decisions.md#nbl-d53--répartition-de--e-x-p--au-prorata-acceptée-le-13-décembre-2026), arrivée et conflit de Foi selon [NBL-D54](decisions.md#nbl-d54--les-convertis-émigrés-restent-à-leur-foi-acceptée-le-13-décembre-2026) ; dès M2, « E x N » n’emmène que des non-convertis ([NBL-D46](decisions.md#nbl-d46--lémigration-raccordée-nemmène-que-des-non-convertis-acceptée-le-12-décembre-2026)) |
+| Chargement et déchargement de populations et de convertis (`C x C`, `D x C`, `C x P`, `D x P`) | § V.3 pp. 23–24 ; § VIII.1 pp. 46–47 (poids 5 et 13) | Hors M4 : aucune base ne transporte de population dans les flottes (seulement des MP) ; à livrer avec les chargements de populations |
 | Déconversion par PC (`F_f D x PC`), 1 chance sur 2 par PC, points du marchand | § VI.4.3 p. 31 ; § VI.7 p. 35 ; § VIII.1 p. 46 (poids 9) | M5 |
 | −1 point par vaisseau, population ou industrie détruit en combat, sauf Jihad | § VI.4 p. 29 | M6 |
 | 2 points par martyr, sauf s’il est tué par la cible du Jihad | § VI.4 p. 29 | M6, après les tirs sur les populations |
@@ -127,7 +128,7 @@ converti qui n’appartient pas au Missionnaire de cette Foi.
   tour refuse des convertis différents du résultat précédent.
 
 Restent hors tranche dans ce profil : la conversion automatique et le conflit de Foi
-(livrés par M3 dans un profil distinct), les ordres `E x C`, `E x N`, `C x C`, `D x C` (M4), la déconversion
+(livrés par M3 dans un profil distinct), les ordres `E x C` et `E x P` (livrés par M4 dans un profil distinct), `C x C`, `D x C`, la déconversion
 (M5), les martyrs, les pénalités de combat et le Jihad (M6, M7), la
 surpopulation au prorata, l’espionnage par les convertis et les tirs
 sélectifs des VP. Aucun converti ne peut apparaître en partie amorcée par
@@ -245,8 +246,9 @@ Restent hors tranche, sans résultat partiel :
 - le Jihad, les martyrs et les pénalités de destruction (M6, M7) ; le tir d’un
   autre joueur sur une flotte ou les protections du Missionnaire ne coûte que
   des vaisseaux ;
-- la déconversion (M5), « E x C », « E x P », « C x C », « D x C » (M4),
-  émigrer des convertis restant refusé au dépôt et à la résolution (D46) ;
+- la déconversion (M5), « C x C », « D x C » ; « E x C » et « E x P » (livrés
+  par M4 dans un profil distinct), émigrer des convertis restant refusé au
+  dépôt et à la résolution dans ce profil (D46) ;
 - le pillage, les cadeaux de monde, les alliances et les tirs sélectifs des
   VP, absents de la base ; l’espionnage des convertis.
 
@@ -314,4 +316,95 @@ ordre du même tirage sont refusés.
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_conversion.py -v
+```
+
+
+## M4 — Profil `missionnaire-emigration/1`
+
+Ce profil optatif reprend M3 (`missionnaire-conversion/1`, sur la base
+`mines-conventions/1`) sans autre mécanique et y raccorde les deux ordres
+d’émigration manquants de R02 § IV.2 pp. 14–15. Les autres profils, M3
+compris, ne changent pas et refusent ces ordres (`ordre_hors_tranche`) au
+dépôt comme à la résolution. Classes admises, maillons, refus et limites :
+ceux de M3.
+
+| Ordre structuré | Code historique | Poids |
+| --- | --- | --- |
+| `emigrer_non_convertis` (inchangé) | `M_m E x N M_n` | 5 |
+| `emigrer_convertis` | `M_m E x C M_n` | 5 |
+| `emigrer_populations` | `M_m E x P M_n` | 5 |
+
+- **Qui donne l’ordre** : le propriétaire du monde de départ, comme pour
+  « E x N » (liaison, budget de 1 UP par population, monde non vidé). Il peut
+  émigrer des convertis d’une autre Foi ; le Missionnaire ne peut pas émigrer
+  ses convertis d’un monde qu’il ne possède pas.
+- **Foi des convertis émigrés** ([NBL-D54](decisions.md#nbl-d54--les-convertis-émigrés-restent-à-leur-foi-acceptée-le-13-décembre-2026)) :
+  au poids 5, ils comptent pour leur Foi, réputée avoir émigré ; sur un monde
+  neutre, la majorité capture et l’égalité laisse le monde neutre
+  (`capture_emigration` au nom de la Foi). Événement `emigration_convertis`
+  (monde, Foi, destination, nombre), en plus de `emigration` au nom du donneur
+  d’ordre.
+- **« E x P »** ([NBL-D53](decisions.md#nbl-d53--répartition-de--e-x-p--au-prorata-acceptée-le-13-décembre-2026)) :
+  prorata N / C de ce que laissent les « E x N » et « E x C » du même monde,
+  arrondi déterministe (demi-unité aux non-convertis), cumulé dans l’ordre des
+  identifiants. M_15, 86 habitants dont 12 convertis : « E 43 P » emmène 37 N
+  et 6 C. Sans converti, « E x P » vaut « E x N ».
+- **Arrivée** (NBL-D54) : les convertis rejoignent ceux de leur Foi. Une autre
+  Foi présente, ou deux Foi arrivées au même tour, entrent dans le conflit A3
+  de l’étape « Conversion » (`resolve_faith`, mêmes clés de tirage que M3) ;
+  les perdants redeviennent non-convertis (`convertis_perdus`, un événement par
+  Foi perdante). Puis D48 et D52 s’appliquent à l’étape de capture.
+- **Parité dépôt / résolution** : `knowledge.validate` refuse, par monde,
+  « E x N » au-delà des non-convertis connus (`emigration_non_convertis_insuffisants`)
+  et « E x C » au-delà des convertis connus (`emigration_convertis_insuffisants`),
+  chacun dans le pire cas de la surpopulation d’ouverture (tous les
+  excédentaires tirés dans cette catégorie, puis morts). La résolution garde les
+  mêmes règles sous les mêmes codes, plus `emigration_populations_insuffisantes`,
+  que le budget du poids 3 rend inatteignable. Les autres gardes d’émigration de
+  la base restent celles de M3.
+- **Points et visibilité** : inchangés (D45 à D49), lus sur l’état final. Le
+  donneur d’ordre voit le monde d’arrivée comme pour toute émigration, et rien
+  de plus (mêmes mondes décrits qu’avec « E x N ») ; la Foi le voit par ses
+  convertis présents ou perdus (D49) ; les tiers n’apprennent rien.
+- **Pilote** : `provision_pilot` amorce le profil comme M3 ; le dépôt durable
+  et les points de reprise transportent les nouveaux ordres sans changement de
+  format.
+
+Restent hors tranche :
+
+- **chargement et déchargement de populations** (« C x N », « C x C »,
+  « C x P », « D x N », « D x C », « D x P ») : aucune base ne transporte de
+  population dans les flottes (`Fleet` ne porte que des MP), ni ne connaît le
+  déchargement d’une population au poids 5 ou le chargement au poids 13 avec ses
+  conflits. Les raccorder suppose d’abord une cargaison de populations pour
+  toutes les classes ; le prorata de « C x P » et « D x P » suivra alors D53 ;
+- l’émigration de robots (« E x R ») et vers un trou noir (refusée par la base,
+  comme dans M3) ;
+- le brouillon web ne propose pas encore « E x C » ni « E x P » : ils se
+  déposent comme ordres structurés (dépôt, aperçu, pilote) ;
+- les limites de la base et de M3, inchangées (blocage variable, enveloppes
+  hors D15, surpopulation d’une mine, etc.).
+
+La [recette](../tests/test_missionnaire_emigration.py) couvre les exemples de
+§ IV.2 (capture d’un monde neutre par la Foi des convertis émigrés par un autre
+joueur, majorité, égalité et autre émigrant), le prorata de « E x P » et ses
+arrondis, la fusion avec la même Foi et les conflits à l’arrivée (monde d’un
+tiers, deux Foi sur un monde neutre), la visibilité comparée à « E x N », les
+refus avec parité (pire cas de surpopulation, somme des ordres d’un monde,
+monde sans converti, non-propriétaire, monde vidé), l’aperçu, l’égalité avec M3
+sans ordre M4 (150 galaxies, dépôts et résultats identiques), le rejeu et
+l’ordre de saisie, un point de reprise et un pilote durable sur deux tours (le
+Missionnaire émigre son converti et prend un monde neutre). Un tirage de
+1 200 petites galaxies (`faith_state` de M3, mondes possédés capables
+d’émigrer, ordres « E x N », « E x C », « E x P » et postures déposés par
+`GameTurns.submit`, avec un second dépôt sans les ordres refusés) joue trois
+tours, les deux derniers sans ordre : au tour 4, M4 ne refuse que ce que la
+base refuse aussi pour les mêmes quantités en « E x N » ; aux tours 5 et 6, rien
+n’est refusé. Sur ce tirage, 930 tours 4 se résolvent (270 refusés par les
+limites de la base, aucun par M4), puis 930 tours 5 et 930 tours 6 ; 132 ordres
+« E x C » et 107 « E x P » acceptés, 84 arrivées de convertis, 21 captures par la
+Foi, 31 conflits de Foi à l’arrivée, 44 refus M4 au dépôt.
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_emigration.py -v
 ```

@@ -1,7 +1,7 @@
 """Rappels avant envoi, calculés sur le dernier rapport individuel."""
 
 from .coloniser import (
-    ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, FLEET_BUILD_TYPES, MOVEMENTS, MP_ACTIONS,
+    ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, MOVEMENTS, MP_ACTIONS,
     POSTURES, VESSEL_TRANSFERS, Action, Order,
 )
 from .knowledge import ActiveIndustryMineDetails, ActiveMevaMineDetails, Knowledge
@@ -12,8 +12,8 @@ _FLEET_SUBJECTS = (MOVEMENTS | MP_ACTIONS | frozenset(POSTURES) | {
     Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.GIFT_FLEET,
 })
 _PRODUCTION = BUILD_ACTIONS | frozenset(ALL_RESEARCH_ACTIONS) | {
-    Action.BUILD_INDUSTRY, Action.RAISE_POPULATION_CAP, Action.EMIGRATE,
-}
+    Action.BUILD_INDUSTRY, Action.RAISE_POPULATION_CAP,
+} | EMIGRATIONS
 
 
 def send_reminders(view: Knowledge, orders: tuple[Order, ...]) -> tuple[str, ...]:
