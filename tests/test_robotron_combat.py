@@ -609,6 +609,25 @@ class GuardTests(unittest.TestCase):
                         war("FE", "E", "N", 2, peaceful=True), N={"industries": 3})
         self.assertEqual(deposit(watched, "M", move), {"capture_en_orbite_hors_tranche"})
 
+    def test_converting_vi_on_a_world_that_may_empty(self):
+        # Revue finale : M0 (population 1, plafond 0) peut redevenir neutre à l'ouverture ; la conversion
+        # de VI en industrie y lèverait `industrie_monde_non_possede`, même avec des émigrants du lot.
+        conv = Order("c", "M", Action.CONVERT_VI_TO_INDUSTRY, "M0", amount=1)
+        state = setup(war("FM", "M", "M0", 4, peaceful=True),
+                      M0={"population": 1, "cap": 0, "industries": 4, "vi": 6, "vp": 3, "mp": 26})
+        self.assertEqual(self.draws_raising(state), set())
+        self.assertEqual(deposit(state, "M", conv), {"industrie_monde_non_possede"})
+        fed = setup(war("FM", "M", "M0", 4, peaceful=True),
+                    M0={"population": 1, "cap": 0, "industries": 4, "vi": 6, "vp": 3, "mp": 26},
+                    N={"owner": "M", "population": 20, "cap": 30, "industries": 3, "mp": 10})
+        emi = Order("e", "M", Action.EMIGRATE, "N", "M0", 3)
+        self.assertEqual(deposit(fed, "M", conv, emi), {"industrie_monde_non_possede"})
+        # Plafond 1 et population 3 : le monde ne se vide jamais ; la conversion est acceptée et tient.
+        safe = setup(war("FM", "M", "M0", 4, peaceful=True),
+                     M0={"population": 3, "cap": 1, "industries": 4, "vi": 6, "mp": 26})
+        self.assertEqual(deposit(safe, "M", conv), set())
+        self.assertEqual(self.draws_raising(safe, conv, idle=1), set())
+
     def test_capture_risk_is_incremental(self):
         # I2 (3e revue) : FE (E, attitude non publiée) et l'enveloppe neutre FX sur N vide. Si FE est en
         # guerre, la base lève déjà sans aucun ordre : le départ en paix de FM n'y change rien.

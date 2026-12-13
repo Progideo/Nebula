@@ -1652,8 +1652,26 @@ retirer (`enveloppe_protection_neutre_hors_tranche`) ; une première version du
 contrôle incrémental, qui ne parcourait que deux attitudes communes à toutes les
 flottes étrangères, laissait passer une capture disputée par un seul autre
 joueur en guerre (`neutralisation_miniere_hors_tranche`) : chaque autre joueur
-a désormais son attitude. La suite n’en joue qu’un échantillon (graine 12,
+a désormais son attitude. La capture ne dépend des attitudes que par le camp
+armé (aucun autre joueur en guerre, un joueur précis, ou au moins deux) : la
+garde parcourt les parties d’au plus deux autres joueurs, en O(k²), et non les
+2^k parties, qui coûtaient 11 s de dépôt à 18 joueurs étrangers sur une orbite
+(revue finale : résultat identique à l’énumération complète sur 27 000 lots,
+0,8 s à 100 joueurs). La suite n’en joue qu’un échantillon (graine 12,
 8 parties, `MidGameFuzzTests`), pour tenir le module sous 15 s.
+
+La revue finale (générateur `gen4.py` : six joueurs, arènes de capture de 3 à
+6 joueurs, mondes neutres peuplés, industriels ou de plafond bas ; graines 11
+à 16, 40 894 lots acceptés, rejoués seuls sur la réalisation réelle, un second
+tirage et deux réalisations cachées perturbées, puis trois tours sans ordre) a
+trouvé une dernière famille, d’un seul ordre : la conversion de VI en industrie
+sur un monde propre que l’ouverture peut vider (population 1, plafond 0) lève
+`industrie_monde_non_possede`, même si des émigrants du lot le reprennent au
+poids 5 (`capture_et_industrie_hors_tranche`). La garde la refuse sous
+`industrie_monde_non_possede` quand `min(population, plafond)` moins les départs
+du lot est nul ; avec ce correctif, graines 21 à 23 (700 parties chacune),
+12 631 lots acceptés, 0 levée d’un lot seul. Les chiffres `fuzz2.py` ci-dessus
+sont pris avec les arguments `<graine> 500 4 2`.
 
 Coût pour le joueur sur ce générateur (graines 4 à 12, ordres soumis, refus de
 la garde au premier ou au second dépôt — la garde ne tourne que sur un lot que

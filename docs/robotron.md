@@ -348,8 +348,9 @@ Après la troisième revue (code final) :
 | Générateur | Tirage | Lots acceptés | Levées d’un lot seul hors monde non observé |
 | --- | --- | --- | --- |
 | Mi-partie (`tests/robotron_mi_partie.py`, repris de `gen3.py` du réviseur : vraie galaxie, 5 à 10 tours d’amorce scriptés, 5 tours d’ordres tirés du seul rapport publié, 3 tours sans ordre) | graines 11 à 40, 250 parties | 146 520 | 0 (2 149 par un monde non observé ou un trou noir : 1 436 `interaction_en_trajet_hors_tranche`, 606 `traversee_trou_noir_hors_tranche`, 74 `surpopulation_et_mine_hors_tranche`, 32 `emigration_trou_noir_hors_tranche`, 1 `industrie_et_main_d_oeuvre_miniere_hors_tranche`) |
-| `fuzz2.py` (deuxième revue) | graines 1 à 10, 500 parties | 18 975 | 0 (399 par un monde non observé) ; 20 arrêts d’un tour sans ordre, qui lèvent aussi dans la même partie sans aucun lot |
+| `fuzz2.py` (deuxième revue, arguments `<graine> 500 4 2`) | graines 1 à 10, 500 parties | 18 975 | 0 (399 par un monde non observé) ; 20 arrêts d’un tour sans ordre, qui lèvent aussi dans la même partie sans aucun lot |
 | Recette (`run_fuzz`) | graines 4 à 20, 200 parties | 5 266 | 0 (78 par un monde non observé) ; 2 811 tours avec ordres résolus sur 2 892, 4 119 tours sans ordre tous résolus, 220 tirs du Robotron, 824 points cohérents |
+| `gen4.py` (revue finale : six joueurs, arènes de capture, réalisations cachées perturbées) | graines 11 à 16, puis 21 à 23 après correctif | 40 894, puis 12 631 | 1 famille d’un ordre (conversion de VI en industrie sur un monde propre de plafond insuffisant, `industrie_monde_non_possede`), corrigée ; puis 0 |
 
 Le générateur de mi-partie classe une levée « monde non observé » si le lot sans
 ses entrées dans un monde non observé passe, ou si son lot réduit (ddmin) ne

@@ -30,6 +30,7 @@ fondé sur un crédit de recherche (`up_au_dela_du_plafond`, `dep_insuffisant`)
 révèle au joueur une part de son propre crédit, non publié (NBL-D70).
 """
 
+from itertools import combinations
 from collections import Counter, defaultdict
 
 from ._capture_turn import CaptureOutsideSlice
@@ -336,6 +337,19 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         if kept <= 0:
             refused[NEUTRAL_PROTECTION].add(o.id)
 
+    # -- Conversion de VI en industrie : sur un monde propre que l'ouverture
+    #    peut vider (plafond insuffisant), la base lève `industrie_monde_non_possede` (ou
+    #    `capture_et_industrie_hors_tranche` si des émigrants du lot le reprennent au poids 5).
+    #    Les arrivées ne comptent pas : la base lève aussi dans ce cas.
+    for o in orders:
+        if o.action is not Action.CONVERT_VI_TO_INDUSTRY:
+            continue
+        details = fresh(o.subject)
+        if details is None or details.owner != player:
+            continue
+        if min(details.population, details.cap) - sum(e.amount or 0 for e in emigrations if e.subject == o.subject) <= 0:
+            refused["industrie_monde_non_possede"].add(o.id)
+
     # -- Recherche (poids 3) : la base lève au-delà du plafond d'une technologie (`up_au_dela_du_plafond`)
     #    et au-delà d'ALI 1 sans renseignements militaires (inactifs dans ce profil). Niveau et crédit
     #    viennent de la fiche de l'auteur, donnée propre et exacte.
@@ -532,7 +546,9 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
                 cases.append((*later, None if arriving or leaving else later, shields))
         # Attitude des flottes étrangères, inconnue : chaque partie des autres joueurs présents en guerre.
         others = sorted({o for _, o, _, _ in foreign.get(ident, ()) if o is not None})
-        stances = [{p for i, p in enumerate(others) if mask >> i & 1} for mask in range(1 << len(others))]
+        # La capture ne dépend des attitudes que par le camp armé : aucun, un, ou au moins deux autres
+        # joueurs en guerre ; les parties d'au plus deux joueurs suffisent (O(k²) au lieu de 2^k).
+        stances = [set(c) for r in range(min(2, len(others)) + 1) for c in combinations(others, r)]
         risky = False
         for (population, owner, twin, shields), hostile in ((c, h) for c in cases for h in stances):
             alien = tuple(OrbitFleet(k, o, 0 if o is None else total, 0, o is not None and o not in hostile)
