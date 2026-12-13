@@ -24,14 +24,14 @@ Source : [règlement R02 du 14 septembre 2002](https://nebula.ludimail.net/regle
 | Émigration de convertis (`E x C`, `E x P`), capture par la Foi des convertis émigrés | § IV.2 pp. 14–15 ; § V.3 p. 24 (prorata) | **M4** (`missionnaire-emigration/1`), prorata selon [NBL-D53](decisions.md#nbl-d53--répartition-de--e-x-p--au-prorata-acceptée-le-13-décembre-2026), arrivée et conflit de Foi selon [NBL-D54](decisions.md#nbl-d54--les-convertis-émigrés-restent-à-leur-foi-acceptée-le-13-décembre-2026) ; dès M2, « E x N » n’emmène que des non-convertis ([NBL-D46](decisions.md#nbl-d46--lémigration-raccordée-nemmène-que-des-non-convertis-acceptée-le-12-décembre-2026)) |
 | Chargement et déchargement de populations et de convertis (`C x C`, `D x C`, `C x P`, `D x P`) | § V.3 pp. 23–24 ; § VIII.1 pp. 46–47 (poids 5 et 13) | Hors M4 : aucune base ne transporte de population dans les flottes (seulement des MP) ; à livrer avec les chargements de populations |
 | Déconversion par PC (`F_f D x PC`), 1 chance sur 2 par PC, points du marchand | § V.3 p. 24 ; § VI.4.3 p. 31 ; § VI.7 p. 35 ; § VIII.1 p. 46 (poids 9) | **M5** (`missionnaire-deconversion/1`) : ordre selon [NBL-D56](decisions.md#nbl-d56--qui-décharge-des-pc-où-et-combien-acceptée-le-13-décembre-2026), tirages selon [NBL-D57](decisions.md#nbl-d57--un-tirage-par-pc-monde-par-monde-acceptée-le-13-décembre-2026), capture selon [NBL-D58](decisions.md#nbl-d58--monde-déconverti-et-règles-complètes-de-capture-acceptée-le-13-décembre-2026) ; points du Marchand hors tranche (classe absente de la base) |
-| −1 point par vaisseau, population ou industrie détruit en combat, sauf Jihad | § VI.4 p. 29 | M6 |
-| 2 points par martyr, sauf s’il est tué par la cible du Jihad | § VI.4 p. 29 | M6, après les tirs sur les populations |
+| −1 point par vaisseau, population ou industrie détruit en combat, sauf Jihad | § VI.4 p. 29 | **M6** (`missionnaire-penalites/1`) pour les vaisseaux, selon [NBL-D59](decisions.md#nbl-d59--ce-que-le-missionnaire-paie-pour-ses-tirs-acceptée-le-13-décembre-2026) et, dans un tir concentré, [NBL-D60](decisions.md#nbl-d60--part-du-missionnaire-dans-un-tir-concentré-acceptée-le-13-décembre-2026) ; aucune population ni industrie ne peut être détruite ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026)) ; exception du Jihad avec M7 |
+| 2 points par martyr, sauf s’il est tué par la cible du Jihad | § VI.4 p. 29 | Hors tranche ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026)) : aucune base ne tue de population ; après les tirs sur les populations |
 | Ordre `J:j`, un seul Jihad, changement après 5 tours | § VI.4.1 p. 29 ; annexe « Liste des ordres » | M7 |
 | +4 en ATT contre la cible du Jihad, au-delà du maximum | § VI.4.1 p. 29 | M7 |
 | 2 points par population, vaisseau ou industrie de la cible détruit, y compris sur un monde corrompu | § VI.4 et VI.4.1 p. 29 | M7 |
 | Mondes corrompus : premier capteur, propriétaire actuel ou 5 tours de possession, indication dans le CR | § VI.4.1 p. 29 ; § VIII.1 p. 47 (compteurs) | M7 |
 | Bombe sans pénalité de 100 points en Jihad | § VII.1.4 p. 39 | M7, avec la bombe |
-| Tirs sélectifs des VP sur convertis ou non-convertis | § VI.4.2 p. 30 ; § VII.1.1 p. 36 | Avec les tirs sur les populations |
+| Tirs sélectifs des VP sur convertis ou non-convertis | § VI.4.2 p. 30 ; § VII.1.1 p. 36 | Avec les tirs sur les populations ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026)) |
 | Statistiques d’espionnage des convertis | § IV.4 pp. 18–19 | Avec l’espionnage |
 | Trésor recherché : la croix sacrée | § III.6 pp. 11–12 | Déjà porté par les profils de trésors, hors de M1 |
 
@@ -538,4 +538,85 @@ Le tirage n’atteint pas plusieurs Foi au poids 9, couvertes par les cas unitai
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_deconversion.py -v
+```
+
+
+## M6 — Profil `missionnaire-penalites/1`
+
+Ce profil optatif reprend M5 (`missionnaire-deconversion/1`, donc M4, M3 et la
+base `mines-conventions/1`) et y admet les tirs du Missionnaire, avec leur prix
+en points (R02 § VI.4 p. 29). Il n’ajoute aucun ordre : tir direct, tir
+conditionnel et tir sur protections existent déjà dans la base ; seul le refus
+`tir_du_missionnaire_hors_tranche` tombe, au dépôt (`GameTurns.submit`) comme à
+la résolution. M3, M4 et M5 le gardent. La matrice des `*_supported` et
+d’`action_supported` des 86 autres profils est identique avant et après le lot ;
+celle de M6 est celle de M5 plus `missionary_penalties_supported`. Le nom
+« pénalités » plutôt que « martyrs » dit ce que livre la tranche : les martyrs
+restent hors tranche.
+
+- **Pénalité** ([NBL-D59](decisions.md#nbl-d59--ce-que-le-missionnaire-paie-pour-ses-tirs-acceptée-le-13-décembre-2026)) : 1 point par vaisseau que le Missionnaire détruit au
+  poids 14 : VC et VT d’une flotte (tir isolé, direct ou conditionnel
+  déclenché), VI et VP d’un monde (tir sur protections). Les MP perdues avec une
+  cargaison, les vaisseaux qu’il perd lui-même et les tirs non déclenchés ne
+  coûtent rien. Une autre Foi n’est pas une exception.
+- **Tir concentré** ([NBL-D60](decisions.md#nbl-d60--part-du-missionnaire-dans-un-tir-concentré-acceptée-le-13-décembre-2026)) : la perte commune de D11 est répartie entre les
+  flottes tireuses au prorata de leur puissance exacte (VC × CAtt + VT × 30), par
+  plus forts restes, égalités dans l’ordre des identifiants de flotte
+  (`split_grouped_loss`). Sans tirage, indépendant de l’ordre de saisie.
+- **Motif et rapport** : `destructions_en_combat` (« Destructions en combat »),
+  négatif, publié dans le seul rapport privé du Missionnaire, et seulement s’il
+  n’est pas nul. Une trace interne `destruction_du_missionnaire` (flotte
+  tireuse, cible, nombre) n’est publiée à personne. Les pertes restent
+  publiées comme dans la base (`perte_vc_combat`, etc.).
+- **Jihad** (M7) : absent ; l’exception « sauf Jihad » ne s’applique jamais.
+  `destruction_penalties` reçoit le joueur visé de chaque destruction et une
+  table des cibles de Jihad, toujours vide dans ce profil : M7 n’aura qu’à la
+  remplir et à ajouter ses 2 points.
+- **Martyrs** ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026)) : aucun ordre de la base ne tue de population ni ne
+  détruit d’industrie ; tir sur les populations ou les industries, tir sélectif
+  des VP, bombe, robots et pillage sont absents ou refusés (`ordre_hors_tranche`)
+  au dépôt et à la résolution. Les populations et les convertis ne changent pas
+  au poids 14 ; la surpopulation d’ouverture (`mortalite_convertis`) n’est pas un
+  martyr. Les convertis tués, le jour où un ordre en tuera, seront publiés comme
+  le reste de la population, et vus par leur Foi selon D49.
+- **Parité** : aucun code nouveau. Les limites de combat de la base
+  (`combat_flotte_detruite_hors_tranche`, `tirs_concentres_protections_hors_tranche`,
+  `repartition_protections_mixtes_hors_tranche`, `blocage_industriel_variable_hors_tranche`,
+  etc.) valent pour le Missionnaire comme pour un Empereur, sans contrôle de plus
+  au dépôt que dans la base.
+- **Points des autres classes** : inchangés ; un même tir par un Empereur ne
+  coûte rien et laisse les scores de tous les autres joueurs identiques.
+- **Brouillon et aperçu** : le brouillon propose au Missionnaire les tirs de la
+  base ; l’aperçu les accepte avec les mêmes conditions que pour les autres
+  classes.
+- **Pilote** : `provision_pilot` amorce le profil comme M5 ; points de reprise
+  et dépôt durable sans changement de format.
+
+Restent hors tranche : les martyrs, la pénalité pour une population ou une
+industrie détruite et le tir sélectif des VP (D61) ; le Jihad et ses bonus (M7) ;
+la bombe ; les limites de la base, de M3 et de M5, inchangées.
+
+La [recette](../tests/test_missionnaire_martyrs.py) couvre le tir direct, le tir
+conditionnel déclenché ou non, le tir sur VP et sur VI, la cargaison perdue,
+le tir sur une autre Foi, le point d’extension du Jihad, l’égalité des scores des
+autres classes, la répartition D60 (primitive, Missionnaire et Empereur, deux
+Missionnaires, égalité), l’absence de toute mort au poids 14, la surpopulation
+sans martyr, les refus de la bombe, des robots et du pillage, le refus maintenu
+dans M3, M4 et M5 (dépôt et résolution), le brouillon, l’aperçu, la visibilité,
+le rejeu et l’ordre de saisie, un point de reprise et un pilote durable sur
+quatre tours (deux flottes se rejoignent en trois tours, le Missionnaire tire au
+quatrième et perd 1 point). Sans tir du Missionnaire, 120 galaxies (ordres de M5
+et tirs d’Empereurs) donnent les mêmes diagnostics de dépôt et le même résultat
+qu’en M5. Un tirage de 500 galaxies (`deconversion_state` de M5 avec une ou deux
+arènes ; tirs directs, conditionnels et sur protections, postures, sondages et
+PC déposés par `GameTurns.submit`, avec un second dépôt sans les ordres refusés)
+joue trois tours, les deux derniers sans ordre : 425 tours 4 se résolvent ; les
+75 autres sont refusés par une limite de la base, avec le même code pour M5 où
+les Missionnaires jouent en Empereurs sans convertis ; puis 425 tours 5 et 425
+tours 6. Sur ce tirage : 169 tirs du Missionnaire acceptés, 46 pénalités, 169
+points perdus, 7 tirs concentrés avec un Missionnaire, 6 protections détruites
+par un Missionnaire.
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_martyrs.py -v
 ```

@@ -12,7 +12,7 @@ from .coloniser import (
     Action, COMBAT_ACTIONS, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
-    explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_possession_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
+    explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
 from .knowledge import Diagnostic, Knowledge, Review, converts_report_matches, treasure_order_available, validate
@@ -401,9 +401,10 @@ class GameTurns:
                     review = Review((*review.diagnostics,
                                      Diagnostic("erreur", "meva_reservee_a_l_explorateur", reserved)))
             if (review.accepted and missionary_possession_supported(turn.initial.profile)
+                    and not missionary_penalties_supported(turn.initial.profile)
                     and any(p.id == player and p.role == "missionnaire" for p in turn.initial.players)):
-                # R02 § VI.4 p. 29 : les pertes de points du Missionnaire au
-                # combat ne sont pas raccordées. Refuser au dépôt plutôt qu'à la résolution.
+                # R02 § VI.4 p. 29 : les pertes de points du Missionnaire au combat
+                # ne sont raccordées que par le lot M6. Refuser au dépôt plutôt qu'à la résolution.
                 unsupported = tuple(sorted(o.id for o in orders
                                            if o.action in COMBAT_ACTIONS or o.action is Action.FIRE_PROTECTIONS))
                 if unsupported:

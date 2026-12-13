@@ -79,10 +79,10 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual((CATALOGUE[EN].historical, CATALOGUE[EC].historical, CATALOGUE[EP].historical),
                          ("M_m E x N M_n", "M_m E x C M_n", "M_m E x P M_n"))
         self.assertEqual({CATALOGUE[a].phase for a in (EN, EC, EP)}, {"5"})
-        # Aucun autre profil n'accepte « E x C » ou « E x P », hormis M5, qui reprend M4.
+        # Aucun autre profil n'accepte « E x C » ou « E x P », hormis M5 et M6, qui reprennent M4.
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
         for profile in profiles:
-            if profile not in (PROFILE, engine.MISSIONARY_DECONVERSION_PROFILE):
+            if profile not in (PROFILE, engine.MISSIONARY_DECONVERSION_PROFILE, engine.MISSIONARY_PENALTIES_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(action_supported(profile, EC) or action_supported(profile, EP))
                     self.assertFalse(engine.missionary_emigration_supported(profile))
