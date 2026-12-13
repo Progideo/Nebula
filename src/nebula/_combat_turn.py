@@ -29,6 +29,31 @@ def _force(fleet: "Fleet", player: "CombatPlayer") -> NavalForce:
                       _DEFENCE[player.defence], player.car)
 
 
+def attack_power(fleet: "Fleet", player: "CombatPlayer") -> int:
+    """Puissance exacte d'un tir, en centièmes de vaisseau touché (R02 § VII.1.2 p. 37).
+
+    VC × CAtt + VT × 30, avant l'arrondi de n : la grandeur que D11 additionne.
+    """
+    return fleet.vc * _ATTACK[player.att] + fleet.vt * 30
+
+
+def split_grouped_loss(count: int, powers: tuple[tuple[str, int], ...]) -> dict[str, int]:
+    """NBL-D60 : répartit une perte commune entre tireurs au prorata de leur puissance.
+
+    Plus forts restes : chaque tireur reçoit la partie entière de sa part, puis
+    les unités restantes vont aux plus grands restes, à égalité dans l'ordre des
+    identifiants de flotte. La somme des parts vaut toujours `count`.
+    """
+    total = sum(power for _, power in powers)
+    if count < 0 or total <= 0 or any(power < 0 for _, power in powers):
+        raise ValueError("repartition_de_perte_invalide")
+    shares = {ident: count * power // total for ident, power in powers}
+    rest = count - sum(shares.values())
+    for ident, _ in sorted(powers, key=lambda item: (-(count * item[1] % total), item[0]))[:rest]:
+        shares[ident] += 1
+    return shares
+
+
 class CombatOutsideSlice(ValueError):
     """Un résultat dépendrait d'une règle que cette tranche n'active pas."""
 

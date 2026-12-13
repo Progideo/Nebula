@@ -1099,6 +1099,103 @@ aucune trace. Recommandation retenue selon la consigne du propriétaire du proje
 du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m5--profil-missionnaire-deconversion1).
 
+## NBL-D59 — Ce que le Missionnaire paie pour ses tirs (acceptée le 13 décembre 2026)
+
+Dans `missionnaire-penalites/1`, le Missionnaire peut donner les tirs de la
+base : tir direct, tir conditionnel et tir sur protections. Il perd 1 point
+par vaisseau qu’il détruit au poids 14 : VC et VT d’une flotte visée par un
+tir isolé, direct ou conditionnel déclenché, et VI ou VP d’un monde visé par un
+tir sur protections. Les MP perdues avec une cargaison ne sont ni un vaisseau,
+ni une population, ni une industrie : elles ne coûtent rien. Un tir conditionnel
+non déclenché ne détruit rien. Les vaisseaux que le Missionnaire perd ne lui
+coûtent rien, et aucune autre classe ne gagne ni ne perd de point pour un tir.
+La somme est publiée dans son seul rapport privé sous le motif
+`destructions_en_combat` (« Destructions en combat »), uniquement quand elle
+n’est pas nulle, pour qu’un tour sans tir du Missionnaire garde exactement le
+score de M5. Une autre Foi n’est pas une exception. Le Jihad (M7) n’existe pas
+dans ce profil : l’exception « sauf s’il a déclaré le Jihad à cet adversaire »
+ne s’applique jamais ; `destruction_penalties` reçoit déjà la table des cibles
+de Jihad (toujours vide ici) et le joueur visé de chaque destruction.
+
+Miria (M, ATT 1) a FM, 4 VC, en orbite d’E0, avec FE, 6 VC de Maxtor (DEF 1),
+et 2 VP sur E0. « FM * FE » : 4 × 50 / 100 = 2 touches, 2 VC détruits, motif −2 ;
+le score de Miria passe de 40 à 43 (5 pour M0, −2) au lieu de 45. « FM * M »
+détruit les 2 VP : −2. « FM ? FE » ne coûte rien si Maxtor ne tire pas ; si
+« FE * FM » part, FM perd 3 VC sans pénalité et sa riposte coûte 2 points. Sur
+FE de 2 VC, 4 VT et 4 MP, le même tir détruit 2 VC, 1 VT et 1 MP : −3.
+
+R02 § VI.4, p. 29 : « Il perd un point par vaisseau, population ou par industrie
+qu’il détruit en combat sauf s’il a déclaré le Jihad à cet adversaire » ;
+§ VII.1.1, p. 36, appelle les VI et VP « vaisseaux de protection » ; § VII.1.2,
+pp. 36–38, distingue les vaisseaux détruits de la cargaison. Publier le motif
+même à zéro ajouterait une ligne à chaque rapport sans information, et casserait
+l’égalité avec M5 que la recette vérifie. Recommandation retenue selon la
+consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m6--profil-missionnaire-penalites1).
+
+## NBL-D60 — Part du Missionnaire dans un tir concentré (acceptée le 13 décembre 2026)
+
+Quand plusieurs tirs visent la même flotte, D11 calcule une seule perte commune
+sans l’attribuer aux tireurs. Dans `missionnaire-penalites/1`, cette perte (VC
+et VT) est répartie entre les flottes tireuses au prorata de leur puissance
+exacte, VC × CAtt + VT × 30, la grandeur que D11 additionne : chacune reçoit la
+partie entière de sa part, puis les unités restantes vont aux plus grands
+restes, à égalité dans l’ordre des identifiants de flotte. La somme des parts
+vaut toujours la perte. Chaque Missionnaire perd 1 point par vaisseau de ses
+parts ; la répartition ne change ni la perte ni le score des autres classes.
+Elle est déterministe, sans tirage, et ne dépend pas de l’ordre de saisie.
+
+FM (Miria, 4 VC, puissance 200) et FP (un Empereur, 3 VC, 150) tirent sur
+FE (9 VC) : 3,5 → 4 touches, 4 VC détruits. Parts exactes 2,29 et 1,71 : 2 et 1,
+le reste va à FP (0,71 > 0,29) ; Miria perd 2 points. FM (4 VC) et FJ (Jason, Missionnaire,
+2 VC) : 3 vaisseaux détruits, 2 pour Miria, 1 pour Jason. FM et FJ à 1 VC chacun :
+1 vaisseau détruit, restes égaux, FJ passe avant FM : Jason perd 1 point, Miria 0.
+
+R02 § VI.4, p. 29, compte ce que le Missionnaire « détruit » ; R02 ne prévoit pas
+de tir concentré (D11 est une convention du projet) et D11 réserve la
+répartition entre tireurs. Le prorata des puissances suit la formule de
+§ VII.1.2 ; refuser un tir concentré avec un Missionnaire ne pourrait se faire
+qu’à la résolution, car les tirs des autres joueurs ne sont pas connus au dépôt,
+et compter toute la perte à chaque Missionnaire ferait payer plus que ce qui est
+détruit. Recommandation retenue selon la consigne du propriétaire du projet du
+12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m6--profil-missionnaire-penalites1).
+
+## NBL-D61 — Martyrs et tir sélectif des VP hors tranche (acceptée le 13 décembre 2026)
+
+Aucun profil ne raccorde un ordre qui tue une population en combat : ni tir sur
+les populations (« F_f * P »), ni tir sur les industries (« F_f * I »), ni tir
+des VP sur les convertis ou les non-convertis (« VP M_m * C », « VP M_m * N »),
+ni bombe, ni attaque de robots. Le pillage (D16) fait disparaître un tiers de la
+population, mais seulement dans la chaîne des pillages, de la piraterie, des
+cadeaux et des trésors, qui n’a pas de convertis. Dans `missionnaire-penalites/1`
+comme dans M5, toutes ces actions sont refusées au dépôt et à la résolution
+(`ordre_hors_tranche`, ou l’ordre n’existe pas) ; un tir de la base ne détruit
+que des vaisseaux, et la surpopulation d’ouverture n’est pas un meurtre. Aucun
+converti ne peut donc être tué par un joueur : les 2 points par martyr, la
+pénalité du Missionnaire pour une population ou une industrie détruite et le tir
+sélectif des VP restent hors tranche, sans résultat partiel. Les raccorder
+suppose d’abord le tir sur les populations (« Les VP seront détruits avant les
+populations »), puis la répartition des morts entre convertis et non-convertis :
+au prorata, comme la surpopulation (`opening_losses`) et le pillage de § VI.2.1,
+pour un tir de flotte ; au choix du tireur pour les VP.
+
+E0 porte 10 habitants dont 4 convertis de Miria. « FE * FM », « FP ? FE » et
+« FM * M » y laissent 10 habitants et 4 convertis au poids 14. Avec 14 habitants
+pour 10 places et 7 convertis, la surpopulation tue 4 convertis : événement
+`mortalite_convertis`, aucun point de martyr. « F_f L BOMBE », « F_f T x R » et
+« M_m P » sont refusés au dépôt et à la résolution.
+
+R02 § VI.4, p. 29 : « 2 points par martyr. Un martyr est une population convertie
+tuée par un autre joueur » ; § VI.4.2, p. 30, et § VII.1.1, p. 36 : les VP
+« peuvent tirer sélectivement sur les convertis ou les non-convertis » ;
+§ VIII.1, p. 47 : « Résolution des conflits issus des attaques de robots et des
+tirs sur les populations ». Greffer les convertis sur la chaîne du pillage
+reprendrait marchands, trous noirs, embuscades et trésors : ce n’est pas la plus
+petite tranche. Recommandation retenue selon la consigne du propriétaire du
+projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m6--profil-missionnaire-penalites1).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
