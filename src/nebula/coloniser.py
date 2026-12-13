@@ -8,7 +8,7 @@ from typing import Callable, Optional, Union
 
 from ._ambush_turn import AmbushOutsideSlice, plan_fleet_ambushes
 from ._black_hole_turn import BlackHolePassage, plan_black_hole_passage
-from ._blockade_turn import BlockadeWindow
+from ._blockade_turn import BlockadeWindow, settled_activity
 from ._capture_turn import guard_industrial_blockade, plan_ordinary_capture, posture_conflicts
 from ._piracy_turn import plan_piracy
 from ._combat_turn import CombatOutsideSlice, resolve_combat_shots, valid_combat_levels
@@ -524,16 +524,18 @@ def mine_blockade_supported(profile: Profile) -> bool:
     successeurs, `missionnaire-conversion/1` compris) relève aussi celui d'une
     mine, au lieu du refus `blocage_industriel_minier_hors_tranche`. Seuls des
     tours autrefois refusés changent : un tour déjà résolu reste identique.
+    Sans D13, l'instantané suivant admet l'activité ainsi bloquée.
     """
     return blockade_supported(profile)
 
 
 def blockade_retake_supported(profile: Profile) -> bool:
-    """NBL-D50 et NBL-D55 : relevé du blocage repris à l'étape de capture.
+    """NBL-D50 et NBL-D55 : relevé du blocage repris aux étapes de capture et de piratage.
 
-    Un monde qui change de propriétaire ou d'orbite à cette étape reprend son
-    relevé pour la seule activité de la mise au point, au lieu du refus
-    `blocage_industriel_variable_hors_tranche`. Mêmes profils que le blocage.
+    Un monde qui change de propriétaire ou d'orbite à l'une de ces étapes
+    automatiques reprend son relevé pour la seule activité de la mise au point,
+    au lieu du refus `blocage_industriel_variable_hors_tranche`. Mêmes profils
+    que le blocage.
     """
     return blockade_supported(profile)
 
@@ -1226,6 +1228,14 @@ def check_converts(converts, players, worlds) -> dict[str, tuple[str, int]]:
     return index
 
 
+def _settled_mine_activity(world, fleets):
+    """NBL-D55 : `world.active` est l'activité qu'une mise au point sans D13 aurait publiée."""
+    try:
+        return _natural(world.active) and world.active == settled_activity(world, fleets)
+    except ValueError:  # BlockadeOutsideSlice comprise : orbite hors de la tranche du blocage.
+        return False
+
+
 def _check_snapshot(state):
     if not isinstance(state, Snapshot):
         raise InvalidTurn("instantane_invalide")
@@ -1325,10 +1335,10 @@ def _check_snapshot(state):
                     if not _natural(world.active) or world.active > maximum:
                         raise InvalidTurn("industrie_active_miniere_invalide")
                 elif world.active != maximum and not (
-                        # NBL-D55 : sans D13, l'activité d'une mine bloquée au tour précédent
-                        # est inférieure au maximum ; elle ne limite pas le budget du tour.
-                        mine_blockade_supported(state.profile) and _natural(world.active)
-                        and world.active < maximum):
+                        # NBL-D55 : sans D13, l'activité publiée d'une mine bloquée au tour
+                        # précédent est le maximum moins le blocage que l'orbite de fin de tour,
+                        # celle de cet instantané, imposait. Elle ne limite pas le budget du tour.
+                        mine_blockade_supported(state.profile) and _settled_mine_activity(world, fleets)):
                     raise UnsupportedScenario("industrie_active_miniere_initiale_hors_tranche")
         if (not isinstance(world.coordinates, tuple) or len(world.coordinates) != 2
                 or not all(_natural(v) for v in world.coordinates)):
@@ -2251,8 +2261,6 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     construction_workers = Counter()
     suppressed_ambushes = {}
     blockades = None
-    # NBL-D51 et NBL-D55 : relevé du blocage d'une mine industrielle.
-    mine_blockades = mine_blockade_supported(state.profile)
     # T09z-e : D08 et D09 sans la chaîne de profils de `mining_conventions_supported`.
     mine_conventions = mining_conventions_supported(state.profile) or explorer_meva_mines_supported(state.profile)
     # T09z-e : D13 sans la chaîne de `mining_workforce_supported`.
@@ -2447,7 +2455,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if blockade_supported(state.profile):
             try:
                 # NBL-D51 et NBL-D55 : le blocage d'une mine industrielle est relevé aussi.
-                blockades = BlockadeWindow(worlds, fleets, mines=mine_blockades)
+                blockades = BlockadeWindow(worlds, fleets)
             except BlockadeOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
             for ident, capacity in blockades.budgets.items():
@@ -2912,10 +2920,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             )
         frame("16")
     if piracy_supported(state.profile):
+        fleets_before_piracy = dict(fleets)
         _apply_piracy(
             worlds, fleets, players, events, lose_excess=cargo_ownership_supported(state.profile),
             on_capture=accept_treasure_piracy if treasure_holders and treasure_piracy_supported(state.profile) else None,
         )
+        if blockades is not None and blockade_retake_supported(state.profile):
+            # NBL-D55 : comme à l'étape de capture, le piratage automatique change
+            # l'orbite (propriétaire et posture des flottes prises), pas le budget
+            # déjà engagé. Les mondes de ces flottes reprennent leur relevé pour la
+            # seule activité de la mise au point.
+            blockades.retake(worlds, fleets, sorted(
+                {f.world for ident, f in fleets.items() if fleets_before_piracy.get(ident) != f}))
         frame("piratage")
     gifted_worlds = frozenset()
     if fleet_gift_supported(state.profile):
@@ -3046,7 +3062,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 # D13 : le poids 5 a déjà retiré les départs et crédité les arrivées.
                 # Les autres tâches et l'extraction laissent la main-d'œuvre active du tour suivant.
                 active = min(w.industries, mp, max(0, population - workers - mine.extracted))
-                if blockades is not None and mine_blockades:
+                if blockades is not None:
                     # NBL-D51 : une industrie bloquée ne peut pas produire (IV.7) ;
                     # le blocage relevé se retire de l'activité D13, comme ailleurs.
                     active = blockades.restrict(w, active)
@@ -3058,7 +3074,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 active = min(w.industries, mp, population)
                 if active != min(w.industries, mp, max(0, population - workers - migrants - mine.extracted)):
                     raise UnsupportedScenario("industrie_et_main_d_oeuvre_miniere_hors_tranche")
-                if blockades is not None and mine_blockades:
+                if blockades is not None:
                     # NBL-D55 : sans D13, une mine bloquée compte ses industries actives
                     # comme un monde ordinaire, min(industries, population, MP) moins le blocage.
                     active = blockades.restrict(w, active)

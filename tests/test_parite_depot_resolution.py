@@ -7,7 +7,7 @@ activité à la mise au point) ; NBL-D07, NBL-D50, NBL-D51 et NBL-D55.
 
 Dans `blocage-industriel/1` et ses successeurs, une mine industrielle bloquée
 est relevée comme un monde ordinaire, et un monde qui change de propriétaire ou
-d'orbite à l'étape de capture reprend son relevé, au lieu des refus
+d'orbite à l'étape de capture ou de piratage reprend son relevé, au lieu des refus
 `blocage_industriel_minier_hors_tranche` et `blocage_industriel_variable_hors_tranche`.
 Voir docs/parite-depot-resolution.md.
 """
@@ -17,7 +17,8 @@ import unittest
 
 from nebula.coloniser import (
     Action, BLOCKADE_PROFILE, EXTENDED_PILOT_PROFILE, MINING_CONVENTIONS_PROFILE, MINING_WORKFORCE_PROFILE,
-    MISSIONARY_CONVERSION_PROFILE, MP_LOAD_REPORT_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, Event, Fleet, InvalidTurn,
+    MISSIONARY_CONVERSION_PROFILE, MP_LOAD_REPORT_PROFILE, PIRACY_PROFILE, PROBE_CAPTURE_PILOT_PROFILE,
+    TREASURE_FAMILIES_PROFILE, Event, Fleet, InvalidTurn,
     MiningWorld, Order, Snapshot, UnsupportedScenario, World, blockade_retake_supported, blockade_supported,
     mine_blockade_supported, resolve_turn,
 )
@@ -90,6 +91,41 @@ class MineBlockadeTests(unittest.TestCase):
         with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
             run(replace(RESEARCH, amount=26), state=nxt)
 
+    def test_the_next_snapshot_admits_only_the_activity_its_orbit_blocks(self):
+        # Sans D13, `active` d'une mine sous son maximum n'est admis que s'il vaut ce
+        # maximum moins le blocage de l'orbite de l'instantané, celle de la fin du tour
+        # précédent. Le maximum reste admis, comme avant NBL-D55.
+        nxt = following(MINE, run(state=MINE), "v-suivant")
+        lifted = replace(nxt, fleets=tuple(f for f in nxt.fleets if f.id != "FB"))
+
+        def with_active(state, active):
+            return replace(state, worlds=tuple(replace(w, active=active) if w.id == "A0" else w
+                                               for w in state.worlds))
+
+        self.assertEqual(a0(run(state=with_active(nxt, 26))).active, 26)
+        for state, active in ((nxt, 24), (lifted, 25)):
+            with self.subTest(besieged=state is nxt, active=active):
+                with self.assertRaisesRegex(UnsupportedScenario, "industrie_active_miniere_initiale_hors_tranche"):
+                    run(state=with_active(state, active))
+        self.assertEqual(a0(run(state=with_active(lifted, 26))).active, 27)
+
+    def test_without_d13_a_besieged_mine_can_still_refuse_a_turn_without_orders(self):
+        # Limite connue de NBL-D55, levée par P4 (D13) : A0, mine d'A de capacité 1 au
+        # compteur 1, 10 industries, 5 habitants (plafond 5), 3 MP, 1 VI ; 10 VC de B
+        # en guerre. Le siège ramène l'activité à 0, les MP s'accumulent et, au tour
+        # suivant, la main-d'œuvre minière sans D13 sort de la tranche.
+        state = replace(MINE, fleets=tuple(f for f in MINE.fleets if f.id != "FA"),
+                        worlds=tuple(replace(w, industries=10, population=5, cap=5, mp=3, vi=1, vp=0)
+                                     if w.id == "A0" else w for w in MINE.worlds))
+        first = run(state=state)
+        self.assertEqual((a0(first).mp, a0(first).active), (4, 0))
+        with self.assertRaisesRegex(UnsupportedScenario, "industrie_et_main_d_oeuvre_miniere_hors_tranche"):
+            run(state=following(state, first, "v-suivant"))
+        # Avec D13, le même siège se résout au tour suivant.
+        workforce = replace(state, profile=MINING_WORKFORCE_PROFILE)
+        settled = run(state=following(workforce, run(state=workforce), "v-suivant"))
+        self.assertEqual(a0(settled).active, 0)
+
     def test_with_d13_the_active_count_is_that_of_nbl_d51(self):
         result = run(state=replace(MINE, profile=MINING_WORKFORCE_PROFILE))
         self.assertEqual((a0(result).mp, a0(result).active), (26, 25))
@@ -161,6 +197,61 @@ class CaptureRetakeTests(unittest.TestCase):
         self.assertEqual(record(result.final.worlds, "E0").owner, None)
 
 
+def besieged_by_pirate(profile, mine=False):
+    """E0, monde d'E avec 1 VP : 10 habitants, 10 industries, 20 MP ; FE, 6 VC d'E en paix.
+
+    FP, 12 VC du Pirate P en guerre. Le VP empêche la capture ordinaire ; le
+    piratage (12 ≥ 3 × 1) prend FE, qui passe en guerre sous P.
+    """
+    players = (fuzz.make_player(profile, "E"), fuzz.make_player(profile, "P", "pirate"))
+    e0 = World("E0", ("P0",), (1, 2), "E", 10, 20, 10, 20, 0, 1, 0)
+    if mine:
+        e0 = MiningWorld(**asdict(replace(e0, mining_capacity=2, industries=4)), possession_turns=3)
+    worlds = (e0, World("P0", ("E0",), (2, 2), "P", 10, 20, 0, 0, 0, 0))
+    fleets = (Fleet("FE", "E", "E0", 6, 0, 0, True), Fleet("FP", "P", "E0", 12, 0, 0, False))
+    return Snapshot("parite", 4, "v4", profile, 12, players, worlds, fleets,
+                    plunder_grants=() if fuzz.plunder_declarations_supported(profile) else None,
+                    mp_loading_grants=() if fuzz.mp_loading_rights_supported(profile) else None,
+                    treasures=() if fuzz.static_treasures_supported(profile) else None)
+
+
+class PiracyRetakeTests(unittest.TestCase):
+    """NBL-D55 (2) : le relevé est repris de même à l'étape du piratage automatique."""
+
+    PROFILES = (PIRACY_PROFILE, TREASURE_FAMILIES_PROFILE, MP_LOAD_REPORT_PROFILE)
+
+    def test_a_fleet_taken_by_piracy_on_a_besieged_world_retakes_the_survey(self):
+        for profile in self.PROFILES:
+            with self.subTest(profile=profile.slice):
+                state = besieged_by_pirate(profile)
+                result = settle(state)
+                # Poids 1 : défense 1 VP + 6 VC d'E (D07), 12 VC de P : 5 des 10 UP bloquées.
+                self.assertIn(Event("1", "blocage_industriel", "E0", "E", amount=5), result.events)
+                self.assertIn(Event("piratage", "piratage_flotte", "FE", "P", "E"), result.events)
+                # Après le piratage, 18 VC de P en guerre contre 1 VP : tout est bloqué.
+                self.assertEqual(record(result.final.worlds, "E0").active, 0)
+                # Le budget du tour reste celui du poids 1 : 5 UP pour E.
+                research = Order("e-rech", "E", Action.RESEARCH_DEP, "E0", amount=5)
+                self.assertTrue(settle(state, research).outcomes[0].applied)
+                with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
+                    settle(state, replace(research, amount=6))
+                # Le tour suivant relève de nouveau le blocage au poids 1, sans refus.
+                nxt = settle(following(state, result, "v5"))
+                self.assertIn(Event("1", "blocage_industriel", "E0", "E", amount=10), nxt.events)
+                with fuzz.before_p1(profile):
+                    with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_variable_hors_tranche"):
+                        settle(state)
+
+    def test_a_besieged_mine_retakes_its_survey_at_piracy(self):
+        for profile in self.PROFILES:
+            with self.subTest(profile=profile.slice):
+                result = settle(besieged_by_pirate(profile, mine=True))
+                self.assertIn(Event("1", "blocage_industriel", "E0", "E", amount=4), result.events)
+                e0 = record(result.final.worlds, "E0")
+                # D13 : croissance à 11 et 2 MP extraites ; les 4 industries sont bloquées.
+                self.assertEqual((e0.possession_turns, e0.mp, e0.active), (4, 22, 0))
+
+
 SAMPLED = (("mines-conventions/1", MINING_CONVENTIONS_PROFILE),
            ("pilote-ordinaire/7", PROBE_CAPTURE_PILOT_PROFILE),
            ("rapport-chargements-mp/1", MP_LOAD_REPORT_PROFILE))
@@ -182,7 +273,7 @@ class MultiTurnFuzzTests(unittest.TestCase):
             stats = {"avant": {}, "apres": {}}
             for mode in stats:
                 traces = {}
-                with (fuzz.before_p1() if mode == "avant" else _null()):
+                with (fuzz.before_p1(profile) if mode == "avant" else _null()):
                     for seed in range(seeds):
                         traces[seed] = fuzz.run_galaxy(profile, seed)[0]
                 stats[mode] = traces
@@ -200,9 +291,21 @@ class MultiTurnFuzzTests(unittest.TestCase):
                 self.assertTrue({code for _, _, code in automatic["avant"]} & P1_CODES)
                 self.assertLess(len(automatic["apres"]), len(automatic["avant"]))
                 self.assertGreater(idle["apres"], idle["avant"])
-                if profile == MP_LOAD_REPORT_PROFILE:
-                    # Profil le plus complet du lanceur : plus aucun refus sans ordre.
-                    self.assertEqual(automatic["apres"], [])
+
+    def test_piracy_retake_keeps_resolved_turns_of_pirate_galaxies(self):
+        # Variante à Pirate : P est Pirate et le piratage automatique change souvent
+        # l'orbite d'un monde assiégé. Aucun refus sans ordre minier ou variable ne reste.
+        seeds = 100
+        for name, profile in (fuzz.PIRATE_PROFILES[0], fuzz.PIRATE_PROFILES[3]):
+            with self.subTest(profile=name):
+                with fuzz.before_p1(profile):
+                    before = [fuzz.run_galaxy(profile, seed, pirates=True)[0] for seed in range(seeds)]
+                after = [fuzz.run_galaxy(profile, seed, pirates=True)[0] for seed in range(seeds)]
+                counts, broken = fuzz.compare_traces({name: before}, {name: after})
+                self.assertEqual(broken, [])
+                self.assertGreater(counts["refus_p1_changes"], 0)
+                automatic = {code for trace in after for _, kind, code in trace if kind in AUTOMATIC}
+                self.assertFalse(automatic & P1_CODES)
 
 
 class _null:

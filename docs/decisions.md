@@ -986,10 +986,11 @@ Voir [le Missionnaire](missionnaire.md#m4--profil-missionnaire-emigration1).
 
 ## NBL-D55 — Blocage d’une mine et relevé repris à la capture dans les profils ordinaires (acceptée le 13 décembre 2026)
 
-Dans `blocage-industriel/1` et dans tous les profils qui en reprennent le
-blocage industriel (`pilote-ordinaire/3` à `/7`, `mines-conventions/1`,
-`rapport-chargements-mp/1` et leurs voisins), deux règles du lot M3
-s’appliquent désormais hors du profil Missionnaire :
+Périmètre : tout profil pour lequel `blockade_supported` est vrai, c’est-à-dire
+`blocage-industriel/1` et chaque profil qui en reprend le blocage industriel
+(IV.7). `mine_blockade_supported` et `blockade_retake_supported` valent ce
+prédicat. Deux règles du lot M3 s’y appliquent désormais hors du profil
+Missionnaire :
 
 1. Des VC en guerre d’un autre joueur sur une mine industrielle possédée
    bloquent sa production comme sur un monde ordinaire (NBL-D07, NBL-D51) :
@@ -999,19 +1000,21 @@ s’appliquent désormais hors du profil Missionnaire :
    l’activité du profil moins les UP que le relevé bloque : l’activité D13
    là où D13 s’applique, sinon `min(industries, population, MP)` après
    l’extraction. Sans D13, cette activité ne limite pas le budget du tour
-   suivant, que le relevé du poids 1 fixe de nouveau.
-2. À l’étape de capture, un monde qui change de propriétaire (capture
-   ordinaire ou neutralisation) ou dont une flotte change (enveloppe vide)
-   reprend son relevé face au nouveau propriétaire et à l’orbite de cette
-   étape, pour la seule activité de la mise au point (NBL-D50), au lieu du
-   refus `blocage_industriel_variable_hors_tranche`. Le budget du tour reste
-   celui du poids 1.
+   suivant, que le relevé du poids 1 fixe de nouveau ; l’instantané suivant
+   n’admet sous le maximum que cette valeur, le maximum moins le blocage de
+   son orbite.
+2. Aux étapes de capture et de piratage automatique, un monde qui change de
+   propriétaire (capture ordinaire ou neutralisation) ou dont une flotte
+   change (enveloppe vide, flotte prise par le Pirate) reprend son relevé face
+   au propriétaire et à l’orbite de cette étape, pour la seule activité de la
+   mise au point (NBL-D50), au lieu du refus
+   `blocage_industriel_variable_hors_tranche`. Le budget du tour reste celui
+   du poids 1.
 
 Tout autre changement du relevé en cours de tour (arrivée, départ, tir,
 construction, sondage ou émigration) reste refusé. Un tour qui se résolvait
 déjà donne exactement le même résultat. Seuls des tours autrefois refusés,
-sans résultat officiel, sont désormais résolus. Le profil de partie ne change
-donc pas de version.
+sans résultat officiel, sont désormais résolus.
 
 A0, mine d’A de capacité 1 au compteur 1, a 30 industries, 100 habitants,
 25 MP, 3 VI et 1 VP ; A y a 2 VC en paix et B 10 VC en guerre. Les 10 VC
@@ -1027,20 +1030,65 @@ sont bloquées : E ne peut engager que 2 UP. À l’étape de capture, P prend
 E0 et ses VC le défendent : 10 industries actives, au lieu du refus
 `blocage_industriel_variable_hors_tranche`. Si E0 est une mine de capacité 2
 avec 4 industries, P la prend au compteur 1 (D09) avec ses 20 MP : 4 industries
-actives.
+actives. Si E0 a 1 VP et qu’E y garde 6 VC en paix face à 12 VC en guerre du
+Pirate P, 5 des 10 UP d’E sont bloquées au poids 1 ; le VP empêche la capture,
+mais le piratage prend les 6 VC d’E (12 ≥ 3 × 1) : face à 18 VC, E0 compte
+0 industrie active, au lieu du refus.
 
 R02 § IV.7, pp. 21–22, compte les VC adverses en guerre contre les industries
 de tout monde possédé, sans distinguer les mines. Il précise qu’une industrie
 bloquée « ne peut pas produire ». § VIII.1, pp. 46–47, place la production aux
-poids 6 et 7, la capture après le poids 15, l’extraction puis l’activité à la
-mise au point. Un tour sans ordre ne doit pas échouer du seul fait d’un siège
-ou d’une capture. Le fuzz de [la parité dépôt-résolution](parite-depot-resolution.md)
-le montre : ces deux refus formaient 53 % des refus automatiques des neuf
-profils du blocage mesurés (1 918 sur 3 615), et 100 % de ceux de
-`rapport-chargements-mp/1`. Une nouvelle version par profil aurait laissé
-les parties en cours sur ces refus sans rien protéger, puisque aucun résultat
-calculé ne change. Le test différentiel du lot le vérifie. Recommandation
-retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+poids 6 et 7, la capture après le poids 15, les piratages après la capture et
+les pillages du poids 16 (p. 47), l’extraction puis l’activité à la mise au
+point. § VI.2.2, p. 28, rend le piratage automatique : « il n’y a aucun ordre à
+donner ». Le fuzz de
+[la parité dépôt-résolution](parite-depot-resolution.md) montre que ces deux
+refus formaient 53 % des refus sans ordre des neuf profils du blocage mesurés
+(1 918 sur 3 615), et 100 % de ceux de `rapport-chargements-mp/1`. Avec un
+Pirate, le piratage seul laissait encore 45 à 62 refus sans ordre
+`blocage_industriel_variable_hors_tranche` pour 1 000 galaxies dans
+`piratage-automatique/1`, `neutralisation-mines/1`,
+`rapport-chargements-mp/1` et `tresors-statiques/3` ; la reprise au piratage
+les retire tous.
+
+NBL-D55 retire ces deux refus ; elle ne garantit pas qu’un tour sans ordre ne
+puisse plus échouer du seul fait d’un siège. Dans les profils sans D13
+(`blocage-industriel/1`, `pilote-ordinaire/3` à `/5`, `mines-conventions/1`,
+`annulation-embuscade/1`, `embuscade-orbite/1`, `flottes-videes/1`,
+`nommage-mondes/1`, `sondage-cargaison/2` et les profils `tirs-*`), le siège
+d’une mine dont la population limite l’extraction mène à un refus sans ordre
+au tour suivant. A0, mine d’A de capacité 1 au compteur 1, a 10 industries,
+5 habitants (plafond 5), 3 MP et 1 VI ; B y a 10 VC en guerre. Avant NBL-D55,
+le tour 4 est refusé (`blocage_industriel_minier_hors_tranche`). Depuis, il se
+résout : le siège ramène l’activité à 0 et A0 extrait 1 MP (4 MP). Le tour 5,
+sans ordre, est refusé (`industrie_et_main_d_oeuvre_miniere_hors_tranche`) :
+sans D13, la main-d’œuvre minière ne départage plus les industries actives.
+Aucun tour résolu ne change, mais le refus passe du tour du siège au tour
+suivant. Le lot P4 (D13 dans les profils qui ne l’ont pas) le lèvera ; il
+vient juste après P1 dans [le plan](parite-depot-resolution.md#plan-des-lots).
+
+Limite reprise de NBL-D51 : là où D13 s’applique, l’activité publiée d’une
+mine assiégée limite le budget du tour suivant. Si l’assiégeant passe en paix
+au poids 1 suivant, le relevé de ce tour est levé, mais la mine reste limitée
+par l’`active` publié au tour précédent, alors qu’un monde ordinaire retrouve
+tout son budget. Cette limite vaut désormais pour `pilote-ordinaire/6` (v6),
+`pilote-ordinaire/7` (v7), `rapport-chargements-mp/1` et tous les profils du
+blocage dotés de D13, et non plus pour le seul `missionnaire-conversion/1`.
+
+Politique de version, en attente de confirmation du propriétaire du projet.
+Le projet crée en principe une nouvelle version de profil pour toute
+évolution de règle, afin qu’une partie garde les règles de son ouverture.
+NBL-D55 modifie les profils sur place, sans nouvelle version : aucun tour
+déjà résolu ne change, seuls des tours qui échouaient sans résultat officiel
+se résolvent, et aucun format publié ne change. Le fuzz différentiel contre
+`origin/main`, exécuté dans des processus séparés, l’a vérifié (aucun tour
+résolu ni aucun autre refus ne change) ; le rejeu et la reprise entre
+versions aussi : chaque résolution du moteur antérieur, encodée par le codec
+des points de reprise, est décodée et recalculée à l’identique. Une nouvelle
+version par profil aurait laissé les parties en cours sur ces refus sans rien
+protéger. Le propriétaire du projet doit encore confirmer cette dérogation au
+versionnement par partie. Recommandation retenue selon la consigne du
+propriétaire du projet du 12 décembre 2026.
 Voir [la parité dépôt-résolution](parite-depot-resolution.md#p1--nbl-d55-réalisé).
 
 ## Hors périmètre de la référence documentaire

@@ -1118,9 +1118,6 @@ def base_of(state):
                                 for w in state.worlds))
 
 
-# Avant NBL-D55, la base refusait au poids 1 une mine bloquée que M3 relève (NBL-D51) :
-# M3 pouvait alors atteindre une autre limite de la base, plus loin dans le tour.
-BASE_WEIGHT_ONE = frozenset(("blocage_industriel_minier_hors_tranche",))
 # Limites de la base à l'étape de capture : la base s'arrête au premier monde fautif ;
 # M3 passe les mondes entièrement convertis (NBL-D48) et peut s'arrêter sur un autre.
 BASE_CAPTURE_STEP = frozenset((
@@ -1204,8 +1201,7 @@ class ThreeTurnTests(unittest.TestCase):
                     code, base_code = refusal_code(refusal), refusal_code(base_refusal)
                     self.assertNotIn(code, MISSIONARY_CODES)
                     self.assertIsNotNone(base_refusal)
-                    self.assertTrue(code == base_code or base_code in BASE_WEIGHT_ONE
-                                    or {code, base_code} <= BASE_CAPTURE_STEP)
+                    self.assertTrue(code == base_code or {code, base_code} <= BASE_CAPTURE_STEP)
                     stats["tour_4_refus_de_la_base"] += 1
             if refusal is not None:
                 continue

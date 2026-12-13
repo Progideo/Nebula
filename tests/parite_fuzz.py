@@ -10,9 +10,15 @@ de refus de résolution, en séparant les refus automatiques (l'état seul fait
 
 Usage d'analyse (docs/parite-depot-resolution.md) :
 
-    PYTHONPATH=src:tests python3 tests/parite_fuzz.py [graines] [--avant]
+    PYTHONPATH=src:tests python3 tests/parite_fuzz.py [graines] [--avant] [--pirates] [--traces]
+    PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer reference.json candidat.json
 
-`--avant` mesure le comportement antérieur au lot P1 (NBL-D55).
+`--avant` mesure le comportement antérieur au lot P1 (NBL-D55). `--pirates`
+tire les profils du piratage automatique avec un Pirate (`PIRATE_PROFILES`).
+`--traces` écrit, au lieu des compteurs, la trace JSON de chaque galaxie ;
+`--comparer reference.json candidat.json` compare deux de ces fichiers. Le fuzz
+différentiel compare ainsi deux moteurs lancés dans des processus séparés
+(`PYTHONPATH=<src d'une autre version>:tests`).
 
 Le module n'est pas un test : `test_parite_depot_resolution.py` s'en sert.
 """
@@ -26,11 +32,11 @@ import sys
 from nebula.coloniser import (
     CAPTURE_PROFILE, COMBAT_PILOT_PROFILE, COMPLETION_PROFILE, EXTENDED_PILOT_PROFILE, MINING_CONVENTIONS_PROFILE,
     MINING_PILOT_PROFILE, MINING_WORKFORCE_PROFILE, MP_LOAD_REPORT_PROFILE, NEUTRAL_MINES_PROFILE,
-    PROBE_CAPTURE_PILOT_PROFILE, ROUTE_PROFILE, TRADE_PILOT_PROFILE, Action, Fleet, FrozenOrders,
+    PIRACY_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, ROUTE_PROFILE, TRADE_PILOT_PROFILE, TREASURE_FAMILIES_PROFILE, Action, Fleet, FrozenOrders,
     FrozenOrdersWithNames, InvalidTurn, MiningWorld, Order, Player, RouteOrder, Snapshot, UnsupportedScenario,
     World, _combat_player_type, action_supported, capture_supported, construction_supported, duel_supported,
     frozen_names_supported, industry_supported, mining_supported,
-    mining_workforce_supported, missionary_conversion_supported, mp_loading_rights_supported,
+    mining_workforce_supported, missionary_conversion_supported, mp_loading_rights_supported, piracy_supported,
     plunder_declarations_supported, population_supported, resolve_turn, static_treasures_supported,
 )
 from nebula.knowledge import (
@@ -57,15 +63,35 @@ PROFILES = (
     ("rapport-chargements-mp/1", MP_LOAD_REPORT_PROFILE),
 )
 PLAYER_IDS = ("A", "E", "P")
+# Variante à Pirate (`--pirates`) : P est Pirate dans les profils du piratage automatique
+# (R02 § VI.2.2), qui ont tous le blocage industriel.
+PIRATE = "P"
+PIRATE_PROFILES = (
+    ("piratage-automatique/1", PIRACY_PROFILE),
+    ("neutralisation-mines/1", NEUTRAL_MINES_PROFILE),
+    ("rapport-chargements-mp/1", MP_LOAD_REPORT_PROFILE),
+    ("tresors-statiques/3", TREASURE_FAMILIES_PROFILE),
+)
 
 
-def make_player(profile, ident):
+def make_player(profile, ident, role="empereur"):
     kind = _combat_player_type(profile) if duel_supported(profile) else Player
-    return kind(ident, "empereur", 1, 1, 3, 1, 0)
+    return kind(ident, role, 1, 1, 3, 1, 0)
 
 
-def random_state(rng, profile, seed, turn=4):
-    """Petite galaxie d'Empereurs valide pour `profile` (anneau et corde)."""
+def roles(profile, pirates=False):
+    """Rôle de chaque joueur : des Empereurs, et le Pirate P dans la variante à Pirate."""
+    pirate = pirates and piracy_supported(profile)
+    return {p: "pirate" if pirate and p == PIRATE else "empereur" for p in PLAYER_IDS}
+
+
+def random_state(rng, profile, seed, turn=4, pirates=False):
+    """Petite galaxie valide pour `profile` (anneau et corde).
+
+    Sans `pirates`, trois Empereurs. Avec `pirates`, dans un profil du piratage,
+    P est Pirate et reçoit en plus une flotte en guerre de 8 à 20 VC : le
+    piratage automatique prend alors souvent les flottes d'une orbite.
+    """
     ids = [f"W{i}" for i in range(rng.randint(3, 5))]
     links = {ident: set() for ident in ids}
     for i, ident in enumerate(ids):
@@ -100,35 +126,39 @@ def random_state(rng, profile, seed, turn=4):
         cargo = rng.randint(0, vc + vt) if rng.random() < 0.3 else 0
         fleets.append(Fleet(f"F{n}", owner, rng.choice(ids), vc, vt, cargo,
                             not war or rng.random() < 0.5))
-    players = tuple(make_player(profile, p) for p in PLAYER_IDS)
+    role = roles(profile, pirates)
+    if role[PIRATE] == "pirate":
+        fleets.append(Fleet("FX", PIRATE, rng.choice(ids), rng.choice((8, 12, 20)), 0, 0, False))
+    players = tuple(make_player(profile, p, role[p]) for p in PLAYER_IDS)
     return Snapshot(f"parite-{seed}", turn, f"v{turn}", profile, 12, players, tuple(worlds), tuple(fleets),
                     plunder_grants=() if plunder_declarations_supported(profile) else None,
                     mp_loading_grants=() if mp_loading_rights_supported(profile) else None,
                     treasures=() if static_treasures_supported(profile) else None)
 
 
-def _details(profile, world, viewer):
+def _details(profile, world, viewer, role="empereur"):
     base = (world.owner, world.population, world.cap, world.industries, world.mp, world.mining_capacity,
             world.vp, world.vi)
     industrial = industry_supported(profile) and world.owner == viewer
     if isinstance(world, MiningWorld):
         if industrial and (mining_workforce_supported(profile) or missionary_conversion_supported(profile)):
             active = world.active if world.active is not None else min(world.industries, world.population, world.mp)
-            return ActiveIndustryMineDetails(*base, world.possession_turns, "empereur", active)
+            return ActiveIndustryMineDetails(*base, world.possession_turns, role, active)
         if industrial:
-            return IndustryMineDetails(*base, world.possession_turns, "empereur")
+            return IndustryMineDetails(*base, world.possession_turns, role)
         return MiningWorldDetails(*base, world.possession_turns)
-    return IndustryWorldDetails(*base, "empereur") if industrial else WorldDetails(*base)
+    return IndustryWorldDetails(*base, role) if industrial else WorldDetails(*base)
 
 
 def view_of(state, ident):
     """Rapport publié du tour précédent, cohérent avec l'instantané (comme `project_report`)."""
     profile = state.profile
+    role = next(p.role for p in state.players if p.id == ident)
     seen = {w.id for w in state.worlds if w.owner == ident} | {f.world for f in state.fleets if f.owner == ident}
     intel = {}
     for w in state.worlds:
         if w.id in seen:
-            intel[w.id] = WorldIntel(w.id, state.turn - 1, w.links, (1, 2), _details(profile, w, ident))
+            intel[w.id] = WorldIntel(w.id, state.turn - 1, w.links, (1, 2), _details(profile, w, ident, role))
     for w in state.worlds:
         if w.id in seen:
             for link in w.links:
@@ -252,7 +282,7 @@ def following(state, result, turn):
 TURNS = ((4, True), (5, False), (6, True), (7, False))
 
 
-def run_galaxy(profile, seed, *, base_seed=20261213, turns=TURNS):
+def run_galaxy(profile, seed, *, base_seed=20261213, turns=TURNS, pirates=False):
     """Trace d'une galaxie : un triplet (tour, issue, code ou empreinte) par tour tenté.
 
     L'issue vaut `resolu`, `ouverture` (l'instantané tiré refuse déjà le tour 4
@@ -261,8 +291,8 @@ def run_galaxy(profile, seed, *, base_seed=20261213, turns=TURNS):
     au dépôt le fait refuser). La trace s'arrête au premier refus.
     """
     # Une graine par galaxie : un refus levé ne décale pas le tirage des suivantes.
-    rng = random.Random(f"{base_seed}-{profile.slice}-{seed}")
-    current, result, trace, accepted = random_state(rng, profile, seed), None, [], Counter()
+    rng = random.Random(f"{base_seed}-{profile.slice}-{'pirates-' if pirates else ''}{seed}")
+    current, result, trace, accepted = random_state(rng, profile, seed, pirates=pirates), None, [], Counter()
     for turn, with_orders in turns:
         if turn != current.turn:
             current = following(current, result, turn)
@@ -301,22 +331,108 @@ def run_profile(profile, seeds, **kwargs):
     return stats, codes["ouverture"], codes["automatique"], codes["ordres"]
 
 
-def before_p1():
-    """Rétablit le comportement antérieur au lot P1 (NBL-D55) le temps d'une mesure."""
+def before_p1(profile):
+    """Rétablit, pour `profile`, le comportement antérieur au lot P1 (NBL-D55) le temps d'une mesure.
+
+    Avant P1, seul `missionnaire-conversion/1` relevait une mine bloquée et
+    reprenait le relevé à la capture. Ailleurs, une mine industrielle d'un
+    joueur sous des VC adverses en guerre faisait refuser le tour
+    (`blocage_industriel_minier_hors_tranche`) au poids 1 comme à chaque
+    contrôle du relevé, et l'activité d'une mine devait égaler son maximum.
+    """
+    from contextlib import ExitStack
     from unittest import mock
     import nebula.coloniser as engine
-    return mock.patch.multiple(engine, mine_blockade_supported=engine.missionary_conversion_supported,
-                               blockade_retake_supported=engine.missionary_conversion_supported)
+    from nebula import _blockade_turn
+    from nebula.industry_blockade import BlockadeOutsideSlice
+
+    stack = ExitStack()
+    stack.enter_context(mock.patch.multiple(
+        engine, mine_blockade_supported=engine.missionary_conversion_supported,
+        blockade_retake_supported=engine.missionary_conversion_supported))
+    if engine.missionary_conversion_supported(profile):
+        return stack
+
+    def refuse_mines(worlds, fleets):
+        if any(w.mining_capacity and _blockade_turn._site(w, by_world) is not None
+               for by_world in (_blockade_turn._orbits(fleets),) for w in worlds.values()):
+            raise BlockadeOutsideSlice("blocage_industriel_minier_hors_tranche")
+
+    class MinesRefused(_blockade_turn.BlockadeWindow):
+        def __init__(self, worlds, fleets):
+            refuse_mines(worlds, fleets)
+            super().__init__(worlds, fleets)
+
+        def require_stable(self, worlds, fleets):
+            refuse_mines(worlds, fleets)
+            super().require_stable(worlds, fleets)
+
+    stack.enter_context(mock.patch.object(engine, "BlockadeWindow", MinesRefused))
+    return stack
+
+
+def _profile_scope(profile, before):
+    from contextlib import nullcontext
+    return before_p1(profile) if before else nullcontext()
+
+
+# Codes que P1 (NBL-D55) peut lever : un tour refusé ainsi par le moteur de
+# référence peut se résoudre, ou s'arrêter plus loin sur un autre refus.
+P1_CODES = frozenset(("blocage_industriel_minier_hors_tranche", "blocage_industriel_variable_hors_tranche",
+                      "industrie_active_miniere_initiale_hors_tranche"))
+
+
+def compare_traces(reference, candidate):
+    """Fuzz différentiel : compteurs, et galaxies où un tour déjà résolu change.
+
+    Chaque tour résolu par la référence doit l'être à l'identique (même
+    empreinte). Un refus de la référence hors de `P1_CODES` doit rester le même.
+    """
+    counts, broken = Counter(), []
+    for name in reference:
+        for seed, (before, after) in enumerate(zip(reference[name], candidate[name])):
+            before, after = [tuple(e) for e in before], [tuple(e) for e in after]
+            counts["galaxies"] += 1
+            counts["tours_resolus_reference"] += sum(e[1] == "resolu" for e in before)
+            counts["tours_resolus_candidat"] += sum(e[1] == "resolu" for e in after)
+            resolved = next((i for i, e in enumerate(before) if e[1] != "resolu"), len(before))
+            if after[:resolved] != before[:resolved]:
+                broken.append((name, seed, "tour_resolu_change"))
+            elif resolved < len(before):
+                refusal = before[resolved]
+                if refusal[2] in P1_CODES:
+                    counts["refus_p1_reference"] += 1
+                    counts["refus_p1_changes"] += after[resolved] != refusal
+                elif after[resolved:] != before[resolved:]:
+                    broken.append((name, seed, "autre_refus_change"))
+            counts["identiques"] += after == before
+    return counts, broken
+
+
+def compare_files(reference, candidate):
+    import json
+    with open(reference) as a, open(candidate) as b:
+        return compare_traces(json.load(a), json.load(b))
 
 
 def main(argv):
-    if "--avant" in argv:
-        argv = [a for a in argv if a != "--avant"]
-        with before_p1():
-            return main(argv)
+    flags = {a for a in argv if a.startswith("--")}
+    argv = [a for a in argv if not a.startswith("--")]
+    before, pirates = "--avant" in flags, "--pirates" in flags
+    if "--comparer" in flags:
+        return print(compare_files(*argv[1:3]))
     seeds = int(argv[1]) if len(argv) > 1 else 400
-    for name, profile in PROFILES:
-        stats, opening, automatic, ordered = run_profile(profile, seeds)
+    if "--traces" in flags:
+        import json
+        traces = {}
+        for name, profile in PIRATE_PROFILES if pirates else PROFILES:
+            with _profile_scope(profile, before):
+                traces[name] = [run_galaxy(profile, seed, pirates=pirates)[0] for seed in range(seeds)]
+        json.dump(traces, sys.stdout)
+        return
+    for name, profile in PIRATE_PROFILES if pirates else PROFILES:
+        with _profile_scope(profile, before):
+            stats, opening, automatic, ordered = run_profile(profile, seeds, pirates=pirates)
         print(f"\n## {name} — {seeds} galaxies, {stats['tours']} tours tentés, {stats['resolu']} résolus, "
               f"lots refusés au dépôt {stats['lots_refuses']}/{stats['lots_refuses'] + stats['lots_acceptes']}")
         print(f"   ouverture refusée : {stats['ouverture']}/{seeds} ; automatiques après un tour : "

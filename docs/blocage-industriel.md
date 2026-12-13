@@ -31,11 +31,12 @@ Les [oracles M09d](../tests/test_blockade_turn.py) couvrent 22 et 24 UP, les cha
 ## Parité P1 — mines et reprise à la capture (NBL-D55)
 
 [NBL-D55](decisions.md#nbl-d55--blocage-dune-mine-et-relevé-repris-à-la-capture-dans-les-profils-ordinaires-acceptée-le-13-décembre-2026)
-étend à `blocage-industriel/1` et à tous ses successeurs deux règles du lot M3.
-Une mine industrielle assiégée est relevée comme un monde ordinaire (NBL-D51),
-au lieu du refus `blocage_industriel_minier_hors_tranche`. À l’étape de
-capture, un monde qui change de propriétaire ou d’orbite reprend son relevé
-pour l’activité de la mise au point (NBL-D50), au lieu du refus
+étend à tout profil où `blockade_supported` est vrai (`blocage-industriel/1`
+et ses successeurs) deux règles du lot M3. Une mine industrielle assiégée est
+relevée comme un monde ordinaire (NBL-D51), au lieu du refus
+`blocage_industriel_minier_hors_tranche`. Aux étapes de capture et de
+piratage automatique, un monde qui change de propriétaire ou d’orbite reprend
+son relevé pour l’activité de la mise au point (NBL-D50), au lieu du refus
 `blocage_industriel_variable_hors_tranche`. Le budget engagé au poids 1 et les
 autres gardes de stabilité ne changent pas. Sur l’oracle R02 p. 22 posé sur une
 mine de capacité 1, A dispose de 24 UP et compte 25 industries actives après

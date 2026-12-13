@@ -34,9 +34,29 @@ premier refus. Chaque galaxie a sa graine ; l’empreinte du résultat de chaque
 tour résolu est conservée, ce qui permet de comparer deux versions du moteur
 galaxie par galaxie.
 
+La variante à Pirate (`--pirates`) tire `piratage-automatique/1`,
+`neutralisation-mines/1`, `rapport-chargements-mp/1` et `tresors-statiques/3`
+avec P en Pirate et une flotte de 8 à 20 VC du Pirate en guerre en plus :
+le piratage automatique (R02 § VI.2.2) y prend des flottes dans environ un
+tiers des galaxies dès le tour 4.
+
 ```sh
-PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000          # moteur actuel
-PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant  # comportement antérieur à P1
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000            # moteur actuel
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant    # comportement antérieur à P1
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --pirates  # variante à Pirate
+```
+
+Le fuzz différentiel compare deux moteurs lancés dans des processus séparés.
+Chacun écrit ses traces (`--traces`), puis `--comparer` vérifie que chaque tour
+résolu par la référence l’est à l’identique, et qu’un refus de la référence
+autre qu’un code de P1 reste le même :
+
+```sh
+git worktree add --detach /tmp/wt-main-ref origin/main
+PYTHONPATH=/tmp/wt-main-ref/src:tests python3 tests/parite_fuzz.py 1000 --traces > main.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --traces > candidat.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer main.json candidat.json
+git worktree remove /tmp/wt-main-ref
 ```
 
 ### Profils mesurés
@@ -101,9 +121,12 @@ Lecture :
 - **Sans ordre**, les profils du blocage échouent surtout sur
   `blocage_industriel_minier_hors_tranche` : 1 494 refus sur 3 615. Ce sont des
   VC en guerre sur une mine industrielle d’un autre joueur. Vient ensuite
-  `blocage_industriel_variable_hors_tranche` : 424 refus. La sonde de phase
-  montre qu’ils naissent tous à l’étape de capture : prise ou neutralisation
-  d’un monde assiégé, ou enveloppe attribuée. Dans les profils sans D13,
+  `blocage_industriel_variable_hors_tranche` : 424 refus. Dans ces galaxies
+  d’Empereurs, la sonde de phase montre qu’ils naissent tous à l’étape de
+  capture : prise ou neutralisation d’un monde assiégé, ou enveloppe attribuée.
+  Avec un Pirate, le piratage automatique en produit aussi : une flotte prise
+  change l’orbite relevée (voir [la variante à Pirate](#variante-à-pirate)).
+  Dans les profils sans D13,
   `industrie_et_main_d_oeuvre_miniere_hors_tranche` est aussi fréquent :
   une mine dont la population limite les industries actives.
 - **Après un tour résolu**, les refus sans ordre sont rares : 9 à 17 pour
@@ -129,7 +152,7 @@ Pour un refus sans ordre, seules (a) et (c) conviennent.
 | Code | Nature | Classe | Règle ou piste | Lot |
 | --- | --- | --- | --- | --- |
 | `blocage_industriel_minier_hors_tranche` | sans ordre surtout | (a) | NBL-D51 (`BlockadeWindow(mines=True)`, `restrict`) | **P1** |
-| `blocage_industriel_variable_hors_tranche`, étape de capture | sans ordre | (a) | NBL-D50 (`retake`) | **P1** |
+| `blocage_industriel_variable_hors_tranche`, étapes de capture et de piratage | sans ordre | (a) | NBL-D50 (`retake`) | **P1** |
 | `blocage_industriel_variable_hors_tranche`, en cours de tour | ordres (arrivée, départ, tir, construction, sondage, transfert) | (c) | Budget engagé au poids 1, relevé repris pour l’activité après chaque phase (généraliser D50). Un diagnostic ne suffit pas : l’auteur de l’ordre ne connaît pas la posture adverse, et l’ordre peut venir d’un autre joueur. | P2 |
 | `emigration_et_blocage_hors_tranche` | ordres | (c) | Même règle que P2 : l’émigration change la population, pas le budget déjà engagé. | P2 |
 | `enveloppe_tierce_sur_monde_protege_hors_tranche`, `enveloppe_plusieurs_camps_hors_tranche`, `posture_enveloppe_capturee_hors_tranche`, `enveloppe_monde_sans_population_hors_tranche` | sans ordre surtout | (a) | NBL-D15 (`capture-enveloppes/1`) appliquée là où la base refuse, comme NBL-D52, pour ne pas toucher la projection des rencontres des tours résolus. | P3 |
@@ -150,22 +173,27 @@ Pour un refus sans ordre, seules (a) et (c) conviennent.
 Les lots vont du plus fréquent et du plus sûr au plus délicat. Chacun garde
 identiques les tours déjà résolus, avec le test différentiel du fuzz. Une
 nouvelle version de profil n’est créée que si un résultat ou un rapport déjà
-produit changerait.
+produit changerait. P4 est avancé juste après P1 : dans les profils sans D13,
+P1 déplace au tour suivant un refus sans ordre sur une mine assiégée (voir
+[les limites](#limites)), que seul P4 lève.
 
-1. **P1 — NBL-D55, réalisé.** Blocage d’une mine (D51) et relevé repris à la
-   capture (D50), dans tous les profils du blocage.
-2. **P2 — Blocage variable en cours de tour (décision).** Le budget reste engagé
+1. **P1 — NBL-D55, réalisé.** Blocage d’une mine (D51) et relevé repris aux
+   étapes de capture et de piratage (D50), dans tous les profils où
+   `blockade_supported` est vrai.
+2. **P4 — Main-d’œuvre minière D13 (extension).** Pour les profils sans D13
+   (`blocage-industriel/1`, `pilote-ordinaire/3` à `/5`, `mines-conventions/1`,
+   `annulation-embuscade/1`, `embuscade-orbite/1`, `flottes-videes/1`,
+   `nommage-mondes/1`, `sondage-cargaison/2`, `tirs-*`). Le format publié est
+   à vérifier ; à défaut, créer des versions `…/2`.
+3. **P2 — Blocage variable en cours de tour (décision).** Le budget reste engagé
    au poids 1. Le relevé est repris pour l’activité de la mise au point chaque
    fois que l’orbite, le propriétaire, la défense ou la population d’un site
    change. C’est désormais le premier refus des profils lançables : 18 % des tours
    avec ordres de `rapport-chargements-mp/1` et 19 % de ceux de v7. Ce lot couvre aussi
    `emigration_et_blocage`.
-3. **P3 — Enveloppes et neutralisation minière (extension).** D15,
+4. **P3 — Enveloppes et neutralisation minière (extension).** D15,
    protections neutres et neutralisation d’une mine disputée, appliquées dans
    les profils v6 et v7 et leurs prédécesseurs, là seulement où la base refuse.
-4. **P4 — Main-d’œuvre minière D13 (extension).** Pour les profils sans D13
-   (`pilote-ordinaire/3` à `/5`, `mines-conventions/1` et voisins). Le
-   format publié est à vérifier ; à défaut, créer des versions `…/2`.
 5. **P5 — Profils anciens.** D09 et blocage IV.7 dans `capture-ordinaire/1`
    et `pilote-ordinaire/3`, et diagnostic de dépôt sur une enveloppe vidée sur
    un monde protégé. Priorité faible : le lanceur n’ouvre pas ces profils.
@@ -177,18 +205,27 @@ produit changerait.
 
 ## P1 — NBL-D55 réalisé
 
-Changements du moteur (`src/nebula/coloniser.py`) :
+Changements du moteur (`src/nebula/coloniser.py`, `src/nebula/_blockade_turn.py`) :
 
 - `mine_blockade_supported` et `blockade_retake_supported` valent
-  `blockade_supported`. Les profils concernés sont `blocage-industriel/1`,
-  `pilote-ordinaire/3` à `/7`, `mines-conventions/1` et tous les maillons au-delà
-  jusqu’à `rapport-chargements-mp/1`. `missionnaire-conversion/1`, qui avait
-  déjà ces deux règles, ne change pas. Aucun profil n’est créé ni renommé.
-- `BlockadeWindow(mines=True)` relève les mines. Sans D13, l’activité d’une
-  mine perd le blocage (`restrict`) comme avec D13. L’instantané suivant admet
-  une activité inférieure au maximum : elle ne limite pas le budget.
-- `BlockadeWindow.retake` est appelé à l’étape de capture pour tout profil du
-  blocage.
+  `blockade_supported` : le périmètre est exactement celui de ce prédicat,
+  c’est-à-dire `blocage-industriel/1` et tout profil qui en reprend le blocage
+  industriel. `missionnaire-conversion/1`, qui avait déjà ces deux règles, ne
+  change pas. Aucun profil n’est créé ni renommé (voir la politique de version
+  de [NBL-D55](decisions.md#nbl-d55--blocage-dune-mine-et-relevé-repris-à-la-capture-dans-les-profils-ordinaires-acceptée-le-13-décembre-2026),
+  en attente de confirmation du propriétaire du projet).
+- `BlockadeWindow` relève toujours les mines ; le paramètre `mines`, la branche
+  `_unsurveyed` et le refus `blocage_industriel_minier_hors_tranche` du
+  relevé, devenus inatteignables, sont retirés. Sans D13, l’activité d’une
+  mine perd le blocage (`restrict`) comme avec D13.
+- L’instantané suivant n’admet une activité de mine inférieure au maximum,
+  sans D13, que si elle vaut ce maximum moins le blocage de son orbite
+  (`settled_activity`) : c’est la valeur que la mise au point a publiée,
+  puisque l’orbite de fin de tour est celle de l’instantané. Elle ne limite pas
+  le budget.
+- `BlockadeWindow.retake` est appelé à l’étape de capture et, depuis la
+  correction I2, à l’étape du piratage automatique pour les mondes dont une
+  flotte a été prise, pour tout profil du blocage.
 
 Mesures après P1, même fuzz et mêmes graines :
 
@@ -241,8 +278,10 @@ Mesures après P1, même fuzz et mêmes graines :
 | `tirs_concentres_hors_tranche` | · | · | · | 0/1 | · | · | · | · | · | · | · | · |
 | `tirs_concentres_protections_hors_tranche` | · | · | · | · | · | 0/1 | · | · | · | · | · | · |
 
-- Sans ordre : les refus `minier` et `variable` disparaissent. Dans
-  `rapport-chargements-mp/1`, aucun tour sans ordre n’échoue plus (220 → 0).
+- Sans ordre : les refus `minier` et `variable` disparaissent des galaxies
+  d’Empereurs. Dans celles de `rapport-chargements-mp/1`, aucun tour sans ordre
+  n’échoue plus (220 → 0). Avec un Pirate, la reprise à la capture seule en
+  laissait : voir [la variante à Pirate](#variante-à-pirate).
   Dans v7, les refus passent de 279 à 72 ; dans les neuf profils du blocage,
   de 3 615 à 2 296 (−36 %). Les galaxies libérées atteignent parfois un autre
   refus existant, surtout la main-d’œuvre minière sans D13 (P4).
@@ -262,12 +301,20 @@ Preuves ([tests](../tests/test_parite_depot_resolution.py)) :
 - reprise à la capture dans `mines-conventions/1`, v7 et
   `rapport-chargements-mp/1` : 8 UP bloquées, prise par P, 10 industries
   actives ; mine reprise au compteur 1 ; neutralisation d’un monde disputé ;
+- reprise au piratage dans `piratage-automatique/1`, `tresors-statiques/3` et
+  `rapport-chargements-mp/1` : 5 UP bloquées au poids 1, flotte d’E prise par
+  le Pirate, 0 industrie active ; même cas sur une mine D13 ;
+- instantané suivant : l’activité publiée d’une mine bloquée sans D13 est
+  admise, une autre valeur inférieure au maximum est refusée ;
+- limite sans D13 (voir [les limites](#limites)) : le tour du siège se résout,
+  le tour suivant sans ordre est refusé ; avec D13, il se résout ;
 - fuzz de quatre tours, dont deux sans ordre, sur 150 galaxies et trois profils,
-  joué avant P1 (prédicats rétablis) puis après. Chaque tour résolu avant P1
-  garde la même empreinte de résultat. Aucun refus sans ordre `minier` ou
-  `variable` ne reste. Les refus sans ordre diminuent et les tours sans ordre
-  résolus augmentent. `rapport-chargements-mp/1` n’a plus aucun refus sans
-  ordre. Durée : environ 3 s.
+  joué avant P1 (comportement antérieur rétabli par `before_p1`) puis après.
+  Chaque tour résolu avant P1 garde la même empreinte de résultat. Aucun refus
+  sans ordre `minier` ou `variable` ne reste. Les refus sans ordre diminuent et
+  les tours sans ordre résolus augmentent. Même contrôle sur 100 galaxies à
+  Pirate de `piratage-automatique/1` et `tresors-statiques/3`. Durée : environ
+  5 s.
 
 Les tests existants qui attendaient l’ancien refus attendent désormais le
 résultat D55 (`test_blockade_turn`, bases `mines-conventions/1` de
@@ -277,10 +324,75 @@ flotte adverse, sur une mine attendent `blocage_industriel_variable_hors_tranche
 `test_fleet_destruction_turn`. Leur intention est conservée : pas de nouveau
 tirage, refus hors tranche.
 
+### Variante à Pirate
+
+Le relevé n’était d’abord repris qu’à l’étape de capture. Le piratage
+automatique, sans ordre, change ensuite l’orbite d’un monde assiégé : la
+flotte prise passe au Pirate, en guerre. Dans `tresors-statiques/3`, le Pirate
+qui prend une flotte en paix sur une mine assiégée faisait ainsi refuser le
+tour (`blocage_industriel_variable_hors_tranche`). La reprise est désormais
+appliquée aussi à l’étape du piratage, par le même mécanisme et dans les mêmes
+profils. 1 000 galaxies à Pirate par profil ; une cellule donne les refus sans
+ordre (dont `variable`), les refus dus aux ordres et les tours résolus :
+
+| Profil | `origin/main` | P1, capture seule | P1, capture et piratage |
+|---|---|---|---|
+| `piratage-automatique/1` | 381 (87) · 358 · 1240 | 123 (46) · 594 · 1352 | 77 (0) · 637 · 1366 |
+| `neutralisation-mines/1` | 386 (95) · 342 · 1292 | 104 (45) · 605 · 1400 | 59 (0) · 650 · 1402 |
+| `rapport-chargements-mp/1` | 363 (122) · 343 · 1362 | 62 (62) · 625 · 1478 | 0 (0) · 686 · 1484 |
+| `tresors-statiques/3` | 351 (109) · 368 · 1324 | 59 (59) · 643 · 1440 | 0 (0) · 698 · 1466 |
+
+Sous `origin/main`, les autres refus sans ordre de ces galaxies sont
+`blocage_industriel_minier_hors_tranche` (241 à 244). Les refus sans ordre qui
+restent dans `piratage-automatique/1` et `neutralisation-mines/1` sont
+`enveloppe_protection_neutre_hors_tranche` et
+`neutralisation_miniere_hors_tranche` (P3). Aucun refus « automatique » après
+un tour résolu n’apparaît, avant comme après.
+
+### Fuzz différentiel contre `origin/main`
+
+Moteur `origin/main` (`d2d696d`) et moteur candidat lancés dans des processus
+séparés, avec les mêmes graines :
+
+| Variante | Galaxies | Tours résolus, référence → candidat | Refus de P1 dans la référence, dont l’issue change | Tour résolu ou autre refus changé |
+|---|---|---|---|---|
+| Empereurs, 12 profils mesurés | 12 000 | 18 256 → 19 039 | 3 235, 2 440 | 0 |
+| Pirate, 4 profils | 4 000 | 5 218 → 5 718 | 2 102, 1 665 | 0 |
+| Empereurs, 12 autres profils du blocage ou du piratage | 7 200 | 7 277 → 7 617 | 2 176, 1 662 | 0 |
+
+Les 12 autres profils sont `blocage-industriel/1`, `tirs-concentres/1`,
+`tirs-protections/1`, `tirs-protections-mixtes/1`, `flottes-videes/1`,
+`embuscade-orbite/1`, `annulation-embuscade/1`, `nommage-mondes/1`,
+`sondage-cargaison/2`, `missionnaire-conversion/1`, `pillage-du-pirate/1` et
+`tresors-piratage/1`, à 600 galaxies chacun. Les traces d’Empereurs du
+candidat sont identiques octet pour octet à celles de P1 avant la correction
+I2 : les mesures des tableaux précédents restent valables. Rejeu et reprise
+entre versions : 12 118 résolutions de `origin/main` (300 galaxies par profil,
+les deux variantes), encodées par le codec des points de reprise, sont
+décodées et recalculées par le candidat avec la même empreinte de résultat.
+Aucun instantané produit par le moteur n’est refusé par
+`industrie_active_miniere_initiale_hors_tranche`.
+
 ## Limites
 
-- Les galaxies tirées ne comptent que des Empereurs, sans trésor, déclaration,
-  cadeau, pillage, piratage, MEVA ni convertis. Le dépôt est contrôlé par
+- **Refus sans ordre déplacé, sans D13.** Dans les profils sans D13, le siège
+  d’une mine dont la population limite l’extraction mène à un refus sans
+  ordre au tour suivant. A0, mine d’A de capacité 1 au compteur 1, a
+  10 industries, 5 habitants (plafond 5), 3 MP et 1 VI ; B y a 10 VC en
+  guerre. Sous `origin/main`, le tour 4 est refusé
+  (`blocage_industriel_minier_hors_tranche`). Sous P1, il se résout : activité
+  0, 4 MP. Le tour 5, sans ordre, est refusé
+  (`industrie_et_main_d_oeuvre_miniere_hors_tranche`, `coloniser.py`, garde de
+  main-d’œuvre de la mise au point). P4 lèvera ce refus ; il est avancé juste
+  après P1.
+- **Limite de NBL-D51 étendue.** Là où D13 s’applique (v6, v7,
+  `rapport-chargements-mp/1` et les autres profils du blocage dotés de D13),
+  une mine dont l’assiégeant passe en paix au poids 1 reste limitée par
+  l’`active` publié au tour précédent, alors qu’un monde ordinaire retrouve
+  tout son budget.
+- Les galaxies tirées ne comptent que des Empereurs et, dans la variante, un
+  Pirate, sans trésor, déclaration, cadeau, pillage, MEVA ni convertis. Les
+  ordres propres au Pirate (pillage, déclarations) ne sont pas tirés. Le dépôt est contrôlé par
   `knowledge.validate` sur une vue reconstruite comme `project_report`.
   Les contrôles propres à `GameTurns.submit` (destinataires, Pirate, MEVA)
   ne s’appliquent pas aux ordres tirés.
