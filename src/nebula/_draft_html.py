@@ -8,7 +8,8 @@ from urllib.parse import urlencode
 from ._draft_route import RouteSelection, encode_path, next_steps
 from ._report_html import meva_indicator, shell
 from .coloniser import (
-    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, ROBOT_ACTIONS, VESSEL_TRANSFERS,
+    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, ROBOT_ACTIONS, ROBOT_TRANSFORMS,
+    VESSEL_TRANSFERS,
     WORLD_PROBES,
     DIRECTIONAL_DECLARATIONS, Order, Profile, RouteOrder, action_supported,
     WorldNameOrder, black_hole_traversal_supported, pirate_plunder_supported, plunder_declarations_supported,
@@ -368,8 +369,9 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
         suffix = f" vers {order.target}" if order.target is not None else ""
         return f"{_ACTIONS[order.action]} · {order.subject}{suffix}"
     if order.action in ROBOT_ACTIONS:
-        fleet = f" sur la flotte {order.target}" if order.target else ""
-        return f"{_ACTIONS[order.action]} sur {order.subject}{fleet} · {order.amount} robots"
+        if order.target:
+            return f"{_ACTIONS[order.action]} de {order.subject} vers la flotte {order.target} · {order.amount} robots"
+        return f"{_ACTIONS[order.action]} sur {order.subject} · {order.amount} robots"
     if order.action in BUILD_ACTIONS:
         destination = f" sur la flotte {order.target}" if order.target else f" sur {order.subject}"
         return _ACTIONS[order.action] + destination
@@ -515,7 +517,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             label = form_detail[0]
         amount = edit.amount if edit is not None and edit.amount is not None else ""
         required = " required" if choice.action in REQUIRED_QUANTITY else ""
-        fields.append(f'<label>{label} <input name="quantite" type="number" min="1" step="1" '
+        step = ROBOT_TRANSFORMS[choice.action][1] if choice.action in ROBOT_TRANSFORMS else 1
+        fields.append(f'<label>{label} <input name="quantite" type="number" min="{step}" step="{step}" '
                       f'value="{amount}"{required}></label>')
         if choice.action in MP_ACTIONS:
             fields.append('<small>Laissez vide pour transférer le maximum possible.</small>')

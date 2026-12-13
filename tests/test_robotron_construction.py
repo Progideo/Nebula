@@ -378,7 +378,7 @@ class DraftTests(unittest.TestCase):
         self.assertIn("Nombre de robots", page)
         self.assertIn("Deux robots par VC", page)
         self.assertEqual(_label(view, m("a", VC, 4, "FM")),
-                         "Transformer des robots en VC sur M0 sur la flotte FM · 4 robots")
+                         "Transformer des robots en VC de M0 vers la flotte FM · 4 robots")
         effects = {e.order: e.conditions for e in preview(view, PROFILE, (m("a", C, 2),)).conditional}
         self.assertIn("robots_comptes_au_poids_5", effects["a"])
         # Saisie web : le formulaire produit l'ordre structuré, seulement pour le Robotron.

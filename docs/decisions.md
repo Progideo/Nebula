@@ -2007,8 +2007,8 @@ acceptés : 10 VC, 4 VI, 2 robots restent ; au tour suivant, le budget vaut 2. L
 robotisée de capacité 2, 8 industries, 18 robots : « C 1 I », « C 1 R », « C 2 VI » emploient 8
 ouvriers ; avec 2 extracteurs, il ne reste que 8 robots pour 9 industries, la base lève
 (`industrie_et_main_d_oeuvre_miniere_hors_tranche`) et la garde refuse au dépôt ; si le robot
-construit travaillait dès ce tour, le lot passerait. Avec « C 12 R » et « T 12 R I » sur un monde de
-10 robots, 1 industrie et 1 robot restent ; lecture alternative (poids 6 sur les seuls robots de
+construit travaillait dès ce tour, le lot passerait. Avec « C 3 R » et « T 12 R I » sur un monde de
+10 robots, 1 industrie de plus et 1 robot restent (10 + 3 − 12) ; lecture alternative (poids 6 sur les seuls robots de
 l'ouverture) : refusé.
 
 R02 § VI.5.1 p. 32 : « le coût d'un robot est de 1 UP » ; § VIII.1 pp. 46–47 : « 3. Constructions de
