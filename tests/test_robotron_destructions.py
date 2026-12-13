@@ -103,8 +103,10 @@ class ProfileTests(unittest.TestCase):
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
         self.assertGreater(len(profiles), 88)
         for profile in profiles:
-            # Les lots R2 (`robotron-combat/1`) et R3 (`robotron-robots/1`) prolongent la chaîne.
-            if profile not in (PROFILE, engine.ROBOTRON_COMBAT_PROFILE, engine.ROBOTRON_ROBOTS_PROFILE):
+            # Les lots R2 (`robotron-combat/1`), R3 (`robotron-robots/1`) et R4 (`robotron-construction/1`)
+            # prolongent la chaîne.
+            if profile not in (PROFILE, engine.ROBOTRON_COMBAT_PROFILE, engine.ROBOTRON_ROBOTS_PROFILE,
+                               engine.ROBOTRON_CONSTRUCTION_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.robotron_destructions_supported(profile))
 

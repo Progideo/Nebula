@@ -91,6 +91,12 @@ class Action(str, Enum):
     FIRE_PROTECTIONS = "tir_protections"
     CONDITIONAL_FIRE = "tir_conditionnel"
     ROBOT_ATTACK = "attaque_robots"
+    # Lot R4 (`robotron-construction/1`) : R02 § VI.5.1 p. 32 et § VIII.1 pp. 46–47.
+    BUILD_ROBOTS = "construire_robots"
+    ROBOTS_TO_VC = "transformer_robots_en_vc"
+    ROBOTS_TO_VI = "transformer_robots_en_vi"
+    ROBOTS_TO_VP = "transformer_robots_en_vp"
+    ROBOTS_TO_INDUSTRY = "transformer_robots_en_industries"
     DROP_BOMB = "larguer_bombe"
     NAME_WORLD = "nommer_monde"
     PLUNDER_WORLD = "piller_monde"
@@ -124,6 +130,11 @@ CATALOGUE = MappingProxyType({
     Action.BUILD_VT: Rule("3", "M_m C x VT F_f"),
     Action.BUILD_VI: Rule("3", "M_m C x VI"),
     Action.BUILD_VP: Rule("3", "M_m C x VP"),
+    # Lot R4 : construction et transformation de robots au poids 3, industries au poids 6.
+    Action.BUILD_ROBOTS: Rule("3", "M_m C x R", supported=False),
+    Action.ROBOTS_TO_VC: Rule("3", "M_m T x R F_f", supported=False),
+    Action.ROBOTS_TO_VI: Rule("3", "M_m T x R VI", supported=False),
+    Action.ROBOTS_TO_VP: Rule("3", "M_m T x R VP", supported=False),
     Action.RESEARCH_DEP: Rule("3", "M_m C x DEP", supported=False),
     Action.RESEARCH_CAR: Rule("3", "M_m C x CAR", supported=False),
     Action.RESEARCH_ATT: Rule("3", "M_m C x ATT", supported=False),
@@ -133,6 +144,7 @@ CATALOGUE = MappingProxyType({
     Action.RAISE_POPULATION_CAP: Rule("4", "M_m C x P", supported=False),
     Action.BUILD_INDUSTRY: Rule("6", "M_m C x I", supported=False),
     Action.CONVERT_VI_TO_INDUSTRY: Rule("7", "VI M_m C x I", supported=False),
+    Action.ROBOTS_TO_INDUSTRY: Rule("6", "M_m T x R I", supported=False),
     Action.EMIGRATE: Rule("5", "M_m E x N M_n"),
     # Lot M4 (`missionnaire-emigration/1`) : R02 § IV.2 pp. 14–15.
     Action.EMIGRATE_CONVERTS: Rule("5", "M_m E x C M_n", supported=False),
@@ -207,6 +219,13 @@ MOVEMENTS = frozenset((Action.MOVE, Action.ROUTE))
 # R02 § IV.2 : « E x N » partout, « E x C » et « E x P » dans le lot M4 seulement.
 CONVERT_EMIGRATIONS = frozenset((Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS))
 EMIGRATIONS = frozenset((Action.EMIGRATE,)) | CONVERT_EMIGRATIONS
+# Lot R4 (R02 § VI.5.1 p. 32) : robots transformés en x/2 VC, VI ou VP au poids 3, en x/12 industries au
+# poids 6 ; chaque ordre porte le nombre x de robots, multiple du diviseur (NBL-D78).
+ROBOT_TRANSFORMS = MappingProxyType({
+    Action.ROBOTS_TO_VC: ("vc", 2), Action.ROBOTS_TO_VI: ("vi", 2), Action.ROBOTS_TO_VP: ("vp", 2),
+    Action.ROBOTS_TO_INDUSTRY: ("industries", 12),
+})
+ROBOT_ACTIONS = frozenset(ROBOT_TRANSFORMS) | {Action.BUILD_ROBOTS}
 
 
 @dataclass(frozen=True)
@@ -309,6 +328,7 @@ MISSIONARY_JIHAD_PROFILE = Profile(slice="missionnaire-jihad/1")
 ROBOTRON_DESTRUCTIONS_PROFILE = Profile(slice="robotron-destructions/1")
 ROBOTRON_COMBAT_PROFILE = Profile(slice="robotron-combat/1")
 ROBOTRON_ROBOTS_PROFILE = Profile(slice="robotron-robots/1")
+ROBOTRON_CONSTRUCTION_PROFILE = Profile(slice="robotron-construction/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -743,9 +763,23 @@ def robotron_robots_supported(profile: Profile) -> bool:
     (NBL-D74), sont publiés avec la population (NBL-D75), ne meurent pas de
     surpopulation, ne sont pas pris par la capture ordinaire et n'émigrent ni ne
     reçoivent d'émigrants dans ce lot (NBL-D76). Construction, transformation,
-    attaque et émigration de robots restent hors tranche (R4 à R6).
+    attaque et émigration de robots restent hors tranche (R4 à R6). Le lot R4
+    reprend tout ce profil.
     """
-    return profile == ROBOTRON_ROBOTS_PROFILE
+    return profile == ROBOTRON_ROBOTS_PROFILE or robotron_construction_supported(profile)
+
+
+def robotron_construction_supported(profile: Profile) -> bool:
+    """Lot R4 du Robotron : construction et transformation de robots (R02 § VI.5.1 p. 32, § VIII.1).
+
+    Le profil reprend R3 et raccorde « M_m C x R » (1 UP par robot, poids 3, robots comptés au
+    poids 5) et « M_m T x R F_f | VI | VP » (x/2 vaisseaux, poids 3) et « M_m T x R I » (x/12
+    industries, poids 6). Le Robotron seul les donne, sur un monde robotisé qu'il possède : robots et
+    humains ne coexistent pas (§ III.1.5 p. 8, NBL-D77) ; x est un multiple du diviseur (NBL-D78) ;
+    budget et main-d'œuvre suivent NBL-D79 ; un monde n'est jamais vidé (NBL-D80). Attaque,
+    émigration, chargement de robots et bombe restent hors tranche (R5 à R8).
+    """
+    return profile == ROBOTRON_CONSTRUCTION_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -802,6 +836,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action in ROBOT_ACTIONS:
+        return robotron_construction_supported(profile)
     if action is Action.DECLARE_JIHAD:
         return missionary_jihad_supported(profile)
     if action is Action.UNLOAD_PC:
@@ -1219,6 +1255,10 @@ def order_shape(order: Order) -> bool:
             return False
         rule = VESSEL_TRANSFERS[order.action]
         return order.target is None if rule.destination_world or rule.same_fleet else _label(order.target)
+    if order.action in ROBOT_ACTIONS:
+        # Lot R4 : « M_m T x R F_f » vise une flotte ; les autres ordres de robots, le monde seul.
+        return (type(order) is Order and _natural(order.amount) and order.amount > 0
+                and (_label(order.target) if order.action is Action.ROBOTS_TO_VC else order.target is None))
     if (order.action in ALL_RESEARCH_ACTIONS or order.action in INDUSTRY_ACTIONS
             or order.action is Action.RAISE_POPULATION_CAP):
         return order.target is None and _natural(order.amount) and order.amount > 0
@@ -1666,6 +1706,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     probes = Counter()
     world_probes = Counter()
     graph = {w.id: w.links for w in worlds.values()} if route_supported(state.profile) else {}
+    robotized = frozenset(state.robots) if robotron_construction_supported(state.profile) else frozenset()
     for o in orders:
         if (o.action in POSTURES or o.action in DIRECTIONAL_DECLARATIONS
                 or o.action in (Action.SUPPRESS_AMBUSH, Action.DECLARE_JIHAD)):  # Déclarations du poids 1.
@@ -1725,6 +1766,27 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                 raise InvalidTurn("industrie_monde_non_possede")
             if o.action is Action.BUILD_INDUSTRY:
                 production[world.id] += industry_cost(players[o.player].role, o.amount, conversion=False)
+        elif o.action in ROBOT_ACTIONS:
+            world = worlds.get(o.subject)
+            if world is None or world.owner != o.player:
+                raise InvalidTurn("robots_monde_non_possede")
+            if players[o.player].role != "robotron":
+                # R02 § III.1.5 p. 8 et § VI.5.1 p. 32 : seul le Robotron construit ou transforme des robots.
+                raise InvalidTurn("robots_reserves_au_robotron")
+            if world.id not in robotized:
+                # NBL-D77 : robots et humains ne coexistent pas (§ III.1.5 p. 8) ; un monde humain
+                # n'est robotisé qu'en détruisant d'abord sa population (attaque, lot R5).
+                raise InvalidTurn("robots_monde_humain")
+            if o.action is Action.BUILD_ROBOTS:
+                production[world.id] += o.amount
+            else:
+                _, divisor = ROBOT_TRANSFORMS[o.action]
+                if o.amount % divisor:
+                    raise InvalidTurn("robots_quantite_non_multiple")  # NBL-D78.
+                if o.action is Action.ROBOTS_TO_VC:
+                    fleet = fleets.get(o.target)
+                    if fleet is None or fleet.owner != o.player or fleet.world != world.id:
+                        raise InvalidTurn("construction_source_ou_flotte_invalide")
         elif o.action in EMIGRATIONS:
             source = worlds.get(o.subject)
             if source is None or source.owner != o.player or o.target not in source.links:
@@ -1815,6 +1877,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     for (ident, ship), required in world_probes.items():
         if required > getattr(worlds[ident], ship):
             raise InvalidTurn(f"{ship}_de_sondage_insuffisants")
+    robot_balance(orders, worlds)
     for subject, required in production.items():
         w = worlds[subject]
         blocked = blockades.budgets.get(subject) if blockades is not None else None
@@ -1827,6 +1890,37 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                       else "budget_de_production_insuffisant")
             raise InvalidTurn(reason)
     return emigration
+
+
+def robot_balance(orders, worlds) -> dict[str, tuple[int, int, int]]:
+    """Lot R4 : robots transformés au poids 3, construits (arrivés au poids 5) et transformés au poids 6.
+
+    R02 § VIII.1 pp. 46–47 : constructions et transformations en VC, VI, VP au poids 3, robots
+    construits « comptés comme étant émigrés » au poids 5, industries au poids 6. Les transformations
+    du poids 3 puisent dans les robots de l'ouverture, celles du poids 6 dans ceux du poids 5
+    (construits compris) ; le monde garde au moins un robot à chaque poids (NBL-D80). Rend
+    `{monde: (poids 3, construits, poids 6)}`.
+    """
+    balance = {}
+    for o in orders:
+        if o.action not in ROBOT_ACTIONS:
+            continue
+        early, built, late = balance.get(o.subject, (0, 0, 0))
+        if o.action is Action.BUILD_ROBOTS:
+            built += o.amount
+        elif o.action is Action.ROBOTS_TO_INDUSTRY:
+            late += o.amount
+        else:
+            early += o.amount
+        balance[o.subject] = (early, built, late)
+    for ident, (early, built, late) in sorted(balance.items()):
+        population = worlds[ident].population
+        if early > population or late > population - early + built:
+            raise InvalidTurn("robots_insuffisants")
+        if early == population or late == population - early + built:
+            # § VII.4 p. 44 : un monde sans population est neutre ; la base ne vide pas un monde possédé.
+            raise UnsupportedScenario("monde_vide_apres_transformation_hors_tranche")
+    return balance
 
 
 def _check_transfer_endpoints(order, rule, worlds, fleets, *, allow_neutral_receiver=False) -> None:
@@ -2516,7 +2610,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     converts = (check_converts(state.converts, players, worlds)
                 if missionary_converts_supported(state.profile) else None)
     # Lot R3 : mondes robotisés de l'ouverture. Aucun ordre du profil n'en crée ni n'en retire :
-    # ni construction, ni attaque, ni émigration de robots (R4 à R6), ni capture (NBL-D76).
+    # ni attaque, ni émigration de robots (R5, R6), ni capture (NBL-D76). Lot R4 : la construction et
+    # la transformation changent leurs robots, jamais l'ensemble (NBL-D77, NBL-D80).
     robots = check_robots(state.robots, worlds) if robotron_robots_supported(state.profile) else None
     robotized = robots or frozenset()
     # Lot M7 : registre du Jihad, même contrôle des déclarations qu'au dépôt (NBL-D62).
@@ -2536,6 +2631,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     treasures = state.treasures
     phases, events, outcomes, draws = [], [], [], []
     construction_workers = Counter()
+    built_robots = Counter()  # Lot R4 : robots construits au poids 3, comptés comme émigrés au poids 5.
     suppressed_ambushes = {}
     blockades = None
     # T09z-e : D08 et D09 sans la chaîne de profils de `mining_conventions_supported`.
@@ -2821,6 +2917,29 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             worlds[world.id] = world
             outcome(order)
             events.append(Event("3", event, world.id, order.player, order.target, order.amount))
+        for order in orders:
+            # Lot R4 (R02 § VI.5.1 p. 32) : 1 UP par robot construit ; x robots donnent x/2 VC, VI ou VP.
+            if order.action is Action.BUILD_ROBOTS:
+                world = worlds[order.subject]
+                worlds[world.id] = replace(world, mp=world.mp - order.amount)
+                construction_workers[world.id] += order.amount
+                built_robots[world.id] += order.amount
+            elif order.action in ROBOT_TRANSFORMS and order.action is not Action.ROBOTS_TO_INDUSTRY:
+                field, divisor = ROBOT_TRANSFORMS[order.action]
+                world = worlds[order.subject]
+                made = order.amount // divisor
+                if order.action is Action.ROBOTS_TO_VC:
+                    fleet = fleets[order.target]
+                    fleets[fleet.id] = replace(fleet, vc=fleet.vc + made)
+                    world = replace(world, population=world.population - order.amount)
+                else:
+                    world = replace(world, population=world.population - order.amount,
+                                    **{field: getattr(world, field) + made})
+                worlds[world.id] = world
+            else:
+                continue
+            outcome(order)
+            events.append(Event("3", order.action.value, order.subject, order.player, order.target, order.amount))
         frame("3")
 
     if population_supported(state.profile):
@@ -2900,6 +3019,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         changed = replace(w, owner=owner, population=population)
         worlds[target] = (_start_mine_possession(changed)
                           if mine_conventions and w.mining_capacity and owner != w.owner else changed)
+    for ident, count in sorted(built_robots.items()):
+        # R02 § VIII.1 p. 46 : « Les robots qui ont été construits en 3. sont également comptés comme
+        # étant émigrés » ; sur un monde robotisé du constructeur, ils s'ajoutent à ses robots, sans
+        # plafond (NBL-D76) ni conflit (NBL-D77).
+        world = worlds[ident]
+        worlds[ident] = replace(world, population=world.population + count)
+        events.append(Event("5", "arrivee_robots_construits", ident, world.owner, amount=count))
     if any(w.owner is not None and w.population == 0 for w in worlds.values()):
         raise UnsupportedScenario("monde_vide_apres_emigration")
     # Lot M4 : les convertis arrivés rejoignent ceux de leur Foi. Plusieurs Foi
@@ -2919,6 +3045,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
 
     if industry_supported(state.profile):
         _apply_industries(orders, worlds, players, construction_workers, outcome, events, conversion=False)
+        for order in orders:
+            if order.action is Action.ROBOTS_TO_INDUSTRY:
+                # Lot R4 (R02 § VI.5.1 p. 32, § VIII.1) : x robots donnent x/12 industries au poids 6.
+                world = worlds[order.subject]
+                worlds[world.id] = replace(world, population=world.population - order.amount,
+                                           industries=world.industries + order.amount // 12)
+                outcome(order)
+                events.append(Event("6", order.action.value, world.id, order.player, amount=order.amount))
         frame("6")
         _apply_industries(orders, worlds, players, construction_workers, outcome, events, conversion=True)
         frame("7")
@@ -3403,7 +3537,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if (isinstance(w, MiningWorld) and not (mine_conventions and w.id in captured)
                 or meva_advance is not None):
             if not local_mining_workforce:
-                migrants = expenses[w.id] + sum(incoming.get(w.id, {}).values())
+                # Lot R4 (NBL-D79) : les robots construits, comptés comme émigrés, ne travaillent pas ce tour.
+                migrants = expenses[w.id] + sum(incoming.get(w.id, {}).values()) + built_robots[w.id]
             # D17 : le pillage bloque l'extraction, pas le palier d'ancienneté.
             available = 0 if unproductive_mine else max(0, workforce - workers)
             if meva_advance is not None:

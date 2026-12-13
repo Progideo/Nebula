@@ -15,7 +15,7 @@ from .coloniser import (
     Action, BUILD_ACTIONS, CARGO_ACTIONS, COMBAT_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS,
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
-    Order, Profile, Resolution, RouteOrder, UnsupportedScenario,
+    Order, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder, UnsupportedScenario,
     action_supported, ali_intelligence_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -453,6 +453,7 @@ def validate(
     known_treasure_targets = (set(fleets) | {f.id for f in foreign_fleets}
                               if treasure_transfer_supported(profile) else set())
     expenses, transfers, conversions = defaultdict(list), defaultdict(list), defaultdict(list)
+    robot_claims = defaultdict(list)
     meva_claims = defaultdict(list)
     potential_captures = set()
     logistics = []
@@ -494,8 +495,33 @@ def validate(
     def world_stock(ident, details, ship):
         return getattr(details, ship) + planned_protection[ident, ship] - len(world_probes.get((ident, ship), ()))
 
+    def robot_refusal(order):
+        """Lot R4 : motif de refus d'un ordre de robots d'après le rapport publié, ou None."""
+        details = owned_details(worlds.get(order.subject))
+        if details is None:
+            return "robots_monde_non_possede"
+        if getattr(details, "own_role", None) != "robotron":
+            return "robots_reserves_au_robotron"
+        if not robotized(details):
+            return "robots_monde_humain"  # NBL-D77 (§ III.1.5 p. 8).
+        if order.action in ROBOT_TRANSFORMS and order.amount % ROBOT_TRANSFORMS[order.action][1]:
+            return "robots_quantite_non_multiple"  # NBL-D78.
+        if order.action is Action.ROBOTS_TO_VC:
+            fleet = fleets.get(order.target)
+            if fleet is None or fleet.world != order.subject:
+                return "construction_source_ou_flotte_non_autorisee"
+        return None
+
     if construction_supported(profile):
         for order in orders:
+            if (order.action in ROBOT_TRANSFORMS and action_supported(profile, order.action)
+                    and robot_refusal(order) is None):
+                # Lot R4 : les VC, VI et VP transformés au poids 3 sont disponibles aux poids suivants.
+                made = order.amount // ROBOT_TRANSFORMS[order.action][1]
+                if order.action is Action.ROBOTS_TO_VC:
+                    planned_fleet_builds[order.target, "vc"] += made
+                elif order.action is not Action.ROBOTS_TO_INDUSTRY:
+                    planned_protection[order.subject, ROBOT_TRANSFORMS[order.action][0]] += made
             if order.action not in BUILD_ACTIONS or not action_supported(profile, order.action) or not can_build(order):
                 continue
             if order.action in FLEET_BUILD_TYPES:
@@ -732,6 +758,14 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "construction_source_ou_flotte_non_autorisee", (o.id,)))
             else:
                 expenses[o.subject].append(o)
+        elif o.action in ROBOT_ACTIONS:
+            reason = robot_refusal(o)
+            if reason is not None:
+                diagnostics.append(Diagnostic("erreur", reason, (o.id,)))
+            else:
+                robot_claims[o.subject].append(o)
+                if o.action is Action.BUILD_ROBOTS:
+                    expenses[o.subject].append(o)  # 1 UP par robot, budget commun du poids 3.
         elif o.action in ALL_RESEARCH_ACTIONS:
             if owned_details(worlds.get(o.subject)) is None:
                 diagnostics.append(Diagnostic("erreur", "recherche_monde_non_possede", (o.id,)))
@@ -940,6 +974,19 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", f"{ship}_connus_insuffisants", ids))
             elif required + high > available:
                 diagnostics.append(Diagnostic("condition", "vi_a_verifier_apres_conversion", ids))
+    for ident, claims in sorted(robot_claims.items()):
+        # Lot R4 (NBL-D80) : robots publiés exacts (aucune perte d'ouverture, NBL-D76). Poids 3 puis poids 6,
+        # construits arrivés au poids 5 ; le monde garde au moins un robot.
+        present = owned_details(worlds[ident]).robots
+        early = sum(o.amount for o in claims if o.action in ROBOT_TRANSFORMS
+                    and o.action is not Action.ROBOTS_TO_INDUSTRY)
+        built = sum(o.amount for o in claims if o.action is Action.BUILD_ROBOTS)
+        late = sum(o.amount for o in claims if o.action is Action.ROBOTS_TO_INDUSTRY)
+        ids = tuple(o.id for o in claims if o.action is not Action.BUILD_ROBOTS)
+        if early > present or late > present - early + built:
+            diagnostics.append(Diagnostic("erreur", "robots_insuffisants", ids))
+        elif early == present or late == present - early + built:
+            diagnostics.append(Diagnostic("erreur", "monde_vide_apres_transformation_hors_tranche", ids))
     for ident, claims in sorted(expenses.items()):
         w = owned_details(worlds[ident])
         industries = sum(o.amount for o in claims if o.action is Action.BUILD_INDUSTRY)
@@ -1070,6 +1117,12 @@ def preview(
         Action.RAISE_POPULATION_CAP: ("possession_initiale", "budget_up_apres_surpopulation", "augmentation_au_poids_4"),
         Action.BUILD_INDUSTRY: ("possession_initiale", "budget_up_du_tour", "construction_au_poids_6"),
         Action.CONVERT_VI_TO_INDUSTRY: ("possession_initiale", "vi_disponibles_avant_poids_7"),
+        # Lot R4 : R02 § VI.5.1 p. 32 et § VIII.1 pp. 46–47 (NBL-D77 à NBL-D80).
+        Action.BUILD_ROBOTS: ("possession_au_poids_3", "budget_up_au_poids_3", "robots_comptes_au_poids_5"),
+        Action.ROBOTS_TO_VC: ("possession_et_orbite_au_poids_3", "robots_de_l_ouverture"),
+        Action.ROBOTS_TO_VI: ("possession_au_poids_3", "robots_de_l_ouverture"),
+        Action.ROBOTS_TO_VP: ("possession_au_poids_3", "robots_de_l_ouverture"),
+        Action.ROBOTS_TO_INDUSTRY: ("possession_initiale", "robots_au_poids_6", "construction_au_poids_6"),
         Action.EMIGRATE: ("preconditions_au_poids_5", "aucune_capture_garantie"),
         Action.UNLOAD_MP: ("cargaison_disponible_au_poids_8", "orbite_avant_deplacement"),
         Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),

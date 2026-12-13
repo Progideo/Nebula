@@ -28,6 +28,12 @@ l'instantané par le dépôt ; la fiche ne porte que des données propres au jou
 et des flottes de l'instantané, ni les rapports des autres joueurs. Un refus
 fondé sur un crédit de recherche (`up_au_dela_du_plafond`, `dep_insuffisant`)
 révèle au joueur une part de son propre crédit, non publié (NBL-D70).
+
+Depuis R3 et R4, la garde couvre aussi les mondes robotisés (NBL-D76) et les
+ordres de robots de `robotron-construction/1` (NBL-D81) : VC transformés comptés
+dans la flotte, VI et VP transformés comme protections, « T x R I » comme
+industries construites, population changée pour le blocage, la capture et la
+main-d'œuvre minière.
 """
 
 from dataclasses import replace
@@ -39,7 +45,7 @@ from ._combat_turn import _ATTACK, _DEFENCE, fire_may_deplete
 from ._industry_turn import industry_cost
 from .coloniser import (
     ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, COMBAT_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, INDUSTRY_ACTIONS,
-    POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES, Action,
+    POSTURES, ROBOT_ACTIONS, ROBOT_TRANSFORMS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES, Action,
 )
 from .duel import NavalForce, resolve_exchange
 from .industry_blockade import industry_blockade
@@ -148,6 +154,14 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             gained[o.target][FLEET_BUILD_TYPES[o.action]] += amount
         elif o.action in WORLD_BUILD_TYPES:
             world_gain[o.subject][WORLD_BUILD_TYPES[o.action]] += amount
+        elif o.action in ROBOT_TRANSFORMS and o.action is not Action.ROBOTS_TO_INDUSTRY:
+            # Lot R4 : x robots donnent x/2 VC à une flotte propre, ou x/2 VI ou VP au monde, au poids 3.
+            ship, divisor = ROBOT_TRANSFORMS[o.action]
+            if o.action is Action.ROBOTS_TO_VC:
+                if o.target in own:
+                    gained[o.target]["vc"] += amount // divisor
+            else:
+                world_gain[o.subject][ship] += amount // divisor
         elif o.action is Action.PROBE_VC and o.subject in own:
             lost[o.subject]["vc"] += 1
         elif o.action in WORLD_PROBES:
@@ -183,6 +197,16 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             destination[o.subject], steps[o.subject] = o.path[-1], tuple(o.path[:-1])
     emigrations = [o for o in orders if o.action in EMIGRATIONS]
     built_industries = Counter(o.subject for o in orders if o.action in INDUSTRY_ACTIONS for _ in range(o.amount or 0))
+    # Lot R4 : robots construits (arrivés au poids 5) et transformés (poids 3 et 6), par monde ;
+    # « M_m T x R I » donne x/12 industries.
+    built_robots, spent_robots = Counter(), Counter()
+    for o in orders:
+        if o.action is Action.BUILD_ROBOTS:
+            built_robots[o.subject] += o.amount or 0
+        elif o.action in ROBOT_TRANSFORMS:
+            spent_robots[o.subject] += o.amount or 0
+            if o.action is Action.ROBOTS_TO_INDUSTRY:
+                built_industries[o.subject] += (o.amount or 0) // 12
     protection_fire = defaultdict(list)
     for o in orders:
         if o.action is Action.FIRE_PROTECTIONS and o.subject in own:
@@ -269,7 +293,9 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             if VESSEL_TRANSFERS[a].source_world:
                 return {o.subject}
             return {own[o.subject].world} if o.subject in own else set()
-        if a in BUILD_ACTIONS or a in INDUSTRY_ACTIONS or a in WORLD_PROBES or a is Action.RAISE_POPULATION_CAP:
+        if (a in BUILD_ACTIONS or a in INDUSTRY_ACTIONS or a in WORLD_PROBES or a is Action.RAISE_POPULATION_CAP
+                or a in ROBOT_ACTIONS):
+            # Lot R4 : construire ou transformer des robots change la population (et les VI, VP, industries).
             return {o.subject}
         return set()
 
@@ -296,7 +322,8 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
     # -- Budget du poids 1 sous blocage : flottes étrangères supposées en guerre, en VC.
     expenses = defaultdict(list)
     for o in orders:
-        if o.action in BUILD_ACTIONS or o.action in ALL_RESEARCH_ACTIONS or o.action in EMIGRATIONS:
+        if (o.action in BUILD_ACTIONS or o.action in ALL_RESEARCH_ACTIONS or o.action in EMIGRATIONS
+                or o.action is Action.BUILD_ROBOTS):
             expenses[o.subject].append((o, o.amount or 0))
         elif o.action is Action.BUILD_INDUSTRY:
             expenses[o.subject].append((o, industry_cost(me.role, o.amount or 0, conversion=False)))
@@ -453,8 +480,8 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
     #    maximale, ouvriers et migrants tiennent dans la population, sans compter la croissance.
     #    Les industries construites ou transformées par le lot comptent dès ce tour : sans elles, le
     #    tour suivant sans ordre lèverait (`industrie_et_main_d_oeuvre_miniere_hors_tranche`).
-    mines = {o.subject for o in orders if o.action in INDUSTRY_ACTIONS} | set(expenses) | {
-        o.target for o in emigrations}
+    mines = {o.subject for o in orders if o.action in INDUSTRY_ACTIONS or o.action in ROBOT_ACTIONS} | set(
+        expenses) | {o.target for o in emigrations}
     for ident in sorted(mines):
         details = fresh(ident)
         if details is None or details.owner != player or not details.mining_capacity:
@@ -466,15 +493,21 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         arriving = sum(o.amount or 0 for o in incoming)
         need = (details.industries + built_industries[ident] + min(10, details.mining_capacity + 1)
                 + workers + 2 * leaving + arriving)
+        # Lot R4 (NBL-D79) : les robots transformés quittent la mine ce tour ; les robots construits,
+        # comptés comme émigrés, n'y travaillent qu'au tour suivant.
+        short = need > details.population - spent_robots[ident]
         if robotized(details) and details.industries + built_industries[ident]:
             # Lot R3 (NBL-D76) : des robots ne croissent pas ; aux tours suivants sans ordre, la capacité
-            # peut monter jusqu'à 10. Invariant de l'instantané, que le lot doit préserver.
-            need = max(need, details.industries + built_industries[ident] + 10)
-        if need > details.population:
+            # peut monter jusqu'à 10. Invariant de l'instantané, que le lot doit préserver (robots
+            # construits compris, lot R4).
+            short = short or (details.industries + built_industries[ident] + 10
+                              > details.population - spent_robots[ident] + built_robots[ident])
+        if short:
             refused[MINE_WORKFORCE].update(o.id for o, _ in items)
             refused[MINE_WORKFORCE].update(o.id for o in incoming)
             refused[MINE_WORKFORCE].update(o.id for o in orders
-                                           if o.action in INDUSTRY_ACTIONS and o.subject == ident)
+                                           if (o.action in INDUSTRY_ACTIONS or o.action in ROBOT_ACTIONS)
+                                           and o.subject == ident)
     for o in emigrations:
         details = fresh(o.target)
         if details is not None and details.owner is None and details.mining_capacity and details.industries:
@@ -555,8 +588,10 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         # et au pire, puis émigrations du lot ; aux tours suivants sans ordre, l'excédent sur le
         # plafond peut encore mourir. Ce dernier cas n'a de jumeau que si le lot ne change pas la population.
         cases = []
+        # Lot R4 : robots construits et transformés sur un monde robotisé propre (jamais pris, NBL-D76).
+        robot_change = built_robots[ident] - spent_robots[ident]
         for start_population, start_owner in _openings(details):
-            population = max(0, start_population + arriving - leaving)
+            population = max(0, start_population + arriving - leaving + robot_change)
             # Poids 5 : des émigrants de l'auteur, seuls arrivants de son lot, prennent un monde neutre.
             owner = player if start_owner is None and arriving else start_owner
             # Un monde propre perdu à l'ouverture ne reçoit ni ne cède plus de protections : le lot
@@ -566,7 +601,7 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             low = population if robots else min(population, details.cap)
             if low < population:
                 later = (low, owner if low else None)
-                cases.append((*later, None if arriving or leaving else later, shields))
+                cases.append((*later, None if arriving or leaving or robot_change else later, shields))
         # Attitude des flottes étrangères, inconnue : chaque partie des autres joueurs présents en guerre.
         others = sorted({o for _, o, _, _ in foreign.get(ident, ()) if o is not None})
         # La capture ne dépend des attitudes que par le camp armé : aucun, un, ou au moins deux autres

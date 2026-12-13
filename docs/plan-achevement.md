@@ -13,7 +13,7 @@ testée ou une maquette validée ne vaut pas une phase raccordée.
 | **Exploitation** | Dépôts gelés à l’échéance, reprise séparée des étapes, six cas autorisation/ONR testés, relances et avis sans doublon. Fin de partie, résultat propre et consultation des rapports en archive. Dossier d’arbitrage restaurable séparément, sans contacts ni conversations. Journal d’arbitrage, restauration et rejeu vérifiés. |
 | **Recette finale** | Pilote isolé de bout en bout, dont absence, panne après résolution, avis incertain et dernier tour. Comparaison des vues des deux rôles et des joueurs. Qualification de l’application dans un navigateur avant toute proposition de lancement réel. |
 
-Les décisions de référence sont dans [NBL-D01 à D76](decisions.md).
+Les décisions de référence sont dans [NBL-D01 à D81](decisions.md).
 Les comportements éventuels de la Chose, non attestés, ne sont pas
 inventés. Ne pas promettre les formats historiques hors périmètre.
 Quand une ambiguïté de jeu détermine le résultat, consigner la question,

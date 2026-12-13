@@ -7,7 +7,8 @@ qu'un échantillon (`test_robotron_combat.MidGameFuzzTests`). Usage :
 
 (`tours_amorce` -1 : 5 à 10 tirés au sort ; mesures de NBL-D70 : `<graine> 250 -1 5`, graines 11 à 40).
 Un cinquième argument `robots` joue le profil `robotron-robots/1` (lot R3) avec des mondes robotisés
-au départ (mesures de NBL-D76).
+au départ (mesures de NBL-D76) ; `construction` joue le profil `robotron-construction/1` (lot R4) sur les
+mêmes départs, avec des ordres de robots tirés du rapport publié (mesures de NBL-D81).
 
 Structure (différente de `fuzz_state` / `fuzz_orders` de la recette et de `fuzz2.py` de la deuxième revue) :
 - départ réel : galaxie générée (trous noirs possibles), dossier de départ gelé, rapports du tour zéro ;
@@ -30,12 +31,12 @@ from dataclasses import asdict, replace
 from datetime import timedelta
 
 from nebula.coloniser import (
-    ROBOTRON_COMBAT_PROFILE as PROFILE, ROBOTRON_ROBOTS_PROFILE, Action, MiningWorld, FrozenOrders, InvalidTurn, ObservationResearchPlayer as P,
+    ROBOT_ACTIONS, ROBOTRON_COMBAT_PROFILE as PROFILE, ROBOTRON_CONSTRUCTION_PROFILE, ROBOTRON_ROBOTS_PROFILE, Action, MiningWorld, FrozenOrders, InvalidTurn, ObservationResearchPlayer as P,
     Order, RouteOrder, Snapshot, UnsupportedScenario, World, resolve_turn,
 )
 from nebula.population import plan_capacity
 from nebula.galaxy import GalaxySpec, generate_galaxy
-from nebula.knowledge import BlackHoleIntel, DetailedFleet
+from nebula.knowledge import BlackHoleIntel, DetailedFleet, robotized
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
 from nebula.turns import GameTurns, Mode
 from test_missionnaire_conversion import seeded_draws
@@ -119,7 +120,7 @@ def robotize(rng, worlds, reports):
     return tuple(out), tuple(patched), tuple(sorted(chosen))
 
 
-def make_start(rng, seed, robots=False):
+def make_start(rng, seed, robots=False, construction=False):
     for attempt in range(60):
         n = rng.randint(16, 28)
         w = rng.randint(5, 7)
@@ -161,7 +162,8 @@ def make_start(rng, seed, robots=False):
     reports = tuple(next(r for r in start.reports if r.knowledge.player == ident) for ident, _ in ROLES)
     if robots:
         worlds, reports, chosen = robotize(rng, state.worlds, reports)
-        state = replace(state, profile=ROBOTRON_ROBOTS_PROFILE, worlds=worlds, robots=chosen)
+        state = replace(state, profile=ROBOTRON_CONSTRUCTION_PROFILE if construction else ROBOTRON_ROBOTS_PROFILE,
+                        worlds=worlds, robots=chosen)
     return state, reports
 
 
@@ -270,7 +272,40 @@ def bot_raids(rng, state, me, orders, dep):
     return tuple(orders) + tuple(out)
 
 
-def gen_orders(rng, report, me, mode):
+def robot_orders(rng, fresh, own, me, add):
+    """Lot R4 : ordres de robots sur les mondes robotisés propres publiés (le Robotron surtout).
+
+    Constructions dans le budget publié (parfois au-delà), transformations en VC (flotte propre en
+    orbite), VI, VP et industries ; quantités paires ou multiples de 12, parfois non ; parfois tous les
+    robots ; parfois un monde humain propre ou un monde robotisé d'un autre que le Robotron (refus).
+    """
+    for wid, d in fresh.items():
+        if d.owner != me:
+            continue
+        mine = robotized(d) and getattr(d, "own_role", None) == "robotron"
+        if not mine and rng.random() < 0.9:
+            continue
+        budget = min(d.industries, d.population, d.mp)
+        here = [f for f in own if f.world == wid]
+        for _ in range(rng.randint(1, 3)):
+            r = rng.random()
+            odd = rng.random() < 0.08
+            if r < 0.35 and (budget or rng.random() < 0.2):
+                add(Action.BUILD_ROBOTS, wid, None, rng.randint(1, budget) if budget and rng.random() < 0.85
+                    else budget + 1)
+            elif r < 0.8:
+                action = rng.choice((Action.ROBOTS_TO_VC, Action.ROBOTS_TO_VI, Action.ROBOTS_TO_VP))
+                if action is Action.ROBOTS_TO_VC and not here:
+                    action = Action.ROBOTS_TO_VP
+                amount = (d.population if rng.random() < 0.05
+                          else 2 * rng.randint(1, max(1, d.population // 4)) + odd)
+                add(action, wid, rng.choice(here).id if action is Action.ROBOTS_TO_VC else None, amount)
+            else:
+                add(Action.ROBOTS_TO_INDUSTRY, wid, None,
+                    12 * rng.randint(1, max(1, d.population // 12)) + (rng.randint(1, 11) if odd else 0))
+
+
+def gen_orders(rng, report, me, mode, construction=False):
     """Lot tiré du seul rapport publié. mode='bot' : sobre ; mode='fuzz' : combinaisons rares."""
     k = report.knowledge
     intel = {w.id: w for w in k.worlds}
@@ -361,6 +396,8 @@ def gen_orders(rng, report, me, mode):
                 add(kind, f.world, f.id, rng.randint(1, max(here.vi, here.vp)))
                 if foes and rng.random() < 0.5:
                     add(Action.FIRE, f.id, rng.choice(foes).id)
+    if construction and (fuzz or rng.random() < 0.3):
+        robot_orders(rng, fresh, own, me, add)
     for wid, d in fresh.items():
         if d.owner != me:
             continue
@@ -407,7 +444,7 @@ def gen_orders(rng, report, me, mode):
     # Budget publié : on retire au hasard des dépenses tant qu'elles dépassent (75 % des lots).
     if rng.random() < 0.75:
         spend = {Action.EMIGRATE, Action.RAISE_POPULATION_CAP, Action.BUILD_VI, Action.BUILD_VP, Action.BUILD_VC,
-                 Action.BUILD_VT, Action.BUILD_INDUSTRY, *RESEARCH}
+                 Action.BUILD_VT, Action.BUILD_INDUSTRY, Action.BUILD_ROBOTS, *RESEARCH}
         def cost(o):
             if o.action is Action.BUILD_INDUSTRY:
                 return 5 * (o.amount or 0)
@@ -453,9 +490,9 @@ def ddmin(state, orders, seed, code):
     return tuple(cur)
 
 
-def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False):
+def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False, construction=False):
     try:
-        state, reports = make_start(rng, seed, robots)
+        state, reports = make_start(rng, seed, robots or construction, construction)
     except Exception as e:
         stats["depart_refuse:" + type(e).__name__ + ":" + str(e)[:40]] += 1
         return
@@ -473,7 +510,7 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
         lots = {}
         for p in g.state.players:
             report = g.report(p.id)
-            orders = gen_orders(rng, report, p.id, mode)
+            orders = gen_orders(rng, report, p.id, mode, construction)
             if mode == "bot":
                 orders = bot_raids(rng, g.state, p.id, orders, p.dep)
             kept = g.deposit(p.id, orders, tally if mode == "fuzz" else None)
@@ -488,6 +525,9 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
                 for pid, (orders, report) in lots.items():
                     stats["lots_acceptes"] += 1
                     stats["ordres_acceptes"] += len(orders)
+                    robot_orders_count = sum(o.action in ROBOT_ACTIONS for o in orders)
+                    if robot_orders_count:
+                        stats["ordres_de_robots_acceptes"] += robot_orders_count
                     bad = chain(g.state, orders, seedk)
                     if not bad:
                         continue
@@ -525,9 +565,13 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
         same, result = info
         if not same:
             stats["rejeu_different"] += 1
-        if robots:
-            # Lot R3 : mêmes contrôles que la recette (robots inchangés, points, populations, visibilité).
-            from test_robotron_robots import check_turn
+        if robots or construction:
+            # Lot R3 : mêmes contrôles que la recette (robots inchangés, points, populations, visibilité) ;
+            # lot R4 : robots changés par les seuls ordres du tour.
+            if construction:
+                from test_robotron_construction import check_turn
+            else:
+                from test_robotron_robots import check_turn
             previous = replace(g.state, turn=g.state.turn - 1, worlds=result.phase("initialisation").worlds)
             check_turn(stats, previous, result, g.app)
         for p in g.state.players:
@@ -542,13 +586,13 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
             stats["orbites_multi"] += sum(1 for c in Counter((f.owner, f.world) for f in g.state.fleets).values() if c > 1)
 
 
-def play(base, count, warm=-1, fuzz_turns=5, robots=False):
+def play(base, count, warm=-1, fuzz_turns=5, robots=False, construction=False):
     """(statistiques, levées des lots seuls, échantillons SEUL, refus par action) de `count` parties."""
     rng = random.Random(base)
     stats, alone, samples, tally = Counter(), Counter(), [], defaultdict(Counter)
     for i in range(count):
         w = warm if warm >= 0 else rng.randint(5, 10)
-        game(base * 10000 + i, rng, w, fuzz_turns, stats, alone, samples, tally, robots)
+        game(base * 10000 + i, rng, w, fuzz_turns, stats, alone, samples, tally, robots, construction)
     return stats, alone, samples, tally
 
 
@@ -556,7 +600,9 @@ if __name__ == "__main__":
     base, count = int(sys.argv[1]), int(sys.argv[2])
     warm = int(sys.argv[3]) if len(sys.argv) > 3 else 7
     fz = int(sys.argv[4]) if len(sys.argv) > 4 else 4
-    stats, alone, samples, tally = play(base, count, warm, fz, robots=len(sys.argv) > 5 and sys.argv[5] == "robots")
+    extra = sys.argv[5] if len(sys.argv) > 5 else ""
+    stats, alone, samples, tally = play(base, count, warm, fz, robots=extra == "robots",
+                                        construction=extra == "construction")
     print("STATS", dict(sorted(stats.items())))
     print("ALONE", dict(alone))
     print("TALLY", {k: dict(v) for k, v in sorted(tally.items())})
