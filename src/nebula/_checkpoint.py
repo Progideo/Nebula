@@ -12,7 +12,7 @@ from .coloniser import (
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
-    ali_intelligence_supported, check_converts, check_robots, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
+    ali_intelligence_supported, check_converts, check_robots, robotron_attack_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
@@ -446,8 +446,13 @@ def _restore_turn(app, plans, record):
             raise ValueError("point_de_reprise_incoherent") from exc
     _require((result.robots is None) == (initial.robots is None))
     if result.robots is not None:
-        # Lot R3 : aucun ordre du profil ne crée ni ne retire de robots.
-        _require(result.robots == initial.robots)
+        # Lot R3 : aucun ordre du profil ne crée ni ne retire de robots. Lot R5 (NBL-D87) : seuls les mondes
+        # d'orbite des attaques de robots du lot gelé peuvent entrer dans l'ensemble ou en sortir.
+        attacked = set()
+        if robotron_attack_supported(initial.profile):
+            positions = {f.id: f.world for f in initial.fleets}
+            attacked = {positions.get(o.subject) for o in batch.engine_batch.orders if o.action is Action.ROBOT_ATTACK}
+        _require(set(result.robots) ^ set(initial.robots) <= attacked)
         try:
             check_robots(result.robots, {w.id: w for w in result.final.worlds})
         except ValueError as exc:

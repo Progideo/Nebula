@@ -329,6 +329,7 @@ ROBOTRON_DESTRUCTIONS_PROFILE = Profile(slice="robotron-destructions/1")
 ROBOTRON_COMBAT_PROFILE = Profile(slice="robotron-combat/1")
 ROBOTRON_ROBOTS_PROFILE = Profile(slice="robotron-robots/1")
 ROBOTRON_CONSTRUCTION_PROFILE = Profile(slice="robotron-construction/1")
+ROBOTRON_ATTACK_PROFILE = Profile(slice="robotron-attaque/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -777,9 +778,25 @@ def robotron_construction_supported(profile: Profile) -> bool:
     industries, poids 6). Le Robotron seul les donne, sur un monde robotisé qu'il possède : robots et
     humains ne coexistent pas (§ III.1.5 p. 8, NBL-D77) ; x est un multiple du diviseur (NBL-D78) ;
     budget et main-d'œuvre suivent NBL-D79 ; un monde n'est jamais vidé (NBL-D80). Attaque,
-    émigration, chargement de robots et bombe restent hors tranche (R5 à R8).
+    émigration, chargement de robots et bombe restent hors tranche (R5 à R8). Le lot R5 reprend tout
+    ce profil.
     """
-    return profile == ROBOTRON_CONSTRUCTION_PROFILE
+    return profile == ROBOTRON_CONSTRUCTION_PROFILE or robotron_attack_supported(profile)
+
+
+def robotron_attack_supported(profile: Profile) -> bool:
+    """Lot R5 du Robotron : attaque de robots « F_f T x R » (R02 § VI.5.1 pp. 31–32, § VII.4, § VIII.1).
+
+    Le profil reprend R4 et raccorde l'attaque de robots au poids 14 : la flotte transforme x/2 VC en x
+    robots lancés sur son monde d'orbite, après les tirs et les déplacements ; un robot tue 4 populations
+    et 4 populations tuent un robot, à l'arrondi inférieur (NBL-D82) ; s'il reste des robots, le Robotron
+    prend le monde avec ses protections, même sous des vaisseaux en guerre ; contre des robots, le plus
+    grand nombre l'emporte (NBL-D83) ; 2 points par population humaine tuée (NBL-D84) ; VC perdus d'abord
+    sous le feu, agression pour le tir conditionnel (NBL-D85). L'ensemble des mondes robotisés varie
+    désormais (NBL-D87). Émigration et chargement de robots, bombe et tirs sur les populations restent
+    hors tranche (R6 à R9).
+    """
+    return profile == ROBOTRON_ATTACK_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -838,6 +855,8 @@ def profile_supported(profile: Profile) -> bool:
 def action_supported(profile: Profile, action: Action) -> bool:
     if action in ROBOT_ACTIONS:
         return robotron_construction_supported(profile)
+    if action is Action.ROBOT_ATTACK:
+        return robotron_attack_supported(profile)
     if action is Action.DECLARE_JIHAD:
         return missionary_jihad_supported(profile)
     if action is Action.UNLOAD_PC:
@@ -1707,6 +1726,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     world_probes = Counter()
     graph = {w.id: w.links for w in worlds.values()} if route_supported(state.profile) else {}
     robotized = frozenset(state.robots) if robotron_construction_supported(state.profile) else frozenset()
+    attackers = defaultdict(set)  # Lot R5 : joueurs qui lancent des robots sur chaque monde.
     for o in orders:
         if (o.action in POSTURES or o.action in DIRECTIONAL_DECLARATIONS
                 or o.action in (Action.SUPPRESS_AMBUSH, Action.DECLARE_JIHAD)):  # Déclarations du poids 1.
@@ -1817,6 +1837,27 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                 raise InvalidTurn("meva_monde_invalide")
             if o.target == "CM" and not explorer_meva_mines_supported(state.profile):
                 raise UnsupportedScenario("meva_capacite_miniere_hors_tranche")
+        elif o.action is Action.ROBOT_ATTACK:
+            # Lot R5 (R02 § VI.5.1 pp. 31–32) : « F_f T x R », la flotte transforme x/2 VC en x robots
+            # lancés sur son monde d'orbite au poids 14 (NBL-D85).
+            fleet = fleets.get(o.subject)
+            if (type(o) is not Order or o.target is not None or not _natural(o.amount) or not o.amount):
+                raise InvalidTurn("ordre_mal_forme")
+            if fleet is None or fleet.owner != o.player:
+                raise InvalidTurn("attaque_robots_flotte_invalide")
+            if players[o.player].role != "robotron":
+                # § VI.5 p. 31 : l'attaque de robots est la propriété spéciale du Robotron.
+                raise InvalidTurn("attaque_robots_reservee_au_robotron")
+            if o.amount % 2:
+                raise InvalidTurn("robots_quantite_non_multiple")  # NBL-D85, comme NBL-D78.
+            world = worlds[fleet.world]
+            if world.mining_capacity or isinstance(world, MiningWorld):
+                # NBL-D83 : compteurs D08 et D09, réserve de NBL-D76 ; hors du lot R5.
+                raise UnsupportedScenario("attaque_robots_mine_hors_tranche")
+            attackers[world.id].add(o.player)
+            if len(attackers[world.id]) > 1:
+                # NBL-D86 : plusieurs joueurs lancent des robots sur un même monde au même tour.
+                raise UnsupportedScenario("attaques_robots_concurrentes_hors_tranche")
         elif o.action is Action.FIRE_PROTECTIONS:
             fleet = fleets.get(o.subject)
             world = worlds[fleet.world] if fleet is not None else None
@@ -2417,6 +2458,78 @@ def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome):
                 worlds[world.id] = named_type(**data, name=order.name)
             outcome(order)
             events.append(Event("16", "nommage_monde", world.id, order.player))
+
+
+def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, captured, events, outcome):
+    """Lot R5 : robots lancés au poids 14 et conflits sur chaque monde (R02 § VI.5.1 pp. 31–32, § VII.4).
+
+    Chaque flotte transforme x/2 VC en x robots ; les VC qu'elle a perdus sous le feu du même poids sont
+    pris d'abord sur ceux qui devaient se transformer (NBL-D85). Les robots d'un même joueur sur un monde
+    s'additionnent (NBL-D86). Sur un monde humain ou vide, chaque robot tue 4 populations et 4 populations
+    tuent un robot (arrondi inférieur, NBL-D82) ; contre les robots d'un autre propriétaire, le plus grand
+    nombre l'emporte avec la différence (A4 en duel). S'il reste des robots, le monde est robotisé et passe
+    au Robotron avec ses protections, même sous des vaisseaux en guerre ; un monde vidé devient neutre
+    (§ VII.4 p. 44, NBL-D83). Rend les mondes robotisés et les points (2 par population humaine tuée,
+    NBL-D84) de chaque Robotron.
+    """
+    from .conversion import clash_robots  # T07 ; import local, `conversion` dépend de ce module.
+
+    launched = defaultdict(int)
+    attacker = {}
+    for o in sorted(attacks, key=lambda o: o.id):
+        before, now = before_attack[o.subject], fleets[o.subject]
+        robots = 2 * max(0, o.amount // 2 - (before.vc - now.vc))
+        fleets[now.id] = after = replace(now, vc=now.vc - robots // 2)
+        if not (after.vc + after.vt):
+            raise UnsupportedScenario("attaque_robots_flotte_videe_hors_tranche")
+        outcome(o)
+        events.append(Event("14", "attaque_robots", o.subject, o.player, now.world, robots))
+        launched[now.world] += robots
+        attacker[now.world] = o.player
+    robotized = set(robotized)
+    kills = Counter()
+    for ident, robots in sorted(launched.items()):
+        w, player = worlds[ident], attacker[ident]
+        if not robots:
+            continue
+        if ident in robotized and w.owner == player:
+            # § VI.5.1 p. 32 : « augmenter le nombre de robots qu'il possède sur un monde ».
+            worlds[ident] = replace(w, population=w.population + robots)
+            events.append(Event("14", "renfort_robots", ident, player, amount=robots))
+            continue
+        if ident in robotized:
+            # § VI.5.1 p. 32 : « celui qui a le plus de robots l'emporte » et garde la différence.
+            clash = clash_robots({player: robots, w.owner: w.population})
+            events.append(Event("14", "robots_detruits", ident, w.owner, player, min(robots, w.population)))
+            events.append(Event("14", "robots_detruits", ident, player, w.owner, min(robots, w.population)))
+            owner, population = clash.winner, clash.robots
+        else:
+            # § VI.5.1 p. 31 : « 1 robot tue 4 populations et réciproquement 4 populations tuent 1 robot ».
+            killed, lost = min(w.population, 4 * robots), min(robots, w.population // 4)
+            kills[player] += 2 * killed
+            if killed:
+                events.append(Event("14", "populations_tuees", ident, player, w.owner, killed))
+            if lost:
+                events.append(Event("14", "robots_detruits", ident, player, w.owner, lost))
+            if robots > lost:
+                owner, population = player, robots - lost
+            elif w.population > killed:
+                # « Si ce sont les populations qui restent, il ne se passe rien » (§ VI.5.1 p. 32) : les
+                # humains survivants restent humains, même sur un monde du Robotron (NBL-D83).
+                worlds[ident] = replace(w, population=w.population - killed)
+                continue
+            else:
+                owner, population = None, 0
+        if population and owner == player:
+            robotized.add(ident)
+            if w.owner != player:
+                captured.add(ident)
+                events.append(Event("14", "capture_robots", ident, player, w.owner))
+        elif not population:
+            robotized.discard(ident)
+            events.append(Event("14", "monde_vide_apres_attaque", ident, player, w.owner))
+        worlds[ident] = replace(w, owner=owner if population else None, population=population)
+    return frozenset(robotized), kills
 
 
 def _resolve_directional_declarations(state, batch, orders, players, events, outcomes):
@@ -3176,6 +3289,21 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             if amount:
                 events.append(Event("14", f"perte_{kind}_combat", world.id, world.owner, order.subject, amount))
 
+    # Lot R5 (R02 § VI.5.1, NBL-D85) : attaques de robots, contrôlées sur les flottes du poids 14 avant les
+    # tirs ; chacune est une agression contre le propriétaire du monde (§ VII.1.3 p. 39).
+    attacks = tuple(o for o in orders if o.action is Action.ROBOT_ATTACK)
+    for o in attacks:
+        f = fleets[o.subject]
+        if o.amount // 2 > f.vc:
+            raise InvalidTurn("vc_d_attaque_insuffisants")
+        if f.cargo_mp:
+            raise UnsupportedScenario("attaque_robots_cargaison_hors_tranche")
+        if o.amount // 2 == f.vc and not f.vt:
+            raise UnsupportedScenario("attaque_robots_flotte_videe_hors_tranche")
+    before_attack = {o.subject: fleets[o.subject] for o in attacks}
+    attack_aggressions = tuple(Attempt(o.id, o.player, worlds[fleets[o.subject].world].owner, Fire.ROBOTS)
+                               for o in attacks if worlds[fleets[o.subject].world].owner not in (None, o.player))
+
     # Les tirs de flotte sont calculés sur les forces originales avant tout mouvement.
     if duel_supported(state.profile):
         selected = tuple(o for o in orders if o.action in COMBAT_ACTIONS)
@@ -3183,6 +3311,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         direct_flees = ({o.subject for o in orders if o.action is Action.MOVE}
                         if flee_supported(state.profile) else set())
         aggressions = tuple(Attempt(s.order.id, s.order.player, s.defender, Fire.DIRECT) for s in protections)
+        aggressions += attack_aggressions
         carriers_before_combat = ({piece.holder: fleets[piece.holder] for piece in treasures or ()
                                    if piece.location is TreasureLocation.FLEET} if treasure_depletion else {})
         if treasure_empty_fleet_capture_supported(state.profile):
@@ -3309,6 +3438,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 advance_treasure_orbit(o, f, o.target)
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
+    robotron_kills = Counter()
+    if attacks:
+        # Lot R5 : « Résolution des conflits issus des attaques de robots », après les déplacements
+        # (R02 § VIII.1 p. 47). L'ensemble des mondes robotisés change (NBL-D87).
+        robotized, robotron_kills = _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized,
+                                                           captured, events, outcome)
+        robots = robotized
     jihad_gains, ordinary_destructions = Counter(), tuple(destructions)
     if jihad_enabled:
         aims = jihad_targets(ledger)
@@ -3672,6 +3808,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 # Lot R3 (R02 § VI.5 p. 31, NBL-D74) : 20 points par monde robotisé qu'il possède
                 # après la mise au point, publiés à chaque tour, même à zéro.
                 motives += (("mondes_robotises", 20 * sum(w.id in robotized for w in owned)),)
+            if robotron_attack_supported(state.profile):
+                # Lot R5 (R02 § VI.5 p. 31, NBL-D84) : 2 points par population humaine tuée par ses robots,
+                # publiés à chaque tour, même à zéro.
+                motives += (("populations_detruites", robotron_kills[p.id]),)
         if penalties[p.id]:
             # NBL-D59 : publié seulement s'il n'est pas nul, pour qu'un tour sans tir du
             # Missionnaire garde le score de M5.
