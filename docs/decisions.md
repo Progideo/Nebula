@@ -862,7 +862,10 @@ Appliquer D15 et la neutralisation à tout le profil aurait changé des cas
 sans Missionnaire, que la recette garde égaux à la base ; les limiter aux
 mondes pris par conversion au tour précédent demanderait une mémoire que
 l’instantané n’a pas, et laisserait un monde partiellement converti amorcé
-sous les refus. Le critère retenu se lit sur l’état du tour. Recommandation
+sous les refus. Le critère retenu se lit sur l’état du tour. Limite
+connue : si la surpopulation d’ouverture tue les derniers convertis d’un
+monde dont l’enveloppe a été neutralisée sous cette règle, ce monde reprend
+les gardes de la base (voir le Missionnaire, limites M3). Recommandation
 retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
 

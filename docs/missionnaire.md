@@ -257,6 +257,12 @@ Depuis D52, aucune n’est atteinte par la seule conversion : un tour sans ordre
 se résout, même quand une autre Foi gagne le conflit après une prise par
 conversion (recette sur trois tours ci-dessous). Avant D52, ce cas levait
 `neutralisation_miniere_hors_tranche` ou `enveloppe_plusieurs_camps_hors_tranche`.
+Un cas étroit subsiste. Il faut d’abord un tour avec ordres : une émigration
+au-delà du plafond vers un monde disputé, qui porte peu de convertis et une
+enveloppe neutralisée sous D52. Au tour suivant, la surpopulation d’ouverture
+peut tuer les derniers convertis. Le monde n’est alors plus un monde de Foi,
+et la garde de la base `enveloppe_plusieurs_camps_hors_tranche` reprend
+jusqu’à ce qu’un camp quitte l’orbite.
 
 - un relevé de blocage qui change en cours de tour hors de l’étape de capture
   (arrivée ou départ d’une flotte, construction, sondage, tir, émigration
