@@ -4168,8 +4168,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # « populations_detruites » que les robots (NBL-D84) et la bombe (NBL-D99).
         if players[author].role == "robotron":
             robotron_kills[author] += 2 * count
-        else:
+        elif players[author].role in ("empereur", "antiquaire"):
             human_losses[author] -= count
+        else:
+            # Autres classes (Missionnaire et martyrs, § VI.4) : à trancher avec C5.
+            raise UnsupportedScenario("populations_detruites_en_cargaison_hors_tranche")
     if attacks:
         # Lot R5 : « Résolution des conflits issus des attaques de robots », après les déplacements
         # (R02 § VIII.1 p. 47). L'ensemble des mondes robotisés change (NBL-D87).

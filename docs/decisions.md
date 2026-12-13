@@ -3495,6 +3495,12 @@ admis dans ce profil.
 Lectures écartées : aucun point (les populations meurent du tir ; R02 ne distingue pas où elles se trouvent) ;
 lecture passive, la victime perdant les points (écartée par NBL-D99).
 
+Le −1 ne vaut que pour l’Empereur et l’Antiquaire, seules autres classes admises par le profil ; pour toute autre
+classe (Missionnaire et martyrs, § VI.4), le moteur lève `populations_detruites_en_cargaison_hors_tranche`,
+à trancher avec C5. Le point de reprise exige que les pertes de chaque flotte égalent les populations
+imputées à ses tireurs.
+
+
 ## NBL-D117 — Sondage et cession de vaisseaux d’une flotte chargée (acceptée le 13 décembre 2026)
 
 Une flotte chargée de populations à l’ouverture sonde (poids 2) et cède des VC ou des VT (poids 11, vers une
@@ -3528,7 +3534,9 @@ les autres joueurs voient la flotte par son total (`[?]=3`), sans cargaison ni p
 `perte_n_combat` et `populations_detruites_en_cargaison`, comme `perte_mp_combat`, restent internes. Seule fuite
 consentie : le motif de score `populations_detruites` du tireur, privé, compte les populations qu’il a détruites,
 comme R02 compte ses points (§ VI.5 ; pour le Robotron, motif additionné aux populations tuées par ses robots et
-sa bombe). Il renseigne le tireur sur le nombre de non-convertis perdus, jamais sur ce qui reste à bord.
+sa bombe). Il renseigne le tireur sur le nombre de non-convertis perdus ; avec NBL-D115 (les MP partent d’abord), une perte
+de non-convertis implique que la flotte visée finit sans MP et pleine de non-convertis, que le tireur peut
+compter avec sa fiche détaillée (VC et VT). Fuite acceptée : conséquence directe des points de R02.
 
 Lecture écartée : ne pas publier ces points (contraire aux points de la classe, publiés à chaque tour depuis R5).
 

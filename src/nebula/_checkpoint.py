@@ -501,6 +501,14 @@ def _restore_turn(app, plans, record):
             elif e.kind == "chargement_populations":
                 expected[e.subject] += e.amount
         _require({e.fleet: e.count for e in result.population_cargo} == {k: n for k, n in expected.items() if n})
+        # Lot C2 : chaque perte de non-convertis d'une flotte est imputée à ses tireurs (NBL-D116).
+        lost, killed = Counter(), Counter()
+        for e in result.events:
+            if e.kind == "perte_n_combat":
+                lost[e.subject] += e.amount
+            elif e.kind == "populations_detruites_en_cargaison":
+                killed[e.target] += e.amount
+        _require(lost == killed)
         try:
             check_population_cargo(result.population_cargo, {p.id: p for p in result.players},
                                    {f.id: f for f in result.final.fleets},
