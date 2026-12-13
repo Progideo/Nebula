@@ -33,3 +33,8 @@ phases, la déconversion et le score restent à raccorder.
 
 Le lot M3 raccorde la conversion et le conflit de Foi au moteur de tour dans
 le profil [`missionnaire-conversion/1`](missionnaire.md#m3--profil-missionnaire-conversion1).
+
+Le conflit de robots reste une primitive : le [plan du Robotron](robotron.md#lots)
+le raccorde avec l’attaque de robots (lot R5). Le lot R1 admet déjà la classe
+dans le profil [`robotron-destructions/1`](robotron.md#r1--profil-robotron-destructions1),
+sans robots.
