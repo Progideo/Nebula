@@ -13,9 +13,10 @@ from .coloniser import (
     Action, COMBAT_ACTIONS, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
-    explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
+    explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_combat_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
+from ._combat_guard import combat_guard
 from ._jihad_turn import declaration_refusal, jihad_fire_may_deplete, jihad_targets
 from .knowledge import (
     Diagnostic, Knowledge, Review, TotalFleet, converts_report_matches, treasure_order_available, validate,
@@ -494,6 +495,14 @@ class GameTurns:
                     review = Review((*review.diagnostics,
                                      Diagnostic("erreur", "tir_en_jihad_destruction_complete_hors_tranche",
                                                 overkill)))
+            if review.accepted and robotron_combat_supported(turn.initial.profile):
+                # Lot R2 (NBL-D70) : un lot accepté ne doit jamais lever à la résolution
+                # pour une limite de la base que le joueur peut prévoir.
+                me = next(p for p in turn.initial.players if p.id == player)
+                guarded = combat_guard(published, me, orders)
+                if guarded:
+                    review = Review((*review.diagnostics, *(Diagnostic("erreur", code, ids)
+                                                            for code, ids in guarded.items())))
             previous = turn.submissions.get(player)
             revision = 1 if previous is None else previous.receipt.revision + 1
             registered_at = self._observe_time(turn)

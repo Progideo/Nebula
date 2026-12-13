@@ -307,6 +307,7 @@ MISSIONARY_DECONVERSION_PROFILE = Profile(slice="missionnaire-deconversion/1")
 MISSIONARY_PENALTIES_PROFILE = Profile(slice="missionnaire-penalites/1")
 MISSIONARY_JIHAD_PROFILE = Profile(slice="missionnaire-jihad/1")
 ROBOTRON_DESTRUCTIONS_PROFILE = Profile(slice="robotron-destructions/1")
+ROBOTRON_COMBAT_PROFILE = Profile(slice="robotron-combat/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -515,8 +516,9 @@ def fleet_destruction_supported(profile: Profile) -> bool:
 
 def mining_conventions_supported(profile: Profile) -> bool:
     # Lot M3 : `missionnaire-conversion/1` se greffe sur `mines-conventions/1`.
+    # Lot R2 : `robotron-combat/1` aussi.
     return (profile in (MINING_CONVENTIONS_PROFILE, MINING_PILOT_PROFILE) or fleet_destruction_supported(profile)
-            or missionary_conversion_supported(profile))
+            or missionary_conversion_supported(profile) or robotron_combat_supported(profile))
 
 
 def concentrated_fire_supported(profile: Profile) -> bool:
@@ -711,7 +713,22 @@ def robotron_destructions_supported(profile: Profile) -> bool:
     (`... or robotron_<lot>_supported(profile)`), qui reprend tout ce profil ;
     le code teste toujours le prédicat, jamais le profil lui-même.
     """
-    return profile == ROBOTRON_DESTRUCTIONS_PROFILE
+    return profile == ROBOTRON_DESTRUCTIONS_PROFILE or robotron_combat_supported(profile)
+
+
+def robotron_combat_supported(profile: Profile) -> bool:
+    """Lot R2 du Robotron : combats sur la base `mines-conventions/1` (R02 § VI.5 p. 31, § VII.1).
+
+    Le profil reprend R1 sur la base de `mines-conventions/1`, comme M3 pour le
+    Missionnaire : flottes en guerre, capture ordinaire, tirs concentrés (D11),
+    tirs sur protections, industries. Le Robotron gagne 2 points par vaisseau
+    qu'il détruit : sa part d'une perte commune suit NBL-D68 (`split_grouped_loss`
+    de D60), les VI et VP qu'il détruit comptent comme vaisseaux (NBL-D69). Le
+    dépôt refuse ce que la base ne sait pas résoudre et que le joueur peut
+    prévoir (NBL-D70, `combat_guard`). Robots, bombe, populations et industries
+    détruites restent hors tranche.
+    """
+    return profile == ROBOTRON_COMBAT_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -2935,8 +2952,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     penalties_enabled = missionary_penalties_supported(state.profile)
     destructions = []
     # Lot R1 (NBL-D67) : les seules destructions de tirs isolés, sous la même forme.
-    # Tirs sur protections et parts d'un tir concentré n'y entrent pas tant que R2
-    # n'a pas tranché ces cas (VI et VP comme vaisseaux, part d'une perte commune).
+    # Le lot R2 compte aussi les tirs sur protections (NBL-D69) et les parts d'un tir
+    # concentré (NBL-D68), portés par `destructions`.
     isolated_destructions = []
     # Lot M7 (NBL-D64, NBL-D65) : corruption lue au poids 14, sur les compteurs
     # d'ouverture et les propriétaires de ce moment, que les tirs ne changent pas.
@@ -3004,8 +3021,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             if target in carriers_before_combat:
                 accept_treasure_fleet_depletion(carriers_before_combat[target], fleets[target], damage)
             events.append(Event("14", "tir_concentre", target, fleets[target].owner, amount=group.count))
-            if penalties_enabled:
+            if penalties_enabled or robotron_combat_supported(state.profile):
                 # NBL-D60 : part de chaque tireur au prorata de sa puissance exacte (D11).
+                # Lot R2 (NBL-D68) : la même part compte pour les points du Robotron.
                 shooters = sorted((s.order for s in combat.shots if s.grouped and s.order.target == target),
                                   key=lambda o: o.subject)
                 # Lot M7 : la puissance d'un Missionnaire en Jihad contre la cible compte son +4 (NBL-D63).
@@ -3102,10 +3120,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     robotron_gains = Counter()
     if robotron_destructions_supported(state.profile):
         # Lot R1 (R02 § VI.5 p. 31, NBL-D67) : 2 points par VC ou VT que le Robotron
-        # détruit lui-même par un tir isolé, direct ou conditionnel déclenché. La base
-        # n'a ni tir concentré ni tir sur protections ; un profil chaîné qui les
-        # admettrait ne les compterait pas avant que R2 n'en décide.
-        for author, unit, _, target, count, _ in isolated_destructions:
+        # détruit lui-même par un tir isolé, direct ou conditionnel déclenché.
+        # Lot R2 : aussi sa part d'une perte commune (NBL-D68) et les VI et VP de ses
+        # tirs sur protections (NBL-D69). Ailleurs, seuls les tirs isolés comptent.
+        counted = destructions if robotron_combat_supported(state.profile) else isolated_destructions
+        for author, unit, _, target, count, _ in counted:
             if count and players[author].role == "robotron":
                 robotron_gains[author] += 2 * count
                 # Trace interne, non publiée : le motif du rapport privé en fait la somme.
