@@ -25,24 +25,26 @@ def _orbits(fleets):
     return by_world
 
 
-def _site(world, by_world):
+def _site(world, by_world, mines=False):
     if world.owner is None or not world.industries:
         return None
     orbit = tuple(sorted(by_world.get(world.id, ()), key=lambda f: f.id))
     if not any(f.owner != world.owner and not f.peaceful and f.vc for f in orbit):
         return None
-    if world.kind != "ordinaire" or world.mining_capacity:
+    # NBL-D51 : avec `mines`, une mine industrielle est relevée comme un monde
+    # ordinaire (budget du poids 1) ; sa mise au point ne lit pas ce relevé.
+    if world.kind != "ordinaire" or world.mining_capacity and not mines:
         raise BlockadeOutsideSlice("blocage_industriel_minier_hors_tranche")
     return _Site(world.owner, world.industries, world.population, world.cap, world.vi, world.vp, orbit)
 
 
-def _sites(worlds, fleets, skip=frozenset()):
+def _sites(worlds, fleets, skip=frozenset(), mines=False):
     by_world = _orbits(fleets)
     sites = {}
     for world in worlds.values():
         if world.id in skip:
             continue
-        site = _site(world, by_world)
+        site = _site(world, by_world, mines)
         if site is not None:
             sites[world.id] = site
     return sites
@@ -51,8 +53,9 @@ def _sites(worlds, fleets, skip=frozenset()):
 class BlockadeWindow:
     """Fixe les forces au poids 1, sans figer les stocks de MP de la mise au point."""
 
-    def __init__(self, worlds, fleets):
-        self._sites = _sites(worlds, fleets)
+    def __init__(self, worlds, fleets, *, mines=False):
+        self._mines = mines
+        self._sites = _sites(worlds, fleets, mines=mines)
         self._unsurveyed = frozenset()
         self.budgets = {
             ident: industry_blockade(s.owner, s.industries, s.population, worlds[ident].mp, s.vi, s.vp, s.orbit)
@@ -60,7 +63,7 @@ class BlockadeWindow:
         }
 
     def require_stable(self, worlds, fleets):
-        if self._sites != _sites(worlds, fleets, self._unsurveyed):
+        if self._sites != _sites(worlds, fleets, self._unsurveyed, self._mines):
             raise BlockadeOutsideSlice("blocage_industriel_variable_hors_tranche")
 
     def retake(self, worlds, fleets, changed):

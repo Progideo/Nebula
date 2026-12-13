@@ -690,15 +690,25 @@ protections, quelles que soient les flottes en guerre présentes. La capture
 ordinaire (§ VII.4) ne le prend ni ne le neutralise, qu’il vienne d’être
 converti ou qu’il le soit déjà. Les enveloppes vides de ce monde suivent la
 règle ordinaire, le monde étant compté au Missionnaire, dont les protections
-deviennent des vaisseaux en guerre. Un monde partiellement converti reste
-soumis à la capture ordinaire et garde ses convertis.
+deviennent des vaisseaux en guerre : leur attribution et leur posture suivent
+NBL-D15 même dans un profil qui ne la reprend pas ailleurs (un seul camp en
+guerre prend l’enveloppe, qui passe en guerre ; plusieurs camps la laissent
+neutre). Un monde partiellement converti reste soumis à la capture ordinaire
+et garde ses convertis.
 
 E0, monde non protégé de l’Empereur E, compte 10 habitants. Miria y a
 40 VC en guerre (10 conversions) et l’Empereur P 3 VC en guerre. La capture
 ordinaire seule rendrait E0 neutre (deux camps en guerre) ; avec D48, E0 passe
 à Miria. M0, monde de Miria entièrement converti, accueille seul P en
 guerre : la capture ordinaire le donnerait à P ; avec D48, il reste à Miria.
-Si M0 n’avait que 9 convertis sur 10, P le prendrait avec ses 9 convertis.
+Si M0 n’avait que 5 convertis sur 10, ils vaudraient 1,25 : 6 ou 7 convertis
+après l’arrondi, M0 resterait partiellement converti et P le prendrait avec
+eux (avec 9 convertis, 2,25 suffisent à convertir tout M0, qui reste à Miria).
+Si E0 a 1 VP et 9 convertis de Miria, et qu’E vide sa flotte FE de 2 VC dans
+les VP d’E0, E0 passe à Miria avec 3 VP et l’enveloppe FE, désormais en
+guerre (`capture_flotte_vide`), au lieu d’un refus
+`enveloppe_tierce_sur_monde_protege_hors_tranche` ; il en va de même d’une
+enveloppe d’E restée du tour précédent.
 
 R02 § VII.4, pp. 44–45, dit qu’un monde entièrement converti est
 « automatiquement capturé » et qu’il « ne peut plus être capturé à moins de
@@ -706,6 +716,8 @@ déconvertir une partie de la population ou de robotiser le monde » ; § VI.4.2
 p. 30, le capture « avec ses protections » et § VII.3.4, p. 43, le fait même
 chez un allié. Aucun passage ne règle l’ordre entre les deux captures au sein
 de l’étape ; la lecture retenue est la seule qui respecte ces trois phrases.
+§ VII.4 capture le monde « ainsi que toutes les flottes vides » ; D15 fixe
+déjà le sort et la posture de ces enveloppes.
 Recommandation retenue selon la consigne du propriétaire du projet du
 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
@@ -770,6 +782,34 @@ compte que les VC adverses en guerre ; § VI.4.2, p. 30, capture le monde
 converti « avec ses protections ». Le point de départ du compteur (D09) et
 la reprise du relevé sont des conventions du projet ; `blocage-industriel/1`
 et ses successeurs refusent toujours tout changement du relevé. Recommandation
+retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
+
+## NBL-D51 — Blocage d’une mine dans `missionnaire-conversion/1` (acceptée le 12 décembre 2026)
+
+Dans `missionnaire-conversion/1`, des VC en guerre d’un autre joueur sur une
+mine industrielle possédée bloquent sa production comme sur un monde
+ordinaire (IV.7, NBL-D07) : relevé au poids 1, budget des UP du tour réduit
+d’autant, au lieu du refus `blocage_industriel_minier_hors_tranche`. La mise au
+point de la mine ne lit pas ce relevé : croissance, extraction et industries
+actives suivent D08, D09 et D13 comme sans blocage, ainsi que D50 l’admet déjà
+au tour de la prise. Le propriétaire reçoit l’activité retenue par D13, pas
+le blocage, que l’aperçu ignore comme pour un monde ordinaire. Les autres
+profils, `mines-conventions/1` compris, refusent toujours ce cas.
+
+E0, mine d’E de capacité 2, a 10 habitants dont 9 convertis de Miria,
+4 industries et 20 MP ; E y garde 2 VC en guerre. Au tour 4, les 9 convertis
+valent 2,25 : E0 passe à Miria au compteur 1. Au tour 5, sans ordre, les 2 VC
+d’E bloquent 2 des 4 UP de Miria : sa recherche de 2 UP passe, celle de 3 UP
+est refusée (`budget_de_production_insuffisant`). À la mise au point, E0 croît
+à 11 habitants, extrait 2 MP (22 MP) et garde 4 industries actives, comme si
+la flotte d’E était en paix. Sans D51, le tour 5 sortait de la tranche.
+
+R02 § IV.7, pp. 21–22, compte les VC adverses en guerre contre les industries
+d’un monde possédé sans distinguer les mines ; § VIII.1, pp. 46–47, place la
+production aux poids 6 et 7 et l’extraction à la mise au point. Ne pas
+appliquer le blocage à l’activité calculée après l’extraction est une
+convention du projet, qui évite un second relevé non publié. Recommandation
 retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
 

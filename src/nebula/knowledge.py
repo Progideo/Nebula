@@ -172,6 +172,22 @@ class ActiveIndustryMineDetails(IndustryMineDetails):
 
 
 @dataclass(frozen=True)
+class ConvertedActiveIndustryMineDetails(ActiveIndustryMineDetails):
+    """Lot M3 : convertis publiés au propriétaire d'une mine, avec l'activité D13."""
+
+    converts: int
+    faith: str
+
+    def __post_init__(self):
+        super().__post_init__()
+        _check_published_converts(self)
+
+
+CONVERTED_DETAILS += (ConvertedActiveIndustryMineDetails,)
+_CONVERTED_VARIANTS[ActiveIndustryMineDetails] = ConvertedActiveIndustryMineDetails
+
+
+@dataclass(frozen=True)
 class WorldIntel:
     id: str
     seen_turn: Optional[int] = None  # None : signalé seulement.
@@ -180,7 +196,7 @@ class WorldIntel:
     details: Optional[Union[
         WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails, ActiveIndustryMineDetails,
         MevaWorldDetails, ActiveMevaMineDetails, ConvertedWorldDetails, ConvertedMiningWorldDetails,
-        ConvertedIndustryWorldDetails, ConvertedIndustryMineDetails,
+        ConvertedIndustryWorldDetails, ConvertedIndustryMineDetails, ConvertedActiveIndustryMineDetails,
     ]] = None
 
 
@@ -1141,7 +1157,9 @@ def project_report(result: Resolution, prior: Knowledge, *,
         details = (w.owner, w.population, w.cap, w.industries, w.mp, w.mining_capacity, w.vp, w.vi)
         industrial = industry_supported(result.profile) and w.owner == player
         if isinstance(w, MiningWorld):
-            if industrial and mining_workforce_supported(result.profile):
+            # NBL-D13 : le propriétaire connaît l'activité retenue (lot M3 compris).
+            if industrial and (mining_workforce_supported(result.profile)
+                               or missionary_conversion_supported(result.profile)):
                 observed = ActiveIndustryMineDetails(*details, w.possession_turns, viewer.role, w.active)
             else:
                 observed = (IndustryMineDetails(*details, w.possession_turns, viewer.role) if industrial

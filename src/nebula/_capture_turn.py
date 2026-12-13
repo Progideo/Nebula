@@ -31,6 +31,9 @@ def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envel
 
     NBL-D48 : un monde de `converted_worlds` (entièrement converti) n'est ni pris
     ni neutralisé par la capture ordinaire ; ses gardes minières ne s'appliquent pas.
+    Ses enveloppes vides suivent D15 (attribution et posture), même sans
+    `complete_envelopes` : R02 § VII.4 capture le monde « ainsi que toutes les
+    flottes vides ».
     """
     by_world = defaultdict(list)
     for fleet in fleets.values():
@@ -39,17 +42,19 @@ def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envel
     for world in worlds.values():
         if world.kind != "ordinaire":
             continue
+        converted = world.id in converted_worlds
+        envelopes = complete_envelopes or converted
         site = CaptureSite(world.owner, world.population, world.vi, world.vp)
         decision = classify_ordinary_capture(site, tuple(by_world.get(world.id, ())),
-                                             complete_envelopes=complete_envelopes,
+                                             complete_envelopes=envelopes,
                                              neutral_protected_envelopes=neutral_protected_envelopes,
                                              armed_neutrals=armed_neutrals)
-        if decision.world_owner != world.owner and world.mining_capacity and world.id not in converted_worlds:
+        if decision.world_owner != world.owner and world.mining_capacity and not converted:
             if not capture_mines:
                 raise CaptureOutsideSlice("capture_ordinaire_de_mine_hors_tranche")
             if decision.world_owner is None and not neutralize_mines:
                 raise CaptureOutsideSlice("neutralisation_miniere_hors_tranche")
-        if not complete_envelopes and any(envelope.owner is not None and envelope.owner != fleets[envelope.id].owner
+        if not envelopes and any(envelope.owner is not None and envelope.owner != fleets[envelope.id].owner
                                           for envelope in decision.empty_fleets):
             raise CaptureOutsideSlice("posture_enveloppe_capturee_hors_tranche")
         planned.append((world, decision))
