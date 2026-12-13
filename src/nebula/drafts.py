@@ -12,7 +12,7 @@ from .coloniser import (
     POPULATION_CARGO_ACTIONS,
     DIRECTIONAL_DECLARATIONS, VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported,
     armed_neutrals_supported, explorer_meva_mines_supported, missionary_penalties_supported,
-    mp_loading_rights_supported,
+    mp_loading_rights_supported, population_rights_supported,
 )
 from .knowledge import (
     BlackHoleIntel, DetailedFleet, Knowledge, MevaWorldDetails, OwnTreasure, TotalFleet, merchant_is_published,
@@ -179,8 +179,12 @@ class OrderChoice:
     conditional_loading: bool = False
 
 
-def published_recipients(view: Knowledge, names: Optional[PublishedNames]) -> tuple[str, ...]:
+def published_recipients(view: Knowledge, names: Optional[PublishedNames],
+                         profile: Optional[Profile] = None) -> tuple[str, ...]:
     if names is None:
+        if profile is not None and population_rights_supported(profile):
+            # Lot C3 (NBL-D120) : sans rubrique des noms, les rencontres publiées, comme « J:j » (NBL-D62).
+            return tuple(sorted(set(view.encounters) - {view.player}))
         return ()
     if (type(names) is not PublishedNames
             or (names.game, names.player, names.turn) != (view.game, view.player, view.turn)
@@ -330,17 +334,21 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
         if action_supported(profile, Action.LOAD_MP) and (owned or foreign_loading):
             options.extend(OrderChoice(Action.LOAD_MP, fleet.id, conditional_loading=foreign_loading)
                            for fleet in own_fleets)
-        if (action_supported(profile, Action.LOAD_POPULATION) and owned and not details.mining_capacity
-                and not robotized(details)):
+        # Lot C3 (NBL-D121) : aussi sur le monde ordinaire d'un autre joueur, sous réserve de sa déclaration.
+        foreign_cargo = (population_rights_supported(profile) and details is not None
+                         and details.owner not in (None, view.player))
+        if (action_supported(profile, Action.LOAD_POPULATION) and (owned or foreign_cargo)
+                and not details.mining_capacity and not robotized(details)):
             # Lot C1 (NBL-D108, NBL-D113) : son propre monde ordinaire et humain, hors mine ; une flotte
             # porteuse de bombe ne charge pas de populations ; on décharge seulement ce qu'on transporte.
-            options.extend(OrderChoice(Action.UNLOAD_POPULATION, f.id) for f in own_fleets
-                           if carried_population(f))
+            options.extend(OrderChoice(Action.UNLOAD_POPULATION, f.id, conditional_loading=foreign_cargo)
+                           for f in own_fleets if carried_population(f))
             # On charge seulement s'il reste de la place (VC + CAR × VT − MP − cargaison) et que le monde garde
             # un habitant (NBL-D109). La vue publiée ne porte pas la CAR, connue d'au moins 1 : une flotte
             # qui a des VT peut avoir de la place ; une flotte sans VT n'en a que si VC > MP + cargaison.
             if details.population > 1:
-                options.extend(OrderChoice(Action.LOAD_POPULATION, f.id) for f in own_fleets
+                options.extend(OrderChoice(Action.LOAD_POPULATION, f.id, conditional_loading=foreign_cargo)
+                               for f in own_fleets
                                if (f.vt or f.vc > f.cargo_mp + carried_population(f)) and not carries_bomb(f))
     return tuple(options)
 

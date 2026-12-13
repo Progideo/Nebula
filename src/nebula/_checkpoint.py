@@ -17,6 +17,7 @@ from .coloniser import (
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
+    POPULATION_DECLARATIONS, population_rights_supported, valid_population_grants,
 )
 from .knowledge import (
     BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet, OwnPopulationFleet,
@@ -170,7 +171,8 @@ def _encode_extra(value):
             record.pop("name_binding")
         if cls in (Snapshot, Resolution):
             for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
-                         "bombs", "population_cargo"):
+                         "bombs", "population_cargo", "population_loading_grants",
+                         "population_unloading_grants"):
                 if record[name] is None:
                     record.pop(name)
         return record
@@ -220,7 +222,8 @@ def _decode(expected, value):
                 _require(value["name_binding"] is not None)
         if expected in (Snapshot, Resolution) and type(value) is dict:
             for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
-                         "bombs", "population_cargo"):
+                         "bombs", "population_cargo", "population_loading_grants",
+                         "population_unloading_grants"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
                 else:
@@ -403,6 +406,50 @@ def _valid_report_mp_loads(report, result, local_ids):
     return published == expected
 
 
+def _valid_result_population_rights(initial, orders, result):
+    """Lot C3 (NBL-D120, NBL-D121) : registres « CP : j » et « DP : j » du résultat, et droits exercés.
+
+    Les registres valent ceux de l'ouverture après les déclarations du lot gelé ; chaque chargement du poids 13 et
+    chaque déchargement du poids 5 se font sur un monde de l'auteur ou d'un joueur qui l'a déclaré.
+    """
+    from .declarations import (
+        DeclarationAction, DeclarationBatch, DeclarationOrder, DeclarationState, Permission,
+        resolve_declarations_among_players,
+    )
+
+    names = ("population_loading_grants", "population_unloading_grants")
+    if not population_rights_supported(initial.profile):
+        return all(getattr(result, name) is None and getattr(initial, name) is None for name in names)
+    players = {p.id for p in result.players}
+    if not all(valid_population_grants(result.profile, players, getattr(result, name)) for name in names):
+        return False
+    permissions = (Permission.LOAD_POPULATION, Permission.UNLOAD_POPULATION)
+    prior = DeclarationState(initial.game, initial.turn - 1, frozenset(players), frozenset(
+        (declarant, recipient, permission) for permission, name in zip(permissions, names)
+        for declarant, recipient in getattr(initial, name)))
+    declarations = tuple(DeclarationOrder(o.id, o.player, DeclarationAction(o.action.value), o.target)
+                         for o in orders if o.action in POPULATION_DECLARATIONS)
+    try:
+        state = resolve_declarations_among_players(
+            prior, DeclarationBatch(initial.game, initial.turn, declarations)).state
+    except (InvalidTurn, ValueError):
+        return False
+    if any(tuple(sorted(state.pairs(permission))) != getattr(result, name)
+           for permission, name in zip(permissions, names)):
+        return False
+    frames = {frame.phase: frame for frame in result.phases}
+    for kind, phase, grants in (("dechargement_populations", "5", result.population_unloading_grants),
+                                ("chargement_populations", "13", result.population_loading_grants)):
+        events = [e for e in result.events if e.kind == kind]
+        if events and phase not in frames:
+            return False
+        owners = {w.id: w.owner for w in frames[phase].worlds} if events else {}
+        if any(owners.get(e.target) not in (e.player, *(owner for owner, grantee in grants if grantee == e.player))
+               for e in events):
+            return False
+    return True
+
+
 def _restore_turn(app, plans, record):
     initial, cutoff = record.initial, record.cutoff_observed_at
     number = initial.turn
@@ -515,6 +562,7 @@ def _restore_turn(app, plans, record):
                                    frozenset(result.bombs.fleets) if result.bombs is not None else frozenset())
         except (InvalidTurn, UnsupportedScenario) as exc:
             raise ValueError("point_de_reprise_incoherent") from exc
+    _require(_valid_result_population_rights(initial, batch.engine_batch.orders, result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:
         try:

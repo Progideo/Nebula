@@ -122,7 +122,7 @@ def _preflight(
     orders_route = f'{route.rsplit("/", 1)[0]}/ordres'
     page = render_draft(view, context.profile, draft, None, None, orders_route,
                         deposit_href=deposit_url(route, context), foreign_fleets=published.foreign_fleets,
-                        confirmation=dialog, recipients=published_recipients(view, published.known_names),
+                        confirmation=dialog, recipients=published_recipients(view, published.known_names, context.profile),
                         treasure_report=published if type(published) is PublishedTreasureReport else None,
                         treasure_active=treasure_web_supported(context.profile))
     return "200 OK", page, None

@@ -158,6 +158,8 @@ def following(state, result, revision):
     return replace(state, turn=state.turn + 1, revision=revision, worlds=result.final.worlds,
                    fleets=result.final.fleets, robots=result.robots, bombs=result.bombs,
                    population_cargo=result.population_cargo,
+                   population_loading_grants=result.population_loading_grants,
+                   population_unloading_grants=result.population_unloading_grants,
                    players=tuple(replace(p, score=result.score(p.id).total) for p in result.players))
 
 
@@ -183,7 +185,7 @@ class ProfileTests(unittest.TestCase):
             if profile not in (PROFILE, engine.ROBOTRON_ROBOTS_PROFILE, engine.ROBOTRON_CONSTRUCTION_PROFILE,
                                engine.ROBOTRON_ATTACK_PROFILE, engine.ROBOTRON_EMIGRATION_PROFILE,
                                engine.ROBOTRON_BOMB_PROFILE,
-                               engine.POPULATION_CARGO_PROFILE):
+                               engine.POPULATION_CARGO_PROFILE, engine.POPULATION_RIGHTS_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.robotron_combat_supported(profile))
         # R1 garde sa base : le prédicat de R2 n'y entre pas.
@@ -989,7 +991,9 @@ def chain(state, orders, seed, idle):
             return k, str(error)
         state = replace(state, turn=state.turn + 1, revision=f"v{state.turn + 1}", worlds=result.final.worlds,
                         fleets=result.final.fleets, players=tuple(result.players), robots=result.robots,
-                        bombs=result.bombs, population_cargo=result.population_cargo)
+                        bombs=result.bombs, population_cargo=result.population_cargo,
+                        population_loading_grants=result.population_loading_grants,
+                        population_unloading_grants=result.population_unloading_grants)
     return None
 
 

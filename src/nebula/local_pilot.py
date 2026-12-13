@@ -8,7 +8,7 @@ from typing import Callable, Optional, Union
 from .coloniser import (
     Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, explorer_discovery_supported,
     explorer_meva_mines_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported,
-    BombLedger, population_cargo_supported, robotron_bomb_supported, robotron_robots_supported,
+    BombLedger, population_cargo_supported, population_rights_supported, robotron_bomb_supported, robotron_robots_supported,
     mp_loading_rights_supported,
     plunder_declarations_supported, published_names_supported, terminal_turn_supported,
     treasure_empty_fleet_capture_supported,
@@ -64,6 +64,9 @@ def provision_pilot(
         bombs=BombLedger() if robotron_bomb_supported(profile) else None,
         # Lot C1 : aucune population transportée au départ.
         population_cargo=() if population_cargo_supported(profile) else None,
+        # Lot C3 : aucun chargeur ni déchargeur de populations déclaré au départ (NBL-D120).
+        population_loading_grants=() if population_rights_supported(profile) else None,
+        population_unloading_grants=() if population_rights_supported(profile) else None,
     )
     _check_snapshot(initial)
     reports = start.reports
@@ -119,7 +122,9 @@ def next_snapshot(game: DurableGame, previous: int, revision: str) -> Snapshot:
                    worlds=outcome.final.worlds, fleets=outcome.final.fleets, plunder_grants=outcome.plunder_grants,
                    mp_loading_grants=outcome.mp_loading_grants, treasures=outcome.treasures,
                    exploration=outcome.exploration, converts=outcome.converts, jihad=outcome.jihad,
-                   robots=outcome.robots, bombs=outcome.bombs, population_cargo=outcome.population_cargo)
+                   robots=outcome.robots, bombs=outcome.bombs, population_cargo=outcome.population_cargo,
+                   population_loading_grants=outcome.population_loading_grants,
+                   population_unloading_grants=outcome.population_unloading_grants)
 
 
 def open_next(game: DurableGame, previous: int, deadline: datetime, revision: str) -> Snapshot:

@@ -119,6 +119,23 @@ def _check_state(state):
 def resolve_declarations_v1(state: DeclarationState, batch: DeclarationBatch,
                              prior_names: tuple[PublishedNames, ...]) -> DeclarationResult:
     """Applique chaque changement admissible au poids 1, sans ordre de priorité."""
+    _check_batch(state, batch)
+    names = bind_published_names(prior_names, state.players, game=state.game, turn=batch.turn)
+    return _apply(state, batch, lambda order: names[order.player].permits_reference(
+        order.target, game=state.game, turn=batch.turn, player=order.player))
+
+
+def resolve_declarations_among_players(state: DeclarationState, batch: DeclarationBatch) -> DeclarationResult:
+    """Même résolution, pour un profil sans rubrique des noms officiels (lot C3, NBL-D120).
+
+    La cible doit être un autre participant ; le dépôt a déjà exigé qu'elle figure parmi les rencontres
+    publiées de l'auteur (comme « J:j », NBL-D62). Un pseudonyme inconnu ou le sien reçoivent le même refus.
+    """
+    _check_batch(state, batch)
+    return _apply(state, batch, lambda order: order.target in state.players and order.target != order.player)
+
+
+def _check_batch(state, batch):
     _check_state(state)
     if (type(batch) is not DeclarationBatch or batch.game != state.game
             or type(batch.turn) is not int or batch.turn != state.turn + 1):
@@ -129,13 +146,13 @@ def resolve_declarations_v1(state: DeclarationState, batch: DeclarationBatch,
         for o in batch.orders
     ) or len({o.id for o in batch.orders}) != len(batch.orders)):
         raise InvalidTurn("ordre_declaration_invalide")
-    names = bind_published_names(prior_names, state.players, game=state.game, turn=batch.turn)
 
+
+def _apply(state, batch, permits) -> DeclarationResult:
     outcomes = []
     requests = defaultdict(lambda: defaultdict(list))
     for order in sorted(batch.orders, key=lambda o: o.id):
-        permitted = names[order.player].permits_reference(order.target, game=state.game, turn=batch.turn,
-                                                         player=order.player)
+        permitted = permits(order)
         outcomes.append(Outcome(order.id, order.player, "1", permitted,
                                 None if permitted else "destinataire_non_autorise"))
         if permitted:

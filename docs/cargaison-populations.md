@@ -1,8 +1,9 @@
-# Cargaison de populations — plan, lots C1 et C2
+# Cargaison de populations — plan, lots C1, C2 et C3
 
 Mécanique commune à toutes les classes : une flotte transporte des populations (non-convertis N, convertis C et
 P, robots R) en plus des MP. Préalable du chargement de robots (R8) et du transport de convertis du
-Missionnaire. Décisions [NBL-D108 à NBL-D113](decisions.md) (C1) et [NBL-D114 à NBL-D118](decisions.md) (C2).
+Missionnaire. Décisions [NBL-D108 à NBL-D113](decisions.md) (C1), [NBL-D114 à NBL-D118](decisions.md) (C2) et
+[NBL-D119 à NBL-D124](decisions.md) (C3).
 
 ## Sources
 
@@ -36,13 +37,14 @@ Le combat (`duel.NavalForce`) connaît une cargaison homogène, les MP.
 | --- | --- | --- | --- |
 | **C1** (ce lot) | Profil `cargaison-populations/1` (base R7) ; « F_f C (x) N » au poids 13 après les MP et « F_f D (x) N » au poids 5 sur son propre monde, place et limite d’arrivée ; cargaison dans l’instantané, le résultat, le point de reprise, le rapport (propriétaire seul) et le brouillon ; le reste hors tranche, refusé au dépôt quand prévisible | § V.3 ; § IV.3.5 ; § IV.6 ; § VIII.1 | NBL-D108 à NBL-D113 |
 | **C2** (fait) | Combat et pertes d’une flotte chargée : cargaison totale (MP + populations) dans la défense, partage de la perte, flotte détruite ou capturée ; sondage et cession de vaisseaux d’une flotte chargée | § VII.1.2 p. 37 ; § VII.4 ; § VI.1, VI.3, VI.5 | NBL-D114 à NBL-D118 ; les deux levées retirées ; MP perdues d’abord |
-| C3 | Déclarations « CP:j », « DP:j », « NCP », « NDP » ; chargement et déchargement sur le monde d’autrui ; chargements concurrents (plusieurs flottes, plusieurs joueurs) | § V.3 ; § VII.3.3 ; § VIII.1 p. 47 | Partage du stock de population, comme celui des MP (lot des chargements concurrents) |
+| **C3** (fait) | Déclarations « CP:j », « DP:j », « NCP », « NDP » ; chargement et déchargement sur le monde d’autrui ; chargements concurrents (plusieurs flottes, plusieurs joueurs) | § V.3 ; § VII.3.3 ; § VIII.1 p. 47 | NBL-D119 à NBL-D124 ; profil `cargaison-populations/2` ; partage au prorata comme les MP (NBL-D29) |
 | C4 | Déchargement sur un monde sans population : prise du monde | § V.3 p. 24 | Capture par déchargement, articulée avec l’émigration (NBL-D13) |
 | C5 | Convertis : « C x C », « D x C », « C x P », « D x P » (prorata NBL-D53), sur la chaîne du Missionnaire (maillon reprenant `population_cargo_supported`) | § V.3 ; § VI.3 | Convertis transportés, Foi à l’arrivée |
 | R8 | Robots : « C x R », « D x R » ; conflit robots–humains au déchargement | § V.3 ; § VI.5.1 ; § VIII.1 | Reprend C1 (et C2 si possible) dans la chaîne du Robotron |
 
 Chaque lot reprend le précédent dans un nouveau profil (C2 complète `cargaison-populations/1` sur place, jamais
-ouvert en partie réelle, NBL-D114) ; la matrice des `*_supported` et d’`action_supported`
+ouvert en partie réelle, NBL-D114 ; C3 ajoute `cargaison-populations/2`, son format changeant, NBL-D119 ; C4 et R8
+partiront de `/2`) ; la matrice des `*_supported` et d’`action_supported`
 des profils existants reste identique. Restent hors du plan : trous noirs et cargaison (traversée refusée dans la
 chaîne), piratage et cadeaux d’une flotte chargée (classes absentes de la chaîne).
 
@@ -210,3 +212,77 @@ calcul inchangé).
 - Restent C3 (monde d’autrui, déclarations, chargements concurrents), C4 (monde vide), C5 (convertis : partage des
   pertes entre N et C, martyrs du Missionnaire), R8 (robots : partage des pertes à trancher) ; piratage et cadeaux
   d’une flotte chargée (NBL-D19 pour les MP) avec les classes qui les portent.
+
+## Lot C3
+
+Déclarations de chargeur et de déchargeur de populations, monde d’autrui, chargements concurrents. Décisions
+NBL-D119 à NBL-D124.
+
+- **Profil** (NBL-D119) : `cargaison-populations/2`, sur `cargaison-populations/1` (C1 et C2), prédicats
+  `robotron_population_rights_supported` et `population_rights_supported` ; nouveau profil car le format change.
+  Actions du poids 1 `declarer_chargeur_population` (« CP : j »), `retirer_chargeur_population` (« NCP : j »),
+  `declarer_dechargeur_population` (« DP : j »), `retirer_dechargeur_population` (« NDP : j »).
+- **État** : `Snapshot` et `Resolution` portent `population_loading_grants` et `population_unloading_grants`
+  (paires (déclarant, bénéficiaire) triées) ; `None` ailleurs, champs omis de l’empreinte du lot gelé et du point
+  de reprise ; `local_pilot` les amorce vides et les reporte d’un tour à l’autre ; l’ouverture du tour suivant les
+  exige égaux au résultat.
+- **Déclarations** (NBL-D120) : primitive `declarations-r02/1` sans rubrique des noms
+  (`resolve_declarations_among_players`) ; droit directionnel, sur tous les mondes du déclarant, actif dès le
+  poids 1, persistant jusqu’au retrait ; cible parmi les rencontres publiées au dépôt ; contradictions refusées.
+- **Monde d’autrui** (NBL-D121) : chargement au poids 13 avec « CP », déchargement au poids 5 avec « DP »,
+  compté comme une émigration de l’auteur vers ce monde (limite plafond + 10, le monde garde son propriétaire) ;
+  un habitant reste ; sans droit, refus motivé (`autorisation_chargement_populations_requise`,
+  `autorisation_dechargement_populations_requise`) ; monde neutre : lot C4.
+- **Concurrence** (NBL-D122) : population chargeable (population − 1) partagée au prorata des demandes
+  (min(x, place après les MP)), par joueur puis par flotte, aux plus forts restes, tirage pour un reste à égalité
+  seulement. Exemple : E0 à 10 habitants, FE (E, place 5) et FJ (J, place 8) → 3 et 6.
+- **Visibilité** (NBL-D123) : registres privés ; ni déclaration ni droit dans un rapport ; aperçu et brouillon :
+  condition `autorisation_…_a_verifier` sur le monde d’autrui vu au tour ; destinataires = rencontres publiées.
+- **Dépôt** (NBL-D124) : monde neutre, mine, monde robotisé et monde non vu refusés ; la garde compte le
+  déchargement chez autrui dans les arrivées au pire cas ; plusieurs flottes d’un joueur sur un monde admises.
+- **Reprise** : `_valid_result_population_rights` recalcule les registres (ouverture + déclarations du lot gelé)
+  et vérifie que chaque chargement (poids 13) et déchargement (poids 5) se fait chez soi ou chez un déclarant.
+
+### Mesures du lot C3
+
+Invariant de NBL-D70 sur les vrais rapports publiés (lot accepté, résolu seul puis trois tours sans ordre). Le
+générateur `rights_state` part de `cargo_state` (C1) avec des droits tirés (un sens sur quatre pour chaque
+registre) ; `rights_orders` ajoute au lot de `combat_orders` (C2) des chargements et déchargements de ses flottes
+sur les mondes d’autrui et des déclarations vers d’autres joueurs, rencontrés ou non, parfois contradictoires.
+
+| Générateur | Tirage | Lots acceptés | Cas C3 résolus | Levées d’un lot seul |
+| --- | --- | --- | --- | --- |
+| Recette (`r2.run_fuzz` avec `rights_state`, `rights_orders`, `check_turn` de C3 et `foreign_fire`, trois tours sans ordre) | graines 1 à 12, 800 parties chacune | 49 302 (139 104 ordres) | 9 881 chargements dont 3 250 chez autrui, 4 504 déchargements dont 1 306 chez autrui, 1 221 mondes chargés par plusieurs flottes dont 497 par plusieurs joueurs, 24 533 changements de droit ; C2 : 3 599 tirs sur une flotte chargée, 7 238 non-convertis perdus | 0 ; 169 par un monde non observé (153 `emigration_vers_monde_robotise_hors_tranche`, 7 `surpopulation_et_mine_hors_tranche`, 6 `interaction_en_trajet_hors_tranche`, 3 `surpopulation_a_l_arrivee`) ; aucune par information cachée |
+| Mi-partie (`tests/robotron_mi_partie.py <graine × 1000> 150 7 4 cargaison-c3`) | graines 11 000 à 14 149, 600 parties | 7 293 (56 147 ordres ; 4 812 chargements, 2 451 déchargements et 870 déclarations acceptés) | 13 604 chargements, 9 043 déchargements, 3 425 mondes chargés par plusieurs flottes ; 337 changements de droit | 0 ; 73 par un monde non observé ou un trou noir (37 `interaction_en_trajet_hors_tranche`, 36 `traversee_trou_noir_hors_tranche`) |
+
+Partout : registres et droits exercés cohérents (`registre_incoherent_c3` à 0), partage conforme (chaque flotte
+reçoit sa demande sauf si le monde tombe à un habitant, `partage_incoherent_c3` à 0), aucun monde vidé, cargaison
+cohérente et dans la place, contrôles de C1, C2 et R3 à R7 à 0, aucune fuite de déclaration, de registre ou de
+cargaison dans un rapport, rejeu identique, aucune partie arrêtée, aucun tour sans ordre levé après des lots.
+Lots combinés : seules des levées d’information cachée entre joueurs, de la base (dont 18
+`surpopulation_a_l_arrivee` : arrivées de plusieurs joueurs sur un même monde, NBL-D124).
+
+Échantillon de la suite (`tests/test_cargaison_declarations.py`, `FuzzTests`) : recette, graine 1, 40 parties ;
+mi-partie, graine 17, 2 parties.
+
+**Matrice** : `*_supported` et `action_supported` des 96 profils existants (95 nommés et le profil par défaut),
+`cargaison-populations/1` compris, identiques à `main` (808f311) ; seul `cargaison-populations/2` s’ajoute, avec
+les deux prédicats et les quatre actions nouveaux.
+
+**Fuzz différentiel** contre `main` (808f311), `tests/parite_fuzz.py 300 --traces` : profils par défaut (dont
+`rapport-chargements-mp/1`), Pirates, chaîne du Robotron (`robotron-destructions/1` à `robotron-bombe/1`) et
+profils des droits de MP et des déclarations (`droits-chargement-mp/1`, `chargements-mp-concurrents/1`,
+`rapport-chargements-mp/1`, `declarations-pilleurs/1`, qui passent par le cœur refactoré de
+`declarations-r02/1`) : 8 100 galaxies, 23 450 tours résolus, toutes identiques. Comme en C1, la trace du candidat
+retire de `repr(Resolution)` le seul texte des deux champs nouveaux (`None`). `cargaison-populations/1`, que
+`parite_fuzz` ne tire pas, est comparé par la recette de C2 (`cargo_state`, `combat_orders`, graines 1 et 2,
+200 parties chacune) : 13 999 résolutions (lot seul, tours sans ordre et tours publiés) d’empreinte identique.
+
+### Limites du lot C3
+
+- Le générateur de mi-partie ne déclare que vers les rencontres publiées et trouve rarement une flotte en orbite
+  d’un déclarant (1 chargement et 1 déchargement chez autrui sur 600 parties) : la recette couvre ces cas.
+- Le registre n’est publié à personne (NBL-D123) : le bénéficiaire découvre son droit par l’issue de ses ordres.
+- Droit de MP « C : j », pillage, cadeaux et alliances restent hors de la chaîne du Robotron ; charger des MP chez
+  autrui y reste un refus motivé.
+- Restent C4 (monde sans population), C5 (convertis), R8 (robots).

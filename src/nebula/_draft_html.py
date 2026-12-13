@@ -39,6 +39,11 @@ _ACTIONS = {
     Action.PLUNDER_WORLD: "Piller le monde",
     Action.GRANT_LOAD_MP: "Autoriser le chargement de matières premières",
     Action.REVOKE_LOAD_MP: "Retirer l’autorisation de charger des matières premières",
+    # Lot C3 : R02 § VII.3.3 p. 42 (NBL-D120).
+    Action.GRANT_LOAD_POPULATION: "Autoriser le chargement de populations",
+    Action.REVOKE_LOAD_POPULATION: "Retirer l’autorisation de charger des populations",
+    Action.GRANT_UNLOAD_POPULATION: "Autoriser le déchargement de populations",
+    Action.REVOKE_UNLOAD_POPULATION: "Retirer l’autorisation de décharger des populations",
     Action.DECLARE_PLUNDERER: "Déclarer un pilleur",
     Action.REVOKE_PLUNDERER: "Retirer un pilleur",
     Action.GIFT_WORLD: "Offrir le monde",
@@ -660,16 +665,27 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             if choice.conditional_loading:
                 fields.append("<small>Phase 13 · Le chargement dépend de l’autorisation du propriétaire "
                               "du monde à cette phase.</small>")
+        foreign = choice.action in POPULATION_CARGO_ACTIONS and choice.conditional_loading
         if choice.action is Action.UNLOAD_POPULATION:
-            # Lot C1 (NBL-D110) : R02 § V.3 p. 24, § IV.6 p. 21 et § VIII.1 p. 46.
-            fields.append("<small>Phase 5 · Sur votre propre monde, avant tout déplacement. Les populations "
+            # Lot C1 (NBL-D110) : R02 § V.3 p. 24, § IV.6 p. 21 et § VIII.1 p. 46 ; lot C3 (NBL-D121).
+            where = "Sur le monde d’un autre joueur" if foreign else "Sur votre propre monde"
+            fields.append(f"<small>Phase 5 · {where}, avant tout déplacement. Les populations "
                           "déchargées comptent comme des émigrés : au plus 10 au-delà de la limite. Laissez vide "
                           "pour tout décharger.</small>")
-        if choice.action is Action.LOAD_POPULATION:
-            # Lot C1 (NBL-D109) : R02 § V.3 pp. 23–24 et § VIII.1 p. 47.
-            fields.append("<small>Phase 13 · Depuis votre propre monde, après les matières premières : chaque VC "
+            if foreign:
+                # Lot C3 (NBL-D121 à NBL-D123) : le registre des droits n'est pas publié.
+                fields.append("<small>L’ordre dépend de la déclaration de déchargeur de populations du "
+                              "propriétaire, en vigueur à cette phase.</small>")
+        elif choice.action is Action.LOAD_POPULATION:
+            # Lot C1 (NBL-D109) : R02 § V.3 pp. 23–24 et § VIII.1 p. 47 ; lot C3 (NBL-D121, NBL-D122).
+            where = "Depuis le monde d’un autre joueur" if foreign else "Depuis votre propre monde"
+            fields.append(f"<small>Phase 13 · {where}, après les matières premières : chaque VC "
                           "porte 1, chaque VT autant que votre niveau CAR. Le monde garde au moins un habitant. "
                           "Laissez vide pour charger le plus possible.</small>")
+            if foreign:
+                fields.append("<small>L’ordre dépend de la déclaration de chargeur de populations du "
+                              "propriétaire, en vigueur à cette phase. Les demandes de plusieurs flottes se "
+                              "partagent la population chargeable au prorata.</small>")
         if choice.action is Action.VP_TO_VI:
             fields.append('<small>La possession et les protections doivent être vérifiées.</small>')
         if form_detail is not None:
