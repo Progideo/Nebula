@@ -3102,7 +3102,8 @@ def _resolve_directional_declarations(state, batch, orders, players, events, out
     prior = DeclarationState(state.game, state.turn - 1, frozenset(players), prior_grants)
     declarations = tuple(
         DeclarationOrder(order.id, order.player, DeclarationAction(order.action.value), order.target)
-        for order in orders if order.action in DIRECTIONAL_DECLARATIONS
+        # Les déclarations de populations (lot C3) ont leur propre résolution (NBL-D120).
+        for order in orders if order.action in PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS
     )
     result = resolve_declarations_v1(prior, DeclarationBatch(state.game, state.turn, declarations),
                                      batch.name_binding.reports)
