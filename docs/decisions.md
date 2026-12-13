@@ -1075,7 +1075,8 @@ tout son budget. Cette limite vaut désormais pour `pilote-ordinaire/6` (v6),
 `pilote-ordinaire/7` (v7), `rapport-chargements-mp/1` et tous les profils du
 blocage dotés de D13, et non plus pour le seul `missionnaire-conversion/1`.
 
-Politique de version, en attente de confirmation du propriétaire du projet.
+Politique de version, confirmée par le propriétaire du projet le 13 décembre 2026
+(correction sur place des refus du moteur).
 Le projet crée en principe une nouvelle version de profil pour toute
 évolution de règle, afin qu’une partie garde les règles de son ouverture.
 NBL-D55 modifie les profils sur place, sans nouvelle version : aucun tour

@@ -213,7 +213,7 @@ Changements du moteur (`src/nebula/coloniser.py`, `src/nebula/_blockade_turn.py`
   industriel. `missionnaire-conversion/1`, qui avait déjà ces deux règles, ne
   change pas. Aucun profil n’est créé ni renommé (voir la politique de version
   de [NBL-D55](decisions.md#nbl-d55--blocage-dune-mine-et-relevé-repris-à-la-capture-dans-les-profils-ordinaires-acceptée-le-13-décembre-2026),
-  en attente de confirmation du propriétaire du projet).
+  confirmée par le propriétaire du projet le 13 décembre 2026).
 - `BlockadeWindow` relève toujours les mines ; le paramètre `mines`, la branche
   `_unsurveyed` et le refus `blocage_industriel_minier_hors_tranche` du
   relevé, devenus inatteignables, sont retirés. Sans D13, l’activité d’une
