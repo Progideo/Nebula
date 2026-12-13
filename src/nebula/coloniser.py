@@ -592,6 +592,20 @@ def blockade_retake_supported(profile: Profile) -> bool:
     return blockade_supported(profile)
 
 
+def blockade_follow_supported(profile: Profile) -> bool:
+    """NBL-D103 : relevé du blocage repris après chaque phase du tour (lot P2).
+
+    Le budget des UP reste engagé au poids 1 ; le relevé est repris, pour la
+    seule activité de la mise au point, chaque fois que l'orbite, le
+    propriétaire, la défense ou la population d'un site change (arrivée,
+    départ, tir, construction, sondage, transfert, émigration…), au lieu des
+    refus `blocage_industriel_variable_hors_tranche` et
+    `emigration_et_blocage_hors_tranche`. Mêmes profils que le blocage. Un tour
+    déjà résolu donne le même résultat.
+    """
+    return blockade_supported(profile)
+
+
 def mine_workforce_settlement_supported(profile: Profile) -> bool:
     """NBL-D13 et NBL-D89 : industries actives d'une mine selon sa main-d'œuvre, à la mise au point.
 
@@ -1918,7 +1932,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             target = worlds[o.target]
             if target.kind == "trou_noir":
                 raise UnsupportedScenario("emigration_trou_noir_hors_tranche")
-            if blockades is not None and (o.subject in blockades.budgets or o.target in blockades.budgets):
+            if (blockades is not None and not blockade_follow_supported(state.profile)
+                    and (o.subject in blockades.budgets or o.target in blockades.budgets)):
+                # Avant NBL-D103 seulement : le relevé suit désormais la population émigrée.
                 raise UnsupportedScenario("emigration_et_blocage_hors_tranche")
             if (source.mining_capacity or isinstance(source, MiningWorld)
                     or target.mining_capacity or isinstance(target, MiningWorld)):
@@ -1941,7 +1957,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                 human_senders[o.target].add(o.player)
             if worlds[o.target].kind == "trou_noir" and not black_hole_emigration_supported(state.profile):
                 raise UnsupportedScenario("emigration_trou_noir_hors_tranche")
-            if blockades is not None and (o.subject in blockades.budgets or o.target in blockades.budgets):
+            if (blockades is not None and not blockade_follow_supported(state.profile)
+                    and (o.subject in blockades.budgets or o.target in blockades.budgets)):
+                # Avant NBL-D103 seulement : le relevé suit désormais la population émigrée.
                 raise UnsupportedScenario("emigration_et_blocage_hors_tranche")
             production[o.subject] += o.amount
             emigration[o.subject] += o.amount
@@ -3191,7 +3209,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             raise UnsupportedScenario("contenant_de_tresor_non_statique")
         if blockades is not None and label != "mise_au_point":
             try:
-                blockades.require_stable(worlds, fleets)
+                if blockade_follow_supported(state.profile):
+                    # NBL-D103 : le relevé suit chaque phase ; le budget du poids 1 reste engagé.
+                    blockades.follow(worlds, fleets)
+                else:
+                    blockades.require_stable(worlds, fleets)
             except BlockadeOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
         phases.append(PhaseFrame(label, tuple(worlds.values()), tuple(fleets.values())))
@@ -3958,6 +3980,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         outcomes.extend(gifts.outcomes)
         frame("17")
 
+    if blockades is not None and blockade_follow_supported(state.profile):
+        try:
+            blockades.check()  # NBL-D103 : relevé de fin de tour, lu par l'activité ci-dessous.
+        except BlockadeOutsideSlice as error:
+            raise UnsupportedScenario(str(error)) from error
     # R02 III.1.5–6 et VIII.1 : compteurs, croissance, extraction, activité.
     growth_bonus = dict(exploration.growth) if meva_points is not None else {}
     meva_mines = explorer_meva_mines_supported(state.profile)

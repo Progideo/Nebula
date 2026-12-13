@@ -393,16 +393,20 @@ class RulesTests(unittest.TestCase):
 
 class GuardTests(unittest.TestCase):
     def test_blockade(self):
-        # NBL-D102 : un monde industriel exposé au blocage IV.7 changerait de relevé au poids 14.
+        # NBL-D102 : un monde industriel exposé au blocage IV.7 changerait de relevé au poids 14 ; la base
+        # levait. Depuis NBL-D103 (lot P2), elle reprend le relevé ; la garde ne refuse plus.
+        import parite_fuzz
         exposed = setup(war("FM", "M", "E0", 1, peaceful=True), war("FK", "K", "E0", 2), bombs=("FM",),
                         E0={"industries": 3})
         o = drop("d", "M", "FM")
-        self.assertEqual(refusal(exposed, o), "blocage_industriel_variable_hors_tranche")
-        self.assertIn("blocage_industriel_variable_hors_tranche", deposit(exposed, "M", o))
         # La construction change les VC d'une flotte en guerre sur un monde industriel d'autrui, protégé.
         war_fleet = setup(war("FM", "M", "E0", 30, 1), E0={"industries": 3, "vi": 2})
-        self.assertEqual(refusal(war_fleet, build("b", "M", "FM")), "blocage_industriel_variable_hors_tranche")
-        self.assertIn("blocage_industriel_variable_hors_tranche", deposit(war_fleet, "M", build("b", "M", "FM")))
+        for state, order in ((exposed, o), (war_fleet, build("b", "M", "FM"))):
+            with self.subTest(order=order.action):
+                with parite_fuzz.before_p2(PROFILE):
+                    self.assertEqual(refusal(state, order), "blocage_industriel_variable_hors_tranche")
+                self.assertIsNone(refusal(state, order))
+                self.assertEqual(deposit(state, "M", order), set())
 
     def test_envelope_on_the_razed_world(self):
         # Une enveloppe vide et une flotte armée sur le monde vidé : la capture de la base lève, ce tour

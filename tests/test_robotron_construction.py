@@ -336,12 +336,16 @@ class RulesTests(unittest.TestCase):
 class GuardTests(unittest.TestCase):
     def test_blockade(self):
         # NBL-D70 : construire ou transformer des robots change la population d'un monde industriel sous la
-        # menace d'une flotte étrangère ; la base lève (relevé IV.7 variable), la garde refuse au dépôt.
+        # menace d'une flotte étrangère ; la base levait (relevé IV.7 variable). Depuis NBL-D103 (lot P2),
+        # elle reprend le relevé ; la garde ne refuse plus.
+        import parite_fuzz
         state = setup(war("FE", "E", "M0", 3), war("FM", "M", "M0", 1), M0={"industries": 5, "vi": 0})
         for o in (m("a", C, 1), m("b", VI, 2), m("c", VC, 2, "FM")):
             with self.subTest(order=o.action):
-                self.assertEqual(refusal(state, o), "blocage_industriel_variable_hors_tranche")
-                self.assertIn("blocage_industriel_variable_hors_tranche", deposit(state, "M", o))
+                with parite_fuzz.before_p2(PROFILE):
+                    self.assertEqual(refusal(state, o), "blocage_industriel_variable_hors_tranche")
+                self.assertIsNone(refusal(state, o))
+                self.assertEqual(deposit(state, "M", o), set())
         self.assertIsNone(refusal(state))
 
     def test_transformed_vc_count_for_the_fire(self):

@@ -915,7 +915,7 @@ def validate(
                                                   (o.id,)))
         elif o.action is Action.ROBOT_ATTACK:
             # Lot R5 (R02 § VI.5.1 pp. 31–32) : « F_f T x R » sur le monde d'orbite de la flotte (NBL-D83,
-            # NBL-D85). Classe, VC du poids 14, cargaison et blocage : garde du dépôt (NBL-D88).
+            # NBL-D85). Classe, VC du poids 14, cargaison et enveloppes : garde du dépôt (NBL-D88, NBL-D103).
             fleet = fleets.get(o.subject)
             details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
             if o.target is not None or type(o.amount) is not int or o.amount <= 0:
@@ -928,7 +928,7 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "attaque_robots_mine_hors_tranche", (o.id,)))
         elif o.action in (Action.DROP_BOMB, Action.BUILD_BOMB):
             # Lot R7 (R02 § VII.1.4 p. 39) : bombe portée par la flotte publiée (`F#`), monde d'orbite vu au tour
-            # (NBL-D96, NBL-D97, NBL-D101). VC du poids 15, blocage et enveloppes : garde du dépôt (NBL-D102).
+            # (NBL-D96, NBL-D97, NBL-D101). VC du poids 15 et enveloppes : garde du dépôt (NBL-D102, NBL-D103).
             fleet = fleets.get(o.subject)
             details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
             dropping = {d.subject for d in orders if d.action is Action.DROP_BOMB}

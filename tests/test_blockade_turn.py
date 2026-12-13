@@ -127,27 +127,31 @@ class BlockadeTurnTests(unittest.TestCase):
         with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
             run(replace(RESEARCH, amount=10), state=populous)
 
-    def test_local_preproduction_and_delayed_forces_are_outside_scope(self):
-        for action in (
-            Order("construction-vc", "A", Action.BUILD_VC, "A0", "FA", 1),
-            Order("construction-vi", "A", Action.BUILD_VI, "A0", amount=1),
-            Order("sonde", "A", Action.PROBE_VC, "FA", "N"),
-            Order("protection", "A", Action.VP_TO_VI, "A0", amount=1),
-            Order("depart", "B", Action.MOVE, "FB", "N"),
-            Order("tir", "B", Action.FIRE, "FB", "FA"),
+    def test_local_preproduction_and_delayed_forces_follow_the_survey(self):
+        # NBL-D103 (lot P2) : le budget reste celui du poids 1 (24 UP) ; le relevé est repris après
+        # chaque phase pour les industries actives de la mise au point, au lieu du refus
+        # `blocage_industriel_variable_hors_tranche` (ou `emigration_et_blocage_hors_tranche`).
+        for action, active in (
+            (Order("construction-vc", "A", Action.BUILD_VC, "A0", "FA", 1), 24),  # défense 10, 24 MP.
+            (Order("construction-vi", "A", Action.BUILD_VI, "A0", amount=1), 24),  # défense 11, 24 MP.
+            (Order("sonde", "A", Action.PROBE_VC, "FA", "N"), 23),  # défense 8 : 2 UP bloquées.
+            (Order("protection", "A", Action.VP_TO_VI, "A0", amount=1), 25),  # 4 VI : défense 10.
+            (Order("depart", "B", Action.MOVE, "FB", "N"), 25),  # plus de siège.
+            (Order("départ-pop", "A", Action.EMIGRATE, "A0", "N", amount=1), 23),  # 24 MP, 1 bloquée.
         ):
             with self.subTest(action=action):
-                # Les tirs qui détruisent déjà toute la cible restent refusés par leur garde historique.
-                state = set_fleet(STATE, "FA", vc=9) if action.action is Action.FIRE else STATE
-                with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_variable_hors_tranche"):
-                    run(action, state=state)
+                self.assertEqual(a0(run(action)).active, active)
+        # Les tirs qui détruisent déjà toute la cible restent refusés par leur garde historique.
+        fired = run(Order("tir", "B", Action.FIRE, "FB", "FA"), state=set_fleet(STATE, "FA", vc=9))
+        self.assertEqual((record(fired.final.fleets, "FA").vc, a0(fired).active), (4, 25))
         arriving = set_fleet(STATE, "FB", world="N")
         late = Order("arrivee", "B", Action.MOVE, "FB", "A0")
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_variable_hors_tranche"):
-            run(late, state=arriving)
-        leave = Order("départ-pop", "A", Action.EMIGRATE, "A0", "N", amount=1)
-        with self.assertRaisesRegex(UnsupportedScenario, "emigration_et_blocage_hors_tranche"):
-            run(leave)
+        # Sans siège au poids 1, A engage ses 25 UP ; l'arrivée bloque 1 industrie à la mise au point.
+        self.assertEqual(a0(run(late, state=arriving)).active, 24)
+        self.assertEqual(a0(run(late, replace(RESEARCH, amount=25), state=arriving)).active, 0)
+        # Le départ ne rend pas le budget engagé au poids 1.
+        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
+            run(Order("depart", "B", Action.MOVE, "FB", "N"), replace(RESEARCH, amount=25))
         mine = MiningWorld(**{**asdict(record(STATE.worlds, "A0")), "mining_capacity": 1}, possession_turns=1)
         mined = replace(STATE, worlds=tuple(mine if w.id == mine.id else w for w in STATE.worlds))
         # NBL-D55 : la mine est relevée comme un monde ordinaire (oracle dans test_parite_depot_resolution).

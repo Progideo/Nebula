@@ -158,10 +158,11 @@ class TreasureBlackHoleTurn(TestCase):
         hostile = replace(STATE, fleets=(replace(SONDE, peaceful=False), record(STATE.fleets, "FB")))
         plan = draws("N", 0, ())
         taken = []
-        # NBL-D55 relève la mine de sortie : l'arrivée en guerre change le relevé.
-        with self.assertRaisesRegex(UnsupportedScenario, "^blocage_industriel_variable_hors_tranche$"):
-            run(hostile, JUMP, plan=plan, observed=taken)
+        # NBL-D55 relève la mine de sortie : l'arrivée en guerre change le relevé, que NBL-D103
+        # reprend. Le tour se résout avec un seul tirage par clé.
+        seized = run(hostile, JUMP, plan=plan, observed=taken)
         self.assertEqual(taken, [(key, limit) for key, (limit, _) in plan.items()])
+        self.assertEqual(record(seized.final.worlds, "N").owner, "A")
 
     def test_reprise_et_rejeu_dune_enveloppe_videe_puis_capturee_par_b(self):
         now = H - TICK

@@ -56,14 +56,41 @@ class BlockadeWindow:
 
     def __init__(self, worlds, fleets):
         self._sites = _sites(worlds, fleets)
+        self._checked = set(self._sites.values())  # Sites dont l'orbite a passé `industry_blockade`.
         self.budgets = {
             ident: industry_blockade(s.owner, s.industries, s.population, worlds[ident].mp, s.vi, s.vp, s.orbit)
             for ident, s in self._sites.items()
         }
 
     def require_stable(self, worlds, fleets):
+        """Comportement antérieur à NBL-D103 : tout changement du relevé fait refuser le tour."""
         if self._sites != _sites(worlds, fleets):
             raise BlockadeOutsideSlice("blocage_industriel_variable_hors_tranche")
+
+    def follow(self, worlds, fleets):
+        """NBL-D103 : relevé repris à la fin de chaque phase, pour la seule activité de la mise au point.
+
+        Généralise la reprise de NBL-D50 et NBL-D55 : un site dont l'orbite, le
+        propriétaire, la défense, les industries ou la population ont changé
+        depuis le dernier relevé est relevé de nouveau face à l'état de cette
+        phase ; un site qui n'est plus exposé est retiré, un monde qui le
+        devient est ajouté. Le budget des UP (`budgets`), engagé au poids 1, ne
+        change pas. Quand rien ne change, le relevé reste identique : un tour
+        que `require_stable` laissait passer donne le même résultat.
+        """
+        self._sites = _sites(worlds, fleets)
+
+    def check(self):
+        """NBL-D103 : contrôle du relevé de fin de tour, avant la mise au point.
+
+        Même contrôle d'orbite qu'au poids 1 (`industry_blockade`) pour chaque site
+        repris depuis : une orbite hors tranche (flotte neutre armée ou en paix)
+        lève `BlockadeOutsideSlice` au lieu de faire échouer le calcul de l'activité.
+        Les relevés intermédiaires ne servent à rien d'autre et ne sont pas contrôlés.
+        """
+        for site in self._sites.values():
+            if site not in self._checked:
+                _restricted(site, 0)
 
     def retake(self, worlds, fleets, changed):
         """NBL-D50 et NBL-D55 : relevé repris pour les mondes `changed`.
@@ -71,7 +98,9 @@ class BlockadeWindow:
         Appelé aux étapes de capture et de piratage. La production du tour a
         déjà été engagée sous le blocage du poids 1 ; la mise au point calcule
         l'activité face au propriétaire et à l'orbite de cette étape. Une mine
-        est reprise de même (NBL-D51).
+        est reprise de même (NBL-D51). Depuis NBL-D103, `follow` reprend aussi
+        le relevé à la fin de chaque phase : le résultat est le même avec ou sans
+        cet appel.
         """
         by_world = _orbits(fleets)
         for ident in changed:

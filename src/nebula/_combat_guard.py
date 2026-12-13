@@ -40,10 +40,14 @@ attaqué, pour toute population du monde au poids 14. Depuis R6, elle couvre
 l'émigration de robots de `robotron-emigration/1` (NBL-D95) : dépense du budget et
 des MP, population changée au départ et au renfort (blocage, capture), et, vers
 un monde neutre, aucune flotte étrangère publiée ni enveloppe propre en orbite. Depuis R7,
-elle couvre la bombe de `robotron-bombe/1` (NBL-D102) : largage sur un monde industriel exposé
-(blocage IV.7) ou sur un monde où une enveloppe vide et une flotte armée resteraient (capture d'un
-monde sans population) ; construction au poids 15 avec moins de 25 VC connus, flotte vidée,
-cargaison, ou VC changés sur un monde exposé.
+elle couvre la bombe de `robotron-bombe/1` (NBL-D102) : largage sur un monde où une enveloppe
+vide et une flotte armée resteraient (capture d'un monde sans population) ; construction au
+poids 15 avec moins de 25 VC connus, flotte vidée ou cargaison.
+
+Depuis le lot P2 de la parité (NBL-D103), la base reprend le relevé du blocage IV.7 après chaque
+phase : la garde ne refuse plus les ordres qui changent le relevé d'un monde exposé (arrivée,
+départ, tir, construction, sondage, transfert, émigration, mise en guerre, attaque de robots, bombe).
+Elle garde le budget du poids 1 sous blocage et le contrôle de capture.
 """
 
 from dataclasses import replace
@@ -68,9 +72,6 @@ from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate
 DEPLETION = "tir_destruction_complete_hors_tranche"
 EMPTY_TARGET = "combat_flotte_vide_hors_tranche"
 MIXED = "repartition_protections_mixtes_hors_tranche"
-BLOCKADE = "blocage_industriel_variable_hors_tranche"
-MINE_BLOCKADE = "blocage_industriel_minier_hors_tranche"
-EMIGRATION = "emigration_et_blocage_hors_tranche"
 BUDGET = "budget_sous_blocage_hors_tranche"
 CAPTURE = "capture_en_orbite_hors_tranche"
 TRANSIT = "interaction_en_trajet_hors_tranche"
@@ -174,6 +175,13 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
                 world_gain[o.subject][ship] += amount // divisor
         elif o.action is Action.PROBE_VC and o.subject in own:
             lost[o.subject]["vc"] += 1
+        elif o.action is Action.CONVERT_VI_TO_INDUSTRY:
+            # Poids 7 : la conversion consomme des VI du monde (coût de la classe). Avant NBL-D103, le refus
+            # du blocage variable couvrait le monde exposé ; la capture doit désormais compter ces VI perdus.
+            try:
+                world_loss[o.subject]["vi"] += industry_cost(me.role, amount, conversion=True)
+            except (ValueError, TypeError):
+                pass  # Montant invalide : refusé par l'aperçu.
         elif o.action in WORLD_PROBES:
             world_loss[o.subject][WORLD_PROBES[o.action]] += 1
         elif o.action in VESSEL_TRANSFERS:
@@ -279,31 +287,15 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             if _protection_loss(shooter, me.att, total, defence) < total:
                 refused[MIXED].add(o.id)
 
-    # -- Blocage industriel (IV.7) : la base exige un relevé stable du poids 1 à la capture.
-    emigrants_to = defaultdict(set)
-    for o in emigrations + robot_emigrations:
-        emigrants_to[o.target].add(o.id)
-
-    def exposed(ident) -> bool:
-        details = fresh(ident)
-        if details is None:
-            return False
-        industries = details.industries + (built_industries[ident] if details.owner == player else 0)
-        if not industries:
-            return False
-        owners = set()
-        for _, start in _openings(details):
-            owners |= {start} if start is not None else ({player} if emigrants_to.get(ident) else set())
-        for owner in owners:
-            if any(o not in (None, owner) and vc for _, o, vc, _ in foreign.get(ident, ())):
-                return True
-            if owner != player and any(not peaceful[f.id] and f.vc + gained[f.id]["vc"]
-                                       for f in fleets_at(ident, final=False) + fleets_at(ident, final=True)):
-                return True
-        return False
-
+    # -- Blocage industriel (IV.7) : depuis NBL-D103 (lot P2), la base reprend le relevé après chaque
+    #    phase pour l'activité de la mise au point et garde le budget du poids 1 ; un ordre qui change
+    #    l'orbite, la défense ou la population d'un monde exposé n'est plus refusé
+    #    (`blocage_industriel_variable_hors_tranche`, `emigration_et_blocage_hors_tranche`). Depuis
+    #    NBL-D55 (lot P1), une mine assiégée est relevée comme un monde ordinaire et la capture reprend
+    #    le relevé : une mise en guerre n'est plus refusée (`blocage_industriel_minier_hors_tranche`).
+    #    Restent le budget du poids 1 (ci-dessous) et la capture (plus loin).
     def touches(o) -> set:
-        """Mondes dont l'ordre change le relevé de blocage entre le poids 1 et la capture."""
+        """Mondes dont l'ordre change l'orbite, les protections ou la population avant la capture."""
         a = o.action
         if a in (Action.MOVE, Action.ROUTE):
             f = own.get(o.subject)
@@ -319,26 +311,6 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             # Lot R4 : construire ou transformer des robots change la population (et les VI, VP, industries).
             return {o.subject}
         return set()
-
-    exposure = {ident: exposed(ident) for ident in worlds}
-    for o in orders:
-        if o.action in EMIGRATIONS or o.action is Action.EMIGRATE_ROBOTS:
-            if exposure.get(o.subject) or exposure.get(o.target):
-                refused[EMIGRATION].add(o.id)
-        elif any(exposure.get(ident) for ident in touches(o)):
-            refused[BLOCKADE].add(o.id)
-        elif o.action is Action.SET_WAR and o.subject in own:
-            # Une flotte qui entre en guerre sur un monde industriel exposé sans protections le prend.
-            # Sur une mine industrielle d'un autre joueur, protégée ou non, la base ne relève pas le
-            # blocage (`blocage_industriel_minier_hors_tranche`) dès qu'une flotte en guerre y a des VC.
-            f = own[o.subject]
-            details = fresh(f.world)
-            if not exposure.get(f.world) or details is None:
-                continue
-            if details.mining_capacity and details.owner not in (None, player) and f.vc + gained[f.id]["vc"]:
-                refused[MINE_BLOCKADE].add(o.id)
-            elif not (details.vi or details.vp):
-                refused[BLOCKADE].add(o.id)
 
     # -- Budget du poids 1 sous blocage : flottes étrangères supposées en guerre, en VC.
     expenses = defaultdict(list)
@@ -670,8 +642,8 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
 
     # -- Attaques de robots (poids 14, lot R5, NBL-D88). La population du monde au poids 14 n'est pas
     #    connue exactement (pertes d'ouverture tirées au sort, émigrations) ; toutes les issues (monde
-    #    robotisé et pris, humains survivants, monde vidé et neutre) se résolvent, sauf si le relevé IV.7
-    #    du monde change ou si une enveloppe vide s'y trouve. VC du poids 14 au plus bas : publiés, plus
+    #    robotisé et pris, humains survivants, monde vidé et neutre) se résolvent, sauf si une enveloppe
+    #    vide s'y trouve (le relevé IV.7 est repris, NBL-D103). VC du poids 14 au plus bas : publiés, plus
     #    constructions, robots transformés et VC reçus d'une flotte propre, moins sondages et retraits.
     floor_vc = Counter()
     for o in orders:
@@ -701,12 +673,8 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             refused["attaque_robots_flotte_videe_hors_tranche"].add(o.id)
         elif getattr(f, "cargo_mp", 0) or any(c.action is Action.LOAD_MP and c.subject == f.id for c in orders):
             refused["attaque_robots_cargaison_hors_tranche"].add(o.id)
-        industries = details.industries + (built_industries[f.world] if details.owner == player else 0)
-        if industries and (exposure.get(f.world)
-                           or any(owner is not None and vc_max for _, owner, vc_max, _ in foreign.get(f.world, ()))):
-            # Le relevé du blocage (IV.7) d'un monde industriel exposé, avant ou après la prise, changerait
-            # au poids 14 : population, propriétaire ou VC de la flotte (`blocage_industriel_variable_hors_tranche`).
-            refused[BLOCKADE].add(o.id)
+        # Le relevé du blocage (IV.7) d'un monde industriel exposé change au poids 14 (population,
+        # propriétaire, VC de la flotte) : la base le reprend depuis NBL-D103, sans refus.
         envelopes = any(not total for _, _, _, total in foreign.get(f.world, ())) or any(
             not size(g, "vc") + size(g, "vt") for g in fleets_at(f.world, final=True))
         if envelopes:
@@ -715,11 +683,11 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             refused[CAPTURE].add(o.id)
 
     # -- Bombe (lot R7, NBL-D102). Largage au poids 14 : le monde d'orbite perd population, propriétaire,
-    #    industries et protections. Le relevé IV.7 d'un monde industriel exposé changerait
-    #    (`blocage_industriel_variable_hors_tranche`) ; sur le monde vidé, une enveloppe vide et une flotte
-    #    armée en orbite font lever la capture de la base (`enveloppe_monde_sans_population_hors_tranche`),
-    #    ce tour et aux tours suivants sans ordre. Construction au poids 15 : VC du poids 15 au plus bas
-    #    (comme l'attaque de robots), flotte vidée, cargaison, et relevé IV.7 du monde final de la flotte.
+    #    industries et protections ; le relevé IV.7 est repris (NBL-D103). Sur le monde vidé, une enveloppe
+    #    vide et une flotte armée en orbite font lever la capture de la base
+    #    (`enveloppe_monde_sans_population_hors_tranche`), ce tour et aux tours suivants sans ordre.
+    #    Construction au poids 15 : VC du poids 15 au plus bas (comme l'attaque de robots), flotte vidée
+    #    et cargaison.
     attack_spent = Counter()
     for o in orders:
         if o.action is Action.ROBOT_ATTACK and o.subject in own and isinstance(o.amount, int):
@@ -730,10 +698,6 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             details = fresh(ident)
             if details is None:
                 continue  # Déjà refusé par l'aperçu.
-            industries = details.industries + (built_industries[ident] if details.owner == player else 0)
-            if industries and (exposure.get(ident)
-                               or any(owner is not None and vc_max for _, owner, vc_max, _ in foreign.get(ident, ()))):
-                refused[BLOCKADE].add(o.id)
             here = fleets_at(ident, final=True)
             envelopes = any(not total for _, _, _, total in foreign.get(ident, ())) or any(
                 not size(g, "vc") + size(g, "vt") for g in here)
@@ -751,8 +715,6 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
                 refused["bombe_flotte_videe_hors_tranche"].add(o.id)
             elif getattr(f, "cargo_mp", 0) or any(c.action is Action.LOAD_MP and c.subject == f.id for c in orders):
                 refused["bombe_cargaison_hors_tranche"].add(o.id)
-            if exposure.get(destination.get(f.id, f.world)) or exposure.get(f.world):
-                refused[BLOCKADE].add(o.id)
 
     # -- Émigration de robots vers un monde neutre (poids 5, lot R6, NBL-D95). Selon la population au poids 5,
     #    les robots prennent le monde (robotisé, jamais repris par une capture ordinaire, NBL-D76), ou il reste

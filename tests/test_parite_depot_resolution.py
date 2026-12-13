@@ -1,4 +1,4 @@
-"""Lots P1 et P4 de la parité dépôt-résolution : NBL-D55 et NBL-D89.
+"""Lots P1, P4 et P2 de la parité dépôt-résolution : NBL-D55, NBL-D89 et NBL-D103.
 
 R02 § IV.7 pp. 21–22 (blocage par les VC adverses en guerre, sans distinction
 des mines ; une industrie bloquée « ne peut pas produire »), § VIII.1 pp. 46–47
@@ -15,6 +15,12 @@ sa main-d'œuvre selon D13 (population nette, naissances comprises ; ouvriers de
 autres tâches et extraction retirés des industries actives), au lieu des refus
 `industrie_et_main_d_oeuvre_miniere_hors_tranche`, `emigration_et_mine_hors_tranche`
 et `croissance_et_main_d_oeuvre_miniere_hors_tranche`.
+
+P2 (NBL-D103) : le budget reste engagé au poids 1 ; le relevé est repris après
+chaque phase où l'orbite, le propriétaire, la défense ou la population d'un site
+change (arrivée, départ, tir, sondage, construction, transfert, émigration), pour
+la seule activité de la mise au point, au lieu des refus
+`blocage_industriel_variable_hors_tranche` et `emigration_et_blocage_hors_tranche`.
 Voir docs/parite-depot-resolution.md.
 """
 
@@ -27,13 +33,14 @@ from nebula.coloniser import (
     EXTENDED_PILOT_PROFILE, MINING_CONVENTIONS_PROFILE, MINING_WORKFORCE_PROFILE,
     MISSIONARY_CONVERSION_PROFILE, MP_LOAD_REPORT_PROFILE, PIRACY_PROFILE, PROBE_CAPTURE_PILOT_PROFILE,
     TREASURE_FAMILIES_PROFILE, Event, Fleet, InvalidTurn,
-    MiningWorld, Order, Snapshot, UnsupportedScenario, World, blockade_retake_supported, blockade_supported,
-    mine_blockade_supported, resolve_turn,
+    MiningWorld, Order, Snapshot, UnsupportedScenario, World, blockade_follow_supported, blockade_retake_supported,
+    blockade_supported, mine_blockade_supported, resolve_turn,
 )
 from nebula.knowledge import IndustryMineDetails, project_report
 import parite_fuzz as fuzz
 import test_mining_conventions_turn as conventions
 from test_blockade_turn import RESEARCH, STATE, a0, run, set_fleet
+from test_radar_projection import change
 from test_research_turn import record
 
 
@@ -60,8 +67,10 @@ class ProfilesTests(unittest.TestCase):
                 self.assertTrue(blockade_supported(profile))
                 self.assertTrue(mine_blockade_supported(profile))
                 self.assertTrue(blockade_retake_supported(profile))
+                self.assertTrue(blockade_follow_supported(profile))
         for name, profile in fuzz.PROFILES[:3]:  # trajets, v1 et capture-ordinaire/1 : pas de blocage
-            self.assertFalse(mine_blockade_supported(profile) or blockade_retake_supported(profile), name)
+            self.assertFalse(mine_blockade_supported(profile) or blockade_retake_supported(profile)
+                             or blockade_follow_supported(profile), name)
 
 
 class MineBlockadeTests(unittest.TestCase):
@@ -126,13 +135,19 @@ class MineBlockadeTests(unittest.TestCase):
         result = run(state=replace(MINE, profile=MINING_WORKFORCE_PROFILE))
         self.assertEqual((a0(result).mp, a0(result).active), (26, 25))
 
-    def test_a_change_of_the_survey_during_the_turn_is_still_refused(self):
-        # Une flotte en guerre qui arrive sur la mine change le relevé du poids 1.
+    def test_a_change_of_the_survey_during_the_turn_is_resumed_since_p2(self):
+        # Une flotte en guerre qui arrive sur la mine change le relevé du poids 1 ; refus avant P2,
+        # relevé repris depuis NBL-D103 (voir `VariableBlockadeTests`).
         arriving = set_fleet(set_fleet(MINE, "FB", world="N"), "FA", world="A0")
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_variable_hors_tranche"):
-            run(Order("arrivee", "B", Action.MOVE, "FB", "A0"), state=arriving)
-        with self.assertRaisesRegex(UnsupportedScenario, "emigration_et_blocage_hors_tranche"):
-            run(Order("depart", "A", Action.EMIGRATE, "A0", "N", amount=1), state=MINE)
+        arrival = Order("arrivee", "B", Action.MOVE, "FB", "A0")
+        departure = Order("depart", "A", Action.EMIGRATE, "A0", "N", amount=1)
+        with fuzz.before_p2(MINE.profile):
+            with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_variable_hors_tranche"):
+                run(arrival, state=arriving)
+            with self.assertRaisesRegex(UnsupportedScenario, "emigration_et_blocage_hors_tranche"):
+                run(departure, state=MINE)
+        self.assertEqual(a0(run(arrival, state=arriving)).active, 25)
+        self.assertEqual(a0(run(departure, state=MINE)).active, 24)
 
 
 def idle_turns(state, result, count, play=None):
@@ -340,6 +355,119 @@ class PiracyRetakeTests(unittest.TestCase):
                 e0 = record(result.final.worlds, "E0")
                 # D13 : croissance à 11 et 2 MP extraites ; les 4 industries sont bloquées.
                 self.assertEqual((e0.possession_turns, e0.mp, e0.active), (4, 22, 0))
+
+
+class VariableBlockadeTests(unittest.TestCase):
+    """NBL-D103 (lot P2) : budget du poids 1 engagé, relevé repris après chaque phase.
+
+    Oracle R02 p. 22 (`test_blockade_turn.STATE`, `blocage-industriel/1`) : A0, monde d'A de
+    30 industries, 100 habitants, 25 MP, 3 VI et 1 VP ; FA, 2 VC d'A en paix ; FB, 10 VC de B
+    en guerre. Défense 9 : 1 UP bloquée au poids 1, budget 24 UP, 24 industries actives sans ordre.
+    Chaque cas est refusé avant P2 (`before_p2`) et résolu depuis.
+    """
+
+    def outcome(self, *orders, state=STATE, code="blocage_industriel_variable_hors_tranche"):
+        with fuzz.before_p2(state.profile):
+            with self.assertRaisesRegex(UnsupportedScenario, code):
+                run(*orders, state=state)
+        return run(*orders, state=state)
+
+    def test_departure_keeps_the_engaged_budget_and_frees_the_activity(self):
+        # Poids 14 : FB part vers N. Budget du poids 1 : 24 UP (25 refusées) ; plus de siège à la
+        # mise au point : 25 industries actives, au lieu du refus.
+        leave = Order("depart", "B", Action.MOVE, "FB", "N")
+        self.assertEqual(a0(self.outcome(leave)).active, 25)
+        self.assertEqual(a0(self.outcome(leave, RESEARCH)).active, 1)  # 24 UP engagées : 1 MP reste.
+        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
+            run(leave, replace(RESEARCH, amount=25))
+
+    def test_arrival_blocks_the_activity_but_not_the_engaged_budget(self):
+        # Poids 14 : FB arrive de N en guerre. Sans siège au poids 1, A engage ses 25 UP ; la mise au
+        # point relève 1 UP bloquée : 24 industries actives sans dépense, 0 après 25 UP de recherche.
+        arriving = set_fleet(STATE, "FB", world="N")
+        come = Order("arrivee", "B", Action.MOVE, "FB", "A0")
+        result = self.outcome(come, state=arriving)
+        self.assertEqual(a0(result).active, 24)
+        self.assertFalse(any(e.kind == "blocage_industriel" for e in result.events))
+        self.assertEqual(a0(self.outcome(come, replace(RESEARCH, amount=25), state=arriving)).active, 0)
+
+    def test_fire_probe_construction_and_transfer_change_the_defence(self):
+        for order, vi, active in (
+            # Poids 2 : le sondage consomme 1 VC de FA ; défense 8 : 2 UP bloquées.
+            (Order("sonde", "A", Action.PROBE_VC, "FA", "N"), 3, 23),
+            # Poids 3 : 1 VI construit ; défense 11 ≥ 10, 24 MP après la construction.
+            (Order("vi", "A", Action.BUILD_VI, "A0", amount=1), 4, 24),
+            # Poids 11 : 1 VP passe en VI ; défense 10 ≥ 10 : rien n'est bloqué.
+            (Order("vp-vi", "A", Action.VP_TO_VI, "A0", amount=1), 4, 25),
+            # Poids 4 : le plafond passe à 101 (1 UP) ; défense inchangée, 24 MP : 23 actives.
+            (Order("plafond", "A", Action.RAISE_POPULATION_CAP, "A0", amount=1), 3, 23),
+        ):
+            with self.subTest(order=order.action):
+                world = a0(self.outcome(order))
+                self.assertEqual((world.vi, world.active), (vi, active))
+        # Poids 14 : FA, 9 VC, défend seul (défense 16, aucun siège au poids 1) ; le tir de B la ramène
+        # à 4 VC : défense 11 ≥ 10, 25 industries actives.
+        fired = self.outcome(Order("tir", "B", Action.FIRE, "FB", "FA"), state=set_fleet(STATE, "FA", vc=9))
+        self.assertEqual((record(fired.final.fleets, "FA").vc, a0(fired).active), (4, 25))
+
+    def test_emigration_changes_the_population_of_the_site(self):
+        # Poids 5 : 1 habitant part vers N (1 UP, 1 MP) ; la croissance rend 100 habitants ;
+        # min(30, 24, 100) − 1 = 23 industries actives.
+        leave = Order("emigration", "A", Action.EMIGRATE, "A0", "N", amount=1)
+        world = a0(self.outcome(leave, code="emigration_et_blocage_hors_tranche"))
+        self.assertEqual((world.population, world.mp, world.active), (100, 24, 23))
+
+    def test_capture_after_an_arrival(self):
+        # A0 sans protection ni flotte d'A : FB arrive en guerre au poids 14 et prend A0 à la capture ;
+        # B le défend désormais : 25 industries actives pour B.
+        state = replace(change(STATE, "A0", vi=0, vp=0), fleets=(Fleet("FB", "B", "N", 10, 0, 0, False),))
+        world = a0(self.outcome(Order("arrivee", "B", Action.MOVE, "FB", "A0"), state=state))
+        self.assertEqual((world.owner, world.active), ("B", 25))
+
+    def test_mine_with_d13_keeps_the_published_activity_as_next_limit(self):
+        # v7 (D13) : FB arrive sur la mine A0 (capacité 1). Mise au point : 26 MP, min(30, 26, 99) − 1
+        # = 25 industries actives, publiées. Au tour suivant, le siège est relevé au poids 1
+        # (1 UP bloquée sur 27) et l'activité publiée limite le budget : 25 UP, pas 26.
+        state = replace(set_fleet(MINE, "FB", world="N"), profile=PROBE_CAPTURE_PILOT_PROFILE)
+        result = self.outcome(Order("arrivee", "B", Action.MOVE, "FB", "A0"), state=state)
+        self.assertEqual((a0(result).mp, a0(result).active), (26, 25))
+        nxt = following(state, result, "v5")
+        self.assertEqual(a0(run(replace(RESEARCH, amount=25), state=nxt), "3").mp, 1)
+        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
+            run(replace(RESEARCH, amount=26), state=nxt)
+
+    def test_an_unchanged_survey_gives_the_same_result(self):
+        # Rien ne change après le poids 1 : même résultat avant et après P2.
+        for orders in ((), (RESEARCH,)):
+            with self.subTest(orders=orders):
+                with fuzz.before_p2(STATE.profile):
+                    before = run(*orders)
+                self.assertEqual(run(*orders), before)
+
+
+class P2FuzzTests(unittest.TestCase):
+    """Fuzz de quatre tours joué avant P2 (`before_p2`) puis après.
+
+    Chaque tour résolu avant P2 l'est à l'identique après ; aucun refus
+    `blocage_industriel_variable_hors_tranche` ni `emigration_et_blocage_hors_tranche` ne reste.
+    """
+
+    def test_p2_lifts_variable_blockade_refusals_and_keeps_resolved_turns(self):
+        seeds = 150
+        for name, profile in (("pilote-ordinaire/3", EXTENDED_PILOT_PROFILE),
+                              ("pilote-ordinaire/7", PROBE_CAPTURE_PILOT_PROFILE),
+                              ("rapport-chargements-mp/1", MP_LOAD_REPORT_PROFILE)):
+            with self.subTest(profile=name):
+                with fuzz.before_p2(profile):
+                    before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                counts, broken = fuzz.compare_traces({name: before}, {name: after})
+                self.assertEqual(broken, [])
+                self.assertGreater(counts["refus_p2_reference"], 0)
+                self.assertEqual(counts["refus_p2_changes"], counts["refus_p2_reference"])
+                remaining = {code for trace in after for _, kind, code in trace if kind != "resolu"}
+                self.assertFalse(remaining & fuzz.P2_CODES)
+                self.assertGreater(counts["tours_resolus_candidat"], counts["tours_resolus_reference"])
 
 
 SAMPLED = (("mines-conventions/1", MINING_CONVENTIONS_PROFILE),

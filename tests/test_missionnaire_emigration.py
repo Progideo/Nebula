@@ -691,8 +691,9 @@ def emigration_orders(rng, state, ident):
             orders.append(Order(f"{ident.lower()}-p{len(orders)}", ident,
                                 Action.SET_PEACE if not f.peaceful else Action.SET_WAR, f.id))
     counts = {c.world: c.count for c in state.converts}
-    # Évite la limite de la base `emigration_et_blocage_hors_tranche` (non contrôlée au dépôt,
-    # « M09d ») : ni départ ni arrivée sur un monde où un autre joueur a des VC en guerre.
+    # Évitait la limite de la base `emigration_et_blocage_hors_tranche` (non contrôlée au dépôt,
+    # « M09d »), levée depuis NBL-D103 ; le tirage est gardé pour les mesures de M4 : ni départ ni
+    # arrivée sur un monde où un autre joueur a des VC en guerre.
     # Une flotte en paix peut passer en guerre au poids 1 : toute flotte étrangère armée compte.
     sieged = {f.world for f in state.fleets if f.owner not in (None, ident) and f.vc}
     for w in state.worlds:
@@ -814,8 +815,9 @@ def fleet_orders(rng, state, ident):
     orders = list(emigration_orders(rng, state, ident))
     worlds = {w.id: w for w in state.worlds}
     # Limite de la base `blocage_industriel_variable_hors_tranche` (relevé du poids 1 figé
-    # pour le tour) : ni déplacement ni transfert sur un monde industriel où un autre joueur
-    # a des VC, ni arrivée sur un monde industriel d'un autre joueur.
+    # pour le tour, levée depuis NBL-D103 ; tirage gardé pour les mesures de M4) : ni déplacement
+    # ni transfert sur un monde industriel où un autre joueur a des VC, ni arrivée sur un monde
+    # industriel d'un autre joueur.
     sieged = {w.id for w in state.worlds if w.owner and w.industries
               and any(g.world == w.id and g.owner != w.owner and g.vc for g in state.fleets)}
     counts = {c.world: c.count for c in state.converts}

@@ -93,8 +93,6 @@ _ACTIONS = {
 _DIAGNOSTICS = {
     "capture_en_orbite_hors_tranche": "Cet ordre pourrait changer qui possède le monde ou ses flottes vides "
                                       "d’une façon que cette partie ne sait pas encore résoudre ; il est refusé.",
-    "emigration_et_blocage_hors_tranche": "Cette émigration toucherait un monde exposé au blocage industriel ; "
-                                          "elle est refusée dans cette partie.",
     "budget_sous_blocage_hors_tranche": "Le budget de ce monde exposé au blocage industriel pourrait ne pas "
                                         "suffire ; réduisez les dépenses.",
     "tresor_a_decharger_indisponible": "Ce trésor ne peut pas être déchargé d’après votre rapport.",
