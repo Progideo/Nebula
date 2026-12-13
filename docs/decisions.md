@@ -762,8 +762,8 @@ entièrement converti n’est jamais neutralisé par la capture ordinaire
 relevé au poids 1 et fixe le budget des UP du tour ; à l’étape « Capture »,
 un monde qui change de propriétaire, par conversion ou par capture
 ordinaire, reprend son relevé face au nouveau propriétaire et à l’orbite de
-cette étape, pour la seule activité de la mise au point. Une mine n’a pas de
-relevé : sa mise au point n’utilise pas le blocage. Le tour suivant relève
+cette étape, pour la seule activité de la mise au point. Une mine est
+reprise de même (NBL-D51, révisée le 13 décembre 2026). Le tour suivant relève
 de nouveau le blocage au poids 1.
 
 E0, monde d’E sans protection, a 10 habitants, 10 industries et 20 MP.
@@ -790,26 +790,79 @@ Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
 Dans `missionnaire-conversion/1`, des VC en guerre d’un autre joueur sur une
 mine industrielle possédée bloquent sa production comme sur un monde
 ordinaire (IV.7, NBL-D07) : relevé au poids 1, budget des UP du tour réduit
-d’autant, au lieu du refus `blocage_industriel_minier_hors_tranche`. La mise au
-point de la mine ne lit pas ce relevé : croissance, extraction et industries
-actives suivent D08, D09 et D13 comme sans blocage, ainsi que D50 l’admet déjà
-au tour de la prise. Le propriétaire reçoit l’activité retenue par D13, pas
-le blocage, que l’aperçu ignore comme pour un monde ordinaire. Les autres
-profils, `mines-conventions/1` compris, refusent toujours ce cas.
+d’autant, au lieu du refus `blocage_industriel_minier_hors_tranche`. À la mise
+au point, la croissance et l’extraction suivent D08, D09 et D13 sans tenir
+compte du blocage, qui n’arrête que les industries ; les industries actives
+sont l’activité retenue par D13, moins les UP que le relevé bloque, comme pour
+`min(industries, population, MP)` sur un monde ordinaire. Cette activité est
+publiée au propriétaire, compte dans le motif « industries actives » de
+l’Empereur et, comme toute activité D13, limite le budget du tour suivant
+avec le relevé de ce tour. À l’étape de capture, une mine qui change de
+propriétaire reprend son relevé comme un monde ordinaire (D50). L’aperçu
+ignore les postures adverses, comme ailleurs. Les autres profils,
+`mines-conventions/1` compris, refusent toujours ce cas.
 
 E0, mine d’E de capacité 2, a 10 habitants dont 9 convertis de Miria,
 4 industries et 20 MP ; E y garde 2 VC en guerre. Au tour 4, les 9 convertis
 valent 2,25 : E0 passe à Miria au compteur 1. Au tour 5, sans ordre, les 2 VC
 d’E bloquent 2 des 4 UP de Miria : sa recherche de 2 UP passe, celle de 3 UP
 est refusée (`budget_de_production_insuffisant`). À la mise au point, E0 croît
-à 11 habitants, extrait 2 MP (22 MP) et garde 4 industries actives, comme si
-la flotte d’E était en paix. Sans D51, le tour 5 sortait de la tranche.
+à 11 habitants et extrait 2 MP (22 MP) ; D13 laisse 4 industries, dont 2
+bloquées : 2 industries actives. Si E0, mine d’E avec 1 VP, 4 industries et
+20 MP, accueille 8 VC de Miria en guerre, 8 − 1 = 7 UP dépassent la défense :
+E compte 0 industrie active, comme sur un monde ordinaire ; la première
+lecture de D51, qui ignorait le blocage à la mise au point, lui en donnait 4,
+soit 4 points d’Empereur pour des industries qui ne produisent pas.
 
 R02 § IV.7, pp. 21–22, compte les VC adverses en guerre contre les industries
-d’un monde possédé sans distinguer les mines ; § VIII.1, pp. 46–47, place la
-production aux poids 6 et 7 et l’extraction à la mise au point. Ne pas
-appliquer le blocage à l’activité calculée après l’extraction est une
-convention du projet, qui évite un second relevé non publié. Recommandation
+d’un monde possédé sans distinguer les mines et dit qu’une industrie bloquée
+« ne peut pas produire » ; p. 18, les industries actives sont celles qui
+« peuvent effectivement produire » ; § VIII.1, pp. 46–47, place la production
+aux poids 6 et 7, l’extraction puis le calcul des industries actives à la mise
+au point. Le blocage retiré après l’activité D13 reprend le calcul du monde
+ordinaire. Conséquence de D13 : une mise en paix de l’assiégeant au poids 1
+suivant lève le relevé de ce tour, mais pas la limite de l’activité publiée
+au tour précédent, alors qu’un monde ordinaire retrouve tout son budget.
+Révision acceptée le 13 décembre 2026. Recommandation retenue selon la
+consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
+
+## NBL-D52 — Un monde de Foi suit les règles complètes de capture (acceptée le 13 décembre 2026)
+
+Dans `missionnaire-conversion/1`, à l’étape « Capture », un monde où des
+convertis sont présents après l’étape « Conversion », ou où un conflit de Foi
+a eu lieu ce tour, suit les règles complètes déjà retenues ailleurs, au lieu
+des refus de la base : ses enveloppes vides suivent NBL-D15 (un seul camp en
+guerre les prend, en guerre ; plusieurs camps les laissent neutres), et une
+mine disputée par plusieurs camps en guerre y est neutralisée comme dans
+`neutralisation-mines/1` (stock et capacité acquise conservés, compteur
+perdu, ni croissance ni extraction au tour). Les convertis restent au monde,
+qui peut ensuite passer à leur Foi (D48, D50). Un monde sans converti ni
+conflit garde les gardes de la base.
+
+E0, mine d’E de capacité 2 avec 20 MP, a 10 habitants dont 9 convertis de
+Miria ; E y a 12 VC en guerre, Jason 30 VC en guerre. Au tour 4, Miria
+(potentiel 12) l’emporte sur Jason (8) et prend la mine au compteur 1. Au
+tour 5, sans ordre, Jason l’emporte : ses 8 convertis rendent E0 partiellement
+converti, et E et Jason en guerre le disputent à Miria. La base refusait
+(`neutralisation_miniere_hors_tranche`) ; avec D52, E0 devient neutre avec
+10 habitants, 20 MP et sa capacité 2. Au tour 6, Jason, seul en lice, convertit
+tout E0 et le prend au compteur 1. De même, si E0 a 1 VP et l’enveloppe FE
+d’E en paix, avec 9 convertis de Miria et 20 VC de Jason en guerre, FE devient
+neutre au tour 4 quand Miria prend E0 (deux camps : ses VP et Jason) ; au
+tour 5, Jason gagne le conflit, E0 reste à Miria et FE reste neutre, au lieu
+du refus `enveloppe_plusieurs_camps_hors_tranche`.
+
+R02 § VI.4.2, pp. 30–31, fait de la conversion et du conflit de Foi des étapes
+automatiques ; § VII.4, p. 44, rend neutre un monde non protégé disputé
+« ainsi que toutes les flottes vides » ; § III.1.6, p. 8, et § III.1.5, p. 7,
+fondent la neutralisation des mines retenue par `neutralisation-mines/1`. Un
+tour sans ordre ne doit pas sortir de la tranche du seul fait de ces étapes.
+Appliquer D15 et la neutralisation à tout le profil aurait changé des cas
+sans Missionnaire, que la recette garde égaux à la base ; les limiter aux
+mondes pris par conversion au tour précédent demanderait une mémoire que
+l’instantané n’a pas, et laisserait un monde partiellement converti amorcé
+sous les refus. Le critère retenu se lit sur l’état du tour. Recommandation
 retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
 

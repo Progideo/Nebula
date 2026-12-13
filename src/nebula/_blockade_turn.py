@@ -32,7 +32,7 @@ def _site(world, by_world, mines=False):
     if not any(f.owner != world.owner and not f.peaceful and f.vc for f in orbit):
         return None
     # NBL-D51 : avec `mines`, une mine industrielle est relevée comme un monde
-    # ordinaire (budget du poids 1) ; sa mise au point ne lit pas ce relevé.
+    # ordinaire : budget du poids 1 et industries actives de la mise au point.
     if world.kind != "ordinaire" or world.mining_capacity and not mines:
         raise BlockadeOutsideSlice("blocage_industriel_minier_hors_tranche")
     return _Site(world.owner, world.industries, world.population, world.cap, world.vi, world.vp, orbit)
@@ -67,20 +67,20 @@ class BlockadeWindow:
             raise BlockadeOutsideSlice("blocage_industriel_variable_hors_tranche")
 
     def retake(self, worlds, fleets, changed):
-        """NBL-D50 : relevé repris à l'étape de capture pour les mondes qui changent de propriétaire.
+        """NBL-D50 : relevé repris à l'étape de capture pour les mondes `changed`.
 
         La production du tour a déjà été engagée sous le blocage du poids 1 ;
-        la mise au point calcule l'activité face au nouveau propriétaire. Une
-        mine n'a pas de relevé : sa mise au point n'utilise pas le blocage.
+        la mise au point calcule l'activité face au propriétaire et à l'orbite
+        de cette étape. Avec `mines` (NBL-D51), une mine est reprise de même.
         """
         by_world = _orbits(fleets)
         for ident in changed:
             self._sites.pop(ident, None)
             world = worlds[ident]
-            if world.mining_capacity:
+            if world.mining_capacity and not self._mines:
                 self._unsurveyed |= {ident}
                 continue
-            site = _site(world, by_world)
+            site = _site(world, by_world, self._mines)
             if site is not None:
                 self._sites[ident] = site
 
@@ -89,4 +89,16 @@ class BlockadeWindow:
         if site is None:
             return min(world.industries, world.mp, population)
         return industry_blockade(site.owner, world.industries, population, world.mp,
+                                 site.vi, site.vp, site.orbit).available
+
+    def restrict(self, world, available):
+        """NBL-D51 : retire le blocage relevé d'une activité déjà limitée (D13 d'une mine).
+
+        `available` ne dépasse ni la population ni le stock : le blocage porte
+        sur cette activité comme sur `min(industries, population, MP)` ailleurs.
+        """
+        site = self._sites.get(world.id)
+        if site is None:
+            return available
+        return industry_blockade(site.owner, available, available, available,
                                  site.vi, site.vp, site.orbit).available

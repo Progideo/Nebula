@@ -17,7 +17,7 @@ Source : [règlement R02 du 14 septembre 2002](https://nebula.ludimail.net/regle
 | 20 points supplémentaires par monde entièrement converti | § VI.4 p. 29 | **M2** |
 | 1 point par tour pour 10 convertis possédés | § VI.4 p. 29 | **M2**, au total de la galaxie ([NBL-D47](decisions.md#nbl-d47--1-point-pour-10-convertis-au-total-de-la-galaxie-acceptée-le-12-décembre-2026)) |
 | Conversion automatique : 0,25 par converti et par VC en guerre, arrondi aléatoire, flottes en paix et VT exclues | § VI.4.2 p. 30 ; § VII.3.4 p. 43 ; § VIII.1 p. 47 (après les combats, avant la capture) | **M3**, primitive T07 raccordée |
-| Capture d’un monde entièrement converti, avec ses protections | § VI.4.2 p. 30 ; § VII.4 p. 44 | **M2** à l’étape de capture ; **M3** avec la capture ordinaire ([NBL-D48](decisions.md#nbl-d48--la-capture-par-conversion-prime-sur-la-capture-ordinaire-acceptée-le-12-décembre-2026)), mines selon D09 ([NBL-D50](decisions.md#nbl-d50--mine-prise-par-conversion-et-blocage-repris-à-la-capture-acceptée-le-12-décembre-2026)), puis D13 et blocage d’une mine ([NBL-D51](decisions.md#nbl-d51--blocage-dune-mine-dans-missionnaire-conversion1-acceptée-le-12-décembre-2026)) au tour suivant ; enveloppes vides selon D15 |
+| Capture d’un monde entièrement converti, avec ses protections | § VI.4.2 p. 30 ; § VII.4 p. 44 | **M2** à l’étape de capture ; **M3** avec la capture ordinaire ([NBL-D48](decisions.md#nbl-d48--la-capture-par-conversion-prime-sur-la-capture-ordinaire-acceptée-le-12-décembre-2026)), mines selon D09 ([NBL-D50](decisions.md#nbl-d50--mine-prise-par-conversion-et-blocage-repris-à-la-capture-acceptée-le-12-décembre-2026)), puis D13 et blocage d’une mine ([NBL-D51](decisions.md#nbl-d51--blocage-dune-mine-dans-missionnaire-conversion1-acceptée-le-12-décembre-2026)) au tour suivant ; enveloppes vides selon D15 ; mondes de Foi selon [NBL-D52](decisions.md#nbl-d52--un-monde-de-foi-suit-les-règles-complètes-de-capture-acceptée-le-13-décembre-2026) |
 | Conflit de foi entre missionnaires, A3 | § VI.4.2 pp. 30–31 | **M3** (primitive T07 raccordée) |
 | Exception du pillage qui rend un monde entièrement converti | § VI.4.2 p. 30 ; § VI.2.1 pp. 27–28 | Avec le pillage (absent de la base de M3) |
 | Information du Missionnaire par ses convertis ; information de l’ancien propriétaire | § VI.4.3 p. 31 | **M3** ([NBL-D49](decisions.md#nbl-d49--ce-que-les-convertis-et-la-perte-dun-monde-font-voir-acceptée-le-12-décembre-2026)) |
@@ -184,6 +184,12 @@ Missionnaire, avec ses maxima ATT/DEF 10 et ses points (D45 à D47).
   seul camp en guerre, protections du Missionnaire comprises, en guerre chez
   lui ; neutres si plusieurs camps), y compris une enveloppe tierce sur un monde
   protégé (`capture_flotte_vide`), au lieu des refus de la base.
+- **Mondes de Foi** ([NBL-D52](decisions.md#nbl-d52--un-monde-de-foi-suit-les-règles-complètes-de-capture-acceptée-le-13-décembre-2026)) : un monde où des convertis sont présents après
+  l’étape de conversion, ou où un conflit de Foi a eu lieu, suit aussi D15 pour
+  ses enveloppes, et une mine disputée y est neutralisée comme dans
+  `neutralisation-mines/1` (`_remove_mine_possession` : stock et capacité
+  acquise conservés, compteur perdu). Une autre Foi qui gagne le conflit au tour
+  suivant une prise ne fait donc pas sortir de la tranche.
 - **Mines** ([NBL-D50](decisions.md#nbl-d50--mine-prise-par-conversion-et-blocage-repris-à-la-capture-acceptée-le-12-décembre-2026)) : une
   mine prise par conversion, possédée ou neutre, suit D09 comme une capture
   ordinaire de la base (`_start_mine_possession`) : compteur 1, capacité et
@@ -197,14 +203,16 @@ Missionnaire, avec ses maxima ATT/DEF 10 et ses points (D45 à D47).
 - **Blocage industriel** (§ IV.7 pp. 21–22, NBL-D07, [NBL-D50](decisions.md#nbl-d50--mine-prise-par-conversion-et-blocage-repris-à-la-capture-acceptée-le-12-décembre-2026), [NBL-D51](decisions.md#nbl-d51--blocage-dune-mine-dans-missionnaire-conversion1-acceptée-le-12-décembre-2026)) :
   les VC en guerre sur un monde industriel d’un autre joueur, mine comprise
   (D51), bloquent sa production comme ceux de toute classe ; ceux du
-  Missionnaire convertissent aussi. La mise au point d’une mine ne lit pas le
-  relevé (D51).
+  Missionnaire convertissent aussi. À la mise au point d’une mine, croissance
+  et extraction ignorent le blocage ; les industries actives sont l’activité D13
+  moins les UP bloquées (D51), publiées et comptées comme sur un monde ordinaire.
   Le relevé du poids 1 fixe le budget des UP ; à l’étape de capture, un monde qui
-  change de propriétaire (conversion ou capture ordinaire) reprend son relevé
-  face au nouveau propriétaire pour l’activité de la mise au point, au lieu du
-  refus `blocage_industriel_variable_hors_tranche` de la base. Un monde
-  entièrement converti dont une enveloppe change de mains à cette étape est
-  repris de même : l’orbite change, pas le budget.
+  change de propriétaire (conversion, capture ordinaire ou neutralisation), mine
+  comprise, reprend son relevé face au nouveau propriétaire pour l’activité de
+  la mise au point, au lieu du refus `blocage_industriel_variable_hors_tranche`
+  de la base. Tout monde dont une flotte change à cette étape (enveloppe
+  attribuée ou rendue neutre, D15 sur un monde de D48 ou de D52, ou enveloppe
+  sans camp en guerre) est repris de même : l’orbite change, pas le budget.
 - **Population** : la surpopulation d’ouverture tire la catégorie de chaque
   excédentaire au prorata N / C (`opening_losses`, clé
   `surpopulation_categorie`), avant sa chance sur deux de mourir (clé
@@ -245,19 +253,21 @@ Restent hors tranche, sans résultat partiel :
 Limites de la base `mines-conventions/1`, inchangées et refusées à la
 résolution comme dans la base, sans contrôle au dépôt (« un dépôt recevable ne
 promet pas que le budget officiel suffira », [M09d](blocage-industriel.md)).
-Aucune n’est atteinte par la seule conversion : un tour sans ordre qui suit
-une prise par conversion se résout (recette sur deux tours ci-dessous).
+Depuis D52, aucune n’est atteinte par la seule conversion : un tour sans ordre
+se résout, même quand une autre Foi gagne le conflit après une prise par
+conversion (recette sur trois tours ci-dessous). Avant D52, ce cas levait
+`neutralisation_miniere_hors_tranche` ou `enveloppe_plusieurs_camps_hors_tranche`.
 
 - un relevé de blocage qui change en cours de tour hors de l’étape de capture
   (arrivée ou départ d’une flotte, construction, sondage, tir, émigration
   `emigration_et_blocage_hors_tranche`, désormais aussi sur une mine bloquée),
   et un budget bloqué inférieur à celui que l’aperçu, qui ignore les postures
   adverses, a accepté (`budget_de_production_insuffisant`) ;
-- les enveloppes vides d’un monde qui n’est pas entièrement converti : enveloppe
+- les enveloppes vides d’un monde sans converti ni conflit de Foi : enveloppe
   tierce sur un monde protégé, plusieurs camps, protections neutres, posture
-  d’une enveloppe attribuée (D15 n’est pas repris hors de D48) ;
+  d’une enveloppe attribuée (D15 n’est repris que par D48 et D52) ;
 - la surpopulation d’une mine (`surpopulation_et_mine_hors_tranche`) et la
-  neutralisation d’une mine disputée non convertie.
+  neutralisation d’une mine disputée sans converti ni conflit de Foi.
 
 La [recette](../tests/test_missionnaire_conversion.py) couvre l’arrondi et
 son tirage borné, les exemples R02 du conflit (60/40 → 70 %, 10/5/3 →
@@ -269,23 +279,32 @@ vers les tiers, le rejeu et l’ordre de saisie, le point de reprise, un pilote
 durable sur deux tours et l’égalité avec la base sans effet du Missionnaire
 (inchangée par D13 : les mines de ces cas n’ont pas d’industrie limitée par
 l’extraction). Elle couvre aussi les enveloppes d’un monde pris par conversion
-(D48, D15), le blocage d’une mine au tour suivant une prise (D51) et la
-main-d’œuvre D13 d’une mine prise par conversion.
+(D48, D15), le blocage d’une mine au tour suivant une prise et ses industries
+actives comptées comme sur un monde ordinaire (D51), la reprise du relevé d’une
+mine prise à l’étape de capture, la main-d’œuvre D13 d’une mine prise par
+conversion, et les deux cas de D52 sur trois tours (mine reprise par une autre
+Foi puis neutralisée, enveloppe restée neutre).
 Un test de non-régression tire 400 petites galaxies (mines, mondes
 industriels, convertis, flottes en guerre de deux Missionnaires et de deux
 Empereurs, ordres aléatoires déposés par `GameTurns.submit`) : un lot accepté
 ne lève jamais un refus propre au Missionnaire, et ne lève à la résolution
 que si la base refuse aussi le même lot gelé (Missionnaires joués en
-Empereurs, sans convertis). Un second tirage de 700 galaxies ajoute
-protections, mines industrielles, enveloppes vides (joueurs et neutres) et
-transferts qui vident des flottes, puis joue un second tour sans ordre : au
-premier tour, M3 ne refuse que si la base refuse aussi (même code, ou code
-d’une limite plus précoce de la base : blocage d’une mine au poids 1, autre
-monde fautif à l’étape de capture) ; au second tour, M3 ne refuse jamais sans
-que la base refuse avec le même code. Sur ce tirage, 218 premiers tours se
-résolvent (dont 141 que la base refuse), avec 155 prises par conversion et
-55 enveloppes prises ; les 218 seconds tours se résolvent tous (dont 124 que
-la base refuse), avec 19 blocages de mines et 125 activités réduites par D13.
+Empereurs, sans convertis). Un second tirage de 2 000 galaxies ajoute
+protections, mines industrielles, enveloppes vides (joueurs et neutres),
+transferts qui vident des flottes et un ou deux duels de Foi (VC en guerre de
+deux Missionnaires sur le même monde, souvent une mine sans protection, avec
+un Empereur en guerre et une enveloppe), puis joue deux tours sans ordre ; le
+premier tour est joué avec ordres une fois sur deux. Au premier tour, M3 ne
+refuse que si la base refuse aussi (même code, ou code d’une limite plus
+précoce de la base : blocage d’une mine au poids 1, autre monde fautif à
+l’étape de capture) ; aux deux tours sans ordre, M3 ne refuse jamais. Les
+tirages dépendent de la galaxie et du tour. Sur ce tirage, 1 110 premiers tours
+se résolvent (dont 1 098 que la base refuse) et les 1 110 deuxièmes et
+troisièmes tours aussi, avec, sur ces deux tours, 3 791 conflits de Foi,
+233 Foi supplantées, 834 prises par conversion, 9 mines neutralisées,
+65 enveloppes attribuées ou rendues neutres, 1 094 blocages de mines et
+2 135 activités de mines réduites (D13 ou blocage). Sans D52, cinq tours sans
+ordre du même tirage sont refusés.
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_conversion.py -v

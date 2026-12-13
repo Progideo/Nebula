@@ -584,7 +584,8 @@ def missionary_conversion_supported(profile: Profile) -> bool:
     Le profil reprend M1 et M2 sur la base de `mines-conventions/1`, la plus
     petite qui admet des flottes en guerre (§ VII.3.4 p. 43) avec le blocage
     IV.7 et la capture d'une mine selon D09. Capture par conversion et capture
-    ordinaire selon NBL-D48 (enveloppes selon D15), mines et relevé du blocage
+    ordinaire selon NBL-D48 (enveloppes selon D15), mondes de Foi selon NBL-D52
+    (D15 et neutralisation d'une mine disputée), mines et relevé du blocage
     selon NBL-D50, blocage d'une mine selon NBL-D51, main-d'œuvre minière D13,
     visibilité selon NBL-D49.
     Jihad, martyrs, pénalités de combat, déconversion et E x C restent hors tranche.
@@ -1855,12 +1856,14 @@ def _remove_mine_possession(world):
 
 def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_envelopes=False,
                    neutralize_mines=False, neutral_protected_envelopes=False, armed_neutrals=False,
-                   on_world_capture=None, on_empty_fleet_attribution=None, converted_worlds=frozenset()):
+                   on_world_capture=None, on_empty_fleet_attribution=None, converted_worlds=frozenset(),
+                   faith_worlds=frozenset()):
     try:
         planned = plan_ordinary_capture(worlds, fleets, capture_mines=capture_mines,
                                         complete_envelopes=complete_envelopes, neutralize_mines=neutralize_mines,
                                         neutral_protected_envelopes=neutral_protected_envelopes,
-                                        armed_neutrals=armed_neutrals, converted_worlds=converted_worlds)
+                                        armed_neutrals=armed_neutrals, converted_worlds=converted_worlds,
+                                        faith_worlds=faith_worlds)
     except CaptureOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     captured = set()
@@ -2126,6 +2129,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     construction_workers = Counter()
     suppressed_ambushes = {}
     blockades = None
+    # NBL-D51 : relevé du blocage d'une mine industrielle (lot M3 seulement).
+    mine_blockades = missionary_conversion_supported(state.profile)
     # T09z-e : D08 et D09 sans la chaîne de profils de `mining_conventions_supported`.
     mine_conventions = mining_conventions_supported(state.profile) or explorer_meva_mines_supported(state.profile)
     # T09z-e : D13 sans la chaîne de `mining_workforce_supported`.
@@ -2320,7 +2325,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if blockade_supported(state.profile):
             try:
                 # NBL-D51 : le profil M3 relève aussi le blocage d'une mine industrielle.
-                blockades = BlockadeWindow(worlds, fleets, mines=missionary_conversion_supported(state.profile))
+                blockades = BlockadeWindow(worlds, fleets, mines=mine_blockades)
             except BlockadeOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
             for ident, capacity in blockades.budgets.items():
@@ -2672,11 +2677,16 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
     frame("14")
-    converted_worlds = frozenset()
+    converted_worlds = faith_worlds = frozenset()
     owners_before_capture = {ident: w.owner for ident, w in worlds.items()}
     fleets_before_capture = dict(fleets)
     if conversion_enabled:
         _apply_conversion(state, worlds, fleets, players, converts, events, draw)
+        # NBL-D52 : la conversion seule ne doit jamais faire sortir de la tranche.
+        # Un monde où des convertis sont présents après la conversion, ou où un
+        # conflit de Foi a eu lieu, suit D15 pour ses enveloppes et la
+        # neutralisation d'une mine disputée de `neutralisation-mines/1`.
+        faith_worlds = frozenset(converts) | {e.subject for e in events if e.kind == "conflit_de_foi"}
         # R02 § VI.4.2 et § VII.4 p. 44, NBL-D48 : à l'étape de capture, un monde
         # entièrement converti passe à sa Foi avec ses protections, quelles que
         # soient les flottes en guerre présentes, et ne peut être capturé autrement.
@@ -2706,7 +2716,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             armed_neutrals=armed_neutrals_supported(state.profile),
             on_world_capture=accept_treasure_world_capture if treasure_world_capture else None,
             on_empty_fleet_attribution=accept_treasure_envelope_attribution if attributable_carriers else None,
-            converted_worlds=converted_worlds,
+            converted_worlds=converted_worlds, faith_worlds=faith_worlds,
         ))
     elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)
@@ -2724,10 +2734,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 events.append(Event("capture", "capture_conversion", ident, faith, w.owner))
     if blockades is not None and conversion_enabled:
         # NBL-D50 : la production du tour est engagée ; un monde qui change de
-        # propriétaire à l'étape de capture (conversion ou capture ordinaire)
-        # reprend son relevé de blocage face au nouveau propriétaire.
-        # Une enveloppe vide attribuée sur un monde entièrement converti (D15) ne
-        # change aucun budget, mais change l'orbite relevée : ce monde est repris aussi.
+        # propriétaire à l'étape de capture (conversion, capture ordinaire ou
+        # neutralisation) reprend son relevé de blocage face au nouveau propriétaire,
+        # mine comprise (NBL-D51). Tout monde dont une flotte change à cette étape
+        # (enveloppe vide attribuée ou rendue neutre, D15 sur un monde de D48 ou de
+        # D52, ou enveloppe sans camp en guerre) est repris aussi : l'orbite relevée
+        # change, pas le budget déjà engagé.
         changed = {ident for ident, owner in owners_before_capture.items() if worlds[ident].owner != owner}
         changed |= {f.world for ident, f in fleets.items() if fleets_before_capture.get(ident) != f}
         blockades.retake(worlds, fleets, sorted(changed))
@@ -2877,6 +2889,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 # D13 : le poids 5 a déjà retiré les départs et crédité les arrivées.
                 # Les autres tâches et l'extraction laissent la main-d'œuvre active du tour suivant.
                 active = min(w.industries, mp, max(0, population - workers - mine.extracted))
+                if blockades is not None and mine_blockades:
+                    # NBL-D51 : une industrie bloquée ne peut pas produire (IV.7) ;
+                    # le blocage relevé se retire de l'activité D13, comme ailleurs.
+                    active = blockades.restrict(w, active)
             else:
                 if min(mine.capacity, max(0, workforce - workers - migrants)) != mine.extracted:
                     raise UnsupportedScenario("emigration_et_mine_hors_tranche")

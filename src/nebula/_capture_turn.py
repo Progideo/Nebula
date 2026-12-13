@@ -26,7 +26,7 @@ def guard_industrial_blockade(worlds, fleets):
 
 def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envelopes=False,
                           neutralize_mines=False, neutral_protected_envelopes=False, armed_neutrals=False,
-                          converted_worlds=frozenset()):
+                          converted_worlds=frozenset(), faith_worlds=frozenset()):
     """Valide la totalité de la phase avant d'appliquer une attribution.
 
     NBL-D48 : un monde de `converted_worlds` (entièrement converti) n'est ni pris
@@ -34,6 +34,10 @@ def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envel
     Ses enveloppes vides suivent D15 (attribution et posture), même sans
     `complete_envelopes` : R02 § VII.4 capture le monde « ainsi que toutes les
     flottes vides ».
+
+    NBL-D52 : un monde de `faith_worlds` (convertis présents après l'étape de
+    conversion, ou conflit de Foi au tour) suit aussi D15 pour ses enveloppes,
+    et une mine disputée y est neutralisée comme dans `neutralisation-mines/1`.
     """
     by_world = defaultdict(list)
     for fleet in fleets.values():
@@ -43,7 +47,8 @@ def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envel
         if world.kind != "ordinaire":
             continue
         converted = world.id in converted_worlds
-        envelopes = complete_envelopes or converted
+        touched = converted or world.id in faith_worlds
+        envelopes = complete_envelopes or touched
         site = CaptureSite(world.owner, world.population, world.vi, world.vp)
         decision = classify_ordinary_capture(site, tuple(by_world.get(world.id, ())),
                                              complete_envelopes=envelopes,
@@ -52,7 +57,7 @@ def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envel
         if decision.world_owner != world.owner and world.mining_capacity and not converted:
             if not capture_mines:
                 raise CaptureOutsideSlice("capture_ordinaire_de_mine_hors_tranche")
-            if decision.world_owner is None and not neutralize_mines:
+            if decision.world_owner is None and not (neutralize_mines or touched):
                 raise CaptureOutsideSlice("neutralisation_miniere_hors_tranche")
         if not envelopes and any(envelope.owner is not None and envelope.owner != fleets[envelope.id].owner
                                           for envelope in decision.empty_fleets):
