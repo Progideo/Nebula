@@ -8,7 +8,8 @@ from urllib.parse import urlencode
 from ._draft_route import RouteSelection, encode_path, next_steps
 from ._report_html import meva_indicator, shell
 from .coloniser import (
-    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, VESSEL_TRANSFERS, WORLD_PROBES,
+    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, ROBOT_ACTIONS, VESSEL_TRANSFERS,
+    WORLD_PROBES,
     DIRECTIONAL_DECLARATIONS, Order, Profile, RouteOrder, action_supported,
     WorldNameOrder, black_hole_traversal_supported, pirate_plunder_supported, plunder_declarations_supported,
     treasure_web_supported,
@@ -78,6 +79,11 @@ _ACTIONS = {
     Action.BUILD_INDUSTRY: "Construire des industries",
     Action.CONVERT_VI_TO_INDUSTRY: "Transformer des VI en industries",
     Action.RAISE_POPULATION_CAP: "Augmenter le plafond de population",
+    Action.BUILD_ROBOTS: "Construire des robots",
+    Action.ROBOTS_TO_VC: "Transformer des robots en VC",
+    Action.ROBOTS_TO_VI: "Transformer des robots en VI",
+    Action.ROBOTS_TO_VP: "Transformer des robots en VP",
+    Action.ROBOTS_TO_INDUSTRY: "Transformer des robots en industries",
 }
 _DIAGNOSTICS = {
     "tresor_a_decharger_indisponible": "Ce trésor ne peut pas être déchargé d’après votre rapport.",
@@ -153,6 +159,14 @@ _DIAGNOSTICS = {
     "meva_capacite_miniere_hors_tranche": "La mise en valeur de la capacité minière n’est pas encore disponible.",
     "meva_reservee_a_l_explorateur": "Seul l’Explorateur peut mettre un monde en valeur.",
     "tir_du_missionnaire_hors_tranche": "Le Missionnaire ne peut pas donner d’ordre de tir dans cette partie.",
+    "robots_monde_non_possede": "Ce monde ne vous appartient pas d’après le rapport.",
+    "robots_reserves_au_robotron": "Seul le Robotron peut construire ou transformer des robots.",
+    "robots_monde_humain": "Des robots ne se construisent ni ne se transforment sur un monde peuplé d’humains : "
+                           "robots et humains ne coexistent pas.",
+    "robots_quantite_non_multiple": "Indiquez un nombre de robots pair (VC, VI, VP) ou multiple de 12 (industries).",
+    "robots_insuffisants": "Pas assez de robots sur ce monde pour ces transformations.",
+    "monde_vide_apres_transformation_hors_tranche": "Ces transformations videraient le monde : gardez au moins "
+                                                    "un robot.",
     "emigration_de_robots_hors_tranche": "La population de ce monde est faite de robots : leur émigration "
                                          "n’est pas encore disponible.",
     "emigration_vers_monde_robotise_hors_tranche": "Ce monde est robotisé : des populations qui y arriveraient "
@@ -223,6 +237,10 @@ _CONDITIONS = {
     "possession_initiale": "Le monde doit vous appartenir avant l’application des ordres.",
     "budget_up_du_tour": "Les unités de production sont partagées entre les ordres de ce monde.",
     "construction_au_poids_6": "La construction d’industries est évaluée à la phase 6.",
+    "robots_comptes_au_poids_5": "Les robots construits rejoignent le monde à la phase 5 et ne travaillent "
+                                 "qu’au tour suivant.",
+    "robots_de_l_ouverture": "Seuls les robots présents à l’ouverture peuvent être transformés à la phase 3.",
+    "robots_au_poids_6": "Les robots présents à la phase 6, construits compris, peuvent être transformés.",
     "vi_disponibles_avant_poids_7": "Seuls les VI disponibles avant la phase 7 peuvent être transformés.",
     "budget_up_apres_surpopulation": "Les unités de production sont vérifiées après les éventuelles pertes à l’ouverture.",
     "augmentation_au_poids_4": "L’augmentation est évaluée à la phase 4, avant l’émigration.",
@@ -297,6 +315,18 @@ def _meva_fields(view: Knowledge, choice: OrderChoice, edit: Optional[Order]) ->
     return fields
 
 
+_ROBOT_FORMS = {
+    Action.BUILD_ROBOTS: "Phase 3 · Une unité de production par robot, budget partagé. Les robots rejoignent "
+                         "le monde à la phase 5, sans plafond.",
+    Action.ROBOTS_TO_VC: "Phase 3 · Deux robots par VC, nombre pair. Robots présents à l’ouverture ; "
+                         "le monde garde au moins un robot.",
+    Action.ROBOTS_TO_VI: "Phase 3 · Deux robots par VI, nombre pair. Robots présents à l’ouverture ; "
+                         "le monde garde au moins un robot.",
+    Action.ROBOTS_TO_VP: "Phase 3 · Deux robots par VP, nombre pair. Robots présents à l’ouverture ; "
+                         "le monde garde au moins un robot.",
+    Action.ROBOTS_TO_INDUSTRY: "Phase 6 · Douze robots par industrie, multiple de 12. Le monde garde au moins "
+                               "un robot.",
+}
 _WORLD_DEVELOPMENT_FORMS = {
     Action.BUILD_INDUSTRY: ("Nombre d’industries", "Phase 6 · Budget partagé d’unités de production."),
     Action.CONVERT_VI_TO_INDUSTRY: ("Nombre d’industries", "Phase 7 · Utilise des VI déjà disponibles à cette phase."),
@@ -337,6 +367,9 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
     if order.action in VESSEL_TRANSFERS:
         suffix = f" vers {order.target}" if order.target is not None else ""
         return f"{_ACTIONS[order.action]} · {order.subject}{suffix}"
+    if order.action in ROBOT_ACTIONS:
+        fleet = f" sur la flotte {order.target}" if order.target else ""
+        return f"{_ACTIONS[order.action]} sur {order.subject}{fleet} · {order.amount} robots"
     if order.action in BUILD_ACTIONS:
         destination = f" sur la flotte {order.target}" if order.target else f" sur {order.subject}"
         return _ACTIONS[order.action] + destination
@@ -438,7 +471,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         label = ("Joueur connu dans le rapport" if choice.action in DIPLOMATIC_ORDERS
                  else "Flotte visée" if choice.action in COMBAT_ACTIONS
                  else "Monde à sonder" if choice.action is Action.PROBE_VC or choice.action in WORLD_PROBES
-                 else "Flotte en orbite" if choice.action in FLEET_BUILD_TYPES
+                 else "Flotte en orbite" if choice.action in FLEET_BUILD_TYPES or choice.action is Action.ROBOTS_TO_VC
                  else "Flotte destinataire" if choice.action in TRANSFER_TO_FLEET else "Destination")
         fields.append(f'<label>{label} <select name="cible" required>{options}</select></label>')
         if holes:
@@ -476,6 +509,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             label = "Quantité de MP (facultative)"
         elif choice.action in DRAFT_RESEARCH:
             label = "Unités de production à investir"
+        elif choice.action in ROBOT_ACTIONS:
+            label = "Nombre de robots"
         elif form_detail is not None:
             label = form_detail[0]
         amount = edit.amount if edit is not None and edit.amount is not None else ""
@@ -491,6 +526,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             fields.append('<small>La possession et les protections doivent être vérifiées.</small>')
         if form_detail is not None:
             fields.append(f'<small>{escape(form_detail[1])}</small>')
+        if choice.action in _ROBOT_FORMS:
+            fields.append(f'<small>{escape(_ROBOT_FORMS[choice.action])}</small>')
         if choice.action is Action.CONVERT_VC_TO_VT:
             fields.append("<small>Phase 11 · Les VT restent sur cette flotte et peuvent charger des MP à la phase 13.</small>")
         elif choice.action in VESSEL_TRANSFERS and choice.action is not Action.VP_TO_VI:
