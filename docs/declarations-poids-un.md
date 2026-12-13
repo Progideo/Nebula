@@ -16,7 +16,7 @@ Sources réellement consultées : [PDF du 14 septembre 2002](https://nebula.ludi
 
 Les droits sont immédiats au poids 1, mais ne se déduisent ni en sens inverse ni par transitivité. Répéter un ordre compatible ne crée pas un second effet. Des ordres admissibles opposés portant sur le même droit, le même déclarant et la même cible suspendent entièrement cette résolution. R02 ne fixe pas de priorité entre de tels ordres, et la tranche n’en invente pas. Les ordres inadmissibles ne participent pas à ce contrôle, pour ne rien révéler sur les cibles non autorisées.
 
-Les profils ci-dessous raccordent seulement les droits explicitement cités et conservent leur résultat dans l’état réel. Le code appelant fournit la rubrique officielle des noms. La paix et la guerre des flottes, le Jihad, les embuscades et leurs effets restent hors lot.
+Les profils ci-dessous raccordent seulement les droits explicitement cités et conservent leur résultat dans l’état réel. Le code appelant fournit la rubrique officielle des noms. La paix et la guerre des flottes, les embuscades et leurs effets restent hors lot ; le Jihad est raccordé par [M7](#m7--déclarer-le-jihad).
 
 ## T08b · Raccordement de PI et NPI
 
@@ -109,6 +109,20 @@ tranche.
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_mp_loading_rights_turn.py -v
 ```
+
+## M7 · Déclarer le Jihad
+
+Le profil optatif [`missionnaire-jihad/1`](missionnaire.md#m7--profil-missionnaire-jihad1)
+raccorde « J:j » (R02 § VI.4.1 p. 29, annexe « Liste des ordres ») sous l’ordre
+structuré `declarer_jihad`. Ce n’est pas un droit directionnel de la primitive
+`declarations-r02/1` : il n’y a ni retrait, ni droit conféré à la cible, et la
+déclaration ne passe pas par la rubrique des noms officiels, absente de la base
+du Missionnaire. La cible doit figurer parmi les rencontres publiées du rapport
+précédent ; un pseudonyme inconnu, le sien ou un joueur jamais rencontré
+reçoivent le même refus (`cible_de_jihad_non_autorisee`). Active dès le poids 1,
+la déclaration remplace la précédente et ne peut changer qu’à partir du tour T + 5
+([NBL-D62](decisions.md#nbl-d62--lordre--jj--et-le-délai-de-cinq-tours-acceptée-le-13-décembre-2026)).
+Le Jihad est publié au seul déclarant.
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_declarations.py -v

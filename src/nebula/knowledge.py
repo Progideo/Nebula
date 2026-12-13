@@ -16,7 +16,7 @@ from .coloniser import (
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder, UnsupportedScenario,
-    action_supported, ali_intelligence_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, armed_neutrals_supported, black_hole_traversal_supported,
+    action_supported, ali_intelligence_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, local_mining_workforce_supported, order_shape,
@@ -28,6 +28,7 @@ from .coloniser import (
     treasure_unload_supported, treasure_web_supported,
     world_gift_conflicts, world_gift_supported, world_plunder_supported, world_transfers_supported,
 )
+from ._jihad_turn import change_allowed_from, corruption_index, is_corrupted, jihad_conflicts
 from .population import MAX_ARRIVAL_EXCESS
 from .published_names import PublishedNames
 from .report_mentions import report_scope
@@ -377,6 +378,9 @@ def validate(
     if treasure_unload_supported(profile):
         diagnostics.extend(Diagnostic("erreur", "dechargements_tresor_multiples", ids)
                            for ids in treasure_unload_conflicts(orders))
+    if missionary_jihad_supported(profile):
+        diagnostics.extend(Diagnostic("erreur", "declarations_de_jihad_multiples", ids)
+                           for ids in jihad_conflicts(orders, Action.DECLARE_JIHAD))
     if plunder_declarations_supported(profile):
         diagnostics.extend(Diagnostic("erreur", "declarations_contradictoires", ids)
                            for ids in declaration_conflicts(tuple(o for o in orders if action_supported(profile, o.action))))
@@ -634,6 +638,11 @@ def validate(
         elif o.action is Action.GIFT_WORLD:
             if o.subject not in worlds or isinstance(worlds[o.subject], BlackHoleIntel):
                 diagnostics.append(Diagnostic("erreur", "monde_a_offrir_indisponible", (o.id,)))
+        elif o.action is Action.DECLARE_JIHAD:
+            # NBL-D62 : seul un joueur rencontré peut être visé ; un pseudonyme inconnu, le
+            # sien ou un joueur jamais rencontré reçoivent le même refus, sans divulgation.
+            if o.target == view.player or o.target not in view.encounters:
+                diagnostics.append(Diagnostic("erreur", "cible_de_jihad_non_autorisee", (o.id,)))
         elif o.action is Action.SUPPRESS_AMBUSH:
             if owned_details(worlds.get(o.subject)) is None:
                 diagnostics.append(Diagnostic("erreur", "annulation_embuscade_monde_non_possede", (o.id,)))
@@ -969,6 +978,8 @@ def preview(
         Action.SET_PEACE: ("posture_au_poids_1", "aucune_capture_garantie"),
         Action.SET_WAR: ("posture_au_poids_1", "aucune_capture_garantie"),
         Action.SUPPRESS_AMBUSH: ("possession_au_poids_1", "annulation_embuscade_a_verifier"),
+        # Lot M7 : immédiatement actif au poids 1 ; remplace le Jihad précédent (NBL-D62).
+        Action.DECLARE_JIHAD: ("jihad_actif_au_poids_1", "remplace_le_jihad_precedent"),
         Action.PROBE_VC: ("vc_disponible_au_poids_2", "rapport_prive_en_fin_de_tour"),
         Action.PROBE_VI: ("rapport_prive_en_fin_de_tour",),
         Action.PROBE_VP: ("rapport_prive_en_fin_de_tour",),
@@ -1103,6 +1114,24 @@ class KnownMilitaryTechnology:
 
 
 @dataclass(frozen=True)
+class JihadIntel:
+    """Lot M7 : Jihad du lecteur et mondes vus ce tour corrompus par sa cible (NBL-D62, NBL-D65)."""
+
+    target: str
+    declared: int
+    change_from: int
+    corrupted: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        if (type(self.target) is not str or not self.target.strip()
+                or any(type(v) is not int or v < 1 for v in (self.declared, self.change_from))
+                or self.change_from <= self.declared or type(self.corrupted) is not tuple
+                or any(type(w) is not str for w in self.corrupted)
+                or self.corrupted != tuple(sorted(set(self.corrupted)))):
+            raise ValueError("jihad_publie_invalide")
+
+
+@dataclass(frozen=True)
 class PlayerReport:
     knowledge: ProjectedKnowledge
     foreign_fleets: tuple[Union[DetailedFleet, TotalFleet], ...]
@@ -1111,6 +1140,7 @@ class PlayerReport:
     score: OwnScore
     known_names: Optional[PublishedNames] = None
     known_military: tuple[KnownMilitaryTechnology, ...] = ()
+    jihad: Optional[JihadIntel] = None
 
 
 @dataclass(frozen=True)
@@ -1226,6 +1256,25 @@ def identify_explorer_black_holes(intel, worlds, *, role: str, turn: int) -> Non
         projected = intel.get(world.id)
         if projected is not None and not isinstance(projected, BlackHoleIntel):
             intel[world.id] = BlackHoleIntel(world.id, turn, coordinates=projected.coordinates)
+
+
+def _jihad_intel(result: Resolution, player: str, visible) -> Optional[JihadIntel]:
+    """Lot M7 (R02 § VI.4.1 p. 29, NBL-D65) : seul le Missionnaire en Jihad reçoit sa
+    déclaration et, parmi les mondes qu'il voit ce tour, ceux que sa cible a corrompus.
+
+    Les autres joueurs, la cible comprise, ne reçoivent rien : ni le Jihad, ni les
+    compteurs, ni la corruption d'un monde.
+    """
+    if result.jihad is None:
+        return None
+    jihad = next((j for j in result.jihad.jihads if j.missionary == player), None)
+    if jihad is None:
+        return None
+    records = corruption_index(result.jihad)
+    owners = {w.id: w.owner for w in result.final.worlds}
+    corrupted = tuple(sorted(ident for ident in visible if ident in owners
+                             and is_corrupted(records.get(ident), owners[ident], jihad.target)))
+    return JihadIntel(jihad.target, jihad.declared, change_allowed_from(jihad), corrupted)
 
 
 def project_report(result: Resolution, prior: Knowledge, *,
@@ -1369,8 +1418,9 @@ def project_report(result: Resolution, prior: Knowledge, *,
               OwnScore(score.delta, score.total, score.motives), known_names, known_military)
     if treasure_web_supported(result.profile):
         inventory = project_own_treasures(viewer, result.final.worlds, result.final.fleets, result.treasures or ())
-        return PlayerTreasureReport(*fields, *inventory)
-    return PlayerReport(*fields)
+        own_treasures, museum_worlds = inventory
+        return PlayerTreasureReport(*fields, own_treasures=own_treasures, museum_worlds=museum_worlds)
+    return PlayerReport(*fields, jihad=_jihad_intel(result, player, visible))
 
 
 def converts_report_matches(view, converts) -> bool:

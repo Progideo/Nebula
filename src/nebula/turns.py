@@ -1,5 +1,6 @@
 """Dépôts, clôture et autorisation de la tranche Coloniser N, en mémoire."""
 
+from collections import defaultdict
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -12,9 +13,10 @@ from .coloniser import (
     Action, COMBAT_ACTIONS, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
-    explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
+    explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
+from ._jihad_turn import declaration_refusal
 from .knowledge import Diagnostic, Knowledge, Review, converts_report_matches, treasure_order_available, validate
 from .publication import (
     GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport, PublishedTreasureReport,
@@ -175,6 +177,8 @@ def _close(
         initial_fields.pop("exploration")
     if initial.converts is None:
         initial_fields.pop("converts")  # Empreinte historique des instantanés sans convertis.
+    if initial.jihad is None:
+        initial_fields.pop("jihad")  # Lot M7 : empreinte historique des instantanés sans Jihad.
     identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
@@ -305,6 +309,13 @@ class GameTurns:
                 prior = self._publication._resolved.get(initial.turn - 1)
                 if prior is None or initial.converts != prior.result.converts:
                     raise TurnFlowError("convertis_differents_du_resultat")
+            if (initial.jihad is None) == missionary_jihad_supported(initial.profile):
+                raise TurnFlowError("registre_jihad_absent_ou_hors_tranche")
+            if previous is not None and initial.jihad is not None:
+                # Lot M7 : Jihad et compteurs de corruption suivent exactement le résultat officiel.
+                prior = self._publication._resolved.get(initial.turn - 1)
+                if prior is None or initial.jihad != prior.result.jihad:
+                    raise TurnFlowError("registre_jihad_different_du_resultat")
             if initial.converts is not None and any(
                     not converts_report_matches(report.knowledge, initial.converts)
                     for report in self._publication._published[last.turn].values()):
@@ -410,6 +421,19 @@ class GameTurns:
                 if unsupported:
                     review = Review((*review.diagnostics,
                                      Diagnostic("erreur", "tir_du_missionnaire_hors_tranche", unsupported)))
+            if review.accepted and missionary_jihad_supported(turn.initial.profile):
+                # NBL-D62 : mêmes règles et mêmes codes qu'à la résolution, sur le registre
+                # d'ouverture ; l'aperçu a déjà vérifié la rencontre et l'unicité.
+                roles = {p.id: p.role for p in turn.initial.players}
+                refused = defaultdict(list)
+                for o in orders:
+                    if o.action is Action.DECLARE_JIHAD:
+                        code = declaration_refusal(turn.initial.jihad, roles, number, player, o.target)
+                        if code is not None:
+                            refused[code].append(o.id)
+                if refused:
+                    review = Review((*review.diagnostics, *(Diagnostic("erreur", code, tuple(sorted(ids)))
+                                                            for code, ids in sorted(refused.items()))))
             previous = turn.submissions.get(player)
             revision = 1 if previous is None else previous.receipt.revision + 1
             registered_at = self._observe_time(turn)

@@ -146,6 +146,7 @@ _MOTIVES = {
     "mondes_convertis": "Mondes convertis",
     "convertis": "Convertis",
     "destructions_en_combat": "Destructions en combat",
+    "destructions_en_jihad": "Destructions en Jihad",
     "localisations": "Mondes localisés",
     "observations": "Mondes observés",
     "potentiel_exploration": "Potentiel d’exploration des mondes de départ",
@@ -199,6 +200,10 @@ def _report(report: PublishedReport, world_href: Callable[[str], str]) -> str:
             attack = "" if technology.attack is None else f" · Attaque (ATT) {technology.attack}"
             rows.append(f'<li>{escape(technology.player)} · Défense (DEF) {technology.defence}{attack}</li>')
         contents.append(f'<h3>Niveaux militaires connus</h3><ul>{"".join(rows)}</ul>')
+    if report.jihad is not None:
+        jihad = report.jihad
+        contents.append(f'<h3>Jihad</h3><p>Déclaré à {escape(jihad.target)} au tour {jihad.declared:02d} · '
+                        f'changement possible à partir du tour {jihad.change_from:02d}</p>')
     if report.score is not None:
         score = report.score
         contents.append(f"<h3>Votre score</h3><p>{score.total} points · {score.delta:+d} ce tour</p>")
@@ -263,7 +268,12 @@ def _world_details(
     if indicator is not None:
         facts.append(("Mises en valeur", indicator))
 
-    lines = [f'<h2>Monde {escape(world.id)}</h2>', f'<p class="muted">{status}</p>',
+    lines = [f'<h2>Monde {escape(world.id)}</h2>']
+    jihad = report.jihad
+    if jihad is not None and world.id in jihad.corrupted:
+        # R02 § VI.4.1 p. 29 : « indiqué clairement dans le CR du joueur juste en-dessous du nom du monde ».
+        lines.append(f'<p><strong>Monde corrompu par {escape(jihad.target)}</strong> · Jihad</p>')
+    lines += [f'<p class="muted">{status}</p>',
              "<dl>", *(f"<dt>{label}</dt><dd>{escape(value)}</dd>" for label, value in facts), "</dl>"]
     if indicator is not None:
         lines.append('<p class="muted">Indicateur public, visible de tout joueur qui voit le monde.</p>')

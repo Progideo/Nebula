@@ -2,7 +2,8 @@
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
-from typing import AbstractSet, Optional, TYPE_CHECKING
+from types import MappingProxyType
+from typing import AbstractSet, Mapping, Optional, TYPE_CHECKING
 
 from .duel import Attempt, Damage, Fire, NavalForce, resolve_concentrated, resolve_exchange, triggered_counterfires
 
@@ -12,7 +13,10 @@ if TYPE_CHECKING:
 
 # R02 IV.3.2–3, p.16–17. Les coefficients sont ceux des tableaux,
 # pas une extrapolation ni un recalcul par arrondis successifs.
-_ATTACK = (0, 50, 55, 61, 67, 73, 81, 89, 97, 107, 118, 130, 143)
+# NBL-D63 : au-delà du tableau, ATT 13 et 14 (Missionnaire en Jihad, § VI.4.1)
+# suivent sa règle, « augmenté d'un dixième », arrondi de 50 × 1,1^(n − 1).
+_ATTACK = (0, 50, 55, 61, 67, 73, 81, 89, 97, 107, 118, 130, 143, 157, 173)
+JIHAD_ATTACK_BONUS = 4
 _DEFENCE = (0, 100, 90, 81, 73, 66, 59, 53, 48, 43, 39, 35, 31)
 
 
@@ -24,17 +28,23 @@ def valid_combat_levels(player: "CombatPlayer") -> bool:
             and type(player.defence) is int and 1 <= player.defence <= def_max)
 
 
-def _force(fleet: "Fleet", player: "CombatPlayer") -> NavalForce:
-    return NavalForce(fleet.vc, fleet.vt, fleet.cargo_mp, _ATTACK[player.att],
+def jihad_bonus(jihads: Mapping[str, str], shooter: Optional[str], victim: Optional[str]) -> int:
+    """NBL-D63 : +4 en ATT quand le tireur est un Missionnaire en Jihad contre le propriétaire visé."""
+    return JIHAD_ATTACK_BONUS if victim is not None and jihads.get(shooter) == victim else 0
+
+
+def _force(fleet: "Fleet", player: "CombatPlayer", bonus: int = 0) -> NavalForce:
+    return NavalForce(fleet.vc, fleet.vt, fleet.cargo_mp, _ATTACK[player.att + bonus],
                       _DEFENCE[player.defence], player.car)
 
 
-def attack_power(fleet: "Fleet", player: "CombatPlayer") -> int:
+def attack_power(fleet: "Fleet", player: "CombatPlayer", bonus: int = 0) -> int:
     """Puissance exacte d'un tir, en centièmes de vaisseau touché (R02 § VII.1.2 p. 37).
 
     VC × CAtt + VT × 30, avant l'arrondi de n : la grandeur que D11 additionne.
+    `bonus` est le +4 du Jihad (NBL-D63) ; il ne change pas le CAtt des VT.
     """
-    return fleet.vc * _ATTACK[player.att] + fleet.vt * 30
+    return fleet.vc * _ATTACK[player.att + bonus] + fleet.vt * 30
 
 
 def split_grouped_loss(count: int, powers: tuple[tuple[str, int], ...]) -> dict[str, int]:
@@ -83,6 +93,7 @@ def resolve_combat_shots(
     players: dict[str, "CombatPlayer"], movers: set[str], *, chains: bool = False,
     direct_flees: AbstractSet[str] = frozenset(), aggressions: tuple[Attempt, ...] = (),
     concentrated: bool = False, allow_fleet_depletion: bool = False,
+    jihads: Mapping[str, str] = MappingProxyType({}),
 ) -> CombatResult:
     """Calcule les dommages sur l'état qui précède tous les tirs du poids 14."""
     attempts = []
@@ -128,12 +139,14 @@ def resolve_combat_shots(
         target_force = _force(second, players[second.owner])
         firing = incoming[target]
         if len(firing) > 1:
-            forces = tuple(_force(fleets[ident], players[fleets[ident].owner]) for ident in firing)
+            forces = tuple(_force(fleets[ident], players[fleets[ident].owner],
+                                  jihad_bonus(jihads, fleets[ident].owner, second.owner)) for ident in firing)
             survivor, loss = resolve_concentrated(forces, target_force)
             grouped_losses[target] = GroupedLoss(target, len(firing), loss)
         else:
             first = fleets[shooter]
-            shot = resolve_exchange(_force(first, players[first.owner]), target_force,
+            shot = resolve_exchange(_force(first, players[first.owner], jihad_bonus(jihads, first.owner, second.owner)),
+                                    target_force,
                                     a_fires=True, b_fires=False, b_flees=target in fleeing)
             survivor = shot.b
             damage[shooter, target] = shot.at_b
