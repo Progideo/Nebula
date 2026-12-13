@@ -15,7 +15,7 @@ from .coloniser import (
 )
 from .knowledge import (
     BlackHoleIntel, DetailedFleet, Knowledge, MevaWorldDetails, OwnTreasure, TotalFleet, merchant_is_published,
-    robotized,
+    carries_bomb, robotized,
 )
 from .published_names import PublishedNames
 
@@ -54,7 +54,8 @@ REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.
                      | BUILD_ACTIONS | ROBOT_ACTIONS
                      | frozenset(DRAFT_RESEARCH) | frozenset(VESSEL_TRANSFERS))
 DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS | frozenset(POSTURES)
-                 | FLEET_SCOUTING | TREASURE_ORDERS | {Action.ROUTE, Action.NAME_WORLD, Action.PLUNDER_WORLD})
+                 | FLEET_SCOUTING | TREASURE_ORDERS | {Action.ROUTE, Action.NAME_WORLD, Action.PLUNDER_WORLD}
+                 | {Action.DROP_BOMB, Action.BUILD_BOMB})
 
 
 class DraftUnavailable(LookupError):
@@ -277,6 +278,15 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                 and not details.mining_capacity):
             # Lot R5 (R02 § VI.5.1 pp. 31–32, NBL-D83) : la flotte lance des robots sur son monde d'orbite.
             options.extend(OrderChoice(Action.ROBOT_ATTACK, f.id) for f in own_fleets if f.vc)
+        if action_supported(profile, Action.BUILD_BOMB):
+            # Lot R7 (R02 § VII.1.4 p. 39, NBL-D96) : toute classe admise transforme 25 VC d'une flotte en bombe ;
+            # une flotte qui porte déjà une bombe (`bombe_deja_transportee`) ou que la construction viderait
+            # (`bombe_flotte_videe_hors_tranche`) n'est pas proposée.
+            options.extend(OrderChoice(Action.BUILD_BOMB, f.id) for f in own_fleets
+                           if f.vc >= 25 and f.vc - 25 + f.vt > 0 and not carries_bomb(f))
+        if action_supported(profile, Action.DROP_BOMB) and details is not None and not details.mining_capacity:
+            # Lot R7 (NBL-D97, NBL-D101) : une flotte qui porte la bombe (`F#`) la largue sur son monde d'orbite.
+            options.extend(OrderChoice(Action.DROP_BOMB, f.id) for f in own_fleets if carries_bomb(f))
         if (action_supported(profile, Action.FIRE_PROTECTIONS) and details is not None
                 and (own_role != "missionnaire" or missionary_penalties_supported(profile))
                 and details.owner not in (None, view.player) and not details.mining_capacity
@@ -338,6 +348,6 @@ def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ..
     if (order.action in (Action.MOVE, Action.ROUTE, Action.GIFT_FLEET) or transfer is not None
             or order.action in MP_ACTIONS or order.action in COMBAT_ACTIONS
             or order.action in POSTURES or order.action in FLEET_SCOUTING
-            or order.action in (Action.MEVA, Action.ROBOT_ATTACK)):
+            or order.action in (Action.MEVA, Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB)):
         return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)
     return None

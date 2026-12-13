@@ -16,7 +16,7 @@ from .coloniser import (
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder, UnsupportedScenario,
-    action_supported, ali_intelligence_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
+    action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, local_mining_workforce_supported, order_shape,
@@ -265,6 +265,20 @@ class WorldIntel:
 
 
 @dataclass(frozen=True)
+class BombedWorldIntel(WorldIntel):
+    """Lot R7 : monde vu au tour et détruit par la bombe « au moins une fois » (R02 notations p. 49, `M#28`).
+
+    Publié à tout joueur qui voit le monde ce tour, comme ses détails (NBL-D100).
+    """
+
+    bombed: bool = True
+
+    def __post_init__(self):
+        if self.bombed is not True or type(self.seen_turn) is not int or self.details is None:
+            raise ValueError("monde_bombe_publie_invalide")
+
+
+@dataclass(frozen=True)
 class BlackHoleIntel(WorldIntel):
     """Identification privée, sans détails ni voisinage. Position si autorisée séparément."""
 
@@ -330,13 +344,25 @@ class OwnPosturedFleet(OwnFleet):
 
 
 @dataclass(frozen=True)
+class OwnBombFleet(OwnPosturedFleet):
+    """Lot R7 : sa propre flotte, qui transporte la bombe (R02 § VII.1.4 p. 39, `F#48`)."""
+
+    bomb: bool = True
+
+    def __post_init__(self):
+        if self.bomb is not True:
+            raise ValueError("bombe_publiee_invalide")
+
+
+@dataclass(frozen=True)
 class _KnowledgeData:
     game: str
     player: str
     turn: int
     dep: int
-    worlds: tuple[Union[WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel], ...]
-    own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet], ...]
+    worlds: tuple[Union[WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
+                        BombedWorldIntel], ...]
+    own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet, OwnBombFleet], ...]
     encounters: tuple[str, ...] = ()
 
 
@@ -900,6 +926,30 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "robots_quantite_non_multiple", (o.id,)))
             elif details.mining_capacity:
                 diagnostics.append(Diagnostic("erreur", "attaque_robots_mine_hors_tranche", (o.id,)))
+        elif o.action in (Action.DROP_BOMB, Action.BUILD_BOMB):
+            # Lot R7 (R02 § VII.1.4 p. 39) : bombe portée par la flotte publiée (`F#`), monde d'orbite vu au tour
+            # (NBL-D96, NBL-D97, NBL-D101). VC du poids 15, blocage et enveloppes : garde du dépôt (NBL-D102).
+            fleet = fleets.get(o.subject)
+            details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
+            dropping = {d.subject for d in orders if d.action is Action.DROP_BOMB}
+            if type(o) is not Order or o.target is not None or o.amount is not None:
+                diagnostics.append(Diagnostic("erreur", "bombe_ordre_invalide", (o.id,)))
+            elif fleet is None:
+                diagnostics.append(Diagnostic("erreur", "bombe_flotte_invalide", (o.id,)))
+            elif o.action is Action.BUILD_BOMB:
+                if sum(b.action is Action.BUILD_BOMB and b.subject == o.subject for b in orders) > 1:
+                    diagnostics.append(Diagnostic("erreur", "constructions_de_bombe_multiples", (o.id,)))
+                elif carries_bomb(fleet) and o.subject not in dropping:
+                    diagnostics.append(Diagnostic("erreur", "bombe_deja_transportee", (o.id,)))
+            elif not carries_bomb(fleet):
+                diagnostics.append(Diagnostic("erreur", "bombe_absente", (o.id,)))
+            elif details is None:
+                diagnostics.append(Diagnostic("erreur", "bombe_flotte_ou_orbite_non_autorisee", (o.id,)))
+            elif details.mining_capacity:
+                diagnostics.append(Diagnostic("erreur", "bombe_mine_hors_tranche", (o.id,)))
+            elif any(a.action is Action.ROBOT_ATTACK and a.subject in fleets and fleets[a.subject].world == fleet.world
+                     for a in orders):
+                diagnostics.append(Diagnostic("erreur", "bombe_et_attaque_robots_hors_tranche", (o.id,)))
         elif o.action in COMBAT_ACTIONS:
             fleet = fleets.get(o.subject)
             if (fleet is None or type(o.target) is not str or o.amount is not None
@@ -1186,6 +1236,10 @@ def preview(
         # Lot R5 : R02 § VI.5.1 pp. 31–32, § VII.1.3 p. 39 et § VIII.1 p. 47 (NBL-D82 à NBL-D85).
         Action.ROBOT_ATTACK: ("vc_et_orbite_au_poids_14", "vc_perdus_d_abord_sous_le_feu",
                               "agression_declenchant_les_tirs_conditionnels", "population_au_poids_14_a_verifier"),
+        # Lot R7 : R02 § VII.1.4 p. 39 et § VIII.1 p. 47 (NBL-D96 à NBL-D99).
+        Action.DROP_BOMB: ("bombe_larguee_meme_flotte_vide", "monde_rase_et_neutre_au_poids_14",
+                           "points_ou_penalite_de_bombe"),
+        Action.BUILD_BOMB: ("vc_au_poids_15", "flotte_garde_un_vaisseau"),
         Action.EMIGRATE: ("preconditions_au_poids_5", "aucune_capture_garantie"),
         # Lot R6 : R02 § IV.2 p. 15, § VII.4 p. 44 (NBL-D90 à NBL-D93).
         Action.EMIGRATE_ROBOTS: ("preconditions_au_poids_5", "robots_traites_comme_une_attaque",
@@ -1263,6 +1317,37 @@ class TotalFleet:
 
 
 @dataclass(frozen=True)
+class BombDetailedFleet(DetailedFleet):
+    """Lot R7 : flotte d'un autre joueur, ou neutre, qui transporte la bombe, vue en détail (NBL-D100)."""
+
+    bomb: bool = True
+
+    def __post_init__(self):
+        if self.bomb is not True:
+            raise ValueError("bombe_publiee_invalide")
+
+
+@dataclass(frozen=True)
+class BombTotalFleet(TotalFleet):
+    """Lot R7 : flotte d'un autre joueur, ou neutre, qui transporte la bombe, vue en total (NBL-D100)."""
+
+    bomb: bool = True
+
+    def __post_init__(self):
+        if self.bomb is not True:
+            raise ValueError("bombe_publiee_invalide")
+
+
+BOMB_FLEETS = (OwnBombFleet, BombDetailedFleet, BombTotalFleet)
+ForeignFleetView = Union[DetailedFleet, TotalFleet, BombDetailedFleet, BombTotalFleet]
+
+
+def carries_bomb(fleet) -> bool:
+    """Lot R7 : la flotte publiée transporte la bombe (`F#`)."""
+    return isinstance(fleet, BOMB_FLEETS)
+
+
+@dataclass(frozen=True)
 class OwnOutcome:
     id: str
     phase: str
@@ -1327,7 +1412,7 @@ class JihadIntel:
 @dataclass(frozen=True)
 class PlayerReport:
     knowledge: ProjectedKnowledge
-    foreign_fleets: tuple[Union[DetailedFleet, TotalFleet], ...]
+    foreign_fleets: tuple[Union[DetailedFleet, TotalFleet, BombDetailedFleet, BombTotalFleet], ...]
     captures: tuple[str, ...]
     orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome], ...]
     score: OwnScore
@@ -1500,6 +1585,10 @@ def project_report(result: Resolution, prior: Knowledge, *,
                 if missionary_converts_supported(result.profile) else None)
     # Lot R3 (NBL-D75) : les robots suivent aussi la population publiée.
     robots = frozenset(result.robots) if robotron_robots_supported(result.profile) else frozenset()
+    # Lot R7 (NBL-D100) : bombes transportées et mondes bombés, publiés à qui voit la flotte ou le monde.
+    bombs = result.bombs if robotron_bomb_supported(result.profile) else None
+    carriers = frozenset(bombs.fleets) if bombs is not None else frozenset()
+    bombed = frozenset(bombs.worlds) if bombs is not None else frozenset()
     intel = {w.id: w for w in prior.worlds}  # souvenirs datés précédemment publiés
     for w in result.final.worlds:
         if w.id not in mentions.described and w.id not in mentions.identified_holes:
@@ -1556,6 +1645,11 @@ def project_report(result: Resolution, prior: Knowledge, *,
                 intel[w.id] = PlunderedNamedWorldIntel(*common, name=w.name, **record)
             else:
                 intel[w.id] = PlunderedWorldIntel(*common, **record)
+        elif w.id in bombed:
+            # Lot R7 (NBL-D100) : la marque des mondes bombés (`M#`) suit les détails ; la chaîne n'a pas de noms.
+            if isinstance(w, NamedWorld):
+                raise ValueError("monde_bombe_publie_hors_tranche")
+            intel[w.id] = BombedWorldIntel(*common)
         else:
             intel[w.id] = NamedWorldIntel(*common, name=w.name) if isinstance(w, NamedWorld) else WorldIntel(*common)
     # Voisins et sorties privées sans présence éligible restent signalés.
@@ -1575,8 +1669,9 @@ def project_report(result: Resolution, prior: Knowledge, *,
 
     foreign = tuple(f for f in result.final.fleets if f.owner != player and f.world in visible)
     foreign_view = tuple(
-        DetailedFleet(f.id, f.owner, f.world, f.vc, f.vt) if viewer.ali >= 1
-        else TotalFleet(f.id, f.owner, f.world, f.vc + f.vt)
+        (BombDetailedFleet if f.id in carriers else DetailedFleet)(f.id, f.owner, f.world, f.vc, f.vt)
+        if viewer.ali >= 1
+        else (BombTotalFleet if f.id in carriers else TotalFleet)(f.id, f.owner, f.world, f.vc + f.vt)
         for f in foreign
     )
     # Constat mutuel de fin de tour. Ni une émigration seule ni un voisin signalé
@@ -1607,7 +1702,8 @@ def project_report(result: Resolution, prior: Knowledge, *,
             and (target.ali < 4 or viewer.ali >= target.ali)
         )
     if capture_supported(result.profile):
-        own_fleets = tuple(OwnPosturedFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful) for f in own)
+        own_fleets = tuple((OwnBombFleet if f.id in carriers else OwnPosturedFleet)(
+            f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful) for f in own)
     else:
         own_fleets = tuple(OwnFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp) for f in own)
     candidate = ProjectedKnowledge(
@@ -1641,6 +1737,21 @@ def robots_report_matches(view, robots) -> bool:
     expected = frozenset(robots or ())
     return all(robotized(w.details) == (w.id in expected) for w in view.worlds
                if w.seen_turn == view.turn and w.details is not None)
+
+
+def bombs_report_matches(report, bombs) -> bool:
+    """Lot R7 : les flottes propres publiées portent exactement les bombes de l'instantané (NBL-D100).
+
+    Garantit la parité entre l'aperçu, la garde du dépôt (NBL-D102) et la résolution ; les mondes frais
+    publiés marqués bombés le sont dans l'instantané.
+    """
+    carriers = frozenset(bombs.fleets) if bombs is not None else frozenset()
+    worlds = frozenset(bombs.worlds) if bombs is not None else frozenset()
+    view = report.knowledge
+    return (all(carries_bomb(f) == (f.id in carriers) for f in view.own_fleets)
+            and all(carries_bomb(f) == (f.id in carriers) for f in report.foreign_fleets)
+            and all(isinstance(w, BombedWorldIntel) == (w.id in worlds) for w in view.worlds
+                    if w.seen_turn == view.turn and w.details is not None and not isinstance(w, BlackHoleIntel)))
 
 
 def converts_report_matches(view, converts) -> bool:

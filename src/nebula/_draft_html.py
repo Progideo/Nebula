@@ -87,6 +87,8 @@ _ACTIONS = {
     Action.ROBOTS_TO_VP: "Transformer des robots en VP",
     Action.ROBOTS_TO_INDUSTRY: "Transformer des robots en industries",
     Action.ROBOT_ATTACK: "Lancer une attaque de robots",
+    Action.DROP_BOMB: "Larguer la bombe",
+    Action.BUILD_BOMB: "Construire la bombe",
 }
 _DIAGNOSTICS = {
     "capture_en_orbite_hors_tranche": "Cet ordre pourrait changer qui possède le monde ou ses flottes vides "
@@ -176,6 +178,21 @@ _DIAGNOSTICS = {
     "robots_insuffisants": "Pas assez de robots sur ce monde pour ces transformations.",
     "monde_vide_apres_transformation_hors_tranche": "Ces transformations videraient le monde : gardez au moins "
                                                     "un robot.",
+    "bombe_ordre_invalide": "La bombe se construit ou se largue sans cible ni quantité.",
+    "bombe_flotte_invalide": "Cette flotte n’est pas disponible d’après le rapport.",
+    "constructions_de_bombe_multiples": "Une flotte ne construit qu’une bombe par tour.",
+    "bombe_deja_transportee": "Cette flotte transporte déjà une bombe : larguez-la avant d’en construire une autre.",
+    "bombe_absente": "Cette flotte ne transporte pas de bombe d’après le rapport. Une bombe construite ce tour se "
+                     "largue au tour suivant.",
+    "bombe_flotte_ou_orbite_non_autorisee": "Le monde d’orbite doit être vu à ce tour pour y larguer la bombe.",
+    "bombe_mine_hors_tranche": "Larguer la bombe sur une mine n’est pas encore disponible.",
+    "bombe_et_attaque_robots_hors_tranche": "Une bombe et une attaque de robots sur le même monde au même tour ne "
+                                            "sont pas encore disponibles.",
+    "bombes_concurrentes_hors_tranche": "Plusieurs joueurs larguent une bombe sur ce monde : ce cas n’est pas "
+                                        "encore disponible.",
+    "vc_de_bombe_insuffisants": "Pas assez de VC sur la flotte à la phase 15 : la bombe en coûte 25.",
+    "bombe_flotte_videe_hors_tranche": "La flotte doit garder au moins un vaisseau après la construction de la bombe.",
+    "bombe_cargaison_hors_tranche": "Une flotte qui porte ou charge des MP ne peut pas encore construire de bombe.",
     "attaque_robots_ordre_invalide": "Indiquez un nombre de robots, sans cible : ils sont lancés sur le monde d’orbite.",
     "attaque_robots_flotte_ou_orbite_non_autorisee": "Flotte ou monde d’orbite indisponible d’après le rapport.",
     "attaque_robots_mine_hors_tranche": "Une attaque de robots sur une mine n’est pas encore disponible.",
@@ -275,6 +292,14 @@ _CONDITIONS = {
     "construction_au_poids_6": "La construction d’industries est évaluée à la phase 6.",
     "robots_comptes_au_poids_5": "Les robots construits rejoignent le monde à la phase 5 et ne travaillent "
                                  "qu’au tour suivant.",
+    "bombe_larguee_meme_flotte_vide": "La bombe est larguée même si la flotte est vidée par des tirs à la phase 14.",
+    "monde_rase_et_neutre_au_poids_14": "Le monde d’orbite perd toute population, robots compris, ses industries, "
+                                        "VI, VP et MP ; son plafond tombe à 0 et il devient neutre.",
+    "points_ou_penalite_de_bombe": "Le Robotron gagne 200 points par bombe et 2 par population, industrie ou "
+                                   "protection détruites ; toute autre classe perd 100 points par bombe et 1 "
+                                   "par population humaine détruite.",
+    "vc_au_poids_15": "La flotte doit avoir 25 VC à la phase 15, après les combats ; sinon rien n’est construit.",
+    "flotte_garde_un_vaisseau": "La flotte doit garder au moins un vaisseau après la construction.",
     "vc_et_orbite_au_poids_14": "La flotte doit avoir assez de VC à la phase 14 et rester en orbite du monde.",
     "vc_perdus_d_abord_sous_le_feu": "Si la flotte essuie des tirs, les VC destinés aux robots sont détruits "
                                      "en premier : moins de robots peuvent être lancés.",
@@ -427,6 +452,10 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
         return f"{_ACTIONS[order.action]} · {order.subject}{suffix}"
     if order.action is Action.ROBOT_ATTACK:
         return f"{_ACTIONS[order.action]} · flotte {order.subject} sur {world_of(view, order)} · {order.amount} robots"
+    if order.action is Action.DROP_BOMB:
+        return f"{_ACTIONS[order.action]} · flotte {order.subject} sur {world_of(view, order)}"
+    if order.action is Action.BUILD_BOMB:
+        return f"{_ACTIONS[order.action]} · flotte {order.subject}"
     if order.action in ROBOT_ACTIONS:
         if order.target:
             return f"{_ACTIONS[order.action]} de {order.subject} vers la flotte {order.target} · {order.amount} robots"
@@ -484,7 +513,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         title = f"Mettre en valeur {world} · flotte {choice.subject}"
     elif (choice.action in (Action.MOVE, Action.CONVERT_VC_TO_VT) or choice.action in MP_ACTIONS
             or choice.action in COMBAT_ACTIONS or choice.action in POSTURES or choice.action in FLEET_SCOUTING
-            or choice.action is Action.ROBOT_ATTACK):
+            or choice.action in (Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB)):
         title += f" {choice.subject}"
     elif choice.action in VESSEL_TRANSFERS and not VESSEL_TRANSFERS[choice.action].source_world:
         title += f" · {choice.subject}"
@@ -552,6 +581,14 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                       "Aucun déplacement ni nouvelle rencontre.</small>")
     if choice.action is Action.FIRE_PROTECTIONS:
         fields.append("<small>Phase 14 · Vise seulement les protections du monde d’orbite.</small>")
+    if choice.action is Action.DROP_BOMB:
+        fields.append("<small>Phase 14 · Ordre exclusif, possible même si la flotte est vide. Le monde d’orbite est "
+                      "entièrement détruit et devient neutre ; les flottes en orbite ne subissent rien. Le Robotron "
+                      "gagne 200 points par bombe ; toute autre classe perd 100 points par bombe et 1 par population "
+                      "humaine détruite.</small>")
+    if choice.action is Action.BUILD_BOMB:
+        fields.append("<small>Phase 15 · Transforme 25 VC de la flotte en une bombe, après les combats. La flotte "
+                      "la transporte et pourra la larguer à partir du tour suivant. Ordre non exclusif.</small>")
     if choice.action in POSTURES:
         known = next((f for f in view.own_fleets if f.id == choice.subject), None)
         if isinstance(known, OwnPosturedFleet):

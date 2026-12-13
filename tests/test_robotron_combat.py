@@ -105,8 +105,20 @@ def view(ident, state):
     near = sorted({link for w in state.worlds if w.id in seen for link in w.links} - seen)
     knowledge = replace(knowledge, worlds=tuple(sorted(knowledge.worlds + tuple(WorldIntel(i) for i in near),
                                                        key=lambda w: w.id)))
-    return PublishedReport(knowledge, tuple(TotalFleet(f.id, f.owner, f.world, f.vc + f.vt)
-                                            for f in state.fleets if f.owner != ident and f.world in seen))
+    foreign = tuple(TotalFleet(f.id, f.owner, f.world, f.vc + f.vt)
+                    for f in state.fleets if f.owner != ident and f.world in seen)
+    if state.bombs is not None:
+        # Lot R7 (NBL-D100) : flottes porteuses (`F#`) et mondes bombés (`M#`), comme `project_report`.
+        from nebula.knowledge import BombedWorldIntel, BombTotalFleet, OwnBombFleet
+        carriers, bombed = set(state.bombs.fleets), set(state.bombs.worlds)
+        knowledge = replace(knowledge, own_fleets=tuple(
+            OwnBombFleet(*(getattr(f, n.name) for n in fields(f))) if f.id in carriers else f
+            for f in knowledge.own_fleets), worlds=tuple(
+            BombedWorldIntel(*(getattr(w, n.name) for n in fields(w))) if w.id in bombed and w.details is not None
+            and w.seen_turn == knowledge.turn else w for w in knowledge.worlds))
+        foreign = tuple(BombTotalFleet(*(getattr(f, n.name) for n in fields(f))) if f.id in carriers else f
+                        for f in foreign)
+    return PublishedReport(knowledge, foreign)
 
 
 def robot_details(details):
@@ -136,7 +148,7 @@ def deposit(state, player, *orders):
 def following(state, result, revision):
     # Lot R5 : les mondes robotisés suivent le résultat (inchangés dans R3 et R4, `None` ailleurs).
     return replace(state, turn=state.turn + 1, revision=revision, worlds=result.final.worlds,
-                   fleets=result.final.fleets, robots=result.robots,
+                   fleets=result.final.fleets, robots=result.robots, bombs=result.bombs,
                    players=tuple(replace(p, score=result.score(p.id).total) for p in result.players))
 
 
@@ -156,10 +168,11 @@ class ProfileTests(unittest.TestCase):
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
         self.assertGreater(len(profiles), 89)
         for profile in profiles:
-            # Les lots R3 (`robotron-robots/1`), R4 (`robotron-construction/1`), R5 (`robotron-attaque/1`) et
-            # R6 (`robotron-emigration/1`) prolongent la chaîne.
+            # Les lots R3 (`robotron-robots/1`), R4 (`robotron-construction/1`), R5 (`robotron-attaque/1`),
+            # R6 (`robotron-emigration/1`) et R7 (`robotron-bombe/1`) prolongent la chaîne.
             if profile not in (PROFILE, engine.ROBOTRON_ROBOTS_PROFILE, engine.ROBOTRON_CONSTRUCTION_PROFILE,
-                               engine.ROBOTRON_ATTACK_PROFILE, engine.ROBOTRON_EMIGRATION_PROFILE):
+                               engine.ROBOTRON_ATTACK_PROFILE, engine.ROBOTRON_EMIGRATION_PROFILE,
+                               engine.ROBOTRON_BOMB_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.robotron_combat_supported(profile))
         # R1 garde sa base : le prédicat de R2 n'y entre pas.
@@ -917,7 +930,8 @@ def chain(state, orders, seed, idle):
         except (InvalidTurn, UnsupportedScenario) as error:
             return k, str(error)
         state = replace(state, turn=state.turn + 1, revision=f"v{state.turn + 1}", worlds=result.final.worlds,
-                        fleets=result.final.fleets, players=tuple(result.players), robots=result.robots)
+                        fleets=result.final.fleets, players=tuple(result.players), robots=result.robots,
+                        bombs=result.bombs)
     return None
 
 

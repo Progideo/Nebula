@@ -13,13 +13,13 @@ from .coloniser import (
     Action, COMBAT_ACTIONS, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
-    explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_combat_supported, robotron_construction_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
+    explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_bomb_supported, robotron_combat_supported, robotron_construction_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
 from ._combat_guard import combat_guard
 from ._jihad_turn import declaration_refusal, jihad_fire_may_deplete, jihad_targets
 from .knowledge import (
-    Diagnostic, Knowledge, Review, TotalFleet, converts_report_matches, robots_report_matches,
+    Diagnostic, Knowledge, Review, TotalFleet, bombs_report_matches, converts_report_matches, robots_report_matches,
     treasure_order_available, validate,
 )
 from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate_research, standard_terms
@@ -237,6 +237,8 @@ def _close(
         initial_fields.pop("jihad")  # Lot M7 : empreinte historique des instantanés sans Jihad.
     if initial.robots is None:
         initial_fields.pop("robots")  # Lot R3 : empreinte historique des instantanés sans robots.
+    if initial.bombs is None:
+        initial_fields.pop("bombs")  # Lot R7 : empreinte historique des instantanés sans bombes.
     identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
@@ -386,6 +388,18 @@ class GameTurns:
                     for report in self._publication._published[last.turn].values()):
                 # NBL-D75 et NBL-D76 : l'aperçu et la garde lisent les robots publiés.
                 raise TurnFlowError("robots_publies_differents_de_l_instantane")
+            if (initial.bombs is None) == robotron_bomb_supported(initial.profile):
+                raise TurnFlowError("bombes_absentes_ou_hors_tranche")
+            if previous is not None and initial.bombs is not None:
+                # Lot R7 : flottes porteuses et mondes bombés suivent exactement le résultat officiel.
+                prior = self._publication._resolved.get(initial.turn - 1)
+                if prior is None or initial.bombs != prior.result.bombs:
+                    raise TurnFlowError("bombes_differentes_du_resultat")
+            if initial.bombs is not None and any(
+                    not bombs_report_matches(report, initial.bombs)
+                    for report in self._publication._published[last.turn].values()):
+                # NBL-D100 et NBL-D102 : l'aperçu et la garde lisent les bombes publiées.
+                raise TurnFlowError("bombes_publiees_differentes_de_l_instantane")
             if initial.converts is not None and any(
                     not converts_report_matches(report.knowledge, initial.converts)
                     for report in self._publication._published[last.turn].values()):
