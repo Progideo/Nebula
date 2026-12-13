@@ -22,7 +22,8 @@ import nebula.coloniser as engine
 from nebula import _checkpoint
 from nebula._combat_turn import _ATTACK
 from nebula._jihad_turn import (
-    Jihad, JihadLedger, WorldRecord, check_jihad_ledger, is_corrupted, seed_jihad_ledger, settle_counters,
+    Jihad, JihadLedger, WorldRecord, check_jihad_ledger, is_corrupted, jihad_fire_may_deplete, seed_jihad_ledger,
+    settle_counters,
 )
 from nebula._report_html import _MOTIVES, render_page
 from nebula.coloniser import (
@@ -172,7 +173,8 @@ class DeclarationTests(unittest.TestCase):
     """NBL-D62 : « J:j » au poids 1, un seul Jihad, changement 5 tours après la déclaration."""
 
     def test_declaration_is_recorded_and_immediately_active(self):
-        state = scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 6))
+        # 7 VC : au pire cas (DEF 1, cargaison pleine), 6 pertes au plus ; 6 VC seraient refusés au dépôt.
+        state = scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 7))
         orders = (declare("E"), Order("m-tir", "M", FIRE, "FM", "FE"))
         self.assertEqual(submit_codes(state, "M", orders), set())
         result = finish(*orders, state=state)
@@ -590,16 +592,23 @@ class ThreeTurnFuzzTests(unittest.TestCase):
             with self.subTest(seed=seed, turn=state.turn, refusal=refused):
                 if refused is not None:
                     # Limite de la base (combat, blocage), jamais un code de M3 à M7 : M6 refuse le
-                    # même lot sans les déclarations, sur le même instantané sans registre. Seul le
-                    # +4 en ATT pourrait vider une flotte que M6 laisse en vie (limite de la base).
+                    # même lot sans les déclarations, sur le même instantané sans registre. Le dépôt
+                    # refuse le tir en Jihad qui pourrait vider seul une flotte de la cible (NBL-D63) ;
+                    # reste le tir concentré de plusieurs joueurs, limite de la base partagée avec M6.
                     self.assertNotIn(refusal_code(refused), own_codes)
                     _, m6_refusal = outcome(replace(state, profile=M6, jihad=None),
                                             tuple(o for o in batch if o.action is not J), seed)
                     if m6_refusal == refused:
                         stats["tour_avec_ordres_meme_refus_que_m6"] += 1
                     else:
-                        self.assertEqual(refusal_code(refused), "combat_flotte_detruite_hors_tranche")
-                        stats["tour_avec_ordres_flotte_videe_par_le_bonus"] += 1
+                        self.assertIn(refusal_code(refused), ("combat_flotte_detruite_hors_tranche",
+                                                              "fuite_flotte_detruite_hors_tranche"))
+                        shooters = Counter()
+                        for target in {o.target for o in batch if o.action in (FIRE, CFIRE)}:
+                            shooters[target] = len({o.player for o in batch
+                                                    if o.action in (FIRE, CFIRE) and o.target == target})
+                        self.assertGreater(max(shooters.values()), 1)
+                        stats["tour_avec_ordres_tir_concentre_de_plusieurs_joueurs"] += 1
             if refused is not None:
                 continue
             stats["tour_avec_ordres_resolus"] += 1
@@ -630,9 +639,171 @@ class ThreeTurnFuzzTests(unittest.TestCase):
             self.assertGreater(stats[key], 0, (key, stats))
 
 
+OVERKILL = "tir_en_jihad_destruction_complete_hors_tranche"
+
+
+def overkill_orders(rng, state, ident):
+    """Ordres tirés au hasard pour la garde du dépôt (NBL-D63) : tirs de M sur E ou P, ripostes, fuites.
+
+    Aucun tir concentré de deux joueurs sur une même flotte : c'est la limite de la base que
+    M6 partage (le dépôt d'un joueur ignore les tirs des autres).
+    """
+    here = [f for f in state.fleets if f.vc + f.vt]
+    own = [f for f in here if f.owner == ident]
+    orders = []
+    if ident == "M":
+        if rng.random() < 0.15:
+            orders.append(Order("m-j", "M", J, "M", rng.choice(("E", "P"))))
+        for f in own:
+            targets = [g for g in here if g.world == f.world and g.owner == "E"
+                       or g.world == f.world and g.owner == "P" and rng.random() < 0.3]
+            if targets and rng.random() < 0.8:
+                orders.append(Order(f"m-{f.id}", "M", rng.choice((FIRE, FIRE, CFIRE)), f.id, rng.choice(targets).id))
+        return tuple(orders)
+    worlds = {w.id: w for w in state.worlds}
+    for f in own:
+        enemies = [g for g in here if g.world == f.world and g.owner == "M"]
+        roll = rng.random()
+        if enemies and roll < 0.2:
+            orders.append(Order(f"{ident.lower()}-{f.id}", ident, rng.choice((FIRE, CFIRE)), f.id,
+                                rng.choice(enemies).id))
+        elif ident == "E" and roll < 0.45:
+            # La fuite (R02 § VII.1.6) divise la défense par deux : jamais pire que de rester.
+            orders.append(Order(f"e-{f.id}", "E", Action.MOVE, f.id, rng.choice(worlds[f.world].links)))
+    return tuple(orders)
+
+
+class JihadOverkillTests(unittest.TestCase):
+    """NBL-D63 : un tir en Jihad qui peut vider une flotte de la cible est refusé au dépôt, jamais à la résolution."""
+
+    def test_reviewer_scenario_is_refused_at_deposit(self):
+        # Miria (M, Missionnaire) : 4 VC, ATT 1, Jihad contre E depuis le tour 1. E : 3 VC, DEF 1, sur E0.
+        state = scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 3), jihads=(Jihad("M", "E", 1),))
+        fire = Order("m-tir", "M", FIRE, "FM", "FE")
+        # Sans la garde, la résolution lèverait : 4 × 73 / 100 = 2,92 → 3 VC, toute la flotte FE.
+        self.assertEqual(refusal(state, fire), "combat_flotte_detruite_hors_tranche")
+        # M6 la laisse en vie (4 × 50 / 100 = 2 VC) : c'est bien le +4 qui la vide.
+        self.assertEqual(lost(finish(fire, state=replace(state, profile=M6, jihad=None)), "FE"),
+                         {"perte_vc_combat": 2})
+        # Au tour 4, sans nouvel ordre « J:j » : refus au dépôt, direct comme conditionnel.
+        self.assertEqual(submit_codes(state, "M", (fire,)), {OVERKILL})
+        self.assertEqual(submit_codes(state, "M", (Order("m-tir", "M", CFIRE, "FM", "FE"),)), {OVERKILL})
+        # Déclaration du même lot, sans Jihad au registre : même refus ; sans Jihad du tout, M6 inchangé.
+        fresh = scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 3))
+        self.assertEqual(submit_codes(fresh, "M", (declare("E"), fire)), {OVERKILL})
+        self.assertEqual(submit_codes(fresh, "M", (fire,)), set())
+        # Une flotte d'un autre joueur que la cible n'a pas de +4 : pas de refus propre à M7.
+        other = scene(war("FM", "M", "E0", 4), war("FP", "P", "E0", 3), jihads=(Jihad("M", "E", 1),))
+        self.assertEqual(submit_codes(other, "M", (Order("m-tir", "M", FIRE, "FM", "FP"),)), set())
+
+    def test_large_enough_fleet_is_accepted(self):
+        # Pire cas : DEF 1 inconnu, cargaison pleine (coefficient doublé) : 3 × 2 = 6 pertes au plus.
+        state = scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 7), jihads=(Jihad("M", "E", 1),))
+        fire = Order("m-tir", "M", FIRE, "FM", "FE")
+        self.assertEqual(submit_codes(state, "M", (fire,)), set())
+        result = finish(fire, state=state)
+        self.assertEqual(lost(result, "FE"), {"perte_vc_combat": 3})
+        self.assertEqual(gain(result, "M"), 6)
+        # Six VC : refusés, même si la flotte réelle (sans cargaison) survivrait.
+        six = scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 6), jihads=(Jihad("M", "E", 1),))
+        self.assertEqual(submit_codes(six, "M", (fire,)), {OVERKILL})
+
+    def test_own_fleets_firing_together_are_summed(self):
+        # Deux flottes de M de 2 VC : seule, chacune touche 2 (pire cas 4 < 6) ; ensemble 2,92 → 3 (6).
+        state = scene(war("FM", "M", "E0", 2), war("FN", "M", "E0", 2), war("FE", "E", "E0", 6),
+                      jihads=(Jihad("M", "E", 1),))
+        one = Order("m-1", "M", FIRE, "FM", "FE")
+        both = (one, Order("m-2", "M", FIRE, "FN", "FE"))
+        self.assertEqual(submit_codes(state, "M", (one,)), set())
+        self.assertEqual(submit_codes(state, "M", both), {OVERKILL})
+
+    def test_worst_case_formula(self):
+        self.assertTrue(jihad_fire_may_deplete(((4, 0),), 1, 3, None))
+        self.assertTrue(jihad_fire_may_deplete(((4, 0),), 1, 6, None))
+        self.assertFalse(jihad_fire_may_deplete(((4, 0),), 1, 7, None))
+        # DEF 12 publié (CDef 31) : le coefficient des VT (70) reste le pire, 3 × 0,7 × 2 = 4,2 → 5 < 6.
+        self.assertFalse(jihad_fire_may_deplete(((4, 0),), 1, 6, 12))
+        # ATT 10 + 4 = 14 (CAtt 173), VT à 30 : (4 × 173 + 2 × 30) / 100 = 7,52 → 8, pire cas 16.
+        self.assertTrue(jihad_fire_may_deplete(((4, 2),), 10, 16, None))
+        self.assertFalse(jihad_fire_may_deplete(((4, 2),), 10, 17, None))
+
+    def test_multi_turn_fuzz_no_refusal_at_resolution(self):
+        """Deux tours avec ordres puis deux sans ordre : aucun lot accepté ne lève à la résolution,
+        sauf une limite de la base que M6 lève aussi, sur le même lot sans déclaration."""
+        rng = random.Random(20261223)
+        stats = Counter()
+        for seed in range(150):
+            fleets = [war("FM", "M", "E0", rng.randint(1, 8)), war("FE", "E", "E0", rng.randint(1, 14)),
+                      war("FF", "E", "E0", rng.randint(1, 14), rng.randint(0, 2)),
+                      war("FP", "P", "E0", rng.randint(1, 10))]
+            if rng.random() < 0.5:
+                fleets.append(war("FN", "M", "E0", rng.randint(1, 4), rng.randint(0, 2)))
+            jihads = (Jihad("M", "E", rng.randint(1, 3)),) if rng.random() < 0.8 else ()
+            state = scene(*fleets, jihads=jihads, players={"M": {"att": rng.randint(1, 10)},
+                                                           "E": {"defence": rng.randint(1, 6)}})
+            for step in range(4):
+                batch = []
+                if step < 2:
+                    app = open_game(state)
+                    for ident in ("M", "E", "P"):
+                        kept, codes = submit_with_retry(app, ident, overkill_orders(rng, state, ident), state.turn)
+                        stats["tirs_refuses_au_depot"] += OVERKILL in codes
+                        batch.extend(kept)
+                batch = tuple(batch)
+                stats["tirs_du_missionnaire_acceptes"] += sum(o.player == "M" and o.action in (FIRE, CFIRE)
+                                                              for o in batch)
+                result, refused = outcome(state, batch, seed)
+                with self.subTest(seed=seed, turn=state.turn, refusal=refused):
+                    if refused is not None:
+                        _, m6_refusal = outcome(replace(state, profile=M6, jihad=None),
+                                                tuple(o for o in batch if o.action is not J), seed)
+                        self.assertEqual(refused, m6_refusal)
+                        self.assertTrue(batch)
+                if refused is not None:
+                    stats["limite_de_la_base_partagee_avec_m6"] += 1
+                    break
+                stats["tours_avec_ordres_resolus" if step < 2 else "tours_sans_ordre_resolus"] += 1
+                stats["points_du_jihad"] += gain(result, "M")
+                state = following(state, result, f"v{state.turn + 1}")
+        self.assertGreater(stats["tours_sans_ordre_resolus"], 150, stats)
+        for key in ("tirs_refuses_au_depot", "tirs_du_missionnaire_acceptes", "points_du_jihad"):
+            self.assertGreater(stats[key], 0, (key, stats))
+
+
+class FireSiteTests(unittest.TestCase):
+    """NBL-D64 : le monde du tir est porté par chaque destruction, jamais deviné depuis l'identifiant visé."""
+
+    def test_fleet_named_like_a_world(self):
+        # E0 appartient à E (corrompu) ; N est un monde neutre. Une flotte de P nommée « N »
+        # en orbite d'E0 rapporte, comme « FX », 2 × 2 points en Jihad, sans pénalité D59.
+        for name in ("FX", "N"):
+            with self.subTest(name=name):
+                state = scene(war("FM", "M", "E0", 4), war(name, "P", "E0", 6), jihads=(Jihad("M", "E", 1),))
+                result = finish(Order("m-tir", "M", FIRE, "FM", name), state=state)
+                self.assertEqual(lost(result, name), {"perte_vc_combat": 2})
+                self.assertEqual((gain(result, "M"), penalty(result, "M")), (4, 0))
+                self.assertIn(Event("14", "destruction_en_jihad", "FM", "M", name, 2), result.events)
+
+
+class ReportSignatureTests(unittest.TestCase):
+    """NBL-D65 : le champ `jihad` précède l'inventaire des rapports à trésors (Python 3.9, sans `kw_only`)."""
+
+    def test_positional_inventory_is_refused(self):
+        from nebula.publication import PublishedTreasureReport
+        view = met_view("M", STATE)
+        intel = JihadIntel("E", 2, 7)
+        # L'ancien appel positionnel place l'inventaire dans `jihad` : refusé, jamais publié.
+        with self.assertRaisesRegex(ValueError, "jihad_publie"):
+            PublishedTreasureReport(view, (), (), (), None, None, (), ())
+        with self.assertRaisesRegex(ValueError, "jihad_publie_hors_profil"):
+            PublishedTreasureReport(view, jihad=intel)
+        self.assertEqual(PublishedReport(view, jihad=intel).jihad, intel)
+
+
 class DurableTests(unittest.TestCase):
     def test_checkpoint_round_trip_and_next_turn(self):
-        state = scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 6))
+        # 7 VC : au pire cas (DEF 1, cargaison pleine), 6 pertes au plus ; 6 VC seraient refusés au dépôt.
+        state = scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 7))
         app = open_game(state)
         now = [H - TICK]
         app._clock = lambda: now[0]

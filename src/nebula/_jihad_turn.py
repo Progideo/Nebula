@@ -9,7 +9,11 @@ le dépôt et la projection des rapports.
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Mapping, Optional
+
+from ._combat_turn import _ATTACK, _DEFENCE
+from .duel import NavalForce, _damage_for_strength
 
 # R02 § VI.4.1 p. 29.
 JIHAD_ATTACK_BONUS = 4  # « il dispose de +4 en ATT contre son ennemi, quel que soit son niveau d'ATT »
@@ -54,8 +58,10 @@ def seed_jihad_ledger(worlds) -> JihadLedger:
     """NBL-D65 : registre au lancement du profil.
 
     Chaque monde possédé a son propriétaire actuel pour premier propriétaire ;
-    aucun Jihad et aucun tour de possession compté : rien n'est inventé sur un
-    passé que l'instantané ne porte pas.
+    aucun Jihad et aucun tour de possession compté. Exact au tour 1 de
+    `provision_pilot` (mondes de départ) ; sur un instantané en cours de partie,
+    le passé que l'instantané ne porte pas est écrasé : propriétaire actuel
+    déclaré premier propriétaire, monde neutre sans historique (limite de D65).
     """
     return JihadLedger((), tuple(WorldRecord(w.id, w.owner) for w in sorted(worlds, key=lambda w: w.id)
                                  if w.owner is not None))
@@ -188,20 +194,48 @@ def jihad_awards(destructions, roles: Mapping[str, str], targets: Mapping[str, s
                  corrupted_sites) -> tuple[Counter, tuple, tuple]:
     """NBL-D64 : +2 points par vaisseau détruit en Jihad ; sépare les destructions de D59.
 
-    `destructions` : quintuplets (auteur, unité, joueur visé, cible, nombre) de
-    M6 ; `corrupted_sites(auteur, cible)` dit si la cible se trouvait, au poids
-    14, sur un monde corrompu par la cible du Jihad de l'auteur. Une destruction
+    `destructions` : sextuplets (auteur, unité, joueur visé, cible, nombre,
+    monde du tir) ; `corrupted_sites(auteur, monde)` dit si le monde du tir (le
+    monde visé, ou l'orbite de la flotte visée au poids 14) est corrompu par la
+    cible du Jihad de l'auteur. Le monde est porté par la destruction : il
+    n'est jamais déduit de l'identifiant de la cible, qu'une flotte peut
+    partager avec un monde. Une destruction
     en Jihad ne coûte jamais le point de pénalité de D59. Rend les gains, les
     destructions ordinaires (pour D59) et les destructions en Jihad.
     """
     gains, rest, holy = Counter(), [], []
     for entry in destructions:
-        author, _, victim, target, count = entry
+        author, _, victim, _, count, site = entry
         aim = targets.get(author)
         if (count and roles.get(author) == "missionnaire" and aim is not None
-                and (victim == aim or corrupted_sites(author, target))):
+                and (victim == aim or corrupted_sites(author, site))):
             gains[author] += JIHAD_POINTS * count
             holy.append(entry)
         else:
             rest.append(entry)
     return gains, tuple(rest), tuple(holy)
+
+
+def jihad_fire_may_deplete(shooters, attack: int, total: int, defence: Optional[int]) -> bool:
+    """NBL-D63 : le tir en Jihad peut-il, au pire cas, vider la flotte visée ?
+
+    Garde du dépôt (code `tir_en_jihad_destruction_complete_hors_tranche`) : la
+    base refuse à la résolution une flotte vidée par un tir
+    (`combat_flotte_detruite_hors_tranche`, `fuite_flotte_detruite_hors_tranche`),
+    et le +4 peut vider une flotte que M6 laisserait en vie. `shooters` donne
+    les (VC, VT) des flottes du Missionnaire qui tirent sur la flotte, `attack`
+    son ATT au plus haut ce tour, `total` la taille publiée de la flotte visée
+    et `defence` le DEF publié de sa cible, `None` s'il ne le connaît pas.
+
+    Même formule que la résolution (R02 § VII.1.2 p. 37, NBL-D11 pour plusieurs
+    flottes du même tireur) : puissance exacte avec le +4, un seul arrondi.
+    Pire cas pour la cible : DEF 1 s'il est inconnu, le plus fort des
+    coefficients VC et VT (70), cargaison pleine (coefficient doublé) et pas de
+    fuite (qui divise la défense par deux).
+    """
+    level = min(attack + JIHAD_ATTACK_BONUS, len(_ATTACK) - 1)
+    strength = Fraction(sum(vc * _ATTACK[level] + vt * 30 for vc, vt in shooters), 100)
+    coefficient = max(_DEFENCE[1 if defence is None else defence], 70)
+    worst = NavalForce(total, 0, total, 0, coefficient, 1)
+    damage = _damage_for_strength(strength, worst)
+    return damage.vc_lost + damage.vt_lost >= total

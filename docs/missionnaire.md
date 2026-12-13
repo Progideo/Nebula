@@ -656,16 +656,24 @@ celles de M3 à M6 (Empereur, Antiquaire, Missionnaire).
 - **+4 en ATT** ([NBL-D63](decisions.md#nbl-d63--le-4-en-att-ne-vaut-que-contre-la-cible-du-jihad-acceptée-le-13-décembre-2026)) : contre les flottes et les protections de la
   cible, dans les tirs directs, conditionnels, concentrés (et la répartition D60)
   et sur protections ; CAtt 157 et 173 aux niveaux 13 et 14. Pas de bonus contre
-  un tiers, même sur un monde corrompu.
+  un tiers, même sur un monde corrompu. Le dépôt refuse
+  (`tir_en_jihad_destruction_complete_hors_tranche`) le tir direct ou
+  conditionnel du Missionnaire sur une flotte de sa cible (registre d’ouverture
+  ou déclaration du même lot) qui pourrait, au pire cas avec le +4, la vider :
+  pertes au moins égales à sa taille publiée (`TotalFleet`), avec le DEF publié
+  de la cible, sinon DEF 1, cargaison pleine et sans fuite.
 - **Points** ([NBL-D64](decisions.md#nbl-d64--points-du-jihad-et-vaisseaux-dun-monde-corrompu-acceptée-le-13-décembre-2026)) : +2 par vaisseau détruit de la cible, ou situé
   sur un monde corrompu par elle, sans la pénalité de D59 ; la pénalité reste due
   pour les autres. Motif `destructions_en_jihad` (« Destructions en Jihad »),
   publié au seul Missionnaire, s’il n’est pas nul ; trace interne
   `destruction_en_jihad`, publiée à personne. `destruction_penalties` reçoit la
-  table des cibles.
+  table des cibles. Chaque destruction porte le monde du tir (monde visé, ou
+  orbite de la flotte visée avant les tirs) : la corruption ne le devine jamais
+  depuis l’identifiant de la cible, qu’une flotte peut partager avec un monde.
 - **Mondes corrompus** ([NBL-D65](decisions.md#nbl-d65--compteurs-de-corruption-et-indication-dans-le-compte-rendu-acceptée-le-13-décembre-2026)) : premier propriétaire et tours de
   possession cumulés, amorcés au lancement (premier propriétaire = propriétaire
-  actuel, aucun tour compté), augmentés à la mise au point. Le rapport du seul
+  actuel, aucun tour compté : exact au tour 1, mais un amorçage en cours de
+  partie écrase le passé), augmentés à la mise au point. Le rapport du seul
   Missionnaire en Jihad porte `JihadIntel` (cible, tour de déclaration, premier
   tour de changement, mondes qu’il voit ce tour et que la cible a corrompus) ; la
   fiche web l’affiche sous le nom du monde. Les rapports des autres joueurs sont
@@ -684,9 +692,20 @@ celles de M3 à M6 (Empereur, Antiquaire, Missionnaire).
 
 Restent hors tranche : les populations et industries détruites, les martyrs et la
 bombe (D66) ; un formulaire de déclaration ; les limites de la base et de M3 à
-M6, inchangées. Le +4 peut vider une flotte que M6 laisserait en vie : la base
-refuse alors le tour à la résolution (`combat_flotte_detruite_hors_tranche`), une
-limite que M6 ne contrôle pas non plus au dépôt (D63).
+M6, inchangées. Le +4 peut vider une flotte de la cible que M6 laisserait en
+vie ; la base refuserait alors le tour à la résolution :
+`combat_flotte_detruite_hors_tranche`, ou `fuite_flotte_detruite_hors_tranche`
+si la flotte visée fuit. Le dépôt refuse donc ce tir quand, au pire cas, il
+pourrait vider la flotte (D63) : DEF publié de la cible s’il est connu du
+Missionnaire, sinon DEF 1 ; coefficient 70 des VT s’il est plus fort ;
+cargaison pleine ; pas de fuite, qui divise la défense par deux et couvre donc
+la variante de fuite ; ATT après la recherche ATT du lot ; constructions et
+transferts du lot vers la flotte tireuse comptés comme des VC ; plusieurs
+flottes du Missionnaire sur la même cible additionnées (D11). Reste la même
+limite de base que M6 pour un tir sans bonus : ce que le dépôt d’un joueur ne
+voit pas, transferts du poids 11 des autres joueurs (flotte visée allégée,
+flotte du Missionnaire alimentée) et tirs concentrés de plusieurs joueurs sur
+la même flotte ; la base refuse alors le tour à la résolution, comme M6.
 
 La [recette](../tests/test_missionnaire_jihad.py) couvre la déclaration active le
 tour même, le remplacement au tour T + 5 et son refus avant, la même cible, la
@@ -706,12 +725,21 @@ donnent les mêmes diagnostics de dépôt et le même résultat qu’en M6. Un t
 300 galaxies (`combat_state` de M6 avec Jihad et compteurs aléatoires, au tour 4
 ou au tour 9 ; postures, sondages, PC, tirs et « J:j » valides ou non, déposés par
 `GameTurns.submit` avec un second dépôt sans les ordres refusés) joue trois
-tours, les deux derniers sans ordre : 247 tours avec ordres se résolvent ; 52 des
-53 autres sont refusés à l’identique par M6 sur le même lot sans déclaration, le
-dernier par `combat_flotte_detruite_hors_tranche`, flotte vidée par le +4 ; puis
-247 et 247 tours sans ordre. Sur ce tirage : 109 déclarations acceptées dont 28
+tours, les deux derniers sans ordre : 253 tours avec ordres se résolvent ; les
+47 autres sont refusés à l’identique par M6 sur le même lot sans déclaration
+(seul un tir concentré de plusieurs joueurs pourrait encore s’en écarter) ; puis
+253 et 253 tours sans ordre. Sur ce tirage : 108 déclarations acceptées dont 28
 changements, 288 refus M7 au dépôt, 45 vaisseaux détruits en Jihad (90 points),
-dont 3 destructions sur un monde corrompu d’un tiers.
+dont 3 destructions sur un monde corrompu d’un tiers. La garde du dépôt est
+couverte par le scénario de la revue (4 VC d’ATT 1 en Jihad contre E depuis le
+tour 1, 3 VC d’E sur E0, « FM * FE » au tour 4 : refusé au dépôt, alors que la
+résolution aurait levé `combat_flotte_detruite_hors_tranche`), une flotte assez
+grosse (7 VC, admise), deux flottes du Missionnaire additionnées, la formule du
+pire cas, et un tirage de 150 parties sur quatre tours (deux avec ordres, deux
+sans ordre ; tirs et fuites aléatoires) où aucun lot accepté ne lève à la
+résolution, hors des limites de base que M6 lève à l’identique ; ce tirage
+échoue (fuite et combat) si la garde est retirée. Une flotte de P nommée « N »
+(comme le monde neutre N) en orbite d’E0 rapporte +4 comme une flotte « FX ».
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_jihad.py -v

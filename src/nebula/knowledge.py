@@ -1140,6 +1140,8 @@ class PlayerReport:
     score: OwnScore
     known_names: Optional[PublishedNames] = None
     known_military: tuple[KnownMilitaryTechnology, ...] = ()
+    # Lot M7. Python 3.9 n'a pas `kw_only` : ce champ précède ceux de
+    # `PlayerTreasureReport`, à passer par mot-clé (NBL-D65).
     jihad: Optional[JihadIntel] = None
 
 
@@ -1165,6 +1167,12 @@ class OwnTreasure:
 class PlayerTreasureReport(PlayerReport):
     own_treasures: tuple[OwnTreasure, ...] = ()
     museum_worlds: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        # Aucun profil à trésors n'a de Jihad : un inventaire passé par position
+        # dans `jihad` (champ hérité, NBL-D65) est refusé, jamais publié.
+        if self.jihad is not None:
+            raise ValueError("jihad_publie_hors_profil")
 
 
 _SPECIAL_LABELS = {

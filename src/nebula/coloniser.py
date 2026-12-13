@@ -2021,14 +2021,17 @@ def _apply_deconversion(state, orders, worlds, fleets, converts, contested, outc
 def destruction_penalties(destructions, players, jihad_targets=MappingProxyType({})) -> Counter:
     """Lot M6 : −1 point par vaisseau, population ou industrie détruit en combat (R02 § VI.4 p. 29).
 
-    `destructions` contient des quintuplets (auteur, unité, joueur visé, cible,
-    nombre). Seuls les Missionnaires perdent des points (NBL-D59). Point
-    d'extension du Jihad (M7) : `jihad_targets[missionnaire]` nomme sa cible,
-    dont les destructions ne coûtent rien ici ; M7 y ajoutera ses 2 points. Le
-    profil M6 n'a pas de Jihad : la table est toujours vide.
+    `destructions` contient des entrées (auteur, unité, joueur visé, cible,
+    nombre[, monde du tir]) ; le monde du tir, ajouté par M7, n'est pas lu ici.
+    Seuls les Missionnaires perdent des points (NBL-D59). `jihad_targets`
+    nomme la cible du Jihad de chaque Missionnaire (M7) : une destruction de
+    cette cible ne coûte rien ici. Dans M7, la résolution a déjà retiré toutes
+    les destructions en Jihad, y compris celles sur un monde corrompu, qui
+    rapportent 2 points (NBL-D64) ; la table sert de garde. Dans M6, elle est
+    toujours vide.
     """
     penalties = Counter()
-    for author, _, victim, _, count in destructions:
+    for author, _, victim, _, count, *_ in destructions:
         if players[author].role != "missionnaire" or not count:
             continue
         if victim is not None and jihad_targets.get(author) == victim:
@@ -2875,20 +2878,22 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     ):
         raise UnsupportedScenario("traversee_monde_vise_hors_tranche")
     # Lot M6 (R02 § VI.4 p. 29, NBL-D59) : vaisseaux détruits par chaque tireur,
-    # (joueur, flotte tireuse, joueur visé, flotte ou monde visé, nombre), décomptés aux points.
+    # (joueur, flotte tireuse, joueur visé, flotte ou monde visé, nombre, monde du tir),
+    # décomptés aux points. Le monde du tir sert à la corruption de M7 (NBL-D64) : il est
+    # porté par chaque destruction, jamais deviné depuis l'identifiant de la cible.
     penalties_enabled = missionary_penalties_supported(state.profile)
     destructions = []
     # Lot M7 (NBL-D64, NBL-D65) : corruption lue au poids 14, sur les compteurs
     # d'ouverture et les propriétaires de ce moment, que les tirs ne changent pas.
     owners_at_fire = {ident: w.owner for ident, w in worlds.items()}
-    sites_at_fire = {ident: f.world for ident, f in fleets.items()}
     records_at_fire = corruption_index(ledger)
     for shot in protections:
         order, world = shot.order, worlds[shot.world]
         worlds[world.id] = replace(world, vi=world.vi - shot.vi_lost, vp=world.vp - shot.vp_lost)
         outcome(order)
         events.append(Event("14", "tir_protections", order.subject, order.player, world.id))
-        destructions.append((order.player, order.subject, world.owner, world.id, shot.vi_lost + shot.vp_lost))
+        destructions.append((order.player, order.subject, world.owner, world.id, shot.vi_lost + shot.vp_lost,
+                             world.id))
         for kind, amount in (("vi", shot.vi_lost), ("vp", shot.vp_lost)):
             if amount:
                 events.append(Event("14", f"perte_{kind}_combat", world.id, world.owner, order.subject, amount))
@@ -2929,7 +2934,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             events.append(Event("14", "tir_flotte", order.subject, order.player, order.target))
             if damage is not None:
                 destructions.append((order.player, order.subject, before_fire[order.target].owner, order.target,
-                                     damage.vc_lost + damage.vt_lost))
+                                     damage.vc_lost + damage.vt_lost, before_fire[order.target].world))
                 if order.target in carriers_before_combat:
                     accept_treasure_fleet_depletion(
                         carriers_before_combat[order.target], fleets[order.target], damage,
@@ -2953,8 +2958,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     (o.subject, attack_power(before_fire[o.subject], players[o.player],
                                              jihad_bonus(aims, o.player, before_fire[target].owner)))
                     for o in shooters))
-                destructions.extend((o.player, o.subject, before_fire[target].owner, target, shares[o.subject])
-                                    for o in shooters)
+                destructions.extend((o.player, o.subject, before_fire[target].owner, target, shares[o.subject],
+                                     before_fire[target].world) for o in shooters)
             for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
                 if amount:
                     events.append(Event("14", f"perte_{kind}_combat", target, fleets[target].owner, amount=amount))
@@ -3028,18 +3033,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     if jihad_enabled:
         aims = jihad_targets(ledger)
 
-        def corrupted_site(author, target):
-            # R02 § VI.4.1 : la cible (flotte ou monde) était sur un monde corrompu par l'ennemi.
-            site = target if target in owners_at_fire else sites_at_fire[target]
+        def corrupted_site(author, site):
+            # R02 § VI.4.1 : la cible (flotte ou monde) était sur un monde corrompu par l'ennemi ;
+            # `site` est le monde du tir, porté par la destruction (monde visé ou orbite de la flotte).
             return is_corrupted(records_at_fire.get(site), owners_at_fire[site], aims.get(author))
 
         jihad_gains, ordinary_destructions, holy = jihad_awards(
             destructions, {p.id: p.role for p in players.values()}, aims, corrupted_site)
-        for author, unit, _, target, count in holy:
+        for author, unit, _, target, count, _ in holy:
             # Trace interne, non publiée : le motif « destructions_en_jihad » en fait la somme.
             events.append(Event("14", "destruction_en_jihad", unit, author, target, count))
     if penalties_enabled:
-        for author, unit, _, target, count in ordinary_destructions:
+        for author, unit, _, target, count, _ in ordinary_destructions:
             if count and players[author].role == "missionnaire":
                 # Trace interne, non publiée : le motif du rapport privé en fait la somme.
                 events.append(Event("14", "destruction_du_missionnaire", unit, author, target, count))

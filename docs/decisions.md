@@ -1268,12 +1268,40 @@ soit 3 et 2.
 R02 § VI.4.1, p. 29 : « Lorsque le missionnaire déclare le Jihad, il dispose de
 +4 en ATT contre son ennemi, quel que soit son niveau d’ATT. Ainsi un
 missionnaire peut avoir une ATT de 10. Dans ce cas lorsqu’il tire sur son Jihad,
-il a une ATT de 14 » ; § IV.3.2, p. 16 : tableau du CAtt et sa règle. Le +4 peut
-vider une flotte que M6 laisserait en vie : la base refuse alors le tour à la
-résolution (`combat_flotte_detruite_hors_tranche`), sans contrôle au dépôt,
-comme pour tout tir dans M6 ; les tirs des autres joueurs ne sont pas connus au
-dépôt. Recommandation retenue selon la consigne du propriétaire du projet du
-12 décembre 2026.
+il a une ATT de 14 » ; § IV.3.2, p. 16 : tableau du CAtt et sa règle.
+
+Le +4 peut vider une flotte de la cible que M6 laisserait en vie ; la base
+refuse alors le tour à la résolution : `combat_flotte_detruite_hors_tranche`,
+ou `fuite_flotte_detruite_hors_tranche` si la flotte visée fuit (R02 § VII.1.6).
+Pour qu’un lot accepté ne lève jamais à la résolution, le profil M7 refuse au
+dépôt, avec le code `tir_en_jihad_destruction_complete_hors_tranche`, le tir
+direct ou conditionnel du Missionnaire sur une flotte de sa cible de Jihad
+(registre d’ouverture, ou déclaration du même lot, qui le remplace au poids 1)
+quand, au pire cas, ses pertes avec le +4 atteignent la taille publiée de cette
+flotte (`TotalFleet`). Même formule que la résolution (puissance exacte, un seul
+arrondi, D11 pour plusieurs flottes du Missionnaire sur la même cible) ; pire
+cas pour la cible : son DEF publié au Missionnaire (renseignement ALI), sinon
+DEF 1, le plus fort des coefficients VC et VT (70), cargaison pleine
+(coefficient doublé) et pas de fuite (qui divise la défense par deux, donc
+couvre la variante de fuite). Côté tireur : son ATT après la recherche ATT de son
+lot, comptée comme acquise, et ses flottes publiées augmentées des
+constructions et transferts de son lot vers elles, comptés comme des VC. La
+garde ne lit que ce que le Missionnaire connaît déjà et ne révèle rien. Ainsi,
+4 VC de Miria (ATT 1) en Jihad contre E depuis le tour 1 : « FM * FE » sur 3 VC
+d’E (DEF 1) touche 3, soit 6 pertes au pire cas doublé : refusé au dépôt pour
+une flotte FE de 6 VC ou moins, admis à partir de 7. Restent, comme dans M6
+pour un tir sans bonus, les limites de la base que le dépôt d’un joueur ne peut pas voir : les ordres des
+autres joueurs, transferts du poids 11 qui allègent la flotte visée ou
+alimentent celle du Missionnaire, tirs concentrés de plusieurs joueurs (D11)
+sur la même flotte ; la base refuse alors le tour à la résolution, comme M6.
+Les autres profils ne changent pas.
+
+Lecture alternative, que le propriétaire du projet peut arbitrer : « son
+Jihad » de § VI.4.1 désignerait tout ce qui rapporte en Jihad (§ VI.4.1, mondes
+corrompus), et le +4 vaudrait aussi pour les tirs contre des tiers sur un monde
+corrompu par la cible. La lecture retenue reste littérale : le +4 ne vaut que
+contre l’« ennemi ». Recommandation retenue selon la consigne du propriétaire du
+projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m7--profil-missionnaire-jihad1).
 
 ## NBL-D64 — Points du Jihad et vaisseaux d’un monde corrompu (acceptée le 13 décembre 2026)
@@ -1288,7 +1316,9 @@ publiés dans son seul rapport privé sous le motif `destructions_en_jihad`
 (« Destructions en Jihad »), s’il n’est pas nul. La table des cibles du point
 d’extension `destruction_penalties` de M6 est remplie, et les destructions en
 Jihad lui sont retirées avant le décompte. La corruption est lue au poids 14 :
-compteurs d’ouverture et propriétaire de ce moment.
+compteurs d’ouverture et propriétaire de ce moment, sur le monde du tir que
+chaque destruction porte (monde visé, ou orbite de la flotte visée avant les
+tirs), jamais déduit de l’identifiant de la cible.
 
 Miria, en Jihad contre E : « FM * FE » détruit 3 VC, +6, aucune pénalité, score
 40 + 5 + 6 = 51. « FM * FP » sur FP de P en orbite d’E0 (monde d’E) détruit
@@ -1313,8 +1343,14 @@ Le registre du Jihad garde, par monde, son premier propriétaire et, par joueur,
 le nombre de tours où il l’a possédé, non forcément consécutifs. Au lancement du
 profil (`provision_pilot`, ou un instantané amorcé par un constructeur de
 confiance), chaque monde possédé a son propriétaire actuel pour premier
-propriétaire, sans tour compté : aucun passé n’est inventé, et un monde neutre
-n’a pas d’historique. À la mise au point, chaque monde possédé dans l’état final
+propriétaire, sans tour compté, et un monde neutre n’a pas d’historique. Au
+tour 1 de `provision_pilot`, c’est exact : les mondes possédés sont les mondes
+de départ, qu’aucun autre joueur n’a possédés. Limite : l’amorçage d’un
+instantané en cours de partie, lui, déclare le propriétaire actuel « premier
+propriétaire » même si le monde a été pris à un autre ; les tours de
+possession repartent de zéro, et un monde neutre y perd son historique
+(premier capteur, tours de possession). Le passé est donc écrasé, pas
+reconstitué. Ce lot n’amorce le registre qu’au lancement du profil. À la mise au point, chaque monde possédé dans l’état final
 ajoute 1 au compteur de son propriétaire ; un monde sans premier propriétaire
 reçoit le premier preneur des captures du tour (émigration, conversion, capture
 ordinaire), sinon son propriétaire final. Un monde est corrompu par un joueur
@@ -1344,10 +1380,26 @@ est respectée : L’ennemi a été le premier à capturer le monde ; L’ennemi
 propriétaire actuel du monde ; L’ennemi a possédé 5 tours ou plus le monde (pas
 forcément consécutivement). Un tel monde est indiqué clairement dans le CR du
 joueur juste en-dessous du nom du monde » ; § VIII.1, p. 47, mise au point :
-« On augmente les compteurs (possession, corruption de mondes) ». Les mondes de
+« On augmente les compteurs (possession, corruption de mondes) ».
+
+Lecture retenue, « premier capteur = premier propriétaire » : les mondes de
 départ, attribués à la création, sont comptés comme pris par leur premier
-propriétaire. Recommandation retenue selon la consigne du propriétaire du projet du
-12 décembre 2026.
+propriétaire, si bien qu’un monde de départ reste corrompu à vie par lui, même
+après l’avoir perdu. Autre lecture possible, que le propriétaire du projet peut
+arbitrer : « capturer » ne viserait que la prise d’un monde par capture
+(émigration, conversion, capture ordinaire), et un monde de départ n’aurait pas
+de premier capteur tant qu’il n’est pas pris. Cas limite : un monde neutre
+capturé puis neutralisé dans le même tour (neutre dans l’état final) ne reçoit
+pas de premier propriétaire à la mise au point ; le preneur suivant le
+deviendra (`settle_counters`). Recommandation retenue selon la consigne du
+propriétaire du projet du 12 décembre 2026.
+
+Le champ `jihad` des rapports (`PlayerReport`, `PublishedReport`) suit leurs
+champs historiques et précède, par héritage, l’inventaire propre des rapports à
+trésors (`own_treasures`, `museum_worlds`) : Python 3.9 n’a pas `kw_only`.
+Ces champs se passent par mot-clé ; un inventaire passé par position tombe dans
+`jihad` et le rapport est refusé (`jihad_publie_invalide`,
+`jihad_publie_hors_profil`), aucun profil à trésors n’ayant de Jihad.
 Voir [le Missionnaire](missionnaire.md#m7--profil-missionnaire-jihad1).
 
 ## NBL-D66 — Martyrs, populations, industries et bombe du Jihad hors tranche (acceptée le 13 décembre 2026)
