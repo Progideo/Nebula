@@ -150,6 +150,39 @@ class IndustryTurnTests(unittest.TestCase):
         self.assertEqual(record(report_b.knowledge.worlds, "B0").details.own_role, "antiquaire")
         self.assertNotIn("A0", repr(asdict(report_b)))
 
+    def test_deposit_uses_the_players_own_class_when_the_report_does_not_publish_it(self):
+        """NBL-D104 : `own_role` (fiche du joueur, au dépôt) fixe le coût, sans rien changer à l'aperçu."""
+        from nebula.knowledge import validate
+        # A0 a 2 VI et en construit 2 : 4 VI au poids 7 (R02 § IV.5 p. 20 : 4 VI pour l'Empereur,
+        # 5 pour le Missionnaire, 6 pour les autres classes).
+        lot = (BUILD_VI, CONVERT)
+        unknown = revise_view(A, STATE)  # rapport sans classe, comme celui du tour zéro
+        pirate = revise_view(A, STATE, "pirate")  # classe publiée, hors des coûts lus dans le rapport
+        for view in (unknown, pirate):
+            self.assertTrue(validate(view, INDUSTRY_PROFILE, lot).accepted)
+            for role, accepted in (("empereur", True), ("missionnaire", False), ("antiquaire", False),
+                                   ("marchand", False), ("pirate", False), ("explorateur", False),
+                                   ("robotron", False)):
+                with self.subTest(view=view is pirate, role=role):
+                    review = validate(view, INDUSTRY_PROFILE, lot, own_role=role)
+                    self.assertEqual(review.accepted, accepted)
+                    if not accepted:
+                        self.assertIn(Diagnostic("erreur", "vi_de_conversion_insuffisants", (CONVERT.id,)),
+                                      review.diagnostics)
+        # Une classe publiée garde la priorité ; sans `own_role`, le contrôle est celui d'avant NBL-D104.
+        self.assertTrue(validate(revise_view(A, STATE, "empereur"), INDUSTRY_PROFILE, lot,
+                                 own_role="empereur").accepted)
+        self.assertIn(Diagnostic("condition", "cout_classe_non_publie", (CONVERT.id,)),
+                      validate(unknown, INDUSTRY_PROFILE, lot, own_role="robotron").diagnostics)
+        # Budget de A0 : 2 industries coûtent 8 UP à l'Empereur, 10 aux autres classes.
+        budget = min(record(STATE.worlds, "A0").industries, record(STATE.worlds, "A0").population,
+                     record(STATE.worlds, "A0").mp)
+        spend = (replace(BUILD, amount=2), replace(DEP, amount=budget - 8))
+        for role, accepted in (("empereur", True), ("pirate", False), ("missionnaire", False)):
+            with self.subTest(budget=role):
+                self.assertEqual(validate(unknown, INDUSTRY_PROFILE, spend, own_role=role).accepted, accepted)
+        self.assertTrue(validate(unknown, INDUSTRY_PROFILE, spend).accepted)
+
     def test_a_visible_foreign_world_does_not_publish_its_owners_class(self):
         visiting = replace(STATE, fleets=tuple(replace(f, world="B0") if f.id == "FA" else f
                                                for f in STATE.fleets))

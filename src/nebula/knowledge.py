@@ -441,8 +441,13 @@ def validate(
     view: Knowledge, profile: Profile, orders: tuple[Order, ...], *,
     foreign_fleets: tuple[Union["DetailedFleet", "TotalFleet"], ...] = (),
     own_unloadable_treasures: frozenset[str] = frozenset(),
+    own_role: Optional[str] = None,
 ) -> Review:
-    """Valide la vue publiée, avec une autorisation propre optionnelle au dépôt."""
+    """Valide la vue publiée, avec une autorisation propre optionnelle au dépôt.
+
+    `own_role` : classe du joueur lui-même, que le dépôt tient de sa fiche (NBL-D104). Elle fixe
+    le coût des industries quand le rapport ne la publie pas (rapport du tour zéro, Pirate).
+    """
     _require_published(view)
     if not profile_supported(profile):
         return Review((Diagnostic("erreur", "profil_hors_tranche"),))
@@ -1060,7 +1065,7 @@ def validate(
     conversion_costs = {}
     for ident, claims in sorted(conversions.items()):
         details = owned_details(worlds[ident])
-        low, high = industry_cost_range(_industry_role(details),
+        low, high = industry_cost_range(_industry_role(details) or own_role,
                                         sum(o.amount for o in claims), conversion=True)
         conversion_costs[ident] = low, high
         available = world_stock(ident, details, "vi")
@@ -1100,7 +1105,7 @@ def validate(
     for ident, claims in sorted(expenses.items()):
         w = owned_details(worlds[ident])
         industries = sum(o.amount for o in claims if o.action is Action.BUILD_INDUSTRY)
-        low, high = industry_cost_range(_industry_role(w), industries, conversion=False)
+        low, high = industry_cost_range(_industry_role(w) or own_role, industries, conversion=False)
         allocated = sum(o.amount for o in claims if o.action is not Action.BUILD_INDUSTRY)
         available = min(w.industries, w.population, w.mp)
         known_active = (local_mining_workforce_supported(profile)

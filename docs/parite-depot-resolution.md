@@ -8,7 +8,9 @@ chaque code de refus et planifie les lots de correction. Les lots P1
 ([NBL-D55](decisions.md#nbl-d55--blocage-dune-mine-et-relevé-repris-à-la-capture-dans-les-profils-ordinaires-acceptée-le-13-décembre-2026)),
 P4 ([NBL-D89](decisions.md#nbl-d89--main-dœuvre-dune-mine-selon-d13-dans-les-profils-du-blocage-acceptée-le-13-décembre-2026))
 et P2 ([NBL-D103](decisions.md#nbl-d103--relevé-du-blocage-repris-après-chaque-phase-budget-engagé-au-poids-1-acceptée-le-13-décembre-2026))
-sont réalisés.
+sont réalisés. [NBL-D104](decisions.md#nbl-d104--coût-des-industries-de-la-classe-du-joueur-au-dépôt-proposée-le-13-décembre-2026)
+corrige au dépôt le coût des industries quand le rapport ne publie pas la classe
+(voir [plus bas](#nbl-d104--coût-de-la-classe-au-dépôt)).
 
 ## Méthode
 
@@ -695,6 +697,73 @@ laisse 3 VI : 0 industrie active), `test_protection_probes_turn`,
 prend la mine, un seul tirage par clé), et les tests de garde du Robotron, qui
 vérifient le refus sous `before_p2` puis la résolution et le dépôt accepté.
 
+## NBL-D104 — Coût de la classe au dépôt
+
+Défaut trouvé par la revue de P2, présent sur `main` (f377ba2) : le rapport du tour zéro
+ne joint pas la classe (`own_role`) aux détails du monde de départ, ni aucun rapport
+celle du Pirate ou de l’Explorateur (hors de `INDUSTRY_COST_ROLES`). Le contrôle du
+dépôt prenait alors le coût le plus bas des classes (4 VI, 4 UP de l’Empereur) pour
+« VI M_m C x I » et « M_m C x I ». Un Robotron, un Antiquaire, un Marchand ou un Pirate
+(6 VI, 5 UP) et un Missionnaire (5 VI, 5 UP) voyaient accepter un lot que la résolution
+refusait (`vi_de_conversion_insuffisants`, `budget_de_production_insuffisant`), en
+violation de NBL-D70 dans les profils du Robotron et de l’invariant de ce document
+ailleurs.
+
+Correctif : `GameTurns.submit` passe à `validate` la classe du joueur, lue dans sa fiche
+(`own_role`). Le coût exact de la classe s’applique quand le rapport ne la publie pas ;
+les codes sont ceux du contrôle existant. Résolution, aperçu, formats publiés et
+`*_supported` sont inchangés.
+
+### Mesures
+
+Tour 1 seul, toutes les classes admises de chacun des 75 profils où une industrie se
+construit ou se transforme, 300 galaxies par profil et par classe (galaxies de
+`parite_fuzz.random_state` au tour 1, rapport du joueur A sans classe, ordres
+d’industrie, de VI et de transfert de VI, lot filtré par le dépôt puis résolu seul ;
+script de mesure hors du dépôt) :
+
+| Classe | Avant : lots levés par le coût | Après : lots levés par le coût | Lots nouvellement refusés, résolus sans lever |
+|---|---|---|---|
+| Empereur | 0 sur 539 | 0 sur 539 | — |
+| Antiquaire | 220 sur 554 (156 budget, 64 VI) | 0 sur 339 | 0 sur 220 |
+| Marchand | 143 sur 338 (109 budget, 34 VI) | 0 sur 199 | 0 sur 143 |
+| Missionnaire (4 profils) | 21 sur 37 | 0 sur 16 | 0 sur 21 |
+| Pirate (tout tour) | 28 VI sur 261 (et 100 budget, en partie dus au coût) | 0 VI ; 34 budget sur 169, voir ci-dessous | 0 sur 97 |
+| Robotron (5 profils) | 6 sur 11 | 0 sur 5 | 0 sur 6 |
+
+Les levées restantes (`budget_de_production_insuffisant` surtout) touchent l’Empereur
+comme les autres classes (69 lots sur 539 ; dans les profils du Pirate, 41 sur 276
+pour l’Empereur, 34 sur 169 pour le Pirate, 32 sur 181 pour l’Antiquaire) : posture
+adverse cachée au poids 1 (P7), sans lien avec le coût, que le dépôt contrôle
+désormais exactement. Les profils de l’Explorateur ne raccordent pas
+d’industrie.
+
+Mi-partie du Robotron sans amorce, tours 1 à 4 tirés du seul rapport publié
+(`tests/robotron_mi_partie.py <graine> 200 0 4 <variante>`, graines 11 et 12, six
+variantes de R2 à R7, 2 400 parties) :
+
+| | `main` | Candidat |
+|---|---|---|
+| Lots acceptés | 35 215 | 35 190 (278 593 ordres) |
+| Levées seules | 137 (127 `vi_de_conversion_insuffisants`, 10 `budget_de_production_insuffisant`) | 0 |
+| Levées par un monde non observé | 644 | 644 |
+
+Mesure habituelle de NBL-D70 (`13 150 -1 5`, variantes R2 et R7) : 0 levée seule,
+5 200 lots acceptés. La résolution n’étant pas modifiée, aucun tour résolu ne change ;
+les points de reprise conservent les ordres acceptés sans nouveau contrôle.
+
+### Preuves
+
+[Tests](../tests/test_robotron_combat.py), `TurnZeroIndustryCostTests`, sur un vrai
+départ de `robotron-combat/1` (rapports du tour zéro) : « M_m C 2 VI » et « VI M_m C 1 I »
+d’un Robotron à 2 VI refusés au dépôt (`vi_de_conversion_insuffisants`), le même lot
+gelé levant à la résolution ; le même lot à 4 VI accepté et résolu (0 VI, 11 industries) ;
+un Empereur à 2 VI accepté et résolu ; un Antiquaire à 2 VI refusé ; « M_m C 2 I » sur
+8 UP refusé au Robotron (`budget_connu_insuffisant`), accepté et résolu pour l’Empereur ;
+« M_m T x VI F_f » après conversion compté sur 6 VI. `MidGameFuzzTests` joue le tour 1 de
+100 parties (5 levées seules sur 400 lots avant NBL-D104). [`test_industry_turn`](../tests/test_industry_turn.py)
+vérifie `validate` pour les sept classes, rapport sans classe ou classe Pirate publiée.
+
 ## Limites
 
 - **Refus sans ordre déplacé, sans D13 : levé par P4.** Sous P1 seul, le siège
@@ -729,6 +798,11 @@ vérifient le refus sous `before_p2` puis la résolution et le dépôt accepté.
   une mine dont l’assiégeant passe en paix au poids 1 reste limitée par
   l’`active` publié au tour précédent, alors qu’un monde ordinaire retrouve
   tout son budget.
+- **Aperçu du tour 1 (NBL-D104).** Le brouillon web, qui ne lit que le rapport,
+  garde la condition `cout_classe_non_publie` et le bas de la fourchette : il accepte
+  un lot que le dépôt refuse ensuite avec le coût de la classe. Le plafond de
+  recherche DEP sans classe lue reste celui de l’Empereur (10 UP par niveau), plus
+  large que celui du Marchand au tour 1 (8) et du Pirate (9) : non mesuré.
 - Les galaxies tirées ne comptent que des Empereurs et, dans la variante, un
   Pirate, sans trésor, déclaration, cadeau, pillage, MEVA ni convertis. Les
   ordres propres au Pirate (pillage, déclarations) ne sont pas tirés. Le dépôt est contrôlé par
