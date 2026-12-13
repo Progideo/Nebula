@@ -367,6 +367,8 @@ ROBOTRON_BOMB_PROFILE = Profile(slice="robotron-bombe/1")
 POPULATION_CARGO_PROFILE = Profile(slice="cargaison-populations/1")
 # Lot C3 : déclarations CP/DP, monde d'autrui et chargements concurrents (NBL-D119), base `cargaison-populations/1`.
 POPULATION_RIGHTS_PROFILE = Profile(slice="cargaison-populations/2")
+# Lot C4 : déchargement sur un monde sans population, prise du monde (NBL-D125), base `cargaison-populations/2`.
+POPULATION_CAPTURE_PROFILE = Profile(slice="cargaison-populations/3")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -987,9 +989,31 @@ def robotron_population_rights_supported(profile: Profile) -> bool:
     """Lot C3 (`cargaison-populations/2`) : maillon de la chaîne du Robotron qui reprend C1 et C2 (NBL-D119).
 
     Comme `robotron_population_cargo_supported`, seul prédicat de chaîne du lot ; la mécanique est lue par
-    `population_rights_supported`.
+    `population_rights_supported`. Le lot C4 (`cargaison-populations/3`) reprend tout ce profil.
     """
-    return profile == POPULATION_RIGHTS_PROFILE
+    return profile == POPULATION_RIGHTS_PROFILE or robotron_population_capture_supported(profile)
+
+
+def robotron_population_capture_supported(profile: Profile) -> bool:
+    """Lot C4 (`cargaison-populations/3`) : maillon de la chaîne du Robotron qui reprend C1 à C3 (NBL-D125).
+
+    Seul prédicat de chaîne du lot ; la mécanique est lue par `population_capture_supported`.
+    """
+    return profile == POPULATION_CAPTURE_PROFILE
+
+
+def population_capture_supported(profile: Profile) -> bool:
+    """Lot C4 : déchargement de non-convertis sur un monde sans population, qui le prend (R02 § V.3 p. 24).
+
+    « soit être en présence d'un monde n'ayant aucune population (ni même un robot). Dans ce dernier cas, le
+    monde sera capturé » : un monde neutre sans population au poids 5 (avant les arrivées) reçoit les
+    non-convertis de tout joueur ; comptés comme des émigrés (§ VIII.1 p. 46), ils prennent le monde comme une
+    émigration : seul arrivant ou arrivant le plus nombreux, égalité neutre (§ IV.2 p. 15, § VII.4 p. 44), avec
+    ses protections, même limite d'arrivée (NBL-D126). Un monde neutre peuplé reste fermé au déchargement
+    (`dechargement_sur_monde_neutre_peuple`, « ne peut donc pas servir d'arme pour envahir »). Mines, et robots
+    émigrés au même tour sur le même monde, restent hors tranche (NBL-D127, NBL-D128).
+    """
+    return robotron_population_capture_supported(profile)
 
 
 def population_rights_supported(profile: Profile) -> bool:
@@ -1001,7 +1025,8 @@ def population_rights_supported(profile: Profile) -> bool:
     non-convertis du monde d'autrui ; le déchargeur déclaré y décharge au poids 5, compté comme une émigration
     vers ce monde (NBL-D121). Plusieurs flottes, d'un ou de plusieurs joueurs, se partagent la population
     chargeable d'un monde (sa population moins un habitant) au prorata des demandes, comme les MP (NBL-D29,
-    NBL-D122). Le registre des droits reste privé (NBL-D123) ; un monde neutre reste hors tranche (lot C4).
+    NBL-D122). Le registre des droits reste privé (NBL-D123) ; un monde neutre ne donne aucun droit (prise
+    d'un monde sans population par déchargement : lot C4, `population_capture_supported`).
     """
     return robotron_population_rights_supported(profile)
 
@@ -3400,21 +3425,33 @@ def _cargo_right(world, player, grants, own_refusal, foreign_refusal):
     return None if (world.owner, player) in grants else foreign_refusal
 
 
-def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outcome, events, grants=None) -> None:
+def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outcome, events, grants=None, *,
+                        capture=False) -> set:
     """Lot C1, poids 5 : « F_f D (x) N », compté comme une émigration (NBL-D110).
 
     Lot C3 : aussi sur le monde d'un joueur qui a déclaré l'auteur déchargeur (« DP : j »), où les non-convertis
     déchargés sont des émigrés de l'auteur vers ce monde (NBL-D121).
+
+    Lot C4 (`capture`, NBL-D125, NBL-D126) : aussi sur un monde neutre sans population au poids 5, lue avant
+    toute arrivée de ce poids (émigrations et déchargements sont simultanés) ; les non-convertis rejoignent les
+    arrivées et la résolution de l'émigration attribue le monde. Un monde neutre peuplé : refus motivé
+    `dechargement_sur_monde_neutre_peuple`. Rend les mondes où des non-convertis ont été déchargés.
     """
+    landed = set()
     for o in orders:
         if o.action is not Action.UNLOAD_POPULATION:
             continue
         fleet = fleets[o.subject]
         world = worlds[fleet.world]
-        # § V.3 p. 24 : propriétaire, déchargeur déclaré ou monde vide (lot C4). Un monde perdu à l'ouverture
-        # (surpopulation d'un plafond nul) ne reçoit rien ; la cargaison reste à bord.
-        denied = _cargo_right(world, o.player, grants, "possession_au_poids_5_requise",
-                              "autorisation_dechargement_populations_requise")
+        # § V.3 p. 24 : propriétaire, déchargeur déclaré ou monde vide (lot C4). Sans le lot C4, un monde perdu à
+        # l'ouverture (surpopulation d'un plafond nul) ne reçoit rien ; la cargaison reste à bord.
+        if capture and world.owner is None:
+            # « soit être en présence d'un monde n'ayant aucune population (ni même un robot). Dans ce dernier
+            # cas, le monde sera capturé » ; « Le déchargement ne peut donc pas servir d'arme pour envahir ».
+            denied = "dechargement_sur_monde_neutre_peuple" if world.population else None
+        else:
+            denied = _cargo_right(world, o.player, grants, "possession_au_poids_5_requise",
+                                  "autorisation_dechargement_populations_requise")
         if denied is not None:
             outcome(o, denied)
             continue
@@ -3434,8 +3471,10 @@ def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outc
         # § VIII.1 p. 46 : « Les populations et robots déchargés par les flottes sont comptées comme des
         # populations émigrées » ; même limite d'arrivée (§ IV.6 p. 21, plafond + 10).
         incoming[world.id][o.player] += amount
+        landed.add(world.id)
         outcome(o)
         events.append(Event("5", "dechargement_populations", fleet.id, o.player, world.id, amount))
+    return landed
 
 
 def _load_populations(orders, worlds, fleets, players, cargo, owners, robotized, outcome, events, *,
@@ -3954,8 +3993,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         w = worlds[subject]
         worlds[subject] = replace(w, population=w.population - cost, mp=w.mp - cost)
     if cargo_enabled:
-        _unload_populations(orders, worlds, fleets, population_cargo, robotized, incoming, outcome, events,
-                            frozenset(population_grants[1]) if rights_enabled else None)
+        capture_enabled = population_capture_supported(state.profile)
+        landed = _unload_populations(orders, worlds, fleets, population_cargo, robotized, incoming, outcome, events,
+                                     frozenset(population_grants[1]) if rights_enabled else None,
+                                     capture=capture_enabled)
+        if capture_enabled and landed & set(robots_in):
+            # NBL-D128 : des non-convertis déchargés « comptées comme des populations émigrées » (§ VIII.1 p. 46)
+            # rencontrent des robots émigrés au même tour : conflit de NBL-D93, comme une émigration.
+            raise UnsupportedScenario("emigration_robots_et_populations_hors_tranche")
     captured = set()
     for target, by_player in sorted(incoming.items()):
         w = worlds[target]

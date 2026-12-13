@@ -17,7 +17,7 @@ from .coloniser import (
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
-    POPULATION_DECLARATIONS, population_rights_supported, valid_population_grants,
+    POPULATION_DECLARATIONS, population_capture_supported, population_rights_supported, valid_population_grants,
 )
 from .knowledge import (
     BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet, OwnPopulationFleet,
@@ -438,6 +438,13 @@ def _valid_result_population_rights(initial, orders, result):
            for permission, name in zip(permissions, names)):
         return False
     frames = {frame.phase: frame for frame in result.phases}
+    # Lot C4 (NBL-D125) : un monde neutre sans population avant les arrivées du poids 5 reçoit tout déchargement.
+    vacant = set()
+    if population_capture_supported(initial.profile):
+        labels = [frame.phase for frame in result.phases]
+        if "5" in labels and labels.index("5"):
+            before = result.phases[labels.index("5") - 1]
+            vacant = {w.id for w in before.worlds if w.owner is None and not w.population}
     for kind, phase, grants in (("dechargement_populations", "5", result.population_unloading_grants),
                                 ("chargement_populations", "13", result.population_loading_grants)):
         events = [e for e in result.events if e.kind == kind]
@@ -445,7 +452,7 @@ def _valid_result_population_rights(initial, orders, result):
             return False
         owners = {w.id: w.owner for w in frames[phase].worlds} if events else {}
         if any(owners.get(e.target) not in (e.player, *(owner for owner, grantee in grants if grantee == e.player))
-               for e in events):
+               and not (phase == "5" and e.target in vacant) for e in events):
             return False
     return True
 

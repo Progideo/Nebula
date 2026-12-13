@@ -3680,6 +3680,118 @@ Restent des levées que seuls les ordres d’autres joueurs provoquent (informat
 même monde (émigrations, déchargements, `surpopulation_a_l_arrivee`), et celles de la base. Convertis (C5), robots
 (R8), monde sans population (C4), droit de MP « C : j » et pillage restent hors de la chaîne.
 
+## NBL-D125 — Lot C4 : nouveau profil `cargaison-populations/3` (acceptée le 13 décembre 2026)
+
+Le lot C4 (déchargement sur un monde sans population, [plan](cargaison-populations.md)) ajoute le profil
+`cargaison-populations/3`, sur la base de `cargaison-populations/2` (C1 à C3), avec les prédicats
+`robotron_population_capture_supported` (maillon de la chaîne du Robotron) et `population_capture_supported` (la
+mécanique). Aucune action nouvelle : « F_f D (x) N » (`decharger_non_convertis`) change seulement de portée. Aucun
+champ nouveau : instantané, résultat, empreinte du lot gelé et point de reprise ont exactement les champs de `/2`.
+
+Pourquoi un nouveau profil, alors que le format ne change pas (critère de NBL-D114) : un tour résolu sous `/2`
+changerait. Dans `/2`, un déchargement sur son propre monde de plafond nul est accepté au dépôt avec la condition
+`possession_au_poids_5_a_verifier` ; si l’ouverture vide ce monde (§ IV.6 p. 21), il est neutre et vide au poids 5,
+et `/2` résout le déchargement en refus motivé `possession_au_poids_5_requise` (la cargaison reste à bord). Sous
+C4, le même lot prend le monde. Ce cas n’était pas un refus « hors tranche » levé à la résolution, mais un résultat
+officiel : la modification sur place est exclue (contrairement à NBL-D114, où chaque cas nouveau levait). `/2` reste
+identique : monde neutre refusé au dépôt (`cargaison_populations_monde_neutre_hors_tranche`), refus motivé à la
+résolution. Exemple (test `test_own_world_emptied_at_the_opening_is_taken_back`) : E0 de E, 5 habitants, plafond 0,
+FE y porte 3 non-convertis ; tirage où les 5 meurent à l’ouverture : `/2` refuse le déchargement, E0 reste neutre ;
+`/3` rend E0 à E avec 3 habitants.
+
+Les lots R8 et C5 partiront de `/3`.
+
+Lecture écartée : modifier `/2` sur place (change un résultat officiel possible, dépôt accepté à l’appui).
+
+## NBL-D126 — Décharger sur un monde sans population le prend, comme une émigration (acceptée le 13 décembre 2026)
+
+R02 § V.3 p. 24 : pour décharger des populations, « il faut soit être propriétaire du monde, soit avoir été déclaré
+déchargeur de populations par le propriétaire du monde, soit être en présence d’un monde n’ayant aucune population
+(ni même un robot). Dans ce dernier cas, le monde sera capturé ». § VIII.1 p. 46, poids 5 : « On note le nombre de
+N, C et R émigrés sur chaque monde et qui les émigre » ; « Les populations et robots déchargés par les flottes sont
+comptées comme des populations émigrées » ; puis « Résolution des conflits issus de l’émigration […] L’éventuel
+nouveau propriétaire du monde est déterminé. Un monde capturé par émigration est immédiatement disponible pour les
+ordres qui suivent ». § IV.2 p. 15 et § VII.4 p. 44 : un monde neutre est pris par le seul émigrant, sinon par celui
+qui a émigré le plus de populations ; égalité : il reste neutre ; il est pris « avec ses protections ». § VII.4 :
+« Un monde sans population est toujours neutre ».
+
+Dans `cargaison-populations/3` (`_unload_populations(capture=True)`) :
+
+- **Condition** : le monde d’orbite d’ouverture est neutre et sans population au poids 5, **avant les arrivées de ce
+  poids** (après la surpopulation d’ouverture ; un monde neutre n’a pas de départ). Émigrations et déchargements
+  sont notés ensemble avant la résolution du conflit : une émigration du même tour ne ferme pas le monde au
+  déchargement. Tout joueur peut y décharger, sans déclaration.
+- **Effet** : le chemin de l’émigration, sans code nouveau. Les non-convertis rejoignent les arrivées
+  (`incoming`, par joueur, déchargements et émigrations additionnés), avec la limite de NBL-D110 (plafond + 10,
+  `surpopulation_a_l_arrivee`) ; la résolution de l’émigration attribue le monde au seul arrivant ou au plus
+  nombreux (égalité : neutre, avec tous les arrivants), avec ses VI et VP, et trace `capture_emigration` (liste
+  « captures » du rapport, premier preneur du Jihad, comme une émigration). Ensuite, tout se passe comme pour un
+  monde pris par émigration : VI et VP utilisables au poids 11, MP et populations chargeables au poids 13 par le
+  nouveau propriétaire, capture ordinaire possible par une flotte en guerre (« se le faire reprendre avant la fin
+  de ce même tour », § IV.2), enveloppes selon D15 à l’étape de capture.
+- **Monde possédé sans population** : il n’existe pas (l’instantané refuse `monde_possede_sans_population` ; un
+  monde vidé à l’ouverture devient neutre) ; le cas de R02 est donc couvert par un monde propre ou d’autrui vidé
+  par l’ouverture, neutre au poids 5, que le déchargement prend (NBL-D125).
+- **Points** : aucun point propre à la prise ; les points suivent l’état final (populations contrôlées de
+  l’Empereur, mondes du Robotron : un monde pris par des humains n’est pas robotisé, NBL-D74).
+
+Exemples (`tests/test_cargaison_capture.py`) : N neutre, 0 habitant, 3 VI, 2 VP ; FE (E) y porte 4 non-convertis :
+« FE D N » donne N à E avec 4 habitants, 3 VI et 2 VP ; « FE D 2 N » le prend avec 2, 2 restent à bord. Avec K qui
+émigre de K0 vers N au même tour : 3 émigrés → E (7 habitants) ; 4 → égalité, N neutre à 8 ; 5 → K (9). FE (E, 4)
+et FK (K, 5) déchargent : K, 9 habitants. E décharge 2 et émigre 2 de E0, K émigre 3 : E (7). Monde bombé (plafond
+0) : 10 déchargés le prennent, 11 lèvent `surpopulation_a_l_arrivee` (refusé au dépôt).
+
+Lectures écartées : déchargement après la résolution des émigrations (un monde déjà rempli par un émigrant
+fermerait le déchargement ; contraire à « comptées comme des populations émigrées », notées ensemble) ;
+priorité du déchargeur ou du premier arrivant (aucune source ; § IV.2 tranche par le nombre) ; prise par le
+déchargeur même à égalité (contraire à § VII.4) ; ne prendre que les protections (aucune source).
+
+## NBL-D127 — Monde neutre peuplé, mine et garde du dépôt (acceptée le 13 décembre 2026)
+
+- **Monde neutre peuplé** : refus motivé `dechargement_sur_monde_neutre_peuple`, la cargaison reste à bord.
+  § V.3 p. 24 n’ouvre que trois cas (propriétaire, déchargeur déclaré, monde sans population) et conclut : « Le
+  déchargement ne peut donc pas servir d’arme pour envahir quelqu’un ». Une émigration, elle, prend un monde neutre
+  peuplé (§ IV.2) ; un déchargement non. Au dépôt, d’après le rapport : refusé avec le même code si le monde,
+  neutre et vu au tour, reste peuplé dans tous les cas d’ouverture (population publiée et plafond tous deux non
+  nuls, ou robots) ; accepté avec la condition `prise_par_dechargement_a_verifier` s’il peut être vide (population
+  nulle, ou plafond nul : l’ouverture peut tout tuer). La résolution tranche alors : prise ou refus motivé, jamais
+  de levée (exemple : N, 6 habitants, plafond 0 ; sur 40 tirages, les deux issues).
+- **Mine** : hors tranche, comme toute cargaison de populations sur une mine (NBL-D113) : refus au dépôt et
+  `cargaison_populations_et_mine_hors_tranche` à la résolution. La prise d’une mine par déchargement suivrait D09
+  (compteur, `_start_mine_possession`) comme l’émigration ; lever le refus pour la seule mine neutre et vide, et non
+  pour sa propre mine, serait incohérent : il reste à faire pour toute la cargaison.
+- **Garde du dépôt (NBL-D70)** : un déchargement non nul de l’auteur sur un monde neutre vu, vide dans un cas
+  d’ouverture, compte comme une émigration de l’auteur : contrôle de capture (population et possession au poids 5
+  par cas d’ouverture, monde industriel qui change de camp, enveloppes), transfert vers les protections du monde
+  (`protection_de_monde_neutre_hors_tranche` levé seulement si le monde, dans un cas où il est neutre, est peuplé),
+  limite d’arrivée (déjà en C1), capture potentielle pour les chargements de MP (`possession_a_verifier_au_poids_13`),
+  de populations (`prise_avant_chargement_a_verifier`, sinon `possession_au_poids_13_requise`) et les VP du monde.
+  Monde neutre non vu au tour : refusé (`cargaison_populations_monde_d_autrui_hors_tranche`).
+
+Restent des issues que seuls les ordres d’autres joueurs décident (information cachée) : émigrations et
+déchargements concurrents (égalité, prise par un autre), et celles de la base.
+
+Lectures écartées : refus au dépôt de tout monde neutre de plafond nul (interdirait un cas que R02 décrit) ;
+prise d’un monde neutre peuplé par déchargement (contraire à « ne peut donc pas servir d’arme pour envahir »).
+
+## NBL-D128 — Robots et visibilité du déchargement sur un monde vide (acceptée le 13 décembre 2026)
+
+- **Robots** : des non-convertis déchargés et des robots émigrés (« E x R », R6) sur le même monde au même tour
+  relèvent du conflit robots–humains de NBL-D93 (§ V.3 p. 24 : « il en va de même si des populations humaines sont
+  déchargées sur un monde robotisé ») : `emigration_robots_et_populations_hors_tranche`, refusé au dépôt quand les
+  deux ordres sont de l’auteur, levé à la résolution sinon (information cachée, comme une émigration humaine). Un
+  déchargement refusé (monde peuplé) ne compte pas. Un monde robotisé neutre est peuplé (« ni même un robot ») :
+  refus motivé. Les robots à bord (« D x R ») restent au lot R8.
+- **Visibilité** : comme NBL-D112 et NBL-D118. Le déchargement reste une trace interne ; seule la prise
+  (`capture_emigration`) entre dans la liste « captures » de l’auteur s’il voit le monde, comme pour une émigration.
+  Les autres joueurs qui observent le monde voient son nouveau propriétaire et sa population, ni la flotte
+  déchargeuse ni sa cargaison. Le brouillon propose « Décharger des populations » aux flottes chargées en orbite
+  d’un monde neutre vu sans population (au plus bas), avec la règle de prise.
+- **Reprise** : `_valid_result_population_rights` admet un déchargement sur un monde neutre et vide à la phase
+  qui précède le poids 5 ; ailleurs, propriétaire ou déclarant au poids 5, comme en C3.
+
+Lecture écartée : laisser les robots et les humains se battre au poids 5 (conflit non tranché, lots R8 et R9).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

@@ -230,6 +230,15 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
         elif o.action is Action.ROUTE and o.subject in own and o.path:
             destination[o.subject], steps[o.subject] = o.path[-1], tuple(o.path[:-1])
     emigrations = [o for o in orders if o.action in EMIGRATIONS]
+    # Lot C4 (NBL-D126) : non-convertis déchargés au poids 5 par les flottes propres, par monde d'orbite. Sur un
+    # monde neutre sans population à ce poids, ils prennent le monde comme des émigrés ; ailleurs (monde propre,
+    # monde d'autrui, monde neutre peuplé), la possession ne change pas.
+    landing = Counter()
+    if _engine.population_capture_supported(profile):
+        for o in orders:
+            if o.action is Action.UNLOAD_POPULATION and o.subject in own:
+                f = own[o.subject]
+                landing[f.world] += carried_population(f) if o.amount is None else (o.amount or 0)
     # Lot R6 : robots émigrés au poids 5 (l'aperçu n'admet qu'un monde robotisé propre ou neutre à l'arrivée).
     robot_emigrations = [o for o in orders if o.action is Action.EMIGRATE_ROBOTS and isinstance(o.amount, int)]
     robots_out, robots_in = Counter(), Counter()
@@ -377,14 +386,19 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
         details = fresh(ident)
         if details is None:
             continue
+        # Lot C4 : un déchargement prend le monde s'il est neutre et vide dans chaque cas d'ouverture où il est
+        # neutre ; un monde neutre peuplé refuse le déchargement et reste neutre.
+        settled = landing[ident] > 0 and all(not population for population, owner in _openings(details)
+                                              if owner is None)
         if details.owner != player:
             if (any(owner is None for _, owner in _openings(details))
-                    and not any((e.amount or 0) > 0 for e in emigrations if e.target == ident)):
+                    and not any((e.amount or 0) > 0 for e in emigrations if e.target == ident) and not settled):
                 refused[NEUTRAL_PROTECTION].add(o.id)
             continue
         kept = (_lowest(details)
                 - sum(e.amount or 0 for e in emigrations if e.subject == ident)
-                + sum(e.amount or 0 for e in emigrations if e.target == ident))
+                + sum(e.amount or 0 for e in emigrations if e.target == ident)
+                + landing[ident])
         if kept <= 0:
             refused[NEUTRAL_PROTECTION].add(o.id)
 
@@ -567,6 +581,9 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             touched[o.subject].add(o.id)
             if o.target in robots_in:
                 touched[o.target].add(o.id)
+        elif o.action is Action.UNLOAD_POPULATION and o.subject in own and landing[own[o.subject].world]:
+            # Lot C4 : population et possession changées au poids 5 sur un monde neutre sans population.
+            touched[own[o.subject].world].add(o.id)
         else:
             for ident in touches(o):
                 touched[ident].add(o.id)
@@ -629,9 +646,11 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
         # Lot R4 : robots construits et transformés sur un monde robotisé propre (jamais pris, NBL-D76).
         robot_change = built_robots[ident] - spent_robots[ident] - robots_out[ident] + robots_in[ident]
         for start_population, start_owner in _openings(details):
-            population = max(0, start_population + arriving - leaving + robot_change)
+            # Lot C4 : les non-convertis déchargés n'arrivent que sur un monde neutre sans population (ou propre).
+            landed = landing[ident] if start_owner is None and not start_population else 0
+            population = max(0, start_population + arriving + landed - leaving + robot_change)
             # Poids 5 : des émigrants de l'auteur, seuls arrivants de son lot, prennent un monde neutre.
-            owner = player if start_owner is None and arriving else start_owner
+            owner = player if start_owner is None and (arriving or landed) else start_owner
             # Un monde propre perdu à l'ouverture ne reçoit ni ne cède plus de protections : le lot
             # n'y change rien (constructions et transferts du monde sans effet).
             shields = protections + ([(details.vi, details.vp)] if start_owner != details.owner else [])
@@ -639,7 +658,7 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             low = population if robots else min(population, details.cap)
             if low < population:
                 later = (low, owner if low else None)
-                cases.append((*later, None if arriving or leaving or robot_change else later, shields))
+                cases.append((*later, None if arriving or landed or leaving or robot_change else later, shields))
         # Attitude des flottes étrangères, inconnue : chaque partie des autres joueurs présents en guerre.
         others = sorted({o for _, o, _, _ in foreign.get(ident, ()) if o is not None})
         # La capture ne dépend des attitudes que par le camp armé : aucun, un, ou au moins deux autres

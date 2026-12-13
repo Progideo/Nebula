@@ -1,9 +1,9 @@
-# Cargaison de populations — plan, lots C1, C2 et C3
+# Cargaison de populations — plan, lots C1 à C4
 
 Mécanique commune à toutes les classes : une flotte transporte des populations (non-convertis N, convertis C et
 P, robots R) en plus des MP. Préalable du chargement de robots (R8) et du transport de convertis du
 Missionnaire. Décisions [NBL-D108 à NBL-D113](decisions.md) (C1), [NBL-D114 à NBL-D118](decisions.md) (C2) et
-[NBL-D119 à NBL-D124](decisions.md) (C3).
+[NBL-D119 à NBL-D124](decisions.md) (C3) et [NBL-D125 à NBL-D128](decisions.md) (C4).
 
 ## Sources
 
@@ -18,7 +18,8 @@ Missionnaire. Décisions [NBL-D108 à NBL-D113](decisions.md) (C1), [NBL-D114 à
 | § VI.1 p. 27 | Empereur : 1 point par 10 populations contrôlées (sur ses mondes) |
 | § VII.1.2 pp. 36–38 | Défense d’une flotte multipliée par (1 + C / C_m), « C = Cargaison de la flotte 2 (nombre de MP et de pop transportes) » ; VC détruits d’abord pour garder la plus grande cargaison ; exemple de Miria et GASKOR (`[12]=4+13T` → `[4]=2T` : la cargaison au-delà de la place restante est perdue) |
 | § VII.1.3 p. 39 | Tir conditionnel : part si le propriétaire de la cible commet une agression (tir, attaque de robots) |
-| § VII.4 p. 44 | Seules « les flottes vides » sont capturées (hors piratage) |
+| § VII.4 p. 44 | Seules « les flottes vides » sont capturées (hors piratage) ; un monde neutre est pris « avec ses protections par émigration », par le plus nombreux, égalité neutre ; « Un monde sans population est toujours neutre » |
+| § IV.2 p. 15 | Émigration vers un monde neutre : prise par le seul émigrant ou le plus nombreux ; « capturer un monde par émigration au début d’un tour […] mais aussi de se le faire reprendre avant la fin » |
 | § VI.1 p. 27, § VI.3 p. 28, § VI.5 p. 31 | Empereur et Antiquaire : « Il perd un point par population (convertie ou non convertie) détruite » ; Robotron : « 2 points par population détruite » |
 | § VII.3.3 p. 42 | Déclarations « CP:j », « DP:j », « NCP », « NDP » (chargeur, déchargeur de populations) |
 | § VIII.1 pp. 46–47 | Poids 5 : émigration et déchargement des populations, « comptées comme des populations émigrées » ; poids 13 : chargement des MP, puis des populations N, C, R, et résolution des conflits de chargement |
@@ -38,13 +39,13 @@ Le combat (`duel.NavalForce`) connaît une cargaison homogène, les MP.
 | **C1** (ce lot) | Profil `cargaison-populations/1` (base R7) ; « F_f C (x) N » au poids 13 après les MP et « F_f D (x) N » au poids 5 sur son propre monde, place et limite d’arrivée ; cargaison dans l’instantané, le résultat, le point de reprise, le rapport (propriétaire seul) et le brouillon ; le reste hors tranche, refusé au dépôt quand prévisible | § V.3 ; § IV.3.5 ; § IV.6 ; § VIII.1 | NBL-D108 à NBL-D113 |
 | **C2** (fait) | Combat et pertes d’une flotte chargée : cargaison totale (MP + populations) dans la défense, partage de la perte, flotte détruite ou capturée ; sondage et cession de vaisseaux d’une flotte chargée | § VII.1.2 p. 37 ; § VII.4 ; § VI.1, VI.3, VI.5 | NBL-D114 à NBL-D118 ; les deux levées retirées ; MP perdues d’abord |
 | **C3** (fait) | Déclarations « CP:j », « DP:j », « NCP », « NDP » ; chargement et déchargement sur le monde d’autrui ; chargements concurrents (plusieurs flottes, plusieurs joueurs) | § V.3 ; § VII.3.3 ; § VIII.1 p. 47 | NBL-D119 à NBL-D124 ; profil `cargaison-populations/2` ; partage au prorata comme les MP (NBL-D29) |
-| C4 | Déchargement sur un monde sans population : prise du monde | § V.3 p. 24 | Capture par déchargement, articulée avec l’émigration (NBL-D13) |
+| **C4** (fait) | Déchargement sur un monde sans population : prise du monde | § V.3 p. 24 ; § IV.2 ; § VII.4 ; § VIII.1 p. 46 | NBL-D125 à NBL-D128 ; profil `cargaison-populations/3` ; prise par le chemin de l’émigration |
 | C5 | Convertis : « C x C », « D x C », « C x P », « D x P » (prorata NBL-D53), sur la chaîne du Missionnaire (maillon reprenant `population_cargo_supported`) | § V.3 ; § VI.3 | Convertis transportés, Foi à l’arrivée |
 | R8 | Robots : « C x R », « D x R » ; conflit robots–humains au déchargement | § V.3 ; § VI.5.1 ; § VIII.1 | Reprend C1 (et C2 si possible) dans la chaîne du Robotron |
 
 Chaque lot reprend le précédent dans un nouveau profil (C2 complète `cargaison-populations/1` sur place, jamais
-ouvert en partie réelle, NBL-D114 ; C3 ajoute `cargaison-populations/2`, son format changeant, NBL-D119 ; C4 et R8
-partiront de `/2`) ; la matrice des `*_supported` et d’`action_supported`
+ouvert en partie réelle, NBL-D114 ; C3 ajoute `cargaison-populations/2`, son format changeant, NBL-D119 ; C4 ajoute
+`cargaison-populations/3`, un résultat officiel de `/2` pouvant changer, NBL-D125 ; R8 et C5 partiront de `/3`) ; la matrice des `*_supported` et d’`action_supported`
 des profils existants reste identique. Restent hors du plan : trous noirs et cargaison (traversée refusée dans la
 chaîne), piratage et cadeaux d’une flotte chargée (classes absentes de la chaîne).
 
@@ -285,4 +286,81 @@ retire de `repr(Resolution)` le seul texte des deux champs nouveaux (`None`). `c
 - Le registre n’est publié à personne (NBL-D123) : le bénéficiaire découvre son droit par l’issue de ses ordres.
 - Droit de MP « C : j », pillage, cadeaux et alliances restent hors de la chaîne du Robotron ; charger des MP chez
   autrui y reste un refus motivé.
-- Restent C4 (monde sans population), C5 (convertis), R8 (robots).
+- Restent C4 (monde sans population, fait ci-dessous), C5 (convertis), R8 (robots).
+
+## Lot C4
+
+Déchargement de non-convertis sur un monde sans population, qui le prend. Décisions NBL-D125 à NBL-D128.
+
+- **Profil** (NBL-D125) : `cargaison-populations/3`, sur `cargaison-populations/2`, prédicats
+  `robotron_population_capture_supported` et `population_capture_supported` ; aucune action ni aucun champ nouveau
+  (instantané, résultat, empreinte du lot gelé et point de reprise de `/2`). Nouveau profil quand même : sous `/2`, un
+  déchargement accepté au dépôt sur son monde de plafond nul que l’ouverture vide est un refus motivé officiel
+  (`possession_au_poids_5_requise`) ; C4 en fait une prise. `/2` reste identique.
+- **Prise** (NBL-D126) : monde d’orbite neutre et sans population au poids 5, lu avant les arrivées ; les
+  non-convertis rejoignent les arrivées de l’émigration (`incoming`) et la résolution de l’émigration attribue le
+  monde (seul arrivant ou plus nombreux, égalité neutre ; protections comprises ; limite plafond + 10 ;
+  `capture_emigration`). Déchargements et émigrations d’un joueur s’additionnent. Le nouveau propriétaire use du
+  monde dans le tour (VI et VP au poids 11, MP et populations au poids 13) ; une flotte en guerre peut le reprendre à
+  l’étape de capture. Exemple : N vide, 3 VI, 2 VP ; FE (E) y décharge 4 : N à E avec 4 habitants et ses protections ;
+  K émigrant 3, 4 ou 5 au même tour : E (7), neutre (8), K (9).
+- **Refus** (NBL-D127) : monde neutre peuplé, `dechargement_sur_monde_neutre_peuple` (refus motivé ; au dépôt si
+  le monde reste peuplé dans tous les cas d’ouverture, sinon condition `prise_par_dechargement_a_verifier`) ; mine,
+  `cargaison_populations_et_mine_hors_tranche` (D09 attendra le lot qui ouvre les mines à toute la cargaison).
+- **Robots et visibilité** (NBL-D128) : robots émigrés et non-convertis déchargés sur un même monde,
+  `emigration_robots_et_populations_hors_tranche` (refusé au dépôt pour l’auteur, information cachée sinon). Le
+  déchargement reste interne ; la prise entre dans la liste « captures » de l’auteur ; les observateurs voient le
+  nouveau propriétaire et la population, sans flotte ni cargaison.
+- **Dépôt et garde** : `_population_cargo_diagnostics(capture=True)` ; la garde (`_combat_guard`) compte un
+  déchargement sur un monde neutre vide comme une émigration de l’auteur (contrôle de capture par cas d’ouverture,
+  transfert vers les protections, capture potentielle pour MP, populations et VP).
+- **Brouillon** : « Décharger des populations » proposé aux flottes chargées en orbite d’un monde neutre vu sans
+  population au plus bas (`OrderChoice.vacant_world`), avec la règle de prise.
+- **Reprise** : `_valid_result_population_rights` admet un déchargement sur un monde neutre et vide à la phase qui
+  précède le poids 5. `local_pilot` amorce et reporte le profil comme `/2`.
+
+### Mesures du lot C4
+
+Invariant de NBL-D70 sur les vrais rapports publiés (lot accepté, résolu seul puis trois tours sans ordre). Le
+générateur `capture_state` part de `rights_state` (C3) et vide deux mondes neutres sur trois (un sur quatre de
+ceux-là garde 1 à 4 habitants sous un plafond nul, que l’ouverture peut vider) ; `capture_orders` ajoute au lot de
+`rights_orders` des déchargements de ses flottes chargées sur les mondes neutres, vides ou non, parfois avec une
+émigration vers le même monde ou un chargement sur le monde pris.
+
+| Générateur | Tirage | Lots acceptés | Cas C4 résolus | Levées d’un lot seul |
+| --- | --- | --- | --- | --- |
+| Recette (`r2.run_fuzz` avec `capture_state`, `capture_orders`, `check_turn` de C4 et `foreign_fire`, trois tours sans ordre) | graines 1 à 12, 800 parties chacune | 49 589 (147 263 ordres ; 26 552 déchargements acceptés sur 74 465 tirés, au dépôt : 8 985 diagnostics `dechargement_sur_monde_neutre_peuple`, 2 151 `emigration_robots_et_populations_hors_tranche`) | 4 629 déchargements sur un monde neutre vide, 4 190 prises par déchargement, 30 égalités au poids 5 ; 9 053 déchargements et 11 706 chargements en tout | 0 ; 152 par un monde non observé (132 `emigration_vers_monde_robotise_hors_tranche`, 11 `interaction_en_trajet_hors_tranche`, 7 `surpopulation_et_mine_hors_tranche`, 2 `surpopulation_a_l_arrivee`) ; aucune par information cachée |
+| Mi-partie (`tests/robotron_mi_partie.py <graine × 1000> 150 7 4 cargaison-c4`) | graines 11 000 à 14 149, 600 parties | 7 255 (60 276 ordres ; 6 582 chargements, 3 706 déchargements et 971 déclarations acceptés) | 1 600 déchargements sur un monde neutre vide, 1 496 prises par déchargement | 0 ; 92 par un monde non observé ou un trou noir (51 `interaction_en_trajet_hors_tranche`, 38 `traversee_trou_noir_hors_tranche`, 3 `surpopulation_et_mine_hors_tranche`) |
+
+Partout : prise conforme à la règle de l’émigration (le plus nombreux des arrivants, déchargements et émigrations
+additionnés par joueur ; égalité neutre ; `prise_incoherente` à 0), aucun déchargement accepté sur un monde neutre
+peuplé, contrôles de C1 à C3 et de R3 à R7 à 0, aucune fuite de cargaison, de déclaration ou de registre dans un
+rapport, rejeu identique, aucune partie arrêtée, aucun tour sans ordre levé après des lots (29 536 résolus). Lots
+combinés (recette) : seules des levées d’information cachée entre joueurs, dont 40
+`emigration_robots_et_populations_hors_tranche` (robots d’un joueur, déchargement d’un autre sur le même monde) et
+93 `surpopulation_a_l_arrivee`.
+
+Échantillon de la suite (`tests/test_cargaison_capture.py`, `FuzzTests`) : recette, graine 1, 40 parties ;
+mi-partie, graine 17, 2 parties.
+
+**Matrice** : `*_supported` et `action_supported` des 97 profils existants (96 nommés et le profil par défaut),
+`cargaison-populations/1` et `/2` compris, identiques à `main` (ac415f6) ; seul `cargaison-populations/3`
+s’ajoute, avec les deux prédicats nouveaux et les actions de `/2`.
+
+**Fuzz différentiel** contre `main` (ac415f6), `tests/parite_fuzz.py 300 --traces` : profils par défaut, Pirates et
+chaîne du Robotron (`robotron-destructions/1` à `robotron-bombe/1`) : 6 900 galaxies, 19 746 tours résolus, traces
+identiques octet pour octet (aucun champ nouveau : pas de retouche de `repr`). `cargaison-populations/1` et `/2`,
+que `parite_fuzz` ne tire pas, par les recettes de C2 (`cargo_state`, `combat_orders`) et de C3 (`rights_state`,
+`rights_orders`), graines 1 et 2, 200 parties chacune, empreinte de chaque résolution (lot seul, tours sans ordre et
+tours publiés) : 33 411 résolutions identiques (16 149 pour `/1`, 17 262 pour `/2`).
+
+### Limites du lot C4
+
+- Mines : aucune cargaison de populations (prise D09 d’une mine neutre par déchargement non ouverte).
+- Robots émigrés et humains déchargés sur un même monde : hors tranche (R8, R9) ; « D x R » au lot R8.
+- La garde compte toujours, pour la place d’un chargement de MP au poids 13, les non-convertis de l’ouverture
+  déchargés au poids 5 (limite de C1).
+- Un monde neutre non vu au tour reste refusé au dépôt, même s’il est vide.
+- Le générateur de mi-partie ne déplace pas les flottes chargées vers les mondes vides à dessein : les prises y
+  viennent des orbites rencontrées ; la recette force ces cas.
+- Restent C5 (convertis) et R8 (robots), à partir de `/3`.

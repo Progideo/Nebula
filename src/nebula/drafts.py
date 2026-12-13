@@ -12,11 +12,11 @@ from .coloniser import (
     POPULATION_CARGO_ACTIONS,
     DIRECTIONAL_DECLARATIONS, VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported,
     armed_neutrals_supported, explorer_meva_mines_supported, missionary_penalties_supported,
-    mp_loading_rights_supported, population_rights_supported,
+    mp_loading_rights_supported, population_capture_supported, population_rights_supported,
 )
 from .knowledge import (
     BlackHoleIntel, DetailedFleet, Knowledge, MevaWorldDetails, OwnTreasure, TotalFleet, merchant_is_published,
-    carried_population, carries_bomb, robotized,
+    _lowest_population, carried_population, carries_bomb, robotized,
 )
 from .published_names import PublishedNames
 
@@ -177,6 +177,7 @@ class OrderChoice:
     targets: tuple[str, ...] = ()
     neutral_targets: tuple[str, ...] = ()
     conditional_loading: bool = False
+    vacant_world: bool = False  # Lot C4 : déchargement sur un monde neutre sans population (NBL-D125).
 
 
 def published_recipients(view: Knowledge, names: Optional[PublishedNames],
@@ -350,6 +351,12 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                 options.extend(OrderChoice(Action.LOAD_POPULATION, f.id, conditional_loading=foreign_cargo)
                                for f in own_fleets
                                if (f.vt or f.vc > f.cargo_mp + carried_population(f)) and not carries_bomb(f))
+        if (population_capture_supported(profile) and details is not None and details.owner is None
+                and not details.mining_capacity and not _lowest_population(details)):
+            # Lot C4 (NBL-D125, NBL-D126) : R02 § V.3 p. 24, un monde neutre sans population (ni même un robot)
+            # est pris par le déchargement, comme par une émigration.
+            options.extend(OrderChoice(Action.UNLOAD_POPULATION, f.id, conditional_loading=True, vacant_world=True)
+                           for f in own_fleets if carried_population(f))
     return tuple(options)
 
 
