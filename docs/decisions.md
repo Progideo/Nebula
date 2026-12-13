@@ -2916,6 +2916,83 @@ R02 ne connaît pas ces limites (NBL-D70). Mesures : voir [le Robotron](robotron
 Recommandation retenue selon la consigne du propriétaire du projet du 13 décembre 2026 (invariant
 exigé pour ce profil).
 
+## NBL-D103 — Relevé du blocage repris après chaque phase, budget engagé au poids 1 (acceptée le 13 décembre 2026)
+
+Périmètre : tout profil où `blockade_supported` est vrai (`blockade_follow_supported`,
+même matrice), c’est-à-dire `blocage-industriel/1` et ses successeurs, Missionnaire et
+Robotron compris. Le budget des UP de chaque monde reste celui du relevé du poids 1
+(NBL-D07, NBL-D55) : il fixe toutes les dépenses du tour (constructions, recherche,
+plafond, émigration). Après chaque phase (poids 1 à 17, capture et piratage compris),
+le relevé d’un monde dont l’orbite (flottes, VC, VT, posture), le propriétaire, la défense
+(VI, VP), les industries ou la population ont changé est repris face à l’état de cette
+phase : un monde qui n’a plus de VC adverses en guerre sort du relevé, un monde qui en
+reçoit y entre. Ce relevé ne sert qu’aux industries actives de la mise au point, comme à
+la capture depuis NBL-D50 et NBL-D55 : la mise au point lit donc le relevé de fin de tour,
+après les cadeaux du poids 17. Les refus `blocage_industriel_variable_hors_tranche` et
+`emigration_et_blocage_hors_tranche` disparaissent de ces profils. L’événement
+`blocage_industriel` reste celui du poids 1 ; aucun format publié ne change.
+
+A0, monde d’A, a 30 industries, 100 habitants, 25 MP, 3 VI et 1 VP ; A y a 2 VC en paix,
+B 10 VC en guerre (R02 p. 22). Défense 3 × 2 + 1 + 2 = 9 : 1 UP bloquée, A dispose de
+24 UP, et 24 industries actives sans ordre. Si B part vers N au poids 14, A ne peut
+toujours engager que 24 UP (25 sont refusées : `budget_de_production_insuffisant`), mais
+A0 n’est plus assiégé à la mise au point : 25 industries actives, au lieu d’un tour
+refusé ; 1 seule s’il a engagé ses 24 UP en recherche (1 MP reste). Si la flotte de B arrive de N en
+guerre au poids 14, A engage ses 25 UP au poids 1, et la mise au point bloque 1 industrie :
+24 actives sans dépense. Si A construit 1 VI au poids 3 (défense 11), 24 industries
+actives (24 MP) ; s’il sonde avec 1 VC au poids 2 (défense 8), 23 ; si 1 habitant émigre
+au poids 5 (1 UP), 23 aussi. Sans protection ni flotte d’A, la flotte de B arrivée en guerre prend A0
+à la capture et le défend : 25 industries actives pour B. Dans `pilote-ordinaire/7` (D13),
+si A0 est une mine de capacité 1 et que la flotte de B y arrive, A0 extrait 1 MP (26) : min(30, 26,
+99) − 1 = 25 industries actives, publiées ; au tour suivant, le siège bloque 1 UP sur 26,
+soit 25 UP, et l’activité publiée donne la même limite ; si la flotte de B est repartie, la
+base est de 26 UP et seule l’activité publiée la limite à 25 UP (limite de NBL-D51).
+
+R02 § IV.7, pp. 21–22 : la production est suspendue « par la simple présence d’un
+ennemi », et « pour chaque VC ennemi dépassant le nombre de VC du propriétaire, une
+industrie ne peut pas produire ». § VIII.1, pp. 46–47, place les dépenses aux poids 2 à 7,
+les tirs et déplacements au poids 14, la capture et le piratage ensuite ; à la mise au
+point, « on regarde combien il reste de populations inutilisées et on détermine le nombre
+d’industries actives le tour suivant ». La règle ne fixe pas le moment où la présence est
+lue ; le projet la lit au poids 1 pour le budget, qui ne dépend ainsi d’aucun ordre du tour,
+et en fin de tour pour l’activité de la mise au point, qui décrit le tour suivant.
+
+Lectures écartées :
+
+- **Recalculer le budget à chaque phase** : une dépense déjà acceptée deviendrait
+  impossible après l’arrivée d’une flotte d’un autre joueur ; il faudrait exécuter les
+  ordres en partie, ce qui relève du lot P7 (budget sous posture cachée) ;
+- **Garder le relevé du poids 1 pour la mise au point** : une flotte partie bloquerait
+  encore, une flotte arrivée ne bloquerait pas, et un tour de capture (NBL-D50, NBL-D55) ne
+  serait plus traité comme les autres ;
+- **Refuser au dépôt** : l’auteur d’un ordre ignore la posture adverse au poids 1 et les
+  ordres des autres joueurs ; un diagnostic ne peut pas prévenir le refus.
+
+Un tour déjà résolu donne exactement le même résultat : quand le relevé ne change pas,
+sa reprise ne fait rien, et tout changement faisait refuser le tour avant NBL-D103. Le
+fuzz différentiel contre `origin/main`, dans des processus séparés, et le rejeu entre
+versions l’ont vérifié (voir [la parité dépôt-résolution](parite-depot-resolution.md#p2--nbl-d103-réalisé)).
+Politique de version de NBL-D55 (correction sur place des refus du moteur), validée par
+le propriétaire du projet le 13 décembre 2026 et rappelée pour ce lot : aucun profil n’est
+créé ni renommé.
+
+Garde du dépôt du Robotron (NBL-D70, NBL-D81, NBL-D88, NBL-D95, NBL-D102) : elle ne
+refuse plus les ordres qui changent le relevé d’un monde exposé (arrivée, départ, tir,
+construction, sondage, transfert, émigration, attaque de robots, bombe), ni la mise en
+guerre sur une mine (`blocage_industriel_minier_hors_tranche`, sans objet depuis
+NBL-D55). Elle garde le budget du poids 1 sous blocage (`budget_sous_blocage_hors_tranche`)
+et le contrôle de capture, qui compte désormais les VI consommés par « VI M_m C x I » :
+ce refus du blocage couvrait jusque-là une neutralisation de mine que la garde ne voyait
+pas. L’invariant reste vérifié par les générateurs de NBL-D70.
+
+Limites : sans D13 propre au profil, l’activité ne limite pas le budget du tour suivant
+(NBL-D89) : la reprise ne change que les industries actives publiées et le motif de score.
+Là où D13 s’applique, l’activité publiée, reprise en fin de tour, limite le budget suivant
+(NBL-D51). Une flotte qui arrive au poids 14 n’a pas gêné la production des poids 6 et 7,
+mais bloque l’activité de la mise au point. Recommandation retenue selon la consigne du
+propriétaire du projet du 12 décembre 2026.
+Voir [la parité dépôt-résolution](parite-depot-resolution.md#p2--nbl-d103-réalisé).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

@@ -29,6 +29,7 @@ from nebula.coloniser import (
 from nebula.knowledge import TotalFleet, WorldIntel, preview, project_report
 from nebula.publication import PublishedReport
 from nebula.turns import GameTurns, Mode
+import parite_fuzz
 from test_missionnaire_conversion import STATE as M3_STATE, prior_view, seeded_draws, war
 from test_turns import H, TICK
 
@@ -352,16 +353,20 @@ class GuardTests(unittest.TestCase):
         state = setup(war("FM", "M", "N", 4), war("FE", "E", "E0", 2), war("FO", "M", "E0", 1, peaceful=True),
                       E0={"industries": 3})
         move = Order("m", "M", Action.MOVE, "FM", "E0")
-        self.assertEqual(refusal(state, move), "blocage_industriel_variable_hors_tranche")
-        self.assertEqual(deposit(state, "M", move), {"blocage_industriel_variable_hors_tranche"})
+        # Depuis NBL-D103 (lot P2), la base reprend le relevé après l'arrivée : E0, disputé, est neutralisé.
+        # La garde refuse encore, au titre de la capture : un monde industriel change de camp.
+        with parite_fuzz.before_p2(PROFILE):
+            self.assertEqual(refusal(state, move), "blocage_industriel_variable_hors_tranche")
+        self.assertIsNone(refusal(state, move))
+        self.assertEqual(deposit(state, "M", move), {"capture_en_orbite_hors_tranche"})
         # Sans industrie, la base sait capturer : accepté, E0 pris par M.
         quiet = setup(war("FM", "M", "N", 4), war("FE", "E", "E0", 2), war("FO", "M", "E0", 1, peaceful=True))
         self.assertEqual(deposit(quiet, "M", move), set())
         self.assertIsNone(refusal(quiet, move))
 
     def test_orders_on_a_blockaded_orbit(self):
-        # FM (M) en guerre sur E0 (3 industries, 2 VP) : relevé IV.7 au poids 1, à garder stable.
-        # FF, flotte en paix d'E, lui fait observer N.
+        # FM (M) en guerre sur E0 (3 industries, 2 VP) : relevé IV.7 au poids 1, gardé stable avant
+        # NBL-D103 (lot P2), repris après chaque phase depuis. FF, flotte en paix d'E, lui fait observer N.
         state = setup(war("FM", "M", "E0", 4), war("FE", "E", "E0", 30), war("FF", "E", "N", 1, peaceful=True),
                       E0={"industries": 3, "vp": 2, "mp": 9})
         self.assertIsNone(refusal(state))
@@ -370,15 +375,19 @@ class GuardTests(unittest.TestCase):
                               (Order("e", "E", Action.BUILD_VP, "E0", amount=1), "E"),
                               (Order("e", "E", Action.MOVE, "FE", "N"), "E")):
             with self.subTest(order=order.action):
-                self.assertEqual(refusal(state, order), "blocage_industriel_variable_hors_tranche")
-                self.assertEqual(deposit(state, player, order), {"blocage_industriel_variable_hors_tranche"})
+                with parite_fuzz.before_p2(PROFILE):
+                    self.assertEqual(refusal(state, order), "blocage_industriel_variable_hors_tranche")
+                self.assertIsNone(refusal(state, order))
+                self.assertEqual(deposit(state, player, order), set())
         # L'émigration et le budget du poids 1 : la flotte étrangère est supposée en guerre.
-        # 10 VC de M contre 2 VP : les 3 industries d'E0 sont bloquées.
+        # 10 VC de M contre 2 VP : les 3 industries d'E0 sont bloquées ; l'émigration dépasse le budget.
         state = setup(war("FM", "M", "E0", 10), war("FF", "E", "N", 1, peaceful=True),
                       E0={"industries": 3, "vp": 2, "mp": 9})
         emigrate = Order("e", "E", Action.EMIGRATE, "E0", "N", 2)
-        self.assertEqual(refusal(state, emigrate), "emigration_et_blocage_hors_tranche")
-        self.assertIn("emigration_et_blocage_hors_tranche", deposit(state, "E", emigrate))
+        with parite_fuzz.before_p2(PROFILE):
+            self.assertEqual(refusal(state, emigrate), "emigration_et_blocage_hors_tranche")
+        self.assertEqual(refusal(state, emigrate), "budget_de_production_insuffisant")
+        self.assertEqual(deposit(state, "E", emigrate), {"budget_sous_blocage_hors_tranche"})
         research = Order("e", "E", Action.RESEARCH_DEP, "E0", amount=2)
         self.assertEqual(refusal(state, research), "budget_de_production_insuffisant")
         self.assertEqual(deposit(state, "E", research), {"budget_sous_blocage_hors_tranche"})
@@ -527,23 +536,25 @@ class GuardTests(unittest.TestCase):
 
     def test_war_on_a_protected_industrial_mine(self):
         # B3 : E0, mine d'E (4 industries, 5 VP). Depuis NBL-D55, la base relève le blocage d'une
-        # mine : la mise en guerre seule se résout ; la garde, prudente, la refuse encore (à relâcher
-        # dans un lot de parité).
+        # mine : la mise en guerre seule se résout ; depuis NBL-D103 (lot P2), la garde l'accepte, et
+        # la base reprend le relevé quand les VC d'une flotte en guerre changent en cours de tour.
         mine = {"industries": 4, "vp": 5, "population": 20, "cap": 30}
         state = as_mine(setup(war("FM", "M", "E0", 10, peaceful=True), E0=mine), "E0")
         self.assertIsNone(chain(state, (), 0, 2))
         set_war = Order("w", "M", Action.SET_WAR, "FM")
         self.assertIsNone(refusal(state, set_war))
-        self.assertEqual(deposit(state, "M", set_war), {"blocage_industriel_minier_hors_tranche"})
+        self.assertEqual(deposit(state, "M", set_war), set())
         # Mêmes conséquences, autres chemins : VC versés à une flotte en guerre, arrivée en guerre.
         armed = as_mine(setup(war("FM", "M", "E0", 0, 3), war("FN", "M", "E0", 5, peaceful=True), E0=mine), "E0")
         give = Order("t", "M", Action.TRANSFER_VC, "FN", "FM", 2)
-        self.assertEqual(chain(armed, (give,), 0, 2), (0, "blocage_industriel_variable_hors_tranche"))
-        self.assertEqual(deposit(armed, "M", give), {"blocage_industriel_variable_hors_tranche"})
         coming = as_mine(setup(war("FM", "M", "N", 6), war("FN", "M", "E0", 5, peaceful=True), E0=mine), "E0")
         move = Order("m", "M", Action.MOVE, "FM", "E0")
-        self.assertEqual(chain(coming, (move,), 0, 2), (0, "blocage_industriel_variable_hors_tranche"))
-        self.assertEqual(deposit(coming, "M", move), {"blocage_industriel_variable_hors_tranche"})
+        for lot, order in ((armed, give), (coming, move)):
+            with self.subTest(order=order.action):
+                with parite_fuzz.before_p2(PROFILE):
+                    self.assertEqual(chain(lot, (order,), 0, 2), (0, "blocage_industriel_variable_hors_tranche"))
+                self.assertIsNone(chain(lot, (order,), 0, 2))
+                self.assertEqual(deposit(lot, "M", order), set())
 
     def test_fleet_emptied_by_its_own_lot_does_not_leave(self):
         # B4 : FM0 donne ses 2 VC à FM1 (poids 11) puis part (poids 14) : la base la laisse sur
@@ -1112,11 +1123,17 @@ class UnbiasedFuzzTests(unittest.TestCase):
         families = {a.name for a in Action if action_supported(PROFILE, a)}
         self.assertEqual({name for name in families if not accepted[name]}, set(), accepted)
         for key in ("tirs_du_robotron_acceptes", "points_du_robotron", "lots_acceptes",
-                    "depot:tir_destruction_complete_hors_tranche", "depot:blocage_industriel_variable_hors_tranche",
-                    "depot:dep_insuffisant", "depot:budget_de_production_insuffisant",
-                    "depot:surpopulation_a_l_arrivee", "depot:blocage_industriel_minier_hors_tranche",
+                    "depot:tir_destruction_complete_hors_tranche", "depot:budget_sous_blocage_hors_tranche",
+                    "depot:budget_de_production_insuffisant",
+                    "depot:surpopulation_a_l_arrivee", "depot:capture_en_orbite_hors_tranche",
                     "depot:deplacement_flotte_videe_hors_tranche"):
             self.assertGreater(totals[key], 0, (key, totals))
+        # `dep_insuffisant`, rare dans cet échantillon et absent depuis que NBL-D103 change le cours des
+        # parties tirées, est couvert par `test_route_longer_than_the_dep_after_research`.
+        # NBL-D103 (lot P2) : la base reprend le relevé du blocage ; la garde ne refuse plus à ce titre.
+        for code in ("blocage_industriel_variable_hors_tranche", "emigration_et_blocage_hors_tranche",
+                     "blocage_industriel_minier_hors_tranche"):
+            self.assertEqual(totals[f"depot:{code}"], 0, code)
 
 
 

@@ -217,7 +217,9 @@ script sur `main` et sur la branche, et `ProfileTests`).
   (formule `fire_may_deplete`, partagée avec la garde du Jihad, dont le
   comportement ne change pas), `combat_flotte_vide_hors_tranche`,
   `repartition_protections_mixtes_hors_tranche`,
-  `blocage_industriel_variable_hors_tranche`, `emigration_et_blocage_hors_tranche`,
+  `blocage_industriel_variable_hors_tranche` et `emigration_et_blocage_hors_tranche`
+  (retirés depuis [NBL-D103](decisions.md#nbl-d103--relevé-du-blocage-repris-après-chaque-phase-budget-engagé-au-poids-1-acceptée-le-13-décembre-2026) :
+  la base reprend le relevé),
   `budget_sous_blocage_hors_tranche`, `capture_en_orbite_hors_tranche`,
   `interaction_en_trajet_hors_tranche`,
   `arrivee_en_guerre_monde_non_observe_hors_tranche`,

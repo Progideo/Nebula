@@ -124,8 +124,10 @@ class ProtectionFireTurnTests(unittest.TestCase):
         route = RouteOrder("trajet", "A", Action.ROUTE, "FA2", path=("B0", "T"))
         with self.assertRaisesRegex(UnsupportedScenario, "traversee_monde_vise_hors_tranche"):
             run(FIRE, route, state=away)
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_variable_hors_tranche"):
-            run(FIRE, state=update_fleet(STATE, "FA", peaceful=False))
+        # NBL-D103 : 26 VC de A en guerre face à 16 VI et 8 VC de B (défense 40) ; le tir laisse 3 VI
+        # (défense 14) : 12 UP au-delà, les 12 industries de B0 sont bloquées à la mise au point.
+        sieged = run(FIRE, state=update_fleet(STATE, "FA", peaceful=False))
+        self.assertEqual((record(sieged.final.worlds, "B0").vi, record(sieged.final.worlds, "B0").active), (3, 0))
         with self.assertRaisesRegex(UnsupportedScenario, "protections_absentes_hors_tranche"):
             run(FIRE, state=change(STATE, "B0", vi=0))
         with self.assertRaisesRegex(InvalidTurn, "ordre_mal_forme"):

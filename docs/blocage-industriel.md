@@ -42,3 +42,15 @@ autres gardes de stabilité ne changent pas. Sur l’oracle R02 p. 22 posé sur 
 mine de capacité 1, A dispose de 24 UP et compte 25 industries actives après
 l’extraction d’une MP. Les tours déjà résolus restent identiques. Voir
 [la parité dépôt-résolution](parite-depot-resolution.md).
+
+## Parité P2 — relevé repris après chaque phase (NBL-D103)
+
+[NBL-D103](decisions.md#nbl-d103--relevé-du-blocage-repris-après-chaque-phase-budget-engagé-au-poids-1-acceptée-le-13-décembre-2026)
+généralise la reprise de NBL-D50 à toute phase : dans les mêmes profils, le
+budget reste celui du poids 1, et le relevé est repris, pour la seule activité de
+la mise au point, chaque fois que l’orbite, le propriétaire, la défense ou la
+population d’un monde change (arrivée, départ, tir, sondage, construction,
+transfert, émigration). Les refus `blocage_industriel_variable_hors_tranche` et
+`emigration_et_blocage_hors_tranche` disparaissent de ces profils. Sur l’oracle
+R02 p. 22, si B part au poids 14, A ne dispose toujours que de 24 UP mais compte
+25 industries actives ; si B arrive au poids 14, A dispose de 25 UP et en compte 24.

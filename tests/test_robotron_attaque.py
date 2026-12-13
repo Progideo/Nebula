@@ -412,19 +412,23 @@ class RulesTests(unittest.TestCase):
 class GuardTests(unittest.TestCase):
     def test_blockade(self):
         # NBL-D88 : sur un monde industriel exposé au blocage IV.7 (flotte étrangère publiée, ou flotte
-        # propre en guerre sur le monde d'un autre), la population change au poids 14 : la base lève.
+        # propre en guerre sur le monde d'un autre), la population change au poids 14 : la base levait.
+        # Depuis NBL-D103 (lot P2), elle reprend le relevé ; la garde ne refuse plus.
+        import parite_fuzz
         industrial = setup(war("FM", "M", "E0", 6), E0={"industries": 5})
         o = attack("a", "M", "FM", 4)
-        self.assertEqual(refusal(industrial, o), "blocage_industriel_variable_hors_tranche")
-        self.assertIn("blocage_industriel_variable_hors_tranche", deposit(industrial, "M", o))
+        with parite_fuzz.before_p2(PROFILE):
+            self.assertEqual(refusal(industrial, o), "blocage_industriel_variable_hors_tranche")
+        self.assertIsNone(refusal(industrial, o))
+        self.assertEqual(deposit(industrial, "M", o), set())
         # En paix, la flotte ne bloque pas : l'attaque passe.
         calm = setup(war("FM", "M", "E0", 6, peaceful=True), E0={"industries": 5})
         self.assertIsNone(refusal(calm, o))
         self.assertEqual(deposit(calm, "M", o), set())
-        # Une flotte étrangère publiée, même en paix, peut bloquer après la prise.
+        # Une flotte étrangère publiée, même en paix, peut bloquer après la prise : relevé repris.
         watched = setup(war("FM", "M", "E0", 6, peaceful=True), war("FJ", "J", "E0", 1, peaceful=True),
                         E0={"industries": 5})
-        self.assertIn("blocage_industriel_variable_hors_tranche", deposit(watched, "M", o))
+        self.assertEqual(deposit(watched, "M", o), set())
 
     def test_envelopes(self):
         state = setup(war("FM", "M", "E0", 6), Fleet("FE", "E", "E0", 0, 0, 0, False))

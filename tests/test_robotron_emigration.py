@@ -465,12 +465,16 @@ class RulesTests(unittest.TestCase):
 
 class GuardTests(unittest.TestCase):
     def test_blockade_and_capture(self):
-        # NBL-D95 : population changée sur un monde exposé au blocage IV.7 ; flotte étrangère ou enveloppe
-        # propre sur un monde neutre d'arrivée.
+        # NBL-D95 : population changée sur un monde exposé au blocage IV.7 (la base levait ; depuis
+        # NBL-D103, lot P2, elle reprend le relevé et la garde ne refuse plus) ; flotte étrangère ou
+        # enveloppe propre sur un monde neutre d'arrivée.
+        import parite_fuzz
         exposed = setup(WATCH, war("FE", "E", "M0", 2))
         o = emigrate("e", "M", "M0", "N", 2)
-        self.assertEqual(refusal(exposed, o), "emigration_et_blocage_hors_tranche")
-        self.assertIn("emigration_et_blocage_hors_tranche", deposit(exposed, "M", o))
+        with parite_fuzz.before_p2(PROFILE):
+            self.assertEqual(refusal(exposed, o), "emigration_et_blocage_hors_tranche")
+        self.assertIsNone(refusal(exposed, o))
+        self.assertEqual(deposit(exposed, "M", o), set())
         envelope = setup(WATCH, Fleet("GM", "M", "N", 0, 0, 0, True))
         self.assertIn("capture_en_orbite_hors_tranche", deposit(envelope, "M", o))
         emptied = setup(war("FM", "M", "N", 1))

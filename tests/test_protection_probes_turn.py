@@ -125,8 +125,10 @@ class ProtectionProbeTests(unittest.TestCase):
         blocked = replace(fortified, fleets=tuple(replace(f, world="B0", peaceful=False) if f.id == "SONDE" else f
                                                    for f in fortified.fleets))
         self.assertEqual(record(run(state=blocked).final.worlds, "B0").vi, 2)
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_variable_hors_tranche"):
-            run(probe("vi", player="B", source="B0", target="T"), state=blocked)
+        # NBL-D103 : le sondage du poids 2 change la défense relevée (2 VI puis 1, face à 2 VC) ; le
+        # relevé est repris, sans UP bloquée : 20 industries actives, au lieu d'un refus.
+        probed = run(probe("vi", player="B", source="B0", target="T"), state=blocked)
+        self.assertEqual((record(probed.final.worlds, "B0").vi, record(probed.final.worlds, "B0").active), (1, 20))
 
     def test_sqlite_publication_privacy_and_replay_without_base(self):
         known = A, B

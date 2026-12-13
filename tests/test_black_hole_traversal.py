@@ -130,10 +130,12 @@ class BlackHoleTraversalTests(unittest.TestCase):
         hostile = replace(STATE, fleets=tuple(replace(f, peaceful=False) if f.id == "SONDE" else f
                                              for f in STATE.fleets))
         used = []
-        # NBL-D55 relève la mine N au poids 1 : la sonde en guerre qui y arrive change le relevé.
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_variable_hors_tranche"):
-            run(JUMP, state=hostile, plan=draws("N", 0, ()), observer=used)
+        # NBL-D55 relève la mine N au poids 1 : la sonde en guerre qui y arrive change le relevé, que
+        # NBL-D103 reprend ; elle prend la mine de B (D09, compteur 1), sans nouveau tirage.
+        seized = run(JUMP, state=hostile, plan=draws("N", 0, ()), observer=used)
         self.assertEqual(tuple(k for k, _ in used), (draw_key("sortie"), draw_key("nombre_pertes")))
+        mine = record(seized.final.worlds, "N")
+        self.assertEqual((mine.owner, mine.possession_turns, mine.active), ("A", 1, 1))
         with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
             run(JUMP, ROUTE, plan=draws("B0", 0, ()))
         self.assertEqual(record(run(JUMP, ROUTE, plan=draws("T", 0, ())).final.fleets, "FB").world, "T")

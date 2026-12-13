@@ -5,8 +5,9 @@ contrôle est `knowledge.validate`) ne doit jamais faire lever `InvalidTurn` ou
 `UnsupportedScenario` à la résolution. Sinon, tout le tour gelé échoue, sans
 résultat officiel. Ce document mesure les écarts profil par profil, classe
 chaque code de refus et planifie les lots de correction. Les lots P1
-([NBL-D55](decisions.md#nbl-d55--blocage-dune-mine-et-relevé-repris-à-la-capture-dans-les-profils-ordinaires-acceptée-le-13-décembre-2026))
-et P4 ([NBL-D89](decisions.md#nbl-d89--main-dœuvre-dune-mine-selon-d13-dans-les-profils-du-blocage-acceptée-le-13-décembre-2026))
+([NBL-D55](decisions.md#nbl-d55--blocage-dune-mine-et-relevé-repris-à-la-capture-dans-les-profils-ordinaires-acceptée-le-13-décembre-2026)),
+P4 ([NBL-D89](decisions.md#nbl-d89--main-dœuvre-dune-mine-selon-d13-dans-les-profils-du-blocage-acceptée-le-13-décembre-2026))
+et P2 ([NBL-D103](decisions.md#nbl-d103--relevé-du-blocage-repris-après-chaque-phase-budget-engagé-au-poids-1-acceptée-le-13-décembre-2026))
 sont réalisés.
 
 ## Méthode
@@ -43,15 +44,16 @@ tiers des galaxies dès le tour 4.
 
 ```sh
 PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000            # moteur actuel
-PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant    # comportement antérieur à P1 (et à P4)
-PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p4 # après P1, avant P4
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant    # comportement antérieur à P1 (et à P4, P2)
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p4 # après P1, avant P4 (et P2)
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p2 # après P4, avant P2
 PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --pirates  # variante à Pirate
 ```
 
 Le fuzz différentiel compare deux moteurs lancés dans des processus séparés.
 Chacun écrit ses traces (`--traces`), puis `--comparer` vérifie que chaque tour
 résolu par la référence l’est à l’identique, et qu’un refus de la référence
-autre qu’un code de P1 ou de P4 (`P1_CODES`, `P4_CODES`) reste le même :
+autre qu’un code de P1, P4 ou P2 (`P1_CODES`, `P4_CODES`, `P2_CODES`) reste le même :
 
 ```sh
 git worktree add --detach /tmp/wt-main-ref origin/main
@@ -155,8 +157,8 @@ Pour un refus sans ordre, seules (a) et (c) conviennent.
 | --- | --- | --- | --- | --- |
 | `blocage_industriel_minier_hors_tranche` | sans ordre surtout | (a) | NBL-D51 (`BlockadeWindow(mines=True)`, `restrict`) | **P1** |
 | `blocage_industriel_variable_hors_tranche`, étapes de capture et de piratage | sans ordre | (a) | NBL-D50 (`retake`) | **P1** |
-| `blocage_industriel_variable_hors_tranche`, en cours de tour | ordres (arrivée, départ, tir, construction, sondage, transfert) | (c) | Budget engagé au poids 1, relevé repris pour l’activité après chaque phase (généraliser D50). Un diagnostic ne suffit pas : l’auteur de l’ordre ne connaît pas la posture adverse, et l’ordre peut venir d’un autre joueur. | P2 |
-| `emigration_et_blocage_hors_tranche` | ordres | (c) | Même règle que P2 : l’émigration change la population, pas le budget déjà engagé. | P2 |
+| `blocage_industriel_variable_hors_tranche`, en cours de tour | ordres (arrivée, départ, tir, construction, sondage, transfert) | (c) | Budget engagé au poids 1, relevé repris pour l’activité après chaque phase (généraliser D50). Un diagnostic ne suffit pas : l’auteur de l’ordre ne connaît pas la posture adverse, et l’ordre peut venir d’un autre joueur. | **P2** |
+| `emigration_et_blocage_hors_tranche` | ordres | (c) | Même règle que P2 : l’émigration change la population, pas le budget déjà engagé. | **P2** |
 | `enveloppe_tierce_sur_monde_protege_hors_tranche`, `enveloppe_plusieurs_camps_hors_tranche`, `posture_enveloppe_capturee_hors_tranche`, `enveloppe_monde_sans_population_hors_tranche` | sans ordre surtout | (a) | NBL-D15 (`capture-enveloppes/1`) appliquée là où la base refuse, comme NBL-D52, pour ne pas toucher la projection des rencontres des tours résolus. | P3 |
 | `enveloppe_protection_neutre_hors_tranche` | sans ordre | (a) | `enveloppes-protections-neutres/1` | P3 |
 | `neutralisation_miniere_hors_tranche` | sans ordre | (a) | `neutralisation-mines/1` (NBL-D52 le fait pour M3) | P3 |
@@ -187,12 +189,13 @@ P1 déplace au tour suivant un refus sans ordre sur une mine assiégée (voir
    `/5`, `mines-conventions/1`, `annulation-embuscade/1`, `embuscade-orbite/1`,
    `flottes-videes/1`, `nommage-mondes/1`, `sondage-cargaison/2`, `tirs-*` et
    les quatre profils Robotron), sur place, sans format publié changé.
-3. **P2 — Blocage variable en cours de tour (décision).** Le budget reste engagé
-   au poids 1. Le relevé est repris pour l’activité de la mise au point chaque
-   fois que l’orbite, le propriétaire, la défense ou la population d’un site
-   change. C’est désormais le premier refus des profils lançables : 18 % des tours
-   avec ordres de `rapport-chargements-mp/1` et 19 % de ceux de v7. Ce lot couvre aussi
-   `emigration_et_blocage`.
+3. **P2 — NBL-D103, réalisé.** Le budget reste engagé au poids 1. Le relevé est
+   repris pour l’activité de la mise au point chaque fois que l’orbite, le
+   propriétaire, la défense ou la population d’un site change, dans tous les
+   profils du blocage, sur place. Avant P2, c’était le premier refus des profils
+   lançables : 18 % des tours avec ordres de `rapport-chargements-mp/1` et 19 % de
+   ceux de v7. Ce lot couvre aussi `emigration_et_blocage`, et relâche la garde du
+   dépôt du Robotron.
 4. **P3 — Enveloppes et neutralisation minière (extension).** D15,
    protections neutres et neutralisation d’une mine disputée, appliquées dans
    les profils v6 et v7 et leurs prédécesseurs, là seulement où la base refuse.
@@ -512,6 +515,186 @@ activité que M3), et les tests Robotron dont la base levait : la garde du
 dépôt refuse toujours ces lots (`main_d_oeuvre_miniere_hors_tranche`), elle
 est seulement devenue prudente.
 
+## P2 — NBL-D103 réalisé
+
+Changements du moteur (`src/nebula/_blockade_turn.py`, `src/nebula/coloniser.py`) :
+
+- `blockade_follow_supported` vaut `blockade_supported` : 68 des 94 profils
+  nommés, les mêmes que P1. La matrice des `*_supported` et d’`action_supported`
+  de tous les profils est inchangée, ce prédicat mis à part.
+- `BlockadeWindow.follow` reprend le relevé à la fin de chaque phase (`frame`),
+  au lieu de `require_stable`, qui levait `blocage_industriel_variable_hors_tranche`.
+  Un site dont l’orbite, le propriétaire, la défense, les industries, le plafond ou
+  la population changent est relevé de nouveau ; un site qui n’est plus exposé
+  sort du relevé ; un monde qui le devient y entre. Avant la mise au point,
+  `BlockadeWindow.check` soumet le relevé de fin de tour au même contrôle d’orbite
+  qu’au poids 1 (une flotte neutre armée lève `flotte_neutre_hors_tranche_de_blocage`,
+  au lieu de faire échouer le calcul). `budgets`, le relevé du poids 1, ne change
+  pas : il fixe toujours les dépenses du tour. La reprise aux étapes de capture et de
+  piratage (D50, D55) est gardée, désormais redondante.
+- `emigration_et_blocage_hors_tranche` n’est plus levé dans ces profils.
+- `require_stable` et ce refus restent pour la seule mesure : `before_p2`
+  (`--avant-p2`) de [`tests/parite_fuzz.py`](../tests/parite_fuzz.py) les rétablit ;
+  `before_p4` et `before_p1` retirent aussi P2. `compare_traces` admet qu’un refus
+  de `P2_CODES` de la référence change.
+
+Pourquoi un tour déjà résolu ne change pas : quand le relevé ne change pas,
+`follow` ne fait rien ; dès qu’il changeait, `require_stable` faisait refuser le
+tour. Le budget, l’événement `blocage_industriel` du poids 1, l’aperçu et les
+rapports ne changent pas ; aucun format publié ne change.
+
+### Mesures, 1 000 galaxies par profil mesuré
+
+Mêmes graines que P1 et P4. Une cellule `a → b` donne la référence
+(`origin/main`, `3995ad5`) puis le candidat. « Levés » compte, parmi les refus P2
+de la référence, tous dus à un lot accepté au dépôt, ceux dont le tour se résout
+désormais ; les autres s’arrêtent sur un refus suivant.
+
+| Profil | Refus P2 sur lots acceptés → levés | Sans ordre (ouv.+auto.) | Ordres | Tours résolus |
+|---|---|---|---|---|
+| `trajet-ordinaire/1` | 0 → 0 | 162+0 → 162+0 | 332 (22 %) → 332 (22 %) | 2342 → 2342 |
+| `fin-pilote-sans-tresors/1` | 0 → 0 | 160+0 → 160+0 | 354 (24 %) → 354 (24 %) | 2282 → 2282 |
+| `capture-ordinaire/1` | 0 → 0 | 600+12 → 600+12 | 183 (27 %) → 183 (27 %) | 968 → 968 |
+| `pilote-ordinaire/3` | 247 → 172 | 286+0 → 286+0 | 428 (39 %) → 301 (24 %) | 1348 → 1882 |
+| `mines-conventions/1` | 297 → 233 | 179+0 → 179+0 | 489 (38 %) → 309 (21 %) | 1564 → 2288 |
+| `pilote-ordinaire/4` | 303 → 249 | 162+0 → 162+0 | 496 (38 %) → 299 (20 %) | 1638 → 2406 |
+| `pilote-ordinaire/5` | 306 → 246 | 171+0 → 171+0 | 464 (35 %) → 273 (18 %) | 1696 → 2456 |
+| `mines-population-locale/1` | 284 → 236 | 165+0 → 165+0 | 477 (36 %) → 280 (19 %) | 1678 → 2448 |
+| `pilote-ordinaire/6` | 282 → 229 | 195+0 → 195+0 | 458 (36 %) → 273 (19 %) | 1622 → 2356 |
+| `pilote-ordinaire/7` | 338 → 290 | 72+0 → 72+0 | 533 (36 %) → 292 (17 %) | 1876 → 2806 |
+| `neutralisation-mines/1` | 350 → 296 | 36+0 → 36+0 | 562 (37 %) → 315 (18 %) | 1890 → 2848 |
+| `rapport-chargements-mp/1` | 359 → 307 | 0+0 → 0+0 | 549 (34 %) → 285 (16 %) | 2092 → 3070 |
+
+Les refus sans ordre ne changent nulle part : P2 ne lève que des refus dus aux
+ordres. Dans les profils du blocage, le taux de refus des tours avec ordres
+passe de 34 à 39 % à 16 à 24 % ; dans `rapport-chargements-mp/1`, de 34 à 16 %,
+et dans v7 de 36 à 17 %. Aucun refus `blocage_industriel_variable_hors_tranche`
+ni `emigration_et_blocage_hors_tranche` ne reste, et aucun code de refus nouveau
+n’apparaît. Les galaxies libérées atteignent surtout `budget_de_production_insuffisant`
+(P7 ; 323 refus de plus sur les 12 profils), `interaction_en_trajet` (P6 ; 198
+de plus) et `surpopulation_et_mine` (P6 ; 95 de plus). Les trois profils sans
+blocage sont identiques.
+
+Variante à Pirate, 1 000 galaxies par profil :
+
+| Profil | Refus P2 sur lots acceptés → levés | Sans ordre (ouv.+auto.) | Ordres | Tours résolus |
+|---|---|---|---|---|
+| `piratage-automatique/1` | 404 → 306 | 77+0 → 77+0 | 637 (48 %) → 404 (26 %) | 1366 → 2332 |
+| `neutralisation-mines/1` | 426 → 352 | 59+0 → 59+0 | 650 (48 %) → 363 (22 %) | 1402 → 2550 |
+| `rapport-chargements-mp/1` | 433 → 362 | 0+0 → 0+0 | 686 (48 %) → 405 (23 %) | 1484 → 2668 |
+| `tresors-statiques/3` | 425 → 341 | 0+0 → 0+0 | 698 (49 %) → 420 (25 %) | 1466 → 2586 |
+
+Autres profils du blocage, 600 galaxies chacun (les profils Robotron et
+`missionnaire-conversion/1` avec un ensemble de robots, de bombes ou de convertis
+vide, Empereurs seuls) :
+
+| Profil | Refus P2 sur lots acceptés → levés | Sans ordre (ouv.+auto.) | Ordres | Tours résolus |
+|---|---|---|---|---|
+| `blocage-industriel/1` | 141 → 94 | 166+0 → 166+0 | 254 (38 %) → 187 (25 %) | 844 → 1124 |
+| `tirs-concentres/1` | 152 → 114 | 157+0 → 157+0 | 275 (41 %) → 189 (25 %) | 808 → 1140 |
+| `tirs-protections/1` | 130 → 93 | 169+0 → 169+0 | 260 (39 %) → 190 (25 %) | 826 → 1112 |
+| `tirs-protections-mixtes/1` | 175 → 142 | 123+0 → 123+0 | 293 (40 %) → 174 (20 %) | 896 → 1358 |
+| `sondage-cargaison/2` | 140 → 107 | 181+0 → 181+0 | 252 (38 %) → 173 (23 %) | 818 → 1144 |
+| `flottes-videes/1` | 172 → 137 | 126+0 → 126+0 | 273 (37 %) → 172 (20 %) | 938 → 1360 |
+| `embuscade-orbite/1` | 201 → 157 | 114+0 → 114+0 | 309 (42 %) → 179 (21 %) | 858 → 1354 |
+| `annulation-embuscade/1` | 184 → 156 | 114+0 → 114+0 | 309 (42 %) → 190 (22 %) | 852 → 1338 |
+| `nommage-mondes/1` | 170 → 132 | 117+0 → 117+0 | 279 (37 %) → 176 (20 %) | 944 → 1366 |
+| `robotron-combat/1` | 179 → 136 | 94+0 → 94+0 | 305 (39 %) → 207 (23 %) | 958 → 1380 |
+| `pillage-du-pirate/1` | 221 → 179 | 27+0 → 27+0 | 328 (36 %) → 177 (17 %) | 1164 → 1718 |
+| `tresors-piratage/1` | 221 → 193 | 0+0 → 0+0 | 350 (37 %) → 183 (17 %) | 1172 → 1806 |
+| `robotron-robots/1` | 175 → 137 | 108+0 → 108+0 | 290 (38 %) → 182 (21 %) | 966 → 1390 |
+| `robotron-construction/1` | 154 → 121 | 95+0 → 95+0 | 261 (32 %) → 159 (17 %) | 1104 → 1504 |
+| `robotron-attaque/1` | 158 → 132 | 119+0 → 119+0 | 271 (35 %) → 167 (19 %) | 988 → 1402 |
+| `robotron-emigration/1` | 179 → 146 | 100+0 → 100+0 | 293 (38 %) → 194 (22 %) | 944 → 1378 |
+| `robotron-bombe/1` | 172 → 124 | 112+0 → 112+0 | 288 (38 %) → 190 (22 %) | 930 → 1318 |
+| `missionnaire-conversion/1` | 163 → 136 | 111+0 → 111+0 | 297 (40 %) → 187 (22 %) | 896 → 1326 |
+
+### Fuzz différentiel contre `origin/main`
+
+Moteur `origin/main` (`3995ad5`) et moteur candidat lancés dans des processus
+séparés, avec les mêmes graines :
+
+| Variante | Galaxies | Tours résolus, référence → candidat | Refus P2 de la référence, dont l’issue change, dont résolus | Tour résolu ou autre refus changé |
+|---|---|---|---|---|
+| Empereurs, 12 profils mesurés | 12 000 | 20 996 → 28 152 | 2 766, 2 766, 2 258 | 0 |
+| Pirate, 4 profils | 4 000 | 5 718 → 10 136 | 1 688, 1 688, 1 361 | 0 |
+| Empereurs, 18 autres profils | 10 800 | 16 906 → 24 518 | 3 087, 3 087, 2 436 | 0 |
+
+Les 170 refus P4 de `capture-ordinaire/1` (hors blocage) ne changent pas. Les
+traces du candidat sous `--avant-p2` sont identiques octet pour octet à celles
+d’`origin/main` (Empereurs, 12 et 18 profils). Rejeu et reprise entre versions :
+17 065 résolutions d’`origin/main` (150 galaxies par profil, les 30 profils
+d’Empereurs et les 4 profils à Pirate), dont l’instantané, les ordres gelés et le
+résultat sont encodés par le codec des points de reprise, sont décodées et
+recalculées par le candidat : même résultat, même résultat encodé.
+
+### Garde du dépôt du Robotron
+
+`src/nebula/_combat_guard.py` ne refuse plus `blocage_industriel_variable_hors_tranche`
+(ordre qui change le relevé d’un monde exposé, attaque de robots, largage et
+construction de la bombe), `emigration_et_blocage_hors_tranche` ni
+`blocage_industriel_minier_hors_tranche` (mise en guerre sur une mine, sans objet
+depuis P1). Le diagnostic `emigration_et_blocage_hors_tranche` de
+`src/nebula/_draft_html.py` est retiré. Restent le budget du poids 1 sous blocage
+(`budget_sous_blocage_hors_tranche`) et le contrôle de capture.
+
+Le fuzz sans biais de `test_robotron_combat` a montré qu’un refus du blocage
+couvrait une limite de la garde : « VI M_m C x I » sur une mine assiégée consomme
+des VI au poids 7 (coût de la classe) ; si le monde perd toutes ses protections,
+la capture le neutralise (`neutralisation_miniere_hors_tranche`). Le contrôle de
+capture compte désormais ces VI perdus. Le même décompte retire aussi de faux refus
+`capture_en_orbite_hors_tranche` : `main` comptait encore les VI construits puis
+convertis (6 lots sur 47 156 et 20 sur 65 289 dans les générateurs de la revue,
+vérifiés seuls puis suivis de 3 tours sans ordre).
+
+Invariant de NBL-D70 (un lot accepté, résolu seul puis suivi de tours sans
+ordre, ne lève pas hors information cachée), mesuré par les générateurs de la
+garde :
+
+| Générateur | Référence (`origin/main`) | Candidat |
+|---|---|---|
+| `run_fuzz` de `test_robotron_combat`, graines 1 à 6, 200 parties chacune | 3 726 lots acceptés (9 172 ordres) ; 0 levée seule ; 72 par un monde non observé, dont 30 `blocage_industriel_variable` et 24 `emigration_et_blocage` ; refus de la garde : 631 blocage variable, 140 émigration, 18 blocage minier | 5 116 lots acceptés (13 686 ordres) ; 0 levée seule ; 26 par un monde non observé ; aucun refus de ces trois codes |
+| Même générateur, graines 1 à 12 | — | 10 158 lots acceptés (27 107 ordres) ; 0 levée seule ; 55 par un monde non observé (trajets, surpopulation, 2 neutralisations de mine) |
+| Mi-partie (`tests/robotron_mi_partie.py <graine> 250 -1 5 <variante>`), six variantes (R2 à R7), graines 11 à 13 | 4 500 parties, 80 385 lots acceptés (452 744 ordres) ; 0 levée seule ; 1 243 par un monde non observé | 4 500 parties, 80 465 lots acceptés (455 967 ordres) ; 0 levée seule ; 1 255 par un monde non observé |
+| Mi-partie, graines 11 à 16 | — | 9 000 parties, 161 062 lots acceptés (911 362 ordres) ; 0 levée seule |
+
+La mi-partie, dont les tours d’amorce passent par le dépôt et la résolution réels,
+diverge entre les deux moteurs : ses chiffres ne se comparent qu’en ordre de
+grandeur. Avant la correction des VI convertis, le générateur sans biais
+trouvait 3 levées seules (`neutralisation_miniere_hors_tranche`, graines 2 et 3).
+
+### Preuves
+
+[Tests](../tests/test_parite_depot_resolution.py), `VariableBlockadeTests` : oracle
+R02 p. 22 de `blocage-industriel/1` (A0, 30 industries, 100 habitants, 25 MP,
+3 VI, 1 VP ; 2 VC d’A en paix, 10 VC de B en guerre ; 24 UP), chaque cas refusé
+sous `before_p2` et résolu depuis :
+
+- départ de B (poids 14) : 25 UP toujours refusées, 25 industries actives ;
+  1 seule après 24 UP de recherche ;
+- arrivée de B en guerre (poids 14) : 25 UP engageables, 24 industries actives,
+  0 après 25 UP ; aucun événement `blocage_industriel` ;
+- sondage (poids 2) : 23 ; construction d’1 VI (poids 3) : 24 ; plafond relevé
+  (poids 4) : 23 ; transfert VP vers VI (poids 11) : 25 ; tir de B sur FA, 9 VC
+  (poids 14) : FA garde 4 VC, 25 ;
+- émigration d’1 habitant (poids 5) : 100 habitants après croissance, 24 MP,
+  23 industries actives ;
+- capture après une arrivée : B prend A0 sans protection, 25 industries actives ;
+- mine D13 de v7 : 26 MP, 25 industries actives publiées ; au tour suivant,
+  25 UP passent, 26 sont refusées (limite de NBL-D51) ;
+- relevé inchangé : même résultat avant et après P2 ;
+- fuzz de quatre tours sur 150 galaxies de `pilote-ordinaire/3`, v7 et
+  `rapport-chargements-mp/1`, joué avant puis après P2 : aucun tour résolu ne
+  change, tous les refus P2 changent d’issue, aucun ne reste.
+
+Tests ajustés, intention conservée : `test_blockade_turn` (les ordres hors
+tranche se résolvent avec l’activité attendue), `test_fleet_destruction_turn`
+(le tour va jusqu’au refus d’enveloppe de P3), `test_protection_fire_turn` (le tir
+laisse 3 VI : 0 industrie active), `test_protection_probes_turn`,
+`test_black_hole_traversal` et `test_treasure_black_hole_turn` (la sonde en guerre
+prend la mine, un seul tirage par clé), et les tests de garde du Robotron, qui
+vérifient le refus sous `before_p2` puis la résolution et le dépôt accepté.
+
 ## Limites
 
 - **Refus sans ordre déplacé, sans D13 : levé par P4.** Sous P1 seul, le siège
@@ -536,7 +719,10 @@ est seulement devenue prudente.
 - **Garde Robotron prudente.** La garde du dépôt de `robotron-combat/1` et
   successeurs refuse encore les lots qui faisaient lever la base
   (`main_d_oeuvre_miniere_hors_tranche`), et l’instantané garde la réserve
-  d’une mine robotisée industrielle (NBL-D76). Refus devenus excessifs, à
+  d’une mine robotisée industrielle (NBL-D76). Depuis P2, elle ne refuse plus au
+  titre du blocage variable ; mais son contrôle de capture tient toujours pour
+  risqué le changement de camp d’un monde industriel, que la base sait résoudre
+  depuis P1 et P2 (`capture_en_orbite_hors_tranche`). Refus devenus excessifs, à
   relâcher dans un lot de parité.
 - **Limite de NBL-D51 étendue.** Là où D13 s’applique (v6, v7,
   `rapport-chargements-mp/1` et les autres profils du blocage dotés de D13),
@@ -553,6 +739,14 @@ est seulement devenue prudente.
   refus « automatiques » après un tour résolu, seuls certains d’être
   atteignables, sont rares.
 - P1 libère des tours qui échouaient. Il fait donc apparaître plus souvent les
-  refus suivants, surtout le blocage variable avec ordres (P2). L’aperçu
+  refus suivants, surtout le blocage variable avec ordres, levé par P2. L’aperçu
   ignore toujours la posture adverse : une mine assiégée peut faire refuser
-  `budget_de_production_insuffisant`, comme un monde ordinaire (P7).
+  `budget_de_production_insuffisant`, comme un monde ordinaire (P7). P2 libère à
+  son tour des tours qui atteignent ce refus, devenu le premier ou le deuxième des
+  profils lançables avec `interaction_en_trajet` (P6).
+- **Relevé de fin de tour (P2).** La mise au point lit le relevé repris après le
+  poids 17 : une flotte arrivée au poids 14 bloque l’activité publiée alors qu’elle
+  n’a pas gêné les dépenses des poids 2 à 7, et une flotte partie la libère alors que
+  le budget du tour restait réduit. Sans D13 propre au profil, seuls l’activité
+  publiée et le motif de score `industries_actives` en dépendent ; avec D13, elle
+  limite aussi le budget du tour suivant (NBL-D51).
