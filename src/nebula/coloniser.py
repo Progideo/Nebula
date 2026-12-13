@@ -59,6 +59,8 @@ class Action(str, Enum):
     BUILD_INDUSTRY = "construire_industrie"
     CONVERT_VI_TO_INDUSTRY = "convertir_vi_en_industrie"
     EMIGRATE = "emigrer_non_convertis"
+    EMIGRATE_CONVERTS = "emigrer_convertis"
+    EMIGRATE_POPULATIONS = "emigrer_populations"
     UNLOAD_MP = "decharger_mp"
     UNLOAD_TREASURE = "decharger_tresor"
     LOAD_TREASURE = "charger_tresor"
@@ -122,6 +124,9 @@ CATALOGUE = MappingProxyType({
     Action.BUILD_INDUSTRY: Rule("6", "M_m C x I", supported=False),
     Action.CONVERT_VI_TO_INDUSTRY: Rule("7", "VI M_m C x I", supported=False),
     Action.EMIGRATE: Rule("5", "M_m E x N M_n"),
+    # Lot M4 (`missionnaire-emigration/1`) : R02 § IV.2 pp. 14–15.
+    Action.EMIGRATE_CONVERTS: Rule("5", "M_m E x C M_n", supported=False),
+    Action.EMIGRATE_POPULATIONS: Rule("5", "M_m E x P M_n", supported=False),
     Action.UNLOAD_MP: Rule("8", "F_f D (x) MP", supported=False),
     Action.UNLOAD_TREASURE: Rule("10", "T_t M", supported=False),
     Action.LOAD_TREASURE: Rule("12", "T_t F_f", supported=False),
@@ -185,6 +190,9 @@ DIRECTIONAL_DECLARATIONS = PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 MP_ACTIONS = frozenset((Action.UNLOAD_MP, Action.LOAD_MP))
 MOVEMENTS = frozenset((Action.MOVE, Action.ROUTE))
+# R02 § IV.2 : « E x N » partout, « E x C » et « E x P » dans le lot M4 seulement.
+CONVERT_EMIGRATIONS = frozenset((Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS))
+EMIGRATIONS = frozenset((Action.EMIGRATE,)) | CONVERT_EMIGRATIONS
 
 
 @dataclass(frozen=True)
@@ -280,6 +288,7 @@ EXPLORER_MEVA_MINES_PROFILE = Profile(slice="explorateur-meva-mines/1")
 MISSIONARY_POSSESSION_PROFILE = Profile(slice="missionnaire-possession/1")
 MISSIONARY_CONVERTS_PROFILE = Profile(slice="missionnaire-convertis/1")
 MISSIONARY_CONVERSION_PROFILE = Profile(slice="missionnaire-conversion/1")
+MISSIONARY_EMIGRATION_PROFILE = Profile(slice="missionnaire-emigration/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -572,7 +581,7 @@ def missionary_converts_supported(profile: Profile) -> bool:
     """Lot M2 : convertis dans l'état, capture par conversion complète et points.
 
     R02 § III.1.5, § VI.4 et § VI.4.2, NBL-D46 et NBL-D47. Pas de conversion
-    automatique (M3), ni d'ordres E x C / E x N (M4). Ce profil ne rejoint
+    automatique (M3), ni d'ordres E x C / E x P (M4). Ce profil ne rejoint
     aucun autre maillon que celui de M1.
     """
     return profile == MISSIONARY_CONVERTS_PROFILE or missionary_conversion_supported(profile)
@@ -588,9 +597,23 @@ def missionary_conversion_supported(profile: Profile) -> bool:
     (D15 et neutralisation d'une mine disputée), mines et relevé du blocage
     selon NBL-D50, blocage d'une mine selon NBL-D51, main-d'œuvre minière D13,
     visibilité selon NBL-D49.
-    Jihad, martyrs, pénalités de combat, déconversion et E x C restent hors tranche.
+    Jihad, martyrs, pénalités de combat et déconversion restent hors tranche ;
+    E x C et E x P sont raccordés par le lot M4, qui reprend tout ce profil.
     """
-    return profile == MISSIONARY_CONVERSION_PROFILE
+    return profile == MISSIONARY_CONVERSION_PROFILE or missionary_emigration_supported(profile)
+
+
+def missionary_emigration_supported(profile: Profile) -> bool:
+    """Lot M4 : émigration de convertis « E x C » et « E x P » (R02 § IV.2 pp. 14–15).
+
+    Le profil reprend M3 sans autre mécanique. Les convertis émigrés restent à
+    leur Foi, qui est réputée avoir émigré pour la capture au poids 5 ; « E x P »
+    se répartit au prorata selon NBL-D53 ; des convertis d'une autre Foi arrivés
+    au poids 5 entrent dans le conflit de Foi de l'étape « Conversion » (NBL-D54).
+    Les chargements et déchargements de populations restent hors tranche : la
+    base ne transporte aucune population dans les flottes.
+    """
+    return profile == MISSIONARY_EMIGRATION_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -647,6 +670,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action in CONVERT_EMIGRATIONS:
+        return missionary_emigration_supported(profile)
     if action is Action.MEVA:
         return explorer_meva_supported(profile)
     if action in MP_LOADING_DECLARATIONS:
@@ -1056,7 +1081,7 @@ def order_shape(order: Order) -> bool:
     if (order.action in ALL_RESEARCH_ACTIONS or order.action in INDUSTRY_ACTIONS
             or order.action is Action.RAISE_POPULATION_CAP):
         return order.target is None and _natural(order.amount) and order.amount > 0
-    if order.action in BUILD_ACTIONS or order.action is Action.EMIGRATE:
+    if order.action in BUILD_ACTIONS or order.action in EMIGRATIONS:
         if not _natural(order.amount) or not order.amount:
             return False
         if order.action in WORLD_BUILD_TYPES:
@@ -1436,7 +1461,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
         raise InvalidTurn("cadeaux_monde_multiples", conflicts)
     production = Counter()
     emigration = Counter()
-    emigration_targets = {(o.player, o.target) for o in orders if o.action is Action.EMIGRATE}
+    emigration_targets = {(o.player, o.target) for o in orders if o.action in EMIGRATIONS}
     probes = Counter()
     world_probes = Counter()
     graph = {w.id: w.links for w in worlds.values()} if route_supported(state.profile) else {}
@@ -1499,7 +1524,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                 raise InvalidTurn("industrie_monde_non_possede")
             if o.action is Action.BUILD_INDUSTRY:
                 production[world.id] += industry_cost(players[o.player].role, o.amount, conversion=False)
-        elif o.action == Action.EMIGRATE:
+        elif o.action in EMIGRATIONS:
             source = worlds.get(o.subject)
             if source is None or source.owner != o.player or o.target not in source.links:
                 raise InvalidTurn("emigration_source_ou_liaison_invalide")
@@ -1786,7 +1811,7 @@ def _opening_population(state, worlds, draw, events, converts=None):
             events.append(Event("initialisation", "mortalite_convertis", ident, faith, amount=loss.converted))
 
 
-def _apply_conversion(state, worlds, fleets, players, converts, events, draw) -> None:
+def _apply_conversion(state, worlds, fleets, players, converts, events, draw, contested=None) -> None:
     """Étape « Conversion » de R02 § VIII.1 p. 47, après les combats et avant la capture.
 
     R02 § VI.4.2 pp. 30–31 et § VII.3.4 p. 43 : chaque converti et chaque VC
@@ -1794,12 +1819,18 @@ def _apply_conversion(state, worlds, fleets, players, converts, events, draw) ->
     chez un allié ; les flottes en paix, les VT et les VI ne convertissent pas.
     Plusieurs Foi : conflit A3 sur les potentiels, sans tenir compte de la
     population ; seule la Foi gagnante garde des convertis.
+    Lot M4 (NBL-D54) : `contested` donne, par monde, les convertis de chaque Foi
+    présents après l'émigration du poids 5 quand il y en a plusieurs ; ils
+    entrent dans ce même conflit, comme des convertis existants.
     """
     from .conversion import resolve_faith, round_converts  # Le module importe ce moteur.
 
+    contested = contested or {}
     units = defaultdict(Counter)
     for ident, (faith, count) in converts.items():
         units[ident][faith] += count
+    for ident, present in contested.items():
+        units[ident].update(present)
     for fleet in fleets.values():
         owner = players.get(fleet.owner) if fleet.owner is not None else None
         if owner is not None and owner.role == "missionnaire" and not fleet.peaceful and fleet.vc:
@@ -1807,11 +1838,17 @@ def _apply_conversion(state, worlds, fleets, players, converts, events, draw) ->
     for ident in sorted(units):
         world = worlds[ident]
         if world.kind != "ordinaire" or not world.population:
+            if ident in contested:
+                # Inatteignable : les arrivées du poids 5 peuplent un monde ordinaire et
+                # rien ne le dépeuple avant cette étape. Sans cette garde, les convertis
+                # en conflit disparaîtraient sans événement.
+                raise UnsupportedScenario("conflit_de_foi_sans_population_hors_tranche")
             continue
         before_faith, before = converts.get(ident, (None, 0))
+        present = contested.get(ident) or Counter({before_faith: before} if before_faith else {})
         potentials = {}
         for faith in sorted(units[ident]):
-            existing = before if faith == before_faith else 0
+            existing = present[faith]
             whole = units[ident][faith] // 4
             if len(units[ident]) == 1 and existing + whole >= world.population:
                 # Foi seule et monde déjà entièrement convertible : aucun tirage utile.
@@ -1828,13 +1865,73 @@ def _apply_conversion(state, worlds, fleets, players, converts, events, draw) ->
         winner, count = outcome.winner, outcome.converts
         if len(contenders) > 1:
             events.append(Event("conversion", "conflit_de_foi", ident, winner, amount=count))
-            if before_faith is not None and before_faith != winner:
-                # Les convertis de la Foi perdante redeviennent des non-convertis.
-                events.append(Event("conversion", "convertis_perdus", ident, before_faith, winner, before))
-        previous = before if winner == before_faith else 0
+            for loser in sorted(present):
+                if loser != winner and present[loser]:
+                    # Les convertis de la Foi perdante redeviennent des non-convertis.
+                    events.append(Event("conversion", "convertis_perdus", ident, loser, winner, present[loser]))
+        previous = present[winner]
         if count > previous:
             events.append(Event("conversion", "conversion", ident, winner, amount=count - previous))
         converts[ident] = (winner, count)
+
+
+def _half_down(numerator: int, denominator: int) -> int:
+    """Arrondi au plus proche, la demi-unité vers le bas (NBL-D53)."""
+    whole, rest = divmod(numerator, denominator)
+    return whole + (2 * rest > denominator)
+
+
+def emigration_parts(claims, nonconverted: int, converted: int) -> dict[str, tuple[int, int]]:
+    """Lot M4 : part (non-convertis, convertis) des départs d'un seul monde au poids 5.
+
+    R02 § IV.2 pp. 14–15 : « E x N » n'emmène que des non-convertis, « E x C »
+    que des convertis (de la seule Foi du monde) ; « E x P » se répartit au
+    prorata de ce qui reste au monde après les deux autres, comme « C x P » de
+    § V.3 (NBL-D53) : la part convertie cumulée des ordres « E x P » du monde,
+    pris dans l'ordre de leurs identifiants (`claims` est déjà trié), est
+    arrondie au plus proche, la demi-unité allant aux non-convertis. Le total ne
+    dépend que de la somme ; le cumul par identifiant décide seul quel ordre
+    porte un converti arrondi. Fonction pure, partagée par la résolution et par
+    l'aperçu (`knowledge.validate`), qui l'évalue sur les cas de surpopulation.
+    """
+    explicit_n = sum(o.amount for o in claims if o.action is Action.EMIGRATE)
+    explicit_c = sum(o.amount for o in claims if o.action is Action.EMIGRATE_CONVERTS)
+    if explicit_n > nonconverted:
+        raise UnsupportedScenario("emigration_non_convertis_insuffisants")
+    if explicit_c > converted:
+        raise UnsupportedScenario("emigration_convertis_insuffisants")
+    pool_n, pool_c = nonconverted - explicit_n, converted - explicit_c
+    if sum(o.amount for o in claims if o.action is Action.EMIGRATE_POPULATIONS) > pool_n + pool_c:
+        raise UnsupportedScenario("emigration_populations_insuffisantes")
+    parts = {}
+    cumulative = taken = 0
+    for o in claims:
+        if o.action is Action.EMIGRATE:
+            parts[o.id] = (o.amount, 0)
+        elif o.action is Action.EMIGRATE_CONVERTS:
+            parts[o.id] = (0, o.amount)
+        else:
+            cumulative += o.amount
+            share = _half_down(cumulative * pool_c, pool_n + pool_c)
+            parts[o.id] = (o.amount - (share - taken), share - taken)
+            taken = share
+    return parts
+
+
+def _emigration_splits(orders, worlds, converts) -> dict[str, tuple[int, int]]:
+    """Lot M4 : `emigration_parts` de chaque monde de départ, sur l'état du poids 5.
+
+    Les quantités sont déjà contrôlées au dépôt avec le pire cas de surpopulation.
+    """
+    by_subject = defaultdict(list)
+    for o in orders:
+        if o.action in EMIGRATIONS:
+            by_subject[o.subject].append(o)
+    splits = {}
+    for subject, claims in sorted(by_subject.items()):
+        converted = converts.get(subject, (None, 0))[1] if converts is not None else 0
+        splits.update(emigration_parts(claims, worlds[subject].population - converted, converted))
+    return splits
 
 
 def _start_mine_possession(world):
@@ -2414,18 +2511,40 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
 
     # Poids 5 : réserver tous les départs puis agréger les apports par joueur.
     incoming = defaultdict(Counter)
+    # Lot M4 : part non convertie et part convertie de chaque départ (NBL-D53).
+    # La Foi des convertis est réputée avoir émigré (R02 § IV.2 p. 15).
+    emigration_enabled = missionary_emigration_supported(state.profile)
+    splits = _emigration_splits(orders, worlds, converts) if emigration_enabled else {}
+    arriving = defaultdict(Counter)
+    departed = Counter()
     for o in orders:
-        if o.action is not Action.EMIGRATE:
+        if o.action not in EMIGRATIONS:
             continue
+        nonconverted, converted = splits.get(o.id, (o.amount, 0))
+        faith = converts[o.subject][0] if converted else None
+        departed[o.subject] += converted
         if worlds[o.target].kind == "trou_noir":
             # R02 IV.2 p.15 : aucun arrivant, ni ici ni sur un autre monde.
             # La trace interne n'est pas une arrivée utilisable pour la projection.
             events.append(Event("5", "emigration_perdue", o.subject, o.player, o.target, o.amount))
         else:
-            incoming[o.target][o.player] += o.amount
+            if nonconverted:
+                incoming[o.target][o.player] += nonconverted
+            if converted:
+                incoming[o.target][faith] += converted
+                arriving[o.target][faith] += converted
             events.append(Event("5", "emigration", o.subject, o.player, o.target, o.amount))
+            if converted:
+                events.append(Event("5", "emigration_convertis", o.subject, faith, o.target, converted))
         outcome(o)
-    if converts:
+    for subject, count in sorted(departed.items()):
+        if count:
+            faith, present = converts[subject]
+            if present > count:
+                converts[subject] = (faith, present - count)
+            else:
+                del converts[subject]
+    if converts and not emigration_enabled:
         for subject, cost in sorted(expenses.items()):
             # NBL-D46 : l'ordre raccordé est « E x N » et n'emmène que des
             # non-convertis. E x C / E x P attendent le lot M4. Déjà refusé au dépôt.
@@ -2457,6 +2576,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                           if mine_conventions and w.mining_capacity and owner != w.owner else changed)
     if any(w.owner is not None and w.population == 0 for w in worlds.values()):
         raise UnsupportedScenario("monde_vide_apres_emigration")
+    # Lot M4 : les convertis arrivés rejoignent ceux de leur Foi. Plusieurs Foi
+    # présentes attendent le conflit de l'étape « Conversion » (NBL-D54).
+    contested = {}
+    for target, faiths in sorted(arriving.items()):
+        present = Counter(faiths)
+        if target in converts:
+            faith, count = converts.pop(target)
+            present[faith] += count
+        if len(present) == 1:
+            converts[target] = next(iter(present.items()))
+        else:
+            contested[target] = present
     frame("5")
     guard_blockade()
 
@@ -2681,7 +2812,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     owners_before_capture = {ident: w.owner for ident, w in worlds.items()}
     fleets_before_capture = dict(fleets)
     if conversion_enabled:
-        _apply_conversion(state, worlds, fleets, players, converts, events, draw)
+        _apply_conversion(state, worlds, fleets, players, converts, events, draw, contested)
         # NBL-D52 : la conversion seule ne doit jamais faire sortir de la tranche.
         # Un monde où des convertis sont présents après la conversion, ou où un
         # conflit de Foi a eu lieu, suit D15 pour ses enveloppes et la

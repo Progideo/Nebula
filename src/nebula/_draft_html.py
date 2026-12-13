@@ -28,6 +28,8 @@ from .treasure_inventory import TreasureLocation
 
 _ACTIONS = {
     Action.EMIGRATE: "Émigrer",
+    Action.EMIGRATE_CONVERTS: "Émigrer des convertis",
+    Action.EMIGRATE_POPULATIONS: "Émigrer des populations",
     Action.LOAD_TREASURE: "Charger un trésor",
     Action.UNLOAD_TREASURE: "Décharger un trésor",
     Action.NAME_WORLD: "Nommer le monde",
@@ -150,6 +152,12 @@ _DIAGNOSTICS = {
     "tir_du_missionnaire_hors_tranche": "Le Missionnaire ne peut pas donner d’ordre de tir dans cette partie.",
     "emigration_de_convertis_hors_tranche": "Cette émigration dépasse les non-convertis du monde d’après le "
                                             "rapport : l’émigration de convertis n’est pas encore disponible.",
+    "emigration_non_convertis_insuffisants": "Cette émigration dépasse les non-convertis que le monde garde "
+                                             "au pire après la surpopulation d’après le rapport.",
+    "emigration_convertis_insuffisants": "Cette émigration dépasse les convertis que le monde garde au pire "
+                                         "après la surpopulation d’après le rapport.",
+    "protection_de_monde_neutre_hors_tranche": "Ce monde resterait neutre ou passerait à une Foi : vos VC ne "
+                                               "peuvent pas y renforcer les protections.",
     "vc_meva_au_dela_des_vc_connus": "La flotte engage plus de VC qu’elle n’en a d’après le rapport et les "
                                      "constructions prévues. Un transfert peut encore compléter.",
 }
@@ -301,6 +309,9 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
         return f"{_ACTIONS[order.action]} · {order.target}"
     if order.action is Action.EMIGRATE:
         return f"Émigrer de {order.subject} vers {order.target}"
+    if order.action in (Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS):
+        # Lot M4 : déposés hors brouillon (ordres structurés), mais lisibles ici.
+        return f"{_ACTIONS[order.action]} de {order.subject} vers {order.target}"
     if order.action is Action.PLUNDER_WORLD:
         return f"Piller {order.subject}"
     if order.action is Action.MOVE:

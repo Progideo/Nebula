@@ -6,7 +6,9 @@ from .industry import industrial_plan
 
 
 INDUSTRY_ROLES = ("empereur", "antiquaire")
-INDUSTRY_COST_ROLES = (*INDUSTRY_ROLES, "marchand")
+# Classes dont le coût publié se lit dans le rapport (R02 § IV.5 p. 20) : le
+# Missionnaire construit une industrie pour 5 UP et la transforme pour 5 VI.
+INDUSTRY_COST_ROLES = (*INDUSTRY_ROLES, "marchand", "missionnaire")
 
 
 def industry_cost(role: str, amount: int, *, conversion: bool) -> int:

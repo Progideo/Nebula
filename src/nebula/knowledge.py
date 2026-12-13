@@ -12,16 +12,16 @@ from ._radar import radar_coordinates
 from ._research_turn import dep_investment_limit, potential_dep
 from ._route_turn import connected_path
 from .coloniser import (
-    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
+    Action, BUILD_ACTIONS, COMBAT_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS, MP_ACTIONS,
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
-    Order, Profile, Resolution, RouteOrder,
-    action_supported, ali_intelligence_supported, missionary_conversion_supported, missionary_converts_supported, armed_neutrals_supported, black_hole_traversal_supported,
+    Order, Profile, Resolution, RouteOrder, UnsupportedScenario,
+    action_supported, ali_intelligence_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, local_mining_workforce_supported, order_shape,
     merchant_conversion_supported, merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
-    declaration_conflicts, mp_loading_rights_supported, plunder_conflicts, plunder_declarations_supported, population_supported,
+    declaration_conflicts, emigration_parts, mp_loading_rights_supported, plunder_conflicts, plunder_declarations_supported, population_supported,
     probe_cargo_supported, probe_supported, probe_surplus_supported, profile_supported,
     published_names_supported, radar_supported, research_supported,
     transfer_supported, treasure_load_conflicts, treasure_transfer_supported, treasure_unload_conflicts,
@@ -469,6 +469,7 @@ def validate(
     merchant_sources = set()
     extended_transfers = world_transfers_supported(profile)
     invalid_transfers = set()
+    neutral_protections = set()
     known_merchant = merchant_conversion_supported(profile) and merchant_is_published(view)
 
     def can_transfer(order):
@@ -476,16 +477,68 @@ def validate(
         return (donor is not None and order.target != donor.id
                 and locations.get(order.target) == donor.world)
 
+    lot_outcomes = {}
+
+    def own_lot_wins(target):
+        """La cible peut-elle revenir au donneur par son propre lot d'émigration ?
+
+        Hors lot M4, toute émigration vers un monde neutre ou inconnu suffit (base).
+        Lot M4 (NBL-D53, NBL-D54) : les convertis émigrés comptent pour leur Foi.
+        Le donneur ne compte la cible comme capture potentielle que si ses propres
+        émigrants (non-convertis, plus ses convertis s'il est la Foi du monde de
+        départ) l'emportent strictement sur la part de chaque autre Foi de son lot,
+        dans tous les cas de surpopulation d'ouverture du monde de départ (jusqu'à
+        l'excédent mort, dans l'une ou l'autre catégorie). Égalité ou Foi gagnante :
+        pas de capture potentielle. Les émigrants des autres joueurs restent, comme
+        dans la base, une condition à vérifier au poids 5.
+        """
+        if not missionary_emigration_supported(profile):
+            return True
+        if target in lot_outcomes:
+            return lot_outcomes[target]
+        cases = []
+        for subject in sorted({o.subject for o in ordered if o.action in EMIGRATIONS and o.target == target}):
+            details = owned_details(worlds.get(subject))
+            if details is None:
+                continue  # Ordre refusé par ailleurs : il ne part pas.
+            claims = [o for o in ordered if o.action in EMIGRATIONS and o.subject == subject]
+            converted = details.converts if isinstance(details, CONVERTED_DETAILS) else 0
+            faith = details.faith if converted else None
+            nonconverted = details.population - converted
+            excess = max(0, details.population - details.cap) if pop_extension and converted else 0
+            outcomes = []
+            for dead_c in range(min(excess, converted) + 1):
+                for dead_n in range(min(excess - dead_c, nonconverted) + 1):
+                    try:
+                        parts = emigration_parts(claims, nonconverted - dead_n, converted - dead_c)
+                    except UnsupportedScenario:
+                        continue  # Quantités refusées au dépôt par ailleurs.
+                    own = sum(parts[o.id][0] for o in claims if o.target == target)
+                    conv = sum(parts[o.id][1] for o in claims if o.target == target)
+                    outcomes.append((own + conv, 0) if faith == view.player else (own, conv))
+            if not outcomes:
+                lot_outcomes[target] = False
+                return False
+            cases.append((faith, outcomes))
+        rivals = {faith for faith, _ in cases} - {None, view.player}
+        wins = bool(cases) and all(
+            sum(min(own - (conv if faith == rival else 0) for own, conv in outcomes)
+                for faith, outcomes in cases) > 0
+            for rival in rivals | {None})
+        lot_outcomes[target] = wins
+        return wins
+
     if extended_transfers:
         # Lire les émigrations connues avant de classer une source de poids 11.
         for order in ordered:
-            if order.action is not Action.EMIGRATE:
+            if order.action not in EMIGRATIONS:
                 continue
             origin, target = worlds.get(order.subject), worlds.get(order.target)
             if (owned_details(origin) is not None and order.target in origin.links
                     and not isinstance(target, BlackHoleIntel)
                     and (target is None or target.seen_turn != view.turn or not target.details
-                         or target.details.owner is None)):
+                         or target.details.owner is None)
+                    and own_lot_wins(order.target)):
                 potential_captures.add(order.target)
         for order in ordered:
             rule = VESSEL_TRANSFERS.get(order.action)
@@ -510,6 +563,16 @@ def validate(
                     or not rule.destination_world and not rule.same_fleet and (destination != orbit
                         or not rule.source_world and order.target == order.subject)):
                 invalid_transfers.add(order.id)
+                continue
+            if (missionary_emigration_supported(profile) and rule.destination_world and not rule.source_world
+                    and orbit not in potential_captures and fresh_details(worlds.get(orbit)) is not None
+                    and fresh_details(worlds.get(orbit)).owner is None):
+                # Lot M4 : la résolution lève `protection_de_monde_neutre_hors_tranche` si le
+                # monde est encore neutre au poids 11. Seul le lot du donneur peut l'éviter
+                # (`own_lot_wins`) ; une égalité ou une Foi gagnante le laisse neutre ou le
+                # donne à la Foi. Même refus, dès le dépôt.
+                invalid_transfers.add(order.id)
+                neutral_protections.add(order.id)
                 continue
             if rule.source_world:
                 world_claims[order.subject, rule.source_ship].append(order)
@@ -618,7 +681,7 @@ def validate(
                 claims[o.subject].append(o)
                 if not _industry_role(details):
                     diagnostics.append(Diagnostic("condition", "cout_classe_non_publie", (o.id,)))
-        elif o.action == Action.EMIGRATE:
+        elif o.action in EMIGRATIONS:
             w = worlds.get(o.subject)
             if (owned_details(w) is None or o.target not in w.links
                     or probe_supported(profile) and isinstance(worlds.get(o.target), BlackHoleIntel)):
@@ -629,11 +692,13 @@ def validate(
                     arrivals[o.target].append(o)
                     planned_departures[o.subject] += o.amount
                 target = worlds.get(o.target)
-                if not target or target.seen_turn != view.turn or not target.details or target.details.owner is None:
+                if ((not target or target.seen_turn != view.turn or not target.details or target.details.owner is None)
+                        and own_lot_wins(o.target)):
                     potential_captures.add(o.target)
         elif extended_transfers and o.action in VESSEL_TRANSFERS:
             if o.id in invalid_transfers:
-                reason = ("transformation_vt_non_autorisee" if VESSEL_TRANSFERS[o.action].merchant_only
+                reason = ("protection_de_monde_neutre_hors_tranche" if o.id in neutral_protections
+                          else "transformation_vt_non_autorisee" if VESSEL_TRANSFERS[o.action].merchant_only
                           else "transfert_vaisseaux_ou_orbite_non_autorise")
                 diagnostics.append(Diagnostic("erreur", reason, (o.id,)))
         elif o.action == Action.VP_TO_VI:
@@ -788,25 +853,42 @@ def validate(
         if known_active:
             available = min(available, w.active)
         ids = tuple(o.id for o in claims)
-        departures = sum(o.amount for o in claims if o.action is Action.EMIGRATE)
-        own_arrivals = sum(o.amount for o in orders if o.action is Action.EMIGRATE and o.target == ident)
+        emigrations = tuple(o.id for o in claims if o.action in EMIGRATIONS)
+        departures = sum(o.amount for o in claims if o.action in EMIGRATIONS)
+        own_arrivals = sum(o.amount for o in orders if o.action in EMIGRATIONS and o.target == ident)
         # Profils population : la surpopulation peut tuer tout l'excédent avant le poids 5.
         survivors = min(w.population, w.cap) if pop_extension else w.population
-        if missionary_converts_supported(profile):
+        if missionary_emigration_supported(profile):
+            # Lot M4 : « E x N » au plus les non-convertis, « E x C » au plus les
+            # convertis du monde, dans le pire cas de la surpopulation d'ouverture
+            # (chaque excédentaire peut être tiré dans l'une ou l'autre catégorie).
+            # « E x P » se répartit sur le reste (NBL-D53) et ne dépasse jamais le
+            # budget, lui-même borné par la population au poids 5.
+            known_converts = w.converts if isinstance(w, CONVERTED_DETAILS) else 0
+            excess = max(0, w.population - w.cap) if pop_extension and known_converts else 0
+            explicit_n = sum(o.amount for o in claims if o.action is Action.EMIGRATE)
+            explicit_c = sum(o.amount for o in claims if o.action is Action.EMIGRATE_CONVERTS)
+            # Seuls les ordres présents sont contrôlés, sur un minimum jamais négatif.
+            if explicit_n and explicit_n > max(0, w.population - known_converts - excess):
+                diagnostics.append(Diagnostic("erreur", "emigration_non_convertis_insuffisants",
+                                              tuple(o.id for o in claims if o.action is Action.EMIGRATE)))
+            if explicit_c and explicit_c > max(0, known_converts - excess):
+                diagnostics.append(Diagnostic("erreur", "emigration_convertis_insuffisants",
+                                              tuple(o.id for o in claims if o.action is Action.EMIGRATE_CONVERTS)))
+        elif missionary_converts_supported(profile):
             # NBL-D46 : l'ordre raccordé « E x N » n'emmène que des non-convertis
             # connus. Émigrer des convertis attend E x C / E x P (lot M4). Sans
             # surpopulation dans ce profil, la population publiée est celle du poids 5.
             known_converts = w.converts if isinstance(w, CONVERTED_DETAILS) else 0
             # Lot M3 : la surpopulation d'ouverture peut ne tuer que des non-convertis.
             excess = max(0, w.population - w.cap) if pop_extension and known_converts else 0
-            if departures > w.population - known_converts - excess:
+            if departures and departures > max(0, w.population - known_converts - excess):
                 diagnostics.append(Diagnostic("erreur", "emigration_de_convertis_hors_tranche",
                                               tuple(o.id for o in claims if o.action is Action.EMIGRATE)))
         if departures and departures >= survivors + own_arrivals:
             # Le moteur refuse un monde possédé vidé au poids 5 (`monde_vide_apres_emigration`) :
             # le refuser dès le dépôt évite l'échec du tour gelé.
-            diagnostics.append(Diagnostic("erreur", "emigration_videant_le_monde_hors_tranche",
-                                          tuple(o.id for o in claims if o.action is Action.EMIGRATE)))
+            diagnostics.append(Diagnostic("erreur", "emigration_videant_le_monde_hors_tranche", emigrations))
         if allocated + low > available:
             diagnostics.append(Diagnostic("erreur", "budget_connu_insuffisant", ids))
         elif local_mining_workforce_supported(profile) and w.mining_capacity and not known_active:
@@ -914,6 +996,11 @@ def preview(
         conditions[Action.LOAD_MP] = ("possession_ou_autorisation_au_poids_13", "stock_et_place_au_poids_13")
     if population_supported(profile):
         conditions[Action.EMIGRATE] += ("places_au_poids_5_a_verifier",)
+    # Lot M4 : la Foi des convertis émigrés capture à leur place (R02 § IV.2 p. 15) ;
+    # la part de « E x P » se fixe sur la population du poids 5 (NBL-D53).
+    conditions[Action.EMIGRATE_CONVERTS] = conditions[Action.EMIGRATE] + ("capture_par_la_foi_des_convertis",)
+    conditions[Action.EMIGRATE_POPULATIONS] = conditions[Action.EMIGRATE] + (
+        "repartition_au_prorata_au_poids_5", "capture_par_la_foi_des_convertis")
     if black_hole_traversal_supported(profile):
         conditions[Action.MOVE] += ("aucune_sortie_ni_perte_anticipee",)
     if world_transfers_supported(profile):
