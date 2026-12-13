@@ -592,7 +592,13 @@ PYTHONPATH=src:tests python3 tests/robotron_mi_partie.py 11 100 7 4 robots
 ```
 
 De même en R3 : avec NBL-D55, la mise en guerre sur un monde robotisé industriel
-et protégé se résout ; la garde la refuse encore (`capture_en_orbite_hors_tranche`).
+et protégé se résout ; la garde la refusait encore (`capture_en_orbite_hors_tranche`)
+jusqu’au lot P3 de la parité. Depuis
+[NBL-D105](decisions.md#nbl-d105--règles-complètes-de-capture-là-où-la-base-refuse-acceptée-le-13-décembre-2026),
+la base tranche toute enveloppe selon D15 et une mine disputée par neutralisation, là
+où elle refusait : la garde ne signale plus ces issues, ni les enveloppes en orbite
+d’une attaque de robots, d’un largage de bombe ou d’une émigration de robots vers un
+monde neutre (voir [la parité dépôt-résolution](parite-depot-resolution.md#garde-du-dépôt-du-robotron-1)).
 
 ## R4 — Profil `robotron-construction/1`
 

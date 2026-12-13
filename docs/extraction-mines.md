@@ -131,8 +131,10 @@ son compteur vaut 1 et son stock reste à 7 MP. Après un tour de
 possession continue, il vaut 2, et le stock passe à 11 MP.
 
 Les rapports n'indiquent la neutralisation que via la vue ordinaire
-du monde, pour les joueurs qui l'observent. Les profils antérieurs
-conservent leur garde, et la recette couvre le cas pillé, la
+du monde, pour les joueurs qui l'observent. Depuis
+[NBL-D105](decisions.md#nbl-d105--règles-complètes-de-capture-là-où-la-base-refuse-acceptée-le-13-décembre-2026),
+les profils antérieurs dotés de D09 neutralisent aussi une mine disputée, au lieu
+de leur ancien refus. La recette couvre le cas pillé, la
 réouverture SQLite, la recapture et le rejeu hors base.
 
 ```sh

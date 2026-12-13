@@ -24,6 +24,7 @@ from nebula.knowledge import (
     BombedWorldIntel, BombTotalFleet, OwnBombFleet, bombs_report_matches, carries_bomb, preview, validate,
 )
 from nebula.turns import TurnFlowError
+import parite_fuzz
 import test_robotron_combat as r2
 import test_robotron_robots as r3
 import test_robotron_attaque as r5
@@ -413,13 +414,24 @@ class GuardTests(unittest.TestCase):
         # (`enveloppe_monde_sans_population_hors_tranche`) ; refusé au dépôt.
         state = setup(Fleet("FM", "M", "N", 0, 0, 0, False), war("GM", "M", "N", 2), bombs=("FM",))
         o = drop("d", "M", "FM")
-        self.assertEqual(refusal(state, o), "enveloppe_monde_sans_population_hors_tranche")
-        self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "M", o))
-        # Flotte porteuse vide seule, ou flottes en paix : rien à capturer.
-        self.assertEqual(deposit(setup(Fleet("FM", "M", "N", 0, 0, 0, False), bombs=("FM",)), "M", o), set())
         foreign = setup(war("FM", "M", "N", 1, peaceful=True), war("FK", "K", "N", 0), war("GK", "K", "N", 2),
                         bombs=("FM",))
-        self.assertIn("capture_en_orbite_hors_tranche", deposit(foreign, "M", o))
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertEqual(refusal(state, o), "enveloppe_monde_sans_population_hors_tranche")
+            self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "M", o))
+            self.assertIn("capture_en_orbite_hors_tranche", deposit(foreign, "M", o))
+        # NBL-D105 (lot P3) : sur le monde vidé, GM, seule en guerre, prend l'enveloppe FM (D15) ; N reste
+        # neutre. Accepté, résolu, et les tours suivants sans ordre aussi.
+        result = finish(o, state=state)
+        self.assertEqual((world(result, "N").owner, world(result, "N").population), (None, 0))
+        fm = next(f for f in result.final.fleets if f.id == "FM")
+        self.assertEqual((fm.owner, fm.vc, fm.peaceful), ("M", 0, False))
+        self.assertEqual(deposit(state, "M", o), set())
+        self.assertEqual(deposit(foreign, "M", o), set())
+        for lot in (state, foreign):
+            self.assertEqual({r2.chain(lot, (o,), seed, 3) for seed in range(5)}, {None})
+        # Flotte porteuse vide seule, ou flottes en paix : rien à capturer.
+        self.assertEqual(deposit(setup(Fleet("FM", "M", "N", 0, 0, 0, False), bombs=("FM",)), "M", o), set())
 
     def test_envelope_already_empty_with_a_move(self):
         # Une flotte propre déjà vide au rapport ne part pas (`flotte_vide`, poids 14) : son ordre de départ ne
@@ -427,17 +439,26 @@ class GuardTests(unittest.TestCase):
         state = setup(war("FE", "E", "E0", 3), Fleet("GE", "E", "E0", 0, 0, 0, False),
                       war("FK", "K", "E0", 2, peaceful=True), bombs=("FE",))
         d, m = drop("d", "E", "FE"), Order("m", "E", Action.MOVE, "GE", "N")
-        self.assertEqual(refusal(state, d, m), "enveloppe_monde_sans_population_hors_tranche")
-        self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "E", d, m))
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertEqual(refusal(state, d, m), "enveloppe_monde_sans_population_hors_tranche")
+            self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "E", d, m))
+        # NBL-D105 (lot P3) : GE, restée sur E0 vidé, revient à E, seul camp en guerre (D15).
+        self.assertIsNone(refusal(state, d, m))
+        self.assertNotIn("capture_en_orbite_hors_tranche", deposit(state, "E", d, m))
         result = finish(m, state=state)
         self.assertEqual(next(f.world for f in result.final.fleets if f.id == "GE"), "E0")
         self.assertIn("flotte_vide", {o.reason for o in result.outcomes if o.id == "m"})
         # Même garde pour l'attaque de robots (NBL-D88) : l'enveloppe reste comptée sur l'orbite.
         robots = setup(war("FM", "M", "E0", 6), Fleet("GM", "M", "E0", 0, 0, 0, False))
-        review = r2.open_game(robots).submit("compte-m", robots.turn, (
-            r5.attack("a", "M", "FM", 4), Order("m", "M", Action.MOVE, "GM", "M0"))).review
-        self.assertIn("a", {i for x in review.diagnostics if x.code == "capture_en_orbite_hors_tranche"
-                            for i in x.orders})
+        lot = (r5.attack("a", "M", "FM", 4), Order("m", "M", Action.MOVE, "GM", "M0"))
+        with parite_fuzz.before_p3(PROFILE):
+            review = r2.open_game(robots).submit("compte-m", robots.turn, lot).review
+            self.assertIn("a", {i for x in review.diagnostics if x.code == "capture_en_orbite_hors_tranche"
+                                for i in x.orders})
+        # Depuis NBL-D105, l'enveloppe GM, restée sur l'orbite, suit D15 : la garde ne refuse plus l'attaque.
+        review = r2.open_game(robots).submit("compte-m", robots.turn, lot).review
+        self.assertNotIn("a", {i for x in review.diagnostics if x.code == "capture_en_orbite_hors_tranche"
+                               for i in x.orders})
 
     def test_transfer_to_the_protections_of_a_neutral_world(self):
         # Défaut antérieur à R7, rendu fréquent par les mondes bombés : « F_f T x VC VP » en orbite d'un monde

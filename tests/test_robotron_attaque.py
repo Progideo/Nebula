@@ -24,6 +24,7 @@ from nebula.coloniser import (
 )
 from nebula.knowledge import preview, robotized, robots_report_matches
 from nebula.turns import TurnFlowError
+import parite_fuzz
 import test_robotron_combat as r2
 import test_robotron_robots as r3
 import test_robotron_construction as r4
@@ -433,7 +434,12 @@ class GuardTests(unittest.TestCase):
     def test_envelopes(self):
         state = setup(war("FM", "M", "E0", 6), Fleet("FE", "E", "E0", 0, 0, 0, False))
         o = attack("a", "M", "FM", 4)
-        self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "M", o))
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "M", o))
+        # NBL-D105 (lot P3) : quelle que soit l'issue (monde robotisé, humains restants, monde vidé), la
+        # base attribue l'enveloppe FE selon D15 ; la garde accepte, le lot et les tours suivants se résolvent.
+        self.assertEqual(deposit(state, "M", o), set())
+        self.assertEqual({r2.chain(state, (o,), seed, 3) for seed in range(20)}, {None})
 
     def test_vc_floor_counts_own_orders(self):
         # VC du poids 14 : publiés, plus constructions et VC transformés ou reçus, moins sondages et retraits.

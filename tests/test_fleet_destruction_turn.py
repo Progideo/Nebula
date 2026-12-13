@@ -22,6 +22,7 @@ from test_flee_turn import A_VIEW, B_VIEW, MOVE, STATE as BASE
 from test_mining_conventions_turn import mine_at
 from test_research_turn import MEMBERS, record
 from test_turns import H, TICK
+from parite_fuzz import before_p3
 
 
 STATE = replace(BASE, profile=FLEET_DESTRUCTION_PROFILE,
@@ -87,15 +88,23 @@ class FleetDestructionTurn(unittest.TestCase):
 
     def test_inherited_envelope_guards_and_unambiguous_existing_ownership(self):
         hostile = replace(STATE, fleets=(replace(STATE.fleets[0], peaceful=False), STATE.fleets[1]))
-        with self.assertRaisesRegex(UnsupportedScenario, "enveloppe_monde_sans_population_hors_tranche"):
-            run(FIRE_A, state=hostile)
         populated = world_n(hostile, owner="B", population=10, cap=10)
-        with self.assertRaisesRegex(UnsupportedScenario, "posture_enveloppe_capturee_hors_tranche"):
-            run(FIRE_A, state=populated)
         # Des protections au sol comptent même si les flottes survivent en paix.
         changed = world_n(STATE, owner="A", population=10, cap=10, vi=1)
-        with self.assertRaisesRegex(UnsupportedScenario, "enveloppe_tierce_sur_monde_protege_hors_tranche"):
-            run(FIRE_A, state=changed)
+        cases = ((hostile, "enveloppe_monde_sans_population_hors_tranche", None, "A"),
+                 (populated, "posture_enveloppe_capturee_hors_tranche", "A", "A"),
+                 (changed, "enveloppe_tierce_sur_monde_protege_hors_tranche", "A", "A"))
+        for state, code, world_owner, envelope_owner in cases:
+            with self.subTest(code=code):
+                with before_p3(state.profile), self.assertRaisesRegex(UnsupportedScenario, code):
+                    run(FIRE_A, state=state)
+                # NBL-D105 (lot P3) : D15 là où la base refusait. A, seul camp en guerre (sa flotte, ou
+                # le VI de son monde), prend l'enveloppe de B, qui passe en guerre ; N inhabité reste neutre.
+                result = run(FIRE_A, state=state)
+                self.assertEqual(record(result.final.worlds, "N").owner, world_owner)
+                self.assertEqual(record(result.final.fleets, "FB"), Fleet("FB", envelope_owner, "N", 0, 0, 0, False))
+                self.assertIn(("capture_flotte_vide", "FB", envelope_owner),
+                              [(e.kind, e.subject, e.player) for e in result.events])
         protected = world_n(STATE, owner="B", population=10, cap=10, vi=1)
         settled = run(FIRE_A, state=protected)
         self.assertEqual(record(settled.final.fleets, "FB"), Fleet("FB", "B", "N", 0, 0, 0, True))
@@ -108,10 +117,16 @@ class FleetDestructionTurn(unittest.TestCase):
         hostile = replace(STATE, fleets=(replace(STATE.fleets[0], peaceful=False), STATE.fleets[1]))
         mining = mine_at(hostile, "N", possession=6, owner="B", population=10, cap=10, industries=1, mining_capacity=2)
         # NBL-D55 relève désormais la mine ; le tir qui vide la flotte de B change l'orbite relevée,
-        # que NBL-D103 reprend : le tour va jusqu'à la capture, où l'enveloppe en paix de B reste hors
-        # tranche dans ce profil (lot P3).
-        with self.assertRaisesRegex(UnsupportedScenario, "posture_enveloppe_capturee_hors_tranche"):
+        # que NBL-D103 reprend : le tour va jusqu'à la capture, où l'enveloppe en paix de B était hors
+        # tranche dans ce profil avant le lot P3 (NBL-D105).
+        with before_p3(mining.profile), self.assertRaisesRegex(UnsupportedScenario,
+                                                               "posture_enveloppe_capturee_hors_tranche"):
             run(FIRE_A, state=mining)
+        # Depuis NBL-D105 : A prend la mine (compteur 1, D09) et l'enveloppe de B, en guerre.
+        taken = run(FIRE_A, state=mining)
+        self.assertEqual((record(taken.final.worlds, "N").owner, record(taken.final.worlds, "N").possession_turns),
+                         ("A", 1))
+        self.assertEqual(record(taken.final.fleets, "FB"), Fleet("FB", "A", "N", 0, 0, 0, False))
 
     def test_stationary_group_empties_once_but_grouped_flight_is_still_excluded(self):
         state = replace(VOLLEY, profile=FLEET_DESTRUCTION_PROFILE,
@@ -184,7 +199,9 @@ class FleetDestructionTurn(unittest.TestCase):
                 now = H
                 frozen = db.close(4)
                 db.prepare_draws(4, {})
-                with self.assertRaisesRegex(UnsupportedScenario, "enveloppe_monde_sans_population_hors_tranche"):
+                # Avant le lot P3 (NBL-D105), la base refusait l'enveloppe d'un monde inhabité.
+                with before_p3(state.profile), self.assertRaisesRegex(
+                        UnsupportedScenario, "enveloppe_monde_sans_population_hors_tranche"):
                     db.resolve(4)
             with DurableGame.reopen(path, clock=clock) as db:
                 self.assertEqual(db.close(4), frozen)
@@ -192,3 +209,11 @@ class FleetDestructionTurn(unittest.TestCase):
                 self.assertEqual(db.report("compte-B"), reports[1])
                 with self.assertRaises(PublicationError):
                     db.publish(4)
+            # Reprise par le moteur corrigé : le même tour gelé se résout (D15 : A prend l'enveloppe FB)
+            # puis se publie, sans doublon.
+            with DurableGame.reopen(path, clock=clock) as db:
+                self.assertEqual(db.close(4), frozen)
+                db.resolve(4)
+                db.publish(4)
+                own = db.report("compte-A", 4).knowledge.own_fleets
+                self.assertIn(("FB", "N", 0, 0), [(f.id, f.world, f.vc, f.vt) for f in own])
