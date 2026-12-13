@@ -3269,6 +3269,122 @@ Aucun format publié ne change ; la projection des rencontres reste celle du pro
 comme dans NBL-D105). Politique de version de NBL-D55. Recommandation retenue
 selon la consigne du propriétaire du projet du 12 décembre 2026.
 
+## NBL-D108 — Profil `cargaison-populations/1` et ordres « F_f C (x) N », « F_f D (x) N » (acceptée le 13 décembre 2026)
+
+Lot C1 de la mécanique commune « cargaison de populations » ([plan](cargaison-populations.md)). Nouveau profil
+`cargaison-populations/1`, prédicats `robotron_population_cargo_supported` (le maillon de la chaîne du Robotron)
+et `population_cargo_supported` (la mécanique, qu’un maillon du Missionnaire pourra rejoindre sans toucher au
+Robotron). Base : `robotron-bombe/1` (R7), dont le profil reprend tous les prédicats (`robotron_bomb_supported`
+vaut aussi pour lui). Deux actions : `charger_non_convertis` (« F_f C (x) N », poids 13) et
+`decharger_non_convertis` (« F_f D (x) N », poids 5), quantité facultative, au plus une de chaque par flotte.
+`Snapshot.population_cargo` et `Resolution.population_cargo` (`PopulationCargo(fleet, count)`, triés, comptes
+positifs) portent les non-convertis à bord ; ils valent `None` dans tous les autres profils, et l’empreinte du
+lot gelé ainsi que le point de reprise omettent alors le champ.
+
+R02 § V.3 pp. 23–24 : une flotte transporte une cargaison mixte (exemple `[2,7N,3C,2R]`) ; ordres
+« F_f C (x) MP/P/N/C/R » et « F_f D (x) MP/P/N/C/R ». § IV.3.5 p. 18 : chaque VC porte 1, chaque VT autant que
+le niveau CAR (exemple : 4 VC et 2 VT à CAR 3 portent 10). § IV.4 p. 18 : « Cargaison transportée » est une
+statistique distincte des « Populations » des mondes.
+
+Pourquoi R7 : c’est la seule chaîne dont la garde du dépôt (NBL-D70) couvre tous les ordres admis et le parent
+direct du lot R8 (« C x R », « D x R »). Les non-convertis (N) sont la population de toutes les classes ; les
+convertis (C, P) et les robots (R) attendent leurs lots (C5, R8).
+
+Exemple : FE (3 VC, 2 VT, CAR 1) sur E0 (10 habitants) ; « FE C N » charge 5, E0 en garde 5 ; au tour suivant
+« FE D 2 N » en décharge 2 : FE porte 3, E0 en a 7 au poids 5.
+
+Lectures écartées : étendre `Fleet` d’un champ de cargaison (change le format de tous les profils et leur
+rejeu) ; une base sans garde du dépôt (`pilote-ordinaire/7`), où un lot accepté pourrait lever ; un profil
+commun Robotron–Missionnaire dès C1 (la chaîne M n’a pas la garde de R2 à R7).
+
+## NBL-D109 — Chargement au poids 13, après les MP ; x est un plafond (acceptée le 13 décembre 2026)
+
+§ VIII.1 p. 47, poids 13 : « Chargement : Matières premières (MP), puis Populations (N, C, R) ». Les MP du poids
+13 sont chargées d’abord, dans la place libre après les non-convertis déjà à bord ; les non-convertis prennent
+ensuite la place restante. Quantité chargée = min(x, place restante, population du monde − 1) ; sans x, le plus
+possible. Le monde garde au moins un habitant (un monde vidé par son propriétaire changerait de mains au poids 13,
+cas non attesté). Un chargement nul est un refus motivé (`aucune_population_chargeable`), jamais une levée.
+
+Seul le propriétaire du monde au poids 13 charge (§ V.3 p. 24 : « il faut être propriétaire du monde »). Sinon :
+refus motivé `possession_au_poids_13_requise` (le monde a pu changer de mains dans le tour). Un monde robotisé
+n’a pas de non-convertis : refus `aucun_non_converti_sur_monde_robotise` (« C x R » : lot R8).
+
+Exemples : 3 VC et 2 VT à CAR 1, E0 avec 20 MP : « FE C 3 MP » et « FE C N » chargent 3 MP puis 2 N. 4 VC et 2 VT
+à CAR 3 : « C 7 N » charge 7, « C 15 N » charge 10 ; sur un monde de 4 habitants, 3.
+
+Lectures écartées : x exact, refus si la place manque (contraire à « le plus possible » des MP, NBL-D19 et lot
+logistique) ; populations avant MP (contraire au § VIII.1) ; monde vidé jusqu’à zéro.
+
+## NBL-D110 — Déchargement au poids 5, compté comme émigration (acceptée le 13 décembre 2026)
+
+§ VIII.1 p. 46, poids 5 : « Les populations et robots déchargés par les flottes sont comptées comme des
+populations émigrées ». Les non-convertis déchargés rejoignent les arrivées d’émigrants du monde, avec la même
+limite (§ IV.6 p. 21 : au plus 10 au-delà de la limite ; au-delà, `surpopulation_a_l_arrivee`, refusé au dépôt
+d’après le rapport publié) et les mêmes règles de population (catégorie des migrants de NBL-D13). Sans x, toute la
+cargaison ; x supérieur à la cargaison : refus au dépôt et `cargaison_populations_insuffisante` à la résolution.
+Le déchargement précède les déplacements : il se fait sur le monde d’orbite d’ouverture.
+
+C1 ne décharge que sur son propre monde au poids 5 (§ V.3 p. 24 : propriétaire, déchargeur déclaré, ou monde
+sans population ; les deux derniers cas sont les lots C3 et C4). Un monde perdu à l’ouverture : refus motivé
+`possession_au_poids_5_requise`, la cargaison reste à bord.
+
+Exemple : E0, 18 habitants, plafond 20 ; FE porte 12 : « FE D N » porte E0 à 30 ; avec 13 à bord, le dépôt refuse
+(`surpopulation_a_l_arrivee`), « FE D 12 N » passe.
+
+Lectures écartées : déchargement au poids 13 avec le chargement (contraire au § VIII.1) ; déchargement hors limite
+d’émigration (contraire au « comptées comme des populations émigrées »).
+
+## NBL-D111 — Les non-convertis transportés ne travaillent pas, ne croissent pas et ne comptent pas comme populations contrôlées (acceptée le 13 décembre 2026)
+
+Les non-convertis à bord ne sont pas une population de monde : ils ne font fonctionner ni industrie ni mine, ne
+croissent pas, ne meurent pas de surpopulation et n’entrent pas dans « populations contrôlées » de l’Empereur
+(§ VI.1 p. 27, 1 point par 10 populations de ses mondes). § IV.4 p. 18 sépare « Cargaison transportée » et
+« Populations ». Exemple : E0 de 20 habitants, 19 chargés : le score de l’Empereur baisse ; E0 croît comme un
+monde de 1 habitant.
+
+Lecture écartée : compter la cargaison dans les populations du joueur (aucune source ; ferait du transport un
+moyen de garder des points en vidant ses mondes).
+
+## NBL-D112 — Qui voit la cargaison de populations (acceptée le 13 décembre 2026)
+
+Seul le propriétaire voit les non-convertis de ses flottes (`OwnPopulationFleet`, ligne de rapport
+« … · 0 MP + 5 non-convertis en cargaison »), comme la notation p. 52 `F_8 "..." [4N]=3T` ; les autres joueurs ne
+voient d’une flotte étrangère que son total (`[?]=3`), sans cargaison. Les événements de chargement et de
+déchargement ne sont pas publiés aux autres joueurs. L’ouverture vérifie que les flottes propres publiées portent
+exactement la cargaison de l’instantané (`population_cargo_report_matches`).
+
+Lecture écartée : publier la cargaison aux flottes présentes sur le même monde (aucune source ; p. 52 montre `[?]`).
+
+## NBL-D113 — Hors tranche de C1 et garde du dépôt (acceptée le 13 décembre 2026)
+
+Hors tranche, refusés au dépôt quand le rapport publié suffit à les prévoir, avec les mêmes codes à la résolution
+(fonction partagée `population_cargo_refusals`) :
+
+- `cargaison_de_populations_hors_tranche` : une flotte chargée à l’ouverture sonde (poids 2) ou cède des
+  vaisseaux (poids 11) ; une flotte chargée à l’ouverture ou qui charge au poids 13 tire (poids 14 ; la riposte la
+  viserait), lance des robots ou construit la bombe ; une flotte porteuse de bombe charge. La perte de vaisseaux
+  d’une flotte chargée suppose de partager la perte entre MP et populations (§ VII.1.2 p. 37 : la cargaison entre
+  dans la défense) : lot C2 ;
+- `chargements_populations_concurrents_hors_tranche` : deux flottes d’un même joueur chargent sur un même monde
+  (partage du stock, § VIII.1 p. 47, « résolution des conflits de chargement ») : lot C3 ;
+- monde d’autrui ou neutre (`cargaison_populations_monde_d_autrui_hors_tranche`, dépôt seul ; la résolution
+  donne un refus motivé), mine (`cargaison_populations_et_mine_hors_tranche`), déchargement sur un monde robotisé
+  (`dechargement_sur_monde_robotise_hors_tranche`, § V.3 p. 24 : conflit robots–humains, lots R8 et R9).
+
+Restent des levées que seul l’ordre d’un autre joueur provoque, information cachée (la cargaison d’autrui n’est
+pas publiée, NBL-D112) : `tir_sur_cargaison_populations_hors_tranche` (un tir, même conditionnel, vise une flotte
+chargée au poids 14) et `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` (toute autre perte de vaisseau
+ou de propriétaire d’une flotte chargée). La mesure de NBL-D70 classe le premier cas `information_cachee` : le lot
+du tireur, sans ces tirs, passe.
+
+Exemple : FE (3 VC, 2 VT, 2 N) sur E0, FK de K (2 VC) sur E0. « FK T FE » : levée
+`tir_sur_cargaison_populations_hors_tranche`, le lot de K étant accepté. « FE T FK » : refus au dépôt de E.
+
+Lectures écartées : appliquer le combat sans la cargaison de populations (résultat faux : la défense de la
+cible dépend de sa cargaison) ; refuser au dépôt tout tir sur une flotte étrangère (le combat de R2 à R7
+deviendrait injouable) ; jeter les populations excédentaires après une perte (partage non tranché).
+Recommandations retenues selon la consigne du propriétaire du projet (arbitrages pris et consignés sans attendre).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

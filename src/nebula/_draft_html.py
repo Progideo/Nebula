@@ -9,7 +9,7 @@ from ._draft_route import RouteSelection, encode_path, next_steps
 from ._report_html import meva_indicator, shell
 from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, ROBOT_ACTIONS, ROBOT_TRANSFORMS,
-    VESSEL_TRANSFERS,
+    POPULATION_CARGO_ACTIONS, VESSEL_TRANSFERS,
     WORLD_PROBES,
     DIRECTIONAL_DECLARATIONS, Order, Profile, RouteOrder, action_supported,
     WorldNameOrder, black_hole_traversal_supported, pirate_plunder_supported, plunder_declarations_supported,
@@ -71,6 +71,8 @@ _ACTIONS = {
     Action.BUILD_VP: "Construire des VP",
     Action.LOAD_MP: "Charger des matières premières",
     Action.UNLOAD_MP: "Décharger des matières premières",
+    Action.LOAD_POPULATION: "Charger des populations non converties",
+    Action.UNLOAD_POPULATION: "Décharger des populations non converties",
     Action.UNLOAD_PC: "Décharger des produits de consommation (PC)",
     Action.RESEARCH_DEP: "Rechercher le déplacement (DEP)",
     Action.RESEARCH_CAR: "Rechercher la cargaison (CAR)",
@@ -91,6 +93,27 @@ _ACTIONS = {
     Action.BUILD_BOMB: "Construire la bombe",
 }
 _DIAGNOSTICS = {
+    # Lot C1 (NBL-D108 à NBL-D113) : cargaison de populations non converties.
+    "ordres_populations_multiples": "Une flotte ne reçoit qu’un ordre de chargement ou de déchargement de "
+                                    "populations par tour.",
+    "cargaison_populations_monde_d_autrui_hors_tranche": "Cette partie ne charge et ne décharge des populations "
+                                                         "que sur votre propre monde, vu dans ce rapport.",
+    "cargaison_populations_et_mine_hors_tranche": "Le transport de populations depuis ou vers une mine n’est "
+                                                  "pas encore pris en charge.",
+    "dechargement_sur_monde_robotise_hors_tranche": "Décharger des humains sur un monde robotisé n’est pas "
+                                                    "encore pris en charge.",
+    "aucun_non_converti_sur_monde_robotise": "Un monde robotisé n’a pas de populations humaines à charger.",
+    "aucune_population_a_decharger": "Cette flotte ne transporte aucune population.",
+    "cargaison_populations_insuffisante": "La flotte transporte moins de populations que la quantité demandée.",
+    "cargaison_de_populations_hors_tranche": "Une flotte chargée de populations ne peut pas encore sonder, céder "
+                                             "des vaisseaux, tirer, lancer des robots ni construire la bombe ; une "
+                                             "flotte porteuse de la bombe ne charge pas de populations.",
+    "chargements_populations_concurrents_hors_tranche": "Une seule de vos flottes peut charger des populations "
+                                                        "sur un même monde à ce tour.",
+    "possession_au_poids_5_a_verifier": "Ce monde à plafond nul peut se vider à l’ouverture ; il doit encore "
+                                        "vous appartenir à la phase 5.",
+    "possession_au_poids_13_a_verifier": "Ce monde à plafond nul peut se vider à l’ouverture ; il doit encore "
+                                         "vous appartenir à la phase 13.",
     "capture_en_orbite_hors_tranche": "Cet ordre pourrait faire changer de camp un monde industriel, ou "
                                       "créer à la capture une situation que cette partie ne sait pas encore "
                                       "résoudre ; il est refusé.",
@@ -236,6 +259,13 @@ _DIAGNOSTICS = {
                                      "constructions prévues. Un transfert peut encore compléter.",
 }
 _CONDITIONS = {
+    # Lot C1 (NBL-D109, NBL-D110).
+    "possession_au_poids_5": "Le monde doit vous appartenir à la phase 5.",
+    "comptes_comme_emigres_au_poids_5": "Les populations déchargées comptent comme des émigrés : au plus 10 "
+                                        "au-delà de la limite du monde.",
+    "place_apres_les_mp_au_poids_13": "Les matières premières sont chargées d’abord ; les populations prennent "
+                                      "la place restante.",
+    "un_habitant_reste_sur_le_monde": "Le monde garde au moins un habitant.",
     "detention_et_orbite_au_poids_10_a_verifier": "Le déchargement est vérifié au poids 10, avant les déplacements.",
     "detention_et_orbite_au_poids_12_a_verifier": "Le détenteur et l’orbite sont vérifiés au poids 12.",
     "nom_publie_requis": "Le destinataire doit figurer dans les noms connus du dernier rapport.",
@@ -463,7 +493,7 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
     if order.action in BUILD_ACTIONS:
         destination = f" sur la flotte {order.target}" if order.target else f" sur {order.subject}"
         return _ACTIONS[order.action] + destination
-    if order.action in MP_ACTIONS or order.action is Action.UNLOAD_PC:
+    if order.action in MP_ACTIONS or order.action is Action.UNLOAD_PC or order.action in POPULATION_CARGO_ACTIONS:
         # Lot M5 : « F_f D (x) PC » se dépose comme ordre structuré, lisible ici.
         limit = " · Quantité maximale" if order.amount is None else ""
         return f"{_ACTIONS[order.action]} · flotte {order.subject}{limit}"
@@ -512,6 +542,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         world = next(f.world for f in view.own_fleets if f.id == choice.subject)
         title = f"Mettre en valeur {world} · flotte {choice.subject}"
     elif (choice.action in (Action.MOVE, Action.CONVERT_VC_TO_VT) or choice.action in MP_ACTIONS
+            or choice.action in POPULATION_CARGO_ACTIONS
             or choice.action in COMBAT_ACTIONS or choice.action in POSTURES or choice.action in FLEET_SCOUTING
             or choice.action in (Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB)):
         title += f" {choice.subject}"
@@ -598,7 +629,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             fields.append("<small>Posture non publiée dans ce rapport.</small>")
         fields.append("<small>Phase 1 · Cet ordre ne garantit aucune capture.</small>")
     form_detail = _WORLD_DEVELOPMENT_FORMS.get(choice.action)
-    if (choice.action in REQUIRED_QUANTITY or choice.action in MP_ACTIONS) and choice.action is not Action.MEVA:
+    if ((choice.action in REQUIRED_QUANTITY or choice.action in MP_ACTIONS or choice.action in POPULATION_CARGO_ACTIONS)
+            and choice.action is not Action.MEVA):
         label = {Action.EMIGRATE: "Population", Action.VP_TO_VI: "Protections VP",
                  Action.CONVERT_VC_TO_VT: "VC à transformer",
                  Action.CONVERT_VI_TO_VT_ON_FLEET: "VI à transformer",
@@ -606,6 +638,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                  Action.CONVERT_VC_TO_VT_ON_FLEET: "VC à transformer"}.get(choice.action, "Quantité")
         if choice.action in MP_ACTIONS:
             label = "Quantité de MP (facultative)"
+        elif choice.action in POPULATION_CARGO_ACTIONS:
+            label = "Nombre de non-convertis (facultatif)"
         elif choice.action in DRAFT_RESEARCH:
             label = "Unités de production à investir"
         elif choice.action in ROBOT_ACTIONS or choice.action in (Action.ROBOT_ATTACK, Action.EMIGRATE_ROBOTS):
@@ -623,6 +657,16 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             if choice.conditional_loading:
                 fields.append("<small>Phase 13 · Le chargement dépend de l’autorisation du propriétaire "
                               "du monde à cette phase.</small>")
+        if choice.action is Action.UNLOAD_POPULATION:
+            # Lot C1 (NBL-D110) : R02 § V.3 p. 24, § IV.6 p. 21 et § VIII.1 p. 46.
+            fields.append("<small>Phase 5 · Sur votre propre monde, avant tout déplacement. Les populations "
+                          "déchargées comptent comme des émigrés : au plus 10 au-delà de la limite. Laissez vide "
+                          "pour tout décharger.</small>")
+        if choice.action is Action.LOAD_POPULATION:
+            # Lot C1 (NBL-D109) : R02 § V.3 pp. 23–24 et § VIII.1 p. 47.
+            fields.append("<small>Phase 13 · Depuis votre propre monde, après les matières premières : chaque VC "
+                          "porte 1, chaque VT autant que votre niveau CAR. Le monde garde au moins un habitant. "
+                          "Laissez vide pour charger le plus possible.</small>")
         if choice.action is Action.VP_TO_VI:
             fields.append('<small>La possession et les protections doivent être vérifiées.</small>')
         if form_detail is not None:

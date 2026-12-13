@@ -15,7 +15,8 @@ from .coloniser import (
     Action, BUILD_ACTIONS, CARGO_ACTIONS, COMBAT_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS,
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
-    Order, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder, UnsupportedScenario,
+    Order, POPULATION_CARGO_ACTIONS, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder,
+    UnsupportedScenario, population_cargo_refusals, population_cargo_supported,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -355,6 +356,25 @@ class OwnBombFleet(OwnPosturedFleet):
 
 
 @dataclass(frozen=True)
+class OwnPopulationFleet(OwnPosturedFleet):
+    """Lot C1 : sa propre flotte, qui transporte des non-convertis (R02 § V.3 p. 23, `[7N]`, NBL-D112).
+
+    Publiée seulement quand elle en transporte au moins un ; jamais pour une flotte d'autrui (`[?]`, p. 52).
+    """
+
+    population: int
+
+    def __post_init__(self):
+        if type(self.population) is not int or self.population < 1:
+            raise ValueError("cargaison_populations_publiee_invalide")
+
+
+def carried_population(fleet) -> int:
+    """Lot C1 : non-convertis publiés dans sa propre flotte (0 hors du profil ou sans cargaison)."""
+    return fleet.population if isinstance(fleet, OwnPopulationFleet) else 0
+
+
+@dataclass(frozen=True)
 class _KnowledgeData:
     game: str
     player: str
@@ -362,7 +382,7 @@ class _KnowledgeData:
     dep: int
     worlds: tuple[Union[WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
                         BombedWorldIntel], ...]
-    own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet, OwnBombFleet], ...]
+    own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet, OwnBombFleet, OwnPopulationFleet], ...]
     encounters: tuple[str, ...] = ()
 
 
@@ -494,6 +514,7 @@ def validate(
     planned_capacity = Counter()
     planned_departures = Counter()
     pop_extension = population_supported(profile)
+    population_orders = []  # Lot C1 : « F_f C (x) N » et « F_f D (x) N ».
 
     def fresh_details(w):
         return w.details if w and w.seen_turn == view.turn else None
@@ -897,6 +918,8 @@ def validate(
         elif o.action in FLEET_TRANSFER_TYPES:
             if not can_transfer(o):
                 diagnostics.append(Diagnostic("erreur", "transfert_flottes_ou_orbite_non_autorise", (o.id,)))
+        elif o.action in POPULATION_CARGO_ACTIONS:
+            population_orders.append(o)
         elif o.action in CARGO_ACTIONS:
             logistics.append(o)
         elif o.action is Action.MEVA:
@@ -1021,6 +1044,11 @@ def validate(
             else:
                 diagnostics.append(Diagnostic("erreur", "possession_monde_de_charge_non_etablie", (o.id,)))
 
+    if population_orders or (population_cargo_supported(profile)
+                             and any(carried_population(f) for f in fleets.values())):
+        # Lot C1 (NBL-D113) : une flotte chargée à l'ouverture refuse aussi sondage, cession, robots et bombe.
+        diagnostics.extend(_population_cargo_diagnostics(view, population_orders, orders, fleets, worlds,
+                                                         arrivals if pop_extension else None))
     for o, fleet in pc_unloads:
         # Lot M5 (NBL-D56) : la résolution lève `cargaison_pc_insuffisante` si x dépasse la
         # cargaison du poids 9. Pire cas connu : sondage du poids 2 (D10, CAR au moins 1),
@@ -1200,6 +1228,55 @@ def validate(
     return Review(tuple(diagnostics))
 
 
+def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, arrivals):
+    """Lot C1 (NBL-D108 à NBL-D113) : chargement et déchargement de non-convertis, d'après le rapport publié.
+
+    Seuls sa propre flotte et son propre monde ordinaire, vu au tour, sont admis. Les ordres hors tranche
+    reprennent les codes de la résolution (`population_cargo_refusals`). Un déchargement compte parmi les
+    arrivées du monde (`arrivals`, contrôle de surpopulation de l'émigration).
+    """
+    found = []
+    repeated = {i for group in repeated_logistics(tuple(cargo_orders)) for i in group}
+    if repeated:
+        found.append(Diagnostic("erreur", "ordres_populations_multiples", tuple(sorted(repeated))))
+    for o in cargo_orders:
+        fleet = fleets.get(o.subject)
+        intel = worlds.get(fleet.world) if fleet is not None else None
+        details = intel.details if intel is not None and intel.seen_turn == view.turn else None
+        unloading = o.action is Action.UNLOAD_POPULATION
+        if fleet is None or isinstance(intel, BlackHoleIntel):
+            code = "flotte_logistique_non_autorisee"
+        elif details is None or details.owner != view.player:
+            # § V.3 p. 24 : propriétaire, ou chargeur ou déchargeur déclaré, ou monde vide (lots C3 et C4).
+            code = "cargaison_populations_monde_d_autrui_hors_tranche"
+        elif details.mining_capacity:
+            code = "cargaison_populations_et_mine_hors_tranche"
+        elif robotized(details):
+            code = "dechargement_sur_monde_robotise_hors_tranche" if unloading else "aucun_non_converti_sur_monde_robotise"
+        elif unloading and not carried_population(fleet):
+            code = "aucune_population_a_decharger"
+        elif unloading and o.amount is not None and o.amount > carried_population(fleet):
+            code = "cargaison_populations_insuffisante"
+        else:
+            code = None
+        if code is not None:
+            found.append(Diagnostic("erreur", code, (o.id,)))
+            continue
+        if details.cap == 0 and details.population:
+            # Plafond nul : l'ouverture peut vider le monde et le rendre neutre ; l'ordre est alors sans effet.
+            found.append(Diagnostic("condition", "possession_au_poids_5_a_verifier" if unloading
+                                    else "possession_au_poids_13_a_verifier", (o.id,)))
+        if unloading and arrivals is not None and o.id not in repeated:
+            amount = carried_population(fleet) if o.amount is None else o.amount
+            arrivals[fleet.world].append(replace(o, amount=amount))
+    positions = {f.id: f.world for f in fleets.values()}
+    loaded = frozenset(f.id for f in fleets.values() if carried_population(f))
+    carriers = frozenset(f.id for f in fleets.values() if carries_bomb(f))
+    for code, ids in population_cargo_refusals(orders, positions, loaded, carriers).items():
+        found.append(Diagnostic("erreur", code, ids))
+    return found
+
+
 def _envelope_conditions(view, orders, fleets, worlds):
     """NBL-D107 (lot P5) : une flotte que le lot vide sur un monde protégé publié d'un autre joueur ou du neutre.
 
@@ -1287,6 +1364,11 @@ def preview(
         Action.EMIGRATE_ROBOTS: ("preconditions_au_poids_5", "robots_traites_comme_une_attaque",
                                  "population_au_poids_5_a_verifier"),
         Action.UNLOAD_MP: ("cargaison_disponible_au_poids_8", "orbite_avant_deplacement"),
+        # Lot C1 : R02 § V.3 pp. 23–24, § IV.6 p. 21 et § VIII.1 pp. 46–47 (NBL-D108 à NBL-D110).
+        Action.UNLOAD_POPULATION: ("possession_au_poids_5", "orbite_avant_deplacement",
+                                   "comptes_comme_emigres_au_poids_5"),
+        Action.LOAD_POPULATION: ("possession_au_poids_13", "place_apres_les_mp_au_poids_13",
+                                 "un_habitant_reste_sur_le_monde"),
         Action.VP_TO_VI: ("possession_au_poids_11", "stock_vp_au_poids_11"),
         Action.TRANSFER_VC: ("orbite_et_stock_vc_avant_poids_11", "aucun_retransfert"),
         Action.TRANSFER_VT: ("orbite_et_stock_vt_avant_poids_11", "aucun_retransfert"),
@@ -1743,9 +1825,14 @@ def project_report(result: Resolution, prior: Knowledge, *,
             if target.id != player and target.id in known
             and (target.ali < 4 or viewer.ali >= target.ali)
         )
+    # Lot C1 (NBL-D112) : le propriétaire voit les non-convertis de ses flottes (`[2,7N]`), lui seul.
+    carried = ({e.fleet: e.count for e in result.population_cargo}
+               if population_cargo_supported(result.profile) else {})
     if capture_supported(result.profile):
-        own_fleets = tuple((OwnBombFleet if f.id in carriers else OwnPosturedFleet)(
-            f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful) for f in own)
+        own_fleets = tuple(
+            OwnPopulationFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried[f.id]) if f.id in carried
+            else (OwnBombFleet if f.id in carriers else OwnPosturedFleet)(
+                f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful) for f in own)
     else:
         own_fleets = tuple(OwnFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp) for f in own)
     candidate = ProjectedKnowledge(
@@ -1794,6 +1881,15 @@ def bombs_report_matches(report, bombs) -> bool:
             and all(carries_bomb(f) == (f.id in carriers) for f in report.foreign_fleets)
             and all(isinstance(w, BombedWorldIntel) == (w.id in worlds) for w in view.worlds
                     if w.seen_turn == view.turn and w.details is not None and not isinstance(w, BlackHoleIntel)))
+
+
+def population_cargo_report_matches(view, cargo) -> bool:
+    """Lot C1 : les flottes propres publiées portent exactement les non-convertis de l'instantané (NBL-D112).
+
+    Garantit la parité entre l'aperçu, la garde du dépôt (NBL-D113) et la résolution.
+    """
+    expected = {entry.fleet: entry.count for entry in cargo or ()}
+    return all(carried_population(f) == expected.get(f.id, 0) for f in view.own_fleets)
 
 
 def converts_report_matches(view, converts) -> bool:

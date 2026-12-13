@@ -22,7 +22,7 @@ Source : [règlement R02 du 14 septembre 2002](https://nebula.ludimail.net/regle
 | Exception du pillage qui rend un monde entièrement converti | § VI.4.2 p. 30 ; § VI.2.1 pp. 27–28 | Avec le pillage (absent de la base de M3) |
 | Information du Missionnaire par ses convertis ; information de l’ancien propriétaire | § VI.4.3 p. 31 | **M3** ([NBL-D49](decisions.md#nbl-d49--ce-que-les-convertis-et-la-perte-dun-monde-font-voir-acceptée-le-12-décembre-2026)) |
 | Émigration de convertis (`E x C`, `E x P`), capture par la Foi des convertis émigrés | § IV.2 pp. 14–15 ; § V.3 p. 24 (prorata) | **M4** (`missionnaire-emigration/1`), prorata selon [NBL-D53](decisions.md#nbl-d53--répartition-de--e-x-p--au-prorata-acceptée-le-13-décembre-2026), arrivée et conflit de Foi selon [NBL-D54](decisions.md#nbl-d54--les-convertis-émigrés-restent-à-leur-foi-acceptée-le-13-décembre-2026) ; dès M2, « E x N » n’emmène que des non-convertis ([NBL-D46](decisions.md#nbl-d46--lémigration-raccordée-nemmène-que-des-non-convertis-acceptée-le-12-décembre-2026)) |
-| Chargement et déchargement de populations et de convertis (`C x C`, `D x C`, `C x P`, `D x P`) | § V.3 pp. 23–24 ; § VIII.1 pp. 46–47 (poids 5 et 13) | Hors M4 : aucune base ne transporte de population dans les flottes (seulement des MP) ; à livrer avec les chargements de populations |
+| Chargement et déchargement de populations et de convertis (`C x C`, `D x C`, `C x P`, `D x P`) | § V.3 pp. 23–24 ; § VIII.1 pp. 46–47 (poids 5 et 13) | Hors M4 : aucune base du Missionnaire ne transporte de population dans les flottes (seulement des MP) ; la cargaison de non-convertis existe depuis C1 dans la chaîne du Robotron ; convertis : lot C5 du [plan](cargaison-populations.md) |
 | Déconversion par PC (`F_f D x PC`), 1 chance sur 2 par PC, points du marchand | § V.3 p. 24 ; § VI.4.3 p. 31 ; § VI.7 p. 35 ; § VIII.1 p. 46 (poids 9) | **M5** (`missionnaire-deconversion/1`) : ordre selon [NBL-D56](decisions.md#nbl-d56--qui-décharge-des-pc-où-et-combien-acceptée-le-13-décembre-2026), tirages selon [NBL-D57](decisions.md#nbl-d57--un-tirage-par-pc-monde-par-monde-acceptée-le-13-décembre-2026), capture selon [NBL-D58](decisions.md#nbl-d58--monde-déconverti-et-règles-complètes-de-capture-acceptée-le-13-décembre-2026) ; points du Marchand hors tranche (classe absente de la base) |
 | −1 point par vaisseau, population ou industrie détruit en combat, sauf Jihad | § VI.4 p. 29 | **M6** (`missionnaire-penalites/1`) pour les vaisseaux, selon [NBL-D59](decisions.md#nbl-d59--ce-que-le-missionnaire-paie-pour-ses-tirs-acceptée-le-13-décembre-2026) et, dans un tir concentré, [NBL-D60](decisions.md#nbl-d60--part-du-missionnaire-dans-un-tir-concentré-acceptée-le-13-décembre-2026) ; aucune population ni industrie ne peut être détruite ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026)) ; exception du Jihad dans **M7** ([NBL-D64](decisions.md#nbl-d64--points-du-jihad-et-vaisseaux-dun-monde-corrompu-acceptée-le-13-décembre-2026)) |
 | 2 points par martyr, sauf s’il est tué par la cible du Jihad | § VI.4 p. 29 | Hors tranche ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026), [NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) : aucune base ne tue de population ; après les tirs sur les populations |
@@ -393,7 +393,11 @@ Restent hors tranche :
   population dans les flottes (`Fleet` ne porte que des MP), ni ne connaît le
   déchargement d’une population au poids 5 ou le chargement au poids 13 avec ses
   conflits. Les raccorder suppose d’abord une cargaison de populations pour
-  toutes les classes ; le prorata de « C x P » et « D x P » suivra alors D53 ;
+  toutes les classes : depuis le lot C1 ([plan](cargaison-populations.md),
+  NBL-D108 à NBL-D113), « C x N » et « D x N » existent dans la seule chaîne du
+  Robotron (`cargaison-populations/1`) ; les convertis sont le lot C5, sur un
+  maillon du Missionnaire qui reprendra `population_cargo_supported`, et le
+  prorata de « C x P » et « D x P » suivra alors D53 ;
 - l’émigration de robots (« E x R ») et vers un trou noir (refusée par la base,
   comme dans M3) ;
 - le brouillon web ne propose pas encore « E x C » ni « E x P » : ils se

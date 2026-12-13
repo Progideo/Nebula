@@ -35,8 +35,12 @@ def repeated_logistics(orders: tuple["Order", ...]) -> tuple[tuple[str, ...], ..
 def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dict[str, "Fleet"],
             players: dict[str, "Player"], *, loading: bool,
             loading_grants: Optional[frozenset[tuple[str, str]]] = None,
-            allocate=None) -> tuple[MpTransfer, ...]:
-    """Stocks et capacité sont lus avant toute exécution de cette phase."""
+            allocate=None, occupied=None) -> tuple[MpTransfer, ...]:
+    """Stocks et capacité sont lus avant toute exécution de cette phase.
+
+    `occupied` : place déjà prise par d'autres cargaisons, par flotte (lot C1 : non-convertis
+    transportés, NBL-D109) ; `None` dans les autres profils.
+    """
     plans = []
     total_loads = Counter()
     for order in orders:
@@ -49,6 +53,8 @@ def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dic
             continue
         if loading:
             free = fleet.vc + fleet.vt * players[order.player].car - fleet.cargo_mp
+            if occupied is not None:
+                free -= occupied.get(fleet.id, 0)
             available = free if allocate is not None else min(world.mp, free)
         else:
             available = fleet.cargo_mp

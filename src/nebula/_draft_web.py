@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlencode
 
 from ._draft_html import render_draft
 from ._draft_route import RouteSelection, decode_path, route_origin
-from .coloniser import Action, MP_ACTIONS, Order, Profile, RouteOrder, WorldNameOrder, order_shape, treasure_web_supported
+from .coloniser import Action, MP_ACTIONS, POPULATION_CARGO_ACTIONS, Order, Profile, RouteOrder, WorldNameOrder, order_shape, treasure_web_supported
 from .drafts import (
     DRAFT_ACTIONS, REQUIRED_QUANTITY, TARGETED_ORDERS, TREASURE_ORDERS,
     Draft, DraftStorage, DraftUnavailable, ForeignFleet, choices, world_of,
@@ -185,7 +185,7 @@ def _post(
             extras.add("cible")
         if action in REQUIRED_QUANTITY:
             extras.add("quantite")
-        if action in MP_ACTIONS:
+        if action in MP_ACTIONS or action in POPULATION_CARGO_ACTIONS:
             optional.add("quantite")
         if action is Action.ROUTE:
             extras.add("chemin")
