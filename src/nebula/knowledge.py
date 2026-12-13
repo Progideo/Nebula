@@ -16,7 +16,7 @@ from .coloniser import (
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, POPULATION_CARGO_ACTIONS, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder,
-    UnsupportedScenario, population_cargo_refusals, population_cargo_supported, POPULATION_CARGO_SHRINK,
+    UnsupportedScenario, population_cargo_refusals, population_cargo_supported, population_rights_supported, POPULATION_CARGO_SHRINK,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -495,7 +495,7 @@ def validate(
     if missionary_jihad_supported(profile):
         diagnostics.extend(Diagnostic("erreur", "declarations_de_jihad_multiples", ids)
                            for ids in jihad_conflicts(orders, Action.DECLARE_JIHAD))
-    if plunder_declarations_supported(profile):
+    if plunder_declarations_supported(profile) or population_rights_supported(profile):
         diagnostics.extend(Diagnostic("erreur", "declarations_contradictoires", ids)
                            for ids in declaration_conflicts(tuple(o for o in orders if action_supported(profile, o.action))))
     worlds = {w.id: w for w in view.worlds}
@@ -1049,7 +1049,8 @@ def validate(
         # Lot C1 (NBL-D113) : une flotte chargée à l'ouverture refuse aussi robots et bombe ; lot C2 (NBL-D117) :
         # sondage et cession bornés par la place.
         diagnostics.extend(_population_cargo_diagnostics(view, population_orders, orders, fleets, worlds,
-                                                         arrivals if pop_extension else None))
+                                                         arrivals if pop_extension else None,
+                                                         rights=population_rights_supported(profile)))
     for o, fleet in pc_unloads:
         # Lot M5 (NBL-D56) : la résolution lève `cargaison_pc_insuffisante` si x dépasse la
         # cargaison du poids 9. Pire cas connu : sondage du poids 2 (D10, CAR au moins 1),
@@ -1229,12 +1230,16 @@ def validate(
     return Review(tuple(diagnostics))
 
 
-def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, arrivals):
+def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, arrivals, *, rights=False):
     """Lot C1 (NBL-D108 à NBL-D113) : chargement et déchargement de non-convertis, d'après le rapport publié.
 
     Seuls sa propre flotte et son propre monde ordinaire, vu au tour, sont admis. Les ordres hors tranche
     reprennent les codes de la résolution (`population_cargo_refusals`). Un déchargement compte parmi les
     arrivées du monde (`arrivals`, contrôle de surpopulation de l'émigration).
+
+    Lot C3 (`rights`, NBL-D121, NBL-D124) : aussi le monde ordinaire d'un autre joueur, vu au tour ; l'aperçu ne
+    lit pas le registre privé des droits (NBL-D123) et pose la condition d'autorisation. Plusieurs flottes d'un
+    même joueur chargent sur un même monde (partage, NBL-D122). Un monde neutre reste hors tranche (lot C4).
     """
     found = []
     repeated = {i for group in repeated_logistics(tuple(cargo_orders)) for i in group}
@@ -1247,7 +1252,10 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
         unloading = o.action is Action.UNLOAD_POPULATION
         if fleet is None or isinstance(intel, BlackHoleIntel):
             code = "flotte_logistique_non_autorisee"
-        elif details is None or details.owner != view.player:
+        elif rights and details is not None and details.owner is None:
+            # § V.3 p. 24 : un monde neutre ne donne aucun droit ; s'y décharger le prendrait (lot C4).
+            code = "cargaison_populations_monde_neutre_hors_tranche"
+        elif details is None or details.owner != view.player and not rights:
             # § V.3 p. 24 : propriétaire, ou chargeur ou déchargeur déclaré, ou monde vide (lots C3 et C4).
             code = "cargaison_populations_monde_d_autrui_hors_tranche"
         elif details.mining_capacity:
@@ -1263,6 +1271,10 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
         if code is not None:
             found.append(Diagnostic("erreur", code, (o.id,)))
             continue
+        if details.owner != view.player:
+            # Lot C3 (NBL-D123) : le registre des droits est privé ; la résolution donne un refus motivé.
+            found.append(Diagnostic("condition", "autorisation_dechargement_populations_a_verifier" if unloading
+                                    else "autorisation_chargement_populations_a_verifier", (o.id,)))
         if details.cap == 0 and details.population:
             # Plafond nul : l'ouverture peut vider le monde et le rendre neutre ; l'ordre est alors sans effet.
             found.append(Diagnostic("condition", "possession_au_poids_5_a_verifier" if unloading
@@ -1273,7 +1285,7 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
     positions = {f.id: f.world for f in fleets.values()}
     loaded = frozenset(f.id for f in fleets.values() if carried_population(f))
     carriers = frozenset(f.id for f in fleets.values() if carries_bomb(f))
-    for code, ids in population_cargo_refusals(orders, positions, loaded, carriers).items():
+    for code, ids in population_cargo_refusals(orders, positions, loaded, carriers, contention=not rights).items():
         found.append(Diagnostic("erreur", code, ids))
     # Lot C2 (NBL-D117) : sondage et cession d'une flotte chargée, bornés par la place. La CAR n'est pas
     # publiée ici : refus si la cargaison dépasse la place quelle que soit la CAR (VC seuls), condition si
@@ -1426,6 +1438,13 @@ def preview(
                                             "recuperation_apres_pillage_a_verifier")
     if mp_loading_rights_supported(profile):
         conditions[Action.LOAD_MP] = ("possession_ou_autorisation_au_poids_13", "stock_et_place_au_poids_13")
+    if population_rights_supported(profile):
+        # Lot C3 (NBL-D120 à NBL-D122) : chargeur ou déchargeur déclaré, partage du stock entre les demandes.
+        conditions[Action.UNLOAD_POPULATION] = ("possession_ou_autorisation_au_poids_5", "orbite_avant_deplacement",
+                                                "comptes_comme_emigres_au_poids_5")
+        conditions[Action.LOAD_POPULATION] = ("possession_ou_autorisation_au_poids_13",
+                                              "place_apres_les_mp_au_poids_13", "un_habitant_reste_sur_le_monde",
+                                              "partage_au_prorata_des_demandes")
     if population_supported(profile):
         conditions[Action.EMIGRATE] += ("places_au_poids_5_a_verifier",)
     # Lot M4 : la Foi des convertis émigrés capture à leur place (R02 § IV.2 p. 15) ;

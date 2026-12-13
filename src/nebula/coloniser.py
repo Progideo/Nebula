@@ -45,6 +45,12 @@ class Action(str, Enum):
     REVOKE_PLUNDERER = "retirer_pilleur"
     GRANT_LOAD_MP = "declarer_chargeur_mp"
     REVOKE_LOAD_MP = "retirer_chargeur_mp"
+    # Lot C3 (`cargaison-populations/2`) : R02 § VII.3.3 p. 42, déclarations « CP : j », « NCP : j », « DP : j »,
+    # « NDP : j » ; mêmes valeurs que la primitive `declarations-r02/1`.
+    GRANT_LOAD_POPULATION = "declarer_chargeur_population"
+    REVOKE_LOAD_POPULATION = "retirer_chargeur_population"
+    GRANT_UNLOAD_POPULATION = "declarer_dechargeur_population"
+    REVOKE_UNLOAD_POPULATION = "retirer_dechargeur_population"
     SET_PEACE = "mettre_flotte_en_paix"
     SET_WAR = "mettre_flotte_en_guerre"
     SUPPRESS_AMBUSH = "annuler_embuscade"
@@ -125,6 +131,10 @@ CATALOGUE = MappingProxyType({
     Action.REVOKE_PLUNDERER: Rule("1", "NPI : j", supported=False),
     Action.GRANT_LOAD_MP: Rule("1", "C : j", supported=False),
     Action.REVOKE_LOAD_MP: Rule("1", "N : j", supported=False),
+    Action.GRANT_LOAD_POPULATION: Rule("1", "CP : j", supported=False),
+    Action.REVOKE_LOAD_POPULATION: Rule("1", "NCP : j", supported=False),
+    Action.GRANT_UNLOAD_POPULATION: Rule("1", "DP : j", supported=False),
+    Action.REVOKE_UNLOAD_POPULATION: Rule("1", "NDP : j", supported=False),
     Action.SET_PEACE: Rule("1", "F_f P", supported=False),
     Action.SET_WAR: Rule("1", "F_f G", supported=False),
     Action.SUPPRESS_AMBUSH: Rule("1", "Z m", supported=False),
@@ -225,7 +235,11 @@ INDUSTRY_ACTIONS = frozenset((Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUST
 POSTURES = MappingProxyType({Action.SET_PEACE: True, Action.SET_WAR: False})
 PLUNDER_DECLARATIONS = frozenset((Action.DECLARE_PLUNDERER, Action.REVOKE_PLUNDERER))
 MP_LOADING_DECLARATIONS = frozenset((Action.GRANT_LOAD_MP, Action.REVOKE_LOAD_MP))
-DIRECTIONAL_DECLARATIONS = PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS
+# Lot C3 (NBL-D119) : chargeur (« CP : j », « NCP : j ») et déchargeur (« DP : j », « NDP : j ») de populations.
+POPULATION_LOADING_DECLARATIONS = frozenset((Action.GRANT_LOAD_POPULATION, Action.REVOKE_LOAD_POPULATION))
+POPULATION_UNLOADING_DECLARATIONS = frozenset((Action.GRANT_UNLOAD_POPULATION, Action.REVOKE_UNLOAD_POPULATION))
+POPULATION_DECLARATIONS = POPULATION_LOADING_DECLARATIONS | POPULATION_UNLOADING_DECLARATIONS
+DIRECTIONAL_DECLARATIONS = PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS | POPULATION_DECLARATIONS
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 MP_ACTIONS = frozenset((Action.UNLOAD_MP, Action.LOAD_MP))
 # Lot M5 : les PC sont des MP de la cargaison déchargées au poids 9 (R02 § VI.4.3).
@@ -351,6 +365,8 @@ ROBOTRON_EMIGRATION_PROFILE = Profile(slice="robotron-emigration/1")
 ROBOTRON_BOMB_PROFILE = Profile(slice="robotron-bombe/1")
 # Lot C1 de la mécanique commune (docs/cargaison-populations.md) : base `robotron-bombe/1`.
 POPULATION_CARGO_PROFILE = Profile(slice="cargaison-populations/1")
+# Lot C3 : déclarations CP/DP, monde d'autrui et chargements concurrents (NBL-D119), base `cargaison-populations/1`.
+POPULATION_RIGHTS_PROFILE = Profile(slice="cargaison-populations/2")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -961,9 +977,33 @@ def robotron_population_cargo_supported(profile: Profile) -> bool:
 
     Seul prédicat de chaîne du lot : il fait reprendre au profil tout `robotron-bombe/1`. La mécanique
     elle-même est lue par `population_cargo_supported`, qu'un futur maillon du Missionnaire pourra
-    rendre vrai sans passer par la chaîne du Robotron.
+    rendre vrai sans passer par la chaîne du Robotron. Le lot C3 (`cargaison-populations/2`) reprend tout ce
+    profil.
     """
-    return profile == POPULATION_CARGO_PROFILE
+    return profile == POPULATION_CARGO_PROFILE or robotron_population_rights_supported(profile)
+
+
+def robotron_population_rights_supported(profile: Profile) -> bool:
+    """Lot C3 (`cargaison-populations/2`) : maillon de la chaîne du Robotron qui reprend C1 et C2 (NBL-D119).
+
+    Comme `robotron_population_cargo_supported`, seul prédicat de chaîne du lot ; la mécanique est lue par
+    `population_rights_supported`.
+    """
+    return profile == POPULATION_RIGHTS_PROFILE
+
+
+def population_rights_supported(profile: Profile) -> bool:
+    """Lot C3 : déclarations « CP : j », « NCP : j », « DP : j », « NDP : j » et monde d'autrui (R02 § V.3,
+    § VII.3.3, § VIII.1).
+
+    Le propriétaire d'un monde déclare un joueur chargeur ou déchargeur de populations au poids 1 ; le droit vaut
+    sur tous ses mondes, dès ce poids et jusqu'à son retrait (NBL-D120). Le chargeur déclaré charge au poids 13 des
+    non-convertis du monde d'autrui ; le déchargeur déclaré y décharge au poids 5, compté comme une émigration
+    vers ce monde (NBL-D121). Plusieurs flottes, d'un ou de plusieurs joueurs, se partagent la population
+    chargeable d'un monde (sa population moins un habitant) au prorata des demandes, comme les MP (NBL-D29,
+    NBL-D122). Le registre des droits reste privé (NBL-D123) ; un monde neutre reste hors tranche (lot C4).
+    """
+    return robotron_population_rights_supported(profile)
 
 
 def population_cargo_supported(profile: Profile) -> bool:
@@ -1037,6 +1077,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action in POPULATION_DECLARATIONS:
+        return population_rights_supported(profile)
     if action in POPULATION_CARGO_ACTIONS:
         return population_cargo_supported(profile)
     if action in ROBOT_ACTIONS:
@@ -1319,6 +1361,9 @@ class Snapshot:
     bombs: Optional[BombLedger] = None  # Lot R7 : flottes porteuses et mondes bombés.
     # Lot C1 : populations transportées, triées par flotte (NBL-D108).
     population_cargo: Optional[tuple[PopulationCargo, ...]] = None
+    # Lot C3 : droits en vigueur (déclarant, bénéficiaire) de « CP : j » et de « DP : j », triés (NBL-D120).
+    population_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
+    population_unloading_grants: Optional[tuple[tuple[str, str], ...]] = None
 
 
 @dataclass(frozen=True)
@@ -1443,6 +1488,9 @@ class Resolution:
     robots: Optional[tuple[str, ...]] = None  # Lot R3 : mondes robotisés après la mise au point.
     bombs: Optional[BombLedger] = None  # Lot R7 : bombes après la mise au point.
     population_cargo: Optional[tuple[PopulationCargo, ...]] = None  # Lot C1 : après la mise au point.
+    # Lot C3 : droits « CP : j » et « DP : j » après le poids 1 (NBL-D120).
+    population_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
+    population_unloading_grants: Optional[tuple[tuple[str, str], ...]] = None
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -1531,7 +1579,9 @@ def declaration_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...], .
     per_target = defaultdict(lambda: defaultdict(list))
     for order in orders:
         if order.action in DIRECTIONAL_DECLARATIONS:
-            family = "pi" if order.action in PLUNDER_DECLARATIONS else "mp"
+            family = ("pi" if order.action in PLUNDER_DECLARATIONS else "cp" if order.action in
+                      POPULATION_LOADING_DECLARATIONS else "dp" if order.action in POPULATION_UNLOADING_DECLARATIONS
+                      else "mp")
             per_target[order.player, order.target, family][order.action].append(order.id)
     return tuple(sorted(tuple(sorted(ident for group in actions.values() for ident in group))
                         for actions in per_target.values() if len(actions) > 1))
@@ -1586,6 +1636,11 @@ def valid_plunder_grants(profile, players, grants) -> bool:
 
 def valid_mp_loading_grants(profile, players, grants) -> bool:
     return _valid_grant_pairs(mp_loading_rights_supported(profile), players, grants)
+
+
+def valid_population_grants(profile, players, grants) -> bool:
+    """Lot C3 : registre « CP : j » ou « DP : j », paires (déclarant, bénéficiaire) triées, `None` hors du profil."""
+    return _valid_grant_pairs(population_rights_supported(profile), players, grants)
 
 
 def _valid_grant_pairs(supported, players, grants) -> bool:
@@ -1728,6 +1783,9 @@ def _check_snapshot(state):
         raise InvalidTurn("declarations_pilleurs_invalides")
     if not valid_mp_loading_grants(state.profile, players, state.mp_loading_grants):
         raise InvalidTurn("declarations_chargeurs_mp_invalides")
+    if not all(valid_population_grants(state.profile, players, grants)
+               for grants in (state.population_loading_grants, state.population_unloading_grants)):
+        raise InvalidTurn("declarations_chargeurs_populations_invalides")
     if not robotron_robots_supported(state.profile) and state.robots is not None:
         raise UnsupportedScenario("robots_hors_tranche")
     # Lot R3 (NBL-D76) : les robots dépassent le plafond sans limite ni surpopulation.
@@ -3052,12 +3110,46 @@ def _resolve_directional_declarations(state, batch, orders, players, events, out
     changes = {
         Permission.PLUNDER: (Action.REVOKE_PLUNDERER, Action.DECLARE_PLUNDERER),
         Permission.LOAD_MP: (Action.REVOKE_LOAD_MP, Action.GRANT_LOAD_MP),
+        Permission.LOAD_POPULATION: (Action.REVOKE_LOAD_POPULATION, Action.GRANT_LOAD_POPULATION),
+        Permission.UNLOAD_POPULATION: (Action.REVOKE_UNLOAD_POPULATION, Action.GRANT_UNLOAD_POPULATION),
     }
     events.extend(Event("1", changes[change.permission][change.enabled].value, change.target, change.declarant)
                   for change in result.changes)
     mp_pairs = (tuple(sorted(result.state.pairs(Permission.LOAD_MP)))
                 if mp_loading_rights_supported(state.profile) else None)
     return tuple(sorted(result.state.pairs(Permission.PLUNDER))), mp_pairs
+
+
+def _resolve_population_declarations(state, orders, players, events, outcomes):
+    """Lot C3, poids 1 : « CP : j », « NCP : j », « DP : j », « NDP : j » (R02 § VII.3.3 p. 42, NBL-D120).
+
+    Primitive `declarations-r02/1` sans rubrique des noms (la base du Robotron n'en a pas) : la cible est un
+    autre participant, rencontré d'après le dépôt. Les droits sont « immédiatement actifs » (§ VIII.1 p. 46) et
+    persistent jusqu'à leur retrait ; rend les registres (chargeurs, déchargeurs) après le poids 1.
+    """
+    from .declarations import (
+        DeclarationAction, DeclarationBatch, DeclarationOrder, DeclarationState, Permission,
+        resolve_declarations_among_players,
+    )
+
+    registers = ((Permission.LOAD_POPULATION, state.population_loading_grants),
+                 (Permission.UNLOAD_POPULATION, state.population_unloading_grants))
+    prior = DeclarationState(state.game, state.turn - 1, frozenset(players), frozenset(
+        (declarant, recipient, permission) for permission, pairs in registers for declarant, recipient in pairs))
+    declarations = tuple(
+        DeclarationOrder(order.id, order.player, DeclarationAction(order.action.value), order.target)
+        for order in orders if order.action in POPULATION_DECLARATIONS
+    )
+    result = resolve_declarations_among_players(prior, DeclarationBatch(state.game, state.turn, declarations))
+    outcomes.extend(result.outcomes)
+    changes = {
+        Permission.LOAD_POPULATION: (Action.REVOKE_LOAD_POPULATION, Action.GRANT_LOAD_POPULATION),
+        Permission.UNLOAD_POPULATION: (Action.REVOKE_UNLOAD_POPULATION, Action.GRANT_UNLOAD_POPULATION),
+    }
+    # Traces internes, non publiées : seul l'auteur reçoit le résultat de sa déclaration (NBL-D123).
+    events.extend(Event("1", changes[change.permission][change.enabled].value, change.target, change.declarant)
+                  for change in result.changes)
+    return tuple(tuple(sorted(result.state.pairs(permission))) for permission, _ in registers)
 
 
 def _apply_world_plunder(state, worlds, orders, players, events, outcome, *, effective_pi=frozenset(), priority_draw=None):
@@ -3228,7 +3320,8 @@ def population_cargo_holds(fleets, players, cargo) -> dict[str, tuple[int, int, 
             for ident, count in cargo.items() if count and ident in fleets}
 
 
-def population_cargo_refusals(orders, positions, loaded, carriers, holds=None) -> dict[str, tuple[str, ...]]:
+def population_cargo_refusals(orders, positions, loaded, carriers, holds=None, *,
+                              contention=True) -> dict[str, tuple[str, ...]]:
     """Lots C1 et C2 (NBL-D113, NBL-D117) : ordres hors tranche d'après les seules flottes de l'auteur et ses ordres.
 
     Partagé par la résolution et le dépôt (même fonction, mêmes codes). `positions` : monde d'orbite de
@@ -3244,7 +3337,8 @@ def population_cargo_refusals(orders, positions, loaded, carriers, holds=None) -
       ou construit la bombe (poids 15) ; une flotte porteuse de bombe charge des populations. Depuis le
       lot C2, une flotte chargée tire et peut être visée (NBL-D115).
     - `chargements_populations_concurrents_hors_tranche` : un même joueur charge des populations sur un
-      même monde avec deux flottes ou plus (partage du stock de population, lot C3).
+      même monde avec deux flottes ou plus (partage du stock de population, lot C3) ; `contention=False` dans
+      `cargaison-populations/2`, où le stock est partagé (NBL-D122).
     """
     loading = {o.subject for o in orders if o.action is Action.LOAD_POPULATION}
     refused = defaultdict(set)
@@ -3270,7 +3364,7 @@ def population_cargo_refusals(orders, positions, loaded, carriers, holds=None) -
             if total > room:
                 refused[POPULATION_CARGO_SHRINK].update(ids)
     for ids in by_site.values():
-        if len(ids) > 1:
+        if contention and len(ids) > 1:
             refused[POPULATION_CARGO_CONTENTION].update(ids)
     return {code: tuple(sorted(ids)) for code, ids in sorted(refused.items())}
 
@@ -3292,17 +3386,36 @@ def _follow_population_cargo(cargo, owners, fleets, players) -> None:
             raise UnsupportedScenario(POPULATION_CARGO_LOSS)
 
 
-def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outcome, events) -> None:
-    """Lot C1, poids 5 : « F_f D (x) N » sur son propre monde, compté comme une émigration (NBL-D110)."""
+def _cargo_right(world, player, grants, own_refusal, foreign_refusal):
+    """§ V.3 p. 24 : le propriétaire du monde, ou le joueur qu'il a déclaré (lot C3, `grants`, NBL-D121).
+
+    Rend le refus motivé, ou `None`. Sans registre (`cargaison-populations/1`), seul le propriétaire. Un monde
+    neutre ne donne aucun droit (déchargement sur un monde sans population : lot C4).
+    """
+    if world.owner == player:
+        return None
+    if grants is None or world.owner is None:
+        return own_refusal
+    return None if (world.owner, player) in grants else foreign_refusal
+
+
+def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outcome, events, grants=None) -> None:
+    """Lot C1, poids 5 : « F_f D (x) N », compté comme une émigration (NBL-D110).
+
+    Lot C3 : aussi sur le monde d'un joueur qui a déclaré l'auteur déchargeur (« DP : j »), où les non-convertis
+    déchargés sont des émigrés de l'auteur vers ce monde (NBL-D121).
+    """
     for o in orders:
         if o.action is not Action.UNLOAD_POPULATION:
             continue
         fleet = fleets[o.subject]
         world = worlds[fleet.world]
-        if world.owner != o.player:
-            # § V.3 p. 24 : propriétaire, déchargeur déclaré ou monde vide (lots C3 et C4). Un monde perdu à
-            # l'ouverture (surpopulation d'un plafond nul) ne reçoit rien ; la cargaison reste à bord.
-            outcome(o, "possession_au_poids_5_requise")
+        # § V.3 p. 24 : propriétaire, déchargeur déclaré ou monde vide (lot C4). Un monde perdu à l'ouverture
+        # (surpopulation d'un plafond nul) ne reçoit rien ; la cargaison reste à bord.
+        denied = _cargo_right(world, o.player, grants, "possession_au_poids_5_requise",
+                              "autorisation_dechargement_populations_requise")
+        if denied is not None:
+            outcome(o, denied)
             continue
         if world.mining_capacity:
             raise UnsupportedScenario("cargaison_populations_et_mine_hors_tranche")
@@ -3324,29 +3437,68 @@ def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outc
         events.append(Event("5", "dechargement_populations", fleet.id, o.player, world.id, amount))
 
 
-def _load_populations(orders, worlds, fleets, players, cargo, owners, robotized, outcome, events) -> None:
-    """Lot C1, poids 13 : « F_f C (x) N » depuis son propre monde, après les MP (NBL-D109)."""
-    for o in orders:
-        if o.action is not Action.LOAD_POPULATION:
-            continue
+def _load_populations(orders, worlds, fleets, players, cargo, owners, robotized, outcome, events, *,
+                      grants=None, allocate=None) -> None:
+    """Lot C1, poids 13 : « F_f C (x) N » depuis son propre monde, après les MP (NBL-D109).
+
+    Lot C3 : aussi depuis le monde d'un joueur qui a déclaré l'auteur chargeur (« CP : j ») ; les demandes de
+    toutes les flottes d'un monde se partagent sa population chargeable (population − 1) au prorata, par joueur
+    puis par flotte, comme les MP (`allocate`, NBL-D29, NBL-D122). Demande = min(x, place après les MP).
+    Résultats et événements suivent l'ordre du lot, comme au lot C1.
+    """
+    refusals, wanted = {}, defaultdict(dict)  # wanted : {monde: {ordre: demande}}
+    loads = tuple(o for o in orders if o.action is Action.LOAD_POPULATION)
+    for o in loads:
         fleet = fleets[o.subject]
         world = worlds[fleet.world]
-        if world.owner != o.player:
-            outcome(o, "possession_au_poids_13_requise")  # § V.3 p. 24 : « il faut être propriétaire du monde ».
+        denied = _cargo_right(world, o.player, grants, "possession_au_poids_13_requise",
+                              "autorisation_chargement_populations_requise")
+        if denied is not None:
+            refusals[o.id] = denied  # § V.3 p. 24 : « il faut être propriétaire du monde » ou chargeur déclaré.
             continue
         if world.mining_capacity:
             raise UnsupportedScenario("cargaison_populations_et_mine_hors_tranche")
         if world.id in robotized:
-            outcome(o, "aucun_non_converti_sur_monde_robotise")  # Robots : « C x R », lot R8.
+            refusals[o.id] = "aucun_non_converti_sur_monde_robotise"  # Robots : « C x R », lot R8.
             continue
-        carried = cargo.get(fleet.id, 0)
-        room = fleet.vc + fleet.vt * players[o.player].car - fleet.cargo_mp - carried
-        # NBL-D109 : x est un plafond (« Charge x (le plus possible) ») ; le monde garde un habitant.
-        amount = min(room, world.population - 1, o.amount if o.amount is not None else room)
-        if amount <= 0:
-            outcome(o, "aucune_population_chargeable")
+        room = fleet.vc + fleet.vt * players[o.player].car - fleet.cargo_mp - cargo.get(fleet.id, 0)
+        # NBL-D109 : x est un plafond (« Charge x (le plus possible) »).
+        request = min(room, o.amount if o.amount is not None else room)
+        if request <= 0:
+            refusals[o.id] = "aucune_population_chargeable"
             continue
-        cargo[fleet.id] = carried + amount
+        wanted[world.id][o.id] = request
+    granted = {}
+    subjects = {o.id: (o.player, o.subject) for o in loads}
+    for ident, requests in sorted(wanted.items()):
+        stock = max(0, worlds[ident].population - 1)  # NBL-D109 : le monde garde un habitant.
+        if sum(requests.values()) <= stock:
+            granted.update(requests)
+        elif allocate is None:
+            # `cargaison-populations/1` : un seul chargement par monde (`population_cargo_refusals`, NBL-D113).
+            if len(requests) > 1:
+                raise UnsupportedScenario(POPULATION_CARGO_CONTENTION)
+            granted.update({order_id: stock for order_id in requests})
+        else:
+            by_player = defaultdict(dict)  # {joueur: {flotte: demande}} ; une flotte charge une fois par tour.
+            for order_id, request in requests.items():
+                player, fleet_id = subjects[order_id]
+                by_player[player][fleet_id] = request
+            totals = {player: sum(parts.values()) for player, parts in by_player.items()}
+            shares = allocate("chargements_populations_joueurs", ident, stock, totals)
+            by_fleet = {}
+            for player, parts in sorted(by_player.items()):
+                by_fleet.update(parts if shares[player] == totals[player] else
+                                allocate(f"chargements_populations_flottes/{player}", ident, shares[player], parts))
+            granted.update({order_id: by_fleet[subjects[order_id][1]] for order_id in requests})
+    for o in loads:
+        amount = granted.get(o.id, 0)
+        if not amount:
+            outcome(o, refusals.get(o.id, "aucune_population_chargeable"))
+            continue
+        fleet = fleets[o.subject]
+        world = worlds[fleet.world]
+        cargo[fleet.id] = cargo.get(fleet.id, 0) + amount
         owners[fleet.id] = fleet.owner
         worlds[world.id] = replace(world, population=world.population - amount)
         outcome(o)
@@ -3411,6 +3563,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     trade_markets = {}
     stocks_before_deliveries = None
     plunder_grants = mp_loading_grants = None
+    # Lot C3 (NBL-D120) : droits « CP : j » et « DP : j » de l'ouverture, puis après le poids 1.
+    rights_enabled = population_rights_supported(state.profile)
+    population_grants = ((state.population_loading_grants, state.population_unloading_grants)
+                         if rights_enabled else (None, None))
 
     # Un contenant doit rester stable à chaque phase, pas seulement au bilan.
     # Vérifier aussi les trajets et conversions avant simulation : plusieurs
@@ -3582,6 +3738,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if plunder_declarations_supported(state.profile):
             plunder_grants, mp_loading_grants = _resolve_directional_declarations(
                 state, batch, orders, players, events, outcomes)
+        if rights_enabled:
+            population_grants = _resolve_population_declarations(state, orders, players, events, outcomes)
         conflicts = posture_conflicts(orders, POSTURES)
         if conflicts:
             raise InvalidTurn("postures_incompatibles", conflicts)
@@ -3626,7 +3784,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     if cargo_enabled:
         cargo_refusals = population_cargo_refusals(orders, {f.id: f.world for f in fleets.values()},
                                                    frozenset(population_cargo), frozenset(carriers),
-                                                   population_cargo_holds(fleets, players, population_cargo))
+                                                   population_cargo_holds(fleets, players, population_cargo),
+                                                   contention=not rights_enabled)
         if cargo_refusals:
             raise UnsupportedScenario(next(iter(cargo_refusals)))
     for o in orders:
@@ -3794,7 +3953,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         w = worlds[subject]
         worlds[subject] = replace(w, population=w.population - cost, mp=w.mp - cost)
     if cargo_enabled:
-        _unload_populations(orders, worlds, fleets, population_cargo, robotized, incoming, outcome, events)
+        _unload_populations(orders, worlds, fleets, population_cargo, robotized, incoming, outcome, events,
+                            frozenset(population_grants[1]) if rights_enabled else None)
     captured = set()
     for target, by_player in sorted(incoming.items()):
         w = worlds[target]
@@ -3934,6 +4094,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 return dict(split_points(SplitContext(state.game, state.turn, "13", reason, world),
                                          stock, demands, draw).points)
 
+        def population_allocate(reason, world, stock, demands):
+            # Lot C3 (NBL-D122) : prorata aux plus forts restes de NBL-D05, tirage pour un reste à égalité.
+            from .score_split import SplitContext, split_points
+            return dict(split_points(SplitContext(state.game, state.turn, "13", reason, world),
+                                     stock, demands, draw).points)
+
         _apply_mp_orders(orders, Action.LOAD_MP, worlds, fleets, players, outcome, events,
                          loading_grants=None if mp_loading_grants is None else frozenset(mp_loading_grants),
                          allocate=allocate, report_loads=mp_load_report_supported(state.profile),
@@ -3941,7 +4107,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if cargo_enabled:
             # R02 § VIII.1 p. 47 : « Matières premières (MP) », puis « Populations (N, C, R) » (NBL-D109).
             _load_populations(orders, worlds, fleets, players, population_cargo, cargo_owners, robotized,
-                              outcome, events)
+                              outcome, events, grants=frozenset(population_grants[0]) if rights_enabled else None,
+                              allocate=population_allocate if rights_enabled else None)
         frame("13")
 
     # Au poids 14 les tirs sur protections sont appliqués en premier.
@@ -4611,7 +4778,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         else None,
                         population_cargo=tuple(PopulationCargo(ident, count)
                                                for ident, count in sorted(population_cargo.items()) if count)
-                        if cargo_enabled else None)
+                        if cargo_enabled else None,
+                        population_loading_grants=population_grants[0],
+                        population_unloading_grants=population_grants[1])
     if robots is not None:
         # Invariants de R3 sur l'état final : mondes robotisés possédés et peuplés.
         check_robots(result.robots, {w.id: w for w in result.final.worlds})

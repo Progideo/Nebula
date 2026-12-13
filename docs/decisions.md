@@ -3540,6 +3540,146 @@ compter avec sa fiche détaillée (VC et VT). Fuite acceptée : conséquence dir
 
 Lecture écartée : ne pas publier ces points (contraire aux points de la classe, publiés à chaque tour depuis R5).
 
+## NBL-D119 — Lot C3 : nouveau profil `cargaison-populations/2` (acceptée le 13 décembre 2026)
+
+Le lot C3 (déclarations « CP : j », « DP : j », « NCP : j », « NDP : j », monde d’autrui, chargements
+concurrents, [plan](cargaison-populations.md)) ajoute le profil `cargaison-populations/2`, sur la base de
+`cargaison-populations/1` (C1 et C2), avec les prédicats `robotron_population_rights_supported` (maillon de la
+chaîne du Robotron) et `population_rights_supported` (la mécanique). Quatre actions au poids 1 :
+`declarer_chargeur_population` (« CP : j »), `retirer_chargeur_population` (« NCP : j »),
+`declarer_dechargeur_population` (« DP : j »), `retirer_dechargeur_population` (« NDP : j ») : sujet l’auteur,
+cible le joueur j, sans quantité (les valeurs de la primitive `declarations-r02/1`). Deux registres
+`population_loading_grants` et `population_unloading_grants` (paires (déclarant, bénéficiaire) triées) dans
+l’instantané et le résultat ; `None` dans tous les autres profils, champ omis de l’empreinte du lot gelé et du
+point de reprise.
+
+Pourquoi un nouveau profil, et non une modification sur place comme NBL-D114 : le format change (deux champs
+dans l’instantané, le résultat, l’empreinte du lot gelé et le point de reprise). Modifier `/1` sur place
+rendrait indécodables (décodage strict) ses points de reprise et changerait l’empreinte de ses lots gelés, même
+de recette ; et `/1` est désormais ouvrable (C2 a levé l’interdiction de NBL-D113). Le plan prévoit un nouveau
+profil par lot ; NBL-D114 n’en était l’exception que parce que le format ne changeait pas. `/1` reste identique :
+un chargement sur le monde d’autrui y est un refus motivé, deux flottes d’un joueur sur un monde y lèvent
+`chargements_populations_concurrents_hors_tranche` (refusé au dépôt). Les lots R8 et C4 partiront de `/2`.
+
+Lecture écartée : modifier `/1` en tolérant l’absence des registres (décodage non strict, deux sens pour un même
+profil).
+
+## NBL-D120 — Déclarations de chargeur et de déchargeur de populations : poids 1, persistantes (acceptée le 13 décembre 2026)
+
+R02 § VII.3.3 p. 42 : « vous pouvez autoriser un joueur à charger ou décharger des populations sur vos mondes.
+Pour cela, il faut le déclarer chargeur et/ou déchargeur de population » ; « Ces ordres peuvent être
+respectivement annulés par NCP : j, NDP : j ». § VII.3.2 (MP, « De façon similaire ») : « Cette déclaration peut
+être annulée par la suite ». § VIII.1 p. 46 : déclarations au poids 1, « immédiatement actives ».
+
+- Le droit est directionnel (déclarant → bénéficiaire), vaut sur **tous** les mondes que le déclarant possède au
+  poids où il s’exerce (5 ou 13), y compris un monde acquis plus tard ; il **persiste** d’un tour à l’autre
+  jusqu’au retrait. « CP » et « DP » sont indépendants : retirer l’un ne retire pas l’autre.
+- Effet dès le poids 1 du tour de la déclaration ; un retrait du même tour s’applique aussi au poids 5 et 13.
+- Résolution par la primitive `declarations-r02/1` (`resolve_declarations_among_players`, même cœur que
+  `resolve_declarations_v1`) : déclarations opposées du même auteur, pour le même droit et la même cible,
+  refusées au dépôt (`declarations_contradictoires`) et levées à la résolution, comme pour les MP et les
+  pilleurs.
+- Cible : la chaîne du Robotron n’a pas de rubrique des noms officiels. Au dépôt, j doit figurer parmi les
+  rencontres publiées de l’auteur, comme « J:j » (NBL-D62) ; sinon `destinataire_non_autorise`, sans dire
+  pourquoi. À la résolution, une cible qui n’est pas un autre participant reçoit le même refus motivé.
+
+Exemple : E déclare « CP : J » au tour 4 ; J charge sur E0 aux tours 4, 5, 6… ; « NCP : J » au tour 7 retire le
+droit dès le poids 1 du tour 7 ; « DP : J », déclaré au tour 4, reste en vigueur.
+
+Lectures écartées : un droit d’un seul tour (contraire à « annulés par » NCP/NDP) ; un droit par monde (l’ordre
+ne nomme aucun monde) ; exiger la rubrique des noms (absente de la base ; l’ajouter changerait les rapports de
+toute la chaîne).
+
+## NBL-D121 — Charger et décharger sur le monde d’autrui (acceptée le 13 décembre 2026)
+
+R02 § V.3 pp. 23–24 : « Pour charger une cargaison, il faut être propriétaire du monde. Si le monde ne vous
+appartient pas, il faut que le propriétaire du monde vous ait déclaré chargeur » ; « Si vous avez été déclaré
+chargeur de populations, vous pourrez charger des populations non converties » ; pour décharger des populations,
+« il faut soit être propriétaire du monde, soit avoir été déclaré déchargeur de populations par le propriétaire du
+monde, soit être en présence d’un monde n’ayant aucune population ». § VIII.1 p. 46 : « Les populations et robots
+déchargés par les flottes sont comptées comme des populations émigrées ».
+
+- Le droit se lit sur le propriétaire du monde au poids de l’ordre (5 ou 13) et le registre après le poids 1.
+  Sans droit : refus motivé `autorisation_chargement_populations_requise` ou
+  `autorisation_dechargement_populations_requise` ; jamais de levée. Monde neutre : aucun droit
+  (`possession_au_poids_13_requise`, `possession_au_poids_5_requise`) ; décharger sur un monde sans population
+  le prendrait : lot C4.
+- **Déchargement chez autrui = émigration de l’auteur vers ce monde** : les non-convertis rejoignent les arrivées
+  du poids 5, avec la limite de NBL-D110 (plafond + 10, toutes arrivées comprises) ; le monde garde son
+  propriétaire (seul un monde neutre change de mains par émigration) et sa population compte les arrivants. Ils
+  cessent d’être une cargaison et deviennent des habitants du monde d’autrui (D111 : ils ne comptaient pour
+  personne à bord).
+- Chargement chez autrui : mêmes règles que NBL-D109 (poids 13, après les MP, x plafond), et **le monde garde au
+  moins un habitant**, quel que soit le chargeur : un monde vidé par un chargeur deviendrait neutre (§ VII.4),
+  cas non attesté et qui ferait du droit de charger un droit de prendre le monde.
+- Mines et mondes robotisés : comme sur son propre monde (NBL-D113 : mine hors tranche ; pas de non-convertis sur
+  un monde robotisé ; y décharger des humains reste hors tranche, R8 et R9). Les MP ne suivent pas : le droit
+  « C : j » n’est pas dans la chaîne, charger des MP chez autrui reste un refus motivé (`possession_requise`).
+
+Exemple : E0 (E, 10 habitants, plafond 20). FJ (J, 4 VC) avec « CP : J » de E charge 4 au poids 13, E0 en garde 6.
+FJ porte 4 non-convertis avec « DP : J » : E0 passe à 14 au poids 5 et reste à E. E0 à 18 habitants : 12
+déchargés passent (30), 13 lèvent `surpopulation_a_l_arrivee`, refusé au dépôt de J.
+
+Lectures écartées : prise du monde par l’arrivant le plus nombreux (« Le déchargement ne peut donc pas servir
+d’arme pour envahir quelqu’un », § V.3 p. 24) ; chargement jusqu’au dernier habitant chez autrui ; déchargement
+hors limite d’arrivée (contraire à « comptées comme des populations émigrées »).
+
+## NBL-D122 — Chargements concurrents de populations : prorata, comme les MP (acceptée le 13 décembre 2026)
+
+§ VIII.1 p. 47 : poids 13, « Matières premières (MP) », « Populations (N, C, R) », puis « Résolution des conflits
+lors du chargement (ex : plusieurs joueurs veulent charger tous les MP d’un même monde) », sans mode de partage.
+NBL-D29 (MP) le fixe ; C3 l’applique aux non-convertis :
+
+- demande de chaque flotte autorisée = min(x, place restante après les MP) ; sans x, sa place ;
+- population chargeable du monde = population au poids 13 − 1 (NBL-D121) ;
+- si les demandes tiennent, chacune est servie ; sinon, partage au prorata des demandes, d’abord entre joueurs
+  (demandes agrégées), puis entre les flottes de chaque joueur, aux plus forts restes (NBL-D05) ; tirage seulement
+  pour un reste à égalité (clé `prorata-plus-forts-restes/1/chargements_populations_joueurs` ou
+  `…/chargements_populations_flottes/<joueur>`, poids 13, monde) ; ni priorité au propriétaire, ni ordre de dépôt ;
+- une demande refusée (sans droit, monde robotisé) ne réduit pas la part des autres ; une part nulle est le refus
+  motivé `aucune_population_chargeable`.
+
+Exemples : E0, 10 habitants (9 chargeables). FE (E, 3 VC + 2 VT, place 5) et FJ (J, 8 VC, place 8, chargeur
+déclaré) : demandes 13 ; 9 × 5/13 = 3,46 et 9 × 8/13 = 5,54 → 3 et 6, E0 garde 1, aucun tirage. Deux flottes de E
+(5 VC chacune) : 10 demandés, 9 chargeables → 4,5 et 4,5, un tirage donne 5 et 4. FE, FF (E, 5 + 5) et FJ (J, 8) :
+E 9 × 10/18 = 5, J 4, puis les 5 de E entre FE et FF. Avec un seul chargeur, le résultat est celui de C1
+(min(x, place, population − 1)).
+
+Lectures écartées : priorité au propriétaire (écartée pour les MP par NBL-D29) ; ordre de dépôt ou d’identifiant ;
+refus du tour (le joueur ne connaît ni les demandes d’autrui ni le registre).
+
+## NBL-D123 — Qui voit les déclarations de populations (acceptée le 13 décembre 2026)
+
+Comme les droits de MP (T12a) et de pillage (T08b) : les registres sont privés, dans l’instantané, le résultat, le
+point de reprise et le dossier de rejeu, jamais dans un rapport, la carte ou un dépôt public. Les changements de
+droit sont des traces internes du poids 1. Le déclarant reçoit le résultat de sa déclaration (appliquée ou non) ;
+le bénéficiaire ne l’apprend que par l’issue de ses propres ordres (le rapport ne publie que « appliqué ou non »,
+sans motif) et par sa cargaison (NBL-D112) ; le propriétaire du monde voit sa population changer. Au dépôt et dans
+le brouillon, un chargement ou un déchargement sur le monde d’autrui vu au tour est accepté avec la condition
+`autorisation_chargement_populations_a_verifier` ou `autorisation_dechargement_populations_a_verifier` ; les
+déclarations proposent comme destinataires les rencontres publiées.
+
+Cette absence de publication ne crée pas d’information cachée au sens de NBL-D70 : aucun droit, présent ou absent,
+ne fait lever un lot. Sans droit, l’ordre est un refus motivé ; avec droit, la garde a déjà jugé l’ordre au pire
+cas (le déchargement compté dans les arrivées).
+
+Lecture écartée : publier au bénéficiaire la liste de ceux qui l’ont déclaré (proposition web à reprendre avec la
+refonte de l’interface ; aucun rapport historique attesté ne la montre).
+
+## NBL-D124 — Hors tranche de C3 et garde du dépôt (acceptée le 13 décembre 2026)
+
+Au dépôt (`_population_cargo_diagnostics`, codes de la résolution) : un monde neutre
+(`cargaison_populations_monde_neutre_hors_tranche`, lot C4), une mine (`cargaison_populations_et_mine_hors_tranche`),
+un monde robotisé (`aucun_non_converti_sur_monde_robotise`, `dechargement_sur_monde_robotise_hors_tranche`), un
+monde non vu au tour (`cargaison_populations_monde_d_autrui_hors_tranche`). La garde de NBL-D70 compte le
+déchargement chez autrui dans les arrivées du monde (population publiée au plus haut, plafond sans agrandissement
+d’autrui) : `surpopulation_a_l_arrivee` au pire cas. Plus de refus `chargements_populations_concurrents_hors_tranche`
+dans ce profil.
+
+Restent des levées que seuls les ordres d’autres joueurs provoquent (information cachée) : leurs arrivées sur le
+même monde (émigrations, déchargements, `surpopulation_a_l_arrivee`), et celles de la base. Convertis (C5), robots
+(R8), monde sans population (C4), droit de MP « C : j » et pillage restent hors de la chaîne.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

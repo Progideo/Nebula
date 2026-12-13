@@ -39,6 +39,11 @@ _ACTIONS = {
     Action.PLUNDER_WORLD: "Piller le monde",
     Action.GRANT_LOAD_MP: "Autoriser le chargement de matières premières",
     Action.REVOKE_LOAD_MP: "Retirer l’autorisation de charger des matières premières",
+    # Lot C3 : R02 § VII.3.3 p. 42 (NBL-D120).
+    Action.GRANT_LOAD_POPULATION: "Autoriser le chargement de populations",
+    Action.REVOKE_LOAD_POPULATION: "Retirer l’autorisation de charger des populations",
+    Action.GRANT_UNLOAD_POPULATION: "Autoriser le déchargement de populations",
+    Action.REVOKE_UNLOAD_POPULATION: "Retirer l’autorisation de décharger des populations",
     Action.DECLARE_PLUNDERER: "Déclarer un pilleur",
     Action.REVOKE_PLUNDERER: "Retirer un pilleur",
     Action.GIFT_WORLD: "Offrir le monde",
@@ -660,12 +665,17 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             if choice.conditional_loading:
                 fields.append("<small>Phase 13 · Le chargement dépend de l’autorisation du propriétaire "
                               "du monde à cette phase.</small>")
-        if choice.action is Action.UNLOAD_POPULATION:
+        if choice.action in POPULATION_CARGO_ACTIONS and choice.conditional_loading:
+            # Lot C3 (NBL-D121 à NBL-D123) : le registre des droits n'est pas publié.
+            fields.append("<small>Monde d’un autre joueur · L’ordre dépend de sa déclaration (chargeur ou "
+                          "déchargeur de populations) en vigueur à cette phase. Les demandes de plusieurs flottes "
+                          "se partagent la population chargeable au prorata.</small>")
+        elif choice.action is Action.UNLOAD_POPULATION:
             # Lot C1 (NBL-D110) : R02 § V.3 p. 24, § IV.6 p. 21 et § VIII.1 p. 46.
             fields.append("<small>Phase 5 · Sur votre propre monde, avant tout déplacement. Les populations "
                           "déchargées comptent comme des émigrés : au plus 10 au-delà de la limite. Laissez vide "
                           "pour tout décharger.</small>")
-        if choice.action is Action.LOAD_POPULATION:
+        elif choice.action is Action.LOAD_POPULATION:
             # Lot C1 (NBL-D109) : R02 § V.3 pp. 23–24 et § VIII.1 p. 47.
             fields.append("<small>Phase 13 · Depuis votre propre monde, après les matières premières : chaque VC "
                           "porte 1, chaque VT autant que votre niveau CAR. Le monde garde au moins un habitant. "

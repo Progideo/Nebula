@@ -274,7 +274,7 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                                             deposit_href=deposit_href,
                                             deposit_action=deposit_route if open_turn else None,
                                             foreign_fleets=published.foreign_fleets if published is not None else (),
-                                            recipients=published_recipients(view, published.known_names)
+                                            recipients=published_recipients(view, published.known_names, active_profile)
                                             if published is not None else (),
                                             treasure_report=treasure_report, treasure_active=treasure_active,
                                             complete_view_token=(lambda draft: complete_view_token(

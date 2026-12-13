@@ -288,7 +288,7 @@ class ProfileTests(unittest.TestCase):
         for profile in profiles:
             # Le lot R7 (`robotron-bombe/1`) prolonge la chaîne et reprend ce prédicat, comme le lot C1 (`cargaison-populations/1`).
             if profile not in (PROFILE, engine.ROBOTRON_BOMB_PROFILE,
-                               engine.POPULATION_CARGO_PROFILE):
+                               engine.POPULATION_CARGO_PROFILE, engine.POPULATION_RIGHTS_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.robotron_emigration_supported(profile))
                     self.assertFalse(action_supported(profile, EMIGRATE))

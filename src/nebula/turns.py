@@ -15,6 +15,7 @@ from .coloniser import (
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
     explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_bomb_supported, robotron_combat_supported, robotron_construction_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants, population_cargo_supported,
+    POPULATION_DECLARATIONS, population_rights_supported, valid_population_grants,
 )
 from ._combat_guard import combat_guard
 from ._jihad_turn import declaration_refusal, jihad_fire_may_deplete, jihad_targets
@@ -242,6 +243,9 @@ def _close(
         initial_fields.pop("bombs")  # Lot R7 : empreinte historique des instantanés sans bombes.
     if initial.population_cargo is None:
         initial_fields.pop("population_cargo")  # Lot C1 : empreinte historique sans cargaison de populations.
+    for name in ("population_loading_grants", "population_unloading_grants"):
+        if getattr(initial, name) is None:
+            initial_fields.pop(name)  # Lot C3 : empreinte historique sans « CP : j » ni « DP : j ».
     identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
@@ -358,6 +362,15 @@ class GameTurns:
                 prior = self._publication._resolved.get(initial.turn - 1)
                 if prior is None or initial.mp_loading_grants != prior.result.mp_loading_grants:
                     raise TurnFlowError("declarations_chargeurs_mp_differentes_du_resultat")
+            if not all(valid_population_grants(initial.profile, self._players, grants)
+                       for grants in (initial.population_loading_grants, initial.population_unloading_grants)):
+                raise TurnFlowError("declarations_chargeurs_populations_invalides")
+            if previous is not None and population_rights_supported(initial.profile):
+                # Lot C3 (NBL-D120) : les droits « CP : j » et « DP : j » suivent exactement le résultat officiel.
+                prior = self._publication._resolved.get(initial.turn - 1)
+                if prior is None or (initial.population_loading_grants, initial.population_unloading_grants) != (
+                        prior.result.population_loading_grants, prior.result.population_unloading_grants):
+                    raise TurnFlowError("declarations_chargeurs_populations_differentes_du_resultat")
             if (initial.exploration is None) == explorer_discovery_supported(initial.profile):
                 raise TurnFlowError("registre_exploration_absent_ou_hors_tranche")
             if previous is not None and initial.exploration is not None:
@@ -494,6 +507,12 @@ class GameTurns:
                 undisclosed_targets = tuple(sorted(o.id for o in orders
                                                    if (o.action in (Action.GIFT_FLEET, Action.GIFT_WORLD)
                                                        or o.action in DIRECTIONAL_DECLARATIONS)
+                                                   and not (o.action in POPULATION_DECLARATIONS
+                                                            and population_rights_supported(turn.initial.profile)
+                                                            # Lot C3 (NBL-D120) : sans rubrique des noms, les
+                                                            # rencontres publiées, comme « J:j » (NBL-D62).
+                                                            and o.target != player
+                                                            and o.target in published.knowledge.encounters)
                                                    and (published.known_names is None or not
                                                         published.known_names.permits_reference(
                                                             o.target, game=turn.initial.game,
