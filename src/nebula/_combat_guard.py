@@ -8,10 +8,14 @@ suivants sans ordre : la garde refuse, pour chaque joueur, les ordres qui
 pourraient lever d'après ce que le joueur sait déjà (son rapport publié, sa
 propre fiche et ses propres ordres), au pire cas pour ce qu'il ignore (DEF et
 ATT des autres joueurs, attitude et composition des flottes étrangères,
-cargaison, tirage des pertes de surpopulation). Les refus que la base porte
+cargaison, tirage des pertes de surpopulation : un monde observé peut tomber à son
+plafond à l'ouverture et redevenir neutre s'il se vide). Le contrôle de capture est
+incrémental : sous une hypothèse où la base lève déjà sans le lot, le lot n'est pas
+refusé pour cette hypothèse. Les refus que la base porte
 déjà sous un code précis (recherche au-delà du plafond, DEP insuffisant, budget
 de production, quantités de MP, surpopulation à l'arrivée, protections d'un
-monde neutre) gardent ce code au dépôt.
+monde neutre, tir sur les protections d'un monde qui peut redevenir neutre) gardent ce
+code au dépôt.
 
 Ce que le joueur ne peut pas prévoir reste une limite de la base, mesurée par la
 recette : ordres des autres joueurs (tirs concentrés de plusieurs joueurs, fuite
@@ -66,6 +70,20 @@ DEP_SHORT = "dep_insuffisant"
 OVERCROWDED_BUDGET = "budget_de_production_insuffisant"
 EMPTIED_MOVE = "deplacement_flotte_videe_hors_tranche"
 NEUTRAL_PROTECTION = "protection_de_monde_neutre_hors_tranche"
+PROTECTION_FIRE = "tir_protections_ou_orbite_invalide"
+
+
+def _openings(details) -> list[tuple[int, object]]:
+    """Population et propriétaire d'un monde observé après l'ouverture : publiés, et au pire cas.
+
+    Les pertes de surpopulation sont tirées au sort : au pire, tout l'excédent meurt et la
+    population tombe au plafond ; un monde sans population redevient neutre (VII.4), même protégé.
+    """
+    cases = [(details.population, details.owner)]
+    low = min(details.population, details.cap)
+    if low < details.population:
+        cases.append((low, details.owner if low else None))
+    return cases
 
 
 def _attack_level(me, orders) -> int:
@@ -161,7 +179,9 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
 
     def fleets_at(ident, *, final):
         """Flottes propres sur l'orbite : au départ, ou à l'étape de capture (départs et arrivées)."""
-        here = [f for f in own.values() if f.world == ident and (not final or f.id not in destination)]
+        # Un trajet qui revient à son monde de départ (A→B→A) y laisse la flotte à la capture.
+        here = [f for f in own.values()
+                if f.world == ident and (not final or destination.get(f.id, ident) == ident)]
         if final:
             here += [own[k] for k, target in destination.items() if target == ident and own[k].world != ident]
         return here
@@ -188,6 +208,11 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
     # -- Tirs sur protections : répartition mixte non qualifiée (R-J04 hors de la base).
     for ident, group in protection_fire.items():
         details = fresh(ident)
+        if details is not None and any(owner is None for _, owner in _openings(details)):
+            # Monde d'autrui de plafond insuffisant : l'ouverture peut le vider et le rendre neutre ;
+            # la base refuse alors le tir sur ses protections (`tir_protections_ou_orbite_invalide`).
+            refused[PROTECTION_FIRE].update(o.id for o in group)
+            continue
         if details is None or not (details.vi and details.vp):
             continue
         total = details.vi + details.vp
@@ -210,8 +235,9 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         industries = details.industries + (built_industries[ident] if details.owner == player else 0)
         if not industries:
             return False
-        owners = {details.owner} if details.owner is not None else (
-            {player} if emigrants_to.get(ident) else set())
+        owners = set()
+        for _, start in _openings(details):
+            owners |= {start} if start is not None else ({player} if emigrants_to.get(ident) else set())
         for owner in owners:
             if any(o not in (None, owner) and vc for _, o, vc, _ in foreign.get(ident, ())):
                 return True
@@ -422,6 +448,15 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
                                            if o.action in INDUSTRY_ACTIONS and o.subject == ident)
     for o in emigrations:
         details = fresh(o.target)
+        if details is not None and details.owner is None and details.mining_capacity and details.industries:
+            # Mine neutre et industrielle prise par les émigrants du lot : au tour suivant sans ordre,
+            # la base lève (`industrie_et_main_d_oeuvre_miniere_hors_tranche`) si l'extraction peut prendre
+            # la main-d'œuvre des industries. Condition suffisante : la population au pire (plafond),
+            # arrivants compris, couvre industries et extraction maximale.
+            settlers = sum(e.amount or 0 for e in emigrations if e.target == o.target)
+            if min(details.population + settlers, details.cap) < details.industries + min(
+                    10, details.mining_capacity + 1):
+                refused[MINE_WORKFORCE].add(o.id)
         if (details is not None and details.owner not in (None, player) and details.mining_capacity
               and details.population < details.industries + min(10, details.mining_capacity + 1)):
             # Mine d'un autre joueur : les arrivants de l'auteur comptent comme migrants à la mise
@@ -442,37 +477,79 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         else:
             for ident in touches(o):
                 touched[ident].add(o.id)
+
+    def capture(site, fleets, owner, industrial, mine):
+        """(levée, issue, signalée) : la base lève à la capture ; issue (possession avant et après,
+        enveloppes) ; signalée : la possession d'un monde industriel ou minier, ou une enveloppe, change de camp."""
+        try:
+            decision = classify_ordinary_capture(site, tuple(sorted(fleets, key=lambda f: f.id)))
+        except CaptureOutsideSlice:
+            return True, None, True
+        owners = {f.id: f.owner for f in fleets}
+        flagged = (decision.world_owner != owner and (mine and decision.world_owner is None or industrial)
+                   or any(e.owner is not None and e.owner != owners[e.id] for e in decision.empty_fleets))
+        outcome = (owner, decision.world_owner, tuple((e.id, e.owner) for e in decision.empty_fleets))
+        return False, outcome, flagged
+
     for ident, ids in touched.items():
         details = fresh(ident)
         if details is None or ids <= set().union(set(), *refused.values()):
             continue
-        population = details.population + sum(o.amount or 0 for o in emigrations if o.target == ident and o.amount)
-        population -= sum(o.amount or 0 for o in emigrations if o.subject == ident and o.amount)
+        arriving = sum(o.amount or 0 for o in emigrations if o.target == ident and o.amount)
+        leaving = sum(o.amount or 0 for o in emigrations if o.subject == ident and o.amount)
         vi = max(0, details.vi + world_gain[ident]["vi"] - world_loss[ident]["vi"])
         vp = max(0, details.vp + world_gain[ident]["vp"] - world_loss[ident]["vp"])
         protections = [(vi, vp)] + ([(0, 0)] if protection_fire.get(ident) else [])
         mine = bool(details.mining_capacity)
-        # Poids 5 : des émigrants de l'auteur, seuls arrivants de son lot, prennent un monde neutre.
-        owner = details.owner
-        if owner is None and any(o.amount for o in emigrations if o.target == ident):
-            owner = player
+        # Industries : la prise d'un monde ordinaire neutre et industriel n'est un risque que si une
+        # flotte étrangère est publiée sur l'orbite (blocage au tour suivant) ; d'un monde possédé ou
+        # d'une mine (main-d'œuvre minière au tour suivant), toujours.
+        foreign_here = bool(foreign.get(ident))
+
+        def industrial(owner):
+            return bool(details.industries) and (owner is not None or foreign_here or mine)
+
         own_orbit = tuple(OrbitFleet(f.id, player, size(f, "vc"), size(f, "vt"), peaceful[f.id])
                           for f in fleets_at(ident, final=True))
+        # Même orbite sans le lot : flottes propres publiées, à leur place et dans leur attitude.
+        idle_orbit = tuple(OrbitFleet(f.id, player, f.vc, f.vt, bool(getattr(f, "peaceful", False)))
+                           for f in fleets_at(ident, final=False))
+        # Hypothèses (population et propriétaire à la capture, jumeau sans le lot) : ouverture publiée
+        # et au pire, puis émigrations du lot ; aux tours suivants sans ordre, l'excédent sur le
+        # plafond peut encore mourir. Ce dernier cas n'a de jumeau que si le lot ne change pas la population.
+        cases = []
+        for start_population, start_owner in _openings(details):
+            population = max(0, start_population + arriving - leaving)
+            # Poids 5 : des émigrants de l'auteur, seuls arrivants de son lot, prennent un monde neutre.
+            owner = player if start_owner is None and arriving else start_owner
+            # Un monde propre perdu à l'ouverture ne reçoit ni ne cède plus de protections : le lot
+            # n'y change rien (constructions et transferts du monde sans effet).
+            shields = protections + ([(details.vi, details.vp)] if start_owner != details.owner else [])
+            cases.append((population, owner, (start_population, start_owner), shields))
+            low = min(population, details.cap)
+            if low < population:
+                later = (low, owner if low else None)
+                cases.append((*later, None if arriving or leaving else later, shields))
+        # Attitude des flottes étrangères, inconnue : chaque partie des autres joueurs présents en guerre.
+        others = sorted({o for _, o, _, _ in foreign.get(ident, ()) if o is not None})
+        stances = [{p for i, p in enumerate(others) if mask >> i & 1} for mask in range(1 << len(others))]
         risky = False
-        for stance in (False, True):
-            alien = tuple(OrbitFleet(k, o, 0 if o is None else total, 0, False if o is None else stance)
+        for (population, owner, twin, shields), hostile in ((c, h) for c in cases for h in stances):
+            alien = tuple(OrbitFleet(k, o, 0 if o is None else total, 0, o is not None and o not in hostile)
                           for k, o, _, total in foreign.get(ident, ()))
-            for v_i, v_p in protections:
-                try:
-                    decision = classify_ordinary_capture(CaptureSite(owner, max(0, population), v_i, v_p),
-                                                         tuple(sorted(own_orbit + alien, key=lambda f: f.id)))
-                except CaptureOutsideSlice:
-                    risky = True
-                    break
-                owners = {f.id: f.owner for f in own_orbit + alien}
-                if (decision.world_owner != owner and (mine and decision.world_owner is None
-                                                        or details.industries)
-                        or any(e.owner is not None and e.owner != owners[e.id] for e in decision.empty_fleets)):
+            # Contrôle incrémental (NBL-D70) : sous la même hypothèse (même ouverture, mêmes attitudes
+            # étrangères), si la base lève déjà sans le lot, la levée relève de la base sans ordre ; sinon
+            # le lot n'est un risque que s'il lève ou change l'issue signalée.
+            idle = None
+            if twin is not None:
+                raised, idle, _ = capture(CaptureSite(twin[1], twin[0], details.vi, details.vp),
+                                          idle_orbit + alien, twin[1], industrial(twin[1]), mine)
+                if raised:
+                    continue
+            for v_i, v_p in shields:
+                raised, outcome, flagged = capture(CaptureSite(owner, population, v_i, v_p), own_orbit + alien,
+                                                   owner, industrial(owner), mine)
+                if raised or flagged and outcome != idle:
                     risky = True
                     break
             if risky:
@@ -488,7 +565,9 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             details = fresh(ident)
             if details is None:
                 continue  # Monde non observé ce tour : information cachée.
-            if (details.owner != player and (details.vi or details.vp)) or foreign.get(ident):
+            # Un monde propre protégé qui peut redevenir neutre à l'ouverture compte comme tiers.
+            if (any(owner != player for _, owner in _openings(details)) and (details.vi or details.vp)
+                    or foreign.get(ident)):
                 refused[TRANSIT].add(o.id)
                 break
 

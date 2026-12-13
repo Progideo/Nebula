@@ -1557,12 +1557,28 @@ pire cas pour ce qu’il ignore :
   la laisse sur son orbite comme enveloppe vide ; la garde la compte sur place ;
 - `capture_en_orbite_hors_tranche` : un ordre qui pourrait rendre l’étape de
   capture non qualifiée (enveloppe vide attribuée à un autre camp ou disputée,
-  mine neutralisée, monde industriel pris), flottes étrangères en guerre ou en
-  paix, l’auteur étant propriétaire d’un monde neutre où arrivent ses émigrants
-  (poids 5) ; une flotte étrangère compte tous ses vaisseaux comme des VC, même
-  si sa composition est publiée (`DetailedFleet` ne sert qu’au blocage) ;
+  mine neutralisée, monde industriel ou mine industrielle pris), l’auteur étant
+  propriétaire d’un monde neutre où arrivent ses émigrants (poids 5) ; une
+  flotte étrangère compte tous ses vaisseaux comme des VC, même si sa
+  composition est publiée (`DetailedFleet` ne sert qu’au blocage). Hypothèses
+  parcourues : attitude de chaque autre joueur présent (chaque partie d’entre
+  eux en guerre, les autres en paix) ; population publiée, ou ramenée au
+  plafond par les pertes d’ouverture (un monde vidé redevient neutre, et un
+  monde propre perdu ne reçoit ni ne cède plus de protections) ; aux tours
+  suivants sans ordre, population d’arrivée ramenée au plafond. Une flotte dont
+  le trajet revient à son monde de départ (A → B → A) y compte à la capture.
+  La prise d’un monde ordinaire neutre et industriel n’est refusée que si une
+  flotte étrangère est publiée sur l’orbite. Le contrôle est incrémental (troisième
+  revue) : sous une hypothèse où la même orbite sans le lot (flottes propres
+  publiées, même ouverture, mêmes attitudes) lève déjà, le lot n’est pas
+  refusé pour cette hypothèse ; ailleurs, il l’est s’il lève, ou si l’issue
+  signalée (possession avant et après, enveloppes) diffère de celle sans le
+  lot. Ce jumeau n’existe pas pour les tours suivants quand le lot change la
+  population du monde (tirages différents) ;
 - `interaction_en_trajet_hors_tranche` : un trajet par un monde observé ce tour
-  où se trouve une flotte d’un autre joueur ou des protections étrangères ;
+  où se trouve une flotte d’un autre joueur ou des protections étrangères, ou
+  des protections d’un monde propre que l’ouverture peut vider et rendre
+  neutre (plafond inférieur à la population, minimum nul) ;
 - `arrivee_en_guerre_monde_non_observe_hors_tranche` : l’arrivée d’une flotte
   en guerre non vide dans un monde que l’auteur n’observe pas ce tour (une flotte
   en paix peut explorer) ;
@@ -1573,7 +1589,11 @@ pire cas pour ce qu’il ignore :
   comprises), extraction maximale, ouvriers et migrants tiennent dans la
   population, sans la croissance ; et une émigration vers la mine observée d’un
   autre joueur dont la population publiée ne couvre pas industries et extraction
-  maximale (ses arrivants comptent comme migrants) ;
+  maximale (ses arrivants comptent comme migrants), ou vers une mine neutre et
+  industrielle observée que ses émigrants prendraient et dont la population au
+  pire (plafond), arrivants compris, ne couvre pas industries et extraction
+  maximale (le tour suivant sans ordre lèverait
+  `industrie_et_main_d_oeuvre_miniere_hors_tranche`) ;
 - sous les codes mêmes de la base, que le dépôt annonce ainsi :
   `up_au_dela_du_plafond` (recherche au-delà du plafond d’une technologie,
   calculée par `allocate_research` sur le niveau et le crédit de la fiche),
@@ -1596,7 +1616,9 @@ pire cas pour ce qu’il ignore :
   le niveau et le crédit de la fiche ; l’aperçu ne l’admet que sous condition),
   `protection_de_monde_neutre_hors_tranche` (VC versés aux VI ou VP d’un monde
   propre de plafond nul que l’ouverture peut vider et rendre neutre avant le
-  poids 11).
+  poids 11), `tir_protections_ou_orbite_invalide` (tir sur les protections d’un
+  monde d’autrui que l’ouverture peut vider et rendre neutre : l’aperçu, qui lit
+  le propriétaire publié, l’admet).
 
 Mesures sur les vrais rapports publiés, après la seconde revue (générateur
 `fuzz_state`/`fuzz_orders` de `tests/test_robotron_combat.py`, élargi : jusqu’à
@@ -1608,13 +1630,50 @@ suivis de deux tours sans ordre, 0 levée hors monde non observé ; graines 1 à
 trois tours sans ordre), 18 404 lots acceptés, 0 levée d’un lot seul hors monde
 non observé. Hors de ces tirages, rien n’est promis.
 
+Après la troisième revue (trajet aller-retour oublié à la capture, mondes de
+plafond insuffisant qui redeviennent neutres à l’ouverture, prise d’un monde
+neutre industriel refusée sans témoin, contrôle de capture non incrémental),
+trois générateurs, code final : générateur de mi-partie du réviseur
+(`tests/robotron_mi_partie.py`, repris de `gen3.py` : vraie galaxie, 5 à 10
+tours d’amorce scriptés, puis 5 tours d’ordres tirés du seul rapport publié),
+graines 11 à 40, 250 parties chacune : 146 520 lots acceptés, résolus seuls puis
+suivis de trois tours sans ordre, 0 levée d’un lot seul hors monde non observé
+(2 149 levées par un monde non observé ou un trou noir, dont une reconnue par le
+lot réduit) ; `fuzz2.py`, graines 1 à 10, 500 parties chacune : 18 975 lots
+acceptés, 0 levée d’un lot seul hors monde non observé, et ses 20 arrêts d’un
+tour sans ordre lèvent aussi dans la même partie, mêmes tirages, sans aucun lot ;
+recette (`run_fuzz`), graines 4 à 20, 200 parties chacune : 5 266 lots acceptés,
+0 levée d’un lot seul hors monde non observé, 4 119 tours sans ordre tous résolus.
+En cours de lot, le générateur de mi-partie a trouvé deux familles de plus,
+corrigées : émigrants qui prennent une mine neutre industrielle trop peu peuplée
+(`industrie_et_main_d_oeuvre_miniere_hors_tranche` au tour suivant) et
+protections d’un monde propre perdu à l’ouverture, que le lot ne peut plus
+retirer (`enveloppe_protection_neutre_hors_tranche`) ; une première version du
+contrôle incrémental, qui ne parcourait que deux attitudes communes à toutes les
+flottes étrangères, laissait passer une capture disputée par un seul autre
+joueur en guerre (`neutralisation_miniere_hors_tranche`) : chaque autre joueur
+a désormais son attitude. La suite n’en joue qu’un échantillon (graine 12,
+8 parties, `MidGameFuzzTests`), pour tenir le module sous 15 s.
+
 Coût pour le joueur sur ce générateur (graines 4 à 12, ordres soumis, refus de
 la garde au premier ou au second dépôt — la garde ne tourne que sur un lot que
 l’aperçu accepte) : tirs directs 49 %, conditionnels 48 %, déplacements 44 %,
 tirs sur protections 32 %, sondages 30 %, transferts de VC 28 %, trajets 8 %.
 Ces taux, plus forts que ceux du générateur précédent (une action par flotte :
 33, 32, 25, 16, 10 et 9 %), viennent surtout des lots plus chargés : un seul
-ordre qui touche un monde bloqué refuse tous ceux du lot qui le touchent. Un
+ordre qui touche un monde bloqué refuse tous ceux du lot qui le touchent.
+Taux de la recette, graines 4 à 20, après la troisième revue : tirs directs
+50 %, conditionnels 49 %, déplacements 44 %, tirs sur protections 31 %,
+sondages 30 %, transferts de VC 29 %, trajets 8 %. Deux sources de refus
+collatéral demeurent (M2 et M3 de la troisième revue) : sur un monde jugé à
+risque (blocage, capture), tous les ordres du lot qui touchent ce monde sont
+refusés, même ceux qui n’y changent rien ; un tir conditionnel est jugé comme
+un tir direct, alors qu’il ne part que si la cible tire, ce qui dépend des
+ordres d’autrui. Le contrôle incrémental ne soulage que la capture. Le
+générateur de mi-partie, où l’aperçu refuse d’abord la plupart des lots tirés,
+compte (tous dépôts, un ordre redéposé compté à chaque dépôt) 7 % de refus de la
+garde pour les tirs directs et conditionnels, 4 % pour les déplacements, 8 %
+pour les trajets et les émigrations, 17 % pour les chargements de MP. Un
 Robotron d’ATT 10 ne tire que sur une flotte plus de 2,4 fois plus grande que
 la sienne ; une flotte en guerre n’entre pas dans un monde voisin non observé
 (contournement : la mettre en paix et la déplacer dans le même lot). Ce coût
@@ -1627,7 +1686,8 @@ recette écarte les départs qui lèvent sans ordre, ne mesure un tour avec ordr
 que si la base le résout sans aucun lot, et n’admet une levée d’un tour sans
 ordre que si la même partie, sans aucun lot, lève aussi. Dans `fuzz2.py`, les
 13 arrêts d’un tour sans ordre (graines 1 à 10) sont tous de ce type : la même
-partie sans aucun lot lève aussi.
+partie sans aucun lot lève aussi ; après la troisième revue, 20 arrêts, tous de
+ce type, vérifiés avec les mêmes tirages.
 
 La garde ne lit dans l’instantané que la fiche de l’auteur (données propres) ;
 elle ne lit ni l’état des mondes et des flottes, ni les rapports des autres

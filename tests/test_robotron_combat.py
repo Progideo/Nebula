@@ -546,6 +546,80 @@ class GuardTests(unittest.TestCase):
                          {"industrie_et_main_d_oeuvre_miniere_hors_tranche"})
         self.assertEqual(deposit(state, "M", convert), {"main_d_oeuvre_miniere_hors_tranche"})
 
+    def test_round_trip_route_stays_on_its_orbit(self):
+        # B1 (3e revue) : un trajet M0 → N → M0 ramène FM sur M0 à l'étape de capture ; en guerre,
+        # elle y attribuerait l'enveloppe neutre FX.
+        state = setup(war("FM", "M", "M0", 4, peaceful=True), Fleet("FX", None, "M0", 0, 0, 0, False),
+                      war("FN", "M", "N", 1, peaceful=True))
+        trip = RouteOrder("r", "M", Action.ROUTE, "FM", None, None, ("N", "M0"))
+        to_war = Order("w", "M", Action.SET_WAR, "FM")
+        self.assertEqual(self.draws_raising(state), set())
+        self.assertEqual(self.draws_raising(state, to_war, trip), {"posture_enveloppe_capturee_hors_tranche"})
+        self.assertEqual(deposit(state, "M", to_war, trip), {"capture_en_orbite_hors_tranche"})
+        self.assertEqual(deposit(state, "M", trip), set())
+        self.assertEqual(self.draws_raising(state, trip), set())
+
+    def test_zero_ceiling_world_may_turn_neutral_at_opening(self):
+        # B2 (3e revue) : 1 habitant pour 0 place ; l'ouverture peut le tuer et rendre le monde neutre.
+        # a) Tir sur les protections de E0 : la base refuse le tir sur un monde neutre.
+        state = setup(war("FM", "M", "E0", 4, peaceful=True), E0={"population": 1, "cap": 0, "vi": 1})
+        fire = Order("f", "M", PFIRE, "FM")
+        self.assertEqual(self.draws_raising(state), set())
+        self.assertEqual(self.draws_raising(state, fire), {"tir_protections_ou_orbite_invalide"})
+        self.assertEqual(deposit(state, "M", fire), {"tir_protections_ou_orbite_invalide"})
+        self.assertEqual(deposit(setup(war("FM", "M", "E0", 4, peaceful=True),
+                                       E0={"population": 1, "cap": 1, "vi": 1}), "M", fire), set())
+        # b) FA vidée par le lot sur M0 (à M, plafond 0) à côté de FB en guerre.
+        state = setup(war("FA", "M", "M0", 2, peaceful=True), war("FB", "M", "M0", 3), M0={"population": 1, "cap": 0})
+        give = Order("t", "M", Action.TRANSFER_VC, "FA", "FB", 2)
+        self.assertEqual(self.draws_raising(state), set())
+        self.assertEqual(self.draws_raising(state, give), {"enveloppe_monde_sans_population_hors_tranche"})
+        self.assertEqual(deposit(state, "M", give), {"capture_en_orbite_hors_tranche"})
+        # ... même si un émigrant du lot garde M0 ce tour : l'excédent peut mourir au tour suivant.
+        state = setup(war("FA", "M", "N", 2, peaceful=True), war("FB", "M", "N", 3),
+                      N={"owner": "M", "population": 1, "cap": 0}, M0={"population": 20, "industries": 5, "mp": 20})
+        settle = Order("e", "M", Action.EMIGRATE, "M0", "N", 1)
+        self.assertEqual(self.draws_raising(state, give, settle, idle=3),
+                         {"enveloppe_monde_sans_population_hors_tranche"})
+        self.assertEqual(deposit(state, "M", give, settle), {"capture_en_orbite_hors_tranche"})
+        self.assertEqual(deposit(state, "M", settle), set())
+        # c) Trajet par N (à M, protégé, plafond 0) : N peut être neutre et protégé au poids 14.
+        state = setup(war("FM", "M", "M0", 4, peaceful=True), war("FQ", "M", "E0", 1, peaceful=True),
+                      N={"owner": "M", "population": 1, "cap": 0, "vi": 1})
+        route = RouteOrder("r", "M", Action.ROUTE, "FM", None, None, ("N", "E0"))
+        self.assertEqual(self.draws_raising(state), set())
+        self.assertEqual(self.draws_raising(state, route), {"interaction_en_trajet_hors_tranche"})
+        self.assertEqual(deposit(state, "M", route), {"interaction_en_trajet_hors_tranche"})
+        # d) Enveloppe laissée sur N protégé qui redevient neutre (`enveloppe_protection_neutre_hors_tranche`).
+        state = setup(war("FA", "M", "N", 2, peaceful=True), war("FB", "M", "N", 3, peaceful=True),
+                      N={"owner": "M", "population": 1, "cap": 0, "vi": 1})
+        self.assertEqual(self.draws_raising(state), set())
+        self.assertEqual(self.draws_raising(state, give), {"enveloppe_protection_neutre_hors_tranche"})
+        self.assertEqual(deposit(state, "M", give), {"capture_en_orbite_hors_tranche"})
+
+    def test_taking_a_neutral_industrial_world(self):
+        # I1 (3e revue) : FM prend N, neutre et industriel, sans flotte étrangère publiée : accepté,
+        # résolu, et les tours suivants sans ordre passent.
+        state = setup(war("FM", "M", "M0", 4), war("FN", "M", "N", 1, peaceful=True), N={"industries": 3})
+        move = Order("m", "M", Action.MOVE, "FM", "N")
+        self.assertEqual(deposit(state, "M", move), set())
+        self.assertEqual(self.draws_raising(state, move, idle=3), set())
+        # Avec une flotte d'E publiée sur N (attitude inconnue de M), la prise reste refusée (M2).
+        watched = setup(war("FM", "M", "M0", 4), war("FN", "M", "N", 1, peaceful=True),
+                        war("FE", "E", "N", 2, peaceful=True), N={"industries": 3})
+        self.assertEqual(deposit(watched, "M", move), {"capture_en_orbite_hors_tranche"})
+
+    def test_capture_risk_is_incremental(self):
+        # I2 (3e revue) : FE (E, attitude non publiée) et l'enveloppe neutre FX sur N vide. Si FE est en
+        # guerre, la base lève déjà sans aucun ordre : le départ en paix de FM n'y change rien.
+        state = setup(war("FM", "M", "N", 2, peaceful=True), war("FE", "E", "N", 3, peaceful=True),
+                      Fleet("FX", None, "N", 0, 0, 0, False), N={"population": 0})
+        move = Order("m", "M", Action.MOVE, "FM", "M0")
+        self.assertEqual(deposit(state, "M", move), set())
+        self.assertEqual(self.draws_raising(state, move, idle=3), set())
+        hostile = replace(state, fleets=tuple(replace(f, peaceful=False) if f.id == "FE" else f for f in state.fleets))
+        self.assertEqual(self.draws_raising(hostile), {"enveloppe_monde_sans_population_hors_tranche"})
+
     def test_other_profiles_are_unchanged_at_deposit(self):
         # La garde ne vaut que pour `robotron-combat/1` : la base accepte le même tir au dépôt.
         state = setup(war("FM", "M", "E0", 6), war("FE", "E", "E0", 3))
@@ -829,7 +903,8 @@ GUARD_CODES = frozenset((
     "quantite_chargement_mp_hors_tranche", "conflit_chargement_mp_hors_tranche",
     "quantite_dechargement_mp_hors_tranche", "surpopulation_et_mine_hors_tranche", "surpopulation_a_l_arrivee",
     "dep_insuffisant", "budget_de_production_insuffisant", "blocage_industriel_minier_hors_tranche",
-    "deplacement_flotte_videe_hors_tranche", "protection_de_monde_neutre_hors_tranche"))
+    "deplacement_flotte_videe_hors_tranche", "protection_de_monde_neutre_hors_tranche",
+    "tir_protections_ou_orbite_invalide"))
 
 
 def fuzz_game(rng, seed, with_orders, without, tally):
@@ -974,6 +1049,22 @@ class UnbiasedFuzzTests(unittest.TestCase):
                     "depot:surpopulation_a_l_arrivee", "depot:blocage_industriel_minier_hors_tranche",
                     "depot:deplacement_flotte_videe_hors_tranche"):
             self.assertGreater(totals[key], 0, (key, totals))
+
+
+
+class MidGameFuzzTests(unittest.TestCase):
+    """NBL-D70 en mi-partie (`tests/robotron_mi_partie.py`, troisième revue) : échantillon de la suite.
+
+    Graine 12, 8 parties sur une vraie galaxie (5 à 10 tours d'amorce par des joueurs scriptés, puis 5 tours
+    d'ordres tirés du seul rapport publié) ; les mesures de NBL-D70 jouent les graines 11 à 40, 250 parties.
+    """
+
+    def test_no_accepted_lot_raises_on_its_own(self):
+        from robotron_mi_partie import play
+        stats, alone, samples, _ = play(12, 8)
+        self.assertEqual({k: n for k, n in alone.items() if k[0] != "monde_non_observe"}, {}, samples[:1])
+        self.assertGreater(stats["lots_acceptes"], 100, stats)
+        self.assertGreater(stats["tours_resolus:fuzz"], 0, stats)
 
 
 if __name__ == "__main__":
