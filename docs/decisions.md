@@ -1762,6 +1762,175 @@ périmètre de R2. Lecture alternative écartée : chaîner R2 sur
 retenue selon la consigne du propriétaire du projet du 13 décembre 2026.
 Voir [le Robotron](robotron.md#r2--profil-robotron-combat1).
 
+## NBL-D72 — Les robots ne croissent pas (acceptée le 13 décembre 2026)
+
+Dans `robotron-robots/1`, la population d’un monde robotisé, entièrement faite
+de robots, ne croît pas à la mise au point. Des robots n’apparaissent que par
+construction (`M_m C x R`, lot R4), attaque (`F_f T x R`, lot R5) ou émigration
+(`M_m E x R M_n`, lot R6). Un monde robotisé sous son plafond n’a donc ni
+tirage de croissance ni événement `croissance`.
+
+M_15 `[P=25R(167)]` de Léo compte 25 robots au tour suivant. Avec la lecture
+alternative (10 % comme les humains, § III.1.5 p. 7), il en aurait 27, et 28
+avec une chance sur deux ; dans le profil, M0 garde 10 robots quand E0, 10
+humains, passe à 11.
+
+R02 § III.1.5 p. 7 décrit la croissance de « la population d’un monde » avec des
+exemples humains ; p. 8, la règle de croissance d’un monde mixte ou entièrement
+converti ne parle que des non-convertis et des convertis. Aucune croissance de
+robots n’est donnée, ni par l’exemple de compte rendu ni par la légende (p. 52,
+qui a `{-7R}` pour des robots morts, rien pour des robots nés). § VI.5.1 p. 32
+fait payer les robots (1 UP, ou 2 robots par VC) et propose l’attaque de robots
+« pour augmenter le nombre de robots qu’il possède sur un monde s’il estime que
+le nombre de robots est insuffisant », ce qui suppose que le nombre de robots ne
+s’accroît pas de lui-même. La lecture alternative reste plausible, puisque les
+robots sont l’un des trois types de population et que le texte ne les exclut
+pas expressément de la croissance. Lecture alternative écartée : croissance de 10 % comme une
+population humaine. Recommandation retenue selon la consigne du propriétaire du
+projet du 12 décembre 2026.
+Voir [le Robotron](robotron.md#r3--profil-robotron-robots1).
+
+## NBL-D73 — Les robots font fonctionner industries et mines (acceptée le 13 décembre 2026)
+
+Dans `robotron-robots/1`, les robots d’un monde sont sa main-d’œuvre : chaque
+robot occupe une industrie (budget de production `min(industries, robots, MP)`,
+industries actives) ou extrait une MP, exactement comme une population humaine,
+quel que soit le propriétaire du monde (NBL-D74). Le blocage IV.7 et la
+main-d’œuvre minière de la base comptent les robots de même.
+
+M0 de Léo (Robotron) : 10 robots, 5 industries, 20 MP. « M0 C 5 VC F_M » est
+accepté et produit 5 VC ; M0 garde 5 industries actives. En mine de capacité 2,
+M0 extrait 2 MP par tour. Lecture alternative : les robots ne travaillent pas ;
+M0 n’aurait aucun budget (« I=0/5 »), aucune extraction, et l’ordre serait
+refusé (`budget_connu_insuffisant`).
+
+R02 § III.1.5 p. 8 : la ligne de compte rendu d’un monde robotisé est
+`M_15 … [I=2]=3 [P=25R(167)]=1 MP=7(+1)` ; selon la légende (p. 52), `I=2`
+sans barre signifie que toutes les industries peuvent produire (`I=1/5` sinon).
+§ VI.5.1 p. 32 : « Un robotron peut également construire directement des robots
+à partir de ses industries » (`M_m C x R`) ; robots et humains ne coexistant pas
+(§ III.1.5 p. 8), un monde déjà robotisé ne pourrait jamais en construire si les
+robots ne faisaient pas produire ses industries. § III.1.5 p. 7 ne lie la
+production qu’au nombre de « populations ». Lecture alternative écartée : robots
+sans emploi. Recommandation retenue selon la consigne du propriétaire du projet
+du 12 décembre 2026.
+Voir [le Robotron](robotron.md#r3--profil-robotron-robots1).
+
+## NBL-D74 — Vingt points par monde robotisé du Robotron, et autres propriétaires (acceptée le 13 décembre 2026)
+
+Dans `robotron-robots/1`, le Robotron reçoit 20 points par monde robotisé qu’il
+possède dans l’état final du tour (après la capture et la mise au point), sous
+le motif `mondes_robotises` (« Mondes robotisés »), publié à chaque tour dans son
+seul rapport privé, même à zéro, comme les mondes possédés du Missionnaire
+(NBL-D45) et ses vaisseaux détruits (NBL-D67). Un monde robotisé peut appartenir
+à un autre joueur : il est admis, ses robots travaillent (NBL-D73), il ne
+rapporte rien à son propriétaire ni au Robotron qui l’aurait robotisé, et ses
+robots ne comptent pas dans les populations de l’Empereur.
+
+Léo (M, Robotron) possède M0 et J0 robotisés : +40 par tour. Maxtor (P,
+Empereur) possède P0, 10 robots : aucun motif de robots et `populations` à 0 au
+lieu de 1 (10 // 10). Lecture alternative : les 20 points au Robotron qui a
+« créé » les robots, quel que soit le propriétaire ; Léo, qui aurait robotisé P0,
+gagnerait 60 points.
+
+R02 § VI.5 p. 31 : « 20 points par tour par monde robotisé possédé ». § VIII.1
+p. 46 : « Les robots appartiennent au propriétaire du monde d’où il vient, pas
+forcément au robotron qui les a créés » ; un monde robotisé d’un autre
+propriétaire est donc prévu, et seuls les points de classe du Robotron citent ces
+mondes. § IV.4 p. 18 : le total des populations ne compte pas les robots. Le moteur
+ne garde aucun « créateur » de robots. Lectures alternatives écartées : points au
+créateur ; refus d’un propriétaire non Robotron dans l’instantané (exclut une
+situation que R02 prévoit) ; robots comptés dans les populations de l’Empereur
+(contraire à § IV.4). Recommandation retenue selon la consigne du propriétaire du
+projet du 12 décembre 2026.
+Voir [le Robotron](robotron.md#r3--profil-robotron-robots1).
+
+## NBL-D75 — Qui voit les robots d’un monde (acceptée le 13 décembre 2026)
+
+Dans `robotron-robots/1`, les robots suivent la règle de visibilité des
+populations : tout joueur dont le rapport publie la population d’un monde
+(propriétaire, flotte en orbite ou autre observation de la base) voit que cette
+population est faite de robots (`P=25R`), et personne d’autre. Les détails
+publiés portent `robots`, égal à la population (variantes `RobotWorldDetails`,
+`RobotMiningWorldDetails`, `RobotIndustryWorldDetails`, `RobotIndustryMineDetails`).
+Un monde seulement signalé ne montre ni population ni robots. La statistique
+« Robots » (§ IV.4) n’est publiée dans aucun profil : aucun rapport n’a de
+section de statistiques.
+
+Pierre (E) a une flotte en orbite de M0 (10 robots de Léo) : son rapport montre
+`P=10R`, comme celui de Léo ; Paul (J), qui n’a M0 que pour voisin, ne voit
+rien. Lecture alternative : robots visibles du seul propriétaire ; Pierre verrait
+une population de 10 sans savoir qu’il s’agit de robots, et son aperçu
+accepterait une émigration que la résolution refuse.
+
+R02 § III.1.5 p. 8 et légende p. 52 : les robots sont une notation de la
+population sur la ligne du monde (`[P=25R(167)]`, `P=50R(26)`), comme les
+convertis (`/12C:"Miria"`), publiés avec elle (NBL-D49 pour les convertis).
+Lecture alternative écartée : robots réservés au propriétaire. Recommandation
+retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+Voir [le Robotron](robotron.md#r3--profil-robotron-robots1).
+
+## NBL-D76 — Surpopulation, capture et émigration d’un monde robotisé, et garde du dépôt (acceptée le 13 décembre 2026)
+
+Dans `robotron-robots/1` :
+
+- **Surpopulation** : les robots peuvent dépasser le plafond sans limite (pas de
+  plafond plus 10) et n’en meurent jamais : ni tirage, ni perte d’ouverture. Les
+  humains restent soumis à § IV.6.
+- **Capture** : un monde robotisé n’est ni pris ni neutralisé par la capture
+  ordinaire, quelles que soient les flottes en guerre, comme un monde
+  entièrement converti (NBL-D48) ; ses enveloppes vides suivent D15. Un monde
+  robotisé neutre (lots R5 et R6) est refusé dans l’instantané
+  (`monde_robotise_neutre_hors_tranche`).
+- **Émigration** : « E x N » depuis un monde robotisé
+  (`emigration_de_robots_hors_tranche`) et toute émigration vers un monde
+  robotisé (`emigration_vers_monde_robotise_hors_tranche`) sont hors tranche :
+  refusées au dépôt d’après les robots observés (frais ou anciens : aucun ordre
+  du profil ne retire de robots) et levées à la résolution sinon. Aucun autre
+  ordre existant ne touche aux robots : constructions, recherche, plafond,
+  industries, transferts, tirs sur protections et MP restent admis.
+- **Mine industrielle robotisée** : les robots ne croissent pas (NBL-D72) quand
+  la capacité minière monte d’un par tour jusqu’à 10 (§ III.1.6 p. 8) ; faute de
+  D13 (main-d’œuvre des industries et de l’extraction), la base finirait par
+  lever un tour sans ordre (`industrie_et_main_d_oeuvre_miniere_hors_tranche`).
+  Une mine robotisée qui porte des industries garde donc au moins industries
+  plus 10 robots : invariant de l’instantané et du résultat
+  (`mine_robotisee_main_d_oeuvre_hors_tranche`), que la garde fait respecter aux
+  constructions d’industries (`main_d_oeuvre_miniere_hors_tranche`). Une mine
+  robotisée sans industrie n’a pas de minimum.
+- **Pillage** : aucun profil de la chaîne n’admet le pillage. Un lot qui l’y
+  chaînera épargnera les robots (§ VI.2.1 p. 27).
+- **Garde du dépôt** (NBL-D70 étendue) : l’ouverture ne fait rien perdre à un
+  monde robotisé (population publiée gardée, même au-delà du plafond) pour le
+  budget, le blocage, les protections et les trajets ; le contrôle incrémental de
+  capture y garde le propriétaire et applique D15 aux enveloppes, toute enveloppe
+  qui change de camp ou devient neutre étant signalée (un tel changement sous
+  blocage lève `blocage_industriel_variable_hors_tranche`).
+
+Pierre (E) a FE, 4 VC en guerre, en orbite de M0 sans protection : dans la
+base, M0 (10 humains) passe à Pierre ; ici M0 reste à Léo. M0 `P=30R(20)` garde
+30 robots, quand 30 humains pourraient en perdre jusqu’à 10. Sur M0 industriel
+protégé d’un VI, où Léo a une enveloppe vide, la mise en guerre de FE rendrait
+l’enveloppe neutre (deux camps) et ferait lever la résolution : le dépôt la
+refuse (`capture_en_orbite_hors_tranche`). Une mine robotisée de capacité 2 avec 8
+industries et 18 robots peut fonctionner ; « C x I » d’une industrie y est
+refusé au dépôt (il faudrait 19 robots), alors que 18 humains, qui croissent,
+l’admettent.
+
+R02 § III.1.5 p. 7 (« exception faite des robots ») et légende p. 52
+(`P=50R(26)`, « ce qui dépasse le seuil maximum, mais c’est possible pour des
+robots ») ; § VII.4 p. 45 : « Un monde robotisé ne peut être capturé sans
+détruire les robots qui le peuplent en tirant sur les populations ou bien en
+réussissant une attaque de robots » ; § VII.4 p. 44 : un monde sans population
+est neutre, « sans ajout de populations ou de robots » ; § IV.2 p. 14 et § VI.5.1 :
+robots et populations mis en présence s’entre-tuent (lots R5 et R6). Lectures
+alternatives écartées : robots soumis à la surpopulation ; capture ordinaire
+d’un monde robotisé par des flottes en guerre ; conflit humains contre robots
+résolu dès ce lot ; robots comptés seulement pour l’extraction courante (les
+mines robotisées industrielles finiraient par lever sans ordre). Recommandation retenue selon la consigne du propriétaire du
+projet du 12 décembre 2026.
+Voir [le Robotron](robotron.md#r3--profil-robotron-robots1).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

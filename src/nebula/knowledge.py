@@ -16,7 +16,7 @@ from .coloniser import (
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, Profile, Resolution, RouteOrder, UnsupportedScenario,
-    action_supported, ali_intelligence_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
+    action_supported, ali_intelligence_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, local_mining_workforce_supported, order_shape,
@@ -188,6 +188,68 @@ CONVERTED_DETAILS += (ConvertedActiveIndustryMineDetails,)
 _CONVERTED_VARIANTS[ActiveIndustryMineDetails] = ConvertedActiveIndustryMineDetails
 
 
+def _check_published_robots(details):
+    if type(details.robots) is not int or details.robots != details.population or not details.robots:
+        raise ValueError("robots_publies_invalides")
+
+
+@dataclass(frozen=True)
+class RobotWorldDetails(WorldDetails):
+    """Lot R3 : monde robotisé dont la population est publiée (R02 § III.1.5 p. 8, `[P=25R(167)]`).
+
+    Robots et humains ne coexistent pas : `robots` égale la population publiée.
+    Publié à tout joueur qui voit la population de ce monde, jamais au-delà (NBL-D75).
+    """
+
+    robots: int
+
+    def __post_init__(self):
+        _check_published_robots(self)
+
+
+@dataclass(frozen=True)
+class RobotMiningWorldDetails(MiningWorldDetails):
+    """Lot R3 : mine robotisée observée."""
+
+    robots: int
+
+    def __post_init__(self):
+        _check_published_robots(self)
+
+
+@dataclass(frozen=True)
+class RobotIndustryWorldDetails(IndustryWorldDetails):
+    """Lot R3 : monde robotisé du joueur, avec sa classe."""
+
+    robots: int
+
+    def __post_init__(self):
+        _check_published_robots(self)
+
+
+@dataclass(frozen=True)
+class RobotIndustryMineDetails(IndustryMineDetails):
+    """Lot R3 : mine robotisée du joueur, avec sa classe."""
+
+    robots: int
+
+    def __post_init__(self):
+        _check_published_robots(self)
+
+
+# Détails qui publient des robots, et variante robotisée de chaque détail de `robotron-robots/1`.
+ROBOT_DETAILS = (RobotWorldDetails, RobotMiningWorldDetails, RobotIndustryWorldDetails, RobotIndustryMineDetails)
+_ROBOT_VARIANTS = {
+    WorldDetails: RobotWorldDetails, MiningWorldDetails: RobotMiningWorldDetails,
+    IndustryWorldDetails: RobotIndustryWorldDetails, IndustryMineDetails: RobotIndustryMineDetails,
+}
+
+
+def robotized(details) -> bool:
+    """Lot R3 : les détails publiés montrent un monde robotisé (`P=25R`)."""
+    return isinstance(details, ROBOT_DETAILS)
+
+
 @dataclass(frozen=True)
 class WorldIntel:
     id: str
@@ -198,6 +260,7 @@ class WorldIntel:
         WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails, ActiveIndustryMineDetails,
         MevaWorldDetails, ActiveMevaMineDetails, ConvertedWorldDetails, ConvertedMiningWorldDetails,
         ConvertedIndustryWorldDetails, ConvertedIndustryMineDetails, ConvertedActiveIndustryMineDetails,
+        RobotWorldDetails, RobotMiningWorldDetails, RobotIndustryWorldDetails, RobotIndustryMineDetails,
     ]] = None
 
 
@@ -697,6 +760,16 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "source_ou_liaison_non_autorisee", (o.id,)))
             else:
                 expenses[o.subject].append(o)
+                if robotron_robots_supported(profile):
+                    # NBL-D76 : ni « E x N » depuis un monde robotisé (« E x R » attend le lot R6), ni
+                    # humains vers un monde robotisé (conflit des lots R5 et R6). Aucun ordre du profil ne
+                    # retire de robots : des robots observés, même lors d'un tour précédent, y sont encore.
+                    if robotized(owned_details(w)):
+                        diagnostics.append(Diagnostic("erreur", "emigration_de_robots_hors_tranche", (o.id,)))
+                    target = worlds.get(o.target)
+                    if target is not None and robotized(target.details):
+                        diagnostics.append(Diagnostic("erreur", "emigration_vers_monde_robotise_hors_tranche",
+                                                      (o.id,)))
                 if pop_extension:
                     arrivals[o.target].append(o)
                     planned_departures[o.subject] += o.amount
@@ -918,7 +991,8 @@ def validate(
             diagnostics.append(Diagnostic("erreur", "budget_connu_insuffisant", ids))
         elif local_mining_workforce_supported(profile) and w.mining_capacity and not known_active:
             diagnostics.append(Diagnostic("condition", "activite_miniere_non_publiee", ids))
-        elif pop_extension and w.population > w.cap:
+        elif pop_extension and w.population > w.cap and not robotized(w):
+            # Lot R3 : un monde robotisé au-delà de son plafond ne perd rien à l'ouverture (NBL-D76).
             guaranteed = min(w.industries, w.cap, w.mp)
             if guaranteed < available and allocated + high > guaranteed:
                 diagnostics.append(Diagnostic("condition", "budget_apres_surpopulation_a_verifier", ids))
@@ -1305,6 +1379,8 @@ def project_report(result: Resolution, prior: Knowledge, *,
     # Lot M2 : les convertis suivent la population publiée, monde par monde.
     converts = ({entry.world: entry for entry in result.converts}
                 if missionary_converts_supported(result.profile) else None)
+    # Lot R3 (NBL-D75) : les robots suivent aussi la population publiée.
+    robots = frozenset(result.robots) if robotron_robots_supported(result.profile) else frozenset()
     intel = {w.id: w for w in prior.worlds}  # souvenirs datés précédemment publiés
     for w in result.final.worlds:
         if w.id not in mentions.described and w.id not in mentions.identified_holes:
@@ -1348,6 +1424,12 @@ def project_report(result: Resolution, prior: Knowledge, *,
                 raise ValueError("convertis_publies_hors_tranche")
             observed = variant(**{f.name: getattr(observed, f.name) for f in dataclass_fields(observed)},
                                converts=converts[w.id].count, faith=converts[w.id].faith)
+        if w.id in robots:
+            variant = _ROBOT_VARIANTS.get(type(observed))
+            if variant is None:
+                raise ValueError("robots_publies_hors_tranche")
+            observed = variant(**{f.name: getattr(observed, f.name) for f in dataclass_fields(observed)},
+                               robots=w.population)
         common = w.id, result.turn, tuple(sorted(w.links)), coordinates, observed
         if isinstance(w, PlunderedWorld):
             record = dict(plunder_count=w.plunder_count, plunder_countdown=w.plunder_countdown)
@@ -1429,6 +1511,16 @@ def project_report(result: Resolution, prior: Knowledge, *,
         own_treasures, museum_worlds = inventory
         return PlayerTreasureReport(*fields, own_treasures=own_treasures, museum_worlds=museum_worlds)
     return PlayerReport(*fields, jihad=_jihad_intel(result, player, visible))
+
+
+def robots_report_matches(view, robots) -> bool:
+    """Lot R3 : les détails frais d'un rapport publient exactement les mondes robotisés de l'instantané.
+
+    Garantit la parité entre l'aperçu, la garde du dépôt (NBL-D76) et la résolution.
+    """
+    expected = frozenset(robots or ())
+    return all(robotized(w.details) == (w.id in expected) for w in view.worlds
+               if w.seen_turn == view.turn and w.details is not None)
 
 
 def converts_report_matches(view, converts) -> bool:
