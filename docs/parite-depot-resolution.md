@@ -525,7 +525,7 @@ est seulement devenue prudente.
   aussi (activité 0, 5 MP).
 - **Activité sans effet sur le budget, sans D13 propre (P4).** Dans les
   profils du blocage sans D13 propre, l’activité D13 de la mise au point
-  compte dans le score et le rapport du tour, mais ne limite pas le budget du
+  compte dans le motif de score `industries_actives` du tour, mais ne limite pas le budget du
   tour suivant, que le rapport ne permet pas de prévoir : une mine dont tous
   les habitants ont extrait garde `min(industries, population, MP)` UP. Dans
   les profils dotés de D13, l’activité publiée limite ce budget. Rendre le

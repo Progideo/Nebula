@@ -23,7 +23,8 @@ import unittest
 
 from nebula.coloniser import (
     Action, AMBUSH_SUPPRESSION_PROFILE, BLOCKADE_PROFILE, CAPTURE_PROFILE, ROBOTRON_ATTACK_PROFILE,
-    ROBOTRON_COMBAT_PROFILE, ROUTE_PROFILE, local_mining_workforce_supported, mine_workforce_settlement_supported, EXTENDED_PILOT_PROFILE, MINING_CONVENTIONS_PROFILE, MINING_WORKFORCE_PROFILE,
+    ROBOTRON_COMBAT_PROFILE, ROUTE_PROFILE, local_mining_workforce_supported, mine_workforce_settlement_supported,
+    EXTENDED_PILOT_PROFILE, MINING_CONVENTIONS_PROFILE, MINING_WORKFORCE_PROFILE,
     MISSIONARY_CONVERSION_PROFILE, MP_LOAD_REPORT_PROFILE, PIRACY_PROFILE, PROBE_CAPTURE_PILOT_PROFILE,
     TREASURE_FAMILIES_PROFILE, Event, Fleet, InvalidTurn,
     MiningWorld, Order, Snapshot, UnsupportedScenario, World, blockade_retake_supported, blockade_supported,

@@ -2484,7 +2484,14 @@ ne publient pas ; (b) de nouvelles versions `…/2` avec le présent calcul :
 elles laisseraient les parties en cours sur ces refus sans rien protéger.
 Limite retenue : dans ces profils, une mine dont tous les habitants ont extrait
 garde au tour suivant `min(industries, population, MP)` UP, alors qu’un profil
-doté de D13 la limite à l’activité publiée.
+doté de D13 la limite à l’activité publiée. Cet écart à R02 (§ VIII.1 p. 47 : « on
+détermine le nombre d’industries actives le tour suivant ») est retenu, selon la consigne
+du propriétaire du projet du 12 décembre 2026 : sans lui, ces tours restaient refusés et
+la partie bloquée ; le corriger exige un nouveau format publié, donc de nouvelles versions
+de profil. Dans les profils Robotron, les arrivants humains travaillent dès le tour (D13)
+et les robots construits non (NBL-D79) ; les deux ne coexistent jamais sur un monde
+(NBL-D77). Dans ces profils, une partie des anciens refus devient
+`mine_robotisee_main_d_oeuvre_hors_tranche` (réserve de NBL-D76), qui reste un refus.
 
 R02 § III.1.6, p. 8 (les habitants occupés ne travaillent pas à la mine),
 § VIII.1, pp. 46–47 (émigration avant la mise au point ; croissance, extraction

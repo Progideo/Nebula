@@ -517,8 +517,9 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         if details is not None and details.owner is None and details.mining_capacity and details.industries:
             # Mine neutre et industrielle prise par les émigrants du lot : au tour suivant sans ordre,
             # la base levait avant NBL-D89 (`industrie_et_main_d_oeuvre_miniere_hors_tranche`) si
-            # l'extraction pouvait prendre la main-d'œuvre des industries ; garde désormais prudente. Condition suffisante : la population au pire (plafond),
-            # arrivants compris, couvre industries et extraction maximale.
+            # l'extraction pouvait prendre la main-d'œuvre des industries ; garde désormais prudente.
+            # Condition suffisante : la population au pire (plafond), arrivants compris, couvre
+            # industries et extraction maximale.
             settlers = sum(e.amount or 0 for e in emigrations if e.target == o.target)
             if min(details.population + settlers, details.cap) < details.industries + min(
                     10, details.mining_capacity + 1):

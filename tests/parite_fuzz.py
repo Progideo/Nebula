@@ -333,7 +333,10 @@ def run_profile(profile, seeds, **kwargs):
 
 
 def before_p4(profile):
-    """Rétablit le comportement antérieur au lot P4 (NBL-D89), P1 compris, le temps d'une mesure.
+    """Rétablit le comportement de résolution antérieur au lot P4 (NBL-D89), P1 compris, le temps d'une mesure.
+
+    Le contrôle d'instantané de `main` (`settled_activity`) n'est pas rétabli : l'activité n'est lue
+    en résolution que dans les profils dotés de D13, ce qui est sans effet sur les traces.
 
     Avant P4, seuls les profils dotés de D13 comptaient la main-d'œuvre de la mine
     à la mise au point ; les autres profils du blocage refusaient le tour où elle
