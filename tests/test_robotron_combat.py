@@ -393,11 +393,15 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(deposit(state, "M", Order("m", "M", Action.MOVE, "FP", "K0")), set())
 
     def test_own_mine_workforce(self):
-        # Mine M0 de M (capacité 2, 5 industries, 10 habitants) : la base ne sépare pas
-        # la main-d'œuvre de la mine de celle des industries (D13 absent de la base).
+        # Mine M0 de M (capacité 2, 8 industries, 10 habitants). Depuis NBL-D89 (lot P4), la base
+        # compte la main-d'œuvre de la mine selon D13 : le tour se résout (7 industries actives) et
+        # les tours suivants sans ordre aussi ; la garde, prudente, refuse encore (à relâcher dans
+        # un lot de parité).
         state = as_mine(setup(M0={"industries": 8, "mp": 20}), "M0")
         build = Order("m", "M", Action.BUILD_VI, "M0", amount=2)
-        self.assertEqual(refusal(state, build), "industrie_et_main_d_oeuvre_miniere_hors_tranche")
+        self.assertIsNone(refusal(state, build))
+        self.assertEqual(next(w for w in finish(build, state=state).final.worlds if w.id == "M0").active, 7)
+        self.assertIsNone(chain(state, (build,), 0, 2))
         self.assertEqual(deposit(state, "M", build), {"main_d_oeuvre_miniere_hors_tranche"})
         roomy = as_mine(setup(M0={"industries": 3, "mp": 20, "population": 20}), "M0")
         self.assertEqual(deposit(roomy, "M", build), set())
@@ -542,12 +546,14 @@ class GuardTests(unittest.TestCase):
         self.assertIsNone(refusal(state, leave))
 
     def test_emigration_to_a_foreign_mine_short_of_workers(self):
-        # E0, mine d'E (capacité 2) d'un seul habitant : 2 arrivants de M comptent comme migrants
-        # à la mise au point et changent l'extraction (`emigration_et_mine_hors_tranche`).
+        # E0, mine d'E (capacité 2) d'un seul habitant : avant NBL-D89, 2 arrivants de M comptaient
+        # comme migrants à la mise au point et changeaient l'extraction (`emigration_et_mine_hors_tranche`).
+        # Depuis NBL-D89 (lot P4), ils y travaillent dès ce tour (D13) : la base résout ; la garde,
+        # prudente, refuse encore.
         state = as_mine(setup(war("FM", "M", "E0", 3, peaceful=True), E0={"population": 1, "cap": 20},
                               M0={"industries": 6, "population": 20}), "E0")
         emigrate = Order("e", "M", Action.EMIGRATE, "M0", "E0", 2)
-        self.assertEqual(self.draws_raising(state, emigrate, idle=2), {"emigration_et_mine_hors_tranche"})
+        self.assertEqual(self.draws_raising(state, emigrate, idle=2), set())
         self.assertEqual(deposit(state, "M", emigrate), {"main_d_oeuvre_miniere_hors_tranche"})
 
     def test_protection_on_a_world_that_may_turn_neutral(self):
@@ -561,13 +567,14 @@ class GuardTests(unittest.TestCase):
 
     def test_industry_on_an_own_mine_counts_for_the_next_turn(self):
         # M0, mine de M (capacité 5, palier au tour suivant), 6 industries, 12 habitants au plafond :
-        # une industrie de plus ne lève pas ce tour, mais le tour suivant sans ordre.
+        # avant NBL-D89, une industrie de plus ne levait pas ce tour, mais le tour suivant sans ordre
+        # (`industrie_et_main_d_oeuvre_miniere_hors_tranche`). Depuis NBL-D89 (lot P4), D13 limite
+        # les industries actives et les deux tours se résolvent ; la garde, prudente, refuse encore.
         state = as_mine(setup(M0={"industries": 6, "population": 12, "cap": 12, "vi": 12, "mp": 45}),
                         "M0", capacity=5, turns=5)
         self.assertEqual(self.draws_raising(state, idle=2), set())
         convert = Order("c", "M", Action.CONVERT_VI_TO_INDUSTRY, "M0", amount=1)
-        self.assertEqual(self.draws_raising(state, convert, idle=2),
-                         {"industrie_et_main_d_oeuvre_miniere_hors_tranche"})
+        self.assertEqual(self.draws_raising(state, convert, idle=2), set())
         self.assertEqual(deposit(state, "M", convert), {"main_d_oeuvre_miniere_hors_tranche"})
 
     def test_round_trip_route_stays_on_its_orbit(self):

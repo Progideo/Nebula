@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from nebula.arbitration_replay import capture_replay, replay
-from nebula.coloniser import Action, BLOCKADE_PROFILE, MINING_CONVENTIONS_PROFILE, Fleet, MiningWorld, Order, UnsupportedScenario
+from nebula.coloniser import Action, BLOCKADE_PROFILE, CAPTURE_PROFILE, MINING_CONVENTIONS_PROFILE, Fleet, MiningWorld, Order, UnsupportedScenario
 from nebula.durable import DurableGame
 from nebula.knowledge import MiningWorldDetails, preview, project_report
 from nebula.local_pilot import open_next
@@ -61,9 +61,10 @@ class MiningConventionsTurnTests(unittest.TestCase):
                          (("croissance", "A0", 10), ("croissance", "N", 10)))
         self.assertEqual(project_report(with_birth, B_REPORT), project_report(no_birth, B_REPORT))
         self.assertEqual(with_birth, run(state=state, draw=lambda key, bound: 6))
-        older = replace(state, profile=BLOCKADE_PROFILE)
-        with self.assertRaisesRegex(UnsupportedScenario, "croissance_et_main_d_oeuvre_miniere_hors_tranche"):
-            run(state=older, draw=lambda key, bound: 6)
+        # `blocage-industriel/1`, sans D08, refusait ce tour (`croissance_et_main_d_oeuvre_miniere_hors_tranche`) ;
+        # depuis NBL-D89 (lot P4), D13 y compte aussi la naissance pour l'extraction.
+        older = record(run(state=replace(state, profile=BLOCKADE_PROFILE), draw=lambda key, bound: 6).final.worlds, "A0")
+        self.assertEqual((older.population, older.mp, older.possession_turns), (8, 13, 5))
 
     def test_d09_neutral_mine_is_captured_at_weight_five_without_growth_or_extraction(self):
         result = run(MIGRATE)
@@ -137,8 +138,11 @@ class MiningConventionsTurnTests(unittest.TestCase):
 
     def test_migration_labour_and_mine_neutralisation_remain_guarded(self):
         source = mine_at(STATE, "A0", possession=4, population=6, cap=6, industries=1, mp=5, mining_capacity=5)
-        with self.assertRaisesRegex(UnsupportedScenario, "emigration_et_mine_hors_tranche"):
-            run(MIGRATE, state=source, draw=lambda key, bound: 9)
+        # Avant NBL-D89, l'émigrant changeait l'extraction de la base (`emigration_et_mine_hors_tranche`).
+        # Depuis le lot P4, D13 compte la population nette : 5 habitants, 1 au travail, 4 MP extraites,
+        # aucune main-d'œuvre restante pour l'industrie.
+        drained = record(run(MIGRATE, state=source, draw=lambda key, bound: 9).final.worlds, "A0")
+        self.assertEqual((drained.population, drained.mp, drained.active), (5, 9, 0))
         assured = change(source, "A0", mining_capacity=3)
         result = run(MIGRATE, state=assured, draw=lambda key, bound: 9)
         self.assertEqual(record(result.final.worlds, "N").possession_turns, 1)
@@ -151,9 +155,12 @@ class MiningConventionsTurnTests(unittest.TestCase):
             run(MOVE, WAR, state=factions)
 
     def test_sqlite_failure_after_tentative_mine_capture_remains_atomic(self):
-        source = mine_at(STATE, "A0", possession=4, population=6, cap=6, industries=1, mp=5, mining_capacity=5)
+        # Depuis NBL-D89, `mines-conventions/1` résout l'émigration de la mine A0 (D13) : le refus
+        # après la prise provisoire de N vient de `capture-ordinaire/1`, sans D09 (lot P5).
+        source = replace(mine_at(STATE, "A0", possession=4, population=6, cap=6, industries=1, mp=5,
+                                 mining_capacity=5), profile=CAPTURE_PROFILE)
         prior = prior_view(A_REPORT, source, "empereur")
-        self.assertTrue(preview(prior, MINING_CONVENTIONS_PROFILE, (MIGRATE,)).review.accepted)
+        self.assertTrue(preview(prior, CAPTURE_PROFILE, (MIGRATE,)).review.accepted)
         now = H - TICK
         clock = lambda: now
         reports = (PublishedReport(prior), PublishedReport(B_REPORT))
@@ -165,7 +172,7 @@ class MiningConventionsTurnTests(unittest.TestCase):
                 now = H
                 frozen = db.close(4)
                 db.prepare_draws(4, {(STATE.game, 4, "mise_au_point", "croissance", "A0", 0): (10, 9)})
-                with self.assertRaisesRegex(UnsupportedScenario, "emigration_et_mine_hors_tranche"):
+                with self.assertRaisesRegex(UnsupportedScenario, "compteur_capture_miniere_hors_tranche"):
                     db.resolve(4)
             with DurableGame.reopen(path, clock=clock) as db:
                 self.assertEqual(db.close(4), frozen)

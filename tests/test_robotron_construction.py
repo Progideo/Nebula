@@ -305,8 +305,12 @@ class RulesTests(unittest.TestCase):
         self.assertEqual((world(result, "M0").population, world(result, "M0").industries), (19, 9))
         self.assertIsNone(r2.chain(r2.following(mine, result, "v5"), (), 7, 3))
         # Les robots construits ne travaillent pas ce tour : une dépense de plus prive la mine de main-d'œuvre.
+        # Depuis NBL-D89 (lot P4), la base compte cette main-d'œuvre selon D13, robot construit exclu :
+        # 8 industries actives au lieu de 9 et le tour se résout ; la garde, prudente, refuse encore.
         heavy = (build, m("r", C, 1), m("v", Action.BUILD_VI, 2))
-        self.assertEqual(refusal(mine, *heavy), "industrie_et_main_d_oeuvre_miniere_hors_tranche")
+        self.assertIsNone(refusal(mine, *heavy))
+        self.assertEqual(world(finish(*heavy, state=mine), "M0").active, 8)
+        self.assertEqual(world(result, "M0").active, 9)
         self.assertIn("main_d_oeuvre_miniere_hors_tranche", deposit(mine, "M", *heavy))
         # Transformer des robots d'une mine industrielle sous sa réserve : refusé au dépôt et à la résolution.
         self.assertEqual(refusal(mine, m("t", VI, 2)), "mine_robotisee_main_d_oeuvre_hors_tranche")

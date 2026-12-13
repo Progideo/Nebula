@@ -765,12 +765,12 @@ class MiningWorkforceTests(unittest.TestCase):
         # Tour 5 : 11 habitants, 2 MP extraits, 11 − 2 = 9 industries actives (D13).
         e0 = final(nxt, "E0")
         self.assertEqual((e0.population, e0.mp, e0.active), (11, 22, 9))
-        # La base refuse ce décompte (main-d'œuvre minière hors tranche).
+        # La base refusait ce décompte (main-d'œuvre minière hors tranche) ; depuis NBL-D89 (lot P4),
+        # elle applique D13 à la mise au point et trouve la même activité.
         base = replace(players_as_empire(nxt_state), converts=None, profile=MINING_CONVENTIONS_PROFILE,
                        worlds=tuple(replace(w, active=None) if isinstance(w, MiningWorld) else w
                                     for w in nxt_state.worlds))
-        with self.assertRaisesRegex(UnsupportedScenario, "industrie_et_main_d_oeuvre_miniere_hors_tranche"):
-            finish(state=base)
+        self.assertEqual(final(finish(state=base), "E0").active, 9)
         # Le propriétaire connaît l'activité retenue, qui limite son budget suivant.
         details = report_worlds(nxt, "M", nxt_state)["E0"].details
         self.assertEqual((type(details), details.active, details.converts), (ConvertedActiveIndustryMineDetails, 9, 11))

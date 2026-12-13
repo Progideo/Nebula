@@ -477,12 +477,13 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         elif total > cap + MAX_ARRIVAL_EXCESS:
             refused[CROWDING].update(o.id for o in group)
 
-    # -- Mine propre (mise au point) : la base ne sépare pas la main-d'œuvre de la mine de celle
-    #    des industries (D13 hors de la base) ; elle refuse un tour où l'emploi du poids 3 à 6 ou
-    #    l'émigration changerait l'une ou l'autre. Condition suffisante : industries, extraction
-    #    maximale, ouvriers et migrants tiennent dans la population, sans compter la croissance.
-    #    Les industries construites ou transformées par le lot comptent dès ce tour : sans elles, le
-    #    tour suivant sans ordre lèverait (`industrie_et_main_d_oeuvre_miniere_hors_tranche`).
+    # -- Mine propre (mise au point) : avant NBL-D89, la base ne séparait pas la main-d'œuvre de la
+    #    mine de celle des industries et refusait un tour où l'emploi du poids 3 à 6 ou l'émigration
+    #    changerait l'une ou l'autre. Depuis, elle applique D13 ; cette garde reste, par prudence.
+    #    Condition suffisante : industries, extraction maximale, ouvriers et migrants tiennent dans
+    #    la population, sans compter la croissance. Les industries construites ou transformées par
+    #    le lot comptent dès ce tour : sans elles, avant NBL-D89, le tour suivant sans ordre levait
+    #    (`industrie_et_main_d_oeuvre_miniere_hors_tranche`).
     mines = {o.subject for o in orders if o.action in INDUSTRY_ACTIONS or o.action in ROBOT_ACTIONS} | set(
         expenses) | {o.target for o in emigrations}
     for ident in sorted(mines):
@@ -515,18 +516,20 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         details = fresh(o.target)
         if details is not None and details.owner is None and details.mining_capacity and details.industries:
             # Mine neutre et industrielle prise par les émigrants du lot : au tour suivant sans ordre,
-            # la base lève (`industrie_et_main_d_oeuvre_miniere_hors_tranche`) si l'extraction peut prendre
-            # la main-d'œuvre des industries. Condition suffisante : la population au pire (plafond),
-            # arrivants compris, couvre industries et extraction maximale.
+            # la base levait avant NBL-D89 (`industrie_et_main_d_oeuvre_miniere_hors_tranche`) si
+            # l'extraction pouvait prendre la main-d'œuvre des industries ; garde désormais prudente.
+            # Condition suffisante : la population au pire (plafond), arrivants compris, couvre
+            # industries et extraction maximale.
             settlers = sum(e.amount or 0 for e in emigrations if e.target == o.target)
             if min(details.population + settlers, details.cap) < details.industries + min(
                     10, details.mining_capacity + 1):
                 refused[MINE_WORKFORCE].add(o.id)
         if (details is not None and details.owner not in (None, player) and details.mining_capacity
               and details.population < details.industries + min(10, details.mining_capacity + 1)):
-            # Mine d'un autre joueur : les arrivants de l'auteur comptent comme migrants à la mise
-            # au point ; la base lève (`emigration_et_mine_hors_tranche`, `industrie_et_main_d_oeuvre_
-            # miniere_hors_tranche`) s'ils changent l'extraction ou l'activité. Condition suffisante :
+            # Mine d'un autre joueur : avant NBL-D89, les arrivants de l'auteur comptaient comme
+            # migrants à la mise au point ; la base levait (`emigration_et_mine_hors_tranche`,
+            # `industrie_et_main_d_oeuvre_miniere_hors_tranche`) s'ils changeaient l'extraction ou
+            # l'activité ; garde désormais prudente. Condition suffisante :
             # la population publiée, avant arrivées et croissance, couvre industries et extraction maximale.
             refused[MINE_WORKFORCE].add(o.id)
 

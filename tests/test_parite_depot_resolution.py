@@ -1,4 +1,4 @@
-"""Lot P1 de la parité dépôt-résolution : NBL-D55.
+"""Lots P1 et P4 de la parité dépôt-résolution : NBL-D55 et NBL-D89.
 
 R02 § IV.7 pp. 21–22 (blocage par les VC adverses en guerre, sans distinction
 des mines ; une industrie bloquée « ne peut pas produire »), § VIII.1 pp. 46–47
@@ -9,6 +9,12 @@ Dans `blocage-industriel/1` et ses successeurs, une mine industrielle bloquée
 est relevée comme un monde ordinaire, et un monde qui change de propriétaire ou
 d'orbite à l'étape de capture ou de piratage reprend son relevé, au lieu des refus
 `blocage_industriel_minier_hors_tranche` et `blocage_industriel_variable_hors_tranche`.
+
+P4 (NBL-D89, NBL-D13) : dans ces mêmes profils, la mise au point d'une mine compte
+sa main-d'œuvre selon D13 (population nette, naissances comprises ; ouvriers des
+autres tâches et extraction retirés des industries actives), au lieu des refus
+`industrie_et_main_d_oeuvre_miniere_hors_tranche`, `emigration_et_mine_hors_tranche`
+et `croissance_et_main_d_oeuvre_miniere_hors_tranche`.
 Voir docs/parite-depot-resolution.md.
 """
 
@@ -16,13 +22,17 @@ from dataclasses import asdict, replace
 import unittest
 
 from nebula.coloniser import (
-    Action, BLOCKADE_PROFILE, EXTENDED_PILOT_PROFILE, MINING_CONVENTIONS_PROFILE, MINING_WORKFORCE_PROFILE,
+    Action, AMBUSH_SUPPRESSION_PROFILE, BLOCKADE_PROFILE, CAPTURE_PROFILE, ROBOTRON_ATTACK_PROFILE,
+    ROBOTRON_COMBAT_PROFILE, ROUTE_PROFILE, local_mining_workforce_supported, mine_workforce_settlement_supported,
+    EXTENDED_PILOT_PROFILE, MINING_CONVENTIONS_PROFILE, MINING_WORKFORCE_PROFILE,
     MISSIONARY_CONVERSION_PROFILE, MP_LOAD_REPORT_PROFILE, PIRACY_PROFILE, PROBE_CAPTURE_PILOT_PROFILE,
     TREASURE_FAMILIES_PROFILE, Event, Fleet, InvalidTurn,
     MiningWorld, Order, Snapshot, UnsupportedScenario, World, blockade_retake_supported, blockade_supported,
     mine_blockade_supported, resolve_turn,
 )
+from nebula.knowledge import IndustryMineDetails, project_report
 import parite_fuzz as fuzz
+import test_mining_conventions_turn as conventions
 from test_blockade_turn import RESEARCH, STATE, a0, run, set_fleet
 from test_research_turn import record
 
@@ -91,10 +101,11 @@ class MineBlockadeTests(unittest.TestCase):
         with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
             run(replace(RESEARCH, amount=26), state=nxt)
 
-    def test_the_next_snapshot_admits_only_the_activity_its_orbit_blocks(self):
-        # Sans D13, `active` d'une mine sous son maximum n'est admis que s'il vaut ce
-        # maximum moins le blocage de l'orbite de l'instantané, celle de la fin du tour
-        # précédent. Le maximum reste admis, comme avant NBL-D55.
+    def test_the_next_snapshot_admits_any_activity_up_to_the_maximum(self):
+        # Sans D13, NBL-D55 n'admettait sous le maximum que ce maximum moins le blocage de
+        # l'orbite de l'instantané. Depuis NBL-D89 (P4), la mise au point retire aussi la
+        # main-d'œuvre de la mine : toute activité entière jusqu'au maximum est admise. Elle
+        # ne limite pas le budget du tour, donc ne change pas le résultat.
         nxt = following(MINE, run(state=MINE), "v-suivant")
         lifted = replace(nxt, fleets=tuple(f for f in nxt.fleets if f.id != "FB"))
 
@@ -103,28 +114,13 @@ class MineBlockadeTests(unittest.TestCase):
                                                for w in state.worlds))
 
         self.assertEqual(a0(run(state=with_active(nxt, 26))).active, 26)
-        for state, active in ((nxt, 24), (lifted, 25)):
+        for state, active, expected in ((nxt, 24, 26), (nxt, 0, 26), (lifted, 25, 27)):
             with self.subTest(besieged=state is nxt, active=active):
-                with self.assertRaisesRegex(UnsupportedScenario, "industrie_active_miniere_initiale_hors_tranche"):
-                    run(state=with_active(state, active))
+                self.assertEqual(a0(run(state=with_active(state, active))).active, expected)
         self.assertEqual(a0(run(state=with_active(lifted, 26))).active, 27)
-
-    def test_without_d13_a_besieged_mine_can_still_refuse_a_turn_without_orders(self):
-        # Limite connue de NBL-D55, levée par P4 (D13) : A0, mine d'A de capacité 1 au
-        # compteur 1, 10 industries, 5 habitants (plafond 5), 3 MP, 1 VI ; 10 VC de B
-        # en guerre. Le siège ramène l'activité à 0, les MP s'accumulent et, au tour
-        # suivant, la main-d'œuvre minière sans D13 sort de la tranche.
-        state = replace(MINE, fleets=tuple(f for f in MINE.fleets if f.id != "FA"),
-                        worlds=tuple(replace(w, industries=10, population=5, cap=5, mp=3, vi=1, vp=0)
-                                     if w.id == "A0" else w for w in MINE.worlds))
-        first = run(state=state)
-        self.assertEqual((a0(first).mp, a0(first).active), (4, 0))
-        with self.assertRaisesRegex(UnsupportedScenario, "industrie_et_main_d_oeuvre_miniere_hors_tranche"):
-            run(state=following(state, first, "v-suivant"))
-        # Avec D13, le même siège se résout au tour suivant.
-        workforce = replace(state, profile=MINING_WORKFORCE_PROFILE)
-        settled = run(state=following(workforce, run(state=workforce), "v-suivant"))
-        self.assertEqual(a0(settled).active, 0)
+        # Au-delà du maximum (26), l'instantané reste refusé.
+        with self.assertRaisesRegex(UnsupportedScenario, "industrie_active_miniere_initiale_hors_tranche"):
+            run(state=with_active(nxt, 27))
 
     def test_with_d13_the_active_count_is_that_of_nbl_d51(self):
         result = run(state=replace(MINE, profile=MINING_WORKFORCE_PROFILE))
@@ -137,6 +133,100 @@ class MineBlockadeTests(unittest.TestCase):
             run(Order("arrivee", "B", Action.MOVE, "FB", "A0"), state=arriving)
         with self.assertRaisesRegex(UnsupportedScenario, "emigration_et_blocage_hors_tranche"):
             run(Order("depart", "A", Action.EMIGRATE, "A0", "N", amount=1), state=MINE)
+
+
+def idle_turns(state, result, count, play=None):
+    """Joue `count` tours sans ordre après `result` ; rend le dernier résultat."""
+    play = play or (lambda s: run(state=s))
+    for k in range(count):
+        state = following(state, result, f"v-sans-ordre-{k}")
+        result = play(state)
+    return result
+
+
+class MineWorkforceTests(unittest.TestCase):
+    """NBL-D89 (lot P4) : D13 à la mise au point dans les profils du blocage qui ne l'avaient pas."""
+
+    def test_every_blockade_profile_settles_its_mines_with_d13(self):
+        for profile in (BLOCKADE_PROFILE, EXTENDED_PILOT_PROFILE, MINING_CONVENTIONS_PROFILE,
+                        AMBUSH_SUPPRESSION_PROFILE, ROBOTRON_COMBAT_PROFILE, ROBOTRON_ATTACK_PROFILE):
+            with self.subTest(profile=profile.slice):
+                self.assertTrue(mine_workforce_settlement_supported(profile))
+                # Le rapport et le budget restent ceux du profil : pas de D13 publié.
+                self.assertFalse(local_mining_workforce_supported(profile))
+        for profile in (MINING_WORKFORCE_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, MISSIONARY_CONVERSION_PROFILE):
+            self.assertTrue(local_mining_workforce_supported(profile) and mine_workforce_settlement_supported(profile))
+        for profile in (ROUTE_PROFILE, CAPTURE_PROFILE):  # sans blocage : hors du lot (P5)
+            self.assertFalse(mine_workforce_settlement_supported(profile), profile.slice)
+
+    def test_a_besieged_mine_no_longer_refuses_the_next_turn(self):
+        # Limite de NBL-D55 levée : A0, mine d'A de capacité 1 au compteur 1, 10 industries,
+        # 5 habitants (plafond 5), 3 MP, 1 VI ; 10 VC de B en guerre. Le siège ramène
+        # l'activité à 0 et A0 extrait 1 MP (4 MP), avant comme après P4.
+        state = replace(MINE, fleets=tuple(f for f in MINE.fleets if f.id != "FA"),
+                        worlds=tuple(replace(w, industries=10, population=5, cap=5, mp=3, vi=1, vp=0)
+                                     if w.id == "A0" else w for w in MINE.worlds))
+        first = run(state=state)
+        with fuzz.before_p4(BLOCKADE_PROFILE):
+            self.assertEqual(run(state=state), first)
+            # Avant P4, le tour suivant sans ordre sortait de la tranche.
+            with self.assertRaisesRegex(UnsupportedScenario, "industrie_et_main_d_oeuvre_miniere_hors_tranche"):
+                run(state=following(state, first, "v-suivant"))
+        self.assertEqual((a0(first).mp, a0(first).active), (4, 0))
+        # Depuis P4 : 5 habitants, 1 à l'extraction ; 4 industries possibles, toutes bloquées.
+        second = idle_turns(state, first, 1)
+        self.assertIn(Event("1", "blocage_industriel", "A0", "A", amount=4), second.events)
+        self.assertEqual((a0(second).population, a0(second).mp, a0(second).active), (5, 5, 0))
+        # Mêmes valeurs qu'avec D13 de `mines-population-locale/1`, et les tours suivants se résolvent.
+        workforce = replace(state, profile=MINING_WORKFORCE_PROFILE)
+        self.assertEqual(a0(idle_turns(workforce, run(state=workforce), 1)), a0(second))
+        later = idle_turns(state, first, 3)
+        self.assertEqual((a0(later).mp, a0(later).active, a0(later).possession_turns), (7, 0, 5))
+
+    def test_an_emigration_from_a_mine_now_settles_with_d13(self):
+        # Mine A0 d'A (capacité 5, 1 industrie, 6 habitants au plafond, 5 MP) : 1 habitant émigre
+        # vers la mine neutre N. Avant P4, il comptait encore comme migrant et changeait
+        # l'extraction (`emigration_et_mine_hors_tranche`). D13 : 5 habitants, 1 au travail,
+        # 4 MP extraites, plus personne pour l'industrie.
+        source = conventions.mine_at(conventions.STATE, "A0", possession=4, population=6, cap=6, industries=1,
+                                     mp=5, mining_capacity=5)
+        play = lambda state, *orders: conventions.run(*orders, state=state, draw=lambda key, bound: 9)
+        with fuzz.before_p4(MINING_CONVENTIONS_PROFILE):
+            with self.assertRaisesRegex(UnsupportedScenario, "emigration_et_mine_hors_tranche"):
+                play(source, conventions.MIGRATE)
+        result = play(source, conventions.MIGRATE)
+        mine = record(result.final.worlds, "A0")
+        self.assertEqual((mine.population, mine.mp, mine.active), (5, 9, 0))
+        self.assertEqual(record(result.final.worlds, "N").owner, "A")
+        # Format publié inchangé : le rapport de ce profil ne publie pas l'activité.
+        view = conventions.prior_view(conventions.A_REPORT, source, "empereur")
+        self.assertIs(type(record(project_report(result, view).knowledge.worlds, "A0").details), IndustryMineDetails)
+        # Sans D13 propre au profil, l'activité publiée ne limite pas le budget : 1 UP reste
+        # disponible (min(1 industrie, 5 habitants, 9 MP)).
+        nxt = following(source, result, "v5")
+        research = Order("rech", "A", Action.RESEARCH_DEP, "A0", amount=1)
+        self.assertTrue(play(nxt, research).outcomes[0].applied)
+        # Tours suivants sans ordre : résolus.
+        later = idle_turns(source, result, 3, play=play)
+        self.assertEqual(record(later.final.worlds, "A0").possession_turns, 8)
+
+    def test_births_count_for_extraction_without_d08(self):
+        # `blocage-industriel/1` n'a pas D08 : avant P4, une naissance qui aurait changé
+        # l'extraction faisait refuser le tour (`croissance_et_main_d_oeuvre_miniere_hors_tranche`).
+        # D13 compte la population après les naissances : 8 habitants, 8 MP extraites.
+        state = conventions.mine_at(replace(conventions.STATE, profile=BLOCKADE_PROFILE), "A0", possession=4,
+                                    population=7, cap=8, industries=0, mp=5, mining_capacity=10)
+        play = lambda state: conventions.run(state=state, draw=lambda key, bound: 6)
+        with fuzz.before_p4(BLOCKADE_PROFILE):
+            with self.assertRaisesRegex(UnsupportedScenario, "croissance_et_main_d_oeuvre_miniere_hors_tranche"):
+                play(state)
+        result = play(state)
+        mine = record(result.final.worlds, "A0")
+        self.assertEqual((mine.population, mine.mp, mine.possession_turns), (8, 13, 5))
+        # Même extraction que `mines-conventions/1` (D08), sans nouveau tirage.
+        self.assertEqual(record(play(replace(state, profile=MINING_CONVENTIONS_PROFILE)).final.worlds, "A0"), mine)
+        later = idle_turns(state, result, 2, play=play)
+        self.assertEqual(record(later.final.worlds, "A0").possession_turns, 7)
 
 
 def empire(profile, *fleets, mine=False, **e0):
@@ -306,6 +396,32 @@ class MultiTurnFuzzTests(unittest.TestCase):
                 self.assertGreater(counts["refus_p1_changes"], 0)
                 automatic = {code for trace in after for _, kind, code in trace if kind in AUTOMATIC}
                 self.assertFalse(automatic & P1_CODES)
+
+
+class P4FuzzTests(unittest.TestCase):
+    """Fuzz de quatre tours joué avant P4 (`before_p4`, P1 conservé) puis après.
+
+    Chaque tour résolu avant P4 l'est à l'identique après ; P4 ne fait que lever
+    des refus de main-d'œuvre minière, et aucun ne reste, avec ou sans ordre.
+    """
+
+    def test_p4_lifts_mine_workforce_refusals_and_keeps_resolved_turns(self):
+        seeds = 150
+        for name, profile in (("blocage-industriel/1", BLOCKADE_PROFILE), ("pilote-ordinaire/3", EXTENDED_PILOT_PROFILE),
+                              ("mines-conventions/1", MINING_CONVENTIONS_PROFILE)):
+            with self.subTest(profile=name):
+                with fuzz.before_p4(profile):
+                    before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                counts, broken = fuzz.compare_traces({name: before}, {name: after})
+                self.assertEqual(broken, [])
+                self.assertGreater(counts["refus_p4_resolus"], 0)
+                self.assertEqual(counts["refus_p4_changes"], counts["refus_p4_reference"])
+                remaining = {code for trace in after for _, kind, code in trace if kind != "resolu"}
+                self.assertFalse(remaining & fuzz.P4_CODES)
+                self.assertTrue({code for trace in before for _, kind, code in trace if kind != "resolu"}
+                                & fuzz.P4_CODES)
+                self.assertGreater(counts["tours_resolus_candidat"], counts["tours_resolus_reference"])
 
 
 class _null:

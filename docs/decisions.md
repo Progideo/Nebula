@@ -144,6 +144,11 @@ extraites sont créditées seulement à la mise au point et ne financent pas
 les ordres de ce tour. Le traitement du tour de capture reste celui de
 NBL-D09. Voir [l'oracle D13](extraction-mines.md).
 
+Depuis [NBL-D89](#nbl-d89--main-dœuvre-dune-mine-selon-d13-dans-les-profils-du-blocage-acceptée-le-13-décembre-2026)
+(lot P4), la mise au point des profils du blocage industriel qui n'avaient pas
+D13 calcule aussi l'extraction et les industries actives selon D13, sans
+publier l'activité ni en limiter le budget suivant.
+
 ## NBL-D14 — Traversée d’un trou noir et pertes de flotte (acceptée le 7 décembre 2026)
 
 Tirer la sortie uniformément parmi tous les mondes ordinaires réels de la
@@ -1064,8 +1069,10 @@ résout : le siège ramène l’activité à 0 et A0 extrait 1 MP (4 MP). Le tou
 sans ordre, est refusé (`industrie_et_main_d_oeuvre_miniere_hors_tranche`) :
 sans D13, la main-d’œuvre minière ne départage plus les industries actives.
 Aucun tour résolu ne change, mais le refus passe du tour du siège au tour
-suivant. Le lot P4 (D13 dans les profils qui ne l’ont pas) le lèvera ; il
-vient juste après P1 dans [le plan](parite-depot-resolution.md#plan-des-lots).
+suivant. Le lot P4 (D13 dans les profils qui ne l’ont pas) le lève :
+voir [NBL-D89](#nbl-d89--main-dœuvre-dune-mine-selon-d13-dans-les-profils-du-blocage-acceptée-le-13-décembre-2026),
+qui remplace aussi la règle de l’instantané ci-dessus (toute activité jusqu’au
+maximum est admise).
 
 Limite reprise de NBL-D51 : là où D13 s’applique, l’activité publiée d’une
 mine assiégée limite le budget du tour suivant. Si l’assiégeant passe en paix
@@ -2406,6 +2413,91 @@ se résolvent. Lecture alternative : garde inchangée ; le tour entier lèverait
 R02 ne connaît pas ces limites (NBL-D70). Mesures : voir [le Robotron](robotron.md#r5--profil-robotron-attaque1).
 Recommandation retenue selon la consigne du propriétaire du projet du 13 décembre 2026 (invariant
 exigé pour ce profil).
+
+## NBL-D89 — Main-d’œuvre d’une mine selon D13 dans les profils du blocage (acceptée le 13 décembre 2026)
+
+Périmètre : tout profil pour lequel `blockade_supported` est vrai et qui n’a
+pas D13 (`local_mining_workforce_supported` faux) : `blocage-industriel/1`,
+`pilote-ordinaire/3` à `/5`, `mines-conventions/1`, `tirs-concentres/1`,
+`tirs-protections/1`, `tirs-protections-mixtes/1`, `sondage-cargaison/2`,
+`flottes-videes/1`, `embuscade-orbite/1`, `annulation-embuscade/1`,
+`nommage-mondes/1` et les profils Robotron `robotron-combat/1`,
+`robotron-robots/1`, `robotron-construction/1` et `robotron-attaque/1`. Les
+profils dotés de D13 (v6, v7, `rapport-chargements-mp/1`, Missionnaire M3 à
+M7, etc.) ne changent pas. `mine_workforce_settlement_supported` vaut
+`local_mining_workforce_supported` ou `blockade_supported`.
+
+À la mise au point, l’extraction et les industries actives d’une mine possédée
+suivent NBL-D13 : la main-d’œuvre est la population après l’émigration (départs
+déduits au poids 5, arrivants compris) et les naissances du tour, moins les
+ouvriers des autres tâches ; les industries actives valent
+`min(industries, MP, population − ouvriers − MP extraites)`, moins le blocage
+relevé (NBL-D55). Dans les profils Robotron, les robots construits au tour ne
+travaillent pas (NBL-D79). Cela remplace les refus
+`industrie_et_main_d_oeuvre_miniere_hors_tranche`, `emigration_et_mine_hors_tranche`
+et `croissance_et_main_d_oeuvre_miniere_hors_tranche`. D09 (tour de prise) ne
+change pas ; la prise ordinaire d’une mine reste refusée là où D09 manque (P5).
+
+Le reste du profil ne change pas : le rapport ne publie pas l’activité
+(`IndustryMineDetails`), l’aperçu ne la lit pas, et le budget d’ouverture reste
+`min(industries, population, MP)` moins le blocage du poids 1, que l’activité
+publiée ne limite pas (comme dans NBL-D55). L’instantané admet toute activité
+entière d’une mine jusqu’à son maximum, au lieu du seul maximum moins le blocage
+de son orbite.
+
+A0, mine d’A de capacité 1 au compteur 1, a 10 industries, 5 habitants
+(plafond 5), 3 MP et 1 VI ; B y a 10 VC en guerre. Au tour 4, l’activité tombe à
+0 et A0 extrait 1 MP (4 MP), comme avant. Au tour 5 sans ordre, autrefois refusé,
+5 habitants dont 1 à l’extraction laissent 4 industries possibles, toutes
+bloquées : activité 0, 5 MP, comme dans `mines-population-locale/1`. Dans
+`mines-conventions/1`, A0 (capacité 5, 1 industrie, 6 habitants au plafond,
+5 MP) envoie 1 émigrant vers N : 5 habitants, 1 UP d’émigration, 4 MP extraites,
+9 MP et 0 industrie active, au lieu de `emigration_et_mine_hors_tranche` ; au
+tour suivant, A peut encore engager 1 UP sur A0. Dans `blocage-industriel/1`,
+sans D08, une mine de 7 habitants (plafond 8, capacité 10, sans industrie)
+compte sa naissance et extrait 8 MP, comme `mines-conventions/1`, au lieu de
+`croissance_et_main_d_oeuvre_miniere_hors_tranche`.
+
+Un tour déjà résolu donne exactement le même résultat : les trois refus
+levaient dès que migrants, naissances ou extraction auraient changé l’extraction
+ou l’activité, et l’ancien calcul encadre celui de D13. Seuls des tours
+autrefois refusés, sans résultat officiel, se résolvent. Le fuzz différentiel
+contre `origin/main`, dans des processus séparés, le vérifie sur 25 600
+galaxies (aucun tour résolu ni autre refus changé), et 13 366 résolutions
+d’`origin/main` sont décodées par le codec des points de reprise et recalculées
+à l’identique. Dans les 17 profils concernés mesurés, aucun refus de
+main-d’œuvre minière ne reste et aucun refus sans ordre après un tour résolu
+(164 sur 1 000 ou 600 galaxies par profil avant P4) ; les 211 refus de ces codes
+dus à des lots acceptés au dépôt sont levés. Voir
+[la parité dépôt-résolution](parite-depot-resolution.md#p4--nbl-d89-réalisé).
+
+La garde du dépôt de Robotron (NBL-D70, NBL-D81, NBL-D88) refuse encore
+(`main_d_oeuvre_miniere_hors_tranche`) des lots que la base résout désormais,
+et la réserve d’une mine robotisée industrielle (NBL-D76) reste exigée : ces
+refus deviennent seulement prudents.
+
+Lectures alternatives : (a) D13 entier, avec l’activité publiée au rapport et
+limitant le budget suivant : le rapport des tours déjà résolus changerait de
+format (`ActiveIndustryMineDetails`), d’où de nouvelles versions de profil, et
+l’aperçu de ces versions devrait lire une activité que les rapports antérieurs
+ne publient pas ; (b) de nouvelles versions `…/2` avec le présent calcul :
+elles laisseraient les parties en cours sur ces refus sans rien protéger.
+Limite retenue : dans ces profils, une mine dont tous les habitants ont extrait
+garde au tour suivant `min(industries, population, MP)` UP, alors qu’un profil
+doté de D13 la limite à l’activité publiée. Cet écart à R02 (§ VIII.1 p. 47 : « on
+détermine le nombre d’industries actives le tour suivant ») est retenu, selon la consigne
+du propriétaire du projet du 12 décembre 2026 : sans lui, ces tours restaient refusés et
+la partie bloquée ; le corriger exige un nouveau format publié, donc de nouvelles versions
+de profil. Dans les profils Robotron, les arrivants humains travaillent dès le tour (D13)
+et les robots construits non (NBL-D79) ; les deux ne coexistent jamais sur un monde
+(NBL-D77). Dans ces profils, une partie des anciens refus devient
+`mine_robotisee_main_d_oeuvre_hors_tranche` (réserve de NBL-D76), qui reste un refus.
+
+R02 § III.1.6, p. 8 (les habitants occupés ne travaillent pas à la mine),
+§ VIII.1, pp. 46–47 (émigration avant la mise au point ; croissance, extraction
+puis industries actives) ; NBL-D08, NBL-D13, NBL-D55, NBL-D79. Politique de
+version de NBL-D55 (correction sur place des refus du moteur), validée par le
+propriétaire du projet le 13 décembre 2026.
 
 ## Hors périmètre de la référence documentaire
 

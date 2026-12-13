@@ -9,7 +9,7 @@ import unittest
 from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import (
     Action, COMBAT_PILOT_PROFILE, InvalidTurn, MINING_CONVENTIONS_PROFILE, MINING_WORKFORCE_PROFILE,
-    MIXED_PROTECTIONS_PROFILE, Order, UnsupportedScenario,
+    MIXED_PROTECTIONS_PROFILE, Order,
 )
 from nebula.durable import DurableGame
 from nebula.knowledge import ActiveIndustryMineDetails, MiningWorldDetails, preview, project_report
@@ -107,16 +107,20 @@ class LocalMiningWorkforceTests(unittest.TestCase):
         origin = actual(spent, "A0")
         self.assertEqual((origin.vi, origin.mp, origin.active), (3, 5, 0))
 
-    def test_newly_captured_mine_keeps_d09_and_older_profiles_keep_the_guard(self):
+    def test_newly_captured_mine_keeps_d09_and_older_profiles_now_apply_d13(self):
         neutral = change(replace(BASE, profile=MINING_WORKFORCE_PROFILE), "N",
                          population=4, cap=8, mining_capacity=3, mp=9)
         result = run(MIGRATE, state=neutral)
         captured = actual(result, "N")
         self.assertEqual((captured.owner, captured.population, captured.possession_turns, captured.mp), ("A", 5, 1, 9))
+        # Avant NBL-D89, ces profils sans D13 refusaient le tour (`emigration_et_mine_hors_tranche`).
+        # Depuis le lot P4, leur mise au point applique D13 et donne les mêmes mines que ce profil.
+        expected = run(MIGRATE)
         for profile in (MINING_CONVENTIONS_PROFILE, MIXED_PROTECTIONS_PROFILE, COMBAT_PILOT_PROFILE):
-            with self.subTest(profile=profile.slice), self.assertRaisesRegex(UnsupportedScenario,
-                                                                            "emigration_et_mine_hors_tranche"):
-                run(MIGRATE, state=replace(STATE, profile=profile))
+            with self.subTest(profile=profile.slice):
+                older = run(MIGRATE, state=replace(STATE, profile=profile))
+                for ident in ("A0", "N"):
+                    self.assertEqual(actual(older, ident), actual(expected, ident))
 
     def test_projection_publishes_only_own_active_ceiling_without_predicting_extraction(self):
         a, b = (prior_view(view, STATE, role) for view, role in ((A_REPORT, "empereur"), (B_REPORT, "antiquaire")))
