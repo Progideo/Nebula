@@ -1428,6 +1428,41 @@ Jihad ». Recommandation retenue selon la consigne du propriétaire du projet du
 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m7--profil-missionnaire-jihad1).
 
+## NBL-D67 — Ce que le Robotron gagne par vaisseau détruit (acceptée le 13 décembre 2026)
+
+Dans `robotron-destructions/1`, le Robotron reçoit 2 points par vaisseau qu’il
+détruit lui-même au poids 14 : VC et VT d’une flotte visée par son tir isolé,
+direct ou conditionnel déclenché. Les MP perdues avec une cargaison ne sont pas
+des vaisseaux et ne rapportent rien. Un tir conditionnel non déclenché ne détruit
+rien. Les vaisseaux que le Robotron perd, et ceux que d’autres joueurs détruisent
+entre eux, ne lui rapportent rien. Un autre Robotron visé n’est pas une
+exception. Les points sont comptés au tour de la destruction, pas à chaque tour.
+La somme est publiée dans son seul rapport privé sous le motif
+`vaisseaux_detruits` (« Vaisseaux détruits »), à chaque tour, même à zéro, comme
+les mondes possédés du Missionnaire (NBL-D45) : aucun profil antérieur n’admet le
+Robotron, il n’y a donc pas d’égalité de score à préserver comme pour NBL-D59.
+La base n’a ni tir concentré ni tir sur protections : la part d’un Robotron dans
+une perte commune et les VI ou VP détruits seront tranchés avec le lot qui
+admettra ces tirs (R2).
+
+Léo (R, Robotron, ATT 1, 40 points) a FR, 6 VC, en orbite de R0 avec FE, 5 VC de
+Maxtor (E). « FR * FE » : 6 × 50 / 100 = 3 VC détruits, motif +6, score 46. Si
+c’est « FE * FR » qui part, FR perd 3 VC et Léo reste à 40 : la lecture « tout
+vaisseau détruit dans la galaxie » ou « y compris ses propres pertes » lui
+donnerait 6 points. Sur FE de 1 VC et 4 VT chargés de 2 MP, le même tir détruit
+1 VC, 3 VT et 1 MP : +8, et non +10 en comptant la cargaison.
+
+R02 § VI.5, p. 31 : « Son objectif est de tuer le plus de populations
+possible » ; « Points : […] 2 points par vaisseau détruit. » La phrase ne dit
+pas « par lui », mais la classe vise ses propres destructions et le passage
+parallèle du Missionnaire (§ VI.4 p. 29) parle de ce qu’« il détruit en
+combat » ; compter les pertes de toute la galaxie ferait marquer le Robotron sans
+agir, contre l’objectif énoncé. § VII.1.2, pp. 36–38, distingue les vaisseaux
+détruits de la cargaison. Lecture alternative écartée : tout vaisseau détruit
+au tour, quel qu’en soit l’auteur. Recommandation retenue selon la consigne du
+propriétaire du projet du 12 décembre 2026.
+Voir [le Robotron](robotron.md#r1--profil-robotron-destructions1).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

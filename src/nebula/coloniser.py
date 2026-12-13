@@ -306,6 +306,7 @@ MISSIONARY_EMIGRATION_PROFILE = Profile(slice="missionnaire-emigration/1")
 MISSIONARY_DECONVERSION_PROFILE = Profile(slice="missionnaire-deconversion/1")
 MISSIONARY_PENALTIES_PROFILE = Profile(slice="missionnaire-penalites/1")
 MISSIONARY_JIHAD_PROFILE = Profile(slice="missionnaire-jihad/1")
+ROBOTRON_DESTRUCTIONS_PROFILE = Profile(slice="robotron-destructions/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -580,7 +581,7 @@ def logistics_supported(profile: Profile) -> bool:
 
 def route_supported(profile: Profile) -> bool:
     return (profile in (ROUTE_PROFILE, COMPLETION_PROFILE)
-            or missionary_possession_supported(profile)
+            or missionary_possession_supported(profile) or robotron_destructions_supported(profile)
             or explorer_discovery_supported(profile) or logistics_supported(profile))
 
 
@@ -672,6 +673,22 @@ def missionary_jihad_supported(profile: Profile) -> bool:
     populations, industries et bombe restent hors tranche (NBL-D66).
     """
     return profile == MISSIONARY_JIHAD_PROFILE
+
+
+def robotron_destructions_supported(profile: Profile) -> bool:
+    """Lot R1 du Robotron : admission et 2 points par vaisseau détruit (R02 § VI.5 p. 31, NBL-D67).
+
+    Le profil reprend les trajets ordinaires (`trajet-ordinaire/1`) et n'ajoute
+    aucun ordre. Le Robotron y tire comme les autres classes ; chaque VC ou VT
+    que son tir isolé détruit au poids 14 lui rapporte 2 points. Robots, attaque
+    de robots, robotisation, bombe, populations et industries détruites restent
+    hors tranche : la base n'a ni robots ni ordre qui tue une population.
+    Comme `missionary_possession_supported`, ce prédicat est le premier maillon
+    de la chaîne du Robotron : chaque lot suivant y ajoute son propre prédicat
+    (`... or robotron_<lot>_supported(profile)`), qui reprend tout ce profil ;
+    le code teste toujours le prédicat, jamais le profil lui-même.
+    """
+    return profile == ROBOTRON_DESTRUCTIONS_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -1298,7 +1315,8 @@ def _check_snapshot(state):
                 and not (merchant_trade_supported(state.profile) and player.role == "marchand")
                 and not (piracy_supported(state.profile) and player.role == "pirate")
                 and not (explorer_discovery_supported(state.profile) and player.role == "explorateur")
-                and not (missionary_possession_supported(state.profile) and player.role == "missionnaire")):
+                and not (missionary_possession_supported(state.profile) and player.role == "missionnaire")
+                and not (robotron_destructions_supported(state.profile) and player.role == "robotron")):
             raise UnsupportedScenario("classe_hors_tranche")
         if player.rad not in allowed_radar or (not ali_intelligence_supported(state.profile) and player.ali not in (0, 1)):
             raise UnsupportedScenario("niveau_rad_ou_ali_hors_tranche")
@@ -2883,6 +2901,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # porté par chaque destruction, jamais deviné depuis l'identifiant de la cible.
     penalties_enabled = missionary_penalties_supported(state.profile)
     destructions = []
+    # Lot R1 (NBL-D67) : les seules destructions de tirs isolés, sous la même forme.
+    # Tirs sur protections et parts d'un tir concentré n'y entrent pas tant que R2
+    # n'a pas tranché ces cas (VI et VP comme vaisseaux, part d'une perte commune).
+    isolated_destructions = []
     # Lot M7 (NBL-D64, NBL-D65) : corruption lue au poids 14, sur les compteurs
     # d'ouverture et les propriétaires de ce moment, que les tirs ne changent pas.
     owners_at_fire = {ident: w.owner for ident, w in worlds.items()}
@@ -2935,6 +2957,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             if damage is not None:
                 destructions.append((order.player, order.subject, before_fire[order.target].owner, order.target,
                                      damage.vc_lost + damage.vt_lost, before_fire[order.target].world))
+                isolated_destructions.append(destructions[-1])
                 if order.target in carriers_before_combat:
                     accept_treasure_fleet_depletion(
                         carriers_before_combat[order.target], fleets[order.target], damage,
@@ -3043,6 +3066,17 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         for author, unit, _, target, count, _ in holy:
             # Trace interne, non publiée : le motif « destructions_en_jihad » en fait la somme.
             events.append(Event("14", "destruction_en_jihad", unit, author, target, count))
+    robotron_gains = Counter()
+    if robotron_destructions_supported(state.profile):
+        # Lot R1 (R02 § VI.5 p. 31, NBL-D67) : 2 points par VC ou VT que le Robotron
+        # détruit lui-même par un tir isolé, direct ou conditionnel déclenché. La base
+        # n'a ni tir concentré ni tir sur protections ; un profil chaîné qui les
+        # admettrait ne les compterait pas avant que R2 n'en décide.
+        for author, unit, _, target, count, _ in isolated_destructions:
+            if count and players[author].role == "robotron":
+                robotron_gains[author] += 2 * count
+                # Trace interne, non publiée : le motif du rapport privé en fait la somme.
+                events.append(Event("14", "destruction_du_robotron", unit, author, target, count))
     if penalties_enabled:
         for author, unit, _, target, count, _ in ordinary_destructions:
             if count and players[author].role == "missionnaire":
@@ -3353,6 +3387,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     ("mondes_convertis", 20 * sum(faithful.get(w.id) == w.population for w in owned)),
                     ("convertis", sum(faithful.values()) // 10),
                 )
+        elif p.role == "robotron" and robotron_destructions_supported(state.profile):
+            # Lot R1 (R02 § VI.5 p. 31, NBL-D67) : publié à chaque tour, même à zéro,
+            # comme les mondes possédés du Missionnaire (D45). Sans robots dans ce
+            # profil, les mondes robotisés ne sont pas publiés.
+            motives = (("vaisseaux_detruits", robotron_gains[p.id]),)
         if penalties[p.id]:
             # NBL-D59 : publié seulement s'il n'est pas nul, pour qu'un tour sans tir du
             # Missionnaire garde le score de M5.
