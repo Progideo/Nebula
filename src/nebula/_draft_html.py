@@ -105,9 +105,12 @@ _DIAGNOSTICS = {
     "aucun_non_converti_sur_monde_robotise": "Un monde robotisé n’a pas de populations humaines à charger.",
     "aucune_population_a_decharger": "Cette flotte ne transporte aucune population.",
     "cargaison_populations_insuffisante": "La flotte transporte moins de populations que la quantité demandée.",
-    "cargaison_de_populations_hors_tranche": "Une flotte chargée de populations ne peut pas encore sonder, céder "
-                                             "des vaisseaux, tirer, lancer des robots ni construire la bombe ; une "
+    "cargaison_de_populations_hors_tranche": "Une flotte chargée de populations ne peut sonder ou céder des "
+                                             "vaisseaux que si les vaisseaux restants gardent toute sa cargaison ; "
+                                             "elle ne peut pas encore lancer des robots ni construire la bombe ; une "
                                              "flotte porteuse de la bombe ne charge pas de populations.",
+    "place_de_cargaison_a_verifier": "Les vaisseaux restants doivent garder toute la cargaison (MP et "
+                                     "populations) ; le dépôt le vérifie avec votre niveau de cargaison.",
     "chargements_populations_concurrents_hors_tranche": "Une seule de vos flottes peut charger des populations "
                                                         "sur un même monde à ce tour.",
     "possession_au_poids_5_a_verifier": "Ce monde à plafond nul peut se vider à l’ouverture ; il doit encore "

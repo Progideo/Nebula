@@ -3400,6 +3400,146 @@ cible dépend de sa cargaison) ; refuser au dépôt tout tir sur une flotte étr
 deviendrait injouable) ; jeter les populations excédentaires après une perte (partage non tranché).
 Recommandations retenues selon la consigne du propriétaire du projet (arbitrages pris et consignés sans attendre).
 
+Le lot C2 remplace la partie combat, sondage et cession de cette décision (NBL-D114 à NBL-D117) : les deux levées
+par information cachée n’existent plus, ni donc la raison de ne pas ouvrir le profil en partie réelle.
+
+## NBL-D114 — Lot C2 : profil `cargaison-populations/1` complété sur place (acceptée le 13 décembre 2026)
+
+Le lot C2 (combat, sondage et cession d’une flotte chargée de populations, [plan](cargaison-populations.md))
+modifie `cargaison-populations/1` sur place, sans nouveau profil. Les prédicats `*_supported` et
+`action_supported` de tous les profils, celui-ci compris, ne changent pas.
+
+Justification au regard du versionnement par partie (AGENTS.md) et de NBL-D55 :
+
+- le profil, ajouté par le lot C1 (#211), n’a jamais été ouvert en partie réelle : il n’est proposé par aucun
+  lanceur (`examples/`), et NBL-D113 interdisait de l’ouvrir avant C2 ;
+- aucun tour déjà résolu ne change : avant C2, tout tir sur une flotte chargée, toute perte de vaisseau d’une
+  flotte chargée et tout sondage ou cession d’une telle flotte levaient (`tir_sur_cargaison_populations_hors_tranche`,
+  `cargaison_populations_et_perte_de_vaisseaux_hors_tranche`, `cargaison_de_populations_hors_tranche`) ; un tour
+  résolu ne contenait donc aucun de ces cas, et la défense d’une cible sans populations, les MP perdues et les
+  points sont calculés comme avant. Seuls des tours autrefois refusés, sans résultat officiel, sont désormais
+  résolus, comme pour NBL-D55 ;
+- format inchangé : aucun champ nouveau dans l’instantané, le résultat, l’empreinte du lot gelé ou le point de
+  reprise ; deux événements internes s’ajoutent (`perte_n_combat`, `populations_detruites_en_cargaison`).
+
+Un lot déposé et gelé sous C1 dont un ordre a été refusé au dépôt (tir d’une flotte chargée, sondage) n’existe
+que dans une partie de recette ; il reste valable : la résolution de C2 accepte tout ce que C1 acceptait.
+
+Lecture écartée : un profil `cargaison-populations/2` ; il garderait un profil C1 que rien ne doit ouvrir (un tir
+adverse direct y arrête la résolution) et doublerait la chaîne que R8 et C3 reprendront.
+
+## NBL-D115 — Défense d’une flotte chargée et partage de la perte : MP d’abord (acceptée le 13 décembre 2026)
+
+R02 § VII.1.2 p. 37 : CD = (N_c × CDC + N_t × CDT) / (N_c + N_t) × (1 + C / C_m), où « C = Cargaison de la flotte 2
+(nombre de MP et de pop transportes) » et C_m sa capacité ; « Si la flotte 2 comprend des VC et des VT, les VC sont
+détruits en premier de façon à ce que la plus grande cargaison soit conservée ». L’exemple p. 38 (F_258 de GASKOR
+`[12]=4+13T` à CAR 2 perd 15 vaisseaux et finit `[4]=2T`) montre que la cargaison que la place restante ne tient
+plus est perdue. Dans `cargaison-populations/1` :
+
+- la cargaison de la défense est MP + non-convertis à bord au poids 14 (après les chargements du poids 13) ;
+- la place restante garde d’abord les populations : les MP perdent le surplus, puis les non-convertis si les MP ne
+  suffisent pas. Populations perdues = max(0, non-convertis − place restante) ;
+- la même règle vaut pour un tir isolé, un tir concentré (NBL-D11), une cible qui fuit (§ VII.1.6, défense divisée
+  par deux après la cargaison) et un tir conditionnel déclenché ; une flotte chargée tire aussi (la riposte se
+  résout).
+
+Exemple (l’exemple de R02 avec des populations) : FE d’E, 4 VC + 13 VT à CAR 2 (place 30), 5 MP et 7 non-convertis ;
+18 VC à ATT 4 (CAtt 67) tirent : n = ⌈12,06⌉ = 13 ; CD = (400 + 910) / 1700 × (1 + 12/30) ≈ 1,078 ; Nd = ⌈14,02⌉ =
+15 (4 VC, 11 VT) ; restent 2 VT, place 4 : les 5 MP et 3 non-convertis sont perdus, 4 restent à bord. Avec 12 MP et
+aucun non-converti, la défense est la même et 8 MP sont perdues. Avec 2 MP et 2 non-convertis : CD ≈ 0,874, 12
+vaisseaux détruits, restent 5 VT, rien n’est perdu.
+
+Lectures écartées :
+
+- populations d’abord : aucune source ; tuerait des populations alors que des MP, inertes et produites chaque
+  tour, peuvent être perdues à leur place, et ferait gagner ou perdre des points (NBL-D116) pour un choix que le
+  joueur ne fait pas ;
+- au prorata (MP et populations dans la proportion de la cargaison) : aucune source, un arrondi de plus à
+  trancher ;
+- choix du propriétaire : aucun ordre n’existe pour le dire ; « la flotte essaye de garder le plus de cargo
+  possible » (p. 38) ne distingue pas les types, et garder les populations, que l’on ne charge qu’en vidant ses
+  mondes et qui ne se reconstituent pas, est le choix qu’un joueur ferait ;
+- lever si la place restante est inférieure à la cargaison (piste de C1) : la levée resterait une information
+  cachée pour le tireur, sur un cas courant.
+
+Destruction complète et capture : une flotte détruite n’a plus de place et perd toute sa cargaison, populations
+comprises (mêmes formules). Dans ce profil, la base refuse au dépôt (`tir_destruction_complete_hors_tranche`, au
+pire cas) et lève à la résolution (`combat_flotte_detruite_hors_tranche`) toute destruction complète, chargée ou
+non : ce cas n’arrive que par les ordres de plusieurs joueurs, comme pour une flotte vide de cargaison. Une
+flotte chargée n’est jamais capturée : § VII.4 p. 44 ne capture que « les flottes vides », qui n’ont pas de place
+(piratage et cadeaux de flottes : classes ou ordres absents du profil).
+
+## NBL-D116 — Populations transportées détruites : points du tireur (acceptée le 13 décembre 2026)
+
+Les non-convertis perdus au combat (NBL-D115) sont des populations détruites par le tireur :
+
+- Robotron : 2 points chacune (§ VI.5 p. 31, « 2 points par population détruite »), dans le motif
+  `populations_detruites` (NBL-D84), publié à chaque tour ;
+- Empereur et Antiquaire : −1 chacune (§ VI.1 p. 27, § VI.3 p. 28, « Il perd un point par population
+  (convertie ou non convertie) détruite »), lecture active de NBL-D99, dans le même motif, ajouté aux humains
+  tués par sa bombe, publié seulement s’il n’est pas nul ;
+- tir concentré (NBL-D11) : partage des populations perdues au prorata de la puissance exacte de chaque tireur,
+  plus forts restes puis ordre des flottes, comme les vaisseaux (NBL-D60, NBL-D68) ;
+- trace interne non publiée `populations_detruites_en_cargaison` (flotte tireuse, auteur, flotte visée, nombre).
+
+Exemple : dans l’exemple de NBL-D115, K (Robotron) gagne 6 points ; P (Empereur) tirant de même perd 3 points.
+J (1 VC) et K (2 VC) tirent ensemble sur FE (3 VC + 2 VT à CAR 1, 5 non-convertis) : 4 vaisseaux détruits, place
+1, 4 non-convertis perdus ; parts 4 × 50/150 et 4 × 100/150 : J 1 (2 points), K 3 (6 points).
+
+Délimitation avec R9 : R9 garde les tirs sur les populations et les industries d’un monde (« F_f * P », « F_f * I »,
+« VP M_m * N ») et la destruction de robots par le feu. C2 ne compte que les populations d’une cargaison, dont la
+mort découle d’un tir de flotte déjà résolu, avec les motifs existants. Les martyrs du Missionnaire (§ VI.4,
+convertis tués) et sa pénalité de combat attendent le transport de convertis (C5) : le Missionnaire n’est pas
+admis dans ce profil.
+
+Lectures écartées : aucun point (les populations meurent du tir ; R02 ne distingue pas où elles se trouvent) ;
+lecture passive, la victime perdant les points (écartée par NBL-D99).
+
+Le −1 ne vaut que pour l’Empereur et l’Antiquaire, seules autres classes admises par le profil ; pour toute autre
+classe (Missionnaire et martyrs, § VI.4), le moteur lève `populations_detruites_en_cargaison_hors_tranche`,
+à trancher avec C5. Le point de reprise exige que les pertes de chaque flotte égalent les populations
+imputées à ses tireurs.
+
+
+## NBL-D117 — Sondage et cession de vaisseaux d’une flotte chargée (acceptée le 13 décembre 2026)
+
+Une flotte chargée de populations à l’ouverture sonde (poids 2) et cède des VC ou des VT (poids 11, vers une
+flotte ou vers les protections d’un monde) si la place des vaisseaux restants tient toute sa cargaison :
+MP + non-convertis de l’ouverture ≤ (VC − VC retirés) + (VT − VT retirés) × CAR de l’ouverture, en comptant tous les
+retraits du lot pour cette flotte. Sinon, refus `cargaison_de_populations_hors_tranche` de tout le groupe, au
+dépôt (CAR de la fiche, `population_cargo_deposit_refusals`) comme à la résolution (même fonction,
+`population_cargo_refusals`). L’aperçu, qui ne connaît pas la CAR, refuse si la place manque même avec une CAR
+qui ferait tenir toute la cargaison dans un VT (VC seuls), et pose sinon la condition
+`place_de_cargaison_a_verifier`.
+
+Bornes prudentes, identiques au dépôt et à la résolution : la cargaison de l’ouverture (un déchargement du poids 5
+ou 8 peut échouer), la CAR de l’ouverture (la recherche du poids 3 ne la baisse jamais), sans les vaisseaux
+construits ou reçus. La cargaison n’est donc jamais réduite par un ordre de son propriétaire : aucun partage à
+trancher, aucune population tuée par son propre joueur.
+
+Exemple : FE, 3 VC + 2 VT à CAR 1, 1 MP et 2 non-convertis (place 5) : sonder et céder un VC passe (place 3) ;
+sonder et céder un VC et un VT est refusé (place 2 < 3). À CAR 2, 1 VC + 2 VT et 4 non-convertis : céder le VC
+passe au dépôt (place 4) ; l’aperçu pose la condition.
+
+Lecture écartée : appliquer le partage de NBL-D115 (le joueur tuerait ou jetterait sa propre cargaison par un
+ordre de logistique ; aucune source).
+
+Restent hors tranche (code `cargaison_de_populations_hors_tranche`) : l’attaque de robots et la construction de la
+bombe par une flotte chargée ou qui charge, et le chargement d’une flotte porteuse de bombe.
+
+## NBL-D118 — Ce que le combat publie d’une flotte chargée (acceptée le 13 décembre 2026)
+
+NBL-D112 s’applique au combat. Le propriétaire voit la cargaison restante de sa flotte (`[3N]=1+2T`) ; le tireur et
+les autres joueurs voient la flotte par son total (`[?]=3`), sans cargaison ni perte de cargaison. Les événements
+`perte_n_combat` et `populations_detruites_en_cargaison`, comme `perte_mp_combat`, restent internes. Seule fuite
+consentie : le motif de score `populations_detruites` du tireur, privé, compte les populations qu’il a détruites,
+comme R02 compte ses points (§ VI.5 ; pour le Robotron, motif additionné aux populations tuées par ses robots et
+sa bombe). Il renseigne le tireur sur le nombre de non-convertis perdus ; avec NBL-D115 (les MP partent d’abord), une perte
+de non-convertis implique que la flotte visée finit sans MP et pleine de non-convertis, que le tireur peut
+compter avec sa fiche détaillée (VC et VT). Fuite acceptée : conséquence directe des points de R02.
+
+Lecture écartée : ne pas publier ces points (contraire aux points de la classe, publiés à chaque tour depuis R5).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

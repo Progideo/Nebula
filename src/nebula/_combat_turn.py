@@ -39,8 +39,9 @@ def jihad_bonus(jihads: Mapping[str, str], shooter: Optional[str], victim: Optio
     return JIHAD_ATTACK_BONUS if victim is not None and jihads.get(shooter) == victim else 0
 
 
-def _force(fleet: "Fleet", player: "CombatPlayer", bonus: int = 0) -> NavalForce:
-    return NavalForce(fleet.vc, fleet.vt, fleet.cargo_mp, _ATTACK[player.att + bonus],
+def _force(fleet: "Fleet", player: "CombatPlayer", bonus: int = 0, carried: int = 0) -> NavalForce:
+    """`carried` : populations transportées en plus des MP (lot C2, NBL-D115) ; la cargaison est leur somme."""
+    return NavalForce(fleet.vc, fleet.vt, fleet.cargo_mp + carried, _ATTACK[player.att + bonus],
                       _DEFENCE[player.defence], player.car)
 
 
@@ -110,6 +111,8 @@ class GroupedLoss:
 class CombatResult:
     shots: tuple[Shot, ...]
     grouped_losses: tuple[GroupedLoss, ...]
+    # Lot C2 (NBL-D115) : (flotte visée, populations perdues), quand elle en transportait et en perd.
+    population_losses: tuple[tuple[str, int], ...] = ()
 
 
 def firing_orders(orders: tuple["Order", ...], fleets: Mapping[str, "Fleet"],
@@ -131,8 +134,14 @@ def resolve_combat_shots(
     direct_flees: AbstractSet[str] = frozenset(), aggressions: tuple[Attempt, ...] = (),
     concentrated: bool = False, allow_fleet_depletion: bool = False,
     jihads: Mapping[str, str] = MappingProxyType({}),
+    carried: Mapping[str, int] = MappingProxyType({}),
 ) -> CombatResult:
-    """Calcule les dommages sur l'état qui précède tous les tirs du poids 14."""
+    """Calcule les dommages sur l'état qui précède tous les tirs du poids 14.
+
+    `carried` (lot C2) : populations transportées par flotte. Elles s'ajoutent aux MP dans la cargaison
+    de la défense (R02 § VII.1.2 p. 37, « nombre de MP et de pop transportes ») ; la cargaison perdue est
+    prise sur les MP d'abord, puis sur les populations (NBL-D115).
+    """
     for order in orders:
         left, right = fleets[order.subject], fleets[order.target]
         if not (left.vc + left.vt) or not (right.vc + right.vt):
@@ -161,13 +170,14 @@ def resolve_combat_shots(
     damage = {}
     grouped_losses = {}
     remaining = {}
+    population_losses = {}
     # Tous les tirs lisent le même instantané. Une cible groupée ne porte
     # qu'une perte commune, jamais un crédit attribué à un tireur.
     for shooter, target in sorted(active):
         if target in grouped_losses:
             continue
         second = fleets[target]
-        target_force = _force(second, players[second.owner])
+        target_force = _force(second, players[second.owner], carried=carried.get(target, 0))
         firing = incoming[target]
         if len(firing) > 1:
             forces = tuple(_force(fleets[ident], players[fleets[ident].owner],
@@ -187,9 +197,18 @@ def resolve_combat_shots(
             reason = ("fuite_flotte_detruite_hors_tranche" if target in fleeing
                       else "combat_flotte_detruite_hors_tranche")
             raise CombatOutsideSlice(reason)
-        remaining[target] = replace(second, vc=survivor.vc, vt=survivor.vt, cargo_mp=survivor.cargo)
+        people = carried.get(target, 0)
+        if people:
+            # NBL-D115 : la place restante garde d'abord les populations ; les MP perdent le surplus.
+            kept = min(people, survivor.cargo)
+            if kept < people:
+                population_losses[target] = people - kept
+            remaining[target] = replace(second, vc=survivor.vc, vt=survivor.vt, cargo_mp=survivor.cargo - kept)
+        else:
+            remaining[target] = replace(second, vc=survivor.vc, vt=survivor.vt, cargo_mp=survivor.cargo)
     fleets.update(remaining)
     shots = tuple(Shot(order, damage.get((order.subject, order.target)),
                        order.target in grouped_losses and (order.subject, order.target) in active)
                   for order in orders)
-    return CombatResult(shots, tuple(grouped_losses[ident] for ident in sorted(grouped_losses)))
+    return CombatResult(shots, tuple(grouped_losses[ident] for ident in sorted(grouped_losses)),
+                        tuple(sorted(population_losses.items())))
