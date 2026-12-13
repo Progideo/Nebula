@@ -183,6 +183,23 @@ class IndustryTurnTests(unittest.TestCase):
                 self.assertEqual(validate(unknown, INDUSTRY_PROFILE, spend, own_role=role).accepted, accepted)
         self.assertTrue(validate(unknown, INDUSTRY_PROFILE, spend).accepted)
 
+    def test_deposit_uses_the_players_own_class_for_the_dep_ceiling(self):
+        """NBL-D104 : sans classe publiée, le plafond DEP du dépôt est celui de la classe propre.
+
+        DEP 5 : 2 niveaux restants, 10 UP par niveau pour l'Empereur (20), 9 pour le
+        Pirate (18), 8 pour le Marchand (16) ; 19 UP faisaient lever `up_au_dela_du_plafond` au tour gelé.
+        """
+        from nebula.knowledge import validate
+        view = replace(revise_view(A, STATE), dep=5)
+        lot = (replace(DEP, amount=19),)
+        self.assertTrue(validate(view, INDUSTRY_PROFILE, lot).accepted)
+        for role, accepted in (("empereur", True), ("pirate", False), ("marchand", False)):
+            with self.subTest(role=role):
+                review = validate(view, INDUSTRY_PROFILE, lot, own_role=role)
+                self.assertEqual(review.accepted, accepted)
+                if not accepted:
+                    self.assertIn(Diagnostic("erreur", "up_au_dela_du_plafond", (DEP.id,)), review.diagnostics)
+
     def test_a_visible_foreign_world_does_not_publish_its_owners_class(self):
         visiting = replace(STATE, fleets=tuple(replace(f, world="B0") if f.id == "FA" else f
                                                for f in STATE.fleets))

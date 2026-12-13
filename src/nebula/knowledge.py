@@ -593,7 +593,8 @@ def validate(
         up = sum(o.amount for o in investments)
         roles = ({_industry_role(owned_details(w)) for w in worlds.values()} - {None}
                  if merchant_trade_supported(profile) else set())
-        role = next(iter(roles)) if len(roles) == 1 else None
+        # La classe propre (NBL-D104) fixe le plafond quand le rapport ne la publie pas.
+        role = (next(iter(roles)) if len(roles) == 1 else None) or own_role
         if up > dep_investment_limit(view.dep, role):
             diagnostics.append(Diagnostic("erreur", "up_au_dela_du_plafond", tuple(o.id for o in investments)))
         else:
@@ -620,7 +621,8 @@ def validate(
     extended_transfers = world_transfers_supported(profile)
     invalid_transfers = set()
     neutral_protections = set()
-    known_merchant = merchant_conversion_supported(profile) and merchant_is_published(view)
+    known_merchant = merchant_conversion_supported(profile) and (merchant_is_published(view)
+                                                                 or own_role == "marchand")
 
     def can_transfer(order):
         donor = fleets.get(order.subject)

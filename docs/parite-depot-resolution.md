@@ -727,9 +727,14 @@ script de mesure hors du dépôt) :
 | Empereur | 0 sur 539 | 0 sur 539 | — |
 | Antiquaire | 220 sur 554 (156 budget, 64 VI) | 0 sur 339 | 0 sur 220 |
 | Marchand | 143 sur 338 (109 budget, 34 VI) | 0 sur 199 | 0 sur 143 |
-| Missionnaire (4 profils) | 21 sur 37 | 0 sur 16 | 0 sur 21 |
+| Missionnaire | 21 sur 37 | 0 sur 16 | 0 sur 21 |
 | Pirate (tout tour) | 28 VI sur 261 (et 100 budget, en partie dus au coût) | 0 VI ; 34 budget sur 169, voir ci-dessous | 0 sur 97 |
 | Robotron (5 profils) | 6 sur 11 | 0 sur 5 | 0 sur 6 |
+
+La revue, avec un générateur plus large (VI vers une flotte après une conversion), a
+trouvé 12 lots sur 271 (graine 2) et 23 sur 424 (graine 3) nouvellement refusés par
+`vi_connus_insuffisants` qui ne lèvent pas : la résolution y refuse seulement l’ordre
+(`vi_insuffisants`), que le dépôt refuse déjà dès le tour 2 quand la classe est publiée.
 
 Les levées restantes (`budget_de_production_insuffisant` surtout) touchent l’Empereur
 comme les autres classes (69 lots sur 539 ; dans les profils du Pirate, 41 sur 276
@@ -800,9 +805,8 @@ vérifie `validate` pour les sept classes, rapport sans classe ou classe Pirate 
   tout son budget.
 - **Aperçu du tour 1 (NBL-D104).** Le brouillon web, qui ne lit que le rapport,
   garde la condition `cout_classe_non_publie` et le bas de la fourchette : il accepte
-  un lot que le dépôt refuse ensuite avec le coût de la classe. Le plafond de
-  recherche DEP sans classe lue reste celui de l’Empereur (10 UP par niveau), plus
-  large que celui du Marchand au tour 1 (8) et du Pirate (9) : non mesuré.
+  un lot que le dépôt refuse ensuite avec le coût de la classe. Le dépôt, lui, lit
+  la classe propre aussi pour le plafond DEP et les transformations en VT du Marchand.
 - Les galaxies tirées ne comptent que des Empereurs et, dans la variante, un
   Pirate, sans trésor, déclaration, cadeau, pillage, MEVA ni convertis. Les
   ordres propres au Pirate (pillage, déclarations) ne sont pas tirés. Le dépôt est contrôlé par

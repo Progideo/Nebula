@@ -2993,7 +2993,7 @@ mais bloque l’activité de la mise au point. Recommandation retenue selon la c
 propriétaire du projet du 12 décembre 2026.
 Voir [la parité dépôt-résolution](parite-depot-resolution.md#p2--nbl-d103-réalisé).
 
-## NBL-D104 — Coût des industries de la classe du joueur au dépôt (proposée le 13 décembre 2026)
+## NBL-D104 — Coût des industries de la classe du joueur au dépôt (acceptée le 13 décembre 2026)
 
 Périmètre : `GameTurns.submit`, tous les profils où « M_m C x I » ou « VI M_m C x I » est
 raccordé. Le dépôt passe à `knowledge.validate` la classe du joueur, lue dans sa fiche
@@ -3021,7 +3021,10 @@ La classe est une donnée propre du joueur, déjà connue de lui ; elle ne rév�
 d’autre (NBL-D70 lit la même fiche pour la garde du Robotron). Le contrôle est celui que
 le dépôt applique depuis le tour 2 à toute classe publiée, sur les mêmes stocks
 (VI publiés, constructions et transformations du poids 3, sondes du poids 2) : un lot
-nouvellement refusé lève à la résolution, aucun lot valide n’est refusé (mesure de
+nouvellement refusé par `vi_de_conversion_insuffisants` ou `budget_connu_insuffisant` lève
+à la résolution ; un lot refusé par `vi_connus_insuffisants` (VI vers une flotte après une
+conversion) contient un ordre que la résolution refuserait (`vi_insuffisants`), comme dès
+le tour 2 quand la classe est publiée (mesure de
 [la parité dépôt-résolution](parite-depot-resolution.md#nbl-d104--coût-de-la-classe-au-dépôt)).
 
 Lectures écartées :
@@ -3038,10 +3041,16 @@ Politique de version de NBL-D55 (correction sur place des refus du moteur) : auc
 profil n’est créé ni renommé, aucun tour déjà résolu ne change (les ordres acceptés sont
 conservés tels quels par les points de reprise, sans nouveau contrôle). Limites : le
 brouillon web reste plus permissif que le dépôt au tour 1 (il annonce la condition
-`cout_classe_non_publie`). Hors de ce lot, non mesuré : sans classe lue, le plafond de
-recherche DEP du dépôt reste celui de l’Empereur (10 UP par niveau), plus large que celui
-du Marchand au tour 1 (8 UP) et du Pirate (9 UP) ; un même défaut est possible au-delà
-de 32 UP (Marchand) ou 36 UP (Pirate) investis en DEP depuis le niveau 3.
+`cout_classe_non_publie`).
+
+La même classe propre fixe deux autres contrôles du dépôt qui ne lisaient que le rapport.
+Le plafond de recherche DEP prenait celui de l’Empereur (10 UP par niveau) quand la classe
+n’était pas lue : au Marchand du tour 1 (8 UP) et au Pirate de tout tour (9 UP, sa classe
+n’entre pas dans le barème des industries). Au DEP 5, 19 UP passaient le dépôt (plafond 20)
+et levaient `up_au_dela_du_plafond` au tour gelé (plafond 18 du Pirate) ; la revue en a
+mesuré 55 sur 14 303 lots. Ils sont désormais refusés au dépôt. Les transformations en VT
+réservées au Marchand étaient refusées au tour 1 (`transformation_vt_non_autorisee`) alors
+que la résolution les accepte : elles sont désormais admises.
 
 ## Hors périmètre de la référence documentaire
 
