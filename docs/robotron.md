@@ -468,6 +468,12 @@ compris), la mise en guerre seule d’une flotte sur la mine industrielle d’un
 se résout ; la garde de R2 la refuse encore (`blocage_industriel_minier_hors_tranche`), par
 prudence. Ce refus devenu excessif est à relâcher dans un lot de parité.
 
+Avec NBL-D89 (lot P4), la mise au point des quatre profils Robotron compte la main-d’œuvre
+d’une mine selon D13 (les robots construits au tour ne travaillent pas, NBL-D79) : la base ne
+lève plus `industrie_et_main_d_oeuvre_miniere_hors_tranche` ni `emigration_et_mine_hors_tranche`.
+La garde refuse encore ces lots (`main_d_oeuvre_miniere_hors_tranche`) et l’instantané garde la
+réserve d’une mine robotisée industrielle (NBL-D76) : ces refus deviennent seulement prudents.
+
 
 ## R3 — Profil `robotron-robots/1`
 

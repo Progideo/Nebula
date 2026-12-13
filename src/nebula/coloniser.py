@@ -8,7 +8,7 @@ from typing import Callable, Optional, Union
 
 from ._ambush_turn import AmbushOutsideSlice, plan_fleet_ambushes
 from ._black_hole_turn import BlackHolePassage, plan_black_hole_passage
-from ._blockade_turn import BlockadeWindow, settled_activity
+from ._blockade_turn import BlockadeWindow
 from ._capture_turn import guard_industrial_blockade, plan_ordinary_capture, posture_conflicts
 from ._piracy_turn import plan_piracy
 from ._jihad_turn import (
@@ -580,6 +580,22 @@ def blockade_retake_supported(profile: Profile) -> bool:
     que le blocage.
     """
     return blockade_supported(profile)
+
+
+def mine_workforce_settlement_supported(profile: Profile) -> bool:
+    """NBL-D13 et NBL-D89 : industries actives d'une mine selon sa main-d'œuvre, à la mise au point.
+
+    Les profils dotés de D13 (`local_mining_workforce_supported`) et, depuis le
+    lot P4 (NBL-D89), tout profil du blocage industriel : `blocage-industriel/1`
+    et chaque profil qui en reprend le blocage, Robotron compris. L'extraction
+    part de la population nette (émigration et naissances comprises) moins les
+    ouvriers des autres tâches ; l'extraction se retire aussi des industries
+    actives. Cela remplace les refus `industrie_et_main_d_oeuvre_miniere_hors_tranche`,
+    `emigration_et_mine_hors_tranche` et `croissance_et_main_d_oeuvre_miniere_hors_tranche`.
+    Un tour déjà résolu donne le même résultat. Sans D13 propre au profil, le
+    rapport ne publie pas l'activité et elle ne limite pas le budget du tour suivant.
+    """
+    return local_mining_workforce_supported(profile) or blockade_supported(profile)
 
 
 def flee_supported(profile: Profile) -> bool:
@@ -1405,14 +1421,6 @@ def check_converts(converts, players, worlds) -> dict[str, tuple[str, int]]:
     return index
 
 
-def _settled_mine_activity(world, fleets):
-    """NBL-D55 : `world.active` est l'activité qu'une mise au point sans D13 aurait publiée."""
-    try:
-        return _natural(world.active) and world.active == settled_activity(world, fleets)
-    except ValueError:  # BlockadeOutsideSlice comprise : orbite hors de la tranche du blocage.
-        return False
-
-
 MAX_MINING_CAPACITY = 10  # R02 § III.1.6 p. 8 : « La production maximale de MP que peut atteindre un monde est de 10 ».
 
 
@@ -1550,10 +1558,11 @@ def _check_snapshot(state):
                     if not _natural(world.active) or world.active > maximum:
                         raise InvalidTurn("industrie_active_miniere_invalide")
                 elif world.active != maximum and not (
-                        # NBL-D55 : sans D13, l'activité publiée d'une mine bloquée au tour
-                        # précédent est le maximum moins le blocage que l'orbite de fin de tour,
-                        # celle de cet instantané, imposait. Elle ne limite pas le budget du tour.
-                        mine_blockade_supported(state.profile) and _settled_mine_activity(world, fleets)):
+                        # NBL-D55 et NBL-D89 : dans un profil du blocage sans D13, l'activité publiée
+                        # par la mise au point précédente (blocage et main-d'œuvre de la mine retirés)
+                        # peut être inférieure au maximum. Elle ne limite pas le budget du tour.
+                        mine_blockade_supported(state.profile)
+                        and _natural(world.active) and world.active <= maximum):
                     raise UnsupportedScenario("industrie_active_miniere_initiale_hors_tranche")
         if (not isinstance(world.coordinates, tuple) or len(world.coordinates) != 2
                 or not all(_natural(v) for v in world.coordinates)):
@@ -2749,8 +2758,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     blockades = None
     # T09z-e : D08 et D09 sans la chaîne de profils de `mining_conventions_supported`.
     mine_conventions = mining_conventions_supported(state.profile) or explorer_meva_mines_supported(state.profile)
-    # T09z-e : D13 sans la chaîne de `mining_workforce_supported`.
-    local_mining_workforce = local_mining_workforce_supported(state.profile)
+    # T09z-e : D13 sans la chaîne de `mining_workforce_supported`. NBL-D89 : à la mise au point,
+    # aussi dans les profils du blocage industriel.
+    local_mining_workforce = mine_workforce_settlement_supported(state.profile)
     trade_markets = {}
     stocks_before_deliveries = None
     plunder_grants = mp_loading_grants = None
@@ -3669,14 +3679,19 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 converts[w.id] = (faith, population)
         # D09 : à la prise, le compteur vaut déjà 1, sans extraction ni palier.
         # D08 : pour une possession continue, les naissances précèdent l'extraction.
-        workforce = population if mine_conventions else w.population
+        # D13 (NBL-D89 dans `blocage-industriel/1`, `pilote-ordinaire/3`, … sans D08) : naissances comprises.
+        workforce = population if mine_conventions or local_mining_workforce else w.population
         if (isinstance(w, MiningWorld) and not (mine_conventions and w.id in captured)
                 or meva_advance is not None):
+            # Lot R4 (NBL-D79) : les robots construits, comptés comme émigrés, ne travaillent pas ce tour.
+            # Avec D13 (NBL-D89 pour les profils Robotron), ils ne comptent ni pour l'extraction ni pour
+            # les industries actives ; ailleurs, `built_robots` est vide.
+            idle = built_robots[w.id]
             if not local_mining_workforce:
-                # Lot R4 (NBL-D79) : les robots construits, comptés comme émigrés, ne travaillent pas ce tour.
-                migrants = expenses[w.id] + sum(incoming.get(w.id, {}).values()) + built_robots[w.id]
+                migrants = expenses[w.id] + sum(incoming.get(w.id, {}).values()) + idle
+                idle = 0  # Sans D13, la garde de main-d'œuvre ci-dessous les compte parmi les migrants.
             # D17 : le pillage bloque l'extraction, pas le palier d'ancienneté.
-            available = 0 if unproductive_mine else max(0, workforce - workers)
+            available = 0 if unproductive_mine else max(0, workforce - workers - idle)
             if meva_advance is not None:
                 # T09z-e : R02 § VI.6.2, NBL-D37 et exemple M_55 de capacité nulle.
                 if type(w) not in (World, MiningWorld) or w.id in gifted_worlds:
@@ -3708,7 +3723,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             if local_mining_workforce:
                 # D13 : le poids 5 a déjà retiré les départs et crédité les arrivées.
                 # Les autres tâches et l'extraction laissent la main-d'œuvre active du tour suivant.
-                active = min(w.industries, mp, max(0, population - workers - mine.extracted))
+                active = min(w.industries, mp, max(0, population - workers - idle - mine.extracted))
                 if blockades is not None:
                     # NBL-D51 : une industrie bloquée ne peut pas produire (IV.7) ;
                     # le blocage relevé se retire de l'activité D13, comme ailleurs.

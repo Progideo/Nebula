@@ -10,10 +10,11 @@ de refus de résolution, en séparant les refus automatiques (l'état seul fait
 
 Usage d'analyse (docs/parite-depot-resolution.md) :
 
-    PYTHONPATH=src:tests python3 tests/parite_fuzz.py [graines] [--avant] [--pirates] [--traces]
+    PYTHONPATH=src:tests python3 tests/parite_fuzz.py [graines] [--avant | --avant-p4] [--pirates] [--traces]
     PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer reference.json candidat.json
 
-`--avant` mesure le comportement antérieur au lot P1 (NBL-D55). `--pirates`
+`--avant` mesure le comportement antérieur au lot P1 (NBL-D55), donc aussi à P4 ;
+`--avant-p4` celui d'après P1 et avant le lot P4 (NBL-D89). `--pirates`
 tire les profils du piratage automatique avec un Pirate (`PIRATE_PROFILES`).
 `--traces` écrit, au lieu des compteurs, la trace JSON de chaque galaxie ;
 `--comparer reference.json candidat.json` compare deux de ces fichiers. Le fuzz
@@ -331,6 +332,21 @@ def run_profile(profile, seeds, **kwargs):
     return stats, codes["ouverture"], codes["automatique"], codes["ordres"]
 
 
+def before_p4(profile):
+    """Rétablit le comportement antérieur au lot P4 (NBL-D89), P1 compris, le temps d'une mesure.
+
+    Avant P4, seuls les profils dotés de D13 comptaient la main-d'œuvre de la mine
+    à la mise au point ; les autres profils du blocage refusaient le tour où elle
+    change l'extraction ou les industries actives (`emigration_et_mine_hors_tranche`,
+    `industrie_et_main_d_oeuvre_miniere_hors_tranche`). `profile` est ignoré.
+    """
+    from unittest import mock
+    import nebula.coloniser as engine
+
+    return mock.patch.object(engine, "mine_workforce_settlement_supported",
+                             engine.local_mining_workforce_supported)
+
+
 def before_p1(profile):
     """Rétablit, pour `profile`, le comportement antérieur au lot P1 (NBL-D55) le temps d'une mesure.
 
@@ -339,6 +355,7 @@ def before_p1(profile):
     joueur sous des VC adverses en guerre faisait refuser le tour
     (`blocage_industriel_minier_hors_tranche`) au poids 1 comme à chaque
     contrôle du relevé, et l'activité d'une mine devait égaler son maximum.
+    P4 (NBL-D89), postérieur, est retiré aussi (`before_p4`).
     """
     from contextlib import ExitStack
     from unittest import mock
@@ -347,6 +364,7 @@ def before_p1(profile):
     from nebula.industry_blockade import BlockadeOutsideSlice
 
     stack = ExitStack()
+    stack.enter_context(before_p4(profile))
     stack.enter_context(mock.patch.multiple(
         engine, mine_blockade_supported=engine.missionary_conversion_supported,
         blockade_retake_supported=engine.missionary_conversion_supported))
@@ -373,20 +391,25 @@ def before_p1(profile):
 
 def _profile_scope(profile, before):
     from contextlib import nullcontext
-    return before_p1(profile) if before else nullcontext()
+    return {"p1": before_p1, "p4": before_p4}[before](profile) if before else nullcontext()
 
 
 # Codes que P1 (NBL-D55) peut lever : un tour refusé ainsi par le moteur de
 # référence peut se résoudre, ou s'arrêter plus loin sur un autre refus.
 P1_CODES = frozenset(("blocage_industriel_minier_hors_tranche", "blocage_industriel_variable_hors_tranche",
                       "industrie_active_miniere_initiale_hors_tranche"))
+# Codes que P4 (NBL-D89) peut lever : main-d'œuvre de la mine sans D13.
+P4_CODES = frozenset(("industrie_et_main_d_oeuvre_miniere_hors_tranche", "emigration_et_mine_hors_tranche",
+                      "croissance_et_main_d_oeuvre_miniere_hors_tranche"))
 
 
 def compare_traces(reference, candidate):
     """Fuzz différentiel : compteurs, et galaxies où un tour déjà résolu change.
 
     Chaque tour résolu par la référence doit l'être à l'identique (même
-    empreinte). Un refus de la référence hors de `P1_CODES` doit rester le même.
+    empreinte). Un refus de la référence hors de `P1_CODES` et `P4_CODES` doit
+    rester le même ; un refus de ces codes peut se résoudre, ou s'arrêter plus
+    loin sur un autre refus.
     """
     counts, broken = Counter(), []
     for name in reference:
@@ -400,9 +423,11 @@ def compare_traces(reference, candidate):
                 broken.append((name, seed, "tour_resolu_change"))
             elif resolved < len(before):
                 refusal = before[resolved]
-                if refusal[2] in P1_CODES:
-                    counts["refus_p1_reference"] += 1
-                    counts["refus_p1_changes"] += after[resolved] != refusal
+                lot = "p1" if refusal[2] in P1_CODES else "p4" if refusal[2] in P4_CODES else None
+                if lot is not None:
+                    counts[f"refus_{lot}_reference"] += 1
+                    counts[f"refus_{lot}_changes"] += after[resolved] != refusal
+                    counts[f"refus_{lot}_resolus"] += after[resolved][1] == "resolu"
                 elif after[resolved:] != before[resolved:]:
                     broken.append((name, seed, "autre_refus_change"))
             counts["identiques"] += after == before
@@ -418,7 +443,8 @@ def compare_files(reference, candidate):
 def main(argv):
     flags = {a for a in argv if a.startswith("--")}
     argv = [a for a in argv if not a.startswith("--")]
-    before, pirates = "--avant" in flags, "--pirates" in flags
+    before = "p1" if "--avant" in flags else "p4" if "--avant-p4" in flags else None
+    pirates = "--pirates" in flags
     if "--comparer" in flags:
         return print(compare_files(*argv[1:3]))
     seeds = int(argv[1]) if len(argv) > 1 else 400

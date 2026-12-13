@@ -51,18 +51,6 @@ def _restricted(site, available):
     return industry_blockade(site.owner, available, available, available, site.vi, site.vp, site.orbit).available
 
 
-def settled_activity(world, fleets):
-    """NBL-D55 : industries actives qu'une mise au point sans D13 publie pour `world`.
-
-    L'orbite relevée en fin de tour est celle de l'instantané suivant (le relevé
-    est stable hors des étapes de capture et de piratage, où il est repris) :
-    `min(industries, population, MP)` moins les UP que cette orbite bloque.
-    """
-    maximum = min(world.industries, world.population, world.mp)
-    site = _site(world, _orbits(fleets))
-    return maximum if site is None else _restricted(site, maximum)
-
-
 class BlockadeWindow:
     """Fixe les forces au poids 1, sans figer les stocks de MP de la mise au point."""
 
