@@ -68,6 +68,7 @@ _ACTIONS = {
     Action.BUILD_VP: "Construire des VP",
     Action.LOAD_MP: "Charger des matières premières",
     Action.UNLOAD_MP: "Décharger des matières premières",
+    Action.UNLOAD_PC: "Décharger des produits de consommation (PC)",
     Action.RESEARCH_DEP: "Rechercher le déplacement (DEP)",
     Action.RESEARCH_CAR: "Rechercher la cargaison (CAR)",
     Action.RESEARCH_ATT: "Rechercher l’attaque (ATT)",
@@ -130,6 +131,8 @@ _DIAGNOSTICS = {
     "ordres_mp_multiples_hors_tranche": "Ne préparez qu’un chargement et qu’un déchargement par flotte.",
     "flotte_logistique_non_autorisee": "Cette flotte n’est pas disponible pour cet ordre.",
     "cargaison_connue_mp_insuffisante": "La cargaison connue ne contient pas assez de matières premières.",
+    "cargaison_pc_insuffisante": "Après un éventuel sondage et le déchargement de MP de la phase 8, la cargaison "
+                                 "connue ne contient pas assez de matières premières pour ces PC.",
     "autorisation_chargement_mp_a_verifier": "L’autorisation de charger sur ce monde sera vérifiée à la résolution.",
     "possession_monde_de_charge_non_etablie": "Le rapport et le brouillon n’établissent pas la possession du monde.",
     "credit_de_recherche_non_publie": "Le crédit déjà acquis ne figure pas dans le rapport. La progression reste à vérifier.",
@@ -196,6 +199,10 @@ _CONDITIONS = {
     "possession_au_poids_3": "Vérifier la possession du monde à la phase 3.",
     "budget_up_au_poids_3": "Les unités de production doivent être disponibles pour la construction.",
     "cargaison_disponible_au_poids_8": "La cargaison doit être disponible à la phase 8.",
+    "cargaison_disponible_au_poids_9": "Les PC sont pris sur la cargaison restante à la phase 9, après les MP "
+                                       "déchargées à la phase 8.",
+    "deconversion_aleatoire": "Chaque PC a une chance sur deux de déconvertir un converti ; les PC sont "
+                              "consommés dans tous les cas.",
     "orbite_avant_deplacement": "Le déchargement se fait sur le monde d’orbite avant le déplacement.",
     "possession_au_poids_13": "Le monde doit vous appartenir à la phase 13.",
     "possession_ou_autorisation_au_poids_13": "À la phase 13, vous devez posséder le monde ou avoir l’autorisation de son propriétaire.",
@@ -329,7 +336,8 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
     if order.action in BUILD_ACTIONS:
         destination = f" sur la flotte {order.target}" if order.target else f" sur {order.subject}"
         return _ACTIONS[order.action] + destination
-    if order.action in MP_ACTIONS:
+    if order.action in MP_ACTIONS or order.action is Action.UNLOAD_PC:
+        # Lot M5 : « F_f D (x) PC » se dépose comme ordre structuré, lisible ici.
         limit = " · Quantité maximale" if order.amount is None else ""
         return f"{_ACTIONS[order.action]} · flotte {order.subject}{limit}"
     if order.action in COMBAT_ACTIONS:

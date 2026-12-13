@@ -738,7 +738,7 @@ Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
 Dans le rapport d’un tour, un Missionnaire voit, comme s’il y avait une
 flotte, l’état final des mondes où se trouvent ses convertis en fin de tour et
 de ceux où il en a perdu ce tour (Foi perdante d’un conflit, mortalité de
-surpopulation) : description du monde, convertis publiés, flottes en orbite et
+surpopulation, déconversion par PC depuis NBL-D57) : description du monde, convertis publiés, flottes en orbite et
 captures. Cette vue ne crée aucune rencontre ni droit de messagerie. L’ancien
 propriétaire d’un monde pris par conversion le voit aussi à la fin du tour,
 même sans flotte sur place. Les autres règles de visibilité ne changent pas,
@@ -981,6 +981,123 @@ privé les nouveaux venus de leur conversion. § IV.2 p. 14 fait rapporter les
 d’ordre, et D49 informe la Foi. Recommandation retenue selon la consigne du
 propriétaire du projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m4--profil-missionnaire-emigration1).
+
+## NBL-D56 — Qui décharge des PC, où et combien (acceptée le 13 décembre 2026)
+
+Dans `missionnaire-deconversion/1`, l’ordre structuré `decharger_pc`
+(correspondance historique « F_f D (x) PC ») est donné par le propriétaire de
+la flotte, quelle que soit sa classe, sur le monde ordinaire de son orbite,
+quel qu’en soit le propriétaire : le sien, celui d’un autre joueur, un monde
+neutre ou inhabité. Il prend x MP de la cargaison au poids 9, après les
+déchargements de MP du poids 8 ; sans x, toute la cargaison restante. Les PC
+sont consommés : ils ne s’ajoutent jamais au stock du monde. Une flotte reçoit
+au plus un ordre de PC par tour, comme pour les MP (`ordres_mp_multiples_hors_tranche`).
+Au dépôt, x ne doit pas dépasser la cargaison connue, diminuée des MP déchargées
+au poids 8 (toute la cargaison connue pour un déchargement de MP sans quantité)
+et, si la flotte sonde au poids 2, réduite au pire cas de D10 (VC restants plus
+VT, le CAR valant au moins 1) : sinon refus `cargaison_pc_insuffisante`, le code
+que lève la résolution. Sans x, rien ne peut dépasser : s’il ne reste rien,
+l’ordre échoue (`aucun_pc_a_decharger`) sans faire échouer le tour.
+
+FE, flotte de Maxtor de 3 VC et 2 VT, porte 5 MP en orbite d’E0 : « FE D 3 PC »
+laisse 2 MP à bord et E0 garde ses 20 MP au sol ; « FE D 3 MP » puis
+« FE D 3 PC » est refusé au dépôt (5 − 3 = 2) ; « FE D MP » puis « FE D PC »
+est recevable et le second ordre échoue sans effet. Si FE n’a que 2 VC, 0 VT et
+2 MP et sonde un voisin, « FE D 2 PC » est refusé (une seule MP survit au
+sondage), « FE D 1 PC » et « FE D PC » sont recevables.
+
+R02 § V.3, p. 24 : « F_f D (x) PC : la Flotte f Décharge x MP sous forme de PC.
+Si x n’est pas spécifié, tous les MP transportés sont déchargés » et « Il est
+possible de décharger des MP sur n’importe quel monde » ; les restrictions de
+propriétaire ou de déclaration ne visent que les populations et les robots.
+§ VI.4.3, p. 31 : « il est possible à une flotte transportant des MP de
+décharger ceux-ci sous forme de Produits de Consommation » et « Les MP sont
+ensuite perdus. Ils sont consommés par la population ». § VIII.1, p. 46, place
+le poids 9 après le poids 8. Le refus au dépôt du pire cas reprend la parité de
+`logistique-mp/1` et de D10. Recommandation retenue selon la consigne du
+propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m5--profil-missionnaire-deconversion1).
+
+## NBL-D57 — Un tirage par PC, monde par monde (acceptée le 13 décembre 2026)
+
+À la « Résolution des déchargements de PC », les PC déchargés sur un même monde
+sont mis en commun et numérotés dans l’ordre des identifiants de flotte, puis
+dans la flotte. Chaque PC fait un tirage de borne 2, succès sur 0, clé
+`(partie, tour, "9", "deconversion", monde, rang)`, et un succès déconvertit un
+converti, qui devient non-converti. Dès qu’il ne reste plus de converti, les PC
+suivants sont perdus sans tirage, le résultat étant certain ; sur un monde sans
+converti, aucun tirage n’est fait. Si plusieurs Foi sont présentes (convertis
+arrivés au poids 5, NBL-D54), le converti perdu est tiré uniformément parmi les
+convertis restants (clé `deconversion_foi`, même rang, borne égale à leur
+nombre, Foi dans l’ordre de leurs identifiants) ; une Foi seule restante n’entre
+dans aucun conflit, et les autres entrent dans le conflit A3 de l’étape
+« Conversion » avec ce qui leur reste. Un PC est efficace s’il a déconverti ;
+les autres sont inutilisés. Les points de § VI.7 (+15 par PC efficace, +1 par
+PC inutilisé) ne reviennent qu’au Marchand, que la base n’admet pas
+(`classe_hors_tranche`) : ils restent hors tranche, et aucune autre classe ne
+marque de point pour des PC. L’attribution des PC efficaces aux flottes par
+rang (événement interne `pc_efficaces`) est prête pour ce décompte.
+
+E0, monde de Maxtor, a 10 habitants dont 4 convertis de Miria. « FE D 3 PC »
+avec les tirages succès, échec, succès déconvertit 2 convertis : il en reste 2,
+qui valent 0,5 conversion à l’étape « Conversion ». « FE D PC » sur 5 MP, avec
+quatre succès, retire les 4 convertis au rang 3 ; le cinquième PC n’est pas tiré.
+Avec 3 convertis, FE (3 PC) et FP (2 PC) : rangs 0 à 2 pour FE, 3 et 4 pour FP ;
+succès, échec, succès, succès retirent le dernier converti au rang 3, FE a 2 PC
+efficaces, FP 1, et son second PC est perdu sans tirage, quels que soient les
+identifiants des ordres. Sur P0, 5 convertis de Jason et 3 de Miria arrivés au
+poids 5 : deux succès tirent sur 8 puis sur 7 convertis ; un tirage de 6 retire
+un converti de Miria (J J J J J M M M), puis 0 un de Jason : il reste J 4 et M 2.
+
+R02 § VI.4.3, p. 31 : « Les MP déchargés de cette façon ont chacun une chance sur
+deux de déconvertir un converti ». Un tirage par PC suit la lettre (« chacun »),
+garde le journal lisible et rejouable PC par PC, et donne directement les PC
+efficaces de § VI.7 ; un tirage binomial unique demanderait une borne en 2ⁿ et
+une convention pour répartir le résultat entre flottes. La mise en commun par
+monde et la numérotation par flotte rendent le résultat indépendant de l’ordre de
+saisie. § VIII.1, p. 46 : « On note juste les déchargements. Rien ne se passe »,
+puis « On détermine quels sont les PC qui déconvertissent ou non ». Le tirage
+uniforme entre Foi est une convention du projet : R02 ne prévoit pas plusieurs
+Foi hors de l’étape « Conversion ». Recommandation retenue selon la consigne du
+propriétaire du projet du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m5--profil-missionnaire-deconversion1).
+
+## NBL-D58 — Monde déconverti et règles complètes de capture (acceptée le 13 décembre 2026)
+
+Dans `missionnaire-deconversion/1`, la déconversion ne change jamais le
+propriétaire au poids 9. Un monde entièrement converti qui perd des convertis
+le reste seulement si l’étape « Conversion » le convertit de nouveau en entier ;
+sinon D48 ne le protège plus et il suit la capture ordinaire avec les convertis
+qui lui restent. Comme un ordre peut maintenant retirer tous les convertis d’un
+monde, le critère de D52 (convertis présents ou conflit de Foi au tour) ne
+suffit plus : dans ce profil, les règles complètes de capture valent pour tous
+les mondes — enveloppes selon D15, neutralisation d’une mine disputée comme dans
+`neutralisation-mines/1`, et enveloppes sur un monde neutre protégé comme dans
+`enveloppes-protections-neutres/1`. Pour tout lot que M4 résout, le résultat est
+identique ; seuls des refus de la base à l’étape de capture disparaissent.
+
+M0, monde de Miria entièrement converti (10 convertis), accueille FE de Maxtor
+en guerre avec 8 MP : sans PC, M0 reste à Miria (D48). « FE D PC » avec huit
+succès laisse 2 convertis, qui valent 0,5 conversion arrondie vers le bas :
+Maxtor prend M0 avec ses 2 convertis de Miria, qui perd 20 points de monde
+converti et 5 de monde possédé ; si M0 a 1 VP, il reste à Miria. Avec un seul
+succès, 9 convertis valent 2,25 et M0 redevient entièrement converti. N, neutre,
+porte 3 convertis de Miria, une enveloppe de K et des VC en guerre de P et de
+Maxtor : P décharge 3 PC, tous efficaces, et l’enveloppe devient neutre (D15) ;
+au tour suivant, sans ordre et sans converti, M4 lèverait
+`enveloppe_plusieurs_camps_hors_tranche`, M5 se résout. Un monde neutre protégé
+dont les convertis disparaissent n’est plus pris par sa Foi et garde ses
+enveloppes neutres au lieu du refus `enveloppe_protection_neutre_hors_tranche`.
+
+R02 § VII.4, p. 44 : un monde entièrement converti « ne peut plus être capturé à
+moins de déconvertir une partie de la population » ; § VII.4, p. 44, rend
+neutre un monde disputé « ainsi que toutes les flottes vides ». D52 écartait
+l’extension à tout le profil pour garder M3 égal à sa base ; ici, la recette
+compare M5 à M4 et ne change que des refus. Limiter l’extension aux mondes
+déconvertis au tour ne suffirait pas : le tour suivant, sans ordre, n’en garde
+aucune trace. Recommandation retenue selon la consigne du propriétaire du projet
+du 12 décembre 2026.
+Voir [le Missionnaire](missionnaire.md#m5--profil-missionnaire-deconversion1).
 
 ## Hors périmètre de la référence documentaire
 
