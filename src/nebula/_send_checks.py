@@ -9,7 +9,7 @@ from .knowledge import ActiveIndustryMineDetails, ActiveMevaMineDetails, Knowled
 
 _FLEET_SUBJECTS = (MOVEMENTS | MP_ACTIONS | frozenset(POSTURES) | {
     Action.PROBE_VC, Action.FIRE, Action.CONDITIONAL_FIRE, Action.FIRE_PROTECTIONS,
-    Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.GIFT_FLEET,
+    Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB, Action.GIFT_FLEET,
 })
 _PRODUCTION = BUILD_ACTIONS | frozenset(ALL_RESEARCH_ACTIONS) | {
     Action.BUILD_INDUSTRY, Action.RAISE_POPULATION_CAP, Action.EMIGRATE_ROBOTS,

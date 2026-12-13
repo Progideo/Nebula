@@ -39,7 +39,11 @@ cargaison, blocage d'un monde industriel exposé et enveloppes en orbite du mond
 attaqué, pour toute population du monde au poids 14. Depuis R6, elle couvre
 l'émigration de robots de `robotron-emigration/1` (NBL-D95) : dépense du budget et
 des MP, population changée au départ et au renfort (blocage, capture), et, vers
-un monde neutre, aucune flotte étrangère publiée ni enveloppe propre en orbite.
+un monde neutre, aucune flotte étrangère publiée ni enveloppe propre en orbite. Depuis R7,
+elle couvre la bombe de `robotron-bombe/1` (NBL-D102) : largage sur un monde industriel exposé
+(blocage IV.7) ou sur un monde où une enveloppe vide et une flotte armée resteraient (capture d'un
+monde sans population) ; construction au poids 15 avec moins de 25 VC connus, flotte vidée,
+cargaison, ou VC changés sur un monde exposé.
 """
 
 from dataclasses import replace
@@ -699,6 +703,46 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             # Une enveloppe vide sur un monde robotisé ou vidé changerait de camp (D15) ou ferait lever la
             # capture de la base (`enveloppe_monde_sans_population_hors_tranche`).
             refused[CAPTURE].add(o.id)
+
+    # -- Bombe (lot R7, NBL-D102). Largage au poids 14 : le monde d'orbite perd population, propriétaire,
+    #    industries et protections. Le relevé IV.7 d'un monde industriel exposé changerait
+    #    (`blocage_industriel_variable_hors_tranche`) ; sur le monde vidé, une enveloppe vide et une flotte
+    #    armée en orbite font lever la capture de la base (`enveloppe_monde_sans_population_hors_tranche`),
+    #    ce tour et aux tours suivants sans ordre. Construction au poids 15 : VC du poids 15 au plus bas
+    #    (comme l'attaque de robots), flotte vidée, cargaison, et relevé IV.7 du monde final de la flotte.
+    attack_spent = Counter()
+    for o in orders:
+        if o.action is Action.ROBOT_ATTACK and o.subject in own and isinstance(o.amount, int):
+            attack_spent[o.subject] += max(0, o.amount) // 2
+    for o in orders:
+        if o.action is Action.DROP_BOMB and o.subject in own:
+            ident = own[o.subject].world
+            details = fresh(ident)
+            if details is None:
+                continue  # Déjà refusé par l'aperçu.
+            industries = details.industries + (built_industries[ident] if details.owner == player else 0)
+            if industries and (exposure.get(ident)
+                               or any(owner is not None and vc_max for _, owner, vc_max, _ in foreign.get(ident, ()))):
+                refused[BLOCKADE].add(o.id)
+            here = fleets_at(ident, final=True)
+            envelopes = any(not total for _, _, _, total in foreign.get(ident, ())) or any(
+                not size(g, "vc") + size(g, "vt") for g in here)
+            armed = any(total for _, _, _, total in foreign.get(ident, ())) or any(
+                not peaceful[g.id] and size(g, "vc") + size(g, "vt") for g in here)
+            if envelopes and armed:
+                refused[CAPTURE].add(o.id)
+        elif o.action is Action.BUILD_BOMB and o.subject in own:
+            f = own[o.subject]
+            vc = f.vc + floor_vc[f.id] - lost[f.id]["vc"] - attack_spent[f.id]
+            vt = f.vt - lost[f.id]["vt"]
+            if vc < 25:
+                refused["vc_de_bombe_insuffisants"].add(o.id)
+            elif vc - 25 + vt <= 0:
+                refused["bombe_flotte_videe_hors_tranche"].add(o.id)
+            elif getattr(f, "cargo_mp", 0) or any(c.action is Action.LOAD_MP and c.subject == f.id for c in orders):
+                refused["bombe_cargaison_hors_tranche"].add(o.id)
+            if exposure.get(destination.get(f.id, f.world)) or exposure.get(f.world):
+                refused[BLOCKADE].add(o.id)
 
     # -- Émigration de robots vers un monde neutre (poids 5, lot R6, NBL-D95). Selon la population au poids 5,
     #    les robots prennent le monde (robotisé, jamais repris par une capture ordinaire, NBL-D76), ou il reste

@@ -100,6 +100,8 @@ class Action(str, Enum):
     ROBOTS_TO_VP = "transformer_robots_en_vp"
     ROBOTS_TO_INDUSTRY = "transformer_robots_en_industries"
     DROP_BOMB = "larguer_bombe"
+    # Lot R7 (`robotron-bombe/1`) : R02 § VII.1.4 p. 39 et § VIII.1 p. 47 (poids 15).
+    BUILD_BOMB = "construire_bombe"
     NAME_WORLD = "nommer_monde"
     PLUNDER_WORLD = "piller_monde"
     GIFT_FLEET = "offrir_flotte"
@@ -179,6 +181,8 @@ CATALOGUE = MappingProxyType({
     Action.CONDITIONAL_FIRE: Rule("14", "F_f ? F_g", exclusive=True, supported=False),
     Action.ROBOT_ATTACK: Rule("14", "F_f T x R", exclusive=True, supported=False),
     Action.DROP_BOMB: Rule("14", "F_f L BOMBE", exclusive=True, supported=False),
+    # Lot R7 : « La construction de la bombe n'est pas exclusive » (§ VII.1.4 p. 39), poids 15 (§ VIII.1 p. 47).
+    Action.BUILD_BOMB: Rule("15", "F_f C BOMBE", supported=False),
     Action.NAME_WORLD: Rule("16", 'M_m = "Nom"', supported=False),
     Action.PLUNDER_WORLD: Rule("16", "M_m P", supported=False),
     Action.GIFT_FLEET: Rule("17", "F_f C : j", exclusive=True, supported=False),
@@ -335,6 +339,7 @@ ROBOTRON_ROBOTS_PROFILE = Profile(slice="robotron-robots/1")
 ROBOTRON_CONSTRUCTION_PROFILE = Profile(slice="robotron-construction/1")
 ROBOTRON_ATTACK_PROFILE = Profile(slice="robotron-attaque/1")
 ROBOTRON_EMIGRATION_PROFILE = Profile(slice="robotron-emigration/1")
+ROBOTRON_BOMB_PROFILE = Profile(slice="robotron-bombe/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -829,9 +834,26 @@ def robotron_emigration_supported(profile: Profile) -> bool:
     sur un monde neutre, ils le prennent avec ses protections s'il en reste après l'échange de NBL-D82
     (NBL-D92) ; un monde humain, propre ou d'autrui, un monde robotisé d'autrui et les mines restent hors
     tranche (NBL-D93) ; les robots émigrés ne travaillent pas au tour de leur arrivée (NBL-D94).
-    Chargement de robots, bombe et tirs sur les populations restent hors tranche (R7 à R9).
+    Chargement de robots, bombe et tirs sur les populations restent hors tranche (R7 à R9). Le lot R7
+    reprend tout ce profil.
     """
-    return profile == ROBOTRON_EMIGRATION_PROFILE
+    return profile == ROBOTRON_EMIGRATION_PROFILE or robotron_bomb_supported(profile)
+
+
+def robotron_bomb_supported(profile: Profile) -> bool:
+    """Lot R7 du Robotron : la Bombe, « F_f C BOMBE » et « F_f L BOMBE » (R02 § VII.1.4 p. 39, § VIII.1).
+
+    Le profil reprend R6. Toute classe admise (Empereur, Antiquaire, Robotron) construit une bombe au
+    poids 15 en transformant 25 VC d'une flotte, qui la transporte ensuite (une seule par flotte, NBL-D96),
+    et la largue au poids 14 sur son monde d'orbite par un ordre exclusif, même vide (NBL-D97) : toute
+    population, robots compris, est tuée, industries, VI, VP et MP disparaissent, le plafond tombe à 0 et
+    le monde devient neutre, marqué « bombé » ; les flottes en orbite ne subissent rien (NBL-D98). Le
+    Robotron gagne 200 points par bombe larguée, plus 2 par population humaine, industrie, VI et VP
+    détruits ; tout autre joueur perd 100 points par bombe (NBL-D99). La bombe se voit sur la flotte et
+    le monde bombé à qui les voit (NBL-D100). Mines, bombes de plusieurs joueurs ou bombe et attaque de
+    robots sur un même monde restent hors tranche (NBL-D101).
+    """
+    return profile == ROBOTRON_BOMB_PROFILE
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -894,6 +916,8 @@ def action_supported(profile: Profile, action: Action) -> bool:
         return robotron_attack_supported(profile)
     if action is Action.EMIGRATE_ROBOTS:
         return robotron_emigration_supported(profile)
+    if action in (Action.DROP_BOMB, Action.BUILD_BOMB):
+        return robotron_bomb_supported(profile)
     if action is Action.DECLARE_JIHAD:
         return missionary_jihad_supported(profile)
     if action is Action.UNLOAD_PC:
@@ -1118,6 +1142,19 @@ class Converts:
 
 
 @dataclass(frozen=True)
+class BombLedger:
+    """Lot R7 : bombes de la galaxie (R02 § VII.1.4 p. 39 et notations p. 49).
+
+    `fleets` : flottes qui transportent une bombe (`F#102`), une au plus chacune (NBL-D96), quel que soit
+    leur propriétaire, neutre compris ; `worlds` : mondes détruits par la bombe « au moins une fois »
+    (`M#28`). Triés, sans doublon. Profil `robotron-bombe/1` seulement.
+    """
+
+    fleets: tuple[str, ...] = ()
+    worlds: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Snapshot:
     game: str
     turn: int
@@ -1138,6 +1175,7 @@ class Snapshot:
     jihad: Optional[JihadLedger] = None  # Lot M7 : Jihad et compteurs de corruption.
     # Lot R3 : mondes robotisés, triés ; leur population est entièrement faite de robots (`P=25R`).
     robots: Optional[tuple[str, ...]] = None
+    bombs: Optional[BombLedger] = None  # Lot R7 : flottes porteuses et mondes bombés.
 
 
 @dataclass(frozen=True)
@@ -1260,6 +1298,7 @@ class Resolution:
     converts: Optional[tuple[Converts, ...]] = None  # État final du profil M2.
     jihad: Optional[JihadLedger] = None  # Lot M7 : registre après la mise au point.
     robots: Optional[tuple[str, ...]] = None  # Lot R3 : mondes robotisés après la mise au point.
+    bombs: Optional[BombLedger] = None  # Lot R7 : bombes après la mise au point.
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -1475,6 +1514,26 @@ def check_robots(robots, worlds) -> frozenset[str]:
     return frozenset(robots)
 
 
+def check_bombs(ledger, worlds, fleets) -> BombLedger:
+    """Invariants du registre des bombes du lot R7 ; le rend.
+
+    R02 § VII.1.4 p. 39 : « La flotte transporte alors la bombe » (une au plus, NBL-D96) ; notations p. 49 :
+    `F#102` (la flotte transporte la bombe), `M#28` (monde détruit par la bombe « au moins une fois »).
+    Une flotte porteuse existe, quel que soit son propriétaire ; un monde bombé est un monde ordinaire.
+    """
+    if (type(ledger) is not BombLedger or type(ledger.fleets) is not tuple or type(ledger.worlds) is not tuple
+            or any(type(ident) is not str for ident in ledger.fleets + ledger.worlds)):
+        raise InvalidTurn("bombes_invalides")
+    for idents in (ledger.fleets, ledger.worlds):
+        if list(idents) != sorted(set(idents)):
+            raise InvalidTurn("bombes_non_triees_ou_plusieurs_fois")
+    if any(ident not in fleets for ident in ledger.fleets):
+        raise InvalidTurn("bombe_flotte_inconnue")
+    if any(ident not in worlds or worlds[ident].kind != "ordinaire" for ident in ledger.worlds):
+        raise InvalidTurn("monde_bombe_invalide")
+    return ledger
+
+
 def _check_snapshot(state):
     if not isinstance(state, Snapshot):
         raise InvalidTurn("instantane_invalide")
@@ -1639,6 +1698,10 @@ def _check_snapshot(state):
         raise UnsupportedScenario("convertis_hors_tranche")
     if robotron_robots_supported(state.profile):
         check_robots(state.robots, worlds)
+    if robotron_bomb_supported(state.profile):
+        check_bombs(state.bombs, worlds, fleets)
+    elif state.bombs is not None:
+        raise UnsupportedScenario("bombes_hors_tranche")
     if missionary_jihad_supported(state.profile):
         try:
             check_jihad_ledger(state.jihad, {p.id: p.role for p in players.values()}, worlds,
@@ -1758,6 +1821,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     graph = {w.id: w.links for w in worlds.values()} if route_supported(state.profile) else {}
     robotized = frozenset(state.robots) if robotron_construction_supported(state.profile) else frozenset()
     attackers = defaultdict(set)  # Lot R5 : joueurs qui lancent des robots sur chaque monde.
+    # Lot R7 : flottes porteuses à l'ouverture, joueurs qui larguent une bombe sur chaque monde, constructeurs.
+    carriers = frozenset(state.bombs.fleets) if robotron_bomb_supported(state.profile) else frozenset()
+    bombers, bomb_builders = defaultdict(set), set()
     # Lot R6 : joueurs qui émigrent des robots, ou des populations, vers chaque monde au poids 5.
     robot_senders, human_senders = defaultdict(set), defaultdict(set)
     for o in orders:
@@ -1919,6 +1985,27 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
             if len(attackers[world.id]) > 1:
                 # NBL-D86 : plusieurs joueurs lancent des robots sur un même monde au même tour.
                 raise UnsupportedScenario("attaques_robots_concurrentes_hors_tranche")
+        elif o.action in (Action.DROP_BOMB, Action.BUILD_BOMB):
+            # Lot R7 (R02 § VII.1.4 p. 39) : « F_f L BOMBE » au poids 14, « F_f C BOMBE » au poids 15, sans
+            # cible ni quantité, sur une flotte de l'auteur (NBL-D96, NBL-D97).
+            fleet = fleets.get(o.subject)
+            if type(o) is not Order or o.target is not None or o.amount is not None:
+                raise InvalidTurn("ordre_mal_forme")
+            if fleet is None or fleet.owner != o.player:
+                raise InvalidTurn("bombe_flotte_invalide")
+            if o.action is Action.BUILD_BOMB:
+                if o.subject in bomb_builders:
+                    raise InvalidTurn("constructions_de_bombe_multiples")
+                bomb_builders.add(o.subject)
+            elif o.subject not in carriers:
+                # Une bombe construite au poids 15 ne se largue qu'à un tour suivant (§ VIII.1 p. 47).
+                raise InvalidTurn("bombe_absente")
+            else:
+                world = worlds[fleet.world]
+                if world.mining_capacity or isinstance(world, MiningWorld):
+                    # NBL-D101 : compteurs D08 et D09 et capacité minière d'un monde rasé non tranchés.
+                    raise UnsupportedScenario("bombe_mine_hors_tranche")
+                bombers[world.id].add(o.player)
         elif o.action is Action.FIRE_PROTECTIONS:
             fleet = fleets.get(o.subject)
             world = worlds[fleet.world] if fleet is not None else None
@@ -1979,6 +2066,17 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     for (ident, ship), required in world_probes.items():
         if required > getattr(worlds[ident], ship):
             raise InvalidTurn(f"{ship}_de_sondage_insuffisants")
+    for ident, players_here in sorted(bombers.items()):
+        # NBL-D101 : bombes de plusieurs joueurs, ou bombe et attaque de robots, sur un même monde au même tour.
+        if len(players_here) > 1:
+            raise UnsupportedScenario("bombes_concurrentes_hors_tranche")
+        if attackers.get(ident):
+            raise UnsupportedScenario("bombe_et_attaque_robots_hors_tranche")
+    for o in orders:
+        if o.action is Action.BUILD_BOMB and o.subject in carriers:
+            # NBL-D96 : une flotte transporte une bombe au plus ; celle qu'elle largue au poids 14 est partie.
+            if not any(d.action is Action.DROP_BOMB and d.subject == o.subject for d in orders):
+                raise InvalidTurn("bombe_deja_transportee")
     for ident, senders in sorted(robot_senders.items()):
         # NBL-D93 : au poids 5, des robots ne rencontrent ni des populations émigrées au même tour ni les robots
         # d'un autre joueur.
@@ -2653,6 +2751,84 @@ def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captu
     return frozenset(robotized)
 
 
+BOMB_COST_VC = 25  # R02 § VII.1.4 p. 39 : « il faut transformer 25 VC se trouvant sur une flotte en bombe ».
+BOMB_POINTS, BOMB_PENALTY = 200, -100  # § VI.5 p. 31 ; § VII.1.4 p. 39.
+
+
+def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_worlds, events, outcome,
+                   dropped, kills, gains, industry_kills):
+    """Lot R7 : bombes larguées au poids 14 (R02 § VII.1.4 p. 39). Rend l'ensemble robotisé.
+
+    Chaque flotte porteuse qui largue perd sa bombe, même vide ou détruite au même poids (« il n'est pas
+    possible d'empêcher une flotte de larguer sa bombe même en tirant dessus », NBL-D97). Le monde d'orbite
+    est « entièrement détruit » une fois, quel que soit le nombre de bombes : « Toute vie qui s'y trouvait est
+    entièrement et instantanément tuée » (humains et robots), « les industries retombent à zéro, les VP et VI
+    disparaissent et la limite de population devient 0. Seuls les éventuels trésors […] restent » (MP
+    comprises, NBL-D98) ; « le monde devient forcément neutre » et porte la marque des mondes bombés.
+    Points (NBL-D99) : chaque bombe compte dans `dropped` ; au Robotron, 2 points par population humaine
+    (`kills`), par VI ou VP (`gains`, avec la trace `destruction_du_robotron`) et par industrie
+    (`industry_kills`) détruites ; les robots détruits ne comptent pas (NBL-D84).
+    """
+    hit = {}
+    for o in orders:
+        if o.action is not Action.DROP_BOMB:
+            continue
+        f = fleets[o.subject]
+        carriers.discard(f.id)
+        dropped[o.player] += 1
+        hit.setdefault(f.world, (o.player, f.id))
+        outcome(o)
+        events.append(Event("14", "largage_bombe", f.id, o.player, f.world))
+    robotized = set(robotized)
+    for ident, (player, unit) in sorted(hit.items()):
+        w = worlds[ident]
+        robots = w.population if ident in robotized else 0
+        humans = w.population - robots
+        ships = w.vi + w.vp
+        events.append(Event("14", "monde_bombe", ident, player, w.owner, w.population))
+        for kind, amount in (("populations_tuees_par_bombe", humans), ("robots_detruits_par_bombe", robots),
+                             ("industries_detruites_par_bombe", w.industries), ("protections_detruites_par_bombe", ships),
+                             ("mp_detruites_par_bombe", w.mp)):
+            if amount:
+                events.append(Event("14", kind, ident, player, w.owner, amount))
+        if players[player].role == "robotron":
+            kills[player] += 2 * humans
+            industry_kills[player] += 2 * w.industries
+            if ships:
+                gains[player] += 2 * ships
+                # Trace interne, non publiée, comme les tirs (NBL-D67 à NBL-D69).
+                events.append(Event("14", "destruction_du_robotron", unit, player, ident, ships))
+        worlds[ident] = replace(w, owner=None, population=0, cap=0, industries=0, vi=0, vp=0, mp=0)
+        robotized.discard(ident)
+        bombed_worlds.add(ident)
+    return frozenset(robotized)
+
+
+def _build_bombs(orders, fleets, players, carriers, events, outcome):
+    """Lot R7 : « F_f C BOMBE » au poids 15, après les combats (R02 § VII.1.4 p. 39, § VIII.1 p. 47, NBL-D96).
+
+    La flotte transforme 25 de ses VC du poids 15 en une bombe qu'elle transporte ensuite ; avec moins de 25
+    VC (pertes au combat comprises), rien n'est construit. Une flotte que la construction viderait, ou dont
+    la cargaison dépasserait la place restante, est hors tranche (enveloppe D15, délestage D19).
+    """
+    for o in orders:
+        if o.action is not Action.BUILD_BOMB:
+            continue
+        f = fleets[o.subject]
+        if f.vc < BOMB_COST_VC:
+            outcome(o, "vc_insuffisants_au_poids_15")
+            continue
+        after = replace(f, vc=f.vc - BOMB_COST_VC)
+        if not after.vc + after.vt:
+            raise UnsupportedScenario("bombe_flotte_videe_hors_tranche")
+        if after.cargo_mp > after.vc + after.vt * players[o.player].car:
+            raise UnsupportedScenario("bombe_cargaison_hors_tranche")
+        fleets[f.id] = after
+        carriers.add(f.id)
+        outcome(o)
+        events.append(Event("15", "construction_bombe", f.id, o.player, f.world))
+
+
 def _resolve_directional_declarations(state, batch, orders, players, events, outcomes):
     from .declarations import (
         DeclarationAction, DeclarationBatch, DeclarationOrder, DeclarationState, Permission, resolve_declarations_v1,
@@ -2848,6 +3024,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # la transformation changent leurs robots, jamais l'ensemble (NBL-D77, NBL-D80).
     robots = check_robots(state.robots, worlds) if robotron_robots_supported(state.profile) else None
     robotized = robots or frozenset()
+    # Lot R7 : flottes porteuses de bombe et mondes bombés à l'ouverture (`check_bombs` au contrôle d'instantané).
+    bomb_enabled = robotron_bomb_supported(state.profile)
+    carriers = set(state.bombs.fleets) if bomb_enabled else set()
+    bombed_worlds = set(state.bombs.worlds) if bomb_enabled else set()
+    bombs_dropped, industry_kills = Counter(), Counter()
     # Lot M7 : registre du Jihad, même contrôle des déclarations qu'au dépôt (NBL-D62).
     jihad_enabled = missionary_jihad_supported(state.profile)
     ledger = state.jihad if jihad_enabled else None
@@ -3616,7 +3797,16 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             if count and players[author].role == "missionnaire":
                 # Trace interne, non publiée : le motif du rapport privé en fait la somme.
                 events.append(Event("14", "destruction_du_missionnaire", unit, author, target, count))
+    if bomb_enabled:
+        # Lot R7 (R02 § VII.1.4 p. 39, § VIII.1 p. 47) : largage au poids 14, après les tirs et les déplacements,
+        # avec les conflits des attaques de robots ; « Les flottes qui se trouvent sur un monde qui se fait bomber
+        # ne prennent pas de dégâts ».
+        robotized = _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_worlds, events,
+                                   outcome, bombs_dropped, robotron_kills, robotron_gains, industry_kills)
+        robots = robotized
     frame("14")
+    if bomb_enabled:
+        _build_bombs(orders, fleets, players, carriers, events, outcome)
     converted_worlds = faith_worlds = frozenset()
     owners_before_capture = {ident: w.owner for ident, w in worlds.items()}
     fleets_before_capture = dict(fleets)
@@ -3957,6 +4147,15 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 # Lot R5 (R02 § VI.5 p. 31, NBL-D84) : 2 points par population humaine tuée par ses robots,
                 # publiés à chaque tour, même à zéro.
                 motives += (("populations_detruites", robotron_kills[p.id]),)
+            if bomb_enabled:
+                # Lot R7 (R02 § VI.5 p. 31, NBL-D99) : 200 points par bombe larguée, 2 par industrie détruite,
+                # publiés à chaque tour, même à zéro.
+                motives += (("bombes_larguees", BOMB_POINTS * bombs_dropped[p.id]),
+                            ("industries_detruites", industry_kills[p.id]))
+        if bomb_enabled and p.role != "robotron" and bombs_dropped[p.id]:
+            # Lot R7 (R02 § VII.1.4 p. 39, NBL-D99) : « tout joueur non robotron utilisant la bombe se verra
+            # pénalisé de 100 points » ; publié seulement s'il n'est pas nul, comme NBL-D59.
+            motives += (("bombes_larguees", BOMB_PENALTY * bombs_dropped[p.id]),)
         if penalties[p.id]:
             # NBL-D59 : publié seulement s'il n'est pas nul, pour qu'un tour sans tir du
             # Missionnaire garde le score de M5.
@@ -3978,7 +4177,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         tuple(draws), tuple(scores), plunder_grants, mp_loading_grants, treasures,
                         converts=None if converts is None else tuple(
                             Converts(ident, faith, count) for ident, (faith, count) in sorted(converts.items())),
-                        jihad=ledger, robots=None if robots is None else tuple(sorted(robots)))
+                        jihad=ledger, robots=None if robots is None else tuple(sorted(robots)),
+                        bombs=BombLedger(tuple(sorted(carriers)), tuple(sorted(bombed_worlds))) if bomb_enabled
+                        else None)
     if robots is not None:
         # Invariants de R3 sur l'état final : mondes robotisés possédés et peuplés.
         check_robots(result.robots, {w.id: w for w in result.final.worlds})

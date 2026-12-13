@@ -8,16 +8,17 @@ from typing import Optional, Union, get_args, get_origin, get_type_hints
 
 from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
-    Action, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
+    Action, BombLedger, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
-    ali_intelligence_supported, check_converts, check_robots, robotron_attack_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
+    ali_intelligence_supported, check_bombs, check_converts, check_robots, robotron_attack_supported, robotron_bomb_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
 )
 from .knowledge import (
+    BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet,
     DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnMpLoadOutcome, OwnOutcome, OwnPosturedFleet, OwnScore,
     TotalFleet,
 )
@@ -133,6 +134,7 @@ _RECORDS = frozenset((
     RobotWorldDetails, RobotMiningWorldDetails, RobotIndustryWorldDetails, RobotIndustryMineDetails,
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnScore,
     JihadLedger, Jihad, WorldRecord, JihadIntel,
+    BombLedger, OwnBombFleet, BombDetailedFleet, BombTotalFleet, BombedWorldIntel,
 ))
 _ENUMS = frozenset((Action, Mode, Role, TreasureLocation, SpecialTreasure))
 
@@ -165,7 +167,8 @@ def _encode_extra(value):
         if cls is _Freeze and value.name_binding is None:
             record.pop("name_binding")
         if cls in (Snapshot, Resolution):
-            for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots"):
+            for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
+                         "bombs"):
                 if record[name] is None:
                     record.pop(name)
         return record
@@ -214,7 +217,8 @@ def _decode(expected, value):
             else:
                 _require(value["name_binding"] is not None)
         if expected in (Snapshot, Resolution) and type(value) is dict:
-            for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots"):
+            for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
+                         "bombs"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
                 else:
@@ -456,10 +460,31 @@ def _restore_turn(app, plans, record):
             # Lot R6 (NBL-D92) : un monde neutre peut aussi entrer dans l'ensemble par une émigration de robots,
             # jamais en sortir (le monde de départ n'est jamais vidé, NBL-D91).
             settled = {o.target for o in batch.engine_batch.orders if o.action is Action.EMIGRATE_ROBOTS}
+        bombed = set()
+        if robotron_bomb_supported(initial.profile):
+            # Lot R7 (NBL-D98) : un monde bombé perd tous ses robots et sort de l'ensemble.
+            positions = {f.id: f.world for f in initial.fleets}
+            bombed = {positions.get(o.subject) for o in batch.engine_batch.orders if o.action is Action.DROP_BOMB}
         _require(set(result.robots) - set(initial.robots) <= attacked | settled)
-        _require(set(initial.robots) - set(result.robots) <= attacked)
+        _require(set(initial.robots) - set(result.robots) <= attacked | bombed)
         try:
             check_robots(result.robots, {w.id: w for w in result.final.worlds})
+        except ValueError as exc:
+            raise ValueError("point_de_reprise_incoherent") from exc
+    _require((result.bombs is None) == (initial.bombs is None))
+    if result.bombs is not None:
+        # Lot R7 (NBL-D96 à NBL-D98) : seules les flottes qui larguent perdent leur bombe, seules celles dont la
+        # construction est appliquée en gagnent une, et seuls leurs mondes d'orbite s'ajoutent aux mondes bombés.
+        orders = batch.engine_batch.orders
+        positions = {f.id: f.world for f in initial.fleets}
+        dropped = {o.subject for o in orders if o.action is Action.DROP_BOMB}
+        applied = {o.id for o in result.outcomes if getattr(o, "applied", False)}
+        built = {o.subject for o in orders if o.action is Action.BUILD_BOMB and o.id in applied}
+        _require(set(result.bombs.fleets) == (set(initial.bombs.fleets) - dropped) | built)
+        _require(set(result.bombs.worlds) == set(initial.bombs.worlds) | {positions.get(i) for i in dropped})
+        try:
+            check_bombs(result.bombs, {w.id: w for w in result.final.worlds},
+                        {f.id: f for f in result.final.fleets})
         except ValueError as exc:
             raise ValueError("point_de_reprise_incoherent") from exc
     _require((result.jihad is None) == (initial.jihad is None))

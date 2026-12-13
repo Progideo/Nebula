@@ -9,7 +9,7 @@ from .coloniser import Action, Order
 from .drafts import treasure_entry_anchor
 from .knowledge import (
     ActiveIndustryMineDetails, CONVERTED_DETAILS, DetailedFleet, ROBOT_DETAILS, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnPosturedFleet,
-    ActiveMevaMineDetails, PlunderedWorldIntel, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
+    ActiveMevaMineDetails, BombedWorldIntel, PlunderedWorldIntel, carries_bomb, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
 )
 from .publication import PublishedReport, PublishedTreasureReport
 from .treasure_inventory import TreasureLocation
@@ -145,6 +145,9 @@ _MOTIVES = {
     "mondes_possedes": "Mondes possédés",
     "vaisseaux_detruits": "Vaisseaux détruits",
     "mondes_robotises": "Mondes robotisés",
+    "populations_detruites": "Populations détruites",
+    "bombes_larguees": "Bombes larguées",
+    "industries_detruites": "Industries détruites",
     "mondes_convertis": "Mondes convertis",
     "convertis": "Convertis",
     "destructions_en_combat": "Destructions en combat",
@@ -278,6 +281,9 @@ def _world_details(
     if jihad is not None and world.id in jihad.corrupted:
         # R02 § VI.4.1 p. 29 : « indiqué clairement dans le CR du joueur juste en-dessous du nom du monde ».
         lines.append(f'<p><strong>Monde corrompu par {escape(jihad.target)}</strong> · Jihad</p>')
+    if isinstance(world, BombedWorldIntel):
+        # R02 § VII.1.4 p. 39 et notations p. 49 : `M#28`, « détruit par la BOMBE au moins une fois ».
+        lines.append("<p><strong>Monde bombé</strong> · détruit par la bombe au moins une fois</p>")
     lines += [f'<p class="muted">{status}</p>',
              "<dl>", *(f"<dt>{label}</dt><dd>{escape(value)}</dd>" for label, value in facts), "</dl>"]
     if indicator is not None:
@@ -299,8 +305,9 @@ def _world_details(
         posture = ""
         if isinstance(fleet, OwnPosturedFleet):
             posture = " · En paix" if fleet.peaceful else " · En guerre"
+        bomb = " · Transporte la bombe" if carries_bomb(fleet) else ""
         fleets.append(f'<li>{escape(fleet.id)} · {fleet.vc} VC + {fleet.vt} VT · {fleet.cargo_mp} MP en cargaison'
-                      f'{posture}</li>')
+                      f'{posture}{bomb}</li>')
     for foreign in report.foreign_fleets:
         if foreign.world != world.id:
             continue
@@ -311,7 +318,8 @@ def _world_details(
         else:
             continue
         owner = "Neutre" if foreign.owner is None else foreign.owner
-        fleets.append(f"<li>{escape(foreign.id)} · {escape(owner)} · {ships}</li>")
+        bomb = " · Transporte la bombe" if carries_bomb(foreign) else ""
+        fleets.append(f"<li>{escape(foreign.id)} · {escape(owner)} · {ships}{bomb}</li>")
     if fleets:
         lines.append(f'<ul>{"".join(fleets)}</ul>')
     else:

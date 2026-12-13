@@ -8,7 +8,7 @@ from typing import Callable, Optional, Union
 from .coloniser import (
     Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, explorer_discovery_supported,
     explorer_meva_mines_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported,
-    robotron_robots_supported,
+    BombLedger, robotron_bomb_supported, robotron_robots_supported,
     mp_loading_rights_supported,
     plunder_declarations_supported, published_names_supported, terminal_turn_supported,
     treasure_empty_fleet_capture_supported,
@@ -60,6 +60,8 @@ def provision_pilot(
         jihad=seed_jihad_ledger(start.worlds) if missionary_jihad_supported(profile) else None,
         # Lot R3 : aucun monde robotisé au départ ; un instantané d'arbitre peut en amorcer.
         robots=() if robotron_robots_supported(profile) else None,
+        # Lot R7 : aucune bombe ni monde bombé au départ.
+        bombs=BombLedger() if robotron_bomb_supported(profile) else None,
     )
     _check_snapshot(initial)
     reports = start.reports
@@ -115,7 +117,7 @@ def next_snapshot(game: DurableGame, previous: int, revision: str) -> Snapshot:
                    worlds=outcome.final.worlds, fleets=outcome.final.fleets, plunder_grants=outcome.plunder_grants,
                    mp_loading_grants=outcome.mp_loading_grants, treasures=outcome.treasures,
                    exploration=outcome.exploration, converts=outcome.converts, jihad=outcome.jihad,
-                   robots=outcome.robots)
+                   robots=outcome.robots, bombs=outcome.bombs)
 
 
 def open_next(game: DurableGame, previous: int, deadline: datetime, revision: str) -> Snapshot:

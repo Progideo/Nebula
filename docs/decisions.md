@@ -2680,6 +2680,210 @@ R02 ne connaît pas ces limites (NBL-D70). Mesures : voir [le Robotron](robotron
 Recommandation retenue selon la consigne du propriétaire du projet du 13 décembre 2026 (invariant
 exigé pour ce profil).
 
+## NBL-D96 — Construction de la bombe (acceptée le 13 décembre 2026)
+
+Dans `robotron-bombe/1`, « F_f C BOMBE » (`construire_bombe`, poids 15, non exclusif) est admis pour
+toute classe du profil (Empereur, Antiquaire, Robotron), sur une flotte de l'auteur, sans cible ni
+quantité :
+
+- au poids 15, après les combats, la flotte transforme 25 de ses VC en une bombe qu'elle transporte
+  ensuite (`F#`) ; avec moins de 25 VC à ce poids (pertes au combat comprises), l'ordre est sans effet
+  (`vc_insuffisants_au_poids_15`), sans levée ; au dépôt, la garde refuse une flotte dont les VC connus
+  au poids 15 n'atteignent pas 25 (`vc_de_bombe_insuffisants`) ;
+- une flotte transporte une bombe au plus : construire sur une flotte porteuse est invalide
+  (`bombe_deja_transportee`), sauf si elle largue la sienne au même tour ; deux constructions sur une
+  flotte au même tour aussi (`constructions_de_bombe_multiples`) ;
+- une flotte que la construction viderait (25 VC, aucun VT : enveloppe vide de D15 sur son orbite) ou
+  dont la cargaison de MP dépasserait la place restante (délestage de D19) est hors tranche
+  (`bombe_flotte_videe_hors_tranche`, `bombe_cargaison_hors_tranche`), refusée au dépôt ;
+- une bombe construite au poids 15 ne se largue qu'à un tour suivant (`bombe_absente`).
+
+Pierre (Empereur) a FE, 30 VC en orbite de N : « FE C BOMBE » laisse 5 VC et une bombe ; au tour
+suivant, « FE L BOMBE » rase N. Avec 25 VC exactement, l'ordre est refusé au dépôt ; lecture
+alternative (le texte conseille « prévoyez au moins un vaisseau de plus que nécessaire », sans
+interdire) : la flotte devient une flotte vide porteuse, que D15 attribuerait ou neutraliserait. Une
+seconde lecture alternative du poids (la bombe existe dès le poids 15 et se largue au même tour) est
+écartée : le largage est au poids 14, avant la construction.
+
+R02 § VII.1.4 p. 39 : « Pour construire la bombe, il faut transformer 25 VC se trouvant sur une flotte en
+bombe. La flotte transporte alors la bombe » ; « La construction de la bombe n'est pas exclusive elle. Si
+vous voulez que votre flotte n'ait pas de problème, prévoyez au moins un vaisseau de plus que nécessaire.
+En effet la construction de la bombe diminue de 25 VC le nombre de VC de la flotte » ; § VIII.1 p. 47 :
+« 15. Constructions des bombes ». Le texte ne dit pas combien de bombes une flotte transporte ; la
+notation `F#102` n'en compte pas. Recommandation retenue selon la consigne du propriétaire du projet du
+13 décembre 2026.
+Voir [le Robotron](robotron.md#r7--profil-robotron-bombe1).
+
+## NBL-D97 — Largage de la bombe (acceptée le 13 décembre 2026)
+
+Dans `robotron-bombe/1`, « F_f L BOMBE » (`larguer_bombe`, poids 14, exclusif) est admis pour toute
+classe du profil, sur une flotte de l'auteur qui transporte une bombe à l'ouverture
+(`bombe_absente` sinon) :
+
+- la bombe tombe sur le monde d'orbite de la flotte, au poids 14 avec les autres actes de combat, après
+  les tirs ; la flotte la largue même vide, même sous le feu au même tour ;
+- le largage n'est pas une agression : il ne déclenche pas le tir conditionnel (§ VII.1.3 ne nomme que
+  les tirs et l'attaque de robots) ;
+- la bombe appartient à la flotte, non au joueur : le registre `BombLedger.fleets` suit l'identifiant de
+  la flotte ; une flotte porteuse prise (enveloppe attribuée par D15) garde sa bombe, que son nouveau
+  propriétaire peut larguer.
+
+Léo a FM, vide, porteuse, en orbite de N ; Karl tire sur FM au même tour : N est rasé quand même. Lecture
+alternative (la flotte vidée par les tirs ne largue plus) : contraire au texte. Si Karl a un tir
+conditionnel sur FM, il ne tire pas ; lecture alternative (le largage est une agression) : Karl tire,
+sans changer le largage.
+
+R02 § VII.1.4 p. 39 : « L'ordre de largage de bombe est exclusif. Cet ordre peut être donné à une flotte
+vide (sans vaisseaux). Autrement dit, il n'est pas possible d'empêcher une flotte de larguer sa bombe même
+en tirant dessus » ; « Si une flotte transportant la bombe se fait capturer, le nouveau propriétaire peut
+disposer de la bombe » ; § VII.1.3 p. 39 : « Est considéré comme une agression tout tir ou une attaque de
+robots » ; § VIII.1 p. 47 : « 14. […] acte de combat (tir, tir conditionnel, attaque de robots, largage de
+bombe) ». Recommandation retenue selon la consigne du propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r7--profil-robotron-bombe1).
+
+## NBL-D98 — Effets de la bombe sur le monde (acceptée le 13 décembre 2026)
+
+Dans `robotron-bombe/1`, le monde bombé est « entièrement détruit » au poids 14 :
+
+- toute sa population meurt, humains comme robots ; un monde robotisé sort de l'ensemble robotisé ;
+- industries, VI, VP et MP tombent à 0, ainsi que la limite de population ;
+- il devient neutre et porte pour toujours la marque des mondes bombés (`BombLedger.worlds`, `M#`) ;
+- les flottes en orbite ne subissent rien ;
+- le monde reste un monde ordinaire : une émigration le reprend au tour suivant, dans la limite du
+  plafond plus 10 (D20), et la capture ordinaire s'y applique (monde sans population : toujours neutre).
+
+E0 (Pierre, 10 habitants, 3 industries, 2 VI, 1 VP, 7 MP) est bombé par Léo : il est neutre, vide, sans
+industrie ni protection ni MP, de plafond 0 ; au tour suivant, 4 habitants émigrés d'un monde voisin
+de Pierre le lui rendent, avec un plafond de 0 (puis la surpopulation de D20). Lecture alternative des MP (« Seuls les éventuels trésors […] restent »
+ne vise que les trésors ; les MP, stock du monde, restent) : E0 garde ses 7 MP, que le premier
+émigrant récupère. La lecture retenue suit la phrase et l'exemple, où `MP=2(+3)` disparaît du compte
+rendu bombé. Lecture alternative de la marque (monde inutilisable) : aucune émigration n'y entre ; le
+texte ne l'interdit nulle part et ne fait que remettre la limite de population à 0.
+
+R02 § VII.1.4 p. 39 : « Lorsque la bombe est larguée sur un monde, celui-ci est entièrement détruit. Toute
+vie qui s'y trouvait est entièrement et instantanément tuée, les industries retombent à zéro, les VP et VI
+disparaissent et la limite de population devient 0. Seuls les éventuels trésors qui étaient sur le monde
+restent. Comme il n'y a plus de population, le monde devient forcément neutre. Les flottes qui se
+trouvent sur un monde qui se fait bomber ne prennent pas de dégâts » ; exemple : « M_51 (8,541,26)
+" Maxtor:5" [P=351(351)]=3 MP=2(+3) Pi=2 » devient « M#51 (8,541,26) P=0{-351}(0) » ; « Le monde 51 a donc
+été rasé et porte la marque des mondes bombés (#) » ; notations p. 49 : « M#28 - Le monde 28 a été
+détruit par la BOMBE "Au moins une fois." ». « Un monde bombé est considéré comme vierge de pillage » et
+les trésors restent hors de la chaîne Robotron (pas de pillage ni de trésors dans le profil). Recommandation
+retenue selon la consigne du propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r7--profil-robotron-bombe1).
+
+## NBL-D99 — Points de la bombe (acceptée le 13 décembre 2026)
+
+Dans `robotron-bombe/1` :
+
+- **Robotron** : 200 points par bombe larguée (motif privé `bombes_larguees`, publié à chaque tour,
+  même à 0) ; en plus, ce que sa bombe détruit compte comme ses autres destructions : 2 points par
+  population humaine tuée (`populations_detruites`, NBL-D84), 2 par industrie (nouveau motif
+  `industries_detruites`, publié à chaque tour) et 2 par VI ou VP (`vaisseaux_detruits`, NBL-D69, avec
+  la trace interne `destruction_du_robotron`) ; les robots détruits ne comptent pas (NBL-D84), ni les
+  flottes en orbite, qui ne subissent rien ;
+- **autres classes** : 100 points de pénalité par bombe (`bombes_larguees`, négatif, publié seulement
+  s'il n'est pas nul, comme NBL-D59), sans gain de destruction ;
+- **plusieurs bombes du même joueur sur un monde au même tour** : chaque bombe compte (200 points ou
+  −100), le monde n'est détruit qu'une fois, ses destructions comptées une fois ;
+- l'exception du Missionnaire en Jihad (NBL-D66) reste hors tranche : le Missionnaire n'est pas admis
+  dans le profil.
+
+Léo (Robotron) bombe E0 (10 habitants, 3 industries, 2 VI, 1 VP) : +200 +20 +6 +6 = +232. Lecture
+alternative (la bombe vaut ses seuls 200 points, la destruction n'étant pas un tir) : +200 ; le texte
+compte « 2 points par population détruite » et « par industrie détruite » sans en exclure la bombe, et
+la bombe est l'arme du Robotron, « Son objectif est de tuer le plus de populations possible ». Sur P0
+robotisé (10 robots, 10 industries) : +200 +20, rien pour les robots. Pierre (Empereur) bombe N :
+−100.
+
+R02 § VI.5 p. 31 : « L'utilisation de la bombe lui fait gagner des points, contrairement aux autres
+joueurs » ; « 2 points par population détruite • 2 points par industrie détruite • 2 points par vaisseau
+détruit. • 200 points par bombe larguée » ; § VII.1.4 p. 39 : « tout joueur non robotron utilisant la
+bombe se verra pénalisé de 100 points. La seule exception à cette règle est le missionnaire en Jihad » ;
+§ VI.4 p. 29 : « Larguer la bombe sur un des mondes de cet ennemi ne lui fait plus perdre de points ».
+Recommandation retenue selon la consigne du propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r7--profil-robotron-bombe1).
+
+## NBL-D100 — Qui voit la bombe (acceptée le 13 décembre 2026)
+
+Dans `robotron-bombe/1` :
+
+- une flotte porteuse est publiée comme telle (`F#`) à son propriétaire et à tout joueur qui la voit
+  (`OwnBombFleet`, `BombDetailedFleet`, `BombTotalFleet`) ;
+- un monde bombé vu au tour est publié avec sa marque (`BombedWorldIntel`, `M#`), à tout joueur qui le
+  voit, comme ses détails (NBL-D75) ;
+- l'ancien propriétaire, sans flotte sur place, l'apprend à sa prochaine observation, comme un monde
+  pris (NBL-D87) : dès le tour, il cesse de voir le monde (publié avec ses derniers détails, d'un tour
+  passé) et les flottes qui y sont, et son score baisse, sans marque ni cause ;
+- largage, monde bombé, populations, robots, industries, protections et MP détruits sont des évènements
+  internes, non publiés en tant que tels ; les motifs de points restent privés.
+
+Léo largue FM sur E0, où Karl a une flotte : Léo et Karl voient E0 marqué, neutre et vide, au tour
+suivant ; Pierre, ancien propriétaire, ne voit E0 qu'à sa prochaine observation. Lecture alternative
+(le monde bombé est publié à tous, comme une explosion visible de loin) : tous les joueurs l'apprennent
+au même tour ; le texte ne publie la marque que dans le compte rendu du monde.
+
+R02 notations p. 49 : « F#102 - La flotte 102 transporte la BOMBE », « M#28 - Le monde 28 a été détruit
+par la BOMBE "Au moins une fois." », « [...]=5*B - La flotte a largué la bombe à ce tour » ; § VII.1.4
+p. 39 : exemple du compte rendu « M#51 » « au tour suivant ». La notation `* B` de la flotte qui largue
+n'est pas publiée : les rapports ne portent pas les ordres des flottes vues. Recommandation retenue
+selon la consigne du propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r7--profil-robotron-bombe1).
+
+## NBL-D101 — Bombe hors tranche (acceptée le 13 décembre 2026)
+
+Dans `robotron-bombe/1`, sont hors tranche, refusés au dépôt d'après le rapport publié et levés à la
+résolution :
+
+- **une mine** (`bombe_mine_hors_tranche`) : compteurs de possession (D08), de pillage (D09) et capacité
+  minière d'une mine rasée ne sont pas tranchés ;
+- **une bombe et une attaque de robots sur un même monde au même tour**
+  (`bombe_et_attaque_robots_hors_tranche`) : le texte ne dit pas lequel des deux actes du poids 14 voit
+  l'autre ;
+- **des bombes de plusieurs joueurs sur un même monde au même tour**
+  (`bombes_concurrentes_hors_tranche`) : quel joueur détruit quoi (points) n'est pas tranché ; ce cas
+  ne se voit qu'à la résolution (information cachée).
+
+Les bombes d'un même joueur sur un même monde, elles, se résolvent (NBL-D99).
+
+Léo bombe N, que Karl attaque avec des robots au même tour : le tour lève. Lecture alternative
+(l'attaque d'abord, puis la bombe, qui tue les robots arrivés) : Karl gagnerait les points des humains
+tués par ses robots, Léo ceux des robots détruits (aucun), et le monde serait rasé ; lecture inverse :
+les robots arrivent sur un monde vide et le prennent. Une mine bombée : lecture alternative (capacité
+minière conservée, comme les trésors) ou remise à 0 ; aucune n'est attestée.
+
+R02 § VII.1.4 p. 39 ne traite ni des mines ni de plusieurs bombes ; § VIII p. 45 : « 14 Combats
+(simultanément) : - tirs - attaque de robots - largage de bombe (ces ordres sont exclusifs) ». Recommandation retenue selon la consigne du propriétaire du projet du 13 décembre 2026.
+Voir [le Robotron](robotron.md#r7--profil-robotron-bombe1).
+
+## NBL-D102 — Garde du dépôt étendue à la bombe (acceptée le 13 décembre 2026)
+
+Dans `robotron-bombe/1`, l'invariant de NBL-D70, NBL-D81, NBL-D88 et NBL-D95 vaut pour la bombe : un
+lot accepté ne fait jamais lever seul la résolution, à son tour ni aux tours suivants sans ordre, hors
+information cachée (ordres des autres joueurs, monde non observé) et levées de la base sans ordre.
+L'aperçu refuse ce qui est hors tranche d'après le rapport publié (NBL-D101) ; la garde ajoute :
+
+- **Largage, blocage** : sur un monde industriel exposé au blocage IV.7 (flotte en guerre d'un autre
+  camp avec des VC, publiée ou propre), le relevé changerait au poids 14
+  (`blocage_industriel_variable_hors_tranche`) ;
+- **Largage, capture** : sur le monde vidé, une enveloppe vide (flotte étrangère publiée sans vaisseau,
+  ou flotte propre vide à la capture, porteuse comprise) et une flotte armée (étrangère non vide, ou
+  propre en guerre non vide) font lever la capture de la base
+  (`enveloppe_monde_sans_population_hors_tranche`), ce tour et les suivants : refus
+  (`capture_en_orbite_hors_tranche`) ;
+- **Construction** : VC du poids 15 au plus bas (publiés, plus constructions, robots transformés et VC
+  reçus, moins sondages, retraits et VC lancés en robots) : moins de 25 (`vc_de_bombe_insuffisants`),
+  flotte vidée, cargaison ; et blocage IV.7 du monde de la flotte, au départ et à l'arrivée (les VC
+  d'une flotte en guerre changent entre le poids 1 et la capture).
+
+FM, vide et porteuse, et GM, en guerre avec 2 VC, sont en orbite de N : « FM L BOMBE » est refusé ;
+sans GM, ou GM en paix, il est accepté. Lecture alternative : garde inchangée ; le tour entier lèverait
+à la résolution.
+
+R02 ne connaît pas ces limites (NBL-D70). Mesures : voir [le Robotron](robotron.md#r7--profil-robotron-bombe1).
+Recommandation retenue selon la consigne du propriétaire du projet du 13 décembre 2026 (invariant
+exigé pour ce profil).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
