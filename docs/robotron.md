@@ -496,8 +496,8 @@ avant et après le lot (contrôle par script sur `main` et sur la branche, et
   ([NBL-D75](decisions.md#nbl-d75--qui-voit-les-robots-dun-monde-acceptée-le-13-décembre-2026)) :
   les robots sont publiés avec la population, à qui la voit
   (`RobotWorldDetails`, `RobotMiningWorldDetails`, `RobotIndustryWorldDetails`,
-  `RobotIndustryMineDetails`, champ `robots`), affichés `P=10R` dans le rapport
-  HTML ; le motif n’est publié qu’au Robotron. `GameTurns.open` vérifie que les
+  `RobotIndustryMineDetails`, champ `robots`), affichés « Population : 10R · robots » dans le
+  rapport HTML ; le motif n’est publié qu’au Robotron. `GameTurns.open` vérifie que les
   rapports publiés suivent l’instantané (`robots_publies_differents_de_l_instantane`).
 - **Garde du dépôt** (NBL-D70 étendue, `src/nebula/_combat_guard.py`) : l’ouverture
   ne fait rien perdre à un monde robotisé (budget, blocage, protections, trajets) ;
@@ -553,6 +553,12 @@ et après le lot.
   n’a de section de statistiques), pas de créateur de robots gardé ;
 - la garde reste prudente comme en R2, et sa sûreté repose sur les générateurs
   ci-dessus, pas sur une preuve.
+- le refus au dépôt d’une émigration vers un monde vu robotisé lors d’un tour
+  précédent repose sur l’invariance des mondes robotisés dans ce profil (aucun
+  ordre n’en ajoute ni n’en retire) ; il est à revoir dès que R5 ou R6 feront
+  varier les robots ;
+- les références au pillage (§ VI.2.1) citent p. 27 ici, p. 28 ailleurs : le
+  paragraphe commence p. 27 et se poursuit p. 28 ; à harmoniser.
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_robotron_robots.py -v

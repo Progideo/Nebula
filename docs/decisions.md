@@ -1782,8 +1782,10 @@ robots n’est donnée, ni par l’exemple de compte rendu ni par la légende (p
 qui a `{-7R}` pour des robots morts, rien pour des robots nés). § VI.5.1 p. 32
 fait payer les robots (1 UP, ou 2 robots par VC) et propose l’attaque de robots
 « pour augmenter le nombre de robots qu’il possède sur un monde s’il estime que
-le nombre de robots est insuffisant » : une croissance spontanée la rendrait
-inutile à terme. Lecture alternative écartée : croissance de 10 % comme une
+le nombre de robots est insuffisant », ce qui suppose que le nombre de robots ne
+s’accroît pas de lui-même. La lecture alternative reste plausible, puisque les
+robots sont l’un des trois types de population et que le texte ne les exclut
+pas expressément de la croissance. Lecture alternative écartée : croissance de 10 % comme une
 population humaine. Recommandation retenue selon la consigne du propriétaire du
 projet du 12 décembre 2026.
 Voir [le Robotron](robotron.md#r3--profil-robotron-robots1).
