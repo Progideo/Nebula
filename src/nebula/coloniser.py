@@ -1838,6 +1838,11 @@ def _apply_conversion(state, worlds, fleets, players, converts, events, draw, co
     for ident in sorted(units):
         world = worlds[ident]
         if world.kind != "ordinaire" or not world.population:
+            if ident in contested:
+                # Inatteignable : les arrivées du poids 5 peuplent un monde ordinaire et
+                # rien ne le dépeuple avant cette étape. Sans cette garde, les convertis
+                # en conflit disparaîtraient sans événement.
+                raise UnsupportedScenario("conflit_de_foi_sans_population_hors_tranche")
             continue
         before_faith, before = converts.get(ident, (None, 0))
         present = contested.get(ident) or Counter({before_faith: before} if before_faith else {})
@@ -1876,15 +1881,46 @@ def _half_down(numerator: int, denominator: int) -> int:
     return whole + (2 * rest > denominator)
 
 
-def _emigration_splits(orders, worlds, converts) -> dict[str, tuple[int, int]]:
-    """Lot M4 : part (non-convertis, convertis) de chaque départ du poids 5.
+def emigration_parts(claims, nonconverted: int, converted: int) -> dict[str, tuple[int, int]]:
+    """Lot M4 : part (non-convertis, convertis) des départs d'un seul monde au poids 5.
 
     R02 § IV.2 pp. 14–15 : « E x N » n'emmène que des non-convertis, « E x C »
     que des convertis (de la seule Foi du monde) ; « E x P » se répartit au
     prorata de ce qui reste au monde après les deux autres, comme « C x P » de
     § V.3 (NBL-D53) : la part convertie cumulée des ordres « E x P » du monde,
-    pris dans l'ordre de leurs identifiants, est arrondie au plus proche, la
-    demi-unité allant aux non-convertis. Le total ne dépend que de la somme.
+    pris dans l'ordre de leurs identifiants (`claims` est déjà trié), est
+    arrondie au plus proche, la demi-unité allant aux non-convertis. Le total ne
+    dépend que de la somme ; le cumul par identifiant décide seul quel ordre
+    porte un converti arrondi. Fonction pure, partagée par la résolution et par
+    l'aperçu (`knowledge.validate`), qui l'évalue sur les cas de surpopulation.
+    """
+    explicit_n = sum(o.amount for o in claims if o.action is Action.EMIGRATE)
+    explicit_c = sum(o.amount for o in claims if o.action is Action.EMIGRATE_CONVERTS)
+    if explicit_n > nonconverted:
+        raise UnsupportedScenario("emigration_non_convertis_insuffisants")
+    if explicit_c > converted:
+        raise UnsupportedScenario("emigration_convertis_insuffisants")
+    pool_n, pool_c = nonconverted - explicit_n, converted - explicit_c
+    if sum(o.amount for o in claims if o.action is Action.EMIGRATE_POPULATIONS) > pool_n + pool_c:
+        raise UnsupportedScenario("emigration_populations_insuffisantes")
+    parts = {}
+    cumulative = taken = 0
+    for o in claims:
+        if o.action is Action.EMIGRATE:
+            parts[o.id] = (o.amount, 0)
+        elif o.action is Action.EMIGRATE_CONVERTS:
+            parts[o.id] = (0, o.amount)
+        else:
+            cumulative += o.amount
+            share = _half_down(cumulative * pool_c, pool_n + pool_c)
+            parts[o.id] = (o.amount - (share - taken), share - taken)
+            taken = share
+    return parts
+
+
+def _emigration_splits(orders, worlds, converts) -> dict[str, tuple[int, int]]:
+    """Lot M4 : `emigration_parts` de chaque monde de départ, sur l'état du poids 5.
+
     Les quantités sont déjà contrôlées au dépôt avec le pire cas de surpopulation.
     """
     by_subject = defaultdict(list)
@@ -1894,27 +1930,7 @@ def _emigration_splits(orders, worlds, converts) -> dict[str, tuple[int, int]]:
     splits = {}
     for subject, claims in sorted(by_subject.items()):
         converted = converts.get(subject, (None, 0))[1] if converts is not None else 0
-        nonconverted = worlds[subject].population - converted
-        explicit_n = sum(o.amount for o in claims if o.action is Action.EMIGRATE)
-        explicit_c = sum(o.amount for o in claims if o.action is Action.EMIGRATE_CONVERTS)
-        if explicit_n > nonconverted:
-            raise UnsupportedScenario("emigration_non_convertis_insuffisants")
-        if explicit_c > converted:
-            raise UnsupportedScenario("emigration_convertis_insuffisants")
-        pool_n, pool_c = nonconverted - explicit_n, converted - explicit_c
-        if sum(o.amount for o in claims if o.action is Action.EMIGRATE_POPULATIONS) > pool_n + pool_c:
-            raise UnsupportedScenario("emigration_populations_insuffisantes")
-        cumulative = taken = 0
-        for o in claims:
-            if o.action is Action.EMIGRATE:
-                splits[o.id] = (o.amount, 0)
-            elif o.action is Action.EMIGRATE_CONVERTS:
-                splits[o.id] = (0, o.amount)
-            else:
-                cumulative += o.amount
-                share = _half_down(cumulative * pool_c, pool_n + pool_c)
-                splits[o.id] = (o.amount - (share - taken), share - taken)
-                taken = share
+        splits.update(emigration_parts(claims, worlds[subject].population - converted, converted))
     return splits
 
 

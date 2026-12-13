@@ -892,7 +892,10 @@ monde sont pris dans l’ordre de leurs identifiants, et la part convertie de le
 cumul est `P × C’ / (N’ + C’)` arrondie au plus proche, la demi-unité allant aux
 non-convertis ; chaque ordre reçoit l’écart de ce cumul avec celui de l’ordre
 précédent. Le total ne dépend que de la somme des ordres, jamais de l’ordre de
-saisie, et aucune catégorie ne peut être dépassée.
+saisie, et aucune catégorie ne peut être dépassée. Convention du projet : entre
+plusieurs « E x P » d’un même monde, ce cumul par identifiant d’ordre décide seul
+quel ordre emporte un converti arrondi, et donc vers quelle destination il part ;
+l’aperçu et la résolution appliquent la même fonction (`emigration_parts`).
 
 M_15, monde de Maxtor, a 86 habitants dont 12 convertis de Miria : « E 43 P »
 emmène 43 × 12 / 86 = 6 convertis et 37 non-convertis ; vers un monde neutre,
@@ -932,18 +935,38 @@ non-convertis (`convertis_perdus`). La visibilité reste celle de D49 : le
 donneur d’ordre voit le monde d’arrivée comme pour toute émigration, et rien
 de plus ; la Foi le voit par ses convertis, présents ou perdus.
 
+Au dépôt, le donneur ne compte une cible neutre ou inconnue comme capture
+potentielle que si ses propres émigrants (ses non-convertis, plus les convertis
+de sa propre Foi s’il est Missionnaire) l’emportent strictement sur la part de
+chaque autre Foi de son lot, calculée avec D53 sur les non-convertis et
+convertis connus, dans tous les cas de surpopulation d’ouverture. En cas
+d’égalité ou de Foi gagnante, la cible n’est pas une capture potentielle : un
+transfert de VC vers les VI ou les VP de ce monde est refusé dès le dépôt
+(`protection_de_monde_neutre_hors_tranche`, le code que lève la résolution sur un
+monde encore neutre au poids 11), comme les transferts depuis ce monde et les
+chargements de MP qui en dépendent. Les émigrants des autres joueurs restent,
+comme dans la base, une condition vérifiée au poids 5. E0, monde de Maxtor, a
+10 habitants dont 4 convertis de Miria et sa flotte FE est en orbite de N :
+avec « E 4 P » (2 N et 2 C) ou « E 2 N » et « E 2 C », N reste neutre et
+« FE transférer 1 VC vers VI » est refusé au dépôt ; avec « E 3 C » seul, N
+passe à Miria et le même transfert, qui lui donnerait des protections, est
+refusé ; avec « E 3 N » et « E 2 C », Maxtor l’emporte et le transfert est
+recevable.
+
 Maxtor émigre de E0 vers N, neutre et vide : avec « E 2 N » et « E 3 C » de
 convertis de Miria, Miria prend N (3 contre 2) ; avec 3 et 3, N reste neutre ;
-si Jason émigre 3 non-convertis de K0 vers N au même tour que « E 3 C », il y a
-égalité entre Jason et la Foi de Miria, pas avec Maxtor. P0, monde de P, a
+si K, propriétaire de K0, émigre 3 non-convertis de K0 vers N au même tour que
+« E 3 C », il y a égalité entre K et la Foi de Miria, pas avec Maxtor. P0, monde de P, a
 10 habitants dont 5 convertis de Jason ; Maxtor y émigre 3 convertis de Miria :
 P0 a 13 habitants et reste à P. À l’étape « Conversion », Jason a 5 + 1,25 et
 Miria 3 + 0,75 convertis potentiels ; avec 6 contre 3, Jason garde ses convertis
 avec 5 chances sur 6 et les 3 convertis de Miria redeviennent des
 non-convertis, sinon Miria garde 3 convertis et Jason perd ses 5. Si Maxtor
 émigre 3 convertis de Miria et K, Missionnaire, 2 convertis de Jason vers N
-neutre, Miria prend N au poids 5 (3 contre 2) et le conflit (70 % contre 30 %)
-décide des convertis qui y restent.
+neutre, Miria prend N au poids 5 (3 contre 2) et le conflit A3 de l’étape
+« Conversion » décide des convertis qui y restent ; ses chances dépendent des
+arrondis de conversion de chaque Foi (avec deux arrondis vers le bas, 3 contre 2,
+Miria l’emporte 7 fois sur 10).
 
 R02 § IV.2, p. 15 : « c’est le propriétaire des convertis émigrés qui capture
 le monde s’il est neutre (i.e. pour résoudre l’émigration, on considère que

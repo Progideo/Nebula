@@ -362,6 +362,22 @@ ceux de M3.
   mêmes règles sous les mêmes codes, plus `emigration_populations_insuffisantes`,
   que le budget du poids 3 rend inatteignable. Les autres gardes d’émigration de
   la base restent celles de M3.
+- **Capture potentielle au dépôt** (NBL-D54) : une cible neutre ou inconnue ne
+  compte comme capture potentielle du donneur (transferts depuis ce monde,
+  chargements de MP, conversions VP → VI) que si ses propres émigrants
+  l’emportent strictement sur la part de chaque autre Foi de son lot, calculée
+  avec D53 (`emigration_parts`, la fonction de la résolution) dans tous les cas
+  de surpopulation d’ouverture. Égalité ou Foi gagnante : un transfert de VC
+  vers les VI ou VP de ce monde est refusé au dépôt
+  (`protection_de_monde_neutre_hors_tranche`, le code de la résolution), au lieu
+  d’un refus du tour gelé (égalité) ou de protections données au monde de la Foi.
+  Ce refus vaut aussi pour un monde neutre sans émigration, dans ce profil
+  seulement.
+- **Coût industriel du Missionnaire** (R02 § IV.5 p. 20 : 5 UP, 5 VI) : publié
+  à l’aperçu comme celui des autres classes, dans tous les profils du
+  Missionnaire ; « C 1 I » et « C 4 VP » sur un budget de 8 UP sont refusés au
+  dépôt (`budget_connu_insuffisant`), au lieu de la seule condition
+  `cout_classe_non_publie` suivie d’un refus à la résolution.
 - **Points et visibilité** : inchangés (D45 à D49), lus sur l’état final. Le
   donneur d’ordre voit le monde d’arrivée comme pour toute émigration, et rien
   de plus (mêmes mondes décrits qu’avec « E x N ») ; la Foi le voit par ses
@@ -381,7 +397,14 @@ Restent hors tranche :
 - l’émigration de robots (« E x R ») et vers un trou noir (refusée par la base,
   comme dans M3) ;
 - le brouillon web ne propose pas encore « E x C » ni « E x P » : ils se
-  déposent comme ordres structurés (dépôt, aperçu, pilote) ;
+  déposent comme ordres structurés (dépôt, aperçu, pilote) ; le brouillon les
+  affiche avec un libellé lisible et explique leurs refus ;
+- les émigrants d’un autre joueur vers la même cible restent une condition
+  vérifiée au poids 5, comme dans la base : une égalité avec eux peut encore
+  laisser neutre un monde où le donneur a déposé des protections
+  (`protection_de_monde_neutre_hors_tranche` à la résolution). Les autres profils
+  à transferts étendus acceptent toujours au dépôt un transfert vers les
+  protections d’un monde neutre, que leur résolution refuse ;
 - les limites de la base et de M3, inchangées (blocage variable, enveloppes
   hors D15, surpopulation d’une mine, etc.).
 
@@ -394,7 +417,10 @@ refus avec parité (pire cas de surpopulation, somme des ordres d’un monde,
 monde sans converti, non-propriétaire, monde vidé), l’aperçu, l’égalité avec M3
 sans ordre M4 (150 galaxies, dépôts et résultats identiques), le rejeu et
 l’ordre de saisie, un point de reprise et un pilote durable sur deux tours (le
-Missionnaire émigre son converti et prend un monde neutre). Un tirage de
+Missionnaire émigre son converti et prend un monde neutre), la capture potentielle
+au dépôt (égalité, Foi gagnante, donneur devant, plusieurs mondes de départ, pire
+cas de surpopulation, chargements et transferts depuis la cible), le coût
+industriel du Missionnaire et les libellés du brouillon. Un tirage de
 1 200 petites galaxies (`faith_state` de M3, mondes possédés capables
 d’émigrer, ordres « E x N », « E x C », « E x P » et postures déposés par
 `GameTurns.submit`, avec un second dépôt sans les ordres refusés) joue trois
@@ -403,7 +429,19 @@ base refuse aussi pour les mêmes quantités en « E x N » ; aux tours 5 et 6, 
 n’est refusé. Sur ce tirage, 930 tours 4 se résolvent (270 refusés par les
 limites de la base, aucun par M4), puis 930 tours 5 et 930 tours 6 ; 132 ordres
 « E x C » et 107 « E x P » acceptés, 84 arrivées de convertis, 21 captures par la
-Foi, 31 conflits de Foi à l’arrivée, 44 refus M4 au dépôt.
+Foi, 31 conflits de Foi à l’arrivée, 44 refus M4 au dépôt. Un second tirage de
+1 200 galaxies (`FleetFuzzTests`) ajoute des déplacements, des transferts de VC
+vers les VI ou VP du monde d’orbite et entre flottes, et des flottes en guerre
+en orbite de mondes neutres voisins, que le donneur vise souvent par
+émigration ; il joue deux tours, le second sans ordre. Les ordres qui
+toucheraient un monde industriel assiégé sont écartés (limite de la base
+`blocage_industriel_variable_hors_tranche`). Sur ce tirage, 935 tours 4 se
+résolvent (265 refusés par les limites de la base, aucun par M4 ni par une
+protection de monde neutre), puis 935 tours 5 ; 1 330 transferts vers les
+protections d’un monde neutre refusés au dépôt, 536 transferts vers protections
+et 622 entre flottes acceptés, 438 déplacements, 185 ordres « E x C » ou
+« E x P », 14 captures par la Foi et 9 mondes pris au poids 5 avec des
+protections déposées.
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_emigration.py -v

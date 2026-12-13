@@ -18,8 +18,8 @@ import unittest
 import nebula.coloniser as engine
 from nebula import _checkpoint
 from nebula.coloniser import (
-    CATALOGUE, MISSIONARY_CONVERSION_PROFILE, MISSIONARY_EMIGRATION_PROFILE, Action, Converts, Event,
-    FrozenOrders, InvalidTurn, MiningWorld, Order, Profile, UnsupportedScenario, action_supported, resolve_turn,
+    CATALOGUE, EMIGRATIONS, MISSIONARY_CONVERSION_PROFILE, MISSIONARY_EMIGRATION_PROFILE, Action, Converts, Event,
+    Fleet, FrozenOrders, InvalidTurn, MiningWorld, Order, Profile, UnsupportedScenario, action_supported, resolve_turn,
 )
 from nebula.knowledge import (
     BlackHoleIntel, ConvertedIndustryWorldDetails, ConvertedWorldDetails, WorldIntel, preview, project_report,
@@ -134,7 +134,7 @@ class R02ExamplesTests(unittest.TestCase):
             "majorite_de_la_foi": ((Order("e-n", "E", EN, "E0", "N", 2), Order("e-c", "E", EC, "E0", "N", 3)), "M"),
             # 3 contre 3 : égalité, le monde reste neutre (§ IV.2, § VII.4).
             "egalite": ((Order("e-n", "E", EN, "E0", "N", 3), Order("e-c", "E", EC, "E0", "N", 3)), None),
-            # Jason (K) émigre 3 non-convertis de K0 : égalité avec la Foi de Miria, pas avec Maxtor.
+            # K, propriétaire de K0, émigre 3 non-convertis : égalité entre K et la Foi de Miria, pas avec Maxtor.
             "autre_emigrant": ((Order("e-c", "E", EC, "E0", "N", 3), Order("k-n", "K", EN, "K0", "N", 3)), None),
             "autre_emigrant_minoritaire": ((Order("e-c", "E", EC, "E0", "N", 3),
                                             Order("k-n", "K", EN, "K0", "N", 2)), "M"),
@@ -412,6 +412,165 @@ class ReplayTests(unittest.TestCase):
                          [("N", 1), ("P0", 2)])
 
 
+class OwnLotCaptureTests(unittest.TestCase):
+    """NBL-D54, dépôt : la cible n'est une capture potentielle du donneur que s'il gagne avec son propre lot."""
+
+    def scene(self, **e0):
+        # E0 (Maxtor) : 10 habitants dont 4 convertis de Miria ; FE, 3 VC d'E, en orbite de N neutre et vide.
+        return setup(war("FE", "E", "N", 3), converts=(Converts("E0", "M", 4),),
+                     E0={**INDUSTRIAL, **e0}, N={"population": 0})
+
+    def check(self, state, emigrations, owner, draws=None):
+        """Les transferts vers protections suivent la capture potentielle, au dépôt comme à la résolution."""
+        for action in (Action.TRANSFER_VC_TO_VI, Action.TRANSFER_VC_TO_VP):
+            transfer = Order("t", "E", action, "FE", None, 1)
+            with self.subTest(action=action):
+                review = open_game(state).submit("compte-e", 4, (*emigrations, transfer)).review
+                self.assertIsNotNone(open_game(state).submit("compte-e", 4, emigrations).receipt)
+                if owner == "E":
+                    self.assertTrue(review.accepted, [d.code for d in review.diagnostics])
+                    result = finish(*emigrations, transfer, state=state, draws=draws)
+                    ship = "vi" if action is Action.TRANSFER_VC_TO_VI else "vp"
+                    self.assertEqual((final(result, "N").owner, getattr(final(result, "N"), ship)), ("E", 1))
+                    continue
+                self.assertEqual([(d.severity, d.code, d.orders) for d in review.diagnostics],
+                                 [("erreur", "protection_de_monde_neutre_hors_tranche", ("t",))])
+                if owner is None:
+                    # Ce que le dépôt évite : le monde reste neutre et la résolution lève.
+                    with self.assertRaisesRegex(UnsupportedScenario, "protection_de_monde_neutre_hors_tranche"):
+                        finish(*emigrations, transfer, state=state, draws=draws)
+                else:
+                    # I1 : sans le refus, les VC de Maxtor deviendraient les protections du monde de Miria.
+                    result = finish(*emigrations, transfer, state=state, draws=draws)
+                    self.assertEqual(final(result, "N").owner, owner)
+
+    def test_tie_from_the_order_givers_own_lot(self):
+        state = self.scene()
+        for label, emigrations in {
+            "e_4_p": (Order("a", "E", EP, "E0", "N", 4),),  # D53 : 2 N et 2 C
+            "e_2_n_e_2_c": (Order("a", "E", EN, "E0", "N", 2), Order("b", "E", EC, "E0", "N", 2)),
+        }.items():
+            with self.subTest(label):
+                self.assertEqual([e for e in finish(*emigrations, state=state).events
+                                  if e.kind == "capture_emigration"], [])
+                self.check(state, emigrations, None)
+
+    def test_faith_wins_with_the_order_givers_converts(self):
+        # I1 : « E 3 C » seul, N passe à Miria au poids 5.
+        self.check(self.scene(), (Order("a", "E", EC, "E0", "N", 3),), "M")
+        self.check(self.scene(), (Order("a", "E", EN, "E0", "N", 1), Order("b", "E", EC, "E0", "N", 2)), "M")
+
+    def test_order_giver_strictly_ahead_keeps_the_potential_capture(self):
+        state = self.scene()
+        for emigrations in ((Order("a", "E", EN, "E0", "N", 3), Order("b", "E", EC, "E0", "N", 2)),
+                            (Order("a", "E", EN, "E0", "N", 3),),
+                            (Order("a", "E", EP, "E0", "N", 5),)):  # 5 × 4 / 10 = 2 C, 3 N
+            with self.subTest(orders=emigrations):
+                self.check(state, emigrations, "E")
+
+    def test_several_departure_worlds_are_summed(self):
+        # P0 envoie 1 non-converti de plus à Maxtor : E0 « E 2 N » + « E 2 C » ne fait plus égalité.
+        state = setup(war("FE", "E", "N", 3), converts=(Converts("E0", "M", 4),),
+                      E0=INDUSTRIAL, M0={"owner": "E", "industries": 10}, N={"population": 0})
+        tie = (Order("a", "E", EN, "E0", "N", 2), Order("b", "E", EC, "E0", "N", 2))
+        self.check(state, tie + (Order("c", "E", EN, "M0", "N", 1),), "E")
+        self.check(state, tie, None)
+
+    def test_missionary_emigrating_his_own_converts_counts_them(self):
+        # Miria possède M0 avec 4 de ses convertis : « E 2 N » + « E 2 C » comptent 4 pour elle.
+        state = setup(war("FM", "M", "N", 3), converts=(Converts("M0", "M", 4),), M0=INDUSTRIAL, N={"population": 0})
+        transfer = Order("t", "M", Action.TRANSFER_VC_TO_VI, "FM", None, 1)
+        emigrations = (Order("a", "M", EN, "M0", "N", 2), Order("b", "M", EC, "M0", "N", 2))
+        self.assertTrue(open_game(state).submit("compte-m", 4, (*emigrations, transfer)).review.accepted)
+        self.assertEqual(final(finish(*emigrations, transfer, state=state), "N").vi, 1)
+
+    def test_worst_opening_losses_decide(self):
+        # 14 habitants, plafond 10, 5 convertis : « E 6 P » donne 4 N et 2 C sans mort, mais
+        # 3 N et 3 C si les 4 excédentaires sont des non-convertis morts (égalité).
+        state = self.scene(population=14, cap=10)
+        state = replace(state, converts=(Converts("E0", "M", 5),))
+        emigrations = (Order("a", "E", EP, "E0", "N", 6),)
+        worst = Draws(surpopulation_categorie=0, surpopulation=0)
+        self.check(state, emigrations, None, draws=worst)
+        # Sans le pire cas, Maxtor l'aurait emporté : la résolution donnerait N à E.
+        spared = Draws(surpopulation=1)
+        self.assertIn(Event("5", "capture_emigration", "N", "E"), finish(*emigrations, state=state, draws=spared).events)
+
+    def test_other_uses_of_the_potential_capture(self):
+        # Chargement de MP et transfert depuis le monde : possibles seulement si le lot du donneur gagne.
+        state = setup(war("FE", "E", "N", 3), converts=(Converts("E0", "M", 4),), E0=INDUSTRIAL,
+                      N={"population": 0, "vp": 1})
+        uses = {Order("u", "E", Action.LOAD_MP, "FE", None, 1): "possession_monde_de_charge_non_etablie",
+                Order("u", "E", Action.VP_TO_VI, "N", None, 1): "transfert_vaisseaux_ou_orbite_non_autorise",
+                Order("u", "E", Action.TRANSFER_VP_TO_FLEET, "N", "FE", 1): "transfert_vaisseaux_ou_orbite_non_autorise"}
+        tie = (Order("a", "E", EP, "E0", "N", 4),)
+        ahead = (Order("a", "E", EN, "E0", "N", 3),)
+        for use, code in uses.items():
+            with self.subTest(use=use.action):
+                refused = validate(prior_view("E", state), PROFILE, (*tie, use))
+                self.assertIn(("erreur", code), {(d.severity, d.code) for d in refused.diagnostics})
+                accepted = validate(prior_view("E", state), PROFILE, (*ahead, use))
+                self.assertTrue(accepted.accepted, [d.code for d in accepted.diagnostics])
+                finish(*ahead, use, state=state)
+
+    def test_m3_and_other_players_are_unchanged(self):
+        # Sans ordre M4, la cible d'un « E x N » reste une capture potentielle, comme dans M3.
+        state = self.scene()
+        transfer = Order("t", "E", Action.TRANSFER_VC_TO_VI, "FE", None, 1)
+        order = Order("a", "E", EN, "E0", "N", 2)
+        m3 = replace(state, profile=MISSIONARY_CONVERSION_PROFILE)
+        self.assertEqual(validate(prior_view("E", m3), MISSIONARY_CONVERSION_PROFILE, (order, transfer)),
+                         validate(prior_view("E", state), PROFILE, (order, transfer)))
+        # Sans émigration, M4 refuse au dépôt ce que la résolution refuse ; M3 garde sa limite.
+        self.assertEqual([d.code for d in validate(prior_view("E", state), PROFILE, (transfer,)).diagnostics],
+                         ["protection_de_monde_neutre_hors_tranche"])
+        self.assertTrue(validate(prior_view("E", m3), MISSIONARY_CONVERSION_PROFILE, (transfer,)).accepted)
+        for profile_state in (state, m3):
+            with self.assertRaisesRegex(UnsupportedScenario, "protection_de_monde_neutre_hors_tranche"):
+                finish(transfer, state=profile_state)
+
+
+class MissionaryIndustryCostTests(unittest.TestCase):
+    """I2 : le coût d'une industrie du Missionnaire (R02 § IV.5 p. 20 : 5 UP, 5 VI) est publié."""
+
+    def test_budget_counts_five_units_per_industry(self):
+        # A (ici Miria) : 8 habitants, 40 industries, 29 MP ; budget de 8 UP.
+        for profile in (MISSIONARY_CONVERSION_PROFILE, PROFILE):
+            state = replace(setup(M0={"population": 8, "industries": 40, "mp": 29}), profile=profile)
+            too_much = (Order("i", "M", Action.BUILD_INDUSTRY, "M0", None, 1),
+                        Order("v", "M", Action.BUILD_VP, "M0", None, 4))
+            with self.subTest(profile=profile.slice):
+                review = open_game(state).submit("compte-m", 4, too_much).review
+                self.assertEqual([(d.severity, d.code) for d in review.diagnostics],
+                                 [("erreur", "budget_connu_insuffisant")])
+                with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
+                    finish(*too_much, state=state)
+                enough = (too_much[0], replace(too_much[1], amount=3))
+                self.assertTrue(open_game(state).submit("compte-m", 4, enough).review.accepted)
+                self.assertEqual(final(finish(*enough, state=state), "M0").industries, 41)
+                effect = preview(prior_view("M", state), profile, enough[:1]).conditional[0]
+                self.assertEqual((effect.resource, effect.cost), ("UP", 5))
+
+
+class RobustnessAndDraftTests(unittest.TestCase):
+    def test_faith_conflict_on_an_empty_world_is_guarded(self):
+        state = setup(converts=(Converts("E0", "M", 4),), E0=INDUSTRIAL, N={"population": 0})
+        worlds = {w.id: w for w in state.worlds}
+        players = {p.id: p for p in state.players}
+        contested = {"N": Counter({"M": 2, "J": 1})}
+        with self.assertRaisesRegex(UnsupportedScenario, "conflit_de_foi_sans_population_hors_tranche"):
+            engine._apply_conversion(state, worlds, {}, players, {}, [], Draws(), contested)
+
+    def test_draft_labels_for_m4_orders_and_refusals(self):
+        from nebula._draft_html import _DIAGNOSTICS, _label
+        view = prior_view("E", setup(converts=(Converts("E0", "M", 4),), E0=INDUSTRIAL))
+        self.assertEqual(_label(view, Order("a", "E", EC, "E0", "N", 2)), "Émigrer des convertis de E0 vers N")
+        self.assertEqual(_label(view, Order("a", "E", EP, "E0", "N", 2)), "Émigrer des populations de E0 vers N")
+        for code in ("emigration_non_convertis_insuffisants", "emigration_convertis_insuffisants",
+                     "protection_de_monde_neutre_hors_tranche"):
+            self.assertIn(code, _DIAGNOSTICS)
+
+
 def deposit_game(state):
     reports = tuple(PublishedReport(prior_view(p.id, state)) for p in state.players)
     members = {"compte-" + p.id.lower(): p.id for p in state.players}
@@ -608,6 +767,135 @@ class ThreeTurnFuzzTests(unittest.TestCase):
                     "refus_m4_au_depot"):
             self.assertGreater(stats[key], 0, (key, stats))
 
+
+
+def transfer_state(rng, seed):
+    """`emigration_state` plus, pour certains joueurs, une flotte en orbite d'un voisin de leurs mondes."""
+    state = emigration_state(rng, seed)
+    fleets = list(state.fleets)
+    for p in state.players:
+        own = [w for w in state.worlds if w.owner == p.id]
+        if own and rng.random() < 0.6:
+            site = rng.choice(rng.choice(own).links)
+            fleets.append(Fleet(f"T{p.id}", p.id, site, rng.randint(1, 4), rng.randint(0, 1), 0, rng.random() < 0.3))
+    return replace(state, fleets=tuple(sorted(fleets, key=lambda f: f.id)))
+
+
+def fleet_orders(rng, state, ident):
+    """Émigrations M4 (`emigration_orders`) plus déplacements, postures et transferts du poids 11.
+
+    Les transferts visent le monde d'orbite (VC vers VI ou VP), quel qu'il soit, ou une
+    autre flotte non neutre en orbite ; le dépôt trie ce qui est recevable.
+    """
+    orders = list(emigration_orders(rng, state, ident))
+    worlds = {w.id: w for w in state.worlds}
+    # Limite de la base `blocage_industriel_variable_hors_tranche` (relevé du poids 1 figé
+    # pour le tour) : ni déplacement ni transfert sur un monde industriel où un autre joueur
+    # a des VC, ni arrivée sur un monde industriel d'un autre joueur.
+    sieged = {w.id for w in state.worlds if w.owner and w.industries
+              and any(g.world == w.id and g.owner != w.owner and g.vc for g in state.fleets)}
+    counts = {c.world: c.count for c in state.converts}
+    for f in state.fleets:
+        if f.owner != ident or f.world in sieged:
+            continue
+        sources = [w for w in state.worlds if w.owner == ident and f.world in w.links and w.id not in sieged
+                   and not any(g.world == w.id and g.owner != ident and g.vc for g in state.fleets)]
+        if worlds[f.world].owner is None and sources and rng.random() < 0.7:
+            # Le cas de la revue : émigrer vers le monde neutre où la flotte renforcera les protections.
+            source = rng.choice(sources)
+            action = rng.choice((EN, EC, EP) if counts.get(source.id) else (EN, EP))
+            orders.append(Order(f"{ident.lower()}-e{len(orders)}", ident, action, source.id, f.world,
+                                rng.randint(1, max(1, min(3, counts.get(source.id, 3) if action is EC else 3)))))
+        roll = rng.random()
+        mates = [g.id for g in state.fleets if g.world == f.world and g.owner is not None and g.id != f.id]
+        exits = [n for n in worlds[f.world].links if n not in sieged
+                 and not (worlds[n].owner not in (None, ident) and worlds[n].industries)]
+        if roll < 0.2 and exits:
+            orders.append(Order(f"{ident.lower()}-d{len(orders)}", ident, Action.MOVE, f.id, rng.choice(exits)))
+        elif roll < 0.65 and f.vc:
+            action = rng.choice((Action.TRANSFER_VC_TO_VI, Action.TRANSFER_VC_TO_VP))
+            orders.append(Order(f"{ident.lower()}-t{len(orders)}", ident, action, f.id, amount=rng.randint(1, f.vc)))
+        elif roll < 0.85 and f.vc and mates:
+            orders.append(Order(f"{ident.lower()}-t{len(orders)}", ident, Action.TRANSFER_VC, f.id,
+                                rng.choice(mates), rng.randint(1, f.vc)))
+        if rng.random() < 0.3 and not any(o.subject == f.id and o.action in (Action.SET_PEACE, Action.SET_WAR)
+                                          for o in orders):
+            orders.append(Order(f"{ident.lower()}-g{len(orders)}", ident,
+                                Action.SET_WAR if f.peaceful else Action.SET_PEACE, f.id))
+    return tuple(orders)
+
+
+PROTECTIONS = (Action.TRANSFER_VC_TO_VI, Action.TRANSFER_VC_TO_VP)
+
+
+def neutral_protection_explained(state, batch):
+    """La base lève `protection_de_monde_neutre_hors_tranche` sans M4 : un autre joueur émigre aussi
+    vers le monde d'orbite d'un transfert (égalité possible au poids 5), ou ce monde est déjà possédé
+    au dépôt mais peut se vider à l'ouverture."""
+    fleets = {f.id: f for f in state.fleets}
+    for o in batch:
+        if o.action in PROTECTIONS:
+            site = fleets[o.subject].world
+            if {e.player for e in batch if e.action in EMIGRATIONS and e.target == site} - {o.player}:
+                return True
+    return False
+
+
+class FleetFuzzTests(unittest.TestCase):
+    """M4 avec déplacements, transferts (VC vers VI ou VP, entre flottes) et flottes en guerre."""
+
+    def test_two_turns_the_second_without_orders(self):
+        rng = random.Random(20261216)
+        stats = Counter()
+        for seed in range(1200):
+            state = transfer_state(rng, seed)
+            app = open_game(state)
+            batch = []
+            for p in state.players:
+                proposed = fleet_orders(rng, state, p.id)
+                review = app.submit("compte-" + p.id.lower(), 4, proposed).review
+                stats["refus_protection_neutre_au_depot"] += sum(
+                    d.code == "protection_de_monde_neutre_hors_tranche" for d in review.diagnostics)
+                orders, retried, m4_refusals = submit_with_retry(app, p.id, proposed)
+                stats["refus_m4_au_depot"] += m4_refusals
+                batch.extend(orders)
+            batch = tuple(batch)
+            for key, actions in (("deplacements", (Action.MOVE,)), ("transferts_protections", PROTECTIONS),
+                                 ("transferts_entre_flottes", (Action.TRANSFER_VC,)), ("ordres_m4", (EC, EP))):
+                stats[key] += sum(o.action in actions for o in batch)
+            result, refusal = outcome(state, batch, seed)
+            with self.subTest(seed=seed, turn=4, refusal=refusal):
+                if refusal is not None:
+                    code = refusal_code(refusal)
+                    self.assertNotIn(code, M4_CODES | MISSIONARY_CODES | {"conflit_de_foi_sans_population_hors_tranche"})
+                    if code == "protection_de_monde_neutre_hors_tranche":
+                        self.assertTrue(neutral_protection_explained(state, batch))
+                        stats["tour_4_egalite_avec_un_autre_emigrant"] += 1
+                    else:
+                        base_batch = tuple(replace(o, action=EN) if o.action in (EC, EP) else o for o in batch)
+                        self.assertIsNotNone(outcome(base_of(state), base_batch, seed)[1])
+                    stats["tour_4_refus_de_la_base"] += 1
+            if refusal is not None:
+                continue
+            stats["tour_4_resolus"] += 1
+            fleets = {f.id: f for f in state.fleets}
+            sites = {fleets[o.subject].world for o in batch if o.action in PROTECTIONS}
+            stats["protections_sur_monde_pris_au_poids_5"] += sum(
+                e.kind == "capture_emigration" and e.subject in sites for e in result.events)
+            stats["captures_par_la_foi"] += sum(
+                e.kind == "capture_emigration" and (e.subject, e.player) in
+                {(x.target, x.player) for x in result.events if x.kind == "emigration_convertis"}
+                for e in result.events)
+            following_result, refusal = outcome(following(state, result, "v5"), (), seed)
+            with self.subTest(seed=seed, turn=5, refusal=refusal):
+                self.assertIsNone(refusal)
+            stats["tour_5_resolus"] += refusal is None
+        self.assertGreater(stats["tour_4_resolus"], 200, stats)
+        self.assertEqual(stats["tour_5_resolus"], stats["tour_4_resolus"], stats)
+        for key in ("deplacements", "transferts_protections", "transferts_entre_flottes", "ordres_m4",
+                    "refus_protection_neutre_au_depot", "protections_sur_monde_pris_au_poids_5",
+                    "captures_par_la_foi", "refus_m4_au_depot"):
+            self.assertGreater(stats[key], 0, (key, stats))
 
 if __name__ == "__main__":
     unittest.main()
