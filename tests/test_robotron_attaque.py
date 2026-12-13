@@ -24,6 +24,7 @@ from nebula.coloniser import (
 )
 from nebula.knowledge import preview, robotized, robots_report_matches
 from nebula.turns import TurnFlowError
+import parite_fuzz
 import test_robotron_combat as r2
 import test_robotron_robots as r3
 import test_robotron_construction as r4
@@ -410,6 +411,19 @@ class RulesTests(unittest.TestCase):
 
 
 class GuardTests(unittest.TestCase):
+    def test_twin_without_the_lot_keeps_the_rules_before_p3(self):
+        # NBL-D105 : J0, monde industriel d'E, porte FV, enveloppe d'E en paix, et F1 (6 VC de J). Avant
+        # P3, la base levait sans le lot (enveloppe et plusieurs camps) et excusait le lot ; le jumeau sans
+        # le lot garde cette lecture, sinon « SET_PEACE F3 », que main acceptait, serait refusé.
+        for j_peace in (True, False):
+            with self.subTest(j_peace=j_peace):
+                state = setup(Fleet("F3", "E", "J0", 10, 1, 0, False), Fleet("F7", "E", "J0", 0, 0, 0, True),
+                              Fleet("F1", "J", "J0", 6, 0, 0, j_peace),
+                              J0={"owner": "E", "population": 2, "cap": 3, "industries": 3})
+                lot = (Order("e0", "E", Action.SET_PEACE, "F3"),)
+                self.assertEqual(r2.deposit(state, "E", *lot), set())
+                self.assertEqual({r2.chain(state, lot, seed, 3) for seed in range(5)}, {None})
+
     def test_blockade(self):
         # NBL-D88 : sur un monde industriel exposé au blocage IV.7 (flotte étrangère publiée, ou flotte
         # propre en guerre sur le monde d'un autre), la population change au poids 14 : la base levait.
@@ -433,7 +447,12 @@ class GuardTests(unittest.TestCase):
     def test_envelopes(self):
         state = setup(war("FM", "M", "E0", 6), Fleet("FE", "E", "E0", 0, 0, 0, False))
         o = attack("a", "M", "FM", 4)
-        self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "M", o))
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "M", o))
+        # NBL-D105 (lot P3) : quelle que soit l'issue (monde robotisé, humains restants, monde vidé), la
+        # base attribue l'enveloppe FE selon D15 ; la garde accepte, le lot et les tours suivants se résolvent.
+        self.assertEqual(deposit(state, "M", o), set())
+        self.assertEqual({r2.chain(state, (o,), seed, 3) for seed in range(20)}, {None})
 
     def test_vc_floor_counts_own_orders(self):
         # VC du poids 14 : publiés, plus constructions et VC transformés ou reçus, moins sondages et retraits.

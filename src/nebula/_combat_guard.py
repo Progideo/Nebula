@@ -48,23 +48,30 @@ Depuis le lot P2 de la parité (NBL-D103), la base reprend le relevé du blocage
 phase : la garde ne refuse plus les ordres qui changent le relevé d'un monde exposé (arrivée,
 départ, tir, construction, sondage, transfert, émigration, mise en guerre, attaque de robots, bombe).
 Elle garde le budget du poids 1 sous blocage et le contrôle de capture.
+
+Depuis le lot P3 (NBL-D105), la base applique à la capture les règles complètes (enveloppes selon D15,
+protections du neutre, mine disputée neutralisée) là où elle refusait : le contrôle de capture ne signale
+plus que le changement de camp d'un monde industriel, et l'attaque de robots, la bombe et l'émigration
+de robots vers un monde neutre ne sont plus refusées au titre des enveloppes ou des flottes en orbite.
 """
 
 from dataclasses import replace
 from itertools import combinations
 from collections import Counter, defaultdict
 
-from ._capture_turn import CaptureOutsideSlice
+from ._capture_turn import CaptureOutsideSlice, classify_with_fallback
 from ._combat_turn import _ATTACK, _DEFENCE, fire_may_deplete
 from ._industry_turn import industry_cost
+from . import coloniser as _engine
 from .coloniser import (
     ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, COMBAT_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, INDUSTRY_ACTIONS,
-    POSTURES, ROBOT_ACTIONS, ROBOT_TRANSFORMS, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES, Action,
+    POSTURES, ROBOT_ACTIONS, ROBOT_TRANSFORMS, ROBOTRON_COMBAT_PROFILE, VESSEL_TRANSFERS, WORLD_BUILD_TYPES,
+    WORLD_PROBES, Action,
 )
 from .duel import NavalForce, resolve_exchange
 from .industry_blockade import industry_blockade
 from .knowledge import BlackHoleIntel, DetailedFleet, robotized
-from .ordinary_capture import CaptureSite, OrbitFleet, classify_ordinary_capture
+from .ordinary_capture import CaptureSite, OrbitFleet
 from .population import MAX_ARRIVAL_EXCESS, plan_capacity
 from ._research_turn import _allocate
 from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate_research, standard_terms
@@ -132,8 +139,14 @@ def _protection_loss(shooter: tuple[int, int], level: int, total: int, defence: 
     return resolve_exchange(force, target, a_fires=True, b_fires=False).at_b.vc_lost
 
 
-def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
-    """Ordres refusés au dépôt, par code. `published` : rapport du tour précédent ; `me` : fiche de l'auteur."""
+def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict[str, tuple[str, ...]]:
+    """Ordres refusés au dépôt, par code. `published` : rapport du tour précédent ; `me` : fiche de l'auteur.
+
+    `profile` : profil de la partie ; il ne fixe que la règle de capture de la base (NBL-D105).
+    """
+    # NBL-D105 (lot P3) : la base tranche par les règles complètes de capture un monde qu'elle refusait
+    # (enveloppes selon D15, protections du neutre, mine disputée neutralisée). Lu au moment de l'appel.
+    fallback = _engine.capture_fallback_supported(profile)
     view = published.knowledge
     player = view.player
     worlds = {w.id: w for w in view.worlds}
@@ -549,23 +562,30 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             for ident in touches(o):
                 touched[ident].add(o.id)
 
-    def capture(site, fleets, owner, industrial, mine, robots=False):
+    def capture(site, fleets, owner, industrial, mine, robots=False, fallback=fallback):
         """(levée, issue, signalée) : la base lève à la capture ; issue (possession avant et après,
         enveloppes) ; signalée : la possession d'un monde industriel ou minier, ou une enveloppe, change de camp.
 
         Lot R3 (NBL-D76) : un monde robotisé n'est ni pris ni neutralisé (comme un monde entièrement converti,
         NBL-D48) ; ses enveloppes suivent D15, qui peut les attribuer ou les rendre neutres.
+
+        Depuis le lot P3 (NBL-D105), la base tranche les enveloppes et la mine disputée qu'elle refusait :
+        seul le changement de camp d'un monde industriel reste signalé.
         """
         try:
-            decision = classify_ordinary_capture(site, tuple(sorted(fleets, key=lambda f: f.id)),
-                                                 complete_envelopes=robots)
+            decision, _ = classify_with_fallback(site, tuple(sorted(fleets, key=lambda f: f.id)),
+                                                 complete_envelopes=robots, fallback=fallback)
         except CaptureOutsideSlice:
             return True, None, True
         if robots:
             decision = replace(decision, world_owner=owner)
         owners = {f.id: f.owner for f in fleets}
-        flagged = (decision.world_owner != owner and (mine and decision.world_owner is None or industrial)
-                   or any((robots or e.owner is not None) and e.owner != owners[e.id] for e in decision.empty_fleets))
+        if fallback:
+            flagged = decision.world_owner != owner and industrial
+        else:
+            flagged = (decision.world_owner != owner and (mine and decision.world_owner is None or industrial)
+                       or any((robots or e.owner is not None) and e.owner != owners[e.id]
+                              for e in decision.empty_fleets))
         outcome = (owner, decision.world_owner, tuple((e.id, e.owner) for e in decision.empty_fleets))
         return False, outcome, flagged
 
@@ -626,7 +646,8 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
             idle = None
             if twin is not None:
                 raised, idle, _ = capture(CaptureSite(twin[1], twin[0], details.vi, details.vp),
-                                          idle_orbit + alien, twin[1], industrial(twin[1]), mine, robots)
+                                          idle_orbit + alien, twin[1], industrial(twin[1]), mine, robots,
+                                          fallback=False)
                 if raised:
                     continue
             for v_i, v_p in shields:
@@ -677,9 +698,10 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
         # propriétaire, VC de la flotte) : la base le reprend depuis NBL-D103, sans refus.
         envelopes = any(not total for _, _, _, total in foreign.get(f.world, ())) or any(
             not size(g, "vc") + size(g, "vt") for g in fleets_at(f.world, final=True))
-        if envelopes:
+        if envelopes and not fallback:
             # Une enveloppe vide sur un monde robotisé ou vidé changerait de camp (D15) ou ferait lever la
-            # capture de la base (`enveloppe_monde_sans_population_hors_tranche`).
+            # capture de la base (`enveloppe_monde_sans_population_hors_tranche`). Depuis NBL-D105, la base
+            # applique D15 à toutes les issues (monde robotisé, humains restants, monde vidé).
             refused[CAPTURE].add(o.id)
 
     # -- Bombe (lot R7, NBL-D102). Largage au poids 14 : le monde d'orbite perd population, propriétaire,
@@ -703,7 +725,8 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
                 not size(g, "vc") + size(g, "vt") for g in here)
             armed = any(total for _, _, _, total in foreign.get(ident, ())) or any(
                 not peaceful[g.id] and size(g, "vc") + size(g, "vt") for g in here)
-            if envelopes and armed:
+            # Depuis NBL-D105, la base attribue l'enveloppe d'un monde vidé selon D15, sans lever.
+            if envelopes and armed and not fallback:
                 refused[CAPTURE].add(o.id)
         elif o.action is Action.BUILD_BOMB and o.subject in own:
             f = own[o.subject]
@@ -720,9 +743,11 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
     #    les robots prennent le monde (robotisé, jamais repris par une capture ordinaire, NBL-D76), ou il reste
     #    neutre, peuplé ou vide. Une flotte étrangère publiée sur l'orbite (blocage IV.7 d'un monde qui change
     #    de camp, enveloppe D15) ou une flotte propre vidée au pire y rendraient l'issue non qualifiée : refus.
+    #    Depuis NBL-D103 (relevé repris) et NBL-D105 (enveloppes selon D15 là où la base refusait), la base
+    #    résout chacune de ces issues : plus de refus.
     for o in robot_emigrations:
         details = fresh(o.target)
-        if details is None or details.owner is not None:
+        if details is None or details.owner is not None or fallback:
             continue  # Déjà refusé par l'aperçu, ou monde robotisé propre (contrôle de capture ci-dessus).
         if foreign.get(o.target) or any(not size(g, "vc") + size(g, "vt")
                                         for g in fleets_at(o.target, final=False) + fleets_at(o.target, final=True)):

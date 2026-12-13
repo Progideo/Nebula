@@ -24,9 +24,35 @@ def guard_industrial_blockade(worlds, fleets):
             raise CaptureOutsideSlice("blocage_production_hors_tranche")
 
 
+# NBL-D105 (lot P3 de la parité) : refus de la base que les règles complètes de capture tranchent.
+FALLBACK_ENVELOPE_CODES = frozenset((
+    "enveloppe_protection_neutre_hors_tranche", "enveloppe_plusieurs_camps_hors_tranche",
+    "enveloppe_monde_sans_population_hors_tranche", "enveloppe_tierce_sur_monde_protege_hors_tranche",
+))
+
+
+def classify_with_fallback(site, orbit, *, complete_envelopes=False, neutral_protected_envelopes=False,
+                           armed_neutrals=False, fallback=False):
+    """(décision, règles complètes) : classement de la base, ou, s'il refuse une enveloppe et que
+    `fallback` est vrai, classement de `enveloppes-protections-neutres/1` (D15 et protections du neutre).
+
+    Le classement ne dépend pas des drapeaux : ils ne font que refuser. Les règles complètes ne
+    changent donc l'issue d'aucun monde que la base classe déjà (NBL-D105).
+    """
+    try:
+        return classify_ordinary_capture(site, orbit, complete_envelopes=complete_envelopes,
+                                         neutral_protected_envelopes=neutral_protected_envelopes,
+                                         armed_neutrals=armed_neutrals), False
+    except CaptureOutsideSlice as error:
+        if not fallback or str(error) not in FALLBACK_ENVELOPE_CODES:
+            raise
+    return classify_ordinary_capture(site, orbit, complete_envelopes=True, neutral_protected_envelopes=True,
+                                     armed_neutrals=armed_neutrals), True
+
+
 def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envelopes=False,
                           neutralize_mines=False, neutral_protected_envelopes=False, armed_neutrals=False,
-                          converted_worlds=frozenset(), faith_worlds=frozenset()):
+                          converted_worlds=frozenset(), faith_worlds=frozenset(), fallback=False):
     """Valide la totalité de la phase avant d'appliquer une attribution.
 
     NBL-D48 : un monde de `converted_worlds` (entièrement converti) n'est ni pris
@@ -38,6 +64,12 @@ def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envel
     NBL-D52 : un monde de `faith_worlds` (convertis présents après l'étape de
     conversion, ou conflit de Foi au tour) suit aussi D15 pour ses enveloppes,
     et une mine disputée y est neutralisée comme dans `neutralisation-mines/1`.
+
+    NBL-D105 (lot P3 de la parité) : avec `fallback`, un monde que la base refuse
+    suit, et lui seul, les règles complètes : ses enveloppes suivent D15 avec les
+    protections du neutre (`enveloppes-protections-neutres/1`), leur posture aussi,
+    et une mine disputée est neutralisée comme dans `neutralisation-mines/1`. Un
+    monde que la base classe déjà garde exactement son issue.
     """
     by_world = defaultdict(list)
     for fleet in fleets.values():
@@ -50,17 +82,18 @@ def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envel
         touched = converted or world.id in faith_worlds
         envelopes = complete_envelopes or touched
         site = CaptureSite(world.owner, world.population, world.vi, world.vp)
-        decision = classify_ordinary_capture(site, tuple(by_world.get(world.id, ())),
-                                             complete_envelopes=envelopes,
-                                             neutral_protected_envelopes=neutral_protected_envelopes,
-                                             armed_neutrals=armed_neutrals)
+        decision, complete = classify_with_fallback(site, tuple(by_world.get(world.id, ())),
+                                                    complete_envelopes=envelopes,
+                                                    neutral_protected_envelopes=neutral_protected_envelopes,
+                                                    armed_neutrals=armed_neutrals, fallback=fallback)
         if decision.world_owner != world.owner and world.mining_capacity and not converted:
             if not capture_mines:
                 raise CaptureOutsideSlice("capture_ordinaire_de_mine_hors_tranche")
-            if decision.world_owner is None and not (neutralize_mines or touched):
+            if decision.world_owner is None and not (neutralize_mines or touched or fallback):
                 raise CaptureOutsideSlice("neutralisation_miniere_hors_tranche")
-        if not envelopes and any(envelope.owner is not None and envelope.owner != fleets[envelope.id].owner
-                                          for envelope in decision.empty_fleets):
+        if not (envelopes or complete or fallback) and any(
+                envelope.owner is not None and envelope.owner != fleets[envelope.id].owner
+                for envelope in decision.empty_fleets):
             raise CaptureOutsideSlice("posture_enveloppe_capturee_hors_tranche")
         planned.append((world, decision))
     return tuple(planned)

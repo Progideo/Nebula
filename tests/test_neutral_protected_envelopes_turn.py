@@ -16,6 +16,7 @@ from test_plunder_declarations_turn import MEMBERS, STATE, published, resolve
 from test_radar_projection import change
 from test_research_turn import record
 from test_turns import H, TICK
+from parite_fuzz import before_p3
 
 
 PROFILE = NEUTRAL_PROTECTED_ENVELOPES_PROFILE
@@ -41,8 +42,13 @@ class NeutralProtectedEnvelopesTests(unittest.TestCase):
                 if fleet is not None:
                     self.assertEqual(record(at_capture.fleets, fleet.id), fleet)
                 if population == 0 and vi == 1:
-                    with self.assertRaisesRegex(UnsupportedScenario, "enveloppe_protection_neutre_hors_tranche"):
-                        resolve(initial=replace(initial, profile=NEUTRAL_MINES_PROFILE))
+                    older = replace(initial, profile=NEUTRAL_MINES_PROFILE)
+                    with before_p3(NEUTRAL_MINES_PROFILE), self.assertRaisesRegex(
+                            UnsupportedScenario, "enveloppe_protection_neutre_hors_tranche"):
+                        resolve(initial=older)
+                    # NBL-D105 (lot P3) : là où `neutralisation-mines/1` refusait, même capture que ce profil.
+                    fallback = resolve(initial=older).phase("capture")
+                    self.assertEqual((fallback.worlds, fallback.fleets), (at_capture.worlds, at_capture.fleets))
 
     def test_with_no_neutral_protections_left_the_single_war_camp_takes_only_the_fleets(self):
         foreign = replace(EMPTY, owner="C")

@@ -28,6 +28,7 @@ from nebula.knowledge import (
 )
 from nebula.publication import PublishedReport
 from nebula.turns import GameTurns, Mode, TurnFlowError
+import parite_fuzz
 import test_robotron_combat as r2
 from test_missionnaire_conversion import seeded_draws
 from test_turns import H, TICK
@@ -293,10 +294,14 @@ class RulesTests(unittest.TestCase):
         state = setup(war("FM", "M", "M0", 0), war("FE", "E", "M0", 5, peaceful=True),
                       M0={"industries": 3, "vi": 1})
         to_war = order("e", "E", Action.SET_WAR, "FE")
-        # Depuis NBL-D55, la base relève ce blocage et la résolution passe ; la garde, prudente,
-        # refuse encore la mise en guerre (à relâcher dans un lot de parité).
+        # Depuis NBL-D55, la base relève ce blocage et la résolution passe. Avant le lot P3, la garde
+        # refusait encore la mise en guerre, au titre de l'enveloppe qui change de camp ; depuis NBL-D105,
+        # la base tranche toute enveloppe selon D15 et la garde n'en tient plus compte.
         self.assertIsNone(refusal(state, to_war))
-        self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "E", to_war))
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "E", to_war))
+        self.assertEqual(deposit(state, "E", to_war), set())
+        self.assertEqual({r2.chain(state, (to_war,), seed, 3) for seed in range(10)}, {None})
         self.assertIsNone(refusal(state))
 
     def test_replay_and_input_order(self):

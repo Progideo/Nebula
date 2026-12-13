@@ -24,6 +24,7 @@ from nebula.coloniser import (
 )
 from nebula.knowledge import preview, robotized, robots_report_matches, validate
 from nebula.turns import TurnFlowError
+import parite_fuzz
 import test_robotron_combat as r2
 import test_robotron_robots as r3
 import test_robotron_attaque as r5
@@ -340,8 +341,11 @@ class RulesTests(unittest.TestCase):
         nxt = r2.following(state, result, "v5")
         later = finish(state=nxt)
         self.assertEqual((world(later, "N").owner, world(later, "N").population), ("M", 1))
-        # La garde refuse pourtant ce lot : FE, flotte étrangère publiée sur N (NBL-D95).
-        self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "M", emigrate("e", "M", "M0", "N", 3)))
+        # La garde refusait pourtant ce lot : FE, flotte étrangère publiée sur N (NBL-D95). Depuis NBL-D103
+        # (relevé repris) et NBL-D105 (enveloppes selon D15), la base résout toute issue : accepté.
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "M", emigrate("e", "M", "M0", "N", 3)))
+        self.assertEqual(deposit(state, "M", emigrate("e", "M", "M0", "N", 3)), set())
 
     def test_reinforcing_an_own_robotized_world(self):
         # NBL-D92 : comme l'attaque (§ VI.5.1 p. 32), les robots s'ajoutent, au-delà du plafond (NBL-D76).
@@ -476,10 +480,15 @@ class GuardTests(unittest.TestCase):
         self.assertIsNone(refusal(exposed, o))
         self.assertEqual(deposit(exposed, "M", o), set())
         envelope = setup(WATCH, Fleet("GM", "M", "N", 0, 0, 0, True))
-        self.assertIn("capture_en_orbite_hors_tranche", deposit(envelope, "M", o))
         emptied = setup(war("FM", "M", "N", 1))
         probe = Order("s", "M", Action.PROBE_VC, "FM", "K0")
-        self.assertIn("capture_en_orbite_hors_tranche", deposit(emptied, "M", o, probe))
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertIn("capture_en_orbite_hors_tranche", deposit(envelope, "M", o))
+            self.assertIn("capture_en_orbite_hors_tranche", deposit(emptied, "M", o, probe))
+        # NBL-D105 (lot P3) : l'enveloppe GM ou FM vidée suit D15 quelle que soit l'issue ; accepté et résolu.
+        for lot, orders in ((envelope, (o,)), (emptied, (o, probe))):
+            self.assertNotIn("capture_en_orbite_hors_tranche", deposit(lot, "M", *orders))
+            self.assertEqual({r2.chain(lot, orders, seed, 3) for seed in range(10)}, {None})
         self.assertEqual(deposit(emptied, "M", o), set())
 
     def test_mp_stock_counts_the_emigration(self):

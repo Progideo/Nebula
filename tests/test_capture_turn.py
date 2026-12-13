@@ -19,6 +19,7 @@ from test_observation_research_turn import A_REPORT, B_REPORT, RAD, STATE as OBS
 from test_radar_projection import change, finish
 from test_research_turn import MEMBERS, record
 from test_turns import H, TICK
+from parite_fuzz import before_p3
 
 
 STATE = change(replace(OBS, profile=CAPTURE_PROFILE), "B0", population=10, industries=0, mp=11)
@@ -87,11 +88,23 @@ class CaptureTurnTests(unittest.TestCase):
 
     def test_unattested_envelope_posture_and_mining_capture_refuse_results(self):
         envelope = Fleet("FV", None, "B0", 0, 0, 0, False)
-        with self.assertRaisesRegex(UnsupportedScenario, "posture_enveloppe_capturee_hors_tranche"):
+        with before_p3(STATE.profile), self.assertRaisesRegex(UnsupportedScenario,
+                                                              "posture_enveloppe_capturee_hors_tranche"):
             run(WAR, MOVE, state=replace(STATE, fleets=(*STATE.fleets, envelope)))
+        # NBL-D105 (lot P3) : la base, qui refusait, applique D15 : A prend B0 et l'enveloppe, en guerre.
+        taken = run(WAR, MOVE, state=replace(STATE, fleets=(*STATE.fleets, envelope)))
+        self.assertEqual(record(taken.final.worlds, "B0").owner, "A")
+        self.assertEqual((record(taken.final.fleets, "FV").owner, record(taken.final.fleets, "FV").peaceful),
+                         ("A", False))
         contested = set_fleet(STATE, "FB", peaceful=False)
-        with self.assertRaisesRegex(UnsupportedScenario, "enveloppe_plusieurs_camps_hors_tranche"):
+        with before_p3(STATE.profile), self.assertRaisesRegex(UnsupportedScenario,
+                                                              "enveloppe_plusieurs_camps_hors_tranche"):
             run(WAR, MOVE, state=replace(contested, fleets=(*contested.fleets, envelope)))
+        # Deux camps en guerre : B0 neutralisé, l'enveloppe reste neutre et en guerre (D15).
+        split = run(WAR, MOVE, state=replace(contested, fleets=(*contested.fleets, envelope)))
+        self.assertIsNone(record(split.final.worlds, "B0").owner)
+        self.assertEqual((record(split.final.fleets, "FV").owner, record(split.final.fleets, "FV").peaceful),
+                         (None, False))
         start = record(STATE.worlds, "B0")
         mine = MiningWorld(**{**asdict(start), "mining_capacity": 2}, possession_turns=0)
         worlds = tuple(mine if w.id == mine.id else w for w in STATE.worlds)

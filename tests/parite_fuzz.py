@@ -10,13 +10,14 @@ de refus de résolution, en séparant les refus automatiques (l'état seul fait
 
 Usage d'analyse (docs/parite-depot-resolution.md) :
 
-    PYTHONPATH=src:tests python3 tests/parite_fuzz.py [graines] [--avant | --avant-p4 | --avant-p2] \
+    PYTHONPATH=src:tests python3 tests/parite_fuzz.py [graines] [--avant | --avant-p4 | --avant-p2 | --avant-p3] \
         [--pirates] [--traces]
     PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer reference.json candidat.json
 
 `--avant` mesure le comportement antérieur au lot P1 (NBL-D55), donc aussi à P4 et P2 ;
 `--avant-p4` celui d'après P1 et avant le lot P4 (NBL-D89), donc aussi avant P2 ;
-`--avant-p2` celui d'après P4 et avant le lot P2 (NBL-D103). `--pirates`
+`--avant-p2` celui d'après P4 et avant le lot P2 (NBL-D103), donc aussi avant P3 ;
+`--avant-p3` celui d'après P2 et avant le lot P3 (NBL-D105). `--pirates`
 tire les profils du piratage automatique avec un Pirate (`PIRATE_PROFILES`).
 `--traces` écrit, au lieu des compteurs, la trace JSON de chaque galaxie ;
 `--comparer reference.json candidat.json` compare deux de ces fichiers. Le fuzz
@@ -334,6 +335,22 @@ def run_profile(profile, seeds, **kwargs):
     return stats, codes["ouverture"], codes["automatique"], codes["ordres"]
 
 
+def before_p3(profile):
+    """Rétablit le comportement de résolution antérieur au lot P3 (NBL-D105) le temps d'une mesure.
+
+    Avant P3, la capture refusait les enveloppes vides hors des règles du profil
+    (`enveloppe_*_hors_tranche`, `posture_enveloppe_capturee_hors_tranche`) et la
+    neutralisation d'une mine disputée (`neutralisation_miniere_hors_tranche`)
+    dans les profils qui ne portaient pas D15, les protections du neutre ou
+    `neutralisation-mines/1`. La garde du dépôt du Robotron lit le même prédicat.
+    `profile` est ignoré.
+    """
+    from unittest import mock
+    import nebula.coloniser as engine
+
+    return mock.patch.object(engine, "capture_fallback_supported", lambda profile: False)
+
+
 def before_p2(profile):
     """Rétablit le comportement de résolution antérieur au lot P2 (NBL-D103) le temps d'une mesure.
 
@@ -341,12 +358,16 @@ def before_p2(profile):
     étapes de capture et de piratage (NBL-D55), faisait refuser le tour
     (`blocage_industriel_variable_hors_tranche`), et toute émigration depuis ou
     vers un monde relevé aussi (`emigration_et_blocage_hors_tranche`).
-    `profile` est ignoré.
+    P3 (NBL-D105), postérieur, est retiré aussi (`before_p3`). `profile` est ignoré.
     """
+    from contextlib import ExitStack
     from unittest import mock
     import nebula.coloniser as engine
 
-    return mock.patch.object(engine, "blockade_follow_supported", lambda profile: False)
+    stack = ExitStack()
+    stack.enter_context(before_p3(profile))
+    stack.enter_context(mock.patch.object(engine, "blockade_follow_supported", lambda profile: False))
+    return stack
 
 
 def before_p4(profile):
@@ -418,7 +439,8 @@ def before_p1(profile):
 
 def _profile_scope(profile, before):
     from contextlib import nullcontext
-    return {"p1": before_p1, "p4": before_p4, "p2": before_p2}[before](profile) if before else nullcontext()
+    scopes = {"p1": before_p1, "p4": before_p4, "p2": before_p2, "p3": before_p3}
+    return scopes[before](profile) if before else nullcontext()
 
 
 # Codes que P1 (NBL-D55) peut lever : un tour refusé ainsi par le moteur de
@@ -431,18 +453,23 @@ P4_CODES = frozenset(("industrie_et_main_d_oeuvre_miniere_hors_tranche", "emigra
 # Codes que P2 (NBL-D103) peut lever : relevé changé en cours de tour, émigration sur un site relevé.
 # Le premier est aussi dans `P1_CODES` ; depuis P1, il ne naît plus qu'en cours de tour.
 P2_CODES = frozenset(("blocage_industriel_variable_hors_tranche", "emigration_et_blocage_hors_tranche"))
+# Codes que P3 (NBL-D105) peut lever : enveloppes vides et neutralisation d'une mine disputée à la capture.
+P3_CODES = frozenset(("enveloppe_tierce_sur_monde_protege_hors_tranche", "enveloppe_plusieurs_camps_hors_tranche",
+                      "posture_enveloppe_capturee_hors_tranche", "enveloppe_monde_sans_population_hors_tranche",
+                      "enveloppe_protection_neutre_hors_tranche", "neutralisation_miniere_hors_tranche"))
 
 
 def lot_of(code):
-    """Lot qui peut lever un refus de la référence : P2 d'abord (référence postérieure à P1), puis P1 et P4."""
-    return "p2" if code in P2_CODES else "p1" if code in P1_CODES else "p4" if code in P4_CODES else None
+    """Lot qui peut lever un refus de la référence : P3, P2 (référence postérieure à P1), puis P1 et P4."""
+    return ("p3" if code in P3_CODES else "p2" if code in P2_CODES else "p1" if code in P1_CODES
+            else "p4" if code in P4_CODES else None)
 
 
 def compare_traces(reference, candidate):
     """Fuzz différentiel : compteurs, et galaxies où un tour déjà résolu change.
 
     Chaque tour résolu par la référence doit l'être à l'identique (même
-    empreinte). Un refus de la référence hors de `P1_CODES`, `P4_CODES` et `P2_CODES` doit
+    empreinte). Un refus de la référence hors de `P1_CODES`, `P4_CODES`, `P2_CODES` et `P3_CODES` doit
     rester le même ; un refus de ces codes peut se résoudre, ou s'arrêter plus
     loin sur un autre refus.
     """
@@ -479,7 +506,7 @@ def main(argv):
     flags = {a for a in argv if a.startswith("--")}
     argv = [a for a in argv if not a.startswith("--")]
     before = ("p1" if "--avant" in flags else "p4" if "--avant-p4" in flags
-              else "p2" if "--avant-p2" in flags else None)
+              else "p2" if "--avant-p2" in flags else "p3" if "--avant-p3" in flags else None)
     pirates = "--pirates" in flags
     if "--comparer" in flags:
         return print(compare_files(*argv[1:3]))

@@ -533,7 +533,7 @@ class GameTurns:
                 # Lot R2 (NBL-D70) : un lot accepté ne doit jamais lever à la résolution
                 # pour une limite de la base que le joueur peut prévoir.
                 me = next(p for p in turn.initial.players if p.id == player)
-                guarded = combat_guard(published, me, orders)
+                guarded = combat_guard(published, me, orders, turn.initial.profile)
                 if guarded:
                     review = Review((*review.diagnostics, *(Diagnostic("erreur", code, ids)
                                                             for code, ids in guarded.items())))

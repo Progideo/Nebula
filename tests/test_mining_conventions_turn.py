@@ -17,6 +17,7 @@ from test_radar_projection import change
 from test_research_turn import MEMBERS, record
 from test_route_turn import finish, no_draw
 from test_turns import H, TICK
+from parite_fuzz import before_p3
 
 
 STATE = change(replace(BASE, profile=MINING_CONVENTIONS_PROFILE), "N", population=4, cap=8, mining_capacity=3, mp=9)
@@ -151,8 +152,16 @@ class MiningConventionsTurnTests(unittest.TestCase):
         preexisting = mine_at(STATE, "B0", possession=6, industries=0, mining_capacity=2)
         factions = replace(preexisting, fleets=tuple(replace(f, world="B0", peaceful=False) if f.id == "FB" else f
                                                      for f in preexisting.fleets))
-        with self.assertRaisesRegex(UnsupportedScenario, "neutralisation_miniere_hors_tranche"):
+        with before_p3(factions.profile), self.assertRaisesRegex(UnsupportedScenario,
+                                                                 "neutralisation_miniere_hors_tranche"):
             run(MOVE, WAR, state=factions)
+        # NBL-D105 (lot P3) : comme dans `neutralisation-mines/1`, la mine disputée devient neutre,
+        # sans compteur, avec son stock et sa capacité, ni croissance ni extraction au tour.
+        start = record(factions.worlds, "B0")
+        neutral = record(run(MOVE, WAR, state=factions, draw=lambda key, bound: 9).final.worlds, "B0")
+        self.assertNotIsInstance(neutral, MiningWorld)
+        self.assertEqual((neutral.owner, neutral.population, neutral.mp, neutral.mining_capacity),
+                         (None, start.population, start.mp, 2))
 
     def test_sqlite_failure_after_tentative_mine_capture_remains_atomic(self):
         # Depuis NBL-D89, `mines-conventions/1` résout l'émigration de la mine A0 (D13) : le refus

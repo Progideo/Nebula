@@ -1,4 +1,4 @@
-"""Lots P1, P4 et P2 de la parité dépôt-résolution : NBL-D55, NBL-D89 et NBL-D103.
+"""Lots P1, P4, P2 et P3 de la parité dépôt-résolution : NBL-D55, NBL-D89, NBL-D103 et NBL-D105.
 
 R02 § IV.7 pp. 21–22 (blocage par les VC adverses en guerre, sans distinction
 des mines ; une industrie bloquée « ne peut pas produire »), § VIII.1 pp. 46–47
@@ -21,6 +21,10 @@ chaque phase où l'orbite, le propriétaire, la défense ou la population d'un s
 change (arrivée, départ, tir, sondage, construction, transfert, émigration), pour
 la seule activité de la mise au point, au lieu des refus
 `blocage_industriel_variable_hors_tranche` et `emigration_et_blocage_hors_tranche`.
+
+P3 (NBL-D105) : dans tout profil de la capture ordinaire, un monde que la base refuse à
+l'étape de capture suit les règles complètes déjà retenues : enveloppes selon D15,
+protections du neutre comptées comme un camp, mine disputée neutralisée.
 Voir docs/parite-depot-resolution.md.
 """
 
@@ -35,6 +39,10 @@ from nebula.coloniser import (
     TREASURE_FAMILIES_PROFILE, Event, Fleet, InvalidTurn,
     MiningWorld, Order, Snapshot, UnsupportedScenario, World, blockade_follow_supported, blockade_retake_supported,
     blockade_supported, mine_blockade_supported, resolve_turn,
+)
+import nebula.coloniser as engine
+from nebula.coloniser import (
+    NEUTRAL_MINES_PROFILE, NEUTRAL_PROTECTED_ENVELOPES_PROFILE, TRADE_PILOT_PROFILE, capture_fallback_supported,
 )
 from nebula.knowledge import IndustryMineDetails, project_report
 import parite_fuzz as fuzz
@@ -555,6 +563,185 @@ class P4FuzzTests(unittest.TestCase):
                 self.assertFalse(remaining & fuzz.P4_CODES)
                 self.assertTrue({code for trace in before for _, kind, code in trace if kind != "resolu"}
                                 & fuzz.P4_CODES)
+                self.assertGreater(counts["tours_resolus_candidat"], counts["tours_resolus_reference"])
+
+
+# -- Lot P3 (NBL-D105) : règles complètes de capture là seulement où la base refuse. ---------------------
+
+V6, V7 = TRADE_PILOT_PROFILE, PROBE_CAPTURE_PILOT_PROFILE
+# Profil qui porte toutes ces règles (D15, protections du neutre, `neutralisation-mines/1`).
+COMPLETE = NEUTRAL_PROTECTED_ENVELOPES_PROFILE
+
+
+def galaxy(profile, n, *fleets):
+    """A0 (A), N et E0 (E) en anneau ; `n` : champs du monde N ; mine si `possession_turns` est donné."""
+    def world(ident, links, owner, **fields):
+        data = dict(id=ident, links=links, coordinates=(1, 2), owner=owner, population=10, cap=12, industries=0,
+                    mp=5, mining_capacity=0, vp=0, vi=0)
+        data.update(fields)
+        turns = data.pop("possession_turns", None)
+        return World(**data) if turns is None else MiningWorld(**data, possession_turns=turns)
+    worlds = (world("A0", ("E0", "N"), "A"), world("E0", ("A0", "N"), "E"),
+              world("N", ("A0", "E0"), n.pop("owner", None), **n))
+    players = tuple(fuzz.make_player(profile, p) for p in fuzz.PLAYER_IDS)
+    return Snapshot("parite-p3", 4, "v4", profile, 12, players, worlds, tuple(fleets),
+                    plunder_grants=() if fuzz.plunder_declarations_supported(profile) else None,
+                    mp_loading_grants=() if fuzz.mp_loading_rights_supported(profile) else None,
+                    treasures=() if fuzz.static_treasures_supported(profile) else None)
+
+
+def resolved(state, seed=0):
+    result, refusal = fuzz.outcome_of(state, (), seed)
+    if refusal is not None:
+        raise AssertionError(refusal)
+    return result
+
+
+def p3_idle_turns(state, result, count=3):
+    """Les `count` tours suivants sans ordre : rend le dernier résultat (lève au premier refus)."""
+    for turn in range(state.turn + 1, state.turn + 1 + count):
+        state = fuzz.following(state, result, turn)
+        result = resolved(state, turn)
+    return result
+
+
+def envelope(ident, owner, world="N", peaceful=True):
+    return Fleet(ident, owner, world, 0, 0, 0, peaceful)
+
+
+def armed(ident, owner, vc, world="N", peaceful=False):
+    return Fleet(ident, owner, world, vc, 0, 0, peaceful)
+
+
+class P3CaptureTests(unittest.TestCase):
+    """NBL-D105 : chaque refus de capture du lot P3, refusé sous `before_p3`, puis résolu.
+
+    L'issue est celle du profil qui porte la règle (`enveloppes-protections-neutres/1`) pour le monde et
+    les flottes ; les tours suivants sans ordre se résolvent. R02 § VII.4 p. 44 (« le monde est capturé
+    ainsi que toutes les flottes vides qui s'y trouvent », « un monde sans population est toujours
+    neutre »), § VII.2 p. 41 (le joueur neutre « est en guerre avec tout le monde »), § III.1.6 p. 8 et
+    § III.1.5 p. 7 (mine neutre : ni MP ni croissance au tour) ; NBL-D15, NBL-D52.
+    """
+
+    def check(self, profiles, code, n, *fleets):
+        reference = resolved(galaxy(COMPLETE, dict(n), *fleets))
+        for profile in profiles:
+            state = galaxy(profile, dict(n), *fleets)
+            with self.subTest(profile=profile.slice):
+                with fuzz.before_p3(profile):
+                    self.assertEqual(fuzz.outcome_of(state, (), 0)[1], code)
+                result = resolved(state)
+                self.assertEqual((result.final.worlds, result.final.fleets),
+                                 (reference.final.worlds, reference.final.fleets))
+                p3_idle_turns(state, result)
+        return reference
+
+    def fleet(self, result, ident):
+        return record(result.final.fleets, ident)
+
+    def test_third_party_envelope_on_a_protected_world_goes_to_the_single_war_camp(self):
+        # N, à E, 10 habitants, 2 VI ; FV, enveloppe vide d'A en paix. Seul camp en guerre (ses VI), E prend
+        # FV, qui passe en guerre ; N reste à E avec ses 2 VI.
+        result = self.check((V6, MINING_CONVENTIONS_PROFILE, EXTENDED_PILOT_PROFILE),
+                            "enveloppe_tierce_sur_monde_protege_hors_tranche",
+                            {"owner": "E", "vi": 2}, envelope("FV", "A"))
+        self.assertEqual(self.fleet(result, "FV"), envelope("FV", "E", peaceful=False))
+        self.assertEqual((record(result.final.worlds, "N").owner, record(result.final.worlds, "N").vi), ("E", 2))
+        self.assertIn(Event("capture", "capture_flotte_vide", "FV", "E", "N"), result.events)
+
+    def test_two_war_camps_leave_the_envelope_neutral(self):
+        # N, à E, 10 habitants, sans protection ; FA (4 VC d'A) et FE (2 VC d'E) en guerre ; FV, enveloppe
+        # de P. Deux camps : N est neutralisé (10 habitants, sans croissance) et FV devient neutre, en guerre.
+        result = self.check((V6, MINING_CONVENTIONS_PROFILE), "enveloppe_plusieurs_camps_hors_tranche",
+                            {"owner": "E"}, armed("FA", "A", 4), armed("FE", "E", 2), envelope("FV", "P"))
+        self.assertEqual(self.fleet(result, "FV"), envelope("FV", None, peaceful=False))
+        self.assertEqual((record(result.final.worlds, "N").owner, record(result.final.worlds, "N").population),
+                         (None, 10))
+
+    def test_a_captured_envelope_is_at_war_for_its_new_owner(self):
+        # N, à E, sans protection ni flotte d'E en guerre ; FA (4 VC d'A) en guerre ; FV, enveloppe d'E en
+        # paix. A prend N et FV ; FV ne reprend pas la paix de l'ancien propriétaire (D15).
+        result = self.check((V6, MINING_CONVENTIONS_PROFILE, EXTENDED_PILOT_PROFILE),
+                            "posture_enveloppe_capturee_hors_tranche",
+                            {"owner": "E"}, armed("FA", "A", 4), envelope("FV", "E"))
+        self.assertEqual(self.fleet(result, "FV"), envelope("FV", "A", peaceful=False))
+        self.assertEqual(record(result.final.worlds, "N").owner, "A")
+
+    def test_an_envelope_on_an_uninhabited_world_goes_to_the_single_war_camp(self):
+        # N neutre, sans population ; FA (4 VC d'A) en guerre ; FV, enveloppe d'E. A prend FV, en guerre ;
+        # N reste neutre et vide.
+        result = self.check((V6, MINING_CONVENTIONS_PROFILE), "enveloppe_monde_sans_population_hors_tranche",
+                            {"population": 0}, armed("FA", "A", 4), envelope("FV", "E"))
+        self.assertEqual(self.fleet(result, "FV"), envelope("FV", "A", peaceful=False))
+        self.assertEqual((record(result.final.worlds, "N").owner, record(result.final.worlds, "N").population),
+                         (None, 0))
+
+    def test_neutral_protections_are_a_war_camp(self):
+        # N neutre, sans population, 1 VI ; FA (4 VC d'A) en guerre ; FV, enveloppe d'E. Le VI du neutre et
+        # FA font deux camps : FV devient neutre, en guerre ; N garde son VI. v7 porte D15, pas les
+        # protections du neutre ; `neutralisation-mines/1` non plus.
+        result = self.check((V7, NEUTRAL_MINES_PROFILE, V6), "enveloppe_protection_neutre_hors_tranche",
+                            {"population": 0, "vi": 1}, armed("FA", "A", 4), envelope("FV", "E"))
+        self.assertEqual(self.fleet(result, "FV"), envelope("FV", None, peaceful=False))
+        self.assertEqual((record(result.final.worlds, "N").owner, record(result.final.worlds, "N").vi), (None, 1))
+
+    def test_a_disputed_mine_is_neutralized(self):
+        # N, mine d'E (capacité 2, compteur 6), 10 habitants, 7 MP ; FA (4 VC d'A) et FE (2 VC d'E) en guerre.
+        # N devient neutre : 10 habitants, 7 MP, capacité 2, sans compteur, ni croissance ni extraction.
+        result = self.check((V6, V7, MINING_CONVENTIONS_PROFILE), "neutralisation_miniere_hors_tranche",
+                            {"owner": "E", "mining_capacity": 2, "possession_turns": 6, "mp": 7},
+                            armed("FA", "A", 4), armed("FE", "E", 2))
+        n = record(result.final.worlds, "N")
+        self.assertNotIsInstance(n, MiningWorld)
+        self.assertEqual((n.owner, n.population, n.mp, n.mining_capacity), (None, 10, 7, 2))
+        self.assertIn(Event("capture", "neutralisation_monde_dispute", "N", "E"), result.events)
+        self.assertFalse(any(e.subject == "N" and e.kind in ("croissance", "extraction_mp") for e in result.events))
+
+    def test_a_world_the_base_classifies_keeps_its_result(self):
+        # Sans refus de la base, rien ne change : même résultat avant et après P3 (D15 non appliquée à une
+        # enveloppe que la base laisse à son propriétaire, ni à la projection des rencontres).
+        for n, fleets in (({"owner": "E", "vi": 2}, (envelope("FV", "E"),)),
+                          ({"owner": "E"}, (armed("FA", "A", 4), armed("FE", "E", 2))),
+                          ({"owner": "E"}, (armed("FA", "A", 4, peaceful=True), envelope("FV", "E")))):
+            state = galaxy(V6, dict(n), *fleets)
+            with self.subTest(n=n, fleets=fleets):
+                with fuzz.before_p3(V6):
+                    before = resolved(state)
+                self.assertEqual(resolved(state), before)
+
+    def test_profiles_and_projection(self):
+        # Tous les profils de la capture ordinaire, et eux seuls ; la projection des rencontres de D15
+        # (`empty_fleet_capture_supported`) n'est pas étendue.
+        for name, value in vars(engine).items():
+            if name.endswith("_PROFILE") and isinstance(value, engine.Profile):
+                with self.subTest(profile=value.slice):
+                    self.assertEqual(capture_fallback_supported(value), engine.capture_supported(value))
+        for profile in (V6, MINING_CONVENTIONS_PROFILE, ROBOTRON_COMBAT_PROFILE, MISSIONARY_CONVERSION_PROFILE):
+            self.assertFalse(engine.empty_fleet_capture_supported(profile))
+
+
+class P3FuzzTests(unittest.TestCase):
+    """Fuzz de quatre tours joué avant P3 (`before_p3`) puis après.
+
+    Chaque tour résolu avant P3 l'est à l'identique après ; aucun refus de `P3_CODES` ne reste, et aucun
+    refus sans ordre ne reste dans ces profils.
+    """
+
+    def test_p3_lifts_capture_refusals_and_keeps_resolved_turns(self):
+        seeds = 150
+        for name, profile in (("mines-conventions/1", MINING_CONVENTIONS_PROFILE),
+                              ("pilote-ordinaire/6", V6), ("pilote-ordinaire/7", V7)):
+            with self.subTest(profile=name):
+                with fuzz.before_p3(profile):
+                    before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                counts, broken = fuzz.compare_traces({name: before}, {name: after})
+                self.assertEqual(broken, [])
+                self.assertGreater(counts["refus_p3_reference"], 0)
+                self.assertEqual(counts["refus_p3_changes"], counts["refus_p3_reference"])
+                remaining = {code for trace in after for _, kind, code in trace if kind != "resolu"}
+                self.assertFalse(remaining & fuzz.P3_CODES)
+                self.assertFalse([e for trace in after for e in trace if e[1] in AUTOMATIC])
                 self.assertGreater(counts["tours_resolus_candidat"], counts["tours_resolus_reference"])
 
 

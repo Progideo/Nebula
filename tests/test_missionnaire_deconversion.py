@@ -34,6 +34,7 @@ from test_missionnaire_emigration import (
 )
 from test_missionnaire_possession import DurableGame_reopen, dossier
 from test_turns import H, REFEREE, TICK
+from parite_fuzz import before_p3
 
 
 PROFILE = MISSIONARY_DECONVERSION_PROFILE
@@ -274,10 +275,12 @@ class ConvertedWorldTests(unittest.TestCase):
         self.assertNotIn("N", converts(result))
         self.assertIn(Event("capture", "neutralisation_flotte_vide", "FV", "K", "N"), result.events)
         later = following(state, result, "v5")
-        # Le tour suivant, sans ordre et sans converti, se résout (D58) ; M4 retomberait sous la garde de la base.
+        # Le tour suivant, sans ordre et sans converti, se résout (D58) ; M4 retombait sous la garde de la
+        # base avant le lot P3 ; depuis NBL-D105, la base y applique D15 aussi : même enveloppe neutre.
         self.assertIsNone({f.id: f for f in finish(state=later).final.fleets}["FV"].owner)
-        with self.assertRaisesRegex(UnsupportedScenario, "enveloppe_plusieurs_camps_hors_tranche"):
+        with before_p3(M4), self.assertRaisesRegex(UnsupportedScenario, "enveloppe_plusieurs_camps_hors_tranche"):
             finish(state=replace(later, profile=M4))
+        self.assertIsNone({f.id: f for f in finish(state=replace(later, profile=M4)).final.fleets}["FV"].owner)
 
 
 class RefusalTests(unittest.TestCase):

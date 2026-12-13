@@ -622,6 +622,23 @@ def mine_workforce_settlement_supported(profile: Profile) -> bool:
     return local_mining_workforce_supported(profile) or blockade_supported(profile)
 
 
+def capture_fallback_supported(profile: Profile) -> bool:
+    """Lot P3 de la parité (NBL-D105) : règles complètes de capture là seulement où la base refuse.
+
+    Tout profil de la capture ordinaire (`capture-ordinaire/1` et chaque profil qui la
+    reprend). À l'étape de capture, un monde que la base refuse suit, lui seul, les règles
+    déjà retenues ailleurs : enveloppes vides selon D15 (`capture-enveloppes/1`), protections
+    du neutre comptées comme un camp (`enveloppes-protections-neutres/1`), mine disputée
+    neutralisée (`neutralisation-mines/1`, comme NBL-D52 pour M3). Cela remplace les refus
+    `enveloppe_tierce_sur_monde_protege_hors_tranche`, `enveloppe_plusieurs_camps_hors_tranche`,
+    `posture_enveloppe_capturee_hors_tranche`, `enveloppe_monde_sans_population_hors_tranche`,
+    `enveloppe_protection_neutre_hors_tranche` et `neutralisation_miniere_hors_tranche`. Un
+    monde que la base classe garde son issue ; la projection des rencontres reste celle du
+    profil (`empty_fleet_capture_supported`). Sans effet là où le profil porte déjà ces règles.
+    """
+    return capture_supported(profile)
+
+
 def flee_supported(profile: Profile) -> bool:
     return profile == FLEE_PROFILE or blockade_supported(profile)
 
@@ -2582,13 +2599,13 @@ def _remove_mine_possession(world):
 def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_envelopes=False,
                    neutralize_mines=False, neutral_protected_envelopes=False, armed_neutrals=False,
                    on_world_capture=None, on_empty_fleet_attribution=None, converted_worlds=frozenset(),
-                   faith_worlds=frozenset()):
+                   faith_worlds=frozenset(), fallback=False):
     try:
         planned = plan_ordinary_capture(worlds, fleets, capture_mines=capture_mines,
                                         complete_envelopes=complete_envelopes, neutralize_mines=neutralize_mines,
                                         neutral_protected_envelopes=neutral_protected_envelopes,
                                         armed_neutrals=armed_neutrals, converted_worlds=converted_worlds,
-                                        faith_worlds=faith_worlds)
+                                        faith_worlds=faith_worlds, fallback=fallback)
     except CaptureOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     captured = set()
@@ -3886,6 +3903,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             # NBL-D76 : un monde robotisé n'est pris qu'en détruisant ses robots (§ VII.4 p. 45) ; comme
             # un monde entièrement converti (NBL-D48), il n'est ni pris ni neutralisé, enveloppes selon D15.
             converted_worlds=converted_worlds | robotized, faith_worlds=faith_worlds,
+            # NBL-D105 (lot P3) : règles complètes de capture pour un monde que la base refuse.
+            fallback=capture_fallback_supported(state.profile),
         ))
     elif construction_supported(state.profile):
         _neutralize_empty_fleets(worlds, fleets, events)

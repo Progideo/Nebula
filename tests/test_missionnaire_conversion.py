@@ -36,6 +36,7 @@ from nebula.publication import PublishedReport
 from nebula.turns import GameTurns, Mode
 from test_missionnaire_possession import DurableGame_reopen, dossier
 from test_turns import H, REFEREE, TICK
+from parite_fuzz import before_p3
 
 
 PROFILE = MISSIONARY_CONVERSION_PROFILE
@@ -493,8 +494,12 @@ class CaptureInteractionTests(unittest.TestCase):
         self.assertEqual((final(result, "E0").owner, final(result, "E0").possession_turns), ("M", 1))
         self.assertFalse(any(e.kind == "neutralisation_monde_dispute" for e in result.events))
         base = replace(players_as_empire(state), converts=None, profile=MINING_CONVENTIONS_PROFILE)
-        with self.assertRaisesRegex(UnsupportedScenario, "neutralisation_miniere_hors_tranche"):
+        with before_p3(base.profile), self.assertRaisesRegex(UnsupportedScenario,
+                                                             "neutralisation_miniere_hors_tranche"):
             finish(state=base)
+        # Depuis NBL-D105 (lot P3), la base neutralise la mine disputée, comme `neutralisation-mines/1`.
+        neutral = final(finish(state=base), "E0")
+        self.assertEqual((neutral.owner, type(neutral)), (None, World))
 
 
 class BlockadeTests(unittest.TestCase):
@@ -745,11 +750,16 @@ class NoOrderAfterConversionTests(unittest.TestCase):
         self.assertIn(Event("capture", "capture_flotte_vide", "FE", "J", "E0"), third.events)
 
     def test_worlds_without_converts_keep_the_base_guards(self):
-        # Sans convertis ni conflit, la mine disputée reste hors tranche, comme dans la base.
+        # Sans convertis ni conflit, la mine disputée suit la base : hors tranche avant le lot P3,
+        # neutralisée depuis NBL-D105, comme dans la base et dans `neutralisation-mines/1`.
         # Le VT de J en guerre ne convertit pas (§ VI.4.2) mais compte comme camp armé (§ VII.4).
         state = mine_state(war("FP", "P", "E0", 12), war("FJ", "J", "E0", 0, vt=1))
-        with self.assertRaisesRegex(UnsupportedScenario, "neutralisation_miniere_hors_tranche"):
+        with before_p3(state.profile), self.assertRaisesRegex(UnsupportedScenario,
+                                                              "neutralisation_miniere_hors_tranche"):
             finish(state=state)
+        result = finish(state=state)
+        self.assertIsNone(final(result, "E0").owner)
+        self.assertIn(Event("capture", "neutralisation_monde_dispute", "E0", "E"), result.events)
 
 
 class MiningWorkforceTests(unittest.TestCase):
@@ -1195,6 +1205,10 @@ class ThreeTurnTests(unittest.TestCase):
                                                             Action.TRANSFER_VC_TO_VI) for o in orders)
             result, refusal = outcome_of(state, tuple(batch), seed)
             _, base_refusal = outcome_of(base_of(state), tuple(batch), seed)
+            # Base d'avant le lot P3 (NBL-D105), qui refusait les enveloppes et la mine disputée
+            # que D52 tranche : elle ne sert qu'à compter les tours que M3 résolvait seul.
+            with before_p3(state.profile):
+                _, old_base_refusal = outcome_of(base_of(state), tuple(batch), seed)
             with self.subTest(seed=seed, turn=4, refusal=refusal, base=base_refusal):
                 # Tour 4 avec ordres : M3 ne refuse que ce que la base refuse aussi.
                 if refusal is not None:
@@ -1206,7 +1220,7 @@ class ThreeTurnTests(unittest.TestCase):
             if refusal is not None:
                 continue
             stats["tour_4_resolus"] += 1
-            stats["tour_4_base_refuse_m3_resout"] += base_refusal is not None
+            stats["tour_4_base_refuse_m3_resout"] += old_base_refusal is not None
             current = state
             for turn, revision in ((5, "v5"), (6, "v6")):
                 current = following(current, result, revision)

@@ -4,7 +4,10 @@ Le profil optatif `capture-enveloppes/1` reprend
 `marchand-transformation-vt/1`. Il ajoute uniquement l’arbitrage des
 enveloppes vides approuvé par [D15](decisions.md), lors de la capture
 automatique après le poids 15 et avant les actions du poids 16.
-Les autres profils, y compris le pilote v6, gardent leurs règles et refus.
+Les autres profils, y compris le pilote v6, gardent leurs règles ; depuis
+[NBL-D105](decisions.md#nbl-d105--règles-complètes-de-capture-là-où-la-base-refuse-acceptée-le-13-décembre-2026)
+(lot P3 de la parité), ils appliquent D15 et les protections du neutre au seul
+monde que leur base refusait, sans changer la projection des rencontres.
 
 | Situation au moment de la capture | Résultat de l’enveloppe |
 | --- | --- |

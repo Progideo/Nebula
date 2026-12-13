@@ -20,6 +20,7 @@ from test_piracy_turn import PLAYERS, report_seed, situation
 from test_research_turn import record
 from test_route_turn import no_draw
 from test_turns import H, TICK
+from parite_fuzz import before_p3
 
 
 PLAYERS = tuple(replace(p, role="empereur") if p.id in ("A", "B") else p for p in PLAYERS)
@@ -71,8 +72,15 @@ class MineNeutralisationTests(unittest.TestCase):
             self.assertNotIsInstance(intel.details, MiningWorldDetails)
         for profile in (CONTESTED_PLUNDER_PROFILE, WORLD_GIFT_PROFILE):
             old = replace(STATE, profile=profile)
-            with self.assertRaisesRegex(UnsupportedScenario, "neutralisation_miniere_hors_tranche"):
-                finish(old, ())
+            with self.subTest(profile=profile.slice):
+                with before_p3(profile), self.assertRaisesRegex(UnsupportedScenario,
+                                                                "neutralisation_miniere_hors_tranche"):
+                    finish(old, ())
+                # NBL-D105 (lot P3) : là où la base refusait, la mine est neutralisée comme ici
+                # (30 habitants, 7 MP, capacité 4, sans compteur ni extraction).
+                fallback = finish(old, ())
+                self.assertEqual((fallback.final.worlds, fallback.final.fleets, fallback.events),
+                                 (first.final.worlds, first.final.fleets, first.events))
 
     def test_recapture_starts_d09_without_inheriting_the_old_mine_palier(self):
         first = finish(STATE, ())

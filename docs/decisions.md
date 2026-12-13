@@ -3052,6 +3052,104 @@ mesuré 55 sur 14 303 lots. Ils sont désormais refusés au dépôt. Les transfo
 réservées au Marchand étaient refusées au tour 1 (`transformation_vt_non_autorisee`) alors
 que la résolution les accepte : elles sont désormais admises.
 
+## NBL-D105 — Règles complètes de capture là où la base refuse (acceptée le 13 décembre 2026)
+
+Périmètre : tout profil de la capture ordinaire (`capture_fallback_supported`, qui vaut
+`capture_supported` : 70 des 94 profils nommés). L'effet ne touche que les 45 profils qui ne portent pas
+déjà toutes ces règles : `capture-ordinaire/1`, `fuite-directe/1`, `blocage-industriel/1`,
+`pilote-ordinaire/3` à `/7` (dont v6 et v7), `mines-conventions/1`, `mines-population-locale/1`, les
+profils `tirs-*`, `sondage-cargaison/2`, `flottes-videes/1`, `embuscade-orbite/1`, `annulation-embuscade/1`,
+`nommage-mondes/1`, les trous noirs, les profils du Marchand avant `marchand-livraisons-reprises/1`,
+`capture-enveloppes/1`, `sondage-protections/1`, les profils du pillage, des noms, des cadeaux et du
+piratage, `neutralisation-mines/1`, Missionnaire M3 et M4, et les six profils Robotron R2 à R7. Ce sont
+les prédécesseurs de `enveloppes-protections-neutres/1`, profil qui porte les trois règles, et les branches
+Missionnaire et Robotron bâties sur `mines-conventions/1`. Les 25 autres (`enveloppes-protections-neutres/1`
+et ses successeurs, M5 à M7, déjà complets selon NBL-D58) ne changent pas.
+
+À l'étape de capture, un monde que la base refuse suit, et lui seul, les règles déjà retenues dans les
+profils qui les portent, au lieu du refus :
+
+1. **Enveloppes (NBL-D15, `capture-enveloppes/1`)** : un seul camp en guerre prend les enveloppes vides,
+   même d'un tiers sur un monde protégé ou sur un monde inhabité, qui reste neutre ; plusieurs camps les
+   laissent neutres ; une enveloppe prise passe en guerre chez son nouveau propriétaire. Cela remplace
+   `enveloppe_tierce_sur_monde_protege_hors_tranche`, `enveloppe_plusieurs_camps_hors_tranche`,
+   `enveloppe_monde_sans_population_hors_tranche` et `posture_enveloppe_capturee_hors_tranche` ;
+2. **Protections du neutre (`enveloppes-protections-neutres/1`)** : les VI et VP d'un monde neutre comptent
+   comme un camp en guerre pour les enveloppes, au lieu de `enveloppe_protection_neutre_hors_tranche` ;
+3. **Mine disputée (`neutralisation-mines/1`, comme NBL-D52 pour M3)** : une mine possédée que plusieurs
+   camps en guerre disputent devient neutre, garde son stock et sa capacité acquise, perd son compteur, sans
+   croissance ni extraction au tour, au lieu de `neutralisation_miniere_hors_tranche`. Là où D09 manque
+   (`capture-ordinaire/1`, `pilote-ordinaire/3`, `blocage-industriel/1`, etc.), la prise d'une mine reste
+   refusée (`capture_ordinaire_de_mine_hors_tranche`, lot P5) avant ce cas.
+
+Un monde que la base classe garde exactement son issue : le classement de la capture ne dépend pas de
+ces règles, qui ne faisaient que refuser. La projection des rencontres reste celle du profil : D15 n'y est
+pas étendue (`empty_fleet_capture_supported` inchangé), comme pour une enveloppe que la base attribuait
+déjà sans refus.
+
+Exemples, dans `pilote-ordinaire/6` (v6). N, monde d'E de 10 habitants et 2 VI, porte FV, enveloppe vide
+d'A en paix : seul camp en guerre par ses VI, E prend FV, qui passe en guerre ; N reste à E avec ses 2 VI
+(au lieu de `enveloppe_tierce_sur_monde_protege_hors_tranche`). Si N est sans protection et que FA (4 VC
+d'A) et FE (2 VC d'E) y sont en guerre, N est neutralisé avec ses 10 habitants et FV, ici enveloppe vide d'un tiers P,
+devient neutre et en guerre (au lieu de `enveloppe_plusieurs_camps_hors_tranche`). Si FA y est seule en
+guerre et que FV est à E, en paix, A prend N et FV, en guerre (au lieu de
+`posture_enveloppe_capturee_hors_tranche`). Si N est neutre et vide, A prend FV et N reste neutre (au lieu de
+`enveloppe_monde_sans_population_hors_tranche`). Dans `pilote-ordinaire/7` (v7), si N est neutre, vide et
+garde 1 VI, le VI et FA font deux camps : FV devient neutre (au lieu de
+`enveloppe_protection_neutre_hors_tranche`). Si N est une mine d'E de capacité 2 au compteur 6, avec
+10 habitants et 7 MP, que FA et FE disputent, N devient neutre avec 10 habitants, 7 MP et sa capacité 2,
+sans compteur ni extraction (au lieu de `neutralisation_miniere_hors_tranche`). Chaque fois, l'issue est
+celle de `enveloppes-protections-neutres/1`, et les trois tours suivants sans ordre se résolvent.
+
+R02 § VII.4 p. 44 : « Pour capturer un monde, il faut être le seul joueur à avoir des vaisseaux (VC ou VT)
+en guerre sur ce monde. Si cette condition est remplie, le monde est capturé ainsi que toutes les flottes
+vides qui s'y trouvent » ; « On appelle vaisseau en guerre tout vaisseau (VC ou VT) se trouvant sur une flotte
+en guerre ou tout vaisseau de protection du monde (VI ou VP) » ; « Un monde non protégé sur lequel débarquent
+deux ennemis avec des vaisseaux en guerre reste ou devient neutre » ; « Un monde sans population est
+toujours neutre et ne peut être capturé […] même si vous êtes le seul à posséder des vaisseaux en guerre sur
+ce monde ». § VII.2 p. 41 : le joueur neutre « est en guerre avec tout le monde ». § III.1.6 p. 8 : « Un
+monde neutre ne produit pas de MP. Un monde qui change de propriétaire ne produit pas de MP » ; § III.1.5
+p. 7 : pas de croissance au tour d'un changement de propriétaire. Ces règles ne laissent aucune de ces
+situations sans issue ; NBL-D15, `enveloppes-protections-neutres/1` et `neutralisation-mines/1` les ont
+tranchées et le moteur les applique déjà.
+
+Lectures écartées :
+
+- **Étendre les prédicats des profils porteurs** (`empty_fleet_capture_supported`,
+  `neutral_protected_envelopes_supported`, `neutral_mines_supported`) : D15 change aussi la projection des
+  rencontres (une enveloppe vide n'y compte plus comme présence) ; les rapports déjà publiés des tours
+  résolus différeraient de ceux d'une partie rejouée ;
+- **Nouvelles versions de profil** : les parties en cours resteraient sur ces refus sans rien protéger ;
+- **Refus au dépôt** : ces refus naissent sans ordre (ouverture tirée, tirs, départs ou piratage d'autres
+  joueurs) ; aucun diagnostic ne peut les prévenir ;
+- **D15 seule, sans les protections du neutre ni la mine** : laisse des refus sans ordre (v7 : 72 sur
+  1 000 galaxies, tous de ces deux codes) ;
+- **Mine disputée gardée par son propriétaire** : contraire au § VII.4 (« reste ou devient neutre »).
+
+Un tour déjà résolu donne exactement le même résultat ; seuls des tours refusés, sans résultat officiel, se
+résolvent. Le fuzz différentiel contre `origin/main`, en processus séparés, le vérifie sur 52 000 galaxies
+(aucun tour résolu ni autre refus changé ; tous les refus de ces codes changent d'issue), et le rejeu entre
+versions par le codec des points de reprise aussi (voir
+[la parité dépôt-résolution](parite-depot-resolution.md#p3--nbl-d105-réalisé)). Aucun format publié ne
+change. Politique de version de NBL-D55 (correction sur place des refus du moteur), validée par le
+propriétaire du projet le 13 décembre 2026 : aucun profil n'est créé ni renommé.
+
+Garde du dépôt du Robotron (NBL-D70, NBL-D88, NBL-D95, NBL-D102) : la base ne lève plus à la capture pour
+une enveloppe ni pour une mine disputée. La garde ne signale plus ces issues : son contrôle de capture ne
+retient que le changement de camp d'un monde industriel (et les refus de la base qui restent, comme une
+flotte neutre armée) ; elle ne refuse plus l'attaque de robots ni le largage de la bombe au seul titre
+d'une enveloppe en orbite, ni l'émigration de robots vers un monde neutre au titre d'une flotte étrangère
+publiée ou d'une enveloppe propre. Elle lit le même prédicat que la base. L'invariant de NBL-D70 reste
+vérifié par les générateurs de la garde (mesures dans la parité dépôt-résolution).
+
+Limites : dans les profils sans D15 propre, une enveloppe prise ainsi compte comme présence de son
+propriétaire dans la projection des rencontres, comme toute enveloppe que la base attribuait déjà ; le
+moteur ne distingue pas la règle appliquée par refus dans le rapport (événements `capture_flotte_vide`,
+`neutralisation_flotte_vide` et `neutralisation_monde_dispute`, déjà publiés de la même façon). Les
+enveloppes qui restent en orbite font plus souvent atteindre `combat_flotte_vide_hors_tranche` (tir sur une
+flotte vide, lot P8). Recommandation retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+Voir [la parité dépôt-résolution](parite-depot-resolution.md#p3--nbl-d105-réalisé).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

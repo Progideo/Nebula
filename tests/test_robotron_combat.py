@@ -397,8 +397,15 @@ class GuardTests(unittest.TestCase):
         state = setup(war("FM", "M", "M0", 4), war("FQ", "M", "N", 1, peaceful=True),
                       Fleet("FZ", "P", "N", 0, 0, 0, False))
         move = Order("m", "M", Action.MOVE, "FM", "N")
-        self.assertEqual(refusal(state, move), "posture_enveloppe_capturee_hors_tranche")
-        self.assertEqual(deposit(state, "M", move), {"capture_en_orbite_hors_tranche"})
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertEqual(refusal(state, move), "posture_enveloppe_capturee_hors_tranche")
+            self.assertEqual(deposit(state, "M", move), {"capture_en_orbite_hors_tranche"})
+        # NBL-D105 (lot P3) : la base applique D15 (FZ passe à M, en guerre) ; la garde accepte.
+        self.assertIsNone(refusal(state, move))
+        self.assertEqual(deposit(state, "M", move), set())
+        fz = next(f for f in finish(move, state=state).final.fleets if f.id == "FZ")
+        self.assertEqual((fz.owner, fz.peaceful), ("M", False))
+        self.assertEqual(self.draws_raising(state, move, idle=3), set())
 
     def test_route_through_an_occupied_world(self):
         state = setup(war("FM", "M", "M0", 4, peaceful=True), war("FX", "P", "N", 3), war("FQ", "M", "E0", 1),
@@ -475,8 +482,14 @@ class GuardTests(unittest.TestCase):
         emigrate = Order("m", "M", Action.EMIGRATE, "M0", "N", 3)
         state = setup(war("FM", "M", "N", 5), war("FK", "K", "N", 5), N={"mining_capacity": 2},
                       M0={"industries": 6, "population": 20})
-        self.assertEqual(refusal(state, emigrate), "neutralisation_miniere_hors_tranche")
-        self.assertEqual(deposit(state, "M", emigrate), {"capture_en_orbite_hors_tranche"})
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertEqual(refusal(state, emigrate), "neutralisation_miniere_hors_tranche")
+            self.assertEqual(deposit(state, "M", emigrate), {"capture_en_orbite_hors_tranche"})
+        # NBL-D105 (lot P3) : la base neutralise la mine disputée ; la garde accepte, lot et tours suivants
+        # sans ordre se résolvent.
+        self.assertIsNone(refusal(state, emigrate))
+        self.assertEqual(deposit(state, "M", emigrate), set())
+        self.assertEqual(self.draws_raising(state, emigrate, idle=3), set())
         # Sans flotte d'un autre joueur, la mine est prise sans dispute : accepté.
         alone = setup(war("FM", "M", "N", 5), N={"mining_capacity": 2}, M0={"industries": 6, "population": 20})
         self.assertEqual(deposit(alone, "M", emigrate), set())
@@ -563,7 +576,13 @@ class GuardTests(unittest.TestCase):
                       war("FP", "P", "E0", 1, peaceful=True), P0={"vi": 2, "population": 20})
         give = Order("t", "M", Action.TRANSFER_VC, "FM0", "FM1", 2)
         leave = Order("m", "M", Action.MOVE, "FM0", "E0")
-        self.assertEqual(refusal(state, give, leave), "enveloppe_tierce_sur_monde_protege_hors_tranche")
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertEqual(refusal(state, give, leave), "enveloppe_tierce_sur_monde_protege_hors_tranche")
+        # NBL-D105 (lot P3) : seul camp en guerre (ses 2 VI), P prend l'enveloppe FM0, en guerre (D15).
+        self.assertIsNone(refusal(state, give, leave))
+        fm0 = next(f for f in finish(give, leave, state=state).final.fleets if f.id == "FM0")
+        self.assertEqual((fm0.owner, fm0.world, fm0.peaceful), ("P", "P0", False))
+        # La garde refuse toujours le départ d'une flotte que le lot vide : la flotte ne part pas.
         self.assertIn("deplacement_flotte_videe_hors_tranche", deposit(state, "M", give, leave))
         # Sans le transfert, le départ est admis et résolu.
         self.assertEqual(deposit(state, "M", leave), set())
@@ -609,8 +628,12 @@ class GuardTests(unittest.TestCase):
         trip = RouteOrder("r", "M", Action.ROUTE, "FM", None, None, ("N", "M0"))
         to_war = Order("w", "M", Action.SET_WAR, "FM")
         self.assertEqual(self.draws_raising(state), set())
-        self.assertEqual(self.draws_raising(state, to_war, trip), {"posture_enveloppe_capturee_hors_tranche"})
-        self.assertEqual(deposit(state, "M", to_war, trip), {"capture_en_orbite_hors_tranche"})
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertEqual(self.draws_raising(state, to_war, trip), {"posture_enveloppe_capturee_hors_tranche"})
+            self.assertEqual(deposit(state, "M", to_war, trip), {"capture_en_orbite_hors_tranche"})
+        # NBL-D105 (lot P3) : FM, revenue en guerre, prend FX selon D15 ; accepté et résolu.
+        self.assertEqual(self.draws_raising(state, to_war, trip), set())
+        self.assertEqual(deposit(state, "M", to_war, trip), set())
         self.assertEqual(deposit(state, "M", trip), set())
         self.assertEqual(self.draws_raising(state, trip), set())
 
@@ -628,15 +651,22 @@ class GuardTests(unittest.TestCase):
         state = setup(war("FA", "M", "M0", 2, peaceful=True), war("FB", "M", "M0", 3), M0={"population": 1, "cap": 0})
         give = Order("t", "M", Action.TRANSFER_VC, "FA", "FB", 2)
         self.assertEqual(self.draws_raising(state), set())
-        self.assertEqual(self.draws_raising(state, give), {"enveloppe_monde_sans_population_hors_tranche"})
-        self.assertEqual(deposit(state, "M", give), {"capture_en_orbite_hors_tranche"})
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertEqual(self.draws_raising(state, give), {"enveloppe_monde_sans_population_hors_tranche"})
+            self.assertEqual(deposit(state, "M", give), {"capture_en_orbite_hors_tranche"})
+        # NBL-D105 (lot P3) : FB, seule en guerre, garde l'enveloppe FA (D15) même si M0 se vide.
+        self.assertEqual(self.draws_raising(state, give), set())
+        self.assertEqual(deposit(state, "M", give), set())
         # ... même si un émigrant du lot garde M0 ce tour : l'excédent peut mourir au tour suivant.
         state = setup(war("FA", "M", "N", 2, peaceful=True), war("FB", "M", "N", 3),
                       N={"owner": "M", "population": 1, "cap": 0}, M0={"population": 20, "industries": 5, "mp": 20})
         settle = Order("e", "M", Action.EMIGRATE, "M0", "N", 1)
-        self.assertEqual(self.draws_raising(state, give, settle, idle=3),
-                         {"enveloppe_monde_sans_population_hors_tranche"})
-        self.assertEqual(deposit(state, "M", give, settle), {"capture_en_orbite_hors_tranche"})
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertEqual(self.draws_raising(state, give, settle, idle=3),
+                             {"enveloppe_monde_sans_population_hors_tranche"})
+            self.assertEqual(deposit(state, "M", give, settle), {"capture_en_orbite_hors_tranche"})
+        self.assertEqual(self.draws_raising(state, give, settle, idle=3), set())
+        self.assertEqual(deposit(state, "M", give, settle), set())
         self.assertEqual(deposit(state, "M", settle), set())
         # c) Trajet par N (à M, protégé, plafond 0) : N peut être neutre et protégé au poids 14.
         state = setup(war("FM", "M", "M0", 4, peaceful=True), war("FQ", "M", "E0", 1, peaceful=True),
@@ -649,8 +679,12 @@ class GuardTests(unittest.TestCase):
         state = setup(war("FA", "M", "N", 2, peaceful=True), war("FB", "M", "N", 3, peaceful=True),
                       N={"owner": "M", "population": 1, "cap": 0, "vi": 1})
         self.assertEqual(self.draws_raising(state), set())
-        self.assertEqual(self.draws_raising(state, give), {"enveloppe_protection_neutre_hors_tranche"})
-        self.assertEqual(deposit(state, "M", give), {"capture_en_orbite_hors_tranche"})
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertEqual(self.draws_raising(state, give), {"enveloppe_protection_neutre_hors_tranche"})
+            self.assertEqual(deposit(state, "M", give), {"capture_en_orbite_hors_tranche"})
+        # NBL-D105 (lot P3) : le VI du neutre compte comme un camp ; FA devient neutre, sans levée.
+        self.assertEqual(self.draws_raising(state, give), set())
+        self.assertEqual(deposit(state, "M", give), set())
 
     def test_taking_a_neutral_industrial_world(self):
         # I1 (3e revue) : FM prend N, neutre et industriel, sans flotte étrangère publiée : accepté,
@@ -692,7 +726,10 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(deposit(state, "M", move), set())
         self.assertEqual(self.draws_raising(state, move, idle=3), set())
         hostile = replace(state, fleets=tuple(replace(f, peaceful=False) if f.id == "FE" else f for f in state.fleets))
-        self.assertEqual(self.draws_raising(hostile), {"enveloppe_monde_sans_population_hors_tranche"})
+        with parite_fuzz.before_p3(PROFILE):
+            self.assertEqual(self.draws_raising(hostile), {"enveloppe_monde_sans_population_hors_tranche"})
+        # Depuis NBL-D105 (lot P3), la base attribue FX à E (D15) : plus de levée sans ordre.
+        self.assertEqual(self.draws_raising(hostile), set())
 
     def test_other_profiles_are_unchanged_at_deposit(self):
         # La garde ne vaut que pour `robotron-combat/1` : la base accepte le même tir au dépôt.
