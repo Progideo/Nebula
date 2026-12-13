@@ -112,6 +112,19 @@ class CombatResult:
     grouped_losses: tuple[GroupedLoss, ...]
 
 
+def firing_orders(orders: tuple["Order", ...], fleets: Mapping[str, "Fleet"],
+                  aggressions: tuple[Attempt, ...] = ()) -> frozenset[str]:
+    """Ordres de tir qui partent au poids 14 : tirs directs et tirs conditionnels déclenchés.
+
+    R02 § VII.1.3 p. 39 : un tir conditionnel ne part que si le propriétaire de sa cible commet une
+    agression (tir direct ou attaque de robots). Le profil n'a aucune déclaration d'alliance ; nul tir
+    conditionnel déclenché n'est réinjecté en tant qu'agression initiale.
+    """
+    attempts = tuple(Attempt(o.id, o.player, fleets[o.target].owner, Fire(o.action.value)) for o in orders)
+    triggered = set(triggered_counterfires((*attempts, *aggressions), {}))
+    return frozenset(o.id for o in orders if Fire(o.action.value) is Fire.DIRECT or o.id in triggered)
+
+
 def resolve_combat_shots(
     orders: tuple["Order", ...], fleets: dict[str, "Fleet"],
     players: dict[str, "CombatPlayer"], movers: set[str], *, chains: bool = False,
@@ -120,18 +133,12 @@ def resolve_combat_shots(
     jihads: Mapping[str, str] = MappingProxyType({}),
 ) -> CombatResult:
     """Calcule les dommages sur l'état qui précède tous les tirs du poids 14."""
-    attempts = []
     for order in orders:
         left, right = fleets[order.subject], fleets[order.target]
         if not (left.vc + left.vt) or not (right.vc + right.vt):
             raise CombatOutsideSlice("combat_flotte_vide_hors_tranche")
-        attempts.append(Attempt(order.id, order.player, right.owner, Fire(order.action.value)))
-
-    # Le profil n'a aucune déclaration d'alliance. Nul tir conditionnel
-    # déclenché n'est réinjecté en tant qu'agression initiale.
-    triggered = set(triggered_counterfires((*attempts, *aggressions), {}))
-    active = {(o.subject, o.target) for o in orders
-              if Fire(o.action.value) is Fire.DIRECT or o.id in triggered}
+    fired = firing_orders(orders, fleets, aggressions)
+    active = {(o.subject, o.target) for o in orders if o.id in fired}
     incoming = defaultdict(list)
     for shooter, target in sorted(active):
         incoming[target].append(shooter)

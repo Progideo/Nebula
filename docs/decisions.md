@@ -3372,13 +3372,28 @@ Hors tranche, refusés au dépôt quand le rapport publié suffit à les prévoi
   (`dechargement_sur_monde_robotise_hors_tranche`, § V.3 p. 24 : conflit robots–humains, lots R8 et R9).
 
 Restent des levées que seul l’ordre d’un autre joueur provoque, information cachée (la cargaison d’autrui n’est
-pas publiée, NBL-D112) : `tir_sur_cargaison_populations_hors_tranche` (un tir, même conditionnel, vise une flotte
-chargée au poids 14) et `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` (toute autre perte de vaisseau
-ou de propriétaire d’une flotte chargée). La mesure de NBL-D70 classe le premier cas `information_cachee` : le lot
-du tireur, sans ces tirs, passe.
+pas publiée, NBL-D112) : `tir_sur_cargaison_populations_hors_tranche` (un tir direct vise une flotte chargée au
+poids 14, ou un tir conditionnel la vise et part) et `cargaison_populations_et_perte_de_vaisseaux_hors_tranche`
+(toute autre perte de vaisseau ou de propriétaire d’une flotte chargée). La mesure de NBL-D70 classe le premier
+cas `information_cachee` : le lot du tireur, sans ces tirs, passe.
+
+Un tir conditionnel ne part que si le propriétaire de sa cible commet une agression, tir direct ou attaque de
+robots (§ VII.1.3 p. 39) ; le moteur tranche ce déclenchement au poids 14 et ne lève qu’ensuite. Les flottes
+chargées de son propriétaire ne tirent pas : il tient donc entièrement le cas conditionnel (sans agression de sa
+part, aucun tir conditionnel ne part).
+
+Face à un tir direct adverse, le propriétaire n’a qu’un moyen d’éviter la levée : décharger toute la cargaison
+au poids 5, sur son propre monde et sous le plafond + 10 (§ IV.6 p. 21). Fuir ne sert à rien : « FK T FE » avec
+« FE MM M0 » lève, la cible étant visée au poids 14 avant le mouvement. En transit, ou si la limite d’arrivée
+empêche de tout décharger, il n’a aucun moyen. **Ce profil ne doit donc pas être ouvert en partie réelle avant
+le lot C2** (combat d’une flotte chargée), à traiter avant R8 et C3. Piste pour C2 : résolution partielle, la
+cible défendant avec sa cargaison totale (§ VII.1.2 p. 37) et la levée n’intervenant que si la place restante
+après le combat devient inférieure à la cargaison.
 
 Exemple : FE (3 VC, 2 VT, 2 N) sur E0, FK de K (2 VC) sur E0. « FK T FE » : levée
-`tir_sur_cargaison_populations_hors_tranche`, le lot de K étant accepté. « FE T FK » : refus au dépôt de E.
+`tir_sur_cargaison_populations_hors_tranche`, le lot de K étant accepté. « FK ? FE » seul : condition non remplie,
+le tour se résout ; avec « GE T FK » de E (flotte non chargée), le tir conditionnel part et lève. « FE T FK » :
+refus au dépôt de E.
 
 Lectures écartées : appliquer le combat sans la cargaison de populations (résultat faux : la défense de la
 cible dépend de sa cargaison) ; refuser au dépôt tout tir sur une flotte étrangère (le combat de R2 à R7

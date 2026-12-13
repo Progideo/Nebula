@@ -448,7 +448,10 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             continue
         details = fresh(ident)
         f = own[o.subject]
-        # Lot C1 (NBL-D109) : les non-convertis transportés occupent aussi la place.
+        # Lot C1 (NBL-D109) : les non-convertis transportés occupent aussi la place. Limite connue : ceux que
+        # le lot décharge au poids 5 restent comptés (refus par excès de prudence). Le déchargement peut
+        # échouer (monde perdu à l'ouverture, `possession_au_poids_5_requise`) et laisser la cargaison à
+        # bord ; les retirer pourrait accepter un chargement que la résolution lève (NBL-D70).
         room = (max(0, f.vc - lost[f.id]["vc"]) + max(0, f.vt - lost[f.id]["vt"]) * me.car
                 - getattr(f, "cargo_mp", 0) - carried_population(f))
         stock = None if details is None else details.mp - sum(amount for _, amount in expenses.get(ident, ()))

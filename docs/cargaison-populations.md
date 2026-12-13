@@ -84,6 +84,12 @@ cachée entre joueurs (dont 151 `tir_sur_cargaison_populations_hors_tranche`) ; 
 `cargaison_populations_et_perte_de_vaisseaux_hors_tranche`. Mi-partie : 4 493 chargements et 2 838 déchargements
 résolus, aucune partie arrêtée.
 
+Après la revue (tir conditionnel tranché au poids 14, § VII.1.3 p. 39), à tirage égal avant/après : recette,
+graines 1 à 3, 200 parties chacune, `tir_sur_cargaison_populations_hors_tranche` d’un lot seul passe de 9 à 3
+(lots combinés : 9 à 3) ; fuzz du réviseur, graines 1 à 3, 40 parties, de 12 à 4 (combinés : 13 à 4) ;
+mi-partie, graines 11 000 et 12 000, 30 parties, aucun avant comme après. Toujours 0 levée d’un lot seul hors
+monde non observé et information cachée ; les tirs restants sont tous directs ou conditionnels déclenchés.
+
 Échantillon de la suite (`tests/test_cargaison_populations.py`, `FuzzTests`) : recette, graine 1, 40 parties ;
 mi-partie, graine 17, 2 parties (environ 3 s).
 
@@ -100,7 +106,19 @@ résolus, toutes identiques. L’empreinte d’un `Resolution` hachait son `repr
 
 - Une flotte chargée ne tire pas, ne sonde pas, ne cède pas de vaisseaux, ne lance pas de robots et ne construit
   pas la bombe (refus au dépôt, prudents : une flotte entièrement déchargée au poids 5 reste « chargée à
-  l’ouverture »). Un tir d’un autre joueur sur une flotte chargée arrête la résolution : information cachée,
-  intervention de l’arbitre jusqu’à C2.
+  l’ouverture »). Un tir direct d’un autre joueur sur une flotte chargée arrête la résolution : information
+  cachée, intervention de l’arbitre jusqu’à C2. Un tir conditionnel ne l’arrête que s’il part, c’est-à-dire si
+  le propriétaire de la cible commet une agression (§ VII.1.3 p. 39) ; le moteur le tranche au poids 14.
+- Face à un tir direct adverse, le propriétaire n’évite la levée qu’en déchargeant toute la cargaison au poids 5,
+  sur son propre monde et sous le plafond + 10. Fuir ne sert à rien (« FK T FE » avec « FE MM M0 » lève : la
+  cible est visée avant le mouvement) ; en transit, ou à la limite d’arrivée, il n’a aucun moyen. **Ce profil ne
+  doit pas être ouvert en partie réelle avant C2** (combat d’une flotte chargée), à traiter avant R8 et C3.
+  Piste pour C2 : résolution partielle, la cible défendant avec sa cargaison totale (§ VII.1.2 p. 37), levée
+  seulement si la place restante devient inférieure à la cargaison.
+- La garde du dépôt compte, pour la place d’un chargement de MP au poids 13, les non-convertis présents à
+  l’ouverture même s’ils sont déchargés au poids 5 (refus prudent) : le déchargement peut échouer (monde perdu à
+  l’ouverture) et laisser la cargaison à bord.
+- Le brouillon ne propose « Charger » que si le monde a plus d’un habitant et si la flotte peut avoir de la
+  place : la CAR n’étant pas dans la vue publiée, une flotte avec des VT est toujours proposée.
 - Un seul chargement de populations par joueur et par monde ; ni monde d’autrui, ni déclaration (C3).
 - Ni convertis (C5), ni robots (R8), ni déchargement sur un monde vide (C4).

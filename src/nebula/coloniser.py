@@ -16,7 +16,7 @@ from ._jihad_turn import (
     is_corrupted, jihad_awards, jihad_conflicts, jihad_targets, settle_counters,
 )
 from ._combat_turn import (
-    CombatOutsideSlice, attack_power, jihad_bonus, resolve_combat_shots, split_grouped_loss, valid_combat_levels,
+    CombatOutsideSlice, attack_power, firing_orders, jihad_bonus, resolve_combat_shots, split_grouped_loss, valid_combat_levels,
 )
 from ._industry_turn import INDUSTRY_ROLES, industry_cost
 from ._merchant_turn import TradeOutsideSlice, trade_points
@@ -3918,10 +3918,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             _load_populations(orders, worlds, fleets, players, population_cargo, cargo_hulls, robotized,
                               outcome, events)
             # § VII.1.2 p. 37 : la cargaison (MP et populations) entre dans la défense de la flotte visée. Un
-            # tir, même conditionnel, sur une flotte chargée attend le lot C2. Pour le tireur, la cargaison
-            # d'autrui est une information cachée (p. 52, `[?]`) ; ses propres flottes chargées ne tirent pas
-            # (`population_cargo_refusals`).
-            if any(o.action in COMBAT_ACTIONS and population_cargo.get(o.target) for o in orders):
+            # tir direct sur une flotte chargée attend le lot C2. Pour le tireur, la cargaison d'autrui est
+            # une information cachée (p. 52, `[?]`) ; ses propres flottes chargées ne tirent pas
+            # (`population_cargo_refusals`). Un tir conditionnel n'est tranché qu'au poids 14, une fois son
+            # déclenchement établi (§ VII.1.3 p. 39).
+            deferred = duel_supported(state.profile)
+            if any(population_cargo.get(o.target) and (o.action is Action.FIRE
+                                                       or (o.action in COMBAT_ACTIONS and not deferred))
+                   for o in orders):
                 raise UnsupportedScenario(POPULATION_CARGO_FIRE)
         frame("13")
 
@@ -3997,6 +4001,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 if (not (fleet.vc or fleet.vt or fleet.cargo_mp)
                         and treasure_holders.get(key) == (fleet.owner, fleet.world, 0, 0)):
                     attributable_carriers.add(fleet.id)
+        if cargo_enabled:
+            # Lot C1 : un tir conditionnel sur une flotte chargée ne lève que s'il part, c'est-à-dire si le
+            # propriétaire de la cible commet une agression (§ VII.1.3 p. 39). Ses flottes chargées ne
+            # tirent pas ; il tient donc entièrement ce cas (NBL-D113).
+            fired = firing_orders(selected, fleets, aggressions)
+            if any(o.id in fired and population_cargo.get(o.target) for o in selected):
+                raise UnsupportedScenario(POPULATION_CARGO_FIRE)
         before_fire = dict(fleets)
         try:
             combat = resolve_combat_shots(selected, fleets, players, movers,

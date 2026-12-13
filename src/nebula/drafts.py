@@ -336,8 +336,12 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             # porteuse de bombe ne charge pas de populations ; on décharge seulement ce qu'on transporte.
             options.extend(OrderChoice(Action.UNLOAD_POPULATION, f.id) for f in own_fleets
                            if carried_population(f))
-            options.extend(OrderChoice(Action.LOAD_POPULATION, f.id) for f in own_fleets
-                           if f.vc + f.vt and not carries_bomb(f))
+            # On charge seulement s'il reste de la place (VC + CAR × VT − MP − cargaison) et que le monde garde
+            # un habitant (NBL-D109). La vue publiée ne porte pas la CAR, connue d'au moins 1 : une flotte
+            # qui a des VT peut avoir de la place ; une flotte sans VT n'en a que si VC > MP + cargaison.
+            if details.population > 1:
+                options.extend(OrderChoice(Action.LOAD_POPULATION, f.id) for f in own_fleets
+                               if (f.vt or f.vc > f.cargo_mp + carried_population(f)) and not carries_bomb(f))
     return tuple(options)
 
 

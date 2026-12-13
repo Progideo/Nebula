@@ -336,9 +336,27 @@ class RulesTests(unittest.TestCase):
         # et populations : lot C2. Pour K, la cargaison de FE est une information cachée (`[?]`).
         fire = "tir_sur_cargaison_populations_hors_tranche"
         state = setup(war("FE", "E", "E0", 3, 2), war("FK", "K", "E0", 2), cargo=(("FE", 2),))
-        for action in (Action.FIRE, Action.CONDITIONAL_FIRE):
-            self.assertEqual(refusal(state, Order("t", "K", action, "FK", "FE")), fire)
-            self.assertEqual(deposit(state, "K", Order("t", "K", action, "FK", "FE")), set())
+        direct = Order("t", "K", Action.FIRE, "FK", "FE")
+        self.assertEqual(refusal(state, direct), fire)
+        self.assertEqual(deposit(state, "K", direct), set())
+        # § VII.1.3 p. 39 : le tir conditionnel ne part que si E commet une agression ; sinon le tour se résout.
+        conditional = Order("t", "K", Action.CONDITIONAL_FIRE, "FK", "FE")
+        self.assertEqual(deposit(state, "K", conditional), set())
+        quiet = finish(conditional, state=state)
+        self.assertEqual(next(o.reason for o in quiet.outcomes if o.id == "t"), "condition_non_remplie")
+        self.assertEqual(cargo(quiet), {"FE": 2})
+        current, result = state, quiet
+        for turn in range(3):
+            current = r2.following(current, result, f"v{turn + 2}")
+            result = finish(state=current)
+        self.assertEqual(cargo(result), {"FE": 2})
+        # E tire sur FK avec une autre flotte, non chargée : le tir conditionnel part sur FE et lève.
+        armed = setup(war("FE", "E", "E0", 3, 2), war("GE", "E", "E0", 1), war("FK", "K", "E0", 8),
+                      cargo=(("FE", 2),))
+        aggression = Order("a", "E", Action.FIRE, "GE", "FK")
+        self.assertIsNone(refusal(armed, aggression))
+        self.assertEqual(refusal(armed, aggression, conditional), fire)
+        self.assertEqual(deposit(armed, "E", aggression), set())
         # Chargée au poids 13 du même tour, FE est visée au poids 14.
         empty = setup(war("FE", "E", "E0", 3, 2), war("FK", "K", "E0", 2))
         self.assertEqual(refusal(empty, load("c", "E", "FE"), Order("t", "K", Action.FIRE, "FK", "FE")), fire)
@@ -401,6 +419,16 @@ class DraftTests(unittest.TestCase):
         self.assertNotIn((UNLOAD, "GE"), actions)
         self.assertFalse({c.action for c in choices(view, "N", PROFILE, own_role="empereur")} & {LOAD, UNLOAD})
         self.assertFalse({c.action for c in choices(view, "E0", BASE, own_role="empereur")} & {LOAD, UNLOAD})
+        # « Charger » seulement s'il reste de la place (sans VT : VC > MP + cargaison ; avec VT, la CAR non
+        # publiée peut en laisser) et si le monde a plus d'un habitant (NBL-D109).
+        full = setup(war("FE", "E", "E0", 2, 0, True), replace(war("GE", "E", "E0", 3, 0, True), cargo_mp=3),
+                     war("HE", "E", "E0", 3, 0, True), replace(war("JE", "E", "E0", 1, 1, True), cargo_mp=1),
+                     cargo=(("FE", 2), ("JE", 1)))
+        full_view = r2.view("E", full).knowledge
+        loads = {c.subject for c in choices(full_view, "E0", PROFILE, own_role="empereur") if c.action is LOAD}
+        self.assertEqual(loads, {"HE", "JE"})
+        lone = r2.view("E", setup(war("HE", "E", "E0", 3, 0, True), E0={"population": 1})).knowledge
+        self.assertNotIn(LOAD, {c.action for c in choices(lone, "E0", PROFILE, own_role="empereur")})
         choice = next(c for c in choices(view, "E0", PROFILE, own_role="empereur") if c.action is UNLOAD)
         page = _form("/ordres", view, PROFILE, Draft(1, (), None, "jeton", 1), choice, None)
         self.assertIn("Décharger des populations non converties FE", page)
