@@ -158,7 +158,8 @@ class TreasureBlackHoleTurn(TestCase):
         hostile = replace(STATE, fleets=(replace(SONDE, peaceful=False), record(STATE.fleets, "FB")))
         plan = draws("N", 0, ())
         taken = []
-        with self.assertRaisesRegex(UnsupportedScenario, "^blocage_industriel_minier_hors_tranche$"):
+        # NBL-D55 relève la mine de sortie : l'arrivée en guerre change le relevé.
+        with self.assertRaisesRegex(UnsupportedScenario, "^blocage_industriel_variable_hors_tranche$"):
             run(hostile, JUMP, plan=plan, observed=taken)
         self.assertEqual(taken, [(key, limit) for key, (limit, _) in plan.items()])
 

@@ -150,8 +150,8 @@ class BlockadeTurnTests(unittest.TestCase):
             run(leave)
         mine = MiningWorld(**{**asdict(record(STATE.worlds, "A0")), "mining_capacity": 1}, possession_turns=1)
         mined = replace(STATE, worlds=tuple(mine if w.id == mine.id else w for w in STATE.worlds))
-        with self.assertRaisesRegex(UnsupportedScenario, "blocage_industriel_minier_hors_tranche"):
-            run(state=mined)
+        # NBL-D55 : la mine est relevée comme un monde ordinaire (oracle dans test_parite_depot_resolution).
+        self.assertEqual(a0(run(state=mined)).active, 25)
         with self.assertRaisesRegex(UnsupportedScenario, "mecanismes_hors_tranche:alliances"):
             run(state=replace(STATE, other_mechanics=("alliances",)))
 

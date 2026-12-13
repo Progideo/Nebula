@@ -30,7 +30,7 @@ from nebula.publication import PublishedReport
 from nebula.report_mentions import report_scope
 from nebula.turns import GameTurns, Mode
 from test_missionnaire_conversion import (
-    BASE_CAPTURE_STEP, BASE_WEIGHT_ONE, MISSIONARY_CODES, STATE as M3_STATE, Draws, base_of, converts,
+    BASE_CAPTURE_STEP, MISSIONARY_CODES, STATE as M3_STATE, Draws, base_of, converts,
     envelope_orders, faith_state, final, following, motives, open_game, prior_view, refusal_code, report_worlds,
     seeded_draws, setup as m3_setup, war,
 )
@@ -41,6 +41,8 @@ from test_turns import H, REFEREE, TICK
 PROFILE = MISSIONARY_EMIGRATION_PROFILE
 STATE = replace(M3_STATE, profile=PROFILE)
 EN, EC, EP = Action.EMIGRATE, Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS
+# Relevé de blocage qui change à l'étape de capture : limite de la base (P2).
+CAPTURE_STEP_SURVEY = frozenset(("blocage_industriel_variable_hors_tranche",))
 # Refus propres au lot M4 : jamais levés à la résolution d'un lot accepté.
 M4_CODES = frozenset(("emigration_non_convertis_insuffisants", "emigration_convertis_insuffisants",
                       "emigration_populations_insuffisantes"))
@@ -757,8 +759,10 @@ class ThreeTurnFuzzTests(unittest.TestCase):
                     code, base_code = refusal_code(refusal), refusal_code(base_refusal)
                     self.assertNotIn(code, M4_CODES | MISSIONARY_CODES)
                     self.assertIsNotNone(base_refusal)
-                    self.assertTrue(code == base_code or base_code in BASE_WEIGHT_ONE
-                                    or {code, base_code} <= BASE_CAPTURE_STEP)
+                    # La base s'arrête plus tôt à l'étape de capture (enveloppes), là où
+                    # D48/D52 laissent M4 aller jusqu'à la reprise du relevé (NBL-D55).
+                    self.assertTrue(code == base_code
+                                    or {code, base_code} <= BASE_CAPTURE_STEP | CAPTURE_STEP_SURVEY)
                     stats["tour_4_refus_de_la_base"] += 1
             if refusal is not None:
                 continue
