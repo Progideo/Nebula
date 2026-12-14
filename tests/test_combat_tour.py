@@ -18,6 +18,7 @@ from nebula.knowledge import (
 from nebula.publication import PublishedReport
 from nebula.turns import Mode
 from test_turns import H, TICK
+from parite_fuzz import before_p8
 
 
 STATE = Snapshot(
@@ -95,20 +96,28 @@ class CombatTour(unittest.TestCase):
         self.assertEqual(r, resolve((cascade, FIRE_A, reply), state))
 
     def test_gardes_fuite_elimination_et_combat_multilateral(self):
-        with self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_hors_tranche"):
             resolve((FIRE_A, MOVE_B))
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        resolve((FIRE_A, MOVE_B))
         with self.assertRaisesRegex(InvalidTurn, "ordres_exclusifs"):
             resolve((FIRE_A, IF_B, MOVE_B))
         too_small = replace(STATE, fleets=(STATE.fleets[0], replace(STATE.fleets[1], vc=1, vt=0, cargo_mp=0)))
-        with self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_detruite_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_detruite_hors_tranche"):
             resolve((FIRE_A,), too_small)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        resolve((FIRE_A,), too_small)
         empty = replace(too_small, fleets=(too_small.fleets[0], replace(too_small.fleets[1], vc=0)))
-        with self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_vide_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_vide_hors_tranche"):
             resolve((FIRE_A,), empty)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        resolve((FIRE_A,), empty)
         extra = replace(STATE, fleets=(*STATE.fleets, Fleet("FA1", "A", "N", 5, 0, 0)))
         third = Order("z-troisieme", "A", Action.FIRE, "FA1", "FB")
-        with self.assertRaisesRegex(UnsupportedScenario, "combat_multilateral_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "combat_multilateral_hors_tranche"):
             resolve((FIRE_A, third), extra)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        resolve((FIRE_A, third), extra)
         war = replace(STATE, fleets=(replace(STATE.fleets[0], peaceful=False), STATE.fleets[1]))
         with self.assertRaisesRegex(UnsupportedScenario, "flotte_neutre_ou_en_guerre"):
             resolve((FIRE_A,), war)

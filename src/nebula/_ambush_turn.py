@@ -25,8 +25,12 @@ class Ambush:
 
 
 def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
-                        suppressed: Optional[Mapping[str, str]] = None):
-    """Examine l'état après les tirs avant de déplacer la moindre flotte."""
+                        suppressed: Optional[Mapping[str, str]] = None, fallback: bool = False):
+    """Examine l'état après les tirs avant de déplacer la moindre flotte.
+
+    `fallback` (lot P8, NBL-D167) : une flotte vidée par l'embuscade est immobilisée sur le monde de l'embuscade
+    (§ VII.1.5 p. 40) ; le reste de son trajet n'est pas examiné. Sans lui, le cas est refusé.
+    """
     occupants = defaultdict(list)
     planned = defaultdict(set)
     moving = {o.subject for o, _ in moves}
@@ -40,6 +44,8 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
     for order, path in moves:
         victim = fleets[order.subject]
         for step, ident in enumerate(path[:-1]):
+            if victim.id in attacks and not (attacks[victim.id].survivor.vc + attacks[victim.id].survivor.vt):
+                break  # NBL-D167 : immobilisée au monde de l'embuscade, elle ne traverse plus rien.
             site = worlds[ident]
             declarer = suppressed.get(ident) if suppressed else None
             if (planned[ident] - {victim.owner}
@@ -65,7 +71,7 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
             defender = shooters[0]
             hulls, damage = resolve_ambush_attack(_force(defender, players[defender.owner]),
                                                   _force(victim, players[victim.owner]))
-            if not (hulls.vc + hulls.vt):
+            if not (hulls.vc + hulls.vt) and not fallback:
                 raise AmbushOutsideSlice("embuscade_flotte_detruite_hors_tranche")
             survivor = replace(victim, vc=hulls.vc, vt=hulls.vt, cargo_mp=hulls.cargo)
             attacks[victim.id] = Ambush(step, ident, defender.id, survivor, damage)

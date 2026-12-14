@@ -21,7 +21,10 @@ from .coloniser import (
     WORLD_FIRE_ACTIONS, world_fire_supported,
     CATALOGUE, HIDDEN_BUDGET_REFUSAL, _blockade_rules, blockade_supported, budget_refusals, capture_supported,
     hidden_budget_supported, opening_budgets, production_claims, weight_one_budget,
+    COMBAT_ACTIONS, duel_supported,
 )
+from . import coloniser as _engine
+from ._combat_turn import IDLE_SHOOTER, IDLE_TARGET
 from ._blockade_turn import BlockadeWindow
 from .industry_blockade import BlockadeOutsideSlice
 from ._jihad_turn import jihad_targets
@@ -770,6 +773,51 @@ def _valid_result_budget(initial, orders, result) -> bool:
                     and o.phase == CATALOGUE[owners[o.id].action].phase for o in marked))
 
 
+def _valid_result_combat_fallback(initial, orders, result) -> bool:
+    """Lot P8 (NBL-D164, NBL-D167) : motifs nouveaux du poids 14, recalculés depuis le lot gelé.
+
+    - Tir sans effet : sur les flottes de la phase qui précède le cadre « 14 » (état d'avant les tirs), chaque ordre de
+      tir dont la flotte tireuse n'a aucun vaisseau porte `IDLE_SHOOTER`, sinon chaque ordre dont la cible n'en a aucun
+      porte `IDLE_TARGET` ; exactement ceux-là, non appliqués, une seule issue par ordre, phase et joueur de l'ordre.
+    - Trajet arrêté par une embuscade : un trajet non appliqué (`flotte_vide`) dont la flotte a subi une embuscade
+      finit, au cadre « 14 », vide sur le monde de l'embuscade.
+
+    Hors de la règle (`combat_fallback_supported`), aucune issue de tir ne porte ces motifs et aucun trajet n'est
+    arrêté par une embuscade.
+    """
+    fire = {o.id: o for o in orders if o.action in COMBAT_ACTIONS}
+    marked = [o for o in result.outcomes
+              if o.id in fire and getattr(o, "reason", None) in (IDLE_SHOOTER, IDLE_TARGET)]
+    routes = {o.id: o for o in orders if o.action is Action.ROUTE}
+    ambushed = {e.subject: e.target for e in result.events if e.kind == "embuscade"}
+    stopped = [o for o in result.outcomes if o.id in routes and getattr(o, "reason", None) == "flotte_vide"
+               and routes[o.id].subject in ambushed]
+    if not (duel_supported(initial.profile) and _engine.combat_fallback_supported(initial.profile)):
+        return not marked and not stopped
+    labels = [frame.phase for frame in result.phases]
+    if "14" not in labels or labels.index("14") == 0:
+        return not marked and not stopped
+    before = {f.id: f for f in result.phases[labels.index("14") - 1].fleets}
+    after = {f.id: f for f in result.phases[labels.index("14")].fleets}
+    expected = {}
+    for o in fire.values():
+        shooter, target = before.get(o.subject), before.get(o.target)
+        if shooter is None or target is None:
+            return False
+        if not (shooter.vc + shooter.vt):
+            expected[o.id] = IDLE_SHOOTER
+        elif not (target.vc + target.vt):
+            expected[o.id] = IDLE_TARGET
+    by_order = Counter(o.id for o in result.outcomes)
+    for o in stopped:
+        fleet = after.get(routes[o.id].subject)
+        if fleet is None or fleet.vc + fleet.vt or fleet.world != ambushed[fleet.id] or by_order[o.id] != 1:
+            return False
+    return ({o.id: o.reason for o in marked} == expected
+            and all(not o.applied and by_order[o.id] == 1 and o.player == fire[o.id].player
+                    and o.phase == CATALOGUE[fire[o.id].action].phase for o in marked))
+
+
 def _restore_turn(app, plans, record):
     initial, cutoff = record.initial, record.cutoff_observed_at
     number = initial.turn
@@ -948,6 +996,7 @@ def _restore_turn(app, plans, record):
     _require(_valid_result_population_rights(initial, batch.engine_batch.orders, result))
     _require(_valid_result_world_fire(initial, batch.engine_batch.orders, result))
     _require(_valid_result_budget(initial, batch.engine_batch.orders, result))
+    _require(_valid_result_combat_fallback(initial, batch.engine_batch.orders, result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:
         try:

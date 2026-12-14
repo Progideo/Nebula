@@ -28,6 +28,7 @@ import test_robotron_cargaison as r8
 import test_robotron_combat as r2
 from test_missionnaire_conversion import seeded_draws, war
 from test_turns import H, TICK
+import parite_fuzz
 
 
 PROFILE = WORLD_FIRE_PROFILE
@@ -224,7 +225,9 @@ class OutsideSliceTests(unittest.TestCase):
         # NBL-D155 : protections mixtes créées par le lot de l’auteur, refusées au dépôt.
         mixed = setup(war("FM", "M", "J0", 3, 3), J0={"vp": 1, "population": 3})
         shot = (Order("c", "M", Action.FIRE_PROTECTIONS, "FM"), Order("d", "M", Action.TRANSFER_VC_TO_VI, "FM", None, 2))
-        self.assertEqual(refusal(mixed, *shot), "repartition_protections_mixtes_hors_tranche")
+        with parite_fuzz.before_p8(PROFILE):
+            self.assertEqual(refusal(mixed, *shot), "repartition_protections_mixtes_hors_tranche")
+        self.assertIsNone(refusal(mixed, *shot))  # Lot P8 (NBL-D163) : D12 ; la garde refuse toujours.
         self.assertEqual(deposit(mixed, "M", *shot), {"repartition_protections_mixtes_hors_tranche"})
 
 

@@ -204,6 +204,7 @@ _DIAGNOSTICS = {
     "tir_monde_et_protections_hors_tranche": "Ne combinez pas un tir sur les protections et un tir sur les populations ou industries d’un même monde.",
     "protections_mixtes_destruction_totale_a_verifier": "Un tir contre des protections mixtes n’est pris en charge que si elles disparaissent toutes.",
     "tirs_concentres_protections_hors_tranche": "Ne préparez qu’un tir sur les protections d’un même monde.",
+    "cible_vide_au_rapport": "Cette flotte n’a aucun vaisseau au rapport : si elle n’en reçoit pas avant les tirs, le tir sera sans effet.",
     "postures_incompatibles": "Choisissez une seule posture pour cette flotte.",
     "posture_flotte_non_possedee": "Cette flotte ne vous appartient pas d’après le rapport.",
     "budget_connu_insuffisant": "Ressources connues insuffisantes pour les ordres de production de ce monde.",

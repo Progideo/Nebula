@@ -22,7 +22,7 @@ from test_flee_turn import A_VIEW, B_VIEW, MOVE, STATE as BASE
 from test_mining_conventions_turn import mine_at
 from test_research_turn import MEMBERS, record
 from test_turns import H, TICK
-from parite_fuzz import before_p3
+from parite_fuzz import before_p3, before_p8
 
 
 STATE = replace(BASE, profile=FLEET_DESTRUCTION_PROFILE,
@@ -112,8 +112,10 @@ class FleetDestructionTurn(unittest.TestCase):
 
     def test_initially_empty_target_and_mining_blockade_are_still_outside_slice(self):
         empty = replace(STATE, fleets=(STATE.fleets[0], replace(STATE.fleets[1], vc=0, vt=0, cargo_mp=0)))
-        with self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_vide_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_vide_hors_tranche"):
             run(FIRE_A, state=empty)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        run(FIRE_A, state=empty)
         hostile = replace(STATE, fleets=(replace(STATE.fleets[0], peaceful=False), STATE.fleets[1]))
         mining = mine_at(hostile, "N", possession=6, owner="B", population=10, cap=10, industries=1, mining_capacity=2)
         # NBL-D55 relève désormais la mine ; le tir qui vide la flotte de B change l'orbite relevée,
@@ -138,17 +140,23 @@ class FleetDestructionTurn(unittest.TestCase):
                          [("tir_concentre", None, 2), ("perte_vc_combat", None, 1),
                           ("perte_mp_combat", None, 1), ("neutralisation_flotte_vide", "N", None)])
         leave = Order("fuite", "B", Action.MOVE, "FB", "S")
-        with self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_non_isole_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_non_isole_hors_tranche"):
             volley(A_TO_B, C_TO_B, leave, state=state)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        volley(A_TO_B, C_TO_B, leave, state=state)
 
     def test_previous_profiles_keep_their_guards_and_surviving_fleets_are_unchanged(self):
         for profile in (CONCENTRATED_FIRE_PROFILE, MINING_CONVENTIONS_PROFILE, MINING_PILOT_PROFILE, FLEE_PROFILE):
             state = replace(STATE, profile=profile)
             with self.subTest(profile=profile.slice):
-                with self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_detruite_hors_tranche"):
+                with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_detruite_hors_tranche"):
                     run(FIRE_A, state=state)
-                with self.assertRaisesRegex(UnsupportedScenario, "fuite_flotte_detruite_hors_tranche"):
+                # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+                run(FIRE_A, state=state)
+                with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "fuite_flotte_detruite_hors_tranche"):
                     run(FIRE_A, MOVE, state=state)
+                # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+                run(FIRE_A, MOVE, state=state)
                 before = run(FIRE_A, MOVE, state=replace(BASE, profile=profile))
                 after = run(FIRE_A, MOVE, state=replace(BASE, profile=FLEET_DESTRUCTION_PROFILE))
                 self.assertEqual(replace(before, profile=after.profile), after)

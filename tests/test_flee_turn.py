@@ -17,6 +17,7 @@ from nebula.turns import Mode
 from test_combat_tour import A, B, FIRE_A, FIRE_B, STATE as DUEL_STATE, resolve
 from test_research_turn import MEMBERS, record
 from test_turns import H, TICK
+from parite_fuzz import before_p8
 
 
 STATE = replace(
@@ -74,8 +75,10 @@ class FleeTurnTests(unittest.TestCase):
         self.assertEqual(record(baseline.final.fleets, "FB").vt, 2)
         for profile in (COMBAT_CHAINS_PROFILE, CAPTURE_PROFILE):
             older = replace(STATE, profile=profile)
-            with self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_hors_tranche"):
+            with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_hors_tranche"):
                 run(FIRE_A, MOVE, state=older)
+            # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+            run(FIRE_A, MOVE, state=older)
             self.assertEqual(run(FIRE_A, FIRE_B, state=older).final, baseline.final)
 
     def test_disputed_routes_concentrated_attacks_chains_and_destroyed_fugitives_stay_guarded(self):
@@ -84,19 +87,27 @@ class FleeTurnTests(unittest.TestCase):
         with self.assertRaisesRegex(UnsupportedScenario, "deplacement_hors_saut_direct"):
             run(FIRE_A, replace(MOVE, target="N"))
         route = RouteOrder("a-fuite", "B", Action.ROUTE, "FB", path=("B0", "N"))
-        with self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_hors_tranche"):
             run(FIRE_A, route)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        run(FIRE_A, route)
         tiny = replace(STATE, fleets=(STATE.fleets[0], replace(STATE.fleets[1], vc=1, vt=0, cargo_mp=0)))
-        with self.assertRaisesRegex(UnsupportedScenario, "fuite_flotte_detruite_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "fuite_flotte_detruite_hors_tranche"):
             run(FIRE_A, MOVE, state=tiny)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        run(FIRE_A, MOVE, state=tiny)
         extra = replace(STATE, fleets=(*STATE.fleets, Fleet("FA2", "A", "N", 3, 0, 0),
                                       Fleet("FB2", "B", "N", 3, 0, 0)))
         concentrated = Order("tir-double", "A", Action.FIRE, "FA2", "FB")
-        with self.assertRaisesRegex(UnsupportedScenario, "tirs_concentres_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "tirs_concentres_hors_tranche"):
             run(FIRE_A, MOVE, concentrated, state=extra)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        run(FIRE_A, MOVE, concentrated, state=extra)
         chain = Order("tir-chaine", "B", Action.FIRE, "FB2", "FA")
-        with self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_non_isole_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_non_isole_hors_tranche"):
             run(FIRE_A, MOVE, chain, state=extra)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        run(FIRE_A, MOVE, chain, state=extra)
 
     def test_disjoint_combat_and_attested_capture_at_a_fugitives_destination(self):
         state = replace(STATE,

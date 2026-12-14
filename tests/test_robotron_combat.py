@@ -328,7 +328,10 @@ class GuardTests(unittest.TestCase):
     def test_fire_that_may_empty_the_target(self):
         state = setup(war("FM", "M", "E0", 6), war("FE", "E", "E0", 3))
         fire = Order("m", "M", FIRE, "FM", "FE")
-        self.assertEqual(refusal(state, fire), "combat_flotte_detruite_hors_tranche")
+        with parite_fuzz.before_p8(PROFILE):
+            self.assertEqual(refusal(state, fire), "combat_flotte_detruite_hors_tranche")
+        # Lot P8 (NBL-D163) : la base résout désormais ce cas ; la garde du dépôt (NBL-D70) le refuse toujours.
+        self.assertEqual(lost(finish(fire, state=state), "FE"), {"perte_vc_combat": 3})
         self.assertEqual(deposit(state, "M", fire), {"tir_destruction_complete_hors_tranche"})
         self.assertEqual(deposit(state, "M", replace(fire, action=CFIRE)), {"tir_destruction_complete_hors_tranche"})
         # Pire cas : 3 touches, cargaison pleine : 6 pertes au plus. 7 VC : accepté.
@@ -363,7 +366,10 @@ class GuardTests(unittest.TestCase):
         # 2 VC d'ATT 1 : 1 touche sur 3 VI et 3 VP : la base ne répartit pas (R-J04 hors base).
         state = setup(war("FM", "M", "P0", 2), P0={"vi": 3, "vp": 3})
         shot = Order("m", "M", PFIRE, "FM")
-        self.assertEqual(refusal(state, shot), "repartition_protections_mixtes_hors_tranche")
+        with parite_fuzz.before_p8(PROFILE):
+            self.assertEqual(refusal(state, shot), "repartition_protections_mixtes_hors_tranche")
+        # Lot P8 (NBL-D163) : la base applique D12 ; la garde du dépôt (NBL-D70) le refuse toujours.
+        self.assertEqual(lost(finish(shot, state=state), "P0"), {"perte_vp_combat": 1})
         self.assertEqual(deposit(state, "M", shot), {"repartition_protections_mixtes_hors_tranche"})
         # Destruction totale certaine, même au DEF maximal : acceptée.
         strong = setup(war("FM", "M", "P0", 40), P0={"vi": 1, "vp": 1})
@@ -384,14 +390,18 @@ class GuardTests(unittest.TestCase):
                 # Résolu ici (DEF 1), mais le DEF de J n'est pas publié : au pire (12), 2 VC et 3 VT en laissent une.
                 ((Order("b", "M", Action.TRANSFER_VC_TO_VI, "FM", None, 1),), None)):
             with self.subTest(orders=len(orders), amount=orders[0].amount):
-                self.assertEqual(refusal(state, shot, *orders), raised)
+                with parite_fuzz.before_p8(PROFILE):
+                    self.assertEqual(refusal(state, shot, *orders), raised)
+                self.assertIsNone(refusal(state, shot, *orders))  # Lot P8 (NBL-D163) : D12.
                 self.assertEqual(deposit(state, "M", shot, *orders), {code})
                 self.assertEqual(deposit(state, "M", *orders), set())
         self.assertEqual(deposit(state, "M", shot), set())
         # VP versés par une autre flotte de l'auteur vers un monde qui n'a que des VI.
         vi_only = setup(war("FM", "M", "J0", 3), war("GM", "M", "J0", 3), J0={"vi": 1, "population": 3})
         to_vp = Order("b", "M", Action.TRANSFER_VC_TO_VP, "GM", None, 2)
-        self.assertEqual(refusal(vi_only, shot, to_vp), code)
+        with parite_fuzz.before_p8(PROFILE):
+            self.assertEqual(refusal(vi_only, shot, to_vp), code)
+        self.assertIsNone(refusal(vi_only, shot, to_vp))  # Lot P8 (NBL-D163) : D12 ; la garde refuse toujours.
         self.assertEqual(deposit(vi_only, "M", shot, to_vp), {code})
         self.assertEqual(deposit(vi_only, "M", shot), set())
         # Destruction totale certaine au DEF maximal, protections du lot comprises : acceptée et résolue.

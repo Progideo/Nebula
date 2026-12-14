@@ -15,6 +15,7 @@ from nebula.publication import PublishedReport
 from nebula.turns import Mode
 from test_combat_chains_turn import A_TO_B, STATE as BASE, own_report, resolve
 from test_turns import H, TICK
+from parite_fuzz import before_p8
 
 
 STATE = replace(BASE, profile=CONCENTRATED_FIRE_PROFILE,
@@ -43,8 +44,10 @@ class ConcentratedFireTurnTests(unittest.TestCase):
                          [("FB", None, 2)])
         losses = [e for e in result.events if e.kind == "perte_vc_combat"]
         self.assertEqual([(e.subject, e.target, e.amount) for e in losses], [("FB", None, 1)])
-        with self.assertRaisesRegex(UnsupportedScenario, "tirs_concentres_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "tirs_concentres_hors_tranche"):
             run(A_TO_B, C_TO_B, state=replace(STATE, profile=PROBE_SURPLUS_PROFILE))
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        run(A_TO_B, C_TO_B, state=replace(STATE, profile=PROBE_SURPLUS_PROFILE))
 
     def test_active_conditional_joins_group_but_inactive_does_not(self):
         state = replace(STATE, fleets=(*STATE.fleets, Fleet("FC2", "C", "N", 16, 0, 0)))
@@ -75,11 +78,15 @@ class ConcentratedFireTurnTests(unittest.TestCase):
 
     def test_fleeing_or_destroying_entire_target_stays_outside(self):
         leave = Order("fuite", "B", Action.MOVE, "FB", "S")
-        with self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_non_isole_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_non_isole_hors_tranche"):
             run(A_TO_B, C_TO_B, leave)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        run(A_TO_B, C_TO_B, leave)
         small = replace(STATE, fleets=tuple(replace(f, vc=1) if f.id == "FB" else f for f in STATE.fleets))
-        with self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_detruite_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_detruite_hors_tranche"):
             run(A_TO_B, C_TO_B, state=small)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        run(A_TO_B, C_TO_B, state=small)
 
     def test_replay_and_private_reports_after_sqlite_reopen(self):
         reports = []

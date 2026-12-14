@@ -14,6 +14,7 @@ from nebula.knowledge import DetailedFleet, Knowledge, OwnFleet, TotalFleet, Wor
 from nebula.publication import PlayerAccessDenied, PublishedReport
 from nebula.turns import Mode
 from test_turns import H, TICK
+from parite_fuzz import before_p8
 
 
 STATE = Snapshot(
@@ -86,23 +87,33 @@ class CombatChainsTests(unittest.TestCase):
 
     def test_guards_on_concentration_destruction_and_movement(self):
         focused = replace(C_TO_A, target="FB")
-        with self.assertRaisesRegex(UnsupportedScenario, "tirs_concentres_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "tirs_concentres_hors_tranche"):
             resolve(A_TO_B, focused)
-        with self.assertRaisesRegex(UnsupportedScenario, "tirs_concentres_hors_tranche"):
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        resolve(A_TO_B, focused)
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "tirs_concentres_hors_tranche"):
             resolve(A_TO_B, B_TO_C, replace(focused, action=Action.CONDITIONAL_FIRE))
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        resolve(A_TO_B, B_TO_C, replace(focused, action=Action.CONDITIONAL_FIRE))
         destroyed = replace(STATE, fleets=(replace(STATE.fleets[0], vc=9), *STATE.fleets[1:]))
-        with self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_detruite_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_detruite_hors_tranche"):
             resolve(A_TO_B, B_TO_C, C_TO_A, state=destroyed)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        resolve(A_TO_B, B_TO_C, C_TO_A, state=destroyed)
         mover = Order("fuite", "B", Action.MOVE, "FB", "S")
-        with self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_hors_tranche"):
             resolve(A_TO_B, mover)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        resolve(A_TO_B, mover)
         with self.assertRaisesRegex(InvalidTurn, "ordres_exclusifs"):
             resolve(B_TO_C, mover)
 
     def test_existing_observation_profile_keeps_duels_only(self):
         old = replace(STATE, profile=OBSERVATION_RESEARCH_PROFILE)
-        with self.assertRaisesRegex(UnsupportedScenario, "combat_multilateral_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "combat_multilateral_hors_tranche"):
             resolve(A_TO_B, B_TO_C, state=old)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        resolve(A_TO_B, B_TO_C, state=old)
         older, current = resolve(A_TO_B, state=old), resolve(A_TO_B)
         self.assertEqual(replace(current, profile=older.profile), older)
 

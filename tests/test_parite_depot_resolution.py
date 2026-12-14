@@ -1,5 +1,5 @@
-"""Lots P1, P4, P2, P3, P5, P6 et P7 de la parité dépôt-résolution : NBL-D55, NBL-D89, NBL-D103, NBL-D105,
-NBL-D106, NBL-D107, NBL-D156 à NBL-D159 et NBL-D160 à NBL-D162.
+"""Lots P1, P4, P2, P3, P5, P6, P7 et P8 de la parité dépôt-résolution : NBL-D55, NBL-D89, NBL-D103, NBL-D105,
+NBL-D106, NBL-D107, NBL-D156 à NBL-D159, NBL-D160 à NBL-D162 et NBL-D163 à NBL-D169.
 
 R02 § IV.7 pp. 21–22 (blocage par les VC adverses en guerre, sans distinction
 des mines ; une industrie bloquée « ne peut pas produire »), § VIII.1 pp. 46–47
@@ -38,6 +38,11 @@ ou occupé connu d'un autre camp, un chargement de MP au-delà de la place et du
 P7 (NBL-D160 à NBL-D162) : quand le budget du poids 1 (blocage, surpopulation d'ouverture) ne couvre plus un lot
 qui tient dans le budget publié, les ordres de production s'exécutent par poids puis dans l'ordre de saisie, et
 ceux qui ne tiennent plus sont refusés (`budget_du_poids_1_insuffisant`) au lieu du tour entier.
+
+P8 (NBL-D163 à NBL-D169) : au poids 14, là où le profil refusait, les règles complètes du combat (chaînes, D11,
+flotte vidée, fuite, D12), un tir sans effet quand la flotte tireuse ou la cible est vide, la fuite par un trajet ou
+sous plusieurs tirs, la traversée d'un monde visé lue après les tirs, la flotte vidée par une embuscade immobilisée et
+plusieurs tirs sur les mêmes protections.
 Voir docs/parite-depot-resolution.md.
 """
 
@@ -1472,7 +1477,8 @@ class P7CheckpointTests(unittest.TestCase):
 
 class P7FuzzTests(unittest.TestCase):
     """Fuzz de quatre tours joué sans P7 (`before_p7`) puis avec : aucun tour résolu ne change, et seuls les refus
-    `budget_de_production_insuffisant` changent (`compare_traces(only={"p7"})`)."""
+    `budget_de_production_insuffisant` changent (`compare_traces(only={"p7"})`). P8, postérieur, est mesuré à part
+    (`P8FuzzTests`) : le candidat est joué sous `before_p8`."""
 
     def test_p7_changes_only_turns_that_raised_the_budget(self):
         seeds = 150
@@ -1480,13 +1486,341 @@ class P7FuzzTests(unittest.TestCase):
             with self.subTest(profile=name):
                 with fuzz.before_p7(profile):
                     before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
-                after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                with fuzz.before_p8(profile):
+                    after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
                 counts, broken = fuzz.compare_traces({name: before}, {name: after}, only={"p7"})
                 self.assertEqual(broken, [])
                 self.assertGreater(counts["refus_p7_reference"], 0)
                 self.assertEqual(counts["refus_p7_changes"], counts["refus_p7_reference"])
                 self.assertGreater(counts["tours_resolus_candidat"], counts["tours_resolus_reference"])
                 self.assertFalse([e for trace in after for e in trace if e[2] == "budget_de_production_insuffisant"])
+
+
+
+# -- Lot P8 (NBL-D163 à NBL-D169) : règles complètes du combat là où le profil refusait. --------------------------
+
+def fire(ident, player, shooter, target, conditional=False):
+    return Order(ident, player, Action.CONDITIONAL_FIRE if conditional else Action.FIRE, shooter, target)
+
+
+def p8_check(test, state, orders, code, idle=3):
+    """Refusé sous `before_p8` avec `code`, résolu ensuite, et les `idle` tours suivants sans ordre aussi."""
+    with fuzz.before_p8(state.profile):
+        test.assertEqual(fuzz.outcome_of(state, orders, 0)[1], code)
+    result = played(state, *orders)
+    p3_idle_turns(state, result, idle)
+    return result
+
+
+def where(fleet, *extra):
+    """Monde et VC d'une flotte, et les champs `extra`."""
+    return (fleet.world, fleet.vc, *(getattr(fleet, name) for name in extra))
+
+
+def losses(result, fleet):
+    return {e.kind: e.amount for e in result.events if e.phase == "14" and e.subject == fleet
+            and e.kind.startswith("perte_")}
+
+
+class P8CombatTests(unittest.TestCase):
+    """NBL-D163 (classe (a)) : les règles des profils plus récents, là où le profil refusait. R02 § VII.1.2 p. 37
+    (n arrondi au supérieur, pertes ⌈n × CD⌉), § VII.1.6 p. 41 (CDef de fuite divisé par deux ; « Si pendant sa fuite
+    une flotte perd tous ses vaisseaux, […] son déplacement n'a donc pas lieu »), § VIII.1 p. 47 ; NBL-D11, NBL-D12,
+    `combat-chaines/1`, `tirs-concentres/1`, `flottes-videes/1`, `fuite-directe/1`, `tirs-protections-mixtes/1`."""
+
+    def state(self, profile, *fleets, **n):
+        return galaxy(profile, n, *fleets)
+
+    def test_a_fleet_emptied_by_a_shot_stays_as_an_envelope(self):
+        # 8 VC à ATT 1 : n = 4 ; 2 VC à DEF 1 : CD 1, les 2 VC sont perdus (min(2, 4)).
+        for profile, peaceful in ((V1, True), (ROUTE_PROFILE, True), (CAPTURE_PROFILE, False),
+                                  (EXTENDED_PILOT_PROFILE, False), (MINING_CONVENTIONS_PROFILE, False)):
+            state = self.state(profile, armed("FA", "A", 8, peaceful=peaceful), armed("FE", "E", 2, peaceful=peaceful))
+            with self.subTest(profile=profile.slice):
+                result = p8_check(self, state, (fire("a", "A", "FA", "FE"),), "combat_flotte_detruite_hors_tranche")
+                self.assertEqual(losses(result, "FE"), {"perte_vc_combat": 2})
+                self.assertEqual(record(result.phase("14").fleets, "FE").vc, 0)
+
+    def test_a_direct_jump_flees_where_the_profile_had_no_flight(self):
+        # 10 VC à ATT 1 : n = 5 ; la cible fuit, CD 1/2 : ⌈2,5⌉ = 3 VC perdus au lieu de 5 ; 7 VC arrivent à E0.
+        for profile, peaceful in ((V1, True), (ROUTE_PROFILE, True), (CAPTURE_PROFILE, False)):
+            state = self.state(profile, armed("FA", "A", 10, peaceful=peaceful),
+                               armed("FE", "E", 10, peaceful=peaceful))
+            orders = (fire("a", "A", "FA", "FE"), Order("e", "E", Action.MOVE, "FE", "E0"))
+            with self.subTest(profile=profile.slice):
+                result = p8_check(self, state, orders, "fuite_combat_hors_tranche")
+                self.assertEqual(losses(result, "FE"), {"perte_vc_combat": 3})
+                self.assertEqual(where(record(result.final.fleets, "FE")), ("E0", 7))
+
+    def test_a_fleeing_fleet_emptied_does_not_move(self):
+        # pilote-ordinaire/3 a la fuite directe, pas `flottes-videes/1` : 12 VC (n = 6), CD 1/2 : 3 pertes sur 2 VC.
+        state = self.state(EXTENDED_PILOT_PROFILE, armed("FA", "A", 12), armed("FE", "E", 2))
+        orders = (fire("a", "A", "FA", "FE"), Order("e", "E", Action.MOVE, "FE", "E0"))
+        result = p8_check(self, state, orders, "fuite_flotte_detruite_hors_tranche")
+        self.assertEqual(refused(result, "e"), "flotte_vide")
+        self.assertEqual(where(record(result.phase("14").fleets, "FE")), ("N", 0))
+
+    def test_several_shots_follow_chains_and_d11(self):
+        # Deux tirs de puissance 0,5 sur 10 VC : D11 fait une seule perte (deux, arrondis séparément).
+        for profile, peaceful, code in ((V1, True, "combat_multilateral_hors_tranche"),
+                                        (CAPTURE_PROFILE, False, "tirs_concentres_hors_tranche")):
+            state = self.state(profile, armed("FA", "A", 1, peaceful=peaceful), armed("FP", "P", 1, peaceful=peaceful),
+                               armed("FE", "E", 10, peaceful=peaceful))
+            orders = (fire("a", "A", "FA", "FE"), fire("p", "P", "FP", "FE"))
+            with self.subTest(profile=profile.slice):
+                result = p8_check(self, state, orders, code)
+                self.assertIn(Event("14", "tir_concentre", "FE", "E", amount=2), result.events)
+                self.assertEqual(losses(result, "FE"), {"perte_vc_combat": 1})
+
+    def test_mixed_protections_follow_d12(self):
+        # D12 : 5 VI et 2 VP, quatre pertes (8 VC, n = 4, DEF 1) : il reste 2 VI et 1 VP.
+        for profile in (engine.PROTECTION_FIRE_PROFILE, MINING_CONVENTIONS_PROFILE, engine.COMBAT_PILOT_PROFILE):
+            state = self.state(profile, armed("FA", "A", 8), owner="E", vi=5, vp=2)
+            with self.subTest(profile=profile.slice):
+                result = p8_check(self, state, (Order("a", "A", Action.FIRE_PROTECTIONS, "FA"),),
+                                  "repartition_protections_mixtes_hors_tranche")
+                n = record(result.phase("14").worlds, "N")
+                self.assertEqual((n.vi, n.vp), (2, 1))
+        # Le dépôt n'annonce plus la levée (`protections_mixtes_destruction_totale_a_verifier`).
+        state = self.state(MINING_CONVENTIONS_PROFILE, armed("FA", "A", 8), owner="E", vi=5, vp=2)
+        _, review = deposit_codes(state, Order("a", "A", Action.FIRE_PROTECTIONS, "FA"))
+        self.assertTrue(review.accepted)
+        self.assertNotIn("protections_mixtes_destruction_totale_a_verifier", {d.code for d in review.diagnostics})
+        with fuzz.before_p8(state.profile):
+            _, review = deposit_codes(state, Order("a", "A", Action.FIRE_PROTECTIONS, "FA"))
+        self.assertIn("protections_mixtes_destruction_totale_a_verifier", {d.code for d in review.diagnostics})
+
+
+class P8EmptyFleetTests(unittest.TestCase):
+    """NBL-D164 (classe (c)) : un tir dont la flotte tireuse ou la cible n'a aucun vaisseau au poids 14 est sans effet,
+    motivé (`flotte_vide`, `cible_vide`), et n'est pas une agression. R02 § VII.1.1 p. 36 (« Les flottes, les VI et les
+    VP ont le droit de tirer » : ce sont les vaisseaux qui tirent et sont touchés), § VII.1.3 p. 39, § VIII.1 p. 47 ;
+    NBL-D148 pour le tir sur un monde."""
+
+    def test_a_shot_at_a_published_envelope_is_without_effect(self):
+        for profile, peaceful in ((V1, True), (ROUTE_PROFILE, True), (CAPTURE_PROFILE, False), (V7, False),
+                                  (MP_LOAD_REPORT_PROFILE, False)):
+            state = galaxy(profile, {}, armed("FA", "A", 4, peaceful=peaceful), envelope("FE", "E"))
+            orders = (fire("a", "A", "FA", "FE"),)
+            with self.subTest(profile=profile.slice):
+                errors, review = deposit_codes(state, *orders)
+                self.assertEqual(errors, {})
+                self.assertIn(Diagnostic("condition", "cible_vide_au_rapport", ("a",)), review.diagnostics)
+                result = p8_check(self, state, orders, "combat_flotte_vide_hors_tranche")
+                self.assertEqual(refused(result, "a"), "cible_vide")
+                self.assertFalse([e for e in result.events if e.phase == "14" and e.kind.startswith(("tir", "perte"))])
+
+    def test_an_envelope_that_receives_ships_is_hit_as_before(self):
+        # E transfère 2 VC de FX dans son enveloppe au poids 11 : le tir s'applique, comme avant P8.
+        state = galaxy(V7, {}, armed("FA", "A", 4), envelope("FE", "E", peaceful=False), armed("FX", "E", 2))
+        orders = (fire("a", "A", "FA", "FE"), Order("t", "E", Action.TRANSFER_VC, "FX", "FE", 2))
+        with fuzz.before_p8(V7):
+            before = played(state, *orders)
+        self.assertEqual(played(state, *orders), before)
+        self.assertEqual(losses(before, "FE"), {"perte_vc_combat": 2})
+
+    def test_an_idle_shot_is_not_an_aggression(self):
+        # FE2 d'E tire sous condition sur FA : le tir de FA sur l'enveloppe d'E, sans effet, ne la déclenche pas.
+        state = galaxy(V7, {}, armed("FA", "A", 4), envelope("FE", "E", peaceful=False), armed("FE2", "E", 4))
+        orders = (fire("a", "A", "FA", "FE"), fire("e", "E", "FE2", "FA", conditional=True))
+        result = p8_check(self, state, orders, "combat_flotte_vide_hors_tranche")
+        self.assertEqual([refused(result, "a"), refused(result, "e")], ["cible_vide", "condition_non_remplie"])
+        self.assertEqual(record(result.phase("14").fleets, "FA").vc, 4)
+
+    def test_a_shooter_emptied_by_its_own_transfers_is_without_effect(self):
+        # A transfère ses 4 VC de FA vers FB au poids 11, puis FA tire : sans effet (`flotte_vide`, comme NBL-D148).
+        state = galaxy(V7, {}, armed("FA", "A", 4), armed("FB", "A", 1), armed("FE", "E", 3))
+        orders = (fire("a", "A", "FA", "FE"), Order("t", "A", Action.TRANSFER_VC, "FA", "FB", 4))
+        result = p8_check(self, state, orders, "combat_flotte_vide_hors_tranche")
+        self.assertEqual(refused(result, "a"), "flotte_vide")
+        self.assertEqual(record(result.phase("14").fleets, "FE").vc, 3)
+
+
+class P8FleeTests(unittest.TestCase):
+    """NBL-D165 (classe (c)) : « Toute flotte qui était présente sur un monde et qui le quitte au tour suivant est
+    considérée comme étant en fuite. La flotte n'est en fuite que sur le monde d'où elle part » (R02 § VII.1.6 p. 40) :
+    un trajet fuit comme un saut direct, et la défense de fuite vaut aussi sous plusieurs tirs (D11)."""
+
+    def test_a_route_flees_from_its_origin(self):
+        # 10 VC (n = 5) sur 10 VC qui partent par N → E0 → A0 : 3 pertes ; 7 VC arrivent à A0.
+        for profile in (V7, MP_LOAD_REPORT_PROFILE, EXTENDED_PILOT_PROFILE):
+            state = galaxy(profile, {"owner": "A"}, armed("FA", "A", 10), armed("FE", "E", 10))
+            orders = (fire("a", "A", "FA", "FE"), RouteOrder("e", "E", Action.ROUTE, "FE", path=("E0", "A0")))
+            with self.subTest(profile=profile.slice):
+                result = p8_check(self, state, orders, "fuite_combat_hors_tranche")
+                self.assertEqual(losses(result, "FE"), {"perte_vc_combat": 3})
+                self.assertEqual(where(record(result.phase("14").fleets, "FE")), ("A0", 7))
+
+    def test_a_fleeing_target_under_several_shots_keeps_its_flight_defence(self):
+        # 4 + 4 VC : D11, n = 4 ; CD 1/2 : 2 pertes (4 sans la fuite).
+        for profile in (V7, MINING_CONVENTIONS_PROFILE):
+            state = galaxy(profile, {}, armed("FA", "A", 4), armed("FP", "P", 4), armed("FE", "E", 10))
+            orders = (fire("a", "A", "FA", "FE"), fire("p", "P", "FP", "FE"), Order("e", "E", Action.MOVE, "FE", "E0"))
+            with self.subTest(profile=profile.slice):
+                result = p8_check(self, state, orders, "fuite_combat_non_isole_hors_tranche")
+                self.assertEqual(losses(result, "FE"), {"perte_vc_combat": 2})
+                self.assertEqual(where(record(result.final.fleets, "FE")), ("E0", 8))
+
+
+class P8TraversalTests(unittest.TestCase):
+    """NBL-D166 (classe (c)) : R02 § VIII.1 p. 47, au poids 14, applique les dégâts (« phase 1 : on détruit les
+    vaisseaux de protection »), puis la « Résolution des déplacements (Reste-t-il des vaisseaux à la flotte ?
+    Embuscades) » : un trajet par un monde dont les protections sont visées lit l'état d'après ces tirs."""
+
+    def test_a_route_through_a_world_whose_protections_are_destroyed_passes(self):
+        # N, monde d'E à 1 VI : FA (4 VC) le détruit ; FB passe par N vers E0. Le dépôt de P6 l'admet (tir de l'auteur).
+        for profile in (V7, MP_LOAD_REPORT_PROFILE, MINING_CONVENTIONS_PROFILE):
+            state = galaxy(profile, {"owner": "E", "vi": 1}, armed("FA", "A", 4),
+                           armed("FB", "A", 3, world="A0"))
+            orders = (Order("a", "A", Action.FIRE_PROTECTIONS, "FA"),
+                      RouteOrder("b", "A", Action.ROUTE, "FB", path=("N", "E0")))
+            with self.subTest(profile=profile.slice):
+                self.assertEqual(deposit_codes(state, *orders)[0], {})
+                result = p8_check(self, state, orders, "traversee_monde_vise_hors_tranche", idle=1)
+                self.assertEqual(record(result.phase("14").fleets, "FB").world, "E0")
+                self.assertEqual(record(result.phase("14").worlds, "N").vi, 0)
+
+    def test_protections_left_after_the_shot_still_raise_the_transit(self):
+        state = galaxy(V7, {"owner": "E", "vi": 9}, armed("FA", "A", 4), armed("FB", "A", 3, world="A0"))
+        orders = (Order("a", "A", Action.FIRE_PROTECTIONS, "FA"),
+                  RouteOrder("b", "A", Action.ROUTE, "FB", path=("N", "E0")))
+        self.assertEqual(fuzz.outcome_of(state, orders, 0)[1], "interaction_en_trajet_hors_tranche")
+
+
+class P8AmbushTests(unittest.TestCase):
+    """NBL-D167 (classe (c)) : « Si suite à une embuscade une flotte devient vide, elle est immobilisée et reste sur le
+    monde où elle a subi l'embuscade. Elle devient alors soit neutre ou est capturée selon la situation » (R02 § VII.1.5
+    p. 40)."""
+
+    def test_a_fleet_emptied_by_an_ambush_stays_where_it_was_ambushed(self):
+        # FE (20 VC d'E en guerre) sur N ; FB (1 VC d'A) va de A0 à E0 par N : CAtt doublé, FB est vidée sur N.
+        for profile in (V7, MP_LOAD_REPORT_PROFILE, engine.COMBAT_PILOT_PROFILE):
+            state = galaxy(profile, {}, armed("FE", "E", 20), armed("FB", "A", 1, world="A0"))
+            orders = (RouteOrder("b", "A", Action.ROUTE, "FB", path=("N", "E0")),)
+            with self.subTest(profile=profile.slice):
+                result = p8_check(self, state, orders, "embuscade_flotte_detruite_hors_tranche")
+                self.assertEqual(refused(result, "b"), "flotte_vide")
+                self.assertEqual(where(record(result.phase("14").fleets, "FB"), "vt"), ("N", 0, 0))
+                self.assertEqual([e.kind for e in result.events if e.subject == "FB" and e.phase == "14"],
+                                 ["saut_trajet", "embuscade", "perte_vc_embuscade"])
+                # À la capture, l'enveloppe suit le seul camp en guerre de N (D15).
+                self.assertEqual(record(result.final.fleets, "FB").owner, "E")
+
+
+class P8ProtectionConcentrationTests(unittest.TestCase):
+    """NBL-D168 (classe (c)) : plusieurs flottes sur les protections d'un même monde additionnent leur puissance
+    exacte (D11), la perte se répartit en VI et VP (D12), puis entre les tireurs au prorata (NBL-D60), VI et VP
+    séparément, comme les tirs sur un monde de NBL-D147."""
+
+    def test_two_players_on_the_same_protections(self):
+        # 1 VC d'A et 1 VC de P (0,5 + 0,5) sur 3 VI d'E : une perte (deux arrondies séparément), au plus fort reste,
+        # à égalité dans l'ordre des flottes : FA.
+        for profile in (V7, MP_LOAD_REPORT_PROFILE, MINING_CONVENTIONS_PROFILE):
+            state = galaxy(profile, {"owner": "E", "vi": 3}, armed("FA", "A", 1), armed("FP", "P", 1))
+            orders = (Order("a", "A", Action.FIRE_PROTECTIONS, "FA"), Order("p", "P", Action.FIRE_PROTECTIONS, "FP"))
+            with self.subTest(profile=profile.slice):
+                result = p8_check(self, state, orders, "tirs_concentres_protections_hors_tranche")
+                self.assertEqual(record(result.phase("14").worlds, "N").vi, 2)
+                self.assertEqual([e for e in result.events if e.kind == "perte_vi_combat"],
+                                 [Event("14", "perte_vi_combat", "N", "E", "FA", 1)])
+
+    def test_the_deposit_still_refuses_two_shots_of_the_same_author(self):
+        state = galaxy(V7, {"owner": "E", "vi": 3}, armed("FA", "A", 1), armed("FB", "A", 1))
+        errors, _ = deposit_codes(state, Order("a", "A", Action.FIRE_PROTECTIONS, "FA"),
+                                  Order("b", "A", Action.FIRE_PROTECTIONS, "FB"))
+        self.assertEqual(errors, {"tirs_concentres_protections_hors_tranche": ("a", "b")})
+
+
+class P8ProfilesTests(unittest.TestCase):
+    def test_every_combat_profile_follows_the_complete_rules(self):
+        profiles = {v for v in vars(engine).values() if isinstance(v, engine.Profile)}
+        for profile in profiles:
+            with self.subTest(profile=profile.slice):
+                self.assertEqual(engine.combat_fallback_supported(profile), engine.duel_supported(profile))
+        self.assertFalse(engine.combat_fallback_supported(engine.CONSTRUCTION_PROFILE))
+        self.assertTrue(engine.combat_fallback_supported(V1))
+
+
+class P8CheckpointTests(unittest.TestCase):
+    """NBL-D169 : le point de reprise recalcule les tirs sans effet et vérifie le trajet arrêté par une embuscade
+    (`_valid_result_combat_fallback`) ; le dossier de rejeu d'arbitrage redonne le même résultat."""
+
+    def test_restore_recomputes_the_idle_shots_and_replay_matches(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from nebula import _checkpoint
+        from nebula.arbitration_replay import capture_replay, replay
+        from nebula.durable import DurableGame
+        from nebula.publication import PublishedReport
+        from nebula.turns import Mode
+        from test_turns import H, TICK
+
+        state = galaxy(V7, {}, armed("FA", "A", 4), envelope("FE", "E"))
+        orders = (fire("a", "A", "FA", "FE"),)
+        now = [H - TICK]
+        clock = lambda: now[0]  # noqa: E731
+        reports = tuple(PublishedReport(*fuzz.view_of(state, p.id)) for p in state.players)
+        members = {"c-" + p.id: p.id for p in state.players}
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "p8.sqlite3"
+            with DurableGame.create(path, members, reports, clock=clock, mode=Mode.AUTOMATED,
+                                    first_turn=(state, H)) as game:
+                self.assertIsNotNone(game.submit("c-A", state.turn, orders).receipt)
+                now[0] = H
+                game.close(state.turn)
+                game.prepare_seed(state.turn, "8a" * 32)
+                game.resolve(state.turn)
+                game.publish(state.turn)
+            with DurableGame.reopen(path, clock=clock) as game:
+                app, plans, _ = game._read()
+                result = app._publication._resolved[state.turn].result
+                self.assertEqual(refused(result, "1:Aa"), "cible_vide")
+                self.assertEqual(replay(capture_replay(game, state.turn)), result)
+                payload = _checkpoint.capture(app, plans)
+                batch = app._turns[state.turn].batch.engine_batch.orders
+        payload = payload if isinstance(payload, str) else payload.decode()
+        restored, _ = _checkpoint.restore(payload, clock)
+        self.assertEqual(restored._publication._resolved[state.turn].result, result)
+        marked = '"reason":"cible_vide"'
+        self.assertEqual(payload.count(marked), 1)
+        for forged in ('"reason":"flotte_vide"', '"reason":"condition_non_remplie"'):
+            with self.subTest(forged=forged), self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
+                _checkpoint.restore(payload.replace(marked, forged), clock)
+        # Hors de la règle, aucun tir de ce motif n'est admis.
+        with fuzz.before_p8(V7):
+            self.assertFalse(_checkpoint._valid_result_combat_fallback(state, batch, result))
+
+    def test_a_route_stopped_by_an_ambush_must_end_on_the_ambush_world(self):
+        from nebula import _checkpoint
+        state = galaxy(V7, {}, armed("FE", "E", 20), armed("FB", "A", 1, world="A0"))
+        orders = (RouteOrder("b", "A", Action.ROUTE, "FB", path=("N", "E0")),)
+        result = played(state, *orders)
+        self.assertTrue(_checkpoint._valid_result_combat_fallback(state, orders, result))
+        moved = tuple(replace(f, world="E0") if f.id == "FB" else f for f in result.phase("14").fleets)
+        phases = tuple(replace(frame, fleets=moved) if frame.phase == "14" else frame for frame in result.phases)
+        self.assertFalse(_checkpoint._valid_result_combat_fallback(state, orders, replace(result, phases=phases)))
+        with fuzz.before_p8(V7):
+            self.assertFalse(_checkpoint._valid_result_combat_fallback(state, orders, result))
+
+
+class P8FuzzTests(unittest.TestCase):
+    """Fuzz de quatre tours joué sans P8 (`before_p8`) puis avec : aucun tour résolu ne change, seuls les refus de
+    `P8_CODES` changent (`compare_traces(only={"p8"})`), et aucun ne subsiste."""
+
+    def test_p8_changes_only_turns_that_raised_in_combat(self):
+        seeds = 150
+        for name, profile in (("fin-pilote-sans-tresors/1", V1), ("pilote-ordinaire/7", V7),
+                              ("rapport-chargements-mp/1", MP_LOAD_REPORT_PROFILE)):
+            with self.subTest(profile=name):
+                with fuzz.before_p8(profile):
+                    before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                counts, broken = fuzz.compare_traces({name: before}, {name: after}, only={"p8"})
+                self.assertEqual(broken, [])
+                self.assertGreater(counts["refus_p8_reference"], 0)
+                self.assertEqual(counts["refus_p8_changes"], counts["refus_p8_reference"])
+                self.assertGreater(counts["tours_resolus_candidat"], counts["tours_resolus_reference"])
+                self.assertFalse([e for trace in after for e in trace if e[2] in fuzz.P8_CODES])
 
 
 if __name__ == "__main__":

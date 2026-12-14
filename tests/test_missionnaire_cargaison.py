@@ -37,6 +37,7 @@ from test_missionnaire_conversion import Draws, seeded_draws, war
 from test_missionnaire_deconversion import deconversion_orders
 from test_missionnaire_martyrs import enabled, fire_orders
 from test_turns import H, TICK
+import parite_fuzz
 
 
 PROFILE = MISSIONARY_CARGO_PROFILE
@@ -432,7 +433,9 @@ class CombatTests(unittest.TestCase):
         shot = Order("t", "E", FIRE, "FS", "FM")
         loaded = scene(war("FM", "M", "E0", 0, 2), war("FS", "E", "E0", 1), n=(("FM", 2),), E0={"vp": 1})
         empty = scene(war("FM", "M", "E0", 0, 2), war("FS", "E", "E0", 1), E0={"vp": 1})
-        self.assertEqual(refusal(loaded, shot), "combat_flotte_detruite_hors_tranche")
+        with parite_fuzz.before_p8(loaded.profile):
+            self.assertEqual(refusal(loaded, shot), "combat_flotte_detruite_hors_tranche")
+        self.assertIsNone(refusal(loaded, shot))  # Lot P8 (NBL-D163) : la garde refuse toujours au dépôt.
         self.assertIsNone(refusal(empty, shot))
         for state in (loaded, empty):
             self.assertEqual(deposit(state, "E", shot), {"tir_destruction_complete_hors_tranche"})

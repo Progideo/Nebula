@@ -47,6 +47,7 @@ from test_missionnaire_martyrs import (
 )
 from test_missionnaire_possession import DurableGame_reopen
 from test_turns import H, REFEREE, TICK
+import parite_fuzz
 
 
 PROFILE = MISSIONARY_JIHAD_PROFILE
@@ -682,7 +683,10 @@ class JihadOverkillTests(unittest.TestCase):
         state = scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 3), jihads=(Jihad("M", "E", 1),))
         fire = Order("m-tir", "M", FIRE, "FM", "FE")
         # Sans la garde, la résolution lèverait : 4 × 73 / 100 = 2,92 → 3 VC, toute la flotte FE.
-        self.assertEqual(refusal(state, fire), "combat_flotte_detruite_hors_tranche")
+        with parite_fuzz.before_p8(state.profile):
+            self.assertEqual(refusal(state, fire), "combat_flotte_detruite_hors_tranche")
+        # Lot P8 (NBL-D163) : la base vide désormais FE ; la garde du Jihad la refuse toujours au dépôt.
+        self.assertEqual(lost(finish(fire, state=state), "FE"), {"perte_vc_combat": 3})
         # M6 la laisse en vie (4 × 50 / 100 = 2 VC) : c'est bien le +4 qui la vide.
         self.assertEqual(lost(finish(fire, state=replace(state, profile=M6, jihad=None)), "FE"),
                          {"perte_vc_combat": 2})
