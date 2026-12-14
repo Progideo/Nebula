@@ -4632,7 +4632,7 @@ Voir [la parité dépôt-résolution](parite-depot-resolution.md#p7--budget-du-p
 
 Effet sur deux contrôles du dépôt de P6, qui restent inchangés. Ils supposaient qu’une dépense acceptée s’exécute ou
 fait lever le tour (NBL-D157). Un ordre que NBL-D160 refuse ne dépense rien et n’émigre pas. Deux refus du dépôt
-peuvent donc devenir excessifs, jamais insuffisants :
+peuvent donc devenir excessifs ; la surpopulation certaine peut aussi devenir insuffisante (voir la fin) :
 
 - la borne de stock d’un chargement (NBL-D157) retire les UP du lot. Sur un monde en surpopulation d’ouverture, sans
   flotte d’un autre camp en orbite, ces UP peuvent ne pas être dépensées. Avec une telle flotte en orbite, aucune
@@ -4643,6 +4643,14 @@ peuvent donc devenir excessifs, jamais insuffisants :
 Le fuzz mesure ces refus excessifs sur 1 000 galaxies des 13 profils concernés. Sur 1 579 lots refusés par P6, 5 se
 résolvent désormais quand on les rejoue seuls avec le dépôt d’avant P6. Les 5 sont des refus pour surpopulation
 certaine sur une mine (NBL-D158). Le fuzz ne tire aucun cas pour la borne de stock.
+
+Insuffisance de NBL-D158 (revue indépendante) : le contrôle déduit les propres départs de l’auteur, que NBL-D160 peut
+refuser. Exemple : mine N d’E (10 habitants, plafond 12, budget de 10) sous blocage par 8 VC d’A en guerre ;
+« C 5 DEP » sur N, « N E 3 → E0 », « E0 E 4 → N » : le dépôt compte 10 − 3 + 4 = 11 ≤ 12 et accepte ; l’émigration
+depuis N est refusée au poids 5, N monte à 14 et le tour lève `surpopulation_et_mine_hors_tranche` au lieu de
+`budget_de_production_insuffisant` sur `main`. Le blocage dépend de la posture cachée d’A : information cachée, hors
+de NBL-D70, et aucun tour qui se résolvait ne change. Sur 100 profils × 1 000 galaxies, 34 tours lèvent ainsi à cause
+d’un refus de NBL-D160 (dont 4 dans les profils lançables).
 
 Recommandation retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
 
@@ -4657,6 +4665,8 @@ du résultat (cadre « 1 », sinon « initialisation », sinon l’instantané) 
 - budget d’ouverture refait sur l’instantané ;
 - coûts des ordres refaits par `production_claims`, la fonction de la résolution, sur les plafonds et les classes
   du résultat.
+- Limite : le recalcul fait confiance au cadre « 1 » stocké dans le résultat (même modèle que les validateurs des
+  cadres 5, 13 et 14) ; un cadre falsifié de façon cohérente avec les issues passe encore.
 
 `budget_refusals`, partagée avec la résolution, doit rendre exactement les ordres qui portent ce motif. Chacun a une
 seule issue, non appliquée, au poids et au nom du joueur de l’ordre. Hors de `hidden_budget_supported`, aucune issue

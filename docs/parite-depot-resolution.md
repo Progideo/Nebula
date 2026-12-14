@@ -1456,7 +1456,7 @@ pas (ni blocage ni surpopulation). Tous ces refus naissent des ordres, aucun à 
 tour sans ordre.
 
 Devenir des 1 118 refus : 1 005 tours se résolvent (936 galaxies jusqu’au tour 7, 69 s’arrêtent plus loin) ; 113
-s’arrêtent au même tour sur un refus que le budget masquait (`interaction_en_trajet` 44, `combat_flotte_vide` 18,
+s’arrêtent au même tour sur un autre refus, en général masqué par le budget, parfois causé par le refus de NBL-D160 lui-même (`interaction_en_trajet` 44, `combat_flotte_vide` 18,
 `surpopulation_et_mine` 16, `combat_flotte_detruite` 14, autres codes du combat, de la fuite et du trajet 20,
 `monde_vide_apres_emigration` 1, voir les limites).
 
@@ -1498,7 +1498,8 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces --avant-p7 | cmp 
 La garde (`src/nebula/_combat_guard.py`) n’est pas touchée. Elle refuse toujours au dépôt un lot dont les dépenses
 dépassent le budget au pire du blocage (`budget_sous_blocage_hors_tranche`) ou des pertes d’ouverture
 (`budget_de_production_insuffisant`) ; la base ne lève plus dans ces cas, et ces refus deviennent excessifs, sans
-risque pour l’invariant de NBL-D70 : P7 n’ajoute aucune levée.
+risque pour l’invariant de NBL-D70 : P7 ne fait lever aucun tour qui se résolvait sur `main` ; un tour qui levait
+`budget_de_production_insuffisant` peut lever un autre code (voir les limites).
 
 ### Preuves
 
@@ -1528,7 +1529,12 @@ budget publié. Les fuzz de P1 à P6 jouent leur candidat sous `before_p6`, qui 
 
 - **Ordre dépendant d’un ordre refusé.** Un ordre refusé ne compense plus ce qu’un autre ordre supposait : une
   émigration vers son propre monde qui équilibrait ses départs (`monde_vide_apres_emigration`, 1 tour sur 1 118), des
-  VC ou des VT construits pour un transfert ou un chargement. Le tour, qui levait déjà, lève alors un autre code.
+  VC ou des VT construits pour un transfert ou un chargement, une émigration de départ ou un relèvement du plafond
+  refusés qui mènent à `surpopulation_et_mine_hors_tranche`. Le tour, qui levait déjà, lève alors un autre code.
+  Mesure de la revue (refus neutralisés, 100 profils × 1 000 galaxies) : 34 tours lèvent à cause du refus lui-même
+  (`surpopulation_et_mine` 17, `combat_flotte_vide` 8, `quantite_chargement_mp` 4, `monde_vide_apres_emigration` 3,
+  autres 2), dont 4 dans les profils lançables. Le contrôle de surpopulation certaine (NBL-D158) peut donc laisser
+  passer un tel lot : le blocage reste une information cachée.
 - **Refus du dépôt de P6 devenus excessifs** (NBL-D161) : la borne de stock d’un chargement (NBL-D157) retire les UP
   du lot, que P7 peut ne pas dépenser sur un monde en surpopulation d’ouverture ; la surpopulation certaine
   (NBL-D158) compte des émigrants que P7 peut retenir sur un monde sous blocage ou surpeuplé. Le refus reste sûr.
