@@ -118,6 +118,14 @@ _DIAGNOSTICS = {
                                      "populations) ; le dépôt le vérifie avec votre niveau de cargaison.",
     "chargements_populations_concurrents_hors_tranche": "Une seule de vos flottes peut charger des populations "
                                                         "sur un même monde à ce tour.",
+    # Lot C4 (NBL-D125 à NBL-D128) : déchargement sur un monde neutre sans population.
+    "dechargement_sur_monde_neutre_peuple": "Un monde neutre encore peuplé ne reçoit pas de populations "
+                                            "déchargées : seul un monde sans population est pris ainsi.",
+    "prise_par_dechargement_a_verifier": "Le monde est pris s’il est encore sans population à la phase 5 et si "
+                                         "vous y amenez le plus de populations ce tour.",
+    "prise_avant_chargement_a_verifier": "Ce monde neutre doit être devenu le vôtre à la phase 5 pour que la "
+                                         "flotte y charge à la phase 13.",
+    "possession_au_poids_13_requise": "Le monde doit vous appartenir à la phase 13.",
     "possession_au_poids_5_a_verifier": "Ce monde à plafond nul peut se vider à l’ouverture ; il doit encore "
                                         "vous appartenir à la phase 5.",
     "possession_au_poids_13_a_verifier": "Ce monde à plafond nul peut se vider à l’ouverture ; il doit encore "
@@ -668,11 +676,16 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         foreign = choice.action in POPULATION_CARGO_ACTIONS and choice.conditional_loading
         if choice.action is Action.UNLOAD_POPULATION:
             # Lot C1 (NBL-D110) : R02 § V.3 p. 24, § IV.6 p. 21 et § VIII.1 p. 46 ; lot C3 (NBL-D121).
-            where = "Sur le monde d’un autre joueur" if foreign else "Sur votre propre monde"
+            where = ("Sur un monde neutre sans population" if choice.vacant_world
+                     else "Sur le monde d’un autre joueur" if foreign else "Sur votre propre monde")
             fields.append(f"<small>Phase 5 · {where}, avant tout déplacement. Les populations "
                           "déchargées comptent comme des émigrés : au plus 10 au-delà de la limite. Laissez vide "
                           "pour tout décharger.</small>")
-            if foreign:
+            if choice.vacant_world:
+                # Lot C4 (NBL-D125, NBL-D126) : R02 § V.3 p. 24, § IV.2 p. 15 et § VII.4 p. 44.
+                fields.append("<small>Le monde est pris s’il est encore sans population à cette phase et si vous "
+                              "y amenez le plus de populations ce tour ; à égalité, il reste neutre.</small>")
+            elif foreign:
                 # Lot C3 (NBL-D121 à NBL-D123) : le registre des droits n'est pas publié.
                 fields.append("<small>L’ordre dépend de la déclaration de déchargeur de populations du "
                               "propriétaire, en vigueur à cette phase.</small>")

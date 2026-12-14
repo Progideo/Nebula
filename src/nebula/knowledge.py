@@ -16,7 +16,8 @@ from .coloniser import (
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, POPULATION_CARGO_ACTIONS, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder,
-    UnsupportedScenario, population_cargo_refusals, population_cargo_supported, population_rights_supported, POPULATION_CARGO_SHRINK,
+    UnsupportedScenario, population_cargo_refusals, population_cargo_supported, population_rights_supported,
+    population_capture_supported, POPULATION_CARGO_SHRINK,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -244,6 +245,11 @@ _ROBOT_VARIANTS = {
     WorldDetails: RobotWorldDetails, MiningWorldDetails: RobotMiningWorldDetails,
     IndustryWorldDetails: RobotIndustryWorldDetails, IndustryMineDetails: RobotIndustryMineDetails,
 }
+
+
+def lowest_population(details) -> int:
+    """Population au plus bas après l'ouverture : tout l'excédent sur le plafond meurt, sauf des robots (NBL-D76)."""
+    return details.population if robotized(details) else min(details.population, details.cap)
 
 
 def robotized(details) -> bool:
@@ -588,6 +594,11 @@ def validate(
             return "emigration_robots_monde_d_autrui_hors_tranche"
         if any(e.action in EMIGRATIONS and e.target == order.target for e in orders):
             return "emigration_robots_et_populations_hors_tranche"
+        if population_capture_supported(profile) and any(
+                e.action is Action.UNLOAD_POPULATION and e.subject in fleets and fleets[e.subject].world == order.target
+                for e in orders):
+            # Lot C4 (NBL-D128) : des non-convertis déchargés comptent comme des émigrés (§ VIII.1 p. 46).
+            return "emigration_robots_et_populations_hors_tranche"
         return None
 
     if construction_supported(profile):
@@ -701,6 +712,15 @@ def validate(
         lot_outcomes[target] = wins
         return wins
 
+    if population_capture_supported(profile):
+        # Lot C4 (NBL-D126) : un déchargement non nul sur un monde neutre vu au tour, que l'ouverture peut laisser
+        # sans population, peut le prendre au poids 5, comme une émigration.
+        for order in orders:
+            fleet = fleets.get(order.subject) if order.action is Action.UNLOAD_POPULATION else None
+            details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
+            if (details is not None and details.owner is None and not details.mining_capacity
+                    and not lowest_population(details) and (order.amount or carried_population(fleet))):
+                potential_captures.add(fleet.world)
     if extended_transfers:
         # Lire les émigrations connues avant de classer une source de poids 11.
         for order in ordered:
@@ -1050,7 +1070,9 @@ def validate(
         # sondage et cession bornés par la place.
         diagnostics.extend(_population_cargo_diagnostics(view, population_orders, orders, fleets, worlds,
                                                          arrivals if pop_extension else None,
-                                                         rights=population_rights_supported(profile)))
+                                                         rights=population_rights_supported(profile),
+                                                         capture=population_capture_supported(profile),
+                                                         captures=frozenset(potential_captures)))
     for o, fleet in pc_unloads:
         # Lot M5 (NBL-D56) : la résolution lève `cargaison_pc_insuffisante` si x dépasse la
         # cargaison du poids 9. Pire cas connu : sondage du poids 2 (D10, CAR au moins 1),
@@ -1108,7 +1130,16 @@ def validate(
     for (ident, ship), claims in sorted(world_claims.items()):
         details = owned_details(worlds.get(ident))
         ids = tuple(o.id for o in claims)
-        if details is None:
+        taken = fresh_details(worlds.get(ident)) if details is None and ident in potential_captures else None
+        if taken is not None and taken.owner is None:
+            # NBL-D129 : monde neutre vu au tour, que l'auteur peut prendre au poids 5 (émigration ou déchargement).
+            # Aucune construction ni aucun apport ne le renforce avant le poids 11 : une somme au-delà du stock
+            # publié lève `conflit_de_ressource_transfert` après la prise, ou n'est que refusée sans elle.
+            if sum(o.amount for o in claims) > world_stock(ident, taken, ship):
+                diagnostics.append(Diagnostic("erreur", f"{ship}_connus_insuffisants", ids))
+            else:
+                diagnostics.append(Diagnostic("condition", "possession_et_vaisseaux_a_verifier", ids))
+        elif details is None:
             diagnostics.append(Diagnostic("condition", "possession_et_vaisseaux_a_verifier", ids))
         else:
             required = sum(o.amount for o in claims)
@@ -1230,7 +1261,8 @@ def validate(
     return Review(tuple(diagnostics))
 
 
-def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, arrivals, *, rights=False):
+def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, arrivals, *, rights=False,
+                                  capture=False, captures=frozenset()):
     """Lot C1 (NBL-D108 à NBL-D113) : chargement et déchargement de non-convertis, d'après le rapport publié.
 
     Seuls sa propre flotte et son propre monde ordinaire, vu au tour, sont admis. Les ordres hors tranche
@@ -1240,6 +1272,11 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
     Lot C3 (`rights`, NBL-D121, NBL-D124) : aussi le monde ordinaire d'un autre joueur, vu au tour ; l'aperçu ne
     lit pas le registre privé des droits (NBL-D123) et pose la condition d'autorisation. Plusieurs flottes d'un
     même joueur chargent sur un même monde (partage, NBL-D122). Un monde neutre reste hors tranche (lot C4).
+
+    Lot C4 (`capture`, NBL-D125 à NBL-D128) : déchargement sur un monde neutre vu au tour, sans population au
+    poids 5 au moins dans un cas d'ouverture (population publiée nulle, ou plafond qui peut tout tuer) ; un monde
+    neutre que l'ouverture laisse forcément peuplé est refusé (`dechargement_sur_monde_neutre_peuple`).
+    Chargement sur un monde neutre que le lot peut prendre au poids 5 (`captures`) : condition de possession.
     """
     found = []
     repeated = {i for group in repeated_logistics(tuple(cargo_orders)) for i in group}
@@ -1252,6 +1289,18 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
         unloading = o.action is Action.UNLOAD_POPULATION
         if fleet is None or isinstance(intel, BlackHoleIntel):
             code = "flotte_logistique_non_autorisee"
+        elif capture and details is not None and details.owner is None:
+            # § V.3 p. 24 : « soit être en présence d'un monde n'ayant aucune population (ni même un robot) ».
+            # Population au poids 5 au plus bas : le plafond (robots : publiée), aucun départ d'un monde neutre.
+            if details.mining_capacity:
+                code = "cargaison_populations_et_mine_hors_tranche"  # NBL-D127.
+            elif unloading:
+                code = ("dechargement_sur_monde_neutre_peuple" if lowest_population(details)
+                        else "aucune_population_a_decharger" if not carried_population(fleet)
+                        else "cargaison_populations_insuffisante"
+                        if o.amount is not None and o.amount > carried_population(fleet) else None)
+            else:
+                code = None if fleet.world in captures else "possession_au_poids_13_requise"
         elif rights and details is not None and details.owner is None:
             # § V.3 p. 24 : un monde neutre ne donne aucun droit ; s'y décharger le prendrait (lot C4).
             code = "cargaison_populations_monde_neutre_hors_tranche"
@@ -1271,11 +1320,16 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
         if code is not None:
             found.append(Diagnostic("erreur", code, (o.id,)))
             continue
-        if details.owner != view.player:
+        if details.owner is None:
+            # Lot C4 : monde neutre. Le déchargement le prend s'il est encore vide au poids 5 et si l'auteur y
+            # amène le plus de populations (émigrations et déchargements d'autrui inconnus, NBL-D126).
+            found.append(Diagnostic("condition", "prise_par_dechargement_a_verifier" if unloading
+                                    else "prise_avant_chargement_a_verifier", (o.id,)))
+        elif details.owner != view.player:
             # Lot C3 (NBL-D123) : le registre des droits est privé ; la résolution donne un refus motivé.
             found.append(Diagnostic("condition", "autorisation_dechargement_populations_a_verifier" if unloading
                                     else "autorisation_chargement_populations_a_verifier", (o.id,)))
-        if details.cap == 0 and details.population:
+        if details.owner is not None and details.cap == 0 and details.population:
             # Plafond nul : l'ouverture peut vider le monde et le rendre neutre ; l'ordre est alors sans effet.
             found.append(Diagnostic("condition", "possession_au_poids_5_a_verifier" if unloading
                                     else "possession_au_poids_13_a_verifier", (o.id,)))
