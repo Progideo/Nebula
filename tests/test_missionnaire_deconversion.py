@@ -99,7 +99,7 @@ class ProfileTests(unittest.TestCase):
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
         for profile in profiles:
             if profile not in (PROFILE, engine.MISSIONARY_PENALTIES_PROFILE, engine.MISSIONARY_JIHAD_PROFILE,
-                               engine.MISSIONARY_CARGO_PROFILE):
+                               engine.MISSIONARY_CARGO_PROFILE, engine.MISSIONARY_WORLD_FIRE_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(action_supported(profile, PC))
                     self.assertFalse(engine.missionary_deconversion_supported(profile))

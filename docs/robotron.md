@@ -1363,8 +1363,8 @@ résolutions (`resolve_turn`) des modules de test de C1 à C5, R1 à R8, M7 et `
   combinaison tir sur protections et tir sur le monde que NBL-D151 laisse hors tranche.
 - Le tir sur les protections et le tir sur les populations ou les industries d’un même monde restent hors tranche ;
   entre deux joueurs, la combinaison lève (information cachée).
-- Martyrs et convertis d’un monde : hors de la chaîne du Robotron ; le tir sur les populations de la chaîne du
-  Missionnaire reste à faire (M6, NBL-D61, NBL-D66).
+- Martyrs et convertis d’un monde : hors de la chaîne du Robotron ; repris dans la chaîne du Missionnaire par le
+  lot « Martyrs » (`missionnaire-tirs/1`, NBL-D179 à NBL-D185, voir [missionnaire.md](missionnaire.md#lot--martyrs---profil-missionnaire-tirs1)).
 - Le brouillon web affiche ces ordres (libellés, conditions, refus) mais ne les propose pas encore.
 - Les contrôles de R8 qui ignorent les tirs (registre des robots, ensemble robotisé) sont comptés à part sur les
   tours qui en portent ; R9 les remplace par son plan recalculé et ses contrôles d’état.

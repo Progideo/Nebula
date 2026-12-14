@@ -1377,7 +1377,7 @@ class P7BudgetTests(unittest.TestCase):
         for profile in (engine.TREASURE_WEB_PROFILE, engine.ROBOTRON_COMBAT_PROFILE, engine.ROBOT_CARGO_PROFILE,
                         engine.WORLD_FIRE_PROFILE, engine.POPULATION_CARGO_PROFILE, engine.POPULATION_RIGHTS_PROFILE,
                         engine.POPULATION_CAPTURE_PROFILE, MISSIONARY_CONVERSION_PROFILE,
-                        engine.MISSIONARY_CARGO_PROFILE):
+                        engine.MISSIONARY_CARGO_PROFILE, engine.MISSIONARY_WORLD_FIRE_PROFILE):
             self.assertTrue(engine.hidden_budget_supported(profile), profile.slice)
 
     def test_same_rule_in_robotron_cargo_and_missionary_profiles(self):

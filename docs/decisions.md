@@ -4971,6 +4971,93 @@ Restent hors tranche :
 
 Aucun de ces points ne peut être atteint dans `alliances/1`, ce qui rend inutile tout refus au dépôt.
 
+## NBL-D179 — Lot « Martyrs » : profil `missionnaire-tirs/1` et partage N / C (acceptée le 14 décembre 2026)
+
+Nouveau profil `missionnaire-tirs/1` sur `missionnaire-cargaison/1` (C5), prédicat chaîné
+`missionary_world_fire_supported` (appelé par `missionary_population_cargo_supported`) et prédicat de mécanique
+`world_fire_martyrs_supported` ; `world_fire_supported` devient vrai dans ce profil, qui raccorde « F_f * P » et
+« F_f * I » du lot R9 avec le même plan (`_world_fire_turn.py`), les mêmes gardes et les mêmes refus motivés
+(NBL-D145 à NBL-D152). R02 § VII.1.1 p. 36 tire « sans distinction de convertis et de non-convertis » et § VI.4.2
+p. 30 réserve le tir sélectif aux VP : la perte de populations d’un monde qui porte des convertis d’une seule Foi au
+poids 14 se partage au prorata N / C avec l’arrondi de NBL-D53 (`_split_cargo_loss`, demi-unité aux non-convertis),
+comme une cargaison (NBL-D134). Plusieurs tireurs : D11 pour la perte commune, puis non-convertis et convertis
+partagés séparément au prorata de la puissance exacte (NBL-D60). Les paramètres nouveaux (`converted` de
+`plan_world_fire`, `faiths` et `jihads` de `world_fire_events`, champ `converts_lost` à zéro par défaut) sont
+optionnels et transmis dans ce seul profil. La matrice des 102 profils existants est identique à `main`.
+Recommandation retenue selon la consigne du propriétaire du projet.
+
+## NBL-D180 — Lot « Martyrs » : martyrs d’un monde (acceptée le 14 décembre 2026)
+
+« 2 points par martyr. Un martyr est une population convertie tuée par un autre joueur », « Sauf si la personne
+tuant le converti est celle à qui le missionnaire a déclaré le Jihad » (§ VI.4 p. 29). Chaque converti tué par un
+tir sur les populations rapporte 2 points à sa Foi (motif `martyrs`, commun avec la cargaison), sauf s’il est tué
+par sa propre Foi ou par la cible du Jihad de sa Foi (registre du tour, comme NBL-D134). Évènements internes
+`convertis_tues_par_tir` (monde, tireur, Foi, nombre) et `martyrs_tir_populations` (monde, Foi, tireur, nombre).
+
+## NBL-D181 — Lot « Martyrs » : points des tireurs (acceptée le 14 décembre 2026)
+
+Missionnaire : ses populations (converties ou non) et industries détruites rejoignent ses vaisseaux détruits
+(`destructions`, avec le monde du tir) : −1 chacune (NBL-D59, « par vaisseau, population ou par industrie qu’il
+détruit en combat »), +2 sans pénalité contre la cible de son Jihad (NBL-D64). Sur un monde corrompu par la cible
+mais possédé par un tiers, le +2 ne vaut que pour « vaisseaux et populations » (§ VI.4.1 p. 29) : les populations
+du tiers rapportent +2, ses industries détruites par « F_f * I » suivent la règle ordinaire, −1 chacune
+(`destructions_en_combat`). Exemple : M en Jihad contre J, P0 de P corrompu par J, « F_f * I » qui détruit
+5 industries : −5 (et non +10). Les VP et VI détruits restent des vaisseaux (NBL-D69). Empereur et Antiquaire : −1 par population, convertis compris
+(§ VI.1, § VI.3 : « convertie ou non convertie »), rien pour une industrie (NBL-D150). Le point I2 (+4 en ATT aussi
+contre les tiers d’un monde corrompu) n’est pas nécessaire au lot et reste ouvert : NBL-D63 s’applique (le +4 ne
+vaut que contre le propriétaire du monde visé s’il est la cible).
+
+## NBL-D182 — Lot « Martyrs » : monde vidé et registre des convertis (acceptée le 14 décembre 2026)
+
+Les convertis restants d’un monde touché sont réduits des convertis tués ; un monde vidé devient neutre
+(NBL-D149) et quitte le registre des convertis. Un monde dont il ne reste que des convertis passe à leur Foi à
+l’étape de capture du même tour (NBL-D48) ; les convertis restants entrent dans la conversion du même tour, qui suit
+le poids 14 (§ VIII.1 p. 47).
+
+## NBL-D183 — Lot « Martyrs » : hors tranche (acceptée le 14 décembre 2026)
+
+- **Plusieurs Foi sur le monde visé au poids 14** (conflit de Foi en attente après des émigrations du poids 5) : le
+  partage entre Foi n’est pas tranché ; la résolution lève `martyrs_plusieurs_fois_hors_tranche`. Cas prévisible par
+  l’auteur : « F_f * P » et une émigration de convertis (« E x C », « E x P ») du même lot vers le monde visé, refusés
+  au dépôt (`tir_populations_et_emigration_convertis_hors_tranche`) ; entre joueurs, information cachée.
+- Mines, tir sur les protections et sur le monde ensemble, tir sélectif des VP, bombe : comme NBL-D151 et NBL-D66.
+- Le point I2 reste ouvert (NBL-D181).
+
+## NBL-D184 — Lot « Martyrs » : point de reprise (acceptée le 14 décembre 2026)
+
+Les convertis au poids 14 ne sont pas dans les cadres de phase : la résolution les écrit dans `convertis_avant_tir`
+(monde, Foi, convertis). Le point de reprise contrôle chaque entrée (une par monde visé et appliqué, Foi de
+Missionnaire, 1 à la population du cadre qui précède le poids 14 ; convertis de l’ouverture exacts si aucun
+évènement antérieur — émigration, cargaison, déconversion, surpopulation — ne touche le monde), puis recalcule le
+plan, le partage N / C, les parts des tireurs, les martyrs (motif `martyrs` avec ceux de la cargaison), le motif
+`populations_detruites` de l’Empereur et de l’Antiquaire, les traces `destruction_en_jihad` des tirs du
+Missionnaire contre sa cible et `destructions_en_jihad` ; `destructions_en_combat` d’un Missionnaire sans Jihad est
+borné par ses destructions de ces tirs (ses vaisseaux détruits en combat ne sont pas recalculés par la base). En
+Jihad, les industries d’un tiers (même sur un monde corrompu par la cible) entrent dans cette borne, et une trace
+`destruction_en_jihad` de plus que les destructions du plan qui peuvent la porter est refusée (sauf si une flotte
+porte l’identifiant du monde visé : la trace peut alors venir d’un tir de flotte).
+
+Une entrée `convertis_avant_tir` est exigée pour chaque monde visé par un tir sur les populations appliqué qui
+portait des convertis à l’ouverture, sauf si les départs tracés avant le poids 14 (`emigration_convertis`,
+`chargement_convertis`, `deconversion`, `mortalite_convertis`) ou une `emigration_perdue` (vers un trou noir, sans
+nombre de convertis) ont pu les épuiser ; ses convertis sont bornés par ceux de l’ouverture plus les arrivées du tour
+(`emigration_convertis`, `dechargement_convertis`), quelle que soit leur Foi.
+
+Reste non contrôlé : le registre final des convertis (`result.converts`) n’est pas recalculé par la base, pas plus
+que dans les lots qui précèdent (conversion, émigration, cargaison) ; un registre final contrefait (par exemple
++5 convertis sur un monde, avec ou sans tir) est accepté à la reprise.
+
+## NBL-D185 — Lot « Martyrs » : invariant NBL-D70 et différentiel (acceptée le 14 décembre 2026)
+
+Mesure (`run_fuzz` de `tests/test_missionnaire_tirs.py`, `/tmp/mardev/run_fuzz.py`, graines 1 à 8, 400 parties
+chacune) : états de C5 avec des convertis sur des mondes d’autrui où se tiennent des flottes, lots tirés pour chaque
+joueur et déposés par `GameTurns.submit` sur le vrai rapport publié (second dépôt sans les ordres refusés), `close`,
+`resolve`, `publish`, deux tours avec ordres puis un sans ; chaque lot accepté est rejoué seul puis suivi de trois
+tours sans ordre ; levée « seul » réduite par ddmin ; chaque tour publié avec un tir est capturé et restauré
+(point de reprise recalculé). Résultats en [missionnaire.md](missionnaire.md#mesures-du-lot--martyrs--nbl-d185) :
+0 levée imputable au lot. Différentiel : `tests/parite_fuzz.py 150 --traces` et traces des modules des chaînes du
+Missionnaire et du Robotron identiques à `main` (e0ed28c).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

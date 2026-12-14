@@ -99,7 +99,8 @@ class ProfileTests(unittest.TestCase):
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
         for profile in profiles:
             # Le lot M7 (`missionnaire-jihad/1`) reprend tout M6.
-            if profile not in (PROFILE, engine.MISSIONARY_JIHAD_PROFILE, engine.MISSIONARY_CARGO_PROFILE):
+            if profile not in (PROFILE, engine.MISSIONARY_JIHAD_PROFILE, engine.MISSIONARY_CARGO_PROFILE,
+                               engine.MISSIONARY_WORLD_FIRE_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.missionary_penalties_supported(profile))
 

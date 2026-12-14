@@ -189,7 +189,7 @@ def settle_counters(ledger: JihadLedger, worlds, events) -> JihadLedger:
 
 
 def jihad_awards(destructions, roles: Mapping[str, str], targets: Mapping[str, str],
-                 corrupted_sites) -> tuple[Counter, tuple, tuple]:
+                 corrupted_sites, uncorrupted=()) -> tuple[Counter, tuple, tuple]:
     """NBL-D64 : +2 points par vaisseau détruit en Jihad ; sépare les destructions de D59.
 
     `destructions` : sextuplets (auteur, unité, joueur visé, cible, nombre,
@@ -200,13 +200,18 @@ def jihad_awards(destructions, roles: Mapping[str, str], targets: Mapping[str, s
     partager avec un monde. Une destruction
     en Jihad ne coûte jamais le point de pénalité de D59. Rend les gains, les
     destructions ordinaires (pour D59) et les destructions en Jihad.
+
+    `uncorrupted` : identités (`id`) des destructions que le monde corrompu ne
+    couvre pas (industries d'un monde par « F_f * I », R02 § VI.4.1 : le +2 du
+    monde corrompu ne vaut que pour « vaisseaux et populations », NBL-D181) ;
+    elles ne rapportent +2 que si le joueur visé est la cible du Jihad.
     """
     gains, rest, holy = Counter(), [], []
     for entry in destructions:
         author, _, victim, _, count, site = entry
         aim = targets.get(author)
         if (count and roles.get(author) == "missionnaire" and aim is not None
-                and (victim == aim or corrupted_sites(author, site))):
+                and (victim == aim or (id(entry) not in uncorrupted and corrupted_sites(author, site)))):
             gains[author] += JIHAD_POINTS * count
             holy.append(entry)
         else:
