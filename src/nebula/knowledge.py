@@ -21,6 +21,7 @@ from .coloniser import (
     repeated_population_orders, ROBOT_CARGO_ACTIONS, robot_cargo_supported, WORLD_FIRE_ACTIONS,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
+    fleet_ambush_supported, mp_contention_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, local_mining_workforce_supported, order_shape,
     merchant_conversion_supported, merchant_trade_supported, mining_workforce_supported, mixed_protection_fire_supported,
@@ -522,11 +523,14 @@ def validate(
     foreign_fleets: tuple[Union["DetailedFleet", "TotalFleet"], ...] = (),
     own_unloadable_treasures: frozenset[str] = frozenset(),
     own_role: Optional[str] = None,
+    own_car: Optional[int] = None,
 ) -> Review:
     """Valide la vue publiée, avec une autorisation propre optionnelle au dépôt.
 
     `own_role` : classe du joueur lui-même, que le dépôt tient de sa fiche (NBL-D104). Elle fixe
     le coût des industries quand le rapport ne la publie pas (rapport du tour zéro, Pirate).
+    `own_car` : CAR de la fiche du joueur, que le dépôt passe aussi (NBL-D157) : elle borne la place
+    d'une flotte qui charge des MP. Sans elle (aperçu), seule une flotte sans VT est bornée.
     """
     _require_published(view)
     if not profile_supported(profile):
@@ -1336,7 +1340,176 @@ def validate(
         diagnostics.extend(_envelope_conditions(view, orders, fleets, worlds))
     if robot_cargo_supported(profile):
         diagnostics.extend(robot_landing_diagnostics(view, orders))
+    if author_parity_supported(profile):
+        # Lot P6 : seuls les ordres que rien d'autre ne refuse comptent ; un ordre déjà refusé ne fait pas
+        # refuser les autres. Un refus certain de surpopulation remplace la condition sur la place.
+        cited = {i for d in diagnostics if d.severity == "erreur" for i in d.orders}
+        parity = _author_parity(view, profile, tuple(o for o in orders if o.id not in cited), foreign_fleets,
+                                own_car, own_role)
+        crowded = {i for d in parity if d.code in CROWDING_CODES for i in d.orders}
+        diagnostics = [d for d in diagnostics
+                       if d.code != "place_a_verifier_au_poids_5" or not crowded.intersection(d.orders)]
+        diagnostics.extend(parity)
     return Review(tuple(diagnostics))
+
+
+TRANSIT_CODE = "interaction_en_trajet_hors_tranche"
+LOAD_QUANTITY_CODE = "quantite_chargement_mp_hors_tranche"
+CROWDING_CODES = frozenset(("surpopulation_a_l_arrivee", "surpopulation_et_mine_hors_tranche"))
+# Ordres dont chaque unité coûte une UP, donc une MP du monde, avant le poids 13 (industries à part).
+MP_SPENDING = (BUILD_ACTIONS | frozenset(ALL_RESEARCH_ACTIONS) | EMIGRATIONS
+               | frozenset((Action.RAISE_POPULATION_CAP, Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS)))
+
+
+def author_parity_supported(profile: Profile) -> bool:
+    """Lot P6 de la parité (NBL-D156 à NBL-D159) : vrai dans tout profil.
+
+    `before_p6` de `tests/parite_fuzz.py` le rend faux pour mesurer le dépôt antérieur.
+    """
+    return True
+
+
+def _author_parity(view, profile, orders, foreign_fleets, own_car, own_role) -> list:
+    """Lot P6 : refus au dépôt des levées que les seuls ordres de l'auteur rendent certaines.
+
+    Codes de la résolution, repris tels quels. Ce que d'autres joueurs peuvent faire dans la même phase
+    (trajets croisés, apports de VC, arrivées d'émigrants) et les mondes non observés au tour restent une
+    information cachée : ils ne fondent aucun refus. Ce que le propriétaire d'un monde peut y faire seul
+    (départs, plafond, protections) est borné par le rapport, ou supposé absent (pire cas, documenté).
+    """
+    found = defaultdict(list)
+    worlds = {w.id: w for w in view.worlds}
+    fleets = {f.id: f for f in view.own_fleets}
+
+    def fresh(ident):
+        w = worlds.get(ident)
+        return w.details if w is not None and w.seen_turn == view.turn else None
+
+    # Vaisseaux des flottes propres : constructions (poids 3), sondages (poids 2), transferts (poids 11).
+    gained, lost, probes = defaultdict(Counter), defaultdict(Counter), Counter()
+    for o in orders:
+        amount = o.amount if type(o.amount) is int else 0
+        if o.action in FLEET_BUILD_TYPES and o.target in fleets:
+            gained[o.target][FLEET_BUILD_TYPES[o.action]] += amount
+        elif o.action is Action.ROBOTS_TO_VC and o.target in fleets:
+            gained[o.target]["vc"] += amount // ROBOT_TRANSFORMS[o.action][1]
+        elif o.action is Action.PROBE_VC and o.subject in fleets:
+            lost[o.subject]["vc"] += 1
+            probes[o.subject] += 1
+        elif o.action in VESSEL_TRANSFERS:
+            rule = VESSEL_TRANSFERS[o.action]
+            if not rule.source_world and o.subject in fleets:
+                lost[o.subject][rule.source_ship] += amount
+            if rule.same_fleet:
+                gained[o.subject][rule.destination_ship] += amount
+            elif not rule.destination_world and o.target in fleets:
+                gained[o.target][rule.destination_ship] += amount
+
+    # NBL-D156 — Trajets (poids 14) : un monde traversé, observé au tour, protégé et qui n'est pas à l'auteur
+    # (VI ou VP publiés) fait lever la résolution, sauf si l'auteur y tire sur les protections ou peut le prendre
+    # au poids 5 (monde neutre où il émigre ou décharge). Sans embuscade, toute flotte publiée d'un autre camp
+    # sur ce monde la fait lever aussi. Une flotte que le lot peut vider ne traverse rien.
+    occupied = {f.world for f in foreign_fleets if f.owner != view.player}
+    routes = [o for o in orders if o.action is Action.ROUTE and o.subject in fleets and isinstance(o.path, tuple)]
+    if routes:
+        ambush = fleet_ambush_supported(profile)
+        fired = {fleets[o.subject].world for o in orders if o.action is Action.FIRE_PROTECTIONS and o.subject in fleets}
+        settled = ({o.target for o in orders if o.action in EMIGRATIONS}
+                   | {fleets[o.subject].world for o in orders if o.action in POPULATION_UNLOADS and o.subject in fleets})
+        # Sans posture de guerre, aucun blocage ne retire de budget : constructions et apports propres sont acquis.
+        certain_builds = not capture_supported(profile)
+        for o in routes:
+            f = fleets[o.subject]
+            built = gained[f.id]["vc"] + gained[f.id]["vt"] if certain_builds else 0
+            if f.vc + f.vt + built - lost[f.id]["vc"] - lost[f.id]["vt"] <= 0:
+                continue
+            for step in o.path[:-1]:
+                details = fresh(step)
+                if details is None:
+                    continue  # Monde non observé ce tour : information cachée.
+                protected = (details.owner != view.player and (details.vi or details.vp) and step not in fired
+                             and not (details.owner is None and step in settled))
+                if protected or not ambush and step in occupied:
+                    found[TRANSIT_CODE].append(o.id)
+                    break
+
+    # NBL-D157 — Chargement de MP (poids 13) : une quantité explicite au-delà de la place libre lève. Place au
+    # plus haut d'après le lot : VC et VT après constructions, sondages et transferts (apports propres comptés,
+    # apports d'autres joueurs ignorés), CAR de la fiche, cargaison au plus bas (sondage D10, déchargements du
+    # poids 8 et populations déchargées). Seul un monde propre que l'ouverture ne peut pas vider charge à coup sûr.
+    # Sans partage des chargements, la quantité est aussi bornée par le stock du monde au poids 13 : MP publiées,
+    # plus les déchargements propres du poids 8, moins les UP que le lot y dépense (industries au plus bas coût de
+    # la classe) ; une flotte d'un autre camp en orbite peut y décharger : pas de borne de stock.
+    car = None if any(o.action is Action.RESEARCH_CAR for o in orders) else own_car
+    shared = mp_contention_supported(profile)
+    spent, industries, delivered = Counter(), Counter(), Counter()
+    for o in orders:
+        amount = o.amount if type(o.amount) is int else 0
+        if o.action is Action.BUILD_INDUSTRY:
+            industries[o.subject] += amount
+        elif o.action in MP_SPENDING:
+            spent[o.subject] += amount
+        elif o.action is Action.UNLOAD_MP and o.subject in fleets:
+            delivered[fleets[o.subject].world] += fleets[o.subject].cargo_mp if o.amount is None else amount
+    for o in orders:
+        if o.action is not Action.LOAD_MP or type(o.amount) is not int or o.subject not in fleets:
+            continue
+        f = fleets[o.subject]
+        origin = fresh(f.world)
+        if origin is None or origin.owner != view.player or not lowest_population(origin):
+            continue
+        vc = f.vc + gained[f.id]["vc"] - lost[f.id]["vc"]
+        vt = f.vt + gained[f.id]["vt"] - lost[f.id]["vt"]
+        cargo = f.cargo_mp
+        if probes[f.id]:
+            cargo = min(cargo, max(0, f.vc - probes[f.id]) + f.vt * (car or 1))
+        for u in orders:
+            if u.subject == f.id and u.action in (Action.UNLOAD_MP, Action.UNLOAD_PC):
+                cargo = 0 if u.amount is None else cargo - u.amount
+        people = 0 if any(u.subject == f.id and u.action in POPULATION_UNLOADS for u in orders) else carried_people(f)
+        # Sans la CAR (aperçu), la place d'une flotte qui garde des VT n'est pas bornée.
+        room = None if vt > 0 and car is None else vc + max(0, vt) * (car or 0) - max(0, cargo) - people
+        if not shared and f.world not in occupied:
+            try:
+                cost = industry_cost_range(_industry_role(origin) or own_role, industries[f.world],
+                                           conversion=False)[0] if industries[f.world] else 0
+            except (ValueError, TypeError):
+                cost = 0  # Montant refusé par ailleurs.
+            stock = origin.mp + delivered[f.world] - spent[f.world] - cost
+            room = stock if room is None else min(room, stock)
+        if room is not None and o.amount > room:
+            found[LOAD_QUANTITY_CODE].append(o.id)
+
+    # NBL-D158 — Émigration (poids 5) vers un monde observé au tour. Population au poids 5 au plus bas : publiée,
+    # moins les pertes d'ouverture au pire, ses propres départs et, sur le monde d'un autre joueur, tout ce que
+    # son budget publié permet (départs et plafond). Les arrivées d'autres joueurs ne font qu'ajouter. Les
+    # profils de la population contrôlent déjà son propre monde et un monde neutre (plus haut).
+    pop_extension = population_supported(profile)
+    raisable = action_supported(profile, Action.RAISE_POPULATION_CAP)
+    arrivals, departures = defaultdict(list), Counter()
+    for o in orders:
+        if o.action in EMIGRATIONS and type(o.amount) is int:
+            arrivals[o.target].append(o)
+            departures[o.subject] += o.amount
+    for ident, group in sorted(arrivals.items()):
+        details = fresh(ident)
+        if details is None or robotized(details):
+            continue
+        own = details.owner in (None, view.player)
+        if own and pop_extension:
+            continue
+        low = lowest_population(details) if pop_extension else details.population
+        if own:
+            slack = departures[ident]
+        else:
+            budget = min(details.industries, details.population, details.mp)
+            slack = budget if raisable else min(budget, low)
+        excess = MAX_ARRIVAL_EXCESS if pop_extension and not details.mining_capacity else 0
+        if low - slack + sum(o.amount for o in group) > details.cap + excess:
+            code = ("surpopulation_et_mine_hors_tranche" if pop_extension and details.mining_capacity
+                    else "surpopulation_a_l_arrivee")
+            found[code].extend(o.id for o in group)
+    return [Diagnostic("erreur", code, tuple(sorted(ids))) for code, ids in sorted(found.items())]
 
 
 # Lot R8 (NBL-D144) : ordres de l'auteur que l'issue d'un « D x R » chez autrui (monde pris, vidé ou gardé par son

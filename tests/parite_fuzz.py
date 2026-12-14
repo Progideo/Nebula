@@ -11,19 +11,23 @@ de refus de résolution, en séparant les refus automatiques (l'état seul fait
 Usage d'analyse (docs/parite-depot-resolution.md) :
 
     PYTHONPATH=src:tests python3 tests/parite_fuzz.py [graines] \
-        [--avant | --avant-p4 | --avant-p2 | --avant-p3 | --avant-p5] [--pirates] [--traces] [--profils=a/1,b/1]
+        [--avant | --avant-p4 | --avant-p2 | --avant-p3 | --avant-p5 | --avant-p6] [--pirates] [--traces]
+        [--profils=a/1,b/1]
     PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer reference.json candidat.json
 
 `--avant` mesure le comportement antérieur au lot P1 (NBL-D55), donc aussi à P4 et P2 ;
 `--avant-p4` celui d'après P1 et avant le lot P4 (NBL-D89), donc aussi avant P2 ;
 `--avant-p2` celui d'après P4 et avant le lot P2 (NBL-D103), donc aussi avant P3 ;
 `--avant-p3` celui d'après P2 et avant le lot P3 (NBL-D105), donc aussi avant P5 ;
-`--avant-p5` celui d'après P3 et avant le lot P5 (NBL-D106, NBL-D107). `--pirates`
+`--avant-p5` celui d'après P3 et avant le lot P5 (NBL-D106, NBL-D107), donc aussi avant P6 ;
+`--avant-p6` celui d'après P5 et avant le lot P6 (NBL-D156 à NBL-D159, refus au dépôt). `--pirates`
 tire les profils du piratage automatique avec un Pirate (`PIRATE_PROFILES`).
 `--profils=a/1,b/1` tire les profils nommés (par leur tranche) au lieu de `PROFILES`.
 `--sans-ordre=N` ajoute N tours sans ordre après le tour 7 (tours 8 à 7 + N).
 `--traces` écrit, au lieu des compteurs, la trace JSON de chaque galaxie ;
-`--comparer reference.json candidat.json` compare deux de ces fichiers. Le fuzz
+`--comparer reference.json candidat.json` compare deux de ces fichiers ; avec `--expliquer-p6`, un autre refus
+dû aux ordres qui change est rejoué (`deposit_changes`) : il est admis si chaque lot refusé par le dépôt de P6
+levait seul. Le fuzz
 différentiel compare ainsi deux moteurs lancés dans des processus séparés
 (`PYTHONPATH=<src d'une autre version>:tests`).
 
@@ -260,8 +264,10 @@ def random_orders(rng, state, ident):
 def accepted_orders(state, ident, orders):
     """Lot du joueur après correction : on retire les ordres en erreur, comme un joueur."""
     view, foreign = view_of(state, ident)
+    # NBL-D157 : le dépôt lit la CAR de la fiche, comme `GameTurns.submit`.
+    car = next(p.car for p in state.players if p.id == ident)
     for _ in range(4):
-        review = validate(view, state.profile, orders, foreign_fleets=foreign)
+        review = validate(view, state.profile, orders, foreign_fleets=foreign, own_car=car)
         if review.accepted:
             return orders, True
         cited = {i for d in review.diagnostics if d.severity == "erreur" for i in d.orders}
@@ -362,6 +368,21 @@ def run_profile(profile, seeds, **kwargs):
     return stats, codes["ouverture"], codes["automatique"], codes["ordres"]
 
 
+def before_p6(profile):
+    """Rétablit le dépôt antérieur au lot P6 (NBL-D156 à NBL-D159) le temps d'une mesure.
+
+    Avant P6, le dépôt acceptait un trajet par un monde protégé observé d'un autre camp, ou par une flotte
+    publiée d'un autre camp sans embuscade (`interaction_en_trajet_hors_tranche`), un chargement de MP au-delà
+    de la place connue (`quantite_chargement_mp_hors_tranche`) et une émigration qui surpeuple à coup sûr un
+    monde observé hors des cas déjà contrôlés (`surpopulation_a_l_arrivee`, `surpopulation_et_mine_hors_tranche`).
+    La résolution n'est pas touchée par P6. `profile` est ignoré.
+    """
+    from unittest import mock
+    import nebula.knowledge as knowledge
+
+    return mock.patch.object(knowledge, "author_parity_supported", lambda profile: False)
+
+
 def before_p5(profile):
     """Rétablit le comportement de résolution antérieur au lot P5 (NBL-D106, NBL-D107) le temps d'une mesure.
 
@@ -370,14 +391,20 @@ def before_p5(profile):
     (`blocage_production_hors_tranche`), la main-d'œuvre minière hors blocage et sans D13
     (`industrie_et_main_d_oeuvre_miniere_hors_tranche`, `emigration_et_mine_hors_tranche`,
     `croissance_et_main_d_oeuvre_miniere_hors_tranche`) et une enveloppe sur un monde protégé hors
-    capture (`capture_de_flotte_vide_sur_monde_protege`) faisaient refuser le tour. `profile` est ignoré.
+    capture (`capture_de_flotte_vide_sur_monde_protege`) faisaient refuser le tour. P6 (dépôt), postérieur, est
+    retiré aussi (`before_p6`). `profile` est ignoré.
     """
+    from contextlib import ExitStack
     from unittest import mock
     import nebula.coloniser as engine
 
     off = lambda profile: False  # noqa: E731
-    return mock.patch.multiple(engine, mine_capture_fallback_supported=off, mine_workforce_fallback_supported=off,
-                               blockade_fallback_supported=off, empty_fleet_fallback_supported=off)
+    stack = ExitStack()
+    stack.enter_context(before_p6(profile))
+    stack.enter_context(mock.patch.multiple(
+        engine, mine_capture_fallback_supported=off, mine_workforce_fallback_supported=off,
+        blockade_fallback_supported=off, empty_fleet_fallback_supported=off))
+    return stack
 
 
 def before_p3(profile):
@@ -488,7 +515,7 @@ def before_p1(profile):
 
 def _profile_scope(profile, before):
     from contextlib import nullcontext
-    scopes = {"p1": before_p1, "p4": before_p4, "p2": before_p2, "p3": before_p3, "p5": before_p5}
+    scopes = {"p1": before_p1, "p4": before_p4, "p2": before_p2, "p3": before_p3, "p5": before_p5, "p6": before_p6}
     return scopes[before](profile) if before else nullcontext()
 
 
@@ -515,21 +542,69 @@ P5_CODES = frozenset(("capture_ordinaire_de_mine_hors_tranche", "compteur_captur
                       "blocage_production_hors_tranche", "capture_de_flotte_vide_sur_monde_protege"))
 
 
+# Codes que P6 (NBL-D156 à NBL-D159) peut changer : un lot accepté qui levait ainsi peut être refusé au dépôt ;
+# le joueur retire l'ordre cité, et le tour se résout ou s'arrête plus loin. La résolution n'est pas touchée.
+P6_CODES = frozenset(("interaction_en_trajet_hors_tranche", "quantite_chargement_mp_hors_tranche",
+                      "surpopulation_a_l_arrivee", "surpopulation_et_mine_hors_tranche"))
+
+
 def lot_of(code):
-    """Lot qui peut lever un refus de la référence : P5, P3, P2 (référence postérieure à P1), puis P1 et P4."""
-    return ("p5" if code in P5_CODES else "p3" if code in P3_CODES else "p2" if code in P2_CODES
+    """Lot qui peut lever un refus de la référence : P6, P5, P3, P2 (référence postérieure à P1), puis P1 et P4."""
+    return ("p6" if code in P6_CODES else "p5" if code in P5_CODES else "p3" if code in P3_CODES else "p2" if code in P2_CODES
             else "p1" if code in P1_CODES else "p4" if code in P4_CODES else None)
 
 
-def compare_traces(reference, candidate):
+def deposit_changes(profile, seed, *, before="p6", base_seed=20261213, turns=TURNS, pirates=False):
+    """Lots dont l'acceptation diffère entre le dépôt antérieur (`before`) et le dépôt actuel.
+
+    Rejoue la galaxie de `run_galaxy` avec le dépôt antérieur, jusqu'à son premier refus, et rend pour chaque lot
+    changé `(tour, joueur, refus du lot antérieur résolu seul, refus du tour avec les lots antérieurs)` ; un refus
+    vaut `None` quand le tour se résout. Le tirage des ordres ne dépend pas du dépôt : les deux lots partent des
+    mêmes ordres.
+    """
+    rng = random.Random(f"{base_seed}-{profile.slice}-{'pirates-' if pirates else ''}{seed}")
+    current, result, changes = random_state(rng, profile, seed, pirates=pirates), None, []
+    for turn, with_orders in turns:
+        if turn != current.turn:
+            current = following(current, result, turn)
+        result, refusal = outcome_of(current, (), seed)
+        if refusal is not None:
+            break
+        if with_orders:
+            batch, changed = [], []
+            for p in PLAYER_IDS:
+                orders = random_orders(rng, current, p)
+                with _profile_scope(profile, before):
+                    old, _ = accepted_orders(current, p, orders)
+                new, _ = accepted_orders(current, p, orders)
+                batch.extend(old)
+                if new != old:
+                    changed.append((p, old))
+            result, refusal = outcome_of(current, tuple(batch), seed)
+            changes.extend((turn, p, outcome_of(current, old, seed)[1], refusal) for p, old in changed)
+            if refusal is not None:
+                break
+    return changes
+
+
+def compare_traces(reference, candidate, explain=None):
     """Fuzz différentiel : compteurs, et galaxies où un tour déjà résolu change.
 
     Chaque tour résolu par la référence doit l'être à l'identique (même
-    empreinte). Un refus de la référence hors de `P1_CODES`, `P4_CODES`, `P2_CODES`, `P3_CODES` et `P5_CODES` doit
+    empreinte). Un refus de la référence hors de `P1_CODES` à `P6_CODES` doit
     rester le même ; un refus de ces codes peut se résoudre, ou s'arrêter plus
     loin sur un autre refus.
+
+    `explain(nom, graine)` (lot P6, dépôt seul) : rend les lots dont l'acceptation a changé (`deposit_changes`).
+    Un autre refus de la référence, dû aux ordres, peut alors changer si chaque lot changé levait seul : le lot,
+    refusé au dépôt, levait de toute façon. Il est compté sous `refus_autres_changes_par_p6`. Un refus de
+    `P6_CODES` qui change doit s'expliquer de même (`refus_p6_changes_par_p6`).
     """
     counts, broken = Counter(), []
+
+    def explained(changes):
+        return bool(changes) and all(alone is not None and full is not None for _, _, alone, full in changes)
+
     for name in reference:
         for seed, (before, after) in enumerate(zip(reference[name], candidate[name])):
             before, after = [tuple(e) for e in before], [tuple(e) for e in after]
@@ -546,16 +621,30 @@ def compare_traces(reference, candidate):
                     counts[f"refus_{lot}_reference"] += 1
                     counts[f"refus_{lot}_changes"] += after[resolved] != refusal
                     counts[f"refus_{lot}_resolus"] += after[resolved][1] == "resolu"
+                    if lot == "p6" and explain is not None and after[resolved] != refusal:
+                        if explained(explain(name, seed)):
+                            counts["refus_p6_changes_par_p6"] += 1
+                        else:
+                            broken.append((name, seed, "refus_p6_change_sans_lot_levant"))
                 elif after[resolved:] != before[resolved:]:
-                    broken.append((name, seed, "autre_refus_change"))
+                    if explain is not None and refusal[1] == "ordres" and explained(explain(name, seed)):
+                        counts["refus_autres_changes_par_p6"] += 1
+                    else:
+                        broken.append((name, seed, "autre_refus_change"))
             counts["identiques"] += after == before
     return counts, broken
 
 
-def compare_files(reference, candidate):
+def compare_files(reference, candidate, explain=False, pirates=False):
     import json
     with open(reference) as a, open(candidate) as b:
-        return compare_traces(json.load(a), json.load(b))
+        reference, candidate = json.load(a), json.load(b)
+    if not explain:
+        return compare_traces(reference, candidate)
+    import nebula.coloniser as engine
+    known = {v.slice: v for v in vars(engine).values() if isinstance(v, engine.Profile)}
+    return compare_traces(reference, candidate,
+                          lambda name, seed: deposit_changes(known[name], seed, pirates=pirates))
 
 
 def main(argv):
@@ -563,7 +652,7 @@ def main(argv):
     argv = [a for a in argv if not a.startswith("--")]
     before = ("p1" if "--avant" in flags else "p4" if "--avant-p4" in flags
               else "p2" if "--avant-p2" in flags else "p3" if "--avant-p3" in flags
-              else "p5" if "--avant-p5" in flags else None)
+              else "p5" if "--avant-p5" in flags else "p6" if "--avant-p6" in flags else None)
     pirates = "--pirates" in flags
     profiles = PIRATE_PROFILES if pirates else PROFILES
     extra = int(next((a.split("=", 1)[1] for a in flags if a.startswith("--sans-ordre=")), 0))
@@ -574,7 +663,7 @@ def main(argv):
         known = {v.slice: v for v in vars(engine).values() if isinstance(v, engine.Profile)}
         profiles = tuple((name, known[name]) for name in named.split(","))
     if "--comparer" in flags:
-        return print(compare_files(*argv[1:3]))
+        return print(compare_files(*argv[1:3], explain="--expliquer-p6" in flags, pirates=pirates))
     seeds = int(argv[1]) if len(argv) > 1 else 400
     if "--traces" in flags:
         import json

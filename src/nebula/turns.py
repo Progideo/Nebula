@@ -517,12 +517,14 @@ class GameTurns:
             # NBL-D104 : la classe du joueur, donnée propre de sa fiche, fixe le coût de ses industries
             # au dépôt, même quand son rapport ne la publie pas (tour zéro, Pirate).
             own_role = next((p.role for p in turn.initial.players if p.id == player), None)
+            # NBL-D157 : la CAR de la fiche borne la place d'une flotte qui charge des MP.
+            own_car = next((p.car for p in turn.initial.players if p.id == player), None)
             if treasure_web_supported(turn.initial.profile):
                 candidates = frozenset(t.id for t in published.own_treasures
                                        if t.location is TreasureLocation.FLEET)
                 review = validate(published.knowledge, turn.initial.profile, orders,
                                   foreign_fleets=published.foreign_fleets, own_unloadable_treasures=candidates,
-                                  own_role=own_role)
+                                  own_role=own_role, own_car=own_car)
                 if isinstance(orders, tuple) and all(order_shape(o) and o.player == player for o in orders):
                     unavailable = tuple(sorted(o.id for o in orders
                                                if o.action in (Action.LOAD_TREASURE, Action.UNLOAD_TREASURE)
@@ -538,12 +540,12 @@ class GameTurns:
                 )
                 review = validate(published.knowledge, turn.initial.profile, orders,
                                   foreign_fleets=published.foreign_fleets, own_unloadable_treasures=owned,
-                                  own_role=own_role)
+                                  own_role=own_role, own_car=own_car)
             elif transfer_supported(turn.initial.profile):
                 review = validate(published.knowledge, turn.initial.profile, orders,
-                                  foreign_fleets=published.foreign_fleets, own_role=own_role)
+                                  foreign_fleets=published.foreign_fleets, own_role=own_role, own_car=own_car)
             else:
-                review = validate(published.knowledge, turn.initial.profile, orders, own_role=own_role)
+                review = validate(published.knowledge, turn.initial.profile, orders, own_role=own_role, own_car=own_car)
             if review.accepted:
                 undisclosed_targets = tuple(sorted(o.id for o in orders
                                                    if (o.action in (Action.GIFT_FLEET, Action.GIFT_WORLD)
