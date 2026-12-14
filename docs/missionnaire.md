@@ -28,7 +28,7 @@ Source : [règlement R02 du 14 septembre 2002](https://nebula.ludimail.net/regle
 | 2 points par martyr, sauf s’il est tué par la cible du Jihad | § VI.4 p. 29 | **C5** pour les convertis d’une cargaison tués au combat ([NBL-D134](decisions.md#nbl-d134--combat-dune-flotte-chargée-de-convertis--partage-n--c-martyrs-et-points-acceptée-le-14-décembre-2026)) ; convertis d’un monde : avec les tirs sur les populations, livrés par le lot R9 sur la seule chaîne du Robotron, sans convertis (`robotron-tirs/1`, `martyrs_tir_populations_hors_tranche`, [NBL-D151](decisions.md#nbl-d151--hors-tranche-du-lot-r9-acceptée-le-14-décembre-2026)), à reprendre par un lot de la chaîne du Missionnaire ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026), [NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) ; repris par le lot « Martyrs » (`missionnaire-tirs/1`, [NBL-D179 à NBL-D185](decisions.md#nbl-d179--lot--martyrs---profil-missionnaire-tirs1-et-partage-n--c-acceptée-le-14-décembre-2026)) : convertis d’un monde tués par « F_f * P » |
 | Ordre `J:j`, un seul Jihad, changement après 5 tours | § VI.4.1 p. 29 ; annexe « Liste des ordres » | **M7** (`missionnaire-jihad/1`), selon [NBL-D62](decisions.md#nbl-d62--lordre--jj--et-le-délai-de-cinq-tours-acceptée-le-13-décembre-2026) |
 | +4 en ATT contre la cible du Jihad, au-delà du maximum | § VI.4.1 p. 29 | **M7**, selon [NBL-D63](decisions.md#nbl-d63--le-4-en-att-ne-vaut-que-contre-la-cible-du-jihad-acceptée-le-13-décembre-2026) |
-| 2 points par population, vaisseau ou industrie de la cible détruit, y compris sur un monde corrompu | § VI.4 et VI.4.1 p. 29 | **M7** pour les vaisseaux, selon [NBL-D64](decisions.md#nbl-d64--points-du-jihad-et-vaisseaux-dun-monde-corrompu-acceptée-le-13-décembre-2026) ; **C5** pour les populations d’une cargaison (NBL-D134) ; populations d’un monde et industries hors tranche ([NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) ; populations et industries d’un monde par « F_f * P » et « F_f * I » dans le lot « Martyrs » (NBL-D181) |
+| 2 points par population, vaisseau ou industrie de la cible détruit, y compris sur un monde corrompu | § VI.4 et VI.4.1 p. 29 | **M7** pour les vaisseaux, selon [NBL-D64](decisions.md#nbl-d64--points-du-jihad-et-vaisseaux-dun-monde-corrompu-acceptée-le-13-décembre-2026) ; **C5** pour les populations d’une cargaison (NBL-D134) ; populations d’un monde et industries hors tranche ([NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) ; populations et industries d’un monde par « F_f * P » et « F_f * I » dans le lot « Martyrs » (NBL-D181 ; sur un monde corrompu possédé par un tiers, « vaisseaux et populations » seulement : ses industries coûtent −1) |
 | Mondes corrompus : premier capteur, propriétaire actuel ou 5 tours de possession, indication dans le CR | § VI.4.1 p. 29 ; § VIII.1 p. 47 (compteurs) | **M7**, selon [NBL-D65](decisions.md#nbl-d65--compteurs-de-corruption-et-indication-dans-le-compte-rendu-acceptée-le-13-décembre-2026) |
 | Bombe sans pénalité de 100 points en Jihad | § VII.1.4 p. 39 | Avec la bombe, absente de la base ([NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) |
 | Tirs sélectifs des VP sur convertis ou non-convertis | § VI.4.2 p. 30 ; § VII.1.1 p. 36 | Avec les tirs sur les populations ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026)) |
@@ -808,7 +808,9 @@ corrompu), § VI.4.2 p. 30 (une flotte ne tire pas sélectivement), § VI.1 p. 2
 - **Martyrs** (NBL-D180) : 2 points par converti tué à sa Foi (motif `martyrs`, partagé avec la cargaison), sauf
   s’il est tué par sa propre Foi ou par la cible du Jihad de sa Foi.
 - **Tireurs** (NBL-D181) : Missionnaire −1 par population (convertie ou non), industrie, VP ou VI détruits
-  (D59), +2 en Jihad contre le propriétaire ou sur un monde corrompu par sa cible (D64) ; Empereur et Antiquaire
+  (D59), +2 en Jihad contre le propriétaire (D64) ; sur un monde corrompu par sa cible mais possédé par un tiers,
+  +2 pour les populations et les VP ou VI, −1 pour les industries (§ VI.4.1 : « vaisseaux et populations »
+  seulement) ; Empereur et Antiquaire
   −1 par population (`populations_detruites`), rien pour une industrie (comme R9).
 - **Monde vidé** (NBL-D182) : neutre (NBL-D149) et retiré du registre des convertis ; un monde dont il ne reste que
   des convertis passe à leur Foi à l’étape de capture (D48). Les convertis restants entrent dans la conversion du
@@ -819,8 +821,10 @@ corrompu), § VI.4.2 p. 30 (une flotte ne tire pas sélectivement), § VI.1 p. 2
   protections et sur le monde ensemble, tir sélectif des VP : comme R9 (NBL-D151). Le point I2 (+4 en ATT aussi
   contre les tiers d’un monde corrompu) reste ouvert : NBL-D63 s’applique (pas de +4 contre un tiers).
 - **Point de reprise** (NBL-D184) : convertis au poids 14 lus de `convertis_avant_tir` et contrôlés (Foi de
-  Missionnaire, bornes, ouverture inchangée si aucun évènement antérieur ne touche le monde), puis plan, partage
-  N / C, martyrs, `populations_detruites`, traces de Jihad et borne de `destructions_en_combat` recalculés.
+  Missionnaire, bornes : population, et ouverture plus arrivées du tour ; ouverture inchangée si aucun évènement
+  antérieur ne touche le monde ; entrée exigée si des convertis de l’ouverture n’ont pas pu partir), puis plan,
+  partage N / C, martyrs, `populations_detruites`, traces de Jihad (aucune pour les industries d’un tiers) et borne
+  de `destructions_en_combat` recalculés. Le registre final des convertis n’est pas contrôlé par la base (NBL-D184).
 - **Évènements internes** : `convertis_avant_tir`, `convertis_tues_par_tir`, `martyrs_tir_populations`.
 
 ### Mesures du lot « Martyrs » (NBL-D185)

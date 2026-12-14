@@ -718,8 +718,11 @@ def _faiths_before_fire(initial, result, before, planned_worlds):
     """Lot « Martyrs » (NBL-D184) : {monde: (Foi, convertis)} au poids 14, lus des évènements `convertis_avant_tir`.
 
     Chaque entrée est contrôlée : une seule par monde visé par un tir sur les populations, d'une Foi de Missionnaire,
-    entre 1 et la population du cadre qui précède le poids 14 ; un monde qu'aucun évènement d'avant le poids 14 ne
-    touche (émigration, cargaison, déconversion, surpopulation) garde exactement les convertis de l'ouverture.
+    entre 1 et la population du cadre qui précède le poids 14, et au plus les convertis de l'ouverture plus les arrivées
+    du tour (`emigration_convertis`, `dechargement_convertis`) ; un monde qu'aucun évènement d'avant le poids 14 ne
+    touche (émigration, cargaison, déconversion, surpopulation) garde exactement les convertis de l'ouverture. Un monde
+    visé qui portait des convertis à l'ouverture a son entrée, sauf si les départs tracés (émigration, chargement,
+    déconversion, mortalité des convertis) ou une émigration perdue ont pu les épuiser.
     Rend `None` si un contrôle échoue.
     """
     roles = {p.id: p.role for p in result.players}
@@ -732,16 +735,31 @@ def _faiths_before_fire(initial, result, before, planned_worlds):
                     or not 0 < e.amount <= population.get(e.subject, 0)):
                 return None
             faiths[e.subject] = (e.player, e.amount)
-    touched = set()
+    touched, arrivals, departures, drained = set(), Counter(), Counter(), set()
     for e in result.events:  # Dans l'ordre de la résolution : tout ce qui précède le poids 14.
         if e.phase == "14":
             break
         if e.kind in _CONVERT_MOVES:
             touched.update((e.subject, e.target))
+        if e.kind in ("emigration_convertis", "dechargement_convertis"):
+            arrivals[e.target] += e.amount if type(e.amount) is int else 0
+        if e.kind == "emigration_convertis":
+            departures[e.subject] += e.amount if type(e.amount) is int else 0
+        elif e.kind == "chargement_convertis":
+            departures[e.target] += e.amount if type(e.amount) is int else 0
+        elif e.kind in ("deconversion", "mortalite_convertis"):
+            departures[e.subject] += e.amount if type(e.amount) is int else 0
+        elif e.kind == "emigration_perdue":
+            drained.add(e.subject)  # Convertis partis vers un trou noir, sans trace de leur nombre.
     opening = {c.world: (c.faith, c.count) for c in initial.converts or ()}
     for ident in planned_worlds:
         if ident not in touched and faiths.get(ident) != opening.get(ident):
             return None
+        held = opening.get(ident, (None, 0))[1]
+        if ident in faiths and faiths[ident][1] > held + arrivals[ident]:
+            return None  # Pas plus de convertis que l'ouverture et les arrivées du tour.
+        if ident not in faiths and ident not in drained and held > departures[ident]:
+            return None  # Des convertis restent forcément sur le monde : l'entrée est exigée.
     return faiths
 
 
@@ -801,7 +819,7 @@ def _valid_result_world_fire(initial, orders, result) -> bool:
             expected.update(("14", *e) for e in world_fire_events(planned, robotized, emptied))
         else:
             expected.update(("14", *e) for e in world_fire_events(planned, robotized, emptied, faiths, aims))
-            if not _valid_missionary_world_fire(planned, players, aims, result):
+            if not _valid_missionary_world_fire(planned, players, aims, result, frozenset(fleets)):
                 return False
         applied = {s.order.id for shot in planned for s in shot.shares}
         reasons = dict((o.id, reason) for o, reason in skipped)
@@ -830,14 +848,16 @@ def _valid_result_world_fire(initial, orders, result) -> bool:
     return True
 
 
-def _valid_missionary_world_fire(planned, players, aims, result) -> bool:
+def _valid_missionary_world_fire(planned, players, aims, result, fleet_ids=frozenset()) -> bool:
     """Lot « Martyrs » (NBL-D181) : points des tireurs recalculés depuis le plan.
 
     Empereur et Antiquaire : `populations_detruites` vaut −1 par population tuée par ses tirs sur les populations et
     détruite en cargaison (NBL-D116), seules sources de la chaîne. Missionnaire : chaque destruction de populations ou
     d'industries de sa cible de Jihad a sa trace `destruction_en_jihad`, et `destructions_en_jihad` vaut 2 points par
-    destruction tracée (NBL-D64) ; sans Jihad, `destructions_en_combat` coûte au moins ses destructions de VP, de VI,
-    de populations et d'industries par ces tirs (D59 ; ses vaisseaux détruits au combat s'y ajoutent).
+    destruction tracée (NBL-D64) ; les industries d'un tiers, même sur un monde corrompu par la cible (R02 § VI.4.1 :
+    « vaisseaux et populations » seulement), n'ont pas de trace et comptent dans la borne basse de
+    `destructions_en_combat` ; sans Jihad, celle-ci couvre ses destructions de VP, de VI, de populations et
+    d'industries par ces tirs (D59 ; ses vaisseaux détruits au combat s'y ajoutent).
     """
     roles = {p.id: p.role for p in result.players}
     destroyed, holy, traced = Counter(), Counter(), Counter()
@@ -847,17 +867,36 @@ def _valid_missionary_world_fire(planned, players, aims, result) -> bool:
         elif e.kind == "destruction_en_jihad":
             holy[e.player] += e.amount
             traced[(e.subject, e.player, e.target, e.amount)] += 1
-    needed, ordinary = Counter(), Counter()
+    needed, ordinary, forbidden, possible = Counter(), Counter(), Counter(), Counter()
     for shot in planned:
         for share in shot.shares:
             o = share.order
-            if roles.get(o.player) == "missionnaire" and share.main_lost and aims.get(o.player) == shot.defender:
-                needed[(o.subject, o.player, shot.world, share.main_lost)] += 1
-            elif roles.get(o.player) == "missionnaire" and aims.get(o.player) is None:
+            if roles.get(o.player) != "missionnaire":
+                continue
+            aim = aims.get(o.player)
+            if aim is None:
                 # Sans Jihad, toute destruction coûte un point (D59) : borne basse de `destructions_en_combat`.
                 ordinary[o.player] += share.shield_lost + share.main_lost
+                continue
+            key = (o.subject, o.player, shot.world, share.main_lost)
+            if share.main_lost and aim == shot.defender:
+                needed[key] += 1
+                possible[key] += 1
+            elif share.main_lost and shot.kind != "populations":
+                # Industries d'un tiers, même sur un monde corrompu par la cible : −1 (R02 § VI.4.1, D59).
+                forbidden[key] += 1
+                ordinary[o.player] += share.main_lost
+            elif share.main_lost:
+                possible[key] += 1  # Populations d'un tiers : +2 si le monde est corrompu par la cible.
+            if share.shield_lost:
+                possible[(o.subject, o.player, shot.world, share.shield_lost)] += 1  # VP, VI : vaisseaux.
     if needed - traced:
         return False
+    for key in forbidden:
+        # Une trace de plus que les destructions du plan qui peuvent la porter est une industrie d'un tiers comptée
+        # +2 ; une flotte qui porte l'identifiant du monde peut aussi la porter (tir de flotte au poids 14).
+        if key[2] not in fleet_ids and traced[key] > possible[key]:
+            return False
     for score in result.scores:
         motives = dict(score.motives)
         if roles.get(score.player) in ("empereur", "antiquaire"):

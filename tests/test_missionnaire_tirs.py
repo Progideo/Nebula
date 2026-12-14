@@ -19,7 +19,7 @@ import unittest
 
 import nebula.coloniser as engine
 from nebula import _checkpoint
-from nebula._jihad_turn import Jihad
+from nebula._jihad_turn import Jihad, WorldRecord
 from nebula.coloniser import (
     CATALOGUE, MISSIONARY_CARGO_PROFILE, MISSIONARY_WORLD_FIRE_PROFILE, Action, Converts, InvalidTurn, Order,
     UnsupportedScenario, action_supported, resolve_turn,
@@ -46,6 +46,13 @@ LOT_CODES = frozenset(("martyrs_tir_populations_hors_tranche", "populations_tuee
 
 def scene(*fleets, state=STATE, **kwargs):
     return c5.scene(*fleets, state=state, **kwargs)
+
+
+def corrupted_scene():
+    """M en Jihad contre J ; P0 de P, corrompu par J (premier capteur), 6 industries."""
+    state = m7.scene(war("FM", "M", "P0", 10), jihads=(Jihad("M", "J", 1),), records=(WorldRecord("P0", "J"),),
+                     state=STATE, P0={"industries": 6})
+    return replace(state, population_cargo=(), convert_cargo=())
 
 
 def finish(*orders, state=STATE, draws=None):
@@ -202,6 +209,18 @@ class MartyrTests(unittest.TestCase):
         self.assertEqual(motives(result, "M")["destructions_en_combat"], -5)
         self.assertEqual(kinds(result, *NEW_KINDS), [])
 
+    def test_industries_of_a_third_party_on_a_corrupted_world_cost_a_point(self):
+        # M en Jihad contre J ; P0 appartient à P, J en a été le premier capteur. R02 § VI.4.1 : le +2 du monde
+        # corrompu ne vaut que pour « vaisseaux et populations » ; les industries de P suivent D59 (−1).
+        for action, kind, holy, ordinary in ((FI, "industries_detruites_par_tir", None, -5),
+                                             (FP, "populations_tuees_par_tir", 10, None)):
+            with self.subTest(action=action.value):
+                result = finish(fire("m", "M", "FM", action), state=corrupted_scene())
+                self.assertEqual(kinds(result, kind), [(kind, "P0", "M", "P", 5)])
+                self.assertEqual(motives(result, "M").get("destructions_en_jihad"), holy)
+                self.assertEqual(motives(result, "M").get("destructions_en_combat"), ordinary)
+                self.assertEqual(bool(kinds(result, "destruction_en_jihad")), holy is not None)
+
 
 class OutsideSliceTests(unittest.TestCase):
     def test_several_faiths_on_the_world(self):
@@ -250,6 +269,48 @@ class FlowTests(unittest.TestCase):
         for name, forged in forgeries.items():
             if forged == text:
                 continue
+            with self.subTest(forgery=name), self.assertRaises(ValueError):
+                restore(forged)
+
+    def test_checkpoint_requires_and_bounds_the_converts_of_a_touched_world(self):
+        # J0 surpeuplé (24 habitants) : la mortalité d'initialisation le « touche » avant le poids 14.
+        state = scene(war("FE", "E", "J0", 10), converts=(Converts("J0", "K", 4),), J0={"population": 24})
+        result, text = played(state, {"E": (fire("e", "E", "FE"),)})
+        restore(text)
+        before = re.search(r'\{[^{}]*"kind":"convertis_avant_tir"[^{}]*\}', text).group(0)
+        lost = re.search(r'\{[^{}]*"kind":"convertis_tues_par_tir"[^{}]*\}', text).group(0)
+        martyr = re.search(r'\{[^{}]*"kind":"martyrs_tir_populations"[^{}]*\}', text).group(0)
+        self.assertIn('"amount":1', lost)
+        self.assertIn('["martyrs",2]', text)
+        forgeries = {
+            # Plus de convertis que l'ouverture (4) sans arrivée, martyrs et motif recalculés en conséquence.
+            "avant_gonfle": text.replace(before, before.replace('"amount":4', '"amount":10'))
+                                .replace(lost, lost.replace('"amount":1', '"amount":2'))
+                                .replace(martyr, martyr.replace('"amount":1', '"amount":2'))
+                                .replace('["martyrs",2]', '["martyrs",4]'),
+            # Entrée supprimée avec les martyrs : les convertis de l'ouverture n'ont pas pu partir.
+            "sans_convertis": text.replace(before + ",", "").replace(lost + ",", "").replace(martyr + ",", "")
+                                  .replace('["martyrs",2]', '["martyrs",0]'),
+        }
+        for name, forged in forgeries.items():
+            self.assertNotEqual(forged, text, name)
+            with self.subTest(forgery=name), self.assertRaises(ValueError):
+                restore(forged)
+
+    def test_checkpoint_refuses_holy_points_for_third_party_industries(self):
+        result, text = played(corrupted_scene(), {"M": (fire("m", "M", "FM", FI),)})
+        restore(text)
+        self.assertIn('["destructions_en_combat",-5]', text)
+        loss = re.search(r'\{[^{}]*"kind":"industries_detruites_par_tir"[^{}]*\}', text).group(0)
+        trace = '{"amount":5,"kind":"destruction_en_jihad","phase":"14","player":"M","subject":"FM","target":"P0"}'
+        forgeries = {
+            "plus_2": text.replace(loss, loss + "," + trace)
+                          .replace('["destructions_en_combat",-5]', '["destructions_en_jihad",10]'),
+            "sans_penalite": text.replace(',["destructions_en_combat",-5]', '')
+                                 .replace('["destructions_en_combat",-5],', ''),
+        }
+        for name, forged in forgeries.items():
+            self.assertNotEqual(forged, text, name)
             with self.subTest(forgery=name), self.assertRaises(ValueError):
                 restore(forged)
 

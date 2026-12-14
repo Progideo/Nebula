@@ -4936,6 +4936,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # porté par chaque destruction, jamais deviné depuis l'identifiant de la cible.
     penalties_enabled = missionary_penalties_supported(state.profile)
     destructions = []
+    industry_entries = set()  # NBL-D181 : `id` des industries détruites par « F_f * I » d'un Missionnaire.
     # Lot R1 (NBL-D67) : les seules destructions de tirs isolés, sous la même forme.
     # Le lot R2 compte aussi les tirs sur protections (NBL-D69) et les parts d'un tir
     # concentré (NBL-D68), portés par `destructions`.
@@ -5028,9 +5029,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 if fire_faiths is not None and players[o.player].role == "missionnaire":
                     # NBL-D181 : populations (converties ou non) et industries détruites par un Missionnaire, avec
                     # ses vaisseaux détruits : −1 (D59), +2 en Jihad ou sur un monde corrompu par sa cible (D64).
+                    # Les industries d'un tiers sur un monde corrompu restent à −1 : le +2 du monde corrompu ne vaut
+                    # que pour « vaisseaux et populations » (R02 § VI.4.1).
                     if share.main_lost:
-                        destructions.append((o.player, o.subject, shot.defender, shot.world, share.main_lost,
-                                             shot.world))
+                        entry = (o.player, o.subject, shot.defender, shot.world, share.main_lost, shot.world)
+                        destructions.append(entry)
+                        if not populations:
+                            industry_entries.add(id(entry))
                 elif not populations:
                     world_fire_industries[o.player] += share.main_lost
                 elif shot.world not in robotized:
@@ -5354,7 +5359,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             return is_corrupted(records_at_fire.get(site), owners_at_fire[site], aims.get(author))
 
         jihad_gains, ordinary_destructions, holy = jihad_awards(
-            destructions, {p.id: p.role for p in players.values()}, aims, corrupted_site)
+            destructions, {p.id: p.role for p in players.values()}, aims, corrupted_site, industry_entries)
         for author, unit, _, target, count, _ in holy:
             # Trace interne, non publiée : le motif « destructions_en_jihad » en fait la somme.
             events.append(Event("14", "destruction_en_jihad", unit, author, target, count))

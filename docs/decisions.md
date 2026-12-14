@@ -4998,8 +4998,11 @@ par sa propre Foi ou par la cible du Jihad de sa Foi (registre du tour, comme NB
 
 Missionnaire : ses populations (converties ou non) et industries détruites rejoignent ses vaisseaux détruits
 (`destructions`, avec le monde du tir) : −1 chacune (NBL-D59, « par vaisseau, population ou par industrie qu’il
-détruit en combat »), +2 sans pénalité contre la cible de son Jihad ou sur un monde corrompu par elle (NBL-D64). Les
-VP et VI détruits restent des vaisseaux (NBL-D69). Empereur et Antiquaire : −1 par population, convertis compris
+détruit en combat »), +2 sans pénalité contre la cible de son Jihad (NBL-D64). Sur un monde corrompu par la cible
+mais possédé par un tiers, le +2 ne vaut que pour « vaisseaux et populations » (§ VI.4.1 p. 29) : les populations
+du tiers rapportent +2, ses industries détruites par « F_f * I » suivent la règle ordinaire, −1 chacune
+(`destructions_en_combat`). Exemple : M en Jihad contre J, P0 de P corrompu par J, « F_f * I » qui détruit
+5 industries : −5 (et non +10). Les VP et VI détruits restent des vaisseaux (NBL-D69). Empereur et Antiquaire : −1 par population, convertis compris
 (§ VI.1, § VI.3 : « convertie ou non convertie »), rien pour une industrie (NBL-D150). Le point I2 (+4 en ATT aussi
 contre les tiers d’un monde corrompu) n’est pas nécessaire au lot et reste ouvert : NBL-D63 s’applique (le +4 ne
 vaut que contre le propriétaire du monde visé s’il est la cible).
@@ -5029,7 +5032,20 @@ Missionnaire, 1 à la population du cadre qui précède le poids 14 ; convertis 
 plan, le partage N / C, les parts des tireurs, les martyrs (motif `martyrs` avec ceux de la cargaison), le motif
 `populations_detruites` de l’Empereur et de l’Antiquaire, les traces `destruction_en_jihad` des tirs du
 Missionnaire contre sa cible et `destructions_en_jihad` ; `destructions_en_combat` d’un Missionnaire sans Jihad est
-borné par ses destructions de ces tirs (ses vaisseaux détruits en combat ne sont pas recalculés par la base).
+borné par ses destructions de ces tirs (ses vaisseaux détruits en combat ne sont pas recalculés par la base). En
+Jihad, les industries d’un tiers (même sur un monde corrompu par la cible) entrent dans cette borne, et une trace
+`destruction_en_jihad` de plus que les destructions du plan qui peuvent la porter est refusée (sauf si une flotte
+porte l’identifiant du monde visé : la trace peut alors venir d’un tir de flotte).
+
+Une entrée `convertis_avant_tir` est exigée pour chaque monde visé par un tir sur les populations appliqué qui
+portait des convertis à l’ouverture, sauf si les départs tracés avant le poids 14 (`emigration_convertis`,
+`chargement_convertis`, `deconversion`, `mortalite_convertis`) ou une `emigration_perdue` (vers un trou noir, sans
+nombre de convertis) ont pu les épuiser ; ses convertis sont bornés par ceux de l’ouverture plus les arrivées du tour
+(`emigration_convertis`, `dechargement_convertis`), quelle que soit leur Foi.
+
+Reste non contrôlé : le registre final des convertis (`result.converts`) n’est pas recalculé par la base, pas plus
+que dans les lots qui précèdent (conversion, émigration, cargaison) ; un registre final contrefait (par exemple
++5 convertis sur un monde, avec ou sans tir) est accepté à la reprise.
 
 ## NBL-D185 — Lot « Martyrs » : invariant NBL-D70 et différentiel (acceptée le 14 décembre 2026)
 
