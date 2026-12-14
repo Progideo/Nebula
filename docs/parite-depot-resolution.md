@@ -1239,8 +1239,9 @@ Les trois contrôles :
 
 Pourquoi un tour déjà résolu ne change pas (NBL-D55) : la résolution, les rapports, les résultats et le codec des
 points de reprise sont inchangés, aucun format publié ne change, et ni la restauration ni le rejeu ne repassent
-par le dépôt : un lot déjà gelé se résout comme avant. Un lot que P6 refuse désormais faisait lever la résolution
-lorsqu’il était seul joueur à jouer ; le fuzz différentiel le vérifie lot par lot.
+par le dépôt : un lot déjà gelé se résout comme avant. Dans le fuzz différentiel, chaque lot que P6 refuse désormais
+faisait lever la résolution lorsqu’il était seul joueur à jouer ; la revue a trouvé une exception hors des profils
+lançables (MEVA qui vide la flotte avant un trajet, voir les limites).
 
 ### Mesures
 
@@ -1352,6 +1353,18 @@ que les marchands A et C livrent au poids 8) avec des rapports sans flottes d’
 désormais, comme `project_report`, les flottes des marchands en orbite de B0, qui lèvent la borne de stock.
 
 ### Limites de P6
+
+- Relevé par la revue indépendante :
+  - une MEVA du poids 12 qui vide la flotte n’est pas déduite avant un trajet (`explorateur-meva/1`, non lançable) :
+    refus excessif d’un ordre sans effet ;
+  - une traversée concertée (« Z m » ou retrait de toutes les protections par le propriétaire au même tour) est
+    refusée alors qu’elle se résout : environ 0,2 % des lots changés dans un fuzz qui provoque ces coopérations bien
+    plus qu’une partie réelle (v6, v7, `rapport-chargements-mp/1`, `tresors-web/1`) ; pire cas assumé par NBL-D156 ;
+  - sous-refus sans régression : la place des VT n’est pas bornée par la CAR investie au même tour, et, dans les
+    profils à posture de guerre, les VC transférés par ses propres flottes ne comptent pas pour une flotte qui se
+    vide ;
+  - l’exception « tir sur les protections depuis le monde traversé » est sans portée : un tel lot lève déjà
+    `traversee_monde_vise_hors_tranche` (limite antérieure, P8).
 
 - **Pire cas du trajet** (NBL-D156) : le refus suppose que le propriétaire du monde traversé n’en retire pas les
   protections avant le poids 14, qu’aucun tiers ne les détruit et, dans `annulation-embuscade/1`,

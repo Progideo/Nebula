@@ -4436,13 +4436,15 @@ Un trajet est refusé au dépôt, avec le code de la résolution `interaction_en
 traversé (ni le départ, ni l’arrivée) est observé au tour par l’auteur et que :
 
 - ce monde n’est pas à l’auteur et porte des VI ou des VP publiés, sauf si l’auteur tire sur ses protections depuis
-  ce monde dans le même lot, ou s’il s’agit d’un monde neutre où il émigre ou décharge des populations (il peut le
+  ce monde dans le même lot (exception sans portée pratique : un tel lot lève déjà `traversee_monde_vise_hors_tranche`,
+  limite antérieure à P6), ou s’il s’agit d’un monde neutre où il émigre ou décharge des populations (il peut le
   prendre au poids 5) ;
 - ou, dans un profil sans embuscade (`fleet_ambush_supported` faux), une flotte d’un autre camp, neutre compris, y
   est publiée.
 
-Le refus ne vaut que si la flotte reste non vide au plus bas : VC et VT publiés moins ses sondages et transferts
-sortants ; constructions et apports propres ne comptent que dans les profils sans posture de guerre, où aucun
+Le contrôle porte sur l’état de la flotte au déplacement du poids 14, après les tirs. Le refus ne vaut que si la
+flotte reste non vide au plus bas : VC et VT publiés moins ses sondages et transferts sortants (une MEVA du poids 12
+qui vide la flotte n’est pas déduite : refus excessif connu, `explorateur-meva/1`, profil non lançable) ; constructions et apports propres ne comptent que dans les profils sans posture de guerre, où aucun
 blocage ne peut retirer de budget. Une flotte vidée par son propre lot reste en orbite sans lever.
 
 R02 § VIII.1 p. 47 place les déplacements au poids 14 ; `transit_outside_slice` et `plan_fleet_ambushes` lèvent
@@ -4510,7 +4512,7 @@ monde, dépasse la place :
   monde ou un monde neutre, la population au poids 5 est la population publiée moins ses propres départs ;
 - **sur le monde d’un autre joueur**, dans tous ces profils : population publiée, moins les pertes d’ouverture au
   pire (profils de la population), moins tout ce que le budget publié du propriétaire, `min(industries, population,
-  MP)`, lui permet de faire partir ou d’ajouter au plafond (le plafond seulement là où « M_m A x » est raccordé).
+  MP)`, lui permet de faire partir ou d’ajouter au plafond (le plafond seulement là où « M_m C x P », relèvement du plafond de population, est raccordé).
   La place est le plafond, plus 10 hors mine dans les profils de la population. Code
   `surpopulation_et_mine_hors_tranche` sur une mine de ces profils, `surpopulation_a_l_arrivee` sinon.
 
