@@ -202,6 +202,21 @@ class CargoLossPlayerForgeryTests(unittest.TestCase):
                 events = tuple(forged if e is loss else e for e in result.events)
                 self.assertFalse(_checkpoint._valid_cargo_loss_players(state, replace(result, events=events)))
 
+class RobotisedAfterLoadingTests(unittest.TestCase):
+    """Revue : un monde robotisé au poids 14, après un chargement légitime du poids 13, se restaure."""
+
+    def test_loading_then_robot_attack_restores(self):
+        from nebula.coloniser import Action, Order
+        from test_robotron_cargaison import load
+        state = setup(war("FJ", "J", "J0", 20), war("FJ1", "J", "J0", 4))
+        orders = (load("l", "J", "FJ1", 2), Order("a", "J", Action.ROBOT_ATTACK, "FJ", None, 30))
+        app, result, plan = FlowTests.cycle(self, state, "J", orders)
+        self.assertNotIn("J0", state.robots or ())
+        self.assertIn("J0", result.robots)
+        self.assertTrue(any(e.kind == "chargement_populations" for e in result.events))
+        payload = _checkpoint.capture(app, {state.turn: plan})
+        _checkpoint.restore(payload, lambda: H)
+
 
 if __name__ == "__main__":
     unittest.main()

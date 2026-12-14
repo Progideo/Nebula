@@ -461,9 +461,10 @@ def _valid_cargo_events_ordered(initial, orders, result) -> bool:
             return False
         if initial.robots is not None and e.kind in ("dechargement_populations", "chargement_populations"):
             # NBL-D189 : aucun humain déchargé sur un monde robotisé à l'ouverture (le poids 5 lit l'ouverture),
-            # ni chargé sur un monde robotisé au poids 13 ; après le poids 13, aucun monde n'entre dans
-            # l'ensemble (tirs et bombes n'en retirent que), donc un monde robotisé à la fin l'était au poids 13.
-            if e.target in (initial.robots if phase == "5" else result.robots):
+            # ni chargé sur un monde robotisé à l'ouverture et encore à la fin. Une attaque de robots du poids 14
+            # robotise un monde après le chargement : `result.robots` seul refuserait une partie légitime (revue).
+            robotised = set(initial.robots) if phase == "5" else set(initial.robots) & set(result.robots)
+            if e.target in robotised:
                 return False
         moved[key] += e.amount
     return all(key in unbounded or moved[key] <= moved[key + ("demande",)] for key in requested)

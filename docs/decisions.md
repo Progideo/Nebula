@@ -5107,8 +5107,11 @@ celui de la perte de convertis (NBL-D134). Ferme le trou hérité de C2.
 
 Le monde d’un déchargement est le monde d’orbite de la flotte à l’ouverture ; celui d’un chargement, son monde
 d’orbite dans le cadre du poids 13. Avec le registre des robots, aucun humain n’est déchargé sur un monde robotisé à
-l’ouverture (le poids 5 lit l’ouverture) ni chargé sur un monde robotisé à la fin : après le poids 13, aucun monde
-n’entre dans l’ensemble (tirs et bombes n’en retirent que), donc un monde robotisé à la fin l’était au poids 13.
+l’ouverture (le poids 5 lit l’ouverture) ni chargé sur un monde robotisé à l’ouverture et encore à la fin. Le
+registre de fin seul ne suffit pas : une attaque de robots du poids 14 (R5) robotise un monde après un chargement
+légitime du poids 13 ; la revue l’a montré par un faux refus de reprise (Robotron J charge 2 humains de J0 au
+poids 13 puis l’attaque avec ses robots au poids 14), corrigé avant fusion. Reste non contrôlé : un monde robotisé
+au poids 5 (« D x R », « E x R ») sur lequel des humains seraient chargés au poids 13.
 Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les natures de cargaison, en plus des droits de
 `_valid_result_population_rights` (C3, inchangé).
 
