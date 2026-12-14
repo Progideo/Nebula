@@ -134,6 +134,18 @@ _DIAGNOSTICS = {
                                         "plus nombreux l’emporte ; s’il reste des robots, le monde est à vous avec "
                                         "ses protections.",
     "possession_au_poids_5_requise": "Le monde doit vous appartenir à la phase 5.",
+    # Lot R8 (NBL-D144).
+    "monde_d_autrui_pris_ou_vide_au_poids_5": "Sur le monde d’un autre joueur, vos robots déchargés peuvent le "
+                                              "prendre, le vider (il devient neutre) ou périr : son propriétaire "
+                                              "après la phase 5 n’est pas connu au dépôt.",
+    "possession_apres_dechargement_de_robots_a_verifier": "Vos robots déchargés au même tour peuvent changer le "
+                                                          "propriétaire de ce monde à la phase 5 : l’ordre suit "
+                                                          "le propriétaire du moment.",
+    "ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche": "Vos robots déchargés sur ce monde peuvent "
+                                                                       "le prendre ou le vider à la phase 5 : tirer "
+                                                                       "sur ses protections ou y transférer des VC "
+                                                                       "vers les VP ou les VI n’est pas disponible "
+                                                                       "au même tour.",
     "cargaison_de_populations_hors_tranche": "Une flotte chargée de populations ne peut sonder ou céder des "
                                              "vaisseaux que si les vaisseaux restants gardent toute sa cargaison ; "
                                              "elle ne peut pas encore lancer des robots ni construire la bombe ; une "
@@ -405,6 +417,12 @@ _CONDITIONS = {
                                         "protections. Sur votre monde robotisé, ils s’ajoutent.",
     "population_au_poids_5_a_verifier": "La population du monde d’arrivée est celle de la phase 5 ; les robots "
                                         "émigrés ne travaillent qu’au tour suivant.",
+    "monde_d_autrui_pris_ou_vide_au_poids_5": "Sur le monde d’un autre joueur, vos robots déchargés peuvent le "
+                                              "prendre, le vider (il devient neutre) ou périr : son propriétaire "
+                                              "après la phase 5 n’est pas connu au dépôt.",
+    "possession_apres_dechargement_de_robots_a_verifier": "Vos robots déchargés au même tour peuvent changer le "
+                                                          "propriétaire de ce monde à la phase 5 : l’ordre suit "
+                                                          "le propriétaire du moment.",
     "population_au_poids_14_a_verifier": "Un robot tue 4 populations et 4 populations tuent un robot ; s’il reste "
                                          "des robots, vous prenez le monde. S’il ne reste rien, le monde devient "
                                          "neutre.",

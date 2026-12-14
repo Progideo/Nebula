@@ -1320,7 +1320,68 @@ def validate(
             diagnostics.append(Diagnostic("erreur", "possession_non_etablie", ids))
     if construction_supported(profile) and not capture_supported(profile):
         diagnostics.extend(_envelope_conditions(view, orders, fleets, worlds))
+    if robot_cargo_supported(profile):
+        diagnostics.extend(robot_landing_diagnostics(view, orders))
     return Review(tuple(diagnostics))
+
+
+# Lot R8 (NBL-D144) : ordres de l'auteur que l'issue d'un « D x R » chez autrui (monde pris, vidé ou gardé par son
+# propriétaire) peut faire lever après le poids 5 ; recherche systématique `/tmp/r8dev/famille.py`.
+ROBOT_LANDING_REFUSED = frozenset((Action.FIRE_PROTECTIONS, Action.TRANSFER_VC_TO_VP, Action.TRANSFER_VC_TO_VI))
+# Ordres de l'auteur sur ce monde dont l'issue (appliqué ou refus motivé) dépend du propriétaire après le poids 5,
+# sans levée possible : simple condition.
+ROBOT_LANDING_CONDITIONED = frozenset((Action.UNLOAD_MP, Action.LOAD_MP, Action.LOAD_POPULATION,
+                                       Action.LOAD_ROBOTS, Action.ROBOT_ATTACK, Action.DROP_BOMB))
+ROBOT_LANDING_REFUSAL = "ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche"
+
+
+def robot_disputed_worlds(view, orders):
+    """Lot R8 (NBL-D144) : mondes d'autrui visés par un « D x R » de l'auteur (monde : ids des « D x R »), puis ids
+    des ordres refusés et des ordres conditionnés sur ces mondes, depuis une flotte propre en orbite."""
+    fleets = {f.id: f for f in view.own_fleets}
+    worlds = {w.id: w for w in view.worlds}
+    disputed = {}
+    for o in orders:
+        fleet = fleets.get(o.subject) if o.action is Action.UNLOAD_ROBOTS else None
+        site = worlds.get(fleet.world) if fleet is not None else None
+        details = site.details if site is not None and site.seen_turn == view.turn else None
+        if details is not None and details.owner not in (None, view.player):
+            disputed.setdefault(fleet.world, []).append(o.id)
+    refused, conditioned = [], []
+    for o in orders if disputed else ():
+        fleet = fleets.get(o.subject)
+        if fleet is None or fleet.world not in disputed:
+            continue
+        if o.action in ROBOT_LANDING_REFUSED:
+            refused.append(o.id)
+        elif o.action in ROBOT_LANDING_CONDITIONED:
+            conditioned.append(o.id)
+    return disputed, refused, conditioned
+
+
+def robot_landing_diagnostics(view, orders) -> list:
+    """Lot R8 (NBL-D144) : un « D x R » chez autrui peut prendre ou vider le monde au poids 5.
+
+    Au pire cas, toujours : les ordres cachés du propriétaire (émigrations, transformations de robots) peuvent
+    ramener le monde à une population ou un robot, qu'un seul robot déchargé tue ou égale. Le monde peut donc,
+    après le poids 5, être à l'auteur, neutre ou encore au propriétaire. Les ordres du même auteur dont la
+    résolution lève selon cette issue sont refusés au dépôt : tir sur les protections (« protections non
+    admissibles » sur son monde ou un monde neutre) et transferts de VC vers les VP ou les VI du monde (« protection
+    de monde neutre »), depuis une flotte en orbite. Les autres ordres de l'auteur sur ce monde dont l'issue dépend
+    du propriétaire (chargements, MP, attaque de robots, bombe) reçoivent une condition ; le « D x R » lui-même
+    reçoit `monde_d_autrui_pris_ou_vide_au_poids_5`.
+    """
+    disputed, refused, conditioned = robot_disputed_worlds(view, orders)
+    if not disputed:
+        return []
+    found = [Diagnostic("condition", "monde_d_autrui_pris_ou_vide_au_poids_5", tuple(ids))
+             for _, ids in sorted(disputed.items())]
+    if refused:
+        found.append(Diagnostic("erreur", ROBOT_LANDING_REFUSAL, tuple(sorted(refused))))
+    if conditioned:
+        found.append(Diagnostic("condition", "possession_apres_dechargement_de_robots_a_verifier",
+                                tuple(sorted(conditioned))))
+    return found
 
 
 def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, arrivals, *, rights=False,
@@ -1694,9 +1755,17 @@ def preview(
                   if w.seen_turn == view.turn and w.details and w.details.owner == view.player}
 
     own_positions = {f.id: f.world for f in view.own_fleets}
+    # Lot R8 (NBL-D144) : « D x R » chez autrui, et ordres de l'auteur sur ce monde qui suivent son propriétaire.
+    disputed, _, followers = (robot_disputed_worlds(view, orders) if robot_cargo_supported(profile)
+                              else ({}, (), ()))
+    disputing = {i for ids in disputed.values() for i in ids}
 
     def conditions_of(order):
         found = conditions[order.action]
+        if order.id in disputing:
+            found += ("monde_d_autrui_pris_ou_vide_au_poids_5",)
+        elif order.id in followers:
+            found += ("possession_apres_dechargement_de_robots_a_verifier",)
         if convert_cargo_supported(profile) and order.action in (Action.LOAD_POPULATION, Action.LOAD_POPULATIONS):
             # Lot C5 (R02 § VI.4.2, § VII.4 p. 44, NBL-D48) : les non-convertis chargés au poids 13 quittent un
             # monde où restent les convertis d'une autre Foi ; avec la conversion du poids 15 (ses convertis, des

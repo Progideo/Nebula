@@ -1098,7 +1098,8 @@ PYTHONPATH=src:tests python3 tests/robotron_mi_partie.py 11000 150 7 4 bombe
 
 Robots transportés : « F_f C (x) R » et « F_f D (x) R » (R02 § V.3 pp. 23–24, § VIII.1 pp. 46–47), sur
 `cargaison-populations/3` (lots C1 à C4 du [plan de la cargaison](cargaison-populations.md), eux-mêmes sur R7).
-Décisions [NBL-D136 à NBL-D141](decisions.md#nbl-d136--lot-r8--nouveau-profil-robotron-cargaison1-et-robots-à-bord-acceptée-le-14-décembre-2026).
+Décisions [NBL-D136 à NBL-D141](decisions.md#nbl-d136--lot-r8--nouveau-profil-robotron-cargaison1-et-robots-à-bord-acceptée-le-14-décembre-2026),
+corrigées après revue par [NBL-D142 à NBL-D144](decisions.md#nbl-d142--points-des-humains-tués-par-des-robots-déchargés-hors-robotron-acceptée-le-14-décembre-2026).
 
 - **Profil** (NBL-D136) : `ROBOT_CARGO_PROFILE`, prédicats `robotron_robot_cargo_supported` (maillon) et
   `robot_cargo_supported` (mécanique) ; actions `charger_robots` (poids 13) et `decharger_robots` (poids 5) ;
@@ -1114,18 +1115,28 @@ Décisions [NBL-D136 à NBL-D141](decisions.md#nbl-d136--lot-r8--nouveau-profil-
   d’un monde vide ; sur un monde humain, 1 robot contre 4 populations (son propre monde devient robotisé :
   `robotisation_par_dechargement`) ; robots contre robots sur le monde robotisé d’un déclarant ; monde vidé
   neutre (`monde_vide_apres_dechargement_de_robots`). Pas de limite d’arrivée. 2 points par humain tué au
-  Robotron seul.
+  Robotron ; −1 par humain tué à l’Empereur et à l’Antiquaire (NBL-D142, § VI.1 et § VI.3) ; les robots seulement
+  émigrés gardent NBL-D94 ; autres classes hors tranche (absentes du profil).
 - **Combat** (NBL-D139) : robots dans la défense ; MP perdues d’abord, puis N et R au prorata (demi-unité aux N,
   `perte_r_combat`) ; aucun point pour un robot détruit.
 - **Hors tranche** (NBL-D140) : humains et robots vers un même monde, robots de deux joueurs vers un même monde,
   mines, « D x N » sur un monde robotisé ; au dépôt, monde d’arrivée non observé et son propre monde humain qu’un
-  échange exact de 4 populations par robot viderait.
-- **Reprise** (NBL-D141) : décodage strict, registre, partage des pertes, joueur des pertes et motif
-  `populations_detruites` recalculés.
+  échange exact de 4 populations par robot viderait (refus prudent : la résolution, elle, rend le monde neutre sans
+  lever).
+- **Monde disputé** (NBL-D144) : un « D x R » chez autrui peut toujours, au pire cas, prendre ou vider le monde ;
+  au dépôt, le tir sur ses protections et les VC transférés vers ses VP ou ses VI par l’auteur au même tour sont
+  refusés (`ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche`) ; condition
+  `monde_d_autrui_pris_ou_vide_au_poids_5` sur le « D x R », `possession_apres_dechargement_de_robots_a_verifier`
+  sur les chargements, MP, attaque de robots et bombe de l’auteur sur ce monde.
+- **Reprise** (NBL-D141, NBL-D143) : décodage strict, registre, partage des pertes, joueur des pertes et motif
+  `populations_detruites` recalculés ; droits de « C x R » et « D x R » (orbite, possession, « DP », monde vacant,
+  robotisation, population du monde chargé) et populations tuées recalculées du conflit (1 robot pour 4
+  populations, aucune contre des robots).
 
 Exemples (tests `tests/test_robotron_cargaison.py`) : FM (M, 4 VC) sur M0 (10 robots) charge 3 robots : M0 en garde
 7. FM décharge 4 robots sur J0 (J, 10 habitants) avec « DP : M » de J : 10 humains tués, 10 // 4 = 2 robots tombent,
-J0 passe à M, robotisé, avec 2 robots ; M marque 20 points de populations détruites (et 20 par monde robotisé). Avec
+J0 passe à M, robotisé, avec 2 robots ; M marque 20 points de populations détruites (et 20 par monde robotisé) ; un
+Empereur à sa place perdrait 10 points (NBL-D142). Avec
 1 robot : 4 humains tués, le robot tombe, J0 reste humain à J. Sur P0 (P, 10 robots, « DP : M ») :
 4 robots contre 10, P garde 6 ; 10 contre 10 : P0 vidé, neutre. FM (4 VC + 13 VT, CAR 2 ; 2 MP, 4 N, 4 R) visée par
 18 VC d’ATT 4 : 2 MP, 1 N et 1 R perdus ; 2 points au Robotron qui tire, rien pour le robot.
@@ -1172,6 +1183,34 @@ aucune partie arrêtée, aucun rejeu différent.
 modules de test de `cargaison-populations/1` à `/3`, R1 à R7, M7 et `missionnaire-cargaison/1` (12 modules, 294
 tests tracés : 60 070 résolutions, 38 920 dépôts, 38 943 validations ; `/tmp/r8dev/diff_trace.py`) : identiques.
 
+### Corrections après revue (NBL-D142 à NBL-D144)
+
+Revue indépendante (avis défavorable) : trois défauts, corrigés par un commit de suite.
+
+- **NBL-D70** (NBL-D144) : recherche systématique `/tmp/r8dev/famille.py` (chaque action du profil, tous sujets et
+  cibles, ajoutée à un « D x R » qui perd, vide ou prend un monde robotisé ou humain d’autrui, son propre monde
+  humain, un monde neutre vide ; auteur Robotron ou Empereur ; flottes porteuses de bombe, de MP et de non-convertis
+  en orbite) : 64 combinaisons acceptées qui levaient (68 avec les flottes porteuses), toutes du tir sur les
+  protections et des VC vers les VP ou les VI ; 0 après. Fuzz du réviseur (`fz.py`, 12 séries de 300 parties :
+  graines 11 à 16, 21 et 22 en ordres plausibles, 41 à 44 en quantités ciblées) : avant, 42 067 lots acceptés et
+  23 levées d’un lot seul propres au lot (16 `protection_de_monde_neutre_hors_tranche`, 7
+  `protections_non_admissibles_au_poids_14`) ; après, 41 882 lots acceptés et **0** (restent 340 par un monde non
+  observé et 3 levées de la base, `repartition_protections_mixtes_hors_tranche`). Refus des « D x R » plausibles :
+  11,75 % (2 133 sur 18 160) avant, 11,61 % (2 123 sur 18 280) après, mêmes codes
+  (`emigration_robots_et_populations_hors_tranche`, `monde_vide_apres_dechargement_de_robots_hors_tranche`) : le
+  nouveau refus porte sur les autres ordres de l’auteur (de 157 à 202 par série de 300 parties, contre 1 500 à
+  1 800 « D x R » chez autrui conditionnés) ; « C x R » plausibles : 0 refus avant comme après. Recette
+  (`/tmp/r8dev/measure.py`, graines 1 et 2, 400 parties chacune) et mi-partie (graine 11, 100 parties) : 0 levée
+  d’un lot seul hors monde non observé.
+- **Reprise** (NBL-D143) : contrefaçons du réviseur (`forge.py`, rejouées sur un point de reprise produit par le
+  code corrigé) : les 8 contrefaçons de robots acceptées (chargement inventé, sur le monde d’autrui ou sans cible ;
+  déchargement inventé, sans « DP » ; populations tuées inventées avec leur motif) sont toutes refusées ; reprises
+  du fuzz identiques octet pour octet (622 sur 622).
+- **Points** (NBL-D142) : un Empereur dont 4 robots déchargés tuent 10 humains perd 10 points (0 avant).
+- **Profils existants** : matrice des 99 profils de `main` identique ; traces de dépôt et de résolution des 12 modules
+  de test de C1 à C5, R1 à R7 et M7 identiques à `main` (294 tests, 137 933 entrées) ; `tests/parite_fuzz.py 300
+  --traces` : 3 600 galaxies, 10 558 tours, identiques.
+
 ### Limites du lot R8
 
 - Les contrôles de C1 à C4 qui ignorent les robots à bord (place en N seuls, robots des mondes sans « C x R » ni
@@ -1184,6 +1223,11 @@ tests tracés : 60 070 résolutions, 38 920 dépôts, 38 943 validations ; `/tmp
 - Les déchargements d’autrui restent une information cachée (cargaison non publiée) : un lot combiné peut lever
   `emigrations_robots_concurrentes_hors_tranche` ou `emigration_robots_et_populations_hors_tranche`.
 - Ni piratage, ni cadeau d’une flotte chargée de robots (hors de la chaîne du Robotron).
+- Les robots seulement émigrés d’un Empereur ou d’un Antiquaire ne coûtent rien (NBL-D94), ses robots déchargés
+  coûtent 1 point par humain tué (NBL-D142) : écart connu, à reprendre avec R6 si le propriétaire du projet le
+  souhaite.
+- Le refus de l’égalité exacte sur son propre monde humain (NBL-D140) est prudent : la résolution rend le monde
+  neutre sans lever.
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_robotron_cargaison.py -v

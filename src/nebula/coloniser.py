@@ -3201,7 +3201,8 @@ def _robot_assault(ident, robots, player, worlds, robotized, captured, events, k
     worlds[ident] = replace(w, owner=owner if population else None, population=population)
 
 
-def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events, kills, landings=frozenset()):
+def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events, kills, landings=frozenset(),
+                               landing_kills=None):
     """Lot R6 : robots émigrés au poids 5, « traités comme une attaque de robots » (R02 § IV.2 p. 15, § VII.4 p. 44).
 
     `_check_orders` n'admet que deux arrivées : un monde robotisé du même propriétaire, où les robots
@@ -3213,7 +3214,8 @@ def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captu
 
     Lot R8 (NBL-D138) : `landings`, mondes où des robots sont déchargés au poids 5 ; sur un monde humain, propre ou
     d'autrui (déchargeur déclaré), ou robotisé d'autrui, les robots arrivés (déchargés et émigrés du même joueur)
-    suivent le conflit de l'attaque de robots (`_robot_assault`).
+    suivent le conflit de l'attaque de robots (`_robot_assault`). `landing_kills` reçoit à part les populations
+    humaines tuées dans ces conflits (NBL-D142 : −1 point par population à l'Empereur et à l'Antiquaire).
     """
     robotized = set(robotized)
     for ident, robots in sorted(robots_in.items()):
@@ -3223,8 +3225,12 @@ def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captu
             events.append(Event("5", "renfort_robots", ident, player, amount=robots))
             continue
         if (w.owner is not None or ident in robotized) and ident in landings:
-            _robot_assault(ident, robots, player, worlds, robotized, captured, events, kills,
+            here = Counter()
+            _robot_assault(ident, robots, player, worlds, robotized, captured, events, here,
                            "5", "monde_vide_apres_dechargement_de_robots")
+            kills.update(here)
+            if landing_kills is not None:
+                landing_kills.update({who: points // 2 for who, points in here.items() if points})
             continue
         if w.owner is not None or ident in robotized:  # Contrôlé par `_check_orders` (NBL-D93).
             raise UnsupportedScenario("emigration_robots_monde_d_autrui_hors_tranche")
@@ -4494,10 +4500,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         changed = replace(w, owner=owner, population=population)
         worlds[target] = (_start_mine_possession(changed)
                           if capture_mines and w.mining_capacity and owner != w.owner else changed)
-    emigration_kills = Counter()
+    emigration_kills, landing_kills = Counter(), Counter()
     if robots_in:
         robotized = _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events,
-                                               emigration_kills, frozenset(robot_landings))
+                                               emigration_kills, frozenset(robot_landings), landing_kills)
         robots = robotized
     for ident, count in sorted(built_robots.items()):
         # R02 § VIII.1 p. 46 : « Les robots qui ont été construits en 3. sont également comptés comme
@@ -4916,6 +4922,17 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
     robotron_kills = Counter(emigration_kills)
+    for author, count in sorted(landing_kills.items()):
+        # Lot R8 (NBL-D142) : populations humaines tuées par des robots déchargés (avec les robots émigrés du même
+        # joueur vers ce monde, un seul conflit). Au Robotron, les 2 points de `emigration_kills` (NBL-D84) ; à
+        # l'Empereur et à l'Antiquaire, −1 chacune (R02 § VI.1 p. 27, § VI.3 p. 28 : « Il perd un point par
+        # population (convertie ou non convertie) détruite »), comme la bombe (NBL-D99) et la cargaison (NBL-D116).
+        # Les robots seulement émigrés gardent NBL-D94 (aucun point hors Robotron).
+        if players[author].role in ("empereur", "antiquaire"):
+            human_losses[author] -= count
+        elif players[author].role != "robotron":
+            # Autres classes, absentes du profil (`classe_hors_tranche`) : comme NBL-D116.
+            raise UnsupportedScenario("populations_tuees_par_robots_decharges_hors_tranche")
     for author, count in sorted(cargo_kills.items()):
         # Lot C2 (NBL-D116) : populations transportées détruites par un tir. Au Robotron, 2 points chacune
         # (R02 § VI.5 p. 31) ; à l'Empereur et à l'Antiquaire, −1 (§ VI.1 p. 27, § VI.3 p. 28), même motif

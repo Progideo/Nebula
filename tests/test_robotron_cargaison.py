@@ -237,13 +237,30 @@ class UnloadTests(unittest.TestCase):
         self.assertEqual((reason(result, "d"), robots(result)),
                          ("autorisation_dechargement_populations_requise", {"FM": 4}))
 
-    def test_an_emperor_unloading_robots_gets_no_points(self):
+    def test_an_emperor_unloading_robots_loses_a_point_per_human_killed(self):
+        # NBL-D142 (R02 § VI.1 p. 27, § VI.3 p. 28 : « Il perd un point par population (convertie ou non convertie)
+        # détruite ») : 4 robots de P tuent les 10 humains d'E0 (2 robots tombent) : −10 pour P, rien pour E.
         fp = replace(war("FP", "P", "E0", 4), peaceful=True)
         state = setup(fp, robots=(("FP", 4),), dp=(("E", "P"),))
         result = finish(unload_r("d", "P", "FP"), state=state)
         self.assertEqual(owner_pop(result, "E0"), ("P", 2, True))
-        self.assertIsNone(motive(result, "P"))
+        self.assertEqual(motive(result, "P"), -10)
+        self.assertEqual(result.score("P").total, next(p.score for p in state.players if p.id == "P")
+                         + result.score("P").delta)
         self.assertIsNone(motive(result, "E"))
+        # Un Antiquaire de même ; des robots qui ne tuent personne (renfort, monde vide) ne coûtent rien.
+        antiquary = replace(state, players=tuple(replace(p, role="antiquaire") if p.id == "P" else p
+                                                 for p in state.players))
+        self.assertEqual(motive(finish(unload_r("d", "P", "FP", 1), state=antiquary), "P"), -4)
+        on_own = setup(replace(war("FP", "P", "P0", 4), peaceful=True), robots=(("FP", 4),))
+        self.assertIsNone(motive(finish(unload_r("d", "P", "FP"), state=on_own), "P"))
+        # Les robots seulement émigrés gardent NBL-D94 (aucun point hors Robotron) ; R6 ne change pas.
+        emperor_m = setup(N={"population": 8})
+        emperor_m = replace(emperor_m, players=tuple(replace(p, role="empereur") if p.id == "M" else p
+                                                     for p in emperor_m.players))
+        result = finish(Order("e", "M", Action.EMIGRATE_ROBOTS, "M0", "N", 3), state=emperor_m)
+        self.assertEqual(kinds(result, "populations_tuees"), [("N", "M", None, 8)])
+        self.assertIsNone(motive(result, "M"))
 
     def test_robots_against_robots_on_the_world_of_another(self):
         # P0 (P, 10 robots), « DP : M » : 4 robots de M contre 10 : P garde 6 (T07).
@@ -300,6 +317,61 @@ class ConcurrencyTests(unittest.TestCase):
         result = finish(*both, state=state)
         self.assertEqual(owner_pop(result, "N"), ("M", 4, True))
         self.assertEqual(deposit(state, "M", *both), set())
+
+    def test_orders_on_a_world_the_unloading_can_take_or_empty_are_refused(self):
+        # NBL-D144 (NBL-D70) : « D x R » chez un déclarant peut prendre P0 (11 robots contre 10) ou le vider
+        # (10 contre 10). Tirer sur ses protections lève alors `protections_non_admissibles_au_poids_14` (son monde
+        # ou un monde neutre) ; des VC vers ses VP ou ses VI, `protection_de_monde_neutre_hors_tranche`.
+        code = "ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche"
+        fire = Order("p", "M", Action.FIRE_PROTECTIONS, "GM")
+        to_vp = Order("v", "M", Action.TRANSFER_VC_TO_VP, "FM", None, 1)
+        to_vi = Order("i", "M", Action.TRANSFER_VC_TO_VI, "GM", None, 1)
+        for n, raised in ((11, ("protections_non_admissibles_au_poids_14", None, None)),
+                          (10, ("protections_non_admissibles_au_poids_14", "protection_de_monde_neutre_hors_tranche",
+                                "protection_de_monde_neutre_hors_tranche")),
+                          (4, (None, None, None))):
+            state = setup(war("FM", "M", "P0", 20), war("GM", "M", "P0", 20), robots=(("FM", n),),
+                          dp=(("P", "M"),), P0={"vp": 1, "vi": 1})
+            dxr = unload_r("d", "M", "FM")
+            for order, error in zip((fire, to_vp, to_vi), raised):
+                with self.subTest(robots=n, order=order.action):
+                    self.assertEqual(refusal(state, dxr, order), error)
+                    self.assertIsNone(refusal(state, order))
+                    # Refusé dès le dépôt, au pire cas (le propriétaire peut ramener P0 à un robot), et l'ordre
+                    # seul reste accepté.
+                    self.assertEqual(deposit(state, "M", dxr, order), {code})
+                    self.assertEqual(deposit(state, "M", order), set())
+            self.assertIn("monde_d_autrui_pris_ou_vide_au_poids_5", conditions(state, "M", dxr))
+        # Monde humain d'autrui (E0, 8 humains, « DP : M ») : 2 robots le vident, 3 le prennent.
+        for n in (2, 3):
+            state = setup(war("FM", "M", "E0", 20), robots=(("FM", n),), dp=(("E", "M"),),
+                          E0={"population": 8, "vp": 1})
+            self.assertIsNotNone(refusal(state, unload_r("d", "M", "FM"), Order("p", "M", Action.FIRE_PROTECTIONS,
+                                                                                 "FM")))
+            self.assertEqual(deposit(state, "M", unload_r("d", "M", "FM"),
+                                     Order("p", "M", Action.FIRE_PROTECTIONS, "FM")), {code})
+        # Chargements, MP, attaque de robots et bombe : l'issue suit le propriétaire du moment, sans levée ; une
+        # condition (ici l'attaque de robots, renfort si P0 est déjà pris).
+        state = setup(war("FM", "M", "P0", 20), war("GM", "M", "P0", 20), robots=(("FM", 11),), dp=(("P", "M"),))
+        load_n = Order("c", "M", Action.ROBOT_ATTACK, "GM", None, 2)
+        self.assertIsNone(refusal(state, unload_r("d", "M", "FM"), load_n))
+        self.assertEqual(deposit(state, "M", unload_r("d", "M", "FM"), load_n), set())
+        self.assertIn("possession_apres_dechargement_de_robots_a_verifier",
+                      conditions(state, "M", unload_r("d", "M", "FM"), load_n))
+        # Aperçu : raisons explicites, libellées dans le brouillon.
+        shown = preview(report("M", state).knowledge, PROFILE, (unload_r("d", "M", "FM"), load_n))
+        effects = {e.order: e.conditions for e in shown.conditional}
+        self.assertIn("monde_d_autrui_pris_ou_vide_au_poids_5", effects["d"])
+        self.assertIn("possession_apres_dechargement_de_robots_a_verifier", effects["c"])
+        from nebula import _draft_html
+        for label in ("monde_d_autrui_pris_ou_vide_au_poids_5", "possession_apres_dechargement_de_robots_a_verifier"):
+            self.assertIn(label, _draft_html._CONDITIONS)
+            self.assertIn(label, _draft_html._DIAGNOSTICS)
+        self.assertIn(code, _draft_html._DIAGNOSTICS)
+        # Ailleurs (son monde, un monde neutre vide), rien ne change.
+        own = setup(war("FM", "M", "M0", 20), war("GM", "M", "M0", 20), robots=(("FM", 2),), M0={"vp": 1})
+        self.assertEqual(deposit(own, "M", unload_r("d", "M", "FM"), Order("v", "M", Action.TRANSFER_VC_TO_VP,
+                                                                           "GM", None, 1)), set())
 
     def test_robots_of_two_players_on_one_world_stay_outside(self):
         fm = replace(war("FM", "M", "N", 4), peaceful=True)
@@ -438,6 +510,81 @@ class FlowTests(unittest.TestCase):
         app2, _, plan2 = self.cycle(older, "E", (unload("d", "E", "FE"),))
         self.assertNotIn("robot_cargo", json.dumps(json.loads(_checkpoint.capture(app2, {4: plan2}))))
 
+    def test_checkpoint_checks_the_rights_and_the_kills(self):
+        # NBL-D143 : droits de « C x R » et « D x R » et populations tuées recalculés, comme C3 et C4 pour les
+        # non-convertis. FM (M) décharge 4 robots sur J0 (« DP : M ») ; HM (M, vide) et IM (M, 2 robots) sont sur
+        # K0, monde humain de K, qui n'a rien déclaré.
+        state = setup(replace(war("FM", "M", "J0", 4), peaceful=True), replace(war("HM", "M", "K0", 4), peaceful=True),
+                      replace(war("IM", "M", "K0", 4), peaceful=True), robots=(("FM", 4), ("IM", 2)),
+                      dp=(("J", "M"),))
+        app, result, plan = self.cycle(state, "M", (unload_r("d", "M", "FM"),))
+        payload = _checkpoint.capture(app, {4: plan})
+        base = json.loads(payload)
+        self.assertEqual(_checkpoint.capture(*_checkpoint.restore(payload, lambda: H)), payload)
+
+        def restore(mutate):
+            data = json.loads(payload)
+            mutate(data["turns"][-1]["result"])
+            return _checkpoint.restore(json.dumps(data, sort_keys=True, separators=(",", ":")), lambda: H)
+
+        def register(r, fleet, delta):
+            counts = Counter({e["fleet"]: e["count"] for e in r["robot_cargo"]})
+            counts[fleet] += delta
+            r["robot_cargo"] = [{"count": n, "fleet": f} for f, n in sorted(counts.items()) if n]
+
+        def event(r, kind, phase, subject, player, target, amount):
+            r["events"].append({"amount": amount, "kind": kind, "phase": phase, "player": player,
+                                "subject": subject, "target": target})
+
+        def motive_m(r, delta):
+            score = next(s for s in r["scores"] if s["player"] == "M")
+            score["motives"] = [[n, v + delta if n == "populations_detruites" else v] for n, v in score["motives"]]
+            score["total"] += delta
+
+        def fake_load(r):
+            # Chargement inventé sur le monde humain d'autrui (registre cohérent).
+            event(r, "chargement_robots", "13", "HM", "M", "K0", 1)
+            register(r, "HM", 1)
+
+        def fake_unload(r):
+            # Déchargement inventé sans « DP » (registre cohérent).
+            event(r, "dechargement_robots", "5", "IM", "M", "K0", 1)
+            register(r, "IM", -1)
+
+        def fake_kill(r):
+            # Populations tuées inventées, avec leur motif (2 points au Robotron).
+            event(r, "populations_tuees", "5", "K0", "M", "K", 1)
+            motive_m(r, 2)
+
+        def more_killed(r):
+            # 16 tués au lieu de 10 (4 robots tuent au plus les 10 humains de J0), motif ajusté.
+            e = next(e for e in r["events"] if e["kind"] == "populations_tuees")
+            e["amount"] += 6
+            motive_m(r, 12)
+
+        for label, mutate in (("chargement", fake_load), ("dechargement", fake_unload), ("tues", fake_kill),
+                              ("tues_au_dela_du_conflit", more_killed)):
+            with self.subTest(label), self.assertRaises(ValueError):
+                restore(mutate)
+        self.assertEqual(base["turns"][-1]["result"]["robot_cargo"], [{"count": 2, "fleet": "IM"}])
+
+    def test_checkpoint_recomputes_the_emperor_penalty(self):
+        # NBL-D142 : −10 pour l'Empereur P dont les 4 robots tuent les 10 humains d'E0 ; la reprise le recalcule.
+        state = setup(replace(war("FP", "P", "E0", 4), peaceful=True), robots=(("FP", 4),), dp=(("E", "P"),))
+        app, result, plan = self.cycle(state, "P", (unload_r("d", "P", "FP"),))
+        self.assertEqual(motive(result, "P"), -10)
+        payload = _checkpoint.capture(app, {4: plan})
+        restored, plans = _checkpoint.restore(payload, lambda: H)
+        self.assertEqual(_checkpoint.capture(restored, plans), payload)
+        for points in (None, -9, -20):
+            score = replace(result.score("P"), motives=tuple(
+                (n, v) for n, v in result.score("P").motives if n != "populations_detruites")
+                + ((("populations_detruites", points),) if points is not None else ()))
+            forged = replace(result, scores=tuple(score if s.player == "P" else s for s in result.scores))
+            with self.subTest(points=points):
+                self.assertFalse(_checkpoint._valid_result_robot_cargo(state, forged))
+        self.assertTrue(_checkpoint._valid_result_robot_cargo(state, result))
+
     def test_combat_losses_are_checked_at_restore(self):
         # 3 VC d'ATT 4 sur FM (4 VC + 5 VT, CAR 2, 6 N et 6 R) : la garde accepte (la flotte survit au pire cas) ;
         # 4 populations perdues, 2 N et 2 R.
@@ -545,6 +692,54 @@ EMPTIED = frozenset(("monde_vide_apres_attaque", "monde_vide_apres_emigration_de
                      "monde_vide_apres_dechargement_de_robots"))
 
 
+def landing_kills(result):
+    """NBL-D142 : populations humaines tuées au poids 5 sur les mondes où des robots sont déchargés, par joueur."""
+    landings = {e.target for e in result.events if e.kind == "dechargement_robots"}
+    kills = Counter()
+    for e in result.events:
+        if e.kind == "populations_tuees" and e.phase == "5" and e.subject in landings:
+            kills[e.player] += e.amount
+    return kills
+
+
+def without_landing_kills(result):
+    """Le résultat sans le −1 de NBL-D142 (Empereur, Antiquaire), pour les contrôles de C1 à C4 et de R5 à R7.
+
+    Ceux-ci recomptent `populations_detruites` des autres classes d'après la bombe et la cargaison seules ; les
+    populations tuées par des robots déchargés sont contrôlées à part (`_valid_result_robot_cargo`).
+    """
+    roles = {p.id: p.role for p in result.players}
+    kills = {k: n for k, n in landing_kills(result).items() if roles[k] != "robotron"}
+    if not kills:
+        return result
+    scores = []
+    for score in result.scores:
+        k = kills.get(score.player, 0)
+        if not k:
+            scores.append(score)
+            continue
+        motives = tuple((name, points + k) if name == "populations_detruites" else (name, points)
+                        for name, points in score.motives)
+        motives = tuple(m for m in motives if m != ("populations_detruites", 0))
+        scores.append(replace(score, total=score.total + k, motives=motives))
+    return replace(result, scores=tuple(scores))
+
+
+class _LandingScoreView:
+    """L'application, avec les rapports publiés au score de `without_landing_kills` (contrôles de C1 à C4)."""
+
+    def __init__(self, app, adjusted):
+        self._app, self._scores = app, {s.player: s for s in adjusted.scores}
+
+    def __getattr__(self, name):
+        return getattr(self._app, name)
+
+    def report(self, account):
+        report = self._app.report(account)
+        score = self._scores[report.knowledge.player]
+        return replace(report, score=replace(report.score, delta=score.delta, total=score.total, motives=score.motives))
+
+
 def check_turn(stats, state, result, app):
     """Contrôles de C1 à C4 (`test_cargaison_capture.check_turn`), puis ceux du lot R8 sur un tour publié.
 
@@ -557,7 +752,9 @@ def check_turn(stats, state, result, app):
     poids 4 ; registre publié au seul propriétaire ; aucun évènement de cargaison de robots publié."""
     labels = [frame.phase for frame in result.phases]
     seen = Counter()
-    c4.check_turn(seen, state, result, app)
+    adjusted = without_landing_kills(result)
+    c4.check_turn(seen, state, adjusted, _LandingScoreView(app, adjusted) if adjusted is not result else app)
+    stats["points_de_dechargement"] += sum(landing_kills(result).values())
     touched = bool(state.robot_cargo or result.robot_cargo) or any(e.kind in R8_KINDS for e in result.events)
     for key, n in seen.items():
         stats[f"{key}_tour_r8" if key in C4_BLIND and touched else key] += n

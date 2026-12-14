@@ -4071,9 +4071,9 @@ populations émigrées » ; § IV.2 p. 15 : des robots émigrés sont « traité
     égalité : monde vidé, neutre.
 - **Pas de limite d’arrivée** pour les robots (NBL-D76 : jamais de surpopulation) ; la limite de § IV.6 ne vaut que
   pour les humains.
-- **Points** : 2 points par population humaine tuée, au seul Robotron (NBL-D84, NBL-D94), et 20 par monde robotisé
-  possédé ; un Empereur qui décharge des robots ne gagne ni ne perd rien pour les humains qu’ils tuent (comme ses
-  robots émigrés, NBL-D94).
+- **Points** : 2 points par population humaine tuée, au Robotron (NBL-D84, NBL-D94), et 20 par monde robotisé
+  possédé ; l’Empereur et l’Antiquaire perdent 1 point par population humaine que tuent leurs robots déchargés
+  (NBL-D142, qui remplace ici la première rédaction : « ni gain ni perte », calquée sur NBL-D94).
 
 Lecture écartée : le déchargement « ne peut donc pas servir d’arme pour envahir quelqu’un » (§ V.3) interdirait tout
 combat. Cette phrase suit le cas du monde sans population ; chez autrui, le déchargement exige le « DP » du
@@ -4110,7 +4110,10 @@ Restent hors du profil, refusés à la résolution et, quand l’auteur peut le 
 - **Dépôt** : monde d’arrivée non vu au tour, `dechargement_robots_monde_non_observe_hors_tranche` (issue inconnue,
   comme NBL-D93) ; sur son propre monde humain, si 4 × R est dans la fourchette de population au poids 5 (plancher
   de l’ouverture à population publiée, moins ses émigrations), `monde_vide_apres_dechargement_de_robots_hors_tranche` :
-  le joueur ne vide pas son propre monde par mégarde. Robots déchargés au-delà de la cargaison publiée :
+  le joueur ne vide pas son propre monde par mégarde. Ce refus est **prudent** : la résolution n’a pas
+  d’équivalent (le monde vidé devient neutre, `monde_vide_apres_dechargement_de_robots`, sans levée) ; il protège le
+  joueur d’une issue que le dépôt ne sait pas exclure, et un lot qui le contourne (population au poids 5 hors de la
+  fourchette) se résout normalement. Robots déchargés au-delà de la cargaison publiée :
   `cargaison_robots_insuffisante` ; sans robot : `aucun_robot_a_decharger`. Conditions publiées :
   `robots_traites_comme_une_attaque`, `prise_par_dechargement_a_verifier`,
   `autorisation_dechargement_populations_a_verifier`, `population_au_poids_5_a_verifier`.
@@ -4122,14 +4125,104 @@ Restent hors du profil, refusés à la résolution et, quand l’auteur peut le 
   (poids 14), jamais négatifs, dans la place finale ; chaque perte de cargaison a un montant d’au moins 1 et son
   `player` est le propriétaire de la flotte ; (perte N, perte R) = `_split_cargo_loss` sur la cargaison du poids 14 ;
   motif `populations_detruites` recalculé (Robotron : 2 × humains tués par robots, bombe et tirs sur cargaison ;
-  autres classes : −(bombe + cargaison), absent si nul). Un monde visé par « D x R » compte dans les mondes attaqués
-  du contrôle de l’ensemble robotisé.
+  autres classes : −(bombe + cargaison + robots déchargés, NBL-D142), absent si nul). Un monde visé par « D x R »
+  compte dans les mondes attaqués du contrôle de l’ensemble robotisé. Droits et populations tuées : NBL-D143.
 - **Invariant NBL-D70** : un lot accepté (`GameTurns.submit`, `knowledge.validate`) ne fait jamais lever seul la
   résolution, ni ce tour ni les trois suivants sans ordre, hors information cachée et levées de la base présentes
   dans `cargaison-populations/3` sur le même instantané (mesures dans [robotron.md](robotron.md#mesures-du-lot-r8)).
 - **Correctif** trouvé par le fuzz : la place d’un « C x N » compte les robots à bord (`_load_populations`,
   `robots=`) ; sans cela, une flotte pleine de robots qui chargeait des non-convertis levait
   `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` au poids 13.
+
+## NBL-D142 — Points des humains tués par des robots déchargés hors Robotron (acceptée le 14 décembre 2026)
+
+Arbitrage du propriétaire du projet du 14 décembre 2026, après la revue du lot R8. Dans `robotron-cargaison/1`
+seulement :
+
+- **Empereur et Antiquaire** : −1 point par population humaine tuée par leurs robots déchargés (« D x R »), sous le
+  motif privé `populations_detruites`, publié seulement s’il n’est pas nul, cumulé avec la bombe (NBL-D99) et les
+  populations transportées détruites (NBL-D116). R02 § VI.1 p. 27 et § VI.3 p. 28 : « Il perd un point par population
+  (convertie ou non convertie) détruite ». Le conflit est celui du monde de déchargement : robots déchargés et robots
+  émigrés du même joueur vers ce monde y forment un seul conflit (NBL-D138), dont toutes les populations tuées
+  comptent.
+- **Robotron** : inchangé, 2 points par population humaine tuée (NBL-D84).
+- **Robots seulement émigrés** (« E x R », sans déchargement vers ce monde) : NBL-D94 inchangé, aucun point hors
+  Robotron. `robotron-emigration/1` (R6) et tous les profils existants ne changent pas ; l’écart entre robots
+  émigrés et robots déchargés d’un Empereur dans ce profil est connu et reste à reprendre avec R6 si le
+  propriétaire du projet le souhaite.
+- **Autres classes** (Marchand, Pirate, Missionnaire, Explorateur) : choix de C2 (NBL-D116), hors tranche. Le
+  moteur lève `populations_tuees_par_robots_decharges_hors_tranche` si l’une d’elles tue des humains par des robots
+  déchargés. Le profil refuse déjà ces classes à l’instantané (`classe_hors_tranche` : seuls l’Empereur,
+  l’Antiquaire et le Robotron y sont admis) ; aucun dépôt ne peut donc l’atteindre, et aucun refus de dépôt
+  supplémentaire n’est utile. Un futur profil qui les admettrait devra trancher (Missionnaire : pénalité de
+  combat, § VI.4).
+- **Reprise** : le point de reprise recalcule ce −1 depuis les populations tuées au poids 5 sur les mondes de
+  déchargement (NBL-D143).
+
+Exemple : P (Empereur, 4 robots à bord de FP, « DP : P » d’E) décharge sur E0 (10 humains) : 10 humains tués, 2 robots
+tombent, E0 passe à P avec 2 robots ; P perd 10 points (première rédaction de NBL-D138 : 0). Antiquaire, 1 robot
+sur E0 : −4.
+
+Lectures écartées : aucun point (première rédaction, alignée sur NBL-D94) ; changer aussi NBL-D94 dans R6 (un
+profil livré changerait de résultat officiel).
+
+## NBL-D143 — Reprise : droits de « C x R » et « D x R » et populations tuées (acceptée le 14 décembre 2026)
+
+`_valid_result_robot_cargo` relisait les évènements de robots sans contrôler les droits : un `chargement_robots`
+inventé sur le monde humain d’autrui, un `dechargement_robots` inventé sans « DP » et un `populations_tuees` inventé
+avec son motif étaient acceptés (revue du lot R8). Le point de reprise (`_valid_robot_rights_and_kills`) contrôle
+désormais, comme `_valid_result_population_rights` pour C3 et C4 :
+
+- **« D x R »** (poids 5) : la flotte appartient à l’auteur et est en orbite du monde avant le poids 5 ; le monde, lu
+  avant les arrivées (phase qui précède le poids 5), est à l’auteur, à un déclarant « DP : auteur » du résultat, ou
+  neutre sans population après les départs.
+- **« C x R »** (poids 13) : la flotte appartient à l’auteur et est en orbite ; le monde est à l’auteur au poids 13
+  et robotisé (ensemble de l’ouverture, plus les prises et robotisations du poids 5, moins les mondes vidés) ; sa
+  population baisse exactement des robots chargés et garde au moins un robot.
+- **Populations tuées au poids 5**, recalculées du conflit : pour chaque monde où arrivent des robots (déchargés et
+  émigrés, d’un seul joueur), min(population avant le poids 5 − départs du monde, 4 × robots arrivés) sur un monde
+  humain, aucune sur un monde robotisé (robots contre robots) ; un seul évènement par monde, au nom de l’arrivant,
+  avec le propriétaire du monde en cible. Au poids 14, les populations tuées par les attaques de robots sont bornées
+  par la population du poids 13 et par 4 par robot lancé dans le lot gelé. Aucune autre phase.
+- **Points** : NBL-D141, avec le −1 de NBL-D142.
+
+Tests de contrefaçon : `test_checkpoint_checks_the_rights_and_the_kills` (chargement sur le monde humain d’autrui,
+déchargement sans « DP », populations tuées inventées avec leur motif, tués au-delà du conflit) et
+`test_checkpoint_recomputes_the_emperor_penalty`.
+
+## NBL-D144 — Garde du dépôt : monde qu’un « D x R » peut prendre ou vider (acceptée le 14 décembre 2026)
+
+Défaut bloquant de NBL-D70 trouvé par la revue du lot R8 : un « D x R » chez un déclarant peut prendre le monde ou,
+à égalité, le vider dès le poids 5, alors que le dépôt validait les autres ordres de l’auteur comme si le monde
+appartenait encore au déclarant. Exemples : P0 (P, 10 robots, « DP : M ») ; FM (M) décharge 10 ou 11 robots, GM (M)
+tire sur les protections de P0 : `protections_non_admissibles_au_poids_14` (son monde ou un monde neutre) ; à
+égalité, FM transfère 1 VC vers les VP ou les VI de P0 : `protection_de_monde_neutre_hors_tranche`.
+
+- **Pire cas** : un « D x R » sur le monde d’un autre joueur (vu au tour) peut toujours prendre ou vider le monde : les
+  ordres cachés du propriétaire (émigrations, transformations de robots) peuvent ramener le monde à une population
+  ou un robot, qu’un seul robot déchargé tue ou égale. Le monde est donc « disputé » pour tout le lot de l’auteur.
+- **Refus** `ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche`, au dépôt, de tout ordre de l’auteur
+  dont la résolution lève selon le propriétaire après le poids 5, depuis une flotte en orbite du monde disputé :
+  tir sur les protections (« F_f * M ») et transferts de VC vers les VP ou les VI du monde (« F_f T x VC VP »,
+  « F_f T x VC VI »). L’ordre seul, ou le « D x R » seul, reste accepté.
+- **Conditions** (aperçu) : le « D x R » chez autrui porte `monde_d_autrui_pris_ou_vide_au_poids_5` ; les ordres
+  de l’auteur sur ce monde dont l’issue (appliqué ou refus motivé) suit le propriétaire du moment, sans levée
+  possible, portent `possession_apres_dechargement_de_robots_a_verifier` : « D x MP », « C x MP », « C x N »,
+  « C x R », attaque de robots, bombe.
+- **Recherche systématique** (`/tmp/r8dev/famille.py`) : chaque action du profil, avec toutes les flottes et tous les
+  mondes de l’auteur en sujet et tous les mondes, flottes et joueurs en cible (quantités 1, 2, 4 ou aucune), ajoutée
+  à un « D x R » qui perd, vide ou prend le monde : monde robotisé d’autrui (9, 10, 11 robots contre 10), monde humain
+  d’autrui (1, 2, 3 robots contre 8 humains), son propre monde humain (le monde devient robotisé), monde neutre vide
+  (il devient le sien), auteur Robotron ou Empereur, avec flottes porteuses de bombe, de MP et de non-convertis en
+  orbite. Avant : 64 combinaisons acceptées qui lèvent, toutes de la famille ci-dessus ; après : 0. Les autres
+  combinaisons qui lèvent étaient déjà refusées au dépôt (monde non possédé, humains et robots vers un même monde,
+  monde neutre).
+- Son propre monde (renfort ou robotisation) et un monde neutre vide (prise certaine pour un lot seul) ne sont pas
+  disputés : rien ne change.
+
+Lecture écartée : refuser le « D x R » lui-même chez autrui (ferme la règle de NBL-D138 pour un cas rare) ; borner
+le pire cas par la population publiée (4 × R contre le plancher de l’ouverture) : le propriétaire peut l’abaisser
+par des ordres cachés, et le refus ne touche que des combinaisons rares.
 
 ## Hors périmètre de la référence documentaire
 
