@@ -9,7 +9,7 @@ from .coloniser import Action, Order
 from .drafts import treasure_entry_anchor
 from .knowledge import (
     ActiveIndustryMineDetails, CONVERTED_DETAILS, DetailedFleet, ROBOT_DETAILS, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnPosturedFleet,
-    ActiveMevaMineDetails, BombedWorldIntel, PlunderedWorldIntel, carried_population, carries_bomb, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
+    ActiveMevaMineDetails, BombedWorldIntel, PlunderedWorldIntel, carried_converts, carried_population, carries_bomb, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
 )
 from .publication import PublishedReport, PublishedTreasureReport
 from .treasure_inventory import TreasureLocation
@@ -152,6 +152,7 @@ _MOTIVES = {
     "convertis": "Convertis",
     "destructions_en_combat": "Destructions en combat",
     "destructions_en_jihad": "Destructions en Jihad",
+    "martyrs": "Martyrs",
     "localisations": "Mondes localisés",
     "observations": "Mondes observés",
     "potentiel_exploration": "Potentiel d’exploration des mondes de départ",
@@ -309,6 +310,9 @@ def _world_details(
         # Lot C1 (NBL-D112) : `[2,7N]`, publié à son seul propriétaire.
         people = carried_population(fleet)
         people = f" + {people} non-convertis" if people else ""
+        # Lot C5 (NBL-D130) : `[2,7N,3C]`, ses convertis à bord.
+        converts = carried_converts(fleet)
+        people += f" + {converts} convertis" if converts else ""
         fleets.append(f'<li>{escape(fleet.id)} · {fleet.vc} VC + {fleet.vt} VT · {fleet.cargo_mp} MP{people} en cargaison'
                       f'{posture}{bomb}</li>')
     for foreign in report.foreign_fleets:

@@ -79,6 +79,9 @@ class Action(str, Enum):
     UNLOAD_MP = "decharger_mp"
     # Lot C1 (`cargaison-populations/1`) : R02 § V.3 pp. 23–24 et § VIII.1 pp. 46–47 (poids 5 et 13).
     UNLOAD_POPULATION = "decharger_non_convertis"
+    # Lot C5 (`missionnaire-cargaison/1`) : convertis et populations au prorata, R02 § V.3 pp. 23–24.
+    UNLOAD_CONVERTS = "decharger_convertis"
+    UNLOAD_POPULATIONS = "decharger_populations"
     UNLOAD_PC = "decharger_pc"
     UNLOAD_TREASURE = "decharger_tresor"
     LOAD_TREASURE = "charger_tresor"
@@ -96,6 +99,8 @@ class Action(str, Enum):
     CONVERT_VP_TO_VT_ON_FLEET = "convertir_vp_en_vt_flotte"
     LOAD_MP = "charger_mp"
     LOAD_POPULATION = "charger_non_convertis"
+    LOAD_CONVERTS = "charger_convertis"
+    LOAD_POPULATIONS = "charger_populations"
     MOVE = "deplacer"
     ROUTE = "suivre_trajet"
     FIRE = "tir_direct"
@@ -172,6 +177,9 @@ CATALOGUE = MappingProxyType({
     # Lot C1 : « Les populations et robots déchargés par les flottes sont comptées comme des populations
     # émigrées » (§ VIII.1 p. 46, poids 5) ; chargement avec les MP au poids 13 (§ VIII.1 p. 47).
     Action.UNLOAD_POPULATION: Rule("5", "F_f D (x) N", supported=False),
+    # Lot C5 : « F_f D (x) C » et « F_f D (x) P », même poids que « D x N » (§ VIII.1 p. 46).
+    Action.UNLOAD_CONVERTS: Rule("5", "F_f D (x) C", supported=False),
+    Action.UNLOAD_POPULATIONS: Rule("5", "F_f D (x) P", supported=False),
     # Lot M5 (`missionnaire-deconversion/1`) : R02 § V.3 p. 24, § VI.4.3 p. 31, § VIII.1 p. 46.
     Action.UNLOAD_PC: Rule("9", "F_f D (x) PC", supported=False),
     Action.UNLOAD_TREASURE: Rule("10", "T_t M", supported=False),
@@ -191,6 +199,9 @@ CATALOGUE = MappingProxyType({
     Action.MEVA: Rule("12", "F_f E x VC P|CM"),
     Action.LOAD_MP: Rule("13", "F_f C (x) MP", supported=False),
     Action.LOAD_POPULATION: Rule("13", "F_f C (x) N", supported=False),
+    # Lot C5 : « Populations (N, C, R) » au poids 13 (§ VIII.1 p. 47).
+    Action.LOAD_CONVERTS: Rule("13", "F_f C (x) C", supported=False),
+    Action.LOAD_POPULATIONS: Rule("13", "F_f C (x) P", supported=False),
     Action.MOVE: Rule("14", "F_f MM n", exclusive=True),
     Action.ROUTE: Rule("14", "F_f MM m n ... o", exclusive=True, supported=False),
     Action.FIRE: Rule("14", "F_f * F_g", exclusive=True, supported=False),
@@ -245,7 +256,12 @@ MP_ACTIONS = frozenset((Action.UNLOAD_MP, Action.LOAD_MP))
 # Lot M5 : les PC sont des MP de la cargaison déchargées au poids 9 (R02 § VI.4.3).
 CARGO_ACTIONS = MP_ACTIONS | frozenset((Action.UNLOAD_PC,))
 # Lot C1 (NBL-D108) : non-convertis chargés et déchargés par leur propriétaire, sur son propre monde.
-POPULATION_CARGO_ACTIONS = frozenset((Action.LOAD_POPULATION, Action.UNLOAD_POPULATION))
+# Lot C5 (NBL-D130) : convertis (« C x C », « D x C ») et populations au prorata (« C x P », « D x P »).
+CONVERT_CARGO_ACTIONS = frozenset((Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS, Action.UNLOAD_CONVERTS,
+                                   Action.UNLOAD_POPULATIONS))
+POPULATION_CARGO_ACTIONS = frozenset((Action.LOAD_POPULATION, Action.UNLOAD_POPULATION)) | CONVERT_CARGO_ACTIONS
+POPULATION_LOADS = frozenset((Action.LOAD_POPULATION, Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS))
+POPULATION_UNLOADS = frozenset((Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS))
 MOVEMENTS = frozenset((Action.MOVE, Action.ROUTE))
 # R02 § IV.2 : « E x N » partout, « E x C » et « E x P » dans le lot M4 seulement.
 CONVERT_EMIGRATIONS = frozenset((Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS))
@@ -356,6 +372,8 @@ MISSIONARY_EMIGRATION_PROFILE = Profile(slice="missionnaire-emigration/1")
 MISSIONARY_DECONVERSION_PROFILE = Profile(slice="missionnaire-deconversion/1")
 MISSIONARY_PENALTIES_PROFILE = Profile(slice="missionnaire-penalites/1")
 MISSIONARY_JIHAD_PROFILE = Profile(slice="missionnaire-jihad/1")
+# Lot C5 de la cargaison de populations (NBL-D130) : base `missionnaire-jihad/1`, maillon C1 et C2.
+MISSIONARY_CARGO_PROFILE = Profile(slice="missionnaire-cargaison/1")
 ROBOTRON_DESTRUCTIONS_PROFILE = Profile(slice="robotron-destructions/1")
 ROBOTRON_COMBAT_PROFILE = Profile(slice="robotron-combat/1")
 ROBOTRON_ROBOTS_PROFILE = Profile(slice="robotron-robots/1")
@@ -860,9 +878,35 @@ def missionary_jihad_supported(profile: Profile) -> bool:
     +4 en ATT contre la cible au-delà du maximum (NBL-D63), les 2 points par
     vaisseau détruit en Jihad sans pénalité D59 (NBL-D64) et les compteurs de
     corruption des mondes, publiés au Missionnaire (NBL-D65). Martyrs,
-    populations, industries et bombe restent hors tranche (NBL-D66).
+    populations, industries et bombe restent hors tranche (NBL-D66). Le lot C5 (`missionnaire-cargaison/1`)
+    reprend tout ce profil.
     """
-    return profile == MISSIONARY_JIHAD_PROFILE
+    return profile == MISSIONARY_JIHAD_PROFILE or missionary_population_cargo_supported(profile)
+
+
+def missionary_population_cargo_supported(profile: Profile) -> bool:
+    """Lot C5 (`missionnaire-cargaison/1`) : maillon de la chaîne du Missionnaire qui reprend M7 (NBL-D130).
+
+    Seul prédicat de chaîne du lot : il fait reprendre au profil tout `missionnaire-jihad/1` et rend vrai
+    `population_cargo_supported` (lots C1 et C2, sans C3 ni C4) ; la mécanique propre au lot est lue par
+    `convert_cargo_supported`.
+    """
+    return profile == MISSIONARY_CARGO_PROFILE
+
+
+def convert_cargo_supported(profile: Profile) -> bool:
+    """Lot C5 : convertis transportés, « C x C », « D x C », « C x P », « D x P » (R02 § V.3, § VI.4, § VIII.1).
+
+    Seul un Missionnaire charge ses convertis, depuis son propre monde (« Un missionnaire est le seul à pouvoir
+    charger ses convertis ») ; il les décharge sur son propre monde au poids 5, où ils arrivent comme des
+    convertis émigrés de sa Foi (NBL-D54, NBL-D131). « C x P » et « D x P » gardent le rapport N / C au prorata de
+    NBL-D53 (NBL-D132). Les convertis à bord ne convertissent pas, ne comptent pas pour les points et ne sont pas
+    déconvertis (NBL-D133). Au combat, la perte de populations se partage au prorata N / C ; les convertis tués
+    sont des martyrs (2 points à leur Foi, sauf tués par la cible de son Jihad) et des populations détruites pour
+    le tireur (NBL-D134). Mondes d'autrui, mondes neutres, déclarations « CP » et « DP » restent hors tranche
+    (NBL-D135).
+    """
+    return missionary_population_cargo_supported(profile)
 
 
 def robotron_destructions_supported(profile: Profile) -> bool:
@@ -1045,7 +1089,7 @@ def population_cargo_supported(profile: Profile) -> bool:
     déclarations CP/DP, convertis, robots, mines, mondes robotisés, attaque de robots et bombe d'une flotte
     chargée restent hors tranche, refusés au dépôt quand le joueur peut les prévoir (NBL-D113).
     """
-    return robotron_population_cargo_supported(profile)
+    return robotron_population_cargo_supported(profile) or missionary_population_cargo_supported(profile)
 
 
 def explorer_meva_mines_supported(profile: Profile) -> bool:
@@ -1104,6 +1148,8 @@ def profile_supported(profile: Profile) -> bool:
 def action_supported(profile: Profile, action: Action) -> bool:
     if action in POPULATION_DECLARATIONS:
         return population_rights_supported(profile)
+    if action in CONVERT_CARGO_ACTIONS:
+        return convert_cargo_supported(profile)
     if action in POPULATION_CARGO_ACTIONS:
         return population_cargo_supported(profile)
     if action in ROBOT_ACTIONS:
@@ -1363,6 +1409,19 @@ class PopulationCargo:
 
 
 @dataclass(frozen=True)
+class ConvertCargo:
+    """Lot C5 : convertis transportés par une flotte (R02 § V.3 p. 23, `F_189 "Miria" [2,7N,3C,2R]`).
+
+    Une seule Foi par flotte, celle de son propriétaire, seul à pouvoir charger ses convertis (NBL-D131) ;
+    `count` au moins 1. Profil `missionnaire-cargaison/1` seulement (NBL-D130).
+    """
+
+    fleet: str
+    faith: str
+    count: int
+
+
+@dataclass(frozen=True)
 class Snapshot:
     game: str
     turn: int
@@ -1389,6 +1448,8 @@ class Snapshot:
     # Lot C3 : droits en vigueur (déclarant, bénéficiaire) de « CP : j » et de « DP : j », triés (NBL-D120).
     population_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
     population_unloading_grants: Optional[tuple[tuple[str, str], ...]] = None
+    # Lot C5 : convertis transportés, triés par flotte (NBL-D130).
+    convert_cargo: Optional[tuple[ConvertCargo, ...]] = None
 
 
 @dataclass(frozen=True)
@@ -1516,6 +1577,7 @@ class Resolution:
     # Lot C3 : droits « CP : j » et « DP : j » après le poids 1 (NBL-D120).
     population_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
     population_unloading_grants: Optional[tuple[tuple[str, str], ...]] = None
+    convert_cargo: Optional[tuple[ConvertCargo, ...]] = None  # Lot C5 : après la mise au point.
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -1785,6 +1847,32 @@ def check_population_cargo(cargo, players, fleets, carriers=frozenset()) -> dict
     return {entry.fleet: entry.count for entry in cargo}
 
 
+def check_convert_cargo(cargo, players, fleets, population=MappingProxyType({})) -> dict[str, int]:
+    """Invariants des convertis transportés du lot C5 ; rend {flotte: convertis}.
+
+    R02 § V.3 p. 23 : « Un missionnaire est le seul à pouvoir charger ses convertis » ; la Foi des convertis
+    d'une flotte est donc celle de son propriétaire, un Missionnaire (NBL-D131). MP, non-convertis
+    (`population`, rendu par `check_population_cargo`) et convertis partagent la place de la flotte.
+    """
+    if type(cargo) is not tuple or any(type(entry) is not ConvertCargo or type(entry.fleet) is not str
+                                       or type(entry.faith) is not str or type(entry.count) is not int
+                                       for entry in cargo):
+        raise InvalidTurn("cargaison_convertis_invalide")
+    idents = [entry.fleet for entry in cargo]
+    if idents != sorted(set(idents)):
+        raise InvalidTurn("cargaison_convertis_non_triee_ou_plusieurs_fois")
+    for entry in cargo:
+        fleet = fleets.get(entry.fleet)
+        if fleet is None:
+            raise InvalidTurn("cargaison_convertis_flotte_inconnue")
+        owner = players.get(fleet.owner) if fleet.owner is not None else None
+        if entry.count < 1 or owner is None or owner.role != "missionnaire" or entry.faith != owner.id:
+            raise InvalidTurn("cargaison_convertis_invalide")
+        if fleet.cargo_mp + population.get(entry.fleet, 0) + entry.count > fleet.vc + fleet.vt * owner.car:
+            raise InvalidTurn("cargaison_populations_au_dela_de_la_capacite")
+    return {entry.fleet: entry.count for entry in cargo}
+
+
 def _check_snapshot(state):
     if not isinstance(state, Snapshot):
         raise InvalidTurn("instantane_invalide")
@@ -1959,9 +2047,14 @@ def _check_snapshot(state):
     elif state.bombs is not None:
         raise UnsupportedScenario("bombes_hors_tranche")
     if population_cargo_supported(state.profile):
-        check_population_cargo(state.population_cargo, players, fleets, frozenset(state.bombs.fleets))
+        population = check_population_cargo(state.population_cargo, players, fleets,
+                                            frozenset(state.bombs.fleets) if state.bombs is not None else frozenset())
+        if convert_cargo_supported(state.profile):
+            check_convert_cargo(state.convert_cargo, players, fleets, population)
     elif state.population_cargo is not None:
         raise UnsupportedScenario("cargaison_populations_hors_tranche")
+    if state.convert_cargo is not None and not convert_cargo_supported(state.profile):
+        raise UnsupportedScenario("cargaison_convertis_hors_tranche")
     if missionary_jihad_supported(state.profile):
         try:
             check_jihad_ledger(state.jihad, {p.id: p.role for p in players.values()}, worlds,
@@ -2017,12 +2110,26 @@ def _ordered_batch(state, batch, players):
         raise UnsupportedScenario("ordre_hors_tranche")
     if repeated_logistics(tuple(o for o in orders if o.action in CARGO_ACTIONS)):
         raise UnsupportedScenario("ordres_mp_multiples_hors_tranche")
-    if repeated_logistics(tuple(o for o in orders if o.action in POPULATION_CARGO_ACTIONS)):
+    if repeated_population_orders(orders):
         # Lot C1 : un chargement et un déchargement de populations au plus par flotte et par tour.
         raise InvalidTurn("ordres_populations_multiples")
     if any(o.player not in players for o in orders):
         raise InvalidTurn("joueur_d_ordre_inconnu")
     return orders
+
+
+def repeated_population_orders(orders) -> tuple[tuple[str, ...], ...]:
+    """Lots C1 et C5 : ordres de populations d'une même flotte au même poids (un chargement, un déchargement).
+
+    Lot C5 (NBL-D132) : « C x N », « C x C » et « C x P » d'une même flotte se cumulent dans un seul ordre
+    « C x P » ; la flotte n'en donne qu'un par tour, de même au déchargement. Sans le lot C5, seuls
+    « C x N » (poids 13) et « D x N » (poids 5) existent : même regroupement que par action.
+    """
+    groups = defaultdict(list)
+    for o in orders:
+        if o.action in POPULATION_CARGO_ACTIONS:
+            groups[CATALOGUE[o.action].phase, o.subject].append(o.id)
+    return tuple(sorted(tuple(sorted(ids)) for ids in groups.values() if len(ids) > 1))
 
 
 def _opening_treasure_unload(state: Snapshot, player: str, item_id: str) -> Optional[EngineTreasure]:
@@ -3332,6 +3439,7 @@ def _weight_twelve_meva(state, orders, positions, worlds, fleets, players, outco
 
 
 POPULATION_CARGO_SHRINK = "cargaison_de_populations_hors_tranche"
+MARTYR_POINTS = 2  # R02 § VI.4 p. 29 : « 2 points par martyr » (lot C5, NBL-D134).
 POPULATION_CARGO_CONTENTION = "chargements_populations_concurrents_hors_tranche"
 POPULATION_CARGO_LOSS = "cargaison_populations_et_perte_de_vaisseaux_hors_tranche"
 
@@ -3366,7 +3474,7 @@ def population_cargo_refusals(orders, positions, loaded, carriers, holds=None, *
       même monde avec deux flottes ou plus (partage du stock de population, lot C3) ; `contention=False` dans
       `cargaison-populations/2`, où le stock est partagé (NBL-D122).
     """
-    loading = {o.subject for o in orders if o.action is Action.LOAD_POPULATION}
+    loading = {o.subject for o in orders if o.action in POPULATION_LOADS}
     refused = defaultdict(set)
     by_site = defaultdict(list)
     withdrawn, shrinking = defaultdict(Counter), defaultdict(set)
@@ -3379,9 +3487,9 @@ def population_cargo_refusals(orders, positions, loaded, carriers, holds=None, *
             withdrawn[o.subject][ship] += amount if type(amount) is int and amount > 0 else 0
             shrinking[o.subject].add(o.id)
         if ((a in (Action.ROBOT_ATTACK, Action.BUILD_BOMB) and o.subject in (loaded | loading))
-                or (a is Action.LOAD_POPULATION and o.subject in carriers)):
+                or (a in POPULATION_LOADS and o.subject in carriers)):
             refused[POPULATION_CARGO_SHRINK].add(o.id)
-        if a is Action.LOAD_POPULATION and o.subject in positions:
+        if a in POPULATION_LOADS and o.subject in positions:
             by_site[o.player, positions[o.subject]].append(o.id)
     if holds is not None:
         for ident, ids in shrinking.items():
@@ -3545,6 +3653,143 @@ def _load_populations(orders, worlds, fleets, players, cargo, owners, robotized,
         events.append(Event("13", "chargement_populations", fleet.id, o.player, world.id, amount))
 
 
+def _faiths_present(ident, converts, contested) -> Counter:
+    """Convertis de chaque Foi présents sur un monde en cours de tour (lots M4 et M5 : `contested` après le poids 5)."""
+    if ident in contested:
+        return Counter(contested[ident])
+    if ident in converts:
+        faith, count = converts[ident]
+        return Counter({faith: count})
+    return Counter()
+
+
+def _store_faiths(ident, present, converts, contested) -> None:
+    """Range les convertis restants d'un monde : une Foi dans `converts`, plusieurs dans `contested`."""
+    converts.pop(ident, None)
+    contested.pop(ident, None)
+    left = Counter({faith: n for faith, n in present.items() if n})
+    if len(left) > 1:
+        contested[ident] = left
+    elif left:
+        converts[ident] = next(iter(left.items()))
+
+
+def _unload_missionary_cargo(orders, worlds, fleets, cargo, aboard, incoming, arriving, outcome, events) -> None:
+    """Lot C5, poids 5 : « F_f D (x) N », « F_f D (x) C » et « F_f D (x) P » sur son propre monde (NBL-D131).
+
+    § V.3 p. 24 : il faut être propriétaire du monde (déchargeur déclaré et monde vide : lots C3 et C4, hors de
+    ce profil, NBL-D135). § VIII.1 p. 46 : « Les populations et robots déchargés par les flottes sont comptées comme
+    des populations émigrées » : non-convertis et convertis rejoignent les arrivées du monde (même limite plafond
+    + 10) ; les convertis restent à la Foi de la flotte, son propriétaire, comme des convertis émigrés (NBL-D54).
+    « D x P » garde le rapport N / C de la cargaison, au prorata de NBL-D53 (NBL-D132). `cargo` : non-convertis
+    à bord ; `aboard` : convertis à bord.
+    """
+    for o in orders:
+        if o.action not in POPULATION_UNLOADS:
+            continue
+        fleet = fleets[o.subject]
+        world = worlds[fleet.world]
+        if world.owner != o.player:
+            outcome(o, "possession_au_poids_5_requise")
+            continue
+        if world.mining_capacity:
+            raise UnsupportedScenario("cargaison_populations_et_mine_hors_tranche")
+        nonconverted, converted = cargo.get(fleet.id, 0), aboard.get(fleet.id, 0)
+        pool = (nonconverted if o.action is Action.UNLOAD_POPULATION
+                else converted if o.action is Action.UNLOAD_CONVERTS else nonconverted + converted)
+        amount = pool if o.amount is None else o.amount
+        if amount > pool:
+            raise InvalidTurn("cargaison_convertis_insuffisante" if o.action is Action.UNLOAD_CONVERTS
+                              else "cargaison_populations_insuffisante")
+        if not amount:
+            outcome(o, "aucun_converti_a_decharger" if o.action is Action.UNLOAD_CONVERTS
+                    else "aucune_population_a_decharger")
+            continue
+        if o.action is Action.UNLOAD_POPULATION:
+            out_n, out_c = amount, 0
+        elif o.action is Action.UNLOAD_CONVERTS:
+            out_n, out_c = 0, amount
+        else:
+            out_c = _half_down(amount * converted, nonconverted + converted)
+            out_n = amount - out_c
+        cargo[fleet.id] = nonconverted - out_n
+        aboard[fleet.id] = converted - out_c
+        incoming[world.id][o.player] += amount
+        if out_c:
+            arriving[world.id][o.player] += out_c
+        outcome(o)
+        if out_n:
+            events.append(Event("5", "dechargement_populations", fleet.id, o.player, world.id, out_n))
+        if out_c:
+            events.append(Event("5", "dechargement_convertis", fleet.id, o.player, world.id, out_c))
+
+
+def _load_missionary_cargo(orders, worlds, fleets, players, cargo, aboard, owners, converts, contested, outcome,
+                           events) -> None:
+    """Lot C5, poids 13 : « F_f C (x) N », « F_f C (x) C » et « F_f C (x) P » depuis son propre monde (NBL-D131).
+
+    Après les MP (§ VIII.1 p. 47), dans la place restante ; x est un plafond (NBL-D109) ; le monde garde un
+    habitant. « Un missionnaire est le seul à pouvoir charger ses convertis » (§ V.3 p. 24) : « C x C » est
+    réservé au Missionnaire, qui ne charge que des convertis de sa Foi ; « C x P » prend non-convertis et
+    convertis de sa Foi au prorata de NBL-D53, jamais les convertis d'une autre Foi (NBL-D132). Un seul joueur,
+    le propriétaire, charge sur un monde (pas de déclaration dans ce profil, NBL-D135), une flotte au plus
+    (`population_cargo_refusals`) : pas de partage.
+    """
+    for o in orders:
+        if o.action not in POPULATION_LOADS:
+            continue
+        fleet = fleets[o.subject]
+        world = worlds[fleet.world]
+        if world.owner != o.player:
+            outcome(o, "possession_au_poids_13_requise")
+            continue
+        if world.mining_capacity:
+            raise UnsupportedScenario("cargaison_populations_et_mine_hors_tranche")
+        missionary = players[o.player].role == "missionnaire"
+        if o.action is Action.LOAD_CONVERTS and not missionary:
+            outcome(o, "convertis_reserves_au_missionnaire")
+            continue
+        present = _faiths_present(world.id, converts, contested)
+        free = world.population - sum(present.values())
+        own = present[o.player] if missionary else 0
+        pool_n, pool_c = ((free, 0) if o.action is Action.LOAD_POPULATION
+                          else (0, own) if o.action is Action.LOAD_CONVERTS else (free, own))
+        room = (fleet.vc + fleet.vt * players[o.player].car - fleet.cargo_mp
+                - cargo.get(fleet.id, 0) - aboard.get(fleet.id, 0))
+        request = min(room, pool_n + pool_c, world.population - 1)
+        if o.amount is not None:
+            request = min(request, o.amount)
+        if request <= 0:
+            outcome(o, "aucun_converti_chargeable" if o.action is Action.LOAD_CONVERTS
+                    else "aucune_population_chargeable")
+            continue
+        taken_c = _half_down(request * pool_c, pool_n + pool_c)
+        taken_n = request - taken_c
+        cargo[fleet.id] = cargo.get(fleet.id, 0) + taken_n
+        aboard[fleet.id] = aboard.get(fleet.id, 0) + taken_c
+        owners[fleet.id] = fleet.owner
+        worlds[world.id] = replace(world, population=world.population - request)
+        if taken_c:
+            present[o.player] -= taken_c
+            _store_faiths(world.id, present, converts, contested)
+        outcome(o)
+        if taken_n:
+            events.append(Event("13", "chargement_populations", fleet.id, o.player, world.id, taken_n))
+        if taken_c:
+            events.append(Event("13", "chargement_convertis", fleet.id, o.player, world.id, taken_c))
+
+
+def _split_cargo_loss(lost, nonconverted, converted) -> tuple[int, int]:
+    """Lot C5 (NBL-D134) : populations perdues au combat, (non-convertis, convertis), au prorata de NBL-D53.
+
+    § VI.4.2 p. 30 : les VP « peuvent tirer sélectivement sur les convertis ou les non-convertis, ce qu'une flotte
+    ne peut pas faire » ; la perte d'une cargaison se répartit donc sans choix, au rapport N / C, la demi-unité
+    aux non-convertis.
+    """
+    taken_c = _half_down(lost * converted, nonconverted + converted) if lost else 0
+    return lost - taken_c, taken_c
+
+
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
     """Résout uniquement le profil pilote. Aucun résultat partiel en cas de refus."""
     players, worlds, fleets = _check_snapshot(state)
@@ -3566,7 +3811,20 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # et propriétaire de chaque flotte chargée, suivi à chaque phase avec la place (NBL-D113, NBL-D117).
     cargo_enabled = population_cargo_supported(state.profile)
     population_cargo = {e.fleet: e.count for e in state.population_cargo} if cargo_enabled else {}
-    cargo_owners = {ident: fleets[ident].owner for ident in population_cargo}
+    # Lot C5 (NBL-D130) : convertis à bord, de la Foi du propriétaire de la flotte (`check_convert_cargo`).
+    convert_enabled = convert_cargo_supported(state.profile)
+    aboard = {e.fleet: e.count for e in state.convert_cargo} if convert_enabled else {}
+    cargo_owners = {ident: fleets[ident].owner for ident in (*population_cargo, *aboard)}
+
+    def carried_people():
+        # Lot C5 : non-convertis et convertis transportés, ensemble dans la place et la défense (§ VII.1.2 p. 37).
+        if not aboard:
+            return population_cargo
+        people = Counter(population_cargo)
+        people.update(aboard)
+        return dict(people)
+
+    martyrs = Counter()  # Lot C5 (NBL-D134) : 2 points par martyr, à sa Foi (R02 § VI.4 p. 29).
     # Lot C2 (NBL-D116) : populations transportées que chaque tireur détruit au poids 14.
     cargo_kills = Counter()
     # Lot M7 : registre du Jihad, même contrôle des déclarations qu'au dépôt (NBL-D62).
@@ -3731,7 +3989,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
 
     def frame(label):
         if cargo_owners:
-            _follow_population_cargo(population_cargo, cargo_owners, fleets, players)
+            _follow_population_cargo(carried_people(), cargo_owners, fleets, players)
         if treasure_holders and holder_fingerprints(guarded_treasures, worlds, fleets) != treasure_holders:
             raise UnsupportedScenario("contenant_de_tresor_non_statique")
         if blockades is not None and label != "mise_au_point":
@@ -3822,9 +4080,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     guard_blockade()
     expenses = _check_orders(state, orders, players, worlds, fleets, blockades=blockades)
     if cargo_enabled:
+        people = carried_people()
         cargo_refusals = population_cargo_refusals(orders, {f.id: f.world for f in fleets.values()},
-                                                   frozenset(population_cargo), frozenset(carriers),
-                                                   population_cargo_holds(fleets, players, population_cargo),
+                                                   frozenset(i for i, n in people.items() if n), frozenset(carriers),
+                                                   population_cargo_holds(fleets, players, people),
                                                    contention=not rights_enabled)
         if cargo_refusals:
             raise UnsupportedScenario(next(iter(cargo_refusals)))
@@ -3992,7 +4251,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     for subject, cost in expenses.items():
         w = worlds[subject]
         worlds[subject] = replace(w, population=w.population - cost, mp=w.mp - cost)
-    if cargo_enabled:
+    if convert_enabled:
+        # Lot C5 : non-convertis et convertis déchargés sur son propre monde (NBL-D131).
+        _unload_missionary_cargo(orders, worlds, fleets, population_cargo, aboard, incoming, arriving, outcome, events)
+    elif cargo_enabled:
         capture_enabled = population_capture_supported(state.profile)
         landed = _unload_populations(orders, worlds, fleets, population_cargo, robotized, incoming, outcome, events,
                                      frozenset(population_grants[1]) if rights_enabled else None,
@@ -4149,8 +4411,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _apply_mp_orders(orders, Action.LOAD_MP, worlds, fleets, players, outcome, events,
                          loading_grants=None if mp_loading_grants is None else frozenset(mp_loading_grants),
                          allocate=allocate, report_loads=mp_load_report_supported(state.profile),
-                         occupied=population_cargo if cargo_enabled else None)
-        if cargo_enabled:
+                         occupied=carried_people() if cargo_enabled else None)
+        if convert_enabled:
+            # Lot C5 : « Populations (N, C, R) » après les MP (§ VIII.1 p. 47, NBL-D131, NBL-D132).
+            _load_missionary_cargo(orders, worlds, fleets, players, population_cargo, aboard, cargo_owners, converts,
+                                   contested, outcome, events)
+        elif cargo_enabled:
             # R02 § VIII.1 p. 47 : « Matières premières (MP) », puis « Populations (N, C, R) » (NBL-D109).
             _load_populations(orders, worlds, fleets, players, population_cargo, cargo_owners, robotized,
                               outcome, events, grants=frozenset(population_grants[0]) if rights_enabled else None,
@@ -4238,10 +4504,25 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                          allow_fleet_depletion=fleet_destruction_supported(state.profile),
                                          jihads=jihad_targets(ledger),
                                          # Lot C2 (NBL-D115) : MP et populations dans la défense de la cible.
-                                         carried=population_cargo)
+                                         carried=carried_people())
         except CombatOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
         people_lost = dict(combat.population_losses)
+        # Lot C5 (NBL-D134) : (non-convertis, convertis) perdus par flotte, au prorata N / C de la cargaison.
+        split_lost = {target: _split_cargo_loss(count, population_cargo.get(target, 0), aboard.get(target, 0))
+                      for target, count in people_lost.items()}
+        jihad_aims = jihad_targets(ledger)
+
+        def cargo_casualties(author, unit, target, lost_n, lost_c):
+            # Lot C5 (NBL-D134) : populations détruites par un tireur ; un Missionnaire les paie (−1) ou les gagne
+            # en Jihad (+2, aussi sur un monde corrompu) comme ses vaisseaux détruits (D59, D64) ; les convertis
+            # tués sont des martyrs de la Foi de la flotte, sauf tués par la cible de son Jihad.
+            victim = before_fire[target].owner
+            if players[author].role == "missionnaire" and lost_n + lost_c:
+                destructions.append((author, unit, victim, target, lost_n + lost_c, before_fire[target].world))
+            if lost_c and victim != author and jihad_aims.get(victim) != author:
+                martyrs[victim] += lost_c
+                events.append(Event("14", "martyrs_en_cargaison", target, victim, author, lost_c))
         for shot in combat.shots:
             order, damage = shot.order, shot.damage
             if damage is None and not shot.grouped:
@@ -4258,8 +4539,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         carriers_before_combat[order.target], fleets[order.target], damage,
                     )
                 lost_people = people_lost.get(order.target, 0)
+                lost_n, lost_c = split_lost.get(order.target, (0, 0)) if convert_enabled else (lost_people, 0)
                 for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost),
-                                     ("mp", damage.cargo_lost - lost_people), ("n", lost_people)):
+                                     ("mp", damage.cargo_lost - lost_people), ("n", lost_n), ("c", lost_c)):
                     if amount:
                         events.append(Event("14", f"perte_{kind}_combat", order.target, fleets[order.target].owner,
                                             order.subject, amount))
@@ -4268,6 +4550,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     cargo_kills[order.player] += lost_people
                     events.append(Event("14", "populations_detruites_en_cargaison", order.subject, order.player,
                                         order.target, lost_people))
+                    if convert_enabled:
+                        cargo_casualties(order.player, order.subject, order.target, lost_n, lost_c)
         for group in combat.grouped_losses:
             damage, target = group.damage, group.target
             if target in carriers_before_combat:
@@ -4287,11 +4571,28 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 destructions.extend((o.player, o.subject, before_fire[target].owner, target, shares[o.subject],
                                      before_fire[target].world) for o in shooters)
             lost_people = people_lost.get(target, 0)
+            lost_n, lost_c = split_lost.get(target, (0, 0)) if convert_enabled else (lost_people, 0)
             for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost),
-                                 ("mp", damage.cargo_lost - lost_people), ("n", lost_people)):
+                                 ("mp", damage.cargo_lost - lost_people), ("n", lost_n), ("c", lost_c)):
                 if amount:
                     events.append(Event("14", f"perte_{kind}_combat", target, fleets[target].owner, amount=amount))
-            if lost_people:
+            if lost_people and convert_enabled:
+                # Lot C5 (NBL-D134) : non-convertis et convertis partagés séparément entre les tireurs, au prorata
+                # de leur puissance exacte (NBL-D60), pour attribuer chaque martyr.
+                shooters = sorted((s.order for s in combat.shots if s.grouped and s.order.target == target),
+                                  key=lambda o: o.subject)
+                powers = tuple((o.subject, attack_power(before_fire[o.subject], players[o.player],
+                                                        jihad_bonus(jihad_aims, o.player, before_fire[target].owner)))
+                               for o in shooters)
+                shares_n, shares_c = split_grouped_loss(lost_n, powers), split_grouped_loss(lost_c, powers)
+                for o in shooters:
+                    share = shares_n[o.subject] + shares_c[o.subject]
+                    if share:
+                        cargo_kills[o.player] += share
+                        events.append(Event("14", "populations_detruites_en_cargaison", o.subject, o.player,
+                                            target, share))
+                        cargo_casualties(o.player, o.subject, target, shares_n[o.subject], shares_c[o.subject])
+            elif lost_people:
                 # NBL-D116 : part de chaque tireur au prorata de sa puissance exacte, comme ses vaisseaux
                 # détruits (NBL-D60, NBL-D68).
                 shooters = sorted((s.order for s in combat.shots if s.grouped and s.order.target == target),
@@ -4307,7 +4608,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         events.append(Event("14", "populations_detruites_en_cargaison", o.subject, o.player,
                                             target, shares[o.subject]))
         for target, lost_people in combat.population_losses:
-            population_cargo[target] -= lost_people
+            if convert_enabled:
+                lost_n, lost_c = split_lost[target]
+                population_cargo[target] = population_cargo.get(target, 0) - lost_n
+                aboard[target] = aboard.get(target, 0) - lost_c
+            else:
+                population_cargo[target] -= lost_people
 
     # D14 : tirer sur l'univers complet, avant les gardes d'interaction et de
     # capture. Une sortie hors tranche ne se remplace jamais par une autre.
@@ -4383,6 +4689,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             robotron_kills[author] += 2 * count
         elif players[author].role in ("empereur", "antiquaire"):
             human_losses[author] -= count
+        elif convert_enabled and players[author].role == "missionnaire":
+            # Lot C5 (NBL-D134) : comptées avec ses vaisseaux détruits (D59, D64), dans `destructions`.
+            continue
         else:
             # Autres classes (Missionnaire et martyrs, § VI.4) : à trancher avec C5.
             raise UnsupportedScenario("populations_detruites_en_cargaison_hors_tranche")
@@ -4788,7 +5097,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 # publiés à chaque tour, même à zéro.
                 motives += (("bombes_larguees", BOMB_POINTS * bombs_dropped[p.id]),
                             ("industries_detruites", industry_kills[p.id]))
-        if bomb_enabled and p.role != "robotron" and (bombs_dropped[p.id] or human_losses[p.id]):
+        if (bomb_enabled or convert_enabled) and p.role != "robotron" and (bombs_dropped[p.id] or human_losses[p.id]):
             # Lot R7 (R02 § VII.1.4 p. 39, NBL-D99) : « tout joueur non robotron utilisant la bombe se verra
             # pénalisé de 100 points » ; publié seulement s'il n'est pas nul, comme NBL-D59. Lot C2 : des
             # populations transportées détruites sans bombe (NBL-D116) ; seul ce lot en ajoute.
@@ -4805,6 +5114,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if jihad_gains[p.id]:
             # NBL-D64 : publié seulement s'il n'est pas nul, comme le motif de D59.
             motives += (("destructions_en_jihad", jihad_gains[p.id]),)
+        if martyrs[p.id]:
+            # Lot C5 (R02 § VI.4 p. 29, NBL-D134) : « 2 points par martyr », publié seulement s'il n'est pas nul.
+            motives += (("martyrs", MARTYR_POINTS * martyrs[p.id]),)
         if plunder_points[p.id]:
             motives += (("pillages", plunder_points[p.id]),)
         motives += treasure_points.get(p.id, ()) + collection_points.get(p.id, ())
@@ -4826,7 +5138,15 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                                for ident, count in sorted(population_cargo.items()) if count)
                         if cargo_enabled else None,
                         population_loading_grants=population_grants[0],
-                        population_unloading_grants=population_grants[1])
+                        population_unloading_grants=population_grants[1],
+                        convert_cargo=tuple(ConvertCargo(ident, fleets[ident].owner, count)
+                                            for ident, count in sorted(aboard.items()) if count)
+                        if convert_enabled else None)
+    if convert_enabled:
+        # Lot C5 : invariants de la cargaison finale (place, Foi du propriétaire), comme à l'ouverture.
+        final_fleets, final_players = {f.id: f for f in result.final.fleets}, {p.id: p for p in result.players}
+        check_convert_cargo(result.convert_cargo, final_players, final_fleets,
+                            check_population_cargo(result.population_cargo, final_players, final_fleets))
     if robots is not None:
         # Invariants de R3 sur l'état final : mondes robotisés possédés et peuplés.
         check_robots(result.robots, {w.id: w for w in result.final.worlds})

@@ -22,13 +22,13 @@ Source : [règlement R02 du 14 septembre 2002](https://nebula.ludimail.net/regle
 | Exception du pillage qui rend un monde entièrement converti | § VI.4.2 p. 30 ; § VI.2.1 pp. 27–28 | Avec le pillage (absent de la base de M3) |
 | Information du Missionnaire par ses convertis ; information de l’ancien propriétaire | § VI.4.3 p. 31 | **M3** ([NBL-D49](decisions.md#nbl-d49--ce-que-les-convertis-et-la-perte-dun-monde-font-voir-acceptée-le-12-décembre-2026)) |
 | Émigration de convertis (`E x C`, `E x P`), capture par la Foi des convertis émigrés | § IV.2 pp. 14–15 ; § V.3 p. 24 (prorata) | **M4** (`missionnaire-emigration/1`), prorata selon [NBL-D53](decisions.md#nbl-d53--répartition-de--e-x-p--au-prorata-acceptée-le-13-décembre-2026), arrivée et conflit de Foi selon [NBL-D54](decisions.md#nbl-d54--les-convertis-émigrés-restent-à-leur-foi-acceptée-le-13-décembre-2026) ; dès M2, « E x N » n’emmène que des non-convertis ([NBL-D46](decisions.md#nbl-d46--lémigration-raccordée-nemmène-que-des-non-convertis-acceptée-le-12-décembre-2026)) |
-| Chargement et déchargement de populations et de convertis (`C x C`, `D x C`, `C x P`, `D x P`) | § V.3 pp. 23–24 ; § VIII.1 pp. 46–47 (poids 5 et 13) | Hors M4 : aucune base du Missionnaire ne transporte de population dans les flottes (seulement des MP) ; la cargaison de non-convertis existe depuis C1 dans la chaîne du Robotron ; convertis : lot C5 du [plan](cargaison-populations.md) |
+| Chargement et déchargement de populations et de convertis (`C x C`, `D x C`, `C x P`, `D x P`) | § V.3 pp. 23–24 ; § VIII.1 pp. 46–47 (poids 5 et 13) | **C5** (`missionnaire-cargaison/1`, sur M7, avec C1 et C2), son propre monde seulement : [NBL-D130 à NBL-D132](decisions.md#nbl-d130--lot-c5--nouveau-profil-missionnaire-cargaison1-acceptée-le-14-décembre-2026) ; monde d’autrui, déclarations et monde vide hors tranche ([NBL-D135](decisions.md#nbl-d135--hors-tranche-de-c5-acceptée-le-14-décembre-2026)) ; [plan](cargaison-populations.md) |
 | Déconversion par PC (`F_f D x PC`), 1 chance sur 2 par PC, points du marchand | § V.3 p. 24 ; § VI.4.3 p. 31 ; § VI.7 p. 35 ; § VIII.1 p. 46 (poids 9) | **M5** (`missionnaire-deconversion/1`) : ordre selon [NBL-D56](decisions.md#nbl-d56--qui-décharge-des-pc-où-et-combien-acceptée-le-13-décembre-2026), tirages selon [NBL-D57](decisions.md#nbl-d57--un-tirage-par-pc-monde-par-monde-acceptée-le-13-décembre-2026), capture selon [NBL-D58](decisions.md#nbl-d58--monde-déconverti-et-règles-complètes-de-capture-acceptée-le-13-décembre-2026) ; points du Marchand hors tranche (classe absente de la base) |
-| −1 point par vaisseau, population ou industrie détruit en combat, sauf Jihad | § VI.4 p. 29 | **M6** (`missionnaire-penalites/1`) pour les vaisseaux, selon [NBL-D59](decisions.md#nbl-d59--ce-que-le-missionnaire-paie-pour-ses-tirs-acceptée-le-13-décembre-2026) et, dans un tir concentré, [NBL-D60](decisions.md#nbl-d60--part-du-missionnaire-dans-un-tir-concentré-acceptée-le-13-décembre-2026) ; aucune population ni industrie ne peut être détruite ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026)) ; exception du Jihad dans **M7** ([NBL-D64](decisions.md#nbl-d64--points-du-jihad-et-vaisseaux-dun-monde-corrompu-acceptée-le-13-décembre-2026)) |
-| 2 points par martyr, sauf s’il est tué par la cible du Jihad | § VI.4 p. 29 | Hors tranche ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026), [NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) : aucune base ne tue de population ; après les tirs sur les populations |
+| −1 point par vaisseau, population ou industrie détruit en combat, sauf Jihad | § VI.4 p. 29 | **M6** (`missionnaire-penalites/1`) pour les vaisseaux, selon [NBL-D59](decisions.md#nbl-d59--ce-que-le-missionnaire-paie-pour-ses-tirs-acceptée-le-13-décembre-2026) et, dans un tir concentré, [NBL-D60](decisions.md#nbl-d60--part-du-missionnaire-dans-un-tir-concentré-acceptée-le-13-décembre-2026) ; aucune population ni industrie ne peut être détruite ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026)) ; populations d’une cargaison dans **C5** ([NBL-D134](decisions.md#nbl-d134--combat-dune-flotte-chargée-de-convertis--partage-n--c-martyrs-et-points-acceptée-le-14-décembre-2026)) ; exception du Jihad dans **M7** ([NBL-D64](decisions.md#nbl-d64--points-du-jihad-et-vaisseaux-dun-monde-corrompu-acceptée-le-13-décembre-2026)) |
+| 2 points par martyr, sauf s’il est tué par la cible du Jihad | § VI.4 p. 29 | **C5** pour les convertis d’une cargaison tués au combat ([NBL-D134](decisions.md#nbl-d134--combat-dune-flotte-chargée-de-convertis--partage-n--c-martyrs-et-points-acceptée-le-14-décembre-2026)) ; convertis d’un monde : avec les tirs sur les populations ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026), [NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) |
 | Ordre `J:j`, un seul Jihad, changement après 5 tours | § VI.4.1 p. 29 ; annexe « Liste des ordres » | **M7** (`missionnaire-jihad/1`), selon [NBL-D62](decisions.md#nbl-d62--lordre--jj--et-le-délai-de-cinq-tours-acceptée-le-13-décembre-2026) |
 | +4 en ATT contre la cible du Jihad, au-delà du maximum | § VI.4.1 p. 29 | **M7**, selon [NBL-D63](decisions.md#nbl-d63--le-4-en-att-ne-vaut-que-contre-la-cible-du-jihad-acceptée-le-13-décembre-2026) |
-| 2 points par population, vaisseau ou industrie de la cible détruit, y compris sur un monde corrompu | § VI.4 et VI.4.1 p. 29 | **M7** pour les vaisseaux, selon [NBL-D64](decisions.md#nbl-d64--points-du-jihad-et-vaisseaux-dun-monde-corrompu-acceptée-le-13-décembre-2026) ; populations et industries hors tranche ([NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) |
+| 2 points par population, vaisseau ou industrie de la cible détruit, y compris sur un monde corrompu | § VI.4 et VI.4.1 p. 29 | **M7** pour les vaisseaux, selon [NBL-D64](decisions.md#nbl-d64--points-du-jihad-et-vaisseaux-dun-monde-corrompu-acceptée-le-13-décembre-2026) ; **C5** pour les populations d’une cargaison (NBL-D134) ; populations d’un monde et industries hors tranche ([NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) |
 | Mondes corrompus : premier capteur, propriétaire actuel ou 5 tours de possession, indication dans le CR | § VI.4.1 p. 29 ; § VIII.1 p. 47 (compteurs) | **M7**, selon [NBL-D65](decisions.md#nbl-d65--compteurs-de-corruption-et-indication-dans-le-compte-rendu-acceptée-le-13-décembre-2026) |
 | Bombe sans pénalité de 100 points en Jihad | § VII.1.4 p. 39 | Avec la bombe, absente de la base ([NBL-D66](decisions.md#nbl-d66--martyrs-populations-industries-et-bombe-du-jihad-hors-tranche-acceptée-le-13-décembre-2026)) |
 | Tirs sélectifs des VP sur convertis ou non-convertis | § VI.4.2 p. 30 ; § VII.1.1 p. 36 | Avec les tirs sur les populations ([NBL-D61](decisions.md#nbl-d61--martyrs-et-tir-sélectif-des-vp-hors-tranche-acceptée-le-13-décembre-2026)) |
@@ -395,9 +395,10 @@ Restent hors tranche :
   conflits. Les raccorder suppose d’abord une cargaison de populations pour
   toutes les classes : depuis le lot C1 ([plan](cargaison-populations.md),
   NBL-D108 à NBL-D113), « C x N » et « D x N » existent dans la seule chaîne du
-  Robotron (`cargaison-populations/1`) ; les convertis sont le lot C5, sur un
-  maillon du Missionnaire qui reprendra `population_cargo_supported`, et le
-  prorata de « C x P » et « D x P » suivra alors D53 ;
+  Robotron (`cargaison-populations/1`) ; les convertis sont le lot C5
+  (`missionnaire-cargaison/1`, ci-dessous), maillon du Missionnaire qui reprend
+  `population_cargo_supported`, avec le prorata de D53 pour « C x P » et
+  « D x P » ;
 - l’émigration de robots (« E x R ») et vers un trou noir (refusée par la base,
   comme dans M3) ;
 - le brouillon web ne propose pas encore « E x C » ni « E x P » : ils se
@@ -747,4 +748,33 @@ résolution, hors des limites de base que M6 lève à l’identique ; ce tirage
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_jihad.py -v
+```
+
+## C5 — Profil `missionnaire-cargaison/1`
+
+Lot C5 du [plan de la cargaison de populations](cargaison-populations.md#lot-c5), décisions NBL-D130 à NBL-D135.
+Maillon sur `missionnaire-jihad/1` (M1 à M7) qui reprend C1 et C2 (`population_cargo_supported`) et ajoute les
+convertis transportés (`convert_cargo_supported`, champ `convert_cargo`).
+
+- **Ordres** : « F_f C (x) C » et « F_f C (x) P » au poids 13, « F_f D (x) C » et « F_f D (x) P » au poids 5, avec
+  « C x N » et « D x N » de C1, sur son propre monde seulement. « Un missionnaire est le seul à pouvoir charger ses
+  convertis » (§ V.3 p. 24) : « C x C » est réservé au Missionnaire et à sa Foi ; « C x P » d’un autre joueur ne
+  prend que des non-convertis. Un chargement et un déchargement au plus par flotte et par tour (NBL-D131).
+- **Prorata** : « C x P » et « D x P » gardent le rapport N / C avec l’arrondi de D53 (NBL-D132). M0, 10 habitants
+  dont 4 convertis : « C 5 P » emporte 3 N et 2 C.
+- **Arrivée** : les convertis déchargés sont des émigrés de la Foi de la flotte (D54) : avec les convertis de sa
+  Foi, ou en conflit A3 avec une autre Foi présente, à l’étape « Conversion » ; limite plafond + 10.
+- **À bord** : ni conversion, ni « 1 point pour 10 convertis », ni déconversion par les PC (NBL-D133).
+- **Combat** (NBL-D134) : perte d’une flotte chargée répartie N / C au prorata ; 2 points par martyr à la Foi,
+  sauf converti tué par la cible de son Jihad ; Missionnaire tireur −1 par population détruite, +2 en Jihad ;
+  Empereur et Antiquaire −1. FM (M) 2 VC + 6 VT, 4 N et 2 C, touché par 5 VC : 1 converti tué, M +2.
+- **Hors tranche** (NBL-D135) : monde d’autrui ou neutre, déclarations « CP » / « DP », prise d’un monde vide,
+  mines ; refus au dépôt (`cargaison_populations_monde_d_autrui_hors_tranche`,
+  `cargaison_populations_et_mine_hors_tranche`) et à la résolution (refus motivé ou même code).
+- **Visibilité** : le propriétaire seul voit ses convertis à bord (`[2,7N,3C]`) ; motif `martyrs` publié à la Foi.
+
+Mesures (NBL-D70, matrice, fuzz différentiel) : voir [le plan](cargaison-populations.md#mesures-du-lot-c5).
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_cargaison.py -v
 ```

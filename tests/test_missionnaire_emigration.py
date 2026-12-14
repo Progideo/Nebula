@@ -83,12 +83,13 @@ class ProfileTests(unittest.TestCase):
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
         for profile in profiles:
             if profile not in (PROFILE, engine.MISSIONARY_DECONVERSION_PROFILE, engine.MISSIONARY_PENALTIES_PROFILE,
-                               engine.MISSIONARY_JIHAD_PROFILE):
+                               engine.MISSIONARY_JIHAD_PROFILE, engine.MISSIONARY_CARGO_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(action_supported(profile, EC) or action_supported(profile, EP))
                     self.assertFalse(engine.missionary_emigration_supported(profile))
-        # Le chargement de populations n'existe dans aucune base : hors tranche (docs/missionnaire.md).
-        self.assertFalse(any("population" in a.value and a.value.startswith(("charger", "decharger")) for a in Action))
+        # Le chargement de populations n'existe dans aucune base de M4 : hors tranche (docs/missionnaire.md) ; il
+        # n'arrive dans la chaîne du Missionnaire qu'avec le lot C5 (`missionnaire-cargaison/1`).
+        self.assertFalse(any(action_supported(PROFILE, a) for a in engine.POPULATION_CARGO_ACTIONS))
 
     def test_m3_profile_refuses_the_new_orders_on_both_sides(self):
         state = replace(setup(converts=(Converts("E0", "M", 4),), E0=INDUSTRIAL), profile=MISSIONARY_CONVERSION_PROFILE)

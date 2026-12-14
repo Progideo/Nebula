@@ -148,7 +148,8 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(J.value, "declarer_jihad")
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
         for profile in profiles:
-            if profile != PROFILE:
+            # Le lot C5 (`missionnaire-cargaison/1`, NBL-D130) reprend tout ce profil.
+            if profile not in (PROFILE, engine.MISSIONARY_CARGO_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.missionary_jihad_supported(profile))
                     self.assertFalse(action_supported(profile, J))

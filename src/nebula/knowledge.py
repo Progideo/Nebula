@@ -17,7 +17,8 @@ from .coloniser import (
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, POPULATION_CARGO_ACTIONS, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder,
     UnsupportedScenario, population_cargo_refusals, population_cargo_supported, population_rights_supported,
-    population_capture_supported, POPULATION_CARGO_SHRINK,
+    population_capture_supported, POPULATION_CARGO_SHRINK, POPULATION_UNLOADS, convert_cargo_supported,
+    repeated_population_orders,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -375,9 +376,36 @@ class OwnPopulationFleet(OwnPosturedFleet):
             raise ValueError("cargaison_populations_publiee_invalide")
 
 
+@dataclass(frozen=True)
+class OwnConvertFleet(OwnPosturedFleet):
+    """Lot C5 : sa propre flotte, qui transporte des convertis de sa Foi (R02 § V.3 p. 23, `[2,7N,3C]`, NBL-D130).
+
+    `population` : non-convertis à bord, 0 compris ; `converts` : au moins 1. Une flotte sans converti reste
+    publiée en `OwnPopulationFleet` ; jamais pour une flotte d'autrui (`[?]`, p. 52, NBL-D112).
+    """
+
+    population: int
+    converts: int
+
+    def __post_init__(self):
+        if (type(self.population) is not int or self.population < 0 or type(self.converts) is not int
+                or self.converts < 1):
+            raise ValueError("cargaison_convertis_publiee_invalide")
+
+
 def carried_population(fleet) -> int:
     """Lot C1 : non-convertis publiés dans sa propre flotte (0 hors du profil ou sans cargaison)."""
-    return fleet.population if isinstance(fleet, OwnPopulationFleet) else 0
+    return fleet.population if isinstance(fleet, (OwnPopulationFleet, OwnConvertFleet)) else 0
+
+
+def carried_converts(fleet) -> int:
+    """Lot C5 : convertis publiés dans sa propre flotte (0 hors du profil ou sans converti)."""
+    return fleet.converts if isinstance(fleet, OwnConvertFleet) else 0
+
+
+def carried_people(fleet) -> int:
+    """Lots C1 et C5 : populations publiées dans sa propre flotte, non-convertis et convertis."""
+    return carried_population(fleet) + carried_converts(fleet)
 
 
 @dataclass(frozen=True)
@@ -388,7 +416,7 @@ class _KnowledgeData:
     dep: int
     worlds: tuple[Union[WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
                         BombedWorldIntel], ...]
-    own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet, OwnBombFleet, OwnPopulationFleet], ...]
+    own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet, OwnBombFleet, OwnPopulationFleet, OwnConvertFleet], ...]
     encounters: tuple[str, ...] = ()
 
 
@@ -1065,14 +1093,16 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "possession_monde_de_charge_non_etablie", (o.id,)))
 
     if population_orders or (population_cargo_supported(profile)
-                             and any(carried_population(f) for f in fleets.values())):
+                             and any(carried_people(f) for f in fleets.values())):
         # Lot C1 (NBL-D113) : une flotte chargée à l'ouverture refuse aussi robots et bombe ; lot C2 (NBL-D117) :
         # sondage et cession bornés par la place.
         diagnostics.extend(_population_cargo_diagnostics(view, population_orders, orders, fleets, worlds,
                                                          arrivals if pop_extension else None,
                                                          rights=population_rights_supported(profile),
                                                          capture=population_capture_supported(profile),
-                                                         captures=frozenset(potential_captures)))
+                                                         captures=frozenset(potential_captures),
+                                                         converts=convert_cargo_supported(profile),
+                                                         own_role=own_role))
     for o, fleet in pc_unloads:
         # Lot M5 (NBL-D56) : la résolution lève `cargaison_pc_insuffisante` si x dépasse la
         # cargaison du poids 9. Pire cas connu : sondage du poids 2 (D10, CAR au moins 1),
@@ -1262,7 +1292,7 @@ def validate(
 
 
 def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, arrivals, *, rights=False,
-                                  capture=False, captures=frozenset()):
+                                  capture=False, captures=frozenset(), converts=False, own_role=None):
     """Lot C1 (NBL-D108 à NBL-D113) : chargement et déchargement de non-convertis, d'après le rapport publié.
 
     Seuls sa propre flotte et son propre monde ordinaire, vu au tour, sont admis. Les ordres hors tranche
@@ -1277,18 +1307,25 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
     poids 5 au moins dans un cas d'ouverture (population publiée nulle, ou plafond qui peut tout tuer) ; un monde
     neutre que l'ouverture laisse forcément peuplé est refusé (`dechargement_sur_monde_neutre_peuple`).
     Chargement sur un monde neutre que le lot peut prendre au poids 5 (`captures`) : condition de possession.
+
+    Lot C5 (`converts`, NBL-D130 à NBL-D135) : « C x C », « D x C », « C x P » et « D x P » sur son propre monde,
+    avec les codes de la résolution : « C x C » réservé au Missionnaire (classe de la fiche, `own_role`), quantités
+    déchargées bornées par la cargaison publiée (non-convertis, convertis ou les deux), un seul ordre de
+    chargement et un seul de déchargement par flotte (`repeated_population_orders`).
     """
     found = []
-    repeated = {i for group in repeated_logistics(tuple(cargo_orders)) for i in group}
+    repeated = {i for group in repeated_population_orders(tuple(cargo_orders)) for i in group}
     if repeated:
         found.append(Diagnostic("erreur", "ordres_populations_multiples", tuple(sorted(repeated))))
     for o in cargo_orders:
         fleet = fleets.get(o.subject)
         intel = worlds.get(fleet.world) if fleet is not None else None
         details = intel.details if intel is not None and intel.seen_turn == view.turn else None
-        unloading = o.action is Action.UNLOAD_POPULATION
+        unloading = o.action in POPULATION_UNLOADS
         if fleet is None or isinstance(intel, BlackHoleIntel):
             code = "flotte_logistique_non_autorisee"
+        elif converts:
+            code = _convert_cargo_code(view, o, fleet, details, own_role)
         elif capture and details is not None and details.owner is None:
             # § V.3 p. 24 : « soit être en présence d'un monde n'ayant aucune population (ni même un robot) ».
             # Population au poids 5 au plus bas : le plafond (robots : publiée), aucun départ d'un monde neutre.
@@ -1334,10 +1371,10 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
             found.append(Diagnostic("condition", "possession_au_poids_5_a_verifier" if unloading
                                     else "possession_au_poids_13_a_verifier", (o.id,)))
         if unloading and arrivals is not None and o.id not in repeated:
-            amount = carried_population(fleet) if o.amount is None else o.amount
+            amount = _unload_pool(o.action, fleet) if o.amount is None else o.amount
             arrivals[fleet.world].append(replace(o, amount=amount))
     positions = {f.id: f.world for f in fleets.values()}
-    loaded = frozenset(f.id for f in fleets.values() if carried_population(f))
+    loaded = frozenset(f.id for f in fleets.values() if carried_people(f))
     carriers = frozenset(f.id for f in fleets.values() if carries_bomb(f))
     for code, ids in population_cargo_refusals(orders, positions, loaded, carriers, contention=not rights).items():
         found.append(Diagnostic("erreur", code, ids))
@@ -1347,19 +1384,51 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
     base = set(population_cargo_refusals(orders, positions, loaded, carriers).get(POPULATION_CARGO_SHRINK, ()))
 
     def shrinking(car_of):
-        holds = {f.id: (f.vc, f.vt, f.cargo_mp + carried_population(f), car_of(f))
-                 for f in fleets.values() if carried_population(f)}
+        holds = {f.id: (f.vc, f.vt, f.cargo_mp + carried_people(f), car_of(f))
+                 for f in fleets.values() if carried_people(f)}
         return set(population_cargo_refusals(orders, positions, loaded, carriers, holds)
                    .get(POPULATION_CARGO_SHRINK, ())) - base
 
     # Une CAR égale à la cargaison fait tenir toute la cargaison dans un seul VT : refusé même ainsi, l'ordre
     # ne laisse que des VC trop peu nombreux.
-    by_car = {1: shrinking(lambda f: 1), None: shrinking(lambda f: max(1, f.cargo_mp + carried_population(f)))}
+    by_car = {1: shrinking(lambda f: 1), None: shrinking(lambda f: max(1, f.cargo_mp + carried_people(f)))}
     if by_car[None]:
         found.append(Diagnostic("erreur", POPULATION_CARGO_SHRINK, tuple(sorted(by_car[None]))))
     if by_car[1] - by_car[None]:
         found.append(Diagnostic("condition", "place_de_cargaison_a_verifier", tuple(sorted(by_car[1] - by_car[None]))))
     return found
+
+
+def _unload_pool(action, fleet) -> int:
+    """Populations publiées à bord que l'ordre de déchargement peut prendre (lots C1 et C5)."""
+    if action is Action.UNLOAD_CONVERTS:
+        return carried_converts(fleet)
+    if action is Action.UNLOAD_POPULATIONS:
+        return carried_people(fleet)
+    return carried_population(fleet)
+
+
+def _convert_cargo_code(view, o, fleet, details, own_role):
+    """Lot C5 (NBL-D131, NBL-D135) : refus d'un ordre de populations du profil `missionnaire-cargaison/1`.
+
+    Mêmes codes que la résolution (`_unload_missionary_cargo`, `_load_missionary_cargo`) ou que les lots C1 et
+    C2 ; un monde d'autrui ou neutre reste hors tranche, comme au lot C1 (pas de déclaration ni de prise par
+    déchargement dans ce profil).
+    """
+    if details is None or details.owner != view.player:
+        return "cargaison_populations_monde_d_autrui_hors_tranche"
+    if details.mining_capacity:
+        return "cargaison_populations_et_mine_hors_tranche"
+    if o.action is Action.LOAD_CONVERTS and own_role is not None and own_role != "missionnaire":
+        return "convertis_reserves_au_missionnaire"
+    if o.action in POPULATION_UNLOADS:
+        pool = _unload_pool(o.action, fleet)
+        if not pool:
+            return "aucun_converti_a_decharger" if o.action is Action.UNLOAD_CONVERTS else "aucune_population_a_decharger"
+        if o.amount is not None and o.amount > pool:
+            return ("cargaison_convertis_insuffisante" if o.action is Action.UNLOAD_CONVERTS
+                    else "cargaison_populations_insuffisante")
+    return None
 
 
 def population_cargo_deposit_refusals(view, car, orders) -> dict[str, tuple[str, ...]]:
@@ -1369,7 +1438,7 @@ def population_cargo_deposit_refusals(view, car, orders) -> dict[str, tuple[str,
     propres publiées, qui portent exactement la cargaison de l'instantané (`population_cargo_report_matches`).
     """
     fleets = view.own_fleets
-    holds = {f.id: (f.vc, f.vt, f.cargo_mp + carried_population(f), car) for f in fleets if carried_population(f)}
+    holds = {f.id: (f.vc, f.vt, f.cargo_mp + carried_people(f), car) for f in fleets if carried_people(f)}
     if not holds:
         return {}
     refused = population_cargo_refusals(orders, {f.id: f.world for f in fleets}, frozenset(holds),
@@ -1509,6 +1578,14 @@ def preview(
     # Lot M5 : la cargaison restante après le poids 8 ; une chance sur deux par PC (NBL-D57).
     conditions[Action.UNLOAD_PC] = ("cargaison_disponible_au_poids_9", "orbite_avant_deplacement",
                                     "deconversion_aleatoire")
+    # Lot C5 : R02 § V.3 pp. 23–24, § VIII.1 pp. 46–47 ; convertis arrivés à leur Foi (NBL-D54), prorata de
+    # NBL-D53 pour « C x P » et « D x P » (NBL-D131, NBL-D132).
+    conditions[Action.UNLOAD_CONVERTS] = conditions[Action.UNLOAD_POPULATION] + ("convertis_arrives_a_leur_foi",)
+    conditions[Action.UNLOAD_POPULATIONS] = conditions[Action.UNLOAD_POPULATION] + (
+        "repartition_au_prorata_de_la_cargaison", "convertis_arrives_a_leur_foi")
+    conditions[Action.LOAD_CONVERTS] = conditions[Action.LOAD_POPULATION] + ("convertis_de_sa_foi_au_poids_13",)
+    conditions[Action.LOAD_POPULATIONS] = conditions[Action.LOAD_POPULATION] + (
+        "repartition_au_prorata_au_poids_13", "convertis_de_sa_foi_au_poids_13")
     if black_hole_traversal_supported(profile):
         conditions[Action.MOVE] += ("aucune_sortie_ni_perte_anticipee",)
     if world_transfers_supported(profile):
@@ -1935,9 +2012,13 @@ def project_report(result: Resolution, prior: Knowledge, *,
     # Lot C1 (NBL-D112) : le propriétaire voit les non-convertis de ses flottes (`[2,7N]`), lui seul.
     carried = ({e.fleet: e.count for e in result.population_cargo}
                if population_cargo_supported(result.profile) else {})
+    # Lot C5 (NBL-D130) : ses convertis à bord (`[2,7N,3C]`), lui seul.
+    aboard = {e.fleet: e.count for e in result.convert_cargo} if result.convert_cargo is not None else {}
     if capture_supported(result.profile):
         own_fleets = tuple(
-            OwnPopulationFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried[f.id]) if f.id in carried
+            OwnConvertFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0), aboard[f.id])
+            if f.id in aboard
+            else OwnPopulationFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried[f.id]) if f.id in carried
             else (OwnBombFleet if f.id in carriers else OwnPosturedFleet)(
                 f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful) for f in own)
     else:
@@ -1988,6 +2069,12 @@ def bombs_report_matches(report, bombs) -> bool:
             and all(carries_bomb(f) == (f.id in carriers) for f in report.foreign_fleets)
             and all(isinstance(w, BombedWorldIntel) == (w.id in worlds) for w in view.worlds
                     if w.seen_turn == view.turn and w.details is not None and not isinstance(w, BlackHoleIntel)))
+
+
+def convert_cargo_report_matches(view, cargo) -> bool:
+    """Lot C5 : les flottes propres publiées portent exactement les convertis de l'instantané (NBL-D130)."""
+    expected = {entry.fleet: entry.count for entry in cargo or ()}
+    return all(carried_converts(f) == expected.get(f.id, 0) for f in view.own_fleets)
 
 
 def population_cargo_report_matches(view, cargo) -> bool:

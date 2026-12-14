@@ -9,7 +9,7 @@ from typing import Optional, Union, get_args, get_origin, get_type_hints
 
 from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
-    Action, BombLedger, InvalidTurn, PopulationCargo, UnsupportedScenario, check_population_cargo, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
+    Action, BombLedger, ConvertCargo, InvalidTurn, PopulationCargo, check_convert_cargo, UnsupportedScenario, check_population_cargo, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
@@ -20,7 +20,7 @@ from .coloniser import (
     POPULATION_DECLARATIONS, population_capture_supported, population_rights_supported, valid_population_grants,
 )
 from .knowledge import (
-    BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet, OwnPopulationFleet,
+    BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet, OwnConvertFleet, OwnPopulationFleet,
     DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnMpLoadOutcome, OwnOutcome, OwnPosturedFleet, OwnScore,
     TotalFleet,
 )
@@ -137,7 +137,7 @@ _RECORDS = frozenset((
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnScore,
     JihadLedger, Jihad, WorldRecord, JihadIntel,
     BombLedger, OwnBombFleet, BombDetailedFleet, BombTotalFleet, BombedWorldIntel,
-    PopulationCargo, OwnPopulationFleet,
+    PopulationCargo, OwnPopulationFleet, ConvertCargo, OwnConvertFleet,
 ))
 _ENUMS = frozenset((Action, Mode, Role, TreasureLocation, SpecialTreasure))
 
@@ -172,7 +172,7 @@ def _encode_extra(value):
         if cls in (Snapshot, Resolution):
             for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
                          "bombs", "population_cargo", "population_loading_grants",
-                         "population_unloading_grants"):
+                         "population_unloading_grants", "convert_cargo"):
                 if record[name] is None:
                     record.pop(name)
         return record
@@ -223,7 +223,7 @@ def _decode(expected, value):
         if expected in (Snapshot, Resolution) and type(value) is dict:
             for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
                          "bombs", "population_cargo", "population_loading_grants",
-                         "population_unloading_grants"):
+                         "population_unloading_grants", "convert_cargo"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
                 else:
@@ -560,20 +560,36 @@ def _restore_turn(app, plans, record):
             elif e.kind == "chargement_populations":
                 expected[e.subject] += e.amount
         _require({e.fleet: e.count for e in result.population_cargo} == {k: n for k, n in expected.items() if n})
-        # Lot C2 : chaque perte de non-convertis d'une flotte est imputée à ses tireurs (NBL-D116).
+        # Lot C2 : chaque perte de non-convertis d'une flotte est imputée à ses tireurs (NBL-D116). Lot C5 : les
+        # convertis perdus aussi (NBL-D134).
         lost, killed = Counter(), Counter()
         for e in result.events:
-            if e.kind == "perte_n_combat":
+            if e.kind in ("perte_n_combat", "perte_c_combat"):
                 lost[e.subject] += e.amount
             elif e.kind == "populations_detruites_en_cargaison":
                 killed[e.target] += e.amount
         _require(lost == killed)
         try:
-            check_population_cargo(result.population_cargo, {p.id: p for p in result.players},
-                                   {f.id: f for f in result.final.fleets},
-                                   frozenset(result.bombs.fleets) if result.bombs is not None else frozenset())
+            population = check_population_cargo(result.population_cargo, {p.id: p for p in result.players},
+                                                {f.id: f for f in result.final.fleets},
+                                                frozenset(result.bombs.fleets) if result.bombs is not None
+                                                else frozenset())
+            if result.convert_cargo is not None:
+                check_convert_cargo(result.convert_cargo, {p.id: p for p in result.players},
+                                    {f.id: f for f in result.final.fleets}, population)
         except (InvalidTurn, UnsupportedScenario) as exc:
             raise ValueError("point_de_reprise_incoherent") from exc
+    _require((result.convert_cargo is None) == (initial.convert_cargo is None))
+    if result.convert_cargo is not None:
+        # Lot C5 : convertis finaux = ouverture − déchargements du poids 5 + chargements du poids 13 − pertes du
+        # combat du poids 14 (NBL-D131, NBL-D134), de la Foi du propriétaire.
+        expected = Counter({e.fleet: e.count for e in initial.convert_cargo})
+        for e in result.events:
+            if e.kind in ("dechargement_convertis", "perte_c_combat"):
+                expected[e.subject] -= e.amount
+            elif e.kind == "chargement_convertis":
+                expected[e.subject] += e.amount
+        _require({e.fleet: e.count for e in result.convert_cargo} == {k: n for k, n in expected.items() if n})
     _require(_valid_result_population_rights(initial, batch.engine_batch.orders, result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:

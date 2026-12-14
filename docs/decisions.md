@@ -3826,6 +3826,160 @@ Limites : un point de reprise qui retire l’événement de déchargement et ren
 déchargement sur un monde propre de l’auteur autre que celui de l’orbite, n’est pas recoupé par
 `_valid_result_population_rights` (contrôle des droits, pas de la cargaison ni de l’orbite ; limite de C1 à C3).
 
+## NBL-D130 — Lot C5 : nouveau profil `missionnaire-cargaison/1` (acceptée le 14 décembre 2026)
+
+Le lot C5 (convertis transportés, [plan](cargaison-populations.md)) ajoute le profil `missionnaire-cargaison/1`
+(`MISSIONARY_CARGO_PROFILE`), maillon de la chaîne du Missionnaire sur la base de `missionnaire-jihad/1` (M1 à M7),
+avec deux prédicats : `missionary_population_cargo_supported` (le maillon, qui ouvre aussi
+`population_cargo_supported`) et `convert_cargo_supported` (la mécanique). Quatre actions nouvelles :
+« F_f C (x) C » (`charger_convertis`, poids 13), « F_f C (x) P » (`charger_populations`, poids 13),
+« F_f D (x) C » (`decharger_convertis`, poids 5), « F_f D (x) P » (`decharger_populations`, poids 5), avec
+« C x N » et « D x N » de C1. Un champ nouveau, `convert_cargo` (`ConvertCargo(fleet, faith, count)`, trié par
+flotte, Foi du propriétaire, au moins 1), dans l’instantané et le résultat, `None` dans tous les autres profils ;
+l’empreinte du lot gelé l’omet quand il est `None`, et le point de reprise (`_RECORDS`) ne l’écrit que dans ce
+profil : les points de reprise antérieurs restent identiques octet pour octet.
+
+Pourquoi la chaîne du Missionnaire et `missionnaire-jihad/1` : R02 § V.3 p. 24, « Un missionnaire est le seul à
+pouvoir charger ses convertis » ; seuls les profils du Missionnaire ont des convertis (`converts`, M2), une Foi,
+la conversion (M3), l’émigration des convertis (M4, D53, D54), les martyrs et pénalités (M6) et le Jihad (M7),
+que § VI.4 lie aux populations détruites. `cargaison-populations/3` est sur la chaîne du Robotron, sans
+Missionnaire ni convertis : y ajouter les convertis supposerait d’y raccorder M2 à M7.
+
+Lots repris : C1 (« C x N », « D x N », place, garde d’une flotte chargée, NBL-D108 à NBL-D113) et C2 (combat
+d’une flotte chargée, sondage et cession bornés par la place, NBL-D114 à NBL-D118), par `population_cargo_supported`.
+Non repris : C3 (déclarations « CP » et « DP », monde d’autrui) et C4 (prise d’un monde vide par déchargement),
+hors tranche ici (NBL-D135) : leurs règles de propriété croisent la Foi des convertis déchargés (§ V.3 : un
+déchargeur déclaré sur le monde d’une autre Foi) et la prise par une Foi (D54), à trancher ensemble plus tard.
+
+Aucun profil existant ne change : la matrice des `*_supported` et d’`action_supported` des 98 profils existants est
+identique à `main` (mesure dans `docs/cargaison-populations.md`).
+
+Lecture écartée : étendre `cargaison-populations/3` (chaîne du Robotron, sans Missionnaire) ou modifier
+`missionnaire-jihad/1` sur place (changerait des résultats officiels : refus `ordre_hors_tranche` devenant
+acceptés, motifs nouveaux).
+
+## NBL-D131 — Qui charge et décharge des convertis, et leur Foi (acceptée le 14 décembre 2026)
+
+R02 § V.3 pp. 23–24 : « Un missionnaire est le seul à pouvoir charger ses convertis » ; « Si un missionnaire a été
+déclaré chargeur de populations, il pourra charger non seulement ses convertis mais également des non-convertis » ;
+pour décharger, « il faut soit être propriétaire du monde, soit avoir été déclaré déchargeur […] soit être en
+présence d’un monde n’ayant aucune population ». § VIII.1 p. 46 (poids 5) : « Les populations et robots déchargés
+par les flottes sont comptées comme des populations émigrées » ; p. 47 (poids 13) : « Chargement des MP puis des
+Populations (N, C, R) ».
+
+Dans `missionnaire-cargaison/1` :
+
+- **Chargement (poids 13)** : sur son propre monde seulement (refus motivé `possession_au_poids_13_requise`),
+  après les MP, dans la place restante (MP, non-convertis et convertis partagent la place, § IV.3.5), x plafond
+  (NBL-D109), un habitant reste sur le monde. « C x C » : réservé au Missionnaire (refus motivé
+  `convertis_reserves_au_missionnaire`), qui ne charge que les convertis **de sa Foi** présents sur le monde
+  (`aucun_converti_chargeable` sinon). Convertis d’une autre Foi : jamais chargés (« ses convertis »).
+- **Foi à bord** : les convertis d’une flotte sont toujours de la Foi de son propriétaire (contrôle de l’instantané :
+  `cargaison_convertis_invalide`) ; une flotte ne change pas de propriétaire avec une cargaison dans ce profil.
+- **Déchargement (poids 5)** : sur son propre monde seulement (refus motivé `possession_au_poids_5_requise`). Les
+  convertis déchargés sont des émigrés de sa Foi : ils rejoignent les arrivées (`incoming`, même limite plafond
+  + 10, `surpopulation_a_l_arrivee`) et les arrivées de convertis (`arriving`), puis suivent NBL-D54 : avec les
+  convertis de sa Foi, ou face à une autre Foi présente dans le conflit A3 de l’étape « Conversion ».
+- **Un ordre par flotte et par phase** : un chargement (C x N, C x C, C x P) et un déchargement (D x N, D x C,
+  D x P) au plus par flotte (`ordres_populations_multiples`, au dépôt comme à la résolution) ; un chargement et un
+  déchargement de la même flotte restent admis. Un seul chargeur par monde (pas de déclaration) : la garde de
+  concurrence de C1 vaut pour les trois chargements.
+
+Exemple (tests `test_load_converts_of_ones_faith`, `test_unload_converts_joins_the_faith`) : M0 de M, 10 habitants
+dont 4 convertis de M ; FM (3 VC + 2 VT, CAR 1) : « FM C 3 C » emporte 3 convertis, M0 garde 7 habitants dont 1
+converti ; « FM C C » emporte les 4. FM porte 3 convertis en orbite de M0 (2 convertis de M) : « FM D C » donne
+13 habitants et 5 convertis au poids 5 (6 après la conversion).
+
+Lectures écartées : un Empereur chargeant des convertis d’un Missionnaire (contraire à « seul ») ; un Missionnaire
+chargeant les convertis d’une autre Foi (« ses convertis ») ; des convertis déchargés comptés au donneur d’ordre
+plutôt qu’à la Foi (identique ici, la Foi étant le propriétaire de la flotte).
+
+## NBL-D132 — « C x P » et « D x P » : le rapport N / C au prorata de NBL-D53 (acceptée le 14 décembre 2026)
+
+R02 § V.3 p. 24 : « C x P » et « D x P » chargent ou déchargent « en conservant le rapport avec lequel ils sont
+présents ». Même règle que « E x P » (NBL-D53), sans tirage : la part convertie est `x × C / (N + C)` arrondie au
+plus proche, la demi-unité aux non-convertis (`_half_down`).
+
+- **« C x P »** : N = non-convertis libres du monde (population moins tous les convertis présents, toutes Foi),
+  C = convertis de la Foi du chargeur s’il est Missionnaire, 0 sinon : « C x P » ne prend jamais les convertis
+  d’une autre Foi ; pour un non-Missionnaire, « C x P » vaut « C x N ». x est d’abord borné (place, N + C,
+  population − 1), puis réparti.
+- **« D x P »** : N et C = cargaison de la flotte à l’ouverture du poids 5 ; sans quantité, tout.
+
+Exemples (tests `test_load_populations_keeps_the_ratio`, `test_unload_populations_keeps_the_ratio`) : M0, 10
+habitants dont 4 convertis de M, « C 5 P » : 5 × 4 / 10 = 2 → 3 N et 2 C. M0 à 12 habitants dont 3 convertis,
+place 7 : 7 × 3 / 12 = 1,75 → 5 N et 2 C. 1 N et 1 C chargeables, x = 1 : 0,5 → 1 N. FM porte 4 N et 3 C,
+« D 5 P » : 5 × 3 / 7 = 2,14 → 3 N et 2 C déchargés.
+
+Lectures écartées : tirage aléatoire (aperçu inexact, clé de tirage nouvelle) ; demi-unité aux convertis (une Foi
+servie au-delà du strict rapport, contraire au choix de NBL-D53) ; « C x P » prenant les convertis d’autres Foi
+(contraire à « seul à pouvoir charger ses convertis »).
+
+## NBL-D133 — Les convertis à bord ne convertissent pas et ne comptent pas (acceptée le 14 décembre 2026)
+
+Les convertis à bord ne sont sur aucun monde : ils ne comptent ni pour la conversion (étape « Conversion », M3), ni
+pour « 1 point pour 10 convertis » (NBL-D47 : convertis des mondes), ni pour la surpopulation ; les PC (« F_f D x
+PC », M5) ne les déconvertissent pas (§ V.4 : les PC agissent sur le monde). Ils comptent dans la place de la
+flotte et dans la défense de sa cargaison (§ VII.1.2 p. 37, NBL-D115), avec les non-convertis et les MP.
+
+Exemple (`test_converts_aboard_do_not_convert_nor_count`) : FM en orbite de E0 avec 10 convertis à bord et 2 sur
+E0 : conversion, Foi et points identiques au même tour sans cargaison ; motif `convertis` à 0.
+
+Lecture écartée : compter les convertis à bord pour la Foi (aucune source ; § VI.4 compte les convertis « de la
+galaxie » par monde).
+
+## NBL-D134 — Combat d’une flotte chargée de convertis : partage N / C, martyrs et points (acceptée le 14 décembre 2026)
+
+Sources : § VI.4.2 p. 30, les VP « peuvent tirer sélectivement sur les convertis ou les non-convertis, ce qu’une
+flotte ne peut pas faire » ; § VI.4 p. 29, « 2 points par martyr * », « Un martyr est une population convertie tuée
+par un autre joueur », « * Sauf si la personne tuant le converti est celle à qui le missionnaire a déclaré le
+Jihad », « Il perd un point par vaisseau, population ou par industrie qu’il détruit en combat sauf s’il a déclaré
+le Jihad », Jihad : « 2 points par population ou vaisseau » détruit, mondes corrompus compris ; § VI.1 et § VI.3 :
+l’Empereur et l’Antiquaire perdent un point par population « (convertie ou non convertie) détruite ».
+
+- **Partage** : le nombre de populations perdues reste celui de C2 (NBL-D115, place des vaisseaux restants,
+  populations après les MP). Il se répartit entre non-convertis et convertis au rapport de la cargaison, au
+  prorata de NBL-D53, demi-unité aux non-convertis (`_split_cargo_loss`) : une flotte ne choisit pas.
+- **Martyrs** : chaque converti tué par un autre joueur rapporte 2 points à sa Foi (le propriétaire de la flotte),
+  motif `martyrs`, publié seulement s’il n’est pas nul ; aucun si le tireur est la cible du Jihad de cette Foi.
+  Trace interne `martyrs_en_cargaison` (flotte, Foi, tireur, nombre), non publiée.
+- **Tireur** : Empereur et Antiquaire −1 par population, convertie ou non, motif `populations_detruites` (NBL-D116,
+  désormais publié s’il n’est pas nul dans ce profil aussi) ; Missionnaire : les populations détruites s’ajoutent
+  à ses destructions (D59, D64) : −1 chacune (`destructions_en_combat`), ou +2 en Jihad contre la victime
+  (`destructions_en_jihad`, monde corrompu compris), au lieu de `populations_detruites`.
+- **Levée de NBL-D116** : dans ce profil, le Missionnaire tireur n’y lève plus
+  `populations_detruites_en_cargaison_hors_tranche` (les profils de C2 à C4, sans Missionnaire, ne changent pas).
+- **Tir concentré** : non-convertis et convertis perdus se partagent séparément entre les tireurs au prorata de
+  leur puissance exacte (NBL-D60, `split_grouped_loss`), pour attribuer chaque martyr à son tueur.
+
+Exemple (tests `CombatTests`) : FM (M) 2 VC + 6 VT à CAR 1, 4 N et 2 C, en orbite de E0 (1 VP), touché par 5 VC
+de E : il perd 2 VC et 3 VT, place 3, 3 populations perdues : 3 × 2 / 6 = 1 C et 2 N ; E −3, M +2 (martyr). Même
+tir par J (Missionnaire) : −8 (5 vaisseaux et 3 populations) ; J en Jihad contre M : puissance +4, 6 vaisseaux et 4
+populations (3 N, 1 C) : +20 ; M garde son martyr (+2), le Jihad étant celui de J. M en Jihad contre E : aucun
+martyr. Tir concentré de E (4 VC) et P (3 VC) sur 5 N et 5 C : 2 N et 2 C perdus, 1 N et 1 C pour chacun ;
+E −2, P −2, M +4.
+
+Lectures écartées : pertes de convertis d’abord, ou de non-convertis d’abord (aucune source ; § VI.4.2 exclut la
+sélection pour une flotte) ; tirage (clé nouvelle sans source) ; martyr compté au Missionnaire qui tire sur sa
+propre flotte (impossible : un joueur ne tire pas sur lui-même) ; aucun point au Missionnaire tireur pour les
+populations (contraire à « par vaisseau, population ou par industrie »).
+
+## NBL-D135 — Hors tranche de C5 (acceptée le 14 décembre 2026)
+
+Restent hors du profil, refusés au dépôt **et** à la résolution :
+
+- **Monde d’autrui ou neutre** : chargement et déchargement (N, C, P) ; au dépôt
+  `cargaison_populations_monde_d_autrui_hors_tranche` (comme C1), à la résolution refus motivé
+  `possession_au_poids_5_requise` ou `possession_au_poids_13_requise` (le monde peut avoir changé de propriétaire).
+- **Déclarations « CP » et « DP »** (C3) et **prise d’un monde vide par déchargement** (C4) : actions
+  `ordre_hors_tranche` ; champs `population_loading_grants` et `population_unloading_grants` absents.
+- **Mines** : `cargaison_populations_et_mine_hors_tranche` (NBL-D127), au dépôt et à la résolution.
+- **Robots et Bombe** (R8, R7) : la classe Robotron n’est pas admise dans la chaîne du Missionnaire.
+- **Brouillon** : il nomme les quatre ordres et leurs conditions, mais n’en propose aucun d’office (comme C1).
+
+Lecture écartée : ouvrir les déclarations dans ce lot (la Foi des convertis déchargés chez un autre joueur et la
+prise d’un monde neutre par une Foi demandent un lot à part, sur `missionnaire-cargaison/1`).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
