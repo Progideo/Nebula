@@ -8,9 +8,11 @@ chaque code de refus et planifie les lots de correction. Les lots P1
 ([NBL-D55](decisions.md#nbl-d55--blocage-dune-mine-et-relevé-repris-à-la-capture-dans-les-profils-ordinaires-acceptée-le-13-décembre-2026)),
 P4 ([NBL-D89](decisions.md#nbl-d89--main-dœuvre-dune-mine-selon-d13-dans-les-profils-du-blocage-acceptée-le-13-décembre-2026)),
 P2 ([NBL-D103](decisions.md#nbl-d103--relevé-du-blocage-repris-après-chaque-phase-budget-engagé-au-poids-1-acceptée-le-13-décembre-2026))
-P3 ([NBL-D105](decisions.md#nbl-d105--règles-complètes-de-capture-là-où-la-base-refuse-acceptée-le-13-décembre-2026))
-et P5 ([NBL-D106](decisions.md#nbl-d106--d09-blocage-iv7-et-main-dœuvre-minière-dans-les-profils-anciens-là-où-la-base-refuse-acceptée-le-13-décembre-2026),
+P3 ([NBL-D105](decisions.md#nbl-d105--règles-complètes-de-capture-là-où-la-base-refuse-acceptée-le-13-décembre-2026)),
+P5 ([NBL-D106](decisions.md#nbl-d106--d09-blocage-iv7-et-main-dœuvre-minière-dans-les-profils-anciens-là-où-la-base-refuse-acceptée-le-13-décembre-2026),
 [NBL-D107](decisions.md#nbl-d107--enveloppe-sur-un-monde-protégé-hors-capture-acceptée-le-13-décembre-2026))
+et P6 ([NBL-D156](decisions.md#nbl-d156--lot-p6--trajet-par-un-monde-protégé-ou-occupé-connu-refusé-au-dépôt-acceptée-le-14-décembre-2026)
+à [NBL-D159](decisions.md#nbl-d159--lot-p6--ordres-déjà-refusés-exclus-politique-de-version-et-mesure-acceptée-le-14-décembre-2026))
 sont réalisés. [NBL-D104](decisions.md#nbl-d104--coût-des-industries-de-la-classe-du-joueur-au-dépôt-proposée-le-13-décembre-2026)
 corrige au dépôt le coût des industries quand le rapport ne publie pas la classe
 (voir [plus bas](#nbl-d104--coût-de-la-classe-au-dépôt)).
@@ -54,6 +56,7 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p4 # après P1, a
 PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p2 # après P4, avant P2 (et P3)
 PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p3 # après P2, avant P3 (et P5)
 PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p5 # après P3, avant P5
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p6 # après P5, dépôt d'avant P6
 PYTHONPATH=src:tests python3 tests/parite_fuzz.py 600 --profils=capture-ordinaire/1,trajet-ordinaire/1 --sans-ordre=5
 PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --pirates  # variante à Pirate
 ```
@@ -61,7 +64,9 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --pirates  # variante à 
 Le fuzz différentiel compare deux moteurs lancés dans des processus séparés.
 Chacun écrit ses traces (`--traces`), puis `--comparer` vérifie que chaque tour
 résolu par la référence l’est à l’identique, et qu’un refus de la référence
-autre qu’un code de P1 à P5 (`P1_CODES`, `P4_CODES`, `P2_CODES`, `P3_CODES`, `P5_CODES`) reste le même :
+autre qu’un code de P1 à P6 (`P1_CODES`, `P4_CODES`, `P2_CODES`, `P3_CODES`, `P5_CODES`, `P6_CODES`) reste le
+même ; avec `--expliquer-p6`, un refus qui change doit s’expliquer par un lot nouvellement refusé au dépôt qui
+levait seul (voir [P6](#p6--diagnostics-de-dépôt-réalisé)) :
 
 ```sh
 git worktree add --detach /tmp/wt-main-ref origin/main
@@ -178,9 +183,9 @@ Pour un refus sans ordre, seules (a) et (c) conviennent.
 | `capture_ordinaire_de_mine_hors_tranche`, `compteur_capture_miniere_hors_tranche` | sans ordre et ordres | (a) | NBL-D09 (`mines-conventions/1`) pour `capture-ordinaire/1` et `pilote-ordinaire/3` ; réalisé dans tout profil doté de mines | **P5** |
 | `blocage_production_hors_tranche` | sans ordre surtout | (a) | Blocage IV.7 de `blocage-industriel/1`. Ne concerne que `capture-ordinaire/1` et `fuite-directe/1`, que le lanceur n’ouvre pas. | **P5** |
 | `capture_de_flotte_vide_sur_monde_protege` | sans ordre et ordres | (b) puis (a) | Refuser au dépôt un transfert qui vide sa flotte sur un monde protégé d’un autre joueur, puis D15 dans les profils de trajet. Réalisé : D15 seule (NBL-D107) et une condition non bloquante au dépôt ; le refus serait excessif. | **P5** |
-| `surpopulation_a_l_arrivee`, `surpopulation_et_mine_hors_tranche` | ordres | (b) partiel, (c) | Le dépôt refuse déjà le dépassement certain. Restent les arrivées d’autres joueurs et les cibles non observées. Il faut une règle pour l’excédent d’arrivée. | P6 |
-| `quantite_chargement_mp_hors_tranche` | ordres | (b) | Borner au dépôt la quantité chargée par la capacité connue après ses propres transferts. | P6 |
-| `interaction_en_trajet_hors_tranche` | ordres | (b) partiel, (c) | Le dépôt peut refuser un trajet qui traverse un monde protégé connu d’un autre joueur. Les trajets croisés d’autres joueurs demandent une règle. | P6 |
+| `surpopulation_a_l_arrivee`, `surpopulation_et_mine_hors_tranche` | ordres | (b) partiel, (c) | Réalisé (NBL-D158) : le dépôt refuse aussi le dépassement certain par les seuls ordres de l’auteur sur un monde observé, d’autrui compris. Restent les arrivées d’autres joueurs et les cibles non observées ; il faut une règle pour l’excédent d’arrivée. | **P6** |
+| `quantite_chargement_mp_hors_tranche` | ordres | (b) | Réalisé (NBL-D157) : quantité bornée au dépôt par la place connue après ses propres transferts (CAR de la fiche) et, sans partage, par le stock du monde. | **P6** |
+| `interaction_en_trajet_hors_tranche` | ordres | (b) partiel, (c) | Réalisé (NBL-D156) : le dépôt refuse un trajet qui traverse un monde protégé connu d’un autre joueur, ou, sans embuscade, occupé par un autre camp. Les trajets croisés d’autres joueurs demandent une règle. | **P6** |
 | `budget_de_production_insuffisant` | ordres | (c) | L’aperçu ignore les postures adverses (M09d, D51). Il faut une règle d’exécution partielle, par exemple dans l’ordre de saisie, ou publier la pression subie. | P7 |
 | `combat_flotte_detruite`, `fuite_flotte_detruite`, `fuite_combat`, `combat_flotte_vide`, `embuscade_flotte_detruite`, `fuite_combat_non_isole`, `combat_multilateral`, `tirs_concentres*`, `repartition_protections_mixtes`, `traversee_monde_vise` | ordres | (a) dans les profils anciens, (c) ailleurs | `flottes-videes/1`, `tirs-concentres/1`, `tirs-protections-mixtes/1`. Le reste relève des limites du combat. | P8 |
 
@@ -218,8 +223,9 @@ P1 déplace au tour suivant un refus sans ordre sur une mine assiégée (voir
    (hors blocage, donc hors P4), et diagnostic de dépôt sur une enveloppe vidée
    sur un monde protégé. Étendu, par la même preuve, aux profils anciens qui
    portaient les mêmes refus (voir [P5](#p5--nbl-d106-réalisé)).
-6. **P6 — Diagnostics de dépôt (b).** Chargement de MP, trajets par un monde
-   protégé connu et surpopulation certaine.
+6. **P6 — NBL-D156 à NBL-D159, réalisé.** Diagnostics de dépôt (b) : chargement de
+   MP, trajets par un monde protégé connu et surpopulation certaine, refusés au
+   dépôt dans tous les profils, sur place (voir [P6](#p6--diagnostics-de-dépôt-réalisé)).
 7. **P7 — Budget sous posture cachée (décision).** Exécution partielle ou
    publication de la pression subie.
 8. **P8 — Limites du combat.** Inclut le tir accepté au dépôt sur une enveloppe publiée
@@ -1190,6 +1196,188 @@ prise provisoire, désormais jouée sous `before_p5`), `test_mining_turn`, `test
 - Une enveloppe gardée par son propriétaire sur son monde protégé, hors capture, peut être visée par un tir
   accepté au dépôt et lever `combat_flotte_vide_hors_tranche` (P8).
 - Les profils de l’Explorateur et `missionnaire-convertis/1` ne sont pas tirés par le fuzz.
+
+## P6 — Diagnostics de dépôt réalisé
+
+P6 ([NBL-D156](decisions.md#nbl-d156--lot-p6--trajet-par-un-monde-protégé-ou-occupé-connu-refusé-au-dépôt-acceptée-le-14-décembre-2026)
+à [NBL-D159](decisions.md#nbl-d159--lot-p6--ordres-déjà-refusés-exclus-politique-de-version-et-mesure-acceptée-le-14-décembre-2026))
+traite les trois codes de classe (b) par un refus au dépôt, dans tous les profils, sur place. Seul le dépôt change
+(`knowledge.validate`, donc `GameTurns.submit` et l’aperçu du brouillon) ; la résolution n’est pas touchée. Le
+refus reprend le code de la résolution et ne se fonde que sur les ordres de l’auteur et ce que son rapport publie
+au tour.
+
+Changements :
+
+- `src/nebula/knowledge.py` : `_author_parity`, appelé en fin de `validate` sur les ordres que rien d’autre ne
+  cite en erreur (NBL-D159) ; prédicat `author_parity_supported` (vrai partout, faux sous `before_p6`) ;
+  paramètre `own_car` (CAR de la fiche). Quand une émigration est refusée pour surpopulation, la condition
+  `place_a_verifier_au_poids_5` sur le même ordre est retirée ;
+- `src/nebula/turns.py` : `submit` passe la CAR de la fiche du joueur à `validate`, comme la classe (NBL-D104) ;
+- `src/nebula/_draft_html.py` : messages du brouillon pour `interaction_en_trajet_hors_tranche` et
+  `quantite_chargement_mp_hors_tranche`, message de `surpopulation_a_l_arrivee` réécrit (la place est le plafond,
+  plus dix là où la surpopulation est admise) ;
+- `tests/parite_fuzz.py` : `before_p6` (`--avant-p6`) rétablit le dépôt antérieur ; `before_p5`, donc tous les
+  `before_*` antérieurs, l’inclut ; `P6_CODES` ; le dépôt du fuzz reçoit la CAR de la fiche ; `--expliquer-p6`
+  (voir plus bas).
+
+Les trois contrôles :
+
+- **trajet** (NBL-D156) : un monde traversé (ni départ ni arrivée), observé au tour, qui n’est pas à l’auteur et
+  porte des VI ou des VP publiés, fait refuser le trajet, sauf si l’auteur y tire sur les protections ou peut y
+  prendre un monde neutre au poids 5 (émigration ou déchargement de populations) ; sans embuscade
+  (`fleet_ambush_supported` faux), une flotte publiée d’un autre camp sur ce monde aussi. Une flotte que le lot
+  peut vider (sondages, transferts sortants) ne traverse rien et n’est pas refusée ;
+- **chargement de MP** (NBL-D157) : une quantité explicite chargée sur un monde propre observé, que l’ouverture
+  ne peut pas vider, est bornée par la place libre au plus haut (VC et VT après le lot, CAR de la fiche, cargaison
+  au plus bas, populations transportées) et, sans partage des chargements et sans flotte d’un autre camp en orbite,
+  par le stock au plus haut (MP publiées, plus les déchargements propres, moins les UP que le lot y dépense) ;
+- **surpopulation** (NBL-D158) : une émigration vers un monde observé au tour est refusée quand la population au
+  poids 5 au plus bas, plus les émigrants du lot vers ce monde, dépasse le plafond (plus 10 hors mine dans les
+  profils de la population). Sur le monde d’un autre joueur, la population au plus bas retire tout ce que le
+  budget publié du propriétaire lui permet de faire partir ou d’ajouter au plafond. Dans les profils de la
+  population, son propre monde et un monde neutre restent au contrôle existant (`place_a_verifier_au_poids_5`).
+
+Pourquoi un tour déjà résolu ne change pas (NBL-D55) : la résolution, les rapports, les résultats et le codec des
+points de reprise sont inchangés, aucun format publié ne change, et ni la restauration ni le rejeu ne repassent
+par le dépôt : un lot déjà gelé se résout comme avant. Dans le fuzz différentiel, chaque lot que P6 refuse désormais
+faisait lever la résolution lorsqu’il était seul joueur à jouer ; la revue a trouvé une exception hors des profils
+lançables (MEVA qui vide la flotte avant un trajet, voir les limites).
+
+### Mesures
+
+Mêmes graines que P1 à P5 : 1 000 galaxies par profil, tours 4 et 6 avec ordres, 5 et 7 sans ordre ; les 12
+profils mesurés et trois profils lançables de plus (`tresors-web/1`, `tresors-traversee-trou-noir/1`,
+`chargements-mp-concurrents/1`). La référence est `origin/main` (`4747358`), c’est-à-dire le dépôt
+d’avant P6. Une cellule donne les refus de résolution dus aux ordres, référence → candidat.
+
+| Profil | `interaction_en_trajet` | `quantite_chargement_mp` | `surpopulation_a_l_arrivee` | `surpopulation_et_mine` | Refus dus aux ordres | Tours résolus |
+|---|---|---|---|---|---|---|
+| `trajet-ordinaire/1` | 115 → 23 | · | 173 → 115 | · | 387 (21 %) → 254 (14 %) | 2828 → 3242 |
+| `fin-pilote-sans-tresors/1` | 127 → 18 | · | 179 → 101 | · | 420 (24 %) → 242 (13 %) | 2716 → 3272 |
+| `capture-ordinaire/1` | 117 → 19 | 28 → 0 | · | 38 → 37 | 364 (20 %) → 251 (13 %) | 2876 → 3238 |
+| `pilote-ordinaire/3` | 126 → 24 | 35 → 1 | · | 45 → 42 | 367 (21 %) → 233 (13 %) | 2838 → 3238 |
+| `mines-conventions/1` | 109 → 14 | 29 → 1 | · | 35 → 38 | 364 (20 %) → 247 (13 %) | 2828 → 3196 |
+| `pilote-ordinaire/4` | 113 → 16 | 38 → 0 | · | 30 → 29 | 337 (19 %) → 207 (11 %) | 2934 → 3342 |
+| `pilote-ordinaire/5` | 87 → 52 | 26 → 1 | · | 38 → 34 | 289 (16 %) → 224 (12 %) | 3094 → 3282 |
+| `mines-population-locale/1` | 117 → 70 | 37 → 1 | · | 36 → 35 | 280 (15 %) → 200 (11 %) | 3108 → 3360 |
+| `pilote-ordinaire/6` (v6) | 116 → 69 | 36 → 1 | · | 34 → 32 | 293 (16 %) → 210 (11 %) | 3062 → 3306 |
+| `pilote-ordinaire/7` (v7) | 95 → 50 | 31 → 0 | · | 50 → 45 | 292 (16 %) → 211 (11 %) | 3076 → 3314 |
+| `neutralisation-mines/1` | 110 → 64 | 49 → 0 | · | 38 → 35 | 318 (18 %) → 226 (12 %) | 2984 → 3268 |
+| `rapport-chargements-mp/1` | 102 → 53 | 30 → 0 | · | 42 → 39 | 285 (16 %) → 202 (11 %) | 3070 → 3332 |
+| `tresors-web/1` | 108 → 64 | 32 → 0 | · | 39 → 35 | 288 (16 %) → 206 (11 %) | 3068 → 3306 |
+| `tresors-traversee-trou-noir/1` | 98 → 54 | 41 → 1 | · | 41 → 40 | 302 (16 %) → 220 (12 %) | 3068 → 3304 |
+| `chargements-mp-concurrents/1` | 111 → 61 | 24 → 0 | · | 41 → 38 | 291 (16 %) → 217 (12 %) | 3060 → 3300 |
+| **Total** | **1 651 → 651** | **436 → 6** | **352 → 216** | **507 → 479** | | **44 610 → 49 300** |
+
+La colonne candidat compte aussi les galaxies libérées qui atteignent ces codes plus loin. Parmi les 2 946 refus P6
+de la référence, 2 344 venaient d’un lot qui levait seul (les autres joueurs sans ordre) : trajet 1 059,
+chargement 436, surpopulation 351, surpopulation sur une mine 498.
+
+Ce qui reste après P6 (refus du candidat, classés par monde visé ; un lot peut viser plusieurs mondes) :
+
+- `interaction_en_trajet` : 649 des 651 viennent de deux lots (trajets croisés d’autres joueurs, information
+  cachée) ; les deux autres, d’une flotte publiée d’un autre camp dans un profil à embuscade ;
+- `quantite_chargement_mp` : 6, d’un lot seul où une flotte d’un autre camp en orbite laisse le stock non borné
+  (elle pourrait y décharger) ;
+- `surpopulation_a_l_arrivee` : 208 vers un monde non observé au tour, 17 vers le monde d’un autre joueur dont le
+  budget publié couvre l’excédent, 3 vers son propre monde ;
+- `surpopulation_et_mine` : 447 vers un monde non observé au tour, 31 vers la mine d’un autre joueur dont le budget
+  couvre l’excédent, 8 vers son propre monde ou un monde neutre, que le contrôle existant des profils de la
+  population laisse en condition (pertes d’ouverture tirées au sort).
+
+**Nouveaux refus au dépôt et refus excessifs.** On rejoue chaque galaxie de la référence et on contrôle chaque lot
+accepté avec le dépôt candidat. 2 007 lots (par code) sont désormais refusés : trajet 1 342, chargement 461,
+surpopulation 151, surpopulation sur une mine 53. **Aucun** ne se résolvait dans la référence : refus excessifs
+mesurés, 0 %. Rejoué seul (les autres joueurs sans ordre), le lot lève le même code dans 1 926 cas (96 %) ; dans
+les 81 autres, il lève d’abord un autre code (budget sous posture cachée, combat, fuite) que la résolution examine
+plus tôt. Les cas où le refus serait excessif ne sont pas tirés par le fuzz (voir [les limites](#limites-de-p6)).
+
+### Fuzz différentiel contre `origin/main`
+
+Moteur `origin/main` (`4747358`) et candidat dans des processus séparés, mêmes graines. `--comparer … --expliquer-p6`
+exige que chaque tour résolu de la référence le reste à l’identique ; un refus P6 de la référence peut se résoudre ou
+s’arrêter plus loin, et tout refus qui change (P6 ou autre) doit s’expliquer : le fuzz rejoue la galaxie avec le dépôt
+antérieur (`deposit_changes`), et chaque lot dont l’acceptation change doit lever seul (tour refusé, lot seul refusé).
+
+| Variante | Galaxies | Tours résolus, référence → candidat | Refus P6 de la référence, changés (tous expliqués), résolus | Autres refus changés (tous expliqués) | Tour résolu changé, changement inexpliqué |
+|---|---|---|---|---|---|
+| Empereurs, `parite_fuzz.py 300 --traces` (12 profils) | 3 600 | 10 558 → 11 822 | 742, 440, 421 | 11 | 0 |
+| Empereurs, 15 profils lançables, 1 000 galaxies | 15 000 | 44 610 → 49 300 | 2 946, 1 655, 1 603 | 41 | 0 |
+| Empereurs, 88 autres profils, 150 galaxies | 13 200 | 35 234 → 39 042 | 2 380, 1 338, 1 297 | 35 | 0 |
+| Pirate, 4 profils, 300 galaxies | 1 200 | 3 224 → 3 596 | 244, 131, 125 | 5 | 0 |
+
+Les traces du candidat sous `--avant-p6` sont identiques octet pour octet à celles d’`origin/main` (300 galaxies des
+12 profils, 150 galaxies des 88 autres). Un « autre refus changé » est un tour que la référence refusait pour un
+code hors P6 (budget, combat…) alors qu’un lot du tour levait seul un code P6 : ce lot est désormais refusé au dépôt.
+
+```sh
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces --avant-p6 > avant.json   # = origin/main
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > candidat.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer avant.json candidat.json --expliquer-p6
+```
+
+### Garde du dépôt du Robotron et NBL-D70
+
+La garde (`src/nebula/_combat_guard.py`) n’est pas touchée ; elle refusait déjà, dans ses profils, un sur-ensemble de
+ces trajets. P6 ne fait qu’ajouter des refus au dépôt : il ne peut pas rendre acceptable un lot que la garde refuse,
+et l’invariant de NBL-D70 tient.
+
+### Preuves
+
+[Tests](../tests/test_parite_depot_resolution.py) : chaque cas passe par le dépôt réel (`GameTurns.submit`, sauf
+dans les profils des trésors, dont l’ouverture exige des registres) ; un lot refusé par P6 est accepté sous
+`before_p6` et lève le même code à la résolution.
+
+- `P6TransitTests` : trajet par un monde protégé (VI d’un autre joueur, VP du neutre) refusé dans
+  `trajet-ordinaire/1`, v1, v7 et `rapport-chargements-mp/1` ; par son propre monde protégé, accepté et résolu ; par
+  un monde vu au tour précédent seulement, accepté ; par un monde neutre protégé où l’auteur émigre, accepté et
+  résolu (le monde est pris au poids 5) ; flotte publiée d’un autre camp refusée dans `trajet-ordinaire/1` et v1,
+  acceptée et résolue avec l’embuscade (v7, `rapport-chargements-mp/1`) ; flotte vidée par son lot acceptée, restée
+  sur place ;
+- `P6LoadTests` : dans v7, `rapport-chargements-mp/1` et `chargements-mp-concurrents/1`, chargement dans un VT
+  plein refusé (CAR de la fiche, aussi par le dépôt réel), accepté par l’aperçu sans CAR ; flotte de VC bornée même
+  sans CAR ; un transfert de VT ou un déchargement propre fait la place (accepté, résolu) ; dans v7, sans partage,
+  le stock après « A0 C 2 DEP » borne le chargement, pas avec une flotte d’un autre camp en orbite ni avec partage ;
+- `P6CrowdingTests` : sans les règles de la surpopulation (`trajet-ordinaire/1`, v1), arrivée au-delà du plafond
+  sur son propre monde, un monde neutre ou celui d’un autre joueur refusée ; ses propres départs font la place
+  (accepté, résolu) ; un budget publié du propriétaire laisse accepter ; dans v7, mine d’un autre joueur sans budget
+  refusée (la condition `place_a_verifier_au_poids_5` d’avant P6 est remplacée), avec budget acceptée sous
+  condition ; un ordre refusé pour une autre raison ne compte pas (NBL-D159) ;
+- `P6FuzzTests` : 150 galaxies de v1, v7 et `rapport-chargements-mp/1`, avant puis après P6 : aucun tour résolu ne
+  change, chaque changement s’explique et chaque lot nouvellement refusé lève seul.
+
+Les fuzz différentiels de P1 à P5 jouent leur candidat sous `before_p6` : P6 y est mesuré à part.
+
+Test ajusté, intention conservée : `test_merchant_reload_turn` déposait la reprise de B (1 MP d’un monde à stock nul,
+que les marchands A et C livrent au poids 8) avec des rapports sans flottes d’autrui ; ses rapports publient
+désormais, comme `project_report`, les flottes des marchands en orbite de B0, qui lèvent la borne de stock.
+
+### Limites de P6
+
+- Relevé par la revue indépendante :
+  - une MEVA du poids 12 qui vide la flotte n’est pas déduite avant un trajet (`explorateur-meva/1`, non lançable) :
+    refus excessif d’un ordre sans effet ;
+  - une traversée concertée (« Z m » ou retrait de toutes les protections par le propriétaire au même tour) est
+    refusée alors qu’elle se résout : environ 0,2 % des lots changés dans un fuzz qui provoque ces coopérations bien
+    plus qu’une partie réelle (v6, v7, `rapport-chargements-mp/1`, `tresors-web/1`) ; pire cas assumé par NBL-D156 ;
+  - sous-refus sans régression : la place des VT n’est pas bornée par la CAR investie au même tour, et, dans les
+    profils à posture de guerre, les VC transférés par ses propres flottes ne comptent pas pour une flotte qui se
+    vide ;
+  - l’exception « tir sur les protections depuis le monde traversé » est sans portée : un tel lot lève déjà
+    `traversee_monde_vise_hors_tranche` (limite antérieure, P8).
+
+- **Pire cas du trajet** (NBL-D156) : le refus suppose que le propriétaire du monde traversé n’en retire pas les
+  protections avant le poids 14, qu’aucun tiers ne les détruit et, dans `annulation-embuscade/1`,
+  `pilote-ordinaire/5` et leurs successeurs, que le propriétaire ne déclare pas « Z m » sur ce monde. Une traversée
+  concertée avec lui est donc refusée alors qu’elle se résoudrait ; l’auteur passe en deux déplacements. Le fuzz
+  ne tire pas ces cas.
+- **Pire cas du chargement** (NBL-D157) : des VC ou des VT reçus d’un autre joueur au poids 11 sont ignorés. Une
+  flotte vidée par les tirs adverses avant le poids 13 ne lève pas : la résolution refuse alors le chargement sans
+  lever. L’aperçu, sans la CAR de la fiche, ne borne pas une flotte qui garde des VT.
+- **Information cachée** : trajets croisés d’autres joueurs, mondes non observés au tour, arrivées d’autres joueurs
+  et budget du propriétaire d’un monde visé ne fondent aucun refus et lèvent encore. L’excédent d’arrivée demande
+  une règle (classe (c)), hors de P6.
+- Le fuzz ne tire ni « Z m », ni cadeaux de vaisseaux, ni déclarations, ni ordres du Pirate.
 
 ## Limites
 

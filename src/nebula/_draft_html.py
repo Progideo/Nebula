@@ -240,7 +240,13 @@ _DIAGNOSTICS = {
     "budget_apres_surpopulation_a_verifier": "Les pertes possibles à l’ouverture peuvent réduire le budget de production.",
     "place_a_verifier_au_poids_5": "Le nombre de places à l’arrivée ne peut être confirmé avant la phase 5.",
     "enveloppe_prise_sur_monde_protege": "Vidée sur ce monde protégé, la flotte passera à son propriétaire (ou au neutre) à la fin du tour.",
-    "surpopulation_a_l_arrivee": "Les arrivées dépasseraient le plafond augmenté de dix habitants.",
+    "surpopulation_a_l_arrivee": "Les arrivées dépasseraient la place du monde à la phase 5 : son plafond, augmenté "
+                                 "de dix habitants là où la surpopulation est admise.",
+    "interaction_en_trajet_hors_tranche": "Ce trajet traverse un monde protégé d’un autre camp, ou, sans embuscade, "
+                                          "un monde où se trouve une flotte d’un autre camp : la résolution ne le "
+                                          "prend pas en charge.",
+    "quantite_chargement_mp_hors_tranche": "La quantité dépasse la place libre de la flotte ou le stock du monde "
+                                           "connus à la phase 13.",
     "surpopulation_et_mine_hors_tranche": "Ce profil ne prend pas en charge la surpopulation sur un monde minier.",
     "monde_a_piller_indisponible": "Ce monde ne peut pas être choisi d’après le rapport.",
     "pillages_multiples_meme_monde": "Ne préparez qu’un ordre de pillage par monde.",

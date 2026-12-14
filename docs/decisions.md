@@ -4427,6 +4427,118 @@ des VI, ou les VC d’une autre flotte de l’auteur.
 Lecture écartée : répartir à la résolution selon NBL-D12 dans ces profils ; la règle est tranchée, mais ce serait
 changer la capacité du profil (matrice) et accepter des lots que la garde refuse aujourd’hui.
 
+## NBL-D156 — Lot P6 : trajet par un monde protégé ou occupé connu, refusé au dépôt (acceptée le 14 décembre 2026)
+
+Lot P6 de la parité. Périmètre : tout profil où « F_f T M_a M_b … » est raccordé (`trajet-ordinaire/1` et ses
+successeurs), au dépôt (`knowledge.validate`, donc aussi l’aperçu). La résolution n’est pas touchée.
+
+Un trajet est refusé au dépôt, avec le code de la résolution `interaction_en_trajet_hors_tranche`, quand un monde
+traversé (ni le départ, ni l’arrivée) est observé au tour par l’auteur et que :
+
+- ce monde n’est pas à l’auteur et porte des VI ou des VP publiés, sauf si l’auteur tire sur ses protections depuis
+  ce monde dans le même lot (exception sans portée pratique : un tel lot lève déjà `traversee_monde_vise_hors_tranche`,
+  limite antérieure à P6), ou s’il s’agit d’un monde neutre où il émigre ou décharge des populations (il peut le
+  prendre au poids 5) ;
+- ou, dans un profil sans embuscade (`fleet_ambush_supported` faux), une flotte d’un autre camp, neutre compris, y
+  est publiée.
+
+Le contrôle porte sur l’état de la flotte au déplacement du poids 14, après les tirs. Le refus ne vaut que si la
+flotte reste non vide au plus bas : VC et VT publiés moins ses sondages et transferts sortants (une MEVA du poids 12
+qui vide la flotte n’est pas déduite : refus excessif connu, `explorateur-meva/1`, profil non lançable) ; constructions et apports propres ne comptent que dans les profils sans posture de guerre, où aucun
+blocage ne peut retirer de budget. Une flotte vidée par son propre lot reste en orbite sans lever.
+
+R02 § VIII.1 p. 47 place les déplacements au poids 14 ; `transit_outside_slice` et `plan_fleet_ambushes` lèvent
+pour toute traversée d’un monde protégé d’autrui, et `transit_outside_slice` pour toute flotte d’un autre camp sur un
+monde traversé. Les VI, VP et flottes publiés d’un monde observé sont ceux de l’ouverture du tour ; une flotte n’est
+jamais retirée de l’état avant le poids 14 (une flotte détruite reste une enveloppe).
+
+Restent une information cachée, sans refus : les trajets d’autres joueurs qui croisent celui de l’auteur (649 des
+651 levées restantes de ce code sur 15 000 galaxies), un monde traversé que l’auteur n’observe pas ce tour, et, avec l’embuscade, une
+flotte d’un autre camp, dont la posture et les ordres ne sont pas publiés.
+
+Pire cas assumé, non mesuré par le fuzz : le refus suppose que le propriétaire du monde traversé n’en retire pas
+toutes les protections avant le poids 14, qu’aucun tiers ne les détruit, et, dans les profils de l’annulation
+d’embuscade (`annulation-embuscade/1`, `pilote-ordinaire/5` et successeurs, dont v6, v7 et `rapport-chargements-mp/1`),
+que le propriétaire ne déclare pas « Z m » sur ce monde. Une traversée concertée avec ce propriétaire (« Z m » au
+même tour) est donc refusée alors qu’elle se résoudrait : l’auteur passe par deux déplacements « F_f M_a ». Sans le
+refus, le propriétaire qui ne déclare pas « Z m » fait échouer le tour gelé de tous les joueurs.
+
+Lecture écartée : accepter le trajet avec une simple condition là où « Z m » existe. Le cas sans déclaration, le
+plus fréquent, laisserait, pour 1 000 galaxies, 52, 49 et 58 levées d’un lot seul
+(traversée d’un monde protégé d’autrui) dans v6, v7 et `rapport-chargements-mp/1`.
+
+## NBL-D157 — Lot P6 : chargement de MP borné par la place et le stock connus, CAR de la fiche (acceptée le 14 décembre 2026)
+
+Périmètre : tout profil où « F_f C x MP » est raccordé, au dépôt. La résolution n’est pas touchée. `validate` reçoit
+la CAR de la fiche du joueur (`own_car`), que `GameTurns.submit` lit comme la classe (NBL-D104) ; c’est une donnée
+propre du joueur, que la garde du Robotron (NBL-D70) et le lot C2 (NBL-D117) lisent déjà.
+
+« F_f C x MP » avec une quantité explicite est refusé (`quantite_chargement_mp_hors_tranche`) quand x dépasse, au
+poids 13 :
+
+- la place libre au plus haut : VC et VT après les constructions, sondages et transferts du lot (apports propres
+  comptés, apports d’autres joueurs ignorés), CAR de la fiche, moins la cargaison au plus bas (troncature D10 d’un
+  sondage, MP et PC déchargées au poids 8, sauf si l’ordre est sans quantité) et les populations transportées (sauf
+  si la flotte en décharge) ;
+- dans les profils sans partage des chargements (`mp_contention_supported` faux), le stock du monde au plus haut :
+  MP publiées, plus les MP que ses propres flottes y déchargent au poids 8, moins les UP que le lot y dépense
+  (constructions, recherche, plafond, émigration, robots ; industries au plus bas coût de la classe). Aucune borne de
+  stock quand une flotte d’un autre camp est publiée en orbite : elle peut y décharger.
+
+Le refus ne vaut que sur un monde de l’auteur, observé, que l’ouverture ne peut pas vider (`lowest_population`) ;
+ailleurs, la résolution peut refuser le chargement avant la quantité (`possession_requise`,
+`autorisation_chargement_mp_requise`), sans lever. Si le lot investit en CAR, la place des VT n’est pas bornée.
+Sans `own_car` (aperçu du brouillon), seule une flotte sans VT est bornée par la place.
+
+R02 § VIII.1 p. 47 (MP au poids 13) ; `plan_mp` lève dès qu’une quantité explicite dépasse
+`min(stock, place)` sans partage, ou la place avec partage. Une dépense acceptée ne peut que s’exécuter ou faire
+lever tout le tour (`budget_de_production_insuffisant`, P7) : elle consomme donc ses MP avant le poids 13 dans tout
+tour résolu.
+
+Pire cas assumé : des VC ou des VT reçus d’un autre joueur au poids 11 sont ignorés ; un chargement qui comptait sur
+eux est refusé.
+
+## NBL-D158 — Lot P6 : surpopulation certaine à l’arrivée, refusée au dépôt (acceptée le 14 décembre 2026)
+
+Périmètre : tout profil où « M_m E x M_n » est raccordé, au dépôt. La résolution n’est pas touchée.
+
+Le dépôt des profils de la population (`population_supported`) refusait déjà le dépassement certain sur son propre
+monde et sur un monde neutre. Il refuse désormais aussi, avec le code de la résolution, une émigration vers un monde
+observé au tour (hors monde robotisé) quand la population au poids 5 au plus bas, plus les émigrants du lot vers ce
+monde, dépasse la place :
+
+- **sans les règles de la surpopulation** (`trajet-ordinaire/1`, v1 et les profils antérieurs à
+  `plafond-population/1`) : toute arrivée au-delà du plafond lève (`surpopulation_a_l_arrivee`). Sur son propre
+  monde ou un monde neutre, la population au poids 5 est la population publiée moins ses propres départs ;
+- **sur le monde d’un autre joueur**, dans tous ces profils : population publiée, moins les pertes d’ouverture au
+  pire (profils de la population), moins tout ce que le budget publié du propriétaire, `min(industries, population,
+  MP)`, lui permet de faire partir ou d’ajouter au plafond (le plafond seulement là où « M_m C x P », relèvement du plafond de population, est raccordé).
+  La place est le plafond, plus 10 hors mine dans les profils de la population. Code
+  `surpopulation_et_mine_hors_tranche` sur une mine de ces profils, `surpopulation_a_l_arrivee` sinon.
+
+Ce refus remplace alors la condition `place_a_verifier_au_poids_5`. Les arrivées d’autres joueurs ne font qu’ajouter
+des habitants. Restent une information cachée : un monde non observé au tour (la plupart des levées restantes) et le
+monde d’un autre joueur dont le budget publié couvre l’excédent. Les pertes d’ouverture d’un monde surpeuplé restent
+tirées au sort : la condition existante n’est pas changée.
+
+R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au poids 4) ; la résolution lève
+`surpopulation_a_l_arrivee` hors des profils de la population ou au-delà de 10 excédentaires, et
+`surpopulation_et_mine_hors_tranche` sur une mine. La règle de l’excédent d’arrivée (classe (c)) n’est pas dans ce lot.
+
+## NBL-D159 — Lot P6 : ordres déjà refusés exclus, politique de version et mesure (acceptée le 14 décembre 2026)
+
+Les trois contrôles de NBL-D156 à NBL-D158 ne lisent que les ordres du lot que rien d’autre ne refuse : un ordre
+déjà en erreur (budget, population, liaison…) ne fait pas refuser les autres. Sans cette règle, le fuzz retirait,
+avec un ordre invalide, un ordre valide qui ne levait pas (deux tours résolus changés sur 3 600 galaxies).
+
+Politique de version de NBL-D55, correction sur place : seul le dépôt change. La résolution, les rapports, les
+résultats et le codec des points de reprise ne changent pas ; aucun format publié ne change ; un lot gelé se résout
+comme avant, et ni la restauration ni le rejeu ne rejouent le dépôt (un lot déjà accepté reste accepté). Un tour
+résolvable ne change donc pas ; seuls des lots qui levaient sont désormais refusés au dépôt. Le fuzz différentiel
+contre `origin/main` l’a vérifié (voir [la parité dépôt-résolution](parite-depot-resolution.md#p6--diagnostics-de-dépôt-réalisé)) :
+aucun tour résolu ne change, et chaque refus qui change s’explique par un lot nouvellement refusé qui levait seul
+(`deposit_changes`). Recommandation retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

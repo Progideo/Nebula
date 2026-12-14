@@ -1,5 +1,5 @@
-"""Lots P1, P4, P2, P3 et P5 de la parité dépôt-résolution : NBL-D55, NBL-D89, NBL-D103, NBL-D105, NBL-D106
-et NBL-D107.
+"""Lots P1, P4, P2, P3, P5 et P6 de la parité dépôt-résolution : NBL-D55, NBL-D89, NBL-D103, NBL-D105,
+NBL-D106, NBL-D107 et NBL-D156 à NBL-D159.
 
 R02 § IV.7 pp. 21–22 (blocage par les VC adverses en guerre, sans distinction
 des mines ; une industrie bloquée « ne peut pas produire »), § VIII.1 pp. 46–47
@@ -30,6 +30,10 @@ protections du neutre comptées comme un camp, mine disputée neutralisée.
 P5 (NBL-D106, NBL-D107) : dans les profils anciens, là où la base refuse, D09 pour la prise d'une mine,
 blocage IV.7 de `blocage-industriel/1`, main-d'œuvre minière selon NBL-D89, et D15 pour une enveloppe sur un
 monde protégé hors capture.
+
+P6 (NBL-D156 à NBL-D159) : le dépôt refuse, avec le code de la résolution, un trajet par un monde protégé
+ou occupé connu d'un autre camp, un chargement de MP au-delà de la place et du stock connus, et une
+émigration dont la surpopulation est certaine par les seuls ordres de l'auteur. La résolution n'est pas touchée.
 Voir docs/parite-depot-resolution.md.
 """
 
@@ -42,7 +46,8 @@ from nebula.coloniser import (
     EXTENDED_PILOT_PROFILE, MINING_CONVENTIONS_PROFILE, MINING_WORKFORCE_PROFILE,
     MISSIONARY_CONVERSION_PROFILE, MP_LOAD_REPORT_PROFILE, PIRACY_PROFILE, PROBE_CAPTURE_PILOT_PROFILE,
     TREASURE_FAMILIES_PROFILE, Event, Fleet, InvalidTurn,
-    MiningWorld, Order, Snapshot, UnsupportedScenario, World, blockade_follow_supported, blockade_retake_supported,
+    MiningWorld, Order, RouteOrder, Snapshot, UnsupportedScenario, World, blockade_follow_supported,
+    blockade_retake_supported,
     blockade_supported, mine_blockade_supported, resolve_turn,
 )
 import nebula.coloniser as engine
@@ -479,7 +484,8 @@ class P2FuzzTests(unittest.TestCase):
             with self.subTest(profile=name):
                 with fuzz.before_p2(profile):
                     before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
-                after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                with fuzz.before_p6(profile):  # Le dépôt de P6 est mesuré par `P6FuzzTests`.
+                    after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
                 counts, broken = fuzz.compare_traces({name: before}, {name: after})
                 self.assertEqual(broken, [])
                 self.assertGreater(counts["refus_p2_reference"], 0)
@@ -537,7 +543,8 @@ class MultiTurnFuzzTests(unittest.TestCase):
             with self.subTest(profile=name):
                 with fuzz.before_p1(profile):
                     before = [fuzz.run_galaxy(profile, seed, pirates=True)[0] for seed in range(seeds)]
-                after = [fuzz.run_galaxy(profile, seed, pirates=True)[0] for seed in range(seeds)]
+                with fuzz.before_p6(profile):  # Le dépôt de P6 est mesuré par `P6FuzzTests`.
+                    after = [fuzz.run_galaxy(profile, seed, pirates=True)[0] for seed in range(seeds)]
                 counts, broken = fuzz.compare_traces({name: before}, {name: after})
                 self.assertEqual(broken, [])
                 self.assertGreater(counts["refus_p1_changes"], 0)
@@ -559,7 +566,8 @@ class P4FuzzTests(unittest.TestCase):
             with self.subTest(profile=name):
                 with fuzz.before_p4(profile):
                     before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
-                after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                with fuzz.before_p6(profile):  # Le dépôt de P6 est mesuré par `P6FuzzTests`.
+                    after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
                 counts, broken = fuzz.compare_traces({name: before}, {name: after})
                 self.assertEqual(broken, [])
                 self.assertGreater(counts["refus_p4_resolus"], 0)
@@ -739,7 +747,8 @@ class P3FuzzTests(unittest.TestCase):
             with self.subTest(profile=name):
                 with fuzz.before_p3(profile):
                     before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
-                after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                with fuzz.before_p6(profile):  # Le dépôt de P6 est mesuré par `P6FuzzTests`.
+                    after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
                 counts, broken = fuzz.compare_traces({name: before}, {name: after})
                 self.assertEqual(broken, [])
                 self.assertGreater(counts["refus_p3_reference"], 0)
@@ -977,7 +986,8 @@ class P5FuzzTests(unittest.TestCase):
             with self.subTest(profile=name):
                 with fuzz.before_p5(profile):
                     before = [fuzz.run_galaxy(profile, seed, turns=turns)[0] for seed in range(seeds)]
-                after = [fuzz.run_galaxy(profile, seed, turns=turns)[0] for seed in range(seeds)]
+                with fuzz.before_p6(profile):  # Le dépôt de P6 est mesuré par `P6FuzzTests`.
+                    after = [fuzz.run_galaxy(profile, seed, turns=turns)[0] for seed in range(seeds)]
                 counts, broken = fuzz.compare_traces({name: before}, {name: after})
                 self.assertEqual(broken, [])
                 self.assertGreater(counts["refus_p5_reference"], 0)
@@ -995,6 +1005,238 @@ class _null:
 
     def __exit__(self, *exc):
         return False
+
+
+# -- Lot P6 (NBL-D156 à NBL-D159) : refus au dépôt des levées certaines par les seuls ordres de l'auteur. -------
+
+V1 = engine.COMPLETION_PROFILE
+
+
+def deposit_codes(state, *orders, player="A", car=True):
+    """Erreurs de `validate` sur la vue de `player` (rapport du tour précédent), CAR de la fiche ou sans CAR."""
+    view, foreign = fuzz.view_of(state, player)
+    own_car = next(p.car for p in state.players if p.id == player) if car else None
+    review = fuzz.validate(view, state.profile, orders, foreign_fleets=foreign, own_car=own_car)
+    return {d.code: d.orders for d in review.diagnostics if d.severity == "erreur"}, review
+
+
+def p6_levee(state, *orders):
+    """Avant P6, le lot passait le dépôt ; gelé, il fait refuser le tour : rend le refus."""
+    with fuzz.before_p6(state.profile):
+        errors, _ = deposit_codes(state, *orders)
+    if errors:
+        raise AssertionError(errors)
+    return fuzz.outcome_of(state, orders, 0)[1]
+
+
+def submitted(state, player, *orders):
+    """Erreurs du dépôt réel (`GameTurns.submit`), qui lit la CAR de la fiche du joueur."""
+    from nebula.publication import PublishedReport
+    from nebula.turns import GameTurns, Mode
+    from test_turns import H, TICK
+    reports = tuple(PublishedReport(*fuzz.view_of(state, p.id)) for p in state.players)
+    app = GameTurns({"c-" + p.id: p.id for p in state.players}, reports, clock=lambda: H - TICK, mode=Mode.AUTOMATED)
+    app.open(state, H)
+    review = app.submit("c-" + player, state.turn, orders).review
+    return {d.code for d in review.diagnostics if d.severity == "erreur"}
+
+
+def p6_galaxy(profile, n, *fleets):
+    """`galaxy`, avec 10 industries sur A0 : A dispose de 5 UP (5 MP) pour émigrer."""
+    state = galaxy(profile, n, *fleets)
+    return replace(state, worlds=tuple(replace(w, industries=10) if w.id == "A0" else w for w in state.worlds))
+
+
+ROUTE_PROFILES = (ROUTE_PROFILE, V1, PROBE_CAPTURE_PILOT_PROFILE, MP_LOAD_REPORT_PROFILE)
+
+
+class P6TransitTests(unittest.TestCase):
+    """NBL-D156 : un trajet par un monde observé, protégé et qui n'est pas à l'auteur, ou, sans embuscade, par un
+    monde où une flotte d'un autre camp est publiée, lève toujours (`transit_outside_slice`, `plan_fleet_ambushes`).
+    R02 § VIII.1 p. 47 (déplacements au poids 14) ; NBL-D70 (même contrôle dans la garde du Robotron)."""
+
+    ROUTE = RouteOrder("r", "A", Action.ROUTE, "FA", path=("N", "E0"))
+
+    def state(self, profile, n, *fleets):
+        # FA (2 VC d'A) part d'A0 par N vers E0 ; FX (1 VC d'A) observe N.
+        return p6_galaxy(profile, dict(n), Fleet("FA", "A", "A0", 2, 0, 0, True), Fleet("FX", "A", "N", 1, 0, 0, True),
+                      *fleets)
+
+    def test_a_route_through_a_protected_world_of_another_camp_is_refused(self):
+        for profile in ROUTE_PROFILES:
+            for n in ({"owner": "E", "vi": 1}, {"vp": 2}):
+                state = self.state(profile, n)
+                with self.subTest(profile=profile.slice, n=n):
+                    self.assertEqual(p6_levee(state, self.ROUTE), "interaction_en_trajet_hors_tranche")
+                    errors, _ = deposit_codes(state, self.ROUTE)
+                    self.assertEqual(errors, {"interaction_en_trajet_hors_tranche": ("r",)})
+                    if not engine.treasure_web_supported(profile):
+                        self.assertEqual(submitted(state, "A", self.ROUTE), {"interaction_en_trajet_hors_tranche"})
+
+    def test_own_world_unobserved_world_and_capturable_neutral_world_are_not_refused(self):
+        for profile in ROUTE_PROFILES:
+            with self.subTest(profile=profile.slice):
+                # N à A, protégé : traversée admise et résolue.
+                own = self.state(profile, {"owner": "A", "vi": 1})
+                self.assertEqual(deposit_codes(own, self.ROUTE)[0], {})
+                self.assertEqual(record(played(own, self.ROUTE).final.fleets, "FA").world, "E0")
+                # N vu au tour précédent seulement : information cachée, lot accepté ; la résolution lève.
+                hidden = self.state(profile, {"owner": "E", "vi": 1})
+                view, foreign = fuzz.view_of(hidden, "A")
+                view = replace(view, worlds=tuple(replace(w, seen_turn=w.seen_turn - 1) if w.id == "N" else w
+                                                  for w in view.worlds))
+                self.assertTrue(fuzz.validate(view, profile, (self.ROUTE,), foreign_fleets=foreign, own_car=1).accepted)
+                # N neutre protégé, qu'A prend par émigration au poids 5 : traversée de son propre monde.
+                migrate = Order("e", "A", Action.EMIGRATE, "A0", "N", amount=1)
+                neutral = self.state(profile, {"vi": 1})
+                self.assertEqual(deposit_codes(neutral, self.ROUTE, migrate)[0], {})
+                result = played(neutral, self.ROUTE, migrate)
+                self.assertEqual((record(result.final.worlds, "N").owner, record(result.final.fleets, "FA").world),
+                                 ("A", "E0"))
+
+    def test_a_foreign_fleet_on_the_way_is_refused_only_without_ambush(self):
+        fleet = Fleet("FE", "E", "N", 1, 0, 0, True)
+        for profile in (ROUTE_PROFILE, V1):
+            state = self.state(profile, {}, fleet)
+            with self.subTest(profile=profile.slice):
+                self.assertEqual(p6_levee(state, self.ROUTE), "interaction_en_trajet_hors_tranche")
+                self.assertEqual(deposit_codes(state, self.ROUTE)[0], {"interaction_en_trajet_hors_tranche": ("r",)})
+        # Avec l'embuscade (v7, `rapport-chargements-mp/1`), une flotte en paix laisse passer : aucun refus.
+        for profile in (PROBE_CAPTURE_PILOT_PROFILE, MP_LOAD_REPORT_PROFILE):
+            state = self.state(profile, {}, fleet)
+            with self.subTest(profile=profile.slice):
+                self.assertEqual(deposit_codes(state, self.ROUTE)[0], {})
+                self.assertEqual(record(played(state, self.ROUTE).final.fleets, "FA").world, "E0")
+
+    def test_a_fleet_the_lot_may_empty_crosses_nothing(self):
+        # FA cède ses 2 VC à FX au poids 11 : la base la laisse sur place (`flotte_vide`), sans lever.
+        state = self.state(V1, {"owner": "E", "vi": 1}, Fleet("FB", "A", "A0", 1, 0, 0, True))
+        give = Order("t", "A", Action.TRANSFER_VC, "FA", "FB", amount=2)
+        self.assertNotIn("interaction_en_trajet_hors_tranche", deposit_codes(state, self.ROUTE, give)[0])
+        self.assertEqual(record(played(state, self.ROUTE, give).final.fleets, "FA").world, "A0")
+
+
+class P6LoadTests(unittest.TestCase):
+    """NBL-D157 : « F_f C x MP » au-delà de la place libre au poids 13, ou, sans partage, du stock du monde, lève
+    (`plan_mp`, `quantite_chargement_mp_hors_tranche`). R02 § VIII.1 p. 47 (MP au poids 13) ; NBL-D53."""
+
+    def state(self, profile, *fleets, **a0):
+        state = p6_galaxy(profile, {}, *fleets)
+        return replace(state, worlds=tuple(replace(w, **a0) if w.id == "A0" else w for w in state.worlds))
+
+    def test_a_load_beyond_the_known_room_is_refused(self):
+        load = Order("c", "A", Action.LOAD_MP, "FA", amount=1)
+        for profile in (PROBE_CAPTURE_PILOT_PROFILE, MP_LOAD_REPORT_PROFILE, engine.MP_CONTENTION_PROFILE):
+            with self.subTest(profile=profile.slice):
+                # FA : 1 VT plein (CAR 1). L'aperçu, sans la CAR, ne borne pas une flotte qui garde des VT.
+                full = self.state(profile, Fleet("FA", "A", "A0", 0, 1, 1, True), Fleet("FB", "A", "A0", 0, 1, 0, True))
+                self.assertEqual(p6_levee(full, load), "quantite_chargement_mp_hors_tranche")
+                self.assertEqual(deposit_codes(full, load)[0], {"quantite_chargement_mp_hors_tranche": ("c",)})
+                self.assertEqual(deposit_codes(full, load, car=False)[0], {})
+                if not engine.treasure_web_supported(profile):  # Hors trésors : le dépôt réel lit la CAR de la fiche.
+                    self.assertEqual(submitted(full, "A", load), {"quantite_chargement_mp_hors_tranche"})
+                # Avec 1 VC sans VT, la place est connue même sans la CAR.
+                vc = self.state(profile, Fleet("FA", "A", "A0", 1, 0, 1, True))
+                self.assertEqual(deposit_codes(vc, load, car=False)[0], {"quantite_chargement_mp_hors_tranche": ("c",)})
+                # Ses propres transferts (FB T 1 VT FA) ou déchargements (FA D 1 MP) font la place : accepté, résolu.
+                for extra, cargo in ((Order("t", "A", Action.TRANSFER_VT, "FB", "FA", amount=1), 2),
+                                     (Order("d", "A", Action.UNLOAD_MP, "FA", amount=1), 1)):
+                    self.assertEqual(deposit_codes(full, load, extra)[0], {})
+                    self.assertEqual(record(played(full, load, extra).final.fleets, "FA").cargo_mp, cargo)
+
+    def test_without_sharing_the_world_stock_after_own_spending_bounds_the_load(self):
+        # A0 : 10 industries, 2 MP ; FA, 4 VC vides. « A0 C 2 DEP » dépense 2 UP, donc 2 MP, avant le poids 13.
+        load = Order("c", "A", Action.LOAD_MP, "FA", amount=1)
+        research = Order("s", "A", Action.RESEARCH_DEP, "A0", amount=2)
+        state = self.state(PROBE_CAPTURE_PILOT_PROFILE, Fleet("FA", "A", "A0", 4, 0, 0, True), industries=10, mp=2)
+        self.assertFalse(engine.mp_contention_supported(state.profile))
+        self.assertEqual(p6_levee(state, load, research), "quantite_chargement_mp_hors_tranche")
+        self.assertEqual(deposit_codes(state, load, research)[0], {"quantite_chargement_mp_hors_tranche": ("c",)})
+        self.assertEqual(record(played(state, load).final.fleets, "FA").cargo_mp, 1)
+        # Une flotte d'un autre camp en orbite peut décharger au poids 8 : pas de borne de stock.
+        foreign = replace(state, fleets=state.fleets + (Fleet("FE", "E", "A0", 1, 0, 1, True),))
+        self.assertEqual(deposit_codes(foreign, load, research)[0], {})
+        # Avec partage des chargements (`rapport-chargements-mp/1`), seule la place compte.
+        shared = replace(state, profile=MP_LOAD_REPORT_PROFILE)
+        self.assertEqual(deposit_codes(shared, load, research)[0], {})
+
+
+class P6CrowdingTests(unittest.TestCase):
+    """NBL-D158 : émigration qui surpeuple à coup sûr un monde observé (`surpopulation_a_l_arrivee`,
+    `surpopulation_et_mine_hors_tranche`). R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5) ; NBL-D53."""
+
+    MIGRATE = Order("e", "A", Action.EMIGRATE, "A0", "N", amount=1)
+
+    def test_without_overcrowding_rules_an_arrival_beyond_the_cap_is_refused(self):
+        # Sans la surpopulation (v1, `trajet-ordinaire/1`), toute arrivée au-delà du plafond lève.
+        observer = Fleet("FX", "A", "N", 1, 0, 0, True)
+        for profile in (ROUTE_PROFILE, V1):
+            for n in ({"owner": "A", "population": 12}, {"population": 12}, {"owner": "E", "population": 12}):
+                state = p6_galaxy(profile, dict(n, cap=12), observer)
+                with self.subTest(profile=profile.slice, n=n):
+                    self.assertEqual(p6_levee(state, self.MIGRATE), "surpopulation_a_l_arrivee")
+                    self.assertEqual(deposit_codes(state, self.MIGRATE)[0], {"surpopulation_a_l_arrivee": ("e",)})
+            with self.subTest(profile=profile.slice):
+                # Son propre départ de N fait la place : accepté, résolu (N garde 12 habitants).
+                own = p6_galaxy(profile, {"owner": "A", "population": 12, "cap": 12, "industries": 10})
+                leave = Order("f", "A", Action.EMIGRATE, "N", "E0", amount=1)
+                self.assertEqual(deposit_codes(own, self.MIGRATE, leave)[0], {})
+                self.assertEqual(record(played(own, self.MIGRATE, leave).final.worlds, "N").population, 12)
+                # N à E, avec un budget publié (5 UP) : E peut en partir ou relever le plafond, lot accepté.
+                other = p6_galaxy(profile, {"owner": "E", "population": 12, "cap": 12, "industries": 10}, observer)
+                self.assertEqual(deposit_codes(other, self.MIGRATE)[0], {})
+
+    def test_a_mine_of_another_player_without_budget_is_refused_where_overcrowding_exists(self):
+        # v7 : N, mine d'E (capacité 2) à son plafond de 12, sans industrie : ni départ ni plafond relevé possible.
+        observer = Fleet("FX", "A", "N", 1, 0, 0, True)
+        n = {"owner": "E", "population": 12, "cap": 12, "mining_capacity": 2, "possession_turns": 3}
+        state = p6_galaxy(PROBE_CAPTURE_PILOT_PROFILE, dict(n), observer)
+        self.assertEqual(p6_levee(state, self.MIGRATE), "surpopulation_et_mine_hors_tranche")
+        with fuzz.before_p6(state.profile):
+            _, review = deposit_codes(state, self.MIGRATE)
+        self.assertIn(Diagnostic("condition", "place_a_verifier_au_poids_5", ("e",)), review.diagnostics)
+        errors, review = deposit_codes(state, self.MIGRATE)
+        self.assertEqual(errors, {"surpopulation_et_mine_hors_tranche": ("e",)})
+        self.assertNotIn("place_a_verifier_au_poids_5", {d.code for d in review.diagnostics})
+        # Avec 10 industries et 5 MP, E dispose de 5 UP : la place reste à vérifier, lot accepté.
+        rich = p6_galaxy(PROBE_CAPTURE_PILOT_PROFILE, dict(n, industries=10), observer)
+        errors, review = deposit_codes(rich, self.MIGRATE)
+        self.assertEqual(errors, {})
+        self.assertIn(Diagnostic("condition", "place_a_verifier_au_poids_5", ("e",)), review.diagnostics)
+
+    def test_an_order_refused_for_another_reason_does_not_count(self):
+        # « A0 E 30 N » dépasse la population d'A0 : refusé ailleurs, il ne fait pas refuser « A0 E 1 N ».
+        state = p6_galaxy(V1, {"owner": "A", "population": 11, "cap": 12})
+        too_many = Order("g", "A", Action.EMIGRATE, "E0", "N", amount=30)
+        errors, _ = deposit_codes(state, self.MIGRATE, too_many)
+        self.assertNotIn("e", {i for ids in errors.values() for i in ids})
+
+
+class P6FuzzTests(unittest.TestCase):
+    """Fuzz de quatre tours joué avec le dépôt d'avant P6 (`before_p6`) puis le dépôt actuel.
+
+    La résolution n'est pas touchée : chaque tour résolu avec le dépôt antérieur l'est à l'identique ; un refus
+    qui change s'explique par un lot nouvellement refusé au dépôt qui, résolu seul, levait (`deposit_changes`).
+    """
+
+    def test_p6_refuses_only_lots_that_raised(self):
+        seeds = 150
+        for name, profile in (("fin-pilote-sans-tresors/1", V1), ("pilote-ordinaire/7", V7),
+                              ("rapport-chargements-mp/1", MP_LOAD_REPORT_PROFILE)):
+            with self.subTest(profile=name):
+                with fuzz.before_p6(profile):
+                    before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                explain = lambda _, seed: fuzz.deposit_changes(profile, seed)  # noqa: E731
+                counts, broken = fuzz.compare_traces({name: before}, {name: after}, explain)
+                self.assertEqual(broken, [])
+                self.assertGreater(counts["refus_p6_changes"], 0)
+                self.assertEqual(counts["refus_p6_changes_par_p6"], counts["refus_p6_changes"])
+                self.assertGreater(counts["tours_resolus_candidat"], counts["tours_resolus_reference"])
+                changes = [c for seed in range(seeds) for c in fuzz.deposit_changes(profile, seed)]
+                self.assertTrue(changes)
+                # Chaque lot nouvellement refusé levait seul, et le tour avec les lots antérieurs aussi.
+                self.assertFalse([c for c in changes if c[2] is None or c[3] is None])
 
 
 if __name__ == "__main__":

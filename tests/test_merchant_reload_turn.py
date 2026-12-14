@@ -12,6 +12,7 @@ from nebula.coloniser import (
     TREASURE_PIRACY_PROFILE, UnsupportedScenario, resolve_turn,
 )
 from nebula.durable import DurableGame
+from nebula.knowledge import DetailedFleet
 from nebula.publication import PlayerAccessDenied
 from nebula.published_names import NamesFreeze, PublishedNames
 from nebula.turns import Mode
@@ -38,7 +39,15 @@ def market(stock, *, a=6, c=4, capacity=10, industries=30):
 
 
 def published(state):
-    return tuple(replace(report, known_names=PublishedNames(state.game, state.turn - 1, report.knowledge.player, ()))
+    # Comme `project_report`, chaque rapport publie les flottes d'autrui en orbite d'un monde où le joueur est présent
+    # (ici B0 : les marchands y livrent) ; le dépôt de B en tient compte pour le stock de son monde (NBL-D157).
+    def foreign(player):
+        present = ({f.world for f in state.fleets if f.owner == player}
+                   | {w.id for w in state.worlds if w.owner == player})
+        return tuple(DetailedFleet(f.id, f.owner, f.world, f.vc, f.vt) for f in state.fleets
+                     if f.owner != player and f.world in present)
+    return tuple(replace(report, known_names=PublishedNames(state.game, state.turn - 1, report.knowledge.player, ()),
+                         foreign_fleets=foreign(report.knowledge.player))
                  for report in reports(state))
 
 
