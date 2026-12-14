@@ -4590,8 +4590,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
 
     if industry_supported(state.profile):
         _apply_industries(orders, worlds, players, construction_workers, outcome, events, conversion=False)
+        # NBL-D154 : des robots déchargés par un autre joueur (« D x R », poids 5) peuvent en laisser moins que
+        # n'en demandent les « T x R I » du monde. L'ordre devenu impossible ne s'exécute pas (motif, sans effet) ;
+        # sinon la résolution levait (population nulle ou négative). Tout autre cas est inchangé (NBL-D55).
+        late_robots = Counter()
         for order in orders:
             if order.action is Action.ROBOTS_TO_INDUSTRY:
+                late_robots[order.subject] += order.amount
+        short = {ident for ident, amount in late_robots.items() if amount >= worlds[ident].population}
+        for order in orders:
+            if order.action is Action.ROBOTS_TO_INDUSTRY and order.subject in short:
+                outcome(order, "robots_insuffisants_au_poids_6")
+            elif order.action is Action.ROBOTS_TO_INDUSTRY:
                 # Lot R4 (R02 § VI.5.1 p. 32, § VIII.1) : x robots donnent x/12 industries au poids 6.
                 world = worlds[order.subject]
                 worlds[world.id] = replace(world, population=world.population - order.amount,

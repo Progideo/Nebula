@@ -1259,3 +1259,9 @@ prise provisoire, désormais jouée sous `before_p5`), `test_mining_turn`, `test
   le budget du tour restait réduit. Sans D13 propre au profil, seuls l’activité
   publiée et le motif de score `industries_actives` en dépendent ; avec D13, elle
   limite aussi le budget du tour suivant (NBL-D51).
+- **Protections mixtes créées par le lot (NBL-D155).** Dans `tirs-protections/1` à `pilote-ordinaire/5`
+  (colonnes `mines-conv/1`, `p4`, `p5` de `repartition_protections_mixtes_hors_tranche`) et dans la chaîne du
+  Missionnaire, l’aperçu n’annonce `protections_mixtes_destruction_totale_a_verifier` que pour des VI et VP
+  publiés ; un lot qui verse lui-même des VI ou des VP au monde visé avant son tir peut lever sans cette condition.
+  Ces profils n’ont pas l’invariant NBL-D70 et restent inchangés ; les profils de la garde (`robotron-combat/1` et
+  suivants) refusent désormais ce cas au dépôt. Le différentiel `parite_fuzz.py 300 --traces` du lot est identique.

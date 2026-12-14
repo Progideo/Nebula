@@ -212,6 +212,21 @@ class OutsideSliceTests(unittest.TestCase):
         self.assertEqual({(o.id, o.reason) for o in result.outcomes if o.id == "a"},
                          {("a", "monde_non_admissible_au_poids_14")})
 
+    def test_r8_suite_defects_in_this_profile(self):
+        # NBL-D154, présents sur `main` sous `robotron-cargaison/1` comme ici. « T x R I » devenu impossible après le
+        # « D x R » d'autrui : refus motivé sans effet, au lieu de `etat_de_capture_invalide`.
+        state = r8.setup(war("FJ", "J", "M0", 60), robots=(("FJ", 15),), dp=(("M", "J"),), M0={"population": 20},
+                         state=STATE)
+        orders = (r8.unload_r("a", "J", "FJ", 15), Order("b", "M", Action.ROBOTS_TO_INDUSTRY, "M0", None, 12))
+        result = finish(*orders, state=state)
+        self.assertEqual(r8.reason(result, "b"), "robots_insuffisants_au_poids_6")
+        self.assertEqual(r8.owner_pop(result, "M0"), ("M", 5, True))
+        # NBL-D155 : protections mixtes créées par le lot de l’auteur, refusées au dépôt.
+        mixed = setup(war("FM", "M", "J0", 3, 3), J0={"vp": 1, "population": 3})
+        shot = (Order("c", "M", Action.FIRE_PROTECTIONS, "FM"), Order("d", "M", Action.TRANSFER_VC_TO_VI, "FM", None, 2))
+        self.assertEqual(refusal(mixed, *shot), "repartition_protections_mixtes_hors_tranche")
+        self.assertEqual(deposit(mixed, "M", *shot), {"repartition_protections_mixtes_hors_tranche"})
+
 
 # --- Dépôt, aperçu, reprise, pilote ----------------------------------------------------------------------------
 
@@ -582,19 +597,6 @@ def fire_game(rng, seed, tally, *, with_orders=3, without=2, idle=3, plausible=N
                 natural = chain(start, (), seed * 1000, step) is not None
                 stopped[(str(error), "base_seule_leve_aussi" if natural else "apres_lots")] += 1
             return
-        except ValueError as error:
-            # Défaut connu de la base R8, hors du lot R9 : « D x R » d'un joueur sur le monde robotisé d'un autre qui
-            # transforme au poids 6 plus de robots qu'il n'en reste (`etat_de_capture_invalide`, lot combiné, chaque
-            # lot seul accepté et résolu). Compté à part seulement si la base le lève aussi sans les ordres R9.
-            base_orders = tuple(o for orders, _ in lots.values() for o in orders if o.action not in (FP, FI))
-            try:
-                r2.finish(*base_orders, state=replace(state, profile=BASE), draws=seeded_draws(draws))
-            except ValueError as again:
-                if str(again) != str(error):
-                    raise
-                combined[f"base_r8_valueerror:{error}"] += 1
-                return
-            raise
         app.publish(state.turn)
         result = app._publication._resolved[state.turn].result
         if resolve_turn(state, batch.engine_batch, seeded_draws(draws)) != result:

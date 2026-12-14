@@ -1232,6 +1232,13 @@ Revue indépendante (avis défavorable) : trois défauts, corrigés par un commi
 - Le refus NBL-D144 couvre aussi les « D x R » dont la prise est certaine (4 R > population visible, ou R > robots
   visibles) : environ deux tiers des refus de VC→VP/VI mesurés en revue de contrôle sont évitables ; resserrement
   possible plus tard, sans risque pour NBL-D70.
+- Un « D x R » d’autrui qui laisse moins de robots que les « T x R I » du propriétaire ne fait plus lever la
+  résolution : ces ordres sont sans effet (`robots_insuffisants_au_poids_6`, NBL-D154). Un monde pris au poids 5 qui
+  garde assez de robots voit encore le « T x R I » de l’ancien propriétaire s’appliquer à ses robots (de même
+  « T x VI I » au poids 7) : comportement de `main` conservé (NBL-D55), à trancher.
+- Un lot combiné du propriétaire et d’un déchargeur peut encore lever, avec un motif d’information cachée,
+  `emigrations_robots_concurrentes_hors_tranche` (le propriétaire décharge aussi ses robots) ou
+  `protection_de_monde_neutre_hors_tranche` (ses VC vers les VP ou VI d’un monde vidé à égalité).
 - Le point de reprise contrôle les droits et recalcule les tués, mais ne relie pas encore les évènements de
   déchargement aux ordres du lot gelé (déchargement inventé ou gonflé sur son propre monde robotisé accepté, comme
   pour C1) : à reprendre avec le contrôle croisé de la reprise. Même chose pour l’orbite et la robotisation dans le
@@ -1344,19 +1351,14 @@ résolutions (`resolve_turn`) des modules de test de C1 à C5, R1 à R8, M7 et `
 
 ### Limites du lot R9
 
-- **Défaut de la base R8 trouvé par le fuzz, non corrigé** (hors du lot, il changerait la résolution d’un profil
-  existant) : un « D x R » de A sur le monde robotisé de S (« DP : A ») tue des robots au poids 5 ; S, qui transforme
-  au même tour plus de robots qu’il ne lui en reste (T x R I au poids 6, lot validé sur la population publiée), fait
-  lever `ValueError: etat_de_capture_invalide` au lieu d’un refus motivé. Chaque lot seul est accepté et résolu ;
-  seul le lot combiné lève (information cachée), sur `main` comme sur la branche. À reprendre par un lot de suite
-  de R8 (refus `UnsupportedScenario` ou plafonnement).
+- **Défaut de la base R8 trouvé par le fuzz** (« D x R » d’autrui puis « T x R I » du propriétaire au-delà des robots
+  restants, `ValueError: etat_de_capture_invalide`) : corrigé sur place par le lot de suite de R8 (NBL-D154, voir
+  [la suite de R8](#suite-de-r8--corrections-sur-place-nbl-d154-nbl-d155)).
 - La garde de capture est prudente (NBL-D152) : 238 refus `capture_en_orbite_hors_tranche` d’ordres plausibles sur
   39 982 dans la mesure de l’auteur (environ 4 % des tirs seuls dans celle de la revue). Le refus est systématique
   dès qu’une prise par une flotte de l’auteur en guerre est possible au pire cas, même si la chaîne ne lève pas.
-- Défaut antérieur relevé par la revue, présent sur `main` sous `robotron-cargaison/1` : « FM * M » et
-  « FM T 2 VC VI » vers le monde d’autrui J0 (VP 1, population 3, FM en guerre) sont acceptés au dépôt et lèvent
-  `repartition_protections_mixtes_hors_tranche`. Hors R9 (le tir sur un monde avec « * M » est refusé) ; à reprendre
-  avec le défaut combiné de R8 ci-dessus.
+- Défaut antérieur relevé par la revue (« FM * M » et « FM T 2 VC VI » vers J0, accepté puis
+  `repartition_protections_mixtes_hors_tranche`) : corrigé au dépôt dans les onze profils de la garde (NBL-D155).
 - § VIII.1 (poids 14 : phase 1 sur les vaisseaux de protection, phase 2 sur le reste) donne une piste pour la
   combinaison tir sur protections et tir sur le monde que NBL-D151 laisse hors tranche.
 - Le tir sur les protections et le tir sur les populations ou les industries d’un même monde restent hors tranche ;
@@ -1370,4 +1372,44 @@ résolutions (`resolve_turn`) des modules de test de C1 à C5, R1 à R8, M7 et `
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_robotron_tirs.py -v
 PYTHONPATH=src:tests python3 tests/robotron_mi_partie.py 11 100 -1 5 robotron-tirs
+```
+
+## Suite de R8 : corrections sur place (NBL-D154, NBL-D155)
+
+Deux défauts présents sur `main` (0d44ddd) sous `robotron-cargaison/1` et `robotron-tirs/1`, corrigés sur place
+selon NBL-D55 : aucun tour qui se résolvait ne change, format publié, rejeu et reprise inchangés.
+
+- **« T x R I » après un « D x R » d’autrui** ([NBL-D154](decisions.md#nbl-d154--t-x-r-i--devenu-impossible-après-un--d-x-r--dautrui--refus-motivé-sans-effet-acceptée-le-14-décembre-2026)) :
+  au poids 6, si les « T x R I » d’un monde demandent au moins sa population, ils sont sans effet
+  (`robots_insuffisants_au_poids_6`) au lieu de lever `etat_de_capture_invalide` ou `robots_monde_sans_population`.
+  Exemple de la revue : 15 robots de J contre 20 sur M0, « M0 T 12 R I » : M0 garde 5 robots, aucune industrie.
+- **Protections mixtes créées par le lot** ([NBL-D155](decisions.md#nbl-d155--garde-du-dépôt--protections-mixtes-créées-par-le-lot-de-lauteur-acceptée-le-14-décembre-2026)) :
+  la garde `repartition_protections_mixtes_hors_tranche` compte les VI et VP versés au monde par le lot de l’auteur,
+  dans les onze profils de la garde (de `robotron-combat/1` à `robotron-tirs/1`).
+
+**Mesures** (scripts dans `/tmp/r8sdev/`, `main` exporté par `git archive` dans `/tmp/r8sdev/main`) :
+
+| Mesure | `main` | branche |
+| --- | --- | --- |
+| Famille du propriétaire (`famille_proprio.py`, ordre ou paire d’ordres du propriétaire acceptés seuls + « D x R »), `robotron-cargaison/1` : 21 357 lots | 242 `ValueError` | 0 |
+| Même famille, `robotron-tirs/1` : 22 877 lots | 250 `ValueError` | 0 |
+| Fuzz du poids 6 (`fz_poids6.py 2 400`, 277 paires) | 65 `ValueError`, 2 `robots_monde_sans_population` | 0 (67 issues `robots_insuffisants_au_poids_6`, seules différences) |
+| Fuzz des protections mixtes (`fz_mixte.py`, graines 1 à 3, onze profils) : lots acceptés | 1 203, dont 471 lèvent | 686, 0 levée |
+| Levées `repartition_protections_mixtes_hors_tranche` de `fam_r9.py` (revue de R9) | 3 | refusées au dépôt |
+| Mi-partie (`robotron_mi_partie.py 11 40 -1 5`, `robotron-cargaison` et `robotron-tirs`) | 598 et 604 lots acceptés | identique (compteurs et refus) |
+
+Levées motivées restantes dans la famille du propriétaire (information cachée, inchangées) :
+`emigrations_robots_concurrentes_hors_tranche` et `protection_de_monde_neutre_hors_tranche`. Refus nouveaux de la
+garde : 517 sur le fuzz ciblé, dont 46 lots qui ne levaient pas avec le DEF réel (prudence au DEF 12, comme la
+garde existante) ; aucun en mi-partie. Profils antérieurs à `robotron-combat/1` : code non touché (taux de refus
+inchangé).
+
+**Différentiel contre `main`** : `tests/parite_fuzz.py 300 --traces` identique octet pour octet ; trace des dépôts
+et des résolutions des tests de `main` (16 modules : R1 à R9, C1, C3, C4, `missionnaire-cargaison/1`, tirs sur
+protections, protections mixtes, tirs concentrés ; 345 tests, 138 177 entrées ; `/tmp/r8sdev/diff_trace.py`) :
+identique.
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest test_robotron_cargaison.WeightSixTests \
+    test_robotron_combat.GuardTests.test_mixed_protections_made_by_the_lot -v
 ```
