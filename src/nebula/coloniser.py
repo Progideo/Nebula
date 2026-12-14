@@ -4592,7 +4592,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _apply_industries(orders, worlds, players, construction_workers, outcome, events, conversion=False)
         # NBL-D154 : des robots déchargés par un autre joueur (« D x R », poids 5) peuvent en laisser moins que
         # n'en demandent les « T x R I » du monde. L'ordre devenu impossible ne s'exécute pas (motif, sans effet) ;
-        # sinon la résolution levait (population nulle ou négative). Tout autre cas est inchangé (NBL-D55).
+        # sinon la résolution levait ou passait par une population nulle ou négative (résultat invalide ; profils jamais
+        # ouverts en partie réelle, modifiés sur place comme pour NBL-D114). Un monde qui garde assez de robots est inchangé.
         late_robots = Counter()
         for order in orders:
             if order.action is Action.ROBOTS_TO_INDUSTRY:

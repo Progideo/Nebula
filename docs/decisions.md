@@ -4376,11 +4376,19 @@ cachée pour chacun (cargaison et ordres d’autrui), donc hors de NBL-D70, mais
   issue non appliquée, motif `robots_insuffisants_au_poids_6`, sans évènement ni industrie. Le seuil inclut
   l’égalité, comme le dépôt, qui ne vide jamais un monde par ses propres transformations
   (`monde_vide_apres_transformation_hors_tranche`). Même traitement quand le monde a été vidé (neutre) ou pris par A.
-- **NBL-D55** : exactement les lots qui levaient changent ; un monde qui garde plus de robots que la somme demandée
-  transforme comme avant, **même s’il a changé de propriétaire au poids 5** (le « T x R I » de S s’applique alors
-  aux robots de A : comportement existant, conservé parce qu’il résout ; à reprendre avec le propriétaire du
-  projet). Format publié inchangé (motif d’issue existant dans `outcomes`) ; rejeu et reprise identiques (le point
-  de reprise ne recalcule pas le poids 6 ; test de reprise du tour combiné).
+- **Versionnement (NBL-D55, précédent NBL-D114)** : la correction n’est **pas** limitée aux lots qui levaient. La
+  revue indépendante mesure, sur 48 000 lots combinés, 6 016 levées corrigées et **218 tours qui se résolvaient sur
+  `main` et changent de résultat** : un « D x R » d’autrui suivi, au même monde, d’une bombe ou d’une attaque de
+  robots (de A ou de S). Sur `main`, ces tours passaient par une population nulle ou négative au poids 6 (le
+  « T x R I » de S consommait des robots inexistants) ; l’un d’eux n’était même pas restaurable
+  (`point_de_reprise_incoherent`). Leur résultat sur `main` est donc invalide, et un dossier de rejeu d’arbitrage
+  (`nebula/rejeu-arbitrage/1`) produit sur `main` pour un tel tour est refusé (`resultat_de_rejeu_different`).
+  La modification sur place reste admise comme pour NBL-D114 : `robotron-cargaison/1` (#216) et `robotron-tirs/1`
+  (#217) n’ont jamais été ouverts en partie réelle (aucun lanceur de `examples/` ne les propose). Un monde qui garde
+  plus de robots que la somme demandée transforme comme avant, **même s’il a changé de propriétaire au poids 5** (le
+  « T x R I » de S s’applique alors aux robots de A : comportement existant, à reprendre dans un profil ultérieur).
+  Format publié inchangé (motif d’issue existant dans `outcomes`) ; rejeu et reprise des tours joués sur la branche
+  identiques (5 variantes vérifiées en revue).
 - **Variantes de la famille** (recherche systématique `/tmp/r8sdev/famille_proprio.py`, chaque ordre ou paire
   d’ordres du propriétaire acceptés seuls, contre « D x R » de 1 robot au-delà de la prise) : seul « T x R I »
   levait sans motif. Les transformations du poids 3 précèdent le conflit ; « T x VI I » (poids 7), « D x MP »,

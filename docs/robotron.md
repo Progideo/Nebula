@@ -1377,7 +1377,10 @@ PYTHONPATH=src:tests python3 tests/robotron_mi_partie.py 11 100 -1 5 robotron-ti
 ## Suite de R8 : corrections sur place (NBL-D154, NBL-D155)
 
 Deux défauts présents sur `main` (0d44ddd) sous `robotron-cargaison/1` et `robotron-tirs/1`, corrigés sur place
-selon NBL-D55 : aucun tour qui se résolvait ne change, format publié, rejeu et reprise inchangés.
+sans nouveau profil. NBL-D155 ne change que des lots qui levaient (refus au dépôt). NBL-D154 corrige aussi 218 tours
+(sur 48 000 lots combinés mesurés en revue) qui se résolvaient sur `main` par une population nulle ou négative
+(« D x R » d’autrui puis bombe ou attaque de robots sur le même monde) : résultats invalides, modifiés sur place comme
+pour NBL-D114, les deux profils n’ayant jamais été ouverts en partie réelle. Format publié inchangé.
 
 - **« T x R I » après un « D x R » d’autrui** ([NBL-D154](decisions.md#nbl-d154--t-x-r-i--devenu-impossible-après-un--d-x-r--dautrui--refus-motivé-sans-effet-acceptée-le-14-décembre-2026)) :
   au poids 6, si les « T x R I » d’un monde demandent au moins sa population, ils sont sans effet
