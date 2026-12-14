@@ -7,7 +7,7 @@ import unittest
 from nebula import _checkpoint
 from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import (
-    Action, CAPTURE_PROFILE, COMBAT_CHAINS_PROFILE, Event, Fleet, InvalidTurn, MiningWorld,
+    Action, CAPTURE_PROFILE, COMBAT_CHAINS_PROFILE, Event, Fleet, HIDDEN_BUDGET_REFUSAL, InvalidTurn, MiningWorld,
     Order, RouteOrder, UnsupportedScenario,
 )
 from nebula.drafts import choices
@@ -132,8 +132,14 @@ class CaptureTurnTests(unittest.TestCase):
         self.assertIn(Event("1", "blocage_industriel", "B0", "B", amount=1), blocked.events)
         self.assertTrue(blocked.outcomes[0].applied)
         self.assertEqual(record(blocked.final.worlds, "B0").owner, "A")
+        # NBL-D160 (lot P7) : 2 UP tiennent dans le budget d'ouverture, pas dans celui du poids 1 ; seul l'ordre est
+        # refusé. 3 UP dépassent tout budget : le tour lève.
+        partial = run(replace(invest, amount=2), state=industrial)
+        self.assertEqual([(o.applied, o.reason) for o in partial.outcomes if o.id == invest.id],
+                         [(False, HIDDEN_BUDGET_REFUSAL)])
+        self.assertEqual(record(partial.phase("3").worlds, "B0").mp, record(industrial.worlds, "B0").mp)
         with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            run(replace(invest, amount=2), state=industrial)
+            run(replace(invest, amount=3), state=industrial)
         relaxed = run(PEACE, invest, state=industrial)
         self.assertTrue(record(relaxed.phase("1").fleets, "FA").peaceful)
         self.assertEqual(record(relaxed.phase("3").worlds, "B0").mp, 10)

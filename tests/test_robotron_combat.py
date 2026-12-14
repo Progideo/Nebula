@@ -23,7 +23,7 @@ from nebula._jihad_turn import jihad_fire_may_deplete
 from nebula._report_html import _MOTIVES, _report
 from nebula.coloniser import (
     MINING_CONVENTIONS_PROFILE, ROBOTRON_COMBAT_PROFILE, ROBOTRON_DESTRUCTIONS_PROFILE, Action, Fleet,
-    FrozenOrders, InvalidTurn, MiningWorld, Order, Profile, RouteOrder, Snapshot, UnsupportedScenario, World,
+    HIDDEN_BUDGET_REFUSAL, FrozenOrders, InvalidTurn, MiningWorld, Order, Profile, RouteOrder, Snapshot, UnsupportedScenario, World,
     action_supported, resolve_turn,
 )
 from nebula.knowledge import TotalFleet, WorldDetails, WorldIntel, preview, project_report
@@ -438,11 +438,16 @@ class GuardTests(unittest.TestCase):
         emigrate = Order("e", "E", Action.EMIGRATE, "E0", "N", 2)
         with parite_fuzz.before_p2(PROFILE):
             self.assertEqual(refusal(state, emigrate), "emigration_et_blocage_hors_tranche")
-        self.assertEqual(refusal(state, emigrate), "budget_de_production_insuffisant")
-        self.assertEqual(deposit(state, "E", emigrate), {"budget_sous_blocage_hors_tranche"})
+        # NBL-D160 (lot P7) : la base n'exécute plus que ce que le budget du poids 1 couvre et refuse l'ordre
+        # (`budget_du_poids_1_insuffisant`), au lieu du tour ; la garde, inchangée, refuse toujours au dépôt.
         research = Order("e", "E", Action.RESEARCH_DEP, "E0", amount=2)
-        self.assertEqual(refusal(state, research), "budget_de_production_insuffisant")
-        self.assertEqual(deposit(state, "E", research), {"budget_sous_blocage_hors_tranche"})
+        for order in (emigrate, research):
+            with self.subTest(order=order.action):
+                with parite_fuzz.before_p7(PROFILE):
+                    self.assertEqual(refusal(state, order), "budget_de_production_insuffisant")
+                self.assertEqual([(o.applied, o.reason) for o in finish(order, state=state).outcomes],
+                                 [(False, HIDDEN_BUDGET_REFUSAL)])
+                self.assertEqual(deposit(state, "E", order), {"budget_sous_blocage_hors_tranche"})
 
     def test_capture_of_an_envelope(self):
         # Enveloppe vide de P sur N, et flotte en paix de M qui y voit : la flotte en guerre FM l'attribuerait.
@@ -593,7 +598,14 @@ class GuardTests(unittest.TestCase):
         # B2 b : M0 à 28 habitants pour 20 places, 30 industries : au pire, 20 UP après l'ouverture.
         state = setup(M0={"industries": 30, "population": 28, "cap": 20, "mp": 60})
         build = Order("b", "M", Action.BUILD_VI, "M0", amount=23)
-        self.assertEqual(self.draws_raising(state, build), {"budget_de_production_insuffisant"})
+        with parite_fuzz.before_p7(PROFILE):
+            self.assertEqual(self.draws_raising(state, build), {"budget_de_production_insuffisant"})
+        # NBL-D160 (lot P7) : les 23 UP tiennent dans le budget d'ouverture (28) ; selon les pertes tirées, l'ordre
+        # s'exécute ou est refusé (`budget_du_poids_1_insuffisant`), sans lever. La garde refuse toujours.
+        self.assertEqual(self.draws_raising(state, build), set())
+        reasons = {next(o.reason for o in finish(build, state=state, draws=seeded_draws(k)).outcomes)
+                   for k in range(40)}
+        self.assertEqual(reasons, {None, HIDDEN_BUDGET_REFUSAL})
         self.assertEqual(deposit(state, "M", build), {"budget_de_production_insuffisant"})
         fits = replace(build, amount=20)
         self.assertEqual(deposit(state, "M", fits), set())

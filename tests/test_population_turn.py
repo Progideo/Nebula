@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from nebula.coloniser import (
-    Action, Draw, INDUSTRY_PROFILE, InvalidTurn, MiningWorld, Order, POPULATION_PROFILE, UnsupportedScenario,
+    Action, Draw, HIDDEN_BUDGET_REFUSAL, INDUSTRY_PROFILE, InvalidTurn, MiningWorld, Order, POPULATION_PROFILE, UnsupportedScenario,
 )
 from nebula.durable import DurableGame
 from nebula.knowledge import Diagnostic, preview, project_report
@@ -121,8 +121,14 @@ class PopulationTurnTests(unittest.TestCase):
         own = revise_view(A, over, "empereur")
         review = preview(own, POPULATION_PROFILE, (large,)).review
         self.assertIn(Diagnostic("condition", "budget_apres_surpopulation_a_verifier", (large.id,)), review.diagnostics)
+        # NBL-D160 (lot P7) : les 8 UP tiennent dans le budget d'ouverture (10 habitants) ; les pertes tirées au
+        # poids 1 le ramènent à 7 : l'ordre est refusé sans dépense, au lieu du tour entier.
+        deaths = run(large, state=over, source=lambda *_: 0)
+        self.assertEqual([(o.applied, o.reason) for o in deaths.outcomes], [(False, HIDDEN_BUDGET_REFUSAL)])
+        self.assertEqual((record(deaths.phase("4").worlds, "A0").cap, record(deaths.phase("4").worlds, "A0").mp),
+                         (7, 15))
         with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            run(large, state=over, source=lambda *_: 0)
+            run(replace(RAISE, amount=11), state=over, source=lambda *_: 0)
         result = run(RAISE, state=over, source=lambda key, bound: 0 if bound == 2 else 9)
         opening, raise4 = (record(result.phase(p).worlds, "A0") for p in ("initialisation", "4"))
         self.assertEqual((opening.population, opening.cap, raise4.population, raise4.cap), (7, 7, 7, 9))

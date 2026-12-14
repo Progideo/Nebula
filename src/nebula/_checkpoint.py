@@ -19,7 +19,11 @@ from .coloniser import (
     valid_mp_loading_grants, valid_plunder_grants,
     POPULATION_DECLARATIONS, population_capture_supported, population_rights_supported, valid_population_grants,
     WORLD_FIRE_ACTIONS, world_fire_supported,
+    CATALOGUE, HIDDEN_BUDGET_REFUSAL, _blockade_rules, blockade_supported, budget_refusals, capture_supported,
+    hidden_budget_supported, opening_budgets, production_claims, weight_one_budget,
 )
+from ._blockade_turn import BlockadeWindow
+from .industry_blockade import BlockadeOutsideSlice
 from ._jihad_turn import jihad_targets
 from ._world_fire_turn import emptied_worlds, plan_world_fire, world_fire_events
 from .knowledge import (
@@ -731,6 +735,41 @@ def _valid_result_world_fire(initial, orders, result) -> bool:
     return True
 
 
+def _valid_result_budget(initial, orders, result) -> bool:
+    """Lot P7 (NBL-D162) : ordres refusés faute de budget au poids 1, recalculés depuis le lot gelé.
+
+    Le budget de chaque monde est refait sur l'état du poids 1 du résultat (cadre « 1 », sinon « initialisation »,
+    sinon l'instantané) : relevé du blocage (`BlockadeWindow`) dans les profils qui le portent, sinon
+    `min(industries, population, MP)`, limité par l'activité D13 ; le budget d'ouverture est refait sur l'instantané.
+    `budget_refusals` rend alors exactement les ordres dont l'issue porte `HIDDEN_BUDGET_REFUSAL` (non appliquée,
+    une seule issue par ordre, phase et joueur de l'ordre), et aucun autre ; un lot qui lèverait n'a pas de résultat.
+    Hors de la règle (`hidden_budget_supported`), aucune issue ne porte ce motif.
+    """
+    marked = [o for o in result.outcomes if getattr(o, "reason", None) == HIDDEN_BUDGET_REFUSAL]
+    if not hidden_budget_supported(initial.profile):
+        return not marked
+    labels = [frame.phase for frame in result.phases]
+    frame = next((result.phases[labels.index(label)] for label in ("1", "initialisation") if label in labels), None)
+    worlds = {w.id: w for w in (frame.worlds if frame is not None else initial.worlds)}
+    fleets = {f.id: f for f in (frame.fleets if frame is not None else initial.fleets)}
+    players = {p.id: p for p in result.players}
+    positions = {o.id: rank for rank, o in enumerate(orders)}
+    try:
+        claims = production_claims(orders, worlds, players)
+        blocked = {}
+        if capture_supported(initial.profile) and blockade_supported(_blockade_rules(initial.profile)):
+            blocked = BlockadeWindow(worlds, fleets).budgets
+        budgets = {ident: weight_one_budget(initial.profile, worlds[ident], blocked.get(ident)) for ident in claims}
+        planned = budget_refusals(claims, budgets, opening_budgets(initial), positions)
+    except (KeyError, ValueError, BlockadeOutsideSlice):  # `InvalidTurn` est une `ValueError`.
+        return False
+    by_order = Counter(o.id for o in result.outcomes)
+    owners = {o.id: o for o in orders}
+    return (set(planned) == {o.id for o in marked}
+            and all(not o.applied and by_order[o.id] == 1 and o.player == owners[o.id].player
+                    and o.phase == CATALOGUE[owners[o.id].action].phase for o in marked))
+
+
 def _restore_turn(app, plans, record):
     initial, cutoff = record.initial, record.cutoff_observed_at
     number = initial.turn
@@ -908,6 +947,7 @@ def _restore_turn(app, plans, record):
         _require(_valid_result_robot_cargo(initial, result, batch.engine_batch.orders))
     _require(_valid_result_population_rights(initial, batch.engine_batch.orders, result))
     _require(_valid_result_world_fire(initial, batch.engine_batch.orders, result))
+    _require(_valid_result_budget(initial, batch.engine_batch.orders, result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:
         try:

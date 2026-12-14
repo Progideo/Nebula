@@ -4493,7 +4493,9 @@ Sans `own_car` (aperçu du brouillon), seule une flotte sans VT est bornée par 
 R02 § VIII.1 p. 47 (MP au poids 13) ; `plan_mp` lève dès qu’une quantité explicite dépasse
 `min(stock, place)` sans partage, ou la place avec partage. Une dépense acceptée ne peut que s’exécuter ou faire
 lever tout le tour (`budget_de_production_insuffisant`, P7) : elle consomme donc ses MP avant le poids 13 dans tout
-tour résolu.
+tour résolu. Depuis [NBL-D161](#nbl-d161--lot-p7--correction-sur-place-profils-couverts-acceptée-le-14-décembre-2026),
+une dépense peut aussi être refusée sans lever (NBL-D160). La borne reste sûre, mais peut refuser à l’excès sur un
+monde en surpopulation d’ouverture.
 
 Pire cas assumé : des VC ou des VT reçus d’un autre joueur au poids 11 sont ignorés ; un chargement qui comptait sur
 eux est refusé.
@@ -4538,6 +4540,141 @@ résolvable ne change donc pas ; seuls des lots qui levaient sont désormais ref
 contre `origin/main` l’a vérifié (voir [la parité dépôt-résolution](parite-depot-resolution.md#p6--diagnostics-de-dépôt-réalisé)) :
 aucun tour résolu ne change, et chaque refus qui change s’explique par un lot nouvellement refusé qui levait seul
 (`deposit_changes`). Recommandation retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+
+## NBL-D160 — Lot P7 : budget du poids 1 insuffisant, ordres exécutés par poids puis dans l’ordre de saisie (acceptée le 14 décembre 2026)
+
+Périmètre : tout profil où le budget des UP du poids 1 peut tomber sous celui que l’instantané décrit
+(`hidden_budget_supported`) : les profils du blocage industriel (`blockade_supported`, `capture-ordinaire/1` et
+`fuite-directe/1` compris depuis NBL-D106) et ceux de la surpopulation d’ouverture (`population_supported`). Cela
+couvre v6, v7, `rapport-chargements-mp/1`, les profils des trésors lançables, leurs prédécesseurs depuis
+`capture-ordinaire/1`, et les chaînes Missionnaire, cargaison et Robotron. En sont exclus
+`missionnaire-possession/1`, `missionnaire-convertis/1` et `robotron-destructions/1`, qui n’ont ni blocage ni
+surpopulation. Seule la résolution change.
+
+Le budget d’un monde reste celui du poids 1 (NBL-D07, NBL-D55, NBL-D103) : relevé du blocage face aux postures
+déclarées au poids 1, après les pertes de la surpopulation d’ouverture. Le budget d’ouverture est
+`min(industries, population, MP)` de l’instantané, limité par l’activité publiée là où D13 la fait compter : c’est
+le budget que le rapport publie au joueur, sans blocage ni pertes. Quand les dépenses d’un monde dépassent le budget
+du poids 1 sans dépasser le budget d’ouverture :
+
+1. les ordres qui dépensent ce budget s’exécutent dans l’ordre des poids : constructions, recherche et robots au
+   poids 3, plafond de population au poids 4, émigrations au poids 5, industries au poids 6 ;
+2. à poids égal, dans l’ordre de saisie, c’est-à-dire le rang dans le lot gelé, comme pour NBL-D40 ;
+3. un ordre qui dépasse le reste est refusé en entier, sans dépense ni évènement. Son issue n’est pas appliquée, avec
+   le motif `budget_du_poids_1_insuffisant`. Les ordres suivants sont encore examinés ;
+4. les ordres refusés sont retirés du lot pour tout le tour.
+
+Des dépenses au-delà du budget d’ouverture font toujours refuser le tour (`budget_de_production_insuffisant`) :
+le dépôt les refuse déjà (`budget_connu_insuffisant`). Quand le budget suffit, rien ne dépend de l’ordre de saisie.
+
+N, monde d’E de 10 habitants, 10 industries, 20 MP et 2 VI, porte 8 VC d’A en guerre. La défense vaut 4 : au
+poids 1, 4 des 10 UP sont bloquées et E dispose de 6 UP. Son rapport publie 10 UP, et son dépôt accepte une
+industrie (4 UP), « C 3 DEP », « C 2 VI » et « C 1 P », saisis dans cet ordre. Avant NBL-D160, le tour entier était
+refusé. Désormais, la recherche et les VI s’exécutent au poids 3 (5 UP), le plafond au poids 4 (6 UP) ; l’industrie
+du poids 6 ne tient plus : elle est refusée, et N garde 14 MP. Avec « C 5 DEP », « C 2 VI » puis « C 1 VP », les VI
+sont refusés (7 UP > 6) et le VP passe. Saisis « C 2 VI », « C 5 DEP » puis « C 1 VP », c’est la recherche qui est
+refusée. Dans v7, un monde de 14 habitants pour 12 places publie 14 UP ; si l’ouverture tue les 2 excédentaires,
+« C 13 DEP » est refusé de même.
+
+Les exemples de NBL-D51, NBL-D55, NBL-D103 et NBL-D106 où des UP « sont refusées »
+(`budget_de_production_insuffisant`) au-delà du budget du poids 1 s’entendent désormais ainsi : l’ordre est refusé,
+pas le tour.
+
+R02 § IV.7, pp. 21–22 : la production est suspendue « par la simple présence d’un ennemi », non allié. § VIII.1,
+p. 46 : les déclarations du poids 1 « sont immédiatement actives », et « les ordres sont triés selon leur poids.
+Pour un poids donné l’ordre n’a plus d’importance ». Les postures du tour sont donc inconnues au dépôt (M09d, D51) ;
+les pertes de l’ouverture sont tirées au sort (§ IV.6). R02 ne dit pas ce que devient un ordre de production que le
+budget ne couvre plus. Pour l’ordre des poids, la règle suit la chronologie de § VIII.1, où les UP se dépensent des
+poids 3 à 6. NBL-D40, acceptée le 12 décembre 2026, tranche un manque de même nature, les VC d’une flotte au poids 12
+pour ses MEVA : « elles s’exécutent dans l’ordre où le joueur les a saisies. Un ordre qui demande plus que les VC
+restants est refusé sans perte, et les ordres suivants sont encore examinés ». NBL-D40 ne vise que les MEVA et ne
+tranche donc pas le budget ; NBL-D160 en reprend la règle. Le
+départage ne vaut qu’entre les ordres d’un même joueur sur son propre monde, quand la ressource manque. Ce n’est pas
+un conflit de même poids entre joueurs, que la [référence](reference-jeu-2002.md) interdit de trancher par l’ordre de
+saisie.
+
+Lectures écartées :
+
+- **Publier la pression subie** : le relevé du tour précédent ne dit rien des postures déclarées au poids 1 du tour
+  même, ni des pertes tirées à l’ouverture. Le dépôt ne pourrait toujours pas garantir le budget, et le rapport
+  changerait de format, donc de version de profil ;
+- **Refuser tous les ordres du poids qui déborde** (comme NBL-D154 pour « T x R I ») : un ordre qui tient encore
+  serait perdu sans raison. NBL-D154 traite des robots d’un monde, sans ordre de saisie propre au joueur ;
+- **Réduire la quantité d’un ordre** : une industrie se construit en un seul tour (§ IV.5) et aucune phrase de R02
+  ne prévoit une exécution partielle d’un ordre ;
+- **Refuser au dépôt** : l’auteur ignore la posture adverse et le tirage de l’ouverture (NBL-D103).
+
+Recommandation retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+Voir [la parité dépôt-résolution](parite-depot-resolution.md#p7--budget-du-poids-1-réalisé).
+
+## NBL-D161 — Lot P7 : correction sur place, profils couverts (acceptée le 14 décembre 2026)
+
+Politique de version de NBL-D55 : la règle de NBL-D160 s’applique sur place, sans nouveau profil, dans tous les
+profils de `hidden_budget_supported`, lançables ou non. Un tour change seulement si les dépenses d’un monde dépassent
+le budget du poids 1 sans dépasser le budget d’ouverture. Avant NBL-D160, un tel tour levait toujours
+`budget_de_production_insuffisant` au dernier contrôle du lot, juste après le poids 1 et avant le poids 2 : il
+n’avait aucun résultat officiel. Le tour se résout désormais, ou s’arrête plus loin sur un autre refus. Tout autre tour suit exactement le
+même chemin : quand le budget suffit, `budget_refusals` ne rend rien et le lot n’est pas touché.
+
+Le format publié ne change pas. Le motif est une issue (`Outcome`) du champ `outcomes` du résultat, que le codec
+des points de reprise encode déjà. Le rapport du joueur publie l’ordre comme non appliqué (`OwnOutcome` :
+identifiant, poids, appliqué), comme tout refus motivé, sans le motif. Aucun profil n’est créé ni renommé.
+Le rejeu d’un tour déjà résolu donne le même résultat, et sa restauration aussi : ce tour n’a aucun refus de ce
+motif, et le recalcul de NBL-D162 n’en trouve aucun.
+
+Mesures du fuzz différentiel contre `main` (`dae5ed6`), dans des processus séparés :
+
+- aucun tour résolu ne change ;
+- seuls changent des tours qui levaient `budget_de_production_insuffisant` (`--comparer … --seul-p7`) ;
+- sous `before_p7`, le candidat redonne les traces de `main` octet pour octet.
+
+Voir [la parité dépôt-résolution](parite-depot-resolution.md#p7--budget-du-poids-1-réalisé).
+
+Effet sur deux contrôles du dépôt de P6, qui restent inchangés. Ils supposaient qu’une dépense acceptée s’exécute ou
+fait lever le tour (NBL-D157). Un ordre que NBL-D160 refuse ne dépense rien et n’émigre pas. Deux refus du dépôt
+peuvent donc devenir excessifs ; la surpopulation certaine peut aussi devenir insuffisante (voir la fin) :
+
+- la borne de stock d’un chargement (NBL-D157) retire les UP du lot. Sur un monde en surpopulation d’ouverture, sans
+  flotte d’un autre camp en orbite, ces UP peuvent ne pas être dépensées. Avec une telle flotte en orbite, aucune
+  borne de stock n’est posée ;
+- la surpopulation certaine (NBL-D158) compte les émigrants du lot. Une émigration depuis un monde sous blocage ou
+  en surpopulation peut être refusée.
+
+Le fuzz mesure ces refus excessifs sur 1 000 galaxies des 13 profils concernés. Sur 1 579 lots refusés par P6, 5 se
+résolvent désormais quand on les rejoue seuls avec le dépôt d’avant P6. Les 5 sont des refus pour surpopulation
+certaine sur une mine (NBL-D158). Le fuzz ne tire aucun cas pour la borne de stock.
+
+Insuffisance de NBL-D158 (revue indépendante) : le contrôle déduit les propres départs de l’auteur, que NBL-D160 peut
+refuser. Exemple : mine N d’E (10 habitants, plafond 12, budget de 10) sous blocage par 8 VC d’A en guerre ;
+« C 5 DEP » sur N, « N E 3 → E0 », « E0 E 4 → N » : le dépôt compte 10 − 3 + 4 = 11 ≤ 12 et accepte ; l’émigration
+depuis N est refusée au poids 5, N monte à 14 et le tour lève `surpopulation_et_mine_hors_tranche` au lieu de
+`budget_de_production_insuffisant` sur `main`. Le blocage dépend de la posture cachée d’A : information cachée, hors
+de NBL-D70, et aucun tour qui se résolvait ne change. Sur 100 profils × 1 000 galaxies, 34 tours lèvent ainsi à cause
+d’un refus de NBL-D160 (dont 4 dans les profils lançables).
+
+Recommandation retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+
+## NBL-D162 — Lot P7 : le point de reprise recalcule les refus du budget (acceptée le 14 décembre 2026)
+
+La restauration (`_checkpoint._valid_result_budget`) ne relit pas les issues `budget_du_poids_1_insuffisant` :
+elle les recalcule depuis l’instantané et le lot gelé. Le budget de chaque monde est refait sur l’état du poids 1
+du résultat (cadre « 1 », sinon « initialisation », sinon l’instantané) :
+
+- relevé du blocage (`BlockadeWindow`) dans les profils qui le portent, sinon `min(industries, population, MP)`,
+  limité par l’activité D13 ;
+- budget d’ouverture refait sur l’instantané ;
+- coûts des ordres refaits par `production_claims`, la fonction de la résolution, sur les plafonds et les classes
+  du résultat.
+- Limite : le recalcul fait confiance au cadre « 1 » stocké dans le résultat (même modèle que les validateurs des
+  cadres 5, 13 et 14) ; un cadre falsifié de façon cohérente avec les issues passe encore.
+
+`budget_refusals`, partagée avec la résolution, doit rendre exactement les ordres qui portent ce motif. Chacun a une
+seule issue, non appliquée, au poids et au nom du joueur de l’ordre. Hors de `hidden_budget_supported`, aucune issue
+ne porte ce motif ; un recalcul qui lèverait (dépenses au-delà du budget d’ouverture) rejette le point.
+
+Un point de reprise produit avant NBL-D160 n’a aucun refus de ce motif. Son recalcul n’en trouve aucun, puisque le
+tour s’est résolu avec des dépenses dans le budget du poids 1 : il se restaure comme avant. Recommandation retenue
+selon la consigne du propriétaire du projet du 12 décembre 2026.
 
 ## Hors périmètre de la référence documentaire
 

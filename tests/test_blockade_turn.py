@@ -7,8 +7,8 @@ import unittest
 from nebula import _checkpoint
 from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import (
-    Action, BLOCKADE_PROFILE, EXTENDED_PILOT_PROFILE, FLEE_PROFILE, Fleet, InvalidTurn, MiningWorld, Order,
-    UnsupportedScenario,
+    Action, BLOCKADE_PROFILE, EXTENDED_PILOT_PROFILE, FLEE_PROFILE, HIDDEN_BUDGET_REFUSAL, Fleet, InvalidTurn,
+    MiningWorld, Order, UnsupportedScenario,
 )
 from nebula.durable import DurableGame
 from nebula.knowledge import DetailedFleet, OwnFleet, TotalFleet, preview
@@ -34,6 +34,12 @@ def run(*orders, state=STATE):
     return resolve(*orders, state=state)
 
 
+def refusal(result, ident="investir"):
+    """NBL-D160 (lot P7) : motif de l'issue d'un ordre non appliqué, `None` s'il est appliqué."""
+    outcome = next(o for o in result.outcomes if o.id == ident)
+    return None if outcome.applied else outcome.reason
+
+
 def set_fleet(state, ident, **changes):
     return replace(state, fleets=tuple(replace(f, **changes) if f.id == ident else f for f in state.fleets))
 
@@ -55,15 +61,19 @@ class BlockadeTurnTests(unittest.TestCase):
         self.assertEqual(a0(direct, "3").mp, 3)
         self.assertEqual(a0(direct).active, 0)
         self.assertEqual(next(e.amount for e in direct.events if e.kind == "blocage_industriel"), 3)
+        # NBL-D160 (lot P7) : 23 UP tiennent dans le budget d'ouverture (25) mais pas dans les 22 du poids 1 ;
+        # l'ordre est refusé sans dépense au lieu du tour entier. 26 UP dépassent tout budget : le tour lève.
+        partial = run(replace(RESEARCH, amount=23), state=undefended)
+        self.assertEqual(refusal(partial), HIDDEN_BUDGET_REFUSAL)
+        self.assertEqual((a0(partial, "3").mp, a0(partial).active), (25, 22))
         with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            run(replace(RESEARCH, amount=23), state=undefended)
+            run(replace(RESEARCH, amount=26), state=undefended)
         accepted = run(RESEARCH)
         self.assertEqual((a0(accepted, "3").mp, a0(accepted).mp, a0(accepted).active), (1, 1, 0))
         self.assertEqual(next(e.amount for e in accepted.events if e.kind == "blocage_industriel"), 1)
         car = record(accepted.players, "A")
         self.assertEqual((car.car, car.car_credit), (3, 4))
-        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            run(replace(RESEARCH, amount=25))
+        self.assertEqual(refusal(run(replace(RESEARCH, amount=25))), HIDDEN_BUDGET_REFUSAL)
 
     def test_extended_pilot_can_publish_terminal_blockade_without_changing_baseline_profiles(self):
         terminal = replace(STATE, final_turn=STATE.turn)
@@ -105,8 +115,7 @@ class BlockadeTurnTests(unittest.TestCase):
         self.assertEqual(a0(run(state=initially_peaceful)).active, 25)
         self.assertFalse(record(run(WAR, state=initially_peaceful).phase("1").fleets, "FB").peaceful)
         self.assertEqual(a0(run(WAR, state=initially_peaceful)).active, 24)
-        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            run(WAR, full, state=initially_peaceful)
+        self.assertEqual(refusal(run(WAR, full, state=initially_peaceful)), HIDDEN_BUDGET_REFUSAL)
         import parite_fuzz
         with parite_fuzz.before_p5(FLEE_PROFILE):
             with self.assertRaisesRegex(UnsupportedScenario, "blocage_production_hors_tranche"):
@@ -125,15 +134,15 @@ class BlockadeTurnTests(unittest.TestCase):
         self.assertEqual(a0(final, "3").mp, 1)
         self.assertEqual(a0(final, "8").mp, 4)
         self.assertEqual(a0(final).active, 3)
-        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            run(replace(RESEARCH, amount=25), unload, state=stocked)
+        refused = run(replace(RESEARCH, amount=25), unload, state=stocked)
+        self.assertEqual((refusal(refused), refusal(refused, "mp-ultérieures")), (HIDDEN_BUDGET_REFUSAL, None))
+        self.assertEqual(a0(refused, "8").mp, 28)
 
         populous = change(STATE, "A0", population=10, cap=20, mp=25)
         after = run(state=populous)
         self.assertEqual(a0(after).population, 11)
         self.assertEqual(a0(after).active, 10)
-        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            run(replace(RESEARCH, amount=10), state=populous)
+        self.assertEqual(refusal(run(replace(RESEARCH, amount=10), state=populous)), HIDDEN_BUDGET_REFUSAL)
 
     def test_local_preproduction_and_delayed_forces_follow_the_survey(self):
         # NBL-D103 (lot P2) : le budget reste celui du poids 1 (24 UP) ; le relevé est repris après
@@ -158,8 +167,8 @@ class BlockadeTurnTests(unittest.TestCase):
         self.assertEqual(a0(run(late, state=arriving)).active, 24)
         self.assertEqual(a0(run(late, replace(RESEARCH, amount=25), state=arriving)).active, 0)
         # Le départ ne rend pas le budget engagé au poids 1.
-        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            run(Order("depart", "B", Action.MOVE, "FB", "N"), replace(RESEARCH, amount=25))
+        self.assertEqual(refusal(run(Order("depart", "B", Action.MOVE, "FB", "N"), replace(RESEARCH, amount=25))),
+                         HIDDEN_BUDGET_REFUSAL)
         mine = MiningWorld(**{**asdict(record(STATE.worlds, "A0")), "mining_capacity": 1}, possession_turns=1)
         mined = replace(STATE, worlds=tuple(mine if w.id == mine.id else w for w in STATE.worlds))
         # NBL-D55 : la mine est relevée comme un monde ordinaire (oracle dans test_parite_depot_resolution).

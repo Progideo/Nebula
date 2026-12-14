@@ -22,7 +22,7 @@ import unittest
 from nebula import _checkpoint
 from nebula.coloniser import (
     CAPTURE_PROFILE, MINING_CONVENTIONS_PROFILE, MISSIONARY_CONVERSION_PROFILE, MISSIONARY_CONVERTS_PROFILE, MISSIONARY_POSSESSION_PROFILE,
-    Action, CombatPlayer, Converts, Event, Fleet, FrozenOrders, InvalidTurn, MiningWorld, ObservationResearchPlayer, Order, Snapshot,
+    Action, CombatPlayer, Converts, Event, Fleet, FrozenOrders, HIDDEN_BUDGET_REFUSAL, InvalidTurn, MiningWorld, ObservationResearchPlayer, Order, Snapshot,
     UnsupportedScenario, World, action_supported, local_mining_workforce_supported, resolve_turn,
 )
 from nebula.conversion import faith_probabilities
@@ -92,6 +92,12 @@ def players_as_empire(state):
     """Même instantané pour la base : les Missionnaires y deviennent des Empereurs."""
     return replace(state, players=tuple(replace(p, role="empereur") if p.role == "missionnaire" else p
                                         for p in state.players))
+
+
+def refused(result, ident):
+    """NBL-D160 (lot P7) : motif de l'issue d'un ordre non appliqué, `None` s'il est appliqué."""
+    outcome = next(o for o in result.outcomes if o.id == ident)
+    return None if outcome.applied else outcome.reason
 
 
 class Draws:
@@ -516,8 +522,8 @@ class BlockadeTests(unittest.TestCase):
         # Budget d'E : 3 UP de recherche passent, 4 sont refusées (aperçu sans posture adverse).
         research = Order("e-rech", "E", Action.RESEARCH_DEP, "E0", amount=3)
         self.assertTrue(next(o for o in finish(research, state=state).outcomes if o.id == "e-rech").applied)
-        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            finish(replace(research, amount=4), state=state)
+        # NBL-D160 (lot P7) : 4 UP tiennent dans le budget d'ouverture (10) ; l'ordre est refusé, pas le tour.
+        self.assertEqual(refused(finish(replace(research, amount=4), state=state), "e-rech"), HIDDEN_BUDGET_REFUSAL)
 
     def test_a_change_of_owner_at_the_capture_step_retakes_the_survey(self):
         cases = {
@@ -572,8 +578,7 @@ class BlockadeTests(unittest.TestCase):
         settled = finish(state=base)
         self.assertIn(Event("1", "blocage_industriel", "E0", "M", amount=2), settled.events)
         self.assertEqual((final(settled, "E0").owner, final(settled, "E0").active), ("E", 4))
-        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            finish(replace(research, amount=3), state=base)
+        self.assertEqual(refused(finish(replace(research, amount=3), state=base), "m-rech"), HIDDEN_BUDGET_REFUSAL)
 
     def test_a_neutral_industrial_mine_taken_by_conversion_resolves_the_next_turn(self):
         # Scénario B : P seul en guerre sur la mine neutre N, M la prend par conversion (D48).
@@ -595,8 +600,8 @@ class BlockadeTests(unittest.TestCase):
         result = finish(state=state)
         self.assertIn(Event("1", "blocage_industriel", "E0", "E", amount=4), result.events)
         self.assertEqual(converts(result), {"E0": ("M", 2)})
-        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            finish(Order("e-rech", "E", Action.RESEARCH_DEP, "E0", amount=1), state=state)
+        self.assertEqual(refused(finish(Order("e-rech", "E", Action.RESEARCH_DEP, "E0", amount=1), state=state),
+                                 "e-rech"), HIDDEN_BUDGET_REFUSAL)
         # NBL-D55 : la base relève aussi la mine ; M, seul en guerre, la prend sans protection.
         base = replace(players_as_empire(state), converts=None, profile=MINING_CONVENTIONS_PROFILE)
         settled = finish(state=base)
@@ -619,8 +624,13 @@ class BlockadeTests(unittest.TestCase):
                 # Le propriétaire reçoit cette activité ; elle limite l'aperçu et le budget suivants.
                 nxt_state = following(state, result, "v5")
                 order = Order("e-rech", "E", Action.RESEARCH_DEP, "E0", amount=1)
-                with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-                    finish(order, state=nxt_state)
+                if label == "mine":
+                    # L'activité publiée (0) fixe le budget d'ouverture : le tour lève, comme au dépôt.
+                    with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
+                        finish(order, state=nxt_state)
+                else:
+                    # Monde ordinaire : le siège qui reste au poids 1 bloque les 4 UP ; NBL-D160 refuse l'ordre.
+                    self.assertEqual(refused(finish(order, state=nxt_state), "e-rech"), HIDDEN_BUDGET_REFUSAL)
                 if label == "mine":
                     self.assertEqual(final(result, "E0").mp, 22)  # extraction inchangée (D13)
                     details = report_worlds(result, "E", state)["E0"].details
