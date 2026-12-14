@@ -4198,9 +4198,12 @@ appartenait encore au déclarant. Exemples : P0 (P, 10 robots, « DP : M ») ; F
 tire sur les protections de P0 : `protections_non_admissibles_au_poids_14` (son monde ou un monde neutre) ; à
 égalité, FM transfère 1 VC vers les VP ou les VI de P0 : `protection_de_monde_neutre_hors_tranche`.
 
-- **Pire cas** : un « D x R » sur le monde d’un autre joueur (vu au tour) peut toujours prendre ou vider le monde : les
-  ordres cachés du propriétaire (émigrations, transformations de robots) peuvent ramener le monde à une population
-  ou un robot, qu’un seul robot déchargé tue ou égale. Le monde est donc « disputé » pour tout le lot de l’auteur.
+- **Pire cas, refus prudent** : les ordres cachés du propriétaire ne peuvent que réduire sa population ou ses robots
+  avant le poids 5. La prise est donc certaine quand 4 R dépasse la population visible (monde humain) ou R les robots
+  visibles (monde robotisé) ; sinon l’issue reste ouverte (prise, monde neutre ou monde conservé). Par simplicité, tout
+  « D x R » sur le monde d’un autre joueur (vu au tour) rend le monde « disputé » pour le lot de l’auteur, même quand
+  la prise est certaine : la revue de contrôle mesure environ deux tiers de refus de VC→VP/VI évitables, sans
+  risque pour NBL-D70. Un resserrement (refus seulement quand l’issue est ouverte) reste possible plus tard.
 - **Refus** `ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche`, au dépôt, de tout ordre de l’auteur
   dont la résolution lève selon le propriétaire après le poids 5, depuis une flotte en orbite du monde disputé :
   tir sur les protections (« F_f * M ») et transferts de VC vers les VP ou les VI du monde (« F_f T x VC VP »,

@@ -1362,9 +1362,11 @@ def robot_disputed_worlds(view, orders):
 def robot_landing_diagnostics(view, orders) -> list:
     """Lot R8 (NBL-D144) : un « D x R » chez autrui peut prendre ou vider le monde au poids 5.
 
-    Au pire cas, toujours : les ordres cachés du propriétaire (émigrations, transformations de robots) peuvent
-    ramener le monde à une population ou un robot, qu'un seul robot déchargé tue ou égale. Le monde peut donc,
-    après le poids 5, être à l'auteur, neutre ou encore au propriétaire. Les ordres du même auteur dont la
+    Refus prudent : les ordres cachés du propriétaire ne peuvent que réduire sa population ou ses robots avant le
+    poids 5, si bien que la prise est certaine quand 4 R > population visible (monde humain) ou R > robots visibles
+    (monde robotisé) ; sinon le monde peut, après le poids 5, être à l'auteur, neutre ou encore au propriétaire.
+    Le refus ne distingue pas ces cas : il couvre tout « D x R » chez autrui (sur-prudence relevée en revue, sans
+    risque pour NBL-D70 ; un resserrement reste possible). Les ordres du même auteur dont la
     résolution lève selon cette issue sont refusés au dépôt : tir sur les protections (« protections non
     admissibles » sur son monde ou un monde neutre) et transferts de VC vers les VP ou les VI du monde (« protection
     de monde neutre »), depuis une flotte en orbite. Les autres ordres de l'auteur sur ce monde dont l'issue dépend

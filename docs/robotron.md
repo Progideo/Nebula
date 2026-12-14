@@ -1228,6 +1228,13 @@ Revue indépendante (avis défavorable) : trois défauts, corrigés par un commi
   souhaite.
 - Le refus de l’égalité exacte sur son propre monde humain (NBL-D140) est prudent : la résolution rend le monde
   neutre sans lever.
+- Le refus NBL-D144 couvre aussi les « D x R » dont la prise est certaine (4 R > population visible, ou R > robots
+  visibles) : environ deux tiers des refus de VC→VP/VI mesurés en revue de contrôle sont évitables ; resserrement
+  possible plus tard, sans risque pour NBL-D70.
+- Le point de reprise contrôle les droits et recalcule les tués, mais ne relie pas encore les évènements de
+  déchargement aux ordres du lot gelé (déchargement inventé ou gonflé sur son propre monde robotisé accepté, comme
+  pour C1) : à reprendre avec le contrôle croisé de la reprise. Même chose pour l’orbite et la robotisation dans le
+  contrôle de C3 (`dechargement_populations`), antérieur au lot.
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_robotron_cargaison.py -v
