@@ -270,7 +270,10 @@ jusqu’à ce qu’un camp quitte l’orbite.
   (arrivée ou départ d’une flotte, construction, sondage, tir, émigration
   `emigration_et_blocage_hors_tranche`, désormais aussi sur une mine bloquée),
   et un budget bloqué inférieur à celui que l’aperçu, qui ignore les postures
-  adverses, a accepté (`budget_de_production_insuffisant`) ;
+  adverses, a accepté (`budget_de_production_insuffisant`). Depuis
+  [NBL-D160](decisions.md#nbl-d160--lot-p7--budget-du-poids-1-insuffisant-ordres-exécutés-par-poids-puis-dans-lordre-de-saisie-acceptée-le-14-décembre-2026),
+  seuls les ordres qui ne tiennent plus dans ce budget sont refusés
+  (`budget_du_poids_1_insuffisant`), et non plus le tour ;
 - les enveloppes vides d’un monde sans converti ni conflit de Foi : enveloppe
   tierce sur un monde protégé, plusieurs camps, protections neutres, posture
   d’une enveloppe attribuée (D15 n’est repris que par D48 et D52) ;

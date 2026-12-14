@@ -11,7 +11,7 @@ de refus de résolution, en séparant les refus automatiques (l'état seul fait
 Usage d'analyse (docs/parite-depot-resolution.md) :
 
     PYTHONPATH=src:tests python3 tests/parite_fuzz.py [graines] \
-        [--avant | --avant-p4 | --avant-p2 | --avant-p3 | --avant-p5 | --avant-p6] [--pirates] [--traces]
+        [--avant | --avant-p4 | --avant-p2 | --avant-p3 | --avant-p5 | --avant-p6 | --avant-p7] [--pirates] [--traces]
         [--profils=a/1,b/1]
     PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer reference.json candidat.json
 
@@ -20,12 +20,14 @@ Usage d'analyse (docs/parite-depot-resolution.md) :
 `--avant-p2` celui d'après P4 et avant le lot P2 (NBL-D103), donc aussi avant P3 ;
 `--avant-p3` celui d'après P2 et avant le lot P3 (NBL-D105), donc aussi avant P5 ;
 `--avant-p5` celui d'après P3 et avant le lot P5 (NBL-D106, NBL-D107), donc aussi avant P6 ;
-`--avant-p6` celui d'après P5 et avant le lot P6 (NBL-D156 à NBL-D159, refus au dépôt). `--pirates`
+`--avant-p6` celui d'après P5 et avant le lot P6 (NBL-D156 à NBL-D159, refus au dépôt), donc aussi avant P7 ;
+`--avant-p7` celui d'après P6 et avant le lot P7 (NBL-D160 à NBL-D162, budget du poids 1). `--pirates`
 tire les profils du piratage automatique avec un Pirate (`PIRATE_PROFILES`).
 `--profils=a/1,b/1` tire les profils nommés (par leur tranche) au lieu de `PROFILES`.
 `--sans-ordre=N` ajoute N tours sans ordre après le tour 7 (tours 8 à 7 + N).
 `--traces` écrit, au lieu des compteurs, la trace JSON de chaque galaxie ;
-`--comparer reference.json candidat.json` compare deux de ces fichiers ; avec `--expliquer-p6`, un autre refus
+`--comparer reference.json candidat.json` compare deux de ces fichiers ; avec `--seul-p7`, seul un refus
+`budget_de_production_insuffisant` de la référence peut changer (lot P7) ; avec `--expliquer-p6`, un autre refus
 dû aux ordres qui change est rejoué (`deposit_changes`) : il est admis si chaque lot refusé par le dépôt de P6
 levait seul. Le fuzz
 différentiel compare ainsi deux moteurs lancés dans des processus séparés
@@ -368,6 +370,19 @@ def run_profile(profile, seeds, **kwargs):
     return stats, codes["ouverture"], codes["automatique"], codes["ordres"]
 
 
+def before_p7(profile):
+    """Rétablit la résolution antérieure au lot P7 (NBL-D160 à NBL-D162) le temps d'une mesure.
+
+    Avant P7, un monde dont les dépenses dépassaient le budget du poids 1 (blocage industriel, surpopulation
+    d'ouverture) faisait refuser tout le tour (`budget_de_production_insuffisant`), même quand elles tenaient
+    dans le budget que l'instantané décrit. `profile` est ignoré.
+    """
+    from unittest import mock
+    import nebula.coloniser as engine
+
+    return mock.patch.object(engine, "hidden_budget_supported", lambda profile: False)
+
+
 def before_p6(profile):
     """Rétablit le dépôt antérieur au lot P6 (NBL-D156 à NBL-D159) le temps d'une mesure.
 
@@ -375,12 +390,17 @@ def before_p6(profile):
     publiée d'un autre camp sans embuscade (`interaction_en_trajet_hors_tranche`), un chargement de MP au-delà
     de la place connue (`quantite_chargement_mp_hors_tranche`) et une émigration qui surpeuple à coup sûr un
     monde observé hors des cas déjà contrôlés (`surpopulation_a_l_arrivee`, `surpopulation_et_mine_hors_tranche`).
-    La résolution n'est pas touchée par P6. `profile` est ignoré.
+    La résolution n'est pas touchée par P6. P7 (NBL-D160), postérieur, est retiré aussi (`before_p7`). `profile`
+    est ignoré.
     """
+    from contextlib import ExitStack
     from unittest import mock
     import nebula.knowledge as knowledge
 
-    return mock.patch.object(knowledge, "author_parity_supported", lambda profile: False)
+    stack = ExitStack()
+    stack.enter_context(before_p7(profile))
+    stack.enter_context(mock.patch.object(knowledge, "author_parity_supported", lambda profile: False))
+    return stack
 
 
 def before_p5(profile):
@@ -515,7 +535,8 @@ def before_p1(profile):
 
 def _profile_scope(profile, before):
     from contextlib import nullcontext
-    scopes = {"p1": before_p1, "p4": before_p4, "p2": before_p2, "p3": before_p3, "p5": before_p5, "p6": before_p6}
+    scopes = {"p1": before_p1, "p4": before_p4, "p2": before_p2, "p3": before_p3, "p5": before_p5, "p6": before_p6,
+              "p7": before_p7}
     return scopes[before](profile) if before else nullcontext()
 
 
@@ -548,9 +569,14 @@ P6_CODES = frozenset(("interaction_en_trajet_hors_tranche", "quantite_chargement
                       "surpopulation_a_l_arrivee", "surpopulation_et_mine_hors_tranche"))
 
 
+# Code que P7 (NBL-D160) peut changer : le monde exécute ce que le budget du poids 1 couvre, refuse le reste (motif
+# `budget_du_poids_1_insuffisant`), et le tour se résout ou s'arrête plus loin.
+P7_CODES = frozenset(("budget_de_production_insuffisant",))
+
+
 def lot_of(code):
-    """Lot qui peut lever un refus de la référence : P6, P5, P3, P2 (référence postérieure à P1), puis P1 et P4."""
-    return ("p6" if code in P6_CODES else "p5" if code in P5_CODES else "p3" if code in P3_CODES else "p2" if code in P2_CODES
+    """Lot qui peut lever un refus de la référence : P7, P6, P5, P3, P2 (référence postérieure à P1), puis P1 et P4."""
+    return ("p7" if code in P7_CODES else "p6" if code in P6_CODES else "p5" if code in P5_CODES else "p3" if code in P3_CODES else "p2" if code in P2_CODES
             else "p1" if code in P1_CODES else "p4" if code in P4_CODES else None)
 
 
@@ -587,13 +613,14 @@ def deposit_changes(profile, seed, *, before="p6", base_seed=20261213, turns=TUR
     return changes
 
 
-def compare_traces(reference, candidate, explain=None):
+def compare_traces(reference, candidate, explain=None, only=None):
     """Fuzz différentiel : compteurs, et galaxies où un tour déjà résolu change.
 
     Chaque tour résolu par la référence doit l'être à l'identique (même
-    empreinte). Un refus de la référence hors de `P1_CODES` à `P6_CODES` doit
+    empreinte). Un refus de la référence hors de `P1_CODES` à `P7_CODES` doit
     rester le même ; un refus de ces codes peut se résoudre, ou s'arrêter plus
-    loin sur un autre refus.
+    loin sur un autre refus. `only` (ensemble de lots, par exemple `{"p7"}`) restreint les codes qui peuvent changer
+    à ceux de ces lots : contre une référence qui contient déjà P1 à P6, seul un refus P7 peut changer.
 
     `explain(nom, graine)` (lot P6, dépôt seul) : rend les lots dont l'acceptation a changé (`deposit_changes`).
     Un autre refus de la référence, dû aux ordres, peut alors changer si chaque lot changé levait seul : le lot,
@@ -617,6 +644,8 @@ def compare_traces(reference, candidate, explain=None):
             elif resolved < len(before):
                 refusal = before[resolved]
                 lot = lot_of(refusal[2])
+                if only is not None and lot not in only:
+                    lot = None
                 if lot is not None:
                     counts[f"refus_{lot}_reference"] += 1
                     counts[f"refus_{lot}_changes"] += after[resolved] != refusal
@@ -635,12 +664,12 @@ def compare_traces(reference, candidate, explain=None):
     return counts, broken
 
 
-def compare_files(reference, candidate, explain=False, pirates=False):
+def compare_files(reference, candidate, explain=False, pirates=False, only=None):
     import json
     with open(reference) as a, open(candidate) as b:
         reference, candidate = json.load(a), json.load(b)
     if not explain:
-        return compare_traces(reference, candidate)
+        return compare_traces(reference, candidate, only=only)
     import nebula.coloniser as engine
     known = {v.slice: v for v in vars(engine).values() if isinstance(v, engine.Profile)}
     return compare_traces(reference, candidate,
@@ -652,7 +681,8 @@ def main(argv):
     argv = [a for a in argv if not a.startswith("--")]
     before = ("p1" if "--avant" in flags else "p4" if "--avant-p4" in flags
               else "p2" if "--avant-p2" in flags else "p3" if "--avant-p3" in flags
-              else "p5" if "--avant-p5" in flags else "p6" if "--avant-p6" in flags else None)
+              else "p5" if "--avant-p5" in flags else "p6" if "--avant-p6" in flags
+              else "p7" if "--avant-p7" in flags else None)
     pirates = "--pirates" in flags
     profiles = PIRATE_PROFILES if pirates else PROFILES
     extra = int(next((a.split("=", 1)[1] for a in flags if a.startswith("--sans-ordre=")), 0))
@@ -663,7 +693,8 @@ def main(argv):
         known = {v.slice: v for v in vars(engine).values() if isinstance(v, engine.Profile)}
         profiles = tuple((name, known[name]) for name in named.split(","))
     if "--comparer" in flags:
-        return print(compare_files(*argv[1:3], explain="--expliquer-p6" in flags, pirates=pirates))
+        only = {"p7"} if "--seul-p7" in flags else None
+        return print(compare_files(*argv[1:3], explain="--expliquer-p6" in flags, pirates=pirates, only=only))
     seeds = int(argv[1]) if len(argv) > 1 else 400
     if "--traces" in flags:
         import json

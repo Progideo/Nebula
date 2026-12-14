@@ -13,6 +13,8 @@ P5 ([NBL-D106](decisions.md#nbl-d106--d09-blocage-iv7-et-main-dœuvre-minière-d
 [NBL-D107](decisions.md#nbl-d107--enveloppe-sur-un-monde-protégé-hors-capture-acceptée-le-13-décembre-2026))
 et P6 ([NBL-D156](decisions.md#nbl-d156--lot-p6--trajet-par-un-monde-protégé-ou-occupé-connu-refusé-au-dépôt-acceptée-le-14-décembre-2026)
 à [NBL-D159](decisions.md#nbl-d159--lot-p6--ordres-déjà-refusés-exclus-politique-de-version-et-mesure-acceptée-le-14-décembre-2026))
+et P7 ([NBL-D160](decisions.md#nbl-d160--lot-p7--budget-du-poids-1-insuffisant-ordres-exécutés-par-poids-puis-dans-lordre-de-saisie-acceptée-le-14-décembre-2026)
+à [NBL-D162](decisions.md#nbl-d162--lot-p7--le-point-de-reprise-recalcule-les-refus-du-budget-acceptée-le-14-décembre-2026))
 sont réalisés. [NBL-D104](decisions.md#nbl-d104--coût-des-industries-de-la-classe-du-joueur-au-dépôt-proposée-le-13-décembre-2026)
 corrige au dépôt le coût des industries quand le rapport ne publie pas la classe
 (voir [plus bas](#nbl-d104--coût-de-la-classe-au-dépôt)).
@@ -56,7 +58,8 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p4 # après P1, a
 PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p2 # après P4, avant P2 (et P3)
 PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p3 # après P2, avant P3 (et P5)
 PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p5 # après P3, avant P5
-PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p6 # après P5, dépôt d'avant P6
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p6 # après P5, dépôt d'avant P6 (et sans P7)
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --avant-p7 # après P6, résolution d'avant P7
 PYTHONPATH=src:tests python3 tests/parite_fuzz.py 600 --profils=capture-ordinaire/1,trajet-ordinaire/1 --sans-ordre=5
 PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --pirates  # variante à Pirate
 ```
@@ -64,9 +67,10 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 1000 --pirates  # variante à 
 Le fuzz différentiel compare deux moteurs lancés dans des processus séparés.
 Chacun écrit ses traces (`--traces`), puis `--comparer` vérifie que chaque tour
 résolu par la référence l’est à l’identique, et qu’un refus de la référence
-autre qu’un code de P1 à P6 (`P1_CODES`, `P4_CODES`, `P2_CODES`, `P3_CODES`, `P5_CODES`, `P6_CODES`) reste le
-même ; avec `--expliquer-p6`, un refus qui change doit s’expliquer par un lot nouvellement refusé au dépôt qui
-levait seul (voir [P6](#p6--diagnostics-de-dépôt-réalisé)) :
+autre qu’un code de P1 à P7 (`P1_CODES`, `P4_CODES`, `P2_CODES`, `P3_CODES`, `P5_CODES`, `P6_CODES`, `P7_CODES`)
+reste le même ; avec `--expliquer-p6`, un refus qui change doit s’expliquer par un lot nouvellement refusé au dépôt
+qui levait seul (voir [P6](#p6--diagnostics-de-dépôt-réalisé)) ; avec `--seul-p7`, seul un refus de `P7_CODES`
+peut changer (voir [P7](#p7--budget-du-poids-1-réalisé)) :
 
 ```sh
 git worktree add --detach /tmp/wt-main-ref origin/main
@@ -186,7 +190,7 @@ Pour un refus sans ordre, seules (a) et (c) conviennent.
 | `surpopulation_a_l_arrivee`, `surpopulation_et_mine_hors_tranche` | ordres | (b) partiel, (c) | Réalisé (NBL-D158) : le dépôt refuse aussi le dépassement certain par les seuls ordres de l’auteur sur un monde observé, d’autrui compris. Restent les arrivées d’autres joueurs et les cibles non observées ; il faut une règle pour l’excédent d’arrivée. | **P6** |
 | `quantite_chargement_mp_hors_tranche` | ordres | (b) | Réalisé (NBL-D157) : quantité bornée au dépôt par la place connue après ses propres transferts (CAR de la fiche) et, sans partage, par le stock du monde. | **P6** |
 | `interaction_en_trajet_hors_tranche` | ordres | (b) partiel, (c) | Réalisé (NBL-D156) : le dépôt refuse un trajet qui traverse un monde protégé connu d’un autre joueur, ou, sans embuscade, occupé par un autre camp. Les trajets croisés d’autres joueurs demandent une règle. | **P6** |
-| `budget_de_production_insuffisant` | ordres | (c) | L’aperçu ignore les postures adverses (M09d, D51). Il faut une règle d’exécution partielle, par exemple dans l’ordre de saisie, ou publier la pression subie. | P7 |
+| `budget_de_production_insuffisant` | ordres | (c) | L’aperçu ignore les postures adverses (M09d, D51) et les pertes de la surpopulation d’ouverture. Réalisé (NBL-D160) : un lot dans le budget publié s’exécute par poids puis dans l’ordre de saisie ; les ordres qui ne tiennent plus dans le budget du poids 1 sont refusés (`budget_du_poids_1_insuffisant`), pas le tour. | **P7** |
 | `combat_flotte_detruite`, `fuite_flotte_detruite`, `fuite_combat`, `combat_flotte_vide`, `embuscade_flotte_detruite`, `fuite_combat_non_isole`, `combat_multilateral`, `tirs_concentres*`, `repartition_protections_mixtes`, `traversee_monde_vise` | ordres | (a) dans les profils anciens, (c) ailleurs | `flottes-videes/1`, `tirs-concentres/1`, `tirs-protections-mixtes/1`. Le reste relève des limites du combat. | P8 |
 
 ## Plan des lots
@@ -226,8 +230,10 @@ P1 déplace au tour suivant un refus sans ordre sur une mine assiégée (voir
 6. **P6 — NBL-D156 à NBL-D159, réalisé.** Diagnostics de dépôt (b) : chargement de
    MP, trajets par un monde protégé connu et surpopulation certaine, refusés au
    dépôt dans tous les profils, sur place (voir [P6](#p6--diagnostics-de-dépôt-réalisé)).
-7. **P7 — Budget sous posture cachée (décision).** Exécution partielle ou
-   publication de la pression subie.
+7. **P7 — NBL-D160 à NBL-D162, réalisé.** Budget du poids 1 plus bas que le budget
+   publié (posture adverse cachée, surpopulation d’ouverture) : exécution partielle par
+   poids puis dans l’ordre de saisie, dans tous les profils concernés, sur place (voir
+   [P7](#p7--budget-du-poids-1-réalisé)).
 8. **P8 — Limites du combat.** Inclut le tir accepté au dépôt sur une enveloppe publiée
    vide et gardée par le propriétaire d’un monde protégé (NBL-D107), qui lève
    `combat_flotte_vide_hors_tranche` dans les profils antérieurs à la capture : au minimum une
@@ -1379,6 +1385,162 @@ désormais, comme `project_report`, les flottes des marchands en orbite de B0, q
   une règle (classe (c)), hors de P6.
 - Le fuzz ne tire ni « Z m », ni cadeaux de vaisseaux, ni déclarations, ni ordres du Pirate.
 
+## P7 — Budget du poids 1 réalisé
+
+P7 ([NBL-D160](decisions.md#nbl-d160--lot-p7--budget-du-poids-1-insuffisant-ordres-exécutés-par-poids-puis-dans-lordre-de-saisie-acceptée-le-14-décembre-2026)
+à [NBL-D162](decisions.md#nbl-d162--lot-p7--le-point-de-reprise-recalcule-les-refus-du-budget-acceptée-le-14-décembre-2026))
+traite `budget_de_production_insuffisant`, le dernier code de classe (c) des ordres avant P8. Le budget des UP d’un
+monde est fixé au poids 1 : le blocage y dépend de postures adverses déclarées au même poids (R02 § VIII.1 p. 46,
+« immédiatement actives »), et la surpopulation d’ouverture y tire les pertes au sort (§ IV.6). Le rapport ne
+publie ni l’un ni l’autre ; le dépôt contrôle le budget publié, `min(industries, population, MP)`, limité par
+l’activité D13 publiée. Un lot accepté pouvait donc faire refuser tout le tour.
+
+Règle (NBL-D160) : quand les dépenses d’un monde dépassent le budget du poids 1 sans dépasser le budget
+d’ouverture, ses ordres s’exécutent par poids (constructions, recherche et robots au poids 3, plafond au poids 4,
+émigrations au poids 5, industries au poids 6), puis, à poids égal, dans l’ordre de saisie (rang dans le lot gelé,
+comme NBL-D40) ; un ordre qui dépasse le reste est refusé en entier, sans dépense ni évènement
+(`budget_du_poids_1_insuffisant`, issue non appliquée), et les suivants sont encore examinés. Au-delà du budget
+d’ouverture, le tour lève comme avant : le dépôt refuse ce lot (`budget_connu_insuffisant`). La décision
+« Exécuter dans l’ordre de saisie » (NBL-D40, acceptée le 12 décembre 2026) ne vise que les MEVA d’une flotte au
+poids 12 et ne tranche pas le budget ; P7 en reprend la règle. Publier la pression subie ne suffirait pas : le
+relevé du tour précédent ne dit rien des postures du poids 1 du tour même (voir les lectures écartées de NBL-D160).
+
+Changements :
+
+- `src/nebula/coloniser.py` : `hidden_budget_supported` (profils du blocage, `capture-ordinaire/1` et
+  `fuite-directe/1` compris, et profils de la population), `HIDDEN_BUDGET_REFUSAL`, `weight_one_budget`,
+  `opening_budgets`, `production_claims` et `budget_refusals` (partagés avec le point de reprise) ;
+  `_check_orders` rend aussi les ordres refusés ; `resolve_turn` enregistre leur issue, les retire du lot et
+  contrôle de nouveau le reste ;
+- `src/nebula/_checkpoint.py` : `_valid_result_budget` recalcule ces refus à la restauration (NBL-D162) ;
+- `tests/parite_fuzz.py` : `before_p7` (`--avant-p7`), inclus dans `before_p6`, donc dans tous les `before_*`
+  antérieurs ; `P7_CODES` ; `compare_traces(…, only={"p7"})` et `--comparer … --seul-p7`.
+
+Le dépôt, l’aperçu et la garde du Robotron ne changent pas.
+
+Pourquoi un tour déjà résolu ne change pas (NBL-D55, NBL-D161) : la règle n’agit qu’au dernier contrôle du lot,
+juste après le poids 1, là où ces tours levaient `budget_de_production_insuffisant` ; quand le budget suffit,
+`budget_refusals` ne rend rien et le chemin est le même. Le format publié ne change pas : le motif est une issue du
+champ `outcomes` ; le rapport publie l’ordre comme non appliqué, sans motif (`OwnOutcome`). Un point de reprise
+antérieur n’a aucune issue de ce motif, et son recalcul n’en trouve aucune : rejeu et restauration sont identiques.
+
+### Mesures
+
+Mêmes graines que P1 à P6 : 1 000 galaxies par profil, tours 4 et 6 avec ordres, 5 et 7 sans ordre ; les 12
+profils mesurés et les trois profils lançables de plus. La référence est `main` (`dae5ed6`), c’est-à-dire après P6.
+Une cellule donne référence → candidat.
+
+| Profil | `budget_de_production_insuffisant` | Refus dus aux ordres | Tours résolus |
+|---|---|---|---|
+| `trajet-ordinaire/1` | · | 254 (14 %) → 254 (14 %) | 3242 → 3242 |
+| `fin-pilote-sans-tresors/1` (v1) | · | 242 (13 %) → 242 (13 %) | 3272 → 3272 |
+| `capture-ordinaire/1` | 84 → 0 | 251 (13 %) → 178 (9 %) | 3238 → 3472 |
+| `pilote-ordinaire/3` | 100 → 0 | 233 (13 %) → 143 (7 %) | 3238 → 3550 |
+| `mines-conventions/1` | 116 → 0 | 247 (13 %) → 156 (8 %) | 3196 → 3518 |
+| `pilote-ordinaire/4` | 81 → 0 | 207 (11 %) → 140 (7 %) | 3342 → 3580 |
+| `pilote-ordinaire/5` | 103 → 0 | 224 (12 %) → 139 (7 %) | 3282 → 3580 |
+| `mines-population-locale/1` | 62 → 0 | 200 (11 %) → 147 (8 %) | 3360 → 3552 |
+| `pilote-ordinaire/6` (v6) | 78 → 0 | 210 (11 %) → 146 (8 %) | 3306 → 3550 |
+| `pilote-ordinaire/7` (v7) | 84 → 0 | 211 (11 %) → 137 (7 %) | 3314 → 3574 |
+| `neutralisation-mines/1` | 94 → 0 | 226 (12 %) → 149 (8 %) | 3268 → 3544 |
+| `rapport-chargements-mp/1` | 78 → 0 | 202 (11 %) → 137 (7 %) | 3332 → 3570 |
+| `tresors-web/1` | 77 → 0 | 206 (11 %) → 139 (7 %) | 3306 → 3570 |
+| `tresors-traversee-trou-noir/1` | 78 → 0 | 220 (12 %) → 161 (8 %) | 3304 → 3510 |
+| `chargements-mp-concurrents/1` | 83 → 0 | 217 (12 %) → 146 (8 %) | 3300 → 3566 |
+| **Total** | **1 118 → 0** | **3 350 → 2 414** | **49 300 → 52 650** |
+
+Avant P7, `budget_de_production_insuffisant` était, dans les profils lançables autres que v1, le premier code des
+refus dus aux ordres (77 à 84 pour 1 000 galaxies, 35 à 40 % de ces refus), comme dans leurs prédécesseurs depuis
+`capture-ordinaire/1`, sauf `mines-population-locale/1` (deuxième) ; v1 et `trajet-ordinaire/1` ne le connaissent
+pas (ni blocage ni surpopulation). Tous ces refus naissent des ordres, aucun à l’ouverture ni après un
+tour sans ordre.
+
+Devenir des 1 118 refus : 1 005 tours se résolvent (936 galaxies jusqu’au tour 7, 69 s’arrêtent plus loin) ; 113
+s’arrêtent au même tour sur un refus que le budget masquait (`interaction_en_trajet` 44, `combat_flotte_vide` 18,
+`surpopulation_et_mine` 16, `combat_flotte_detruite` 14, autres codes du combat, de la fuite et du trajet 20,
+`monde_vide_apres_emigration` 1, voir les limites).
+
+Cause, comptée par monde et par tour (13 profils où la règle s’applique, 1 000 galaxies) : 1 230 exécutions
+partielles, dont 1 197 sous le seul blocage, 20 sous la seule surpopulation d’ouverture et 13 sous les deux ; 1 475
+des 1 567 ordres de production de ces mondes sont refusés.
+
+Dans les 88 autres profils (150 galaxies), le code levait 835 fois (Robotron 87, Missionnaire 53, cargaison 23,
+autres 672) et ne lève plus ; dans la variante à Pirate, 182 des 190 refus changent. Les 8 qui restent sont des
+industries du Pirate (5 UP l’industrie) que le dépôt du fuzz, sans la classe de la fiche, compte au coût de
+l’Empereur : `GameTurns.submit` les refuse (`budget_connu_insuffisant`, NBL-D104).
+
+### Fuzz différentiel contre `main`
+
+Moteur `main` (`dae5ed6`) et candidat dans des processus séparés, mêmes graines. `--comparer … --seul-p7` exige que
+chaque tour résolu de la référence le reste à l’identique, et qu’un refus de la référence autre que
+`budget_de_production_insuffisant` reste le même.
+
+| Variante | Galaxies | Tours résolus, référence → candidat | Refus P7 de la référence, changés, résolus | Tour résolu ou autre refus changé |
+|---|---|---|---|---|
+| Empereurs, `parite_fuzz.py 300 --traces` (12 profils) | 3 600 | 11 822 → 12 612 | 258, 258, 235 | 0 |
+| Empereurs, 15 profils lançables, 1 000 galaxies | 15 000 | 49 300 → 52 650 | 1 118, 1 118, 1 005 | 0 |
+| Empereurs, 88 autres profils, 150 galaxies | 13 200 | 39 042 → 41 588 | 835, 835, 766 | 0 |
+| Pirate, 4 profils, 300 galaxies | 1 200 | 3 596 → 4 178 | 190, 182, 164 | 0 |
+
+Les traces du candidat sous `--avant-p7` sont identiques octet pour octet à celles de `main` (300 galaxies des 12
+profils, 1 000 galaxies des 15 profils, 150 galaxies des 88 autres).
+
+```sh
+git worktree add --detach /tmp/wt-main-ref main
+PYTHONPATH=/tmp/wt-main-ref/src:tests python3 tests/parite_fuzz.py 300 --traces > main.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > candidat.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer main.json candidat.json --seul-p7
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces --avant-p7 | cmp - main.json
+```
+
+### Garde du dépôt du Robotron et NBL-D70
+
+La garde (`src/nebula/_combat_guard.py`) n’est pas touchée. Elle refuse toujours au dépôt un lot dont les dépenses
+dépassent le budget au pire du blocage (`budget_sous_blocage_hors_tranche`) ou des pertes d’ouverture
+(`budget_de_production_insuffisant`) ; la base ne lève plus dans ces cas, et ces refus deviennent excessifs, sans
+risque pour l’invariant de NBL-D70 : P7 n’ajoute aucune levée.
+
+### Preuves
+
+[Tests](../tests/test_parite_depot_resolution.py) :
+
+- `P7BudgetTests` : dans `capture-ordinaire/1`, v6, v7 et `rapport-chargements-mp/1`, le lot passe le dépôt réel
+  (`GameTurns.submit`, `validate` avec la CAR dans les profils des trésors) et lève sous `before_p7` ; l’industrie du
+  poids 6, saisie la première, est refusée après la recherche, les VI et le plafond ; à poids égal, l’ordre de saisie
+  décide, et un ordre plus petit qui suit passe encore ; sans blocage, l’ordre de saisie ne change rien ; au-delà du
+  budget publié, le dépôt refuse et le tour lève ; une émigration refusée laisse population et stock ; dans v7, les
+  pertes de la surpopulation d’ouverture donnent le même refus, selon le tirage ; même règle dans
+  `robotron-combat/1`, `robotron-cargaison/1`, `robotron-tirs/1`, `cargaison-populations/2` et `/3` et
+  `missionnaire-conversion/1` ; profils couverts par `hidden_budget_supported` ;
+- `P7CheckpointTests` : partie durable dans v7, reprise SQLite (recalcul), dossier de rejeu d’arbitrage identique ; un
+  point dont le motif est changé ou effacé est refusé (`point_de_reprise_incoherent`) ; hors de la règle, aucun refus
+  de ce motif n’est admis ;
+- `P7FuzzTests` : 150 galaxies de v7 et `rapport-chargements-mp/1`, sans puis avec P7 : aucun tour résolu ni autre
+  refus ne change, chaque refus `budget_de_production_insuffisant` change et aucun ne subsiste.
+
+Tests ajustés, intention conservée : les oracles qui attendaient la levée du tour sous le blocage ou après les pertes
+d’ouverture (`test_blockade_turn`, `test_capture_turn`, `test_population_turn`, `test_missionnaire_conversion`, les
+classes P1, P2 et P5 de `test_parite_depot_resolution`, la garde de `test_robotron_combat`) vérifient désormais
+l’issue `budget_du_poids_1_insuffisant`, la levée sous `before_p7`, et, quand ils en avaient une, la levée au-delà du
+budget publié. Les fuzz de P1 à P6 jouent leur candidat sous `before_p6`, qui retire aussi P7 : P7 est mesuré à part.
+
+### Limites de P7
+
+- **Ordre dépendant d’un ordre refusé.** Un ordre refusé ne compense plus ce qu’un autre ordre supposait : une
+  émigration vers son propre monde qui équilibrait ses départs (`monde_vide_apres_emigration`, 1 tour sur 1 118), des
+  VC ou des VT construits pour un transfert ou un chargement. Le tour, qui levait déjà, lève alors un autre code.
+- **Refus du dépôt de P6 devenus excessifs** (NBL-D161) : la borne de stock d’un chargement (NBL-D157) retire les UP
+  du lot, que P7 peut ne pas dépenser sur un monde en surpopulation d’ouverture ; la surpopulation certaine
+  (NBL-D158) compte des émigrants que P7 peut retenir sur un monde sous blocage ou surpeuplé. Le refus reste sûr.
+  Mesure : parmi les 1 579 lots que P6 refuse (1 000 galaxies des 13 profils de la règle), 5, rejoués seuls avec le
+  dépôt d’avant P6, se résolvent désormais ; tous pour `surpopulation_et_mine_hors_tranche` (NBL-D158), aucun pour
+  la borne de stock.
+- **Aperçu inchangé** : il ne signale pas qu’un ordre peut être refusé sous un blocage possible (flotte d’un autre
+  camp publiée en orbite, posture cachée) ; l’ordre de saisie y est la seule priorité dont dispose le joueur.
+- **Activité minière non publiée** : là où D13 s’applique, le budget d’ouverture compte l’activité de l’instantané,
+  même quand le rapport ne la publie pas (`activite_miniere_non_publiee`, condition du dépôt) ; un lot au-delà de
+  cette activité lève encore. Le fuzz n’en tire aucun.
+
 ## Limites
 
 - **Refus sans ordre déplacé, sans D13 : levé par P4.** Sous P1 seul, le siège
@@ -1437,10 +1599,11 @@ désormais, comme `project_report`, les flottes des marchands en orbite de B0, q
   atteignables, sont rares.
 - P1 libère des tours qui échouaient. Il fait donc apparaître plus souvent les
   refus suivants, surtout le blocage variable avec ordres, levé par P2. L’aperçu
-  ignore toujours la posture adverse : une mine assiégée peut faire refuser
-  `budget_de_production_insuffisant`, comme un monde ordinaire (P7). P2 libère à
-  son tour des tours qui atteignent ce refus, devenu le premier ou le deuxième des
-  profils lançables avec `interaction_en_trajet` (P6).
+  ignore toujours la posture adverse : une mine assiégée faisait refuser
+  `budget_de_production_insuffisant`, comme un monde ordinaire. P2 libérait à
+  son tour des tours qui atteignaient ce refus, devenu le premier ou le deuxième des
+  profils lançables avec `interaction_en_trajet` (P6). Depuis P7, seuls les ordres
+  qui ne tiennent plus dans le budget du poids 1 sont refusés.
 - **Relevé de fin de tour (P2).** La mise au point lit le relevé repris après le
   poids 17 : une flotte arrivée au poids 14 bloque l’activité publiée alors qu’elle
   n’a pas gêné les dépenses des poids 2 à 7, et une flotte partie la libère alors que

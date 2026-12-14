@@ -1,5 +1,5 @@
-"""Lots P1, P4, P2, P3, P5 et P6 de la parité dépôt-résolution : NBL-D55, NBL-D89, NBL-D103, NBL-D105,
-NBL-D106, NBL-D107 et NBL-D156 à NBL-D159.
+"""Lots P1, P4, P2, P3, P5, P6 et P7 de la parité dépôt-résolution : NBL-D55, NBL-D89, NBL-D103, NBL-D105,
+NBL-D106, NBL-D107, NBL-D156 à NBL-D159 et NBL-D160 à NBL-D162.
 
 R02 § IV.7 pp. 21–22 (blocage par les VC adverses en guerre, sans distinction
 des mines ; une industrie bloquée « ne peut pas produire »), § VIII.1 pp. 46–47
@@ -34,6 +34,10 @@ monde protégé hors capture.
 P6 (NBL-D156 à NBL-D159) : le dépôt refuse, avec le code de la résolution, un trajet par un monde protégé
 ou occupé connu d'un autre camp, un chargement de MP au-delà de la place et du stock connus, et une
 émigration dont la surpopulation est certaine par les seuls ordres de l'auteur. La résolution n'est pas touchée.
+
+P7 (NBL-D160 à NBL-D162) : quand le budget du poids 1 (blocage, surpopulation d'ouverture) ne couvre plus un lot
+qui tient dans le budget publié, les ordres de production s'exécutent par poids puis dans l'ordre de saisie, et
+ceux qui ne tiennent plus sont refusés (`budget_du_poids_1_insuffisant`) au lieu du tour entier.
 Voir docs/parite-depot-resolution.md.
 """
 
@@ -45,7 +49,7 @@ from nebula.coloniser import (
     ROBOTRON_COMBAT_PROFILE, ROUTE_PROFILE, local_mining_workforce_supported, mine_workforce_settlement_supported,
     EXTENDED_PILOT_PROFILE, MINING_CONVENTIONS_PROFILE, MINING_WORKFORCE_PROFILE,
     MISSIONARY_CONVERSION_PROFILE, MP_LOAD_REPORT_PROFILE, PIRACY_PROFILE, PROBE_CAPTURE_PILOT_PROFILE,
-    TREASURE_FAMILIES_PROFILE, Event, Fleet, InvalidTurn,
+    TREASURE_FAMILIES_PROFILE, Event, Fleet, HIDDEN_BUDGET_REFUSAL, InvalidTurn,
     MiningWorld, Order, RouteOrder, Snapshot, UnsupportedScenario, World, blockade_follow_supported,
     blockade_retake_supported,
     blockade_supported, mine_blockade_supported, resolve_turn,
@@ -70,6 +74,12 @@ def mine_of(state, ident="A0", capacity=1, turns=1):
 # Oracle R02 p. 22 sur une mine : A0, mine d'A de capacité 1 au compteur 1, 30 industries,
 # 100 habitants, 25 MP, 3 VI, 1 VP ; FA, 2 VC d'A en paix (D07) ; FB, 10 VC de B en guerre.
 MINE = mine_of(STATE)
+
+
+def refused(result, ident="investir"):
+    """NBL-D160 (lot P7) : motif de l'issue d'un ordre non appliqué, `None` s'il est appliqué."""
+    outcome = next(o for o in result.outcomes if o.id == ident)
+    return None if outcome.applied else outcome.reason
 
 
 def following(state, result, revision):
@@ -97,10 +107,11 @@ class MineBlockadeTests(unittest.TestCase):
     def test_r02_budget_on_a_mine_is_that_of_an_ordinary_world(self):
         # 10 VC de B dépassent d'une unité la défense 3 VI × 2 + 1 VP + 2 VC (D07) : 24 UP.
         self.assertEqual(a0(run(RESEARCH, state=MINE), "3").mp, 1)
+        # NBL-D160 (lot P7) : 25 UP tiennent dans le budget d'ouverture (25) ; l'ordre est refusé, pas le tour.
+        self.assertEqual(refused(run(replace(RESEARCH, amount=25), state=MINE)), HIDDEN_BUDGET_REFUSAL)
+        self.assertEqual(refused(run(replace(RESEARCH, amount=25))), HIDDEN_BUDGET_REFUSAL)
         with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            run(replace(RESEARCH, amount=25), state=MINE)
-        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            run(replace(RESEARCH, amount=25))
+            run(replace(RESEARCH, amount=26), state=MINE)
 
     def test_extraction_ignores_the_blockade_and_active_industries_lose_it(self):
         result = run(state=MINE)
@@ -125,8 +136,7 @@ class MineBlockadeTests(unittest.TestCase):
         self.assertEqual((a0(result).possession_turns, a0(result).mp, a0(result).active), (3, 27, 26))
         # Sans D13, l'activité publiée ne limite pas le budget : 26 − 1 = 25 UP.
         self.assertEqual(a0(run(replace(RESEARCH, amount=25), state=nxt), "3").mp, 1)
-        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            run(replace(RESEARCH, amount=26), state=nxt)
+        self.assertEqual(refused(run(replace(RESEARCH, amount=26), state=nxt)), HIDDEN_BUDGET_REFUSAL)
 
     def test_the_next_snapshot_admits_any_activity_up_to_the_maximum(self):
         # Sans D13, NBL-D55 n'admettait sous le maximum que ce maximum moins le blocage de
@@ -297,8 +307,7 @@ class CaptureRetakeTests(unittest.TestCase):
                 # Le budget du tour reste celui du poids 1 : 2 UP pour E.
                 research = Order("e-rech", "E", Action.RESEARCH_DEP, "E0", amount=2)
                 self.assertTrue(settle(state, research).outcomes[0].applied)
-                with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-                    settle(state, replace(research, amount=3))
+                self.assertEqual(refused(settle(state, replace(research, amount=3)), "e-rech"), HIDDEN_BUDGET_REFUSAL)
 
     def test_a_mine_captured_by_the_besieger_restarts_its_counter_without_blockade(self):
         state = empire(MINING_CONVENTIONS_PROFILE, Fleet("FP", "P", "E0", 8, 0, 0, False), mine=True, industries=4)
@@ -356,8 +365,7 @@ class PiracyRetakeTests(unittest.TestCase):
                 # Le budget du tour reste celui du poids 1 : 5 UP pour E.
                 research = Order("e-rech", "E", Action.RESEARCH_DEP, "E0", amount=5)
                 self.assertTrue(settle(state, research).outcomes[0].applied)
-                with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-                    settle(state, replace(research, amount=6))
+                self.assertEqual(refused(settle(state, replace(research, amount=6)), "e-rech"), HIDDEN_BUDGET_REFUSAL)
                 # Le tour suivant relève de nouveau le blocage au poids 1, sans refus.
                 nxt = settle(following(state, result, "v5"))
                 self.assertIn(Event("1", "blocage_industriel", "E0", "E", amount=10), nxt.events)
@@ -396,8 +404,7 @@ class VariableBlockadeTests(unittest.TestCase):
         leave = Order("depart", "B", Action.MOVE, "FB", "N")
         self.assertEqual(a0(self.outcome(leave)).active, 25)
         self.assertEqual(a0(self.outcome(leave, RESEARCH)).active, 1)  # 24 UP engagées : 1 MP reste.
-        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            run(leave, replace(RESEARCH, amount=25))
+        self.assertEqual(refused(run(leave, replace(RESEARCH, amount=25))), HIDDEN_BUDGET_REFUSAL)
 
     def test_arrival_blocks_the_activity_but_not_the_engaged_budget(self):
         # Poids 14 : FB arrive de N en guerre. Sans siège au poids 1, A engage ses 25 UP ; la mise au
@@ -484,7 +491,7 @@ class P2FuzzTests(unittest.TestCase):
             with self.subTest(profile=name):
                 with fuzz.before_p2(profile):
                     before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
-                with fuzz.before_p6(profile):  # Le dépôt de P6 est mesuré par `P6FuzzTests`.
+                with fuzz.before_p6(profile):  # P6 et P7 sont mesurés par `P6FuzzTests` et `P7FuzzTests`.
                     after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
                 counts, broken = fuzz.compare_traces({name: before}, {name: after})
                 self.assertEqual(broken, [])
@@ -543,7 +550,7 @@ class MultiTurnFuzzTests(unittest.TestCase):
             with self.subTest(profile=name):
                 with fuzz.before_p1(profile):
                     before = [fuzz.run_galaxy(profile, seed, pirates=True)[0] for seed in range(seeds)]
-                with fuzz.before_p6(profile):  # Le dépôt de P6 est mesuré par `P6FuzzTests`.
+                with fuzz.before_p6(profile):  # P6 et P7 sont mesurés par `P6FuzzTests` et `P7FuzzTests`.
                     after = [fuzz.run_galaxy(profile, seed, pirates=True)[0] for seed in range(seeds)]
                 counts, broken = fuzz.compare_traces({name: before}, {name: after})
                 self.assertEqual(broken, [])
@@ -566,7 +573,7 @@ class P4FuzzTests(unittest.TestCase):
             with self.subTest(profile=name):
                 with fuzz.before_p4(profile):
                     before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
-                with fuzz.before_p6(profile):  # Le dépôt de P6 est mesuré par `P6FuzzTests`.
+                with fuzz.before_p6(profile):  # P6 et P7 sont mesurés par `P6FuzzTests` et `P7FuzzTests`.
                     after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
                 counts, broken = fuzz.compare_traces({name: before}, {name: after})
                 self.assertEqual(broken, [])
@@ -747,7 +754,7 @@ class P3FuzzTests(unittest.TestCase):
             with self.subTest(profile=name):
                 with fuzz.before_p3(profile):
                     before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
-                with fuzz.before_p6(profile):  # Le dépôt de P6 est mesuré par `P6FuzzTests`.
+                with fuzz.before_p6(profile):  # P6 et P7 sont mesurés par `P6FuzzTests` et `P7FuzzTests`.
                     after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
                 counts, broken = fuzz.compare_traces({name: before}, {name: after})
                 self.assertEqual(broken, [])
@@ -850,7 +857,8 @@ class P5BlockadeTests(unittest.TestCase):
                 self.assertEqual((result.final.worlds, result.final.fleets),
                                  (reference.final.worlds, reference.final.fleets))
                 spend = lambda amount: Order("r", "E", Action.RESEARCH_DEP, "N", amount=amount)
-                self.assertEqual(fuzz.outcome_of(state, (spend(7),), 0)[1], "budget_de_production_insuffisant")
+                self.assertEqual(refused(fuzz.outcome_of(state, (spend(7),), 0)[0], "r"), HIDDEN_BUDGET_REFUSAL)
+                self.assertEqual(fuzz.outcome_of(state, (spend(11),), 0)[1], "budget_de_production_insuffisant")
                 self.assertTrue(played(state, spend(6)).outcomes[0].applied)
                 p3_idle_turns(state, result)
 
@@ -986,7 +994,7 @@ class P5FuzzTests(unittest.TestCase):
             with self.subTest(profile=name):
                 with fuzz.before_p5(profile):
                     before = [fuzz.run_galaxy(profile, seed, turns=turns)[0] for seed in range(seeds)]
-                with fuzz.before_p6(profile):  # Le dépôt de P6 est mesuré par `P6FuzzTests`.
+                with fuzz.before_p6(profile):  # P6 et P7 sont mesurés par `P6FuzzTests` et `P7FuzzTests`.
                     after = [fuzz.run_galaxy(profile, seed, turns=turns)[0] for seed in range(seeds)]
                 counts, broken = fuzz.compare_traces({name: before}, {name: after})
                 self.assertEqual(broken, [])
@@ -1226,17 +1234,259 @@ class P6FuzzTests(unittest.TestCase):
             with self.subTest(profile=name):
                 with fuzz.before_p6(profile):
                     before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
-                after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
-                explain = lambda _, seed: fuzz.deposit_changes(profile, seed)  # noqa: E731
-                counts, broken = fuzz.compare_traces({name: before}, {name: after}, explain)
+                # P7 (NBL-D160), postérieur, est mesuré à part (`P7FuzzTests`).
+                with fuzz.before_p7(profile):
+                    after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                    explain = lambda _, seed: fuzz.deposit_changes(profile, seed)  # noqa: E731
+                    counts, broken = fuzz.compare_traces({name: before}, {name: after}, explain)
+                    changes = [c for seed in range(seeds) for c in fuzz.deposit_changes(profile, seed)]
                 self.assertEqual(broken, [])
                 self.assertGreater(counts["refus_p6_changes"], 0)
                 self.assertEqual(counts["refus_p6_changes_par_p6"], counts["refus_p6_changes"])
                 self.assertGreater(counts["tours_resolus_candidat"], counts["tours_resolus_reference"])
-                changes = [c for seed in range(seeds) for c in fuzz.deposit_changes(profile, seed)]
                 self.assertTrue(changes)
                 # Chaque lot nouvellement refusé levait seul, et le tour avec les lots antérieurs aussi.
                 self.assertFalse([c for c in changes if c[2] is None or c[3] is None])
+
+
+# --- Lot P7 (NBL-D160 à NBL-D162) : budget du poids 1 plus bas que le budget publié ---------------------------------
+
+P7_PROFILES = (CAPTURE_PROFILE, V6, V7, MP_LOAD_REPORT_PROFILE)
+# N, à E : 10 habitants (plafond 12), 10 industries, 20 MP, 2 VI ; FA, 8 VC d'A en guerre (posture cachée au dépôt).
+# Défense 2 × 2 = 4 : au poids 1, 4 des 10 UP sont bloquées ; le rapport d'E publie un budget de 10 UP.
+P7_N = {"owner": "E", "industries": 10, "mp": 20, "vi": 2}
+
+
+def p7_state(profile, **n):
+    return galaxy(profile, {**P7_N, **n}, armed("FA", "A", 8))
+
+
+def p7_deposit(state, *orders):
+    """Erreurs du dépôt d'E : `GameTurns.submit`, sauf dans les profils des trésors (`validate` avec la CAR de la
+    fiche), dont l'ouverture exige des registres."""
+    if fuzz.static_treasures_supported(state.profile):
+        return set(deposit_codes(state, *orders, player="E")[0])
+    return submitted(state, "E", *orders)
+
+
+def spend(ident, action, amount, target=None):
+    return Order(ident, "E", action, "N", target, amount)
+
+
+def applied(result, *idents):
+    return [refused(result, ident) for ident in idents]
+
+
+class P7BudgetTests(unittest.TestCase):
+    """NBL-D160 : un lot dans le budget publié s'exécute dans le budget du poids 1, par poids (R02 § VIII.1 p. 46 :
+    constructions et recherche au poids 3, plafond au poids 4, émigration au poids 5, industries au poids 6), puis
+    dans l'ordre de saisie (NBL-D40) ; un ordre qui dépasse le reste est refusé en entier, sans dépense
+    (`budget_du_poids_1_insuffisant`), et les suivants sont encore examinés. R02 § IV.7 pp. 21–22 ; NBL-D103."""
+
+    def test_weight_comes_before_entry_order(self):
+        for profile in P7_PROFILES:
+            state = p7_state(profile)
+            extra = (spend("d", Action.RAISE_POPULATION_CAP, 1) if engine.population_supported(profile)
+                     else spend("d", Action.BUILD_VP, 1))
+            # Saisie : l'industrie (poids 6, 4 UP) d'abord. 4 + 3 + 2 + 1 = 10 UP : le budget publié.
+            orders = (spend("a", Action.BUILD_INDUSTRY, 1), spend("b", Action.RESEARCH_DEP, 3),
+                      spend("c", Action.BUILD_VI, 2), extra)
+            with self.subTest(profile=profile.slice):
+                self.assertEqual(p7_deposit(state, *orders), set())
+                with fuzz.before_p7(profile):
+                    self.assertEqual(fuzz.outcome_of(state, orders, 0)[1], "budget_de_production_insuffisant")
+                result = played(state, *orders)
+                self.assertIn(Event("1", "blocage_industriel", "N", "E", amount=4), result.events)
+                # Poids 3 : b (3) puis c (2) ; poids 4 : d (1) ; poids 6 : a (4) ne tient plus dans les 6 UP.
+                self.assertEqual(applied(result, "a", "b", "c", "d"), [HIDDEN_BUDGET_REFUSAL, None, None, None])
+                n = record(result.phase("6").worlds, "N")
+                self.assertEqual((n.industries, n.vi, n.mp), (10, 4, 14))
+                self.assertFalse([e for e in result.events if e.phase == "6" and e.subject == "N"])
+                outcome = next(o for o in result.outcomes if o.id == "a")
+                self.assertEqual((outcome.player, outcome.phase), ("E", "6"))
+
+    def test_entry_order_within_a_weight_and_later_orders_still_examined(self):
+        for profile in P7_PROFILES:
+            first, second, third = (spend("e", Action.RESEARCH_DEP, 5), spend("f", Action.BUILD_VI, 2),
+                                    spend("g", Action.BUILD_VP, 1))
+            state = p7_state(profile)
+            with self.subTest(profile=profile.slice):
+                self.assertEqual(p7_deposit(state, first, second, third), set())
+                # 5 UP, puis 2 refusées (7 > 6), puis 1 : 6 UP engagées.
+                result = played(state, first, second, third)
+                self.assertEqual(applied(result, "e", "f", "g"), [None, HIDDEN_BUDGET_REFUSAL, None])
+                self.assertEqual(record(result.phase("3").worlds, "N").mp, 14)
+                # Saisie inverse (rang dans le lot gelé) : 2, puis 5 refusées (7 > 6), puis 1.
+                result = played(state, second, first, third)
+                self.assertEqual(applied(result, "e", "f", "g"), [HIDDEN_BUDGET_REFUSAL, None, None])
+                self.assertEqual(record(result.phase("3").worlds, "N").mp, 17)
+                # Budget suffisant : rien ne dépend de l'ordre de saisie.
+                calm = replace(state, fleets=(armed("FA", "A", 8, peaceful=True),))
+                self.assertEqual(played(calm, first, second, third), played(calm, second, first, third))
+
+    def test_beyond_the_published_budget_the_deposit_refuses_and_the_turn_still_raises(self):
+        for profile in P7_PROFILES:
+            state = p7_state(profile)
+            orders = (spend("a", Action.RESEARCH_DEP, 6), spend("b", Action.BUILD_VI, 5))  # 11 UP > 10 publiées.
+            with self.subTest(profile=profile.slice):
+                self.assertIn("budget_connu_insuffisant", p7_deposit(state, *orders))
+                self.assertEqual(fuzz.outcome_of(state, orders, 0)[1], "budget_de_production_insuffisant")
+
+    def test_a_refused_emigration_leaves_population_and_stock(self):
+        # Poids 5 : l'émigration (3 UP) vient après la recherche (4 UP) du poids 3 ; 4 + 3 > 6.
+        for profile in P7_PROFILES:
+            state = p7_state(profile)
+            orders = (Order("m", "E", Action.EMIGRATE, "N", "E0", 3), spend("r", Action.RESEARCH_DEP, 4))
+            with self.subTest(profile=profile.slice):
+                self.assertEqual(p7_deposit(state, *orders), set())
+                result = played(state, *orders)
+                self.assertEqual(applied(result, "m", "r"), [HIDDEN_BUDGET_REFUSAL, None])
+                n, e0 = record(result.phase("5").worlds, "N"), record(result.phase("5").worlds, "E0")
+                self.assertEqual((n.population, n.mp, e0.population), (10, 16, 10))
+                self.assertFalse([e for e in result.events if e.kind == "emigration"])
+
+    def test_opening_overcrowding_deaths_lower_the_budget_like_a_blockade(self):
+        # v7 : N, à E, 14 habitants pour 12 places, 14 industries, 20 MP, sans siège. Le rapport publie 14 UP ;
+        # les pertes tirées à l'ouverture (au plus 2) peuvent ramener le budget à 12.
+        state = galaxy(V7, {"owner": "E", "industries": 14, "mp": 20, "population": 14})
+        order = spend("r", Action.RESEARCH_DEP, 13)
+        self.assertEqual(submitted(state, "E", order), set())
+        reasons = set()
+        for seed in range(12):
+            with fuzz.before_p7(V7):
+                before = fuzz.outcome_of(state, (order,), seed)[1]
+            result = played_seed(state, seed, order)
+            budget = min(14, record(result.phase("initialisation").worlds, "N").population)
+            reasons.add(refused(result, "r"))
+            self.assertEqual(refused(result, "r"), None if budget >= 13 else HIDDEN_BUDGET_REFUSAL)
+            self.assertEqual(before, None if budget >= 13 else "budget_de_production_insuffisant")
+        self.assertEqual(reasons, {None, HIDDEN_BUDGET_REFUSAL})
+
+    def test_profiles_of_the_rule(self):
+        # La règle couvre les profils où le budget du poids 1 peut tomber sous le budget publié : blocage
+        # (`capture-ordinaire/1` compris depuis NBL-D106) ou surpopulation d'ouverture. Sans l'un ni l'autre
+        # (`trajet-ordinaire/1`, v1), le budget publié est celui du poids 1 et rien ne change.
+        for name, profile in fuzz.PROFILES:
+            self.assertEqual(engine.hidden_budget_supported(profile), name not in (
+                "trajet-ordinaire/1", "fin-pilote-sans-tresors/1"), name)
+        for profile in (engine.TREASURE_WEB_PROFILE, engine.ROBOTRON_COMBAT_PROFILE, engine.ROBOT_CARGO_PROFILE,
+                        engine.WORLD_FIRE_PROFILE, engine.POPULATION_CARGO_PROFILE, engine.POPULATION_RIGHTS_PROFILE,
+                        engine.POPULATION_CAPTURE_PROFILE, MISSIONARY_CONVERSION_PROFILE,
+                        engine.MISSIONARY_CARGO_PROFILE):
+            self.assertTrue(engine.hidden_budget_supported(profile), profile.slice)
+
+    def test_same_rule_in_robotron_cargo_and_missionary_profiles(self):
+        # Profils non lançables où le code existe : même exécution partielle à la résolution (la garde du dépôt du
+        # Robotron, inchangée, refuse déjà ce lot : `budget_sous_blocage_hors_tranche`).
+        for profile in (engine.ROBOTRON_COMBAT_PROFILE, engine.ROBOT_CARGO_PROFILE, engine.WORLD_FIRE_PROFILE,
+                        engine.POPULATION_RIGHTS_PROFILE, engine.POPULATION_CAPTURE_PROFILE,
+                        MISSIONARY_CONVERSION_PROFILE):
+            state = p7_extra_state(profile)
+            orders = (spend("a", Action.BUILD_INDUSTRY, 1), spend("b", Action.RESEARCH_DEP, 3))
+            with self.subTest(profile=profile.slice):
+                with fuzz.before_p7(profile):
+                    self.assertEqual(fuzz.outcome_of(state, orders, 0)[1], "budget_de_production_insuffisant")
+                result = played(state, *orders)
+                cost = engine.industry_cost("empereur", 1, conversion=False)
+                self.assertEqual(applied(result, "a", "b"), [HIDDEN_BUDGET_REFUSAL if cost + 3 > 6 else None, None])
+
+
+def played_seed(state, seed, *orders):
+    result, refusal = fuzz.outcome_of(state, orders, seed)
+    if refusal is not None:
+        raise AssertionError(refusal)
+    return result
+
+
+def p7_extra_state(profile):
+    """`p7_state` avec les registres que les profils Robotron, cargaison et Missionnaire exigent à l'ouverture."""
+    state = p7_state(profile)
+    extra = {}
+    if engine.missionary_converts_supported(profile):
+        extra["converts"] = ()
+    if engine.robotron_robots_supported(profile):
+        extra["robots"] = ()
+    if engine.robotron_bomb_supported(profile):
+        extra["bombs"] = engine.BombLedger((), ())
+    if engine.population_cargo_supported(profile):
+        extra["population_cargo"] = ()
+    if engine.population_rights_supported(profile):
+        extra["population_loading_grants"] = extra["population_unloading_grants"] = ()
+    if engine.convert_cargo_supported(profile):
+        extra["convert_cargo"] = ()
+    if engine.robot_cargo_supported(profile):
+        extra["robot_cargo"] = ()
+    if engine.missionary_jihad_supported(profile):
+        extra["jihad"] = engine.JihadLedger(())
+    return replace(state, **extra)
+
+
+class P7CheckpointTests(unittest.TestCase):
+    """NBL-D162 : le point de reprise recalcule les refus du budget du poids 1 (`_valid_result_budget`), et le
+    dossier de rejeu d'arbitrage redonne le même résultat."""
+
+    def test_restore_recomputes_the_refusals_and_replay_matches(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from nebula import _checkpoint
+        from nebula.arbitration_replay import capture_replay, replay
+        from nebula.durable import DurableGame
+        from nebula.publication import PublishedReport
+        from nebula.turns import Mode
+        from test_turns import H, TICK
+
+        state = p7_state(V7)
+        orders = (spend("a", Action.BUILD_INDUSTRY, 1), spend("b", Action.RESEARCH_DEP, 3))
+        now = [H - TICK]
+        clock = lambda: now[0]  # noqa: E731
+        reports = tuple(PublishedReport(*fuzz.view_of(state, p.id)) for p in state.players)
+        members = {"c-" + p.id: p.id for p in state.players}
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "p7.sqlite3"
+            with DurableGame.create(path, members, reports, clock=clock, mode=Mode.AUTOMATED,
+                                    first_turn=(state, H)) as game:
+                self.assertIsNotNone(game.submit("c-E", state.turn, orders).receipt)
+                now[0] = H
+                game.close(state.turn)
+                game.prepare_seed(state.turn, "7a" * 32)
+                game.resolve(state.turn)
+                game.publish(state.turn)
+            with DurableGame.reopen(path, clock=clock) as game:  # La reprise recalcule les refus.
+                app, plans, _ = game._read()
+                result = app._publication._resolved[state.turn].result
+                self.assertEqual(applied(result, "1:Ea", "1:Eb"), [HIDDEN_BUDGET_REFUSAL, None])
+                self.assertEqual(replay(capture_replay(game, state.turn)), result)
+                payload = _checkpoint.capture(app, plans)
+        payload = payload if isinstance(payload, str) else payload.decode()
+        restored, _ = _checkpoint.restore(payload, clock)
+        self.assertEqual(restored._publication._resolved[state.turn].result, result)
+        marked = '"reason":"budget_du_poids_1_insuffisant"'
+        self.assertEqual(payload.count(marked), 1)
+        for forged in ('"reason":"vc_insuffisants"', '"reason":null'):
+            with self.subTest(forged=forged), self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
+                _checkpoint.restore(payload.replace(marked, forged), clock)
+        # Hors de la règle, aucun refus de ce motif n'est admis : le même résultat sous un profil sans la règle.
+        self.assertFalse(_checkpoint._valid_result_budget(replace(state, profile=engine.ROUTE_PROFILE),
+                                                          app._turns[state.turn].batch.engine_batch.orders, result))
+
+
+class P7FuzzTests(unittest.TestCase):
+    """Fuzz de quatre tours joué sans P7 (`before_p7`) puis avec : aucun tour résolu ne change, et seuls les refus
+    `budget_de_production_insuffisant` changent (`compare_traces(only={"p7"})`)."""
+
+    def test_p7_changes_only_turns_that_raised_the_budget(self):
+        seeds = 150
+        for name, profile in (("pilote-ordinaire/7", V7), ("rapport-chargements-mp/1", MP_LOAD_REPORT_PROFILE)):
+            with self.subTest(profile=name):
+                with fuzz.before_p7(profile):
+                    before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
+                counts, broken = fuzz.compare_traces({name: before}, {name: after}, only={"p7"})
+                self.assertEqual(broken, [])
+                self.assertGreater(counts["refus_p7_reference"], 0)
+                self.assertEqual(counts["refus_p7_changes"], counts["refus_p7_reference"])
+                self.assertGreater(counts["tours_resolus_candidat"], counts["tours_resolus_reference"])
+                self.assertFalse([e for trace in after for e in trace if e[2] == "budget_de_production_insuffisant"])
 
 
 if __name__ == "__main__":

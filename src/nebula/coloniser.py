@@ -772,6 +772,24 @@ def _blockade_rules(profile: Profile) -> Profile:
     return profile
 
 
+# NBL-D160 (lot P7) : motif d'issue d'un ordre de production que le budget du poids 1 ne couvre plus.
+HIDDEN_BUDGET_REFUSAL = "budget_du_poids_1_insuffisant"
+
+
+def hidden_budget_supported(profile: Profile) -> bool:
+    """NBL-D160 (lot P7) : exécution partielle d'un budget réduit après le rapport.
+
+    Profils où le budget du poids 1 peut être plus bas que celui que l'instantané décrit : le blocage
+    industriel (`blockade_supported`, `capture-ordinaire/1` et `fuite-directe/1` compris depuis NBL-D106)
+    et la surpopulation d'ouverture (`population_supported`). Quand les dépenses d'un monde tiennent dans le
+    budget d'ouverture mais plus dans celui du poids 1, les ordres s'exécutent par poids, puis dans l'ordre
+    de saisie (NBL-D40), et ceux qui ne tiennent plus sont refusés (`HIDDEN_BUDGET_REFUSAL`), au lieu du refus
+    `budget_de_production_insuffisant` du tour entier. Un tour déjà résolu donne le même résultat.
+    """
+    return (population_supported(profile)
+            or (capture_supported(profile) and blockade_supported(_blockade_rules(profile))))
+
+
 def flee_supported(profile: Profile) -> bool:
     return profile == FLEE_PROFILE or blockade_supported(profile)
 
@@ -2303,14 +2321,19 @@ def plan_treasure_loads(treasures, worlds, fleets, orders) -> tuple[tuple[Order,
     ) for order in loads)
 
 
-def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
+def _check_orders(state, orders, players, worlds, fleets, *, blockades=None, opening=None, positions=None):
+    """Contrôles du lot sur l'état du poids 1. Rend `(émigrations par monde, refus du budget)`.
+
+    Le second terme (NBL-D160, lot P7) donne, par identifiant d'ordre, le motif `HIDDEN_BUDGET_REFUSAL` des ordres
+    que le budget du poids 1 ne couvre plus alors que le budget d'ouverture (`opening`) les couvrait ; il est vide
+    quand `opening` vaut `None` (profils sans la règle) et quand tout tient dans le budget.
+    """
     conflicts = plunder_conflicts(orders)
     if conflicts:
         raise InvalidTurn("pillages_multiples_meme_monde", conflicts)
     conflicts = world_gift_conflicts(orders)
     if conflicts:
         raise InvalidTurn("cadeaux_monde_multiples", conflicts)
-    production = Counter()
     emigration = Counter()
     emigration_targets = {(o.player, o.target) for o in orders
                           if o.action in EMIGRATIONS or o.action is Action.EMIGRATE_ROBOTS}
@@ -2366,25 +2389,20 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                 fleet = fleets.get(o.target)
                 if fleet is None or fleet.owner != o.player or fleet.world != source.id:
                     raise InvalidTurn("construction_source_ou_flotte_invalide")
-            production[o.subject] += o.amount
         elif o.action in ALL_RESEARCH_ACTIONS:
             source = worlds.get(o.subject)
             if source is None or source.owner != o.player:
                 raise InvalidTurn("recherche_monde_non_possede")
-            production[o.subject] += o.amount
         elif o.action is Action.RAISE_POPULATION_CAP:
             world = worlds.get(o.subject)
             if world is None or world.owner != o.player:
                 raise InvalidTurn("agrandissement_monde_non_possede")
-            production[world.id] += plan_capacity(world.cap, o.amount).production_units
         elif o.action in INDUSTRY_ACTIONS:
             world = worlds.get(o.subject)
             if world is not None and world.owner is None and (o.player, world.id) in emigration_targets:
                 raise UnsupportedScenario("capture_et_industrie_hors_tranche")
             if world is None or world.owner != o.player:
                 raise InvalidTurn("industrie_monde_non_possede")
-            if o.action is Action.BUILD_INDUSTRY:
-                production[world.id] += industry_cost(players[o.player].role, o.amount, conversion=False)
         elif o.action in ROBOT_ACTIONS:
             world = worlds.get(o.subject)
             if world is None or world.owner != o.player:
@@ -2396,9 +2414,7 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                 # NBL-D77 : robots et humains ne coexistent pas (§ III.1.5 p. 8) ; un monde humain
                 # n'est robotisé qu'en détruisant d'abord sa population (attaque, lot R5).
                 raise InvalidTurn("robots_monde_humain")
-            if o.action is Action.BUILD_ROBOTS:
-                production[world.id] += o.amount
-            else:
+            if o.action is not Action.BUILD_ROBOTS:
                 _, divisor = ROBOT_TRANSFORMS[o.action]
                 if o.amount % divisor:
                     raise InvalidTurn("robots_quantite_non_multiple")  # NBL-D78.
@@ -2432,7 +2448,6 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                 # NBL-D93 : monde humain ou robotisé d'un autre joueur, pris au poids 5 avant ses ordres.
                 raise UnsupportedScenario("emigration_robots_monde_d_autrui_hors_tranche")
             robot_senders[target.id].add(o.player)
-            production[o.subject] += o.amount
             emigration[o.subject] += o.amount
         elif o.action in EMIGRATIONS:
             source = worlds.get(o.subject)
@@ -2446,7 +2461,6 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                     and (o.subject in blockades.budgets or o.target in blockades.budgets)):
                 # Avant NBL-D103 seulement : le relevé suit désormais la population émigrée.
                 raise UnsupportedScenario("emigration_et_blocage_hors_tranche")
-            production[o.subject] += o.amount
             emigration[o.subject] += o.amount
         elif world_transfers_supported(state.profile) and o.action in VESSEL_TRANSFERS:
             rule = VESSEL_TRANSFERS[o.action]
@@ -2607,18 +2621,86 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
         if human_senders[ident]:
             raise UnsupportedScenario("emigration_robots_et_populations_hors_tranche")
     robot_balance(orders, worlds)
-    for subject, required in production.items():
-        w = worlds[subject]
-        blocked = blockades.budgets.get(subject) if blockades is not None else None
-        budget = blocked.available if blocked is not None else min(w.industries, w.population, w.mp)
-        if local_mining_workforce_supported(state.profile) and isinstance(w, MiningWorld) and w.active is not None:
-            # Le décompte de la mise au point précédente limite le budget d'ouverture.
-            budget = min(budget, w.active)
-        if required > budget:
-            reason = ("budget_d_emigration_insuffisant" if state.profile == Profile()
-                      else "budget_de_production_insuffisant")
-            raise InvalidTurn(reason)
-    return emigration
+    # Coûts en UP des ordres de chaque monde (`production_claims`), contre le budget du poids 1.
+    claims = production_claims(orders, worlds, players)
+    budgets = {subject: weight_one_budget(state.profile, worlds[subject],
+                                          blockades.budgets.get(subject) if blockades is not None else None)
+               for subject in claims}
+    try:
+        refusals = budget_refusals(claims, budgets, opening, positions)
+    except InvalidTurn:
+        reason = ("budget_d_emigration_insuffisant" if state.profile == Profile()
+                  else "budget_de_production_insuffisant")
+        raise InvalidTurn(reason) from None
+    return emigration, refusals
+
+
+def production_claims(orders, worlds, players) -> dict[str, list]:
+    """NBL-D160 (lot P7) : `{monde: [(ordre, coût en UP), …]}` des ordres qui dépensent le budget d'un monde.
+
+    Mêmes coûts que le contrôle du lot (`_check_orders`) : constructions, recherche et robots au poids 3, plafond de
+    population au poids 4, émigrations au poids 5, industries au poids 6. `worlds` : état du poids 1.
+    """
+    claims = defaultdict(list)
+    for o in orders:
+        if (o.action in BUILD_ACTIONS or o.action in ALL_RESEARCH_ACTIONS or o.action in EMIGRATIONS
+                or o.action in (Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS)):
+            cost = o.amount
+        elif o.action is Action.RAISE_POPULATION_CAP:
+            cost = plan_capacity(worlds[o.subject].cap, o.amount).production_units
+        elif o.action is Action.BUILD_INDUSTRY:
+            cost = industry_cost(players[o.player].role, o.amount, conversion=False)
+        else:
+            continue
+        claims[o.subject].append((o, cost))
+    return claims
+
+
+def weight_one_budget(profile: Profile, world: World, blocked=None) -> int:
+    """Budget des UP d'un monde : le relevé du blocage s'il y en a un, sinon `min(industries, population, MP)`."""
+    budget = blocked.available if blocked is not None else min(world.industries, world.population, world.mp)
+    if local_mining_workforce_supported(profile) and isinstance(world, MiningWorld) and world.active is not None:
+        # Le décompte de la mise au point précédente limite le budget d'ouverture.
+        budget = min(budget, world.active)
+    return budget
+
+
+def opening_budgets(state: Snapshot) -> dict[str, int]:
+    """NBL-D160 (lot P7) : budget des UP de chaque monde possédé tel que l'instantané le décrit.
+
+    `min(industries, population, MP)`, limité par l'activité de la mise au point précédente là où D13 la fait
+    compter, comme au poids 1 ; mais avant les pertes de la surpopulation d'ouverture, tirées au sort, et sans le
+    blocage industriel, que la posture cachée des flottes adverses décide au poids 1 (R02 § IV.7, § VIII.1).
+    """
+    return {w.id: weight_one_budget(state.profile, w) for w in state.worlds if w.owner is not None}
+
+
+def budget_refusals(claims, budgets, opening, positions) -> dict[str, str]:
+    """NBL-D160 (lot P7) : ordres de production que le budget du poids 1 ne couvre plus.
+
+    `claims` : `{monde: [(ordre, coût en UP), …]}` ; `budgets` : budget engagé au poids 1 (blocage et
+    surpopulation d'ouverture compris) ; `opening` : budget d'ouverture (`opening_budgets`), ou `None` hors de la
+    règle ; `positions` : rang de chaque ordre dans le lot gelé. Un monde dont les dépenses dépassent le budget
+    d'ouverture (ou tout budget, hors de la règle) lève `InvalidTurn` : le dépôt l'aurait refusé. Sinon, ses ordres
+    s'exécutent par poids croissant (R02 § VIII.1), puis, à poids égal, dans l'ordre de saisie (NBL-D40) ; un ordre
+    qui dépasse le reste est refusé en entier, sans dépense, et les suivants sont encore examinés.
+    Partagé par la résolution et le point de reprise (`_checkpoint._valid_result_budget`).
+    """
+    refusals = {}
+    for subject in sorted(claims):
+        items = claims[subject]
+        required, budget = sum(cost for _, cost in items), budgets[subject]
+        if required <= budget:
+            continue
+        if opening is None or required > opening.get(subject, 0):
+            raise InvalidTurn("budget_de_production_insuffisant")
+        spent = 0
+        for o, cost in sorted(items, key=lambda item: (int(CATALOGUE[item[0].action].phase), positions[item[0].id])):
+            if spent + cost > budget:
+                refusals[o.id] = HIDDEN_BUDGET_REFUSAL
+            else:
+                spent += cost
+    return refusals
 
 
 def robot_balance(orders, worlds) -> dict[str, tuple[int, int, int]]:
@@ -4344,7 +4426,21 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                         amount=capacity.blocked))
         frame("1")
     guard_blockade()
-    expenses = _check_orders(state, orders, players, worlds, fleets, blockades=blockades)
+    # NBL-D160 (lot P7) : budget d'ouverture et ordre de saisie (rang dans le lot gelé, comme NBL-D40).
+    opening = opening_budgets(state) if hidden_budget_supported(state.profile) else None
+    positions = {o.id: rank for rank, o in enumerate(batch.orders)}
+    expenses, refused = _check_orders(state, orders, players, worlds, fleets, blockades=blockades,
+                                      opening=opening, positions=positions)
+    if refused:
+        # Les ordres refusés sont retirés du lot pour tout le tour ; le reste est contrôlé de nouveau, sans eux.
+        for o in orders:
+            if o.id in refused:
+                outcome(o, refused[o.id])
+        orders = tuple(o for o in orders if o.id not in refused)
+        expenses, refused = _check_orders(state, orders, players, worlds, fleets, blockades=blockades,
+                                          opening=opening, positions=positions)
+        if refused:  # Défensif : le reste tient dans le budget du poids 1 par construction.
+            raise InvalidTurn("budget_de_production_insuffisant")
     if cargo_enabled:
         people = carried_people()
         cargo_refusals = population_cargo_refusals(orders, {f.id: f.world for f in fleets.values()},
@@ -4674,7 +4770,6 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     exploration = state.exploration
     meva_points = None
     if explorer_meva_supported(state.profile):
-        positions = {o.id: rank for rank, o in enumerate(batch.orders)}
         exploration, meva_points = _weight_twelve_meva(state, orders, positions, worlds, fleets, players,
                                                        outcome, events, draw)
         frame("12")
