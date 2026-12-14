@@ -82,6 +82,8 @@ _ACTIONS = {
     Action.UNLOAD_CONVERTS: "Décharger des convertis",
     Action.LOAD_POPULATIONS: "Charger des populations (au prorata)",
     Action.UNLOAD_POPULATIONS: "Décharger des populations (au prorata)",
+    Action.LOAD_ROBOTS: "Charger des robots",
+    Action.UNLOAD_ROBOTS: "Décharger des robots",
     Action.UNLOAD_PC: "Décharger des produits de consommation (PC)",
     Action.RESEARCH_DEP: "Rechercher le déplacement (DEP)",
     Action.RESEARCH_CAR: "Rechercher la cargaison (CAR)",
@@ -118,6 +120,20 @@ _DIAGNOSTICS = {
     "convertis_reserves_au_missionnaire": "Seul un Missionnaire peut charger ses convertis.",
     "aucun_converti_a_decharger": "Cette flotte ne transporte aucun converti.",
     "cargaison_convertis_insuffisante": "La flotte transporte moins de convertis que la quantité demandée.",
+    # Lot R8 (NBL-D137, NBL-D138, NBL-D140).
+    "aucun_robot_sur_monde_humain": "Ce monde est peuplé d’humains : il n’a pas de robots à charger.",
+    "aucun_robot_a_decharger": "Cette flotte ne transporte aucun robot.",
+    "cargaison_robots_insuffisante": "La flotte transporte moins de robots que la quantité demandée.",
+    "dechargement_robots_monde_non_observe_hors_tranche": "Le monde doit être vu à ce tour, avec sa population, "
+                                                          "pour y décharger des robots.",
+    "monde_vide_apres_dechargement_de_robots_hors_tranche": "Ces robots pourraient tuer toute la population de "
+                                                            "votre monde en disparaissant tous (4 populations par "
+                                                            "robot) : il redeviendrait neutre. Changez la quantité.",
+    "robots_traites_comme_une_attaque": "Les robots déchargés sont traités comme une attaque de robots : un robot "
+                                        "tue 4 populations et 4 populations tuent un robot ; contre des robots, le "
+                                        "plus nombreux l’emporte ; s’il reste des robots, le monde est à vous avec "
+                                        "ses protections.",
+    "possession_au_poids_5_requise": "Le monde doit vous appartenir à la phase 5.",
     "cargaison_de_populations_hors_tranche": "Une flotte chargée de populations ne peut sonder ou céder des "
                                              "vaisseaux que si les vaisseaux restants gardent toute sa cargaison ; "
                                              "elle ne peut pas encore lancer des robots ni construire la bombe ; une "
@@ -290,6 +306,18 @@ _CONDITIONS = {
     "place_apres_les_mp_au_poids_13": "Les matières premières sont chargées d’abord ; les populations prennent "
                                       "la place restante.",
     "un_habitant_reste_sur_le_monde": "Le monde garde au moins un habitant.",
+    # Lot C3 (NBL-D121, NBL-D122).
+    "possession_ou_autorisation_au_poids_5": "À la phase 5, vous devez posséder le monde, avoir l’autorisation de "
+                                             "son propriétaire, ou le monde doit être sans population.",
+    "partage_au_prorata_des_demandes": "Plusieurs flottes qui chargent sur le même monde se partagent sa "
+                                       "population au prorata de leurs demandes.",
+    # Lot R8 (NBL-D137, NBL-D138).
+    "robots_apres_les_mp_et_les_non_convertis_au_poids_13": "Les matières premières puis les non-convertis sont "
+                                                            "chargés d’abord ; les robots prennent la place "
+                                                            "restante.",
+    "un_robot_reste_sur_le_monde": "Le monde garde au moins un robot.",
+    "comptes_comme_robots_emigres_au_poids_5": "Les robots déchargés comptent comme des robots émigrés, sans "
+                                               "limite de population.",
     # Lot C5 (NBL-D131, NBL-D132).
     "convertis_arrives_a_leur_foi": "Les convertis déchargés restent à votre Foi et rejoignent les convertis du "
                                     "monde ; une autre Foi présente entre en conflit à l’étape de conversion.",
@@ -674,6 +702,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                  Action.CONVERT_VC_TO_VT_ON_FLEET: "VC à transformer"}.get(choice.action, "Quantité")
         if choice.action in MP_ACTIONS:
             label = "Quantité de MP (facultative)"
+        elif choice.action in (Action.LOAD_ROBOTS, Action.UNLOAD_ROBOTS):
+            label = "Nombre de robots (facultatif)"
         elif choice.action in POPULATION_CARGO_ACTIONS:
             label = "Nombre de non-convertis (facultatif)"
         elif choice.action in DRAFT_RESEARCH:
@@ -709,6 +739,23 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                 # Lot C3 (NBL-D121 à NBL-D123) : le registre des droits n'est pas publié.
                 fields.append("<small>L’ordre dépend de la déclaration de déchargeur de populations du "
                               "propriétaire, en vigueur à cette phase.</small>")
+        elif choice.action is Action.UNLOAD_ROBOTS:
+            # Lot R8 (NBL-D138) : R02 § V.3 p. 24, § IV.2 p. 15, § VI.5.1 pp. 31–32 et § VIII.1 p. 46.
+            where = ("Sur un monde neutre sans population" if choice.vacant_world
+                     else "Sur le monde d’un autre joueur" if foreign else "Sur votre propre monde")
+            fields.append(f"<small>Phase 5 · {where}, avant tout déplacement. Les robots déchargés sont des "
+                          "robots émigrés, traités comme une attaque de robots : un robot tue 4 populations et 4 "
+                          "populations tuent un robot ; contre des robots, le plus nombreux l’emporte. S’il reste "
+                          "des robots, le monde est à vous avec ses protections. Laissez vide pour tout "
+                          "décharger.</small>")
+            if foreign:
+                fields.append("<small>L’ordre dépend de la déclaration de déchargeur de populations du "
+                              "propriétaire, en vigueur à cette phase.</small>")
+        elif choice.action is Action.LOAD_ROBOTS:
+            # Lot R8 (NBL-D137) : R02 § V.3 pp. 23–24 et § VIII.1 p. 47.
+            fields.append("<small>Phase 13 · Depuis votre propre monde robotisé, après les matières premières et "
+                          "les non-convertis : chaque VC porte 1, chaque VT autant que votre niveau CAR. Le monde "
+                          "garde au moins un robot. Laissez vide pour charger le plus possible.</small>")
         elif choice.action is Action.LOAD_POPULATION:
             # Lot C1 (NBL-D109) : R02 § V.3 pp. 23–24 et § VIII.1 p. 47 ; lot C3 (NBL-D121, NBL-D122).
             where = "Depuis le monde d’un autre joueur" if foreign else "Depuis votre propre monde"

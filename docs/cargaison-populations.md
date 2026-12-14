@@ -1,10 +1,10 @@
-# Cargaison de populations — plan, lots C1 à C5
+# Cargaison de populations — plan, lots C1 à C5 et R8
 
 Mécanique commune à toutes les classes : une flotte transporte des populations (non-convertis N, convertis C et
 P, robots R) en plus des MP. Préalable du chargement de robots (R8) et du transport de convertis du
 Missionnaire. Décisions [NBL-D108 à NBL-D113](decisions.md) (C1), [NBL-D114 à NBL-D118](decisions.md) (C2) et
 [NBL-D119 à NBL-D124](decisions.md) (C3), [NBL-D125 à NBL-D129](decisions.md) (C4) et
-[NBL-D130 à NBL-D135](decisions.md) (C5).
+[NBL-D130 à NBL-D135](decisions.md) (C5) ; robots : [NBL-D136 à NBL-D141](decisions.md) (R8).
 
 ## Sources
 
@@ -42,11 +42,12 @@ Le combat (`duel.NavalForce`) connaît une cargaison homogène, les MP.
 | **C3** (fait) | Déclarations « CP:j », « DP:j », « NCP », « NDP » ; chargement et déchargement sur le monde d’autrui ; chargements concurrents (plusieurs flottes, plusieurs joueurs) | § V.3 ; § VII.3.3 ; § VIII.1 p. 47 | NBL-D119 à NBL-D124 ; profil `cargaison-populations/2` ; partage au prorata comme les MP (NBL-D29) |
 | **C4** (fait) | Déchargement sur un monde sans population : prise du monde | § V.3 p. 24 ; § IV.2 ; § VII.4 ; § VIII.1 p. 46 | NBL-D125 à NBL-D129 ; profil `cargaison-populations/3` ; prise par le chemin de l’émigration |
 | **C5** (fait) | Convertis : « C x C », « D x C », « C x P », « D x P » (prorata NBL-D53), sur la chaîne du Missionnaire (maillon reprenant `population_cargo_supported`) ; combat, martyrs et points | § V.3 ; § VI.4 ; § VI.4.2 ; § VIII.1 | NBL-D130 à NBL-D135 ; profil `missionnaire-cargaison/1` sur `missionnaire-jihad/1`, avec C1 et C2 (sans C3 ni C4) |
-| R8 | Robots : « C x R », « D x R » ; conflit robots–humains au déchargement | § V.3 ; § VI.5.1 ; § VIII.1 | Reprend C1 (et C2 si possible) dans la chaîne du Robotron |
+| **R8** (fait) | Robots : « C x R », « D x R » ; conflit robots–humains au déchargement ; combat d’une flotte chargée de robots | § V.3 ; § IV.2 ; § VI.5.1 ; § VII.1.2 ; § VIII.1 | NBL-D136 à NBL-D141 ; profil `robotron-cargaison/1` sur `/3` (C1 à C4 repris) ; [lot R8](robotron.md#r8--profil-robotron-cargaison1) |
 
 Chaque lot reprend le précédent dans un nouveau profil (C2 complète `cargaison-populations/1` sur place, jamais
 ouvert en partie réelle, NBL-D114 ; C3 ajoute `cargaison-populations/2`, son format changeant, NBL-D119 ; C4 ajoute
-`cargaison-populations/3`, un résultat officiel de `/2` pouvant changer, NBL-D125 ; R8 partira de `/3` ; C5 ajoute
+`cargaison-populations/3`, un résultat officiel de `/2` pouvant changer, NBL-D125 ; R8 ajoute `robotron-cargaison/1`
+sur `/3`, NBL-D136 ; C5 ajoute
 `missionnaire-cargaison/1` sur la chaîne du Missionnaire, NBL-D130) ; la matrice des `*_supported` et d’`action_supported`
 des profils existants reste identique. Restent hors du plan : trous noirs et cargaison (traversée refusée dans la
 chaîne), piratage et cadeaux d’une flotte chargée (classes absentes de la chaîne).
@@ -493,3 +494,22 @@ graines 1 et 2, 150 parties chacune : 20 105 résolutions et refus identiques (1
   de C2), et les martyrs ne sont bornés que par le haut (une suppression cohérente de l’événement et du motif passe).
   Comme les valeurs du rapport publié, ces contrefaçons demandent d’écrire dans le fichier de reprise ; à traiter
   avec le contrôle croisé de la reprise contre le rapport publié.
+
+## Lot R8
+
+Robots transportés, sur la chaîne du Robotron : profil `robotron-cargaison/1` sur `cargaison-populations/3`, décisions
+NBL-D136 à NBL-D141. Le détail (règles, exemples, mesures, limites) est dans
+[robotron.md](robotron.md#r8--profil-robotron-cargaison1). Ce qui touche la cargaison commune :
+
+- **Place** : MP, non-convertis et robots partagent la place ; la place d’un « C x N » compte les robots à bord
+  (correctif de NBL-D141 : sans lui, une flotte pleine de robots levait
+  `cargaison_populations_et_perte_de_vaisseaux_hors_tranche`).
+- **Poids 13** : MP, puis non-convertis (C1, C3), puis robots (NBL-D137) ; **poids 5** : robots déchargés comptés
+  comme des robots émigrés (NBL-D138), jamais mêlés aux humains déchargés ou émigrés vers le même monde
+  (`emigration_robots_et_populations_hors_tranche`, NBL-D128, NBL-D140).
+- **Une flotte, un ordre par sens** : « D x N » et « D x R » d’une même flotte au même tour sont refusés
+  (`ordres_populations_multiples`).
+- **Combat** : pertes N et R au prorata de la cargaison (`_split_cargo_loss`, comme N / C en C5) ; seuls les N
+  détruits donnent ou coûtent des points (NBL-D116, NBL-D139).
+- **Profils C1 à C5 inchangés** : matrice identique, traces de dépôt et de résolution identiques à `main` (mesures
+  dans [robotron.md](robotron.md#mesures-du-lot-r8)).

@@ -19,7 +19,9 @@ de non-convertis tirés du rapport publié, sur des mondes propres et parfois d'
 `cargaison-c3` joue `cargaison-populations/2` (lot C3) : en plus, déclarations « CP », « DP », « NCP »,
 « NDP » vers les rencontres publiées, chargements et déchargements sur les mondes d'autrui (mesures de NBL-D124) ;
 `cargaison-c4` joue `cargaison-populations/3` (lot C4) : en plus, déchargements sur les mondes neutres vus sans
-population, qui les prennent (mesures de NBL-D126).
+population, qui les prennent (mesures de NBL-D126) ; `robotron-cargaison` joue `robotron-cargaison/1` (lot R8) : en
+plus, chargements de robots sur ses mondes robotisés et déchargements de robots tirés du rapport publié (mesures de
+NBL-D141).
 
 Structure (différente de `fuzz_state` / `fuzz_orders` de la recette et de `fuzz2.py` de la deuxième revue) :
 - départ réel : galaxie générée (trous noirs possibles), dossier de départ gelé, rapports du tour zéro ;
@@ -42,12 +44,15 @@ from dataclasses import asdict, replace
 from datetime import timedelta
 
 from nebula.coloniser import (
-    POPULATION_CAPTURE_PROFILE, POPULATION_CARGO_PROFILE, POPULATION_RIGHTS_PROFILE, ROBOT_ACTIONS, ROBOTRON_ATTACK_PROFILE, ROBOTRON_BOMB_PROFILE, ROBOTRON_EMIGRATION_PROFILE, BombLedger, ROBOTRON_COMBAT_PROFILE as PROFILE, ROBOTRON_CONSTRUCTION_PROFILE, ROBOTRON_ROBOTS_PROFILE, Action, MiningWorld, FrozenOrders, InvalidTurn, ObservationResearchPlayer as P,
+    POPULATION_CAPTURE_PROFILE, POPULATION_CARGO_PROFILE, ROBOT_CARGO_PROFILE, POPULATION_RIGHTS_PROFILE, ROBOT_ACTIONS, ROBOTRON_ATTACK_PROFILE, ROBOTRON_BOMB_PROFILE, ROBOTRON_EMIGRATION_PROFILE, BombLedger, ROBOTRON_COMBAT_PROFILE as PROFILE, ROBOTRON_CONSTRUCTION_PROFILE, ROBOTRON_ROBOTS_PROFILE, Action, MiningWorld, FrozenOrders, InvalidTurn, ObservationResearchPlayer as P,
     Order, RouteOrder, Snapshot, UnsupportedScenario, World, resolve_turn,
 )
 from nebula.population import plan_capacity
 from nebula.galaxy import GalaxySpec, generate_galaxy
-from nebula.knowledge import BlackHoleIntel, DetailedFleet, TotalFleet, carried_population, carries_bomb, robotized
+from nebula.knowledge import (
+    BlackHoleIntel, DetailedFleet, TotalFleet, carried_population, carried_robots, carries_bomb,
+    robotized,
+)
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
 from nebula.turns import GameTurns, Mode
 from test_missionnaire_conversion import seeded_draws
@@ -75,7 +80,8 @@ def nxt(state, result):
                    fleets=result.final.fleets, players=tuple(result.players), robots=result.robots,
                    bombs=result.bombs, population_cargo=result.population_cargo,
                    population_loading_grants=result.population_loading_grants,
-                   population_unloading_grants=result.population_unloading_grants)
+                   population_unloading_grants=result.population_unloading_grants,
+                   robot_cargo=result.robot_cargo)
 
 
 def run(state, orders, seed):
@@ -136,7 +142,7 @@ def robotize(rng, worlds, reports):
 
 
 def make_start(rng, seed, robots=False, construction=False, attack=False, emigration=False, bomb=False,
-               cargo=False, rights=False, capture=False):
+               cargo=False, rights=False, capture=False, robot_cargo=False):
     for attempt in range(60):
         n = rng.randint(16, 28)
         w = rng.randint(5, 7)
@@ -202,6 +208,9 @@ def make_start(rng, seed, robots=False, construction=False, attack=False, emigra
             # Lot C3 : `cargaison-populations/2`, sans droit déclaré au départ.
             state = replace(state, profile=POPULATION_CAPTURE_PROFILE if capture else POPULATION_RIGHTS_PROFILE,
                             population_loading_grants=(), population_unloading_grants=())
+        if robot_cargo:
+            # Lot R8 : `robotron-cargaison/1`, sans robot à bord au départ.
+            state = replace(state, profile=ROBOT_CARGO_PROFILE, robot_cargo=())
         reports = tuple(replace(r, knowledge=replace(r.knowledge, own_fleets=tuple(
             grown(f) for f in r.knowledge.own_fleets)), foreign_fleets=tuple(grown(f) for f in r.foreign_fleets))
             for r in reports)
@@ -426,6 +435,22 @@ def bomb_orders(rng, fresh, own, me, add, orders):
             add(Action.BUILD_BOMB, f.id)
 
 
+def robot_cargo_orders(rng, fresh, own, me, add, fuzz):
+    """Lot R8 : sur son monde robotisé, une flotte avec de la place charge des robots deux fois sur cinq ; une
+    flotte qui porte des robots les décharge une fois sur deux (souvent sur un monde neutre vu sans population, sur
+    son monde ou chez autrui). En fuzz, quelques ordres hors de ces cas (refus attendus au dépôt)."""
+    for f in own:
+        here = fresh.get(f.world)
+        mine = here is not None and here.owner == me and robotized(here)
+        if (mine or fuzz and rng.random() < 0.1) and not carries_bomb(f) and rng.random() < 0.4:
+            add(Action.LOAD_ROBOTS, f.id, None, None if rng.random() < 0.5 else rng.randint(1, 8))
+        aboard = carried_robots(f)
+        vacant = here is not None and here.owner is None and not here.population
+        if (aboard or fuzz and rng.random() < 0.05) and rng.random() < (0.8 if vacant else 0.5):
+            add(Action.UNLOAD_ROBOTS, f.id, None,
+                None if rng.random() < 0.5 else rng.randint(1, max(1, aboard + (1 if fuzz else 0))))
+
+
 def cargo_orders(rng, fresh, own, me, add, fuzz, rights=False, encounters=(), capture=False):
     """Lot C1 : non-convertis chargés et déchargés par des flottes propres, tirés du rapport publié.
 
@@ -455,7 +480,7 @@ def cargo_orders(rng, fresh, own, me, add, fuzz, rights=False, encounters=(), ca
 
 
 def gen_orders(rng, report, me, mode, construction=False, attack=False, emigration=False, bomb=False, cargo=False,
-               rights=False, capture=False):
+               rights=False, capture=False, robot_cargo=False):
     """Lot tiré du seul rapport publié. mode='bot' : sobre ; mode='fuzz' : combinaisons rares."""
     k = report.knowledge
     intel = {w.id: w for w in k.worlds}
@@ -600,6 +625,8 @@ def gen_orders(rng, report, me, mode, construction=False, attack=False, emigrati
         bomb_orders(rng, fresh, own, me, add, orders)
     if cargo:
         cargo_orders(rng, fresh, own, me, add, fuzz, rights, k.encounters, capture)
+    if robot_cargo:
+        robot_cargo_orders(rng, fresh, own, me, add, fuzz)
     # Budget publié : on retire au hasard des dépenses tant qu'elles dépassent (75 % des lots).
     if rng.random() < 0.75:
         spend = {Action.EMIGRATE, Action.RAISE_POPULATION_CAP, Action.BUILD_VI, Action.BUILD_VP, Action.BUILD_VC,
@@ -650,7 +677,8 @@ def ddmin(state, orders, seed, code):
 
 
 def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False, construction=False, attack=False,
-         emigration=False, bomb=False, cargo=False, rights=False, capture=False):
+         emigration=False, bomb=False, cargo=False, rights=False, capture=False, robot_cargo=False):
+    capture = capture or robot_cargo
     rights = rights or capture
     cargo = cargo or rights
     bomb = bomb or cargo
@@ -659,7 +687,7 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
     construction = construction or attack
     try:
         state, reports = make_start(rng, seed, robots or construction, construction, attack, emigration, bomb,
-                                    cargo, rights, capture)
+                                    cargo, rights, capture, robot_cargo)
     except Exception as e:
         stats["depart_refuse:" + type(e).__name__ + ":" + str(e)[:40]] += 1
         return
@@ -678,7 +706,7 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
         for p in g.state.players:
             report = g.report(p.id)
             orders = gen_orders(rng, report, p.id, mode, construction, attack, emigration, bomb, cargo, rights,
-                                capture)
+                                capture, robot_cargo)
             if mode == "bot":
                 orders = bot_raids(rng, g.state, p.id, orders, p.dep)
             kept = g.deposit(p.id, orders, tally if mode == "fuzz" else None)
@@ -698,6 +726,10 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
                     if rights:
                         stats["declarations_populations_acceptees"] += sum(
                             o.action.value.endswith("population") for o in orders)
+                    if robot_cargo:
+                        stats["chargements_robots_acceptes"] += sum(o.action is Action.LOAD_ROBOTS for o in orders)
+                        stats["dechargements_robots_acceptes"] += sum(o.action is Action.UNLOAD_ROBOTS
+                                                                      for o in orders)
                     if cargo:
                         stats["chargements_populations_acceptes"] += sum(
                             o.action is Action.LOAD_POPULATION for o in orders)
@@ -727,8 +759,12 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
                         # ceux-ci du lot entier peut révéler une autre levée, d'un lot jamais déposé.
                         label = "monde_non_observe"
                     if cargo and label == "SEUL":
-                        # Lot C1 : un tir sur une flotte d'autrui dont la cargaison n'est pas publiée (`[?]`).
-                        from test_cargaison_populations import foreign_fire
+                        # Lot C1 : un tir sur une flotte d'autrui dont la cargaison n'est pas publiée (`[?]`) ;
+                        # lot R8 : aussi un déchargement vers un monde où un autre joueur a une flotte.
+                        if robot_cargo:
+                            from test_robotron_cargaison import foreign_info as foreign_fire
+                        else:
+                            from test_cargaison_populations import foreign_fire
                         secret = foreign_fire(report, orders)
                         if secret and not chain(g.state, tuple(o for o in orders if o.id not in secret), seedk):
                             label = "information_cachee"
@@ -748,6 +784,7 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
                 if not run(g.state, combined, seedk)[1]:
                     break
         opening_robots, opening_bombs, opening_cargo = g.state.robots, g.state.bombs, g.state.population_cargo
+        opening_robot_cargo = g.state.robot_cargo
         opening_grants = (g.state.population_loading_grants, g.state.population_unloading_grants)
         err, info = g.advance(seedk)
         if err:
@@ -759,7 +796,9 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
         if robots or construction:
             # Lot R3 : mêmes contrôles que la recette (robots inchangés, points, populations, visibilité) ;
             # lot R4 : robots changés par les seuls ordres du tour.
-            if capture:
+            if robot_cargo:
+                from test_robotron_cargaison import check_turn
+            elif capture:
                 from test_cargaison_capture import check_turn
             elif rights:
                 from test_cargaison_declarations import check_turn
@@ -778,7 +817,7 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
             previous = replace(g.state, turn=g.state.turn - 1, worlds=result.phase("initialisation").worlds,
                                robots=opening_robots, bombs=opening_bombs, population_cargo=opening_cargo,
                                population_loading_grants=opening_grants[0],
-                               population_unloading_grants=opening_grants[1])
+                               population_unloading_grants=opening_grants[1], robot_cargo=opening_robot_cargo)
             check_turn(stats, previous, result, g.app)
         for p in g.state.players:
             pub = repr(asdict(g.report(p.id)))
@@ -793,14 +832,14 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
 
 
 def play(base, count, warm=-1, fuzz_turns=5, robots=False, construction=False, attack=False, emigration=False,
-         bomb=False, cargo=False, rights=False, capture=False):
+         bomb=False, cargo=False, rights=False, capture=False, robot_cargo=False):
     """(statistiques, levées des lots seuls, échantillons SEUL, refus par action) de `count` parties."""
     rng = random.Random(base)
     stats, alone, samples, tally = Counter(), Counter(), [], defaultdict(Counter)
     for i in range(count):
         w = warm if warm >= 0 else rng.randint(5, 10)
         game(base * 10000 + i, rng, w, fuzz_turns, stats, alone, samples, tally, robots, construction, attack,
-             emigration, bomb, cargo, rights, capture)
+             emigration, bomb, cargo, rights, capture, robot_cargo)
     return stats, alone, samples, tally
 
 
@@ -813,7 +852,8 @@ if __name__ == "__main__":
                                         construction=extra == "construction", attack=extra == "attaque",
                                         emigration=extra == "emigration", bomb=extra == "bombe",
                                         cargo=extra == "cargaison", rights=extra == "cargaison-c3",
-                                        capture=extra == "cargaison-c4")
+                                        capture=extra == "cargaison-c4",
+                                        robot_cargo=extra == "robotron-cargaison")
     print("STATS", dict(sorted(stats.items())))
     print("ALONE", dict(alone))
     print("TALLY", {k: dict(v) for k, v in sorted(tally.items())})

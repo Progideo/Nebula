@@ -16,7 +16,7 @@ from .coloniser import (
 )
 from .knowledge import (
     BlackHoleIntel, DetailedFleet, Knowledge, MevaWorldDetails, OwnTreasure, TotalFleet, merchant_is_published,
-    carried_population, carries_bomb, lowest_population, robotized,
+    carried_people, carried_population, carried_robots, carries_bomb, lowest_population, robotized,
 )
 from .published_names import PublishedNames
 
@@ -357,6 +357,17 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             # est pris par le déchargement, comme par une émigration.
             options.extend(OrderChoice(Action.UNLOAD_POPULATION, f.id, conditional_loading=True, vacant_world=True)
                            for f in own_fleets if carried_population(f))
+        if action_supported(profile, Action.LOAD_ROBOTS) and details is not None and not details.mining_capacity:
+            # Lot R8 (NBL-D137, NBL-D138) : robots chargés sur son propre monde robotisé qui en garde un ; déchargés
+            # sur son monde, sur celui d'un déclarant (« DP ») ou sur un monde neutre sans population.
+            if owned and robotized(details) and details.population > 1:
+                options.extend(OrderChoice(Action.LOAD_ROBOTS, f.id) for f in own_fleets
+                               if (f.vt or f.vc > f.cargo_mp + carried_people(f)) and not carries_bomb(f))
+            if details.owner is not None or not lowest_population(details):
+                foreign = details.owner not in (None, view.player)
+                options.extend(OrderChoice(Action.UNLOAD_ROBOTS, f.id, conditional_loading=foreign,
+                                           vacant_world=details.owner is None)
+                               for f in own_fleets if carried_robots(f))
     return tuple(options)
 
 

@@ -18,7 +18,7 @@ from .coloniser import (
     Order, POPULATION_CARGO_ACTIONS, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder,
     UnsupportedScenario, population_cargo_refusals, population_cargo_supported, population_rights_supported,
     population_capture_supported, POPULATION_CARGO_SHRINK, POPULATION_UNLOADS, convert_cargo_supported,
-    repeated_population_orders,
+    repeated_population_orders, ROBOT_CARGO_ACTIONS, robot_cargo_supported,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -393,9 +393,31 @@ class OwnConvertFleet(OwnPosturedFleet):
             raise ValueError("cargaison_convertis_publiee_invalide")
 
 
+@dataclass(frozen=True)
+class OwnRobotFleet(OwnPosturedFleet):
+    """Lot R8 : sa propre flotte, qui transporte des robots (R02 § V.3 p. 23, `[2,7N,2R]`, NBL-D136).
+
+    `population` : non-convertis à bord, 0 compris ; `robots` : au moins 1. Une flotte sans robot reste publiée
+    en `OwnPopulationFleet` ; jamais pour une flotte d'autrui (`[?]`, p. 52, NBL-D112).
+    """
+
+    population: int
+    robots: int
+
+    def __post_init__(self):
+        if (type(self.population) is not int or self.population < 0 or type(self.robots) is not int
+                or self.robots < 1):
+            raise ValueError("cargaison_robots_publiee_invalide")
+
+
 def carried_population(fleet) -> int:
     """Lot C1 : non-convertis publiés dans sa propre flotte (0 hors du profil ou sans cargaison)."""
-    return fleet.population if isinstance(fleet, (OwnPopulationFleet, OwnConvertFleet)) else 0
+    return fleet.population if isinstance(fleet, (OwnPopulationFleet, OwnConvertFleet, OwnRobotFleet)) else 0
+
+
+def carried_robots(fleet) -> int:
+    """Lot R8 : robots publiés dans sa propre flotte (0 hors du profil ou sans robot)."""
+    return fleet.robots if isinstance(fleet, OwnRobotFleet) else 0
 
 
 def carried_converts(fleet) -> int:
@@ -404,8 +426,11 @@ def carried_converts(fleet) -> int:
 
 
 def carried_people(fleet) -> int:
-    """Lots C1 et C5 : populations publiées dans sa propre flotte, non-convertis et convertis."""
-    return carried_population(fleet) + carried_converts(fleet)
+    """Lots C1, C5 et R8 : cargaison publiée hors MP dans sa propre flotte, non-convertis, convertis et robots.
+
+    Tous occupent la place (« Les MP et les populations ont un encombrement de 1 », § V.3 p. 23).
+    """
+    return carried_population(fleet) + carried_converts(fleet) + carried_robots(fleet)
 
 
 @dataclass(frozen=True)
@@ -416,7 +441,8 @@ class _KnowledgeData:
     dep: int
     worlds: tuple[Union[WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
                         BombedWorldIntel], ...]
-    own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet, OwnBombFleet, OwnPopulationFleet, OwnConvertFleet], ...]
+    own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet, OwnBombFleet, OwnPopulationFleet, OwnConvertFleet,
+                            OwnRobotFleet], ...]
     encounters: tuple[str, ...] = ()
 
 
@@ -1328,6 +1354,10 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
         intel = worlds.get(fleet.world) if fleet is not None else None
         details = intel.details if intel is not None and intel.seen_turn == view.turn else None
         unloading = o.action in POPULATION_UNLOADS
+        if fleet is not None and not isinstance(intel, BlackHoleIntel) and o.action in ROBOT_CARGO_ACTIONS:
+            # Lot R8 (NBL-D137, NBL-D138, NBL-D140) : robots, ni arrivées humaines ni surpopulation.
+            found.extend(_robot_cargo_diagnostics(view, o, fleet, details, orders, fleets))
+            continue
         if fleet is None or isinstance(intel, BlackHoleIntel):
             code = "flotte_logistique_non_autorisee"
         elif converts:
@@ -1402,6 +1432,64 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
         found.append(Diagnostic("erreur", POPULATION_CARGO_SHRINK, tuple(sorted(by_car[None]))))
     if by_car[1] - by_car[None]:
         found.append(Diagnostic("condition", "place_de_cargaison_a_verifier", tuple(sorted(by_car[1] - by_car[None]))))
+    return found
+
+
+def _robot_cargo_diagnostics(view, o, fleet, details, orders, fleets) -> list:
+    """Lot R8 : refus et conditions de « C x R » et « D x R » d'après le rapport publié (codes de la résolution).
+
+    « C x R » (NBL-D137) : son propre monde robotisé vu au tour, hors mine ; un chargeur déclaré ne charge que des
+    non-convertis. « D x R » (NBL-D138, NBL-D140) : robots publiés à bord ; monde d'arrivée vu au tour (issue
+    inconnue sinon, comme NBL-D93), hors mine ; monde neutre que l'ouverture laisse peuplé refusé
+    (`dechargement_sur_monde_neutre_peuple`) ; humains émigrés ou déchargés par l'auteur vers le même monde
+    refusés (`emigration_robots_et_populations_hors_tranche`) ; sur son propre monde humain, l'échange d'un robot
+    contre 4 populations ne doit pas pouvoir le vider (population au poids 5 entre le plancher de l'ouverture et la
+    population publiée, moins ses émigrations) : sinon `monde_vide_apres_dechargement_de_robots_hors_tranche`.
+    """
+    def error(code):
+        return [Diagnostic("erreur", code, (o.id,))]
+
+    if o.action is Action.LOAD_ROBOTS:
+        if details is None or details.owner != view.player:
+            return error("possession_au_poids_13_requise")
+        if details.mining_capacity:
+            return error("cargaison_populations_et_mine_hors_tranche")
+        if not robotized(details):
+            return error("aucun_robot_sur_monde_humain")
+        return [Diagnostic("condition", "robots_apres_les_mp_et_les_non_convertis_au_poids_13", (o.id,)),
+                Diagnostic("condition", "un_robot_reste_sur_le_monde", (o.id,))]
+    pool = carried_robots(fleet)
+    if not pool:
+        return error("aucun_robot_a_decharger")
+    if o.amount is not None and o.amount > pool:
+        return error("cargaison_robots_insuffisante")
+    if details is None:
+        return error("dechargement_robots_monde_non_observe_hors_tranche")
+    if details.mining_capacity:
+        return error("cargaison_populations_et_mine_hors_tranche")
+    if details.owner is None and lowest_population(details):
+        return error("dechargement_sur_monde_neutre_peuple")
+    site = fleet.world
+    if any(e.action in EMIGRATIONS and e.target == site for e in orders) or any(
+            e.action in POPULATION_UNLOADS and e.action is not Action.UNLOAD_ROBOTS
+            and e.subject in fleets and fleets[e.subject].world == site for e in orders):
+        return error("emigration_robots_et_populations_hors_tranche")
+    found = [Diagnostic("condition", "robots_traites_comme_une_attaque", (o.id,))]
+    if details.owner is None:
+        return found + [Diagnostic("condition", "prise_par_dechargement_a_verifier", (o.id,))]
+    if details.owner != view.player:
+        return found + [Diagnostic("condition", "autorisation_dechargement_populations_a_verifier", (o.id,))]
+    if not robotized(details):
+        robots = sum((carried_robots(fleets[e.subject]) if e.amount is None else e.amount)
+                     for e in orders if e.action is Action.UNLOAD_ROBOTS and e.subject in fleets
+                     and fleets[e.subject].world == site and type(e.amount) in (int, type(None)))
+        leaving = sum(e.amount for e in orders if e.action in EMIGRATIONS and e.subject == site
+                      and type(e.amount) is int)
+        low, high = max(0, lowest_population(details) - leaving), max(0, details.population - leaving)
+        if low <= 4 * robots <= high and robots:
+            # Exactement 4 populations par robot : les deux camps s'annulent et le monde redevient neutre.
+            return error("monde_vide_apres_dechargement_de_robots_hors_tranche")
+        found.append(Diagnostic("condition", "population_au_poids_5_a_verifier", (o.id,)))
     return found
 
 
@@ -1592,6 +1680,11 @@ def preview(
     conditions[Action.LOAD_CONVERTS] = conditions[Action.LOAD_POPULATION] + ("convertis_de_sa_foi_au_poids_13",)
     conditions[Action.LOAD_POPULATIONS] = conditions[Action.LOAD_POPULATION] + (
         "repartition_au_prorata_au_poids_13", "convertis_de_sa_foi_au_poids_13")
+    # Lot R8 : R02 § V.3 pp. 23–24, § IV.2 p. 15, § VI.5.1 pp. 31–32, § VIII.1 pp. 46–47 (NBL-D137, NBL-D138).
+    conditions[Action.LOAD_ROBOTS] = ("possession_au_poids_13", "robots_apres_les_mp_et_les_non_convertis_au_poids_13",
+                                      "un_robot_reste_sur_le_monde")
+    conditions[Action.UNLOAD_ROBOTS] = ("possession_ou_autorisation_au_poids_5", "orbite_avant_deplacement",
+                                        "comptes_comme_robots_emigres_au_poids_5", "robots_traites_comme_une_attaque")
     if black_hole_traversal_supported(profile):
         conditions[Action.MOVE] += ("aucune_sortie_ni_perte_anticipee",)
     if world_transfers_supported(profile):
@@ -2034,10 +2127,15 @@ def project_report(result: Resolution, prior: Knowledge, *,
                if population_cargo_supported(result.profile) else {})
     # Lot C5 (NBL-D130) : ses convertis à bord (`[2,7N,3C]`), lui seul.
     aboard = {e.fleet: e.count for e in result.convert_cargo} if result.convert_cargo is not None else {}
+    # Lot R8 (NBL-D136) : ses robots à bord (`[2,7N,2R]`), lui seul.
+    robots_aboard = {e.fleet: e.count for e in result.robot_cargo} if result.robot_cargo is not None else {}
     if capture_supported(result.profile):
         own_fleets = tuple(
             OwnConvertFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0), aboard[f.id])
             if f.id in aboard
+            else OwnRobotFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0),
+                               robots_aboard[f.id])
+            if f.id in robots_aboard
             else OwnPopulationFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried[f.id]) if f.id in carried
             else (OwnBombFleet if f.id in carriers else OwnPosturedFleet)(
                 f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful) for f in own)
@@ -2095,6 +2193,12 @@ def convert_cargo_report_matches(view, cargo) -> bool:
     """Lot C5 : les flottes propres publiées portent exactement les convertis de l'instantané (NBL-D130)."""
     expected = {entry.fleet: entry.count for entry in cargo or ()}
     return all(carried_converts(f) == expected.get(f.id, 0) for f in view.own_fleets)
+
+
+def robot_cargo_report_matches(view, cargo) -> bool:
+    """Lot R8 : les flottes propres publiées portent exactement les robots de l'instantané (NBL-D136)."""
+    expected = {entry.fleet: entry.count for entry in cargo or ()}
+    return all(carried_robots(f) == expected.get(f.id, 0) for f in view.own_fleets)
 
 
 def population_cargo_report_matches(view, cargo) -> bool:

@@ -126,6 +126,14 @@ def view(ident, state):
         knowledge = replace(knowledge, own_fleets=tuple(
             OwnPopulationFleet(*(getattr(f, n.name) for n in fields(f)), carried[f.id]) if f.id in carried else f
             for f in knowledge.own_fleets))
+    if getattr(state, "robot_cargo", None):
+        # Lot R8 (NBL-D136) : ses propres flottes publient aussi leurs robots à bord.
+        from nebula.knowledge import OwnPosturedFleet, OwnRobotFleet, carried_population
+        robots = {e.fleet: e.count for e in state.robot_cargo}
+        knowledge = replace(knowledge, own_fleets=tuple(
+            OwnRobotFleet(*(getattr(f, n.name) for n in fields(OwnPosturedFleet)), carried_population(f),
+                          robots[f.id]) if f.id in robots else f
+            for f in knowledge.own_fleets))
     return PublishedReport(knowledge, foreign)
 
 
@@ -160,6 +168,7 @@ def following(state, result, revision):
                    population_cargo=result.population_cargo,
                    population_loading_grants=result.population_loading_grants,
                    population_unloading_grants=result.population_unloading_grants,
+                   robot_cargo=result.robot_cargo,
                    players=tuple(replace(p, score=result.score(p.id).total) for p in result.players))
 
 
@@ -186,7 +195,7 @@ class ProfileTests(unittest.TestCase):
                                engine.ROBOTRON_ATTACK_PROFILE, engine.ROBOTRON_EMIGRATION_PROFILE,
                                engine.ROBOTRON_BOMB_PROFILE,
                                engine.POPULATION_CARGO_PROFILE, engine.POPULATION_RIGHTS_PROFILE,
-                               engine.POPULATION_CAPTURE_PROFILE):
+                               engine.POPULATION_CAPTURE_PROFILE, engine.ROBOT_CARGO_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.robotron_combat_supported(profile))
         # R1 garde sa base : le prédicat de R2 n'y entre pas.
@@ -994,7 +1003,8 @@ def chain(state, orders, seed, idle):
                         fleets=result.final.fleets, players=tuple(result.players), robots=result.robots,
                         bombs=result.bombs, population_cargo=result.population_cargo,
                         population_loading_grants=result.population_loading_grants,
-                        population_unloading_grants=result.population_unloading_grants)
+                        population_unloading_grants=result.population_unloading_grants,
+                        robot_cargo=result.robot_cargo)
     return None
 
 

@@ -107,7 +107,7 @@ class ProfileTests(unittest.TestCase):
         self.assertGreater(len(profiles), 96)
         for profile in profiles:
             # Le lot C4 (`cargaison-populations/3`, NBL-D125) reprend ce profil.
-            if profile not in (PROFILE, engine.POPULATION_CAPTURE_PROFILE):
+            if profile not in (PROFILE, engine.POPULATION_CAPTURE_PROFILE, engine.ROBOT_CARGO_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.population_rights_supported(profile))
                     self.assertFalse(engine.robotron_population_rights_supported(profile))

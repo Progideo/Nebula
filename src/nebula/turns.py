@@ -16,6 +16,7 @@ from .coloniser import (
     explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_bomb_supported, robotron_combat_supported, robotron_construction_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants, population_cargo_supported,
     POPULATION_DECLARATIONS, population_rights_supported, valid_population_grants, convert_cargo_supported,
+    robot_cargo_supported,
 )
 from ._combat_guard import combat_guard
 from ._combat_turn import fire_may_deplete
@@ -23,6 +24,7 @@ from ._jihad_turn import declaration_refusal, jihad_fire_may_deplete, jihad_targ
 from .knowledge import (
     Diagnostic, Knowledge, Review, TotalFleet, bombs_report_matches, converts_report_matches, robots_report_matches,
     population_cargo_report_matches, population_cargo_deposit_refusals, convert_cargo_report_matches,
+    robot_cargo_report_matches,
     treasure_order_available, validate,
 )
 from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate_research, standard_terms
@@ -259,6 +261,8 @@ def _close(
             initial_fields.pop(name)  # Lot C3 : empreinte historique sans « CP : j » ni « DP : j ».
     if initial.convert_cargo is None:
         initial_fields.pop("convert_cargo")  # Lot C5 : empreinte historique sans convertis transportés.
+    if initial.robot_cargo is None:
+        initial_fields.pop("robot_cargo")  # Lot R8 : empreinte historique sans robots transportés.
     identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
@@ -453,6 +457,18 @@ class GameTurns:
                     for report in self._publication._published[last.turn].values()):
                 # Lot C5 (NBL-D130) : le dépôt lit les convertis publiés à bord.
                 raise TurnFlowError("cargaison_convertis_publiee_differente_de_l_instantane")
+            if (initial.robot_cargo is None) == robot_cargo_supported(initial.profile):
+                raise TurnFlowError("cargaison_robots_absente_ou_hors_tranche")
+            if previous is not None and initial.robot_cargo is not None:
+                # Lot R8 : les robots transportés suivent exactement le résultat officiel.
+                prior = self._publication._resolved.get(initial.turn - 1)
+                if prior is None or initial.robot_cargo != prior.result.robot_cargo:
+                    raise TurnFlowError("cargaison_robots_differente_du_resultat")
+            if initial.robot_cargo is not None and any(
+                    not robot_cargo_report_matches(report.knowledge, initial.robot_cargo)
+                    for report in self._publication._published[last.turn].values()):
+                # Lot R8 (NBL-D136) : le dépôt lit les robots publiés à bord.
+                raise TurnFlowError("cargaison_robots_publiee_differente_de_l_instantane")
             if initial.converts is not None and any(
                     not converts_report_matches(report.knowledge, initial.converts)
                     for report in self._publication._published[last.turn].values()):

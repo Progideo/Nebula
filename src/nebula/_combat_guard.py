@@ -70,7 +70,7 @@ from .coloniser import (
 )
 from .duel import NavalForce, resolve_exchange
 from .industry_blockade import industry_blockade
-from .knowledge import BlackHoleIntel, DetailedFleet, carried_population, robotized
+from .knowledge import BlackHoleIntel, DetailedFleet, carried_people, carried_population, robotized
 from .ordinary_capture import CaptureSite, OrbitFleet
 from .population import MAX_ARRIVAL_EXCESS, plan_capacity
 from ._research_turn import _allocate
@@ -467,7 +467,7 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
         # échouer (monde perdu à l'ouverture, `possession_au_poids_5_requise`) et laisser la cargaison à
         # bord ; les retirer pourrait accepter un chargement que la résolution lève (NBL-D70).
         room = (max(0, f.vc - lost[f.id]["vc"]) + max(0, f.vt - lost[f.id]["vt"]) * me.car
-                - getattr(f, "cargo_mp", 0) - carried_population(f))
+                - getattr(f, "cargo_mp", 0) - carried_people(f))
         stock = None if details is None else details.mp - sum(amount for _, amount in expenses.get(ident, ()))
         if stock is None or o.amount > min(stock, room):
             refused[LOAD_QUANTITY].add(o.id)

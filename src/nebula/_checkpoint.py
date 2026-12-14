@@ -9,7 +9,7 @@ from typing import Optional, Union, get_args, get_origin, get_type_hints
 
 from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
-    Action, BombLedger, ConvertCargo, InvalidTurn, PopulationCargo, check_convert_cargo, UnsupportedScenario, check_population_cargo, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
+    Action, BombLedger, ConvertCargo, InvalidTurn, PopulationCargo, RobotCargo, check_convert_cargo, check_robot_cargo, UnsupportedScenario, check_population_cargo, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
@@ -20,7 +20,7 @@ from .coloniser import (
     POPULATION_DECLARATIONS, population_capture_supported, population_rights_supported, valid_population_grants,
 )
 from .knowledge import (
-    BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet, OwnConvertFleet, OwnPopulationFleet,
+    BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet, OwnConvertFleet, OwnPopulationFleet, OwnRobotFleet,
     DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnMpLoadOutcome, OwnOutcome, OwnPosturedFleet, OwnScore,
     TotalFleet,
 )
@@ -137,7 +137,7 @@ _RECORDS = frozenset((
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnScore,
     JihadLedger, Jihad, WorldRecord, JihadIntel,
     BombLedger, OwnBombFleet, BombDetailedFleet, BombTotalFleet, BombedWorldIntel,
-    PopulationCargo, OwnPopulationFleet, ConvertCargo, OwnConvertFleet,
+    PopulationCargo, OwnPopulationFleet, ConvertCargo, OwnConvertFleet, RobotCargo, OwnRobotFleet,
 ))
 _ENUMS = frozenset((Action, Mode, Role, TreasureLocation, SpecialTreasure))
 
@@ -172,7 +172,7 @@ def _encode_extra(value):
         if cls in (Snapshot, Resolution):
             for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
                          "bombs", "population_cargo", "population_loading_grants",
-                         "population_unloading_grants", "convert_cargo"):
+                         "population_unloading_grants", "convert_cargo", "robot_cargo"):
                 if record[name] is None:
                     record.pop(name)
         return record
@@ -223,7 +223,7 @@ def _decode(expected, value):
         if expected in (Snapshot, Resolution) and type(value) is dict:
             for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
                          "bombs", "population_cargo", "population_loading_grants",
-                         "population_unloading_grants", "convert_cargo"):
+                         "population_unloading_grants", "convert_cargo", "robot_cargo"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
                 else:
@@ -462,6 +462,71 @@ def _valid_result_population_rights(initial, orders, result):
     return True
 
 
+def _valid_result_robot_cargo(initial, result) -> bool:
+    """Lot R8 : robots transportés et points recalculés depuis l'ouverture et les évènements du résultat.
+
+    Robots finaux = ouverture − déchargements du poids 5 + chargements du poids 13 − pertes du poids 14 (NBL-D137 à
+    NBL-D139), dans la place des flottes finales de leur propriétaire. Chaque perte de cargaison d'une flotte est
+    imputée à son propriétaire et se partage au prorata N / R de la cargaison du poids 14 (`_split_cargo_loss`,
+    NBL-D139). Le motif `populations_detruites` est recalculé : 2 points par population humaine tuée (robots
+    émigrés, déchargés ou lancés, bombe, cargaison) au Robotron, −1 par population détruite (bombe, cargaison) à
+    l'Empereur et à l'Antiquaire ; aucun point pour des robots détruits.
+    """
+    owners = {f.id: f.owner for f in initial.fleets}
+    expected = Counter({e.fleet: e.count for e in initial.robot_cargo})
+    at_14_n = Counter({e.fleet: e.count for e in initial.population_cargo or ()})
+    at_14_r = Counter(expected)
+    lost_n, lost_r = Counter(), Counter()
+    roles = {p.id: p.role for p in result.players}
+    killed, destroyed = Counter(), Counter()
+    for e in result.events:
+        if e.kind == "dechargement_robots":
+            expected[e.subject] -= e.amount
+            at_14_r[e.subject] -= e.amount
+        elif e.kind == "chargement_robots":
+            expected[e.subject] += e.amount
+            at_14_r[e.subject] += e.amount
+        elif e.kind == "dechargement_populations":
+            at_14_n[e.subject] -= e.amount
+        elif e.kind == "chargement_populations":
+            at_14_n[e.subject] += e.amount
+        elif e.kind in ("perte_n_combat", "perte_r_combat"):
+            if type(e.amount) is not int or e.amount < 1 or e.player != owners.get(e.subject):
+                return False
+            (lost_n if e.kind == "perte_n_combat" else lost_r)[e.subject] += e.amount
+        elif e.kind in ("populations_tuees", "populations_tuees_par_bombe"):
+            killed[e.player] += e.amount
+        elif e.kind == "populations_detruites_en_cargaison":
+            killed[e.player] += e.amount
+            destroyed[e.player] += e.amount
+        if e.kind == "populations_tuees_par_bombe":
+            destroyed[e.player] += e.amount
+    expected.subtract(lost_r)
+    if any(n < 0 for n in expected.values()) or any(n < 0 for n in at_14_r.values()):
+        return False
+    if {e.fleet: e.count for e in result.robot_cargo} != {k: n for k, n in expected.items() if n}:
+        return False
+    for ident in set(lost_n) | set(lost_r):
+        if _split_cargo_loss(lost_n[ident] + lost_r[ident], at_14_n[ident], at_14_r[ident]) != (lost_n[ident],
+                                                                                               lost_r[ident]):
+            return False
+    for score in result.scores:
+        published = dict(score.motives).get("populations_detruites")
+        if roles.get(score.player) == "robotron":
+            if published != 2 * killed[score.player]:
+                return False
+        elif published != (-destroyed[score.player] if destroyed[score.player] else None):
+            return False
+    try:
+        players, fleets = {p.id: p for p in result.players}, {f.id: f for f in result.final.fleets}
+        check_robot_cargo(result.robot_cargo, players, fleets,
+                          check_population_cargo(result.population_cargo, players, fleets),
+                          frozenset(result.bombs.fleets))
+    except (InvalidTurn, UnsupportedScenario):
+        return False
+    return True
+
+
 def _restore_turn(app, plans, record):
     initial, cutoff = record.initial, record.cutoff_observed_at
     number = initial.turn
@@ -521,6 +586,12 @@ def _restore_turn(app, plans, record):
             # Lot R6 (NBL-D92) : un monde neutre peut aussi entrer dans l'ensemble par une émigration de robots,
             # jamais en sortir (le monde de départ n'est jamais vidé, NBL-D91).
             settled = {o.target for o in batch.engine_batch.orders if o.action is Action.EMIGRATE_ROBOTS}
+        if initial.robot_cargo is not None:
+            # Lot R8 (NBL-D138) : un monde d'orbite d'un déchargement de robots entre dans l'ensemble (renfort,
+            # prise, robotisation) ou en sort (duel à égalité contre les robots d'autrui), comme une attaque.
+            positions = {f.id: f.world for f in initial.fleets}
+            attacked = set(attacked) | {positions.get(o.subject) for o in batch.engine_batch.orders
+                                        if o.action is Action.UNLOAD_ROBOTS}
         bombed = set()
         if robotron_bomb_supported(initial.profile):
             # Lot R7 (NBL-D98) : un monde bombé perd tous ses robots et sort de l'ensemble.
@@ -621,6 +692,9 @@ def _restore_turn(app, plans, record):
         _require(all(martyred[ident] <= lost_c[ident] for ident in martyred))
         for score in result.scores:
             _require(dict(score.motives).get("martyrs", 0) == MARTYR_POINTS * faithful[score.player])
+    _require((result.robot_cargo is None) == (initial.robot_cargo is None))
+    if result.robot_cargo is not None:
+        _require(_valid_result_robot_cargo(initial, result))
     _require(_valid_result_population_rights(initial, batch.engine_batch.orders, result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:
