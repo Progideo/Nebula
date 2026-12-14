@@ -3676,7 +3676,8 @@ def _apply_world_plunder(state, worlds, orders, players, events, outcome, *, eff
 
 def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False, on_capture=None, alliances=frozenset()):
     # Lot « Alliances » (NBL-D176) : le Pirate ne prend pas les flottes de ses alliés ; elles comptent contre lui.
-    captures = plan_piracy(worlds, fleets, players, alliances=alliances)
+    captures = (plan_piracy(worlds, fleets, players, alliances=alliances) if alliances
+                else plan_piracy(worlds, fleets, players))
     excess = {fleet_id: ownership_cargo_overflow(fleets[fleet_id], players[pirate].car)
               for fleet_id, pirate in captures}
     if not lose_excess and any(excess.values()):
@@ -4491,7 +4492,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if blockade_supported(blockade_rules):
             try:
                 # NBL-D51 et NBL-D55 : le blocage d'une mine industrielle est relevé aussi.
-                blockades = BlockadeWindow(worlds, fleets, alliances=frozenset(alliance_grants or ()))
+                # Lot « Alliances » (NBL-D172) : le registre n'est passé que dans `alliances/1` (signature inchangée
+                # ailleurs, y compris pour les doublures des mesures antérieures).
+                blockades = (BlockadeWindow(worlds, fleets) if alliance_grants is None
+                             else BlockadeWindow(worlds, fleets, alliances=frozenset(alliance_grants)))
             except BlockadeOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
             for ident, capacity in blockades.budgets.items():
@@ -5371,7 +5375,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             # NBL-D105 (lot P3) : règles complètes de capture pour un monde que la base refuse.
             fallback=capture_fallback_supported(state.profile),
             # Lot « Alliances » (NBL-D175) : on ne prend pas le monde d'un joueur qu'on a déclaré allié.
-            alliances=frozenset(alliance_grants or ()),
+            **({} if alliance_grants is None else {"alliances": frozenset(alliance_grants)}),
         ))
     elif construction_supported(state.profile):
         # NBL-D107 (lot P5) : D15 sur un monde protégé, là où la base refusait.
@@ -5415,7 +5419,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         fleets_before_piracy = dict(fleets)
         _apply_piracy(
             worlds, fleets, players, events, lose_excess=cargo_ownership_supported(state.profile),
-            alliances=frozenset(alliance_grants or ()),
+            **({} if alliance_grants is None else {"alliances": frozenset(alliance_grants)}),  # NBL-D176
             on_capture=accept_treasure_piracy if treasure_holders and treasure_piracy_supported(state.profile) else None,
         )
         if blockades is not None and blockade_retake_supported(blockade_rules):
