@@ -1,13 +1,13 @@
 """Tir direct sur les protections de l'orbite, sans dégâts de débordement."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from types import MappingProxyType
 
-from ._combat_turn import _DEFENCE, _force, jihad_bonus
-from .duel import NavalForce, resolve_exchange
+from ._combat_turn import _DEFENCE, _force, attack_power, jihad_bonus, split_grouped_loss
+from .duel import NavalForce, resolve_concentrated, resolve_exchange
 
 if TYPE_CHECKING:
     from .coloniser import Order
@@ -41,6 +41,21 @@ def _protection_losses(shooter: NavalForce, vi: int, vp: int, defence: int, *,
     # III.5.1 : les VI et VP ont les caractéristiques d'un VC, sans cargaison.
     protection = NavalForce(total, 0, 0, 0, defence, 1)
     loss = resolve_exchange(shooter, protection, a_fires=True, b_fires=False).at_b.vc_lost
+    return _split_protection_loss(loss, vi, vp, mixed=mixed)
+
+
+def _concentrated_protection_losses(shooters: tuple[NavalForce, ...], vi: int, vp: int, defence: int, *,
+                                    mixed: bool = False) -> tuple[int, int]:
+    """Lot P8 (NBL-D168) : plusieurs tirs sur les protections d'un même monde, D11 puis D12."""
+    total = vi + vp
+    if not total:
+        raise ProtectionOutsideSlice("protections_absentes_hors_tranche")
+    loss = resolve_concentrated(shooters, NavalForce(total, 0, 0, 0, defence, 1))[1].vc_lost
+    return _split_protection_loss(loss, vi, vp, mixed=mixed)
+
+
+def _split_protection_loss(loss: int, vi: int, vp: int, *, mixed: bool) -> tuple[int, int]:
+    total = vi + vp
     if loss == total:
         return vi, vp
     if vi and vp:
@@ -51,10 +66,18 @@ def _protection_losses(shooter: NavalForce, vi: int, vp: int, defence: int, *,
 
 
 def plan_protection_shots(orders, worlds, fleets, players, *, mixed: bool = False,
-                          jihads=MappingProxyType({})) -> tuple[ProtectionShot, ...]:
+                          jihads=MappingProxyType({}), concentrated: bool = False) -> tuple[ProtectionShot, ...]:
+    """Tirs du poids 14 sur les protections, calculés sur l'état d'avant ces tirs.
+
+    `concentrated` (lot P8, NBL-D168) : plusieurs flottes sur les protections d'un même monde additionnent leur
+    puissance exacte (D11) ; la perte totale se répartit en VI et VP (D12 si `mixed`), puis entre les tireurs au
+    prorata de leur puissance (NBL-D60), VI et VP séparément (NBL-D147). Sans lui, le cas est refusé.
+    """
     orbits = Counter(fleets[o.subject].world for o in orders)
-    if any(count > 1 for count in orbits.values()):
+    if any(count > 1 for count in orbits.values()) and not concentrated:
         raise ProtectionOutsideSlice("tirs_concentres_protections_hors_tranche")
+    if concentrated and any(count > 1 for count in orbits.values()):
+        return _concentrated_protection_shots(orders, worlds, fleets, players, mixed=mixed, jihads=jihads)
     shots = []
     for order in orders:
         fleet = fleets[order.subject]
@@ -69,3 +92,37 @@ def plan_protection_shots(orders, worlds, fleets, players, *, mixed: bool = Fals
         vi, vp = _protection_losses(shooter, world.vi, world.vp, defence, mixed=mixed)
         shots.append(ProtectionShot(order, world.id, world.owner, vi, vp))
     return tuple(shots)
+
+
+def _admissible(order, worlds, fleets):
+    fleet = fleets[order.subject]
+    world = worlds[fleet.world]
+    if (world.kind != "ordinaire" or world.mining_capacity or world.owner in (None, order.player)):
+        raise ProtectionOutsideSlice("protections_non_admissibles_au_poids_14")
+    if not (fleet.vc + fleet.vt):
+        raise ProtectionOutsideSlice("tir_protections_flotte_vide_hors_tranche")
+    return fleet, world
+
+
+def _concentrated_protection_shots(orders, worlds, fleets, players, *, mixed, jihads):
+    """NBL-D168 : même contrôle par ordre que le tir seul, puis un calcul commun par monde visé."""
+    groups = defaultdict(list)
+    for order in orders:
+        fleet, world = _admissible(order, worlds, fleets)
+        groups[world.id].append(order)
+    parts = {}
+    for ident, group in groups.items():
+        world = worlds[ident]
+        defence = _DEFENCE[players[world.owner].defence]
+        bonus = {o.id: jihad_bonus(jihads, o.player, world.owner) for o in group}
+        forces = tuple(_force(fleets[o.subject], players[o.player], bonus[o.id]) for o in group)
+        if len(group) == 1:
+            parts[group[0].id] = _protection_losses(forces[0], world.vi, world.vp, defence, mixed=mixed)
+            continue
+        vi, vp = _concentrated_protection_losses(forces, world.vi, world.vp, defence, mixed=mixed)
+        powers = tuple((o.subject, attack_power(fleets[o.subject], players[o.player], bonus[o.id])) for o in group)
+        vi_shares, vp_shares = split_grouped_loss(vi, powers), split_grouped_loss(vp, powers)
+        for o in group:
+            parts[o.id] = (vi_shares[o.subject], vp_shares[o.subject])
+    return tuple(ProtectionShot(o, fleets[o.subject].world, worlds[fleets[o.subject].world].owner, *parts[o.id])
+                 for o in orders)

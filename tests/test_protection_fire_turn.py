@@ -18,6 +18,7 @@ from test_observation_research_turn import A_REPORT, B_REPORT, STATE as OBS
 from test_radar_projection import change
 from test_research_turn import MEMBERS, record
 from test_turns import H, TICK
+from parite_fuzz import before_p8
 
 
 STATE = change(replace(OBS, profile=PROTECTION_FIRE_PROFILE), "B0", vi=16, vp=0, industries=12, mp=17)
@@ -81,8 +82,10 @@ class ProtectionFireTurnTests(unittest.TestCase):
         self.assertEqual(target(r), replace(before, vi=0, vp=0))
         self.assertEqual(target(r, "capture").owner, "B")  # Tir en paix, pas une mise en guerre implicite.
         partial = change(case, "B0", vi=5, vp=2)
-        with self.assertRaisesRegex(UnsupportedScenario, "repartition_protections_mixtes_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "repartition_protections_mixtes_hors_tranche"):
             run(FIRE, state=partial)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        run(FIRE, state=partial)
 
         # 10 VT en guerre frappent 3 fois à CAtt 30, sans déclencher IV.7.
         invasion = change(update_fleet(STATE, "FA", vc=0, vt=10, peaceful=False), "B0", vi=2, vp=1)
@@ -111,18 +114,26 @@ class ProtectionFireTurnTests(unittest.TestCase):
         self.assertEqual(target(after), replace(before, vi=0))
         mixed_built = replace(built, action=Action.BUILD_VP)
         mixed = change(STATE, "B0", vi=14)
-        with self.assertRaisesRegex(UnsupportedScenario, "repartition_protections_mixtes_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "repartition_protections_mixtes_hors_tranche"):
             run(FIRE, mixed_built, state=mixed)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        run(FIRE, mixed_built, state=mixed)
 
     def test_scope_guards_for_concentration_route_empty_protections_and_old_profiles(self):
         extra = replace(STATE, fleets=(*STATE.fleets, Fleet("FA2", "A", "B0", 3, 0, 0)))
-        with self.assertRaisesRegex(UnsupportedScenario, "tirs_concentres_protections_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "tirs_concentres_protections_hors_tranche"):
             run(FIRE, replace(FIRE, id="tir2", subject="FA2"), state=extra)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        run(FIRE, replace(FIRE, id="tir2", subject="FA2"), state=extra)
         with self.assertRaisesRegex(InvalidTurn, "ordres_exclusifs"):
             run(FIRE, Order("saut", "A", Action.MOVE, "FA", "N"))
         away = update_fleet(extra, "FA2", world="N")
         route = RouteOrder("trajet", "A", Action.ROUTE, "FA2", path=("B0", "T"))
-        with self.assertRaisesRegex(UnsupportedScenario, "traversee_monde_vise_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "traversee_monde_vise_hors_tranche"):
+            run(FIRE, route, state=away)
+        # Lot P8 (NBL-D166) : la traversée lit l'état d'après le tir ; les VI qu'il laisse sur B0 font toujours
+        # refuser le trajet sans embuscade.
+        with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
             run(FIRE, route, state=away)
         # NBL-D103 : 26 VC de A en guerre face à 16 VI et 8 VC de B (défense 40) ; le tir laisse 3 VI
         # (défense 14) : 12 UP au-delà, les 12 industries de B0 sont bloquées à la mise au point.
@@ -152,10 +163,15 @@ class ProtectionFireTurnTests(unittest.TestCase):
             rejected = preview(replace(current, worlds=values), PROTECTION_FIRE_PROFILE, (FIRE,))
             self.assertFalse(rejected.review.accepted)
         mixed = view(A_REPORT, change(STATE, "B0", vp=1))
-        maybe = preview(mixed, PROTECTION_FIRE_PROFILE, (FIRE,))
+        with before_p8(None):
+            maybe = preview(mixed, PROTECTION_FIRE_PROFILE, (FIRE,))
         self.assertTrue(maybe.review.accepted)
         self.assertIn(Diagnostic("condition", "protections_mixtes_destruction_totale_a_verifier", (FIRE.id,)),
                       maybe.review.diagnostics)
+        # Lot P8 (NBL-D163) : la résolution applique D12 ; l'aperçu n'annonce plus de levée.
+        maybe = preview(mixed, PROTECTION_FIRE_PROFILE, (FIRE,))
+        self.assertTrue(maybe.review.accepted)
+        self.assertNotIn("protections_mixtes_destruction_totale_a_verifier", {d.code for d in maybe.review.diagnostics})
 
         secret = replace(STATE, players=(STATE.players[0], replace(STATE.players[1], defence=6)))
         snapshots = (STATE, secret)

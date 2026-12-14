@@ -4676,6 +4676,206 @@ Un point de reprise produit avant NBL-D160 n’a aucun refus de ce motif. Son re
 tour s’est résolu avec des dépenses dans le budget du poids 1 : il se restaure comme avant. Recommandation retenue
 selon la consigne du propriétaire du projet du 12 décembre 2026.
 
+## NBL-D163 — Lot P8 : règles complètes du combat des profils récents, là où le profil refusait (acceptée le 14 décembre 2026)
+
+Périmètre : tout profil doté des tirs de flotte (`duel_supported`, 97 des 100 profils nommés ; seuls
+`construction-vc/1`, `sondage-vc/1` et `transferts-flottes/1` n’ont pas de tir). Prédicat :
+`combat_fallback_supported`. Seule la résolution change, au poids 14, et seulement là où le profil levait. Classe (a) :
+chaque règle est déjà raccordée dans un profil plus récent, et s’applique comme repli, sur le modèle de NBL-D105 et
+NBL-D106 :
+
+- **chaînes, cycles et tirs concentrés** (`combat-chaines/1`, puis D11 de `tirs-concentres/1`) au lieu de
+  `combat_multilateral_hors_tranche` (profils antérieurs à `combat-chaines/1`, dont v1 et `trajet-ordinaire/1`) et de
+  `tirs_concentres_hors_tranche` (`combat-chaines/1` à `sondage-cargaison/2`, dont `capture-ordinaire/1` et
+  `pilote-ordinaire/3`) ;
+- **flotte vidée par un tir ou en fuite** (`flottes-videes/1`, M10b) au lieu de `combat_flotte_detruite_hors_tranche` et
+  `fuite_flotte_detruite_hors_tranche` : les vaisseaux sont détruits jusqu’au dernier, l’enveloppe reste en orbite et
+  suit la capture du profil (D15 de NBL-D105 dans les profils de la capture, NBL-D107 avant) ; une fuite interceptée
+  ne part pas (`flotte_vide`) ;
+- **fuite d’un saut direct** (`fuite-directe/1`, M08d) au lieu de `fuite_combat_hors_tranche` dans les profils qui
+  n’avaient pas la fuite (v1, `trajet-ordinaire/1`, `capture-ordinaire/1` et leurs prédécesseurs) : CDef effectif
+  divisé par deux, cargaison comprise ;
+- **protections mixtes** (D12 de `tirs-protections-mixtes/1`) au lieu de `repartition_protections_mixtes_hors_tranche`
+  (`tirs-protections/1` à `pilote-ordinaire/5`, chaîne du Missionnaire et Robotron).
+
+Dans v1 : 8 VC d’A tirent sur les 2 VC d’E (n = 4, CD 1) ; les 2 VC sont perdus, l’enveloppe reste sur N. 10 VC d’A
+tirent sur 10 VC d’E qui partent vers E0 : CD 1/2, ⌈5 × 0,5⌉ = 3 pertes, 7 VC arrivent. 1 VC d’A et 1 VC de P sur
+10 VC d’E : 0,5 + 0,5, un seul arrondi, une perte (deux si chaque tir était arrondi). Dans `mines-conventions/1`,
+8 VC sur 5 VI et 2 VP (quatre pertes) laissent 2 VI et 1 VP, comme l’exemple de D12.
+
+Le prédicat est le même pour toutes ces règles parce que chacune ne joue que là où le profil levait : quand le
+profil ne refuse rien, chaînes, D11, destruction admise et défense de fuite donnent le même calcul (un tir par cible,
+aucune cible vidée, aucune cible en fuite hors des sauts directs déjà admis). Le dépôt n’annonce plus
+`protections_mixtes_destruction_totale_a_verifier`, qui signalait la levée.
+
+R02 § VII.1.2 p. 37, § VII.1.6 p. 41 (« Si pendant sa fuite une flotte perd tous ses vaisseaux, […] son déplacement
+n’a donc pas lieu »), § III.4 p. 9 (les flottes sont indestructibles), § VIII.1 p. 47 ; NBL-D11, NBL-D12.
+
+Lecture écartée : refuser au dépôt tout tir qui peut vider sa cible au pire cas (classe (b), comme
+`tir_destruction_complete_hors_tranche` de la garde du Robotron). Mesure : sur 1 000 galaxies des 15 profils lançables
+(eux seuls, sans leurs prédécesseurs), cette garde simulée refuserait 2 653 des 4 855 lots avec tir, dont 390 lots
+seulement levaient seuls la destruction (85 % de refus excessifs) ; la règle existe ailleurs. La garde simulée prend
+ATT 1 et la DEF inconnue (DEF 1), qui sont l’ATT et la DEF réels de tous les joueurs de ces galaxies : refaite avec
+l’ATT et la DEF réels, la mesure donne les mêmes nombres.
+Voir [la parité dépôt-résolution](parite-depot-resolution.md#p8--limites-du-combat-réalisé).
+
+## NBL-D164 — Lot P8 : tir d’une flotte vide ou sur une flotte vide, sans effet (acceptée le 14 décembre 2026)
+
+Périmètre : celui de NBL-D163. Au poids 14, un ordre de tir (« F_f * F_g » ou « F_f ? F_g ») dont la flotte tireuse n’a
+aucun vaisseau sur l’état d’avant les tirs est sans effet, motif `flotte_vide` ; sinon, si la cible n’en a aucun, il est
+sans effet sur elle, motif `cible_vide`. Dans les deux cas, l’issue n’est pas appliquée et la cible ne subit rien :
+aucun évènement de tir, aucune perte. Il remplace la levée `combat_flotte_vide_hors_tranche`. Classe (c) : aucun profil
+ne tranchait ce cas.
+
+Agression : le tir direct d’une flotte armée sur une cible vide (`cible_vide`) **est une agression**, comme tout tir : il
+déclenche les tirs conditionnels du propriétaire visé, au même titre qu’un tir qui touche. C’est le seul effet
+d’agression que le moteur porte (§ VII.1.3, `firing_orders`). La flotte tireuse vide (`flotte_vide`) ne tire pas : son
+ordre n’est pas une agression et ne déclenche rien, comme le tir d’une flotte vide sur un monde (NBL-D148).
+
+Un tir sur une enveloppe publiée qui reçoit des vaisseaux avant le poids 14 (construction au poids 3, transfert au
+poids 11) s’applique comme avant. Le dépôt ajoute la condition non bloquante `cible_vide_au_rapport` quand la cible est
+une flotte d’autrui publiée sans vaisseau : le tir ne lui fera rien, mais un tir direct comptera comme une agression.
+
+Fréquence avant P8 dans les 15 profils lançables (1 000 galaxies) : 314 tours, premier code du combat dans chacun
+d’eux ; 275 tirs sur une enveloppe publiée (le lot de l’auteur levait seul), 37 sur une flotte vidée par les
+transferts de son propriétaire (information cachée), 2 d’une flotte tireuse vide.
+
+R02 § VII.1.3 p. 39 : « Est considéré comme une agression tout tir » ; § VIII.1 p. 47 : chaque « acte de combat » est
+noté avant de décider des tirs conditionnels, et les dégâts potentiels sont notés « sans tenir compte du nombre de
+vaisseaux restant à la cible ». Le texte ne fait pas dépendre l’agression de l’état de la cible ; il la fait dépendre
+du tir. § VII.1.1 p. 36 et § VII.1.2 p. 37 : ce sont les vaisseaux d’une flotte qui tirent (« nombre de vaisseaux de la
+flotte 2 touchés ») ; une enveloppe n’a rien à perdre, une flotte sans vaisseau n’a rien pour tirer (§ VII.1.4 ne fait
+exception que pour le largage de la bombe).
+
+NBL-D55 : la règle ne joue que dans un tour qui levait `combat_flotte_vide_hors_tranche` avant P8 ; le tir
+conditionnel qu’elle déclenche ne change donc aucun tour déjà résolu (différentiel `--seul-p8` contre `main`, et
+`--avant-p8` identique à `main`).
+
+Lectures écartées :
+
+- **Refuser au dépôt le tir sur une enveloppe publiée** (classe (b), `EMPTY_TARGET` de la garde du Robotron) :
+  l’enveloppe peut recevoir des VC aux poids 3 et 11 par son propriétaire, et le refus ne couvrirait ni la flotte
+  vidée par les transferts d’autrui ni celle de l’auteur ;
+- **Ne pas compter le tir sur une enveloppe comme une agression** (comme NBL-D148 pour la flotte tireuse vide) : la
+  lecture contredit « tout tir » de § VII.1.3. Elle priverait le propriétaire visé de sa riposte : son tir
+  conditionnel contre la flotte qui l’agresse ne partirait pas. Ce n’est pas l’issue d’un tiers qui change, mais
+  celle de la riposte du propriétaire visé. NBL-D148 ne s’y oppose pas : il traite un tir qui ne part pas faute de
+  vaisseau, alors qu’ici la flotte armée tire.
+Voir [la parité dépôt-résolution](parite-depot-resolution.md#p8--limites-du-combat-réalisé).
+
+## NBL-D165 — Lot P8 : fuite par un trajet et fuite sous plusieurs tirs (acceptée le 14 décembre 2026)
+
+Périmètre : celui de NBL-D163. Toute flotte visée qui quitte son monde au poids 14, par un saut direct ou par un trajet
+(« F_f MM … »), est en fuite sur son monde de départ : son CDef effectif est divisé par deux pour les tirs qu’elle y
+reçoit. Sous plusieurs tirs, la somme D11 s’applique avec la défense de fuite ; quand le tireur est lui-même visé, la
+fuite garde sa défense. Le reste du trajet suit les règles du profil sur l’état d’après les tirs (embuscade,
+`interaction_en_trajet_hors_tranche`). Remplace `fuite_combat_hors_tranche` (trajet) et
+`fuite_combat_non_isole_hors_tranche`. Classe (c) : `fuite-directe/1` (M08d) avait réservé ces cas.
+
+Dans v7 : 10 VC d’A tirent sur 10 VC d’E qui partent par E0 vers A0 : 3 pertes, 7 VC arrivent à A0. 4 VC d’A et 4 VC de
+P sur 10 VC d’E qui partent : n = 4, CD 1/2, 2 pertes (4 sans la fuite).
+
+R02 § VII.1.6 pp. 40–41 : « Toute flotte qui était présente sur un monde et qui le quitte au tour suivant est
+considérée comme étant en fuite. La flotte n’est en fuite que sur le monde d’où elle part. Pour le reste de son trajet
+elle peut subir une embuscade. Quand une flotte est en fuite, elle voit son CDef divisé par deux. » La règle ne
+distingue ni le saut du trajet, ni le nombre de tireurs.
+Voir [la parité dépôt-résolution](parite-depot-resolution.md#p8--limites-du-combat-réalisé).
+
+## NBL-D166 — Lot P8 : trajet par un monde dont les protections sont visées (acceptée le 14 décembre 2026)
+
+Périmètre : celui de NBL-D163. Un trajet qui traverse un monde dont les protections sont visées au même poids 14 lit,
+comme tout trajet, l’état d’après les tirs : protections détruites, le trajet passe ; protections restantes, il suit
+la règle du profil (embuscade, ou `interaction_en_trajet_hors_tranche` sans embuscade ni « Z m »). Remplace
+`traversee_monde_vise_hors_tranche`. Classe (c).
+
+N, monde d’E à 1 VI : 4 VC d’A le détruisent ; une autre flotte d’A va de A0 à E0 par N et arrive. Le dépôt de P6
+(NBL-D156), qui excepte le trajet par un monde où l’auteur tire sur les protections, l’accepte. Avec 9 VI, le tir en
+laisse : le tour lève `interaction_en_trajet_hors_tranche`, comme sans le tir.
+
+R02 § VIII.1 p. 47, poids 14 : « On applique les dégâts : phase 1 : on détruit les vaisseaux de protection, phase 2 :
+on fait le reste des dégâts », puis « Résolution des déplacements (Reste-t-il des vaisseaux à la flotte ?
+Embuscades) ». Le moteur examinait déjà les trajets après les tirs de flotte ; il en fait autant pour les protections.
+Voir [la parité dépôt-résolution](parite-depot-resolution.md#p8--limites-du-combat-réalisé).
+
+## NBL-D167 — Lot P8 : flotte vidée par une embuscade, immobilisée (acceptée le 14 décembre 2026)
+
+Périmètre : les profils de l’embuscade d’orbite (`fleet_ambush_supported`), dans celui de NBL-D163. Une flotte qu’une
+embuscade vide est immobilisée sur le monde de l’embuscade : elle y finit le poids 14 sans vaisseau ni cargaison, ses
+sauts jusqu’à ce monde et l’embuscade sont publiés comme avant, et le reste du trajet n’est pas examiné. L’issue du
+trajet n’est pas appliquée (`flotte_vide`, comme la fuite interceptée de `flottes-videes/1`). À la capture,
+l’enveloppe suit les règles du profil (D15). Remplace `embuscade_flotte_detruite_hors_tranche`. Classe (c), sous le
+texte de la règle.
+
+Dans v7 : 20 VC d’E en guerre sur N ; 1 VC d’A va de A0 à E0 par N. Le CAtt doublé vide la flotte d’A, qui reste sur
+N ; E, seul camp en guerre de N, prend l’enveloppe à la capture.
+
+R02 § VII.1.5 p. 40 : « Si suite à une embuscade une flotte devient vide, elle est immobilisée et reste sur le monde où
+elle a subi l’embuscade. Elle devient alors soit neutre ou est capturée selon la situation. » Une flotte qui porte un
+trésor et subit une embuscade reste refusée (`contenant_de_tresor_non_statique`), comme avant.
+Voir [la parité dépôt-résolution](parite-depot-resolution.md#p8--limites-du-combat-réalisé).
+
+## NBL-D168 — Lot P8 : plusieurs tirs sur les protections d’un même monde (acceptée le 14 décembre 2026)
+
+Périmètre : celui de NBL-D163. Plusieurs flottes, d’un ou de plusieurs joueurs, qui tirent au poids 14 sur les
+protections d’un même monde additionnent leur puissance exacte et subissent un seul arrondi (D11) ; la perte totale se
+répartit en VI et VP (D12, comme NBL-D163) ; puis elle est partagée entre les tireurs au prorata de leur puissance
+exacte (NBL-D60, plus forts restes, à égalité dans l’ordre des flottes), VI et VP séparément, comme les tirs sur un
+monde de NBL-D147. Chaque tireur publie son tir et sa part (points du Robotron, NBL-D69, et pénalités du Missionnaire
+suivant le profil). Remplace `tirs_concentres_protections_hors_tranche` à la résolution. Classe (c), par extension de
+NBL-D147 (classe (a) pour les populations et les industries dans `robotron-tirs/1`).
+
+1 VC d’A et 1 VC de P (0,5 + 0,5) sur les 3 VI d’E : une perte (deux arrondies séparément), comptée à FA.
+
+Le dépôt refuse toujours deux tirs du même auteur sur les mêmes protections
+(`tirs_concentres_protections_hors_tranche`) : le relâcher changerait l’acceptation de lots déjà mesurés, et l’auteur
+peut réunir ses flottes ; ce refus est désormais excessif (voir les limites de P8).
+Voir [la parité dépôt-résolution](parite-depot-resolution.md#p8--limites-du-combat-réalisé).
+
+## NBL-D169 — Lot P8 : correction sur place, point de reprise et garde du dépôt (acceptée le 14 décembre 2026)
+
+Politique de version de NBL-D55 : NBL-D163 à NBL-D168 s’appliquent sur place, sans nouveau profil, dans les 97 profils
+dotés du tir, lançables ou non. Les trois conditions de NBL-D55 sont tenues :
+
+1. **Aucun tour déjà résolvable ne change** : chaque règle ne joue que dans une situation où le profil levait
+   `UnsupportedScenario` au poids 14 (codes de `P8_CODES`) ; ailleurs, le calcul et l’ordre des évènements sont les
+   mêmes. Le précédent de NBL-D114 (profil jamais ouvert en partie réelle) n’est pas invoqué : aucune règle ne change
+   un tour qui se résolvait.
+2. **Format publié identique** : les motifs `flotte_vide` et `cible_vide` sont des issues du champ `outcomes`, que le
+   codec encode déjà ; le rapport publie l’ordre comme non appliqué, sans motif (`OwnOutcome`). Les évènements nouveaux
+   d’un tour qui levait sont de types existants (`tir_concentre`, `perte_*_combat`, `saut_trajet`, `embuscade`).
+3. **Rejeu et restauration identiques** : un tour résolu avant P8 n’a aucun tir sans effet ni trajet arrêté par une
+   embuscade ; le recalcul du point de reprise n’en trouve aucun.
+
+Point de reprise (`_checkpoint._valid_result_combat_fallback`) : ce qui est nouveau est recalculé. Sur les flottes de la
+phase qui précède le cadre « 14 », chaque ordre de tir dont la flotte tireuse est vide doit porter `flotte_vide`,
+sinon chaque ordre dont la cible est vide `cible_vide`, et aucun autre ordre de tir ne porte ces motifs (une issue,
+non appliquée, au poids et au nom du joueur de l’ordre). Un tir sans effet ne publie ni `tir_flotte` ni perte de son
+fait ; une cible vide ne subit aucune perte de combat et reste vide au cadre « 14 ». Les trajets arrêtés ne sont pas
+lus dans les motifs : ils sont déduits des évènements. Un trajet est arrêté quand sa flotte subit une `embuscade` et
+que ses vaisseaux du cadre d’avant « 14 », moins ses `perte_vc_*` et `perte_vt_*` de combat et d’embuscade, tombent à
+zéro ; il doit alors porter une seule issue, non appliquée, `flotte_vide`, ne publier aucun saut après l’embuscade et
+finir vide au cadre « 14 » sur le monde de l’embuscade. Hors de `combat_fallback_supported`, aucun de ces cas n’est
+admis. Même limite que NBL-D162 : le recalcul fait confiance aux cadres stockés.
+
+Garde du dépôt du Robotron (NBL-D70) et du Jihad (NBL-D63) : inchangées. Elles refusent toujours, au pire cas, le tir
+qui peut vider sa cible (`tir_destruction_complete_hors_tranche`), le tir sur une enveloppe publiée
+(`combat_flotte_vide_hors_tranche`) et la répartition mixte incertaine (`repartition_protections_mixtes_hors_tranche`,
+NBL-D155). La base ne lève plus dans ces cas : ces refus deviennent excessifs, sans risque pour l’invariant de
+NBL-D70, puisque P8 n’ajoute aucune levée. Leur relâchement est laissé à un lot de la garde.
+
+Dépôt : aucun refus nouveau. La condition `protections_mixtes_destruction_totale_a_verifier` disparaît, la condition
+`cible_vide_au_rapport` apparaît (NBL-D164) ; l’acceptation d’un lot ne change pas.
+
+Mesures (fuzz différentiel contre `main`, `214d23c`, processus séparés) : aucun tour résolu ne change ; seuls changent
+des tours qui levaient un code de `P8_CODES` (`--comparer … --seul-p8`) ; sous `before_p8`, le candidat redonne les
+traces de `main` octet pour octet. Rejoués avec les tests de `main`, les 78 253 appels que `main` résout et que le
+candidat rejoue donnent le même résultat à tirage égal (78 233 ; les 20 autres sont des appels du fuzz du Jihad joués
+sous une autre graine : le `rng` partagé du test se décale après une galaxie que `main` arrêtait, et la graine des
+tirages est celle de la galaxie, pas d’un tour résolu qui changerait) ; les 478 levées qui changent sont toutes des
+codes de `P8_CODES`.
+Recommandation retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+Voir [la parité dépôt-résolution](parite-depot-resolution.md#p8--limites-du-combat-réalisé).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

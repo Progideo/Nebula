@@ -94,15 +94,19 @@ def resolve_ambush_attack(attacker: NavalForce, target: NavalForce) -> tuple[Nav
     return _remaining(target, damage), damage
 
 
-def resolve_concentrated(shooters: tuple[NavalForce, ...], target: NavalForce) -> tuple[NavalForce, Damage]:
-    """NBL-D11 : la somme exacte subit un seul arrondi et une seule défense."""
+def resolve_concentrated(shooters: tuple[NavalForce, ...], target: NavalForce, *,
+                         fleeing: bool = False) -> tuple[NavalForce, Damage]:
+    """NBL-D11 : la somme exacte subit un seul arrondi et une seule défense.
+
+    `fleeing` (lot P8, NBL-D165) : la cible fuit, son coefficient effectif est divisé par deux (§ VII.1.6).
+    """
     if type(shooters) is not tuple or len(shooters) < 2:
         raise ValueError("tirs_concentres_invalides")
     _validate(target)
     for shooter in shooters:
         _validate(shooter)
     strength = sum((_attack_strength(shooter) for shooter in shooters), Fraction(0))
-    damage = _damage_for_strength(strength, target)
+    damage = _damage_for_strength(strength, target, fleeing=fleeing)
     return _remaining(target, damage), damage
 
 

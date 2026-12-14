@@ -17,6 +17,7 @@ from test_observation_research_turn import A_REPORT, B_REPORT, STATE as BASE, pr
 from test_radar_projection import change
 from test_research_turn import MEMBERS, record
 from test_turns import H, TICK
+from parite_fuzz import before_p8
 
 
 STATE = replace(BASE, profile=FLEET_AMBUSH_PROFILE,
@@ -74,8 +75,10 @@ class FleetAmbushTests(unittest.TestCase):
         with self.assertRaisesRegex(UnsupportedScenario, "embuscade_multiple_ou_neutre_hors_tranche"):
             run(ROUTE, state=multiple)
         small = replace(STATE, fleets=(replace(STATE.fleets[0], vc=2, cargo_mp=0), STATE.fleets[1]))
-        with self.assertRaisesRegex(UnsupportedScenario, "embuscade_flotte_detruite_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "embuscade_flotte_detruite_hors_tranche"):
             run(ROUTE, state=small)
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        run(ROUTE, state=small)
 
     def test_cyclic_extremities_are_not_counted_as_another_ambush(self):
         loop = replace(ROUTE, path=("N", "A0", "N"))

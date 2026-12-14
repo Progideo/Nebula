@@ -16,6 +16,7 @@ from nebula.knowledge import (
 from nebula.publication import PublishedReport
 from nebula.turns import GameTurns, Mode
 from test_turns import H, TICK
+from parite_fuzz import before_p8
 
 
 def world(ident, links, owner=None):
@@ -135,8 +136,10 @@ class RouteTurnTests(unittest.TestCase):
         self.assertEqual(finish(build_state, (ROUTE, build)).final.fleets[0].world, "W3")
         colocated = replace(STATE, fleets=(STATE.fleets[0], replace(STATE.fleets[1], world="A0")))
         fire = Order("tir", "B", Action.FIRE, "FB", "FA")
-        with self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_hors_tranche"):
+        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_hors_tranche"):
             finish(colocated, (ROUTE, fire))
+        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        finish(colocated, (ROUTE, fire))
 
     def test_author_report_knows_own_visits_only_and_preview_cannot_know_hidden_facts(self):
         result = finish()

@@ -491,14 +491,15 @@ class MultiTurnFuzzTests(unittest.TestCase):
                     if p.role != "robotron":
                         self.assertEqual(result.score(p.id), base.score(p.id))
                         continue
+                    # Tirs isolés seulement (NBL-D67) : une perte commune (D11, lot P8) n'a pas de tireur.
                     destroyed = sum(e.amount for e in base.events
-                                    if e.kind in ("perte_vc_combat", "perte_vt_combat")
+                                    if e.kind in ("perte_vc_combat", "perte_vt_combat") and e.target is not None
                                     and next(f.owner for f in state.fleets if f.id == e.target) == p.id)
                     self.assertEqual(motives(result, p.id), {MOTIVE: 2 * destroyed})
                     self.assertEqual(result.score(p.id).total, p.score + 2 * destroyed)
                     stats["points_du_robotron"] += 2 * destroyed
                 stats["pertes_du_robotron_sans_point"] += sum(
-                    e.amount for e in result.events if e.kind == "perte_vc_combat"
+                    e.amount for e in result.events if e.kind == "perte_vc_combat" and e.target is not None
                     and e.player in ("R", "S") and next(f.owner for f in state.fleets if f.id == e.target) != e.player
                     and next(f.owner for f in state.fleets if f.id == e.target) not in ("R", "S"))
                 state = following(state, result, f"v{state.turn + 1}")

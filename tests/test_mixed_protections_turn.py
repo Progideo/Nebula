@@ -18,6 +18,7 @@ from test_protection_fire_turn import (
     A_REPORT, B_REPORT, COUNTER, FIRE, MEMBERS, STATE, change, record, run, target, update_fleet, view,
 )
 from test_turns import H, TICK
+from parite_fuzz import before_p8
 
 
 CASE = change(update_fleet(replace(STATE, profile=MIXED_PROTECTIONS_PROFILE), "FA", vc=8),
@@ -33,8 +34,10 @@ class MixedProtectionTests(unittest.TestCase):
                          [("tir_protections", None), ("perte_vi_combat", 3), ("perte_vp_combat", 1)])
         self.assertEqual(target(result, "capture").owner, "B")
         for prior in (AMBUSH_SUPPRESSION_PROFILE, COMBAT_PILOT_PROFILE):
-            with self.assertRaisesRegex(UnsupportedScenario, "repartition_protections_mixtes_hors_tranche"):
+            with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "repartition_protections_mixtes_hors_tranche"):
                 run(FIRE, state=replace(CASE, profile=prior))
+            # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+            run(FIRE, state=replace(CASE, profile=prior))
 
     def test_split_matches_each_successive_loss_and_does_not_assume_small_stocks(self):
         for vi in range(10):
@@ -61,7 +64,11 @@ class MixedProtectionTests(unittest.TestCase):
                 context = game.player_turn("compte-A")
                 return preview(context.knowledge, context.profile, (FIRE,))
 
-        narrow = preview_for(CASE, AMBUSH_SUPPRESSION_PROFILE)
+        with before_p8(None):
+            narrow = preview_for(CASE, AMBUSH_SUPPRESSION_PROFILE)
+        # Lot P8 (NBL-D163) : D12 s'applique aussi là où le profil refusait ; l'aperçu n'annonce plus de levée.
+        self.assertNotIn("protections_mixtes_destruction_totale_a_verifier",
+                         {d.code for d in preview_for(CASE, AMBUSH_SUPPRESSION_PROFILE).review.diagnostics})
         extended = preview_for(CASE, MIXED_PROTECTIONS_PROFILE)
         self.assertEqual(extended, preview_for(altered, MIXED_PROTECTIONS_PROFILE))
         self.assertTrue(extended.review.accepted)

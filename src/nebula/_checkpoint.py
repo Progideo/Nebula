@@ -21,7 +21,10 @@ from .coloniser import (
     WORLD_FIRE_ACTIONS, world_fire_supported,
     CATALOGUE, HIDDEN_BUDGET_REFUSAL, _blockade_rules, blockade_supported, budget_refusals, capture_supported,
     hidden_budget_supported, opening_budgets, production_claims, weight_one_budget,
+    COMBAT_ACTIONS, duel_supported,
 )
+from . import coloniser as _engine
+from ._combat_turn import IDLE_SHOOTER, IDLE_TARGET
 from ._blockade_turn import BlockadeWindow
 from .industry_blockade import BlockadeOutsideSlice
 from ._jihad_turn import jihad_targets
@@ -770,6 +773,90 @@ def _valid_result_budget(initial, orders, result) -> bool:
                     and o.phase == CATALOGUE[owners[o.id].action].phase for o in marked))
 
 
+def _valid_result_combat_fallback(initial, orders, result) -> bool:
+    """Lot P8 (NBL-D164, NBL-D167) : motifs nouveaux du poids 14, recalculés depuis le lot gelé et les cadres.
+
+    - Tir sans effet : sur les flottes de la phase qui précède le cadre « 14 » (état d'avant les tirs), chaque ordre de
+      tir dont la flotte tireuse n'a aucun vaisseau porte `IDLE_SHOOTER`, sinon chaque ordre dont la cible n'en a aucun
+      porte `IDLE_TARGET` ; exactement ceux-là, non appliqués, une seule issue par ordre, phase et joueur de l'ordre.
+      Aucun ne publie de tir (`tir_flotte`) ni de perte de son fait ; une cible vide ne subit aucune perte de combat
+      (`perte_*_combat`, `tir_concentre`) et reste vide au cadre « 14 ».
+    - Trajet arrêté par une embuscade : la liste est déduite des évènements, non des motifs. Un trajet est arrêté quand
+      sa flotte subit une `embuscade` et que les vaisseaux du cadre d'avant « 14 », moins ses pertes de combat
+      (`perte_vc_combat`, `perte_vt_combat`) et d'embuscade (`perte_vc_embuscade`, `perte_vt_embuscade`), tombent à
+      zéro. Chacun porte une seule issue, non appliquée, `flotte_vide` ; aucun saut n'est publié après l'embuscade, et
+      la flotte finit, au cadre « 14 », vide sur le monde de l'embuscade.
+
+    Hors de la règle (`combat_fallback_supported`), aucune issue de tir ne porte ces motifs et aucun trajet n'est
+    arrêté par une embuscade.
+    """
+    fire = {o.id: o for o in orders if o.action in COMBAT_ACTIONS}
+    marked = [o for o in result.outcomes
+              if o.id in fire and getattr(o, "reason", None) in (IDLE_SHOOTER, IDLE_TARGET)]
+    routes = {o.subject: o for o in orders if o.action is Action.ROUTE}
+    combat = [e for e in result.events if e.phase == "14"]
+    ambushed = {e.subject: e.target for e in combat if e.kind == "embuscade"}
+    labels = [frame.phase for frame in result.phases]
+    framed = "14" in labels and labels.index("14") > 0
+    before = {f.id: f for f in result.phases[labels.index("14") - 1].fleets} if framed else {}
+    after = {f.id: f for f in result.phases[labels.index("14")].fleets} if framed else {}
+    lost = Counter()
+    for e in combat:
+        if e.kind in ("perte_vc_combat", "perte_vt_combat", "perte_vc_embuscade", "perte_vt_embuscade"):
+            if type(e.amount) is not int or e.amount <= 0:
+                return False
+            lost[e.subject] += e.amount
+    stopped = {}
+    for ident, world in ambushed.items():
+        fleet = before.get(ident)
+        if ident not in routes or (fleet is None and framed):
+            return False
+        if fleet is not None:
+            left = fleet.vc + fleet.vt - lost[ident]
+            if left < 0:
+                return False
+            if not left:
+                stopped[ident] = world
+    if not (duel_supported(initial.profile) and _engine.combat_fallback_supported(initial.profile)) or not framed:
+        return not marked and not stopped
+    expected = {}
+    for o in fire.values():
+        shooter, target = before.get(o.subject), before.get(o.target)
+        if shooter is None or target is None:
+            return False
+        if not (shooter.vc + shooter.vt):
+            expected[o.id] = IDLE_SHOOTER
+        elif not (target.vc + target.vt):
+            expected[o.id] = IDLE_TARGET
+    by_order = Counter(o.id for o in result.outcomes)
+    outcomes = {o.id: o for o in result.outcomes}
+    for ident, world in stopped.items():
+        order, fleet = routes[ident], after.get(ident)
+        outcome = outcomes.get(order.id)
+        if (outcome is None or outcome.applied or getattr(outcome, "reason", None) != IDLE_SHOOTER
+                or by_order[order.id] != 1 or fleet is None or fleet.vc + fleet.vt or fleet.world != world):
+            return False
+        trail = [e for e in combat if e.subject == ident and e.kind in ("saut_trajet", "embuscade")]
+        if trail[-1].kind != "embuscade" or trail[-2:-1] != [replace(trail[-1], kind="saut_trajet")]:
+            return False
+    for o in marked:
+        order = fire[o.id]
+        if any(e.kind == "tir_flotte" and e.subject == order.subject and e.target == order.target
+               or e.kind.startswith("perte_") and e.subject == order.target and e.target == order.subject
+               for e in combat):
+            return False
+        if expected.get(o.id) == IDLE_TARGET:
+            victim = after.get(order.target)
+            if (victim is None or victim.vc + victim.vt
+                    or any(e.subject == order.target and (e.kind.startswith("perte_") and e.kind.endswith("_combat")
+                                                          or e.kind == "tir_concentre")
+                           for e in combat)):
+                return False
+    return ({o.id: o.reason for o in marked} == expected
+            and all(not o.applied and by_order[o.id] == 1 and o.player == fire[o.id].player
+                    and o.phase == CATALOGUE[fire[o.id].action].phase for o in marked))
+
+
 def _restore_turn(app, plans, record):
     initial, cutoff = record.initial, record.cutoff_observed_at
     number = initial.turn
@@ -948,6 +1035,7 @@ def _restore_turn(app, plans, record):
     _require(_valid_result_population_rights(initial, batch.engine_batch.orders, result))
     _require(_valid_result_world_fire(initial, batch.engine_batch.orders, result))
     _require(_valid_result_budget(initial, batch.engine_batch.orders, result))
+    _require(_valid_result_combat_fallback(initial, batch.engine_batch.orders, result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:
         try:

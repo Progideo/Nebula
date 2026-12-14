@@ -790,6 +790,35 @@ def hidden_budget_supported(profile: Profile) -> bool:
             or (capture_supported(profile) and blockade_supported(_blockade_rules(profile))))
 
 
+def combat_fallback_supported(profile: Profile) -> bool:
+    """Lot P8 de la parité (NBL-D163 à NBL-D168) : règles complètes du combat là seulement où le profil refuse.
+
+    Tout profil doté des tirs de flotte (`duel_supported`). Au poids 14, une situation que le profil refusait suit :
+
+    - NBL-D163 (classe (a)) : les chaînes, cycles et tirs concentrés (`combat-chaines/1`, D11 de
+      `tirs-concentres/1`), la flotte vidée par un tir ou en fuite (`flottes-videes/1`), la fuite d'un saut direct
+      (`fuite-directe/1`) et la répartition D12 des protections mixtes (`tirs-protections-mixtes/1`), au lieu de
+      `combat_multilateral_hors_tranche`, `tirs_concentres_hors_tranche`, `combat_flotte_detruite_hors_tranche`,
+      `fuite_flotte_detruite_hors_tranche`, `fuite_combat_hors_tranche` et
+      `repartition_protections_mixtes_hors_tranche` ;
+    - NBL-D164 : un tir dont la flotte tireuse ou la cible n'a aucun vaisseau au poids 14 est sans effet sur sa
+      cible, motivé (`flotte_vide`, `cible_vide`), au lieu de `combat_flotte_vide_hors_tranche` ; le tir d'une flotte
+      armée sur une cible vide reste une agression (il déclenche les tirs conditionnels), celui d'une flotte vide non ;
+    - NBL-D165 : une flotte qui quitte son monde par un trajet fuit comme par un saut direct (§ VII.1.6), aussi sous
+      plusieurs tirs ou quand son tireur est visé, au lieu de `fuite_combat_hors_tranche` et
+      `fuite_combat_non_isole_hors_tranche` ;
+    - NBL-D166 : un trajet par un monde dont les protections sont visées au même tour lit l'état d'après ces tirs,
+      au lieu de `traversee_monde_vise_hors_tranche` ;
+    - NBL-D167 : une flotte vidée par une embuscade est immobilisée au monde de l'embuscade (§ VII.1.5), au lieu de
+      `embuscade_flotte_detruite_hors_tranche` ;
+    - NBL-D168 : plusieurs tirs sur les protections d'un même monde suivent D11, D12, puis le prorata de NBL-D60,
+      au lieu de `tirs_concentres_protections_hors_tranche`.
+
+    Un tour que le profil résolvait donne le même résultat : chaque règle ne joue que là où il levait.
+    """
+    return duel_supported(profile)
+
+
 def flee_supported(profile: Profile) -> bool:
     return profile == FLEE_PROFILE or blockade_supported(profile)
 
@@ -4813,12 +4842,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     protection_orders = tuple(o for o in orders if o.action is Action.FIRE_PROTECTIONS)
     try:
         protections = plan_protection_shots(protection_orders, worlds, fleets, players,
-                                            mixed=mixed_protection_fire_supported(state.profile),
-                                            jihads=jihad_targets(ledger))
+                                            # NBL-D163 : D12 là où le profil refuse la répartition mixte.
+                                            mixed=(mixed_protection_fire_supported(state.profile)
+                                                   or combat_fallback_supported(state.profile)),
+                                            jihads=jihad_targets(ledger),
+                                            # NBL-D168 : D11 et D12 là où le profil refuse plusieurs tireurs.
+                                            concentrated=combat_fallback_supported(state.profile))
     except ProtectionOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     targeted_worlds = {shot.world for shot in protections}
-    if targeted_worlds and any(
+    # NBL-D166 : là où le profil refusait, la traversée lit l'état d'après les tirs sur les protections (§ VIII.1 :
+    # dégâts, phase 1 les protections, puis « Résolution des déplacements », embuscades comprises).
+    if targeted_worlds and not combat_fallback_supported(state.profile) and any(
         o.action is Action.ROUTE and fleets[o.subject].vc + fleets[o.subject].vt
         and any(step in targeted_worlds for step in o.path[:-1]) for o in orders
     ):
@@ -4937,7 +4972,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                          allow_fleet_depletion=fleet_destruction_supported(state.profile),
                                          jihads=jihad_targets(ledger),
                                          # Lot C2 (NBL-D115) : MP et populations dans la défense de la cible.
-                                         carried=carried_people())
+                                         carried=carried_people(),
+                                         # Lot P8 (NBL-D163 à NBL-D165) : règles complètes là où le profil refuse.
+                                         fallback=combat_fallback_supported(state.profile))
         except CombatOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
         people_lost = dict(combat.population_losses)
@@ -4971,6 +5008,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 events.append(Event("14", "martyrs_en_cargaison", target, victim, author, lost_c))
         for shot in combat.shots:
             order, damage = shot.order, shot.damage
+            if shot.idle is not None:
+                # NBL-D164 : sans effet sur la cible, ni évènement ni perte ; l'agression (`cible_vide`) a joué
+                # dans `resolve_combat_shots`, sur les tirs conditionnels.
+                outcome(order, shot.idle)
+                continue
             if damage is None and not shot.grouped:
                 outcome(order, "condition_non_remplie")
                 continue
@@ -5091,7 +5133,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             try:
                 ambushes = plan_fleet_ambushes(eligible, fleets, worlds, players,
                                               {o.subject for o in orders if CATALOGUE[o.action].exclusive},
-                                              suppressed=suppressed_ambushes)
+                                              suppressed=suppressed_ambushes,
+                                              fallback=combat_fallback_supported(state.profile))
             except AmbushOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
         elif transit_outside_slice(eligible, fleets, worlds):
@@ -5115,12 +5158,16 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     if amount:
                         events.append(Event("14", f"perte_{kind}_trou_noir", f.id, o.player, amount=amount))
                 continue
-            outcome(o)
+            ambush = ambushes.get(f.id) if o.action is Action.ROUTE else None
+            # NBL-D167 : vidée par l'embuscade, la flotte est immobilisée au monde de l'embuscade (§ VII.1.5 p. 40),
+            # comme une fuite interceptée (`flotte_vide`, `flottes-videes/1`) ; ses sauts jusque-là restent publiés.
+            stopped = ambush is not None and not (ambush.survivor.vc + ambush.survivor.vt)
+            outcome(o, "flotte_vide" if stopped else None)
             if o.action is Action.ROUTE:
-                ambush = ambushes.get(f.id)
                 advance_treasure_orbit(o, f, o.path[-1], ambush=ambush is not None)
-                fleets[f.id] = replace(ambush.survivor if ambush else f, world=o.path[-1])
-                for index, step in enumerate(o.path):
+                fleets[f.id] = replace(ambush.survivor if ambush else f,
+                                       world=o.path[ambush.step] if stopped else o.path[-1])
+                for index, step in enumerate(o.path[:ambush.step + 1] if stopped else o.path):
                     events.append(Event("14", "saut_trajet", f.id, o.player, step))
                     if ambush is not None and ambush.step == index:
                         damage = ambush.damage

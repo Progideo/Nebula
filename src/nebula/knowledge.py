@@ -20,7 +20,8 @@ from .coloniser import (
     population_capture_supported, POPULATION_CARGO_SHRINK, POPULATION_UNLOADS, convert_cargo_supported,
     repeated_population_orders, ROBOT_CARGO_ACTIONS, robot_cargo_supported, WORLD_FIRE_ACTIONS,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
-    capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
+    capture_supported, combat_fallback_supported, construction_supported, explorer_meva_mines_supported,
+    explorer_meva_supported,
     fleet_ambush_supported, mp_contention_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
     industry_supported, local_mining_workforce_supported, order_shape,
@@ -699,6 +700,9 @@ def validate(
                 world_probes[order.subject, WORLD_PROBES[order.action]].append(order.id)
 
     neighbours = {f.id: f.world for f in foreign_fleets if f.owner not in (None, view.player)}
+    # NBL-D164 (lot P8) : flottes d'autrui publiées sans vaisseau (enveloppes vides).
+    published_empty = {f.id for f in foreign_fleets
+                       if not (f.total if isinstance(f, TotalFleet) else f.vc + f.vt)}
     locations = {**neighbours, **{key: fleet.world for key, fleet in fleets.items()}}
     neutral_locations = ({f.id: f.world for f in foreign_fleets if f.owner is None}
                          if armed_neutrals_supported(profile) else {})
@@ -1032,7 +1036,9 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "flotte_vide_pour_tir", (o.id,)))
             else:
                 protection_targets[fleet.world].append(o.id)
-                if details.vi and details.vp and not mixed_protection_fire_supported(profile):
+                # NBL-D163 (lot P8) : la répartition D12 s'applique là où le profil la refusait ; plus de levée.
+                if (details.vi and details.vp and not mixed_protection_fire_supported(profile)
+                        and not combat_fallback_supported(profile)):
                     diagnostics.append(Diagnostic("condition", "protections_mixtes_destruction_totale_a_verifier",
                                                   (o.id,)))
         elif o.action is Action.ROBOT_ATTACK:
@@ -1081,6 +1087,10 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "tir_flottes_ou_orbite_non_autorise", (o.id,)))
             elif available_ships(fleet) <= 0:
                 diagnostics.append(Diagnostic("erreur", "flotte_vide_pour_tir", (o.id,)))
+            elif o.target in published_empty and combat_fallback_supported(profile):
+                # NBL-D164 : sans vaisseau au poids 14 (aucun apport des poids 3 et 11), le tir est sans effet sur la
+                # cible ; direct, il reste une agression qui peut déclencher les tirs conditionnels de son propriétaire.
+                diagnostics.append(Diagnostic("condition", "cible_vide_au_rapport", (o.id,)))
         else:
             fleet = fleets.get(o.subject)
             denied = "flotte_ou_liaison_non_autorisee"
