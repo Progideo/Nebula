@@ -801,8 +801,9 @@ def combat_fallback_supported(profile: Profile) -> bool:
       `combat_multilateral_hors_tranche`, `tirs_concentres_hors_tranche`, `combat_flotte_detruite_hors_tranche`,
       `fuite_flotte_detruite_hors_tranche`, `fuite_combat_hors_tranche` et
       `repartition_protections_mixtes_hors_tranche` ;
-    - NBL-D164 : un tir dont la flotte tireuse ou la cible n'a aucun vaisseau au poids 14 est sans effet, motivé
-      (`flotte_vide`, `cible_vide`) et n'est pas une agression, au lieu de `combat_flotte_vide_hors_tranche` ;
+    - NBL-D164 : un tir dont la flotte tireuse ou la cible n'a aucun vaisseau au poids 14 est sans effet sur sa
+      cible, motivé (`flotte_vide`, `cible_vide`), au lieu de `combat_flotte_vide_hors_tranche` ; le tir d'une flotte
+      armée sur une cible vide reste une agression (il déclenche les tirs conditionnels), celui d'une flotte vide non ;
     - NBL-D165 : une flotte qui quitte son monde par un trajet fuit comme par un saut direct (§ VII.1.6), aussi sous
       plusieurs tirs ou quand son tireur est visé, au lieu de `fuite_combat_hors_tranche` et
       `fuite_combat_non_isole_hors_tranche` ;
@@ -5008,7 +5009,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         for shot in combat.shots:
             order, damage = shot.order, shot.damage
             if shot.idle is not None:
-                outcome(order, shot.idle)  # NBL-D164 : sans effet, ni évènement ni agression.
+                # NBL-D164 : sans effet sur la cible, ni évènement ni perte ; l'agression (`cible_vide`) a joué
+                # dans `resolve_combat_shots`, sur les tirs conditionnels.
+                outcome(order, shot.idle)
                 continue
             if damage is None and not shot.grouped:
                 outcome(order, "condition_non_remplie")

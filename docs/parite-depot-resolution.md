@@ -243,7 +243,8 @@ P1 déplace au tour suivant un refus sans ordre sur une mine assiégée (voir
    flotte vide ou sur une enveloppe, fuite par trajet ou sous plusieurs tirs, traversée d’un monde
    visé, flotte vidée par une embuscade et tirs concentrés sur les protections (c). Le tir sur une
    enveloppe publiée vide, y compris gardée par le propriétaire d’un monde protégé (NBL-D107), est
-   sans effet, avec une condition de dépôt (`cible_vide_au_rapport`) ; un refus serait excessif,
+   sans effet sur elle mais reste une agression (il déclenche les tirs conditionnels du propriétaire
+   visé), avec une condition de dépôt (`cible_vide_au_rapport`) ; un refus serait excessif,
    l’enveloppe pouvant recevoir des VC aux poids 3 ou 11 (voir [P8](#p8--limites-du-combat-réalisé)).
 
 ## P1 — NBL-D55 réalisé
@@ -1568,7 +1569,8 @@ traite les refus du combat au poids 14 : `combat_flotte_detruite`, `fuite_flotte
 
 Chaque levée a été rejouée avec le seul lot de son auteur (les autres joueurs sans ordre) : si elle lève encore, un
 refus au dépôt pourrait la prévenir (b) ; sinon, elle naît de la combinaison des lots, information cachée à l’auteur.
-1 000 galaxies des 15 profils lançables, référence `main` (`214d23c`) :
+1 000 galaxies des 15 profils lançables, référence `main` (`214d23c`). Les colonnes comptent des tours refusés (une
+levée par galaxie, le fuzz s’arrêtant au premier refus) :
 
 | Code | Refus | Lot seul | Lots combinés | Classe retenue | Décision |
 |---|---|---|---|---|---|
@@ -1586,8 +1588,13 @@ refus au dépôt pourrait la prévenir (b) ; sinon, elle naît de la combinaison
 
 Un refus au dépôt (classe (b)) a été écarté pour tous les codes. Les fuites et les tirs à plusieurs naissent toujours,
 ou presque, de la combinaison des lots. Pour la destruction, une garde au pire cas, comme
-`tir_destruction_complete_hors_tranche` de la garde du Robotron, refuserait 2 653 des 4 855 lots avec tir ; 390
-seulement levaient seuls la destruction, soit 85 % de refus excessifs. Pour l’enveloppe, l’auteur ne sait pas si son
+`tir_destruction_complete_hors_tranche` de la garde du Robotron, refuserait 2 653 des 4 855 lots avec tir ; 390 lots
+seulement levaient seuls la destruction, soit 85 % de refus excessifs. Cette mesure compte des lots, non des tours :
+chaque lot avec tir est rejoué seul à chaque tour avec ordres, y compris quand le tour combiné ne levait pas la
+destruction, et `fuite_flotte_detruite` y compte avec `combat_flotte_detruite` ; les 175 du tableau sont des tours.
+Elle porte sur les 15 profils lançables seuls (pas leurs prédécesseurs). La garde simulée prend ATT 1 et la DEF
+inconnue (DEF 1) ; c’est l’ATT et la DEF réels de tous les joueurs de ces galaxies (aucun lot n’a un autre ATT) :
+refaite avec l’ATT et la DEF réels, la mesure donne les mêmes nombres. Pour l’enveloppe, l’auteur ne sait pas si son
 propriétaire y versera des VC aux poids 3 ou 11 : le dépôt l’avertit seulement (`cible_vide_au_rapport`, condition non
 bloquante). La règle de la destruction, des chaînes, de D11, de la fuite directe et de D12 existe déjà dans un profil
 plus récent (classe (a)) ; les autres cas suivent le texte de R02 (classe (c), NBL-D164 à NBL-D168).
@@ -1600,7 +1607,8 @@ Prédicat `combat_fallback_supported` (`src/nebula/coloniser.py`) : vrai dans le
 - `src/nebula/_combat_turn.py` : `resolve_combat_shots(…, fallback=True)` admet chaînes et cycles, tirs concentrés
   (D11), flotte vidée (M10b), fuite par saut direct ou par trajet, sous un ou plusieurs tirs (NBL-D165) ; un tir dont
   la flotte tireuse ou la cible est vide avant les tirs devient un tir sans effet (`Shot.idle`, motifs `flotte_vide`
-  et `cible_vide`, NBL-D164), retiré des tirs et des agressions ;
+  et `cible_vide`, NBL-D164), retiré des tirs ; le tir d’une flotte armée sur une cible vide reste une agression
+  (`firing_orders` : il déclenche les tirs conditionnels du propriétaire visé), celui d’une flotte vide non ;
 - `src/nebula/duel.py` : `resolve_concentrated(…, fleeing=…)` divise par deux le CDef d’une cible en fuite ;
 - `src/nebula/_protection_turn.py` : `plan_protection_shots(…, concentrated=True)` additionne les tirs sur les
   protections d’un même monde (D11), répartit la perte en VI et VP (D12), puis la partage entre tireurs au prorata
@@ -1612,9 +1620,10 @@ Prédicat `combat_fallback_supported` (`src/nebula/coloniser.py`) : vrai dans le
   (NBL-D166) ;
 - `src/nebula/knowledge.py` et `src/nebula/_draft_html.py` : la condition
   `protections_mixtes_destruction_totale_a_verifier` disparaît sous la règle ; la condition non bloquante
-  `cible_vide_au_rapport` signale un tir sur une flotte d’autrui publiée sans vaisseau ;
-- `src/nebula/_checkpoint.py` : `_valid_result_combat_fallback` recalcule les tirs sans effet et vérifie le trajet
-  arrêté par une embuscade (NBL-D169) ;
+  `cible_vide_au_rapport` signale un tir sur une flotte d’autrui publiée sans vaisseau : sans effet sur elle si elle
+  n’en reçoit pas, mais une agression s’il est direct ;
+- `src/nebula/_checkpoint.py` : `_valid_result_combat_fallback` recalcule les tirs sans effet, sans tir ni perte
+  publiés sur leur cible, et déduit des évènements d’embuscade et de perte le trajet arrêté (NBL-D169) ;
 - `tests/parite_fuzz.py` : `before_p8` (`--avant-p8`), inclus dans `before_p7`, donc dans tous les `before_*`
   antérieurs ; `P8_CODES` ; `compare_traces(…, only={"p8"})` et `--comparer … --seul-p8`.
 
@@ -1677,9 +1686,17 @@ même.
 | Empereurs, 15 profils lançables, 1 000 galaxies | 15 000 | 52 650 → 55 532 | 944, 944, 910 | 0 |
 | Empereurs, 85 autres profils, 150 galaxies | 12 750 | 39 956 → 42 184 | 726, 726, 705 | 0 |
 | Pirate, 4 profils, 300 galaxies | 1 200 | 4 178 → 4 350 | 53, 53, 48 | 0 |
+| Empereurs, 15 profils lançables, 300 galaxies | 4 500 | 15 788 → 16 658 | 278, 278, 269 | 0 |
+| Idem, `--sans-ordre=5` (tours 8 à 12 sans ordre) | 4 500 | 33 427 → 35 511 | 278, 278, 269 | 0 |
 
 Les traces du candidat sous `--avant-p8` sont identiques à celles de `main` : octet pour octet pour les 300 galaxies
-des 12 profils, à l’égalité JSON près pour les trois autres variantes.
+des 12 profils et pour les deux variantes à 300 galaxies des 15 profils lançables, à l’égalité JSON près pour les trois
+autres variantes.
+
+Le tir sur une enveloppe compté comme agression (NBL-D164) ne change que des tours qui levaient sur `main` : le tableau
+est le même avant et après ce choix. Il change le contenu de 5 tours résolus sur les 15 000 galaxies des 15 profils
+lançables, tous dans des galaxies que `main` arrêtait sur un code de `P8_CODES` (riposte conditionnelle du propriétaire
+visé), sans changer aucun statut ; aucune trace des 85 autres profils ni de la variante à Pirate ne change.
 
 ```sh
 git worktree add --detach /tmp/wt-main-ref main
@@ -1691,8 +1708,11 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces --avant-p8 | cmp 
 
 Différentiel des modules de test : les tests de `main` ont été joués avec la source de `main` puis avec celle du
 candidat, un crochet consignant chaque appel de `resolve_turn` (empreinte de l’état et du lot, tirages, résultat). Des
-78 253 appels que `main` résout et que le candidat rejoue, 78 233 donnent le même résultat aux mêmes tirages ; les 20
-autres, dans le fuzz de `JihadOverkillTests`, suivent un autre tirage après une galaxie qui a divergé. Les 478
+78 253 appels que `main` résout et que le candidat rejoue, 78 233 donnent le même résultat aux mêmes tirages. Les 20
+autres viennent du fuzz de `JihadOverkillTests`, pas d’un tour résolu qui changerait : le test tire ses galaxies d’un
+`rng` partagé et joue chacune sous sa propre graine (`outcome(state, batch, seed)`). Après une galaxie que `main`
+arrêtait sur un code de P8 et que le candidat poursuit, le `rng` se décale ; un même état et un même lot reviennent
+alors sous la graine d’une autre galaxie, donc avec d’autres tirages. Les 478
 levées qui changent sont toutes des codes de `P8_CODES` (`combat_flotte_detruite` 196, `combat_flotte_vide` 148,
 `fuite_combat` 46, `fuite_flotte_detruite` 33, autres 55). Les 30 échecs et l’erreur des tests de `main` avec le candidat
 sont les oracles qui attendaient ces levées (voir les tests ajustés).
@@ -1710,9 +1730,18 @@ puisque P8 n’ajoute aucune levée.
 `_valid_result_combat_fallback`, appelée par `_restore_turn` après le recalcul du budget, recalcule ce qui est
 nouveau : sur les flottes de la phase qui précède le cadre « 14 », chaque ordre de tir dont la flotte tireuse est vide
 porte `flotte_vide`, sinon chaque ordre dont la cible est vide porte `cible_vide`, et aucun autre ordre de tir ne porte
-ces motifs ; un trajet `flotte_vide` arrêté par une embuscade finit vide, au cadre « 14 », sur le monde de
-l’évènement `embuscade`. Hors de `combat_fallback_supported`, aucun de ces cas n’est admis. Mesure : 300 galaxies des 15
-profils, 15 788 résultats sans P8 et 16 658 avec P8 passent tous le recalcul ; 117 tirs sans effet chez le candidat.
+ces motifs. Un tir sans effet ne publie ni `tir_flotte` ni perte de son fait (évènement `perte_*` sur sa cible au nom
+du tireur) ; la cible d’un tir `cible_vide` ne subit aucune perte de combat (`perte_*_combat`, `tir_concentre`) et
+reste vide au cadre « 14 ». Les trajets arrêtés ne sont pas lus dans les motifs, mais déduits des évènements : une
+flotte qui subit une `embuscade` et dont les vaisseaux du cadre d’avant « 14 », moins ses `perte_vc_*` et `perte_vt_*`
+de combat et d’embuscade, tombent à zéro a un trajet arrêté. Ce trajet doit porter une seule issue, non appliquée,
+`flotte_vide`, ne publier aucun `saut_trajet` après l’embuscade et finir vide, au cadre « 14 », sur le monde de
+l’embuscade. Hors de `combat_fallback_supported`, aucun de ces cas n’est admis. Mesure : 300 galaxies des 15 profils,
+15 788 résultats sans P8 et 16 658 avec P8 passent tous le recalcul ; 117 tirs sans effet et 15 trajets arrêtés chez
+le candidat. Parties durables (4 galaxies par profil des 97 profils dotés du tir, deux tours avec ordres et un sans) :
+les 248 parties créées avec `main` et les 248 créées avec le candidat se rouvrent, se restaurent et se rejouent avec le
+candidat (666 et 696 tours) ; les 12 parties que `main` arrêtait sur un code de P8 se résolvent avec le candidat
+(dont 6 `combat_flotte_vide` et 1 `embuscade_flotte_detruite`) et leur point de reprise se restaure.
 
 ### Preuves
 
@@ -1722,8 +1751,9 @@ profils, 15 788 résultats sans P8 et 16 658 avec P8 passent tous le recalcul ; 
   profil n’avait pas de fuite ; une fuite vidée ne part pas ; plusieurs tirs suivent les chaînes et D11 (un seul
   arrondi) ; dans `mines-conventions/1`, les protections mixtes suivent D12 ;
 - `P8EmptyFleetTests` : le tir sur une enveloppe publiée est sans effet (`cible_vide`) et le dépôt l’accepte avec la
-  condition `cible_vide_au_rapport` ; une enveloppe qui reçoit des VC au poids 11 est touchée comme avant ; le tir sans
-  effet ne déclenche pas de tir conditionnel ; un tireur vidé par ses propres transferts est sans effet (`flotte_vide`) ;
+  condition `cible_vide_au_rapport` ; une enveloppe qui reçoit des VC au poids 11 est touchée comme avant ; le tir sur
+  une enveloppe est une agression qui déclenche le tir conditionnel du propriétaire visé ; une flotte tireuse vide ne
+  le déclenche pas ; un tireur vidé par ses propres transferts est sans effet (`flotte_vide`) ;
 - `P8FleeTests` : un trajet fuit depuis son monde de départ ; une cible en fuite sous plusieurs tirs garde sa défense
   de fuite ;
 - `P8TraversalTests` : un trajet par un monde dont les protections sont détruites passe ; s’il en reste, il lève
@@ -1734,8 +1764,9 @@ profils, 15 788 résultats sans P8 et 16 658 avec P8 passent tous le recalcul ; 
   refuse toujours deux tirs du même auteur ;
 - `P8ProfilesTests` : `combat_fallback_supported` vaut `duel_supported` dans tous les profils nommés ;
 - `P8CheckpointTests` : partie durable dans v7, reprise SQLite (recalcul), dossier de rejeu d’arbitrage identique ; un
-  motif changé est refusé (`point_de_reprise_incoherent`) ; un trajet arrêté déplacé est refusé ; hors de la règle,
-  aucun cas n’est admis ;
+  motif changé est refusé (`point_de_reprise_incoherent`) ; un trajet arrêté déplacé est refusé ; un trajet arrêté
+  déclaré appliqué, sans motif, avec la flotte déplacée et un saut de plus, est reconnu par ses évènements et refusé ;
+  des pertes ou un `tir_flotte` ajoutés à un tir sans effet sont refusés ; hors de la règle, aucun cas n’est admis ;
 - `P8FuzzTests` : 150 galaxies de v1, v7 et `rapport-chargements-mp/1`, sans puis avec P8 : aucun tour résolu ni
   autre refus ne change, chaque refus de `P8_CODES` change et aucun ne subsiste.
 
@@ -1753,6 +1784,9 @@ joue son candidat sous `before_p8`.
 - **Gardes devenues excessives** : celles du Robotron et du Jihad refusent encore la destruction possible, le tir sur
   une enveloppe publiée et la répartition mixte incertaine (voir plus haut) ; leur relâchement est laissé à un lot de
   la garde.
+- **Double annonce cosmétique** : dans les profils du Robotron et du Jihad, un tir sur une enveloppe publiée reçoit à la
+  fois la condition `cible_vide_au_rapport` de l’aperçu et le refus de la garde (`combat_flotte_vide_hors_tranche`).
+  Le refus l’emporte, le lot est refusé ; la condition, qui annonce un tir sans effet, y est sans objet.
 - **Deux tirs du même auteur sur les mêmes protections** : le dépôt les refuse toujours
   (`tirs_concentres_protections_hors_tranche`), alors que la résolution sait les additionner (NBL-D168). Refus sûr,
   désormais excessif ; l’auteur peut réunir ses flottes.

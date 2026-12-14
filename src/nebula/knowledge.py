@@ -1088,7 +1088,8 @@ def validate(
             elif available_ships(fleet) <= 0:
                 diagnostics.append(Diagnostic("erreur", "flotte_vide_pour_tir", (o.id,)))
             elif o.target in published_empty and combat_fallback_supported(profile):
-                # NBL-D164 : sans vaisseau au poids 14 (aucun apport des poids 3 et 11), le tir est sans effet.
+                # NBL-D164 : sans vaisseau au poids 14 (aucun apport des poids 3 et 11), le tir est sans effet sur la
+                # cible ; direct, il reste une agression qui peut déclencher les tirs conditionnels de son propriétaire.
                 diagnostics.append(Diagnostic("condition", "cible_vide_au_rapport", (o.id,)))
         else:
             fleet = fleets.get(o.subject)

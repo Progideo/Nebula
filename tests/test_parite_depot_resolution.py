@@ -1592,10 +1592,11 @@ class P8CombatTests(unittest.TestCase):
 
 
 class P8EmptyFleetTests(unittest.TestCase):
-    """NBL-D164 (classe (c)) : un tir dont la flotte tireuse ou la cible n'a aucun vaisseau au poids 14 est sans effet,
-    motivé (`flotte_vide`, `cible_vide`), et n'est pas une agression. R02 § VII.1.1 p. 36 (« Les flottes, les VI et les
-    VP ont le droit de tirer » : ce sont les vaisseaux qui tirent et sont touchés), § VII.1.3 p. 39, § VIII.1 p. 47 ;
-    NBL-D148 pour le tir sur un monde."""
+    """NBL-D164 (classe (c)) : un tir dont la flotte tireuse ou la cible n'a aucun vaisseau au poids 14 est sans effet
+    sur sa cible, motivé (`flotte_vide`, `cible_vide`). Le tir d'une flotte armée sur une cible vide reste une agression
+    (R02 § VII.1.3 p. 39, « Est considéré comme une agression tout tir » ; § VIII.1 p. 47, chaque acte de combat est noté
+    avant les tirs conditionnels) ; celui d'une flotte vide ne tire pas et n'en est pas une (comme NBL-D148). R02
+    § VII.1.1 p. 36 (ce sont les vaisseaux qui tirent et sont touchés), § VIII.1 p. 47."""
 
     def test_a_shot_at_a_published_envelope_is_without_effect(self):
         for profile, peaceful in ((V1, True), (ROUTE_PROFILE, True), (CAPTURE_PROFILE, False), (V7, False),
@@ -1619,13 +1620,25 @@ class P8EmptyFleetTests(unittest.TestCase):
         self.assertEqual(played(state, *orders), before)
         self.assertEqual(losses(before, "FE"), {"perte_vc_combat": 2})
 
-    def test_an_idle_shot_is_not_an_aggression(self):
-        # FE2 d'E tire sous condition sur FA : le tir de FA sur l'enveloppe d'E, sans effet, ne la déclenche pas.
+    def test_a_shot_at_an_envelope_is_an_aggression(self):
+        # FE2 d'E tire sous condition sur FA : le tir de FA sur l'enveloppe d'E, sans effet sur elle, est une
+        # agression et la déclenche (4 VC à ATT 1 : n = 2, CD 1, 2 pertes).
         state = galaxy(V7, {}, armed("FA", "A", 4), envelope("FE", "E", peaceful=False), armed("FE2", "E", 4))
         orders = (fire("a", "A", "FA", "FE"), fire("e", "E", "FE2", "FA", conditional=True))
         result = p8_check(self, state, orders, "combat_flotte_vide_hors_tranche")
-        self.assertEqual([refused(result, "a"), refused(result, "e")], ["cible_vide", "condition_non_remplie"])
-        self.assertEqual(record(result.phase("14").fleets, "FA").vc, 4)
+        self.assertEqual([refused(result, "a"), refused(result, "e")], ["cible_vide", None])
+        self.assertEqual(losses(result, "FA"), {"perte_vc_combat": 2})
+        self.assertEqual(losses(result, "FE"), {})
+        self.assertFalse([e for e in result.events if e.kind == "tir_flotte" and e.subject == "FA"])
+        self.assertEqual(record(result.phase("14").fleets, "FA").vc, 2)
+
+    def test_an_empty_shooter_is_not_an_aggression(self):
+        # FA d'A n'a aucun vaisseau : son tir ne part pas (`flotte_vide`) et ne déclenche pas le tir conditionnel de FE.
+        state = galaxy(V7, {}, envelope("FA", "A", peaceful=False), armed("FB", "A", 3), armed("FE", "E", 4))
+        orders = (fire("a", "A", "FA", "FE"), fire("e", "E", "FE", "FB", conditional=True))
+        result = p8_check(self, state, orders, "combat_flotte_vide_hors_tranche")
+        self.assertEqual([refused(result, "a"), refused(result, "e")], ["flotte_vide", "condition_non_remplie"])
+        self.assertEqual((losses(result, "FB"), losses(result, "FE")), ({}, {}))
 
     def test_a_shooter_emptied_by_its_own_transfers_is_without_effect(self):
         # A transfère ses 4 VC de FA vers FB au poids 11, puis FA tire : sans effet (`flotte_vide`, comme NBL-D148).
@@ -1801,6 +1814,47 @@ class P8CheckpointTests(unittest.TestCase):
         self.assertFalse(_checkpoint._valid_result_combat_fallback(state, orders, replace(result, phases=phases)))
         with fuzz.before_p8(V7):
             self.assertFalse(_checkpoint._valid_result_combat_fallback(state, orders, result))
+
+    def test_a_stopped_route_is_found_from_the_events_not_from_its_reason(self):
+        # Contrefaçon : le trajet arrêté est déclaré appliqué, sans motif, et la flotte vide arrive à E0 avec un saut de
+        # plus. L'embuscade et sa perte (1 VC sur 1 au cadre d'avant « 14 ») suffisent à le reconnaître arrêté.
+        from nebula import _checkpoint
+        state = galaxy(V7, {}, armed("FE", "E", 20), armed("FB", "A", 1, world="A0"))
+        orders = (RouteOrder("b", "A", Action.ROUTE, "FB", path=("N", "E0")),)
+        result = played(state, *orders)
+        outcomes = tuple(replace(o, applied=True, reason=None) if o.id == "b" else o for o in result.outcomes)
+        moved = tuple(replace(f, world="E0") if f.id == "FB" else f for f in result.phase("14").fleets)
+        phases = tuple(replace(frame, fleets=moved) if frame.phase == "14" else frame for frame in result.phases)
+        jump = (Event("14", "saut_trajet", "FB", "A", "E0"),)
+        for forged in (replace(result, outcomes=outcomes),
+                       replace(result, outcomes=outcomes, phases=phases, events=result.events + jump),
+                       replace(result, events=result.events + jump)):
+            with self.subTest(forged=forged.outcomes):
+                self.assertFalse(_checkpoint._valid_result_combat_fallback(state, orders, forged))
+            with fuzz.before_p8(V7), self.subTest(forged=forged.outcomes, before_p8=True):
+                self.assertFalse(_checkpoint._valid_result_combat_fallback(state, orders, forged))
+
+    def test_an_idle_shot_publishes_neither_a_shot_nor_a_loss(self):
+        # Contrefaçon : pertes ajoutées à la cible d'un tir sans effet, au nom du tireur ou sur l'enveloppe visée.
+        from nebula import _checkpoint
+        for shooter, target, reason in ((envelope("FA", "A", peaceful=False), armed("FE", "E", 5), "flotte_vide"),
+                                        (armed("FA", "A", 4), envelope("FE", "E", peaceful=False), "cible_vide")):
+            state = galaxy(V7, {}, shooter, target)
+            orders = (fire("a", "A", "FA", "FE"),)
+            result = played(state, *orders)
+            with self.subTest(reason=reason):
+                self.assertEqual(refused(result, "a"), reason)
+                self.assertTrue(_checkpoint._valid_result_combat_fallback(state, orders, result))
+                hit = tuple(replace(f, vc=max(0, f.vc - 3)) if f.id == "FE" else f for f in result.phase("14").fleets)
+                phases = tuple(replace(frame, fleets=hit) if frame.phase == "14" else frame
+                               for frame in result.phases)
+                for extra in ((Event("14", "perte_vc_combat", "FE", "E", "FA", 3),),
+                              (Event("14", "tir_flotte", "FA", "A", "FE"),)):
+                    self.assertFalse(_checkpoint._valid_result_combat_fallback(
+                        state, orders, replace(result, events=result.events + extra, phases=phases)))
+        # Sur l'enveloppe, même une perte sans auteur (tir concentré d'un tiers) est exclue.
+        self.assertFalse(_checkpoint._valid_result_combat_fallback(state, orders, replace(
+            result, events=result.events + (Event("14", "tir_concentre", "FE", "E", amount=2),))))
 
 
 class P8FuzzTests(unittest.TestCase):

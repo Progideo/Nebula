@@ -4713,40 +4713,54 @@ n’a donc pas lieu »), § III.4 p. 9 (les flottes sont indestructibles), § VI
 
 Lecture écartée : refuser au dépôt tout tir qui peut vider sa cible au pire cas (classe (b), comme
 `tir_destruction_complete_hors_tranche` de la garde du Robotron). Mesure : sur 1 000 galaxies des 15 profils lançables
-et leurs prédécesseurs, cette garde refuserait 2 653 des 4 855 lots avec tir, dont 390 seulement levaient seuls la
-destruction (85 % de refus excessifs) ; la règle existe ailleurs.
+(eux seuls, sans leurs prédécesseurs), cette garde simulée refuserait 2 653 des 4 855 lots avec tir, dont 390 lots
+seulement levaient seuls la destruction (85 % de refus excessifs) ; la règle existe ailleurs. La garde simulée prend
+ATT 1 et la DEF inconnue (DEF 1), qui sont l’ATT et la DEF réels de tous les joueurs de ces galaxies : refaite avec
+l’ATT et la DEF réels, la mesure donne les mêmes nombres.
 Voir [la parité dépôt-résolution](parite-depot-resolution.md#p8--limites-du-combat-réalisé).
 
 ## NBL-D164 — Lot P8 : tir d’une flotte vide ou sur une flotte vide, sans effet (acceptée le 14 décembre 2026)
 
 Périmètre : celui de NBL-D163. Au poids 14, un ordre de tir (« F_f * F_g » ou « F_f ? F_g ») dont la flotte tireuse n’a
 aucun vaisseau sur l’état d’avant les tirs est sans effet, motif `flotte_vide` ; sinon, si la cible n’en a aucun, il est
-sans effet, motif `cible_vide`. L’issue n’est pas appliquée, sans évènement ni perte, et le tir n’est pas une agression :
-il ne déclenche aucun tir conditionnel. Il remplace la levée `combat_flotte_vide_hors_tranche`. Classe (c) : aucun
-profil ne tranchait ce cas ; NBL-D148 tranche de même le tir d’une flotte vide sur un monde (`flotte_vide`, sans
-effet, pas une agression).
+sans effet sur elle, motif `cible_vide`. Dans les deux cas, l’issue n’est pas appliquée et la cible ne subit rien :
+aucun évènement de tir, aucune perte. Il remplace la levée `combat_flotte_vide_hors_tranche`. Classe (c) : aucun profil
+ne tranchait ce cas.
+
+Agression : le tir direct d’une flotte armée sur une cible vide (`cible_vide`) **est une agression**, comme tout tir : il
+déclenche les tirs conditionnels du propriétaire visé, au même titre qu’un tir qui touche. C’est le seul effet
+d’agression que le moteur porte (§ VII.1.3, `firing_orders`). La flotte tireuse vide (`flotte_vide`) ne tire pas : son
+ordre n’est pas une agression et ne déclenche rien, comme le tir d’une flotte vide sur un monde (NBL-D148).
 
 Un tir sur une enveloppe publiée qui reçoit des vaisseaux avant le poids 14 (construction au poids 3, transfert au
 poids 11) s’applique comme avant. Le dépôt ajoute la condition non bloquante `cible_vide_au_rapport` quand la cible est
-une flotte d’autrui publiée sans vaisseau.
+une flotte d’autrui publiée sans vaisseau : le tir ne lui fera rien, mais un tir direct comptera comme une agression.
 
 Fréquence avant P8 dans les 15 profils lançables (1 000 galaxies) : 314 tours, premier code du combat dans chacun
 d’eux ; 275 tirs sur une enveloppe publiée (le lot de l’auteur levait seul), 37 sur une flotte vidée par les
 transferts de son propriétaire (information cachée), 2 d’une flotte tireuse vide.
 
-R02 § VII.1.1 p. 36 : ce sont les vaisseaux d’une flotte qui tirent et qui sont touchés ; § VII.1.2 p. 37 :
-« nombre de vaisseaux de la flotte 2 touchés » ; § VIII.1 p. 47 : les dégâts potentiels sont notés « sans tenir compte
-du nombre de vaisseaux restant à la cible ». Une enveloppe n’a rien à perdre ; une flotte sans vaisseau n’a rien pour
-tirer (§ VII.1.4 ne fait exception que pour le largage de la bombe).
+R02 § VII.1.3 p. 39 : « Est considéré comme une agression tout tir » ; § VIII.1 p. 47 : chaque « acte de combat » est
+noté avant de décider des tirs conditionnels, et les dégâts potentiels sont notés « sans tenir compte du nombre de
+vaisseaux restant à la cible ». Le texte ne fait pas dépendre l’agression de l’état de la cible ; il la fait dépendre
+du tir. § VII.1.1 p. 36 et § VII.1.2 p. 37 : ce sont les vaisseaux d’une flotte qui tirent (« nombre de vaisseaux de la
+flotte 2 touchés ») ; une enveloppe n’a rien à perdre, une flotte sans vaisseau n’a rien pour tirer (§ VII.1.4 ne fait
+exception que pour le largage de la bombe).
+
+NBL-D55 : la règle ne joue que dans un tour qui levait `combat_flotte_vide_hors_tranche` avant P8 ; le tir
+conditionnel qu’elle déclenche ne change donc aucun tour déjà résolu (différentiel `--seul-p8` contre `main`, et
+`--avant-p8` identique à `main`).
 
 Lectures écartées :
 
 - **Refuser au dépôt le tir sur une enveloppe publiée** (classe (b), `EMPTY_TARGET` de la garde du Robotron) :
   l’enveloppe peut recevoir des VC aux poids 3 et 11 par son propriétaire, et le refus ne couvrirait ni la flotte
   vidée par les transferts d’autrui ni celle de l’auteur ;
-- **Compter le tir sur une enveloppe comme une agression** (§ VII.1.3 : « Est considéré comme une agression tout
-  tir ») : la cible vide ne subit rien, et NBL-D148 traite déjà sans agression le tir qui n’a pas d’objet ; un tir
-  conditionnel déclenché par un tir sans effet changerait l’issue d’un tiers.
+- **Ne pas compter le tir sur une enveloppe comme une agression** (comme NBL-D148 pour la flotte tireuse vide) : la
+  lecture contredit « tout tir » de § VII.1.3. Elle priverait le propriétaire visé de sa riposte : son tir
+  conditionnel contre la flotte qui l’agresse ne partirait pas. Ce n’est pas l’issue d’un tiers qui change, mais
+  celle de la riposte du propriétaire visé. NBL-D148 ne s’y oppose pas : il traite un tir qui ne part pas faute de
+  vaisseau, alors qu’ici la flotte armée tire.
 Voir [la parité dépôt-résolution](parite-depot-resolution.md#p8--limites-du-combat-réalisé).
 
 ## NBL-D165 — Lot P8 : fuite par un trajet et fuite sous plusieurs tirs (acceptée le 14 décembre 2026)
@@ -4835,9 +4849,13 @@ dotés du tir, lançables ou non. Les trois conditions de NBL-D55 sont tenues :
 Point de reprise (`_checkpoint._valid_result_combat_fallback`) : ce qui est nouveau est recalculé. Sur les flottes de la
 phase qui précède le cadre « 14 », chaque ordre de tir dont la flotte tireuse est vide doit porter `flotte_vide`,
 sinon chaque ordre dont la cible est vide `cible_vide`, et aucun autre ordre de tir ne porte ces motifs (une issue,
-non appliquée, au poids et au nom du joueur de l’ordre). Un trajet `flotte_vide` dont la flotte a subi une embuscade
-doit finir vide au cadre « 14 » sur le monde de l’embuscade. Hors de `combat_fallback_supported`, aucun de ces cas
-n’est admis. Même limite que NBL-D162 : le recalcul fait confiance aux cadres stockés.
+non appliquée, au poids et au nom du joueur de l’ordre). Un tir sans effet ne publie ni `tir_flotte` ni perte de son
+fait ; une cible vide ne subit aucune perte de combat et reste vide au cadre « 14 ». Les trajets arrêtés ne sont pas
+lus dans les motifs : ils sont déduits des évènements. Un trajet est arrêté quand sa flotte subit une `embuscade` et
+que ses vaisseaux du cadre d’avant « 14 », moins ses `perte_vc_*` et `perte_vt_*` de combat et d’embuscade, tombent à
+zéro ; il doit alors porter une seule issue, non appliquée, `flotte_vide`, ne publier aucun saut après l’embuscade et
+finir vide au cadre « 14 » sur le monde de l’embuscade. Hors de `combat_fallback_supported`, aucun de ces cas n’est
+admis. Même limite que NBL-D162 : le recalcul fait confiance aux cadres stockés.
 
 Garde du dépôt du Robotron (NBL-D70) et du Jihad (NBL-D63) : inchangées. Elles refusent toujours, au pire cas, le tir
 qui peut vider sa cible (`tir_destruction_complete_hors_tranche`), le tir sur une enveloppe publiée
@@ -4851,8 +4869,10 @@ Dépôt : aucun refus nouveau. La condition `protections_mixtes_destruction_tota
 Mesures (fuzz différentiel contre `main`, `214d23c`, processus séparés) : aucun tour résolu ne change ; seuls changent
 des tours qui levaient un code de `P8_CODES` (`--comparer … --seul-p8`) ; sous `before_p8`, le candidat redonne les
 traces de `main` octet pour octet. Rejoués avec les tests de `main`, les 78 253 appels que `main` résout et que le
-candidat rejoue donnent le même résultat à tirage égal (78 233 ; les 20 autres suivent un autre tirage après une
-divergence du fuzz du Jihad) ; les 478 levées qui changent sont toutes des codes de `P8_CODES`.
+candidat rejoue donnent le même résultat à tirage égal (78 233 ; les 20 autres sont des appels du fuzz du Jihad joués
+sous une autre graine : le `rng` partagé du test se décale après une galaxie que `main` arrêtait, et la graine des
+tirages est celle de la galaxie, pas d’un tour résolu qui changerait) ; les 478 levées qui changent sont toutes des
+codes de `P8_CODES`.
 Recommandation retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
 Voir [la parité dépôt-résolution](parite-depot-resolution.md#p8--limites-du-combat-réalisé).
 
