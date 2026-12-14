@@ -18,7 +18,7 @@ from .coloniser import (
     Order, POPULATION_CARGO_ACTIONS, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder,
     UnsupportedScenario, population_cargo_refusals, population_cargo_supported, population_rights_supported,
     population_capture_supported, POPULATION_CARGO_SHRINK, POPULATION_UNLOADS, convert_cargo_supported,
-    repeated_population_orders, ROBOT_CARGO_ACTIONS, robot_cargo_supported,
+    repeated_population_orders, ROBOT_CARGO_ACTIONS, robot_cargo_supported, WORLD_FIRE_ACTIONS,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -1004,6 +1004,20 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "meva_capacite_miniere_hors_tranche", (o.id,)))
             else:
                 meva_claims[fleet.id].append(o)
+        elif o.action in WORLD_FIRE_ACTIONS:
+            # Lot R9 (R02 § VII.1.1 p. 36) : « F_f * P » et « F_f * I » sur le monde d'orbite, vu au tour, d'un autre
+            # joueur (NBL-D148) ; mines et tir sur les protections du même monde hors tranche (NBL-D151).
+            fleet = fleets.get(o.subject)
+            details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
+            if details is None or details.owner in (None, view.player):
+                diagnostics.append(Diagnostic("erreur", "tir_monde_ou_orbite_non_autorise", (o.id,)))
+            elif details.mining_capacity:
+                diagnostics.append(Diagnostic("erreur", "tir_monde_mine_hors_tranche", (o.id,)))
+            elif available_ships(fleet) <= 0:
+                diagnostics.append(Diagnostic("erreur", "flotte_vide_pour_tir", (o.id,)))
+            elif any(p.action is Action.FIRE_PROTECTIONS and p.subject in fleets
+                     and fleets[p.subject].world == fleet.world for p in orders):
+                diagnostics.append(Diagnostic("erreur", "tir_monde_et_protections_hors_tranche", (o.id,)))
         elif o.action is Action.FIRE_PROTECTIONS:
             fleet = fleets.get(o.subject)
             details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
@@ -1331,7 +1345,9 @@ ROBOT_LANDING_REFUSED = frozenset((Action.FIRE_PROTECTIONS, Action.TRANSFER_VC_T
 # Ordres de l'auteur sur ce monde dont l'issue (appliqué ou refus motivé) dépend du propriétaire après le poids 5,
 # sans levée possible : simple condition.
 ROBOT_LANDING_CONDITIONED = frozenset((Action.UNLOAD_MP, Action.LOAD_MP, Action.LOAD_POPULATION,
-                                       Action.LOAD_ROBOTS, Action.ROBOT_ATTACK, Action.DROP_BOMB))
+                                       Action.LOAD_ROBOTS, Action.ROBOT_ATTACK, Action.DROP_BOMB,
+                                       # Lot R9 (NBL-D148) : sans effet sur un monde pris ou vidé avant le poids 14.
+                                       Action.FIRE_POPULATIONS, Action.FIRE_INDUSTRIES))
 ROBOT_LANDING_REFUSAL = "ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche"
 
 
@@ -1710,6 +1726,11 @@ def preview(
         Action.FIRE: ("flottes_en_orbite_au_poids_14", "aucun_degats_anticipe"),
         Action.FIRE_PROTECTIONS: ("flotte_en_orbite_et_protections_au_poids_14", "aucun_degats_anticipe"),
         Action.CONDITIONAL_FIRE: ("flottes_en_orbite_au_poids_14", "agression_directe_requise"),
+        # Lot R9 : R02 § VII.1.1 p. 36, § VII.4 p. 44, § VI.5 p. 31 (NBL-D146 à NBL-D150).
+        Action.FIRE_POPULATIONS: ("flotte_en_orbite_et_monde_d_autrui_au_poids_14", "vp_detruits_avant_les_populations",
+                                  "monde_vide_devient_neutre", "points_des_populations_detruites"),
+        Action.FIRE_INDUSTRIES: ("flotte_en_orbite_et_monde_d_autrui_au_poids_14", "vi_detruits_avant_les_industries",
+                                 "points_des_industries_detruites"),
     }
     if ali_intelligence_supported(profile):
         conditions[Action.RESEARCH_ALI] = ("budget_up_au_poids_3", "credit_ali_en_resolution")

@@ -54,6 +54,8 @@ _ACTIONS = {
     Action.PROBE_VI: "Sonder un monde avec un VI",
     Action.PROBE_VP: "Sonder un monde avec un VP",
     Action.FIRE_PROTECTIONS: "Tirer sur les protections du monde",
+    Action.FIRE_POPULATIONS: "Tirer sur les populations du monde",
+    Action.FIRE_INDUSTRIES: "Tirer sur les industries du monde",
     Action.FIRE: "Tir direct",
     Action.CONDITIONAL_FIRE: "Tir conditionnel",
     Action.SET_PEACE: "Mettre en paix",
@@ -197,6 +199,9 @@ _DIAGNOSTICS = {
     "cargaison_sondage_hors_tranche": "Ce profil ne gère pas le surplus de cargaison après sondage.",
     "cargaison_apres_sondage_a_verifier": "La place restante sera vérifiée après la perte du VC.",
     "tir_protections_ou_orbite_non_autorise": "Tir sur protections indisponible d’après le rapport.",
+    "tir_monde_ou_orbite_non_autorise": "Tir sur ce monde indisponible d’après le rapport : il doit être en vue et appartenir à un autre joueur.",
+    "tir_monde_mine_hors_tranche": "Ce profil ne gère pas le tir sur un monde minier.",
+    "tir_monde_et_protections_hors_tranche": "Ne combinez pas un tir sur les protections et un tir sur les populations ou industries d’un même monde.",
     "protections_mixtes_destruction_totale_a_verifier": "Un tir contre des protections mixtes n’est pris en charge que si elles disparaissent toutes.",
     "tirs_concentres_protections_hors_tranche": "Ne préparez qu’un tir sur les protections d’un même monde.",
     "postures_incompatibles": "Choisissez une seule posture pour cette flotte.",
@@ -371,6 +376,12 @@ _CONDITIONS = {
     "vc_disponible_au_poids_2": "Un VC est consommé à la phase 2.",
     "rapport_prive_en_fin_de_tour": "Le résultat du sondage ne figure que dans votre rapport publié.",
     "flotte_en_orbite_et_protections_au_poids_14": "Orbite et protections à vérifier à la phase 14.",
+    "flotte_en_orbite_et_monde_d_autrui_au_poids_14": "Orbite et propriétaire du monde à vérifier à la phase 14.",
+    "vp_detruits_avant_les_populations": "Les VP du monde sont détruits avant les populations.",
+    "monde_vide_devient_neutre": "Un monde vidé de ses populations devient neutre.",
+    "points_des_populations_detruites": "Les points dépendent du nombre de populations détruites.",
+    "vi_detruits_avant_les_industries": "Les VI du monde sont détruits avant les industries.",
+    "points_des_industries_detruites": "Les points dépendent du nombre d’industries détruites.",
     "agression_directe_requise": "Le tir dépend d’une agression directe. Son déclenchement n’est pas prédit.",
     "possession_et_orbite_au_poids_3": "Vérifier la possession du monde et l’orbite de la flotte à la phase 3.",
     "possession_au_poids_3": "Vérifier la possession du monde à la phase 3.",
@@ -587,6 +598,8 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
         return f"Sonder {order.target} avec un {WORLD_PROBES[order.action].upper()} de {order.subject}"
     if order.action is Action.FIRE_PROTECTIONS:
         return f"Tirer sur les protections avec {order.subject}"
+    if order.action in (Action.FIRE_POPULATIONS, Action.FIRE_INDUSTRIES):
+        return f"{_ACTIONS[order.action]} avec {order.subject}"
     if order.action is Action.MEVA:
         effect = _MEVA_EFFECTS.get(order.target, order.target)
         return f"Mettre en valeur {world_of(view, order)} avec {order.amount} VC de {order.subject} · {effect}"

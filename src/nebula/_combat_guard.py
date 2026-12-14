@@ -66,7 +66,7 @@ from . import coloniser as _engine
 from .coloniser import (
     ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, COMBAT_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, INDUSTRY_ACTIONS,
     POSTURES, ROBOT_ACTIONS, ROBOT_TRANSFORMS, ROBOTRON_COMBAT_PROFILE, VESSEL_TRANSFERS, WORLD_BUILD_TYPES,
-    WORLD_PROBES, Action,
+    WORLD_FIRE_ACTIONS, WORLD_PROBES, Action,
 )
 from .duel import NavalForce, resolve_exchange
 from .industry_blockade import industry_blockade
@@ -259,9 +259,13 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             if o.action is Action.ROBOTS_TO_INDUSTRY:
                 built_industries[o.subject] += (o.amount or 0) // 12
     protection_fire = defaultdict(list)
+    # Lot R9 (NBL-D152) : mondes d'orbite des tirs du lot sur les populations ou les industries, par cible.
+    world_fire = defaultdict(set)
     for o in orders:
         if o.action is Action.FIRE_PROTECTIONS and o.subject in own:
             protection_fire[own[o.subject].world].append(o)
+        elif o.action in WORLD_FIRE_ACTIONS and o.subject in own:
+            world_fire[own[o.subject].world].add(o.action)
 
     def fleets_at(ident, *, final):
         """Flottes propres sur l'orbite : au départ, ou à l'étape de capture (départs et arrivées)."""
@@ -322,7 +326,7 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
         if a in (Action.MOVE, Action.ROUTE):
             f = own.get(o.subject)
             return {f.world, destination[o.subject]} if f is not None and o.subject in destination else set()
-        if a in COMBAT_ACTIONS or a is Action.FIRE_PROTECTIONS or a is Action.PROBE_VC:
+        if a in COMBAT_ACTIONS or a is Action.FIRE_PROTECTIONS or a in WORLD_FIRE_ACTIONS or a is Action.PROBE_VC:
             return {own[o.subject].world} if o.subject in own else set()
         if a in VESSEL_TRANSFERS:
             if VESSEL_TRANSFERS[a].source_world:
@@ -631,6 +635,15 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
         vi = max(0, details.vi + world_gain[ident]["vi"] - world_loss[ident]["vi"])
         vp = max(0, details.vp + world_gain[ident]["vp"] - world_loss[ident]["vp"])
         protections = [(vi, vp)] + ([(0, 0)] if protection_fire.get(ident) else [])
+        # Lot R9 (NBL-D152) : au pire, un tir sur les populations détruit tous les VP, un tir sur les industries
+        # tous les VI, avant la capture.
+        fired = world_fire.get(ident, set())
+        if Action.FIRE_POPULATIONS in fired:
+            protections.append((vi, 0))
+        if Action.FIRE_INDUSTRIES in fired:
+            protections.append((0, vp))
+        if len(fired) == 2:
+            protections.append((0, 0))
         mine = bool(details.mining_capacity)
         robots = robotized(details)
         # Industries : la prise d'un monde ordinaire neutre et industriel n'est un risque que si une
@@ -666,6 +679,9 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             if low < population:
                 later = (low, owner if low else None)
                 cases.append((*later, None if arriving or landed or leaving or robot_change else later, shields))
+        if Action.FIRE_POPULATIONS in fired:
+            # Lot R9 (NBL-D149) : un tir sur les populations peut vider un monde d'autrui, qui devient neutre.
+            cases += [(0, None, twin, shields) for _, owner, twin, shields in list(cases) if owner is not None]
         # Attitude des flottes étrangères, inconnue : chaque partie des autres joueurs présents en guerre.
         others = sorted({o for _, o, _, _ in foreign.get(ident, ()) if o is not None})
         # La capture ne dépend des attitudes que par le camp armé : aucun, un, ou au moins deux autres

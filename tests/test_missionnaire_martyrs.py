@@ -256,9 +256,10 @@ class MartyrsOutsideTheSliceTests(unittest.TestCase):
                 self.assertTrue(codes & {"ordre_hors_tranche", "ordre_mal_forme_ou_non_autorise"}, codes)
                 with self.assertRaises((UnsupportedScenario, InvalidTurn)):
                     finish(order, state=state)
-        # Ni tir sur les populations ni tir sélectif des VP : aucune action ne les nomme.
+        # Ni tir sur les populations ni tir sélectif des VP : aucune action de ce profil ne les nomme. Le lot R9
+        # (`robotron-tirs/1`, NBL-D145) ajoute « F_f * P » et « F_f * I », hors de la chaîne du Missionnaire.
         self.assertFalse(any(a.value.endswith(("_populations", "_convertis", "_non_convertis", "_industries"))
-                             and a.value.startswith("tir") for a in Action))
+                             and a.value.startswith("tir") and action_supported(PROFILE, a) for a in Action))
 
     def test_combat_never_changes_a_population(self):
         # Tous les tirs de la base sur un monde converti : populations et convertis intacts au poids 14.

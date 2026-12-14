@@ -84,7 +84,8 @@ class ProfileTests(unittest.TestCase):
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [engine.Profile()]
         self.assertGreater(len(profiles), 98)
         for profile in profiles:
-            if profile != PROFILE:
+            # Le lot R9 (`robotron-tirs/1`, NBL-D145) reprend ce profil.
+            if profile not in (PROFILE, engine.WORLD_FIRE_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.robot_cargo_supported(profile))
                     self.assertFalse(engine.robotron_robot_cargo_supported(profile))
@@ -101,7 +102,7 @@ class ProfileTests(unittest.TestCase):
         names = sorted(n for n in dir(engine) if n.endswith("_supported") and n != "action_supported"
                        and len(inspect.signature(getattr(engine, n)).parameters) == 1)
         for profile in profiles:
-            if profile == PROFILE:
+            if profile in (PROFILE, engine.WORLD_FIRE_PROFILE):  # Lot R9 : reprend ce profil (NBL-D145).
                 continue
             flags = {n for n in names if getattr(engine, n)(profile)}
             if engine.robotron_population_capture_supported(profile):
@@ -688,8 +689,9 @@ R8_KINDS = frozenset(("chargement_robots", "dechargement_robots", "perte_r_comba
 # Contrôles de C1 à C4 qui ignorent les robots à bord : place (N seuls) et robots des mondes (sans « C x R » ni
 # « D x R »). Comptés à part (`<clé>_tour_r8`) quand le tour porte une cargaison de robots ; le lot R8 les reprend.
 C4_BLIND = ("partage_incoherent", "robots_incoherents", "partage_incoherent_c3", "ensemble_robotise_incoherent")
+# Lot R9 : « monde_vide_apres_tir » (NBL-D149), absent de ce profil, pour les contrôles repris par `test_robotron_tirs`.
 EMPTIED = frozenset(("monde_vide_apres_attaque", "monde_vide_apres_emigration_de_robots",
-                     "monde_vide_apres_dechargement_de_robots"))
+                     "monde_vide_apres_dechargement_de_robots", "monde_vide_apres_tir"))
 
 
 def landing_kills(result):

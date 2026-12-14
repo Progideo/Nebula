@@ -18,7 +18,10 @@ from .coloniser import (
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
     POPULATION_DECLARATIONS, population_capture_supported, population_rights_supported, valid_population_grants,
+    WORLD_FIRE_ACTIONS, world_fire_supported,
 )
+from ._jihad_turn import jihad_targets
+from ._world_fire_turn import emptied_worlds, plan_world_fire, world_fire_events
 from .knowledge import (
     BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet, OwnConvertFleet, OwnPopulationFleet, OwnRobotFleet,
     DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnMpLoadOutcome, OwnOutcome, OwnPosturedFleet, OwnScore,
@@ -503,7 +506,8 @@ def _valid_result_robot_cargo(initial, result, orders=None) -> bool:
             (lost_n if e.kind == "perte_n_combat" else lost_r)[e.subject] += e.amount
         elif e.kind in ("populations_tuees", "populations_tuees_par_bombe"):
             killed[e.player] += e.amount
-        elif e.kind == "populations_detruites_en_cargaison":
+        elif e.kind in ("populations_detruites_en_cargaison", "populations_tuees_par_tir"):
+            # Lot R9 (NBL-D150) : populations humaines tuées par un tir sur les populations, comme la cargaison.
             killed[e.player] += e.amount
             destroyed[e.player] += e.amount
         if e.kind == "populations_tuees_par_bombe":
@@ -656,6 +660,77 @@ def _valid_robot_rights_and_kills(initial, orders, result):
     return landed
 
 
+# Lot R9 : évènements propres aux tirs sur les populations et les industries d'un monde.
+WORLD_FIRE_KINDS = frozenset(("tir_populations", "tir_industries", "populations_tuees_par_tir", "robots_detruits_par_tir",
+                              "industries_detruites_par_tir", "monde_vide_apres_tir"))
+
+
+def _valid_result_world_fire(initial, orders, result) -> bool:
+    """Lot R9 (NBL-D153) : tirs sur les populations et les industries recalculés depuis le lot gelé.
+
+    Le plan (`plan_world_fire`) est refait sur l'état qui précède le poids 14 (flottes en orbite, propriétaire, DEF
+    et ATT des fiches du résultat) : chaque ordre appliqué ou refusé avec son motif, chaque perte de VP ou de VI
+    imputée au propriétaire du monde, chaque population, robot ou industrie détruit imputé au tireur, et chaque
+    monde vidé, sont exactement ceux du plan. Le motif `industries_detruites` du Robotron vaut 2 points par
+    industrie détruite par ses tirs et ses bombes (NBL-D99, NBL-D150) ; `populations_detruites` est recalculé
+    par `_valid_result_robot_cargo`. Hors du profil, aucun de ces évènements.
+    """
+    fire = tuple(o for o in orders if o.action in WORLD_FIRE_ACTIONS)
+    if not world_fire_supported(initial.profile):
+        return not fire and not any(e.kind in WORLD_FIRE_KINDS for e in result.events)
+    labels = [frame.phase for frame in result.phases]
+    planned = ()
+    actual, expected = Counter(), Counter()
+    if fire:
+        if "14" not in labels[1:]:
+            return False
+        before = result.phases[labels.index("14") - 1]
+        worlds, fleets = {w.id: w for w in before.worlds}, {f.id: f for f in before.fleets}
+        players = {p.id: p for p in result.players}
+        try:
+            if any(fleets[o.subject].owner != o.player for o in fire):
+                return False
+            planned, skipped = plan_world_fire(fire, worlds, fleets, players,
+                                               jihads=jihad_targets(result.jihad) if result.jihad else {})
+        except (KeyError, ValueError, IndexError):
+            return False
+        # Mondes robotisés au poids 14 : ouverture, puis prises et vidages du poids 5 (R6, R8).
+        robotized = set(initial.robots or ())
+        for e in result.events:
+            if e.phase == "5" and e.kind in ("capture_robots", "robotisation_par_dechargement"):
+                robotized.add(e.subject)
+            elif e.phase == "5" and e.kind in ("monde_vide_apres_dechargement_de_robots",
+                                               "monde_vide_apres_emigration_de_robots"):
+                robotized.discard(e.subject)
+        emptied = emptied_worlds(planned, worlds)
+        expected.update(("14", *e) for e in world_fire_events(planned, robotized, emptied))
+        applied = {s.order.id for shot in planned for s in shot.shares}
+        reasons = dict((o.id, reason) for o, reason in skipped)
+        outcomes = {o.id: o for o in result.outcomes}
+        for o in fire:
+            out = outcomes.get(o.id)
+            if out is None or out.applied != (o.id in applied) or (not out.applied and out.reason != reasons.get(o.id)):
+                return False
+    targeted = {shot.world for shot in planned}
+    for e in result.events:
+        if e.kind in WORLD_FIRE_KINDS or (e.kind in ("perte_vp_combat", "perte_vi_combat") and e.subject in targeted):
+            actual[(e.phase, e.kind, e.subject, e.player, e.target, e.amount)] += 1
+    if actual != expected:
+        return False
+    roles = {p.id: p.role for p in result.players}
+    industries = Counter()
+    for e in result.events:
+        if e.kind in ("industries_detruites_par_tir", "industries_detruites_par_bombe"):
+            industries[e.player] += e.amount
+    for score in result.scores:
+        if roles.get(score.player) == "robotron":
+            if dict(score.motives).get("industries_detruites") != 2 * industries[score.player]:
+                return False
+        elif "industries_detruites" in dict(score.motives):
+            return False
+    return True
+
+
 def _restore_turn(app, plans, record):
     initial, cutoff = record.initial, record.cutoff_observed_at
     number = initial.turn
@@ -727,7 +802,14 @@ def _restore_turn(app, plans, record):
             positions = {f.id: f.world for f in initial.fleets}
             bombed = {positions.get(o.subject) for o in batch.engine_batch.orders if o.action is Action.DROP_BOMB}
         _require(set(result.robots) - set(initial.robots) <= attacked | settled)
-        _require(set(initial.robots) - set(result.robots) <= attacked | bombed)
+        fired = set()
+        if world_fire_supported(initial.profile):
+            # Lot R9 (NBL-D149) : un monde robotisé dont un tir sur les populations détruit tous les robots sort de
+            # l'ensemble.
+            positions = {f.id: f.world for f in initial.fleets}
+            fired = {positions.get(o.subject) for o in batch.engine_batch.orders
+                     if o.action is Action.FIRE_POPULATIONS}
+        _require(set(initial.robots) - set(result.robots) <= attacked | bombed | fired)
         try:
             check_robots(result.robots, {w.id: w for w in result.final.worlds})
         except ValueError as exc:
@@ -825,6 +907,7 @@ def _restore_turn(app, plans, record):
     if result.robot_cargo is not None:
         _require(_valid_result_robot_cargo(initial, result, batch.engine_batch.orders))
     _require(_valid_result_population_rights(initial, batch.engine_batch.orders, result))
+    _require(_valid_result_world_fire(initial, batch.engine_batch.orders, result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:
         try:
