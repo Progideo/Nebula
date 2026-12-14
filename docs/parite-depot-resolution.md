@@ -1799,7 +1799,9 @@ joue son candidat sous `before_p8`.
   surpopulation à l’arrivée, information cachée, sont désormais les seuls refus dus aux ordres des profils lançables ;
   ils demandent une règle (hors de P8).
 - **Point de reprise** : comme NBL-D162, le recalcul fait confiance aux cadres de phase stockés (flottes d’avant le
-  poids 14, évènement `embuscade`).
+  poids 14, évènement `embuscade`). Il ne recalcule ni le combat, ni les embuscades, ni le déclenchement des tirs
+  conditionnels (par exemple la riposte à un tir sur une enveloppe, NBL-D164) : une contrefaçon qui efface ces
+  évènements de façon cohérente passe encore, comme sur `main`.
 
 ## Limites
 
