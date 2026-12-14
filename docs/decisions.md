@@ -4885,7 +4885,7 @@ gelés, qui sont tous des effets ou des préalables de l’alliance. v7 n’a ni
 structurés `declarer_allie` et `declarer_ennemi` (codes « A : j » et « E : j », R02 § VII.3.1 p. 42 et annexe p. 48).
 Les deux ordres appartiennent à `DIRECTIONAL_DECLARATIONS` : formulaire du brouillon, contrôle des noms au dépôt et
 refus des contradictions (famille `a`). La matrice des `*_supported` et de `action_supported` des 100 profils
-existants est identique à `main` (`/tmp/alldev/matrix.py`). Voir [les alliances](alliances.md).
+existants est identique à `main` (script de matrice du lot, hors dépôt, rejoué par la revue indépendante). Voir [les alliances](alliances.md).
 
 ## NBL-D171 — Lot « Alliances » : déclaration directionnelle, immédiate, durable et privée (acceptée le 14 décembre 2026)
 
@@ -4930,6 +4930,14 @@ vaisseaux en guerre » (§ VII.4 p. 44), les alliés comptent comme tout autre c
 entre eux, neutralisent le monde. Le texte ne prévoit pas d’exception, et § VII.3.4 p. 43 donne la paix comme moyen de
 laisser un autre joueur capturer. Les enveloppes vides suivent la règle du profil (D15) : la déclaration ne protège
 que les mondes.
+
+Cas du propriétaire avec ses propres vaisseaux en guerre (relevé en revue) : N appartient à B, sans protections ; B y
+a 1 VC en guerre et A, qui a déclaré B allié, 5 VC en guerre. Deux camps en guerre : N devient neutre, que l’alliance
+soit à sens unique ou réciproque ; si B met sa flotte en paix, il garde N. C’est la conséquence de la règle de base
+(propriétaire et autre camp en guerre : monde neutre), retenue faute d’exception écrite. Lecture concurrente : § VII.4
+dit qu’un monde non protégé « reste à son propriétaire tant qu’aucun ennemi ne débarque », ce qui pourrait exclure
+l’allié déclarant. Point à revoir avec le profil de partie complète ; le profil `alliances/1` n’a jamais été ouvert en
+partie réelle.
 
 ## NBL-D176 — Lot « Alliances » : piratage (acceptée le 14 décembre 2026)
 

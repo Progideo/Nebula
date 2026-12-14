@@ -11,7 +11,7 @@ Le profil optatif `alliances/1` prolonge `rapport-chargements-mp/1`. Il raccorde
 modifie : embuscade d’orbite, blocage IV.7, capture, tirs conditionnels et règles complètes du combat (P8), piratage
 automatique, noms officiels gelés, C/N et PI/NPI. v7 n’a ni le piratage ni les noms gelés. Le prédicat chaîné
 `alliances_supported` devient la tête de la chaîne, et `mp_load_report_supported` l’inclut. Les autres profils
-gardent leur matrice des `*_supported` et de `action_supported`, ce que vérifie `/tmp/alldev/matrix.py`.
+gardent leur matrice des `*_supported` et de `action_supported`, ce qu’ont vérifié le script de matrice du lot et la revue indépendante (scripts hors dépôt).
 
 ## Déclarations (poids 1)
 
@@ -62,7 +62,7 @@ Il ne comporte aucune maquette : la refonte de l’interface viendra plus tard.
   et 300 avec Pirate (environ 1 700 lots acceptés chacune), aucune levée n’est imputable aux alliances, ni sur un lot
   seul ni pendant les trois tours sans ordre qui le suivent. Les levées observées sont toutes des levées de base
   héritées : 22 côté Empereurs et 18 côté Pirates.
-- Différentiel `/tmp/alldev/diff.sh 300` : les traces de `parite_fuzz` des profils existants sont identiques à
+- Différentiel (script hors dépôt : `tests/parite_fuzz.py 300 --traces`, avec et sans `--pirates`, sur `main` et sur la branche) : les traces de `parite_fuzz` des profils existants sont identiques à
   `main`, en variante Empereurs comme en variante Pirate.
 
 ```sh

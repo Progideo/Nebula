@@ -155,10 +155,6 @@ class EffectTests(unittest.TestCase):
         self.assertLess(record(allied.final.fleets, "FC").vc, 6)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FuzzTests(unittest.TestCase):
     """NBL-D70 (NBL-D177) : aucun lot accepté n'ajoute de levée propre au lot « Alliances », ni à son tour ni pendant
     trois tours sans ordre. Échantillon de la suite ; mesures plus larges dans `docs/alliances.md`."""
@@ -170,3 +166,7 @@ class FuzzTests(unittest.TestCase):
             self.assertEqual(own, {}, pirates)
             for key in ("lots_acceptes", "declarations", "effets_possibles"):
                 self.assertGreater(stats[key], 0, (key, stats))
+
+
+if __name__ == "__main__":
+    unittest.main()
