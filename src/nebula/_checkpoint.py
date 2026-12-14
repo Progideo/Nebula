@@ -18,6 +18,7 @@ from .coloniser import (
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants, ALLIANCE_DECLARATIONS, alliances_supported, valid_alliance_grants,
     POPULATION_DECLARATIONS, population_capture_supported, population_rights_supported, valid_population_grants,
+    POPULATION_LOADS, POPULATION_UNLOADS,
     WORLD_FIRE_ACTIONS, world_fire_martyrs_supported, world_fire_supported,
     CATALOGUE, HIDDEN_BUDGET_REFUSAL, _blockade_rules, blockade_supported, budget_refusals, capture_supported,
     hidden_budget_supported, opening_budgets, production_claims, weight_one_budget,
@@ -414,6 +415,135 @@ def _valid_report_mp_loads(report, result, local_ids):
                      for o in result.outcomes
                      if isinstance(o, MpLoadOutcome) and o.player == report.knowledge.player)
     return published == expected
+
+
+_CARGO_EVENT_ORDERS = {
+    "dechargement_populations": frozenset((Action.UNLOAD_POPULATION, Action.UNLOAD_POPULATIONS)),
+    "dechargement_convertis": frozenset((Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS)),
+    "dechargement_robots": frozenset((Action.UNLOAD_ROBOTS,)),
+    "chargement_populations": frozenset((Action.LOAD_POPULATION, Action.LOAD_POPULATIONS)),
+    "chargement_convertis": frozenset((Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS)),
+    "chargement_robots": frozenset((Action.LOAD_ROBOTS,)),
+}
+
+
+def _valid_cargo_events_ordered(initial, orders, result) -> bool:
+    """NBL-D187 : chaque chargement ou déchargement publié vient d'un ordre du lot gelé.
+
+    L'évènement (C1, C5, R8) porte la flotte de l'ordre, son auteur, propriétaire de la flotte à l'ouverture, et la
+    phase de l'ordre (5 pour un déchargement, 13 pour un chargement) ; il se fait sur le monde d'orbite de la flotte
+    (à l'ouverture pour un déchargement, dans le cadre du poids 13 pour un chargement, NBL-D189). Par flotte et par phase, la somme des évènements ne dépasse pas celle des quantités
+    demandées quand toutes sont explicites (« D x P » donne deux évènements, N et C, pour un seul ordre).
+    """
+    fleets = {f.id: f for f in initial.fleets}
+    frames = {frame.phase: frame for frame in result.phases}
+    at_13 = {f.id: f.world for f in frames["13"].fleets} if "13" in frames else {}
+    requested, unbounded, moved = {}, set(), Counter()
+    for o in orders:
+        if o.action not in POPULATION_LOADS and o.action not in POPULATION_UNLOADS:
+            continue
+        key = (o.subject, o.player, "5" if o.action in POPULATION_UNLOADS else "13")
+        requested.setdefault(key, set()).add(o.action)
+        if o.amount is None:
+            unbounded.add(key)
+        else:
+            moved[key + ("demande",)] += o.amount
+    for e in result.events:
+        actions = _CARGO_EVENT_ORDERS.get(e.kind)
+        if actions is None:
+            continue
+        phase = "5" if e.kind.startswith("de") else "13"
+        key = (e.subject, e.player, phase)
+        fleet = fleets.get(e.subject)
+        if (e.phase != phase or fleet is None or fleet.owner != e.player or not requested.get(key, set()) & actions
+                or type(e.amount) is not int or e.amount < 1
+                or e.target != (fleet.world if phase == "5" else at_13.get(e.subject))):
+            return False
+        if initial.robots is not None and e.kind in ("dechargement_populations", "chargement_populations"):
+            # NBL-D189 : aucun humain déchargé sur un monde robotisé à l'ouverture (le poids 5 lit l'ouverture),
+            # ni chargé sur un monde robotisé au poids 13 ; après le poids 13, aucun monde n'entre dans
+            # l'ensemble (tirs et bombes n'en retirent que), donc un monde robotisé à la fin l'était au poids 13.
+            if e.target in (initial.robots if phase == "5" else result.robots):
+                return False
+        moved[key] += e.amount
+    return all(key in unbounded or moved[key] <= moved[key + ("demande",)] for key in requested)
+
+
+_CARGO_LOSSES = frozenset(("perte_n_combat", "perte_c_combat", "perte_r_combat"))
+
+
+def _valid_cargo_loss_players(initial, result) -> bool:
+    """NBL-D188 : une perte de cargaison au combat (N, C ou R) est imputée au propriétaire de la flotte.
+
+    Le moteur l'impute au propriétaire au poids 14 : celui de l'ouverture, ou celui de la fin du tour quand la flotte
+    a changé de mains (piratage, cession) ; jamais un tiers. La flotte existe à l'ouverture et la perte est positive.
+    Les martyrs en cargaison suivent (même `player` que la perte de convertis, contrôlé à part).
+    """
+    opening = {f.id: f.owner for f in initial.fleets}
+    closing = {f.id: f.owner for f in result.final.fleets}
+    for e in result.events:
+        if e.kind not in _CARGO_LOSSES:
+            continue
+        if (e.subject not in opening or e.player is None or type(e.amount) is not int or e.amount < 1
+                or e.player not in (opening[e.subject], closing.get(e.subject))):
+            return False
+    return True
+
+
+_WORLD_FIGURES = ("owner", "population", "cap", "industries", "mp", "mining_capacity", "vp", "vi")
+
+
+def _valid_report_figures(report, result) -> bool:
+    """NBL-D186 : recoupe les chiffres d'un rapport publié stocké avec le résultat déjà recoupé.
+
+    Le rapport n'est pas reprojeté (la reprise sert les rapports écrits, sans reprojection) : ses flottes propres
+    (VC, VT, MP, orbite, populations, convertis, robots à bord), les flottes d'autrui vues (propriétaire, orbite,
+    VC et VT ou total) et les détails des mondes vus ce tour (propriétaire, population, capacité, industries, MP,
+    VP, VI, convertis et Foi) doivent être ceux du résultat.
+    """
+    known = report.knowledge
+    if (known.game, known.turn) != (result.game, result.turn):
+        return False
+    player = known.player
+    fleets = {f.id: f for f in result.final.fleets}
+    cargo = {
+        "population": {e.fleet: e.count for e in result.population_cargo or ()},
+        "converts": {e.fleet: e.count for e in result.convert_cargo or ()},
+        "robots": {e.fleet: e.count for e in result.robot_cargo or ()},
+    }
+    seen = set()
+    for own in known.own_fleets:
+        fleet = fleets.get(own.id)
+        if fleet is None or fleet.owner != player or own.id in seen:
+            return False
+        seen.add(own.id)
+        if (own.world, own.vc, own.vt, own.cargo_mp) != (fleet.world, fleet.vc, fleet.vt, fleet.cargo_mp):
+            return False
+        if any(getattr(own, name, 0) != counts.get(own.id, 0) for name, counts in cargo.items()):
+            return False
+    for seen_fleet in report.foreign_fleets:
+        fleet = fleets.get(seen_fleet.id)
+        if fleet is None or fleet.owner == player or (seen_fleet.owner, seen_fleet.world) != (fleet.owner, fleet.world):
+            return False
+        if hasattr(seen_fleet, "vc"):
+            if (seen_fleet.vc, seen_fleet.vt) != (fleet.vc, fleet.vt):
+                return False
+        elif seen_fleet.total != fleet.vc + fleet.vt:
+            return False
+    worlds = {w.id: w for w in result.final.worlds}
+    converts = {e.world: e for e in result.converts or ()}
+    for intel in known.worlds:
+        details = intel.details
+        if intel.seen_turn != result.turn or details is None:
+            continue
+        world = worlds.get(intel.id)
+        if world is None or any(getattr(details, name) != getattr(world, name) for name in _WORLD_FIGURES):
+            return False
+        entry = converts.get(intel.id)
+        if hasattr(details, "converts"):
+            if entry is None or (details.converts, details.faith) != (entry.count, entry.faith):
+                return False
+    return True
 
 
 def _valid_result_alliances(initial, orders, result):
@@ -1208,6 +1338,8 @@ def _restore_turn(app, plans, record):
     _require((result.robot_cargo is None) == (initial.robot_cargo is None))
     if result.robot_cargo is not None:
         _require(_valid_result_robot_cargo(initial, result, batch.engine_batch.orders))
+    _require(_valid_cargo_events_ordered(initial, batch.engine_batch.orders, result))
+    _require(_valid_cargo_loss_players(initial, result))
     _require(_valid_result_population_rights(initial, batch.engine_batch.orders, result))
     _require(_valid_result_alliances(initial, batch.engine_batch.orders, result))
     _require(_valid_result_world_fire(initial, batch.engine_batch.orders, result))
@@ -1258,6 +1390,8 @@ def _restore_turn(app, plans, record):
         if treasure_web_supported(initial.profile):
             _require(all(treasure_report_matches(published._published[number][p.id], p, result.final.worlds,
                                                  result.final.fleets, result.treasures) for p in result.players))
+        # NBL-D186 : les chiffres propres publiés (flottes, mondes vus ce tour) sont recoupés avec le résultat.
+        _require(all(_valid_report_figures(published._published[number][p.id], result) for p in result.players))
         app._publication._published[number] = published._published[number]
 
 

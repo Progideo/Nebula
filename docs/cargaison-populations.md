@@ -489,11 +489,12 @@ graines 1 et 2, 150 parties chacune : 20 105 résolutions et refus identiques (1
   au dépôt (`surpopulation_a_l_arrivee`, NBL-D135) ; une émigration seule garde la condition.
 - Les convertis déchargés sur son monde qui porte une autre Foi entrent dans le conflit de Foi du même tour
   (NBL-D54) : l’aperçu le signale par condition, sans prévoir l’issue.
-- Point de reprise : le partage N/C des pertes et les martyrs sont recalculés, mais le `player` des événements
-  `perte_n_combat` / `perte_c_combat` / `martyrs_en_cargaison` n’est pas lié au propriétaire de la flotte (trou hérité
-  de C2), et les martyrs ne sont bornés que par le haut (une suppression cohérente de l’événement et du motif passe).
-  Comme les valeurs du rapport publié, ces contrefaçons demandent d’écrire dans le fichier de reprise ; à traiter
-  avec le contrôle croisé de la reprise contre le rapport publié.
+- Point de reprise : le partage N/C des pertes et les martyrs sont recalculés ; le `player` des événements
+  `perte_n_combat` / `perte_c_combat` (donc `martyrs_en_cargaison`) est lié au propriétaire de la flotte (NBL-D188),
+  chaque chargement ou déchargement à un ordre du lot gelé, à l’orbite de la flotte (NBL-D187, NBL-D189), et les
+  chiffres du rapport publié (cargaison à bord, VC, populations et convertis des mondes vus) au résultat
+  (NBL-D186). Restent : les martyrs ne sont bornés que par le haut (une suppression cohérente de l’événement et du
+  motif passe) et le registre final des convertis n’est pas recalculé par la base (NBL-D190).
 
 ## Lot R8
 

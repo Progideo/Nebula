@@ -5058,6 +5058,69 @@ tours sans ordre ; levée « seul » réduite par ddmin ; chaque tour publié av
 0 levée imputable au lot. Différentiel : `tests/parite_fuzz.py 150 --traces` et traces des modules des chaînes du
 Missionnaire et du Robotron identiques à `main` (e0ed28c).
 
+## NBL-D186 — Reprise croisée : chiffres du rapport publié recoupés avec le résultat (acceptée le 14 décembre 2026)
+
+Le point de reprise stockait des rapports publiés que rien ne reliait au résultat : on pouvait y gonfler les VC d’une
+flotte, la cargaison à bord ou la population d’un monde vu. La restauration (`_checkpoint._valid_report_figures`)
+exige désormais, pour chaque rapport du tour, que :
+
+- l’identité (partie, tour) soit celle du résultat ;
+- chaque flotte propre existe à la fin du tour, au joueur, une seule fois, avec la même orbite, les mêmes VC, VT et
+  MP, et autant de non-convertis, de convertis et de robots à bord que les registres `population_cargo`,
+  `convert_cargo` et `robot_cargo` (0 si absent) ;
+- chaque flotte d’autrui vue existe à la fin du tour, à un autre joueur (ou neutre), avec le même propriétaire, la
+  même orbite et les mêmes VC et VT (vue détaillée) ou le même total VC + VT (vue en total) ;
+- chaque monde vu ce tour avec des détails porte le propriétaire, la population, la limite, les industries, les MP,
+  la capacité minière, les VP et les VI du monde final, et, s’il publie des convertis, ceux du registre
+  `result.converts` (nombre et Foi).
+
+Pourquoi pas une reprojection complète (`project_report`, qui est déterministe à partir du résultat et du rapport
+précédent) : la recette durable (`tests/test_durable.py`, `tests/test_static_treasures_turn.py`) et
+[reprise-durable.md](reprise-durable.md) exigent qu’une réouverture ou une publication répétée ne reprojette aucun
+rapport (« Aucune reprojection ») ; le point de reprise sert les rapports écrits, figés même si la projection évolue
+(NBL-D55). Changer cette exigence demande un arbitrage ; ce lot ne contourne pas ces tests. Le recoupement porte donc
+sur les chiffres, pas sur la sélection (quels mondes et flottes sont vus), les souvenirs datés d’un tour antérieur, les
+scores publiés, les noms ni les issues d’ordres (les issues MP et l’inventaire des trésors restent contrôlés comme
+avant).
+
+Format inchangé ; les 1 502 points de reprise capturés en exécutant 140 modules de test de `main` (6bbd4f6, 102
+profils distincts, 1 901 tours, 1 945 rapports publiés) se restaurent tous à l’identique avec ce code.
+
+## NBL-D187 — Reprise croisée : chargements et déchargements rattachés au lot gelé (acceptée le 14 décembre 2026)
+
+Chaque évènement `dechargement_populations`, `dechargement_convertis`, `dechargement_robots` (poids 5),
+`chargement_populations`, `chargement_convertis` ou `chargement_robots` (poids 13) doit venir d’un ordre du lot gelé
+de même flotte et de même auteur, de nature compatible (« D x P » et « C x P » couvrent N et C), à la phase de
+l’ordre ; l’auteur est le propriétaire de la flotte à l’ouverture ; la quantité est positive et, par flotte, auteur
+et phase, la somme des évènements ne dépasse pas celle des quantités demandées quand toutes sont explicites
+(`_checkpoint._valid_cargo_events_ordered`). Un déchargement inventé sur son propre monde (C1, R8) est refusé. Reste :
+un ordre refusé par le moteur peut encore « porter » un évènement contrefait de même quantité.
+
+## NBL-D188 — Reprise croisée : pertes de cargaison imputées au propriétaire de la flotte (acceptée le 14 décembre 2026)
+
+`perte_n_combat`, `perte_c_combat` et `perte_r_combat` portent une flotte de l’ouverture, une quantité positive et
+pour `player` son propriétaire, à l’ouverture ou à la fin du tour (flotte passée à d’autres mains), jamais un tiers
+(`_checkpoint._valid_cargo_loss_players`). Les martyrs en cargaison suivent, puisque leur `player` est déjà lié à
+celui de la perte de convertis (NBL-D134). Ferme le trou hérité de C2.
+
+## NBL-D189 — Reprise croisée : orbite et robotisation des chargements et déchargements (acceptée le 14 décembre 2026)
+
+Le monde d’un déchargement est le monde d’orbite de la flotte à l’ouverture ; celui d’un chargement, son monde
+d’orbite dans le cadre du poids 13. Avec le registre des robots, aucun humain n’est déchargé sur un monde robotisé à
+l’ouverture (le poids 5 lit l’ouverture) ni chargé sur un monde robotisé à la fin : après le poids 13, aucun monde
+n’entre dans l’ensemble (tirs et bombes n’en retirent que), donc un monde robotisé à la fin l’était au poids 13.
+Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les natures de cargaison, en plus des droits de
+`_valid_result_population_rights` (C3, inchangé).
+
+## NBL-D190 — Reprise croisée : ce qui reste ouvert (acceptée le 14 décembre 2026)
+
+- Registre final des convertis (`result.converts`) : toujours non recalculé par la base (NBL-D184). Le recoupement de
+  NBL-D186 lie seulement le rapport publié à ce registre : une contrefaçon cohérente du registre et des rapports passe.
+- Rapport publié : sélection, souvenirs, scores, noms et issues non recoupés (voir NBL-D186) ; une reprojection
+  complète demande de lever l’exigence « Aucune reprojection » de la recette durable.
+- Un monde robotisé à l’ouverture qui perd ses robots au poids 5 puis reçoit des humains déchargés reste refusé par
+  NBL-D189 comme par le moteur (qui lit l’ouverture) ; aucun cas légitime connu n’est touché.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

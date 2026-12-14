@@ -1239,10 +1239,10 @@ Revue indépendante (avis défavorable) : trois défauts, corrigés par un commi
 - Un lot combiné du propriétaire et d’un déchargeur peut encore lever, avec un motif d’information cachée,
   `emigrations_robots_concurrentes_hors_tranche` (le propriétaire décharge aussi ses robots) ou
   `protection_de_monde_neutre_hors_tranche` (ses VC vers les VP ou VI d’un monde vidé à égalité).
-- Le point de reprise contrôle les droits et recalcule les tués, mais ne relie pas encore les évènements de
-  déchargement aux ordres du lot gelé (déchargement inventé ou gonflé sur son propre monde robotisé accepté, comme
-  pour C1) : à reprendre avec le contrôle croisé de la reprise. Même chose pour l’orbite et la robotisation dans le
-  contrôle de C3 (`dechargement_populations`), antérieur au lot.
+- Le point de reprise contrôle les droits et recalcule les tués ; depuis le lot « Reprise croisée », chaque
+  évènement de chargement ou de déchargement est relié à un ordre du lot gelé (même flotte, même auteur, quantité
+  bornée par celle demandée, NBL-D187), au monde d’orbite de la flotte et, pour les humains, à un monde non
+  robotisé (NBL-D189). Reste : un ordre refusé par le moteur peut encore porter un évènement contrefait.
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_robotron_cargaison.py -v
