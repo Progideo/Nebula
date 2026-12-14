@@ -1351,7 +1351,14 @@ résolutions (`resolve_turn`) des modules de test de C1 à C5, R1 à R8, M7 et `
   seul le lot combiné lève (information cachée), sur `main` comme sur la branche. À reprendre par un lot de suite
   de R8 (refus `UnsupportedScenario` ou plafonnement).
 - La garde de capture est prudente (NBL-D152) : 238 refus `capture_en_orbite_hors_tranche` d’ordres plausibles sur
-  39 982, dont certains évitables.
+  39 982 dans la mesure de l’auteur (environ 4 % des tirs seuls dans celle de la revue). Le refus est systématique
+  dès qu’une prise par une flotte de l’auteur en guerre est possible au pire cas, même si la chaîne ne lève pas.
+- Défaut antérieur relevé par la revue, présent sur `main` sous `robotron-cargaison/1` : « FM * M » et
+  « FM T 2 VC VI » vers le monde d’autrui J0 (VP 1, population 3, FM en guerre) sont acceptés au dépôt et lèvent
+  `repartition_protections_mixtes_hors_tranche`. Hors R9 (le tir sur un monde avec « * M » est refusé) ; à reprendre
+  avec le défaut combiné de R8 ci-dessus.
+- § VIII.1 (poids 14 : phase 1 sur les vaisseaux de protection, phase 2 sur le reste) donne une piste pour la
+  combinaison tir sur protections et tir sur le monde que NBL-D151 laisse hors tranche.
 - Le tir sur les protections et le tir sur les populations ou les industries d’un même monde restent hors tranche ;
   entre deux joueurs, la combinaison lève (information cachée).
 - Martyrs et convertis d’un monde : hors de la chaîne du Robotron ; le tir sur les populations de la chaîne du

@@ -4256,7 +4256,7 @@ reprendre `FIRE_PROTECTIONS` avec une cible (« F_f * M ») : une action par ord
   (`_protection_turn`, III.5.1 « Les VI et les VP ont les caractéristiques des VC ») ; § VII.1.2 p. 37 pour les
   pertes (n = ⌈force⌉, pertes = ⌈n × CD⌉). Le monde ne riposte pas (§ VII.1.1 : seules les flottes tirent).
 - Pertes prises d’abord sur les VP (resp. VI), puis sur les populations (resp. industries), plafonnées à l’effectif.
-- Jihad : le bonus de `jihad_bonus` s’applique comme aux autres tirs (aucun profil de la chaîne n’en a ; neutre).
+- Jihad : le code appelle `jihad_bonus` comme les autres tirs, mais le Jihad reste hors de cette chaîne (NBL-D151) ; l’appel est sans effet ici et ne vaut pas décision pour la chaîne du Missionnaire.
 - Calcul sur l’état qui précède les tirs de flotte du poids 14 (après les tirs sur protections, que NBL-D151 tient
   sur d’autres mondes) ; l’attaque de robots (R5) est résolue après, sur le monde déjà touché, la bombe (R7) ensuite.
 
@@ -4337,9 +4337,12 @@ Lecture écartée : refuser au dépôt tout tir sur un monde que d’autres pour
   prudence héritée de R2) est refusé au dépôt quand l’un d’eux le permet.
 - Un tir qui vide une flotte n’existe pas (le monde ne riposte pas) ; une flotte vide est refusée au dépôt
   (`flotte_vide_pour_tir`) et sans effet à la résolution.
-- **Refus prudent mesuré** : la recherche `/tmp/r9dev/famille.py` (toutes paires d’ordres de l’auteur sur le même
-  monde) trouve deux scénarios où le tir seul est refusé par `capture_en_orbite_hors_tranche` alors que la résolution
-  ne lève pas (vérifié en rejouant la chaîne avec trois tours sans ordre) : sur-prudence héritée, sans risque pour NBL-D70.
+- **Refus prudent, systématique** : `capture_en_orbite_hors_tranche` refuse le tir seul dès qu’une hypothèse de pire
+  cas permet la prise d’un monde industriel par une flotte de l’auteur en guerre, même quand la chaîne ne lève jamais.
+  Exemple : J0 (VP 2, 5 industries), FM de M en guerre en orbite ; « FM * P » est refusé alors que la résolution passe.
+  La revue mesure environ 4 % des tirs plausibles seuls refusés, et environ 75 % des tirs sur un monde humain
+  industriel dont seul le bouclier visé existe, avec une flotte de l’auteur en guerre. C’est la prudence héritée de R2
+  (`F_f * M` est refusé à l’identique dans le même état) : sans risque pour NBL-D70, resserrable plus tard.
 - Mesures : `docs/robotron.md`, section R9.
 
 ## NBL-D153 — Reprise : tirs sur un monde recalculés (acceptée le 14 décembre 2026)
