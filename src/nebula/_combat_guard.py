@@ -303,9 +303,14 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             # la base refuse alors le tir sur ses protections (`tir_protections_ou_orbite_invalide`).
             refused[PROTECTION_FIRE].update(o.id for o in group)
             continue
-        if details is None or not (details.vi and details.vp):
+        if details is None:
             continue
-        total = details.vi + details.vp
+        # NBL-D155 : les VI et VP que le lot verse à ce monde (poids 3 à 11) précèdent le tir du poids 14.
+        vi = max(0, details.vi + world_gain[ident]["vi"] - world_loss[ident]["vi"])
+        vp = max(0, details.vp + world_gain[ident]["vp"] - world_loss[ident]["vp"])
+        if not (vi and vp):
+            continue
+        total = vi + vp
         for o in group:
             f = own[o.subject]
             shooter = (max(0, f.vc - lost[f.id]["vc"]), max(0, f.vt - lost[f.id]["vt"]))

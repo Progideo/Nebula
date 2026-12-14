@@ -370,6 +370,36 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(deposit(strong, "M", shot), set())
         self.assertEqual(lost(finish(shot, state=strong), "P0"), {"perte_vi_combat": 1, "perte_vp_combat": 1})
 
+    def test_mixed_protections_made_by_the_lot(self):
+        # NBL-D155 : les VI et VP versés au monde par le lot (poids 11) précèdent le tir (poids 14). Sur `main`,
+        # la garde lisait les seules protections publiées : « FM * M » et « FM T 2 VC VI » vers J0 (1 VP) étaient
+        # acceptés et la résolution levait `repartition_protections_mixtes_hors_tranche`.
+        code = "repartition_protections_mixtes_hors_tranche"
+        shot = Order("a", "M", PFIRE, "FM")
+        state = setup(war("FM", "M", "J0", 3, 3), J0={"vp": 1, "population": 3})
+        for orders, raised in (
+                ((Order("b", "M", Action.TRANSFER_VC_TO_VI, "FM", None, 2),), code),
+                ((Order("b", "M", Action.TRANSFER_VC_TO_VI, "FM", None, 1),
+                  Order("c", "M", Action.TRANSFER_VC_TO_VI, "FM", None, 1)), code),
+                # Résolu ici (DEF 1), mais le DEF de J n'est pas publié : au pire (12), 2 VC et 3 VT en laissent une.
+                ((Order("b", "M", Action.TRANSFER_VC_TO_VI, "FM", None, 1),), None)):
+            with self.subTest(orders=len(orders), amount=orders[0].amount):
+                self.assertEqual(refusal(state, shot, *orders), raised)
+                self.assertEqual(deposit(state, "M", shot, *orders), {code})
+                self.assertEqual(deposit(state, "M", *orders), set())
+        self.assertEqual(deposit(state, "M", shot), set())
+        # VP versés par une autre flotte de l'auteur vers un monde qui n'a que des VI.
+        vi_only = setup(war("FM", "M", "J0", 3), war("GM", "M", "J0", 3), J0={"vi": 1, "population": 3})
+        to_vp = Order("b", "M", Action.TRANSFER_VC_TO_VP, "GM", None, 2)
+        self.assertEqual(refusal(vi_only, shot, to_vp), code)
+        self.assertEqual(deposit(vi_only, "M", shot, to_vp), {code})
+        self.assertEqual(deposit(vi_only, "M", shot), set())
+        # Destruction totale certaine au DEF maximal, protections du lot comprises : acceptée et résolue.
+        strong = setup(war("FM", "M", "J0", 60), J0={"vp": 1, "population": 3})
+        orders = (shot, Order("b", "M", Action.TRANSFER_VC_TO_VI, "FM", None, 1))
+        self.assertEqual(deposit(strong, "M", *orders), set())
+        self.assertEqual(lost(finish(*orders, state=strong), "J0"), {"perte_vi_combat": 1, "perte_vp_combat": 1})
+
     def test_war_fleet_entering_an_enemy_industrial_world(self):
         # FO, flotte en paix de M, lui fait observer E0.
         state = setup(war("FM", "M", "N", 4), war("FE", "E", "E0", 2), war("FO", "M", "E0", 1, peaceful=True),

@@ -4357,6 +4357,76 @@ populations tuées entrent dans le contrôle des droits de R8 (`populations_detr
 Hors du profil, aucun ordre ni évènement de tir sur un monde n’est admis. Un monde vidé par le feu peut quitter
 l’ensemble robotisé.
 
+## NBL-D154 — « T x R I » devenu impossible après un « D x R » d’autrui : refus motivé sans effet (acceptée le 14 décembre 2026)
+
+Défaut de la base R8 trouvé par le fuzz du lot R9, présent sous `robotron-cargaison/1` et `robotron-tirs/1` : A
+décharge des robots (« D x R », poids 5) sur le monde robotisé de S, qui a déclaré « DP : A » ; S transforme au même
+tour plus de robots qu’il ne lui en reste après le conflit (« M_m T x R I », poids 6, lot validé sur la population
+publiée). Chaque lot seul est accepté et résolu ; le lot combiné levait `ValueError: etat_de_capture_invalide`
+(population négative à la capture) ou, à égalité exacte, `InvalidTurn: robots_monde_sans_population`. Information
+cachée pour chacun (cargaison et ordres d’autrui), donc hors de NBL-D70, mais une partie réelle s’arrêtait.
+
+- **Règle** : R02 § VIII.1 p. 46 place le conflit des robots déchargés avant le poids 6 (« Les populations et
+  robots déchargés par les flottes sont comptées comme des populations émigrées », puis « Résolution des conflits
+  issus de l’émigration », puis « 6. Constructions d’industries ») et § VI.5.1 p. 32 donne « les Robots du Monde m se
+  Transforment en x/12 Industries ». La règle ne dit pas ce que devient une transformation qui n’a plus ses robots ;
+  aucune phrase de R02 ne prévoit d’exécution partielle d’un ordre de construction ou de transformation.
+- **Décision** : au poids 6, si la somme des « T x R I » d’un monde atteint ou dépasse sa population (robots
+  restants après le conflit du poids 5, transformations du poids 3 déduites), aucun de ces ordres ne s’exécute :
+  issue non appliquée, motif `robots_insuffisants_au_poids_6`, sans évènement ni industrie. Le seuil inclut
+  l’égalité, comme le dépôt, qui ne vide jamais un monde par ses propres transformations
+  (`monde_vide_apres_transformation_hors_tranche`). Même traitement quand le monde a été vidé (neutre) ou pris par A.
+- **Versionnement (NBL-D55, précédent NBL-D114)** : la correction n’est **pas** limitée aux lots qui levaient. La
+  revue indépendante mesure, sur 48 000 lots combinés, 6 016 levées corrigées et **218 tours qui se résolvaient sur
+  `main` et changent de résultat** : un « D x R » d’autrui suivi, au même monde, d’une bombe ou d’une attaque de
+  robots (de A ou de S). Sur `main`, ces tours passaient par une population nulle ou négative au poids 6 (le
+  « T x R I » de S consommait des robots inexistants) ; l’un d’eux n’était même pas restaurable
+  (`point_de_reprise_incoherent`). Leur résultat sur `main` est donc invalide, et un dossier de rejeu d’arbitrage
+  (`nebula/rejeu-arbitrage/1`) produit sur `main` pour un tel tour est refusé (`resultat_de_rejeu_different`).
+  La modification sur place reste admise comme pour NBL-D114 : `robotron-cargaison/1` (#216) et `robotron-tirs/1`
+  (#217) n’ont jamais été ouverts en partie réelle (aucun lanceur de `examples/` ne les propose). Un monde qui garde
+  plus de robots que la somme demandée transforme comme avant, **même s’il a changé de propriétaire au poids 5** (le
+  « T x R I » de S s’applique alors aux robots de A : comportement existant, à reprendre dans un profil ultérieur).
+  Format publié inchangé (motif d’issue existant dans `outcomes`) ; rejeu et reprise des tours joués sur la branche
+  identiques (5 variantes vérifiées en revue).
+- **Variantes de la famille** (recherche systématique `/tmp/r8sdev/famille_proprio.py`, chaque ordre ou paire
+  d’ordres du propriétaire acceptés seuls, contre « D x R » de 1 robot au-delà de la prise) : seul « T x R I »
+  levait sans motif. Les transformations du poids 3 précèdent le conflit ; « T x VI I » (poids 7), « D x MP »,
+  transferts et chargements sont appliqués ou refusés avec un motif. Restent deux levées motivées d’information
+  cachée : `emigrations_robots_concurrentes_hors_tranche` (S décharge aussi ses robots sur le monde, NBL-D140) et
+  `protection_de_monde_neutre_hors_tranche` (VC de S vers les VP ou VI d’un monde vidé à égalité).
+
+Lecture écartée : plafonner (transformer le plus grand multiple de 12 qui laisse un robot) ; R02 ne prévoit pas
+d’exécution partielle d’une transformation et l’ordre en lot de plusieurs « T x R I » rendrait l’issue arbitraire.
+Lecture écartée : `UnsupportedScenario` motivé ; il arrêterait encore la partie alors que la règle laisse
+l’ordre sans objet, comme le tir de NBL-D148.
+
+## NBL-D155 — Garde du dépôt : protections mixtes créées par le lot de l’auteur (acceptée le 14 décembre 2026)
+
+Défaut de NBL-D70 relevé par la revue du lot R9, présent depuis `robotron-combat/1` dans les onze profils de la
+garde (`robotron-combat/1`, `robotron-robots/1`, `robotron-construction/1`, `robotron-attaque/1`,
+`robotron-emigration/1`, `robotron-bombe/1`, `cargaison-populations/1` à `/3`, `robotron-cargaison/1`,
+`robotron-tirs/1`) : la garde `repartition_protections_mixtes_hors_tranche` ne lisait que les VI et VP publiés.
+« FM * M » et « FM T 2 VC VI » vers J0 (1 VP publié) étaient acceptés : au poids 14, J0 a 2 VI et 1 VP, le tir ne les
+détruit pas tous et la résolution levait. Même chose avec deux « T 1 VC VI », des VP versés à un monde qui n’a que
+des VI, ou les VC d’une autre flotte de l’auteur.
+
+- **Correction au dépôt** : la garde compte, pour le monde visé, les VI et VP que le lot de l’auteur y verse ou y
+  retire avant le poids 14 (`world_gain`, `world_loss`, déjà calculés pour la capture), puis applique la même
+  règle au pire cas : tireur sans ses VC versés, DEF publié sinon 12. Code inchangé.
+- **Prudence** : un lot que la résolution aurait passé avec le DEF réel peut être refusé (exemple : « FM T 1 VC VI »,
+  2 VC et 3 VT contre 1 VI et 1 VP, DEF de J non publié). Fuzz ciblé (graines 1 à 3) : 1 203 lots acceptés sur
+  `main`, dont 471 levaient ; sur la branche 686 acceptés, 0 levée ; 46 refus nouveaux de lots qui ne levaient pas.
+- **Profils antérieurs** (`tirs-protections/1` à `pilote-ordinaire/5`, chaîne du Missionnaire) : pas de garde ni
+  d’invariant NBL-D70 ; l’aperçu y annonce `protections_mixtes_destruction_totale_a_verifier` et la résolution
+  lève (écart mesuré de la parité, [parite-depot-resolution.md](parite-depot-resolution.md)). Non modifiés.
+  `tirs-protections-mixtes/1` et ses descendants répartissent les pertes (NBL-D12) : pas de levée.
+- Les trois levées `repartition_protections_mixtes_hors_tranche` classées « base » par `fam_r9.py` (revue de R9)
+  sont de cette famille (« T 1 VC VI » répété avec « * M ») et sont désormais refusées au dépôt.
+
+Lecture écartée : répartir à la résolution selon NBL-D12 dans ces profils ; la règle est tranchée, mais ce serait
+changer la capacité du profil (matrice) et accepter des lots que la garde refuse aujourd’hui.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

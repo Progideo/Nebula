@@ -385,7 +385,89 @@ class ConcurrencyTests(unittest.TestCase):
         self.assertIsNone(refusal(state, unload_r("b", "P", "FP")))
 
 
-# --- Combat (poids 14) -------------------------------------------------------------------------------------
+def attacked_m0(landed, population=20, **m0):
+    """M0 (M, `population` robots, « DP : J ») ; FJ (J, 60 VC) y décharge `landed` robots au poids 5."""
+    state = setup(war("FJ", "J", "M0", 60), war("FM", "M", "M0", 4), robots=(("FJ", landed),), dp=(("M", "J"),),
+                  M0={"population": population, **m0})
+    return state, unload_r("a", "J", "FJ", landed)
+
+
+class WeightSixTests(unittest.TestCase):
+    """NBL-D154 : « T x R I » du propriétaire (poids 6) après le conflit d'un « D x R » d'autrui (poids 5)."""
+
+    TI = Action.ROBOTS_TO_INDUSTRY
+
+    def test_combined_lot_no_longer_raises(self):
+        # Revue de R9 (`/tmp/revr9/hp_r8.py`) : 15 robots de J contre 20 ; M transforme 12 robots, il en reste 5.
+        state, landing = attacked_m0(15)
+        to_industry = Order("b", "M", self.TI, "M0", None, 12)
+        self.assertEqual((deposit(state, "J", landing), deposit(state, "M", to_industry)), (set(), set()))
+        self.assertIsNone(refusal(state, landing))
+        self.assertIsNone(refusal(state, to_industry))
+        result = finish(landing, to_industry, state=state)
+        self.assertEqual((reason(result, "b"), reason(result, "a")), ("robots_insuffisants_au_poids_6", None))
+        self.assertFalse(next(o for o in result.outcomes if o.id == "b").applied)
+        self.assertEqual(owner_pop(result, "M0"), ("M", 5, True))
+        self.assertEqual(final(result, "M0").industries, 10)
+        self.assertNotIn(self.TI.value, {e.kind for e in result.events})
+
+    def test_every_short_case_is_refused_without_effect(self):
+        # Sur `main`, chacun de ces lots combinés levait : `robots_monde_sans_population` (12 contre 12) ou
+        # `etat_de_capture_invalide` (moins de robots que demandé, monde vidé ou pris par J).
+        two = (Order("b", "M", self.TI, "M0", None, 12), Order("c", "M", self.TI, "M0", None, 12))
+        early = (Order("b", "M", self.TI, "M0", None, 12), Order("c", "M", Action.ROBOTS_TO_VI, "M0", None, 2))
+        for landed, population, orders, expected in (
+                (8, 20, two[:1], ("M", 12, True)),      # égalité : tous les robots restants seraient transformés
+                (19, 20, two[:1], ("M", 1, True)),
+                (20, 20, two[:1], (None, 0, False)),    # monde vidé par le conflit, neutre
+                (25, 20, two[:1], ("J", 5, True)),      # monde pris par J : 5 robots de J
+                (17, 40, two, ("M", 23, True)),         # 24 demandés pour 23 : aucun des deux ordres
+                (7, 20, early, ("M", 11, True))):       # 2 robots transformés en VI au poids 3, 18 avant le conflit
+            with self.subTest(landed=landed, orders=len(orders), first=orders[-1].action):
+                state, landing = attacked_m0(landed, population)
+                self.assertEqual(deposit(state, "M", *orders), set())
+                self.assertIsNone(refusal(state, *orders))
+                result = finish(landing, *orders, state=state)
+                self.assertEqual(owner_pop(result, "M0"), expected)
+                self.assertEqual({o.id: o.reason for o in result.outcomes if o.id in "bc" and not o.applied},
+                                 {o.id: "robots_insuffisants_au_poids_6" for o in orders if o.action is self.TI})
+                self.assertEqual(final(result, "M0").industries, 10)
+
+    def test_enough_robots_left_is_unchanged(self):
+        # NBL-D55 : un tour qui se résolvait garde son résultat, même sur un monde pris par J au poids 5 (limite).
+        for landed, population, expected in ((1, 20, ("M", 7, True)), (33, 20, ("J", 1, True))):
+            with self.subTest(landed=landed):
+                state, landing = attacked_m0(landed, population)
+                result = finish(landing, Order("b", "M", self.TI, "M0", None, 12), state=state)
+                self.assertEqual((reason(result, "b"), owner_pop(result, "M0"), final(result, "M0").industries),
+                                 (None, expected, 11))
+
+    def test_turn_flow_replay_and_checkpoint(self):
+        state, landing = attacked_m0(15)
+        now = [H - TICK]
+        app = c3.open_game(state, clock=lambda: now[0])
+        self.assertIsNotNone(app.submit("compte-j", state.turn, (landing,)).receipt)
+        self.assertIsNotNone(app.submit("compte-m", state.turn, (Order("b", "M", self.TI, "M0", None, 12),)).receipt)
+        now[0] = H
+        batch = app.close(state.turn)
+        app.resolve(state.turn, seeded_draws(4))
+        result = app._publication._resolved[state.turn].result
+        self.assertEqual(resolve_turn(state, batch.engine_batch, seeded_draws(4)), result)
+        self.assertEqual({(o.player, o.applied, o.reason) for o in result.outcomes},
+                         {("J", True, None), ("M", False, "robots_insuffisants_au_poids_6")})
+        plan = _checkpoint.DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, tuple(
+            _checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        app.publish(state.turn)
+        payload = _checkpoint.capture(app, {state.turn: plan})
+        restored, plans = _checkpoint.restore(payload, lambda: H)
+        self.assertEqual(_checkpoint.capture(restored, plans), payload)
+        self.assertEqual(restored._publication._resolved[state.turn].result, result)
+        # Tours suivants sans ordre.
+        following = r2.following(state, result, "v5")
+        self.assertEqual(owner_pop(finish(state=following), "M0"), ("M", 5, True))
+
+
+# --- Combat (poids 14)-------------------------------------------------------------------------------------
 
 
 def laden_fleet(shooter="K", people=4, robot_count=4, mp=2):
