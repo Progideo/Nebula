@@ -4227,6 +4227,136 @@ Lecture écartée : refuser le « D x R » lui-même chez autrui (ferme la règl
 le pire cas par la population publiée (4 × R contre le plancher de l’ouverture) : le propriétaire peut l’abaisser
 par des ordres cachés, et le refus ne touche que des combinaisons rares.
 
+## NBL-D145 — Lot R9 : nouveau profil `robotron-tirs/1`, « F_f * P » et « F_f * I » (acceptée le 14 décembre 2026)
+
+R02 § VII.1.1 p. 36 donne à une flotte, outre les flottes et les protections, deux cibles sur son monde d’orbite :
+« Les populations (sans distinction de convertis et de non-convertis) Les VP seront détruits avant les populations.
+Une population est équivalente à un vaisseau au niveau des dommages » et « Les industries du monde. Les VI seront
+détruits avant les industries. Une industrie est équivalente à un vaisseau au niveau des dommages » ; ordres
+« F_f * P » et « F_f * I » (annexe p. 49), au poids 14 (§ VIII.1 p. 47).
+
+- **Profil** `robotron-tirs/1` (`WORLD_FIRE_PROFILE`), base `robotron-cargaison/1` (R8) qu’il reprend en entier :
+  `robotron_robot_cargo_supported` devient vrai aussi pour lui. Prédicats nouveaux : `robotron_world_fire_supported`
+  (maillon de chaîne, seul profil) et `world_fire_supported` (mécanique). Actions `tir_populations` et
+  `tir_industries`, poids 14, exclusives (une flotte ne fait qu’un tir), forme `F_f` sans cible ni quantité.
+- **Matrice** : les 100 profils de `main` gardent leurs 184 cases ; les quatre colonnes nouvelles ne sont vraies que
+  pour `robotron-tirs/1` (script `/tmp/r9dev/matrix.py`, comparé par `/tmp/r9dev/matrix_diff.py`).
+- **Toutes les classes admises** (Robotron, Empereur, Antiquaire) tirent : la règle donne la cible à « une flotte »,
+  sans réserve de classe ; seuls les points diffèrent (NBL-D150).
+- **Populations** : les humains comme les robots (§ VII.4 p. 44 : « Un monde robotisé ne peut être capturé sans
+  détruire les robots qui le peuplent en tirant sur les populations ou en les attaquant avec des robots »).
+
+Lecture écartée : réserver le tir au Robotron (la règle ne le fait pas ; seule sa ligne de points le nomme) ;
+reprendre `FIRE_PROTECTIONS` avec une cible (« F_f * M ») : une action par ordre historique, comme le catalogue.
+
+## NBL-D146 — Calcul d’un tir sur un monde : VP ou VI d’abord, comme des VC du propriétaire (acceptée le 14 décembre 2026)
+
+- La cible est une force de VC du propriétaire du monde au poids 14, sans cargaison : effectif VP + populations
+  (« F_f * P ») ou VI + industries (« F_f * I »), DEF du propriétaire, comme le tir sur les protections
+  (`_protection_turn`, III.5.1 « Les VI et les VP ont les caractéristiques des VC ») ; § VII.1.2 p. 37 pour les
+  pertes (n = ⌈force⌉, pertes = ⌈n × CD⌉). Le monde ne riposte pas (§ VII.1.1 : seules les flottes tirent).
+- Pertes prises d’abord sur les VP (resp. VI), puis sur les populations (resp. industries), plafonnées à l’effectif.
+- Jihad : le code appelle `jihad_bonus` comme les autres tirs, mais le Jihad reste hors de cette chaîne (NBL-D151) ; l’appel est sans effet ici et ne vaut pas décision pour la chaîne du Missionnaire.
+- Calcul sur l’état qui précède les tirs de flotte du poids 14 (après les tirs sur protections, que NBL-D151 tient
+  sur d’autres mondes) ; l’attaque de robots (R5) est résolue après, sur le monde déjà touché, la bombe (R7) ensuite.
+
+Exemple : FM (M, 10 VC, ATT 1) sur J0 (J, 10 habitants, 2 VP, DEF 1) : 5 pertes, 2 VP puis 3 humains.
+
+## NBL-D147 — Plusieurs tireurs sur un même monde (acceptée le 14 décembre 2026)
+
+Plusieurs flottes (d’un ou de plusieurs joueurs) qui tirent sur la même cible d’un même monde additionnent leur
+puissance exacte et subissent un seul arrondi (D11, `resolve_concentrated`). Chaque part suit NBL-D60 et NBL-D68
+(`split_grouped_loss` au prorata de `attack_power`), les VP (ou VI) et les populations (ou industries) partagés
+séparément, comme les non-convertis et les convertis (NBL-D134). Un tir sur les populations et un tir sur les
+industries d’un même monde sont deux cibles distinctes, calculées chacune sur l’état d’avant les tirs.
+
+## NBL-D148 — Qui tire, sur quel monde, et refus motivés (acceptée le 14 décembre 2026)
+
+- **Au dépôt** (`knowledge.validate`) : flotte propre en orbite d’un monde vu au tour et possédé par un autre joueur
+  (`tir_monde_ou_orbite_non_autorise` sinon : monde neutre, son propre monde, monde non vu) ; flotte non vide
+  (`flotte_vide_pour_tir`) ; monde non minier (`tir_monde_mine_hors_tranche`, NBL-D151) ; pas de tir de l’auteur sur
+  les protections du même monde (`tir_monde_et_protections_hors_tranche`, NBL-D151).
+- **À la résolution** : la possession se lit au poids 14. Un ordre dont la flotte est vide au poids 14
+  (`flotte_vide`) ou dont le monde est devenu neutre ou celui de l’auteur avant le poids 14
+  (`monde_non_admissible_au_poids_14` : capture, prise par déchargement de robots, émigration) est sans effet, motivé
+  dans `outcomes`, et n’est pas une agression : jamais de levée.
+- **Agression** (§ VII.1.3 p. 39) : un tir appliqué est une agression directe contre le propriétaire du monde
+  (`Fire.DIRECT`), qui déclenche ses tirs conditionnels comme le tir sur les protections.
+- **Monde disputé** (NBL-D144) : sur un monde qu’un « D x R » de l’auteur peut prendre ou vider au poids 5, le tir
+  n’est pas refusé (il ne lève jamais) : condition `possession_apres_dechargement_de_robots_a_verifier`.
+- Aperçu : conditions `flotte_en_orbite_et_monde_d_autrui_au_poids_14`, `vp_detruits_avant_les_populations`,
+  `monde_vide_devient_neutre`, `points_des_populations_detruites` (« * P ») ; `vi_detruits_avant_les_industries`,
+  `points_des_industries_detruites` (« * I »).
+
+Lecture écartée : refuser au dépôt tout tir sur un monde que d’autres pourraient prendre avant le poids 14
+(information cachée ; le refus motivé à la résolution suffit, sans levée).
+
+## NBL-D149 — Monde vidé par le feu, robots et ensemble robotisé (acceptée le 14 décembre 2026)
+
+- « Un monde sans population est toujours neutre » (§ VII.4 p. 44) : un tir sur les populations qui tue toute la
+  population rend le monde neutre (`monde_vide_apres_tir`), avec ses industries, VI et VP restants (comme
+  `monde_vide_apres_attaque` de R5).
+- Sur un monde robotisé, le tir détruit des robots (`robots_detruits_par_tir`) ; vidé, le monde quitte l’ensemble
+  robotisé (et le registre des robots). Sinon il reste robotisé, au même propriétaire.
+- Un monde humain dont les VP sont détruits sans être vidé reste à son propriétaire au poids 14 ; la capture
+  ordinaire du même tour (flottes en guerre, protections nulles) s’applique ensuite comme avant (ex. J0 pris par M
+  quand ses VP sont détruits et qu’aucune autre flotte ne le protège).
+
+## NBL-D150 — Points des tirs sur un monde (acceptée le 14 décembre 2026)
+
+- **Robotron** (§ VI.5 p. 31 : « 2 points par population, industrie et vaisseau détruits ») : 2 par population
+  humaine tuée (motif `populations_detruites`, comme NBL-D84 et NBL-D116), 2 par industrie détruite (motif
+  `industries_detruites`, comme la bombe), 2 par VP ou VI détruit (vaisseaux, NBL-D69).
+- **Empereur et Antiquaire** (§ VI.1 p. 27, § VI.3 p. 28) : −1 par population humaine tuée, comme NBL-D99, NBL-D116
+  et NBL-D142 ; rien pour les industries, VI et VP.
+- **Robots** : aucun point (§ IV.4 p. 18, NBL-D84) ni pour le tireur ni contre lui.
+- Autres classes (Pirate −1, Missionnaire et martyrs) : absentes du profil (`classe_hors_tranche`) ; la résolution
+  lève `populations_tuees_par_tir_hors_tranche` ou `industries_detruites_par_tir_hors_tranche` si un profil futur les
+  y faisait entrer sans trancher.
+
+## NBL-D151 — Hors tranche du lot R9 (acceptée le 14 décembre 2026)
+
+- **Mines** (monde minier ou à capacité minière) : `tir_monde_mine_hors_tranche`, au dépôt et à la résolution
+  (compteurs miniers d’un monde vidé non tranchés, comme NBL-D101).
+- **Tir sur les protections et tir sur les populations ou les industries d’un même monde** (même auteur ou non) :
+  `tir_monde_et_protections_hors_tranche` ; le partage des VP et VI entre deux tirs lus sur le même état n’est pas
+  tranché. Refusé au dépôt pour l’auteur ; entre joueurs, information cachée.
+- **Convertis et martyrs** : la règle tire sur les populations « sans distinction de convertis » ; aucun profil de la
+  chaîne du Robotron n’a de convertis ; si un profil futur en avait, la résolution lève
+  `martyrs_tir_populations_hors_tranche`. À reprendre par la chaîne du Missionnaire (martyrs de M6, partage N / C
+  de NBL-D132).
+- **Tir sélectif** sur les seuls VP ou VI, Jihad du tir sur un monde, Pirate : hors de la chaîne.
+- **Classes hors profil** : NBL-D150.
+
+## NBL-D152 — Garde du dépôt et invariant NBL-D70 du lot R9 (acceptée le 14 décembre 2026)
+
+- La garde (`_combat_guard.combat_guard`) compte le tir sur un monde parmi les ordres qui touchent le monde d’orbite.
+  Au pire cas, un tir sur les populations détruit tous les VP, un tir sur les industries tous les VI, avant la
+  capture ; un tir sur les populations peut aussi vider un monde d’autrui, qui devient neutre. Les cas de capture
+  ajoutent ces hypothèses : `capture_en_orbite_hors_tranche` (prise d’un monde industriel qui change de camp,
+  prudence héritée de R2) est refusé au dépôt quand l’un d’eux le permet.
+- Un tir qui vide une flotte n’existe pas (le monde ne riposte pas) ; une flotte vide est refusée au dépôt
+  (`flotte_vide_pour_tir`) et sans effet à la résolution.
+- **Refus prudent, systématique** : `capture_en_orbite_hors_tranche` refuse le tir seul dès qu’une hypothèse de pire
+  cas permet la prise d’un monde industriel par une flotte de l’auteur en guerre, même quand la chaîne ne lève jamais.
+  Exemple : J0 (VP 2, 5 industries), FM de M en guerre en orbite ; « FM * P » est refusé alors que la résolution passe.
+  La revue mesure environ 4 % des tirs plausibles seuls refusés, et environ 75 % des tirs sur un monde humain
+  industriel dont seul le bouclier visé existe, avec une flotte de l’auteur en guerre. C’est la prudence héritée de R2
+  (`F_f * M` est refusé à l’identique dans le même état) : sans risque pour NBL-D70, resserrable plus tard.
+- Mesures : `docs/robotron.md`, section R9.
+
+## NBL-D153 — Reprise : tirs sur un monde recalculés (acceptée le 14 décembre 2026)
+
+Le point de reprise (`_checkpoint._valid_result_world_fire`) recalcule le plan des tirs au poids 14 sur l’état
+reconstruit avant les tirs (flottes, mondes, joueurs du résultat, ensemble robotisé de l’instantané corrigé des
+évènements du poids 5) et exige les mêmes évènements (`tir_populations`, `tir_industries`, `perte_vp_combat`,
+`perte_vi_combat` des mondes visés, `populations_tuees_par_tir`, `robots_detruits_par_tir`,
+`industries_detruites_par_tir`, `monde_vide_apres_tir`), les mêmes issues (appliqué ou motif), et, au Robotron,
+`industries_detruites` égal à 2 × (industries détruites par tir + par bombe), rien aux autres classes. Les
+populations tuées entrent dans le contrôle des droits de R8 (`populations_detruites`, joueur lié au propriétaire).
+Hors du profil, aucun ordre ni évènement de tir sur un monde n’est admis. Un monde vidé par le feu peut quitter
+l’ensemble robotisé.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

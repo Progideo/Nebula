@@ -190,7 +190,7 @@ class ProfileTests(unittest.TestCase):
         for profile in profiles:
             # Le lot C1 (`cargaison-populations/1`) prolonge la chaîne et reprend ce prédicat.
             if profile not in (PROFILE, engine.POPULATION_CARGO_PROFILE, engine.POPULATION_RIGHTS_PROFILE,
-                               engine.POPULATION_CAPTURE_PROFILE, engine.ROBOT_CARGO_PROFILE):
+                               engine.POPULATION_CAPTURE_PROFILE, engine.ROBOT_CARGO_PROFILE, engine.WORLD_FIRE_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.robotron_bomb_supported(profile))
                     self.assertFalse(action_supported(profile, DROP))

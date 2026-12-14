@@ -23,6 +23,9 @@ from ._merchant_turn import TradeOutsideSlice, trade_points
 from ._logistics_turn import LogisticsOutsideSlice, ownership_cargo_overflow, plan_mp, repeated_logistics
 from ._research_turn import advance_research, validate_research
 from ._protection_turn import ProtectionOutsideSlice, plan_protection_shots
+from ._world_fire_turn import (
+    POPULATIONS as WORLD_FIRE_POPULATIONS, emptied_worlds, plan_world_fire, world_fire_events,
+)
 from ._route_turn import connected_path, transit_outside_slice
 from ._vessel_transfers import TransferOutsideSlice, VesselTransfer, plan_vessel_transfers
 from .duel import Attempt, Fire
@@ -108,6 +111,9 @@ class Action(str, Enum):
     ROUTE = "suivre_trajet"
     FIRE = "tir_direct"
     FIRE_PROTECTIONS = "tir_protections"
+    # Lot R9 (R02 § VII.1.1 p. 36) : « F_f * P » et « F_f * I ».
+    FIRE_POPULATIONS = "tir_populations"
+    FIRE_INDUSTRIES = "tir_industries"
     CONDITIONAL_FIRE = "tir_conditionnel"
     ROBOT_ATTACK = "attaque_robots"
     # Lot R4 (`robotron-construction/1`) : R02 § VI.5.1 p. 32 et § VIII.1 pp. 46–47.
@@ -214,6 +220,9 @@ CATALOGUE = MappingProxyType({
     Action.ROUTE: Rule("14", "F_f MM m n ... o", exclusive=True, supported=False),
     Action.FIRE: Rule("14", "F_f * F_g", exclusive=True, supported=False),
     Action.FIRE_PROTECTIONS: Rule("14", "F_f * M", exclusive=True, supported=False),
+    # Lot R9 : tirs sur les populations et les industries du monde d'orbite (§ VII.1.1 p. 36, § VIII.1 p. 47).
+    Action.FIRE_POPULATIONS: Rule("14", "F_f * P", exclusive=True, supported=False),
+    Action.FIRE_INDUSTRIES: Rule("14", "F_f * I", exclusive=True, supported=False),
     Action.CONDITIONAL_FIRE: Rule("14", "F_f ? F_g", exclusive=True, supported=False),
     Action.ROBOT_ATTACK: Rule("14", "F_f T x R", exclusive=True, supported=False),
     Action.DROP_BOMB: Rule("14", "F_f L BOMBE", exclusive=True, supported=False),
@@ -260,6 +269,8 @@ POPULATION_UNLOADING_DECLARATIONS = frozenset((Action.GRANT_UNLOAD_POPULATION, A
 POPULATION_DECLARATIONS = POPULATION_LOADING_DECLARATIONS | POPULATION_UNLOADING_DECLARATIONS
 DIRECTIONAL_DECLARATIONS = PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS | POPULATION_DECLARATIONS
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
+# Lot R9 (NBL-D145) : tirs d'une flotte sur les populations et les industries de son monde d'orbite.
+WORLD_FIRE_ACTIONS = frozenset((Action.FIRE_POPULATIONS, Action.FIRE_INDUSTRIES))
 MP_ACTIONS = frozenset((Action.UNLOAD_MP, Action.LOAD_MP))
 # Lot M5 : les PC sont des MP de la cargaison déchargées au poids 9 (R02 § VI.4.3).
 CARGO_ACTIONS = MP_ACTIONS | frozenset((Action.UNLOAD_PC,))
@@ -403,6 +414,8 @@ POPULATION_RIGHTS_PROFILE = Profile(slice="cargaison-populations/2")
 POPULATION_CAPTURE_PROFILE = Profile(slice="cargaison-populations/3")
 # Lot R8 du Robotron (NBL-D136) : base `cargaison-populations/3`, robots transportés.
 ROBOT_CARGO_PROFILE = Profile(slice="robotron-cargaison/1")
+# Lot R9 du Robotron (NBL-D145) : base `robotron-cargaison/1`, tirs sur les populations et les industries.
+WORLD_FIRE_PROFILE = Profile(slice="robotron-tirs/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -1066,9 +1079,33 @@ def robotron_population_capture_supported(profile: Profile) -> bool:
 def robotron_robot_cargo_supported(profile: Profile) -> bool:
     """Lot R8 (`robotron-cargaison/1`) : maillon de la chaîne du Robotron qui reprend C1 à C4 (NBL-D136).
 
-    Seul prédicat de chaîne du lot ; la mécanique est lue par `robot_cargo_supported`.
+    Seul prédicat de chaîne du lot ; la mécanique est lue par `robot_cargo_supported`. Le lot R9
+    (`robotron-tirs/1`) reprend tout ce profil.
     """
-    return profile == ROBOT_CARGO_PROFILE
+    return profile == ROBOT_CARGO_PROFILE or robotron_world_fire_supported(profile)
+
+
+def robotron_world_fire_supported(profile: Profile) -> bool:
+    """Lot R9 (`robotron-tirs/1`) : maillon de la chaîne du Robotron qui reprend R8 (NBL-D145).
+
+    Seul prédicat de chaîne du lot ; la mécanique est lue par `world_fire_supported`.
+    """
+    return profile == WORLD_FIRE_PROFILE
+
+
+def world_fire_supported(profile: Profile) -> bool:
+    """Lot R9 : « F_f * P » et « F_f * I », tirs d'une flotte sur les populations et les industries de son monde
+    d'orbite (R02 § VII.1.1 p. 36, § VII.1.2 p. 37, § VII.4 p. 44, § VI.5 p. 31, § VIII.1 p. 47).
+
+    Toute classe admise (Empereur, Antiquaire, Robotron) tire, d'une flotte non vide, sur le monde d'un autre
+    joueur au poids 14 (NBL-D145, NBL-D148). VP puis populations (humains ou robots), ou VI puis industries,
+    comptent comme des VC du propriétaire ; plusieurs tireurs suivent D11 et NBL-D60 (NBL-D146, NBL-D147). Un monde
+    dont toute la population est tuée devient neutre et quitte l'ensemble robotisé (NBL-D149). Points : au
+    Robotron 2 par population humaine, par industrie, par VP ou VI détruits ; à l'Empereur et à l'Antiquaire −1 par
+    population humaine ; aucun point pour un robot (NBL-D150). Mines, monde neutre, tir sur les protections et sur
+    les populations ou les industries d'un même monde, convertis et martyrs restent hors tranche (NBL-D151).
+    """
+    return robotron_world_fire_supported(profile)
 
 
 def robot_cargo_supported(profile: Profile) -> bool:
@@ -1193,6 +1230,8 @@ def action_supported(profile: Profile, action: Action) -> bool:
         return convert_cargo_supported(profile)
     if action in ROBOT_CARGO_ACTIONS:
         return robot_cargo_supported(profile)
+    if action in WORLD_FIRE_ACTIONS:
+        return world_fire_supported(profile)
     if action in POPULATION_CARGO_ACTIONS:
         return population_cargo_supported(profile)
     if action in ROBOT_ACTIONS:
@@ -1678,7 +1717,7 @@ def order_shape(order: Order) -> bool:
     if order.action is Action.LOAD_TREASURE:
         return type(order) is Order and _label(order.target) and order.amount is None
     if order.action in POSTURES or order.action in (Action.FIRE_PROTECTIONS, Action.SUPPRESS_AMBUSH,
-                                                    Action.PLUNDER_WORLD):
+                                                    Action.PLUNDER_WORLD) or order.action in WORLD_FIRE_ACTIONS:
         return order.target is None and order.amount is None
     if order.action in CARGO_ACTIONS or order.action in POPULATION_CARGO_ACTIONS:
         return (order.target is None and (order.amount is None or _natural(order.amount) and order.amount > 0)
@@ -2285,6 +2324,8 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     bombers, bomb_builders = defaultdict(set), set()
     # Lot R6 : joueurs qui émigrent des robots, ou des populations, vers chaque monde au poids 5.
     robot_senders, human_senders = defaultdict(set), defaultdict(set)
+    # Lot R9 : mondes visés par un tir sur les populations ou les industries, ou sur les protections.
+    world_fired, protection_fired = set(), set()
     for o in orders:
         if (o.action in POSTURES or o.action in DIRECTIONAL_DECLARATIONS
                 or o.action in (Action.SUPPRESS_AMBUSH, Action.DECLARE_JIHAD)):  # Déclarations du poids 1.
@@ -2469,9 +2510,23 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
                     # NBL-D101 : compteurs D08 et D09 et capacité minière d'un monde rasé non tranchés.
                     raise UnsupportedScenario("bombe_mine_hors_tranche")
                 bombers[world.id].add(o.player)
+        elif o.action in WORLD_FIRE_ACTIONS:
+            # Lot R9 (R02 § VII.1.1 p. 36) : « F_f * P » et « F_f * I » sur le monde d'orbite de sa flotte. La
+            # possession du monde se lit au poids 14 (NBL-D148) ; mines hors tranche (NBL-D151).
+            fleet = fleets.get(o.subject)
+            world = worlds[fleet.world] if fleet is not None else None
+            if type(o) is not Order or o.target is not None or o.amount is not None:
+                raise InvalidTurn("ordre_mal_forme")
+            if fleet is None or fleet.owner != o.player:
+                raise InvalidTurn("tir_monde_ou_orbite_invalide")
+            if world.kind != "ordinaire" or world.mining_capacity or isinstance(world, MiningWorld):
+                raise UnsupportedScenario("tir_monde_mine_hors_tranche")
+            world_fired.add(world.id)
         elif o.action is Action.FIRE_PROTECTIONS:
             fleet = fleets.get(o.subject)
             world = worlds[fleet.world] if fleet is not None else None
+            if fleet is not None:
+                protection_fired.add(fleet.world)
             if (fleet is None or fleet.owner != o.player or world.kind != "ordinaire"
                     or world.mining_capacity or world.owner in (None, o.player)):
                 raise InvalidTurn("tir_protections_ou_orbite_invalide")
@@ -2529,6 +2584,10 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None):
     for (ident, ship), required in world_probes.items():
         if required > getattr(worlds[ident], ship):
             raise InvalidTurn(f"{ship}_de_sondage_insuffisants")
+    if world_fired & protection_fired:
+        # NBL-D151 : tir sur les protections et tir sur les populations ou les industries d'un même monde ; le partage
+        # des VP et des VI entre les deux tirs, lus sur le même état, n'est pas tranché.
+        raise UnsupportedScenario("tir_monde_et_protections_hors_tranche")
     for ident, players_here in sorted(bombers.items()):
         # NBL-D101 : bombes de plusieurs joueurs, ou bombe et attaque de robots, sur un même monde au même tour.
         if len(players_here) > 1:
@@ -4698,6 +4757,53 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     attack_aggressions = tuple(Attempt(o.id, o.player, worlds[fleets[o.subject].world].owner, Fire.ROBOTS)
                                for o in attacks if worlds[fleets[o.subject].world].owner not in (None, o.player))
 
+    # Lot R9 (R02 § VII.1.1 p. 36, § VII.1.2 p. 37, § VIII.1 p. 47) : tirs sur les populations et les industries du
+    # monde d'orbite, calculés sur l'état qui précède les tirs de flotte (comme les tirs sur protections, que
+    # `_check_orders` tient sur d'autres mondes) ; VP puis populations, VI puis industries (NBL-D146, NBL-D147).
+    world_aggressions, world_fire_kills, world_fire_industries = (), Counter(), Counter()
+    world_fire_orders = tuple(o for o in orders if o.action in WORLD_FIRE_ACTIONS)
+    if world_fire_orders:
+        planned_fire, skipped_fire = plan_world_fire(world_fire_orders, worlds, fleets, players,
+                                                     jihads=jihad_targets(ledger))
+        for o, reason in skipped_fire:
+            outcome(o, reason)  # NBL-D148 : sans effet, pas une agression.
+        emptied_by_fire = emptied_worlds(planned_fire, worlds)
+        if converts is not None and any(shot.kind == WORLD_FIRE_POPULATIONS and shot.world in converts
+                                        for shot in planned_fire):
+            # NBL-D151 : convertis d'un monde tués par une flotte (martyrs) ; aucun profil de la chaîne n'a de convertis.
+            raise UnsupportedScenario("martyrs_tir_populations_hors_tranche")
+        by_order = {o.id: o for o in world_fire_orders}
+        for kind, subject, player, target, amount in world_fire_events(planned_fire, robotized, emptied_by_fire):
+            events.append(Event("14", kind, subject, player, target, amount))
+        for shot in planned_fire:
+            populations = shot.kind == WORLD_FIRE_POPULATIONS
+            for share in shot.shares:
+                o = by_order[share.order.id]
+                outcome(o)
+                world_aggressions += (Attempt(o.id, o.player, shot.defender, Fire.DIRECT),)
+                if share.shield_lost:
+                    # NBL-D69 : VP et VI détruits comptent comme vaisseaux (2 points au Robotron, NBL-D150).
+                    destructions.append((o.player, o.subject, shot.defender, shot.world, share.shield_lost,
+                                         shot.world))
+                if not populations:
+                    world_fire_industries[o.player] += share.main_lost
+                elif shot.world not in robotized:
+                    # NBL-D150 : des robots détruits ne sont pas des populations (§ IV.4 p. 18, NBL-D84).
+                    world_fire_kills[o.player] += share.main_lost
+            w = worlds[shot.world]
+            if populations:
+                w = replace(w, vp=w.vp - shot.shield_lost, population=w.population - shot.main_lost)
+                if shot.world in emptied_by_fire:
+                    # NBL-D149 : « Un monde sans population est toujours neutre » (§ VII.4 p. 44), protections et
+                    # industries comprises ; un monde robotisé vidé quitte l'ensemble.
+                    w = replace(w, owner=None)
+            else:
+                w = replace(w, vi=w.vi - shot.shield_lost, industries=w.industries - shot.main_lost)
+            worlds[shot.world] = w
+        if emptied_by_fire & set(robotized):
+            robotized = frozenset(set(robotized) - emptied_by_fire)
+            robots = robotized
+
     # Les tirs de flotte sont calculés sur les forces originales avant tout mouvement.
     if duel_supported(state.profile):
         selected = tuple(o for o in orders if o.action in COMBAT_ACTIONS)
@@ -4705,7 +4811,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         direct_flees = ({o.subject for o in orders if o.action is Action.MOVE}
                         if flee_supported(state.profile) else set())
         aggressions = tuple(Attempt(s.order.id, s.order.player, s.defender, Fire.DIRECT) for s in protections)
-        aggressions += attack_aggressions
+        aggressions += attack_aggressions + world_aggressions
         carriers_before_combat = ({piece.holder: fleets[piece.holder] for piece in treasures or ()
                                    if piece.location is TreasureLocation.FLEET} if treasure_depletion else {})
         if treasure_empty_fleet_capture_supported(state.profile):
@@ -4922,6 +5028,22 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
     robotron_kills = Counter(emigration_kills)
+    for author, count in sorted(world_fire_kills.items()):
+        # Lot R9 (NBL-D150) : populations humaines tuées par un tir sur les populations. Au Robotron, 2 points
+        # chacune (§ VI.5 p. 31) ; à l'Empereur et à l'Antiquaire, −1 (§ VI.1 p. 27, § VI.3 p. 28).
+        if players[author].role == "robotron":
+            robotron_kills[author] += 2 * count
+        elif players[author].role in ("empereur", "antiquaire"):
+            human_losses[author] -= count
+        else:
+            # Autres classes, absentes du profil (`classe_hors_tranche`), dont le Missionnaire (NBL-D151).
+            raise UnsupportedScenario("populations_tuees_par_tir_hors_tranche")
+    for author, count in sorted(world_fire_industries.items()):
+        # Lot R9 (NBL-D150) : « 2 points par industrie détruite » au seul Robotron (§ VI.5 p. 31), comme la bombe.
+        if players[author].role == "robotron":
+            industry_kills[author] += 2 * count
+        elif players[author].role not in ("empereur", "antiquaire"):
+            raise UnsupportedScenario("industries_detruites_par_tir_hors_tranche")
     for author, count in sorted(landing_kills.items()):
         # Lot R8 (NBL-D142) : populations humaines tuées par des robots déchargés (avec les robots émigrés du même
         # joueur vers ce monde, un seul conflit). Au Robotron, les 2 points de `emigration_kills` (NBL-D84) ; à

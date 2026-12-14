@@ -149,8 +149,8 @@ Combat, sondage et cession d’une flotte chargée de populations. Décisions NB
   (MP seules désormais) et `perte_n_combat`. Exemple de R02 p. 38 avec 5 MP et 7 non-convertis : `[4N]=2T`.
 - **Points** (NBL-D116) : chaque non-converti perdu est une population détruite par le tireur (Robotron +2,
   Empereur et Antiquaire −1, motif `populations_detruites`) ; tir concentré partagé au prorata de la puissance
-  (NBL-D60) ; trace interne `populations_detruites_en_cargaison`. Les tirs sur les populations d’un monde restent
-  à R9 ; les martyrs (convertis) à C5.
+  (NBL-D60) ; trace interne `populations_detruites_en_cargaison`. Les tirs sur les populations d’un monde sont
+  livrés par R9 (`robotron-tirs/1`, NBL-D145 à NBL-D153) ; les martyrs (convertis) à C5.
 - **Sondage et cession** (NBL-D117) : admis si les vaisseaux restants (retraits du lot, CAR de l’ouverture) gardent
   la cargaison de l’ouverture ; sinon `cargaison_de_populations_hors_tranche`, au dépôt (CAR de la fiche,
   `population_cargo_deposit_refusals` dans `GameTurns.submit`) comme à la résolution (`population_cargo_refusals`
