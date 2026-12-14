@@ -15,13 +15,14 @@ from .coloniser import (
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
     explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_bomb_supported, robotron_combat_supported, robotron_construction_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants, population_cargo_supported,
-    POPULATION_DECLARATIONS, population_rights_supported, valid_population_grants,
+    POPULATION_DECLARATIONS, population_rights_supported, valid_population_grants, convert_cargo_supported,
 )
 from ._combat_guard import combat_guard
+from ._combat_turn import fire_may_deplete
 from ._jihad_turn import declaration_refusal, jihad_fire_may_deplete, jihad_targets
 from .knowledge import (
     Diagnostic, Knowledge, Review, TotalFleet, bombs_report_matches, converts_report_matches, robots_report_matches,
-    population_cargo_report_matches, population_cargo_deposit_refusals,
+    population_cargo_report_matches, population_cargo_deposit_refusals, convert_cargo_report_matches,
     treasure_order_available, validate,
 )
 from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate_research, standard_terms
@@ -35,7 +36,7 @@ from .treasure_inventory import TreasureLocation, holder_fingerprints, valid_inv
 
 
 def _jihad_overkill(initial: Snapshot, published: PublishedReport, player: str,
-                   orders: tuple[Order, ...]) -> tuple[str, ...]:
+                   orders: tuple[Order, ...], *, every_shot: bool = False) -> dict[str, tuple[str, ...]]:
     """NBL-D63 : tirs du Missionnaire en Jihad qui pourraient vider une flotte de sa cible.
 
     La base refuse à la résolution une flotte vidée par un tir ; le +4 peut vider
@@ -43,18 +44,24 @@ def _jihad_overkill(initial: Snapshot, published: PublishedReport, player: str,
     déjà : son Jihad (registre d'ouverture, ou déclaration du même lot, qui le
     remplace au poids 1), ses flottes et ses propres ordres, son ATT et son crédit
     de recherche, la taille et le propriétaire publiés de la flotte visée et, s'il
-    est publié, le DEF de sa cible. Rend les identifiants des tirs refusés.
+    est publié, le DEF de son propriétaire. Rend les identifiants des tirs refusés, par code.
+
+    `every_shot` (lot C5, NBL-D134) : la cargaison de populations double au plus la défense de la
+    flotte visée ; la garde couvre alors tous les tirs directs et conditionnels de toutes les classes
+    sur une flotte d'autrui, au pire cas (`fire_may_deplete`, sans le +4 hors de la cible du Jihad).
     """
     me = next((p for p in initial.players if p.id == player), None)
-    if me is None or me.role != "missionnaire":
-        return ()
+    if me is None or me.role != "missionnaire" and not every_shot:
+        return {}
     declared = [o.target for o in orders if o.action is Action.DECLARE_JIHAD]
     aim = declared[-1] if declared else jihad_targets(initial.jihad).get(player)
-    if aim is None:
-        return ()
+    if me.role != "missionnaire":
+        aim = None
+    if aim is None and not every_shot:
+        return {}
     shots = [o for o in orders if o.action in (Action.FIRE, Action.CONDITIONAL_FIRE)]
     if not shots:
-        return ()
+        return {}
     foreign = {f.id: f for f in published.foreign_fleets}
     own = {f.id: f for f in published.knowledge.own_fleets}
     # Pire cas de l'auteur : ses constructions et transferts du lot vers la flotte
@@ -69,20 +76,24 @@ def _jihad_overkill(initial: Snapshot, published: PublishedReport, player: str,
         attack = allocate_research(terms, ResearchCredit(me.att, getattr(me, "att_credit", 0)), invested).level
     except (ValueError, ResearchOutsideSlice):
         attack = terms.maximum
-    defence = next((k.defence for k in published.known_military if k.player == aim), None)
+    defences = {k.player: k.defence for k in published.known_military}
     by_target = defaultdict(list)
     for o in shots:
         target = foreign.get(o.target)
-        if target is not None and target.owner == aim and o.subject in own:
+        if target is not None and (every_shot or aim is not None and target.owner == aim) and o.subject in own:
             by_target[o.target].append(o)
-    refused = []
+    refused = defaultdict(list)
     for ident, group in sorted(by_target.items()):
         target = foreign[ident]
         total = target.total if isinstance(target, TotalFleet) else target.vc + target.vt
         shooters = tuple((own[o.subject].vc + added[o.subject], own[o.subject].vt) for o in group)
-        if jihad_fire_may_deplete(shooters, attack, total, defence):
-            refused.extend(o.id for o in group)
-    return tuple(sorted(refused))
+        defence = defences.get(target.owner)
+        if aim is not None and target.owner == aim:
+            if jihad_fire_may_deplete(shooters, attack, total, defence):
+                refused["tir_en_jihad_destruction_complete_hors_tranche"].extend(o.id for o in group)
+        elif fire_may_deplete(shooters, attack, total, defence):
+            refused["tir_destruction_complete_hors_tranche"].extend(o.id for o in group)
+    return {code: tuple(sorted(ids)) for code, ids in sorted(refused.items())}
 
 
 class TurnFlowError(PublicationError):
@@ -246,6 +257,8 @@ def _close(
     for name in ("population_loading_grants", "population_unloading_grants"):
         if getattr(initial, name) is None:
             initial_fields.pop(name)  # Lot C3 : empreinte historique sans « CP : j » ni « DP : j ».
+    if initial.convert_cargo is None:
+        initial_fields.pop("convert_cargo")  # Lot C5 : empreinte historique sans convertis transportés.
     identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
@@ -428,6 +441,18 @@ class GameTurns:
                     for report in self._publication._published[last.turn].values()):
                 # NBL-D112 et NBL-D113 : l'aperçu et la garde lisent la cargaison publiée.
                 raise TurnFlowError("cargaison_populations_publiee_differente_de_l_instantane")
+            if (initial.convert_cargo is None) == convert_cargo_supported(initial.profile):
+                raise TurnFlowError("cargaison_convertis_absente_ou_hors_tranche")
+            if previous is not None and initial.convert_cargo is not None:
+                # Lot C5 : les convertis transportés suivent exactement le résultat officiel.
+                prior = self._publication._resolved.get(initial.turn - 1)
+                if prior is None or initial.convert_cargo != prior.result.convert_cargo:
+                    raise TurnFlowError("cargaison_convertis_differente_du_resultat")
+            if initial.convert_cargo is not None and any(
+                    not convert_cargo_report_matches(report.knowledge, initial.convert_cargo)
+                    for report in self._publication._published[last.turn].values()):
+                # Lot C5 (NBL-D130) : le dépôt lit les convertis publiés à bord.
+                raise TurnFlowError("cargaison_convertis_publiee_differente_de_l_instantane")
             if initial.converts is not None and any(
                     not converts_report_matches(report.knowledge, initial.converts)
                     for report in self._publication._published[last.turn].values()):
@@ -558,11 +583,12 @@ class GameTurns:
                     review = Review((*review.diagnostics, *(Diagnostic("erreur", code, tuple(sorted(ids)))
                                                             for code, ids in sorted(refused.items()))))
             if review.accepted and missionary_jihad_supported(turn.initial.profile):
-                overkill = _jihad_overkill(turn.initial, published, player, orders)
+                # Lot C5 (NBL-D134) : tous les tirs sur une flotte d'autrui, qui peut porter des populations.
+                overkill = _jihad_overkill(turn.initial, published, player, orders,
+                                           every_shot=convert_cargo_supported(turn.initial.profile))
                 if overkill:
-                    review = Review((*review.diagnostics,
-                                     Diagnostic("erreur", "tir_en_jihad_destruction_complete_hors_tranche",
-                                                overkill)))
+                    review = Review((*review.diagnostics, *(Diagnostic("erreur", code, ids)
+                                                            for code, ids in overkill.items())))
             if review.accepted and robotron_combat_supported(turn.initial.profile):
                 # Lot R2 (NBL-D70) : un lot accepté ne doit jamais lever à la résolution
                 # pour une limite de la base que le joueur peut prévoir.

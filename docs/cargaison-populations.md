@@ -1,9 +1,10 @@
-# Cargaison de populations — plan, lots C1 à C4
+# Cargaison de populations — plan, lots C1 à C5
 
 Mécanique commune à toutes les classes : une flotte transporte des populations (non-convertis N, convertis C et
 P, robots R) en plus des MP. Préalable du chargement de robots (R8) et du transport de convertis du
 Missionnaire. Décisions [NBL-D108 à NBL-D113](decisions.md) (C1), [NBL-D114 à NBL-D118](decisions.md) (C2) et
-[NBL-D119 à NBL-D124](decisions.md) (C3) et [NBL-D125 à NBL-D129](decisions.md) (C4).
+[NBL-D119 à NBL-D124](decisions.md) (C3), [NBL-D125 à NBL-D129](decisions.md) (C4) et
+[NBL-D130 à NBL-D135](decisions.md) (C5).
 
 ## Sources
 
@@ -40,12 +41,13 @@ Le combat (`duel.NavalForce`) connaît une cargaison homogène, les MP.
 | **C2** (fait) | Combat et pertes d’une flotte chargée : cargaison totale (MP + populations) dans la défense, partage de la perte, flotte détruite ou capturée ; sondage et cession de vaisseaux d’une flotte chargée | § VII.1.2 p. 37 ; § VII.4 ; § VI.1, VI.3, VI.5 | NBL-D114 à NBL-D118 ; les deux levées retirées ; MP perdues d’abord |
 | **C3** (fait) | Déclarations « CP:j », « DP:j », « NCP », « NDP » ; chargement et déchargement sur le monde d’autrui ; chargements concurrents (plusieurs flottes, plusieurs joueurs) | § V.3 ; § VII.3.3 ; § VIII.1 p. 47 | NBL-D119 à NBL-D124 ; profil `cargaison-populations/2` ; partage au prorata comme les MP (NBL-D29) |
 | **C4** (fait) | Déchargement sur un monde sans population : prise du monde | § V.3 p. 24 ; § IV.2 ; § VII.4 ; § VIII.1 p. 46 | NBL-D125 à NBL-D129 ; profil `cargaison-populations/3` ; prise par le chemin de l’émigration |
-| C5 | Convertis : « C x C », « D x C », « C x P », « D x P » (prorata NBL-D53), sur la chaîne du Missionnaire (maillon reprenant `population_cargo_supported`) | § V.3 ; § VI.3 | Convertis transportés, Foi à l’arrivée |
+| **C5** (fait) | Convertis : « C x C », « D x C », « C x P », « D x P » (prorata NBL-D53), sur la chaîne du Missionnaire (maillon reprenant `population_cargo_supported`) ; combat, martyrs et points | § V.3 ; § VI.4 ; § VI.4.2 ; § VIII.1 | NBL-D130 à NBL-D135 ; profil `missionnaire-cargaison/1` sur `missionnaire-jihad/1`, avec C1 et C2 (sans C3 ni C4) |
 | R8 | Robots : « C x R », « D x R » ; conflit robots–humains au déchargement | § V.3 ; § VI.5.1 ; § VIII.1 | Reprend C1 (et C2 si possible) dans la chaîne du Robotron |
 
 Chaque lot reprend le précédent dans un nouveau profil (C2 complète `cargaison-populations/1` sur place, jamais
 ouvert en partie réelle, NBL-D114 ; C3 ajoute `cargaison-populations/2`, son format changeant, NBL-D119 ; C4 ajoute
-`cargaison-populations/3`, un résultat officiel de `/2` pouvant changer, NBL-D125 ; R8 et C5 partiront de `/3`) ; la matrice des `*_supported` et d’`action_supported`
+`cargaison-populations/3`, un résultat officiel de `/2` pouvant changer, NBL-D125 ; R8 partira de `/3` ; C5 ajoute
+`missionnaire-cargaison/1` sur la chaîne du Missionnaire, NBL-D130) ; la matrice des `*_supported` et d’`action_supported`
 des profils existants reste identique. Restent hors du plan : trous noirs et cargaison (traversée refusée dans la
 chaîne), piratage et cadeaux d’une flotte chargée (classes absentes de la chaîne).
 
@@ -384,4 +386,110 @@ acceptés, aucune levée d’un lot seul hors monde non observé (1, `emigration
   donc aucun vaisseau avant le poids 11 (NBL-D129).
 - Le générateur de mi-partie ne déplace pas les flottes chargées vers les mondes vides à dessein : les prises y
   viennent des orbites rencontrées ; la recette force ces cas.
-- Restent C5 (convertis) et R8 (robots), à partir de `/3`.
+- Restent C5 (convertis, fait ci-dessous, sur la chaîne du Missionnaire) et R8 (robots), à partir de `/3`.
+
+## Lot C5
+
+Convertis transportés sur la chaîne du Missionnaire. Décisions NBL-D130 à NBL-D135.
+
+- **Profil** (NBL-D130) : `missionnaire-cargaison/1` (`MISSIONARY_CARGO_PROFILE`), sur `missionnaire-jihad/1` (M1
+  à M7), prédicats `missionary_population_cargo_supported` (qui ouvre `population_cargo_supported` : C1 et C2
+  repris) et `convert_cargo_supported`. Ni C3 (déclarations) ni C4 (prise d’un monde vide). Actions nouvelles :
+  `charger_convertis` (« F_f C (x) C »), `charger_populations` (« F_f C (x) P ») au poids 13,
+  `decharger_convertis` (« F_f D (x) C »), `decharger_populations` (« F_f D (x) P ») au poids 5. Champ nouveau
+  `convert_cargo` (`ConvertCargo(fleet, faith, count)`), `None` ailleurs : omis de l’empreinte du lot gelé et du
+  point de reprise quand il est `None`.
+- **Chargement et déchargement** (NBL-D131) : son propre monde seulement ; « C x C » réservé au Missionnaire et à
+  ses convertis (`convertis_reserves_au_missionnaire`, `aucun_converti_chargeable`) ; après les MP, dans la place
+  partagée MP + N + C, un habitant reste ; les convertis déchargés sont des émigrés de sa Foi (limite plafond + 10,
+  conflit de Foi de NBL-D54) ; un chargement et un déchargement au plus par flotte (`ordres_populations_multiples`).
+- **Prorata** (NBL-D132) : « C x P » et « D x P » au rapport N / C, arrondi de NBL-D53 (demi-unité aux
+  non-convertis) ; « C x P » ne prend jamais les convertis d’une autre Foi. M0, 10 habitants dont 4 convertis :
+  « C 5 P » → 3 N et 2 C ; 4 N et 3 C à bord, « D 5 P » → 3 N et 2 C.
+- **À bord** (NBL-D133) : ni conversion, ni points de convertis (D47), ni déconversion par les PC, ni surpopulation.
+- **Combat** (NBL-D134) : perte de C2 répartie N / C au prorata (une flotte ne choisit pas, § VI.4.2) ; 2 points
+  par martyr à la Foi (motif `martyrs`), sauf tué par la cible de son Jihad ; Empereur et Antiquaire −1 par
+  population ; Missionnaire tireur −1 par population, +2 en Jihad (D59, D64) ; tir concentré : N et C partagés
+  séparément au prorata des puissances (NBL-D60). FM 2 VC + 6 VT, 4 N et 2 C, touché par 5 VC de E : 2 N et 1 C
+  perdus, E −3, M +2 ; par J : −8 ; J en Jihad contre M : +20.
+- **Dépôt** : `_population_cargo_diagnostics(converts=True)` (`_convert_cargo_code`) : mêmes codes que la
+  résolution, cargaison publiée bornant chaque déchargement (`cargaison_convertis_insuffisante`,
+  `cargaison_populations_insuffisante`, `aucun_converti_a_decharger`) ; sondage et cession bornés par la place
+  MP + N + C (C2). Aperçu : conditions `convertis_arrives_a_leur_foi`, `repartition_au_prorata_de_la_cargaison`,
+  `convertis_de_sa_foi_au_poids_13`, `repartition_au_prorata_au_poids_13`.
+- **Visibilité** (NBL-D112, NBL-D118) : le propriétaire voit ses convertis à bord (`OwnConvertFleet`, `[2,7N,3C]`,
+  « + 3 convertis » dans la page) ; les autres voient `[?]`. Événements de chargement, de déchargement, de pertes
+  N / C et `martyrs_en_cargaison` internes ; seul le motif `martyrs` (s’il n’est pas nul) est publié, à la Foi.
+- **Reprise et pilote** : `_checkpoint` décode `ConvertCargo` et `OwnConvertFleet` strictement ; cargaison finale
+  recoupée (ouverture − déchargés − perdus + chargés, `check_convert_cargo`) ; par flotte, pertes N / C égales à
+  `_split_cargo_loss` sur la cargaison du poids 14, martyrs au plus égaux aux convertis perdus, motif `martyrs`
+  égal à 2 × les martyrs de chaque Foi (NBL-D134) ; l’ouverture du tour suivant exige la
+  cargaison du résultat (`cargaison_convertis_differente_du_resultat`) et le rapport publié conforme
+  (`cargaison_convertis_publiee_differente_de_l_instantane`). `local_pilot` amorce `convert_cargo=()` et le reporte
+  (`next_snapshot`).
+
+### Mesures du lot C5
+
+Invariant de NBL-D70 sur les vrais rapports publiés (`tests/test_missionnaire_cargaison.py`, `fuzz_game` :
+`GameTurns` réel, dépôt, second dépôt sans les ordres refusés, `close`, `resolve`, `publish` ; deux tours avec
+ordres puis un sans ; chaque lot accepté résolu seul puis suivi de trois tours sans ordre). Générateur : instantané
+`jihad_state` de M7 sous C5, non-convertis et convertis de sa Foi à bord, trois mondes possédés sur quatre sans mine ;
+lot de M7 (postures, sondages, PC, émigrations, Jihad, tirs) plus chargements N, C, P et déchargements, surtout sur
+ses mondes, parfois ailleurs, quantités parfois au-delà ; tirs sur les flottes chargées d’autrui ; sondages et
+cessions de ses flottes chargées.
+
+Graines 1 à 10, 300 parties chacune (3 000 parties, 178 s) : 14 106 lots acceptés (dont 801 « C x C », 1 349
+« C x P », 332 « D x C », 682 « D x P », 910 « C x N », 445 « D x N »), 8 754 tours résolus (3 053 sans ordre) ;
+679 chargements et 585 déchargements de convertis, 1 409 et 893 de non-convertis effectifs ; 5 352 populations
+perdues au combat dont 1 895 convertis, 1 436 martyrs. **Aucune levée d’un lot seul** hors information cachée
+(3 : `surpopulation_et_mine_hors_tranche`, émigration vers un monde non observé) et 4 limites de M7 (codes de
+M4 ; le même lot sans ses ordres de populations lève aussi : `surpopulation_et_mine_hors_tranche` 4, émigrations
+seules) ; jamais un code de C1, C2 ou C5, jamais `combat_flotte_detruite_hors_tranche`. Contrôles à 0 : cargaison
+N / C incohérente ou au-delà de la place, Foi à bord différente du propriétaire, partage N / C des pertes, points
+`martyrs` et `populations_detruites`, cargaison publiée différente du résultat, fuite de cargaison ou de martyrs
+dans le rapport d’un autre joueur, rejeu différent. Lots combinés : seules des levées de M7 (tirs croisés de
+plusieurs joueurs `combat_flotte_detruite_hors_tranche` 39, `tirs_concentres_protections_hors_tranche` 57,
+`surpopulation_et_mine_hors_tranche` 5).
+
+Garde des tirs (NBL-D134) : 6 615 tirs directs ou conditionnels proposés au premier dépôt, 644 refusés (9,7 %) :
+585 `tir_destruction_complete_hors_tranche`, 59 `tir_en_jihad_destruction_complete_hors_tranche`. Avant elle
+(seule la garde du Jihad de M7), 57 tirs refusés sur 7 824 (0,7 %) et 2 617 levées d’un lot seul, toutes classées
+à tort en information cachée (`combat_flotte_detruite_hors_tranche` 2 616, tir sur une flotte d’autrui de cargaison
+`[?]` ; `surpopulation_et_mine_hors_tranche` 1), alors qu’elles étaient prévisibles au pire cas. Générateur
+indépendant de la revue (graines 1 à 4, 200 parties de quatre tours avec ordres) : 2 619 levées d’un lot seul
+avant, 3 après (émigrations seules, qui lèvent aussi en M7). Déchargements : 552 refus
+`surpopulation_a_l_arrivee` au premier dépôt (296 avant).
+
+Échantillon de la suite (`FuzzTests`) : graine 1, 40 parties (≈ 2 s).
+
+**Matrice** : `*_supported` et `action_supported` des 98 profils existants (97 nommés et le profil par défaut),
+174 cases chacun, identiques à `main` (1983a4e) ; seul `missionnaire-cargaison/1` s’ajoute, égal à
+`missionnaire-jihad/1` plus les deux prédicats nouveaux, `population_cargo_supported` et les six actions de
+populations.
+
+**Fuzz différentiel** contre `main` (1983a4e), `tests/parite_fuzz.py 300 --traces` (empreinte du `repr` du résultat,
+`, convert_cargo=None` retiré du côté de la branche) : profils par défaut, Pirates, chaîne du Robotron
+(`robotron-destructions/1` à `robotron-bombe/1`), M1 à M7 et `cargaison-populations/1` à `/3` : 9 900 galaxies,
+25 724 tours résolus, traces identiques octet pour octet. Recettes des lots (générateurs de `main`, ordres non
+filtrés, chaque lot seul puis le lot combiné, trois tours) : M3 (`random_state`), M4, M5, M6, M7, C1, C2, C3, C4,
+graines 1 et 2, 150 parties chacune : 20 105 résolutions et refus identiques (12 623 résolus).
+
+### Limites du lot C5
+
+- Monde d’autrui ou neutre : ni chargement ni déchargement (pas de déclarations « CP » / « DP » ni de prise d’un
+  monde vide dans ce profil) ; mines hors tranche (NBL-D135).
+- Robots : la classe Robotron n’est pas dans la chaîne du Missionnaire ; R8 reste sur `/3`.
+- Le brouillon ne propose aucun des quatre ordres d’office (libellés et conditions seulement).
+- Une flotte d’autrui reste `[?]` : ses pertes de convertis (martyrs d’un autre joueur) ne sont pas prévisibles.
+  Sa destruction complète l’est au pire cas (taille publiée, DEF publié sinon 1, cargaison pleine) : tout tir
+  direct ou conditionnel qui peut la vider est refusé au dépôt (`tir_destruction_complete_hors_tranche`, ou
+  `tir_en_jihad_destruction_complete_hors_tranche` contre la cible du Jihad, NBL-D134), dans ce profil seulement.
+- Un déchargement qui peut dépasser la limite du monde si aucun excédentaire ne meurt à l’ouverture est refusé
+  au dépôt (`surpopulation_a_l_arrivee`, NBL-D135) ; une émigration seule garde la condition.
+- Les convertis déchargés sur son monde qui porte une autre Foi entrent dans le conflit de Foi du même tour
+  (NBL-D54) : l’aperçu le signale par condition, sans prévoir l’issue.
+- Point de reprise : le partage N/C des pertes et les martyrs sont recalculés, mais le `player` des événements
+  `perte_n_combat` / `perte_c_combat` / `martyrs_en_cargaison` n’est pas lié au propriétaire de la flotte (trou hérité
+  de C2), et les martyrs ne sont bornés que par le haut (une suppression cohérente de l’événement et du motif passe).
+  Comme les valeurs du rapport publié, ces contrefaçons demandent d’écrire dans le fichier de reprise ; à traiter
+  avec le contrôle croisé de la reprise contre le rapport publié.

@@ -78,6 +78,10 @@ _ACTIONS = {
     Action.UNLOAD_MP: "Décharger des matières premières",
     Action.LOAD_POPULATION: "Charger des populations non converties",
     Action.UNLOAD_POPULATION: "Décharger des populations non converties",
+    Action.LOAD_CONVERTS: "Charger des convertis",
+    Action.UNLOAD_CONVERTS: "Décharger des convertis",
+    Action.LOAD_POPULATIONS: "Charger des populations (au prorata)",
+    Action.UNLOAD_POPULATIONS: "Décharger des populations (au prorata)",
     Action.UNLOAD_PC: "Décharger des produits de consommation (PC)",
     Action.RESEARCH_DEP: "Rechercher le déplacement (DEP)",
     Action.RESEARCH_CAR: "Rechercher la cargaison (CAR)",
@@ -110,6 +114,10 @@ _DIAGNOSTICS = {
     "aucun_non_converti_sur_monde_robotise": "Un monde robotisé n’a pas de populations humaines à charger.",
     "aucune_population_a_decharger": "Cette flotte ne transporte aucune population.",
     "cargaison_populations_insuffisante": "La flotte transporte moins de populations que la quantité demandée.",
+    # Lot C5 (NBL-D131).
+    "convertis_reserves_au_missionnaire": "Seul un Missionnaire peut charger ses convertis.",
+    "aucun_converti_a_decharger": "Cette flotte ne transporte aucun converti.",
+    "cargaison_convertis_insuffisante": "La flotte transporte moins de convertis que la quantité demandée.",
     "cargaison_de_populations_hors_tranche": "Une flotte chargée de populations ne peut sonder ou céder des "
                                              "vaisseaux que si les vaisseaux restants gardent toute sa cargaison ; "
                                              "elle ne peut pas encore lancer des robots ni construire la bombe ; une "
@@ -282,6 +290,18 @@ _CONDITIONS = {
     "place_apres_les_mp_au_poids_13": "Les matières premières sont chargées d’abord ; les populations prennent "
                                       "la place restante.",
     "un_habitant_reste_sur_le_monde": "Le monde garde au moins un habitant.",
+    # Lot C5 (NBL-D131, NBL-D132).
+    "convertis_arrives_a_leur_foi": "Les convertis déchargés restent à votre Foi et rejoignent les convertis du "
+                                    "monde ; une autre Foi présente entre en conflit à l’étape de conversion.",
+    "repartition_au_prorata_de_la_cargaison": "Non-convertis et convertis sont déchargés au prorata de la "
+                                              "cargaison, la demi-unité aux non-convertis.",
+    "convertis_de_sa_foi_au_poids_13": "Seuls vos convertis présents au poids 13 sont chargés, jamais ceux "
+                                       "d’une autre Foi.",
+    "monde_entierement_converti_a_verifier": "Les convertis d’une autre Foi restent sur le monde : après la "
+                                             "conversion, il peut être entièrement converti et passer à cette Foi "
+                                             "à l’étape de capture.",
+    "repartition_au_prorata_au_poids_13": "Non-convertis et convertis de votre Foi sont chargés au prorata de "
+                                          "leur nombre au poids 13, la demi-unité aux non-convertis.",
     "detention_et_orbite_au_poids_10_a_verifier": "Le déchargement est vérifié au poids 10, avant les déplacements.",
     "detention_et_orbite_au_poids_12_a_verifier": "Le détenteur et l’orbite sont vérifiés au poids 12.",
     "nom_publie_requis": "Le destinataire doit figurer dans les noms connus du dernier rapport.",
