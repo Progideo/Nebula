@@ -1847,6 +1847,9 @@ def preview(
         Action.DECLARE_PLUNDERER: ("nom_publie_requis",),
         Action.REVOKE_PLUNDERER: ("nom_publie_requis",),
         Action.GRANT_LOAD_MP: ("nom_publie_requis",),
+        # Lot « Alliances » (NBL-D170) : actives dès le poids 1, jusqu'à la déclaration contraire.
+        Action.DECLARE_ALLY: ("nom_publie_requis", "alliance_active_au_poids_1"),
+        Action.DECLARE_ENEMY: ("nom_publie_requis", "alliance_active_au_poids_1"),
         Action.REVOKE_LOAD_MP: ("nom_publie_requis",),
         Action.GIFT_FLEET: ("nom_publie_requis", "possession_au_poids_17"),
         Action.GIFT_WORLD: ("nom_publie_requis", "possession_monde_au_poids_17"),

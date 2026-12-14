@@ -16,7 +16,7 @@ from .coloniser import (
     MARTYR_POINTS, _split_cargo_loss, ali_intelligence_supported, check_bombs, check_converts, check_robots, robotron_attack_supported, robotron_bomb_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
-    valid_mp_loading_grants, valid_plunder_grants,
+    valid_mp_loading_grants, valid_plunder_grants, ALLIANCE_DECLARATIONS, alliances_supported, valid_alliance_grants,
     POPULATION_DECLARATIONS, population_capture_supported, population_rights_supported, valid_population_grants,
     WORLD_FIRE_ACTIONS, world_fire_supported,
     CATALOGUE, HIDDEN_BUDGET_REFUSAL, _blockade_rules, blockade_supported, budget_refusals, capture_supported,
@@ -182,7 +182,7 @@ def _encode_extra(value):
         if cls in (Snapshot, Resolution):
             for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
                          "bombs", "population_cargo", "population_loading_grants",
-                         "population_unloading_grants", "convert_cargo", "robot_cargo"):
+                         "population_unloading_grants", "convert_cargo", "robot_cargo", "alliance_grants"):
                 if record[name] is None:
                     record.pop(name)
         return record
@@ -233,7 +233,7 @@ def _decode(expected, value):
         if expected in (Snapshot, Resolution) and type(value) is dict:
             for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
                          "bombs", "population_cargo", "population_loading_grants",
-                         "population_unloading_grants", "convert_cargo", "robot_cargo"):
+                         "population_unloading_grants", "convert_cargo", "robot_cargo", "alliance_grants"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
                 else:
@@ -414,6 +414,41 @@ def _valid_report_mp_loads(report, result, local_ids):
                      for o in result.outcomes
                      if isinstance(o, MpLoadOutcome) and o.player == report.knowledge.player)
     return published == expected
+
+
+def _valid_result_alliances(initial, orders, result):
+    """Lot « Alliances » (NBL-D171) : registre « A : j » / « E : j » du résultat, recalculé depuis le lot gelé.
+
+    Chaque ordre d'alliance porte une seule issue, au poids 1 et au nom de son auteur. Le registre du résultat vaut
+    celui de l'ouverture après les seuls ordres appliqués (le refus `destinataire_non_autorise` vient de la rubrique
+    gelée des noms, à laquelle le recalcul fait confiance, comme NBL-D162 aux cadres stockés). Hors de
+    `alliances/1`, les deux registres sont absents et aucun ordre d'alliance n'a d'issue.
+    """
+    from .declarations import (
+        DeclarationAction, DeclarationBatch, DeclarationOrder, DeclarationState, Permission,
+        resolve_declarations_among_players,
+    )
+
+    declared = {o.id: o for o in orders if o.action in ALLIANCE_DECLARATIONS}
+    issued = [o for o in result.outcomes if o.id in declared]
+    if not alliances_supported(initial.profile):
+        return initial.alliance_grants is None and result.alliance_grants is None and not issued
+    players = {p.id for p in result.players}
+    if not (valid_alliance_grants(initial.profile, players, initial.alliance_grants)
+            and valid_alliance_grants(result.profile, players, result.alliance_grants)):
+        return False
+    if (sorted(o.id for o in issued) != sorted(declared)
+            or any(o.phase != "1" or o.player != declared[o.id].player for o in issued)):
+        return False
+    applied = tuple(DeclarationOrder(o.id, declared[o.id].player, DeclarationAction(declared[o.id].action.value),
+                                     declared[o.id].target) for o in issued if o.applied)
+    prior = DeclarationState(initial.game, initial.turn - 1, frozenset(players), frozenset(
+        (declarant, ally, Permission.ALLIANCE) for declarant, ally in initial.alliance_grants))
+    try:
+        state = resolve_declarations_among_players(prior, DeclarationBatch(initial.game, initial.turn, applied)).state
+    except (InvalidTurn, ValueError):
+        return False
+    return tuple(sorted(state.pairs(Permission.ALLIANCE))) == result.alliance_grants
 
 
 def _valid_result_population_rights(initial, orders, result):
@@ -761,7 +796,8 @@ def _valid_result_budget(initial, orders, result) -> bool:
         claims = production_claims(orders, worlds, players)
         blocked = {}
         if capture_supported(initial.profile) and blockade_supported(_blockade_rules(initial.profile)):
-            blocked = BlockadeWindow(worlds, fleets).budgets
+            # Lot « Alliances » (NBL-D172) : relevé du poids 1 avec le registre d'après les déclarations.
+            blocked = BlockadeWindow(worlds, fleets, alliances=frozenset(result.alliance_grants or ())).budgets
         budgets = {ident: weight_one_budget(initial.profile, worlds[ident], blocked.get(ident)) for ident in claims}
         planned = budget_refusals(claims, budgets, opening_budgets(initial), positions)
     except (KeyError, ValueError, BlockadeOutsideSlice):  # `InvalidTurn` est une `ValueError`.
@@ -1033,6 +1069,7 @@ def _restore_turn(app, plans, record):
     if result.robot_cargo is not None:
         _require(_valid_result_robot_cargo(initial, result, batch.engine_batch.orders))
     _require(_valid_result_population_rights(initial, batch.engine_batch.orders, result))
+    _require(_valid_result_alliances(initial, batch.engine_batch.orders, result))
     _require(_valid_result_world_fire(initial, batch.engine_batch.orders, result))
     _require(_valid_result_budget(initial, batch.engine_batch.orders, result))
     _require(_valid_result_combat_fallback(initial, batch.engine_batch.orders, result))

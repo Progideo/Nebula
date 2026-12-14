@@ -4876,6 +4876,101 @@ codes de `P8_CODES`.
 Recommandation retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
 Voir [la parité dépôt-résolution](parite-depot-resolution.md#p8--limites-du-combat-réalisé).
 
+## NBL-D170 — Lot « Alliances » : profil `alliances/1` sur `rapport-chargements-mp/1` (acceptée le 14 décembre 2026)
+
+Nouveau profil optatif `alliances/1` et prédicat chaîné `alliances_supported`, placé en tête de la chaîne
+(`mp_load_report_supported` l’inclut). Base : `rapport-chargements-mp/1`, dernier profil lançable de la capture
+ordinaire. Il porte déjà l’embuscade, le blocage IV.7, la capture, les tirs conditionnels, le piratage et les noms
+gelés, qui sont tous des effets ou des préalables de l’alliance. v7 n’a ni le piratage ni les noms gelés. Ordres
+structurés `declarer_allie` et `declarer_ennemi` (codes « A : j » et « E : j », R02 § VII.3.1 p. 42 et annexe p. 48).
+Les deux ordres appartiennent à `DIRECTIONAL_DECLARATIONS` : formulaire du brouillon, contrôle des noms au dépôt et
+refus des contradictions (famille `a`). La matrice des `*_supported` et de `action_supported` des 100 profils
+existants est identique à `main` (script de matrice du lot, hors dépôt, rejoué par la revue indépendante). Voir [les alliances](alliances.md).
+
+## NBL-D171 — Lot « Alliances » : déclaration directionnelle, immédiate, durable et privée (acceptée le 14 décembre 2026)
+
+« A : j » met (auteur, j) au registre et « E : j » l’en retire. Les deux agissent dès le poids 1 (§ VIII.1 p. 46,
+« immédiatement actives ») et durent jusqu’à la déclaration contraire. Aucune réciprocité ni transitivité :
+§ VII.3.1 ne décrit que les effets sur « vos vaisseaux ». La cible doit être connue de nom (§ VII.3 p. 41-42),
+comme pour PI/NPI : la primitive `declarations-r02/1` est utilisée avec la rubrique gelée. Seul l’auteur reçoit
+l’issue. Le registre reste privé : instantané, résultat, empreinte du lot gelé (omis quand `None`), codec de reprise
+(omis quand `None`, sinon décodage strict) et `local_pilot`. Le point de reprise recalcule le registre à partir de
+l’ouverture et des issues appliquées : une issue par ordre, au poids 1, au nom de l’auteur. Comme NBL-D162, il fait
+confiance à la rubrique gelée pour les refus `destinataire_non_autorise`.
+Lecture écartée : publier le registre dans le compte rendu (§ VIII p. 45 : le compte rendu donne « le nom de vos voisins, alliés, ennemis »). Le format
+du rapport n’a pas de rubrique pour cela, et elle relève de la refonte de l’interface (voir NBL-D178).
+
+## NBL-D172 — Lot « Alliances » : blocage IV.7 (acceptée le 14 décembre 2026)
+
+Les VC d’un joueur qui a déclaré le propriétaire allié ne comptent pas dans le blocage d’un monde industriel
+(§ IV.7 p. 22 : « un joueur vous ayant déclaré allié […] ne gêne donc pas la production » ; § VII.3.1 p. 42). Le
+paramètre `alliances` de la primitive `industry_blockade` est raccordé à `BlockadeWindow`, au relevé du poids 1, aux
+reprises et au recalcul du budget caché du point de reprise. Le registre lu est celui d’après les déclarations du
+poids 1.
+
+## NBL-D173 — Lot « Alliances » : embuscade (acceptée le 14 décembre 2026)
+
+Les flottes d’un joueur qui a déclaré la victime alliée ne lui font pas d’embuscade (§ VII.3.1 p. 42, « Il pourra donc
+se déplacer librement chez vous »). Elles ne comptent pas non plus parmi les forces tierces d’un monde « Z m ». Les
+autres refus du trajet (`interaction_en_trajet_hors_tranche`, flottes tierces en mouvement) restent inchangés.
+
+## NBL-D174 — Lot « Alliances » : tirs conditionnels (acceptée le 14 décembre 2026)
+
+Le tir conditionnel d’un joueur part aussi quand le propriétaire de sa cible agresse un joueur que le tireur a déclaré
+allié (§ VII.1.3 p. 39 et § VII.3.1 p. 42). `triggered_counterfires` reçoit les alliés du tireur. Les tirs directs
+entre alliés ne sont pas refusés : aucune règle ne les interdit, et la paix (§ VII.3.4 p. 43) sert à éviter les
+interférences.
+
+## NBL-D175 — Lot « Alliances » : capture d’un monde (acceptée le 14 décembre 2026)
+
+Quand le seul camp en guerre sur un monde non protégé a déclaré le propriétaire allié, le monde reste à ce
+propriétaire (§ VII.3.1 p. 42, « Vous ne lui capturerez pas un monde lui appartenant, même si les conditions de
+capture sont respectées »). Le motif est `aucun_adversaire_en_guerre`, déjà existant. Pour « seul joueur à avoir des
+vaisseaux en guerre » (§ VII.4 p. 44), les alliés comptent comme tout autre camp : deux camps en guerre, même alliés
+entre eux, neutralisent le monde. Le texte ne prévoit pas d’exception, et § VII.3.4 p. 43 donne la paix comme moyen de
+laisser un autre joueur capturer. Les enveloppes vides suivent la règle du profil (D15) : la déclaration ne protège
+que les mondes.
+
+Cas du propriétaire avec ses propres vaisseaux en guerre (relevé en revue) : N appartient à B, sans protections ; B y
+a 1 VC en guerre et A, qui a déclaré B allié, 5 VC en guerre. Deux camps en guerre : N devient neutre, que l’alliance
+soit à sens unique ou réciproque ; si B met sa flotte en paix, il garde N. C’est la conséquence de la règle de base
+(propriétaire et autre camp en guerre : monde neutre), retenue faute d’exception écrite. Lecture concurrente : § VII.4
+dit qu’un monde non protégé « reste à son propriétaire tant qu’aucun ennemi ne débarque », ce qui pourrait exclure
+l’allié déclarant. Point à revoir avec le profil de partie complète ; le profil `alliances/1` n’a jamais été ouvert en
+partie réelle.
+
+## NBL-D176 — Lot « Alliances » : piratage (acceptée le 14 décembre 2026)
+
+Le Pirate ne prend pas les flottes d’un joueur qu’il a déclaré allié. En guerre, ces flottes comptent contre lui dans
+le décompte du triple (§ VI.2.2 p. 28). `plan_piracy` reçoit le registre.
+
+## NBL-D177 — Lot « Alliances » : garde du dépôt et invariant NBL-D70 (acceptée le 14 décembre 2026)
+
+Aucun refus nouveau n’est ajouté au dépôt. Une alliance retire des embuscades, du blocage, une prise de monde et des
+prises du piratage. Elle ajoute seulement des tirs conditionnels, que les règles complètes du combat (P8) résolvent.
+Sur le blocage, l’embuscade et la capture, son effet est celui de la paix des flottes du déclarant, posture que le
+dépôt ignore déjà (information cachée). Mesure (`tests/alliances_fuzz.py`) : chaque lot accepté est rejoué seul,
+puis suivi de trois tours sans ordre, sur l’état tiré par `parite_fuzz` avec un registre aléatoire et des
+déclarations aléatoires. Chaque levée est comparée au même lot, sans déclaration, sous `rapport-chargements-mp/1`, et
+à la même base avec les flottes des autres joueurs en paix. Sur 300 galaxies d’Empereurs et 300 avec Pirate, aucune
+levée n’est imputable aux alliances. Les levées héritées sont surtout `surpopulation_et_mine_hors_tranche`. Exemple :
+une émigration acceptée vers une mine pleine que le blocage d’un ennemi en guerre empêchait de partir, et qui part
+quand l’ennemi est en paix ou allié. `tests/parite_fuzz.py` tire le registre et les déclarations uniquement dans
+`alliances/1` : les traces des profils existants sont identiques à `main`, octet pour octet (Empereurs et Pirates,
+300 galaxies). `_stable_repr` retire `alliance_grants=None`.
+Recommandation retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
+
+## NBL-D178 — Lot « Alliances » : hors tranche (acceptée le 14 décembre 2026)
+
+Restent hors tranche :
+
+- la publication du registre dans le compte rendu (rubrique « alliés, ennemis », § VIII p. 45) ;
+- les alliances dans les familles Missionnaire (conversion, Jihad), Robotron et trésors, qui ont leurs propres chaînes ;
+- l’effet sur les tirs conditionnels des protections (« VI M_m ? F_f »), que le moteur ne raccorde pas ;
+- des scores liés aux alliances : les règles n’en prévoient pas.
+
+Aucun de ces points ne peut être atteint dans `alliances/1`, ce qui rend inutile tout refus au dépôt.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

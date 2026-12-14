@@ -32,7 +32,7 @@ FALLBACK_ENVELOPE_CODES = frozenset((
 
 
 def classify_with_fallback(site, orbit, *, complete_envelopes=False, neutral_protected_envelopes=False,
-                           armed_neutrals=False, fallback=False):
+                           armed_neutrals=False, fallback=False, alliances=frozenset()):
     """(décision, règles complètes) : classement de la base, ou, s'il refuse une enveloppe et que
     `fallback` est vrai, classement de `enveloppes-protections-neutres/1` (D15 et protections du neutre).
 
@@ -42,17 +42,18 @@ def classify_with_fallback(site, orbit, *, complete_envelopes=False, neutral_pro
     try:
         return classify_ordinary_capture(site, orbit, complete_envelopes=complete_envelopes,
                                          neutral_protected_envelopes=neutral_protected_envelopes,
-                                         armed_neutrals=armed_neutrals), False
+                                         armed_neutrals=armed_neutrals, alliances=alliances), False
     except CaptureOutsideSlice as error:
         if not fallback or str(error) not in FALLBACK_ENVELOPE_CODES:
             raise
     return classify_ordinary_capture(site, orbit, complete_envelopes=True, neutral_protected_envelopes=True,
-                                     armed_neutrals=armed_neutrals), True
+                                     armed_neutrals=armed_neutrals, alliances=alliances), True
 
 
 def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envelopes=False,
                           neutralize_mines=False, neutral_protected_envelopes=False, armed_neutrals=False,
-                          converted_worlds=frozenset(), faith_worlds=frozenset(), fallback=False):
+                          converted_worlds=frozenset(), faith_worlds=frozenset(), fallback=False,
+                          alliances=frozenset()):
     """Valide la totalité de la phase avant d'appliquer une attribution.
 
     NBL-D48 : un monde de `converted_worlds` (entièrement converti) n'est ni pris
@@ -85,7 +86,8 @@ def plan_ordinary_capture(worlds, fleets, *, capture_mines=False, complete_envel
         decision, complete = classify_with_fallback(site, tuple(by_world.get(world.id, ())),
                                                     complete_envelopes=envelopes,
                                                     neutral_protected_envelopes=neutral_protected_envelopes,
-                                                    armed_neutrals=armed_neutrals, fallback=fallback)
+                                                    armed_neutrals=armed_neutrals, fallback=fallback,
+                                                    alliances=alliances)
         if decision.world_owner != world.owner and world.mining_capacity and not converted:
             if not capture_mines:
                 raise CaptureOutsideSlice("capture_ordinaire_de_mine_hors_tranche")
