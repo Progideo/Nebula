@@ -77,9 +77,12 @@ class ProfileTests(unittest.TestCase):
         for profile in profiles:
             if profile != PROFILE:
                 with self.subTest(profile=profile.slice):
-                    self.assertFalse(engine.world_fire_supported(profile))
                     self.assertFalse(engine.robotron_world_fire_supported(profile))
-                    self.assertFalse(action_supported(profile, FP) or action_supported(profile, FI))
+                    # Le lot « Martyrs » (`missionnaire-tirs/1`, NBL-D179) reprend la mécanique dans la chaîne du
+                    # Missionnaire.
+                    if profile != engine.MISSIONARY_WORLD_FIRE_PROFILE:
+                        self.assertFalse(engine.world_fire_supported(profile))
+                        self.assertFalse(action_supported(profile, FP) or action_supported(profile, FI))
         for action, code in ((FP, "F_f * P"), (FI, "F_f * I")):
             rule = CATALOGUE[action]
             self.assertEqual((rule.phase, rule.historical, rule.exclusive, rule.supported), ("14", code, True, False))

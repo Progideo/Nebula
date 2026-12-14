@@ -180,7 +180,8 @@ class ProfileTests(unittest.TestCase):
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
         self.assertGreater(len(profiles), 97)
         for profile in profiles:
-            if profile != PROFILE:
+            # Le lot « Martyrs » (`missionnaire-tirs/1`, NBL-D179) reprend tout ce profil.
+            if profile not in (PROFILE, engine.MISSIONARY_WORLD_FIRE_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.convert_cargo_supported(profile))
                     self.assertFalse(engine.missionary_population_cargo_supported(profile))

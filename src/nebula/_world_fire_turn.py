@@ -36,6 +36,8 @@ class WorldFireShare:
     order: "Order"
     shield_lost: int  # VP (populations) ou VI (industries) détruits, part de ce tireur.
     main_lost: int  # Populations (humains ou robots) ou industries détruites, part de ce tireur.
+    # Lot « Martyrs » (`missionnaire-tirs/1`, NBL-D179) : convertis compris dans `main_lost`.
+    converts_lost: int = 0
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,7 @@ class WorldFire:
     shield_lost: int
     main_lost: int
     shares: tuple[WorldFireShare, ...]
+    converts_lost: int = 0  # Lot « Martyrs » (NBL-D179) : convertis compris dans `main_lost`.
 
 
 def world_fire_kind(action) -> str:
@@ -53,8 +56,12 @@ def world_fire_kind(action) -> str:
     return POPULATIONS if action is Action.FIRE_POPULATIONS else INDUSTRIES
 
 
-def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType({})):
+def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType({}), converted=None):
     """(tirs, refus) : `tirs` par monde et par cible, `refus` les (ordre, motif) non appliqués.
+
+    `converted` (lot « Martyrs », `missionnaire-tirs/1` seulement) : convertis de chaque monde avant les tirs. La
+    perte de populations se partage alors au prorata N / C (`_split_cargo_loss`, NBL-D53, NBL-D179), et chaque
+    catégorie entre les tireurs au prorata de leur puissance exacte (NBL-D60, comme NBL-D134).
 
     Lit `worlds`, `fleets` et `players` sans les modifier. Un ordre n'est appliqué que si sa flotte a au moins un
     vaisseau au poids 14 (sinon `flotte_vide`) et si le monde d'orbite appartient alors à un autre joueur (sinon
@@ -86,6 +93,21 @@ def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType(
             loss = resolve_concentrated(forces, target)[1].vc_lost
         shield_lost = min(loss, shield)
         main_lost = loss - shield_lost
+        held = converted.get(ident, 0) if converted is not None and kind == POPULATIONS else 0
+        if held:
+            from .coloniser import _split_cargo_loss  # Le moteur importe ce module.
+            lost_n, lost_c = _split_cargo_loss(main_lost, main - held, held)
+            if len(group) == 1:
+                shares = (WorldFireShare(group[0], shield_lost, main_lost, lost_c),)
+            else:
+                powers = tuple((o.subject, attack_power(fleets[o.subject], players[o.player],
+                                                        jihad_bonus(jihads, o.player, world.owner))) for o in group)
+                by_shield = split_grouped_loss(shield_lost, powers)
+                by_n, by_c = split_grouped_loss(lost_n, powers), split_grouped_loss(lost_c, powers)
+                shares = tuple(WorldFireShare(o, by_shield[o.subject], by_n[o.subject] + by_c[o.subject],
+                                              by_c[o.subject]) for o in group)
+            planned.append(WorldFire(ident, kind, world.owner, shield_lost, main_lost, shares, lost_c))
+            continue
         if len(group) == 1:
             shares = (WorldFireShare(group[0], shield_lost, main_lost),)
         else:
@@ -99,15 +121,21 @@ def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType(
     return tuple(planned), tuple(refused)
 
 
-def world_fire_events(planned, robotized, emptied):
+def world_fire_events(planned, robotized, emptied, faiths=None, jihads=MappingProxyType({})):
     """Évènements du poids 14 d'un plan, dans l'ordre de la résolution : (type, sujet, joueur, cible, nombre).
 
     `robotized` : mondes robotisés avant les tirs ; `emptied` : mondes dont le tir sur les populations tue toute la
     population. Partagé par la résolution et le point de reprise, qui recalcule le plan (NBL-D153).
+    `faiths` (lot « Martyrs », `missionnaire-tirs/1` seulement) : {monde: (Foi, convertis avant les tirs)} ; ajoute
+    `convertis_avant_tir`, `convertis_tues_par_tir` et `martyrs_tir_populations` (NBL-D179, NBL-D180).
     """
     found = []
     for shot in planned:
         populations = shot.kind == POPULATIONS
+        faith = None
+        if faiths is not None and populations and shot.world in faiths:
+            faith, held = faiths[shot.world]
+            found.append(("convertis_avant_tir", shot.world, faith, None, held))
         for share in shot.shares:
             o = share.order
             found.append((o.action.value, o.subject, o.player, shot.world, None))
@@ -118,6 +146,10 @@ def world_fire_events(planned, robotized, emptied):
                 kind = ("industries_detruites_par_tir" if not populations
                         else "robots_detruits_par_tir" if shot.world in robotized else "populations_tuees_par_tir")
                 found.append((kind, shot.world, o.player, shot.defender, share.main_lost))
+            if faith is not None and share.converts_lost:
+                found.append(("convertis_tues_par_tir", shot.world, o.player, faith, share.converts_lost))
+                if is_martyrdom(faith, o.player, jihads):
+                    found.append(("martyrs_tir_populations", shot.world, faith, o.player, share.converts_lost))
         if populations and shot.world in emptied:
             found.append(("monde_vide_apres_tir", shot.world, None, shot.defender, None))
     return found
@@ -127,3 +159,9 @@ def emptied_worlds(planned, worlds) -> frozenset:
     """Mondes dont toute la population est tuée par le tir sur les populations (NBL-D149)."""
     return frozenset(shot.world for shot in planned
                      if shot.kind == POPULATIONS and shot.main_lost == worlds[shot.world].population)
+
+
+def is_martyrdom(faith, shooter, jihads) -> bool:
+    """R02 § VI.4 p. 29 : « Un martyr est une population convertie tuée par un autre joueur », « Sauf si la personne
+    tuant le converti est celle à qui le missionnaire a déclaré le Jihad » (NBL-D180, comme NBL-D134)."""
+    return shooter != faith and jihads.get(faith) != shooter

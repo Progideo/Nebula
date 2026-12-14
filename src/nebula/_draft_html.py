@@ -205,6 +205,7 @@ _DIAGNOSTICS = {
     "tir_monde_ou_orbite_non_autorise": "Tir sur ce monde indisponible d’après le rapport : il doit être en vue et appartenir à un autre joueur.",
     "tir_monde_mine_hors_tranche": "Ce profil ne gère pas le tir sur un monde minier.",
     "tir_monde_et_protections_hors_tranche": "Ne combinez pas un tir sur les protections et un tir sur les populations ou industries d’un même monde.",
+    "tir_populations_et_emigration_convertis_hors_tranche": "Ne combinez pas un tir sur les populations d’un monde et une émigration de convertis vers ce monde.",
     "protections_mixtes_destruction_totale_a_verifier": "Un tir contre des protections mixtes n’est pris en charge que si elles disparaissent toutes.",
     "tirs_concentres_protections_hors_tranche": "Ne préparez qu’un tir sur les protections d’un même monde.",
     "cible_vide_au_rapport": "Cette flotte n’a aucun vaisseau au rapport : si elle n’en reçoit pas avant les tirs, "

@@ -427,6 +427,8 @@ POPULATION_CAPTURE_PROFILE = Profile(slice="cargaison-populations/3")
 ROBOT_CARGO_PROFILE = Profile(slice="robotron-cargaison/1")
 # Lot R9 du Robotron (NBL-D145) : base `robotron-cargaison/1`, tirs sur les populations et les industries.
 WORLD_FIRE_PROFILE = Profile(slice="robotron-tirs/1")
+# Lot « Martyrs » (NBL-D179) : base `missionnaire-cargaison/1`, tirs sur les populations et les industries, martyrs.
+MISSIONARY_WORLD_FIRE_PROFILE = Profile(slice="missionnaire-tirs/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -983,7 +985,28 @@ def missionary_population_cargo_supported(profile: Profile) -> bool:
     `population_cargo_supported` (lots C1 et C2, sans C3 ni C4) ; la mécanique propre au lot est lue par
     `convert_cargo_supported`.
     """
-    return profile == MISSIONARY_CARGO_PROFILE
+    return profile == MISSIONARY_CARGO_PROFILE or missionary_world_fire_supported(profile)
+
+
+def missionary_world_fire_supported(profile: Profile) -> bool:
+    """Lot « Martyrs » (`missionnaire-tirs/1`) : maillon de la chaîne du Missionnaire qui reprend C5 (NBL-D179).
+
+    Seul prédicat de chaîne du lot ; il rend vrais `world_fire_supported` (mécanique du lot R9) et
+    `world_fire_martyrs_supported` (convertis d'un monde tués par un tir, martyrs et points).
+    """
+    return profile == MISSIONARY_WORLD_FIRE_PROFILE
+
+
+def world_fire_martyrs_supported(profile: Profile) -> bool:
+    """Lot « Martyrs » : « F_f * P » sur un monde qui porte des convertis (R02 § VII.1.1 p. 36, § VI.4 p. 29).
+
+    Perte de populations partagée au prorata N / C (NBL-D53, `_split_cargo_loss`), chaque catégorie entre les
+    tireurs au prorata de leur puissance (NBL-D60) (NBL-D179) ; 2 points par martyr à la Foi, sauf tué par sa Foi ou
+    par la cible de son Jihad (NBL-D180) ; Missionnaire tireur −1 par population ou industrie détruite, +2 en Jihad
+    ou sur un monde corrompu par sa cible, Empereur et Antiquaire −1 par population (NBL-D181) ; monde vidé neutre,
+    sans convertis (NBL-D182). Plusieurs Foi sur le monde au poids 14 : hors tranche (NBL-D183).
+    """
+    return missionary_world_fire_supported(profile)
 
 
 def convert_cargo_supported(profile: Profile) -> bool:
@@ -1168,7 +1191,7 @@ def world_fire_supported(profile: Profile) -> bool:
     population humaine ; aucun point pour un robot (NBL-D150). Mines, monde neutre, tir sur les protections et sur
     les populations ou les industries d'un même monde, convertis et martyrs restent hors tranche (NBL-D151).
     """
-    return robotron_world_fire_supported(profile)
+    return robotron_world_fire_supported(profile) or missionary_world_fire_supported(profile)
 
 
 def robot_cargo_supported(profile: Profile) -> bool:
@@ -4953,18 +4976,45 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     world_aggressions, world_fire_kills, world_fire_industries = (), Counter(), Counter()
     world_fire_orders = tuple(o for o in orders if o.action in WORLD_FIRE_ACTIONS)
     if world_fire_orders:
-        planned_fire, skipped_fire = plan_world_fire(world_fire_orders, worlds, fleets, players,
-                                                     jihads=jihad_targets(ledger))
+        fire_faiths = None
+        if world_fire_martyrs_supported(state.profile):
+            # Lot « Martyrs » (NBL-D179) : convertis de chaque monde au poids 14, une seule Foi par monde visé.
+            fire_faiths = {}
+            for o in world_fire_orders:
+                ident = fleets[o.subject].world
+                present = _faiths_present(ident, converts, contested)
+                if o.action is Action.FIRE_POPULATIONS and len(present) > 1:
+                    # NBL-D183 : conflit de Foi en attente (émigrations du poids 5) ; partage entre Foi non tranché.
+                    raise UnsupportedScenario("martyrs_plusieurs_fois_hors_tranche")
+                if o.action is Action.FIRE_POPULATIONS and present:
+                    fire_faiths[ident] = next(iter(present.items()))
+            planned_fire, skipped_fire = plan_world_fire(
+                world_fire_orders, worlds, fleets, players, jihads=jihad_targets(ledger),
+                converted={ident: held for ident, (_, held) in fire_faiths.items()})
+            # Un tir refusé (monde devenu neutre ou à l'auteur) ne lit pas les convertis.
+            fire_faiths = {shot.world: fire_faiths[shot.world] for shot in planned_fire
+                           if shot.kind == WORLD_FIRE_POPULATIONS and shot.world in fire_faiths}
+        else:
+            planned_fire, skipped_fire = plan_world_fire(world_fire_orders, worlds, fleets, players,
+                                                         jihads=jihad_targets(ledger))
         for o, reason in skipped_fire:
             outcome(o, reason)  # NBL-D148 : sans effet, pas une agression.
         emptied_by_fire = emptied_worlds(planned_fire, worlds)
-        if converts is not None and any(shot.kind == WORLD_FIRE_POPULATIONS and shot.world in converts
-                                        for shot in planned_fire):
+        if fire_faiths is None and converts is not None and any(
+                shot.kind == WORLD_FIRE_POPULATIONS and shot.world in converts for shot in planned_fire):
             # NBL-D151 : convertis d'un monde tués par une flotte (martyrs) ; aucun profil de la chaîne n'a de convertis.
             raise UnsupportedScenario("martyrs_tir_populations_hors_tranche")
         by_order = {o.id: o for o in world_fire_orders}
-        for kind, subject, player, target, amount in world_fire_events(planned_fire, robotized, emptied_by_fire):
+        if fire_faiths is None:
+            fire_events = world_fire_events(planned_fire, robotized, emptied_by_fire)
+        else:
+            fire_events = world_fire_events(planned_fire, robotized, emptied_by_fire, fire_faiths,
+                                            jihad_targets(ledger))
+        for kind, subject, player, target, amount in fire_events:
             events.append(Event("14", kind, subject, player, target, amount))
+            if kind == "martyrs_tir_populations":
+                # NBL-D180 : « 2 points par martyr » (R02 § VI.4 p. 29), motif `martyrs` de la Foi.
+                martyrs[player] += amount
         for shot in planned_fire:
             populations = shot.kind == WORLD_FIRE_POPULATIONS
             for share in shot.shares:
@@ -4975,7 +5025,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     # NBL-D69 : VP et VI détruits comptent comme vaisseaux (2 points au Robotron, NBL-D150).
                     destructions.append((o.player, o.subject, shot.defender, shot.world, share.shield_lost,
                                          shot.world))
-                if not populations:
+                if fire_faiths is not None and players[o.player].role == "missionnaire":
+                    # NBL-D181 : populations (converties ou non) et industries détruites par un Missionnaire, avec
+                    # ses vaisseaux détruits : −1 (D59), +2 en Jihad ou sur un monde corrompu par sa cible (D64).
+                    if share.main_lost:
+                        destructions.append((o.player, o.subject, shot.defender, shot.world, share.main_lost,
+                                             shot.world))
+                elif not populations:
                     world_fire_industries[o.player] += share.main_lost
                 elif shot.world not in robotized:
                     # NBL-D150 : des robots détruits ne sont pas des populations (§ IV.4 p. 18, NBL-D84).
@@ -4987,6 +5043,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     # NBL-D149 : « Un monde sans population est toujours neutre » (§ VII.4 p. 44), protections et
                     # industries comprises ; un monde robotisé vidé quitte l'ensemble.
                     w = replace(w, owner=None)
+                if fire_faiths is not None and shot.world in fire_faiths:
+                    # NBL-D182 : convertis restants ; un monde vidé n'en garde aucun.
+                    faith, held = fire_faiths[shot.world]
+                    if held - shot.converts_lost:
+                        converts[shot.world] = (faith, held - shot.converts_lost)
+                    else:
+                        converts.pop(shot.world, None)
             else:
                 w = replace(w, vi=w.vi - shot.shield_lost, industries=w.industries - shot.main_lost)
             worlds[shot.world] = w

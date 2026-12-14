@@ -311,7 +311,7 @@ class ProfileTests(unittest.TestCase):
             # Le lot C5 (`missionnaire-cargaison/1`, NBL-D130) reprend C1 et C2 dans la chaîne du Missionnaire.
             if profile not in (PROFILE, engine.POPULATION_RIGHTS_PROFILE, engine.POPULATION_CAPTURE_PROFILE,
                                engine.ROBOT_CARGO_PROFILE, engine.WORLD_FIRE_PROFILE,
-                               engine.MISSIONARY_CARGO_PROFILE):
+                               engine.MISSIONARY_CARGO_PROFILE, engine.MISSIONARY_WORLD_FIRE_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.population_cargo_supported(profile))
                     self.assertFalse(engine.robotron_population_cargo_supported(profile))

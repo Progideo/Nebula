@@ -18,7 +18,7 @@ from .coloniser import (
     Order, POPULATION_CARGO_ACTIONS, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder,
     UnsupportedScenario, population_cargo_refusals, population_cargo_supported, population_rights_supported,
     population_capture_supported, POPULATION_CARGO_SHRINK, POPULATION_UNLOADS, convert_cargo_supported,
-    repeated_population_orders, ROBOT_CARGO_ACTIONS, robot_cargo_supported, WORLD_FIRE_ACTIONS,
+    repeated_population_orders, ROBOT_CARGO_ACTIONS, robot_cargo_supported, WORLD_FIRE_ACTIONS, world_fire_martyrs_supported,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, combat_fallback_supported, construction_supported, explorer_meva_mines_supported,
     explorer_meva_supported,
@@ -1026,6 +1026,13 @@ def validate(
             elif any(p.action is Action.FIRE_PROTECTIONS and p.subject in fleets
                      and fleets[p.subject].world == fleet.world for p in orders):
                 diagnostics.append(Diagnostic("erreur", "tir_monde_et_protections_hors_tranche", (o.id,)))
+            elif (o.action is Action.FIRE_POPULATIONS and world_fire_martyrs_supported(profile)
+                  and any(p.action in (Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS)
+                          and p.target == fleet.world for p in orders)):
+                # Lot « Martyrs » (NBL-D183) : des convertis émigrés vers le monde visé peuvent y rejoindre une autre
+                # Foi (conflit en attente au poids 14) ; le partage des pertes entre Foi n'est pas tranché.
+                diagnostics.append(Diagnostic("erreur", "tir_populations_et_emigration_convertis_hors_tranche",
+                                              (o.id,)))
         elif o.action is Action.FIRE_PROTECTIONS:
             fleet = fleets.get(o.subject)
             details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
