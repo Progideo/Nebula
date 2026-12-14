@@ -73,7 +73,8 @@ class ProfileTests(unittest.TestCase):
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [engine.Profile()]
         self.assertGreater(len(profiles), 97)
         for profile in profiles:
-            if profile != PROFILE:
+            # Le lot R8 (`robotron-cargaison/1`, NBL-D136) reprend ce profil.
+            if profile not in (PROFILE, engine.ROBOT_CARGO_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.population_capture_supported(profile))
                     self.assertFalse(engine.robotron_population_capture_supported(profile))

@@ -335,8 +335,15 @@ def run_galaxy(profile, seed, *, base_seed=20261213, turns=TURNS, pirates=False)
                 trace.append((turn, "ordres", refusal))
                 break
         # Empreinte du résultat officiel : un tour déjà résolu doit le rester à l'identique.
-        trace.append((turn, "resolu", sha256(repr(result).encode()).hexdigest()[:16]))
+        trace.append((turn, "resolu", sha256(_stable_repr(result).encode()).hexdigest()[:16]))
     return tuple(trace), accepted
+
+
+def _stable_repr(result):
+    """`repr` du résultat sans le champ `robot_cargo` quand il est absent (`None` hors `robotron-cargaison/1`, lot
+    R8, NBL-D136) : comme l'empreinte du lot gelé, l'empreinte d'un tour des profils antérieurs ne change pas, et la
+    trace se compare à celle d'un moteur qui n'a pas ce champ."""
+    return repr(result).replace(", robot_cargo=None", "")
 
 
 def run_profile(profile, seeds, **kwargs):

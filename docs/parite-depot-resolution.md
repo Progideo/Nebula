@@ -71,6 +71,10 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer main.json candidat.
 git worktree remove /tmp/wt-main-ref
 ```
 
+L’empreinte d’un tour résolu est celle du `repr` du résultat, sans le champ `robot_cargo` quand il vaut `None`
+(lot R8, NBL-D136 : absent hors `robotron-cargaison/1`) ; les traces se comparent ainsi à celles d’un moteur
+antérieur au lot R8.
+
 ### Profils mesurés
 
 `local_pilot.provision_pilot` accepte tout profil cohérent avec le dossier de

@@ -82,6 +82,8 @@ class Action(str, Enum):
     # Lot C5 (`missionnaire-cargaison/1`) : convertis et populations au prorata, R02 § V.3 pp. 23–24.
     UNLOAD_CONVERTS = "decharger_convertis"
     UNLOAD_POPULATIONS = "decharger_populations"
+    # Lot R8 (`robotron-cargaison/1`) : robots transportés, R02 § V.3 pp. 23–24 et § VIII.1 pp. 46–47.
+    UNLOAD_ROBOTS = "decharger_robots"
     UNLOAD_PC = "decharger_pc"
     UNLOAD_TREASURE = "decharger_tresor"
     LOAD_TREASURE = "charger_tresor"
@@ -101,6 +103,7 @@ class Action(str, Enum):
     LOAD_POPULATION = "charger_non_convertis"
     LOAD_CONVERTS = "charger_convertis"
     LOAD_POPULATIONS = "charger_populations"
+    LOAD_ROBOTS = "charger_robots"
     MOVE = "deplacer"
     ROUTE = "suivre_trajet"
     FIRE = "tir_direct"
@@ -180,6 +183,9 @@ CATALOGUE = MappingProxyType({
     # Lot C5 : « F_f D (x) C » et « F_f D (x) P », même poids que « D x N » (§ VIII.1 p. 46).
     Action.UNLOAD_CONVERTS: Rule("5", "F_f D (x) C", supported=False),
     Action.UNLOAD_POPULATIONS: Rule("5", "F_f D (x) P", supported=False),
+    # Lot R8 : « Les populations et robots déchargés par les flottes sont comptées comme des populations
+    # émigrées » (§ VIII.1 p. 46) ; l'émigration de robots est traitée comme une attaque de robots (§ IV.2 p. 15).
+    Action.UNLOAD_ROBOTS: Rule("5", "F_f D (x) R", supported=False),
     # Lot M5 (`missionnaire-deconversion/1`) : R02 § V.3 p. 24, § VI.4.3 p. 31, § VIII.1 p. 46.
     Action.UNLOAD_PC: Rule("9", "F_f D (x) PC", supported=False),
     Action.UNLOAD_TREASURE: Rule("10", "T_t M", supported=False),
@@ -202,6 +208,8 @@ CATALOGUE = MappingProxyType({
     # Lot C5 : « Populations (N, C, R) » au poids 13 (§ VIII.1 p. 47).
     Action.LOAD_CONVERTS: Rule("13", "F_f C (x) C", supported=False),
     Action.LOAD_POPULATIONS: Rule("13", "F_f C (x) P", supported=False),
+    # Lot R8 : « Populations (N, C, R) » au poids 13, après les MP puis les non-convertis (§ VIII.1 p. 47).
+    Action.LOAD_ROBOTS: Rule("13", "F_f C (x) R", supported=False),
     Action.MOVE: Rule("14", "F_f MM n", exclusive=True),
     Action.ROUTE: Rule("14", "F_f MM m n ... o", exclusive=True, supported=False),
     Action.FIRE: Rule("14", "F_f * F_g", exclusive=True, supported=False),
@@ -259,9 +267,15 @@ CARGO_ACTIONS = MP_ACTIONS | frozenset((Action.UNLOAD_PC,))
 # Lot C5 (NBL-D130) : convertis (« C x C », « D x C ») et populations au prorata (« C x P », « D x P »).
 CONVERT_CARGO_ACTIONS = frozenset((Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS, Action.UNLOAD_CONVERTS,
                                    Action.UNLOAD_POPULATIONS))
-POPULATION_CARGO_ACTIONS = frozenset((Action.LOAD_POPULATION, Action.UNLOAD_POPULATION)) | CONVERT_CARGO_ACTIONS
-POPULATION_LOADS = frozenset((Action.LOAD_POPULATION, Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS))
-POPULATION_UNLOADS = frozenset((Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS))
+# Lot R8 (NBL-D136) : robots chargés depuis son monde robotisé (« C x R ») et déchargés (« D x R »), comptés avec
+# les populations : un chargement et un déchargement au plus par flotte et par tour, même place, mêmes refus.
+ROBOT_CARGO_ACTIONS = frozenset((Action.LOAD_ROBOTS, Action.UNLOAD_ROBOTS))
+POPULATION_CARGO_ACTIONS = (frozenset((Action.LOAD_POPULATION, Action.UNLOAD_POPULATION)) | CONVERT_CARGO_ACTIONS
+                            | ROBOT_CARGO_ACTIONS)
+POPULATION_LOADS = frozenset((Action.LOAD_POPULATION, Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS,
+                              Action.LOAD_ROBOTS))
+POPULATION_UNLOADS = frozenset((Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS,
+                                Action.UNLOAD_ROBOTS))
 MOVEMENTS = frozenset((Action.MOVE, Action.ROUTE))
 # R02 § IV.2 : « E x N » partout, « E x C » et « E x P » dans le lot M4 seulement.
 CONVERT_EMIGRATIONS = frozenset((Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS))
@@ -387,6 +401,8 @@ POPULATION_CARGO_PROFILE = Profile(slice="cargaison-populations/1")
 POPULATION_RIGHTS_PROFILE = Profile(slice="cargaison-populations/2")
 # Lot C4 : déchargement sur un monde sans population, prise du monde (NBL-D125), base `cargaison-populations/2`.
 POPULATION_CAPTURE_PROFILE = Profile(slice="cargaison-populations/3")
+# Lot R8 du Robotron (NBL-D136) : base `cargaison-populations/3`, robots transportés.
+ROBOT_CARGO_PROFILE = Profile(slice="robotron-cargaison/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -1041,9 +1057,34 @@ def robotron_population_rights_supported(profile: Profile) -> bool:
 def robotron_population_capture_supported(profile: Profile) -> bool:
     """Lot C4 (`cargaison-populations/3`) : maillon de la chaîne du Robotron qui reprend C1 à C3 (NBL-D125).
 
-    Seul prédicat de chaîne du lot ; la mécanique est lue par `population_capture_supported`.
+    Seul prédicat de chaîne du lot ; la mécanique est lue par `population_capture_supported`. Le lot R8
+    (`robotron-cargaison/1`) reprend tout ce profil.
     """
-    return profile == POPULATION_CAPTURE_PROFILE
+    return profile == POPULATION_CAPTURE_PROFILE or robotron_robot_cargo_supported(profile)
+
+
+def robotron_robot_cargo_supported(profile: Profile) -> bool:
+    """Lot R8 (`robotron-cargaison/1`) : maillon de la chaîne du Robotron qui reprend C1 à C4 (NBL-D136).
+
+    Seul prédicat de chaîne du lot ; la mécanique est lue par `robot_cargo_supported`.
+    """
+    return profile == ROBOT_CARGO_PROFILE
+
+
+def robot_cargo_supported(profile: Profile) -> bool:
+    """Lot R8 : robots transportés, « F_f C (x) R » et « F_f D (x) R » (R02 § V.3, § IV.2, § VI.5.1, § VIII.1).
+
+    Le propriétaire d'un monde robotisé, quelle que soit sa classe, charge au poids 13 ses robots, après les MP
+    puis les non-convertis, dans la place commune, le monde gardant un robot (NBL-D137). Il les décharge au
+    poids 5 sur un monde dont il est propriétaire ou déchargeur déclaré (« DP »), ou sur un monde neutre sans
+    population ; les robots déchargés sont des robots émigrés, traités comme une attaque de robots : renfort de
+    son monde robotisé, prise d'un monde vide, échange d'un robot contre 4 populations sur un monde humain et
+    duel contre les robots d'un monde robotisé d'autrui, avec prise du monde s'il reste des robots (NBL-D138).
+    Au combat, la perte de populations se partage au prorata entre non-convertis et robots ; aucun point pour
+    des robots détruits (NBL-D139). Humains et robots arrivant sur un même monde, robots de plusieurs joueurs et
+    mines restent hors tranche (NBL-D140).
+    """
+    return robotron_robot_cargo_supported(profile)
 
 
 def population_capture_supported(profile: Profile) -> bool:
@@ -1150,6 +1191,8 @@ def action_supported(profile: Profile, action: Action) -> bool:
         return population_rights_supported(profile)
     if action in CONVERT_CARGO_ACTIONS:
         return convert_cargo_supported(profile)
+    if action in ROBOT_CARGO_ACTIONS:
+        return robot_cargo_supported(profile)
     if action in POPULATION_CARGO_ACTIONS:
         return population_cargo_supported(profile)
     if action in ROBOT_ACTIONS:
@@ -1422,6 +1465,18 @@ class ConvertCargo:
 
 
 @dataclass(frozen=True)
+class RobotCargo:
+    """Lot R8 : robots transportés par une flotte (R02 § V.3 p. 23, `F_189 "Miria" [2,7N,3C,2R]`).
+
+    Les robots appartiennent au propriétaire de la flotte, qui les a chargés sur son propre monde robotisé
+    (NBL-D137) ; `count` au moins 1. Profil `robotron-cargaison/1` seulement (NBL-D136).
+    """
+
+    fleet: str
+    count: int
+
+
+@dataclass(frozen=True)
 class Snapshot:
     game: str
     turn: int
@@ -1450,6 +1505,8 @@ class Snapshot:
     population_unloading_grants: Optional[tuple[tuple[str, str], ...]] = None
     # Lot C5 : convertis transportés, triés par flotte (NBL-D130).
     convert_cargo: Optional[tuple[ConvertCargo, ...]] = None
+    # Lot R8 : robots transportés, triés par flotte (NBL-D136).
+    robot_cargo: Optional[tuple[RobotCargo, ...]] = None
 
 
 @dataclass(frozen=True)
@@ -1578,6 +1635,7 @@ class Resolution:
     population_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
     population_unloading_grants: Optional[tuple[tuple[str, str], ...]] = None
     convert_cargo: Optional[tuple[ConvertCargo, ...]] = None  # Lot C5 : après la mise au point.
+    robot_cargo: Optional[tuple[RobotCargo, ...]] = None  # Lot R8 : après la mise au point.
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -1873,6 +1931,33 @@ def check_convert_cargo(cargo, players, fleets, population=MappingProxyType({}))
     return {entry.fleet: entry.count for entry in cargo}
 
 
+def check_robot_cargo(cargo, players, fleets, population=MappingProxyType({}), carriers=frozenset()) -> dict[str, int]:
+    """Invariants des robots transportés du lot R8 ; rend {flotte: robots}.
+
+    R02 § V.3 p. 23 : MP, non-convertis (`population`, rendu par `check_population_cargo`) et robots partagent la
+    place de la flotte (« Les MP et les populations ont un encombrement de 1 »). Une flotte chargée a un
+    propriétaire et ne porte pas de bombe (NBL-D113, NBL-D136).
+    """
+    if type(cargo) is not tuple or any(type(entry) is not RobotCargo or type(entry.fleet) is not str
+                                       or type(entry.count) is not int for entry in cargo):
+        raise InvalidTurn("cargaison_robots_invalide")
+    idents = [entry.fleet for entry in cargo]
+    if idents != sorted(set(idents)):
+        raise InvalidTurn("cargaison_robots_non_triee_ou_plusieurs_fois")
+    for entry in cargo:
+        fleet = fleets.get(entry.fleet)
+        if fleet is None:
+            raise InvalidTurn("cargaison_robots_flotte_inconnue")
+        owner = players.get(fleet.owner) if fleet.owner is not None else None
+        if entry.count < 1 or owner is None:
+            raise InvalidTurn("cargaison_robots_invalide")
+        if fleet.cargo_mp + population.get(entry.fleet, 0) + entry.count > fleet.vc + fleet.vt * owner.car:
+            raise InvalidTurn("cargaison_populations_au_dela_de_la_capacite")
+        if entry.fleet in carriers:
+            raise UnsupportedScenario("cargaison_populations_et_bombe_hors_tranche")
+    return {entry.fleet: entry.count for entry in cargo}
+
+
 def _check_snapshot(state):
     if not isinstance(state, Snapshot):
         raise InvalidTurn("instantane_invalide")
@@ -2051,10 +2136,14 @@ def _check_snapshot(state):
                                             frozenset(state.bombs.fleets) if state.bombs is not None else frozenset())
         if convert_cargo_supported(state.profile):
             check_convert_cargo(state.convert_cargo, players, fleets, population)
+        if robot_cargo_supported(state.profile):
+            check_robot_cargo(state.robot_cargo, players, fleets, population, frozenset(state.bombs.fleets))
     elif state.population_cargo is not None:
         raise UnsupportedScenario("cargaison_populations_hors_tranche")
     if state.convert_cargo is not None and not convert_cargo_supported(state.profile):
         raise UnsupportedScenario("cargaison_convertis_hors_tranche")
+    if state.robot_cargo is not None and not robot_cargo_supported(state.profile):
+        raise UnsupportedScenario("cargaison_robots_hors_tranche")
     if missionary_jihad_supported(state.profile):
         try:
             check_jihad_ledger(state.jihad, {p.id: p.role for p in players.values()}, worlds,
@@ -3036,8 +3125,6 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
     (§ VII.4 p. 44, NBL-D83). Rend les mondes robotisés et les points (2 par population humaine tuée,
     NBL-D84) de chaque Robotron.
     """
-    from .conversion import clash_robots  # T07 ; import local, `conversion` dépend de ce module.
-
     launched = defaultdict(int)
     attacker = {}
     for o in sorted(attacks, key=lambda o: o.id):
@@ -3053,50 +3140,69 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
     robotized = set(robotized)
     kills = Counter()
     for ident, robots in sorted(launched.items()):
-        w, player = worlds[ident], attacker[ident]
-        if not robots:
-            continue
-        if ident in robotized and w.owner == player:
-            # § VI.5.1 p. 32 : « augmenter le nombre de robots qu'il possède sur un monde ».
-            worlds[ident] = replace(w, population=w.population + robots)
-            events.append(Event("14", "renfort_robots", ident, player, amount=robots))
-            continue
-        if ident in robotized:
-            # § VI.5.1 p. 32 : « celui qui a le plus de robots l'emporte » et garde la différence.
-            clash = clash_robots({player: robots, w.owner: w.population})
-            events.append(Event("14", "robots_detruits", ident, w.owner, player, min(robots, w.population)))
-            events.append(Event("14", "robots_detruits", ident, player, w.owner, min(robots, w.population)))
-            owner, population = clash.winner, clash.robots
-        else:
-            # § VI.5.1 p. 31 : « 1 robot tue 4 populations et réciproquement 4 populations tuent 1 robot ».
-            killed, lost = min(w.population, 4 * robots), min(robots, w.population // 4)
-            kills[player] += 2 * killed
-            if killed:
-                events.append(Event("14", "populations_tuees", ident, player, w.owner, killed))
-            if lost:
-                events.append(Event("14", "robots_detruits", ident, player, w.owner, lost))
-            if robots > lost:
-                owner, population = player, robots - lost
-            elif w.population > killed:
-                # « Si ce sont les populations qui restent, il ne se passe rien » (§ VI.5.1 p. 32) : les
-                # humains survivants restent humains, même sur un monde du Robotron (NBL-D83).
-                worlds[ident] = replace(w, population=w.population - killed)
-                continue
-            else:
-                owner, population = None, 0
-        if population and owner == player:
-            robotized.add(ident)
-            if w.owner != player:
-                captured.add(ident)
-                events.append(Event("14", "capture_robots", ident, player, w.owner))
-        elif not population:
-            robotized.discard(ident)
-            events.append(Event("14", "monde_vide_apres_attaque", ident, player, w.owner))
-        worlds[ident] = replace(w, owner=owner if population else None, population=population)
+        if robots:
+            _robot_assault(ident, robots, attacker[ident], worlds, robotized, captured, events, kills,
+                           "14", "monde_vide_apres_attaque")
     return frozenset(robotized), kills
 
 
-def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events, kills):
+def _robot_assault(ident, robots, player, worlds, robotized, captured, events, kills, phase, emptied) -> None:
+    """Robots d'un joueur arrivés sur un monde : conflit de l'attaque de robots (lot R5), partagé avec le lot R8.
+
+    Lot R5 (poids 14, `phase` "14") ; lot R8 (poids 5, robots déchargés « traités comme une attaque de robots »,
+    § IV.2 p. 15, NBL-D138). Sur son monde robotisé, renfort ; contre les robots d'un autre propriétaire, le plus
+    grand nombre l'emporte avec la différence (A4 en duel) ; sur un monde humain ou vide, chaque robot tue 4
+    populations et 4 populations tuent un robot (arrondi inférieur, NBL-D82). S'il reste des robots, le monde est
+    robotisé et passe au joueur avec ses protections ; un monde vidé devient neutre (`emptied` : nom de
+    l'évènement). `robotized` (ensemble) et `kills` (2 points par population humaine tuée) changent sur place.
+    """
+    from .conversion import clash_robots  # T07 ; import local, `conversion` dépend de ce module.
+
+    w = worlds[ident]
+    if ident in robotized and w.owner == player:
+        # § VI.5.1 p. 32 : « augmenter le nombre de robots qu'il possède sur un monde ».
+        worlds[ident] = replace(w, population=w.population + robots)
+        events.append(Event(phase, "renfort_robots", ident, player, amount=robots))
+        return
+    if ident in robotized:
+        # § VI.5.1 p. 32 : « celui qui a le plus de robots l'emporte » et garde la différence.
+        clash = clash_robots({player: robots, w.owner: w.population})
+        events.append(Event(phase, "robots_detruits", ident, w.owner, player, min(robots, w.population)))
+        events.append(Event(phase, "robots_detruits", ident, player, w.owner, min(robots, w.population)))
+        owner, population = clash.winner, clash.robots
+    else:
+        # § VI.5.1 p. 31 : « 1 robot tue 4 populations et réciproquement 4 populations tuent 1 robot ».
+        killed, lost = min(w.population, 4 * robots), min(robots, w.population // 4)
+        kills[player] += 2 * killed
+        if killed:
+            events.append(Event(phase, "populations_tuees", ident, player, w.owner, killed))
+        if lost:
+            events.append(Event(phase, "robots_detruits", ident, player, w.owner, lost))
+        if robots > lost:
+            owner, population = player, robots - lost
+        elif w.population > killed:
+            # « Si ce sont les populations qui restent, il ne se passe rien » (§ VI.5.1 p. 32) : les
+            # humains survivants restent humains, même sur un monde du Robotron (NBL-D83).
+            worlds[ident] = replace(w, population=w.population - killed)
+            return
+        else:
+            owner, population = None, 0
+    if population and owner == player:
+        robotized.add(ident)
+        if w.owner != player:
+            captured.add(ident)
+            events.append(Event(phase, "capture_robots", ident, player, w.owner))
+        elif phase == "5":
+            # Lot R8 (NBL-D138) : son propre monde humain robotisé par ses robots déchargés.
+            events.append(Event(phase, "robotisation_par_dechargement", ident, player))
+    elif not population:
+        robotized.discard(ident)
+        events.append(Event(phase, emptied, ident, player, w.owner))
+    worlds[ident] = replace(w, owner=owner if population else None, population=population)
+
+
+def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events, kills, landings=frozenset(),
+                               landing_kills=None):
     """Lot R6 : robots émigrés au poids 5, « traités comme une attaque de robots » (R02 § IV.2 p. 15, § VII.4 p. 44).
 
     `_check_orders` n'admet que deux arrivées : un monde robotisé du même propriétaire, où les robots
@@ -3105,6 +3211,11 @@ def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captu
     propriétaire du monde de départ prend le monde avec ses protections, même sous des vaisseaux en guerre ;
     sinon le monde reste neutre, avec les populations qui restent ou vide. Rend l'ensemble robotisé ; ajoute à
     `kills` 2 points par population tuée, comptés au seul Robotron (NBL-D84).
+
+    Lot R8 (NBL-D138) : `landings`, mondes où des robots sont déchargés au poids 5 ; sur un monde humain, propre ou
+    d'autrui (déchargeur déclaré), ou robotisé d'autrui, les robots arrivés (déchargés et émigrés du même joueur)
+    suivent le conflit de l'attaque de robots (`_robot_assault`). `landing_kills` reçoit à part les populations
+    humaines tuées dans ces conflits (NBL-D142 : −1 point par population à l'Empereur et à l'Antiquaire).
     """
     robotized = set(robotized)
     for ident, robots in sorted(robots_in.items()):
@@ -3112,6 +3223,14 @@ def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captu
         if ident in robotized and w.owner == player:
             worlds[ident] = replace(w, population=w.population + robots)
             events.append(Event("5", "renfort_robots", ident, player, amount=robots))
+            continue
+        if (w.owner is not None or ident in robotized) and ident in landings:
+            here = Counter()
+            _robot_assault(ident, robots, player, worlds, robotized, captured, events, here,
+                           "5", "monde_vide_apres_dechargement_de_robots")
+            kills.update(here)
+            if landing_kills is not None:
+                landing_kills.update({who: points // 2 for who, points in here.items() if points})
             continue
         if w.owner is not None or ident in robotized:  # Contrôlé par `_check_orders` (NBL-D93).
             raise UnsupportedScenario("emigration_robots_monde_d_autrui_hors_tranche")
@@ -3586,13 +3705,14 @@ def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outc
 
 
 def _load_populations(orders, worlds, fleets, players, cargo, owners, robotized, outcome, events, *,
-                      grants=None, allocate=None) -> None:
+                      grants=None, allocate=None, robots=None) -> None:
     """Lot C1, poids 13 : « F_f C (x) N » depuis son propre monde, après les MP (NBL-D109).
 
     Lot C3 : aussi depuis le monde d'un joueur qui a déclaré l'auteur chargeur (« CP : j ») ; les demandes de
     toutes les flottes d'un monde se partagent sa population chargeable (population − 1) au prorata, par joueur
     puis par flotte, comme les MP (`allocate`, NBL-D29, NBL-D122). Demande = min(x, place après les MP).
-    Résultats et événements suivent l'ordre du lot, comme au lot C1.
+    Résultats et événements suivent l'ordre du lot, comme au lot C1. Lot R8 : `robots`, robots à bord, qui
+    occupent aussi la place (NBL-D137).
     """
     refusals, wanted = {}, defaultdict(dict)  # wanted : {monde: {ordre: demande}}
     loads = tuple(o for o in orders if o.action is Action.LOAD_POPULATION)
@@ -3610,6 +3730,8 @@ def _load_populations(orders, worlds, fleets, players, cargo, owners, robotized,
             refusals[o.id] = "aucun_non_converti_sur_monde_robotise"  # Robots : « C x R », lot R8.
             continue
         room = fleet.vc + fleet.vt * players[o.player].car - fleet.cargo_mp - cargo.get(fleet.id, 0)
+        if robots is not None:
+            room -= robots.get(fleet.id, 0)
         # NBL-D109 : x est un plafond (« Charge x (le plus possible) »).
         request = min(room, o.amount if o.amount is not None else room)
         if request <= 0:
@@ -3790,6 +3912,86 @@ def _split_cargo_loss(lost, nonconverted, converted) -> tuple[int, int]:
     return lost - taken_c, taken_c
 
 
+def _unload_robots(orders, worlds, fleets, carried, robots_in, robot_sender, landings, outcome, events,
+                   grants=None) -> None:
+    """Lot R8, poids 5 : « F_f D (x) R », compté comme une émigration de robots (§ VIII.1 p. 46, NBL-D138).
+
+    § V.3 p. 24 : il faut être propriétaire du monde, déchargeur déclaré (« DP : j », lot C3) ou « en présence d'un
+    monde n'ayant aucune population (ni même un robot) », qui est alors capturé ; un monde neutre peuplé refuse
+    (`dechargement_sur_monde_neutre_peuple`). Possession lue au poids 5 avant toute arrivée, comme au lot C4. Les
+    robots déchargés rejoignent les robots émigrés du même joueur vers ce monde (`robots_in`, « Les robots
+    appartiennent au propriétaire du monde d'où il vient » : ici le propriétaire de la flotte) ; `landings`
+    reçoit le monde, où ils suivent le conflit de l'attaque de robots (`_resolve_robot_emigrations`). Robots de
+    deux joueurs sur un même monde : hors tranche (NBL-D140). `carried` : robots à bord.
+    """
+    for o in orders:
+        if o.action is not Action.UNLOAD_ROBOTS:
+            continue
+        fleet = fleets[o.subject]
+        world = worlds[fleet.world]
+        if world.owner is None:
+            denied = "dechargement_sur_monde_neutre_peuple" if world.population else None
+        else:
+            denied = _cargo_right(world, o.player, grants, "possession_au_poids_5_requise",
+                                  "autorisation_dechargement_populations_requise")
+        if denied is not None:
+            outcome(o, denied)
+            continue
+        if world.mining_capacity or isinstance(world, MiningWorld):
+            raise UnsupportedScenario("cargaison_populations_et_mine_hors_tranche")
+        aboard = carried.get(fleet.id, 0)
+        amount = aboard if o.amount is None else o.amount
+        if amount > aboard:
+            raise InvalidTurn("cargaison_robots_insuffisante")
+        if not amount:
+            outcome(o, "aucun_robot_a_decharger")
+            continue
+        if robot_sender.get(world.id, o.player) != o.player:
+            raise UnsupportedScenario("emigrations_robots_concurrentes_hors_tranche")
+        carried[fleet.id] = aboard - amount
+        robots_in[world.id] += amount
+        robot_sender[world.id] = o.player
+        landings.add(world.id)
+        outcome(o)
+        events.append(Event("5", "dechargement_robots", fleet.id, o.player, world.id, amount))
+
+
+def _load_robots(orders, worlds, fleets, players, people, carried, owners, robotized, outcome, events) -> None:
+    """Lot R8, poids 13 : « F_f C (x) R » depuis son propre monde robotisé, après les MP et les non-convertis.
+
+    § V.3 p. 24 : « Pour charger une cargaison, il faut être propriétaire du monde » ; une déclaration de chargeur
+    de populations n'ouvre que les non-convertis (NBL-D137). Dans la place restante (`people` : non-convertis à
+    bord, `carried` : robots à bord), x étant un plafond (NBL-D109) ; le monde garde un robot (comme NBL-D91).
+    Plusieurs flottes du propriétaire sur un même monde chargent dans l'ordre du lot.
+    """
+    for o in orders:
+        if o.action is not Action.LOAD_ROBOTS:
+            continue
+        fleet = fleets[o.subject]
+        world = worlds[fleet.world]
+        if world.owner != o.player:
+            outcome(o, "possession_au_poids_13_requise")
+            continue
+        if world.mining_capacity or isinstance(world, MiningWorld):
+            raise UnsupportedScenario("cargaison_populations_et_mine_hors_tranche")
+        if world.id not in robotized:
+            outcome(o, "aucun_robot_sur_monde_humain")
+            continue
+        room = (fleet.vc + fleet.vt * players[o.player].car - fleet.cargo_mp - people.get(fleet.id, 0)
+                - carried.get(fleet.id, 0))
+        request = min(room, world.population - 1)
+        if o.amount is not None:
+            request = min(request, o.amount)
+        if request <= 0:
+            outcome(o, "aucun_robot_chargeable")
+            continue
+        carried[fleet.id] = carried.get(fleet.id, 0) + request
+        owners[fleet.id] = fleet.owner
+        worlds[world.id] = replace(world, population=world.population - request)
+        outcome(o)
+        events.append(Event("13", "chargement_robots", fleet.id, o.player, world.id, request))
+
+
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
     """Résout uniquement le profil pilote. Aucun résultat partiel en cas de refus."""
     players, worlds, fleets = _check_snapshot(state)
@@ -3814,14 +4016,19 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # Lot C5 (NBL-D130) : convertis à bord, de la Foi du propriétaire de la flotte (`check_convert_cargo`).
     convert_enabled = convert_cargo_supported(state.profile)
     aboard = {e.fleet: e.count for e in state.convert_cargo} if convert_enabled else {}
-    cargo_owners = {ident: fleets[ident].owner for ident in (*population_cargo, *aboard)}
+    # Lot R8 (NBL-D136) : robots à bord, du propriétaire de la flotte (`check_robot_cargo`).
+    robot_enabled = robot_cargo_supported(state.profile)
+    robot_cargo = {e.fleet: e.count for e in state.robot_cargo} if robot_enabled else {}
+    cargo_owners = {ident: fleets[ident].owner for ident in (*population_cargo, *aboard, *robot_cargo)}
 
     def carried_people():
         # Lot C5 : non-convertis et convertis transportés, ensemble dans la place et la défense (§ VII.1.2 p. 37).
-        if not aboard:
+        # Lot R8 : robots aussi (« Les MP et les populations ont un encombrement de 1 », § V.3 p. 23).
+        if not aboard and not robot_cargo:
             return population_cargo
         people = Counter(population_cargo)
         people.update(aboard)
+        people.update(robot_cargo)
         return dict(people)
 
     martyrs = Counter()  # Lot C5 (NBL-D134) : 2 points par martyr, à sa Foi (R02 § VI.4 p. 29).
@@ -4208,6 +4415,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     arriving = defaultdict(Counter)
     departed = Counter()
     robots_in, robot_sender = Counter(), {}  # Lot R6 : robots émigrés vers chaque monde, et leur propriétaire.
+    robot_landings = set()  # Lot R8 : mondes où des robots sont déchargés.
     for o in orders:
         if o.action is Action.EMIGRATE_ROBOTS:
             # R02 § VIII.1 p. 46 : « Les robots appartiennent au propriétaire du monde d'où il vient ».
@@ -4259,7 +4467,15 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         landed = _unload_populations(orders, worlds, fleets, population_cargo, robotized, incoming, outcome, events,
                                      frozenset(population_grants[1]) if rights_enabled else None,
                                      capture=capture_enabled)
-        if capture_enabled and landed & set(robots_in):
+        if robot_enabled:
+            # Lot R8 (NBL-D138) : robots déchargés, comptés comme des robots émigrés de l'auteur.
+            _unload_robots(orders, worlds, fleets, robot_cargo, robots_in, robot_sender, robot_landings, outcome,
+                           events, frozenset(population_grants[1]))
+            if set(robots_in) & set(incoming):
+                # NBL-D140 : humains (émigrés ou déchargés) et robots arrivant sur un même monde, conflit de
+                # NBL-D93 et NBL-D128.
+                raise UnsupportedScenario("emigration_robots_et_populations_hors_tranche")
+        elif capture_enabled and landed & set(robots_in):
             # NBL-D128 : des non-convertis déchargés « comptées comme des populations émigrées » (§ VIII.1 p. 46)
             # rencontrent des robots émigrés au même tour : conflit de NBL-D93, comme une émigration.
             raise UnsupportedScenario("emigration_robots_et_populations_hors_tranche")
@@ -4284,10 +4500,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         changed = replace(w, owner=owner, population=population)
         worlds[target] = (_start_mine_possession(changed)
                           if capture_mines and w.mining_capacity and owner != w.owner else changed)
-    emigration_kills = Counter()
+    emigration_kills, landing_kills = Counter(), Counter()
     if robots_in:
         robotized = _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events,
-                                               emigration_kills)
+                                               emigration_kills, frozenset(robot_landings), landing_kills)
         robots = robotized
     for ident, count in sorted(built_robots.items()):
         # R02 § VIII.1 p. 46 : « Les robots qui ont été construits en 3. sont également comptés comme
@@ -4420,7 +4636,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             # R02 § VIII.1 p. 47 : « Matières premières (MP) », puis « Populations (N, C, R) » (NBL-D109).
             _load_populations(orders, worlds, fleets, players, population_cargo, cargo_owners, robotized,
                               outcome, events, grants=frozenset(population_grants[0]) if rights_enabled else None,
-                              allocate=population_allocate if rights_enabled else None)
+                              allocate=population_allocate if rights_enabled else None,
+                              robots=robot_cargo if robot_enabled else None)
+            if robot_enabled:
+                # Lot R8 : « Populations (N, C, R) », les robots après les non-convertis (NBL-D137).
+                _load_robots(orders, worlds, fleets, players, population_cargo, robot_cargo, cargo_owners,
+                             robotized, outcome, events)
         frame("13")
 
     # Au poids 14 les tirs sur protections sont appliqués en premier.
@@ -4510,7 +4731,20 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         people_lost = dict(combat.population_losses)
         # Lot C5 (NBL-D134) : (non-convertis, convertis) perdus par flotte, au prorata N / C de la cargaison.
         split_lost = {target: _split_cargo_loss(count, population_cargo.get(target, 0), aboard.get(target, 0))
-                      for target, count in people_lost.items()}
+                      for target, count in people_lost.items()} if convert_enabled else {}
+        # Lot R8 (NBL-D139) : (non-convertis, robots) perdus par flotte, au prorata N / R, même arrondi.
+        split_robots = ({target: _split_cargo_loss(count, population_cargo.get(target, 0), robot_cargo.get(target, 0))
+                         for target, count in people_lost.items()} if robot_enabled else {})
+
+        def cargo_split(target):
+            # (non-convertis, convertis, robots) perdus par la flotte ; sans convertis ni robots, tout est N.
+            lost_people = people_lost.get(target, 0)
+            if convert_enabled:
+                return (*split_lost.get(target, (0, 0)), 0)
+            if robot_enabled:
+                lost_n, lost_r = split_robots.get(target, (0, 0))
+                return lost_n, 0, lost_r
+            return lost_people, 0, 0
         jihad_aims = jihad_targets(ledger)
 
         def cargo_casualties(author, unit, target, lost_n, lost_c):
@@ -4539,17 +4773,19 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         carriers_before_combat[order.target], fleets[order.target], damage,
                     )
                 lost_people = people_lost.get(order.target, 0)
-                lost_n, lost_c = split_lost.get(order.target, (0, 0)) if convert_enabled else (lost_people, 0)
+                lost_n, lost_c, lost_r = cargo_split(order.target)
                 for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost),
-                                     ("mp", damage.cargo_lost - lost_people), ("n", lost_n), ("c", lost_c)):
+                                     ("mp", damage.cargo_lost - lost_people), ("n", lost_n), ("c", lost_c),
+                                     ("r", lost_r)):
                     if amount:
                         events.append(Event("14", f"perte_{kind}_combat", order.target, fleets[order.target].owner,
                                             order.subject, amount))
-                if lost_people:
-                    # NBL-D116 : le tireur d'un tir isolé détruit ces populations.
-                    cargo_kills[order.player] += lost_people
+                if lost_n + lost_c:
+                    # NBL-D116 : le tireur d'un tir isolé détruit ces populations. Lot R8 (NBL-D139) : les robots
+                    # détruits ne sont pas des populations.
+                    cargo_kills[order.player] += lost_n + lost_c
                     events.append(Event("14", "populations_detruites_en_cargaison", order.subject, order.player,
-                                        order.target, lost_people))
+                                        order.target, lost_n + lost_c))
                     if convert_enabled:
                         cargo_casualties(order.player, order.subject, order.target, lost_n, lost_c)
         for group in combat.grouped_losses:
@@ -4571,9 +4807,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 destructions.extend((o.player, o.subject, before_fire[target].owner, target, shares[o.subject],
                                      before_fire[target].world) for o in shooters)
             lost_people = people_lost.get(target, 0)
-            lost_n, lost_c = split_lost.get(target, (0, 0)) if convert_enabled else (lost_people, 0)
+            lost_n, lost_c, lost_r = cargo_split(target)
             for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost),
-                                 ("mp", damage.cargo_lost - lost_people), ("n", lost_n), ("c", lost_c)):
+                                 ("mp", damage.cargo_lost - lost_people), ("n", lost_n), ("c", lost_c),
+                                 ("r", lost_r)):
                 if amount:
                     events.append(Event("14", f"perte_{kind}_combat", target, fleets[target].owner, amount=amount))
             if lost_people and convert_enabled:
@@ -4592,13 +4829,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         events.append(Event("14", "populations_detruites_en_cargaison", o.subject, o.player,
                                             target, share))
                         cargo_casualties(o.player, o.subject, target, shares_n[o.subject], shares_c[o.subject])
-            elif lost_people:
+            elif lost_n:
                 # NBL-D116 : part de chaque tireur au prorata de sa puissance exacte, comme ses vaisseaux
-                # détruits (NBL-D60, NBL-D68).
+                # détruits (NBL-D60, NBL-D68). Lot R8 (NBL-D139) : les non-convertis seuls, pas les robots.
                 shooters = sorted((s.order for s in combat.shots if s.grouped and s.order.target == target),
                                   key=lambda o: o.subject)
                 aims = jihad_targets(ledger)
-                shares = split_grouped_loss(lost_people, tuple(
+                shares = split_grouped_loss(lost_n, tuple(
                     (o.subject, attack_power(before_fire[o.subject], players[o.player],
                                              jihad_bonus(aims, o.player, before_fire[target].owner)))
                     for o in shooters))
@@ -4612,6 +4849,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 lost_n, lost_c = split_lost[target]
                 population_cargo[target] = population_cargo.get(target, 0) - lost_n
                 aboard[target] = aboard.get(target, 0) - lost_c
+            elif robot_enabled:
+                lost_n, _, lost_r = cargo_split(target)
+                population_cargo[target] = population_cargo.get(target, 0) - lost_n
+                robot_cargo[target] = robot_cargo.get(target, 0) - lost_r
             else:
                 population_cargo[target] -= lost_people
 
@@ -4681,6 +4922,17 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
     robotron_kills = Counter(emigration_kills)
+    for author, count in sorted(landing_kills.items()):
+        # Lot R8 (NBL-D142) : populations humaines tuées par des robots déchargés (avec les robots émigrés du même
+        # joueur vers ce monde, un seul conflit). Au Robotron, les 2 points de `emigration_kills` (NBL-D84) ; à
+        # l'Empereur et à l'Antiquaire, −1 chacune (R02 § VI.1 p. 27, § VI.3 p. 28 : « Il perd un point par
+        # population (convertie ou non convertie) détruite »), comme la bombe (NBL-D99) et la cargaison (NBL-D116).
+        # Les robots seulement émigrés gardent NBL-D94 (aucun point hors Robotron).
+        if players[author].role in ("empereur", "antiquaire"):
+            human_losses[author] -= count
+        elif players[author].role != "robotron":
+            # Autres classes, absentes du profil (`classe_hors_tranche`) : comme NBL-D116.
+            raise UnsupportedScenario("populations_tuees_par_robots_decharges_hors_tranche")
     for author, count in sorted(cargo_kills.items()):
         # Lot C2 (NBL-D116) : populations transportées détruites par un tir. Au Robotron, 2 points chacune
         # (R02 § VI.5 p. 31) ; à l'Empereur et à l'Antiquaire, −1 (§ VI.1 p. 27, § VI.3 p. 28), même motif
@@ -5141,12 +5393,20 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         population_unloading_grants=population_grants[1],
                         convert_cargo=tuple(ConvertCargo(ident, fleets[ident].owner, count)
                                             for ident, count in sorted(aboard.items()) if count)
-                        if convert_enabled else None)
+                        if convert_enabled else None,
+                        robot_cargo=tuple(RobotCargo(ident, count) for ident, count in sorted(robot_cargo.items())
+                                          if count) if robot_enabled else None)
     if convert_enabled:
         # Lot C5 : invariants de la cargaison finale (place, Foi du propriétaire), comme à l'ouverture.
         final_fleets, final_players = {f.id: f for f in result.final.fleets}, {p.id: p for p in result.players}
         check_convert_cargo(result.convert_cargo, final_players, final_fleets,
                             check_population_cargo(result.population_cargo, final_players, final_fleets))
+    if robot_enabled:
+        # Lot R8 : invariants des robots transportés finaux (place commune, propriétaire), comme à l'ouverture.
+        final_fleets, final_players = {f.id: f for f in result.final.fleets}, {p.id: p for p in result.players}
+        check_robot_cargo(result.robot_cargo, final_players, final_fleets,
+                          check_population_cargo(result.population_cargo, final_players, final_fleets),
+                          frozenset(result.bombs.fleets))
     if robots is not None:
         # Invariants de R3 sur l'état final : mondes robotisés possédés et peuplés.
         check_robots(result.robots, {w.id: w for w in result.final.worlds})

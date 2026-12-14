@@ -9,7 +9,7 @@ from typing import Optional, Union, get_args, get_origin, get_type_hints
 
 from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
-    Action, BombLedger, ConvertCargo, InvalidTurn, PopulationCargo, check_convert_cargo, UnsupportedScenario, check_population_cargo, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
+    Action, BombLedger, ConvertCargo, InvalidTurn, PopulationCargo, RobotCargo, check_convert_cargo, check_robot_cargo, UnsupportedScenario, check_population_cargo, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
@@ -20,7 +20,7 @@ from .coloniser import (
     POPULATION_DECLARATIONS, population_capture_supported, population_rights_supported, valid_population_grants,
 )
 from .knowledge import (
-    BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet, OwnConvertFleet, OwnPopulationFleet,
+    BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet, OwnConvertFleet, OwnPopulationFleet, OwnRobotFleet,
     DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnMpLoadOutcome, OwnOutcome, OwnPosturedFleet, OwnScore,
     TotalFleet,
 )
@@ -137,7 +137,7 @@ _RECORDS = frozenset((
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnScore,
     JihadLedger, Jihad, WorldRecord, JihadIntel,
     BombLedger, OwnBombFleet, BombDetailedFleet, BombTotalFleet, BombedWorldIntel,
-    PopulationCargo, OwnPopulationFleet, ConvertCargo, OwnConvertFleet,
+    PopulationCargo, OwnPopulationFleet, ConvertCargo, OwnConvertFleet, RobotCargo, OwnRobotFleet,
 ))
 _ENUMS = frozenset((Action, Mode, Role, TreasureLocation, SpecialTreasure))
 
@@ -172,7 +172,7 @@ def _encode_extra(value):
         if cls in (Snapshot, Resolution):
             for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
                          "bombs", "population_cargo", "population_loading_grants",
-                         "population_unloading_grants", "convert_cargo"):
+                         "population_unloading_grants", "convert_cargo", "robot_cargo"):
                 if record[name] is None:
                     record.pop(name)
         return record
@@ -223,7 +223,7 @@ def _decode(expected, value):
         if expected in (Snapshot, Resolution) and type(value) is dict:
             for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
                          "bombs", "population_cargo", "population_loading_grants",
-                         "population_unloading_grants", "convert_cargo"):
+                         "population_unloading_grants", "convert_cargo", "robot_cargo"):
                 if key not in value:
                     definition = {name: kind for name, kind in definition.items() if name != key}
                 else:
@@ -462,6 +462,200 @@ def _valid_result_population_rights(initial, orders, result):
     return True
 
 
+def _valid_result_robot_cargo(initial, result, orders=None) -> bool:
+    """Lot R8 : robots transportés, droits, conflits et points recalculés depuis l'ouverture et les évènements.
+
+    Robots finaux = ouverture − déchargements du poids 5 + chargements du poids 13 − pertes du poids 14 (NBL-D137 à
+    NBL-D139), dans la place des flottes finales de leur propriétaire. Chaque perte de cargaison d'une flotte est
+    imputée à son propriétaire et se partage au prorata N / R de la cargaison du poids 14 (`_split_cargo_loss`,
+    NBL-D139). Droits (NBL-D143, comme `_valid_result_population_rights` pour C3 et C4) : un déchargement se fait
+    depuis sa flotte en orbite, sur son monde, celui d'un déclarant « DP » ou un monde neutre vide (lu avant les
+    arrivées du poids 5) ; un chargement depuis sa flotte en orbite, sur son propre monde robotisé au poids 13, dont
+    la population baisse d'autant et garde un robot. Les populations tuées au poids 5 sont recalculées du conflit
+    (`_robot_assault`, R6) : sur un monde humain, min(population après départs, 4 × robots arrivés), aucune sur un
+    monde robotisé ; celles du poids 14 sont bornées par les attaques de robots du lot gelé (`orders`, ou à défaut
+    les évènements `attaque_robots`). Le motif
+    `populations_detruites` est recalculé : 2 points par population humaine tuée (robots émigrés, déchargés ou
+    lancés, bombe, cargaison) au Robotron, −1 par population détruite (bombe, cargaison, robots déchargés,
+    NBL-D142) à l'Empereur et à l'Antiquaire ; aucun point pour des robots détruits.
+    """
+    owners = {f.id: f.owner for f in initial.fleets}
+    expected = Counter({e.fleet: e.count for e in initial.robot_cargo})
+    at_14_n = Counter({e.fleet: e.count for e in initial.population_cargo or ()})
+    at_14_r = Counter(expected)
+    lost_n, lost_r = Counter(), Counter()
+    roles = {p.id: p.role for p in result.players}
+    killed, destroyed = Counter(), Counter()
+    for e in result.events:
+        if e.kind == "dechargement_robots":
+            expected[e.subject] -= e.amount
+            at_14_r[e.subject] -= e.amount
+        elif e.kind == "chargement_robots":
+            expected[e.subject] += e.amount
+            at_14_r[e.subject] += e.amount
+        elif e.kind == "dechargement_populations":
+            at_14_n[e.subject] -= e.amount
+        elif e.kind == "chargement_populations":
+            at_14_n[e.subject] += e.amount
+        elif e.kind in ("perte_n_combat", "perte_r_combat"):
+            if type(e.amount) is not int or e.amount < 1 or e.player != owners.get(e.subject):
+                return False
+            (lost_n if e.kind == "perte_n_combat" else lost_r)[e.subject] += e.amount
+        elif e.kind in ("populations_tuees", "populations_tuees_par_bombe"):
+            killed[e.player] += e.amount
+        elif e.kind == "populations_detruites_en_cargaison":
+            killed[e.player] += e.amount
+            destroyed[e.player] += e.amount
+        if e.kind == "populations_tuees_par_bombe":
+            destroyed[e.player] += e.amount
+    expected.subtract(lost_r)
+    if any(n < 0 for n in expected.values()) or any(n < 0 for n in at_14_r.values()):
+        return False
+    if {e.fleet: e.count for e in result.robot_cargo} != {k: n for k, n in expected.items() if n}:
+        return False
+    for ident in set(lost_n) | set(lost_r):
+        if _split_cargo_loss(lost_n[ident] + lost_r[ident], at_14_n[ident], at_14_r[ident]) != (lost_n[ident],
+                                                                                               lost_r[ident]):
+            return False
+    landed = _valid_robot_rights_and_kills(initial, orders, result)
+    if landed is None:
+        return False
+    for player, count in landed.items():
+        if roles.get(player) in ("empereur", "antiquaire"):
+            destroyed[player] += count
+        elif roles.get(player) != "robotron":
+            return False  # `populations_tuees_par_robots_decharges_hors_tranche` (NBL-D142).
+    for score in result.scores:
+        published = dict(score.motives).get("populations_detruites")
+        if roles.get(score.player) == "robotron":
+            if published != 2 * killed[score.player]:
+                return False
+        elif published != (-destroyed[score.player] if destroyed[score.player] else None):
+            return False
+    try:
+        players, fleets = {p.id: p for p in result.players}, {f.id: f for f in result.final.fleets}
+        check_robot_cargo(result.robot_cargo, players, fleets,
+                          check_population_cargo(result.population_cargo, players, fleets),
+                          frozenset(result.bombs.fleets))
+    except (InvalidTurn, UnsupportedScenario):
+        return False
+    return True
+
+
+def _valid_robot_rights_and_kills(initial, orders, result):
+    """Lot R8 (NBL-D143) : droits de « C x R » et « D x R », et populations tuées par des robots.
+
+    Rend les populations humaines tuées par des robots déchargés, par joueur (conflits des mondes de déchargement,
+    NBL-D142), ou `None` si un évènement est incohérent.
+    """
+    labels = [frame.phase for frame in result.phases]
+    events = result.events
+    owners = {f.id: f.owner for f in initial.fleets}
+    unloads = [e for e in events if e.kind == "dechargement_robots"]
+    loads = [e for e in events if e.kind == "chargement_robots"]
+    if any(type(e.amount) is not int or e.amount < 1 or e.phase != ("5" if e in unloads else "13")
+           or owners.get(e.subject) != e.player for e in unloads + loads):
+        return None
+    robot_arrivals = [e for e in events if e.kind in ("dechargement_robots", "emigration_robots")]
+    kills = [e for e in events if e.kind == "populations_tuees"]
+    if (robot_arrivals or any(e.phase == "5" for e in kills)) and "5" not in labels[1:]:
+        return None
+    before_5 = result.phases[labels.index("5") - 1] if "5" in labels[1:] else None
+    worlds_5 = {w.id: w for w in before_5.worlds} if before_5 is not None else {}
+    fleets_5 = {f.id: f.world for f in before_5.fleets} if before_5 is not None else {}
+    departures = Counter()
+    for e in events:
+        if e.phase == "5" and e.kind in ("emigration", "emigration_perdue", "emigration_robots"):
+            departures[e.subject] += e.amount
+    for e in unloads:
+        w = worlds_5.get(e.target)
+        if w is None or fleets_5.get(e.subject) != e.target:
+            return None
+        vacant = w.owner is None and not w.population - departures[w.id]
+        allowed = w.owner == e.player or (w.owner, e.player) in set(result.population_unloading_grants or ())
+        if not (allowed or vacant):
+            return None
+    # Conflits du poids 5 : robots arrivés (déchargés et émigrés) d'un seul joueur par monde.
+    arriving, senders = Counter(), {}
+    for e in robot_arrivals:
+        arriving[e.target] += e.amount
+        if senders.setdefault(e.target, e.player) != e.player:
+            return None
+    robotized = set(initial.robots or ())
+    landings = {e.target for e in unloads}
+    expected_5 = {}
+    for ident, robots in arriving.items():
+        w = worlds_5.get(ident)
+        if w is None:
+            return None
+        if ident not in robotized:
+            dead = min(max(0, w.population - departures[ident]), 4 * robots)
+            if dead:
+                expected_5[ident] = (senders[ident], w.owner, dead)
+    found_5 = {}
+    for e in kills:
+        if e.phase != "5":
+            continue
+        if e.subject in found_5:
+            return None
+        found_5[e.subject] = (e.player, e.target, e.amount)
+    if found_5 != expected_5:
+        return None
+    landed = Counter()
+    for ident, (player, _, dead) in expected_5.items():
+        if ident in landings:
+            landed[player] += dead
+    # Poids 14 : populations tuées par les attaques de robots du lot gelé, bornées par la population du poids 13
+    # et par 4 populations par VC lancé.
+    if any(e.phase == "14" for e in kills):
+        if "14" not in labels[1:]:
+            return None
+        before_14 = {w.id: w for w in result.phases[labels.index("14") - 1].worlds}
+        positions = {f.id: f.world for f in initial.fleets}
+        launched = Counter()
+        if orders is None:
+            for e in events:
+                if e.kind == "attaque_robots" and type(e.amount) is int:
+                    launched[(e.target, e.player)] += e.amount
+        for o in orders or ():
+            if o.action is Action.ROBOT_ATTACK and type(o.amount) is int:
+                launched[(positions.get(o.subject), o.player)] += o.amount
+        seen = set()
+        for e in kills:
+            if e.phase != "14":
+                continue
+            w = before_14.get(e.subject)
+            if (e.subject in seen or w is None or type(e.amount) is not int or e.amount < 1
+                    or e.amount > min(w.population, 4 * launched[(e.subject, e.player)])):
+                return None
+            seen.add(e.subject)
+    if any(e.phase not in ("5", "14") for e in kills):
+        return None
+    # Chargements du poids 13 : sa flotte en orbite, son monde robotisé, dont la population baisse d'autant.
+    if loads:
+        if "13" not in labels[1:]:
+            return None
+        frame_13 = result.phases[labels.index("13")]
+        before = {w.id: w for w in result.phases[labels.index("13") - 1].worlds}
+        after = {w.id: w for w in frame_13.worlds}
+        positions = {f.id: f.world for f in result.phases[labels.index("13") - 1].fleets}
+        robotized_13 = (robotized | {e.subject for e in events if e.phase == "5"
+                                     and e.kind in ("capture_robots", "robotisation_par_dechargement")}) - {
+            e.subject for e in events if e.phase == "5" and e.kind == "monde_vide_apres_dechargement_de_robots"}
+        taken = Counter()
+        for e in loads:
+            w = after.get(e.target)
+            if (w is None or positions.get(e.subject) != e.target or w.owner != e.player
+                    or e.target not in robotized_13):
+                return None
+            taken[e.target] += e.amount
+        for ident, count in taken.items():
+            if ident not in before or after[ident].population != before[ident].population - count \
+                    or after[ident].population < 1:
+                return None
+    return landed
+
+
 def _restore_turn(app, plans, record):
     initial, cutoff = record.initial, record.cutoff_observed_at
     number = initial.turn
@@ -521,6 +715,12 @@ def _restore_turn(app, plans, record):
             # Lot R6 (NBL-D92) : un monde neutre peut aussi entrer dans l'ensemble par une émigration de robots,
             # jamais en sortir (le monde de départ n'est jamais vidé, NBL-D91).
             settled = {o.target for o in batch.engine_batch.orders if o.action is Action.EMIGRATE_ROBOTS}
+        if initial.robot_cargo is not None:
+            # Lot R8 (NBL-D138) : un monde d'orbite d'un déchargement de robots entre dans l'ensemble (renfort,
+            # prise, robotisation) ou en sort (duel à égalité contre les robots d'autrui), comme une attaque.
+            positions = {f.id: f.world for f in initial.fleets}
+            attacked = set(attacked) | {positions.get(o.subject) for o in batch.engine_batch.orders
+                                        if o.action is Action.UNLOAD_ROBOTS}
         bombed = set()
         if robotron_bomb_supported(initial.profile):
             # Lot R7 (NBL-D98) : un monde bombé perd tous ses robots et sort de l'ensemble.
@@ -621,6 +821,9 @@ def _restore_turn(app, plans, record):
         _require(all(martyred[ident] <= lost_c[ident] for ident in martyred))
         for score in result.scores:
             _require(dict(score.motives).get("martyrs", 0) == MARTYR_POINTS * faithful[score.player])
+    _require((result.robot_cargo is None) == (initial.robot_cargo is None))
+    if result.robot_cargo is not None:
+        _require(_valid_result_robot_cargo(initial, result, batch.engine_batch.orders))
     _require(_valid_result_population_rights(initial, batch.engine_batch.orders, result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:

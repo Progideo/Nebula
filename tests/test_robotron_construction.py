@@ -194,7 +194,7 @@ class ProfileTests(unittest.TestCase):
             if profile not in (PROFILE, engine.ROBOTRON_ATTACK_PROFILE, engine.ROBOTRON_EMIGRATION_PROFILE,
                                engine.ROBOTRON_BOMB_PROFILE,
                                engine.POPULATION_CARGO_PROFILE, engine.POPULATION_RIGHTS_PROFILE,
-                               engine.POPULATION_CAPTURE_PROFILE):
+                               engine.POPULATION_CAPTURE_PROFILE, engine.ROBOT_CARGO_PROFILE):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(engine.robotron_construction_supported(profile))
                     self.assertFalse(any(action_supported(profile, a) for a in ROBOT_ACTIONS))
