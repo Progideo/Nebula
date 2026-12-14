@@ -3783,14 +3783,48 @@ prise d’un monde neutre peuplé par déchargement (contraire à « ne peut don
   déchargement refusé (monde peuplé) ne compte pas. Un monde robotisé neutre est peuplé (« ni même un robot ») :
   refus motivé. Les robots à bord (« D x R ») restent au lot R8.
 - **Visibilité** : comme NBL-D112 et NBL-D118. Le déchargement reste une trace interne ; seule la prise
-  (`capture_emigration`) entre dans la liste « captures » de l’auteur s’il voit le monde, comme pour une émigration.
-  Les autres joueurs qui observent le monde voient son nouveau propriétaire et sa population, ni la flotte
-  déchargeuse ni sa cargaison. Le brouillon propose « Décharger des populations » aux flottes chargées en orbite
+  (`capture_emigration`) entre dans la liste « captures » de tout joueur qui voit le monde (l’auteur comme un
+  observateur), comme pour une émigration. Ces observateurs voient aussi son nouveau propriétaire et sa population,
+  ni la flotte déchargeuse ni sa cargaison. Le brouillon propose « Décharger des populations » aux flottes chargées en orbite
   d’un monde neutre vu sans population (au plus bas), avec la règle de prise.
-- **Reprise** : `_valid_result_population_rights` admet un déchargement sur un monde neutre et vide à la phase
-  qui précède le poids 5 ; ailleurs, propriétaire ou déclarant au poids 5, comme en C3.
+- **Reprise** : `_valid_result_population_rights` lit le droit de déchargement, comme le moteur, sur la phase qui
+  précède le poids 5 (avant les arrivées) : monde neutre et vide, propriétaire ou déclarant. Le chargement du poids
+  13 se lit au poids 13, comme en C3 (complété par NBL-D129).
 
 Lecture écartée : laisser les robots et les humains se battre au poids 5 (conflit non tranché, lots R8 et R9).
+
+## NBL-D129 — Garde d’un monde pris au poids 5 : stocks, arrivées et reprise (acceptée le 14 décembre 2026)
+
+Revue du lot C4. Trois corrections du dépôt et du point de reprise ; aucune règle ni aucun résultat officiel ne
+change (moteur intact).
+
+- **VI et VP d’un monde pris** (`validate`, cessions du poids 11 depuis un monde) : un monde neutre vu au tour, que
+  le lot de l’auteur peut prendre au poids 5 (`potential_captures` : émigration gagnante, ou déchargement sur un
+  monde vide dans un cas d’ouverture), est borné par ses VI et VP publiés, comme un monde propre :
+  `vi_connus_insuffisants` ou `vp_connus_insuffisants` si la somme demandée les dépasse ; sinon la condition
+  `possession_et_vaisseaux_a_verifier` demeure. Auparavant, seule la condition était posée et deux cessions de 1 VI
+  depuis un monde pris qui n’en a qu’un levaient `conflit_de_ressource_transfert` au poids 11. Jamais excessif : un
+  monde neutre ne gagne aucun vaisseau avant le poids 11 (aucune construction ni apport d’autrui sur un monde
+  neutre ; flottes neutres armées impossibles dans ces profils), le combat ne peut qu’en ôter ; une somme au-delà du
+  stock publié lève donc si le monde est pris et que chaque ordre tient seul, et n’aboutit sinon à aucun transfert
+  complet (refus motivés `vi_insuffisants`, `possession_requise`) : même convention que pour un monde propre.
+  Le trou existait aussi sur `main` pour une prise par émigration (`robotron-emigration/1`, `robotron-bombe/1`,
+  `cargaison-populations/1` et `/2`) : la garde y refuse désormais ces lots, qui levaient seuls (mesure du
+  différentiel dans `docs/cargaison-populations.md`). La conversion VP → VI (`possession_et_vp_a_verifier`) n’est
+  pas touchée.
+- **Surpopulation à l’arrivée sur un monde neutre** (`_combat_guard`, profil `/3`) : les non-convertis déchargés
+  n’arrivent que sur un monde vide au poids 5 ; si des habitants survivent à l’ouverture, le déchargement est un
+  refus motivé (NBL-D127). Arrivées au plus haut : population publiée + émigrations si le monde reste peuplé dans
+  tous les cas d’ouverture ; sinon `max(population publiée, déchargements) + émigrations`. Exemple : N neutre,
+  3 habitants, plafond 0, « FE D 9 N » : accepté (survivants : refus motivé ; morts : 9 ≤ 10) ; avec 2 émigrés de
+  E0 en plus : refusé `surpopulation_a_l_arrivee` (11 > 10 si l’ouverture vide le monde).
+- **Point de reprise** : le droit de déchargement se lit sur la phase qui précède le poids 5, propriétaire compris
+  (le monde est pris au poids 5, après le déchargement). Contrefaçon couverte par les tests : N rendu peuplé
+  (3 habitants) à la phase 4 en gardant la prise de E : refusée.
+
+Limites : un point de reprise qui retire l’événement de déchargement et rend la cargaison, ou qui porte le
+déchargement sur un monde propre de l’auteur autre que celui de l’orbite, n’est pas recoupé par
+`_valid_result_population_rights` (contrôle des droits, pas de la cargaison ni de l’orbite ; limite de C1 à C3).
 
 ## Hors périmètre de la référence documentaire
 

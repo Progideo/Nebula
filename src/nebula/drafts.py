@@ -16,7 +16,7 @@ from .coloniser import (
 )
 from .knowledge import (
     BlackHoleIntel, DetailedFleet, Knowledge, MevaWorldDetails, OwnTreasure, TotalFleet, merchant_is_published,
-    _lowest_population, carried_population, carries_bomb, robotized,
+    carried_population, carries_bomb, lowest_population, robotized,
 )
 from .published_names import PublishedNames
 
@@ -352,7 +352,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                                for f in own_fleets
                                if (f.vt or f.vc > f.cargo_mp + carried_population(f)) and not carries_bomb(f))
         if (population_capture_supported(profile) and details is not None and details.owner is None
-                and not details.mining_capacity and not _lowest_population(details)):
+                and not details.mining_capacity and not lowest_population(details)):
             # Lot C4 (NBL-D125, NBL-D126) : R02 § V.3 p. 24, un monde neutre sans population (ni même un robot)
             # est pris par le déchargement, comme par une émigration.
             options.extend(OrderChoice(Action.UNLOAD_POPULATION, f.id, conditional_loading=True, vacant_world=True)

@@ -502,6 +502,13 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             continue
         owned = details.owner == player
         total = details.population + sum(o.amount or 0 for o in group)
+        if details.owner is None and _engine.population_capture_supported(profile):
+            # Lot C4 (NBL-D129) : sur un monde neutre, les déchargés n'arrivent que si l'ouverture l'a vidé
+            # (sinon refus motivé `dechargement_sur_monde_neutre_peuple`) : jamais avec ses habitants.
+            unloaded = sum(o.amount or 0 for o in group if o.action is Action.UNLOAD_POPULATION)
+            migrants = total - details.population - unloaded
+            total = details.population + migrants if _lowest(details) else max(
+                details.population, unloaded) + migrants
         if owned:
             total -= sum(o.amount or 0 for o in emigrations if o.subject == ident)
         cap = details.cap + (raised[ident] if owned else 0)

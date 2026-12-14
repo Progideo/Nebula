@@ -16,8 +16,8 @@ from .coloniser import (
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, POPULATION_CARGO_ACTIONS, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder,
-    UnsupportedScenario, population_cargo_refusals, population_cargo_supported, population_rights_supported, population_capture_supported,
-    POPULATION_CARGO_SHRINK,
+    UnsupportedScenario, population_cargo_refusals, population_cargo_supported, population_rights_supported,
+    population_capture_supported, POPULATION_CARGO_SHRINK,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, construction_supported, explorer_meva_mines_supported, explorer_meva_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -247,7 +247,7 @@ _ROBOT_VARIANTS = {
 }
 
 
-def _lowest_population(details) -> int:
+def lowest_population(details) -> int:
     """Population au plus bas après l'ouverture : tout l'excédent sur le plafond meurt, sauf des robots (NBL-D76)."""
     return details.population if robotized(details) else min(details.population, details.cap)
 
@@ -719,7 +719,7 @@ def validate(
             fleet = fleets.get(order.subject) if order.action is Action.UNLOAD_POPULATION else None
             details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
             if (details is not None and details.owner is None and not details.mining_capacity
-                    and not _lowest_population(details) and (order.amount or carried_population(fleet))):
+                    and not lowest_population(details) and (order.amount or carried_population(fleet))):
                 potential_captures.add(fleet.world)
     if extended_transfers:
         # Lire les émigrations connues avant de classer une source de poids 11.
@@ -1130,7 +1130,16 @@ def validate(
     for (ident, ship), claims in sorted(world_claims.items()):
         details = owned_details(worlds.get(ident))
         ids = tuple(o.id for o in claims)
-        if details is None:
+        taken = fresh_details(worlds.get(ident)) if details is None and ident in potential_captures else None
+        if taken is not None and taken.owner is None:
+            # NBL-D129 : monde neutre vu au tour, que l'auteur peut prendre au poids 5 (émigration ou déchargement).
+            # Aucune construction ni aucun apport ne le renforce avant le poids 11 : une somme au-delà du stock
+            # publié lève `conflit_de_ressource_transfert` après la prise, ou n'est que refusée sans elle.
+            if sum(o.amount for o in claims) > world_stock(ident, taken, ship):
+                diagnostics.append(Diagnostic("erreur", f"{ship}_connus_insuffisants", ids))
+            else:
+                diagnostics.append(Diagnostic("condition", "possession_et_vaisseaux_a_verifier", ids))
+        elif details is None:
             diagnostics.append(Diagnostic("condition", "possession_et_vaisseaux_a_verifier", ids))
         else:
             required = sum(o.amount for o in claims)
@@ -1286,7 +1295,7 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
             if details.mining_capacity:
                 code = "cargaison_populations_et_mine_hors_tranche"  # NBL-D127.
             elif unloading:
-                code = ("dechargement_sur_monde_neutre_peuple" if _lowest_population(details)
+                code = ("dechargement_sur_monde_neutre_peuple" if lowest_population(details)
                         else "aucune_population_a_decharger" if not carried_population(fleet)
                         else "cargaison_populations_insuffisante"
                         if o.amount is not None and o.amount > carried_population(fleet) else None)

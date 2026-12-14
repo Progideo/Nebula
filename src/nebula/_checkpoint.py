@@ -438,21 +438,26 @@ def _valid_result_population_rights(initial, orders, result):
            for permission, name in zip(permissions, names)):
         return False
     frames = {frame.phase: frame for frame in result.phases}
-    # Lot C4 (NBL-D125) : un monde neutre sans population avant les arrivées du poids 5 reçoit tout déchargement.
-    vacant = set()
-    if population_capture_supported(initial.profile):
-        labels = [frame.phase for frame in result.phases]
-        if "5" in labels and labels.index("5"):
-            before = result.phases[labels.index("5") - 1]
-            vacant = {w.id for w in before.worlds if w.owner is None and not w.population}
+    # Lot C4 (NBL-D125, NBL-D129) : le droit de déchargement se lit, comme au moteur, sur le monde du poids 5 avant
+    # les arrivées, soit la phase qui précède le poids 5 : propriétaire, ou monde neutre sans population (pris).
+    labels = [frame.phase for frame in result.phases]
+    capture = population_capture_supported(initial.profile)
     for kind, phase, grants in (("dechargement_populations", "5", result.population_unloading_grants),
                                 ("chargement_populations", "13", result.population_loading_grants)):
         events = [e for e in result.events if e.kind == kind]
-        if events and phase not in frames:
+        if not events:
+            continue
+        if phase not in frames:
             return False
-        owners = {w.id: w.owner for w in frames[phase].worlds} if events else {}
+        seen, vacant = frames[phase], set()
+        if capture and phase == "5":
+            if not labels.index("5"):
+                return False
+            seen = result.phases[labels.index("5") - 1]
+            vacant = {w.id for w in seen.worlds if w.owner is None and not w.population}
+        owners = {w.id: w.owner for w in seen.worlds}
         if any(owners.get(e.target) not in (e.player, *(owner for owner, grantee in grants if grantee == e.player))
-               and not (phase == "5" and e.target in vacant) for e in events):
+               and e.target not in vacant for e in events):
             return False
     return True
 
