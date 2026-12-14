@@ -87,7 +87,7 @@ def _check_inputs(site, fleets, local_alliances, *, armed_neutrals):
 def classify_ordinary_capture(
     site: CaptureSite, fleets: tuple[OrbitFleet, ...], *, local_alliances: tuple[tuple[str, str], ...] = (),
     complete_envelopes: bool = False, neutral_protected_envelopes: bool = False,
-    armed_neutrals: bool = False,
+    armed_neutrals: bool = False, alliances: frozenset = frozenset(),
 ) -> CaptureDecision:
     """Détermine la possession, à partir des seules forces encore en orbite.
 
@@ -95,6 +95,14 @@ def classify_ordinary_capture(
     transfert, changement d'attitude, traitement minier ou effet particulier
     de classe n'est appliqué ici. D15 ne modifie que le classement des
     enveloppes et laisse intact le classement du monde.
+
+    `alliances` (lot « Alliances », NBL-D175) : paires (déclarant, allié) du
+    registre de `alliances/1`. R02 § VII.3.1 p. 42 : « Vous ne lui capturerez
+    pas un monde lui appartenant, même si les conditions de capture sont
+    respectées » : le seul camp en guerre qui a déclaré le propriétaire allié
+    laisse le monde à son propriétaire. Les alliés comptent comme tout autre
+    camp dans « seul joueur à avoir des vaisseaux en guerre » (§ VII.4 p. 44) ;
+    les enveloppes suivent la règle du profil.
     """
     _check_inputs(site, fleets, local_alliances, armed_neutrals=armed_neutrals)
     owner = site.owner if site.population else None
@@ -109,6 +117,8 @@ def classify_ordinary_capture(
     elif protected:
         world_owner, reason = owner, WorldCaptureReason.PROTECTED
     elif not armed or armed == {owner}:
+        world_owner, reason = owner, WorldCaptureReason.NO_HOSTILE
+    elif len(armed) == 1 and (next(iter(armed)), owner) in alliances:
         world_owner, reason = owner, WorldCaptureReason.NO_HOSTILE
     elif len(armed) == 1:
         world_owner, reason = next(iter(armed)), WorldCaptureReason.CAPTURE

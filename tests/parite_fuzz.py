@@ -42,10 +42,12 @@ Le module n'est pas un test : `test_parite_depot_resolution.py` s'en sert.
 from collections import Counter
 from dataclasses import fields, replace
 from hashlib import sha256
+from itertools import permutations
 import random
 import sys
 
 from nebula.coloniser import (
+    ALLIANCES_PROFILE, alliances_supported,
     CAPTURE_PROFILE, COMBAT_PILOT_PROFILE, COMPLETION_PROFILE, EXTENDED_PILOT_PROFILE, MINING_CONVENTIONS_PROFILE,
     MINING_PILOT_PROFILE, MINING_WORKFORCE_PROFILE, MP_LOAD_REPORT_PROFILE, NEUTRAL_MINES_PROFILE,
     PIRACY_PROFILE, PROBE_CAPTURE_PILOT_PROFILE, ROUTE_PROFILE, TRADE_PILOT_PROFILE, TREASURE_FAMILIES_PROFILE, Action, Fleet, FrozenOrders,
@@ -149,7 +151,11 @@ def random_state(rng, profile, seed, turn=4, pirates=False):
     return Snapshot(f"parite-{seed}", turn, f"v{turn}", profile, 12, players, tuple(worlds), tuple(fleets),
                     plunder_grants=() if plunder_declarations_supported(profile) else None,
                     mp_loading_grants=() if mp_loading_rights_supported(profile) else None,
-                    treasures=() if static_treasures_supported(profile) else None, **_class_ledgers(profile, worlds))
+                    treasures=() if static_treasures_supported(profile) else None,
+                    # Lot « Alliances » (NBL-D177) : registre tiré, dans `alliances/1` seulement (aucun tirage ailleurs).
+                    alliance_grants=(tuple(sorted(pair for pair in permutations(PLAYER_IDS, 2) if rng.random() < 0.3))
+                                     if alliances_supported(profile) else None),
+                    **_class_ledgers(profile, worlds))
 
 
 def _class_ledgers(profile, worlds):
@@ -263,6 +269,10 @@ def random_orders(rng, state, ident):
             add(Action.BUILD_INDUSTRY, w.id, amount=rng.randint(1, 2))
         if rng.random() < 0.1:
             add(Action.RAISE_POPULATION_CAP, w.id, amount=1)
+    if alliances_supported(profile) and rng.random() < 0.5:
+        # Lot « Alliances » (NBL-D177) : une déclaration « A : j » ou « E : j » vers un autre joueur.
+        add(rng.choice((Action.DECLARE_ALLY, Action.DECLARE_ENEMY)), ident,
+            rng.choice([p for p in PLAYER_IDS if p != ident]))
     return tuple(orders)
 
 
@@ -291,7 +301,11 @@ def seeded_draws(seed):
 
 def frozen(state, orders):
     if frozen_names_supported(state.profile):
-        reports = tuple(PublishedNames(state.game, state.turn - 1, p.id, ()) for p in state.players)
+        # Lot « Alliances » : dans `alliances/1`, chacun connaît de nom les autres joueurs (§ VII.3 p. 41-42).
+        known = alliances_supported(state.profile)
+        reports = tuple(PublishedNames(state.game, state.turn - 1, p.id,
+                                       tuple(q.id for q in state.players if q.id != p.id) if known else ())
+                        for p in state.players)
         binding = NamesFreeze.bind("0" * 64, reports, [p.id for p in state.players],
                                    game=state.game, turn=state.turn)
         return FrozenOrdersWithNames(state.game, state.turn, state.revision, orders, binding)
@@ -310,7 +324,7 @@ def following(state, result, turn):
                    players=tuple(replace(p, score=result.score(p.id).total) for p in result.players),
                    plunder_grants=result.plunder_grants, mp_loading_grants=result.mp_loading_grants,
                    treasures=result.treasures, converts=result.converts, jihad=result.jihad, robots=result.robots,
-                   bombs=result.bombs)
+                   bombs=result.bombs, alliance_grants=result.alliance_grants)
 
 
 # Tours joués : 4 et 6 avec ordres, 5 et 7 sans ordre.
@@ -354,7 +368,8 @@ def _stable_repr(result):
     """`repr` du résultat sans le champ `robot_cargo` quand il est absent (`None` hors `robotron-cargaison/1`, lot
     R8, NBL-D136) : comme l'empreinte du lot gelé, l'empreinte d'un tour des profils antérieurs ne change pas, et la
     trace se compare à celle d'un moteur qui n'a pas ce champ."""
-    return repr(result).replace(", robot_cargo=None", "")
+    # Lot « Alliances » : de même pour `alliance_grants`, absent (`None`) hors de `alliances/1`.
+    return repr(result).replace(", robot_cargo=None", "").replace(", alliance_grants=None", "")
 
 
 def run_profile(profile, seeds, **kwargs):

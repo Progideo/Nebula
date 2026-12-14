@@ -9,7 +9,7 @@ from .coloniser import (
     Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, explorer_discovery_supported,
     explorer_meva_mines_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported,
     BombLedger, convert_cargo_supported, robot_cargo_supported, population_cargo_supported, population_rights_supported, robotron_bomb_supported, robotron_robots_supported,
-    mp_loading_rights_supported,
+    mp_loading_rights_supported, alliances_supported,
     plunder_declarations_supported, published_names_supported, terminal_turn_supported,
     treasure_empty_fleet_capture_supported,
 )
@@ -71,6 +71,8 @@ def provision_pilot(
         convert_cargo=() if convert_cargo_supported(profile) else None,
         # Lot R8 : aucun robot transporté au départ.
         robot_cargo=() if robot_cargo_supported(profile) else None,
+        # Lot « Alliances » (NBL-D171) : aucune alliance au départ ; tout autre joueur est ennemi (§ VII.3.1 p. 42).
+        alliance_grants=() if alliances_supported(profile) else None,
     )
     _check_snapshot(initial)
     reports = start.reports
@@ -129,7 +131,8 @@ def next_snapshot(game: DurableGame, previous: int, revision: str) -> Snapshot:
                    robots=outcome.robots, bombs=outcome.bombs, population_cargo=outcome.population_cargo,
                    population_loading_grants=outcome.population_loading_grants,
                    population_unloading_grants=outcome.population_unloading_grants,
-                   convert_cargo=outcome.convert_cargo, robot_cargo=outcome.robot_cargo)
+                   convert_cargo=outcome.convert_cargo, robot_cargo=outcome.robot_cargo,
+                   alliance_grants=outcome.alliance_grants)
 
 
 def open_next(game: DurableGame, previous: int, deadline: datetime, revision: str) -> Snapshot:

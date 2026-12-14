@@ -25,11 +25,15 @@ class Ambush:
 
 
 def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
-                        suppressed: Optional[Mapping[str, str]] = None, fallback: bool = False):
+                        suppressed: Optional[Mapping[str, str]] = None, fallback: bool = False,
+                        alliances: frozenset = frozenset()):
     """Examine l'état après les tirs avant de déplacer la moindre flotte.
 
     `fallback` (lot P8, NBL-D167) : une flotte vidée par l'embuscade est immobilisée sur le monde de l'embuscade
     (§ VII.1.5 p. 40) ; le reste de son trajet n'est pas examiné. Sans lui, le cas est refusé.
+
+    `alliances` (lot « Alliances », NBL-D173, § VII.3.1 p. 42) : paires (déclarant, allié) ; les flottes d'un joueur
+    qui a déclaré la victime alliée ne lui font pas d'embuscade (« Il pourra donc se déplacer librement chez vous »).
     """
     occupants = defaultdict(list)
     planned = defaultdict(set)
@@ -57,11 +61,13 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
             if declarer is not None:
                 if site.owner != declarer:
                     raise AmbushOutsideSlice("annulation_embuscade_possession_changee_hors_tranche")
-                if any(f.owner != declarer and not f.peaceful and f.id not in exclusive for f in occupants[ident]):
+                if any(f.owner != declarer and not f.peaceful and f.id not in exclusive
+                       and (f.owner, victim.owner) not in alliances for f in occupants[ident]):
                     raise AmbushOutsideSlice("annulation_embuscade_forces_tierces_hors_tranche")
                 # Z m désactive les tirs automatiques du lieu, pas ses forces ni ses protections.
                 continue
-            shooters = tuple(f for f in foreign if not f.peaceful and f.id not in exclusive)
+            shooters = tuple(f for f in foreign if not f.peaceful and f.id not in exclusive
+                             and (f.owner, victim.owner) not in alliances)
             if not shooters:
                 continue
             if ident in (victim.world, path[-1]):

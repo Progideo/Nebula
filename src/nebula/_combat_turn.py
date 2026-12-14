@@ -123,15 +123,19 @@ class CombatResult:
 
 
 def firing_orders(orders: tuple["Order", ...], fleets: Mapping[str, "Fleet"],
-                  aggressions: tuple[Attempt, ...] = ()) -> frozenset[str]:
+                  aggressions: tuple[Attempt, ...] = (),
+                  allies: Mapping[str, tuple[str, ...]] = MappingProxyType({})) -> frozenset[str]:
     """Ordres de tir qui partent au poids 14 : tirs directs et tirs conditionnels déclenchés.
 
     R02 § VII.1.3 p. 39 : un tir conditionnel ne part que si le propriétaire de sa cible commet une
     agression (tir direct ou attaque de robots). Le profil n'a aucune déclaration d'alliance ; nul tir
     conditionnel déclenché n'est réinjecté en tant qu'agression initiale.
+
+    `allies` (lot « Alliances », NBL-D174, § VII.3.1 p. 42) : {auteur : joueurs qu'il a déclarés alliés} ; le tir
+    conditionnel part aussi si le propriétaire de sa cible agresse l'un d'eux. Vide hors de `alliances/1`.
     """
     attempts = tuple(Attempt(o.id, o.player, fleets[o.target].owner, Fire(o.action.value)) for o in orders)
-    triggered = set(triggered_counterfires((*attempts, *aggressions), {}))
+    triggered = set(triggered_counterfires((*attempts, *aggressions), allies))
     return frozenset(o.id for o in orders if Fire(o.action.value) is Fire.DIRECT or o.id in triggered)
 
 
@@ -143,6 +147,7 @@ def resolve_combat_shots(
     jihads: Mapping[str, str] = MappingProxyType({}),
     carried: Mapping[str, int] = MappingProxyType({}),
     fallback: bool = False,
+    allies: Mapping[str, tuple[str, ...]] = MappingProxyType({}),
 ) -> CombatResult:
     """Calcule les dommages sur l'état qui précède tous les tirs du poids 14.
 
@@ -175,7 +180,7 @@ def resolve_combat_shots(
     # NBL-D164 : le tir d'une flotte armée sur une enveloppe vide (`IDLE_TARGET`) est une agression (§ VII.1.3 p. 39,
     # « tout tir ») et déclenche les tirs conditionnels comme un autre ; celui d'une flotte vide (`IDLE_SHOOTER`) ne
     # tire pas (comme NBL-D148). Ni l'un ni l'autre ne touche sa cible.
-    fired = firing_orders(tuple(o for o in orders if idle.get(o.id) != IDLE_SHOOTER), fleets, aggressions)
+    fired = firing_orders(tuple(o for o in orders if idle.get(o.id) != IDLE_SHOOTER), fleets, aggressions, allies)
     orders = tuple(o for o in orders if o.id not in idle)
     active = {(o.subject, o.target) for o in orders if o.id in fired}
     incoming = defaultdict(list)

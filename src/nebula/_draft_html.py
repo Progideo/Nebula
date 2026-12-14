@@ -44,6 +44,9 @@ _ACTIONS = {
     Action.REVOKE_LOAD_POPULATION: "Retirer l’autorisation de charger des populations",
     Action.GRANT_UNLOAD_POPULATION: "Autoriser le déchargement de populations",
     Action.REVOKE_UNLOAD_POPULATION: "Retirer l’autorisation de décharger des populations",
+    # Lot « Alliances » : R02 § VII.3.1 p. 42 (NBL-D170).
+    Action.DECLARE_ALLY: "Déclarer allié",
+    Action.DECLARE_ENEMY: "Déclarer ennemi",
     Action.DECLARE_PLUNDERER: "Déclarer un pilleur",
     Action.REVOKE_PLUNDERER: "Retirer un pilleur",
     Action.GIFT_WORLD: "Offrir le monde",
@@ -359,6 +362,7 @@ _CONDITIONS = {
     "detention_et_orbite_au_poids_10_a_verifier": "Le déchargement est vérifié au poids 10, avant les déplacements.",
     "detention_et_orbite_au_poids_12_a_verifier": "Le détenteur et l’orbite sont vérifiés au poids 12.",
     "nom_publie_requis": "Le destinataire doit figurer dans les noms connus du dernier rapport.",
+    "alliance_active_au_poids_1": "La déclaration agit dès la phase 1 et dure jusqu’à la déclaration contraire.",
     "possession_au_poids_17": "La flotte doit vous appartenir au moment du don.",
     "possession_monde_au_poids_17": "Le monde doit vous appartenir au moment du don.",
     "possession_au_poids_16": "L’ordre ne s’applique que si ce monde vous appartient à la phase 16.",

@@ -46,6 +46,10 @@ from .world_phase import WorldAtWeight16, ordinary_plunder_loss, pirate_plunder_
 class Action(str, Enum):
     DECLARE_PLUNDERER = "declarer_pilleur"
     REVOKE_PLUNDERER = "retirer_pilleur"
+    # Lot « Alliances » (`alliances/1`, NBL-D170) : R02 § VII.3.1 p. 42, « A:j » et « E:j » ; mêmes valeurs que la
+    # primitive `declarations-r02/1`.
+    DECLARE_ALLY = "declarer_allie"
+    DECLARE_ENEMY = "declarer_ennemi"
     GRANT_LOAD_MP = "declarer_chargeur_mp"
     REVOKE_LOAD_MP = "retirer_chargeur_mp"
     # Lot C3 (`cargaison-populations/2`) : R02 § VII.3.3 p. 42, déclarations « CP : j », « NCP : j », « DP : j »,
@@ -143,6 +147,8 @@ class Rule:
 CATALOGUE = MappingProxyType({
     Action.DECLARE_PLUNDERER: Rule("1", "PI : j", supported=False),
     Action.REVOKE_PLUNDERER: Rule("1", "NPI : j", supported=False),
+    Action.DECLARE_ALLY: Rule("1", "A : j", supported=False),
+    Action.DECLARE_ENEMY: Rule("1", "E : j", supported=False),
     Action.GRANT_LOAD_MP: Rule("1", "C : j", supported=False),
     Action.REVOKE_LOAD_MP: Rule("1", "N : j", supported=False),
     Action.GRANT_LOAD_POPULATION: Rule("1", "CP : j", supported=False),
@@ -267,7 +273,10 @@ MP_LOADING_DECLARATIONS = frozenset((Action.GRANT_LOAD_MP, Action.REVOKE_LOAD_MP
 POPULATION_LOADING_DECLARATIONS = frozenset((Action.GRANT_LOAD_POPULATION, Action.REVOKE_LOAD_POPULATION))
 POPULATION_UNLOADING_DECLARATIONS = frozenset((Action.GRANT_UNLOAD_POPULATION, Action.REVOKE_UNLOAD_POPULATION))
 POPULATION_DECLARATIONS = POPULATION_LOADING_DECLARATIONS | POPULATION_UNLOADING_DECLARATIONS
-DIRECTIONAL_DECLARATIONS = PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS | POPULATION_DECLARATIONS
+# Lot « Alliances » (NBL-D170) : « A : j » et « E : j ».
+ALLIANCE_DECLARATIONS = frozenset((Action.DECLARE_ALLY, Action.DECLARE_ENEMY))
+DIRECTIONAL_DECLARATIONS = (PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS | POPULATION_DECLARATIONS
+                            | ALLIANCE_DECLARATIONS)
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 # Lot R9 (NBL-D145) : tirs d'une flotte sur les populations et les industries de son monde d'orbite.
 WORLD_FIRE_ACTIONS = frozenset((Action.FIRE_POPULATIONS, Action.FIRE_INDUSTRIES))
@@ -387,6 +396,8 @@ MERCHANT_RELOAD_PROFILE = Profile(slice="marchand-livraisons-reprises/1")
 TREASURE_BLACK_HOLE_PROFILE = Profile(slice="tresors-traversee-trou-noir/1")
 MP_CONTENTION_PROFILE = Profile(slice="chargements-mp-concurrents/1")
 MP_LOAD_REPORT_PROFILE = Profile(slice="rapport-chargements-mp/1")
+# Lot « Alliances » (NBL-D170) : base `rapport-chargements-mp/1`, déclarations « A : j » et « E : j » et leurs effets.
+ALLIANCES_PROFILE = Profile(slice="alliances/1")
 EXPLORER_DISCOVERY_PROFILE = Profile(slice="explorateur-decouvertes/1")
 EXPLORER_MEVA_PROFILE = Profile(slice="explorateur-meva/1")
 EXPLORER_MEVA_MINES_PROFILE = Profile(slice="explorateur-meva-mines/1")
@@ -420,8 +431,13 @@ WORLD_FIRE_PROFILE = Profile(slice="robotron-tirs/1")
 MEVA_EFFECTS = ("P", "CM")
 
 
+def alliances_supported(profile: Profile) -> bool:
+    """Lot « Alliances » (NBL-D170) : « A : j », « E : j » et leurs effets (R02 § VII.3.1 p. 42)."""
+    return profile == ALLIANCES_PROFILE
+
+
 def mp_load_report_supported(profile: Profile) -> bool:
-    return profile == MP_LOAD_REPORT_PROFILE
+    return profile == MP_LOAD_REPORT_PROFILE or alliances_supported(profile)
 
 
 def mp_contention_supported(profile: Profile) -> bool:
@@ -1297,6 +1313,8 @@ def action_supported(profile: Profile, action: Action) -> bool:
         return missionary_emigration_supported(profile)
     if action is Action.MEVA:
         return explorer_meva_supported(profile)
+    if action in ALLIANCE_DECLARATIONS:
+        return alliances_supported(profile)
     if action in MP_LOADING_DECLARATIONS:
         return mp_loading_rights_supported(profile)
     if action in PLUNDER_DECLARATIONS:
@@ -1593,6 +1611,8 @@ class Snapshot:
     convert_cargo: Optional[tuple[ConvertCargo, ...]] = None
     # Lot R8 : robots transportés, triés par flotte (NBL-D136).
     robot_cargo: Optional[tuple[RobotCargo, ...]] = None
+    # Lot « Alliances » (NBL-D171) : alliances en vigueur (déclarant, allié), triées, `alliances/1` seulement.
+    alliance_grants: Optional[tuple[tuple[str, str], ...]] = None
 
 
 @dataclass(frozen=True)
@@ -1722,6 +1742,8 @@ class Resolution:
     population_unloading_grants: Optional[tuple[tuple[str, str], ...]] = None
     convert_cargo: Optional[tuple[ConvertCargo, ...]] = None  # Lot C5 : après la mise au point.
     robot_cargo: Optional[tuple[RobotCargo, ...]] = None  # Lot R8 : après la mise au point.
+    # Lot « Alliances » (NBL-D171) : alliances après le poids 1.
+    alliance_grants: Optional[tuple[tuple[str, str], ...]] = None
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -1812,7 +1834,7 @@ def declaration_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...], .
         if order.action in DIRECTIONAL_DECLARATIONS:
             family = ("pi" if order.action in PLUNDER_DECLARATIONS else "cp" if order.action in
                       POPULATION_LOADING_DECLARATIONS else "dp" if order.action in POPULATION_UNLOADING_DECLARATIONS
-                      else "mp")
+                      else "a" if order.action in ALLIANCE_DECLARATIONS else "mp")
             per_target[order.player, order.target, family][order.action].append(order.id)
     return tuple(sorted(tuple(sorted(ident for group in actions.values() for ident in group))
                         for actions in per_target.values() if len(actions) > 1))
@@ -1867,6 +1889,11 @@ def valid_plunder_grants(profile, players, grants) -> bool:
 
 def valid_mp_loading_grants(profile, players, grants) -> bool:
     return _valid_grant_pairs(mp_loading_rights_supported(profile), players, grants)
+
+
+def valid_alliance_grants(profile, players, grants) -> bool:
+    """Lot « Alliances » (NBL-D171) : paires (déclarant, allié) triées, `None` hors de `alliances/1`."""
+    return _valid_grant_pairs(alliances_supported(profile), players, grants)
 
 
 def valid_population_grants(profile, players, grants) -> bool:
@@ -2067,6 +2094,8 @@ def _check_snapshot(state):
         raise InvalidTurn("declarations_pilleurs_invalides")
     if not valid_mp_loading_grants(state.profile, players, state.mp_loading_grants):
         raise InvalidTurn("declarations_chargeurs_mp_invalides")
+    if not valid_alliance_grants(state.profile, players, state.alliance_grants):
+        raise InvalidTurn("declarations_allies_invalides")
     if not all(valid_population_grants(state.profile, players, grants)
                for grants in (state.population_loading_grants, state.population_unloading_grants)):
         raise InvalidTurn("declarations_chargeurs_populations_invalides")
@@ -3207,13 +3236,13 @@ def _remove_mine_possession(world):
 def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_envelopes=False,
                    neutralize_mines=False, neutral_protected_envelopes=False, armed_neutrals=False,
                    on_world_capture=None, on_empty_fleet_attribution=None, converted_worlds=frozenset(),
-                   faith_worlds=frozenset(), fallback=False):
+                   faith_worlds=frozenset(), fallback=False, alliances=frozenset()):
     try:
         planned = plan_ordinary_capture(worlds, fleets, capture_mines=capture_mines,
                                         complete_envelopes=complete_envelopes, neutralize_mines=neutralize_mines,
                                         neutral_protected_envelopes=neutral_protected_envelopes,
                                         armed_neutrals=armed_neutrals, converted_worlds=converted_worlds,
-                                        faith_worlds=faith_worlds, fallback=fallback)
+                                        faith_worlds=faith_worlds, fallback=fallback, alliances=alliances)
     except CaptureOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     captured = set()
@@ -3509,6 +3538,14 @@ def _build_bombs(orders, fleets, players, carriers, events, outcome):
         events.append(Event("15", "construction_bombe", f.id, o.player, f.world))
 
 
+def _allies_by_declarant(grants):
+    """Lot « Alliances » (NBL-D174) : {déclarant : alliés qu'il a déclarés}, pour les tirs conditionnels."""
+    allies = defaultdict(list)
+    for declarant, ally in grants or ():
+        allies[declarant].append(ally)
+    return MappingProxyType({declarant: tuple(sorted(group)) for declarant, group in allies.items()})
+
+
 def _resolve_directional_declarations(state, batch, orders, players, events, outcomes):
     from .declarations import (
         DeclarationAction, DeclarationBatch, DeclarationOrder, DeclarationState, Permission, resolve_declarations_v1,
@@ -3517,14 +3554,15 @@ def _resolve_directional_declarations(state, batch, orders, players, events, out
     prior_grants = frozenset(
         (declarant, recipient, permission)
         for permission, pairs in ((Permission.PLUNDER, state.plunder_grants),
-                                  (Permission.LOAD_MP, state.mp_loading_grants))
+                                  (Permission.LOAD_MP, state.mp_loading_grants),
+                                  (Permission.ALLIANCE, state.alliance_grants))
         for declarant, recipient in (pairs or ())
     )
     prior = DeclarationState(state.game, state.turn - 1, frozenset(players), prior_grants)
     declarations = tuple(
         DeclarationOrder(order.id, order.player, DeclarationAction(order.action.value), order.target)
         # Les déclarations de populations (lot C3) ont leur propre résolution (NBL-D120).
-        for order in orders if order.action in PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS
+        for order in orders if order.action in PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS | ALLIANCE_DECLARATIONS
     )
     result = resolve_declarations_v1(prior, DeclarationBatch(state.game, state.turn, declarations),
                                      batch.name_binding.reports)
@@ -3534,12 +3572,16 @@ def _resolve_directional_declarations(state, batch, orders, players, events, out
         Permission.LOAD_MP: (Action.REVOKE_LOAD_MP, Action.GRANT_LOAD_MP),
         Permission.LOAD_POPULATION: (Action.REVOKE_LOAD_POPULATION, Action.GRANT_LOAD_POPULATION),
         Permission.UNLOAD_POPULATION: (Action.REVOKE_UNLOAD_POPULATION, Action.GRANT_UNLOAD_POPULATION),
+        Permission.ALLIANCE: (Action.DECLARE_ENEMY, Action.DECLARE_ALLY),
     }
     events.extend(Event("1", changes[change.permission][change.enabled].value, change.target, change.declarant)
                   for change in result.changes)
     mp_pairs = (tuple(sorted(result.state.pairs(Permission.LOAD_MP)))
                 if mp_loading_rights_supported(state.profile) else None)
-    return tuple(sorted(result.state.pairs(Permission.PLUNDER))), mp_pairs
+    # Lot « Alliances » (NBL-D171) : registre directionnel, `None` hors de `alliances/1`.
+    alliance_pairs = (tuple(sorted(result.state.pairs(Permission.ALLIANCE)))
+                      if alliances_supported(state.profile) else None)
+    return tuple(sorted(result.state.pairs(Permission.PLUNDER))), mp_pairs, alliance_pairs
 
 
 def _resolve_population_declarations(state, orders, players, events, outcomes):
@@ -3632,8 +3674,9 @@ def _apply_world_plunder(state, worlds, orders, players, events, outcome, *, eff
     return plundered, points
 
 
-def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False, on_capture=None):
-    captures = plan_piracy(worlds, fleets, players)
+def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False, on_capture=None, alliances=frozenset()):
+    # Lot « Alliances » (NBL-D176) : le Pirate ne prend pas les flottes de ses alliés ; elles comptent contre lui.
+    captures = plan_piracy(worlds, fleets, players, alliances=alliances)
     excess = {fleet_id: ownership_cargo_overflow(fleets[fleet_id], players[pirate].car)
               for fleet_id, pirate in captures}
     if not lose_excess and any(excess.values()):
@@ -4238,6 +4281,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     trade_markets = {}
     stocks_before_deliveries = None
     plunder_grants = mp_loading_grants = None
+    # Lot « Alliances » (NBL-D171) : registre de l'ouverture, puis après le poids 1 ; `allied` en lit les paires.
+    alliance_grants = state.alliance_grants
     # Lot C3 (NBL-D120) : droits « CP : j » et « DP : j » de l'ouverture, puis après le poids 1.
     rights_enabled = population_rights_supported(state.profile)
     population_grants = ((state.population_loading_grants, state.population_unloading_grants)
@@ -4411,7 +4456,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         frame("initialisation")
     if capture_supported(state.profile):
         if plunder_declarations_supported(state.profile):
-            plunder_grants, mp_loading_grants = _resolve_directional_declarations(
+            plunder_grants, mp_loading_grants, alliance_grants = _resolve_directional_declarations(
                 state, batch, orders, players, events, outcomes)
         if rights_enabled:
             population_grants = _resolve_population_declarations(state, orders, players, events, outcomes)
@@ -4446,7 +4491,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if blockade_supported(blockade_rules):
             try:
                 # NBL-D51 et NBL-D55 : le blocage d'une mine industrielle est relevé aussi.
-                blockades = BlockadeWindow(worlds, fleets)
+                blockades = BlockadeWindow(worlds, fleets, alliances=frozenset(alliance_grants or ()))
             except BlockadeOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
             for ident, capacity in blockades.budgets.items():
@@ -4973,6 +5018,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                          jihads=jihad_targets(ledger),
                                          # Lot C2 (NBL-D115) : MP et populations dans la défense de la cible.
                                          carried=carried_people(),
+                                         # Lot « Alliances » (NBL-D174) : agression contre un allié du tireur.
+                                         allies=_allies_by_declarant(alliance_grants),
                                          # Lot P8 (NBL-D163 à NBL-D165) : règles complètes là où le profil refuse.
                                          fallback=combat_fallback_supported(state.profile))
         except CombatOutsideSlice as error:
@@ -5134,7 +5181,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 ambushes = plan_fleet_ambushes(eligible, fleets, worlds, players,
                                               {o.subject for o in orders if CATALOGUE[o.action].exclusive},
                                               suppressed=suppressed_ambushes,
-                                              fallback=combat_fallback_supported(state.profile))
+                                              fallback=combat_fallback_supported(state.profile),
+                                              alliances=frozenset(alliance_grants or ()))
             except AmbushOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
         elif transit_outside_slice(eligible, fleets, worlds):
@@ -5322,6 +5370,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             converted_worlds=converted_worlds | robotized, faith_worlds=faith_worlds,
             # NBL-D105 (lot P3) : règles complètes de capture pour un monde que la base refuse.
             fallback=capture_fallback_supported(state.profile),
+            # Lot « Alliances » (NBL-D175) : on ne prend pas le monde d'un joueur qu'on a déclaré allié.
+            alliances=frozenset(alliance_grants or ()),
         ))
     elif construction_supported(state.profile):
         # NBL-D107 (lot P5) : D15 sur un monde protégé, là où la base refusait.
@@ -5365,6 +5415,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         fleets_before_piracy = dict(fleets)
         _apply_piracy(
             worlds, fleets, players, events, lose_excess=cargo_ownership_supported(state.profile),
+            alliances=frozenset(alliance_grants or ()),
             on_capture=accept_treasure_piracy if treasure_holders and treasure_piracy_supported(state.profile) else None,
         )
         if blockades is not None and blockade_retake_supported(blockade_rules):
@@ -5670,7 +5721,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                             for ident, count in sorted(aboard.items()) if count)
                         if convert_enabled else None,
                         robot_cargo=tuple(RobotCargo(ident, count) for ident, count in sorted(robot_cargo.items())
-                                          if count) if robot_enabled else None)
+                                          if count) if robot_enabled else None,
+                        alliance_grants=alliance_grants)
     if convert_enabled:
         # Lot C5 : invariants de la cargaison finale (place, Foi du propriétaire), comme à l'ouverture.
         final_fleets, final_players = {f.id: f for f in result.final.fleets}, {p.id: p for p in result.players}

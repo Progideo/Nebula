@@ -16,6 +16,8 @@ class _Site:
     vi: int
     vp: int
     orbit: tuple[OrbitFleet, ...]
+    # Lot « Alliances » (NBL-D172) : paires (déclarant, allié) qui visent le propriétaire, vide hors `alliances/1`.
+    allies: frozenset = frozenset()
 
 
 def _orbits(fleets):
@@ -25,46 +27,53 @@ def _orbits(fleets):
     return by_world
 
 
-def _site(world, by_world):
+def _site(world, by_world, alliances=frozenset()):
     # NBL-D51 et NBL-D55 : une mine industrielle est relevée comme un monde
     # ordinaire (budget du poids 1, industries actives de la mise au point).
     # Un trou noir n'a ni propriétaire ni industrie : seul un monde ordinaire passe.
     if world.owner is None or not world.industries:
         return None
     orbit = tuple(sorted(by_world.get(world.id, ()), key=lambda f: f.id))
-    if not any(f.owner != world.owner and not f.peaceful and f.vc for f in orbit):
+    # R02 § IV.7 p. 22 et § VII.3.1 p. 42 : un joueur qui a déclaré le propriétaire allié ne bloque pas.
+    if not any(f.owner != world.owner and not f.peaceful and f.vc and (f.owner, world.owner) not in alliances
+               for f in orbit):
         return None
-    return _Site(world.owner, world.industries, world.population, world.cap, world.vi, world.vp, orbit)
+    allies = frozenset(pair for pair in alliances if pair[1] == world.owner)
+    return _Site(world.owner, world.industries, world.population, world.cap, world.vi, world.vp, orbit, allies)
 
 
-def _sites(worlds, fleets):
+def _sites(worlds, fleets, alliances=frozenset()):
     by_world = _orbits(fleets)
     sites = {}
     for world in worlds.values():
-        site = _site(world, by_world)
+        site = _site(world, by_world, alliances)
         if site is not None:
             sites[world.id] = site
     return sites
 
 
 def _restricted(site, available):
-    return industry_blockade(site.owner, available, available, available, site.vi, site.vp, site.orbit).available
+    return industry_blockade(site.owner, available, available, available, site.vi, site.vp, site.orbit,
+                             alliances=site.allies).available
 
 
 class BlockadeWindow:
     """Fixe les forces au poids 1, sans figer les stocks de MP de la mise au point."""
 
-    def __init__(self, worlds, fleets):
-        self._sites = _sites(worlds, fleets)
+    def __init__(self, worlds, fleets, alliances=frozenset()):
+        # Lot « Alliances » (NBL-D172) : alliances après le poids 1, fixes pour tout le tour.
+        self._alliances = frozenset(alliances)
+        self._sites = _sites(worlds, fleets, self._alliances)
         self._checked = set(self._sites.values())  # Sites dont l'orbite a passé `industry_blockade`.
         self.budgets = {
-            ident: industry_blockade(s.owner, s.industries, s.population, worlds[ident].mp, s.vi, s.vp, s.orbit)
+            ident: industry_blockade(s.owner, s.industries, s.population, worlds[ident].mp, s.vi, s.vp, s.orbit,
+                                     alliances=s.allies)
             for ident, s in self._sites.items()
         }
 
     def require_stable(self, worlds, fleets):
         """Comportement antérieur à NBL-D103 : tout changement du relevé fait refuser le tour."""
-        if self._sites != _sites(worlds, fleets):
+        if self._sites != _sites(worlds, fleets, self._alliances):
             raise BlockadeOutsideSlice("blocage_industriel_variable_hors_tranche")
 
     def follow(self, worlds, fleets):
@@ -78,7 +87,7 @@ class BlockadeWindow:
         change pas. Quand rien ne change, le relevé reste identique : un tour
         que `require_stable` laissait passer donne le même résultat.
         """
-        self._sites = _sites(worlds, fleets)
+        self._sites = _sites(worlds, fleets, self._alliances)
 
     def check(self):
         """NBL-D103 : contrôle du relevé de fin de tour, avant la mise au point.
@@ -105,7 +114,7 @@ class BlockadeWindow:
         by_world = _orbits(fleets)
         for ident in changed:
             self._sites.pop(ident, None)
-            site = _site(worlds[ident], by_world)
+            site = _site(worlds[ident], by_world, self._alliances)
             if site is not None:
                 self._sites[ident] = site
 
@@ -114,7 +123,7 @@ class BlockadeWindow:
         if site is None:
             return min(world.industries, world.mp, population)
         return industry_blockade(site.owner, world.industries, population, world.mp,
-                                 site.vi, site.vp, site.orbit).available
+                                 site.vi, site.vp, site.orbit, alliances=site.allies).available
 
     def restrict(self, world, available):
         """NBL-D51 et NBL-D55 : retire le blocage relevé d'une activité déjà calculée.

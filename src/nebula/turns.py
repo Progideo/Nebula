@@ -12,9 +12,9 @@ from typing import Callable, Mapping, Optional
 from .coloniser import (
     Action, COMBAT_ACTIONS, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
-    mp_loading_rights_supported, plunder_declarations_supported, transfer_supported,
+    mp_loading_rights_supported, plunder_declarations_supported, transfer_supported, alliances_supported,
     explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_bomb_supported, robotron_combat_supported, robotron_construction_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
-    valid_mp_loading_grants, valid_plunder_grants, population_cargo_supported,
+    valid_mp_loading_grants, valid_alliance_grants, valid_plunder_grants, population_cargo_supported,
     POPULATION_DECLARATIONS, population_rights_supported, valid_population_grants, convert_cargo_supported,
     robot_cargo_supported,
 )
@@ -263,6 +263,8 @@ def _close(
         initial_fields.pop("convert_cargo")  # Lot C5 : empreinte historique sans convertis transportés.
     if initial.robot_cargo is None:
         initial_fields.pop("robot_cargo")  # Lot R8 : empreinte historique sans robots transportés.
+    if initial.alliance_grants is None:
+        initial_fields.pop("alliance_grants")  # Lot « Alliances » : empreinte historique sans « A : j ».
     identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
                 mode.value, revisions, onr)
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
@@ -379,6 +381,13 @@ class GameTurns:
                 prior = self._publication._resolved.get(initial.turn - 1)
                 if prior is None or initial.mp_loading_grants != prior.result.mp_loading_grants:
                     raise TurnFlowError("declarations_chargeurs_mp_differentes_du_resultat")
+            if not valid_alliance_grants(initial.profile, self._players, initial.alliance_grants):
+                raise TurnFlowError("declarations_allies_invalides")
+            if previous is not None and alliances_supported(initial.profile):
+                # Lot « Alliances » (NBL-D171) : le registre suit exactement le résultat officiel.
+                prior = self._publication._resolved.get(initial.turn - 1)
+                if prior is None or initial.alliance_grants != prior.result.alliance_grants:
+                    raise TurnFlowError("declarations_allies_differentes_du_resultat")
             if not all(valid_population_grants(initial.profile, self._players, grants)
                        for grants in (initial.population_loading_grants, initial.population_unloading_grants)):
                 raise TurnFlowError("declarations_chargeurs_populations_invalides")
