@@ -1269,7 +1269,13 @@ def validate(
             reason = "surpopulation_et_mine_hors_tranche" if target.mining_capacity else "surpopulation_a_l_arrivee"
             diagnostics.append(Diagnostic("erreur", reason, ids))
         elif survivors_max + incoming > limit:
-            diagnostics.append(Diagnostic("condition", "place_a_verifier_au_poids_5", ids))
+            if convert_cargo_supported(profile) and any(o.action in POPULATION_UNLOADS for o in claims):
+                # Lot C5 : un déchargement est exact et aucune mort de l'ouverture n'est garantie (une chance
+                # sur deux par excédentaire) ; le tirage où tous survivent lève à la résolution.
+                reason = "surpopulation_et_mine_hors_tranche" if target.mining_capacity else "surpopulation_a_l_arrivee"
+                diagnostics.append(Diagnostic("erreur", reason, ids))
+            else:
+                diagnostics.append(Diagnostic("condition", "place_a_verifier_au_poids_5", ids))
     for ident, claims in sorted(meva_claims.items()):
         # Des VC reçus au poids 11 peuvent encore couvrir l'écart : simple avertissement.
         given = sum(o.amount for o in orders if o.action is Action.TRANSFER_VC and o.subject == ident)
@@ -1594,8 +1600,22 @@ def preview(
     own_worlds = {w.id: w.details for w in view.worlds
                   if w.seen_turn == view.turn and w.details and w.details.owner == view.player}
 
+    own_positions = {f.id: f.world for f in view.own_fleets}
+
+    def conditions_of(order):
+        found = conditions[order.action]
+        if convert_cargo_supported(profile) and order.action in (Action.LOAD_POPULATION, Action.LOAD_POPULATIONS):
+            # Lot C5 (R02 § VI.4.2, § VII.4 p. 44, NBL-D48) : les non-convertis chargés au poids 13 quittent un
+            # monde où restent les convertis d'une autre Foi ; avec la conversion du poids 15 (ses convertis, des
+            # VC en guerre qu'on ne voit pas encore), il peut finir entièrement converti et passer à cette Foi à
+            # l'étape de capture. Toute quantité : la conversion achève un reste qu'on ne borne pas au dépôt.
+            details = own_worlds.get(own_positions.get(order.subject))
+            if isinstance(details, CONVERTED_DETAILS) and details.faith != view.player:
+                found += ("monde_entierement_converti_a_verifier",)
+        return found
+
     def effect(order):
-        fields = (order.id, order.action, order.subject, order.target, order.amount, conditions[order.action])
+        fields = (order.id, order.action, order.subject, order.target, order.amount, conditions_of(order))
         if order.action in INDUSTRY_ACTIONS:
             conversion = order.action is Action.CONVERT_VI_TO_INDUSTRY
             role = _industry_role(own_worlds.get(order.subject))

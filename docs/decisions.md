@@ -3951,6 +3951,17 @@ l’Empereur et l’Antiquaire perdent un point par population « (convertie ou 
   `populations_detruites_en_cargaison_hors_tranche` (les profils de C2 à C4, sans Missionnaire, ne changent pas).
 - **Tir concentré** : non-convertis et convertis perdus se partagent séparément entre les tireurs au prorata de
   leur puissance exacte (NBL-D60, `split_grouped_loss`), pour attribuer chaque martyr à son tueur.
+- **Garde du dépôt (NBL-D70)** : la cargaison double au plus la défense de la flotte visée (§ VII.1.2 p. 37,
+  défense × (1 + cargaison / place)) et la base refuse toujours une flotte vidée par un tir
+  (`combat_flotte_detruite_hors_tranche`). Dans ce profil seulement, la garde du Jihad (NBL-D63) couvre tous les
+  tirs directs et conditionnels de toutes les classes sur une flotte d’autrui : pire cas avec la taille publiée,
+  le DEF publié du propriétaire visé (sinon 1), la cargaison pleine, l’ATT au plus haut du tour et les apports
+  du lot à la flotte tireuse comptés comme des VC. Refus `tir_destruction_complete_hors_tranche` (code du lot R2),
+  ou `tir_en_jihad_destruction_complete_hors_tranche` avec le +4 contre la cible du Jihad. Ce n’est pas une
+  information cachée : la cargaison d’autrui n’est pas publiée (`[?]`), mais son pire cas l’est.
+- **Reprise** : le point de reprise exige, flotte par flotte, (perte N, perte C) = `_split_cargo_loss` sur la
+  cargaison à l’ouverture du poids 14 (ouverture − déchargés + chargés), des martyrs au plus égaux aux convertis
+  perdus et de la Foi de la flotte, et un motif `martyrs` égal à 2 × les martyrs de chaque joueur.
 
 Exemple (tests `CombatTests`) : FM (M) 2 VC + 6 VT à CAR 1, 4 N et 2 C, en orbite de E0 (1 VP), touché par 5 VC
 de E : il perd 2 VC et 3 VT, place 3, 3 populations perdues : 3 × 2 / 6 = 1 C et 2 N ; E −3, M +2 (martyr). Même
@@ -3976,6 +3987,14 @@ Restent hors du profil, refusés au dépôt **et** à la résolution :
 - **Mines** : `cargaison_populations_et_mine_hors_tranche` (NBL-D127), au dépôt et à la résolution.
 - **Robots et Bombe** (R8, R7) : la classe Robotron n’est pas admise dans la chaîne du Missionnaire.
 - **Brouillon** : il nomme les quatre ordres et leurs conditions, mais n’en propose aucun d’office (comme C1).
+- **Surpopulation à l’arrivée** : un déchargement est exact (cargaison publiée) et aucune mort de l’ouverture
+  n’est garantie (une chance sur deux par excédentaire) ; si le monde peut dépasser sa limite quand tous les
+  excédentaires survivent, le dépôt refuse avec le code de la résolution (`surpopulation_a_l_arrivee`, ou
+  `surpopulation_et_mine_hors_tranche`) au lieu de la condition `place_a_verifier_au_poids_5`. Une arrivée sans
+  déchargement garde la condition, comme dans les autres profils.
+- **Aperçu** : « C x N » ou « C x P » sur son monde où restent les convertis d’une autre Foi porte la condition
+  `monde_entierement_converti_a_verifier` : avec la conversion du poids 15, le monde peut finir entièrement converti
+  et passer à cette Foi à l’étape de capture (R02 § VII.4 p. 44, NBL-D48).
 
 Lecture écartée : ouvrir les déclarations dans ce lot (la Foi des convertis déchargés chez un autre joueur et la
 prise d’un monde neutre par une Foi demandent un lot à part, sur `missionnaire-cargaison/1`).

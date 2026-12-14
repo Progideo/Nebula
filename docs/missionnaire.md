@@ -666,7 +666,11 @@ celles de M3 à M6 (Empereur, Antiquaire, Missionnaire).
   conditionnel du Missionnaire sur une flotte de sa cible (registre d’ouverture
   ou déclaration du même lot) qui pourrait, au pire cas avec le +4, la vider :
   pertes au moins égales à sa taille publiée (`TotalFleet`), avec le DEF publié
-  de la cible, sinon DEF 1, cargaison pleine et sans fuite.
+  de la cible, sinon DEF 1, cargaison pleine et sans fuite. Le profil
+  `missionnaire-cargaison/1` (lot C5, NBL-D134) étend cette garde à tous les
+  tirs de toutes les classes sur une flotte d’autrui
+  (`tir_destruction_complete_hors_tranche` hors de la cible du Jihad) ; M7 ne
+  change pas.
 - **Points** ([NBL-D64](decisions.md#nbl-d64--points-du-jihad-et-vaisseaux-dun-monde-corrompu-acceptée-le-13-décembre-2026)) : +2 par vaisseau détruit de la cible, ou situé
   sur un monde corrompu par elle, sans la pénalité de D59 ; la pénalité reste due
   pour les autres. Motif `destructions_en_jihad` (« Destructions en Jihad »),

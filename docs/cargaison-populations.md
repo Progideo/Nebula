@@ -421,7 +421,9 @@ Convertis transportés sur la chaîne du Missionnaire. Décisions NBL-D130 à NB
   « + 3 convertis » dans la page) ; les autres voient `[?]`. Événements de chargement, de déchargement, de pertes
   N / C et `martyrs_en_cargaison` internes ; seul le motif `martyrs` (s’il n’est pas nul) est publié, à la Foi.
 - **Reprise et pilote** : `_checkpoint` décode `ConvertCargo` et `OwnConvertFleet` strictement ; cargaison finale
-  recoupée (ouverture − déchargés − perdus + chargés, `check_convert_cargo`) ; l’ouverture du tour suivant exige la
+  recoupée (ouverture − déchargés − perdus + chargés, `check_convert_cargo`) ; par flotte, pertes N / C égales à
+  `_split_cargo_loss` sur la cargaison du poids 14, martyrs au plus égaux aux convertis perdus, motif `martyrs`
+  égal à 2 × les martyrs de chaque Foi (NBL-D134) ; l’ouverture du tour suivant exige la
   cargaison du résultat (`cargaison_convertis_differente_du_resultat`) et le rapport publié conforme
   (`cargaison_convertis_publiee_differente_de_l_instantane`). `local_pilot` amorce `convert_cargo=()` et le reporte
   (`next_snapshot`).
@@ -436,18 +438,27 @@ lot de M7 (postures, sondages, PC, émigrations, Jihad, tirs) plus chargements N
 ses mondes, parfois ailleurs, quantités parfois au-delà ; tirs sur les flottes chargées d’autrui ; sondages et
 cessions de ses flottes chargées.
 
-Graines 1 à 10, 300 parties chacune (3 000 parties, 149 s) : 14 002 lots acceptés (dont 760 « C x C », 1 321
-« C x P », 311 « D x C », 741 « D x P », 947 « C x N », 492 « D x N »), 3 118 tours résolus (824 sans ordre) ;
-250 chargements et 277 déchargements de convertis, 793 et 457 de non-convertis effectifs ; 3 503 populations
-perdues au combat dont 1 269 convertis, 886 martyrs. **Aucune levée d’un lot seul** hors information cachée
-(2 617 : `combat_flotte_detruite_hors_tranche` 2 616, tir sur une flotte d’autrui dont la cargaison n’est pas
-publiée, `[?]` ; `surpopulation_et_mine_hors_tranche` 1, monde non observé) et 4 limites de la base (codes de M4 ; le même lot sans
-ses ordres de populations lève aussi : `surpopulation_et_mine_hors_tranche` 3, `surpopulation_a_l_arrivee` 1) ;
-jamais un code de C1, C2 ou C5. Contrôles à 0 : cargaison N / C incohérente ou au-delà de la place, Foi à bord
-différente du propriétaire, partage N / C des pertes, points `martyrs` et `populations_detruites`, cargaison
-publiée différente du résultat, fuite de cargaison ou de martyrs dans le rapport d’un autre joueur, rejeu
-différent. Lots combinés : seules des levées de M7 (`combat_flotte_detruite_hors_tranche` 2 125,
-`tirs_concentres_protections_hors_tranche` 51, `combat_flotte_vide_hors_tranche` 4, surpopulation 6).
+Graines 1 à 10, 300 parties chacune (3 000 parties, 178 s) : 14 106 lots acceptés (dont 801 « C x C », 1 349
+« C x P », 332 « D x C », 682 « D x P », 910 « C x N », 445 « D x N »), 8 754 tours résolus (3 053 sans ordre) ;
+679 chargements et 585 déchargements de convertis, 1 409 et 893 de non-convertis effectifs ; 5 352 populations
+perdues au combat dont 1 895 convertis, 1 436 martyrs. **Aucune levée d’un lot seul** hors information cachée
+(3 : `surpopulation_et_mine_hors_tranche`, émigration vers un monde non observé) et 4 limites de M7 (codes de
+M4 ; le même lot sans ses ordres de populations lève aussi : `surpopulation_et_mine_hors_tranche` 4, émigrations
+seules) ; jamais un code de C1, C2 ou C5, jamais `combat_flotte_detruite_hors_tranche`. Contrôles à 0 : cargaison
+N / C incohérente ou au-delà de la place, Foi à bord différente du propriétaire, partage N / C des pertes, points
+`martyrs` et `populations_detruites`, cargaison publiée différente du résultat, fuite de cargaison ou de martyrs
+dans le rapport d’un autre joueur, rejeu différent. Lots combinés : seules des levées de M7 (tirs croisés de
+plusieurs joueurs `combat_flotte_detruite_hors_tranche` 39, `tirs_concentres_protections_hors_tranche` 57,
+`surpopulation_et_mine_hors_tranche` 5).
+
+Garde des tirs (NBL-D134) : 6 615 tirs directs ou conditionnels proposés au premier dépôt, 644 refusés (9,7 %) :
+585 `tir_destruction_complete_hors_tranche`, 59 `tir_en_jihad_destruction_complete_hors_tranche`. Avant elle
+(seule la garde du Jihad de M7), 57 tirs refusés sur 7 824 (0,7 %) et 2 617 levées d’un lot seul, toutes classées
+à tort en information cachée (`combat_flotte_detruite_hors_tranche` 2 616, tir sur une flotte d’autrui de cargaison
+`[?]` ; `surpopulation_et_mine_hors_tranche` 1), alors qu’elles étaient prévisibles au pire cas. Générateur
+indépendant de la revue (graines 1 à 4, 200 parties de quatre tours avec ordres) : 2 619 levées d’un lot seul
+avant, 3 après (émigrations seules, qui lèvent aussi en M7). Déchargements : 552 refus
+`surpopulation_a_l_arrivee` au premier dépôt (296 avant).
 
 Échantillon de la suite (`FuzzTests`) : graine 1, 40 parties (≈ 2 s).
 
@@ -469,8 +480,11 @@ graines 1 et 2, 150 parties chacune : 20 105 résolutions et refus identiques (1
   monde vide dans ce profil) ; mines hors tranche (NBL-D135).
 - Robots : la classe Robotron n’est pas dans la chaîne du Missionnaire ; R8 reste sur `/3`.
 - Le brouillon ne propose aucun des quatre ordres d’office (libellés et conditions seulement).
-- La garde du dépôt reprend celle de C1 : une flotte d’autrui reste `[?]`, ses pertes de convertis (martyrs d’un
-  autre joueur) ne sont pas prévisibles ; un tir qui la détruit entièrement lève comme en M7
-  (`combat_flotte_detruite_hors_tranche`, information cachée).
+- Une flotte d’autrui reste `[?]` : ses pertes de convertis (martyrs d’un autre joueur) ne sont pas prévisibles.
+  Sa destruction complète l’est au pire cas (taille publiée, DEF publié sinon 1, cargaison pleine) : tout tir
+  direct ou conditionnel qui peut la vider est refusé au dépôt (`tir_destruction_complete_hors_tranche`, ou
+  `tir_en_jihad_destruction_complete_hors_tranche` contre la cible du Jihad, NBL-D134), dans ce profil seulement.
+- Un déchargement qui peut dépasser la limite du monde si aucun excédentaire ne meurt à l’ouverture est refusé
+  au dépôt (`surpopulation_a_l_arrivee`, NBL-D135) ; une émigration seule garde la condition.
 - Les convertis déchargés sur son monde qui porte une autre Foi entrent dans le conflit de Foi du même tour
   (NBL-D54) : l’aperçu le signale par condition, sans prévoir l’issue.

@@ -352,6 +352,22 @@ class UnloadTests(unittest.TestCase):
         self.assertEqual(deposit(state, "M", order("c", "M", LC, "GM")),
                          {"cargaison_populations_monde_d_autrui_hors_tranche"})
 
+    def test_unload_refused_when_no_opening_death_is_guaranteed(self):
+        # M0 : 25 habitants, plafond 20, limite 30 ; 7 convertis déchargés. Chaque excédentaire meurt une fois
+        # sur deux : si les 5 survivent, 32 > 30 et la résolution lève. Refus au dépôt, plus une condition.
+        state = scene(war("FM", "M", "M0", 7, 0, True), c=(("FM", 7),), M0={"population": 25})
+        unload = order("d", "M", UC, "FM")
+        raised = set()
+        for k in range(2):
+            try:
+                finish(unload, state=state, draws=Draws(k))
+            except UnsupportedScenario as error:
+                raised.add(str(error))
+        self.assertIn("surpopulation_a_l_arrivee", raised)
+        self.assertEqual(deposit(state, "M", unload), {"surpopulation_a_l_arrivee"})
+        # 5 convertis : 30 au plus, jamais au-delà ; le dépôt l'accepte.
+        self.assertEqual(deposit(state, "M", order("d", "M", UC, "FM", 5)), set())
+
     def test_unloaded_converts_count_in_the_arrival_limit(self):
         # Plafond 12, 10 habitants : au plus 22 après les arrivées (§ IV.6 p. 21) ; 13 convertis déchargés.
         state = scene(war("FM", "M", "M0", 13, 0, True), c=(("FM", 13),), M0={"cap": 12})
@@ -408,6 +424,44 @@ class CombatTests(unittest.TestCase):
         result = finish(Order("t", "E", FIRE, "FS", "FM"), state=state)
         self.assertEqual(kinds(result, "perte_c_combat"), [("FM", "M", "FS", 1)])
         self.assertNotIn("martyrs", motives(result, "M"))
+
+    def test_any_shot_that_may_empty_a_fleet_is_refused_at_deposit(self):
+        # Un Empereur (1 VC) tire sur 2 VT de M : vide sans cargaison, la flotte survit ; chargée de 2
+        # non-convertis, sa défense est doublée au plus et la base refuse la flotte vidée. La cargaison
+        # d'autrui n'est pas publiée : le dépôt la prend pleine (NBL-D134), DEF publié sinon 1.
+        shot = Order("t", "E", FIRE, "FS", "FM")
+        loaded = scene(war("FM", "M", "E0", 0, 2), war("FS", "E", "E0", 1), n=(("FM", 2),), E0={"vp": 1})
+        empty = scene(war("FM", "M", "E0", 0, 2), war("FS", "E", "E0", 1), E0={"vp": 1})
+        self.assertEqual(refusal(loaded, shot), "combat_flotte_detruite_hors_tranche")
+        self.assertIsNone(refusal(empty, shot))
+        for state in (loaded, empty):
+            self.assertEqual(deposit(state, "E", shot), {"tir_destruction_complete_hors_tranche"})
+            self.assertEqual(deposit(state, "E", replace(shot, action=CFIRE)), {"tir_destruction_complete_hors_tranche"})
+        # M7 ne change pas : le même tir d'un Empereur y reste admis au dépôt.
+        self.assertEqual(deposit(replace(empty, profile=BASE, population_cargo=None, convert_cargo=None), "E", shot),
+                         set())
+        # Une flotte assez grosse : le tir reste admis.
+        big = scene(war("FM", "M", "E0", 0, 8), war("FS", "E", "E0", 1), n=(("FM", 8),), E0={"vp": 1})
+        self.assertEqual(deposit(big, "E", shot), set())
+
+    def test_preview_warns_when_a_load_leaves_converts_of_another_faith(self):
+        # E0 (E) : 10 habitants dont 4 convertis de M. « C x N » emmène des non-convertis ; avec la conversion du
+        # poids 15, le monde peut finir entièrement converti et passer à M (R02 § VII.4 p. 44, NBL-D48).
+        state = scene(war("FE", "E", "E0", 3, 8, True), converts=(Converts("E0", "M", 4),))
+        load = order("c", "E", LN, "FE", 5)
+        result = finish(load, state=state)
+        self.assertEqual(kinds(result, "capture_conversion"), [("E0", "M", "E", None)])
+        knowledge = view("E", state).knowledge
+        for action in (LN, LP):
+            effects = {e.order: e.conditions
+                       for e in preview(knowledge, PROFILE, (replace(load, action=action),)).conditional}
+            self.assertIn("monde_entierement_converti_a_verifier", effects["c"])
+        mine = scene(war("FM", "M", "M0", 3, 2, True), converts=(Converts("M0", "M", 4),))
+        effects = {e.order: e.conditions
+                   for e in preview(view("M", mine).knowledge, PROFILE, (order("c", "M", LN, "FM"),)).conditional}
+        self.assertNotIn("monde_entierement_converti_a_verifier", effects["c"])
+        from nebula._draft_html import _CONDITIONS
+        self.assertIn("monde_entierement_converti_a_verifier", _CONDITIONS)
 
     def test_missionary_shooter_pays_or_gains_per_population(self):
         state = scene(target_fleet(), war("FS", "J", "E0", 5), n=(("FM", 4),), c=(("FM", 2),), E0={"vp": 1})
@@ -556,6 +610,19 @@ class FlowTests(unittest.TestCase):
         forged = text.replace(loss, loss.replace('"amount":1', '"amount":2')).replace(original, '"convert_cargo":[]')
         with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
             _checkpoint.restore(forged if isinstance(payload, str) else forged.encode(), lambda: H)
+        # Partage N / C et martyrs (NBL-D134) : motif gonflé, événement gonflé, perte de convertis changée en
+        # perte de non-convertis avec la cargaison finale accordée (total et Foi intacts).
+        martyr = re.search(r'\{[^{}]*"kind":"martyrs_en_cargaison"[^{}]*\}', text).group(0)
+        people = '"population_cargo":[{"count":2,"fleet":"FM"}]'
+        self.assertIn('["martyrs",2]', text)
+        self.assertIn(people, text)
+        for forged in (text.replace('["martyrs",2]', '["martyrs",10]'),
+                       text.replace(martyr, martyr.replace('"amount":1', '"amount":3')),
+                       text.replace(loss, loss.replace("perte_c_combat", "perte_n_combat"))
+                       .replace(original, '"convert_cargo":[{"count":2,"faith":"M","fleet":"FM"}]')
+                       .replace(people, '"population_cargo":[{"count":1,"fleet":"FM"}]')):
+            with self.subTest(forged=forged[:0]), self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
+                _checkpoint.restore(forged if isinstance(payload, str) else forged.encode(), lambda: H)
         own = restored.report("compte-m")
         fm = next(f for f in own.knowledge.own_fleets if f.id == "FM")
         self.assertEqual((carried_population(fm), carried_converts(fm)), (2, 1))
@@ -708,16 +775,15 @@ def cargo_codes(orders):
 
 
 def hidden_places(report, orders):
-    """Ordres qui font entrer une flotte ou des émigrants dans un monde non observé ce tour, et tirs sur une
-    flotte d'autrui, dont la cargaison n'est pas publiée (`[?]`, NBL-D112)."""
+    """Ordres qui font entrer une flotte ou des émigrants dans un monde non observé ce tour. Un tir sur une flotte
+    d'autrui n'en est pas : sa cargaison n'est pas publiée (`[?]`, NBL-D112), mais la garde du dépôt la prend
+    pleine, au pire cas (NBL-D134) ; un tir qui peut vider la flotte est refusé."""
     knowledge = report.knowledge
     fresh = {w.id for w in knowledge.worlds
              if getattr(w, "seen_turn", None) == knowledge.turn and getattr(w, "details", None) is not None}
-    foreign = {f.id for f in report.foreign_fleets}
     return {o.id for o in orders
-            if (o.action in (Action.MOVE, Action.EMIGRATE, Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS)
-                and o.target not in fresh)
-            or (o.action in (FIRE, CFIRE) and o.target in foreign)}
+            if o.action in (Action.MOVE, Action.EMIGRATE, Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS)
+            and o.target not in fresh}
 
 
 def check_turn(stats, state, result, app):

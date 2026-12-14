@@ -13,7 +13,7 @@ from .coloniser import (
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
-    ali_intelligence_supported, check_bombs, check_converts, check_robots, robotron_attack_supported, robotron_bomb_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
+    MARTYR_POINTS, _split_cargo_loss, ali_intelligence_supported, check_bombs, check_converts, check_robots, robotron_attack_supported, robotron_bomb_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants,
@@ -590,6 +590,37 @@ def _restore_turn(app, plans, record):
             elif e.kind == "chargement_convertis":
                 expected[e.subject] += e.amount
         _require({e.fleet: e.count for e in result.convert_cargo} == {k: n for k, n in expected.items() if n})
+        # Lot C5 (NBL-D134) : la perte de chaque flotte se partage au prorata N / C de sa cargaison à l'ouverture
+        # du poids 14 ; ses martyrs, de la Foi de la flotte, sont au plus ses convertis perdus et font le motif
+        # `martyrs` (2 points par martyr, publié seulement s'il n'est pas nul).
+        at_14_n = Counter({e.fleet: e.count for e in initial.population_cargo or ()})
+        at_14_c = Counter({e.fleet: e.count for e in initial.convert_cargo})
+        lost_n, lost_c, martyred, faithful = Counter(), Counter(), Counter(), Counter()
+        losers = {}
+        for e in result.events:
+            if e.kind == "dechargement_populations":
+                at_14_n[e.subject] -= e.amount
+            elif e.kind == "chargement_populations":
+                at_14_n[e.subject] += e.amount
+            elif e.kind == "dechargement_convertis":
+                at_14_c[e.subject] -= e.amount
+            elif e.kind == "chargement_convertis":
+                at_14_c[e.subject] += e.amount
+            elif e.kind == "perte_n_combat":
+                lost_n[e.subject] += e.amount
+            elif e.kind == "perte_c_combat":
+                lost_c[e.subject] += e.amount
+                losers[e.subject] = e.player
+            elif e.kind == "martyrs_en_cargaison":
+                martyred[e.subject] += e.amount
+                faithful[e.player] += e.amount
+                _require(type(e.amount) is int and e.amount > 0 and losers.get(e.subject) == e.player)
+        for ident in set(lost_n) | set(lost_c):
+            _require(_split_cargo_loss(lost_n[ident] + lost_c[ident], at_14_n[ident], at_14_c[ident])
+                     == (lost_n[ident], lost_c[ident]))
+        _require(all(martyred[ident] <= lost_c[ident] for ident in martyred))
+        for score in result.scores:
+            _require(dict(score.motives).get("martyrs", 0) == MARTYR_POINTS * faithful[score.player])
     _require(_valid_result_population_rights(initial, batch.engine_batch.orders, result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:

@@ -297,6 +297,9 @@ _CONDITIONS = {
                                               "cargaison, la demi-unité aux non-convertis.",
     "convertis_de_sa_foi_au_poids_13": "Seuls vos convertis présents au poids 13 sont chargés, jamais ceux "
                                        "d’une autre Foi.",
+    "monde_entierement_converti_a_verifier": "Les convertis d’une autre Foi restent sur le monde : après la "
+                                             "conversion, il peut être entièrement converti et passer à cette Foi "
+                                             "à l’étape de capture.",
     "repartition_au_prorata_au_poids_13": "Non-convertis et convertis de votre Foi sont chargés au prorata de "
                                           "leur nombre au poids 13, la demi-unité aux non-convertis.",
     "detention_et_orbite_au_poids_10_a_verifier": "Le déchargement est vérifié au poids 10, avant les déplacements.",
