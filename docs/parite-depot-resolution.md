@@ -1801,7 +1801,9 @@ joue son candidat sous `before_p8`.
 - **Point de reprise** : comme NBL-D162, le recalcul fait confiance aux cadres de phase stockés (flottes d’avant le
   poids 14, évènement `embuscade`). Il ne recalcule ni le combat, ni les embuscades, ni le déclenchement des tirs
   conditionnels (par exemple la riposte à un tir sur une enveloppe, NBL-D164) : une contrefaçon qui efface ces
-  évènements de façon cohérente passe encore, comme sur `main`.
+  évènements de façon cohérente passe encore, comme sur `main`. Le lot « Reprise croisée » recoupe en plus les
+  chiffres des rapports publiés stockés avec le résultat (NBL-D186), sans reprojection ; il ne recalcule toujours
+  ni le combat ni les cadres.
 
 ## Limites
 

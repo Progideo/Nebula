@@ -824,7 +824,8 @@ corrompu), § VI.4.2 p. 30 (une flotte ne tire pas sélectivement), § VI.1 p. 2
   Missionnaire, bornes : population, et ouverture plus arrivées du tour ; ouverture inchangée si aucun évènement
   antérieur ne touche le monde ; entrée exigée si des convertis de l’ouverture n’ont pas pu partir), puis plan,
   partage N / C, martyrs, `populations_detruites`, traces de Jihad (aucune pour les industries d’un tiers) et borne
-  de `destructions_en_combat` recalculés. Le registre final des convertis n’est pas contrôlé par la base (NBL-D184).
+  de `destructions_en_combat` recalculés. Le registre final des convertis n’est pas contrôlé par la base (NBL-D184,
+  toujours ouvert, NBL-D190) ; les convertis publiés d’un monde vu sont recoupés avec ce registre (NBL-D186).
 - **Évènements internes** : `convertis_avant_tir`, `convertis_tues_par_tir`, `martyrs_tir_populations`.
 
 ### Mesures du lot « Martyrs » (NBL-D185)
