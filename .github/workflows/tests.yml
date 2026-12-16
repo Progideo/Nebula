@@ -11,12 +11,20 @@ permissions:
 jobs:
   unit:
     name: Python ${{ matrix.python-version }}
-    runs-on: ubuntu-24.04
+    # Pool auto-hébergé de PRGDS001 : Python vient d'une image officielle
+    # épinglée (setup-python ne fournit pas ces versions sur le runner Debian).
+    runs-on: [self-hosted, Linux, X64, progideo-ci, prgds001]
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.12"]
+        include:
+          - python-version: "3.9"
+            image: python:3.9-bookworm@sha256:ff12c273af1e1814efcd8dfdefe16a70a4d901afe94dce721ffed8a34176f285
+          - python-version: "3.12"
+            image: python:3.12-bookworm@sha256:d1f53c761efb83cc3c238a8ee02e85384c7482f2b282fcbc817e5a38e3d55cd7
+    container:
+      image: ${{ matrix.image }}
     env:
       PYTHONPATH: src
       PYTHONDONTWRITEBYTECODE: "1"
@@ -24,16 +32,17 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
-        with:
-          python-version: ${{ matrix.python-version }}
       - name: Recette unitaire et intégration locale
         run: python -m unittest discover -s tests -v
 
   browser:
     name: Recette navigateur · Chromium
-    runs-on: ubuntu-24.04
+    # Conteneur root : playwright --with-deps installe les paquets système
+    # sans sudo (le runner auto-hébergé n'en a pas).
+    runs-on: [self-hosted, Linux, X64, progideo-ci, prgds001]
     timeout-minutes: 10
+    container:
+      image: python:3.12-bookworm@sha256:d1f53c761efb83cc3c238a8ee02e85384c7482f2b282fcbc817e5a38e3d55cd7
     env:
       PYTHONDONTWRITEBYTECODE: "1"
       NEBULA_PYTHON: python
@@ -41,9 +50,6 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
-        with:
-          python-version: "3.12"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24.23.0"
