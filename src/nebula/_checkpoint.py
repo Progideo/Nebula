@@ -752,19 +752,29 @@ def _valid_robot_rights_and_kills(initial, orders, result):
         allowed = w.owner == e.player or (w.owner, e.player) in set(result.population_unloading_grants or ())
         if not (allowed or vacant):
             return None
-    # Conflits du poids 5 : robots arrivés (déchargés et émigrés) d'un seul joueur par monde.
-    arriving, senders = Counter(), {}
+    # Conflits du poids 5 : robots arrivés (déchargés et émigrés) d'un seul joueur par monde, ou de plusieurs
+    # joueurs sur un monde neutre (lot J, NBL-D203 : conflit A4 rejoué par `_valid_robot_emigration_clashes`).
+    arriving, forces = Counter(), defaultdict(Counter)
     for e in robot_arrivals:
         arriving[e.target] += e.amount
-        if senders.setdefault(e.target, e.player) != e.player:
-            return None
+        forces[e.target][e.player] += e.amount
+    senders = {ident: min(by_player) for ident, by_player in forces.items()}
     robotized = set(initial.robots or ())
     landings = {e.target for e in unloads}
-    expected_5 = {}
+    replayed = _valid_robot_emigration_clashes(result, forces, worlds_5, departures, robotized)
+    if replayed is None:
+        return None
+    expected_5, landers = {}, {}
     for ident, robots in arriving.items():
         w = worlds_5.get(ident)
         if w is None:
             return None
+        if ident in replayed:
+            senders[ident], kill, landers[ident] = replayed[ident]
+            if kill is not None:
+                expected_5[ident] = kill
+            continue
+        landers[ident] = ident in landings
         if ident not in robotized:
             dead = min(max(0, w.population - departures[ident]), 4 * robots)
             if dead:
@@ -780,7 +790,7 @@ def _valid_robot_rights_and_kills(initial, orders, result):
         return None
     landed = Counter()
     for ident, (player, _, dead) in expected_5.items():
-        if ident in landings:
+        if landers.get(ident):
             landed[player] += dead
     # Poids 14 : populations tuées par les attaques de robots du lot gelé, bornées par la population du poids 13
     # et par 4 populations par VC lancé.
@@ -831,6 +841,65 @@ def _valid_robot_rights_and_kills(initial, orders, result):
                     or after[ident].population < 1:
                 return None
     return landed
+
+
+def _valid_robot_emigration_clashes(result, forces, worlds_5, departures, robotized):
+    """Lot J (NBL-D203, NBL-D204) : robots de plusieurs joueurs, ou robots et populations, arrivés sur un même monde
+    au poids 5, rejoués.
+
+    `forces` : `{monde: {joueur: robots arrivés}}`. Sont rejoués les mondes où arrivent les robots d'au moins deux
+    joueurs (NBL-D203) et ceux où arrivent aussi des populations (`emigration`, `dechargement_populations` ;
+    NBL-D204). Le monde doit être neutre et humain (ou vide) au cadre qui précède « 5 » (sinon la résolution lève
+    NBL-D93), sans convertis arrivés ni joueur qui y envoie à la fois robots et populations (sinon
+    `emigration_robots_et_populations_hors_tranche`). Les populations arrivées s'ajoutent ; le plus fort émigrant, s'il
+    est seul en tête, prend le monde (§ IV.2), et la capture publiée (`capture_emigration`) doit être celle-là. Le point
+    de reprise rejoue alors `_resolve_robot_emigrations` sur ce monde : ses évènements (pertes `robots_detruits` du
+    conflit A4, puis l'arrivée des survivants du vainqueur) forment, dans l'ordre, un seul bloc contigu d'évènements
+    publiés, et le propriétaire et la population du monde au cadre « 5 » sont ceux du rejeu. Rend `{monde: (vainqueur,
+    populations tuées attendues ou None, vainqueur déchargeur)}`, ou `None` si un monde est incohérent.
+    """
+    events = list(result.events)
+    humans = defaultdict(Counter)
+    for e in events:
+        if e.phase == "5" and e.kind in ("emigration", "dechargement_populations") and type(e.amount) is int:
+            humans[e.target][e.player] += e.amount
+    convertis = {e.target for e in events if e.phase == "5" and e.kind in ("emigration_convertis",
+                                                                           "dechargement_convertis")}
+    chosen = {ident: by_player for ident, by_player in forces.items() if len(by_player) > 1 or ident in humans}
+    if not chosen:
+        return {}
+    labels = [frame.phase for frame in result.phases]
+    after_5 = {w.id: w for w in result.phases[labels.index("5")].worlds}
+    out = {}
+    for ident, by_player in sorted(chosen.items()):
+        w, now = worlds_5.get(ident), after_5.get(ident)
+        arrived = humans.get(ident, Counter())
+        if (w is None or now is None or w.owner is not None or ident in robotized or ident in convertis
+                or set(arrived) & set(by_player)):
+            return None
+        owner = None
+        if arrived:
+            top = max(arrived.values())
+            leaders = [p for p, n in arrived.items() if n == top]
+            owner = leaders[0] if len(leaders) == 1 else None
+        captures = [e for e in events if e.phase == "5" and e.kind == "capture_emigration" and e.subject == ident]
+        if captures != ([Event("5", "capture_emigration", ident, owner)] if owner is not None else []):
+            return None
+        start = replace(w, owner=owner, population=w.population - departures[ident] + sum(arrived.values()))
+        replay, block = {ident: start}, []
+        winner, survivors = _engine.robot_emigration_clash(ident, by_player, [])
+        _engine._resolve_robot_emigrations(Counter({ident: sum(by_player.values())}), {ident: min(by_player)}, replay,
+                                           frozenset(robotized), set(), block, Counter(), frozenset(), None,
+                                           {ident: by_player}, frozenset({ident}) if arrived else frozenset())
+        if (replay[ident].owner, replay[ident].population) != (now.owner, now.population):
+            return None
+        starts = [i for i in range(len(events) - len(block) + 1) if events[i:i + len(block)] == block]
+        if block and len(starts) != 1:
+            return None
+        dead = min(start.population, 4 * survivors) if winner is not None else 0
+        landed = any(e.kind == "dechargement_robots" and e.target == ident and e.player == winner for e in events)
+        out[ident] = (winner, (winner, owner, dead) if dead else None, landed)
+    return out
 
 
 # Lot R9 : évènements propres aux tirs sur les populations et les industries d'un monde.
@@ -1245,9 +1314,13 @@ def _valid_concurrent_robot_attacks(initial, result, labels, forces) -> bool:
       `capture_robots`, `monde_vide_apres_attaque` ou l'assaut des survivants contre les populations) forment, dans
       l'ordre, un seul bloc contigu d'évènements publiés ; propriétaire et population du monde au cadre « 14 » et son
       appartenance à `robots` du résultat sont ceux du rejeu.
-    Hors de la règle (un seul joueur par monde), rien n'est contrôlé ici.
+    Lot J (NBL-D205, lacune relevée par la revue du lot I) : l'attaque d'un seul joueur est rejouée de même
+    (`_robot_assault`) sur un monde que `robot_clash_disturbed` ne déclare pas touché : mêmes contrôles (bloc contigu,
+    propriétaire et population au cadre « 14 », appartenance à `robots`). Sur un monde touché avant l'attaque
+    (robots changés aux poids précédents, tir sur ses populations), où la robotisation au moment de l'attaque n'est pas
+    lue de l'instantané, l'attaque seule reste contrôlée par R5 et R8 seulement.
     """
-    contested = {ident: f for ident, f in forces.items() if len(f) > 1 and sum(f.values())}
+    contested = {ident: f for ident, f in forces.items() if sum(f.values())}
     if not contested:
         return True
     before = {w.id: w for w in result.phases[labels.index("14") - 1].worlds}
@@ -1259,11 +1332,20 @@ def _valid_concurrent_robot_attacks(initial, result, labels, forces) -> bool:
     prior = events[:first]
     for ident, players in sorted(contested.items()):
         world, now = before.get(ident), after.get(ident)
-        if world is None or now is None or robot_clash_disturbed(ident, prior):
+        if world is None or now is None:
             return False
+        if robot_clash_disturbed(ident, prior):
+            if len(players) > 1:
+                return False
+            continue
         robotized, block = set(opening), []
         replay = {ident: world}
-        _engine._concurrent_robot_attacks(ident, players, replay, robotized, set(), block, Counter())
+        if len(players) > 1:
+            _engine._concurrent_robot_attacks(ident, players, replay, robotized, set(), block, Counter())
+        else:
+            (player, robots), = players.items()
+            _engine._robot_assault(ident, robots, player, replay, robotized, set(), block, Counter(), "14",
+                                   "monde_vide_apres_attaque")
         if (replay[ident].owner, replay[ident].population) != (now.owner, now.population):
             return False
         if (ident in robotized) != (ident in final):

@@ -2690,11 +2690,16 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None, ope
                 raise InvalidTurn("bombe_deja_transportee")
     for ident, senders in sorted(robot_senders.items()):
         # NBL-D93 : au poids 5, des robots ne rencontrent ni des populations émigrées au même tour ni les robots
-        # d'un autre joueur.
-        if len(senders | human_senders[ident]) > 1:
+        # d'un autre joueur. Lot J (NBL-D203, NBL-D204) : sur un monde neutre (le seul que deux joueurs puissent
+        # viser), les robots de plusieurs joueurs s'affrontent d'abord (A4), puis attaquent toute la population, celle
+        # émigrée au même tour comprise, si aucun joueur n'y envoie à la fois des robots et des populations.
+        neutral = worlds[ident].owner is None and ident not in robotized
+        if human_senders[ident] and (not neutral or senders & human_senders[ident]):
+            raise UnsupportedScenario("emigrations_robots_concurrentes_hors_tranche"
+                                      if len(senders | human_senders[ident]) > 1
+                                      else "emigration_robots_et_populations_hors_tranche")
+        if len(senders) > 1 and not neutral:
             raise UnsupportedScenario("emigrations_robots_concurrentes_hors_tranche")
-        if human_senders[ident]:
-            raise UnsupportedScenario("emigration_robots_et_populations_hors_tranche")
     robot_balance(orders, worlds)
     # Coûts en UP des ordres de chaque monde (`production_claims`), contre le budget du poids 1.
     claims = production_claims(orders, worlds, players)
@@ -3516,8 +3521,36 @@ def _robot_assault(ident, robots, player, worlds, robotized, captured, events, k
     worlds[ident] = replace(w, owner=owner if population else None, population=population)
 
 
+def _robot_meetings(robots_in, forces, incoming, arriving, worlds, robotized) -> frozenset:
+    """Lot J (NBL-D204) : mondes où arrivent au poids 5 des robots et des populations, admis ou levés (NBL-D140).
+
+    Admis : un monde neutre et humain (ou vide) avant les arrivées, où n'arrivent ni convertis (`arriving`) ni
+    populations d'un joueur qui y envoie aussi des robots. Sinon `emigration_robots_et_populations_hors_tranche`.
+    """
+    meetings = set(robots_in) & set(incoming)
+    for ident in sorted(meetings):
+        w = worlds[ident]
+        if (w.owner is not None or ident in robotized or arriving.get(ident)
+                or set(forces.get(ident, ())) & set(incoming[ident])):
+            raise UnsupportedScenario("emigration_robots_et_populations_hors_tranche")
+    return frozenset(meetings)
+
+
+def robot_emigration_clash(ident, forces, events) -> tuple:
+    """Lot J (NBL-D203) : conflit A4 des robots de plusieurs joueurs arrivés sur un monde neutre au poids 5.
+
+    Même conflit que les attaques concurrentes (`robot_attack_clash`, NBL-D201) : le plus nombreux garde sa force moins
+    la somme des autres ; à égalité en tête ou sans survivant, aucun. Publie les pertes (`robots_detruits` du poids 5,
+    adversaire = la plus forte des autres forces) et rend `(vainqueur, survivants)`. Partagé avec le point de reprise.
+    """
+    winner, survivors, losses = robot_attack_clash(dict(forces))
+    for player, rival, lost in losses:
+        events.append(Event("5", "robots_detruits", ident, player, rival, lost))
+    return winner, survivors
+
+
 def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events, kills, landings=frozenset(),
-                               landing_kills=None):
+                               landing_kills=None, forces=None, meetings=frozenset()):
     """Lot R6 : robots émigrés au poids 5, « traités comme une attaque de robots » (R02 § IV.2 p. 15, § VII.4 p. 44).
 
     `_check_orders` n'admet que deux arrivées : un monde robotisé du même propriétaire, où les robots
@@ -3531,10 +3564,37 @@ def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captu
     d'autrui (déchargeur déclaré), ou robotisé d'autrui, les robots arrivés (déchargés et émigrés du même joueur)
     suivent le conflit de l'attaque de robots (`_robot_assault`). `landing_kills` reçoit à part les populations
     humaines tuées dans ces conflits (NBL-D142 : −1 point par population à l'Empereur et à l'Antiquaire).
+
+    Lot J (NBL-D203) : `forces` (facultatif), `{monde: {joueur: robots arrivés}}`. Sur un monde neutre où arrivent
+    les robots de plusieurs joueurs (émigrés ou déchargés), les forces s'affrontent d'abord, simultanément, selon le
+    conflit A4 (`robot_emigration_clash`) ; les robots survivants du vainqueur sont ensuite traités comme une
+    émigration seule ; sans survivant, il ne se passe rien. Sur un autre monde, la levée de NBL-D93 demeure.
+
+    Lot J (NBL-D204) : `meetings` (facultatif), mondes neutres où arrivent aussi des populations au poids 5 (déjà
+    ajoutées à `worlds`, avec la capture par émigration de § IV.2). Les robots arrivés (après le conflit A4 s'ils
+    viennent de plusieurs joueurs) y suivent le conflit de l'attaque de robots contre toute la population du monde
+    (`_robot_assault`, § VII.4 p. 44) ; `landing_kills` ne reçoit les populations tuées que si le vainqueur a
+    déchargé des robots sur ce monde (NBL-D142).
     """
     robotized = set(robotized)
     for ident, robots in sorted(robots_in.items()):
         w, player = worlds[ident], robot_sender[ident]
+        if forces is not None and len(forces.get(ident, ())) > 1:
+            # Monde neutre lu avant les arrivées : `meetings` l'a déjà vérifié avant les populations arrivées.
+            if ident not in meetings and (w.owner is not None or ident in robotized):
+                raise UnsupportedScenario("emigrations_robots_concurrentes_hors_tranche")
+            player, robots = robot_emigration_clash(ident, forces[ident], events)
+            if not robots:
+                continue
+        if ident in meetings:
+            here = Counter()
+            _robot_assault(ident, robots, player, worlds, robotized, captured, events, here,
+                           "5", "monde_vide_apres_emigration_de_robots")
+            kills.update(here)
+            if landing_kills is not None and any(e.kind == "dechargement_robots" and e.target == ident
+                                                 and e.player == player for e in events):
+                landing_kills.update({who: points // 2 for who, points in here.items() if points})
+            continue
         if ident in robotized and w.owner == player:
             worlds[ident] = replace(w, population=w.population + robots)
             events.append(Event("5", "renfort_robots", ident, player, amount=robots))
@@ -4243,7 +4303,7 @@ def _split_cargo_loss(lost, nonconverted, converted) -> tuple[int, int]:
 
 
 def _unload_robots(orders, worlds, fleets, carried, robots_in, robot_sender, landings, outcome, events,
-                   grants=None) -> None:
+                   grants=None, forces=None) -> None:
     """Lot R8, poids 5 : « F_f D (x) R », compté comme une émigration de robots (§ VIII.1 p. 46, NBL-D138).
 
     § V.3 p. 24 : il faut être propriétaire du monde, déchargeur déclaré (« DP : j », lot C3) ou « en présence d'un
@@ -4252,7 +4312,8 @@ def _unload_robots(orders, worlds, fleets, carried, robots_in, robot_sender, lan
     robots déchargés rejoignent les robots émigrés du même joueur vers ce monde (`robots_in`, « Les robots
     appartiennent au propriétaire du monde d'où il vient » : ici le propriétaire de la flotte) ; `landings`
     reçoit le monde, où ils suivent le conflit de l'attaque de robots (`_resolve_robot_emigrations`). Robots de
-    deux joueurs sur un même monde : hors tranche (NBL-D140). `carried` : robots à bord.
+    deux joueurs sur un même monde : hors tranche (NBL-D140), sauf sur un monde neutre (lot J, NBL-D203 : conflit A4
+    des robots arrivés). `carried` : robots à bord ; `forces` (facultatif) : robots arrivés par monde et par joueur.
     """
     for o in orders:
         if o.action is not Action.UNLOAD_ROBOTS:
@@ -4276,10 +4337,12 @@ def _unload_robots(orders, worlds, fleets, carried, robots_in, robot_sender, lan
         if not amount:
             outcome(o, "aucun_robot_a_decharger")
             continue
-        if robot_sender.get(world.id, o.player) != o.player:
+        if robot_sender.get(world.id, o.player) != o.player and (forces is None or world.owner is not None):
             raise UnsupportedScenario("emigrations_robots_concurrentes_hors_tranche")
         carried[fleet.id] = aboard - amount
         robots_in[world.id] += amount
+        if forces is not None:
+            forces[world.id][o.player] += amount
         robot_sender[world.id] = o.player
         landings.add(world.id)
         outcome(o)
@@ -4764,12 +4827,15 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     arriving = defaultdict(Counter)
     departed = Counter()
     robots_in, robot_sender = Counter(), {}  # Lot R6 : robots émigrés vers chaque monde, et leur propriétaire.
+    robot_forces = defaultdict(Counter)  # Lot J (NBL-D203) : robots arrivés par monde et par joueur.
+    robot_meetings = frozenset()  # Lot J (NBL-D204) : mondes neutres où arrivent des robots et des populations.
     robot_landings = set()  # Lot R8 : mondes où des robots sont déchargés.
     for o in orders:
         if o.action is Action.EMIGRATE_ROBOTS:
             # R02 § VIII.1 p. 46 : « Les robots appartiennent au propriétaire du monde d'où il vient ».
             robots_in[o.target] += o.amount
             robot_sender[o.target] = o.player
+            robot_forces[o.target][o.player] += o.amount
             events.append(Event("5", "emigration_robots", o.subject, o.player, o.target, o.amount))
             outcome(o)
             continue
@@ -4819,15 +4885,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if robot_enabled:
             # Lot R8 (NBL-D138) : robots déchargés, comptés comme des robots émigrés de l'auteur.
             _unload_robots(orders, worlds, fleets, robot_cargo, robots_in, robot_sender, robot_landings, outcome,
-                           events, frozenset(population_grants[1]))
-            if set(robots_in) & set(incoming):
-                # NBL-D140 : humains (émigrés ou déchargés) et robots arrivant sur un même monde, conflit de
-                # NBL-D93 et NBL-D128.
-                raise UnsupportedScenario("emigration_robots_et_populations_hors_tranche")
-        elif capture_enabled and landed & set(robots_in):
-            # NBL-D128 : des non-convertis déchargés « comptées comme des populations émigrées » (§ VIII.1 p. 46)
-            # rencontrent des robots émigrés au même tour : conflit de NBL-D93, comme une émigration.
-            raise UnsupportedScenario("emigration_robots_et_populations_hors_tranche")
+                           events, frozenset(population_grants[1]), robot_forces)
+    if set(robots_in) & set(incoming):
+        # NBL-D140 : humains (émigrés ou déchargés) et robots arrivant sur un même monde, conflit de NBL-D93 et
+        # NBL-D128 (non-convertis déchargés « comptées comme des populations émigrées », § VIII.1 p. 46) ; résolu sur
+        # un monde neutre par le lot J (NBL-D204), levé ailleurs.
+        robot_meetings = _robot_meetings(robots_in, robot_forces, incoming, arriving, worlds, robotized)
     captured = set()
     for target, by_player in sorted(incoming.items()):
         w = worlds[target]
@@ -4852,7 +4915,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     emigration_kills, landing_kills = Counter(), Counter()
     if robots_in:
         robotized = _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events,
-                                               emigration_kills, frozenset(robot_landings), landing_kills)
+                                               emigration_kills, frozenset(robot_landings), landing_kills,
+                                               robot_forces, robot_meetings)
         robots = robotized
     for ident, count in sorted(built_robots.items()):
         # R02 § VIII.1 p. 46 : « Les robots qui ont été construits en 3. sont également comptés comme

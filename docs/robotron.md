@@ -861,7 +861,9 @@ les populations restent aux lots R7 à R9.
   mines (départ ou arrivée), le trou noir, un monde d’arrivée non observé au
   tour (dépôt), robots et populations vers un même monde, plusieurs joueurs vers
   un même monde (`emigrations_robots_concurrentes_hors_tranche`, information
-  cachée).
+  cachée). Depuis le lot J, sur un monde neutre, les robots de plusieurs joueurs
+  s’affrontent d’abord (A4, [NBL-D203](decisions.md)) et les robots attaquent
+  toute la population, populations arrivées comprises ([NBL-D204](decisions.md)).
 - **Visibilité, travail et points**
   ([NBL-D94](decisions.md#nbl-d94--visibilité-travail-et-points-des-robots-émigrés-acceptée-le-13-décembre-2026)) :
   le propriétaire voit le monde d’arrivée au tour suivant, pris ou non
@@ -1224,8 +1226,8 @@ Revue indépendante (avis défavorable) : trois défauts, corrigés par un commi
   « D x R ») sont comptés à part sur les tours qui portent des robots ; le lot R8 les remplace par ses propres
   contrôles (registre recalculé, partage, ensemble robotisé, robots chargés), sans refaire le suivi complet des
   robots de chaque monde de R6.
-- Humains et robots vers un même monde, robots de deux joueurs vers un même monde, mines et « D x N » sur un monde
-  robotisé restent hors tranche ; les tirs sur les populations et la destruction des robots d’un monde restent au
+- Humains et robots vers un même monde, robots de deux joueurs vers un même monde (résolus sur un monde neutre
+  depuis le lot J, NBL-D203, NBL-D204), mines et « D x N » sur un monde robotisé restent hors tranche ; les tirs sur les populations et la destruction des robots d’un monde restent au
   lot R9.
 - Les déchargements d’autrui restent une information cachée (cargaison non publiée) : un lot combiné peut lever
   `emigrations_robots_concurrentes_hors_tranche` ou `emigration_robots_et_populations_hors_tranche`.
@@ -1484,4 +1486,26 @@ deux joueurs vers un même monde (`emigrations_robots_concurrentes_hors_tranche`
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_attaques_concurrentes.py -v
+```
+
+## Lot J — émigrations concurrentes (NBL-D203 à NBL-D205)
+
+Sur un monde **neutre** (sans propriétaire ni robots avant les arrivées du poids 5), les robots arrivés de plusieurs
+joueurs (émigrés ou déchargés) ne font plus lever la résolution (`emigrations_robots_concurrentes_hors_tranche`) :
+ils s’affrontent d’abord selon A4, comme les attaques concurrentes du lot I, et les survivants du vainqueur sont
+traités comme une émigration seule (NBL-D203). Robots et populations arrivés sur un même monde neutre
+(`emigration_robots_et_populations_hors_tranche`) : les populations arrivent d’abord, avec la capture par émigration
+de § IV.2, puis les robots attaquent toute la population comme une attaque de robots (NBL-D204). Le point de reprise
+rejoue ces conflits du poids 5 et, désormais, l’issue d’une attaque de robots seule sur un monde non touché avant
+elle (NBL-D205). Détail et mesures : [J — émigrations concurrentes](parite-depot-resolution.md#j--émigrations-concurrentes).
+
+**Limites restantes** : robots de plusieurs joueurs, ou robots et populations, vers un monde **possédé** ou
+robotisé (par exemple le propriétaire qui renforce son monde robotisé et un déchargeur déclaré qui y décharge des
+robots) ; un même joueur qui envoie robots et populations (refusé au dépôt) ; convertis arrivés avec des robots ;
+trajets croisés (`interaction_en_trajet_hors_tranche`). Point de reprise : une attaque de robots seule sur un monde
+touché avant elle (robots changés aux poids précédents, tir sur ses populations) reste contrôlée par R5 et R8 seulement ;
+une contrefaçon du cadre d’un monde que l’attaque ne vise pas n’est pas recalculée ici.
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_emigrations_concurrentes.py -v
 ```

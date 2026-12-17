@@ -5427,6 +5427,119 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   `ConcurrentAttackOutcomeForgeryTests`, `DisturbedWorldTests`, `EmptiedFleetFrameTests`),
   [I — concurrences](parite-depot-resolution.md#i--concurrences).
 
+## NBL-D203 — Lot J : robots de plusieurs joueurs arrivés sur un même monde neutre au poids 5, conflit A4 d’abord (acceptée le 17 décembre 2026)
+
+- **Périmètre** : résolution du poids 5 (`coloniser._resolve_robot_emigrations`, `robot_emigration_clash`,
+  `_unload_robots`) et contrôle du lot (`_check_orders`), profils dotés de l’émigration de robots
+  (`robotron-emigration/1` et successeurs, dont `robotron-cargaison/1` pour les robots déchargés de R8). Un lot ne
+  contient que les ordres d’un joueur : le dépôt (`knowledge`, garde NBL-D70) n’est pas touché et refuse toujours, dans
+  un même lot, robots et populations vers un même monde.
+- **Règle** : sur un monde **neutre** (sans propriétaire ni robots au poids 5, avant les arrivées — le seul monde que
+  deux joueurs puissent viser, puisque l’émigration de robots vers le monde d’autrui est hors tranche, NBL-D93), les
+  robots arrivés de chaque joueur (émigrés « E x R » et déchargés « D x R », additionnés par joueur, NBL-D138)
+  s’affrontent d’abord, simultanément, selon le conflit A4 déjà appliqué aux attaques concurrentes
+  (`robot_attack_clash`, NBL-D201) : la plus nombreuse garde sa force moins la somme des autres ; à égalité en tête ou
+  sans survivant, aucune, et il ne se passe rien d’autre. Les survivants du vainqueur sont ensuite traités exactement
+  comme une émigration seule de ce joueur (NBL-D92 : 1 robot tue 4 populations, 4 populations tuent 1 robot ; s’il
+  reste des robots, prise avec les protections, `capture_robots`). Pertes du conflit : évènements `robots_detruits` du
+  poids 5 (monde, joueur, adversaire = la plus forte des autres forces, nombre), dans l’ordre des joueurs ; aucun point
+  pour des robots détruits (NBL-D84). L’ordre de saisie ne change rien.
+- **Classe** : information cachée entre joueurs (NBL-D70, NBL-D93, NBL-D140) devenue résolue :
+  `emigrations_robots_concurrentes_hors_tranche` sur un monde neutre. Sur un monde possédé ou robotisé (par exemple le
+  propriétaire qui renforce son monde robotisé et un déchargeur déclaré qui y décharge), la levée demeure.
+- **Exemple** : N neutre et vide. M émigre 3 robots de M0, J décharge 1 robot de FJ : M garde 3 − 1 = 2 robots
+  (pertes : 1 robot de J, 1 de M) et prend N avec 2 robots. M 2 et J 2 : égalité, N reste neutre et vide.
+- **Sources R02** : § IV.2 p. 14 (« l’émigration de robots est traitée comme une attaque de robots sur le monde où ils
+  arrivent ») ; § VII.4 p. 44 (même règle ; capture si tous les habitants sont tués et qu’un robot survit) ; § VIII.1
+  p. 46 (« Pour chaque monde on regarde le nombre de populations/robots qui ont été émigrés et qui les a émigrés.
+  L’éventuel nouveau propriétaire du monde est déterminé » ; robots déchargés « comptés comme des populations
+  émigrées ») ; § VI.5.1 p. 32 (« celui qui a le plus de robots l’emporte », le vainqueur garde la différence). A4 de
+  la référence 2002. Voisines : NBL-D29 et NBL-D60 (émigrations humaines concurrentes : le plus fort émigrant prend le
+  monde, égalité neutre), NBL-D93, NBL-D125 et NBL-D138 (déchargements comptés comme des émigrations), NBL-D201
+  (même conflit au poids 14).
+- **Lectures écartées** : (a) arrivées traitées l’une après l’autre (ordre des joueurs ou des ordres) : le résultat
+  dépendrait de l’ordre et le second arrivant attaquerait un monde déjà robotisé par le premier, cas hors tranche
+  (NBL-D93) ; (b) chaque force contre les populations au prorata, puis conflit des survivants : sans appui, et
+  écarté par NBL-D201 pour la même raison. La règle retenue est celle du poids 14, la plus simple et la plus neutre.
+- **Politique de version (NBL-D55)** : correction sur place, sans nouveau profil. La règle ne joue que sur un monde où
+  arrivent les robots de plusieurs joueurs, tour qui levait avant J ; ailleurs, le chemin d’un seul expéditeur est
+  inchangé (mêmes évènements, même ordre). Paramètres nouveaux facultatifs (`forces`, `meetings`). Types
+  d’évènements existants : format publié identique.
+- **Point de reprise** : NBL-D205.
+- **Lien** : `tests/test_emigrations_concurrentes.py` (`ConcurrentRobotArrivalTests`),
+  `tests/test_robotron_cargaison.py` (`test_robots_of_two_players_on_one_world_stay_outside`).
+
+## NBL-D204 — Lot J : robots et populations arrivés sur un même monde neutre, populations d’abord (acceptée le 17 décembre 2026)
+
+- **Périmètre** : comme NBL-D203 (`coloniser._robot_meetings`, `_resolve_robot_emigrations`, `_check_orders`).
+- **Règle** : sur un monde **neutre** (avant les arrivées) où arrivent au poids 5 des robots (d’un ou de plusieurs
+  joueurs) et des populations humaines (émigrées « E x N/P » ou déchargées « D x N »), aucun joueur n’envoyant à la
+  fois robots et populations et aucun converti n’arrivant : les populations arrivent d’abord et la capture par
+  émigration de § IV.2 s’applique (le plus fort émigrant, seul en tête, prend le monde ; à égalité il reste neutre,
+  NBL-D29) ; puis les robots (après le conflit A4 de NBL-D203 s’ils viennent de plusieurs joueurs) attaquent **toute**
+  la population du monde comme une attaque de robots (`_robot_assault` : 1 robot tue 4 populations, 4 populations
+  tuent 1 robot ; s’il reste des robots, le vainqueur prend le monde avec ses protections, `capture_robots` ; s’il ne
+  reste ni robot ni population, `monde_vide_apres_emigration_de_robots` ; sinon « il ne se passe rien », le monde
+  reste au plus fort émigrant). Points : 2 par population tuée au Robotron (NBL-D84) ; si le vainqueur a déchargé des
+  robots sur ce monde, −1 par population tuée à l’Empereur et à l’Antiquaire (NBL-D142).
+- **Classe** : `emigration_robots_et_populations_hors_tranche` (et `emigrations_robots_concurrentes_hors_tranche` du
+  contrôle du lot quand l’émigrant humain est un autre joueur) devenue résolue sur un monde neutre. Restent levés : un
+  même joueur qui envoie robots et populations (refusé au dépôt), des convertis arrivés, un monde possédé ou robotisé.
+- **Exemple** : N neutre et vide ; P décharge 4 non-convertis et prend N (`capture_emigration`) ; M émigre 3 robots :
+  ils tuent les 4 habitants, 4 // 4 = 1 robot meurt, M prend N avec 2 robots. Avec 1 robot contre 4 habitants, tous
+  meurent : N redevient neutre et vide. N peuplé de 8 neutres, E y émigre 1 habitant (E prend N, 9 habitants), M y
+  émigre 2 robots : 8 tués, 2 robots détruits, E garde N avec 1 habitant.
+- **Sources R02** : § VII.4 p. 44 (« Le monde ne peut être capturé que si les robots émigrés détruisent **toute la
+  population** et qu’au moins un robot survit ») ; § IV.2 p. 14 (les populations « vont augmenter la population du
+  monde où elles arrivent » ; capture d’un monde neutre par le plus fort émigrant) ; § VIII.1 p. 46 (un seul bilan
+  par monde des populations et robots émigrés) ; § VI.5.1 p. 32 (« Si ce sont les populations qui restent, il ne se
+  passe rien »).
+- **Lectures écartées** : (a) robots d’abord, puis populations : les populations arriveraient sur un monde robotisé
+  d’autrui (cas hors tranche, NBL-D93) ou sur un monde vidé ; R02 parle de « toute la population » face aux robots ;
+  (b) affrontement simultané où les populations arrivées comptent comme une force A4 : écarté par NBL-D201 (les
+  populations ne suivent pas la « froide logique binaire » des robots) ; (c) répartir les pertes humaines entre
+  émigrants au prorata : sans appui, inutile puisque la population est unique une fois arrivée.
+- **Politique de version (NBL-D55)** : correction sur place ; ne joue que sur un monde où le tour levait. Un seul
+  joueur sans populations arrivées : chemin inchangé.
+- **Point de reprise** : NBL-D205.
+- **Lien** : `tests/test_emigrations_concurrentes.py` (`RobotsAndPopulationsTests`), `tests/test_cargaison_capture.py`
+  (`test_mines_and_robots_stay_outside`), `tests/test_robotron_emigration.py` (`test_concurrent_arrivals`).
+
+## NBL-D205 — Lot J : point de reprise du poids 5 et de l’attaque de robots seule, mesures (acceptée le 17 décembre 2026)
+
+- **Point de reprise, poids 5** (`_checkpoint._valid_robot_emigration_clashes`, appelé par
+  `_valid_robot_rights_and_kills`) : les robots arrivés (`emigration_robots`, `dechargement_robots`) sont
+  additionnés par monde et par joueur. Pour chaque monde où arrivent les robots d’au moins deux joueurs, ou des robots
+  et des populations (`emigration`, `dechargement_populations`) : le monde doit être neutre et sans robots au cadre
+  qui précède « 5 » et dans l’instantané, sans convertis arrivés ni joueur qui envoie à la fois robots et populations
+  (sinon le tour aurait levé) ; la capture par émigration publiée (`capture_emigration`) doit être celle du plus fort
+  émigrant seul en tête (ou absente) ; `_resolve_robot_emigrations` est rejoué sur ce monde depuis le cadre d’avant
+  « 5 » et les populations arrivées : ses évènements (pertes du conflit, puis l’arrivée des survivants) forment, dans
+  l’ordre, un seul bloc contigu, et le propriétaire et la population du monde au cadre « 5 » sont ceux du rejeu ; les
+  populations tuées attendues (et leur part déchargée, NBL-D142) sont celles du vainqueur. Ailleurs (un seul
+  expéditeur sans populations), contrôle inchangé (un seul expéditeur par monde, tués recalculés).
+- **Attaque de robots seule (lacune relevée par la revue du lot I)** : `_valid_concurrent_robot_attacks` rejoue aussi
+  l’attaque d’un seul joueur (`_robot_assault`) sur un monde que `robot_clash_disturbed` ne déclare pas touché :
+  bloc contigu des évènements, propriétaire et population au cadre « 14 », appartenance à `robots`. Une prise retirée
+  ou réattribuée, des survivants modifiés, un monde retiré de `robots`, un `monde_vide_apres_attaque` ou des
+  `populations_tuees` retirés sont refusés (`point_de_reprise_incoherent`). Sur un monde touché avant l’attaque
+  (robots changés aux poids précédents, tir sur ses populations), la robotisation au moment de l’attaque n’est pas lue
+  de l’instantané : l’attaque seule y reste contrôlée par R5 et R8 seulement (aucune reprise légitime refusée).
+- **Contrefaçons refusées** (poids 5) : perte du conflit gonflée ou retirée, prise retirée ou réattribuée,
+  survivants modifiés, propriétaire du monde changé, populations tuées retirées, capture par émigration réattribuée.
+- **Mesures** : mesurées après les dernières modifications du code, processus séparés contre `main` (`3db230a`). Graine 8,
+  7 × 4 000 scènes (20 012 tours combinés) : `emigrations_robots_concurrentes_hors_tranche` 4 → 0,
+  `emigration_robots_et_populations_hors_tranche` 3 → 0 ; 7 tours nouvellement résolus, 20 005 identiques, 0 écart
+  interdit (`--comparer`). Graine 13, 7 × 3 000 scènes (15 051 tours) : 6 → 0 et 1 → 0, 7 nouvellement résolus,
+  15 044 identiques, 0 écart interdit (reste 1 `attaques_robots_concurrentes_hors_tranche`, inchangé). Reprises
+  `--reprise-tous`, aucun `REPRISE_*` : 1 961 (graine 7, 400 scènes), 2 029 (graine 8, 400), 2 090 (graine 11, 400),
+  2 972 (graine 8, 4 000 scènes `cargaison`, dont les 7 tours nouvellement résolus) ; graine 13, 3 000 scènes
+  `cargaison` : 20 reprises exactes des tours où joue une règle de H, I ou J. `parite_fuzz.py 300 --traces`, avec et
+  sans `--pirates` : fichiers identiques octet pour octet ; `parties 21 10` : compteurs identiques. Suite complète :
+  1 743 tests verts.
+- **Lien** : `tests/test_emigrations_concurrentes.py` (`CheckpointTests`, `SingleAttackForgeryTests`),
+  `tests/tours_combines_mesure.py` (`CODES_J`), [J — émigrations concurrentes](parite-depot-resolution.md#j--émigrations-concurrentes).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

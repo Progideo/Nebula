@@ -436,9 +436,13 @@ class RulesTests(unittest.TestCase):
     def test_concurrent_arrivals(self):
         # NBL-D93 : des robots et des populations émigrés vers un même monde au même tour sont hors tranche ;
         # le lot de l'auteur seul est refusé au dépôt, les ordres d'autrui ne se voient qu'à la résolution.
-        state = setup(WATCH, war("FE", "E", "E0", 1), war("FK", "K", "N", 1, peaceful=True))
+        # Lot J (NBL-D204) : sur un monde neutre, de joueurs différents, les populations arrivent (E prend N, § IV.2),
+        # puis les 2 robots de M attaquent les 9 populations : 8 tuées, 2 robots détruits, E garde N avec 1.
+        state = setup(WATCH, war("FE", "E", "E0", 1), war("FK", "K", "N", 1, peaceful=True), E0={"industries": 5})
         mine = (emigrate("e", "M", "M0", "N", 2), Order("x", "E", Action.EMIGRATE, "E0", "N", 1))
-        self.assertEqual(refusal(state, *mine), "emigrations_robots_concurrentes_hors_tranche")
+        self.assertIsNone(refusal(state, *mine))
+        self.assertEqual((world(finish(*mine, state=state), "N").owner, world(finish(*mine, state=state), "N").population),
+                         ("E", 1))
         mixed = setup(WATCH, E0={"owner": "M"})
         own = (emigrate("e", "M", "M0", "N", 2), Order("x", "M", Action.EMIGRATE, "E0", "N", 1))
         self.assertEqual(refusal(mixed, *own), "emigration_robots_et_populations_hors_tranche")

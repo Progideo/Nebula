@@ -282,11 +282,14 @@ class MeasureSampleTests(unittest.TestCase):
         counts, bad = mesure.compare(ref, {"a": "x", "b": "y", "c": "leve:autre"})
         self.assertEqual((counts["identiques"], counts["nouvellement_resolus"], bad), (2, 1, []))
         self.assertEqual(len(mesure.compare(ref, {"a": "z", "b": "y", "c": "w"})[1]), 2)
-        # Lot I (NBL-D201) : un tour qui levait `attaques_robots_concurrentes_hors_tranche` peut changer.
+        # Lot I (NBL-D201) et lot J (NBL-D203, NBL-D204) : un tour qui levait une de leurs classes peut changer ;
+        # pas un tour qui levait une classe non traitée (trajets croisés).
         ref = {"a": "leve:attaques_robots_concurrentes_hors_tranche",
-               "b": "leve:emigrations_robots_concurrentes_hors_tranche"}
-        counts, bad = mesure.compare(ref, {"a": "y", "b": "z"})
-        self.assertEqual((counts["nouvellement_resolus"], len(bad)), (1, 1))
+               "b": "leve:emigrations_robots_concurrentes_hors_tranche",
+               "c": "leve:emigration_robots_et_populations_hors_tranche",
+               "d": "leve:interaction_en_trajet_hors_tranche"}
+        counts, bad = mesure.compare(ref, {"a": "y", "b": "z", "c": "w", "d": "v"})
+        self.assertEqual((counts["nouvellement_resolus"], len(bad)), (3, 1))
 
 
 if __name__ == "__main__":

@@ -264,7 +264,11 @@ class CaptureTests(unittest.TestCase):
         fm = war("FM", "M", "N", 4)
         state = setup(fm, war("FE", "E", "N", 4), cargo=(("FE", 4), ("FM", 4)))
         robots = Order("r", "M", Action.EMIGRATE_ROBOTS, "M0", "N", 2)
-        self.assertEqual(refusal(state, robots, unload("d", "E", "FE")), "emigration_robots_et_populations_hors_tranche")
+        # Lot J (NBL-D204) : de deux joueurs sur N neutre et vide, E prend N avec 4 non-convertis, puis les 2 robots
+        # de M en tuent 4 et 1 robot survit (4 // 4 = 1 détruit) : M prend N.
+        self.assertIsNone(refusal(state, robots, unload("d", "E", "FE")))
+        self.assertEqual((final(finish(robots, unload("d", "E", "FE"), state=state), "N").owner,
+                          final(finish(robots, unload("d", "E", "FE"), state=state), "N").population), ("M", 1))
         self.assertIn("emigration_robots_et_populations_hors_tranche", deposit(state, "M", robots, unload("d", "M", "FM")))
         self.assertEqual(deposit(state, "M", robots), set())
         # Seuls, les robots prennent N (R6) ; un déchargement refusé (monde peuplé) ne compte pas.
