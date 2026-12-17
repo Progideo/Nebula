@@ -1436,9 +1436,9 @@ les relâche, sans changer la résolution ni l’invariant NBL-D70 (détail et m
   (NBL-D195) ;
 - main-d’œuvre d’une mine humaine (NBL-D196).
 
-**Limites restantes** : la garde garde, avec des levées réelles mesurées quand on la contourne, la cargaison et la
-flotte vidée de l’attaque de robots et de la bombe, les quantités de MP (bornes de P6, NBL-D157), la protection d’un
-monde qui peut redevenir neutre, la main-d’œuvre d’une mine robotisée et le trajet par un monde occupé. Elle garde
-aussi, sans levée mesurée mais sans relâchement dans ce lot, `arrivee_en_guerre_monde_non_observe_hors_tranche`
-(monde non observé, information cachée), `vc_de_bombe_insuffisants` et le refus des ordres sur un monde qu’un
-« D x R » peut prendre (NBL-D144).
+**Limites restantes** : la garde conserve les refus dont le contournement fait lever des lots dans la mesure :
+cargaison et flotte vidée de l’attaque de robots et de la bombe, VC de bombe insuffisants, quantités et conflits de
+MP (bornes de P6, NBL-D157), protection d’un monde qui peut redevenir neutre, main-d’œuvre d’une mine robotisée,
+trajet par un monde occupé. Elle garde aussi `arrivee_en_guerre_monde_non_observe_hors_tranche` (information
+cachée) et le refus des ordres sur un monde qu’un « D x R » peut prendre (NBL-D144, un seul refus mesuré). Plusieurs
+de ces refus restent en partie excessifs (voir le tableau de mesure).

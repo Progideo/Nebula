@@ -24,7 +24,6 @@ Usage :
 
 from collections import Counter, defaultdict
 from contextlib import contextmanager
-from dataclasses import replace
 import random
 import sys
 
@@ -284,9 +283,9 @@ def missionary_orders(rng, state, ident):
 
     if me.role == "missionnaire" and rng.random() < 0.3:
         add(J, ident, rng.choice([p.id for p in state.players if p.id != ident]))
-    if rng.random() < 0.15:
-        add(Action.RESEARCH_ATT, worlds and next((w.id for w in state.worlds if w.owner == ident), ident),
-            None, rng.randint(1, 6))
+    home = next((w.id for w in state.worlds if w.owner == ident), None)
+    if rng.random() < 0.15 and home is not None:
+        add(Action.RESEARCH_ATT, home, None, rng.randint(1, 6))
     for f in state.fleets:
         if f.owner != ident or not (f.vc + f.vt) or rng.random() < 0.2:
             continue
@@ -345,8 +344,8 @@ def missionary(base, count, slice_name="missionnaire-jihad/1", table=None, stats
                 def submit(lot, account=account, turn=state.turn):
                     return app.submit(account, turn, tuple(lot)).review
 
-                lot = measure_lot(submit, lambda lot: chain(state, tuple(lot), seed), missionary_orders(rng, state, p.id),
-                                  table, slice_name)
+                lot = measure_lot(submit, lambda lot: chain(state, tuple(lot), seed),
+                                  missionary_orders(rng, state, p.id), table, slice_name)
                 if lot and app.submit(account, state.turn, lot).receipt is not None:
                     _accepted(table, stats, slice_name, chain(state, lot, seed), False, len(lot))
                     batch.extend(lot)
@@ -402,4 +401,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    main([a for a in sys.argv[1:]])
+    main(sys.argv[1:])

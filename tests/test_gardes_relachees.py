@@ -70,7 +70,8 @@ class BlockadeBudgetTests(unittest.TestCase):
         self.assertIsNotNone(chain(state, (build, convert), 0, 3))
         self.assertEqual(deposit(state, "E", build), set())
         # Émigration et recherche restent refusées (trajets, populations d'autres mondes).
-        for order in (Order("e", "E", Action.EMIGRATE, "E0", "N", 2), Order("e", "E", Action.RESEARCH_DEP, "E0", amount=2)):
+        for order in (Order("e", "E", Action.EMIGRATE, "E0", "N", 2),
+                      Order("e", "E", Action.RESEARCH_DEP, "E0", amount=2)):
             with self.subTest(order=order.action):
                 self.assertEqual(deposit(self.STATE, "E", order), {"budget_sous_blocage_hors_tranche"})
 

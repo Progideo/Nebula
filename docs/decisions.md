@@ -5124,6 +5124,111 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
 - Un monde robotisé à l’ouverture qui perd ses robots au poids 5 puis reçoit des humains déchargés reste refusé par
   NBL-D189 comme par le moteur (qui lit l’ouverture) ; aucun cas légitime connu n’est touché.
 
+## NBL-D191 — Lot G : garde du combat relâchée (destruction complète, cible vide, répartition mixte) (acceptée le 17 décembre 2026)
+
+- **Périmètre** : garde du dépôt du Robotron (`_combat_guard.combat_guard`, `robotron-combat/1` et tous ses
+  successeurs, cargaison des populations comprise) et garde du Jihad (`turns._jihad_overkill`, `missionnaire-jihad/1`,
+  et sa variante C5 de `missionnaire-cargaison/1` et `missionnaire-tirs/1`, NBL-D134).
+- **Règle** : là où la base applique les règles complètes du combat (`combat_fallback_supported`, P8), le dépôt ne
+  refuse plus `tir_destruction_complete_hors_tranche`, `tir_en_jihad_destruction_complete_hors_tranche`,
+  `combat_flotte_vide_hors_tranche` ni `repartition_protections_mixtes_hors_tranche`. Hors de ces profils (aucun
+  aujourd’hui parmi ceux de la garde), les gardes restent telles quelles.
+- **Classe** : refus prudent devenu excessif (classe (c) du classement des codes) ; aucune levée ajoutée.
+- **Pourquoi la résolution sait traiter le cas** : depuis NBL-D163 (lot P8), une flotte vidée par un tir est retirée
+  comme dans `flottes-videes/1`, la répartition D12 des protections mixtes s’applique, et depuis NBL-D164 un tir sur
+  une enveloppe est sans effet (`cible_vide`). Les règles propres aux profils lisent les pertes : points du Robotron
+  (NBL-D67, NBL-D69), points et pénalités du Jihad (NBL-D63 à NBL-D66), martyrs et cargaison (NBL-D134, NBL-D179 à
+  NBL-D185), perte des robots à bord (`perte_r_combat`, R8) ; aucune ne suppose que la cible survit.
+- **Mesures** : voir NBL-D197 et `docs/parite-depot-resolution.md`, section « G — gardes relâchées ». Contournés un
+  par un, ces refus n’ont jamais fait lever un lot seul ni les 3 tours suivants sans ordre (0 levée sur plus de
+  4 000 lots refusés au départ de `main`), y compris sur une cible vidée portant robots, populations ou convertis.
+- **Lien** : `tests/test_gardes_relachees.py`, `tests/test_robotron_combat.py` (`GuardTests`),
+  `tests/test_missionnaire_jihad.py` (`JihadOverkillTests`), `tests/test_missionnaire_cargaison.py`.
+
+## NBL-D192 — Lot G : deux tirs du même auteur sur les mêmes protections (acceptée le 17 décembre 2026)
+
+- **Périmètre** : `knowledge.validate`, profils de la garde (`robotron_combat_supported`) et de la chaîne du Jihad
+  (`missionary_jihad_supported`), dotés de `combat_fallback_supported`.
+- **Règle** : le refus `tirs_concentres_protections_hors_tranche` n’est plus rendu dans ces profils. Les autres
+  profils (sans l’invariant NBL-D70, dont les profils lançables v1, v6, v7, `rapport-chargements-mp/1`) le gardent :
+  ce lot ne change aucun dépôt hors de la garde.
+- **Classe** : refus sûr devenu excessif (limite de P8).
+- **Pourquoi** : NBL-D168 additionne les tirs sur les protections d’un même monde (D11, D12, puis prorata de
+  NBL-D60), sans levée.
+- **Lien** : `ConcentratedProtectionFireTests`, `EqualityWithM6Tests` (le dépôt de M7 n’en diffère plus de M6 que
+  par ce code).
+
+## NBL-D193 — Lot G : budget sous blocage, refus resserré aux lots dépendants (acceptée le 17 décembre 2026)
+
+- **Périmètre** : `budget_sous_blocage_hors_tranche` de la garde du Robotron, profils dotés de
+  `hidden_budget_supported` (P7).
+- **Règle** : une dépense qui dépasse le budget du poids 1 au pire cas du blocage n’est plus refusée, sauf si le lot
+  contient un ordre qui peut dépendre de ce qu’elle produit : émigration (y compris de robots) ou recherche parmi ces
+  dépenses, ou tout autre ordre sur ce monde, sur une flotte de son orbite ou sur une flotte que la dépense renforce
+  (`_combat_guard._budget_dependents`).
+- **Classe** : refus prudent resserré.
+- **Pourquoi** : depuis NBL-D160, la base exécute par poids ce que le budget couvre et refuse le reste d’un motif
+  (`budget_du_poids_1_insuffisant`), sans lever. Mais un ordre qui consomme la production refusée lève : le fuzz du
+  lot l’a montré (`vi_de_conversion_insuffisants` après « construire 19 VI » puis « convertir 1 industrie » sous
+  blocage ; `monde_vide_apres_transformation_hors_tranche` après des robots construits puis transformés). Ces lots
+  restent refusés.
+- **Lien** : `BlockadeBudgetTests`, `GuardTests.test_orders_on_a_blockaded_orbit`.
+
+## NBL-D194 — Lot G : départ d’une flotte vidée par son propre lot (acceptée le 17 décembre 2026)
+
+- **Périmètre** : `deplacement_flotte_videe_hors_tranche`, profils de la capture complète (`capture_fallback_supported`).
+- **Règle** : le départ (saut ou trajet) d’une flotte que les sondages ou transferts du lot vident n’est plus refusé.
+  La garde la compte sur son orbite (capture), comme une flotte déjà vide.
+- **Pourquoi** : la base laisse une flotte vide sur son orbite (`flotte_vide`, sans levée) ; depuis P3 (NBL-D105),
+  l’enveloppe ainsi créée suit D15.
+- **Lien** : `GuardTests.test_fleet_emptied_by_its_own_lot_does_not_leave`.
+
+## NBL-D195 — Lot G : changement de camp d’un monde industriel (acceptée le 17 décembre 2026)
+
+- **Périmètre** : contrôle de capture de la garde (`capture_en_orbite_hors_tranche`), profils de la capture complète.
+- **Règle** : sous les règles complètes de capture, seule une levée de la capture (`CaptureOutsideSlice`) est
+  refusée ; la prise ou la neutralisation d’un monde industriel ne l’est plus. Le refus couvrait aussi, par ce
+  contrôle, la mise en guerre (« SET_WAR ») sur une mine industrielle, le tir sur les populations ou les industries
+  d’un monde (NBL-D152) et l’arrivée d’une flotte en guerre sur un monde industriel d’autrui.
+- **Pourquoi** : depuis P1 et P2 (NBL-D55, NBL-D103), la base relève le blocage IV.7 après chaque phase et relève
+  une mine assiégée comme un monde ordinaire ; depuis P4 et P5 (NBL-D89, NBL-D106), la main-d’œuvre d’une mine suit
+  D13. Le contrôle incrémental (sous l’hypothèse où la base lève déjà sans le lot, pas de refus) est inchangé.
+- **Lien** : `GuardTests.test_taking_a_neutral_industrial_world`,
+  `GuardTests.test_war_fleet_entering_an_enemy_industrial_world`.
+
+## NBL-D196 — Lot G : main-d’œuvre minière resserrée aux mines robotisées (acceptée le 17 décembre 2026)
+
+- **Périmètre** : `main_d_oeuvre_miniere_hors_tranche` de la garde du Robotron.
+- **Règle** : le contrôle ne vaut plus que pour une mine propre robotisée, ou qu’un ordre de robots du lot touche
+  (construction, transformation, émigration de robots vers elle). Une mine humaine propre, une mine neutre
+  industrielle ou la mine d’un autre joueur recevant des émigrants humains ne sont plus refusées.
+- **Pourquoi** : la base applique D13 à toute mine humaine (NBL-D89, NBL-D106). Une mine robotisée garde l’invariant
+  de NBL-D76, que la base vérifie (`mine_robotisee_main_d_oeuvre_hors_tranche`) : la mesure trouve des levées réelles
+  quand on contourne ce sous-cas ; il reste refusé.
+- **Lien** : `MineWorkforceTests`, `GuardTests.test_own_mine_workforce`.
+
+## NBL-D197 — Lot G : correction sur place, mesures et limites (acceptée le 17 décembre 2026)
+
+- **Politique de version (NBL-D55, comme P6)** : seul le dépôt change, sur place. Aucun fichier de la résolution
+  n’est touché ; aucun tour résolu, aucun format publié, aucun rejeu ne change. Un lot désormais accepté était
+  refusé : il n’existe dans aucune partie jouée.
+- **Outil de mesure** : `tests/gardes_mesure.py`. Pour chaque lot tiré en milieu de partie (générateurs de
+  `robotron_mi_partie.py` et des fuzz du Missionnaire), le dépôt réel est rejoué jusqu’à ne garder que des refus de
+  garde ; chaque code est alors contourné seul, et le sous-lot est résolu seul puis 3 tours sans ordre : « refus
+  excessif » s’il passe, « levée » sinon (information cachée séparée).
+- **Mesures** : sur `main` (`26f50a1`), graine 11 (60 parties par profil du Robotron, 240 galaxies par profil du Missionnaire),
+  les sept codes supprimés refusaient 4 329 lots (comptés par code), dont 4 313 excessifs, sans aucune levée réelle une
+  fois contournés (5 levées dues à un monde non observé, par d’autres ordres du lot ; 11 lots non isolables) ; sur la
+  branche, aucun n’est plus rendu. Restent, resserrés, `budget_sous_blocage_hors_tranche` (43 lots avant, 30 après,
+  dont 26 encore excessifs) et `main_d_oeuvre_miniere_hors_tranche` (153 avant, 139 après, 20 levées réelles quand on
+  le contourne : mines robotisées). Lots acceptés : 13 380 sur `main`, 14 264 sur la
+  branche, 0 levée réelle dans les deux cas. Simulation massive : 3 300 parties de mi-partie (`robotron_mi_partie.py`,
+  graines 21 et 22, onze profils), 55 227 lots acceptés, 0 levée seule ; 2 760 galaxies de `gardes_mesure.py` (graine
+  12), 28 551 lots acceptés, 0 levée réelle ; fuzz différentiel contre `main` (4 400 galaxies de `parite_fuzz.py`,
+  dont 800 à Pirate) : traces identiques. Le fuzz court de NBL-D70 (`UnbiasedFuzzTests`, `FuzzTests` de R4) a trouvé
+  deux levées pendant le lot, d’où le resserrement de NBL-D193.
+- **Limites** : voir la section « G — gardes relâchées » de `docs/parite-depot-resolution.md`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
