@@ -378,7 +378,15 @@ class ConcurrencyTests(unittest.TestCase):
         fm = replace(war("FM", "M", "N", 4), peaceful=True)
         fp = replace(war("FP", "P", "N", 4), peaceful=True)
         state = setup(fm, fp, robots=(("FM", 2), ("FP", 3)))
-        self.assertEqual(refusal(state, unload_r("a", "M", "FM"), unload_r("b", "P", "FP")),
+        # Lot J (NBL-D203) : sur N, neutre et vide, les forces s'affrontent (A4) : P garde 3 − 2 = 1 robot et prend N.
+        both = (unload_r("a", "M", "FM"), unload_r("b", "P", "FP"))
+        self.assertIsNone(refusal(state, *both))
+        n = next(w for w in finish(*both, state=state).final.worlds if w.id == "N")
+        self.assertEqual((n.owner, n.population), ("P", 1))
+        # Sur un monde possédé (M0, robotisé de M, déchargeur P déclaré), la levée de NBL-D140 demeure.
+        owned = setup(replace(war("FM", "M", "M0", 4), peaceful=True), replace(war("FP", "P", "M0", 4), peaceful=True),
+                      robots=(("FM", 2), ("FP", 3)), dp=(("M", "P"),))
+        self.assertEqual(refusal(owned, unload_r("a", "M", "FM"), unload_r("b", "P", "FP")),
                          "emigrations_robots_concurrentes_hors_tranche")
         # Chacun seul passe : l'autre déchargement est une information cachée (cargaison d'autrui).
         self.assertIsNone(refusal(state, unload_r("a", "M", "FM")))

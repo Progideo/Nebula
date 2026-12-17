@@ -2080,6 +2080,80 @@ PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 10
   concurrentes, ferait refuser la reprise (aucun cas dans la mesure). Le combat des survivants contre les populations
   n’est contrôlé que par les contrôles de R5 et R8, comme une attaque seule.
 
+## J — émigrations concurrentes
+
+Lot J ([NBL-D203](decisions.md), [NBL-D204](decisions.md), [NBL-D205](decisions.md)) : les deux classes du poids 5
+qui levaient encore après I, robots de plusieurs joueurs arrivés sur un même monde
+(`emigrations_robots_concurrentes_hors_tranche`, NBL-D93, NBL-D140) et robots et populations arrivés sur un même monde
+(`emigration_robots_et_populations_hors_tranche`), sont résolues par la base sur un monde **neutre**. Les 7 cas de la
+graine 8 (7 × 4 000 scènes) sont tous de ce type : N, neutre et vide, où M émigre des robots de M0 pendant que J ou E
+y décharge des robots, ou que E ou P y décharge des non-convertis.
+
+### Règle
+
+Robots arrivés (émigrés et déchargés, additionnés par joueur) : conflit A4 entre les joueurs, comme au poids 14
+(NBL-D201), puis les survivants du vainqueur comme une émigration seule (NBL-D203). Avec des populations arrivées :
+populations d’abord (capture par émigration de § IV.2), puis les robots contre toute la population du monde, comme
+une attaque de robots (§ VII.4 p. 44, NBL-D204). R02 § IV.2 p. 14, § VII.4 p. 44, § VIII.1 p. 46, § VI.5.1 p. 32 ;
+lectures écartées (ordre fixe, prorata, populations comme force A4, robots d’abord) : voir NBL-D203 et NBL-D204.
+Restent levés : monde possédé ou robotisé, un même joueur qui envoie robots et populations, convertis arrivés.
+
+### Point de reprise
+
+Le point de reprise rejoue le conflit du poids 5 de chaque monde concerné (pertes, capture par émigration, assaut,
+cadre « 5 », tués attendus) et, comblant la lacune relevée par la revue du lot I, l’issue d’une attaque de robots
+seule sur un monde non touché avant elle (prise, survivants, `robots`, monde vidé, populations tuées), NBL-D205.
+
+### Mesure
+
+Même outil que H et I (`tests/tours_combines_mesure.py`, `CODES_J` ; les tours où arrivent sur un même monde les
+robots de plusieurs joueurs, ou des robots et des populations, passent aussi par la reprise). Mesures faites après les
+dernières modifications du code, processus séparés, `main` (`3db230a`) puis la branche, mêmes lots (dépôt inchangé) :
+
+| Code | graine 8, 7 × 4 000 scènes (20 012 tours) | graine 13, 7 × 3 000 scènes (15 051 tours) | `parties 21 10` |
+|---|---|---|---|
+| `emigrations_robots_concurrentes_hors_tranche` (NBL-D93) | 4 → **0** | 6 → **0** | 0 → 0 |
+| `emigration_robots_et_populations_hors_tranche` (NBL-D93, NBL-D140) | 3 → **0** | 1 → **0** | 0 → 0 |
+| `attaques_robots_concurrentes_hors_tranche` (NBL-D201, monde touché) | 0 → 0 | 1 → 1 | 0 → 0 |
+| `interaction_en_trajet_hors_tranche` | 0 → 0 | 0 → 0 | 11 → 11 |
+
+**Différentiel** (`--comparer`) : graine 8, 20 005 tours identiques, 7 nouvellement résolus, 0 écart interdit ;
+graine 13, 15 044 identiques, 7 nouvellement résolus, 0 écart interdit. `parite_fuzz.py 300 --traces` (3 600
+galaxies) et `300 --traces --pirates` (1 200) : fichiers identiques octet pour octet. `parties 21 10` : compteurs
+identiques.
+
+**Reprises** (`--reprise-tous`, aucun `REPRISE_*`) : 1 961 (graine 7, 400 scènes), 2 029 (graine 8, 400), 2 090
+(graine 11, 400), 2 972 (graine 8, 4 000 scènes `cargaison`, dont les 7 tours nouvellement résolus) ; graine 13,
+3 000 scènes `cargaison` : 20 reprises exactes des tours où joue une règle de H, I ou J.
+
+**Contrefaçons refusées** (`point_de_reprise_incoherent`) : au poids 5, perte du conflit gonflée ou retirée, prise
+retirée ou réattribuée, survivants changés, propriétaire du monde changé, populations tuées retirées, capture par
+émigration réattribuée ; pour une attaque de robots seule (scripts de la revue du lot I), prise retirée ou réattribuée
+(avec ou sans le monde), propriétaire inchangé, survivants modifiés, monde retiré de `robots`,
+`monde_vide_apres_attaque` ou `populations_tuees` retirés.
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_emigrations_concurrentes.py tests/test_tours_combines.py
+mkdir -p /tmp/devJ/main && git archive main | tar -x -C /tmp/devJ/main
+(cd /tmp/devJ/main && PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 8 4000 --traces > ref.json)
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 8 4000 --traces > cand.json
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer /tmp/devJ/main/ref.json cand.json
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 8 400 --reprise-tous
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > fuzz.json                 # et --pirates
+```
+
+### Limites de J
+
+- Robots de plusieurs joueurs, ou robots et populations, vers un monde **possédé** ou robotisé (le propriétaire qui
+  renforce son monde robotisé et un déchargeur déclaré qui y décharge) : toujours levés ; aucun cas mesuré.
+- Le dépôt n’a pas changé : un lot ne contient que les ordres d’un joueur, et la garde NBL-D70 projette ce lot seul ;
+  `knowledge` refuse toujours robots et populations d’un même joueur vers un même monde.
+- Point de reprise : l’attaque de robots seule sur un monde touché avant elle n’est contrôlée que par R5 et R8 ; une
+  contrefaçon du cadre d’un monde que l’attaque ne vise pas n’est pas recalculée par ce contrôle.
+- Trajets croisés (`interaction_en_trajet_hors_tranche`) : non traités.
+
 ## Limites
 
 - **Refus sans ordre déplacé, sans D13 : levé par P4.** Sous P1 seul, le siège

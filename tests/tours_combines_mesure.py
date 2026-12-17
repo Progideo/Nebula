@@ -37,8 +37,9 @@ Profils des scènes : `combat` (robotron-combat/1), `attaque` (robotron-attaque/
 (robotron-cargaison/1), `tirs` (robotron-tirs/1), `c1`, `c3`, `c4` (cargaison-populations/1 à /3) ; défaut :
 les sept. `--comparer` exige que tout tour combiné
 résolu dans la référence ait la même empreinte dans le candidat, et que tout tour qui change levait dans la
-référence un code de `CODES_H` ou de `CODES_I` (lot I, NBL-D201 : attaques de robots concurrentes, qui
-jouent aussi la reprise).
+référence un code de `CODES_H`, de `CODES_I` (lot I, NBL-D201 : attaques de robots concurrentes) ou de `CODES_J`
+(lot J, NBL-D203 et NBL-D204 : robots de plusieurs joueurs, ou robots et populations, arrivés sur un même monde au
+poids 5) ; ces tours jouent aussi la reprise.
 """
 
 from collections import Counter
@@ -58,6 +59,9 @@ from nebula.coloniser import (
 CODES_H = frozenset(("attaque_robots_flotte_videe_hors_tranche", "tir_monde_et_protections_hors_tranche"))
 # Lot I (NBL-D201) : attaques de robots de plusieurs joueurs sur un même monde au même tour.
 CODES_I = frozenset(("attaques_robots_concurrentes_hors_tranche",))
+# Lot J (NBL-D203, NBL-D204) : robots de plusieurs joueurs, ou robots et populations, arrivés sur un même monde au
+# poids 5.
+CODES_J = frozenset(("emigrations_robots_concurrentes_hors_tranche", "emigration_robots_et_populations_hors_tranche"))
 
 
 def _bases():
@@ -223,6 +227,15 @@ def h_rule_played(orders, result) -> bool:
         if e.kind == "attaque_robots":
             launched.setdefault(e.target, set()).add(e.player)
     if any(len(players) > 1 for players in launched.values()):
+        return True
+    # Lot J (NBL-D203, NBL-D204) : robots de plusieurs joueurs, ou robots et populations, arrivés sur un même monde.
+    arrived = {}
+    for e in result.events:
+        if e.phase == "5" and e.kind in ("emigration_robots", "dechargement_robots"):
+            arrived.setdefault(e.target, set()).add(e.player)
+    humans = {e.target for e in result.events
+              if e.phase == "5" and e.kind in ("emigration", "dechargement_populations")}
+    if any(len(players) > 1 or ident in humans for ident, players in arrived.items()):
         return True
     fleets = {f.id: f.world for f in result.phases[0].fleets} if result.phases else {}
     shot = {fleets.get(o.subject) for o in orders if o.action in WORLD_FIRE_ACTIONS}
@@ -460,7 +473,7 @@ def compare(reference, candidate):
             out["identiques"] += 1
         elif cand is None:
             bad.append((key, ref, None))
-        elif ref.startswith("leve:") and ref[5:] in CODES_H | CODES_I:
+        elif ref.startswith("leve:") and ref[5:] in CODES_H | CODES_I | CODES_J:
             out["nouvellement_resolus" if not cand.startswith("leve:") else "autre_levee_apres_H"] += 1
         else:
             bad.append((key, ref, cand))
