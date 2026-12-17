@@ -5241,7 +5241,8 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
 ## NBL-D198 — Lot H : attaque de robots d’une flotte vidée par les tirs, sans effet (acceptée le 17 décembre 2026)
 
 - **Périmètre** : résolution du poids 14 (`coloniser._resolve_robot_attacks`), tous les profils dotés de l’attaque de
-  robots (`robotron_attack_supported` : `robotron-attaque/1` et ses successeurs, jusqu’à `robotron-tirs/1`).
+  robots (`robotron_attack_supported` : `robotron-attaque/1` et ses successeurs, jusqu’à `robotron-tirs/1`, ainsi
+  que `cargaison-populations/1` à `/3`).
 - **Règle** : une attaque de robots (« F_f T x R ») dont la flotte n’a plus aucun vaisseau après les tirs du même
   poids, et qui ne lance donc aucun robot (les VC perdus sont pris d’abord sur ceux qui devaient se transformer,
   NBL-D85), est sans effet : une seule issue, non appliquée, au poids 14 et au nom du joueur de l’ordre, motif
@@ -5257,6 +5258,11 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   inférieur à celui indiqué ») ; § VIII.1 p. 47 (actes de combat notés avec leurs dégâts potentiels, puis
   « Résolution des déplacements (Reste-t-il des vaisseaux à la flotte ?) », puis « Résolution des conflits issus des
   attaques de robots »). Motif sur le modèle de NBL-D164 (`flotte_vide`) et NBL-D167.
+- **Limite (inchangée, comportement de main)** : une attaque dont les VC à transformer sont tous détruits par les
+  tirs du poids 14 mais dont la flotte garde des vaisseaux (VC non transformés ou VT) ne relève pas de la règle :
+  l’issue reste publiée appliquée, sans motif, avec un évènement `attaque_robots` de montant 0 (aucun robot lancé,
+  aucun conflit sur le monde). Exemple : FJ à 2 VC et 4 VT, « FJ T 4 R » ; FE à 3 VC tire
+  sur FJ et détruit ses 2 VC : 0 robot, issue appliquée.
 - **Hors règle (inchangé)** : une flotte vidée de ses VT par le feu après avoir transformé tous ses VC lance ses
   robots et lève toujours `attaque_robots_flotte_videe_hors_tranche` (non mesuré dans le lot) ; la sœur de
   `_check_orders` (attaque qui vide sa propre flotte) reste refusée au dépôt et levée à la résolution.
@@ -5301,9 +5307,17 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
 - **Point de reprise** (`_checkpoint._valid_result_world_fire`) : les pertes de VP et de VI publiées au poids 14 par
   les flottes qui tirent sur les protections sont retirées des mondes du cadre d’avant « 14 » avant de refaire le plan
   des tirs sur un monde ; elles sortent du décompte des pertes du plan. Un tour où le tir sur le monde serait publié
-  comme lu avant les protections est refusé. L’attaque `flotte_vide` n’ajoute aucun évènement ni robot : les
-  contrôles de R5 et R8 (robots lancés bornés par les ordres, ensemble robotisé) l’acceptent sans changement. Même
-  limite que NBL-D162 : le recalcul fait confiance aux cadres stockés et aux pertes des tirs sur les protections.
+  comme lu avant les protections est refusé. L’issue de chaque attaque de robots est recalculée
+  (`_checkpoint._valid_result_robot_attacks`, profils `robotron_attack_supported`, sur le modèle de
+  `_valid_result_combat_fallback`, NBL-D169) : depuis les VC et VT de la flotte au cadre d’avant « 14 », moins ses
+  pertes `perte_vc_combat` / `perte_vt_combat` (et d’embuscade s’il y en a) du poids 14, robots lancés
+  = 2 × max(0, x // 2 − VC perdus), comme `_resolve_robot_attacks`. Sans robot et flotte vidée : une seule issue, non
+  appliquée, `flotte_vide`, au poids et au joueur de l’ordre, sans `attaque_robots` de la flotte ; sinon une seule
+  issue appliquée sans motif et un seul `attaque_robots` du montant recalculé (0 dans la limite de NBL-D198). Un motif
+  retiré, posé à tort ou remplacé, une issue supprimée ou un montant faux sont refusés
+  (`point_de_reprise_incoherent`). Les contrôles de R5 et R8 (robots lancés bornés par les ordres, ensemble
+  robotisé) restent en place. Même limite que NBL-D162 : le recalcul fait confiance aux cadres stockés et aux pertes
+  publiées du poids 14.
 - **Outil de mesure** : `tests/tours_combines_mesure.py` (scènes d’orbite disputée des profils `robotron-combat/1`,
   `robotron-attaque/1`, `robotron-cargaison/1`, `robotron-tirs/1`, `cargaison-populations/1` à `/3`, paires et
   triplets de lots acceptés de joueurs différents, chacun résolu seul sans levée ; parties de mi-partie des onze

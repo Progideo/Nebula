@@ -1176,6 +1176,56 @@ def _valid_result_combat_fallback(initial, orders, result) -> bool:
                     and o.phase == CATALOGUE[fire[o.id].action].phase for o in marked))
 
 
+def _valid_result_robot_attacks(initial, orders, result) -> bool:
+    """Lot H (NBL-D198, NBL-D200) : issue de chaque attaque de robots, recalculée depuis le lot gelé et les cadres.
+
+    Là où l'attaque de robots est admise (`robotron_attack_supported`), pour chaque ordre `ROBOT_ATTACK` : les VC
+    et VT de la flotte au cadre qui précède « 14 » (état d'avant les tirs), moins ses pertes du poids 14
+    (`perte_vc_combat`, `perte_vt_combat`, et d'embuscade s'il y en a), donnent les robots lancés comme
+    `_resolve_robot_attacks` : 2 × max(0, x // 2 − VC perdus).
+    - Aucun robot et flotte vidée : une seule issue, non appliquée, motif `flotte_vide`, au poids et au joueur de
+      l'ordre, et aucun évènement `attaque_robots` de la flotte.
+    - Sinon : une seule issue appliquée, sans motif, et un seul évènement `attaque_robots` de la flotte, au joueur de
+      l'ordre, du montant recalculé (0 quand les VC à transformer sont tous détruits mais que la flotte garde des
+      vaisseaux : comportement de main conservé, NBL-D55).
+    Hors de la règle, aucune attaque n'est contrôlée ici.
+    """
+    attacks = [o for o in orders if o.action is Action.ROBOT_ATTACK]
+    if not attacks or not robotron_attack_supported(initial.profile):
+        return True
+    labels = [frame.phase for frame in result.phases]
+    if "14" not in labels or labels.index("14") == 0:
+        return False
+    before = {f.id: f for f in result.phases[labels.index("14") - 1].fleets}
+    lost_vc, lost_vt = Counter(), Counter()
+    for e in result.events:
+        if e.phase != "14":
+            continue
+        if e.kind in ("perte_vc_combat", "perte_vc_embuscade"):
+            lost_vc[e.subject] += e.amount if type(e.amount) is int else 0
+        elif e.kind in ("perte_vt_combat", "perte_vt_embuscade"):
+            lost_vt[e.subject] += e.amount if type(e.amount) is int else 0
+    by_order = Counter(o.id for o in result.outcomes)
+    outcomes = {o.id: o for o in result.outcomes}
+    for order in attacks:
+        fleet, outcome = before.get(order.subject), outcomes.get(order.id)
+        if fleet is None or outcome is None or by_order[order.id] != 1:
+            return False
+        if (type(outcome) is not Outcome or outcome.player != order.player
+                or outcome.phase != CATALOGUE[order.action].phase):
+            return False
+        robots = 2 * max(0, order.amount // 2 - lost_vc[order.subject])
+        left = fleet.vc + fleet.vt - lost_vc[order.subject] - lost_vt[order.subject]
+        launched = [e for e in result.events if e.kind == "attaque_robots" and e.subject == order.subject]
+        if not robots and not left:
+            if outcome.applied or outcome.reason != "flotte_vide" or launched:
+                return False
+        elif (not outcome.applied or outcome.reason is not None or len(launched) != 1
+              or launched[0] != Event("14", "attaque_robots", order.subject, order.player, fleet.world, robots)):
+            return False
+    return True
+
+
 def _restore_turn(app, plans, record):
     initial, cutoff = record.initial, record.cutoff_observed_at
     number = initial.turn
@@ -1361,6 +1411,7 @@ def _restore_turn(app, plans, record):
     _require(_valid_result_world_fire(initial, batch.engine_batch.orders, result))
     _require(_valid_result_budget(initial, batch.engine_batch.orders, result))
     _require(_valid_result_combat_fallback(initial, batch.engine_batch.orders, result))
+    _require(_valid_result_robot_attacks(initial, batch.engine_batch.orders, result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:
         try:

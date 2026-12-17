@@ -93,6 +93,121 @@ class EmptiedAttackTests(unittest.TestCase):
                 self.assertIsNone(mesure.cycle_restore(state, (("J", (ATTACK,)), ("E", (FIRE_FJ,))), 0))
 
 
+PARTIAL = Order("j1", "J", Action.ROBOT_ATTACK, "FJ", None, 4)
+
+
+def partial_state(state, vc=4, vt=0, fire=1):
+    """Hors de la règle : FJ garde des vaisseaux (`fire` VC de FE sur FJ)."""
+    return r2.setup(war("FJ", "J", "E0", vc, vt), war("FE", "E", "E0", fire), state=state)
+
+
+def restore_forged(state, lots, forge):
+    """Cycle réel puis point de reprise d'un résultat contrefait par `forge` : None si la reprise est acceptée, sinon
+    le code de refus."""
+    import test_cargaison_declarations as c3
+    from test_missionnaire_conversion import seeded_draws
+    from test_turns import H, TICK
+
+    now = [H - TICK]
+    app = c3.open_game(state, clock=lambda: now[0])
+    for pid, orders in lots:
+        assert app.submit("compte-" + pid.lower(), state.turn, orders).receipt is not None, pid
+    now[0] = H
+    batch = app.close(state.turn)
+    app.resolve(state.turn, seeded_draws(0))
+    record = app._publication._resolved[state.turn]
+    plan = _checkpoint.DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, tuple(
+        _checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(record.result.draws, key=lambda d: d.key)))
+    app._publication._resolved[state.turn] = replace(record, result=forge(record.result))
+    app.publish(state.turn)
+    payload = _checkpoint.capture(app, {state.turn: plan})
+    try:
+        _checkpoint.restore(payload, lambda: H)
+    except ValueError as exc:
+        return str(exc)
+    return None
+
+
+def forge_attack(**changes):
+    # Les ordres du lot gelé portent l'identifiant moteur (« 1:Jj1 »), non l'identifiant local.
+    return lambda r: replace(r, outcomes=tuple(replace(o, **changes) if o.id.endswith("Jj1") else o
+                                               for o in r.outcomes))
+
+
+def drop_attack_events(forge=lambda r: r):
+    return lambda r: replace(forge(r), events=tuple(e for e in forge(r).events if e.kind != "attaque_robots"))
+
+
+class EmptiedAttackCheckpointTests(unittest.TestCase):
+    """NBL-D198, NBL-D200 : le point de reprise recalcule l'issue de chaque attaque de robots."""
+
+    def assert_refused(self, state, lots, forge):
+        self.assertEqual(restore_forged(state, lots, forge), "point_de_reprise_incoherent")
+
+    def test_exact_restores_are_accepted(self):
+        for name, state in attack_states():
+            with self.subTest(name):
+                self.assertIsNone(restore_forged(state, (("J", (ATTACK,)), ("E", (FIRE_FJ,))), lambda r: r))
+                self.assertIsNone(restore_forged(partial_state(state), (("J", (PARTIAL,)), ("E", (FIRE_FJ,))),
+                                                 lambda r: r))
+                self.assertIsNone(restore_forged(partial_state(state), (("J", (PARTIAL,)),), lambda r: r))
+
+    def test_transformed_vc_all_lost_fleet_left_is_applied_with_no_robot(self):
+        # Limite de NBL-D198 (comportement de main) : FJ (2 VC, 4 VT) perd ses 2 VC ; issue appliquée, 0 robot.
+        for name, state in attack_states():
+            with self.subTest(name):
+                state = partial_state(state, vc=2, vt=4, fire=3)
+                result = r2.finish(PARTIAL, FIRE_FJ, state=state)
+                self.assertTrue(outcome(result, "j1").applied)
+                self.assertIn(("attaque_robots", "FJ", "J", "E0", 0), fourteen(result))
+                self.assertTrue(_checkpoint._valid_result_robot_attacks(state, (PARTIAL, FIRE_FJ), result))
+                self.assertIsNone(restore_forged(state, (("J", (PARTIAL,)), ("E", (FIRE_FJ,))), lambda r: r))
+                self.assert_refused(state, (("J", (PARTIAL,)), ("E", (FIRE_FJ,))),
+                                    drop_attack_events(forge_attack(applied=False, reason="flotte_vide")))
+
+    def test_reason_removed(self):
+        for name, state in attack_states():
+            with self.subTest(name):
+                self.assert_refused(state, (("J", (ATTACK,)), ("E", (FIRE_FJ,))),
+                                    forge_attack(applied=True, reason=None))
+
+    def test_reason_set_on_an_attack_that_launches_robots(self):
+        for name, state in attack_states():
+            with self.subTest(name):
+                lots = (("J", (PARTIAL,)), ("E", (FIRE_FJ,)))
+                self.assert_refused(partial_state(state), lots, forge_attack(applied=False, reason="flotte_vide"))
+                self.assert_refused(partial_state(state), lots,
+                                    drop_attack_events(forge_attack(applied=False, reason="flotte_vide")))
+                self.assert_refused(partial_state(state), (("J", (PARTIAL,)),),
+                                    forge_attack(applied=False, reason="flotte_vide"))
+
+    def test_other_reason(self):
+        for name, state in attack_states():
+            with self.subTest(name):
+                self.assert_refused(state, (("J", (ATTACK,)), ("E", (FIRE_FJ,))), forge_attack(reason="cible_vide"))
+
+    def test_outcome_removed(self):
+        def drop(r):
+            return replace(r, outcomes=tuple(o for o in r.outcomes if not o.id.endswith("Jj1")))
+        for name, state in attack_states():
+            with self.subTest(name):
+                self.assert_refused(state, (("J", (ATTACK,)), ("E", (FIRE_FJ,))), drop)
+                self.assert_refused(partial_state(state), (("J", (PARTIAL,)), ("E", (FIRE_FJ,))), drop)
+
+    def test_wrong_launched_amount(self):
+        def bump(r):
+            return replace(r, events=tuple(replace(e, amount=e.amount + 2) if e.kind == "attaque_robots" else e
+                                           for e in r.events))
+        for name, state in attack_states():
+            with self.subTest(name):
+                self.assert_refused(partial_state(state), (("J", (PARTIAL,)), ("E", (FIRE_FJ,))), bump)
+                # Le montant d'avant les tirs (4 robots au lieu de 2), sur le résultat seul.
+                state = partial_state(state)
+                result = r2.finish(PARTIAL, FIRE_FJ, state=state)
+                self.assertTrue(_checkpoint._valid_result_robot_attacks(state, (PARTIAL, FIRE_FJ), result))
+                self.assertFalse(_checkpoint._valid_result_robot_attacks(state, (PARTIAL, FIRE_FJ), bump(result)))
+
+
 class WorldAndProtectionFireTests(unittest.TestCase):
     """NBL-D199."""
 
