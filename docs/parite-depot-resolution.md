@@ -2034,7 +2034,7 @@ branche, mêmes lots (dépôt inchangé) :
 
 | Code | scènes (graine 7, 7 × 3 000 scènes, 14 904 tours) avant → après | `parties` (graine 21, 10 par mode, 2 221 tours) |
 |---|---|---|
-| `attaques_robots_concurrentes_hors_tranche` (NBL-D86) | 43 → **0** | 0 → 0 |
+| `attaques_robots_concurrentes_hors_tranche` (NBL-D86) | 43 → **0** (avant la condition ; 24 → 2 après, graine 7, 1 500 scènes) | 0 → 0 |
 | `emigrations_robots_concurrentes_hors_tranche` (NBL-D93) | 3 → 3 | 0 → 0 |
 | `emigration_robots_et_populations_hors_tranche` (NBL-D93) | 0 → 0 | 0 → 0 |
 | `interaction_en_trajet_hors_tranche` | 0 → 0 | 11 → 11 |

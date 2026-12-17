@@ -5348,8 +5348,8 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   égalité le premier nom, nombre), dans l’ordre des joueurs ; aucun point pour des robots détruits (NBL-D84).
   L’ordre de saisie et l’ordre des identifiants ne changent rien.
 - **Classe** : information cachée entre joueurs (NBL-D70, NBL-D86) devenue résolue ; première levée combinée des
-  scènes après le lot H (43 sur 14 904 tours, graine 7) ; hors des mondes perturbés (condition ci-dessus), elle
-  reste levée.
+  scènes après le lot H (43 sur 14 904 tours, graine 7) ; sur un monde perturbé avant le conflit (condition ci-dessous),
+  elle reste levée.
 - **Exemple** : E0 (Empereur E, 10 habitants). M lance 4 robots depuis FM, J en lance 2 depuis FJ. Conflit A4 : M
   garde 4 − 2 = 2 robots (pertes : 2 robots de J, 2 de M). Ses 2 robots tuent 8 habitants et meurent
   (10 // 4 = 2) : E0 garde 2 habitants. Sur P0 (robotisé de P, 10 robots), M 20 et J 4 : M garde 20 − 14 = 6 et prend
