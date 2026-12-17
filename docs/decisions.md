@@ -5138,7 +5138,15 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   comme dans `flottes-videes/1`, la répartition D12 des protections mixtes s’applique, et depuis NBL-D164 un tir sur
   une enveloppe est sans effet (`cible_vide`). Les règles propres aux profils lisent les pertes : points du Robotron
   (NBL-D67, NBL-D69), points et pénalités du Jihad (NBL-D63 à NBL-D66), martyrs et cargaison (NBL-D134, NBL-D179 à
-  NBL-D185), perte des robots à bord (`perte_r_combat`, R8) ; aucune ne suppose que la cible survit.
+  NBL-D185), perte des robots à bord (`perte_r_combat`, R8) ; aucune ne suppose que la cible de l’auteur survit.
+  Limite (revue du lot) : l’attaque de robots d’un autre joueur suppose encore que sa flotte attaquante survit aux
+  tirs. Si un tir désormais accepté vide une flotte qui lance une attaque de robots (« F x R » au poids 14), le tour
+  combiné lève `attaque_robots_flotte_videe_hors_tranche` (lot minimal : 20 VC de E tirent sur les 4 VC de J, qui
+  attaque avec 2 robots ; chaque lot seul se résout, ainsi que les 3 tours suivants sans ordre). Cette levée dépend
+  des ordres de l’autre joueur, donc de l’information cachée admise par NBL-D70 ; elle était inatteignable sur `main`,
+  où le tir était refusé. Un tir partiel ne la déclenche pas (les VC perdus sont pris d’abord sur ceux qui devaient
+  devenir des robots). À régler dans la base par un lot suivant : une attaque dont la flotte est vidée ne lance aucun
+  robot, avec un motif d’issue, au lieu de lever.
 - **Mesures** : voir NBL-D197 et `docs/parite-depot-resolution.md`, section « G — gardes relâchées ». Contournés un
   par un, ces refus n’ont jamais fait lever un lot seul ni les 3 tours suivants sans ordre (0 levée sur plus de
   4 000 lots refusés au départ de `main`), y compris sur une cible vidée portant robots, populations ou convertis.

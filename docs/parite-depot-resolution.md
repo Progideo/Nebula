@@ -1895,7 +1895,7 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer ref.json cand.json
 - **Budget sous blocage** : resserré, pas supprimé. Un ordre qui consomme la production refusée au poids 1 lève
   (`vi_de_conversion_insuffisants`, `monde_vide_apres_transformation_hors_tranche`, trouvés par le fuzz du lot) ;
   le critère de dépendance est large (tout autre ordre sur le monde, sur une flotte de son orbite ou renforcée,
-  toute émigration ou recherche), d’où des refus encore excessifs.
+  toute émigration ou recherche payée par le monde bloqué), d’où des refus encore excessifs.
 - **Main-d’œuvre d’une mine robotisée** : gardée (invariant NBL-D76 vérifié par la base) ; contournée, elle lève
   (`mine_robotisee_main_d_oeuvre_hors_tranche`), mais reste aussi souvent excessive.
 - **Tirs concentrés hors de la garde** : les profils sans l’invariant NBL-D70 (dont v1, v6, v7,
@@ -1910,8 +1910,13 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer ref.json cand.json
   **NBL-D152** : la garde de capture des tirs sur un monde est relâchée avec NBL-D195.
 - **Arrivée en guerre dans un monde non observé** : souvent excessive dans la mesure, mais l’issue dépend de l’état
   non observé (information cachée) ; gardée.
-- **Information cachée inchangée** : les ordres des autres joueurs (tirs concentrés de plusieurs joueurs, trajets
-  croisés) et les mondes non observés restent des limites de la base, comme avant le lot.
+- **Information cachée, un cas nouveau** : les ordres des autres joueurs (tirs concentrés de plusieurs joueurs,
+  trajets croisés) et les mondes non observés restent des limites de la base. Le lot en rend un nouveau atteignable :
+  un tir accepté d’un joueur qui vide la flotte d’une attaque de robots d’un autre joueur lève au tour combiné
+  `attaque_robots_flotte_videe_hors_tranche` (11 cas sur 2 932 paires de lots acceptés en orbite disputée, revue
+  du lot ; voir NBL-D191). Le tir sur les protections d’un joueur et sur les populations d’un autre
+  (`tir_monde_et_protections_hors_tranche`) existait déjà sur un monde sans industrie ; NBL-D195 le rend aussi
+  atteignable sur un monde industriel. Correction de la base à prévoir dans un lot suivant.
 
 ## Limites
 

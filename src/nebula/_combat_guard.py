@@ -156,7 +156,7 @@ def _budget_dependents(ident, items, orders, own) -> bool:
     transformation des robots construits, ordre d'une flotte qui reçoit des VC ou VT, trajet après une recherche DEP,
     émigration) lèverait (`vi_de_conversion_insuffisants`, `monde_vide_apres_transformation_hors_tranche`). Pire cas :
     tout autre ordre sur ce monde, sur une flotte de son orbite ou sur une flotte qu'une dépense renforce, et toute
-    émigration ou recherche du lot, gardent le refus `budget_sous_blocage_hors_tranche`.
+    émigration ou recherche payée par ce monde, gardent le refus `budget_sous_blocage_hors_tranche`.
     """
     spent = {o.id for o, _ in items}
     if any(o.action in EMIGRATIONS or o.action is Action.EMIGRATE_ROBOTS or o.action in ALL_RESEARCH_ACTIONS
