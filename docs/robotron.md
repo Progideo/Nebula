@@ -749,8 +749,10 @@ robots, la bombe et les tirs sur les populations restent aux lots R6 à R9.
 - **Plusieurs attaquants**
   ([NBL-D86](decisions.md#nbl-d86--plusieurs-attaquants-autres-classes-et-missionnaire-acceptée-le-13-décembre-2026)) :
   les flottes d’un même joueur s’additionnent ; deux joueurs sur un même monde
-  lèvent `attaques_robots_concurrentes_hors_tranche` (ordres d’autrui :
-  information cachée). La base n’a ni Missionnaire, ni convertis, ni martyrs.
+  levaient `attaques_robots_concurrentes_hors_tranche` (ordres d’autrui :
+  information cachée) ; depuis le lot I, conflit A4 entre les robots lancés
+  d’abord, puis les survivants contre les populations
+  ([NBL-D201](decisions.md)). La base n’a ni Missionnaire, ni convertis, ni martyrs.
 - **Ensemble robotisé, limites et visibilité**
   ([NBL-D87](decisions.md#nbl-d87--ensemble-robotisé-variable-limites-de-r3-et-r4-revues-visibilité-acceptée-le-13-décembre-2026)) :
   l’ensemble varie par les seules attaques (le point de reprise le vérifie) ;
@@ -1457,11 +1459,29 @@ fréquentes de la mesure (détail : [H — tours combinés](parite-depot-resolut
 - tir sur les protections et tir sur les populations ou les industries d’un même monde par deux joueurs : protections
   d’abord (R02 § VIII.1 p. 47), puis le tir sur le monde (NBL-D199).
 
-**Limites restantes** (information cachée entre joueurs, toujours levée au tour combiné) : attaques de robots de
-deux joueurs sur un même monde (`attaques_robots_concurrentes_hors_tranche`, NBL-D86), émigrations de robots de deux
-joueurs vers un même monde (`emigrations_robots_concurrentes_hors_tranche`, NBL-D93).
+**Limites restantes après H** : voir le lot I ci-dessous (les attaques de robots concurrentes y sont résolues).
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_tours_combines.py -v
 PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 7 3000
+```
+
+## Lot I — concurrences (NBL-D201, NBL-D202)
+
+Deux joueurs (ou plus) qui lancent des robots sur un même monde au même tour ne font plus lever la résolution
+(`attaques_robots_concurrentes_hors_tranche`, NBL-D86) : les forces de robots lancées s’affrontent d’abord selon A4
+(la plus nombreuse garde sa force moins la somme des autres ; à égalité, aucune), les robots du propriétaire d’un monde
+robotisé formant une force de plus ; sur un monde humain ou vide, les survivants attaquent ensuite les populations
+comme une attaque seule ; sur un monde robotisé sans vainqueur, le monde devient neutre et vide (NBL-D201). Le point
+de reprise recalcule les pertes de ce conflit et n’admet `flotte_vide` que pour une flotte vide au cadre « 14 »
+(NBL-D202). Détail et mesures : [I — concurrences](parite-depot-resolution.md#i--concurrences).
+
+**Limites restantes** (information cachée entre joueurs, toujours levée au tour combiné) : émigrations de robots de
+deux joueurs vers un même monde (`emigrations_robots_concurrentes_hors_tranche`, NBL-D93) et robots et populations
+émigrés vers un même monde (`emigration_robots_et_populations_hors_tranche`) ; trajets croisés
+(`interaction_en_trajet_hors_tranche`). Point de reprise : la force d’un monde robotisé est lue au cadre d’avant
+« 14 » (un tir sur ses populations au même tour que deux attaques concurrentes y serait refusé ; aucun cas mesuré).
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_attaques_concurrentes.py -v
 ```

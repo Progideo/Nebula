@@ -1,6 +1,6 @@
 """Format JSON fermé du point de reprise SQLite, pas une API joueur."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, fields, replace
 from datetime import datetime
 from functools import lru_cache
@@ -13,7 +13,7 @@ from .coloniser import (
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
-    MARTYR_POINTS, _split_cargo_loss, ali_intelligence_supported, check_bombs, check_converts, check_robots, robotron_attack_supported, robotron_bomb_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
+    MARTYR_POINTS, _split_cargo_loss, ali_intelligence_supported, check_bombs, check_converts, check_robots, robotron_attack_supported, robot_attack_clash, robot_clash_disturbed, robotron_bomb_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants, ALLIANCE_DECLARATIONS, alliances_supported, valid_alliance_grants,
@@ -1207,6 +1207,8 @@ def _valid_result_robot_attacks(initial, orders, result) -> bool:
             lost_vt[e.subject] += e.amount if type(e.amount) is int else 0
     by_order = Counter(o.id for o in result.outcomes)
     outcomes = {o.id: o for o in result.outcomes}
+    after = {f.id: f for f in result.phases[labels.index("14")].fleets}
+    forces = defaultdict(Counter)
     for order in attacks:
         fleet, outcome = before.get(order.subject), outcomes.get(order.id)
         if fleet is None or outcome is None or by_order[order.id] != 1:
@@ -1217,11 +1219,59 @@ def _valid_result_robot_attacks(initial, orders, result) -> bool:
         robots = 2 * max(0, order.amount // 2 - lost_vc[order.subject])
         left = fleet.vc + fleet.vt - lost_vc[order.subject] - lost_vt[order.subject]
         launched = [e for e in result.events if e.kind == "attaque_robots" and e.subject == order.subject]
+        # Revue du lot H : `flotte_vide` si et seulement si la flotte est vide au cadre « 14 ».
+        emptied = order.subject not in after or not (after[order.subject].vc + after[order.subject].vt)
+        if (outcome.reason == "flotte_vide") != emptied:
+            return False
         if not robots and not left:
             if outcome.applied or outcome.reason != "flotte_vide" or launched:
                 return False
         elif (not outcome.applied or outcome.reason is not None or len(launched) != 1
               or launched[0] != Event("14", "attaque_robots", order.subject, order.player, fleet.world, robots)):
+            return False
+        else:
+            forces[fleet.world][order.player] += robots
+    return _valid_concurrent_robot_attacks(initial, result, labels, forces)
+
+
+def _valid_concurrent_robot_attacks(initial, result, labels, forces) -> bool:
+    """Lot I (NBL-D201, revue) : conflit A4 des attaques de robots de plusieurs joueurs sur un même monde, recalculé.
+
+    Pour chaque monde où au moins deux joueurs lancent des robots (montants déjà recalculés), et au moins un robot :
+    - le conflit n'est admis que si `robot_clash_disturbed` est faux sur les évènements publiés avant le premier
+      `attaque_robots` du poids 14 (sinon la résolution lève `attaques_robots_concurrentes_hors_tranche`) ; les robots
+      du monde sont alors ceux de l'ouverture (`Snapshot.robots`) et du cadre qui précède « 14 » ;
+    - `_concurrent_robot_attacks` est rejoué sur ce monde : ses évènements (`robots_detruits` du conflit, puis
+      `capture_robots`, `monde_vide_apres_attaque` ou l'assaut des survivants contre les populations) forment, dans
+      l'ordre, un seul bloc contigu d'évènements publiés ; propriétaire et population du monde au cadre « 14 » et son
+      appartenance à `robots` du résultat sont ceux du rejeu.
+    Hors de la règle (un seul joueur par monde), rien n'est contrôlé ici.
+    """
+    contested = {ident: f for ident, f in forces.items() if len(f) > 1 and sum(f.values())}
+    if not contested:
+        return True
+    before = {w.id: w for w in result.phases[labels.index("14") - 1].worlds}
+    after = {w.id: w for w in result.phases[labels.index("14")].worlds}
+    opening = set(initial.robots or ())
+    final = set(result.robots or ())
+    events = list(result.events)
+    first = next((i for i, e in enumerate(events) if e.phase == "14" and e.kind == "attaque_robots"), len(events))
+    prior = events[:first]
+    for ident, players in sorted(contested.items()):
+        world, now = before.get(ident), after.get(ident)
+        if world is None or now is None or robot_clash_disturbed(ident, prior):
+            return False
+        robotized, block = set(opening), []
+        replay = {ident: world}
+        _engine._concurrent_robot_attacks(ident, players, replay, robotized, set(), block, Counter())
+        if (replay[ident].owner, replay[ident].population) != (now.owner, now.population):
+            return False
+        if (ident in robotized) != (ident in final):
+            return False
+        if not block:
+            continue
+        starts = [i for i in range(len(events) - len(block) + 1) if events[i:i + len(block)] == block]
+        if len(starts) != 1:
             return False
     return True
 

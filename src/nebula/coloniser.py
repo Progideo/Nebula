@@ -2578,10 +2578,10 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None, ope
             if world.mining_capacity or isinstance(world, MiningWorld):
                 # NBL-D83 : compteurs D08 et D09, réserve de NBL-D76 ; hors du lot R5.
                 raise UnsupportedScenario("attaque_robots_mine_hors_tranche")
+            # Lot I (NBL-D201) : plusieurs joueurs qui lancent des robots sur un même monde au même tour ne lèvent
+            # plus `attaques_robots_concurrentes_hors_tranche` (NBL-D86) ; le conflit se résout au poids 14
+            # (`_resolve_robot_attacks`).
             attackers[world.id].add(o.player)
-            if len(attackers[world.id]) > 1:
-                # NBL-D86 : plusieurs joueurs lancent des robots sur un même monde au même tour.
-                raise UnsupportedScenario("attaques_robots_concurrentes_hors_tranche")
         elif o.action in (Action.DROP_BOMB, Action.BUILD_BOMB):
             # Lot R7 (R02 § VII.1.4 p. 39) : « F_f L BOMBE » au poids 14, « F_f C BOMBE » au poids 15, sans
             # cible ni quantité, sur une flotte de l'auteur (NBL-D96, NBL-D97).
@@ -3341,8 +3341,10 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
     (§ VII.4 p. 44, NBL-D83). Rend les mondes robotisés et les points (2 par population humaine tuée,
     NBL-D84) de chaque Robotron.
     """
+    prior = tuple(events)
     launched = defaultdict(int)
     attacker = {}
+    forces = defaultdict(Counter)
     for o in sorted(attacks, key=lambda o: o.id):
         before, now = before_attack[o.subject], fleets[o.subject]
         robots = 2 * max(0, o.amount // 2 - (before.vc - now.vc))
@@ -3359,13 +3361,104 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
         events.append(Event("14", "attaque_robots", o.subject, o.player, now.world, robots))
         launched[now.world] += robots
         attacker[now.world] = o.player
+        forces[now.world][o.player] += robots
     robotized = set(robotized)
     kills = Counter()
     for ident, robots in sorted(launched.items()):
-        if robots:
+        if not robots:
+            continue
+        if len(forces[ident]) > 1:
+            if robot_clash_disturbed(ident, prior):
+                # Revue du lot I (NBL-D201) : robots du monde changés avant le conflit (poids précédents) ou tir sur
+                # ses populations au poids 14 ; la force du propriétaire n'est pas recalculable à la reprise.
+                raise UnsupportedScenario("attaques_robots_concurrentes_hors_tranche")
+            _concurrent_robot_attacks(ident, forces[ident], worlds, robotized, captured, events, kills)
+        elif robots:
             _robot_assault(ident, robots, attacker[ident], worlds, robotized, captured, events, kills,
                            "14", "monde_vide_apres_attaque")
     return frozenset(robotized), kills
+
+
+# Revue du lot I (NBL-D201) : évènements du poids 14 qui changent les populations d'un monde avant le conflit.
+_FIRE_ON_WORLD = frozenset(("tir_populations", "robots_detruits_par_tir", "populations_tuees_par_tir",
+                            "monde_vide_apres_tir", "robots_detruits_par_bombe"))
+
+
+def robot_clash_disturbed(ident, prior) -> bool:
+    """Revue du lot I (NBL-D201) : le conflit A4 des attaques concurrentes ne joue pas sur ce monde.
+
+    `prior` : évènements publiés avant le premier `attaque_robots` du poids 14 (ceux des poids précédents, puis ceux
+    du poids 14 jusqu'aux robots lancés). Vrai si un évènement d'un poids précédent porte sur les robots ou la
+    possession du monde (sujet ou cible : type contenant « robot », `capture_*`, `populations_tuees`,
+    `monde_vide_apres_*` — robotisation, déchargement, émigration, capture de robots), ou si le monde subit au poids
+    14 un tir sur ses populations (ou une bombe sur ses robots). Partagé avec le point de reprise, qui le recalcule
+    depuis les mêmes évènements.
+    """
+    for e in prior:
+        if ident not in (e.subject, e.target):
+            continue
+        if e.phase == "14":
+            if e.kind in _FIRE_ON_WORLD:
+                return True
+        elif ("robot" in e.kind or e.kind.startswith(("capture", "monde_vide_apres"))
+              or e.kind == "populations_tuees"):
+            return True
+    return False
+
+
+def robot_attack_clash(forces, world_owner=None, world_robots=0):
+    """Lot I (NBL-D201) : conflit A4 des attaques de robots concurrentes d'un monde, et évènements de pertes.
+
+    `forces` : `{joueur: robots lancés}` (deux joueurs au moins) ; sur un monde robotisé, `world_owner` et
+    `world_robots` ajoutent les robots du propriétaire (à ses robots lancés s'il attaque aussi). Le plus nombreux garde
+    sa force moins la somme des autres (`clash_robots`, A4) ; à égalité en tête ou sans survivant, aucun. Rend
+    `(vainqueur, survivants, pertes)`, `pertes` : `[(joueur, adversaire, robots détruits)]` dans l'ordre des joueurs,
+    l'adversaire étant la plus forte des autres forces (à égalité, le premier nom). Partagé avec le point de reprise.
+    """
+    from .conversion import clash_robots  # T07 ; import local, `conversion` dépend de ce module.
+
+    total = Counter({player: robots for player, robots in forces.items()})
+    if world_owner is not None and world_robots:
+        total[world_owner] += world_robots
+    clash = clash_robots(dict(total))
+    losses = []
+    for player in sorted(total):
+        lost = total[player] - (clash.robots if player == clash.winner else 0)
+        if lost:
+            rival = min((p for p in total if p != player), key=lambda p: (-total[p], p))
+            losses.append((player, rival, lost))
+    return clash.winner, clash.robots, losses
+
+
+def _concurrent_robot_attacks(ident, forces, worlds, robotized, captured, events, kills) -> None:
+    """Lot I (NBL-D201) : attaques de robots de plusieurs joueurs sur un même monde au même tour.
+
+    Les robots lancés s'affrontent d'abord entre eux, simultanément, comme des forces de robots concurrentes (A4,
+    R02 § VI.5.1 p. 32 : « celui qui a le plus de robots l'emporte ») ; sur un monde robotisé, les robots du
+    propriétaire sont une force de plus. Monde robotisé : le vainqueur garde la différence et prend le monde ; sans
+    vainqueur, le monde devient neutre et vide (A4). Monde humain ou vide : les robots survivants du vainqueur
+    attaquent ensuite les populations comme une attaque seule (`_robot_assault`) ; sans survivant, il ne se passe rien.
+    """
+    w = worlds[ident]
+    owned = ident in robotized
+    winner, survivors, losses = robot_attack_clash(forces, w.owner if owned else None, w.population if owned else 0)
+    for player, rival, lost in losses:
+        events.append(Event("14", "robots_detruits", ident, player, rival, lost))
+    if not owned:
+        if survivors:
+            _robot_assault(ident, survivors, winner, worlds, robotized, captured, events, kills,
+                           "14", "monde_vide_apres_attaque")
+        return
+    if survivors:
+        if w.owner != winner:
+            captured.add(ident)
+            events.append(Event("14", "capture_robots", ident, winner, w.owner))
+        worlds[ident] = replace(w, owner=winner, population=survivors)
+        return
+    robotized.discard(ident)
+    leader = min(forces, key=lambda p: (-forces[p], p))
+    events.append(Event("14", "monde_vide_apres_attaque", ident, leader, w.owner))
+    worlds[ident] = replace(w, owner=None, population=0)
 
 
 def _robot_assault(ident, robots, player, worlds, robotized, captured, events, kills, phase, emptied) -> None:
