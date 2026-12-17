@@ -220,7 +220,7 @@ def h_rule_played(orders, result) -> bool:
     # Lot I (NBL-D201) : attaques de robots de plusieurs joueurs lancées sur un même monde.
     launched = {}
     for e in result.events:
-        if e.kind == "attaque_robots" and e.amount:
+        if e.kind == "attaque_robots":
             launched.setdefault(e.target, set()).add(e.player)
     if any(len(players) > 1 for players in launched.values()):
         return True

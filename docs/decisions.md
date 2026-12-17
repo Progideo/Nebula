@@ -2333,7 +2333,8 @@ Dans `robotron-attaque/1` :
 - plusieurs flottes du même Robotron sur un même monde additionnent leurs robots avant l'échange ;
 - deux joueurs qui lancent des robots sur un même monde au même tour sont hors tranche
   (`attaques_robots_concurrentes_hors_tranche`, levée de la résolution) : le dépôt ne peut pas le
-  prévoir (ordres d'autrui : information cachée de NBL-D70) ;
+  prévoir (ordres d'autrui : information cachée de NBL-D70) ; *réglée par le lot I* (NBL-D201) : conflit A4
+  entre les robots lancés, puis les survivants contre les populations ;
 - populations des autres classes : la base de la chaîne n'admet ni Missionnaire ni convertis, ni
   population spécialisée (classes Empereur, Antiquaire et Robotron seulement) ; convertis et martyrs
   (NBL-D61, NBL-D66) restent hors tranche, et les populations de l'Empereur se comptent sur ses mondes
@@ -5395,7 +5396,10 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   non traitées : `emigrations_robots_concurrentes_hors_tranche` et `emigration_robots_et_populations_hors_tranche`
   (NBL-D93, 3 à 7 cas : plusieurs chemins du poids 5, robots émigrés et déchargés, connaissance du dépôt), et
   `interaction_en_trajet_hors_tranche` (trajets croisés).
-- **Mesures** : voir `docs/parite-depot-resolution.md`, section « I — concurrences ».
+- **Mesures** (graine 7, 7 × 3 000 scènes, 14 904 tours combinés) : `attaques_robots_concurrentes_hors_tranche`
+  43 → 0 ; 43 tours nouvellement résolus, 14 861 identiques, 0 écart interdit (`--comparer` contre `main`) ;
+  199 reprises exactes (dont les 43), 0 échec ; `parite_fuzz.py` (avec et sans `--pirates`) identique octet pour
+  octet ; `parties 21 10` identique. Détail : `docs/parite-depot-resolution.md`, section « I — concurrences ».
 - **Lien** : `tests/test_attaques_concurrentes.py` (`ConcurrentAttackCheckpointTests`, `EmptiedFleetFrameTests`),
   [I — concurrences](parite-depot-resolution.md#i--concurrences).
 

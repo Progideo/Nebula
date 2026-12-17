@@ -1988,7 +1988,8 @@ PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60
 
 - **Attaques de robots concurrentes** (`attaques_robots_concurrentes_hors_tranche`, NBL-D86) : désormais la première
   levée combinée des scènes (43 sur 14 904 tours, graine 7). R02 § VI.5.1 ne règle que le duel d’un attaquant contre
-  les robots du monde ; l’ordre entre deux attaquants et les populations n’est pas tranché. Non traité.
+  les robots du monde ; l’ordre entre deux attaquants et les populations n’est pas tranché. *Réglée par le lot I*
+  (NBL-D201, [I — concurrences](#i--concurrences)).
 - **Émigrations de robots concurrentes**, ou robots et populations vers un même monde (NBL-D93) : rares (3 à 7).
   Non traitées.
 - **Trajets croisés** (`interaction_en_trajet_hors_tranche`) : première levée combinée en mi-partie (82 sur
@@ -2000,6 +2001,74 @@ PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60
 - Les scènes sont des orbites tirées au hasard, non toutes atteignables en partie ; la chaîne du Jihad
   (`missionnaire-jihad/1`, `missionnaire-cargaison/1`) n’a ni attaque de robots ni tir sur un monde et n’est pas
   mesurée par H.
+
+## I — concurrences
+
+Lot I ([NBL-D201](decisions.md), [NBL-D202](decisions.md)) : la classe la plus fréquente des tours combinés qui
+levaient encore après H, deux joueurs qui lancent des robots sur un même monde au même tour
+(`attaques_robots_concurrentes_hors_tranche`, NBL-D86), est résolue par la base.
+
+### Règle
+
+Robots lancés après les tirs du poids 14 (NBL-D85), additionnés par joueur (NBL-D86) ; conflit A4 entre les forces
+lancées (et les robots du propriétaire d’un monde robotisé) : la plus nombreuse garde sa force moins la somme des
+autres, à égalité aucune. Monde robotisé : le vainqueur garde la différence et prend le monde, sans vainqueur le monde
+devient neutre et vide. Monde humain ou vide : les survivants attaquent ensuite les populations comme une attaque
+seule. R02 § VI.5.1 pp. 31–32, § VIII.1 p. 47 ; A4 (référence 2002). Lectures écartées (ordre fixe des attaques,
+prorata des populations, populations comptées comme une force A4) : voir NBL-D201.
+
+### Mesure
+
+Même outil que H (`tests/tours_combines_mesure.py`, `CODES_I`). Tours combinés levés, `main` (`df22183`) puis la
+branche, mêmes lots (dépôt inchangé) :
+
+| Code | scènes (graine 7, 7 × 3 000 scènes, 14 904 tours) avant → après | `parties` (graine 21, 10 par mode, 2 221 tours) |
+|---|---|---|
+| `attaques_robots_concurrentes_hors_tranche` (NBL-D86) | 43 → **0** | 0 → 0 |
+| `emigrations_robots_concurrentes_hors_tranche` (NBL-D93) | 3 → 3 | 0 → 0 |
+| `emigration_robots_et_populations_hors_tranche` (NBL-D93) | 0 → 0 | 0 → 0 |
+| `interaction_en_trajet_hors_tranche` | 0 → 0 | 11 → 11 |
+
+**Différentiel** (processus séparés, `main` puis la branche) : `tours_combines_mesure.py --comparer` sur les scènes :
+14 861 tours identiques, 43 nouvellement résolus (tous levaient `attaques_robots_concurrentes_hors_tranche`),
+0 écart interdit. `parite_fuzz.py 300 --traces` et `150 --pirates --traces` : fichiers identiques octet pour octet
+(3 600 + 600 galaxies, 13 380 tours résolus). `parties 21 10` : compteurs identiques.
+
+**Reprise** : chaque tour combiné où deux joueurs lancent des robots sur un même monde passe, comme les règles de H,
+par un cycle réel puis `_checkpoint.capture` et `restore` : 199 reprises exactes (156 tours où joue une règle de H,
+43 nouvellement résolus par I), 0 échec (graine 7).
+Graine 8 (7 × 4 000 scènes, 20 012 tours combinés) : 0 `attaques_robots_concurrentes_hors_tranche` (56 avant
+I d’après la mesure de H), 246 tours où joue une règle de H ou de I, 246 reprises exactes ; restent 4
+`emigrations_robots_concurrentes_hors_tranche` et 3 `emigration_robots_et_populations_hors_tranche`.
+
+**Contrefaçons refusées** (`point_de_reprise_incoherent`) : perte du conflit gonflée, pertes du conflit retirées
+(monde humain et monde robotisé d’un tiers) ; `flotte_vide` posé avec `attaque_robots` retiré et `perte_vc_combat`
+gonflé alors que le cadre « 14 » montre encore des VC (durcissement de la revue de H).
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_attaques_concurrentes.py tests/test_tours_combines.py
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 7 3000                  # compteurs et reprises
+PYTHONPATH=<src de main>:tests python3 tests/tours_combines_mesure.py scenes 7 3000 --traces > ref.json
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 7 3000 --traces > cand.json
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer ref.json cand.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > fuzz.json                 # et --pirates 150
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 10
+```
+
+### Limites de I
+
+- **Émigrations de robots concurrentes** (`emigrations_robots_concurrentes_hors_tranche`, NBL-D93 ; 3 sur 14 904) et
+  robots et populations vers un même monde (`emigration_robots_et_populations_hors_tranche`) : non traitées. Plusieurs
+  chemins du poids 5 (émigration, déchargement de R8, contrôle du dépôt de `knowledge`) supposent un seul expéditeur
+  de robots par monde ; la même règle A4 s’y appliquerait (robots d’abord, puis les survivants contre les
+  populations émigrées), à faire dans un lot suivant.
+- **Trajets croisés** (`interaction_en_trajet_hors_tranche`) : inchangé, première levée combinée en mi-partie.
+- **Point de reprise** : la force d’un monde robotisé est lue au cadre d’avant « 14 » et l’ensemble robotisé dans
+  l’instantané ; un tir sur les populations de ce monde, ou sa robotisation au poids 5, au même tour que deux attaques
+  concurrentes, ferait refuser la reprise (aucun cas dans la mesure). Le combat des survivants contre les populations
+  n’est contrôlé que par les contrôles de R5 et R8, comme une attaque seule.
 
 ## Limites
 
