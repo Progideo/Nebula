@@ -356,11 +356,12 @@ class GuardTests(unittest.TestCase):
         fire = order("f", "M", Action.FIRE, "FM", "FE")
         self.assertEqual(deposit(state, "M", fire) & {"tir_destruction_complete_hors_tranche"}, set())
         boosted = (fire, m("t", VC, 20, "FM"))
-        self.assertIn("tir_destruction_complete_hors_tranche", deposit(state, "M", *boosted))
         import parite_fuzz
         with parite_fuzz.before_p8(PROFILE):
             self.assertIsNotNone(refusal(state, *boosted))
-        self.assertIsNone(refusal(state, *boosted))  # Lot P8 (NBL-D163) : flotte vidée ; la garde refuse toujours.
+        self.assertIsNone(refusal(state, *boosted))  # Lot P8 (NBL-D163) : flotte vidée.
+        # Lot G (NBL-D191) : la garde ne refuse plus la destruction complète, que la base résout.
+        self.assertEqual(deposit(state, "M", *boosted) & {"tir_destruction_complete_hors_tranche"}, set())
 
 
 class VisibilityTests(unittest.TestCase):

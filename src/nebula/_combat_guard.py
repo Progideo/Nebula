@@ -53,6 +53,15 @@ Depuis le lot P3 (NBL-D105), la base applique à la capture les règles complèt
 protections du neutre, mine disputée neutralisée) là où elle refusait : le contrôle de capture ne signale
 plus que le changement de camp d'un monde industriel, et l'attaque de robots, la bombe et l'émigration
 de robots vers un monde neutre ne sont plus refusées au titre des enveloppes ou des flottes en orbite.
+
+Depuis le lot G, « gardes relâchées » (NBL-D191 à NBL-D197), la garde ne refuse plus ce que la base résout depuis les
+lots P1 à P8 : tir qui peut vider sa cible, tir sur une enveloppe publiée et répartition mixte des protections
+(NBL-D191, règles complètes du combat de P8) ; dépense sous blocage, sauf si un autre ordre du lot dépend de ce
+qu'elle produit (NBL-D193, budget du poids 1 de P7) ; départ d'une flotte vidée par son propre lot, comptée sur son
+orbite (NBL-D194) ; prise ou neutralisation d'un monde industriel (NBL-D195) : le contrôle de capture ne signale plus
+qu'une levée de la capture ; main-d'œuvre d'une mine humaine (NBL-D196) : seule une mine robotisée, ou touchée par
+un ordre de robots du lot, reste contrôlée (invariant NBL-D76). Chaque relâchement a été mesuré par
+`tests/gardes_mesure.py` (refus contournés, lot seul puis 3 tours sans ordre, aucune levée).
 """
 
 from dataclasses import replace
@@ -139,14 +148,44 @@ def _protection_loss(shooter: tuple[int, int], level: int, total: int, defence: 
     return resolve_exchange(force, target, a_fires=True, b_fires=False).at_b.vc_lost
 
 
+def _budget_dependents(ident, items, orders, own) -> bool:
+    """Lot G (NBL-D193) : un ordre du lot peut dépendre d'une dépense que le poids 1 refuserait sous blocage.
+
+    Depuis P7 (NBL-D160), la base refuse d'un motif d'issue les dépenses que le budget du poids 1 ne couvre plus, sans
+    lever ; mais un ordre qui consomme ce qu'elles produisent (conversion ou transfert des VI et VP construits,
+    transformation des robots construits, ordre d'une flotte qui reçoit des VC ou VT, trajet après une recherche DEP,
+    émigration) lèverait (`vi_de_conversion_insuffisants`, `monde_vide_apres_transformation_hors_tranche`). Pire cas :
+    tout autre ordre sur ce monde, sur une flotte de son orbite ou sur une flotte qu'une dépense renforce, et toute
+    émigration ou recherche du lot, gardent le refus `budget_sous_blocage_hors_tranche`.
+    """
+    spent = {o.id for o, _ in items}
+    if any(o.action in EMIGRATIONS or o.action is Action.EMIGRATE_ROBOTS or o.action in ALL_RESEARCH_ACTIONS
+           for o, _ in items):
+        return True
+    fleets = {o.target for o, _ in items if o.target in own} | {k for k, f in own.items() if f.world == ident}
+    for o in orders:
+        if o.id in spent:
+            continue
+        if o.subject == ident or o.target == ident or o.subject in fleets or o.target in fleets:
+            return True
+    return False
+
+
 def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict[str, tuple[str, ...]]:
     """Ordres refusés au dépôt, par code. `published` : rapport du tour précédent ; `me` : fiche de l'auteur.
 
-    `profile` : profil de la partie ; il ne fixe que la règle de capture de la base (NBL-D105).
+    `profile` : profil de la partie ; il fixe les règles de la base que la garde suit : capture complète
+    (NBL-D105, et NBL-D194, NBL-D195 du lot G), combat complet (NBL-D191) et budget du poids 1 (NBL-D193).
     """
     # NBL-D105 (lot P3) : la base tranche par les règles complètes de capture un monde qu'elle refusait
     # (enveloppes selon D15, protections du neutre, mine disputée neutralisée). Lu au moment de l'appel.
     fallback = _engine.capture_fallback_supported(profile)
+    # Lot G (NBL-D191) : depuis P8 (NBL-D163 à NBL-D168), la base résout au poids 14 la destruction complète, le tir
+    # sur une flotte vide et la répartition mixte des protections ; la garde ne les refuse plus.
+    combat_fallback = _engine.combat_fallback_supported(profile)
+    # Lot G (NBL-D193) : depuis P7 (NBL-D160), la base exécute par poids les dépenses que le budget du poids 1 couvre
+    # encore et refuse les autres d'un motif d'issue ; la garde ne refuse plus le budget sous blocage.
+    hidden_budget = _engine.hidden_budget_supported(profile)
     view = published.knowledge
     player = view.player
     worlds = {w.id: w for w in view.worlds}
@@ -216,15 +255,17 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
 
     # Flotte vidée par son propre lot (sondages du poids 2, transferts du poids 11) : au poids 14,
     # la base la laisse sur son orbite comme enveloppe vide, même si elle a un ordre de départ.
-    # Le départ est refusé et la flotte comptée sur place (capture, blocage).
+    # La flotte est comptée sur place (capture, blocage) ; hors de la capture complète, le départ est refusé.
     empty = {k for k, f in own.items() if not size(f, "vc") + size(f, "vt")}
     emptied = {k for k in empty if gained[k] or lost[k]}
     destination, steps = {}, {}
     for o in orders:
-        if o.action in (Action.MOVE, Action.ROUTE) and o.subject in emptied:
+        if o.action in (Action.MOVE, Action.ROUTE) and o.subject in emptied and not fallback:
             refused[EMPTIED_MOVE].add(o.id)
         elif o.action in (Action.MOVE, Action.ROUTE) and o.subject in empty:
-            continue  # Déjà vide : la base la laisse sur son orbite (`flotte_vide`), sans levée.
+            # Déjà vide, ou vidée par le lot : la base la laisse sur son orbite (`flotte_vide`), sans levée. Lot G
+            # (NBL-D194) : la flotte vidée par son propre lot n'est plus refusée ; elle reste comptée sur place.
+            continue
         elif o.action is Action.MOVE and o.subject in own:
             destination[o.subject] = o.target
         elif o.action is Action.ROUTE and o.subject in own and o.path:
@@ -286,6 +327,8 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
     for target, group in by_target.items():
         if target not in sizes:
             continue  # Déjà refusé par l'aperçu (cible inconnue ou hors orbite).
+        if combat_fallback:
+            continue  # NBL-D191 : destruction complète (NBL-D163) et cible vide (NBL-D164) résolues par la base.
         total, owner = sizes[target]
         if not total:
             refused[EMPTY_TARGET].update(o.id for o in group)
@@ -303,8 +346,8 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             # la base refuse alors le tir sur ses protections (`tir_protections_ou_orbite_invalide`).
             refused[PROTECTION_FIRE].update(o.id for o in group)
             continue
-        if details is None:
-            continue
+        if details is None or combat_fallback:
+            continue  # NBL-D191 : répartition D12 des protections mixtes résolue par la base (NBL-D163).
         # NBL-D155 : les VI et VP que le lot verse à ce monde (poids 3 à 11) précèdent le tir du poids 14.
         vi = max(0, details.vi + world_gain[ident]["vi"] - world_loss[ident]["vi"])
         vp = max(0, details.vp + world_gain[ident]["vp"] - world_loss[ident]["vp"])
@@ -358,6 +401,8 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
     for ident, items in expenses.items():
         details = fresh(ident)
         if details is None or details.owner != player or not foreign.get(ident):
+            continue
+        if hidden_budget and not _budget_dependents(ident, items, orders, own):
             continue
         orbit = tuple(OrbitFleet(f.id, player, f.vc, f.vt, peaceful[f.id]) for f in fleets_at(ident, final=False))
         orbit += tuple(OrbitFleet(k, o, vc, 0, False) for k, o, vc, _ in foreign[ident] if o is not None)
@@ -535,9 +580,14 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
     #    (`industrie_et_main_d_oeuvre_miniere_hors_tranche`).
     mines = {o.subject for o in orders if o.action in INDUSTRY_ACTIONS or o.action in ROBOT_ACTIONS} | set(
         expenses) | {o.target for o in emigrations}
+    # Lot G (NBL-D196) : depuis P4 et P5 (NBL-D89, NBL-D106), la base applique D13 à toute mine humaine ; seule une
+    # mine robotisée (ou qu'un ordre de robots du lot touche) garde l'invariant NBL-D76 de l'instantané, que la base
+    # vérifie (`mine_robotisee_main_d_oeuvre_hors_tranche`).
+    robot_touched = {o.subject for o in orders if o.action in ROBOT_ACTIONS} | {o.target for o in robot_emigrations}
     for ident in sorted(mines):
         details = fresh(ident)
-        if details is None or details.owner != player or not details.mining_capacity:
+        if (details is None or details.owner != player or not details.mining_capacity
+                or not (robotized(details) or ident in robot_touched)):
             continue
         items = expenses.get(ident, ())
         workers = sum(amount for o, amount in items if o.action not in EMIGRATIONS)
@@ -561,26 +611,8 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             refused[MINE_WORKFORCE].update(o.id for o in orders
                                            if (o.action in INDUSTRY_ACTIONS or o.action in ROBOT_ACTIONS)
                                            and o.subject == ident)
-    for o in emigrations:
-        details = fresh(o.target)
-        if details is not None and details.owner is None and details.mining_capacity and details.industries:
-            # Mine neutre et industrielle prise par les émigrants du lot : au tour suivant sans ordre,
-            # la base levait avant NBL-D89 (`industrie_et_main_d_oeuvre_miniere_hors_tranche`) si
-            # l'extraction pouvait prendre la main-d'œuvre des industries ; garde désormais prudente.
-            # Condition suffisante : la population au pire (plafond), arrivants compris, couvre
-            # industries et extraction maximale.
-            settlers = sum(e.amount or 0 for e in emigrations if e.target == o.target)
-            if min(details.population + settlers, details.cap) < details.industries + min(
-                    10, details.mining_capacity + 1):
-                refused[MINE_WORKFORCE].add(o.id)
-        if (details is not None and details.owner not in (None, player) and details.mining_capacity
-              and details.population < details.industries + min(10, details.mining_capacity + 1)):
-            # Mine d'un autre joueur : avant NBL-D89, les arrivants de l'auteur comptaient comme
-            # migrants à la mise au point ; la base levait (`emigration_et_mine_hors_tranche`,
-            # `industrie_et_main_d_oeuvre_miniere_hors_tranche`) s'ils changeaient l'extraction ou
-            # l'activité ; garde désormais prudente. Condition suffisante :
-            # la population publiée, avant arrivées et croissance, couvre industries et extraction maximale.
-            refused[MINE_WORKFORCE].add(o.id)
+    # Lot G (NBL-D196) : l'émigration humaine vers une mine neutre industrielle ou vers la mine d'un autre joueur
+    # n'est plus refusée (`main_d_oeuvre_miniere_hors_tranche`) : la base applique D13 à la mise au point.
 
     # -- Capture (étape automatique) : enveloppes vides, mines disputées, monde industriel pris.
     touched = defaultdict(set)
@@ -623,7 +655,9 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             decision = replace(decision, world_owner=owner)
         owners = {f.id: f.owner for f in fleets}
         if fallback:
-            flagged = decision.world_owner != owner and industrial
+            # Lot G (NBL-D195) : depuis P1 et P2 (NBL-D55, NBL-D103), la base résout le changement de camp d'un monde
+            # industriel (relevé IV.7 repris, mine relevée comme un monde ordinaire) : seule une levée compte.
+            flagged = False
         else:
             flagged = (decision.world_owner != owner and (mine and decision.world_owner is None or industrial)
                        or any((robots or e.owner is not None) and e.owner != owners[e.id]

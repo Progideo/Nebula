@@ -532,6 +532,10 @@ def submit_with_retry(app, ident, orders, turn):
     return (kept if kept and app.submit(account, turn, kept).receipt is not None else ()), codes
 
 
+def _without_concentrated(review):
+    return tuple(d for d in review.diagnostics if d.code != "tirs_concentres_protections_hors_tranche")
+
+
 class EqualityWithM6Tests(unittest.TestCase):
     """Sans Jihad (ni ordre ni registre) : mêmes dépôts, même résultat que M6, hors du registre."""
 
@@ -549,8 +553,10 @@ class EqualityWithM6Tests(unittest.TestCase):
                 orders += fire_orders(rng, m7, p.id, tuple(orders))
                 account = "compte-" + p.id.lower()
                 r6, r7 = app6.submit(account, 4, orders), app7.submit(account, 4, orders)
-                self.assertEqual(r6.review, r7.review)
-                if r7.receipt is not None:
+                # Lot G (NBL-D192) : M7, profil de la chaîne du Jihad, admet deux tirs de l'auteur sur les mêmes
+                # protections, que M6 refuse encore ; le reste du dépôt est identique.
+                self.assertEqual(_without_concentrated(r6.review), _without_concentrated(r7.review))
+                if r7.receipt is not None and r6.receipt is not None:
                     batch.extend(orders)
             compared["tirs"] += sum(o.action in (FIRE, CFIRE, PFIRE) for o in batch)
             expected, expected_refusal = outcome(m6, tuple(batch), seed)
@@ -676,7 +682,8 @@ def overkill_orders(rng, state, ident):
 
 
 class JihadOverkillTests(unittest.TestCase):
-    """NBL-D63 : un tir en Jihad qui peut vider une flotte de la cible est refusé au dépôt, jamais à la résolution."""
+    """NBL-D63 : un tir en Jihad qui peut vider une flotte de la cible était refusé au dépôt ; depuis le lot G
+    (NBL-D191), la base le résout (P8, NBL-D163) et le dépôt l'accepte, sans levée à la résolution."""
 
     def test_reviewer_scenario_is_refused_at_deposit(self):
         # Miria (M, Missionnaire) : 4 VC, ATT 1, Jihad contre E depuis le tour 1. E : 3 VC, DEF 1, sur E0.
@@ -685,17 +692,23 @@ class JihadOverkillTests(unittest.TestCase):
         # Sans la garde, la résolution lèverait : 4 × 73 / 100 = 2,92 → 3 VC, toute la flotte FE.
         with parite_fuzz.before_p8(state.profile):
             self.assertEqual(refusal(state, fire), "combat_flotte_detruite_hors_tranche")
-        # Lot P8 (NBL-D163) : la base vide désormais FE ; la garde du Jihad la refuse toujours au dépôt.
+        # Lot P8 (NBL-D163) : la base vide désormais FE, 2 points par VC détruit (D63).
         self.assertEqual(lost(finish(fire, state=state), "FE"), {"perte_vc_combat": 3})
+        self.assertEqual(gain(finish(fire, state=state), "M"), 6)
         # M6 la laisse en vie (4 × 50 / 100 = 2 VC) : c'est bien le +4 qui la vide.
         self.assertEqual(lost(finish(fire, state=replace(state, profile=M6, jihad=None)), "FE"),
                          {"perte_vc_combat": 2})
-        # Au tour 4, sans nouvel ordre « J:j » : refus au dépôt, direct comme conditionnel.
-        self.assertEqual(submit_codes(state, "M", (fire,)), {OVERKILL})
-        self.assertEqual(submit_codes(state, "M", (Order("m-tir", "M", CFIRE, "FM", "FE"),)), {OVERKILL})
-        # Déclaration du même lot, sans Jihad au registre : même refus ; sans Jihad du tout, M6 inchangé.
+        # Lot G (NBL-D191) : au tour 4, direct comme conditionnel, le tir est accepté et la chaîne passe.
+        self.assertEqual(submit_codes(state, "M", (fire,)), set())
+        self.assertEqual(submit_codes(state, "M", (Order("m-tir", "M", CFIRE, "FM", "FE"),)), set())
+        current = state
+        for turn in range(4):
+            result = finish(*((fire,) if turn == 0 else ()), state=current)
+            current = following(current, result, f"v{current.turn + 1}")
+        # Déclaration du même lot, sans Jihad au registre : accepté aussi ; sans Jihad du tout, M6 inchangé.
         fresh = scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 3))
-        self.assertEqual(submit_codes(fresh, "M", (declare("E"), fire)), {OVERKILL})
+        self.assertEqual(submit_codes(fresh, "M", (declare("E"), fire)), set())
+        self.assertEqual(lost(finish(declare("E"), fire, state=fresh), "FE"), {"perte_vc_combat": 3})
         self.assertEqual(submit_codes(fresh, "M", (fire,)), set())
         # Une flotte d'un autre joueur que la cible n'a pas de +4 : pas de refus propre à M7.
         other = scene(war("FM", "M", "E0", 4), war("FP", "P", "E0", 3), jihads=(Jihad("M", "E", 1),))
@@ -709,9 +722,9 @@ class JihadOverkillTests(unittest.TestCase):
         result = finish(fire, state=state)
         self.assertEqual(lost(result, "FE"), {"perte_vc_combat": 3})
         self.assertEqual(gain(result, "M"), 6)
-        # Six VC : refusés, même si la flotte réelle (sans cargaison) survivrait.
+        # Six VC : refusés avant le lot G ; acceptés depuis (NBL-D191).
         six = scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 6), jihads=(Jihad("M", "E", 1),))
-        self.assertEqual(submit_codes(six, "M", (fire,)), {OVERKILL})
+        self.assertEqual(submit_codes(six, "M", (fire,)), set())
 
     def test_own_fleets_firing_together_are_summed(self):
         # Deux flottes de M de 2 VC : seule, chacune touche 2 (pire cas 4 < 6) ; ensemble 2,92 → 3 (6).
@@ -720,7 +733,8 @@ class JihadOverkillTests(unittest.TestCase):
         one = Order("m-1", "M", FIRE, "FM", "FE")
         both = (one, Order("m-2", "M", FIRE, "FN", "FE"))
         self.assertEqual(submit_codes(state, "M", (one,)), set())
-        self.assertEqual(submit_codes(state, "M", both), {OVERKILL})
+        self.assertEqual(submit_codes(state, "M", both), set())  # Lot G (NBL-D191) : plus de refus.
+        self.assertEqual(lost(finish(*both, state=state), "FE"), {"perte_vc_combat": 3})
 
     def test_worst_case_formula(self):
         self.assertTrue(jihad_fire_may_deplete(((4, 0),), 1, 3, None))
@@ -771,7 +785,9 @@ class JihadOverkillTests(unittest.TestCase):
                 stats["points_du_jihad"] += gain(result, "M")
                 state = following(state, result, f"v{state.turn + 1}")
         self.assertGreater(stats["tours_sans_ordre_resolus"], 150, stats)
-        for key in ("tirs_refuses_au_depot", "tirs_du_missionnaire_acceptes", "points_du_jihad"):
+        # Lot G (NBL-D191) : plus aucun tir refusé au titre de la destruction complète.
+        self.assertEqual(stats["tirs_refuses_au_depot"], 0, stats)
+        for key in ("tirs_du_missionnaire_acceptes", "points_du_jihad"):
             self.assertGreater(stats[key], 0, (key, stats))
 
 
