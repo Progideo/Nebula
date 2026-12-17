@@ -5368,31 +5368,50 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   attaquants n’a pas d’appui ; (c) conflit à trois voies où les populations comptent comme une force A4 : les
   populations ne suivent pas la « froide logique binaire » des robots (§ VI.5.1). Recommandation retenue : la plus
   simple et la plus neutre (traitement simultané, A4 déjà en place, puis la règle d’une attaque seule).
+- **Condition (revue du lot I)** : la règle ne joue que si le monde visé n'a subi, avant le conflit, aucun changement
+  de robots ou de possession (`coloniser.robot_clash_disturbed`, sur les évènements publiés avant le premier
+  `attaque_robots` du poids 14) : aucun évènement d'un poids précédent dont il est le sujet ou la cible et dont le
+  type contient « robot », commence par `capture` ou `monde_vide_apres`, ou vaut `populations_tuees` (robotisation,
+  déchargement ou émigration de robots, capture de robots, NBL-D138) ; et aucun tir sur ses populations au poids 14
+  (`tir_populations`, `robots_detruits_par_tir`, `populations_tuees_par_tir`, `monde_vide_apres_tir`, ni
+  `robots_detruits_par_bombe`). Sinon la résolution lève encore `attaques_robots_concurrentes_hors_tranche`, comme
+  avant I : la force du propriétaire et la robotisation du monde au moment du conflit ne seraient pas recalculables
+  exactement à la reprise.
 - **Politique de version (NBL-D55)** : correction sur place, sans nouveau profil ni paramètre. La règle ne joue que
   sur un monde où deux joueurs lancent des robots, tour qui levait avant I ; ailleurs, calcul et ordre des évènements
   sont inchangés (un seul joueur : même appel de `_robot_assault`). Types d’évènements existants
   (`robots_detruits`, `capture_robots`, `monde_vide_apres_attaque`, `populations_tuees`) : format publié identique.
-- **Lien** : `tests/test_attaques_concurrentes.py`, `tests/test_robotron_attaque.py` (`test_rule_refusals`).
+- **Lien** : `tests/test_attaques_concurrentes.py` (dont `DisturbedWorldTests`), `tests/test_robotron_attaque.py`
+  (`test_rule_refusals`).
 
 ## NBL-D202 — Lot I : point de reprise, durcissement de `flotte_vide` et mesures (acceptée le 17 décembre 2026)
 
 - **Point de reprise** (`_checkpoint._valid_concurrent_robot_attacks`, appelé par `_valid_result_robot_attacks`) :
   les robots lancés de chaque ordre `ROBOT_ATTACK` sont déjà recalculés (NBL-D200) ; ils sont additionnés par monde
-  et par joueur. Pour chaque monde où au moins deux joueurs lancent des robots (au moins un robot), les pertes de
-  `robot_attack_clash` — avec, si le monde est robotisé dans l’instantané (`Snapshot.robots`), le propriétaire et
-  la population du cadre qui précède « 14 » — doivent figurer, dans l’ordre, en un seul bloc contigu d’évènements
-  `robots_detruits` du poids 14 sur ce monde. Une perte gonflée ou retirée, un vainqueur changé sont refusés
-  (`point_de_reprise_incoherent`). Le combat des survivants contre les populations reste contrôlé comme pour une
-  attaque seule (contrôles de R5 et R8 : robots bornés, ensemble robotisé).
+  et par joueur. Pour chaque monde où au moins deux joueurs lancent des robots (au moins un robot) :
+  `robot_clash_disturbed` est recalculé sur les évènements publiés avant le premier `attaque_robots` du poids 14 et
+  doit être faux (sinon le tour aurait levé) ; le monde est alors robotisé si et seulement s'il l'est dans
+  l'instantané (`Snapshot.robots`), avec le propriétaire et la population du cadre qui précède « 14 ». Le point de
+  reprise rejoue `_concurrent_robot_attacks` sur ce monde : ses évènements — pertes `robots_detruits` du conflit
+  (`robot_attack_clash`), puis `capture_robots` du vainqueur ou `monde_vide_apres_attaque` (monde robotisé), ou
+  l'assaut des survivants contre les populations (`populations_tuees`, `robots_detruits`, `capture_robots`,
+  `monde_vide_apres_attaque` de `_robot_assault`, monde humain ou vide) — doivent figurer, dans l'ordre, en un seul
+  bloc contigu d'évènements publiés ; le propriétaire et la population du monde au cadre « 14 » doivent être ceux du
+  rejeu (vainqueur et survivants), et le monde doit figurer dans `robots` du résultat si et seulement s'il est
+  robotisé après le rejeu. Une perte gonflée ou retirée, un vainqueur changé, une prise retirée ou réattribuée, des
+  survivants modifiés, un monde retiré de `robots`, un `monde_vide_apres_attaque` ou des `populations_tuees` retirés
+  sont refusés (`point_de_reprise_incoherent`). Non recalculé ici : les points du Robotron (contrôlés avec le score)
+  et, pour l'attaque d'un seul joueur, la prise et les survivants (contrôles de R5 et R8 : robots bornés, ensemble
+  robotisé ; lacune antérieure, hors de ce lot).
 - **Durcissement (revue de contrôle du lot H)** : l’issue d’une attaque de robots porte `flotte_vide` si et
   seulement si la flotte est vide (ou absente) au cadre « 14 ». Une contrefaçon qui pose `flotte_vide`, retire
   `attaque_robots` et gonfle `perte_vc_combat` alors que le cadre « 14 » montre encore des VC est refusée. Aucun tour
   résolu légitime n’est touché : une flotte non vidée n’a jamais `flotte_vide`, une flotte vidée ne lance aucun
   robot (sinon le moteur lève `attaque_robots_flotte_videe_hors_tranche`).
-- **Limites** : la population du monde robotisé est lue au cadre d’avant « 14 » ; un tir sur les populations d’un
-  monde robotisé au même tour que deux attaques concurrentes changerait la force du propriétaire avant le conflit —
-  le point de reprise refuserait alors ce tour (aucun cas dans la mesure, voir ci-dessous). Un monde robotisé au
-  poids 5 du même tour (émigration ou déchargement de robots) n’est pas lu par l’instantané : même réserve. Classes
+- **Limites** : un monde visé par des attaques concurrentes et touché avant le conflit (robots changés aux poids
+  précédents — robotisation, déchargement, émigration, capture — ou tir sur ses populations au poids 14) reste hors
+  tranche (`attaques_robots_concurrentes_hors_tranche`, condition de NBL-D201) ; la condition est large : un
+  évènement de robots sans effet sur la force (par exemple un ordre `construire_robots` du monde) suffit. Classes
   non traitées : `emigrations_robots_concurrentes_hors_tranche` et `emigration_robots_et_populations_hors_tranche`
   (NBL-D93, 3 à 7 cas : plusieurs chemins du poids 5, robots émigrés et déchargés, connaissance du dépôt), et
   `interaction_en_trajet_hors_tranche` (trajets croisés).
@@ -5400,7 +5419,8 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   43 → 0 ; 43 tours nouvellement résolus, 14 861 identiques, 0 écart interdit (`--comparer` contre `main`) ;
   199 reprises exactes (dont les 43), 0 échec ; `parite_fuzz.py` (avec et sans `--pirates`) identique octet pour
   octet ; `parties 21 10` identique. Détail : `docs/parite-depot-resolution.md`, section « I — concurrences ».
-- **Lien** : `tests/test_attaques_concurrentes.py` (`ConcurrentAttackCheckpointTests`, `EmptiedFleetFrameTests`),
+- **Lien** : `tests/test_attaques_concurrentes.py` (`ConcurrentAttackCheckpointTests`,
+  `ConcurrentAttackOutcomeForgeryTests`, `DisturbedWorldTests`, `EmptiedFleetFrameTests`),
   [I — concurrences](parite-depot-resolution.md#i--concurrences).
 
 ## Hors périmètre de la référence documentaire

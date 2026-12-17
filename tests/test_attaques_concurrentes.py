@@ -9,7 +9,7 @@ from dataclasses import replace
 import unittest
 
 from nebula import _checkpoint
-from nebula.coloniser import robot_attack_clash
+from nebula.coloniser import Action, Event, Order, UnsupportedScenario, WORLD_FIRE_PROFILE, robot_attack_clash, robot_clash_disturbed
 import test_robotron_combat as r2
 from test_robotron_attaque import attack, deposit, finish, setup, world
 from test_missionnaire_conversion import war
@@ -107,6 +107,96 @@ class ConcurrentAttackCheckpointTests(unittest.TestCase):
                 self.assertIsNone(restore_forged(state, lots, lambda r: r))
                 self.assertEqual(restore_forged(state, lots, bump_clash), "point_de_reprise_incoherent")
                 self.assertEqual(restore_forged(state, lots, drop_clash), "point_de_reprise_incoherent")
+
+
+def edit_events(f):
+    return lambda r: replace(r, events=tuple(x for x in (f(e) for e in r.events) if x is not None))
+
+
+def set_world(r, ident, **kw):
+    """Contrefaçon du monde au cadre « 14 » et au dernier cadre."""
+    labels = [p.phase for p in r.phases]
+    frames = list(r.phases)
+    for i in {labels.index("14"), len(frames) - 1}:
+        frames[i] = replace(frames[i], worlds=tuple(replace(w, **kw) if w.id == ident else w for w in frames[i].worlds))
+    return replace(r, phases=tuple(frames))
+
+
+class ConcurrentAttackOutcomeForgeryTests(unittest.TestCase):
+    """Revue du lot I (NBL-D202) : vainqueur, survivants, prise et assaut du chemin concurrent sont rejoués."""
+
+    def test_capture_forgeries(self):
+        lots = (("M", (attack("a", "M", "FM", 20),)), ("J", (attack("b", "J", "FJ", 4),)))
+        to_j = edit_events(lambda e: replace(e, player="J") if e.kind == "capture_robots" else e)
+        dropped = edit_events(lambda e: None if e.kind == "capture_robots" else e)
+        forges = {
+            "capture_retiree": dropped,
+            "capture_vers_J": to_j,
+            "capture_vers_J_et_monde": lambda r: set_world(to_j(r), "P0", owner="J"),
+            "capture_vers_J_monde_et_survivants": lambda r: set_world(to_j(r), "P0", owner="J", population=9),
+            "proprietaire_inchange": lambda r: set_world(dropped(r), "P0", owner="P"),
+            "survivants": lambda r: set_world(r, "P0", population=7),
+            "monde_retire_des_robots": lambda r: replace(r, robots=tuple(x for x in r.robots if x != "P0")),
+        }
+        for name, forge in forges.items():
+            with self.subTest(name):
+                self.assertEqual(restore_forged(robotized(), lots, forge), "point_de_reprise_incoherent")
+
+    def test_empty_and_assault_forgeries(self):
+        neutral = (("M", (attack("a", "M", "FM", 12),)), ("J", (attack("b", "J", "FJ", 4),)))
+        self.assertIsNone(restore_forged(robotized(), neutral, lambda r: r))
+        self.assertEqual(restore_forged(robotized(), neutral, edit_events(
+            lambda e: None if e.kind == "monde_vide_apres_attaque" else e)), "point_de_reprise_incoherent")
+        self.assertEqual(restore_forged(human(), (("M", (A4,)), ("J", (B2,))), edit_events(
+            lambda e: None if e.kind == "populations_tuees" else e)), "point_de_reprise_incoherent")
+
+
+class DisturbedWorldTests(unittest.TestCase):
+    """Revue du lot I (NBL-D201) : robots du monde changés avant le conflit ou tir sur ses populations au poids 14 :
+    la résolution lève encore `attaques_robots_concurrentes_hors_tranche` (comme sur main, NBL-D55)."""
+
+    def test_fire_on_populations_of_the_robotized_world(self):
+        import test_robotron_cargaison as r8
+        base = replace(r8.STATE, profile=WORLD_FIRE_PROFILE)
+        for target in ("P0", "M0"):
+            for firer in ("E", "K"):
+                with self.subTest(target=target, firer=firer):
+                    st = r2.setup(war("FM", "M", target, 12), war("FJ", "J", target, 6), war("FX", firer, target, 5),
+                                  state=base)
+                    a = Order("a", "M", Action.ROBOT_ATTACK, "FM", None, 20)
+                    b = Order("b", "J", Action.ROBOT_ATTACK, "FJ", None, 4)
+                    f = Order("f", firer, Action.FIRE_POPULATIONS, "FX")
+                    for player, order in (("M", a), ("J", b), (firer, f)):
+                        self.assertEqual(r2.deposit(st, player, order), set())
+                    with self.assertRaises(UnsupportedScenario) as raised:
+                        r2.finish(a, b, f, state=st)
+                    self.assertEqual(str(raised.exception), "attaques_robots_concurrentes_hors_tranche")
+                    # Sans le tir, le même conflit se résout et se reprend.
+                    self.assertIsNone(mesure.cycle_restore(st, (("M", (a,)), ("J", (b,))), 0))
+
+    def test_world_robotized_by_unloading_the_same_turn(self):
+        import test_robotron_cargaison as r8
+        for base in (r8.STATE, replace(r8.STATE, profile=WORLD_FIRE_PROFILE)):
+            with self.subTest(profile=base.profile.slice):
+                fj = replace(war("FJ", "J", "J0", 4), peaceful=True)
+                st = r8.setup(fj, war("FM", "M", "J0", 12), war("FK", "K", "J0", 6), robots=(("FJ", 3),), state=base)
+                u = r8.unload_r("d", "J", "FJ")
+                a = Order("a", "M", Action.ROBOT_ATTACK, "FM", None, 8)
+                b = Order("b", "K", Action.ROBOT_ATTACK, "FK", None, 4)
+                for player, order in (("J", u), ("M", a), ("K", b)):
+                    self.assertEqual(r2.deposit(st, player, order), set())
+                with self.assertRaises(UnsupportedScenario) as raised:
+                    r2.finish(u, a, b, state=st)
+                self.assertEqual(str(raised.exception), "attaques_robots_concurrentes_hors_tranche")
+                self.assertIsNone(mesure.cycle_restore(st, (("M", (a,)), ("K", (b,))), 0))
+
+    def test_condition(self):
+        self.assertFalse(robot_clash_disturbed("P0", ()))
+        self.assertTrue(robot_clash_disturbed("P0", (Event("5", "dechargement_robots", "FJ", "J", "P0", 3),)))
+        self.assertTrue(robot_clash_disturbed("P0", (Event("5", "emigration_robots", "P0", "P", "Q0", 2),)))
+        self.assertTrue(robot_clash_disturbed("P0", (Event("14", "tir_populations", "FX", "E", "P0"),)))
+        self.assertFalse(robot_clash_disturbed("P0", (Event("14", "tir_populations", "FX", "E", "E0"),)))
+        self.assertFalse(robot_clash_disturbed("P0", (Event("14", "deplacement", "FX", "E", "P0"),)))
 
 
 class EmptiedFleetFrameTests(unittest.TestCase):

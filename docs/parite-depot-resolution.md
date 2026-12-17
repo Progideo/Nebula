@@ -2017,6 +2017,16 @@ devient neutre et vide. Monde humain ou vide : les survivants attaquent ensuite 
 seule. R02 § VI.5.1 pp. 31–32, § VIII.1 p. 47 ; A4 (référence 2002). Lectures écartées (ordre fixe des attaques,
 prorata des populations, populations comptées comme une force A4) : voir NBL-D201.
 
+### Revue : condition et rejeu
+
+Le conflit ne joue que sur un monde que rien n'a touché avant lui (`robot_clash_disturbed`, NBL-D201) : ni robots
+changés aux poids précédents (robotisation, déchargement, émigration, capture), ni tir sur ses populations au poids 14 ;
+sinon le tour lève encore `attaques_robots_concurrentes_hors_tranche`. Le point de reprise recalcule cette condition et
+rejoue tout le conflit (pertes, prise, monde vidé, assaut des survivants, cadre « 14 », `robots`), NBL-D202. Mesure de
+la revue (graine 7, 7 × 1 500 scènes, 7 544 tours combinés) : `main` 24 levées, branche 2 (les deux sur un monde
+touché avant le conflit) ; 22 tours nouvellement résolus, 7 522 identiques, 0 écart interdit ; `scenes 7 400
+--reprise-tous` : 1 961 reprises exactes, aucun `REPRISE_*`.
+
 ### Mesure
 
 Même outil que H (`tests/tours_combines_mesure.py`, `CODES_I`). Tours combinés levés, `main` (`df22183`) puis la

@@ -13,7 +13,7 @@ from .coloniser import (
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
-    MARTYR_POINTS, _split_cargo_loss, ali_intelligence_supported, check_bombs, check_converts, check_robots, robotron_attack_supported, robot_attack_clash, robotron_bomb_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
+    MARTYR_POINTS, _split_cargo_loss, ali_intelligence_supported, check_bombs, check_converts, check_robots, robotron_attack_supported, robot_attack_clash, robot_clash_disturbed, robotron_bomb_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants, ALLIANCE_DECLARATIONS, alliances_supported, valid_alliance_grants,
@@ -1235,26 +1235,39 @@ def _valid_result_robot_attacks(initial, orders, result) -> bool:
 
 
 def _valid_concurrent_robot_attacks(initial, result, labels, forces) -> bool:
-    """Lot I (NBL-D201) : conflit A4 des attaques de robots de plusieurs joueurs sur un même monde, recalculé.
+    """Lot I (NBL-D201, revue) : conflit A4 des attaques de robots de plusieurs joueurs sur un même monde, recalculé.
 
     Pour chaque monde où au moins deux joueurs lancent des robots (montants déjà recalculés), et au moins un robot :
-    les pertes de `robot_attack_clash` (avec, sur un monde robotisé de l'instantané, le propriétaire et la population
-    du cadre qui précède « 14 ») forment, dans l'ordre, un bloc contigu d'évènements `robots_detruits` du poids 14
-    sur ce monde. Hors de la règle (un seul joueur par monde), rien n'est contrôlé ici.
+    - le conflit n'est admis que si `robot_clash_disturbed` est faux sur les évènements publiés avant le premier
+      `attaque_robots` du poids 14 (sinon la résolution lève `attaques_robots_concurrentes_hors_tranche`) ; les robots
+      du monde sont alors ceux de l'ouverture (`Snapshot.robots`) et du cadre qui précède « 14 » ;
+    - `_concurrent_robot_attacks` est rejoué sur ce monde : ses évènements (`robots_detruits` du conflit, puis
+      `capture_robots`, `monde_vide_apres_attaque` ou l'assaut des survivants contre les populations) forment, dans
+      l'ordre, un seul bloc contigu d'évènements publiés ; propriétaire et population du monde au cadre « 14 » et son
+      appartenance à `robots` du résultat sont ceux du rejeu.
+    Hors de la règle (un seul joueur par monde), rien n'est contrôlé ici.
     """
     contested = {ident: f for ident, f in forces.items() if len(f) > 1 and sum(f.values())}
     if not contested:
         return True
     before = {w.id: w for w in result.phases[labels.index("14") - 1].worlds}
-    robotized = set(initial.robots or ())
+    after = {w.id: w for w in result.phases[labels.index("14")].worlds}
+    opening = set(initial.robots or ())
+    final = set(result.robots or ())
     events = list(result.events)
+    first = next((i for i, e in enumerate(events) if e.phase == "14" and e.kind == "attaque_robots"), len(events))
+    prior = events[:first]
     for ident, players in sorted(contested.items()):
-        world = before.get(ident)
-        if world is None:
+        world, now = before.get(ident), after.get(ident)
+        if world is None or now is None or robot_clash_disturbed(ident, prior):
             return False
-        owned = ident in robotized
-        _, _, losses = robot_attack_clash(players, world.owner if owned else None, world.population if owned else 0)
-        block = [Event("14", "robots_detruits", ident, p, q, n) for p, q, n in losses]
+        robotized, block = set(opening), []
+        replay = {ident: world}
+        _engine._concurrent_robot_attacks(ident, players, replay, robotized, set(), block, Counter())
+        if (replay[ident].owner, replay[ident].population) != (now.owner, now.population):
+            return False
+        if (ident in robotized) != (ident in final):
+            return False
         if not block:
             continue
         starts = [i for i in range(len(events) - len(block) + 1) if events[i:i + len(block)] == block]

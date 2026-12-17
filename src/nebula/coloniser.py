@@ -3341,6 +3341,7 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
     (§ VII.4 p. 44, NBL-D83). Rend les mondes robotisés et les points (2 par population humaine tuée,
     NBL-D84) de chaque Robotron.
     """
+    prior = tuple(events)
     launched = defaultdict(int)
     attacker = {}
     forces = defaultdict(Counter)
@@ -3367,11 +3368,42 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
         if not robots:
             continue
         if len(forces[ident]) > 1:
+            if robot_clash_disturbed(ident, prior):
+                # Revue du lot I (NBL-D201) : robots du monde changés avant le conflit (poids précédents) ou tir sur
+                # ses populations au poids 14 ; la force du propriétaire n'est pas recalculable à la reprise.
+                raise UnsupportedScenario("attaques_robots_concurrentes_hors_tranche")
             _concurrent_robot_attacks(ident, forces[ident], worlds, robotized, captured, events, kills)
         elif robots:
             _robot_assault(ident, robots, attacker[ident], worlds, robotized, captured, events, kills,
                            "14", "monde_vide_apres_attaque")
     return frozenset(robotized), kills
+
+
+# Revue du lot I (NBL-D201) : évènements du poids 14 qui changent les populations d'un monde avant le conflit.
+_FIRE_ON_WORLD = frozenset(("tir_populations", "robots_detruits_par_tir", "populations_tuees_par_tir",
+                            "monde_vide_apres_tir", "robots_detruits_par_bombe"))
+
+
+def robot_clash_disturbed(ident, prior) -> bool:
+    """Revue du lot I (NBL-D201) : le conflit A4 des attaques concurrentes ne joue pas sur ce monde.
+
+    `prior` : évènements publiés avant le premier `attaque_robots` du poids 14 (ceux des poids précédents, puis ceux
+    du poids 14 jusqu'aux robots lancés). Vrai si un évènement d'un poids précédent porte sur les robots ou la
+    possession du monde (sujet ou cible : type contenant « robot », `capture_*`, `populations_tuees`,
+    `monde_vide_apres_*` — robotisation, déchargement, émigration, capture de robots), ou si le monde subit au poids
+    14 un tir sur ses populations (ou une bombe sur ses robots). Partagé avec le point de reprise, qui le recalcule
+    depuis les mêmes évènements.
+    """
+    for e in prior:
+        if ident not in (e.subject, e.target):
+            continue
+        if e.phase == "14":
+            if e.kind in _FIRE_ON_WORLD:
+                return True
+        elif ("robot" in e.kind or e.kind.startswith(("capture", "monde_vide_apres"))
+              or e.kind == "populations_tuees"):
+            return True
+    return False
 
 
 def robot_attack_clash(forces, world_owner=None, world_robots=0):
