@@ -20,7 +20,7 @@ from .coloniser import (
     population_capture_supported, POPULATION_CARGO_SHRINK, POPULATION_UNLOADS, convert_cargo_supported,
     repeated_population_orders, ROBOT_CARGO_ACTIONS, robot_cargo_supported, WORLD_FIRE_ACTIONS, world_fire_martyrs_supported,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
-    capture_supported, combat_fallback_supported, construction_supported, explorer_meva_mines_supported,
+    capture_supported, combat_fallback_supported, robotron_combat_supported, construction_supported, explorer_meva_mines_supported,
     explorer_meva_supported,
     fleet_ambush_supported, mp_contention_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -1124,8 +1124,13 @@ def validate(
                     (o.id,),
                 ))
 
+    # Lot G (NBL-D192) : depuis P8 (NBL-D168), la base additionne plusieurs tirs sur les protections d'un même monde ;
+    # dans les profils de la garde (invariant NBL-D70 du Robotron et chaîne du Jihad), le dépôt ne les refuse plus.
+    # Les autres profils, sans cet invariant, gardent leur refus (aucun lot accepté n'y change).
+    concentrated_fire = not (combat_fallback_supported(profile)
+                             and (robotron_combat_supported(profile) or missionary_jihad_supported(profile)))
     diagnostics.extend(Diagnostic("erreur", "tirs_concentres_protections_hors_tranche", tuple(ids))
-                       for _, ids in sorted(protection_targets.items()) if len(ids) > 1)
+                       for _, ids in sorted(protection_targets.items()) if len(ids) > 1 and concentrated_fire)
     repeated = repeated_logistics(tuple(logistics))
     diagnostics.extend(Diagnostic("erreur", "ordres_mp_multiples_hors_tranche", group) for group in repeated)
     repeated_ids = {order_id for group in repeated for order_id in group}

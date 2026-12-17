@@ -427,7 +427,7 @@ class CombatTests(unittest.TestCase):
         self.assertEqual(kinds(result, "perte_c_combat"), [("FM", "M", "FS", 1)])
         self.assertNotIn("martyrs", motives(result, "M"))
 
-    def test_any_shot_that_may_empty_a_fleet_is_refused_at_deposit(self):
+    def test_any_shot_that_may_empty_a_fleet_is_accepted_since_lot_g(self):
         # Un Empereur (1 VC) tire sur 2 VT de M : vide sans cargaison, la flotte survit ; chargée de 2
         # non-convertis, sa défense est doublée au plus et la base refuse la flotte vidée. La cargaison
         # d'autrui n'est pas publiée : le dépôt la prend pleine (NBL-D134), DEF publié sinon 1.
@@ -436,11 +436,12 @@ class CombatTests(unittest.TestCase):
         empty = scene(war("FM", "M", "E0", 0, 2), war("FS", "E", "E0", 1), E0={"vp": 1})
         with parite_fuzz.before_p8(loaded.profile):
             self.assertEqual(refusal(loaded, shot), "combat_flotte_detruite_hors_tranche")
-        self.assertIsNone(refusal(loaded, shot))  # Lot P8 (NBL-D163) : la garde refuse toujours au dépôt.
+        self.assertIsNone(refusal(loaded, shot))  # Lot P8 (NBL-D163) : la base vide la flotte chargée.
         self.assertIsNone(refusal(empty, shot))
+        # Lot G (NBL-D191) : la garde de C5 (NBL-D134) ne refuse plus ces tirs, que la base résout.
         for state in (loaded, empty):
-            self.assertEqual(deposit(state, "E", shot), {"tir_destruction_complete_hors_tranche"})
-            self.assertEqual(deposit(state, "E", replace(shot, action=CFIRE)), {"tir_destruction_complete_hors_tranche"})
+            self.assertEqual(deposit(state, "E", shot), set())
+            self.assertEqual(deposit(state, "E", replace(shot, action=CFIRE)), set())
         # M7 ne change pas : le même tir d'un Empereur y reste admis au dépôt.
         self.assertEqual(deposit(replace(empty, profile=BASE, population_cargo=None, convert_cargo=None), "E", shot),
                          set())

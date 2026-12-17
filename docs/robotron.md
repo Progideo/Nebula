@@ -481,13 +481,17 @@ PYTHONPATH=src:tests python3 -m unittest tests/test_robotron_combat.py -v
 Avec NBL-D55 (blocage d’une mine relevé dans les profils ordinaires, `robotron-combat/1`
 compris), la mise en guerre seule d’une flotte sur la mine industrielle d’un autre joueur
 se résout ; la garde de R2 la refuse encore (`blocage_industriel_minier_hors_tranche`), par
-prudence. Ce refus devenu excessif est à relâcher dans un lot de parité.
+prudence. Ce refus devenu excessif est à relâcher dans un lot de parité. *Relâché par le lot G* : depuis P1 le
+code `blocage_industriel_minier_hors_tranche` n’est plus rendu, et le contrôle de capture qui refusait encore la
+prise d’un monde industriel ne la refuse plus (NBL-D195).
 
 Avec NBL-D89 (lot P4), la mise au point des quatre profils Robotron compte la main-d’œuvre
 d’une mine selon D13 (les robots construits au tour ne travaillent pas, NBL-D79) : la base ne
 lève plus `industrie_et_main_d_oeuvre_miniere_hors_tranche` ni `emigration_et_mine_hors_tranche`.
 La garde refuse encore ces lots (`main_d_oeuvre_miniere_hors_tranche`) et l’instantané garde la
-réserve d’une mine robotisée industrielle (NBL-D76) : ces refus deviennent seulement prudents.
+réserve d’une mine robotisée industrielle (NBL-D76) : ces refus deviennent seulement prudents. *Lot G* (NBL-D196) :
+le refus ne vaut plus que pour une mine robotisée ou touchée par un ordre de robots du lot ; une mine humaine n’est
+plus refusée.
 
 
 ## R3 — Profil `robotron-robots/1`
@@ -1357,6 +1361,7 @@ résolutions (`resolve_turn`) des modules de test de C1 à C5, R1 à R8, M7 et `
 - La garde de capture est prudente (NBL-D152) : 238 refus `capture_en_orbite_hors_tranche` d’ordres plausibles sur
   39 982 dans la mesure de l’auteur (environ 4 % des tirs seuls dans celle de la revue). Le refus est systématique
   dès qu’une prise par une flotte de l’auteur en guerre est possible au pire cas, même si la chaîne ne lève pas.
+  *Relâché par le lot G* (NBL-D195) : seule une levée de la capture est encore refusée.
 - Défaut antérieur relevé par la revue (« FM * M » et « FM T 2 VC VI » vers J0, accepté puis
   `repartition_protections_mixtes_hors_tranche`) : corrigé au dépôt dans les onze profils de la garde (NBL-D155).
 - § VIII.1 (poids 14 : phase 1 sur les vaisseaux de protection, phase 2 sur le reste) donne une piste pour la
@@ -1416,3 +1421,24 @@ identique.
 PYTHONPATH=src:tests python3 -m unittest test_robotron_cargaison.WeightSixTests \
     test_robotron_combat.GuardTests.test_mixed_protections_made_by_the_lot -v
 ```
+
+## Lot G — gardes relâchées (NBL-D191 à NBL-D197)
+
+Depuis les lots de parité P1 à P8, la base résout plusieurs cas que la garde de R2 refusait encore au dépôt. Le lot G
+les relâche, sans changer la résolution ni l’invariant NBL-D70 (détail et mesures :
+[G — gardes relâchées](parite-depot-resolution.md#g--gardes-relâchées)) :
+
+- tir qui peut vider sa cible, tir sur une enveloppe publiée, répartition mixte des protections (NBL-D191) ;
+- deux tirs du même auteur sur les mêmes protections (NBL-D192) ;
+- dépense sous blocage, sauf si un autre ordre du lot dépend de ce qu’elle produit (NBL-D193) ;
+- départ d’une flotte vidée par son propre lot (NBL-D194) ;
+- prise ou neutralisation d’un monde industriel, y compris après un tir sur un monde (NBL-D152) ou une mise en guerre
+  (NBL-D195) ;
+- main-d’œuvre d’une mine humaine (NBL-D196).
+
+**Limites restantes** : la garde conserve les refus dont le contournement fait lever des lots dans la mesure :
+cargaison et flotte vidée de l’attaque de robots et de la bombe, VC de bombe insuffisants, quantités et conflits de
+MP (bornes de P6, NBL-D157), protection d’un monde qui peut redevenir neutre, main-d’œuvre d’une mine robotisée,
+trajet par un monde occupé. Elle garde aussi `arrivee_en_guerre_monde_non_observe_hors_tranche` (information
+cachée) et le refus des ordres sur un monde qu’un « D x R » peut prendre (NBL-D144, un seul refus mesuré). Plusieurs
+de ces refus restent en partie excessifs (voir le tableau de mesure).

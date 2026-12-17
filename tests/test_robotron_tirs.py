@@ -225,13 +225,13 @@ class OutsideSliceTests(unittest.TestCase):
         result = finish(*orders, state=state)
         self.assertEqual(r8.reason(result, "b"), "robots_insuffisants_au_poids_6")
         self.assertEqual(r8.owner_pop(result, "M0"), ("M", 5, True))
-        # NBL-D155 : protections mixtes créées par le lot de l’auteur, refusées au dépôt.
+        # NBL-D155 : protections mixtes créées par le lot de l’auteur, refusées au dépôt avant le lot G (NBL-D191).
         mixed = setup(war("FM", "M", "J0", 3, 3), J0={"vp": 1, "population": 3})
         shot = (Order("c", "M", Action.FIRE_PROTECTIONS, "FM"), Order("d", "M", Action.TRANSFER_VC_TO_VI, "FM", None, 2))
         with parite_fuzz.before_p8(PROFILE):
             self.assertEqual(refusal(mixed, *shot), "repartition_protections_mixtes_hors_tranche")
-        self.assertIsNone(refusal(mixed, *shot))  # Lot P8 (NBL-D163) : D12 ; la garde refuse toujours.
-        self.assertEqual(deposit(mixed, "M", *shot), {"repartition_protections_mixtes_hors_tranche"})
+        self.assertIsNone(refusal(mixed, *shot))  # Lot P8 (NBL-D163) : D12 ; lot G : la garde accepte.
+        self.assertEqual(deposit(mixed, "M", *shot), set())
 
 
 # --- Dépôt, aperçu, reprise, pilote ----------------------------------------------------------------------------

@@ -330,10 +330,12 @@ class GuardTests(unittest.TestCase):
         fire = Order("m", "M", FIRE, "FM", "FE")
         with parite_fuzz.before_p8(PROFILE):
             self.assertEqual(refusal(state, fire), "combat_flotte_detruite_hors_tranche")
-        # Lot P8 (NBL-D163) : la base résout désormais ce cas ; la garde du dépôt (NBL-D70) le refuse toujours.
+        # Lot P8 (NBL-D163) : la base résout désormais ce cas ; lot G (NBL-D191) : la garde ne le refuse plus.
         self.assertEqual(lost(finish(fire, state=state), "FE"), {"perte_vc_combat": 3})
-        self.assertEqual(deposit(state, "M", fire), {"tir_destruction_complete_hors_tranche"})
-        self.assertEqual(deposit(state, "M", replace(fire, action=CFIRE)), {"tir_destruction_complete_hors_tranche"})
+        self.assertEqual(deposit(state, "M", fire), set())
+        self.assertEqual(deposit(state, "M", replace(fire, action=CFIRE)), set())
+        self.assertIsNone(chain(state, (fire,), 0, 3))
+        self.assertEqual(motives(finish(fire, state=state), "M"), {MOTIVE: 6})
         # Pire cas : 3 touches, cargaison pleine : 6 pertes au plus. 7 VC : accepté.
         big = setup(war("FM", "M", "E0", 6), war("FE", "E", "E0", 7))
         self.assertEqual(deposit(big, "M", fire), set())
@@ -342,12 +344,14 @@ class GuardTests(unittest.TestCase):
         two = setup(war("FM", "M", "M0", 2), war("FN", "M", "M0", 2), war("FE", "E", "M0", 4))
         one = Order("m1", "M", FIRE, "FM", "FE")
         self.assertEqual(deposit(two, "M", one), set())
-        self.assertEqual(deposit(two, "M", one, Order("m2", "M", FIRE, "FN", "FE")),
-                         {"tir_destruction_complete_hors_tranche"})
+        both = (one, Order("m2", "M", FIRE, "FN", "FE"))
+        self.assertEqual(deposit(two, "M", *both), set())
+        self.assertIsNone(chain(two, both, 0, 3))
         # Les Empereurs du profil suivent la même règle.
         self.assertEqual(deposit(state, "E", Order("e", "E", FIRE, "FE", "FM")), set())
-        self.assertEqual(deposit(setup(war("FM", "M", "E0", 2), war("FE", "E", "E0", 6)), "E",
-                                 Order("e", "E", FIRE, "FE", "FM")), {"tir_destruction_complete_hors_tranche"})
+        small = setup(war("FM", "M", "E0", 2), war("FE", "E", "E0", 6))
+        self.assertEqual(deposit(small, "E", Order("e", "E", FIRE, "FE", "FM")), set())
+        self.assertIsNone(chain(small, (Order("e", "E", FIRE, "FE", "FM"),), 0, 3))
 
     def test_worst_case_formula_is_shared_with_the_jihad(self):
         for shooters, attack, total, defence in (((4, 0),), 1, 6, None), (((4, 2),), 10, 16, None), \
@@ -360,7 +364,10 @@ class GuardTests(unittest.TestCase):
 
     def test_empty_target(self):
         state = setup(war("FM", "M", "E0", 6), Fleet("FZ", "E", "E0", 0, 0, 0, False), war("FE", "E", "E0", 30))
-        self.assertIn("combat_flotte_vide_hors_tranche", deposit(state, "M", Order("m", "M", FIRE, "FM", "FZ")))
+        # Lot G (NBL-D191) : sans effet depuis P8 (NBL-D164), le tir sur une enveloppe publiée n'est plus refusé.
+        shot = Order("m", "M", FIRE, "FM", "FZ")
+        self.assertNotIn("combat_flotte_vide_hors_tranche", deposit(state, "M", shot))
+        self.assertIsNone(chain(state, (shot,), 0, 3))
 
     def test_mixed_protections(self):
         # 2 VC d'ATT 1 : 1 touche sur 3 VI et 3 VP : la base ne répartit pas (R-J04 hors base).
@@ -368,9 +375,10 @@ class GuardTests(unittest.TestCase):
         shot = Order("m", "M", PFIRE, "FM")
         with parite_fuzz.before_p8(PROFILE):
             self.assertEqual(refusal(state, shot), "repartition_protections_mixtes_hors_tranche")
-        # Lot P8 (NBL-D163) : la base applique D12 ; la garde du dépôt (NBL-D70) le refuse toujours.
+        # Lot P8 (NBL-D163) : la base applique D12 ; lot G (NBL-D191) : la garde ne le refuse plus.
         self.assertEqual(lost(finish(shot, state=state), "P0"), {"perte_vp_combat": 1})
-        self.assertEqual(deposit(state, "M", shot), {"repartition_protections_mixtes_hors_tranche"})
+        self.assertEqual(deposit(state, "M", shot), set())
+        self.assertIsNone(chain(state, (shot,), 0, 3))
         # Destruction totale certaine, même au DEF maximal : acceptée.
         strong = setup(war("FM", "M", "P0", 40), P0={"vi": 1, "vp": 1})
         self.assertEqual(deposit(strong, "M", shot), set())
@@ -393,7 +401,8 @@ class GuardTests(unittest.TestCase):
                 with parite_fuzz.before_p8(PROFILE):
                     self.assertEqual(refusal(state, shot, *orders), raised)
                 self.assertIsNone(refusal(state, shot, *orders))  # Lot P8 (NBL-D163) : D12.
-                self.assertEqual(deposit(state, "M", shot, *orders), {code})
+                self.assertEqual(deposit(state, "M", shot, *orders), set())  # Lot G (NBL-D191).
+                self.assertIsNone(chain(state, (shot, *orders), 0, 3))
                 self.assertEqual(deposit(state, "M", *orders), set())
         self.assertEqual(deposit(state, "M", shot), set())
         # VP versés par une autre flotte de l'auteur vers un monde qui n'a que des VI.
@@ -402,7 +411,8 @@ class GuardTests(unittest.TestCase):
         with parite_fuzz.before_p8(PROFILE):
             self.assertEqual(refusal(vi_only, shot, to_vp), code)
         self.assertIsNone(refusal(vi_only, shot, to_vp))  # Lot P8 (NBL-D163) : D12 ; la garde refuse toujours.
-        self.assertEqual(deposit(vi_only, "M", shot, to_vp), {code})
+        self.assertEqual(deposit(vi_only, "M", shot, to_vp), set())  # Lot G (NBL-D191).
+        self.assertIsNone(chain(vi_only, (shot, to_vp), 0, 3))
         self.assertEqual(deposit(vi_only, "M", shot), set())
         # Destruction totale certaine au DEF maximal, protections du lot comprises : acceptée et résolue.
         strong = setup(war("FM", "M", "J0", 60), J0={"vp": 1, "population": 3})
@@ -416,11 +426,12 @@ class GuardTests(unittest.TestCase):
                       E0={"industries": 3})
         move = Order("m", "M", Action.MOVE, "FM", "E0")
         # Depuis NBL-D103 (lot P2), la base reprend le relevé après l'arrivée : E0, disputé, est neutralisé.
-        # La garde refuse encore, au titre de la capture : un monde industriel change de camp.
+        # Lot G (NBL-D195) : la garde ne refuse plus le changement de camp d'un monde industriel.
         with parite_fuzz.before_p2(PROFILE):
             self.assertEqual(refusal(state, move), "blocage_industriel_variable_hors_tranche")
         self.assertIsNone(refusal(state, move))
-        self.assertEqual(deposit(state, "M", move), {"capture_en_orbite_hors_tranche"})
+        self.assertEqual(deposit(state, "M", move), set())
+        self.assertIsNone(chain(state, (move,), 0, 3))
         # Sans industrie, la base sait capturer : accepté, E0 pris par M.
         quiet = setup(war("FM", "M", "N", 4), war("FE", "E", "E0", 2), war("FO", "M", "E0", 1, peaceful=True))
         self.assertEqual(deposit(quiet, "M", move), set())
@@ -449,7 +460,8 @@ class GuardTests(unittest.TestCase):
         with parite_fuzz.before_p2(PROFILE):
             self.assertEqual(refusal(state, emigrate), "emigration_et_blocage_hors_tranche")
         # NBL-D160 (lot P7) : la base n'exécute plus que ce que le budget du poids 1 couvre et refuse l'ordre
-        # (`budget_du_poids_1_insuffisant`), au lieu du tour ; la garde, inchangée, refuse toujours au dépôt.
+        # (`budget_du_poids_1_insuffisant`), au lieu du tour ; lot G (NBL-D193) : la garde refuse toujours
+        # l'émigration et la recherche, dont un autre ordre du lot peut dépendre.
         research = Order("e", "E", Action.RESEARCH_DEP, "E0", amount=2)
         for order in (emigrate, research):
             with self.subTest(order=order.action):
@@ -491,14 +503,13 @@ class GuardTests(unittest.TestCase):
     def test_own_mine_workforce(self):
         # Mine M0 de M (capacité 2, 8 industries, 10 habitants). Depuis NBL-D89 (lot P4), la base
         # compte la main-d'œuvre de la mine selon D13 : le tour se résout (7 industries actives) et
-        # les tours suivants sans ordre aussi ; la garde, prudente, refuse encore (à relâcher dans
-        # un lot de parité).
+        # les tours suivants sans ordre aussi ; lot G (NBL-D196) : la garde ne refuse plus une mine humaine.
         state = as_mine(setup(M0={"industries": 8, "mp": 20}), "M0")
         build = Order("m", "M", Action.BUILD_VI, "M0", amount=2)
         self.assertIsNone(refusal(state, build))
         self.assertEqual(next(w for w in finish(build, state=state).final.worlds if w.id == "M0").active, 7)
-        self.assertIsNone(chain(state, (build,), 0, 2))
-        self.assertEqual(deposit(state, "M", build), {"main_d_oeuvre_miniere_hors_tranche"})
+        self.assertIsNone(chain(state, (build,), 0, 3))
+        self.assertEqual(deposit(state, "M", build), set())
         roomy = as_mine(setup(M0={"industries": 3, "mp": 20, "population": 20}), "M0")
         self.assertEqual(deposit(roomy, "M", build), set())
         self.assertIsNone(refusal(roomy, build))
@@ -656,8 +667,9 @@ class GuardTests(unittest.TestCase):
         self.assertIsNone(refusal(state, give, leave))
         fm0 = next(f for f in finish(give, leave, state=state).final.fleets if f.id == "FM0")
         self.assertEqual((fm0.owner, fm0.world, fm0.peaceful), ("P", "P0", False))
-        # La garde refuse toujours le départ d'une flotte que le lot vide : la flotte ne part pas.
-        self.assertIn("deplacement_flotte_videe_hors_tranche", deposit(state, "M", give, leave))
+        # Lot G (NBL-D194) : la garde ne refuse plus le départ d'une flotte que le lot vide ; elle reste sur place.
+        self.assertEqual(deposit(state, "M", give, leave), set())
+        self.assertIsNone(chain(state, (give, leave), 0, 3))
         # Sans le transfert, le départ est admis et résolu.
         self.assertEqual(deposit(state, "M", leave), set())
         self.assertIsNone(refusal(state, leave))
@@ -665,13 +677,13 @@ class GuardTests(unittest.TestCase):
     def test_emigration_to_a_foreign_mine_short_of_workers(self):
         # E0, mine d'E (capacité 2) d'un seul habitant : avant NBL-D89, 2 arrivants de M comptaient
         # comme migrants à la mise au point et changeaient l'extraction (`emigration_et_mine_hors_tranche`).
-        # Depuis NBL-D89 (lot P4), ils y travaillent dès ce tour (D13) : la base résout ; la garde,
-        # prudente, refuse encore.
+        # Depuis NBL-D89 (lot P4), ils y travaillent dès ce tour (D13) : la base résout ; lot G (NBL-D196) :
+        # la garde ne refuse plus.
         state = as_mine(setup(war("FM", "M", "E0", 3, peaceful=True), E0={"population": 1, "cap": 20},
                               M0={"industries": 6, "population": 20}), "E0")
         emigrate = Order("e", "M", Action.EMIGRATE, "M0", "E0", 2)
         self.assertEqual(self.draws_raising(state, emigrate, idle=2), set())
-        self.assertEqual(deposit(state, "M", emigrate), {"main_d_oeuvre_miniere_hors_tranche"})
+        self.assertEqual(deposit(state, "M", emigrate), set())
 
     def test_protection_on_a_world_that_may_turn_neutral(self):
         # N à M, 2 habitants pour 0 place : l'ouverture peut les tuer tous et rendre N neutre avant
@@ -686,13 +698,13 @@ class GuardTests(unittest.TestCase):
         # M0, mine de M (capacité 5, palier au tour suivant), 6 industries, 12 habitants au plafond :
         # avant NBL-D89, une industrie de plus ne levait pas ce tour, mais le tour suivant sans ordre
         # (`industrie_et_main_d_oeuvre_miniere_hors_tranche`). Depuis NBL-D89 (lot P4), D13 limite
-        # les industries actives et les deux tours se résolvent ; la garde, prudente, refuse encore.
+        # les industries actives et les deux tours se résolvent ; lot G (NBL-D196) : la garde ne refuse plus.
         state = as_mine(setup(M0={"industries": 6, "population": 12, "cap": 12, "vi": 12, "mp": 45}),
                         "M0", capacity=5, turns=5)
         self.assertEqual(self.draws_raising(state, idle=2), set())
         convert = Order("c", "M", Action.CONVERT_VI_TO_INDUSTRY, "M0", amount=1)
         self.assertEqual(self.draws_raising(state, convert, idle=2), set())
-        self.assertEqual(deposit(state, "M", convert), {"main_d_oeuvre_miniere_hors_tranche"})
+        self.assertEqual(deposit(state, "M", convert), set())
 
     def test_round_trip_route_stays_on_its_orbit(self):
         # B1 (3e revue) : un trajet M0 → N → M0 ramène FM sur M0 à l'étape de capture ; en guerre,
@@ -767,10 +779,15 @@ class GuardTests(unittest.TestCase):
         move = Order("m", "M", Action.MOVE, "FM", "N")
         self.assertEqual(deposit(state, "M", move), set())
         self.assertEqual(self.draws_raising(state, move, idle=3), set())
-        # Avec une flotte d'E publiée sur N (attitude inconnue de M), la prise reste refusée (M2).
+        # Avec une flotte d'E publiée sur N (attitude inconnue de M) : refusée avant le lot G (M2), acceptée depuis
+        # (NBL-D195) ; la base relève le blocage IV.7 au tour suivant, quelle que soit l'attitude de FE.
         watched = setup(war("FM", "M", "M0", 4), war("FN", "M", "N", 1, peaceful=True),
                         war("FE", "E", "N", 2, peaceful=True), N={"industries": 3})
-        self.assertEqual(deposit(watched, "M", move), {"capture_en_orbite_hors_tranche"})
+        self.assertEqual(deposit(watched, "M", move), set())
+        self.assertEqual(self.draws_raising(watched, move, idle=3), set())
+        hostile = replace(watched, fleets=tuple(replace(f, peaceful=False) if f.id == "FE" else f
+                                                for f in watched.fleets))
+        self.assertEqual(self.draws_raising(hostile, move, idle=3), set())
 
     def test_converting_vi_on_a_world_that_may_empty(self):
         # Revue finale : M0 (population 1, plafond 0) peut redevenir neutre à l'ouverture ; la conversion
@@ -814,9 +831,9 @@ class GuardTests(unittest.TestCase):
     def test_guard_reads_only_the_published_report(self):
         state = setup(war("FM", "M", "E0", 6), war("FE", "E", "E0", 3))
         me = next(p for p in state.players if p.id == "M")
-        fire = (Order("m", "M", FIRE, "FM", "FE"),)
+        fire = (Order("m", "M", FIRE, "FM", "FE"), Order("r", "M", Action.MOVE, "FM", "K0"))
         self.assertEqual(combat_guard(view("M", state), me, fire),
-                         {"tir_destruction_complete_hors_tranche": ("m",)})
+                         {"arrivee_en_guerre_monde_non_observe_hors_tranche": ("r",)})
         # Même rapport, état réel différent (FE en paix, DEF 10) : même réponse.
         other = setup(war("FM", "M", "E0", 6), war("FE", "E", "E0", 3, peaceful=True),
                       players={"E": {"defence": 10}})
@@ -1245,11 +1262,14 @@ class UnbiasedFuzzTests(unittest.TestCase):
         families = {a.name for a in Action if action_supported(PROFILE, a)}
         self.assertEqual({name for name in families if not accepted[name]}, set(), accepted)
         for key in ("tirs_du_robotron_acceptes", "points_du_robotron", "lots_acceptes",
-                    "depot:tir_destruction_complete_hors_tranche", "depot:budget_sous_blocage_hors_tranche",
-                    "depot:budget_de_production_insuffisant",
-                    "depot:surpopulation_a_l_arrivee", "depot:capture_en_orbite_hors_tranche",
-                    "depot:deplacement_flotte_videe_hors_tranche"):
+                    "depot:budget_de_production_insuffisant", "depot:surpopulation_a_l_arrivee"):
             self.assertGreater(totals[key], 0, (key, totals))
+        # Lot G (NBL-D191 à NBL-D196) : la garde ne refuse plus la destruction complète, le changement de camp
+        # d'un monde industriel ni le départ d'une flotte vidée par son lot.
+        for code in ("tir_destruction_complete_hors_tranche", "capture_en_orbite_hors_tranche",
+                     "deplacement_flotte_videe_hors_tranche", "combat_flotte_vide_hors_tranche",
+                     "repartition_protections_mixtes_hors_tranche"):
+            self.assertEqual(totals[f"depot:{code}"], 0, code)
         # `dep_insuffisant`, rare dans cet échantillon et absent depuis que NBL-D103 change le cours des
         # parties tirées, est couvert par `test_route_longer_than_the_dep_after_research`.
         # NBL-D103 (lot P2) : la base reprend le relevé du blocage ; la garde ne refuse plus à ce titre.

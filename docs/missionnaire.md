@@ -673,7 +673,8 @@ celles de M3 à M6 (Empereur, Antiquaire, Missionnaire).
   `missionnaire-cargaison/1` (lot C5, NBL-D134) étend cette garde à tous les
   tirs de toutes les classes sur une flotte d’autrui
   (`tir_destruction_complete_hors_tranche` hors de la cible du Jihad) ; M7 ne
-  change pas.
+  change pas. *Lot G* ([NBL-D191](decisions.md#nbl-d191--lot-g--garde-du-combat-relâchée-destruction-complète-cible-vide-répartition-mixte-acceptée-le-17-décembre-2026)) :
+  depuis P8 (NBL-D163), la base vide la flotte visée sans lever ; ces deux refus ne sont plus rendus.
 - **Points** ([NBL-D64](decisions.md#nbl-d64--points-du-jihad-et-vaisseaux-dun-monde-corrompu-acceptée-le-13-décembre-2026)) : +2 par vaisseau détruit de la cible, ou situé
   sur un monde corrompu par elle, sans la pénalité de D59 ; la pénalité reste due
   pour les autres. Motif `destructions_en_jihad` (« Destructions en Jihad »),
@@ -851,3 +852,13 @@ corrompu), § VI.4.2 p. 30 (une flotte ne tire pas sélectivement), § VI.1 p. 2
 PYTHONPATH=src:tests python3 -m unittest tests/test_missionnaire_tirs.py -v
 ```
 
+## Lot G — gardes relâchées (NBL-D191, NBL-D192)
+
+Dans `missionnaire-jihad/1`, `missionnaire-cargaison/1` et `missionnaire-tirs/1`, le dépôt ne refuse plus le tir qui
+peut vider sa cible (`tir_en_jihad_destruction_complete_hors_tranche`, et `tir_destruction_complete_hors_tranche` de
+la garde de C5, environ 10 % des lots tirés) ni deux tirs du même auteur sur les mêmes protections
+(`tirs_concentres_protections_hors_tranche`). Points du Jihad (NBL-D63 à NBL-D66), pénalités, martyrs et cargaison
+(NBL-D134, NBL-D179 à NBL-D185) lisent les pertes et ne supposent pas que la cible survit : contournés, ces refus
+n’ont jamais fait lever un lot seul ni les 3 tours suivants sans ordre (mesures :
+[G — gardes relâchées](parite-depot-resolution.md#g--gardes-relâchées)). `missionnaire-penalites/1` et les profils
+antérieurs, sans l’invariant NBL-D70, gardent le refus des tirs concentrés sur les protections.
