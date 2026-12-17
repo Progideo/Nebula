@@ -2428,8 +2428,6 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None, ope
     bombers, bomb_builders = defaultdict(set), set()
     # Lot R6 : joueurs qui émigrent des robots, ou des populations, vers chaque monde au poids 5.
     robot_senders, human_senders = defaultdict(set), defaultdict(set)
-    # Lot R9 : mondes visés par un tir sur les populations ou les industries, ou sur les protections.
-    world_fired, protection_fired = set(), set()
     for o in orders:
         if (o.action in POSTURES or o.action in DIRECTIONAL_DECLARATIONS
                 or o.action in (Action.SUPPRESS_AMBUSH, Action.DECLARE_JIHAD)):  # Déclarations du poids 1.
@@ -2616,12 +2614,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None, ope
                 raise InvalidTurn("tir_monde_ou_orbite_invalide")
             if world.kind != "ordinaire" or world.mining_capacity or isinstance(world, MiningWorld):
                 raise UnsupportedScenario("tir_monde_mine_hors_tranche")
-            world_fired.add(world.id)
         elif o.action is Action.FIRE_PROTECTIONS:
             fleet = fleets.get(o.subject)
             world = worlds[fleet.world] if fleet is not None else None
-            if fleet is not None:
-                protection_fired.add(fleet.world)
             if (fleet is None or fleet.owner != o.player or world.kind != "ordinaire"
                     or world.mining_capacity or world.owner in (None, o.player)):
                 raise InvalidTurn("tir_protections_ou_orbite_invalide")
@@ -2679,10 +2674,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None, ope
     for (ident, ship), required in world_probes.items():
         if required > getattr(worlds[ident], ship):
             raise InvalidTurn(f"{ship}_de_sondage_insuffisants")
-    if world_fired & protection_fired:
-        # NBL-D151 : tir sur les protections et tir sur les populations ou les industries d'un même monde ; le partage
-        # des VP et des VI entre les deux tirs, lus sur le même état, n'est pas tranché.
-        raise UnsupportedScenario("tir_monde_et_protections_hors_tranche")
+    # Lot H (NBL-D199) : un tir sur les protections et un tir sur les populations ou les industries d'un même monde
+    # ne lèvent plus `tir_monde_et_protections_hors_tranche` (NBL-D151). Les protections sont détruites d'abord
+    # (R02 § VIII.1 p. 47, « phase 1 ») ; le tir sur le monde est calculé ensuite sur les VP ou VI restants.
     for ident, players_here in sorted(bombers.items()):
         # NBL-D101 : bombes de plusieurs joueurs, ou bombe et attaque de robots, sur un même monde au même tour.
         if len(players_here) > 1:
@@ -3352,6 +3346,12 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
     for o in sorted(attacks, key=lambda o: o.id):
         before, now = before_attack[o.subject], fleets[o.subject]
         robots = 2 * max(0, o.amount // 2 - (before.vc - now.vc))
+        if not robots and not (now.vc + now.vt):
+            # Lot H (NBL-D198) : la flotte vidée par les tirs du poids 14 (d'un autre joueur : le dépôt refuse
+            # l'attaque qui vide sa propre flotte) ne lance aucun robot ; l'ordre est sans effet, motif `flotte_vide`,
+            # comme le saut d'une flotte vidée (« Reste-t-il des vaisseaux à la flotte ? », R02 § VIII.1 p. 47).
+            outcome(o, "flotte_vide")
+            continue
         fleets[now.id] = after = replace(now, vc=now.vc - robots // 2)
         if not (after.vc + after.vt):
             raise UnsupportedScenario("attaque_robots_flotte_videe_hors_tranche")
@@ -4972,8 +4972,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                for o in attacks if worlds[fleets[o.subject].world].owner not in (None, o.player))
 
     # Lot R9 (R02 § VII.1.1 p. 36, § VII.1.2 p. 37, § VIII.1 p. 47) : tirs sur les populations et les industries du
-    # monde d'orbite, calculés sur l'état qui précède les tirs de flotte (comme les tirs sur protections, que
-    # `_check_orders` tient sur d'autres mondes) ; VP puis populations, VI puis industries (NBL-D146, NBL-D147).
+    # monde d'orbite, calculés sur l'état qui précède les tirs de flotte, après les tirs sur protections appliqués
+    # ci-dessus (NBL-D199, « phase 1 » de § VIII.1 p. 47) ; VP puis populations, VI puis industries (NBL-D146, NBL-D147).
     world_aggressions, world_fire_kills, world_fire_industries = (), Counter(), Counter()
     world_fire_orders = tuple(o for o in orders if o.action in WORLD_FIRE_ACTIONS)
     if world_fire_orders:
