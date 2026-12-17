@@ -5348,7 +5348,8 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   égalité le premier nom, nombre), dans l’ordre des joueurs ; aucun point pour des robots détruits (NBL-D84).
   L’ordre de saisie et l’ordre des identifiants ne changent rien.
 - **Classe** : information cachée entre joueurs (NBL-D70, NBL-D86) devenue résolue ; première levée combinée des
-  scènes après le lot H (43 sur 14 904 tours, graine 7).
+  scènes après le lot H (43 sur 14 904 tours, graine 7) ; hors des mondes perturbés (condition ci-dessus), elle
+  reste levée.
 - **Exemple** : E0 (Empereur E, 10 habitants). M lance 4 robots depuis FM, J en lance 2 depuis FJ. Conflit A4 : M
   garde 4 − 2 = 2 robots (pertes : 2 robots de J, 2 de M). Ses 2 robots tuent 8 habitants et meurent
   (10 // 4 = 2) : E0 garde 2 habitants. Sur P0 (robotisé de P, 10 robots), M 20 et J 4 : M garde 20 − 14 = 6 et prend
@@ -5415,10 +5416,13 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   non traitées : `emigrations_robots_concurrentes_hors_tranche` et `emigration_robots_et_populations_hors_tranche`
   (NBL-D93, 3 à 7 cas : plusieurs chemins du poids 5, robots émigrés et déchargés, connaissance du dépôt), et
   `interaction_en_trajet_hors_tranche` (trajets croisés).
-- **Mesures** (graine 7, 7 × 3 000 scènes, 14 904 tours combinés) : `attaques_robots_concurrentes_hors_tranche`
-  43 → 0 ; 43 tours nouvellement résolus, 14 861 identiques, 0 écart interdit (`--comparer` contre `main`) ;
-  199 reprises exactes (dont les 43), 0 échec ; `parite_fuzz.py` (avec et sans `--pirates`) identique octet pour
-  octet ; `parties 21 10` identique. Détail : `docs/parite-depot-resolution.md`, section « I — concurrences ».
+- **Mesures** (après la condition des mondes perturbés) : graine 7, 1 500 scènes,
+  `attaques_robots_concurrentes_hors_tranche` 24 → 2 (les 2 restants, `tirs:7:32:E+J+M` et `tirs:7:32:J+M`, ont un
+  tir sur les populations du monde visé), 22 tours nouvellement résolus, 7 522 identiques, 0 écart interdit
+  (`--comparer` contre `main`) ; graine 11, 800 scènes (revue de contrôle) : 18 → 0, 4 094 identiques, 0 écart
+  interdit ; reprises `--reprise-tous` : 1 961 (graine 7, 400 scènes) et 1 612 (graine 11, 300 scènes) exactes,
+  aucun refus ; `parite_fuzz.py` (avec et sans `--pirates`) identique octet pour octet ; `parties 21 10`
+  identique. Avant la condition, la mesure à 7 × 3 000 scènes donnait 43 → 0. Détail : `docs/parite-depot-resolution.md`, section « I — concurrences ».
 - **Lien** : `tests/test_attaques_concurrentes.py` (`ConcurrentAttackCheckpointTests`,
   `ConcurrentAttackOutcomeForgeryTests`, `DisturbedWorldTests`, `EmptiedFleetFrameTests`),
   [I — concurrences](parite-depot-resolution.md#i--concurrences).
