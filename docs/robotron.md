@@ -1366,8 +1366,9 @@ résolutions (`resolve_turn`) des modules de test de C1 à C5, R1 à R8, M7 et `
   `repartition_protections_mixtes_hors_tranche`) : corrigé au dépôt dans les onze profils de la garde (NBL-D155).
 - § VIII.1 (poids 14 : phase 1 sur les vaisseaux de protection, phase 2 sur le reste) donne une piste pour la
   combinaison tir sur protections et tir sur le monde que NBL-D151 laisse hors tranche.
-- Le tir sur les protections et le tir sur les populations ou les industries d’un même monde restent hors tranche ;
-  entre deux joueurs, la combinaison lève (information cachée).
+- Le tir sur les protections et le tir sur les populations ou les industries d’un même monde restent refusés au
+  dépôt dans un même lot ; entre deux joueurs, la combinaison levait (information cachée). *Résolue par le lot H*
+  (NBL-D199) : les protections d’abord, puis le tir sur le monde sur les VP ou VI restants.
 - Martyrs et convertis d’un monde : hors de la chaîne du Robotron ; repris dans la chaîne du Missionnaire par le
   lot « Martyrs » (`missionnaire-tirs/1`, NBL-D179 à NBL-D185, voir [missionnaire.md](missionnaire.md#lot--martyrs---profil-missionnaire-tirs1)).
 - Le brouillon web affiche ces ordres (libellés, conditions, refus) mais ne les propose pas encore.
@@ -1442,3 +1443,25 @@ MP (bornes de P6, NBL-D157), protection d’un monde qui peut redevenir neutre, 
 trajet par un monde occupé. Elle garde aussi `arrivee_en_guerre_monde_non_observe_hors_tranche` (information
 cachée) et le refus des ordres sur un monde qu’un « D x R » peut prendre (NBL-D144, un seul refus mesuré). Plusieurs
 de ces refus restent en partie excessifs (voir le tableau de mesure).
+
+Limite relevée par la revue de G, *réglée par le lot H* (NBL-D198) : un tir désormais accepté qui vide la flotte d’une
+attaque de robots d’un autre joueur faisait lever le tour combiné (`attaque_robots_flotte_videe_hors_tranche`) ;
+l’attaque est maintenant sans effet, motif `flotte_vide`.
+
+## Lot H — tours combinés (NBL-D198 à NBL-D200)
+
+La résolution des lots acceptés de plusieurs joueurs, ensemble, ne lève plus dans les deux classes les plus
+fréquentes de la mesure (détail : [H — tours combinés](parite-depot-resolution.md#h--tours-combinés)) :
+
+- attaque de robots d’une flotte vidée par les tirs d’un autre joueur : sans effet, `flotte_vide` (NBL-D198) ;
+- tir sur les protections et tir sur les populations ou les industries d’un même monde par deux joueurs : protections
+  d’abord (R02 § VIII.1 p. 47), puis le tir sur le monde (NBL-D199).
+
+**Limites restantes** (information cachée entre joueurs, toujours levée au tour combiné) : attaques de robots de
+deux joueurs sur un même monde (`attaques_robots_concurrentes_hors_tranche`, NBL-D86), émigrations de robots de deux
+joueurs vers un même monde (`emigrations_robots_concurrentes_hors_tranche`, NBL-D93).
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_tours_combines.py -v
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 7 3000
+```

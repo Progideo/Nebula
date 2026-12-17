@@ -197,7 +197,9 @@ class OutsideSliceTests(unittest.TestCase):
     def test_protection_fire_on_the_same_world(self):
         state = setup(war("FM", "M", "J0", 4), war("GM", "M", "J0", 4), J0={"vp": 2})
         orders = (fire("a", "M", "FM"), Order("b", "M", Action.FIRE_PROTECTIONS, "GM"))
-        self.assertEqual(refusal(state, *orders), "tir_monde_et_protections_hors_tranche")
+        # Lot H (NBL-D199) : la base résout le cas (protections d'abord, puis le tir sur le monde sur les VP restants) ;
+        # le dépôt refuse toujours les deux tirs dans un même lot (NBL-D151).
+        self.assertIsNone(refusal(state, *orders))
         self.assertEqual(deposit(state, "M", *orders), {"tir_monde_et_protections_hors_tranche"})
 
     def test_mines_and_unseen_worlds(self):

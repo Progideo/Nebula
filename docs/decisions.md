@@ -5146,7 +5146,8 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   des ordres de l’autre joueur, donc de l’information cachée admise par NBL-D70 ; elle était inatteignable sur `main`,
   où le tir était refusé. Un tir partiel ne la déclenche pas (les VC perdus sont pris d’abord sur ceux qui devaient
   devenir des robots). À régler dans la base par un lot suivant : une attaque dont la flotte est vidée ne lance aucun
-  robot, avec un motif d’issue, au lieu de lever.
+  robot, avec un motif d’issue, au lieu de lever. *Réglée par le lot H* (NBL-D198) : l’attaque est sans effet, motif
+  `flotte_vide`.
 - **Mesures** : voir NBL-D197 et `docs/parite-depot-resolution.md`, section « G — gardes relâchées ». Contournés un
   par un, ces refus n’ont jamais fait lever un lot seul ni les 3 tours suivants sans ordre (0 levée sur plus de
   4 000 lots refusés au départ de `main`), y compris sur une cible vidée portant robots, populations ou convertis.
@@ -5236,6 +5237,79 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   dont 800 à Pirate) : traces identiques. Le fuzz court de NBL-D70 (`UnbiasedFuzzTests`, `FuzzTests` de R4) a trouvé
   deux levées pendant le lot, d’où le resserrement de NBL-D193.
 - **Limites** : voir la section « G — gardes relâchées » de `docs/parite-depot-resolution.md`.
+
+## NBL-D198 — Lot H : attaque de robots d’une flotte vidée par les tirs, sans effet (acceptée le 17 décembre 2026)
+
+- **Périmètre** : résolution du poids 14 (`coloniser._resolve_robot_attacks`), tous les profils dotés de l’attaque de
+  robots (`robotron_attack_supported` : `robotron-attaque/1` et ses successeurs, jusqu’à `robotron-tirs/1`).
+- **Règle** : une attaque de robots (« F_f T x R ») dont la flotte n’a plus aucun vaisseau après les tirs du même
+  poids, et qui ne lance donc aucun robot (les VC perdus sont pris d’abord sur ceux qui devaient se transformer,
+  NBL-D85), est sans effet : une seule issue, non appliquée, au poids 14 et au nom du joueur de l’ordre, motif
+  `flotte_vide` ; aucun évènement `attaque_robots`, aucun conflit sur le monde, aucun point. Elle remplace la levée
+  `attaque_robots_flotte_videe_hors_tranche` de la résolution. L’attaque reste une agression notée avant les dégâts
+  (§ VII.1.3 p. 39, § VIII.1 p. 47) : les tirs conditionnels qu’elle déclenche ne changent pas.
+- **Classe** : information cachée entre joueurs (NBL-D70) devenue résolue ; la combinaison n’était atteignable que
+  depuis le lot G (NBL-D191), qui accepte le tir qui vide sa cible.
+- **Exemple** : J (Robotron), FJ à 4 VC sur E0, « FJ T 2 R » ; E, FE à 20 VC, « FE * FJ ». Chaque lot est accepté et se
+  résout seul ; ensemble, FJ perd ses 4 VC, l’attaque porte `flotte_vide` et E0 n’est pas attaqué (mêmes mondes que le
+  tir seul). Un tir partiel ne change rien : 1 VC perdu sur 4, « FJ T 4 R » lance encore 2 robots.
+- **Sources R02** : § VI.5.1 pp. 31–32 (« il est donc possible que le nombre de robots largués sur le monde soit
+  inférieur à celui indiqué ») ; § VIII.1 p. 47 (actes de combat notés avec leurs dégâts potentiels, puis
+  « Résolution des déplacements (Reste-t-il des vaisseaux à la flotte ?) », puis « Résolution des conflits issus des
+  attaques de robots »). Motif sur le modèle de NBL-D164 (`flotte_vide`) et NBL-D167.
+- **Hors règle (inchangé)** : une flotte vidée de ses VT par le feu après avoir transformé tous ses VC lance ses
+  robots et lève toujours `attaque_robots_flotte_videe_hors_tranche` (non mesuré dans le lot) ; la sœur de
+  `_check_orders` (attaque qui vide sa propre flotte) reste refusée au dépôt et levée à la résolution.
+- **Lien** : `tests/test_tours_combines.py` (`EmptiedAttackTests`), `tests/tours_combines_mesure.py`.
+
+## NBL-D199 — Lot H : tir sur les protections et tir sur le monde au même tour, protections d’abord (acceptée le 17 décembre 2026)
+
+- **Périmètre** : résolution du poids 14 des profils dotés du tir sur un monde (`world_fire_supported` :
+  `robotron-tirs/1`, `missionnaire-tirs/1`).
+- **Règle** : quand un monde subit au même tour un tir sur ses protections (« F_f * M ») et un tir sur ses populations
+  ou ses industries (« F_f * P », « F_f * I »), les tirs sur les protections sont appliqués d’abord (NBL-D163,
+  NBL-D168 s’il y en a plusieurs) ; le tir sur le monde est calculé ensuite, comme NBL-D146 et NBL-D147, sur les VP
+  ou VI restants : ses pertes prennent d’abord les VP (resp. VI) qui restent, puis les populations (resp. les
+  industries). Chaque tireur garde ses destructions (points de NBL-D69 et NBL-D150). Remplace la levée
+  `tir_monde_et_protections_hors_tranche` de la résolution (NBL-D151). Le dépôt refuse toujours les deux tirs dans
+  un même lot (`knowledge.validate`) : aucune acceptation ne change.
+- **Classe** : information cachée entre joueurs (NBL-D70, NBL-D151) devenue résolue ; NBL-D195 la rendait aussi
+  atteignable sur un monde industriel.
+- **Exemple** : J0 (J, 5 habitants, 3 VP). P, 4 VC, tire sur les protections : 2 VP. E, 3 VC, tire sur les populations :
+  2 pertes, le dernier VP puis 1 habitant. Seul, le tir de E aurait détruit 2 VP et aucun habitant. Avec 1 VP, P le
+  détruit et les 2 pertes de E tuent 2 habitants.
+- **Sources R02** : § VIII.1 p. 47 (« On applique les dégâts : phase 1 : on détruit les vaisseaux de protection ;
+  phase 2 : on fait le reste des dégâts ») ; § VII.1.1 p. 36 (« Les VP seront détruits avant les populations »,
+  « Les VI seront détruits avant les industries »). Voisines : NBL-D146 (calcul « après les tirs sur protections »),
+  NBL-D147, NBL-D166 (même lecture de la phase 1 pour les trajets), NBL-D168.
+- **Lecture écartée** : deux tirs lus sur le même état d’avant les tirs, les VP comptés une fois au plus par les deux
+  (somme plafonnée, part de chaque tireur au prorata) : elle gaspille la perte du tir sur le monde sur des VP déjà
+  détruits, ce que la phase 1 de § VIII.1 exclut, et demande un partage que la règle ne donne pas.
+- **Lien** : `tests/test_tours_combines.py` (`WorldAndProtectionFireTests`), `tests/test_robotron_tirs.py`
+  (`OutsideSliceTests.test_protection_fire_on_the_same_world`).
+
+## NBL-D200 — Lot H : correction sur place, point de reprise et mesures des tours combinés (acceptée le 17 décembre 2026)
+
+- **Politique de version (NBL-D55, comme P8 et NBL-D169)** : NBL-D198 et NBL-D199 s’appliquent sur place, sans
+  nouveau profil. (1) Chaque règle ne joue que dans un tour qui levait `attaque_robots_flotte_videe_hors_tranche` ou
+  `tir_monde_et_protections_hors_tranche` : ailleurs, calcul et ordre des évènements sont inchangés. (2) Format publié
+  identique : `flotte_vide` est un motif d’issue existant ; les évènements d’un tour nouvellement résolu sont de types
+  existants (`tir_protections`, `tir_populations`, `perte_vp_combat`, …). (3) Rejeu et restauration identiques : un
+  tour résolu avant H n’a ni attaque `flotte_vide` ni tir sur un monde dont les protections sont visées. Le dépôt
+  n’est pas touché ; aucun prédicat de profil nouveau, aucun paramètre nouveau (les doubles de `BlockadeWindow`,
+  `plan_piracy` et `_apply_piracy` ne sont pas concernés).
+- **Point de reprise** (`_checkpoint._valid_result_world_fire`) : les pertes de VP et de VI publiées au poids 14 par
+  les flottes qui tirent sur les protections sont retirées des mondes du cadre d’avant « 14 » avant de refaire le plan
+  des tirs sur un monde ; elles sortent du décompte des pertes du plan. Un tour où le tir sur le monde serait publié
+  comme lu avant les protections est refusé. L’attaque `flotte_vide` n’ajoute aucun évènement ni robot : les
+  contrôles de R5 et R8 (robots lancés bornés par les ordres, ensemble robotisé) l’acceptent sans changement. Même
+  limite que NBL-D162 : le recalcul fait confiance aux cadres stockés et aux pertes des tirs sur les protections.
+- **Outil de mesure** : `tests/tours_combines_mesure.py` (scènes d’orbite disputée des profils `robotron-combat/1`,
+  `robotron-attaque/1`, `robotron-cargaison/1`, `robotron-tirs/1`, `cargaison-populations/1` à `/3`, paires et
+  triplets de lots acceptés de joueurs différents, chacun résolu seul sans levée ; parties de mi-partie des onze
+  modes de la garde). Chaque tour où joue une règle de H passe par un cycle réel et le point de reprise.
+- **Mesures** : voir `docs/parite-depot-resolution.md`, section « H — tours combinés ».
+- **Lien** : `tests/test_tours_combines.py`, [H — tours combinés](parite-depot-resolution.md#h--tours-combinés).
 
 ## Hors périmètre de la référence documentaire
 

@@ -910,11 +910,25 @@ def _valid_result_world_fire(initial, orders, result) -> bool:
     labels = [frame.phase for frame in result.phases]
     planned = ()
     actual, expected = Counter(), Counter()
+    shooters = {o.subject for o in orders if o.action is Action.FIRE_PROTECTIONS}
+    protection_losses = Counter()
+    for e in result.events:
+        if e.phase == "14" and e.kind in ("perte_vp_combat", "perte_vi_combat") and e.target in shooters:
+            if type(e.amount) is not int or e.amount < 1:
+                return False
+            protection_losses[(e.subject, e.kind[6:8])] += e.amount
     if fire:
         if "14" not in labels[1:]:
             return False
         before = result.phases[labels.index("14") - 1]
         worlds, fleets = {w.id: w for w in before.worlds}, {f.id: f for f in before.fleets}
+        # Lot H (NBL-D199) : les tirs sur les protections sont appliqués d'abord (« phase 1 ») ; le tir sur un monde
+        # dont les protections sont aussi visées se calcule sur les VP et VI restants, lus sur leurs pertes publiées.
+        for (ident, kind), amount in protection_losses.items():
+            world = worlds.get(ident)
+            if world is None or getattr(world, kind) < amount:
+                return False
+            worlds[ident] = replace(world, **{kind: getattr(world, kind) - amount})
         players = {p.id: p for p in result.players}
         aims = jihad_targets(result.jihad) if result.jihad else {}
         faiths = None
@@ -961,7 +975,8 @@ def _valid_result_world_fire(initial, orders, result) -> bool:
                 return False
     targeted = {shot.world for shot in planned}
     for e in result.events:
-        if e.kind in WORLD_FIRE_KINDS or (e.kind in ("perte_vp_combat", "perte_vi_combat") and e.subject in targeted):
+        if e.kind in WORLD_FIRE_KINDS or (e.kind in ("perte_vp_combat", "perte_vi_combat") and e.subject in targeted
+                                          and e.target not in shooters):
             actual[(e.phase, e.kind, e.subject, e.player, e.target, e.amount)] += 1
     if actual != expected:
         return False

@@ -1916,7 +1916,90 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer ref.json cand.json
   `attaque_robots_flotte_videe_hors_tranche` (11 cas sur 2 932 paires de lots acceptés en orbite disputée, revue
   du lot ; voir NBL-D191). Le tir sur les protections d’un joueur et sur les populations d’un autre
   (`tir_monde_et_protections_hors_tranche`) existait déjà sur un monde sans industrie ; NBL-D195 le rend aussi
-  atteignable sur un monde industriel. Correction de la base à prévoir dans un lot suivant.
+  atteignable sur un monde industriel. Correction de la base à prévoir dans un lot suivant. *Réglé par le lot H*
+  (NBL-D198, NBL-D199) : voir [H — tours combinés](#h--tours-combinés).
+
+## H — tours combinés
+
+Lot H, [NBL-D198](decisions.md#nbl-d198--lot-h--attaque-de-robots-dune-flotte-vidée-par-les-tirs-sans-effet-acceptée-le-17-décembre-2026)
+à [NBL-D200](decisions.md#nbl-d200--lot-h--correction-sur-place-point-de-reprise-et-mesures-des-tours-combinés-acceptée-le-17-décembre-2026).
+NBL-D70 garantit qu’un lot accepté ne fait pas lever la résolution s’il est résolu seul ; la combinaison des lots
+acceptés de plusieurs joueurs pouvait encore lever (information cachée admise par NBL-D70). Le lot H mesure ces
+levées et fait résoudre par la base les deux classes les plus fréquentes, sur place (NBL-D55) :
+
+| Classe (code levé au tour combiné) | Règle | Décision |
+|---|---|---|
+| `attaque_robots_flotte_videe_hors_tranche` : un tir d’autrui vide la flotte d’une attaque de robots | l’attaque ne lance aucun robot, issue non appliquée `flotte_vide` | NBL-D198 |
+| `tir_monde_et_protections_hors_tranche` : un joueur tire sur les protections, un autre sur les populations ou les industries | protections d’abord (§ VIII.1 p. 47, phase 1), puis le tir sur le monde sur les VP ou VI restants | NBL-D199 |
+
+### Mesure
+
+`tests/tours_combines_mesure.py`. Familles : `scenes` (orbite disputée, générateur de la revue de G ; deux ou trois
+joueurs de l’orbite déposent chacun un lot, rejoué au dépôt réel jusqu’à l’acceptation ; un lot qui lève seul ou dans
+les 3 tours sans ordre suivants est écarté ; chaque paire et le triplet sont résolus ensemble), `martyrs`
+(`missionnaire-tirs/1`, tir sur les protections d’un joueur et tir sur le monde d’un autre, avec convertis) et
+`parties` (mi-partie des onze modes de `robotron_mi_partie.py`, tous les lots acceptés ensemble puis chaque paire).
+Tours combinés levés, `main` (`6071684`) puis la branche, mêmes lots (dépôt inchangé) :
+
+| Code | scènes Robotron (graine 7, 4 × 3 000 scènes, 8 672 tours) avant → après | scènes `cargaison-populations/1` à `/3` (graine 7, 3 × 3 000, 6 232 tours) | `martyrs` (graine 9, 1 500 galaxies, 1 317 tours) | `parties` (graine 21, 60 par mode, 13 136 tours) |
+|---|---|---|---|---|
+| `attaque_robots_flotte_videe_hors_tranche` | 64 → **0** | 67 → **0** | — | 0 → 0 |
+| `tir_monde_et_protections_hors_tranche` | 25 → **0** | 0 → 0 | 1 317 → **0** | 0 → 0 |
+| `attaques_robots_concurrentes_hors_tranche` (NBL-D86) | 18 → 18 | 25 → 25 | — | 0 → 0 |
+| `emigrations_robots_concurrentes_hors_tranche` (NBL-D93) | 3 → 3 | 0 → 0 | — | 0 → 0 |
+| `interaction_en_trajet_hors_tranche` | 0 → 0 | 0 → 0 | — | 82 → 82 |
+
+Par profil des scènes (avant) : `attaque_robots_flotte_videe_hors_tranche` 30 (`robotron-attaque/1`), 14
+(`robotron-cargaison/1`), 20 (`robotron-tirs/1`), 16, 22, 29 (`cargaison-populations/1` à `/3`) ; aucun dans
+`robotron-combat/1`, sans attaque de robots. Les générateurs de mi-partie ne produisent pas ces combinaisons ; la
+levée combinée la plus fréquente y est `interaction_en_trajet_hors_tranche` (trajets croisés, inchangée). Les
+profils lançables de `parite_fuzz.py` n’ont ni attaque de robots ni tir sur un monde : aucun de leurs refus « dus aux
+ordres » n’est d’une classe de H.
+
+**Différentiel** (processus séparés, `main` puis la branche) : `tours_combines_mesure.py --comparer` sur les trois
+familles de traces : 8 583 + 6 165 tours combinés résolus identiques, 0 écart interdit ; seuls changent les 89 + 67
++ 1 317 tours qui levaient une classe de H, désormais résolus. `parite_fuzz.py 300 --traces` et
+`150 --pirates --traces` : fichiers identiques octet pour octet (3 600 + 600 galaxies, 13 380 + 2 172 tours résolus).
+Mi-partie (`parties`, graine 21) : compteurs identiques sur `main` et la branche ; les 106 lots qui lèvent seuls y
+sont les mêmes (codes `interaction_en_trajet_hors_tranche` et `traversee_trou_noir_hors_tranche` sur un
+échantillon : information cachée de NBL-D70, inchangée par H).
+
+**Reprise** : chaque tour nouvellement résolu passe par un cycle réel (dépôts des joueurs, clôture, résolution,
+publication) puis `_checkpoint.capture` et `restore` : 89 + 67 + 1 317 reprises exactes, 0 échec.
+
+**Simulation massive** (branche, graine 8, 7 × 4 000 scènes ; graine 22 en mi-partie) : 20 012 tours combinés de
+scènes, 0 levée des classes de H, 190 tours où joue une règle de H, 190 reprises exactes ; restent 56
+`attaques_robots_concurrentes_hors_tranche`, 4 `emigrations_robots_concurrentes_hors_tranche`, 3
+`emigration_robots_et_populations_hors_tranche`. Mi-partie : 13 039 tours combinés, seules 76
+`interaction_en_trajet_hors_tranche`.
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 7 3000                  # compteurs et reprises
+PYTHONPATH=<src de main>:tests python3 tests/tours_combines_mesure.py scenes 7 3000 --traces > ref.json
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 7 3000 --traces > cand.json
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer ref.json cand.json
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py martyrs 9 1500 [--traces]
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60
+```
+
+### Limites de H
+
+- **Attaques de robots concurrentes** (`attaques_robots_concurrentes_hors_tranche`, NBL-D86) : désormais la première
+  levée combinée des scènes (43 sur 14 904 tours, graine 7). R02 § VI.5.1 ne règle que le duel d’un attaquant contre
+  les robots du monde ; l’ordre entre deux attaquants et les populations n’est pas tranché. Non traité.
+- **Émigrations de robots concurrentes**, ou robots et populations vers un même monde (NBL-D93) : rares (3 à 7).
+  Non traitées.
+- **Trajets croisés** (`interaction_en_trajet_hors_tranche`) : première levée combinée en mi-partie (82 sur
+  13 136) ; hors des profils où P8 et NBL-D165 la résolvent. Non traitée.
+- **Flotte vidée de ses VT après avoir transformé tous ses VC** : elle lance ses robots et lève toujours
+  `attaque_robots_flotte_videe_hors_tranche` ; aucun cas dans la mesure.
+- **Point de reprise** : le plan des tirs sur un monde lit les pertes publiées des tirs sur les protections, sans
+  refaire leur calcul (même limite que NBL-D162).
+- Les scènes sont des orbites tirées au hasard, non toutes atteignables en partie ; la chaîne du Jihad
+  (`missionnaire-jihad/1`, `missionnaire-cargaison/1`) n’a ni attaque de robots ni tir sur un monde et n’est pas
+  mesurée par H.
 
 ## Limites
 
