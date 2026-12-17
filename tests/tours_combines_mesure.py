@@ -37,7 +37,8 @@ Profils des scènes : `combat` (robotron-combat/1), `attaque` (robotron-attaque/
 (robotron-cargaison/1), `tirs` (robotron-tirs/1), `c1`, `c3`, `c4` (cargaison-populations/1 à /3) ; défaut :
 les sept. `--comparer` exige que tout tour combiné
 résolu dans la référence ait la même empreinte dans le candidat, et que tout tour qui change levait dans la
-référence un code de `CODES_H`.
+référence un code de `CODES_H` ou de `CODES_I` (lot I, NBL-D201 : attaques de robots concurrentes, qui
+jouent aussi la reprise).
 """
 
 from collections import Counter
@@ -55,6 +56,8 @@ from nebula.coloniser import (
 
 # Codes de levée combinée que le lot H fait résoudre par la base (NBL-D198, NBL-D199).
 CODES_H = frozenset(("attaque_robots_flotte_videe_hors_tranche", "tir_monde_et_protections_hors_tranche"))
+# Lot I (NBL-D201) : attaques de robots de plusieurs joueurs sur un même monde au même tour.
+CODES_I = frozenset(("attaques_robots_concurrentes_hors_tranche",))
 
 
 def _bases():
@@ -213,6 +216,13 @@ def h_rule_played(orders, result) -> bool:
     protections au même tour)."""
     attacks = {o.id for o in orders if o.action is Action.ROBOT_ATTACK}
     if any(o.id in attacks and getattr(o, "reason", None) == "flotte_vide" for o in result.outcomes):
+        return True
+    # Lot I (NBL-D201) : attaques de robots de plusieurs joueurs lancées sur un même monde.
+    launched = {}
+    for e in result.events:
+        if e.kind == "attaque_robots" and e.amount:
+            launched.setdefault(e.target, set()).add(e.player)
+    if any(len(players) > 1 for players in launched.values()):
         return True
     fleets = {f.id: f.world for f in result.phases[0].fleets} if result.phases else {}
     shot = {fleets.get(o.subject) for o in orders if o.action in WORLD_FIRE_ACTIONS}
@@ -450,7 +460,7 @@ def compare(reference, candidate):
             out["identiques"] += 1
         elif cand is None:
             bad.append((key, ref, None))
-        elif ref.startswith("leve:") and ref[5:] in CODES_H:
+        elif ref.startswith("leve:") and ref[5:] in CODES_H | CODES_I:
             out["nouvellement_resolus" if not cand.startswith("leve:") else "autre_levee_apres_H"] += 1
         else:
             bad.append((key, ref, cand))

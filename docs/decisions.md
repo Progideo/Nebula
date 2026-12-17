@@ -5325,6 +5325,80 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
 - **Mesures** : voir `docs/parite-depot-resolution.md`, section « H — tours combinés ».
 - **Lien** : `tests/test_tours_combines.py`, [H — tours combinés](parite-depot-resolution.md#h--tours-combinés).
 
+## NBL-D201 — Lot I : attaques de robots de plusieurs joueurs sur un même monde, conflit A4 d’abord (acceptée le 17 décembre 2026)
+
+- **Périmètre** : résolution du poids 14 (`coloniser._resolve_robot_attacks`, `_concurrent_robot_attacks`,
+  `robot_attack_clash`), tous les profils dotés de l’attaque de robots (`robotron_attack_supported` :
+  `robotron-attaque/1` et ses successeurs jusqu’à `robotron-tirs/1`, `cargaison-populations/1` à `/3`). Le contrôle
+  du lot (`_check_orders`) ne lève plus `attaques_robots_concurrentes_hors_tranche` (NBL-D86) ; les autres refus de
+  l’attaque (bombe et attaque sur un même monde, NBL-D101, mines, cargaison) sont inchangés. Le dépôt n’est pas
+  touché : un lot ne contient que les ordres d’un joueur.
+- **Règle** : sur un monde où au moins deux joueurs lancent des robots au même tour (robots lancés après les tirs du
+  poids 14, NBL-D85 ; flottes d’un même joueur additionnées, NBL-D86), les forces de robots s’affrontent d’abord entre
+  elles, simultanément, selon le conflit multilatéral A4 (`conversion.clash_robots`) : la plus nombreuse garde sa
+  force moins la somme des autres ; à égalité en tête ou sans survivant, aucune. Sur un monde robotisé, les robots du
+  propriétaire sont une force de plus (ajoutée à ses robots lancés s’il attaque aussi, comme le renfort de § VI.5.1) :
+  le vainqueur garde la différence et prend le monde avec ses protections ; sans vainqueur, le monde devient neutre et
+  vide (A4), évènement `monde_vide_apres_attaque` au nom de la plus forte des forces lancées. Sur un monde humain ou
+  vide, les robots survivants du vainqueur attaquent ensuite les populations exactement comme une attaque seule
+  (`_robot_assault` : 1 robot tue 4 populations, 4 populations tuent 1 robot, NBL-D82, points de NBL-D84) ; sans
+  survivant, il ne se passe rien. Les pertes du conflit entre robots sont publiées en évènements
+  `robots_detruits` (monde, joueur dont les robots sont détruits, adversaire = la plus forte des autres forces, à
+  égalité le premier nom, nombre), dans l’ordre des joueurs ; aucun point pour des robots détruits (NBL-D84).
+  L’ordre de saisie et l’ordre des identifiants ne changent rien.
+- **Classe** : information cachée entre joueurs (NBL-D70, NBL-D86) devenue résolue ; première levée combinée des
+  scènes après le lot H (43 sur 14 904 tours, graine 7).
+- **Exemple** : E0 (Empereur E, 10 habitants). M lance 4 robots depuis FM, J en lance 2 depuis FJ. Conflit A4 : M
+  garde 4 − 2 = 2 robots (pertes : 2 robots de J, 2 de M). Ses 2 robots tuent 8 habitants et meurent
+  (10 // 4 = 2) : E0 garde 2 habitants. Sur P0 (robotisé de P, 10 robots), M 20 et J 4 : M garde 20 − 14 = 6 et prend
+  P0 ; M 12 et J 4 : 24 − 26 < 0, P0 neutre et vide. Sur M0 (robotisé de M, 10 robots), M renforce de 4 et J lance
+  8 : M garde 14 − 8 = 6.
+- **Sources R02** : § VI.5.1 p. 32 (« celui qui a le plus de robots l’emporte, tout simplement », le vainqueur
+  garde la différence ; renfort de ses propres robots ; « Si ce sont les populations qui restent, il ne se passe
+  rien ») ; § VI.5.1 p. 31 (échange 1 contre 4) ; § VIII.1 p. 47 (« Résolution des conflits issus des attaques de
+  robots », un conflit par monde après tous les actes du poids 14). A4 de la référence (`reference-jeu-2002.md`) :
+  forces de robots concurrentes, soustraction des forces ennemies, égalité sans capture et monde neutre et vide —
+  choix du projet déjà appliqué par T07. Voisines : NBL-D86 (additions d’un même joueur), NBL-D85, NBL-D138 (robots
+  déchargés « traités comme une attaque de robots »).
+- **Lectures écartées** : (a) attaques traitées l’une après l’autre dans un ordre fixe (identifiants ou joueurs) :
+  le résultat dépendrait de l’ordre, et le second attaquant, même plus faible, pourrait prendre un monde robotisé
+  par le premier ; (b) chaque force contre les populations, au prorata des robots lancés (NBL-D60), puis conflit des
+  survivants : R02 dit que les robots s’affrontent au plus grand nombre, et le prorata des populations entre
+  attaquants n’a pas d’appui ; (c) conflit à trois voies où les populations comptent comme une force A4 : les
+  populations ne suivent pas la « froide logique binaire » des robots (§ VI.5.1). Recommandation retenue : la plus
+  simple et la plus neutre (traitement simultané, A4 déjà en place, puis la règle d’une attaque seule).
+- **Politique de version (NBL-D55)** : correction sur place, sans nouveau profil ni paramètre. La règle ne joue que
+  sur un monde où deux joueurs lancent des robots, tour qui levait avant I ; ailleurs, calcul et ordre des évènements
+  sont inchangés (un seul joueur : même appel de `_robot_assault`). Types d’évènements existants
+  (`robots_detruits`, `capture_robots`, `monde_vide_apres_attaque`, `populations_tuees`) : format publié identique.
+- **Lien** : `tests/test_attaques_concurrentes.py`, `tests/test_robotron_attaque.py` (`test_rule_refusals`).
+
+## NBL-D202 — Lot I : point de reprise, durcissement de `flotte_vide` et mesures (acceptée le 17 décembre 2026)
+
+- **Point de reprise** (`_checkpoint._valid_concurrent_robot_attacks`, appelé par `_valid_result_robot_attacks`) :
+  les robots lancés de chaque ordre `ROBOT_ATTACK` sont déjà recalculés (NBL-D200) ; ils sont additionnés par monde
+  et par joueur. Pour chaque monde où au moins deux joueurs lancent des robots (au moins un robot), les pertes de
+  `robot_attack_clash` — avec, si le monde est robotisé dans l’instantané (`Snapshot.robots`), le propriétaire et
+  la population du cadre qui précède « 14 » — doivent figurer, dans l’ordre, en un seul bloc contigu d’évènements
+  `robots_detruits` du poids 14 sur ce monde. Une perte gonflée ou retirée, un vainqueur changé sont refusés
+  (`point_de_reprise_incoherent`). Le combat des survivants contre les populations reste contrôlé comme pour une
+  attaque seule (contrôles de R5 et R8 : robots bornés, ensemble robotisé).
+- **Durcissement (revue de contrôle du lot H)** : l’issue d’une attaque de robots porte `flotte_vide` si et
+  seulement si la flotte est vide (ou absente) au cadre « 14 ». Une contrefaçon qui pose `flotte_vide`, retire
+  `attaque_robots` et gonfle `perte_vc_combat` alors que le cadre « 14 » montre encore des VC est refusée. Aucun tour
+  résolu légitime n’est touché : une flotte non vidée n’a jamais `flotte_vide`, une flotte vidée ne lance aucun
+  robot (sinon le moteur lève `attaque_robots_flotte_videe_hors_tranche`).
+- **Limites** : la population du monde robotisé est lue au cadre d’avant « 14 » ; un tir sur les populations d’un
+  monde robotisé au même tour que deux attaques concurrentes changerait la force du propriétaire avant le conflit —
+  le point de reprise refuserait alors ce tour (aucun cas dans la mesure, voir ci-dessous). Un monde robotisé au
+  poids 5 du même tour (émigration ou déchargement de robots) n’est pas lu par l’instantané : même réserve. Classes
+  non traitées : `emigrations_robots_concurrentes_hors_tranche` et `emigration_robots_et_populations_hors_tranche`
+  (NBL-D93, 3 à 7 cas : plusieurs chemins du poids 5, robots émigrés et déchargés, connaissance du dépôt), et
+  `interaction_en_trajet_hors_tranche` (trajets croisés).
+- **Mesures** : voir `docs/parite-depot-resolution.md`, section « I — concurrences ».
+- **Lien** : `tests/test_attaques_concurrentes.py` (`ConcurrentAttackCheckpointTests`, `EmptiedFleetFrameTests`),
+  [I — concurrences](parite-depot-resolution.md#i--concurrences).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

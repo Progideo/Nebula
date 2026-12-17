@@ -386,9 +386,10 @@ class RulesTests(unittest.TestCase):
             with self.subTest(code=code):
                 self.assertEqual(refusal(snapshot, o), code)
                 self.assertIn(shown, deposit(snapshot, o.player, o))
-        # Deux joueurs sur un même monde : hors tranche, connu seulement à la résolution (NBL-D86).
+        # Deux joueurs sur un même monde : connu seulement à la résolution (NBL-D86) ; conflit A4 depuis le lot I
+        # (NBL-D201), au lieu de `attaques_robots_concurrentes_hors_tranche`.
         both = (attack("a", "M", "FM", 2), attack("b", "J", "FJ", 2))
-        self.assertEqual(refusal(state, *both), "attaques_robots_concurrentes_hors_tranche")
+        self.assertIsNone(refusal(state, *both))
         self.assertEqual(deposit(state, "M", both[0]), set())
         # Ordre exclusif : ni tir ni déplacement de la même flotte.
         self.assertEqual(refusal(state, attack("a", "M", "FM", 2), Order("m", "M", Action.MOVE, "FM", "N")),

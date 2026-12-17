@@ -268,7 +268,7 @@ class MeasureSampleTests(unittest.TestCase):
         stats = mesure.scenes(31, 60)
         self.assertGreater(stats["paires"], 100)
         self.assertEqual(stats["lot_seul_leve"], 0)
-        self.assertFalse({k for k in stats if k[len("combine:"):] in mesure.CODES_H})
+        self.assertFalse({k for k in stats if k[len("combine:"):] in mesure.CODES_H | mesure.CODES_I})
         self.assertFalse({k for k in stats if k.startswith("REPRISE_")})
 
     def test_martyrs_sample(self):
@@ -282,6 +282,11 @@ class MeasureSampleTests(unittest.TestCase):
         counts, bad = mesure.compare(ref, {"a": "x", "b": "y", "c": "leve:autre"})
         self.assertEqual((counts["identiques"], counts["nouvellement_resolus"], bad), (2, 1, []))
         self.assertEqual(len(mesure.compare(ref, {"a": "z", "b": "y", "c": "w"})[1]), 2)
+        # Lot I (NBL-D201) : un tour qui levait `attaques_robots_concurrentes_hors_tranche` peut changer.
+        ref = {"a": "leve:attaques_robots_concurrentes_hors_tranche",
+               "b": "leve:emigrations_robots_concurrentes_hors_tranche"}
+        counts, bad = mesure.compare(ref, {"a": "y", "b": "z"})
+        self.assertEqual((counts["nouvellement_resolus"], len(bad)), (1, 1))
 
 
 if __name__ == "__main__":
