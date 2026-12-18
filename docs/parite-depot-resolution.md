@@ -2351,8 +2351,9 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-l          # et 
 - Flotte d’un autre camp qui reste sur le monde croisé, même en paix, alliée ou avec un ordre exclusif : levée
   maintenue (≈ 40 des 80 levées restantes, `parite_fuzz` avec et sans `--pirates`) ; la résoudre demande au point de
   reprise de recalculer posture et exclusivité depuis les cadres.
-- Embuscade sur le trajet croisé ou sur un mouvement qui le croise : levée maintenue (35) ; le point de reprise ne
-  recalcule pas l’embuscade.
+- Embuscade sur le trajet croisé ou sur un mouvement qui le croise : levée maintenue (36 : trajet croisé pris en
+  embuscade 20 + 15 avec `--pirates`, mouvement croisant pris en embuscade 1 ; correction de la revue, le texte
+  initial disait 35) ; le point de reprise ne recalcule pas l’embuscade. Repris par M (NBL-D213).
 - Protections construites au même tour (NBL-D210) et protections publiées : levée maintenue.
 - Chaîne du Missionnaire, Explorateurs, maillons non lançables sans embuscade : non touchés.
 - Comme K, le joueur dont la flotte arrive n’apprend pas le passage de l’autre (format publié inchangé).

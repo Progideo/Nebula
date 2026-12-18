@@ -124,13 +124,13 @@ class AmbushProfileTests(unittest.TestCase):
 
     def test_static_foreign_fleet_ambush_or_suppression_still_raise(self):
         leave = Order("partir", "B", Action.MOVE, "FB", "B0")
+        # Lot M (NBL-D211, NBL-D213) : une flotte immobile en paix, et l'auteure d'une embuscade ordinaire, ne font plus
+        # lever (`test_flottes_presentes`) ; une flotte en guerre avec un ordre exclusif, si (NBL-D212).
+        committed = Fleet("FP", "B", "N", 1, 0, 0, False)
         cases = {
-            # Une flotte de B reste sur N (en paix) pendant que FB part : flotte immobile d'un autre camp.
-            "flotte_immobile_en_paix": (replace(STATE, fleets=STATE.fleets + (Fleet("FP", "B", "N", 1, 0, 0),)),
-                                        (ROUTE, leave)),
-            # FB reste en guerre et fait l'embuscade ; une flotte de B arrive aussi sur N.
-            "embuscade_et_arrivee": (replace(STATE, fleets=STATE.fleets + (Fleet("FV", "B", "B0", 1, 0, 0),)),
-                                     (ROUTE, Order("arriver", "B", Action.MOVE, "FV", "N"))),
+            "flotte_immobile_en_guerre_ordre_exclusif": (
+                replace(STATE, fleets=STATE.fleets + (committed, Fleet("poste", "A", "N", 1, 0, 0))),
+                (ROUTE, leave, Order("condition", "B", Action.CONDITIONAL_FIRE, "FP", "poste"))),
         }
         for name, (state, orders) in cases.items():
             with self.subTest(name):
@@ -188,14 +188,18 @@ class LaunchableGalaxyTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(restore_forged(seed, state, lots, flatten(forge)), "point_de_reprise_incoherent")
 
-        def plant(r):
-            # Flotte d'un autre camp, immobile sur le monde traversé : le tour aurait levé.
-            other = next(p for p in ("A", "E", "P") if p != route.player)
-            planted = Fleet("FZ", other, first, 1, 0, 0)
-            return replace(r, phases=tuple(replace(p, fleets=tuple(sorted(p.fleets + (planted,),
-                                                                           key=lambda f: f.id)))
-                                           for p in r.phases))
-        self.assertEqual(restore_forged(seed, state, lots, plant), "point_de_reprise_incoherent")
+        def plant(peaceful):
+            def forge(r):
+                other = next(p for p in ("A", "E", "P") if p != route.player)
+                planted = Fleet("FZ", other, first, 1, 0, 0, peaceful)
+                return replace(r, phases=tuple(replace(p, fleets=tuple(sorted(p.fleets + (planted,),
+                                                                               key=lambda f: f.id)))
+                                               for p in r.phases))
+            return forge
+        # Flotte d'un autre camp, immobile et en guerre sur le monde traversé, sans embuscade publiée : le tour aurait
+        # levé (ou publié l'embuscade). En paix, elle n'interagit pas (lot M, NBL-D211).
+        self.assertEqual(restore_forged(seed, state, lots, plant(False)), "point_de_reprise_incoherent")
+        self.assertIsNone(restore_forged(seed, state, lots, plant(True)))
 
 
 class CompareTests(unittest.TestCase):
