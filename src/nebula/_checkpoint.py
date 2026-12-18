@@ -13,7 +13,7 @@ from .coloniser import (
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
-    MARTYR_POINTS, _split_cargo_loss, ali_intelligence_supported, check_bombs, check_converts, check_robots, robotron_attack_supported, robot_attack_clash, robot_clash_disturbed, robotron_bomb_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
+    MARTYR_POINTS, _split_cargo_loss, ali_intelligence_supported, check_bombs, check_converts, check_robots, robotron_attack_supported, robotron_combat_supported, robot_attack_clash, robot_clash_disturbed, robotron_bomb_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants, ALLIANCE_DECLARATIONS, alliances_supported, valid_alliance_grants,
@@ -1245,6 +1245,90 @@ def _valid_result_combat_fallback(initial, orders, result) -> bool:
                     and o.phase == CATALOGUE[fire[o.id].action].phase for o in marked))
 
 
+def _valid_crossed_routes(initial, orders, result) -> bool:
+    """Lot K (NBL-D206, NBL-D207) : trajets croisés, recalculés depuis le lot gelé et les cadres.
+
+    Dans les profils de la garde NBL-D70 (`robotron_combat_supported`), un trajet (`ROUTE`) dont un monde traversé
+    est visé par le mouvement d'un autre joueur (arrivée d'un `MOVE`, monde d'un `ROUTE`, sortie publiée d'un trou
+    noir) levait avant K. Pour chaque tel trajet et chacun de ces mouvements :
+    - aucun monde traversé par le trajet n'a, au cadre qui précède « 14 », de flotte d'un autre joueur (le tour
+      aurait levé) ;
+    - vaisseaux du cadre qui précède « 14 » moins les pertes de combat (`perte_vc_combat`, `perte_vt_combat`) :
+      à zéro, une seule issue non appliquée `flotte_vide`, aucun saut ni déplacement publié, la flotte reste où elle
+      était ; sinon une seule issue appliquée sans motif, les sauts publiés (`saut_trajet`) sont exactement les
+      mondes du trajet dans l'ordre (un seul `deplacement` vers la cible pour un `MOVE`), et la flotte est, au cadre
+      « 14 », sur le dernier monde.
+    Les mouvements par un trou noir ne sont pas recalculés ici (tirage contrôlé par le plan). Ailleurs, rien n'est
+    contrôlé ici.
+    """
+    if not robotron_combat_supported(initial.profile):
+        return True
+    labels = [frame.phase for frame in result.phases]
+    if "14" not in labels or labels.index("14") == 0:
+        return True
+    before = {f.id: f for f in result.phases[labels.index("14") - 1].fleets}
+    after = {f.id: f for f in result.phases[labels.index("14")].fleets}
+    kinds = {w.id: w.kind for w in initial.worlds}
+    combat = [e for e in result.events if e.phase == "14"]
+    exits = {e.subject: e.target for e in combat if e.kind == "sortie_trou_noir"}
+    moves = [o for o in orders if o.action in (Action.MOVE, Action.ROUTE)]
+
+    def reached(o):
+        if o.action is Action.ROUTE:
+            return tuple(o.path) if isinstance(o.path, tuple) else ()
+        if kinds.get(o.target) == "trou_noir":
+            return (exits[o.subject],) if o.subject in exits else ()
+        return (o.target,)
+
+    lost = Counter()
+    for e in combat:
+        if e.kind in ("perte_vc_combat", "perte_vt_combat"):
+            if type(e.amount) is not int or e.amount <= 0:
+                return False
+            lost[e.subject] += e.amount
+
+    def left(o):
+        fleet = before.get(o.subject)
+        return 0 if fleet is None else fleet.vc + fleet.vt - lost[o.subject]
+
+    checked = {}
+    for route in (o for o in moves if o.action is Action.ROUTE and isinstance(o.path, tuple)):
+        crossing = set(route.path[:-1])
+        others = [o for o in moves if o.player != route.player and crossing & set(reached(o))]
+        if not others:
+            continue
+        # Une flotte vidée par les tirs ne traverse rien : la base n'examinait pas son trajet.
+        if left(route) > 0 and any(f.world in crossing and f.owner != route.player for f in before.values()):
+            return False
+        checked[route.id] = route
+        for o in others:
+            if not (o.action is Action.MOVE and kinds.get(o.target) == "trou_noir"):
+                checked[o.id] = o
+    if not checked:
+        return True
+    by_order = Counter(o.id for o in result.outcomes)
+    outcomes = {o.id: o for o in result.outcomes}
+    for o in checked.values():
+        fleet, landed, outcome = before.get(o.subject), after.get(o.subject), outcomes.get(o.id)
+        if fleet is None or landed is None or outcome is None or by_order[o.id] != 1 or outcome.player != o.player:
+            return False
+        remaining = left(o)
+        trail = [e for e in combat if e.subject == o.subject and e.kind in ("saut_trajet", "deplacement")]
+        if remaining < 0:
+            return False
+        if not remaining:
+            if outcome.applied or getattr(outcome, "reason", None) != "flotte_vide" or trail \
+                    or landed.world != fleet.world:
+                return False
+            continue
+        expected = ([Event("14", "saut_trajet", o.subject, o.player, step) for step in o.path]
+                    if o.action is Action.ROUTE else [Event("14", "deplacement", o.subject, o.player, o.target)])
+        if (not outcome.applied or getattr(outcome, "reason", None) is not None or trail != expected
+                or landed.world != expected[-1].target):
+            return False
+    return True
+
+
 def _valid_result_robot_attacks(initial, orders, result) -> bool:
     """Lot H (NBL-D198, NBL-D200) : issue de chaque attaque de robots, recalculée depuis le lot gelé et les cadres.
 
@@ -1544,6 +1628,7 @@ def _restore_turn(app, plans, record):
     _require(_valid_result_budget(initial, batch.engine_batch.orders, result))
     _require(_valid_result_combat_fallback(initial, batch.engine_batch.orders, result))
     _require(_valid_result_robot_attacks(initial, batch.engine_batch.orders, result))
+    _require(_valid_crossed_routes(initial, batch.engine_batch.orders, result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:
         try:

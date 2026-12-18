@@ -28,7 +28,8 @@ le point de reprise (`_checkpoint.capture` puis `restore`) : `reprise_ok` ou `RE
 Usage :
 
     PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes <graine> <scènes> [profil…]
-    PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties <graine> <parties> [mode…]
+    PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties <graine> <parties> [mode…] [--reprise]
+    PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties <graine> <parties> --traces > trace.json
     PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py martyrs <graine> <galaxies> [--traces]
     PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes <graine> <scènes> --traces > trace.json
     PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer reference.json candidat.json
@@ -39,7 +40,11 @@ les sept. `--comparer` exige que tout tour combiné
 résolu dans la référence ait la même empreinte dans le candidat, et que tout tour qui change levait dans la
 référence un code de `CODES_H`, de `CODES_I` (lot I, NBL-D201 : attaques de robots concurrentes) ou de `CODES_J`
 (lot J, NBL-D203 et NBL-D204 : robots de plusieurs joueurs, ou robots et populations, arrivés sur un même monde au
-poids 5) ; ces tours jouent aussi la reprise.
+poids 5) ; ces tours jouent aussi la reprise. Lot K (NBL-D206, `CODES_K`) : `parties … --traces` écrit l'empreinte de
+chaque tour combiné mesuré, la partie avançant comme avant K ; la référence se lance avec le `src` de `main` et ces
+outils (`PYTHONPATH=<main>/src:tests`), et `--comparer` admet qu'un tour qui levait `interaction_en_trajet_hors_tranche`
+soit nouvellement résolu. `parties … --reprise` passe chaque tour combiné où joue la règle de K par un cycle réel
+ouvert sur les rapports publiés du tour précédent, puis par le point de reprise.
 """
 
 from collections import Counter
@@ -62,6 +67,8 @@ CODES_I = frozenset(("attaques_robots_concurrentes_hors_tranche",))
 # Lot J (NBL-D203, NBL-D204) : robots de plusieurs joueurs, ou robots et populations, arrivés sur un même monde au
 # poids 5.
 CODES_J = frozenset(("emigrations_robots_concurrentes_hors_tranche", "emigration_robots_et_populations_hors_tranche"))
+# Lot K (NBL-D206) : trajet par un monde où arrive, ou que traverse aussi, la flotte d'un autre joueur.
+CODES_K = frozenset(("interaction_en_trajet_hors_tranche",))
 
 
 def _bases():
@@ -237,9 +244,25 @@ def h_rule_played(orders, result) -> bool:
               if e.phase == "5" and e.kind in ("emigration", "dechargement_populations")}
     if any(len(players) > 1 or ident in humans for ident, players in arrived.items()):
         return True
+    if k_rule_played(orders, result):
+        return True
     fleets = {f.id: f.world for f in result.phases[0].fleets} if result.phases else {}
     shot = {fleets.get(o.subject) for o in orders if o.action in WORLD_FIRE_ACTIONS}
     return bool(shot & {fleets.get(o.subject) for o in orders if o.action is Action.FIRE_PROTECTIONS})
+
+
+def k_rule_played(orders, result) -> bool:
+    """Lot K (NBL-D206) : un trajet publié traverse un monde où la flotte d'un autre joueur arrive ou passe aussi."""
+    hops = [e for e in result.events if e.phase == "14" and e.kind in ("saut_trajet", "deplacement", "sortie_trou_noir")]
+    reached = {}
+    for e in hops:
+        reached.setdefault(e.target, set()).add(e.player)
+    routes = {o.subject: o for o in orders if o.action is Action.ROUTE}
+    for ident, route in routes.items():
+        trail = [e.target for e in hops if e.subject == ident and e.kind == "saut_trajet"]
+        if any(reached.get(step, set()) - {route.player} for step in trail[:-1]):
+            return True
+    return False
 
 
 def cycle_restore(state, lots, seed, open_game=None):
@@ -387,9 +410,29 @@ def martyrs(seed0, count, stats=None, traces=None):
 
 # --------------------------------------------------------------------------- Parties de mi-partie
 
-def parties(seed0, count, modes=None, stats=None):
+def g_open(g, state, clock):
+    """Lot K : partie ouverte au tour mesuré de `g`, avec les rapports publiés du tour précédent (cycle réel)."""
+    from nebula.turns import GameTurns, Mode
+    from test_turns import H
+    published = g.app._publication._published[state.turn - 1]
+    app = GameTurns({"compte-" + p.id.lower(): p.id for p in state.players},
+                    tuple(published[p.id] for p in state.players), clock=clock, mode=Mode.AUTOMATED)
+    app.open(state, H)
+    return app
+
+
+def parties(seed0, count, modes=None, stats=None, restore=False, traces=None):
     """Parties de `robotron_mi_partie.py` : à chaque tour mesuré, tour combiné de tous les lots acceptés, et de
-    chaque paire ; la partie avance avec les lots qui se résolvent ensemble."""
+    chaque paire ; la partie avance avec les lots qui se résolvent ensemble. `restore` (lot K) : chaque tour combiné
+    résolu où joue la règle de K (trajet croisé, NBL-D206) passe aussi par un cycle réel et le point de reprise.
+    `traces` (lot K) : clé -> code ou empreinte de chaque tour combiné mesuré ; la partie avance alors comme avant K
+    (un tour où joue la règle de K est traité comme une levée), pour que les parties de la référence et du candidat
+    restent les mêmes et se comparent tour par tour (`--comparer`)."""
+
+    def blocked(state, orders, seed):
+        res, err = rm.run(state, orders, seed)
+        return bool(err) or traces is not None and k_rule_played(orders, res)
+
     import robotron_mi_partie as rm
     from gardes_mesure import ROBOTRON_MODES
     stats = Counter() if stats is None else stats
@@ -443,16 +486,30 @@ def parties(seed0, count, modes=None, stats=None):
                     for group in groups:
                         kind = "parties_tous" if group == tuple(sorted(lots)) else "parties_paires"
                         stats[kind] += 1
-                        _, err = rm.run(g.state, [o for pid in group for o in lots[pid]], seedk)
+                        orders = [o for pid in group for o in lots[pid]]
+                        res, err = rm.run(g.state, orders, seedk)
+                        if traces is not None:
+                            key = f"{mode}:{seed0}:{i}:{step}:{'+'.join(group)}"
+                            traces[key] = ("leve:" + err.split(":", 1)[1] if err
+                                           else sha256(repr(res).encode()).hexdigest()[:16])
                         if err:
                             stats[kind + "_levees"] += 1
                             stats["combine:" + err.split(":", 1)[1]] += 1
+                        elif k_rule_played(orders, res):
+                            stats["regle_k"] += 1
+                            if restore:
+                                try:
+                                    why = cycle_restore(g.state, [(pid, lots[pid]) for pid in group], seedk,
+                                                        open_game=lambda st, clock, g=g: g_open(g, st, clock))
+                                except Exception as error:  # noqa: BLE001 — mesure : toute exception est un échec.
+                                    why = "exception:" + type(error).__name__
+                                stats["reprise_ok" if why is None else "REPRISE_" + why] += 1
                 everything = [o for pid in sorted(lots) for o in lots[pid]]
-                if lots and rm.run(g.state, everything, seedk)[1]:
+                if lots and blocked(g.state, everything, seedk):
                     for pid in sorted(lots):
                         g.submit(pid, ())
                         del lots[pid]
-                        if not rm.run(g.state, [o for q in sorted(lots) for o in lots[q]], seedk)[1]:
+                        if not blocked(g.state, [o for q in sorted(lots) for o in lots[q]], seedk):
                             break
                 err, _ = g.advance(seedk)
                 if err:
@@ -473,7 +530,7 @@ def compare(reference, candidate):
             out["identiques"] += 1
         elif cand is None:
             bad.append((key, ref, None))
-        elif ref.startswith("leve:") and ref[5:] in CODES_H | CODES_I | CODES_J:
+        elif ref.startswith("leve:") and ref[5:] in CODES_H | CODES_I | CODES_J | CODES_K:
             out["nouvellement_resolus" if not cand.startswith("leve:") else "autre_levee_apres_H"] += 1
         else:
             bad.append((key, ref, cand))
@@ -506,7 +563,13 @@ def main(argv):
             json.dump(traces, sys.stdout, sort_keys=True)
             return 0
     else:
-        stats = parties(seed0, count, rest or None)
+        traces = {} if "--traces" in flags else None
+        stats = parties(seed0, count, rest or None, restore="--reprise" in flags, traces=traces)
+        if traces is not None:
+            json.dump(traces, sys.stdout, sort_keys=True)
+            for key, value in sorted(stats.items()):  # Compteurs sur la sortie d'erreur.
+                print(f"   {key:60s} {value:6d}", file=sys.stderr)
+            return 0
     print(f"{family} {seed0} {count} {' '.join(rest)}")
     for key, value in sorted(stats.items()):
         print(f"   {key:60s} {value:6d}")

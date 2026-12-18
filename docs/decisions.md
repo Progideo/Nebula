@@ -5540,6 +5540,84 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
 - **Lien** : `tests/test_emigrations_concurrentes.py` (`CheckpointTests`, `SingleAttackForgeryTests`),
   `tests/tours_combines_mesure.py` (`CODES_J`), [J — émigrations concurrentes](parite-depot-resolution.md#j--émigrations-concurrentes).
 
+## NBL-D206 — Lot K : trajet par un monde où arrive, ou que traverse aussi, la flotte d’un autre joueur (acceptée le 18 décembre 2026)
+
+- **Périmètre** : résolution du poids 14 (`_route_turn.transit_outside_slice`, paramètre facultatif `crossings`,
+  appelé par `coloniser.resolve_turn`) dans les profils de la garde NBL-D70 (`robotron_combat_supported` :
+  `robotron-combat/1` et successeurs, `cargaison-populations/1` à `/3`), sans embuscade. Le dépôt (`knowledge`,
+  NBL-D156 ; `_combat_guard`, NBL-D70) n’est pas touché.
+- **Règle** : sur un monde traversé par un trajet (« F_f MM m n … o », ni le départ ni l’arrivée), le mouvement d’une
+  flotte d’un autre joueur — arrivée d’un saut (« F_f M_m »), d’un trajet ou d’une sortie de trou noir, ou traversée
+  par un autre trajet — n’est pas une interaction : chaque trajet se résout comme s’il était seul (sauts
+  `saut_trajet` publiés, flotte sur le dernier monde), et le rapport du joueur qui traverse décrit le monde traversé
+  dans son état de fin de tour, comme tout monde traversé (`report_mentions`). Restent des interactions, et lèvent
+  toujours : une flotte d’un autre camp présente sur le monde traversé avant les déplacements (même en paix, même si
+  elle part), des VI ou VP d’un autre camp sur ce monde après les tirs.
+- **Classe** : `interaction_en_trajet_hors_tranche` des tours combinés (information cachée entre joueurs, NBL-D70).
+  Classement de `parties 21 60` (82 levées, `main`) par cause au monde traversé : arrivée d’un saut d’un autre joueur
+  42, arrivée d’un trajet 14, traversée par un autre trajet 4, arrivées des deux sortes 1 — soit **61 (74 %)**,
+  résolues par cette règle ; protections d’un autre joueur apparues au même tour sur le monde traversé (VI ou VP
+  construits par son propriétaire, absents de l’instantané) 20, et 1 cas qui les cumule avec des arrivées — **21**,
+  non traités. Sur quatre graines (21 à 24, 15 parties par mode, `main`) : 66 arrivées sur 84 (79 %), 18 protections.
+  Aucune flotte tierce en mouvement (qui part du monde traversé) ni protection restante après un tir n’a été mesurée.
+- **Exemple** : M0 à J, J0 – M0 – N, E0 – M0. FJ (3 VC de J) suit J0 → M0 → N ; FE (2 VC d’E) saute d’E0 à M0. Chaque
+  lot est accepté et se résout seul ; ensemble, le tour levait. Désormais FJ arrive à N (sauts M0, N), FE à M0, et le
+  résultat de FJ est celui de son lot seul ; l’ordre de saisie ne change rien. Si FE suit E0 → M0 → J0, même chose.
+  Avec une flotte de M sur M0 au départ, ou 1 VI de M sur M0, le tour lève toujours.
+- **Sources R02** : § VII.1.5 p. 40 (« Il y a embuscade lorsqu’un joueur traverse un monde où se trouvent des
+  vaisseaux en guerre appartenant à un autre joueur et n’ayant pas eu d’ordre exclusif au même tour » ; les vaisseaux
+  « ne doivent pas s’être déplacés s’ils sont sur une flotte. En bref ils ne doivent avoir rien fait ») ; § VIII
+  p. 45 (poids 14 : tirs, attaques, bombes et « mouvements » simultanés et exclusifs ; le compte rendu décrit « tous
+  les mondes et flottes que vous possédez ou que vous avez croisé ce tour-ci ») ; § VIII.1 p. 47 (« Résolution des
+  déplacements (Reste-t-il des vaisseaux à la flotte ? Embuscades) », après les dégâts). Une flotte qui arrive, part ou
+  traverse a reçu un ordre exclusif : elle ne fait pas d’embuscade, et R02 ne lui prête aucun autre effet sur une
+  flotte qui passe. Voisines : NBL-D156 (refus au dépôt des trajets par un monde occupé ou protégé connu), NBL-D165
+  (fuite : seul le monde de départ), NBL-D166 (le trajet lit l’état d’après les tirs), NBL-D167 (flotte vidée par
+  l’embuscade immobilisée), NBL-D173 (alliés : « flottes tierces en mouvement » inchangées).
+- **Lectures écartées** : (a) la flotte qui arrive sur le monde traversé y fait une embuscade, ou le traversant la
+  « croise » et lui fait subir un combat : contraire à § VII.1.5 (ordre exclusif) ; (b) chronologie des sauts (la
+  flotte qui arrive la première au monde voit l’autre) : R02 traite les mouvements du poids 14 simultanément, sans
+  rang ; (c) publier au joueur qui arrive la flotte qui traverse son monde (« {F_73 … du M_54 vers M_247} » de
+  l’exemple p. 40) : ce serait un format publié nouveau ; le moteur ne publie déjà pas les flottes de passage, comme
+  pour une flotte en paix des profils à embuscade (limite). Pour la sous-classe des protections construites au même
+  tour, l’embuscade des VI et VP (§ VII.1.5) n’existe dans aucun profil sans embuscade : la levée demeure.
+- **Politique de version (NBL-D55)** : correction sur place, sans nouveau profil. La règle ne joue que là où le tour
+  levait (un monde traversé n’avait alors, outre l’auteur, que des mouvements d’autres joueurs) ; un tour résolu avant
+  K ne passe par aucun monde visé par le mouvement d’un autre joueur, et rien n’y change. `crossings` est facultatif
+  (faux par défaut : comportement de `main`), hors des profils de la garde rien ne change (`trajet-ordinaire/1`,
+  profils à embuscade, Missionnaire : limite). Évènements existants : format publié identique.
+- **Point de reprise** : NBL-D207.
+- **Lien** : `tests/test_trajets_croises.py` (`CrossedRouteTests`).
+
+## NBL-D207 — Lot K : point de reprise des trajets croisés, dépôt et mesures (acceptée le 18 décembre 2026)
+
+- **Point de reprise** (`_checkpoint._valid_crossed_routes`, profils `robotron_combat_supported`) : pour chaque
+  trajet du lot gelé dont un monde traversé est visé par le mouvement d’un autre joueur (arrivée d’un saut, monde d’un
+  autre trajet, sortie publiée d’un trou noir), et pour chacun de ces mouvements (hors sauts vers un trou noir) :
+  (1) si la flotte du trajet garde des vaisseaux, aucun monde traversé n’a de flotte d’un autre joueur au cadre qui
+  précède « 14 » (sinon le tour aurait levé) ; (2) vaisseaux du cadre qui précède « 14 » moins les pertes
+  `perte_vc_combat` / `perte_vt_combat` du poids 14 : à zéro, une seule issue non appliquée `flotte_vide`, aucun saut
+  ni déplacement, flotte restée sur place ; sinon une seule issue appliquée sans motif, des sauts `saut_trajet`
+  exactement égaux aux mondes du trajet, dans l’ordre (un seul `deplacement` vers la cible pour un saut), et la flotte
+  sur le dernier monde au cadre « 14 ». Ailleurs rien n’est contrôlé de plus qu’avant K.
+- **Contrefaçons refusées** (`point_de_reprise_incoherent`) : saut retiré, saut déplacé vers un autre monde, trajet
+  arrêté au monde traversé, arrivée de l’autre joueur déplacée, déplacement de l’autre joueur retiré (flotte restée au
+  départ), trajet arrivé ailleurs, flotte tierce ajoutée aux cadres sur le monde traversé (tour qui aurait levé).
+  Non recalculé : les protections du monde traversé (cadres et pertes de protections du poids 14 publiés) ; la
+  sous-classe des protections levant toujours, une contrefaçon qui les ajouterait n’est contrôlée que par les
+  contrôles existants.
+- **Dépôt** : inchangé. Le refus `TRANSIT_CODE` de `knowledge` (NBL-D156) et celui de `_combat_guard` (NBL-D70) ne
+  portent que sur des flottes publiées présentes sur le monde traversé et des protections publiées, qui lèvent
+  toujours : aucun n’est rendu excessif par K. Les lots seuls qui lèvent (`lot_seul_leve`) sont les mêmes que sur
+  `main` (mesure ci-dessous).
+- **Outil** : `tests/tours_combines_mesure.py` : `CODES_K`, `k_rule_played` ; `parties … --traces` (empreinte de
+  chaque tour combiné mesuré, la partie avançant comme avant K pour que référence et candidat se comparent tour par
+  tour) ; `parties … --reprise` (cycle réel ouvert sur les rapports publiés du tour précédent, puis point de reprise,
+  pour chaque tour où joue K).
+- **Mesures** : voir [K — trajets croisés](parite-depot-resolution.md#k--trajets-croisés).
+- **Lien** : `tests/test_trajets_croises.py` (`CrossedRouteCheckpointTests`), `tests/test_tours_combines.py`
+  (`test_compare`).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

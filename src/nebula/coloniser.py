@@ -5414,7 +5414,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                               alliances=frozenset(alliance_grants or ()))
             except AmbushOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
-        elif transit_outside_slice(eligible, fleets, worlds):
+        # Lot K (NBL-D206) : dans les profils de la garde NBL-D70, l'arrivée ou la traversée d'une flotte d'un autre
+        # joueur sur un monde traversé ne fait plus lever (trajets croisés).
+        elif transit_outside_slice(eligible, fleets, worlds, crossings=robotron_combat_supported(state.profile)):
             raise UnsupportedScenario("interaction_en_trajet_hors_tranche")
 
     # Poids 14 : seul le contenu de la flotte à cette phase rend le saut possible.
