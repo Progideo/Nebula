@@ -1268,6 +1268,8 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
       d'embuscade, et la flotte est, au cadre « 14 », sur le dernier monde ;
     - lot L (NBL-D209) : chaque perte de combat de ces flottes est publiée avec un tir (`tir_flotte`) dont l'auteur
       avait, au lot gelé, un ordre de tir sur elle, et aucun ordre de mouvement.
+    Lot O (NBL-D214) : un mouvement croisant (trajet) pris en embuscade est contrôlé sur son propre trajet comme le
+    trajet croisé de NBL-D213 (`ambush_author`) ; tout autre mouvement croisant pris en embuscade est refusé.
     Dans les profils à embuscade, un trajet vidé par une embuscade avant le monde croisé n'est pas concerné (la base
     l'immobilisait sans examiner la suite, NBL-D167). Les mouvements par un trou noir ne sont pas recalculés ici
     (tirage contrôlé par le plan). Ailleurs, rien n'est contrôlé ici.
@@ -1320,6 +1322,25 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
     # `condition_non_remplie`), prouve qu'il y est resté (NBL-D212).
     withdrawn = {o.id for o in result.outcomes if getattr(o, "reason", None) == HIDDEN_BUDGET_REFUSAL}
     committed = {o.subject for o in orders if CATALOGUE[o.action].exclusive and o.id not in withdrawn}
+
+    def ambush_author(route):
+        """Lots M et O : flottes d'un autre camp restées sur les mondes traversés du trajet (NBL-D211, NBL-D213) ;
+        renseigne `defenders` si le trajet subit une embuscade. Faux si le tour aurait levé."""
+        if set(route.path[:-1]) & suppressed:
+            return False
+        standing = [f for f in before.values()
+                    if f.world in set(route.path[:-1]) and f.owner != route.player and f.id not in movers
+                    and left(f.id) > 0 and not f.peaceful and (f.owner, route.player) not in allied]
+        if route.subject in ambushed:
+            sites = ambushed[route.subject]
+            if (len(sites) != 1 or sites[0] not in route.path[:-1] or len(standing) != 1
+                    or standing[0].world != sites[0] or standing[0].owner is None
+                    or standing[0].id in committed):
+                return False
+            defenders[route.subject] = standing[0].id
+            return True
+        return not standing
+
     for route in (o for o in moves if o.action is Action.ROUTE and isinstance(o.path, tuple)):
         crossing = route.path[:-1]
         if ambush and route.subject in ambushed and left(route.subject) <= ambush_lost[route.subject]:
@@ -1341,19 +1362,14 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
                 # Lot M (NBL-D211) : une flotte en paix au cadre qui précède « 14 », ou d'un joueur qui a déclaré
                 # alliée celui du trajet (alliances publiées), n'aurait pas levé. NBL-D213 : si le trajet subit une
                 # embuscade, la seule autre flotte admise est son auteure, seule sur le monde de l'embuscade.
-                standing = [f for f in before.values()
-                            if f.world in set(route.path[:-1]) and f.owner != route.player and f.id not in movers
-                            and left(f.id) > 0 and not f.peaceful and (f.owner, route.player) not in allied]
-                if crossing & suppressed or any(x.subject in ambushed for x in others):
-                    return False  # Un mouvement croisant qui subit une embuscade levait toujours.
-                if route.subject in ambushed:
-                    sites = ambushed[route.subject]
-                    if (len(sites) != 1 or sites[0] not in route.path[:-1] or len(standing) != 1
-                            or standing[0].world != sites[0] or standing[0].owner is None
-                            or standing[0].id in committed):
+                # Lot O (NBL-D214) : un mouvement croisant (trajet) pris en embuscade est contrôlé de même sur son
+                # propre trajet ; tout autre mouvement croisant pris en embuscade levait toujours.
+                for x in [route] + [x for x in others if x.subject in ambushed]:
+                    if x.action is not Action.ROUTE or not isinstance(x.path, tuple):
                         return False
-                    defenders[route.subject] = standing[0].id
-                elif standing:
+                    if not ambush_author(x):
+                        return False
+                if crossing & suppressed:
                     return False
             elif any(f.world in crossing and f.owner != route.player for f in before.values()):
                 return False

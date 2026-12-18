@@ -42,7 +42,8 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
     d'embuscade, si elle ne subit aucune embuscade et si aucun des mouvements qui la croisent n'en subit : sinon le
     tour lève toujours `interaction_en_trajet_hors_tranche`. Sans lui, ces mouvements lèvent. Lot M (`_tolerated`) :
     une flotte immobile en paix ou alliée de la victime (NBL-D211), ou l'auteure de l'embuscade ordinaire qu'elle subit
-    (NBL-D213), ne fait plus lever ; une flotte en guerre avec un ordre exclusif, si (NBL-D212).
+    (NBL-D213), ne fait plus lever ; une flotte en guerre avec un ordre exclusif, si (NBL-D212). Lot O (NBL-D214) : un mouvement croisant pris en
+    embuscade ne fait plus lever si son trajet remplit la même condition (`_clear`).
     """
     occupants = defaultdict(list)
     planned = defaultdict(set)
@@ -69,15 +70,30 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
         # § VII.3.4 p. 43). Les autres font toujours lever, y compris en guerre avec un ordre exclusif (NBL-D212).
         # Lot M (NBL-D213) : la victime peut subir une embuscade ordinaire ; sa seule auteure est alors la seule flotte
         # immobile d'un autre camp, non passive, des mondes traversés. Les mouvements qui la croisent ne font que
-        # passer (NBL-D208) : ils n'entrent pas dans le calcul de l'embuscade, et aucun n'en subit.
-        defender = attacks[victim_id].defender if victim_id in attacks else None
-        if (movers & set(attacks)
-                or any(suppressed and suppressed.get(ident) is not None
-                       or any(f.owner != order.player and f.id not in moving
-                              and not _tolerated(f, defender, order.player, alliances) for f in occupants[ident])
-                       for ident in path[:-1])):
+        # passer (NBL-D208) : ils n'entrent pas dans le calcul de l'embuscade.
+        # Lot O (NBL-D214) : un mouvement croisant peut subir lui-même une embuscade ordinaire, calculée sans le
+        # trajet croisé (il ne fait que le croiser, NBL-D208 ; « chacune se prendra les dégâts », § VII.1.5 p. 40), si
+        # son propre trajet remplit la condition de NBL-D213 : seule son auteure y reste en guerre, sans `Z m`.
+        if not _clear(order, path, attacks, suppressed, occupants, moving, alliances) or any(
+                not _crossing_clear(o, p, attacks, suppressed, occupants, moving, alliances)
+                for o, p in moves if o.subject in movers & set(attacks)):
             raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
     return attacks
+
+
+def _crossing_clear(order, path, attacks, suppressed, occupants, moving, alliances) -> bool:
+    """Lot O (NBL-D214) : mouvement croisant pris en embuscade, admis aux conditions de `_clear` sur son trajet."""
+    return _clear(order, path, attacks, suppressed, occupants, moving, alliances)
+
+
+def _clear(order, path, attacks, suppressed, occupants, moving, alliances) -> bool:
+    """Lots M et O : aucun monde traversé du trajet n'a d'annulation `Z m` ni de flotte immobile d'un autre camp
+    autre que tolérée (`_tolerated`)."""
+    defender = attacks[order.subject].defender if order.subject in attacks else None
+    return not any(suppressed and suppressed.get(ident) is not None
+                   or any(f.owner != order.player and f.id not in moving
+                          and not _tolerated(f, defender, order.player, alliances) for f in occupants[ident])
+                   for ident in path[:-1])
 
 
 def _tolerated(fleet, defender, victim_owner, alliances) -> bool:
