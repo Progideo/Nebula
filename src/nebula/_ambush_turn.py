@@ -40,7 +40,9 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
     ordre exclusif et ne fait pas d'embuscade (R02 § VII.1.5 p. 40). La règle ne joue que là où le tour levait, et
     seulement si la victime n'a, sur aucun monde traversé, ni flotte d'un autre camp immobile, ni annulation
     d'embuscade, si elle ne subit aucune embuscade et si aucun des mouvements qui la croisent n'en subit : sinon le
-    tour lève toujours `interaction_en_trajet_hors_tranche`. Sans lui, ces mouvements lèvent.
+    tour lève toujours `interaction_en_trajet_hors_tranche`. Sans lui, ces mouvements lèvent. Lot M (`_tolerated`) :
+    une flotte immobile en paix ou alliée de la victime (NBL-D211), ou l'auteure de l'embuscade ordinaire qu'elle subit
+    (NBL-D213), ne fait plus lever ; une flotte en guerre avec un ordre exclusif, si (NBL-D212).
     """
     occupants = defaultdict(list)
     planned = defaultdict(set)
@@ -62,12 +64,27 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
             raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
         raise
     for victim_id, (order, path, movers) in crossed.items():
-        if (victim_id in attacks or movers & set(attacks)
+        # Lot M (NBL-D211) : une flotte d'un autre camp qui reste sur un monde traversé en paix, ou alliée de la
+        # victime, ne fait pas d'embuscade et n'interagit pas avec le trajet (§ VII.1.5 p. 40, § VII.3.1 p. 42,
+        # § VII.3.4 p. 43). Les autres font toujours lever, y compris en guerre avec un ordre exclusif (NBL-D212).
+        # Lot M (NBL-D213) : la victime peut subir une embuscade ordinaire ; sa seule auteure est alors la seule flotte
+        # immobile d'un autre camp, non passive, des mondes traversés. Les mouvements qui la croisent ne font que
+        # passer (NBL-D208) : ils n'entrent pas dans le calcul de l'embuscade, et aucun n'en subit.
+        defender = attacks[victim_id].defender if victim_id in attacks else None
+        if (movers & set(attacks)
                 or any(suppressed and suppressed.get(ident) is not None
-                       or any(f.owner != order.player and f.id not in moving for f in occupants[ident])
+                       or any(f.owner != order.player and f.id not in moving
+                              and not _tolerated(f, defender, order.player, alliances) for f in occupants[ident])
                        for ident in path[:-1])):
             raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
     return attacks
+
+
+def _tolerated(fleet, defender, victim_owner, alliances) -> bool:
+    """Lot M : flotte immobile d'un autre camp admise sur un monde d'un trajet croisé. En paix, ou d'un joueur qui a
+    déclaré la victime alliée, elle ne fait pas d'embuscade (NBL-D211) ; ou bien elle est l'auteure de l'embuscade
+    ordinaire que subit la victime (NBL-D213). Toute autre fait lever."""
+    return fleet.peaceful or (fleet.owner, victim_owner) in alliances or fleet.id == defender
 
 
 def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, alliances, crossings,

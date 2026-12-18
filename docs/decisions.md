@@ -5714,6 +5714,75 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   `plan_fleet_ambushes`), et un dépôt qui ne peut pas la prévoir (information cachée). Les traiter comme absentes
   contredirait le poids 3. La levée est maintenue ; limite documentée.
 
+## NBL-D211 — Lot M : flotte en paix ou alliée restée sur un monde d’un trajet croisé (acceptée le 18 décembre 2026)
+
+- **Question** : après L, `parite_fuzz.py 300` levait encore 46 `interaction_en_trajet_hors_tranche` dues aux ordres
+  (34 avec `--pirates`). Classement (outil hors dépôt `/tmp/devM/outils/classer_m.py`, et
+  `/tmp/devL/outils/classer_restes.py`) : flotte d’un autre camp immobile sur le monde croisé sans être prise en
+  embuscade 23 (17 en `--pirates`), trajet croisé pris en embuscade par une flotte immobile 20 (15), mouvement croisant
+  pris en embuscade 1 (0), protections 2 (2).
+- **Lecture de R02** (vérifiée dans `Regles_Nebula.pdf`) : § VII.1.5 pp. 39-40 : « Il y a embuscade lorsqu’un joueur
+  traverse un monde où se trouvent des vaisseaux en guerre appartenant à un autre joueur et n’ayant pas eu d’ordre
+  exclusif au même tour » ; la règle ne prête aucun autre effet à la traversée. § VII.3.4 p. 43 : « Une flotte en paix
+  ne fait pas d’embuscade. » § VII.3.1 p. 42 : « Vos vaisseaux ne lui feront plus d’embuscade. Il pourra donc se
+  déplacer librement chez vous. » § VIII p. 45 : déplacements simultanés au poids 14. Un trajet traverse donc sans
+  interaction une flotte en paix ou d’un joueur qui a déclaré le traversant allié.
+- **Règle** (`_ambush_turn.plan_fleet_ambushes`, contrôle final des trajets croisés de L, prédicat `_tolerated`) :
+  dans les profils à embuscade de `crossed_routes_supported`, une flotte d’un autre camp qui reste sur un monde
+  traversé d’un trajet croisé ne fait plus lever si elle est en paix (posture de l’état au poids 14) ou si son
+  propriétaire a déclaré allié le joueur du trajet (alliances de NBL-D173). Le trajet se résout comme seul.
+- **Périmètre** : profils à embuscade seulement ; les profils sans embuscade (`transit_outside_slice`) ne comptaient
+  aucune levée de ce type (leurs restes sont des protections) et ne changent pas. Missionnaire et Explorateurs restent
+  exclus (`crossed_routes_supported` inchangé).
+- **Point de reprise** (`_checkpoint._valid_crossed_routes`) : la flotte restée n’est admise que si elle est en paix au
+  cadre qui précède « 14 », ou si `(propriétaire, joueur du trajet)` figure dans les alliances publiées du résultat
+  (contrôlées par `_valid_result_alliances`). Toute autre flotte restée, non vidée, sans ordre de mouvement, fait
+  refuser (sauf l’auteure d’une embuscade, NBL-D213).
+- **Politique de version (NBL-D55)** : correction sur place ; la règle ne joue que là où le tour levait. Aucun
+  paramètre nouveau ; format publié, rejeu et restauration inchangés.
+- **Lien** : `tests/test_flottes_presentes.py`, `tests/test_trajets_lancables.py`.
+
+## NBL-D212 — Lot M : flotte en guerre avec un ordre exclusif restée sur le monde croisé (acceptée le 18 décembre 2026)
+
+- **Lecture** : selon § VII.1.5 p. 40, elle ne fait pas d’embuscade (« ils ne doivent pas avoir tiré ou avoir reçu
+  d’ordre de tir conditionnel ») ; le trajet devrait la traverser sans interaction.
+- **Décision** : levée maintenue. L’exclusivité du moteur porte sur les ordres restés après les refus du poids 1
+  (`_check_orders`) ; le point de reprise ne voit que le lot gelé et les issues, et une issue non appliquée ne dit pas si
+  l’ordre a été refusé au poids 1 (non exclusif) ou s’est appliqué sans effet (tir conditionnel non déclenché,
+  exclusif). La recalculer sûrement demanderait de publier ce motif, donc un format nouveau. Restes : 3 sans pirates,
+  1 en `--pirates`.
+- **Lien** : `tests/test_trajets_lancables.py` (`flotte_immobile_en_guerre_ordre_exclusif`),
+  `tests/test_flottes_presentes.py`.
+
+## NBL-D213 — Lot M : embuscade ordinaire sur un trajet croisé, point de reprise, outil et mesures (acceptée le 18 décembre 2026)
+
+- **Règle** : dans les profils à embuscade de `crossed_routes_supported`, un trajet croisé peut subir une embuscade
+  ordinaire : le calcul existant s’applique tel quel, car les mouvements qui le croisent ne font que passer (NBL-D208)
+  et n’entrent ni parmi les tireurs (ils se déplacent) ni dans le calcul (`resolve_ambush_attack` de l’auteure et de
+  la victime seules). L’auteure est la seule flotte immobile d’un autre camp, en guerre, sans ordre exclusif, non
+  alliée, des mondes traversés ; une flotte vidée est immobilisée au monde de l’embuscade (NBL-D167). Lèvent
+  toujours : un mouvement croisant qui subit lui-même une embuscade, une seconde flotte en guerre (embuscade multiple,
+  ou flotte avec un ordre exclusif, NBL-D212), une annulation `Z m`, des protections.
+- **Point de reprise** (`_valid_crossed_routes`) : pour un trajet croisé publié avec une `embuscade` : une seule
+  embuscade, sur un monde traversé ; exactement une flotte d’un autre camp restée en guerre, non alliée, non vidée, sur
+  les mondes traversés, au monde de l’embuscade, d’un joueur (pas neutre), sans ordre exclusif appliqué ; trajectoire
+  exacte (sauts jusqu’au monde, `embuscade`, pertes `perte_{vc,vt,mp}_embuscade` dans l’ordre du moteur, d’auteur
+  cette flotte, montants entiers positifs, puis les sauts restants, ou aucun si la flotte est vidée : issue
+  `flotte_vide` non appliquée et flotte sur le monde de l’embuscade) ; aucun mouvement croisant pris en embuscade. Les
+  montants de l’embuscade ne sont pas recalculés ici, comme pour toute embuscade (niveau de contrôle existant) ; le
+  calcul nouveau de M, l’absence d’interaction avec le croisement, l’est.
+- **Contrefaçons refusées** (`point_de_reprise_incoherent`, `tests/test_flottes_presentes.py`) : flotte en paix
+  passée en guerre (NBL-D211) ; auteure changée, embuscade retirée ou déplacée, perte négative, perte de MP avant celle
+  de VC, auteure passée en paix, seconde flotte en guerre au monde de l’embuscade, trajet arrêté au monde de
+  l’embuscade sans être vidé (NBL-D213) ; avec L : flotte en guerre plantée sur le monde traversé sans embuscade.
+  Une flotte en paix plantée de même est admise (elle n’interagit pas).
+- **Dépôt** : inchangé (NBL-D70 non touché) ; M ne lève rien de nouveau.
+- **Outil** : `tests/parite_fuzz.py` : `M_CODES`, `before_m`, `m_rule_played` ; `--comparer … --seul-m` ;
+  `--reprise-m` (cycle réel puis point de reprise de chaque tour où joue M, `l_cases(…, played=m_rule_played)`) ;
+  `--base=<graine>` change la graine de base (20261213 par défaut) des galaxies, de `--traces`, des compteurs et des
+  reprises.
+- **Mesures** : voir [M — flottes présentes sur un monde croisé](parite-depot-resolution.md#m--flottes-présentes-sur-un-monde-croisé).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
