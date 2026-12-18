@@ -25,10 +25,11 @@ def transit_outside_slice(moves: tuple[tuple["Order", tuple[str, ...]], ...],
     présence ferait dépendre les observations de la chronologie d'une traversée.
     Aucun départ ou point d'arrivée n'est considéré comme monde traversé.
 
-    `crossings` (lot K, NBL-D206) : le mouvement d'une flotte d'un autre joueur qui arrive sur un monde traversé, ou
-    le traverse aussi, n'est pas une interaction : une flotte qui se déplace a reçu un ordre exclusif et ne fait pas
-    d'embuscade (R02 § VII.1.5 p. 40) ; les déplacements du poids 14 sont simultanés (§ VIII.1 p. 45). Seules les
-    flottes présentes avant les déplacements et les protections comptent encore. Sans lui, ces mouvements lèvent.
+    `crossings` (lot K, NBL-D206 ; lot L, NBL-D208, profils de `crossed_routes_supported`) : le mouvement d'une
+    flotte d'un autre joueur qui arrive sur un monde traversé, ou le traverse aussi, n'est pas une interaction : une
+    flotte qui se déplace a reçu un ordre exclusif et ne fait pas d'embuscade (R02 § VII.1.5 p. 40) ; les
+    déplacements du poids 14 sont simultanés (§ VIII p. 45). Seules les flottes présentes avant les déplacements et
+    les protections comptent encore. Sans lui, ces mouvements lèvent.
     """
     occupants = defaultdict(set)
     for fleet in fleets.values():

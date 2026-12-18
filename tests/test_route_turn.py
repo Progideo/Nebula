@@ -16,6 +16,7 @@ from nebula.knowledge import (
 from nebula.publication import PublishedReport
 from nebula.turns import GameTurns, Mode
 from test_turns import H, TICK
+from parite_fuzz import before_l
 from parite_fuzz import before_p8
 
 
@@ -122,8 +123,15 @@ class RouteTurnTests(unittest.TestCase):
         foreign = Order("adverse-prive", "B", Action.MOVE, "FB", "W1")
         self.assertEqual(finish(state).final.fleets[0].world, "W3")
         for orders in ((ROUTE, foreign), (foreign, ROUTE)):
-            with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
+            with before_l(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
                 finish(state, orders)
+        # Lot L (NBL-D208) : l'arrivée d'un autre joueur sur un monde traversé n'est plus une interaction ; le trajet
+        # se résout comme seul, quel que soit l'ordre de saisie.
+        crossed = finish(state, (ROUTE, foreign))
+        self.assertEqual(crossed, finish(state, (foreign, ROUTE)))
+        self.assertEqual({f.id: f.world for f in crossed.final.fleets}, {"FA": "W3", "FB": "W1"})
+        self.assertEqual([e for e in crossed.events if e.subject == "FA" and e.kind == "saut_trajet"],
+                         [e for e in finish(state).events if e.subject == "FA" and e.kind == "saut_trajet"])
 
     def test_empty_fleet_and_tir_sur_flotte_qui_fuit(self):
         empty = replace(STATE, fleets=(replace(STATE.fleets[0], vc=0, vt=0, cargo_mp=0), STATE.fleets[1]))

@@ -2209,7 +2209,8 @@ outils de la branche.
 | `parties 23 20` (4 321) | 17 | **6** | 4 310 identiques, 11 nouvellement résolus, 0 écart interdit |
 | `parties 21 10` (2 221) | 11 | **2** | 2 212 identiques, 9 nouvellement résolus, 0 écart interdit |
 
-`lot_seul_leve` (NBL-D70) identique : 106 (21 × 60), 47 (22 × 20), 12 (21 × 10). Restent, sur `parties 21 60`, les
+`lot_seul_leve` (NBL-D70) identique en mode `--traces` (parties avançant comme avant K, donc mêmes tours des deux
+côtés) : 106 (21 × 60), 47 (22 × 20), 12 (21 × 10). Restent, sur `parties 21 60`, les
 21 levées des protections construites au même tour (classement refait sur la branche : 20 protections, 1 protections
 et arrivées).
 
@@ -2245,10 +2246,83 @@ PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer ref.json 
   « dues aux ordres » de ce code sur 300 galaxies ; un classement instrumenté (levées de `transit_outside_slice` vues
   sur les mêmes 300 galaxies, 35) en attribue 34 au mouvement d’un autre joueur, comme ici, et 1 à des protections. Ces profils (`trajet-ordinaire/1`, `pilote-ordinaire/*`,
   `mines-conventions/1`, …) et les profils à embuscade (`plan_fleet_ambushes`) ne sont pas touchés :
-  les y étendre demande un comparateur de `parite_fuzz.py` admettant ces tours.
+  les y étendre demande un comparateur de `parite_fuzz.py` admettant ces tours. Levé en partie par L (ci-dessous).
 - Le joueur dont la flotte arrive sur un monde traversé n’apprend pas le passage (R02 p. 40 le publie entre
   accolades) : format publié inchangé, comme pour une flotte en paix des profils à embuscade.
 - Point de reprise : les protections du monde traversé ne sont pas recalculées (cadres publiés).
+
+
+## L — trajets des profils lançables
+
+Lot L ([NBL-D208](decisions.md), [NBL-D209](decisions.md), [NBL-D210](decisions.md)) : K ne jouait que dans les
+profils de la garde NBL-D70. Dans les profils lançables, `parite_fuzz.py 300` comptait 167 levées
+`interaction_en_trajet_hors_tranche` dues aux ordres (110 avec `--pirates`), celles qui toucheront les vraies parties.
+
+### Classement
+
+Les 35 du classement de K ne voyaient que `transit_outside_slice`, appelé par les 6 profils sans embuscade ; les 6
+profils à embuscade lèvent le même code dans `plan_fleet_ambushes` (132). Cause au monde traversé, `main`, par tour
+(outil hors dépôt `/tmp/devL/outils/classer_fuzz.py`) :
+
+| Profil | `main` | arrivées, traversées (± départ) | départ seul | flotte immobile | protections | L |
+|---|---|---|---|---|---|---|
+| `trajet-ordinaire/1` | 4 | 4 | – | – | – | 0 |
+| `fin-pilote-sans-tresors/1` | 7 | 6 | – | – | 1 | 1 |
+| `capture-ordinaire/1` | 8 | 8 | – | – | – | 0 |
+| `pilote-ordinaire/3` | 8 | 8 | – | – | – | 0 |
+| `mines-conventions/1` | 3 | 3 | – | – | – | 0 |
+| `pilote-ordinaire/4` | 5 | 5 | – | – | – | 0 |
+| `pilote-ordinaire/5` | 22 | 7 | 14 | 1 | – | 7 |
+| `mines-population-locale/1` | 22 | 7 | 12 | 3 | – | 11 |
+| `pilote-ordinaire/6` (v6) | 25 | 11 | 8 | 6 | – | 8 |
+| `pilote-ordinaire/7` (v7) | 20 | 5 | 14 | 1 | – | 6 |
+| `neutralisation-mines/1` | 20 | 7 | 11 | 2 | – | 7 |
+| `rapport-chargements-mp/1` | 23 | 14 | 6 | 2 | 1 | 6 |
+| **total** | **167** | 85 | 65 | 15 | 2 | **46** |
+| `--pirates` : `piratage-automatique/1` | 24 | 13 | 11 | – | – | 8 |
+| `neutralisation-mines/1` | 30 | 15 | 9 | 5 | 1 | 10 |
+| `rapport-chargements-mp/1` | 26 | 12 | 9 | 5 | – | 8 |
+| `tresors-statiques/3` | 30 | 17 | 9 | 3 | 1 | 8 |
+| **total `--pirates`** | **110** | 57 | 38 | 13 | 2 | **34** |
+
+Colonne L : levées restantes sur la branche (les tours nouvellement résolus en font apparaître d’autres plus loin).
+Restes classés (`/tmp/devL/outils/classer_restes.py`) : sans pirates, flotte d’un autre camp immobile (en paix ou
+avec un ordre exclusif) sur le monde croisé 23, trajet croisé pris en embuscade par une flotte immobile 20,
+mouvement croisé pris en embuscade 1, protections 2 ; `--pirates` : 17, 15, 0, 2.
+
+### Règle
+
+Celle de K, étendue (`crossed_routes_supported`) : chaîne lançable sans embuscade, tous les profils à embuscade, où le
+départ d’une flotte d’un autre camp qui se trouvait sur le monde traversé n’est pas non plus une interaction (elle ne
+fait pas d’embuscade, § VII.1.5 p. 40). Lèvent toujours : flotte d’un autre camp qui reste sur un monde traversé du
+trajet croisé, annulation `Z m` sur ce monde, protections, embuscade du trajet croisé ou d’un mouvement qui le croise.
+Trous noirs : la sortie tirée compte comme une arrivée. Alliances : non lues par L (une flotte alliée qui reste fait
+lever). Missionnaire, Explorateurs, maillons non lançables sans embuscade : inchangés.
+
+Protections construites au même tour (NBL-D210) : présentes au poids 14 (construites au poids 3, § VIII.1), elles
+embusqueraient (§ VII.1.5) ; aucun profil ne sait le faire : levée maintenue.
+
+### Point de reprise et dépôt
+
+`_valid_crossed_routes` couvre les nouveaux profils ; dans les profils à embuscade, départs, flottes non vidées,
+trajet arrêté par une embuscade, flottes qui restent, `Z m`, et absence d’embuscade sur les trajets contrôlés.
+Durcissement : l’auteur de chaque tir publié sur une flotte contrôlée avait un ordre de tir sur elle et aucun ordre de
+mouvement. Le dépôt est inchangé : ses refus de trajet portent sur ce qui lève toujours.
+
+### Mesure
+
+MESURES_L
+
+### Limites de L
+
+- Flotte d’un autre camp qui reste sur le monde croisé, même en paix, alliée ou avec un ordre exclusif : levée
+  maintenue (≈ 40 des 80 levées restantes, `parite_fuzz` avec et sans `--pirates`) ; la résoudre demande au point de
+  reprise de recalculer posture et exclusivité depuis les cadres.
+- Embuscade sur le trajet croisé ou sur un mouvement qui le croise : levée maintenue (35) ; le point de reprise ne
+  recalcule pas l’embuscade.
+- Protections construites au même tour (NBL-D210) et protections publiées : levée maintenue.
+- Chaîne du Missionnaire, Explorateurs, maillons non lançables sans embuscade : non touchés.
+- Comme K, le joueur dont la flotte arrive n’apprend pas le passage de l’autre (format publié inchangé).
 
 ## Limites
 

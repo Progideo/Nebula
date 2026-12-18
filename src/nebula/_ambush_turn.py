@@ -26,7 +26,7 @@ class Ambush:
 
 def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
                         suppressed: Optional[Mapping[str, str]] = None, fallback: bool = False,
-                        alliances: frozenset = frozenset()):
+                        alliances: frozenset = frozenset(), crossings: bool = False):
     """Examine l'état après les tirs avant de déplacer la moindre flotte.
 
     `fallback` (lot P8, NBL-D167) : une flotte vidée par l'embuscade est immobilisée sur le monde de l'embuscade
@@ -34,6 +34,13 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
 
     `alliances` (lot « Alliances », NBL-D173, § VII.3.1 p. 42) : paires (déclarant, allié) ; les flottes d'un joueur
     qui a déclaré la victime alliée ne lui font pas d'embuscade (« Il pourra donc se déplacer librement chez vous »).
+
+    `crossings` (lot L, NBL-D208) : sur un monde traversé, le mouvement d'une flotte d'un autre joueur (arrivée,
+    traversée, ou départ d'une flotte qui s'y trouvait) n'est pas une interaction : une flotte qui se déplace a reçu un
+    ordre exclusif et ne fait pas d'embuscade (R02 § VII.1.5 p. 40). La règle ne joue que là où le tour levait, et
+    seulement si la victime n'a, sur aucun monde traversé, ni flotte d'un autre camp immobile, ni annulation
+    d'embuscade, si elle ne subit aucune embuscade et si aucun des mouvements qui la croisent n'en subit : sinon le
+    tour lève toujours `interaction_en_trajet_hors_tranche`. Sans lui, ces mouvements lèvent.
     """
     occupants = defaultdict(list)
     planned = defaultdict(set)
@@ -45,6 +52,26 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
         for step in path:
             planned[step].add(order.player)
     attacks = {}
+    crossed = {}  # Lot L : victime -> (son trajet, flottes des mouvements qui la croisent)
+    try:
+        attacks = _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, alliances, crossings,
+                        occupants, planned, moving, attacks, crossed)
+    except AmbushOutsideSlice:
+        if crossed:
+            # Une levée rencontrée après une règle de L : le tour levait déjà au monde croisé.
+            raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
+        raise
+    for victim_id, (order, path, movers) in crossed.items():
+        if (victim_id in attacks or movers & set(attacks)
+                or any(suppressed and suppressed.get(ident) is not None
+                       or any(f.owner != order.player and f.id not in moving for f in occupants[ident])
+                       for ident in path[:-1])):
+            raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
+    return attacks
+
+
+def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, alliances, crossings,
+          occupants, planned, moving, attacks, crossed):
     for order, path in moves:
         victim = fleets[order.subject]
         for step, ident in enumerate(path[:-1]):
@@ -52,12 +79,15 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
                 break  # NBL-D167 : immobilisée au monde de l'embuscade, elle ne traverse plus rien.
             site = worlds[ident]
             declarer = suppressed.get(ident) if suppressed else None
-            if (planned[ident] - {victim.owner}
-                    or declarer is None and site.owner != victim.owner and (site.vi or site.vp)):
+            if declarer is None and site.owner != victim.owner and (site.vi or site.vp):
                 raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
             foreign = tuple(f for f in occupants[ident] if f.owner != victim.owner)
-            if any(f.id in moving for f in foreign):
-                raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
+            if planned[ident] - {victim.owner} or any(f.id in moving for f in foreign):
+                if not crossings:
+                    raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
+                # Lot L (NBL-D208) : mouvements d'autres joueurs, contrôlés après l'examen de toutes les victimes.
+                crossed.setdefault(victim.id, (order, path, set()))
+                foreign = tuple(f for f in foreign if f.id not in moving)
             if declarer is not None:
                 if site.owner != declarer:
                     raise AmbushOutsideSlice("annulation_embuscade_possession_changee_hors_tranche")
@@ -81,4 +111,9 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
                 raise AmbushOutsideSlice("embuscade_flotte_detruite_hors_tranche")
             survivor = replace(victim, vc=hulls.vc, vt=hulls.vt, cargo_mp=hulls.cargo)
             attacks[victim.id] = Ambush(step, ident, defender.id, survivor, damage)
+    for victim_id, (order, path, movers) in crossed.items():
+        crossing = set(path[:-1])
+        movers.update(o.subject for o, p in moves if o.player != order.player and crossing & set(p))
+        movers.update(f.id for ident in crossing for f in occupants[ident]
+                      if f.owner != order.player and f.id in moving)
     return attacks

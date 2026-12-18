@@ -17,7 +17,7 @@ from test_observation_research_turn import A_REPORT, B_REPORT, STATE as BASE, pr
 from test_radar_projection import change
 from test_research_turn import MEMBERS, record
 from test_turns import H, TICK
-from parite_fuzz import before_p8
+from parite_fuzz import before_l, before_p8
 
 
 STATE = replace(BASE, profile=FLEET_AMBUSH_PROFILE,
@@ -67,8 +67,16 @@ class FleetAmbushTests(unittest.TestCase):
 
     def test_moving_enemy_foreign_protections_multiple_and_destruction_refused(self):
         moving = Order("mouvement-b", "B", Action.MOVE, "FB", "B0")
-        with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
+        with before_l(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
             run(ROUTE, moving, state=STATE)
+        # Lot L (NBL-D208) : une flotte qui part du monde traversé ne fait pas d'embuscade (§ VII.1.5 p. 40).
+        crossed = run(ROUTE, moving, state=STATE)
+        self.assertEqual(record(crossed.final.fleets, "FA").world, "S")
+        self.assertEqual(record(crossed.final.fleets, "FB").world, "B0")
+        self.assertEqual(tuple(e.target for e in crossed.events if e.kind == "saut_trajet"), ROUTE.path)
+        self.assertNotIn("embuscade", {e.kind for e in crossed.events})
+        self.assertEqual(record(crossed.final.fleets, "FA"), record(run(ROUTE, state=replace(
+            STATE, fleets=tuple(f for f in STATE.fleets if f.id != "FB"))).final.fleets, "FA"))
         with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
             run(ROUTE, state=change(STATE, "N", vi=1))
         multiple = replace(STATE, fleets=(*STATE.fleets, Fleet("second", "B", "N", 1, 0, 0, False)))
