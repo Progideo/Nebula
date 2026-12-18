@@ -2358,6 +2358,99 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-l          # et 
 - Chaîne du Missionnaire, Explorateurs, maillons non lançables sans embuscade : non touchés.
 - Comme K, le joueur dont la flotte arrive n’apprend pas le passage de l’autre (format publié inchangé).
 
+## M — flottes présentes sur un monde croisé
+
+Lot M ([NBL-D211](decisions.md), [NBL-D212](decisions.md), [NBL-D213](decisions.md)) : après L, 46 levées
+`interaction_en_trajet_hors_tranche` dues aux ordres restaient dans `parite_fuzz.py 300` (34 avec `--pirates`), toutes
+dans les profils à embuscade sauf 1 (protections).
+
+### Classement
+
+Restes de L (`/tmp/devL/outils/classer_restes.py`) : flotte d’un autre camp immobile sur le monde croisé, sans
+embuscade du trajet, 23 (17 en `--pirates`) ; trajet croisé pris en embuscade 20 (15) ; mouvement croisant pris en
+embuscade 1 (0) ; protections 2 (2). Levées dues aux ordres, par profil :
+
+| Profil | L (`main`) | M |
+|---|---|---|
+| `fin-pilote-sans-tresors/1` | 1 | 1 |
+| `pilote-ordinaire/5` | 7 | 1 |
+| `mines-population-locale/1` | 11 | 1 |
+| `pilote-ordinaire/6` (v6) | 8 | 0 |
+| `pilote-ordinaire/7` (v7) | 6 | 1 |
+| `neutralisation-mines/1` | 7 | 1 |
+| `rapport-chargements-mp/1` | 6 | 1 |
+| autres profils de `parite_fuzz.py` | 0 | 0 |
+| **total** | **46** | **6** |
+| `--pirates` : `piratage-automatique/1` | 8 | 2 |
+| `neutralisation-mines/1` | 10 | 1 |
+| `rapport-chargements-mp/1` | 8 | 1 |
+| `tresors-statiques/3` | 8 | 1 |
+| **total `--pirates`** | **34** | **5** |
+| `--profils=embuscade-orbite/1,traversee-trou-noir/1,alliances/1` | 3 + 4 + 1 = 8 | 0 + 1 + 0 = 1 |
+
+Restes de M (`/tmp/devM/outils/classer_m.py`) : sans pirates, flotte en guerre avec un ordre exclusif (NBL-D212) 3,
+seconde flotte en guerre ou mouvement croisant pris en embuscade 1, protections 2 (dont 1 sans embuscade) ;
+`--pirates` : 1, 2, 2 ; profils nommés : 0, 1, 0.
+
+### Règle
+
+Seules les flottes en embuscade interagissent avec un trajet (R02 § VII.1.5 pp. 39-40). Dans les profils à embuscade
+de `crossed_routes_supported`, une flotte d’un autre camp qui reste sur un monde traversé du trajet croisé ne fait plus
+lever si elle est en paix (§ VII.3.4 p. 43) ou alliée du joueur du trajet (§ VII.3.1 p. 42, NBL-D211), ni si elle est
+l’auteure d’une embuscade ordinaire sur ce trajet, que le calcul existant résout comme seule (NBL-D213). Lèvent
+toujours : flotte en guerre avec un ordre exclusif (NBL-D212), embuscade multiple, mouvement croisant pris en
+embuscade, `Z m`, protections. Profils sans embuscade, Missionnaire, Explorateurs : inchangés.
+
+### Point de reprise et dépôt
+
+`_valid_crossed_routes` recalcule l’admission depuis les cadres et le résultat : posture au cadre qui précède « 14 »,
+alliances publiées, flotte auteure unique au monde de l’embuscade sans ordre exclusif appliqué, trajectoire exacte de
+l’embuscade (NBL-D213). Le dépôt est inchangé (NBL-D70 non touché).
+
+### Mesure
+
+Mesures faites après les dernières modifications du code, processus séparés : référence avec le `src` de `main`
+(`c2f5470`, L) et les outils de la branche, candidat sur la branche.
+
+| Mesure | `main` | M | Différentiel (`--comparer … --seul-m`) |
+|---|---|---|---|
+| `parite_fuzz.py 300 --traces` (12 profils, 3 600 galaxies) | 46 | **6** | 3 560 identiques, 40 refus M résolus (sur 46), 0 écart |
+| `parite_fuzz.py 300 --traces --pirates` (4 profils, 1 200) | 34 | **5** | 1 171 identiques, 29 résolus (sur 34), 0 écart |
+| `--profils=embuscade-orbite/1,traversee-trou-noir/1,alliances/1` (900) | 8 | **1** | 893 identiques, 7 résolus, 0 écart |
+
+Tours résolus : 13 748 → 13 868, 4 576 → 4 664, 3 458 → 3 484. Sans `--seul-m`, le comparateur donne aussi 0 écart.
+
+**Profils de la garde (K)** : `tours_combines_mesure.py parties 21 60 --traces --comparer` : 13 136 identiques, 0 écart
+interdit ; `scenes 8 1500 --traces --comparer` : 7 393 identiques, 0 écart interdit.
+
+**Reprises** (aucun `REPRISE_*`) : `parite_fuzz.py 300 --reprise-m` : 40 tours où joue M, tous exacts ; `--pirates` :
+30 ; profils nommés : 6 exacts et 1 `depot_refuse_au_cycle` (`alliances/1`, voir les limites). `parties 21 60
+--reprise` : 63 tours de K, tous exacts. `scenes 8 400 --reprise-tous` : 2 029 ; `scenes 7 400 --reprise-tous` : 1 961.
+
+**Contrefaçons refusées** (`point_de_reprise_incoherent`) : voir NBL-D213 (`tests/test_flottes_presentes.py`).
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_flottes_presentes.py tests/test_trajets_lancables.py
+mkdir -p /tmp/devM/main && git archive main | tar -x -C /tmp/devM/main
+PYTHONPATH=/tmp/devM/main/src:tests python3 tests/parite_fuzz.py 300 --traces > ref.json   # et --pirates, --profils=…
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > cand.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer ref.json cand.json --seul-m
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-m          # et --pirates ; --base=<graine>
+```
+
+### Limites de M
+
+- Flotte en guerre avec un ordre exclusif restée sur le monde croisé : levée maintenue (NBL-D212 ; 3 + 1).
+- Embuscade multiple, mouvement croisant pris en embuscade, `Z m`, protections : levée maintenue.
+- Les montants d’une embuscade ne sont pas recalculés par le point de reprise (comme pour toute embuscade).
+- `--reprise-l` et `--reprise-m` sur `alliances/1` finissent souvent en `depot_refuse_au_cycle` : l’ouverture de
+  `parite_fuzz` reprend les rapports de `test_cargaison_declarations`, qui ne font pas connaître les autres joueurs ;
+  le dépôt du cycle réel refuse alors des lots que le filtre du fuzz acceptait (déclarations visant un autre joueur).
+  Le tour n’est pas repris ; ce n’est pas un écart du point de reprise.
+- Comme K et L, format publié inchangé : le joueur dont la flotte reste n’apprend rien du passage.
+
 ## Limites
 
 - **Refus sans ordre déplacé, sans D13 : levé par P4.** Sous P1 seul, le siège
