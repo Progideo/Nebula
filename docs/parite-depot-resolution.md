@@ -2488,6 +2488,8 @@ flottes lève toujours : le calcul existant ne la traite pas (NBL-D215).
 `_valid_crossed_routes` contrôle le trajet du mouvement croisant pris en embuscade comme celui de NBL-D213
 (`ambush_author` : auteure unique, sans ordre exclusif resté au lot, trajectoire exacte, `flotte_vide` si vidée), et
 refuse un mouvement croisant non-trajet publié avec une embuscade. Dépôt inchangé (NBL-D70 non touché).
+Correctif P : quand le trajet croisé est vidé par les tirs du poids 14, le mouvement croisant pris en embuscade
+est contrôlé de même (`ambush_author`) au lieu d’être refusé à tort ; la résolution ne change pas.
 
 ### Mesure
 

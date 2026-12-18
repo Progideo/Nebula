@@ -53,13 +53,35 @@ class CrossingMoverAmbushTests(unittest.TestCase):
         cases = {
             # Deux flottes de A en guerre sur N : embuscade multiple, sans calcul existant (NBL-D215).
             "embuscade_multiple": replace(BOTH, fleets=BOTH.fleets + (Fleet("FH", "A", "N", 1, 0, 0, False),)),
-            # Une flotte en guerre d'un tiers sur N : chaque trajet a deux auteures possibles.
-            "flotte_tierce_en_guerre": replace(BOTH, fleets=BOTH.fleets + (
-                Fleet("FH", "E", "N", 1, 0, 0, False),)),
+            # Une flotte en guerre d'un tiers C (joueur ajouté) sur N : chaque trajet a deux auteures possibles.
+            "flotte_tierce_en_guerre": replace(BOTH, players=BOTH.players + (replace(BOTH.players[1], id="C"),),
+                                               fleets=BOTH.fleets + (Fleet("FH", "C", "N", 1, 0, 0, False),)),
         }
         for name, state in cases.items():
-            with self.subTest(name), self.assertRaises(UnsupportedScenario):
+            with self.subTest(name), self.assertRaisesRegex(UnsupportedScenario, "^interaction_en_trajet_hors_tranche$"):
                 run(ROUTE, CROSS, state=state)
+
+    def test_route_emptied_by_fire_with_ambushed_crossing_mover_restores(self):
+        """Lot P : FA, vidé par le tir de FS (poids 14), ne traverse rien ; FV, qui le croise, est pris en embuscade
+        par FG sur N. La reprise exacte est acceptée, une contrefaçon de l'embuscade de FV est refusée."""
+        shooter = Fleet("FS", "B", "A0", 20, 0, 0, False)
+        state = replace(BOTH, fleets=tuple(replace(f, vc=1, vt=0, cargo_mp=0) if f.id == "FA" else f
+                                           for f in BOTH.fleets) + (shooter,))
+        fire = engine.Order("tir", "B", Action.FIRE, "FS", "FA")
+        orders = (ROUTE, CROSS, fire)
+        result = run(*orders, state=state)
+        self.assertIn(("perte_vc_combat", "FA", "FS", 1),
+                      [(e.kind, e.subject, e.target, e.amount) for e in result.events])
+        self.assertEqual([(e.kind, e.target) for e in ambush_events(result, "FV")],
+                         [("saut_trajet", "N"), ("embuscade", "N"), ("perte_vc_embuscade", "FG"),
+                          ("saut_trajet", "A0")])
+        self.assertTrue(_checkpoint._valid_crossed_routes(state, orders, result))
+        lots = (("A", (ROUTE,)), ("B", (CROSS, fire)))
+        self.assertIsNone(restore_forged(1, state, lots, lambda r: r))
+        forged = k.edit_events(lambda e: replace(e, target="FS")
+                               if e.kind == "perte_vc_embuscade" and e.subject == "FV" else e)
+        self.assertFalse(_checkpoint._valid_crossed_routes(state, orders, forged(result)))
+        self.assertEqual(restore_forged(1, state, lots, flatten(forged)), "point_de_reprise_incoherent")
 
     def test_checkpoint_refuses_forged_crossing_mover_ambush(self):
         legit = run(ROUTE, CROSS, state=BOTH)

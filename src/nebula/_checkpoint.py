@@ -1373,6 +1373,12 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
                     return False
             elif any(f.world in crossing and f.owner != route.player for f in before.values()):
                 return False
+        else:
+            # Lot P : le trajet vidé par les tirs n'est pas examiné, mais un mouvement croisant pris en embuscade
+            # l'est sur son propre trajet comme ci-dessus (NBL-D214) ; sinon il serait refusé plus bas.
+            for x in (x for x in others if x.subject in ambushed):
+                if x.action is not Action.ROUTE or not isinstance(x.path, tuple) or not ambush_author(x):
+                    return False
         checked[route.id] = route
         for o in others:
             if not (o.action is Action.MOVE and kinds.get(o.target) == "trou_noir"):
