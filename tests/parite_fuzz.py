@@ -30,7 +30,8 @@ tire les profils du piratage automatique avec un Pirate (`PIRATE_PROFILES`).
 `--traces` écrit, au lieu des compteurs, la trace JSON de chaque galaxie ;
 `--comparer reference.json candidat.json` compare deux de ces fichiers ; avec `--seul-p7`, seul un refus
 `budget_de_production_insuffisant` de la référence peut changer (lot P7), avec `--seul-p8`, seul un refus de
-`P8_CODES` (lot P8) ; avec `--expliquer-p6`, un autre refus
+`P8_CODES` (lot P8), avec `--seul-l`, seul un refus `interaction_en_trajet_hors_tranche` (lot L, NBL-D208) ;
+`--reprise-l` passe chaque tour avec ordres où joue la règle de L par un cycle réel et le point de reprise ; avec `--expliquer-p6`, un autre refus
 dû aux ordres qui change est rejoué (`deposit_changes`) : il est admis si chaque lot refusé par le dépôt de P6
 levait seul. Le fuzz
 différentiel compare ainsi deux moteurs lancés dans des processus séparés
@@ -388,6 +389,14 @@ def run_profile(profile, seeds, **kwargs):
     return stats, codes["ouverture"], codes["automatique"], codes["ordres"]
 
 
+def before_l(profile=None):
+    """Rétablit la résolution antérieure au lot L (NBL-D208) le temps d'une mesure : les trajets croisés ne jouent que
+    dans les profils de la garde NBL-D70 (lot K). `profile` est ignoré."""
+    from unittest import mock
+    import nebula.coloniser as engine
+    return mock.patch.object(engine, "crossed_routes_supported", engine.robotron_combat_supported)
+
+
 def before_p8(profile):
     """Rétablit la résolution antérieure au lot P8 (NBL-D163 à NBL-D168) le temps d'une mesure.
 
@@ -628,6 +637,76 @@ P8_CODES = frozenset(("combat_flotte_vide_hors_tranche", "combat_multilateral_ho
                       "tirs_concentres_protections_hors_tranche"))
 
 
+# Code que L (NBL-D208) peut changer : le mouvement d'un autre joueur vers un monde traversé, ou à travers lui (et,
+# avec embuscade, le départ d'une flotte qui s'y trouvait), n'est plus une interaction ; le tour se résout ou
+# s'arrête plus loin. Contre une référence qui contient P6, seul ce refus peut changer (`--seul-l`).
+L_CODES = frozenset(("interaction_en_trajet_hors_tranche",))
+
+
+def l_rule_played(state, orders, seed):
+    """Lot L (NBL-D208) : le tour se résout, et lèverait `interaction_en_trajet_hors_tranche` sans les trajets croisés
+    des profils lançables (`crossed_routes_supported` ramené au seul périmètre de K)."""
+    if outcome_of(state, orders, seed)[1] is not None:
+        return False
+    with before_l():
+        return outcome_of(state, orders, seed)[1] in L_CODES
+
+
+def _open_game(state, clock):
+    """Partie ouverte sur l'instantané tiré : rapports de `test_cargaison_declarations`, avec la rubrique des noms
+    publiés (profils des noms gelés) et l'amorce des trésors (profils de la toile)."""
+    import test_cargaison_declarations as c3
+    from nebula.publication import seed_treasure_reports
+    from nebula.turns import GameTurns, Mode
+    from test_turns import H
+    reports = tuple(c3.report(p.id, state) for p in state.players)
+    if frozen_names_supported(state.profile):
+        reports = tuple(replace(r, known_names=PublishedNames(state.game, state.turn - 1, r.knowledge.player, ()))
+                        for r in reports)
+    reports = seed_treasure_reports(state, reports)
+    app = GameTurns({"compte-" + p.id.lower(): p.id for p in state.players}, reports, clock=clock,
+                    mode=Mode.AUTOMATED)
+    app.open(state, H)
+    return app
+
+
+def l_cases(profile, seeds, *, base_seed=20261213, turns=TURNS, pirates=False):
+    """Lot L : `(graine, instantané, lots par joueur)` de chaque tour avec ordres où joue la règle de L, sur les
+    galaxies de `run_galaxy` (tests et reprises)."""
+    for seed in seeds:
+        rng = random.Random(f"{base_seed}-{profile.slice}-{'pirates-' if pirates else ''}{seed}")
+        current, result = random_state(rng, profile, seed, pirates=pirates), None
+        for turn, with_orders in turns:
+            if turn != current.turn:
+                current = following(current, result, turn)
+            result, refusal = outcome_of(current, (), seed)
+            if refusal is not None:
+                break
+            if with_orders:
+                lots = tuple((p, tuple(accepted_orders(current, p, random_orders(rng, current, p))[0]))
+                             for p in PLAYER_IDS)
+                batch = tuple(o for _, lot in lots for o in lot)
+                if l_rule_played(current, batch, seed):
+                    yield seed, current, tuple(lot for lot in lots if lot[1])
+                result, refusal = outcome_of(current, batch, seed)
+                if refusal is not None:
+                    break
+
+
+def restore_l(profile, seed, *, base_seed=20261213, turns=TURNS, pirates=False):
+    """Lot L : chaque tour avec ordres où joue la règle de L (`l_cases`) passe par un cycle réel (dépôts, clôture,
+    résolution, publication) puis par le point de reprise (`tours_combines_mesure.cycle_restore`). Rend la liste des
+    motifs (None : reprise exacte)."""
+    from tours_combines_mesure import cycle_restore
+    found = []
+    for seed, state, lots in l_cases(profile, (seed,), base_seed=base_seed, turns=turns, pirates=pirates):
+        try:
+            found.append(cycle_restore(state, list(lots), seed, open_game=_open_game))
+        except Exception as error:  # noqa: BLE001 — mesure : toute exception est un échec.
+            found.append("exception:" + type(error).__name__)
+    return found
+
+
 def lot_of(code):
     """Lot qui peut lever un refus de la référence : P8, P7, P6, P5, P3, P2 (référence postérieure à P1), puis P1
     et P4."""
@@ -698,7 +777,7 @@ def compare_traces(reference, candidate, explain=None, only=None):
                 broken.append((name, seed, "tour_resolu_change"))
             elif resolved < len(before):
                 refusal = before[resolved]
-                lot = lot_of(refusal[2])
+                lot = "l" if only is not None and "l" in only and refusal[2] in L_CODES else lot_of(refusal[2])
                 if only is not None and lot not in only:
                     lot = None
                 if lot is not None:
@@ -748,9 +827,20 @@ def main(argv):
         known = {v.slice: v for v in vars(engine).values() if isinstance(v, engine.Profile)}
         profiles = tuple((name, known[name]) for name in named.split(","))
     if "--comparer" in flags:
-        only = {"p7"} if "--seul-p7" in flags else {"p8"} if "--seul-p8" in flags else None
+        only = ({"p7"} if "--seul-p7" in flags else {"p8"} if "--seul-p8" in flags
+                else {"l"} if "--seul-l" in flags else None)
         return print(compare_files(*argv[1:3], explain="--expliquer-p6" in flags, pirates=pirates, only=only))
     seeds = int(argv[1]) if len(argv) > 1 else 400
+    if "--reprise-l" in flags:
+        total = Counter()
+        for name, profile in profiles:
+            with _profile_scope(profile, before):
+                found = Counter(why or "reprise_ok" for seed in range(seeds)
+                                for why in restore_l(profile, seed, pirates=pirates, turns=turns))
+            total.update(found)
+            print(f"## {name} — " + ", ".join(f"{k}={v}" for k, v in sorted(found.items())))
+        print("TOTAL " + ", ".join(f"{k}={v}" for k, v in sorted(total.items())))
+        return
     if "--traces" in flags:
         import json
         traces = {}

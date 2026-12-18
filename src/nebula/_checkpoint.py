@@ -13,7 +13,7 @@ from .coloniser import (
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
-    MARTYR_POINTS, _split_cargo_loss, ali_intelligence_supported, check_bombs, check_converts, check_robots, robotron_attack_supported, robotron_combat_supported, robot_attack_clash, robot_clash_disturbed, robotron_bomb_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
+    MARTYR_POINTS, _split_cargo_loss, ali_intelligence_supported, check_bombs, check_converts, check_robots, robotron_attack_supported, robotron_combat_supported, crossed_routes_supported, fleet_ambush_supported, robot_attack_clash, robot_clash_disturbed, robotron_bomb_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
     treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_plunder_grants, ALLIANCE_DECLARATIONS, alliances_supported, valid_alliance_grants,
@@ -1246,32 +1246,41 @@ def _valid_result_combat_fallback(initial, orders, result) -> bool:
 
 
 def _valid_crossed_routes(initial, orders, result) -> bool:
-    """Lot K (NBL-D206, NBL-D207) : trajets croisés, recalculés depuis le lot gelé et les cadres.
+    """Lots K et L (NBL-D206, NBL-D207, NBL-D208, NBL-D209) : trajets croisés, recalculés depuis le lot gelé et les
+    cadres.
 
-    Dans les profils de la garde NBL-D70 (`robotron_combat_supported`), un trajet (`ROUTE`) dont un monde traversé
-    est visé par le mouvement d'un autre joueur (arrivée d'un `MOVE`, monde d'un `ROUTE`, sortie publiée d'un trou
-    noir) levait avant K. Pour chaque tel trajet et chacun de ces mouvements :
+    Dans les profils de `crossed_routes_supported`, un trajet (`ROUTE`) dont un monde traversé est visé par le
+    mouvement d'un autre joueur (arrivée d'un `MOVE`, monde d'un `ROUTE`, sortie publiée d'un trou noir) levait avant
+    K et L ; dans les profils à embuscade (L), aussi celui d'où part une flotte d'un autre camp. Pour chaque tel trajet
+    et chacun de ces mouvements :
     - aucun monde traversé par le trajet n'a, au cadre qui précède « 14 », de flotte d'un autre joueur (le tour
-      aurait levé) ;
+      aurait levé) ; dans les profils à embuscade, aucune flotte d'un autre camp qui reste, non vidée par les tirs, ni
+      annulation d'embuscade (`Z m`) sur ces mondes ;
     - vaisseaux du cadre qui précède « 14 » moins les pertes de combat (`perte_vc_combat`, `perte_vt_combat`) :
       à zéro, une seule issue non appliquée `flotte_vide`, aucun saut ni déplacement publié, la flotte reste où elle
       était ; sinon une seule issue appliquée sans motif, les sauts publiés (`saut_trajet`) sont exactement les
-      mondes du trajet dans l'ordre (un seul `deplacement` vers la cible pour un `MOVE`), et la flotte est, au cadre
-      « 14 », sur le dernier monde.
-    Les mouvements par un trou noir ne sont pas recalculés ici (tirage contrôlé par le plan). Ailleurs, rien n'est
-    contrôlé ici.
+      mondes du trajet dans l'ordre (un seul `deplacement` vers la cible pour un `MOVE`), sans embuscade ni perte
+      d'embuscade, et la flotte est, au cadre « 14 », sur le dernier monde ;
+    - lot L (NBL-D209) : chaque perte de combat de ces flottes est publiée avec un tir (`tir_flotte`) dont l'auteur
+      avait, au lot gelé, un ordre de tir sur elle, et aucun ordre de mouvement.
+    Dans les profils à embuscade, un trajet vidé par une embuscade avant le monde croisé n'est pas concerné (la base
+    l'immobilisait sans examiner la suite, NBL-D167). Les mouvements par un trou noir ne sont pas recalculés ici
+    (tirage contrôlé par le plan). Ailleurs, rien n'est contrôlé ici.
     """
-    if not robotron_combat_supported(initial.profile):
+    if not crossed_routes_supported(initial.profile):
         return True
     labels = [frame.phase for frame in result.phases]
     if "14" not in labels or labels.index("14") == 0:
         return True
+    ambush = fleet_ambush_supported(initial.profile)
     before = {f.id: f for f in result.phases[labels.index("14") - 1].fleets}
     after = {f.id: f for f in result.phases[labels.index("14")].fleets}
     kinds = {w.id: w.kind for w in initial.worlds}
     combat = [e for e in result.events if e.phase == "14"]
     exits = {e.subject: e.target for e in combat if e.kind == "sortie_trou_noir"}
     moves = [o for o in orders if o.action in (Action.MOVE, Action.ROUTE)]
+    movers = {o.subject for o in moves}
+    suppressed = {o.subject for o in orders if o.action is Action.SUPPRESS_AMBUSH}
 
     def reached(o):
         if o.action is Action.ROUTE:
@@ -1287,19 +1296,42 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
                 return False
             lost[e.subject] += e.amount
 
-    def left(o):
-        fleet = before.get(o.subject)
-        return 0 if fleet is None else fleet.vc + fleet.vt - lost[o.subject]
+    def left(subject):
+        fleet = before.get(subject)
+        return 0 if fleet is None else fleet.vc + fleet.vt - lost[subject]
+
+    ambushed, ambush_lost = defaultdict(list), Counter()
+    for e in combat:
+        if e.kind == "embuscade":
+            ambushed[e.subject].append(e.target)
+        elif e.kind in ("perte_vc_embuscade", "perte_vt_embuscade") and type(e.amount) is int:
+            ambush_lost[e.subject] += e.amount
 
     checked = {}
     for route in (o for o in moves if o.action is Action.ROUTE and isinstance(o.path, tuple)):
-        crossing = set(route.path[:-1])
-        others = [o for o in moves if o.player != route.player and crossing & set(reached(o))]
+        crossing = route.path[:-1]
+        if ambush and route.subject in ambushed and left(route.subject) <= ambush_lost[route.subject]:
+            # NBL-D167 : vidée par l'embuscade, la flotte était immobilisée et la base n'examinait pas la suite ; un
+            # monde croisé jusqu'à celui de l'embuscade, ou une embuscade survécue, aurait levé (contrôle ci-dessous).
+            stop = ambushed[route.subject][0]
+            crossing = crossing[:crossing.index(stop) + 1] if stop in crossing else crossing
+        crossing = set(crossing)
+        others = [o for o in moves if o.player != route.player and crossing & set(reached(o))
+                  and (not ambush or left(o.subject) > 0)]
+        if ambush:
+            others += [o for o in moves if o.player != route.player and o.subject in before
+                       and before[o.subject].world in crossing and left(o.subject) > 0 and o not in others]
         if not others:
             continue
         # Une flotte vidée par les tirs ne traverse rien : la base n'examinait pas son trajet.
-        if left(route) > 0 and any(f.world in crossing and f.owner != route.player for f in before.values()):
-            return False
+        if left(route.subject) > 0:
+            if ambush:
+                if crossing & suppressed or any(
+                        f.world in set(route.path[:-1]) and f.owner != route.player and f.id not in movers
+                        and left(f.id) > 0 for f in before.values()):
+                    return False
+            elif any(f.world in crossing and f.owner != route.player for f in before.values()):
+                return False
         checked[route.id] = route
         for o in others:
             if not (o.action is Action.MOVE and kinds.get(o.target) == "trou_noir"):
@@ -1308,12 +1340,25 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
         return True
     by_order = Counter(o.id for o in result.outcomes)
     outcomes = {o.id: o for o in result.outcomes}
+    shots = defaultdict(list)
+    for e in combat:
+        if e.kind == "tir_flotte":
+            shots[e.target].append(e.subject)
     for o in checked.values():
         fleet, landed, outcome = before.get(o.subject), after.get(o.subject), outcomes.get(o.id)
         if fleet is None or landed is None or outcome is None or by_order[o.id] != 1 or outcome.player != o.player:
             return False
-        remaining = left(o)
-        trail = [e for e in combat if e.subject == o.subject and e.kind in ("saut_trajet", "deplacement")]
+        # NBL-D209 : l'auteur de chaque tir sur une flotte en trajet avait un ordre de tir sur elle, aucun mouvement.
+        if lost[o.subject] and not shots[o.subject]:
+            return False
+        for author in shots[o.subject]:
+            if author in movers or not any(a.subject == author and a.action in COMBAT_ACTIONS
+                                           and a.target == o.subject for a in orders):
+                return False
+        remaining = left(o.subject)
+        trail = [e for e in combat if e.subject == o.subject
+                 and e.kind in ("saut_trajet", "deplacement", "embuscade", "perte_vc_embuscade",
+                                "perte_vt_embuscade", "perte_mp_embuscade")]
         if remaining < 0:
             return False
         if not remaining:

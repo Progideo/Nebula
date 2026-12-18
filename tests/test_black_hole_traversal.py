@@ -18,6 +18,7 @@ from test_black_hole_emigration import A as PRIOR_A, B, STATE as BASE, change
 from test_pilot_end_to_end import get_form, request
 from test_research_turn import MEMBERS, record
 from test_turns import H, TICK
+from parite_fuzz import before_l
 
 
 PROFILE = Profile(slice="traversee-trou-noir/1")
@@ -136,8 +137,14 @@ class BlackHoleTraversalTests(unittest.TestCase):
         self.assertEqual(tuple(k for k, _ in used), (draw_key("sortie"), draw_key("nombre_pertes")))
         mine = record(seized.final.worlds, "N")
         self.assertEqual((mine.owner, mine.possession_turns, mine.active), ("A", 1, 1))
-        with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
+        with before_l(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
             run(JUMP, ROUTE, plan=draws("B0", 0, ()))
+        # Lot L (NBL-D208) : la sortie du trou noir sur le monde traversé n'est pas une interaction ; chaque
+        # mouvement se résout comme seul.
+        crossed = run(JUMP, ROUTE, plan=draws("B0", 0, ()))
+        self.assertEqual((record(crossed.final.fleets, "SONDE").world, record(crossed.final.fleets, "FB").world),
+                         ("B0", "T"))
+        self.assertEqual(tuple(e.target for e in crossed.events if e.kind == "saut_trajet"), ROUTE.path)
         self.assertEqual(record(run(JUMP, ROUTE, plan=draws("T", 0, ())).final.fleets, "FB").world, "T")
 
     def test_preview_uses_only_public_graph_and_old_and_route_guards_remain(self):

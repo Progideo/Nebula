@@ -1055,6 +1055,23 @@ def robotron_combat_supported(profile: Profile) -> bool:
     return profile == ROBOTRON_COMBAT_PROFILE or robotron_robots_supported(profile)
 
 
+def crossed_routes_supported(profile: Profile) -> bool:
+    """Trajets croisés : le mouvement d'un autre joueur vers un monde traversé, ou à travers lui, n'est pas une
+    interaction (R02 § VII.1.5 p. 40 : une flotte qui se déplace ne fait pas d'embuscade).
+
+    Lot K (NBL-D206) : profils de la garde NBL-D70 (`robotron_combat_supported`). Lot L (NBL-D208) : profils lançables
+    sans embuscade de la chaîne des trajets ordinaires (`trajet-ordinaire/1` à `pilote-ordinaire/4`, et
+    `robotron-destructions/1` qui reprend `trajet-ordinaire/1`) et tous les profils à embuscade
+    (`fleet_ambush_supported`, dont v6, v7, `rapport-chargements-mp/1`, trésors, piratage et alliances), où s'y ajoute le départ d'une flotte d'un autre camp qui se trouvait sur le monde traversé
+    (`plan_fleet_ambushes`). Hors périmètre : la chaîne du Missionnaire (conversion, Jihad), les Explorateurs
+    (découvertes) et les maillons non lançables sans embuscade, qui lèvent comme avant.
+    """
+    return (robotron_combat_supported(profile) or fleet_ambush_supported(profile)
+            or robotron_destructions_supported(profile)
+            or profile in (ROUTE_PROFILE, COMPLETION_PROFILE, CAPTURE_PROFILE, EXTENDED_PILOT_PROFILE,
+                           MINING_CONVENTIONS_PROFILE, MINING_PILOT_PROFILE))
+
+
 def robotron_robots_supported(profile: Profile) -> bool:
     """Lot R3 du Robotron : robots dans l'état du monde (R02 § III.1.5, § IV.4, § VI.5, § VII.4).
 
@@ -5411,12 +5428,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                               {o.subject for o in orders if CATALOGUE[o.action].exclusive},
                                               suppressed=suppressed_ambushes,
                                               fallback=combat_fallback_supported(state.profile),
-                                              alliances=frozenset(alliance_grants or ()))
+                                              alliances=frozenset(alliance_grants or ()),
+                                              crossings=crossed_routes_supported(state.profile))
             except AmbushOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
-        # Lot K (NBL-D206) : dans les profils de la garde NBL-D70, l'arrivée ou la traversée d'une flotte d'un autre
-        # joueur sur un monde traversé ne fait plus lever (trajets croisés).
-        elif transit_outside_slice(eligible, fleets, worlds, crossings=robotron_combat_supported(state.profile)):
+        # Lots K et L (NBL-D206, NBL-D208) : l'arrivée ou la traversée d'une flotte d'un autre joueur sur un monde
+        # traversé ne fait plus lever (trajets croisés), dans les profils de `crossed_routes_supported`.
+        elif transit_outside_slice(eligible, fleets, worlds, crossings=crossed_routes_supported(state.profile)):
             raise UnsupportedScenario("interaction_en_trajet_hors_tranche")
 
     # Poids 14 : seul le contenu de la flotte à cette phase rend le saut possible.

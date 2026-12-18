@@ -5609,7 +5609,9 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
 - **Dépôt** : inchangé. Le refus `TRANSIT_CODE` de `knowledge` (NBL-D156) et celui de `_combat_guard` (NBL-D70) ne
   portent que sur des flottes publiées présentes sur le monde traversé et des protections publiées, qui lèvent
   toujours : aucun n’est rendu excessif par K. Les lots seuls qui lèvent (`lot_seul_leve`) sont les mêmes que sur
-  `main` (mesure ci-dessous).
+  `main` (mesure ci-dessous), en mode `parties … --traces` (la partie avance comme avant K, référence et candidat
+  jouent les mêmes tours ; sans `--traces`, les parties divergent après un tour nouvellement résolu et les compteurs
+  ne se comparent pas).
 - **Outil** : `tests/tours_combines_mesure.py` : `CODES_K`, `k_rule_played` ; `parties … --traces` (empreinte de
   chaque tour combiné mesuré, la partie avançant comme avant K pour que référence et candidat se comparent tour par
   tour) ; `parties … --reprise` (cycle réel ouvert sur les rapports publiés du tour précédent, puis point de reprise,
@@ -5617,6 +5619,100 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
 - **Mesures** : voir [K — trajets croisés](parite-depot-resolution.md#k--trajets-croisés).
 - **Lien** : `tests/test_trajets_croises.py` (`CrossedRouteCheckpointTests`), `tests/test_tours_combines.py`
   (`test_compare`).
+
+## NBL-D208 — Lot L : trajets croisés dans les profils lançables (acceptée le 18 décembre 2026)
+
+- **Périmètre** : résolution du poids 14 dans les profils de `crossed_routes_supported` : ceux de K (garde NBL-D70),
+  la chaîne lançable sans embuscade (`trajet-ordinaire/1`, `fin-pilote-sans-tresors/1`, `capture-ordinaire/1`,
+  `pilote-ordinaire/3`, `mines-conventions/1`, `pilote-ordinaire/4`, et `robotron-destructions/1`, qui reprend
+  `trajet-ordinaire/1` ; `transit_outside_slice`, paramètre `crossings` de K) et tous les profils à embuscade (`fleet_ambush_supported` : v6, v7, `pilote-ordinaire/5` à `/7`,
+  `mines-population-locale/1`, `neutralisation-mines/1`, `rapport-chargements-mp/1`, piratage, trésors, alliances… ;
+  `plan_fleet_ambushes`, paramètre facultatif `crossings`). Le dépôt n’est pas touché.
+- **Classement de départ** (`parite_fuzz.py 300`, `main`) : 167 levées `interaction_en_trajet_hors_tranche` « dues
+  aux ordres » dans les 12 profils mesurés, 110 dans la variante `--pirates` (4 profils). L’écart avec les 35 du
+  classement de K vient de l’outil : K n’instrumentait que `transit_outside_slice`, appelé seulement par les 6 profils
+  sans embuscade (4 + 7 + 8 + 8 + 3 + 5 = 35, dont 34 arrivées d’un saut et 1 protection) ; les 132 autres levées
+  viennent des 6 profils à embuscade, où le même code est levé par `plan_fleet_ambushes`. Classement de ces 167 par
+  cause au monde traversé (outil hors dépôt `/tmp/devL/outils/classer_fuzz.py`, par tour) : arrivées ou traversées
+  d’un autre joueur (avec ou sans départ) 85 ; départ seul d’une flotte d’un autre camp qui se trouvait sur le monde
+  traversé (profils à embuscade) 65 ; flotte d’un autre camp immobile sur le monde traversé, avec un mouvement 15 ;
+  protections 2. Variante `--pirates` (110) : 57, 38, 13 et 2.
+- **Règle** : comme NBL-D206, le mouvement d’une flotte d’un autre joueur vers un monde traversé, ou à travers lui,
+  n’est pas une interaction : chaque trajet se résout comme s’il était seul (sauts `saut_trajet`, flotte sur le dernier
+  monde). Dans les profils à embuscade s’y ajoute le **départ** d’une flotte d’un autre camp qui se trouvait sur le
+  monde traversé : elle a reçu un ordre exclusif, ne fait pas d’embuscade (R02 § VII.1.5 p. 40 : les vaisseaux qui
+  embusquent « ne doivent pas s’être déplacés s’ils sont sur une flotte ») et R02 ne lui prête aucun autre effet. La
+  règle ne joue que là où le tour levait (première levée du monde croisé, dans l’ordre d’examen de la base) ; elle est
+  refusée, et le tour lève toujours `interaction_en_trajet_hors_tranche`, si le trajet croisé a, sur un de ses mondes
+  traversés, une flotte d’un autre camp qui y reste (même en paix, alliée ou ayant un ordre exclusif), une annulation
+  d’embuscade (`Z m`), ou des protections d’un autre camp ; s’il subit une embuscade ; si un des mouvements qui le
+  croisent en subit une ; ou si l’examen des autres trajets lève ensuite un autre code (il lève alors
+  `interaction_en_trajet_hors_tranche`, comme avant).
+- **Spécificités** : **embuscades** — la base continue d’embusquer seule (une flotte immobile en guerre sans ordre
+  exclusif) ; une embuscade sur le trajet croisé ou sur un mouvement qui le croise fait lever (recalcul au point de
+  reprise non fait) ; un trajet vidé par une embuscade avant le monde croisé reste immobilisé sans examen de la suite
+  (NBL-D167), inchangé. **Trous noirs** — la sortie tirée d’un trou noir (`plan_black_hole_passage`, avant l’examen)
+  compte comme une arrivée sur le monde de sortie ; le saut par le trou noir lui-même n’est jamais un monde traversé.
+  **Alliances** (`alliances/1`, NBL-D173) — une alliance ne rend pas immobile une flotte inoffensive pour L : toute
+  flotte d’un autre camp qui reste sur le monde croisé fait lever ; aucune règle d’alliance n’est lue par L.
+  **Missionnaire** — chaîne exclue (`missionnaire-possession/1` et successeurs) : la Jihad (`destruction_en_jihad` au
+  poids 14), la conversion et les martyrs lisent les flottes présentes ; profils non lançables, aucun tour mesuré ;
+  ils lèvent comme avant. Exclus aussi : les Explorateurs (découvertes d’un monde atteint par deux joueurs au même
+  tour) et les maillons non lançables sans embuscade (`blocage-industriel/1`, `fuite-directe/1`,
+  `flottes-videes/1`, `pilote-ordinaire/2`…).
+- **Matrice** (`tests/test_trajets_lancables.py`, `test_matrix`) : changent les 12 profils de `parite_fuzz.py`, les 4
+  de `--pirates`, `robotron-destructions/1` et tous les profils à embuscade ; déjà couverts par K et inchangés : `robotron-combat/1` et
+  successeurs, `cargaison-populations/1` à `/3` ; inchangés : chaîne du Missionnaire, Explorateurs, maillons non
+  lançables sans embuscade.
+- **Politique de version (NBL-D55)** : correction sur place, sans nouveau profil ; `crossings` est facultatif (faux par
+  défaut : comportement antérieur pour un double ou un appelant qui ne le passe pas). Un tour résolu avant L n’a
+  rencontré aucun monde croisé examiné (sinon il levait) : rien n’y change (mesure). Format publié identique (aucun
+  évènement ni motif nouveau).
+- **Lectures écartées** : (a) la flotte qui part du monde traversé y fait l’embuscade avant de partir, ou « croise »
+  le traversant : contraire à § VII.1.5 ; (b) résoudre aussi une flotte d’un autre camp qui reste en paix ou avec un
+  ordre exclusif (≈ 40 des levées restantes) : le point de reprise devrait recalculer la posture et l’exclusivité de
+  chaque flotte du monde traversé depuis les cadres, que rien ne contrôle aujourd’hui ; laissé en limite.
+- **Point de reprise** : NBL-D209.
+- **Lien** : `tests/test_trajets_lancables.py`, `tests/test_ambush_turn.py`, `tests/test_route_turn.py`,
+  `tests/test_black_hole_traversal.py`.
+
+## NBL-D209 — Lot L : point de reprise des trajets croisés lançables, auteur des tirs, outil et mesures (acceptée le 18 décembre 2026)
+
+- **Point de reprise** (`_checkpoint._valid_crossed_routes`, profils de `crossed_routes_supported`) : la règle de
+  NBL-D207 s’applique aux nouveaux profils. Dans les profils à embuscade, s’y ajoutent : un départ (flotte d’un autre
+  camp sur un monde traversé au cadre qui précède « 14 », non vidée par les tirs, avec un ordre de mouvement) compte
+  comme mouvement croisé ; seuls les mouvements de flottes non vidées par les tirs comptent (comme `eligible`) ; un
+  trajet vidé par une embuscade n’est examiné que jusqu’au monde de l’embuscade ; un trajet croisé n’a, sur ses mondes
+  traversés, aucune flotte d’un autre camp qui reste (non vidée, sans ordre de mouvement), ni annulation `Z m` du lot
+  gelé ; les sauts publiés du trajet et de ses mouvements croisés ne comportent ni `embuscade` ni perte d’embuscade.
+- **Durcissement (revue de K)** : pour chaque flotte contrôlée, une perte `perte_vc_combat` / `perte_vt_combat` exige
+  au moins un `tir_flotte` publié sur elle, et l’auteur de chaque `tir_flotte` sur elle avait, au lot gelé, un ordre de
+  tir (`COMBAT_ACTIONS`) sur elle et aucun ordre de mouvement.
+- **Contrefaçons refusées** (`point_de_reprise_incoherent`) : celles de NBL-D207 ; dans un profil à embuscade
+  (`rapport-chargements-mp/1`) : saut retiré, embuscade ajoutée au trajet croisé, trajet arrêté au monde traversé,
+  flotte d’un autre camp ajoutée sur le monde traversé ; auteur d’une perte de combat ayant un ordre de mouvement, ou
+  sans ordre de tir ; perte publiée sans tir.
+- **Dépôt** : inchangé. Le refus `TRANSIT_CODE` (NBL-D156) porte sur des protections publiées et, sans embuscade, sur
+  des flottes publiées présentes sur le monde traversé : ces cas lèvent toujours avec L (protections ; flotte présente
+  avant les déplacements). Aucun n’est rendu excessif ; rien n’est relâché.
+- **Outil** : `tests/parite_fuzz.py` : `L_CODES`, `before_l`, `l_rule_played`, `l_cases` ; `--comparer … --seul-l`
+  (seul un refus `interaction_en_trajet_hors_tranche` de la référence peut changer) ; `--reprise-l` (cycle réel puis
+  point de reprise de chaque tour où joue L, ouverture adaptée aux noms gelés et à l’amorce des trésors).
+- **Mesures** : voir [L — trajets des profils lançables](parite-depot-resolution.md#l--trajets-des-profils-lançables).
+
+## NBL-D210 — Lot L : protections construites au même tour sur un monde traversé, lecture de R02 (acceptée le 18 décembre 2026)
+
+- **Question** : dans les profils de la garde NBL-D70, 21 levées sur 82 (`parties 21 60`) viennent de VI ou VP d’un
+  autre joueur construits au même tour sur le monde traversé, absents de l’instantané et du rapport.
+- **Lecture** : R02 § VIII.1 (p. 46 et 47) ordonne l’évaluation par poids : les constructions de VC, VT, **VI, VP**
+  sont au poids 3, les combats et déplacements au poids 14. Les protections construites au même tour sont donc
+  présentes quand le trajet traverse le monde. Selon § VII.1.5 p. 40, les protections d’un monde embusquent comme des
+  vaisseaux (exemple : « Les VI du monde 463 ont fait une embuscade (**) à la flotte 73 »), sauf annulation (`Z m`,
+  « VI, VP, VC et VT reçoivent l’ordre de laisser passer ») ou alliance.
+- **Décision** : R02 ne permet pas de trancher simplement. Résoudre le cas demanderait l’embuscade des protections,
+  qui n’existe dans aucun profil (même les profils à embuscade lèvent sur des protections publiées d’un autre camp,
+  `plan_fleet_ambushes`), et un dépôt qui ne peut pas la prévoir (information cachée). Les traiter comme absentes
+  contredirait le poids 3. La levée est maintenue ; limite documentée.
 
 ## Hors périmètre de la référence documentaire
 
