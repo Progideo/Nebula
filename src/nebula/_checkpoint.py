@@ -1314,9 +1314,12 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
             ambush_lost[e.subject] += e.amount
 
     checked, defenders = {}, {}
-    # Une flotte dont un ordre exclusif s'est appliqué ne fait pas d'embuscade (§ VII.1.5 p. 40).
-    applied = {o.id for o in result.outcomes if o.applied}
-    committed = {o.subject for o in orders if CATALOGUE[o.action].exclusive and o.id in applied}
+    # Une flotte dont un ordre exclusif est resté au lot ne fait pas d'embuscade (§ VII.1.5 p. 40). Comme le moteur
+    # (`plan_fleet_ambushes`), seul un refus du poids 1 (`HIDDEN_BUDGET_REFUSAL`, recalculé par
+    # `_valid_result_budget`) retire l'ordre du lot ; toute autre issue, appliquée ou non (par exemple
+    # `condition_non_remplie`), prouve qu'il y est resté (NBL-D212).
+    withdrawn = {o.id for o in result.outcomes if getattr(o, "reason", None) == HIDDEN_BUDGET_REFUSAL}
+    committed = {o.subject for o in orders if CATALOGUE[o.action].exclusive and o.id not in withdrawn}
     for route in (o for o in moves if o.action is Action.ROUTE and isinstance(o.path, tuple)):
         crossing = route.path[:-1]
         if ambush and route.subject in ambushed and left(route.subject) <= ambush_lost[route.subject]:
@@ -1398,8 +1401,8 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
             index = o.path.index(site)
             stopped = remaining <= ambush_lost[o.subject]
             losses = trail[index + 2:index + 2 + sum(e.kind.startswith("perte_") for e in trail)]
-            kinds = [e.kind for e in losses]
-            if (kinds not in _AMBUSH_LOSS_ORDERS or any(
+            loss_kinds = [e.kind for e in losses]
+            if (loss_kinds not in _AMBUSH_LOSS_ORDERS or any(
                     e.target != defenders[o.subject] or type(e.amount) is not int or e.amount <= 0
                     or e.player != o.player for e in losses)):
                 return False
