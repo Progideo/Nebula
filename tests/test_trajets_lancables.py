@@ -27,13 +27,13 @@ CHANGED = (
     "mines-conventions/1", "pilote-ordinaire/4", "pilote-ordinaire/5", "mines-population-locale/1",
     "pilote-ordinaire/6", "pilote-ordinaire/7", "neutralisation-mines/1", "rapport-chargements-mp/1",
     "piratage-automatique/1", "tresors-statiques/3", "alliances/1", "embuscade-orbite/1",
-    "traversee-trou-noir/1",
+    "traversee-trou-noir/1", "robotron-destructions/1",
 )
 ALREADY_K = ("robotron-combat/1", "robotron-cargaison/1", "cargaison-populations/3")
 UNCHANGED = (
     "missionnaire-possession/1", "missionnaire-convertis/1", "missionnaire-conversion/1", "missionnaire-jihad/1",
     "missionnaire-tirs/1", "explorateur-decouvertes/1", "explorateur-meva/1", "pilote-ordinaire/2",
-    "blocage-industriel/1", "flottes-videes/1", "fuite-directe/1", "robotron-destructions/1",
+    "blocage-industriel/1", "flottes-videes/1", "fuite-directe/1",
 )
 PROFILES = {v.slice: v for v in vars(engine).values() if isinstance(v, engine.Profile)}
 

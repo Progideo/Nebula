@@ -1060,13 +1060,14 @@ def crossed_routes_supported(profile: Profile) -> bool:
     interaction (R02 § VII.1.5 p. 40 : une flotte qui se déplace ne fait pas d'embuscade).
 
     Lot K (NBL-D206) : profils de la garde NBL-D70 (`robotron_combat_supported`). Lot L (NBL-D208) : profils lançables
-    sans embuscade de la chaîne des trajets ordinaires (`trajet-ordinaire/1` à `pilote-ordinaire/4`) et tous les
-    profils à embuscade (`fleet_ambush_supported`, dont v6, v7, `rapport-chargements-mp/1`, trésors, piratage et
-    alliances), où s'y ajoute le départ d'une flotte d'un autre camp qui se trouvait sur le monde traversé
+    sans embuscade de la chaîne des trajets ordinaires (`trajet-ordinaire/1` à `pilote-ordinaire/4`, et
+    `robotron-destructions/1` qui reprend `trajet-ordinaire/1`) et tous les profils à embuscade
+    (`fleet_ambush_supported`, dont v6, v7, `rapport-chargements-mp/1`, trésors, piratage et alliances), où s'y ajoute le départ d'une flotte d'un autre camp qui se trouvait sur le monde traversé
     (`plan_fleet_ambushes`). Hors périmètre : la chaîne du Missionnaire (conversion, Jihad), les Explorateurs
     (découvertes) et les maillons non lançables sans embuscade, qui lèvent comme avant.
     """
     return (robotron_combat_supported(profile) or fleet_ambush_supported(profile)
+            or robotron_destructions_supported(profile)
             or profile in (ROUTE_PROFILE, COMPLETION_PROFILE, CAPTURE_PROFILE, EXTENDED_PILOT_PROFILE,
                            MINING_CONVENTIONS_PROFILE, MINING_PILOT_PROFILE))
 

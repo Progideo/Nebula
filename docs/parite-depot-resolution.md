@@ -2292,7 +2292,7 @@ mouvement croisé pris en embuscade 1, protections 2 ; `--pirates` : 17, 15, 0, 
 
 ### Règle
 
-Celle de K, étendue (`crossed_routes_supported`) : chaîne lançable sans embuscade, tous les profils à embuscade, où le
+Celle de K, étendue (`crossed_routes_supported`) : chaîne lançable sans embuscade (et `robotron-destructions/1`), tous les profils à embuscade, où le
 départ d’une flotte d’un autre camp qui se trouvait sur le monde traversé n’est pas non plus une interaction (elle ne
 fait pas d’embuscade, § VII.1.5 p. 40). Lèvent toujours : flotte d’un autre camp qui reste sur un monde traversé du
 trajet croisé, annulation `Z m` sur ce monde, protections, embuscade du trajet croisé ou d’un mouvement qui le croise.
@@ -2311,7 +2311,40 @@ mouvement. Le dépôt est inchangé : ses refus de trajet portent sur ce qui lè
 
 ### Mesure
 
-MESURES_L
+Mesures faites après les dernières modifications du code, processus séparés : référence avec le `src` de `main`
+(`f292a59`, K) et les outils de la branche, candidat sur la branche.
+
+| Mesure | `main` | L | Différentiel (`--comparer … --seul-l`) |
+|---|---|---|---|
+| `parite_fuzz.py 300 --traces` (12 profils, 3 600 galaxies) | 167 | **46** | 3 478 identiques, 122 refus L résolus (sur 167), 0 écart |
+| `parite_fuzz.py 300 --traces --pirates` (4 profils, 1 200) | 110 | **34** | 1 124 identiques, 76 refus L résolus (sur 110), 0 écart |
+| `parite_fuzz.py 300 --traces --profils=robotron-destructions/1` | 7 | **1** | 294 identiques, 6 résolus, 0 écart |
+
+Tours résolus : 13 380 → 13 748 et 4 350 → 4 576. Chaque refus L qui change se résout à son tour ; les tours
+résolus de la référence sont identiques (empreintes). Les tours nouvellement résolus font apparaître plus loin
+d’autres refus (surpopulation, etc.), admis par le comparateur après le tour L.
+
+**Profils de la garde (K)** : `tours_combines_mesure.py parties 21 60 --traces` : 13 136 identiques, 0 écart interdit
+(L ne change rien à ces profils ; 21 levées, `lot_seul_leve` 106 identiques en mode `--traces`). `scenes 8 1500
+--traces` : 7 393 identiques, 0 écart interdit.
+
+**Reprises** (aucun `REPRISE_*`) : `parite_fuzz.py 300 --reprise-l` : 123 tours où joue L, tous exacts (cycle réel,
+ouverture avec noms gelés et amorce des trésors, puis point de reprise) ; `--pirates` : 80 ; `robotron-destructions/1`
+: 6. `parties 21 60 --traces --reprise` : 61 tours de K, tous exacts avec le point de reprise durci. `scenes 8 400
+--reprise-tous` : 2 029 ; `scenes 7 400 --reprise-tous` : 1 961.
+
+**Contrefaçons refusées** (`point_de_reprise_incoherent`) : voir NBL-D209 (`tests/test_trajets_lancables.py`).
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_trajets_lancables.py tests/test_trajets_croises.py
+mkdir -p /tmp/devL/main && git archive main | tar -x -C /tmp/devL/main
+PYTHONPATH=/tmp/devL/main/src:tests python3 tests/parite_fuzz.py 300 --traces > ref.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > cand.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer ref.json cand.json --seul-l
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-l          # et --pirates
+```
 
 ### Limites de L
 

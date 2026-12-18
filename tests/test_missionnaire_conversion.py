@@ -195,8 +195,13 @@ class ConversionProfileTests(unittest.TestCase):
         # Base `mines-conventions/1` : IV.7 (blocage), D08/D09 (capture de mine),
         # tirs sur protections, tirs concentrés, fuite et sondage du surplus. D13
         # (main-d'œuvre locale) est repris seul, comme `explorateur-meva-mines/1`.
+        # Lot L (NBL-D208) : les trajets croisés de la base ne sont pas repris par la chaîne du Missionnaire (Jihad,
+        # conversion et martyrs lisent les flottes présentes au poids 14).
         self.assertEqual(enabled(PROFILE),
-                         enabled(MINING_CONVENTIONS_PROFILE) | missionary | {"local_mining_workforce_supported"})
+                         enabled(MINING_CONVENTIONS_PROFILE) - {"crossed_routes_supported"} | missionary
+                         | {"local_mining_workforce_supported"})
+        self.assertTrue(engine.crossed_routes_supported(MINING_CONVENTIONS_PROFILE))
+        self.assertFalse(engine.crossed_routes_supported(PROFILE))
         self.assertFalse(local_mining_workforce_supported(MINING_CONVENTIONS_PROFILE))
         self.assertNotIn("mining_workforce_supported", enabled(PROFILE))
         self.assertTrue({"blockade_supported", "mining_conventions_supported"} <= enabled(PROFILE))

@@ -5624,8 +5624,8 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
 
 - **Périmètre** : résolution du poids 14 dans les profils de `crossed_routes_supported` : ceux de K (garde NBL-D70),
   la chaîne lançable sans embuscade (`trajet-ordinaire/1`, `fin-pilote-sans-tresors/1`, `capture-ordinaire/1`,
-  `pilote-ordinaire/3`, `mines-conventions/1`, `pilote-ordinaire/4` ; `transit_outside_slice`, paramètre `crossings`
-  de K) et tous les profils à embuscade (`fleet_ambush_supported` : v6, v7, `pilote-ordinaire/5` à `/7`,
+  `pilote-ordinaire/3`, `mines-conventions/1`, `pilote-ordinaire/4`, et `robotron-destructions/1`, qui reprend
+  `trajet-ordinaire/1` ; `transit_outside_slice`, paramètre `crossings` de K) et tous les profils à embuscade (`fleet_ambush_supported` : v6, v7, `pilote-ordinaire/5` à `/7`,
   `mines-population-locale/1`, `neutralisation-mines/1`, `rapport-chargements-mp/1`, piratage, trésors, alliances… ;
   `plan_fleet_ambushes`, paramètre facultatif `crossings`). Le dépôt n’est pas touché.
 - **Classement de départ** (`parite_fuzz.py 300`, `main`) : 167 levées `interaction_en_trajet_hors_tranche` « dues
@@ -5661,7 +5661,7 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   tour) et les maillons non lançables sans embuscade (`blocage-industriel/1`, `fuite-directe/1`,
   `flottes-videes/1`, `pilote-ordinaire/2`…).
 - **Matrice** (`tests/test_trajets_lancables.py`, `test_matrix`) : changent les 12 profils de `parite_fuzz.py`, les 4
-  de `--pirates` et tous les profils à embuscade ; déjà couverts par K et inchangés : `robotron-combat/1` et
+  de `--pirates`, `robotron-destructions/1` et tous les profils à embuscade ; déjà couverts par K et inchangés : `robotron-combat/1` et
   successeurs, `cargaison-populations/1` à `/3` ; inchangés : chaîne du Missionnaire, Explorateurs, maillons non
   lançables sans embuscade.
 - **Politique de version (NBL-D55)** : correction sur place, sans nouveau profil ; `crossings` est facultatif (faux par
