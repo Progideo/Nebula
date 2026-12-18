@@ -5785,6 +5785,61 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   reprises.
 - **Mesures** : voir [M — flottes présentes sur un monde croisé](parite-depot-resolution.md#m--flottes-présentes-sur-un-monde-croisé).
 
+## NBL-D214 — Lot O : mouvement croisant pris lui-même en embuscade (acceptée le 18 décembre 2026)
+
+- **Question** : après M et N, `parite_fuzz.py 300` levait encore 6 `interaction_en_trajet_hors_tranche` dues aux
+  ordres (5 avec `--pirates`, 1 dans les profils à embuscade nommés). Classement sur deux bases
+  (`--base=20261213` et `--base=7`, plus `--base=99` pour le classement seul ; outil hors dépôt
+  `/tmp/devO/outils/classer_o.py`, par appel de `plan_fleet_ambushes`) : flotte en guerre avec un ordre exclusif
+  (NBL-D212) 3 / 1 / 5 / 7 / 6 / 1 (bases 20261213, 20261213 `--pirates`, 7, 7 `--pirates`, 99, 99 `--pirates`) ;
+  protections (NBL-D210) ou levée hors croisement 1 / 2 / 6 / 3 / 0 / 4 ; mouvement croisant pris en embuscade (le
+  trajet croisé l’étant aussi) 1 / 2 / 1 / 2 / 0 / 1 (dont 1 + 1 avec aussi une flotte à ordre exclusif) ; deux flottes
+  en guerre au même monde traversé (embuscade multiple) 0 / 0 / 0 / 1 / 0 / 1 ; sans embuscade 1 / 0 / 3 / 0 / 0 / 0.
+- **Lecture de R02** (`Regles_Nebula.pdf`, § VII.1.5 pp. 39-40) : « Il y a embuscade lorsqu’un joueur traverse un monde
+  où se trouvent des vaisseaux en guerre appartenant à un autre joueur et n’ayant pas eu d’ordre exclusif » ; « Les
+  vaisseaux effectuant une embuscade ont le droit à un tir gratuit sur chaque flotte prise en embuscade […] surtout si
+  plusieurs flottes sont prises en embuscade en même temps, puisque chacune se prendra les dégâts. » § VIII p. 45 :
+  déplacements simultanés au poids 14. Chaque flotte traversante subit donc sa propre embuscade, calculée sur elle
+  seule ; le croisement de deux mouvements n’est pas une interaction (NBL-D208).
+- **Règle** (`_ambush_turn.plan_fleet_ambushes`, `_crossing_clear`, `_clear`) : dans les profils à embuscade de
+  `crossed_routes_supported`, un mouvement qui croise un trajet croisé peut subir une embuscade ordinaire ; le calcul
+  existant (`_plan`, `resolve_ambush_attack` de l’auteure et de la victime seules) s’applique tel quel, sans le trajet
+  croisé. Condition, la même que NBL-D213 sur le trajet du mouvement : aucune annulation `Z m` sur ses mondes
+  traversés, et aucune flotte immobile d’un autre camp autre que tolérée (en paix, alliée, ou son auteure). Une
+  flotte vidée est immobilisée au monde de l’embuscade (NBL-D167). Sinon le tour lève toujours.
+- **Point de reprise** (`_checkpoint._valid_crossed_routes`, `ambush_author`) : un mouvement croisant publié avec une
+  `embuscade` doit être un trajet (`ROUTE`) ; son trajet est contrôlé comme celui de NBL-D213 (une seule embuscade,
+  sur un monde traversé, une seule flotte d’un autre camp restée en guerre, non alliée, non vidée, d’un joueur, sans
+  ordre exclusif resté au lot hors `HIDDEN_BUDGET_REFUSAL` (NBL-D212, lot N), au monde de l’embuscade ; aucune `Z m`
+  sur ses mondes traversés ; trajectoire exacte : sauts, `embuscade`, pertes dans l’ordre du moteur, d’auteur cette
+  flotte, montants entiers positifs, puis les sauts restants ou `flotte_vide`). Les montants de l’embuscade ne sont pas
+  recalculés (niveau existant). L’annulation `Z m` est désormais contrôlée sur tous les mondes traversés du trajet
+  croisé, comme dans le moteur (avant : jusqu’au monde où une embuscade le vide).
+- **Contrefaçons refusées** (`point_de_reprise_incoherent`, `tests/test_embuscades_multiples.py`) : sur le mouvement
+  croisant pris en embuscade : auteure changée, embuscade retirée, embuscade déplacée, perte négative, auteure passée
+  en paix, seconde flotte en guerre au monde de l’embuscade, flotte vidée qui poursuit son trajet.
+- **Politique de version (NBL-D55)** : correction sur place ; la règle ne joue que là où le tour levait (elle retire
+  une condition de levée). Aucun paramètre nouveau ; format publié, rejeu et restauration inchangés. Dépôt inchangé
+  (NBL-D70 non touché).
+- **Lien** : `tests/test_embuscades_multiples.py`.
+
+## NBL-D215 — Lot O : embuscade par plusieurs flottes d’un trajet croisé (acceptée le 18 décembre 2026)
+
+- **Question** : plusieurs flottes en guerre (au même monde, ou sur plusieurs mondes traversés) peuvent embusquer le
+  même trajet croisé (R02 § VII.1.5 p. 40 : « Si beaucoup de vaisseaux font une embuscade »).
+- **Décision** : levée maintenue. Le calcul d’embuscade existant, hors croisement, ne traite pas plusieurs auteures :
+  il lève `embuscade_multiple_ou_neutre_hors_tranche` (`_plan` : plus d’une tireuse au monde, ou seconde embuscade du
+  même trajet). Il n’y a donc pas de calcul à appliquer tel quel ; en créer un (ordre des tirs, cumul, flotte vidée
+  entre deux mondes) dépasse ce lot et ne serait pas recalculable par le point de reprise actuel. 2 cas mesurés sur
+  six séries (`--pirates`, bases 7 et 99), tous à deux flottes sur un même monde.
+
+## NBL-D216 — Lot O : outil et mesures (acceptée le 18 décembre 2026)
+
+- **Outil** : `tests/parite_fuzz.py` : `before_o` (rétablit la levée d’un mouvement croisant pris en embuscade),
+  `O_CODES`, `o_rule_played` ; `--comparer … --seul-o` ; `--reprise-o` (cycle réel puis point de reprise de chaque tour
+  où joue O).
+- **Mesures** : voir [O — embuscades multiples](parite-depot-resolution.md#o--embuscades-multiples).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

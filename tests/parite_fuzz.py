@@ -32,7 +32,8 @@ tire les profils du piratage automatique avec un Pirate (`PIRATE_PROFILES`).
 `budget_de_production_insuffisant` de la référence peut changer (lot P7), avec `--seul-p8`, seul un refus de
 `P8_CODES` (lot P8), avec `--seul-l`, seul un refus `interaction_en_trajet_hors_tranche` (lot L, NBL-D208) ;
 `--reprise-l` passe chaque tour avec ordres où joue la règle de L par un cycle réel et le point de reprise ;
-`--seul-m` et `--reprise-m` font de même pour la règle de M (NBL-D211) ; `--base=<graine>` change la graine de base
+`--seul-m` et `--reprise-m` font de même pour la règle de M (NBL-D211), `--seul-o` et `--reprise-o` pour celle
+de O (NBL-D214) ; `--base=<graine>` change la graine de base
 (20261213 par défaut) des galaxies tirées ; avec `--expliquer-p6`, un autre refus
 dû aux ordres qui change est rejoué (`deposit_changes`) : il est admis si chaque lot refusé par le dépôt de P6
 levait seul. Le fuzz
@@ -408,6 +409,14 @@ def before_m(profile=None):
     return mock.patch.object(ambush, "_tolerated", lambda fleet, defender, victim_owner, alliances: False)
 
 
+def before_o(profile=None):
+    """Rétablit la résolution antérieure au lot O (NBL-D214) le temps d'une mesure : un mouvement croisant pris en
+    embuscade fait lever. `profile` est ignoré."""
+    from unittest import mock
+    import nebula._ambush_turn as ambush
+    return mock.patch.object(ambush, "_crossing_clear", lambda *args: False)
+
+
 def before_p8(profile):
     """Rétablit la résolution antérieure au lot P8 (NBL-D163 à NBL-D168) le temps d'une mesure.
 
@@ -676,6 +685,18 @@ def m_rule_played(state, orders, seed):
         return outcome_of(state, orders, seed)[1] in M_CODES
 
 
+# Code que O (NBL-D214) peut changer : un mouvement croisant pris en embuscade ne fait plus lever (`--seul-o`).
+O_CODES = L_CODES
+
+
+def o_rule_played(state, orders, seed):
+    """Lot O (NBL-D214) : le tour se résout, et lèverait `interaction_en_trajet_hors_tranche` sans la règle de O."""
+    if outcome_of(state, orders, seed)[1] is not None:
+        return False
+    with before_o():
+        return outcome_of(state, orders, seed)[1] in O_CODES
+
+
 def _open_game(state, clock):
     """Partie ouverte sur l'instantané tiré : rapports de `test_cargaison_declarations`, avec la rubrique des noms
     publiés (profils des noms gelés) et l'amorce des trésors (profils de la toile)."""
@@ -804,7 +825,8 @@ def compare_traces(reference, candidate, explain=None, only=None):
             elif resolved < len(before):
                 refusal = before[resolved]
                 lot = ("l" if only is not None and "l" in only and refusal[2] in L_CODES
-                       else "m" if only is not None and "m" in only and refusal[2] in M_CODES else lot_of(refusal[2]))
+                       else "m" if only is not None and "m" in only and refusal[2] in M_CODES
+                       else "o" if only is not None and "o" in only and refusal[2] in O_CODES else lot_of(refusal[2]))
                 if only is not None and lot not in only:
                     lot = None
                 if lot is not None:
@@ -855,12 +877,14 @@ def main(argv):
         profiles = tuple((name, known[name]) for name in named.split(","))
     if "--comparer" in flags:
         only = ({"p7"} if "--seul-p7" in flags else {"p8"} if "--seul-p8" in flags
-                else {"l"} if "--seul-l" in flags else {"m"} if "--seul-m" in flags else None)
+                else {"l"} if "--seul-l" in flags else {"m"} if "--seul-m" in flags
+                else {"o"} if "--seul-o" in flags else None)
         return print(compare_files(*argv[1:3], explain="--expliquer-p6" in flags, pirates=pirates, only=only))
     seeds = int(argv[1]) if len(argv) > 1 else 400
     base = next((int(a.split("=", 1)[1]) for a in flags if a.startswith("--base=")), 20261213)
-    if "--reprise-l" in flags or "--reprise-m" in flags:
-        played = m_rule_played if "--reprise-m" in flags else l_rule_played
+    if "--reprise-l" in flags or "--reprise-m" in flags or "--reprise-o" in flags:
+        played = (o_rule_played if "--reprise-o" in flags else m_rule_played if "--reprise-m" in flags
+                  else l_rule_played)
         total = Counter()
         for name, profile in profiles:
             with _profile_scope(profile, before):
