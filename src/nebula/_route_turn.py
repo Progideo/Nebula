@@ -17,19 +17,26 @@ def connected_path(origin: str, path: tuple[str, ...], graph: Mapping[str, tuple
 
 
 def transit_outside_slice(moves: tuple[tuple["Order", tuple[str, ...]], ...],
-                          fleets: Mapping[str, "Fleet"], worlds: Mapping[str, "World"]) -> bool:
+                          fleets: Mapping[str, "Fleet"], worlds: Mapping[str, "World"], *,
+                          crossings: bool = False) -> bool:
     """N'admet que les traversées sans protection adverse ni croisement tiers.
 
     Les flottes en paix n'embusquent pas. Elles restent hors tranche si leur
     présence ferait dépendre les observations de la chronologie d'une traversée.
     Aucun départ ou point d'arrivée n'est considéré comme monde traversé.
+
+    `crossings` (lot K, NBL-D206) : le mouvement d'une flotte d'un autre joueur qui arrive sur un monde traversé, ou
+    le traverse aussi, n'est pas une interaction : une flotte qui se déplace a reçu un ordre exclusif et ne fait pas
+    d'embuscade (R02 § VII.1.5 p. 40) ; les déplacements du poids 14 sont simultanés (§ VIII.1 p. 45). Seules les
+    flottes présentes avant les déplacements et les protections comptent encore. Sans lui, ces mouvements lèvent.
     """
     occupants = defaultdict(set)
     for fleet in fleets.values():
         occupants[fleet.world].add(fleet.owner)
-    for order, path in moves:
-        for step in path:
-            occupants[step].add(order.player)
+    if not crossings:
+        for order, path in moves:
+            for step in path:
+                occupants[step].add(order.player)
     for order, path in moves:
         for step in path[:-1]:
             world = worlds[step]

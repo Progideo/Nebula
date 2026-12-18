@@ -2152,7 +2152,103 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > fuzz.json      
   `knowledge` refuse toujours robots et populations d’un même joueur vers un même monde.
 - Point de reprise : l’attaque de robots seule sur un monde touché avant elle n’est contrôlée que par R5 et R8 ; une
   contrefaçon du cadre d’un monde que l’attaque ne vise pas n’est pas recalculée par ce contrôle.
-- Trajets croisés (`interaction_en_trajet_hors_tranche`) : non traités.
+- Trajets croisés (`interaction_en_trajet_hors_tranche`) : non traités par J ; voir [K — trajets croisés](#k--trajets-croisés).
+
+## K — trajets croisés
+
+Lot K ([NBL-D206](decisions.md), [NBL-D207](decisions.md)) : `interaction_en_trajet_hors_tranche` était, après J, la
+première levée due à la combinaison des lots de plusieurs joueurs (82 tours combinés sur `parties 21 60`, 11 sur
+`parties 21 10`). Dans les profils de la garde NBL-D70, qui n’ont pas d’embuscade, un trajet levait dès qu’un monde
+traversé recevait le mouvement d’une flotte d’un autre joueur, information que le dépôt ne peut pas connaître.
+
+### Classement
+
+`parties 21 60` sur `main` (82 levées), cause au monde traversé, lue sur l’état du poids 14 (outil de classement
+hors dépôt, `transit_outside_slice` instrumenté) :
+
+| Cause | Tours | Traitement |
+|---|---|---|
+| arrivée d’un saut (« F_f M_m ») d’un autre joueur | 42 | résolu (NBL-D206) |
+| arrivée d’un trajet d’un autre joueur | 14 | résolu |
+| traversée du même monde par le trajet d’un autre joueur | 4 | résolu |
+| arrivées des deux sortes | 1 | résolu |
+| VI ou VP d’un autre joueur construits au même tour sur le monde traversé | 20 | levée maintenue |
+| protections construites et arrivées | 1 | levée maintenue |
+
+Quatre graines (21 à 24, 15 parties par mode, `main`) : 66 arrivées sur 84 (79 %), 18 protections. Aucune flotte
+tierce qui part du monde traversé ni protection restante après un tir.
+
+### Règle
+
+Une flotte qui arrive, part ou traverse a reçu un ordre exclusif et ne fait pas d’embuscade (R02 § VII.1.5 p. 40) ;
+les mouvements du poids 14 sont simultanés (§ VIII p. 45, § VIII.1 p. 47). Le mouvement d’un autre joueur vers un monde
+traversé, ou à travers lui, n’est donc pas une interaction : chaque trajet se résout comme seul. Lèvent toujours : une
+flotte d’un autre camp présente sur le monde avant les déplacements, des protections d’un autre camp après les tirs.
+Lectures écartées (embuscade ou combat de la flotte qui arrive, chronologie des sauts, publication des flottes de
+passage) : NBL-D206. Hors des profils de la garde (`trajet-ordinaire/1` et sa chaîne, profils à embuscade,
+Missionnaire), rien ne change.
+
+### Point de reprise et dépôt
+
+`_valid_crossed_routes` rejoue chaque trajet concerné et chacun des mouvements qui le croisent : sauts publiés égaux au
+trajet, position au cadre « 14 », issue, flotte vidée par les tirs, et absence de flotte tierce présente au départ sur
+le monde traversé (sinon le tour aurait levé), NBL-D207. Le dépôt est inchangé : ses refus de trajet portent sur des
+flottes présentes et des protections publiées, qui lèvent toujours.
+
+### Mesure
+
+Mesures faites après les dernières modifications du code, processus séparés, `main` (`061107e`) puis la branche.
+`parties … --traces` fait avancer chaque partie comme avant K (un tour où joue K compte comme une levée) : les deux
+moteurs jouent les mêmes parties, comparées tour par tour ; la référence se lance avec le `src` de `main` et les
+outils de la branche.
+
+| Mesure | `main` | K | Différentiel (`--comparer`) |
+|---|---|---|---|
+| `parties 21 60` (13 136 tours combinés) | 82 | **21** | 13 075 identiques, 61 nouvellement résolus, 0 écart interdit |
+| `parties 22 20` (4 277) | 25 | **11** | 4 263 identiques, 14 nouvellement résolus, 0 écart interdit |
+| `parties 23 20` (4 321) | 17 | **6** | 4 310 identiques, 11 nouvellement résolus, 0 écart interdit |
+| `parties 21 10` (2 221) | 11 | **2** | 2 212 identiques, 9 nouvellement résolus, 0 écart interdit |
+
+`lot_seul_leve` (NBL-D70) identique : 106 (21 × 60), 47 (22 × 20), 12 (21 × 10). Restent, sur `parties 21 60`, les
+21 levées des protections construites au même tour (classement refait sur la branche : 20 protections, 1 protections
+et arrivées).
+
+**Autres différentiels** : `scenes 8 1500 --traces` (7 393 tours, aucun trajet dans le générateur) : 7 393
+identiques, 0 écart interdit. `parite_fuzz.py 300 --traces` (3 600 galaxies) et `300 --traces --pirates` : fichiers
+identiques octet pour octet ; compteurs de `parite_fuzz.py 300` identiques.
+
+**Reprises** (aucun `REPRISE_*`) : `parties … --traces --reprise`, chaque tour combiné où joue K passe par un cycle
+réel ouvert sur les rapports publiés du tour précédent puis par le point de reprise : 61 (21 × 60), 14 (22 × 20), 11
+(23 × 20), 9 (21 × 10), tous exacts. `scenes --reprise-tous` : 2 029 (graine 8, 400 scènes), 1 961 (graine 7, 400).
+
+**Contrefaçons refusées** (`point_de_reprise_incoherent`) : saut retiré ou déplacé, trajet arrêté au monde traversé ou
+arrivé ailleurs, arrivée de l’autre joueur déplacée, son déplacement retiré, flotte tierce ajoutée sur le monde
+traversé.
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_trajets_croises.py tests/test_tours_combines.py
+mkdir -p /tmp/devK/main && git archive main | tar -x -C /tmp/devK/main
+PYTHONPATH=/tmp/devK/main/src:tests python3 tests/tours_combines_mesure.py parties 21 60 --traces > ref.json
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60 --traces --reprise > cand.json
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer ref.json cand.json
+```
+
+### Limites de K
+
+- Protections d’un autre joueur construites au même tour sur le monde traversé (21 sur 82) : l’embuscade des VI et VP
+  n’existe dans aucun profil sans embuscade ; levée maintenue.
+- Flotte d’un autre camp présente sur le monde traversé avant les déplacements, même si elle part ou est en paix :
+  levée maintenue (aucun cas combiné mesuré ; le dépôt refuse le cas publié, NBL-D156).
+- Profils hors de la garde NBL-D70 : `parite_fuzz.py` (12 profils lançables, sans embuscade) compte 167 levées
+  « dues aux ordres » de ce code sur 300 galaxies ; un classement instrumenté (levées de `transit_outside_slice` vues
+  sur les mêmes 300 galaxies, 35) en attribue 34 au mouvement d’un autre joueur, comme ici, et 1 à des protections. Ces profils (`trajet-ordinaire/1`, `pilote-ordinaire/*`,
+  `mines-conventions/1`, …) et les profils à embuscade (`plan_fleet_ambushes`) ne sont pas touchés :
+  les y étendre demande un comparateur de `parite_fuzz.py` admettant ces tours.
+- Le joueur dont la flotte arrive sur un monde traversé n’apprend pas le passage (R02 p. 40 le publie entre
+  accolades) : format publié inchangé, comme pour une flotte en paix des profils à embuscade.
+- Point de reprise : les protections du monde traversé ne sont pas recalculées (cadres publiés).
 
 ## Limites
 
