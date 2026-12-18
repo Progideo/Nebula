@@ -2425,9 +2425,12 @@ interdit ; `scenes 8 1500 --traces --comparer` : 7 393 identiques, 0 écart inte
 
 **Reprises** (aucun `REPRISE_*`) : `parite_fuzz.py 300 --reprise-m` : 40 tours où joue M, tous exacts ; `--pirates` :
 30 ; profils nommés : 6 exacts et 1 `depot_refuse_au_cycle` (`alliances/1`, voir les limites). `parties 21 60
---reprise` : 63 tours de K, tous exacts. `scenes 8 400 --reprise-tous` : 2 029 ; `scenes 7 400 --reprise-tous` : 1 961.
+--reprise` (sans `--traces`) : 63 tours de K, tous exacts ; la mesure de L (61) était faite en mode `--traces`, où
+les parties avancent comme avant K : les deux nombres ne se comparent pas. `scenes 8 400 --reprise-tous` : 2 029 ;
+`scenes 7 400 --reprise-tous` : 1 961.
 
-**Contrefaçons refusées** (`point_de_reprise_incoherent`) : voir NBL-D213 (`tests/test_flottes_presentes.py`).
+**Contrefaçons refusées** (`point_de_reprise_incoherent`) : voir NBL-D213 (`tests/test_flottes_presentes.py`) ; lot N :
+une auteure d’embuscade dont un ordre exclusif est resté au lot (NBL-D212).
 
 Rejouer :
 

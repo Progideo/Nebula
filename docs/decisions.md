@@ -5747,12 +5747,14 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
 - **Lecture** : selon § VII.1.5 p. 40, elle ne fait pas d’embuscade (« ils ne doivent pas avoir tiré ou avoir reçu
   d’ordre de tir conditionnel ») ; le trajet devrait la traverser sans interaction.
 - **Décision** : levée maintenue. L’exclusivité du moteur porte sur les ordres restés après les refus du poids 1
-  (`_check_orders`) ; le point de reprise ne voit que le lot gelé et les issues, et une issue non appliquée ne dit pas si
-  l’ordre a été refusé au poids 1 (non exclusif) ou s’est appliqué sans effet (tir conditionnel non déclenché,
-  exclusif). La recalculer sûrement demanderait de publier ce motif, donc un format nouveau. Restes : 3 sans pirates,
-  1 en `--pirates`.
+  (`_check_orders`). Une issue non appliquée qui prouve que l’ordre est resté au lot, comme `condition_non_remplie`
+  (tir conditionnel non déclenché), prouve l’exclusivité ; seul le refus au poids 1 reste indiscernable d’un ordre
+  absent pour l’embuscade, car il retire l’ordre du lot. Le point de reprise (`_valid_crossed_routes`) reproduit la
+  condition du moteur : une auteure d’embuscade dont un ordre exclusif du lot gelé n’a pas l’issue
+  `budget_du_poids_1_insuffisant` (`HIDDEN_BUDGET_REFUSAL`, recalculée par `_valid_result_budget`) est refusée
+  (revue du lot M, lot N). Restes : 3 sans pirates, 1 en `--pirates`.
 - **Lien** : `tests/test_trajets_lancables.py` (`flotte_immobile_en_guerre_ordre_exclusif`),
-  `tests/test_flottes_presentes.py`.
+  `tests/test_flottes_presentes.py` (`test_author_with_exclusive_order_left_in_batch_is_refused`).
 
 ## NBL-D213 — Lot M : embuscade ordinaire sur un trajet croisé, point de reprise, outil et mesures (acceptée le 18 décembre 2026)
 

@@ -11,7 +11,7 @@ exclusif fait toujours lever (NBL-D212).
 from dataclasses import replace
 import unittest
 
-from nebula import _ambush_turn
+from nebula import _ambush_turn, _checkpoint
 from nebula import coloniser as engine
 from nebula.coloniser import Action, Event, Fleet, Order, UnsupportedScenario
 import parite_fuzz
@@ -122,6 +122,28 @@ class CrossedAmbushTests(unittest.TestCase):
         for name, state in cases.items():
             with self.subTest(name), self.assertRaises(UnsupportedScenario):
                 run(ROUTE, arrive, state=state)
+
+    def test_author_with_exclusive_order_left_in_batch_is_refused(self):
+        # NBL-D212 : un ordre exclusif resté au lot (issue `condition_non_remplie` d'un tir conditionnel non
+        # déclenché) exclut sa flotte des tireurs ; le moteur lève. Le résultat de l'embuscade de FP sans cet ordre,
+        # complété de son issue, est une contrefaçon que le point de reprise refuse.
+        leave = Order("partir", "B", Action.MOVE, "FB", "B0")
+        guarded = replace(STATE, fleets=STATE.fleets + (Fleet("FP", "B", "N", 1, 0, 0, False),))
+        state = replace(guarded, fleets=guarded.fleets + (Fleet("poste", "A", "N", 1, 0, 0),))
+        aim = Order("c", "B", Action.CONDITIONAL_FIRE, "FP", "poste")
+        with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
+            run(ROUTE, leave, aim, state=state)
+        legit = run(ROUTE, leave, state=guarded)
+        self.assertTrue(_checkpoint._valid_crossed_routes(guarded, (ROUTE, leave), legit))
+        peaceful = replace(state, fleets=tuple(replace(f, peaceful=True) if f.id == "FP" else f
+                                               for f in state.fleets))
+        idle = next(o for o in run(ROUTE, leave, aim, state=peaceful).outcomes if o.id == "c")
+        self.assertEqual((idle.applied, idle.reason), (False, "condition_non_remplie"))
+        forged = replace(legit, outcomes=legit.outcomes + (idle,))
+        self.assertFalse(_checkpoint._valid_crossed_routes(state, (ROUTE, leave, aim), forged))
+        # Seul un refus du poids 1 retire l'ordre du lot, comme dans le moteur.
+        withdrawn = replace(legit, outcomes=legit.outcomes + (replace(idle, reason=engine.HIDDEN_BUDGET_REFUSAL),))
+        self.assertTrue(_checkpoint._valid_crossed_routes(state, (ROUTE, leave, aim), withdrawn))
 
     def test_galaxy_resolves_restores_and_refuses_forgeries(self):
         seed, state, lots = m_case("mines-population-locale/1", 12)
