@@ -2454,6 +2454,83 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-m          # et 
   Le tour n’est pas repris ; ce n’est pas un écart du point de reprise.
 - Comme K et L, format publié inchangé : le joueur dont la flotte reste n’apprend rien du passage.
 
+## O — embuscades multiples
+
+Lot O ([NBL-D214](decisions.md), [NBL-D215](decisions.md), [NBL-D216](decisions.md)) : après M et N,
+`parite_fuzz.py 300` levait encore 6 `interaction_en_trajet_hors_tranche` dues aux ordres (5 avec `--pirates`, 1 dans
+les profils nommés).
+
+### Classement
+
+Outil hors dépôt `/tmp/devO/outils/classer_o.py` (dérivé de `classer_m.py`, par appel de `plan_fleet_ambushes`),
+sur six séries de 300 galaxies (bases 20261213, 7 et 99, avec et sans `--pirates`) :
+
+| Classe | 20261213 | `--pirates` | 7 | `--pirates` | 99 | `--pirates` | Après O (20261213 / 7) |
+|---|---|---|---|---|---|---|---|
+| flotte en guerre avec un ordre exclusif (NBL-D212) | 3 | 1 | 5 | 7 | 6 | 1 | inchangé |
+| protections (NBL-D210) ou levée hors croisement | 1 | 2 | 6 | 3 | 0 | 4 | inchangé |
+| mouvement croisant pris en embuscade (NBL-D214) | 1 | 2 | 1 | 2 | 0 | 1 | 0 / 0 / 0 / 1 (*) |
+| deux flottes en guerre au même monde (NBL-D215) | 0 | 0 | 0 | 1 | 0 | 1 | inchangé |
+| sans embuscade (`transit_outside_slice`) | 1 | 0 | 3 | 0 | 0 | 0 | inchangé |
+
+(*) Le cas restant de la base 7 `--pirates` a aussi une flotte à ordre exclusif sur le trajet croisé (NBL-D212).
+Aucun cas de plusieurs embuscades sur plusieurs mondes traversés n’a été tiré.
+
+### Règle
+
+Un mouvement qui croise un trajet croisé ne fait que passer (NBL-D208) ; s’il est lui-même pris en embuscade, son
+embuscade se calcule sur lui seul par le calcul existant (§ VII.1.5 p. 40 : « chacune se prendra les dégâts »), si son
+trajet remplit la condition de NBL-D213 (aucune `Z m`, seule son auteure y reste en guerre). L’embuscade par plusieurs
+flottes lève toujours : le calcul existant ne la traite pas (NBL-D215).
+
+### Point de reprise et dépôt
+
+`_valid_crossed_routes` contrôle le trajet du mouvement croisant pris en embuscade comme celui de NBL-D213
+(`ambush_author` : auteure unique, sans ordre exclusif resté au lot, trajectoire exacte, `flotte_vide` si vidée), et
+refuse un mouvement croisant non-trajet publié avec une embuscade. Dépôt inchangé (NBL-D70 non touché).
+
+### Mesure
+
+Mesures faites après les dernières modifications du code, processus séparés : référence avec le `src` de `main`
+(`7bdd93c`, N) et les outils de la branche, candidat sur la branche.
+
+| Mesure | Différentiel (`--comparer … --seul-o`) | Tours résolus (`main` → O) |
+|---|---|---|
+| `parite_fuzz.py 300 --traces` (base 20261213, 3 600 galaxies) | 3 599 identiques, 1 refus O résolu (sur 6), 0 écart | 13 868 → 13 872 |
+| idem `--base=7` | 3 599 identiques, 1 résolu (sur 15), 0 écart | 13 786 → 13 790 |
+| `--pirates` (base 20261213, 1 200) | 1 198 identiques, 2 résolus (sur 5), 0 écart | 4 664 → 4 672 |
+| `--pirates --base=7` | 1 199 identiques, 1 résolu (sur 13), 0 écart | 4 620 → 4 624 |
+| `--profils=embuscade-orbite/1,traversee-trou-noir/1,alliances/1` (900) | 899 identiques, 1 résolu (sur 1), 0 écart | 3 484 → 3 488 |
+
+Sans `--seul-o`, le comparateur donne aussi 0 écart (seuls des refus `interaction_en_trajet_hors_tranche`, de la
+famille P6, changent).
+
+**Reprises** (aucun `REPRISE_*`) : `--reprise-o` : 1 (base 20261213), 2 (`--pirates`), 1 (base 7), 1 (base 7
+`--pirates`), 1 (profils nommés), tous exacts ; `--reprise-m` : 41 exacts, `--pirates` 32 ; `--reprise-l` : 165,
+`--pirates` 114 ; `tours_combines_mesure.py scenes 8 400 --reprise-tous` : 2 029 exacts.
+
+**Contrefaçons refusées** : voir NBL-D214 (`tests/test_embuscades_multiples.py`).
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_embuscades_multiples.py tests/test_flottes_presentes.py
+mkdir -p /tmp/devO/main && git archive main | tar -x -C /tmp/devO/main
+PYTHONPATH=/tmp/devO/main/src:tests python3 tests/parite_fuzz.py 300 --traces --base=7 > ref.json  # et --pirates, --profils=…
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces --base=7 > cand.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer ref.json cand.json --seul-o
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-o --base=7          # et --pirates
+```
+
+### Limites de O
+
+- Embuscade par plusieurs flottes (même monde ou plusieurs mondes traversés) : levée maintenue (NBL-D215).
+- Flotte en guerre avec un ordre exclusif (NBL-D212), protections (NBL-D210), `Z m` : levée maintenue.
+- Un mouvement croisant pris en embuscade dont le trajet a une autre flotte d’un autre camp restée en guerre, même
+  avec un ordre exclusif, lève toujours (condition de NBL-D213 appliquée à son trajet).
+- Les montants d’une embuscade ne sont pas recalculés par le point de reprise (comme pour toute embuscade).
+- Peu de cas : 6 tours nouvellement résolus sur les cinq séries mesurées.
+
 ## Limites
 
 - **Refus sans ordre déplacé, sans D13 : levé par P4.** Sous P1 seul, le siège
