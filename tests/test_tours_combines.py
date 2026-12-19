@@ -152,18 +152,29 @@ class EmptiedAttackCheckpointTests(unittest.TestCase):
                                                  lambda r: r))
                 self.assertIsNone(restore_forged(partial_state(state), (("J", (PARTIAL,)),), lambda r: r))
 
-    def test_transformed_vc_all_lost_fleet_left_is_applied_with_no_robot(self):
-        # Limite de NBL-D198 (comportement de main) : FJ (2 VC, 4 VT) perd ses 2 VC ; issue appliquée, 0 robot.
+    def test_transformed_vc_all_lost_fleet_left_is_refused_with_a_reason(self):
+        # Lot Q (NBL-D222), ancienne limite de NBL-D198 : FJ (2 VC, 4 VT) perd ses 2 VC ; aucun robot, la flotte garde
+        # ses VT : issue non appliquée, motif `vc_d_attaque_insuffisants`, sans `attaque_robots`.
         for name, state in attack_states():
             with self.subTest(name):
                 state = partial_state(state, vc=2, vt=4, fire=3)
                 result = r2.finish(PARTIAL, FIRE_FJ, state=state)
-                self.assertTrue(outcome(result, "j1").applied)
-                self.assertIn(("attaque_robots", "FJ", "J", "E0", 0), fourteen(result))
+                attack = outcome(result, "j1")
+                self.assertEqual((attack.applied, attack.reason, attack.phase, attack.player),
+                                 (False, "vc_d_attaque_insuffisants", "14", "J"))
+                self.assertNotIn("attaque_robots", {e.kind for e in result.events})
+                self.assertEqual(r2.finish(FIRE_FJ, state=state).final.worlds, result.final.worlds)
                 self.assertTrue(_checkpoint._valid_result_robot_attacks(state, (PARTIAL, FIRE_FJ), result))
-                self.assertIsNone(restore_forged(state, (("J", (PARTIAL,)), ("E", (FIRE_FJ,))), lambda r: r))
-                self.assert_refused(state, (("J", (PARTIAL,)), ("E", (FIRE_FJ,))),
-                                    drop_attack_events(forge_attack(applied=False, reason="flotte_vide")))
+                lots = (("J", (PARTIAL,)), ("E", (FIRE_FJ,)))
+                self.assertIsNone(restore_forged(state, lots, lambda r: r))
+                # Contrefaçons : l'ancienne issue (appliquée, 0 robot), `flotte_vide`, motif retiré.
+                def old_outcome(r):
+                    forged = forge_attack(applied=True, reason=None)(r)
+                    return replace(forged, events=forged.events + (
+                        _checkpoint.Event("14", "attaque_robots", "FJ", "J", "E0", 0),))
+                self.assert_refused(state, lots, old_outcome)
+                self.assert_refused(state, lots, forge_attack(applied=False, reason="flotte_vide"))
+                self.assert_refused(state, lots, forge_attack(applied=True, reason=None))
 
     def test_reason_removed(self):
         for name, state in attack_states():
@@ -288,9 +299,10 @@ class MeasureSampleTests(unittest.TestCase):
                "b": "leve:emigrations_robots_concurrentes_hors_tranche",
                "c": "leve:emigration_robots_et_populations_hors_tranche",
                "d": "leve:interaction_en_trajet_hors_tranche",
-               "e": "leve:protections_absentes_hors_tranche"}
-        counts, bad = mesure.compare(ref, {"a": "y", "b": "z", "c": "w", "d": "v", "e": "u"})
-        self.assertEqual((counts["nouvellement_resolus"], len(bad)), (4, 1))
+               "e": "leve:protections_absentes_hors_tranche",  # Lot Q, bloc D (Q23, NBL-D248).
+               "f": "leve:surpopulation_a_l_arrivee"}
+        counts, bad = mesure.compare(ref, {"a": "y", "b": "z", "c": "w", "d": "v", "e": "u", "f": "t"})
+        self.assertEqual((counts["nouvellement_resolus"], len(bad)), (5, 1))
 
 
 if __name__ == "__main__":

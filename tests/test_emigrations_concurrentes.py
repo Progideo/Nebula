@@ -71,13 +71,13 @@ class ConcurrentRobotArrivalTests(unittest.TestCase):
         self.assertNotIn("capture_robots", {e.kind for e in result.events})
         self.assertEqual(r8.owner_pop(result, "N"), (None, 0, False))
 
-    def test_owned_world_still_raises(self):
-        # Robots de M (renfort de M0) et de P (déchargeur déclaré) sur M0 : NBL-D140 demeure.
+    def test_owned_world_is_resolved_since_q14(self):
+        # Robots de M (renfort de M0) et de P (déchargeur déclaré) sur M0 : levé jusqu'au lot Q ; bloc C (Q14,
+        # NBL-D234) : conflit A4, les robots de M0 comptés avec ceux de M (voir `tests/test_lot_q_robots.py`).
         state = r8.setup(replace(war("FM", "M", "M0", 4), peaceful=True), replace(war("FP", "P", "M0", 4), peaceful=True),
                          robots=(("FM", 2), ("FP", 3)), dp=(("M", "P"),))
-        with self.assertRaises(UnsupportedScenario) as raised:
-            r8.finish(r8.unload_r("a", "M", "FM"), r8.unload_r("b", "P", "FP"), state=state)
-        self.assertEqual(str(raised.exception), "emigrations_robots_concurrentes_hors_tranche")
+        result = r8.finish(r8.unload_r("a", "M", "FM"), r8.unload_r("b", "P", "FP"), state=state)
+        self.assertEqual(r8.owner_pop(result, "M0")[0], "M")
 
 
 class RobotsAndPopulationsTests(unittest.TestCase):

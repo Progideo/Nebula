@@ -11,7 +11,7 @@ appartiennent au propriétaire du monde d'où il vient, pas forcément au robotr
 NBL-D90 à NBL-D95. Base `robotron-attaque/1` (NBL-D82 à NBL-D88).
 """
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import asdict, replace
 from datetime import timedelta
 import unittest
@@ -223,7 +223,23 @@ def check_turn(stats, state, result, app):
             stats["mondes_neutres_vides_par_emigration"] += 1
         elif e.kind == "populations_tuees" and e.phase == "5":
             stats["populations_tuees_par_emigration"] += e.amount
-    expected = set(robots)
+    # Lot Q, bloc C (Q16, NBL-D236) : humains émigrés vers un monde robotisé, recalculés ici indépendamment
+    # (1 robot tue 4 humains, 4 humains tuent 1 robot ; robots construits compris).
+    humans_in = Counter(e.target for e in result.events if e.kind == "emigration" and e.target in robots
+                        for _ in range(e.amount))
+    derobotized = set()
+    for ident, humans in humans_in.items():
+        r = before[ident].population + change[ident]
+        killed, lost = min(humans, 4 * r), min(r, humans // 4)
+        stats["q16_mondes"] += 1
+        if r > lost:
+            change[ident] -= lost
+            continue
+        derobotized.add(ident)
+        w = world(result, ident)
+        left = humans - killed
+        stats["q16_incoherent"] += (w.population, w.owner) != (left, before[ident].owner if left else None)
+    expected = set(robots) - derobotized
     for e in result.events:
         if e.kind == "attaque_robots":
             stats["attaques_resolues"] += 1
@@ -233,15 +249,18 @@ def check_turn(stats, state, result, app):
             expected.discard(e.subject)
         elif e.kind == "populations_tuees":
             stats["populations_tuees"] += e.amount
-    attackers = {e.target: e.player for e in result.events if e.kind == "attaque_robots" and e.amount}
+    attackers = defaultdict(set)  # Lot Q, bloc C : plusieurs attaquants d'un même monde (A4, NBL-D201).
+    for e in result.events:
+        if e.kind == "attaque_robots" and e.amount:
+            attackers[e.target].add(e.player)
     attacked = set(attackers)
     taken = {e.subject for e in result.events if e.kind == "capture_robots"}
     for ident in attacked - taken - robots:
         w = world(result, ident)
-        if w.owner == attackers[ident] and w.id in result.robots:
+        if w.owner in attackers[ident] and w.id in result.robots:
             expected.add(ident)
     stats["ensemble_robotise_incoherent"] += set(result.robots) != expected
-    for ident in robots - attacked:
+    for ident in robots - attacked - derobotized:
         w = world(result, ident)
         stats["robots_incoherents"] += (w.population, w.owner) != (before[ident].population + change[ident],
                                                                     before[ident].owner)
@@ -257,14 +276,17 @@ def check_turn(stats, state, result, app):
             stats["points_populations_incoherents"] += got.get(MOTIVE) != killed
             stats["points_robotises_incoherents"] += got.get(r3.MOTIVE) != 20 * sum(w.id in final for w in owned)
         else:
-            stats["motif_a_tort"] += MOTIVE in got or r3.MOTIVE in got
+            # Lot Q (NBL-D219) : −1 par humain tué par ses robots émigrés, publié seulement s'il n'est pas nul.
+            killed = sum(e.amount for e in result.events if e.kind == "populations_tuees" and e.player == p.id)
+            stats["motif_a_tort"] += got.get(MOTIVE) != (-killed if killed else None) or r3.MOTIVE in got
+            stats["points_d_emigration_hors_robotron"] += killed
         if roles[p.id] == "empereur":
             stats["populations_incoherentes"] += got["populations"] != sum(
                 w.population for w in owned if w.id not in final) // 10
         report = app.report("c-" + p.id)
         knowledge = report.knowledge
         stats["visibilite_incoherente"] += not robots_report_matches(knowledge, result.robots)
-        if roles[p.id] != "robotron" and MOTIVE in repr(asdict(report)):
+        if roles[p.id] != "robotron" and MOTIVE not in got and MOTIVE in repr(asdict(report)):
             stats["fuite"] += 1
         visible = {w.id for w in knowledge.worlds if w.seen_turn == knowledge.turn and w.details is not None}
         stats["captures_publiees_hors_vue"] += any(c not in visible for c in report.captures)
@@ -370,7 +392,8 @@ class RulesTests(unittest.TestCase):
         result = finish(o, state=state)
         self.assertEqual((world(result, "E0").owner, world(result, "E0").population), ("P", 1))
         self.assertIn("E0", result.robots)
-        self.assertNotIn(MOTIVE, points(result, "P"))
+        # Lot Q (NBL-D219) : −1 par humain tué (R02 § VI.1 p. 27), au lieu de rien (NBL-D94).
+        self.assertEqual(points(result, "P")[MOTIVE], -4)
         self.assertEqual(points(result, "P")["populations"], 0)  # Les robots ne comptent pas (§ IV.4).
 
     def test_departure_world_is_never_emptied(self):
@@ -623,7 +646,7 @@ class FuzzTests(unittest.TestCase):
         for key in ("fuite", "rejeu_different", "robots_incoherents", "ensemble_robotise_incoherent",
                     "points_populations_incoherents", "points_robotises_incoherents", "motif_a_tort",
                     "populations_incoherentes", "visibilite_incoherente", "captures_publiees_hors_vue",
-                    "monde_robotise_invalide", "depart_vide", "arrivee_non_vue"):
+                    "monde_robotise_invalide", "depart_vide", "arrivee_non_vue", "q16_incoherent"):
             self.assertEqual(stats[key], 0, (key, stats))
         for key in ("lots_acceptes", "emigrations_resolues", "captures_par_emigration", "tours_sans_ordres_resolus"):
             self.assertGreater(stats[key], 0, (key, stats))

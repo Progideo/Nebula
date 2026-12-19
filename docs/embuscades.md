@@ -75,6 +75,11 @@ suppression de SQLite. L’aperçu vérifie seulement la possession publiée et
 ne donne aucun ordre adverse ni droit de rencontre. Les rapports et les
 anciens profils conservent leur format. Aucun formulaire n’est ajouté.
 
+*Lot Q, bloc F (Q40, NBL-D262)* : le brouillon web propose désormais
+« Annuler l’embuscade sur le monde » sur son propre monde vu au tour, dans
+tout profil qui raccorde `Z m` ; la saisie passe par le même
+`knowledge.validate` qu’au dépôt.
+
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_ambush_suppression_turn.py -v
 ```

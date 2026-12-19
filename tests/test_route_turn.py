@@ -18,6 +18,7 @@ from nebula.turns import GameTurns, Mode
 from test_turns import H, TICK
 from parite_fuzz import before_l
 from parite_fuzz import before_p8
+from parite_fuzz import before_d
 
 
 def world(ident, links, owner=None):
@@ -112,8 +113,15 @@ class RouteTurnTests(unittest.TestCase):
         fleet_en_route = replace(STATE, fleets=(STATE.fleets[0], replace(STATE.fleets[1], world="W2")))
         neutral_fleet = replace(STATE, fleets=(*STATE.fleets, Fleet("FN", None, "W2", 0, 0, 0, False)))
         for state in (protected, neutral_protection, fleet_en_route, neutral_fleet):
-            with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
+            with before_d(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
                 finish(state)
+        # Lot Q, bloc D : les VI de B embusquent (Q22, NBL-D244) ; une flotte en paix ou vide n'interagit pas (Q25,
+        # NBL-D246) ; les protections d'un monde neutre lèvent toujours.
+        self.assertIn("embuscade", {e.kind for e in finish(protected).events})
+        for state in (fleet_en_route, neutral_fleet):
+            self.assertEqual(finish(state).final.fleets[0].world, "W3")
+        with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
+            finish(neutral_protection)
         own_protection = replace_world(STATE, "W1", owner="A", vp=1)
         self.assertEqual(finish(own_protection).final.fleets[0].world, "W3")
 

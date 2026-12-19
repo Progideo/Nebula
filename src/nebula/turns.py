@@ -16,9 +16,9 @@ from .coloniser import (
     combat_fallback_supported, explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_bomb_supported, robotron_combat_supported, robotron_construction_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_alliance_grants, valid_plunder_grants, population_cargo_supported,
     POPULATION_DECLARATIONS, population_rights_supported, valid_population_grants, convert_cargo_supported,
-    robot_cargo_supported,
+    robot_cargo_supported, research_supported,
 )
-from ._combat_guard import combat_guard
+from ._combat_guard import combat_guard, fiche_research_refusals
 from ._combat_turn import fire_may_deplete
 from ._jihad_turn import declaration_refusal, jihad_fire_may_deplete, jihad_targets
 from .knowledge import (
@@ -139,6 +139,10 @@ class PlayerTurn:
     cutoff_observed: bool = False
     # Classe du joueur lui-même, jointe seulement dans le profil MEVA (T09z-d).
     own_role: Optional[str] = None
+    # Lot Q, bloc E (Q36, NBL-D257) : classe et CAR de la fiche, dans tout profil, pour que l'aperçu du brouillon
+    # contrôle le lot comme le dépôt (`knowledge.validate`, NBL-D104, NBL-D157). Données propres du joueur.
+    fiche_role: Optional[str] = None
+    fiche_car: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -619,6 +623,15 @@ class GameTurns:
                 if overkill:
                     review = Review((*review.diagnostics, *(Diagnostic("erreur", code, ids)
                                                             for code, ids in overkill.items())))
+            if (review.accepted and research_supported(turn.initial.profile)
+                    and not robotron_combat_supported(turn.initial.profile)):
+                # Lot Q, bloc E (Q33, Q34, NBL-D252, NBL-D253) : plafonds de toutes les technologies, ALI sans
+                # renseignements et DEP après recherche, d'après la fiche, comme la garde du Robotron.
+                me = next(p for p in turn.initial.players if p.id == player)
+                fiche = fiche_research_refusals(me, orders, turn.initial.profile)
+                if fiche:
+                    review = Review((*review.diagnostics, *(Diagnostic("erreur", code, ids)
+                                                            for code, ids in fiche.items())))
             if review.accepted and robotron_combat_supported(turn.initial.profile):
                 # Lot R2 (NBL-D70) : un lot accepté ne doit jamais lever à la résolution
                 # pour une limite de la base que le joueur peut prévoir.
@@ -659,9 +672,11 @@ class GameTurns:
                          if explorer_meva_supported(turn.initial.profile)
                          or missionary_possession_supported(turn.initial.profile)
                          or robotron_construction_supported(turn.initial.profile) else None)
+            me = next((p for p in turn.initial.players if p.id == player), None)
             return PlayerTurn(number, turn.deadline, view, turn.initial.profile,
                               None if submission is None else submission.receipt,
-                              turn.batch is not None, turn.cutoff_observed_at is not None, own_role)
+                              turn.batch is not None, turn.cutoff_observed_at is not None, own_role,
+                              me.role if me is not None else None, me.car if me is not None else None)
 
     def referee_turn(self, actor: str, number: Optional[int] = None) -> RefereeTurn:
         """Suivi privé destiné à l'arbitre ou à l'administrateur de garde ONR."""

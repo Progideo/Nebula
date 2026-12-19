@@ -443,8 +443,9 @@ refus de la base sur des informations cachées au dépôt, tous mesurés ci-dess
 tirs concentrés de plusieurs joueurs sur une flotte ou des protections, fuite ou
 trajet d’une flotte sous le feu d’un autre joueur, transferts du poids 11 qui
 allègent une cible, constructions de protections qui rendent un tir mixte,
-protections retirées ou détruites avant un tir (`protections_absentes_hors_tranche`),
-trajets croisés, et entrée en paix ou émigration dans un monde non observé.
+protections retirées ou détruites avant un tir (`protections_absentes_hors_tranche`,
+*levé par le lot Q, bloc D, NBL-D248*), trajets croisés (en partie levés par le
+bloc D, NBL-D242 à NBL-D246), et entrée en paix ou émigration dans un monde non observé.
 La surpopulation est prise au pire cas des pertes d’ouverture : aucun mort pour
 la place à l’arrivée, tout l’excédent mort pour le budget, ce qui refuse aussi
 des lots que la plupart des tirages auraient résolus. La
@@ -1232,9 +1233,9 @@ Revue indépendante (avis défavorable) : trois défauts, corrigés par un commi
 - Les déchargements d’autrui restent une information cachée (cargaison non publiée) : un lot combiné peut lever
   `emigrations_robots_concurrentes_hors_tranche` ou `emigration_robots_et_populations_hors_tranche`.
 - Ni piratage, ni cadeau d’une flotte chargée de robots (hors de la chaîne du Robotron).
-- Les robots seulement émigrés d’un Empereur ou d’un Antiquaire ne coûtent rien (NBL-D94), ses robots déchargés
-  coûtent 1 point par humain tué (NBL-D142) : écart connu, à reprendre avec R6 si le propriétaire du projet le
-  souhaite.
+- Les robots seulement émigrés d’un Empereur ou d’un Antiquaire ne coûtaient rien (NBL-D94), ses robots déchargés
+  1 point par humain tué (NBL-D142). *Réglé par le lot Q* (NBL-D219) : −1 par humain tué dans les deux cas, dès
+  `robotron-emigration/1`.
 - Le refus de l’égalité exacte sur son propre monde humain (NBL-D140) est prudent : la résolution rend le monde
   neutre sans lever.
 - Le refus NBL-D144 couvre aussi les « D x R » dont la prise est certaine (4 R > population visible, ou R > robots
@@ -1242,8 +1243,9 @@ Revue indépendante (avis défavorable) : trois défauts, corrigés par un commi
   possible plus tard, sans risque pour NBL-D70.
 - Un « D x R » d’autrui qui laisse moins de robots que les « T x R I » du propriétaire ne fait plus lever la
   résolution : ces ordres sont sans effet (`robots_insuffisants_au_poids_6`, NBL-D154). Un monde pris au poids 5 qui
-  garde assez de robots voit encore le « T x R I » de l’ancien propriétaire s’appliquer à ses robots (de même
-  « T x VI I » au poids 7) : comportement de `main` conservé (NBL-D55), à trancher.
+  garde assez de robots voyait encore le « T x R I » de l’ancien propriétaire s’appliquer à ses robots. *Réglé par le
+  lot Q* (NBL-D221) : l’ordre est sans effet, `possession_requise`. Le « T x VI I » (poids 7) et le « C x I » (poids 6)
+  de l’ancien propriétaire ne sont toujours pas contrôlés sur la possession (limite).
 - Un lot combiné du propriétaire et d’un déchargeur peut encore lever, avec un motif d’information cachée,
   `emigrations_robots_concurrentes_hors_tranche` (le propriétaire décharge aussi ses robots) ou
   `protection_de_monde_neutre_hors_tranche` (ses VC vers les VP ou VI d’un monde vidé à égalité).
@@ -1300,8 +1302,9 @@ population détruite), § VIII.1 p. 47 (poids 14). Décisions
   qu’une condition (NBL-D144).
 - **Reprise** (NBL-D153) : plan recalculé sur l’état d’avant les tirs, évènements, issues et points d’industries
   comparés ; populations tuées dans le contrôle des droits de R8.
-- **Brouillon** : libellés de l’ordre, des conditions et des refus dans `_draft_html` ; le brouillon ne propose pas
-  encore ces ordres (choix et formulaires à valider sur maquette, comme les autres lots).
+- **Brouillon** : libellés de l’ordre, des conditions et des refus dans `_draft_html`. *Lot Q, bloc F (Q40,
+  NBL-D262)* : le brouillon propose « F_f * P » et « F_f * I » pour une flotte non vide en orbite d’un monde d’autrui
+  vu au tour et non minier ; formulaires sobres, sans maquette, en attendant la refonte de l’interface.
 
 Exemples (tests `tests/test_robotron_tirs.py`) : FM (M, 10 VC, ATT 1) sur J0 (J, 10 habitants, 2 VP, DEF 1) :
 5 pertes, 2 VP puis 3 humains ; M marque 4 points de vaisseaux et 6 de populations, puis prend J0 sans protection.
@@ -1375,7 +1378,8 @@ résolutions (`resolve_turn`) des modules de test de C1 à C5, R1 à R8, M7 et `
   (NBL-D199) : les protections d’abord, puis le tir sur le monde sur les VP ou VI restants.
 - Martyrs et convertis d’un monde : hors de la chaîne du Robotron ; repris dans la chaîne du Missionnaire par le
   lot « Martyrs » (`missionnaire-tirs/1`, NBL-D179 à NBL-D185, voir [missionnaire.md](missionnaire.md#lot--martyrs---profil-missionnaire-tirs1)).
-- Le brouillon web affiche ces ordres (libellés, conditions, refus) mais ne les propose pas encore.
+- ~~Le brouillon web affiche ces ordres mais ne les propose pas encore.~~ Levé par le lot Q, bloc F (Q40,
+  NBL-D262) ; le dépôt et la résolution sont inchangés.
 - Les contrôles de R8 qui ignorent les tirs (registre des robots, ensemble robotisé) sont comptés à part sur les
   tours qui en portent ; R9 les remplace par son plan recalculé et ses contrôles d’état.
 
@@ -1508,4 +1512,34 @@ une contrefaçon du cadre d’un monde que l’attaque ne vise pas n’est pas r
 
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_emigrations_concurrentes.py -v
+```
+
+## Lot Q, bloc C — robots et émigrations (NBL-D234 à NBL-D241)
+
+Les tours combinés suivants ne font plus lever la résolution (profils de l’émigration de robots, R6 et suivants) :
+
+- **Q14** (NBL-D234) : robots de plusieurs joueurs, ou robots et populations d’autres joueurs, arrivés au poids 5 sur
+  un monde **possédé ou robotisé** : conflit A4 au poids 5 (les robots d’un monde robotisé, construits au même tour
+  compris, sont la force de son propriétaire), puis attaque des survivants contre toute la population d’un monde
+  humain (`emigrations_robots_concurrentes_hors_tranche`, `emigration_robots_et_populations_hors_tranche`).
+- **Q16** (NBL-D236, règle de NBL-D223) : humains arrivés sur un monde devenu robotisé : ils affrontent ses robots
+  (1 robot tue 4 humains, 4 humains tuent 1 robot) ; robots restants, le monde reste robotisé ; humains restants, il
+  reste au propriétaire avec ces humains et quitte l’ensemble robotisé ; rien, neutre et vide
+  (`emigration_vers_monde_robotise_hors_tranche`, levée « lot seul » des recettes et mi-parties ci-dessus).
+- **Q17** (NBL-D237) : attaques concurrentes sur un monde touché avant le conflit (robots construits ou arrivés au
+  poids 5, tir sur ses populations) : le conflit se lit sur le monde du moment (`attaques_robots_concurrentes_hors_tranche`).
+- **Q18** (NBL-D238) : une flotte vidée de ses VT après avoir transformé tous ses VC lance ses robots et reste vide
+  (cas inatteignable : les VC sont détruits avant les VT).
+- **Q19** (NBL-D239, règle de NBL-D223) : bombe d’un joueur et attaque de robots d’un autre : la bombe d’abord, les
+  robots prennent le monde rasé ; bombes de plusieurs joueurs : chacune compte, destructions partagées à parts égales
+  (`bombes_concurrentes_hors_tranche`, `bombe_et_attaque_robots_hors_tranche`).
+
+Le point de reprise rejoue ces cas (NBL-D240). **Limites restantes** : Q15, convertis arrivés avec des robots (règle
+écrite, NBL-D235 ; aucun profil n’a les deux) ; Q16 dans les profils R3 à R5, sur une mine robotisée, et pour un
+déchargement d’humains « D x N » (`dechargement_sur_monde_robotise_hors_tranche`) ; un même joueur qui envoie robots
+et populations, ou largue une bombe et lance des robots sur un même monde (refusés au dépôt). Mesures :
+[Lot Q — bloc C](parite-depot-resolution.md#lot-q--bloc-c).
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_lot_q_robots.py -v
 ```

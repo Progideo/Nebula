@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 from ._draft_route import RouteSelection, encode_path, next_steps
 from ._report_html import meva_indicator, shell
 from .coloniser import (
+    ALLIANCE_DECLARATIONS, CATALOGUE, WORLD_FIRE_ACTIONS,
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, ROBOT_ACTIONS, ROBOT_TRANSFORMS,
     POPULATION_CARGO_ACTIONS, VESSEL_TRANSFERS,
     WORLD_PROBES,
@@ -17,12 +18,12 @@ from .coloniser import (
 )
 from .drafts import (
     DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, TRANSFER_TO_FLEET, WORLD_DEVELOPMENT, WORLD_TO_MERCHANT_FLEET,
-    DIPLOMATIC_ORDERS, TREASURE_ORDERS, Draft, ForeignFleet, OrderChoice, choices, meva_places,
+    DIPLOMATIC_ORDERS, GENERAL_ORDERS, OPTIONAL_QUANTITY, TREASURE_ORDERS, Draft, ForeignFleet, OrderChoice, choices, meva_places,
     treasure_entry_anchor, world_of,
 )
 from .knowledge import (
     BlackHoleIntel, Diagnostic, IndustryPreviewEffect, Knowledge, OwnPosturedFleet, OwnTreasure, PreviewEffect,
-    preview, treasure_destinations, treasure_order_available, validate,
+    WeightOneExposure, preview, treasure_destinations, treasure_order_available, validate, weight_one_exposure,
 )
 from .publication import PublishedTreasureReport
 from .treasure_inventory import TreasureLocation
@@ -48,6 +49,9 @@ _ACTIONS = {
     Action.DECLARE_ALLY: "Déclarer allié",
     Action.DECLARE_ENEMY: "Déclarer ennemi",
     Action.DECLARE_PLUNDERER: "Déclarer un pilleur",
+    # Lot Q, bloc F (Q40) : « J:j » (lot M7) et « Z m » (M10d).
+    Action.DECLARE_JIHAD: "Déclarer le Jihad",
+    Action.SUPPRESS_AMBUSH: "Annuler l’embuscade sur le monde",
     Action.REVOKE_PLUNDERER: "Retirer un pilleur",
     Action.GIFT_WORLD: "Offrir le monde",
     Action.GIFT_FLEET: "Offrir la flotte",
@@ -187,6 +191,16 @@ _DIAGNOSTICS = {
     "monde_a_offrir_indisponible": "Ce monde n’est pas disponible pour un cadeau.",
     "ordre_de_cadeau_invalide": "Cette flotte n’est pas disponible pour un cadeau.",
     "profil_hors_tranche": "Profil hors de la tranche disponible.",
+    # Lot Q, bloc F (Q40) : diagnostics des ordres désormais proposés.
+    "cible_de_jihad_non_autorisee": "Seul un joueur déjà rencontré peut être visé par le Jihad.",
+    "declarations_de_jihad_multiples": "Ne préparez qu’une déclaration de Jihad par tour.",
+    "annulation_embuscade_monde_non_possede": "Le rapport doit confirmer que ce monde vous appartient.",
+    "possession_a_verifier_au_poids_13": "Le monde doit être devenu le vôtre à la phase 13 pour ce chargement.",
+    "autorisation_dechargement_populations_a_verifier": "L’autorisation de décharger des populations sur ce monde "
+                                                        "sera vérifiée à la résolution.",
+    "recherche_monde_non_possede": "Le rapport doit confirmer que ce monde vous appartient.",
+    "monde_a_nommer_indisponible": "Ce monde ne peut pas être nommé d’après le rapport.",
+    "vi_a_verifier_apres_conversion": "Les VI restants dépendent du coût des industries de votre classe.",
     "ordres_exclusifs": "Ordres exclusifs pour une même flotte.",
     "source_ou_liaison_non_autorisee": "Monde de départ ou liaison indisponible.",
     "flotte_ou_liaison_non_autorisee": "Flotte ou liaison indisponible d’après le rapport.",
@@ -329,6 +343,22 @@ _DIAGNOSTICS = {
                                      "constructions prévues. Un transfert peut encore compléter.",
 }
 _CONDITIONS = {
+    # Lot Q, bloc F (Q40) : conditions des ordres désormais proposés (« Z m », « J:j », « E x C », « E x P »).
+    "possession_au_poids_1": "Le monde doit vous appartenir à la phase 1.",
+    "annulation_embuscade_a_verifier": "Valable pour ce tour : les vaisseaux et protections du monde laissent passer "
+                                       "les flottes qui le traversent, sauf embuscade d’un tiers.",
+    "jihad_actif_au_poids_1": "Le Jihad est actif dès la phase 1.",
+    "remplace_le_jihad_precedent": "Il remplace le Jihad précédent ; le délai entre deux changements est vérifié "
+                                   "au dépôt.",
+    "capture_par_la_foi_des_convertis": "Les convertis émigrés restent à leur Foi, qui capture à leur place.",
+    "repartition_au_prorata_au_poids_5": "Non-convertis et convertis partent au prorata de la population de la "
+                                         "phase 5.",
+    # Lot Q, bloc F (Q41, NBL-D263) : budget du poids 1 sous blocage possible ou après les pertes d’ouverture.
+    "refus_possible_au_poids_1": "Refus possible à la phase 1 : sous un blocage possible (flotte d’un autre camp "
+                                 "en orbite, posture inconnue) ou après les pertes de la surpopulation d’ouverture, "
+                                 "le budget de ce monde peut ne plus couvrir cet ordre. Les dépenses s’exécutent "
+                                 "par phase, puis dans l’ordre de saisie ; un ordre qui ne tient plus est refusé en "
+                                 "entier, sans dépense.",
     # Lot C1 (NBL-D109, NBL-D110).
     "possession_au_poids_5": "Le monde doit vous appartenir à la phase 5.",
     "comptes_comme_emigres_au_poids_5": "Les populations déchargées comptent comme des émigrés : au plus 10 "
@@ -552,6 +582,39 @@ _WORLD_DEVELOPMENT_FORMS = {
 }
 
 
+# Lot Q, bloc F (Q40, NBL-D262) : aide des ordres que le brouillon propose désormais.
+_GENERAL_AND_LATE_FORMS = {
+    Action.UNLOAD_PC: "Phase 9 · Les PC sont des matières premières de la cargaison, déchargées sur le monde "
+                      "d’orbite après les MP de la phase 8, avant tout déplacement, puis consommées. Chaque PC a une "
+                      "chance sur deux de déconvertir un converti. Laissez vide pour toute la cargaison restante.",
+    Action.FIRE_POPULATIONS: "Phase 14 · Vise le monde d’orbite d’un autre joueur : ses VP d’abord, puis ses "
+                             "populations. Un monde vidé devient neutre. Ne combinez pas avec un tir sur les "
+                             "protections du même monde.",
+    Action.FIRE_INDUSTRIES: "Phase 14 · Vise le monde d’orbite d’un autre joueur : ses VI d’abord, puis ses "
+                            "industries. Ne combinez pas avec un tir sur les protections du même monde.",
+    Action.EMIGRATE_CONVERTS: "Phase 5 · Budget partagé d’unités de production. Au plus les convertis du monde ; "
+                              "ils restent à leur Foi, qui capture à leur place.",
+    Action.EMIGRATE_POPULATIONS: "Phase 5 · Budget partagé d’unités de production. Non-convertis et convertis "
+                                 "partent au prorata de la population de la phase 5.",
+    Action.LOAD_CONVERTS: "Phase 13 · Depuis votre propre monde, seulement vos convertis, après les matières "
+                          "premières, dans la place restante. Le monde garde au moins un habitant. Laissez vide "
+                          "pour charger le plus possible.",
+    Action.LOAD_POPULATIONS: "Phase 13 · Depuis votre propre monde : non-convertis et convertis de votre Foi au "
+                             "prorata, après les matières premières. Le monde garde au moins un habitant. Laissez "
+                             "vide pour charger le plus possible.",
+    Action.UNLOAD_CONVERTS: "Phase 5 · Sur votre propre monde, avant tout déplacement : les convertis arrivent "
+                            "comme des convertis émigrés de votre Foi. Laissez vide pour tout décharger.",
+    Action.UNLOAD_POPULATIONS: "Phase 5 · Sur votre propre monde, avant tout déplacement : non-convertis et "
+                               "convertis au prorata de la cargaison. Laissez vide pour tout décharger.",
+    Action.SUPPRESS_AMBUSH: "Phase 1 · Valable pour ce tour seulement, sur votre propre monde : ses VC, VT, VI et "
+                            "VP laissent passer les flottes qui le traversent. Les tirs directs et conditionnels "
+                            "restent possibles.",
+    Action.DECLARE_JIHAD: "Phase 1 · Actif aussitôt, il remplace le Jihad précédent. Seul un joueur déjà "
+                          "rencontré peut être visé ; votre classe et le délai entre deux changements sont "
+                          "vérifiés au dépôt.",
+}
+
+
 def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...] = ()) -> str:
     if order.action in TREASURE_ORDERS:
         piece = next((item for item in own_treasures if item.id == order.subject), None)
@@ -564,14 +627,16 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
         return f"Nommer {order.subject} « {order.name} »"
     if order.action in (Action.GIFT_WORLD, Action.GIFT_FLEET):
         return f"{_ACTIONS[order.action]} {order.subject} à {order.target}"
-    if order.action in DIRECTIONAL_DECLARATIONS:
+    if order.action in DIRECTIONAL_DECLARATIONS or order.action is Action.DECLARE_JIHAD:
         return f"{_ACTIONS[order.action]} · {order.target}"
+    if order.action is Action.SUPPRESS_AMBUSH:
+        return f"Annuler l’embuscade sur {order.subject}"
     if order.action is Action.EMIGRATE:
         return f"Émigrer de {order.subject} vers {order.target}"
     if order.action is Action.EMIGRATE_ROBOTS:
         return f"Émigrer {order.amount} robots de {order.subject} vers {order.target}"
     if order.action in (Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS):
-        # Lot M4 : déposés hors brouillon (ordres structurés), mais lisibles ici.
+        # Lot M4 ; proposés par le brouillon depuis le lot Q, bloc F (Q40).
         return f"{_ACTIONS[order.action]} de {order.subject} vers {order.target}"
     if order.action is Action.PLUNDER_WORLD:
         return f"Piller {order.subject}"
@@ -601,7 +666,7 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
         destination = f" sur la flotte {order.target}" if order.target else f" sur {order.subject}"
         return _ACTIONS[order.action] + destination
     if order.action in MP_ACTIONS or order.action is Action.UNLOAD_PC or order.action in POPULATION_CARGO_ACTIONS:
-        # Lot M5 : « F_f D (x) PC » se dépose comme ordre structuré, lisible ici.
+        # Lot M5 : « F_f D (x) PC », proposé par le brouillon depuis le lot Q, bloc F (Q40).
         limit = " · Quantité maximale" if order.amount is None else ""
         return f"{_ACTIONS[order.action]} · flotte {order.subject}{limit}"
     if order.action in COMBAT_ACTIONS:
@@ -653,7 +718,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
     elif (choice.action in (Action.MOVE, Action.CONVERT_VC_TO_VT) or choice.action in MP_ACTIONS
             or choice.action in POPULATION_CARGO_ACTIONS
             or choice.action in COMBAT_ACTIONS or choice.action in POSTURES or choice.action in FLEET_SCOUTING
-            or choice.action in (Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB)):
+            or choice.action in (Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB, Action.UNLOAD_PC)
+            or choice.action in WORLD_FIRE_ACTIONS):
         title += f" {choice.subject}"
     elif choice.action in VESSEL_TRANSFERS and not VESSEL_TRANSFERS[choice.action].source_world:
         title += f" · {choice.subject}"
@@ -700,6 +766,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                           f'{escape(target)}{suffix(target)}</option>'
                           for target in choice.targets)
         label = ("Joueur connu dans le rapport" if choice.action in DIPLOMATIC_ORDERS
+                 else "Joueur rencontré" if choice.action is Action.DECLARE_JIHAD
                  else "Flotte visée" if choice.action in COMBAT_ACTIONS
                  else "Monde à sonder" if choice.action is Action.PROBE_VC or choice.action in WORLD_PROBES
                  else "Flotte en orbite" if choice.action in FLEET_BUILD_TYPES or choice.action is Action.ROBOTS_TO_VC
@@ -738,7 +805,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             fields.append("<small>Posture non publiée dans ce rapport.</small>")
         fields.append("<small>Phase 1 · Cet ordre ne garantit aucune capture.</small>")
     form_detail = _WORLD_DEVELOPMENT_FORMS.get(choice.action)
-    if ((choice.action in REQUIRED_QUANTITY or choice.action in MP_ACTIONS or choice.action in POPULATION_CARGO_ACTIONS)
+    if ((choice.action in REQUIRED_QUANTITY or choice.action in OPTIONAL_QUANTITY)
             and choice.action is not Action.MEVA):
         label = {Action.EMIGRATE: "Population", Action.VP_TO_VI: "Protections VP",
                  Action.CONVERT_VC_TO_VT: "VC à transformer",
@@ -749,6 +816,16 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             label = "Quantité de MP (facultative)"
         elif choice.action in (Action.LOAD_ROBOTS, Action.UNLOAD_ROBOTS):
             label = "Nombre de robots (facultatif)"
+        elif choice.action is Action.UNLOAD_PC:
+            label = "Nombre de PC (facultatif)"
+        elif choice.action in (Action.LOAD_CONVERTS, Action.UNLOAD_CONVERTS):
+            label = "Nombre de convertis (facultatif)"
+        elif choice.action in (Action.LOAD_POPULATIONS, Action.UNLOAD_POPULATIONS):
+            label = "Nombre de populations (facultatif)"
+        elif choice.action is Action.EMIGRATE_CONVERTS:
+            label = "Convertis"
+        elif choice.action is Action.EMIGRATE_POPULATIONS:
+            label = "Population"
         elif choice.action in POPULATION_CARGO_ACTIONS:
             label = "Nombre de non-convertis (facultatif)"
         elif choice.action in DRAFT_RESEARCH:
@@ -833,11 +910,46 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         if choice.action in DRAFT_RESEARCH:
             fields.append('<small>Phase 3 · Budget partagé d’unités de production. '
                           'La progression dépend du crédit et sera calculée en résolution.</small>')
+    if choice.action in _GENERAL_AND_LATE_FORMS:
+        fields.append(f"<small>{escape(_GENERAL_AND_LATE_FORMS[choice.action])}</small>")
     return (
         f'<form method="post" action="{route}" class="order-form"><fieldset><legend>{escape(title)}</legend>'
         f'{_controls(view, draft, operation, None if edit is None else edit.id)}'
         f'{_hidden("action", choice.action.value)}{_hidden("sujet", choice.subject)}'
         f'{"".join(fields)}<button>{"Ajouter au brouillon" if edit is None else "Enregistrer la modification"}</button>'
+        '</fieldset></form>'
+    )
+
+
+def _alliance_form(
+    route: str, view: Knowledge, draft: Draft, alliances: tuple[OrderChoice, ...], edit: Optional[Order],
+) -> str:
+    """Lot Q, bloc F (Q42, NBL-D264) : « A : j » et « E : j » dans un seul formulaire, contrôlé comme les autres.
+
+    Le serveur reçoit la déclaration choisie comme action ; `_draft_web._order` la confronte aux choix du brouillon,
+    puis `knowledge.validate` la juge, comme au dépôt.
+    """
+    operation = "ajouter" if edit is None else "modifier"
+    kinds = "".join(f'<option value="{choice.action.value}"'
+                    f'{" selected" if edit is not None and edit.action is choice.action else ""}>'
+                    f'{escape(_ACTIONS[choice.action])} ({escape(CATALOGUE[choice.action].historical)})</option>'
+                    for choice in alliances)
+    players = sorted(set().union(*(choice.targets for choice in alliances)))
+    targets = "".join(f'<option value="{escape(player)}"'
+                      f'{" selected" if edit is not None and edit.target == player else ""}>{escape(player)}</option>'
+                      for player in players)
+    return (
+        f'<form method="post" action="{route}" class="order-form"><fieldset><legend>Alliances</legend>'
+        f'{_controls(view, draft, operation, None if edit is None else edit.id)}{_hidden("sujet", view.player)}'
+        f'<label>Déclaration <select name="action" required>{kinds}</select></label>'
+        f'<label>Joueur connu dans le rapport <select name="cible" required>{targets}</select></label>'
+        "<small>Phase 1 · La déclaration agit dès la phase 1 et dure jusqu’à la déclaration contraire. Elle n’est "
+        "pas réciproque. Par défaut, tous les autres joueurs sont vos ennemis.</small>"
+        "<small>Envers un allié, vos flottes ne font pas d’embuscade et ne bloquent pas ses industries ; seules "
+        "en guerre, elles ne prennent pas son monde ; vos tirs conditionnels partent aussi quand on l’agresse.</small>"
+        "<small>Le rapport ne publie pas vos alliances en cours : le brouillon ne peut pas les afficher. "
+        "Cette déclaration ne donne pas le droit d’écrire au destinataire.</small>"
+        f'<button>{"Ajouter au brouillon" if edit is None else "Enregistrer la modification"}</button>'
         '</fieldset></form>'
     )
 
@@ -879,12 +991,19 @@ def _message(diagnostic: Diagnostic) -> str:
     return f'<li class="{tone}"><strong>{title}</strong> · {escape(explanation)}</li>'
 
 
+def weight_one_notice(item: WeightOneExposure) -> str:
+    """Lot Q, bloc F (Q41, NBL-D263) : budget du poids 1 au pire d'un monde exposé."""
+    return (f"Monde {item.world} : au pire {item.lowest} UP à la phase 1 pour {item.required} UP demandées "
+            f"(budget publié : {item.published} UP).")
+
+
 def _listing(
     route: str, view: Knowledge, draft: Draft, diagnostics: tuple[Diagnostic, ...],
     *, own_treasures: tuple[OwnTreasure, ...] = (), partial: bool = False, selected: Optional[str] = None,
-    editable: bool = True,
+    editable: bool = True, exposures: tuple[WeightOneExposure, ...] = (),
 ) -> str:
     overflows = _meva_overflows(view, draft.orders)
+    exposed = {ident: item for item in exposures for ident in item.orders}
     rows = defaultdict(list)
     for order in draft.orders:
         world = world_of(view, order, own_treasures)
@@ -906,6 +1025,11 @@ def _listing(
             if order.action is Action.MEVA and world in overflows:
                 feedback += (f'<li class="condition"><strong>Avertissement</strong> · '
                              f'{escape(meva_warning(overflows[world]))}</li>')
+            if order.id in exposed:
+                # Lot Q, bloc F (Q41) : visible dans la liste, sans attendre l'aperçu.
+                feedback += (f'<li class="condition"><strong>Condition</strong> · '
+                             f'{escape(_CONDITIONS["refus_possible_au_poids_1"])} '
+                             f'{escape(weight_one_notice(exposed[order.id]))}</li>')
             amount = "" if order.amount is None else f" · Quantité {order.amount}"
             actions = (
                 '<div class="order-row-actions">'
@@ -933,13 +1057,18 @@ def _entry(
         current = ' aria-current="true"' if item.id == world else ""
         links.append(f'<a href="{_link(route, view, monde=item.id)}"{current}>{escape(item.id)}</a>')
     rendered = []
-    if (edit is None or edit.action in DIRECTIONAL_DECLARATIONS) and any(
-            action_supported(profile, action) for action in DIRECTIONAL_DECLARATIONS):
-        declarations = choices(view, None, profile, recipients=recipients)
-        forms = "".join(_form(route, view, profile, draft, choice, edit)
-                        for choice in declarations if edit is None or edit.action is choice.action)
+    if (edit is None or edit.action in GENERAL_ORDERS) and any(
+            action_supported(profile, action) for action in GENERAL_ORDERS):
+        # Lot Q, bloc F (Q40, Q42) : ordres généraux, qui resteront hors de l'écran de la carte dans la refonte.
+        general = choices(view, None, profile, recipients=recipients, own_role=own_role)
+        alliances = tuple(choice for choice in general if choice.action in ALLIANCE_DECLARATIONS)
+        forms = ""
+        if alliances and (edit is None or edit.action in ALLIANCE_DECLARATIONS):
+            forms += _alliance_form(route, view, draft, alliances, edit)
+        forms += "".join(_form(route, view, profile, draft, choice, edit) for choice in general
+                         if choice.action not in ALLIANCE_DECLARATIONS and (edit is None or edit.action is choice.action))
         message = "<p>Aucun destinataire connu dans le dernier rapport.</p>"
-        rendered.append(f'<div class="order-group"><h3>Sans monde</h3>{forms or message}</div>')
+        rendered.append(f'<div class="order-group"><h3>Ordres généraux</h3>{forms or message}</div>')
     if world is not None:
         for choice in choices(view, world, profile, foreign_fleets=foreign_fleets, recipients=recipients,
                               own_role=own_role):
@@ -1059,7 +1188,7 @@ def render_draft(
     confirmation: str = "", recipients: tuple[str, ...] = (),
     treasure_report: Optional[PublishedTreasureReport] = None, treasure_active: bool = False,
     complete: bool = True, complete_view_token: Optional[str] = None, treasure_selection: Optional[str] = None,
-    own_role: Optional[str] = None,
+    own_role: Optional[str] = None, fiche_role: Optional[str] = None, fiche_car: Optional[int] = None,
 ) -> str:
     heading = f"Ordres du tour {view.turn + 1:02d}"
     own_treasures = treasure_report.own_treasures if treasure_report is not None else ()
@@ -1068,10 +1197,17 @@ def render_draft(
         piece.id for piece in own_treasures if treasure_order_available(
             treasure_report, Order("en-attente", view.player, Action.UNLOAD_TREASURE, piece.id)))}
         if treasure_report is not None else {})
-    simulation = (preview(view, profile, draft.orders, foreign_fleets=foreign_fleets, **treasure_validation)
+    # Lot Q, bloc E (Q36, NBL-D257) : classe et CAR de la fiche, comme au dépôt (`GameTurns.submit`).
+    fiche = {"own_role": fiche_role, "own_car": fiche_car}
+    # Lot Q, bloc F (Q41) : seulement pour un lot que le dépôt accepterait.
+    exposures = ()
+    simulation = (preview(view, profile, draft.orders, foreign_fleets=foreign_fleets, **treasure_validation, **fiche)
                   if draft.preview_revision == draft.revision else None)
     review = (simulation.review if simulation is not None
-              else validate(view, profile, draft.orders, foreign_fleets=foreign_fleets, **treasure_validation))
+              else validate(view, profile, draft.orders, foreign_fleets=foreign_fleets, **treasure_validation, **fiche))
+    if review.accepted:
+        exposures = tuple(weight_one_exposure(view, profile, draft.orders, foreign_fleets=foreign_fleets,
+                                              own_role=fiche_role).values())
     if simulation is None:
         detail = ("<p>Aperçu périmé. Recalculez-le pour cette révision.</p>"
                   if draft.preview_revision is not None else "<p>Aucun aperçu pour cette révision.</p>")
@@ -1084,7 +1220,14 @@ def render_draft(
                     if order.action is Action.MEVA and world_of(view, order) in overflows}
         items = "".join(_render_effect(labels[effect.order], effect, warnings.get(effect.order))
                         for effect in simulation.conditional)
+        # Lot Q, bloc F (Q41, NBL-D263) : budget du poids 1 au pire, par monde exposé.
+        budgets = "".join(
+            f'<li class="condition"><strong>Budget du poids 1</strong> · {escape(weight_one_notice(item))} '
+            f'Ordres qui peuvent être refusés, dans l’ordre d’exécution : '
+            f'{escape(" ; ".join(labels[ident] for ident in item.orders))}.</li>'
+            for item in exposures)
         detail = (f'<p>Rapport {view.turn:02d} · révision {draft.revision}</p>'
+                  + (f'<ul class="budget-exposure">{budgets}</ul>' if budgets else "")
                   + (f"<ul>{items}</ul>" if items else "<p>Aucun effet à présenter.</p>"))
 
     back = f'{route.rsplit("/", 1)[0]}/rapport'
@@ -1098,7 +1241,8 @@ def render_draft(
     may_send = deposit_action is not None and (not treasure_web or complete and complete_view_token is not None)
     send = send_form(view, draft, deposit_action, complete_view_token) if may_send else ""
     listing = _listing(route, view, draft, review.diagnostics, own_treasures=own_treasures,
-                       partial=treasure_web and not complete, selected=selected, editable=not treasure_web or treasure_active)
+                       partial=treasure_web and not complete, selected=selected, editable=not treasure_web or treasure_active,
+                       exposures=exposures)
     entry = ("" if treasure_web and (not treasure_active or edit is not None and edit.action in TREASURE_ORDERS) else
              _entry(route, view, profile, draft, selected, edit, foreign_fleets=foreign_fleets,
                     selection=selection, recipients=recipients, own_role=own_role))

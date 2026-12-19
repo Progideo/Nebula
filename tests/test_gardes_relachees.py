@@ -40,10 +40,11 @@ class ConcentratedProtectionFireTests(unittest.TestCase):
         self.assertIsNone(chain(state, shots, 0, 3))
         lost = [e for e in finish(*shots, state=state).events if e.kind == "perte_vp_combat" and e.subject == "J0"]
         self.assertTrue(lost)
-        # Hors des profils de la garde (base sans invariant NBL-D70), le refus est inchangé.
+        # Hors des profils de la garde : refus relâché par le lot Q, bloc E (Q29, NBL-D254), la base résout.
         base = as_emperors(state, MINING_CONVENTIONS_PROFILE)
         review = validate(view("M", base).knowledge, MINING_CONVENTIONS_PROFILE, shots)
-        self.assertIn("tirs_concentres_protections_hors_tranche", {d.code for d in review.diagnostics})
+        self.assertNotIn("tirs_concentres_protections_hors_tranche", {d.code for d in review.diagnostics})
+        self.assertIsNone(chain(base, shots, 0, 3))
 
 
 class BlockadeBudgetTests(unittest.TestCase):

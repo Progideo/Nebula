@@ -94,6 +94,22 @@ def resolve_ambush_attack(attacker: NavalForce, target: NavalForce) -> tuple[Nav
     return _remaining(target, damage), damage
 
 
+def resolve_concentrated_ambush(shooters: tuple[NavalForce, ...], target: NavalForce) -> tuple[NavalForce, Damage]:
+    """Lot Q, bloc D (Q21, NBL-D243) : plusieurs auteures d'une embuscade sur un même monde (flottes, VI et VP).
+
+    Tir concentré (NBL-D11 : puissances exactes additionnées, un seul arrondi, une seule défense), CAtt doublé de
+    l'embuscade (R02 § VII.1.5 p. 40). Avec une seule auteure, le résultat est celui de `resolve_ambush_attack`.
+    """
+    if type(shooters) is not tuple or not shooters:
+        raise ValueError("tirs_concentres_invalides")
+    _validate(target)
+    for shooter in shooters:
+        _validate(shooter)
+    strength = sum((2 * _attack_strength(shooter) for shooter in shooters), Fraction(0))
+    damage = _damage_for_strength(strength, target)
+    return _remaining(target, damage), damage
+
+
 def resolve_concentrated(shooters: tuple[NavalForce, ...], target: NavalForce, *,
                          fleeing: bool = False) -> tuple[NavalForce, Damage]:
     """NBL-D11 : la somme exacte subit un seul arrondi et une seule défense.

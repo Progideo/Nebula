@@ -3005,7 +3005,8 @@ classe (`industrial_plan`, le barème de la résolution) au lieu du plus bas de 
 et de l’Antiquaire. Les codes ne changent pas : `vi_de_conversion_insuffisants`,
 `budget_connu_insuffisant`, `vi_connus_insuffisants`. L’aperçu, qui ne lit que le
 rapport, garde la condition `cout_classe_non_publie` et le bas de la fourchette ; aucun
-format publié ne change et la résolution n’est pas touchée.
+format publié ne change et la résolution n’est pas touchée. *Depuis le lot Q, bloc E (NBL-D257), l’aperçu du
+brouillon lit aussi la classe et la CAR de la fiche.*
 
 R02 § IV.5 p. 20 : une industrie coûte 4 UP ou 4 VI à l’Empereur, 5 UP et 5 VI au
 Missionnaire, 5 UP et 6 VI aux autres classes. Un Robotron de `robotron-combat/1` dont
@@ -4205,6 +4206,7 @@ tire sur les protections de P0 : `protections_non_admissibles_au_poids_14` (son 
   « D x R » sur le monde d’un autre joueur (vu au tour) rend le monde « disputé » pour le lot de l’auteur, même quand
   la prise est certaine : la revue de contrôle mesure environ deux tiers de refus de VC→VP/VI évitables, sans
   risque pour NBL-D70. Un resserrement (refus seulement quand l’issue est ouverte) reste possible plus tard.
+  *Réalisé pour les transferts vers les VP et les VI par le lot Q, bloc E (NBL-D259).*
 - **Refus** `ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche`, au dépôt, de tout ordre de l’auteur
   dont la résolution lève selon le propriétaire après le poids 5, depuis une flotte en orbite du monde disputé :
   tir sur les protections (« F_f * M ») et transferts de VC vers les VP ou les VI du monde (« F_f T x VC VP »,
@@ -4467,6 +4469,10 @@ refus, le propriétaire qui ne déclare pas « Z m » fait échouer le tour gel�
 Lecture écartée : accepter le trajet avec une simple condition là où « Z m » existe. Le cas sans déclaration, le
 plus fréquent, laisserait, pour 1 000 galaxies, 52, 49 et 58 levées d’un lot seul
 (traversée d’un monde protégé d’autrui) dans v6, v7 et `rapport-chargements-mp/1`.
+
+*Relâché en partie par le lot Q, bloc E* : traversée d’un monde protégé d’un autre joueur non neutre et flotte publiée
+vide dans les profils des trajets croisés (NBL-D251), MEVA déduite avant le trajet (NBL-D256) ; monde propre protégé
+que l’ouverture peut vider désormais refusé (NBL-D251).
 
 ## NBL-D157 — Lot P6 : chargement de MP borné par la place et le stock connus, CAR de la fiche (acceptée le 14 décembre 2026)
 
@@ -5161,7 +5167,8 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   (`missionary_jihad_supported`), dotés de `combat_fallback_supported`.
 - **Règle** : le refus `tirs_concentres_protections_hors_tranche` n’est plus rendu dans ces profils. Les autres
   profils (sans l’invariant NBL-D70, dont les profils lançables v1, v6, v7, `rapport-chargements-mp/1`) le gardent :
-  ce lot ne change aucun dépôt hors de la garde.
+  ce lot ne change aucun dépôt hors de la garde. *Étendu à tous les profils de `combat_fallback_supported` par le
+  lot Q, bloc E (NBL-D254).*
 - **Classe** : refus sûr devenu excessif (limite de P8).
 - **Pourquoi** : NBL-D168 additionne les tirs sur les protections d’un même monde (D11, D12, puis prorata de
   NBL-D60), sans levée.
@@ -5183,6 +5190,7 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   blocage ; `monde_vide_apres_transformation_hors_tranche` après des robots construits puis transformés). Ces lots
   restent refusés.
 - **Lien** : `BlockadeBudgetTests`, `GuardTests.test_orders_on_a_blockaded_orbit`.
+- *Resserré encore par le lot Q, bloc E (NBL-D261) : les autres flottes de l’orbite ne dépendent plus de la dépense.*
 
 ## NBL-D194 — Lot G : départ d’une flotte vidée par son propre lot (acceptée le 17 décembre 2026)
 
@@ -5839,6 +5847,1037 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   `O_CODES`, `o_rule_played` ; `--comparer … --seul-o` ; `--reprise-o` (cycle réel puis point de reprise de chaque tour
   où joue O).
 - **Mesures** : voir [O — embuscades multiples](parite-depot-resolution.md#o--embuscades-multiples).
+
+## NBL-D217 — Lot Q (Q1) : le +4 en ATT du Jihad ne vaut pas contre un tiers d’un monde corrompu (acceptée le 19 décembre 2026)
+
+- **Périmètre** : point I2 laissé ouvert par NBL-D181 et NBL-D183 ; profils du Jihad (`missionnaire-jihad/1` et
+  successeurs). Aucun code changé.
+- **Règle** : NBL-D63 est confirmée. Le +4 en ATT s’applique seulement au tir du Missionnaire sur une unité de sa cible
+  de Jihad : une flotte de la cible, ou les VI et VP d’un monde dont la cible est propriétaire, propriétaires lus avant
+  les tirs. Un tiers dont le monde est corrompu par la cible, ou dont la flotte est en orbite d’un monde corrompu, est
+  tiré sans bonus. La corruption n’étend que les points (NBL-D64, NBL-D181).
+- **Classe** : arbitrage de règle (lecture du texte).
+- **Exemple chiffré** : M (ATT 10, Jihad contre E) tire avec 4 VC sur FP, 20 VC de P en orbite d’E0, monde d’E :
+  4 × 118 / 100 = 4,72 → 5 VC détruits (et non 4 × 173 = 6,92 → 7) ; le monde étant corrompu, M gagne +10 et ne perd
+  rien (NBL-D64).
+- **Sources R02** : § VI.4.1 p. 29-30 : « il dispose de +4 en ATT contre son ennemi » ; « lorsqu’il tire sur son
+  Jihad, il a une ATT de 14 » ; puis, dans un paragraphe distinct : « En Jihad le missionnaire gagne des points en
+  détruisant des vaisseaux appartenant à son ennemi mais aussi en détruisant des vaisseaux et populations situés sur
+  un monde ayant été corrompu par son ennemi ». Le texte attache l’ATT à l’ennemi et la corruption aux seuls points.
+- **Lecture écartée** : +4 contre tout tiers d’un monde corrompu (le paragraphe de la corruption ne parle que de
+  points ; un tiers sans lien avec la cible subirait le bonus du Jihad).
+- **Politique de version** : aucune ; comportement de `main` inchangé.
+- **Point de reprise** : inchangé (la puissance des tirs n’est pas recalculée, niveau existant).
+- **Lien** : `tests/test_lot_q.py` (`JihadThirdPartyTests`), `tests/test_missionnaire_jihad.py`
+  (`test_no_bonus_on_a_corrupted_world_of_another_owner`, `test_third_party_fleet_on_a_corrupted_world`).
+
+## NBL-D218 — Lot Q (Q2) : monde non protégé dont seuls le propriétaire et ses alliés déclarés sont en guerre (acceptée le 19 décembre 2026)
+
+- **Périmètre** : capture ordinaire de `alliances/1` (`ordinary_capture.classify_ordinary_capture`, paramètre
+  `alliances`), seul profil qui transmet le registre. Révise le second paragraphe de NBL-D175.
+- **Règle** : un monde peuplé et non protégé dont tous les camps en guerre sont son propriétaire ou des joueurs qui
+  ont déclaré le propriétaire allié reste à son propriétaire (motif `aucun_adversaire_en_guerre`), que le
+  propriétaire y soit lui-même en guerre ou non, et quel que soit le nombre de ces alliés. Dès qu’un camp en guerre
+  n’a pas déclaré le propriétaire allié, la règle de NBL-D175 s’applique sans changement : les alliés comptent comme
+  tout autre camp (deux camps en guerre neutralisent le monde). Seule compte la déclaration du camp envers le
+  propriétaire (« A : B »), non l’inverse. Enveloppes : règle du profil (D15), inchangée.
+- **Classe** : arbitrage de règle ; correction d’un comportement d’un profil jamais ouvert en partie réelle.
+- **Exemple chiffré** : N, monde de B sans protections ; B y a 1 VC en guerre, A 5 VC en guerre, A a déclaré B allié :
+  N reste à B (NBL-D175 : neutre). Sans la déclaration, ou si c’est B qui a déclaré A allié : N neutre. A et C, tous
+  deux alliés déclarés de B, seuls en guerre sur N : N reste à B (avant : neutre). A allié de B et C ennemi, en guerre
+  avec B : N neutre (inchangé).
+- **Sources R02** : § VII.4 p. 44 : « Un monde non protégé reste à son propriétaire tant qu’aucun ennemi ne débarque
+  avec des vaisseaux en guerre » ; « Un monde non protégé sur lequel débarquent deux ennemis avec des vaisseaux en
+  guerre reste ou devient neutre » ; § VII.3.1 p. 42 : « Par défaut, tous les autres joueurs sont considérés comme
+  ennemis » ; l’allié « ne lui capturera pas un monde lui appartenant, même si les conditions de capture sont
+  respectées ». Un camp qui a déclaré le propriétaire allié n’est donc pas un « ennemi » qui débarque.
+- **Lecture écartée** : celle de NBL-D175 (propriétaire en guerre et allié déclarant : deux camps, monde neutre). Elle
+  fait perdre son monde au propriétaire qui y met une flotte en guerre, alors qu’il le garde en paix, et contredit
+  l’exception explicite de § VII.4.
+- **Politique de version (NBL-D55, précédent NBL-D114 / NBL-D154)** : correction sur place ; `alliances/1` n’a jamais
+  été ouvert en partie réelle (aucun lanceur d’`examples/` ne le propose). Tours qui changent : seuls ceux où un monde
+  remplit la condition ci-dessus avec au moins un allié en guerre (mesures ci-dessous). Format publié identique (motif
+  existant) ; dépôt inchangé (NBL-D177 : une alliance n’ajoute aucun refus, NBL-D70 non touché). Un dossier de rejeu
+  produit sur `main` pour un tel tour est refusé (`resultat_de_rejeu_different`), comme pour NBL-D154.
+- **Point de reprise** (`_checkpoint._valid_allied_captures`, appelé par `_valid_result_alliances`) : sur le cadre
+  qui précède « capture », chaque monde de la condition garde son propriétaire au cadre « capture » et ne porte ni
+  `capture_ordinaire` ni `neutralisation_monde_dispute`. Contrefaçon refusée : la neutralisation de NBL-D175 (cadre et
+  évènement). Les autres captures restent non recalculées (niveau existant).
+- **Mesures** : `parite_fuzz.py 300 --traces --profils=alliances/1` contre `main` : 292 galaxies identiques, 8
+  changent (graines 9, 69, 140, 204, 221, 228, 253, 290), aucun refus changé, 1 162 tours résolus des deux côtés.
+  Outil hors dépôt `/tmp/q/tools/q2.py` (règle rejouée contre l’ancienne sur chaque tour) : 20 tours où la règle joue
+  (10 avec ordres, 10 sans ordre), tous des mondes de E qu’un allié déclaré et E tenaient en guerre ensemble, tous
+  neutralisés sur `main`. Les tours suivants de ces 8 galaxies changent par voie de conséquence.
+- **Lien** : `tests/test_lot_q.py` (`AlliedCaptureTests`), `tests/test_alliances.py`.
+
+## NBL-D219 — Lot Q (Q3) : robots émigrés d’un Empereur ou d’un Antiquaire, −1 par humain tué (acceptée le 19 décembre 2026)
+
+- **Périmètre** : profils de l’émigration de robots (`robotron_emigration_supported` : `robotron-emigration/1`,
+  `robotron-bombe/1`, `robotron-cargaison/1`, `robotron-tirs/1`), score de l’Empereur et de l’Antiquaire. Remplace la
+  partie « robots seulement émigrés » de NBL-D94 et de NBL-D142.
+- **Règle** : l’Empereur et l’Antiquaire perdent 1 point par population humaine tuée au poids 5 par leurs robots,
+  qu’ils soient émigrés (« E x R ») ou déchargés (« D x R »), dans un seul conflit par monde (NBL-D138). Motif privé
+  `populations_detruites`, publié seulement s’il n’est pas nul, cumulé avec la bombe (NBL-D99), la cargaison
+  (NBL-D116) et les tirs (NBL-D150). Le Robotron garde 2 points par humain tué (NBL-D84). Les autres classes restent
+  refusées à l’instantané de ces profils (R9 de l’inventaire).
+- **Classe** : arbitrage de règle ; correction d’un écart connu dans des profils jamais ouverts en partie réelle.
+- **Exemple chiffré** : P (Empereur) émigre 2 robots de P0 vers E0, neutre, 4 humains : 4 humains tués, P prend E0
+  avec 1 robot et perd 4 points (avant : 0). M (Empereur) émigre 3 robots vers N (8 humains) : −8 ; un Antiquaire de
+  même ; un Robotron : +16.
+- **Sources R02** : § VI.1 p. 27 et § VI.3 p. 28 : « Il perd un point par population (convertie ou non convertie)
+  détruite » ; § VIII.1 p. 46 : « Les populations et robots déchargés par les flottes sont comptées comme des
+  populations émigrées » ; § IV.2 p. 14 : « l’émigration de robots est traitée comme une attaque de robots ». Robots
+  émigrés et déchargés sont une seule et même arrivée : l’écart de NBL-D142 n’a pas d’appui dans le texte.
+- **Lecture écartée** : garder NBL-D94 (aucun point hors Robotron pour des robots émigrés), qui rend le même massacre
+  gratuit ou coûteux selon que les robots arrivent par émigration ou par déchargement.
+- **Politique de version (NBL-D55, précédent NBL-D114 / NBL-D154)** : correction sur place ; aucun des quatre profils
+  n’a été ouvert en partie réelle. Tours qui changent : ceux où des robots émigrés d’un Empereur ou d’un Antiquaire
+  tuent des humains (score seulement : mondes, flottes, évènements et issues inchangés). Format publié identique
+  (motif existant, désormais publié aussi dans `robotron-emigration/1`, comme dans les profils suivants).
+- **Point de reprise** (`_valid_result_robot_cargo`, profils dotés de la cargaison de robots) : le −1 est recalculé
+  depuis tous les `populations_tuees` du poids 5 de l’Empereur et de l’Antiquaire ; l’ancien score (sans ce −1) et un
+  montant faux sont refusés. Dans `robotron-emigration/1` et `robotron-bombe/1`, le score n’est pas recalculé par le
+  point de reprise (niveau existant).
+- **Mesures** : voir [Lot Q — bloc A](parite-depot-resolution.md#lot-q--bloc-a).
+- **Lien** : `tests/test_lot_q.py` (`EmigratedRobotKillsTests`), `tests/test_robotron_cargaison.py`,
+  `tests/test_robotron_emigration.py`, `tests/test_robotron_bombe.py` (oracles des fuzz ajustés).
+
+## NBL-D220 — Lot Q (Q4) : points du Robotron d’une perte commune dans `robotron-destructions/1` (acceptée le 19 décembre 2026)
+
+- **Périmètre** : `robotron-destructions/1` (R1), score du Robotron (`vaisseaux_detruits`). Prolonge NBL-D68 et
+  NBL-D69 à ce profil.
+- **Règle** : depuis P8, la base de R1 résout les tirs concentrés (D11) et les tirs sur protections. Comme dans
+  `robotron-combat/1`, la perte commune d’une flotte sous plusieurs tirs est répartie entre les tireurs au prorata de
+  la puissance exacte (`split_grouped_loss`, NBL-D60), et chaque Robotron gagne 2 points par vaisseau de sa part ; les
+  VI et VP qu’il détruit comptent comme vaisseaux. Trace interne `destruction_du_robotron` par part non nulle.
+- **Classe** : arbitrage de règle (lacune de score) ; correction dans un profil jamais ouvert en partie réelle.
+- **Exemple chiffré** : R et S, Robotrons, 6 VC d’ATT 1 chacun (puissance 300), tirent sur FE (20 VC) : 6 VC
+  détruits, parts 3 et 3, +6 points chacun (avant : 0, la perte commune n’avait pas de tireur).
+- **Sources R02** : § VI.5 p. 31 : « 2 points par vaisseau détruit » ; § VIII.1 p. 47 : les tirs d’un même poids sont
+  simultanés et leurs dégâts appliqués ensemble. Une destruction collective est aussi une destruction du Robotron.
+- **Lecture écartée** : ne compter que les tirs isolés (NBL-D67, rédigé quand la base n’avait pas de tir concentré) ;
+  attribuer toute la perte à chaque tireur (NBL-D68 l’écarte déjà).
+- **Politique de version** : correction sur place (`robotron-destructions/1` n’est proposé par aucun lanceur). Tours
+  qui changent : ceux où un Robotron participe à un tir concentré qui détruit (ou détruit des VI ou VP) ; seuls le
+  motif et le total du Robotron changent, puis le total des tours suivants. Format publié identique.
+- **Point de reprise** : inchangé ; le motif `vaisseaux_detruits` n’est pas recalculé (niveau existant, R1 et R2).
+- **Mesures** : générateur du fuzz à plusieurs tours de `test_robotron_destructions` (outil hors dépôt
+  `/tmp/q/tools/diff_r1.py`, graine 20261213, 1 000 galaxies, 3 996 tours résolus des deux côtés) : 3 909 tours
+  identiques, 25 changent de motif (tous avec un tir concentré auquel participe un Robotron, sur 36 tours à tir
+  concentré), 62 tours suivants ne changent que par le total reporté ; aucun monde, flotte, évènement publié ou issue
+  ne change, aucun refus ne change.
+- **Lien** : `tests/test_lot_q.py` (`RobotronSharedLossTests`), `tests/test_robotron_destructions.py`.
+
+## NBL-D221 — Lot Q (Q5) : « T x R I » de l’ancien propriétaire d’un monde pris au poids 5 (acceptée le 19 décembre 2026)
+
+- **Périmètre** : poids 6 de `coloniser.resolve` (profils dotés de la transformation de robots et du déchargement de
+  robots d’autrui : `robotron-cargaison/1`, `robotron-tirs/1`). Clôt la limite laissée par NBL-D154.
+- **Règle** : si, au poids 6, le monde d’un « M_m T x R I » n’appartient plus à l’auteur de l’ordre (pris au poids 5
+  par les robots déchargés d’un autre joueur) et garde assez de robots, la transformation ne s’exécute pas : issue non
+  appliquée, motif existant `possession_requise`, sans évènement ni industrie. Ordre des contrôles : d’abord
+  `robots_insuffisants_au_poids_6` (NBL-D154, inchangé), puis la possession.
+- **Classe** : correction d’un comportement erroné dans des profils jamais ouverts en partie réelle.
+- **Exemple chiffré** : M0, monde robotisé de M (20 robots, 10 industries), « DP : J » ; J y décharge 33 robots et
+  prend M0 avec 13 robots ; M avait déposé « M0 T 12 R I » : refusé, `possession_requise` ; J garde 13 robots et M0
+  10 industries (avant : les 12 robots de J devenaient 1 industrie, J gardait 1 robot).
+- **Sources R02** : § VIII.1 p. 46 : la résolution des conflits de l’émigration précède le poids 6 et « Un monde
+  capturé par émigration est immédiatement disponible pour les ordres qui suivent » ; § VI.5.1 p. 32 : « les Robots du
+  Monde m se Transforment » ; § VIII.1 : « Les robots appartiennent au propriétaire du monde ». Un ordre ne dispose
+  pas des robots d’un autre joueur.
+- **Lecture écartée** : exécuter l’ordre sur les robots du nouveau propriétaire (comportement de `main`).
+- **Politique de version (NBL-D55, précédent NBL-D154)** : correction sur place ; seuls changent les tours où le cas se
+  produit. Format publié identique (motif existant). Dépôt inchangé (information cachée : cargaison et ordres
+  d’autrui).
+- **Point de reprise** (`_checkpoint._valid_result_robot_transforms`, nouveau, tous profils) : chaque « T x R I » dont
+  l’issue est au poids 6 est recalculé depuis le cadre « 5 » (somme demandée contre la population, puis propriétaire) ;
+  une issue appliquée, un motif faux ou un évènement du poids 6 ajouté ou retiré sont refusés. Le contrôle couvre
+  aussi NBL-D154, jusque-là non recalculé.
+- **Mesures** : voir [Lot Q — bloc A](parite-depot-resolution.md#lot-q--bloc-a).
+- **Lien** : `tests/test_lot_q.py` (`TransformOnTakenWorldTests`), `tests/test_robotron_cargaison.py`
+  (`WeightSixTests`).
+
+## NBL-D222 — Lot Q (Q6) : attaque de robots dont tous les VC à transformer sont détruits (acceptée le 19 décembre 2026)
+
+- **Périmètre** : poids 14 (`coloniser._resolve_robot_attacks`), profils dotés de l’attaque de robots
+  (`robotron_attack_supported` : `robotron-attaque/1` à `robotron-tirs/1`, `cargaison-populations/1` à `/3`). Clôt la
+  limite de NBL-D198.
+- **Règle** : une attaque de robots qui ne lance aucun robot parce que tous ses VC à transformer sont détruits par les
+  tirs du même poids (NBL-D85), alors que la flotte garde des vaisseaux, est sans effet : une seule issue, non
+  appliquée, au poids 14 et au nom du joueur, motif existant `vc_d_attaque_insuffisants` (« Pas assez de VC sur la
+  flotte à la phase 14 : deux robots par VC ») ; aucun évènement `attaque_robots`, aucun conflit sur le monde. Une
+  flotte vidée garde `flotte_vide` (NBL-D198) ; une attaque qui lance au moins 2 robots est inchangée.
+- **Classe** : correction de publication (issue appliquée sans effet) dans des profils jamais ouverts en partie
+  réelle.
+- **Exemple chiffré** : FJ (2 VC, 4 VT), « FJ T 4 R » ; FE (3 VC) tire sur FJ et détruit ses 2 VC : 0 robot, issue
+  non appliquée `vc_d_attaque_insuffisants` (avant : appliquée, `attaque_robots` de 0).
+- **Sources R02** : § VI.5.1 p. 32 : « ce sont les vaisseaux qui devaient se transformer en robots qui seront
+  détruits en premier » ; « il est donc possible que le nombre de robots largués sur le monde soit inférieur à celui
+  indiqué » ; § VIII.1 p. 47. Un ordre qui ne largue rien n’a pas été exécuté ; le motif nomme la cause.
+- **Lecture écartée** : garder l’issue appliquée à 0 robot (comportement de `main`), ou `flotte_vide` (la flotte n’est
+  pas vide).
+- **Politique de version (NBL-D55, précédent NBL-D114 / NBL-D154 / NBL-D198)** : correction sur place ; seuls
+  changent l’issue et l’évènement de l’attaque concernée. Format publié identique : le motif existe déjà (code du
+  dépôt et du moteur, libellé du brouillon). Le registre des forces de NBL-D201 ne compte plus une force nulle (elle
+  ne changeait pas le conflit).
+- **Point de reprise** (`_valid_result_robot_attacks`) : sans robot et flotte non vide, une seule issue non appliquée
+  `vc_d_attaque_insuffisants`, sans `attaque_robots` ; l’ancienne publication (appliquée, 0 robot), `flotte_vide` et
+  un motif retiré sont refusés.
+- **Mesures** : voir [Lot Q — bloc A](parite-depot-resolution.md#lot-q--bloc-a).
+- **Lien** : `tests/test_tours_combines.py` (`test_transformed_vc_all_lost_fleet_left_is_refused_with_a_reason`).
+
+## NBL-D223 — Lot Q : volet règle de Q16, Q19, Q21 et Q22 (acceptée le 19 décembre 2026)
+
+Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, les levées restent en place.
+
+- **Q16, humains arrivés sur un monde devenu robotisé** (`emigration_vers_monde_robotise_hors_tranche`) : les
+  populations émigrées (ou déchargées) qui arrivent sur un monde robotisé affrontent ses robots comme une attaque :
+  1 robot tue 4 populations, 4 populations tuent 1 robot, arrondis inférieurs (NBL-D82). S’il reste des robots, le
+  monde reste robotisé à son propriétaire ; s’il reste des humains, le monde reste à son propriétaire (§ IV.2 : « il ne
+  sera pas capturé, il restera à son ancien propriétaire »), avec ces humains, et quitte l’ensemble robotisé ; s’il
+  ne reste rien, il devient neutre et vide (NBL-D83). Points : humains tués comptés au propriétaire des robots
+  (Robotron +2, Empereur et Antiquaire −1, NBL-D219) ; robots détruits sans point (NBL-D84). Sources : R02 § V.3
+  p. 24 (déchargement, remarques) : « Il en va de même si des populations humaines sont déchargées sur un monde robotisé » ;
+  § VIII.1 p. 46 ; § IV.2 p. 14 ; § VI.5.1 p. 31.
+- **Q19, bombe et attaque de robots de deux joueurs sur un même monde, bombes concurrentes** : la bombe est un acte de
+  combat appliqué avec les dégâts du poids 14 ; les conflits des attaques de robots viennent après (§ VIII.1 p. 47 :
+  « Résolution des combats », puis « Résolution des conflits issus des attaques de robots »). Les robots lancés
+  arrivent donc sur le monde rasé (sans population ni robots) et le prennent comme un monde vide (§ VII.4, robots
+  survivants) ; la limite de population nulle s’applique ensuite (surpopulation à l’initialisation suivante). Deux
+  bombes sur un même monde : chacune est larguée (points ou pénalité par bombe, § VI.5 et § VII.1.4) ; les
+  destructions, comptées une fois, se partagent à parts égales entre les largueurs (parties entières puis restes dans
+  l’ordre des flottes, comme `split_grouped_loss` à puissances égales).
+- **Q21, embuscade par plusieurs flottes** : sur un même monde traversé, toutes les flottes qui embusquent (d’un ou
+  plusieurs joueurs) tirent ensemble sur la flotte traversante comme un tir concentré (D11 : puissances additionnées,
+  CAtt doublé, un seul arrondi), avec parts de NBL-D60 pour les points ; sur plusieurs mondes traversés, les embuscades
+  se suivent dans l’ordre du trajet, chacune sur la flotte laissée par la précédente ; une flotte vidée s’arrête au
+  monde de l’embuscade (NBL-D167). Sources : § VII.1.5 p. 40 (« Si beaucoup de vaisseaux font une embuscade, les dégâts
+  risquent d’être énormes »), § VII.1.2 (tir concentré).
+- **Q22, protections d’un monde traversé** : les VI et VP d’un monde embusquent les flottes qui le traversent, comme
+  des vaisseaux en guerre (§ VII.1.5 p. 40 : « tous les vaisseaux s’y trouvant, VI, VP, VC et VT reçoivent l’ordre de
+  laisser passer » ; exemple « Les VI du monde 463 ont fait une embuscade »), sauf `Z m` ou `Z` de leur propriétaire,
+  alliance déclarée par celui-ci envers le joueur traversant, ou ordre exclusif des protections au même tour (tir ou
+  tir conditionnel des VI ou VP). Les protections construites au poids 3 du même tour embusquent (NBL-D210). Le dépôt
+  ne peut pas les prévoir quand elles ne sont pas publiées (information cachée, NBL-D70).
+- **Politique de version** : sans effet tant que le code n’existe pas ; chaque bloc moteur appliquera sa règle sur
+  place, mesurée contre `main`.
+
+## NBL-D224 — Lot Q, bloc A : outils et mesures (acceptée le 19 décembre 2026)
+
+- **Outils** (hors dépôt, `/tmp/q/tools/`) : `q2.py` (règle de NBL-D218 rejouée contre l’ancienne sur les galaxies
+  d’`alliances/1` de `parite_fuzz`, puis reprise), `diff_r1.py` (différentiel de `robotron-destructions/1`),
+  `sc_q.py` (classement et reprise des tours combinés de `tours_combines_mesure.py scenes` qui changent contre `main`).
+- **Mesures** : voir [Lot Q — bloc A](parite-depot-resolution.md#lot-q--bloc-a).
+- **Reporté** : aucun point du bloc A n’exige un nouveau format publié.
+
+## NBL-D225 — Lot Q, bloc B (Q7) : embuscade de tout trajet recalculée à la reprise (acceptée le 19 décembre 2026)
+
+- **Trou** : `_checkpoint._valid_crossed_routes` ne contrôlait l’embuscade que sur un trajet croisé par le mouvement
+  d’un autre joueur (« Ailleurs, rien n’est contrôlé ici »). Une contrefaçon qui retirait l’`embuscade` et ses pertes
+  d’un trajet ordinaire, les cadres suivants rendant ses vaisseaux à la flotte, était acceptée (`neutralisation-mines/1`,
+  graine 23 : F5 perd 11 VC ; `pilote-ordinaire/6`, graine 0 : F1 vidée et immobilisée, NBL-D167).
+- **Décision** : nouveau contrôle `_checkpoint._valid_result_routes`, tous profils, tout tour où le lot gelé a un
+  trajet. Il refait l’état de la résolution juste avant les déplacements du poids 14 (flottes du cadre qui précède
+  « 14 » moins leurs pertes de combat publiées ; mondes du même cadre moins les VI et VP perdus au poids 14, neutres si
+  un tir sur les populations les vide), puis appelle la fonction de la résolution : `plan_fleet_ambushes` dans les
+  profils à embuscade (mêmes paramètres : ordres exclusifs restés au lot, `Z m`, repli P8, alliances, croisements),
+  `transit_outside_slice` ailleurs. Le plan ne doit pas lever ; chaque trajet d’une flotte non vide publie exactement
+  ses sauts, son `embuscade` et ses pertes, son issue (appliquée, ou `flotte_vide` si l’embuscade la vide) et finit,
+  au cadre « 14 », sur le monde et avec les VC, VT et MP du plan ; aucun autre évènement d’embuscade n’est admis, et
+  aucun hors des profils à embuscade. Le trajet d’une flotte vidée par les tirs ne publie aucun saut.
+- **Contrefaçons refusées** (`point_de_reprise_incoherent`, `tests/test_lot_q_reprise.py`,
+  `AmbushCheckpointTests`) : embuscade retirée d’un trajet qui continue ; embuscade retirée d’un trajet vidé.
+- **Niveau de confiance** : les pertes de combat du poids 14 et les VI et VP perdus restent lus des évènements publiés
+  (le combat n’est pas recalculé, NBL-D226).
+- **Politique de version (NBL-D55)** : aucun changement de résolution, de format publié ni de dépôt ; un point de
+  reprise légitime se reprend exactement (mesures de NBL-D233).
+
+## NBL-D226 — Lot Q, bloc B (Q8) : montants des embuscades recalculés ; combat non recalculé (acceptée le 19 décembre 2026)
+
+- **Trou** : les montants d’une embuscade (`perte_{vc,vt,mp}_embuscade`) n’étaient jamais recalculés (NBL-D213 :
+  « comme pour toute embuscade ») ; une perte changée d’une unité, cadres accordés, était acceptée.
+- **Décision** : les montants viennent du plan de NBL-D225 (`resolve_ambush_attack` de l’auteure et de la victime,
+  ATT, DEF et CAR des fiches du résultat, cargaison de MP d’après les tirs) ; l’auteure est celle du plan.
+- **Contrefaçons refusées** (`AmbushCheckpointTests.test_q8_amounts_are_recalculated`) : perte de VC −1 et +1.
+- **Limite (combat)** : le combat du poids 14 (tirs de flotte, chaînes, tirs concentrés, fuites, cargaison) n’est pas
+  recalculé. Il faudrait refaire les agressions des tirs sur les protections et sur les mondes, la cargaison au
+  poids 14 (populations, convertis, robots) et les règles de repli P8, pour tous les profils : effort L, laissé à un
+  lot dédié. Les montants du combat restent lus des évènements (contrôles existants : partage N / C / R, motifs `cible_vide`
+  et `tireur_vide`, NBL-D162 à NBL-D167, NBL-D209).
+
+## NBL-D227 — Lot Q, bloc B (Q9) : motif `populations_detruites` recalculé hors cargaison de robots (acceptée le 19 décembre 2026)
+
+- **Trou** : le motif n’était recalculé qu’avec le registre `robot_cargo` (`robotron-cargaison/1`, `robotron-tirs/1`).
+  Dans `robotron-attaque/1`, `robotron-emigration/1`, `robotron-bombe/1` et `cargaison-populations/1` à `/3`, un motif
+  du Robotron changé de ±2 était accepté.
+- **Décision** : `_checkpoint._valid_destroyed_populations`, mêmes règles que la résolution : au Robotron, publié à
+  chaque tour, 2 points par population humaine tuée par ses robots (poids 5 et 14), sa bombe, ses tirs sur une
+  cargaison ou sur un monde ; à l’Empereur et à l’Antiquaire, −1 par population détruite par sa bombe, ses tirs ou ses
+  robots du poids 5 (NBL-D219), publié seulement s’il n’est pas nul ; aucun autre joueur. Dans les profils de
+  l’émigration de robots, les populations tuées au poids 5 sont recalculées par `_valid_robot_rights_and_kills` (celui
+  de R8, désormais aussi sans registre de cargaison) ; celles du poids 14, par le rejeu de l’attaque (NBL-D228).
+- **Contrefaçons refusées** (`SingleRobotAttackTests.test_score_outside_robot_cargo_is_recalculated`) : motif −2, +2.
+
+## NBL-D228 — Lot Q, bloc B (Q9) : attaque de robots d’un seul joueur, doublon et monde touché (acceptée le 19 décembre 2026)
+
+- **Trous** : (b) le rejeu (`_valid_concurrent_robot_attacks`) exigeait un bloc contigu, pas l’absence de doublon :
+  une copie d’un évènement du bloc placée juste avant lui était acceptée ; (c) sur un monde touché avant l’attaque
+  (`robot_clash_disturbed` : robots changés au poids 5, tir sur ses populations au poids 14), l’attaque seule n’était
+  contrôlée que par R5 et R8 : survivants, propriétaire ou capture contrefaits étaient acceptés.
+- **Décision** : (b) pour tout monde rejoué, les évènements du conflit publiés au poids 14 sur ce monde
+  (`renfort_robots`, `robots_detruits`, `populations_tuees`, `capture_robots`, `monde_vide_apres_attaque`) sont
+  exactement le bloc rejoué ; de même au poids 5 pour les arrivées de robots rejouées du lot J (évènements qui suivent
+  les captures par émigration). (c) l’attaque seule d’un monde touché est rejouée (`_robot_assault`) sur l’état du
+  moment (`_world_at_attack`) : cadre qui précède « 14 », moins les populations ou robots tués par les tirs du poids
+  14, neutre si un tir le vide ; robotisation de l’ouverture, des prises et vidages du poids 5 et des tirs. Les attaques
+  concurrentes sur un monde touché lèvent toujours à la résolution (NBL-D201) et restent refusées.
+- **Contrefaçons refusées** (`SingleRobotAttackTests`) : doublon de `populations_tuees`, `robots_detruits` ou
+  `capture_robots` juste avant le bloc (avec ou sans motif accordé) ; sur un monde touché par un tir (`robotron-tirs/1`) :
+  survivants, propriétaire, capture retirée, populations tuées réduites.
+
+## NBL-D229 — Lot Q, bloc B (Q10) : place de `capture_emigration` au poids 5 (acceptée le 19 décembre 2026)
+
+- **Trou** : au rejeu du lot J (`_valid_robot_emigration_clashes`), la liste des captures du monde était comparée, pas
+  leur place : une `capture_emigration` déplacée après le conflit des robots, ou avant le déchargement qui la cause,
+  était acceptée.
+- **Décision** : `_checkpoint._valid_emigration_captures_ordered`, tous profils : comme la résolution, les
+  `capture_emigration` du poids 5 sont publiées ensemble, dans l’ordre des mondes, après toutes les arrivées et avant
+  les conflits des robots arrivés et l’arrivée des robots construits, qui suivent seuls.
+- **Contrefaçons refusées** (`EmigrationCapturePositionTests`) : capture déplacée après le bloc rejoué ; avant le
+  déchargement.
+
+## NBL-D230 — Lot Q, bloc B (Q11) : registre final des convertis recalculé (acceptée le 19 décembre 2026)
+
+- **Trou** : `result.converts` n’était pas recalculé (NBL-D184, NBL-D190) ; un registre contrefait (+5 convertis, un
+  monde ajouté ou retiré) était accepté.
+- **Décision** : `_checkpoint._valid_result_converts`, profils à convertis. Les convertis de chaque monde, Foi par
+  Foi, partent de l’instantané et suivent les évènements publiés dans l’ordre de la résolution (surpopulation,
+  émigration, déchargement et chargement de convertis, déconversion, tirs sur les populations) ; l’étape
+  « Conversion » est rejouée par `_apply_conversion`, la fonction de la résolution, sur les mondes et flottes du cadre
+  « 14 » et les tirages publiés (eux-mêmes contrôlés par le plan) : ses évènements doivent être ceux du rejeu. À la mise
+  au point, un monde entièrement converti avant la croissance le reste. Le registre final doit être ce recalcul.
+- **Limite** : une émigration vers un trou noir (`emigration_perdue`) ne publie pas les convertis partis ; pour ce
+  monde, le registre est seulement encadré (au plus le recalcul, au moins le recalcul moins le nombre émigré), et
+  l’étape « Conversion » n’est pas rejouée (ses évènements sont lus). La déconversion (tirages du poids 9) et la
+  mortalité par surpopulation sont lues de leurs évènements, non rejouées.
+- **Contrefaçons refusées** (`ConvertsRegisterTests`) : +5, −1, monde ajouté, monde retiré, conversion gonflée avec
+  registre accordé.
+
+## NBL-D231 — Lot Q, bloc B (Q13) : protections des mondes traversés recalculées (acceptée le 19 décembre 2026)
+
+- **Trou** : les VI et VP d’un monde traversé étaient lus des cadres publiés, et aucun contrôle ne les reliait à la
+  traversée hors trajet croisé : un résultat qui traverse un monde protégé d’un autre joueur (la résolution lève
+  `interaction_en_trajet_hors_tranche`) était accepté, cadres accordés ou non à l’instantané.
+- **Décision** : dans `_valid_result_routes` (NBL-D225), les VI et VP de chaque monde traversé au cadre qui précède
+  « 14 » doivent être ceux que donnent l’instantané et le lot gelé (`_protections_before_fourteen`) : sondages du
+  poids 2 (−1), constructions du poids 3 (+x), robots transformés en VI ou VP (+x/2), VI transformés en industries
+  (− coût de la classe), transferts du poids 11 (lus sur les évènements, chacun rattaché à un ordre appliqué de même
+  sujet, joueur et montant). Les tirs du poids 14 sur les protections sont ensuite déduits (évènements publiés) et
+  `plan_fleet_ambushes` ou `transit_outside_slice` décide, comme la résolution.
+- **Contrefaçons refusées** (`TraversedProtectionsTests`, `pilote-ordinaire/6`, graine 11, trajet d’A par W3, monde de
+  P) : instantané avec 2 VI de P sur W3, cadres accordés (la résolution lève) ; même instantané, cadres sans les VI ;
+  cadres avec 2 VI que l’instantané n’a pas.
+- **Limite** : seuls les mondes traversés sont recalculés ; les pertes du poids 14 sur les protections restent lues
+  des évènements (tirs sur les protections non recalculés, comme le combat).
+
+## NBL-D232 — Lot Q, bloc B (Q12) : martyrs en cargaison, borne basse et tir isolé exact (acceptée le 19 décembre 2026)
+
+- **Trou** : les martyrs d’une flotte étaient seulement bornés par le haut (`martyred <= lost_c`) : retirer
+  `martyrs_en_cargaison` et le motif `martyrs` était accepté.
+- **Décision** : `_checkpoint._valid_cargo_martyrs`, comme `cargo_casualties` de la résolution (NBL-D134) : un tireur
+  fait des martyrs sauf s’il est le propriétaire de la flotte ou la cible de son Jihad. Une perte de convertis d’un tir
+  isolé porte la flotte tireuse, dont l’auteur est celui de `populations_detruites_en_cargaison` : sans perte d’un tir
+  concentré sur la flotte, les martyrs de chaque auteur sont exactement ses convertis tués (aucun pour un tireur qui
+  n’en fait pas). Avec un tir concentré, les martyrs d’un auteur sont au plus sa part publiée, au moins ceux de ses tirs
+  isolés, et leur somme au moins les convertis perdus moins les parts des tireurs qui ne font pas de martyrs.
+- **Limite** : le partage N / C d’un tir concentré entre les tireurs (au prorata des puissances, NBL-D60) n’est pas
+  refait : borne basse et borne haute seulement.
+- **Contrefaçons refusées** (`CargoMartyrsTests`) : martyrs et motif retirés ; martyr imputé au propriétaire.
+
+## NBL-D233 — Lot Q, bloc B : outils et mesures (acceptée le 19 décembre 2026)
+
+- **Outils** : `tests/parite_fuzz.py` : `--reprise-embuscades` (chaque tour avec ordres qui publie une embuscade) et
+  `--reprise-tous` (chaque tour avec ordres qui se résout), cycle réel puis point de reprise, comme `--reprise-l` ;
+  `tests/tours_combines_mesure.py parties … --reprise-tous` (chaque tour combiné résolu) ;
+  `tests/robotron_mi_partie.py … --reprise` (toute la partie reprise après chaque tour publié) ;
+  `tests/reprise_lot_q_mesure.py` (parties de la chaîne du Missionnaire : conversion, émigration, déconversion, Jihad) ;
+  `fuzz_game(…, restore=True)` de `test_missionnaire_cargaison` et `fuzz_game(…, restore_all=True)` de
+  `test_missionnaire_tirs`. Paramètres nouveaux tous optionnels ; aucun double de test touché.
+- **Mesures** : voir [Lot Q — bloc B](parite-depot-resolution.md#lot-q--bloc-b).
+
+## NBL-D234 — Lot Q, bloc C (Q14) : robots de plusieurs joueurs arrivés sur un monde possédé ou robotisé, conflit A4 au poids 5 (acceptée le 19 décembre 2026)
+
+- **Périmètre** : résolution du poids 5 (`coloniser._resolve_robot_emigrations`, `_robot_meetings`, `_unload_robots`,
+  `_check_orders`), profils de l’émigration de robots (`robotron-emigration/1` et successeurs : `robotron-bombe/1`,
+  `cargaison-populations/1` à `/3`, `robotron-cargaison/1`, `robotron-tirs/1`). Le dépôt n’est pas touché (un lot ne
+  contient que les ordres d’un joueur ; il refuse toujours robots et populations d’un même joueur vers un même monde).
+- **Règle** : les règles du lot J (NBL-D203, NBL-D204) valent sur **tout** monde, pas seulement sur un monde neutre.
+  Robots de plusieurs joueurs (émigrés « E x R » ou déchargés « D x R », additionnés par joueur) arrivés sur un monde
+  possédé ou robotisé : ils s’affrontent selon le conflit A4 des attaques concurrentes (`_concurrent_robot_attacks`,
+  NBL-D201), joué au poids 5. Sur un monde robotisé, ses robots (avec ceux construits au poids 3 du même tour, qui
+  arrivent au poids 5, § VIII.1 p. 46) sont la force de son propriétaire, additionnée à ses robots arrivés : le
+  vainqueur garde la différence et prend le monde avec ses protections ; sans vainqueur, le monde devient neutre et
+  vide (`monde_vide_apres_dechargement_de_robots` ou `monde_vide_apres_emigration_de_robots`, selon que des robots y
+  ont été déchargés). Sur un monde humain, les survivants du vainqueur attaquent ensuite **toute** sa population
+  (`_robot_assault`, 1 robot tue 4 populations, 4 populations tuent 1 robot). Robots et populations d’autres joueurs
+  arrivés sur un monde possédé : les populations arrivent d’abord et le monde reste à son propriétaire (§ IV.2 p. 14),
+  puis les robots attaquent toute la population (NBL-D204). Points : NBL-D84, NBL-D142 et NBL-D219 inchangés (le
+  vainqueur qui a déchargé des robots sur ce monde porte −1 par population tuée s’il est Empereur ou Antiquaire).
+- **Classe** : information cachée entre joueurs (NBL-D70, NBL-D93) devenue résolue :
+  `emigrations_robots_concurrentes_hors_tranche` et `emigration_robots_et_populations_hors_tranche` sur un monde
+  possédé ou robotisé. Restent levés : un même joueur qui envoie robots et populations vers un même monde (refusé au
+  dépôt), des convertis arrivés avec des robots (Q15, NBL-D235).
+- **Exemples** (`tests/test_lot_q_robots.py`, `Q14OwnedWorldTests`) : M0, robotisé de M (10 robots) ; M y décharge 2
+  robots, P (déchargeur déclaré) 3 : M garde 12 − 3 = 9. M0 à 2 robots, M 2, P 9 : P garde 5 et prend M0 ; P 4 :
+  égalité, M0 neutre et vide. E0 (Empereur, 10 habitants), J décharge 6 robots, K 2 : J garde 4, tue les 10 habitants,
+  perd 2 robots, prend E0 avec 2 robots (20 points).
+- **Sources R02** : § IV.2 p. 15 (« l’émigration de robots est traitée comme une attaque de robots sur le monde où ils
+  arrivent ») ; § VI.5.1 p. 32 (attaque d’un monde robotisé d’autrui : « celui qui a le plus de robots l’emporte, tout
+  simplement » ; le vainqueur garde la différence) ; § VII.4 p. 44 (capture si toute la population est tuée et qu’un
+  robot survit) ; § VIII.1 p. 46 (un seul bilan par monde des populations et robots émigrés ; robots construits
+  arrivés au poids 5). Voisines : NBL-D201 (même conflit au poids 14), NBL-D203, NBL-D204.
+- **Lectures écartées** : (a) arrivées l’une après l’autre : dépend de l’ordre, écartée par NBL-D201 et NBL-D203 ;
+  (b) robots du monde hors du conflit (seuls les arrivants s’affrontent, puis le vainqueur attaque le monde) : R02
+  traite l’émigration comme une attaque, et l’attaque d’un monde robotisé oppose ses robots aux robots largués.
+- **Politique de version (NBL-D55)** : correction sur place ; ne joue que sur un monde où le tour levait. Paramètres
+  nouveaux facultatifs (`neutral`, `built` de `_resolve_robot_emigrations` ; `phase`, `emptied` de
+  `_concurrent_robot_attacks`). Types d’évènements existants ; format publié identique. NBL-D114 non utilisée.
+
+## NBL-D235 — Lot Q, bloc C (Q15) : convertis arrivés avec des robots, règle seulement (acceptée le 19 décembre 2026)
+
+- **Règle** : les convertis sont des populations (§ IV.2 p. 15 : « Il est possible d’émigrer tous les types de
+  populations, aussi bien des populations normales que des convertis ou des robots ») ; arrivés au même tour que des
+  robots d’autres joueurs, ils arrivent d’abord avec les autres populations (NBL-D204), puis les robots attaquent toute
+  la population ; les pertes se partagent entre non-convertis et convertis au prorata, avec l’arrondi de NBL-D53
+  (`_split_cargo_loss`, demi-unité aux non-convertis), comme les pertes de populations des tirs (NBL-D179) ; un
+  converti tué par des robots d’un autre joueur est un martyr (NBL-D180).
+- **Non codé (limite assumée)** : aucun profil n’admet à la fois l’émigration de robots et les convertis (chaîne du
+  Robotron sans Missionnaire, chaîne du Missionnaire sans robots ; `Q15ConvertsTests.test_no_profile_has_both_converts_and_robots`) :
+  le cas est inatteignable. `_robot_meetings` lève toujours `emigration_robots_et_populations_hors_tranche` si des
+  convertis arrivent (`test_converts_with_robots_still_raise`). Le code viendra avec un profil qui combine les deux
+  classes (profil 7 classes).
+
+## NBL-D236 — Lot Q, bloc C (Q16) : humains arrivés sur un monde robotisé (acceptée le 19 décembre 2026)
+
+- **Règle** : celle de NBL-D223. Code : `coloniser._humans_on_robots`, appelé au poids 5 après les arrivées
+  d’humains (émigrés « E x N/P ») sur un monde robotisé, avant les robots arrivés (Q14) : les humains de tous les
+  émigrants s’additionnent ; les robots du monde (avec ceux construits au poids 3, publiés
+  `arrivee_robots_construits`) les affrontent : 1 robot tue 4 humains, 4 humains tuent 1 robot. Évènements existants
+  `populations_tuees` puis `robots_detruits` du poids 5 (monde, propriétaire des robots, sans cible). Robots restants :
+  le monde reste robotisé ; humains restants : il reste à son propriétaire, avec ces humains, quitte l’ensemble
+  robotisé (contrôle de surpopulation à l’arrivée comme une émigration ordinaire) ; rien : neutre et vide. Points :
+  +2 par humain tué au Robotron, −1 à l’Empereur et à l’Antiquaire (NBL-D219). Un « M T x R I » du poids 6 sur un monde
+  qui n’est plus robotisé n’est pas appliqué (`robots_insuffisants_au_poids_6`).
+- **Classe** : `emigration_vers_monde_robotise_hors_tranche`, première levée « lot seul » du Robotron (monde vu non
+  robotisé, devenu robotisé), devenue résolue dans les profils de l’émigration de robots (R6 et suivants). Le dépôt
+  refuse toujours une émigration vers un monde que le rapport montre robotisé (NBL-D76).
+- **Limites** : (a) profils R3 à R5 (`robotron-robots/1`, `robotron-construction/1`, `robotron-attaque/1`) : la levée
+  demeure ; leur point de reprise n’a pas de rejeu du poids 5 pour les robots (il faudrait l’ajouter avec un contrôle de
+  l’ensemble robotisé de ces profils) ; (b) mine robotisée (main-d’œuvre et compteurs de NBL-D76, D08, D13 non
+  tranchés) : la levée demeure ; (c) déchargement d’humains « D x N » sur un monde robotisé
+  (`dechargement_sur_monde_robotise_hors_tranche`) : inchangé.
+- **Exemples** (`Q16HumansOnRobotsTests`) : 8 humains de E contre 10 robots de M sur M0 : 8 tués, 2 robots détruits,
+  M0 reste robotisé à M avec 8 robots, +16 pour M ; mêmes humains contre des robots d’un Empereur P : −6. 9 humains
+  contre 2 robots : M0 reste à M avec 1 humain, hors des robotisés ; 8 contre 2 : neutre et vide.
+- **Politique de version (NBL-D55)** : correction sur place ; ne joue que sur un tour qui levait. Paramètres
+  facultatifs ; aucun type d’évènement nouveau. NBL-D114 non utilisée.
+
+## NBL-D237 — Lot Q, bloc C (Q17) : attaques concurrentes sur un monde touché, sans condition (acceptée le 19 décembre 2026)
+
+- **Décision** : la condition de NBL-D201 (`robot_clash_disturbed`) ne fait plus lever la résolution. Le conflit A4
+  des attaques concurrentes (et l’attaque seule) se joue sur le monde **tel qu’il est au moment du conflit** :
+  propriétaire, population et robotisation après le poids 5 (robots construits arrivés, émigrations, déchargements,
+  captures) et après les tirs du poids 14 sur ses populations (« Résolution des conflits issus des attaques de robots »
+  après tous les actes du poids 14, § VIII.1 p. 47). Code : `coloniser._robot_attack_conflict` (partagé avec le point
+  de reprise) ; `robot_clash_disturbed` reste comme diagnostic, la résolution ne l’appelle plus.
+- **Justification** : la condition protégeait le point de reprise, qui lisait la force du propriétaire à l’instantané ;
+  le point de reprise recalcule désormais l’état du moment (NBL-D240), la condition n’a plus d’objet. R02 ne donne
+  aucune exception pour un monde modifié plus tôt dans le tour.
+- **Exemple** (`Q17DisturbedWorldTests`) : M construit 4 robots sur M0 (10 + 4 au poids 5), J en lance 20, K 4 : J
+  garde 20 − 18 = 2 et prend M0. Avant : `attaques_robots_concurrentes_hors_tranche`.
+- **Politique de version (NBL-D55)** : ne joue que sur un tour qui levait ; ailleurs, même calcul et même ordre.
+
+## NBL-D238 — Lot Q, bloc C (Q18) : flotte vidée de ses VT après la transformation de tous ses VC (acceptée le 19 décembre 2026)
+
+- **Décision** : la flotte lance ses robots (les VC transformés le sont « simultanément » aux tirs, § VI.5.1 p. 31)
+  et reste vide (`flotte_vide` de son issue, NBL-D202) ; `attaque_robots_flotte_videe_hors_tranche` n’est plus levée
+  par `_resolve_robot_attacks`. Le point de reprise admet `flotte_vide` avec des robots lancés si la flotte a perdu
+  tous ses VT et si ses vaisseaux restants avant les pertes de VT sont exactement les VC transformés.
+- **Atteignabilité** : aucune. R02 § VI.5.1 p. 31 : « ce sont les vaisseaux qui devaient se transformer en robots qui
+  seront détruits en premier » ; la résolution détruit les VC avant les VT (`duel._damage_for_strength`) : une flotte
+  dont les VT sont détruits a d’abord perdu tous ses VC, donc ne lance aucun robot. Le cas n’est atteint qu’en appel
+  direct (`Q18EmptiedFleetTests`), aucune mesure ne le rencontre.
+
+## NBL-D239 — Lot Q, bloc C (Q19) : bombe puis robots ; bombes concurrentes (acceptée le 19 décembre 2026)
+
+- **Règle** : celle de NBL-D223. Code : `_check_orders` ne lève plus `bombes_concurrentes_hors_tranche`, ni
+  `bombe_et_attaque_robots_hors_tranche` pour la bombe d’un joueur et l’attaque d’un autre (NBL-D101 : un même joueur
+  lève toujours, refusé au dépôt). Les conflits des attaques de robots d’un monde bombé au même tour sont différés
+  (`_resolve_robot_attacks(…, deferred=…)`, facultatif) et joués après `_resolve_bombs`
+  (`_resolve_deferred_attacks`) sur le monde rasé : les robots survivants le prennent (`capture_robots`, limite de
+  population 0, surpopulation au tour suivant). Bombes de plusieurs joueurs : chaque bombe est larguée et compte
+  (`bombes_larguees`) ; `monde_bombe` une fois, au nom du joueur de la première flotte (ordre des identifiants) ; les
+  destructions (populations, robots, industries, protections, MP) se partagent à parts égales entre les flottes
+  (`bomb_shares` : `split_grouped_loss` à puissances égales, parties entières puis restes dans l’ordre des flottes),
+  additionnées par joueur ; un groupe d’évènements `*_par_bombe` par joueur, de sa part ; points (Robotron +2,
+  Empereur et Antiquaire −1) sur sa part.
+- **Exemples** (`Q19BombTests`) : M bombe E0 (10 habitants), K y lance 8 robots : `monde_bombe` puis `capture_robots`
+  de K, E0 à K avec 8 robots, limite 0. E0 (10 habitants, 5 VP, 3 industries, 20 MP) bombé par FK (K) et FM (M) :
+  5 / 5 habitants, 3 / 2 VP, 2 / 1 industries, 10 / 10 MP ; 200 points de bombe chacun.
+- **Politique de version (NBL-D55)** : un seul joueur sur le monde : chemin inchangé. Types d’évènements existants
+  (plusieurs groupes `*_par_bombe` sur un même monde) ; format publié identique. NBL-D114 non utilisée.
+
+## NBL-D240 — Lot Q, bloc C : point de reprise des points Q14 à Q19 (acceptée le 19 décembre 2026)
+
+- **Poids 5** (`_checkpoint._valid_robot_emigration_clashes`, réécrit) : mondes rejoués = robots de plusieurs joueurs,
+  robots et populations, humains arrivés sur un monde robotisé, sur tout monde. La capture par émigration n’est
+  contrôlée que sur un monde neutre et sans robots ; le rejeu appelle `_humans_on_robots` puis
+  `_resolve_robot_emigrations` (avec `neutral`, `meetings` et les robots construits, `_built_robots`) depuis le cadre
+  qui précède « 5 » ; propriétaire et population au cadre « 5 », évènements filtrés exactement égaux aux blocs
+  rejoués, chacun contigu et unique ; les populations tuées et leur part déchargée sont rendues au contrôle des points.
+  `_derobotized_at_five` retire de la robotisation d’avant « 14 » les mondes vidés de leurs robots au poids 5. Un monde
+  dont la robotisation change au poids 5 et que rien ne vise au poids 14 garde cette appartenance dans `robots`.
+- **Poids 14** : `_world_at_attack` lit un monde bombé comme rasé ; `_valid_concurrent_robot_attacks` rejoue
+  `_robot_attack_conflict` sur l’état du moment pour tout monde (sans condition), et exige le bloc du conflit après le
+  dernier évènement de bombe ; `_valid_result_robot_attacks` admet `flotte_vide` avec robots lancés seulement si
+  les vaisseaux restants sont les VC transformés (Q18) ; `_valid_result_robot_transforms` exige `robots_insuffisants_au_poids_6` sur un
+  monde qui n’est plus robotisé ; `_valid_result_bombs` (nouveau) : sur un monde bombé par plusieurs joueurs, un seul
+  `monde_bombe` (joueur de la première flotte, population d’avant « 14 » moins les tirs), et des évènements
+  `*_par_bombe` exactement ceux de `bomb_shares`.
+- **Contrefaçons refusées** (`point_de_reprise_incoherent`, `tests/test_lot_q_robots.py`) : Q14 : population sans
+  les pertes du conflit, lecture séquentielle, perte retirée ou changée, monde vidé et retiré de `robots`, prise
+  retirée ou réattribuée, propriétaire changé, populations tuées retirées ou réduites ; Q16 : tués et robots détruits
+  changés, monde laissé dans `robots` après la victoire des humains, propriétaire changé ; Q17 : conflit lu sur les
+  robots de l’ouverture, perte du propriétaire changée ; Q19 : conflit publié avant la bombe, monde laissé rasé et
+  neutre, destructions toutes au premier largueur, partage inégal.
+- **Niveau de confiance** : le combat du poids 14 reste lu (NBL-D226) ; les tirs sur les populations d’un monde visé
+  sont lus de leurs évènements, comme en NBL-D228.
+
+## NBL-D241 — Lot Q, bloc C : outils et mesures (acceptée le 19 décembre 2026)
+
+- **Outils** (hors dépôt, `/tmp/q/ctools/`) : `run.sh` (mesures de résolution d’un côté), `fire_fuzz.py` (fuzz R9 de
+  `test_robotron_tirs.run_fire_fuzz`), `fire_diff.py` (enregistre les tours du fuzz R9 sur la référence, les rejoue sur
+  le candidat, et les reprend), `pa_trace.py` et `mi_trace.py` (première divergence d’une partie et levée de la
+  référence qui la cause), `reprise.sh`. Aucun outil du dépôt modifié ; aucun double de test touché.
+- **Mesures** : voir [Lot Q — bloc C](parite-depot-resolution.md#lot-q--bloc-c).
+
+## NBL-D242 — Lot Q, bloc D (Q20) : flotte en guerre avec un ordre exclusif restée sur un monde croisé (acceptée le 19 décembre 2026)
+
+- **Question** : NBL-D212 maintenait la levée d’un trajet croisé quand une flotte d’un autre camp, en guerre, restait
+  sur un monde traversé avec un ordre exclusif (tir, tir conditionnel), parce que l’exclusivité d’un ordre refusé au
+  poids 1 n’était pas lisible au point de reprise.
+- **Lecture de R02** : § VII.1.5 p. 40 : les vaisseaux qui embusquent « ne doivent pas avoir eu d’ordre exclusif au
+  même tour […] ne doivent pas avoir tiré ou avoir reçu d’ordre de tir conditionnel » ; la règle ne prête aucun autre
+  effet à la traversée. Une telle flotte laisse donc passer le trajet.
+- **Décision** : dans les profils à embuscade (`plan_fleet_ambushes`, paramètre facultatif `extended`, `_clear`), une
+  flotte immobile dont un ordre exclusif est resté au lot après le poids 1 est tolérée sur un monde d’un trajet
+  croisé, comme une flotte en paix (NBL-D211). L’exclusivité est celle du moteur : un ordre refusé au poids 1
+  (`budget_du_poids_1_insuffisant`, publié comme issue et recalculé par `_valid_result_budget`, NBL-D160) est retiré
+  du lot ; la flotte embusque alors comme une flotte sans ordre. Le refus est donc déjà publié de façon lisible :
+  aucune donnée nouvelle.
+- **Point de reprise** : `_valid_result_routes` rejoue `plan_fleet_ambushes` avec les ordres exclusifs du lot gelé
+  moins ceux dont l’issue porte `budget_du_poids_1_insuffisant` (NBL-D249).
+- **Contrefaçons refusées** : embuscade ajoutée par la flotte à ordre exclusif ; refus du poids 1 publié à tort pour
+  son ordre (elle aurait alors embusqué).
+- **Lien** : `tests/test_lot_q_trajets.py` (`ExclusiveOrderTests`), `tests/test_flottes_presentes.py`,
+  `tests/test_trajets_lancables.py`.
+
+## NBL-D243 — Lot Q, bloc D (Q21) : embuscade par plusieurs flottes (acceptée le 19 décembre 2026)
+
+- **Règle** : celle de NBL-D223. Sur un monde traversé, toutes les auteures (flottes d’un ou plusieurs joueurs, et
+  protections, NBL-D244) tirent ensemble sur la flotte traversante comme un tir concentré : puissances exactes
+  additionnées, CAtt doublé, un seul arrondi, une seule défense (`duel.resolve_concentrated_ambush`) ; avec une seule
+  auteure, le calcul est exactement `resolve_ambush_attack`. Sur plusieurs mondes traversés, les embuscades se
+  suivent dans l’ordre du trajet, chacune sur la flotte laissée par la précédente ; une flotte vidée s’arrête au monde
+  de l’embuscade (NBL-D167, profils de `combat_fallback_supported`), sinon `embuscade_flotte_detruite_hors_tranche`.
+- **Publication** : types d’évènements existants. Pour chaque embuscade : `embuscade` au monde, puis les pertes VC, VT
+  et MP, chacune partagée entre les auteures au prorata de leur puissance exacte (`split_grouped_loss`, NBL-D60),
+  un évènement `perte_*_embuscade` par auteure dont la part n’est pas nulle, dans l’ordre des identifiants ; l’auteure
+  d’une perte est une flotte ou, pour des protections, le monde (NBL-D244). Un trajet peut publier plusieurs
+  `embuscade`. L’embuscade d’une seule flotte sur un seul monde garde exactement son format.
+- **Points** : aucun profil ne compte les vaisseaux détruits par une embuscade de flotte (inchangé) ; la part de
+  NBL-D60 ne sert qu’à la publication. Exception : les protections d’un Robotron (NBL-D244).
+- **Restent levés** : flotte neutre parmi les auteures (`embuscade_multiple_ou_neutre_hors_tranche` : le joueur
+  neutre n’a pas de niveau d’ATT), trajet qui revisite son départ ou son arrivée
+  (`embuscade_revisite_extremite_hors_tranche`), flotte vidée sans `combat_fallback_supported`.
+- **Limite (rédaction corrigée après la revue du lot Q)** : la levée de l’embuscade neutre n’est pas une règle de
+  R02 mais une limite de la tranche. R02 § VII.2 p. 41 dit au contraire que le joueur neutre « ne se défend jamais.
+  Cependant, il fera des embuscades avec ses vaisseaux » : une flotte neutre embusque. La levée est maintenue (aucun
+  niveau d’ATT du joueur neutre n’est fixé par R02 ni tranché ici) ; l’embuscade neutre reste à faire dans un futur
+  profil, avec l’arbitrage de ce niveau.
+- **Code** : `_ambush_turn._plan` (avec `extended`), `_strike`, `AmbushLeg`, `Ambush.legs`, `route_trail` (évènements
+  du trajet, partagés par la résolution et le point de reprise).
+- **Contrefaçons refusées** (`tests/test_lot_q_trajets.py`, `ConcentratedAmbushTests`) : toute la perte imputée à une
+  seule auteure, part réduite ou augmentée d’une unité, auteure passée en paix, embuscade retirée, auteures de deux
+  mondes échangées.
+
+## NBL-D244 — Lot Q, bloc D (Q22) : protections d’un monde traversé (acceptée le 19 décembre 2026)
+
+- **Règle** : celle de NBL-D223. Les VI et VP d’un monde traversé, d’un autre joueur que la flotte traversante,
+  embusquent comme des vaisseaux en guerre (R02 § VII.1.5 p. 40 : « Les VI du monde 463 ont fait une embuscade » ;
+  § III.5.1 p. 10 : « Il n’existe aucune différence (mise à part leur dénomination) entre les VI, VP et VC ») : force
+  d’un VC par protection, au niveau ATT de leur propriétaire, sans cargaison ; avec les flottes du monde, un seul tir
+  concentré (NBL-D243). Sauf `Z m` de leur propriétaire, alliance déclarée par lui envers le joueur traversant, ou
+  ordre exclusif des protections (aucun ordre de tir des VI ou VP n’existe dans les profils : cas vide). Les
+  protections comptées sont celles d’après les tirs du poids 14, donc celles construites au poids 3 du même tour
+  (NBL-D210).
+- **Profils** : à embuscade (`plan_fleet_ambushes`, `extended`) ; et, nouveau, les profils sans embuscade de flotte de
+  `crossed_routes_supported` (garde NBL-D70 `robotron-combat/1` et successeurs, `cargaison-populations/1` à `/3` ;
+  chaîne `trajet-ordinaire/1` à `pilote-ordinaire/4`, `robotron-destructions/1`) : `transit_outside_slice`
+  (paramètre facultatif `exclusive`) ne compte plus ces protections et `_ambush_turn.plan_shield_ambushes` les fait
+  embusquer. Une protection d’un Robotron (profils de `robotron_destructions_supported`) lui rapporte 2 points par VC
+  ou VT détruit (R02 § VI.5 p. 31, comme NBL-D67 et NBL-D69 ; trace interne `destruction_du_robotron`, d’unité le
+  monde).
+- **Restent levés** : protections d’un monde neutre (`interaction_en_trajet_hors_tranche`) ; hors de
+  `crossed_routes_supported` (Missionnaire, Explorateurs, maillons non lançables) ; trajet qui revisite le monde
+  protégé à son départ ou à son arrivée.
+- **Limite (rédaction corrigée après la revue du lot Q)** : la première rédaction justifiait la levée sur un monde
+  neutre par « le joueur neutre ne se défend jamais » (§ VII.2 p. 41). C’est une lecture partielle : la même phrase
+  poursuit « Cependant, il fera des embuscades avec ses vaisseaux », et les VI et VP sont des vaisseaux (§ III.5.1
+  p. 10). La levée n’est donc pas une règle mais une limite de la tranche (le joueur neutre n’a pas de niveau d’ATT
+  tranché) ; elle est maintenue, et l’embuscade neutre (flottes et protections) reste à faire dans un futur profil
+  (même limite que NBL-D243).
+- **Portée dans les profils sans embuscade de flotte** : dans les profils de `crossed_routes_supported` qui n’ont pas
+  `fleet_ambush_supported` (garde NBL-D70, `cargaison-populations/1` à `/3`, chaîne `trajet-ordinaire/1` à
+  `pilote-ordinaire/4`, `robotron-destructions/1`), la règle n’est appliquée qu’aux protections
+  (`plan_shield_ambushes`) : une flotte en guerre d’un autre camp sur un monde traversé n’y embusque pas, le trajet
+  lève comme avant (`transit_outside_slice`, flotte en paix tolérée, NBL-D211).
+- **Dépôt** : inchangé. Les protections publiées d’un autre camp restent refusées au dépôt (NBL-D156) ; ce refus
+  devient excessif dans les profils de la règle (limite, bloc E).
+- **Point de reprise** : `_valid_result_routes` rejoue `plan_fleet_ambushes` ou `plan_shield_ambushes` sur les
+  protections recalculées depuis l’instantané et le lot gelé (Q13, NBL-D231).
+- **Contrefaçons refusées** : embuscade des protections retirée, perte imputée à une flotte au lieu du monde, VI et VP
+  effacés des cadres, perte des protections retirée d’une embuscade concertée.
+
+## NBL-D245 — Lot Q, bloc D (Q24) : annulation d’embuscade `Z m` sur un monde d’un trajet croisé (acceptée le 19 décembre 2026)
+
+- **Question** : `_clear` (lots M et O) faisait lever tout trajet croisé dont un monde traversé portait une `Z m`
+  (NBL-D208, NBL-D213, NBL-D214).
+- **Lecture de R02** : § VII.1.5 p. 40 et § VII.3.5 p. 43 : « tous les vaisseaux s’y trouvant, VI, VP, VC et VT
+  reçoivent l’ordre de laisser passer tout le monde ». Le croisement n’est pas une interaction (NBL-D208).
+- **Décision** : avec `extended`, un monde annulé d’un trajet croisé se traite comme hors croisement : `_plan` y
+  applique la règle existante de `Z m` (possession au poids 14, sinon
+  `annulation_embuscade_possession_changee_hors_tranche` ; une flotte d’un tiers en guerre, sans ordre exclusif ni
+  alliance, lève `annulation_embuscade_forces_tierces_hors_tranche`, inchangé), et les flottes du déclarant y sont
+  tolérées par `_clear`.
+- **Contrefaçon refusée** : embuscade ajoutée sur le monde annulé.
+
+## NBL-D246 — Lot Q, bloc D (Q25) : flotte d’un autre camp présente sur un monde traversé, profils sans embuscade (acceptée le 19 décembre 2026)
+
+- **Question** : dans les profils sans embuscade de flotte de `crossed_routes_supported`, une flotte d’un autre camp
+  présente sur le monde traversé avant les déplacements faisait lever, même en paix, vide ou sur le départ (Limites
+  de K).
+- **Lecture de R02** : seule une flotte en guerre, immobile, sans ordre exclusif embusque (§ VII.1.5 p. 40 ; § VII.3.4
+  p. 43 : « Une flotte en paix ne fait pas d’embuscade ») ; R02 ne prête aucun autre effet à la traversée ; une
+  flotte sans vaisseau ne tire pas.
+- **Décision** : `transit_outside_slice` (paramètre facultatif `exclusive`, passé seulement dans ces profils) ne compte
+  plus une flotte sans vaisseau après les tirs, en paix (posture du poids 14), qui part (mouvement), ou dont un ordre
+  exclusif est resté au lot. Une flotte en guerre, immobile, sans ordre exclusif lève toujours : elle ferait
+  l’embuscade que ces profils n’ont pas (introduire l’embuscade de flotte dans ces profils est hors du bloc).
+- **Point de reprise** : `_valid_result_routes` rejoue `transit_outside_slice` avec les mêmes paramètres ;
+  `_valid_crossed_routes` ne refuse plus, sur un trajet croisé, que la flotte qui aurait fait lever.
+- **Contrefaçons refusées** : flotte en paix ou partie passée en guerre et restée aux cadres.
+- **Dépôt** : inchangé ; le refus au dépôt d’un trajet par un monde où une flotte d’un autre camp est publiée
+  (NBL-D156) devient excessif pour une flotte en paix ou vide (limite, bloc E).
+
+## NBL-D247 — Lot Q, bloc D (Q26) : porteur de trésor pris en embuscade (acceptée le 19 décembre 2026)
+
+- **Question** : `advance_treasure_orbit` refusait toute embuscade d’une flotte qui porte un trésor
+  (`contenant_de_tresor_non_statique`, Limites de P8).
+- **Lecture** : l’embuscade est un tir gratuit (§ VII.1.5 p. 40) ; les profils des trésors traitent déjà la perte de
+  coques sous le feu (`accept_treasure_fleet_depletion`) : les pièces n’occupent aucune place (D14), restent à bord, et
+  une flotte vidée devient une enveloppe attribuable selon D15.
+- **Décision** : là où le trajet d’un porteur est admis (`treasure_ambush_supported`, égal à
+  `treasure_route_supported`), l’embuscade avance le repère du support (propriétaire, monde d’arrivée ou de
+  l’embuscade, VC et VT survivants) ; un porteur vidé, immobilisé au monde de l’embuscade (NBL-D167), est ajouté aux
+  enveloppes attribuables (tous ces profils ont `treasure_fleet_depletion_supported`).
+- **Point de reprise** : l’embuscade est recalculée par `_valid_result_routes` ; le catalogue et les porteurs par
+  `_valid_result_treasures` (inchangé).
+- **Contrefaçon refusée** : embuscade retirée du trajet du porteur.
+
+## NBL-D248 — Lot Q, bloc D (Q23) : tir sur des protections absentes (acceptée le 19 décembre 2026)
+
+- **Question** : un tir sur les protections d’un monde qui n’en a plus aucune au poids 14 (retirées par transfert ou
+  conversion, ou prises par un autre tir) levait `protections_absentes_hors_tranche` (combinaison observée en
+  mi-partie, revue du lot K).
+- **Décision** : comme NBL-D164, le tir est sans effet : issue non appliquée, motif existant `cible_vide`, aucun
+  `tir_protections` ni perte ; l’agression demeure (tirs conditionnels déclenchés, § VII.1.3). Dans un groupe de tirs
+  concentrés sur un monde vide, chaque tir est `cible_vide`. Tous profils dotés du tir sur protections
+  (`plan_protection_shots`, paramètre facultatif `idle`). Un tir sans effet ne rend pas le monde « visé » pour
+  `traversee_monde_vise_hors_tranche`.
+- **Point de reprise** (`_checkpoint._valid_protection_fire_idle`, nouveau) : monde du tireur au cadre qui précède
+  « 14 » (et à l’instantané) ; ses VI et VP à ce cadre égaux à ceux que donnent l’instantané et le lot gelé
+  (`_protections_before_fourteen`) ; `cible_vide` si et seulement si ils sont nuls ; issue unique, non appliquée,
+  au joueur et au poids de l’ordre, sans `tir_protections` ni perte de ce tireur.
+- **Contrefaçons refusées** : VI ajoutés aux cadres d’un monde vide ; issue `cible_vide` passée appliquée ;
+  `cible_vide` publié pour un tir réel.
+
+## NBL-D249 — Lot Q, bloc D : point de reprise commun, politique de version, outils et mesures (acceptée le 19 décembre 2026)
+
+- **Point de reprise** : `_valid_result_routes` (NBL-D225) appelle les fonctions de la résolution avec les mêmes
+  paramètres (`extended`, `exclusive`, `plan_shield_ambushes`) et compare la trajectoire de `route_trail` ; il exige
+  en outre qu’une flotte armée d’un monde traversé, au cadre qui précède « 14 », vienne de l’instantané ou d’un ordre
+  du lot gelé qui la nomme (une flotte plantée dans les cadres pouvait sinon devenir une auteure muette d’une
+  embuscade concertée, ou une flotte tolérée). `_valid_crossed_routes` délègue désormais à `_valid_result_routes` les
+  flottes restées, les `Z m` et les embuscades des trajets croisés (contrôles de NBL-D211 à NBL-D214 retirés, car
+  refaits par la fonction de la résolution) et garde les issues, les sauts des mouvements non pris en embuscade et
+  l’auteur des tirs (NBL-D209).
+- **Politique de version (NBL-D55)** : correction sur place. Chaque règle ne joue que là où le profil levait
+  (`interaction_en_trajet_hors_tranche`, `embuscade_multiple_ou_neutre_hors_tranche`,
+  `protections_absentes_hors_tranche`, `contenant_de_tresor_non_statique`) ; un tour résolu avant le bloc ne change
+  pas (différentiel). NBL-D114 n’est pas utilisée. Paramètres nouveaux tous facultatifs (`extended`, `exclusive`,
+  `idle`), transmis seulement dans leurs profils ; aucun double de `BlockadeWindow`, `plan_piracy` ou `_apply_piracy`
+  n’est touché. Format publié : types d’évènements et motifs existants ; nouveautés de contenu documentées en
+  NBL-D243 (plusieurs pertes d’embuscade par genre, auteure monde, plusieurs embuscades par trajet), NBL-D244
+  (embuscades dans des profils sans embuscade de flotte) et NBL-D248 (`cible_vide` sur un tir de protections).
+  Dépôt inchangé (NBL-D70 : aucun lot accepté ne lève de plus, la résolution ne fait que lever moins).
+- **Outils** : `tests/parite_fuzz.py` : `before_d` (retiré aussi par `before_p8` et la chaîne du lot P), `D_CODES`,
+  `d_rule_played`, `--seul-d`, `--reprise-d` ;
+  `tests/tours_combines_mesure.py` : `CODES_D`, et `parties … --traces` fait avancer la partie sous `before_d` (seuls
+  les tours mesurés suivent le bloc), pour que référence et candidat jouent les mêmes parties ; hors dépôt (`/tmp/q/tools/`) : `classer_d.py` (classement des
+  levées de trajet par cause), `compter_levees.py` (levées par motif d’un outil), `find_d.py` (cas du bloc D dans les
+  galaxies de `parite_fuzz`).
+- **Mesures** : voir [Lot Q — bloc D](parite-depot-resolution.md#lot-q--bloc-d).
+
+## NBL-D250 — Lot Q, bloc E : dépôt, politique de relâchement et mesures (acceptée le 19 décembre 2026)
+
+- **Périmètre** : points Q27 à Q39 de l’inventaire (refus excessifs et fuites du dépôt) et le relâchement de NBL-D156
+  rendu possible par le bloc D (NBL-D242 à NBL-D249), qui rejoint Q37. Seul le dépôt change (`knowledge.validate`,
+  donc l’aperçu ; `GameTurns.submit` ; garde `_combat_guard.combat_guard`) ; aucun fichier de la résolution ni du
+  point de reprise n’est touché.
+- **Règle de relâchement (NBL-D70)** : un refus n’est relâché que pour un sous-cas isolé où la résolution ne lève
+  jamais seule, au tour du lot comme aux trois tours suivants sans ordre ; l’information cachée (ordres d’autrui,
+  mondes non observés, posture et alliances des flottes d’autrui) reste l’exception connue. Chaque relâchement est
+  mesuré par `tests/gardes_mesure.py` : lots nouvellement acceptés (lignes « (nouveau) code », dépôt d’avant rétabli
+  par `parite_fuzz.before_e`) et leurs levées, qui restent à 0 hors information cachée. Pour une fuite (Q33, Q34,
+  Q36, Q39), le dépôt refuse ce que la résolution lèverait.
+- **Décisions** : Q37 et NBL-D156 relâchés en partie, deux fuites de NBL-D156 fermées (NBL-D251) ; fuites Q33 et Q34 fermées hors garde (NBL-D252,
+  NBL-D253) ; Q29 relâché (NBL-D254) ; Q35 : écart accepté (NBL-D255) ; Q38 (NBL-D256) ; Q36 (NBL-D257) ; Q30
+  (NBL-D258) ; Q28 (NBL-D259) ; Q27 relâché pour les conflits de chargement de la garde seulement (NBL-D260) ; Q31
+  (NBL-D261) ; Q39 : fuite déjà fermée depuis P8, constat et test (NBL-D253).
+- **Q32 (main-d’œuvre d’une mine robotisée) : laissé en l’état.** La garde (NBL-D196) protège l’invariant de
+  l’instantané NBL-D76 (`mine_robotisee_main_d_oeuvre_hors_tranche`). Contournée, elle lève réellement (mesure
+  `tout 11 60` : 96 refus, 76 excessifs, 18 levées réelles ; candidat : 105, 84, 18) ; les levées et les refus
+  excessifs passent par les mêmes formes de lot (industries ou robots construits, transformés ou émigrés sur la
+  mine), et l’invariant porte sur la capacité minière des tours suivants (jusqu’à 10) : aucun sous-cas sûr n’a été
+  isolé par la mesure dans le bloc. Un refus excessif vaut mieux qu’une levée ; à reprendre avec une mesure dédiée.
+- **Politique de version (NBL-D55)** : correction sur place du dépôt, comme P6 et le lot G. Un lot désormais accepté
+  était refusé : il n’existe dans aucune partie jouée ; un lot désormais refusé
+  levait à la résolution (Q33, Q34, monde propre protégé, émigration bloquable). La résolution des tours acceptés est
+  identique (différentiel). Format publié inchangé :
+  codes de refus existants (`interaction_en_trajet_hors_tranche`, `up_au_dela_du_plafond`,
+  `niveau_ali_hors_tranche`, `dep_insuffisant`) ; `PlayerTurn` gagne deux champs facultatifs internes
+  (`fiche_role`, `fiche_car`, NBL-D257). Paramètres nouveaux tous facultatifs (`preview(own_role=, own_car=)`,
+  `render_draft(fiche_role=, fiche_car=)`) ; les doubles de `BlockadeWindow`, `plan_piracy` et `_apply_piracy` ne
+  sont pas touchés.
+- **Outils** : `tests/parite_fuzz.py` : `before_e` (dépôt d’avant le bloc, par fonctions auxiliaires remplacées) ;
+  `tests/gardes_mesure.py` : familles `parite` et `parite-pirates` (galaxies de `parite_fuzz`, dépôt par le vrai
+  `GameTurns.submit`, codes de P6 contournables), `dxr` (galaxies de `test_robotron_cargaison.robot_state`, « D x R »
+  chez autrui), option `--avant-e`, lignes « (nouveau) code ». Hors dépôt : `/tmp/q/e_tools/fuzz_diff.py` (galaxies
+  de `parite_fuzz` jouées avec et sans `before_e`, taux de refus par ordre).
+- **Mesures** : voir [Lot Q — bloc E](parite-depot-resolution.md#lot-q--bloc-e).
+
+## NBL-D251 — Lot Q, bloc E (Q37, NBL-D156) : trajet par un monde protégé ou occupé, relâché là où la résolution résout (acceptée le 19 décembre 2026)
+
+- **Question** : depuis le bloc D, les VI et VP d’un autre joueur non neutre embusquent la flotte qui traverse leur
+  monde (NBL-D244), une flotte vidée s’arrête (NBL-D167), et une flotte vide, en paix, partante ou à ordre exclusif
+  ne fait plus lever dans les profils sans embuscade de flotte (NBL-D246). Le dépôt refusait encore ces trajets
+  (NBL-D156), et la traversée concertée (Q37 : « Z m » ou protections retirées au même tour).
+- **Relâché (protections)**, `knowledge.shield_transit_tolerated`, au dépôt (`_author_parity`) et dans la garde :
+  profil de `crossed_routes_supported` et de `combat_fallback_supported` ; monde observé au tour, à un autre joueur
+  (jamais neutre), que l’ouverture ne peut pas vider (`lowest_population` positive : il reste à son propriétaire au
+  poids 14 sans ordre d’autrui) ; trajet qui ne revisite ni son départ ni son arrivée ; flotte sans population, robot,
+  converti ni bombe publiés et sans autre ordre propre que le trajet et sa posture (seuls des apports de vaisseaux
+  peuvent la viser) ; aucun autre ordre du lot sur ce monde (sujet, cible, arrivée, flotte propre en orbite). Q37 est
+  couvert dans ce sous-cas : « Z m » (NBL-D245), retrait des protections ou embuscade, la résolution résout.
+- **Relâché (flotte publiée vide)** : dans les profils de `crossed_routes_supported` sans embuscade de flotte, une
+  flotte d’un autre camp publiée sans vaisseau, qu’aucun ordre du lot ne vise, ne fait plus refuser
+  (`knowledge.transit_fleet_armed`) ; un ordre d’autrui qui la renforce est une information cachée.
+- **Reste refusé** : monde neutre protégé (lève toujours) ; monde que l’ouverture peut vider ; profils hors des
+  trajets croisés (chaîne du Missionnaire, Explorateurs, maillons non lançables) ; trajet qui revisite une extrémité
+  (`embuscade_revisite_extremite_hors_tranche` : le premier candidat, sans cette condition, a fait lever un lot sur
+  93) ; flotte qui transporte des populations ou une bombe (`cargaison_populations_et_perte_de_vaisseaux_hors_tranche`,
+  `bombe_flotte_videe_hors_tranche` si l’embuscade la vide) ; autre ordre sur le monde ou sur la flotte ; flotte
+  d’un autre camp publiée armée, en paix ou alliée comprise : posture et alliances d’autrui ne sont pas publiées, le
+  dépôt ne peut pas distinguer une flotte en paix (tolérée) d’une flotte en guerre immobile (lève, NBL-D246).
+- **Fuite fermée** : un monde propre protégé que l’ouverture peut vider redevient neutre ; ses protections font alors
+  lever la traversée. Le dépôt hors garde ne le refusait pas (la garde le faisait déjà) ; il le refuse désormais
+  (`knowledge.own_shield_may_turn_neutral`, même code).
+- **Fuite fermée (exception de NBL-D156)** : un monde neutre protégé où l’auteur émigre n’était pas compté, l’auteur
+  devant le prendre au poids 5. Dans un profil à posture de guerre, une flotte d’un autre camp publiée avec des
+  vaisseaux sur le monde de départ peut le bloquer au poids 1 (posture non publiée) : l’émigration est refusée d’un
+  motif, le monde reste neutre et le trajet lève. Trouvé par le différentiel du fuzz (galaxie 221 de
+  `parite_fuzz.py --base=99`, `mines-conventions/1`), où seule une flotte vide relâchée masquait la fuite. L’exception
+  exige désormais une émigration que le blocage ne peut pas refuser (`knowledge.emigration_may_be_blocked`) ; le
+  déchargement de populations, sans budget, garde l’exception.
+- **Lien** : `ShieldTransitTests`, `EmptyForeignFleetTests` (`tests/test_lot_q_depot.py`).
+
+## NBL-D252 — Lot Q, bloc E (Q33) : plafond de recherche d’après la fiche, hors garde (acceptée le 19 décembre 2026)
+
+- **Question** : hors garde, `knowledge.validate` ne refusait que le plafond DEP, d’après le niveau publié ; ATT,
+  DEF, RAD, CAR et ALI n’avaient qu’une condition, et la base lève `up_au_dela_du_plafond` (`_research_turn._allocate`)
+  quand le total investi dépasse la tranche (fuite).
+- **Décision** : `GameTurns.submit` appelle, dans tout profil de `research_supported` hors garde (la garde le fait
+  déjà), `_combat_guard.fiche_research_refusals` : la règle de la base (`_allocate`) sur la fiche du joueur (niveau
+  et crédit), pour toutes les technologies raccordées ; et `dep_insuffisant` pour un trajet plus long que le DEP
+  atteint après la recherche du lot (le contrôle de `validate` n’utilisait que le niveau publié, sans le crédit).
+  Mêmes codes que la base. La recherche est supposée exécutée en entier : une dépense refusée au poids 1 ne peut que
+  rendre le refus excessif.
+- **Aperçu** : inchangé (il ne lit pas la fiche) ; ces refus n’apparaissent qu’au dépôt.
+- **Lien** : `ResearchFicheTests`.
+
+## NBL-D253 — Lot Q, bloc E (Q34, Q39) : ALI au-delà du niveau 1 refusé partout ; protections mixtes hors garde (acceptée le 19 décembre 2026)
+
+- **Q34, question** : sans `ali_intelligence_supported`, la base lève `niveau_ali_hors_tranche` dès que la recherche
+  porte l’ALI au-delà du niveau 1 (`_research_turn.advance_research`) ; seule la garde le refusait au dépôt.
+- **Options** : refuser partout ; ou rendre l’ALI au-delà de 1 sans effet. R02 § IV.3.6 p. 18 donne un effet à chaque
+  niveau (défense au niveau 2, attaque au niveau 3, contre-espionnage à partir du niveau 4) : un niveau « sans effet »
+  inventerait une règle et changerait la résolution (NBL-D55).
+- **Décision** : refuser partout, au dépôt, avec le code de la base (`fiche_research_refusals`, NBL-D252). Fuite
+  mesurée fermée : 4 lots acceptés levaient (`parite 11 400`), 3 avec le Pirate ; 0 après.
+- **Q39, constat** : depuis P8 (NBL-D163, NBL-D168), tous les profils dotés du tir sur les protections ont
+  `combat_fallback_supported` : la base répartit les VI et VP versés par le lot selon D12, sans lever
+  (`repartition_protections_mixtes_hors_tranche` ne peut plus être levée dans ces profils). La limite « protections
+  mixtes créées par le lot » est sans objet ; aucun code ne change. Test : `LotMadeMixedProtectionsTests` (lot qui
+  verse des VI et des VP puis tire, résolu sur quatre tours sans levée).
+
+## NBL-D254 — Lot Q, bloc E (Q29) : tirs concentrés sur les protections dans les profils lançables (acceptée le 19 décembre 2026)
+
+- **Question** : depuis NBL-D168, la base additionne plusieurs tirs sur les protections d’un même monde dans tous
+  les profils de `combat_fallback_supported` ; le dépôt ne les acceptait que dans les profils de la garde (NBL-D192).
+- **Décision** : `tirs_concentres_protections_hors_tranche` n’est plus refusé que hors de `combat_fallback_supported`
+  (`knowledge.concentrated_protection_fire_refused` ; aucun profil doté du tir aujourd’hui). Profils lançables
+  concernés : v1, v6, v7, `rapport-chargements-mp/1`, `missionnaire-penalites/1` et antérieurs.
+- **Différentiel des profils lançables** : un lot nouvellement accepté contient deux tirs sur les mêmes protections ;
+  il était refusé, donc absent de toute partie jouée ; sa résolution est celle de NBL-D168, déjà en place.
+- **Lien** : `ConcentratedProtectionFireTests` ; `test_gardes_relachees.ConcentratedProtectionFireTests` adapté.
+
+## NBL-D255 — Lot Q, bloc E (Q35) : crédit de recherche non publié, écart accepté (acceptée le 19 décembre 2026)
+
+- **Question** : un refus `up_au_dela_du_plafond` ou `dep_insuffisant`, suivi d’une acceptation, encadre pour le
+  joueur son propre crédit de recherche, que le rapport ne publie pas.
+- **Options** : accepter l’écart ; ou publier le crédit.
+- **Décision** : accepter l’écart. Le crédit est une donnée propre du joueur, qu’il peut recalculer de ses propres
+  ordres ; aucun autre joueur n’apprend rien. R02 § IV.3 p. 15 publie d’ailleurs le crédit (« DEPlacement : 4
+  (+4/10) ») : sa publication est la cible, mais c’est un nouveau format publié, reporté avec R4 (profil 7 classes).
+  Les refus fondés sur la fiche ajoutés par NBL-D252 et NBL-D253 étendent l’écart aux autres technologies, au même
+  titre.
+
+## NBL-D256 — Lot Q, bloc E (Q38) : MEVA du poids 12 déduite avant un trajet (acceptée le 19 décembre 2026)
+
+- **Question** : le contrôle de trajet de NBL-D156 ne déduisait pas les VC qu’une MEVA du poids 12 retire à la flotte
+  avant son déplacement du poids 14 (`explorateur-meva/1`) : refus excessif d’un ordre sans effet (la flotte vidée
+  reste en orbite).
+- **Décision** : là où les VC de la flotte au poids 12 sont exacts (profils sans posture de guerre,
+  `certain_builds`), les MEVA de la flotte (`knowledge.meva_before_route`) sont déduites quand leur total tient dans
+  ces VC au plus bas (R02 § VI.6.2 p. 33-34 : « On peut réaliser toutes les MEVA possibles en un seul tour » ; la
+  résolution n’exécute une MEVA que si les VC suffisent). Sinon, rien n’est déduit, comme avant.
+- **Lien** : `MevaRouteTests`.
+
+## NBL-D257 — Lot Q, bloc E (Q36) : le brouillon web lit la classe et la CAR de la fiche (acceptée le 19 décembre 2026)
+
+- **Question** : l’aperçu du brouillon, qui ne lisait que le rapport, gardait au tour 1 la condition
+  `cout_classe_non_publie` et le bas de la fourchette du coût des industries (NBL-D104), et la place des VT sans la
+  CAR (NBL-D157) : il acceptait un lot que le dépôt refusait.
+- **Décision** : `PlayerTurn` porte `fiche_role` et `fiche_car` (fiche du joueur, données propres, dans tout
+  profil ; `own_role` reste limité aux profils qui l’offraient) ; `knowledge.preview(own_role=, own_car=)` les passe à
+  `validate`, comme le dépôt ; le brouillon (`_draft_html.render_draft`, `_draft_web`, `web.py`, `_deposit_web.py`)
+  les transmet. Aucun affichage nouveau.
+- **Reste** : l’aperçu ne lit toujours pas le crédit de recherche (NBL-D252, NBL-D255) : ces refus n’apparaissent
+  qu’au dépôt.
+- **Lien** : `DraftFicheTests`.
+
+## NBL-D258 — Lot Q, bloc E (Q30) : bombe impossible au poids 15, sans refus (acceptée le 19 décembre 2026)
+
+- **Question** : la garde refusait `vc_de_bombe_insuffisants` (VC au pire cas sous 25) alors que la base, quand les VC
+  manquent au poids 15, refuse la construction d’un motif d’issue (`vc_insuffisants_au_poids_15`), sans lever.
+- **Décision** : quand même au plus haut (VC publiés et tous les apports propres du lot : constructions, transformations,
+  transferts entrants ; sans aucun retrait) la flotte n’atteint pas 25 VC (`_combat_guard.bomb_build_idle`), l’ordre
+  est sans effet et n’est plus refusé. Entre les deux bornes (VC au plus haut ≥ 25, au plus bas < 25), le refus demeure :
+  la construction peut réussir et vider la flotte (`bombe_flotte_videe_hors_tranche`) ou partir chargée.
+- **Lien** : `BombBuildTests`.
+
+## NBL-D259 — Lot Q, bloc E (Q28) : monde pris à coup sûr par un « D x R » (acceptée le 19 décembre 2026)
+
+- **Question** : NBL-D144 refusait les transferts de VC vers les VP ou les VI d’un monde disputé par un « D x R »,
+  même quand la prise est certaine (« un resserrement reste possible plus tard »).
+- **Décision** : `knowledge.robot_landing_certain` : la prise est certaine quand R dépasse les robots publiés (monde
+  robotisé) ou 4 R la population publiée (monde humain), R au plus bas : quantité explicite bornée par les robots
+  portés, flotte sans autre ordre que le « D x R » et les transferts admis, aucun autre ordre du lot qui vise ce monde
+  (émigration, déchargement, autre flotte). Le monde est alors à l’auteur au poids 11 : « F_f T x VC VP » et
+  « F_f T x VC VI » (`ROBOT_LANDING_SAFE_IF_TAKEN`) ne sont plus refusés. Le tir sur ses protections reste refusé
+  (son propre monde : `protections_non_admissibles_au_poids_14`).
+- **Lien** : `test_robotron_cargaison` adapté ; mesure `dxr`.
+- **Corrigée par NBL-D265** (revue du lot Q) : l’hypothèse « les ordres cachés du propriétaire ne peuvent que
+  réduire » est fausse depuis le bloc C (NBL-D234) : une arrivée d’un autre joueur au poids 5 (émigration de robots
+  ou de populations, déchargement), ou des robots construits au poids 3 par le propriétaire (NBL-D266), rejoint le
+  conflit. La prise n’est plus tenue pour certaine que si aucune arrivée de ce type n’est possible d’après le rapport
+  publié ; le relâchement ne vaut plus que pour de rares lots (`dxr 4242 3000` : 242 → 1 lot nouvellement accepté
+  par rapport au dépôt d’avant le bloc E).
+
+## NBL-D260 — Lot Q, bloc E (Q27) : bornes de P6 ; conflits de chargement de MP de la garde (acceptée le 19 décembre 2026)
+
+- **Mesure des bornes de P6 hors garde** (`parite 11 400`, dépôt réel, contournement) : `quantite_chargement_mp_hors_tranche`
+  (NBL-D157) 184 refus, 0 excessif ; `surpopulation_a_l_arrivee` (NBL-D158) 62 refus, 0 excessif. Aucun sous-cas
+  excessif : rien n’est relâché dans `knowledge.validate`.
+- **Garde** : `quantite_chargement_mp_hors_tranche` 1 472 refus, 89 excessifs, 1 297 levées réelles : laissé.
+  `conflit_chargement_mp_hors_tranche` (plusieurs chargements sur un même monde, sans partage) : relâché dans le
+  sous-cas `_combat_guard.loads_share_stock` : quantités toutes explicites et positives, chacune dans la place au
+  plus bas de sa flotte, et total dans le stock au plus bas (MP publiées moins toutes les dépenses du lot sur ce
+  monde). `plan_mp` ne lève que si le total dépasse le stock. Un chargement sans quantité reste refusé.
+- **Reste** : les autres bornes de P6 (VC et VT reçus au poids 11 ignorés, CAR investie non comptée, émigrants que P7
+  peut retenir) ; leurs refus excessifs sont rares au regard des levées réelles.
+- **Lien** : `SharedMpLoadTests`.
+
+## NBL-D261 — Lot Q, bloc E (Q31) : budget sous blocage, dépendance resserrée (acceptée le 19 décembre 2026)
+
+- **Question** : NBL-D193 tenait pour dépendant d’une dépense refusée au poids 1 tout ordre d’une flotte de l’orbite.
+- **Décision** : `_combat_guard._budget_dependents` ne retient plus que les ordres dont le sujet ou la cible est le
+  monde (conversion des VI, transferts et sondages de ses VI et VP, robots, arrivées), les ordres sur une flotte
+  qu’une dépense renforce ou qui y reçoit des vaisseaux, et, comme avant, toute émigration ou recherche parmi les
+  dépenses. Les ordres des autres flottes de l’orbite (posture, tir, déplacement, chargement) ne lisent ni les VI, VP,
+  robots ou industries construits, ni les vaisseaux d’une flotte renforcée ; une dépense refusée ne laisse que plus de
+  MP au monde. `_combat_guard.budget_dependents_narrowed` (rendu faux par `before_e`) garde l’ancien critère pour la
+  mesure.
+- **Lien** : `BlockadeBudgetDependentsTests`.
+
+## NBL-D262 — Lot Q, bloc F (Q40) : le brouillon propose tous les ordres du moteur (acceptée le 19 décembre 2026)
+
+- **Constat (inventaire)** : sept actions du moteur n’étaient pas admises par le brouillon (`drafts.DRAFT_ACTIONS`) et
+  ne se déposaient qu’en ordres structurés : `SUPPRESS_AMBUSH` (« Z m », M10d), `DECLARE_JIHAD` (« J:j », M7),
+  `EMIGRATE_CONVERTS` et `EMIGRATE_POPULATIONS` (« E x C », « E x P », M4), `UNLOAD_PC` (« F_f D (x) PC », M5),
+  `FIRE_POPULATIONS` et `FIRE_INDUSTRIES` (« F_f * P », « F_f * I », R9). Quatre autres (« C x C », « D x C »,
+  « C x P », « D x P », C5) étaient admises au formulaire sans jamais être proposées par `drafts.choices`. Les
+  libellés de « Z m » et « J:j » manquaient, et six conditions de l’aperçu n’avaient pas de texte : un aperçu
+  contenant « Z m », « J:j », « E x C » ou « E x P » échouait (`KeyError`).
+- **Décision** : `drafts.choices` propose ces onze ordres d’après le seul rapport publié, avec les mêmes prédicats de
+  profil que le dépôt (`action_supported`) : « E x C » (convertis publiés) et « E x P » depuis son monde non robotisé
+  vers un monde lié ; « Z m » sur son propre monde ; « F_f D (x) PC » pour une flotte qui porte des MP, sur tout
+  monde ordinaire (NBL-D56) ; « F_f * P » et « F_f * I » d’une flotte non vide en orbite du monde d’un autre
+  joueur, vu au tour et non minier, et pour le Missionnaire seulement là où ses tirs sont admis (M6) ; la cargaison
+  du lot C5 sur son propre monde ordinaire et humain (« C x C » au seul Missionnaire, ses propres convertis) ;
+  « J:j » au Missionnaire, vers un joueur rencontré (NBL-D62). Ce sont des propositions : le serveur confronte
+  chaque saisie aux choix (`_draft_web._order`), puis `knowledge.validate` juge le lot, comme au dépôt
+  (`GameTurns.submit`). Aucun ordre ne contourne le dépôt ; ni la résolution ni le format publié ne changent.
+- **Ordres généraux** : `drafts.GENERAL_ORDERS` (déclarations directionnelles et Jihad) sont les seuls ordres sans
+  monde ni flotte. Ils sont regroupés sous « Ordres généraux ». Règle du propriétaire pour la refonte : tous les
+  autres ordres se créeront sur l’écran de la carte.
+- **Rappel avant envoi** : « F_f D (x) PC » compte comme un ordre de flotte (`_send_checks`).
+- **Lien** : `tests/test_lot_q_interface.py` (`Q40InventoryTests`).
+
+## NBL-D263 — Lot Q, bloc F (Q41) : refus possible au poids 1 signalé par le brouillon (acceptée le 19 décembre 2026)
+
+- **Question** : depuis P7 (NBL-D160), un ordre de production peut être refusé quand le budget du poids 1 (blocage
+  par une flotte dont la posture est cachée, pertes de la surpopulation d’ouverture) tombe sous le budget publié.
+  L’aperçu ne le disait pas.
+- **Décision** : `knowledge.weight_one_exposure` calcule, dans les profils de `hidden_budget_supported`, le budget au
+  pire de chaque monde propre : population au plus bas après l’ouverture (`population_supported`), puis blocage
+  (`hidden_blockade_supported`) par toutes les flottes d’un autre camp publiées en orbite, supposées en guerre et non
+  alliées (registre non publié) ; une flotte vue en total compte tous ses vaisseaux comme VC ; défense
+  2 × VI + VP + VC propres en orbite (NBL-D07). Si les dépenses du lot dépassent ce budget sans dépasser le budget
+  publié, il rejoue la règle de NBL-D160 (par phase, puis dans l’ordre de saisie du brouillon) et désigne les ordres
+  refusés dans ce pire cas. Mêmes coûts que `production_claims`, avec le coût le plus haut des industries quand la
+  classe n’est pas publiée.
+- **Affichage** : condition `refus_possible_au_poids_1` sur ces ordres, dans la liste du brouillon (sans attendre
+  l’aperçu), dans l’aperçu (avec le budget au pire par monde) et dans le rappel avant envoi. Le pire cas n’est
+  qu’une possibilité : avec une flotte en paix ou alliée, rien n’est refusé. Le dépôt ne change pas
+  (l’auteur ignore la posture adverse, lecture écartée de NBL-D160).
+- **Contrôle** : sous une flotte réellement en guerre, les ordres signalés sont exactement ceux que la résolution
+  refuse (`budget_du_poids_1_insuffisant`) dans les galaxies des recettes de P7.
+- **Lien** : `Q41WeightOneTests`, `Q41DepositDialogTests`, `tests/browser/recette_lot_q_interface.test.cjs`.
+
+## NBL-D264 — Lot Q, bloc F (Q42) : formulaire d’alliances du brouillon (acceptée le 19 décembre 2026)
+
+- **Décision** : dans `alliances/1`, « A : j » et « E : j » forment un seul formulaire « Alliances » parmi les ordres
+  généraux : choix de la déclaration (`action`) et du joueur connu dans le rapport (`cible`), aide sur la durée, la
+  non-réciprocité et les effets (NBL-D170 à NBL-D178). La modification d’une déclaration réutilise ce formulaire,
+  présélectionné. Le serveur traite la déclaration choisie comme toute action du brouillon (`_draft_web._order`,
+  puis `validate` : `declarations_contradictoires`, noms connus).
+- **Limite** : le registre des alliances n’est pas publié (R5) : le brouillon ne montre pas les alliances en cours.
+- **Maquette** : aucune. Selon la consigne du propriétaire du projet, l’interface reste fonctionnelle et sobre, dans
+  le style du brouillon, en attendant la refonte de fin de projet ; la déclaration d’alliance, ordre général, pourra
+  rester hors de l’écran de la carte.
+- **Lien** : `Q42AllianceFormTests`.
+
+## NBL-D265 — Lot Q, correction de la revue (Q28) : prise « certaine » d’un « D x R » et arrivées d’autrui (acceptée le 19 décembre 2026)
+
+- **Défaut (revue du lot Q, majeur)** : NBL-D259 tenait la prise d’un monde par un « D x R » pour certaine dès que
+  R dépassait les robots publiés (monde robotisé) ou 4 R la population publiée (monde humain), en supposant que
+  « les ordres cachés du propriétaire ne peuvent que réduire ». Depuis le bloc C (NBL-D234), une arrivée de poids 5
+  d’un autre joueur rejoint le conflit. Reproductions : monde robotisé de P, « D x R » et « F_f T 1 VC VP » de M,
+  émigration de robots de P depuis E0 vers P0 ; monde humain de E, E y émigre 4 populations depuis un voisin. Chaque
+  lot est accepté seul ; ensemble, ils lèvent `protection_de_monde_neutre_hors_tranche`.
+- **Décision** : `knowledge.robot_landing_certain` (paramètre facultatif `foreign_fleets`, transmis par
+  `validate`, l’aperçu et `robot_landing_diagnostics`) ne tient la prise pour certaine que si, en plus des
+  conditions de NBL-D259 :
+  - aucune flotte d’un autre joueur n’est publiée en orbite du monde (déchargement de populations ou de robots au
+    poids 5 ; les déplacements sont au poids 14 et les cessions après le poids 13) ;
+  - chaque voisin du monde (toutes les émigrations, « E x N », « E x C », « E x P », « E x R », vont d’un monde à un
+    monde relié, liens symétriques) est vu au tour, neutre ou à l’auteur : un voisin d’autrui ou non vu au tour peut
+    émigrer ;
+  - sur un monde robotisé, R dépasse les robots publiés plus le budget publié du monde, `min(industries, population,
+    MP)`, borne des robots que son propriétaire peut construire au poids 3 et qui défendent le monde (NBL-D266).
+  Sans `foreign_fleets`, aucune prise n’est certaine. Sinon, le refus de NBL-D144 s’applique comme avant. Le code de
+  refus ne change pas.
+- **Classe** : fuite fermée (information cachée d’autrui, NBL-D70) ; le dépôt seul change (NBL-D55), seulement plus
+  strict.
+- **Mesure** (`tests/gardes_mesure.py`, HEAD `5d4b8d2` puis candidat ; la ligne « (nouveau) » compte les lots
+  acceptés que le dépôt d’avant le bloc E refusait) :
+  - `dxr 4242 3000` : refus `ordre_sur_monde_dispute…` 527 → 774 lots ; nouvellement acceptés par rapport à
+    avant le bloc E 242 → 1, 0 levée ; levées des lots acceptés 1 → 1 (inchangée, antérieure) ;
+  - `dxr 11 3000` : 508 → 802 ; 268 → 2, 0 levée ; levées des lots acceptés 3 → 3 ;
+  - `tout 11 60` : sortie identique (le code n’y joue presque pas : 1 refus avant et après).
+  Aucun lot nouvellement accepté par rapport à `5d4b8d2` (le changement ne fait que refuser).
+- **Limite** : les voisins non vus au tour sont nombreux ; le relâchement de Q28 devient rare. Un voisin vu neutre
+  ne peut pas émigrer au poids 5 (aucune capture avant ce poids). Une flotte d’autrui vide publiée compte aussi.
+- **Lien** : `tests/test_lot_q_depot.py`, `RobotLandingArrivalsTests` ; `test_robotron_cargaison` adapté.
+
+## NBL-D266 — Lot Q, correction de la revue : robots construits au même tour contre un seul « D x R » (acceptée le 19 décembre 2026)
+
+- **Question** : des robots construits au poids 3 (« M_m C x R ») par le propriétaire d’un monde robotisé que prend
+  un seul « D x R » ne combattaient pas, puis étaient remis au NOUVEAU propriétaire (`arrivee_robots_construits`
+  après le conflit) ; NBL-D234 ne les comptait dans la force du propriétaire qu’à partir de deux attaquants. Exemple de
+  la revue : P (Robotron) construit 5 robots sur P0 (10 robots), M y décharge 11 robots : P0 passait à M avec 6 robots.
+- **Lecture de R02** (§ VIII.1 p. 46, étape 5) : « Les robots qui ont été construits en 3. sont également comptés
+  comme étant émigrés » ; « Résolution des conflits issus de l’émigration : pour chaque monde on regarde le nombre de
+  populations/robots qui ont été émigrés et qui les a émigrés. L’éventuel nouveau propriétaire du monde est
+  déterminé. » Les robots construits sont donc des arrivées du propriétaire, comptées dans le conflit, quel que soit
+  le nombre d’attaquants.
+- **Décision** (recommandation de la revue, retenue) : `coloniser._resolve_robot_emigrations` ajoute les robots
+  construits au monde robotisé avant le conflit d’un seul joueur qui y décharge des robots
+  (`arrivee_robots_construits` publiée avant `robots_detruits`), comme NBL-D234 le fait pour plusieurs. Exemple : P
+  garde P0 avec 15 − 11 = 4 robots. Sans construction, rien ne change.
+- **Profils touchés** : ceux du déchargement de robots, `robotron-cargaison/1` et `robotron-tirs/1`, aucun
+  lançable (`examples/` et lanceur : v1, v6, v7, trésors et MP seulement). C’est NBL-D114 qui s’applique (profils
+  jamais ouverts en partie réelle, modifiés sur place), pas NBL-D55 (le profil ne levait pas : il donnait une autre
+  issue).
+- **Point de reprise** : `_valid_robot_emigration_clashes` rejoue aussi un monde robotisé d’un autre propriétaire où
+  un seul joueur décharge des robots (robots construits compris) : propriétaire, population et bloc d’évènements
+  exacts. Contrefaçons refusées : robots construits remis après le conflit (ancienne issue), robots construits
+  oubliés, monde laissé à l’attaquant, pertes changées, arrivée des robots construits retirée.
+- **Dépôt** : NBL-D265 compte ces robots dans la force du propriétaire.
+- **Mesure** : reprises exactes inchangées (voir NBL-D267) ; aucun écart dans `gardes_mesure tout 11 60`.
+- **Lien** : `tests/test_lot_q_robots.py`, `BuiltRobotsDefendTests`.
+
+## NBL-D267 — Lot Q, correction de la revue : ordre global des étapes au point de reprise (acceptée le 19 décembre 2026)
+
+- **Défaut (revue du lot Q, mineur)** : `_valid_emigration_captures_ordered` et `_valid_result_routes` ne
+  contrôlaient l’ordre qu’à l’intérieur de listes filtrées ; une `capture_emigration` déplacée après un évènement du
+  poids 14 ou de la mise au point (`pilote-ordinaire/6`, base 31337, graine 6, tour 4), ou des robots du poids 5
+  déplacés après le poids 14, étaient acceptés.
+- **Invariant vérifié** : la résolution publie ses évènements au fil des étapes : initialisation, poids 1 à 15,
+  conversion, capture, poids 16, piratage, poids 17, mise au point (`_PHASE_RANK`). Sonde sur chaque résultat de
+  `resolve_turn` des mesures de reprise (parite_fuzz ×4, tours combinés scènes et parties, onze modes de
+  `robotron_mi_partie`) : 0 recul sur 371 362 résultats ; mise au point et évènements narratifs suivent
+  aussi l’ordre.
+- **Décision** : `_checkpoint._valid_event_phases_ordered` : la phase de chaque évènement publié est connue et de rang
+  au moins égal à celle du précédent. Contrôle global, en plus des contrôles d’ordre dans une étape.
+- **Mesure** (0 faux refus) : `parite_fuzz.py 300 --reprise-tous`, bases 4242 / 31337 : 6 900 / 6 924 ; `--pirates`
+  2 333 / 2 315 ; `tours_combines_mesure.py scenes 4242 1500 --reprise-tous` : 7 471 ; `parties 21 60 --reprise-tous` :
+  13 237 ; `robotron_mi_partie.py 11 40 -1 5 <mode> --reprise`, onze modes : 493, 501, 503, 477, 516, 493, 497, 503,
+  509, 482, 505 ; aucun `REPRISE_*`.
+- **Limite** : un déplacement à l’intérieur d’une même étape n’est contrôlé que là où un contrôle d’étape existe
+  (captures par émigration, blocs rejoués du poids 5 et du poids 14, trajets).
+- **Lien** : `tests/test_lot_q_reprise.py`, `EventPhaseOrderTests`.
 
 ## Hors périmètre de la référence documentaire
 

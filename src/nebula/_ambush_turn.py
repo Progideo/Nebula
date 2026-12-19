@@ -1,11 +1,11 @@
-"""Embuscade d'une seule flotte en orbite pendant une traversée ordinaire."""
+"""Embuscades pendant une traversée : une ou plusieurs flottes en orbite, et protections (lot Q, bloc D)."""
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from typing import Mapping, Optional, TYPE_CHECKING
 
-from ._combat_turn import _force
-from .duel import Damage, resolve_ambush_attack
+from ._combat_turn import _ATTACK, _DEFENCE, _force, attack_power, split_grouped_loss
+from .duel import Damage, NavalForce, resolve_ambush_attack, resolve_concentrated_ambush
 
 if TYPE_CHECKING:
     from .coloniser import Fleet
@@ -16,17 +16,102 @@ class AmbushOutsideSlice(ValueError):
 
 
 @dataclass(frozen=True)
+class AmbushLeg:
+    """Lot Q, bloc D (NBL-D243) : embuscade subie sur un monde traversé, par une ou plusieurs auteures.
+
+    `authors` : flottes (identifiant de flotte) et protections (identifiant du monde, Q22) qui tirent ensemble ;
+    `losses` : pertes publiées, `(genre, auteure, montant)` dans l'ordre de publication (VC, VT, puis MP ; auteures
+    dans l'ordre de leurs identifiants), parts de NBL-D60 au prorata de la puissance exacte."""
+    step: int
+    world: str
+    authors: tuple
+    damage: Damage
+    losses: tuple
+
+
+@dataclass(frozen=True)
 class Ambush:
     step: int
     world: str
     defender: str
     survivor: "Fleet"
     damage: Damage
+    # Lot Q, bloc D (NBL-D243, NBL-D244) : vide pour l'embuscade ordinaire d'une seule flotte sur un seul monde (format
+    # et calcul inchangés) ; sinon toutes les embuscades du trajet, dans l'ordre des mondes. `step`, `world`,
+    # `defender` et `damage` décrivent alors la dernière, `survivor` la flotte laissée par toutes.
+    legs: tuple = ()
+
+
+def ambush_legs(ambush: Optional[Ambush]) -> tuple:
+    """Embuscades d'un trajet, sous la forme de `AmbushLeg`, y compris l'embuscade ordinaire (`legs` vide)."""
+    if ambush is None:
+        return ()
+    if ambush.legs:
+        return ambush.legs
+    damage = ambush.damage
+    losses = tuple((kind, ambush.defender, amount)
+                   for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost))
+                   if amount)
+    return (AmbushLeg(ambush.step, ambush.world, (ambush.defender,), damage, losses),)
+
+
+def ambush_authors(ambush: Optional[Ambush]) -> frozenset:
+    return frozenset(author for leg in ambush_legs(ambush) for author in leg.authors)
+
+
+def route_trail(subject: str, player: str, path: tuple, ambush: Optional[Ambush], event) -> list:
+    """Évènements du poids 14 d'un trajet : sauts, embuscades et pertes, dans l'ordre du moteur.
+
+    Partagé par la résolution (`coloniser.resolve_turn`) et le point de reprise (`_valid_result_routes`). Une flotte
+    vidée par une embuscade s'arrête au monde de cette embuscade (NBL-D167)."""
+    legs = {leg.step: leg for leg in ambush_legs(ambush)}
+    stopped = ambush is not None and not (ambush.survivor.vc + ambush.survivor.vt)
+    out = []
+    for index, step in enumerate(path[:ambush.step + 1] if stopped else path):
+        out.append(event("14", "saut_trajet", subject, player, step))
+        leg = legs.get(index)
+        if leg is not None:
+            out.append(event("14", "embuscade", subject, player, step))
+            out.extend(event("14", f"perte_{kind}_embuscade", subject, player, author, amount)
+                       for kind, author, amount in leg.losses)
+    return out
+
+
+def _shield_force(world, player) -> NavalForce:
+    """Q22 : les VI et VP ont les caractéristiques d'un VC (R02 § III.5.1 p. 10 : « Il n'existe aucune différence
+    (mise à part leur dénomination) entre les VI, VP et VC »), sans cargaison, au niveau ATT du propriétaire."""
+    return NavalForce(world.vi + world.vp, 0, 0, _ATTACK[player.att], _DEFENCE[player.defence], 1)
+
+
+def _strike(step, ident, shooters, shield, victim, players):
+    """Q21 et Q22 (NBL-D243, NBL-D244) : une embuscade sur un monde. Une seule flotte : `resolve_ambush_attack`,
+    inchangé ; sinon tir concentré à CAtt doublé (`resolve_concentrated_ambush`), parts de NBL-D60."""
+    authors = sorted([(f.id, _force(f, players[f.owner]), attack_power(f, players[f.owner])) for f in shooters]
+                     + ([(shield.id, _shield_force(shield, players[shield.owner]),
+                          (shield.vi + shield.vp) * _ATTACK[players[shield.owner].att])] if shield is not None
+                        else []), key=lambda item: item[0])
+    target = _force(victim, players[victim.owner])
+    if len(authors) == 1:
+        hulls, damage = resolve_ambush_attack(authors[0][1], target)
+    else:
+        hulls, damage = resolve_concentrated_ambush(tuple(force for _, force, _ in authors), target)
+    powers = tuple((ident_, power) for ident_, _, power in authors)
+    losses = []
+    for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
+        if not amount:
+            continue
+        shares = (split_grouped_loss(amount, powers) if sum(p for _, p in powers) > 0
+                  else {authors[0][0]: amount})
+        losses.extend((kind, author, shares[author]) for author, _ in powers if shares.get(author))
+    leg = AmbushLeg(step, ident, tuple(a for a, _, _ in authors), damage, tuple(losses))
+    return hulls, leg
+
+
 
 
 def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
                         suppressed: Optional[Mapping[str, str]] = None, fallback: bool = False,
-                        alliances: frozenset = frozenset(), crossings: bool = False):
+                        alliances: frozenset = frozenset(), crossings: bool = False, extended: bool = False):
     """Examine l'état après les tirs avant de déplacer la moindre flotte.
 
     `fallback` (lot P8, NBL-D167) : une flotte vidée par l'embuscade est immobilisée sur le monde de l'embuscade
@@ -44,6 +129,14 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
     une flotte immobile en paix ou alliée de la victime (NBL-D211), ou l'auteure de l'embuscade ordinaire qu'elle subit
     (NBL-D213), ne fait plus lever ; une flotte en guerre avec un ordre exclusif, si (NBL-D212). Lot O (NBL-D214) : un mouvement croisant pris en
     embuscade ne fait plus lever si son trajet remplit la même condition (`_clear`).
+
+    `extended` (lot Q, bloc D) : Q21 (NBL-D243), plusieurs flottes sur un même monde traversé tirent ensemble comme un
+    tir concentré (CAtt doublé), et les embuscades de plusieurs mondes se suivent dans l'ordre du trajet, chacune sur la
+    flotte laissée par la précédente ; Q22 (NBL-D244), les VI et VP d'un autre camp (non neutre, non allié, sans
+    `Z m` de leur propriétaire) embusquent avec elles ; Q20 (NBL-D242), une flotte en guerre dont l'ordre exclusif est
+    resté au lot après le poids 1 ne fait plus lever sur un trajet croisé ; Q24 (NBL-D245), un monde d'un trajet croisé
+    dont l'embuscade est annulée (`Z m`) ne fait plus lever : il se traite comme hors croisement. Sans lui, ces cas
+    lèvent comme avant.
     """
     occupants = defaultdict(list)
     planned = defaultdict(set)
@@ -58,62 +151,89 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
     crossed = {}  # Lot L : victime -> (son trajet, flottes des mouvements qui la croisent)
     try:
         attacks = _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, alliances, crossings,
-                        occupants, planned, moving, attacks, crossed)
+                        occupants, planned, moving, attacks, crossed, extended)
     except AmbushOutsideSlice:
         if crossed:
             # Une levée rencontrée après une règle de L : le tour levait déjà au monde croisé.
             raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
         raise
+    tolerated = exclusive if extended else None
     for victim_id, (order, path, movers) in crossed.items():
         # Lot M (NBL-D211) : une flotte d'un autre camp qui reste sur un monde traversé en paix, ou alliée de la
         # victime, ne fait pas d'embuscade et n'interagit pas avec le trajet (§ VII.1.5 p. 40, § VII.3.1 p. 42,
-        # § VII.3.4 p. 43). Les autres font toujours lever, y compris en guerre avec un ordre exclusif (NBL-D212).
+        # § VII.3.4 p. 43). Les autres font toujours lever, y compris en guerre avec un ordre exclusif (NBL-D212),
+        # sauf avec `extended` (Q20, NBL-D242).
         # Lot M (NBL-D213) : la victime peut subir une embuscade ordinaire ; sa seule auteure est alors la seule flotte
         # immobile d'un autre camp, non passive, des mondes traversés. Les mouvements qui la croisent ne font que
-        # passer (NBL-D208) : ils n'entrent pas dans le calcul de l'embuscade.
+        # passer (NBL-D208) : ils n'entrent pas dans le calcul de l'embuscade. Lot Q (NBL-D243) : toutes ses auteures.
         # Lot O (NBL-D214) : un mouvement croisant peut subir lui-même une embuscade ordinaire, calculée sans le
         # trajet croisé (il ne fait que le croiser, NBL-D208 ; « chacune se prendra les dégâts », § VII.1.5 p. 40), si
         # son propre trajet remplit la condition de NBL-D213 : seule son auteure y reste en guerre, sans `Z m`.
-        if not _clear(order, path, attacks, suppressed, occupants, moving, alliances) or any(
-                not _crossing_clear(o, p, attacks, suppressed, occupants, moving, alliances)
+        if not _clear(order, path, attacks, suppressed, occupants, moving, alliances, tolerated) or any(
+                not _crossing_clear(o, p, attacks, suppressed, occupants, moving, alliances, tolerated)
                 for o, p in moves if o.subject in movers & set(attacks)):
             raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
     return attacks
 
 
-def _crossing_clear(order, path, attacks, suppressed, occupants, moving, alliances) -> bool:
+def _crossing_clear(order, path, attacks, suppressed, occupants, moving, alliances, exclusive=None) -> bool:
     """Lot O (NBL-D214) : mouvement croisant pris en embuscade, admis aux conditions de `_clear` sur son trajet."""
-    return _clear(order, path, attacks, suppressed, occupants, moving, alliances)
+    return _clear(order, path, attacks, suppressed, occupants, moving, alliances, exclusive)
 
 
-def _clear(order, path, attacks, suppressed, occupants, moving, alliances) -> bool:
+def _clear(order, path, attacks, suppressed, occupants, moving, alliances, exclusive=None) -> bool:
     """Lots M et O : aucun monde traversé du trajet n'a d'annulation `Z m` ni de flotte immobile d'un autre camp
-    autre que tolérée (`_tolerated`)."""
-    defender = attacks[order.subject].defender if order.subject in attacks else None
-    return not any(suppressed and suppressed.get(ident) is not None
-                   or any(f.owner != order.player and f.id not in moving
-                          and not _tolerated(f, defender, order.player, alliances) for f in occupants[ident])
-                   for ident in path[:-1])
+    autre que tolérée (`_tolerated`).
+
+    `exclusive` (lot Q, bloc D, donné avec `extended`) : une flotte dont un ordre exclusif est resté au lot est tolérée
+    (Q20, NBL-D242) ; un monde dont l'embuscade est annulée (`Z m`) l'est aussi, avec les flottes du déclarant, que
+    `_plan` a déjà examiné comme hors croisement (Q24, NBL-D245)."""
+    ambush = attacks.get(order.subject)
+    if exclusive is None:
+        defender = ambush.defender if ambush is not None else None
+    else:
+        defender = ambush_authors(ambush)
+    for ident in path[:-1]:
+        declarer = suppressed.get(ident) if suppressed else None
+        if declarer is not None and exclusive is None:
+            return False
+        for f in occupants[ident]:
+            if f.owner == order.player or f.id in moving or _tolerated(f, defender, order.player, alliances):
+                continue
+            if exclusive is not None and (f.id in exclusive or declarer is not None and f.owner == declarer):
+                continue
+            return False
+    return True
 
 
 def _tolerated(fleet, defender, victim_owner, alliances) -> bool:
     """Lot M : flotte immobile d'un autre camp admise sur un monde d'un trajet croisé. En paix, ou d'un joueur qui a
     déclaré la victime alliée, elle ne fait pas d'embuscade (NBL-D211) ; ou bien elle est l'auteure de l'embuscade
-    ordinaire que subit la victime (NBL-D213). Toute autre fait lever."""
-    return fleet.peaceful or (fleet.owner, victim_owner) in alliances or fleet.id == defender
+    ordinaire que subit la victime (NBL-D213 ; lot Q, NBL-D243 : une de ses auteures, `defender` est alors un
+    ensemble). Toute autre fait lever."""
+    authored = fleet.id in defender if isinstance(defender, frozenset) else fleet.id == defender
+    return fleet.peaceful or (fleet.owner, victim_owner) in alliances or authored
 
 
 def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, alliances, crossings,
-          occupants, planned, moving, attacks, crossed):
+          occupants, planned, moving, attacks, crossed, extended=False):
     for order, path in moves:
         victim = fleets[order.subject]
+        current, legs = victim, []
         for step, ident in enumerate(path[:-1]):
             if victim.id in attacks and not (attacks[victim.id].survivor.vc + attacks[victim.id].survivor.vt):
                 break  # NBL-D167 : immobilisée au monde de l'embuscade, elle ne traverse plus rien.
+            if legs and not (current.vc + current.vt):
+                break  # Lot Q (NBL-D243) : de même après une embuscade d'un trajet à plusieurs embuscades.
             site = worlds[ident]
             declarer = suppressed.get(ident) if suppressed else None
+            shield = None
             if declarer is None and site.owner != victim.owner and (site.vi or site.vp):
-                raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
+                if not extended or site.owner is None:
+                    raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
+                # Lot Q (Q22, NBL-D244) : les VI et VP d'un autre joueur embusquent, sauf alliance déclarée par lui.
+                if (site.owner, victim.owner) not in alliances:
+                    shield = site
             foreign = tuple(f for f in occupants[ident] if f.owner != victim.owner)
             if planned[ident] - {victim.owner} or any(f.id in moving for f in foreign):
                 if not crossings:
@@ -131,22 +251,82 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
                 continue
             shooters = tuple(f for f in foreign if not f.peaceful and f.id not in exclusive
                              and (f.owner, victim.owner) not in alliances)
-            if not shooters:
+            if not shooters and shield is None:
                 continue
             if ident in (victim.world, path[-1]):
                 raise AmbushOutsideSlice("embuscade_revisite_extremite_hors_tranche")
-            if len(shooters) != 1 or victim.id in attacks or shooters[0].owner is None:
+            if not extended:
+                if len(shooters) != 1 or victim.id in attacks or shooters[0].owner is None:
+                    raise AmbushOutsideSlice("embuscade_multiple_ou_neutre_hors_tranche")
+                defender = shooters[0]
+                hulls, damage = resolve_ambush_attack(_force(defender, players[defender.owner]),
+                                                      _force(victim, players[victim.owner]))
+                if not (hulls.vc + hulls.vt) and not fallback:
+                    raise AmbushOutsideSlice("embuscade_flotte_detruite_hors_tranche")
+                survivor = replace(victim, vc=hulls.vc, vt=hulls.vt, cargo_mp=hulls.cargo)
+                attacks[victim.id] = Ambush(step, ident, defender.id, survivor, damage)
+                continue
+            if any(f.owner is None for f in shooters):
+                # Le joueur neutre embusque (§ VII.2 p. 41), mais sans niveau d'ATT : hors tranche.
                 raise AmbushOutsideSlice("embuscade_multiple_ou_neutre_hors_tranche")
-            defender = shooters[0]
-            hulls, damage = resolve_ambush_attack(_force(defender, players[defender.owner]),
-                                                  _force(victim, players[victim.owner]))
+            hulls, leg = _strike(step, ident, shooters, shield, current, players)
             if not (hulls.vc + hulls.vt) and not fallback:
                 raise AmbushOutsideSlice("embuscade_flotte_detruite_hors_tranche")
-            survivor = replace(victim, vc=hulls.vc, vt=hulls.vt, cargo_mp=hulls.cargo)
-            attacks[victim.id] = Ambush(step, ident, defender.id, survivor, damage)
+            current = replace(current, vc=hulls.vc, vt=hulls.vt, cargo_mp=hulls.cargo)
+            legs.append(leg)
+        if legs:
+            attacks[victim.id] = _ambush(legs, current)
     for victim_id, (order, path, movers) in crossed.items():
         crossing = set(path[:-1])
         movers.update(o.subject for o, p in moves if o.player != order.player and crossing & set(p))
         movers.update(f.id for ident in crossing for f in occupants[ident]
                       if f.owner != order.player and f.id in moving)
+    return attacks
+
+
+def _ambush(legs, survivor) -> Ambush:
+    """Une seule flotte sur un seul monde : l'`Ambush` ordinaire, sans `legs` (format inchangé)."""
+    last = legs[-1]
+    if len(legs) == 1 and len(last.authors) == 1 and not last.authors[0] == last.world:
+        return Ambush(last.step, last.world, last.authors[0], survivor, last.damage)
+    return Ambush(last.step, last.world, last.authors[0], survivor, last.damage, tuple(legs))
+
+
+def plan_shield_ambushes(moves, fleets, worlds, players, *, suppressed: Optional[Mapping[str, str]] = None,
+                         fallback: bool = False, alliances: frozenset = frozenset()):
+    """Lot Q, bloc D (Q22, NBL-D244) : embuscade des VI et VP dans les profils sans embuscade de flotte.
+
+    Profils de `crossed_routes_supported` sans `fleet_ambush_supported` : `transit_outside_slice` (avec `exclusive`)
+    laisse passer les protections d'un autre joueur, non neutre ; elles embusquent ici le trajet qui traverse leur
+    monde (R02 § VII.1.5 p. 40 : « Les VI du monde 463 ont fait une embuscade »), sauf `Z m` de leur propriétaire ou
+    alliance déclarée par lui. Les embuscades se suivent dans l'ordre du trajet (Q21) ; une flotte vidée s'arrête au
+    monde de l'embuscade si `fallback` (NBL-D167), sinon `embuscade_flotte_detruite_hors_tranche`."""
+    attacks = {}
+    for order, path in moves:
+        if len(path) < 2:
+            continue
+        victim = fleets[order.subject]
+        current, legs = victim, []
+        for step, ident in enumerate(path[:-1]):
+            if legs and not (current.vc + current.vt):
+                break
+            site = worlds[ident]
+            if site.owner in (None, victim.owner) or not (site.vi or site.vp):
+                continue
+            declarer = suppressed.get(ident) if suppressed else None
+            if declarer is not None:
+                if site.owner != declarer:
+                    raise AmbushOutsideSlice("annulation_embuscade_possession_changee_hors_tranche")
+                continue
+            if (site.owner, victim.owner) in alliances:
+                continue
+            if ident in (victim.world, path[-1]):
+                raise AmbushOutsideSlice("embuscade_revisite_extremite_hors_tranche")
+            hulls, leg = _strike(step, ident, (), site, current, players)
+            if not (hulls.vc + hulls.vt) and not fallback:
+                raise AmbushOutsideSlice("embuscade_flotte_detruite_hors_tranche")
+            current = replace(current, vc=hulls.vc, vt=hulls.vt, cargo_mp=hulls.cargo)
+            legs.append(leg)
+        if legs:
+            attacks[victim.id] = _ambush(legs, current)
     return attacks

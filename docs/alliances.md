@@ -35,7 +35,7 @@ gardent leur matrice des `*_supported` et de `action_supported`, ce qu’ont vé
 | --- | --- | --- |
 | Embuscade | Les flottes de D ne font pas d’embuscade à X. | § VII.3.1 p. 42, § VII.1.5 p. 40 |
 | Blocage IV.7 | Les VC de D ne bloquent pas les industries de X. | § IV.7 p. 22, § VII.3.1 p. 42 |
-| Capture | D, seul en guerre, ne prend pas le monde de X. Il compte toutefois comme un camp en guerre. | § VII.3.1 p. 42, § VII.4 p. 44 |
+| Capture | D, seul en guerre, ne prend pas le monde de X ; lot Q (NBL-D218) : X garde aussi son monde quand seuls X et des joueurs qui l’ont déclaré allié y sont en guerre. Face à un ennemi de X, D compte comme un camp en guerre. | § VII.3.1 p. 42, § VII.4 p. 44 |
 | Tir conditionnel | Le tir conditionnel de D part aussi si la cible agresse X. | § VII.1.3 p. 39, § VII.3.1 p. 42 |
 | Piratage | Le Pirate D ne prend pas les flottes de X, mais elles comptent dans le décompte. | § VI.2.2 p. 28 |
 
@@ -53,8 +53,14 @@ registre.
 
 ## Brouillon
 
-Le formulaire « Sans monde » des déclarations propose « Déclarer allié » et « Déclarer ennemi » vers les noms connus.
-Il ne comporte aucune maquette : la refonte de l’interface viendra plus tard.
+Lot Q, bloc F (Q42, [NBL-D264](decisions.md)) : un formulaire unique « Alliances », parmi les « Ordres généraux »,
+propose « Déclarer allié (A : j) » ou « Déclarer ennemi (E : j) » vers un joueur connu du rapport, avec l’aide sur la
+durée, la non-réciprocité et les effets. La modification d’une déclaration le reprend, présélectionné. Le serveur
+juge la saisie comme toute action du brouillon, puis `knowledge.validate` comme au dépôt.
+
+Limites : le registre n’est pas publié (R5), donc le brouillon n’affiche pas les alliances en cours ; aucune
+maquette, selon la consigne du propriétaire du projet (refonte de fin de projet). Dans cette refonte, la déclaration
+d’alliance, ordre général, pourra rester hors de l’écran de la carte.
 
 ## Mesures
 

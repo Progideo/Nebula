@@ -468,7 +468,12 @@ def check_turn(stats, state, result, app):
         if o.action is Action.EMIGRATE and before.get(o.target) is not None and before[o.target].owner is None:
             arrivals[o.target, o.player] += o.amount
     arrivals.update(unloads)
-    for ident in {w for w, _ in unloads}:
+    # Robots émigrés au même poids 5 sur ce monde : la résolution applique les règles des robots contre les humains
+    # (populations tuées, `capture_robots`), hors de l'oracle de C4. Cas atteint par ce fuzz depuis le lot Q, bloc E,
+    # dont le dépôt change les parties tirées.
+    robots = {e.target for e in result.events if e.phase == "5" and e.kind == "emigration_robots"}
+    stats["prises_avec_robots"] += len({w for w, _ in unloads} & robots)
+    for ident in {w for w, _ in unloads} - robots:
         claims = {p: n for (w, p), n in arrivals.items() if w == ident}
         top = max(claims.values())
         leaders = [p for p, n in claims.items() if n == top]

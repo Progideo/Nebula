@@ -4,6 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+import parite_fuzz as fuzz
+
 from nebula import _checkpoint
 from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import (
@@ -65,8 +67,12 @@ class CaptureTurnTests(unittest.TestCase):
                 self.assertEqual(record(r.final.fleets, "FA"), Fleet("FA", "A", "B0", 3, 1, 0, False))
                 self.assertFalse(any(e.kind == "capture_ordinaire" for e in r.events))
                 passage = RouteOrder("trajet", "A", Action.ROUTE, "FA", path=("B0", "T"))
-                with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
+                with fuzz.before_d(), self.assertRaisesRegex(UnsupportedScenario,
+                                                              "interaction_en_trajet_hors_tranche"):
                     run(WAR, passage, state=protected)
+                # Lot Q, bloc D (NBL-D244) : la protection de B embusque FA à B0.
+                ambushed = run(WAR, passage, state=protected)
+                self.assertIn(("embuscade", "B0"), {(e.kind, e.target) for e in ambushed.events if e.subject == "FA"})
 
     def test_neutral_populated_world_can_be_captured_but_empty_world_cannot(self):
         neutral = change(STATE, "B0", owner=None)

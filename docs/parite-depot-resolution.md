@@ -1372,10 +1372,11 @@ désormais, comme `project_report`, les flottes des marchands en orbite de B0, q
 
 - Relevé par la revue indépendante :
   - une MEVA du poids 12 qui vide la flotte n’est pas déduite avant un trajet (`explorateur-meva/1`, non lançable) :
-    refus excessif d’un ordre sans effet ;
+    refus excessif d’un ordre sans effet (*levé par le lot Q, bloc E*, Q38, NBL-D256) ;
   - une traversée concertée (« Z m » ou retrait de toutes les protections par le propriétaire au même tour) est
     refusée alors qu’elle se résout : environ 0,2 % des lots changés dans un fuzz qui provoque ces coopérations bien
-    plus qu’une partie réelle (v6, v7, `rapport-chargements-mp/1`, `tresors-web/1`) ; pire cas assumé par NBL-D156 ;
+    plus qu’une partie réelle (v6, v7, `rapport-chargements-mp/1`, `tresors-web/1`) ; pire cas assumé par NBL-D156
+    (*relâché en partie par le lot Q, bloc E*, Q37, NBL-D251) ;
   - sous-refus sans régression : la place des VT n’est pas bornée par la CAR investie au même tour, et, dans les
     profils à posture de guerre, les VC transférés par ses propres flottes ne comptent pas pour une flotte qui se
     vide ;
@@ -1388,6 +1389,9 @@ désormais, comme `project_report`, les flottes des marchands en orbite de B0, q
   `pilote-ordinaire/5` et leurs successeurs, que le propriétaire ne déclare pas « Z m » sur ce monde. Une traversée
   concertée avec lui est donc refusée alors qu’elle se résoudrait ; l’auteur passe en deux déplacements. Le fuzz
   ne tire pas ces cas.
+  *Relâché en partie par le lot Q, bloc E* (Q37, NBL-D251) : dans les profils des trajets croisés, un monde protégé
+  d’un autre joueur non neutre est toléré dans le sous-cas mesuré, puisque la résolution le résout (embuscade, « Z m »
+  ou retrait).
 - **Pire cas du chargement** (NBL-D157) : des VC ou des VT reçus d’un autre joueur au poids 11 sont ignorés. Une
   flotte vidée par les tirs adverses avant le poids 13 ne lève pas : la résolution refuse alors le chargement sans
   lever. L’aperçu, sans la CAR de la fiche, ne borne pas une flotte qui garde des VT.
@@ -1554,6 +1558,8 @@ budget publié. Les fuzz de P1 à P6 jouent leur candidat sous `before_p6`, qui 
   la borne de stock.
 - **Aperçu inchangé** : il ne signale pas qu’un ordre peut être refusé sous un blocage possible (flotte d’un autre
   camp publiée en orbite, posture cachée) ; l’ordre de saisie y est la seule priorité dont dispose le joueur.
+  *Levé par le lot Q, bloc F (Q41, NBL-D263)* : le brouillon, l’aperçu et le rappel avant envoi signalent les ordres
+  que le budget au pire refuserait.
 - **Activité minière non publiée** : là où D13 s’applique, le budget d’ouverture compte l’activité de l’instantané,
   même quand le rapport ne la publie pas (`activite_miniere_non_publiee`, condition du dépôt) ; un lot au-delà de
   cette activité lève encore. Le fuzz n’en tire aucun.
@@ -1797,9 +1803,9 @@ joue son candidat sous `before_p8`.
   du Jihad ; gardé ailleurs.
 - **Points du Robotron d’une perte commune** : dans `robotron-destructions/1`, la perte d’une flotte sous plusieurs
   tirs (D11) est commune, sans tireur ; comme NBL-D67 ne compte que les tirs isolés, elle ne rapporte pas de points au
-  Robotron.
+  Robotron. *Réglé par le lot Q* (NBL-D220) : parts de NBL-D68 et VI ou VP de NBL-D69, comme dans `robotron-combat/1`.
 - **Trésor en embuscade** : une flotte qui porte un trésor et subit une embuscade reste refusée
-  (`contenant_de_tresor_non_statique`) ; le fuzz n’en tire pas.
+  (`contenant_de_tresor_non_statique`) ; le fuzz n’en tire pas. *Levé par le lot Q, bloc D (NBL-D247).*
 - **Refus démasqués** : `interaction_en_trajet` (trajets croisés, protections restantes après un tir) et la
   surpopulation à l’arrivée, information cachée, sont désormais les seuls refus dus aux ordres des profils lançables ;
   ils demandent une règle (hors de P8).
@@ -1895,18 +1901,22 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer ref.json cand.json
 - **Budget sous blocage** : resserré, pas supprimé. Un ordre qui consomme la production refusée au poids 1 lève
   (`vi_de_conversion_insuffisants`, `monde_vide_apres_transformation_hors_tranche`, trouvés par le fuzz du lot) ;
   le critère de dépendance est large (tout autre ordre sur le monde, sur une flotte de son orbite ou renforcée,
-  toute émigration ou recherche payée par le monde bloqué), d’où des refus encore excessifs.
+  toute émigration ou recherche payée par le monde bloqué), d’où des refus encore excessifs.  *Resserré encore par le lot Q, bloc E* (NBL-D261) : les autres flottes de l’orbite ne dépendent plus.
 - **Main-d’œuvre d’une mine robotisée** : gardée (invariant NBL-D76 vérifié par la base) ; contournée, elle lève
-  (`mine_robotisee_main_d_oeuvre_hors_tranche`), mais reste aussi souvent excessive.
+  (`mine_robotisee_main_d_oeuvre_hors_tranche`), mais reste aussi souvent excessive. *Laissée par le lot Q, bloc E* (Q32, NBL-D250).
 - **Tirs concentrés hors de la garde** : les profils sans l’invariant NBL-D70 (dont v1, v6, v7,
   `rapport-chargements-mp/1`, `missionnaire-penalites/1` et antérieurs) gardent le refus, sûr mais excessif depuis
   NBL-D168 ; le relâcher changerait les dépôts des profils lançables (différentiel à expliquer, hors du temps du lot).
+  *Relâché par le lot Q, bloc E* (Q29, NBL-D254) : refus limité aux profils sans `combat_fallback_supported`.
 - **Bornes de P6** (NBL-D157 chargement de MP, NBL-D158 surpopulation certaine, NBL-D161) : non traitées. Mesurées
   au dépôt de la garde (`quantite_chargement_mp_hors_tranche`, `conflit_chargement_mp_hors_tranche`), elles sont en
   partie excessives mais lèvent souvent quand on les contourne ; un resserrement demande d’isoler les sous-cas qui
   lèvent, profil lançable par profil lançable.
+  *Lot Q, bloc E* (Q27, NBL-D260) : hors garde, aucun refus excessif mesuré ; dans la garde, seuls les conflits de
+  chargement explicites dans la place et le stock au plus bas sont relâchés.
 - **NBL-D144** (`ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche`) : un seul refus mesuré, excessif ;
-  non relâché (échantillon trop petit). **NBL-D102** : les refus de capture de la bombe étaient déjà levés par P3.
+  non relâché (échantillon trop petit). *Resserré par le lot Q, bloc E* (Q28, NBL-D259 ; famille `dxr` :
+  806 → 508 refus). **NBL-D102** : les refus de capture de la bombe étaient déjà levés par P3.
   **NBL-D152** : la garde de capture des tirs sur un monde est relâchée avec NBL-D195.
 - **Arrivée en guerre dans un monde non observé** : souvent excessive dans la mesure, mais l’issue dépend de l’état
   non observé (information cachée) ; gardée.
@@ -1996,6 +2006,8 @@ PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60
   13 136) ; hors des profils où P8 et NBL-D165 la résolvent. Non traitée.
 - **Flotte vidée de ses VT après avoir transformé tous ses VC** : elle lance ses robots et lève toujours
   `attaque_robots_flotte_videe_hors_tranche` ; aucun cas dans la mesure.
+- **Attaque sans robot d’une flotte non vide** (tous les VC à transformer détruits) : issue appliquée avec un
+  `attaque_robots` de 0. *Réglée par le lot Q* (NBL-D222) : non appliquée, `vc_d_attaque_insuffisants`.
 - **Point de reprise** : le plan des tirs sur un monde lit les pertes publiées des tirs sur les protections, sans
   refaire leur calcul (même limite que NBL-D162).
 - Les scènes sont des orbites tirées au hasard, non toutes atteignables en partie ; la chaîne du Jihad
@@ -2239,9 +2251,12 @@ PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer ref.json 
 ### Limites de K
 
 - Protections d’un autre joueur construites au même tour sur le monde traversé (21 sur 82) : l’embuscade des VI et VP
-  n’existe dans aucun profil sans embuscade ; levée maintenue.
+  n’existe dans aucun profil sans embuscade ; levée maintenue. *Levé par le lot Q, bloc D (NBL-D244)* : les
+  protections d’un joueur embusquent (`plan_shield_ambushes`) ; seules celles d’un monde neutre lèvent encore.
 - Flotte d’un autre camp présente sur le monde traversé avant les déplacements, même si elle part ou est en paix :
-  levée maintenue (aucun cas combiné mesuré ; le dépôt refuse le cas publié, NBL-D156).
+  levée maintenue (aucun cas combiné mesuré ; le dépôt refuse le cas publié, NBL-D156). *Levé en partie par le lot Q,
+  bloc D (NBL-D246)* : vide, en paix, partie ou avec un ordre exclusif, elle n’interagit plus ; seule une flotte en
+  guerre immobile sans ordre exclusif lève encore.
 - Profils hors de la garde NBL-D70 : `parite_fuzz.py` (12 profils lançables, sans embuscade) compte 167 levées
   « dues aux ordres » de ce code sur 300 galaxies ; un classement instrumenté (levées de `transit_outside_slice` vues
   sur les mêmes 300 galaxies, 35) en attribue 34 au mouvement d’un autre joueur, comme ici, et 1 à des protections. Ces profils (`trajet-ordinaire/1`, `pilote-ordinaire/*`,
@@ -2249,7 +2264,8 @@ PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer ref.json 
   les y étendre demande un comparateur de `parite_fuzz.py` admettant ces tours. Levé en partie par L (ci-dessous).
 - Le joueur dont la flotte arrive sur un monde traversé n’apprend pas le passage (R02 p. 40 le publie entre
   accolades) : format publié inchangé, comme pour une flotte en paix des profils à embuscade.
-- Point de reprise : les protections du monde traversé ne sont pas recalculées (cadres publiés).
+- Point de reprise : les protections du monde traversé ne sont pas recalculées (cadres publiés). *Levé par le lot Q,
+  bloc B (NBL-D231).*
 
 
 ## L — trajets des profils lançables
@@ -2354,7 +2370,8 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-l          # et 
 - Embuscade sur le trajet croisé ou sur un mouvement qui le croise : levée maintenue (36 : trajet croisé pris en
   embuscade 20 + 15 avec `--pirates`, mouvement croisant pris en embuscade 1 ; correction de la revue, le texte
   initial disait 35) ; le point de reprise ne recalcule pas l’embuscade. Repris par M (NBL-D213).
-- Protections construites au même tour (NBL-D210) et protections publiées : levée maintenue.
+- Protections construites au même tour (NBL-D210) et protections publiées : levée maintenue. *Levé par le lot Q,
+  bloc D (NBL-D244)*, sauf protections d’un monde neutre.
 - Chaîne du Missionnaire, Explorateurs, maillons non lançables sans embuscade : non touchés.
 - Comme K, le joueur dont la flotte arrive n’apprend pas le passage de l’autre (format publié inchangé).
 
@@ -2445,9 +2462,12 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-m          # et 
 
 ### Limites de M
 
-- Flotte en guerre avec un ordre exclusif restée sur le monde croisé : levée maintenue (NBL-D212 ; 3 + 1).
-- Embuscade multiple, mouvement croisant pris en embuscade, `Z m`, protections : levée maintenue.
-- Les montants d’une embuscade ne sont pas recalculés par le point de reprise (comme pour toute embuscade).
+- Flotte en guerre avec un ordre exclusif restée sur le monde croisé : levée maintenue (NBL-D212 ; 3 + 1). *Levé par
+  le lot Q, bloc D (NBL-D242).*
+- Embuscade multiple, mouvement croisant pris en embuscade, `Z m`, protections : levée maintenue. *Levés par O
+  (mouvement croisant) et par le lot Q, bloc D (NBL-D243 à NBL-D245).*
+- Les montants d’une embuscade ne sont pas recalculés par le point de reprise (comme pour toute embuscade). *Levé par
+  le lot Q, bloc B (NBL-D226).*
 - `--reprise-l` et `--reprise-m` sur `alliances/1` finissent souvent en `depot_refuse_au_cycle` : l’ouverture de
   `parite_fuzz` reprend les rapports de `test_cargaison_declarations`, qui ne font pas connaître les autres joueurs ;
   le dépôt du cycle réel refuse alors des lots que le filtre du fuzz acceptait (déclarations visant un autre joueur).
@@ -2526,12 +2546,678 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-o --base=7      
 
 ### Limites de O
 
-- Embuscade par plusieurs flottes (même monde ou plusieurs mondes traversés) : levée maintenue (NBL-D215).
-- Flotte en guerre avec un ordre exclusif (NBL-D212), protections (NBL-D210), `Z m` : levée maintenue.
+- Embuscade par plusieurs flottes (même monde ou plusieurs mondes traversés) : levée maintenue (NBL-D215). *Levé
+  par le lot Q, bloc D (NBL-D243)* : tir concentré, embuscades dans l’ordre du trajet.
+- Flotte en guerre avec un ordre exclusif (NBL-D212), protections (NBL-D210), `Z m` : levée maintenue. *Levés par le
+  lot Q, bloc D (NBL-D242, NBL-D244, NBL-D245).*
 - Un mouvement croisant pris en embuscade dont le trajet a une autre flotte d’un autre camp restée en guerre, même
-  avec un ordre exclusif, lève toujours (condition de NBL-D213 appliquée à son trajet).
-- Les montants d’une embuscade ne sont pas recalculés par le point de reprise (comme pour toute embuscade).
+  avec un ordre exclusif, lève toujours (condition de NBL-D213 appliquée à son trajet). *Depuis le lot Q, bloc D :
+  une flotte en guerre sans ordre exclusif y est une auteure de plus (NBL-D243) ; avec un ordre exclusif, elle est
+  tolérée (NBL-D242).*
+- Les montants d’une embuscade ne sont pas recalculés par le point de reprise (comme pour toute embuscade). *Levé par
+  le lot Q, bloc B (NBL-D226).*
 - Peu de cas : 6 tours nouvellement résolus sur les cinq séries mesurées.
+
+## Lot Q — bloc A
+
+Lot Q, bloc A ([NBL-D217](decisions.md) à [NBL-D224](decisions.md)) : arbitrages de règle ouverts avant le profil de
+partie complète (points Q1 à Q6 de l’inventaire, et volet règle de Q16, Q19, Q21, Q22).
+
+### Règles
+
+| Point | Décision | Code | Profils touchés |
+|---|---|---|---|
+| Q1 | +4 en ATT du Jihad contre la seule cible (NBL-D63 confirmée, NBL-D217) | aucun | aucun |
+| Q2 | Monde non protégé tenu en guerre par son propriétaire et ses alliés déclarés : reste au propriétaire (NBL-D218) | `ordinary_capture`, `_checkpoint._valid_allied_captures` | `alliances/1` |
+| Q3 | −1 par humain tué par les robots émigrés d’un Empereur ou d’un Antiquaire (NBL-D219) | score, `_valid_result_robot_cargo` | `robotron-emigration/1` à `robotron-tirs/1` |
+| Q4 | Part du Robotron d’une perte commune, VI et VP, dans R1 (NBL-D220) | score | `robotron-destructions/1` |
+| Q5 | « T x R I » de l’ancien propriétaire : `possession_requise` (NBL-D221) | poids 6, `_valid_result_robot_transforms` | `robotron-cargaison/1`, `robotron-tirs/1` |
+| Q6 | Attaque sans robot, flotte non vide : `vc_d_attaque_insuffisants` (NBL-D222) | poids 14, `_valid_result_robot_attacks` | `robotron-attaque/1` à `robotron-tirs/1`, `cargaison-populations/1` à `/3` |
+| Q16, Q19, Q21, Q22 | Règles tranchées pour les blocs moteur (NBL-D223) | aucun | aucun |
+
+Aucun de ces profils n’est proposé par un lanceur d’`examples/` : correction sur place (NBL-D55, précédent NBL-D114 /
+NBL-D154). Aucun motif ni évènement nouveau : le format publié est identique. Aucun paramètre nouveau. Le dépôt n’est
+pas touché (NBL-D70 inchangé). Aucun point n’a demandé de nouveau format : rien n’est reporté pour cette raison.
+
+### Mesure
+
+Processus séparés : référence `main` (`e9c9b0d`, copie `git archive` dans `/tmp/q/main`, outils de `main`), candidat
+la branche.
+
+| Mesure | Résultat |
+|---|---|
+| `parite_fuzz.py 300 --traces` (3 600 galaxies) | fichiers identiques octet pour octet ; 13 872 tours résolus des deux côtés |
+| `parite_fuzz.py 300 --traces --pirates` (1 200) | identiques octet pour octet ; 4 672 tours résolus |
+| `parite_fuzz.py 300 --traces --profils=alliances/1` | 292 galaxies identiques, 8 changent (Q2), aucun refus changé ; 1 162 tours résolus des deux côtés |
+| `tours_combines_mesure.py scenes 8 1500 --traces` | 7 290 tours identiques, 103 changent : tous Q6 (attaque 28, cargaison 9, tirs 9, c1 16, c3 19, c4 22), tous résolus des deux côtés ; aucune levée changée |
+| `tours_combines_mesure.py parties 21 10 --traces` | identiques octet pour octet (2 221 entrées de trace), compteurs identiques |
+| `robotron_mi_partie.py 11 40 -1 5 <mode>` (`attaque`, `emigration`, `robotron-cargaison`, `robotron-tirs`) | 0 levée seule des deux côtés, mêmes levées par monde non observé ; seul écart : `attaques_resolues` 120 → 119 (`attaque`, une attaque sans robot désormais refusée, Q6) |
+| Différentiel `robotron-destructions/1` (`/tmp/q/tools/diff_r1.py`, 1 000 galaxies, 3 996 tours) | 3 909 identiques ; 25 tours changent de motif (Q4 : tir concentré avec un Robotron), 62 tours suivants par le total reporté ; aucun monde, évènement publié, issue ou refus changé |
+
+`gardes_mesure.py` n’a pas été relancé : le bloc ne touche ni la garde ni le dépôt.
+
+**Tours qui changent, expliqués** :
+- Q2 (`/tmp/q/tools/q2.py`) : 20 tours où la règle joue dans les 8 galaxies (10 avec ordres, 10 sans ordre) ; chaque
+  fois un monde d’un joueur où lui et un joueur qui l’a déclaré allié sont seuls en guerre, neutralisé sur `main`
+  (`neutralisation_monde_dispute`), gardé sur la branche. Les autres tours de ces galaxies changent par voie de
+  conséquence.
+- Q6 : 103 tours combinés, chacun avec une attaque dont tous les VC à transformer sont détruits, flotte non vide :
+  issue appliquée et `attaque_robots` de 0 sur `main`, non appliquée `vc_d_attaque_insuffisants` sur la branche.
+- Q4 : 25 tours, motif `vaisseaux_detruits` d’un Robotron qui participe à un tir concentré.
+- Q3 et Q5 : aucun cas dans les séries différentielles (les scènes n’émigrent pas de robots d’un Empereur et ne
+  croisent pas « D x R » et « T x R I ») ; couverts par les tests ciblés et par le fuzz de `robotron-emigration/1`
+  (9 humains tués par des robots émigrés hors Robotron sur 50 parties, oracle exact).
+
+**Reprises** : Q2, 14 tours repris exacts (10 sans ordre, 4 avec les lots que le dépôt du cycle accepte ; 6 tours
+réduits n’ont plus la règle) ; Q6, 103 tours sur 103 repris exacts (`cycle_restore`). Contrefaçons refusées : voir
+NBL-D218, NBL-D219, NBL-D221, NBL-D222 (`tests/test_lot_q.py`, `tests/test_tours_combines.py`).
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_lot_q.py tests/test_tours_combines.py
+mkdir -p /tmp/q/main && git archive main | tar -x -C /tmp/q/main
+(cd /tmp/q/main && PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > ref.json)   # et --pirates, --profils=alliances/1
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > cand.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer ref.json cand.json
+(cd /tmp/q/main && PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 8 1500 --traces > sc_ref.json)
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 8 1500 --traces > sc_cand.json
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer sc_ref.json sc_cand.json   # 103 écarts, tous Q6
+```
+
+### Limites du bloc A
+
+- Q2 : les autres captures ne sont toujours pas recalculées par le point de reprise ; seule la condition de NBL-D218
+  l’est. Les familles Missionnaire, Robotron et trésors n’ont pas d’alliances (NBL-D178, inchangé).
+- Q3 : dans `robotron-emigration/1` et `robotron-bombe/1`, le motif `populations_detruites` de l’Empereur et de
+  l’Antiquaire n’est pas recalculé par le point de reprise (niveau existant).
+- Q4 : le motif `vaisseaux_detruits` n’est pas recalculé par le point de reprise (niveau existant).
+- Q5 : « T x VI I » (poids 7) et « C x I » (poids 6) de l’ancien propriétaire d’un monde pris au poids 5 ne sont pas
+  contrôlés sur la possession.
+- Q16, Q19, Q21, Q22 : règles tranchées (NBL-D223), levées maintenues jusqu’aux blocs moteur.
+
+## Lot Q — bloc B
+
+Lot Q, bloc B ([NBL-D225](decisions.md) à [NBL-D233](decisions.md)) : trous du point de reprise (points Q7 à Q13 de
+l’inventaire). Le point de reprise ne rejoue pas la résolution : il contrôle le `Resolution` stocké contre
+l’instantané, le lot gelé et le plan de tirages. Ce bloc ajoute des contrôles. Il ne change ni la résolution, ni le
+format publié, ni le dépôt (NBL-D70 inchangé, NBL-D55 : aucune version de profil nouvelle). Les paramètres nouveaux
+des outils sont tous optionnels. Les doubles de `BlockadeWindow`, `plan_piracy` et `_apply_piracy` ne sont pas touchés.
+
+### Règles
+
+| Point | Contrôle | Code | Contrefaçons refusées (`point_de_reprise_incoherent`) |
+|---|---|---|---|
+| Q7 | Embuscade de tout trajet recalculée par `plan_fleet_ambushes` (ou `transit_outside_slice`), sur l’état d’avant les déplacements du poids 14 (NBL-D225) | `_valid_result_routes` | embuscade retirée d’un trajet qui continue (`neutralisation-mines/1`, graine 23) ; embuscade retirée d’un trajet vidé (`pilote-ordinaire/6`, graine 0) |
+| Q8 | Montants des embuscades recalculés ; combat lu (NBL-D226) | `_valid_result_routes` | perte de VC −1, +1 |
+| Q9 a | Motif `populations_detruites` recalculé hors registre `robot_cargo` (NBL-D227) | `_valid_destroyed_populations` | motif du Robotron −2, +2 |
+| Q9 b | Évènements du conflit sur un monde rejoué : exactement le bloc rejoué (NBL-D228) | `_valid_concurrent_robot_attacks`, `_valid_robot_emigration_clashes` | doublon de `populations_tuees`, `robots_detruits`, `capture_robots` juste avant le bloc, motif accordé ou non |
+| Q9 c | Attaque seule d’un monde touché rejouée sur l’état du moment (NBL-D228) | `_world_at_attack`, `_robot_assault` | survivants, propriétaire, capture retirée, populations tuées réduites (`robotron-tirs/1`) |
+| Q10 | `capture_emigration` du poids 5 groupées, dans l’ordre des mondes, avant les conflits des robots arrivés (NBL-D229) | `_valid_emigration_captures_ordered` | capture déplacée après le bloc rejoué ; avant le déchargement |
+| Q11 | Registre final des convertis recalculé ; étape « Conversion » rejouée par `_apply_conversion` (NBL-D230) | `_valid_result_converts` | +5, −1, monde ajouté, monde retiré, conversion gonflée avec registre accordé |
+| Q12 | Martyrs en cargaison : exacts sans tir concentré, bornés sinon (NBL-D232) | `_valid_cargo_martyrs` | martyrs et motif retirés ; martyr imputé au propriétaire |
+| Q13 | VI et VP des mondes traversés recalculés depuis l’instantané et le lot gelé (NBL-D231) | `_protections_before_fourteen` | instantané avec 2 VI de P sur W3, cadres accordés (la résolution lève) ; même instantané, cadres sans VI ; cadres avec 2 VI que l’instantané n’a pas |
+
+Avant correction, chacune de ces contrefaçons était acceptée par le point de reprise (`None`) ; tests dans
+`tests/test_lot_q_reprise.py` (14 tests).
+
+### Mesure
+
+**Reprises.** Chaque tour résolu par le cycle réel est repris depuis son point de reprise. Un faux refus est un tour
+légitime que le point de reprise refuse.
+
+| Outil | Tours repris exacts | Faux refus |
+|---|---|---|
+| `parite_fuzz.py 300 --reprise-tous`, bases 20261213 / 7 / 99 | 6 936 / 6 895 / 6 883 | 0 |
+| idem `--pirates` | 2 336 / 2 312 / 2 308 | 0 |
+| `parite_fuzz.py 300 --reprise-l`, bases 20261213 / 7 / 99 | 165 / 199 / 161 | 0 |
+| idem `--pirates` | 114 / 126 / 112 | 0 |
+| `parite_fuzz.py 300 --reprise-m`, bases 20261213 / 7 / 99 | 41 / 34 / 26 | 0 |
+| idem `--pirates` | 32 / 25 / 32 | 0 |
+| `parite_fuzz.py 300 --reprise-o`, bases 20261213 / 7 / 99 | 1 / 1 / 0 | 0 |
+| idem `--pirates` | 2 / 1 / 0 | 0 |
+| `parite_fuzz.py 300 --reprise-embuscades`, bases 20261213 / 7 / 99 | 34 / 27 / 30 | 0 |
+| idem `--pirates` | 31 / 27 / 41 | 0 |
+| `parite_fuzz.py 300 --profils=embuscade-orbite/1,traversee-trou-noir/1,alliances/1` : `-tous` / `-l` / `-m` / `-o` / `-embuscades` | 1 232 / 36 / 7 / 1 / 6 | 0 |
+| `tours_combines_mesure.py scenes 8 1500 --reprise-tous` | 7 393 (tous les tours combinés résolus) | 0 |
+| `tours_combines_mesure.py parties 21 60 --reprise-tous` | 13 099 (13 119 tours, 20 levés à la résolution) | 0 |
+| `robotron_mi_partie.py 11 40 -1 5 <mode> --reprise` : `attaque`, `emigration`, `bombe`, `cargaison`, `cargaison-c3`, `cargaison-c4`, `robotron-cargaison`, `robotron-tirs` | 494, 497, 509, 500, 507, 499, 505, 506 (tous les tours résolus) | 0 |
+| `reprise_lot_q_mesure.py 1 300` (chaîne du Missionnaire : conversion, émigration, déconversion, Jihad) | 3 531 (875, 861, 895, 900) | 0 |
+| `fuzz_game(…, restore=True)` de `test_missionnaire_cargaison`, 300 parties | 900 / 900 | 0 |
+| `fuzz_game(…, restore_all=True)` de `test_missionnaire_tirs`, 300 parties (1 196 convertis tués, 766 martyrs) | 885 / 885 | 0 |
+
+Dans `alliances/1`, le dépôt du cycle refuse des lots du générateur (`depot_refuse_au_cycle` : 512 sous `--reprise-tous`,
+21 sous `--reprise-l`) : ces tours ne sont pas résolus et n’atteignent pas le point de reprise. Le décompte est le même
+sur `1f5d14d` (21 sous `--reprise-l`). La chaîne du Missionnaire a 28 tours levés à la résolution
+(`surpopulation_et_mine_hors_tranche`, comportement de la base), non comptés.
+
+**Résolution inchangée.** Référence `1f5d14d` (bloc A, copie `git archive` dans `/tmp/q/b_base`, outils de la
+référence), candidat la branche, processus séparés.
+
+| Mesure | Résultat |
+|---|---|
+| `parite_fuzz.py 300 --traces`, bases 20261213 / 7 / 99 (3 600 galaxies chacune) | identiques octet pour octet ; 13 872 / 13 790 / 13 766 tours résolus des deux côtés |
+| idem `--pirates` (1 200 galaxies) | identiques octet pour octet ; 4 672 / 4 624 / 4 616 tours |
+| `--profils=embuscade-orbite/1,traversee-trou-noir/1,alliances/1` | identiques octet pour octet ; 3 488 tours |
+| `tours_combines_mesure.py scenes 8 1500 --traces` | identiques octet pour octet (7 393 tours) |
+| `tours_combines_mesure.py parties 21 10 --traces` | identiques octet pour octet (2 221 entrées) |
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_lot_q_reprise.py
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-tous --base=7       # et --pirates, --reprise-l/-m/-o/-embuscades
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60 --reprise-tous
+PYTHONPATH=src:tests python3 tests/robotron_mi_partie.py 11 40 -1 5 robotron-tirs --reprise
+PYTHONPATH=src:tests python3 tests/reprise_lot_q_mesure.py 1 300
+mkdir -p /tmp/q/b_base && git archive 1f5d14d | tar -x -C /tmp/q/b_base
+(cd /tmp/q/b_base && PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > ref.json)
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > cand.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer /tmp/q/b_base/ref.json cand.json
+```
+
+### Limites du bloc B
+
+- Q8 : le combat du poids 14 n’est pas recalculé : tirs de flotte, tirs concentrés, tirs sur les protections et sur
+  les mondes, cargaison au poids 14. Ses montants restent lus des évènements, sous les contrôles existants. Le refaire
+  demande un lot dédié (effort L).
+- Q11 : une émigration vers un trou noir (`emigration_perdue`) ne publie pas les convertis partis. Sur ce tour, le
+  registre du monde est seulement encadré, et l’étape « Conversion » n’est pas rejouée. La déconversion et la mortalité
+  par surpopulation sont lues de leurs évènements.
+- Q12 : avec un tir concentré sur la flotte, les martyrs de chaque auteur sont bornés, non exacts : le partage N / C
+  entre les tireurs n’est pas refait.
+- Q13 : seuls les mondes traversés sont recalculés. Les pertes de VI et VP du poids 14 restent lues des évènements.
+- Q9 : les attaques concurrentes sur un monde touché lèvent toujours à la résolution (NBL-D201). Le point de reprise
+  refuse donc tout résultat de ce cas.
+- Q7 : les pertes de combat du poids 14 qui précèdent les déplacements sont lues, non recalculées (même limite que Q8).
+
+## Lot Q — bloc C
+
+Lot Q, bloc C ([NBL-D234](decisions.md) à [NBL-D241](decisions.md)) : robots et émigrations (points Q14 à Q19 de
+l’inventaire). Corrections sur place (NBL-D55) : seuls changent des tours qui levaient ; format publié identique
+(aucun type d’évènement nouveau ; Q19 publie plusieurs groupes `*_par_bombe` d’un même monde, types existants) ;
+dépôt non touché. NBL-D114 n’est pas utilisée. Paramètres nouveaux tous facultatifs ; les doubles de
+`BlockadeWindow`, `plan_piracy` et `_apply_piracy` ne sont pas touchés.
+
+### Règles
+
+| Point | Décision | Code | Levée avant → après | Contrefaçons refusées (`point_de_reprise_incoherent`) |
+|---|---|---|---|---|
+| Q14 | Conflit A4 au poids 5 sur un monde possédé ou robotisé (robots du monde avec leur propriétaire), puis attaque de toute la population (NBL-D234) | `_resolve_robot_emigrations(neutral=, built=)`, `_concurrent_robot_attacks(phase=, emptied=)`, `_robot_meetings` | `emigrations_robots_concurrentes_hors_tranche`, `emigration_robots_et_populations_hors_tranche` → résolus (restent : même joueur robots et populations, convertis) | population sans pertes, lecture séquentielle, perte retirée ou changée, monde vidé retiré de `robots`, prise retirée ou réattribuée, propriétaire changé, populations tuées retirées ou réduites |
+| Q15 | Règle écrite (convertis = populations, partage N / C de NBL-D53) ; non codée : aucun profil n’a convertis et robots (NBL-D235) | — | inchangé (inatteignable) | — |
+| Q16 | Humains contre les robots du monde, 4 contre 1 (NBL-D223, NBL-D236) | `_humans_on_robots` | `emigration_vers_monde_robotise_hors_tranche` → résolu en R6+ (restent : R3 à R5, mine robotisée) | tués ou robots détruits changés, monde gardé dans `robots`, propriétaire changé |
+| Q17 | Conflit lu sur le monde du moment, sans condition (NBL-D237) | `_robot_attack_conflict` | `attaques_robots_concurrentes_hors_tranche` → résolu | conflit lu sur l’ouverture, perte du propriétaire changée |
+| Q18 | Robots lancés, flotte vide (NBL-D238) | `_resolve_robot_attacks` | `attaque_robots_flotte_videe_hors_tranche` → résolu (inatteignable) | — (contrôle de `flotte_vide` étendu, sans cas légitime à reprendre) |
+| Q19 | Bombe d’abord, robots sur le monde rasé ; bombes partagées à parts égales (NBL-D223, NBL-D239) | `_resolve_deferred_attacks`, `bomb_shares`, `_resolve_bombs` | `bombes_concurrentes_hors_tranche`, `bombe_et_attaque_robots_hors_tranche` (deux joueurs) → résolus | conflit avant la bombe, monde laissé rasé et neutre, tout au premier largueur, partage inégal |
+
+Tests : `tests/test_lot_q_robots.py` (22 tests) ; tests existants adaptés à la règle nouvelle :
+`test_attaques_concurrentes.py` (`DisturbedWorldTests`), `test_emigrations_concurrentes.py`,
+`test_robotron_bombe.py`, `test_robotron_cargaison.py`, `test_robotron_emigration.py` (vérificateurs de fuzz : Q16
+recalculé indépendamment, robots d’un monde bombé et attaqué).
+
+### Mesure
+
+**Différentiel de résolution.** Référence `2c29f86` (bloc B, copie dans `/tmp/q/c_base`), candidat la branche,
+processus séparés.
+
+| Mesure | Résultat |
+|---|---|
+| `parite_fuzz.py 300 --traces`, bases 20261213 / 7 | identiques octet pour octet |
+| idem `--pirates` | identiques octet pour octet |
+| `tours_combines_mesure.py scenes 8 3000 --traces` | 14 900 tours identiques, aucune levée |
+| `tours_combines_mesure.py scenes 13 3000 --traces` | 15 050 identiques ; 1 nouvellement résolu (`tirs:13:101:M+K`, `attaques_robots_concurrentes_hors_tranche`, Q17) ; 0 écart interdit |
+| Fuzz R9 (`fire_diff.py`, `robotron-tirs/1`, graines 1 à 8 × 200 parties, tours enregistrés sur la référence et rejoués sur le candidat) | 4 418 tours : 4 262 résolus identiques, 30 levés identiques (19 `surpopulation_a_l_arrivee`, 6 `interaction_en_trajet_hors_tranche`, 3 `emigration_vers_monde_robotise_hors_tranche` de mine robotisée, 2 `surpopulation_et_mine_hors_tranche`) ; 126 nouvellement résolus ; 0 autre changement |
+| `tours_combines_mesure.py parties 21 10 --traces` ; `robotron_mi_partie.py 11 40 -1 5 <mode>` | identiques en `robots`, `construction`, `attaque` ; ailleurs les parties divergent. Première divergence de chaque mode (`pa_trace.py`, `mi_trace.py`) : un tour combiné où la référence lève `emigration_vers_monde_robotise_hors_tranche` (Q16 : `cargaison-c3` des parties, `emigration`, `cargaison`, `cargaison-c3`, `cargaison-c4`, `robotron-cargaison`, `robotron-tirs`) ou `bombe_et_attaque_robots_hors_tranche` (Q19 : `bombe`), que le candidat résout ; la partie avance alors autrement, et les suivantes aussi (générateur aléatoire partagé) |
+
+Levées des tours combinés du fuzz R9 par motif (graines 1 à 8, tours de la référence) :
+
+| Motif | Avant | Après |
+|---|---|---|
+| `bombes_concurrentes_hors_tranche` | 63 | 0 |
+| `bombe_et_attaque_robots_hors_tranche` | 20 | 0 |
+| `emigration_robots_et_populations_hors_tranche` | 19 | 0 |
+| `emigrations_robots_concurrentes_hors_tranche` | 13 | 0 |
+| `emigration_vers_monde_robotise_hors_tranche` | 14 | 3 (mine robotisée) |
+| `surpopulation_a_l_arrivee`, `interaction_en_trajet_hors_tranche`, `surpopulation_et_mine_hors_tranche` | 19, 6, 2 | 19, 6, 2 |
+
+Sur les parties de `robotron_mi_partie.py` (tous les modes) et `parties 21 10`, les pas où une levée de bloc C
+apparaît : 31 dans la référence (30 Q16, 1 Q19), 6 dans le candidat (6 Q16, toutes de mine robotisée).
+`attaques_robots_concurrentes_hors_tranche` (Q17) : 1 → 0 (scènes, graine 13).
+
+**Reprises.** Chaque tour résolu passe par le cycle réel et le point de reprise. Un faux refus est un tour légitime
+refusé.
+
+| Outil | Tours repris exacts | Faux refus |
+|---|---|---|
+| `parite_fuzz.py 300 --reprise-tous` | 6 936 | 0 |
+| idem `--pirates` | 2 336 | 0 |
+| `tours_combines_mesure.py scenes 8 1500 --reprise-tous` | 7 393 | 0 |
+| `tours_combines_mesure.py parties 21 60 --reprise-tous` | 13 150 (13 173 tours, 23 levés à la résolution) | 0 |
+| `robotron_mi_partie.py 11 40 -1 5 <mode> --reprise` : `robots`, `construction`, `attaque`, `emigration`, `bombe`, `cargaison`, `cargaison-c3`, `cargaison-c4`, `robotron-cargaison`, `robotron-tirs` | 477, 510, 494, 491, 508, 492, 499, 484, 502, 501 | 0 |
+| `fire_diff.py replay --reprise` : tours nouvellement résolus du fuzz R9 (graines 1 à 8) | 119 (7 lots refusés par le dépôt du cycle, `depot_refuse_au_cycle`, n’atteignent pas le point de reprise) | 0 |
+| `fire_diff.py live <graine> 20` (tout tour résolu d’une partie R9, cycle réel) | 458 (graines 1 à 4 : 113, 114, 120, 111 ; dont 6 mondes bombés par deux joueurs, `q19_bombes`) | 0 |
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_lot_q_robots.py
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60 --reprise-tous
+PYTHONPATH=src:tests python3 tests/robotron_mi_partie.py 11 40 -1 5 robotron-tirs --reprise
+mkdir -p /tmp/q/c_base && git archive 2c29f86 | tar -x -C /tmp/q/c_base
+(cd /tmp/q/c_base && PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 13 3000 --traces > ref.json)
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 13 3000 --traces > cand.json
+```
+
+### Limites du bloc C
+
+- Q15 : règle écrite, non codée ; la levée demeure (inatteignable sans profil qui combine convertis et robots).
+- Q16 : la levée demeure dans les profils R3 à R5 (pas de rejeu du poids 5 des robots dans leur point de reprise),
+  sur une mine robotisée (main-d’œuvre et compteurs non tranchés), et pour « D x N » sur un monde robotisé
+  (`dechargement_sur_monde_robotise_hors_tranche`).
+- Q14, Q19 : un même joueur qui envoie robots et populations vers un monde, ou qui largue une bombe et lance des
+  robots sur un même monde, lève toujours (refusé au dépôt).
+- Q18 : inatteignable (les VC sont détruits avant les VT) ; testé en appel direct seulement.
+- Point de reprise : le combat du poids 14 et les tirs sur les populations restent lus de leurs évènements (NBL-D226).
+
+## Lot Q — bloc D
+
+Lot Q, bloc D ([NBL-D242](decisions.md) à [NBL-D249](decisions.md)) : trajets, embuscades, protections et trésor
+(points Q20 à Q26 de l’inventaire ; Q21 et Q22 tranchés par NBL-D223). Corrections sur place (NBL-D55) : chaque
+règle ne joue que là où le profil levait (`interaction_en_trajet_hors_tranche`,
+`embuscade_multiple_ou_neutre_hors_tranche`, `protections_absentes_hors_tranche`,
+`contenant_de_tresor_non_statique`) ; aucun type d’évènement ni motif nouveau (nouveautés de contenu : NBL-D243,
+NBL-D244, NBL-D248) ; dépôt non touché. NBL-D114 n’est pas utilisée. Paramètres nouveaux tous facultatifs
+(`extended`, `exclusive`, `idle`) et transmis seulement dans leurs profils ; les doubles de `BlockadeWindow`,
+`plan_piracy` et `_apply_piracy` ne sont pas touchés.
+
+### Règles
+
+| Point | Décision | Code | Levée avant → après | Contrefaçons refusées (`point_de_reprise_incoherent`) |
+|---|---|---|---|---|
+| Q20 | Flotte en guerre à ordre exclusif resté au lot : laisse passer le trajet croisé (NBL-D242) | `_ambush_turn._clear(exclusive=)`, `plan_fleet_ambushes(extended=)` | `interaction_en_trajet_hors_tranche` → résolu | embuscade ajoutée par la flotte à ordre exclusif ; refus du poids 1 publié à tort |
+| Q21 | Plusieurs auteures : un tir concentré par monde, dans l’ordre du trajet ; pertes partagées (NBL-D60) (NBL-D223, NBL-D243) | `duel.resolve_concentrated_ambush`, `_ambush_turn._strike`, `AmbushLeg`, `route_trail` | `embuscade_multiple_ou_neutre_hors_tranche` → résolu (reste : flotte neutre) ; trajets croisés pris en embuscade → résolus | perte à une seule auteure, part ±1, auteure passée en paix, embuscade retirée, auteures de deux mondes échangées, flotte armée plantée aux cadres |
+| Q22 | VI et VP d’un monde traversé embusquent (force d’un VC, ATT du propriétaire), sauf `Z m`, alliance ou ordre exclusif (NBL-D223, NBL-D244) | `_ambush_turn._shield_force`, `_plan(extended=)`, `plan_shield_ambushes` ; `transit_outside_slice(exclusive=)` | `interaction_en_trajet_hors_tranche` → résolu (reste : monde neutre) | embuscade des protections retirée, perte imputée à une flotte, VI et VP effacés des cadres |
+| Q23 | Tir sur des protections absentes : sans effet, `cible_vide` (NBL-D248) | `plan_protection_shots(idle=)`, `ProtectionShot.idle` ; `_checkpoint._valid_protection_fire_idle` | `protections_absentes_hors_tranche` → résolu | VI ajoutés à un monde vide, issue passée appliquée, `cible_vide` pour un tir réel |
+| Q24 | `Z m` sur un monde d’un trajet croisé : règle ordinaire de `Z m` (NBL-D245) | `_clear` (flottes du déclarant), `_plan` | `interaction_en_trajet_hors_tranche` → résolu (reste : forces tierces, possession changée, inchangés) | embuscade ajoutée sur le monde annulé |
+| Q25 | Profils sans embuscade de flotte : flotte vide, en paix, partante ou à ordre exclusif ignorée ; flotte en guerre immobile lève toujours (NBL-D246) | `transit_outside_slice(exclusive=)` | `interaction_en_trajet_hors_tranche` → résolu en partie | flotte en paix ou partie passée en guerre aux cadres |
+| Q26 | Porteur de trésor pris en embuscade : repère avancé ; vidé, enveloppe attribuable D15 (NBL-D247) | `treasure_ambush_supported`, `advance_treasure_orbit(ambush=)` | `contenant_de_tresor_non_statique` (embuscade) → résolu | embuscade retirée du trajet du porteur |
+
+Point de reprise (NBL-D249) : `_valid_result_routes` rejoue les fonctions de la résolution (`plan_fleet_ambushes`
+avec `extended`, `transit_outside_slice` avec `exclusive`, `plan_shield_ambushes`) et compare `route_trail` ; il
+exige qu’une flotte armée d’un monde traversé vienne de l’instantané ou d’un ordre du lot gelé ; `_valid_crossed_routes`
+lui délègue les flottes restées, les `Z m` et les embuscades des trajets croisés.
+
+Tests : `tests/test_lot_q_trajets.py` (19 tests, dont galaxies du fuzz rejouées par le cycle réel et leurs
+contrefaçons) ; tests existants adaptés (`test_ambush_turn.py`, `test_embuscades_multiples.py`,
+`test_flottes_presentes.py`, `test_trajets_lancables.py`, `test_trajets_croises.py`, `test_protection_fire_turn.py`,
+`test_treasure_route_turn.py`, `test_ambush_suppression_turn.py`, `test_route_turn.py`, `test_lot_q_reprise.py`,
+`test_tours_combines.py`, `test_capture_turn.py`, `test_parite_depot_resolution.py`) : les cas qui levaient lèvent
+sous `parite_fuzz.before_d()` et se résolvent sans ; `before_p8` (donc toute la chaîne `before_p1` à `before_p8`)
+retire aussi le bloc D, postérieur au lot P. Suite complète : 1 840 tests, OK.
+
+### Mesure
+
+**Différentiel de résolution.** Référence `15dd049` (bloc C, copie dans `/tmp/q/d_base`), candidat la branche
+(`/tmp/q/d_cand`), processus séparés.
+
+| Mesure | Résultat |
+|---|---|
+| `parite_fuzz.py 300 --traces`, bases 20261213 / 7 / 99 | 0 écart ; 6 / 4 / 16 tours nouvellement résolus, tous des levées du bloc |
+| idem `--pirates` | 0 écart ; 14 / 4 / 13 tours nouvellement résolus, tous des levées du bloc |
+| `parite_fuzz.py --seul-d` (candidat avec et sans `before_d`) | mêmes 57 tours ; tous les autres identiques |
+| `tours_combines_mesure.py scenes 8 3000 --traces` | 14 900 tours identiques octet pour octet |
+| `tours_combines_mesure.py scenes 13 3000 --traces` | 15 051 tours identiques octet pour octet |
+| `tours_combines_mesure.py parties 21 60 --traces` (la partie avance sous `before_d` côté candidat, NBL-D249) | 13 107 identiques ; 12 nouvellement résolus ; 10 levés autrement (8 `embuscade_revisite_extremite_hors_tranche`, 2 `cargaison_populations_et_perte_de_vaisseaux_hors_tranche`, tous `interaction_en_trajet_hors_tranche` avant) ; 0 écart interdit |
+
+Les 57 tours du fuzz (`interaction_en_trajet_hors_tranche` 49, `embuscade_multiple_ou_neutre_hors_tranche` 8),
+attribués en retirant une règle à la fois : Q20 27, Q21 12 (dont 4 où une auteure a une part nulle), Q22 22
+(2 tours relèvent de deux points). Q23 à Q26 n’apparaissent pas dans le fuzz : tests dédiés.
+
+Levées par motif (tous les tours combinés et lots seuls de `parties 21 60` et de `robotron_mi_partie.py 11 40 -1 5`
+dans tous les modes ; parties divergentes, donc ordres de grandeur) :
+
+| Motif | Avant | Après |
+|---|---|---|
+| `interaction_en_trajet_hors_tranche` | 589 | 67 |
+| `protections_absentes_hors_tranche` | 3 | 0 |
+| `embuscade_multiple_ou_neutre_hors_tranche` (fuzz) | 8 | 0 |
+| `embuscade_revisite_extremite_hors_tranche` (nouvelle, levée déplacée) | 0 | 44 |
+| `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` (levée déplacée) | 0 | 17 |
+| `bombe_flotte_videe_hors_tranche` (levée déplacée) | 0 | 4 |
+
+`parties 21 60` seules : `combine:interaction_en_trajet_hors_tranche` 23 → 12 ; `lot_seul_leve` 128 → 40 (dont
+`interaction_en_trajet_hors_tranche` 73 → 8). Les `interaction_en_trajet_hors_tranche` restantes (classées par
+`classer_d.py`) sont toutes des flottes en guerre immobiles dans un profil sans embuscade de flotte (Q25 maintenu)
+ou des mondes neutres.
+
+**Reprises.** Chaque tour résolu passe par le cycle réel et le point de reprise. Un faux refus est un tour légitime
+refusé.
+
+| Outil | Tours repris exacts (bases 20261213 / 7) | Faux refus |
+|---|---|---|
+| `parite_fuzz.py 300 --reprise-tous` | 6 944 / 6 920 | 0 |
+| idem `--pirates` | 2 342 / 2 336 | 0 |
+| `parite_fuzz.py 300 --reprise-d` (tours où joue une règle du bloc) ; `--pirates` | 6 / 16 ; 4 / 14 | 0 |
+| `--reprise-embuscades` ; `--pirates` | 37 / 38 ; 34 / 36 | 0 |
+| `--reprise-l` ; `--pirates` | 170 / 210 ; 115 / 137 | 0 |
+| `--reprise-m` ; `--pirates` | 34 / 31 ; 32 / 25 | 0 |
+| `--reprise-o` ; `--pirates` | 1 / 1 ; 2 / 2 | 0 |
+| `tours_combines_mesure.py scenes 8 1500 --reprise-tous` | 7 393 | 0 |
+| `tours_combines_mesure.py parties 21 60 --reprise-tous` | 13 293 | 0 |
+| `robotron_mi_partie.py 11 40 -1 5 <mode> --reprise` : (base), `robots`, `construction`, `attaque`, `emigration`, `bombe`, `cargaison`, `cargaison-c3`, `cargaison-c4`, `robotron-cargaison`, `robotron-tirs` | 499, 495, 497, 494, 475, 510, 512, 484, 509, 499, 489 | 0 |
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_lot_q_trajets.py
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --seul-d --base=7
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-d --pirates --base=7
+mkdir -p /tmp/q/d_base && git archive 15dd049 | tar -x -C /tmp/q/d_base
+(cd /tmp/q/d_base && PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60 --traces > ref.json)
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60 --traces > cand.json
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer ref.json cand.json
+```
+
+### Limites du bloc D
+
+- Monde ou flotte neutre sur un trajet : lève toujours (`interaction_en_trajet_hors_tranche`,
+  `embuscade_multiple_ou_neutre_hors_tranche`) ; c’est une limite, pas une règle : R02 § VII.2 dit que le joueur
+  neutre « ne se défend jamais. Cependant, il fera des embuscades avec ses vaisseaux », mais son niveau d’ATT n’est
+  pas tranché. L’embuscade neutre reste à faire dans un futur profil (rédaction corrigée après la revue du lot Q,
+  NBL-D243, NBL-D244).
+- Q25 : dans les profils sans embuscade de flotte, une flotte en guerre, immobile et sans ordre exclusif lève
+  toujours : y introduire l’embuscade de flotte serait une règle nouvelle pour ces profils.
+- Trajet qui revisite son départ ou son arrivée sur un monde d’embuscade : lève
+  (`embuscade_revisite_extremite_hors_tranche`) ; des tours levaient avant pour une autre raison.
+- Levées déplacées : un tour qui levait au trajet peut lever plus loin (`cargaison_populations_et_perte_de_vaisseaux`,
+  `bombe_flotte_videe`) quand l’embuscade vide une flotte chargée ; ces règles restent hors tranche.
+- Dépôt (NBL-D156) inchangé : le refus d’un trajet par un monde où sont publiées des protections ou une flotte en paix
+  d’un autre camp devient excessif dans les profils de la règle (bloc E).
+  *Relâché en partie par le bloc E* (NBL-D251) : protections d’un autre joueur non neutre dans le sous-cas mesuré, flotte
+  publiée vide ; une flotte publiée armée (en paix ou alliée comprise, posture non publiée) reste refusée.
+- Points d’un Robotron pour les vaisseaux détruits par ses protections en embuscade : comptés à la résolution, non
+  recalculés au point de reprise (comme les autres points du poids 14, NBL-D226).
+- Ordre exclusif des protections : aucun ordre de tir des VI ou VP n’existe ; le cas est vide.
+- `Z m` avec forces tierces sur un trajet croisé : lève toujours (`annulation_embuscade_forces_tierces_hors_tranche`).
+- Une auteure dont la part de perte est nulle n’est pas publiée ; le point de reprise la retrouve par le rejeu.
+- Le combat du poids 14 et les tirs restent lus de leurs évènements au point de reprise (NBL-D226).
+
+## Lot Q — bloc E
+
+Lot Q, bloc E ([NBL-D250](decisions.md) à [NBL-D261](decisions.md)) : dépôt, refus excessifs et fuites (points Q27
+à Q39 de l’inventaire, et relâchement de NBL-D156 permis par le bloc D). Seul le dépôt change, sur place (NBL-D55) :
+`knowledge.validate` (donc l’aperçu), `GameTurns.submit` et la garde `_combat_guard.combat_guard`. Aucun fichier de la
+résolution ni du point de reprise n’est touché ; codes de refus existants ; paramètres nouveaux facultatifs ; les
+doubles de `BlockadeWindow`, `plan_piracy` et `_apply_piracy` ne sont pas touchés.
+
+Règle (NBL-D70) : un refus n’est relâché que pour un sous-cas où la résolution ne lève jamais seule, au tour du lot
+et aux trois tours suivants sans ordre ; l’information cachée (ordres d’autrui, mondes non observés, posture et
+alliances d’autrui) reste l’exception connue. Une fuite est fermée en refusant au dépôt ce que la résolution lèverait.
+
+### Règles
+
+| Point | Décision | Code | Refus (mesure) avant → après | Nouvellement acceptés ; levées |
+|---|---|---|---|---|
+| Q37, NBL-D156 | Traversée d’un monde protégé d’un autre joueur non neutre, peuplé, sans autre ordre du lot sur lui ni sur la flotte (hors posture et apports), trajet sans revisite d’une extrémité, flotte sans population ni bombe : tolérée dans les profils des trajets croisés (NBL-D251) | `knowledge.shield_transit_tolerated` (dépôt et garde) | `tout` 452 → 245 ; `parite` 1 035 → 944 ; `parite-pirates` 337 → 301 | 154 ; 93 ; 36 — 0 levée réelle |
+| NBL-D156 | Flotte d’un autre camp publiée vide, non visée par le lot : ne fait plus refuser (profils des trajets croisés) (NBL-D251) | `knowledge.transit_fleet_armed` | (compté avec la ligne précédente) | idem |
+| fuite | Monde propre protégé que l’ouverture peut vider : refusé hors garde (NBL-D251) | `knowledge.own_shield_may_turn_neutral` | — | — |
+| fuite | Monde neutre protégé « pris » par une émigration que le blocage du poids 1 peut refuser : refusé (NBL-D251) | `knowledge.emigration_may_be_blocked` | `parite-pirates` : levées des lots acceptés 13 → 12 | — |
+| Q38 | MEVA du poids 12 déduite avant le trajet, quand les VC au poids 12 sont exacts (NBL-D256) | `knowledge.meva_before_route` | (profil non lançable, test) | — |
+| Q29 | Tirs concentrés sur des protections acceptés dans tout profil de `combat_fallback_supported` (NBL-D254) | `knowledge.concentrated_protection_fire_refused` | `parite-pirates` 3 → 0 | 3 — 0 levée |
+| Q33 | Plafond de toutes les technologies, d’après la fiche (niveau et crédit), et DEP après recherche, hors garde (NBL-D252) | `_combat_guard.fiche_research_refusals` (appelée par `submit`) | fuite fermée (tests) | — |
+| Q34 | ALI au-delà de 1 sans renseignements : refusé partout (NBL-D253) | idem | `parite` 0 → 4 (4 levées réelles des lots acceptés fermées : 40 → 36) ; `parite-pirates` 0 → 3 (16 → 12, avec la ligne de l’émigration) | — |
+| Q35 | Crédit non publié : écart accepté (NBL-D255) | — | — | — |
+| Q36 | Le brouillon lit la classe et la CAR de la fiche (NBL-D257) | `PlayerTurn.fiche_role`, `fiche_car` ; `preview(own_role=, own_car=)` | (test) | — |
+| Q39 | Protections mixtes versées par le lot : fuite fermée depuis P8 (NBL-D253) | — | aucune levée | — |
+| Q30 | Bombe impossible même au plus haut (VC sous 25) : sans refus (NBL-D258) | `_combat_guard.bomb_build_idle` | `tout` 280 → 92 ; `dxr` 42 → 9 | 232 ; 34 — 0 levée réelle |
+| Q28 | « D x R » qui prend le monde à coup sûr : transferts vers VP et VI acceptés (NBL-D259) ; *resserré après la revue* : aucune arrivée d’autrui possible au poids 5 ni robots constructibles par le propriétaire (NBL-D265) | `knowledge.robot_landing_certain` | `dxr` 806 → 508 ; après NBL-D265 : 802 | 268 — 0 levée ; après NBL-D265 : 2 — 0 levée |
+| Q27 | Plusieurs chargements explicites dans la place et le stock au plus bas : acceptés (garde) (NBL-D260) | `_combat_guard.loads_share_stock` | `tout` 269 → 254 | 10 — 0 levée |
+| Q31 | Dépendance du budget sous blocage resserrée au monde et aux flottes renforcées (NBL-D261) | `_combat_guard._budget_dependents` | `dxr` 132 → 115 ; `tout` 25 → 34 (parties divergentes) | 16 ; 1 — 0 levée |
+| Q32 | Main-d’œuvre d’une mine robotisée : laissée (NBL-D250) | — | `tout` 96 → 105 (parties divergentes) | — |
+
+Tests : `tests/test_lot_q_depot.py` (17 tests : relâchements, refus maintenus, levées sous `before_e`, galaxie 221
+de `parite_fuzz.py --base=99`) ; tests adaptés : `test_gardes_relachees.py` (tirs concentrés hors garde),
+`test_robotron_cargaison.py` (transferts sur un monde pris à coup sûr), `test_parite_depot_resolution.py` (trajet
+par un monde protégé d’E sous `before_e` ; deux tirs du même auteur sur les mêmes protections ; `before_p8` et le
+fuzz de P8 retirent aussi le bloc E, postérieur), `test_robotron_bombe.py` (bombe impossible acceptée, sans effet),
+`test_cargaison_capture.py` (l’oracle de C4 écarte un monde où des robots émigrent au même poids 5 : règle des robots,
+cas atteint parce que le dépôt change les parties tirées ; aucune levée). Suite complète : 1 857 tests, OK.
+
+### Mesure
+
+**Dépôt, refus avant et après** (`tests/gardes_mesure.py`, graine 11, candidat avec et sans `--avant-e`, même
+processus d’outil ; pour `tout`, `parite` et `parite-pirates`, le côté `--avant-e` redonne à l’identique la sortie
+de la référence `d7fb6fb` copiée dans `/tmp/q/e_base`, chacune dans son processus ; la famille `dxr`, nouvelle, n’existe
+que du côté candidat). Les parties divergent dès qu’un lot change : seuls les lignes
+« (nouveau) code » et leurs levées sont exactes ; les autres comptes sont des ordres de grandeur.
+
+| Famille | Lots acceptés avant → après | Levées réelles des lots acceptés avant → après | Nouvellement acceptés | Levées réelles parmi eux (lot seul + 3 tours sans ordre) | Non observé |
+|---|---|---|---|---|---|
+| `tout 11 60` | 14 293 → 14 229 | 0 → 0 | 397 (trajet 154, bombe 232, chargements 10, budget 1) | 0 | 2 (`traversee_trou_noir_hors_tranche`) |
+| `parite 11 400` | 16 749 → 16 801 | 40 → 36 | 93 (trajet) | 0 | 1 (`surpopulation_et_mine_hors_tranche`, monde non observé) |
+| `parite-pirates 11 400` | 6 481 → 6 500 | 16 → 12 | 39 (trajet 36, tirs concentrés 3) | 0 | 0 |
+| `dxr 11 3000` | 4 781 → 4 785 | 3 → 3 | 318 (« D x R » 268, bombe 34, budget 16) | 0 | 0 |
+
+Refus par code, avant → après (lots refusés ; refus excessifs entre parenthèses) :
+
+| Code | `tout` | `parite` | `parite-pirates` | `dxr` |
+|---|---|---|---|---|
+| `interaction_en_trajet_hors_tranche` | 452 (346) → 245 (154) | 1 035 (590) → 944 (501) | 337 (205) → 301 (169) | 14 (2) → 14 (2) |
+| `vc_de_bombe_insuffisants` | 280 (259) → 92 (91) | — | — | 42 (42) → 9 (9) |
+| `ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche` | 1 (1) → 1 (1) | — | — | 806 (660) → 508 (415) |
+| `budget_sous_blocage_hors_tranche` | 25 (25) → 34 (31) | — | — | 132 (127) → 115 (110) |
+| `conflit_chargement_mp_hors_tranche` | 269 (144) → 254 (153) | — | — | 1 (0) → 1 (0) |
+| `tirs_concentres_protections_hors_tranche` | — | — | 3 (3) → 0 | — |
+| `niveau_ali_hors_tranche` | 1 (0) → 0 | 0 → 4 (0) | 0 → 3 (0) | 2 (0) → 2 (0) |
+| `quantite_chargement_mp_hors_tranche` | 1 472 (89) → 1 382 (87) | 184 (0) → 185 (0) | 69 (0) → 69 (0) | 4 (1) → 4 (1) |
+| `main_d_oeuvre_miniere_hors_tranche` | 96 (76) → 105 (84) | — | — | 9 (0) → 9 (0) |
+
+Le premier candidat du relâchement des trajets, sans la condition « aucune revisite d’une extrémité », acceptait un
+lot (sur 94) qui levait `embuscade_revisite_extremite_hors_tranche` ; la condition l’exclut.
+
+**Fuzz** (`parite_fuzz.py 300`, référence et candidat dans deux processus ; levées dues aux ordres, tous profils) :
+
+| Base | Sans Pirate : référence → candidat | `--pirates` : référence → candidat |
+|---|---|---|
+| 20261213 | 185 → 186 | 44 → 44 |
+| 7 | 202 → 202 | 48 → 48 |
+| 99 | 222 → 221 | 49 → 49 |
+
+Taux de refus par ordre tiré (`/tmp/q/e_tools/fuzz_diff.py`, `before_e` puis candidat, mêmes galaxies) : 44,48 % →
+44,33 %, 44,54 % → 44,40 %, 44,67 % → 44,54 % ; avec le Pirate 41,11 % → 40,97 %, 41,75 % → 41,62 %, 41,78 % →
+41,70 %. Toute galaxie dont la trace change a été examinée : le trajet nouvellement accepté se résout, ainsi que le
+tour sans ordre qui suit ; les tirages du tour 6 divergent ensuite et lèvent ou non sur les fuites connues de la
+surpopulation (`surpopulation_a_l_arrivee`, `surpopulation_et_mine_hors_tranche`, levées des lots acceptés déjà
+présentes dans la référence) : trois galaxies en plus, trois en moins. Le premier passage a trouvé la galaxie 221
+(`--base=99`, `mines-conventions/1`) : une flotte vide relâchée y masquait une fuite de l’exception de NBL-D156
+(émigration bloquable), fermée depuis (NBL-D251) ; 0 écart de ce type au second passage.
+
+**Tours combinés et mi-partie** (référence et candidat dans deux processus) :
+
+| Mesure | Référence | Candidat |
+|---|---|---|
+| `tours_combines_mesure.py scenes 8 3000` | 13 004 paires, 1 896 triplets, 0 levée | 13 006 paires, 1 897 triplets, 0 levée |
+| `tours_combines_mesure.py parties 21 60` : `lot_seul_leve` | 40 | 39 |
+| idem : paires et tous levés (information cachée entre joueurs) | 12 ; 13 | 6 ; 6 |
+| `robotron_mi_partie.py 11 40 -1 5 <mode>`, onze modes : lots seuls levés (tous classés `monde_non_observe`) | 58 | 51 |
+| idem : tours combinés levés (`fuzz` ; `bot`) | 66 ; 110 | 49 ; 124 |
+
+Dans `parties 21 60`, chaque lot seul qui lève a été redéposé sous `before_e` (`/tmp/q/e_tools/tc_dig.py`) : 37 sur 39
+étaient acceptés tels quels par le dépôt d’avant ; les deux autres contiennent un ordre nouvellement accepté et lèvent
+`traversee_trou_noir_hors_tranche` (trou noir non observé : information cachée).
+
+**Reprises** (candidat ; un faux refus est un tour légitime refusé par le point de reprise) :
+
+| Outil | Tours repris exacts | Faux refus |
+|---|---|---|
+| `parite_fuzz.py 300 --reprise-tous`, bases 20261213 / 7 | 6 943 / 6 920 | 0 |
+| idem `--pirates` | 2 342 / 2 336 | 0 |
+| `tours_combines_mesure.py scenes 8 1500 --reprise-tous` | 7 396 | 0 |
+| `tours_combines_mesure.py parties 21 60 --reprise-tous` | 13 237 | 0 |
+| `robotron_mi_partie.py 11 40 -1 5 <mode> --reprise` : (base), `robots`, `construction`, `attaque`, `emigration`, `bombe`, `cargaison`, `cargaison-c3`, `cargaison-c4`, `robotron-cargaison`, `robotron-tirs` | 493, 501, 503, 477, 516, 493, 497, 503, 509, 482, 505 | 0 |
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_lot_q_depot.py
+PYTHONPATH=src:tests python3 tests/gardes_mesure.py parite 11 400
+PYTHONPATH=src:tests python3 tests/gardes_mesure.py parite 11 400 --avant-e
+PYTHONPATH=src:tests python3 tests/gardes_mesure.py dxr 11 3000
+mkdir -p /tmp/q/e_base && git archive d7fb6fb | tar -x -C /tmp/q/e_base
+(cd /tmp/q/e_base && PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --base=99)
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --base=99
+```
+
+### Limites du bloc E
+
+- Flotte d’un autre camp publiée armée sur un monde traversé, dans les profils sans embuscade de flotte : toujours
+  refusée, même en paix ou alliée (posture et alliances d’autrui non publiées, R5) ; la résolution la tolère en paix.
+- Traversée d’un monde protégé : refusée hors du sous-cas de NBL-D251 (monde neutre, monde que l’ouverture peut vider,
+  revisite d’une extrémité, flotte qui transporte populations ou bombe, autre ordre du lot sur le monde ou la flotte,
+  profils hors des trajets croisés). Une traversée concertée hors de ce sous-cas (Q37) reste refusée.
+- Q32 : main-d’œuvre d’une mine robotisée, refus toujours excessif en partie (NBL-D250).
+- Q27 : bornes de P6 du chargement (VC et VT reçus au poids 11, CAR investie au même tour) et de la surpopulation
+  (émigrants que P7 peut retenir) non relâchées ; dans la garde, `quantite_chargement_mp_hors_tranche` reste large.
+- Q30 : entre les bornes (VC au plus haut ≥ 25, au plus bas < 25), `vc_de_bombe_insuffisants` reste refusé.
+- Q31 : le budget sous blocage reste refusé dès qu’un ordre vise le monde ou une flotte renforcée.
+- Q33, Q34 : l’aperçu ne lit pas la fiche de recherche ; ces refus n’apparaissent qu’au dépôt et encadrent le crédit
+  du joueur (Q35, NBL-D255 ; publication reportée avec R4).
+- Les levées des lots acceptés qui demeurent dans `parite` (36 : surpopulation, `embuscade_revisite_extremite_hors_tranche`,
+  un conflit de chargement) figurent déjà dans la référence et sont hors du périmètre du bloc.
+- Q28 (revue du lot Q) : NBL-D259 supposait que seuls les ordres du propriétaire jouent et ne peuvent que réduire ;
+  une émigration de robots ou de populations d’un autre joueur (ou du propriétaire depuis un voisin) au poids 5
+  rejoint le conflit (NBL-D234) et faisait lever un lot accepté (`protection_de_monde_neutre_hors_tranche`). Corrigé
+  par NBL-D265 (voir « Lot Q — corrections de la revue »).
+
+## Lot Q — bloc F
+
+Lot Q, bloc F ([NBL-D262](decisions.md) à [NBL-D264](decisions.md)) : interface du brouillon et de l’aperçu (points
+Q40 à Q42 de l’inventaire). Ni la résolution, ni le dépôt (`knowledge.validate`, `GameTurns.submit`, garde), ni le
+format publié ne changent : tout ordre composé dans le brouillon est confronté aux choix du serveur
+(`_draft_web._order`) puis jugé par `knowledge.validate`, comme au dépôt. Le seul ajout côté moteur est un prédicat
+de lecture, `coloniser.hidden_blockade_supported`, extrait sans changement de `hidden_budget_supported`.
+
+### Q40 — ordres proposés
+
+Inventaire des actions du moteur (`coloniser.Action`) absentes du brouillon avant le bloc, et proposition retenue :
+
+| Ordre | Code historique | Avant | Proposé quand (rapport publié) | Groupe |
+|---|---|---|---|---|
+| `annuler_embuscade` | Z m | ordre structuré seulement | son propre monde, profil M10d et suivants | monde |
+| `declarer_jihad` | J:j | ordre structuré seulement | Missionnaire, joueur rencontré | ordres généraux |
+| `emigrer_convertis` | M_m E x C M_n | ordre structuré seulement | son monde non robotisé avec convertis publiés | monde |
+| `emigrer_populations` | M_m E x P M_n | ordre structuré seulement | son monde non robotisé | monde |
+| `decharger_pc` | F_f D (x) PC | ordre structuré seulement | flotte propre qui porte des MP, monde ordinaire | flotte |
+| `tir_populations` | F_f * P | ordre structuré seulement | flotte non vide en orbite d’un monde d’autrui vu au tour, non minier | flotte |
+| `tir_industries` | F_f * I | ordre structuré seulement | idem | flotte |
+| `charger_convertis` | F_f C (x) C | admis, jamais proposé | Missionnaire, son monde humain avec ses convertis, place libre | flotte |
+| `charger_populations` | F_f C (x) P | admis, jamais proposé | son monde humain, place libre | flotte |
+| `decharger_convertis` | F_f D (x) C | admis, jamais proposé | son monde, flotte qui porte des convertis | flotte |
+| `decharger_populations` | F_f D (x) P | admis, jamais proposé | son monde, flotte qui porte des populations | flotte |
+
+Après le bloc, `drafts.DRAFT_ACTIONS` couvre toutes les actions du moteur. Les quantités de « D (x) PC » et de la
+cargaison sont facultatives (`OPTIONAL_QUANTITY`), comme pour les MP. Chaque formulaire porte la phase et les
+conditions de l’ordre. Les textes manquants des conditions de l’aperçu (« Z m », « J:j », « E x C », « E x P ») sont
+ajoutés : un aperçu qui en contenait échouait.
+
+### Q41 — refus possible au poids 1
+
+`knowledge.weight_one_exposure` (NBL-D263) rejoue NBL-D160 sur le budget au pire de chaque monde propre (pertes
+d’ouverture maximales, toutes les flottes d’un autre camp en orbite supposées en guerre et non alliées) et désigne
+les ordres que ce pire cas refuse. Ils portent la condition « Refus possible à la phase 1 » dans la liste du
+brouillon, dans l’aperçu (avec le budget au pire de chaque monde) et dans le rappel avant envoi. Exemple des recettes
+de P7 : N, à E, 10 UP publiées, 2 VI, et FA, 8 VC d’A : au pire 6 UP. « C 5 DEP » puis « C 2 VI » : le second est
+signalé ; si FA est en guerre, c’est exactement lui que la résolution refuse.
+
+### Q42 — alliances
+
+Formulaire unique « Alliances » (déclaration, joueur connu), parmi les ordres généraux ; modification présélectionnée.
+
+### Pour la refonte de l’interface
+
+Règle du propriétaire : les ordres se créeront sur l’écran de la carte ; seuls les ordres généraux
+(`drafts.GENERAL_ORDERS` : déclarations de pilleur, de chargeur de MP ou de populations, alliances, Jihad) pourront
+rester ailleurs. Devront donc migrer vers la carte tous les formulaires « par monde » de `_draft_html._entry`,
+y compris ceux du bloc F (« Z m », « E x C », « E x P », « D (x) PC », tirs de R9, cargaison de C5), les itinéraires
+et les ordres de trésor. Le signal de Q41 devra suivre les ordres de production sur la carte et rester dans le rappel
+avant envoi. Le bouton « Calculer l’aperçu », retiré par l’écran de vérification avant envoi, n’est pas rétabli :
+l’aperçu complet n’est atteint que par l’opération `apercu`.
+
+### Mesure
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_lot_q_interface.py -v
+PLAYWRIGHT_BROWSERS_PATH=/tmp/pwb NEBULA_PYTHON=python3 NODE_PATH=/tmp/pw/node_modules \
+  node --test tests/browser/recette_lot_q_interface.test.cjs
+```
+
+### Limites du bloc F
+
+- Aucune maquette (consigne du propriétaire) : formulaires sobres dans le style du brouillon, en attendant la refonte.
+- Les propositions du brouillon restent prudentes ou larges selon le rapport : un ordre proposé peut être refusé par
+  `validate` (ex. quantité de PC au-delà de la cargaison connue) ; un ordre possible sur une information non publiée
+  (monde pris au même tour, convertis d’une Foi arrivés au poids 5) n’est pas proposé et se dépose encore en ordre
+  structuré.
+- Q41 : le pire cas ignore une flotte d’autrui arrivée en orbite sans être publiée, et le budget au pire d’un monde
+  hors du rapport ; il ne signale pas les ordres qui dépendent d’un ordre refusé (Limites de P7). Il ne lit ni les
+  alliances d’autrui ni les postures (non publiées, R5).
+- Q42 : le registre des alliances n’est pas publié (R5) : pas d’état courant affiché.
+- Le Jihad n’est proposé qu’avec la classe du contexte de dépôt (`own_role`, profils du Missionnaire) ; sans
+  contexte de dépôt, il reste un ordre structuré.
+
+## Lot Q — corrections de la revue
+
+Revue indépendante du lot Q : un défaut majeur (Q28) et deux mineurs, plus une rédaction ([NBL-D265](decisions.md) à
+[NBL-D267](decisions.md), NBL-D243 et NBL-D244 reformulées).
+
+| Point | Décision | Code | Effet |
+|---|---|---|---|
+| Q28, majeur | Prise « certaine » d’un « D x R » seulement sans arrivée possible d’un autre joueur au poids 5 (voisin d’autrui ou non vu au tour, flotte d’autrui en orbite) ni robots que le propriétaire peut construire au poids 3 ; sinon refus de NBL-D144 (NBL-D265) | `knowledge.robot_landing_certain` (`foreign_fleets` facultatif) | dépôt plus strict ; les deux reproductions de la revue sont refusées |
+| Robots construits | Comptés dans la force du propriétaire contre un seul « D x R », avant le conflit (R02 § VIII.1 p. 46) ; NBL-D114 (profils non lançables `robotron-cargaison/1`, `robotron-tirs/1`) (NBL-D266) | `coloniser._resolve_robot_emigrations` ; `_checkpoint._valid_robot_emigration_clashes` | P garde P0 (4 robots) au lieu de le céder à M avec 6 |
+| Point de reprise | Les phases des évènements publiés ne reculent jamais (NBL-D267) | `_checkpoint._valid_event_phases_ordered` | contrefaçons de déplacement entre étapes refusées |
+| Rédaction | Levée de l’embuscade neutre : limite et non règle (R02 § VII.2 : « il fera des embuscades avec ses vaisseaux ») ; maintenue, à faire dans un futur profil ; dans les profils sans embuscade de flotte, NBL-D244 ne s’applique qu’aux protections | `docs/decisions.md` | — |
+
+### Mesure
+
+**Dépôt** (`tests/gardes_mesure.py`, `5d4b8d2` dans `/tmp/lotq_fix/base` puis candidat, chacun dans son processus ;
+« (nouveau) » : lots acceptés que le dépôt d’avant le bloc E refusait sous ce code, et leurs levées) :
+
+| Famille | Refus `ordre_sur_monde_dispute…` avant → après | « (nouveau) » `ordre_sur_monde_dispute…` avant → après ; levées réelles | Levées des lots acceptés avant → après | Nouvellement acceptés par rapport à `5d4b8d2` |
+|---|---|---|---|---|
+| `dxr 4242 3000` | 527 → 774 | 242 → 1 ; 0 | 1 → 1 | 0 |
+| `dxr 11 3000` | 508 → 802 | 268 → 2 ; 0 | 3 → 3 | 0 |
+| `tout 11 60` | 1 → 1 (sortie identique) | — | 0 → 0 (56 « non observé », inchangé) | 0 |
+
+**Reprises** (candidat, avec une sonde qui contrôle l’ordre des phases sur chaque résultat de `resolve_turn` : 0 recul
+sur 371 362 résultats ; faux refus : 0) :
+
+| Outil | Tours repris exacts | Faux refus |
+|---|---|---|
+| `parite_fuzz.py 300 --reprise-tous --base=4242` / `--base=31337` | 6 900 / 6 924 | 0 |
+| idem `--pirates` | 2 333 / 2 315 | 0 |
+| `tours_combines_mesure.py scenes 4242 1500 --reprise-tous` | 7 471 | 0 |
+| `tours_combines_mesure.py parties 21 60 --reprise-tous` | 13 237 | 0 |
+| `robotron_mi_partie.py 11 40 -1 5 <mode> --reprise`, onze modes | 493, 501, 503, 477, 516, 493, 497, 503, 509, 482, 505 | 0 |
+
+Les comptes de reprise sont ceux du bloc E et de la revue : aucune partie tirée ne change. Dans `robotron-cargaison`
+et `robotron-tirs` en mi-partie, aucun tour ne réunit un « D x R » seul et des robots construits par le propriétaire
+du monde visé : la règle de NBL-D266 n’est exercée que par les tests.
+
+**Contrefaçons** (outils de la revue, `/tmp/rev_q/tools`) : `forge_fuzz.py 31337 40 pilote-ordinaire/6 --kinds=…`
+(79 tours, 275 mutations) : `capture_emigration:move` 0 acceptée (5 dans la revue) ; `forge2.py scenes 4242 1500`
+(7 471 tours, 44 826 mutations) : `capture_emigration:move` 0, `renfort_robots:move` 0, `capture_robots:move` 2. Une
+contrefaçon acceptée passe par construction le contrôle global : les déplacements encore acceptés restent dans une
+même étape (ex. deux `capture_robots` ou `deplacement` du même poids échangés). Les autres mutations acceptées
+(suppressions, doublons, montants d’évènements que le point de reprise ne recalcule pas : croissance, blocage,
+tirs de flotte…) sont hors du périmètre de ces corrections, comme dans la revue.
+
+### Limites des corrections
+
+- Q28 : le relâchement de NBL-D259 devient rare (voisins rarement vus au tour) ; il pourrait être élargi en lisant
+  les mondes d’autrui non reliés à une source possible (robots, population), au prix de nouvelles hypothèses.
+- NBL-D267 : un déplacement d’évènement à l’intérieur d’une même étape n’est contrôlé que par les contrôles d’étape
+  existants (captures par émigration, blocs rejoués, trajets).
+- Embuscade du joueur neutre (flottes et protections) : toujours levée, à faire dans un futur profil.
 
 ## Limites
 
@@ -2580,7 +3266,9 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-o --base=7      
 - **Aperçu du tour 1 (NBL-D104).** Le brouillon web, qui ne lit que le rapport,
   garde la condition `cout_classe_non_publie` et le bas de la fourchette : il accepte
   un lot que le dépôt refuse ensuite avec le coût de la classe. Le dépôt, lui, lit
-  la classe propre aussi pour le plafond DEP et les transformations en VT du Marchand.
+  la classe propre aussi pour le plafond DEP et les transformations en VT du Marchand. *Levé par le lot Q, bloc E* (Q36,
+  NBL-D257) : l’aperçu du brouillon lit la classe et la CAR de la fiche ; restent hors de l’aperçu les refus de
+  recherche fondés sur le crédit (NBL-D252).
 - Les galaxies tirées ne comptent que des Empereurs et, dans la variante, un
   Pirate, sans trésor, déclaration, cadeau, pillage, MEVA ni convertis. Les
   ordres propres au Pirate (pillage, déclarations) ne sont pas tirés. Le dépôt est contrôlé par
@@ -2609,3 +3297,5 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-o --base=7      
   publiés ; un lot qui verse lui-même des VI ou des VP au monde visé avant son tir peut lever sans cette condition.
   Ces profils n’ont pas l’invariant NBL-D70 et restent inchangés ; les profils de la garde (`robotron-combat/1` et
   suivants) refusent désormais ce cas au dépôt. Le différentiel `parite_fuzz.py 300 --traces` du lot est identique.
+  *Sans objet depuis P8* (lot Q, bloc E, Q39, NBL-D253) : tous ces profils ont `combat_fallback_supported` ; la base
+  répartit selon D12 sans lever.

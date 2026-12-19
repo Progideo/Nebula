@@ -12,6 +12,7 @@ from nebula.treasure_scores import SpecialTreasure
 from test_ali_intelligence_turn import STATE as ALI_STATE, resolve
 from test_radar_projection import change
 from test_research_turn import record
+from parite_fuzz import before_d
 
 
 GROUND = SpecialTreasurePiece("diamant-route-prive", TreasureLocation.WORLD, "N", SpecialTreasure.SMALL_DIAMOND)
@@ -89,10 +90,14 @@ class TreasureRouteTurn(unittest.TestCase):
         plain = run(ROUTE, state=replace(state, treasures=()))
         self.assertIn(Event("14", "embuscade", "FB", "B", "P"), plain.events)
         self.assertEqual(record(plain.final.fleets, "FB"), replace(CARRIER, vc=4, world="R"))
-        with self.assertRaisesRegex(UnsupportedScenario, "^contenant_de_tresor_non_statique$"):
+        with before_d(), self.assertRaisesRegex(UnsupportedScenario, "^contenant_de_tresor_non_statique$"):
             run(ROUTE, state=state)
-        with self.assertRaisesRegex(UnsupportedScenario, "^contenant_de_tresor_non_statique$"):
+        with before_d(), self.assertRaisesRegex(UnsupportedScenario, "^contenant_de_tresor_non_statique$"):
             run(LOAD, ROUTE, state=replace(state, treasures=(GROUND,)))
+        # Lot Q, bloc D (Q26, NBL-D247) : le porteur subit l'embuscade comme sans trésor ; la pièce reste à bord.
+        carried = run(ROUTE, state=state)
+        self.assertEqual(record(carried.final.fleets, "FB"), record(plain.final.fleets, "FB"))
+        self.assertEqual(carried.treasures, (ON_BOARD,))
 
     def test_dep_and_links_still_validated_and_black_hole_still_rejected(self):
         # N–P–R–P–N emprunte des liaisons réelles mais dépasse le DEP 3.

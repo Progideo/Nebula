@@ -19,6 +19,7 @@ from test_radar_projection import change
 from test_research_turn import MEMBERS, record
 from test_turns import H, TICK
 from parite_fuzz import before_p8
+from parite_fuzz import before_d
 
 
 STATE = change(replace(OBS, profile=PROTECTION_FIRE_PROFILE), "B0", vi=16, vp=0, industries=12, mp=17)
@@ -139,8 +140,12 @@ class ProtectionFireTurnTests(unittest.TestCase):
         # (défense 14) : 12 UP au-delà, les 12 industries de B0 sont bloquées à la mise au point.
         sieged = run(FIRE, state=update_fleet(STATE, "FA", peaceful=False))
         self.assertEqual((record(sieged.final.worlds, "B0").vi, record(sieged.final.worlds, "B0").active), (3, 0))
-        with self.assertRaisesRegex(UnsupportedScenario, "protections_absentes_hors_tranche"):
+        with before_d(), self.assertRaisesRegex(UnsupportedScenario, "protections_absentes_hors_tranche"):
             run(FIRE, state=change(STATE, "B0", vi=0))
+        # Lot Q, bloc D (Q23, NBL-D248) : tir sans effet, `cible_vide`, comme NBL-D164.
+        idle = run(FIRE, state=change(STATE, "B0", vi=0))
+        self.assertEqual([(o.applied, o.reason) for o in idle.outcomes if o.id == FIRE.id], [(False, "cible_vide")])
+        self.assertFalse([e for e in idle.events if e.kind == "tir_protections"])
         with self.assertRaisesRegex(InvalidTurn, "ordre_mal_forme"):
             run(replace(FIRE, target="B0"))
         with self.assertRaisesRegex(InvalidTurn, "tir_protections_ou_orbite_invalide"):

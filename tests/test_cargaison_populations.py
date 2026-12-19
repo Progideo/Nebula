@@ -278,6 +278,10 @@ def check_turn(stats, state, result, app):
     for e in result.events:
         if e.kind == "populations_tuees_par_bombe":
             bomb_humans[e.player] += e.amount
+        elif e.kind == "populations_tuees" and e.phase == "5" and result.robot_cargo is None:
+            # Lot Q (NBL-D219) : −1 par humain tué par des robots émigrés (Empereur, Antiquaire). Dès R8,
+            # `test_robotron_cargaison.without_landing_kills` retire ces points avant ce contrôle.
+            bomb_humans[e.player] += e.amount
     for p in state.players:
         report = app.report("c-" + p.id)
         stats["cargaison_publiee_incoherente"] += not population_cargo_report_matches(

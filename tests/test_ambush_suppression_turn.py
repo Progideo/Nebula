@@ -18,6 +18,7 @@ from test_ambush_turn import A_REPORT, B_REPORT, ROUTE, STATE as BASE, report, r
 from test_radar_projection import change
 from test_research_turn import MEMBERS, record
 from test_turns import H, TICK
+from parite_fuzz import before_d
 
 
 STATE = change(replace(BASE, profile=AMBUSH_SUPPRESSION_PROFILE), "N", owner="B", population=10, cap=10)
@@ -63,8 +64,10 @@ class AmbushSuppressionTests(unittest.TestCase):
 
     def test_owned_protections_can_be_suppressed_without_resolving_their_fire(self):
         batteries = change(STATE, "N", vi=1, vp=2)
-        with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
+        with before_d(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
             run(ROUTE, state=batteries)
+        # Lot Q, bloc D (Q22, NBL-D244) : sans `Z m`, les VI et VP de B embusquent FA.
+        self.assertIn("embuscade", {e.kind for e in run(ROUTE, state=batteries).events})
         safe = run(ROUTE, SUPPRESS, state=batteries)
         self.assertEqual(record(safe.final.fleets, "FA"), Fleet("FA", "A", "S", 12, 0, 10))
         world = record(safe.final.worlds, "N")
@@ -94,8 +97,12 @@ class AmbushSuppressionTests(unittest.TestCase):
         with self.assertRaisesRegex(UnsupportedScenario, "annulation_embuscade_forces_tierces_hors_tranche"):
             run(ROUTE, SUPPRESS, state=other)
         move = Order("partir", "B", Action.MOVE, "FB", "B0")
-        with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
+        with before_d(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
             run(ROUTE, SUPPRESS, move, state=STATE)
+        # Lot Q, bloc D (Q24, NBL-D245) : `Z m` sur le monde d'un trajet croisé ; FA passe sans embuscade.
+        crossed = run(ROUTE, SUPPRESS, move, state=STATE)
+        self.assertNotIn("embuscade", {e.kind for e in crossed.events})
+        self.assertEqual(record(crossed.final.fleets, "FA").world, ROUTE.path[-1])
 
     def test_preview_and_reports_keep_the_declaration_private(self):
         a, b = report(A_REPORT, STATE), view_b()

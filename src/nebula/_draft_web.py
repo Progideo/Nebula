@@ -6,9 +6,9 @@ from urllib.parse import parse_qs, urlencode
 
 from ._draft_html import render_draft
 from ._draft_route import RouteSelection, decode_path, route_origin
-from .coloniser import Action, MP_ACTIONS, POPULATION_CARGO_ACTIONS, Order, Profile, RouteOrder, WorldNameOrder, order_shape, treasure_web_supported
+from .coloniser import Action, Order, Profile, RouteOrder, WorldNameOrder, order_shape, treasure_web_supported
 from .drafts import (
-    DRAFT_ACTIONS, REQUIRED_QUANTITY, TARGETED_ORDERS, TREASURE_ORDERS,
+    DRAFT_ACTIONS, OPTIONAL_QUANTITY, REQUIRED_QUANTITY, TARGETED_ORDERS, TREASURE_ORDERS,
     Draft, DraftStorage, DraftUnavailable, ForeignFleet, choices, world_of,
 )
 from .knowledge import Knowledge, treasure_order_available
@@ -92,6 +92,7 @@ def _get(
     *, deposit_href: Optional[str], deposit_action: Optional[str], foreign_fleets: tuple[ForeignFleet, ...],
     recipients: tuple[str, ...], treasure_report: Optional[PublishedTreasureReport], treasure_active: bool,
     complete_view_token: Optional[Callable[[Draft], str]], own_role: Optional[str] = None,
+    fiche_role: Optional[str] = None, fiche_car: Optional[int] = None,
 ) -> tuple[Optional[str], Optional[str]]:
     values = _params(environ.get("QUERY_STRING", ""), 4096)
     if values.keys() - {"rapport", "monde", "modifier", "itineraire", "chemin", "tresor"}:
@@ -156,7 +157,7 @@ def _get(
                         foreign_fleets=foreign_fleets, selection=selection, deposit_action=deposit_action,
                         recipients=recipients, treasure_report=treasure_report, treasure_active=treasure_active,
                         complete=complete, complete_view_token=token, treasure_selection=treasure_selection,
-                        own_role=own_role), None
+                        own_role=own_role, fiche_role=fiche_role, fiche_car=fiche_car), None
 
 
 def _post(
@@ -185,7 +186,7 @@ def _post(
             extras.add("cible")
         if action in REQUIRED_QUANTITY:
             extras.add("quantite")
-        if action in MP_ACTIONS or action in POPULATION_CARGO_ACTIONS:
+        if action in OPTIONAL_QUANTITY:
             optional.add("quantite")
         if action is Action.ROUTE:
             extras.add("chemin")
@@ -212,6 +213,7 @@ def draft_page(
     foreign_fleets: tuple[ForeignFleet, ...] = (), recipients: tuple[str, ...] = (),
     treasure_report: Optional[PublishedTreasureReport] = None, treasure_active: bool = False,
     complete_view_token: Optional[Callable[[Draft], str]] = None, own_role: Optional[str] = None,
+    fiche_role: Optional[str] = None, fiche_car: Optional[int] = None,
 ) -> tuple[Optional[str], Optional[str]]:
     if environ["REQUEST_METHOD"] == "POST":
         return _post(environ, view, account, profile, store, route, foreign_fleets=foreign_fleets,
@@ -219,4 +221,5 @@ def draft_page(
                      own_role=own_role)
     return _get(environ, view, account, profile, store, route, deposit_href=deposit_href, deposit_action=deposit_action,
                 foreign_fleets=foreign_fleets, recipients=recipients, treasure_report=treasure_report,
-                treasure_active=treasure_active, complete_view_token=complete_view_token, own_role=own_role)
+                treasure_active=treasure_active, complete_view_token=complete_view_token, own_role=own_role,
+                fiche_role=fiche_role, fiche_car=fiche_car)

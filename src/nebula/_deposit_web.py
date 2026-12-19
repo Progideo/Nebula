@@ -8,12 +8,12 @@ from typing import Callable, Optional, Protocol
 from urllib.parse import urlencode
 
 from ._deposit_html import historical_receipt, render_confirmation, render_deposit
-from ._draft_html import render_draft
+from ._draft_html import render_draft, weight_one_notice
 from ._send_checks import send_reminders
 from ._draft_web import _body, _number, _params
 from .coloniser import Order, treasure_web_supported
 from .drafts import Draft, DraftRevisionConflict, DraftStorage, DraftUnavailable, published_recipients
-from .knowledge import Knowledge
+from .knowledge import Knowledge, weight_one_exposure
 from .publication import PublishedReport, PublishedTreasureReport
 from .turns import PlayerTurn, Receipt, SubmissionResult, TurnFlowError
 
@@ -116,15 +116,21 @@ def _preflight(
     if (type(published) not in (PublishedReport, PublishedTreasureReport) or published.knowledge != view
             or treasure_web_supported(context.profile) and type(published) is not PublishedTreasureReport):
         raise DraftUnavailable()
+    # Lot Q, bloc F (Q41, NBL-D263) : budget du poids 1 au pire, rappelé avant l'envoi (le dépôt reste seul juge).
+    exposures = weight_one_exposure(view, context.profile, draft.orders, foreign_fleets=published.foreign_fleets,
+                                    own_role=getattr(context, "fiche_role", None))
+    budget = tuple(f"{weight_one_notice(item)} Des ordres de production peuvent être refusés à la phase 1 ; ils "
+                   "s’exécutent par phase, puis dans l’ordre de saisie." for item in exposures.values())
     dialog = render_confirmation(context, draft, route,
-                                 reminders=send_reminders(view, draft.orders),
+                                 reminders=send_reminders(view, draft.orders) + budget,
                                  token=_confirmation_token(secret, account, context, draft))
     orders_route = f'{route.rsplit("/", 1)[0]}/ordres'
     page = render_draft(view, context.profile, draft, None, None, orders_route,
                         deposit_href=deposit_url(route, context), foreign_fleets=published.foreign_fleets,
                         confirmation=dialog, recipients=published_recipients(view, published.known_names, context.profile),
                         treasure_report=published if type(published) is PublishedTreasureReport else None,
-                        treasure_active=treasure_web_supported(context.profile))
+                        treasure_active=treasure_web_supported(context.profile),
+                        fiche_role=getattr(context, "fiche_role", None), fiche_car=getattr(context, "fiche_car", None))
     return "200 OK", page, None
 
 

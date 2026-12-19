@@ -404,9 +404,10 @@ Restent hors tranche :
   « D x P » ;
 - l’émigration de robots (« E x R ») et vers un trou noir (refusée par la base,
   comme dans M3) ;
-- le brouillon web ne propose pas encore « E x C » ni « E x P » : ils se
-  déposent comme ordres structurés (dépôt, aperçu, pilote) ; le brouillon les
-  affiche avec un libellé lisible et explique leurs refus ;
+- ~~le brouillon web ne propose pas encore « E x C » ni « E x P »~~ : *levé par
+  le lot Q, bloc F (Q40, NBL-D262)* : le brouillon les propose depuis son monde
+  non robotisé (« E x C » seulement avec des convertis publiés), et le même
+  `knowledge.validate` qu’au dépôt les juge ;
 - les émigrants d’un autre joueur vers la même cible restent une condition
   vérifiée au poids 5, comme dans la base : une égalité avec eux peut encore
   laisser neutre un monde où le donneur a déposé des protections
@@ -512,8 +513,8 @@ de M3 et M4 (Empereur, Antiquaire, Missionnaire).
   l’indicateur « D » de flotte ne sont pas publiés.
 - **Aperçu et brouillon** : conditions `cargaison_disponible_au_poids_9`,
   `orbite_avant_deplacement` et `deconversion_aleatoire` ; le brouillon affiche
-  l’ordre et explique ses refus, mais ne le propose pas encore : il se dépose
-  comme ordre structuré (dépôt, aperçu, pilote).
+  l’ordre et explique ses refus. *Lot Q, bloc F (Q40, NBL-D262)* : il le propose
+  aussi, pour toute flotte propre qui porte des MP, quantité facultative.
 
 Restent hors tranche : les points du Marchand et le Marchand lui-même dans cette
 base ; le chargement et le déchargement de populations (M4) ; l’indication
@@ -697,8 +698,9 @@ celles de M3 à M6 (Empereur, Antiquaire, Missionnaire).
 - **Aperçu et brouillon** : l’aperçu vérifie la rencontre et l’unicité, avec les
   conditions `jihad_actif_au_poids_1` et `remplace_le_jihad_precedent` ; le dépôt
   (`GameTurns.submit`) ajoute la classe et le délai, sur le registre d’ouverture.
-  Le brouillon ne propose pas encore l’ordre : il se dépose comme ordre structuré
-  (dépôt, aperçu, pilote).
+  *Lot Q, bloc F (Q40, NBL-D262)* : le brouillon propose l’ordre au Missionnaire,
+  parmi les ordres généraux, vers un joueur rencontré ; la classe et le délai
+  restent vérifiés au dépôt.
 - **Pilote** : `provision_pilot` amorce le registre ; `next_snapshot` le reporte ;
   l’ouverture d’un tour refuse un registre différent du résultat précédent
   (`registre_jihad_different_du_resultat`).
@@ -780,6 +782,10 @@ convertis transportés (`convert_cargo_supported`, champ `convert_cargo`).
   mines ; refus au dépôt (`cargaison_populations_monde_d_autrui_hors_tranche`,
   `cargaison_populations_et_mine_hors_tranche`) et à la résolution (refus motivé ou même code).
 - **Visibilité** : le propriétaire seul voit ses convertis à bord (`[2,7N,3C]`) ; motif `martyrs` publié à la Foi.
+- **Brouillon** (lot Q, bloc F, Q40, NBL-D262) : les quatre ordres, jusque-là admis sans être proposés, sont proposés
+  sur son propre monde ordinaire et humain : « C x C » au seul Missionnaire, avec ses convertis publiés, « C x P » si
+  la flotte a de la place, « D x C » et « D x P » pour une flotte qui porte des convertis ou des populations ;
+  quantité facultative.
 
 Mesures (NBL-D70, matrice, fuzz différentiel) : voir [le plan](cargaison-populations.md#mesures-du-lot-c5).
 
@@ -820,7 +826,8 @@ corrompu), § VI.4.2 p. 30 (une flotte ne tire pas sélectivement), § VI.1 p. 2
   refus au dépôt de « F_f * P » avec une émigration de convertis (« E x C », « E x P ») du même lot vers le monde visé
   (`tir_populations_et_emigration_convertis_hors_tranche`) ; ailleurs, information cachée. Mines, tir sur les
   protections et sur le monde ensemble, tir sélectif des VP : comme R9 (NBL-D151). Le point I2 (+4 en ATT aussi
-  contre les tiers d’un monde corrompu) reste ouvert : NBL-D63 s’applique (pas de +4 contre un tiers).
+  contre les tiers d’un monde corrompu) est tranché par le lot Q (NBL-D217) : NBL-D63 est confirmée, pas de +4 contre
+  un tiers.
 - **Point de reprise** (NBL-D184) : convertis au poids 14 lus de `convertis_avant_tir` et contrôlés (Foi de
   Missionnaire, bornes : population, et ouverture plus arrivées du tour ; ouverture inchangée si aucun évènement
   antérieur ne touche le monde ; entrée exigée si des convertis de l’ouverture n’ont pas pu partir), puis plan,
@@ -828,6 +835,8 @@ corrompu), § VI.4.2 p. 30 (une flotte ne tire pas sélectivement), § VI.1 p. 2
   de `destructions_en_combat` recalculés. Le registre final des convertis n’est pas contrôlé par la base (NBL-D184,
   toujours ouvert, NBL-D190) ; les convertis publiés d’un monde vu sont recoupés avec ce registre (NBL-D186).
 - **Évènements internes** : `convertis_avant_tir`, `convertis_tues_par_tir`, `martyrs_tir_populations`.
+- **Brouillon** (lot Q, bloc F, Q40, NBL-D262) : « F_f * P » et « F_f * I » sont proposés au Missionnaire comme dans
+  R9, sur le monde d’orbite d’un autre joueur.
 
 ### Mesures du lot « Martyrs » (NBL-D185)
 
