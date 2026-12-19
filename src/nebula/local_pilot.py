@@ -11,7 +11,7 @@ from .coloniser import (
     BombLedger, convert_cargo_supported, robot_cargo_supported, population_cargo_supported, population_rights_supported, robotron_bomb_supported, robotron_robots_supported,
     mp_loading_rights_supported, alliances_supported,
     plunder_declarations_supported, published_names_supported, terminal_turn_supported,
-    treasure_empty_fleet_capture_supported,
+    treasure_empty_fleet_capture_supported, complete_supported,
 )
 from .durable import DurableGame
 from ._jihad_turn import seed_jihad_ledger
@@ -40,11 +40,48 @@ def provision_pilot(
         if treasures is not None or not treasure_empty_fleet_capture_supported(profile):
             raise TurnFlowError("placement_de_tresors_incompatible")
         treasures = place_treasures(treasure_setup, start)
+    initial = pilot_snapshot(start, profile, revision, treasures)
+    _check_snapshot(initial)
+    reports = pilot_reports(start, profile, initial)
+    return DurableGame.create(path, dict(start.bindings), reports, clock=clock,
+                              mode=start.settings.mode, administrators=administrators,
+                              referee=referee, first_turn=(initial, deadline))
+
+
+def pilot_reports(start: StartDossier, profile: Profile, initial: Snapshot) -> tuple[PublishedReport, ...]:
+    """Rapports du tour zéro du dossier, complétés selon le profil (rubrique des noms, indicateur E)."""
+    reports = start.reports
+    if published_names_supported(profile):
+        # Le dossier de départ n'a ni rencontre ni annuaire. La rubrique
+        # officielle commence vide pour chacun, même si leurs comptes existent.
+        if (type(reports) is not tuple
+                or any(type(report) is not PublishedReport or type(report.knowledge) is not Knowledge
+                       or report.knowledge.turn != 0 or report.knowledge.game != start.settings.game
+                       or report.knowledge.encounters or report.known_names is not None or report.known_military
+                       for report in reports)):
+            raise TurnFlowError("rapport_initial_de_noms_incompatible")
+        reports = tuple(replace(report, known_names=PublishedNames(
+            start.settings.game, 0, report.knowledge.player, (),
+        )) for report in reports)
+    if explorer_meva_supported(profile):
+        reports = tuple(_with_meva_indicator(report, initial.exploration) for report in reports)
+    return reports
+
+
+def pilot_snapshot(start: StartDossier, profile: Profile, revision: str,
+                   treasures: Optional[tuple[EngineTreasure, ...]] = None) -> Snapshot:
+    """Instantané du premier tour : chaque registre du profil amorcé, prédicat par prédicat.
+
+    Lot S1 (NBL-D277) : dans `complet/1`, tous les registres coexistent ; sans inventaire fourni, celui des
+    trésors part vide (aucun trésor placé), au lieu d'un instantané invalide. Ailleurs, rien ne change.
+    """
+    if treasures is None and complete_supported(profile):
+        treasures = ()
     players = start.players
     if duel_supported(profile):
         player_type = _combat_player_type(profile)
         players = tuple(player_type(p.id, p.role, p.ali, p.rad, p.dep, p.car, p.score) for p in players)
-    initial = Snapshot(
+    return Snapshot(
         start.settings.game, 1, revision, profile, start.final_turn, players, start.worlds, start.fleets,
         plunder_grants=() if plunder_declarations_supported(profile) else None,
         mp_loading_grants=() if mp_loading_rights_supported(profile) else None,
@@ -74,25 +111,6 @@ def provision_pilot(
         # Lot « Alliances » (NBL-D171) : aucune alliance au départ ; tout autre joueur est ennemi (§ VII.3.1 p. 42).
         alliance_grants=() if alliances_supported(profile) else None,
     )
-    _check_snapshot(initial)
-    reports = start.reports
-    if published_names_supported(profile):
-        # Le dossier de départ n'a ni rencontre ni annuaire. La rubrique
-        # officielle commence vide pour chacun, même si leurs comptes existent.
-        if (type(reports) is not tuple
-                or any(type(report) is not PublishedReport or type(report.knowledge) is not Knowledge
-                       or report.knowledge.turn != 0 or report.knowledge.game != start.settings.game
-                       or report.knowledge.encounters or report.known_names is not None or report.known_military
-                       for report in reports)):
-            raise TurnFlowError("rapport_initial_de_noms_incompatible")
-        reports = tuple(replace(report, known_names=PublishedNames(
-            start.settings.game, 0, report.knowledge.player, (),
-        )) for report in reports)
-    if explorer_meva_supported(profile):
-        reports = tuple(_with_meva_indicator(report, initial.exploration) for report in reports)
-    return DurableGame.create(path, dict(start.bindings), reports, clock=clock,
-                              mode=start.settings.mode, administrators=administrators,
-                              referee=referee, first_turn=(initial, deadline))
 
 
 def _with_meva_indicator(report: PublishedReport, ledger) -> PublishedReport:

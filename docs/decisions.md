@@ -6879,6 +6879,195 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   (captures par émigration, blocs rejoués du poids 5 et du poids 14, trajets).
 - **Lien** : `tests/test_lot_q_reprise.py`, `EventPhaseOrderTests`.
 
+## NBL-D268 — Lot S1, PC1 : base et versionnement de `complet/1` (acceptée le 19 décembre 2026)
+
+- **Question** (`docs/partie-complete.md` § 5.3, PC1) : sur quelle base créer le profil de partie complète, et comment
+  le faire évoluer.
+- **Décision** (recommandation du plan, retenue sans nouvelle question selon la consigne du propriétaire du projet) :
+  `COMPLETE_PROFILE = Profile(slice="complet/1")` et `complete_supported(profile)`, en tête des quatre chaînes
+  (`alliances_supported`, `missionary_world_fire_supported`, `robotron_world_fire_supported`,
+  `explorer_meva_mines_supported`). Tous les prédicats de ces chaînes deviennent vrais dans `complet/1`, et dans lui
+  seul. Non lançable, corrigé sur place jusqu’à la fin du lot S4 (comme NBL-D114, NBL-D154, NBL-D249) ; figé à la
+  première ouverture d’une partie réelle ; toute règle ultérieure passe par `complet/2`.
+- **Contrôle** : seules modifications hors de `complet/1` : `complete_supported` en tête des chaînes et des gardes
+  `complete_supported` aux sites de levée. Matrice des 119 prédicats et 79 actions (`tests/partie_complete_matrice.py
+  --comparer`) identique à `main` 289413f pour les 103 profils existants ; différentiels octet pour octet (NBL-D281).
+- **Sources** : NBL-D55 (politique de version), NBL-D114, NBL-D249.
+
+## NBL-D269 — Lot S1, PC2 : régime du dépôt de `complet/1` (acceptée le 19 décembre 2026)
+
+- **Décision** (recommandation du plan) : la garde NBL-D70 et la politique de relâchement NBL-D250 valent sur tout
+  `complet/1` : un lot accepté ne lève jamais seul (le lot, puis trois tours sans ordre). Seules restent admises les
+  levées dues à une information cachée au dépôt.
+- **État au lot S1-a** : `robotron_combat_supported` étant vrai, `GameTurns.submit` appelle déjà `combat_guard` pour
+  chaque joueur de `complet/1`, quelle que soit sa classe ; la garde n’a été écrite que pour Robotron, Empereur et
+  Antiquaire. Son extension aux sept classes est le bloc 7 (lot S1-c). Le générateur mesure les levées des lots
+  seuls qu’elle laisse passer (NBL-D281).
+
+## NBL-D270 — Lot S1, PC3 : règles natives dans `complet/1` (acceptée le 19 décembre 2026)
+
+- **Décision** (recommandation du plan) : dans `complet/1`, les règles complètes s’appliquent d’emblée : capture
+  (NBL-D105, D52, D58), combat (NBL-D163 à D168), D13, D09, embuscades et trajets croisés (lots K à O, lot Q bloc D).
+- **Réalisation** : par la chaîne elle-même. `local_mining_workforce_supported` est vrai (D13 natif, l’activité est
+  publiée et limite le budget du tour suivant) : la reprise de NBL-D89 (`mine_workforce_settlement_supported`) et le
+  repli de NBL-D106 sont sans objet. `combat_chains_supported`, `concentrated_fire_supported`,
+  `fleet_destruction_supported`, `mixed_protection_fire_supported`, `empty_fleet_capture_supported`,
+  `neutral_protected_envelopes_supported`, `neutral_mines_supported`, `blockade_follow_supported`,
+  `crossed_routes_supported` sont vrais : les replis de P3, P5 et P8 ne jouent plus que là où aucune règle native
+  n’existe (NBL-D164 à D167, qui n’existent que sous forme de repli et s’appliquent donc dans `complet/1`).
+- **Lien** : `test_partie_complete.ProfileTests.test_native_rules`.
+
+## NBL-D271 — Lot S1, PC4 : embuscades du Robotron et du Missionnaire (acceptée le 19 décembre 2026)
+
+- **Décision** (recommandation du plan) : règle ordinaire de l’embuscade pour toutes les classes (NBL-D71 levée dans
+  `complet/1`). Points : Robotron +2 par vaisseau détruit (NBL-D67, part de NBL-D243) ; Missionnaire −1 par vaisseau
+  détruit (NBL-D59, part de NBL-D60), +2 contre la cible de son Jihad (NBL-D64). L’embuscade est un combat (§ VI.4
+  p. 29 : « en combat »).
+- **Contrôle R02** : § VII.1.5 pp. 39–40 (aucune classe exclue de l’embuscade) ; § VI.4 p. 29 ; § VI.5 p. 31.
+  Aucune contradiction.
+- **État** : à réaliser au bloc 5 (lot S1-b). Dans `complet/1`, `fleet_ambush_supported` est déjà vrai : les flottes
+  de toutes les classes embusquent dès S1-a ; les points de l’embuscade suivent le barème du bloc 6.
+
+## NBL-D272 — Lot S1, PC5 : Explorateur en guerre ; observation d’une flotte piratée (acceptée le 19 décembre 2026)
+
+- **Décision** (recommandation du plan) : postures, captures et combat pour l’Explorateur comme pour toute classe ;
+  −1 par population détruite (§ VI.6 p. 33). L’observation et le PE sont crédités au propriétaire de la flotte à la
+  mise au point, donc après piratage et cadeaux (§ VI.6.1 p. 33 : « un de ses vaisseaux est présent … à la fin d’un
+  tour » ; § VIII.1 p. 47).
+- **Contrôle R02** : la liste des points de l’Explorateur porte bien « Il perd un point par population (convertie ou
+  non convertie) détruite ». Aucune contradiction.
+- **État** : postures et captures déjà admises dans `complet/1` (S1-a) ; points au bloc 6 (S1-b) ; flotte piratée au
+  lot S3 (I12).
+
+## NBL-D273 — Lot S1, PC6 : barème croisé des destructions (acceptée le 19 décembre 2026)
+
+- **Décision** (recommandation du plan) : pour tout moyen (tir de flotte ou de protections, tir sur un monde,
+  embuscade, robots lancés, émigrés ou déchargés, bombe, cargaison détruite) : Empereur, Pirate, Antiquaire,
+  Explorateur, Marchand −1 par population humaine (N ou C) détruite ; Missionnaire −1 par vaisseau, population ou
+  industrie détruit, +2 si la victime est la cible de son Jihad ou sur un monde corrompu par elle (NBL-D64, D181) ;
+  Robotron +2 par population humaine, industrie, vaisseau (VC, VT, VI, VP) détruit. Un robot détruit ne rapporte ni
+  ne coûte rien. Les populations disparues par pillage, surpopulation, trou noir ou excédent de cargaison ne sont pas
+  des destructions.
+- **Contrôle R02** : § VI.1 p. 27, § VI.2 p. 27, § VI.3 p. 28, § VI.6 p. 33, § VI.7 p. 35 (« Il perd un point par
+  population (convertie ou non convertie) détruite ») ; § VI.4 p. 29 ; § VI.5 p. 31 ; § VI.2.1 p. 27 (« Les robots
+  ne comptent pas comme des populations »). Interprétation du projet : le Missionnaire perd ses points « en combat »
+  (§ VI.4) ; le plan range tout moyen de destruction du poids 14 (tirs, embuscade, robots, bombe) dans le combat.
+  Aucune contradiction.
+- **État** : bloc 6 (S1-b). Dans `complet/1`, les levées « autres classes » (`populations_tuees_par_tir_hors_tranche`,
+  `industries_detruites_par_tir_hors_tranche`, `populations_tuees_par_robots_decharges_hors_tranche`,
+  `populations_detruites_en_cargaison_hors_tranche`) restent ; elles sont classées « structurel (S1-b) ».
+
+## NBL-D274 — Lot S1, PC7 : bombe du Missionnaire (acceptée le 19 décembre 2026, recommandation corrigée)
+
+- **Recommandation du plan** : pas de pénalité de 100 points sur un monde possédé par la cible de son Jihad au moment
+  du largage ; +2 par population et industrie de la cible détruites. Sur tout autre monde, −100 et −1 par population
+  (NBL-D99).
+- **Contradiction relevée** : § VI.4 p. 29 fait perdre au Missionnaire « un point par vaisseau, population ou par
+  industrie qu’il détruit en combat », et PC6 (NBL-D273) range la bombe parmi les moyens de destruction. Retenir
+  seulement −1 par population (la règle de NBL-D99, écrite pour l’Empereur et l’Antiquaire) contredirait § VI.4 pour
+  les industries, les VI et les VP que la bombe détruit (§ VII.1.4 p. 39 : « les industries retombent à zéro, les VP
+  et VI disparaissent »).
+- **Décision (corrigée)** : sur un monde possédé par la cible de son Jihad au moment du largage, aucune perte de
+  points (§ VI.4 : « Larguer la bombe sur un des mondes de cet ennemi ne lui fait plus perdre de points ») et +2 par
+  population, industrie et VI ou VP de la cible détruits (§ VI.4 : « 2 points par population ou vaisseau ennemi ou
+  industrie détruit »). Sur tout autre monde : −100 (§ VII.1.4) et le barème du Missionnaire de NBL-D273 : −1 par
+  population, industrie, VI et VP détruits, sauf +2 pour ceux d’un monde corrompu par la cible de son Jihad
+  (NBL-D181), la pénalité de 100 restant due (le monde n’est pas « un des mondes de cet ennemi »).
+- **État** : bloc 6 (S1-b) et lot S2 (I7).
+
+## NBL-D275 — Lot S1, PC8 : classes répétées et nombre de joueurs (acceptée le 19 décembre 2026)
+
+- **Décision** (recommandation du plan) : chaque classe de 0 à n fois ; de 7 à 24 joueurs ; l’arbitre retient l’un des
+  trois choix (§ VIII p. 48).
+- **Contrôle R02** : aucune limite du nombre de joueurs ni d’unicité des classes (§ II pp. 5–6, § VIII p. 48 ;
+  classement d’espionnage jusqu’au joueur 16, p. 19). Aucune contradiction.
+- **État** : `_check_snapshot` admet toute combinaison des sept classes dans `complet/1` (S1-a) ; le générateur tire 7
+  à 10 joueurs, chaque classe au moins une fois, les autres répétées au hasard.
+- **Constat de mesure** : `MIN_HOME_JUMPS = 6` interdit le « petit format » de 20 à 40 mondes du § 5.7 : il faut au
+  moins 40 mondes pour 7 joueurs et environ 60 pour 10 (densité 0 à 10). Le générateur tire donc 40 à 70 mondes.
+
+## NBL-D276 — Lot S1, PC9 : finale (acceptée le 19 décembre 2026)
+
+- **Décision** (recommandation du plan) : tour terminal pour toutes les classes ; bonus finaux des trésors (p. 13), des
+  musées (1 000 points par musée, p. 28) et des familles (p. 29) ; aucun autre bonus ; ex æquo à égalité ; rapport final
+  publié après le dernier tour.
+- **Contrôle R02** : § VIII p. 48 (« est déclaré vainqueur le joueur qui possède le plus de points à la fin du dernier
+  tour ») ; § VI.3 p. 28 ; § III.6 p. 13. Aucune contradiction.
+- **État** : `terminal_turn_supported(complet/1)` est vrai dès S1-a (chaîne des trésors) : le tour final ne lève plus
+  `fin_de_partie`. Contenu de la finale à sept classes : S1-d (bloc 9).
+
+## NBL-D277 — Lot S1-a, bloc 2 : profil et admission (acceptée le 19 décembre 2026)
+
+- **Décision** : `complet/1` (NBL-D268). `_check_snapshot` admet les sept classes sans code nouveau : chaque classe y
+  est admise par le prédicat de sa chaîne, tous vrais. `local_pilot.provision_pilot` est découpé, sans changement de
+  comportement, en `pilot_snapshot` (instantané du premier tour, registres amorcés prédicat par prédicat) et
+  `pilot_reports` (rubrique des noms, indicateur E) ; dans `complet/1` seulement, sans inventaire fourni, celui des
+  trésors part vide (`()`, aucun trésor placé), au lieu d’un instantané invalide. Le registre d’exploration est un
+  `MevaMinesLedger`. `terminal_turn_supported` est vrai (NBL-D276).
+- **Lien** : `test_partie_complete.AdmissionTests`.
+
+## NBL-D278 — Lot S1-a, bloc 3 : projection du rapport dans `complet/1` (acceptée le 19 décembre 2026)
+
+- **Constat (générateur)** : la projection du rapport supposait une seule chaîne : l’indicateur E de l’Explorateur
+  (`MevaWorldDetails`) n’existe que sur les détails de base, et `project_report` levait `indicateur_meva_hors_tranche`
+  dès qu’un joueur de `complet/1` possédait un monde (détails industriels) ; un monde bombé nommé levait
+  `monde_bombe_publie_hors_tranche` ; une mine robotisée du propriétaire (activité D13 publiée, `ActiveIndustryMineDetails`)
+  levait `robots_publies_hors_tranche`.
+- **Décision** (dans `complet/1` seulement) : l’indicateur E est publié sur les détails de base (monde ou mine vus de
+  l’extérieur, sans convertis ni robots) et omis ailleurs (détails industriels du propriétaire, convertis, robots) ;
+  un monde bombé publie la marque `M#` sans son nom ; une mine robotisée publie ses détails industriels sans
+  l’activité, comme dans la chaîne du Robotron. Formats complets : lot S3 (PC32).
+- **Limite** : l’Explorateur ne voit pas E sur ses propres mondes, et le brouillon ne lui propose la MEVA que sur un
+  monde dont E est publié.
+- **Lien** : `test_partie_complete.CumulativeBranchTests.test_report_projection_after_a_turn`.
+
+## NBL-D279 — Lot S1-a, bloc 3 : point de reprise des registres réunis (acceptée le 19 décembre 2026)
+
+- **Constat (générateur, `--reprise`)** : 98 % des reprises refusées (`point_de_reprise_incoherent`) par deux contrôles
+  écrits pour une seule chaîne : `_valid_result_mp_loads` attendait un seul cadre « 12 » (le poids 12 publie deux
+  cadres quand trésors et MEVA coexistent) et des mondes inchangés au poids 13 hors MP (les chargements de
+  populations, de convertis et de robots y changent aussi la population) ; `_replayed_conversion` rejouait la
+  conversion sur les flottes du cadre « 14 », avant la construction des bombes du poids 15.
+- **Décision** (dans `complet/1` seulement) : le chargement de MP part du dernier cadre « 12 » et compare les mondes
+  hors population (recalculée par les contrôles des cargaisons) ; la conversion rejouée retire 25 VC à chaque flotte
+  qui construit une bombe au poids 15 (évènement `construction_bombe`).
+- **Mesure** (fin de S1-a, NBL-D281) : 3 690 reprises identiques sur 3 695 ; restent 5 faux refus (0,14 %), tous dus
+  au barème : `_valid_result_world_fire` (via `_valid_missionary_world_fire`) et `_valid_result_robot_cargo`
+  recalculent chacun le motif `populations_detruites` depuis les seules sources de leur chaîne (tirs, ou bombes et
+  cargaisons), alors que le moteur les cumule (Empereur qui tire et bombarde dans le même tour ; Missionnaire qui tire
+  sur les populations). Le contrôle unique suivra le barème unique (bloc 6, S1-b) ; le bloc 8 (S1-c) le reprend.
+
+## NBL-D280 — Lot S1-a, bloc 3 : cargaisons cumulatives (acceptée le 19 décembre 2026)
+
+- **Constat (générateur, puis lecture)** : au poids 5 et au poids 13, `resolve_turn` choisissait une seule règle de
+  cargaison (`if convert_enabled … elif cargo_enabled`) : dans `complet/1`, la règle du Missionnaire (C5) traitait
+  « C x R » comme « C x P » et « D x R » comme « D x P », ignorait les droits « CP »/« DP » et la prise d’un monde
+  vide (C3, C4) ; au combat, la perte d’une flotte portant des robots se partageait entre N et C seulement.
+- **Décision** (dans `complet/1` seulement) : `_load_complete_cargo` et `_unload_complete_cargo` appliquent chacune
+  des règles : « C x N » sur un monde sans convertis selon C1 à C3 (droits, partage), « C x C », « C x P » et « C x N »
+  sur son propre monde où vivent des convertis selon C5, puis « C x R » selon R8 ; « D x C » et « D x P » selon C5,
+  « D x N » selon C1 à C4, « D x R » selon R8. Même place commune : chaque règle retire les trois cargaisons à bord
+  (paramètres optionnels `robots` et `robotized` de `_load_missionary_cargo`, défaut inchangé). Au combat, une flotte
+  qui porte des robots suit le partage N / R de R8. Trois codes nouveaux, levés dans `complet/1` seulement :
+  `cargaison_mixte_perte_hors_tranche` (convertis et robots à bord d’une flotte qui perd des populations, lot S2,
+  PC13), `chargement_populations_convertis_chez_autrui_hors_tranche` (« C x N » avec droit « CP » sur un monde
+  d’autrui où vivent des convertis, lot S3, PC29) et `convertis_sur_monde_robotise_hors_tranche` (convertis restés sur
+  un monde robotisé à la fin du tour, lot S2, PC10 et PC11, au lieu d’un registre que le rapport ne sait pas publier).
+- **Lien** : `CumulativeBranchTests.test_robot_load_and_unload_follow_r8`,
+  `test_population_load_on_robotized_world_refused`, `test_mixed_cargo_loss_raises`.
+
+## NBL-D281 — Lot S1-a, blocs 3, 4 et 10 : audit, classement des levées et générateur (acceptée le 19 décembre 2026)
+
+- **Audit** : appels aux prédicats de classe et négations relus ; liste de ce qui est rendu cumulatif et de ce qui
+  reste dans `docs/partie-complete.md` § 5.8.
+- **Classement** : les 139 codes `UnsupportedScenario` du moteur (136 de `main`, dont ceux des exceptions
+  `*OutsideSlice` relevées, et les 3 de NBL-D280) sont rangés dans `complet/1` en structurel, interaction S2,
+  interaction S3 ou information cachée (§ 5.8) ; `test_partie_complete.CodeTableTests` vérifie que chaque code levé par
+  le moteur y figure.
+- **Générateur** : `tests/partie_complete_mesure.py` (§ 5.7), petit format ; mesures et comptes par code au § 5.8.
+- **Contrôles** : `tests/partie_complete_matrice.py` (matrice identique à `main`) et différentiels octet pour octet
+  (§ 5.8).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

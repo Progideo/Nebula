@@ -111,7 +111,8 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual({a for a in Action if action_supported(PROFILE, a)},
                          {a for a in Action if action_supported(BASE, a)} | {FP, FI})
         self.assertFalse(engine.robotron_world_fire_supported(PROFILE))
-        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [engine.Profile()]
+        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
+                    and n != "COMPLETE_PROFILE"] + [engine.Profile()]
         self.assertGreater(len(profiles), 100)
         for profile in profiles:
             if profile != PROFILE:

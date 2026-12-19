@@ -190,7 +190,10 @@ class Q15ConvertsTests(unittest.TestCase):
     levée reste en place (`_robot_meetings`)."""
 
     def test_no_profile_has_both_converts_and_robots(self):
-        profiles = [v for k, v in vars(engine).items() if k.endswith("_PROFILE") and isinstance(v, engine.Profile)]
+        # `complet/1` (NBL-D268) les réunit : la rencontre y lève toujours (`emigration_robots_et_populations_hors_tranche`,
+        # interaction S2, PC10 et PC11) ; NBL-D235 y sera codée au lot S2.
+        profiles = [v for k, v in vars(engine).items() if k.endswith("_PROFILE") and isinstance(v, engine.Profile)
+                    and v != engine.COMPLETE_PROFILE]
         both = [p.slice for p in profiles if engine.robotron_emigration_supported(p)
                 and (engine.missionary_emigration_supported(p) or engine.convert_cargo_supported(p)
                      or engine.missionary_converts_supported(p))]

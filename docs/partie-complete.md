@@ -372,7 +372,7 @@ simulations massives à la fin de chaque bloc moteur.
 | PC4 | Embuscades du Robotron et du Missionnaire | Règle ordinaire de l’embuscade pour toutes les classes. Points : Robotron +2 par vaisseau détruit (NBL-D67, part de NBL-D243) ; Missionnaire −1 par vaisseau détruit (NBL-D59, part de NBL-D60), +2 contre la cible de son Jihad (NBL-D64). L’embuscade est un combat (§ VI.4 p. 29 : « en combat »). | § VII.1.5 pp. 39–40 ; NBL-D71 levée |
 | PC5 | Explorateur en guerre ; observation d’une flotte piratée | Postures, captures et combat comme toute classe ; −1 par population détruite. L’observation et le PE sont crédités au propriétaire de la flotte à la mise au point, donc après piratage et cadeaux. | § VI.6 p. 33 ; § VI.6.1 p. 33 ; § VIII.1 p. 47 |
 | PC6 | Barème croisé des destructions | Pour tout moyen (tir de flotte ou de protections, tir sur un monde, embuscade, robots lancés, émigrés ou déchargés, bombe, cargaison détruite) : Empereur, Pirate, Antiquaire, Explorateur, Marchand −1 par population humaine (N ou C) détruite ; Missionnaire −1 par vaisseau, population ou industrie détruit, +2 si la victime est la cible de son Jihad ou sur un monde corrompu par elle (NBL-D64, D181) ; Robotron +2 par population humaine, industrie, vaisseau (VC, VT, VI, VP) détruit. Un robot détruit ne rapporte ni ne coûte rien. Les populations disparues par pillage, surpopulation, trou noir ou excédent de cargaison ne sont pas des destructions. | § VI.1 à VI.7 ; § VI.2.1 p. 27 (« Les robots ne comptent pas comme des populations ») ; NBL-D84, D150 |
-| PC7 | Bombe du Missionnaire en Jihad (NBL-D66) | Pas de pénalité de 100 points sur un monde possédé par la cible de son Jihad au moment du largage ; +2 par population et industrie de la cible détruites. Sur tout autre monde, −100 et −1 par population (NBL-D99). | § VI.4 p. 29 ; § VII.1.4 p. 39 |
+| PC7 | Bombe du Missionnaire en Jihad (NBL-D66) | Pas de pénalité de 100 points sur un monde possédé par la cible de son Jihad au moment du largage ; +2 par population et industrie de la cible détruites. Sur tout autre monde, −100 et −1 par population (NBL-D99). *Corrigée par NBL-D274 : −1 aussi par industrie, VI et VP détruits.* | § VI.4 p. 29 ; § VII.1.4 p. 39 |
 | PC8 | Classes répétées, nombre de joueurs | Chaque classe de 0 à n fois ; de 7 à 24 joueurs ; l’arbitre retient l’un des trois choix (§ VIII p. 48). | § VIII p. 48 ; A3, A4 |
 | PC9 | Finale | Tour terminal pour toutes les classes ; bonus finaux des trésors (p. 13), des musées et des familles ; aucun autre bonus ; ex æquo à égalité ; rapport final publié après le dernier tour. | § VIII p. 48 ; § III.6 p. 13 ; A11 |
 
@@ -557,7 +557,7 @@ Nouvel outil `tests/partie_complete_mesure.py`, hors de la découverte de `unitt
 rapport publié). La suite unitaire n’en joue qu’un échantillon.
 
 - **Départ** : `generate_galaxy` + `freeze_start` ; de 7 à 24 joueurs, chaque classe présente au moins une fois,
-  classes répétées tirées ; formats petit (20 à 40 mondes), moyen (100 à 200), XL (600) ; dotations tirées ;
+  classes répétées tirées ; formats petit (40 à 70 mondes : `MIN_HOME_JUMPS = 6`, NBL-D275), moyen (100 à 200), XL (600) ; dotations tirées ;
   trésors placés ; flottes neutres.
 - **Joueurs scriptés par classe** : Empereur (expansion, industries), Pirate (pillages, piratage, PI), Antiquaire
   (trésors, musées), Missionnaire (conversion, E x C, cargaison de convertis, Jihad), Robotron (robotisation,
@@ -569,6 +569,274 @@ rapport publié). La suite unitaire n’en joue qu’un échantillon.
   indépendamment), temps par étape (`--temps`).
 - **Options** : `--traces` et `--comparer` pour les différentiels entre deux moteurs, `--xl`,
   `--jusqu-a-la-finale`, `--classes=...` (sous-ensemble pour isoler une paire de classes).
+
+### 5.8 Lot S1-a réalisé : profil, admission, audit, classement des levées, générateur
+
+Branche `claude/partie-complete-s1` (depuis `claude/partie-complete-plan` 1019145, `main` 289413f). Décisions
+NBL-D268 à NBL-D281. Blocs réalisés : 1 (arbitrages), 2 (profil et admission), 3 (audit), 4 (classement), 10
+(générateur, petit format). Les blocs 5 à 9 restent à faire (S1-b : guerre et barème ; S1-c : garde et reprise ;
+S1-d : finale).
+
+**Arbitrages.** PC1 à PC9 retenus selon la recommandation du plan (NBL-D268 à NBL-D276), sauf PC7, corrigé
+(NBL-D274) : la recommandation ne retirait au Missionnaire qu’un point par population hors Jihad, alors que § VI.4
+p. 29 lui retire un point par vaisseau, population ou industrie détruit, et que la bombe détruit aussi industries, VI
+et VP (§ VII.1.4 p. 39). PC8 (NBL-D275) relève aussi que le petit format du § 5.7 (20 à 40 mondes) est impossible :
+`MIN_HOME_JUMPS = 6` exige au moins 40 mondes pour 7 joueurs, environ 60 pour 10.
+
+**Profil et admission (NBL-D277).** `COMPLETE_PROFILE = Profile(slice="complet/1")` et `complete_supported` en tête
+des quatre chaînes (`alliances_supported`, `missionary_world_fire_supported`, `robotron_world_fire_supported`,
+`explorer_meva_mines_supported`) : les 119 prédicats de classe et les 79 actions sont vrais dans `complet/1`.
+`_check_snapshot` admet les sept classes sans code nouveau. `provision_pilot` est découpé en `pilot_snapshot` et
+`pilot_reports` sans changement de comportement ; dans `complet/1`, l’inventaire des trésors part vide quand aucun
+n’est fourni. `terminal_turn_supported` est vrai (contenu de la finale : S1-d).
+
+#### 5.8.1 Audit des branches exclusives
+
+Rendu cumulatif dans `complet/1` :
+
+- *Règles natives (PC3, NBL-D270)* : par la chaîne elle-même. D13 natif (`local_mining_workforce_supported`), donc
+  ni la reprise NBL-D89 ni le repli NBL-D106 ; combat et capture complets (chaînes de combat, tir concentré,
+  destruction de flottes, protections mixtes, capture de flotte vide, enveloppes neutres, mines neutres, suivi de
+  blocus, trajets croisés). Les replis P3, P5 et P8 ne jouent plus que là où aucune règle native n’existe.
+- *Projection du rapport (NBL-D278)* : indicateur E de l’Explorateur, monde bombé, mine robotisée du propriétaire.
+- *Point de reprise (NBL-D279)* : chargement de MP avec deux cadres « 12 » et populations changées au poids 13 ;
+  conversion rejouée avant la construction des bombes.
+- *Cargaisons (NBL-D280)* : poids 5 et 13 cumulatifs (C1 à C4 pour « N », C5 pour la foi, R8 pour les robots, place
+  commune) ; partage N / R au combat pour une flotte qui porte des robots ; trois codes nouveaux.
+
+Reste exclusif ou à écrire (lot indiqué) :
+
+- *Barème (S1-b, PC6 et PC7)* : chaque chaîne calcule et contrôle ses propres motifs ; `populations_detruites` est
+  recalculé par `_valid_result_world_fire` et par `_valid_result_robot_cargo` depuis les seules sources de leur
+  chaîne (5 faux refus de reprise mesurés) ; levées « autres classes » (`populations_tuees_par_tir`,
+  `industries_detruites_par_tir`, `populations_tuees_par_robots_decharges`, `populations_detruites_en_cargaison`).
+- *Embuscades et trajets croisés du Robotron et du Missionnaire (S1-b, PC4)* : la règle ordinaire joue déjà
+  (`fleet_ambush_supported` vrai), sans leurs points.
+- *Garde du dépôt (S1-c)* : `combat_guard` est appelé pour toutes les classes mais n’a été écrit que pour Robotron,
+  Empereur et Antiquaire : MEVA d’une flotte chargée, cargaisons et quantités, transformations du Marchand, convertis.
+- *Point de reprise (S1-c, bloc 8)* : les `_valid_*` des autres combinaisons (convertis et robots, trésors et MEVA,
+  pillages et cargaisons) ne sont exercés que par le générateur.
+- *Interactions S2 et S3* : rencontres de robots et de convertis (`_robot_meetings`), mines et surpopulation
+  (`surpopulation_et_mine`), avance minière d’un monde nommé ou pillé (`avance_miniere_meva`), cargaisons et MEVA,
+  cargaisons piratées ou données, formats de rapport complets (PC32) ; le brouillon ne propose la MEVA que là où E est
+  publié.
+- *Finale (S1-d)*.
+
+#### 5.8.2 Classement des codes `UnsupportedScenario` dans `complet/1`
+
+139 codes : les 136 du moteur de `main` (y compris ceux des exceptions `*OutsideSlice`) et les 3 de NBL-D280.
+Catégories : **structurel** (disparaît dans S1 : prédicat de tête vrai, invariant ou règle native ; 74 codes),
+**interaction S2** (25) ou **interaction S3** (12) (règle croisée à arbitrer, arbitrage cité), **information cachée**
+(28 : levée que le joueur peut prévoir, que la garde S1-c doit refuser au dépôt, ou levée due à ce qu’il ignore).
+`tests/partie_complete_mesure.py` lit ce tableau ; `test_partie_complete.CodeTableTests` vérifie que chaque code levé
+par le moteur y figure.
+
+| Code | Catégorie | Lot ou arbitrage | Motif |
+| --- | --- | --- | --- |
+| `alliances_de_capture_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `bombes_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `capture_de_flotte_vide` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `cargaison_convertis_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `cargaison_populations_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `cargaison_robots_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `cargaison_sondage_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `classe_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `compteur_mine_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `contenant_de_tresor_hors_tranche` | structurel | S1-a | invariant d'instantané : jamais produit par une résolution |
+| `convertis_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `emigration_de_convertis_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `emigration_de_robots_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `extraction_et_compteurs_monde_minier_deja_possede` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `fin_de_partie` | structurel | S1-a | invariant d'instantané : jamais produit par une résolution |
+| `flotte_neutre_armee_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `flotte_neutre_non_vide_ou_en_paix` | structurel | S1-a | invariant d'instantané : jamais produit par une résolution |
+| `flotte_neutre_ou_en_guerre` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `flotte_sur_trou_noir_hors_tranche` | structurel | S1-a | invariant d'instantané : jamais produit par une résolution |
+| `historique_de_pillage_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `jihad_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `martyrs_tir_populations_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `mecanismes_hors_tranche` | structurel | S1-a | invariant d'instantané : jamais produit par une résolution |
+| `meva_capacite_miniere_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `monde_robotise_neutre_hors_tranche` | structurel | S1-a | invariant d'instantané : jamais produit par une résolution |
+| `monde_special` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `niveau_ali_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `niveau_rad_ou_ali_hors_tranche` | structurel | S1-a | invariant d'instantané : jamais produit par une résolution |
+| `ordre_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `pillage_du_pirate_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `profil_ou_variante_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `registre_exploration_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `robots_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `surpopulation_initiale` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `surpopulation_initiale_hors_limite` | structurel | S1-a | invariant d'instantané : jamais produit par une résolution |
+| `technologie_de_combat_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `tir_du_missionnaire_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `type_de_monde_hors_tranche` | structurel | S1-a | prédicat de tête vrai : admission, registres et ordres admis |
+| `blocage_industriel_variable_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `blocage_production_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `capture_de_flotte_vide_sur_monde_protege` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `capture_ordinaire_de_mine_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `chargements_populations_concurrents_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `combat_flotte_vide_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `combat_multilateral_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `compteur_capture_miniere_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `concentration_hors_domaine_convergent` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `conflit_chargement_mp_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `croissance_et_main_d_oeuvre_miniere_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `embuscade_flotte_detruite_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `emigration_et_blocage_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `emigration_et_mine_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `enveloppe_monde_sans_population_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `enveloppe_plusieurs_camps_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `enveloppe_protection_neutre_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `enveloppe_tierce_sur_monde_protege_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `fuite_combat_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `fuite_combat_non_isole_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `industrie_active_miniere_initiale_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `industrie_et_main_d_oeuvre_miniere_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `neutralisation_miniere_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `pillages_concurrents_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `posture_enveloppe_capturee_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `protections_absentes_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `rechargement_mp_commercial_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `repartition_protections_mixtes_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `tir_sur_flotte_ou_depuis_flotte_vide` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `tirs_concentres_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `tirs_concentres_protections_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `traversee_monde_vise_hors_tranche` | structurel | S1-a (PC3) | règle native : D13, blocage suivi, capture et combat complets, partages |
+| `industries_detruites_par_tir_hors_tranche` | structurel | S1-b (PC6) | barème croisé unique : levée « autres classes » supprimée |
+| `populations_detruites_en_cargaison_hors_tranche` | structurel | S1-b (PC6) | barème croisé unique : levée « autres classes » supprimée |
+| `populations_tuees_par_robots_decharges_hors_tranche` | structurel | S1-b (PC6) | barème croisé unique : levée « autres classes » supprimée |
+| `populations_tuees_par_tir_hors_tranche` | structurel | S1-b (PC6) | barème croisé unique : levée « autres classes » supprimée |
+| `conflit_de_foi_sans_population_hors_tranche` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
+| `convertis_au_dela_de_la_population` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
+| `convertis_sur_monde_robotise_hors_tranche` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
+| `emigration_robots_et_populations_hors_tranche` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
+| `cargaison_mixte_perte_hors_tranche` | interaction S2 | PC13 (I8) | cargaison mixte N, C, R |
+| `martyrs_plusieurs_fois_hors_tranche` | interaction S2 | PC14 (I9) | plusieurs Foi |
+| `embuscade_multiple_ou_neutre_hors_tranche` | interaction S2 | PC17 (I32) | embuscade et blocage du neutre |
+| `flotte_neutre_hors_tranche_de_blocage` | interaction S2 | PC17 (I32) | embuscade et blocage du neutre |
+| `attaque_robots_mine_hors_tranche` | interaction S2 | PC18 (I26) | mines |
+| `bombe_mine_hors_tranche` | interaction S2 | PC18 (I26) | mines |
+| `cargaison_populations_et_mine_hors_tranche` | interaction S2 | PC18 (I26) | mines |
+| `emigration_robots_mine_hors_tranche` | interaction S2 | PC18 (I26) | mines |
+| `emigration_vers_monde_robotise_hors_tranche` | interaction S2 | PC18 (I26) | mines |
+| `mine_robotisee_main_d_oeuvre_hors_tranche` | interaction S2 | PC18 (I26) | mines |
+| `tir_monde_mine_hors_tranche` | interaction S2 | PC18 (I26) | mines |
+| `surpopulation_a_l_arrivee` | interaction S2 | PC19 (I27) | surpopulation à l'arrivée |
+| `surpopulation_et_mine_hors_tranche` | interaction S2 | PC19 (I27) | surpopulation à l'arrivée |
+| `bombe_et_attaque_robots_hors_tranche` | interaction S2 | PC20 (I35) | même joueur |
+| `emigration_robots_monde_humain_hors_tranche` | interaction S2 | PC20 (I35) | même joueur |
+| `emigrations_robots_concurrentes_hors_tranche` | interaction S2 | PC20 (I35) | même joueur |
+| `annulation_embuscade_forces_tierces_hors_tranche` | interaction S2 | PC21 (I34) | levées de trajet restantes |
+| `annulation_embuscade_possession_changee_hors_tranche` | interaction S2 | PC21 (I34) | levées de trajet restantes |
+| `bombe_flotte_videe_hors_tranche` | interaction S2 | PC21 (I34) | levées de trajet restantes |
+| `embuscade_revisite_extremite_hors_tranche` | interaction S2 | PC21 (I34) | levées de trajet restantes |
+| `dechargement_sur_monde_robotise_hors_tranche` | interaction S2 | PC22 (I29) | humains sur un monde robotisé |
+| `capture_par_conversion_hors_tranche` | interaction S3 | PC23 (I17) | pillage et conversion |
+| `cargaison_cadeau_hors_tranche` | interaction S3 | PC24 (I18) | piratage et cadeau d'une flotte chargée |
+| `cargaison_piratage_hors_tranche` | interaction S3 | PC24 (I18) | piratage et cadeau d'une flotte chargée |
+| `avance_miniere_meva_hors_tranche` | interaction S3 | PC25 (I13, I14) | MEVA dans la chaîne principale |
+| `cargaison_et_meva_hors_tranche` | interaction S3 | PC25 (I13, I14) | MEVA dans la chaîne principale |
+| `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` | interaction S3 | PC25 (I13, I14) | MEVA dans la chaîne principale |
+| `nommage_monde_hors_tranche` | interaction S3 | PC25 (I13, I14) | MEVA dans la chaîne principale |
+| `chargement_populations_convertis_chez_autrui_hors_tranche` | interaction S3 | PC29 (I24) | CP et convertis |
+| `emigration_trou_noir_hors_tranche` | interaction S3 | PC30 (I28) | trous noirs |
+| `collection_de_tresors_hors_tranche` | interaction S3 | PC31 (I20, I21) | trésors des nouvelles classes |
+| `contenant_de_tresor_non_statique` | interaction S3 | PC31 (I20, I21) | trésors des nouvelles classes |
+| `famille_de_tresors_hors_tranche` | interaction S3 | PC31 (I20, I21) | trésors des nouvelles classes |
+| `attaque_robots_cargaison_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `attaque_robots_flotte_videe_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `bombe_cargaison_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `capacite_logistique_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `capture_et_industrie_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `cargaison_pc_insuffisante` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `cargaison_populations_et_bombe_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `cargaison_transfert_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `conflit_de_ressource_transfert` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `conflit_de_ressource_transfert_flotte` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `deplacement_hors_saut_direct` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `emigration_convertis_insuffisants` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `emigration_non_convertis_insuffisants` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `emigration_populations_insuffisantes` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `emigration_robots_monde_d_autrui_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `interaction_en_trajet_hors_tranche` | information cachée | S1-c (garde) | dépend d'un monde non observé ou des ordres d'autrui |
+| `monde_vide_apres_emigration` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `monde_vide_apres_emigration_de_robots_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `monde_vide_apres_transformation_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `ordres_mp_multiples_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `propriete_du_marche_hors_tranche` | information cachée | S1-c (garde) | dépend d'un monde non observé ou des ordres d'autrui |
+| `protection_de_monde_neutre_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `protections_non_admissibles_au_poids_14` | information cachée | S1-c (garde) | dépend d'un monde non observé ou des ordres d'autrui |
+| `quantite_chargement_mp_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `quantite_dechargement_mp_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `tir_protections_flotte_vide_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `traversee_trou_noir_hors_tranche` | information cachée | S1-c (garde) | dépend d'un monde non observé ou des ordres d'autrui |
+| `up_au_dela_du_plafond` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+
+#### 5.8.3 Mesure du générateur (fin de S1-a)
+
+`PYTHONPATH=src:tests python3 tests/partie_complete_mesure.py <graine> 100 -1 5 --reprise` pour les graines 1, 2
+et 3 : 300 parties de 7 à 10 joueurs (2 520 joueurs, chaque classe au moins une fois), 40 à 70 mondes, 5 à 10 tours
+d’amorce par des joueurs scriptés, puis 5 tours de fuzz.
+
+| Mesure | Valeur |
+| --- | --- |
+| Parties complètes / arrêtées | 289 / 11 (les 11 : ouverture du tour suivant refusée, `surpopulation_et_mine_hors_tranche`) |
+| Lots de fuzz acceptés par la garde (ordres) | 10 893 (84 210) |
+| Lots seuls qui lèvent (SEUL, NBL-D70) | 934 (8,6 % des lots acceptés) |
+| Tours combinés résolus / levés | 3 695 / 1 447 (amorce 632 sur 2 239, fuzz 815 sur 1 456) |
+| Rejeu identique | 3 684 sur 3 684 tours résolus |
+| Reprises identiques | 3 690 sur 3 695 ; 5 `point_de_reprise_incoherent` (barème, § 5.8.1) |
+| Fuites de projection | 0 |
+
+Levées par code (lots seuls : SEUL ; lots seuls dues à un monde non observé ou à une information cachée ; tours
+combinés levés, amorce et fuzz ; ouvertures refusées) :
+
+| Code | Catégorie | SEUL | Non observé / caché | Tours combinés | Ouvertures |
+| --- | --- | --- | --- | --- | --- |
+| `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` | interaction S3 | 658 | 26 | 935 | 0 |
+| `cargaison_et_meva_hors_tranche` | interaction S3 | 196 | 0 | 284 | 0 |
+| `dechargement_sur_monde_robotise_hors_tranche` | interaction S2 | 32 | 0 | 69 | 0 |
+| `surpopulation_et_mine_hors_tranche` | interaction S2 | 5 | 5 | 56 | 11 |
+| `traversee_trou_noir_hors_tranche` | information cachée | 0 | 19 | 49 | 0 |
+| `industries_detruites_par_tir_hors_tranche` | structurel | 9 | 0 | 13 | 0 |
+| `convertis_sur_monde_robotise_hors_tranche` | interaction S2 | 11 | 0 | 7 | 0 |
+| `convertis_au_dela_de_la_population` | interaction S2 | 12 | 0 | 4 | 0 |
+| `quantite_chargement_mp_hors_tranche` | information cachée | 0 | 0 | 13 | 0 |
+| `cargaison_transfert_hors_tranche` | information cachée | 3 | 0 | 5 | 0 |
+| `embuscade_revisite_extremite_hors_tranche` | interaction S2 | 0 | 1 | 6 | 0 |
+| `populations_tuees_par_tir_hors_tranche` | structurel | 4 | 0 | 2 | 0 |
+| `propriete_du_marche_hors_tranche` | information cachée | 3 | 0 | 2 | 0 |
+| `populations_detruites_en_cargaison_hors_tranche` | structurel | 1 | 2 | 2 | 0 |
+
+Par catégorie, les 934 levées SEUL se répartissent en interaction S3 854, interaction S2 60, structurel 14,
+information cachée 6. Les deux premières lignes sont un seul défaut : une MEVA de l’Explorateur sur une flotte
+chargée (de populations : la garde interne `cargaison_populations_et_perte_de_vaisseaux`, « inatteignable » dans la
+chaîne principale, lève après coup ; de MP : `cargaison_et_meva`). Toutes les levées SEUL échantillonnées sont des
+Explorateurs, et la réduction (`ddmin`) laisse le seul ordre « E » (exemple : partie 10000, tour 7, J0). Le joueur
+connaît sa cargaison : c’est la première chose que la garde S1-c doit refuser, avant l’arbitrage PC25 (S3).
+
+#### 5.8.4 Non-régression des profils existants
+
+- `tests/partie_complete_matrice.py --comparer /tmp/s1/base/src src` : 103 profils, 20 703 cellules (prédicats,
+  actions, type de joueur au combat, règles de blocus), identiques à `main` 289413f ; seule clé nouvelle,
+  `complete_supported`, fausse pour tous.
+- Différentiels contre une copie de 289413f, chaque côté dans son processus : `parite_fuzz.py 300 --traces` (bases
+  20261213 et 7, avec et sans `--pirates`), `tours_combines_mesure.py scenes 8 1500 --traces`,
+  `robotron_mi_partie.py 11 40 -1 5 <mode>` (modes par défaut, `robots`, `bombe`, `robotron-tirs`) : identiques
+  octet pour octet. `robotron_mi_partie` en mode `robots` doit être lancé avec `PYTHONHASHSEED` fixé : l’ordre
+  d’insertion de son compteur `CODES` varie d’un processus à l’autre, sur `main` comme sur la branche.
+
+#### 5.8.5 Priorités
+
+- **S1-b (guerre et barème)** : un module unique des destructions (PC6, PC7 corrigé) et un contrôle unique de
+  `populations_detruites` dans le point de reprise (5 faux refus) ; levées « autres classes » ; points des
+  embuscades du Robotron et du Missionnaire (PC4) ; Explorateur en guerre (PC5).
+- **S1-c (garde et reprise)** : refuser au dépôt la MEVA d’une flotte chargée (91 % des levées SEUL), puis
+  `dechargement_sur_monde_robotise`, `convertis_sur_monde_robotise`, `convertis_au_dela_de_la_population`,
+  `cargaison_transfert`, `propriete_du_marche` ; garde des sept classes et relâchements NBL-D250 (`gardes_mesure.py
+  complet`) ; contrôles `_valid_*` réunis.
+- **S2** : `surpopulation_et_mine` (11 parties arrêtées à l’ouverture), robots et convertis sur un même monde.
 
 ## 6. Risques principaux
 

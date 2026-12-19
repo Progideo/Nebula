@@ -9,7 +9,7 @@ from typing import Optional, Union, get_args, get_origin, get_type_hints
 
 from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
-    Action, BombLedger, ConvertCargo, InvalidTurn, PopulationCargo, RobotCargo, check_convert_cargo, check_robot_cargo, UnsupportedScenario, check_population_cargo, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
+    Action, BombLedger, complete_supported, ConvertCargo, InvalidTurn, PopulationCargo, RobotCargo, check_convert_cargo, check_robot_cargo, UnsupportedScenario, check_population_cargo, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
@@ -454,8 +454,15 @@ def _replayed_conversion(initial, result, present, slack, rest):
         elif left:
             converts[ident] = next(iter(left.items()))
     replay = []
+    fleets = {f.id: f for f in frame.fleets}
+    if _engine.complete_supported(initial.profile):
+        # Lot S1 (NBL-D279) : dans `complet/1`, une bombe construite au poids 15, après le cadre « 14 » et avant la
+        # conversion, a déjà pris 25 VC à sa flotte (`_build_bombs`).
+        for e in result.events:
+            if e.phase == "15" and e.kind == "construction_bombe" and e.subject in fleets:
+                fleets[e.subject] = replace(fleets[e.subject], vc=fleets[e.subject].vc - _engine.BOMB_COST_VC)
     try:
-        _engine._apply_conversion(initial, {w.id: w for w in frame.worlds}, {f.id: f for f in frame.fleets},
+        _engine._apply_conversion(initial, {w.id: w for w in frame.worlds}, fleets,
                                   {p.id: p for p in result.players}, converts, replay, draw, contested)
     except (KeyError, ValueError, InvalidTurn, UnsupportedScenario):
         return False
@@ -580,6 +587,10 @@ def _valid_result_mp_loads(profile, orders, result):
     if not loads:
         return not flows
     frames = tuple(frame for frame in result.phases if frame.phase in ("12", "13"))
+    if complete_supported(profile):
+        # Lot S1 (NBL-D279) : dans `complet/1`, le poids 12 publie deux étapes (trésors, puis MEVA) ; le chargement
+        # part de la dernière.
+        frames = frames[-2:]
     if tuple(frame.phase for frame in frames) != ("12", "13"):
         return False
     before, after = ({fleet.id: fleet for fleet in frame.fleets} for frame in frames)
@@ -609,6 +620,13 @@ def _valid_result_mp_loads(profile, orders, result):
         return False
     if any(old_worlds[ident].mp < amount for ident, amount in transferred.items()):
         return False
+    if complete_supported(profile):
+        # Lot S1 (NBL-D279) : dans `complet/1`, le poids 13 charge aussi des populations, des convertis et des robots,
+        # que leurs propres contrôles recalculent ; seule la population des mondes peut alors changer en plus des MP.
+        return ({ident: replace(world, population=old_worlds[ident].population) if ident in old_worlds else world
+                 for ident, world in new_worlds.items()}
+                == {ident: replace(world, mp=world.mp - transferred.get(ident, 0))
+                    for ident, world in old_worlds.items()})
     return new_worlds == {ident: replace(world, mp=world.mp - transferred.get(ident, 0))
                           for ident, world in old_worlds.items()}
 
