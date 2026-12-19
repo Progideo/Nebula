@@ -6196,6 +6196,162 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   `test_missionnaire_tirs`. Paramètres nouveaux tous optionnels ; aucun double de test touché.
 - **Mesures** : voir [Lot Q — bloc B](parite-depot-resolution.md#lot-q--bloc-b).
 
+## NBL-D234 — Lot Q, bloc C (Q14) : robots de plusieurs joueurs arrivés sur un monde possédé ou robotisé, conflit A4 au poids 5 (acceptée le 19 décembre 2026)
+
+- **Périmètre** : résolution du poids 5 (`coloniser._resolve_robot_emigrations`, `_robot_meetings`, `_unload_robots`,
+  `_check_orders`), profils de l’émigration de robots (`robotron-emigration/1` et successeurs : `robotron-bombe/1`,
+  `cargaison-populations/1` à `/3`, `robotron-cargaison/1`, `robotron-tirs/1`). Le dépôt n’est pas touché (un lot ne
+  contient que les ordres d’un joueur ; il refuse toujours robots et populations d’un même joueur vers un même monde).
+- **Règle** : les règles du lot J (NBL-D203, NBL-D204) valent sur **tout** monde, pas seulement sur un monde neutre.
+  Robots de plusieurs joueurs (émigrés « E x R » ou déchargés « D x R », additionnés par joueur) arrivés sur un monde
+  possédé ou robotisé : ils s’affrontent selon le conflit A4 des attaques concurrentes (`_concurrent_robot_attacks`,
+  NBL-D201), joué au poids 5. Sur un monde robotisé, ses robots (avec ceux construits au poids 3 du même tour, qui
+  arrivent au poids 5, § VIII.1 p. 46) sont la force de son propriétaire, additionnée à ses robots arrivés : le
+  vainqueur garde la différence et prend le monde avec ses protections ; sans vainqueur, le monde devient neutre et
+  vide (`monde_vide_apres_dechargement_de_robots` ou `monde_vide_apres_emigration_de_robots`, selon que des robots y
+  ont été déchargés). Sur un monde humain, les survivants du vainqueur attaquent ensuite **toute** sa population
+  (`_robot_assault`, 1 robot tue 4 populations, 4 populations tuent 1 robot). Robots et populations d’autres joueurs
+  arrivés sur un monde possédé : les populations arrivent d’abord et le monde reste à son propriétaire (§ IV.2 p. 14),
+  puis les robots attaquent toute la population (NBL-D204). Points : NBL-D84, NBL-D142 et NBL-D219 inchangés (le
+  vainqueur qui a déchargé des robots sur ce monde porte −1 par population tuée s’il est Empereur ou Antiquaire).
+- **Classe** : information cachée entre joueurs (NBL-D70, NBL-D93) devenue résolue :
+  `emigrations_robots_concurrentes_hors_tranche` et `emigration_robots_et_populations_hors_tranche` sur un monde
+  possédé ou robotisé. Restent levés : un même joueur qui envoie robots et populations vers un même monde (refusé au
+  dépôt), des convertis arrivés avec des robots (Q15, NBL-D235).
+- **Exemples** (`tests/test_lot_q_robots.py`, `Q14OwnedWorldTests`) : M0, robotisé de M (10 robots) ; M y décharge 2
+  robots, P (déchargeur déclaré) 3 : M garde 12 − 3 = 9. M0 à 2 robots, M 2, P 9 : P garde 5 et prend M0 ; P 4 :
+  égalité, M0 neutre et vide. E0 (Empereur, 10 habitants), J décharge 6 robots, K 2 : J garde 4, tue les 10 habitants,
+  perd 2 robots, prend E0 avec 2 robots (20 points).
+- **Sources R02** : § IV.2 p. 15 (« l’émigration de robots est traitée comme une attaque de robots sur le monde où ils
+  arrivent ») ; § VI.5.1 p. 32 (attaque d’un monde robotisé d’autrui : « celui qui a le plus de robots l’emporte, tout
+  simplement » ; le vainqueur garde la différence) ; § VII.4 p. 44 (capture si toute la population est tuée et qu’un
+  robot survit) ; § VIII.1 p. 46 (un seul bilan par monde des populations et robots émigrés ; robots construits
+  arrivés au poids 5). Voisines : NBL-D201 (même conflit au poids 14), NBL-D203, NBL-D204.
+- **Lectures écartées** : (a) arrivées l’une après l’autre : dépend de l’ordre, écartée par NBL-D201 et NBL-D203 ;
+  (b) robots du monde hors du conflit (seuls les arrivants s’affrontent, puis le vainqueur attaque le monde) : R02
+  traite l’émigration comme une attaque, et l’attaque d’un monde robotisé oppose ses robots aux robots largués.
+- **Politique de version (NBL-D55)** : correction sur place ; ne joue que sur un monde où le tour levait. Paramètres
+  nouveaux facultatifs (`neutral`, `built` de `_resolve_robot_emigrations` ; `phase`, `emptied` de
+  `_concurrent_robot_attacks`). Types d’évènements existants ; format publié identique. NBL-D114 non utilisée.
+
+## NBL-D235 — Lot Q, bloc C (Q15) : convertis arrivés avec des robots, règle seulement (acceptée le 19 décembre 2026)
+
+- **Règle** : les convertis sont des populations (§ IV.2 p. 15 : « Il est possible d’émigrer tous les types de
+  populations, aussi bien des populations normales que des convertis ou des robots ») ; arrivés au même tour que des
+  robots d’autres joueurs, ils arrivent d’abord avec les autres populations (NBL-D204), puis les robots attaquent toute
+  la population ; les pertes se partagent entre non-convertis et convertis au prorata, avec l’arrondi de NBL-D53
+  (`_split_cargo_loss`, demi-unité aux non-convertis), comme les pertes de populations des tirs (NBL-D179) ; un
+  converti tué par des robots d’un autre joueur est un martyr (NBL-D180).
+- **Non codé (limite assumée)** : aucun profil n’admet à la fois l’émigration de robots et les convertis (chaîne du
+  Robotron sans Missionnaire, chaîne du Missionnaire sans robots ; `Q15ConvertsTests.test_no_profile_has_both_converts_and_robots`) :
+  le cas est inatteignable. `_robot_meetings` lève toujours `emigration_robots_et_populations_hors_tranche` si des
+  convertis arrivent (`test_converts_with_robots_still_raise`). Le code viendra avec un profil qui combine les deux
+  classes (profil 7 classes).
+
+## NBL-D236 — Lot Q, bloc C (Q16) : humains arrivés sur un monde robotisé (acceptée le 19 décembre 2026)
+
+- **Règle** : celle de NBL-D223. Code : `coloniser._humans_on_robots`, appelé au poids 5 après les arrivées
+  d’humains (émigrés « E x N/P ») sur un monde robotisé, avant les robots arrivés (Q14) : les humains de tous les
+  émigrants s’additionnent ; les robots du monde (avec ceux construits au poids 3, publiés
+  `arrivee_robots_construits`) les affrontent : 1 robot tue 4 humains, 4 humains tuent 1 robot. Évènements existants
+  `populations_tuees` puis `robots_detruits` du poids 5 (monde, propriétaire des robots, sans cible). Robots restants :
+  le monde reste robotisé ; humains restants : il reste à son propriétaire, avec ces humains, quitte l’ensemble
+  robotisé (contrôle de surpopulation à l’arrivée comme une émigration ordinaire) ; rien : neutre et vide. Points :
+  +2 par humain tué au Robotron, −1 à l’Empereur et à l’Antiquaire (NBL-D219). Un « M T x R I » du poids 6 sur un monde
+  qui n’est plus robotisé n’est pas appliqué (`robots_insuffisants_au_poids_6`).
+- **Classe** : `emigration_vers_monde_robotise_hors_tranche`, première levée « lot seul » du Robotron (monde vu non
+  robotisé, devenu robotisé), devenue résolue dans les profils de l’émigration de robots (R6 et suivants). Le dépôt
+  refuse toujours une émigration vers un monde que le rapport montre robotisé (NBL-D76).
+- **Limites** : (a) profils R3 à R5 (`robotron-robots/1`, `robotron-construction/1`, `robotron-attaque/1`) : la levée
+  demeure ; leur point de reprise n’a pas de rejeu du poids 5 pour les robots (il faudrait l’ajouter avec un contrôle de
+  l’ensemble robotisé de ces profils) ; (b) mine robotisée (main-d’œuvre et compteurs de NBL-D76, D08, D13 non
+  tranchés) : la levée demeure ; (c) déchargement d’humains « D x N » sur un monde robotisé
+  (`dechargement_sur_monde_robotise_hors_tranche`) : inchangé.
+- **Exemples** (`Q16HumansOnRobotsTests`) : 8 humains de E contre 10 robots de M sur M0 : 8 tués, 2 robots détruits,
+  M0 reste robotisé à M avec 8 robots, +16 pour M ; mêmes humains contre des robots d’un Empereur P : −6. 9 humains
+  contre 2 robots : M0 reste à M avec 1 humain, hors des robotisés ; 8 contre 2 : neutre et vide.
+- **Politique de version (NBL-D55)** : correction sur place ; ne joue que sur un tour qui levait. Paramètres
+  facultatifs ; aucun type d’évènement nouveau. NBL-D114 non utilisée.
+
+## NBL-D237 — Lot Q, bloc C (Q17) : attaques concurrentes sur un monde touché, sans condition (acceptée le 19 décembre 2026)
+
+- **Décision** : la condition de NBL-D201 (`robot_clash_disturbed`) ne fait plus lever la résolution. Le conflit A4
+  des attaques concurrentes (et l’attaque seule) se joue sur le monde **tel qu’il est au moment du conflit** :
+  propriétaire, population et robotisation après le poids 5 (robots construits arrivés, émigrations, déchargements,
+  captures) et après les tirs du poids 14 sur ses populations (« Résolution des conflits issus des attaques de robots »
+  après tous les actes du poids 14, § VIII.1 p. 47). Code : `coloniser._robot_attack_conflict` (partagé avec le point
+  de reprise) ; `robot_clash_disturbed` reste comme diagnostic, la résolution ne l’appelle plus.
+- **Justification** : la condition protégeait le point de reprise, qui lisait la force du propriétaire à l’instantané ;
+  le point de reprise recalcule désormais l’état du moment (NBL-D240), la condition n’a plus d’objet. R02 ne donne
+  aucune exception pour un monde modifié plus tôt dans le tour.
+- **Exemple** (`Q17DisturbedWorldTests`) : M construit 4 robots sur M0 (10 + 4 au poids 5), J en lance 20, K 4 : J
+  garde 20 − 18 = 2 et prend M0. Avant : `attaques_robots_concurrentes_hors_tranche`.
+- **Politique de version (NBL-D55)** : ne joue que sur un tour qui levait ; ailleurs, même calcul et même ordre.
+
+## NBL-D238 — Lot Q, bloc C (Q18) : flotte vidée de ses VT après la transformation de tous ses VC (acceptée le 19 décembre 2026)
+
+- **Décision** : la flotte lance ses robots (les VC transformés le sont « simultanément » aux tirs, § VI.5.1 p. 31)
+  et reste vide (`flotte_vide` de son issue, NBL-D202) ; `attaque_robots_flotte_videe_hors_tranche` n’est plus levée
+  par `_resolve_robot_attacks`. Le point de reprise admet `flotte_vide` avec des robots lancés si la flotte a perdu
+  tous ses VT et si ses vaisseaux restants avant les pertes de VT sont exactement les VC transformés.
+- **Atteignabilité** : aucune. R02 § VI.5.1 p. 31 : « ce sont les vaisseaux qui devaient se transformer en robots qui
+  seront détruits en premier » ; la résolution détruit les VC avant les VT (`duel._damage_for_strength`) : une flotte
+  dont les VT sont détruits a d’abord perdu tous ses VC, donc ne lance aucun robot. Le cas n’est atteint qu’en appel
+  direct (`Q18EmptiedFleetTests`), aucune mesure ne le rencontre.
+
+## NBL-D239 — Lot Q, bloc C (Q19) : bombe puis robots ; bombes concurrentes (acceptée le 19 décembre 2026)
+
+- **Règle** : celle de NBL-D223. Code : `_check_orders` ne lève plus `bombes_concurrentes_hors_tranche`, ni
+  `bombe_et_attaque_robots_hors_tranche` pour la bombe d’un joueur et l’attaque d’un autre (NBL-D101 : un même joueur
+  lève toujours, refusé au dépôt). Les conflits des attaques de robots d’un monde bombé au même tour sont différés
+  (`_resolve_robot_attacks(…, deferred=…)`, facultatif) et joués après `_resolve_bombs`
+  (`_resolve_deferred_attacks`) sur le monde rasé : les robots survivants le prennent (`capture_robots`, limite de
+  population 0, surpopulation au tour suivant). Bombes de plusieurs joueurs : chaque bombe est larguée et compte
+  (`bombes_larguees`) ; `monde_bombe` une fois, au nom du joueur de la première flotte (ordre des identifiants) ; les
+  destructions (populations, robots, industries, protections, MP) se partagent à parts égales entre les flottes
+  (`bomb_shares` : `split_grouped_loss` à puissances égales, parties entières puis restes dans l’ordre des flottes),
+  additionnées par joueur ; un groupe d’évènements `*_par_bombe` par joueur, de sa part ; points (Robotron +2,
+  Empereur et Antiquaire −1) sur sa part.
+- **Exemples** (`Q19BombTests`) : M bombe E0 (10 habitants), K y lance 8 robots : `monde_bombe` puis `capture_robots`
+  de K, E0 à K avec 8 robots, limite 0. E0 (10 habitants, 5 VP, 3 industries, 20 MP) bombé par FK (K) et FM (M) :
+  5 / 5 habitants, 3 / 2 VP, 2 / 1 industries, 10 / 10 MP ; 200 points de bombe chacun.
+- **Politique de version (NBL-D55)** : un seul joueur sur le monde : chemin inchangé. Types d’évènements existants
+  (plusieurs groupes `*_par_bombe` sur un même monde) ; format publié identique. NBL-D114 non utilisée.
+
+## NBL-D240 — Lot Q, bloc C : point de reprise des points Q14 à Q19 (acceptée le 19 décembre 2026)
+
+- **Poids 5** (`_checkpoint._valid_robot_emigration_clashes`, réécrit) : mondes rejoués = robots de plusieurs joueurs,
+  robots et populations, humains arrivés sur un monde robotisé, sur tout monde. La capture par émigration n’est
+  contrôlée que sur un monde neutre et sans robots ; le rejeu appelle `_humans_on_robots` puis
+  `_resolve_robot_emigrations` (avec `neutral`, `meetings` et les robots construits, `_built_robots`) depuis le cadre
+  qui précède « 5 » ; propriétaire et population au cadre « 5 », évènements filtrés exactement égaux aux blocs
+  rejoués, chacun contigu et unique ; les populations tuées et leur part déchargée sont rendues au contrôle des points.
+  `_derobotized_at_five` retire de la robotisation d’avant « 14 » les mondes vidés de leurs robots au poids 5. Un monde
+  dont la robotisation change au poids 5 et que rien ne vise au poids 14 garde cette appartenance dans `robots`.
+- **Poids 14** : `_world_at_attack` lit un monde bombé comme rasé ; `_valid_concurrent_robot_attacks` rejoue
+  `_robot_attack_conflict` sur l’état du moment pour tout monde (sans condition), et exige le bloc du conflit après le
+  dernier évènement de bombe ; `_valid_result_robot_attacks` admet `flotte_vide` avec robots lancés seulement si
+  les vaisseaux restants sont les VC transformés (Q18) ; `_valid_result_robot_transforms` exige `robots_insuffisants_au_poids_6` sur un
+  monde qui n’est plus robotisé ; `_valid_result_bombs` (nouveau) : sur un monde bombé par plusieurs joueurs, un seul
+  `monde_bombe` (joueur de la première flotte, population d’avant « 14 » moins les tirs), et des évènements
+  `*_par_bombe` exactement ceux de `bomb_shares`.
+- **Contrefaçons refusées** (`point_de_reprise_incoherent`, `tests/test_lot_q_robots.py`) : Q14 : population sans
+  les pertes du conflit, lecture séquentielle, perte retirée ou changée, monde vidé et retiré de `robots`, prise
+  retirée ou réattribuée, propriétaire changé, populations tuées retirées ou réduites ; Q16 : tués et robots détruits
+  changés, monde laissé dans `robots` après la victoire des humains, propriétaire changé ; Q17 : conflit lu sur les
+  robots de l’ouverture, perte du propriétaire changée ; Q19 : conflit publié avant la bombe, monde laissé rasé et
+  neutre, destructions toutes au premier largueur, partage inégal.
+- **Niveau de confiance** : le combat du poids 14 reste lu (NBL-D226) ; les tirs sur les populations d’un monde visé
+  sont lus de leurs évènements, comme en NBL-D228.
+
+## NBL-D241 — Lot Q, bloc C : outils et mesures (acceptée le 19 décembre 2026)
+
+- **Outils** (hors dépôt, `/tmp/q/ctools/`) : `run.sh` (mesures de résolution d’un côté), `fire_fuzz.py` (fuzz R9 de
+  `test_robotron_tirs.run_fire_fuzz`), `fire_diff.py` (enregistre les tours du fuzz R9 sur la référence, les rejoue sur
+  le candidat, et les reprend), `pa_trace.py` et `mi_trace.py` (première divergence d’une partie et levée de la
+  référence qui la cause), `reprise.sh`. Aucun outil du dépôt modifié ; aucun double de test touché.
+- **Mesures** : voir [Lot Q — bloc C](parite-depot-resolution.md#lot-q--bloc-c).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

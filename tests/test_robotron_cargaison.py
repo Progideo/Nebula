@@ -384,11 +384,11 @@ class ConcurrencyTests(unittest.TestCase):
         self.assertIsNone(refusal(state, *both))
         n = next(w for w in finish(*both, state=state).final.worlds if w.id == "N")
         self.assertEqual((n.owner, n.population), ("P", 1))
-        # Sur un monde possédé (M0, robotisé de M, déchargeur P déclaré), la levée de NBL-D140 demeure.
+        # Sur un monde possédé (M0, robotisé de M, déchargeur P déclaré) : levé jusqu'au lot Q ; bloc C (Q14,
+        # NBL-D234) : conflit A4, les robots de M0 comptés avec ceux de M.
         owned = setup(replace(war("FM", "M", "M0", 4), peaceful=True), replace(war("FP", "P", "M0", 4), peaceful=True),
                       robots=(("FM", 2), ("FP", 3)), dp=(("M", "P"),))
-        self.assertEqual(refusal(owned, unload_r("a", "M", "FM"), unload_r("b", "P", "FP")),
-                         "emigrations_robots_concurrentes_hors_tranche")
+        self.assertIsNone(refusal(owned, unload_r("a", "M", "FM"), unload_r("b", "P", "FP")))
         # Chacun seul passe : l'autre déchargement est une information cachée (cargaison d'autrui).
         self.assertIsNone(refusal(state, unload_r("a", "M", "FM")))
         self.assertIsNone(refusal(state, unload_r("b", "P", "FP")))
@@ -781,7 +781,10 @@ def foreign_info(report, orders):
 R8_KINDS = frozenset(("chargement_robots", "dechargement_robots", "perte_r_combat"))
 # Contrôles de C1 à C4 qui ignorent les robots à bord : place (N seuls) et robots des mondes (sans « C x R » ni
 # « D x R »). Comptés à part (`<clé>_tour_r8`) quand le tour porte une cargaison de robots ; le lot R8 les reprend.
-C4_BLIND = ("partage_incoherent", "robots_incoherents", "partage_incoherent_c3", "ensemble_robotise_incoherent")
+# Lot Q, bloc C : la prise par déchargement de C4 ignore les robots arrivés au même tour sur le monde (lot J, NBL-D204,
+# et NBL-D234), rejoués par le point de reprise (`registre_robots_incoherent`).
+C4_BLIND = ("partage_incoherent", "robots_incoherents", "partage_incoherent_c3", "ensemble_robotise_incoherent",
+            "prise_incoherente")
 # Lot R9 : « monde_vide_apres_tir » (NBL-D149), absent de ce profil, pour les contrôles repris par `test_robotron_tirs`.
 EMPTIED = frozenset(("monde_vide_apres_attaque", "monde_vide_apres_emigration_de_robots",
                      "monde_vide_apres_dechargement_de_robots", "monde_vide_apres_tir"))

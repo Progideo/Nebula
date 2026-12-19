@@ -152,8 +152,9 @@ class ConcurrentAttackOutcomeForgeryTests(unittest.TestCase):
 
 
 class DisturbedWorldTests(unittest.TestCase):
-    """Revue du lot I (NBL-D201) : robots du monde changés avant le conflit ou tir sur ses populations au poids 14 :
-    la résolution lève encore `attaques_robots_concurrentes_hors_tranche` (comme sur main, NBL-D55)."""
+    """Revue du lot I (NBL-D201) : robots du monde changés avant le conflit ou tir sur ses populations au poids 14 : la
+    résolution levait `attaques_robots_concurrentes_hors_tranche`. Lot Q, bloc C (Q17, NBL-D237) : le conflit se
+    résout sur l'état du monde au moment du conflit, et le point de reprise le rejoue (`_world_at_attack`)."""
 
     def test_fire_on_populations_of_the_robotized_world(self):
         import test_robotron_cargaison as r8
@@ -168,9 +169,10 @@ class DisturbedWorldTests(unittest.TestCase):
                     f = Order("f", firer, Action.FIRE_POPULATIONS, "FX")
                     for player, order in (("M", a), ("J", b), (firer, f)):
                         self.assertEqual(r2.deposit(st, player, order), set())
-                    with self.assertRaises(UnsupportedScenario) as raised:
-                        r2.finish(a, b, f, state=st)
-                    self.assertEqual(str(raised.exception), "attaques_robots_concurrentes_hors_tranche")
+                    result = r2.finish(a, b, f, state=st)
+                    self.assertIn("tir_populations", {e.kind for e in result.events})
+                    self.assertIn("robots_detruits", {e.kind for e in result.events if e.phase == "14"})
+                    self.assertIsNone(mesure.cycle_restore(st, (("M", (a,)), ("J", (b,)), (firer, (f,))), 0))
                     # Sans le tir, le même conflit se résout et se reprend.
                     self.assertIsNone(mesure.cycle_restore(st, (("M", (a,)), ("J", (b,))), 0))
 
@@ -185,9 +187,10 @@ class DisturbedWorldTests(unittest.TestCase):
                 b = Order("b", "K", Action.ROBOT_ATTACK, "FK", None, 4)
                 for player, order in (("J", u), ("M", a), ("K", b)):
                     self.assertEqual(r2.deposit(st, player, order), set())
-                with self.assertRaises(UnsupportedScenario) as raised:
-                    r2.finish(u, a, b, state=st)
-                self.assertEqual(str(raised.exception), "attaques_robots_concurrentes_hors_tranche")
+                result = r2.finish(u, a, b, state=st)
+                # J0 robotisé par J au poids 5 (3 robots déchargés sur ses humains) : M 8, K 4 contre ses robots.
+                self.assertIn("robotisation_par_dechargement", {e.kind for e in result.events})
+                self.assertIsNone(mesure.cycle_restore(st, (("J", (u,)), ("M", (a,)), ("K", (b,))), 0))
                 self.assertIsNone(mesure.cycle_restore(st, (("M", (a,)), ("K", (b,))), 0))
 
     def test_condition(self):

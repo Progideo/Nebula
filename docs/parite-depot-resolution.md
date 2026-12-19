@@ -2708,6 +2708,94 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer /tmp/q/b_base/ref.j
   refuse donc tout résultat de ce cas.
 - Q7 : les pertes de combat du poids 14 qui précèdent les déplacements sont lues, non recalculées (même limite que Q8).
 
+## Lot Q — bloc C
+
+Lot Q, bloc C ([NBL-D234](decisions.md) à [NBL-D241](decisions.md)) : robots et émigrations (points Q14 à Q19 de
+l’inventaire). Corrections sur place (NBL-D55) : seuls changent des tours qui levaient ; format publié identique
+(aucun type d’évènement nouveau ; Q19 publie plusieurs groupes `*_par_bombe` d’un même monde, types existants) ;
+dépôt non touché. NBL-D114 n’est pas utilisée. Paramètres nouveaux tous facultatifs ; les doubles de
+`BlockadeWindow`, `plan_piracy` et `_apply_piracy` ne sont pas touchés.
+
+### Règles
+
+| Point | Décision | Code | Levée avant → après | Contrefaçons refusées (`point_de_reprise_incoherent`) |
+|---|---|---|---|---|
+| Q14 | Conflit A4 au poids 5 sur un monde possédé ou robotisé (robots du monde avec leur propriétaire), puis attaque de toute la population (NBL-D234) | `_resolve_robot_emigrations(neutral=, built=)`, `_concurrent_robot_attacks(phase=, emptied=)`, `_robot_meetings` | `emigrations_robots_concurrentes_hors_tranche`, `emigration_robots_et_populations_hors_tranche` → résolus (restent : même joueur robots et populations, convertis) | population sans pertes, lecture séquentielle, perte retirée ou changée, monde vidé retiré de `robots`, prise retirée ou réattribuée, propriétaire changé, populations tuées retirées ou réduites |
+| Q15 | Règle écrite (convertis = populations, partage N / C de NBL-D53) ; non codée : aucun profil n’a convertis et robots (NBL-D235) | — | inchangé (inatteignable) | — |
+| Q16 | Humains contre les robots du monde, 4 contre 1 (NBL-D223, NBL-D236) | `_humans_on_robots` | `emigration_vers_monde_robotise_hors_tranche` → résolu en R6+ (restent : R3 à R5, mine robotisée) | tués ou robots détruits changés, monde gardé dans `robots`, propriétaire changé |
+| Q17 | Conflit lu sur le monde du moment, sans condition (NBL-D237) | `_robot_attack_conflict` | `attaques_robots_concurrentes_hors_tranche` → résolu | conflit lu sur l’ouverture, perte du propriétaire changée |
+| Q18 | Robots lancés, flotte vide (NBL-D238) | `_resolve_robot_attacks` | `attaque_robots_flotte_videe_hors_tranche` → résolu (inatteignable) | — (contrôle de `flotte_vide` étendu, sans cas légitime à reprendre) |
+| Q19 | Bombe d’abord, robots sur le monde rasé ; bombes partagées à parts égales (NBL-D223, NBL-D239) | `_resolve_deferred_attacks`, `bomb_shares`, `_resolve_bombs` | `bombes_concurrentes_hors_tranche`, `bombe_et_attaque_robots_hors_tranche` (deux joueurs) → résolus | conflit avant la bombe, monde laissé rasé et neutre, tout au premier largueur, partage inégal |
+
+Tests : `tests/test_lot_q_robots.py` (22 tests) ; tests existants adaptés à la règle nouvelle :
+`test_attaques_concurrentes.py` (`DisturbedWorldTests`), `test_emigrations_concurrentes.py`,
+`test_robotron_bombe.py`, `test_robotron_cargaison.py`, `test_robotron_emigration.py` (vérificateurs de fuzz : Q16
+recalculé indépendamment, robots d’un monde bombé et attaqué).
+
+### Mesure
+
+**Différentiel de résolution.** Référence `2c29f86` (bloc B, copie dans `/tmp/q/c_base`), candidat la branche,
+processus séparés.
+
+| Mesure | Résultat |
+|---|---|
+| `parite_fuzz.py 300 --traces`, bases 20261213 / 7 | identiques octet pour octet |
+| idem `--pirates` | identiques octet pour octet |
+| `tours_combines_mesure.py scenes 8 3000 --traces` | 14 900 tours identiques, aucune levée |
+| `tours_combines_mesure.py scenes 13 3000 --traces` | 15 050 identiques ; 1 nouvellement résolu (`tirs:13:101:M+K`, `attaques_robots_concurrentes_hors_tranche`, Q17) ; 0 écart interdit |
+| Fuzz R9 (`fire_diff.py`, `robotron-tirs/1`, graines 1 à 8 × 200 parties, tours enregistrés sur la référence et rejoués sur le candidat) | 4 418 tours : 4 262 résolus identiques, 30 levés identiques (19 `surpopulation_a_l_arrivee`, 6 `interaction_en_trajet_hors_tranche`, 3 `emigration_vers_monde_robotise_hors_tranche` de mine robotisée, 2 `surpopulation_et_mine_hors_tranche`) ; 126 nouvellement résolus ; 0 autre changement |
+| `tours_combines_mesure.py parties 21 10 --traces` ; `robotron_mi_partie.py 11 40 -1 5 <mode>` | identiques en `robots`, `construction`, `attaque` ; ailleurs les parties divergent. Première divergence de chaque mode (`pa_trace.py`, `mi_trace.py`) : un tour combiné où la référence lève `emigration_vers_monde_robotise_hors_tranche` (Q16 : `cargaison-c3` des parties, `emigration`, `cargaison`, `cargaison-c3`, `cargaison-c4`, `robotron-cargaison`, `robotron-tirs`) ou `bombe_et_attaque_robots_hors_tranche` (Q19 : `bombe`), que le candidat résout ; la partie avance alors autrement, et les suivantes aussi (générateur aléatoire partagé) |
+
+Levées des tours combinés du fuzz R9 par motif (graines 1 à 8, tours de la référence) :
+
+| Motif | Avant | Après |
+|---|---|---|
+| `bombes_concurrentes_hors_tranche` | 63 | 0 |
+| `bombe_et_attaque_robots_hors_tranche` | 20 | 0 |
+| `emigration_robots_et_populations_hors_tranche` | 19 | 0 |
+| `emigrations_robots_concurrentes_hors_tranche` | 13 | 0 |
+| `emigration_vers_monde_robotise_hors_tranche` | 14 | 3 (mine robotisée) |
+| `surpopulation_a_l_arrivee`, `interaction_en_trajet_hors_tranche`, `surpopulation_et_mine_hors_tranche` | 19, 6, 2 | 19, 6, 2 |
+
+Sur les parties de `robotron_mi_partie.py` (tous les modes) et `parties 21 10`, les pas où une levée de bloc C
+apparaît : 31 dans la référence (30 Q16, 1 Q19), 6 dans le candidat (6 Q16, toutes de mine robotisée).
+`attaques_robots_concurrentes_hors_tranche` (Q17) : 1 → 0 (scènes, graine 13).
+
+**Reprises.** Chaque tour résolu passe par le cycle réel et le point de reprise. Un faux refus est un tour légitime
+refusé.
+
+| Outil | Tours repris exacts | Faux refus |
+|---|---|---|
+| `parite_fuzz.py 300 --reprise-tous` | 6 936 | 0 |
+| idem `--pirates` | 2 336 | 0 |
+| `tours_combines_mesure.py scenes 8 1500 --reprise-tous` | 7 393 | 0 |
+| `tours_combines_mesure.py parties 21 60 --reprise-tous` | 13 150 (13 173 tours, 23 levés à la résolution) | 0 |
+| `robotron_mi_partie.py 11 40 -1 5 <mode> --reprise` : `robots`, `construction`, `attaque`, `emigration`, `bombe`, `cargaison`, `cargaison-c3`, `cargaison-c4`, `robotron-cargaison`, `robotron-tirs` | 477, 510, 494, 491, 508, 492, 499, 484, 502, 501 | 0 |
+| `fire_diff.py replay --reprise` : tours nouvellement résolus du fuzz R9 (graines 1 à 8) | 119 (7 lots refusés par le dépôt du cycle, `depot_refuse_au_cycle`, n’atteignent pas le point de reprise) | 0 |
+| `fire_diff.py live <graine> 20` (tout tour résolu d’une partie R9, cycle réel) | 458 (graines 1 à 4 : 113, 114, 120, 111 ; dont 6 mondes bombés par deux joueurs, `q19_bombes`) | 0 |
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_lot_q_robots.py
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60 --reprise-tous
+PYTHONPATH=src:tests python3 tests/robotron_mi_partie.py 11 40 -1 5 robotron-tirs --reprise
+mkdir -p /tmp/q/c_base && git archive 2c29f86 | tar -x -C /tmp/q/c_base
+(cd /tmp/q/c_base && PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 13 3000 --traces > ref.json)
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 13 3000 --traces > cand.json
+```
+
+### Limites du bloc C
+
+- Q15 : règle écrite, non codée ; la levée demeure (inatteignable sans profil qui combine convertis et robots).
+- Q16 : la levée demeure dans les profils R3 à R5 (pas de rejeu du poids 5 des robots dans leur point de reprise),
+  sur une mine robotisée (main-d’œuvre et compteurs non tranchés), et pour « D x N » sur un monde robotisé
+  (`dechargement_sur_monde_robotise_hors_tranche`).
+- Q14, Q19 : un même joueur qui envoie robots et populations vers un monde, ou qui largue une bombe et lance des
+  robots sur un même monde, lève toujours (refusé au dépôt).
+- Q18 : inatteignable (les VC sont détruits avant les VT) ; testé en appel direct seulement.
+- Point de reprise : le combat du poids 14 et les tirs sur les populations restent lus de leurs évènements (NBL-D226).
+
 ## Limites
 
 - **Refus sans ordre déplacé, sans D13 : levé par P4.** Sous P1 seul, le siège

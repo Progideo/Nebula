@@ -1510,3 +1510,33 @@ une contrefaçon du cadre d’un monde que l’attaque ne vise pas n’est pas r
 ```sh
 PYTHONPATH=src:tests python3 -m unittest tests/test_emigrations_concurrentes.py -v
 ```
+
+## Lot Q, bloc C — robots et émigrations (NBL-D234 à NBL-D241)
+
+Les tours combinés suivants ne font plus lever la résolution (profils de l’émigration de robots, R6 et suivants) :
+
+- **Q14** (NBL-D234) : robots de plusieurs joueurs, ou robots et populations d’autres joueurs, arrivés au poids 5 sur
+  un monde **possédé ou robotisé** : conflit A4 au poids 5 (les robots d’un monde robotisé, construits au même tour
+  compris, sont la force de son propriétaire), puis attaque des survivants contre toute la population d’un monde
+  humain (`emigrations_robots_concurrentes_hors_tranche`, `emigration_robots_et_populations_hors_tranche`).
+- **Q16** (NBL-D236, règle de NBL-D223) : humains arrivés sur un monde devenu robotisé : ils affrontent ses robots
+  (1 robot tue 4 humains, 4 humains tuent 1 robot) ; robots restants, le monde reste robotisé ; humains restants, il
+  reste au propriétaire avec ces humains et quitte l’ensemble robotisé ; rien, neutre et vide
+  (`emigration_vers_monde_robotise_hors_tranche`, levée « lot seul » des recettes et mi-parties ci-dessus).
+- **Q17** (NBL-D237) : attaques concurrentes sur un monde touché avant le conflit (robots construits ou arrivés au
+  poids 5, tir sur ses populations) : le conflit se lit sur le monde du moment (`attaques_robots_concurrentes_hors_tranche`).
+- **Q18** (NBL-D238) : une flotte vidée de ses VT après avoir transformé tous ses VC lance ses robots et reste vide
+  (cas inatteignable : les VC sont détruits avant les VT).
+- **Q19** (NBL-D239, règle de NBL-D223) : bombe d’un joueur et attaque de robots d’un autre : la bombe d’abord, les
+  robots prennent le monde rasé ; bombes de plusieurs joueurs : chacune compte, destructions partagées à parts égales
+  (`bombes_concurrentes_hors_tranche`, `bombe_et_attaque_robots_hors_tranche`).
+
+Le point de reprise rejoue ces cas (NBL-D240). **Limites restantes** : Q15, convertis arrivés avec des robots (règle
+écrite, NBL-D235 ; aucun profil n’a les deux) ; Q16 dans les profils R3 à R5, sur une mine robotisée, et pour un
+déchargement d’humains « D x N » (`dechargement_sur_monde_robotise_hors_tranche`) ; un même joueur qui envoie robots
+et populations, ou largue une bombe et lance des robots sur un même monde (refusés au dépôt). Mesures :
+[Lot Q — bloc C](parite-depot-resolution.md#lot-q--bloc-c).
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_lot_q_robots.py -v
+```

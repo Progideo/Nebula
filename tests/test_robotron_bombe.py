@@ -9,7 +9,7 @@ larguée, 2 par population, industrie ou vaisseau détruits), § VIII.1 p. 47 (p
 p. 49 (`F#102`, `M#28`). NBL-D96 à NBL-D102. Base `robotron-emigration/1` (NBL-D90 à NBL-D95).
 """
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import asdict, replace
 from datetime import timedelta
 import unittest
@@ -150,8 +150,21 @@ def check_turn(stats, state, result, app):
     opening = state.bombs or BombLedger()
     stats["registre_incoherent"] += result.bombs != BombLedger(
         tuple(sorted(set(opening.fleets) - carriers_out | built)), tuple(sorted(set(opening.worlds) | set(hit))))
+    landed = defaultdict(set)  # Lot Q, bloc C (Q19, NBL-D239) : robots lancés sur le monde bombé au même tour.
+    for e in result.events:
+        if e.kind == "attaque_robots" and e.target in hit:
+            landed[e.target].add(e.player)
     for ident in hit:
-        stats["monde_bombe_incoherent"] += not razed(world(result, ident)) or ident in result.robots
+        w = world(result, ident)
+        if ident in landed:
+            # La bombe d'abord, puis les robots prennent le monde rasé (ou le laissent neutre et vide, A4).
+            stats["bombe_et_robots"] += 1
+            stats["monde_bombe_incoherent"] += (
+                (w.cap, w.industries, w.vi, w.vp, w.mp) != (0, 0, 0, 0, 0)
+                or (ident in result.robots) != (w.owner is not None)
+                or w.owner not in landed[ident] | {None} or bool(w.population) != (w.owner is not None))
+            continue
+        stats["monde_bombe_incoherent"] += not razed(w) or ident in result.robots
     before = {f.id: f for f in result.phase("14").fleets}
     after = {f.id: f for f in result.phase("capture").fleets}
     roles = {p.id: p.role for p in state.players}
@@ -379,16 +392,17 @@ class RulesTests(unittest.TestCase):
             self.assertIn("bombe_mine_hors_tranche", deposit(mine, o.player, o))
         two = setup(war("FM", "M", "N", 1, peaceful=True), war("FK", "K", "N", 1, peaceful=True),
                     bombs=("FK", "FM"))
-        self.assertEqual(refusal(two, drop("d", "M", "FM"), drop("e", "K", "FK")),
-                         "bombes_concurrentes_hors_tranche")
+        # Lot Q, bloc C (Q19, NBL-D239) : bombes de plusieurs joueurs, destructions partagées
+        # (`tests/test_lot_q_robots.py`).
+        self.assertIsNone(refusal(two, drop("d", "M", "FM"), drop("e", "K", "FK")))
         robots = setup(war("FM", "M", "N", 1, peaceful=True), war("GM", "M", "N", 3, peaceful=True), bombs=("FM",))
         orders = (drop("d", "M", "FM"), r5.attack("a", "M", "GM", 2))
         self.assertEqual(refusal(robots, *orders), "bombe_et_attaque_robots_hors_tranche")
         self.assertIn("bombe_et_attaque_robots_hors_tranche", deposit(robots, "M", *orders))
-        # Une bombe d'un joueur et l'attaque de robots d'un autre : information cachée, levée à la résolution.
+        # Une bombe d'un joueur et l'attaque de robots d'un autre : information cachée ; levée à la résolution
+        # jusqu'au lot Q, bloc C (Q19, NBL-D239) : la bombe d'abord, puis les robots prennent le monde rasé.
         other = setup(war("FM", "M", "N", 1, peaceful=True), war("FK", "K", "N", 3, peaceful=True), bombs=("FM",))
-        self.assertEqual(refusal(other, drop("d", "M", "FM"), r5.attack("a", "K", "FK", 2)),
-                         "bombe_et_attaque_robots_hors_tranche")
+        self.assertIsNone(refusal(other, drop("d", "M", "FM"), r5.attack("a", "K", "FK", 2)))
 
     def test_replay_and_input_order(self):
         state = setup(war("FM", "M", "E0", 1, peaceful=True), war("FE", "E", "N", 30, 2, peaceful=True),
