@@ -1,0 +1,613 @@
+# Partie complète : profil `complet/1` (7 classes, XL)
+
+Source : [règlement R02 du 14 septembre 2002](https://nebula.ludimail.net/regles/Regles_Nebula.pdf)
+(NBL-D01). Les numéros de page sont les numéros imprimés. Ce document est un plan : il ne décrit aucun code
+écrit et n’autorise ni implémentation, ni déploiement, ni ouverture de partie (AGENTS.md). Il part de `main` à
+`289413f` (lot Q). Le lot Q a traité les blocs A à F de
+l’inventaire d’avant le profil 7 classes (`inventaire-avant-7-classes.md`, fichiers du projet, hors dépôt) (points Q1 à
+Q42, [NBL-D217 à NBL-D267](decisions.md)). Ce plan ne les reprend pas. Il reprend leurs limites restantes et les
+points reportés R1 à R11 de cet inventaire, que seul un profil réunissant les classes peut traiter.
+
+La méthode suit celle du [Missionnaire](missionnaire.md) et du [Robotron](robotron.md) : un profil
+`Profile(slice=...)` nouveau, des prédicats `*_supported` dans `src/nebula/coloniser.py`, et aucune règle changée
+dans les profils existants. La consigne de lots est la suivante : peu de lots, chacun gros et regroupant
+plusieurs fonctionnalités, une seule revue indépendante par lot, des simulations massives à la fin de chaque gros
+bloc, un seul lot de développement à la fois. Chaque arbitrage porte une recommandation, à retenir sans nouvelle
+question au propriétaire du projet, selon sa consigne.
+
+## Sources
+
+| Passage | Contenu attesté utile au profil |
+| --- | --- |
+| § I p. 5 | Sept classes ; « Les 7 classes de personnages ne gagnent pas leurs points de la même façon, ce qui peut permettre des alliances ». |
+| § II pp. 5–6, § VIII p. 48 | Tour final : moyenne des choix, entre 10 et 30 sauf annonce ; secret jusqu’à la fin ; trois choix (classe, pseudonyme, tour final) ; « est déclaré vainqueur le joueur qui possède le plus de points à la fin du dernier tour ». |
+| § III.1.2 p. 6, § III.2 p. 9, § III.3 p. 9 | Connexions de 1 à 8 ; un monde de départ par joueur, exemple `Md_127 [I=30]=1 [P=50(100)]=1 MP=30(+2)` ; trous noirs inconnus sauf de l’Explorateur. |
+| § III.6 pp. 11–13 | Trésor le plus recherché de chaque classe (p. 12), trésors maudits, trésors spéciaux, bonus finaux (p. 13). |
+| § IV.2 pp. 14–15 | Émigration de N, C, P, R ; « c’est le propriétaire des convertis qui capture le monde » ; émigrants vers un trou noir perdus. |
+| § IV.4 pp. 18–20 | Espionnage : statistiques à ±10 %, classement ; exemple à 16 joueurs (« 16:453 », p. 19). |
+| § IV.6 p. 21 | Dépassement de la limite de population de 10 au plus par émigration ou déchargement ; mortalité au prorata N / C. |
+| § V.3 pp. 23–24 | Cargaison mixte `[2,7N,3C,2R]` ; déchargement d’humains sur un monde robotisé : « Il en va de même ». |
+| § VI.1 à VI.7 pp. 27–36 | Points de chaque classe ; −1 par population détruite (convertie ou non) pour l’Empereur, le Pirate, l’Antiquaire, l’Explorateur (p. 33) et le Marchand ; règles du Missionnaire (p. 29) et du Robotron (p. 31). |
+| § VI.2.1 pp. 27–28 | Pillage : prorata N / C ; robots épargnés ; monde devenu entièrement converti par le pillage non pris ; « PI » permet le pillage d’un monde converti. |
+| § VII.1.1 p. 36 | VI et VP tirent sur une flotte ; VP sur les convertis ou les non-convertis. |
+| § VII.1.4 p. 39 | Bombe : −100 points pour tout non-Robotron, « La seule exception à cette règle est le missionnaire en Jihad » ; trésors conservés. |
+| § VII.1.5 pp. 39–40, § VII.2 p. 41 | Embuscade ; le joueur neutre « fera des embuscades avec ses vaisseaux ». |
+| § VII.3 pp. 41–44 | Déclarations : alliés (p. 42), CP/DP (p. 42), paix et conversion chez un allié (p. 43), `Z` et `Z m` (p. 43), cadeaux (pp. 43–44). |
+| § VII.4 pp. 44–45 | Conditions de capture, y compris robots et conversion. |
+| § VIII pp. 45–47 | Poids, exclusivité des ordres d’une flotte, étapes automatiques, décompte des points de déconversion des marchands (p. 46). |
+| Annexe pp. 48–53 | Liste exhaustive des ordres, dont `VI M_m * F_f`, `VP M_m * F_f`, `VP M_m * N`, `VP M_m * C` (p. 51), `Z` (p. 49), `M_m C x E y` (p. 49). |
+
+Décisions de référence : [NBL-D01 à NBL-D267](decisions.md) ; [référence de jeu 2002](reference-jeu-2002.md) (A1 à
+A11) ; [couverture](couverture-classique.md) ; [conditions d’achèvement](plan-achevement.md) ;
+[parité dépôt-résolution](parite-depot-resolution.md) (lot Q, blocs A à F).
+
+## 1. Cartographie des chaînes de profils
+
+### 1.1 Les quatre chaînes
+
+Chaque profil active un ensemble de prédicats chaînés (`p == X or suivant(p)`). Un script de lecture (hors dépôt,
+`/tmp/carto/m.py`, qui évalue les 119 prédicats `*_supported(profile)` et `action_supported` sur chaque profil)
+donne la carte suivante. Les quatre têtes réunies couvrent les 119 prédicats et les 79 actions du moteur. Aucun
+prédicat ni aucune action n’est hors de toutes les chaînes.
+
+| Chaîne | Tête | Maillons (dans l’ordre) | Classes admises | Profils lançables | Prédicats vrais / 119 | Actions / 79 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Principale | `alliances/1` | `construction-vc/1` … `trajet-ordinaire/1` → `logistique-mp/1` … `mines-conventions/1` → `flottes-videes/1` → `embuscade-orbite/1` → `annulation-embuscade/1` → `tirs-protections-mixtes/1` → `nommage-mondes/1` → `mines-population-locale/1` → trous noirs → `marchand-*` → `capture-enveloppes/1` → `sondage-protections/1` → pillage, piratage, noms, cadeaux, neutres, ALI → `tresors-*` → MP → `alliances/1` | Empereur, Antiquaire, Marchand (depuis `marchand-livraisons/1`), Pirate (depuis `piratage-automatique/1`) | v1 (`fin-pilote-sans-tresors/1`, 11 prédicats), v6 (`pilote-ordinaire/6`, 48), v7 (`pilote-ordinaire/7`, 51), `tresors-web/1` (80), `tresors-traversee-trou-noir/1`, `chargements-mp-concurrents/1`, `rapport-chargements-mp/1` (87) | 88 | 51 |
+| Missionnaire | `missionnaire-tirs/1` | `missionnaire-possession/1`, `-convertis/1` (sur `trajet-ordinaire/1`), puis `-conversion/1` **rebasé** sur `mines-conventions/1`, `-emigration/1`, `-deconversion/1`, `-penalites/1`, `-jihad/1`, `missionnaire-cargaison/1` (C5), `missionnaire-tirs/1` | Empereur, Antiquaire, Missionnaire | aucun | 50 | 44 |
+| Robotron | `robotron-tirs/1` | `robotron-destructions/1` (sur `trajet-ordinaire/1`), puis `robotron-combat/1` **rebasé** sur `mines-conventions/1` (garde NBL-D70), `-robots/1`, `-construction/1`, `-attaque/1`, `-emigration/1`, `-bombe/1`, `cargaison-populations/1` à `/3` (C1 à C4), `robotron-cargaison/1` (R8), `robotron-tirs/1` (R9) | Empereur, Antiquaire, Robotron | aucun | 54 | 51 |
+| Explorateur | `explorateur-meva-mines/1` | `explorateur-decouvertes/1` (sur `trajet-ordinaire/1`), `-meva/1`, `-meva-mines/1` (mines ordinaires) | Empereur, Antiquaire, Explorateur | aucun | 17 | 14 |
+
+`alliances/1` n’est pas proposé par `examples/recette_multirole.py`, mais il porte toute la chaîne principale.
+
+### 1.2 Où les chaînes se rejoignent
+
+- **Ancêtre commun des chaînes principale, Missionnaire et Robotron** : `mines-conventions/1` (M3 et R2 s’y
+  rebasent). Au-dessus, rien n’est partagé : la chaîne principale continue par les embuscades, la chaîne du
+  Missionnaire par la conversion, celle du Robotron par la garde et les robots.
+- **Explorateur** : il ne rejoint les autres qu’à `trajet-ordinaire/1` et aux mines ordinaires. Sa chaîne n’a ni
+  posture, ni capture, ni recherche, ni logistique de MP, ni industrie, ni radar (102 prédicats manquants).
+- **Cargaison de populations** : la mécanique C1 et C2 (`population_cargo_supported`) est vraie dans les chaînes du
+  Robotron et du Missionnaire. Les droits CP/DP (C3) et la prise d’un monde vide (C4) ne le sont que dans celle du
+  Robotron ; les convertis à bord (C5) seulement dans celle du Missionnaire.
+- **Tirs sur un monde** (`world_fire_supported`) : vrais dans les deux têtes, R9 et « Martyrs ». Les martyrs
+  (`world_fire_martyrs_supported`) n’existent que dans la chaîne du Missionnaire.
+
+### 1.3 Divergences et exclusions
+
+| Divergence | Effet | Source |
+| --- | --- | --- |
+| Convertis et robots jamais réunis | Aucun profil n’a à la fois `converts` et l’émigration de robots ; un test le vérifie (`Q15ConvertsTests.test_no_profile_has_both_converts_and_robots`). `_robot_meetings` lève toujours si des convertis arrivent avec des robots. | NBL-D235 (Q15) |
+| Admission des classes | `_check_snapshot` admet l’Empereur et l’Antiquaire partout, les autres classes chaîne par chaîne. Les points des tirs sur un monde, des robots déchargés et des cargaisons détruites lèvent pour toute autre classe (`populations_tuees_par_tir_hors_tranche`, `industries_detruites_par_tir_hors_tranche`, `populations_tuees_par_robots_decharges_hors_tranche`). | `coloniser.py` l. 2154, l. 5690–5712 ; NBL-D116, NBL-D142, NBL-D150 |
+| Embuscades de flotte | Absentes des chaînes du Missionnaire et du Robotron (NBL-D71) : la flotte du Robotron n’embusque ni n’est embusquée. Seules les protections y embusquent (NBL-D244). | NBL-D71, NBL-D244 |
+| Trajets croisés (lots K à O) | Absents de la chaîne du Missionnaire et de celle de l’Explorateur (`crossed_routes_supported`). | NBL-D208 ; inventaire R10 |
+| Trous noirs | Ni émigration ni traversée dans les chaînes du Missionnaire, du Robotron et de l’Explorateur. Mesuré : une galaxie XL à 10 trous noirs, profil `robotron-tirs/1`, lève `traversee_trou_noir_hors_tranche` dès le tour 2 sur un lot accepté (trou noir non connu, information cachée). | § 4 ci-dessous |
+| Régime du dépôt | La garde NBL-D70 (`combat_guard`, invariant « un lot accepté ne lève pas seul ») ne vaut que dans la chaîne du Robotron (`robotron_combat_supported`). La chaîne principale et celle du Missionnaire ont les refus du dépôt ordinaire (P6, bloc E). | NBL-D70, NBL-D250 |
+| Main-d’œuvre minière D13 | Native dans la chaîne principale et celle du Missionnaire (`local_mining_workforce_supported`) ; reprise à la mise au point seulement dans celle du Robotron (NBL-D89). | NBL-D13, NBL-D89 |
+| Fin de partie | `terminal_turn_supported` est faux dans les chaînes du Missionnaire, du Robotron et de l’Explorateur : le tour final lève `fin_de_partie`. | `coloniser.py` l. 1305, `_check_snapshot` |
+| Alliances | Seulement dans `alliances/1` ; « les alliances dans les familles Missionnaire (conversion, Jihad), Robotron et trésors » sont hors tranche. | NBL-D178 ; inventaire R8 |
+| Trésors | Seulement dans la chaîne principale ; la croix sacrée, la machine noire et l’arche perdue sont au catalogue (`treasure_scores`), sans profil où leur classe joue. | `docs/robotron.md` (Trésor recherché) |
+| MEVA | Seulement dans la chaîne de l’Explorateur (`explorer_meva_supported`), sans combat ni cadeau. | inventaire R2, R3 |
+| Registre d’exploration | Trois types exclusifs (`ExplorationLedger`, `MevaLedger`, `MevaMinesLedger`) selon le maillon. | `Snapshot.exploration` |
+
+### 1.4 Conséquence pour `complet/1`
+
+L’union est possible structurellement : les champs de l’instantané (`converts`, `jihad`, `robots`, `bombs`,
+`population_cargo`, `convert_cargo`, `robot_cargo`, `treasures`, `exploration`, `alliance_grants`, droits)
+coexistent déjà dans `Snapshot`, et `local_pilot.provision_pilot` les amorce prédicat par prédicat. Le travail
+réel porte sur trois points :
+
+1. les **branches de code** qui supposent qu’une seule chaîne est active (109 appels aux prédicats de classe hors
+   de la définition des prédicats, et 69 négations `not *_supported`) ;
+2. les **94 codes `UnsupportedScenario`** statiques du moteur, à classer : structurels (disparaissent),
+   interactions à résoudre, ou information cachée gardée au dépôt ;
+3. les **règles croisées** que R02 donne et qu’aucun profil n’a jamais réunies (§ 2).
+
+## 2. Interactions entre classes jamais réunies
+
+Colonne « État » : *ouvert* = lève ou n’existe dans aucun profil ; *écrit* = règle décidée, non codée ;
+*codé ailleurs* = codé dans une chaîne, à étendre. La colonne « Arbitrage » renvoie aux recommandations PCn du § 5.
+
+### 2.1 Robots, Foi et Jihad
+
+| Id | Interaction | R02 | Décision existante | État | Arbitrage |
+| --- | --- | --- | --- | --- | --- |
+| I1 | Convertis arrivés au poids 5 avec des robots d’autres joueurs (Q15) | § IV.2 p. 15 (« tous les types de populations ») ; § VIII.1 p. 46 | NBL-D235 (règle écrite : populations d’abord, puis robots ; pertes N / C au prorata de NBL-D53 ; martyrs) | écrit | PC10 |
+| I2 | Attaque de robots, « E x R » ou « D x R » sur un monde peuplé de convertis | § VI.5.1 p. 31 ; § VI.4 p. 29 (martyr) | NBL-D82 à NBL-D84 (sans convertis), NBL-D235 (arrivées), NBL-D180 (martyrs d’un tir) | ouvert | PC10 |
+| I3 | Conversion sur un monde robotisé ; VC en guerre d’un Missionnaire en orbite d’un tel monde | § III.1.5 pp. 7–8 ; § VI.4.2 p. 30 (« population n’ayant pas encore trouvé la Foi ») | aucune | ouvert | PC11 |
+| I4 | Jihad contre un Robotron, ou contre le propriétaire de mondes robotisés : +4 en ATT, points des robots détruits | § VI.4 p. 29 ; § VI.4.1 pp. 29–30 | NBL-D63 / NBL-D217 (+4 contre la seule cible), NBL-D64, NBL-D181 ; NBL-D150 (aucun point pour un robot) | ouvert | PC12 |
+| I5 | Missionnaire propriétaire de robots (cadeau, capture) qui tue des humains par « E x R » ou « D x R » ; Marchand, Pirate, Explorateur dans le même cas (inventaire R9) | § VI.4 p. 29 ; § VI.2, VI.6, VI.7 (−1 par population) | NBL-D219 (Empereur et Antiquaire : −1), NBL-D142 | ouvert (`populations_tuees_par_robots_decharges_hors_tranche`) | PC6, PC12 |
+| I6 | Bombe sur un monde peuplé de convertis : martyrs, points du largueur | § VII.1.4 p. 39 ; § VI.4 p. 29 | NBL-D98, NBL-D99 (sans convertis) | ouvert | PC6, PC10 |
+| I7 | Bombe du Missionnaire en Jihad (sans pénalité de 100 points) | § VI.4 p. 29 (« Larguer la bombe sur un des mondes de cet ennemi ne lui fait plus perdre de points ») ; § VII.1.4 p. 39 | NBL-D66 (hors tranche) | ouvert | PC7 |
+| I8 | Cargaison mixte N, C et R sur une même flotte ; partage d’une perte de combat | § V.3 p. 23 (`[2,7N,3C,2R]`) | NBL-D115, NBL-D134 (N / C), NBL-D139 (N / R) | ouvert (deux registres jamais réunis) | PC13 |
+| I9 | Plusieurs Foi sur le monde visé par un tir sur les populations | § VII.1.1 p. 36 ; § VI.4.2 pp. 30–31 | NBL-D183 (`martyrs_plusieurs_fois_hors_tranche`) | ouvert | PC14 |
+| I10 | Tir sélectif des VP sur les convertis ou les non-convertis | § III.5.1 p. 10 ; § VI.4.2 p. 30 ; § VII.1.1 p. 36 ; annexe p. 51 | NBL-D61 (hors tranche) | ouvert (ordre absent du moteur) | PC15 |
+
+### 2.2 Explorateur, Pirate, Marchand
+
+| Id | Interaction | R02 | Décision existante | État | Arbitrage |
+| --- | --- | --- | --- | --- | --- |
+| I11 | Explorateur en guerre : postures, captures, combat ; −1 par population détruite (inventaire R2) | § VI.6 p. 33 ; § VII.3.4 p. 43 | aucune (chaîne sans posture) | ouvert | PC5 |
+| I12 | Explorateur et Pirate : flotte d’Explorateur piratée ; observation et PE de la flotte prise ; MEVA d’une flotte que le piratage prend au même tour | § VI.2.2 p. 28 ; § VI.6.1 p. 33 (« un de ses vaisseaux est présent … à la fin d’un tour ») ; § VIII.1 p. 47 (piratage avant la mise au point) | NBL-D18, NBL-D30, NBL-D32 | ouvert | PC5 |
+| I13 | MEVA dans la chaîne principale : flotte chargée qui sacrifie des VC (`cargaison_et_meva_hors_tranche`), MEVA et chargement de trésor au même poids 12, MEVA CM sur un monde pillé en récupération | § VIII.1 p. 46 (poids 12 : « Chargement des trésors et explorations ») ; § VI.2.1 p. 27 ; § VI.6.2 pp. 33–34 | NBL-D17, NBL-D27, NBL-D37, NBL-D40, NBL-D256 (dépôt) | ouvert | PC25 |
+| I14 | Cadeau d’un monde après une MEVA CM (inventaire R3) | § VI.6.2 p. 34 (« Lors du cadeau d’un monde, seule la différence de compteur … ») | NBL-D38 | écrit | PC25 |
+| I15 | Deux Explorateurs sur un même monde et trajets croisés (inventaire R10) | § VI.6 pp. 33–35 | NBL-D30, NBL-D31, NBL-D32, NBL-D208 | codé ailleurs | PC26 |
+| I16 | Points du Marchand pour les PC (+15 par PC qui déconvertit, +1 sinon ; inventaire R1) | § VI.7 p. 35 ; § VIII.1 p. 46 | NBL-D56, NBL-D57 (sans Marchand) | ouvert | PC27 |
+| I17 | Pillage d’un monde peuplé de convertis (prorata), d’un monde robotisé (robots épargnés), exception du monde rendu entièrement converti, « PI » donné par le Missionnaire | § VI.2.1 pp. 27–28 ; § VI.4.2 p. 30 | NBL-D16, NBL-D17, NBL-D20 (sans convertis ni robots) | ouvert | PC23 |
+| I18 | Piratage ou cadeau d’une flotte chargée de populations, de convertis, de robots ou d’une bombe (`cargaison_piratage_hors_tranche`, `cargaison_cadeau_hors_tranche`) | § VI.2.2 p. 28 (« avec leur contenu ») ; § VII.3.6 pp. 43–44 | NBL-D19 (excédent de MP) | ouvert | PC24 |
+| I19 | Livraisons du Marchand sur un monde robotisé ou de Foi | § VI.7 p. 35 (« monde industrialisé ne lui appartenant pas ») | NBL-D28, NBL-D29 | ouvert (classes jamais réunies) | sans arbitrage : règle ordinaire |
+
+### 2.3 Trésors, alliances, diplomatie
+
+| Id | Interaction | R02 | Décision existante | État | Arbitrage |
+| --- | --- | --- | --- | --- | --- |
+| I20 | Trésors et Robotron : monde pris par robots, bombé (trésors conservés), flotte porteuse vidée par une attaque de robots ; machine noire | § III.6 p. 12 ; § VII.1.4 p. 39 ; § VI.5.1 p. 31 | NBL-D27, NBL-D247 ; `tresors-capture-monde/1` (capture ordinaire) | ouvert | PC31 |
+| I21 | Trésors et Missionnaire, Explorateur : capture par conversion ou par émigration d’un monde à trésors ; croix sacrée, arche perdue | § III.6 p. 12 ; § VII.4 p. 44 | `tresors-capture-monde/1` (capture ordinaire seulement) | ouvert | PC31 |
+| I22 | Alliances dans les familles Missionnaire, Robotron et trésors (inventaire R8) : conversion chez un allié, attaque de robots sur un allié, Jihad envers un allié | § VII.3.1 p. 42 ; § VII.3.4 p. 43 (« si la conversion du monde est totale, le missionnaire capturera le monde bien qu’appartenant à un de ses alliés ») | NBL-D170 à NBL-D178, NBL-D218 | ouvert | PC28 |
+| I23 | Alliances et tirs conditionnels des protections (« VI M_m ? F_f ») | § VII.1.3 p. 39 ; § VII.3.1 p. 42 ; annexe p. 51 | NBL-D178 (non raccordé : ordre absent) | ouvert | PC15, PC28 |
+| I24 | CP/DP et convertis : « D x C » chez un déchargeur déclaré, « D x C » sur un monde neutre vide (prise par la Foi) | § IV.2 p. 15 ; § V.3 p. 24 ; § VII.3.3 p. 42 | NBL-D135 (lecture écartée, « un lot à part ») | ouvert | PC29 |
+| I25 | Publication du registre des alliances, du passage d’une flotte au joueur croisé (inventaire R5) | § VIII p. 45 (« alliés, ennemis ») ; § VII.1.5 p. 40 (`{F_73 …}`) | NBL-D178, NBL-D206 | ouvert (nouveau format) | PC32 |
+
+### 2.4 Mines, surpopulation, trous noirs
+
+| Id | Interaction | R02 | Décision existante | État | Arbitrage |
+| --- | --- | --- | --- | --- | --- |
+| I26 | Bombe, tir sur le monde, attaque de robots, émigration de robots, cargaison de populations sur une **mine** | § VII.1.4 p. 39 ; § VI.5.1 ; § V.3 | NBL-D101, NBL-D151, NBL-D83, NBL-D93, NBL-D127 (tous hors tranche) ; NBL-D236 (mine robotisée exclue) | ouvert | PC18 |
+| I27 | Arrivées au-delà de la limite plus 10 (`surpopulation_a_l_arrivee`), surpopulation d’une mine (`surpopulation_et_mine_hors_tranche`) | § IV.6 p. 21 | [limite de population](limite-population.md) (refus du lot entier) | ouvert ; levée résiduelle la plus fréquente du fuzz R9 (19 cas) | PC19 |
+| I28 | Émigration de robots ou de convertis vers un trou noir ; traversée d’un trou noir par une flotte chargée de robots, de convertis ou d’une bombe | § IV.2 p. 15 ; § III.3 p. 9 | NBL-D14 ; Q11 (limite de la reprise) | ouvert | PC30 |
+| I29 | « D x N » ou « D x C » sur un monde robotisé (`dechargement_sur_monde_robotise_hors_tranche`) | § V.3 p. 24 | NBL-D236 (règle pour l’émigration) | ouvert | PC22 |
+
+### 2.5 Socle de combat absent
+
+| Id | Interaction | R02 | Décision existante | État | Arbitrage |
+| --- | --- | --- | --- | --- | --- |
+| I30 | Tirs des VI et des VP sur une flotte, directs ou conditionnels | § VII.1.1 p. 36 ; annexe p. 51 | NBL-D178 ; NBL-D244 (« aucun ordre de tir des VI ou VP n’existe ») | ouvert (ordre absent) | PC15 |
+| I31 | `Z` global (toutes les embuscades du déclarant) | § VII.3.5 p. 43 ; annexe p. 49 | NBL-D245 (`Z m` seulement) | ouvert | PC16 |
+| I32 | Embuscade du joueur neutre (flottes armées et protections) | § VII.2 p. 41 | lot Q, bloc D (limite) | ouvert | PC17 |
+| I33 | Embuscades et trajets croisés des flottes du Robotron et du Missionnaire | § VII.1.5 pp. 39–40 | NBL-D71 (écarté en R2), NBL-D67 (points prévus) | ouvert | PC4 |
+| I34 | Levées de trajet restantes : revisite d’une extrémité, `Z m` avec forces tierces, flotte chargée vidée en embuscade, bombe sur une flotte vidée | § VII.1.5 ; § VII.1.4 | lot Q, bloc D (limites) ; NBL-D258 | ouvert | PC21 |
+| I35 | Robots et populations d’un même joueur vers un même monde ; bombe et robots d’un même joueur sur un monde | § VIII.1 pp. 46–47 | NBL-D204, NBL-D239 (deux joueurs) | ouvert (refus au dépôt, levée) | PC20 |
+
+### 2.6 Points croisés, espionnage, fin de partie
+
+| Id | Interaction | R02 | Décision existante | État | Arbitrage |
+| --- | --- | --- | --- | --- | --- |
+| I36 | Barème unique des destructions pour les sept classes, quel que soit le moyen (tir de flotte, de protections, sur un monde, embuscade, robots, bombe, cargaison détruite) | § VI.1 à VI.7 pp. 27–36 | NBL-D59, D60, D64, D67, D68, D84, D99, D116, D134, D142, D150, D180, D181, D219, D220 (par chaîne) | codé ailleurs, partiel | PC6 |
+| I37 | Espionnage (`M_m C x E y`) | § IV.4 pp. 18–20 ; annexe p. 49 | aucune ; [couverture](couverture-classique.md) (« espionnage de statistiques » restant) | ouvert (ordre absent) | PC33 |
+| I38 | Tour final et finale avec sept classes ; bonus finaux | § VIII p. 48 ; § III.6 p. 13 ; § VI.3 p. 28 (1 000 points par musée) ; § VI.3.1 p. 29 (familles) | NBL-D06, NBL-D22 à NBL-D25, A11 | codé ailleurs (chaîne principale) | PC9 |
+| I39 | Affichage du compteur minier, du crédit de recherche, de l’activité D13 (inventaire R4, R6 ; Q35) | § III.1.6 ; annexe pp. 51–52 (`"GASKOR:2:5"`) | NBL-D51, NBL-D255 | ouvert (nouveau format) | PC32 |
+| I40 | Classes répétées : plusieurs Missionnaires (conflit de Foi), plusieurs Robotrons, plusieurs Explorateurs | § VI.4.2 pp. 30–31 ; § VI.6 pp. 33–35 | A3, A4, NBL-D32, NBL-D86, NBL-D201 | codé ailleurs | PC8 |
+
+## 3. Paramètres d’une partie complète
+
+### 3.1 Joueurs et classes
+
+- **R02** ne fixe pas le nombre de joueurs. Le classement d’espionnage (p. 19) va jusqu’au joueur 16, et les
+  joueurs sont numérotés au-delà de 9 (« 12:"LE BARBARE TABATABA" »). Il y a autant de mondes de départ que de
+  joueurs (§ III.2 p. 9).
+- **Code** : `galaxy.GalaxySpec.players` est libre (borné par le nombre de mondes). `MIN_HOME_JUMPS = 6` (choix de
+  profil, référence § 2). L’inscription (`enrollment`) recueille trois choix parmi les sept classes
+  (`CLASSIC_ROLES`), et l’arbitre retient l’un d’eux (`ChosenEntry.selected`). Rien n’impose que chaque classe
+  soit présente, ni qu’une classe ne le soit qu’une fois.
+- **Proposition** (PC8, PC34) : de 7 à 24 joueurs ; 16 par défaut en XL ; classes libres et répétables.
+
+### 3.2 Galaxie XL
+
+| Élément | R02 | Code actuel | Écart pour XL |
+| --- | --- | --- | --- |
+| Taille | Mondes numérotés au moins jusqu’à 666 (pp. 6, 31) ; galaxie torique | `generate_galaxy` : grille torique `width × height`, croissance aléatoire, densité des liaisons locales, trous noirs ; 1 200 mondes générés en 0,09 s | aucun : la génération tient la taille |
+| Connexions | 1 à 8 (p. 6) | voisinage de Moore, donc 8 au plus ; contrôlé | aucun |
+| Départs | un par joueur, riches (`[I=30]=1 [P=50(100)]=1 MP=30(+2)`, p. 9) | `StartSettings.home` commun à tous | aucun pour les départs |
+| Autres mondes | « la majorité des mondes ne possèdent pas d’industries. Certains ne produisent aucune matière première » (p. 9) | `StartSettings.other` : **une seule dotation pour tous les mondes non de départ** | **manque** : générateur de dotations variées (population, plafond, MP, capacité minière, industries rares, VI et VP neutres) |
+| Flottes neutres | § VII.2 p. 41 | profil `flottes-neutres-armees/1` ; aucune placée à la préparation | **manque** : placement à la préparation |
+| Trésors | § III.6 | `treasure_setup` (plan de placement), lanceur `tresors` | à vérifier avec sept classes et 600 mondes |
+| Trous noirs | § III.3 | `GalaxySpec.black_holes` | aucun |
+
+Proposition XL (PC34) : 600 mondes sur une grille 30 × 30, densité 20, 10 trous noirs, 16 joueurs, 6 sauts entre
+départs. La génération réussit avec ces paramètres (mesuré, graine 7).
+
+### 3.3 Tour zéro avec les sept classes
+
+Déjà en place (`start_setup.freeze_start`, `local_pilot.provision_pilot`) : trois choix par compte, tour final
+moyen (NBL-D06), cinq flottes par joueur, rapport privé par joueur, trous noirs voisins connus de l’Explorateur
+(`identify_explorer_black_holes`), registre d’exploration amorcé (NBL-D33), registre du Jihad amorcé (NBL-D65),
+registres vides (robots, bombes, cargaisons, droits, alliances). Le Robotron part d’un monde de départ humain : il le
+robotise par une attaque de robots sur son propre monde (NBL-D77, NBL-D83).
+
+À faire : un instantané où tous ces registres coexistent (S1) ; le type du registre d’exploration
+(`MevaMinesLedger`) ; la vérification des rapports du tour zéro par classe (S4).
+
+### 3.4 Fiches
+
+Le brouillon lit la classe et la CAR de la fiche (NBL-D257). La fiche d’une partie complète doit porter, selon la
+classe : Jihad (cible, tour de déclaration, délai de cinq tours), mondes corrompus (NBL-D65), registre d’exploration
+et PE, convertis possédés, mondes robotisés, bombes à bord, cargaisons, trésors et familles, droits déclarés
+(PI, C/N, CP/DP), alliances (registre non publié aujourd’hui, R5). Chaque rubrique existe dans sa chaîne ; aucune
+fiche ne les a toutes réunies.
+
+### 3.5 Finale et scores finaux
+
+R02 : vainqueur au plus grand score à la fin du dernier tour (p. 48), tour final secret (p. 5). Bonus de fin de
+partie : trésors (p. 13), musées (1 000 points, p. 28), familles (p. 29). Aucune autre classe n’a de bonus final.
+Code : `terminal_turn_supported` vrai seulement dans les pilotes et la chaîne des trésors (donc dans `alliances/1`).
+Égalité : ex æquo (A11). À faire (PC9) : tour terminal pour toutes les classes, finale publiée avec les sept
+barèmes, archive.
+
+### 3.6 Lanceur et web
+
+| Étape | Existant | Manque pour la partie complète |
+| --- | --- | --- |
+| Inscription | `/inscription` : trois choix, sept classes, tour final borné (`EnrollmentConfig`) | rien de bloquant |
+| Choix de la classe | `/preparation` : l’arbitre retient un choix par compte et affecte les départs | aide à l’équilibre des classes (indicative) ; affichage des couronnes C1 à C4 sur 600 mondes |
+| Carte de préparation | `GalaxySpec` depuis le formulaire ; une dotation commune pour les mondes non de départ | générateur de dotations, flottes neutres, trésors ; retouche d’une carte de 600 mondes |
+| Profil de règles | absent du dossier de préparation ; choisi par l’opérateur (`--profil` de `recette_multirole.py`) | profil `complet/1` figé dans le dossier gelé ; lanceur `complet` |
+| Lancement | opération d’opérateur hors HTTP (`provision_pilot`, lot 14b) ; aucun point d’accès web, à dessein | inchangé (à garder) ; lanceur fictif XL pour la recette |
+| Brouillon et aperçu | toutes les actions du moteur proposées (NBL-D262) ; refus possible au poids 1 (NBL-D263) | nouveaux ordres (tirs des VI et VP, `Z`, espionnage) ; formulaires sans maquette (consigne : refonte de fin de projet) |
+| Carte du rapport | SVG du rapport (`_report_html`) | non mesurée sur 600 mondes : à mesurer en S4 |
+| Persistance | `DurableGame` : point de reprise complet relu à chaque requête | **goulot** (§ 4) |
+
+## 4. Performance en XL
+
+### 4.1 Méthode
+
+Script hors dépôt (`/tmp/perf/xl.py`), qui reprend le joueur scripté de `tests/robotron_mi_partie.py` (mode
+« bot » : expansion, constructions, chargements, raids en paix, robots, bombes, cargaisons, tirs sur les mondes).
+Profil `robotron-tirs/1`, le plus riche des profils où des robots jouent. Classes : Robotron, Empereur, Antiquaire
+(les seules admises). Dotation de départ `Resources(50, 100, 30, 30, 0, 1, 1)`, flottes de 8 VC et 2 VT, mondes
+non possédés tirés comme `make_start`, robotisation de départ de `robotize`. Chaque lot passe par le dépôt réel
+(`GameTurns.submit`, garde comprise), puis le cycle clôture, résolution, publication, et le rejeu de
+`resolve_turn`. Machine : 4 cœurs, Python 3.13 ; un seul processus.
+
+### 4.2 Résultats
+
+Moteur et dépôt (sans point de reprise) :
+
+| Galaxie | Tours | Ordres acceptés par tour | `resolve_turn` | Dépôt des lots (total du tour) | Clôture, résolution, publication et rejeu | Temps total |
+| --- | --- | --- | --- | --- | --- | --- |
+| 30 × 30, 600 mondes, 16 joueurs | 30 | 49 à 112 | 0,01 à 0,02 s | 0,01 à 0,02 s | 0,03 s | 2,2 s |
+| 40 × 40, 1 200 mondes, 24 joueurs | 12 | 75 à 161 | 0,02 à 0,03 s | 0,02 à 0,03 s | 0,05 à 0,06 s | 1,7 s |
+
+Point de reprise (`_checkpoint.capture` puis `restore` de toute la partie après chaque tour), 600 mondes,
+16 joueurs :
+
+| Tour | Capture et restauration |
+| --- | --- |
+| 1 | 0,37 s |
+| 10 | 2,83 s |
+| 20 | 5,74 s |
+| 30 | 9,13 s |
+
+Au tour 15 (même galaxie) : charge utile 28,1 Mo ; capture 0,70 s ; restauration 3,42 s. Persistance réelle
+(`DurableGame` installé sur cette charge) : réouverture 3,24 s, **lecture d’un rapport 3,28 s, dépôt d’un lot vide
+7,13 s**, fichier SQLite de 56 Mo.
+
+Profil de la restauration (cProfile, tour 15) : 11,5 s sous profileur, dont 10,5 s dans `_checkpoint._decode`
+(3,47 millions d’appels récursifs). `typing.get_args` et `typing.get_origin` en prennent 5 s, `isinstance` 1,8 s
+(19 millions d’appels) ; `json.loads` 0,65 s ; la revalidation des tours (`_restore_turn`) 0,31 s.
+
+Galaxie à trous noirs : avec 10 trous noirs, la partie s’arrête au tour 2 (`traversee_trou_noir_hors_tranche`),
+voir § 1.3.
+
+### 4.3 Goulots
+
+1. **Persistance** (bloquant). `DurableGame._read` restaure toute la partie à chaque lecture (rapport, tour du
+   joueur, reçu, archive). `_apply` restaure, capture, puis restaure de nouveau à chaque écriture. Le coût croît
+   linéairement avec le nombre de tours : environ 0,23 s de restauration par tour d’historique à 600 mondes et
+   16 joueurs. Au tour 30, on peut prévoir environ 7 s par lecture et 15 s par dépôt. Avec 16 joueurs, plusieurs
+   dépôts chacun et une dizaine de pages lues, cela fait de l’ordre d’une heure de calcul par tour (estimation, non
+   mesurée).
+2. **Décodeur générique** : l’introspection de types (`typing`) refaite à chaque valeur domine la restauration.
+3. **Taille de la charge** : environ 1,9 Mo par tour (rapports publiés et instantanés complets répétés).
+4. **Moteur et dépôt** : pas de goulot mesuré (moins de 0,1 s par tour), mais la mesure est sobre (80 flottes
+   constantes, 64 mondes possédés au tour 30, peu de combats).
+5. **Non mesuré** : la carte SVG du rapport sur 600 mondes, l’aperçu (`weight_one_exposure`) avec beaucoup de
+   flottes, les sept classes ensemble (registres d’exploration, de trésors et de convertis en plus).
+
+### 4.4 Limites de la mesure
+
+Trois classes seulement ; joueurs scriptés sobres ; un seul profil ; pas de web ni de SQLite pendant les tours
+(seulement à la fin) ; pas de répétition statistique (une graine par taille). Ces chiffres fixent un ordre de
+grandeur et un goulot, pas une capacité.
+
+## 5. Plan de lots
+
+### 5.1 Stratégie de profil commune
+
+- **Nouveau profil** `COMPLETE_PROFILE = Profile(slice="complet/1")` et un prédicat `complete_supported`, ajouté
+  en tête des quatre chaînes : `alliances_supported`, `missionary_world_fire_supported`,
+  `robotron_world_fire_supported`, `explorer_meva_mines_supported` deviennent `profile == X or
+  complete_supported(profile)`. Tous les prédicats descendants deviennent vrais dans `complet/1`, et dans lui
+  seul.
+- **Interactions** : chaque levée résolue dans `complet/1` est gardée par `complete_supported` au site de la
+  levée. Ailleurs, la levée reste, à l’octet près. C’est ce qui garantit que les profils lançables (v1, v6, v7,
+  trésors, MP) et les chaînes existantes ne changent pas (NBL-D55, versionnement par partie).
+- **Évolution entre lots** : `complet/1` n’est proposé par aucun lanceur avant la fin de S4. Il évolue sur place
+  de S1 à S4, comme les maillons non lançables corrigés sur place (NBL-D114, NBL-D154, NBL-D249). À la première
+  ouverture d’une partie réelle, il est figé. Toute règle ultérieure passe par `complet/2` (PC1).
+- **Contrôle à chaque lot** : matrice des 119 prédicats et des 79 actions identique pour tous les profils
+  existants (script de matrice versé dans `tests/`) ; différentiels octet pour octet des outils existants.
+
+### 5.2 Vue d’ensemble
+
+| Lot | Contenu en une ligne | Arbitrages | Effort |
+| --- | --- | --- | --- |
+| **S1** | Socle `complet/1` : union des quatre chaînes, admission des sept classes, garde NBL-D70 partout, embuscades et guerre pour toutes les classes, barème croisé unique, finale, point de reprise des registres réunis, générateur de partie 7 classes | PC1 à PC9 | L (2 à 3 semaines) |
+| **S2** | Combat et populations : robots et Foi, Jihad et Robotron, bombes (Jihad, convertis, mines), cargaison mixte N / C / R, plusieurs Foi, tirs des VI et VP, `Z`, embuscade du neutre, mines, surpopulation à l’arrivée, levées de trajet restantes | PC10 à PC22 | L (3 semaines) |
+| **S3** | Économie, exploration et diplomatie : pillage et piratage avec convertis, robots et cargaisons, cadeaux chargés, MEVA dans la chaîne principale, Explorateurs multiples, PC du Marchand, alliances partout, CP/DP des convertis, trous noirs, trésors des nouvelles classes, formats publiés, espionnage | PC23 à PC33 | L (2 à 3 semaines) |
+| **S4** | Partie XL : persistance incrémentale, génération XL et dotations, tour zéro et fiches 7 classes, lanceur, web sur 600 mondes, recette intégrale fictive jusqu’à la finale | PC34 à PC37 | L (2 semaines) |
+
+Un seul lot de développement à la fois, dans cet ordre. Une revue indépendante à la fin de chaque lot. Des
+simulations massives à la fin de chaque bloc moteur.
+
+### 5.3 Lot S1 — Socle `complet/1`
+
+**Blocs**
+
+1. *Arbitrages* PC1 à PC9, consignés en décisions (numérotées à la suite de NBL-D267).
+2. *Profil et admission* : `complet/1`, `complete_supported` en tête des quatre chaînes ; `_check_snapshot` admet
+   les sept classes ; `provision_pilot` amorce tous les registres (exploration `MevaMinesLedger`) ;
+   `terminal_turn_supported` vrai.
+3. *Audit des branches exclusives* : les 109 appels aux prédicats de classe et les 69 négations sont relus ;
+   chaque branche qui suppose une seule chaîne est rendue cumulative dans `complet/1` (exemple : main-d’œuvre D13
+   native au lieu de la reprise NBL-D89 ; règles complètes du combat et de la capture natives, replis sans objet).
+4. *Classement des 94 codes `UnsupportedScenario`* dans `complet/1` : structurel (disparaît), interaction (lot S2
+   ou S3), information cachée (garde). Le tableau est versé dans ce document.
+5. *Guerre pour toutes les classes* : embuscades et trajets croisés des flottes du Robotron et du Missionnaire
+   (lève NBL-D71) ; postures, captures, recherche et logistique de l’Explorateur.
+6. *Barème croisé unique* (PC6, PC7) : un seul module de points des destructions, par auteur, classe et moyen ;
+   suppression des levées « autres classes » (`populations_tuees_par_tir_hors_tranche`,
+   `industries_detruites_par_tir_hors_tranche`, `populations_tuees_par_robots_decharges_hors_tranche`) dans
+   `complet/1`.
+7. *Garde du dépôt* NBL-D70 sur tout `complet/1`, relâchements du bloc E (NBL-D250) compris.
+8. *Point de reprise* : codec et contrôles de tous les registres réunis ; `_valid_*` existants appelés ensemble.
+9. *Finale* (PC9) : tour terminal, bonus finaux, classement.
+10. *Générateur de partie 7 classes* (§ 5.7), petit et moyen format.
+
+**Arbitrages**
+
+| Id | Question | Recommandation | Source |
+| --- | --- | --- | --- |
+| PC1 | Base et versionnement | `complet/1` en tête commune des quatre chaînes ; non lançable et corrigé sur place jusqu’à la fin de S4 ; figé à la première ouverture réelle, puis `complet/2` pour toute règle nouvelle. | NBL-D55, NBL-D114, NBL-D249 |
+| PC2 | Régime du dépôt | Garde NBL-D70 et politique de relâchement NBL-D250 sur tout le profil : un lot accepté ne lève jamais seul (lot, puis trois tours sans ordre). | NBL-D70, NBL-D250 |
+| PC3 | Règles natives ou replis | Dans `complet/1`, les règles complètes s’appliquent d’emblée : capture (NBL-D105, D52, D58), combat (NBL-D163 à D168), D13, D09, embuscades et trajets croisés (lots K à O, lot Q bloc D). | NBL-D105, D163 |
+| PC4 | Embuscades du Robotron et du Missionnaire | Règle ordinaire de l’embuscade pour toutes les classes. Points : Robotron +2 par vaisseau détruit (NBL-D67, part de NBL-D243) ; Missionnaire −1 par vaisseau détruit (NBL-D59, part de NBL-D60), +2 contre la cible de son Jihad (NBL-D64). L’embuscade est un combat (§ VI.4 p. 29 : « en combat »). | § VII.1.5 pp. 39–40 ; NBL-D71 levée |
+| PC5 | Explorateur en guerre ; observation d’une flotte piratée | Postures, captures et combat comme toute classe ; −1 par population détruite. L’observation et le PE sont crédités au propriétaire de la flotte à la mise au point, donc après piratage et cadeaux. | § VI.6 p. 33 ; § VI.6.1 p. 33 ; § VIII.1 p. 47 |
+| PC6 | Barème croisé des destructions | Pour tout moyen (tir de flotte ou de protections, tir sur un monde, embuscade, robots lancés, émigrés ou déchargés, bombe, cargaison détruite) : Empereur, Pirate, Antiquaire, Explorateur, Marchand −1 par population humaine (N ou C) détruite ; Missionnaire −1 par vaisseau, population ou industrie détruit, +2 si la victime est la cible de son Jihad ou sur un monde corrompu par elle (NBL-D64, D181) ; Robotron +2 par population humaine, industrie, vaisseau (VC, VT, VI, VP) détruit. Un robot détruit ne rapporte ni ne coûte rien. Les populations disparues par pillage, surpopulation, trou noir ou excédent de cargaison ne sont pas des destructions. | § VI.1 à VI.7 ; § VI.2.1 p. 27 (« Les robots ne comptent pas comme des populations ») ; NBL-D84, D150 |
+| PC7 | Bombe du Missionnaire en Jihad (NBL-D66) | Pas de pénalité de 100 points sur un monde possédé par la cible de son Jihad au moment du largage ; +2 par population et industrie de la cible détruites. Sur tout autre monde, −100 et −1 par population (NBL-D99). | § VI.4 p. 29 ; § VII.1.4 p. 39 |
+| PC8 | Classes répétées, nombre de joueurs | Chaque classe de 0 à n fois ; de 7 à 24 joueurs ; l’arbitre retient l’un des trois choix (§ VIII p. 48). | § VIII p. 48 ; A3, A4 |
+| PC9 | Finale | Tour terminal pour toutes les classes ; bonus finaux des trésors (p. 13), des musées et des familles ; aucun autre bonus ; ex æquo à égalité ; rapport final publié après le dernier tour. | § VIII p. 48 ; § III.6 p. 13 ; A11 |
+
+**Stratégie de profil** : création de `complet/1` (§ 5.1). Les seuls changements hors `complet/1` sont l’ajout de
+`complete_supported` en tête des quatre chaînes et des gardes `complete_supported` aux sites de levée.
+
+**Risques**
+
+- Branche exclusive oubliée : une règle d’une chaîne écrase celle d’une autre sans lever (exemple : D13 natif ou
+  repris). Parade : audit exhaustif des appels, tests croisés par paire de classes, générateur.
+- Garde NBL-D70 trop stricte avec quatre classes de plus : refus excessifs (refus non mesurés sur Pirate, Marchand,
+  trésors). Parade : `gardes_mesure.py complet`.
+- Régression silencieuse d’un profil existant par le prédicat de tête. Parade : matrice et différentiels.
+
+**Mesures de fin de lot**
+
+| Outil | Mesure | Critère |
+| --- | --- | --- |
+| Script de matrice (nouveau, `tests/`) | 119 prédicats × 79 actions × tous les profils existants | identique à `main` |
+| `parite_fuzz.py 300 --traces` (bases 20261213, 7, 99), `--pirates`, `--profils=alliances/1,embuscade-orbite/1,traversee-trou-noir/1` | différentiel contre `main`, processus séparés | octet pour octet |
+| `tours_combines_mesure.py scenes 8 3000 --traces`, `parties 21 10 --traces` | différentiel | octet pour octet |
+| `robotron_mi_partie.py 11 40 -1 5 <mode>` (onze modes), `reprise_lot_q_mesure.py 1 300` | différentiel et reprises | identiques ; 0 faux refus |
+| `partie_complete_mesure.py` (nouveau), petit format : 300 parties de 7 à 10 joueurs, 5 à 10 tours d’amorce, 5 tours de fuzz | lots seuls (NBL-D70), tours combinés, rejeu, reprise, fuites | 0 levée « SEUL » ; levées combinées classées par code ; rejeu identique ; 0 faux refus de reprise ; 0 fuite |
+| `gardes_mesure.py complet` (nouveau mode) | refus de garde excessifs et levées | tableau par code ; aucune levée d’un lot accepté |
+
+### 5.4 Lot S2 — Combat et populations
+
+**Blocs**
+
+1. *Robots et Foi* : I1, I2, I3, I5 (PC10 à PC12), code de NBL-D235.
+2. *Bombes* : convertis (I6), Jihad (I7, PC7 déjà tranché en S1), mines (I26).
+3. *Cargaison mixte* N / C / R (I8, PC13) ; plusieurs Foi (I9, PC14).
+4. *Socle de combat absent* : tirs des VI et VP, directs et conditionnels, VP sélectifs (I10, I23, I30, PC15) ;
+   `Z` global (I31, PC16) ; embuscade du neutre (I32, PC17).
+5. *Mines* (I26, PC18) ; *surpopulation à l’arrivée* (I27, PC19) ; *même joueur* (I35, PC20) ; *levées de trajet
+   restantes* (I34, PC21) ; *déchargement d’humains sur un monde robotisé* (I29, PC22).
+6. *Point de reprise* de chaque règle (contrefaçons refusées, comme le lot Q bloc B).
+7. *Simulations massives* : scènes combinées 7 classes, parties moyennes.
+
+**Arbitrages**
+
+| Id | Question | Recommandation | Source |
+| --- | --- | --- | --- |
+| PC10 | Robots contre une population qui compte des convertis (attaque, émigration, déchargement, et Q15) | Les robots affrontent toute la population (N et C), 1 contre 4 (NBL-D82) ; pertes partagées N / C au prorata avec l’arrondi de NBL-D53 ; un converti tué par les robots d’un autre joueur est un martyr (+2 à sa Foi), sauf si ce joueur est la cible du Jihad de la Foi ; points du propriétaire des robots selon PC6 ; registre des convertis mis à jour, et un monde vidé devient neutre sans convertis (NBL-D182). | § VI.5.1 p. 31 ; § VI.4 p. 29 ; NBL-D235 |
+| PC11 | Conversion et robots | Un robot n’est ni converti ni convertisseur ; aucune conversion sur un monde robotisé ; les VC en guerre d’un Missionnaire y sont sans effet de conversion. | § III.1.5 pp. 7–8 ; § VI.4.2 p. 30 |
+| PC12 | Jihad contre un propriétaire de robots ; Missionnaire qui tue par ses robots | Le +4 en ATT vaut contre la cible (NBL-D217). Les robots détruits ne rapportent rien (PC6). Les humains tués par les robots d’un Missionnaire lui coûtent −1, ou lui rapportent +2 s’ils sont à la cible du Jihad. | § VI.4 p. 29 ; § VI.4.1 p. 30 |
+| PC13 | Cargaison mixte N, C, R | Place commune (MP, N, C, R) ; perte de place : MP d’abord (NBL-D115), puis populations au prorata N / C / R, aux plus forts restes, à égalité N, puis C, puis R ; convertis tués : martyrs ; robots détruits : sans point (NBL-D139). | § V.3 p. 23 ; NBL-D115, D134, D139 |
+| PC14 | Plusieurs Foi sur le monde visé (NBL-D183) | La perte des convertis se partage entre Foi au prorata de leurs convertis, aux plus forts restes, à égalité au plus grand nombre de convertis puis dans l’ordre des joueurs ; martyrs par Foi. | § VI.4.2 pp. 30–31 ; NBL-D53 |
+| PC15 | Tirs des VI et VP | Ordres du monde au poids 14 : `VI M_m * F_f`, `VP M_m * F_f`, leurs formes conditionnelles `?`, et `VP M_m * N`, `VP M_m * C`. Les protections tirent comme des VC du propriétaire (coefficients du propriétaire) ; le tir est exclusif pour les protections qui tirent, qui n’embusquent pas ce tour (NBL-D244) ; un tir conditionnel part aussi si la cible agresse un allié (§ VII.3.1). Points selon PC6 ; un converti tué par les VP d’un autre joueur que sa Foi est un martyr. | § VII.1.1 p. 36 ; § VII.1.3 p. 39 ; annexe p. 51 ; NBL-D61 levée |
+| PC16 | `Z` global | `Z` vaut `Z m` sur tous les mondes du déclarant, au poids 1 (NBL-D245). | § VII.3.5 p. 43 ; annexe p. 49 |
+| PC17 | Embuscade du joueur neutre | Les flottes neutres armées et les protections neutres embusquent comme un joueur en guerre avec tous ; niveaux ATT et DEF du neutre fixés au niveau 1 (niveau de départ, § IV.3.2–3 pp. 16–17) ; le neutre ne tire jamais autrement (« ne se défend jamais »). Lecture écartée : aucune embuscade neutre (contraire au texte). | § VII.2 p. 41 |
+| PC18 | Mines (bombe, tir sur le monde, robots, cargaisons) | Une mine se traite comme un monde ordinaire. À tout changement de propriétaire, compteur du preneur à 1, capacité et stock conservés (NBL-D09, D106) ; un monde vidé ou bombé devient neutre comme une mine neutralisée ; la bombe détruit les MP et laisse la capacité minière (seul ce que § VII.1.4 énumère disparaît) ; les robots travaillent la mine (NBL-D73). | § VII.1.4 p. 39 ; NBL-D101, D151, D83, D93, D127 levées |
+| PC19 | Arrivées au-delà de la limite plus 10 | Les arrivées sont réduites au prorata des apports de chaque arrivant (arrondi de NBL-D05) jusqu’à la limite plus 10 ; le reste demeure à l’origine (monde de départ ou flotte). Surpopulation d’une mine : mortalité d’ouverture comme ailleurs, puis D13. Lecture écartée : mort des excédentaires à l’arrivée (aucune source). | § IV.6 p. 21 |
+| PC20 | Robots et populations, ou bombe et robots, d’un même joueur sur un même monde | Mêmes règles qu’entre deux joueurs : populations d’abord, puis robots (NBL-D204) ; bombe d’abord, puis robots (NBL-D239). Les humains d’un joueur tués par ses propres robots comptent selon PC6. | § VIII.1 pp. 46–47 |
+| PC21 | Levées de trajet restantes | Revisite d’une extrémité : une seule embuscade par monde et par trajet, au premier passage. `Z m` avec forces tierces : seules les forces du déclarant sont retirées (NBL-D245). Flotte chargée vidée en embuscade : NBL-D115 comme au combat. Bombe d’une flotte vidée : construction refusée avec motif au poids 15, sans levée (comme NBL-D258). | § VII.1.5 ; lot Q bloc D (limites) |
+| PC22 | « D x N » ou « D x C » sur un monde robotisé | Règle de NBL-D236 (humains contre robots, 4 contre 1). | § V.3 p. 24 |
+
+**Stratégie de profil** : `complet/1` sur place. Les nouveaux ordres (tirs des VI et VP, `Z`) ne sont admis par
+`action_supported` que dans `complet/1`.
+
+**Risques**
+
+- Combinatoire du poids 14 (tirs de flottes, de protections, sur les mondes, robots, bombes, embuscades) : ordre
+  des passes et partage des pertes. Parade : réutiliser les plans de tirs existants (D11, D60, D243) plutôt que d’en
+  écrire de nouveaux.
+- Point de reprise : le combat du poids 14 n’est pas recalculé (NBL-D226) ; les nouveaux tirs l’alourdissent.
+  Parade : contrôles par étape et contrefaçons ciblées ; recalcul complet du combat hors périmètre (effort L
+  distinct).
+- Tirs des VI et VP : ordre nouveau, aperçu et garde à étendre.
+
+**Mesures de fin de lot**
+
+| Outil | Mesure | Critère |
+| --- | --- | --- |
+| Différentiels de S1 | profils existants | octet pour octet |
+| `tours_combines_mesure.py scenes <graine> 3000` avec une famille nouvelle `complet` (orbite disputée à quatre classes ou plus, Missionnaire, Robotron, Pirate, tirs des VI et VP, cargaisons mixtes, bombes, mines) | tours combinés, reprises | 0 levée parmi les codes traités par S2 ; reprises exactes |
+| `partie_complete_mesure.py`, format moyen : 200 parties de 7 à 12 joueurs, 100 à 200 mondes, 20 tours | levées des lots seuls et combinées, par motif, avant et après | 0 « SEUL » ; tableau des levées combinées restantes, chacune classée information cachée |
+| `gardes_mesure.py complet` | refus excessifs | tableau ; aucun refus nouveau non justifié |
+| `robotron_mi_partie.py … --reprise`, `reprise_lot_q_mesure.py` | reprises | 0 faux refus |
+
+### 5.5 Lot S3 — Économie, exploration et diplomatie
+
+**Blocs**
+
+1. *Pirate* : pillage avec convertis et robots (I17, PC23) ; piratage et cadeau de flottes chargées (I18, PC24).
+2. *Explorateur* : MEVA dans la chaîne principale (I13, I14, PC25) ; plusieurs Explorateurs et trajets croisés
+   (I15, PC26) ; flotte d’Explorateur piratée (I12, PC5 tranché en S1).
+3. *Marchand* : PC (I16, PC27) ; livraisons sur un monde robotisé ou de Foi (I19, règle ordinaire).
+4. *Diplomatie* : alliances dans toutes les familles (I22, I23, PC28) ; CP/DP des convertis (I24, PC29).
+5. *Trous noirs* pour toutes les classes et cargaisons (I28, PC30) ; *trésors* des nouvelles classes (I20, I21,
+   PC31).
+6. *Formats publiés* (I25, I39, PC32) et *espionnage* (I37, PC33).
+7. *Simulations massives* et mesure de visibilité (aucune fuite des nouveaux registres publiés).
+
+**Arbitrages**
+
+| Id | Question | Recommandation | Source |
+| --- | --- | --- | --- |
+| PC23 | Pillage d’un monde avec convertis ou robots | Perte d’un tiers au prorata N / C (attesté) ; robots épargnés (attesté) ; points du Pirate dus dans les deux cas ; MP bloquées (NBL-D17). Un monde devenu entièrement converti par le pillage n’est pas pris par la Foi à ce tour (attesté) ; il peut l’être aux tours suivants. « PI » donné par le Missionnaire qui prend le monde au même tour permet le pillage (attesté). Le pillage n’est pas une destruction (PC6). | § VI.2.1 pp. 27–28 ; § VI.4.2 p. 30 |
+| PC24 | Piratage ou cadeau d’une flotte chargée | Tout le contenu suit la flotte : MP, N, C, R, bombe, trésors. Les convertis gardent leur Foi, et N et R passent au nouveau propriétaire. L’excédent de place (CAR du preneur) est perdu selon NBL-D19, MP d’abord, puis populations au prorata (PC13), sans destruction comptée. | § VI.2.2 p. 28 ; § VII.3.6 pp. 43–44 ; NBL-D19 |
+| PC25 | MEVA dans la chaîne principale | MEVA et chargement de trésor au poids 12, sans dépendance. Une flotte chargée dont la MEVA réduit la place perd l’excédent selon NBL-D115 (au lieu de `cargaison_et_meva_hors_tranche`). Une MEVA CM sur un monde pillé avance le compteur, mais l’extraction reste bloquée jusqu’à la fin de la récupération (NBL-D17, D37). Cadeau après MEVA CM : NBL-D38 (code). Une MEVA P sur un monde robotisé relève la limite, sans autre effet. | § VI.6.2 pp. 33–35 ; § VIII.1 p. 46 |
+| PC26 | Plusieurs Explorateurs, trajets croisés | NBL-D30, D31, D32 telles quelles ; trajets croisés (lots K à O) pour toutes les classes. | § VI.6 pp. 33–35 |
+| PC27 | PC du Marchand | +15 par PC qui déconvertit, +1 par PC sans effet, pour le seul Marchand, sur tout monde ordinaire (NBL-D56) ; décompte au poids 9. | § VI.7 p. 35 ; § VIII.1 p. 46 |
+| PC28 | Alliances dans toutes les familles | L’alliance agit sur l’embuscade (flottes et protections, NBL-D244), le blocage, la capture ordinaire (NBL-D218), les tirs conditionnels des flottes et des protections, et le piratage (NBL-D176). Elle n’agit ni sur la conversion (attesté), ni sur l’attaque ou l’émigration de robots, la bombe, le Jihad ou les tirs directs, qui sont des ordres explicites. Lecture écartée : alliance qui empêche la prise par robots (elle laisserait un monde sans population ni propriétaire cohérent). | § VII.3.1 p. 42 ; § VII.3.4 p. 43 ; § VII.4 p. 44 |
+| PC29 | CP/DP et convertis | « D x C » et « D x P » chez un déchargeur déclaré : les convertis restent à leur Foi (NBL-D54). « D x C » sur un monde neutre sans population : prise par la Foi des convertis (§ IV.2 p. 15 ; NBL-D126). « C x C » reste réservé au Missionnaire, depuis son monde (NBL-D131). | § IV.2 p. 15 ; § V.3 p. 24 ; § VII.3.3 p. 42 |
+| PC30 | Trous noirs | Robots ou convertis émigrés vers un trou noir : perdus, sans destruction comptée (Q11 : le registre des convertis est rejoué) ; traversée d’une flotte chargée ou porteuse d’une bombe : NBL-D14 pour les vaisseaux, NBL-D115 pour l’excédent. | § IV.2 p. 15 ; § III.3 p. 9 |
+| PC31 | Trésors et nouvelles classes | Trésor le plus recherché de chaque classe (catalogue existant). Un monde pris par robots, par conversion ou par émigration garde ses trésors, qui passent au nouveau propriétaire comme à la capture ordinaire. Bombe : trésors conservés (attesté). Flotte porteuse vidée par une attaque de robots ou par une MEVA : NBL-D27. | § III.6 p. 12 ; § VII.1.4 p. 39 |
+| PC32 | Formats publiés | `complet/1` publie : le compteur minier et son avance (`"GASKOR:2:5"`, R4), le crédit de recherche (Q35, NBL-D255), l’activité D13 (R6), la rubrique « alliés, ennemis » du joueur (ses propres déclarations, R5) et le passage d’une flotte au joueur croisé (R5). La reprojection complète du rapport à la reprise (R7) reste hors du profil (décision d’exploitation). | § III.1.6 ; § VIII p. 45 ; annexe pp. 51–52 |
+| PC33 | Espionnage | Ordre `M_m C x E y` au poids 3, par catégorie (populations, capacité minière, cargaison, mondes, flottes, industries, industries actives, vaisseaux, trésors, robots, convertis) ; joueurs connus, plus le premier et le dernier anonymes, moyenne sur tous ; ±10 % tirés par le plan de tirages versionné, exacts pour soi ; valable un tour. Coût par UP selon l’annexe. | § IV.4 pp. 18–20 ; annexe p. 49 |
+
+**Stratégie de profil** : `complet/1` sur place ; le format publié propre à `complet/1` (PC32, PC33) n’existe
+dans aucun autre profil.
+
+**Risques**
+
+- Fuites de visibilité : nouveaux registres publiés (alliances, compteurs, espionnage). Parade : règles de
+  [nebula-visibilite](../.agents/skills/nebula-visibilite/SKILL.md), tests de projection à deux vues.
+- Piratage et cadeaux avec cargaisons : propriété des convertis et des robots ; point de reprise du transfert.
+- Espionnage : nouvelle mécanique avec tirages ; elle doit rester rejouable (graine) et ne rien révéler hors du
+  ±10 %. Si l’espionnage déborde le lot, il est le seul bloc qui peut glisser en S4, sans changer de profil.
+
+**Mesures de fin de lot**
+
+| Outil | Mesure | Critère |
+| --- | --- | --- |
+| Différentiels de S1 | profils existants | octet pour octet |
+| `alliances_fuzz.py` étendu à `complet/1` | levées imputables aux alliances | 0 |
+| `partie_complete_mesure.py`, format moyen avec Pirate, Marchand, Explorateur, Antiquaire actifs : 200 parties, 20 tours | lots seuls, combinés, reprises, fuites | 0 « SEUL », 0 fuite, 0 faux refus |
+| Tirages d’espionnage (nouveau test statistique) | écart à la valeur réelle | toujours dans ±10 % ; rejeu identique |
+
+### 5.6 Lot S4 — Partie XL
+
+**Blocs**
+
+1. *Persistance incrémentale* (PC35) : un enregistrement par tour, validation du seul tour ajouté, application
+   restaurée gardée en mémoire et contrôlée par empreinte ; décodeur sans introspection répétée ; nouvelle
+   version du point de reprise, l’ancienne restant lisible.
+2. *Génération XL* (PC34) : générateur de dotations versionné (graine), flottes neutres, trésors ; paramètres XL
+   par défaut dans la préparation.
+3. *Tour zéro et fiches* 7 classes (PC37, § 3.3, § 3.4).
+4. *Lanceur* (PC36) : profil figé dans le dossier gelé ; lanceur `complet` dans `recette_multirole.py` ; lanceur
+   fictif XL ; aucune ouverture réelle.
+5. *Web XL* : carte du rapport et brouillon sur 600 mondes (mesure, puis correction si besoin) ; formulaires des
+   nouveaux ordres (sans maquette, consigne du propriétaire).
+6. *Recette intégrale fictive* : partie XL de 16 joueurs, sept classes, jusqu’au tour final, par le cycle durable
+   (clôture, résolution, publication, notification fictive, reprise après panne), puis parcours navigateur
+   (Chromium) des rôles joueur, arbitre et administrateur.
+
+**Arbitrages**
+
+| Id | Question | Recommandation | Source |
+| --- | --- | --- | --- |
+| PC34 | Paramètres XL | 16 joueurs (de 7 à 24), 600 mondes sur 30 × 30, densité 20, 10 trous noirs, 6 sauts ; départ `[I=30]=1 [P=50(100)]=1 MP=30(+2)` par défaut ; autres mondes tirés par un générateur versionné et retouchables ; tour final de 10 à 30. | § III.2 p. 9 ; § II p. 5 ; § VIII p. 48 ; référence § 2 |
+| PC35 | Persistance | Point de reprise incrémental (un enregistrement par tour) ; revalidation complète seulement à la restauration d’une copie et à l’audit d’arbitre, pas à chaque requête. Objectif au tour 30 en XL : lecture d’un rapport sous 0,5 s, dépôt sous 2 s. | `durable.py` ; § 4 |
+| PC36 | Lancement | Profil choisi et figé à la préparation ; lancement par opération d’opérateur hors HTTP (lot 14b, inchangé) ; `complet/1` ajouté aux lanceurs à la fin du lot seulement. | [préparation](preparation-web.md) |
+| PC37 | Tour zéro | Registres amorcés vides, sauf l’exploration (NBL-D33) et le Jihad (NBL-D65) ; le Robotron part d’un départ humain (NBL-D77, D83). Aucune donnée d’une classe dans le rapport d’une autre. | § III.2 ; NBL-D33, D65 |
+
+**Stratégie de profil** : `complet/1` sur place jusqu’à la fin du lot, puis figé. La persistance incrémentale
+change le format de stockage, pas les règles : elle vaut pour tous les profils (nouvelle version du point de
+reprise, avec lecture de l’ancienne).
+
+**Risques**
+
+- Persistance : changer le stockage de toutes les parties. Parade : double écriture et comparaison pendant la
+  recette, reprise de chaque tour de chaque outil (`--reprise`) sous les deux versions.
+- Interface XL : rendu de la carte et du brouillon sur 600 mondes non mesuré.
+- Recette longue (30 tours, 16 joueurs, durable) : la faire tourner hors suite unitaire.
+
+**Mesures de fin de lot**
+
+| Outil | Mesure | Critère |
+| --- | --- | --- |
+| `partie_complete_mesure.py --xl --temps --jusqu-a-la-finale`, 5 parties, 16 joueurs, 600 mondes, 30 tours | levées, finale, temps par étape | aucune partie arrêtée ; finale publiée ; temps relevés |
+| Même outil `--reprise` et en durable | reprise de chaque tour ; lecture et dépôt durables au tour 30 | 0 faux refus ; objectifs de PC35 atteints |
+| Différentiel de stockage | ancienne et nouvelle version du point de reprise sur `parite_fuzz --reprise-tous`, `tours_combines_mesure parties --reprise-tous`, `robotron_mi_partie --reprise` | mêmes reprises exactes |
+| Recette navigateur multirôle (`tests/browser`) sur la partie XL fictive | parcours joueur, arbitre, administrateur | pas d’erreur ; aucune donnée hors projection |
+
+### 5.7 Générateur de partie 7 classes
+
+Nouvel outil `tests/partie_complete_mesure.py`, hors de la découverte de `unittest`, sur le modèle de
+`tests/robotron_mi_partie.py` (départ réel gelé, amorce par des joueurs scriptés, puis tours de fuzz tirés du seul
+rapport publié). La suite unitaire n’en joue qu’un échantillon.
+
+- **Départ** : `generate_galaxy` + `freeze_start` ; de 7 à 24 joueurs, chaque classe présente au moins une fois,
+  classes répétées tirées ; formats petit (20 à 40 mondes), moyen (100 à 200), XL (600) ; dotations tirées ;
+  trésors placés ; flottes neutres.
+- **Joueurs scriptés par classe** : Empereur (expansion, industries), Pirate (pillages, piratage, PI), Antiquaire
+  (trésors, musées), Missionnaire (conversion, E x C, cargaison de convertis, Jihad), Robotron (robotisation,
+  attaques, bombes, cargaisons de robots), Explorateur (observations, MEVA, trous noirs), Marchand (livraisons, PC,
+  transformations en VT) ; diplomatie tirée (alliances, CP/DP, C/N, Z).
+- **Mesures** : invariant NBL-D70 (chaque lot seul, puis trois tours sans ordre), levées classées comme
+  `robotron_mi_partie` (SEUL, monde non observé, information cachée), tours combinés retirés lot par lot, rejeu
+  identique, reprise (`--reprise`), fuites de projection, oracle de points par classe (barème PC6 recalculé
+  indépendamment), temps par étape (`--temps`).
+- **Options** : `--traces` et `--comparer` pour les différentiels entre deux moteurs, `--xl`,
+  `--jusqu-a-la-finale`, `--classes=...` (sous-ensemble pour isoler une paire de classes).
+
+## 6. Risques principaux
+
+1. **Persistance en XL** : environ 3 s par lecture et 7 s par dépôt au tour 15, en croissance linéaire. Sans S4,
+   une partie XL n’est pas exploitable par le web.
+2. **Combinatoire des interactions** : 40 interactions jamais réunies, 94 codes de levée ; avec 16 joueurs, les
+   tours combinés (information cachée) lèvent plus souvent que dans les mesures à quatre joueurs. Une levée en
+   partie réelle bloque le tour : l’objectif est 0 sur les simulations massives, et une procédure d’arbitre tracée
+   ([nebula-exploitation](../.agents/skills/nebula-exploitation/SKILL.md)) pour le résidu.
+3. **Régression des profils existants** par l’ajout du prédicat de tête : parade par la matrice et les
+   différentiels octet pour octet à chaque lot.
+4. **Point de reprise** : le combat du poids 14 n’est pas recalculé (NBL-D226) ; S2 l’enrichit. Un lot dédié au
+   recalcul complet reste à prévoir hors de ce plan.
+5. **Arbitrages sans source** : PC13, PC14, PC17, PC19, PC21, PC28 et PC33 en partie sont des choix du projet,
+   pas des règles attestées ; ils sont consignés comme tels.
+6. **Revue unique par gros lot** : chaque lot touche le moteur, le dépôt, la reprise et l’interface. La revue doit
+   disposer des mesures de fin de lot et des scripts de matrice.
+
+## 7. Hors du profil `complet/1`
+
+- **La Chose** : désactivée (NBL-D03, A11).
+- **Reprojection complète du rapport à la reprise** (R7) : décision d’exploitation.
+- **Refonte de l’interface** (ordres sur l’écran de la carte, maquettes) : consigne du propriétaire, après le
+  profil.
+- **Formats historiques** (NBT, NBA, AVD) : non promis.
+- **Recalcul complet du combat au point de reprise** (Q8, NBL-D226) : lot dédié.
+
+## Rejouer les mesures de ce plan
+
+Scripts hors dépôt, non versés (consigne : seul ce document est commité) :
+
+```sh
+# Carte des prédicats et des actions par tête de chaîne
+python3 -I /tmp/carto/m.py
+# Performance : galaxie 30 × 30, 600 mondes, 16 joueurs, 30 tours, graine 7 (avec ou sans point de reprise)
+python3 -I /tmp/perf/xl.py 30 30 600 16 30 7
+python3 -I /tmp/perf/xl.py 30 30 600 16 15 7 --reprise    # capture, restauration et DurableGame au tour 15
+python3 -I /tmp/perf/xl.py 40 40 1200 24 12 5
+```
+
+`/tmp/perf/xl.py` importe `tests/robotron_mi_partie.py`, remplace `ROLES` par 16 ou 24 joueurs (Robotron,
+Empereur, Antiquaire), profil `robotron-tirs/1`, sans trou noir (avec trous noirs : levée au tour 2, § 1.3).
