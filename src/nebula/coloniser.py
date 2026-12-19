@@ -5617,13 +5617,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             raise UnsupportedScenario(str(error)) from error
         people_lost = dict(combat.population_losses)
         # Lot C5 (NBL-D134) : (non-convertis, convertis) perdus par flotte, au prorata N / C de la cargaison.
+        complete = complete_supported(state.profile)
+        # Lot S1-c (NBL-D298) : dans `complet/1`, chaque flotte suit un seul partage (`cargo_split`) : N / R si elle
+        # porte des robots, N / C sinon. Calculer l'autre partage divisait par zéro pour une flotte qui ne porte que des
+        # robots (ou que des convertis) ; ailleurs, inchangé.
         split_lost = {target: _split_cargo_loss(count, population_cargo.get(target, 0), aboard.get(target, 0))
-                      for target, count in people_lost.items()} if convert_enabled else {}
+                      for target, count in people_lost.items()
+                      if not (complete and robot_cargo.get(target, 0))} if convert_enabled else {}
         # Lot R8 (NBL-D139) : (non-convertis, robots) perdus par flotte, au prorata N / R, même arrondi.
         split_robots = ({target: _split_cargo_loss(count, population_cargo.get(target, 0), robot_cargo.get(target, 0))
-                         for target, count in people_lost.items()} if robot_enabled else {})
+                         for target, count in people_lost.items()
+                         if not complete or robot_cargo.get(target, 0)} if robot_enabled else {})
 
-        complete = complete_supported(state.profile)
         if complete and any(aboard.get(t, 0) and robot_cargo.get(t, 0) for t in people_lost):
             # Lot S1 (NBL-D280) : perte d'une cargaison mixte N, C et R (I8) : partage du lot S2 (PC13).
             raise UnsupportedScenario("cargaison_mixte_perte_hors_tranche")

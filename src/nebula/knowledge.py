@@ -1373,6 +1373,12 @@ def validate(
         diagnostics = [d for d in diagnostics
                        if d.code != "place_a_verifier_au_poids_5" or not crowded.intersection(d.orders)]
         diagnostics.extend(parity)
+    if complete_supported(profile):
+        # Lot S1-c (NBL-D287 et suivantes) : garde NBL-D70 des sept classes de `complet/1`, ici pour que l'aperçu et
+        # le brouillon l'annoncent comme le dépôt.
+        from ._complete_guard import complete_diagnostics
+        diagnostics.extend(Diagnostic(*found) for found in complete_diagnostics(
+            view, orders, foreign_fleets=foreign_fleets, own_role=own_role, own_car=own_car))
     return Review(tuple(diagnostics))
 
 

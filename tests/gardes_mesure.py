@@ -18,6 +18,7 @@ Usage :
     PYTHONPATH=src:tests python3 tests/gardes_mesure.py parite <graine> <galaxies>
     PYTHONPATH=src:tests python3 tests/gardes_mesure.py parite-pirates <graine> <galaxies>
     PYTHONPATH=src:tests python3 tests/gardes_mesure.py dxr <graine> <galaxies>
+    PYTHONPATH=src:tests python3 tests/gardes_mesure.py complet <graine> <parties>
 
 `mode` du Robotron : celui de `robotron_mi_partie.py` (`""` pour `robotron-combat/1`, `robots`, `construction`,
 `attaque`, `emigration`, `bombe`, `cargaison`, `cargaison-c3`, `cargaison-c4`, `robotron-cargaison`,
@@ -30,6 +31,9 @@ Lot Q, bloc E : `parite` (et `parite-pirates`) tire les galaxies de `parite_fuzz
 la chaîne) et dépose par le vrai `GameTurns.submit` d'une partie ouverte sur l'instantané ; les codes de P6
 (NBL-D156 à NBL-D158), le plafond DEP de `knowledge.validate` et les refus fondés sur la fiche hors garde
 (`fiche_research_refusals`, NBL-D252) deviennent contournables.
+
+Lot S1-c : `complet` joue les parties 7 classes de `partie_complete_mesure.py` (`complet/1`) ; les codes de la garde de
+`complet/1` (`COMPLETE_CODES`, `_complete_guard`) y deviennent contournables, en plus des précédents.
 """
 
 from collections import Counter, defaultdict
@@ -66,9 +70,25 @@ MISSIONARY_PROFILES = {
 FIRE, CFIRE, PFIRE = Action.FIRE, Action.CONDITIONAL_FIRE, Action.FIRE_PROTECTIONS
 
 
+# Lot S1-c : codes de la garde de `complet/1` (`_complete_guard`, appelée par `knowledge.validate`), contournables dans
+# la famille `complet` seulement (les familles existantes gardent leurs codes, à l'identique).
+COMPLETE_CODES = frozenset((
+    "cargaison_et_meva_hors_tranche",
+    "dechargement_sur_monde_robotise_hors_tranche",
+    "convertis_sur_monde_robotise_hors_tranche",
+    "convertis_au_dela_de_la_population",
+    "propriete_du_marche_hors_tranche",
+    "cargaison_transfert_hors_tranche",
+    "cargaison_cadeau_hors_tranche",
+    "mine_robotisee_main_d_oeuvre_hors_tranche",
+    "cargaison_et_piratage_hors_tranche",
+))
+
+
 class _Guards:
     """Codes rendus par les gardes au dernier dépôt (pour savoir lesquels sont contournables)."""
     seen: set = set()
+    extra: frozenset = frozenset()  # Lot S1-c : codes de `knowledge.validate` contournables en plus (`complet`).
 
 
 @contextmanager
@@ -83,7 +103,7 @@ def contourne(codes=frozenset()):
 
     def checked(*args, **kwargs):
         review = validate(*args, **kwargs)
-        _Guards.seen.update(d.code for d in review.diagnostics if d.code in VALIDATE_CODES)
+        _Guards.seen.update(d.code for d in review.diagnostics if d.code in VALIDATE_CODES | _Guards.extra)
         return Review(tuple(d for d in review.diagnostics if d.code not in codes))
 
     # Lot Q, bloc E (NBL-D252) : refus fondés sur la fiche hors garde, absents des versions antérieures.
@@ -259,6 +279,86 @@ def robotron(base, count, mode="", table=None, stats=None, fuzz_turns=4):
                 stats["partie_arretee"] += 1
                 break
             stats["cibles_videes_par_un_tir_accepte"] += _emptied(shots, g.state.fleets)
+    return table, stats
+
+
+# --------------------------------------------------------------------------- Partie complète (lot S1-c)
+
+def complet(base, count, table=None, stats=None, fuzz_turns=4):
+    """Lot S1-c (NBL-D269, NBL-D296) : parties 7 classes de `tests/partie_complete_mesure.py` (`complet/1`, petit
+    format) ; amorce par les joueurs scriptés, puis tours de fuzz où chaque lot passe par `measure_lot` (codes de
+    `combat_guard`, de P6 et de la garde de `complet/1` contournables), lot seul puis 3 tours sans ordre. Une levée est
+    « non observée » si le classement du générateur (`classify_alone`) la range hors de « SEUL » (monde non observé,
+    cargaison d'autrui, avance minière non publiée)."""
+    import partie_complete_mesure as M
+    import robotron_mi_partie as rm
+    table = defaultdict(Counter) if table is None else table
+    stats = Counter() if stats is None else stats
+    name = "complet/1"
+    rng = random.Random(base)
+    _Guards.extra = COMPLETE_CODES
+    try:
+        for i in range(count):
+            seed = base * 10000 + i
+            try:
+                state, reports, bindings = M.make_start(rng, seed)
+            except Exception:
+                stats["depart_refuse"] += 1
+                continue
+            if M.chain(state, (), seed, None, 1):
+                continue
+            try:
+                g = M.Game(state, reports, bindings)
+            except Exception:
+                continue
+            roles = {p.id: p.role for p in state.players}
+            stats["parties:" + name] += 1
+            warm = rng.randint(5, 10)
+            for step in range(warm + fuzz_turns):
+                fuzz = step >= warm
+                seedk = seed * 100 + step
+                binding = g.current_binding()
+                base_ok = not fuzz or M.chain(g.state, (), seedk, None, 3) is None
+                lots = {}
+                for p in g.state.players:
+                    report = g.report(p.id)
+                    orders = M.gen_orders(rng, report, p.id, roles[p.id], "fuzz" if fuzz else "bot")
+                    if not fuzz:
+                        orders = rm.bot_raids(rng, g.state, p.id, orders, p.dep)
+                    elif base_ok:
+                        def submit(lot, pid=p.id):
+                            return g.app.submit("c-" + pid, g.state.turn, tuple(lot)).review
+
+                        def chained(lot):
+                            return M.chain(g.state, tuple(lot), seedk, binding)
+
+                        def hidden(lot, bad, report=report):
+                            return M.classify_alone(g, report, tuple(lot), seedk, binding, bad) != "SEUL"
+
+                        orders = measure_lot(submit, chained, tuple(orders), table, name, hidden)
+                    kept = g.deposit(p.id, orders)
+                    if kept:
+                        lots[p.id] = (kept, report)
+                if fuzz and base_ok:
+                    stats["tours_mesures:" + name] += 1
+                    for pid, (orders, report) in lots.items():
+                        bad = M.chain(g.state, orders, seedk, binding)
+                        hide = bad is not None and M.classify_alone(g, report, orders, seedk, binding, bad) != "SEUL"
+                        _accepted(table, stats, name, bad, hide, len(orders))
+                combined = [o for pid in sorted(lots) for o in lots[pid][0]]
+                if lots and M.run(g.state, combined, seedk, binding)[1]:
+                    for pid in sorted(lots):
+                        g.submit(pid, ())
+                        del lots[pid]
+                        combined = [o for q in sorted(lots) for o in lots[q][0]]
+                        if not M.run(g.state, combined, seedk, binding)[1]:
+                            break
+                err, _ = g.advance(seedk)
+                if err:
+                    stats["partie_arretee"] += 1
+                    break
+    finally:
+        _Guards.extra = frozenset()
     return table, stats
 
 
@@ -636,6 +736,8 @@ def main(argv):
     if family in ("missionnaire", "tout"):
         for name in ((extra or "missionnaire-jihad/1",) if family == "missionnaire" else MISSIONARY_PROFILES):
             missionary(base, count * 4, name, table, stats)
+    if family == "complet":
+        complet(base, count, table=table, stats=stats)
     if family == "dxr":
         dxr(base, count, table=table, stats=stats)
     if family in ("parite", "parite-pirates"):

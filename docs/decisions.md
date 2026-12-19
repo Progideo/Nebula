@@ -7141,6 +7141,174 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   et les cadeaux de la mise au point ; rien à coder. La flotte piratée d'un Explorateur reste au lot S3 (I12).
 - **Lien** : `ExplorerAtWarTests.test_explorer_war_capture_and_points`.
 
+## NBL-D287 — Lot S1-c, bloc 7 : MEVA d'une flotte chargée refusée au dépôt (acceptée le 19 décembre 2026)
+
+- **Constat (générateur, fin de S1-b)** : 869 des 939 levées SEUL du générateur viennent d'une MEVA de l'Explorateur
+  sur une flotte chargée : au poids 12, la flotte perd les VC sacrifiés et sa cargaison ne tient plus. Avec des MP, la
+  résolution lève `cargaison_et_meva_hors_tranche` ; avec des non-convertis, des convertis ou des robots, la garde
+  interne `_follow_population_cargo` lève `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` au cadre
+  suivant. Le contrôle du dépôt ne comptait que les MP d'une seule MEVA (`vc_meva_au_dela_des_vc_connus`, simple
+  condition), et pas la place.
+- **Choix entre les deux voies** : (a) résoudre dans `complet/1` (excédent perdu, MP d'abord, comme NBL-D115 et la
+  recommandation de PC25) ; (b) refuser au dépôt. R02 § VI.6.2 pp. 33–35 ne dit rien d'une flotte chargée qui
+  sacrifie des VC ; NBL-D115 ne règle que la défense au combat (§ VII.1.2 p. 37). La voie (a) est donc un arbitrage
+  de règle (PC25, lot S3), et une perte de populations y demanderait aussi le partage d'une cargaison mixte (PC13,
+  lot S2) et un contrôle de reprise. **Décision : refus au dépôt** (voie b), comme le refus des sondages et des
+  cessions d'une flotte chargée (NBL-D117), jusqu'à l'arbitrage de PC25 en S3.
+- **Règle** (`_complete_guard.meva_cargo_diagnostics`, `complet/1` seulement) : place au plus bas au poids 12 = VC et
+  VT publiés, moins les sondages, les VC et VT cédés ou transformés au poids 11 et tous les VC des MEVA de la flotte,
+  VT à la CAR de la fiche (avant recherche) ; apports du lot ignorés. Cargaison au plus haut = MP et populations
+  publiées (déchargements des poids 5, 8 et 9 ignorés, ils peuvent être refusés ; aucun chargement avant le poids 13).
+  Si la cargaison dépasse la place, toutes les MEVA de la flotte sont refusées, code
+  `cargaison_et_meva_hors_tranche` (le refus du dépôt annonce celui de la résolution). Sans la CAR (aperçu sans
+  fiche) : refus si la cargaison ne tient pas même à CAR égale à la cargaison, sinon condition
+  `place_apres_meva_a_verifier` si elle ne tient pas à CAR 1.
+- **Lien** : `test_partie_complete_garde.MevaCargoTests`, `DepositTests.test_meva_of_loaded_fleet_refused_and_raises_without_guard`.
+
+## NBL-D288 — Lot S1-c, bloc 7 : humains déchargés sur un monde robotisé (acceptée le 19 décembre 2026)
+
+- **Constat** : « D x N », « D x C » et « D x P » d'une flotte en orbite d'un monde robotisé levaient au poids 5
+  (`dechargement_sur_monde_robotise_hors_tranche`, I29, lot S2, PC22) ; l'aperçu de `complet/1` passe par la règle
+  des convertis (`_convert_cargo_code`), qui ne le refusait pas.
+- **Décision** : refus au dépôt, même code, si le monde d'orbite publié au tour est robotisé. Refus exact : aucune
+  règle ne robotise ni ne libère un monde avant les déchargements humains du poids 5.
+
+## NBL-D289 — Lot S1-c, bloc 7 : flotte en guerre du Missionnaire sur un monde robotisé (acceptée le 19 décembre 2026)
+
+- **Constat** : chaque VC en guerre d'un Missionnaire convertit 0,25 population (§ VI.4.2 p. 30) ; sur un monde
+  robotisé, la résolution lève à la mise au point `convertis_sur_monde_robotise_hors_tranche` (robots et Foi, PC10 et
+  PC11, lot S2), parfois un tour plus tard (arrondi tiré au sort).
+- **Décision** (classe Missionnaire de la fiche) : refus des ordres qui créent la situation (posture, déplacement,
+  apport de VC : construction, transfert, VI versés à la flotte) quand la flotte finit le tour en guerre, avec des
+  VC au plus haut, sur un monde publié robotisé. Une flotte déjà en guerre sur ce monde sans le lot relève de la base
+  sans ordre. Un monde robotisé au cours du tour par autrui reste une information cachée.
+
+## NBL-D290 — Lot S1-c, bloc 7 : bombe sur un monde où vivent des convertis (acceptée le 19 décembre 2026)
+
+- **Constat** : la bombe tue toute la population sans toucher au registre des convertis ; la résolution lève à la
+  mise au point `convertis_au_dela_de_la_population` (I6, bombes et convertis, martyrs : lot S2).
+- **Décision** : refus au dépôt, même code, d'un largage sur un monde publié avec des convertis ou vers lequel le lot
+  émigre ou décharge des convertis au poids 5. Des convertis d'autrui arrivés au poids 5 restent une information
+  cachée.
+
+## NBL-D291 — Lot S1-c, bloc 7 : livraison du Marchand sur un marché dont la possession peut changer (acceptée le 19 décembre 2026)
+
+- **Constat** : `trade_points` lève `propriete_du_marche_hors_tranche` si un monde où le Marchand a livré des MP, avec
+  des industries, est neutre ou change de propriétaire au cours du tour.
+- **Décision** (classe Marchand) : refus de « F_f D x MP » sur un monde avec des industries (publiées ou construites
+  par le lot) neutre dans un cas d'ouverture (publié neutre, ou plafond qui peut le vider) ou dont le lot peut changer
+  le propriétaire (bombe, tir sur les populations, attaque ou déchargement de robots depuis son orbite). Une prise par
+  autrui reste une information cachée.
+
+## NBL-D292 — Lot S1-c, bloc 7 : cessions du poids 11 d'une flotte chargée de MP, à la CAR de la fiche (acceptée le 19 décembre 2026)
+
+- **Constat** : `plan_vessel_transfers` compte la place à CAR 1 pour une flotte sans transformation marchande, à la CAR
+  de l'auteur (VT transformés compris) pour une flotte qui en fait une ; l'aperçu, sans la CAR, posait une simple
+  condition (`cargaison_conversion_vt_a_verifier`) et comptait les constructions du lot, qui peuvent être refusées.
+- **Décision** (`complet/1`, CAR de la fiche connue) : même calcul que la résolution, au pire cas (sondages retirés,
+  constructions et apports ignorés, MP déchargées comptées seulement sur un monde propre dans tous les cas
+  d'ouverture) ; refus `cargaison_transfert_hors_tranche` des cessions de la flotte.
+
+## NBL-D293 — Lot S1-c, bloc 7 : cadeau d'une flotte qui porte ou charge des populations (acceptée le 19 décembre 2026)
+
+- **Constat** : le cadeau d'une flotte chargée de non-convertis, de convertis ou de robots change le propriétaire de
+  la cargaison ; la résolution lève au cadre du poids 17 (I18, PC24, lot S3).
+- **Décision** : refus de « F_f G j », code `cargaison_cadeau_hors_tranche`, d'une flotte publiée avec une cargaison de
+  populations ou qui en charge au poids 13. Le cadeau d'une flotte chargée de MP seules reste résolu (D19).
+
+## NBL-D294 — Lot S1-c, bloc 7 : MEVA CM sur un monde surpeuplé (acceptée le 19 décembre 2026)
+
+- **Constat** : l'avance d'une MEVA CM peut ouvrir une mine dès les tours suivants sans ordre ; un monde minier
+  au-dessus de son plafond lève à l'ouverture (`surpopulation_et_mine_hors_tranche`, invariant de l'instantané, PC19).
+- **Décision** : refus d'une MEVA CM, même code, sur un monde non minier dont la population au plus haut (publiée,
+  plus les arrivées du lot, moins ses départs) dépasse le plafond publié.
+- **Limite** : une arrivée sur un monde dont l'avance minière vient d'une MEVA d'un tour précédent (registre
+  `exploration.mining`, non publié, NBL-D278) reste classée « avance minière non publiée » par le générateur ; la
+  publication du compteur relève de S3 (PC25, PC32).
+
+## NBL-D295 — Lot S1-c, bloc 7 : chargement de MP après une MEVA de la même flotte (acceptée le 19 décembre 2026)
+
+- **Décision** : dans `complet/1`, la garde des quantités de MP (`combat_guard`, NBL-D157) retire de la place au plus bas
+  les VC des MEVA du lot, sacrifiés au poids 12, avant le chargement du poids 13.
+
+## NBL-D296 — Lot S1-c, bloc 7 : garde des sept classes, aperçu, outil et relâchements (acceptée le 19 décembre 2026)
+
+- **Placement** : `combat_guard` s'applique déjà à toutes les classes de `complet/1` (NBL-D269). Les refus propres aux
+  ordres du Marchand, du Pirate, de l'Explorateur et du Missionnaire et aux cargaisons réunies (NBL-D287 à NBL-D294)
+  sont dans `nebula._complete_guard`, appelé par `knowledge.validate` dans `complet/1` seulement : l'aperçu
+  (`knowledge.preview`) et le brouillon les publient comme le dépôt, à la classe et à la CAR de la fiche quand elles
+  sont passées (NBL-D257). Aucun paramètre nouveau ; les doubles de `BlockadeWindow`, `plan_piracy` et `_apply_piracy`
+  ne sont pas touchés. Messages du brouillon ajoutés pour les codes repris.
+- **Outil** : `tests/gardes_mesure.py complet <graine> <parties>` : parties 7 classes du générateur, codes de la garde
+  de `complet/1` contournables (`COMPLETE_CODES`, dans cette famille seulement), lot seul puis 3 tours sans ordre,
+  classement du générateur.
+- **Relâchements (NBL-D250)** : voir § 5.8.7 de `docs/partie-complete.md` (mesure par code).
+
+## NBL-D297 — Lot S1-c, bloc 8 : point de reprise des registres réunis (acceptée le 19 décembre 2026)
+
+- **Vérification** : `_restore_turn` appelle tous les `_valid_*` sans condition ; chacun se règle sur les prédicats du
+  profil, tous vrais dans `complet/1` : ils s'appliquent donc ensemble.
+- **Contrefaçons croisées** (`partie_complete_mesure.py --contrefacons`) : sur chaque tour réel, une contrefaçon par
+  registre (convertis, robots ajoutés ou retirés, monde bombé, cargaisons N, C, R, compteur E, croissance et avance
+  minière de l'Explorateur, propriétaire final d'une flotte, motif de score) est résolue, publiée puis reprise. Trois
+  familles passaient : propriétaire final d'une flotte, motifs lus sur l'état final (`flottes_possedees`,
+  `mondes_possedes`…), registre de l'Explorateur.
+- **Décision** (`_valid_complete_registers`, `complet/1` seulement) : une flotte de l'ouverture ne change de propriétaire
+  que par un évènement publié (piratage, cadeau, capture ou neutralisation d'une flotte vide) ; motifs d'état recalculés
+  (Empereur, Pirate, Missionnaire, Robotron) et total = score précédent + motifs ; compteurs E (ouverture + mises en
+  valeur + observations recalculées par `settle_explorers`), croissance (VC P lus sur le plafond du cadre du poids 12),
+  mémoire des Explorateurs, potentiels et leurs motifs ; avance minière recalculée (`_valid_meva_mining` : NBL-D37,
+  D41, D42, D44, exemple M_55).
+- **Limite (NBL-D226)** : le combat du poids 14 n'est toujours pas recalculé (lot dédié, § 7).
+
+## NBL-D298 — Lot S1-c : division par zéro du partage d'une cargaison au combat (acceptée le 19 décembre 2026)
+
+- **Constat (générateur)** : dans `complet/1`, la résolution calculait pour chaque flotte touchée les deux partages
+  (N / C et N / R) ; pour une flotte qui ne porte que des robots, le partage N / C divisait par zéro
+  (`ZeroDivisionError`, plantage du moteur au lieu d'un résultat).
+- **Décision** : dans `complet/1`, chaque flotte ne calcule que le partage qu'elle suit (`cargo_split` : N / R si elle
+  porte des robots, N / C sinon) ; ailleurs, inchangé.
+
+## NBL-D299 — Lot S1-c, bloc 7 : MEVA CM sur un monde robotisé à industries (acceptée le 19 décembre 2026)
+
+- **Constat (générateur, 3 × 100 parties)** : la dernière levée SEUL réelle venait d'une MEVA de recherche minière
+  (« F MEVA 15 CM ») sur un monde robotisé à industries ; l'avance donne une capacité minière et l'invariant NBL-D76
+  (industries + 10 robots, `check_robots`) lève au tour même (`mine_robotisee_main_d_oeuvre_hors_tranche`).
+- **Décision** : dans `complet/1`, refus au dépôt au pire cas (même code) si les robots publiés, moins les robots qui
+  partent par le lot (émigrations, transformations), ne couvrent pas les industries publiées et construites par le
+  lot plus 10 ; quel que soit le propriétaire du monde, l'invariant étant global. Les autres profils sont inchangés.
+
+## NBL-D300 — Lot S1-c, bloc 7 : chargements de MP partagés dans `complet/1` (relâchement NBL-D250) (acceptée le 19 décembre 2026)
+
+- **Constat (`gardes_mesure.py complet`)** : `conflit_chargement_mp_hors_tranche` refusait au dépôt 12 lots, dont 11
+  sans levée une fois contourné. Dans `complet/1`, le poids 13 partage le stock d'un monde entre les chargements
+  (`allocate`, Q27, `mp_contention_supported`) : `plan_mp` ne lève jamais le conflit ; seule une quantité explicite
+  au-delà de la place de la flotte lève (`quantite_chargement_mp_hors_tranche`).
+- **Décision** : dans `complet/1`, la garde ne contrôle plus, pour chaque chargement de MP (seul ou à plusieurs sur un
+  monde), que la quantité explicite contre la place au plus bas de la flotte (VC après sondages, pertes et MEVA, VT à
+  la CAR de la fiche, moins cargaisons) ; ni le stock du monde ni le nombre de chargements ne comptent plus. Les autres
+  profils gardent NBL-D260 à l'identique. Aucun autre relâchement : les autres refus excessifs mesurés reposent sur
+  une information cachée (monde non observé, ordres d'autrui) ou un pire cas que l'échantillon ne réfute pas.
+
+## NBL-D301 — Lot S1-c, bloc 7 : flotte chargée de populations exposée au piratage (acceptée le 19 décembre 2026)
+
+- **Constat (`gardes_mesure.py complet`, graine 2)** : un lot accepté réduit à « F_f P » (mise en paix d'une flotte en
+  guerre qui porte 3 populations, sur une orbite où une flotte pirate de 5 VC est en guerre) levait seul au piratage
+  (`cargaison_populations_et_perte_de_vaisseaux_hors_tranche`) : sans les 3 VC en guerre, le Pirate atteint le triple
+  des défenseurs et prend toute l'orbite. Après une première correction, deux lots réduits à « E : j » (rupture d'une
+  alliance protectrice) levaient de même.
+- **Décision** : dans `complet/1`, refus au dépôt au pire cas (`cargaison_et_piratage_hors_tranche`) quand une flotte
+  propre porte ou charge des populations sur une orbite où une flotte d'un autre joueur est publiée et que le lot rend
+  la prise possible : toute flotte d'autrui est supposée pirate et en guerre, de VC au plus son total publié ; forces
+  propres au plus bas (flottes qui restent, en guerre après le lot, moins sondages, MEVA et cessions hors de ces
+  flottes ; protections et arrivées propres non comptées). Ordres refusés : mise en paix, départ d'une flotte en guerre,
+  sondages, MEVA et cessions de vaisseaux, arrivée de la flotte chargée, chargement de populations, « E : j » envers un
+  joueur présent. Les arrivées et renforts du Pirate (ordres d'autrui) restent une information cachée ; le piratage
+  d'une cargaison d'autrui par un Pirate (cargaison non publiée, `[?]`) aussi (PC24, lot S3). Le générateur range
+  désormais la rupture d'alliance d'un Pirate avec ses ordres de piratage cachés (`piracy_secret`).
+- **Coût** : environ 74 % de ces refus sont excessifs dans l'échantillon (pire cas sur la classe et la posture
+  d'autrui) ; un relâchement par la classe publiée relève de S1-d ou S3.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

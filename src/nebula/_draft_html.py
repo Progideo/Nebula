@@ -341,6 +341,22 @@ _DIAGNOSTICS = {
                                                "peuvent pas y renforcer les protections.",
     "vc_meva_au_dela_des_vc_connus": "La flotte engage plus de VC qu’elle n’en a d’après le rapport et les "
                                      "constructions prévues. Un transfert peut encore compléter.",
+    # Lot S1-c (NBL-D287 à NBL-D294) : garde de la partie complète.
+    "cargaison_et_meva_hors_tranche": "Après ces MEVA, la cargaison de la flotte ne tiendrait plus dans ses "
+                                      "vaisseaux.",
+    "convertis_sur_monde_robotise_hors_tranche": "Une flotte en guerre du Missionnaire ne peut pas encore finir le "
+                                                 "tour avec des VC sur un monde robotisé.",
+    "convertis_au_dela_de_la_population": "Larguer une bombe sur un monde où vivent des convertis n’est pas encore "
+                                          "pris en charge.",
+    "propriete_du_marche_hors_tranche": "Ce marché est neutre ou peut changer de propriétaire ce tour : la livraison "
+                                        "n’est pas encore prise en charge.",
+    "place_apres_meva_a_verifier": "La cargaison doit encore tenir dans la flotte après ces MEVA, à votre CAR.",
+    "cargaison_cadeau_hors_tranche": "Le cadeau d’une flotte qui porte ou charge des populations n’est pas encore "
+                                     "pris en charge.",
+    "mine_robotisee_main_d_oeuvre_hors_tranche": "Une avance minière sur ce monde robotisé demande assez de robots "
+                                                 "pour ses industries et une extraction de 10 MP.",
+    "cargaison_et_piratage_hors_tranche": "Une flotte chargée de populations pourrait être piratée sur ce monde : "
+                                          "le piratage d’une cargaison de populations n’est pas encore pris en charge.",
 }
 _CONDITIONS = {
     # Lot Q, bloc F (Q40) : conditions des ordres désormais proposés (« Z m », « J:j », « E x C », « E x P »).

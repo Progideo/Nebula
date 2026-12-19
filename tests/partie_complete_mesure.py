@@ -66,6 +66,7 @@ import robotron_mi_partie as rm
 from test_turns import H, TICK
 
 CLASSES = ("empereur", "pirate", "antiquaire", "missionnaire", "robotron", "explorateur", "marchand")
+SAMPLES_PER_CODE = 3  # Lot S1-c : réductions (`ddmin`) imprimées par code levé SEUL.
 INTERNAL = ("destruction_du_robotron", "destruction_du_missionnaire", "destruction_en_jihad", "bareme:")
 
 # Classement des codes `UnsupportedScenario` dans `complet/1` (lot S1-a, bloc 4 ; `docs/partie-complete.md` § 5.8).
@@ -255,6 +256,72 @@ def chain(state, orders, seed, binding=None, idle=3):
     return None
 
 
+FORGE = None  # `--contrefacons` (lot S1-c, bloc 8) : compteurs des contrefaçons croisées, sinon aucune.
+FORGE_SAMPLES = []
+
+
+def _bump(entries, field="count", delta=1):
+    """Première entrée d'un registre trié, `field` augmenté de `delta` (None si le registre est vide)."""
+    if not entries:
+        return None
+    first = entries[0]
+    return (replace(first, **{field: getattr(first, field) + delta}),) + tuple(entries[1:])
+
+
+def forgeries(result):
+    """Lot S1-c (bloc 8, NBL-D297) : contrefaçons des registres de chaque chaîne, appliquées une à une à un résultat
+    réel. Rend {nom : résultat contrefait} pour celles qui s'appliquent au tour (registre non vide)."""
+    out = {}
+    worlds = {w.id: w for w in result.final.worlds}
+    if result.converts:
+        c = result.converts[0]
+        delta = 1 if c.count < worlds[c.world].population else -1
+        out["convertis"] = replace(result, converts=_bump(result.converts, delta=delta))
+    if result.robots is not None:
+        human = sorted(w.id for w in result.final.worlds if w.owner and w.population and w.id not in result.robots
+                       and w.kind == "ordinaire" and not w.mining_capacity)
+        if human:
+            out["robots_ajoutes"] = replace(result, robots=tuple(sorted(result.robots + (human[0],))))
+        if result.robots:
+            out["robots_retires"] = replace(result, robots=result.robots[1:])
+    ex = result.exploration
+    if ex is not None and ex.counts:
+        out["meva_compteur"] = replace(result, exploration=replace(
+            ex, counts=((ex.counts[0][0], ex.counts[0][1] + 1),) + tuple(ex.counts[1:])))
+    if ex is not None and getattr(ex, "growth", ()):
+        out["meva_croissance"] = replace(result, exploration=replace(ex, growth=((ex.growth[0][0], ex.growth[0][1] + 1),)
+                                                                     + tuple(ex.growth[1:])))
+    if ex is not None and getattr(ex, "mining", ()):
+        m = ex.mining[0]
+        out["meva_avance_miniere"] = replace(result, exploration=replace(ex, mining=((m[0], m[1], m[2] + 1),)
+                                                                         + tuple(ex.mining[1:])))
+    if result.bombs is not None:
+        spare = sorted(w.id for w in result.final.worlds if w.id not in result.bombs.worlds)
+        if spare:
+            out["monde_bombe"] = replace(result, bombs=replace(
+                result.bombs, worlds=tuple(sorted(result.bombs.worlds + (spare[0],)))))
+    for name in ("population_cargo", "convert_cargo", "robot_cargo"):
+        entries = getattr(result, name)
+        if entries:
+            out["cargaison:" + name] = replace(result, **{name: _bump(entries, delta=-1)})
+    fleets = [f for f in result.final.fleets if f.owner is not None]
+    others = sorted(p.id for p in result.players)
+    if fleets and len(others) > 1:
+        f = fleets[0]
+        thief = next(p for p in others if p != f.owner)
+        final = replace(result.final, fleets=tuple(replace(g, owner=thief) if g.id == f.id else g
+                                                   for g in result.final.fleets))
+        out["proprietaire_flotte"] = replace(result, phases=tuple(final if p.phase == "mise_au_point" else p
+                                                                  for p in result.phases))
+    for score in result.scores:
+        if score.motives:
+            (name, points), rest = score.motives[0], score.motives[1:]
+            forged = replace(score, total=score.total + 1, motives=((name, points + 1),) + rest)
+            out["motif:" + name] = replace(result, scores=tuple(forged if x is score else x for x in result.scores))
+            break
+    return out
+
+
 RESTORE = None  # `--reprise` : compteurs des reprises, sinon aucune reprise.
 RESTORE_SAMPLES = []  # (partie, tour, cause) des reprises refusées.
 
@@ -273,6 +340,10 @@ class Game(rm.Game):
     def advance(self, seed):
         self.now[0] = self.deadline
         batch = self.app.close(self.state.turn)
+        closed = None
+        if FORGE is not None:
+            from nebula import _checkpoint
+            closed = _checkpoint.capture(self.app, self.__dict__.setdefault("plans", {}))
         try:
             self.app.resolve(self.state.turn, rm.seeded_draws(seed))
         except (InvalidTurn, UnsupportedScenario) as e:
@@ -283,11 +354,12 @@ class Game(rm.Game):
             # Projection d'un rapport impossible (format d'une combinaison jamais réunie).
             return f"publication:{type(error).__name__}:{error}", None
         result = self.app._publication._resolved[self.state.turn].result
-        if RESTORE is not None:
+        if RESTORE is not None or FORGE is not None:
             from nebula import _checkpoint
             plans = self.__dict__.setdefault("plans", {})
             plans[self.state.turn] = _checkpoint.DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, tuple(
                 _checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        if RESTORE is not None:
             payload = _checkpoint.capture(self.app, plans)
             try:
                 app2, plans2 = _checkpoint.restore(payload, lambda: self.deadline)
@@ -298,6 +370,8 @@ class Game(rm.Game):
                 cause = error.__cause__ if error.__cause__ is not None else error
                 where = "<".join(f"{f.name}:{f.lineno}" for f in reversed(traceback.extract_tb(cause.__traceback__)[-3:]))
                 RESTORE_SAMPLES.append((self.state.game, self.state.turn, f"{type(cause).__name__}:{cause}", where))
+        if closed is not None:
+            self.forge(closed, batch, result, seed)
         replay = resolve_turn(self.state, batch.engine_batch, rm.seeded_draws(seed))
         gaps = oracle_points(self.state, result)
         if gaps and len(ORACLE_SAMPLES) < 20:
@@ -312,6 +386,52 @@ class Game(rm.Game):
             return f"ouverture:{type(cause).__name__}:{cause}", None
         self.now[0] = self.deadline - TICK
         return None, (replay == result, result)
+
+    def submit(self, pid, orders):
+        """Dépôt réel ; lot S1-c : chaque ordre refusé est compté une fois par code (`REFUS`, tours de fuzz)."""
+        ok, errs = super().submit(pid, orders)
+        refusals = getattr(self, "refusals", None)
+        if refusals is not None:
+            for ident, codes in errs.items():
+                for code in codes:
+                    if (pid, ident, code) not in self.refused_once:
+                        self.refused_once.add((pid, ident, code))
+                        refusals[code] += 1
+        return ok, errs
+
+    def forge(self, closed, batch, result, seed):
+        """Lot S1-c (bloc 8) : chaque contrefaçon du tour, résolue sur une copie restaurée de la partie close, publiée,
+        puis reprise ; la reprise doit la refuser. Registres actifs du tour comptés (`chaines:<n>`)."""
+        from nebula import _checkpoint
+        plan = _checkpoint.DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, tuple(
+            _checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        forged = forgeries(result)
+        chains = sum(bool(x) for x in (result.converts, result.robots, getattr(result.exploration, "counts", ()),
+                                        result.population_cargo, result.convert_cargo, result.robot_cargo,
+                                        any(e.kind == "piratage_flotte" for e in result.events),
+                                        result.bombs and result.bombs.worlds))
+        for name, fake in sorted(forged.items()):
+            app, plans = _checkpoint.restore(closed, lambda: self.deadline)
+            app.resolve(self.state.turn, rm.seeded_draws(seed))
+            stored = app._publication._resolved[self.state.turn]
+            app._publication._resolved[self.state.turn] = replace(stored, result=fake)
+            try:
+                app.publish(self.state.turn)
+            except Exception:
+                FORGE[name + ":publication_refusee"] += 1
+                continue
+            plans = dict(plans)
+            plans[self.state.turn] = plan
+            payload = _checkpoint.capture(app, plans)
+            try:
+                _checkpoint.restore(payload, lambda: self.deadline)
+            except ValueError:
+                FORGE[name + ":refusee"] += 1
+            else:
+                FORGE[name + ":ACCEPTEE"] += 1
+                FORGE[f"ACCEPTEE_chaines:{chains}"] += 1
+                if len(FORGE_SAMPLES) < 30:
+                    FORGE_SAMPLES.append((self.state.game, self.state.turn, name, chains))
 
     def current_binding(self):
         """Rubrique des noms que la clôture gèlerait au tour ouvert (lu sur les rapports publiés)."""
@@ -510,6 +630,38 @@ def ddmin(state, orders, seed, code, binding):
     return tuple(cur)
 
 
+def pending_mine_advance(state, orders, bad):
+    """Lot S1-c : surpopulation d'un monde que l'avance minière d'une MEVA (registre `exploration.mining`, non publié au
+    joueur, NBL-D278) rend minier aux tours suivants sans ordre."""
+    if "surpopulation_et_mine" not in bad[1]:
+        return False
+    pending = {ident for ident, _, _ in getattr(state.exploration, "mining", ())}
+    fleets = {f.id: f.world for f in state.fleets}
+    reached = {o.target for o in orders} | {fleets.get(o.subject) for o in orders} | {o.subject for o in orders}
+    return bool(pending & reached)
+
+
+def piracy_secret(report, orders):
+    """Lot S1-c : ordres d'un Pirate qui peuvent déclencher le piratage (étape automatique) d'une flotte d'autrui
+    publiée sur le même monde : posture, arrivée, VC apportés, rupture d'alliance. La cargaison d'une flotte d'autrui n'est pas publiée
+    (`[?]`, R02 p. 52, NBL-D112) ; le piratage d'une flotte chargée de populations relève du lot S3 (PC24)."""
+    k = report.knowledge
+    own = {f.id: f.world for f in k.own_fleets}
+    crowded = {f.world for f in report.foreign_fleets if f.owner is not None}
+    secret = set()
+    for o in orders:
+        if o.subject in own and o.action in (Action.SET_WAR, Action.MOVE, Action.ROUTE):
+            ends = {own[o.subject], o.target} | set(getattr(o, "path", None) or ())
+            if ends & crowded:
+                secret.add(o.id)
+        elif o.target in own and own[o.target] in crowded:
+            secret.add(o.id)
+        elif o.action is Action.DECLARE_ENEMY and any(
+                f.owner == o.target and f.world in set(own.values()) for f in report.foreign_fleets):
+            secret.add(o.id)  # rupture d'alliance envers un joueur présent sur une orbite du Pirate.
+    return secret
+
+
 def classify_alone(g, report, orders, seedk, binding, bad):
     hidden = rm.entering_unobserved(report, orders)
     if hidden and not chain(g.state, tuple(o for o in orders if o.id not in hidden), seedk, binding):
@@ -518,6 +670,13 @@ def classify_alone(g, report, orders, seedk, binding, bad):
     secret = foreign_info(report, orders)
     if secret and not chain(g.state, tuple(o for o in orders if o.id not in secret), seedk, binding):
         return "information_cachee"
+    me = report.knowledge.player
+    if "cargaison_populations_et_perte" in bad[1] and any(p.id == me and p.role == "pirate" for p in g.state.players):
+        secret = piracy_secret(report, orders)
+        if secret and not chain(g.state, tuple(o for o in orders if o.id not in secret), seedk, binding):
+            return "information_cachee"
+    if pending_mine_advance(g.state, orders, bad):
+        return "avance_miniere_non_publiee"
     return "SEUL"
 
 
@@ -545,6 +704,8 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None):
     for step in range(warm + fuzz_turns):
         mode = "bot" if step < warm else "fuzz"
         lots = {}
+        # Lot S1-c : refus du dépôt par code, aux tours de fuzz (garde comprise).
+        g.refusals, g.refused_once = (out["refusals"] if mode == "fuzz" else None), set()
         for p in g.state.players:
             report = g.report(p.id)
             orders = gen_orders(rng, report, p.id, roles[p.id], mode)
@@ -568,6 +729,10 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None):
                         continue
                     label = classify_alone(g, report, orders, seedk, binding, bad)
                     alone[(label, bad[0], code_of(bad[1]))] += 1
+                    by_code = out["seul_samples"][code_of(bad[1])]
+                    if label == "SEUL" and len(by_code) < SAMPLES_PER_CODE:
+                        by_code.append((seed, step, pid, roles[pid], bad[0],
+                                        ddmin(g.state, orders, seedk, bad[1], binding)))
                     if label == "SEUL" and len(samples) < 40:
                         samples.append((seed, step, pid, roles[pid], bad, ddmin(g.state, orders, seedk, bad[1], binding)))
         elif mode == "bot":
@@ -579,6 +744,11 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None):
             if err:
                 stats["tour_combine_leve:" + mode] += 1
                 combined_codes[(mode, code_of(err))] += 1
+                # Lot S1-c : levée réelle si un lot seul lève déjà ce tour avec le même code (garde en défaut), sinon
+                # information cachée entre joueurs (ordres ou cargaisons d'autrui).
+                own = any(code_of(e) == code_of(err) for e in
+                          (run(g.state, lots[q][0], seedk, binding)[1] for q in sorted(lots)) if e)
+                out["combined_kind"][(mode, "levee_reelle" if own else "information_cachee", code_of(err))] += 1
                 for pid in sorted(lots, key=lambda _: rng.random()):
                     g.submit(pid, ())
                     del lots[pid]
@@ -607,7 +777,8 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None):
 def play(base, count, warm=-1, fuzz_turns=5, classes=CLASSES, traces=None):
     rng = random.Random(base)
     out = {"stats": Counter(), "alone": Counter(), "combined": Counter(), "stops": Counter(), "samples": [],
-           "tally": defaultdict(Counter)}
+           "tally": defaultdict(Counter), "refusals": Counter(), "combined_kind": Counter(),
+           "seul_samples": defaultdict(list)}
     for i in range(count):
         w = warm if warm >= 0 else rng.randint(5, 10)
         game(base * 10000 + i, rng, w, fuzz_turns, out, classes, traces)
@@ -638,6 +809,9 @@ def main(argv):
         return 0 if not diff else 1
     if "--reprise" in flags:
         RESTORE = Counter()
+    global FORGE
+    if "--contrefacons" in flags:
+        FORGE = Counter()
     classes = CLASSES
     for f in flags:
         if f.startswith("--classes="):
@@ -655,12 +829,24 @@ def main(argv):
         print("REPRISES", dict(sorted(RESTORE.items())))
         for sample in RESTORE_SAMPLES[:10]:
             print("--- REPRISE_REFUSEE", *sample)
+    if FORGE is not None:
+        print("CONTREFACONS", dict(sorted(FORGE.items())))
+        for sample in FORGE_SAMPLES[:30]:
+            print("--- CONTREFACON_ACCEPTEE", *sample)
     print("ORACLE_POINTS", dict(sorted(ORACLE.items())))
     for sample in ORACLE_SAMPLES[:10]:
         print("--- ORACLE_ECART", *sample)
     print("SEULS", {f"{l}|{k}|{c}": n for (l, k, c), n in sorted(out["alone"].items())})
     print("COMBINES", {f"{m}|{c}": n for (m, c), n in sorted(out["combined"].items())})
     print("ARRETS", {f"{m}|{w}|{c}": n for (m, w, c), n in sorted(out["stops"].items())})
+    print("COMBINES_CLASSES", {f"{m}|{k}|{c}": n for (m, k, c), n in sorted(out["combined_kind"].items())})
+    print("REFUS", dict(sorted(out["refusals"].items())))
+    print("SEULS_PAR_TOUR", dict(sorted(Counter(f"{l}|{k}" for (l, k, _), n in out["alone"].items()
+                                                for _ in range(n)).items())))
+    for code, found in sorted(out["seul_samples"].items()):
+        for seed, step, pid, role, k, lot in found:
+            print("--- SEUL", code, seed, step, pid, role, f"tour+{k}",
+                  [(o.action.name, o.subject, o.target, o.amount) for o in lot])
     print("PAR_CATEGORIE")
     for (cat, where, code), n in sorted(by_category(out).items()):
         print(f"  {cat:20} {where:22} {code:70} {n}")

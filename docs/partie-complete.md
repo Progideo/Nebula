@@ -575,7 +575,8 @@ rapport publié). La suite unitaire n’en joue qu’un échantillon.
 Branche `claude/partie-complete-s1` (depuis `claude/partie-complete-plan` 1019145, `main` 289413f). Décisions
 NBL-D268 à NBL-D281. Blocs réalisés : 1 (arbitrages), 2 (profil et admission), 3 (audit), 4 (classement), 10
 (générateur, petit format). Les blocs 5 à 9 restent à faire (S1-b : guerre et barème ; S1-c : garde et reprise ;
-S1-d : finale). *Mise à jour S1-b : blocs 5 et 6 réalisés (NBL-D282 à NBL-D286), voir § 5.8.6.*
+S1-d : finale). *Mise à jour S1-b : blocs 5 et 6 réalisés (NBL-D282 à NBL-D286), voir § 5.8.6. Mise à jour S1-c :
+blocs 7 et 8 réalisés (NBL-D287 à NBL-D301), voir § 5.8.7.*
 
 **Arbitrages.** PC1 à PC9 retenus selon la recommandation du plan (NBL-D268 à NBL-D276), sauf PC7, corrigé
 (NBL-D274) : la recommandation ne retirait au Missionnaire qu’un point par population hors Jihad, alors que § VI.4
@@ -836,7 +837,7 @@ connaît sa cargaison : c’est la première chose que la garde S1-c doit refuse
 - **S1-c (garde et reprise)** : refuser au dépôt la MEVA d’une flotte chargée (91 % des levées SEUL), puis
   `dechargement_sur_monde_robotise`, `convertis_sur_monde_robotise`, `convertis_au_dela_de_la_population`,
   `cargaison_transfert`, `propriete_du_marche` ; garde des sept classes et relâchements NBL-D250 (`gardes_mesure.py
-  complet`) ; contrôles `_valid_*` réunis.
+  complet`) ; contrôles `_valid_*` réunis. *Réalisé : § 5.8.7.*
 - **S2** : `surpopulation_et_mine` (11 parties arrêtées à l’ouverture), robots et convertis sur un même monde.
 
 #### 5.8.6 Lot S1-b réalisé : guerre et barème croisé unique
@@ -917,6 +918,132 @@ et `cargaison_et_meva` : 869 des 939 levées SEUL), puis `dechargement_sur_monde
 `convertis_au_dela_de_la_population`, `propriete_du_marche`, `cargaison_transfert` ; garde des sept classes et
 relâchements NBL-D250 (`gardes_mesure.py complet`) ; contrôles `_valid_*` réunis (bloc 8), dont le recalcul du combat
 du poids 14 (NBL-D226) qui rendrait exactes les parts d'un tir concentré au point de reprise.
+
+#### 5.8.7 Lot S1-c réalisé : garde du dépôt des sept classes et point de reprise des registres réunis
+
+Décisions NBL-D287 à NBL-D301. Blocs 7 (garde du dépôt, NBL-D70, sur tout `complet/1`) et 8 (contrôles `_valid_*`
+réunis). Tout changement est gardé par `complete_supported` ; aucun paramètre nouveau.
+
+- **Garde (NBL-D287 à NBL-D296, NBL-D299 à NBL-D301)** : module `nebula._complete_guard`, appelé par
+  `knowledge.validate` dans `complet/1` seulement, donc aussi par l'aperçu et le brouillon. Refus au pire cas, sur la vue
+  publiée et la fiche (classe, CAR) : MEVA d'une flotte chargée (`cargaison_et_meva_hors_tranche`, MP et populations ;
+  sans fiche, condition `place_apres_meva_a_verifier`) ; déchargement de populations sur un monde robotisé ; flotte du
+  Missionnaire en guerre sur un monde robotisé ; bombe sur un monde où vivent des convertis ; livraison du Marchand sur
+  un marché neutre ou dont la possession peut changer ; cessions du poids 11 d'une flotte chargée de MP à la CAR de la
+  fiche ; cadeau d'une flotte chargée de populations ; MEVA CM sur un monde surpeuplé (`surpopulation_et_mine`) ou sur
+  un monde robotisé à industries (`mine_robotisee_main_d_oeuvre`) ; flotte chargée de populations exposée au piratage
+  (`cargaison_et_piratage_hors_tranche` : mise en paix, départ ou dépense de vaisseaux en guerre, arrivée, chargement,
+  « E : j » sur une orbite où une flotte d'autrui publiée peut être un Pirate en guerre au triple des défenseurs). Dans
+  `combat_guard`, la place du chargement de MP retire les VC des MEVA (NBL-D295).
+- **Relâchement (NBL-D300, NBL-D250)** : chargements de MP partagés au poids 13 dans `complet/1` (`allocate`) : seule
+  la quantité explicite contre la place au plus bas est contrôlée (`conflit_chargement_mp_hors_tranche` ne joue plus :
+  11 refus excessifs sur 12 dans l'échantillon de 15 parties avant le relâchement). Aucun autre : les autres refus
+  excessifs reposent sur une information cachée ou un pire cas que l'échantillon ne réfute pas (des levées réelles
+  subsistent dans chaque code relâchable, voir le tableau).
+- **Moteur (NBL-D298)** : division par zéro du partage d'une cargaison de robots au combat (plantage), corrigée dans
+  `complet/1`.
+- **Point de reprise (NBL-D297, bloc 8)** : tous les `_valid_*` s'appliquent déjà ensemble dans `complet/1` ;
+  `_valid_complete_registers` ferme les trois familles que les contrefaçons croisées laissaient passer (propriétaire
+  final d'une flotte, motifs d'état et total du score, registre de l'Explorateur avec avance minière recalculée). Le
+  recalcul du combat du poids 14 (NBL-D226) reste hors du lot : limite documentée (§ 7).
+- **Outils** : `tests/partie_complete_mesure.py` classe chaque levée d'un lot seul (lot seul puis 3 tours sans ordre)
+  en `SEUL`, `monde_non_observe`, `information_cachee` (cargaison d'autrui, ordres de piratage d'un Pirate dont
+  « E : j ») ou `avance_miniere_non_publiee` ; il compte les refus du dépôt par code (`REFUS`), donne un échantillon
+  réduit par code (`--- SEUL`) et classe les tours combinés levés ; `--contrefacons` résout, publie et reprend une
+  contrefaçon par registre sur chaque tour réel. `tests/gardes_mesure.py complet <graine> <parties>` : codes de la garde
+  contournables un à un, refus excessifs et levées des lots acceptés.
+
+**Mesure du générateur** (`PYTHONHASHSEED=0 PYTHONPATH=src:tests python3 tests/partie_complete_mesure.py <graine> 100
+-1 5 --reprise`, graines 1, 2 et 3 ; « avant » : même générateur sur 6215e6e, fin de S1-b, graines 1 à 3). Les parties
+divergent dès le premier lot refusé autrement.
+
+| Mesure | Avant (6215e6e) | Après (S1-c) |
+| --- | --- | --- |
+| Parties complètes / arrêtées | 287 / 13 | 297 / 3 (`surpopulation_et_mine` à l'ouverture, S2) |
+| Lots de fuzz acceptés (ordres) | 11 174 (86 941) | 11 391 (82 811) |
+| Lots seuls qui lèvent, classés `SEUL` (levée réelle) | 926 | 0 |
+| dont `cargaison_populations_et_perte_de_vaisseaux` / `cargaison_et_meva` | 656 / 207 | 0 / 0 |
+| dont `dechargement_sur_monde_robotise` / `convertis_au_dela_de_la_population` / `convertis_sur_monde_robotise` | 40 / 8 / 7 | 0 / 0 / 0 |
+| dont `propriete_du_marche` / `surpopulation_et_mine` / `cargaison_transfert` / `mine_robotisee_main_d_oeuvre` | 3 / 3 / 1 / 1 | 0 / 0 / 0 / 0 |
+| Lots seuls qui lèvent, hors `SEUL` (monde non observé ; information cachée ; avance minière non publiée) | 38 ; 6 ; 7 | 36 ; 4 ; 3 |
+| Tours combinés résolus / levés (bots ; fuzz) | 3 715 / 1 446 (625 ; 821) | 3 688 / 153 (106 ; 47) |
+| Rejeu identique | 3 715 sur 3 715 | 3 688 sur 3 688 |
+| Reprises identiques | 3 727 sur 3 727 (0 faux refus) | 3 691 sur 3 691 (0 faux refus) |
+| Oracle de points | 0 écart | 0 écart |
+
+Après, toutes graines : levées d'un lot seul rangées hors de `SEUL` : 36 « monde non observé » (19
+`cargaison_populations_et_perte_de_vaisseaux`, 14 `traversee_trou_noir`, 2 `surpopulation_et_mine`, 1
+`surpopulation_a_l_arrivee`, 1 `interaction_en_trajet`), 4 « information cachée » (piratage par un Pirate d'une flotte
+d'autrui dont la cargaison n'est pas publiée, PC24, lot S3), 3 « avance minière non publiée » (MEVA CM dont l'avance
+n'est connue qu'au tour suivant, `surpopulation_et_mine` au tour +2, PC25/PC32, lot S2). Tours combinés levés (153) :
+`surpopulation_et_mine` 56, `cargaison_populations_et_perte_de_vaisseaux` 52 (interactions entre joueurs : tir, piratage,
+cargaisons d'autrui), `traversee_trou_noir` 40, `embuscade_revisite_extremite` 2, `surpopulation_a_l_arrivee` 2,
+`interaction_en_trajet` 1.
+
+Refus du dépôt par les codes de S1-c (après, 3 × 100 parties, lots de fuzz) : `cargaison_et_meva` 1 526,
+`cargaison_transfert` 993, `cargaison_et_piratage` 479, `surpopulation_et_mine` 354, `dechargement_sur_monde_robotise`
+283, `cargaison_cadeau` 173, `propriete_du_marche` 103, `convertis_au_dela_de_la_population` 88,
+`convertis_sur_monde_robotise` 32, `mine_robotisee_main_d_oeuvre` 1 ; `quantite_chargement_mp` 1 973 (au lieu de
+`conflit_chargement_mp`, qui ne joue plus).
+
+**Garde mesurée** (`PYTHONHASHSEED=0 PYTHONPATH=src:tests python3 tests/gardes_mesure.py complet <graine> 100`,
+graines 1 à 3 ; 1 200 tours, 9 201 lots acceptés) : aucune levée réelle d'un lot accepté (53 levées « non observé ») ;
+avant NBL-D301, une levée réelle (graine 2, « F_f P » d'une flotte chargée face à un Pirate), puis deux (« E : j »).
+Par code contourné (lots refusés ; refus excessifs ; levées réelles ; levées non observées ; contournement
+insuffisant) :
+
+| Code | Refusés | Excessifs | Levées réelles | Non observé | Insuffisant |
+| --- | --- | --- | --- | --- | --- |
+| `arrivee_en_guerre_monde_non_observe_hors_tranche` | 493 | 379 | 0 | 5 | 109 |
+| `attaque_robots_cargaison_hors_tranche` | 35 | 2 | 30 | 0 | 3 |
+| `attaque_robots_flotte_videe_hors_tranche` | 13 | 2 | 10 | 0 | 1 |
+| `attaque_robots_reservee_au_robotron` | 28 | 0 | 24 | 0 | 4 |
+| `bombe_cargaison_hors_tranche` | 146 | 77 | 47 | 0 | 22 |
+| `bombe_flotte_videe_hors_tranche` | 5 | 0 | 5 | 0 | 0 |
+| `budget_sous_blocage_hors_tranche` | 1 | 0 | 0 | 0 | 1 |
+| `cargaison_cadeau_hors_tranche` | 63 | 6 | 40 | 0 | 17 |
+| `cargaison_et_meva_hors_tranche` | 822 | 115 | 478 | 1 | 228 |
+| `cargaison_et_piratage_hors_tranche` | 167 | 123 | 7 | 6 | 31 |
+| `cargaison_transfert_hors_tranche` | 638 | 23 | 411 | 0 | 204 |
+| `convertis_au_dela_de_la_population` | 3 | 0 | 2 | 0 | 1 |
+| `convertis_sur_monde_robotise_hors_tranche` | 15 | 3 | 9 | 0 | 3 |
+| `dechargement_sur_monde_robotise_hors_tranche` | 15 | 0 | 9 | 0 | 6 |
+| `dep_insuffisant` | 9 | 0 | 5 | 1 | 3 |
+| `interaction_en_trajet_hors_tranche` | 141 | 82 | 19 | 14 | 26 |
+| `mine_robotisee_main_d_oeuvre_hors_tranche` | 2 | 2 | 0 | 0 | 0 |
+| `niveau_ali_hors_tranche` | 1 | 1 | 0 | 0 | 0 |
+| `propriete_du_marche_hors_tranche` | 13 | 4 | 8 | 0 | 1 |
+| `quantite_chargement_mp_hors_tranche` | 1305 | 127 | 865 | 1 | 312 |
+| `quantite_dechargement_mp_hors_tranche` | 10 | 0 | 9 | 0 | 1 |
+| `surpopulation_a_l_arrivee` | 63 | 4 | 48 | 0 | 11 |
+| `surpopulation_et_mine_hors_tranche` | 115 | 39 | 43 | 11 | 22 |
+| `up_au_dela_du_plafond` | 36 | 0 | 26 | 0 | 10 |
+| `vc_d_attaque_insuffisants` | 31 | 1 | 25 | 0 | 5 |
+| `vc_de_bombe_insuffisants` | 58 | 45 | 3 | 0 | 10 |
+
+**Contrefaçons croisées** (`partie_complete_mesure.py 4 20 -1 5 --contrefacons --reprise`) : 20 parties, 247 tours réels, 2 228 contrefaçons de
+17 familles (convertis, robots ajoutés ou retirés, monde bombé, cargaisons N, C et R, compteur, croissance et avance
+minière de l'Explorateur, propriétaire final d'une flotte, motifs `flottes_possedees`, `mondes_possedes`, `populations`,
+`localisations`, `vaisseaux_detruits`, `bombes_larguees`) : toutes refusées, à la publication ou à la reprise ; 247
+reprises légitimes identiques, 0 écart de l'oracle.
+
+**Non-régression** : `tests/partie_complete_matrice.py --comparer /tmp/s1c/base/src src` IDENTIQUE (base 6215e6e) ;
+différentiels octet pour octet contre 6215e6e, chaque côté dans son processus, `PYTHONHASHSEED=0` :
+`parite_fuzz.py 300 --traces` (bases 20261213 et 7, avec et sans `--pirates`), `tours_combines_mesure.py scenes 8
+1500 --traces`, `robotron_mi_partie.py 11 40 -1 5` en modes `bombe`, `robotron-tirs`, `cargaison` et `attaque`,
+`reprise_lot_q_mesure.py 1 300`, `gardes_mesure.py` familles `robotron`, `missionnaire`, `parite`, `parite-pirates`
+et `dxr` : identiques.
+
+**Limites** : refus excessifs du pire cas (piratage : classe et posture d'autrui inconnues, environ trois refus sur
+quatre ; MEVA et cessions : dépenses comptées même si la résolution les refuse) ; information cachée (mondes non
+observés, ordres et cargaisons d'autrui) ; avance minière non publiée ; combat du poids 14 non recalculé au point de
+reprise (NBL-D226).
+
+**Priorités pour S1-d** : finale (`terminal_turn_supported`, classement et publication de fin de partie) et simulations
+massives (générateur à plusieurs centaines de parties par graine, galaxie de taille réelle, avec `--reprise` et
+`--contrefacons`) ; puis S2 (`surpopulation_et_mine` : 56 tours combinés levés, ouvertures arrêtées ; avance minière
+publiée) et S3 (piratage d'une cargaison de populations, PC24 ; relâcher `cargaison_et_piratage` par la classe
+publiée).
 
 ## 6. Risques principaux
 

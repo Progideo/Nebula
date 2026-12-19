@@ -1597,6 +1597,153 @@ def _valid_complete_destructions(initial, orders, result) -> bool:
     return True
 
 
+# Lot S1-c (bloc 8, NBL-D297) : changements de propriétaire d'une flotte publiés par un évènement.
+_FLEET_OWNER_EVENTS = frozenset(("piratage_flotte", "cadeau_flotte", "capture_flotte_vide", "neutralisation_flotte_vide"))
+
+
+def _valid_complete_registers(initial, orders, result) -> bool:
+    """Lot S1-c (bloc 8, NBL-D297) : registres réunis de `complet/1`, recoupés entre eux et avec l'état final.
+
+    Les contrefaçons croisées du générateur (`partie_complete_mesure.py --contrefacons`) passaient sur trois familles
+    que chaque chaîne laissait à une autre : propriétaire final d'une flotte, motifs lus sur l'état final, registre de
+    l'Explorateur. Dans `complet/1` seulement :
+
+    - une flotte de l'ouverture qui change de propriétaire le fait par un évènement publié (piratage, cadeau, capture
+      ou neutralisation d'une flotte vide) vers ce propriétaire (ou le neutre) ;
+    - les motifs que la mise au point lit sur l'état final sont recalculés : Empereur (populations sans les robots,
+      industries, industries actives, capacité minière hors pillage), Pirate (flottes possédées), Missionnaire (mondes
+      possédés, mondes entièrement convertis, convertis), Robotron (mondes robotisés) ;
+    - registre de l'Explorateur : compteurs E (ouverture, plus chaque mise en valeur du poids 12, puis les
+      observations de la mise au point, recalculées par `settle_explorers` sur l'état final), croissance (ouverture plus
+      les VC de MEVA P, lus sur le plafond du cadre du poids 12 : +5 par VC), mémoire des Explorateurs, potentiels
+      d'exploration et leurs motifs ; avance minière (`_valid_meva_mining`).
+    """
+    if not complete_supported(initial.profile):
+        return True
+    final = result.final
+    opening = {f.id: f.owner for f in initial.fleets}
+    explained = defaultdict(set)
+    for e in result.events:
+        if e.kind in _FLEET_OWNER_EVENTS:
+            explained[e.subject].add(None if e.kind == "neutralisation_flotte_vide" else
+                                     e.target if e.kind == "cadeau_flotte" else e.player)
+    for f in final.fleets:
+        if f.id in opening and f.owner != opening[f.id] and f.owner not in explained[f.id]:
+            return False
+    roles = {p.id: p.role for p in result.players}
+    robots = set(result.robots or ())
+    faithful = defaultdict(dict)
+    for c in result.converts or ():
+        faithful[c.faith][c.world] = c.count
+    for score in result.scores:
+        motives = dict(score.motives)
+        owned = [w for w in final.worlds if w.owner == score.player]
+        role = roles.get(score.player)
+        expected = {}
+        if role == "empereur":
+            expected = {"populations": sum(w.population for w in owned if w.id not in robots) // 10,
+                        "industries": sum(w.industries for w in owned),
+                        "industries_actives": sum(w.active for w in owned),
+                        "capacite_miniere": sum(w.mining_capacity for w in owned
+                                                if not getattr(w, "plunder_countdown", 0))}
+        elif role == "pirate":
+            expected = {"flottes_possedees": 5 * sum(f.owner == score.player for f in final.fleets)}
+        elif role == "missionnaire":
+            mine = faithful[score.player]
+            expected = {"mondes_possedes": 5 * len(owned),
+                        "mondes_convertis": 20 * sum(mine.get(w.id) == w.population for w in owned),
+                        "convertis": sum(mine.values()) // 10}
+        elif role == "robotron":
+            expected = {"mondes_robotises": 20 * sum(w.id in robots for w in owned)}
+        if any(name in motives and motives[name] != value for name, value in expected.items()):
+            return False
+        if score.total != next(p.score for p in initial.players if p.id == score.player) + score.delta:
+            return False
+    ledger, before = result.exploration, initial.exploration
+    if ledger is None or before is None:
+        return True
+    from ._exploration_turn import settle_explorers
+    labels = [frame.phase for frame in result.phases]
+    caps_after = caps_before = {}
+    if "12" in labels:
+        last = len(labels) - 1 - labels[::-1].index("12")
+        caps_after = {w.id: w.cap for w in result.phases[last].worlds}
+        caps_before = {w.id: w.cap for w in result.phases[last - 1].worlds}
+    counts, growth = Counter(dict(before.counts)), Counter(dict(getattr(before, "growth", ())))
+    for e in result.events:
+        if e.kind == "mise_en_valeur":
+            counts[e.subject] += e.amount
+            raised = caps_after.get(e.subject, 0) - caps_before.get(e.subject, 0)
+            if raised % 5 or not 0 <= raised // 5 <= e.amount:
+                return False
+            growth[e.subject] += raised // 5
+    if hasattr(ledger, "growth") and dict(ledger.growth) != {k: v for k, v in growth.items() if v}:
+        return False
+    if hasattr(ledger, "mining") and not _valid_meva_mining(initial, result, caps_before, caps_after, labels):
+        return False
+    meva = {s.player: dict(s.motives).get("mises_en_valeur", 0) for s in result.scores}
+    bare = replace(result, scores=tuple(replace(s, motives=tuple(m for m in s.motives if m[0] not in (
+        "localisations", "observations", "potentiel_exploration", "mises_en_valeur"))) for s in result.scores))
+    try:
+        motives, expected = settle_explorers(bare, replace(ledger, explorers=before.explorers,
+                                                           counts=tuple(sorted((k, v) for k, v in counts.items())),
+                                                           starts=before.starts),
+                                             meva if hasattr(ledger, "growth") else None)
+    except (ValueError, KeyError, TypeError):
+        return False
+    if (expected.counts, expected.explorers, expected.starts) != (ledger.counts, ledger.explorers, ledger.starts):
+        return False
+    for score in result.scores:
+        if score.player in motives:
+            published = tuple(m for m in score.motives if m[0] in (
+                "localisations", "observations", "potentiel_exploration", "mises_en_valeur"))
+            if published != motives[score.player]:
+                return False
+    return True
+
+
+_CAPTURE_EVENTS = frozenset(("capture_ordinaire", "capture_emigration", "capture_conversion", "capture_robots"))
+
+
+def _valid_meva_mining(initial, result, caps_before, caps_after, labels) -> bool:
+    """Lot S1-c (bloc 8, NBL-D297) : avance minière des MEVA CM (R02 § VI.6.2, NBL-D37, D41, D42, D44), recalculée.
+
+    Au poids 12, chaque VC CM d'une mise en valeur (montant de `mise_en_valeur` moins les VC P, lus sur le plafond)
+    avance de 3 le compteur du propriétaire du monde à ce poids (rien sur un monde neutre, NBL-D41) ; l'avance d'un
+    autre propriétaire repart de 0 (NBL-D44). À la mise au point, l'entrée disparaît si le monde a changé de
+    propriétaire (NBL-D42) ; sinon `settle_meva_mine` donne la nouvelle avance : inchangée sur une capacité positive, plus
+    un tour sur une capacité nulle déjà avancée à l'ouverture (exemple M_55), sauf au tour d'une prise (D09).
+    """
+    opening = {ident: (owner, advance) for ident, owner, advance in initial.exploration.mining}
+    pending = dict(opening)
+    at_twelve = {}
+    if "12" in labels:
+        last = len(labels) - 1 - labels[::-1].index("12")
+        at_twelve = {w.id: w.owner for w in result.phases[last].worlds}
+    for e in result.events:
+        if e.kind != "mise_en_valeur":
+            continue
+        mining = e.amount - (caps_after.get(e.subject, 0) - caps_before.get(e.subject, 0)) // 5
+        owner = at_twelve.get(e.subject)
+        if not mining or owner is None:
+            continue
+        previous, advance = pending.get(e.subject, (owner, 0))
+        pending[e.subject] = (owner, (advance if previous == owner else 0) + 3 * mining)
+    settle = result.phases[labels.index("mise_au_point") - 1].worlds
+    capacity = {w.id: w.mining_capacity for w in settle}
+    starts = {w.id: w.owner for w in initial.worlds}
+    final = {w.id: w.owner for w in result.final.worlds}
+    captured = {e.subject for e in result.events if e.kind in _CAPTURE_EVENTS}
+    expected = {}
+    for ident, (owner, advance) in pending.items():
+        if final.get(ident) != owner:
+            continue
+        taken = ident in captured or starts.get(ident) != owner
+        before = 0 if taken else opening.get(ident, (owner, 0))[1]
+        expected[ident] = (owner, advance if capacity.get(ident) else advance + (1 if before else 0))
+    return {ident: (owner, advance) for ident, owner, advance in result.exploration.mining} == expected
+
+
 def _valid_result_budget(initial, orders, result) -> bool:
     """Lot P7 (NBL-D162) : ordres refusés faute de budget au poids 1, recalculés depuis le lot gelé.
 
@@ -2683,6 +2830,7 @@ def _restore_turn(app, plans, record):
     _require(_valid_destroyed_populations(initial, batch.engine_batch.orders, result))
     _require(_valid_complete_destructions(initial, batch.engine_batch.orders, result))
     _require(_valid_result_bombs(initial, batch.engine_batch.orders, result))
+    _require(_valid_complete_registers(initial, batch.engine_batch.orders, result))
     _require(_valid_emigration_captures_ordered(result))
     _require(_valid_event_phases_ordered(result))
     _require((result.jihad is None) == (initial.jihad is None))
