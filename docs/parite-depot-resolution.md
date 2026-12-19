@@ -1797,7 +1797,7 @@ joue son candidat sous `before_p8`.
   du Jihad ; gardé ailleurs.
 - **Points du Robotron d’une perte commune** : dans `robotron-destructions/1`, la perte d’une flotte sous plusieurs
   tirs (D11) est commune, sans tireur ; comme NBL-D67 ne compte que les tirs isolés, elle ne rapporte pas de points au
-  Robotron.
+  Robotron. *Réglé par le lot Q* (NBL-D220) : parts de NBL-D68 et VI ou VP de NBL-D69, comme dans `robotron-combat/1`.
 - **Trésor en embuscade** : une flotte qui porte un trésor et subit une embuscade reste refusée
   (`contenant_de_tresor_non_statique`) ; le fuzz n’en tire pas.
 - **Refus démasqués** : `interaction_en_trajet` (trajets croisés, protections restantes après un tir) et la
@@ -1996,6 +1996,8 @@ PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60
   13 136) ; hors des profils où P8 et NBL-D165 la résolvent. Non traitée.
 - **Flotte vidée de ses VT après avoir transformé tous ses VC** : elle lance ses robots et lève toujours
   `attaque_robots_flotte_videe_hors_tranche` ; aucun cas dans la mesure.
+- **Attaque sans robot d’une flotte non vide** (tous les VC à transformer détruits) : issue appliquée avec un
+  `attaque_robots` de 0. *Réglée par le lot Q* (NBL-D222) : non appliquée, `vc_d_attaque_insuffisants`.
 - **Point de reprise** : le plan des tirs sur un monde lit les pertes publiées des tirs sur les protections, sans
   refaire leur calcul (même limite que NBL-D162).
 - Les scènes sont des orbites tirées au hasard, non toutes atteignables en partie ; la chaîne du Jihad
@@ -2532,6 +2534,84 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-o --base=7      
   avec un ordre exclusif, lève toujours (condition de NBL-D213 appliquée à son trajet).
 - Les montants d’une embuscade ne sont pas recalculés par le point de reprise (comme pour toute embuscade).
 - Peu de cas : 6 tours nouvellement résolus sur les cinq séries mesurées.
+
+## Lot Q — bloc A
+
+Lot Q, bloc A ([NBL-D217](decisions.md) à [NBL-D224](decisions.md)) : arbitrages de règle ouverts avant le profil de
+partie complète (points Q1 à Q6 de l’inventaire, et volet règle de Q16, Q19, Q21, Q22).
+
+### Règles
+
+| Point | Décision | Code | Profils touchés |
+|---|---|---|---|
+| Q1 | +4 en ATT du Jihad contre la seule cible (NBL-D63 confirmée, NBL-D217) | aucun | aucun |
+| Q2 | Monde non protégé tenu en guerre par son propriétaire et ses alliés déclarés : reste au propriétaire (NBL-D218) | `ordinary_capture`, `_checkpoint._valid_allied_captures` | `alliances/1` |
+| Q3 | −1 par humain tué par les robots émigrés d’un Empereur ou d’un Antiquaire (NBL-D219) | score, `_valid_result_robot_cargo` | `robotron-emigration/1` à `robotron-tirs/1` |
+| Q4 | Part du Robotron d’une perte commune, VI et VP, dans R1 (NBL-D220) | score | `robotron-destructions/1` |
+| Q5 | « T x R I » de l’ancien propriétaire : `possession_requise` (NBL-D221) | poids 6, `_valid_result_robot_transforms` | `robotron-cargaison/1`, `robotron-tirs/1` |
+| Q6 | Attaque sans robot, flotte non vide : `vc_d_attaque_insuffisants` (NBL-D222) | poids 14, `_valid_result_robot_attacks` | `robotron-attaque/1` à `robotron-tirs/1`, `cargaison-populations/1` à `/3` |
+| Q16, Q19, Q21, Q22 | Règles tranchées pour les blocs moteur (NBL-D223) | aucun | aucun |
+
+Aucun de ces profils n’est proposé par un lanceur d’`examples/` : correction sur place (NBL-D55, précédent NBL-D114 /
+NBL-D154). Aucun motif ni évènement nouveau : le format publié est identique. Aucun paramètre nouveau. Le dépôt n’est
+pas touché (NBL-D70 inchangé). Aucun point n’a demandé de nouveau format : rien n’est reporté pour cette raison.
+
+### Mesure
+
+Processus séparés : référence `main` (`e9c9b0d`, copie `git archive` dans `/tmp/q/main`, outils de `main`), candidat
+la branche.
+
+| Mesure | Résultat |
+|---|---|
+| `parite_fuzz.py 300 --traces` (3 600 galaxies) | fichiers identiques octet pour octet ; 13 872 tours résolus des deux côtés |
+| `parite_fuzz.py 300 --traces --pirates` (1 200) | identiques octet pour octet ; 4 672 tours résolus |
+| `parite_fuzz.py 300 --traces --profils=alliances/1` | 292 galaxies identiques, 8 changent (Q2), aucun refus changé ; 1 162 tours résolus des deux côtés |
+| `tours_combines_mesure.py scenes 8 1500 --traces` | 7 290 tours identiques, 103 changent : tous Q6 (attaque 28, cargaison 9, tirs 9, c1 16, c3 19, c4 22), tous résolus des deux côtés ; aucune levée changée |
+| `tours_combines_mesure.py parties 21 10 --traces` | identiques octet pour octet (2 221 entrées de trace), compteurs identiques |
+| `robotron_mi_partie.py 11 40 -1 5 <mode>` (`attaque`, `emigration`, `robotron-cargaison`, `robotron-tirs`) | 0 levée seule des deux côtés, mêmes levées par monde non observé ; seul écart : `attaques_resolues` 120 → 119 (`attaque`, une attaque sans robot désormais refusée, Q6) |
+| Différentiel `robotron-destructions/1` (`/tmp/q/tools/diff_r1.py`, 1 000 galaxies, 3 996 tours) | 3 909 identiques ; 25 tours changent de motif (Q4 : tir concentré avec un Robotron), 62 tours suivants par le total reporté ; aucun monde, évènement publié, issue ou refus changé |
+
+`gardes_mesure.py` n’a pas été relancé : le bloc ne touche ni la garde ni le dépôt.
+
+**Tours qui changent, expliqués** :
+- Q2 (`/tmp/q/tools/q2.py`) : 20 tours où la règle joue dans les 8 galaxies (10 avec ordres, 10 sans ordre) ; chaque
+  fois un monde d’un joueur où lui et un joueur qui l’a déclaré allié sont seuls en guerre, neutralisé sur `main`
+  (`neutralisation_monde_dispute`), gardé sur la branche. Les autres tours de ces galaxies changent par voie de
+  conséquence.
+- Q6 : 103 tours combinés, chacun avec une attaque dont tous les VC à transformer sont détruits, flotte non vide :
+  issue appliquée et `attaque_robots` de 0 sur `main`, non appliquée `vc_d_attaque_insuffisants` sur la branche.
+- Q4 : 25 tours, motif `vaisseaux_detruits` d’un Robotron qui participe à un tir concentré.
+- Q3 et Q5 : aucun cas dans les séries différentielles (les scènes n’émigrent pas de robots d’un Empereur et ne
+  croisent pas « D x R » et « T x R I ») ; couverts par les tests ciblés et par le fuzz de `robotron-emigration/1`
+  (9 humains tués par des robots émigrés hors Robotron sur 50 parties, oracle exact).
+
+**Reprises** : Q2, 14 tours repris exacts (10 sans ordre, 4 avec les lots que le dépôt du cycle accepte ; 6 tours
+réduits n’ont plus la règle) ; Q6, 103 tours sur 103 repris exacts (`cycle_restore`). Contrefaçons refusées : voir
+NBL-D218, NBL-D219, NBL-D221, NBL-D222 (`tests/test_lot_q.py`, `tests/test_tours_combines.py`).
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_lot_q.py tests/test_tours_combines.py
+mkdir -p /tmp/q/main && git archive main | tar -x -C /tmp/q/main
+(cd /tmp/q/main && PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > ref.json)   # et --pirates, --profils=alliances/1
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > cand.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer ref.json cand.json
+(cd /tmp/q/main && PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 8 1500 --traces > sc_ref.json)
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 8 1500 --traces > sc_cand.json
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer sc_ref.json sc_cand.json   # 103 écarts, tous Q6
+```
+
+### Limites du bloc A
+
+- Q2 : les autres captures ne sont toujours pas recalculées par le point de reprise ; seule la condition de NBL-D218
+  l’est. Les familles Missionnaire, Robotron et trésors n’ont pas d’alliances (NBL-D178, inchangé).
+- Q3 : dans `robotron-emigration/1` et `robotron-bombe/1`, le motif `populations_detruites` de l’Empereur et de
+  l’Antiquaire n’est pas recalculé par le point de reprise (niveau existant).
+- Q4 : le motif `vaisseaux_detruits` n’est pas recalculé par le point de reprise (niveau existant).
+- Q5 : « T x VI I » (poids 7) et « C x I » (poids 6) de l’ancien propriétaire d’un monde pris au poids 5 ne sont pas
+  contrôlés sur la possession.
+- Q16, Q19, Q21, Q22 : règles tranchées (NBL-D223), levées maintenues jusqu’aux blocs moteur.
 
 ## Limites
 

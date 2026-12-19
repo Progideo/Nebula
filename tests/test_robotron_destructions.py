@@ -246,9 +246,10 @@ def open_game(state):
 class ChainTests(unittest.TestCase):
     """Un lot chaîné (R2) admettra tirs concentrés et tirs sur protections : R1 ne les compte pas."""
 
-    def test_only_isolated_fires_score_in_a_chained_profile(self):
+    def test_grouped_and_protection_fires_score_in_a_chained_profile(self):
         # Profil chaîné simulé sur `mines-conventions/1`, qui a tirs concentrés et tirs sur
-        # protections, sans aucune décision de R2 : seules les destructions des tirs isolés comptent.
+        # protections. Lot Q (NBL-D220) : la part d'une perte commune (NBL-D68) et les VI et VP détruits
+        # (NBL-D69) comptent dès `robotron-destructions/1` ; avant, seuls les tirs isolés comptaient.
         import test_missionnaire_conversion as base
         real = engine.robotron_destructions_supported
 
@@ -266,14 +267,15 @@ class ChainTests(unittest.TestCase):
                   Order("m-prot", "M", Action.FIRE_PROTECTIONS, "FM"), Order("m-tir", "M", FIRE, "FX", "FY"))
         with mock.patch.object(engine, "robotron_destructions_supported", chained):
             result = finish(*orders, state=state)
-        # Tir concentré de J et K : 6 VC perdus par FE, aucune part attribuée.
+        # Tir concentré de J et K : 6 VC perdus par FE, parts 3 et 3 (même puissance) : 6 points chacun.
         self.assertEqual(lost(result, "FE"), {"perte_vc_combat": 6})
-        self.assertEqual(motives(result, "J"), {MOTIVE: 0})
-        self.assertEqual(motives(result, "K"), {MOTIVE: 0})
-        # Tir sur protections de M (2 VI, 2 VP) : non compté ; son tir isolé (4 VC) : 8 points.
+        self.assertEqual(motives(result, "J"), {MOTIVE: 6})
+        self.assertEqual(motives(result, "K"), {MOTIVE: 6})
+        # Tir sur protections de M (2 VI, 2 VP) : 8 points ; son tir isolé (4 VC) : 8 points.
         self.assertEqual(lost(result, "P0"), {"perte_vi_combat": 2, "perte_vp_combat": 2})
-        self.assertEqual(motives(result, "M"), {MOTIVE: 8})
-        self.assertEqual([(e.subject, e.amount) for e in result.events if e.kind == TRACE], [("FX", 4)])
+        self.assertEqual(motives(result, "M"), {MOTIVE: 16})
+        self.assertEqual(sorted((e.subject, e.amount) for e in result.events if e.kind == TRACE),
+                         [("FJ", 3), ("FK", 3), ("FM", 4), ("FX", 4)])
 
 
 class DepositTests(unittest.TestCase):
@@ -491,10 +493,24 @@ class MultiTurnFuzzTests(unittest.TestCase):
                     if p.role != "robotron":
                         self.assertEqual(result.score(p.id), base.score(p.id))
                         continue
-                    # Tirs isolés seulement (NBL-D67) : une perte commune (D11, lot P8) n'a pas de tireur.
+                    # Tirs isolés (NBL-D67), puis lot Q (NBL-D220) : part d'une perte commune (D11, NBL-D68) et
+                    # VI ou VP détruits (NBL-D69), portés par les traces.
                     destroyed = sum(e.amount for e in base.events
                                     if e.kind in ("perte_vc_combat", "perte_vt_combat") and e.target is not None
                                     and next(f.owner for f in state.fleets if f.id == e.target) == p.id)
+                    grouped = {e.subject: sum(x.amount for x in base.events if x.subject == e.subject
+                                              and x.kind in ("perte_vc_combat", "perte_vt_combat")
+                                              and x.target is None)
+                               for e in base.events if e.kind == "tir_concentre"}
+                    shares = sum(e.amount for e in result.events if e.kind == TRACE and e.player == p.id
+                                 and e.target in grouped)
+                    shields = sum(e.amount for e in result.events if e.kind == TRACE and e.player == p.id
+                                  and e.target not in grouped and e.target not in {f.id for f in state.fleets})
+                    for target, count in grouped.items():
+                        self.assertLessEqual(sum(e.amount for e in result.events
+                                                 if e.kind == TRACE and e.target == target), count)
+                    stats["parts_de_perte_commune"] += shares
+                    destroyed += shares + shields
                     self.assertEqual(motives(result, p.id), {MOTIVE: 2 * destroyed})
                     self.assertEqual(result.score(p.id).total, p.score + 2 * destroyed)
                     stats["points_du_robotron"] += 2 * destroyed
@@ -505,7 +521,7 @@ class MultiTurnFuzzTests(unittest.TestCase):
                 state = following(state, result, f"v{state.turn + 1}")
         self.assertGreater(stats["tours_sans_ordre_resolus"], 200, stats)
         self.assertGreater(stats["tours_avec_ordres_resolus"], 200, stats)
-        for key in ("tirs_du_robotron", "points_du_robotron", "pertes_du_robotron_sans_point"):
+        for key in ("tirs_du_robotron", "points_du_robotron", "pertes_du_robotron_sans_point", "parts_de_perte_commune"):
             self.assertGreater(stats[key], 0, (key, stats))
 
 

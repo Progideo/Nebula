@@ -579,7 +579,35 @@ def _valid_result_alliances(initial, orders, result):
         state = resolve_declarations_among_players(prior, DeclarationBatch(initial.game, initial.turn, applied)).state
     except (InvalidTurn, ValueError):
         return False
-    return tuple(sorted(state.pairs(Permission.ALLIANCE))) == result.alliance_grants
+    if tuple(sorted(state.pairs(Permission.ALLIANCE))) != result.alliance_grants:
+        return False
+    return _valid_allied_captures(result)
+
+
+def _valid_allied_captures(result) -> bool:
+    """Lot Q (NBL-D218) : un monde non protégé dont tous les camps en guerre sont son propriétaire ou des joueurs qui
+    l'ont déclaré allié reste à son propriétaire (R02 § VII.4 p. 44, § VII.3.1 p. 42).
+
+    Relu sur le cadre qui précède l'étape de capture : un tel monde garde son propriétaire au cadre « capture » et ne
+    porte ni `capture_ordinaire` ni `neutralisation_monde_dispute`. Les autres captures ne sont pas recalculées ici (niveau existant).
+    """
+    labels = [frame.phase for frame in result.phases]
+    if "capture" not in labels[1:]:
+        return True
+    before = result.phases[labels.index("capture") - 1]
+    grants = set(result.alliance_grants or ())
+    armed = defaultdict(set)
+    for f in before.fleets:
+        if not f.peaceful and f.vc + f.vt:
+            armed[f.world].add(f.owner)
+    kept = {w.id for w in before.worlds
+            if w.owner is not None and w.population and not (w.vi or w.vp) and armed[w.id] - {w.owner}
+            and all(p == w.owner or (p, w.owner) in grants for p in armed[w.id])}
+    after = {w.id: w.owner for w in result.phases[labels.index("capture")].worlds}
+    owners = {w.id: w.owner for w in before.worlds}
+    return not any(after.get(ident) != owners[ident] for ident in kept) and not any(
+        e.phase == "capture" and e.kind in ("capture_ordinaire", "neutralisation_monde_dispute") and e.subject in kept
+        for e in result.events)
 
 
 def _valid_result_population_rights(initial, orders, result):
@@ -653,7 +681,7 @@ def _valid_result_robot_cargo(initial, result, orders=None) -> bool:
     les évènements `attaque_robots`). Le motif
     `populations_detruites` est recalculé : 2 points par population humaine tuée (robots émigrés, déchargés ou
     lancés, bombe, cargaison) au Robotron, −1 par population détruite (bombe, cargaison, robots déchargés,
-    NBL-D142) à l'Empereur et à l'Antiquaire ; aucun point pour des robots détruits.
+    NBL-D142, ou émigrés, lot Q, NBL-D219) à l'Empereur et à l'Antiquaire ; aucun point pour des robots détruits.
     """
     owners = {f.id: f.owner for f in initial.fleets}
     expected = Counter({e.fleet: e.count for e in initial.robot_cargo})
@@ -698,10 +726,13 @@ def _valid_result_robot_cargo(initial, result, orders=None) -> bool:
     if landed is None:
         return False
     for player, count in landed.items():
-        if roles.get(player) in ("empereur", "antiquaire"):
-            destroyed[player] += count
-        elif roles.get(player) != "robotron":
+        if roles.get(player) not in ("empereur", "antiquaire", "robotron"):
             return False  # `populations_tuees_par_robots_decharges_hors_tranche` (NBL-D142).
+    for e in result.events:
+        # Lot Q (NBL-D219) : toutes les populations humaines tuées au poids 5 par les robots de l'Empereur ou de
+        # l'Antiquaire, émigrés comme déchargés, coûtent −1 (les déchargées sont bornées ci-dessus, NBL-D143).
+        if e.kind == "populations_tuees" and e.phase == "5" and roles.get(e.player) in ("empereur", "antiquaire"):
+            destroyed[e.player] += e.amount
     for score in result.scores:
         published = dict(score.motives).get("populations_detruites")
         if roles.get(score.player) == "robotron":
@@ -1450,9 +1481,10 @@ def _valid_result_robot_attacks(initial, orders, result) -> bool:
     `_resolve_robot_attacks` : 2 × max(0, x // 2 − VC perdus).
     - Aucun robot et flotte vidée : une seule issue, non appliquée, motif `flotte_vide`, au poids et au joueur de
       l'ordre, et aucun évènement `attaque_robots` de la flotte.
+    - Aucun robot et flotte non vide (lot Q, NBL-D222) : une seule issue, non appliquée, motif
+      `vc_d_attaque_insuffisants`, et aucun évènement `attaque_robots` de la flotte.
     - Sinon : une seule issue appliquée, sans motif, et un seul évènement `attaque_robots` de la flotte, au joueur de
-      l'ordre, du montant recalculé (0 quand les VC à transformer sont tous détruits mais que la flotte garde des
-      vaisseaux : comportement de main conservé, NBL-D55).
+      l'ordre, du montant recalculé (au moins 2).
     Hors de la règle, aucune attaque n'est contrôlée ici.
     """
     attacks = [o for o in orders if o.action is Action.ROBOT_ATTACK]
@@ -1491,12 +1523,64 @@ def _valid_result_robot_attacks(initial, orders, result) -> bool:
         if not robots and not left:
             if outcome.applied or outcome.reason != "flotte_vide" or launched:
                 return False
+        elif not robots:
+            # Lot Q (NBL-D222) : VC à transformer tous détruits, flotte non vide.
+            if outcome.applied or outcome.reason != "vc_d_attaque_insuffisants" or launched:
+                return False
         elif (not outcome.applied or outcome.reason is not None or len(launched) != 1
               or launched[0] != Event("14", "attaque_robots", order.subject, order.player, fleet.world, robots)):
             return False
         else:
             forces[fleet.world][order.player] += robots
     return _valid_concurrent_robot_attacks(initial, result, labels, forces)
+
+
+def _valid_result_robot_transforms(orders, result) -> bool:
+    """Lot Q (NBL-D221) : issue des « M_m T x R I » résolus au poids 6, recalculée depuis le cadre « 5 ».
+
+    Comme `coloniser.resolve` : si la somme des transformations d'un monde atteint sa population au cadre « 5 »,
+    chacune est non appliquée, `robots_insuffisants_au_poids_6` (NBL-D154) ; sinon, sur un monde qui n'appartient plus
+    à l'auteur de l'ordre, non appliquée, `possession_requise` ; sinon appliquée, sans motif. Chaque issue appliquée a
+    son évènement du poids 6 (monde, auteur, montant), et aucune autre n'en a. Une issue d'un autre poids (refus
+    antérieur) n'est pas contrôlée ici.
+    """
+    transforms = [o for o in orders if o.action is Action.ROBOTS_TO_INDUSTRY]
+    if not transforms:
+        return True
+    labels = [frame.phase for frame in result.phases]
+    by_id = defaultdict(list)
+    for o in result.outcomes:
+        by_id[o.id].append(o)
+    settled = [o for o in transforms if any(getattr(x, "phase", None) == "6" for x in by_id[o.id])]
+    if not settled:
+        return not any(e.phase == "6" and e.kind == Action.ROBOTS_TO_INDUSTRY.value for e in result.events)
+    if "5" not in labels:
+        return False
+    worlds = {w.id: w for w in result.phases[labels.index("5")].worlds}
+    asked = Counter()
+    for o in settled:
+        asked[o.subject] += o.amount if type(o.amount) is int else 0
+    expected = Counter()
+    for o in settled:
+        world = worlds.get(o.subject)
+        if world is None or len(by_id[o.id]) != 1:
+            return False
+        issued = by_id[o.id][0]
+        if type(issued) is not Outcome or issued.player != o.player:
+            return False
+        if asked[o.subject] >= world.population:
+            reason = "robots_insuffisants_au_poids_6"
+        elif world.owner != o.player:
+            reason = "possession_requise"
+        else:
+            reason = None
+        if issued.applied != (reason is None) or issued.reason != reason:
+            return False
+        if reason is None:
+            expected[(o.subject, o.player, o.amount)] += 1
+    published = Counter((e.subject, e.player, e.amount) for e in result.events
+                        if e.phase == "6" and e.kind == Action.ROBOTS_TO_INDUSTRY.value)
+    return published == expected
 
 
 def _valid_concurrent_robot_attacks(initial, result, labels, forces) -> bool:
@@ -1740,6 +1824,7 @@ def _restore_turn(app, plans, record):
     _require(_valid_result_budget(initial, batch.engine_batch.orders, result))
     _require(_valid_result_combat_fallback(initial, batch.engine_batch.orders, result))
     _require(_valid_result_robot_attacks(initial, batch.engine_batch.orders, result))
+    _require(_valid_result_robot_transforms(batch.engine_batch.orders, result))
     _require(_valid_crossed_routes(initial, batch.engine_batch.orders, result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:

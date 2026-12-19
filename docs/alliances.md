@@ -35,7 +35,7 @@ gardent leur matrice des `*_supported` et de `action_supported`, ce qu’ont vé
 | --- | --- | --- |
 | Embuscade | Les flottes de D ne font pas d’embuscade à X. | § VII.3.1 p. 42, § VII.1.5 p. 40 |
 | Blocage IV.7 | Les VC de D ne bloquent pas les industries de X. | § IV.7 p. 22, § VII.3.1 p. 42 |
-| Capture | D, seul en guerre, ne prend pas le monde de X. Il compte toutefois comme un camp en guerre. | § VII.3.1 p. 42, § VII.4 p. 44 |
+| Capture | D, seul en guerre, ne prend pas le monde de X ; lot Q (NBL-D218) : X garde aussi son monde quand seuls X et des joueurs qui l’ont déclaré allié y sont en guerre. Face à un ennemi de X, D compte comme un camp en guerre. | § VII.3.1 p. 42, § VII.4 p. 44 |
 | Tir conditionnel | Le tir conditionnel de D part aussi si la cible agresse X. | § VII.1.3 p. 39, § VII.3.1 p. 42 |
 | Piratage | Le Pirate D ne prend pas les flottes de X, mais elles comptent dans le décompte. | § VI.2.2 p. 28 |
 

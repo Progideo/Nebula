@@ -154,14 +154,19 @@ def check_turn(stats, state, result, app):
         stats["monde_bombe_incoherent"] += not razed(world(result, ident)) or ident in result.robots
     before = {f.id: f for f in result.phase("14").fleets}
     after = {f.id: f for f in result.phase("capture").fleets}
+    roles = {p.id: p.role for p in state.players}
     for ident in built:
         stats["vc_de_bombe_incoherents"] += after[ident].vc != before[ident].vc - 25 or not after[ident].vc + after[ident].vt
-    roles = {p.id: p.role for p in state.players}
     killed, humans = Counter(), Counter()
     for e in result.events:
         if e.kind == "industries_detruites_par_bombe":
             killed[e.player] += e.amount
         elif e.kind == "populations_tuees_par_bombe":
+            humans[e.player] += e.amount
+        elif (e.kind == "populations_tuees" and e.phase == "5" and roles[e.player] != "robotron"
+              and result.robot_cargo is None):
+            # Lot Q (NBL-D219) : −1 par humain tué par les robots émigrés d'un Empereur ou d'un Antiquaire. Dès R8,
+            # `test_robotron_cargaison.without_landing_kills` retire ces points avant ce contrôle.
             humans[e.player] += e.amount
     for p in state.players:
         got = points(result, p.id)

@@ -257,14 +257,17 @@ def check_turn(stats, state, result, app):
             stats["points_populations_incoherents"] += got.get(MOTIVE) != killed
             stats["points_robotises_incoherents"] += got.get(r3.MOTIVE) != 20 * sum(w.id in final for w in owned)
         else:
-            stats["motif_a_tort"] += MOTIVE in got or r3.MOTIVE in got
+            # Lot Q (NBL-D219) : −1 par humain tué par ses robots émigrés, publié seulement s'il n'est pas nul.
+            killed = sum(e.amount for e in result.events if e.kind == "populations_tuees" and e.player == p.id)
+            stats["motif_a_tort"] += got.get(MOTIVE) != (-killed if killed else None) or r3.MOTIVE in got
+            stats["points_d_emigration_hors_robotron"] += killed
         if roles[p.id] == "empereur":
             stats["populations_incoherentes"] += got["populations"] != sum(
                 w.population for w in owned if w.id not in final) // 10
         report = app.report("c-" + p.id)
         knowledge = report.knowledge
         stats["visibilite_incoherente"] += not robots_report_matches(knowledge, result.robots)
-        if roles[p.id] != "robotron" and MOTIVE in repr(asdict(report)):
+        if roles[p.id] != "robotron" and MOTIVE not in got and MOTIVE in repr(asdict(report)):
             stats["fuite"] += 1
         visible = {w.id for w in knowledge.worlds if w.seen_turn == knowledge.turn and w.details is not None}
         stats["captures_publiees_hors_vue"] += any(c not in visible for c in report.captures)
@@ -370,7 +373,8 @@ class RulesTests(unittest.TestCase):
         result = finish(o, state=state)
         self.assertEqual((world(result, "E0").owner, world(result, "E0").population), ("P", 1))
         self.assertIn("E0", result.robots)
-        self.assertNotIn(MOTIVE, points(result, "P"))
+        # Lot Q (NBL-D219) : −1 par humain tué (R02 § VI.1 p. 27), au lieu de rien (NBL-D94).
+        self.assertEqual(points(result, "P")[MOTIVE], -4)
         self.assertEqual(points(result, "P")["populations"], 0)  # Les robots ne comptent pas (§ IV.4).
 
     def test_departure_world_is_never_emptied(self):

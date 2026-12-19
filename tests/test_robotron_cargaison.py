@@ -255,13 +255,14 @@ class UnloadTests(unittest.TestCase):
         self.assertEqual(motive(finish(unload_r("d", "P", "FP", 1), state=antiquary), "P"), -4)
         on_own = setup(replace(war("FP", "P", "P0", 4), peaceful=True), robots=(("FP", 4),))
         self.assertIsNone(motive(finish(unload_r("d", "P", "FP"), state=on_own), "P"))
-        # Les robots seulement émigrés gardent NBL-D94 (aucun point hors Robotron) ; R6 ne change pas.
+        # Lot Q (NBL-D219) : des robots seulement émigrés (« E x R ») coûtent aussi −1 par humain tué (avant : rien,
+        # NBL-D94).
         emperor_m = setup(N={"population": 8})
         emperor_m = replace(emperor_m, players=tuple(replace(p, role="empereur") if p.id == "M" else p
                                                      for p in emperor_m.players))
         result = finish(Order("e", "M", Action.EMIGRATE_ROBOTS, "M0", "N", 3), state=emperor_m)
         self.assertEqual(kinds(result, "populations_tuees"), [("N", "M", None, 8)])
-        self.assertIsNone(motive(result, "M"))
+        self.assertEqual(motive(result, "M"), -8)
 
     def test_robots_against_robots_on_the_world_of_another(self):
         # P0 (P, 10 robots), « DP : M » : 4 robots de M contre 10 : P garde 6 (T07).
@@ -442,13 +443,15 @@ class WeightSixTests(unittest.TestCase):
                 self.assertEqual(final(result, "M0").industries, 10)
 
     def test_enough_robots_left_is_unchanged(self):
-        # NBL-D55 : un tour qui se résolvait garde son résultat, même sur un monde pris par J au poids 5 (limite).
-        for landed, population, expected in ((1, 20, ("M", 7, True)), (33, 20, ("J", 1, True))):
+        # NBL-D55 : un tour qui se résolvait garde son résultat sur un monde resté à M. Lot Q (NBL-D221) : sur un monde
+        # pris par J au poids 5, la transformation de M ne s'applique plus aux robots de J (`possession_requise`).
+        for landed, population, expected, why, industries in ((1, 20, ("M", 7, True), None, 11),
+                                                              (33, 20, ("J", 13, True), "possession_requise", 10)):
             with self.subTest(landed=landed):
                 state, landing = attacked_m0(landed, population)
                 result = finish(landing, Order("b", "M", self.TI, "M0", None, 12), state=state)
                 self.assertEqual((reason(result, "b"), owner_pop(result, "M0"), final(result, "M0").industries),
-                                 (None, expected, 11))
+                                 (why, expected, industries))
 
     def test_turn_flow_replay_and_checkpoint(self):
         state, landing = attacked_m0(15)
@@ -785,11 +788,11 @@ EMPTIED = frozenset(("monde_vide_apres_attaque", "monde_vide_apres_emigration_de
 
 
 def landing_kills(result):
-    """NBL-D142 : populations humaines tuées au poids 5 sur les mondes où des robots sont déchargés, par joueur."""
-    landings = {e.target for e in result.events if e.kind == "dechargement_robots"}
+    """NBL-D142 et lot Q (NBL-D219) : populations humaines tuées au poids 5 par des robots déchargés ou émigrés, par
+    joueur."""
     kills = Counter()
     for e in result.events:
-        if e.kind == "populations_tuees" and e.phase == "5" and e.subject in landings:
+        if e.kind == "populations_tuees" and e.phase == "5":
             kills[e.player] += e.amount
     return kills
 

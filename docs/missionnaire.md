@@ -820,7 +820,8 @@ corrompu), § VI.4.2 p. 30 (une flotte ne tire pas sélectivement), § VI.1 p. 2
   refus au dépôt de « F_f * P » avec une émigration de convertis (« E x C », « E x P ») du même lot vers le monde visé
   (`tir_populations_et_emigration_convertis_hors_tranche`) ; ailleurs, information cachée. Mines, tir sur les
   protections et sur le monde ensemble, tir sélectif des VP : comme R9 (NBL-D151). Le point I2 (+4 en ATT aussi
-  contre les tiers d’un monde corrompu) reste ouvert : NBL-D63 s’applique (pas de +4 contre un tiers).
+  contre les tiers d’un monde corrompu) est tranché par le lot Q (NBL-D217) : NBL-D63 est confirmée, pas de +4 contre
+  un tiers.
 - **Point de reprise** (NBL-D184) : convertis au poids 14 lus de `convertis_avant_tir` et contrôlés (Foi de
   Missionnaire, bornes : population, et ouverture plus arrivées du tour ; ouverture inchangée si aucun évènement
   antérieur ne touche le monde ; entrée exigée si des convertis de l’ouverture n’ont pas pu partir), puis plan,

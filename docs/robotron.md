@@ -1232,9 +1232,9 @@ Revue indépendante (avis défavorable) : trois défauts, corrigés par un commi
 - Les déchargements d’autrui restent une information cachée (cargaison non publiée) : un lot combiné peut lever
   `emigrations_robots_concurrentes_hors_tranche` ou `emigration_robots_et_populations_hors_tranche`.
 - Ni piratage, ni cadeau d’une flotte chargée de robots (hors de la chaîne du Robotron).
-- Les robots seulement émigrés d’un Empereur ou d’un Antiquaire ne coûtent rien (NBL-D94), ses robots déchargés
-  coûtent 1 point par humain tué (NBL-D142) : écart connu, à reprendre avec R6 si le propriétaire du projet le
-  souhaite.
+- Les robots seulement émigrés d’un Empereur ou d’un Antiquaire ne coûtaient rien (NBL-D94), ses robots déchargés
+  1 point par humain tué (NBL-D142). *Réglé par le lot Q* (NBL-D219) : −1 par humain tué dans les deux cas, dès
+  `robotron-emigration/1`.
 - Le refus de l’égalité exacte sur son propre monde humain (NBL-D140) est prudent : la résolution rend le monde
   neutre sans lever.
 - Le refus NBL-D144 couvre aussi les « D x R » dont la prise est certaine (4 R > population visible, ou R > robots
@@ -1242,8 +1242,9 @@ Revue indépendante (avis défavorable) : trois défauts, corrigés par un commi
   possible plus tard, sans risque pour NBL-D70.
 - Un « D x R » d’autrui qui laisse moins de robots que les « T x R I » du propriétaire ne fait plus lever la
   résolution : ces ordres sont sans effet (`robots_insuffisants_au_poids_6`, NBL-D154). Un monde pris au poids 5 qui
-  garde assez de robots voit encore le « T x R I » de l’ancien propriétaire s’appliquer à ses robots (de même
-  « T x VI I » au poids 7) : comportement de `main` conservé (NBL-D55), à trancher.
+  garde assez de robots voyait encore le « T x R I » de l’ancien propriétaire s’appliquer à ses robots. *Réglé par le
+  lot Q* (NBL-D221) : l’ordre est sans effet, `possession_requise`. Le « T x VI I » (poids 7) et le « C x I » (poids 6)
+  de l’ancien propriétaire ne sont toujours pas contrôlés sur la possession (limite).
 - Un lot combiné du propriétaire et d’un déchargeur peut encore lever, avec un motif d’information cachée,
   `emigrations_robots_concurrentes_hors_tranche` (le propriétaire décharge aussi ses robots) ou
   `protection_de_monde_neutre_hors_tranche` (ses VC vers les VP ou VI d’un monde vidé à égalité).

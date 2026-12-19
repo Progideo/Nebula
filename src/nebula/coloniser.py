@@ -3376,6 +3376,13 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
             # comme le saut d'une flotte vidée (« Reste-t-il des vaisseaux à la flotte ? », R02 § VIII.1 p. 47).
             outcome(o, "flotte_vide")
             continue
+        if not robots:
+            # Lot Q (NBL-D222) : les VC à transformer sont tous détruits par les tirs du poids 14 (NBL-D85), mais la
+            # flotte garde des vaisseaux. Aucun robot n'est lancé : l'ordre est sans effet, motif
+            # `vc_d_attaque_insuffisants` (« Pas assez de VC sur la flotte à la phase 14 »), sans `attaque_robots`
+            # ni conflit, au lieu d'une issue appliquée avec 0 robot.
+            outcome(o, "vc_d_attaque_insuffisants")
+            continue
         fleets[now.id] = after = replace(now, vc=now.vc - robots // 2)
         if not (after.vc + after.vt):
             raise UnsupportedScenario("attaque_robots_flotte_videe_hors_tranche")
@@ -4973,6 +4980,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         for order in orders:
             if order.action is Action.ROBOTS_TO_INDUSTRY and order.subject in short:
                 outcome(order, "robots_insuffisants_au_poids_6")
+            elif order.action is Action.ROBOTS_TO_INDUSTRY and worlds[order.subject].owner != order.player:
+                # Lot Q (NBL-D221) : le monde a changé de propriétaire au poids 5 (« D x R » d'autrui) mais garde assez
+                # de robots. Les robots sont ceux du nouveau propriétaire : la transformation de l'ancien ne
+                # s'exécute pas (motif existant `possession_requise`, sans évènement ni industrie).
+                outcome(order, "possession_requise")
             elif order.action is Action.ROBOTS_TO_INDUSTRY:
                 # Lot R4 (R02 § VI.5.1 p. 32, § VIII.1) : x robots donnent x/12 industries au poids 6.
                 world = worlds[order.subject]
@@ -5111,10 +5123,6 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     penalties_enabled = missionary_penalties_supported(state.profile)
     destructions = []
     industry_entries = set()  # NBL-D181 : `id` des industries détruites par « F_f * I » d'un Missionnaire.
-    # Lot R1 (NBL-D67) : les seules destructions de tirs isolés, sous la même forme.
-    # Le lot R2 compte aussi les tirs sur protections (NBL-D69) et les parts d'un tir
-    # concentré (NBL-D68), portés par `destructions`.
-    isolated_destructions = []
     # Lot M7 (NBL-D64, NBL-D65) : corruption lue au poids 14, sur les compteurs
     # d'ouverture et les propriétaires de ce moment, que les tirs ne changent pas.
     owners_at_fire = {ident: w.owner for ident, w in worlds.items()}
@@ -5314,7 +5322,6 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             if damage is not None:
                 destructions.append((order.player, order.subject, before_fire[order.target].owner, order.target,
                                      damage.vc_lost + damage.vt_lost, before_fire[order.target].world))
-                isolated_destructions.append(destructions[-1])
                 if order.target in carriers_before_combat:
                     accept_treasure_fleet_depletion(
                         carriers_before_combat[order.target], fleets[order.target], damage,
@@ -5340,9 +5347,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             if target in carriers_before_combat:
                 accept_treasure_fleet_depletion(carriers_before_combat[target], fleets[target], damage)
             events.append(Event("14", "tir_concentre", target, fleets[target].owner, amount=group.count))
-            if penalties_enabled or robotron_combat_supported(state.profile):
+            if penalties_enabled or robotron_destructions_supported(state.profile):
                 # NBL-D60 : part de chaque tireur au prorata de sa puissance exacte (D11).
-                # Lot R2 (NBL-D68) : la même part compte pour les points du Robotron.
+                # Lot R2 (NBL-D68) : la même part compte pour les points du Robotron ; lot Q (NBL-D220) : dès
+                # `robotron-destructions/1`.
                 shooters = sorted((s.order for s in combat.shots if s.grouped and s.order.target == target),
                                   key=lambda o: o.subject)
                 # Lot M7 : la puissance d'un Missionnaire en Jihad contre la cible compte son +4 (NBL-D63).
@@ -5496,15 +5504,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             raise UnsupportedScenario("industries_detruites_par_tir_hors_tranche")
     for author, count in sorted(landing_kills.items()):
         # Lot R8 (NBL-D142) : populations humaines tuées par des robots déchargés (avec les robots émigrés du même
-        # joueur vers ce monde, un seul conflit). Au Robotron, les 2 points de `emigration_kills` (NBL-D84) ; à
-        # l'Empereur et à l'Antiquaire, −1 chacune (R02 § VI.1 p. 27, § VI.3 p. 28 : « Il perd un point par
-        # population (convertie ou non convertie) détruite »), comme la bombe (NBL-D99) et la cargaison (NBL-D116).
-        # Les robots seulement émigrés gardent NBL-D94 (aucun point hors Robotron).
-        if players[author].role in ("empereur", "antiquaire"):
-            human_losses[author] -= count
-        elif players[author].role != "robotron":
+        # joueur vers ce monde, un seul conflit). Au Robotron, les 2 points de `emigration_kills` (NBL-D84).
+        if players[author].role not in ("empereur", "antiquaire", "robotron"):
             # Autres classes, absentes du profil (`classe_hors_tranche`) : comme NBL-D116.
             raise UnsupportedScenario("populations_tuees_par_robots_decharges_hors_tranche")
+    for author, points in sorted(emigration_kills.items()):
+        # Lot Q (NBL-D219, remplace la part « robots seulement émigrés » de NBL-D94 et NBL-D142) : à l'Empereur et à
+        # l'Antiquaire, −1 par population humaine tuée par ses robots au poids 5, émigrés (« E x R ») comme déchargés
+        # (« D x R ») : R02 § VI.1 p. 27, § VI.3 p. 28 (« Il perd un point par population (convertie ou non
+        # convertie) détruite ») et § VIII.1 p. 46 (les robots déchargés « sont comptés comme des populations
+        # émigrées »). `emigration_kills` compte 2 points par population tuée, quel que soit le joueur.
+        if points and players[author].role in ("empereur", "antiquaire"):
+            human_losses[author] -= points // 2
     for author, count in sorted(cargo_kills.items()):
         # Lot C2 (NBL-D116) : populations transportées détruites par un tir. Au Robotron, 2 points chacune
         # (R02 § VI.5 p. 31) ; à l'Empereur et à l'Antiquaire, −1 (§ VI.1 p. 27, § VI.3 p. 28), même motif
@@ -5545,9 +5556,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # Lot R1 (R02 § VI.5 p. 31, NBL-D67) : 2 points par VC ou VT que le Robotron
         # détruit lui-même par un tir isolé, direct ou conditionnel déclenché.
         # Lot R2 : aussi sa part d'une perte commune (NBL-D68) et les VI et VP de ses
-        # tirs sur protections (NBL-D69). Ailleurs, seuls les tirs isolés comptent.
-        counted = destructions if robotron_combat_supported(state.profile) else isolated_destructions
-        for author, unit, _, target, count, _ in counted:
+        # tirs sur protections (NBL-D69). Lot Q (NBL-D220) : de même dans `robotron-destructions/1`, où ces
+        # tirs se résolvent depuis P8 ; avant, seuls les tirs isolés y comptaient.
+        for author, unit, _, target, count, _ in destructions:
             if count and players[author].role == "robotron":
                 robotron_gains[author] += 2 * count
                 # Trace interne, non publiée : le motif du rapport privé en fait la somme.
@@ -5924,7 +5935,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 # publiés à chaque tour, même à zéro.
                 motives += (("bombes_larguees", BOMB_POINTS * bombs_dropped[p.id]),
                             ("industries_detruites", industry_kills[p.id]))
-        if (bomb_enabled or convert_enabled) and p.role != "robotron" and (bombs_dropped[p.id] or human_losses[p.id]):
+        if ((bomb_enabled or convert_enabled or robotron_emigration_supported(state.profile)) and p.role != "robotron"
+                and (bombs_dropped[p.id] or human_losses[p.id])):
             # Lot R7 (R02 § VII.1.4 p. 39, NBL-D99) : « tout joueur non robotron utilisant la bombe se verra
             # pénalisé de 100 points » ; publié seulement s'il n'est pas nul, comme NBL-D59. Lot C2 : des
             # populations transportées détruites sans bombe (NBL-D116) ; seul ce lot en ajoute.

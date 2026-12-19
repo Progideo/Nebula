@@ -100,9 +100,12 @@ def classify_ordinary_capture(
     registre de `alliances/1`. R02 § VII.3.1 p. 42 : « Vous ne lui capturerez
     pas un monde lui appartenant, même si les conditions de capture sont
     respectées » : le seul camp en guerre qui a déclaré le propriétaire allié
-    laisse le monde à son propriétaire. Les alliés comptent comme tout autre
-    camp dans « seul joueur à avoir des vaisseaux en guerre » (§ VII.4 p. 44) ;
-    les enveloppes suivent la règle du profil.
+    laisse le monde à son propriétaire. Lot Q (NBL-D218) : il en va de même
+    quand le propriétaire est lui-même en guerre sur son monde, ou que
+    plusieurs camps l'ont déclaré allié : seuls ses ennemis le lui disputent
+    (§ VII.4 p. 44). Dès qu'un camp en guerre n'a pas déclaré le propriétaire
+    allié, les alliés comptent comme tout autre camp dans « seul joueur à
+    avoir des vaisseaux en guerre » ; les enveloppes suivent la règle du profil.
     """
     _check_inputs(site, fleets, local_alliances, armed_neutrals=armed_neutrals)
     owner = site.owner if site.population else None
@@ -118,7 +121,10 @@ def classify_ordinary_capture(
         world_owner, reason = owner, WorldCaptureReason.PROTECTED
     elif not armed or armed == {owner}:
         world_owner, reason = owner, WorldCaptureReason.NO_HOSTILE
-    elif len(armed) == 1 and (next(iter(armed)), owner) in alliances:
+    elif owner is not None and all(p == owner or (p, owner) in alliances for p in armed):
+        # Lot Q (NBL-D218) : « Un monde non protégé reste à son propriétaire tant qu'aucun ennemi ne débarque
+        # avec des vaisseaux en guerre » (§ VII.4 p. 44) ; un camp qui a déclaré le propriétaire allié n'est pas
+        # son ennemi (§ VII.3.1 p. 42). Le propriétaire garde le monde, qu'il y soit en guerre ou non.
         world_owner, reason = owner, WorldCaptureReason.NO_HOSTILE
     elif len(armed) == 1:
         world_owner, reason = next(iter(armed)), WorldCaptureReason.CAPTURE
