@@ -1558,6 +1558,8 @@ budget publié. Les fuzz de P1 à P6 jouent leur candidat sous `before_p6`, qui 
   la borne de stock.
 - **Aperçu inchangé** : il ne signale pas qu’un ordre peut être refusé sous un blocage possible (flotte d’un autre
   camp publiée en orbite, posture cachée) ; l’ordre de saisie y est la seule priorité dont dispose le joueur.
+  *Levé par le lot Q, bloc F (Q41, NBL-D263)* : le brouillon, l’aperçu et le rappel avant envoi signalent les ordres
+  que le budget au pire refuserait.
 - **Activité minière non publiée** : là où D13 s’applique, le budget d’ouverture compte l’activité de l’instantané,
   même quand le rapport ne la publie pas (`activite_miniere_non_publiee`, condition du dépôt) ; un lot au-delà de
   cette activité lève encore. Le fuzz n’en tire aucun.
@@ -3079,6 +3081,82 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --base=99
   du joueur (Q35, NBL-D255 ; publication reportée avec R4).
 - Les levées des lots acceptés qui demeurent dans `parite` (36 : surpopulation, `embuscade_revisite_extremite_hors_tranche`,
   un conflit de chargement) figurent déjà dans la référence et sont hors du périmètre du bloc.
+
+## Lot Q — bloc F
+
+Lot Q, bloc F ([NBL-D262](decisions.md) à [NBL-D264](decisions.md)) : interface du brouillon et de l’aperçu (points
+Q40 à Q42 de l’inventaire). Ni la résolution, ni le dépôt (`knowledge.validate`, `GameTurns.submit`, garde), ni le
+format publié ne changent : tout ordre composé dans le brouillon est confronté aux choix du serveur
+(`_draft_web._order`) puis jugé par `knowledge.validate`, comme au dépôt. Le seul ajout côté moteur est un prédicat
+de lecture, `coloniser.hidden_blockade_supported`, extrait sans changement de `hidden_budget_supported`.
+
+### Q40 — ordres proposés
+
+Inventaire des actions du moteur (`coloniser.Action`) absentes du brouillon avant le bloc, et proposition retenue :
+
+| Ordre | Code historique | Avant | Proposé quand (rapport publié) | Groupe |
+|---|---|---|---|---|
+| `annuler_embuscade` | Z m | ordre structuré seulement | son propre monde, profil M10d et suivants | monde |
+| `declarer_jihad` | J:j | ordre structuré seulement | Missionnaire, joueur rencontré | ordres généraux |
+| `emigrer_convertis` | M_m E x C M_n | ordre structuré seulement | son monde non robotisé avec convertis publiés | monde |
+| `emigrer_populations` | M_m E x P M_n | ordre structuré seulement | son monde non robotisé | monde |
+| `decharger_pc` | F_f D (x) PC | ordre structuré seulement | flotte propre qui porte des MP, monde ordinaire | flotte |
+| `tir_populations` | F_f * P | ordre structuré seulement | flotte non vide en orbite d’un monde d’autrui vu au tour, non minier | flotte |
+| `tir_industries` | F_f * I | ordre structuré seulement | idem | flotte |
+| `charger_convertis` | F_f C (x) C | admis, jamais proposé | Missionnaire, son monde humain avec ses convertis, place libre | flotte |
+| `charger_populations` | F_f C (x) P | admis, jamais proposé | son monde humain, place libre | flotte |
+| `decharger_convertis` | F_f D (x) C | admis, jamais proposé | son monde, flotte qui porte des convertis | flotte |
+| `decharger_populations` | F_f D (x) P | admis, jamais proposé | son monde, flotte qui porte des populations | flotte |
+
+Après le bloc, `drafts.DRAFT_ACTIONS` couvre toutes les actions du moteur. Les quantités de « D (x) PC » et de la
+cargaison sont facultatives (`OPTIONAL_QUANTITY`), comme pour les MP. Chaque formulaire porte la phase et les
+conditions de l’ordre. Les textes manquants des conditions de l’aperçu (« Z m », « J:j », « E x C », « E x P ») sont
+ajoutés : un aperçu qui en contenait échouait.
+
+### Q41 — refus possible au poids 1
+
+`knowledge.weight_one_exposure` (NBL-D263) rejoue NBL-D160 sur le budget au pire de chaque monde propre (pertes
+d’ouverture maximales, toutes les flottes d’un autre camp en orbite supposées en guerre et non alliées) et désigne
+les ordres que ce pire cas refuse. Ils portent la condition « Refus possible à la phase 1 » dans la liste du
+brouillon, dans l’aperçu (avec le budget au pire de chaque monde) et dans le rappel avant envoi. Exemple des recettes
+de P7 : N, à E, 10 UP publiées, 2 VI, et FA, 8 VC d’A : au pire 6 UP. « C 5 DEP » puis « C 2 VI » : le second est
+signalé ; si FA est en guerre, c’est exactement lui que la résolution refuse.
+
+### Q42 — alliances
+
+Formulaire unique « Alliances » (déclaration, joueur connu), parmi les ordres généraux ; modification présélectionnée.
+
+### Pour la refonte de l’interface
+
+Règle du propriétaire : les ordres se créeront sur l’écran de la carte ; seuls les ordres généraux
+(`drafts.GENERAL_ORDERS` : déclarations de pilleur, de chargeur de MP ou de populations, alliances, Jihad) pourront
+rester ailleurs. Devront donc migrer vers la carte tous les formulaires « par monde » de `_draft_html._entry`,
+y compris ceux du bloc F (« Z m », « E x C », « E x P », « D (x) PC », tirs de R9, cargaison de C5), les itinéraires
+et les ordres de trésor. Le signal de Q41 devra suivre les ordres de production sur la carte et rester dans le rappel
+avant envoi. Le bouton « Calculer l’aperçu », retiré par l’écran de vérification avant envoi, n’est pas rétabli :
+l’aperçu complet n’est atteint que par l’opération `apercu`.
+
+### Mesure
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_lot_q_interface.py -v
+PLAYWRIGHT_BROWSERS_PATH=/tmp/pwb NEBULA_PYTHON=python3 NODE_PATH=/tmp/pw/node_modules \
+  node --test tests/browser/recette_lot_q_interface.test.cjs
+```
+
+### Limites du bloc F
+
+- Aucune maquette (consigne du propriétaire) : formulaires sobres dans le style du brouillon, en attendant la refonte.
+- Les propositions du brouillon restent prudentes ou larges selon le rapport : un ordre proposé peut être refusé par
+  `validate` (ex. quantité de PC au-delà de la cargaison connue) ; un ordre possible sur une information non publiée
+  (monde pris au même tour, convertis d’une Foi arrivés au poids 5) n’est pas proposé et se dépose encore en ordre
+  structuré.
+- Q41 : le pire cas ignore une flotte d’autrui arrivée en orbite sans être publiée, et le budget au pire d’un monde
+  hors du rapport ; il ne signale pas les ordres qui dépendent d’un ordre refusé (Limites de P7). Il ne lit ni les
+  alliances d’autrui ni les postures (non publiées, R5).
+- Q42 : le registre des alliances n’est pas publié (R5) : pas d’état courant affiché.
+- Le Jihad n’est proposé qu’avec la classe du contexte de dépôt (`own_role`, profils du Missionnaire) ; sans
+  contexte de dépôt, il reste un ordre structuré.
 
 ## Limites
 

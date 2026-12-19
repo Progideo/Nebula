@@ -800,6 +800,11 @@ def _blockade_rules(profile: Profile) -> Profile:
 HIDDEN_BUDGET_REFUSAL = "budget_du_poids_1_insuffisant"
 
 
+def hidden_blockade_supported(profile: Profile) -> bool:
+    """Lot Q, bloc F (Q41) : part du blocage industriel dans `hidden_budget_supported`, lue par l'aperçu."""
+    return capture_supported(profile) and blockade_supported(_blockade_rules(profile))
+
+
 def hidden_budget_supported(profile: Profile) -> bool:
     """NBL-D160 (lot P7) : exécution partielle d'un budget réduit après le rapport.
 
@@ -810,8 +815,7 @@ def hidden_budget_supported(profile: Profile) -> bool:
     de saisie (NBL-D40), et ceux qui ne tiennent plus sont refusés (`HIDDEN_BUDGET_REFUSAL`), au lieu du refus
     `budget_de_production_insuffisant` du tour entier. Un tour déjà résolu donne le même résultat.
     """
-    return (population_supported(profile)
-            or (capture_supported(profile) and blockade_supported(_blockade_rules(profile))))
+    return population_supported(profile) or hidden_blockade_supported(profile)
 
 
 def combat_fallback_supported(profile: Profile) -> bool:

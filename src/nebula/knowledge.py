@@ -12,7 +12,7 @@ from ._radar import radar_coordinates
 from ._research_turn import dep_investment_limit, potential_dep
 from ._route_turn import connected_path
 from .coloniser import (
-    Action, BUILD_ACTIONS, CARGO_ACTIONS, COMBAT_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS,
+    CATALOGUE, Action, BUILD_ACTIONS, CARGO_ACTIONS, COMBAT_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, INDUSTRY_ACTIONS,
     ALL_RESEARCH_ACTIONS, DIRECTIONAL_DECLARATIONS, POSTURES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, WORLD_PROBES,
     BlackHoleOutcome, MiningWorld, MpLoadOutcome, NamedWorld, PlunderedWorld,
     Order, POPULATION_CARGO_ACTIONS, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder,
@@ -20,7 +20,7 @@ from .coloniser import (
     population_capture_supported, POPULATION_CARGO_SHRINK, POPULATION_UNLOADS, convert_cargo_supported,
     repeated_population_orders, ROBOT_CARGO_ACTIONS, robot_cargo_supported, WORLD_FIRE_ACTIONS, world_fire_martyrs_supported,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
-    capture_supported, combat_fallback_supported, crossed_routes_supported, robotron_combat_supported, construction_supported, explorer_meva_mines_supported,
+    capture_supported, combat_fallback_supported, hidden_blockade_supported, hidden_budget_supported, crossed_routes_supported, robotron_combat_supported, construction_supported, explorer_meva_mines_supported,
     explorer_meva_supported,
     fleet_ambush_supported, mp_contention_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -34,7 +34,7 @@ from .coloniser import (
     world_gift_conflicts, world_gift_supported, world_plunder_supported, world_transfers_supported,
 )
 from ._jihad_turn import change_allowed_from, corruption_index, is_corrupted, jihad_conflicts
-from .population import MAX_ARRIVAL_EXCESS
+from .population import MAX_ARRIVAL_EXCESS, plan_capacity
 from .published_names import PublishedNames
 from .report_mentions import report_scope
 from .treasure_inventory import OrdinaryTreasure, TreasureLocation
@@ -1993,6 +1993,82 @@ def _envelope_conditions(view, orders, fleets, worlds):
     return found
 
 
+@dataclass(frozen=True)
+class WeightOneExposure:
+    """Lot Q, bloc F (Q41) : budget du poids 1 d'un monde propre, au pire, et ordres qu'il pourrait refuser."""
+
+    world: str
+    published: int
+    lowest: int
+    required: int
+    orders: tuple[str, ...]
+
+
+def weight_one_exposure(
+    view: Knowledge, profile: Profile, orders: tuple[Order, ...], *,
+    foreign_fleets: tuple[Union["DetailedFleet", "TotalFleet"], ...] = (),
+    own_role: Optional[str] = None,
+) -> dict[str, WeightOneExposure]:
+    """Lot Q, bloc F (Q41, NBL-D263) : ordres de production qu'un budget du poids 1 réduit pourrait refuser.
+
+    Aperçu seulement, sans effet sur le dépôt ni sur la résolution. Dans les profils de NBL-D160
+    (`hidden_budget_supported`), le budget du poids 1 peut tomber sous le budget publié : blocage industriel par les
+    flottes d'un autre camp publiées en orbite, supposées toutes en guerre et non alliées (posture et registre cachés,
+    VC au plus pour une flotte vue en total), et pertes de la surpopulation d'ouverture, supposées maximales. Les
+    dépenses s'exécutent alors par phase, puis dans l'ordre de saisie ; un ordre qui ne tient plus est refusé en entier
+    (`budget_du_poids_1_insuffisant`). Le pire cas reprend les coûts du contrôle du lot (`production_claims`), le coût
+    le plus haut des industries quand la classe n'est pas publiée, et le rang de chaque ordre dans le brouillon.
+    """
+    if not hidden_budget_supported(profile):
+        return {}
+    blockade = hidden_blockade_supported(profile)
+    shrink = population_supported(profile)
+    rank = {o.id: index for index, o in enumerate(orders)}
+    own = {w.id: w.details for w in view.worlds
+           if not isinstance(w, BlackHoleIntel) and w.seen_turn == view.turn and w.details is not None
+           and w.details.owner == view.player}
+    claims = defaultdict(list)
+    for o in orders:
+        details = own.get(o.subject)
+        if details is None or type(o.amount) is not int or o.amount <= 0:
+            continue
+        if (o.action in BUILD_ACTIONS or o.action in ALL_RESEARCH_ACTIONS or o.action in EMIGRATIONS
+                or o.action in (Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS)):
+            cost = o.amount
+        elif o.action is Action.RAISE_POPULATION_CAP:
+            cost = plan_capacity(details.cap, o.amount).production_units
+        elif o.action is Action.BUILD_INDUSTRY:
+            cost = industry_cost_range(_industry_role(details) or own_role, o.amount, conversion=False)[1]
+        else:
+            continue
+        claims[o.subject].append((o, cost))
+    found = {}
+    for ident, items in sorted(claims.items()):
+        details = own[ident]
+        published = min(details.industries, details.population, details.mp)
+        survivors = lowest_population(details) if shrink else details.population
+        lowest = min(details.industries, survivors, details.mp)
+        active = getattr(details, "active", None)
+        if local_mining_workforce_supported(profile) and details.mining_capacity and active is not None:
+            published, lowest = min(published, active), min(lowest, active)
+        if blockade:
+            hostile = sum(f.vc if isinstance(f, DetailedFleet) else f.total for f in foreign_fleets
+                          if f.world == ident and f.owner not in (None, view.player))
+            defence = 2 * details.vi + details.vp + sum(f.vc for f in view.own_fleets if f.world == ident)
+            lowest -= min(lowest, max(0, hostile - defence))
+        required = sum(cost for _, cost in items)
+        if required <= lowest or required > published:
+            continue
+        spent, exposed = 0, []
+        for o, cost in sorted(items, key=lambda item: (int(CATALOGUE[item[0].action].phase), rank[item[0].id])):
+            if spent + cost > lowest:
+                exposed.append(o.id)
+            else:
+                spent += cost
+        found[ident] = WeightOneExposure(ident, published, lowest, required, tuple(exposed))
+    return found
+
+
 def preview(
     view: Knowledge, profile: Profile, orders: tuple[Order, ...], *,
     foreign_fleets: tuple[Union["DetailedFleet", "TotalFleet"], ...] = (),
@@ -2134,8 +2210,14 @@ def preview(
                               else ({}, (), ()))
     disputing = {i for ids in disputed.values() for i in ids}
 
+    # Lot Q, bloc F (Q41, NBL-D263) : un budget du poids 1 réduit peut refuser l'ordre (NBL-D160).
+    exposed = {i for item in weight_one_exposure(view, profile, orders, foreign_fleets=foreign_fleets,
+                                                 own_role=own_role).values() for i in item.orders}
+
     def conditions_of(order):
         found = conditions[order.action]
+        if order.id in exposed:
+            found += ("refus_possible_au_poids_1",)
         if order.id in disputing:
             found += ("monde_d_autrui_pris_ou_vide_au_poids_5",)
         elif order.id in followers:

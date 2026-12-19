@@ -8,15 +8,15 @@ from typing import Optional, Protocol, Union
 
 from ._draft_route import graph_of, initial_steps
 from .coloniser import (
-    Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS, POSTURES, ROBOT_ACTIONS,
-    POPULATION_CARGO_ACTIONS,
+    Action, BUILD_ACTIONS, COMBAT_ACTIONS, CONVERT_EMIGRATIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS,
+    POSTURES, ROBOT_ACTIONS, POPULATION_CARGO_ACTIONS, WORLD_FIRE_ACTIONS,
     DIRECTIONAL_DECLARATIONS, VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported,
     armed_neutrals_supported, explorer_meva_mines_supported, missionary_penalties_supported,
     mp_loading_rights_supported, population_capture_supported, population_rights_supported,
 )
 from .knowledge import (
-    BlackHoleIntel, DetailedFleet, Knowledge, MevaWorldDetails, OwnTreasure, TotalFleet, merchant_is_published,
-    carried_people, carried_population, carried_robots, carries_bomb, lowest_population, robotized,
+    CONVERTED_DETAILS, BlackHoleIntel, DetailedFleet, Knowledge, MevaWorldDetails, OwnTreasure, TotalFleet, merchant_is_published,
+    carried_converts, carried_people, carried_population, carried_robots, carries_bomb, lowest_population, robotized,
 )
 from .published_names import PublishedNames
 
@@ -46,19 +46,23 @@ TREASURE_ORDERS = frozenset((Action.LOAD_TREASURE, Action.UNLOAD_TREASURE))
 # Lot R4 : ordres de robots d'un monde robotisé du Robotron ; « M_m T x R F_f » vise une flotte en orbite.
 ROBOT_ORDERS = (Action.BUILD_ROBOTS, Action.ROBOTS_TO_VC, Action.ROBOTS_TO_VI, Action.ROBOTS_TO_VP,
                 Action.ROBOTS_TO_INDUSTRY)
+# Lot Q, bloc F (Q40, NBL-D262) : ordres généraux, sans monde ni flotte. Seuls ces ordres resteront hors de l'écran
+# de la carte dans la refonte de l'interface.
+GENERAL_ORDERS = DIRECTIONAL_DECLARATIONS | {Action.DECLARE_JIHAD}
 TARGETED_ORDERS = (frozenset((Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.MOVE, Action.PROBE_VC, Action.ROBOTS_TO_VC))
                    | frozenset(WORLD_PROBES) | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS | TRANSFER_TO_FLEET
-                   | DIPLOMATIC_ORDERS | {Action.LOAD_TREASURE, Action.MEVA})
+                   | DIPLOMATIC_ORDERS | CONVERT_EMIGRATIONS | {Action.LOAD_TREASURE, Action.MEVA, Action.DECLARE_JIHAD})
 WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Action.RAISE_POPULATION_CAP)
 REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.MEVA, Action.ROBOT_ATTACK,
                                 *WORLD_DEVELOPMENT))
-                     | BUILD_ACTIONS | ROBOT_ACTIONS
+                     | BUILD_ACTIONS | ROBOT_ACTIONS | CONVERT_EMIGRATIONS
                      | frozenset(DRAFT_RESEARCH) | frozenset(VESSEL_TRANSFERS))
-DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | MP_ACTIONS | frozenset(POSTURES)
-                 | FLEET_SCOUTING | TREASURE_ORDERS | {Action.ROUTE, Action.NAME_WORLD, Action.PLUNDER_WORLD}
-                 | {Action.DROP_BOMB, Action.BUILD_BOMB} | POPULATION_CARGO_ACTIONS)
-# Quantité facultative : « le plus possible » (MP, et non-convertis du lot C1).
-OPTIONAL_QUANTITY = MP_ACTIONS | POPULATION_CARGO_ACTIONS
+# Quantité facultative : « le plus possible » (MP, PC du lot M5, populations des lots C1, C5 et R8).
+OPTIONAL_QUANTITY = MP_ACTIONS | POPULATION_CARGO_ACTIONS | {Action.UNLOAD_PC}
+DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | OPTIONAL_QUANTITY | frozenset(POSTURES)
+                 | FLEET_SCOUTING | TREASURE_ORDERS | WORLD_FIRE_ACTIONS
+                 | {Action.ROUTE, Action.NAME_WORLD, Action.PLUNDER_WORLD, Action.SUPPRESS_AMBUSH}
+                 | {Action.DROP_BOMB, Action.BUILD_BOMB})
 
 
 class DraftUnavailable(LookupError):
@@ -207,8 +211,13 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             own_role: Optional[str] = None) -> tuple[OrderChoice, ...]:
     """`own_role` est la classe du joueur lui-même, fournie seulement par les profils MEVA, Missionnaire et R4 à R6."""
     if world is None:
-        return tuple(OrderChoice(action, view.player, recipients) for action in Action
-                     if recipients and action in DIRECTIONAL_DECLARATIONS and action_supported(profile, action))
+        general = [OrderChoice(action, view.player, recipients) for action in Action
+                   if recipients and action in DIRECTIONAL_DECLARATIONS and action_supported(profile, action)]
+        met = tuple(sorted(set(view.encounters) - {view.player}))
+        if met and own_role == "missionnaire" and action_supported(profile, Action.DECLARE_JIHAD):
+            # Lot Q, bloc F (Q40) : « J:j » vise un joueur rencontré (NBL-D62) ; classe et délai au dépôt.
+            general.append(OrderChoice(Action.DECLARE_JIHAD, view.player, met))
+        return tuple(general)
     worlds = {item.id: item for item in view.worlds}
     intel = worlds.get(world)
     if intel is None:
@@ -226,6 +235,14 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             options.append(OrderChoice(Action.EMIGRATE, world, targets))
         options.extend(OrderChoice(action, world, targets) for action, ship in WORLD_PROBES.items()
                        if action_supported(profile, action) and getattr(intel.details, ship) > 0)
+        if action_supported(profile, Action.EMIGRATE_POPULATIONS) and not robotized(intel.details):
+            # Lot Q, bloc F (Q40) : « E x C » et « E x P » du lot M4, jusqu'ici ordres structurés seulement.
+            converts = intel.details.converts if isinstance(intel.details, CONVERTED_DETAILS) else 0
+            options.extend(OrderChoice(action, world, targets) for action in CONVERT_EMIGRATIONS
+                           if converts or action is Action.EMIGRATE_POPULATIONS)
+    if owned and action_supported(profile, Action.SUPPRESS_AMBUSH):
+        # Lot Q, bloc F (Q40) : « Z m » sur son propre monde, au poids 1 et pour ce tour (M10d).
+        options.append(OrderChoice(Action.SUPPRESS_AMBUSH, world))
     if targets:
         options.extend(OrderChoice(Action.MOVE, fleet.id, targets) for fleet in own_fleets)
     if (own_fleets and view.dep >= 2 and action_supported(profile, Action.ROUTE)
@@ -300,6 +317,11 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                 and details.owner not in (None, view.player) and not details.mining_capacity
                 and (details.vi or details.vp)):
             options.extend(OrderChoice(Action.FIRE_PROTECTIONS, f.id) for f in own_fleets if f.vc + f.vt)
+        if (details is not None and details.owner not in (None, view.player) and not details.mining_capacity
+                and (own_role != "missionnaire" or missionary_penalties_supported(profile))):
+            # Lot Q, bloc F (Q40) : « F_f * P » et « F_f * I » du lot R9 sur le monde d'orbite d'un autre joueur.
+            options.extend(OrderChoice(action, f.id) for action in sorted(WORLD_FIRE_ACTIONS, key=lambda a: a.value)
+                           if action_supported(profile, action) for f in own_fleets if f.vc + f.vt)
         for action in POSTURES:
             if action_supported(profile, action):
                 options.extend(OrderChoice(action, f.id) for f in own_fleets)
@@ -330,6 +352,9 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                     options.extend(OrderChoice(action, f.id, seen_targets) for f in own_fleets if f.vc + f.vt)
         if action_supported(profile, Action.UNLOAD_MP):
             options.extend(OrderChoice(Action.UNLOAD_MP, fleet.id) for fleet in own_fleets)
+        if action_supported(profile, Action.UNLOAD_PC):
+            # Lot Q, bloc F (Q40) : « F_f D (x) PC » du lot M5, sur tout monde ordinaire (NBL-D56).
+            options.extend(OrderChoice(Action.UNLOAD_PC, fleet.id) for fleet in own_fleets if fleet.cargo_mp)
         foreign_loading = (mp_loading_rights_supported(profile) and details is not None
                            and details.owner not in (None, view.player))
         if action_supported(profile, Action.LOAD_MP) and (owned or foreign_loading):
@@ -351,6 +376,20 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                 options.extend(OrderChoice(Action.LOAD_POPULATION, f.id, conditional_loading=foreign_cargo)
                                for f in own_fleets
                                if (f.vt or f.vc > f.cargo_mp + carried_population(f)) and not carries_bomb(f))
+        if (action_supported(profile, Action.LOAD_CONVERTS) and owned and not details.mining_capacity
+                and not robotized(details)):
+            # Lot Q, bloc F (Q40) : « C x C », « D x C », « C x P », « D x P » du lot C5, sur son propre monde.
+            mine = (details.converts if isinstance(details, CONVERTED_DETAILS) and details.faith == view.player
+                    else 0)
+            options.extend(OrderChoice(Action.UNLOAD_CONVERTS, f.id) for f in own_fleets if carried_converts(f))
+            options.extend(OrderChoice(Action.UNLOAD_POPULATIONS, f.id) for f in own_fleets
+                           if carried_population(f) + carried_converts(f))
+            if details.population > 1:
+                roomy = tuple(f for f in own_fleets
+                              if (f.vt or f.vc > f.cargo_mp + carried_people(f)) and not carries_bomb(f))
+                if mine and own_role in (None, "missionnaire"):
+                    options.extend(OrderChoice(Action.LOAD_CONVERTS, f.id) for f in roomy)
+                options.extend(OrderChoice(Action.LOAD_POPULATIONS, f.id) for f in roomy)
         if (population_capture_supported(profile) and details is not None and details.owner is None
                 and not details.mining_capacity and not lowest_population(details)):
             # Lot C4 (NBL-D125, NBL-D126) : R02 § V.3 p. 24, un monde neutre sans population (ni même un robot)
@@ -381,14 +420,14 @@ def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ..
         return next((piece.world for piece in own_treasures if piece.id == order.subject), None)
     transfer = VESSEL_TRANSFERS.get(order.action)
     if (order.action in {Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.NAME_WORLD, Action.PLUNDER_WORLD,
-                         Action.GIFT_WORLD}
+                         Action.GIFT_WORLD, Action.SUPPRESS_AMBUSH, *CONVERT_EMIGRATIONS}
             or order.action in BUILD_ACTIONS or order.action in ROBOT_ACTIONS
             or transfer is not None and transfer.source_world
             or order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT or order.action in WORLD_PROBES):
         return order.subject
     if (order.action in (Action.MOVE, Action.ROUTE, Action.GIFT_FLEET) or transfer is not None
             or order.action in OPTIONAL_QUANTITY or order.action in COMBAT_ACTIONS
-            or order.action in POSTURES or order.action in FLEET_SCOUTING
+            or order.action in POSTURES or order.action in FLEET_SCOUTING or order.action in WORLD_FIRE_ACTIONS
             or order.action in (Action.MEVA, Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB)):
         return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)
     return None

@@ -53,8 +53,14 @@ registre.
 
 ## Brouillon
 
-Le formulaire « Sans monde » des déclarations propose « Déclarer allié » et « Déclarer ennemi » vers les noms connus.
-Il ne comporte aucune maquette : la refonte de l’interface viendra plus tard.
+Lot Q, bloc F (Q42, [NBL-D264](decisions.md)) : un formulaire unique « Alliances », parmi les « Ordres généraux »,
+propose « Déclarer allié (A : j) » ou « Déclarer ennemi (E : j) » vers un joueur connu du rapport, avec l’aide sur la
+durée, la non-réciprocité et les effets. La modification d’une déclaration le reprend, présélectionné. Le serveur
+juge la saisie comme toute action du brouillon, puis `knowledge.validate` comme au dépôt.
+
+Limites : le registre n’est pas publié (R5), donc le brouillon n’affiche pas les alliances en cours ; aucune
+maquette, selon la consigne du propriétaire du projet (refonte de fin de projet). Dans cette refonte, la déclaration
+d’alliance, ordre général, pourra rester hors de l’écran de la carte.
 
 ## Mesures
 

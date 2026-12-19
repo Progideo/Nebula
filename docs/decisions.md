@@ -6718,6 +6718,64 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   mesure.
 - **Lien** : `BlockadeBudgetDependentsTests`.
 
+## NBL-D262 — Lot Q, bloc F (Q40) : le brouillon propose tous les ordres du moteur (acceptée le 19 décembre 2026)
+
+- **Constat (inventaire)** : sept actions du moteur n’étaient pas admises par le brouillon (`drafts.DRAFT_ACTIONS`) et
+  ne se déposaient qu’en ordres structurés : `SUPPRESS_AMBUSH` (« Z m », M10d), `DECLARE_JIHAD` (« J:j », M7),
+  `EMIGRATE_CONVERTS` et `EMIGRATE_POPULATIONS` (« E x C », « E x P », M4), `UNLOAD_PC` (« F_f D (x) PC », M5),
+  `FIRE_POPULATIONS` et `FIRE_INDUSTRIES` (« F_f * P », « F_f * I », R9). Quatre autres (« C x C », « D x C »,
+  « C x P », « D x P », C5) étaient admises au formulaire sans jamais être proposées par `drafts.choices`. Les
+  libellés de « Z m » et « J:j » manquaient, et six conditions de l’aperçu n’avaient pas de texte : un aperçu
+  contenant « Z m », « J:j », « E x C » ou « E x P » échouait (`KeyError`).
+- **Décision** : `drafts.choices` propose ces onze ordres d’après le seul rapport publié, avec les mêmes prédicats de
+  profil que le dépôt (`action_supported`) : « E x C » (convertis publiés) et « E x P » depuis son monde non robotisé
+  vers un monde lié ; « Z m » sur son propre monde ; « F_f D (x) PC » pour une flotte qui porte des MP, sur tout
+  monde ordinaire (NBL-D56) ; « F_f * P » et « F_f * I » d’une flotte non vide en orbite du monde d’un autre
+  joueur, vu au tour et non minier, et pour le Missionnaire seulement là où ses tirs sont admis (M6) ; la cargaison
+  du lot C5 sur son propre monde ordinaire et humain (« C x C » au seul Missionnaire, ses propres convertis) ;
+  « J:j » au Missionnaire, vers un joueur rencontré (NBL-D62). Ce sont des propositions : le serveur confronte
+  chaque saisie aux choix (`_draft_web._order`), puis `knowledge.validate` juge le lot, comme au dépôt
+  (`GameTurns.submit`). Aucun ordre ne contourne le dépôt ; ni la résolution ni le format publié ne changent.
+- **Ordres généraux** : `drafts.GENERAL_ORDERS` (déclarations directionnelles et Jihad) sont les seuls ordres sans
+  monde ni flotte. Ils sont regroupés sous « Ordres généraux ». Règle du propriétaire pour la refonte : tous les
+  autres ordres se créeront sur l’écran de la carte.
+- **Rappel avant envoi** : « F_f D (x) PC » compte comme un ordre de flotte (`_send_checks`).
+- **Lien** : `tests/test_lot_q_interface.py` (`Q40InventoryTests`).
+
+## NBL-D263 — Lot Q, bloc F (Q41) : refus possible au poids 1 signalé par le brouillon (acceptée le 19 décembre 2026)
+
+- **Question** : depuis P7 (NBL-D160), un ordre de production peut être refusé quand le budget du poids 1 (blocage
+  par une flotte dont la posture est cachée, pertes de la surpopulation d’ouverture) tombe sous le budget publié.
+  L’aperçu ne le disait pas.
+- **Décision** : `knowledge.weight_one_exposure` calcule, dans les profils de `hidden_budget_supported`, le budget au
+  pire de chaque monde propre : population au plus bas après l’ouverture (`population_supported`), puis blocage
+  (`hidden_blockade_supported`) par toutes les flottes d’un autre camp publiées en orbite, supposées en guerre et non
+  alliées (registre non publié) ; une flotte vue en total compte tous ses vaisseaux comme VC ; défense
+  2 × VI + VP + VC propres en orbite (NBL-D07). Si les dépenses du lot dépassent ce budget sans dépasser le budget
+  publié, il rejoue la règle de NBL-D160 (par phase, puis dans l’ordre de saisie du brouillon) et désigne les ordres
+  refusés dans ce pire cas. Mêmes coûts que `production_claims`, avec le coût le plus haut des industries quand la
+  classe n’est pas publiée.
+- **Affichage** : condition `refus_possible_au_poids_1` sur ces ordres, dans la liste du brouillon (sans attendre
+  l’aperçu), dans l’aperçu (avec le budget au pire par monde) et dans le rappel avant envoi. Le pire cas n’est
+  qu’une possibilité : avec une flotte en paix ou alliée, rien n’est refusé. Le dépôt ne change pas
+  (l’auteur ignore la posture adverse, lecture écartée de NBL-D160).
+- **Contrôle** : sous une flotte réellement en guerre, les ordres signalés sont exactement ceux que la résolution
+  refuse (`budget_du_poids_1_insuffisant`) dans les galaxies des recettes de P7.
+- **Lien** : `Q41WeightOneTests`, `Q41DepositDialogTests`, `tests/browser/recette_lot_q_interface.test.cjs`.
+
+## NBL-D264 — Lot Q, bloc F (Q42) : formulaire d’alliances du brouillon (acceptée le 19 décembre 2026)
+
+- **Décision** : dans `alliances/1`, « A : j » et « E : j » forment un seul formulaire « Alliances » parmi les ordres
+  généraux : choix de la déclaration (`action`) et du joueur connu dans le rapport (`cible`), aide sur la durée, la
+  non-réciprocité et les effets (NBL-D170 à NBL-D178). La modification d’une déclaration réutilise ce formulaire,
+  présélectionné. Le serveur traite la déclaration choisie comme toute action du brouillon (`_draft_web._order`,
+  puis `validate` : `declarations_contradictoires`, noms connus).
+- **Limite** : le registre des alliances n’est pas publié (R5) : le brouillon ne montre pas les alliances en cours.
+- **Maquette** : aucune. Selon la consigne du propriétaire du projet, l’interface reste fonctionnelle et sobre, dans
+  le style du brouillon, en attendant la refonte de fin de projet ; la déclaration d’alliance, ordre général, pourra
+  rester hors de l’écran de la carte.
+- **Lien** : `Q42AllianceFormTests`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

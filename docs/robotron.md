@@ -1302,8 +1302,9 @@ population détruite), § VIII.1 p. 47 (poids 14). Décisions
   qu’une condition (NBL-D144).
 - **Reprise** (NBL-D153) : plan recalculé sur l’état d’avant les tirs, évènements, issues et points d’industries
   comparés ; populations tuées dans le contrôle des droits de R8.
-- **Brouillon** : libellés de l’ordre, des conditions et des refus dans `_draft_html` ; le brouillon ne propose pas
-  encore ces ordres (choix et formulaires à valider sur maquette, comme les autres lots).
+- **Brouillon** : libellés de l’ordre, des conditions et des refus dans `_draft_html`. *Lot Q, bloc F (Q40,
+  NBL-D262)* : le brouillon propose « F_f * P » et « F_f * I » pour une flotte non vide en orbite d’un monde d’autrui
+  vu au tour et non minier ; formulaires sobres, sans maquette, en attendant la refonte de l’interface.
 
 Exemples (tests `tests/test_robotron_tirs.py`) : FM (M, 10 VC, ATT 1) sur J0 (J, 10 habitants, 2 VP, DEF 1) :
 5 pertes, 2 VP puis 3 humains ; M marque 4 points de vaisseaux et 6 de populations, puis prend J0 sans protection.
@@ -1377,7 +1378,8 @@ résolutions (`resolve_turn`) des modules de test de C1 à C5, R1 à R8, M7 et `
   (NBL-D199) : les protections d’abord, puis le tir sur le monde sur les VP ou VI restants.
 - Martyrs et convertis d’un monde : hors de la chaîne du Robotron ; repris dans la chaîne du Missionnaire par le
   lot « Martyrs » (`missionnaire-tirs/1`, NBL-D179 à NBL-D185, voir [missionnaire.md](missionnaire.md#lot--martyrs---profil-missionnaire-tirs1)).
-- Le brouillon web affiche ces ordres (libellés, conditions, refus) mais ne les propose pas encore.
+- ~~Le brouillon web affiche ces ordres mais ne les propose pas encore.~~ Levé par le lot Q, bloc F (Q40,
+  NBL-D262) ; le dépôt et la résolution sont inchangés.
 - Les contrôles de R8 qui ignorent les tirs (registre des robots, ensemble robotisé) sont comptés à part sur les
   tours qui en portent ; R9 les remplace par son plan recalculé et ses contrôles d’état.
 
