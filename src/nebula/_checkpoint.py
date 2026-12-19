@@ -28,7 +28,7 @@ from . import coloniser as _engine
 from ._combat_turn import IDLE_SHOOTER, IDLE_TARGET
 from ._blockade_turn import BlockadeWindow
 from .industry_blockade import BlockadeOutsideSlice
-from ._ambush_turn import AmbushOutsideSlice, plan_fleet_ambushes
+from ._ambush_turn import AmbushOutsideSlice, plan_fleet_ambushes, plan_shield_ambushes, route_trail
 from ._route_turn import transit_outside_slice
 from ._jihad_turn import jihad_targets
 from ._world_fire_turn import emptied_worlds, plan_world_fire, world_fire_events
@@ -1547,11 +1547,6 @@ def _valid_result_combat_fallback(initial, orders, result) -> bool:
                     and o.phase == CATALOGUE[fire[o.id].action].phase for o in marked))
 
 
-# Lot M (NBL-D213) : pertes d'embuscade publiées, dans l'ordre du moteur (VC, VT, MP), chacune au plus une fois.
-_AMBUSH_LOSS_ORDERS = tuple([f"perte_{k}_embuscade" for k in kinds] for kinds in (
-    (), ("vc",), ("vt",), ("mp",), ("vc", "vt"), ("vc", "mp"), ("vt", "mp"), ("vc", "vt", "mp")))
-
-
 def _valid_crossed_routes(initial, orders, result) -> bool:
     """Lots K et L (NBL-D206, NBL-D207, NBL-D208, NBL-D209) : trajets croisés, recalculés depuis le lot gelé et les
     cadres.
@@ -1571,7 +1566,11 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
     - lot L (NBL-D209) : chaque perte de combat de ces flottes est publiée avec un tir (`tir_flotte`) dont l'auteur
       avait, au lot gelé, un ordre de tir sur elle, et aucun ordre de mouvement.
     Lot O (NBL-D214) : un mouvement croisant (trajet) pris en embuscade est contrôlé sur son propre trajet comme le
-    trajet croisé de NBL-D213 (`ambush_author`) ; tout autre mouvement croisant pris en embuscade est refusé.
+    trajet croisé de NBL-D213 ; tout autre mouvement croisant pris en embuscade est refusé. Lot Q, bloc D (NBL-D249) :
+    les flottes restées sur les mondes traversés, les `Z m` et les embuscades (auteures, montants, trajectoire) du
+    trajet croisé et de ses mouvements croisants ne sont plus contrôlés ici mais par `_valid_result_routes`, qui rejoue
+    la fonction de la résolution ; sans embuscade de flotte, seule une flotte d'un autre joueur restée en guerre, non
+    vidée, sans mouvement ni ordre exclusif fait refuser ici (Q25, NBL-D246).
     Dans les profils à embuscade, un trajet vidé par une embuscade avant le monde croisé n'est pas concerné (la base
     l'immobilisait sans examiner la suite, NBL-D167). Les mouvements par un trou noir ne sont pas recalculés ici
     (tirage contrôlé par le plan). Ailleurs, rien n'est contrôlé ici.
@@ -1589,8 +1588,6 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
     exits = {e.subject: e.target for e in combat if e.kind == "sortie_trou_noir"}
     moves = [o for o in orders if o.action in (Action.MOVE, Action.ROUTE)]
     movers = {o.subject for o in moves}
-    suppressed = {o.subject for o in orders if o.action is Action.SUPPRESS_AMBUSH}
-    allied = frozenset(result.alliance_grants or ())
 
     def reached(o):
         if o.action is Action.ROUTE:
@@ -1617,38 +1614,18 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
         elif e.kind in ("perte_vc_embuscade", "perte_vt_embuscade") and type(e.amount) is int:
             ambush_lost[e.subject] += e.amount
 
-    checked, defenders = {}, {}
-    # Une flotte dont un ordre exclusif est resté au lot ne fait pas d'embuscade (§ VII.1.5 p. 40). Comme le moteur
-    # (`plan_fleet_ambushes`), seul un refus du poids 1 (`HIDDEN_BUDGET_REFUSAL`, recalculé par
-    # `_valid_result_budget`) retire l'ordre du lot ; toute autre issue, appliquée ou non (par exemple
-    # `condition_non_remplie`), prouve qu'il y est resté (NBL-D212).
+    checked = {}
+    # Une flotte dont un ordre exclusif est resté au lot ne fait pas d'embuscade (§ VII.1.5 p. 40). Comme le moteur,
+    # seul un refus du poids 1 (`HIDDEN_BUDGET_REFUSAL`, recalculé par `_valid_result_budget`) retire l'ordre du lot ;
+    # toute autre issue, appliquée ou non (par exemple `condition_non_remplie`), prouve qu'il y est resté (NBL-D212).
     withdrawn = {o.id for o in result.outcomes if getattr(o, "reason", None) == HIDDEN_BUDGET_REFUSAL}
     committed = {o.subject for o in orders if CATALOGUE[o.action].exclusive and o.id not in withdrawn}
-
-    def ambush_author(route):
-        """Lots M et O : flottes d'un autre camp restées sur les mondes traversés du trajet (NBL-D211, NBL-D213) ;
-        renseigne `defenders` si le trajet subit une embuscade. Faux si le tour aurait levé."""
-        if set(route.path[:-1]) & suppressed:
-            return False
-        standing = [f for f in before.values()
-                    if f.world in set(route.path[:-1]) and f.owner != route.player and f.id not in movers
-                    and left(f.id) > 0 and not f.peaceful and (f.owner, route.player) not in allied]
-        if route.subject in ambushed:
-            sites = ambushed[route.subject]
-            if (len(sites) != 1 or sites[0] not in route.path[:-1] or len(standing) != 1
-                    or standing[0].world != sites[0] or standing[0].owner is None
-                    or standing[0].id in committed):
-                return False
-            defenders[route.subject] = standing[0].id
-            return True
-        return not standing
 
     for route in (o for o in moves if o.action is Action.ROUTE and isinstance(o.path, tuple)):
         crossing = route.path[:-1]
         if ambush and route.subject in ambushed and left(route.subject) <= ambush_lost[route.subject]:
-            # NBL-D167 : vidée par l'embuscade, la flotte était immobilisée et la base n'examinait pas la suite ; un
-            # monde croisé jusqu'à celui de l'embuscade, ou une embuscade survécue, aurait levé (contrôle ci-dessous).
-            stop = ambushed[route.subject][0]
+            # NBL-D167 : vidée par l'embuscade, la flotte était immobilisée et la base n'examinait pas la suite.
+            stop = ambushed[route.subject][-1]
             crossing = crossing[:crossing.index(stop) + 1] if stop in crossing else crossing
         crossing = set(crossing)
         others = [o for o in moves if o.player != route.player and crossing & set(reached(o))
@@ -1658,29 +1635,16 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
                        and before[o.subject].world in crossing and left(o.subject) > 0 and o not in others]
         if not others:
             continue
-        # Une flotte vidée par les tirs ne traverse rien : la base n'examinait pas son trajet.
-        if left(route.subject) > 0:
-            if ambush:
-                # Lot M (NBL-D211) : une flotte en paix au cadre qui précède « 14 », ou d'un joueur qui a déclaré
-                # alliée celui du trajet (alliances publiées), n'aurait pas levé. NBL-D213 : si le trajet subit une
-                # embuscade, la seule autre flotte admise est son auteure, seule sur le monde de l'embuscade.
-                # Lot O (NBL-D214) : un mouvement croisant (trajet) pris en embuscade est contrôlé de même sur son
-                # propre trajet ; tout autre mouvement croisant pris en embuscade levait toujours.
-                for x in [route] + [x for x in others if x.subject in ambushed]:
-                    if x.action is not Action.ROUTE or not isinstance(x.path, tuple):
-                        return False
-                    if not ambush_author(x):
-                        return False
-                if crossing & suppressed:
-                    return False
-            elif any(f.world in crossing and f.owner != route.player for f in before.values()):
-                return False
-        else:
-            # Lot P : le trajet vidé par les tirs n'est pas examiné, mais un mouvement croisant pris en embuscade
-            # l'est sur son propre trajet comme ci-dessus (NBL-D214) ; sinon il serait refusé plus bas.
-            for x in (x for x in others if x.subject in ambushed):
-                if x.action is not Action.ROUTE or not isinstance(x.path, tuple) or not ambush_author(x):
-                    return False
+        # Lot Q, bloc D : les flottes restées sur les mondes traversés, les annulations `Z m`, les protections et les
+        # embuscades (auteures, montants, trajectoire) du trajet croisé et des mouvements qui le croisent sont
+        # recalculés par `_valid_result_routes`, qui rejoue la fonction de la résolution (`plan_fleet_ambushes`, ou
+        # `transit_outside_slice` et `plan_shield_ambushes`) ; NBL-D211 à NBL-D214 y sont compris. Sans embuscade
+        # de flotte, une flotte d'un autre joueur restée en guerre, non vidée, sans ordre exclusif, aurait levé
+        # (NBL-D207 ; lot Q, Q25, NBL-D246 : en paix, partie, vidée ou avec un ordre exclusif, elle n'interagit pas).
+        if not ambush and left(route.subject) > 0 and any(
+                f.world in crossing and f.owner != route.player and left(f.id) > 0 and not f.peaceful
+                and f.id not in movers and f.id not in committed for f in before.values()):
+            return False
         checked[route.id] = route
         for o in others:
             if not (o.action is Action.MOVE and kinds.get(o.target) == "trou_noir"):
@@ -1705,8 +1669,11 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
                                            and a.target == o.subject for a in orders):
                 return False
         remaining = left(o.subject)
-        if o.subject in ambushed and o.subject not in defenders:
-            return False
+        if o.subject in ambushed:
+            # Lot Q, bloc D : trajet pris en embuscade, trajectoire exacte contrôlée par `_valid_result_routes`.
+            if o.action is not Action.ROUTE or not isinstance(o.path, tuple) or remaining <= 0:
+                return False
+            continue
         trail = [e for e in combat if e.subject == o.subject
                  and e.kind in ("saut_trajet", "deplacement", "embuscade", "perte_vc_embuscade",
                                 "perte_vt_embuscade", "perte_mp_embuscade")]
@@ -1719,24 +1686,6 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
             continue
         expected = ([Event("14", "saut_trajet", o.subject, o.player, step) for step in o.path]
                     if o.action is Action.ROUTE else [Event("14", "deplacement", o.subject, o.player, o.target)])
-        if o.subject in defenders:
-            # NBL-D213 : embuscade ordinaire (NBL-D167 si elle vide la flotte) au seul monde de l'embuscade.
-            site = ambushed[o.subject][0]
-            index = o.path.index(site)
-            stopped = remaining <= ambush_lost[o.subject]
-            losses = trail[index + 2:index + 2 + sum(e.kind.startswith("perte_") for e in trail)]
-            loss_kinds = [e.kind for e in losses]
-            if (loss_kinds not in _AMBUSH_LOSS_ORDERS or any(
-                    e.target != defenders[o.subject] or type(e.amount) is not int or e.amount <= 0
-                    or e.player != o.player for e in losses)):
-                return False
-            sauts = expected[:index + 1] if stopped else expected
-            expected = (sauts[:index + 1] + [Event("14", "embuscade", o.subject, o.player, site)] + losses
-                        + sauts[index + 1:])
-            if (outcome.applied == stopped or getattr(outcome, "reason", None) != ("flotte_vide" if stopped else None)
-                    or trail != expected or landed.world != (site if stopped else o.path[-1])):
-                return False
-            continue
         if (not outcome.applied or getattr(outcome, "reason", None) is not None or trail != expected
                 or landed.world != expected[-1].target):
             return False
@@ -1819,7 +1768,13 @@ def _valid_result_routes(initial, orders, result) -> bool:
       vide, NBL-D167) et finit, au cadre « 14 », sur le monde et avec les vaisseaux du plan ; aucun autre évènement
       d'embuscade (Q7 : embuscade retirée ou ajoutée ; Q8 : montants) ;
     - autres profils : `transit_outside_slice` ne lève pas (protections ou flottes d'autrui sur un monde traversé), et
-      aucun évènement d'embuscade.
+      aucun évènement d'embuscade ; dans ceux de `crossed_routes_supported` (lot Q, bloc D), avec les flottes à ordre
+      exclusif resté au lot (Q25, NBL-D246), puis `plan_shield_ambushes` rend les embuscades des VI et VP (Q22,
+      NBL-D244), contrôlées comme ci-dessus.
+    Lot Q, bloc D : `plan_fleet_ambushes` reçoit `extended` (Q20, Q21, Q22, Q24 ; NBL-D242 à NBL-D245), et la
+    trajectoire attendue vient de `route_trail`, partagé avec la résolution (plusieurs embuscades, plusieurs auteures,
+    parts de NBL-D60). Une flotte armée d'un monde traversé, au cadre qui précède « 14 », vient de l'instantané ou d'un
+    ordre du lot gelé qui la nomme (NBL-D249).
     Un trajet d'une flotte vidée par les tirs ne publie aucun saut, issue `flotte_vide`.
     """
     published = Counter(e for e in result.events if e.kind in _AMBUSH_KINDS)
@@ -1864,24 +1819,40 @@ def _valid_result_routes(initial, orders, result) -> bool:
         else:
             eligible.append((o, (o.target,)))
     traversed = {step for o, path in eligible for step in path[:-1]}
+    # Lot Q, bloc D (NBL-D243) : une flotte armée sur un monde traversé peut désormais être une des auteures d'une
+    # embuscade concertée, ou une flotte tolérée (Q20, Q25) ; elle doit venir de l'instantané ou d'un ordre du lot
+    # gelé qui la nomme (construction, transfert), non des seuls cadres.
+    known = {f.id for f in initial.fleets} | {o.subject for o in orders} | {o.target for o in orders}
+    if any(f.world in traversed and f.vc + f.vt and f.id not in known for f in fleets.values()):
+        return False
     expected_shields = _protections_before_fourteen(initial, live, result, traversed)
     framed = {w.id: (w.vi, w.vp) for w in before.worlds}
     if expected_shields is None or any(framed.get(ident) != shields for ident, shields in expected_shields.items()):
         return False
     players = {p.id: p for p in result.players}
     crossings = crossed_routes_supported(profile)
+    exclusive = {o.subject for o in live if CATALOGUE[o.action].exclusive}
+    suppressed = ({o.subject: o.player for o in live if o.action is Action.SUPPRESS_AMBUSH}
+                  if capture_supported(profile) else {})
     try:
         if fleet_ambush_supported(profile):
-            suppressed = ({o.subject: o.player for o in live if o.action is Action.SUPPRESS_AMBUSH}
-                          if capture_supported(profile) else {})
+            # Lot Q, bloc D (NBL-D242 à NBL-D245) : la même fonction que la résolution, mêmes règles (`extended`).
             planned = plan_fleet_ambushes(
-                tuple(eligible), fleets, worlds, players, {o.subject for o in live if CATALOGUE[o.action].exclusive},
+                tuple(eligible), fleets, worlds, players, exclusive,
                 suppressed=suppressed, fallback=_engine.combat_fallback_supported(profile),
-                alliances=frozenset(result.alliance_grants or ()), crossings=crossings)
-        else:
-            if transit_outside_slice(tuple(eligible), fleets, worlds, crossings=crossings):
+                alliances=frozenset(result.alliance_grants or ()), crossings=crossings, extended=True)
+        elif not crossings:
+            if transit_outside_slice(tuple(eligible), fleets, worlds):
                 return False
             planned = {}
+        else:
+            # Lot Q, bloc D : flottes présentes sans embuscade (Q25, NBL-D246), protections qui embusquent (Q22,
+            # NBL-D244), comme la résolution.
+            if transit_outside_slice(tuple(eligible), fleets, worlds, crossings=True, exclusive=frozenset(exclusive)):
+                return False
+            planned = plan_shield_ambushes(tuple(eligible), fleets, worlds, players, suppressed=suppressed,
+                                           fallback=_engine.combat_fallback_supported(profile),
+                                           alliances=frozenset(result.alliance_grants or ()))
     except (AmbushOutsideSlice, KeyError, ValueError):
         return False
     outcomes = defaultdict(list)
@@ -1901,16 +1872,7 @@ def _valid_result_routes(initial, orders, result) -> bool:
             continue
         ambush = planned.get(o.subject)
         stopped = ambush is not None and not (ambush.survivor.vc + ambush.survivor.vt)
-        expected = []
-        for index, step in enumerate(o.path[:ambush.step + 1] if stopped else o.path):
-            expected.append(Event("14", "saut_trajet", o.subject, o.player, step))
-            if ambush is not None and ambush.step == index:
-                damage = ambush.damage
-                expected.append(Event("14", "embuscade", o.subject, o.player, step))
-                for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
-                    if amount:
-                        expected.append(Event("14", f"perte_{kind}_embuscade", o.subject, o.player, ambush.defender,
-                                              amount))
+        expected = route_trail(o.subject, o.player, o.path, ambush, Event)
         if trail != expected or len(issued) != 1 or type(issued[0]) is not Outcome:
             return False
         if (issued[0].applied, issued[0].reason) != (not stopped, "flotte_vide" if stopped else None):
@@ -1921,6 +1883,65 @@ def _valid_result_routes(initial, orders, result) -> bool:
             return False
         covered.update(e for e in expected if e.kind in _AMBUSH_KINDS)
     return covered == published
+
+
+def _valid_protection_fire_idle(initial, orders, result) -> bool:
+    """Lot Q, bloc D (Q23, NBL-D248) : tir sur des protections absentes, sans effet (`cible_vide`).
+
+    Pour chaque ordre `FIRE_PROTECTIONS` resté au lot : le monde visé est celui de la flotte au cadre qui précède
+    « 14 » (et, si la flotte figure à l'instantané, celui de l'instantané : aucun mouvement avant le poids 14). Ses VI
+    et VP à ce cadre doivent être ceux que donnent l'instantané et le lot gelé (`_protections_before_fourteen`, Q13).
+    L'issue `cible_vide` (non appliquée, une seule, joueur et poids de l'ordre, sans `tir_protections` ni perte
+    `perte_vi_combat` / `perte_vp_combat` de ce tireur) est exigée si et seulement si ces VI et VP sont nuls ; une
+    flotte tireuse vide relève toujours de `tir_protections_flotte_vide_hors_tranche` (la résolution lève).
+    """
+    fire = [o for o in orders if o.action is Action.FIRE_PROTECTIONS]
+    idle = {o.id for o in result.outcomes if getattr(o, "reason", None) == IDLE_TARGET}
+    if not fire:
+        return True
+    labels = [frame.phase for frame in result.phases]
+    fire_ids = {o.id for o in fire}
+    if "14" not in labels or labels.index("14") == 0:
+        return not (idle & fire_ids)
+    before = result.phases[labels.index("14") - 1]
+    fleets = {f.id: f for f in before.fleets}
+    opening = {f.id: f.world for f in initial.fleets}
+    framed = {w.id: (w.vi, w.vp) for w in before.worlds}
+    withdrawn = {o.id for o in result.outcomes if getattr(o, "reason", None) == HIDDEN_BUDGET_REFUSAL}
+    live = tuple(o for o in orders if o.id not in withdrawn)
+    by_order = Counter(o.id for o in result.outcomes)
+    outcomes = {o.id: o for o in result.outcomes}
+    sites = {}
+    for o in fire:
+        if o.id in withdrawn:
+            if o.id in idle:
+                return False
+            continue
+        fleet = fleets.get(o.subject)
+        if fleet is None or opening.get(o.subject, fleet.world) != fleet.world:
+            return False
+        sites[o.id] = fleet.world
+    expected = _protections_before_fourteen(initial, live, result, set(sites.values()))
+    if expected is None:
+        return False
+    for o in fire:
+        if o.id not in sites:
+            continue
+        shields = expected.get(sites[o.id])
+        if shields is None or framed.get(sites[o.id]) != shields:
+            return False
+        empty = not sum(shields)
+        if empty != (o.id in idle):
+            return False
+        if empty:
+            outcome = outcomes[o.id]
+            if (by_order[o.id] != 1 or outcome.applied or outcome.player != o.player
+                    or outcome.phase != CATALOGUE[o.action].phase
+                    or any(e.phase == "14" and (e.kind == "tir_protections" and e.subject == o.subject
+                                                or e.kind in ("perte_vi_combat", "perte_vp_combat")
+                                                and e.target == o.subject) for e in result.events)):
+                return False
+    return True
 
 
 def _valid_result_robot_attacks(initial, orders, result) -> bool:
@@ -2487,6 +2508,7 @@ def _restore_turn(app, plans, record):
     _require(_valid_result_robot_transforms(batch.engine_batch.orders, result, initial))
     _require(_valid_crossed_routes(initial, batch.engine_batch.orders, result))
     _require(_valid_result_routes(initial, batch.engine_batch.orders, result))
+    _require(_valid_protection_fire_idle(initial, batch.engine_batch.orders, result))
     _require(_valid_destroyed_populations(initial, batch.engine_batch.orders, result))
     _require(_valid_result_bombs(initial, batch.engine_batch.orders, result))
     _require(_valid_emigration_captures_ordered(result))

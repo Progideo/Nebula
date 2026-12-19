@@ -20,6 +20,7 @@ from nebula._route_turn import transit_outside_slice
 import test_robotron_cargaison as r8
 import test_robotron_combat as r2
 import tours_combines_mesure as mesure
+from parite_fuzz import before_d
 from test_missionnaire_conversion import war
 from test_tours_combines import restore_forged
 
@@ -96,8 +97,17 @@ class CrossedRouteTests(unittest.TestCase):
             orders = (ROUTE_J, MOVE_E) + ((Order("k1", "K", Action.MOVE, "FK", "J0"),)
                                           if name == "flotte_tierce_qui_part" else ())
             with self.subTest(name):
-                with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
+                with before_d(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
                     r2.finish(*orders, state=state)
+                if name == "flotte_tierce_en_orbite":
+                    # En guerre, immobile, sans ordre exclusif : elle ferait l'embuscade que ce profil n'a pas.
+                    with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
+                        r2.finish(*orders, state=state)
+                else:
+                    # Lot Q, bloc D : en paix ou partie (Q25, NBL-D246), elle n'interagit pas ; les VI de M
+                    # embusquent (Q22, NBL-D244).
+                    result = r2.finish(*orders, state=state)
+                    self.assertEqual(name == "protections", "embuscade" in {e.kind for e in result.events})
 
     def test_other_profiles_still_raise(self):
         # Hors de la garde NBL-D70 (ici `trajet-ordinaire/1` et sa base), rien ne change (NBL-D55).
@@ -160,7 +170,8 @@ class CrossedRouteCheckpointTests(unittest.TestCase):
         from nebula.coloniser import Fleet
 
         def plant(r):
-            fm = Fleet("FM", "M", "M0", 0, 0, 0, True)
+            # Lot Q, bloc D (Q25, NBL-D246) : vide ou en paix, elle n'interagirait plus ; armée et en guerre, si.
+            fm = Fleet("FM", "M", "M0", 1, 0, 0, False)
             return replace(r, phases=tuple(replace(p, fleets=tuple(sorted(p.fleets + (fm,), key=lambda f: f.id)))
                                            for p in r.phases))
         self.assertEqual(restore_forged(crossing_state(), LOTS_ARRIVAL, plant), "point_de_reprise_incoherent")

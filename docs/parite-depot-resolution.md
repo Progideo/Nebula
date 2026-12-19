@@ -1799,7 +1799,7 @@ joue son candidat sous `before_p8`.
   tirs (D11) est commune, sans tireur ; comme NBL-D67 ne compte que les tirs isolés, elle ne rapporte pas de points au
   Robotron. *Réglé par le lot Q* (NBL-D220) : parts de NBL-D68 et VI ou VP de NBL-D69, comme dans `robotron-combat/1`.
 - **Trésor en embuscade** : une flotte qui porte un trésor et subit une embuscade reste refusée
-  (`contenant_de_tresor_non_statique`) ; le fuzz n’en tire pas.
+  (`contenant_de_tresor_non_statique`) ; le fuzz n’en tire pas. *Levé par le lot Q, bloc D (NBL-D247).*
 - **Refus démasqués** : `interaction_en_trajet` (trajets croisés, protections restantes après un tir) et la
   surpopulation à l’arrivée, information cachée, sont désormais les seuls refus dus aux ordres des profils lançables ;
   ils demandent une règle (hors de P8).
@@ -2241,9 +2241,12 @@ PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer ref.json 
 ### Limites de K
 
 - Protections d’un autre joueur construites au même tour sur le monde traversé (21 sur 82) : l’embuscade des VI et VP
-  n’existe dans aucun profil sans embuscade ; levée maintenue.
+  n’existe dans aucun profil sans embuscade ; levée maintenue. *Levé par le lot Q, bloc D (NBL-D244)* : les
+  protections d’un joueur embusquent (`plan_shield_ambushes`) ; seules celles d’un monde neutre lèvent encore.
 - Flotte d’un autre camp présente sur le monde traversé avant les déplacements, même si elle part ou est en paix :
-  levée maintenue (aucun cas combiné mesuré ; le dépôt refuse le cas publié, NBL-D156).
+  levée maintenue (aucun cas combiné mesuré ; le dépôt refuse le cas publié, NBL-D156). *Levé en partie par le lot Q,
+  bloc D (NBL-D246)* : vide, en paix, partie ou avec un ordre exclusif, elle n’interagit plus ; seule une flotte en
+  guerre immobile sans ordre exclusif lève encore.
 - Profils hors de la garde NBL-D70 : `parite_fuzz.py` (12 profils lançables, sans embuscade) compte 167 levées
   « dues aux ordres » de ce code sur 300 galaxies ; un classement instrumenté (levées de `transit_outside_slice` vues
   sur les mêmes 300 galaxies, 35) en attribue 34 au mouvement d’un autre joueur, comme ici, et 1 à des protections. Ces profils (`trajet-ordinaire/1`, `pilote-ordinaire/*`,
@@ -2251,7 +2254,8 @@ PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer ref.json 
   les y étendre demande un comparateur de `parite_fuzz.py` admettant ces tours. Levé en partie par L (ci-dessous).
 - Le joueur dont la flotte arrive sur un monde traversé n’apprend pas le passage (R02 p. 40 le publie entre
   accolades) : format publié inchangé, comme pour une flotte en paix des profils à embuscade.
-- Point de reprise : les protections du monde traversé ne sont pas recalculées (cadres publiés).
+- Point de reprise : les protections du monde traversé ne sont pas recalculées (cadres publiés). *Levé par le lot Q,
+  bloc B (NBL-D231).*
 
 
 ## L — trajets des profils lançables
@@ -2356,7 +2360,8 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-l          # et 
 - Embuscade sur le trajet croisé ou sur un mouvement qui le croise : levée maintenue (36 : trajet croisé pris en
   embuscade 20 + 15 avec `--pirates`, mouvement croisant pris en embuscade 1 ; correction de la revue, le texte
   initial disait 35) ; le point de reprise ne recalcule pas l’embuscade. Repris par M (NBL-D213).
-- Protections construites au même tour (NBL-D210) et protections publiées : levée maintenue.
+- Protections construites au même tour (NBL-D210) et protections publiées : levée maintenue. *Levé par le lot Q,
+  bloc D (NBL-D244)*, sauf protections d’un monde neutre.
 - Chaîne du Missionnaire, Explorateurs, maillons non lançables sans embuscade : non touchés.
 - Comme K, le joueur dont la flotte arrive n’apprend pas le passage de l’autre (format publié inchangé).
 
@@ -2447,9 +2452,12 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-m          # et 
 
 ### Limites de M
 
-- Flotte en guerre avec un ordre exclusif restée sur le monde croisé : levée maintenue (NBL-D212 ; 3 + 1).
-- Embuscade multiple, mouvement croisant pris en embuscade, `Z m`, protections : levée maintenue.
-- Les montants d’une embuscade ne sont pas recalculés par le point de reprise (comme pour toute embuscade).
+- Flotte en guerre avec un ordre exclusif restée sur le monde croisé : levée maintenue (NBL-D212 ; 3 + 1). *Levé par
+  le lot Q, bloc D (NBL-D242).*
+- Embuscade multiple, mouvement croisant pris en embuscade, `Z m`, protections : levée maintenue. *Levés par O
+  (mouvement croisant) et par le lot Q, bloc D (NBL-D243 à NBL-D245).*
+- Les montants d’une embuscade ne sont pas recalculés par le point de reprise (comme pour toute embuscade). *Levé par
+  le lot Q, bloc B (NBL-D226).*
 - `--reprise-l` et `--reprise-m` sur `alliances/1` finissent souvent en `depot_refuse_au_cycle` : l’ouverture de
   `parite_fuzz` reprend les rapports de `test_cargaison_declarations`, qui ne font pas connaître les autres joueurs ;
   le dépôt du cycle réel refuse alors des lots que le filtre du fuzz acceptait (déclarations visant un autre joueur).
@@ -2528,11 +2536,16 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-o --base=7      
 
 ### Limites de O
 
-- Embuscade par plusieurs flottes (même monde ou plusieurs mondes traversés) : levée maintenue (NBL-D215).
-- Flotte en guerre avec un ordre exclusif (NBL-D212), protections (NBL-D210), `Z m` : levée maintenue.
+- Embuscade par plusieurs flottes (même monde ou plusieurs mondes traversés) : levée maintenue (NBL-D215). *Levé
+  par le lot Q, bloc D (NBL-D243)* : tir concentré, embuscades dans l’ordre du trajet.
+- Flotte en guerre avec un ordre exclusif (NBL-D212), protections (NBL-D210), `Z m` : levée maintenue. *Levés par le
+  lot Q, bloc D (NBL-D242, NBL-D244, NBL-D245).*
 - Un mouvement croisant pris en embuscade dont le trajet a une autre flotte d’un autre camp restée en guerre, même
-  avec un ordre exclusif, lève toujours (condition de NBL-D213 appliquée à son trajet).
-- Les montants d’une embuscade ne sont pas recalculés par le point de reprise (comme pour toute embuscade).
+  avec un ordre exclusif, lève toujours (condition de NBL-D213 appliquée à son trajet). *Depuis le lot Q, bloc D :
+  une flotte en guerre sans ordre exclusif y est une auteure de plus (NBL-D243) ; avec un ordre exclusif, elle est
+  tolérée (NBL-D242).*
+- Les montants d’une embuscade ne sont pas recalculés par le point de reprise (comme pour toute embuscade). *Levé par
+  le lot Q, bloc B (NBL-D226).*
 - Peu de cas : 6 tours nouvellement résolus sur les cinq séries mesurées.
 
 ## Lot Q — bloc A
@@ -2795,6 +2808,124 @@ PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py scenes 13 3000 --tra
   robots sur un même monde, lève toujours (refusé au dépôt).
 - Q18 : inatteignable (les VC sont détruits avant les VT) ; testé en appel direct seulement.
 - Point de reprise : le combat du poids 14 et les tirs sur les populations restent lus de leurs évènements (NBL-D226).
+
+## Lot Q — bloc D
+
+Lot Q, bloc D ([NBL-D242](decisions.md) à [NBL-D249](decisions.md)) : trajets, embuscades, protections et trésor
+(points Q20 à Q26 de l’inventaire ; Q21 et Q22 tranchés par NBL-D223). Corrections sur place (NBL-D55) : chaque
+règle ne joue que là où le profil levait (`interaction_en_trajet_hors_tranche`,
+`embuscade_multiple_ou_neutre_hors_tranche`, `protections_absentes_hors_tranche`,
+`contenant_de_tresor_non_statique`) ; aucun type d’évènement ni motif nouveau (nouveautés de contenu : NBL-D243,
+NBL-D244, NBL-D248) ; dépôt non touché. NBL-D114 n’est pas utilisée. Paramètres nouveaux tous facultatifs
+(`extended`, `exclusive`, `idle`) et transmis seulement dans leurs profils ; les doubles de `BlockadeWindow`,
+`plan_piracy` et `_apply_piracy` ne sont pas touchés.
+
+### Règles
+
+| Point | Décision | Code | Levée avant → après | Contrefaçons refusées (`point_de_reprise_incoherent`) |
+|---|---|---|---|---|
+| Q20 | Flotte en guerre à ordre exclusif resté au lot : laisse passer le trajet croisé (NBL-D242) | `_ambush_turn._clear(exclusive=)`, `plan_fleet_ambushes(extended=)` | `interaction_en_trajet_hors_tranche` → résolu | embuscade ajoutée par la flotte à ordre exclusif ; refus du poids 1 publié à tort |
+| Q21 | Plusieurs auteures : un tir concentré par monde, dans l’ordre du trajet ; pertes partagées (NBL-D60) (NBL-D223, NBL-D243) | `duel.resolve_concentrated_ambush`, `_ambush_turn._strike`, `AmbushLeg`, `route_trail` | `embuscade_multiple_ou_neutre_hors_tranche` → résolu (reste : flotte neutre) ; trajets croisés pris en embuscade → résolus | perte à une seule auteure, part ±1, auteure passée en paix, embuscade retirée, auteures de deux mondes échangées, flotte armée plantée aux cadres |
+| Q22 | VI et VP d’un monde traversé embusquent (force d’un VC, ATT du propriétaire), sauf `Z m`, alliance ou ordre exclusif (NBL-D223, NBL-D244) | `_ambush_turn._shield_force`, `_plan(extended=)`, `plan_shield_ambushes` ; `transit_outside_slice(exclusive=)` | `interaction_en_trajet_hors_tranche` → résolu (reste : monde neutre) | embuscade des protections retirée, perte imputée à une flotte, VI et VP effacés des cadres |
+| Q23 | Tir sur des protections absentes : sans effet, `cible_vide` (NBL-D248) | `plan_protection_shots(idle=)`, `ProtectionShot.idle` ; `_checkpoint._valid_protection_fire_idle` | `protections_absentes_hors_tranche` → résolu | VI ajoutés à un monde vide, issue passée appliquée, `cible_vide` pour un tir réel |
+| Q24 | `Z m` sur un monde d’un trajet croisé : règle ordinaire de `Z m` (NBL-D245) | `_clear` (flottes du déclarant), `_plan` | `interaction_en_trajet_hors_tranche` → résolu (reste : forces tierces, possession changée, inchangés) | embuscade ajoutée sur le monde annulé |
+| Q25 | Profils sans embuscade de flotte : flotte vide, en paix, partante ou à ordre exclusif ignorée ; flotte en guerre immobile lève toujours (NBL-D246) | `transit_outside_slice(exclusive=)` | `interaction_en_trajet_hors_tranche` → résolu en partie | flotte en paix ou partie passée en guerre aux cadres |
+| Q26 | Porteur de trésor pris en embuscade : repère avancé ; vidé, enveloppe attribuable D15 (NBL-D247) | `treasure_ambush_supported`, `advance_treasure_orbit(ambush=)` | `contenant_de_tresor_non_statique` (embuscade) → résolu | embuscade retirée du trajet du porteur |
+
+Point de reprise (NBL-D249) : `_valid_result_routes` rejoue les fonctions de la résolution (`plan_fleet_ambushes`
+avec `extended`, `transit_outside_slice` avec `exclusive`, `plan_shield_ambushes`) et compare `route_trail` ; il
+exige qu’une flotte armée d’un monde traversé vienne de l’instantané ou d’un ordre du lot gelé ; `_valid_crossed_routes`
+lui délègue les flottes restées, les `Z m` et les embuscades des trajets croisés.
+
+Tests : `tests/test_lot_q_trajets.py` (19 tests, dont galaxies du fuzz rejouées par le cycle réel et leurs
+contrefaçons) ; tests existants adaptés (`test_ambush_turn.py`, `test_embuscades_multiples.py`,
+`test_flottes_presentes.py`, `test_trajets_lancables.py`, `test_trajets_croises.py`, `test_protection_fire_turn.py`,
+`test_treasure_route_turn.py`, `test_ambush_suppression_turn.py`, `test_route_turn.py`, `test_lot_q_reprise.py`,
+`test_tours_combines.py`, `test_capture_turn.py`, `test_parite_depot_resolution.py`) : les cas qui levaient lèvent
+sous `parite_fuzz.before_d()` et se résolvent sans ; `before_p8` (donc toute la chaîne `before_p1` à `before_p8`)
+retire aussi le bloc D, postérieur au lot P. Suite complète : 1 840 tests, OK.
+
+### Mesure
+
+**Différentiel de résolution.** Référence `15dd049` (bloc C, copie dans `/tmp/q/d_base`), candidat la branche
+(`/tmp/q/d_cand`), processus séparés.
+
+| Mesure | Résultat |
+|---|---|
+| `parite_fuzz.py 300 --traces`, bases 20261213 / 7 / 99 | 0 écart ; 6 / 4 / 16 tours nouvellement résolus, tous des levées du bloc |
+| idem `--pirates` | 0 écart ; 14 / 4 / 13 tours nouvellement résolus, tous des levées du bloc |
+| `parite_fuzz.py --seul-d` (candidat avec et sans `before_d`) | mêmes 57 tours ; tous les autres identiques |
+| `tours_combines_mesure.py scenes 8 3000 --traces` | 14 900 tours identiques octet pour octet |
+| `tours_combines_mesure.py scenes 13 3000 --traces` | 15 051 tours identiques octet pour octet |
+| `tours_combines_mesure.py parties 21 60 --traces` (la partie avance sous `before_d` côté candidat, NBL-D249) | 13 107 identiques ; 12 nouvellement résolus ; 10 levés autrement (8 `embuscade_revisite_extremite_hors_tranche`, 2 `cargaison_populations_et_perte_de_vaisseaux_hors_tranche`, tous `interaction_en_trajet_hors_tranche` avant) ; 0 écart interdit |
+
+Les 57 tours du fuzz (`interaction_en_trajet_hors_tranche` 49, `embuscade_multiple_ou_neutre_hors_tranche` 8),
+attribués en retirant une règle à la fois : Q20 27, Q21 12 (dont 4 où une auteure a une part nulle), Q22 22
+(2 tours relèvent de deux points). Q23 à Q26 n’apparaissent pas dans le fuzz : tests dédiés.
+
+Levées par motif (tous les tours combinés et lots seuls de `parties 21 60` et de `robotron_mi_partie.py 11 40 -1 5`
+dans tous les modes ; parties divergentes, donc ordres de grandeur) :
+
+| Motif | Avant | Après |
+|---|---|---|
+| `interaction_en_trajet_hors_tranche` | 589 | 67 |
+| `protections_absentes_hors_tranche` | 3 | 0 |
+| `embuscade_multiple_ou_neutre_hors_tranche` (fuzz) | 8 | 0 |
+| `embuscade_revisite_extremite_hors_tranche` (nouvelle, levée déplacée) | 0 | 44 |
+| `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` (levée déplacée) | 0 | 17 |
+| `bombe_flotte_videe_hors_tranche` (levée déplacée) | 0 | 4 |
+
+`parties 21 60` seules : `combine:interaction_en_trajet_hors_tranche` 23 → 12 ; `lot_seul_leve` 128 → 40 (dont
+`interaction_en_trajet_hors_tranche` 73 → 8). Les `interaction_en_trajet_hors_tranche` restantes (classées par
+`classer_d.py`) sont toutes des flottes en guerre immobiles dans un profil sans embuscade de flotte (Q25 maintenu)
+ou des mondes neutres.
+
+**Reprises.** Chaque tour résolu passe par le cycle réel et le point de reprise. Un faux refus est un tour légitime
+refusé.
+
+| Outil | Tours repris exacts (bases 20261213 / 7) | Faux refus |
+|---|---|---|
+| `parite_fuzz.py 300 --reprise-tous` | 6 944 / 6 920 | 0 |
+| idem `--pirates` | 2 342 / 2 336 | 0 |
+| `parite_fuzz.py 300 --reprise-d` (tours où joue une règle du bloc) ; `--pirates` | 6 / 16 ; 4 / 14 | 0 |
+| `--reprise-embuscades` ; `--pirates` | 37 / 38 ; 34 / 36 | 0 |
+| `--reprise-l` ; `--pirates` | 170 / 210 ; 115 / 137 | 0 |
+| `--reprise-m` ; `--pirates` | 34 / 31 ; 32 / 25 | 0 |
+| `--reprise-o` ; `--pirates` | 1 / 1 ; 2 / 2 | 0 |
+| `tours_combines_mesure.py scenes 8 1500 --reprise-tous` | 7 393 | 0 |
+| `tours_combines_mesure.py parties 21 60 --reprise-tous` | 13 293 | 0 |
+| `robotron_mi_partie.py 11 40 -1 5 <mode> --reprise` : (base), `robots`, `construction`, `attaque`, `emigration`, `bombe`, `cargaison`, `cargaison-c3`, `cargaison-c4`, `robotron-cargaison`, `robotron-tirs` | 499, 495, 497, 494, 475, 510, 512, 484, 509, 499, 489 | 0 |
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_lot_q_trajets.py
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --seul-d --base=7
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-d --pirates --base=7
+mkdir -p /tmp/q/d_base && git archive 15dd049 | tar -x -C /tmp/q/d_base
+(cd /tmp/q/d_base && PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60 --traces > ref.json)
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60 --traces > cand.json
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer ref.json cand.json
+```
+
+### Limites du bloc D
+
+- Monde ou flotte neutre sur un trajet : lève toujours (`interaction_en_trajet_hors_tranche`,
+  `embuscade_multiple_ou_neutre_hors_tranche`) ; le joueur neutre n’a pas de niveau d’ATT et « ne se défend jamais ».
+- Q25 : dans les profils sans embuscade de flotte, une flotte en guerre, immobile et sans ordre exclusif lève
+  toujours : y introduire l’embuscade de flotte serait une règle nouvelle pour ces profils.
+- Trajet qui revisite son départ ou son arrivée sur un monde d’embuscade : lève
+  (`embuscade_revisite_extremite_hors_tranche`) ; des tours levaient avant pour une autre raison.
+- Levées déplacées : un tour qui levait au trajet peut lever plus loin (`cargaison_populations_et_perte_de_vaisseaux`,
+  `bombe_flotte_videe`) quand l’embuscade vide une flotte chargée ; ces règles restent hors tranche.
+- Dépôt (NBL-D156) inchangé : le refus d’un trajet par un monde où sont publiées des protections ou une flotte en paix
+  d’un autre camp devient excessif dans les profils de la règle (bloc E).
+- Points d’un Robotron pour les vaisseaux détruits par ses protections en embuscade : comptés à la résolution, non
+  recalculés au point de reprise (comme les autres points du poids 14, NBL-D226).
+- Ordre exclusif des protections : aucun ordre de tir des VI ou VP n’existe ; le cas est vide.
+- `Z m` avec forces tierces sur un trajet croisé : lève toujours (`annulation_embuscade_forces_tierces_hors_tranche`).
+- Une auteure dont la part de perte est nulle n’est pas publiée ; le point de reprise la retrouve par le rejeu.
+- Le combat du poids 14 et les tirs restent lus de leurs évènements au point de reprise (NBL-D226).
 
 ## Limites
 

@@ -5,7 +5,7 @@ camp restait sur un monde traversé, ou que le trajet subissait une embuscade. S
 interagissent avec un trajet (R02 § VII.1.5 pp. 39-40) : une flotte en paix (§ VII.3.4 p. 43) ou d'un joueur qui a
 déclaré la victime alliée (§ VII.3.1 p. 42) le laisse passer (NBL-D211) ; une embuscade ordinaire sur un trajet croisé
 se calcule comme seule, le mouvement croisant ne faisant que passer (NBL-D213). Une flotte en guerre avec un ordre
-exclusif fait toujours lever (NBL-D212).
+exclusif faisait toujours lever (NBL-D212) ; depuis le lot Q, bloc D (Q20, NBL-D242), elle n'interagit pas.
 """
 
 from dataclasses import replace
@@ -15,7 +15,7 @@ from nebula import _ambush_turn, _checkpoint
 from nebula import coloniser as engine
 from nebula.coloniser import Action, Event, Fleet, Order, UnsupportedScenario
 import parite_fuzz
-from parite_fuzz import before_m
+from parite_fuzz import before_d, before_m
 from test_ambush_turn import ROUTE, STATE, run
 from test_research_turn import record
 from test_trajets_lancables import crossed_route, resolve, restore_forged
@@ -23,6 +23,12 @@ import test_trajets_croises as k
 
 PROFILES = {v.slice: v for v in vars(engine).values() if isinstance(v, engine.Profile)}
 LEAVE = Order("partir", "B", Action.MOVE, "FB", "B0")
+
+
+def valid(state, orders, result):
+    """Lot Q, bloc D : les embuscades et flottes restées d'un trajet croisé sont contrôlées par `_valid_result_routes`."""
+    return (_checkpoint._valid_crossed_routes(state, orders, result)
+            and _checkpoint._valid_result_routes(state, orders, result))
 
 
 def m_case(name, seed):
@@ -73,9 +79,12 @@ class PassiveFleetTests(unittest.TestCase):
         self.assertEqual(plan(alliances=frozenset({("B", "A")})), {})
         with before_m(), self.assertRaisesRegex(_ambush_turn.AmbushOutsideSlice, "interaction_en_trajet"):
             plan(alliances=frozenset({("B", "A")}))
-        # NBL-D212 : en guerre, avec un ordre exclusif, elle ne fait pas d'embuscade mais lève toujours.
+        # NBL-D212 : en guerre, avec un ordre exclusif, elle ne fait pas d'embuscade mais levait (sans `extended`) ;
+        # lot Q, bloc D (Q20, NBL-D242) : elle n'interagit plus.
         with self.assertRaisesRegex(_ambush_turn.AmbushOutsideSlice, "interaction_en_trajet"):
             plan(exclusive={"FP"})
+        self.assertEqual(_ambush_turn.plan_fleet_ambushes(moves, fleets, worlds, players, {"FA", "FB", "FP"},
+                                                          crossings=True, extended=True), {})
         # En guerre sans ordre : embuscade ordinaire (NBL-D213), la victime survit.
         attacks = plan()
         self.assertEqual((attacks["FA"].world, attacks["FA"].defender), ("N", "FP"))
@@ -131,19 +140,24 @@ class CrossedAmbushTests(unittest.TestCase):
         guarded = replace(STATE, fleets=STATE.fleets + (Fleet("FP", "B", "N", 1, 0, 0, False),))
         state = replace(guarded, fleets=guarded.fleets + (Fleet("poste", "A", "N", 1, 0, 0),))
         aim = Order("c", "B", Action.CONDITIONAL_FIRE, "FP", "poste")
-        with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
+        with before_d(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
             run(ROUTE, leave, aim, state=state)
+        # Lot Q, bloc D (Q20, NBL-D242) : FP, en guerre avec un ordre exclusif resté au lot, n'embusque pas et
+        # n'interagit plus ; le trajet se résout comme seul.
+        committed = run(ROUTE, leave, aim, state=state)
+        self.assertNotIn("embuscade", {e.kind for e in committed.events})
+        self.assertTrue(valid(state, (ROUTE, leave, aim), committed))
         legit = run(ROUTE, leave, state=guarded)
-        self.assertTrue(_checkpoint._valid_crossed_routes(guarded, (ROUTE, leave), legit))
+        self.assertTrue(valid(guarded, (ROUTE, leave), legit))
         peaceful = replace(state, fleets=tuple(replace(f, peaceful=True) if f.id == "FP" else f
                                                for f in state.fleets))
         idle = next(o for o in run(ROUTE, leave, aim, state=peaceful).outcomes if o.id == "c")
         self.assertEqual((idle.applied, idle.reason), (False, "condition_non_remplie"))
         forged = replace(legit, outcomes=legit.outcomes + (idle,))
-        self.assertFalse(_checkpoint._valid_crossed_routes(state, (ROUTE, leave, aim), forged))
+        self.assertFalse(valid(state, (ROUTE, leave, aim), forged))
         # Seul un refus du poids 1 retire l'ordre du lot, comme dans le moteur.
         withdrawn = replace(legit, outcomes=legit.outcomes + (replace(idle, reason=engine.HIDDEN_BUDGET_REFUSAL),))
-        self.assertTrue(_checkpoint._valid_crossed_routes(state, (ROUTE, leave, aim), withdrawn))
+        self.assertTrue(valid(state, (ROUTE, leave, aim), withdrawn))
 
     def test_galaxy_resolves_restores_and_refuses_forgeries(self):
         seed, state, lots = m_case("mines-population-locale/1", 12)

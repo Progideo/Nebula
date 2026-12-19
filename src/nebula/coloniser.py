@@ -6,7 +6,7 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Callable, Optional, Union
 
-from ._ambush_turn import AmbushOutsideSlice, plan_fleet_ambushes
+from ._ambush_turn import AmbushOutsideSlice, plan_fleet_ambushes, plan_shield_ambushes, route_trail
 from ._black_hole_turn import BlackHolePassage, plan_black_hole_passage
 from ._blockade_turn import BlockadeWindow
 from ._capture_turn import guard_industrial_blockade, plan_ordinary_capture, posture_conflicts
@@ -460,6 +460,12 @@ def treasure_piracy_supported(profile: Profile) -> bool:
 
 def treasure_route_supported(profile: Profile) -> bool:
     return profile == TREASURE_ROUTE_PROFILE or treasure_piracy_supported(profile)
+
+
+def treasure_ambush_supported(profile: Profile) -> bool:
+    """Lot Q, bloc D (Q26, NBL-D247) : porteur de trésor pris en embuscade sur son trajet, là où le trajet d'un porteur
+    est admis (`treasure_route_supported`) ; avant, `contenant_de_tresor_non_statique`."""
+    return treasure_route_supported(profile)
 
 
 def treasure_web_supported(profile: Profile) -> bool:
@@ -4654,14 +4660,25 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 and (target.kind == "ordinaire" or treasure_black_holes and target.kind == "trou_noir")
                 and target.id in origin.links)
 
-    def advance_treasure_orbit(order, fleet, destination, *, ambush=False):
+    def advance_treasure_orbit(order, fleet, destination, *, ambush=None):
         key = (TreasureLocation.FLEET, fleet.id)
         anchor = treasure_holders.get(key)
         if anchor is None:
             return
-        if (ambush or not supported_treasure_move(order)
-                or anchor != (fleet.owner, fleet.world, fleet.vc, fleet.vt)):
+        if (not supported_treasure_move(order) or anchor != (fleet.owner, fleet.world, fleet.vc, fleet.vt)
+                or ambush is not None and not treasure_ambush_supported(state.profile)):
             raise UnsupportedScenario("contenant_de_tresor_non_statique")
+        if ambush is not None:
+            # Lot Q, bloc D (Q26, NBL-D247) : l'embuscade est un tir (§ VII.1.5 p. 40) ; comme pour la perte de
+            # coques sous le feu (`accept_treasure_fleet_depletion`), les pièces restent à bord, sans place (D14), et
+            # la flotte vidée, immobilisée au monde de l'embuscade (NBL-D167), devient une enveloppe attribuable.
+            hulls = ambush.survivor
+            if not (hulls.vc + hulls.vt):
+                if not treasure_depletion:
+                    raise UnsupportedScenario("contenant_de_tresor_non_statique")
+                attributable_carriers.add(fleet.id)
+            treasure_holders[key] = (anchor[0], destination, hulls.vc, hulls.vt)
+            return
         # Le déplacement attesté ne change que l'orbite du support.
         treasure_holders[key] = (anchor[0], destination, *anchor[2:])
 
@@ -5255,10 +5272,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                                    or combat_fallback_supported(state.profile)),
                                             jihads=jihad_targets(ledger),
                                             # NBL-D168 : D11 et D12 là où le profil refuse plusieurs tireurs.
-                                            concentrated=combat_fallback_supported(state.profile))
+                                            concentrated=combat_fallback_supported(state.profile),
+                                            # Lot Q, bloc D (Q23, NBL-D248) : tir sur des protections absentes.
+                                            idle=True)
     except ProtectionOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
-    targeted_worlds = {shot.world for shot in protections}
+    targeted_worlds = {shot.world for shot in protections if shot.idle is None}
     # NBL-D166 : là où le profil refusait, la traversée lit l'état d'après les tirs sur les protections (§ VIII.1 :
     # dégâts, phase 1 les protections, puis « Résolution des déplacements », embuscades comprises).
     if targeted_worlds and not combat_fallback_supported(state.profile) and any(
@@ -5279,6 +5298,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     records_at_fire = corruption_index(ledger)
     for shot in protections:
         order, world = shot.order, worlds[shot.world]
+        if shot.idle is not None:
+            outcome(order, shot.idle)  # Q23 (NBL-D248) : sans effet ni évènement ; l'agression demeure.
+            continue
         worlds[world.id] = replace(world, vi=world.vi - shot.vi_lost, vp=world.vp - shot.vp_lost)
         outcome(order)
         events.append(Event("14", "tir_protections", order.subject, order.player, world.id))
@@ -5580,20 +5602,44 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         eligible = tuple((o, o.path if o.action is Action.ROUTE else
                           (passages[o.subject][0].exit if o.subject in passages else o.target,))
                          for o in orders if o.action in MOVEMENTS and fleets[o.subject].vc + fleets[o.subject].vt)
+        exclusive = {o.subject for o in orders if CATALOGUE[o.action].exclusive}
         if fleet_ambush_supported(state.profile):
             try:
-                ambushes = plan_fleet_ambushes(eligible, fleets, worlds, players,
-                                              {o.subject for o in orders if CATALOGUE[o.action].exclusive},
+                # Lot Q, bloc D (`extended`, NBL-D242 à NBL-D245) : embuscades multiples (Q21), protections (Q22),
+                # ordre exclusif (Q20) et `Z m` (Q24) sur un trajet croisé, là où le profil levait.
+                ambushes = plan_fleet_ambushes(eligible, fleets, worlds, players, exclusive,
                                               suppressed=suppressed_ambushes,
                                               fallback=combat_fallback_supported(state.profile),
                                               alliances=frozenset(alliance_grants or ()),
-                                              crossings=crossed_routes_supported(state.profile))
+                                              crossings=crossed_routes_supported(state.profile), extended=True)
             except AmbushOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
         # Lots K et L (NBL-D206, NBL-D208) : l'arrivée ou la traversée d'une flotte d'un autre joueur sur un monde
         # traversé ne fait plus lever (trajets croisés), dans les profils de `crossed_routes_supported`.
-        elif transit_outside_slice(eligible, fleets, worlds, crossings=crossed_routes_supported(state.profile)):
-            raise UnsupportedScenario("interaction_en_trajet_hors_tranche")
+        elif not crossed_routes_supported(state.profile):
+            if transit_outside_slice(eligible, fleets, worlds):
+                raise UnsupportedScenario("interaction_en_trajet_hors_tranche")
+        else:
+            # Lot Q, bloc D : flottes présentes qui n'embusquent pas (Q25, NBL-D246) ; protections d'un autre joueur
+            # qui embusquent (Q22, NBL-D244).
+            if transit_outside_slice(eligible, fleets, worlds, crossings=True, exclusive=frozenset(exclusive)):
+                raise UnsupportedScenario("interaction_en_trajet_hors_tranche")
+            try:
+                ambushes = plan_shield_ambushes(eligible, fleets, worlds, players, suppressed=suppressed_ambushes,
+                                                fallback=combat_fallback_supported(state.profile),
+                                                alliances=frozenset(alliance_grants or ()))
+            except AmbushOutsideSlice as error:
+                raise UnsupportedScenario(str(error)) from error
+            if robotron_destructions_supported(state.profile):
+                # R02 § VI.5 p. 31 (« 2 points par vaisseau détruit ») : les VC et VT détruits par les VI et VP d'un
+                # Robotron comptent comme ceux de ses tirs (NBL-D67, NBL-D69).
+                for o in orders:
+                    for leg in (ambushes[o.subject].legs if o.action is Action.ROUTE and o.subject in ambushes
+                                else ()):
+                        for kind, author, amount in leg.losses:
+                            if kind in ("vc", "vt") and players[worlds[author].owner].role == "robotron":
+                                destructions.append((worlds[author].owner, author, o.player, o.subject, amount,
+                                                     author))
 
     # Poids 14 : seul le contenu de la flotte à cette phase rend le saut possible.
     for o in orders:
@@ -5619,18 +5665,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             stopped = ambush is not None and not (ambush.survivor.vc + ambush.survivor.vt)
             outcome(o, "flotte_vide" if stopped else None)
             if o.action is Action.ROUTE:
-                advance_treasure_orbit(o, f, o.path[-1], ambush=ambush is not None)
+                advance_treasure_orbit(o, f, o.path[ambush.step] if stopped else o.path[-1], ambush=ambush)
                 fleets[f.id] = replace(ambush.survivor if ambush else f,
                                        world=o.path[ambush.step] if stopped else o.path[-1])
-                for index, step in enumerate(o.path[:ambush.step + 1] if stopped else o.path):
-                    events.append(Event("14", "saut_trajet", f.id, o.player, step))
-                    if ambush is not None and ambush.step == index:
-                        damage = ambush.damage
-                        events.append(Event("14", "embuscade", f.id, o.player, step))
-                        for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
-                            if amount:
-                                events.append(Event("14", f"perte_{kind}_embuscade", f.id, o.player,
-                                                    ambush.defender, amount))
+                # Lot Q, bloc D (NBL-D243) : sauts, embuscades et pertes, partagés avec le point de reprise.
+                events.extend(route_trail(f.id, o.player, o.path, ambush, Event))
             else:
                 advance_treasure_orbit(o, f, o.target)
                 fleets[f.id] = replace(f, world=o.target)

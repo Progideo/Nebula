@@ -225,8 +225,12 @@ class TraversedProtectionsTests(unittest.TestCase):
         # `interaction_en_trajet_hors_tranche`. Un résultat qui traverse W3, cadres accordés à l'instantané, était
         # accepté.
         opening = replace(self.state, worlds=tuple(shields("W3", 2)(w) for w in self.state.worlds))
-        self.assertEqual(pf.outcome_of(opening, tuple(o for _, lot in self.lots for o in lot), self.seed)[1],
-                         "interaction_en_trajet_hors_tranche")
+        with pf.before_d():
+            self.assertEqual(pf.outcome_of(opening, tuple(o for _, lot in self.lots for o in lot), self.seed)[1],
+                             "interaction_en_trajet_hors_tranche")
+        # Lot Q, bloc D (Q22, NBL-D244) : les VI de P embusquent désormais ; un résultat sans l'embuscade reste une
+        # contrefaçon.
+        self.assertIsNone(pf.outcome_of(opening, tuple(o for _, lot in self.lots for o in lot), self.seed)[1])
         forge = frames_from("initialisation", shields("W3", 2), kind="worlds")
         self.assertEqual(cycle(self.state, self.lots, forge, seed=self.seed, opening=opening), REFUSED)
         # Même instantané, cadres sans les VI (protections effacées sans ordre) : refusé.

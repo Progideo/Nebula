@@ -299,9 +299,10 @@ class MeasureSampleTests(unittest.TestCase):
                "b": "leve:emigrations_robots_concurrentes_hors_tranche",
                "c": "leve:emigration_robots_et_populations_hors_tranche",
                "d": "leve:interaction_en_trajet_hors_tranche",
-               "e": "leve:protections_absentes_hors_tranche"}
-        counts, bad = mesure.compare(ref, {"a": "y", "b": "z", "c": "w", "d": "v", "e": "u"})
-        self.assertEqual((counts["nouvellement_resolus"], len(bad)), (4, 1))
+               "e": "leve:protections_absentes_hors_tranche",  # Lot Q, bloc D (Q23, NBL-D248).
+               "f": "leve:surpopulation_a_l_arrivee"}
+        counts, bad = mesure.compare(ref, {"a": "y", "b": "z", "c": "w", "d": "v", "e": "u", "f": "t"})
+        self.assertEqual((counts["nouvellement_resolus"], len(bad)), (5, 1))
 
 
 if __name__ == "__main__":

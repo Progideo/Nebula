@@ -443,8 +443,9 @@ refus de la base sur des informations cachées au dépôt, tous mesurés ci-dess
 tirs concentrés de plusieurs joueurs sur une flotte ou des protections, fuite ou
 trajet d’une flotte sous le feu d’un autre joueur, transferts du poids 11 qui
 allègent une cible, constructions de protections qui rendent un tir mixte,
-protections retirées ou détruites avant un tir (`protections_absentes_hors_tranche`),
-trajets croisés, et entrée en paix ou émigration dans un monde non observé.
+protections retirées ou détruites avant un tir (`protections_absentes_hors_tranche`,
+*levé par le lot Q, bloc D, NBL-D248*), trajets croisés (en partie levés par le
+bloc D, NBL-D242 à NBL-D246), et entrée en paix ou émigration dans un monde non observé.
 La surpopulation est prise au pire cas des pertes d’ouverture : aucun mort pour
 la place à l’arrivée, tout l’excédent mort pour le budget, ce qui refuse aussi
 des lots que la plupart des tirages auraient résolus. La

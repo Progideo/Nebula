@@ -33,7 +33,7 @@ tire les profils du piratage automatique avec un Pirate (`PIRATE_PROFILES`).
 `P8_CODES` (lot P8), avec `--seul-l`, seul un refus `interaction_en_trajet_hors_tranche` (lot L, NBL-D208) ;
 `--reprise-l` passe chaque tour avec ordres où joue la règle de L par un cycle réel et le point de reprise ;
 `--seul-m` et `--reprise-m` font de même pour la règle de M (NBL-D211), `--seul-o` et `--reprise-o` pour celle
-de O (NBL-D214) ; lot Q, bloc B : `--reprise-embuscades` fait de même pour chaque tour avec ordres qui publie une
+de O (NBL-D214), `--seul-d` et `--reprise-d` pour celles du lot Q, bloc D (NBL-D242 à NBL-D248) ; lot Q, bloc B : `--reprise-embuscades` fait de même pour chaque tour avec ordres qui publie une
 embuscade, `--reprise-tous` pour chaque tour avec ordres qui se résout ; `--base=<graine>` change la graine de base
 (20261213 par défaut) des galaxies tirées ; avec `--expliquer-p6`, un autre refus
 dû aux ordres qui change est rejoué (`deposit_changes`) : il est admis si chaque lot refusé par le dépôt de P6
@@ -418,13 +418,44 @@ def before_o(profile=None):
     return mock.patch.object(ambush, "_crossing_clear", lambda *args: False)
 
 
+def before_d(profile=None):
+    """Rétablit la résolution antérieure au lot Q, bloc D (NBL-D242 à NBL-D248) le temps d'une mesure : embuscades
+    multiples (Q21), protections (Q22), ordre exclusif (Q20) et `Z m` (Q24) d'un trajet croisé, flottes présentes
+    sans embuscade (Q25), tir sur des protections absentes (Q23) et porteur de trésor pris en embuscade (Q26) lèvent
+    comme avant. `profile` est ignoré."""
+    from contextlib import ExitStack
+    from unittest import mock
+    import nebula.coloniser as engine
+    plan, transit, shots = engine.plan_fleet_ambushes, engine.transit_outside_slice, engine.plan_protection_shots
+
+    def old_plan(*args, **kwargs):
+        kwargs.pop("extended", None)
+        return plan(*args, **kwargs)
+
+    def old_transit(*args, **kwargs):
+        kwargs.pop("exclusive", None)
+        return transit(*args, **kwargs)
+
+    def old_shots(*args, **kwargs):
+        kwargs.pop("idle", None)
+        return shots(*args, **kwargs)
+    stack = ExitStack()
+    stack.enter_context(mock.patch.object(engine, "plan_fleet_ambushes", old_plan))
+    stack.enter_context(mock.patch.object(engine, "transit_outside_slice", old_transit))
+    stack.enter_context(mock.patch.object(engine, "plan_shield_ambushes", lambda *args, **kwargs: {}))
+    stack.enter_context(mock.patch.object(engine, "plan_protection_shots", old_shots))
+    stack.enter_context(mock.patch.object(engine, "treasure_ambush_supported", lambda profile: False))
+    return stack
+
+
 def before_p8(profile):
     """Rétablit la résolution antérieure au lot P8 (NBL-D163 à NBL-D168) le temps d'une mesure.
 
     Avant P8, le poids 14 refusait, selon le profil, les tirs d'une flotte vide ou sur une flotte vide, les chaînes et
     les tirs concentrés (sur une flotte ou sur des protections), la flotte vidée par un tir, en fuite ou par une
     embuscade, la fuite d'une cible (par un trajet, ou hors d'un duel isolé), la répartition mixte des protections et
-    le trajet par un monde dont les protections sont visées (`P8_CODES`). `profile` est ignoré.
+    le trajet par un monde dont les protections sont visées (`P8_CODES`). Le lot Q, bloc D (NBL-D242 à NBL-D248),
+    postérieur, est retiré aussi (`before_d`). `profile` est ignoré.
     """
     from contextlib import ExitStack
     from unittest import mock
@@ -433,6 +464,7 @@ def before_p8(profile):
 
     off = lambda profile: False  # noqa: E731
     stack = ExitStack()
+    stack.enter_context(before_d(profile))
     stack.enter_context(mock.patch.object(engine, "combat_fallback_supported", off))
     # Le dépôt lit le même prédicat (conditions de l'aperçu).
     stack.enter_context(mock.patch.object(knowledge, "combat_fallback_supported", off))
@@ -698,6 +730,19 @@ def o_rule_played(state, orders, seed):
         return outcome_of(state, orders, seed)[1] in O_CODES
 
 
+# Codes que le lot Q, bloc D (NBL-D242 à NBL-D248) peut changer (`--seul-d`).
+D_CODES = frozenset(("interaction_en_trajet_hors_tranche", "embuscade_multiple_ou_neutre_hors_tranche",
+                     "protections_absentes_hors_tranche", "contenant_de_tresor_non_statique"))
+
+
+def d_rule_played(state, orders, seed):
+    """Lot Q, bloc D : le tour se résout, et lèverait un code de `D_CODES` sans les règles du bloc (`before_d`)."""
+    if outcome_of(state, orders, seed)[1] is not None:
+        return False
+    with before_d():
+        return outcome_of(state, orders, seed)[1] in D_CODES
+
+
 def ambush_played(state, orders, seed):
     """Lot Q, bloc B (`--reprise-embuscades`) : le tour se résout et publie une embuscade."""
     result, refusal = outcome_of(state, orders, seed)
@@ -838,7 +883,8 @@ def compare_traces(reference, candidate, explain=None, only=None):
                 refusal = before[resolved]
                 lot = ("l" if only is not None and "l" in only and refusal[2] in L_CODES
                        else "m" if only is not None and "m" in only and refusal[2] in M_CODES
-                       else "o" if only is not None and "o" in only and refusal[2] in O_CODES else lot_of(refusal[2]))
+                       else "o" if only is not None and "o" in only and refusal[2] in O_CODES
+                       else "d" if only is not None and "d" in only and refusal[2] in D_CODES else lot_of(refusal[2]))
                 if only is not None and lot not in only:
                     lot = None
                 if lot is not None:
@@ -890,12 +936,13 @@ def main(argv):
     if "--comparer" in flags:
         only = ({"p7"} if "--seul-p7" in flags else {"p8"} if "--seul-p8" in flags
                 else {"l"} if "--seul-l" in flags else {"m"} if "--seul-m" in flags
-                else {"o"} if "--seul-o" in flags else None)
+                else {"o"} if "--seul-o" in flags else {"d"} if "--seul-d" in flags else None)
         return print(compare_files(*argv[1:3], explain="--expliquer-p6" in flags, pirates=pirates, only=only))
     seeds = int(argv[1]) if len(argv) > 1 else 400
     base = next((int(a.split("=", 1)[1]) for a in flags if a.startswith("--base=")), 20261213)
-    if {"--reprise-l", "--reprise-m", "--reprise-o", "--reprise-embuscades", "--reprise-tous"} & flags:
+    if {"--reprise-l", "--reprise-m", "--reprise-o", "--reprise-d", "--reprise-embuscades", "--reprise-tous"} & flags:
         played = (o_rule_played if "--reprise-o" in flags else m_rule_played if "--reprise-m" in flags
+                  else d_rule_played if "--reprise-d" in flags
                   else ambush_played if "--reprise-embuscades" in flags
                   else resolved_played if "--reprise-tous" in flags else l_rule_played)
         total = Counter()

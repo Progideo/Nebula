@@ -4,7 +4,8 @@ Après M, un trajet croisé (NBL-D208) levait encore `interaction_en_trajet_hors
 croisent subissait lui-même une embuscade. Un mouvement croisant ne fait que passer (NBL-D208) : son embuscade se
 calcule sans le trajet croisé, et R02 § VII.1.5 p. 40 donne à chaque flotte prise en embuscade ses propres dégâts
 (« chacune se prendra les dégâts »). L'embuscade par plusieurs flottes lève toujours : aucun calcul existant ne la
-traite (`embuscade_multiple_ou_neutre_hors_tranche`, NBL-D215).
+traitait (`embuscade_multiple_ou_neutre_hors_tranche`, NBL-D215) ; depuis le lot Q, bloc D (NBL-D243), elle se
+résout comme un tir concentré, et ses contrôles de reprise sont faits par `_valid_result_routes`.
 """
 
 from dataclasses import replace
@@ -29,6 +30,12 @@ VOYAGER = Fleet("FV", "B", "B0", 12, 0, 0)
 BOTH = replace(STATE, fleets=STATE.fleets + (GUARD, VOYAGER))
 
 
+def routes_valid(state, orders, result):
+    """Lot Q, bloc D : le contrôle des trajets croisés délègue les embuscades à `_valid_result_routes`."""
+    return (_checkpoint._valid_crossed_routes(state, orders, result)
+            and _checkpoint._valid_result_routes(state, orders, result))
+
+
 def ambush_events(result, subject):
     return [e for e in result.events if e.subject == subject]
 
@@ -47,19 +54,22 @@ class CrossingMoverAmbushTests(unittest.TestCase):
                 self.assertIn("embuscade", [e.kind for e in ambush_events(both, ident)])
                 self.assertEqual(ambush_events(both, ident), ambush_events(alone, ident))
                 self.assertEqual(record(both.final.fleets, ident), record(alone.final.fleets, ident))
-        self.assertTrue(_checkpoint._valid_crossed_routes(BOTH, (ROUTE, CROSS), both))
+        self.assertTrue(routes_valid(BOTH, (ROUTE, CROSS), both))
 
-    def test_multiple_authors_still_raise(self):
+    def test_multiple_authors_now_resolve(self):
         cases = {
-            # Deux flottes de A en guerre sur N : embuscade multiple, sans calcul existant (NBL-D215).
+            # Deux flottes de A en guerre sur N : embuscade multiple, tir concentré depuis NBL-D243.
             "embuscade_multiple": replace(BOTH, fleets=BOTH.fleets + (Fleet("FH", "A", "N", 1, 0, 0, False),)),
             # Une flotte en guerre d'un tiers C (joueur ajouté) sur N : chaque trajet a deux auteures possibles.
             "flotte_tierce_en_guerre": replace(BOTH, players=BOTH.players + (replace(BOTH.players[1], id="C"),),
                                                fleets=BOTH.fleets + (Fleet("FH", "C", "N", 1, 0, 0, False),)),
         }
         for name, state in cases.items():
-            with self.subTest(name), self.assertRaisesRegex(UnsupportedScenario, "^interaction_en_trajet_hors_tranche$"):
-                run(ROUTE, CROSS, state=state)
+            with self.subTest(name):
+                result = run(ROUTE, CROSS, state=state)
+                authors = {e.target for e in result.events if e.subject == "FA" and e.kind.endswith("_embuscade")}
+                self.assertLessEqual(authors, {"FB", "FH"})
+                self.assertTrue(routes_valid(state, (ROUTE, CROSS), result))
 
     def test_route_emptied_by_fire_with_ambushed_crossing_mover_restores(self):
         """Lot P : FA, vidé par le tir de FS (poids 14), ne traverse rien ; FV, qui le croise, est pris en embuscade
@@ -75,12 +85,12 @@ class CrossingMoverAmbushTests(unittest.TestCase):
         self.assertEqual([(e.kind, e.target) for e in ambush_events(result, "FV")],
                          [("saut_trajet", "N"), ("embuscade", "N"), ("perte_vc_embuscade", "FG"),
                           ("saut_trajet", "A0")])
-        self.assertTrue(_checkpoint._valid_crossed_routes(state, orders, result))
+        self.assertTrue(routes_valid(state, orders, result))
         lots = (("A", (ROUTE,)), ("B", (CROSS, fire)))
         self.assertIsNone(restore_forged(1, state, lots, lambda r: r))
         forged = k.edit_events(lambda e: replace(e, target="FS")
                                if e.kind == "perte_vc_embuscade" and e.subject == "FV" else e)
-        self.assertFalse(_checkpoint._valid_crossed_routes(state, orders, forged(result)))
+        self.assertFalse(routes_valid(state, orders, forged(result)))
         self.assertEqual(restore_forged(1, state, lots, flatten(forged)), "point_de_reprise_incoherent")
 
     def test_checkpoint_refuses_forged_crossing_mover_ambush(self):
@@ -105,7 +115,7 @@ class CrossingMoverAmbushTests(unittest.TestCase):
         }
         for name, forged in forges.items():
             with self.subTest(name):
-                self.assertFalse(_checkpoint._valid_crossed_routes(BOTH, orders, forged))
+                self.assertFalse(routes_valid(BOTH, orders, forged))
 
 
 class GalaxyTests(unittest.TestCase):

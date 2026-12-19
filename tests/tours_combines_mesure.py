@@ -71,6 +71,10 @@ CODES_I = frozenset(("attaques_robots_concurrentes_hors_tranche",))
 CODES_J = frozenset(("emigrations_robots_concurrentes_hors_tranche", "emigration_robots_et_populations_hors_tranche"))
 # Lot K (NBL-D206) : trajet par un monde où arrive, ou que traverse aussi, la flotte d'un autre joueur.
 CODES_K = frozenset(("interaction_en_trajet_hors_tranche",))
+# Lot Q, bloc D (NBL-D242 à NBL-D248) : embuscades multiples et protections, ordre exclusif, `Z m`, flottes présentes,
+# protections absentes, porteur de trésor.
+CODES_D = frozenset(("embuscade_multiple_ou_neutre_hors_tranche", "protections_absentes_hors_tranche",
+                     "contenant_de_tresor_non_statique")) | CODES_K
 
 
 def _bases():
@@ -432,13 +436,38 @@ def parties(seed0, count, modes=None, stats=None, restore=False, traces=None, re
     restent les mêmes et se comparent tour par tour (`--comparer`). `restore_all` (lot Q, bloc B, `--reprise-tous`) :
     chaque tour combiné résolu passe par le cycle réel et le point de reprise, que la règle de K joue ou non."""
 
+    import robotron_mi_partie as rm
+    from gardes_mesure import ROBOTRON_MODES
+    stats = Counter() if stats is None else stats
+    if traces is not None:
+        # Lot Q, bloc D : la partie avance comme avant le bloc (`before_d`), seuls les tours mesurés suivent les
+        # règles du bloc, pour que les parties de la référence et du candidat restent les mêmes.
+        import parite_fuzz as pf
+        flow = pf.before_d()
+        try:
+            return _parties(rm, ROBOTRON_MODES, seed0, count, modes, stats, restore, traces, restore_all, flow)
+        finally:
+            flow.close()
+    return _parties(rm, ROBOTRON_MODES, seed0, count, modes, stats, restore, traces, restore_all, None)
+
+
+def _measured(rm, state, orders, seed, flow):
+    """Tour mesuré : hors de `before_d` quand la partie avance sous lui (traces du bloc D)."""
+    if flow is None:
+        return rm.run(state, orders, seed)
+    flow.close()
+    try:
+        return rm.run(state, orders, seed)
+    finally:
+        import parite_fuzz as pf
+        flow.push(pf.before_d().pop_all())
+
+
+def _parties(rm, ROBOTRON_MODES, seed0, count, modes, stats, restore, traces, restore_all, flow):
     def blocked(state, orders, seed):
         res, err = rm.run(state, orders, seed)
         return bool(err) or traces is not None and k_rule_played(orders, res)
 
-    import robotron_mi_partie as rm
-    from gardes_mesure import ROBOTRON_MODES
-    stats = Counter() if stats is None else stats
     for mode in (ROBOTRON_MODES if modes is None else modes):
         f = {k: mode == v for k, v in (("robots", "robots"), ("construction", "construction"),
                                        ("attack", "attaque"), ("emigration", "emigration"), ("bomb", "bombe"),
@@ -490,7 +519,7 @@ def parties(seed0, count, modes=None, stats=None, restore=False, traces=None, re
                         kind = "parties_tous" if group == tuple(sorted(lots)) else "parties_paires"
                         stats[kind] += 1
                         orders = [o for pid in group for o in lots[pid]]
-                        res, err = rm.run(g.state, orders, seedk)
+                        res, err = _measured(rm, g.state, orders, seedk, flow)
                         if traces is not None:
                             key = f"{mode}:{seed0}:{i}:{step}:{'+'.join(group)}"
                             traces[key] = ("leve:" + err.split(":", 1)[1] if err
@@ -533,7 +562,7 @@ def compare(reference, candidate):
             out["identiques"] += 1
         elif cand is None:
             bad.append((key, ref, None))
-        elif ref.startswith("leve:") and ref[5:] in CODES_H | CODES_I | CODES_J | CODES_K:
+        elif ref.startswith("leve:") and ref[5:] in CODES_H | CODES_I | CODES_J | CODES_K | CODES_D:
             out["nouvellement_resolus" if not cand.startswith("leve:") else "autre_levee_apres_H"] += 1
         else:
             bad.append((key, ref, cand))

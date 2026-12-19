@@ -16,7 +16,7 @@ from nebula.coloniser import (
     crossed_routes_supported,
 )
 import parite_fuzz
-from parite_fuzz import before_l
+from parite_fuzz import before_d, before_l
 from test_ambush_turn import ROUTE, STATE, run
 from test_research_turn import record
 import test_trajets_croises as k
@@ -134,8 +134,10 @@ class AmbushProfileTests(unittest.TestCase):
         }
         for name, (state, orders) in cases.items():
             with self.subTest(name):
-                with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
+                with before_d(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
                     run(*orders, state=state)
+                # Lot Q, bloc D (Q20, NBL-D242) : l'ordre exclusif resté au lot ne fait plus lever.
+                self.assertNotIn("embuscade", {e.kind for e in run(*orders, state=state).events})
 
     def test_ambush_before_the_crossed_world_is_unchanged(self):
         # Rien ne change là où le tour se résolvait : FA, prise en embuscade sur N, continue sans croisement.
@@ -197,9 +199,10 @@ class LaunchableGalaxyTests(unittest.TestCase):
                                                for p in r.phases))
             return forge
         # Flotte d'un autre camp, immobile et en guerre sur le monde traversé, sans embuscade publiée : le tour aurait
-        # levé (ou publié l'embuscade). En paix, elle n'interagit pas (lot M, NBL-D211).
+        # levé (ou publié l'embuscade). En paix, elle n'interagit pas (lot M, NBL-D211) ; depuis le lot Q, bloc D
+        # (NBL-D243), une flotte armée d'un monde traversé absente de l'instantané et du lot gelé est refusée aussi.
         self.assertEqual(restore_forged(seed, state, lots, plant(False)), "point_de_reprise_incoherent")
-        self.assertIsNone(restore_forged(seed, state, lots, plant(True)))
+        self.assertEqual(restore_forged(seed, state, lots, plant(True)), "point_de_reprise_incoherent")
 
 
 class CompareTests(unittest.TestCase):
