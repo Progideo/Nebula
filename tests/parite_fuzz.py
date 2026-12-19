@@ -448,6 +448,39 @@ def before_d(profile=None):
     return stack
 
 
+def before_e(profile=None):
+    """Rétablit le dépôt antérieur au lot Q, bloc E (NBL-D250 à NBL-D261) le temps d'une mesure : trajets par un monde
+    protégé d'autrui ou une flotte publiée vide (NBL-D251), MEVA avant un trajet (Q38), tirs concentrés sur des
+    protections (Q29), transferts sur un monde pris par un « D x R » (Q28), bombe impossible (Q30), conflits de
+    chargement (Q27) et budget sous blocage (Q31) refusés comme avant ; émigration bloquable vers un monde neutre
+    traversé, monde propre protégé que l'ouverture peut vider et refus de recherche fondés sur la fiche hors garde
+    (Q33, Q34) acceptés, comme avant. Seul le dépôt change. `profile` est ignoré."""
+    from contextlib import ExitStack
+    from unittest import mock
+    import nebula._combat_guard as guard
+    import nebula.knowledge as knowledge
+    import nebula.turns as turns
+    from nebula.coloniser import (combat_fallback_supported, missionary_jihad_supported,
+                                  robotron_combat_supported)
+    stack = ExitStack()
+    for module in (knowledge, guard):
+        stack.enter_context(mock.patch.object(module, "shield_transit_tolerated", lambda *a, **k: False))
+        stack.enter_context(mock.patch.object(module, "transit_fleet_armed", lambda *a, **k: True))
+    stack.enter_context(mock.patch.object(knowledge, "meva_before_route", lambda *a, **k: 0))
+    stack.enter_context(mock.patch.object(knowledge, "own_shield_may_turn_neutral", lambda *a, **k: False))
+    stack.enter_context(mock.patch.object(knowledge, "emigration_may_be_blocked", lambda *a, **k: False))
+    stack.enter_context(mock.patch.object(
+        knowledge, "concentrated_protection_fire_refused",
+        lambda profile: not (combat_fallback_supported(profile)
+                             and (robotron_combat_supported(profile) or missionary_jihad_supported(profile)))))
+    stack.enter_context(mock.patch.object(turns, "fiche_research_refusals", lambda *a, **k: {}))
+    stack.enter_context(mock.patch.object(guard, "bomb_build_idle", lambda *a, **k: False))
+    stack.enter_context(mock.patch.object(knowledge, "robot_landing_certain", lambda *a, **k: frozenset()))
+    stack.enter_context(mock.patch.object(guard, "loads_share_stock", lambda *a, **k: False))
+    stack.enter_context(mock.patch.object(guard, "budget_dependents_narrowed", lambda: False))
+    return stack
+
+
 def before_p8(profile):
     """Rétablit la résolution antérieure au lot P8 (NBL-D163 à NBL-D168) le temps d'une mesure.
 
@@ -455,7 +488,7 @@ def before_p8(profile):
     les tirs concentrés (sur une flotte ou sur des protections), la flotte vidée par un tir, en fuite ou par une
     embuscade, la fuite d'une cible (par un trajet, ou hors d'un duel isolé), la répartition mixte des protections et
     le trajet par un monde dont les protections sont visées (`P8_CODES`). Le lot Q, bloc D (NBL-D242 à NBL-D248),
-    postérieur, est retiré aussi (`before_d`). `profile` est ignoré.
+    postérieur, est retiré aussi (`before_d`), comme le dépôt du lot Q, bloc E (`before_e`). `profile` est ignoré.
     """
     from contextlib import ExitStack
     from unittest import mock
@@ -465,6 +498,7 @@ def before_p8(profile):
     off = lambda profile: False  # noqa: E731
     stack = ExitStack()
     stack.enter_context(before_d(profile))
+    stack.enter_context(before_e(profile))
     stack.enter_context(mock.patch.object(engine, "combat_fallback_supported", off))
     # Le dépôt lit le même prédicat (conditions de l'aperçu).
     stack.enter_context(mock.patch.object(knowledge, "combat_fallback_supported", off))

@@ -124,7 +124,8 @@ def _preflight(
                         deposit_href=deposit_url(route, context), foreign_fleets=published.foreign_fleets,
                         confirmation=dialog, recipients=published_recipients(view, published.known_names, context.profile),
                         treasure_report=published if type(published) is PublishedTreasureReport else None,
-                        treasure_active=treasure_web_supported(context.profile))
+                        treasure_active=treasure_web_supported(context.profile),
+                        fiche_role=getattr(context, "fiche_role", None), fiche_car=getattr(context, "fiche_car", None))
     return "200 OK", page, None
 
 

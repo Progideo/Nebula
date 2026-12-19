@@ -15,11 +15,21 @@ Usage :
     PYTHONPATH=src:tests python3 tests/gardes_mesure.py robotron <graine> <parties> [mode]
     PYTHONPATH=src:tests python3 tests/gardes_mesure.py missionnaire <graine> <galaxies> [profil]
     PYTHONPATH=src:tests python3 tests/gardes_mesure.py tout <graine> <parties>
+    PYTHONPATH=src:tests python3 tests/gardes_mesure.py parite <graine> <galaxies>
+    PYTHONPATH=src:tests python3 tests/gardes_mesure.py parite-pirates <graine> <galaxies>
+    PYTHONPATH=src:tests python3 tests/gardes_mesure.py dxr <graine> <galaxies>
 
 `mode` du Robotron : celui de `robotron_mi_partie.py` (`""` pour `robotron-combat/1`, `robots`, `construction`,
 `attaque`, `emigration`, `bombe`, `cargaison`, `cargaison-c3`, `cargaison-c4`, `robotron-cargaison`,
 `robotron-tirs`) ; `profil` du Missionnaire : `missionnaire-jihad/1`, `missionnaire-cargaison/1`,
-`missionnaire-tirs/1`. `tout` joue chaque mode et chaque profil et imprime le tableau par code.
+`missionnaire-tirs/1`. `tout` joue chaque mode et chaque profil et imprime le tableau par code. `--avant-e` mesure
+le dépôt antérieur au lot Q, bloc E (`parite_fuzz.before_e`). Les lignes « (nouveau) code » comptent les lots
+acceptés que ce dépôt antérieur refusait sous `code`, et leurs levées (lot seul puis 3 tours sans ordre).
+
+Lot Q, bloc E : `parite` (et `parite-pirates`) tire les galaxies de `parite_fuzz.py` (profils lançables et maillons de
+la chaîne) et dépose par le vrai `GameTurns.submit` d'une partie ouverte sur l'instantané ; les codes de P6
+(NBL-D156 à NBL-D158), le plafond DEP de `knowledge.validate` et les refus fondés sur la fiche hors garde
+(`fiche_research_refusals`, NBL-D252) deviennent contournables.
 """
 
 from collections import Counter, defaultdict
@@ -32,12 +42,19 @@ from nebula.coloniser import (
     MISSIONARY_CARGO_PROFILE, MISSIONARY_JIHAD_PROFILE, MISSIONARY_WORLD_FIRE_PROFILE, Action, InvalidTurn, Order,
     UnsupportedScenario,
 )
+from nebula.coloniser import EMIGRATIONS as _EMIGRATIONS
 from nebula.knowledge import Review
 
 # Codes contournables : ceux des gardes (`combat_guard`, `_jihad_overkill`) et ces codes de `knowledge.validate`.
 VALIDATE_CODES = frozenset((
     "tirs_concentres_protections_hors_tranche",
     "ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche",
+    # Lot Q, bloc E : refus du dépôt de P6 (NBL-D156 à NBL-D158) et plafond DEP de `knowledge.validate`.
+    "interaction_en_trajet_hors_tranche",
+    "quantite_chargement_mp_hors_tranche",
+    "surpopulation_a_l_arrivee",
+    "surpopulation_et_mine_hors_tranche",
+    "up_au_dela_du_plafond",
 ))
 ROBOTRON_MODES = ("", "robots", "construction", "attaque", "emigration", "bombe", "cargaison", "cargaison-c3",
                   "cargaison-c4", "robotron-cargaison", "robotron-tirs")
@@ -69,13 +86,19 @@ def contourne(codes=frozenset()):
         _Guards.seen.update(d.code for d in review.diagnostics if d.code in VALIDATE_CODES)
         return Review(tuple(d for d in review.diagnostics if d.code not in codes))
 
+    # Lot Q, bloc E (NBL-D252) : refus fondés sur la fiche hors garde, absents des versions antérieures.
+    fiche = getattr(_turns, "fiche_research_refusals", None)
     _turns.combat_guard = lambda *a, **k: keep(guard(*a, **k))
     _turns._jihad_overkill = lambda *a, **k: keep(overkill(*a, **k))
     _turns.validate = checked
+    if fiche is not None:
+        _turns.fiche_research_refusals = lambda *a, **k: keep(fiche(*a, **k))
     try:
         yield
     finally:
         _turns.combat_guard, _turns._jihad_overkill, _turns.validate = guard, overkill, validate
+        if fiche is not None:
+            _turns.fiche_research_refusals = fiche
 
 
 def _errors(review):
@@ -190,7 +213,7 @@ def robotron(base, count, mode="", table=None, stats=None, fuzz_turns=4):
             fuzz = step >= warm
             seedk = seed * 100 + step
             base_ok = not fuzz or rm.chain(g.state, (), seedk, 3) is None
-            lots = {}
+            lots, newly = {}, {}
             for p in g.state.players:
                 report = g.report(p.id)
                 orders = rm.gen_orders(rng, report, p.id, "fuzz" if fuzz else "bot", f["construction"], f["attack"],
@@ -209,6 +232,8 @@ def robotron(base, count, mode="", table=None, stats=None, fuzz_turns=4):
                         return _hidden(rm, g.state, report, lot, bad, seedk, f)
 
                     orders = measure_lot(submit, chained, tuple(orders), table, profile, hidden)
+                    if orders and g.app.submit("c-" + p.id, g.state.turn, tuple(orders)).receipt is not None:
+                        newly[p.id] = _newly(submit, orders)
                 kept = g.deposit(p.id, orders)
                 if kept:
                     lots[p.id] = (kept, report)
@@ -217,7 +242,8 @@ def robotron(base, count, mode="", table=None, stats=None, fuzz_turns=4):
                 for pid, (orders, report) in lots.items():
                     bad = rm.chain(g.state, orders, seedk)
                     _accepted(table, stats, profile, bad,
-                              bad is not None and _hidden(rm, g.state, report, orders, bad, seedk, f), len(orders))
+                              bad is not None and _hidden(rm, g.state, report, orders, bad, seedk, f), len(orders),
+                              newly.get(pid))
             # Lots combinés : on retire des lots tant que l'ensemble lève (information cachée entre joueurs).
             combined = [o for pid in sorted(lots) for o in lots[pid][0]]
             if lots and rm.run(g.state, combined, seedk)[1]:
@@ -259,13 +285,33 @@ def _hidden(rm, state, report, orders, bad, seedk, f):
     return False
 
 
-def _accepted(table, stats, profile, bad, hidden, size):
+def _accepted(table, stats, profile, bad, hidden, size, newly=None):
     row = table[(profile, "(lots acceptés)")]
     row["lots_acceptes"] += 1
     stats["ordres_acceptes"] += size
     if bad is not None:
         row["levees_non_observe" if hidden else "levees_reelles"] += 1
         row["levee:" + bad[1][:90]] += 1
+    if newly:
+        # Lot Q, bloc E : lot accepté que le dépôt antérieur (`parite_fuzz.before_e`) refusait, par code d'avant.
+        for code in sorted(newly):
+            fresh = table[(profile, "(nouveau) " + code)]
+            fresh["lots_acceptes"] += 1
+            if bad is not None:
+                fresh["levees_non_observe" if hidden else "levees_reelles"] += 1
+                fresh["levee:" + bad[1][:90]] += 1
+
+
+def _newly(submit, lot):
+    """Codes d'erreur du dépôt antérieur au lot Q, bloc E pour un lot accepté aujourd'hui (vide : déjà accepté ;
+    None : outil lancé sur une version sans `before_e`)."""
+    import nebula.knowledge as knowledge
+    if not hasattr(knowledge, "shield_transit_tolerated"):
+        return None
+    import parite_fuzz as pf
+    with pf.before_e():
+        review = submit(lot)
+    return {d.code for d in review.diagnostics if d.severity == "erreur"}
 
 
 # --------------------------------------------------------------------------- Missionnaire (Jihad)
@@ -347,7 +393,9 @@ def missionary(base, count, slice_name="missionnaire-jihad/1", table=None, stats
                 lot = measure_lot(submit, lambda lot: chain(state, tuple(lot), seed),
                                   missionary_orders(rng, state, p.id), table, slice_name)
                 if lot and app.submit(account, state.turn, lot).receipt is not None:
-                    _accepted(table, stats, slice_name, chain(state, lot, seed), False, len(lot))
+                    fresh = _newly(submit, lot)
+                    app.submit(account, state.turn, lot)
+                    _accepted(table, stats, slice_name, chain(state, lot, seed), False, len(lot), fresh)
                     batch.extend(lot)
             result, err = run(state, tuple(batch), seed)
             if not err:
@@ -360,6 +408,190 @@ def missionary(base, count, slice_name="missionnaire-jihad/1", table=None, stats
                     break
             state = following(state, result, f"v{state.turn + 1}")
     return table, stats
+
+
+# --------------------------------------------------------------------------- Profils lançables (lot Q, bloc E)
+
+def _walk(rng, worlds, start, length):
+    path, here = [], start
+    for _ in range(length):
+        here = rng.choice(worlds[here].links)
+        path.append(here)
+    return tuple(path)
+
+
+def parite_orders(rng, state, ident):
+    """Ordres de `parite_fuzz.random_orders`, plus des trajets de 2 ou 3 sauts (traversées), des tirs sur les
+    protections et de la recherche (lot Q, bloc E : NBL-D156, tirs concentrés, plafonds)."""
+    import parite_fuzz as pf
+    from nebula.coloniser import RouteOrder, action_supported
+    orders = list(pf.random_orders(rng, state, ident))
+    worlds = {w.id: w for w in state.worlds}
+    profile = state.profile
+
+    def add(action, *args, kind=Order, **kwargs):
+        if action_supported(profile, action):
+            orders.append(kind(f"{ident.lower()}-x{len(orders)}", ident, action, *args, **kwargs))
+
+    busy = {o.subject for o in orders}
+    for f in state.fleets:
+        if f.owner != ident or f.id in busy:
+            continue
+        roll = rng.random()
+        if roll < 0.35:
+            add(Action.ROUTE, f.id, kind=RouteOrder, path=_walk(rng, worlds, f.world, rng.choice((2, 2, 3))))
+        elif roll < 0.5:
+            add(PFIRE, f.id)
+    for w in state.worlds:
+        if w.owner == ident and rng.random() < 0.1:
+            action = rng.choice((Action.RESEARCH_ATT, Action.RESEARCH_DEF, Action.RESEARCH_RAD, Action.RESEARCH_ALI,
+                                 Action.RESEARCH_DEP))
+            add(action, w.id, amount=rng.randint(1, 12))
+    return tuple(orders)
+
+
+def parite(base, count, profiles=None, table=None, stats=None, pirates=False, measured=2):
+    """Galaxies de `parite_fuzz.random_state` (profils lançables et maillons) : dépôt réel (`GameTurns.submit` d'une
+    partie ouverte sur l'instantané, `parite_fuzz._open_game`), lot seul puis 3 tours sans ordre."""
+    import parite_fuzz as pf
+    from test_turns import H, TICK
+    table = defaultdict(Counter) if table is None else table
+    stats = Counter() if stats is None else stats
+    chosen = profiles or (pf.PIRATE_PROFILES if pirates else pf.PROFILES)
+
+    def chain(state, orders, seed, idle=3):
+        for k in range(1 + idle):
+            result, err = pf.outcome_of(state, orders if k == 0 else (), seed + k)
+            if err:
+                return k, err
+            state = pf.following(state, result, state.turn + 1)
+        return None
+
+    for name, profile in chosen:
+        for i in range(count):
+            seed = base * 10000 + i
+            rng = random.Random(f"gardes-{base}-{name}-{'pirates-' if pirates else ''}{i}")
+            state = pf.random_state(rng, profile, seed, pirates=pirates)
+            stats["parties:" + name] += 1
+            for _ in range(measured):
+                if chain(state, (), seed) is not None:
+                    break
+                stats["tours_mesures:" + name] += 1
+                try:
+                    app = pf._open_game(state, lambda: H - TICK)
+                except Exception:
+                    stats["ouverture_refusee:" + name] += 1
+                    break
+                batch = []
+                for p in state.players:
+                    account = "compte-" + p.id.lower()
+
+                    def submit(lot, account=account, turn=state.turn):
+                        return app.submit(account, turn, tuple(lot)).review
+
+                    def hidden(lot, bad, ident=p.id, state=state):
+                        return _parite_hidden(state, ident, lot, seed, chain)
+
+                    lot = measure_lot(submit, lambda lot: chain(state, tuple(lot), seed),
+                                      parite_orders(rng, state, p.id), table, name, hidden)
+                    if lot and app.submit(account, state.turn, lot).receipt is not None:
+                        fresh = _newly(submit, lot)
+                        app.submit(account, state.turn, lot)
+                        bad = chain(state, lot, seed)
+                        _accepted(table, stats, name, bad, bad is not None and hidden(lot, bad), len(lot), fresh)
+                        batch.extend(lot)
+                result, err = pf.outcome_of(state, tuple(batch), seed)
+                if err:
+                    stats["tour_combine_leve"] += 1
+                    result, err = pf.outcome_of(state, (), seed)
+                    if err:
+                        break
+                state = pf.following(state, result, state.turn + 1)
+    return table, stats
+
+
+def dxr_orders(rng, state, ident):
+    """Lot Q, bloc E (Q28) : « D x R » des flottes porteuses de robots sur un monde d'autrui, avec des transferts de
+    VC vers les VP ou les VI de ce monde et parfois un tir sur ses protections, plus le lot de `robot_orders`."""
+    import test_robotron_cargaison as r8
+    worlds = {w.id: w for w in state.worlds}
+    carried = {e.fleet: e.count for e in state.robot_cargo or ()}
+    orders = list(r8.robot_orders(rng, state, ident)) if rng.random() < 0.3 else []
+    for f in state.fleets:
+        here = worlds.get(f.world)
+        if f.owner != ident or not carried.get(f.id) or here is None or here.owner in (None, ident):
+            continue
+        orders.append(Order(f"{ident.lower()}-d{len(orders)}", ident, Action.UNLOAD_ROBOTS, f.id, None,
+                            None if rng.random() < 0.5 else rng.randint(1, carried[f.id] + 1)))
+        mates = [g for g in state.fleets if g.owner == ident and g.world == f.world and g.vc]
+        for g in mates:
+            roll = rng.random()
+            if roll < 0.35:
+                orders.append(Order(f"{ident.lower()}-d{len(orders)}", ident, Action.TRANSFER_VC_TO_VP, g.id, None,
+                                    rng.randint(1, g.vc)))
+            elif roll < 0.7:
+                orders.append(Order(f"{ident.lower()}-d{len(orders)}", ident, Action.TRANSFER_VC_TO_VI, g.id, None,
+                                    rng.randint(1, g.vc)))
+            elif roll < 0.8:
+                orders.append(Order(f"{ident.lower()}-d{len(orders)}", ident, PFIRE, g.id))
+    seen, unique = set(), []
+    for o in orders:
+        if o.id not in seen:
+            seen.add(o.id)
+            unique.append(o)
+    return tuple(unique)
+
+
+def dxr(base, count, table=None, stats=None):
+    """Lot Q, bloc E (Q28, NBL-D259) : galaxies de `test_robotron_cargaison.robot_state` (C4 et robots à bord), dépôt
+    réel, lot seul puis 3 tours sans ordre."""
+    import robotron_mi_partie as rm
+    import test_cargaison_declarations as c3
+    import test_robotron_cargaison as r8
+    table = defaultdict(Counter) if table is None else table
+    stats = Counter() if stats is None else stats
+    name = "robotron-cargaison/1 (D x R)"
+    rng = random.Random(base)
+    for i in range(count):
+        seed = base * 10000 + i
+        try:
+            state = r8.robot_state(rng, seed)
+        except Exception:
+            stats["depart_refuse"] += 1
+            continue
+        if rm.chain(state, (), seed) is not None:
+            continue
+        stats["tours_mesures:" + name] += 1
+        app = c3.open_game(state)
+        for p in state.players:
+            account = "compte-" + p.id.lower()
+
+            def submit(lot, account=account, turn=state.turn):
+                return app.submit(account, turn, tuple(lot)).review
+
+            lot = measure_lot(submit, lambda lot: rm.chain(state, tuple(lot), seed), dxr_orders(rng, state, p.id),
+                              table, name)
+            if lot and app.submit(account, state.turn, lot).receipt is not None:
+                fresh = _newly(submit, lot)
+                app.submit(account, state.turn, lot)
+                stats["dxr_acceptes"] += sum(o.action is Action.UNLOAD_ROBOTS for o in lot)
+                _accepted(table, stats, name, rm.chain(state, lot, seed), False, len(lot), fresh)
+    return table, stats
+
+
+def _parite_hidden(state, ident, orders, seed, chain):
+    """Information cachée des galaxies de `parite_fuzz` : le lot entre (émigration, déplacement, trajet) dans un monde
+    que le joueur n'observe pas ce tour, et le lot sans ces ordres ne lève plus."""
+    import parite_fuzz as pf
+    view, _ = pf.view_of(state, ident)
+    seen = {w.id for w in view.worlds if w.seen_turn == view.turn and w.details is not None}
+    entering = set()
+    for o in orders:
+        reached = (o.path if o.action is Action.ROUTE else
+                   (o.target,) if o.action in (Action.MOVE,) or o.action in _EMIGRATIONS else ())
+        if any(step not in seen for step in reached or ()):
+            entering.add(o.id)
+    return bool(entering) and chain(state, tuple(o for o in orders if o.id not in entering), seed) is None
 
 
 # --------------------------------------------------------------------------- Tableau
@@ -387,8 +619,16 @@ def render(table, by_profile=False):
 
 
 def main(argv):
+    if "--avant-e" in argv:
+        # Lot Q, bloc E : tout le dépôt antérieur au bloc (`parite_fuzz.before_e`), colonne « refus avant ».
+        import parite_fuzz as pf
+        with pf.before_e():
+            return main([a for a in argv if a != "--avant-e"])
+    argv = list(argv)
+    flags = [a for a in argv if a.startswith("--")]
+    argv = [a for a in argv if not a.startswith("--")] + flags
     family, base, count = argv[0], int(argv[1]), int(argv[2])
-    extra = argv[3] if len(argv) > 3 else None
+    extra = argv[3] if len(argv) > 3 and not argv[3].startswith("--") else None
     table, stats = defaultdict(Counter), Counter()
     if family in ("robotron", "tout"):
         for mode in ((extra if extra is not None else "",) if family == "robotron" else ROBOTRON_MODES):
@@ -396,6 +636,10 @@ def main(argv):
     if family in ("missionnaire", "tout"):
         for name in ((extra or "missionnaire-jihad/1",) if family == "missionnaire" else MISSIONARY_PROFILES):
             missionary(base, count * 4, name, table, stats)
+    if family == "dxr":
+        dxr(base, count, table=table, stats=stats)
+    if family in ("parite", "parite-pirates"):
+        parite(base, count, table=table, stats=stats, pirates=family == "parite-pirates")
     print(dict(sorted(stats.items())))
     print(render(table, by_profile="--profils" in argv))
 

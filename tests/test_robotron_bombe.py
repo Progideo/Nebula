@@ -340,7 +340,11 @@ class RulesTests(unittest.TestCase):
 
     def test_build_needs_25_vc_and_a_remaining_ship(self):
         short = setup(war("FE", "E", "N", 24, 3, peaceful=True))
-        self.assertIn("vc_de_bombe_insuffisants", deposit(short, "E", build("b", "E", "FE")))
+        from parite_fuzz import before_e
+        with before_e():
+            self.assertIn("vc_de_bombe_insuffisants", deposit(short, "E", build("b", "E", "FE")))
+        # Lot Q, bloc E (Q30, NBL-D258) : même au plus haut, 24 VC : ordre sans effet, plus refusé au dépôt.
+        self.assertNotIn("vc_de_bombe_insuffisants", deposit(short, "E", build("b", "E", "FE")))
         # À la résolution, moins de 25 VC au poids 15 (pertes au combat) : ordre sans effet, sans levée.
         result = finish(build("b", "E", "FE"), state=short)
         self.assertEqual([(o.id, o.applied, o.reason) for o in result.outcomes if o.id == "b"],

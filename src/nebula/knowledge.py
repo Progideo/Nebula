@@ -20,7 +20,7 @@ from .coloniser import (
     population_capture_supported, POPULATION_CARGO_SHRINK, POPULATION_UNLOADS, convert_cargo_supported,
     repeated_population_orders, ROBOT_CARGO_ACTIONS, robot_cargo_supported, WORLD_FIRE_ACTIONS, world_fire_martyrs_supported,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
-    capture_supported, combat_fallback_supported, robotron_combat_supported, construction_supported, explorer_meva_mines_supported,
+    capture_supported, combat_fallback_supported, crossed_routes_supported, robotron_combat_supported, construction_supported, explorer_meva_mines_supported,
     explorer_meva_supported,
     fleet_ambush_supported, mp_contention_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -1127,8 +1127,9 @@ def validate(
     # Lot G (NBL-D192) : depuis P8 (NBL-D168), la base additionne plusieurs tirs sur les protections d'un même monde ;
     # dans les profils de la garde (invariant NBL-D70 du Robotron et chaîne du Jihad), le dépôt ne les refuse plus.
     # Les autres profils, sans cet invariant, gardent leur refus (aucun lot accepté n'y change).
-    concentrated_fire = not (combat_fallback_supported(profile)
-                             and (robotron_combat_supported(profile) or missionary_jihad_supported(profile)))
+    # Lot Q, bloc E (Q29, NBL-D254) : la base résout les tirs concentrés sur des protections (D11, D12, NBL-D168)
+    # dans tous les profils dotés du tir (`combat_fallback_supported`) ; le refus n'y joue plus.
+    concentrated_fire = concentrated_protection_fire_refused(profile)
     diagnostics.extend(Diagnostic("erreur", "tirs_concentres_protections_hors_tranche", tuple(ids))
                        for _, ids in sorted(protection_targets.items()) if len(ids) > 1 and concentrated_fire)
     repeated = repeated_logistics(tuple(logistics))
@@ -1383,6 +1384,86 @@ MP_SPENDING = (BUILD_ACTIONS | frozenset(ALL_RESEARCH_ACTIONS) | EMIGRATIONS
                | frozenset((Action.RAISE_POPULATION_CAP, Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS)))
 
 
+def transit_fleet_armed(fleet, orders) -> bool:
+    """Lot Q, bloc E (NBL-D251) : flotte d'un autre camp publiée sur un monde traversé qui peut encore embusquer ou
+    interagir au poids 14 : publiée avec des vaisseaux, ou visée par un ordre du lot (apport de vaisseaux). Une flotte
+    publiée vide que le lot ne vise pas reste vide sans ordre d'autrui (NBL-D246 l'ignore)."""
+    total = fleet.total if isinstance(fleet, TotalFleet) else fleet.vc + fleet.vt
+    return bool(total) or any(o.target == fleet.id for o in orders)
+
+
+def meva_before_route(fleet, orders) -> int:
+    """Lot Q, bloc E (Q38, NBL-D256) : VC que les MEVA du lot retirent à la flotte au poids 12, avant son trajet."""
+    return sum(m.amount for m in orders if m.action is Action.MEVA and m.subject == fleet.id
+               and type(m.amount) is int and m.amount > 0)
+
+
+def own_shield_may_turn_neutral(details, player) -> bool:
+    """Lot Q, bloc E (NBL-D251) : monde propre protégé que l'ouverture peut vider ; neutre au poids 14, ses VI et VP
+    font lever la traversée (`transit_outside_slice`, `_ambush_turn._plan`)."""
+    return details.owner == player and bool(details.vi or details.vp) and not lowest_population(details)
+
+
+def emigration_may_be_blocked(order, foreign_fleets, orders, player, certain_builds) -> bool:
+    """Lot Q, bloc E (NBL-D251) : émigration que le blocage industriel du poids 1 peut refuser (budget).
+
+    L'exception de NBL-D156 (monde neutre protégé que l'auteur prend au poids 5 en y émigrant) suppose l'émigration
+    exécutée. Dans un profil à posture de guerre, une flotte d'un autre camp publiée avec des vaisseaux sur le monde
+    de départ peut le bloquer (posture non publiée) : l'émigration est alors refusée d'un motif, le monde reste
+    neutre et la traversée de ses protections lève (`interaction_en_trajet_hors_tranche`, mesure du bloc E)."""
+    if certain_builds:
+        return False
+    return any(f.owner != player and f.world == order.subject and transit_fleet_armed(f, orders)
+               for f in foreign_fleets)
+
+
+def concentrated_protection_fire_refused(profile) -> bool:
+    """Lot Q, bloc E (Q29, NBL-D254) : plusieurs tirs du lot sur les protections d'un même monde ne sont refusés que
+    là où la base ne les résout pas (sans `combat_fallback_supported`, aucun profil doté du tir aujourd'hui)."""
+    return not combat_fallback_supported(profile)
+
+
+def shield_transit_tolerated(profile, step, details, route, fleet, orders, fleets) -> bool:
+    """Lot Q, bloc E (NBL-D251) : traversée d'un monde protégé d'un autre joueur que la résolution sait résoudre.
+
+    Depuis le lot Q, bloc D (NBL-D244), les VI et VP d'un autre joueur, non neutre, embusquent la flotte qui traverse
+    leur monde dans tous les profils des trajets croisés, et une flotte vidée s'arrête au monde de l'embuscade
+    (NBL-D167, `combat_fallback_supported`). Le refus de NBL-D156 n'est relâché que dans le sous-cas mesuré sûr :
+
+    - profil des trajets croisés, doté des règles complètes du combat ;
+    - monde observé au tour d'un autre joueur, que l'ouverture ne peut pas vider (`lowest_population`), donc jamais
+      neutre au poids 14 sans un ordre d'autrui ;
+    - trajet qui ne revisite ni son départ ni son arrivée (`embuscade_revisite_extremite_hors_tranche`, par ces
+      protections ou par une flotte d'autrui) ;
+    - aucun autre ordre du lot sur ce monde (sujet, cible, arrivée, flotte propre en orbite) : rien qui puisse le
+      prendre, le vider ou en changer les protections ;
+    - flotte traversante sans population, robot, converti ni bombe publiés, et sans autre ordre propre que le trajet et
+      sa posture (cargaisons humaines, bombe et MEVA hors du sous-cas) ; seuls des apports de vaisseaux peuvent la
+      viser.
+
+    Hors de ce sous-cas, le refus de NBL-D156 demeure ; un monde neutre protégé lève toujours.
+    """
+    if not (crossed_routes_supported(profile) and combat_fallback_supported(profile)):
+        return False
+    if details.owner in (None, route.player) or not lowest_population(details):
+        return False
+    if {fleet.world, route.path[-1]} & set(route.path[:-1]) or carried_people(fleet) or carries_bomb(fleet):
+        return False  # Trajet qui revisite son départ ou son arrivée : `embuscade_revisite_extremite_hors_tranche`.
+    for o in orders:
+        if o.id == route.id:
+            continue
+        if o.subject == fleet.id and o.action not in POSTURES:
+            return False
+        if (o.target == fleet.id and o.action not in FLEET_BUILD_TYPES and o.action is not Action.ROBOTS_TO_VC
+                and o.action not in (Action.TRANSFER_VC, Action.TRANSFER_VT)):
+            return False
+        reached = (o.path if o.action is Action.ROUTE and isinstance(o.path, tuple) and o.path else ())
+        orbit = fleets[o.subject].world if o.subject in fleets else None
+        if step in (o.subject, o.target, orbit) or reached and reached[-1] == step:
+            return False
+    return True
+
+
 def author_parity_supported(profile: Profile) -> bool:
     """Lot P6 de la parité (NBL-D156 à NBL-D159) : vrai dans tout profil.
 
@@ -1432,17 +1513,32 @@ def _author_parity(view, profile, orders, foreign_fleets, own_car, own_role) -> 
     # au poids 5 (monde neutre où il émigre ou décharge). Sans embuscade, toute flotte publiée d'un autre camp
     # sur ce monde la fait lever aussi. Une flotte que le lot peut vider ne traverse rien.
     occupied = {f.world for f in foreign_fleets if f.owner != view.player}
+    # Lot Q, bloc E (NBL-D251) : dans les profils des trajets croisés (`crossed_routes_supported`), seule une flotte
+    # d'un autre camp publiée avec des vaisseaux, ou que le lot renforce, peut faire l'embuscade que ces profils sans
+    # embuscade de flotte n'ont pas (NBL-D246) ; une flotte publiée vide, que le lot ne vise pas, reste vide.
+    if crossed_routes_supported(profile):
+        occupied = {f.world for f in foreign_fleets if f.owner != view.player and transit_fleet_armed(f, orders)}
     routes = [o for o in orders if o.action is Action.ROUTE and o.subject in fleets and isinstance(o.path, tuple)]
     if routes:
         ambush = fleet_ambush_supported(profile)
         fired = {fleets[o.subject].world for o in orders if o.action is Action.FIRE_PROTECTIONS and o.subject in fleets}
-        settled = ({o.target for o in orders if o.action in EMIGRATIONS}
-                   | {fleets[o.subject].world for o in orders if o.action in POPULATION_UNLOADS and o.subject in fleets})
         # Sans posture de guerre, aucun blocage ne retire de budget : constructions et apports propres sont acquis.
         certain_builds = not capture_supported(profile)
+        # Lot Q, bloc E (NBL-D251) : une émigration que le blocage du poids 1 peut refuser (flotte d'un autre camp
+        # publiée avec des vaisseaux sur le monde de départ, posture non publiée) ne prend pas le monde neutre.
+        settled = ({o.target for o in orders if o.action in EMIGRATIONS
+                    and not emigration_may_be_blocked(o, foreign_fleets, orders, view.player, certain_builds)}
+                   | {fleets[o.subject].world for o in orders if o.action in POPULATION_UNLOADS and o.subject in fleets})
         for o in routes:
             f = fleets[o.subject]
             built = gained[f.id]["vc"] + gained[f.id]["vt"] if certain_builds else 0
+            low_vc = f.vc + (gained[f.id]["vc"] if certain_builds else 0) - lost[f.id]["vc"]
+            meva = meva_before_route(f, orders)
+            if certain_builds and meva and meva <= low_vc:
+                # Lot Q, bloc E (Q38, NBL-D256) : VC exacts au poids 12 (aucun blocage sans posture de guerre) ;
+                # toutes les MEVA de la flotte y sont exécutées (R02 § VI.6.2, D40) et retirent leurs VC avant le
+                # déplacement du poids 14.
+                built -= meva
             if f.vc + f.vt + built - lost[f.id]["vc"] - lost[f.id]["vt"] <= 0:
                 continue
             for step in o.path[:-1]:
@@ -1451,7 +1547,12 @@ def _author_parity(view, profile, orders, foreign_fleets, own_car, own_role) -> 
                     continue  # Monde non observé ce tour : information cachée.
                 protected = (details.owner != view.player and (details.vi or details.vp) and step not in fired
                              and not (details.owner is None and step in settled))
-                if protected or not ambush and step in occupied:
+                if protected and shield_transit_tolerated(profile, step, details, o, f, orders, fleets):
+                    protected = False
+                # Lot Q, bloc E (NBL-D251) : un monde propre protégé que l'ouverture peut vider redevient neutre ;
+                # ses protections font alors lever la traversée (`transit_outside_slice`, `_plan`).
+                own_lost = own_shield_may_turn_neutral(details, view.player)
+                if protected or own_lost or not ambush and step in occupied:
                     found[TRANSIT_CODE].append(o.id)
                     break
 
@@ -1558,16 +1659,63 @@ def robot_disputed_worlds(view, orders):
         details = site.details if site is not None and site.seen_turn == view.turn else None
         if details is not None and details.owner not in (None, view.player):
             disputed.setdefault(fleet.world, []).append(o.id)
+    taken = robot_landing_certain(view, orders, disputed)
     refused, conditioned = [], []
     for o in orders if disputed else ():
         fleet = fleets.get(o.subject)
         if fleet is None or fleet.world not in disputed:
             continue
-        if o.action in ROBOT_LANDING_REFUSED:
+        if o.action in ROBOT_LANDING_REFUSED and not (o.action in ROBOT_LANDING_SAFE_IF_TAKEN
+                                                      and fleet.world in taken):
             refused.append(o.id)
         elif o.action in ROBOT_LANDING_CONDITIONED:
             conditioned.append(o.id)
     return disputed, refused, conditioned
+
+
+# Lot Q, bloc E (Q28, NBL-D259) : transferts de VC vers les VP ou les VI d'un monde que le « D x R » prend à coup sûr :
+# le monde est à l'auteur au poids 11, la résolution ne lève pas. Le tir sur ses protections reste refusé (son propre
+# monde : `protections_non_admissibles_au_poids_14`).
+ROBOT_LANDING_SAFE_IF_TAKEN = frozenset((Action.TRANSFER_VC_TO_VP, Action.TRANSFER_VC_TO_VI))
+
+
+def robot_landing_certain(view, orders, disputed) -> frozenset:
+    """Lot Q, bloc E (Q28, NBL-D259) : mondes disputés que les « D x R » du lot prennent à coup sûr au poids 5.
+
+    R02 § VI.5.1 et NBL-D144 : les ordres cachés du propriétaire ne peuvent que réduire sa population ou ses robots
+    avant le poids 5 ; la prise est certaine quand 4 R dépasse la population publiée (monde humain), ou R les robots
+    publiés (monde robotisé). R au plus bas : robots publiés à bord (quantité explicite bornée par eux), flottes sans
+    sondage (troncature D10) ni autre ordre que le « D x R » et les transferts admis ; aucun autre ordre du lot ne vise
+    le monde (émigration, déchargement de populations), qui ferait jouer une autre règle au poids 5."""
+    if not disputed:
+        return frozenset()
+    fleets = {f.id: f for f in view.own_fleets}
+    worlds = {w.id: w for w in view.worlds}
+    landed, spoiled = Counter(), set()
+    for o in orders:
+        fleet = fleets.get(o.subject)
+        orbit = fleet.world if fleet is not None else None
+        if o.action is Action.UNLOAD_ROBOTS and orbit in disputed:
+            carried = carried_robots(fleet)
+            amount = carried if o.amount is None else o.amount
+            if type(amount) is not int or amount > carried or any(
+                    p.subject == fleet.id and p.id != o.id and p.action not in ROBOT_LANDING_SAFE_IF_TAKEN
+                    for p in orders):
+                spoiled.add(orbit)
+            else:
+                landed[orbit] += amount
+        elif o.target in disputed or o.subject in disputed:
+            spoiled.add(o.target if o.target in disputed else o.subject)
+        elif orbit in disputed and o.action not in ROBOT_LANDING_SAFE_IF_TAKEN | ROBOT_LANDING_REFUSED:
+            spoiled.add(orbit)
+    taken = set()
+    for ident, count in landed.items():
+        details = worlds[ident].details
+        if ident in spoiled or details is None:
+            continue
+        if count > details.robots if robotized(details) else 4 * count > details.population:
+            taken.add(ident)
+    return frozenset(taken)
 
 
 def robot_landing_diagnostics(view, orders) -> list:
@@ -1849,10 +1997,15 @@ def preview(
     view: Knowledge, profile: Profile, orders: tuple[Order, ...], *,
     foreign_fleets: tuple[Union["DetailedFleet", "TotalFleet"], ...] = (),
     own_unloadable_treasures: frozenset[str] = frozenset(),
+    own_role: Optional[str] = None,
+    own_car: Optional[int] = None,
 ) -> Preview:
-    """Projette des intentions conditionnelles, jamais des résultats officiels."""
+    """Projette des intentions conditionnelles, jamais des résultats officiels.
+
+    `own_role`, `own_car` (lot Q, bloc E, Q36, NBL-D257) : classe et CAR de la fiche, passées à `validate` comme au
+    dépôt ; sans elles, l'aperçu garde le bas de la fourchette du coût des industries et la place non bornée des VT."""
     review = validate(view, profile, orders, foreign_fleets=foreign_fleets,
-                      own_unloadable_treasures=own_unloadable_treasures)
+                      own_unloadable_treasures=own_unloadable_treasures, own_role=own_role, own_car=own_car)
     if not review.accepted:
         return Preview(review, (), ())
     conditions = {

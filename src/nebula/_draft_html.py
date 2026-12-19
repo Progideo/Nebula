@@ -1059,7 +1059,7 @@ def render_draft(
     confirmation: str = "", recipients: tuple[str, ...] = (),
     treasure_report: Optional[PublishedTreasureReport] = None, treasure_active: bool = False,
     complete: bool = True, complete_view_token: Optional[str] = None, treasure_selection: Optional[str] = None,
-    own_role: Optional[str] = None,
+    own_role: Optional[str] = None, fiche_role: Optional[str] = None, fiche_car: Optional[int] = None,
 ) -> str:
     heading = f"Ordres du tour {view.turn + 1:02d}"
     own_treasures = treasure_report.own_treasures if treasure_report is not None else ()
@@ -1068,10 +1068,12 @@ def render_draft(
         piece.id for piece in own_treasures if treasure_order_available(
             treasure_report, Order("en-attente", view.player, Action.UNLOAD_TREASURE, piece.id)))}
         if treasure_report is not None else {})
-    simulation = (preview(view, profile, draft.orders, foreign_fleets=foreign_fleets, **treasure_validation)
+    # Lot Q, bloc E (Q36, NBL-D257) : classe et CAR de la fiche, comme au dépôt (`GameTurns.submit`).
+    fiche = {"own_role": fiche_role, "own_car": fiche_car}
+    simulation = (preview(view, profile, draft.orders, foreign_fleets=foreign_fleets, **treasure_validation, **fiche)
                   if draft.preview_revision == draft.revision else None)
     review = (simulation.review if simulation is not None
-              else validate(view, profile, draft.orders, foreign_fleets=foreign_fleets, **treasure_validation))
+              else validate(view, profile, draft.orders, foreign_fleets=foreign_fleets, **treasure_validation, **fiche))
     if simulation is None:
         detail = ("<p>Aperçu périmé. Recalculez-le pour cette révision.</p>"
                   if draft.preview_revision is not None else "<p>Aucun aperçu pour cette révision.</p>")

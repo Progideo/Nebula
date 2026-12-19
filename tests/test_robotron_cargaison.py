@@ -340,8 +340,10 @@ class ConcurrencyTests(unittest.TestCase):
                     self.assertEqual(refusal(state, dxr, order), error)
                     self.assertIsNone(refusal(state, order))
                     # Refusé dès le dépôt, au pire cas (le propriétaire peut ramener P0 à un robot), et l'ordre
-                    # seul reste accepté.
-                    self.assertEqual(deposit(state, "M", dxr, order), {code})
+                    # seul reste accepté. Lot Q, bloc E (Q28, NBL-D259) : prise certaine (11 robots contre 10), les
+                    # transferts vers les VP et les VI de P0, devenu le sien, sont acceptés et se résolvent.
+                    certain = n == 11 and order.action is not Action.FIRE_PROTECTIONS
+                    self.assertEqual(deposit(state, "M", dxr, order), set() if certain else {code})
                     self.assertEqual(deposit(state, "M", order), set())
             self.assertIn("monde_d_autrui_pris_ou_vide_au_poids_5", conditions(state, "M", dxr))
         # Monde humain d'autrui (E0, 8 humains, « DP : M ») : 2 robots le vident, 3 le prennent.

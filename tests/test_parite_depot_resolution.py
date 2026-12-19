@@ -1083,10 +1083,19 @@ class P6TransitTests(unittest.TestCase):
                 state = self.state(profile, n)
                 with self.subTest(profile=profile.slice, n=n):
                     self.assertEqual(p6_levee(state, self.ROUTE), "interaction_en_trajet_hors_tranche")
+                    with fuzz.before_e():
+                        errors, _ = deposit_codes(state, self.ROUTE)
+                        self.assertEqual(errors, {"interaction_en_trajet_hors_tranche": ("r",)})
+                        if not engine.treasure_web_supported(profile):
+                            self.assertEqual(submitted(state, "A", self.ROUTE),
+                                             {"interaction_en_trajet_hors_tranche"})
+                    # Lot Q, bloc E (NBL-D251) : le monde protégé d'E (peuplé, sans autre ordre) est toléré là où il
+                    # embusque ; le monde neutre protégé reste refusé.
                     errors, _ = deposit_codes(state, self.ROUTE)
-                    self.assertEqual(errors, {"interaction_en_trajet_hors_tranche": ("r",)})
-                    if not engine.treasure_web_supported(profile):
-                        self.assertEqual(submitted(state, "A", self.ROUTE), {"interaction_en_trajet_hors_tranche"})
+                    expected = (({} if engine.crossed_routes_supported(profile) else None) if n.get("owner")
+                                else {"interaction_en_trajet_hors_tranche": ("r",)})
+                    if expected is not None:
+                        self.assertEqual(errors, expected)
                     # Lot Q, bloc D (NBL-D244) : les protections d'E embusquent désormais, celles d'un monde neutre
                     # lèvent toujours ; le refus du dépôt devient excessif (limite du bloc D).
                     expected = None if n.get("owner") else "interaction_en_trajet_hors_tranche"
@@ -1752,9 +1761,13 @@ class P8ProtectionConcentrationTests(unittest.TestCase):
 
     def test_the_deposit_still_refuses_two_shots_of_the_same_author(self):
         state = galaxy(V7, {"owner": "E", "vi": 3}, armed("FA", "A", 1), armed("FB", "A", 1))
-        errors, _ = deposit_codes(state, Order("a", "A", Action.FIRE_PROTECTIONS, "FA"),
-                                  Order("b", "A", Action.FIRE_PROTECTIONS, "FB"))
+        shots = (Order("a", "A", Action.FIRE_PROTECTIONS, "FA"), Order("b", "A", Action.FIRE_PROTECTIONS, "FB"))
+        with fuzz.before_e():
+            errors, _ = deposit_codes(state, *shots)
         self.assertEqual(errors, {"tirs_concentres_protections_hors_tranche": ("a", "b")})
+        # Lot Q, bloc E (Q29, NBL-D254) : la base les résout (NBL-D168) ; le dépôt ne les refuse plus.
+        self.assertEqual(deposit_codes(state, *shots)[0], {})
+        self.assertIsNone(fuzz.outcome_of(state, shots, 0)[1])
 
 
 class P8ProfilesTests(unittest.TestCase):
@@ -1881,7 +1894,8 @@ class P8FuzzTests(unittest.TestCase):
             with self.subTest(profile=name):
                 with fuzz.before_p8(profile):
                     before = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
-                with fuzz.before_d():  # Le lot Q, bloc D, postérieur, est mesuré à part (`--seul-d`).
+                # Les lots Q, blocs D et E, postérieurs, sont mesurés à part (`--seul-d`, `gardes_mesure.py --avant-e`).
+                with fuzz.before_d(), fuzz.before_e():
                     after = [fuzz.run_galaxy(profile, seed)[0] for seed in range(seeds)]
                 counts, broken = fuzz.compare_traces({name: before}, {name: after}, only={"p8"})
                 self.assertEqual(broken, [])

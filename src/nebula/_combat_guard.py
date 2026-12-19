@@ -79,7 +79,8 @@ from .coloniser import (
 )
 from .duel import NavalForce, resolve_exchange
 from .industry_blockade import industry_blockade
-from .knowledge import BlackHoleIntel, DetailedFleet, carried_people, carried_population, robotized
+from .knowledge import (BlackHoleIntel, DetailedFleet, carried_people, carried_population, robotized,
+                        shield_transit_tolerated, transit_fleet_armed)
 from .ordinary_capture import CaptureSite, OrbitFleet
 from .population import MAX_ARRIVAL_EXCESS, plan_capacity
 from ._research_turn import _allocate
@@ -148,6 +149,11 @@ def _protection_loss(shooter: tuple[int, int], level: int, total: int, defence: 
     return resolve_exchange(force, target, a_fires=True, b_fires=False).at_b.vc_lost
 
 
+def budget_dependents_narrowed() -> bool:
+    """Lot Q, bloc E (Q31, NBL-D261) : critère de dépendance resserré (`parite_fuzz.before_e` le rend faux)."""
+    return True
+
+
 def _budget_dependents(ident, items, orders, own) -> bool:
     """Lot G (NBL-D193) : un ordre du lot peut dépendre d'une dépense que le poids 1 refuserait sous blocage.
 
@@ -162,13 +168,53 @@ def _budget_dependents(ident, items, orders, own) -> bool:
     if any(o.action in EMIGRATIONS or o.action is Action.EMIGRATE_ROBOTS or o.action in ALL_RESEARCH_ACTIONS
            for o, _ in items):
         return True
-    fleets = {o.target for o, _ in items if o.target in own} | {k for k, f in own.items() if f.world == ident}
+    if not budget_dependents_narrowed():
+        fleets = {o.target for o, _ in items if o.target in own} | {k for k, f in own.items() if f.world == ident}
+        for o in orders:
+            if o.id in spent:
+                continue
+            if o.subject == ident or o.target == ident or o.subject in fleets or o.target in fleets:
+                return True
+        return False
+    # Lot Q, bloc E (Q31, NBL-D261) : seuls dépendent d'une dépense refusée au poids 1 les ordres qui consomment ce
+    # qu'elle produit ou ce qu'elle rend possible : ordres sur le monde lui-même (conversion des VI, transferts et
+    # sondages de ses VI et VP, robots), arrivées sur ce monde (plafond relevé), et tout ordre sur une flotte qu'une
+    # dépense renforce ou qui y reçoit des vaisseaux. Les ordres des autres flottes de l'orbite (posture, tir,
+    # déplacement, MP) ne lisent ni les VI, VP, robots ou industries construits, ni les VC et VT des flottes
+    # renforcées : ils ne dépendent plus de la dépense.
+    reinforced = {o.target for o, _ in items if o.target in own}
     for o in orders:
         if o.id in spent:
             continue
-        if o.subject == ident or o.target == ident or o.subject in fleets or o.target in fleets:
+        if o.subject == ident or o.target == ident or o.subject in reinforced or o.target in reinforced:
             return True
     return False
+
+
+def loads_share_stock(group, stock, rooms) -> bool:
+    """Lot Q, bloc E (Q27, NBL-D260) : plusieurs chargements de MP du lot sur un même monde, sans partage
+    (`plan_mp` lève `conflit_chargement_mp_hors_tranche` si leur total dépasse le stock du poids 13).
+
+    Sous-cas sûr : quantités toutes explicites et positives, chacune dans la place au plus bas de sa flotte (`rooms`),
+    et leur total dans le stock au plus bas du monde (`stock` : MP publiées moins toutes les dépenses du lot sur ce
+    monde ; une dépense refusée au poids 1 ne fait qu'en laisser plus). Un ordre sans quantité prend tout ce qu'il
+    peut : refusé comme avant."""
+    if stock is None:
+        return False
+    amounts = [o.amount for o in group]
+    if any(type(a) is not int or a <= 0 for a in amounts):
+        return False
+    return sum(amounts) <= stock and all(o.amount <= rooms[o.id] for o in group)
+
+
+def bomb_build_idle(fleet, gained) -> bool:
+    """Lot Q, bloc E (Q30, NBL-D258) : construction de bombe certaine d'échouer au poids 15, sans levée.
+
+    VC au plus haut : publiés, plus tous les VC que le lot apporte à la flotte (constructions et transformations du
+    poids 3, transferts et transformations du poids 11), sans retirer sondages, transferts sortants, attaque de robots
+    ni pertes au combat. En dessous de 25, `_build_bombs` refuse d'un motif d'issue (`vc_insuffisants_au_poids_15`) ;
+    les levées de la flotte vidée et de la cargaison ne peuvent pas jouer."""
+    return fleet.vc + gained[fleet.id]["vc"] < 25
 
 
 def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict[str, tuple[str, ...]]:
@@ -507,23 +553,25 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
         if o.action is Action.LOAD_MP and o.subject in own:
             loads[own[o.subject].world].append(o)
     probes = Counter(o.subject for o in orders if o.action is Action.PROBE_VC)
-    for ident, group in loads.items():
-        if len(group) > 1:
-            refused[LOAD_CONFLICT].update(o.id for o in group)
-            continue
-        o = group[0]
-        if o.amount is None:
-            continue
-        details = fresh(ident)
-        f = own[o.subject]
+    def load_room(f):
         # Lot C1 (NBL-D109) : les non-convertis transportés occupent aussi la place. Limite connue : ceux que
         # le lot décharge au poids 5 restent comptés (refus par excès de prudence). Le déchargement peut
         # échouer (monde perdu à l'ouverture, `possession_au_poids_5_requise`) et laisser la cargaison à
         # bord ; les retirer pourrait accepter un chargement que la résolution lève (NBL-D70).
-        room = (max(0, f.vc - lost[f.id]["vc"]) + max(0, f.vt - lost[f.id]["vt"]) * me.car
+        return (max(0, f.vc - lost[f.id]["vc"]) + max(0, f.vt - lost[f.id]["vt"]) * me.car
                 - getattr(f, "cargo_mp", 0) - carried_people(f))
+
+    for ident, group in loads.items():
+        details = fresh(ident)
         stock = None if details is None else details.mp - sum(amount for _, amount in expenses.get(ident, ()))
-        if stock is None or o.amount > min(stock, room):
+        if len(group) > 1:
+            if not loads_share_stock(group, stock, {o.id: load_room(own[o.subject]) for o in group}):
+                refused[LOAD_CONFLICT].update(o.id for o in group)
+            continue
+        o = group[0]
+        if o.amount is None:
+            continue
+        if stock is None or o.amount > min(stock, load_room(own[o.subject])):
             refused[LOAD_QUANTITY].add(o.id)
     for o in orders:
         if o.action is Action.UNLOAD_MP and o.amount is not None and o.subject in own and probes[o.subject]:
@@ -822,6 +870,11 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             f = own[o.subject]
             vc = f.vc + floor_vc[f.id] - lost[f.id]["vc"] - attack_spent[f.id]
             vt = f.vt - lost[f.id]["vt"]
+            if bomb_build_idle(f, gained):
+                # Lot Q, bloc E (Q30, NBL-D258) : même au plus haut (VC publiés et tous les apports propres du lot,
+                # sans aucun retrait), la flotte n'a pas 25 VC au poids 15 ; la base refuse la construction d'un motif
+                # d'issue (`vc_insuffisants_au_poids_15`), sans lever : l'ordre est sans effet, plus refusé au dépôt.
+                continue
             if vc < 25:
                 refused["vc_de_bombe_insuffisants"].add(o.id)
             elif vc - 25 + vt <= 0:
@@ -844,6 +897,9 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             refused[CAPTURE].add(o.id)
 
     # -- Trajets (poids 14) : la base n'admet aucune interaction aux mondes traversés.
+    #    Lot Q, bloc E (NBL-D251) : depuis le lot Q, bloc D (NBL-D244, NBL-D246), les VI et VP d'un autre joueur non
+    #    neutre embusquent (sous-cas de `shield_transit_tolerated`), et une flotte publiée vide, que le lot ne vise
+    #    pas, n'interagit pas. Une flotte armée d'un autre camp (posture non publiée) fait toujours refuser.
     for o in orders:
         if o.action is not Action.ROUTE or o.subject not in steps:
             continue
@@ -852,8 +908,10 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             if details is None:
                 continue  # Monde non observé ce tour : information cachée.
             # Un monde propre protégé qui peut redevenir neutre à l'ouverture compte comme tiers.
-            if (any(owner != player for _, owner in _openings(details)) and (details.vi or details.vp)
-                    or foreign.get(ident)):
+            shielded = (any(owner != player for _, owner in _openings(details)) and (details.vi or details.vp)
+                        and not shield_transit_tolerated(profile, ident, details, o, own[o.subject], orders, own))
+            armed = any(transit_fleet_armed(f, orders) for f in published.foreign_fleets if f.world == ident)
+            if shielded or armed:
                 refused[TRANSIT].add(o.id)
                 break
 
@@ -867,4 +925,46 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
                     and fresh(destination[o.subject]) is None):
                 refused[UNSEEN].add(o.id)
 
+    return {code: tuple(sorted(ids)) for code, ids in sorted(refused.items()) if ids}
+
+
+def fiche_research_refusals(me, orders, profile) -> dict[str, tuple[str, ...]]:
+    """Lot Q, bloc E (Q33, Q34, NBL-D252, NBL-D253) : refus de recherche fondés sur la fiche, hors garde.
+
+    Mêmes règles et mêmes codes que la garde (plus haut) et que la base (`_research_turn.advance_research`), pour les
+    profils sans garde : total investi par technologie au-delà du plafond, compte tenu du niveau et du crédit de la
+    fiche (`up_au_dela_du_plafond`, toutes technologies raccordées, DEP compris : `knowledge.validate` ne lit que le
+    niveau publié) ; ALI au-delà du niveau 1 sans renseignements militaires (`niveau_ali_hors_tranche`, profils sans
+    `ali_intelligence_supported`) ; trajet plus long que le DEP atteint après la recherche du lot, comptée comme
+    exécutée (`dep_insuffisant`). La recherche est supposée exécutée en entier : une dépense refusée au poids 1 ne
+    peut que rendre le refus excessif. Révèle au joueur une part de son propre crédit, non publié (NBL-D70, NBL-D255).
+    """
+    refused = defaultdict(set)
+    research = defaultdict(list)
+    for o in orders:
+        if o.action in ALL_RESEARCH_ACTIONS and _engine.action_supported(profile, o.action):
+            research[ALL_RESEARCH_ACTIONS[o.action]].append(o)
+    for technology, group in research.items():
+        amounts = [o.amount for o in group]
+        if any(type(a) is not int or a < 0 for a in amounts):
+            continue  # Montant invalide : refusé par l'aperçu.
+        try:
+            progress = _allocate(me, technology, sum(amounts))
+        except ResearchOutsideSlice:
+            refused[RESEARCH_CAP].update(o.id for o in group)
+        except (ValueError, AttributeError, TypeError):
+            continue  # Fiche sans cette technologie : refusé ailleurs.
+        else:
+            if (technology is Technology.ALI and progress.level > 1
+                    and not _engine.ali_intelligence_supported(profile)):
+                refused[ALI_LEVEL].update(o.id for o in group)
+    if research.get(Technology.DEP) and not refused.get(RESEARCH_CAP, set()) & {o.id for o in research[Technology.DEP]}:
+        try:
+            dep = _allocate(me, Technology.DEP, sum(o.amount for o in research[Technology.DEP])).level
+        except (ResearchOutsideSlice, ValueError, AttributeError, TypeError):
+            dep = None
+        if dep is not None:
+            for o in orders:
+                if o.action is Action.ROUTE and isinstance(getattr(o, "path", None), tuple) and len(o.path) > dep:
+                    refused[DEP_SHORT].add(o.id)
     return {code: tuple(sorted(ids)) for code, ids in sorted(refused.items()) if ids}

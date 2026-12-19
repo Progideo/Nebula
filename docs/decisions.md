@@ -3005,7 +3005,8 @@ classe (`industrial_plan`, le barème de la résolution) au lieu du plus bas de 
 et de l’Antiquaire. Les codes ne changent pas : `vi_de_conversion_insuffisants`,
 `budget_connu_insuffisant`, `vi_connus_insuffisants`. L’aperçu, qui ne lit que le
 rapport, garde la condition `cout_classe_non_publie` et le bas de la fourchette ; aucun
-format publié ne change et la résolution n’est pas touchée.
+format publié ne change et la résolution n’est pas touchée. *Depuis le lot Q, bloc E (NBL-D257), l’aperçu du
+brouillon lit aussi la classe et la CAR de la fiche.*
 
 R02 § IV.5 p. 20 : une industrie coûte 4 UP ou 4 VI à l’Empereur, 5 UP et 5 VI au
 Missionnaire, 5 UP et 6 VI aux autres classes. Un Robotron de `robotron-combat/1` dont
@@ -4205,6 +4206,7 @@ tire sur les protections de P0 : `protections_non_admissibles_au_poids_14` (son 
   « D x R » sur le monde d’un autre joueur (vu au tour) rend le monde « disputé » pour le lot de l’auteur, même quand
   la prise est certaine : la revue de contrôle mesure environ deux tiers de refus de VC→VP/VI évitables, sans
   risque pour NBL-D70. Un resserrement (refus seulement quand l’issue est ouverte) reste possible plus tard.
+  *Réalisé pour les transferts vers les VP et les VI par le lot Q, bloc E (NBL-D259).*
 - **Refus** `ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche`, au dépôt, de tout ordre de l’auteur
   dont la résolution lève selon le propriétaire après le poids 5, depuis une flotte en orbite du monde disputé :
   tir sur les protections (« F_f * M ») et transferts de VC vers les VP ou les VI du monde (« F_f T x VC VP »,
@@ -4467,6 +4469,10 @@ refus, le propriétaire qui ne déclare pas « Z m » fait échouer le tour gel�
 Lecture écartée : accepter le trajet avec une simple condition là où « Z m » existe. Le cas sans déclaration, le
 plus fréquent, laisserait, pour 1 000 galaxies, 52, 49 et 58 levées d’un lot seul
 (traversée d’un monde protégé d’autrui) dans v6, v7 et `rapport-chargements-mp/1`.
+
+*Relâché en partie par le lot Q, bloc E* : traversée d’un monde protégé d’un autre joueur non neutre et flotte publiée
+vide dans les profils des trajets croisés (NBL-D251), MEVA déduite avant le trajet (NBL-D256) ; monde propre protégé
+que l’ouverture peut vider désormais refusé (NBL-D251).
 
 ## NBL-D157 — Lot P6 : chargement de MP borné par la place et le stock connus, CAR de la fiche (acceptée le 14 décembre 2026)
 
@@ -5161,7 +5167,8 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   (`missionary_jihad_supported`), dotés de `combat_fallback_supported`.
 - **Règle** : le refus `tirs_concentres_protections_hors_tranche` n’est plus rendu dans ces profils. Les autres
   profils (sans l’invariant NBL-D70, dont les profils lançables v1, v6, v7, `rapport-chargements-mp/1`) le gardent :
-  ce lot ne change aucun dépôt hors de la garde.
+  ce lot ne change aucun dépôt hors de la garde. *Étendu à tous les profils de `combat_fallback_supported` par le
+  lot Q, bloc E (NBL-D254).*
 - **Classe** : refus sûr devenu excessif (limite de P8).
 - **Pourquoi** : NBL-D168 additionne les tirs sur les protections d’un même monde (D11, D12, puis prorata de
   NBL-D60), sans levée.
@@ -5183,6 +5190,7 @@ Le contrôle est fait dans `_valid_cargo_events_ordered`, pour toutes les nature
   blocage ; `monde_vide_apres_transformation_hors_tranche` après des robots construits puis transformés). Ces lots
   restent refusés.
 - **Lien** : `BlockadeBudgetTests`, `GuardTests.test_orders_on_a_blockaded_orbit`.
+- *Resserré encore par le lot Q, bloc E (NBL-D261) : les autres flottes de l’orbite ne dépendent plus de la dépense.*
 
 ## NBL-D194 — Lot G : départ d’une flotte vidée par son propre lot (acceptée le 17 décembre 2026)
 
@@ -6513,6 +6521,202 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   levées de trajet par cause), `compter_levees.py` (levées par motif d’un outil), `find_d.py` (cas du bloc D dans les
   galaxies de `parite_fuzz`).
 - **Mesures** : voir [Lot Q — bloc D](parite-depot-resolution.md#lot-q--bloc-d).
+
+## NBL-D250 — Lot Q, bloc E : dépôt, politique de relâchement et mesures (acceptée le 19 décembre 2026)
+
+- **Périmètre** : points Q27 à Q39 de l’inventaire (refus excessifs et fuites du dépôt) et le relâchement de NBL-D156
+  rendu possible par le bloc D (NBL-D242 à NBL-D249), qui rejoint Q37. Seul le dépôt change (`knowledge.validate`,
+  donc l’aperçu ; `GameTurns.submit` ; garde `_combat_guard.combat_guard`) ; aucun fichier de la résolution ni du
+  point de reprise n’est touché.
+- **Règle de relâchement (NBL-D70)** : un refus n’est relâché que pour un sous-cas isolé où la résolution ne lève
+  jamais seule, au tour du lot comme aux trois tours suivants sans ordre ; l’information cachée (ordres d’autrui,
+  mondes non observés, posture et alliances des flottes d’autrui) reste l’exception connue. Chaque relâchement est
+  mesuré par `tests/gardes_mesure.py` : lots nouvellement acceptés (lignes « (nouveau) code », dépôt d’avant rétabli
+  par `parite_fuzz.before_e`) et leurs levées, qui restent à 0 hors information cachée. Pour une fuite (Q33, Q34,
+  Q36, Q39), le dépôt refuse ce que la résolution lèverait.
+- **Décisions** : Q37 et NBL-D156 relâchés en partie, deux fuites de NBL-D156 fermées (NBL-D251) ; fuites Q33 et Q34 fermées hors garde (NBL-D252,
+  NBL-D253) ; Q29 relâché (NBL-D254) ; Q35 : écart accepté (NBL-D255) ; Q38 (NBL-D256) ; Q36 (NBL-D257) ; Q30
+  (NBL-D258) ; Q28 (NBL-D259) ; Q27 relâché pour les conflits de chargement de la garde seulement (NBL-D260) ; Q31
+  (NBL-D261) ; Q39 : fuite déjà fermée depuis P8, constat et test (NBL-D253).
+- **Q32 (main-d’œuvre d’une mine robotisée) : laissé en l’état.** La garde (NBL-D196) protège l’invariant de
+  l’instantané NBL-D76 (`mine_robotisee_main_d_oeuvre_hors_tranche`). Contournée, elle lève réellement (mesure
+  `tout 11 60` : 96 refus, 76 excessifs, 18 levées réelles ; candidat : 105, 84, 18) ; les levées et les refus
+  excessifs passent par les mêmes formes de lot (industries ou robots construits, transformés ou émigrés sur la
+  mine), et l’invariant porte sur la capacité minière des tours suivants (jusqu’à 10) : aucun sous-cas sûr n’a été
+  isolé par la mesure dans le bloc. Un refus excessif vaut mieux qu’une levée ; à reprendre avec une mesure dédiée.
+- **Politique de version (NBL-D55)** : correction sur place du dépôt, comme P6 et le lot G. Un lot désormais accepté
+  était refusé : il n’existe dans aucune partie jouée ; un lot désormais refusé
+  levait à la résolution (Q33, Q34, monde propre protégé, émigration bloquable). La résolution des tours acceptés est
+  identique (différentiel). Format publié inchangé :
+  codes de refus existants (`interaction_en_trajet_hors_tranche`, `up_au_dela_du_plafond`,
+  `niveau_ali_hors_tranche`, `dep_insuffisant`) ; `PlayerTurn` gagne deux champs facultatifs internes
+  (`fiche_role`, `fiche_car`, NBL-D257). Paramètres nouveaux tous facultatifs (`preview(own_role=, own_car=)`,
+  `render_draft(fiche_role=, fiche_car=)`) ; les doubles de `BlockadeWindow`, `plan_piracy` et `_apply_piracy` ne
+  sont pas touchés.
+- **Outils** : `tests/parite_fuzz.py` : `before_e` (dépôt d’avant le bloc, par fonctions auxiliaires remplacées) ;
+  `tests/gardes_mesure.py` : familles `parite` et `parite-pirates` (galaxies de `parite_fuzz`, dépôt par le vrai
+  `GameTurns.submit`, codes de P6 contournables), `dxr` (galaxies de `test_robotron_cargaison.robot_state`, « D x R »
+  chez autrui), option `--avant-e`, lignes « (nouveau) code ». Hors dépôt : `/tmp/q/e_tools/fuzz_diff.py` (galaxies
+  de `parite_fuzz` jouées avec et sans `before_e`, taux de refus par ordre).
+- **Mesures** : voir [Lot Q — bloc E](parite-depot-resolution.md#lot-q--bloc-e).
+
+## NBL-D251 — Lot Q, bloc E (Q37, NBL-D156) : trajet par un monde protégé ou occupé, relâché là où la résolution résout (acceptée le 19 décembre 2026)
+
+- **Question** : depuis le bloc D, les VI et VP d’un autre joueur non neutre embusquent la flotte qui traverse leur
+  monde (NBL-D244), une flotte vidée s’arrête (NBL-D167), et une flotte vide, en paix, partante ou à ordre exclusif
+  ne fait plus lever dans les profils sans embuscade de flotte (NBL-D246). Le dépôt refusait encore ces trajets
+  (NBL-D156), et la traversée concertée (Q37 : « Z m » ou protections retirées au même tour).
+- **Relâché (protections)**, `knowledge.shield_transit_tolerated`, au dépôt (`_author_parity`) et dans la garde :
+  profil de `crossed_routes_supported` et de `combat_fallback_supported` ; monde observé au tour, à un autre joueur
+  (jamais neutre), que l’ouverture ne peut pas vider (`lowest_population` positive : il reste à son propriétaire au
+  poids 14 sans ordre d’autrui) ; trajet qui ne revisite ni son départ ni son arrivée ; flotte sans population, robot,
+  converti ni bombe publiés et sans autre ordre propre que le trajet et sa posture (seuls des apports de vaisseaux
+  peuvent la viser) ; aucun autre ordre du lot sur ce monde (sujet, cible, arrivée, flotte propre en orbite). Q37 est
+  couvert dans ce sous-cas : « Z m » (NBL-D245), retrait des protections ou embuscade, la résolution résout.
+- **Relâché (flotte publiée vide)** : dans les profils de `crossed_routes_supported` sans embuscade de flotte, une
+  flotte d’un autre camp publiée sans vaisseau, qu’aucun ordre du lot ne vise, ne fait plus refuser
+  (`knowledge.transit_fleet_armed`) ; un ordre d’autrui qui la renforce est une information cachée.
+- **Reste refusé** : monde neutre protégé (lève toujours) ; monde que l’ouverture peut vider ; profils hors des
+  trajets croisés (chaîne du Missionnaire, Explorateurs, maillons non lançables) ; trajet qui revisite une extrémité
+  (`embuscade_revisite_extremite_hors_tranche` : le premier candidat, sans cette condition, a fait lever un lot sur
+  93) ; flotte qui transporte des populations ou une bombe (`cargaison_populations_et_perte_de_vaisseaux_hors_tranche`,
+  `bombe_flotte_videe_hors_tranche` si l’embuscade la vide) ; autre ordre sur le monde ou sur la flotte ; flotte
+  d’un autre camp publiée armée, en paix ou alliée comprise : posture et alliances d’autrui ne sont pas publiées, le
+  dépôt ne peut pas distinguer une flotte en paix (tolérée) d’une flotte en guerre immobile (lève, NBL-D246).
+- **Fuite fermée** : un monde propre protégé que l’ouverture peut vider redevient neutre ; ses protections font alors
+  lever la traversée. Le dépôt hors garde ne le refusait pas (la garde le faisait déjà) ; il le refuse désormais
+  (`knowledge.own_shield_may_turn_neutral`, même code).
+- **Fuite fermée (exception de NBL-D156)** : un monde neutre protégé où l’auteur émigre n’était pas compté, l’auteur
+  devant le prendre au poids 5. Dans un profil à posture de guerre, une flotte d’un autre camp publiée avec des
+  vaisseaux sur le monde de départ peut le bloquer au poids 1 (posture non publiée) : l’émigration est refusée d’un
+  motif, le monde reste neutre et le trajet lève. Trouvé par le différentiel du fuzz (galaxie 221 de
+  `parite_fuzz.py --base=99`, `mines-conventions/1`), où seule une flotte vide relâchée masquait la fuite. L’exception
+  exige désormais une émigration que le blocage ne peut pas refuser (`knowledge.emigration_may_be_blocked`) ; le
+  déchargement de populations, sans budget, garde l’exception.
+- **Lien** : `ShieldTransitTests`, `EmptyForeignFleetTests` (`tests/test_lot_q_depot.py`).
+
+## NBL-D252 — Lot Q, bloc E (Q33) : plafond de recherche d’après la fiche, hors garde (acceptée le 19 décembre 2026)
+
+- **Question** : hors garde, `knowledge.validate` ne refusait que le plafond DEP, d’après le niveau publié ; ATT,
+  DEF, RAD, CAR et ALI n’avaient qu’une condition, et la base lève `up_au_dela_du_plafond` (`_research_turn._allocate`)
+  quand le total investi dépasse la tranche (fuite).
+- **Décision** : `GameTurns.submit` appelle, dans tout profil de `research_supported` hors garde (la garde le fait
+  déjà), `_combat_guard.fiche_research_refusals` : la règle de la base (`_allocate`) sur la fiche du joueur (niveau
+  et crédit), pour toutes les technologies raccordées ; et `dep_insuffisant` pour un trajet plus long que le DEP
+  atteint après la recherche du lot (le contrôle de `validate` n’utilisait que le niveau publié, sans le crédit).
+  Mêmes codes que la base. La recherche est supposée exécutée en entier : une dépense refusée au poids 1 ne peut que
+  rendre le refus excessif.
+- **Aperçu** : inchangé (il ne lit pas la fiche) ; ces refus n’apparaissent qu’au dépôt.
+- **Lien** : `ResearchFicheTests`.
+
+## NBL-D253 — Lot Q, bloc E (Q34, Q39) : ALI au-delà du niveau 1 refusé partout ; protections mixtes hors garde (acceptée le 19 décembre 2026)
+
+- **Q34, question** : sans `ali_intelligence_supported`, la base lève `niveau_ali_hors_tranche` dès que la recherche
+  porte l’ALI au-delà du niveau 1 (`_research_turn.advance_research`) ; seule la garde le refusait au dépôt.
+- **Options** : refuser partout ; ou rendre l’ALI au-delà de 1 sans effet. R02 § IV.3.6 p. 18 donne un effet à chaque
+  niveau (défense au niveau 2, attaque au niveau 3, contre-espionnage à partir du niveau 4) : un niveau « sans effet »
+  inventerait une règle et changerait la résolution (NBL-D55).
+- **Décision** : refuser partout, au dépôt, avec le code de la base (`fiche_research_refusals`, NBL-D252). Fuite
+  mesurée fermée : 4 lots acceptés levaient (`parite 11 400`), 3 avec le Pirate ; 0 après.
+- **Q39, constat** : depuis P8 (NBL-D163, NBL-D168), tous les profils dotés du tir sur les protections ont
+  `combat_fallback_supported` : la base répartit les VI et VP versés par le lot selon D12, sans lever
+  (`repartition_protections_mixtes_hors_tranche` ne peut plus être levée dans ces profils). La limite « protections
+  mixtes créées par le lot » est sans objet ; aucun code ne change. Test : `LotMadeMixedProtectionsTests` (lot qui
+  verse des VI et des VP puis tire, résolu sur quatre tours sans levée).
+
+## NBL-D254 — Lot Q, bloc E (Q29) : tirs concentrés sur les protections dans les profils lançables (acceptée le 19 décembre 2026)
+
+- **Question** : depuis NBL-D168, la base additionne plusieurs tirs sur les protections d’un même monde dans tous
+  les profils de `combat_fallback_supported` ; le dépôt ne les acceptait que dans les profils de la garde (NBL-D192).
+- **Décision** : `tirs_concentres_protections_hors_tranche` n’est plus refusé que hors de `combat_fallback_supported`
+  (`knowledge.concentrated_protection_fire_refused` ; aucun profil doté du tir aujourd’hui). Profils lançables
+  concernés : v1, v6, v7, `rapport-chargements-mp/1`, `missionnaire-penalites/1` et antérieurs.
+- **Différentiel des profils lançables** : un lot nouvellement accepté contient deux tirs sur les mêmes protections ;
+  il était refusé, donc absent de toute partie jouée ; sa résolution est celle de NBL-D168, déjà en place.
+- **Lien** : `ConcentratedProtectionFireTests` ; `test_gardes_relachees.ConcentratedProtectionFireTests` adapté.
+
+## NBL-D255 — Lot Q, bloc E (Q35) : crédit de recherche non publié, écart accepté (acceptée le 19 décembre 2026)
+
+- **Question** : un refus `up_au_dela_du_plafond` ou `dep_insuffisant`, suivi d’une acceptation, encadre pour le
+  joueur son propre crédit de recherche, que le rapport ne publie pas.
+- **Options** : accepter l’écart ; ou publier le crédit.
+- **Décision** : accepter l’écart. Le crédit est une donnée propre du joueur, qu’il peut recalculer de ses propres
+  ordres ; aucun autre joueur n’apprend rien. R02 § IV.3 p. 15 publie d’ailleurs le crédit (« DEPlacement : 4
+  (+4/10) ») : sa publication est la cible, mais c’est un nouveau format publié, reporté avec R4 (profil 7 classes).
+  Les refus fondés sur la fiche ajoutés par NBL-D252 et NBL-D253 étendent l’écart aux autres technologies, au même
+  titre.
+
+## NBL-D256 — Lot Q, bloc E (Q38) : MEVA du poids 12 déduite avant un trajet (acceptée le 19 décembre 2026)
+
+- **Question** : le contrôle de trajet de NBL-D156 ne déduisait pas les VC qu’une MEVA du poids 12 retire à la flotte
+  avant son déplacement du poids 14 (`explorateur-meva/1`) : refus excessif d’un ordre sans effet (la flotte vidée
+  reste en orbite).
+- **Décision** : là où les VC de la flotte au poids 12 sont exacts (profils sans posture de guerre,
+  `certain_builds`), les MEVA de la flotte (`knowledge.meva_before_route`) sont déduites quand leur total tient dans
+  ces VC au plus bas (R02 § VI.6.2 p. 33-34 : « On peut réaliser toutes les MEVA possibles en un seul tour » ; la
+  résolution n’exécute une MEVA que si les VC suffisent). Sinon, rien n’est déduit, comme avant.
+- **Lien** : `MevaRouteTests`.
+
+## NBL-D257 — Lot Q, bloc E (Q36) : le brouillon web lit la classe et la CAR de la fiche (acceptée le 19 décembre 2026)
+
+- **Question** : l’aperçu du brouillon, qui ne lisait que le rapport, gardait au tour 1 la condition
+  `cout_classe_non_publie` et le bas de la fourchette du coût des industries (NBL-D104), et la place des VT sans la
+  CAR (NBL-D157) : il acceptait un lot que le dépôt refusait.
+- **Décision** : `PlayerTurn` porte `fiche_role` et `fiche_car` (fiche du joueur, données propres, dans tout
+  profil ; `own_role` reste limité aux profils qui l’offraient) ; `knowledge.preview(own_role=, own_car=)` les passe à
+  `validate`, comme le dépôt ; le brouillon (`_draft_html.render_draft`, `_draft_web`, `web.py`, `_deposit_web.py`)
+  les transmet. Aucun affichage nouveau.
+- **Reste** : l’aperçu ne lit toujours pas le crédit de recherche (NBL-D252, NBL-D255) : ces refus n’apparaissent
+  qu’au dépôt.
+- **Lien** : `DraftFicheTests`.
+
+## NBL-D258 — Lot Q, bloc E (Q30) : bombe impossible au poids 15, sans refus (acceptée le 19 décembre 2026)
+
+- **Question** : la garde refusait `vc_de_bombe_insuffisants` (VC au pire cas sous 25) alors que la base, quand les VC
+  manquent au poids 15, refuse la construction d’un motif d’issue (`vc_insuffisants_au_poids_15`), sans lever.
+- **Décision** : quand même au plus haut (VC publiés et tous les apports propres du lot : constructions, transformations,
+  transferts entrants ; sans aucun retrait) la flotte n’atteint pas 25 VC (`_combat_guard.bomb_build_idle`), l’ordre
+  est sans effet et n’est plus refusé. Entre les deux bornes (VC au plus haut ≥ 25, au plus bas < 25), le refus demeure :
+  la construction peut réussir et vider la flotte (`bombe_flotte_videe_hors_tranche`) ou partir chargée.
+- **Lien** : `BombBuildTests`.
+
+## NBL-D259 — Lot Q, bloc E (Q28) : monde pris à coup sûr par un « D x R » (acceptée le 19 décembre 2026)
+
+- **Question** : NBL-D144 refusait les transferts de VC vers les VP ou les VI d’un monde disputé par un « D x R »,
+  même quand la prise est certaine (« un resserrement reste possible plus tard »).
+- **Décision** : `knowledge.robot_landing_certain` : la prise est certaine quand R dépasse les robots publiés (monde
+  robotisé) ou 4 R la population publiée (monde humain), R au plus bas : quantité explicite bornée par les robots
+  portés, flotte sans autre ordre que le « D x R » et les transferts admis, aucun autre ordre du lot qui vise ce monde
+  (émigration, déchargement, autre flotte). Le monde est alors à l’auteur au poids 11 : « F_f T x VC VP » et
+  « F_f T x VC VI » (`ROBOT_LANDING_SAFE_IF_TAKEN`) ne sont plus refusés. Le tir sur ses protections reste refusé
+  (son propre monde : `protections_non_admissibles_au_poids_14`).
+- **Lien** : `test_robotron_cargaison` adapté ; mesure `dxr`.
+
+## NBL-D260 — Lot Q, bloc E (Q27) : bornes de P6 ; conflits de chargement de MP de la garde (acceptée le 19 décembre 2026)
+
+- **Mesure des bornes de P6 hors garde** (`parite 11 400`, dépôt réel, contournement) : `quantite_chargement_mp_hors_tranche`
+  (NBL-D157) 184 refus, 0 excessif ; `surpopulation_a_l_arrivee` (NBL-D158) 62 refus, 0 excessif. Aucun sous-cas
+  excessif : rien n’est relâché dans `knowledge.validate`.
+- **Garde** : `quantite_chargement_mp_hors_tranche` 1 472 refus, 89 excessifs, 1 297 levées réelles : laissé.
+  `conflit_chargement_mp_hors_tranche` (plusieurs chargements sur un même monde, sans partage) : relâché dans le
+  sous-cas `_combat_guard.loads_share_stock` : quantités toutes explicites et positives, chacune dans la place au
+  plus bas de sa flotte, et total dans le stock au plus bas (MP publiées moins toutes les dépenses du lot sur ce
+  monde). `plan_mp` ne lève que si le total dépasse le stock. Un chargement sans quantité reste refusé.
+- **Reste** : les autres bornes de P6 (VC et VT reçus au poids 11 ignorés, CAR investie non comptée, émigrants que P7
+  peut retenir) ; leurs refus excessifs sont rares au regard des levées réelles.
+- **Lien** : `SharedMpLoadTests`.
+
+## NBL-D261 — Lot Q, bloc E (Q31) : budget sous blocage, dépendance resserrée (acceptée le 19 décembre 2026)
+
+- **Question** : NBL-D193 tenait pour dépendant d’une dépense refusée au poids 1 tout ordre d’une flotte de l’orbite.
+- **Décision** : `_combat_guard._budget_dependents` ne retient plus que les ordres dont le sujet ou la cible est le
+  monde (conversion des VI, transferts et sondages de ses VI et VP, robots, arrivées), les ordres sur une flotte
+  qu’une dépense renforce ou qui y reçoit des vaisseaux, et, comme avant, toute émigration ou recherche parmi les
+  dépenses. Les ordres des autres flottes de l’orbite (posture, tir, déplacement, chargement) ne lisent ni les VI, VP,
+  robots ou industries construits, ni les vaisseaux d’une flotte renforcée ; une dépense refusée ne laisse que plus de
+  MP au monde. `_combat_guard.budget_dependents_narrowed` (rendu faux par `before_e`) garde l’ancien critère pour la
+  mesure.
+- **Lien** : `BlockadeBudgetDependentsTests`.
 
 ## Hors périmètre de la référence documentaire
 
