@@ -7068,6 +7068,79 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Contrôles** : `tests/partie_complete_matrice.py` (matrice identique à `main`) et différentiels octet pour octet
   (§ 5.8).
 
+## NBL-D282 — Lot S1-b, bloc 6 : barème croisé unique des destructions (acceptée le 19 décembre 2026)
+
+- **Question** (PC6, PC7 ; NBL-D273, NBL-D274) : dans `complet/1`, chaque chaîne calculait les points de ses seules
+  destructions (`robotron_kills`, `human_losses`, `industry_kills`, `destructions` du Missionnaire…) et levait pour les
+  « autres classes » (`populations_tuees_par_tir_hors_tranche`, `industries_detruites_par_tir_hors_tranche`,
+  `populations_tuees_par_robots_decharges_hors_tranche`, `populations_detruites_en_cargaison_hors_tranche`).
+- **Décision** : un seul module, `nebula.destruction_scores`, appelé dans `complet/1` seulement. La résolution y verse
+  chaque destruction (`Destruction` : auteur, moyen, nature, nombre, victime, monde) : tir de flotte (`tir`), tir sur
+  les protections (`tir_protections`), tir sur un monde (`tir_monde` : VP, VI, populations, industries), embuscade
+  (`embuscade`, NBL-D283), robots lancés, émigrés ou déchargés (`robots`, évènements `populations_tuees` des poids 5 et
+  14), bombe (`bombe` : populations, industries, VI et VP) et populations détruites en cargaison (`cargaison`).
+  Natures : vaisseaux (VC, VT, VI, VP), populations humaines (N et C), industries ; un robot détruit, le pillage, la
+  surpopulation, les trous noirs et l'excédent de cargaison n'ont pas d'entrée. Barème de NBL-D273 et NBL-D274 :
+  Robotron +2 par vaisseau, population ou industrie et 200 par bombe ; Missionnaire −1 par destruction, +2 si la
+  victime est la cible de son Jihad ou, pour un vaisseau ou une population, sur un monde corrompu par elle (NBL-D64,
+  NBL-D181), −100 par bombe sauf sur un monde possédé par sa cible au largage ; Empereur, Pirate, Antiquaire,
+  Explorateur, Marchand −1 par population et −100 par bombe. Les motifs gardent leurs noms publiés
+  (`vaisseaux_detruits`, `populations_detruites`, `industries_detruites`, `bombes_larguees` ; `destructions_en_combat`,
+  `destructions_en_jihad`) ; la bombe du Missionnaire passe de `populations_detruites` (NBL-D99) à ces deux derniers.
+  Une trace interne non publiée par destruction, `bareme:<moyen>:<nature>[:jihad]` (monde, auteur, victime, nombre),
+  remplace dans `complet/1` les traces `destruction_du_missionnaire` et `destruction_en_jihad` (la bombe du Robotron
+  garde sa trace `destruction_du_robotron`, sans effet). Les quatre levées « autres classes » ne jouent plus dans
+  `complet/1` ; elles restent, à l'octet près, dans les autres profils.
+- **Interprétations du projet** : les humains tués en défense par les robots d'un monde robotisé (émigrants de
+  plusieurs joueurs mêlés, Q16) n'ont pas de victime nommée, donc pas de +2 de Jihad ; le monde corrompu est lu, pour
+  toutes les destructions du tour (poids 5 compris), sur les compteurs d'ouverture et les propriétaires du poids 14,
+  comme les tirs (NBL-D64).
+- **Lien** : `tests/test_partie_complete_bareme.py` (`ModuleTests`, `SceneTests`).
+
+## NBL-D283 — Lot S1-b, bloc 5 : points des embuscades (acceptée le 19 décembre 2026)
+
+- **Décision** (PC4, NBL-D271) : chaque part de VC et VT détruite par une embuscade (`AmbushLeg.losses`, parts de
+  NBL-D60) est une destruction de moyen `embuscade`, à l'auteure de la part : propriétaire de la flotte présente sur
+  le monde de l'embuscade, ou du monde pour ses protections (Q22) ; victime, le propriétaire de la flotte prise ;
+  monde, celui de l'embuscade. Robotron +2 par vaisseau (NBL-D67, part de NBL-D243) ; Missionnaire −1 (NBL-D59), +2
+  contre la cible de son Jihad (NBL-D64) ; les autres classes ne paient pas un vaisseau. Les MP perdues ne comptent
+  pas.
+- **Lien** : `SceneTests.test_ambush_points`.
+
+## NBL-D284 — Lot S1-b : contrôle unique des destructions au point de reprise (acceptée le 19 décembre 2026)
+
+- **Constat (S1-a, NBL-D279)** : 5 faux refus de reprise sur 3 695, dus à des recalculs partiels du motif
+  `populations_detruites` (`_valid_result_robot_cargo`, `_valid_missionary_world_fire`) qui ignoraient l'autre source
+  du même tour (tir sur des populations et bombe, par exemple).
+- **Décision** (dans `complet/1` seulement) : `_checkpoint._valid_complete_destructions` remplace les contrôles de
+  motifs de `_valid_result_world_fire` (`industries_detruites`), `_valid_missionary_world_fire`,
+  `_valid_result_robot_cargo` (`populations_detruites` et refus des robots déchargés d'une autre classe) et
+  `_valid_destroyed_populations`, qui restent inchangés ailleurs. Il recoupe les traces du barème, moyen par moyen, avec
+  les évènements publiés (auteur et victime lus sur l'état qui précède le poids 14) : exactement pour les tirs sur
+  protections et sur un monde, les robots, les bombes, les cargaisons et les embuscades ; pour les tirs de flotte,
+  exactement pour un tir isolé et par victime et par monde pour un tir concentré, chaque part portée par un tireur
+  publié de cette victime. Il recalcule la décision de Jihad de chaque trace, puis tous les motifs du barème, comparés
+  à ceux de chaque joueur. Hors de `complet/1`, une trace du barème est refusée.
+- **Mesure** : 0 faux refus (§ 5.8 de `docs/partie-complete.md`).
+- **Lien** : `SceneTests.test_checkpoint_refuses_counterfeits`, `SceneTests.test_fire_and_bomb_in_one_turn`.
+
+## NBL-D285 — Lot S1-b : oracle de points du générateur (acceptée le 19 décembre 2026)
+
+- **Décision** : `tests/partie_complete_mesure.py` recalcule, après chaque tour résolu, les motifs du barème de chaque
+  joueur (`oracle_points`) depuis les seuls évènements publiés, l'état qui précède le poids 14 et le registre du
+  Jihad, sans le module du moteur ni ses traces (parts d'un tir concentré refaites au prorata de la puissance exacte
+  des tireurs publiés), et compte les écarts par classe (`ORACLE_POINTS`, `--- ORACLE_ECART`). Les traces `bareme:`
+  comptent parmi les motifs internes dont la fuite est cherchée dans les rapports publiés.
+
+## NBL-D286 — Lot S1-b : Explorateur en guerre (acceptée le 19 décembre 2026)
+
+- **Vérification** (PC5, NBL-D272) : dans `complet/1`, aucun contrôle ne réserve les postures, les tirs ni les
+  captures à une classe : l'Explorateur se met en guerre, prend un monde neutre (capture ordinaire) et tire. Ses
+  points de destruction relèvent du barème (−1 par population, NBL-D282), publiés avec ses motifs d'Explorateur.
+  L'observation et le PE sont crédités sur l'état final (`settle_explorers` lit `result.final`), donc après le piratage
+  et les cadeaux de la mise au point ; rien à coder. La flotte piratée d'un Explorateur reste au lot S3 (I12).
+- **Lien** : `ExplorerAtWarTests.test_explorer_war_capture_and_points`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

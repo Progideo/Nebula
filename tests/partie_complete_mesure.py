@@ -26,7 +26,10 @@ Structure, sur le modèle de `tests/robotron_mi_partie.py` :
   « information_cachee » (cargaison d'autrui non publiée, déchargement chez autrui) ou « SEUL » ; puis le tour
   combiné (tous les lots) est résolu, et des lots sont retirés tant qu'il lève (information cachée entre joueurs) ;
   rejeu (`resolve_turn` sur le lot gelé : même résultat) ; reprise (`--reprise` : capture et restauration de toute
-  la partie après chaque tour publié) ; fuites (motifs internes dans un rapport publié).
+  la partie après chaque tour publié) ; fuites (motifs internes dans un rapport publié) ; oracle de points (lot S1-b,
+  NBL-D285 : `oracle_points` recalcule les motifs du barème des destructions de chaque joueur depuis les seuls
+  évènements publiés, sans le module `destruction_scores` ni ses traces, et compte `ok:<classe>`, `ECART:<classe>` et
+  `non_nul:<classe>` dans `ORACLE_POINTS`).
 
 Chaque levée est comptée par code et rangée dans l'une des catégories du classement de S1-a (`CATEGORIES`,
 `docs/partie-complete.md` § 5.8) : « structurel », « interaction_S2 », « interaction_S3 », « information_cachee »
@@ -63,7 +66,7 @@ import robotron_mi_partie as rm
 from test_turns import H, TICK
 
 CLASSES = ("empereur", "pirate", "antiquaire", "missionnaire", "robotron", "explorateur", "marchand")
-INTERNAL = ("destruction_du_robotron", "destruction_du_missionnaire", "destruction_en_jihad")
+INTERNAL = ("destruction_du_robotron", "destruction_du_missionnaire", "destruction_en_jihad", "bareme:")
 
 # Classement des codes `UnsupportedScenario` dans `complet/1` (lot S1-a, bloc 4 ; `docs/partie-complete.md` § 5.8).
 # « structurel » : disparaît dans `complet/1` dès S1 (prédicat de tête, admission, règle native) ; « interaction_S2 »
@@ -296,6 +299,9 @@ class Game(rm.Game):
                 where = "<".join(f"{f.name}:{f.lineno}" for f in reversed(traceback.extract_tb(cause.__traceback__)[-3:]))
                 RESTORE_SAMPLES.append((self.state.game, self.state.turn, f"{type(cause).__name__}:{cause}", where))
         replay = resolve_turn(self.state, batch.engine_batch, rm.seeded_draws(seed))
+        gaps = oracle_points(self.state, result)
+        if gaps and len(ORACLE_SAMPLES) < 20:
+            ORACLE_SAMPLES.append((self.state.game, self.state.turn, gaps))
         self.state = nxt(self.state, result)
         self.deadline += timedelta(days=7)
         try:
@@ -373,6 +379,118 @@ def gen_orders(rng, report, me, role, mode):
     class_orders(rng, report, me, role, orders, mode == "fuzz")
     rng.shuffle(orders)
     return tuple(orders)
+
+
+# --------------------------------------------------------------------------- oracle de points (lot S1-b)
+
+ORACLE = Counter()  # Comptes de l'oracle de points, par classe : `ok:<classe>` ou `ECART:<classe>`.
+ORACLE_SAMPLES = []
+ORACLE_MOTIVES = ("vaisseaux_detruits", "populations_detruites", "industries_detruites", "bombes_larguees",
+                  "destructions_en_combat", "destructions_en_jihad")
+
+
+def oracle_points(state, result):
+    """Lot S1-b (NBL-D285) : points des destructions recalculés indépendamment du barème du moteur.
+
+    Lit les seuls évènements publiés du résultat (jamais les traces `bareme:` ni le module `destruction_scores`),
+    l'état qui précède le poids 14 et le registre du Jihad, et réécrit le barème de R02 (§ VI.1 à VI.7, NBL-D273,
+    NBL-D274) : Robotron +2 par vaisseau, population ou industrie détruit et 200 par bombe ; Missionnaire −1 par
+    destruction, +2 contre la cible de son Jihad ou (vaisseaux et populations) sur un monde corrompu par elle, −100 par
+    bombe hors d'un monde de sa cible ; autres classes −1 par population détruite et −100 par bombe. Les parts d'un
+    tir concentré sont refaites au prorata de la puissance exacte des tireurs publiés. Rend
+    `{joueur: (motifs attendus, motifs publiés)}` pour chaque écart."""
+    from nebula._combat_turn import attack_power, jihad_bonus, split_grouped_loss
+    from nebula._jihad_turn import CORRUPTION_TURNS
+    roles = {p.id: p.role for p in result.players}
+    players = {p.id: p for p in result.players}
+    labels = [f.phase for f in result.phases]
+    before = result.phases[labels.index("14") - 1] if "14" in labels[1:] else result.phases[0]
+    fleets, worlds = {f.id: f for f in before.fleets}, {w.id: w for w in before.worlds}
+    aims = {j.missionary: j.target for j in (result.jihad.jihads if result.jihad else ())}
+    records = {r.world: r for r in (state.jihad.worlds if state.jihad else ())}
+
+    def corrupted(aim, site):
+        if worlds.get(site) is not None and worlds[site].owner == aim:
+            return True
+        r = records.get(site)
+        return r is not None and (r.first_owner == aim or dict(r.possession).get(aim, 0) >= CORRUPTION_TURNS)
+
+    found = []  # (auteur, nature, victime, monde, nombre)
+    grouped, shooters, step = {}, defaultdict(list), None
+    for e in result.events:
+        k = e.kind
+        if k == "populations_tuees" and e.player is not None:
+            found.append((e.player, "populations", e.target, e.subject, e.amount))
+        if e.phase != "14":
+            continue
+        if k in ("populations_tuees_par_bombe", "populations_tuees_par_tir", "industries_detruites_par_tir",
+                 "industries_detruites_par_bombe", "protections_detruites_par_bombe"):
+            nature = ("populations" if "populations" in k else "industries" if "industries" in k else "vaisseaux")
+            found.append((e.player, nature, e.target, e.subject, e.amount))
+        elif k == "populations_detruites_en_cargaison":
+            v = fleets[e.target]
+            found.append((e.player, "populations", v.owner, v.world, e.amount))
+        elif k in ("perte_vi_combat", "perte_vp_combat") and e.target in fleets:
+            found.append((fleets[e.target].owner, "vaisseaux", e.player, e.subject, e.amount))
+        elif k in ("perte_vc_combat", "perte_vt_combat"):
+            if e.target is None:
+                grouped[e.subject] = grouped.get(e.subject, 0) + e.amount
+            else:
+                found.append((fleets[e.target].owner, "vaisseaux", e.player, fleets[e.subject].world, e.amount))
+        elif k == "tir_flotte":
+            shooters[e.target].append(e.subject)
+        elif k == "embuscade":
+            step = e.target
+        elif k in ("perte_vc_embuscade", "perte_vt_embuscade"):
+            f = fleets.get(e.target)
+            author = f.owner if f is not None and f.world == step else worlds[e.target].owner
+            found.append((author, "vaisseaux", e.player, step, e.amount))
+    for target, lost in grouped.items():
+        victim = fleets[target]
+        powers = tuple((s, attack_power(fleets[s], players[fleets[s].owner],
+                                        jihad_bonus(aims, fleets[s].owner, victim.owner)))
+                       for s in sorted(set(shooters[target])))
+        for s, n in split_grouped_loss(lost, powers).items():
+            if n:
+                found.append((fleets[s].owner, "vaisseaux", victim.owner, victim.world, n))
+    expected = {p: Counter() for p in roles}
+    for author, nature, victim, site, n in found:
+        role, c = roles[author], expected[author]
+        if role == "robotron":
+            c[{"vaisseaux": "vaisseaux_detruits", "populations": "populations_detruites",
+               "industries": "industries_detruites"}[nature]] += 2 * n
+        elif role == "missionnaire":
+            aim = aims.get(author)
+            if aim is not None and (victim == aim or (nature != "industries" and corrupted(aim, site))):
+                c["destructions_en_jihad"] += 2 * n
+            else:
+                c["destructions_en_combat"] -= n
+        elif nature == "populations":
+            c["populations_detruites"] -= n
+    bombed = {e.subject: e.target for e in result.events if e.kind == "monde_bombe"}
+    for e in result.events:
+        if e.kind == "largage_bombe":
+            role = roles[e.player]
+            if role == "robotron":
+                expected[e.player]["bombes_larguees"] += 200
+            elif not (role == "missionnaire" and bombed.get(e.target) is not None
+                      and aims.get(e.player) == bombed.get(e.target)):
+                expected[e.player]["bombes_larguees"] -= 100
+    gaps = {}
+    for score in result.scores:
+        c = expected[score.player]
+        if roles[score.player] == "robotron":
+            want = {m: c[m] for m in ("vaisseaux_detruits", "populations_detruites", "bombes_larguees",
+                                      "industries_detruites")}
+        else:
+            want = {m: c[m] for m in ORACLE_MOTIVES if c[m]}
+        got = {m: v for m, v in score.motives if m in ORACLE_MOTIVES}
+        ORACLE[("ok:" if got == want else "ECART:") + roles[score.player]] += 1
+        if any(want.values()):
+            ORACLE["non_nul:" + roles[score.player]] += 1  # Motifs du barème non nuls : l'oracle est exercé.
+        if got != want:
+            gaps[score.player] = (want, got)
+    return gaps
 
 
 # --------------------------------------------------------------------------- partie
@@ -537,6 +655,9 @@ def main(argv):
         print("REPRISES", dict(sorted(RESTORE.items())))
         for sample in RESTORE_SAMPLES[:10]:
             print("--- REPRISE_REFUSEE", *sample)
+    print("ORACLE_POINTS", dict(sorted(ORACLE.items())))
+    for sample in ORACLE_SAMPLES[:10]:
+        print("--- ORACLE_ECART", *sample)
     print("SEULS", {f"{l}|{k}|{c}": n for (l, k, c), n in sorted(out["alone"].items())})
     print("COMBINES", {f"{m}|{c}": n for (m, c), n in sorted(out["combined"].items())})
     print("ARRETS", {f"{m}|{w}|{c}": n for (m, w, c), n in sorted(out["stops"].items())})

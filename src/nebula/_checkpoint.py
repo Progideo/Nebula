@@ -25,6 +25,7 @@ from .coloniser import (
     COMBAT_ACTIONS, duel_supported,
 )
 from . import coloniser as _engine
+from . import destruction_scores as _bareme
 from ._combat_turn import IDLE_SHOOTER, IDLE_TARGET
 from ._blockade_turn import BlockadeWindow
 from .industry_blockade import BlockadeOutsideSlice
@@ -947,6 +948,9 @@ def _valid_result_robot_cargo(initial, result, orders=None) -> bool:
     landed = _valid_robot_rights_and_kills(initial, orders, result)
     if landed is None:
         return False
+    if complete_supported(initial.profile):
+        # Lot S1-b (NBL-D284) : les points des destructions relèvent du contrôle unique du barème.
+        landed = {}
     for player, count in landed.items():
         if roles.get(player) not in ("empereur", "antiquaire", "robotron"):
             return False  # `populations_tuees_par_robots_decharges_hors_tranche` (NBL-D142).
@@ -955,7 +959,7 @@ def _valid_result_robot_cargo(initial, result, orders=None) -> bool:
         # l'Antiquaire, émigrés comme déchargés, coûtent −1 (les déchargées sont bornées ci-dessus, NBL-D143).
         if e.kind == "populations_tuees" and e.phase == "5" and roles.get(e.player) in ("empereur", "antiquaire"):
             destroyed[e.player] += e.amount
-    for score in result.scores:
+    for score in (() if complete_supported(initial.profile) else result.scores):  # S1-b : barème unique.
         published = dict(score.motives).get("populations_detruites")
         if roles.get(score.player) == "robotron":
             if published != 2 * killed[score.player]:
@@ -1384,7 +1388,9 @@ def _valid_result_world_fire(initial, orders, result) -> bool:
             expected.update(("14", *e) for e in world_fire_events(planned, robotized, emptied))
         else:
             expected.update(("14", *e) for e in world_fire_events(planned, robotized, emptied, faiths, aims))
-            if not _valid_missionary_world_fire(planned, players, aims, result, frozenset(fleets)):
+            # Lot S1-b (NBL-D284) : dans `complet/1`, les points relèvent du contrôle unique du barème.
+            if not complete_supported(initial.profile) and not _valid_missionary_world_fire(
+                    planned, players, aims, result, frozenset(fleets)):
                 return False
         applied = {s.order.id for shot in planned for s in shot.shares}
         reasons = dict((o.id, reason) for o, reason in skipped)
@@ -1405,7 +1411,7 @@ def _valid_result_world_fire(initial, orders, result) -> bool:
     for e in result.events:
         if e.kind in ("industries_detruites_par_tir", "industries_detruites_par_bombe"):
             industries[e.player] += e.amount
-    for score in result.scores:
+    for score in (() if complete_supported(initial.profile) else result.scores):  # S1-b : barème unique.
         if roles.get(score.player) == "robotron":
             if dict(score.motives).get("industries_detruites") != 2 * industries[score.player]:
                 return False
@@ -1473,6 +1479,121 @@ def _valid_missionary_world_fire(planned, players, aims, result, fleet_ids=froze
                 return False
             if -motives.get("destructions_en_combat", 0) < ordinary[score.player]:
                 return False
+    return True
+
+
+def _valid_complete_destructions(initial, orders, result) -> bool:
+    """Lot S1-b (PC6, PC7, NBL-D284) : contrôle unique des destructions et de leurs points dans `complet/1`.
+
+    Remplace, dans `complet/1` seulement, les recalculs partiels des motifs (`_valid_result_world_fire`,
+    `_valid_missionary_world_fire`, `_valid_result_robot_cargo`, `_valid_destroyed_populations`), écrits chacun pour
+    les sources de sa chaîne. Les traces internes du barème (`bareme:<moyen>:<nature>[:jihad]`) sont recoupées, moyen
+    par moyen, avec les évènements publiés : tirs sur les protections (pertes de VI et VP imputées à la flotte
+    tireuse), tirs sur un monde (pertes de VP et VI, populations et industries détruites), robots
+    (`populations_tuees` des poids 5 et 14), bombes (populations, industries, protections), cargaisons
+    (`populations_detruites_en_cargaison`), embuscades (pertes de VC et VT par auteure) et tirs de flotte (pertes de
+    VC et VT : exactes pour un tir isolé, total par victime et par monde pour un tir concentré, chaque part portée par
+    un tireur de cette victime) ; auteurs et victimes sont les propriétaires de l'état qui précède le poids 14. La
+    décision de Jihad de chaque trace est recalculée (cible du Jihad, monde corrompu sur les compteurs d'ouverture,
+    NBL-D64, NBL-D181), puis tous les motifs du barème (`destruction_scores.MOTIVES`) sont recalculés depuis les
+    traces et comparés aux motifs publiés de chaque joueur.
+    """
+    if not complete_supported(initial.profile):
+        return not any(isinstance(e.kind, str) and e.kind.startswith(_bareme.TRACE + ":") for e in result.events)
+    roles = {p.id: p.role for p in result.players}
+    traces = []
+    try:
+        for e in result.events:
+            found = _bareme.parse_trace(e.kind)
+            if found is None:
+                continue
+            means, nature, holy = found
+            if e.phase != "14" or e.player not in roles or (e.target is not None and e.target not in roles):
+                return False
+            traces.append(_bareme.Destruction(e.player, means, nature, e.amount, e.target, e.subject, holy))
+    except ValueError:
+        return False
+    labels = [frame.phase for frame in result.phases]
+    if "14" in labels[1:]:
+        before = result.phases[labels.index("14") - 1]
+        fleets, worlds = {f.id: f for f in before.fleets}, {w.id: w for w in before.worlds}
+    elif traces:
+        return False
+    else:
+        fleets, worlds = {}, {}
+    actions = {}
+    for o in orders:
+        if o.action is Action.FIRE_PROTECTIONS or o.action in WORLD_FIRE_ACTIONS:
+            actions[o.subject] = "tir_protections" if o.action is Action.FIRE_PROTECTIONS else "tir_monde"
+    expected, isolated, grouped = Counter(), Counter(), Counter()
+    step = None
+    try:
+        for e in result.events:
+            if e.phase in ("5", "14") and e.kind in _engine.EVENT_DESTRUCTIONS and e.amount and e.player is not None:
+                means, nature = _engine.EVENT_DESTRUCTIONS[e.kind]
+                expected[(means, nature, e.player, e.target, e.subject)] += e.amount
+            if e.phase != "14":
+                continue
+            if e.kind in ("populations_tuees_par_tir", "industries_detruites_par_tir"):
+                nature = "populations" if e.kind == "populations_tuees_par_tir" else "industries"
+                expected[("tir_monde", nature, e.player, e.target, e.subject)] += e.amount
+            elif e.kind in ("perte_vi_combat", "perte_vp_combat") and e.target in actions:
+                expected[(actions[e.target], "vaisseaux", fleets[e.target].owner, e.player, e.subject)] += e.amount
+            elif e.kind == "populations_detruites_en_cargaison":
+                victim = fleets[e.target]
+                expected[("cargaison", "populations", e.player, victim.owner, victim.world)] += e.amount
+            elif e.kind == "embuscade":
+                step = e.target
+            elif e.kind in ("perte_vc_embuscade", "perte_vt_embuscade"):
+                shooter = fleets.get(e.target)
+                owner = (shooter.owner if shooter is not None and shooter.world == step
+                         else worlds[e.target].owner)
+                expected[("embuscade", "vaisseaux", owner, e.player, step)] += e.amount
+            elif e.kind in ("perte_vc_combat", "perte_vt_combat"):
+                site = fleets[e.subject].world
+                if e.target is None:
+                    grouped[(e.player, site)] += e.amount
+                else:
+                    isolated[(fleets[e.target].owner, e.player, site)] += e.amount
+    except (KeyError, TypeError):
+        return False
+    actual, fired = Counter(), Counter()
+    for t in traces:
+        if t.means == "tir":
+            fired[(t.author, t.victim, t.site)] += t.count
+        else:
+            actual[(t.means, t.nature, t.author, t.victim, t.site)] += t.count
+    if actual != +expected or any(t.means == "tir" and t.nature != "vaisseaux" for t in traces):
+        return False
+    rest = Counter(fired)
+    rest.subtract(isolated)
+    if any(n < 0 for n in rest.values()):
+        return False
+    shots = {(e.player, fleets[e.target].owner, fleets[e.target].world) for e in result.events
+             if e.phase == "14" and e.kind == "tir_flotte" and e.target in fleets}
+    share = Counter()
+    for (author, victim, site), n in rest.items():
+        if n:
+            if (author, victim, site) not in shots:
+                return False
+            share[(victim, site)] += n
+    if share != +grouped:
+        return False
+    aims = jihad_targets(result.jihad)
+    corrupted = _engine.destruction_site_corrupted(_engine.corruption_index(initial.jihad),
+                                                   {ident: w.owner for ident, w in worlds.items()})
+    if any(t.holy != _bareme.holy_destruction(t, roles[t.author], aims, corrupted) for t in traces):
+        return False
+    owners = {e.subject: e.target for e in result.events if e.kind == "monde_bombe"}
+    drops = [_bareme.Drop(e.player, e.target, owners.get(e.target)) for e in result.events
+             if e.kind == "largage_bombe"]
+    if any(d.author not in roles for d in drops):
+        return False
+    motives = _bareme.destruction_motives(traces, drops, roles, aims)
+    for score in result.scores:
+        published = {name: points for name, points in score.motives if name in _bareme.MOTIVES}
+        if published != motives.get(score.player):
+            return False
     return True
 
 
@@ -2324,7 +2445,8 @@ def _valid_destroyed_populations(initial, orders, result) -> bool:
     `_valid_robot_rights_and_kills` dans les profils de l'émigration de robots ; celles du poids 14, par le rejeu de
     l'attaque (`_valid_concurrent_robot_attacks`).
     """
-    if not robotron_attack_supported(initial.profile) or result.robot_cargo is not None:
+    if (not robotron_attack_supported(initial.profile) or result.robot_cargo is not None
+            or complete_supported(initial.profile)):  # S1-b (NBL-D284) : barème unique dans `complet/1`.
         return True
     if robotron_emigration_supported(initial.profile) and _valid_robot_rights_and_kills(initial, orders, result) is None:
         return False
@@ -2559,6 +2681,7 @@ def _restore_turn(app, plans, record):
     _require(_valid_result_routes(initial, batch.engine_batch.orders, result))
     _require(_valid_protection_fire_idle(initial, batch.engine_batch.orders, result))
     _require(_valid_destroyed_populations(initial, batch.engine_batch.orders, result))
+    _require(_valid_complete_destructions(initial, batch.engine_batch.orders, result))
     _require(_valid_result_bombs(initial, batch.engine_batch.orders, result))
     _require(_valid_emigration_captures_ordered(result))
     _require(_valid_event_phases_ordered(result))

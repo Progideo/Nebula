@@ -575,7 +575,7 @@ rapport publié). La suite unitaire n’en joue qu’un échantillon.
 Branche `claude/partie-complete-s1` (depuis `claude/partie-complete-plan` 1019145, `main` 289413f). Décisions
 NBL-D268 à NBL-D281. Blocs réalisés : 1 (arbitrages), 2 (profil et admission), 3 (audit), 4 (classement), 10
 (générateur, petit format). Les blocs 5 à 9 restent à faire (S1-b : guerre et barème ; S1-c : garde et reprise ;
-S1-d : finale).
+S1-d : finale). *Mise à jour S1-b : blocs 5 et 6 réalisés (NBL-D282 à NBL-D286), voir § 5.8.6.*
 
 **Arbitrages.** PC1 à PC9 retenus selon la recommandation du plan (NBL-D268 à NBL-D276), sauf PC7, corrigé
 (NBL-D274) : la recommandation ne retirait au Missionnaire qu’un point par population hors Jihad, alors que § VI.4
@@ -610,8 +610,9 @@ Reste exclusif ou à écrire (lot indiqué) :
   recalculé par `_valid_result_world_fire` et par `_valid_result_robot_cargo` depuis les seules sources de leur
   chaîne (5 faux refus de reprise mesurés) ; levées « autres classes » (`populations_tuees_par_tir`,
   `industries_detruites_par_tir`, `populations_tuees_par_robots_decharges`, `populations_detruites_en_cargaison`).
+  *Réalisé en S1-b (NBL-D282, NBL-D284).*
 - *Embuscades et trajets croisés du Robotron et du Missionnaire (S1-b, PC4)* : la règle ordinaire joue déjà
-  (`fleet_ambush_supported` vrai), sans leurs points.
+  (`fleet_ambush_supported` vrai), sans leurs points. *Points réalisés en S1-b (NBL-D283).*
 - *Garde du dépôt (S1-c)* : `combat_guard` est appelé pour toutes les classes mais n’a été écrit que pour Robotron,
   Empereur et Antiquaire : MEVA d’une flotte chargée, cargaisons et quantités, transformations du Marchand, convertis.
 - *Point de reprise (S1-c, bloc 8)* : les `_valid_*` des autres combinaisons (convertis et robots, trésors et MEVA,
@@ -831,12 +832,91 @@ connaît sa cargaison : c’est la première chose que la garde S1-c doit refuse
 
 - **S1-b (guerre et barème)** : un module unique des destructions (PC6, PC7 corrigé) et un contrôle unique de
   `populations_detruites` dans le point de reprise (5 faux refus) ; levées « autres classes » ; points des
-  embuscades du Robotron et du Missionnaire (PC4) ; Explorateur en guerre (PC5).
+  embuscades du Robotron et du Missionnaire (PC4) ; Explorateur en guerre (PC5). *Réalisé : § 5.8.6.*
 - **S1-c (garde et reprise)** : refuser au dépôt la MEVA d’une flotte chargée (91 % des levées SEUL), puis
   `dechargement_sur_monde_robotise`, `convertis_sur_monde_robotise`, `convertis_au_dela_de_la_population`,
   `cargaison_transfert`, `propriete_du_marche` ; garde des sept classes et relâchements NBL-D250 (`gardes_mesure.py
   complet`) ; contrôles `_valid_*` réunis.
 - **S2** : `surpopulation_et_mine` (11 parties arrêtées à l’ouverture), robots et convertis sur un même monde.
+
+#### 5.8.6 Lot S1-b réalisé : guerre et barème croisé unique
+
+Décisions NBL-D282 à NBL-D286. Blocs 5 (points des embuscades, Explorateur en guerre) et 6 (barème croisé unique).
+
+- **Barème (NBL-D282)** : module `nebula.destruction_scores` (`Destruction` : auteur, moyen, nature, nombre, victime,
+  monde ; `destruction_motives`, `holy_destruction`, traces `bareme:<moyen>:<nature>[:jihad]`), appelé dans
+  `complet/1` seulement. Moyens : `tir`, `tir_protections`, `tir_monde`, `embuscade`, `robots`, `bombe`,
+  `cargaison` ; natures : vaisseaux, populations humaines, industries. La résolution verse les destructions des tirs,
+  embuscades et cargaisons au fil du poids 14 ; celles des robots et des bombes sont lues sur leurs évènements ; le
+  barème remplit ensuite les comptes que la publication des motifs lit déjà (noms de motifs inchangés). Les levées
+  `populations_tuees_par_tir_hors_tranche`, `industries_detruites_par_tir_hors_tranche`,
+  `populations_tuees_par_robots_decharges_hors_tranche` et `populations_detruites_en_cargaison_hors_tranche` ne jouent
+  plus dans `complet/1` (elles restent dans les autres profils et dans le tableau du § 5.8.2, ligne « S1-b »).
+- **Embuscades (NBL-D283)** : chaque part de VC et VT détruite est une destruction de l'auteure (flotte ou
+  protections) : Robotron +2, Missionnaire −1 (+2 contre la cible de son Jihad).
+- **Bombe du Missionnaire (NBL-D274)** : −100 et −1 par population, industrie, VI et VP, ou, sur un monde de la cible
+  de son Jihad, ni pénalité ni −1, mais +2 par destruction.
+- **Point de reprise (NBL-D284)** : `_valid_complete_destructions` remplace dans `complet/1` les contrôles de motifs
+  de `_valid_result_world_fire`, `_valid_missionary_world_fire`, `_valid_result_robot_cargo` et
+  `_valid_destroyed_populations` : traces recoupées moyen par moyen avec les évènements publiés, Jihad recalculé,
+  motifs recalculés et comparés.
+- **Explorateur en guerre (NBL-D286)** : rien ne manquait (postures, captures, tirs déjà admis ; observation et PE lus
+  sur l'état final, après piratage et cadeaux) ; −1 par population détruite par le barème ; test ajouté.
+- **Oracle de points (NBL-D285)** : `oracle_points` dans `tests/partie_complete_mesure.py`.
+
+**Mesure** (`PYTHONHASHSEED=0 PYTHONPATH=src:tests python3 tests/partie_complete_mesure.py <graine> 100 -1 5
+--reprise`, graines 1, 2 et 3 ; « avant » : bbdf670, fin de S1-a, relancé à l'identique du § 5.8.3). Les parties
+divergent dès la première destruction autrement comptée (tirages du générateur), d'où des totaux voisins mais non
+identiques.
+
+| Mesure | Avant (S1-a) | Après (S1-b) |
+| --- | --- | --- |
+| Parties complètes / arrêtées | 289 / 11 | 287 / 13 (12 `surpopulation_et_mine`, 1 `convertis_sur_monde_robotise`, interactions S2) |
+| Lots de fuzz acceptés (ordres) | 10 893 (84 210) | 11 174 (86 941) |
+| Lots seuls qui lèvent (SEUL) | 934 | 939 |
+| dont codes « structurel » (S1-b) | 14 | 0 |
+| Tours combinés résolus / levés | 3 695 / 1 447 | 3 728 / 1 446 |
+| Rejeu identique | 3 684 sur 3 684 | 3 715 sur 3 715 |
+| Reprises identiques | 3 690 sur 3 695 (5 faux refus) | 3 727 sur 3 727 (0 faux refus) |
+| Oracle de points (joueur × tour) | — | 32 016 sans écart, 0 écart ; 382 avec un motif du barème non nul |
+| Fuites de projection | 0 | 0 |
+
+Levées SEUL par code (SEUL ; monde non observé ou information cachée ; tours combinés levés ; ouvertures refusées) :
+
+| Code | Avant | Après |
+| --- | --- | --- |
+| `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` | 658 ; 26 ; 935 ; 0 | 662 ; 17 ; 943 ; 0 |
+| `cargaison_et_meva_hors_tranche` | 196 ; 0 ; 284 ; 0 | 207 ; 0 ; 302 ; 0 |
+| `dechargement_sur_monde_robotise_hors_tranche` | 32 ; 0 ; 69 ; 0 | 40 ; 0 ; 96 ; 0 |
+| `surpopulation_et_mine_hors_tranche` | 5 ; 5 ; 56 ; 11 | 10 ; 6 ; 51 ; 12 |
+| `traversee_trou_noir_hors_tranche` | 0 ; 19 ; 49 ; 0 | 0 ; 14 ; 37 ; 0 |
+| `industries_detruites_par_tir_hors_tranche` | 9 ; 0 ; 13 ; 0 | 0 ; 0 ; 0 ; 0 |
+| `convertis_sur_monde_robotise_hors_tranche` | 11 ; 0 ; 7 ; 0 | 7 ; 0 ; 3 ; 1 |
+| `convertis_au_dela_de_la_population` | 12 ; 0 ; 4 ; 0 | 8 ; 0 ; 1 ; 0 |
+| `quantite_chargement_mp_hors_tranche` | 0 ; 0 ; 13 ; 0 | 0 ; 0 ; 7 ; 0 |
+| `cargaison_transfert_hors_tranche` | 3 ; 0 ; 5 ; 0 | 1 ; 0 ; 1 ; 0 |
+| `embuscade_revisite_extremite_hors_tranche` | 0 ; 1 ; 6 ; 0 | 0 ; 1 ; 2 ; 0 |
+| `populations_tuees_par_tir_hors_tranche` | 4 ; 0 ; 2 ; 0 | 0 ; 0 ; 0 ; 0 |
+| `propriete_du_marche_hors_tranche` | 3 ; 0 ; 2 ; 0 | 3 ; 0 ; 2 ; 0 |
+| `populations_detruites_en_cargaison_hors_tranche` | 1 ; 2 ; 2 ; 0 | 0 ; 0 ; 0 ; 0 |
+| `mine_robotisee_main_d_oeuvre_hors_tranche` | 0 ; 0 ; 0 ; 0 | 1 ; 0 ; 1 ; 0 |
+
+**Non-régression** : `tests/partie_complete_matrice.py --comparer /tmp/s1b/base/src src` IDENTIQUE (base bbdf670) ;
+différentiels octet pour octet contre bbdf670, chaque côté dans son processus, `PYTHONHASHSEED=0` :
+`parite_fuzz.py 300 --traces` (bases 20261213 et 7, avec et sans `--pirates`), `tours_combines_mesure.py scenes 8
+1500 --traces`, `robotron_mi_partie.py 11 40 -1 5` en modes `bombe`, `robotron-tirs` et `cargaison`,
+`reprise_lot_q_mesure.py 1 300` : identiques.
+
+**Limites** : le générateur exerce peu de destructions (382 joueur-tours avec un motif du barème non nul sur 32 016) ;
+les cas rares (embuscade d'un Missionnaire en Jihad, bombe du Missionnaire, robots d'une autre classe) sont couverts
+par `tests/test_partie_complete_bareme.py`. Les humains tués en défense par des robots (Q16) n'ont pas de victime
+nommée, donc pas de +2 de Jihad.
+
+**Priorités pour S1-c** : refuser au dépôt la MEVA d'une flotte chargée (`cargaison_populations_et_perte_de_vaisseaux`
+et `cargaison_et_meva` : 869 des 939 levées SEUL), puis `dechargement_sur_monde_robotise`, `convertis_sur_monde_robotise`,
+`convertis_au_dela_de_la_population`, `propriete_du_marche`, `cargaison_transfert` ; garde des sept classes et
+relâchements NBL-D250 (`gardes_mesure.py complet`) ; contrôles `_valid_*` réunis (bloc 8), dont le recalcul du combat
+du poids 14 (NBL-D226) qui rendrait exactes les parts d'un tir concentré au point de reprise.
 
 ## 6. Risques principaux
 

@@ -6,7 +6,7 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Callable, Optional, Union
 
-from ._ambush_turn import AmbushOutsideSlice, plan_fleet_ambushes, plan_shield_ambushes, route_trail
+from ._ambush_turn import AmbushOutsideSlice, ambush_legs, plan_fleet_ambushes, plan_shield_ambushes, route_trail
 from ._black_hole_turn import BlackHolePassage, plan_black_hole_passage
 from ._blockade_turn import BlockadeWindow
 from ._capture_turn import guard_industrial_blockade, plan_ordinary_capture, posture_conflicts
@@ -28,6 +28,7 @@ from ._world_fire_turn import (
 )
 from ._route_turn import connected_path, transit_outside_slice
 from ._vessel_transfers import TransferOutsideSlice, VesselTransfer, plan_vessel_transfers
+from .destruction_scores import Destruction, Drop, destruction_motives, holy_destruction, trace_kind
 from .duel import Attempt, Fire
 from .industry_blockade import BlockadeOutsideSlice
 from .mining import settle_meva_mine, settle_ordinary_mine
@@ -3219,6 +3220,63 @@ def destruction_penalties(destructions, players, jihad_targets=MappingProxyType(
     return penalties
 
 
+# Lot S1-b (PC6) : évènements publiés d'une destruction par les robots ou par la bombe, et leur nature au barème.
+EVENT_DESTRUCTIONS = MappingProxyType({
+    "populations_tuees": ("robots", "populations"),
+    "populations_tuees_par_bombe": ("bombe", "populations"),
+    "industries_detruites_par_bombe": ("bombe", "industries"),
+    "protections_detruites_par_bombe": ("bombe", "vaisseaux"),
+})
+
+
+def destruction_site_corrupted(records, owners):
+    """NBL-D64 : `corrupted(cible, monde)` lu sur les compteurs d'ouverture et les propriétaires du poids 14."""
+    return lambda aim, site: is_corrupted(records.get(site), owners.get(site), aim)
+
+
+def complete_destructions(entries, events) -> list:
+    """Lot S1-b (PC6) : destructions des tirs, embuscades et cargaisons (`entries`), puis, dans l'ordre du journal,
+    celles des robots (poids 5 et 14 : `populations_tuees`, auteur le propriétaire des robots, victime le propriétaire
+    du monde) et des bombes (auteur le largueur, victime le propriétaire du monde bombé). Partagé avec le point de
+    reprise."""
+    out = list(entries)
+    for e in events:
+        found = EVENT_DESTRUCTIONS.get(e.kind)
+        if found is not None and e.amount and e.player is not None:
+            out.append(Destruction(e.player, found[0], found[1], e.amount, e.target, e.subject))
+    return out
+
+
+def _complete_destruction_scores(entries, events, players, aims, records, owners, bomb_owners):
+    """Lot S1-b (PC6, PC7, NBL-D282 à NBL-D284) : barème croisé unique de `complet/1`.
+
+    Décide le Jihad de chaque destruction (`holy_destruction`), ajoute une trace interne non publiée par destruction
+    (`bareme:<moyen>:<nature>[:jihad]`, monde, auteur, victime, nombre), et rend les comptes que la publication des
+    motifs lit : (vaisseaux, populations, industries du Robotron, bombes comptées, populations détruites des autres
+    classes, Jihad et pénalités du Missionnaire)."""
+    roles = {p.id: p.role for p in players.values()}
+    corrupted = destruction_site_corrupted(records, owners)
+    decided = [replace(e, holy=holy_destruction(e, roles[e.author], aims, corrupted))
+               for e in complete_destructions(entries, events)]
+    for e in decided:
+        events.append(Event("14", trace_kind(e), e.site, e.author, e.victim, e.count))
+    drops = [Drop(e.player, e.target, bomb_owners.get(e.target)) for e in events if e.kind == "largage_bombe"]
+    motives = destruction_motives(decided, drops, roles, aims)
+    gains, kills, industries, dropped, losses, holy, penalties = (Counter() for _ in range(7))
+    for player, found in motives.items():
+        if roles[player] == "robotron":
+            gains[player] = found["vaisseaux_detruits"]
+            kills[player] = found["populations_detruites"]
+            industries[player] = found["industries_detruites"]
+            dropped[player] = found["bombes_larguees"] // BOMB_POINTS
+        else:
+            dropped[player] = found.get("bombes_larguees", 0) // BOMB_PENALTY
+            losses[player] = found.get("populations_detruites", 0)
+            holy[player] = found.get("destructions_en_jihad", 0)
+            penalties[player] = found.get("destructions_en_combat", 0)
+    return gains, kills, industries, dropped, losses, holy, penalties
+
+
 def _half_down(numerator: int, denominator: int) -> int:
     """Arrondi au plus proche, la demi-unité vers le bas (NBL-D53)."""
     whole, rest = divmod(numerator, denominator)
@@ -5386,6 +5444,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # porté par chaque destruction, jamais deviné depuis l'identifiant de la cible.
     penalties_enabled = missionary_penalties_supported(state.profile)
     destructions = []
+    # Lot S1-b (PC6, PC7, NBL-D282) : dans `complet/1` seulement, toutes les destructions du tour, par auteur, moyen
+    # et nature, pour le barème croisé unique (`destruction_scores`) ; `None` ailleurs.
+    bareme = [] if complete_supported(state.profile) else None
+
+    def destroyed(author, means, nature, count, victim, site):
+        if bareme is not None and count:
+            bareme.append(Destruction(author, means, nature, count, victim, site))
     industry_entries = set()  # NBL-D181 : `id` des industries détruites par « F_f * I » d'un Missionnaire.
     # Lot M7 (NBL-D64, NBL-D65) : corruption lue au poids 14, sur les compteurs
     # d'ouverture et les propriétaires de ce moment, que les tirs ne changent pas.
@@ -5401,6 +5466,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         events.append(Event("14", "tir_protections", order.subject, order.player, world.id))
         destructions.append((order.player, order.subject, world.owner, world.id, shot.vi_lost + shot.vp_lost,
                              world.id))
+        destroyed(order.player, "tir_protections", "vaisseaux", shot.vi_lost + shot.vp_lost, world.owner, world.id)
         for kind, amount in (("vi", shot.vi_lost), ("vp", shot.vp_lost)):
             if amount:
                 events.append(Event("14", f"perte_{kind}_combat", world.id, world.owner, order.subject, amount))
@@ -5471,6 +5537,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 o = by_order[share.order.id]
                 outcome(o)
                 world_aggressions += (Attempt(o.id, o.player, shot.defender, Fire.DIRECT),)
+                destroyed(o.player, "tir_monde", "vaisseaux", share.shield_lost, shot.defender, shot.world)
+                if not populations or shot.world not in robotized:
+                    destroyed(o.player, "tir_monde", "populations" if populations else "industries", share.main_lost,
+                              shot.defender, shot.world)
                 if share.shield_lost:
                     # NBL-D69 : VP et VI détruits comptent comme vaisseaux (2 points au Robotron, NBL-D150).
                     destructions.append((o.player, o.subject, shot.defender, shot.world, share.shield_lost,
@@ -5598,6 +5668,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             if damage is not None:
                 destructions.append((order.player, order.subject, before_fire[order.target].owner, order.target,
                                      damage.vc_lost + damage.vt_lost, before_fire[order.target].world))
+                destroyed(order.player, "tir", "vaisseaux", damage.vc_lost + damage.vt_lost,
+                          before_fire[order.target].owner, before_fire[order.target].world)
                 if order.target in carriers_before_combat:
                     accept_treasure_fleet_depletion(
                         carriers_before_combat[order.target], fleets[order.target], damage,
@@ -5614,6 +5686,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     # NBL-D116 : le tireur d'un tir isolé détruit ces populations. Lot R8 (NBL-D139) : les robots
                     # détruits ne sont pas des populations.
                     cargo_kills[order.player] += lost_n + lost_c
+                    destroyed(order.player, "cargaison", "populations", lost_n + lost_c,
+                              before_fire[order.target].owner, before_fire[order.target].world)
                     events.append(Event("14", "populations_detruites_en_cargaison", order.subject, order.player,
                                         order.target, lost_n + lost_c))
                     if convert_enabled:
@@ -5637,6 +5711,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     for o in shooters))
                 destructions.extend((o.player, o.subject, before_fire[target].owner, target, shares[o.subject],
                                      before_fire[target].world) for o in shooters)
+                for o in shooters:
+                    destroyed(o.player, "tir", "vaisseaux", shares[o.subject], before_fire[target].owner,
+                              before_fire[target].world)
             lost_people = people_lost.get(target, 0)
             lost_n, lost_c, lost_r = cargo_split(target)
             for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost),
@@ -5657,6 +5734,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     share = shares_n[o.subject] + shares_c[o.subject]
                     if share:
                         cargo_kills[o.player] += share
+                        destroyed(o.player, "cargaison", "populations", share, before_fire[target].owner,
+                                  before_fire[target].world)
                         events.append(Event("14", "populations_detruites_en_cargaison", o.subject, o.player,
                                             target, share))
                         cargo_casualties(o.player, o.subject, target, shares_n[o.subject], shares_c[o.subject])
@@ -5673,6 +5752,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 for o in shooters:
                     if shares[o.subject]:
                         cargo_kills[o.player] += shares[o.subject]
+                        destroyed(o.player, "cargaison", "populations", shares[o.subject],
+                                  before_fire[target].owner, before_fire[target].world)
                         events.append(Event("14", "populations_detruites_en_cargaison", o.subject, o.player,
                                             target, shares[o.subject]))
         for target, lost_people in combat.population_losses:
@@ -5718,6 +5799,17 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                               crossings=crossed_routes_supported(state.profile), extended=True)
             except AmbushOutsideSlice as error:
                 raise UnsupportedScenario(str(error)) from error
+            if bareme is not None:
+                # Lot S1-b (PC4, NBL-D283) : VC et VT détruits par une embuscade, à l'auteure de chaque part (flotte
+                # présente sur le monde de l'embuscade, ou protections du monde, Q22), comme un combat.
+                for o in orders:
+                    for leg in (ambush_legs(ambushes.get(o.subject)) if o.action is Action.ROUTE else ()):
+                        for kind, author, amount in leg.losses:
+                            if kind in ("vc", "vt"):
+                                shooter = fleets.get(author)
+                                owner = (shooter.owner if shooter is not None and shooter.world == leg.world
+                                         else worlds[author].owner)
+                                destroyed(owner, "embuscade", "vaisseaux", amount, o.player, leg.world)
         # Lots K et L (NBL-D206, NBL-D208) : l'arrivée ou la traversée d'une flotte d'un autre joueur sur un monde
         # traversé ne fait plus lever (trajets croisés), dans les profils de `crossed_routes_supported`.
         elif not crossed_routes_supported(state.profile):
@@ -5779,6 +5871,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 fleets[f.id] = replace(f, world=o.target)
                 events.append(Event("14", "deplacement", f.id, o.player, o.target))
     robotron_kills = Counter(emigration_kills)
+    if bareme is not None:
+        # Lot S1-b (PC6) : dans `complet/1`, le barème croisé unique compte toutes les classes ; les levées « autres
+        # classes » qui suivent n'y jouent plus (`_complete_destruction_scores`).
+        world_fire_kills, world_fire_industries, landing_kills, cargo_kills = Counter(), Counter(), Counter(), Counter()
     for author, count in sorted(world_fire_kills.items()):
         # Lot R9 (NBL-D150) : populations humaines tuées par un tir sur les populations. Au Robotron, 2 points
         # chacune (§ VI.5 p. 31) ; à l'Empereur et à l'Antiquaire, −1 (§ VI.1 p. 27, § VI.3 p. 28).
@@ -5839,7 +5935,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     else:
         deferred_attacks = None
     jihad_gains, ordinary_destructions = Counter(), tuple(destructions)
-    if jihad_enabled:
+    if jihad_enabled and bareme is None:
         aims = jihad_targets(ledger)
 
         def corrupted_site(author, site):
@@ -5853,7 +5949,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             # Trace interne, non publiée : le motif « destructions_en_jihad » en fait la somme.
             events.append(Event("14", "destruction_en_jihad", unit, author, target, count))
     robotron_gains = Counter()
-    if robotron_destructions_supported(state.profile):
+    if robotron_destructions_supported(state.profile) and bareme is None:
         # Lot R1 (R02 § VI.5 p. 31, NBL-D67) : 2 points par VC ou VT que le Robotron
         # détruit lui-même par un tir isolé, direct ou conditionnel déclenché.
         # Lot R2 : aussi sa part d'une perte commune (NBL-D68) et les VI et VP de ses
@@ -5864,11 +5960,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 robotron_gains[author] += 2 * count
                 # Trace interne, non publiée : le motif du rapport privé en fait la somme.
                 events.append(Event("14", "destruction_du_robotron", unit, author, target, count))
-    if penalties_enabled:
+    if penalties_enabled and bareme is None:
         for author, unit, _, target, count, _ in ordinary_destructions:
             if count and players[author].role == "missionnaire":
                 # Trace interne, non publiée : le motif du rapport privé en fait la somme.
                 events.append(Event("14", "destruction_du_missionnaire", unit, author, target, count))
+    # Lot S1-b (NBL-D274) : propriétaire de chaque monde au moment du largage, pour la bombe du Missionnaire en Jihad.
+    bomb_owners = ({worlds[fleets[o.subject].world].id: worlds[fleets[o.subject].world].owner
+                    for o in orders if o.action is Action.DROP_BOMB} if bareme is not None else {})
     if bomb_enabled:
         # Lot R7 (R02 § VII.1.4 p. 39, § VIII.1 p. 47) : largage au poids 14, après les tirs et les déplacements,
         # avec les conflits des attaques de robots ; « Les flottes qui se trouvent sur un monde qui se fait bomber
@@ -5881,6 +5980,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         robotized, attack_kills = _resolve_deferred_attacks(deferred_attacks, worlds, robotized, captured, events)
         robotron_kills.update(attack_kills)
         robots = robotized
+    if bareme is not None:
+        # Lot S1-b (PC6, PC7, NBL-D282) : barème croisé unique ; remplace les comptes par chaîne.
+        (robotron_gains, robotron_kills, industry_kills, bombs_dropped, human_losses, jihad_gains,
+         complete_penalties) = _complete_destruction_scores(bareme, events, players, jihad_targets(ledger),
+                                                            records_at_fire, owners_at_fire, bomb_owners)
     frame("14")
     if bomb_enabled:
         _build_bombs(orders, fleets, players, carriers, events, outcome)
@@ -6188,7 +6292,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         )
     # Lot M7 : la table des cibles du point d'extension de M6 ; les destructions en Jihad,
     # y compris sur un monde corrompu, sont déjà retirées et rapportent 2 points (NBL-D64).
-    penalties = (destruction_penalties(ordinary_destructions, players, jihad_targets(ledger))
+    penalties = (complete_penalties if bareme is not None
+                 else destruction_penalties(ordinary_destructions, players, jihad_targets(ledger))
                  if penalties_enabled else Counter())
     for p in players.values():
         owned = [w for w in worlds.values() if w.owner == p.id]
