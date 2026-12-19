@@ -26,6 +26,7 @@ from .coloniser import (
 )
 from . import coloniser as _engine
 from . import destruction_scores as _bareme
+from . import treasure_inventory as _treasures
 from ._combat_turn import IDLE_SHOOTER, IDLE_TARGET
 from ._blockade_turn import BlockadeWindow
 from .industry_blockade import BlockadeOutsideSlice
@@ -1655,9 +1656,19 @@ def _valid_complete_registers(initial, orders, result) -> bool:
                         "convertis": sum(mine.values()) // 10}
         elif role == "robotron":
             expected = {"mondes_robotises": 20 * sum(w.id in robots for w in owned)}
-        if any(name in motives and motives[name] != value for name, value in expected.items()):
+        # Lot S1-d (NBL-D304) : ces motifs sont publiés à chaque tour, même à zéro ; un motif retiré est refusé.
+        if any(motives.get(name) != value for name, value in expected.items()):
             return False
         if score.total != next(p.score for p in initial.players if p.id == score.player) + score.delta:
+            return False
+    if not _valid_complete_final_scores(initial, result):
+        return False
+    if result.jihad is not None and initial.jihad is not None:
+        # Lot S1-d (NBL-D304) : compteurs de possession et premiers propriétaires du registre du Jihad (NBL-D65),
+        # refaits par la mise au point sur le registre d'ouverture, l'état final et les captures publiées.
+        from ._jihad_turn import settle_counters
+        if settle_counters(JihadLedger(result.jihad.jihads, initial.jihad.worlds), final.worlds,
+                           result.events).worlds != result.jihad.worlds:
             return False
     ledger, before = result.exploration, initial.exploration
     if ledger is None or before is None:
@@ -1682,6 +1693,13 @@ def _valid_complete_registers(initial, orders, result) -> bool:
     if hasattr(ledger, "mining") and not _valid_meva_mining(initial, result, caps_before, caps_after, labels):
         return False
     meva = {s.player: dict(s.motives).get("mises_en_valeur", 0) for s in result.scores}
+    if hasattr(ledger, "growth"):
+        # Lot S1-d (NBL-D304) : points des mises en valeur (R02 § VI.6 p. 33 : 20 par MEVA appliquée), repartagés
+        # entre les sacrifices publiés de chaque monde avec les tirages du résultat.
+        expected_meva = _meva_points(result)
+        if expected_meva is None or any(meva[entry.player] != expected_meva[entry.player]
+                                        for entry in before.explorers if entry.player in meva):
+            return False
     bare = replace(result, scores=tuple(replace(s, motives=tuple(m for m in s.motives if m[0] not in (
         "localisations", "observations", "potentiel_exploration", "mises_en_valeur"))) for s in result.scores))
     try:
@@ -1699,6 +1717,91 @@ def _valid_complete_registers(initial, orders, result) -> bool:
                 "localisations", "observations", "potentiel_exploration", "mises_en_valeur"))
             if published != motives[score.player]:
                 return False
+    return True
+
+
+def _meva_points(result):
+    """Lot S1-d (NBL-D304) : points des MEVA par joueur, comme `meva.settle_meva` (20 points par VC appliqué, partagés
+    au prorata des VC sacrifiés, D35), depuis les évènements `sacrifice_meva` et `mise_en_valeur` du poids 12 et les
+    tirages du résultat. `None` si un tirage manque."""
+    from .score_split import SplitContext, split_points
+    drawn = {d.key: d for d in result.draws}
+
+    def draw(key, bound):
+        d = drawn.get(key)
+        if d is None or d.bound != bound:
+            raise LookupError(key)
+        return d.value
+
+    given, applied = defaultdict(Counter), {}
+    for e in result.events:
+        if e.phase == "12" and e.kind == "sacrifice_meva":
+            given[e.target][e.player] += e.amount
+        elif e.kind == "mise_en_valeur":
+            applied[e.subject] = e.amount
+    points = Counter()
+    try:
+        for world in sorted(given):
+            points.update(dict(split_points(SplitContext(result.game, result.turn, "12", "points-meva", world),
+                                            20 * applied.get(world, 0), given[world], draw).points))
+    except (ValueError, LookupError, TypeError):
+        return None
+    return points
+
+
+# Lot S1-d (NBL-D304) : vocabulaire fermé des motifs de score de `complet/1`.
+_TREASURE_MOTIVES = ("tresors_ordinaires", "tresors_speciaux", "tresors_musees", "tresors_familles",
+                     "bonus_final_musees", "bonus_final_familles", "bonus_final_tomes", "bonus_final_collections")
+_COMPLETE_MOTIVES = frozenset((
+    "populations", "industries", "industries_actives", "capacite_miniere", "livraisons_mp", "flottes_possedees",
+    "mondes_possedes", "mondes_convertis", "convertis", "mondes_robotises", "martyrs", "pillages",
+    "localisations", "observations", "potentiel_exploration", "mises_en_valeur",
+) + _bareme.MOTIVES + _TREASURE_MOTIVES)
+_ROLE_MOTIVES = {
+    "populations": "empereur", "industries": "empereur", "industries_actives": "empereur",
+    "capacite_miniere": "empereur", "livraisons_mp": "marchand", "flottes_possedees": "pirate",
+    "mondes_possedes": "missionnaire", "mondes_convertis": "missionnaire", "convertis": "missionnaire",
+    "martyrs": "missionnaire", "mondes_robotises": "robotron", "localisations": "explorateur",
+    "observations": "explorateur", "potentiel_exploration": "explorateur", "mises_en_valeur": "explorateur",
+}
+
+
+def _valid_complete_final_scores(initial, result) -> bool:
+    """Lot S1-d (PC9, NBL-D302 à NBL-D304) : scores de `complet/1`, tour terminal compris.
+
+    Le classement final n'est pas conservé : `GamePublication.own_archive` le déduit des totaux du dernier tour
+    publié. Il suffit donc que chaque total soit le score d'ouverture plus les motifs (contrôlé par l'appelant) et que
+    chaque motif soit recalculé ou borné :
+
+    - vocabulaire fermé, un motif au plus par nom, chaque motif de classe réservé à sa classe (R02 § VI.1 à VI.7 ;
+      `pillages` vaut pour toutes : −40 au pilleur qui n'est pas Pirate) ;
+    - points des trésors, des musées et des familles recalculés sur l'inventaire et l'état final ; bonus finaux
+      (musées, familles, tomes, collections : R02 § III.6 p. 13, § VI.3 pp. 28–29) recalculés au dernier tour et
+      refusés à tout autre tour. Aucune autre classe n'a de bonus final : tout autre nom est hors du vocabulaire.
+    """
+    final = result.final
+    players = {p.id: p for p in result.players}
+    worlds, fleets = {w.id: w for w in final.worlds}, {f.id: f for f in final.fleets}
+    treasures = result.treasures or ()
+    try:
+        ordinary = _treasures.treasure_motives(treasures, players, worlds, fleets) if treasures else {}
+        collections = _treasures.collection_motives(
+            treasures, players, worlds, fleets, final=initial.turn == initial.final_turn,
+            families_supported=_engine.treasure_families_supported(initial.profile)) if treasures else {}
+    except (ValueError, KeyError, TypeError):
+        return False
+    for score in result.scores:
+        names = [name for name, _ in score.motives]
+        if len(set(names)) != len(names) or not set(names) <= _COMPLETE_MOTIVES:
+            return False
+        player = players.get(score.player)
+        if player is None or any(_ROLE_MOTIVES.get(name, player.role) != player.role for name in names):
+            return False
+        if any(type(points) is not int for _, points in score.motives):
+            return False
+        published = tuple(m for m in score.motives if m[0] in _TREASURE_MOTIVES)
+        if published != ordinary.get(score.player, ()) + collections.get(score.player, ()):
+            return False
     return True
 
 

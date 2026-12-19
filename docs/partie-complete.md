@@ -230,7 +230,7 @@ R02 : vainqueur au plus grand score à la fin du dernier tour (p. 48), tour fina
 partie : trésors (p. 13), musées (1 000 points, p. 28), familles (p. 29). Aucune autre classe n’a de bonus final.
 Code : `terminal_turn_supported` vrai seulement dans les pilotes et la chaîne des trésors (donc dans `alliances/1`).
 Égalité : ex æquo (A11). À faire (PC9) : tour terminal pour toutes les classes, finale publiée avec les sept
-barèmes, archive.
+barèmes, archive. *Fait par le lot S1-d (§ 5.8.8, NBL-D302 à NBL-D304).*
 
 ### 3.6 Lanceur et web
 
@@ -568,7 +568,9 @@ rapport publié). La suite unitaire n’en joue qu’un échantillon.
   identique, reprise (`--reprise`), fuites de projection, oracle de points par classe (barème PC6 recalculé
   indépendamment), temps par étape (`--temps`).
 - **Options** : `--traces` et `--comparer` pour les différentiels entre deux moteurs, `--xl`,
-  `--jusqu-a-la-finale`, `--classes=...` (sous-ensemble pour isoler une paire de classes).
+  `--jusqu-a-la-finale`, `--classes=...` (sous-ensemble pour isoler une paire de classes). *Réalisé en S1-d :
+  `--jusqu-a-la-finale`, `--moyen` (12 à 16 joueurs, 150 à 300 mondes), `--tresors=mondes|flottes` ; `--xl` reste au
+  lot S4.*
 
 ### 5.8 Lot S1-a réalisé : profil, admission, audit, classement des levées, générateur
 
@@ -1044,6 +1046,136 @@ massives (générateur à plusieurs centaines de parties par graine, galaxie de 
 `--contrefacons`) ; puis S2 (`surpopulation_et_mine` : 56 tours combinés levés, ouvertures arrêtées ; avance minière
 publiée) et S3 (piratage d'une cargaison de populations, PC24 ; relâcher `cargaison_et_piratage` par la classe
 publiée).
+
+#### 5.8.8 Fin du lot S1 : finale et simulations massives (lot S1-d)
+
+Décisions NBL-D302 à NBL-D305. Blocs 9 (finale, PC9) et 10 (générateur, petit et moyen format), puis mesures de fin de
+lot du § 5.3. Le moteur n'est pas modifié ; les seuls changements de `src/` sont des contrôles du point de reprise,
+gardés par `complete_supported` ; aucun paramètre nouveau, aucun lanceur.
+
+- **Finale (NBL-D302, NBL-D303)** : la chaîne principale portait déjà le tour terminal, les bonus finaux et l'archive
+  privée (lots 14c, T09c.5, T09c.6) ; `complet/1` en hérite. Vérifié pour les sept classes : le dernier tour se résout
+  comme un autre, les registres des nouvelles classes y sont mis au point (compteurs du Jihad, mondes robotisés,
+  compteurs E, mémoire et PE de l'Explorateur), et seuls s'ajoutent les bonus de R02 : musées (1 000), familles (100 à
+  2 350) pour l'Antiquaire, tomes (500 à 3 500) et catégories recherchées (500, ou 1 500 à l'Antiquaire) pour toutes
+  les classes. Aucun autre bonus : ni PE restants, ni compteurs, ni mondes robotisés. Classement déduit des totaux du
+  dernier tour publié, ex æquo sans départage ; chacun ne lit que sa place et son total, après la publication du
+  dernier tour seulement ; la publication ne prépare aucun avis (étape séparée) ; après la fin, ni ouverture, ni dépôt,
+  ni échange.
+- **Point de reprise (NBL-D304)** : la reprise acceptait des bonus inventés, des motifs de trésor ou d'état augmentés
+  ou retirés, un motif inconnu ou doublé, un registre du Jihad contrefait et des points de mises en valeur augmentés.
+  `_valid_complete_final_scores` (vocabulaire fermé, motifs par classe, trésors et bonus recalculés, bonus au dernier
+  tour seulement), motifs d'état exigés, registre du Jihad refait (`settle_counters`), points des MEVA repartagés
+  (`_meva_points`). Le classement n'étant pas conservé, le contrefaire revient à contrefaire un total ou un motif.
+- **Générateur (NBL-D305)** : `--jusqu-a-la-finale` (finale vérifiée par le cumul des scores publiés, oracle des
+  trésors et des bonus, reprise de la partie finie, tour suivant refusé), `--moyen` (12 à 16 joueurs, 150 à 300 mondes),
+  `--tresors=mondes|flottes`, contrefaçons de la finale (`final_forgeries`). Classement des levées d'un lot seul : les
+  émigrations « E x P », « E x C » et de robots vers un monde non observé ce tour rejoignent « monde non observé »,
+  comme « E x N » ; un trésor que le rapport ne publie pas donne `tresor_non_publie`.
+
+**Mesures de fin de lot** (tableau du § 5.3 ; `PYTHONHASHSEED=0`, une graine par processus, branche au commit de ce lot ;
+graines nouvelles) :
+
+| Outil | Mesure | Critère | Résultat |
+| --- | --- | --- | --- |
+| `partie_complete_matrice.py --comparer /tmp/s1d/main/src src` | 103 profils, 20 703 cases | identique à `main` | IDENTIQUE ; seuls ajouts : `COMPLETE_PROFILE`, `complete_supported` (faux pour tous les profils existants) |
+| `parite_fuzz.py 300 --traces`, bases 20261213, 7 et 99 ; `--pirates` ; `--profils=alliances/1,embuscade-orbite/1,traversee-trou-noir/1` | différentiel contre `main` 289413f | octet pour octet | 9 traces (3 bases × sans option, `--pirates`, `--profils`) identiques octet pour octet |
+| `tours_combines_mesure.py scenes 8 3000 --traces` ; `parties 21 10 --traces` | différentiel | octet pour octet | identiques octet pour octet (traces et compteurs de la sortie d'erreur) |
+| `robotron_mi_partie.py 11 40 -1 5 <mode>`, onze modes ; `reprise_lot_q_mesure.py 1 300` | différentiel | identiques ; 0 faux refus | 11 sorties identiques octet pour octet ; `reprise_lot_q_mesure` identique : 3 531 reprises, 0 faux refus |
+| `partie_complete_mesure.py <graine> 100 -1 5 --reprise`, graines 101 à 103 (petit format, 300 parties, 2 553 joueurs) | lots seuls, tours combinés, rejeu, reprise, oracle, fuites | 0 levée « SEUL » ; rejeu identique ; 0 faux refus ; 0 écart ; 0 fuite | 297 parties complètes, 3 arrêtées (`surpopulation_et_mine` à l'ouverture, S2) ; 11 305 lots de fuzz (82 236 ordres) ; **0 « SEUL »** ; 3 720 rejeux identiques sur 3 720 ; 3 723 reprises identiques, **0 faux refus** ; oracle de points **0 écart** sur 31 714 scores (454 non nuls) ; **0 fuite** |
+| `… <graine> 20 -1 5 --reprise --jusqu-a-la-finale`, graines 104 à 106 (60 parties, trésors sur des mondes) | finale | classement et bonus exacts ; reprise de la fin | 59 finales (1 partie arrêtée avant, `surpopulation_et_mine`) ; 506 classements sur 506 (77 ex æquo) ; oracle des trésors 0 écart sur 6 394 scores (bonus non nuls : 30 collections, 23 musées, 14 tomes, 5 familles) ; 59 reprises de la partie finie identiques ; 59 ouvertures après la fin refusées ; 747 reprises, 0 faux refus ; 1 « SEUL » (trésor, S3) |
+| `… <graine> 20 -1 5 --reprise --moyen`, graines 111 et 112 (40 parties, 556 joueurs, 8 831 mondes) | format moyen | comme le petit format | 39 complètes, 1 arrêtée (`surpopulation_et_mine`) ; 2 403 lots (16 771 ordres) ; **0 « SEUL »** ; 512 rejeux identiques ; 513 reprises, 0 faux refus ; oracle 0 écart |
+| `… 113 20 -1 5 --reprise --moyen --jusqu-a-la-finale` (20 parties, 275 joueurs) | finale au format moyen | comme ci-dessus | 20 finales ; 275 classements sur 275 (79 ex æquo) ; oracle des trésors 0 écart ; 254 reprises, 0 faux refus ; 0 « SEUL » |
+| `… 108 10 -1 5 --reprise --contrefacons` | contrefaçons des registres (S1-c) | toutes refusées | 127 tours réels, 1 075 contrefaçons de 17 familles, toutes refusées ; 127 reprises légitimes |
+| `… 107 8 -1 3 --reprise --contrefacons --jusqu-a-la-finale` | contrefaçons de la finale | toutes refusées | 8 finales exactes (69 classements) ; 82 tours réels, 1 399 contrefaçons de 70 familles, dont 624 des 54 familles de la finale sur les deux derniers tours (classement, bonus inventés, motifs augmentés ou retirés, motif inconnu ou doublé, Jihad, PE et mémoire de l'Explorateur) : **toutes refusées** ; 82 reprises légitimes |
+| `gardes_mesure.py complet <graine> 100`, graines 101 à 103 | refus excessifs et levées | aucune levée d'un lot accepté | 1 200 tours, 9 225 lots acceptés (67 698 ordres) : **0 levée réelle**, 46 « non observé » ; tableau ci-dessous |
+
+Temps : environ 9 min 30 pour 100 parties au petit format avec `--reprise`, 5 min 30 pour 20 parties au format moyen
+(une partie moyenne : 14 joueurs, 221 mondes), 11 min pour 10 parties avec `--contrefacons`.
+
+**Levées comptées** (interactions déjà classées, § 5.8.2 ; aucune n'est nouvelle) :
+
+- *Petit format, 300 parties.* Lots seuls hors « SEUL » : 56 « monde non observé » (36
+  `cargaison_populations_et_perte_de_vaisseaux`, 16 `traversee_trou_noir`, 2 `surpopulation_et_mine`, 2
+  `embuscade_revisite_extremite`), 8 « information cachée » (7 piratages d'une cargaison non publiée, PC24, S3 ; 1
+  `surpopulation_et_mine` au tour +3), 1 « avance minière non publiée » (PC25, PC32). Tours combinés : 161 levés sur
+  3 723 (bots 103, fuzz 58) : `cargaison_populations_et_perte_de_vaisseaux` 62, `traversee_trou_noir` 52,
+  `surpopulation_et_mine` 41, `embuscade_revisite_extremite` 4, `interaction_en_trajet` 2 (S1-c : 153 sur 3 688).
+- *Format moyen, 40 parties.* Lots seuls : 5 « monde non observé » ; tours combinés : 21 levés sur 513
+  (`surpopulation_et_mine` 17, `cargaison_populations_et_perte_de_vaisseaux` 3, `traversee_trou_noir` 1). Les joueurs se
+  rencontrent moins en 5 à 10 tours d'amorce sur 150 à 300 mondes.
+- *Trésors (PC31, S3).* Avec des trésors sur des mondes (80 parties jusqu'à la finale, petit et moyen format) : 422
+  tours combinés levés sur 1 001, dont 375 `contenant_de_tresor_non_statique` (monde à trésor pris par émigration,
+  conversion ou robots) ; lots seuls : 168 `tresor_non_publie`, 33 « monde non observé », 1 « avance minière », et 1
+  « SEUL » : la bombe d'un Marchand sur son propre monde à trésor (I20). Avec des trésors sur des flottes
+  (`… 114 10 -1 5 --reprise --jusqu-a-la-finale --tresors=flottes`) : les 126 tours combinés lèvent, et 267 lots seuls
+  sur 339 (169 « SEUL » : sondage, cession ou construction de coques d'une flotte porteuse, dont 2 dont la première
+  levée est une émigration vers un monde non observé) ; les 10 finales, vidées de leurs lots, restent exactes.
+
+**Garde mesurée** (`gardes_mesure.py complet`, graines 101 à 103 ; lots refusés ; refus excessifs ; levées réelles ;
+levées non observées ; contournement insuffisant) :
+
+| Code | Refusés | Excessifs | Levées réelles | Non observé | Insuffisant |
+| --- | --- | --- | --- | --- | --- |
+| `arrivee_en_guerre_monde_non_observe_hors_tranche` | 488 | 380 | 0 | 11 | 97 |
+| `attaque_robots_cargaison_hors_tranche` | 38 | 9 | 25 | 0 | 4 |
+| `attaque_robots_flotte_videe_hors_tranche` | 10 | 0 | 8 | 0 | 2 |
+| `attaque_robots_reservee_au_robotron` | 34 | 0 | 27 | 0 | 7 |
+| `bombe_cargaison_hors_tranche` | 143 | 76 | 42 | 0 | 25 |
+| `bombe_flotte_videe_hors_tranche` | 10 | 1 | 8 | 0 | 1 |
+| `budget_sous_blocage_hors_tranche` | 6 | 5 | 0 | 0 | 1 |
+| `cargaison_cadeau_hors_tranche` | 69 | 8 | 51 | 0 | 10 |
+| `cargaison_et_meva_hors_tranche` | 863 | 113 | 512 | 0 | 238 |
+| `cargaison_et_piratage_hors_tranche` | 141 | 95 | 2 | 1 | 43 |
+| `cargaison_transfert_hors_tranche` | 565 | 23 | 358 | 0 | 184 |
+| `convertis_au_dela_de_la_population` | 10 | 0 | 8 | 0 | 2 |
+| `convertis_sur_monde_robotise_hors_tranche` | 9 | 3 | 5 | 0 | 1 |
+| `dechargement_sur_monde_robotise_hors_tranche` | 19 | 0 | 13 | 0 | 6 |
+| `dep_insuffisant` | 14 | 1 | 10 | 3 | 0 |
+| `interaction_en_trajet_hors_tranche` | 117 | 71 | 9 | 9 | 28 |
+| `mine_robotisee_main_d_oeuvre_hors_tranche` | 1 | 0 | 0 | 0 | 1 |
+| `propriete_du_marche_hors_tranche` | 14 | 7 | 3 | 0 | 4 |
+| `quantite_chargement_mp_hors_tranche` | 1 335 | 154 | 840 | 1 | 340 |
+| `quantite_dechargement_mp_hors_tranche` | 11 | 0 | 8 | 0 | 3 |
+| `surpopulation_a_l_arrivee` | 56 | 3 | 34 | 0 | 19 |
+| `surpopulation_et_mine_hors_tranche` | 118 | 35 | 42 | 17 | 24 |
+| `up_au_dela_du_plafond` | 28 | 0 | 25 | 0 | 3 |
+| `vc_d_attaque_insuffisants` | 28 | 0 | 24 | 0 | 4 |
+| `vc_de_bombe_insuffisants` | 59 | 52 | 2 | 0 | 5 |
+
+**Défaut de classement révélé et corrigé** : deux lots acceptés levaient seuls `surpopulation_et_mine` et étaient
+rangés « SEUL » (graine 104 du générateur, graine 103 de `gardes_mesure`) : un Missionnaire émigrait « E x P » vers une
+mine que son rapport n'observait pas ce tour. Le dépôt n'y pose qu'une condition, comme pour « E x N », mais le
+générateur ne rangeait sous « monde non observé » que « E x N » et les mouvements. Classement corrigé
+(`emigrating_unobserved`), graines 104 et 103 rejouées : 0 « SEUL », 0 levée réelle ; aucun autre compteur ne change.
+Aucun défaut du moteur ni de la garde n'a été révélé hors des trésors.
+
+**Non-régression** : copie de `main` 289413f dans `/tmp/s1d/main` (`git archive`), chaque côté avec ses sources et ses
+tests dans son processus, `PYTHONHASHSEED=0`, sorties comparées par `cmp` : voir le tableau (23 sorties et 23 sorties d'erreur identiques, 3,1 Mo ; matrice identique).
+
+**Limites**
+
+- Trésors dans `complet/1` : seuls les cas de la chaîne des trésors se résolvent (capture ordinaire, piratage, cadeau,
+  trajet, trou noir, flotte vidée). Les prises par émigration, conversion ou robots, la bombe et les coques d'une
+  flotte porteuse lèvent `contenant_de_tresor_non_statique`, y compris pour un lot seul : l'invariant NBL-D70 ne vaut
+  donc aujourd'hui qu'en l'absence de trésors (PC31, S3). Aucune garde du dépôt n'est ajoutée : le trésor d'un monde
+  d'autrui n'est pas publié.
+- La finale est exacte, mais les parties jouées jusqu'à elle avec des trésors perdent près d'un tour combiné sur deux
+  (lots retirés) : les scores finaux y sont peu contrastés (77 ex æquo sur 506 au petit format, 79 sur 275 au moyen).
+- Classement : place et total propres seulement (`show_foreign_scores` faux) ; aucun palmarès public, aucune vue
+  d'arbitre du classement, aucune archive des conversations ; les avis de fin restent ceux du rapport publié.
+- Point de reprise : `livraisons_mp`, `pillages` et `martyrs` bornés par classe seulement ; combat du poids 14 non
+  recalculé (NBL-D226).
+- Refus excessifs du pire cas inchangés (S1-c) : piratage (95 sur 141), arrivée en guerre sur un monde non observé
+  (380 sur 488), bombe (76 sur 143, 52 sur 59).
+- Format XL (600 mondes, 16 à 24 joueurs) non mesuré : lot S4.
+
+**Ce qui passe en S2** (par fréquence mesurée) : `surpopulation_et_mine` (PC19 : 41 tours combinés levés au petit format, 17 au moyen, et les 4
+parties arrêtées des 340 parties sans trésors ; avance minière publiée, PC25, PC32) ;
+`cargaison_populations_et_perte_de_vaisseaux` entre joueurs (62 tours combinés) ; `traversee_trou_noir` (52) ;
+convertis sur un monde robotisé (PC10, PC11). **En S3** : trésors des nouvelles classes (PC31 : 375 tours combinés
+sur 1 001 dès que des trésors sont posés) ; piratage d'une cargaison de populations (PC24) ; relâchement de
+`cargaison_et_piratage` par la classe publiée. **En S4** : format XL et persistance.
 
 ## 6. Risques principaux
 

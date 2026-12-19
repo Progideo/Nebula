@@ -7309,6 +7309,82 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Coût** : environ 74 % de ces refus sont excessifs dans l'échantillon (pire cas sur la classe et la posture
   d'autrui) ; un relâchement par la classe publiée relève de S1-d ou S3.
 
+## NBL-D302 — Lot S1-d, PC9 : finale de `complet/1`, tour terminal et classement (acceptée le 19 décembre 2026)
+
+- **Sources** : R02 § VIII p. 48 (« est déclaré vainqueur le joueur qui possède le plus de points à la fin du dernier
+  tour de jeu » ; dernier tour connu d'aucun joueur) ; référence A11 (ex æquo) ; NBL-D06, NBL-D276 (PC9).
+- **Vérification** : la chaîne principale porte déjà la finale (lots 14c, T09c.5 et T09c.6 : `terminal_turn_supported`,
+  `collection_motives(final=…)`, `GamePublication.own_archive`, `local_pilot.next_snapshot`, `runner`). `complet/1` en
+  hérite par `treasure_collections_supported` : `terminal_turn_supported(COMPLETE_PROFILE)` est vrai depuis S1-a, sans
+  code propre. Le moteur n'est pas modifié par ce lot.
+- **Décision** : dans `complet/1`, le dernier tour (`turn == final_turn`) se résout comme tout autre tour pour les sept
+  classes ; les registres des nouvelles classes y sont mis au point comme à chaque tour (compteurs de possession et de
+  corruption du Missionnaire, mondes robotisés, compteurs E, mémoire et PE de l'Explorateur). Aucun tour ne s'ouvre
+  après lui (`fin_de_partie` à l'instantané, `partie_terminee` à l'ouverture, `tour_final_hors_tranche` au pilote).
+- **Classement** : il n'est pas conservé ; l'archive privée le déduit des totaux du dernier tour publié : place =
+  nombre de totaux strictement supérieurs plus un ; égalité = ex æquo, sans départage (deux premiers ex æquo, puis un
+  troisième). Chaque joueur ne lit que son pseudonyme, sa place, son total et la liste de ses rapports
+  (`show_foreign_scores` faux).
+- **Rapport final** : c'est le rapport du dernier tour, publié par la même étape que les autres ; l'archive n'existe
+  qu'après cette publication (rien après la seule résolution). La publication n'envoie aucun avis : les avis restent
+  l'étape séparée de `reconcile_publication_notices`. Après la fin, dépôts, ouvertures et échanges sont refusés.
+
+## NBL-D303 — Lot S1-d, PC9 : bonus finaux de `complet/1` (acceptée le 19 décembre 2026)
+
+- **Sources** : R02 § III.6 p. 13 (tableau des bonus de fin de partie : 500, ou 1 500 à l'Antiquaire, pour « tous les
+  trésors d'une catégorie recherchée » ; 500 à 3 500 pour 3 à 9 tomes magiques) ; § VI.3 p. 28 (« 1000 points par musée
+  possédé en fin de partie ») ; § VI.3.1 p. 29 (tableau « Bonus de fin de partie » des familles, 100 à 2 350) ; A11 ;
+  NBL-D22 à NBL-D25.
+- **Constat** : R02 ne donne de bonus de fin de partie dans aucun autre paragraphe de classe (§ VI.1, VI.2, VI.4 à
+  VI.7) : ni les mondes robotisés ou les destructions du Robotron, ni les convertis, les martyrs ou les compteurs de
+  corruption du Missionnaire, ni les PE restants ou les compteurs E de l'Explorateur, ni les marchés du Marchand, ni les
+  flottes du Pirate n'en ouvrent.
+- **Décision** : au dernier tour de `complet/1`, les seuls motifs ajoutés sont `bonus_final_musees`,
+  `bonus_final_familles` (Antiquaire, sur un monde), `bonus_final_tomes` et `bonus_final_collections` (toutes les
+  classes), en plus des motifs ordinaires du tour. Les PE non crédités d'un monde de départ, les compteurs du Jihad et
+  les avances minières sont perdus à la fin : ils ne se convertissent pas en points. Aucun bonus hors du dernier tour.
+- **Tests** : `test_partie_complete_finale.FinaleMoteurTests` (musée 100 et 1 000, famille de cinq 10 et 100, trois
+  tomes 500, seule croix du catalogue 500 ; même tour hors du dernier : le reste du score des sept classes est
+  identique).
+
+## NBL-D304 — Lot S1-d : point de reprise de la finale, contrefaçons du classement et des bonus (acceptée le 19 décembre 2026)
+
+- **Constat** (`partie_complete_mesure.py --contrefacons --jusqu-a-la-finale`, familles nouvelles de
+  `final_forgeries`, le total restant cohérent avec les motifs) : avant ce lot, la reprise acceptait un bonus final
+  inventé (au dernier tour comme avant), un motif de trésor, de musée ou de bonus augmenté ou retiré, un motif d'état
+  retiré (`flottes_possedees`, `industries`, `mondes_possedes`, `mondes_robotises`…), un motif inconnu ou doublé, un
+  compteur de possession ou un premier propriétaire changé dans le registre du Jihad, et des points de mises en valeur
+  augmentés. Le classement lui-même n'est pas conservé (NBL-D302) : l'échange de deux totaux et le décalage de tous
+  les totaux étaient déjà refusés (total = score d'ouverture + motifs, NBL-D297).
+- **Décision** (`_checkpoint._valid_complete_final_scores` et `_valid_complete_registers`, `complet/1` seulement) :
+  vocabulaire fermé des motifs, un motif au plus par nom, motifs de classe réservés à leur classe (`pillages` vaut pour
+  toutes : −40 au pilleur qui n'est pas Pirate) ; points des trésors, des musées, des familles et bonus finaux
+  recalculés sur l'inventaire et l'état final, les bonus au dernier tour seulement ; motifs d'état exigés à chaque
+  tour, même à zéro ; registre du Jihad refait par `settle_counters` sur le registre d'ouverture, l'état final et les
+  captures publiées ; points des mises en valeur repartagés (`_meva_points`) depuis les évènements `sacrifice_meva` et
+  `mise_en_valeur` et les tirages du résultat.
+- **Limites** : `livraisons_mp`, `pillages` et `martyrs` ne sont bornés que par leur classe et les contrôles de leurs
+  chaînes ; le combat du poids 14 n'est toujours pas recalculé (NBL-D226).
+- **Tests** : `test_partie_complete_finale.FinaleContrefaconsTests` (au dernier tour et à l'avant-dernier, témoin réel
+  repris).
+
+## NBL-D305 — Lot S1-d : générateur jusqu'à la finale, format moyen et trésors (acceptée le 19 décembre 2026)
+
+- **Outil** (`tests/partie_complete_mesure.py`) : `--jusqu-a-la-finale` fixe le dernier tour au dernier tour joué, pose
+  des trésors, joue la partie, puis vérifie : rien de lisible entre la résolution et la publication du dernier tour ;
+  archive de chaque joueur égale au classement recalculé depuis le cumul des seuls scores publiés (place, total,
+  ex æquo) ; reprise de la partie finie identique ; ouverture et instantané suivants refusés ; oracle des trésors
+  (`oracle_treasures` : barèmes de R02 réécrits, sans `treasure_inventory` ni `treasure_scores`) en plus de l'oracle
+  de points des destructions. `--moyen` : 12 à 16 joueurs, 150 à 300 mondes (grille 20 × 18). `--tresors=mondes` ou
+  `--tresors=flottes` : inventaire tiré d'un aléa séparé (20 à 60 trésors ordinaires, tomes, diamants, mangeurs ;
+  parfois un musée et une famille chez un Antiquaire, des tomes ou une catégorie complète chez un joueur).
+- **Trésors des nouvelles classes (PC31, lot S3)** : la prise d'un monde à trésor par émigration, conversion ou
+  robots, et toute variation des coques d'une flotte porteuse hors des cas de la chaîne des trésors, lèvent
+  `contenant_de_tresor_non_statique` : interaction déjà classée S3, seulement comptée. Le générateur pose donc les
+  trésors sur des mondes par défaut ; un lot seul qui lève par un trésor que le rapport du joueur ne publie pas est
+  rangé `tresor_non_publie` (inventaire propre seulement, T09d), sinon `SEUL`.
+- **Sans trésors** (mesures de S1-a à S1-c et 300 parties de fin de lot) : tirage inchangé, inventaire vide.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

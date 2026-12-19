@@ -4,7 +4,8 @@ Outil de recette hors de la découverte de `unittest` (nom sans préfixe `test`)
 échantillon (`test_partie_complete.GeneratorSampleTests`). Usage :
 
     PYTHONPATH=src:tests python3 tests/partie_complete_mesure.py <graine> <parties> [tours_amorce] [tours_fuzz]
-        [--reprise] [--traces] [--classes=empereur,robotron,...] [--echantillons=N]
+        [--reprise] [--contrefacons] [--traces] [--classes=empereur,robotron,...]
+        [--jusqu-a-la-finale] [--moyen] [--tresors=mondes|flottes]
 
 (`tours_amorce` -1 : 5 à 10 tirés au sort ; mesure du lot S1-a : `<graine> 300 -1 5`, petit format).
 
@@ -35,6 +36,15 @@ Chaque levée est comptée par code et rangée dans l'une des catégories du cla
 `docs/partie-complete.md` § 5.8) : « structurel », « interaction_S2 », « interaction_S3 », « information_cachee »
 ou « non_classe ». La sortie donne `STATS`, `SEULS` (levées des lots seuls), `COMBINES` (levées des tours
 combinés), `ARRETS` (tour sans lot qui lève), `PAR_CATEGORIE`, `REPRISES` et quelques échantillons.
+
+Lot S1-d (NBL-D305) : `--jusqu-a-la-finale` fixe le dernier tour de la partie au dernier tour joué (amorce plus
+fuzz), pose des trésors sur des mondes, puis vérifie la finale (`FINALE`) : rien de lisible avant la publication du
+dernier tour, classement de l'archive de chaque joueur contre le cumul des scores publiés (place, total, ex æquo),
+reprise de la partie finie, tour suivant refusé, oracle des trésors et des bonus finaux (`oracle_treasures`) ;
+`--moyen` joue le format moyen (12 à 16 joueurs, 150 à 300 mondes) ; `--tresors=mondes` ou `--tresors=flottes` pose
+des trésors sans finale (les porteurs relèvent du lot S3, PC31) ; avec `--contrefacons`, les deux derniers tours
+d'une partie jouée jusqu'à la finale reçoivent aussi les contrefaçons de `final_forgeries` (classement, bonus,
+motifs, registres du Jihad et de l'Explorateur).
 
 `--traces` écrit, au lieu des compteurs, l'empreinte JSON de chaque tour résolu (différentiels entre deux moteurs
 lancés dans des processus séparés, `PYTHONPATH=<src d'une autre version>:tests`) ; `--comparer a.json b.json`
@@ -112,19 +122,31 @@ def code_of(err):
 # --------------------------------------------------------------------------- départ
 
 
-def draw_roles(rng, classes=CLASSES):
-    n = rng.randint(max(7, len(classes)), 10)
+FORMATS = {
+    # nom : (joueurs min, max, largeur, hauteur, mondes de base, mondes par joueur au-delà du minimum, marge tirée)
+    "petit": (7, 10, 10, 9, 40, 7, 8),      # 40 à 70 mondes (lots S1-a à S1-c).
+    "moyen": (12, 16, 20, 18, 150, 30, 30),  # Lot S1-d : 12 à 16 joueurs, 150 à 300 mondes.
+}
+
+
+def draw_roles(rng, classes=CLASSES, fmt="petit"):
+    low, high = FORMATS[fmt][:2]
+    n = rng.randint(max(low, len(classes)), high)
     roles = list(classes) + [rng.choice(classes) for _ in range(n - len(classes))]
     rng.shuffle(roles)
     return roles
 
 
-def make_start(rng, seed, classes=CLASSES):
-    roles = draw_roles(rng, classes)
+def make_start(rng, seed, classes=CLASSES, fmt="petit", final_turn=None, treasures=False):
+    """Départ réel. Lot S1-d : `fmt` (FORMATS), `final_turn` (dernier tour de la partie, sinon 40) et `treasures`
+    (« mondes » ou « flottes » : inventaire tiré d'un aléa séparé, le tirage principal ne change pas)."""
+    roles = draw_roles(rng, classes, fmt)
     n = len(roles)
+    low, _, width, height, base, per_player, slack = FORMATS[fmt]
     for attempt in range(80):
-        count = 40 + 7 * (n - 7) + rng.randint(0, 8)
-        spec = GalaxySpec(10, 9, count, n, black_holes=rng.choice((0, 0, 1, 2)), density=rng.choice((0, 5, 5, 10)))
+        count = base + per_player * (n - low) + rng.randint(0, slack)
+        spec = GalaxySpec(width, height, count, n, black_holes=rng.choice((0, 0, 1, 2)),
+                          density=rng.choice((0, 5, 5, 10)))
         try:
             draft = generate_galaxy(spec, seed * 100 + attempt)
             break
@@ -145,6 +167,7 @@ def make_start(rng, seed, classes=CLASSES):
     state = pilot_snapshot(start, COMPLETE_PROFILE, "v1")
     reports = pilot_reports(start, COMPLETE_PROFILE, state)
     homes = {w.id for w in state.worlds if w.owner}
+    home_of = {w.owner: w.id for w in state.worlds if w.owner}
     worlds = []
     for wd in state.worlds:
         if wd.kind != "ordinaire" or wd.id in homes:
@@ -172,10 +195,76 @@ def make_start(rng, seed, classes=CLASSES):
     reports = tuple(replace(r, knowledge=replace(r.knowledge, own_fleets=tuple(
         grown(f) for f in r.knowledge.own_fleets)), foreign_fleets=tuple(grown(f) for f in r.foreign_fleets))
         for r in reports)
+    if final_turn is not None:
+        state = replace(state, final_turn=final_turn)
+    if callable(treasures):
+        state = replace(state, treasures=treasures(state, home_of))  # Inventaire construit par un test.
+    elif treasures:
+        state = replace(state, treasures=draw_treasures(random.Random(seed * 7919 + 17), state, home_of,
+                                                          treasures == "flottes"))
     _check_snapshot(state)
     # Comme `DurableGame.create` : rapports privés des trésors du tour zéro (inventaire vide en S1-a).
     reports = seed_treasure_reports(state, reports)
     return state, reports, dict(start.bindings)
+
+
+NOUNS = ("couronne", "épée", "croix", "statue", "machine", "arche", "monnaie", "coupe", "sceptre", "masque",
+         "anneau", "livre", "lampe", "miroir")
+ADJECTIVES = ("royal", "brillant", "sacré", "ancien", "noir", "perdu", "doré", "maudit", "céleste", "obscur",
+              "fragile", "géant", "oublié")
+
+
+def draw_treasures(rng, state, homes, carriers=False):
+    """Lot S1-d : inventaire privé tiré (R02 § III.6 pp. 11–13) : 20 à 60 trésors ordinaires de paires distinctes
+    (14 noms, 13 adjectifs), 0 à 9 tomes, diamants et mangeurs ; support tiré, monde ordinaire ou flotte. Une fois
+    sur deux, un Antiquaire réunit sur son monde de départ de quoi fonder un musée (12 trésors ou plus) et une
+    famille ; une fois sur trois, un joueur tiré détient 3 tomes ou plus sur son monde de départ ; une fois sur trois,
+    le catalogue ne garde qu'une paire du nom recherché d'un joueur, posée sur son monde de départ (collection)."""
+    from nebula.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
+    from nebula.treasure_scores import FAVOURITES, SpecialTreasure
+    # Un monde robotisé à l'amorce hors du monde de départ n'est pas connu de son Robotron : aucun trésor n'y est posé.
+    worlds = sorted(w.id for w in state.worlds if w.kind == "ordinaire"
+                    and (w.owner is None or homes.get(w.owner) == w.id))
+    fleets = sorted(f.id for f in state.fleets if f.world in set(worlds))
+    roles = {p.id: p.role for p in state.players}
+
+    def support():
+        if carriers and fleets and rng.random() < 0.5:
+            return TreasureLocation.FLEET, rng.choice(fleets)
+        return TreasureLocation.WORLD, rng.choice(worlds)
+
+    pairs = rng.sample([(n, a) for n in NOUNS for a in ADJECTIVES], rng.randint(20, 60))
+    forced = {}
+    if rng.random() < 1 / 3:
+        lucky = rng.choice(sorted(roles))
+        noun = FAVOURITES[roles[lucky]][0]
+        kept = [p for p in pairs if p[0] == noun][:1] or [(noun, rng.choice(ADJECTIVES))]
+        pairs = [p for p in pairs if p[0] != noun] + kept
+        forced[kept[0]] = homes[lucky]
+    antiquarians = sorted(p for p, r in roles.items() if r == "antiquaire")
+    if antiquarians and rng.random() < 0.5:
+        museum = homes[rng.choice(antiquarians)]
+        adjective = rng.choice(ADJECTIVES)
+        family = [p for p in pairs if p[1] == adjective]
+        for pair in (family + rng.sample(pairs, min(len(pairs), rng.randint(8, 14))))[:14]:
+            forced.setdefault(pair, museum)
+    out = []
+    for i, (noun, adjective) in enumerate(sorted(pairs)):
+        location, holder = support()
+        if (noun, adjective) in forced:
+            location, holder = TreasureLocation.WORLD, forced[(noun, adjective)]
+        out.append(OrdinaryTreasure(f"t{i:03d}", location, holder, noun, adjective))
+    tomes = rng.randint(0, 9)
+    reader = homes[rng.choice(sorted(roles))] if rng.random() < 1 / 3 else None
+    for i in range(tomes):
+        location, holder = support()
+        if reader is not None and i < 5:
+            location, holder = TreasureLocation.WORLD, reader
+        out.append(SpecialTreasurePiece(f"u{i:02d}", location, holder, SpecialTreasure.TOME))
+    others = [k for k in SpecialTreasure if k is not SpecialTreasure.TOME]
+    for i, kind in enumerate(rng.sample(others, rng.randint(0, len(others)))):
+        out.append(SpecialTreasurePiece(f"v{i:02d}", *support(), kind))
+    return tuple(sorted(out, key=lambda t: t.id))
 
 
 def robotize(rng, state, reports):
@@ -252,6 +341,8 @@ def chain(state, orders, seed, binding=None, idle=3):
         res, err = run(state, orders if k == 0 else (), seed + k, binding if k == 0 else None)
         if err:
             return k, err
+        if state.turn == state.final_turn:
+            return None  # Lot S1-d : la partie finit au dernier tour ; aucun tour sans ordre ne le suit.
         state = nxt(state, res)
     return None
 
@@ -268,9 +359,10 @@ def _bump(entries, field="count", delta=1):
     return (replace(first, **{field: getattr(first, field) + delta}),) + tuple(entries[1:])
 
 
-def forgeries(result):
+def forgeries(result, extended=False):
     """Lot S1-c (bloc 8, NBL-D297) : contrefaçons des registres de chaque chaîne, appliquées une à une à un résultat
-    réel. Rend {nom : résultat contrefait} pour celles qui s'appliquent au tour (registre non vide)."""
+    réel. Rend {nom : résultat contrefait} pour celles qui s'appliquent au tour (registre non vide). Lot S1-d :
+    `extended` ajoute celles de `final_forgeries` (classement, bonus finaux, motifs, Jihad, Explorateur)."""
     out = {}
     worlds = {w.id: w for w in result.final.worlds}
     if result.converts:
@@ -319,6 +411,75 @@ def forgeries(result):
             forged = replace(score, total=score.total + 1, motives=((name, points + 1),) + rest)
             out["motif:" + name] = replace(result, scores=tuple(forged if x is score else x for x in result.scores))
             break
+    if extended:
+        out.update(final_forgeries(result))
+    return out
+
+
+def _rescored(result, score, motives):
+    """Résultat où `score` porte `motives`, total refait (ancien total, moins l'ancien écart, plus le nouveau)."""
+    forged = replace(score, total=score.total - score.delta + sum(v for _, v in motives), motives=tuple(motives))
+    return replace(result, scores=tuple(forged if x is score else x for x in result.scores))
+
+
+def final_forgeries(result):
+    """Lot S1-d (PC9, NBL-D304) : contrefaçons du classement, des bonus finaux et des registres des nouvelles classes,
+    le total de chaque score restant cohérent avec ses motifs (une contrefaçon du seul total est déjà refusée).
+
+    - `motif+:<nom>` et `motif-:<nom>` : chaque motif publié du tour, augmenté d'un point ou retiré, une fois par nom ;
+    - `bonus_invente:<nom>` : un bonus final absent, ajouté (au dernier tour comme avant) ; `motif_inconnu` et
+      `motif_double` : un motif hors du vocabulaire, un motif publié deux fois ;
+    - `classement` : totaux de deux joueurs échangés, motifs gardés ; `classement_decale` : tous les totaux
+      augmentés de 1 000 (places inchangées, totaux faux) ;
+    - `jihad_possession` : compteur de possession d'un monde du registre du Jihad augmenté ; `jihad_premier` :
+      premier propriétaire changé ; `explorateur_pe` : potentiel d'exploration du registre augmenté."""
+    out = {}
+    seen = set()
+    for score in result.scores:
+        for i, (name, points) in enumerate(score.motives):
+            if name in seen:
+                continue
+            seen.add(name)
+            rest = score.motives[:i] + score.motives[i + 1:]
+            out["motif+:" + name] = _rescored(result, score, score.motives[:i] + ((name, points + 1),)
+                                              + score.motives[i + 1:])
+            if points:
+                out["motif-:" + name] = _rescored(result, score, rest)
+    first = result.scores[0]
+    for name in ("bonus_final_musees", "bonus_final_familles", "bonus_final_tomes", "bonus_final_collections"):
+        if name not in dict(first.motives):
+            out["bonus_invente:" + name] = _rescored(result, first, first.motives + ((name, 500),))
+    out["motif_inconnu"] = _rescored(result, first, first.motives + (("prime_de_fin", 500),))
+    if first.motives:
+        out["motif_double"] = _rescored(result, first, first.motives + (first.motives[0],))
+    pair = next(((a, b) for a in result.scores for b in result.scores if a.total != b.total), None)
+    if pair is not None:
+        a, b = pair
+        swap = {a.player: replace(a, total=b.total), b.player: replace(b, total=a.total)}
+        out["classement"] = replace(result, scores=tuple(swap.get(x.player, x) for x in result.scores))
+    out["classement_decale"] = replace(result, scores=tuple(replace(x, total=x.total + 1000) for x in result.scores))
+    ledger = result.jihad
+    if ledger is not None and ledger.worlds:
+        record = ledger.worlds[0]
+        owner = record.first_owner or result.players[0].id
+        counts = dict(record.possession)
+        counts[owner] = counts.get(owner, 0) + 1
+        out["jihad_possession"] = replace(result, jihad=replace(ledger, worlds=(replace(
+            record, possession=tuple(sorted(counts.items()))),) + ledger.worlds[1:]))
+        other = next((p.id for p in result.players if p.id != record.first_owner), None)
+        if other is not None:
+            out["jihad_premier"] = replace(result, jihad=replace(ledger, worlds=(replace(
+                record, first_owner=other),) + ledger.worlds[1:]))
+    ex = result.exploration
+    if ex is not None and ex.starts:
+        out["explorateur_pe"] = replace(result, exploration=replace(
+            ex, starts=(replace(ex.starts[0], pe=ex.starts[0].pe + 1),) + ex.starts[1:]))
+    if ex is not None and ex.explorers:
+        entry = ex.explorers[0]
+        unknown = sorted({w.id for w in result.final.worlds} - set(entry.localized))
+        if unknown:
+            out["explorateur_localisation"] = replace(result, exploration=replace(ex, explorers=(replace(
+                entry, localized=tuple(sorted(entry.localized + (unknown[0],)))),) + ex.explorers[1:]))
     return out
 
 
@@ -348,6 +509,9 @@ class Game(rm.Game):
             self.app.resolve(self.state.turn, rm.seeded_draws(seed))
         except (InvalidTurn, UnsupportedScenario) as e:
             return f"{type(e).__name__}:{e}", None
+        terminal = self.state.turn == self.state.final_turn
+        if terminal and any(self.app.own_archive("c-" + p.id) is not None for p in self.state.players):
+            FINALE["FUITE_archive_avant_publication"] += 1  # Résolu, non publié : aucune fin visible.
         try:
             self.app.publish(self.state.turn)
         except Exception as error:
@@ -364,6 +528,10 @@ class Game(rm.Game):
             try:
                 app2, plans2 = _checkpoint.restore(payload, lambda: self.deadline)
                 RESTORE["reprise_ok" if _checkpoint.capture(app2, plans2) == payload else "REPRISE_differente"] += 1
+                if terminal:
+                    same = all(app2.own_archive("c-" + p.id) == self.app.own_archive("c-" + p.id)
+                               for p in self.state.players)
+                    FINALE["reprise_finale_identique" if same else "REPRISE_FINALE_DIFFERENTE"] += 1
             except ValueError as error:
                 RESTORE["REPRISE_" + str(error)] += 1
                 import traceback
@@ -376,6 +544,26 @@ class Game(rm.Game):
         gaps = oracle_points(self.state, result)
         if gaps and len(ORACLE_SAMPLES) < 20:
             ORACLE_SAMPLES.append((self.state.game, self.state.turn, gaps))
+        gaps = oracle_treasures(self.state, result)
+        if gaps and len(ORACLE_SAMPLES) < 20:
+            ORACLE_SAMPLES.append((self.state.game, self.state.turn, gaps))
+        if terminal:
+            # Lot S1-d (PC9) : la partie est finie ; aucun tour ne s'ouvre après le dernier.
+            beyond = nxt(self.state, result)
+            try:
+                self.app.open(beyond, self.deadline + timedelta(days=7))
+            except Exception:
+                FINALE["ouverture_apres_la_fin_refusee"] += 1
+            else:
+                FINALE["OUVERTURE_APRES_LA_FIN_ADMISE"] += 1
+            try:
+                _check_snapshot(beyond)
+            except (InvalidTurn, UnsupportedScenario):
+                FINALE["instantane_apres_la_fin_refuse"] += 1
+            else:
+                FINALE["INSTANTANE_APRES_LA_FIN_ADMIS"] += 1
+            self.final_result = result
+            return None, (replay == result, result)
         self.state = nxt(self.state, result)
         self.deadline += timedelta(days=7)
         try:
@@ -405,7 +593,9 @@ class Game(rm.Game):
         from nebula import _checkpoint
         plan = _checkpoint.DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, tuple(
             _checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
-        forged = forgeries(result)
+        # Lot S1-d : familles de la finale au dernier tour et à l'avant-dernier (bonus hors du dernier tour) ; chaque
+        # contrefaçon reprend toute la partie, d'où cette borne.
+        forged = forgeries(result, self.state.turn >= self.state.final_turn - 1)
         chains = sum(bool(x) for x in (result.converts, result.robots, getattr(result.exploration, "counts", ()),
                                         result.population_cargo, result.convert_cargo, result.robot_cargo,
                                         any(e.kind == "piratage_flotte" for e in result.events),
@@ -613,6 +803,116 @@ def oracle_points(state, result):
     return gaps
 
 
+# --------------------------------------------------------------------------- finale (lot S1-d, PC9)
+
+FINALE = Counter()  # Comptes de la finale et de l'oracle des trésors.
+FINALE_SAMPLES = []
+TREASURE_MOTIVES = ("tresors_ordinaires", "tresors_speciaux", "tresors_musees", "tresors_familles",
+                    "bonus_final_musees", "bonus_final_familles", "bonus_final_tomes", "bonus_final_collections")
+_WANTED = {"empereur": ("couronne", "royal"), "pirate": ("épée", "brillant"), "missionnaire": ("croix", "sacré"),
+           "antiquaire": ("statue", "ancien"), "robotron": ("machine", "noir"), "explorateur": ("arche", "perdu"),
+           "marchand": ("monnaie", "doré")}
+_SPECIALS = {"petit_diamant": (10, 30), "grand_diamant": (20, 30), "tres_grand_diamant": (30, 40),
+             "diamant_gigantesque": (40, 40), "petit_mangeur": (-15, 30), "grand_mangeur": (-30, 30),
+             "tres_grand_mangeur": (-35, 40), "mangeur_gigantesque": (-40, 40), "tome_magique": (0, 30)}
+_FAMILY_END = {5: 100, 6: 150, 7: 250, 8: 400, 9: 600, 10: 850, 11: 1150, 12: 1500, 13: 1900, 14: 2350}
+
+
+def oracle_treasures(state, result):
+    """Lot S1-d (NBL-D302, NBL-D303) : points des trésors et bonus finaux recalculés sans `treasure_inventory` ni
+    `treasure_scores`, sur l'inventaire et l'état final du résultat (R02 § III.6 pp. 12–13, § VI.3 pp. 28–29, A11,
+    NBL-D22 à D25). Par tour : barème de chaque pièce au propriétaire de son support ; à l'Antiquaire, 100 par musée
+    (12 trésors sur un de ses mondes) et le dixième du bonus de chaque famille réunie sur un monde. Au dernier tour
+    seulement : 1 000 par musée, bonus des familles, 500 par tome à partir du troisième, 500 (1 500 à l'Antiquaire)
+    par catégorie recherchée entièrement possédée. Tout autre motif `bonus_final_*`, ou un bonus avant le dernier
+    tour, est un écart. Rend `{joueur: (attendu, publié)}`."""
+    final = state.turn == state.final_turn
+    roles = {p.id: p.role for p in result.players}
+    worlds = {w.id: w for w in result.final.worlds}
+    fleets = {f.id: f for f in result.final.fleets}
+    want = {p: Counter() for p in roles}
+    on_world, nouns, adjectives = Counter(), Counter(), Counter()
+    catalogue, held, tomes = set(), defaultdict(set), Counter()
+    for t in result.treasures or ():
+        at_world = t.location.value == "monde"
+        owner = (worlds if at_world else fleets)[t.holder].owner
+        ordinary = hasattr(t, "noun")
+        if ordinary:
+            catalogue.add((t.noun, t.adjective))
+        if owner is None:
+            continue
+        antiquarian = roles[owner] == "antiquaire"
+        if ordinary:
+            noun, adjective = _WANTED[roles[owner]]
+            hits = (t.noun == noun) + (t.adjective == adjective)
+            want[owner]["tresors_ordinaires"] += ((15, 30, 90) if antiquarian else (0, 5, 15))[hits] - (
+                10 if t.adjective == "maudit" and not antiquarian else 0)
+            held[owner].add((t.noun, t.adjective))
+        else:
+            want[owner]["tresors_speciaux"] += _SPECIALS[t.kind.value][antiquarian]
+            tomes[owner] += t.kind.value == "tome_magique"
+        if antiquarian and at_world:
+            on_world[t.holder] += 1
+            if ordinary:
+                nouns[t.holder, t.noun] += 1
+                adjectives[t.holder, t.adjective] += 1
+    for ident, count in on_world.items():
+        if count >= 12:
+            want[worlds[ident].owner]["tresors_musees"] += 100
+            if final:
+                want[worlds[ident].owner]["bonus_final_musees"] += 1000
+    for ceiling, groups in ((13, nouns), (14, adjectives)):
+        for (ident, _), count in groups.items():
+            end = _FAMILY_END.get(min(count, ceiling), 0)
+            want[worlds[ident].owner]["tresors_familles"] += end // 10
+            if final:
+                want[worlds[ident].owner]["bonus_final_familles"] += end
+    if final:
+        for owner, role in roles.items():
+            want[owner]["bonus_final_tomes"] += 500 * max(tomes[owner] - 2, 0)
+            for axis, key in enumerate(_WANTED[role]):
+                needed = {pair for pair in catalogue if pair[axis] == key}
+                if needed and needed <= held[owner]:
+                    want[owner]["bonus_final_collections"] += 1500 if role == "antiquaire" else 500
+    gaps = {}
+    for score in result.scores:
+        expected = {m: v for m, v in want[score.player].items() if v}
+        got = {m: v for m, v in score.motives if m in TREASURE_MOTIVES or m.startswith("bonus")}
+        FINALE[("tresors_ok:" if got == expected else "TRESORS_ECART:") + roles[score.player]] += 1
+        for name in expected:
+            FINALE["motif_non_nul:" + name] += 1
+        if got != expected:
+            gaps[score.player] = (expected, got)
+    return gaps
+
+
+def check_finale(g, totals):
+    """Lot S1-d (PC9, NBL-D302) : classement de la partie finie, recalculé depuis les seuls scores publiés.
+
+    `totals` : cumul, tour après tour, des motifs du rapport publié de chaque joueur (voir `game`). Vérifie que
+    l'archive privée de chacun (`own_archive`) donne ce total, la place « nombre de totaux strictement supérieurs
+    plus un », l'ex æquo, et rien d'autrui ; que le dernier rapport publié est celui du dernier tour."""
+    turn = g.state.final_turn
+    for p in g.state.players:
+        archive = g.app.own_archive("c-" + p.id)
+        if archive is None:
+            FINALE["ARCHIVE_ABSENTE"] += 1
+            continue
+        mine = totals[p.id]
+        position = 1 + sum(v > mine for v in totals.values())
+        tied = sum(v == mine for v in totals.values()) > 1
+        ok = (archive.turn, archive.player, archive.total, archive.position, archive.tied) == (
+            turn, p.id, mine, position, tied) and archive.report_turns[0] == turn
+        FINALE["classement_ok" if ok else "CLASSEMENT_ECART"] += 1
+        if tied:
+            FINALE["ex_aequo"] += 1
+        if not ok and len(FINALE_SAMPLES) < 10:
+            FINALE_SAMPLES.append((g.state.game, p.id, archive, mine, position, tied))
+        if set(asdict(archive)) != {"turn", "player", "position", "total", "tied", "report_turns"}:
+            FINALE["FUITE_archive"] += 1  # Résultat propre seulement : aucun champ d'autrui.
+    FINALE["finales"] += 1
+
+
 # --------------------------------------------------------------------------- partie
 
 
@@ -662,8 +962,19 @@ def piracy_secret(report, orders):
     return secret
 
 
+def emigrating_unobserved(report, orders):
+    """Lot S1-d : émigrations propres aux classes réunies (« E x P », « E x C », robots) vers un monde que le rapport
+    n'observe pas ce tour, comme `rm.entering_unobserved` pour « E x N » : le dépôt n'y pose qu'une condition
+    (`place_a_verifier_au_poids_5`), la population et le plafond du jour n'étant pas publiés."""
+    k = report.knowledge
+    fresh = {w.id for w in k.worlds if getattr(w, "seen_turn", None) == k.turn
+             and getattr(w, "details", None) is not None}
+    return {o.id for o in orders if o.action in (Action.EMIGRATE_POPULATIONS, Action.EMIGRATE_CONVERTS,
+                                                 Action.EMIGRATE_ROBOTS) and o.target not in fresh}
+
+
 def classify_alone(g, report, orders, seedk, binding, bad):
-    hidden = rm.entering_unobserved(report, orders)
+    hidden = rm.entering_unobserved(report, orders) | emigrating_unobserved(report, orders)
     if hidden and not chain(g.state, tuple(o for o in orders if o.id not in hidden), seedk, binding):
         return "monde_non_observe"
     from test_robotron_cargaison import foreign_info
@@ -677,14 +988,32 @@ def classify_alone(g, report, orders, seedk, binding, bad):
             return "information_cachee"
     if pending_mine_advance(g.state, orders, bad):
         return "avance_miniere_non_publiee"
+    if "contenant_de_tresor" in bad[1] and hidden_treasure(g.state, report, orders):
+        return "tresor_non_publie"
     return "SEUL"
 
 
-def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None):
+def hidden_treasure(state, report, orders):
+    """Lot S1-d : le lot touche un support (monde ou flotte) d'un trésor que le rapport du joueur ne publie pas
+    (inventaire propre seulement, T09d) : monde neutre ou d'autrui pris par émigration, conversion ou robots
+    (PC31, lot S3)."""
+    own = {t.id for t in getattr(report, "own_treasures", ())}
+    hidden = {t.holder for t in state.treasures or () if t.id not in own}
+    position = {f.id: f.world for f in state.fleets}
+    touched = set()
+    for o in orders:
+        touched |= {o.subject, o.target, position.get(o.subject), position.get(o.target)}
+        touched |= set(getattr(o, "path", None) or ())
+    return bool(hidden & touched)
+
+
+def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="petit", finale=False, treasures=False):
     stats, alone, combined_codes, stops, samples = (out["stats"], out["alone"], out["combined"], out["stops"],
                                                     out["samples"])
     try:
-        state, reports, bindings = make_start(rng, seed, classes)
+        state, reports, bindings = make_start(rng, seed, classes, fmt,
+                                              warm + fuzz_turns if finale else None,
+                                              treasures or ("mondes" if finale else False))
     except Exception as e:
         stats["depart_refuse:" + type(e).__name__ + ":" + str(e)[:50]] += 1
         return
@@ -701,6 +1030,8 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None):
         return
     stats["parties"] += 1
     stats["joueurs"] += len(roles)
+    stats["mondes"] += len(state.worlds)
+    totals = {p.id: p.score for p in state.players}
     for step in range(warm + fuzz_turns):
         mode = "bot" if step < warm else "fuzz"
         lots = {}
@@ -767,21 +1098,32 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None):
             traces[f"{seed}:{step}"] = sha256(repr(result).encode()).hexdigest()[:16]
         stats["rejeu_identique" if same else "REJEU_DIFFERENT"] += 1
         for p in g.state.players:
-            pub = repr(asdict(g.report(p.id)))
+            report = g.report(p.id)
+            pub = repr(asdict(report))
             if any(word in pub for word in INTERNAL):
                 stats["FUITE"] += 1
+            if not finale and "bonus_final" in pub:
+                stats["FUITE"] += 1  # Aucun bonus final hors du dernier tour.
+            # Lot S1-d : cumul du score publié (total = total précédent + somme des motifs publiés).
+            score = report.score
+            totals[p.id] += sum(points for _, points in score.motives)
+            if (score.total, score.delta) != (totals[p.id], sum(points for _, points in score.motives)):
+                stats["SCORE_PUBLIE_INCOHERENT"] += 1
         stats["tours_resolus:" + mode] += 1
     stats["parties_completes"] += 1
+    if finale:
+        check_finale(g, totals)
 
 
-def play(base, count, warm=-1, fuzz_turns=5, classes=CLASSES, traces=None):
+def play(base, count, warm=-1, fuzz_turns=5, classes=CLASSES, traces=None, fmt="petit", finale=False,
+         treasures=False):
     rng = random.Random(base)
     out = {"stats": Counter(), "alone": Counter(), "combined": Counter(), "stops": Counter(), "samples": [],
            "tally": defaultdict(Counter), "refusals": Counter(), "combined_kind": Counter(),
            "seul_samples": defaultdict(list)}
     for i in range(count):
         w = warm if warm >= 0 else rng.randint(5, 10)
-        game(base * 10000 + i, rng, w, fuzz_turns, out, classes, traces)
+        game(base * 10000 + i, rng, w, fuzz_turns, out, classes, traces, fmt, finale, treasures)
     return out
 
 
@@ -820,7 +1162,12 @@ def main(argv):
     warm = int(args[2]) if len(args) > 2 else -1
     fz = int(args[3]) if len(args) > 3 else 5
     traces = {} if "--traces" in flags else None
-    out = play(base, count, warm, fz, classes, traces)
+    finale = "--jusqu-a-la-finale" in flags
+    treasures = next((f.split("=", 1)[1] for f in flags if f.startswith("--tresors=")), False)
+    if treasures not in (False, "mondes", "flottes"):
+        raise SystemExit("--tresors=mondes ou --tresors=flottes")
+    out = play(base, count, warm, fz, classes, traces, "moyen" if "--moyen" in flags else "petit", finale,
+               treasures)
     if traces is not None:
         json.dump(traces, sys.stdout, sort_keys=True)
         return 0
@@ -834,6 +1181,10 @@ def main(argv):
         for sample in FORGE_SAMPLES[:30]:
             print("--- CONTREFACON_ACCEPTEE", *sample)
     print("ORACLE_POINTS", dict(sorted(ORACLE.items())))
+    if finale or treasures:
+        print("FINALE", dict(sorted(FINALE.items())))
+        for sample in FINALE_SAMPLES[:10]:
+            print("--- CLASSEMENT_ECART", *sample)
     for sample in ORACLE_SAMPLES[:10]:
         print("--- ORACLE_ECART", *sample)
     print("SEULS", {f"{l}|{k}|{c}": n for (l, k, c), n in sorted(out["alone"].items())})
