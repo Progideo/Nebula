@@ -417,3 +417,85 @@ class CargoMartyrsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --------------------------------------------------------------------------- NBL-D267 : ordre global des étapes
+
+
+def move_event(kind, after):
+    """Contrefaçon : le premier évènement `kind` déplacé juste après le dernier évènement qui vérifie `after`."""
+    def forge(r):
+        events = list(r.events)
+        moved = next(e for e in events if e.kind == kind)
+        events.remove(moved)
+        anchor = max(i for i, e in enumerate(events) if after(e))
+        events.insert(anchor + 1, moved)
+        return replace(r, events=tuple(events))
+    return forge
+
+
+def capture_case():
+    """`pilote-ordinaire/6`, base 31337, graine 6, tour 4 : tour légitime avec une `capture_emigration`."""
+    played = lambda st, b, sd: pf.outcome_of(st, b, sd)[1] is None
+    return next(c for c in pf.l_cases(PROFILES["pilote-ordinaire/6"], (6,), base_seed=31337, played=played)
+                if c[1].turn == 4)
+
+
+class EventPhaseOrderTests(unittest.TestCase):
+    """Lot Q (NBL-D267, revue du lot Q) : les phases des évènements publiés ne reculent jamais (contrôle global, en
+    plus des contrôles d'ordre dans une étape). Contrefaçons de la revue : `capture_emigration` déplacée après le poids
+    14 ou la mise au point, `perte_vc_embuscade` après une capture, `renfort_robots` et `capture_robots` déplacés."""
+
+    def test_checker(self):
+        events = (Event("1", "a", "X"), Event("5", "b", "X"), Event("5", "c", "X"), Event("14", "d", "X"),
+                  Event("15", "e", "X"), Event("conversion", "f", "X"), Event("capture", "g", "X"),
+                  Event("16", "h", "X"), Event("piratage", "i", "X"), Event("17", "j", "X"),
+                  Event("mise_au_point", "k", "X"))
+        check = _checkpoint._valid_event_phases_ordered
+        self.assertTrue(check(replace_events(events)))
+        self.assertFalse(check(replace_events(events[:3] + events[4:5] + events[3:4] + events[5:])))
+        self.assertFalse(check(replace_events(events + (Event("5", "b", "X"),))))
+        self.assertFalse(check(replace_events((Event("inconnue", "z", "X"),))))
+
+    def test_capture_emigration_moved_is_refused(self):
+        seed, state, lots = capture_case()
+        self.assertIsNone(cycle(state, lots, seed=seed))
+        result, refusal = pf.outcome_of(state, tuple(o for _, lot in lots for o in lot), seed)
+        self.assertIsNone(refusal)
+        self.assertTrue(any(e.kind == "capture_emigration" for e in result.events))
+        for after in (lambda e: e.phase == "14", lambda e: e.phase == "mise_au_point"):
+            if any(after(e) for e in result.events):
+                self.assertEqual(cycle(state, lots, move_event("capture_emigration", after), seed=seed), REFUSED)
+
+    def test_ambush_loss_moved_after_a_capture_is_refused(self):
+        seed, state, lots = ambush_case()
+        self.assertIsNone(cycle(state, lots, seed=seed))
+        result, _ = pf.outcome_of(state, tuple(o for _, lot in lots for o in lot), seed)
+        later = lambda e: e.phase in ("capture", "16", "piratage", "17", "mise_au_point")
+        self.assertTrue(any(e.kind == "perte_vc_embuscade" for e in result.events))
+        self.assertTrue(any(later(e) for e in result.events))
+        self.assertEqual(cycle(state, lots, move_event("perte_vc_embuscade", later), seed=seed), REFUSED)
+
+    def test_robot_events_moved_are_refused(self):
+        import test_robotron_cargaison as r8c
+        # M renforce M0 (« D x R ») ; P0 pris par un « D x R » de M chez un déclarant.
+        state = r8c.setup(replace(war("FM", "M", "M0", 4, 4), peaceful=True),
+                          replace(war("GM", "M", "P0", 20), peaceful=True),
+                          robots=(("FM", 2), ("GM", 11)), dp=(("P", "M"),), P0={"industries": 0})
+        lots = (("M", (r8c.unload_r("a", "M", "FM"), r8c.unload_r("b", "M", "GM"))),)
+        self.assertIsNone(cycle(state, lots, open_game=r8c.c3.open_game))
+        result = r8c.finish(*lots[0][1], state=state)
+        kinds = {e.kind for e in result.events}
+        self.assertTrue({"renfort_robots", "capture_robots"} <= kinds)
+        late = lambda e: e.phase not in ("initialisation", "1", "2", "3", "4", "5")
+        self.assertTrue(any(late(e) for e in result.events))
+        for kind in ("renfort_robots", "capture_robots"):
+            self.assertEqual(cycle(state, lots, move_event(kind, late), open_game=r8c.c3.open_game), REFUSED)
+
+
+def replace_events(events):
+    class _R:
+        pass
+    r = _R()
+    r.events = events
+    return r

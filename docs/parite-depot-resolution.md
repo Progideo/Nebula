@@ -2921,7 +2921,10 @@ PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer ref.json 
 ### Limites du bloc D
 
 - Monde ou flotte neutre sur un trajet : lève toujours (`interaction_en_trajet_hors_tranche`,
-  `embuscade_multiple_ou_neutre_hors_tranche`) ; le joueur neutre n’a pas de niveau d’ATT et « ne se défend jamais ».
+  `embuscade_multiple_ou_neutre_hors_tranche`) ; c’est une limite, pas une règle : R02 § VII.2 dit que le joueur
+  neutre « ne se défend jamais. Cependant, il fera des embuscades avec ses vaisseaux », mais son niveau d’ATT n’est
+  pas tranché. L’embuscade neutre reste à faire dans un futur profil (rédaction corrigée après la revue du lot Q,
+  NBL-D243, NBL-D244).
 - Q25 : dans les profils sans embuscade de flotte, une flotte en guerre, immobile et sans ordre exclusif lève
   toujours : y introduire l’embuscade de flotte serait une règle nouvelle pour ces profils.
 - Trajet qui revisite son départ ou son arrivée sur un monde d’embuscade : lève
@@ -2967,7 +2970,7 @@ alliances d’autrui) reste l’exception connue. Une fuite est fermée en refus
 | Q36 | Le brouillon lit la classe et la CAR de la fiche (NBL-D257) | `PlayerTurn.fiche_role`, `fiche_car` ; `preview(own_role=, own_car=)` | (test) | — |
 | Q39 | Protections mixtes versées par le lot : fuite fermée depuis P8 (NBL-D253) | — | aucune levée | — |
 | Q30 | Bombe impossible même au plus haut (VC sous 25) : sans refus (NBL-D258) | `_combat_guard.bomb_build_idle` | `tout` 280 → 92 ; `dxr` 42 → 9 | 232 ; 34 — 0 levée réelle |
-| Q28 | « D x R » qui prend le monde à coup sûr : transferts vers VP et VI acceptés (NBL-D259) | `knowledge.robot_landing_certain` | `dxr` 806 → 508 | 268 — 0 levée |
+| Q28 | « D x R » qui prend le monde à coup sûr : transferts vers VP et VI acceptés (NBL-D259) ; *resserré après la revue* : aucune arrivée d’autrui possible au poids 5 ni robots constructibles par le propriétaire (NBL-D265) | `knowledge.robot_landing_certain` | `dxr` 806 → 508 ; après NBL-D265 : 802 | 268 — 0 levée ; après NBL-D265 : 2 — 0 levée |
 | Q27 | Plusieurs chargements explicites dans la place et le stock au plus bas : acceptés (garde) (NBL-D260) | `_combat_guard.loads_share_stock` | `tout` 269 → 254 | 10 — 0 levée |
 | Q31 | Dépendance du budget sous blocage resserrée au monde et aux flottes renforcées (NBL-D261) | `_combat_guard._budget_dependents` | `dxr` 132 → 115 ; `tout` 25 → 34 (parties divergentes) | 16 ; 1 — 0 levée |
 | Q32 | Main-d’œuvre d’une mine robotisée : laissée (NBL-D250) | — | `tout` 96 → 105 (parties divergentes) | — |
@@ -3081,6 +3084,10 @@ PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --base=99
   du joueur (Q35, NBL-D255 ; publication reportée avec R4).
 - Les levées des lots acceptés qui demeurent dans `parite` (36 : surpopulation, `embuscade_revisite_extremite_hors_tranche`,
   un conflit de chargement) figurent déjà dans la référence et sont hors du périmètre du bloc.
+- Q28 (revue du lot Q) : NBL-D259 supposait que seuls les ordres du propriétaire jouent et ne peuvent que réduire ;
+  une émigration de robots ou de populations d’un autre joueur (ou du propriétaire depuis un voisin) au poids 5
+  rejoint le conflit (NBL-D234) et faisait lever un lot accepté (`protection_de_monde_neutre_hors_tranche`). Corrigé
+  par NBL-D265 (voir « Lot Q — corrections de la revue »).
 
 ## Lot Q — bloc F
 
@@ -3157,6 +3164,60 @@ PLAYWRIGHT_BROWSERS_PATH=/tmp/pwb NEBULA_PYTHON=python3 NODE_PATH=/tmp/pw/node_m
 - Q42 : le registre des alliances n’est pas publié (R5) : pas d’état courant affiché.
 - Le Jihad n’est proposé qu’avec la classe du contexte de dépôt (`own_role`, profils du Missionnaire) ; sans
   contexte de dépôt, il reste un ordre structuré.
+
+## Lot Q — corrections de la revue
+
+Revue indépendante du lot Q : un défaut majeur (Q28) et deux mineurs, plus une rédaction ([NBL-D265](decisions.md) à
+[NBL-D267](decisions.md), NBL-D243 et NBL-D244 reformulées).
+
+| Point | Décision | Code | Effet |
+|---|---|---|---|
+| Q28, majeur | Prise « certaine » d’un « D x R » seulement sans arrivée possible d’un autre joueur au poids 5 (voisin d’autrui ou non vu au tour, flotte d’autrui en orbite) ni robots que le propriétaire peut construire au poids 3 ; sinon refus de NBL-D144 (NBL-D265) | `knowledge.robot_landing_certain` (`foreign_fleets` facultatif) | dépôt plus strict ; les deux reproductions de la revue sont refusées |
+| Robots construits | Comptés dans la force du propriétaire contre un seul « D x R », avant le conflit (R02 § VIII.1 p. 46) ; NBL-D114 (profils non lançables `robotron-cargaison/1`, `robotron-tirs/1`) (NBL-D266) | `coloniser._resolve_robot_emigrations` ; `_checkpoint._valid_robot_emigration_clashes` | P garde P0 (4 robots) au lieu de le céder à M avec 6 |
+| Point de reprise | Les phases des évènements publiés ne reculent jamais (NBL-D267) | `_checkpoint._valid_event_phases_ordered` | contrefaçons de déplacement entre étapes refusées |
+| Rédaction | Levée de l’embuscade neutre : limite et non règle (R02 § VII.2 : « il fera des embuscades avec ses vaisseaux ») ; maintenue, à faire dans un futur profil ; dans les profils sans embuscade de flotte, NBL-D244 ne s’applique qu’aux protections | `docs/decisions.md` | — |
+
+### Mesure
+
+**Dépôt** (`tests/gardes_mesure.py`, `5d4b8d2` dans `/tmp/lotq_fix/base` puis candidat, chacun dans son processus ;
+« (nouveau) » : lots acceptés que le dépôt d’avant le bloc E refusait sous ce code, et leurs levées) :
+
+| Famille | Refus `ordre_sur_monde_dispute…` avant → après | « (nouveau) » `ordre_sur_monde_dispute…` avant → après ; levées réelles | Levées des lots acceptés avant → après | Nouvellement acceptés par rapport à `5d4b8d2` |
+|---|---|---|---|---|
+| `dxr 4242 3000` | 527 → 774 | 242 → 1 ; 0 | 1 → 1 | 0 |
+| `dxr 11 3000` | 508 → 802 | 268 → 2 ; 0 | 3 → 3 | 0 |
+| `tout 11 60` | 1 → 1 (sortie identique) | — | 0 → 0 (56 « non observé », inchangé) | 0 |
+
+**Reprises** (candidat, avec une sonde qui contrôle l’ordre des phases sur chaque résultat de `resolve_turn` : 0 recul
+sur 371 362 résultats ; faux refus : 0) :
+
+| Outil | Tours repris exacts | Faux refus |
+|---|---|---|
+| `parite_fuzz.py 300 --reprise-tous --base=4242` / `--base=31337` | 6 900 / 6 924 | 0 |
+| idem `--pirates` | 2 333 / 2 315 | 0 |
+| `tours_combines_mesure.py scenes 4242 1500 --reprise-tous` | 7 471 | 0 |
+| `tours_combines_mesure.py parties 21 60 --reprise-tous` | 13 237 | 0 |
+| `robotron_mi_partie.py 11 40 -1 5 <mode> --reprise`, onze modes | 493, 501, 503, 477, 516, 493, 497, 503, 509, 482, 505 | 0 |
+
+Les comptes de reprise sont ceux du bloc E et de la revue : aucune partie tirée ne change. Dans `robotron-cargaison`
+et `robotron-tirs` en mi-partie, aucun tour ne réunit un « D x R » seul et des robots construits par le propriétaire
+du monde visé : la règle de NBL-D266 n’est exercée que par les tests.
+
+**Contrefaçons** (outils de la revue, `/tmp/rev_q/tools`) : `forge_fuzz.py 31337 40 pilote-ordinaire/6 --kinds=…`
+(79 tours, 275 mutations) : `capture_emigration:move` 0 acceptée (5 dans la revue) ; `forge2.py scenes 4242 1500`
+(7 471 tours, 44 826 mutations) : `capture_emigration:move` 0, `renfort_robots:move` 0, `capture_robots:move` 2. Une
+contrefaçon acceptée passe par construction le contrôle global : les déplacements encore acceptés restent dans une
+même étape (ex. deux `capture_robots` ou `deplacement` du même poids échangés). Les autres mutations acceptées
+(suppressions, doublons, montants d’évènements que le point de reprise ne recalcule pas : croissance, blocage,
+tirs de flotte…) sont hors du périmètre de ces corrections, comme dans la revue.
+
+### Limites des corrections
+
+- Q28 : le relâchement de NBL-D259 devient rare (voisins rarement vus au tour) ; il pourrait être élargi en lisant
+  les mondes d’autrui non reliés à une source possible (robots, population), au prix de nouvelles hypothèses.
+- NBL-D267 : un déplacement d’évènement à l’intérieur d’une même étape n’est contrôlé que par les contrôles d’étape
+  existants (captures par émigration, blocs rejoués, trajets).
+- Embuscade du joueur neutre (flottes et protections) : toujours levée, à faire dans un futur profil.
 
 ## Limites
 

@@ -340,12 +340,23 @@ class ConcurrencyTests(unittest.TestCase):
                     self.assertEqual(refusal(state, dxr, order), error)
                     self.assertIsNone(refusal(state, order))
                     # Refusé dès le dépôt, au pire cas (le propriétaire peut ramener P0 à un robot), et l'ordre
-                    # seul reste accepté. Lot Q, bloc E (Q28, NBL-D259) : prise certaine (11 robots contre 10), les
-                    # transferts vers les VP et les VI de P0, devenu le sien, sont acceptés et se résolvent.
-                    certain = n == 11 and order.action is not Action.FIRE_PROTECTIONS
-                    self.assertEqual(deposit(state, "M", dxr, order), set() if certain else {code})
+                    # seul reste accepté. Lot Q (NBL-D265) : 11 robots contre 10 ne prennent pas P0 à coup sûr :
+                    # E, voisin (E0), peut y émigrer au poids 5, et P peut y construire des robots au poids 3.
+                    self.assertEqual(deposit(state, "M", dxr, order), {code})
                     self.assertEqual(deposit(state, "M", order), set())
             self.assertIn("monde_d_autrui_pris_ou_vide_au_poids_5", conditions(state, "M", dxr))
+        # Lot Q, bloc E (Q28, NBL-D259) et NBL-D265 : prise certaine (11 robots contre 10, sans budget de construction
+        # sur P0, seul voisin E0 à M) : les transferts vers les VP et les VI de P0, devenu le sien, sont acceptés et se
+        # résolvent ; le tir sur ses protections reste refusé.
+        state = setup(war("FM", "M", "P0", 20), war("GM", "M", "P0", 20), robots=(("FM", 11),),
+                      dp=(("P", "M"),), P0={"vp": 1, "vi": 1, "industries": 0}, E0={"owner": "M"})
+        dxr = unload_r("d", "M", "FM")
+        for order in (fire, to_vp, to_vi):
+            with self.subTest(certain=order.action):
+                certain = order.action is not Action.FIRE_PROTECTIONS
+                self.assertEqual(deposit(state, "M", dxr, order), set() if certain else {code})
+                if certain:
+                    self.assertIsNone(refusal(state, dxr, order))
         # Monde humain d'autrui (E0, 8 humains, « DP : M ») : 2 robots le vident, 3 le prennent.
         for n in (2, 3):
             state = setup(war("FM", "M", "E0", 20), robots=(("FM", n),), dp=(("E", "M"),),

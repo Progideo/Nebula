@@ -135,6 +135,53 @@ class Q14OwnedWorldTests(unittest.TestCase):
             lambda x: replace(x, amount=10) if x.kind == "populations_tuees" else x)), INCOHERENT)
 
 
+class BuiltRobotsDefendTests(unittest.TestCase):
+    """Lot Q (NBL-D266) : les robots construits au poids 3 par le propriétaire d'un monde robotisé sont comptés comme
+    émigrés (R02 § VIII.1 p. 46) et défendent le monde contre un seul « D x R », comme contre plusieurs (NBL-D234)."""
+
+    @staticmethod
+    def state():
+        st = r8.setup(replace(war("FM", "M", "P0", 20), peaceful=True), robots=(("FM", 11),), dp=(("P", "M"),),
+                      P0={"vp": 1, "vi": 1})
+        return replace(st, players=tuple(replace(p, role="robotron") if p.id == "P" else p for p in st.players))
+
+    DXR = r8.unload_r("d", "M", "FM")
+    BUILD = Order("b", "P", Action.BUILD_ROBOTS, "P0", None, 5)
+
+    def test_owner_keeps_the_world_with_his_built_robots(self):
+        state = self.state()
+        self.assertEqual(r8.deposit(state, "M", self.DXR), set())
+        self.assertEqual(r8.deposit(state, "P", self.BUILD), set())
+        # 10 robots + 5 construits contre 11 : P garde 4 robots et P0 ; plus aucun robot remis au déchargeur.
+        result = r8.finish(self.DXR, self.BUILD, state=state)
+        self.assertEqual(phase(result, "5"), [
+            ("dechargement_robots", "FM", "M", "P0", 11), ("arrivee_robots_construits", "P0", "P", None, 5),
+            ("robots_detruits", "P0", "P", "M", 11), ("robots_detruits", "P0", "M", "P", 11)])
+        self.assertEqual(r8.owner_pop(result, "P0"), ("P", 4, True))
+        # Sans construction, la prise de M reste celle de R8 (NBL-D138).
+        self.assertEqual(r8.owner_pop(r8.finish(self.DXR, state=state), "P0"), ("M", 1, True))
+
+    def test_checkpoint(self):
+        state = self.state()
+        lots = (("M", (self.DXR,)), ("P", (self.BUILD,)))
+        self.assertIsNone(mesure.cycle_restore(state, lots, 0))
+        self.assertIsNone(mesure.cycle_restore(state, (("M", (self.DXR,)),), 0))
+
+        def built_after(r):
+            # Contrefaçon de l'ancienne résolution : robots construits remis après le conflit.
+            events = list(r.events)
+            arrival = next(e for e in events if e.kind == "arrivee_robots_construits")
+            events.remove(arrival)
+            return replace(r, events=tuple(events) + (arrival,))
+
+        for forge in (built_after,
+                      lambda r: set_world_5(r, "P0", population=9),  # robots construits oubliés
+                      lambda r: set_world_5(r, "P0", owner="M", population=6),
+                      edit_events(lambda e: replace(e, amount=10) if e.kind == "robots_detruits" else e),
+                      edit_events(lambda e: None if e.kind == "arrivee_robots_construits" else e)):
+            self.assertEqual(restore_forged(state, lots, forge), INCOHERENT)
+
+
 # --- Q15 : convertis arrivés au même tour que des robots ---------------------------------------------------------
 
 

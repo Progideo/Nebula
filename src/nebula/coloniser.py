@@ -3726,6 +3726,12 @@ def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captu
             events.append(Event("5", "renfort_robots", ident, player, amount=robots))
             continue
         if (w.owner is not None or ident in robotized) and ident in landings:
+            if built and built.get(ident) and ident in robotized:
+                # Lot Q (NBL-D266) : les robots que son propriétaire a construits au poids 3 sont comptés comme
+                # émigrés (§ VIII.1 p. 46) et défendent le monde avec les siens, même contre un seul attaquant, comme
+                # contre plusieurs (NBL-D234) ; ils arrivent avant le conflit.
+                worlds[ident] = w = replace(w, population=w.population + built[ident])
+                events.append(Event("5", "arrivee_robots_construits", ident, w.owner, amount=built.pop(ident)))
             here = Counter()
             _robot_assault(ident, robots, player, worlds, robotized, captured, events, here,
                            "5", "monde_vide_apres_dechargement_de_robots")

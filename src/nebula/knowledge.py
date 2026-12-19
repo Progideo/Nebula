@@ -1362,7 +1362,7 @@ def validate(
     if construction_supported(profile) and not capture_supported(profile):
         diagnostics.extend(_envelope_conditions(view, orders, fleets, worlds))
     if robot_cargo_supported(profile):
-        diagnostics.extend(robot_landing_diagnostics(view, orders))
+        diagnostics.extend(robot_landing_diagnostics(view, orders, foreign_fleets))
     if author_parity_supported(profile):
         # Lot P6 : seuls les ordres que rien d'autre ne refuse comptent ; un ordre déjà refusé ne fait pas
         # refuser les autres. Un refus certain de surpopulation remplace la condition sur la place.
@@ -1647,9 +1647,12 @@ ROBOT_LANDING_CONDITIONED = frozenset((Action.UNLOAD_MP, Action.LOAD_MP, Action.
 ROBOT_LANDING_REFUSAL = "ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche"
 
 
-def robot_disputed_worlds(view, orders):
+def robot_disputed_worlds(view, orders, foreign_fleets=None):
     """Lot R8 (NBL-D144) : mondes d'autrui visés par un « D x R » de l'auteur (monde : ids des « D x R »), puis ids
-    des ordres refusés et des ordres conditionnés sur ces mondes, depuis une flotte propre en orbite."""
+    des ordres refusés et des ordres conditionnés sur ces mondes, depuis une flotte propre en orbite.
+
+    `foreign_fleets` (facultatif, lot Q, NBL-D265) : flottes d'autrui publiées ; sans elles, aucune prise n'est tenue
+    pour certaine (`robot_landing_certain`)."""
     fleets = {f.id: f for f in view.own_fleets}
     worlds = {w.id: w for w in view.worlds}
     disputed = {}
@@ -1659,7 +1662,7 @@ def robot_disputed_worlds(view, orders):
         details = site.details if site is not None and site.seen_turn == view.turn else None
         if details is not None and details.owner not in (None, view.player):
             disputed.setdefault(fleet.world, []).append(o.id)
-    taken = robot_landing_certain(view, orders, disputed)
+    taken = robot_landing_certain(view, orders, disputed, foreign_fleets)
     refused, conditioned = [], []
     for o in orders if disputed else ():
         fleet = fleets.get(o.subject)
@@ -1679,14 +1682,23 @@ def robot_disputed_worlds(view, orders):
 ROBOT_LANDING_SAFE_IF_TAKEN = frozenset((Action.TRANSFER_VC_TO_VP, Action.TRANSFER_VC_TO_VI))
 
 
-def robot_landing_certain(view, orders, disputed) -> frozenset:
+def robot_landing_certain(view, orders, disputed, foreign_fleets=None) -> frozenset:
     """Lot Q, bloc E (Q28, NBL-D259) : mondes disputés que les « D x R » du lot prennent à coup sûr au poids 5.
 
-    R02 § VI.5.1 et NBL-D144 : les ordres cachés du propriétaire ne peuvent que réduire sa population ou ses robots
-    avant le poids 5 ; la prise est certaine quand 4 R dépasse la population publiée (monde humain), ou R les robots
-    publiés (monde robotisé). R au plus bas : robots publiés à bord (quantité explicite bornée par eux), flottes sans
-    sondage (troncature D10) ni autre ordre que le « D x R » et les transferts admis ; aucun autre ordre du lot ne vise
-    le monde (émigration, déchargement de populations), qui ferait jouer une autre règle au poids 5."""
+    R02 § VI.5.1 et NBL-D144 : la prise est certaine quand R dépasse la force du propriétaire au poids 5 au plus haut :
+    4 R au-delà de la population publiée (monde humain), ou R au-delà des robots publiés plus ceux que le propriétaire
+    peut construire au poids 3 sur ce monde, comptés comme émigrés (§ VIII.1 p. 46, NBL-D266 : au plus son budget
+    publié, `min(industries, population, MP)`). R au plus bas : robots publiés à bord (quantité explicite bornée par
+    eux), flottes sans sondage (troncature D10) ni autre ordre que le « D x R » et les transferts admis ; aucun autre
+    ordre du lot ne vise le monde (émigration, déchargement de populations), qui ferait jouer une autre règle au
+    poids 5.
+
+    Lot Q (NBL-D265, revue du bloc E) : les ordres cachés des autres joueurs peuvent aussi AJOUTER au poids 5 (lot Q,
+    bloc C, NBL-D234 : leurs robots ou populations arrivés rejoignent le conflit). La prise n'est tenue pour certaine
+    que si aucune arrivée d'un autre joueur n'est possible d'après le rapport publié : aucune flotte d'un autre joueur
+    sur le monde (déchargement de populations ou de robots ; les déplacements sont au poids 14), et chaque voisin
+    (émigrations « E x N », « E x C », « E x P », « E x R », toutes entre mondes reliés) vu au tour, neutre ou à
+    l'auteur. Sans `foreign_fleets` (flottes d'autrui inconnues), aucune prise n'est certaine : refus de NBL-D144."""
     if not disputed:
         return frozenset()
     fleets = {f.id: f for f in view.own_fleets}
@@ -1708,22 +1720,38 @@ def robot_landing_certain(view, orders, disputed) -> frozenset:
             spoiled.add(o.target if o.target in disputed else o.subject)
         elif orbit in disputed and o.action not in ROBOT_LANDING_SAFE_IF_TAKEN | ROBOT_LANDING_REFUSED:
             spoiled.add(orbit)
+    if foreign_fleets is None:
+        return frozenset()
+    crowded = {f.world for f in foreign_fleets if f.owner not in (None, view.player)}
     taken = set()
     for ident, count in landed.items():
         details = worlds[ident].details
-        if ident in spoiled or details is None:
+        if ident in spoiled or details is None or ident in crowded:
             continue
-        if count > details.robots if robotized(details) else 4 * count > details.population:
+        neighbours = set(worlds[ident].links) | {w.id for w in view.worlds if ident in w.links}
+        if any(_may_send_arrivals(worlds.get(n), view) for n in neighbours):
+            continue
+        if robotized(details):
+            buildable = min(details.industries, details.population, details.mp)
+            if count > details.robots + max(0, buildable):
+                taken.add(ident)
+        elif 4 * count > details.population:
             taken.add(ident)
     return frozenset(taken)
 
 
-def robot_landing_diagnostics(view, orders) -> list:
+def _may_send_arrivals(world, view) -> bool:
+    """Lot Q (NBL-D265) : voisin d'où un autre joueur peut émigrer au poids 5 (non vu au tour, ou d'autrui)."""
+    details = world.details if world is not None and world.seen_turn == view.turn else None
+    return details is None or details.owner not in (None, view.player)
+
+
+def robot_landing_diagnostics(view, orders, foreign_fleets=None) -> list:
     """Lot R8 (NBL-D144) : un « D x R » chez autrui peut prendre ou vider le monde au poids 5.
 
-    Refus prudent : les ordres cachés du propriétaire ne peuvent que réduire sa population ou ses robots avant le
-    poids 5, si bien que la prise est certaine quand 4 R > population visible (monde humain) ou R > robots visibles
-    (monde robotisé) ; sinon le monde peut, après le poids 5, être à l'auteur, neutre ou encore au propriétaire.
+    Refus prudent : le monde peut, après le poids 5, être à l'auteur, neutre ou encore au propriétaire ; les ordres
+    cachés d'autrui peuvent réduire sa population ou ses robots, mais aussi y ajouter des arrivées (émigrations,
+    déchargements, robots construits par le propriétaire : NBL-D234, NBL-D265, NBL-D266).
     Le refus ne distingue pas ces cas : il couvre tout « D x R » chez autrui (sur-prudence relevée en revue, sans
     risque pour NBL-D70 ; un resserrement reste possible). Les ordres du même auteur dont la
     résolution lève selon cette issue sont refusés au dépôt : tir sur les protections (« protections non
@@ -1732,7 +1760,7 @@ def robot_landing_diagnostics(view, orders) -> list:
     du propriétaire (chargements, MP, attaque de robots, bombe) reçoivent une condition ; le « D x R » lui-même
     reçoit `monde_d_autrui_pris_ou_vide_au_poids_5`.
     """
-    disputed, refused, conditioned = robot_disputed_worlds(view, orders)
+    disputed, refused, conditioned = robot_disputed_worlds(view, orders, foreign_fleets)
     if not disputed:
         return []
     found = [Diagnostic("condition", "monde_d_autrui_pris_ou_vide_au_poids_5", tuple(ids))
@@ -2206,7 +2234,7 @@ def preview(
 
     own_positions = {f.id: f.world for f in view.own_fleets}
     # Lot R8 (NBL-D144) : « D x R » chez autrui, et ordres de l'auteur sur ce monde qui suivent son propriétaire.
-    disputed, _, followers = (robot_disputed_worlds(view, orders) if robot_cargo_supported(profile)
+    disputed, _, followers = (robot_disputed_worlds(view, orders, foreign_fleets) if robot_cargo_supported(profile)
                               else ({}, (), ()))
     disputing = {i for ids in disputed.values() for i in ids}
 

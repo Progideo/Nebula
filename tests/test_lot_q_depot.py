@@ -371,3 +371,59 @@ class BlockadeBudgetDependentsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RobotLandingArrivalsTests(unittest.TestCase):
+    """Lot Q (NBL-D265, revue du bloc E) : la prise d'un « D x R » n'est certaine (NBL-D259) que si aucun autre joueur
+    ne peut faire arriver au poids 5 des robots ou des populations sur le monde (voisin d'autrui ou non vu au tour,
+    flotte d'autrui en orbite) ni son propriétaire y construire des robots au poids 3 (NBL-D266). Reproductions de
+    la revue : `q28_b` (émigration de robots du propriétaire), `q28_c` (émigration de populations d'un voisin)."""
+
+    CODE = "ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche"
+
+    @staticmethod
+    def orders():
+        import test_robotron_cargaison as r8
+        dxr = r8.unload_r("d", "M", "FM")
+        return r8, dxr, Order("v", "M", Action.TRANSFER_VC_TO_VP, "FM", None, 1)
+
+    def test_owner_robot_emigration(self):
+        # P0 (P, 10 robots) relié à E0, robotisé de P (30 robots) : 11 robots de M contre 10, mais P peut y émigrer
+        # des robots au poids 5 ; ensemble, les deux lots lèvent `protection_de_monde_neutre_hors_tranche`.
+        r8, dxr, to_vp = self.orders()
+        st = r8.setup(r8.war("FM", "M", "P0", 20), robots=(("FM", 11),), dp=(("P", "M"),),
+                      P0={"vp": 1, "vi": 1, "industries": 0},
+                      E0={"owner": "P", "population": 30, "industries": 10, "mp": 20})
+        st = replace(st, robots=tuple(sorted(set(st.robots) | {"E0"})))
+        em = Order("e", "P", Action.EMIGRATE_ROBOTS, "E0", "P0", 1)
+        self.assertEqual(r8.refusal(st, dxr, to_vp, em), "protection_de_monde_neutre_hors_tranche")
+        self.assertEqual(r8.deposit(st, "P", em), set())
+        self.assertEqual(r8.deposit(st, "M", dxr, to_vp), {self.CODE})
+        self.assertEqual(r8.deposit(st, "M", dxr), set())
+
+    def test_neighbour_population_emigration(self):
+        # E0 (E, 8 habitants) relié à N (E, 10 habitants) : 3 robots de M (12 > 8), mais E y émigre 4 depuis N.
+        r8, dxr, to_vp = self.orders()
+        st = r8.setup(r8.war("FM", "M", "E0", 20), robots=(("FM", 3),), dp=(("E", "M"),),
+                      E0={"population": 8, "vp": 1, "cap": 20},
+                      N={"owner": "E", "population": 10, "industries": 10, "mp": 20, "cap": 20})
+        em = Order("e", "E", Action.EMIGRATE, "N", "E0", 4)
+        self.assertEqual(r8.refusal(st, dxr, to_vp, em), "protection_de_monde_neutre_hors_tranche")
+        self.assertEqual(r8.deposit(st, "E", em), set())
+        self.assertEqual(r8.deposit(st, "M", dxr, to_vp), {self.CODE})
+
+    def test_certain_landing_still_accepted(self):
+        # Seul voisin à M, aucun budget de construction sur P0, aucune flotte d'autrui : la prise reste certaine.
+        r8, dxr, to_vp = self.orders()
+        st = r8.setup(r8.war("FM", "M", "P0", 20), robots=(("FM", 11),), dp=(("P", "M"),),
+                      P0={"vp": 1, "vi": 1, "industries": 0}, E0={"owner": "M"})
+        self.assertEqual(r8.deposit(st, "M", dxr, to_vp), set())
+        self.assertIsNone(r8.refusal(st, dxr, to_vp))
+        # Budget de construction de P sur P0 (10 robots + au plus 10 construits) : plus certaine.
+        st = r8.setup(r8.war("FM", "M", "P0", 20), robots=(("FM", 11),), dp=(("P", "M"),),
+                      P0={"vp": 1, "vi": 1}, E0={"owner": "M"})
+        self.assertEqual(r8.deposit(st, "M", dxr, to_vp), {self.CODE})
+        # Flotte d'un autre joueur en orbite de P0 (déchargement possible au poids 5) : plus certaine.
+        st = r8.setup(r8.war("FM", "M", "P0", 20), r8.war("FJ", "J", "P0", 2), robots=(("FM", 11),),
+                      dp=(("P", "M"),), P0={"vp": 1, "vi": 1, "industries": 0}, E0={"owner": "M"})
+        self.assertEqual(r8.deposit(st, "M", dxr, to_vp), {self.CODE})

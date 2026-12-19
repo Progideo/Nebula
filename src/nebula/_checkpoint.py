@@ -1101,8 +1101,9 @@ def _valid_robot_emigration_clashes(result, forces, worlds_5, departures, roboti
 
     `forces` : `{monde: {joueur: robots arrivés}}`. Sont rejoués les mondes où arrivent les robots d'au moins deux
     joueurs (NBL-D203, Q14 / NBL-D234), ceux où arrivent aussi des populations (`emigration`,
-    `dechargement_populations` ; NBL-D204, NBL-D234), et les mondes robotisés de l'ouverture où arrivent des populations
-    (Q16, NBL-D236). Ni convertis arrivés ni joueur qui y envoie à la fois robots et populations (sinon la résolution
+    `dechargement_populations` ; NBL-D204, NBL-D234), les mondes robotisés de l'ouverture où arrivent des populations
+    (Q16, NBL-D236), et ceux d'un autre propriétaire où un seul joueur décharge des robots (NBL-D266 : les robots
+    construits au poids 3 par le propriétaire défendent le monde). Ni convertis arrivés ni joueur qui y envoie à la fois robots et populations (sinon la résolution
     lève). Comme la résolution, depuis le cadre qui précède « 5 » (moins les départs) : les populations arrivent d'abord
     — sur un monde neutre et sans robots, le plus fort émigrant, s'il est seul en tête, le prend (§ IV.2) et la capture
     publiée (`capture_emigration`) doit être celle-là ; sur un monde robotisé, elles affrontent ses robots
@@ -1118,6 +1119,12 @@ def _valid_robot_emigration_clashes(result, forces, worlds_5, departures, roboti
                                                                            "dechargement_convertis")}
     chosen = {ident for ident, by_player in forces.items() if len(by_player) > 1 or ident in humans}
     chosen |= {ident for ident in humans if ident in robotized}
+    landing_worlds = {e.target for e in events if e.phase == "5" and e.kind == "dechargement_robots"}
+    # Lot Q (NBL-D266) : robots d'un seul joueur déchargés sur le monde robotisé d'un autre propriétaire, rejoués aussi
+    # (robots construits au poids 3 par le propriétaire comptés dans sa force, avant le conflit).
+    chosen |= {ident for ident, by_player in forces.items()
+               if len(by_player) == 1 and ident in robotized and ident in landing_worlds
+               and worlds_5.get(ident) is not None and worlds_5[ident].owner not in by_player}
     if not chosen:
         return {}
     labels = [frame.phase for frame in result.phases]
@@ -1125,7 +1132,6 @@ def _valid_robot_emigration_clashes(result, forces, worlds_5, departures, roboti
         return None
     after_5 = {w.id: w for w in result.phases[labels.index("5")].worlds}
     built_all = _built_robots(result)
-    landing_worlds = {e.target for e in events if e.phase == "5" and e.kind == "dechargement_robots"}
     overflow = _engine.population_supported(result.profile)
     out = {}
     for ident in sorted(chosen):
@@ -1194,6 +1200,31 @@ _CONVERT_MOVES = frozenset(("emigration", "emigration_convertis", "emigration_pe
 _AFTER_EMIGRATION_CAPTURES = frozenset((
     "renfort_robots", "populations_tuees", "robots_detruits", "capture_robots", "robotisation_par_dechargement",
     "monde_vide_apres_emigration_de_robots", "monde_vide_apres_dechargement_de_robots", "arrivee_robots_construits"))
+
+
+# Lot Q (NBL-D267) : rang des étapes de la résolution (R02 § VIII.1 pp. 46–47), dans l'ordre où `resolve_turn` les
+# joue : initialisation, poids 1 à 15 (bombes construites au poids 15), conversion, capture, nommage et pillage du
+# poids 16, piratage, poids 17, mise au point.
+_PHASE_RANK = {label: rank for rank, label in enumerate(
+    ("initialisation",) + tuple(str(n) for n in range(1, 16))
+    + ("conversion", "capture", "16", "piratage", "17", "mise_au_point"))}
+
+
+def _valid_event_phases_ordered(result) -> bool:
+    """Lot Q (NBL-D267) : le journal publié ne recule jamais d'une étape à l'autre.
+
+    La résolution publie ses évènements au fil des étapes (`_PHASE_RANK`) : le rang de la phase de chaque évènement est
+    au moins celui du précédent, et toute phase est connue. Un évènement déplacé avant une étape antérieure (capture
+    par émigration après un évènement du poids 14 ou de la mise au point, perte d'embuscade après une capture, robots
+    du poids 5 après le poids 14…) est refusé. Contrôle global, en plus des contrôles d'ordre à l'intérieur d'une
+    étape (`_valid_emigration_captures_ordered`, blocs rejoués)."""
+    last = -1
+    for e in result.events:
+        rank = _PHASE_RANK.get(e.phase)
+        if rank is None or rank < last:
+            return False
+        last = rank
+    return True
 
 
 def _valid_emigration_captures_ordered(result) -> bool:
@@ -2512,6 +2543,7 @@ def _restore_turn(app, plans, record):
     _require(_valid_destroyed_populations(initial, batch.engine_batch.orders, result))
     _require(_valid_result_bombs(initial, batch.engine_batch.orders, result))
     _require(_valid_emigration_captures_ordered(result))
+    _require(_valid_event_phases_ordered(result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:
         try:
