@@ -425,7 +425,8 @@ def check_turn(stats, result):
             stats["tirs_appliques:" + e.kind] += 1
 
 
-def fuzz_game(rng, seed, tally, with_orders=2, without=1, idle=3):
+def fuzz_game(rng, seed, tally, with_orders=2, without=1, idle=3, restore_all=False):
+    """`restore_all` (lot Q, bloc B) : chaque tour publié passe par le point de reprise, pas seulement ceux d'un tir."""
     stats, alone, combined, deposits, minimal = tally
     start = fire_state(rng, seed)
     if chain(start, (), seed, 0):
@@ -491,7 +492,8 @@ def fuzz_game(rng, seed, tally, with_orders=2, without=1, idle=3):
         if resolve_turn(state, batch.engine_batch, seeded_draws(draws)) != result:
             stats["rejeu_different"] += 1
         check_turn(stats, result)
-        if any(e.kind in NEW_KINDS or e.kind in ("tir_populations", "tir_industries") for e in result.events):
+        if restore_all or any(e.kind in NEW_KINDS or e.kind in ("tir_populations", "tir_industries")
+                              for e in result.events):
             try:
                 restored, _ = _checkpoint.restore(_checkpoint.capture(app, plans), lambda: deadline)
                 stats["reprises_recalculees"] += restored._publication._resolved[state.turn].result == result

@@ -28,6 +28,8 @@ from . import coloniser as _engine
 from ._combat_turn import IDLE_SHOOTER, IDLE_TARGET
 from ._blockade_turn import BlockadeWindow
 from .industry_blockade import BlockadeOutsideSlice
+from ._ambush_turn import AmbushOutsideSlice, plan_fleet_ambushes
+from ._route_turn import transit_outside_slice
 from ._jihad_turn import jihad_targets
 from ._world_fire_turn import emptied_worlds, plan_world_fire, world_fire_events
 from .knowledge import (
@@ -363,6 +365,208 @@ def _valid_result_treasures(initial, orders, result):
             if loaded is not None:
                 expected[loaded.id] = loaded
     return result.treasures == tuple(expected.values())
+
+
+def _valid_cargo_martyrs(result) -> bool:
+    """Lot Q, bloc B (Q12, NBL-D232) : martyrs en cargaison bornés par le bas, exacts pour un tir isolé.
+
+    Comme `cargo_casualties` de la résolution (NBL-D134) : les convertis d'une flotte tués par un tireur sont des
+    martyrs de sa Foi, sauf si le tireur est le propriétaire de la flotte ou la cible de son Jihad. Pour chaque flotte
+    qui perd des convertis (`perte_c_combat`) :
+    - la perte d'un tir isolé porte la flotte tireuse ; son auteur est celui de `populations_detruites_en_cargaison`
+      de cette flotte sur la cible. Sans perte d'un tir concentré, les martyrs de chaque auteur sont exactement ses
+      convertis tués s'il fait des martyrs, aucun sinon ;
+    - avec un tir concentré (perte sans flotte tireuse), les martyrs d'un auteur sont au plus sa part publiée
+      (`populations_detruites_en_cargaison`), au moins ceux de ses tirs isolés, et leur somme au moins les convertis
+      perdus moins les parts des auteurs qui ne font pas de martyrs (borne basse) ; aucun pour ces auteurs.
+    """
+    aims = jihad_targets(result.jihad) if result.jihad else {}
+    owners, lost, isolated, shares, martyrs = {}, Counter(), Counter(), defaultdict(Counter), defaultdict(Counter)
+    authors = {}
+    for e in result.events:
+        if e.phase == "14" and e.kind == "populations_detruites_en_cargaison":
+            if type(e.amount) is not int or e.amount < 1:
+                return False
+            shares[e.target][e.player] += e.amount
+            authors.setdefault((e.subject, e.target), set()).add(e.player)
+    for e in result.events:
+        if e.kind == "perte_c_combat":
+            owners[e.subject] = e.player
+            lost[e.subject] += e.amount
+            if e.target is not None:
+                found = authors.get((e.target, e.subject), set())
+                if len(found) != 1:
+                    return False
+                isolated[(e.subject, next(iter(found)))] += e.amount
+        elif e.kind == "martyrs_en_cargaison":
+            martyrs[e.subject][e.target] += e.amount
+    for fleet in set(lost) | set(martyrs):
+        victim = owners.get(fleet)
+        if victim is None:
+            return False
+
+        def martyring(author):
+            return author != victim and aims.get(victim) != author
+        grouped = lost[fleet] - sum(n for (f, _), n in isolated.items() if f == fleet)
+        if grouped < 0:
+            return False
+        players = set(shares[fleet]) | set(martyrs[fleet]) | {a for (f, a) in isolated if f == fleet}
+        for author in players:
+            got, alone = martyrs[fleet][author], isolated[(fleet, author)]
+            if not martyring(author):
+                if got:
+                    return False
+            elif not grouped and got != alone:
+                return False
+            elif got < alone or got > shares[fleet][author]:
+                return False
+        spared = sum(shares[fleet][a] for a in shares[fleet] if not martyring(a))
+        if sum(martyrs[fleet].values()) < lost[fleet] - spared:
+            return False
+    return True
+
+
+def _replayed_conversion(initial, result, present, slack, rest):
+    """Lot Q, bloc B (Q11) : étape « Conversion » rejouée sur les convertis recalculés jusque-là.
+
+    Rend les convertis par monde après l'étape, `None` si elle n'est pas rejouée (profil sans conversion, monde
+    incertain), ou `False` si ses évènements publiés diffèrent du rejeu ou si un tirage manque."""
+    if not _engine.missionary_conversion_supported(initial.profile) or any(slack.values()):
+        return None
+    labels = [frame.phase for frame in result.phases]
+    if "14" not in labels:
+        return False
+    frame = result.phases[labels.index("14")]
+    draws = {d.key: d for d in result.draws}
+
+    def draw(key, bound):
+        found = draws.get(key)
+        if found is None or found.bound != bound:
+            raise KeyError(key)
+        return found.value
+    converts, contested = {}, {}
+    for ident, by_faith in present.items():
+        left = Counter({faith: n for faith, n in by_faith.items() if n})
+        if any(n < 0 for n in by_faith.values()):
+            return False
+        if len(left) > 1:
+            contested[ident] = left
+        elif left:
+            converts[ident] = next(iter(left.items()))
+    replay = []
+    try:
+        _engine._apply_conversion(initial, {w.id: w for w in frame.worlds}, {f.id: f for f in frame.fleets},
+                                  {p.id: p for p in result.players}, converts, replay, draw, contested)
+    except (KeyError, ValueError, InvalidTurn, UnsupportedScenario):
+        return False
+    if [e for e in rest if e.phase == "conversion"] != replay:
+        return False
+    out = defaultdict(Counter)
+    for ident, (faith, count) in converts.items():
+        out[ident][faith] += count
+    return out
+
+
+def _valid_result_converts(initial, result) -> bool:
+    """Lot Q, bloc B (Q11, NBL-D230) : registre final des convertis recalculé depuis l'ouverture et les évènements.
+
+    Les convertis de chaque monde, Foi par Foi, partent de l'instantané et suivent les évènements publiés, dans l'ordre
+    de la résolution : surpopulation (`mortalite_convertis`), émigration (`emigration_convertis`, départ et arrivée),
+    déchargement et chargement de convertis (`dechargement_convertis`, `chargement_convertis`, de la Foi de l'auteur),
+    déconversion, conflit de Foi (`conflit_de_foi` : seuls restent les convertis du vainqueur, au nombre publié ; la
+    `conversion` du même monde qui suit y est déjà comptée), conversion (`conversion` : convertis gagnés) et tirs
+    sur les populations (`convertis_tues_par_tir`). À la mise au point, un monde entièrement converti avant la
+    croissance (convertis égaux à la population du cadre qui précède « mise_au_point ») garde toute sa population
+    convertie. Le registre final doit être ce recalcul : une seule Foi par monde, le nombre exact.
+    Seule incertitude : une émigration vers un trou noir (`emigration_perdue`) ne publie pas ses convertis ; le monde
+    de départ en perd alors au plus le nombre émigré (encadrement, pas de calcul exact).
+    L'étape « Conversion » est rejouée (`_replayed_conversion`) quand aucun monde n'est incertain : ses évènements et
+    les convertis qui en sortent sont ceux de `_apply_conversion`, la fonction de la résolution, sur les mondes et
+    flottes du cadre « 14 » et les tirages publiés (contrôlés ensuite par le plan) ; sinon ses évènements sont lus.
+    """
+    present = defaultdict(Counter)
+    for c in initial.converts or ():
+        present[c.world][c.faith] += c.count
+    slack, settled = Counter(), set()
+    events = list(result.events)
+    split = next((i for i, e in enumerate(events) if e.phase in ("conversion", "capture", "mise_au_point")),
+                 len(events))
+    replayed = False
+    for index, e in enumerate(events):
+        if index == split and not replayed:
+            replayed = True
+            outcome = _replayed_conversion(initial, result, present, slack, events[split:])
+            if outcome is False:
+                return False
+            if outcome is not None:
+                present, settled = outcome, {x.subject for x in events if x.phase == "conversion"}
+        if replayed and e.phase == "conversion" and e.subject in settled and outcome is not None:
+            continue
+        amount = e.amount if type(e.amount) is int else None
+        kind = e.kind
+        if kind in ("mortalite_convertis", "deconversion"):
+            present[e.subject][e.player] -= amount or 0
+        elif kind == "emigration_convertis":
+            present[e.subject][e.player] -= amount or 0
+            present[e.target][e.player] += amount or 0
+        elif kind == "emigration_perdue":
+            slack[e.subject] += amount or 0
+        elif kind == "dechargement_convertis":
+            present[e.target][e.player] += amount or 0
+        elif kind == "chargement_convertis":
+            present[e.target][e.player] -= amount or 0
+        elif kind == "convertis_tues_par_tir":
+            present[e.subject][e.target] -= amount or 0
+        elif kind == "conflit_de_foi":
+            present[e.subject] = Counter({e.player: amount or 0})
+            slack[e.subject] = 0
+            settled.add(e.subject)
+        elif kind == "conversion" and e.phase == "conversion":
+            if e.subject not in settled:
+                present[e.subject][e.player] += amount or 0
+        else:
+            continue
+        if amount is None or amount < 0:
+            return False
+    if not replayed:
+        outcome = _replayed_conversion(initial, result, present, slack, [])
+        if outcome is False:
+            return False
+        present = outcome if outcome is not None else present
+    labels = [frame.phase for frame in result.phases]
+    if "mise_au_point" not in labels[1:]:
+        return False
+    before = {w.id: w.population for w in result.phases[labels.index("mise_au_point") - 1].worlds}
+    final_population = {w.id: w.population for w in result.final.worlds}
+    final = {c.world: (c.faith, c.count) for c in result.converts}
+    for ident in set(present) | set(final):
+        faiths = {faith: n for faith, n in present[ident].items() if n}
+        if any(n < 0 for n in present[ident].values()) and not slack[ident]:
+            return False
+        got = final.get(ident)
+        if not slack[ident]:
+            if len(faiths) > 1:
+                return False
+            if not faiths:
+                if got is not None:
+                    return False
+                continue
+            (faith, count), = faiths.items()
+            grown = final_population.get(ident) if count == before.get(ident) else count
+            if got != (faith, grown):
+                return False
+            continue
+        # Encadrement : départ vers un trou noir de convertis non publiés.
+        if got is None:
+            if any(n > slack[ident] for n in faiths.values()):
+                return False
+            continue
+        faith, count = got
+        high = faiths.get(faith, 0)
+        low = high - slack[ident]
+        if not (low <= count <= high or count == final_population.get(ident) and low <= before.get(ident, -1) <= high):
+            return False
+    return True
 
 
 def _valid_result_mp_loads(profile, orders, result):
@@ -924,6 +1128,8 @@ def _valid_robot_emigration_clashes(result, forces, worlds_5, departures, roboti
                                            {ident: by_player}, frozenset({ident}) if arrived else frozenset())
         if (replay[ident].owner, replay[ident].population) != (now.owner, now.population):
             return None
+        if [e for e in events if e.phase == "5" and e.subject == ident and e.kind in _AFTER_EMIGRATION_CAPTURES] != block:
+            return None  # Lot Q, bloc B (Q9, NBL-D228) : ni évènement retiré, ni doublon hors du bloc.
         starts = [i for i in range(len(events) - len(block) + 1) if events[i:i + len(block)] == block]
         if block and len(starts) != 1:
             return None
@@ -943,6 +1149,33 @@ _CONVERT_MOVES = frozenset(("emigration", "emigration_convertis", "emigration_pe
                             "dechargement_convertis", "dechargement_populations", "chargement_convertis",
                             "chargement_populations", "dechargement_pc", "deconversion", "mortalite_convertis",
                             "mortalite_surpopulation"))
+
+
+# Lot Q, bloc B (Q10, NBL-D229) : évènements du poids 5 que la résolution publie après les captures par émigration
+# (conflits des robots émigrés ou déchargés, puis robots construits arrivés).
+_AFTER_EMIGRATION_CAPTURES = frozenset((
+    "renfort_robots", "populations_tuees", "robots_detruits", "capture_robots", "robotisation_par_dechargement",
+    "monde_vide_apres_emigration_de_robots", "monde_vide_apres_dechargement_de_robots", "arrivee_robots_construits"))
+
+
+def _valid_emigration_captures_ordered(result) -> bool:
+    """Lot Q, bloc B (Q10, NBL-D229) : place des `capture_emigration` dans la suite des évènements du poids 5.
+
+    Comme la résolution : les captures par émigration sont publiées ensemble, dans l'ordre des mondes, après toutes
+    les arrivées (émigrations, déchargements) et avant les conflits des robots arrivés (`_AFTER_EMIGRATION_CAPTURES`),
+    qui suivent seuls. Une capture déplacée après le conflit d'un monde rejoué (lot J) est refusée.
+    """
+    five = [e for e in result.events if e.phase == "5"]
+    marks = [i for i, e in enumerate(five) if e.kind == "capture_emigration"]
+    if not marks:
+        return True
+    first, last = marks[0], marks[-1]
+    captures = five[first:last + 1]
+    subjects = [e.subject for e in captures]
+    return (all(e.kind == "capture_emigration" for e in captures)
+            and all(type(x) is str for x in subjects) and subjects == sorted(set(subjects))
+            and not any(e.kind in _AFTER_EMIGRATION_CAPTURES for e in five[:first])
+            and all(e.kind in _AFTER_EMIGRATION_CAPTURES for e in five[last + 1:]))
 
 
 def _faiths_before_fire(initial, result, before, planned_worlds):
@@ -1472,6 +1705,186 @@ def _valid_crossed_routes(initial, orders, result) -> bool:
     return True
 
 
+# Lot Q, bloc B (NBL-D225, NBL-D226) : évènements d'embuscade, tous recalculés par `_valid_result_routes`.
+_AMBUSH_KINDS = frozenset(("embuscade", "perte_vc_embuscade", "perte_vt_embuscade", "perte_mp_embuscade"))
+
+
+def _applied_ids(result):
+    return {o.id for o in result.outcomes if getattr(o, "applied", False)}
+
+
+def _protections_before_fourteen(initial, orders, result, idents):
+    """Lot Q, bloc B (Q13, NBL-D231) : VI et VP des mondes `idents` au cadre qui précède « 14 », recalculés depuis
+    l'instantané et le lot gelé, sans lire les cadres.
+
+    Seuls ces ordres changent les protections d'un monde avant le poids 14 : sondage d'un VI ou d'un VP (poids 2,
+    −1), construction (poids 3, + x), robots transformés en VI ou VP (poids 3, + x/2), VI transformés en industries
+    (poids 7, − coût de la classe), transferts du poids 11 entre le monde et une flotte ou entre VI et VP (lus sur les
+    évènements publiés, chacun rattaché à un ordre appliqué du lot gelé, même sujet, joueur et montant). Rend
+    `{monde: (VI, VP)}`, ou `None` si un transfert publié ne se rattache à aucun ordre.
+    """
+    from ._industry_turn import industry_cost
+    opening = {w.id: w for w in initial.worlds}
+    roles = {p.id: p.role for p in result.players}
+    applied = _applied_ids(result)
+    delta = defaultdict(Counter)
+    for o in orders:
+        if o.id not in applied or o.subject not in idents:
+            continue
+        if o.action in _engine.WORLD_PROBES:
+            delta[o.subject][_engine.WORLD_PROBES[o.action]] -= 1
+        elif o.action in _engine.WORLD_BUILD_TYPES and type(o.amount) is int:
+            delta[o.subject][_engine.WORLD_BUILD_TYPES[o.action]] += o.amount
+        elif o.action in (Action.ROBOTS_TO_VI, Action.ROBOTS_TO_VP) and type(o.amount) is int:
+            field, divisor = _engine.ROBOT_TRANSFORMS[o.action]
+            delta[o.subject][field] += o.amount // divisor
+        elif o.action is Action.CONVERT_VI_TO_INDUSTRY and type(o.amount) is int:
+            delta[o.subject]["vi"] -= industry_cost(roles.get(o.player), o.amount, conversion=True)
+    rules = {}
+    for action, rule in _engine.VESSEL_TRANSFERS.items():
+        if rule.source_world or rule.destination_world:
+            rules.setdefault(rule.event, []).append((action, rule))
+    transfers = Counter((o.action, o.subject, o.player, o.amount) for o in orders if o.id in applied)
+    for e in result.events:
+        if e.phase != "11" or e.kind not in rules:
+            continue
+        match = [(a, r) for a, r in rules[e.kind] if transfers[(a, e.subject, e.player, e.amount)] > 0]
+        if not match or type(e.amount) is not int:
+            return None
+        action, rule = match[0]
+        transfers[(action, e.subject, e.player, e.amount)] -= 1
+        if rule.source_world and e.subject in idents:
+            delta[e.subject][rule.source_ship] -= e.amount
+        destination = e.subject if rule.source_world else e.target
+        if rule.destination_world and destination in idents:
+            delta[destination][rule.destination_ship] += e.amount
+    out = {}
+    for ident in idents:
+        world = opening.get(ident)
+        if world is None:
+            return None
+        out[ident] = (world.vi + delta[ident]["vi"], world.vp + delta[ident]["vp"])
+    return out
+
+
+def _valid_result_routes(initial, orders, result) -> bool:
+    """Lot Q, bloc B (Q7, Q8, Q13 ; NBL-D225, NBL-D226, NBL-D231) : traversées et embuscades du poids 14 recalculées.
+
+    Comme la résolution, sur l'état d'après les tirs du poids 14 : flottes du cadre qui précède « 14 » moins leurs
+    pertes de combat publiées (`perte_{vc,vt,mp}_combat`), mondes du même cadre moins les VI et VP perdus au poids 14
+    (`perte_vi_combat`, `perte_vp_combat`) et rendus neutres par un tir qui les vide (`monde_vide_apres_tir`). Les VI et
+    VP de chaque monde traversé au cadre qui précède « 14 » doivent être ceux que l'instantané et le lot gelé donnent
+    (`_protections_before_fourteen`, Q13). Puis :
+    - profils à embuscade (`fleet_ambush_supported`) : `plan_fleet_ambushes`, la fonction de la résolution, ne lève pas
+      et rend les embuscades ; chaque trajet d'une flotte non vide publie exactement ses sauts, son `embuscade` et ses
+      pertes (VC, VT, MP non nuls, d'auteur l'embusqueuse), son issue (appliquée, ou `flotte_vide` si l'embuscade la
+      vide, NBL-D167) et finit, au cadre « 14 », sur le monde et avec les vaisseaux du plan ; aucun autre évènement
+      d'embuscade (Q7 : embuscade retirée ou ajoutée ; Q8 : montants) ;
+    - autres profils : `transit_outside_slice` ne lève pas (protections ou flottes d'autrui sur un monde traversé), et
+      aucun évènement d'embuscade.
+    Un trajet d'une flotte vidée par les tirs ne publie aucun saut, issue `flotte_vide`.
+    """
+    published = Counter(e for e in result.events if e.kind in _AMBUSH_KINDS)
+    withdrawn = {o.id for o in result.outcomes if getattr(o, "reason", None) == HIDDEN_BUDGET_REFUSAL}
+    live = tuple(sorted((o for o in orders if o.id not in withdrawn), key=lambda o: o.id))
+    if not any(o.action is Action.ROUTE for o in live):
+        return not published
+    labels = [frame.phase for frame in result.phases]
+    if "14" not in labels or labels.index("14") == 0:
+        return not published
+    profile = initial.profile
+    before = result.phases[labels.index("14") - 1]
+    combat = [e for e in result.events if e.phase == "14"]
+    fleets = {f.id: f for f in before.fleets}
+    worlds = {w.id: w for w in before.worlds}
+    for e in combat:
+        if e.kind in ("perte_vc_combat", "perte_vt_combat", "perte_mp_combat", "perte_vi_combat", "perte_vp_combat"):
+            field = {"vc": "vc", "vt": "vt", "mp": "cargo_mp", "vi": "vi", "vp": "vp"}[e.kind[6:8]]
+            table = worlds if field in ("vi", "vp") else fleets
+            if type(e.amount) is not int or e.amount < 1 or e.subject not in table:
+                return False
+            table[e.subject] = replace(table[e.subject], **{field: getattr(table[e.subject], field) - e.amount})
+            if getattr(table[e.subject], field) < 0:
+                return False
+        elif e.kind == "monde_vide_apres_tir" and e.subject in worlds:
+            worlds[e.subject] = replace(worlds[e.subject], owner=None)
+    kinds = {w.id: w.kind for w in initial.worlds}
+    exits = {e.subject: e.target for e in combat if e.kind == "sortie_trou_noir"}
+    eligible = []
+    for o in live:
+        if o.action not in _engine.MOVEMENTS:
+            continue
+        fleet = fleets.get(o.subject)
+        if fleet is None or (o.action is Action.ROUTE and not isinstance(o.path, tuple)):
+            return False
+        if not (fleet.vc + fleet.vt):
+            continue
+        if o.action is Action.ROUTE:
+            eligible.append((o, o.path))
+        elif kinds.get(o.target) == "trou_noir":
+            eligible.append((o, (exits.get(o.subject, o.target),)))
+        else:
+            eligible.append((o, (o.target,)))
+    traversed = {step for o, path in eligible for step in path[:-1]}
+    expected_shields = _protections_before_fourteen(initial, live, result, traversed)
+    framed = {w.id: (w.vi, w.vp) for w in before.worlds}
+    if expected_shields is None or any(framed.get(ident) != shields for ident, shields in expected_shields.items()):
+        return False
+    players = {p.id: p for p in result.players}
+    crossings = crossed_routes_supported(profile)
+    try:
+        if fleet_ambush_supported(profile):
+            suppressed = ({o.subject: o.player for o in live if o.action is Action.SUPPRESS_AMBUSH}
+                          if capture_supported(profile) else {})
+            planned = plan_fleet_ambushes(
+                tuple(eligible), fleets, worlds, players, {o.subject for o in live if CATALOGUE[o.action].exclusive},
+                suppressed=suppressed, fallback=_engine.combat_fallback_supported(profile),
+                alliances=frozenset(result.alliance_grants or ()), crossings=crossings)
+        else:
+            if transit_outside_slice(tuple(eligible), fleets, worlds, crossings=crossings):
+                return False
+            planned = {}
+    except (AmbushOutsideSlice, KeyError, ValueError):
+        return False
+    outcomes = defaultdict(list)
+    for out in result.outcomes:
+        outcomes[out.id].append(out)
+    after = {f.id: f for f in result.phases[labels.index("14")].fleets}
+    covered = Counter()
+    for o in live:
+        if o.action is not Action.ROUTE:
+            continue
+        fleet = fleets[o.subject]
+        trail = [e for e in combat if e.subject == o.subject and (e.kind == "saut_trajet" or e.kind in _AMBUSH_KINDS)]
+        issued = outcomes.get(o.id, [])
+        if not (fleet.vc + fleet.vt):
+            if trail or len(issued) != 1 or issued[0].applied or getattr(issued[0], "reason", None) != "flotte_vide":
+                return False
+            continue
+        ambush = planned.get(o.subject)
+        stopped = ambush is not None and not (ambush.survivor.vc + ambush.survivor.vt)
+        expected = []
+        for index, step in enumerate(o.path[:ambush.step + 1] if stopped else o.path):
+            expected.append(Event("14", "saut_trajet", o.subject, o.player, step))
+            if ambush is not None and ambush.step == index:
+                damage = ambush.damage
+                expected.append(Event("14", "embuscade", o.subject, o.player, step))
+                for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
+                    if amount:
+                        expected.append(Event("14", f"perte_{kind}_embuscade", o.subject, o.player, ambush.defender,
+                                              amount))
+        if trail != expected or len(issued) != 1 or type(issued[0]) is not Outcome:
+            return False
+        if (issued[0].applied, issued[0].reason) != (not stopped, "flotte_vide" if stopped else None):
+            return False
+        landed, survivor = after.get(o.subject), ambush.survivor if ambush is not None else fleet
+        if landed is None or landed.world != (o.path[ambush.step] if stopped else o.path[-1]) or (
+                landed.vc, landed.vt, landed.cargo_mp) != (survivor.vc, survivor.vt, survivor.cargo_mp):
+            return False
+        covered.update(e for e in expected if e.kind in _AMBUSH_KINDS)
+    return covered == published
+
+
 def _valid_result_robot_attacks(initial, orders, result) -> bool:
     """Lot H (NBL-D198, NBL-D200) : issue de chaque attaque de robots, recalculée depuis le lot gelé et les cadres.
 
@@ -1599,6 +2012,11 @@ def _valid_concurrent_robot_attacks(initial, result, labels, forces) -> bool:
     propriétaire et population au cadre « 14 », appartenance à `robots`). Sur un monde touché avant l'attaque
     (robots changés aux poids précédents, tir sur ses populations), où la robotisation au moment de l'attaque n'est pas
     lue de l'instantané, l'attaque seule reste contrôlée par R5 et R8 seulement.
+    Lot Q, bloc B (Q9, NBL-D228) : sur un monde touché avant l'attaque, l'attaque seule est rejouée sur l'état du
+    moment (`_world_at_attack` : cadre qui précède « 14 », moins les populations ou robots tués par les tirs du poids
+    14, neutre si un tir le vide ; robotisation de l'ouverture, des prises et vidages du poids 5 et des tirs) ; et, pour
+    tout monde rejoué, les évènements du conflit publiés au poids 14 sur ce monde (`_ATTACK_REPLAY_KINDS`) sont
+    exactement le bloc rejoué : un doublon, même juste avant le bloc, est refusé.
     """
     contested = {ident: f for ident, f in forces.items() if sum(f.values())}
     if not contested:
@@ -1614,11 +2032,12 @@ def _valid_concurrent_robot_attacks(initial, result, labels, forces) -> bool:
         world, now = before.get(ident), after.get(ident)
         if world is None or now is None:
             return False
+        robotized, block = set(opening), []
         if robot_clash_disturbed(ident, prior):
             if len(players) > 1:
                 return False
-            continue
-        robotized, block = set(opening), []
+            # Lot Q, bloc B (Q9) : attaque seule sur un monde touché avant l'attaque, rejouée sur l'état du moment.
+            world, robotized = _world_at_attack(initial, result, world)
         replay = {ident: world}
         if len(players) > 1:
             _engine._concurrent_robot_attacks(ident, players, replay, robotized, set(), block, Counter())
@@ -1630,10 +2049,86 @@ def _valid_concurrent_robot_attacks(initial, result, labels, forces) -> bool:
             return False
         if (ident in robotized) != (ident in final):
             return False
+        if [e for e in events if e.phase == "14" and e.subject == ident and e.kind in _ATTACK_REPLAY_KINDS] != block:
+            return False  # Lot Q, bloc B (Q9) : ni évènement retiré, ni doublon hors du bloc.
         if not block:
             continue
         starts = [i for i in range(len(events) - len(block) + 1) if events[i:i + len(block)] == block]
         if len(starts) != 1:
+            return False
+    return True
+
+
+# Lot Q, bloc B (Q9, NBL-D228) : évènements que publie le conflit d'une attaque de robots sur le monde visé.
+_ATTACK_REPLAY_KINDS = frozenset(("renfort_robots", "robots_detruits", "populations_tuees", "capture_robots",
+                                  "monde_vide_apres_attaque"))
+
+
+def _robotized_before_fourteen(initial, result):
+    """Mondes robotisés à l'ouverture du poids 14 : ouverture, puis prises et vidages du poids 5 (R6, R8, J)."""
+    robotized = set(initial.robots or ())
+    for e in result.events:
+        if e.phase == "5" and e.kind in ("capture_robots", "robotisation_par_dechargement"):
+            robotized.add(e.subject)
+        elif e.phase == "5" and e.kind in ("monde_vide_apres_dechargement_de_robots",
+                                           "monde_vide_apres_emigration_de_robots"):
+            robotized.discard(e.subject)
+    return robotized
+
+
+def _world_at_attack(initial, result, world):
+    """Lot Q, bloc B (Q9) : monde visé au moment des conflits des attaques de robots, et mondes robotisés alors.
+
+    Cadre qui précède « 14 », moins les populations ou robots tués par les tirs du poids 14 sur ce monde
+    (`populations_tuees_par_tir`, `robots_detruits_par_tir`), neutre et hors des robotisés si un tir le vide
+    (`monde_vide_apres_tir`, NBL-D149). Les déplacements ne changent pas les mondes."""
+    robotized = _robotized_before_fourteen(initial, result)
+    for e in result.events:
+        if e.phase != "14" or e.subject != world.id:
+            continue
+        if e.kind in ("populations_tuees_par_tir", "robots_detruits_par_tir") and type(e.amount) is int:
+            world = replace(world, population=world.population - e.amount)
+        elif e.kind == "monde_vide_apres_tir":
+            world = replace(world, owner=None)
+            robotized.discard(world.id)
+    return world, robotized
+
+
+def _valid_destroyed_populations(initial, orders, result) -> bool:
+    """Lot Q, bloc B (Q9, NBL-D227) : motif `populations_detruites` recalculé hors cargaison de robots.
+
+    Profils de l'attaque de robots sans registre `robot_cargo` (`robotron-attaque/1`, `robotron-emigration/1`,
+    `robotron-bombe/1`, `cargaison-populations/1` à `/3`) ; le registre `robot_cargo` le recalcule déjà
+    (`_valid_result_robot_cargo`). Comme la résolution : au Robotron, publié à chaque tour, 2 points par population
+    humaine tuée par ses robots (poids 5 et 14), sa bombe, ses tirs sur la cargaison ou sur un monde ; à l'Empereur et à
+    l'Antiquaire, −1 par population détruite par sa bombe, ses tirs, ou ses robots du poids 5 (NBL-D219), publié
+    seulement s'il n'est pas nul ; à aucun autre joueur. Les populations tuées du poids 5 sont recalculées par
+    `_valid_robot_rights_and_kills` dans les profils de l'émigration de robots ; celles du poids 14, par le rejeu de
+    l'attaque (`_valid_concurrent_robot_attacks`).
+    """
+    if not robotron_attack_supported(initial.profile) or result.robot_cargo is not None:
+        return True
+    if robotron_emigration_supported(initial.profile) and _valid_robot_rights_and_kills(initial, orders, result) is None:
+        return False
+    roles = {p.id: p.role for p in result.players}
+    killed, destroyed = Counter(), Counter()
+    for e in result.events:
+        if e.kind in ("populations_tuees", "populations_tuees_par_bombe", "populations_detruites_en_cargaison",
+                      "populations_tuees_par_tir"):
+            if type(e.amount) is not int or e.amount < 1:
+                return False
+            killed[e.player] += e.amount
+            if e.kind != "populations_tuees" or e.phase == "5":
+                destroyed[e.player] += e.amount
+    for score in result.scores:
+        published = dict(score.motives).get("populations_detruites")
+        if roles.get(score.player) == "robotron":
+            if published != 2 * killed[score.player]:
+                return False
+        elif roles.get(score.player) in ("empereur", "antiquaire"):
+            if published != (-destroyed[score.player] if destroyed[score.player] else None):
+                return False
+        elif published is not None:
             return False
     return True
 
@@ -1685,6 +2180,7 @@ def _restore_turn(app, plans, record):
                            {w.id: w for w in result.final.worlds})
         except ValueError as exc:
             raise ValueError("point_de_reprise_incoherent") from exc
+        _require(_valid_result_converts(initial, result))
     _require((result.robots is None) == (initial.robots is None))
     if result.robots is not None:
         # Lot R3 : aucun ordre du profil ne crée ni ne retire de robots. Lot R5 (NBL-D87) : seuls les mondes
@@ -1811,6 +2307,7 @@ def _restore_turn(app, plans, record):
             _require(_split_cargo_loss(lost_n[ident] + lost_c[ident], at_14_n[ident], at_14_c[ident])
                      == (lost_n[ident], lost_c[ident]))
         _require(all(martyred[ident] <= lost_c[ident] for ident in martyred))
+        _require(_valid_cargo_martyrs(result))
         for score in result.scores:
             _require(dict(score.motives).get("martyrs", 0) == MARTYR_POINTS * faithful[score.player])
     _require((result.robot_cargo is None) == (initial.robot_cargo is None))
@@ -1826,6 +2323,9 @@ def _restore_turn(app, plans, record):
     _require(_valid_result_robot_attacks(initial, batch.engine_batch.orders, result))
     _require(_valid_result_robot_transforms(batch.engine_batch.orders, result))
     _require(_valid_crossed_routes(initial, batch.engine_batch.orders, result))
+    _require(_valid_result_routes(initial, batch.engine_batch.orders, result))
+    _require(_valid_destroyed_populations(initial, batch.engine_batch.orders, result))
+    _require(_valid_emigration_captures_ordered(result))
     _require((result.jihad is None) == (initial.jihad is None))
     if result.jihad is not None:
         try:

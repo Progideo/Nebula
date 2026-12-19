@@ -856,10 +856,12 @@ def check_turn(stats, state, result, app):
                                         for f in report.foreign_fleets)
 
 
-def fuzz_game(rng, seed, tally, with_orders=2, without=1, idle=3):
+def fuzz_game(rng, seed, tally, with_orders=2, without=1, idle=3, restore=False):
     """Une partie sur `GameTurns` : `with_orders` tours avec ordres (rapports publiés, dépôt, second dépôt sans
     les ordres refusés, `close`, `resolve`, `publish`), puis `without` tours sans ordre. Chaque lot accepté est
-    aussi résolu seul (les autres joueurs sans ordre), suivi de `idle` tours sans ordre (NBL-D70)."""
+    aussi résolu seul (les autres joueurs sans ordre), suivi de `idle` tours sans ordre (NBL-D70).
+    `restore` (lot Q, bloc B) : après chaque tour publié, la partie entière passe par le point de reprise
+    (`reprises_exactes` ou `reprise_refusee:<motif>`)."""
     stats, alone, combined, deposits = tally
     start = cargo_state(rng, seed)
     if chain(start, (), seed, 0):
@@ -868,7 +870,7 @@ def fuzz_game(rng, seed, tally, with_orders=2, without=1, idle=3):
     now = [H - TICK]
     app = GameTurns({"compte-" + p.id.lower(): p.id for p in start.players},
                     tuple(view(p.id, start) for p in start.players), clock=lambda: now[0], mode=Mode.AUTOMATED)
-    state, deadline = start, H
+    state, deadline, plans = start, H, {}
     for step in range(with_orders + without):
         app.open(state, deadline)
         now[0] = deadline - TICK
@@ -919,6 +921,15 @@ def fuzz_game(rng, seed, tally, with_orders=2, without=1, idle=3):
         result = app._publication._resolved[state.turn].result
         stats["tours_resolus"] += 1
         stats["tours_sans_ordre_resolus"] += not lots
+        if restore:
+            plans[state.turn] = _checkpoint.DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, tuple(
+                _checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+            payload = _checkpoint.capture(app, plans)
+            try:
+                restored, again = _checkpoint.restore(payload, lambda: deadline)
+                stats["reprises_exactes"] += _checkpoint.capture(restored, again) == payload
+            except ValueError as error:
+                stats["reprise_refusee:" + str(error)] += 1
         if resolve_turn(state, batch.engine_batch, seeded_draws(draws)) != result:
             stats["rejeu_different"] += 1
         check_turn(stats, state, result, app)

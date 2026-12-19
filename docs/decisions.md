@@ -6061,6 +6061,141 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Mesures** : voir [Lot Q — bloc A](parite-depot-resolution.md#lot-q--bloc-a).
 - **Reporté** : aucun point du bloc A n’exige un nouveau format publié.
 
+## NBL-D225 — Lot Q, bloc B (Q7) : embuscade de tout trajet recalculée à la reprise (acceptée le 19 décembre 2026)
+
+- **Trou** : `_checkpoint._valid_crossed_routes` ne contrôlait l’embuscade que sur un trajet croisé par le mouvement
+  d’un autre joueur (« Ailleurs, rien n’est contrôlé ici »). Une contrefaçon qui retirait l’`embuscade` et ses pertes
+  d’un trajet ordinaire, les cadres suivants rendant ses vaisseaux à la flotte, était acceptée (`neutralisation-mines/1`,
+  graine 23 : F5 perd 11 VC ; `pilote-ordinaire/6`, graine 0 : F1 vidée et immobilisée, NBL-D167).
+- **Décision** : nouveau contrôle `_checkpoint._valid_result_routes`, tous profils, tout tour où le lot gelé a un
+  trajet. Il refait l’état de la résolution juste avant les déplacements du poids 14 (flottes du cadre qui précède
+  « 14 » moins leurs pertes de combat publiées ; mondes du même cadre moins les VI et VP perdus au poids 14, neutres si
+  un tir sur les populations les vide), puis appelle la fonction de la résolution : `plan_fleet_ambushes` dans les
+  profils à embuscade (mêmes paramètres : ordres exclusifs restés au lot, `Z m`, repli P8, alliances, croisements),
+  `transit_outside_slice` ailleurs. Le plan ne doit pas lever ; chaque trajet d’une flotte non vide publie exactement
+  ses sauts, son `embuscade` et ses pertes, son issue (appliquée, ou `flotte_vide` si l’embuscade la vide) et finit,
+  au cadre « 14 », sur le monde et avec les VC, VT et MP du plan ; aucun autre évènement d’embuscade n’est admis, et
+  aucun hors des profils à embuscade. Le trajet d’une flotte vidée par les tirs ne publie aucun saut.
+- **Contrefaçons refusées** (`point_de_reprise_incoherent`, `tests/test_lot_q_reprise.py`,
+  `AmbushCheckpointTests`) : embuscade retirée d’un trajet qui continue ; embuscade retirée d’un trajet vidé.
+- **Niveau de confiance** : les pertes de combat du poids 14 et les VI et VP perdus restent lus des évènements publiés
+  (le combat n’est pas recalculé, NBL-D226).
+- **Politique de version (NBL-D55)** : aucun changement de résolution, de format publié ni de dépôt ; un point de
+  reprise légitime se reprend exactement (mesures de NBL-D233).
+
+## NBL-D226 — Lot Q, bloc B (Q8) : montants des embuscades recalculés ; combat non recalculé (acceptée le 19 décembre 2026)
+
+- **Trou** : les montants d’une embuscade (`perte_{vc,vt,mp}_embuscade`) n’étaient jamais recalculés (NBL-D213 :
+  « comme pour toute embuscade ») ; une perte changée d’une unité, cadres accordés, était acceptée.
+- **Décision** : les montants viennent du plan de NBL-D225 (`resolve_ambush_attack` de l’auteure et de la victime,
+  ATT, DEF et CAR des fiches du résultat, cargaison de MP d’après les tirs) ; l’auteure est celle du plan.
+- **Contrefaçons refusées** (`AmbushCheckpointTests.test_q8_amounts_are_recalculated`) : perte de VC −1 et +1.
+- **Limite (combat)** : le combat du poids 14 (tirs de flotte, chaînes, tirs concentrés, fuites, cargaison) n’est pas
+  recalculé. Il faudrait refaire les agressions des tirs sur les protections et sur les mondes, la cargaison au
+  poids 14 (populations, convertis, robots) et les règles de repli P8, pour tous les profils : effort L, laissé à un
+  lot dédié. Les montants du combat restent lus des évènements (contrôles existants : partage N / C / R, motifs `cible_vide`
+  et `tireur_vide`, NBL-D162 à NBL-D167, NBL-D209).
+
+## NBL-D227 — Lot Q, bloc B (Q9) : motif `populations_detruites` recalculé hors cargaison de robots (acceptée le 19 décembre 2026)
+
+- **Trou** : le motif n’était recalculé qu’avec le registre `robot_cargo` (`robotron-cargaison/1`, `robotron-tirs/1`).
+  Dans `robotron-attaque/1`, `robotron-emigration/1`, `robotron-bombe/1` et `cargaison-populations/1` à `/3`, un motif
+  du Robotron changé de ±2 était accepté.
+- **Décision** : `_checkpoint._valid_destroyed_populations`, mêmes règles que la résolution : au Robotron, publié à
+  chaque tour, 2 points par population humaine tuée par ses robots (poids 5 et 14), sa bombe, ses tirs sur une
+  cargaison ou sur un monde ; à l’Empereur et à l’Antiquaire, −1 par population détruite par sa bombe, ses tirs ou ses
+  robots du poids 5 (NBL-D219), publié seulement s’il n’est pas nul ; aucun autre joueur. Dans les profils de
+  l’émigration de robots, les populations tuées au poids 5 sont recalculées par `_valid_robot_rights_and_kills` (celui
+  de R8, désormais aussi sans registre de cargaison) ; celles du poids 14, par le rejeu de l’attaque (NBL-D228).
+- **Contrefaçons refusées** (`SingleRobotAttackTests.test_score_outside_robot_cargo_is_recalculated`) : motif −2, +2.
+
+## NBL-D228 — Lot Q, bloc B (Q9) : attaque de robots d’un seul joueur, doublon et monde touché (acceptée le 19 décembre 2026)
+
+- **Trous** : (b) le rejeu (`_valid_concurrent_robot_attacks`) exigeait un bloc contigu, pas l’absence de doublon :
+  une copie d’un évènement du bloc placée juste avant lui était acceptée ; (c) sur un monde touché avant l’attaque
+  (`robot_clash_disturbed` : robots changés au poids 5, tir sur ses populations au poids 14), l’attaque seule n’était
+  contrôlée que par R5 et R8 : survivants, propriétaire ou capture contrefaits étaient acceptés.
+- **Décision** : (b) pour tout monde rejoué, les évènements du conflit publiés au poids 14 sur ce monde
+  (`renfort_robots`, `robots_detruits`, `populations_tuees`, `capture_robots`, `monde_vide_apres_attaque`) sont
+  exactement le bloc rejoué ; de même au poids 5 pour les arrivées de robots rejouées du lot J (évènements qui suivent
+  les captures par émigration). (c) l’attaque seule d’un monde touché est rejouée (`_robot_assault`) sur l’état du
+  moment (`_world_at_attack`) : cadre qui précède « 14 », moins les populations ou robots tués par les tirs du poids
+  14, neutre si un tir le vide ; robotisation de l’ouverture, des prises et vidages du poids 5 et des tirs. Les attaques
+  concurrentes sur un monde touché lèvent toujours à la résolution (NBL-D201) et restent refusées.
+- **Contrefaçons refusées** (`SingleRobotAttackTests`) : doublon de `populations_tuees`, `robots_detruits` ou
+  `capture_robots` juste avant le bloc (avec ou sans motif accordé) ; sur un monde touché par un tir (`robotron-tirs/1`) :
+  survivants, propriétaire, capture retirée, populations tuées réduites.
+
+## NBL-D229 — Lot Q, bloc B (Q10) : place de `capture_emigration` au poids 5 (acceptée le 19 décembre 2026)
+
+- **Trou** : au rejeu du lot J (`_valid_robot_emigration_clashes`), la liste des captures du monde était comparée, pas
+  leur place : une `capture_emigration` déplacée après le conflit des robots, ou avant le déchargement qui la cause,
+  était acceptée.
+- **Décision** : `_checkpoint._valid_emigration_captures_ordered`, tous profils : comme la résolution, les
+  `capture_emigration` du poids 5 sont publiées ensemble, dans l’ordre des mondes, après toutes les arrivées et avant
+  les conflits des robots arrivés et l’arrivée des robots construits, qui suivent seuls.
+- **Contrefaçons refusées** (`EmigrationCapturePositionTests`) : capture déplacée après le bloc rejoué ; avant le
+  déchargement.
+
+## NBL-D230 — Lot Q, bloc B (Q11) : registre final des convertis recalculé (acceptée le 19 décembre 2026)
+
+- **Trou** : `result.converts` n’était pas recalculé (NBL-D184, NBL-D190) ; un registre contrefait (+5 convertis, un
+  monde ajouté ou retiré) était accepté.
+- **Décision** : `_checkpoint._valid_result_converts`, profils à convertis. Les convertis de chaque monde, Foi par
+  Foi, partent de l’instantané et suivent les évènements publiés dans l’ordre de la résolution (surpopulation,
+  émigration, déchargement et chargement de convertis, déconversion, tirs sur les populations) ; l’étape
+  « Conversion » est rejouée par `_apply_conversion`, la fonction de la résolution, sur les mondes et flottes du cadre
+  « 14 » et les tirages publiés (eux-mêmes contrôlés par le plan) : ses évènements doivent être ceux du rejeu. À la mise
+  au point, un monde entièrement converti avant la croissance le reste. Le registre final doit être ce recalcul.
+- **Limite** : une émigration vers un trou noir (`emigration_perdue`) ne publie pas les convertis partis ; pour ce
+  monde, le registre est seulement encadré (au plus le recalcul, au moins le recalcul moins le nombre émigré), et
+  l’étape « Conversion » n’est pas rejouée (ses évènements sont lus). La déconversion (tirages du poids 9) et la
+  mortalité par surpopulation sont lues de leurs évènements, non rejouées.
+- **Contrefaçons refusées** (`ConvertsRegisterTests`) : +5, −1, monde ajouté, monde retiré, conversion gonflée avec
+  registre accordé.
+
+## NBL-D231 — Lot Q, bloc B (Q13) : protections des mondes traversés recalculées (acceptée le 19 décembre 2026)
+
+- **Trou** : les VI et VP d’un monde traversé étaient lus des cadres publiés, et aucun contrôle ne les reliait à la
+  traversée hors trajet croisé : un résultat qui traverse un monde protégé d’un autre joueur (la résolution lève
+  `interaction_en_trajet_hors_tranche`) était accepté, cadres accordés ou non à l’instantané.
+- **Décision** : dans `_valid_result_routes` (NBL-D225), les VI et VP de chaque monde traversé au cadre qui précède
+  « 14 » doivent être ceux que donnent l’instantané et le lot gelé (`_protections_before_fourteen`) : sondages du
+  poids 2 (−1), constructions du poids 3 (+x), robots transformés en VI ou VP (+x/2), VI transformés en industries
+  (− coût de la classe), transferts du poids 11 (lus sur les évènements, chacun rattaché à un ordre appliqué de même
+  sujet, joueur et montant). Les tirs du poids 14 sur les protections sont ensuite déduits (évènements publiés) et
+  `plan_fleet_ambushes` ou `transit_outside_slice` décide, comme la résolution.
+- **Contrefaçons refusées** (`TraversedProtectionsTests`, `pilote-ordinaire/6`, graine 11, trajet d’A par W3, monde de
+  P) : instantané avec 2 VI de P sur W3, cadres accordés (la résolution lève) ; même instantané, cadres sans les VI ;
+  cadres avec 2 VI que l’instantané n’a pas.
+- **Limite** : seuls les mondes traversés sont recalculés ; les pertes du poids 14 sur les protections restent lues
+  des évènements (tirs sur les protections non recalculés, comme le combat).
+
+## NBL-D232 — Lot Q, bloc B (Q12) : martyrs en cargaison, borne basse et tir isolé exact (acceptée le 19 décembre 2026)
+
+- **Trou** : les martyrs d’une flotte étaient seulement bornés par le haut (`martyred <= lost_c`) : retirer
+  `martyrs_en_cargaison` et le motif `martyrs` était accepté.
+- **Décision** : `_checkpoint._valid_cargo_martyrs`, comme `cargo_casualties` de la résolution (NBL-D134) : un tireur
+  fait des martyrs sauf s’il est le propriétaire de la flotte ou la cible de son Jihad. Une perte de convertis d’un tir
+  isolé porte la flotte tireuse, dont l’auteur est celui de `populations_detruites_en_cargaison` : sans perte d’un tir
+  concentré sur la flotte, les martyrs de chaque auteur sont exactement ses convertis tués (aucun pour un tireur qui
+  n’en fait pas). Avec un tir concentré, les martyrs d’un auteur sont au plus sa part publiée, au moins ceux de ses tirs
+  isolés, et leur somme au moins les convertis perdus moins les parts des tireurs qui ne font pas de martyrs.
+- **Limite** : le partage N / C d’un tir concentré entre les tireurs (au prorata des puissances, NBL-D60) n’est pas
+  refait : borne basse et borne haute seulement.
+- **Contrefaçons refusées** (`CargoMartyrsTests`) : martyrs et motif retirés ; martyr imputé au propriétaire.
+
+## NBL-D233 — Lot Q, bloc B : outils et mesures (acceptée le 19 décembre 2026)
+
+- **Outils** : `tests/parite_fuzz.py` : `--reprise-embuscades` (chaque tour avec ordres qui publie une embuscade) et
+  `--reprise-tous` (chaque tour avec ordres qui se résout), cycle réel puis point de reprise, comme `--reprise-l` ;
+  `tests/tours_combines_mesure.py parties … --reprise-tous` (chaque tour combiné résolu) ;
+  `tests/robotron_mi_partie.py … --reprise` (toute la partie reprise après chaque tour publié) ;
+  `tests/reprise_lot_q_mesure.py` (parties de la chaîne du Missionnaire : conversion, émigration, déconversion, Jihad) ;
+  `fuzz_game(…, restore=True)` de `test_missionnaire_cargaison` et `fuzz_game(…, restore_all=True)` de
+  `test_missionnaire_tirs`. Paramètres nouveaux tous optionnels ; aucun double de test touché.
+- **Mesures** : voir [Lot Q — bloc B](parite-depot-resolution.md#lot-q--bloc-b).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

@@ -2613,6 +2613,101 @@ PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py --comparer sc_ref.js
   contrôlés sur la possession.
 - Q16, Q19, Q21, Q22 : règles tranchées (NBL-D223), levées maintenues jusqu’aux blocs moteur.
 
+## Lot Q — bloc B
+
+Lot Q, bloc B ([NBL-D225](decisions.md) à [NBL-D233](decisions.md)) : trous du point de reprise (points Q7 à Q13 de
+l’inventaire). Le point de reprise ne rejoue pas la résolution : il contrôle le `Resolution` stocké contre
+l’instantané, le lot gelé et le plan de tirages. Ce bloc ajoute des contrôles. Il ne change ni la résolution, ni le
+format publié, ni le dépôt (NBL-D70 inchangé, NBL-D55 : aucune version de profil nouvelle). Les paramètres nouveaux
+des outils sont tous optionnels. Les doubles de `BlockadeWindow`, `plan_piracy` et `_apply_piracy` ne sont pas touchés.
+
+### Règles
+
+| Point | Contrôle | Code | Contrefaçons refusées (`point_de_reprise_incoherent`) |
+|---|---|---|---|
+| Q7 | Embuscade de tout trajet recalculée par `plan_fleet_ambushes` (ou `transit_outside_slice`), sur l’état d’avant les déplacements du poids 14 (NBL-D225) | `_valid_result_routes` | embuscade retirée d’un trajet qui continue (`neutralisation-mines/1`, graine 23) ; embuscade retirée d’un trajet vidé (`pilote-ordinaire/6`, graine 0) |
+| Q8 | Montants des embuscades recalculés ; combat lu (NBL-D226) | `_valid_result_routes` | perte de VC −1, +1 |
+| Q9 a | Motif `populations_detruites` recalculé hors registre `robot_cargo` (NBL-D227) | `_valid_destroyed_populations` | motif du Robotron −2, +2 |
+| Q9 b | Évènements du conflit sur un monde rejoué : exactement le bloc rejoué (NBL-D228) | `_valid_concurrent_robot_attacks`, `_valid_robot_emigration_clashes` | doublon de `populations_tuees`, `robots_detruits`, `capture_robots` juste avant le bloc, motif accordé ou non |
+| Q9 c | Attaque seule d’un monde touché rejouée sur l’état du moment (NBL-D228) | `_world_at_attack`, `_robot_assault` | survivants, propriétaire, capture retirée, populations tuées réduites (`robotron-tirs/1`) |
+| Q10 | `capture_emigration` du poids 5 groupées, dans l’ordre des mondes, avant les conflits des robots arrivés (NBL-D229) | `_valid_emigration_captures_ordered` | capture déplacée après le bloc rejoué ; avant le déchargement |
+| Q11 | Registre final des convertis recalculé ; étape « Conversion » rejouée par `_apply_conversion` (NBL-D230) | `_valid_result_converts` | +5, −1, monde ajouté, monde retiré, conversion gonflée avec registre accordé |
+| Q12 | Martyrs en cargaison : exacts sans tir concentré, bornés sinon (NBL-D232) | `_valid_cargo_martyrs` | martyrs et motif retirés ; martyr imputé au propriétaire |
+| Q13 | VI et VP des mondes traversés recalculés depuis l’instantané et le lot gelé (NBL-D231) | `_protections_before_fourteen` | instantané avec 2 VI de P sur W3, cadres accordés (la résolution lève) ; même instantané, cadres sans VI ; cadres avec 2 VI que l’instantané n’a pas |
+
+Avant correction, chacune de ces contrefaçons était acceptée par le point de reprise (`None`) ; tests dans
+`tests/test_lot_q_reprise.py` (14 tests).
+
+### Mesure
+
+**Reprises.** Chaque tour résolu par le cycle réel est repris depuis son point de reprise. Un faux refus est un tour
+légitime que le point de reprise refuse.
+
+| Outil | Tours repris exacts | Faux refus |
+|---|---|---|
+| `parite_fuzz.py 300 --reprise-tous`, bases 20261213 / 7 / 99 | 6 936 / 6 895 / 6 883 | 0 |
+| idem `--pirates` | 2 336 / 2 312 / 2 308 | 0 |
+| `parite_fuzz.py 300 --reprise-l`, bases 20261213 / 7 / 99 | 165 / 199 / 161 | 0 |
+| idem `--pirates` | 114 / 126 / 112 | 0 |
+| `parite_fuzz.py 300 --reprise-m`, bases 20261213 / 7 / 99 | 41 / 34 / 26 | 0 |
+| idem `--pirates` | 32 / 25 / 32 | 0 |
+| `parite_fuzz.py 300 --reprise-o`, bases 20261213 / 7 / 99 | 1 / 1 / 0 | 0 |
+| idem `--pirates` | 2 / 1 / 0 | 0 |
+| `parite_fuzz.py 300 --reprise-embuscades`, bases 20261213 / 7 / 99 | 34 / 27 / 30 | 0 |
+| idem `--pirates` | 31 / 27 / 41 | 0 |
+| `parite_fuzz.py 300 --profils=embuscade-orbite/1,traversee-trou-noir/1,alliances/1` : `-tous` / `-l` / `-m` / `-o` / `-embuscades` | 1 232 / 36 / 7 / 1 / 6 | 0 |
+| `tours_combines_mesure.py scenes 8 1500 --reprise-tous` | 7 393 (tous les tours combinés résolus) | 0 |
+| `tours_combines_mesure.py parties 21 60 --reprise-tous` | 13 099 (13 119 tours, 20 levés à la résolution) | 0 |
+| `robotron_mi_partie.py 11 40 -1 5 <mode> --reprise` : `attaque`, `emigration`, `bombe`, `cargaison`, `cargaison-c3`, `cargaison-c4`, `robotron-cargaison`, `robotron-tirs` | 494, 497, 509, 500, 507, 499, 505, 506 (tous les tours résolus) | 0 |
+| `reprise_lot_q_mesure.py 1 300` (chaîne du Missionnaire : conversion, émigration, déconversion, Jihad) | 3 531 (875, 861, 895, 900) | 0 |
+| `fuzz_game(…, restore=True)` de `test_missionnaire_cargaison`, 300 parties | 900 / 900 | 0 |
+| `fuzz_game(…, restore_all=True)` de `test_missionnaire_tirs`, 300 parties (1 196 convertis tués, 766 martyrs) | 885 / 885 | 0 |
+
+Dans `alliances/1`, le dépôt du cycle refuse des lots du générateur (`depot_refuse_au_cycle` : 512 sous `--reprise-tous`,
+21 sous `--reprise-l`) : ces tours ne sont pas résolus et n’atteignent pas le point de reprise. Le décompte est le même
+sur `1f5d14d` (21 sous `--reprise-l`). La chaîne du Missionnaire a 28 tours levés à la résolution
+(`surpopulation_et_mine_hors_tranche`, comportement de la base), non comptés.
+
+**Résolution inchangée.** Référence `1f5d14d` (bloc A, copie `git archive` dans `/tmp/q/b_base`, outils de la
+référence), candidat la branche, processus séparés.
+
+| Mesure | Résultat |
+|---|---|
+| `parite_fuzz.py 300 --traces`, bases 20261213 / 7 / 99 (3 600 galaxies chacune) | identiques octet pour octet ; 13 872 / 13 790 / 13 766 tours résolus des deux côtés |
+| idem `--pirates` (1 200 galaxies) | identiques octet pour octet ; 4 672 / 4 624 / 4 616 tours |
+| `--profils=embuscade-orbite/1,traversee-trou-noir/1,alliances/1` | identiques octet pour octet ; 3 488 tours |
+| `tours_combines_mesure.py scenes 8 1500 --traces` | identiques octet pour octet (7 393 tours) |
+| `tours_combines_mesure.py parties 21 10 --traces` | identiques octet pour octet (2 221 entrées) |
+
+Rejouer :
+
+```sh
+PYTHONPATH=src:tests python3 -m unittest tests/test_lot_q_reprise.py
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --reprise-tous --base=7       # et --pirates, --reprise-l/-m/-o/-embuscades
+PYTHONPATH=src:tests python3 tests/tours_combines_mesure.py parties 21 60 --reprise-tous
+PYTHONPATH=src:tests python3 tests/robotron_mi_partie.py 11 40 -1 5 robotron-tirs --reprise
+PYTHONPATH=src:tests python3 tests/reprise_lot_q_mesure.py 1 300
+mkdir -p /tmp/q/b_base && git archive 1f5d14d | tar -x -C /tmp/q/b_base
+(cd /tmp/q/b_base && PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > ref.json)
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py 300 --traces > cand.json
+PYTHONPATH=src:tests python3 tests/parite_fuzz.py --comparer /tmp/q/b_base/ref.json cand.json
+```
+
+### Limites du bloc B
+
+- Q8 : le combat du poids 14 n’est pas recalculé : tirs de flotte, tirs concentrés, tirs sur les protections et sur
+  les mondes, cargaison au poids 14. Ses montants restent lus des évènements, sous les contrôles existants. Le refaire
+  demande un lot dédié (effort L).
+- Q11 : une émigration vers un trou noir (`emigration_perdue`) ne publie pas les convertis partis. Sur ce tour, le
+  registre du monde est seulement encadré, et l’étape « Conversion » n’est pas rejouée. La déconversion et la mortalité
+  par surpopulation sont lues de leurs évènements.
+- Q12 : avec un tir concentré sur la flotte, les martyrs de chaque auteur sont bornés, non exacts : le partage N / C
+  entre les tireurs n’est pas refait.
+- Q13 : seuls les mondes traversés sont recalculés. Les pertes de VI et VP du poids 14 restent lues des évènements.
+- Q9 : les attaques concurrentes sur un monde touché lèvent toujours à la résolution (NBL-D201). Le point de reprise
+  refuse donc tout résultat de ce cas.
+- Q7 : les pertes de combat du poids 14 qui précèdent les déplacements sont lues, non recalculées (même limite que Q8).
+
 ## Limites
 
 - **Refus sans ordre déplacé, sans D13 : levé par P4.** Sous P1 seul, le siège

@@ -33,7 +33,8 @@ tire les profils du piratage automatique avec un Pirate (`PIRATE_PROFILES`).
 `P8_CODES` (lot P8), avec `--seul-l`, seul un refus `interaction_en_trajet_hors_tranche` (lot L, NBL-D208) ;
 `--reprise-l` passe chaque tour avec ordres où joue la règle de L par un cycle réel et le point de reprise ;
 `--seul-m` et `--reprise-m` font de même pour la règle de M (NBL-D211), `--seul-o` et `--reprise-o` pour celle
-de O (NBL-D214) ; `--base=<graine>` change la graine de base
+de O (NBL-D214) ; lot Q, bloc B : `--reprise-embuscades` fait de même pour chaque tour avec ordres qui publie une
+embuscade, `--reprise-tous` pour chaque tour avec ordres qui se résout ; `--base=<graine>` change la graine de base
 (20261213 par défaut) des galaxies tirées ; avec `--expliquer-p6`, un autre refus
 dû aux ordres qui change est rejoué (`deposit_changes`) : il est admis si chaque lot refusé par le dépôt de P6
 levait seul. Le fuzz
@@ -697,6 +698,17 @@ def o_rule_played(state, orders, seed):
         return outcome_of(state, orders, seed)[1] in O_CODES
 
 
+def ambush_played(state, orders, seed):
+    """Lot Q, bloc B (`--reprise-embuscades`) : le tour se résout et publie une embuscade."""
+    result, refusal = outcome_of(state, orders, seed)
+    return refusal is None and any(e.kind == "embuscade" for e in result.events)
+
+
+def resolved_played(state, orders, seed):
+    """Lot Q, bloc B (`--reprise-tous`) : le tour avec ordres se résout."""
+    return outcome_of(state, orders, seed)[1] is None
+
+
 def _open_game(state, clock):
     """Partie ouverte sur l'instantané tiré : rapports de `test_cargaison_declarations`, avec la rubrique des noms
     publiés (profils des noms gelés) et l'amorce des trésors (profils de la toile)."""
@@ -882,9 +894,10 @@ def main(argv):
         return print(compare_files(*argv[1:3], explain="--expliquer-p6" in flags, pirates=pirates, only=only))
     seeds = int(argv[1]) if len(argv) > 1 else 400
     base = next((int(a.split("=", 1)[1]) for a in flags if a.startswith("--base=")), 20261213)
-    if "--reprise-l" in flags or "--reprise-m" in flags or "--reprise-o" in flags:
+    if {"--reprise-l", "--reprise-m", "--reprise-o", "--reprise-embuscades", "--reprise-tous"} & flags:
         played = (o_rule_played if "--reprise-o" in flags else m_rule_played if "--reprise-m" in flags
-                  else l_rule_played)
+                  else ambush_played if "--reprise-embuscades" in flags
+                  else resolved_played if "--reprise-tous" in flags else l_rule_played)
         total = Counter()
         for name, profile in profiles:
             with _profile_scope(profile, before):

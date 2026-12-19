@@ -37,6 +37,10 @@ Structure (différente de `fuzz_state` / `fuzz_orders` de la recette et de `fuzz
 - chaque lot accepté est rejoué seul puis 3 tours sans ordre ; une levée est classée « monde_non_observe »
   si retirer les entrées en monde non observé la fait disparaître, ou si le lot réduit (ddmin) ne tient
   qu'à ces entrées ; sinon « SEUL ». Un tour n'est mesuré que si la base le résout sans aucun lot.
+
+Lot Q, bloc B : avec `--reprise` (sixième argument ou n'importe où après le cinquième), chaque tour publié de chaque
+partie passe par le point de reprise (`_checkpoint.capture` de toute la partie, puis `restore`) : compteurs
+`reprise_ok` (reprise exacte, même capture) et `REPRISE_<motif>`.
 """
 import random
 import sys
@@ -221,6 +225,9 @@ def make_start(rng, seed, robots=False, construction=False, attack=False, emigra
     return state, reports
 
 
+RESTORE = None  # Lot Q, bloc B (`--reprise`) : compteurs des reprises, sinon aucune reprise.
+
+
 class Game:
     def __init__(self, state, reports):
         self.now = [H - TICK]
@@ -278,6 +285,18 @@ class Game:
             return f"{type(e).__name__}:{e}", None
         self.app.publish(self.state.turn)
         result = self.app._publication._resolved[self.state.turn].result
+        if RESTORE is not None:
+            # Lot Q, bloc B : toute la partie passe par le point de reprise après chaque tour publié.
+            from nebula import _checkpoint
+            plans = self.__dict__.setdefault("plans", {})
+            plans[self.state.turn] = _checkpoint.DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, tuple(
+                _checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+            payload = _checkpoint.capture(self.app, plans)
+            try:
+                app2, plans2 = _checkpoint.restore(payload, lambda: self.deadline)
+                RESTORE["reprise_ok" if _checkpoint.capture(app2, plans2) == payload else "REPRISE_differente"] += 1
+            except ValueError as error:
+                RESTORE["REPRISE_" + str(error)] += 1
         replay = resolve_turn(self.state, batch.engine_batch, seeded_draws(seed))
         self.state = nxt(self.state, result)
         self.deadline += timedelta(days=7)
@@ -866,6 +885,9 @@ def play(base, count, warm=-1, fuzz_turns=5, robots=False, construction=False, a
 
 
 if __name__ == "__main__":
+    if "--reprise" in sys.argv:
+        sys.argv.remove("--reprise")
+        RESTORE = Counter()
     base, count = int(sys.argv[1]), int(sys.argv[2])
     warm = int(sys.argv[3]) if len(sys.argv) > 3 else 7
     fz = int(sys.argv[4]) if len(sys.argv) > 4 else 4
@@ -878,6 +900,8 @@ if __name__ == "__main__":
                                         robot_cargo=extra == "robotron-cargaison",
                                         world_fire=extra == "robotron-tirs")
     print("STATS", dict(sorted(stats.items())))
+    if RESTORE is not None:
+        print("REPRISES", dict(sorted(RESTORE.items())))
     print("ALONE", dict(alone))
     print("TALLY", {k: dict(v) for k, v in sorted(tally.items())})
     for seed, step, pid, state, orders, bad, report, seedk in samples[:5]:

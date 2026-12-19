@@ -44,7 +44,9 @@ poids 5) ; ces tours jouent aussi la reprise. Lot K (NBL-D206, `CODES_K`) : `par
 chaque tour combiné mesuré, la partie avançant comme avant K ; la référence se lance avec le `src` de `main` et ces
 outils (`PYTHONPATH=<main>/src:tests`), et `--comparer` admet qu'un tour qui levait `interaction_en_trajet_hors_tranche`
 soit nouvellement résolu. `parties … --reprise` passe chaque tour combiné où joue la règle de K par un cycle réel
-ouvert sur les rapports publiés du tour précédent, puis par le point de reprise.
+ouvert sur les rapports publiés du tour précédent, puis par le point de reprise. Lot Q, bloc B : `scenes … --reprise-tous`
+et `parties … --reprise-tous` passent chaque tour combiné résolu (et non seulement ceux d'une règle) par le cycle réel
+et le point de reprise.
 """
 
 from collections import Counter
@@ -421,13 +423,14 @@ def g_open(g, state, clock):
     return app
 
 
-def parties(seed0, count, modes=None, stats=None, restore=False, traces=None):
+def parties(seed0, count, modes=None, stats=None, restore=False, traces=None, restore_all=False):
     """Parties de `robotron_mi_partie.py` : à chaque tour mesuré, tour combiné de tous les lots acceptés, et de
     chaque paire ; la partie avance avec les lots qui se résolvent ensemble. `restore` (lot K) : chaque tour combiné
     résolu où joue la règle de K (trajet croisé, NBL-D206) passe aussi par un cycle réel et le point de reprise.
     `traces` (lot K) : clé -> code ou empreinte de chaque tour combiné mesuré ; la partie avance alors comme avant K
     (un tour où joue la règle de K est traité comme une levée), pour que les parties de la référence et du candidat
-    restent les mêmes et se comparent tour par tour (`--comparer`)."""
+    restent les mêmes et se comparent tour par tour (`--comparer`). `restore_all` (lot Q, bloc B, `--reprise-tous`) :
+    chaque tour combiné résolu passe par le cycle réel et le point de reprise, que la règle de K joue ou non."""
 
     def blocked(state, orders, seed):
         res, err = rm.run(state, orders, seed)
@@ -495,9 +498,9 @@ def parties(seed0, count, modes=None, stats=None, restore=False, traces=None):
                         if err:
                             stats[kind + "_levees"] += 1
                             stats["combine:" + err.split(":", 1)[1]] += 1
-                        elif k_rule_played(orders, res):
-                            stats["regle_k"] += 1
-                            if restore:
+                        elif restore_all or k_rule_played(orders, res):
+                            stats["regle_k"] += k_rule_played(orders, res)
+                            if restore or restore_all:
                                 try:
                                     why = cycle_restore(g.state, [(pid, lots[pid]) for pid in group], seedk,
                                                         open_game=lambda st, clock, g=g: g_open(g, st, clock))
@@ -564,7 +567,8 @@ def main(argv):
             return 0
     else:
         traces = {} if "--traces" in flags else None
-        stats = parties(seed0, count, rest or None, restore="--reprise" in flags, traces=traces)
+        stats = parties(seed0, count, rest or None, restore="--reprise" in flags, traces=traces,
+                        restore_all="--reprise-tous" in flags)
         if traces is not None:
             json.dump(traces, sys.stdout, sort_keys=True)
             for key, value in sorted(stats.items()):  # Compteurs sur la sortie d'erreur.
