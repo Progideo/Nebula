@@ -73,7 +73,7 @@ lancés dans des processus séparés, `PYTHONPATH=<src d'une autre version>:test
 compare deux traces. `--classes=...` restreint les classes tirées (chaque classe nommée au moins une fois).
 """
 from collections import Counter, defaultdict
-from dataclasses import asdict, replace
+from dataclasses import asdict, fields, replace
 from datetime import timedelta
 from hashlib import sha256
 import json
@@ -81,8 +81,8 @@ import random
 import sys
 
 from nebula.coloniser import (
-    COMPLETE_PROFILE, Action, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, MiningWorld, Order, UnsupportedScenario,
-    World, _check_snapshot, frozen_names_supported, resolve_turn,
+    COMPLETE_PROFILE, Action, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, MiningWorld, Order, PlunderedWorld,
+    UnsupportedScenario, World, _check_snapshot, frozen_names_supported, resolve_turn,
 )
 from nebula.galaxy import GalaxySpec, generate_galaxy
 from nebula.knowledge import CONVERTED_DETAILS, BlackHoleIntel, TotalFleet
@@ -455,8 +455,65 @@ def forgeries(result, extended=False):
             forged = replace(score, total=score.total + 1, motives=((name, points + 1),) + rest)
             out["motif:" + name] = replace(result, scores=tuple(forged if x is score else x for x in result.scores))
             break
+    out.update(anchor_forgeries(result))
     if extended:
         out.update(final_forgeries(result))
+    return out
+
+
+def anchor_forgeries(result):
+    """Troisième revue de S1 (NBL-D324 à NBL-D326) : contrefaçons de l'historique de pillage, du stock de MP d'un
+    monde et de la cargaison de MP d'une flotte, sur les cadres seuls (ni évènement, ni motif)."""
+    out = {}
+    labels = [p.phase for p in result.phases]
+    last = len(labels) - 1
+
+    def reframe(start, worlds=None, fleets=None):
+        return replace(result, phases=tuple(
+            replace(p, worlds=tuple(worlds(w) for w in p.worlds) if worlds else p.worlds,
+                    fleets=tuple(fleets(f) for f in p.fleets) if fleets else p.fleets)
+            if n >= start else p for n, p in enumerate(result.phases)))
+
+    def on(ident, change):
+        return lambda item: change(item) if item.id == ident else item
+
+    def stripped(w):
+        return World(**{f.name: getattr(w, f.name) for f in fields(World)})
+
+    def marked(w, count, countdown):
+        return PlunderedWorld(**{f.name: getattr(w, f.name) for f in fields(World)}, plunder_count=count,
+                              plunder_countdown=countdown)
+
+    final = sorted(result.final.worlds, key=lambda w: w.id)
+    known = [w for w in final if type(w) is PlunderedWorld]
+    if known:
+        w = known[0]
+        out["pillage:historique_efface_final"] = reframe(last, on(w.id, stripped))
+        out["pillage:delai_final"] = reframe(last, on(w.id, lambda x: replace(
+            x, plunder_countdown=(x.plunder_countdown + 1) % 5)))
+        out["pillage:rang_final"] = reframe(last, on(w.id, lambda x: replace(x, plunder_count=x.plunder_count + 1)))
+    fresh = [w for w in final if type(w) is World and w.kind == "ordinaire"]
+    if fresh:
+        out["pillage:historique_invente_final"] = reframe(last, on(fresh[0].id, lambda x: marked(x, 1, 3)))
+    if "14" in labels[1:] and "capture" in labels:
+        before = {w.id: w for w in result.phases[labels.index("14") - 1].worlds}
+        hit = sorted(e.subject for e in result.events if e.kind == "monde_bombe"
+                     and type(before.get(e.subject)) is PlunderedWorld)
+        if hit:
+            w = before[hit[0]]
+            out["pillage:monde_bombe_garde_son_historique"] = reframe(
+                labels.index("capture"), on(w.id, lambda x: marked(x, w.plunder_count, w.plunder_countdown)))
+    fleets = sorted((f for f in result.final.fleets if f.owner is not None), key=lambda f: f.id)
+    if fleets:
+        more = on(fleets[0].id, lambda f: replace(f, cargo_mp=f.cargo_mp + 1))
+        out["mp:cargaison_finale"] = reframe(last, None, more)
+        if "13" in labels:
+            out["mp:cargaison_depuis_13"] = reframe(labels.index("13"), None, more)
+    if final:
+        more = on(final[0].id, lambda w: replace(w, mp=w.mp + 1))
+        out["mp:stock_final"] = reframe(last, more)
+        if "16" in labels:
+            out["mp:stock_depuis_16"] = reframe(labels.index("16"), more)
     return out
 
 
@@ -861,7 +918,9 @@ def oracle_pillages(state, result):
     """NBL-D322 : points, pertes et convertis des pillages recalculés sans `world_phase` ni `_apply_world_plunder`.
 
     Lit les évènements publiés `pillage_monde`, les cadres qui encadrent « 16 » et les registres de l'instantané et
-    du résultat. Pirate : 80, 50, 40, 30, puis 20 points selon le rang du pillage du monde (R02 § VI.2 p. 27) ;
+    du résultat. Le rang d'un pillage est celui de l'instantané plus un (premier rang sur un monde bombé au tour,
+    NBL-D325) : il ne se lit pas des cadres du résultat. La population d'avant le pillage, elle, est celle du cadre
+    qui précède « 16 ». Pirate : 80, 50, 40, 30, puis 20 points selon le rang du pillage du monde (R02 § VI.2 p. 27) ;
     autre classe : −40 (§ V.2 p. 23). Perte : un tiers de la population au plus proche, un habitant au moins restant
     (D16) ; aucune sur un monde robotisé (§ VI.2.1 p. 27). Convertis : part de la perte au prorata, la demi-unité
     aux non-convertis (NBL-D53), contrôlée quand seule la conversion du poids 15 touche les convertis du monde au tour.
@@ -887,9 +946,11 @@ def oracle_pillages(state, result):
         touched |= {e.subject for e in result.events if e.kind in ("emigration_perdue", "capture_conversion")}
         treasures = {t.holder for t in result.treasures or () if t.location.value == "monde"}
         waiting = {ident for ident, _, _ in getattr(state.exploration, "mining", ())}
+        start = {w.id: w for w in state.worlds}
+        bombed = {e.subject for e in result.events if e.kind == "monde_bombe"}
         for e in plunders:
             before, after = old[e.subject], new[e.subject]
-            rank = getattr(before, "plunder_count", 0) + 1
+            rank = (0 if e.subject in bombed else getattr(start[e.subject], "plunder_count", 0)) + 1
             want[e.player] += (80, 50, 40, 30, 20)[min(rank, 5) - 1] if roles[e.player] == "pirate" else -40
             loss = 0 if e.subject in robots else min(before.population - 1, (2 * before.population + 3) // 6)
             families = [name for name, hit in (

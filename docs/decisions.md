@@ -7638,13 +7638,17 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
     moins les déchargements du poids 5 (identités déjà contrôlées des registres de cargaison). Quantité et motif de
     chaque issue `MpLoadOutcome` sont ceux du plan ; `_valid_result_mp_loads` en déduit déjà évènements et cadres.
   - *Pillages* : `_apply_world_plunder` est rejoué sur le cadre qui précède « 16 » (propriétaires de l'ouverture,
-    droits de pillage et tirage de priorité du résultat) ; issues, évènements et pertes sont ceux du rejeu.
+    droits de pillage et tirage de priorité du résultat) ; issues, évènements et pertes sont ceux du rejeu. *Précision
+    de la troisième revue* : ce rejeu part d'un cadre du résultat ; le rang et le délai `Pi` de ce cadre n'étaient
+    pas ancrés à l'instantané, et un pillage se falsifiait par ce cadre (NBL-D325).
   - *Traces du barème* (`_valid_complete_destructions`) : une destruction par les robots ou par la bombe porte une
     trace par évènement publié ; les traces sont comparées une à une, et non par leur somme. La contrefaçon « part
     partagée 7/7 avec le second » de `b2.py` scindait la trace d'un largueur en deux traces du même auteur (motifs
     inchangés) : refusée depuis. La part passée d'un largueur à l'autre était déjà refusée.
 - **Limites** : les cadres qui précèdent chaque étape rejouée restent lus du résultat (NBL-D226) ; le rejeu complet du
-  tour reste un lot distinct. Les autres profils gardent NBL-D162 à l'identique.
+  tour reste un lot distinct (proposé en tête du lot S2, NBL-D328). Sans ordre de chargement dans le lot gelé, le
+  passage du cadre « 12 » au cadre « 13 » n'était pas contrôlé du tout (`if loads:`) : corrigé par NBL-D326. Les
+  autres profils gardent NBL-D162 à l'identique.
 - **Mesure des pillages** : les ordres tirés par le générateur ne contenaient aucun pillage valide (le Pirate y
   nommait une flotte, refus du dépôt) ; option nouvelle `--pillages` (pillage d'un monde possédé, toutes classes ;
   sans elle la partie jouée ne change pas). Graines 701 à 703 : 3 329 reprises, 0 faux refus, 29 328 ordres de
@@ -7683,9 +7687,13 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   cadres, les industries de tout monde valent au plus celles de l'ouverture plus les industries que le lot y
   construit, et au moins celles de l'ouverture si aucun tir sur les industries ni aucune bombe ne part de son orbite.
   La borne haute vaut aussi pour un monde touché : une industrie de plus que celles du lot est refusée.
-- **Limites** (NBL-D312, resserrées) : dans ces bornes, population et industries des cadres intermédiaires d'un monde
-  réellement touché restent lues du résultat, hors des étapes déjà recalculées ; une industrie refusée au poids 4
-  (budget) puis ajoutée par contrefaçon reste sous la borne du lot.
+- **Limites** (NBL-D312, resserrées ; rédaction corrigée par la troisième revue) : **l'effet d'un ordre touchant
+  reste falsifiable dans les cadres intermédiaires.** Sur un monde réellement touché, la population de tous les cadres
+  qui précèdent la mise au point se lit du résultat : l'arrivée ou le départ d'une émigration, un déchargement ou un
+  chargement de populations peuvent être gonflés ou réduits, hors des étapes déjà recalculées. Dans les bornes du
+  lot, les industries aussi : une industrie construite par le lot peut être retirée avec son motif, une industrie
+  refusée au poids 4 (budget) ajoutée. La perte d'un pillage l'était de même ; elle ne l'est plus (NBL-D327). Le
+  reste est gardé comme limite (NBL-D328).
 - **Tests** : `CheckpointReviewTests.test_monde_touche_par_un_ordre_anodin` et `test_mondes_touches_par_effet`.
 
 ## NBL-D317 — Seconde revue de S1, M-1 : robots détruits par le lot sur un monde dont la mine s'ouvre (acceptée le 20 décembre 2026)
@@ -7753,6 +7761,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
     (`M#` et `Pi`), connue du point de reprise ; comme pour tout monde bombé de `complet/1`, le nom est omis
     (NBL-D278, PC32) ;
   - reprise (`_valid_complete_bombs`) : un monde bombé qui garde un historique de pillage au cadre « 14 » est refusé.
+    Ce contrôle ne regarde que ce cadre : l'historique rétabli à partir d'un cadre suivant était accepté ; les cadres
+    suivants, cadre final compris, sont tenus depuis NBL-D324.
 - **Limites** : le format texte `M#… Pi=…` relève des formats publiés (PC32, lot S3). Hors de `complet/1`, bombe et
   pillage ne se rencontrent dans aucun profil : rien ne change.
 - **Tests** : `test_partie_complete_revue.PlunderReviewTests` (`test_monde_pille_puis_bombe`,
@@ -7834,7 +7844,10 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   évènements publiés et les cadres du résultat, sans les fonctions du moteur (rang du pillage du monde, barème du
   Pirate, −40 aux autres classes, motif `pillages` publié seulement s'il n'est pas nul) ; perte (un tiers, D16 ;
   nulle sur un monde robotisé), population, rang et délai du monde après « 16 » ; convertis restants quand seule la
-  conversion du poids 15 touche les convertis du monde au tour. Compteurs par famille : `pillage:ordinaire`,
+  conversion du poids 15 touche les convertis du monde au tour. *Rédaction corrigée par la troisième revue* : le
+  rang n'était pas recalculé, il était lu du cadre du résultat qui précède « 16 » (rang de ce cadre plus un) ; un
+  rang falsifié dans ce cadre passait l'oracle. Depuis NBL-D325, l'oracle prend le rang à l'instantané (premier rang
+  sur un monde bombé au tour) ; la population d'avant le pillage reste celle du cadre qui précède « 16 ». Compteurs par famille : `pillage:ordinaire`,
   `:robotise`, `:convertis`, `:mine`, `:avance_miniere`, `:bombe`, `:tresor`.
 - **Limites** : le nom des mondes (« M_m = nom ») n'est pas tiré par le générateur (NBL-D323 : tests seulement).
 - **Tests** : `PlunderReviewTests` (oracle joué à chaque tour des scènes) ; `test_partie_complete.GeneratorSampleTests`
@@ -7856,6 +7869,158 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Limites** : un autre joueur qui nomme son monde au tour même d'une MEVA CM d'un Explorateur reste une
   information cachée.
 - **Tests** : `test_partie_complete_revue.NamedMineTests`.
+
+## NBL-D324 — Troisième revue de S1, B1 : un monde bombé ne garde aucun historique de pillage après le cadre « 14 » (acceptée le 20 décembre 2026)
+
+- **Sources** : R02 § VII.1.4 p. 39 (« Un monde bombé est considéré comme vierge de pillage ») ; NBL-D310, NBL-D319.
+- **Défaut** (revue de contrôle, bloquant) : `_valid_complete_bombs` ne regardait que le cadre « 14 ». Un monde bombé
+  dont l'historique (`PlunderedWorld`, rang et délai `Pi`) était rétabli à partir du cadre « capture », « 16 »,
+  « 17 » ou au seul cadre final était repris : le monde repartait pillé au tour suivant. Reproduction : `vb.py 11 b3`
+  du réviseur (12 contrefaçons acceptées sur 16).
+- **Décision** (`_checkpoint._complete_anchor_fault`, `complet/1` seulement) : un monde qui porte un `monde_bombe`
+  n'a aucun historique de pillage dans les cadres à partir de « 14 », cadre final compris. Seule exception : un
+  `pillage_monde` du tour sur ce monde, qui donne alors le rang 1 et le délai 4 à partir du cadre « 16 ». Cette
+  exception est écrite par symétrie avec la règle générale de NBL-D325 ; elle ne se produit pas dans la résolution
+  (le monde bombé n'a plus de propriétaire : le pillage du même tour est refusé, `pillage_monde_non_possede`).
+- **Tests** : `test_partie_complete_revue.AnchorReviewTests` (`test_monde_bombe_sans_historique_apres_le_cadre_14`,
+  25 contrefaçons ; `test_monde_bombe_et_pille_au_meme_tour`).
+
+## NBL-D325 — Troisième revue de S1, M1 : rang et délai `Pi` ancrés à l'instantané (acceptée le 20 décembre 2026)
+
+- **Sources** : R02 § V.2 pp. 22–23, § VI.2 p. 27 (barème du Pirate par rang) ; D16, D17, NBL-D309, NBL-D315,
+  NBL-D319, NBL-D321.
+- **Défaut** (revue de contrôle, majeur) : le rejeu du pillage (NBL-D315) part du cadre du résultat qui précède
+  « 16 », et le rang se lisait de ce même cadre. Rien n'ancrait ce cadre à l'instantané : effacer l'historique d'un
+  monde pillé trois fois dans les cadres d'avant « 16 » donnait le premier rang (80 points au lieu de 30) ; ramener à
+  1 le délai d'un monde en récupération faisait passer pour appliqué un pillage refusé en vrai. Au cadre final, le
+  délai et l'historique se lisaient du résultat : historique effacé sans bombe, rang changé, délai non décrémenté,
+  historique inventé sur un monde jamais pillé. Reproductions : `vc.py 11` (scènes R et R'), `vb.py 11 b1 b2 b5`.
+- **Vérifié d'abord sur la résolution réelle** (lecture de `coloniser.resolve_turn`, puis sonde sur 1 173 tours réels
+  de trois séries du générateur, § 5.8.12) : l'historique de pillage d'un monde ne change qu'à trois étapes. La bombe
+  le retire au poids 14 (`_unplundered`, 22 cas). Le pillage l'avance au poids 16 (rang + 1, délai 4 ; 1 888 cas). La
+  mise au point baisse de 1 le délai de tout monde pillé qui n'est pas pillé au tour, plancher 0 (5 507 cas). Les
+  changements de type le gardent : mine prise à l'émigration du poids 5 ou prise ou neutralisée à l'étape de
+  capture (`_start_mine_possession`, `_remove_mine_possession` : 159 cas), mine ouverte à la mise au point sur un
+  monde pillé (NBL-D321, 45 cas), nom du poids 16 (`PlunderedNamedWorld`, lu dans le code : le générateur ne tire
+  pas de nom), don d'un monde. Ni capture, ni
+  conversion, ni neutralisation, ni tir, ni attaque de robots ne le touchent.
+- **Décision** (`_checkpoint._complete_anchor_fault`, `complet/1` seulement) : dans tout cadre, l'historique d'un
+  monde est celui de l'instantané, corrigé de ces trois seules étapes : absent à partir du cadre « 14 » sur un monde
+  bombé ; rang suivant (1 sans historique) et délai 4 à partir du cadre « 16 » sur un monde qui porte un
+  `pillage_monde` (évènement lui-même rejoué, NBL-D315) ; au cadre final, délai baissé de 1 (plancher 0) sur tout
+  autre monde pillé. Il s'ensuit : rang et délai attendus, aucun historique inventé, aucun historique effacé hors de
+  la bombe. La suite des cadres est fixée (`_COMPLETE_FRAMES` : elle ne dépend que du profil) ; un cadre ajouté,
+  retiré ou renommé est refusé, ce dont dépendent les règles par cadre de cette décision et de NBL-D326.
+- **Oracle** (`partie_complete_mesure.oracle_pillages`) : le rang d'un pillage est pris à l'instantané (premier rang
+  sur un monde bombé au tour), et non plus au cadre du résultat qui précède « 16 » (rédaction de NBL-D322 corrigée).
+- **Limites** : le propriétaire du monde au cadre qui précède « 16 », dont dépend le refus
+  `pillage_monde_non_possede`, reste lu du résultat (NBL-D328).
+- **Tests** : `AnchorReviewTests` (`test_rang_ancre_a_l_instantane`, `test_pillage_d_un_monde_en_recuperation`,
+  `test_delai_decremente_a_la_mise_au_point`, `test_suite_des_cadres`).
+
+## NBL-D326 — Troisième revue de S1, M3 : stock de MP des mondes et cargaison de MP des flottes suivis de cadre en cadre (acceptée le 20 décembre 2026)
+
+- **Sources** : R02 § V.3 pp. 23–24 et § VIII.1 pp. 46–47 (poids 8, 9 et 13), § III.1.6 p. 8 (extraction) ; D10, D17,
+  D19, NBL-D56, NBL-D162, NBL-D300, NBL-D315.
+- **Défaut** (revue de contrôle, majeur) : `_valid_complete_cargo_flows` ne rejouait les chargements que si le lot
+  gelé en portait (`if loads:`), et `_valid_result_mp_loads` rendait la main dès qu'aucun ordre de chargement
+  n'existait. Avec un ordre, seule la flotte de l'ordre était comparée. Une cargaison de MP s'inventait donc sans
+  évènement, sur une flotte sans ordre, à partir de tout cadre ou au seul cadre final, au-delà même de la place de la
+  flotte ; le stock d'un monde se gonflait au cadre final. Reproductions : `vc.py 11` (scène L), `vb.py 11 c1`.
+- **Vérifié d'abord sur la résolution réelle** (même lecture, même sonde) : la cargaison de MP d'une flotte ne monte
+  qu'au poids 13 (`chargement_mp`, 2 106 cas) ; elle baisse au poids 2 (sondage, D10 : 303 cas), au poids 8
+  (livraisons, 1 441), au poids 9 (PC, 101), au poids 14 (combat, embuscade, trou noir : 4), au piratage et au cadeau
+  (excédent sur la capacité du nouveau propriétaire, D19). Le stock d'un monde ne monte qu'au poids 8 (1 403 cas) et
+  à la mise au point (extraction, 1 089) ; il baisse aux poids 3 (constructions, recherches : 2 238), 4 (plafond :
+  492), 5 (émigrations : 612), 6 (industries : 57), 13 (chargements : 1 821) et 14 (bombe : 85). Aucune flotte n'est
+  créée ni retirée pendant un tour ; la mise au point ne change aucune flotte.
+- **Décision** (`_checkpoint._complete_anchor_fault`, `complet/1` seulement), du cadre « initialisation », comparé à
+  l'instantané, au cadre final, chaque cadre comparé au précédent :
+  - *flottes* : chaque cadre porte les flottes de l'instantané ; la cargaison de MP monte au cadre « 13 » seulement,
+    de la somme des `chargement_mp` de la flotte, et rien d'autre de la flotte ne change à ce cadre, **même sans ordre
+    de chargement** ; elle baisse au cadre « 2 » de son `perte_mp_sondage`, au cadre « 9 » de ses `dechargement_pc`,
+    aux cadres « piratage » et « 17 » de l'excédent sur la capacité du Pirate ou du destinataire
+    (`cargaison − max(0, cargaison − (VC + VT × CAR))`, fiches du résultat) si elle est piratée ou donnée ; elle peut
+    baisser aux cadres « 8 » (montant exact par NBL-D315) et « 14 » ; elle ne change dans aucun autre cadre. La mise au
+    point ne change aucune flotte : la cargaison finale est celle du cadre « 17 » ;
+  - *mondes* : le stock monte au cadre « 8 » seulement (montant exact par NBL-D315) et au cadre final, de la somme des
+    `extraction_mp` du monde, qui doit alors être une mine, extraire au plus sa capacité finale, n'être pas pillée au
+    tour et n'avoir pas eu un délai `Pi` supérieur à 1 (D17) ; il baisse au cadre « 13 » de la somme des
+    `chargement_mp` pris sur lui ; au cadre « 14 » il tombe à zéro sur un monde bombé et ne change pas ailleurs ; il
+    peut baisser aux cadres « 3 » à « 6 » ; il ne change dans aucun autre cadre ;
+  - les `chargement_mp`, `perte_mp_sondage`, `dechargement_pc` et `extraction_mp` portent une quantité entière
+    positive et la phase de leur étape.
+- **Reste lu du résultat, précisément** : (1) le montant des baisses de stock des cadres « 3 » à « 6 » (coût des
+  constructions, des recherches, du plafond, des émigrations et des industries : une baisse peut être gonflée, pas
+  réduite au-dessous de zéro ni changée en hausse) ; (2) la baisse de cargaison du cadre « 14 » (combat non recalculé,
+  NBL-D226) ; (3) les `perte_mp_sondage`, `dechargement_pc` et `extraction_mp` eux-mêmes : les cadres leur sont liés,
+  mais l'évènement n'est pas recalculé depuis le lot gelé (une extraction peut être réduite, ou gonflée jusqu'à la
+  capacité finale de la mine ; un `dechargement_pc` inventé retire des MP à une flotte).
+- **Tests** : `AnchorReviewTests` (`test_chargement_de_mp_invente_sans_ordre`, trois lots, 14 contrefaçons chacun ;
+  `test_cargaison_et_stock_avec_un_chargement_reel` ; `test_cargaison_d_une_flotte_piratee`).
+
+## NBL-D327 — Troisième revue de S1, M2 : population d'un monde dont le seul ordre touchant est un pillage (acceptée le 20 décembre 2026)
+
+- **Sources** : D16 (perte d'un tiers) ; NBL-D312, NBL-D315, NBL-D316, NBL-D320.
+- **Défaut** (revue de contrôle, majeur) : NBL-D316 rangeait le pillage parmi les ordres qui « touchent » un monde.
+  La population d'un monde pillé se lisait alors du résultat dans tous les cadres : décalée d'un montant constant
+  avant et après le pillage, ou changée au seul cadre d'ouverture, elle était reprise. Reproduction : `vb.py 11 d4`.
+- **Décision** (`_checkpoint._complete_touched_worlds` et `_valid_complete_final_frame`, `complet/1` seulement) : le
+  pillage ne « touche » plus. Un monde qu'aucun autre ordre ne touche garde sa population d'ouverture, moins la
+  mortalité de surpopulation publiée, jusqu'au cadre « capture » ; du cadre « 16 » à la mise au point, cette
+  population moins la perte du `pillage_monde`, elle-même rejouée (NBL-D315 ; nulle sur un monde robotisé, NBL-D320).
+  Le cadre final suit par la croissance (NBL-D312 : nulle sur un monde pillé au tour).
+- **Sans faux refus** : la règle étend celle des mondes non touchés (NBL-D316), mesurée sans faux refus depuis le
+  § 5.8.10, de la seule perte que le poids 16 retire (`new.population == old.population − perte`, déjà contrôlé).
+- **Limite gardée** : un monde pillé *et* touché par un autre ordre du lot reste dans la limite de NBL-D328.
+- **Tests** : `AnchorReviewTests.test_population_du_monde_pille` (10 contrefaçons) ;
+  `CheckpointReviewTests.test_mondes_touches_par_effet` (liste corrigée).
+
+## NBL-D328 — Troisième revue de S1 : le point de reprise n'est pas un rejeu complet du tour (acceptée le 20 décembre 2026)
+
+- **Sources** : NBL-D226, NBL-D309 à NBL-D312, NBL-D315, NBL-D316, NBL-D324 à NBL-D327.
+- **Constat** : la reprise de `complet/1` ne rejoue pas le tour. Elle recalcule ou rejoue des étapes, chacune à partir
+  d'un cadre du résultat, et borne le reste. Trois revues ont chacune trouvé des contrefaçons acceptées dans ce qui
+  n'était pas encore recoupé ; chaque correction ferme une famille, aucune ne ferme la classe. Des rédactions
+  antérieures le laissaient mal voir (« un pillage ne se lit plus des issues du résultat », « rangs recalculés »,
+  « la reprise refuse un monde bombé qui garde son historique ») : corrigées.
+- **Limite générale** : un résultat stocké peut différer de la résolution réelle sur tout ce que la liste ci-dessous
+  nomme, et être repris. Reste lu du résultat :
+  1. *monde touché par un ordre* (robots construits ou transformés, émigration, déchargement ou chargement de
+     populations, tir sur les populations, attaque de robots, bombe) : sa population dans tous les cadres qui
+     précèdent la mise au point, hors des étapes recalculées ; l'arrivée ou le départ d'une émigration y est
+     falsifiable (`vb.py 11 d3` : 7 contrefaçons acceptées) ;
+  2. *industries* de tout monde, entre l'ouverture et l'ouverture plus les industries du lot : une industrie
+     construite retirée avec son motif, une industrie refusée au budget ajoutée (`vb.py 11 d1` : 3 acceptées) ;
+  3. *MP* : montant des baisses de stock des cadres « 3 » à « 6 », baisse de cargaison du cadre « 14 »,
+     `perte_mp_sondage`, `dechargement_pc` et `extraction_mp` (NBL-D326) ;
+  4. *combat du poids 14* : non recalculé hors des tirs publiés (NBL-D226, NBL-D311) ;
+  5. *mise au point* : croissance retirée sans tirage, mortalité de surpopulation lue de son évènement, activité
+     (blocage) et mine (capacité, compteur) de l'état final non refaites (NBL-D312) ;
+  6. *cadre de départ de chaque rejeu* (déchargements : cadre qui précède « 8 » ; chargements : dernier cadre « 12 » ;
+     pillages : cadre qui précède « 16 » ; piratage : cadre qui précède « piratage ») pour tout ce que les points 1 à
+     5 laissent libre, dont le propriétaire d'un monde au moment du pillage.
+  Cette liste réunit ce que les revues ont établi ; elle n'est pas donnée pour complète. Seul un rejeu complet la
+  ferme.
+- **Proposition, premier bloc du lot S2** : rejeu complet du tour par `resolve_turn` à la reprise. Le point de reprise
+  garde déjà l'instantané, le lot gelé et le plan des tirages (`DrawPlan`, ou la graine) : refaire la résolution et
+  exiger l'égalité avec le résultat stocké remplace d'un coup les contrôles par étape de `complet/1`, et ferme la
+  classe. Le générateur mesure déjà cette égalité à chaque tour (« rejeu identique », 100 % sur toutes les séries).
+  À instruire dans ce bloc : coût d'une reprise (une résolution par tour passé), stabilité de `resolve_turn` d'une
+  version du code à l'autre pour une partie en cours (un résultat ancien doit rester rejouable : versionnement par
+  profil, § 5.1 de `docs/partie-complete.md`), sort des contrôles par étape (gardés pour les autres profils).
+- **Non retenu dans ce lot** : égalité exacte des industries et de la population d'un monde touché. Elle demande de
+  refaire l'émigration, les déchargements et le budget, soit le rejeu lui-même ; une borne plus étroite posée à la
+  main risquait un faux refus, contre l'exigence du lot.
+- **Note du réviseur sur NBL-D321, à traiter au lot S3** (formats publiés, PC32) : affichage et points de capacité
+  d'une mine pendant le blocage par pillage. État constaté dans le code, non modifié ici : pendant la récupération,
+  l'extraction est bloquée tant que le délai dépasse 1 à l'entrée de la mise au point ; le motif `capacite_miniere`
+  de l'Empereur ne compte que les mondes dont le délai final est nul (D17) ; le rapport affiche « Capacité minière
+  acquise » tant que le délai publié est positif. Avec NBL-D321, une mine peut s'ouvrir ou franchir un palier sur un
+  monde pillé pendant ce blocage : ce que le rapport montre alors au propriétaire et ce que l'Empereur marque sont à
+  arrêter avec les formats de S3.
+- **Tests** : `AnchorReviewTests.test_limite_connue_monde_touche_par_une_emigration` fixe les points 1 et 2 (deux
+  contrefaçons acceptées aujourd'hui, à inverser quand le rejeu complet existera).
 
 ## Hors périmètre de la référence documentaire
 
