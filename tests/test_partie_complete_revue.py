@@ -1309,6 +1309,23 @@ class PlunderReviewTests(unittest.TestCase):
         self.assertEqual(self.motives(result, self.E).get("pillages"), -40)
         self.assertEqual(self.motives(result, self.E)["capacite_miniere"], 0)
 
+    def test_monde_a_tresor_pille(self):
+        # Cas voisin : le pillage ne touche ni le trésor ni son support (R02 § III.6 p. 12).
+        state, reports, bindings = M.make_start(random.Random(12), 12, M.CLASSES, "petit", None, "mondes")
+        holders = {t.holder for t in state.treasures if t.location.value == "monde"}
+        owned = [w for w in state.worlds if w.owner and w.id in holders]
+        self.assertTrue(owned)
+        g = M.Game(state, reports, bindings)
+        for w in owned:
+            lot = (Order("p1", w.owner, Action.PLUNDER_WORLD, w.id),)
+            self.assertTrue(g.submit(w.owner, lot)[0])
+            self.assertIsNone(M.chain(g.state, lot, 7, g.current_binding(), 3))
+        result = self.turn(g, {})  # Lots déposés ci-dessus : tous les pillages du tour.
+        self.assertEqual(sorted(e.subject for e in result.events if e.kind == "pillage_monde"),
+                         sorted(w.id for w in owned))
+        self.assertEqual(result.treasures, state.treasures)
+        self.assertEqual(M.oracle_treasures(replace(state, turn=result.turn), result), {})
+
     # ----------------------------------------------------------------- défaut 2 : convertis et robots (NBL-D320)
 
     def plundered(self, owner, converts, population=30):

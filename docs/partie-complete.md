@@ -132,7 +132,7 @@ Colonne « État » : *ouvert* = lève ou n’existe dans aucun profil ; *écrit
 | I14 | Cadeau d’un monde après une MEVA CM (inventaire R3) | § VI.6.2 p. 34 (« Lors du cadeau d’un monde, seule la différence de compteur … ») | NBL-D38 | écrit | PC25 |
 | I15 | Deux Explorateurs sur un même monde et trajets croisés (inventaire R10) | § VI.6 pp. 33–35 | NBL-D30, NBL-D31, NBL-D32, NBL-D208 | codé ailleurs | PC26 |
 | I16 | Points du Marchand pour les PC (+15 par PC qui déconvertit, +1 sinon ; inventaire R1) | § VI.7 p. 35 ; § VIII.1 p. 46 | NBL-D56, NBL-D57 (sans Marchand) | ouvert | PC27 |
-| I17 | Pillage d’un monde peuplé de convertis (prorata), d’un monde robotisé (robots épargnés), exception du monde rendu entièrement converti, « PI » donné par le Missionnaire | § VI.2.1 pp. 27–28 ; § VI.4.2 p. 30 | NBL-D16, NBL-D17, NBL-D20 (sans convertis ni robots) | ouvert | PC23 |
+| I17 | Pillage d’un monde peuplé de convertis (prorata), d’un monde robotisé (robots épargnés), exception du monde rendu entièrement converti, « PI » donné par le Missionnaire | § VI.2.1 pp. 27–28 ; § VI.4.2 p. 30 | NBL-D16, NBL-D17, NBL-D20 (sans convertis ni robots) | résolu dans `complet/1` (NBL-D319 à NBL-D321, § 5.8.11) ; formats publiés : PC32 | PC23 |
 | I18 | Piratage ou cadeau d’une flotte chargée de populations, de convertis, de robots ou d’une bombe (`cargaison_piratage_hors_tranche`, `cargaison_cadeau_hors_tranche`) | § VI.2.2 p. 28 (« avec leur contenu ») ; § VII.3.6 pp. 43–44 | NBL-D19 (excédent de MP) | ouvert | PC24 |
 | I19 | Livraisons du Marchand sur un monde robotisé ou de Foi | § VI.7 p. 35 (« monde industrialisé ne lui appartenant pas ») | NBL-D28, NBL-D29 | ouvert (classes jamais réunies) | sans arbitrage : règle ordinaire |
 
@@ -1300,6 +1300,70 @@ codes de retour comparés par `cmp` : `parite_fuzz.py 300 --traces` (bases 7 et 
 `robots`, `bombe`, `robotron-tirs`), `gardes_mesure.py` (`missionnaire 7 6`, `parite 7 20`, `parite-pirates 7 20`,
 `dxr 7 20`, `robotron 7 6`), `reprise_lot_q_mesure.py 1 300` (3 531 reprises) : 14 sorties et 14 sorties d'erreur
 identiques octet pour octet (1,66 Mo). Matrice (`partie_complete_matrice.py --comparer`) : IDENTIQUE à 48feb86.
+
+#### 5.8.11 Pillages de `complet/1` : trois défauts trouvés par `--pillages`
+
+Décisions NBL-D319 à NBL-D323. Les trois défauts du § 5.8.10 dataient du lot S1-a : avant l'option `--pillages`,
+aucune mesure de `complet/1` ne contenait un pillage valide. Tout changement de `src/` est gardé par
+`complete_supported` ; les paramètres nouveaux sont facultatifs (`virgin` de `_resolve_bombs`, `converts` et
+`robotized` de `_apply_world_plunder`, `plunder_exception` de `check_converts`). Aucun contrôle n'est contourné ni
+relâché hors du cas attesté par R02. `complet/1` reste non lançable.
+
+**Qui pille** (R02 § V.2 pp. 22–23) : « Il est possible à tout joueur de piller un ou plusieurs de ses mondes » ;
+« Tout joueur d'une autre classe pillant un de ses mondes sera pénalisé de 40 points ». Le pillage n'est donc pas
+réservé au Pirate : le refuser aux autres classes au dépôt serait contraire à la règle. Les défauts 1 et 2 sont
+résolus par la règle elle-même (PC23, avancé du lot S3 pour sa part attestée), sans refus nouveau.
+
+| Défaut | Cause | Décision | Reste |
+| --- | --- | --- | --- |
+| **3.** Ouverture du tour suivant refusée, `bombes_publiees_differentes_de_l_instantane` (91 parties arrêtées sur 300) | Bombe d'un monde déjà pillé. Le monde bombé gardait son historique de pillage (`PlunderedWorld`) : « Un monde bombé est considéré comme vierge de pillage » (R02 § VII.1.4 p. 39) était resté hors de la chaîne du Robotron, sans pillage. Le rapport publie l'historique `Pi` avant la marque `M#` : le monde bombé paraissait sans sa marque, et le contrôle de l'ouverture (NBL-D100, NBL-D102) refusait à bon droit | NBL-D319 : la bombe retire l'historique de pillage ; un monde bombé puis pillé de nouveau publie les deux marques (`PlunderedBombedWorldIntel`) ; la reprise refuse un monde bombé qui garde son historique. Le contrôle de l'ouverture n'est pas modifié | format texte `M#… Pi=…` (PC32, lot S3) |
+| **2.** Missionnaire qui pille son monde à convertis : lot accepté, levée seule `convertis_au_dela_de_la_population` | Le pillage retirait un tiers de la population sans toucher au registre des convertis ; sous le seuil de la levée, le registre restait faux en silence. Même faiblesse : un monde robotisé pillé perdait un tiers de ses robots | NBL-D320 : part convertie de la perte au prorata N / C, arrondi de NBL-D53 (demi-unité aux non-convertis, sans tirage) ; robots épargnés (perte nulle, monde pillé quand même) ; points dus dans les deux cas ; monde rendu entièrement converti par le pillage laissé à son propriétaire ce tour (seul cas : 1 N et 1 C), pris par sa Foi à l'étape de capture du tour suivant ; reprise : convertis recalculés, perte nulle attendue sur un monde robotisé | arrondi et prise « aux tours suivants » : choix du projet à valider ; convertis sur un monde robotisé : lot S2 (PC10, PC11) |
+| **1.** Explorateur qui pille son monde dont une avance minière attend : lot accepté, levée seule `avance_miniere_meva_hors_tranche` | La mise au point de la chaîne de l'Explorateur n'admettait que `World` et `MiningWorld` ; un monde pillé y était inconnu | NBL-D321 : D17 fixe déjà la règle (le pillage bloque l'extraction, pas le compteur ni ses paliers) ; le monde pillé garde son avance, la mine s'ouvre sur lui en gardant `Pi` | aucun pour le pillage |
+| **Voisin.** Nom d'un monde dont une avance minière attend, ou MEVA CM d'un monde nommé : lot accepté, même levée | Même site : un monde nommé n'a pas de mine dans les tranches | NBL-D323 : refus au dépôt, code nouveau `nom_et_avance_miniere_hors_tranche` | nom donné par un autre joueur au tour d'une MEVA CM : information cachée ; le générateur ne tire pas de nom (tests seulement) ; nom d'une mine : PC32 |
+
+**Cas voisins vérifiés** (`test_partie_complete_revue.PlunderReviewTests`, chaque tour repris sans refus, oracle des
+pillages joué) :
+
+| Cas | Résultat |
+| --- | --- |
+| monde robotisé pillé par son Robotron | pillé sans perte (`pillage_monde` de montant 0), −40, robots et registre intacts ; contrefaçon « tiers des robots retiré » refusée |
+| monde pillé puis bombé | monde `World` neutre, vide, marque `M#` publiée, tours suivants ouverts ; contrefaçon « historique gardé » refusée |
+| monde bombé, repeuplé, pillé | premier rang (80 points au Pirate), `M#` et `Pi=1/4` publiés ensemble |
+| mine pillée | `PlunderedMiningWorld`, aucune extraction, 0 point de capacité à l'Empereur (D17) |
+| monde dont la mine s'ouvre au tour du pillage | mine ouverte (capacité 1), rien d'extrait pendant les quatre tours bloqués, 1 MP au suivant |
+| monde à convertis pillé par le Pirate | 80 points, convertis au prorata, publiés au rapport, aucune pénalité de destruction |
+| monde du Pirate pris par conversion au tour, « PI » du Missionnaire | pillage appliqué après la capture (NOTE de R02 § VI.2.1 p. 28), 80 points, monde toujours entièrement converti |
+| monde à trésor pillé | mesuré par la série `--jusqu-a-la-finale` ci-dessous (trésors posés sur des mondes, compteur `pillage:tresor`) : le pillage ne touche ni le trésor ni son support |
+
+**Générateur** (NBL-D322) : le pillage d'un monde possédé est tiré par défaut ; `--sans-pillages` rend les tirages
+antérieurs (toutes les mesures des § 5.8.1 à 5.8.10 se rejouent avec cette option). `oracle_pillages` recalcule
+points, pertes, rangs et convertis de chaque pillage sans les fonctions du moteur. `gardes_mesure.py complet` tire les
+mêmes ordres : il mesure aussi les pillages.
+
+**Mesures** (`PYTHONHASHSEED=0`, une graine par processus, code final) :
+
+| Outil | Critère | Résultat |
+| --- | --- | --- |
+| reproduction, `partie_complete_mesure.py 701 10 -1 5 --reprise --amorces-seules` (pillages tirés) | plus aucun des trois défauts | avant (bbbc96c, `--pillages`) : 11 « SEUL », 9 `bot\|levee_reelle`, 4 parties arrêtées sur 10 ; après : 10 parties complètes, **0 « SEUL », 0 `levee_reelle`, 0 arrêtée**, 0 faux refus |
+| `partie_complete_mesure.py <graine> 100 -1 5 --reprise --amorces-seules`, graines 701, 702, 703 (300 parties, 2 544 joueurs) | 0 levée réelle d'un lot seul ; 0 partie arrêtée ; 0 faux refus ; 0 écart ; rejeu identique | 300 parties complètes, **0 arrêtée** (avant : 91) ; 11 405 lots de fuzz (86 410 ordres) et 16 776 lots d'amorce mesurés seuls : **0 « SEUL », 0 `bot\|levee_reelle`** (avant : 304 et 306) ; 114 lots excusés (monde non observé, trou noir, cargaison d'autrui) ; 3 770 rejeux identiques sur 3 770 ; 3 770 reprises, **0 faux refus** ; oracle de points **0 écart** sur 31 985 scores (469 non nuls) ; oracle des pillages **0 écart** sur 26 092 scores, pillages appliqués par famille : 4 789 ordinaires, 703 de mines, 532 de mondes robotisés, 378 de mondes à avance minière, 171 de mondes à convertis (147 registres recalculés, 0 écart), 3 de mondes bombés |
+| même commande, graines 801, 802 (200 parties, 1 691 joueurs) | idem | 200 parties complètes, **0 arrêtée** ; 7 567 lots de fuzz (56 461 ordres) et 11 359 lots d'amorce : **0 « SEUL », 0 `bot\|levee_reelle`** ; 74 lots excusés ; 2 531 rejeux identiques ; 2 531 reprises, **0 faux refus** ; oracle de points 0 écart sur 21 397 scores ; oracle des pillages 0 écart sur 17 484 scores (3 177 ordinaires, 497 mines, 346 robotisés, 261 avances minières, 98 à convertis dont 88 registres recalculés, 4 bombés) |
+| `partie_complete_mesure.py 805 30 -1 5 --jusqu-a-la-finale --reprise --amorces-seules` | finale exacte, 0 faux refus, pillages de mondes à trésor | 30 parties complètes, 0 arrêtée ; 30 finales, 254 classements exacts (18 ex æquo), 30 reprises finales identiques ; 370 reprises, **0 faux refus** ; oracles de points, de trésors et de pillages 0 écart ; **223 pillages de mondes à trésor**, 49 robotisés, 47 mines, 27 avances minières, 11 à convertis ; 4 « SEUL » de fuzz et 2 `bot\|levee_reelle` d'amorce, tous `contenant_de_tresor_non_statique` et tous réduits à une bombe seule (« F_f L BOMBE » sur un support de trésor : limite connue du § 5.8.8, PC31, lot S3) ; aucun ne contient de pillage |
+| `partie_complete_mesure.py 806 6 -1 5 --reprise --contrefacons` | 0 contrefaçon acceptée | 83 reprises réelles, 0 faux refus ; 766 contrefaçons : 714 refusées à la reprise, 52 dès la publication, **0 acceptée** ; oracles 0 écart |
+| `gardes_mesure.py complet <graine> 12`, graines 5150, 60606, 7 (pillages compris) | aucune levée d'un lot accepté | 144 tours, 1 137 lots acceptés (8 388 ordres) : **0 levée réelle**, 7 « non observé » ; 454 lots refusés, dont 118 refus excessifs (aucun code de pillage ; `nom_et_avance_miniere_hors_tranche` absent, le nom n'étant pas tiré) |
+| `tres.py` (hors dépôt) : pillage de chaque monde possédé qui porte un trésor, graines 11 à 59 | lot accepté, aucune levée sur trois tours sans ordre | 247 pillages, 247 acceptés, 0 levée |
+| `PlunderReviewTests` et `NamedMineTests` sur bbbc96c (`PYTHONPATH=<base>/src:tests`, 16 tests) | les défauts sont reproduits par les tests | 8 échecs (`avance_miniere_meva_hors_tranche`, `convertis_au_dela_de_la_population`, `bombes_publiees_differentes_de_l_instantane`, `monde_entierement_converti_non_capture`, convertis épargnés par le pillage du Pirate et par celui du pilleur déclaré, tiers des robots retiré, contrefaçon du monde bombé acceptée) et 5 erreurs de symboles nouveaux ; 3 tests passent déjà (monde à trésor, mine pillée, contrefaçons du registre) |
+
+**Aucun arrêt restant** : sur les 536 parties de ces séries, aucune ne s'arrête.
+
+**Non-régression** : copie de bbbc96c (`git archive`, `/tmp/s1fix3/base`), chaque côté dans son processus avec ses
+propres `src` et `tests`, sorties, sorties d'erreur et codes de retour comparés par `cmp` : `parite_fuzz.py 300
+--traces` (`--base=7` et `--base=99`, avec et sans `--pirates`), `tours_combines_mesure.py scenes 8 1500 --traces`,
+`robotron_mi_partie.py 11 15 -1 5 <mode> --reprise` (modes `robots`, `bombe`, `robotron-tirs`), `gardes_mesure.py`
+(`missionnaire 7 6`, `parite 7 20`, `parite-pirates 7 20`, `dxr 7 20`, `robotron 7 6`), `reprise_lot_q_mesure.py 1
+300` (3 531 reprises) : 14 sorties et 14 sorties d'erreur identiques octet pour octet (1,66 Mo), 14 codes de retour
+nuls des deux côtés. Matrice (`partie_complete_matrice.py --comparer`) : IDENTIQUE à bbbc96c. Seul
+`partie_complete_mesure.py` change de tirage par défaut (`--sans-pillages` rend l'ancien) ; `gardes_mesure.py complet`
+le suit.
 
 ## 6. Risques principaux
 
