@@ -282,7 +282,8 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                                             if treasure_web and open_turn and method == "GET" else None,
                                             own_role=context.own_role if context is not None else None,
                                             fiche_role=getattr(context, "fiche_role", None),
-                                            fiche_car=getattr(context, "fiche_car", None))
+                                            fiche_car=getattr(context, "fiche_car", None),
+                                            fiche_pending_mines=getattr(context, "fiche_pending_mines", frozenset()))
             except DraftStorageError:
                 return _response(start_response, "503 Service Unavailable", _DRAFTS_UNAVAILABLE, method=method)
             except DraftRevisionConflict:

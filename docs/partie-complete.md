@@ -1215,7 +1215,7 @@ un monde où une flotte d'autrui est publiée, ce qui interdirait l'usage ordina
 
 | Outil | Critère | Résultat |
 | --- | --- | --- |
-| `partie_complete_mesure.py <graine> 300 -1 5 --reprise --amorces-seules`, graines 201, 202, 203 (900 parties, 7 675 joueurs) | 0 levée réelle d'un lot seul, amorce comprise ; 0 faux refus ; 0 écart ; rejeu identique | 900 parties complètes, 0 arrêtée ; 34 384 lots de fuzz (248 605 ordres) et 49 534 lots d'amorce mesurés seuls : **0 « SEUL », 0 `bot\|levee_reelle`** ; 11 248 rejeux identiques sur 11 248 ; 11 248 reprises, **0 faux refus** ; oracle de points **0 écart** sur 95 802 scores |
+| `partie_complete_mesure.py <graine> 300 -1 5 --reprise --amorces-seules`, graines 201, 202, 203 (900 parties, 7 675 joueurs) | 0 levée réelle d'un lot seul, amorce comprise ; 0 faux refus ; 0 écart ; rejeu identique | 900 parties complètes, 0 arrêtée dans l'horizon mesuré (trois tours sans ordre : annonce corrigée au § 5.8.10, une mine ouverte au quatrième tour n'y était pas vue) ; 34 384 lots de fuzz (248 605 ordres) et 49 534 lots d'amorce mesurés seuls : **0 « SEUL », 0 `bot\|levee_reelle`** ; 11 248 rejeux identiques sur 11 248 ; 11 248 reprises, **0 faux refus** ; oracle de points **0 écart** sur 95 802 scores |
 | `partie_complete_mesure.py 205 30 -1 5 --jusqu-a-la-finale --reprise --amorces-seules` | finale exacte, 0 faux refus | 30 finales, 257 classements exacts, 30 reprises finales identiques, 363 reprises, 0 faux refus, 0 écart ; 6 « SEUL » de fuzz et 1 d'amorce, tous `contenant_de_tresor_non_statique` (bombe sur un support de trésor : limite connue du § 5.8.8, PC31, lot S3) |
 | `partie_complete_mesure.py 301 6 -1 5 --reprise --contrefacons` | 0 contrefaçon acceptée | 77 reprises réelles ; 674 contrefaçons : 635 refusées à la reprise, 39 dès la publication, **0 acceptée** |
 | outils du réviseur : `forge.py 303 6 --reprise --contrefacons`, `scenes.py`, `classement.py 207 3 --jusqu-a-la-finale` | contrefaçons a à g refusées | `forge.py` : 74 reprises réelles, 1 751 contrefaçons (1 739 refusées, 12 à la publication), 0 acceptée ; `scenes.py` : aucune acceptée ; `classement.py` : `pillages` inventé au dernier du classement refusé 3 fois sur 3, témoin réel repris |
@@ -1233,6 +1233,72 @@ comparées par `cmp` : `parite_fuzz.py 300 --traces` (bases 7 et 99, avec et san
 reprises) : 15 sorties et 15 sorties d'erreur identiques octet pour octet (1,67 Mo). Matrice
 (`partie_complete_matrice.py --comparer`) : IDENTIQUE à 2ae050a (104 profils, 21 008 cases) et à `main` hors
 `COMPLETE_PROFILE`.
+
+#### 5.8.10 Seconde correction de la revue de S1
+
+Décisions NBL-D314 à NBL-D318. Revue de contrôle du lot S1 (branche à 48feb86) : trois défauts bloquants (B-1, B-2,
+B-3), un majeur (M-1), un mineur. Tout changement de `src/` est gardé par `complete_supported` ; les paramètres
+nouveaux sont optionnels (`pending` et `player` de `meva_robot_mine_diagnostics`, `fiche_pending_mines` de
+`PlayerTurn`, de `render_draft` et des pages du brouillon). Aucun contrôle n'est contourné. `complet/1` reste non
+lançable.
+
+| Défaut | Correction | Limite restante |
+| --- | --- | --- |
+| **B-1** attaque de robots sur un monde aux convertis publiés : lot accepté, levée seule `convertis_sur_monde_robotise_hors_tranche`, excusée par `hidden_mission` | NBL-D314 : refus au dépôt (`robots_sur_monde_converti_hors_tranche`, code nouveau) de l'attaque « T x R », du déchargement « D x R » et de l'émigration « E x R » vers un monde que la vue publie avec des convertis, ou vers lequel le lot amène lui-même des convertis. « Bombe puis robots » : déjà refusé deux fois (bombe sur un monde à convertis, NBL-D290 ; bombe et attaque de robots sur un même monde). `hidden_mission` n'excuse plus que si la levée disparaît avec la flotte du Missionnaire mise en paix *et* si le monde n'a aucun converti publié | convertis amenés au poids 5 par un autre joueur, conversion du poids 15 par un Missionnaire non publié : information cachée ; règle « robots et Foi » : lot S2 |
+| **B-2** livraison de MP inventée, déplacée, gonflée ou effacée acceptée à la reprise | NBL-D315 : `plan_mp` rejoué sur le cadre qui précède « 8 » ; chaque `dechargement_mp` est un « D x MP » appliqué du lot gelé (flotte, joueur, monde d'orbite, quantité) et inversement ; baisse de `cargo_mp` et hausse du stock contrôlées entre les deux cadres. **Même faiblesse trouvée et corrigée** : chargements de MP (quantité et motif de chaque issue rejoués par `plan_mp`, partage tiré compris) et pillages (`_apply_world_plunder` rejoué : issues, évènements, pertes) ; traces du barème des robots et de la bombe comparées une à une | cadres qui précèdent chaque étape lus du résultat (NBL-D226) ; rejeu complet du tour : lot distinct |
+| **B-3** monde « touché » par un ordre anodin (`SET_PEACE`, nom de monde) : industries + 1 acceptées | NBL-D316 : liste dressée par l'effet de chaque action (population : robots construits ou transformés, pillage, émigrations, déchargements et chargements de populations, tir sur les populations, attaque de robots, bombe ; industries gagnées : au plus celles que le lot construit ; industries détruites : tir sur les industries et bombe). La borne haute des industries vaut pour tout monde, touché ou non | cadres intermédiaires d'un monde réellement touché, dans ces bornes ; industrie refusée au poids 4 (budget) puis ajoutée par contrefaçon, sous la borne du lot |
+| **M-1** robots détruits par le lot (tir, attaque) non comptés devant une MEVA CM : levée au quatrième tour sans ordre | NBL-D317 : la garde retire au pire cas les robots que le lot détruit (tir sur les populations : tous ; robots lancés ou déchargés chez autrui : autant qu'eux) et ceux qu'il charge ; le propriétaire d'un monde dont l'avance attend (`own_pending_mines`) est tenu de même aux tours suivants. Générateur : horizon sans ordre étendu jusqu'à l'ouverture de la mine, classement `avance_miniere_en_cours` au lieu de `base_sans_ordre` | avance d'un monde d'autrui, publiée à son seul propriétaire : un autre joueur qui en détruit les robots à un tour suivant reste une information cachée (`avance_miniere_d_autrui`, PC32, lot S3) |
+| **Mineur** aperçu du brouillon sans `own_pending_mines` | NBL-D318 : `PlayerTurn.fiche_pending_mines`, passé à `render_draft` par la page du brouillon et la page de dépôt | aucune |
+
+**Bombe et MEVA CM : non comptée, à dessein** (écart signalé à la consigne « tir, bombe, attaque »). La bombe vide le
+monde, qui devient neutre ; l'avance de son propriétaire disparaît (NBL-D42) et aucune mine ne s'ouvre. Mesuré : MEVA
+CM et bombe sur le même monde robotisé, huit tours sans ordre, quatre tirages, aucune levée
+(`RobotMineDestructionTests.test_bombe_sans_levee`). La refuser serait un refus sans objet.
+
+**Annonce « 0 arrêtée » du § 5.8.9, corrigée.** Elle valait dans l'horizon de trois tours sans ordre du générateur
+d'alors. La revue de contrôle a trouvé, graine 401, 1 partie arrêtée sur 60 (`pc-4010039` : MEVA CM d'un Explorateur
+et tir sur les robots du même monde, mine ouverte au quatrième tour), classée à tort `base_sans_ordre`. Les graines
+201 à 203 n'ont pas été rejouées avec l'horizon étendu ; les séries ci-dessous le sont.
+
+**Mesures** (`PYTHONHASHSEED=0`, une graine par processus, code final) :
+
+| Outil | Critère | Résultat |
+| --- | --- | --- |
+| `partie_complete_mesure.py <graine> 100 -1 5 --reprise --amorces-seules`, graines 501, 502, 503 (300 parties, 2 551 joueurs) | 0 levée réelle d'un lot seul ; 0 faux refus ; 0 écart ; rejeu identique | 300 parties complètes, **0 arrêtée** ; 11 366 lots de fuzz (82 948 ordres) et 16 564 lots d'amorce mesurés seuls : **0 « SEUL », 0 `bot\|levee_reelle`** ; 3 765 rejeux identiques sur 3 765 ; 3 765 reprises, **0 faux refus** ; oracle de points **0 écart** sur 31 971 scores (441 non nuls) ; refus nouveaux au dépôt : `robots_sur_monde_converti_hors_tranche` 115 lots, `mine_robotisee_main_d_oeuvre_hors_tranche` 5 |
+| même commande, graines 601, 602, 603, 300 parties chacune, avec compteur de couverture des contrôles nouveaux (script hors dépôt qui enveloppe `_valid_complete_cargo_flows`) | 0 faux refus, en masse | 900 parties complètes (7 667 joueurs), **0 arrêtée** ; 34 305 lots de fuzz (250 426 ordres) et 49 213 lots d'amorce mesurés seuls : **0 « SEUL », 0 `bot\|levee_reelle`** ; 11 204 rejeux identiques sur 11 204 ; 11 204 reprises, **0 faux refus** ; oracle **0 écart** sur 95 444 scores (1 503 non nuls) ; couverture : 76 703 validations de tour par le contrôle nouveau (une reprise revalide tous les tours passés), toutes acceptées, dont 43 512 avec des « D x MP » (115 770 ordres, 73 133 livraisons appliquées) et 68 842 avec des chargements de MP (225 212 ordres) ; refus au dépôt : `robots_sur_monde_converti_hors_tranche` 448 lots, `mine_robotisee_main_d_oeuvre_hors_tranche` 9 ; 1 lot excusé `hidden_mission` (monde sans converti publié, levée disparue avec la flotte en paix) |
+| `… <graine> 100 -1 5 --reprise --amorces-seules --pillages`, graines 701, 702, 703, même compteur (les ordres tirés par défaut ne contiennent aucun pillage valide : option nouvelle du générateur) | 0 faux refus sur des pillages réels | 3 329 reprises, **0 faux refus** ; 3 238 rejeux identiques ; oracle 0 écart ; 21 498 validations de tour toutes acceptées, dont 15 504 avec pillages (29 328 ordres, 29 196 pillages appliqués). **Hors reprise, trois défauts antérieurs à ce lot apparaissent** (voir ci-dessous) : 209 parties complètes, 91 arrêtées |
+| `partie_complete_mesure.py 505 30 -1 5 --jusqu-a-la-finale --reprise --amorces-seules` | finale exacte, 0 faux refus | 30 parties complètes, 0 arrêtée ; 30 finales, 257 classements exacts (32 ex æquo), 30 reprises finales identiques ; 374 reprises, **0 faux refus** ; oracles de points et de trésors 0 écart ; 0 « SEUL » de fuzz ; 4 `bot\|levee_reelle` d'amorce, tous `contenant_de_tresor_non_statique` (bombe sur un support de trésor : limite connue du § 5.8.8, PC31, lot S3) |
+| `partie_complete_mesure.py 506 6 -1 5 --reprise --contrefacons` | 0 contrefaçon acceptée | 79 reprises réelles, 0 faux refus ; 719 contrefaçons : 679 refusées à la reprise, 40 dès la publication, **0 acceptée** |
+| `gardes_mesure.py complet <graine> 12`, graines 5150, 60606, 7 | aucune levée d'un lot accepté | 144 tours, 1 140 lots acceptés (8 214 ordres) : **0 levée réelle**, 5 « non observé » ; 533 lots refusés, dont 140 refus excessifs (inchangé) |
+| `mission2.py 11` du réviseur (B-1) | lot refusé | avant : dépôt accepté, levée 8 tirages sur 8 ; après : les attaques des scènes sont refusées au dépôt (`robots_sur_monde_converti_hors_tranche`) et classées « SEUL » sans la garde |
+| `b2.py 24`, `b2c.py 24`, `b2d.py 24` du réviseur (B-2) | 0 contrefaçon acceptée, témoins repris | avant : 14, 3 et toutes les livraisons inventées acceptées ; après : 38, 81 contrefaçons et 60 positions d'une livraison inventée, **0 acceptée** ; résultats réels tous repris |
+| `classement2.py 205 6 -1 5 --jusqu-a-la-finale` (B-2, dernier tour) | livraison inventée refusée | 6 témoins réels acceptés, 12 livraisons inventées refusées sur 12 |
+| `b2e.py 24` (B-3) | 0 acceptée | avant : 8 acceptées ; après : 24 contrefaçons, 0 acceptée |
+| `deep39.py pc-4010039 401 40 -1 5 --amorces-seules` (M-1) | plus d'arrêt | avant : 39 complètes, 1 arrêtée ; après : 40 complètes, **0 arrêtée**, 0 « SEUL », 0 `bot\|levee_reelle` |
+
+**Défauts nouveaux, trouvés par `--pillages`, non corrigés ici** (présents à l'identique sur 48feb86 ; hors des cinq
+défauts de la revue de contrôle ; à traiter avant toute partie `complet/1`, qui reste non lançable). Le générateur ne
+tirait un pillage que pour le Pirate, sur une flotte : le dépôt le refusait toujours (`monde_a_piller_indisponible`),
+et le pillage d'un monde possédé (« M_m P ») n'avait donc jamais été mesuré dans `complet/1`.
+
+1. Pillage par un Explorateur de son monde dont une avance minière attend : lot accepté, levée seule
+   `avance_miniere_meva_hors_tranche` (304 lots de fuzz « SEUL » et 306 lots d'amorce `levee_reelle` sur 300 parties).
+2. Pillage par un Missionnaire d'un monde à convertis : lot accepté, levée seule
+   `convertis_au_dela_de_la_population` (35 lots « SEUL »).
+3. Ouverture du tour suivant refusée après un pillage, `bombes_publiees_differentes_de_l_instantane` (91 parties
+   arrêtées sur 300), cause non recherchée.
+
+Reproduction : `partie_complete_mesure.py 701 10 -1 5 --reprise --amorces-seules --pillages` (sur 48feb86 avec le
+générateur de ce lot : 11 « SEUL », 9 `levee_reelle`, 4 parties arrêtées sur 10). Deux « SEUL »
+`surpopulation_et_mine_hors_tranche` de la graine 701 (partie 7010032) sont des lots à deux causes : une émigration
+vers un monde non observé au tour (excusée seule) et un pillage du défaut 1, qui rend le lot « SEUL ».
+
+**Non-régression** : copie de 48feb86 (`git archive`), chaque côté dans son processus, sorties, sorties d'erreur et
+codes de retour comparés par `cmp` : `parite_fuzz.py 300 --traces` (bases 7 et 99, avec et sans `--pirates`),
+`tours_combines_mesure.py scenes 8 1500 --traces`, `robotron_mi_partie.py 11 15 -1 5 <mode> --reprise` (modes
+`robots`, `bombe`, `robotron-tirs`), `gardes_mesure.py` (`missionnaire 7 6`, `parite 7 20`, `parite-pirates 7 20`,
+`dxr 7 20`, `robotron 7 6`), `reprise_lot_q_mesure.py 1 300` (3 531 reprises) : 14 sorties et 14 sorties d'erreur
+identiques octet pour octet (1,66 Mo). Matrice (`partie_complete_matrice.py --comparer`) : IDENTIQUE à 48feb86.
 
 ## 6. Risques principaux
 

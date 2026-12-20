@@ -9,6 +9,17 @@
   bombé remplacé, part d'un tir concentré déplacée, montants d'un tir isolé ou d'une bombe changés avec leur trace,
   population et industries finales changées avec leur motif) ; chaque scène réelle, elle, est reprise à l'identique.
 
+Seconde correction de la revue (NBL-D314 à NBL-D318) :
+
+- B-1 (NBL-D314) : robots lancés, déchargés ou émigrés sur un monde à convertis publiés, refusés au dépôt ; l'excuse
+  `hidden_mission` du générateur est réservée aux mondes sans converti publié, avec contre-épreuve.
+- B-2 (NBL-D315) : déchargements et chargements de MP et pillages rejoués à la reprise (livraison inventée,
+  déplacée, gonflée ou effacée ; chargement réduit ; issue d'un pillage changée) ; traces du barème une à une.
+- B-3 (NBL-D316) : un monde n'est « touché » que par un ordre qui peut changer sa population ou ses industries.
+- M-1 (NBL-D317) : robots que le lot détruit lui-même sur un monde robotisé dont une MEVA CM avance la mine ;
+  horizon sans ordre du générateur étendu jusqu'à l'ouverture de la mine.
+- Mineur (NBL-D318) : l'aperçu du brouillon reçoit le registre minier propre.
+
 Les scènes de reprise suivent le banc du réviseur : départ réel du générateur, flottes placées, lots déposés par le
 dépôt réel aux gardes neutralisées (les scènes réunissent ce que la garde refuse), clôture, résolution, publication,
 puis reprise de la partie, avec le résultat réel puis avec chaque contrefaçon.
@@ -263,6 +274,245 @@ class PendingMineTests(unittest.TestCase):
         # Départs du lot décomptés ; un monde sans arrivée du lot n'est pas refusé.
         self.assertEqual(codes(G.complete_diagnostics(view, (move, back), own_pending_mines=pending)), {})
         self.assertEqual(codes(G.complete_diagnostics(view, (back,), own_pending_mines=pending)), {})
+
+
+class RobotsOnConvertsTests(unittest.TestCase):
+    """NBL-D314 (B-1) : R02 § VI.5.1 pp. 31–32 (robots), § VI.4.2 p. 30 (convertis) ; robots et Foi (PC10, PC11)."""
+
+    def view(self):
+        from types import SimpleNamespace
+        from nebula.knowledge import ConvertedWorldDetails, OwnRobotFleet, RobotWorldDetails, WorldDetails
+        worlds = (WorldIntel("C", 4, ("H", "R"), None, ConvertedWorldDetails(None, 7, 20, 0, 0, 0, 0, 0, 3, "J7")),
+                  WorldIntel("H", 4, ("C", "R"), None, WorldDetails(None, 7, 20, 0, 0, 0, 0, 0)),
+                  WorldIntel("R", 4, ("C", "H"), None, RobotWorldDetails("J0", 30, 30, 0, 9, 0, 0, 0, 30)),
+                  WorldIntel("S", 3, ("R",), None, ConvertedWorldDetails(None, 7, 20, 0, 0, 0, 0, 0, 3, "J7")))
+        fleets = (OwnRobotFleet("FC", "C", 9, 2, 0, True, 0, 4), OwnRobotFleet("FH", "H", 9, 2, 0, True, 0, 4))
+        return SimpleNamespace(player="J0", turn=4, own_fleets=fleets, worlds=worlds)
+
+    def refused(self, *orders):
+        return codes(G.complete_diagnostics(self.view(), orders, own_role="robotron", own_car=2)).get(
+            G.ROBOTS_ON_CONVERTS)
+
+    def test_regle_pure(self):
+        attack = Order("a", "J0", Action.ROBOT_ATTACK, "FC", None, 2)
+        unload = Order("d", "J0", Action.UNLOAD_ROBOTS, "FC", None, 2)
+        emigrate = Order("e", "J0", Action.EMIGRATE_ROBOTS, "R", "C", 5)
+        # Les trois façons d'amener des robots sur un monde à convertis publiés.
+        self.assertEqual(self.refused(attack), ("a",))
+        self.assertEqual(self.refused(unload), ("d",))
+        self.assertEqual(self.refused(emigrate), ("e",))
+        self.assertEqual(self.refused(attack, unload, emigrate), ("a", "d", "e"))
+        # Un monde sans converti publié reste ouvert aux robots.
+        self.assertIsNone(self.refused(Order("a", "J0", Action.ROBOT_ATTACK, "FH", None, 2),
+                                       Order("d", "J0", Action.UNLOAD_ROBOTS, "FH", None, 2),
+                                       Order("e", "J0", Action.EMIGRATE_ROBOTS, "R", "H", 5)))
+        # Convertis que le lot amène lui-même au poids 5 (« E x C », « E x P », « D x C », « D x P »).
+        for bringing in (Order("c", "J0", Action.EMIGRATE_CONVERTS, "C", "H", 1),
+                         Order("c", "J0", Action.EMIGRATE_POPULATIONS, "C", "H", 1),
+                         Order("c", "J0", Action.UNLOAD_CONVERTS, "FH", None, 1),
+                         Order("c", "J0", Action.UNLOAD_POPULATIONS, "FH", None, 1)):
+            self.assertEqual(self.refused(bringing, Order("a", "J0", Action.ROBOT_ATTACK, "FH", None, 2)), ("a",))
+        # La bombe sur un monde à convertis est déjà refusée (NBL-D290) : aucun « bombe puis robots ».
+        found = codes(G.complete_diagnostics(self.view(), (Order("b", "J0", Action.DROP_BOMB, "FC"),)))
+        self.assertEqual(found.get(G.BOMBED_CONVERTS), ("b",))
+
+    def test_depot_reel_levee_sans_la_garde_et_classement(self):
+        # Reproduction du réviseur (`mission2.py`) : le Missionnaire convertit un monde neutre, le Robotron l'attaque.
+        b = Bench()
+        Rb, Mi = b.player("robotron"), b.player("missionnaire")
+        robots, mission = b.fleet(Rb), b.fleet(Mi)
+        site = next(w for w in b.state0.worlds if w.owner is None and w.kind == "ordinaire"
+                    and not any(f.world == w.id for f in b.state0.fleets))
+        site = replace(site, population=6, cap=max(site.cap, 12), industries=0, vi=0, vp=0, mining_capacity=0)
+        raised = "UnsupportedScenario:convertis_sur_monde_robotise_hors_tranche"
+        for leaves in (False, True):
+            g = b.scene({robots.id: (site.id, {"vc": 9, "vt": 2, "peaceful": True}),
+                         mission.id: (site.id, {"vc": 22, "vt": 1, "peaceful": False})}, (site,))
+            self.assertIsNone(g.advance(4)[0])
+            if leaves:
+                Bench.deposit(g, {Mi: [Order("m", Mi, Action.MOVE, mission.id, site.links[0])]})
+                self.assertIsNone(g.advance(5)[0])
+            report = g.report(Rb)
+            seen = next(w for w in report.knowledge.worlds if w.id == site.id)
+            self.assertGreater(seen.details.converts, 0)
+            attack = Order("a", Rb, Action.ROBOT_ATTACK, robots.id, None, 2)
+            ok, errs = g.submit(Rb, (attack,))
+            self.assertFalse(ok)
+            self.assertEqual(errs, {"a": {G.ROBOTS_ON_CONVERTS}})
+            # Sans la garde, le lot seul lève ; la partie sans ordre ne lève pas.
+            binding = g.current_binding()
+            self.assertIsNone(M.chain(g.state, (), 9000, None))
+            bad = M.chain(g.state, (attack,), 9000, binding)
+            self.assertEqual(bad, (0, raised))
+            # Le générateur n'excuse plus ce lot, même sous la flotte en guerre du Missionnaire.
+            self.assertEqual(M.hidden_mission(g.state, report, (attack,)), (set(), set()))
+            self.assertEqual(M.classify_alone(g, report, (attack,), 9000, binding, bad), "SEUL")
+
+    def test_mission_cachee_avec_contre_epreuve(self):
+        # Monde sans converti publié, flotte en guerre d'un Missionnaire : excusé, parce que la levée disparaît quand
+        # cette flotte est mise en paix dans l'état (ni sa classe ni sa posture ne sont publiées, NBL-D289).
+        b = Bench()
+        Rb, Mi = b.player("robotron"), b.player("missionnaire")
+        robots, mission = b.fleet(Rb), b.fleet(Mi)
+        site = next(w for w in b.state0.worlds if w.owner is None and w.kind == "ordinaire"
+                    and not any(f.world == w.id for f in b.state0.fleets))
+        site = replace(site, population=0, industries=0, vi=0, vp=0, mining_capacity=0)
+        g = b.scene({robots.id: (site.id, {"vc": 9, "vt": 2, "peaceful": True}),
+                     mission.id: (site.id, {"vc": 22, "vt": 1, "peaceful": False})}, (site,))
+        self.assertIsNone(g.advance(4)[0])
+        report = g.report(Rb)
+        attack = Order("a", Rb, Action.ROBOT_ATTACK, robots.id, None, 2)
+        self.assertTrue(g.submit(Rb, (attack,))[0])
+        binding = g.current_binding()
+        bad = M.chain(g.state, (attack,), 9000, binding)
+        self.assertIsNotNone(bad)
+        self.assertEqual(M.hidden_mission(g.state, report, (attack,)), ({"a"}, {mission.id}))
+        self.assertEqual(M.classify_alone(g, report, (attack,), 9000, binding, bad), "information_cachee")
+        # Contre-épreuve refusée : si la levée demeure avec la flotte en paix, le lot n'est pas excusé.
+        chain = M.chain
+        M.chain = lambda state, orders, *a, **k: bad if orders else chain(state, orders, *a, **k)
+        try:
+            self.assertEqual(M.classify_alone(g, report, (attack,), 9000, binding, bad), "SEUL")
+        finally:
+            M.chain = chain
+        g.submit(Rb, ())
+
+
+class RobotMineDestructionTests(unittest.TestCase):
+    """NBL-D317 (M-1) : R02 § VI.6.2 pp. 33–35 (MEVA CM), § VI.5.1 p. 32 ; NBL-D76, NBL-D299."""
+
+    def view(self, robots=16, industries=4, owner="J9"):
+        from types import SimpleNamespace
+        from nebula.knowledge import OwnRobotFleet, RobotWorldDetails
+        worlds = (WorldIntel("W", 4, ("V",), None, RobotWorldDetails(owner, robots, 40, industries, 9, 0, 0, 0, robots)),
+                  WorldIntel("V", 4, ("W",), None, RobotWorldDetails("J0", 40, 40, 0, 9, 0, 0, 0, 40)))
+        fleets = (OwnPosturedFleet("F1", "W", 10, 0, 0, True), OwnPosturedFleet("F2", "W", 6, 0, 0, False),
+                  OwnRobotFleet("F3", "W", 9, 2, 0, True, 0, 4))
+        return SimpleNamespace(player="J0", turn=4, own_fleets=fleets, worlds=worlds)
+
+    def refused(self, view, *orders, pending=frozenset()):
+        return codes(G.meva_robot_mine_diagnostics(
+            {f.id: f for f in view.own_fleets}, lambda i: next(w.details for w in view.worlds if w.id == i), orders,
+            lambda d: hasattr(d, "robots"), pending, view.player)).get(G.ROBOT_MINE_WORKFORCE)
+
+    def test_regle_pure(self):
+        meva = Order("m", "J0", Action.MEVA, "F1", "CM", 1)
+        fire = Order("t", "J0", Action.FIRE_POPULATIONS, "F2")
+        view = self.view()
+        self.assertIsNone(self.refused(view, meva))  # 16 robots couvrent 4 industries + 10.
+        # Tir sur les populations (robots) depuis l'orbite : au pire cas, tous détruits.
+        self.assertEqual(self.refused(view, meva, fire), ("m", "t"))
+        self.assertIsNone(self.refused(view, fire))  # Sans avance minière, le tir seul ne crée aucune mine.
+        # Robots lancés ou déchargés sur le monde robotisé d'autrui : autant de robots détruits.
+        self.assertEqual(self.refused(view, meva, Order("a", "J0", Action.ROBOT_ATTACK, "F3", None, 4)), ("a", "m"))
+        self.assertEqual(self.refused(view, meva, Order("d", "J0", Action.UNLOAD_ROBOTS, "F3", None, 4)), ("d", "m"))
+        self.assertIsNone(self.refused(view, meva, Order("a", "J0", Action.ROBOT_ATTACK, "F3", None, 2)))
+        # La bombe vide le monde, qui devient neutre : aucune mine ne s'ouvre, rien n'est refusé ici.
+        self.assertIsNone(self.refused(view, meva, Order("b", "J0", Action.DROP_BOMB, "F2")))
+        # Un monde déjà sous le seuil : seule la MEVA est citée.
+        self.assertEqual(self.refused(self.view(robots=12), meva, fire), ("m",))
+        # Sur son propre monde robotisé, ses robots déchargés s'ajoutent.
+        own = self.view(owner="J0")
+        self.assertIsNone(self.refused(own, meva, Order("d", "J0", Action.UNLOAD_ROBOTS, "F3", None, 4)))
+        self.assertEqual(self.refused(own, meva, Order("c", "J0", Action.LOAD_ROBOTS, "F3", None, 4)), ("c", "m"))
+        self.assertEqual(self.refused(own, meva, Order("i", "J0", Action.ROBOTS_TO_INDUSTRY, "W", None, 12)),
+                         ("i", "m"))
+
+    def test_avance_au_registre_du_proprietaire(self):
+        # Aux tours suivants, le propriétaire connaît l'avance (`own_pending_mines`) : ses retraits sont refusés.
+        own, pending = self.view(owner="J0"), frozenset(("W",))
+        leave = Order("e", "J0", Action.EMIGRATE_ROBOTS, "W", "V", 4)
+        self.assertEqual(self.refused(own, leave, pending=pending), ("e",))
+        self.assertIsNone(self.refused(own, leave))
+        self.assertIsNone(self.refused(own, Order("e", "J0", Action.EMIGRATE_ROBOTS, "W", "V", 2), pending=pending))
+        self.assertEqual(self.refused(own, Order("i", "J0", Action.BUILD_INDUSTRY, "W", None, 3), pending=pending),
+                         ("i",))
+        # Sans ordre du lot sur ce monde, ou si le monde ne couvrait déjà pas ses industries : rien (base sans ordre).
+        self.assertIsNone(self.refused(own, pending=pending))
+        self.assertIsNone(self.refused(self.view(robots=12, owner="J0"), leave, pending=pending))
+        # Le monde d'un autre joueur n'est pas au registre du joueur.
+        self.assertIsNone(self.refused(self.view(), Order("t", "J0", Action.FIRE_POPULATIONS, "F2"), pending=pending))
+
+    def scene(self, vc=6):
+        b = Bench()
+        X, Rb = b.player("explorateur"), b.player("robotron")
+        first, second = [f for f in b.state0.fleets if f.owner == X][:2]
+        site = next(w for w in b.state0.worlds if w.id in (b.state0.robots or ()) and w.owner == Rb)
+        site = replace(site, population=16, cap=40, industries=4, mining_capacity=0, vi=0, vp=0)
+        g = b.scene({first.id: (site.id, {"vc": 10, "peaceful": True}),
+                     second.id: (site.id, {"vc": vc, "peaceful": False})}, (site,))
+        return b, g, X, first, second, site
+
+    def test_depot_reel_et_levee_au_quatrieme_tour_sans_ordre(self):
+        # Reproduction du réviseur (`deep39.py`, pc-4010039 tour 5) : MEVA CM et tir sur les robots du même monde.
+        b, g, X, first, second, site = self.scene()
+        self.assertIsNone(g.advance(4)[0])
+        lot = (Order("m", X, Action.MEVA, first.id, "CM", 1), Order("t", X, Action.FIRE_POPULATIONS, second.id))
+        ok, errs = g.submit(X, lot)
+        self.assertFalse(ok)
+        self.assertEqual(errs, {"m": {G.ROBOT_MINE_WORKFORCE}, "t": {G.ROBOT_MINE_WORKFORCE}})
+        self.assertTrue(g.submit(X, lot[:1])[0])
+        g.submit(X, ())
+        # Sans la garde, le lot seul lève quand la mine s'ouvre, au quatrième tour sans ordre : l'horizon du
+        # générateur s'étend jusque-là (trois tours ne suffisaient pas).
+        binding = g.current_binding()
+        self.assertIsNone(M.chain(g.state, (), 7000, None))
+        self.assertIsNone(M.chain(g.state, lot[:1], 7000, binding))
+        bad = M.chain(g.state, lot, 7000, binding)
+        self.assertEqual(bad, (4, "UnsupportedScenario:mine_robotisee_main_d_oeuvre_hors_tranche"))
+        self.assertEqual(M.classify_alone(g, g.report(X), lot, 7000, binding, bad), "SEUL")
+
+    def test_bombe_sans_levee(self):
+        # La bombe vide le monde : il devient neutre, l'avance disparaît (NBL-D42) et aucune mine ne s'ouvre.
+        b, g, X, first, second, site = self.scene(vc=46)
+        b.deposit(g, {X: [Order("c", X, Action.BUILD_BOMB, second.id)]})
+        self.assertIsNone(g.advance(4)[0])
+        lot = (Order("m", X, Action.MEVA, first.id, "CM", 1), Order("b", X, Action.DROP_BOMB, second.id))
+        self.assertIsNone(M.chain(g.state, lot, 7000, g.current_binding(), 8))
+
+    def test_horizon_et_avance_d_autrui(self):
+        # Tour suivant la MEVA : l'Explorateur tire sur les robots du monde dont l'avance est au registre du Robotron.
+        b, g, X, first, second, site = self.scene()
+        b.deposit(g, {X: [Order("m", X, Action.MEVA, first.id, "CM", 1)]})
+        self.assertIsNone(g.advance(4)[0])
+        self.assertEqual(M.pending_mines(g.state), {site.id: 3})
+        self.assertEqual(M.pending_mines(g.state, X), {})
+        fire = (Order("t", X, Action.FIRE_POPULATIONS, second.id),)
+        binding = g.current_binding()
+        bad = M.chain(g.state, fire, 7000, binding)
+        self.assertEqual(bad, (3, "UnsupportedScenario:mine_robotisee_main_d_oeuvre_hors_tranche"))
+        # L'avance d'un monde d'autrui n'est pas publiée à l'Explorateur (registre du propriétaire, PC32).
+        self.assertEqual(M.classify_alone(g, g.report(X), fire, 7000, binding, bad), "avance_miniere_d_autrui")
+
+
+class DraftPendingMinesTests(unittest.TestCase):
+    """NBL-D318 (mineur) : l'aperçu du brouillon reçoit le registre minier propre, comme le dépôt (NBL-D307)."""
+
+    def test_contexte_et_page_du_brouillon(self):
+        from nebula.drafts import Draft
+        from nebula._draft_html import render_draft
+        g, explorer, home, fleet = PendingMineTests.game(self)
+        context = g.app.player_turn("c-" + explorer.id)
+        self.assertEqual(context.fiche_pending_mines, frozenset((home.id,)))
+        other = next(p for p in g.state.players if p.id != explorer.id)
+        self.assertEqual(g.app.player_turn("c-" + other.id).fiche_pending_mines, frozenset())
+        unload = Order("d1", explorer.id, Action.UNLOAD_POPULATION, fleet.id, None, 2)
+        fiche = dict(fiche_role=context.fiche_role, fiche_car=context.fiche_car)
+        refusal = "surpopulation sur un monde minier"
+        for revision in (None, 3):  # Sans aperçu, puis avec l'aperçu de la révision.
+            draft = Draft(3, (unload,), revision, "jeton", 4)
+            page = render_draft(context.knowledge, COMPLETE_PROFILE, draft, home.id, None, "/ordres", **fiche,
+                                fiche_pending_mines=context.fiche_pending_mines)
+            self.assertIn(refusal, page)
+            # Sans le registre (paramètre absent), la page reste celle d'avant : le lot y paraît admis.
+            self.assertNotIn(refusal, render_draft(context.knowledge, COMPLETE_PROFILE, draft, home.id, None,
+                                                   "/ordres", **fiche))
+
+    def test_hors_de_complet(self):
+        # Les profils existants ne reçoivent rien : le champ garde sa valeur par défaut.
+        g = rm.Game(*rm.make_start(random.Random(7), 7))
+        for p in g.state.players:
+            self.assertEqual(g.app.player_turn("c-" + p.id).fiche_pending_mines, frozenset())
 
 
 # --------------------------------------------------------------------------- reprise (B2)
@@ -621,6 +871,212 @@ class CheckpointReviewTests(unittest.TestCase):
         }
         self.refused(verdict, forgeries)
 
+    def delivery(self, order=True):
+        b = self.bench
+        market = replace(next(w for w in b.state0.worlds if w.owner == self.E), industries=6)
+        fm = b.fleet(self.Ma)
+        g = b.scene({fm.id: (market.id, {"vc": 2, "vt": 4, "cargo_mp": 6, "peaceful": True})}, (market,))
+        lots = {self.Ma: [Order("l1", self.Ma, Action.UNLOAD_MP, fm.id, None, 6)]} if order else {}
+        return (fm, market) + b.cycle(g, lots)
+
+    def test_livraison_deplacee_gonflee_effacee(self):
+        # B-2 (NBL-D315) : R02 § VI.7 p. 35, § VIII.1 p. 46 (poids 8) ; reproductions `b2.py`, `b2c.py` du réviseur.
+        fm, market, result, verdict = self.delivery()
+        self.assertIsNone(verdict(result))
+        events = list(result.events)
+        at = next(i for i, e in enumerate(events) if e.kind == "dechargement_mp")
+        self.assertEqual((events[at].subject, events[at].player, events[at].target, events[at].amount),
+                         (fm.id, self.Ma, market.id, 6))
+        points = dict(next(s for s in result.scores if s.player == self.Ma).motives)["livraisons_mp"]
+        other = self.bench.fleet(self.E)
+
+        def swapped(**changes):
+            return replace(result, events=tuple(replace(e, **changes) if i == at else e
+                                                for i, e in enumerate(events)))
+
+        def shifted(amount):
+            # Cargaison et stock des cadres ajustés à partir du poids 8, avec l'évènement.
+            delta = amount - 6
+            return replace(swapped(amount=amount), phases=tuple(replace(
+                p, fleets=tuple(replace(f, cargo_mp=f.cargo_mp - delta) if f.id == fm.id else f for f in p.fleets),
+                worlds=tuple(replace(w, mp=w.mp + delta) if w.id == market.id else w for w in p.worlds))
+                if n >= 8 else p for n, p in enumerate(result.phases)))
+
+        self.assertEqual(result.phases[8].phase, "8")
+        forgeries = {
+            "montant_gonfle": swapped(amount=600),
+            "montant_reduit_cadres_ajustes": shifted(3),
+            "autre_flotte": swapped(subject=other.id),
+            "autre_monde": swapped(target=next(w.id for w in self.bench.state0.worlds if w.id != market.id)),
+            "autre_joueur": swapped(player=self.E),
+            "effacee": rescored(replace(result, events=tuple(events[:at] + events[at + 1:])), {self.Ma: tuple(
+                m for m in next(x for x in result.scores if x.player == self.Ma).motives
+                if m[0] != "livraisons_mp")}),
+            "doublee": replace(result, events=tuple(events[:at + 1] + events[at:])),
+            "issue_refusee": replace(result, outcomes=tuple(
+                replace(o, applied=False, reason="aucune_mp_a_decharger") if o.id.endswith("l1") else o
+                for o in result.outcomes)),
+        }
+        self.assertEqual(points, 42)
+        self.assertNotEqual(forgeries["issue_refusee"].outcomes, result.outcomes)
+        self.assertNotIn("livraisons_mp", dict(next(
+            s for s in forgeries["effacee"].scores if s.player == self.Ma).motives))
+        self.refused(verdict, forgeries)
+
+    def test_livraison_inventee(self):
+        # B-2 : reproduction `b2d.py` ; aucune livraison ordonnée, un évènement et son motif ajoutés.
+        fm, market, real, _ = self.delivery()
+        points = dict(next(s for s in real.scores if s.player == self.Ma).motives)["livraisons_mp"]
+        fm, market, result, verdict = self.delivery(order=False)
+        self.assertIsNone(verdict(result))
+        self.assertFalse([e for e in result.events if e.kind == "dechargement_mp"])
+        at = next(i for i, e in enumerate(result.events) if e.phase not in ("initialisation", "1"))
+        invented = Event("8", "dechargement_mp", fm.id, self.Ma, market.id, 6)
+        self.refused(verdict, {
+            "inventee_en_tete": bumped(replace(result, events=(invented,) + result.events), self.Ma,
+                                       "livraisons_mp", points),
+            "inventee_a_sa_place": bumped(replace(result, events=result.events[:at] + (invented,)
+                                                  + result.events[at:]), self.Ma, "livraisons_mp", points)})
+
+    def test_chargement_de_mp_reduit(self):
+        # B-2 : même faiblesse aux chargements (poids 13) : quantité chargée réduite, issue, évènement et cadres
+        # ajustés ensemble ; le plan des chargements est rejoué.
+        b = self.bench
+        home = replace(next(w for w in b.state0.worlds if w.owner == self.Ma), mp=30)
+        fm = b.fleet(self.Ma)
+        g = b.scene({fm.id: (home.id, {"vc": 2, "vt": 4, "cargo_mp": 0, "peaceful": True})}, (home,))
+        result, verdict = b.cycle(g, {self.Ma: [Order("c1", self.Ma, Action.LOAD_MP, fm.id, None, 5)]})
+        self.assertIsNone(verdict(result))
+        at = next(i for i, e in enumerate(result.events) if e.kind == "chargement_mp")
+        self.assertEqual(result.events[at].amount, 5)
+        index = [p.phase for p in result.phases].index("13")
+
+        def loaded(amount):
+            delta = 5 - amount
+            events = tuple(replace(e, amount=amount) if i == at else e for i, e in enumerate(result.events))
+            if not amount:
+                events = events[:at] + events[at + 1:]
+            return replace(
+                result, events=events,
+                outcomes=tuple(replace(o, amount=amount, applied=bool(amount),
+                                       reason=None if amount else "aucune_mp_chargeable")
+                               if o.id.endswith("c1") else o for o in result.outcomes),
+                phases=tuple(replace(
+                    p, fleets=tuple(replace(f, cargo_mp=f.cargo_mp - delta) if f.id == fm.id else f for f in p.fleets),
+                    worlds=tuple(replace(w, mp=w.mp + delta) if w.id == home.id else w for w in p.worlds))
+                    if n >= index else p for n, p in enumerate(result.phases)))
+
+        self.assertNotEqual(loaded(2).outcomes, result.outcomes)
+        self.refused(verdict, {"chargement_reduit": loaded(2), "chargement_efface": loaded(0)})
+
+    def test_issue_d_un_pillage_rejouee(self):
+        # B-2 : même contrôle aux pillages (poids 16) : `_apply_world_plunder` est rejoué, l'issue ne se lit plus du
+        # résultat. Un pillage refusé (monde d'autrui, R02 § VI.2 p. 27) dont le motif de refus est changé.
+        b = self.bench
+        home = next(w for w in b.state0.worlds if w.owner == self.P)
+        foreign = next(w for w in b.state0.worlds if w.owner == self.E)
+        result, verdict = b.cycle(b.scene({}), {self.P: [Order("p1", self.P, Action.PLUNDER_WORLD, home.id),
+                                                         Order("p2", self.P, Action.PLUNDER_WORLD, foreign.id)]})
+        self.assertIsNone(verdict(result))
+        issues = {o.id[-2:]: (o.applied, o.reason) for o in result.outcomes}
+        self.assertEqual(issues, {"p1": (True, None), "p2": (False, "pillage_monde_non_possede")})
+        second = next(o.id for o in result.outcomes if o.id.endswith("p2"))
+        self.refused(verdict, {"motif_de_refus_change": replace(result, outcomes=tuple(
+            replace(o, reason="pillage_monde_en_recuperation") if o.id == second else o for o in result.outcomes))})
+        # Contrôle direct : le résultat réel passe, une issue retirée ou un pillage doublé ne passent pas.
+        frozen = [Order(o.id, self.P, Action.PLUNDER_WORLD, home.id if o.applied else foreign.id)
+                  for o in result.outcomes]
+        labels = [p.phase for p in result.phases]
+        players = {p.id: p for p in result.players}
+        initial = replace(b.state0, turn=result.turn)
+        check = _checkpoint._valid_complete_cargo_flows
+        self.assertTrue(check(initial, frozen, result, labels, players))
+        self.assertFalse(check(initial, frozen, replace(result, outcomes=tuple(
+            o for o in result.outcomes if o.id != second)), labels, players))
+        plunder = next(e for e in result.events if e.kind == "pillage_monde")
+        self.assertFalse(check(initial, frozen, replace(result, events=result.events + (plunder,)), labels, players))
+
+    def test_trace_de_bombe_scindee(self):
+        # NBL-D315 : une trace du barème par destruction publiée des robots ou de la bombe, et non leur seule somme.
+        fleet, world, result, verdict = self.bombing(self.E)
+        events = list(result.events)
+        at = next(i for i, e in enumerate(events) if e.kind == "bareme:bombe:populations" and e.amount > 1)
+        half = events[at].amount // 2
+        split = events[:at] + [replace(events[at], amount=events[at].amount - half),
+                               replace(events[at], amount=half)] + events[at + 1:]
+        fake, changed = rebareme(result, split)
+        self.assertFalse(changed)  # Mêmes motifs : seule la représentation change.
+        self.refused(verdict, {"trace_scindee": fake})
+
+    def test_monde_touche_par_un_ordre_anodin(self):
+        # B-3 (NBL-D316) : reproduction `b2e.py` ; « P » ou un nom ne touchent ni la population ni les industries.
+        from nebula.coloniser import WorldNameOrder
+        b = self.bench
+        fe = b.fleet(self.E)
+        home = next(w for w in b.state0.worlds if w.id == fe.world)
+        self.assertEqual(home.owner, self.E)
+        for name, lot in (("paix", [Order("p1", self.E, Action.SET_PEACE, fe.id)]),
+                          ("nom", [WorldNameOrder("n1", self.E, Action.NAME_WORLD, home.id, name="Terra")]),
+                          ("industrie", [Order("i1", self.E, Action.BUILD_INDUSTRY, home.id, None, 1)])):
+            result, verdict = b.cycle(b.scene({}), {self.E: lot})
+            self.assertIsNone(verdict(result), name)
+            built = name == "industrie"
+            if built:
+                self.assertEqual(next(w for w in result.final.worlds if w.id == home.id).industries,
+                                 home.industries + 1)
+            forgeries = {}
+            for k in (1, 5, 14, len(result.phases) - 2):
+                phases = tuple(replace(p, worlds=tuple(
+                    replace(w, industries=w.industries + 1) if w.id == home.id else w for w in p.worlds))
+                    if n >= k else p for n, p in enumerate(result.phases))
+                if built and result.phases[k].phase == "1":
+                    continue  # Avant sa construction, une industrie de plus reste sous la borne du lot.
+                forgeries[f"industries+1_depuis_{k}"] = bumped(replace(result, phases=phases), self.E,
+                                                               "industries", 1)
+            self.refused(verdict, forgeries)
+
+    def test_mondes_touches_par_effet(self):
+        # B-3 (NBL-D316) : liste des actions par leur effet sur la population et les industries d'un monde.
+        from types import SimpleNamespace
+        from nebula.coloniser import RouteOrder, WorldNameOrder
+        fleet = SimpleNamespace(id="F", world="A")
+        initial = SimpleNamespace(fleets=(fleet,))
+        result = SimpleNamespace(phases=(SimpleNamespace(fleets=(fleet,)),
+                                         SimpleNamespace(fleets=(SimpleNamespace(id="F", world="Z"),))))
+
+        def touched(*orders):
+            peopled, built, razed = _checkpoint._complete_touched_worlds(initial, orders, result)
+            return peopled, dict(built), razed
+
+        quiet = (Order("o1", "J0", Action.SET_PEACE, "F"), Order("o2", "J0", Action.SET_WAR, "F"),
+                 WorldNameOrder("o3", "J0", Action.NAME_WORLD, "A", name="Terra"),
+                 Order("o4", "J0", Action.DECLARE_ENEMY, "J0", "J1"), Order("o5", "J0", Action.DECLARE_JIHAD, "J0", "J1"),
+                 Order("o6", "J0", Action.PROBE_VC, "F", "B"), Order("o7", "J0", Action.MOVE, "F", "B"),
+                 RouteOrder("o8", "J0", Action.ROUTE, "F", "C", path=("B", "C")),
+                 Order("o9", "J0", Action.FIRE, "F", "G"), Order("o10", "J0", Action.FIRE_PROTECTIONS, "F"),
+                 Order("o11", "J0", Action.UNLOAD_MP, "F", None, 2), Order("o12", "J0", Action.LOAD_MP, "F", None, 2),
+                 Order("o13", "J0", Action.BUILD_VC, "A", "F", 2), Order("o14", "J0", Action.RAISE_POPULATION_CAP, "A", None, 2),
+                 Order("o15", "J0", Action.MEVA, "F", "CM", 1), Order("o16", "J0", Action.GIFT_FLEET, "F", "J1"),
+                 Order("o17", "J0", Action.RESEARCH_ATT, "A", None, 1), Order("o18", "J0", Action.BUILD_BOMB, "F"),
+                 Order("o19", "J0", Action.TRANSFER_VC_TO_VP, "F", None, 1), Order("o20", "J0", Action.UNLOAD_PC, "F", None, 1))
+        self.assertEqual(touched(*quiet), (set(), {}, set()))
+        # Population : monde sujet, mondes de départ et d'arrivée, orbite de la flotte (ouverture et cadres).
+        self.assertEqual(touched(Order("a", "J0", Action.PLUNDER_WORLD, "A")), ({"A"}, {}, set()))
+        self.assertEqual(touched(Order("a", "J0", Action.BUILD_ROBOTS, "A", None, 2)), ({"A"}, {}, set()))
+        self.assertEqual(touched(Order("a", "J0", Action.ROBOTS_TO_VC, "A", "F", 2)), ({"A"}, {}, set()))
+        for action in (Action.EMIGRATE, Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS, Action.EMIGRATE_ROBOTS):
+            self.assertEqual(touched(Order("a", "J0", action, "A", "B", 2)), ({"A", "B"}, {}, set()))
+        for action in (Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS,
+                       Action.UNLOAD_ROBOTS, Action.LOAD_POPULATION, Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS,
+                       Action.LOAD_ROBOTS, Action.FIRE_POPULATIONS, Action.ROBOT_ATTACK):
+            self.assertEqual(touched(Order("a", "J0", action, "F", None, 2)), ({"A", "Z"}, {}, set()), action)
+        # Industries : construites au plus (borne haute), détruites par un tir ou une bombe depuis l'orbite.
+        self.assertEqual(touched(Order("a", "J0", Action.BUILD_INDUSTRY, "A", None, 3),
+                                 Order("b", "J0", Action.CONVERT_VI_TO_INDUSTRY, "A", None, 2)), (set(), {"A": 5}, set()))
+        self.assertEqual(touched(Order("a", "J0", Action.ROBOTS_TO_INDUSTRY, "A", None, 24)), ({"A"}, {"A": 2}, set()))
+        self.assertEqual(touched(Order("a", "J0", Action.FIRE_INDUSTRIES, "F")), (set(), {}, {"A", "Z"}))
+        self.assertEqual(touched(Order("a", "J0", Action.DROP_BOMB, "F")), ({"A", "Z"}, {}, {"A", "Z"}))
+
     def test_autres_profils_inchanges(self):
         from types import SimpleNamespace
         fake = SimpleNamespace(profile=EXPLORER_MEVA_MINES_PROFILE)
@@ -698,11 +1154,13 @@ class GeneratorReviewTests(unittest.TestCase):
             g = b.scene({robots.id: (site.id, {"vc": 3, "vt": 2, "peaceful": True}),
                          mission.id: (site.id, {"vc": 22, "vt": 1, "peaceful": peaceful})}, (site,))
             report = SimpleNamespace(
-                knowledge=SimpleNamespace(player=R, own_fleets=(replace(robots, world=site.id),)),
+                knowledge=SimpleNamespace(player=R, turn=g.state.turn - 1, worlds=(),
+                                          own_fleets=(replace(robots, world=site.id),)),
                 foreign_fleets=(DetailedFleet(mission.id, Mi, site.id, 22, 1),))
             seen[peaceful] = (M.chain(g.state, (attack,), 5, None, 0), M.hidden_mission(g.state, report, (attack,)))
-        self.assertEqual(seen[False], ((0, "UnsupportedScenario:convertis_sur_monde_robotise_hors_tranche"), {"a"}))
-        self.assertEqual(seen[True], (None, set()))
+        self.assertEqual(seen[False], ((0, "UnsupportedScenario:convertis_sur_monde_robotise_hors_tranche"),
+                                       ({"a"}, {mission.id})))
+        self.assertEqual(seen[True], (None, (set(), set())))
 
 
 if __name__ == "__main__":

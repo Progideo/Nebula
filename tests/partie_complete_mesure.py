@@ -5,7 +5,7 @@ Outil de recette hors de la découverte de `unittest` (nom sans préfixe `test`)
 
     PYTHONPATH=src:tests python3 tests/partie_complete_mesure.py <graine> <parties> [tours_amorce] [tours_fuzz]
         [--reprise] [--contrefacons] [--traces] [--classes=empereur,robotron,...]
-        [--jusqu-a-la-finale] [--moyen] [--tresors=mondes|flottes] [--amorces-seules]
+        [--jusqu-a-la-finale] [--moyen] [--tresors=mondes|flottes] [--amorces-seules] [--pillages]
 
 (`tours_amorce` -1 : 5 à 10 tirés au sort ; mesure du lot S1-a : `<graine> 300 -1 5`, petit format).
 
@@ -50,6 +50,15 @@ des trésors sans finale (les porteurs relèvent du lot S3, PC31) ; avec `--cont
 d'une partie jouée jusqu'à la finale reçoivent aussi les contrefaçons de `final_forgeries` (classement, bonus,
 motifs, registres du Jihad et de l'Explorateur).
 
+Seconde revue de S1 (NBL-D314, NBL-D317) : `hidden_mission` ne retient qu'un monde sans converti publié, et le lot
+n'est excusé que si la levée disparaît aussi quand les flottes des Missionnaires en cause sont mises en paix ; tant
+qu'une avance minière attend (`pending_mines`), l'horizon sans ordre de `chain` va jusqu'au tour qui suit l'ouverture
+de la mine ; une ouverture de mine qui lève est classée `avance_miniere_en_cours` (tour combiné, arrêt) et jamais
+`base_sans_ordre` ; excuse `avance_miniere_d_autrui` (information cachée) quand la levée d'un lot seul disparaît sans
+les avances des mondes d'autres propriétaires. `--pillages` ajoute des pillages de mondes possédés (« M_m P »), que
+les ordres tirés par défaut ne contiennent pas (le Pirate n'y nomme qu'une flotte : refus du dépôt) ; il mesure le
+rejeu des pillages à la reprise (NBL-D315).
+
 `--traces` écrit, au lieu des compteurs, l'empreinte JSON de chaque tour résolu (différentiels entre deux moteurs
 lancés dans des processus séparés, `PYTHONPATH=<src d'une autre version>:tests`) ; `--comparer a.json b.json`
 compare deux traces. `--classes=...` restreint les classes tirées (chaque classe nommée au moins une fois).
@@ -67,7 +76,7 @@ from nebula.coloniser import (
     World, _check_snapshot, frozen_names_supported, resolve_turn,
 )
 from nebula.galaxy import GalaxySpec, generate_galaxy
-from nebula.knowledge import BlackHoleIntel, TotalFleet
+from nebula.knowledge import CONVERTED_DETAILS, BlackHoleIntel, TotalFleet
 from nebula.local_pilot import pilot_reports, pilot_snapshot
 from nebula.published_names import NamesFreeze, PublishedNames
 from nebula.publication import seed_treasure_reports
@@ -340,14 +349,36 @@ def run(state, orders, seed, binding=None):
         return None, f"{type(e).__name__}:{e}"
 
 
+def pending_mines(state, owner=None):
+    """Seconde revue de S1 (M-1, NBL-D317) : mondes sans capacité minière dont une avance de MEVA CM attend au
+    registre (monde : avance), ceux de `owner` seulement s'il est donné."""
+    entries = getattr(getattr(state, "exploration", None), "mining", ()) or ()
+    if not entries:
+        return {}
+    capacity = {w.id: w.mining_capacity for w in state.worlds}
+    return {ident: advance for ident, who, advance in entries
+            if not capacity.get(ident) and (owner is None or who == owner)}
+
+
 def chain(state, orders, seed, binding=None, idle=3):
-    for k in range(1 + idle):
+    """Lot seul puis `idle` tours sans ordre : None, ou (rang du tour, levée).
+
+    Seconde revue de S1 (M-1, NBL-D317) : une avance minière en cours ouvre sa mine quand son compteur atteint 7
+    (R02 § VI.6.2, exemple M_55 : un tour par mise au point), jusqu'à six tours après la MEVA ; l'horizon sans ordre
+    est étendu jusqu'au tour qui suit cette ouverture (invariants de la mine robotisée à la mise au point, de la mine
+    surpeuplée à l'ouverture suivante)."""
+    k = 0
+    while k <= idle:
         res, err = run(state, orders if k == 0 else (), seed + k, binding if k == 0 else None)
         if err:
             return k, err
         if state.turn == state.final_turn:
             return None  # Lot S1-d : la partie finit au dernier tour ; aucun tour sans ordre ne le suit.
         state = nxt(state, res)
+        waiting = pending_mines(state)
+        if waiting:
+            idle = max(idle, k + 8 - min(waiting.values()))
+        k += 1
     return None
 
 
@@ -638,6 +669,8 @@ class Game(rm.Game):
 
 # --------------------------------------------------------------------------- ordres propres aux classes
 
+PLUNDERS = False  # `--pillages` (seconde revue de S1, NBL-D315) : sans lui, la partie jouée ne change pas.
+
 
 def class_orders(rng, report, me, role, orders, fuzz):
     """Ordres propres à la classe (et diplomatie), tirés du seul rapport publié ; refus du dépôt attendus parfois."""
@@ -685,6 +718,10 @@ def class_orders(rng, report, me, role, orders, fuzz):
             if d.owner == me and links and links[0] and rng.random() < rate:
                 add(rng.choice((Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS)), wid, rng.choice(links[0]),
                     rng.randint(1, max(1, d.population // 3)))
+    if PLUNDERS:  # `--pillages` : pillage d'un monde possédé (« M_m P »), toutes classes ; tirages en fin de lot.
+        mine = sorted(w for w, d in fresh.items() if d.owner == me)
+        if mine and rng.random() < rate:
+            add(Action.PLUNDER_WORLD, rng.choice(mine))
 
 
 def gen_orders(rng, report, me, role, mode):
@@ -968,6 +1005,8 @@ def emigrating_unobserved(report, orders):
 
 
 CARGO_LOSS = "cargaison_populations_et_perte_de_vaisseaux_hors_tranche"
+# Seconde revue de S1 (M-1, NBL-D317) : levées d'une mine qui s'ouvre sur un monde qui ne peut pas la porter.
+MINE_OPENING_CODES = ("mine_robotisee_main_d_oeuvre_hors_tranche", "surpopulation_et_mine_hors_tranche")
 
 
 def black_hole_exits(report, orders):
@@ -1007,9 +1046,24 @@ def classify_alone(g, report, orders, seedk, binding, bad):
         if secret and not chain(g.state, tuple(o for o in orders if o.id not in secret), seedk, binding):
             return "information_cachee"
     if "convertis_sur_monde_robotise" in bad[1]:
-        secret = hidden_mission(g.state, report, orders)
-        if secret and not chain(g.state, tuple(o for o in orders if o.id not in secret), seedk, binding):
+        # Seconde revue de S1 (B-1, NBL-D314) : excuse réservée aux mondes sans converti publié, et seulement si la
+        # levée disparaît quand les flottes des Missionnaires en cause sont mises en paix dans l'état.
+        secret, preachers = hidden_mission(g.state, report, orders)
+        if (secret and not chain(g.state, tuple(o for o in orders if o.id not in secret), seedk, binding)
+                and not chain(replace(g.state, fleets=tuple(
+                    replace(f, peaceful=True) if f.id in preachers else f for f in g.state.fleets)),
+                    orders, seedk, binding)):
             return "information_cachee"
+    if any(code in bad[1] for code in MINE_OPENING_CODES):
+        # Seconde revue de S1 (M-1, NBL-D317) : avance minière d'un monde d'autrui, que le rapport ne publie pas
+        # (registre du propriétaire, NBL-D278, PC32) ; la levée disparaît sans ces avances.
+        foreign = {ident for ident in pending_mines(g.state)} - set(pending_mines(g.state, me))
+        if foreign:
+            ledger = g.state.exploration
+            calm = replace(g.state, exploration=replace(ledger, mining=tuple(
+                entry for entry in ledger.mining if entry[0] not in foreign)))
+            if not chain(calm, orders, seedk, binding):
+                return "avance_miniere_d_autrui"
     if "contenant_de_tresor" in bad[1] and hidden_treasure(g.state, report, orders):
         return "tresor_non_publie"
     return "SEUL"
@@ -1027,7 +1081,15 @@ def hidden_mission(state, report, orders):
     missionaries = {p.id for p in state.players if p.role == "missionnaire"}
     preaching = {f.world for f in state.fleets if f.id in published and f.owner in missionaries
                  and not getattr(f, "peaceful", False) and f.vc}
-    return {o.id for o in orders if o.action is Action.ROBOT_ATTACK and own.get(o.subject) in preaching}
+    # Seconde revue de S1 (B-1, NBL-D314) : un monde dont la vue publie des convertis n'est jamais excusé (le dépôt
+    # y refuse les robots) ; rend aussi les flottes en cause, pour la contre-épreuve de `classify_alone`.
+    converted = {w.id for w in report.knowledge.worlds
+                 if getattr(w, "seen_turn", None) == report.knowledge.turn
+                 and isinstance(getattr(w, "details", None), CONVERTED_DETAILS)}
+    secret = {o.id for o in orders if o.action is Action.ROBOT_ATTACK and own.get(o.subject) in preaching - converted}
+    sites = {own[o.subject] for o in orders if o.id in secret}
+    return secret, {f.id for f in state.fleets if f.id in published and f.owner in missionaries
+                    and f.world in sites and not getattr(f, "peaceful", False) and f.vc}
 
 
 def hidden_treasure(state, report, orders):
@@ -1089,6 +1151,8 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
         if mode == "fuzz" and lots:
             if base:
                 stats["base_sans_ordre_leve"] += 1
+                if pending_mines(g.state) and any(c in base[1] for c in MINE_OPENING_CODES):
+                    stats["base_sans_ordre_leve:avance_miniere_en_cours"] += 1
             else:
                 for pid, (orders, report) in lots.items():
                     stats["lots_acceptes"] += 1
@@ -1124,6 +1188,8 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
                                         ddmin(g.state, orders, seedk, bad[1], binding)))
             elif warm_alone and lots:
                 stats["base_sans_ordre_leve:amorce"] += 1
+                if pending_mines(g.state) and any(c in base[1] for c in MINE_OPENING_CODES):
+                    stats["base_sans_ordre_leve:amorce:avance_miniere_en_cours"] += 1
         combined = [o for pid in sorted(lots) for o in lots[pid][0]]
         if lots:
             stats["tours_combines:" + mode] += 1
@@ -1146,7 +1212,12 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
                 if idle and code_of(idle) == code_of(err):
                     # La partie lève déjà ce tour sans aucun ordre : aucun lot n'en est la cause (limite de la base,
                     # comptée aussi par `base_sans_ordre_leve` et, à l'avancée, par `ARRETS`).
-                    kind = "base_sans_ordre"
+                    # Seconde revue de S1 (M-1, NBL-D317) : si une avance minière attend au registre et que la levée
+                    # est celle d'une ouverture de mine, la cause est un lot accepté à un tour précédent (MEVA CM,
+                    # robots retirés) : jamais `base_sans_ordre`.
+                    kind = ("avance_miniere_en_cours"
+                            if pending_mines(g.state) and any(c in idle for c in MINE_OPENING_CODES)
+                            else "base_sans_ordre")
                 out["combined_kind"][(mode, kind, code_of(err))] += 1
                 for pid in sorted(lots, key=lambda _: rng.random()):
                     g.submit(pid, ())
@@ -1154,10 +1225,13 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
                     combined = [o for q in sorted(lots) for o in lots[q][0]]
                     if not run(g.state, combined, seedk, binding)[1]:
                         break
+        waiting = pending_mines(g.state)
         err, info = g.advance(seedk)
         if err:
             stops[(mode, "avec" if lots else "sans", code_of(err))] += 1
             stats["parties_arretees"] += 1
+            if waiting and any(c in err for c in MINE_OPENING_CODES):
+                stats["parties_arretees:avance_miniere_en_cours"] += 1
             if traces is not None:
                 traces[f"{seed}:{step}"] = "leve:" + code_of(err)
             return
@@ -1217,6 +1291,8 @@ def main(argv):
         for k in diff[:30]:
             print("DIFF", k, a.get(k), b.get(k))
         return 0 if not diff else 1
+    global PLUNDERS
+    PLUNDERS = "--pillages" in flags
     if "--reprise" in flags:
         RESTORE = Counter()
     global FORGE

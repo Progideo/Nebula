@@ -7581,6 +7581,156 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   lever) est refusée aussi, parce qu'un refus de la MEVA au poids 12 n'est pas exclu au dépôt.
 - **Tests** : `test_partie_complete_revue.BombMevaTests`.
 
+## NBL-D314 — Seconde revue de S1, B-1 : robots sur un monde où vivent des convertis (acceptée le 20 décembre 2026)
+
+- **Sources** : R02 § VI.5.1 pp. 31–32 (attaque de robots : « 1 robot tue 4 populations »), § IV.2 p. 15 et § VII.4
+  p. 44 (robots émigrés ou déchargés « traités comme une attaque de robots »), § VI.4.2 p. 30 (convertis) ; NBL-D70,
+  NBL-D280, NBL-D289, NBL-D290, NBL-D308 ; PC10 et PC11 (robots et Foi, lot S2).
+- **Défaut** (revue de contrôle, bloquant) : NBL-D289 ne refusait que le côté du Missionnaire (sa flotte en guerre sur
+  un monde robotisé). Une attaque de robots sur un monde que le rapport du Robotron publie avec des convertis était
+  acceptée au dépôt, puis le lot levait seul `convertis_sur_monde_robotise_hors_tranche` : les robots tuent les
+  populations sans toucher au registre des convertis. Le générateur excusait la levée (`hidden_mission`) dès qu'une
+  flotte en guerre d'un Missionnaire était en orbite, même quand la levée ne dépendait pas d'elle (flotte partie ou
+  mise en paix : levée identique). Reproduction : `mission2.py 11` du réviseur (trois scènes, 8 tirages sur 8).
+- **Décision** (`_complete_guard.robots_on_converts_diagnostics`, `complet/1` seulement, toutes classes) : refus au
+  dépôt, code nouveau `robots_sur_monde_converti_hors_tranche`, de toute arrivée de robots du lot sur un monde que la
+  vue publie au tour avec des convertis (`ConvertedWorldDetails` et variantes), ou vers lequel le lot amène lui-même
+  des convertis au poids 5 (« E x C », « E x P », « D x C », « D x P ») :
+  - attaque de robots « F_f T x R » (poids 14) depuis l'orbite du monde ;
+  - déchargement de robots « F_f D x R » (poids 5) sur le monde d'orbite ;
+  - émigration de robots « M_m E x R M_n » (poids 5) vers le monde.
+  « Bombe puis robots » : la bombe sur un monde à convertis est déjà refusée (NBL-D290) et une bombe avec une attaque
+  de robots sur le même monde l'est aussi (`bombe_et_attaque_robots_hors_tranche`) ; aucun ordre du lot ne retire donc
+  les convertis publiés avant ses robots. Les humains convertis vers un monde robotisé restent refusés par NBL-D288 et
+  `emigration_vers_monde_robotise_hors_tranche`. Le code est nouveau parce que le message du brouillon de
+  `convertis_sur_monde_robotise_hors_tranche` décrit la flotte du Missionnaire.
+- **Générateur** : `hidden_mission` ne retient plus un monde dont la vue publie des convertis, rend les flottes en
+  cause, et `classify_alone` n'excuse le lot que si la levée disparaît (1) sans les attaques et (2) avec le même lot
+  quand ces flottes de Missionnaires sont mises en paix dans l'état. Les trois scènes du réviseur sont classées
+  « SEUL » sans la garde, et refusées au dépôt avec elle.
+- **Limites** : des convertis arrivés au poids 5 par les ordres d'autrui, et la conversion du poids 15 par la flotte
+  en guerre d'un Missionnaire dont le rapport ne publie ni la classe ni la posture (monde sans converti publié),
+  restent une information cachée. La règle elle-même (robots et Foi) reste au lot S2.
+- **Tests** : `test_partie_complete_revue.RobotsOnConvertsTests`.
+
+## NBL-D315 — Seconde revue de S1, B-2 : déchargements, chargements de MP et pillages rejoués à la reprise (acceptée le 20 décembre 2026)
+
+- **Sources** : R02 § V.3 pp. 23–24 et § VIII.1 pp. 46–47 (poids 8 et 13), § VI.7 p. 35 (livraisons du Marchand),
+  § VI.2 pp. 27–28 (pillage) ; D16, NBL-D05, NBL-D162, NBL-D226, NBL-D300, NBL-D309.
+- **Défaut** (revue de contrôle, bloquant) : NBL-D309 rejouait `trade_points` sur des `dechargement_mp` lus du
+  résultat. Aucun contrôle, dans aucune chaîne, ne rattachait un `dechargement_mp` à un ordre : la reprise acceptait
+  une livraison inventée (42 points sans ordre), déplacée vers un autre Marchand ou une autre flotte, effacée, ou aux
+  montants échangés entre deux Marchands, y compris au dernier tour (classement final changé). Reproductions :
+  `b2.py`, `b2c.py`, `b2d.py`, `classement2.py` du réviseur.
+- **Même faiblesse ailleurs** (cherchée, trouvée, corrigée) : la quantité d'un chargement de MP n'était que bornée
+  (`_valid_result_mp_loads` : place, stock, quantité de l'ordre) : un chargement réduit ou effacé avec son issue, son
+  évènement et ses cadres était accepté, et un rechargement effacé rend des points de livraison. Un pillage se lisait
+  des issues du résultat (`applied`) : le motif de refus d'un pillage pouvait être changé.
+- **Décision** (`_checkpoint._valid_complete_cargo_flows`, appelé par `_valid_complete_replays`, `complet/1`
+  seulement) :
+  - *Déchargements* : `plan_mp` (fonction du moteur) est rejoué sur le cadre qui précède « 8 » avec les « D x MP » du
+    lot gelé. Chaque `dechargement_mp` est exactement un ordre appliqué (flotte, joueur, monde d'orbite, quantité) et
+    chaque ordre appliqué a son évènement (multi-ensembles égaux) ; l'issue de chaque ordre est celle du plan ; du
+    cadre précédent au cadre « 8 », seules changent la cargaison de MP des flottes qui déchargent (baisse de la
+    quantité) et le stock des mondes livrés.
+  - *Chargements* : `plan_mp` est rejoué sur le dernier cadre « 12 », avec les fiches, les droits de chargement et
+    les tirages de partage du résultat ; la place prise par les populations transportées est celle de l'ouverture
+    moins les déchargements du poids 5 (identités déjà contrôlées des registres de cargaison). Quantité et motif de
+    chaque issue `MpLoadOutcome` sont ceux du plan ; `_valid_result_mp_loads` en déduit déjà évènements et cadres.
+  - *Pillages* : `_apply_world_plunder` est rejoué sur le cadre qui précède « 16 » (propriétaires de l'ouverture,
+    droits de pillage et tirage de priorité du résultat) ; issues, évènements et pertes sont ceux du rejeu.
+  - *Traces du barème* (`_valid_complete_destructions`) : une destruction par les robots ou par la bombe porte une
+    trace par évènement publié ; les traces sont comparées une à une, et non par leur somme. La contrefaçon « part
+    partagée 7/7 avec le second » de `b2.py` scindait la trace d'un largueur en deux traces du même auteur (motifs
+    inchangés) : refusée depuis. La part passée d'un largueur à l'autre était déjà refusée.
+- **Limites** : les cadres qui précèdent chaque étape rejouée restent lus du résultat (NBL-D226) ; le rejeu complet du
+  tour reste un lot distinct. Les autres profils gardent NBL-D162 à l'identique.
+- **Mesure des pillages** : les ordres tirés par le générateur ne contenaient aucun pillage valide (le Pirate y
+  nommait une flotte, refus du dépôt) ; option nouvelle `--pillages` (pillage d'un monde possédé, toutes classes ;
+  sans elle la partie jouée ne change pas). Graines 701 à 703 : 3 329 reprises, 0 faux refus, 29 328 ordres de
+  pillage rejoués. La même mesure a montré trois défauts antérieurs, hors de cette décision et non corrigés (pillage
+  d'un monde dont l'avance minière attend, pillage d'un monde à convertis, ouverture refusée
+  `bombes_publiees_differentes_de_l_instantane`) : `docs/partie-complete.md` § 5.8.10.
+- **Tests** : `test_partie_complete_revue.CheckpointReviewTests` (`test_livraison_deplacee_gonflee_effacee`,
+  `test_livraison_inventee`, `test_chargement_de_mp_reduit`, `test_issue_d_un_pillage_rejouee`,
+  `test_trace_de_bombe_scindee`).
+
+## NBL-D316 — Seconde revue de S1, B-3 : monde « touché » par l'effet d'un ordre seulement (acceptée le 20 décembre 2026)
+
+- **Sources** : R02 § VIII.1 pp. 46–47 (ordre de résolution) ; NBL-D226, NBL-D312.
+- **Défaut** (revue de contrôle, bloquant) : NBL-D312 tenait pour « touché » tout monde sujet, cible ou étape d'un
+  ordre, et l'orbite d'ouverture de toute flotte qu'un ordre nomme. Une mise en paix (« F_f P ») ou un nom de monde
+  suffisait : la reprise acceptait alors une industrie de plus sur ce monde, avec le motif `industries` ajusté.
+  Reproduction : `b2e.py` du réviseur (8 contrefaçons acceptées).
+- **Décision** (`_checkpoint._complete_touched_worlds`, `complet/1` seulement) : la liste est dressée par l'effet de
+  chaque action dans la résolution (recherche de tous les sites qui changent `population` ou `industries` d'un
+  monde) :
+  - *population avant la mise au point*, monde sujet : « C x R » (robots construits, arrivés au poids 5),
+    transformations de robots (VC, VI, VP, industries), pillage ; monde sujet et monde cible : émigrations « E x N »,
+    « E x C », « E x P », « E x R » ; monde d'orbite de la flotte : déchargements de populations, de convertis et de
+    robots (poids 5), chargements (poids 13), tir sur les populations, attaque de robots, bombe (poids 14) ;
+  - *industries gagnées* : au plus la somme des « C x I » et des VI convertis du lot sur ce monde, plus un douzième
+    des robots transformés en industries ;
+  - *industries détruites* : tir sur les industries et bombe, sur le monde d'orbite de la flotte.
+  Le monde d'orbite d'une flotte est celui de l'ouverture et de tout cadre du résultat (déplacement ou sortie de trou
+  noir du poids 14). Ne touchent ni la population ni les industries : postures, noms, déclarations, Jihad, sondages,
+  recherches, constructions de vaisseaux, plafond, transferts de vaisseaux et de protections, MP, PC, trésors,
+  déplacements (capture, conversion et blocage changent le propriétaire, les convertis ou l'activité), tirs sur une
+  flotte ou sur des protections, cadeaux, mises en valeur (plafond et avance ; la croissance attend la mise au point).
+- **Contrôle** (`_valid_complete_final_frame`) : un monde dont aucun ordre ne peut changer la population garde,
+  jusqu'à la mise au point, sa population d'ouverture moins la mortalité de surpopulation publiée ; dans tous les
+  cadres, les industries de tout monde valent au plus celles de l'ouverture plus les industries que le lot y
+  construit, et au moins celles de l'ouverture si aucun tir sur les industries ni aucune bombe ne part de son orbite.
+  La borne haute vaut aussi pour un monde touché : une industrie de plus que celles du lot est refusée.
+- **Limites** (NBL-D312, resserrées) : dans ces bornes, population et industries des cadres intermédiaires d'un monde
+  réellement touché restent lues du résultat, hors des étapes déjà recalculées ; une industrie refusée au poids 4
+  (budget) puis ajoutée par contrefaçon reste sous la borne du lot.
+- **Tests** : `CheckpointReviewTests.test_monde_touche_par_un_ordre_anodin` et `test_mondes_touches_par_effet`.
+
+## NBL-D317 — Seconde revue de S1, M-1 : robots détruits par le lot sur un monde dont la mine s'ouvre (acceptée le 20 décembre 2026)
+
+- **Sources** : R02 § VI.6.2 pp. 33–35 (MEVA CM, exemple M_55), § VI.5.1 p. 32 ; NBL-D37, NBL-D42, NBL-D70, NBL-D76,
+  NBL-D299, NBL-D307, NBL-D308.
+- **Défaut** (revue de contrôle, majeur) : `meva_robot_mine_diagnostics` (NBL-D299) ne retirait des robots publiés
+  que ceux qui partent (émigrations, transformations). Un Explorateur qui met en valeur (« F MEVA 1 CM ») le monde
+  robotisé à industries d'un Robotron et tire sur ses robots (« F * P ») dans le même lot était accepté ; la mine
+  s'ouvre quatre tours plus tard (avance 3, puis un tour par mise au point jusqu'à 7) et la partie lève sans ordre
+  `mine_robotisee_main_d_oeuvre_hors_tranche`. L'horizon de trois tours du générateur ne voyait rien, puis classait
+  l'arrêt `base_sans_ordre`. Reproduction : `deep39.py pc-4010039 401 40 -1 5 --amorces-seules`.
+- **Décision, garde** (`complet/1` seulement) : robots au plus bas = robots publiés, moins ceux qui partent
+  (émigrations, transformations, chargements « C x R »), moins ceux que des robots lancés ou déchargés par le lot sur
+  le monde robotisé d'un autre joueur détruisent (autant qu'eux, § VI.5.1), et zéro si un tir sur les populations part
+  de l'orbite (au pire cas, tous détruits) ; industries au plus haut = publiées, construites et obtenues de robots
+  transformés. Refus (`mine_robotisee_main_d_oeuvre_hors_tranche`) des MEVA CM et, si le monde couvrait ses
+  industries plus 10 sans eux, des ordres qui retirent les robots.
+- **Bombe** : non comptée, à dessein. La bombe vide le monde, qui devient neutre ; l'avance du propriétaire disparaît
+  (NBL-D42) et aucune mine ne s'ouvre : MEVA CM et bombe sur le même monde robotisé, huit tours sans ordre, quatre
+  tirages, aucune levée (`test_bombe_sans_levee`). La refuser serait un refus sans objet.
+- **Tours suivants** : `own_pending_mines` (NBL-D307) étend le contrôle au propriétaire du monde : sur son monde
+  robotisé dont une avance attend, les ordres du lot qui retirent des robots ou ajoutent des industries sont refusés
+  s'ils font passer le monde sous industries plus 10 (rien si le monde y était déjà : levée de la base sans ordre).
+- **Générateur** : `chain` étend l'horizon sans ordre jusqu'au tour qui suit l'ouverture de toute mine dont l'avance
+  attend (`pending_mines`, au plus six tours après la MEVA) ; un tour combiné ou un arrêt qui lève une ouverture de
+  mine alors qu'une avance attend est classé `avance_miniere_en_cours`, jamais `base_sans_ordre` (compteurs
+  `base_sans_ordre_leve:avance_miniere_en_cours`, `parties_arretees:avance_miniere_en_cours`). Excuse nouvelle
+  `avance_miniere_d_autrui` : le lot lève une ouverture de mine et la levée disparaît quand les avances des mondes
+  d'autres propriétaires sont retirées de l'état (registre du propriétaire, non publié : NBL-D278, PC32).
+- **Limites** : l'avance d'un monde d'autrui n'est publiée à personne d'autre que son propriétaire ; un joueur qui
+  détruit les robots d'un tel monde à un tour suivant (y compris l'Explorateur auteur de la MEVA, le registre ne
+  gardant pas l'auteur) reste une information cachée jusqu'à la publication du compteur (PC32, lot S3). `C x R`
+  (robots construits) reste compté comme un départ (NBL-D299, refus excessif connu).
+- **Tests** : `test_partie_complete_revue.RobotMineDestructionTests`.
+
+## NBL-D318 — Seconde revue de S1, mineur : le registre minier propre dans l'aperçu du brouillon (acceptée le 20 décembre 2026)
+
+- **Constat** : NBL-D307 laissait une limite : l'aperçu du brouillon ne recevait pas `own_pending_mines` et pouvait
+  accepter un lot que le dépôt refuse.
+- **Décision** : `PlayerTurn` porte un champ optionnel `fiche_pending_mines` (vide par défaut et hors de
+  `complet/1`), lu sur l'instantané par la même fonction que le dépôt (`turns._own_pending_mines`) ; la page du
+  brouillon et la page de dépôt le passent à `render_draft` (paramètre optionnel), qui le donne à `preview` et à
+  `validate`. Donnée propre du joueur, comme sa CAR (NBL-D257) ; rien n'est publié à autrui.
+- **Tests** : `test_partie_complete_revue.DraftPendingMinesTests`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

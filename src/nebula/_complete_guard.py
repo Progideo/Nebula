@@ -154,6 +154,42 @@ def robotized_conversion_diagnostics(fleets, fresh, orders, robotized):
     return [("erreur", ROBOTIZED_CONVERTS, tuple(sorted(ids)))] if ids else []
 
 
+ROBOTS_ON_CONVERTS = "robots_sur_monde_converti_hors_tranche"
+# Robots du lot qui arrivent sur le monde d'orbite de la flotte (poids 14 et 5).
+ROBOT_LANDINGS = (Action.ROBOT_ATTACK, Action.UNLOAD_ROBOTS)
+
+
+def robots_on_converts_diagnostics(fleets, fresh, orders, converted):
+    """NBL-D314 (seconde revue de S1, B-1) : robots du lot sur un monde où vivent des convertis.
+
+    Miroir de NBL-D289 du côté des robots. Les robots tuent les populations sans toucher au registre des convertis
+    (R02 § VI.5.1 pp. 31–32, § VI.4.2 p. 30 ; robots et Foi : PC10 et PC11, lot S2) : s'il reste des robots, le monde
+    est robotisé avec ses convertis et la mise au point lève `convertis_sur_monde_robotise_hors_tranche` ; s'il reste
+    des populations, le registre peut dépasser la population (`convertis_au_dela_de_la_population`). Refus de toute
+    arrivée de robots du lot sur un monde que la vue publie avec des convertis, ou vers lequel le lot lui-même amène
+    des convertis au poids 5 (« E x C », « E x P », « D x C », « D x P ») : attaque de robots (« F_f T x R », poids
+    14), déchargement de robots (« F_f D x R », poids 5), émigration de robots (« M_m E x R M_n », poids 5). La bombe
+    sur un tel monde est déjà refusée (NBL-D290) : aucun monde converti n'est vidé par le lot avant ses robots. Des
+    convertis d'autrui arrivés au poids 5, et la conversion du poids 15 par la flotte en guerre d'un Missionnaire
+    dont le rapport ne publie ni la classe ni la posture, restent une information cachée.
+    """
+    arriving = {o.target for o in orders if o.action in CONVERT_ARRIVALS}
+    arriving |= {fleets[o.subject].world for o in orders
+                 if o.action in (Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS) and o.subject in fleets}
+    ids = []
+    for o in orders:
+        if o.action in ROBOT_LANDINGS and o.subject in fleets:
+            ident = fleets[o.subject].world
+        elif o.action is Action.EMIGRATE_ROBOTS and type(o.target) is str:
+            ident = o.target
+        else:
+            continue
+        details = fresh(ident)
+        if ident in arriving or details is not None and converted(details):
+            ids.append(o.id)
+    return [("erreur", ROBOTS_ON_CONVERTS, tuple(sorted(ids)))] if ids else []
+
+
 def bomb_converts_diagnostics(fleets, fresh, orders, converted):
     """NBL-D290 : bombe larguée sur un monde où vivent des convertis (I6, lot S2).
 
@@ -265,33 +301,69 @@ def gift_cargo_diagnostics(fleets, orders, people):
 ROBOT_MINE_WORKFORCE = "mine_robotisee_main_d_oeuvre_hors_tranche"
 
 
-def meva_robot_mine_diagnostics(fleets, fresh, orders, robotized):
+def meva_robot_mine_diagnostics(fleets, fresh, orders, robotized, pending=frozenset(), player=None):
     """NBL-D299 : MEVA de recherche minière sur un monde robotisé à industries.
 
     Le moteur exige d'une mine industrielle robotisée assez de robots pour ses industries et l'extraction maximale
     (NBL-D76, `check_robots`) : les robots ne croissent pas, la capacité minière monte jusqu'à 10. Une avance minière
     obtenue par MEVA crée ou relève cette capacité ; pire cas : refus si les robots publiés, moins les robots qui
     partent (émigrations, transformations du lot), ne couvrent pas industries publiées et construites plus 10.
+
+    NBL-D317 (seconde revue de S1, M-1) : le lot peut aussi détruire lui-même les robots du monde. Pire cas : un tir
+    sur les populations depuis l'orbite (« F_f * P », poids 14) peut les tuer tous (le monde vidé devient neutre et
+    sans mine, mais une perte partielle laisse une mine sans main-d'œuvre) ; des robots lancés ou déchargés sur le
+    monde robotisé d'un autre joueur (« F_f T x R », « F_f D x R ») en détruisent autant qu'eux (§ VI.5.1 p. 32) ; des
+    robots chargés (« F_f C x R ») ou transformés en industries (comptées aussi comme construites) partent. La bombe
+    n'est pas comptée : elle vide le monde, qui devient neutre, et l'avance du propriétaire disparaît (NBL-D42) ;
+    aucune mine ne s'ouvre. La mine s'ouvre jusqu'à six tours après la MEVA : `pending` (mondes du joueur dont une
+    avance attend au registre, `own_pending_mines`, NBL-D307) étend le même contrôle aux lots des tours suivants ; là,
+    seuls les ordres du lot qui retirent des robots ou ajoutent des industries sont refusés, et seulement si le monde
+    couvrait ses industries plus 10 sans le lot (sinon : levée de la base sans ordre).
     """
-    from .coloniser import INDUSTRY_ACTIONS, MAX_MINING_CAPACITY, ROBOT_ACTIONS, EMIGRATIONS
-    built, leaving = Counter(), Counter()
+    from .coloniser import INDUSTRY_ACTIONS, MAX_MINING_CAPACITY, ROBOT_TRANSFORMS, EMIGRATIONS
+    built, leaving, cited, wiped = Counter(), Counter(), defaultdict(set), set()
     for o in orders:
         amount = o.amount if type(o.amount) is int and o.amount > 0 else 0
         if o.action in INDUSTRY_ACTIONS:
             built[o.subject] += amount
-        elif o.action in ROBOT_ACTIONS or o.action in EMIGRATIONS or o.action is Action.EMIGRATE_ROBOTS:
+            cited[o.subject].add(o.id)
+        elif o.action in ROBOT_TRANSFORMS or o.action in EMIGRATIONS or o.action is Action.EMIGRATE_ROBOTS:
             leaving[o.subject] += amount
-    ids = []
+            cited[o.subject].add(o.id)
+            if o.action is Action.ROBOTS_TO_INDUSTRY:
+                built[o.subject] += amount // ROBOT_TRANSFORMS[o.action][1]
+        elif o.action is Action.BUILD_ROBOTS:
+            leaving[o.subject] += amount  # NBL-D299, inchangé : compté au pire, sans le citer.
+        elif o.subject in fleets and o.action in (Action.FIRE_POPULATIONS, Action.LOAD_ROBOTS) + ROBOT_LANDINGS:
+            ident = fleets[o.subject].world
+            details = fresh(ident)
+            if o.action in ROBOT_LANDINGS and (details is None or details.owner == player):
+                continue  # Sur son propre monde robotisé, les robots s'ajoutent (renfort).
+            if o.action is Action.FIRE_POPULATIONS or not amount:
+                wiped.add(ident)
+            else:
+                leaving[ident] += amount
+            cited[ident].add(o.id)
+    meva = defaultdict(set)
     for o in orders:
-        if o.action is not Action.MEVA or o.target != "CM" or o.subject not in fleets:
-            continue
-        ident = fleets[o.subject].world
+        if o.action is Action.MEVA and o.target == "CM" and o.subject in fleets:
+            meva[fleets[o.subject].world].add(o.id)
+    ids = set()
+    for ident in sorted(set(meva) | set(pending)):
         details = fresh(ident)
         if details is None or not robotized(details):
             continue
+        if ident not in meva and (details.owner != player or not cited[ident]):
+            continue
         industries = details.industries + built[ident]
-        if industries and details.population - leaving[ident] < industries + MAX_MINING_CAPACITY:
-            ids.append(o.id)
+        robots = 0 if ident in wiped else details.population - leaving[ident]
+        if not industries or robots >= industries + MAX_MINING_CAPACITY:
+            continue
+        if ident in meva:
+            ids |= meva[ident] | (cited[ident] if details.population >= details.industries + MAX_MINING_CAPACITY
+                                  else set())
+        elif details.population >= details.industries + MAX_MINING_CAPACITY:
+            ids |= cited[ident]
     return [("erreur", ROBOT_MINE_WORKFORCE, tuple(sorted(ids)))] if ids else []
 
 
@@ -577,12 +649,13 @@ def complete_diagnostics(view, orders, *, foreign_fleets=(), own_role=None, own_
     found += robotized_unload_diagnostics(fleets, fresh, orders, robotized)
     if own_role == "missionnaire":
         found += robotized_conversion_diagnostics(fleets, fresh, orders, robotized)
+    found += robots_on_converts_diagnostics(fleets, fresh, orders, lambda d: isinstance(d, CONVERTED_DETAILS))
     found += bomb_converts_diagnostics(fleets, fresh, orders, lambda d: isinstance(d, CONVERTED_DETAILS))
     if own_role == "marchand":
         found += market_diagnostics(fleets, fresh, orders, _openings)
     found += gift_cargo_diagnostics(fleets, orders, carried_people)
     found += meva_mine_diagnostics(fleets, fresh, orders, carried_people)
-    found += meva_robot_mine_diagnostics(fleets, fresh, orders, robotized)
+    found += meva_robot_mine_diagnostics(fleets, fresh, orders, robotized, own_pending_mines, view.player)
     found += piracy_cargo_diagnostics(fleets, orders, foreign_fleets, carried_people)
     found += transfer_cargo_diagnostics(fleets, fresh, orders, own_car, view.player, _openings)
     found += black_hole_cargo_diagnostics(fleets, orders, {w.id for w in view.worlds if isinstance(w, BlackHoleIntel)},
