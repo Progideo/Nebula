@@ -7648,9 +7648,10 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Mesure des pillages** : les ordres tirés par le générateur ne contenaient aucun pillage valide (le Pirate y
   nommait une flotte, refus du dépôt) ; option nouvelle `--pillages` (pillage d'un monde possédé, toutes classes ;
   sans elle la partie jouée ne change pas). Graines 701 à 703 : 3 329 reprises, 0 faux refus, 29 328 ordres de
-  pillage rejoués. La même mesure a montré trois défauts antérieurs, hors de cette décision et non corrigés (pillage
-  d'un monde dont l'avance minière attend, pillage d'un monde à convertis, ouverture refusée
-  `bombes_publiees_differentes_de_l_instantane`) : `docs/partie-complete.md` § 5.8.10.
+  pillage rejoués. La même mesure a montré trois défauts antérieurs, hors de cette décision (pillage d'un monde dont
+  l'avance minière attend, pillage d'un monde à convertis, ouverture refusée
+  `bombes_publiees_differentes_de_l_instantane`) : corrigés par NBL-D319 à NBL-D321, `docs/partie-complete.md`
+  § 5.8.11. Le pillage est tiré par défaut depuis NBL-D322 (`--sans-pillages` rend les tirages antérieurs).
 - **Tests** : `test_partie_complete_revue.CheckpointReviewTests` (`test_livraison_deplacee_gonflee_effacee`,
   `test_livraison_inventee`, `test_chargement_de_mp_reduit`, `test_issue_d_un_pillage_rejouee`,
   `test_trace_de_bombe_scindee`).
@@ -7730,6 +7731,131 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   brouillon et la page de dépôt le passent à `render_draft` (paramètre optionnel), qui le donne à `preview` et à
   `validate`. Donnée propre du joueur, comme sa CAR (NBL-D257) ; rien n'est publié à autrui.
 - **Tests** : `test_partie_complete_revue.DraftPendingMinesTests`.
+
+## NBL-D319 — Pillages de S1, défaut 3 : un monde bombé est « vierge de pillage » (acceptée le 20 décembre 2026)
+
+- **Sources** : R02 § VII.1.4 p. 39 (« Un monde bombé est considéré comme vierge de pillage » ; exemple `M_51 …
+  Pi=2` devenu `M#51 (8,541,26) P=0{-351}(0)`), notations p. 49 (`M#28`, `Pi=2/4`) ; NBL-D98, NBL-D100, NBL-D102,
+  NBL-D278, NBL-D310.
+- **Défaut** (trouvé par `--pillages`, 91 parties arrêtées sur 300, graines 701 à 703) : après la bombe d'un monde
+  déjà pillé, l'ouverture du tour suivant était refusée, `bombes_publiees_differentes_de_l_instantane`.
+- **Cause racine** : deux chaînes jamais réunies avant `complet/1`. (1) `_resolve_bombs` gardait au monde bombé sa
+  classe `PlunderedWorld` (rang et délai `Pi`) : la règle « vierge de pillage » était restée hors de la chaîne du
+  Robotron, qui n'a pas de pillage (`docs/robotron.md`, limites de R7). (2) `player_report` publie d'abord l'historique
+  de pillage (`PlunderedWorldIntel`), ensuite seulement la marque `M#` (`BombedWorldIntel`) : le monde bombé était
+  publié sans sa marque, et `bombs_report_matches` (NBL-D100, NBL-D102) refusait à bon droit l'instantané suivant. Le
+  contrôle n'est pas en cause et n'est pas modifié.
+- **Décision** (`complet/1` seulement) :
+  - la bombe retire l'historique de pillage du monde (`_unplundered`, paramètre facultatif `virgin` de
+    `_resolve_bombs`) : le monde redevient `World`, `MiningWorld` ou `NamedWorld` ; s'il est repeuplé, son prochain
+    pillage est le premier (80 points au Pirate) et la marque `Pi` ne reparaît qu'alors ;
+  - un monde bombé puis pillé de nouveau publie les deux marques : classe nouvelle `PlunderedBombedWorldIntel`
+    (`M#` et `Pi`), connue du point de reprise ; comme pour tout monde bombé de `complet/1`, le nom est omis
+    (NBL-D278, PC32) ;
+  - reprise (`_valid_complete_bombs`) : un monde bombé qui garde un historique de pillage au cadre « 14 » est refusé.
+- **Limites** : le format texte `M#… Pi=…` relève des formats publiés (PC32, lot S3). Hors de `complet/1`, bombe et
+  pillage ne se rencontrent dans aucun profil : rien ne change.
+- **Tests** : `test_partie_complete_revue.PlunderReviewTests` (`test_monde_pille_puis_bombe`,
+  `test_monde_bombe_puis_pille`, `test_reprise_refuse_un_monde_bombe_reste_pille`).
+
+## NBL-D320 — Pillages de S1, défaut 2 : convertis au prorata, robots épargnés (PC23 avancé) (acceptée le 20 décembre 2026)
+
+- **Sources** : R02 § V.2 pp. 22–23 (« Il est possible à tout joueur de piller un ou plusieurs de ses mondes » ;
+  « Tout joueur d'une autre classe pillant un de ses mondes sera pénalisé de 40 points »), § VI.2.1 pp. 27–28 (« Les
+  robots ne comptent pas comme des populations dans ce cas et ne disparaissent donc pas suite à un pillage » ; « Sur
+  un monde possédant des convertis, la disparition des populations se fait au prorata du rapport entre les convertis
+  et les non-convertis. Il est donc possible qu'un monde pillé devienne entièrement converti […]. A la fin du tour,
+  ce monde, bien qu'entièrement converti, n'appartiendra pas au missionnaire propriétaire des convertis » ; NOTE sur
+  « PI »), § VI.4.2 p. 30 ; D16, D17, NBL-D16, NBL-D20, NBL-D48, NBL-D53, NBL-D134, NBL-D230, NBL-D309, NBL-D315 ;
+  PC6, PC23 (I17).
+- **Qui pille** : tout joueur pille ses propres mondes (§ V.2) ; seuls les points diffèrent (barème du Pirate, −40
+  aux autres classes). Refuser le pillage aux autres classes serait contraire à R02 : le dépôt ne refuse rien de plus.
+- **Défaut** : dans `complet/1`, le pillage retirait un tiers de la population sans toucher au registre des
+  convertis ni distinguer les robots. Un Missionnaire qui pillait son monde à convertis était accepté, puis le lot
+  levait seul `convertis_au_dela_de_la_population` (35 lots « SEUL ») ; sous ce seuil, le registre restait faux sans
+  levée (seuls des non-convertis disparaissaient) ; un monde robotisé pillé perdait un tiers de ses robots.
+- **Décision** : la règle attestée est appliquée dans `complet/1` (paramètres facultatifs `converts` et `robotized`
+  de `_apply_world_plunder` ; sans eux, les autres profils gardent leur pillage à l'identique) :
+  - *robots* : un monde robotisé est pillé (rang, délai de 4 tours, mines bloquées, points) sans aucune perte ;
+    l'évènement `pillage_monde` porte un montant nul ;
+  - *convertis* : la part convertie de la perte vaut `perte × C / P` arrondie au plus proche, la demi-unité aux
+    non-convertis : même fonction (`_split_cargo_loss`) et même arrondi que NBL-D53, NBL-D134 et NBL-D179, sans
+    tirage. Aucun évènement nouveau : le registre se déduit du montant publié ;
+  - *monde rendu entièrement converti* : avec cet arrondi, le seul cas est un monde de 2 habitants dont 1 converti
+    (le non-converti disparaît). Il reste à son propriétaire à la fin du tour ; `check_converts` (paramètre
+    facultatif `plunder_exception`) admet un monde entièrement converti hors de sa Foi si, et seulement si, il a été
+    pillé au tour même (délai `Pi` de 4). L'étape de capture du tour suivant le donne à sa Foi (NBL-D48) ;
+  - *points* : inchangés (80, 50, 40, 30, 20 au Pirate ; −40 aux autres), dus aussi sur un monde à convertis ou
+    robotisé. Le pillage n'est pas une destruction (PC6) : ni pénalité par population, ni martyr ;
+  - *« PI » du Missionnaire* : la règle existante suffit (`WorldAtWeight16.may_plunder` : monde possédé à
+    l'ouverture, pilleur déclaré par le nouveau propriétaire) ; le monde du Pirate pris par conversion au tour même
+    est pillé s'il est déclaré pilleur.
+- **Reprise** : `_valid_result_converts` applique le même partage aux `pillage_monde`, sur la population du cadre
+  qui précède « 16 » (bornes d'un monde incertain comprises) ; `_valid_complete_replays` et le rejeu de
+  `_apply_world_plunder` attendent une perte nulle sur un monde du registre final des robots (aucune règle ne
+  robotise ni ne libère un monde après le poids 14) ; un monde final entièrement converti hors de sa Foi n'est admis
+  que s'il porte un `pillage_monde` du tour. Contrefaçons refusées : convertis épargnés ou trop retirés, tiers des
+  robots retiré.
+- **Choix du projet, à valider** : l'arrondi (R02 ne le fixe pas ; l'exemple de R02 n'a pas de convertis) et la
+  lecture « il peut être pris aux tours suivants » de PC23 (R02 ne dit que « A la fin du tour »).
+- **Limites** : convertis sur un monde robotisé : toujours `convertis_sur_monde_robotise_hors_tranche` (PC10, PC11,
+  lot S2). Format texte d'un monde pillé à convertis ou robotisé : PC32.
+- **Tests** : `PlunderReviewTests` (`test_regle_pure_du_prorata`, `test_missionnaire_pille_son_monde_a_convertis`,
+  `test_pirate_pille_un_monde_a_convertis`, `test_monde_rendu_entierement_converti_par_le_pillage`,
+  `test_pilleur_declare_par_le_missionnaire_qui_prend_le_monde`,
+  `test_reprise_refuse_des_convertis_epargnes_par_le_pillage`, `test_robotron_pille_son_monde_robotise`,
+  `test_autres_profils_inchanges`).
+
+## NBL-D321 — Pillages de S1, défaut 1 : avance minière d'un monde pillé (acceptée le 20 décembre 2026)
+
+- **Sources** : R02 § V.2 pp. 22–23 (« tant que le monde n'a pas récupéré du pillage, les mines ne pourront plus
+  produire. Donc le monde aura une capacité minière de 0 pendant 4 tours »), § VI.6.2 pp. 33–35 (MEVA CM, exemple
+  M_55) ; D17 (« le pillage bloque l'extraction, pas le palier d'ancienneté »), NBL-D37, NBL-D42, NBL-D44, NBL-D307.
+- **Défaut** : un Explorateur qui pillait son monde dont une avance minière attend était accepté, puis le lot levait
+  seul `avance_miniere_meva_hors_tranche` (304 lots de fuzz « SEUL » et 306 lots d'amorce sur 300 parties). La mise
+  au point de la chaîne de l'Explorateur n'admettait que les classes `World` et `MiningWorld` : cette chaîne n'a pas
+  de pillage, et un monde pillé (`PlunderedWorld`) y était inconnu.
+- **Décision** (`complet/1` seulement) : la règle est déjà fixée par D17. Un monde pillé garde son avance : le
+  compteur avance et franchit ses paliers pendant la récupération, seule l'extraction est bloquée (délai supérieur
+  à 1, tour du pillage compris). Une mine qui s'ouvre sur un monde pillé garde son rang et son délai `Pi`
+  (`PlunderedMiningWorld`). Hors de `complet/1`, la levée reste en place.
+- **Limites** : un monde nommé : NBL-D323. Avance d'un monde d'autrui, non publiée : inchangé (PC32).
+- **Tests** : `PlunderReviewTests.test_explorateur_pille_son_monde_dont_l_avance_attend`, `test_mine_pillee`.
+
+## NBL-D322 — Pillages de S1 : pillage tiré par défaut et oracle des pillages (acceptée le 20 décembre 2026)
+
+- **Constat** : jusqu'à l'option `--pillages` (NBL-D315), aucune mesure de `complet/1` ne contenait un pillage
+  valide ; les trois défauts de NBL-D319 à NBL-D321 dataient du lot S1-a.
+- **Décision** (`tests/partie_complete_mesure.py` seulement) : le pillage d'un monde possédé est tiré par défaut,
+  pour toutes les classes ; `--sans-pillages` rend les tirages antérieurs (mesures des § 5.8.1 à 5.8.10, graines 201
+  à 603) ; `--pillages` reste accepté, sans effet. `gardes_mesure.py complet`, qui tire les ordres du même
+  générateur, mesure donc aussi les pillages ; ses autres familles ne changent pas.
+- **Oracle** (`oracle_pillages`, compté dans `ORACLE_POINTS`) : points de chaque pillage recalculés depuis les seuls
+  évènements publiés et les cadres du résultat, sans les fonctions du moteur (rang du pillage du monde, barème du
+  Pirate, −40 aux autres classes, motif `pillages` publié seulement s'il n'est pas nul) ; perte (un tiers, D16 ;
+  nulle sur un monde robotisé), population, rang et délai du monde après « 16 » ; convertis restants quand seule la
+  conversion du poids 15 touche les convertis du monde au tour. Compteurs par famille : `pillage:ordinaire`,
+  `:robotise`, `:convertis`, `:mine`, `:avance_miniere`, `:bombe`, `:tresor`.
+- **Limites** : le nom des mondes (« M_m = nom ») n'est pas tiré par le générateur (NBL-D323 : tests seulement).
+- **Tests** : `PlunderReviewTests` (oracle joué à chaque tour des scènes) ; `test_partie_complete.GeneratorSampleTests`
+  joue désormais des pillages.
+
+## NBL-D323 — Pillages de S1, cas voisin : nom d'un monde dont l'avance minière attend (acceptée le 20 décembre 2026)
+
+- **Sources** : R02 § VIII.1 p. 47 (poids 16, « Pillages et nommages des mondes »), § VI.6.2 pp. 33–35 ; NBL-D70,
+  NBL-D294, NBL-D307, NBL-D321 ; PC32.
+- **Défaut** (cherché à côté du défaut 1, même site, même levée) : un monde nommé (`NamedWorld`, « monde ordinaire
+  non minier ») n'a pas de mine dans les tranches. Nommer son monde dont une avance minière attend, ou mettre en
+  valeur (MEVA CM) un monde nommé, était accepté, puis le lot levait seul `avance_miniere_meva_hors_tranche`. Le
+  générateur ne tire pas de nom : jamais mesuré.
+- **Décision** (`_complete_guard.named_mine_diagnostics`, `complet/1` seulement) : refus au dépôt, code nouveau
+  `nom_et_avance_miniere_hors_tranche`, du nom d'un monde propre dont l'avance attend au registre du joueur
+  (`own_pending_mines`, NBL-D307), de la MEVA CM d'une flotte en orbite d'un monde publié avec un nom, et, dans un
+  même lot, du nom et de la MEVA CM du même monde. Aucune règle n'est inventée : le nom d'une mine relève des formats
+  publiés (PC32, lot S3).
+- **Limites** : un autre joueur qui nomme son monde au tour même d'une MEVA CM d'un Explorateur reste une
+  information cachée.
+- **Tests** : `test_partie_complete_revue.NamedMineTests`.
 
 ## Hors périmètre de la référence documentaire
 

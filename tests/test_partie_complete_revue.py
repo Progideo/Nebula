@@ -20,6 +20,15 @@ Seconde correction de la revue (NBL-D314 à NBL-D318) :
   horizon sans ordre du générateur étendu jusqu'à l'ouverture de la mine.
 - Mineur (NBL-D318) : l'aperçu du brouillon reçoit le registre minier propre.
 
+Pillages de `complet/1` (NBL-D319 à NBL-D323, § 5.8.11) :
+
+- défaut 3 (NBL-D319) : un monde bombé est « vierge de pillage » ; monde pillé puis bombé, monde bombé puis pillé ;
+- défaut 2 (NBL-D320) : convertis au prorata N / C, robots épargnés, monde rendu entièrement converti par le
+  pillage, « PI » donné par le Missionnaire qui prend le monde ;
+- défaut 1 (NBL-D321) : avance minière d'un monde pillé ; mine pillée ;
+- NBL-D322 : oracle des pillages du générateur, joué à chaque tour des scènes ;
+- NBL-D323 : nom d'un monde dont l'avance minière attend, refusé au dépôt.
+
 Les scènes de reprise suivent le banc du réviseur : départ réel du générateur, flottes placées, lots déposés par le
 dépôt réel aux gardes neutralisées (les scènes réunissent ce que la garde refuse), clôture, résolution, publication,
 puis reprise de la partie, avec le résultat réel puis avec chaque contrefaçon.
@@ -1151,7 +1160,7 @@ class PlunderReviewTests(unittest.TestCase):
         return M.Game(state, reports, b.bindings)
 
     def turn(self, g, lots, seed=5):
-        """Dépôt réel (gardes comprises), tour joué, reprise ; rend le résultat."""
+        """Dépôt réel (gardes comprises, sauf sous `unguarded`), tour joué, reprise ; rend le résultat."""
         for player, orders in lots.items():
             ok, errs = g.submit(player, tuple(orders))
             self.assertTrue(ok, errs)
@@ -1162,6 +1171,8 @@ class PlunderReviewTests(unittest.TestCase):
         self.assertEqual(M.RESTORE["reprise_ok"], before + 1)
         self.assertEqual(set(M.RESTORE), {"reprise_ok"})
         self.assertEqual(M.oracle_points(replace(g.state, turn=info[1].turn), info[1]), {})
+        # Oracle des pillages (NBL-D322), joué par `advance` : points, perte et convertis.
+        self.assertFalse([k for k in M.ORACLE if "ECART" in k and "PILLAGE" in k.upper()])
         return info[1]
 
     def motives(self, result, player):
@@ -1367,6 +1378,35 @@ class PlunderReviewTests(unittest.TestCase):
         seen = next(w for w in g.report(self.P).knowledge.worlds if w.id == home.id)
         self.assertEqual((seen.details.converts, seen.details.faith), (left, self.Mi))
 
+    def test_pilleur_declare_par_le_missionnaire_qui_prend_le_monde(self):
+        # R02 § VI.2.1 p. 28, NOTE : le monde du Pirate, entièrement converti au tour, passe au Missionnaire avant le
+        # pillage ; « Si le missionnaire déclare le pirate pilleur, le pillage aura quand même lieu. »
+        b = self.bench
+        home = replace(self.home(self.P), population=30, cap=60)
+        fleet = b.fleet(self.Mi)
+        state = replace(b.state0, worlds=tuple(home if w.id == home.id else w for w in b.state0.worlds),
+                        fleets=tuple(replace(f, world=home.id, vc=40, peaceful=True) if f.id == fleet.id else f
+                                     for f in b.state0.fleets))
+        state, reports = with_converts(state, b.reports, home.id, self.Mi, 20)
+        _check_snapshot(state)
+        g = M.Game(state, reports, b.bindings)
+        self.turn(g, {}, seed=4)  # Les deux joueurs se rencontrent ; le monde n'est pas encore entièrement converti.
+        self.assertEqual(self.world(g, home.id).owner, self.P)
+        with unguarded():
+            result = self.turn(g, {
+                self.P: [Order("p1", self.P, Action.PLUNDER_WORLD, home.id)],
+                self.Mi: [Order("d1", self.Mi, Action.DECLARE_PLUNDERER, self.Mi, self.P),
+                          Order("w1", self.Mi, Action.SET_WAR, fleet.id)]})
+        kinds = [e.kind for e in result.events if e.subject == home.id]
+        self.assertEqual(kinds[-2:], ["capture_conversion", "pillage_monde"])
+        after = self.world(g, home.id)
+        lost = next(e.amount for e in result.events if e.kind == "pillage_monde")
+        # Monde entièrement converti : toute la perte est faite de convertis, il reste entièrement converti.
+        self.assertEqual((after.owner, {c.world: c.count for c in g.state.converts}[home.id]),
+                         (self.Mi, after.population))
+        self.assertEqual(lost, (after.population + lost + 1) // 3)
+        self.assertEqual(self.motives(result, self.P).get("pillages"), 80)
+
     def test_monde_rendu_entierement_converti_par_le_pillage(self):
         # R02 § VI.2.1 p. 27 : « A la fin du tour, ce monde, bien qu'entièrement converti, n'appartiendra pas au
         # missionnaire propriétaire des convertis. » Seul cas avec l'arrondi de NBL-D53 : 1 N et 1 C.
@@ -1454,6 +1494,57 @@ class PlunderReviewTests(unittest.TestCase):
             parameters = inspect.signature(function).parameters
             for name in names:
                 self.assertIsNot(parameters[name].default, inspect.Parameter.empty)
+
+
+class NamedMineTests(unittest.TestCase):
+    """NBL-D323 : nom d'un monde dont une avance minière attend (cas voisin du défaut 1, même levée)."""
+
+    def test_regle_pure(self):
+        from types import SimpleNamespace
+        fleets = {"f": SimpleNamespace(id="f", world="7")}
+        name = Order("n", "J1", Action.NAME_WORLD, "7")
+        meva = Order("m", "J1", Action.MEVA, "f", "CM", 1)
+        growth = Order("g", "J1", Action.MEVA, "f", "P", 1)
+
+        def refused(orders, named=frozenset(), pending=frozenset()):
+            return codes(G.named_mine_diagnostics(fleets, lambda ident: ident in named, orders, pending)).get(
+                G.NAMED_MINE)
+
+        self.assertIsNone(refused((name,)))
+        self.assertIsNone(refused((meva,)))
+        self.assertIsNone(refused((name, growth)))  # La MEVA de croissance ne touche pas la mine.
+        self.assertEqual(refused((name,), pending={"7"}), ("n",))
+        self.assertEqual(refused((meva,), named={"7"}), ("m",))
+        self.assertEqual(refused((name, meva)), ("m", "n"))
+        self.assertIsNone(refused((meva,), named={"8"}))
+
+    def test_depot_reel_et_levee_sans_la_garde(self):
+        from nebula.coloniser import WorldNameOrder
+        b = Bench()
+        X = b.player("explorateur")
+        home = next(w for w in b.state0.worlds if w.owner == X)
+        fleet = next(f for f in b.state0.fleets if f.owner == X and f.vc >= 2)
+        name = WorldNameOrder("n1", X, Action.NAME_WORLD, home.id, name="Terra")
+        meva = Order("m1", X, Action.MEVA, fleet.id, "CM", 1)
+        raised = "UnsupportedScenario:avance_miniere_meva_hors_tranche"
+        # Avance au registre du joueur : le nom est refusé ; sans la garde, le lot lève seul.
+        g = M.Game(replace(b.state0, exploration=replace(b.state0.exploration, mining=((home.id, X, 3),))),
+                   b.reports, b.bindings)
+        self.assertEqual(g.submit(X, (name,)), (False, {"n1": {G.NAMED_MINE}}))
+        self.assertEqual(M.chain(g.state, (name,), 7, g.current_binding(), 8), (0, raised))
+        self.assertIsNone(M.chain(g.state, (), 7, g.current_binding(), 8))
+        # Nom et MEVA CM dans le même lot : les deux ordres sont refusés ; chacun seul est admis.
+        g = M.Game(b.state0, b.reports, b.bindings)
+        self.assertEqual(g.submit(X, (name, meva)), (False, {"n1": {G.NAMED_MINE}, "m1": {G.NAMED_MINE}}))
+        self.assertEqual(M.chain(g.state, (name, meva), 7, g.current_binding(), 8), (0, raised))
+        self.assertTrue(g.submit(X, (meva,))[0])
+        self.assertIsNone(M.chain(g.state, (meva,), 7, g.current_binding(), 8))
+        # Monde déjà nommé au rapport : la MEVA CM du tour suivant est refusée.
+        self.assertTrue(g.submit(X, (name,))[0])
+        self.assertIsNone(g.advance(4)[0])
+        self.assertEqual(next(w for w in g.report(X).knowledge.worlds if w.id == home.id).name, "Terra")
+        self.assertEqual(g.submit(X, (meva,)), (False, {"m1": {G.NAMED_MINE}}))
+        self.assertEqual(M.chain(g.state, (meva,), 7, g.current_binding(), 8), (0, raised))
 
 
 class GeneratorReviewTests(unittest.TestCase):

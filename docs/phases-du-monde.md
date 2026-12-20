@@ -159,6 +159,11 @@ la reprise SQLite et le rejeu sans la base. La classe Pirate, le piratage
 de flottes, `PI/NPI`, la conversion et les robots, les cadeaux et la
 parité des anciennes notations à l'écran restent hors tranche.
 
+Dans `complet/1`, le pillage d'un monde à convertis (prorata), d'un monde
+robotisé (robots épargnés), d'un monde bombé (« vierge de pillage ») et d'un
+monde dont une avance minière attend suit NBL-D319 à NBL-D321
+([partie complète, § 5.8.11](partie-complete.md)).
+
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -p test_world_plunder_turn.py -v
 ```

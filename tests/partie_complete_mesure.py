@@ -5,7 +5,7 @@ Outil de recette hors de la découverte de `unittest` (nom sans préfixe `test`)
 
     PYTHONPATH=src:tests python3 tests/partie_complete_mesure.py <graine> <parties> [tours_amorce] [tours_fuzz]
         [--reprise] [--contrefacons] [--traces] [--classes=empereur,robotron,...]
-        [--jusqu-a-la-finale] [--moyen] [--tresors=mondes|flottes] [--amorces-seules] [--pillages]
+        [--jusqu-a-la-finale] [--moyen] [--tresors=mondes|flottes] [--amorces-seules] [--sans-pillages]
 
 (`tours_amorce` -1 : 5 à 10 tirés au sort ; mesure du lot S1-a : `<graine> 300 -1 5`, petit format).
 
@@ -55,9 +55,18 @@ n'est excusé que si la levée disparaît aussi quand les flottes des Missionnai
 qu'une avance minière attend (`pending_mines`), l'horizon sans ordre de `chain` va jusqu'au tour qui suit l'ouverture
 de la mine ; une ouverture de mine qui lève est classée `avance_miniere_en_cours` (tour combiné, arrêt) et jamais
 `base_sans_ordre` ; excuse `avance_miniere_d_autrui` (information cachée) quand la levée d'un lot seul disparaît sans
-les avances des mondes d'autres propriétaires. `--pillages` ajoute des pillages de mondes possédés (« M_m P »), que
-les ordres tirés par défaut ne contiennent pas (le Pirate n'y nomme qu'une flotte : refus du dépôt) ; il mesure le
-rejeu des pillages à la reprise (NBL-D315).
+les avances des mondes d'autres propriétaires. Les pillages de mondes possédés (« M_m P ») manquaient aux ordres
+tirés (le Pirate n'y nommait qu'une flotte : refus du dépôt) ; ils mesurent aussi le rejeu des pillages à la reprise
+(NBL-D315).
+
+Pillages (NBL-D319 à NBL-D322) : le pillage d'un monde possédé est tiré par défaut, pour toutes les classes ;
+`--sans-pillages` rend les tirages antérieurs (mesures des § 5.8.1 à 5.8.9 et des graines 501 à 603 du § 5.8.10) ;
+`--pillages`, devenu sans effet, reste accepté. `oracle_pillages` recalcule, depuis les seuls évènements publiés et
+les cadres du résultat, les points de chaque pillage (R02 § VI.2 p. 27 : 80, 50, 40, 30, puis 20 au Pirate selon le
+rang du pillage du monde ; § V.2 p. 23 : −40 aux autres classes), la perte (un tiers, D16 ; aucune sur un monde
+robotisé) et, quand seule la conversion touche les convertis du monde au tour, leur part au prorata N / C ; il compte
+`pillages_ok:<classe>`, `PILLAGES_ECART:<classe>` et les pillages par famille (`pillage:robotise`, `:convertis`,
+`:mine`, `:avance_miniere`, `:bombe`, `:tresor`, `:ordinaire`) dans `ORACLE_POINTS`.
 
 `--traces` écrit, au lieu des compteurs, l'empreinte JSON de chaque tour résolu (différentiels entre deux moteurs
 lancés dans des processus séparés, `PYTHONPATH=<src d'une autre version>:tests`) ; `--comparer a.json b.json`
@@ -582,6 +591,9 @@ class Game(rm.Game):
         gaps = oracle_treasures(self.state, result)
         if gaps and len(ORACLE_SAMPLES) < 20:
             ORACLE_SAMPLES.append((self.state.game, self.state.turn, gaps))
+        gaps = oracle_pillages(self.state, result)
+        if gaps and len(ORACLE_SAMPLES) < 20:
+            ORACLE_SAMPLES.append((self.state.game, self.state.turn, gaps))
         if terminal:
             # Lot S1-d (PC9) : la partie est finie ; aucun tour ne s'ouvre après le dernier.
             beyond = nxt(self.state, result)
@@ -669,7 +681,8 @@ class Game(rm.Game):
 
 # --------------------------------------------------------------------------- ordres propres aux classes
 
-PLUNDERS = False  # `--pillages` (seconde revue de S1, NBL-D315) : sans lui, la partie jouée ne change pas.
+# Pillage d'un monde possédé, tiré par défaut depuis NBL-D322 ; `--sans-pillages` rend les tirages antérieurs.
+PLUNDERS = True
 
 
 def class_orders(rng, report, me, role, orders, fuzz):
@@ -718,7 +731,7 @@ def class_orders(rng, report, me, role, orders, fuzz):
             if d.owner == me and links and links[0] and rng.random() < rate:
                 add(rng.choice((Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS)), wid, rng.choice(links[0]),
                     rng.randint(1, max(1, d.population // 3)))
-    if PLUNDERS:  # `--pillages` : pillage d'un monde possédé (« M_m P »), toutes classes ; tirages en fin de lot.
+    if PLUNDERS:  # Pillage d'un monde possédé (« M_m P »), toutes classes ; tirages en fin de lot.
         mine = sorted(w for w, d in fresh.items() if d.owner == me)
         if mine and rng.random() < rate:
             add(Action.PLUNDER_WORLD, rng.choice(mine))
@@ -841,6 +854,69 @@ def oracle_points(state, result):
             ORACLE["non_nul:" + roles[score.player]] += 1  # Motifs du barème non nuls : l'oracle est exercé.
         if got != want:
             gaps[score.player] = (want, got)
+    return gaps
+
+
+def oracle_pillages(state, result):
+    """NBL-D322 : points, pertes et convertis des pillages recalculés sans `world_phase` ni `_apply_world_plunder`.
+
+    Lit les évènements publiés `pillage_monde`, les cadres qui encadrent « 16 » et les registres de l'instantané et
+    du résultat. Pirate : 80, 50, 40, 30, puis 20 points selon le rang du pillage du monde (R02 § VI.2 p. 27) ;
+    autre classe : −40 (§ V.2 p. 23). Perte : un tiers de la population au plus proche, un habitant au moins restant
+    (D16) ; aucune sur un monde robotisé (§ VI.2.1 p. 27). Convertis : part de la perte au prorata, la demi-unité
+    aux non-convertis (NBL-D53), contrôlée quand seule la conversion du poids 15 touche les convertis du monde au tour.
+    Le motif `pillages` de chaque joueur vaut la somme de ses pillages, publié seulement s'il n'est pas nul. Rend
+    `{joueur ou monde: (attendu, publié)}` pour chaque écart."""
+    roles = {p.id: p.role for p in result.players}
+    plunders = [e for e in result.events if e.kind == "pillage_monde"]
+    want, gaps = Counter(), {}
+    if plunders:
+        labels = [f.phase for f in result.phases]
+        index = labels.index("16")
+        old = {w.id: w for w in result.phases[index - 1].worlds}
+        new = {w.id: w for w in result.phases[index].worlds}
+        robots = set(result.robots or ())
+        opening = {c.world: c.count for c in state.converts or ()}
+        closing = {c.world: c.count for c in result.converts or ()}
+        gained = Counter()  # Convertis gagnés à la conversion du poids 15, avant le pillage.
+        for e in result.events:
+            if e.kind == "conversion":
+                gained[e.subject] += e.amount
+        touched = {x for e in result.events if "convert" in e.kind or e.kind in ("conflit_de_foi", "deconversion")
+                   for x in (e.subject, e.target) if x is not None}
+        touched |= {e.subject for e in result.events if e.kind in ("emigration_perdue", "capture_conversion")}
+        treasures = {t.holder for t in result.treasures or () if t.location.value == "monde"}
+        waiting = {ident for ident, _, _ in getattr(state.exploration, "mining", ())}
+        for e in plunders:
+            before, after = old[e.subject], new[e.subject]
+            rank = getattr(before, "plunder_count", 0) + 1
+            want[e.player] += (80, 50, 40, 30, 20)[min(rank, 5) - 1] if roles[e.player] == "pirate" else -40
+            loss = 0 if e.subject in robots else min(before.population - 1, (2 * before.population + 3) // 6)
+            families = [name for name, hit in (
+                ("robotise", e.subject in robots), ("convertis", e.subject in opening or e.subject in closing),
+                ("mine", isinstance(before, MiningWorld)), ("avance_miniere", e.subject in waiting),
+                ("bombe", e.subject in (state.bombs.worlds if state.bombs else ())),
+                ("tresor", e.subject in treasures)) if hit] or ["ordinaire"]
+            for name in families:
+                ORACLE["pillage:" + name] += 1
+            got = (e.amount, after.population, getattr(after, "plunder_count", 0), getattr(after, "plunder_countdown", 0))
+            if got != (loss, before.population - loss, rank, 4):
+                gaps["monde:" + e.subject] = ((loss, before.population - loss, rank, 4), got)
+            held = opening.get(e.subject, 0) + gained[e.subject]
+            if e.subject not in touched and (held or e.subject in closing):
+                whole, rest = divmod(loss * held, before.population)
+                left = held - whole - (2 * rest > before.population)
+                ORACLE["pillage_convertis_ok" if closing.get(e.subject, 0) == left
+                       else "PILLAGE_CONVERTIS_ECART"] += 1
+                if closing.get(e.subject, 0) != left:
+                    gaps["convertis:" + e.subject] = (left, closing.get(e.subject, 0))
+    for score in result.scores:
+        got = dict(score.motives).get("pillages")
+        expected = want[score.player] or None
+        if plunders or got is not None:
+            ORACLE[("pillages_ok:" if got == expected else "PILLAGES_ECART:") + roles[score.player]] += 1
+        if got != expected:
+            gaps[score.player] = (expected, got)
     return gaps
 
 
@@ -1292,7 +1368,7 @@ def main(argv):
             print("DIFF", k, a.get(k), b.get(k))
         return 0 if not diff else 1
     global PLUNDERS
-    PLUNDERS = "--pillages" in flags
+    PLUNDERS = "--sans-pillages" not in flags
     if "--reprise" in flags:
         RESTORE = Counter()
     global FORGE

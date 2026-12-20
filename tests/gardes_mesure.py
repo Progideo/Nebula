@@ -84,6 +84,7 @@ COMPLETE_CODES = frozenset((
     "cargaison_et_piratage_hors_tranche",
     "cargaison_populations_et_trou_noir_hors_tranche",  # Revue de S1 (B1, NBL-D306).
     "robots_sur_monde_converti_hors_tranche",  # Seconde revue de S1 (B-1, NBL-D314).
+    "nom_et_avance_miniere_hors_tranche",  # NBL-D323.
 ))
 
 
