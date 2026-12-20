@@ -338,6 +338,16 @@ class PlunderedNamedWorldIntel(NamedWorldIntel, PlunderedWorldIntel):
 
 
 @dataclass(frozen=True)
+class PlunderedBombedWorldIntel(BombedWorldIntel, PlunderedWorldIntel):
+    """NBL-D319 (`complet/1`) : monde bombé puis pillé à nouveau ; la marque `M#` et le décompte `Pi` sont publiés
+    ensemble (R02 § VII.1.4 p. 39 : un monde bombé est « vierge de pillage », il peut donc être pillé de nouveau)."""
+
+    def __post_init__(self):
+        BombedWorldIntel.__post_init__(self)
+        PlunderedWorldIntel.__post_init__(self)
+
+
+@dataclass(frozen=True)
 class OwnFleet:
     id: str
     world: str
@@ -442,7 +452,7 @@ class _KnowledgeData:
     turn: int
     dep: int
     worlds: tuple[Union[WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
-                        BombedWorldIntel], ...]
+                        BombedWorldIntel, PlunderedBombedWorldIntel], ...]
     own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet, OwnBombFleet, OwnPopulationFleet, OwnConvertFleet,
                             OwnRobotFleet], ...]
     encounters: tuple[str, ...] = ()
@@ -2640,7 +2650,11 @@ def project_report(result: Resolution, prior: Knowledge, *,
         common = w.id, result.turn, tuple(sorted(w.links)), coordinates, observed
         if isinstance(w, PlunderedWorld):
             record = dict(plunder_count=w.plunder_count, plunder_countdown=w.plunder_countdown)
-            if isinstance(w, NamedWorld):
+            if w.id in bombed and complete_supported(result.profile):
+                # NBL-D319 : la marque `M#` d'un monde bombé reste publiée quand il est pillé de nouveau ; comme
+                # pour tout monde bombé de `complet/1`, le nom est omis (NBL-D278).
+                intel[w.id] = PlunderedBombedWorldIntel(*common, **record)
+            elif isinstance(w, NamedWorld):
                 intel[w.id] = PlunderedNamedWorldIntel(*common, name=w.name, **record)
             else:
                 intel[w.id] = PlunderedWorldIntel(*common, **record)

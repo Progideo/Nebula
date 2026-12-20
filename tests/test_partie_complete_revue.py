@@ -1092,6 +1092,370 @@ class CheckpointReviewTests(unittest.TestCase):
         self.assertEqual([k for k in M.RESTORE if k.startswith("REPRISE_")], [], dict(M.RESTORE))
 
 
+def with_converts(state, reports, world, faith, count):
+    """Instantané où `world` porte `count` convertis de `faith`, et rapports frais qui les publient."""
+    from dataclasses import fields as dataclass_fields
+    from nebula.coloniser import Converts
+    from nebula.knowledge import _CONVERTED_VARIANTS, MevaWorldDetails, WorldDetails
+    state = replace(state, converts=tuple(sorted((state.converts or ()) + (Converts(world, faith, count),),
+                                                 key=lambda c: c.world)))
+
+    actual = next(w for w in state.worlds if w.id == world)
+
+    def published(w):
+        if w.id != world or isinstance(w, BlackHoleIntel) or w.details is None:
+            return w
+        d = w.details
+        if type(d) is MevaWorldDetails:
+            # NBL-D278 : dans `complet/1`, l'indicateur E est omis sur un monde à convertis.
+            d = WorldDetails(**{f.name: getattr(d, f.name) for f in dataclass_fields(WorldDetails)})
+        d = replace(d, population=actual.population, cap=actual.cap)
+        return replace(w, details=_CONVERTED_VARIANTS[type(d)](
+            **{f.name: getattr(d, f.name) for f in dataclass_fields(d)}, converts=count, faith=faith))
+
+    reports = tuple(replace(r, knowledge=replace(r.knowledge, worlds=tuple(
+        published(w) for w in r.knowledge.worlds))) for r in reports)
+    return state, reports
+
+
+class PlunderReviewTests(unittest.TestCase):
+    """NBL-D319 à NBL-D321 : pillage d'un monde possédé dans `complet/1` (R02 § V.2 pp. 22–23, § VI.2.1 pp. 27–28,
+    § VII.1.4 p. 39). Les trois défauts trouvés par `--pillages` (§ 5.8.10) et leurs cas voisins ; chaque tour joué
+    est repris (`reprise_ok`), sans faux refus."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bench = b = Bench()
+        cls.R, cls.E, cls.P, cls.Mi, cls.A, cls.X, cls.Ma = (b.player(r) for r in (
+            "robotron", "empereur", "pirate", "missionnaire", "antiquaire", "explorateur", "marchand"))
+        cls.saved = M.RESTORE
+        M.RESTORE = Counter()
+
+    @classmethod
+    def tearDownClass(cls):
+        M.RESTORE = cls.saved
+        M.RESTORE_SAMPLES.clear()
+
+    def home(self, player):
+        return next(w for w in self.bench.state0.worlds if w.owner == player and w.id not in self.bench.state0.robots)
+
+    def game(self, worlds=(), converts=(), **fields):
+        """Partie ouverte sur le départ du banc, avec des mondes remplacés et des convertis publiés."""
+        b = self.bench
+        changed = {w.id: w for w in worlds}
+        state = replace(b.state0, worlds=tuple(changed.get(w.id, w) for w in b.state0.worlds), **fields)
+        reports = b.reports
+        for world, faith, count in converts:
+            state, reports = with_converts(state, reports, world, faith, count)
+        _check_snapshot(state)
+        return M.Game(state, reports, b.bindings)
+
+    def turn(self, g, lots, seed=5):
+        """Dépôt réel (gardes comprises), tour joué, reprise ; rend le résultat."""
+        for player, orders in lots.items():
+            ok, errs = g.submit(player, tuple(orders))
+            self.assertTrue(ok, errs)
+        before = M.RESTORE["reprise_ok"]
+        err, info = g.advance(seed)
+        self.assertIsNone(err)
+        self.assertTrue(info[0])  # Rejeu identique.
+        self.assertEqual(M.RESTORE["reprise_ok"], before + 1)
+        self.assertEqual(set(M.RESTORE), {"reprise_ok"})
+        self.assertEqual(M.oracle_points(replace(g.state, turn=info[1].turn), info[1]), {})
+        return info[1]
+
+    def motives(self, result, player):
+        return dict(next(s for s in result.scores if s.player == player).motives)
+
+    def world(self, g, ident):
+        return next(w for w in g.state.worlds if w.id == ident)
+
+    # ----------------------------------------------------------------- défaut 3 : bombe et pillage (NBL-D319)
+
+    def test_monde_pille_puis_bombe(self):
+        # Défaut 3 : ouverture du tour suivant refusée, `bombes_publiees_differentes_de_l_instantane` (le monde
+        # gardait son historique `Pi`, publié à la place de la marque `M#`). R02 § VII.1.4 p. 39 : « Un monde bombé
+        # est considéré comme vierge de pillage. »
+        from nebula.coloniser import PlunderedWorld
+        from nebula.knowledge import BombedWorldIntel, PlunderedWorldIntel
+        b = self.bench
+        fleet, home = b.fleet(self.E), self.home(self.A)
+        g = b.scene({fleet.id: (home.id, {"vc": 40, "peaceful": True})})
+        with unguarded():
+            first = self.turn(g, {self.E: [Order("c1", self.E, Action.BUILD_BOMB, fleet.id)],
+                                  self.A: [Order("p1", self.A, Action.PLUNDER_WORLD, home.id)]})
+        self.assertEqual(self.motives(first, self.A).get("pillages"), -40)
+        self.assertIsInstance(self.world(g, home.id), PlunderedWorld)
+        self.assertIsInstance(next(w for w in g.report(self.A).knowledge.worlds if w.id == home.id),
+                              PlunderedWorldIntel)
+        with unguarded():
+            self.turn(g, {self.E: [Order("b1", self.E, Action.DROP_BOMB, fleet.id)]})
+        bombed = self.world(g, home.id)
+        self.assertEqual((type(bombed), bombed.owner, bombed.population, bombed.cap), (World, None, 0, 0))
+        self.assertEqual(g.state.bombs.worlds, (home.id,))
+        seen = next(w for w in g.report(self.E).knowledge.worlds if w.id == home.id)
+        self.assertEqual(type(seen), BombedWorldIntel)
+        # La partie continue : trois tours sans ordre, puis le tour suivant s'ouvre et se reprend.
+        self.assertIsNone(M.chain(g.state, (), 9, g.current_binding(), 3))
+        self.turn(g, {})
+
+    def test_monde_bombe_puis_pille(self):
+        # « Vierge de pillage » : le monde bombé, repeuplé, se pille de nouveau au premier rang ; la marque `M#` et
+        # le décompte `Pi` sont publiés ensemble.
+        from nebula.coloniser import BombLedger, PlunderedWorld
+        from nebula.knowledge import BombedWorldIntel, PlunderedBombedWorldIntel, PlunderedWorldIntel
+        b = self.bench
+        home = replace(self.home(self.P), cap=0, population=9, industries=0, vp=0, vi=0, mp=0)
+        reports = tuple(replace(r, knowledge=replace(r.knowledge, worlds=tuple(
+            BombedWorldIntel(w.id, w.seen_turn, w.links, w.coordinates, w.details)
+            if w.id == home.id and w.details is not None else w for w in r.knowledge.worlds))) for r in b.reports)
+        state = replace(b.state0, worlds=tuple(home if w.id == home.id else w for w in b.state0.worlds),
+                        bombs=BombLedger((), (home.id,)))
+        _check_snapshot(state)
+        g = M.Game(state, reports, b.bindings)
+        result = self.turn(g, {self.P: [Order("p1", self.P, Action.PLUNDER_WORLD, home.id)]})
+        self.assertEqual(self.motives(result, self.P).get("pillages"), 80)
+        after = self.world(g, home.id)
+        self.assertIsInstance(after, PlunderedWorld)
+        self.assertEqual((after.plunder_count, after.plunder_countdown), (1, 4))
+        seen = next(w for w in g.report(self.P).knowledge.worlds if w.id == home.id)
+        self.assertEqual(type(seen), PlunderedBombedWorldIntel)
+        self.assertIsInstance(seen, BombedWorldIntel)
+        self.assertIsInstance(seen, PlunderedWorldIntel)
+        self.assertEqual((seen.plunder_count, seen.plunder_countdown), (1, 4))
+        self.turn(g, {})
+
+    def test_reprise_refuse_un_monde_bombe_reste_pille(self):
+        # Contrefaçon : le monde bombé garde son historique de pillage dans les cadres du résultat.
+        from nebula.coloniser import PlunderedWorld
+        b = self.bench
+        fleet, home = b.fleet(self.E), self.home(self.A)
+        g = b.scene({fleet.id: (home.id, {"vc": 40, "peaceful": True})})
+        with unguarded():
+            self.turn(g, {self.E: [Order("c1", self.E, Action.BUILD_BOMB, fleet.id)],
+                          self.A: [Order("p1", self.A, Action.PLUNDER_WORLD, home.id)]})
+        result, verdict = b.cycle(g, {self.E: [Order("b1", self.E, Action.DROP_BOMB, fleet.id)]})
+        self.assertIsNone(verdict(result))
+        labels = [p.phase for p in result.phases]
+
+        def kept(frame):
+            return replace(frame, worlds=tuple(
+                PlunderedWorld(**{k: getattr(w, k) for k in World.__dataclass_fields__}, plunder_count=1,
+                               plunder_countdown=4) if w.id == home.id else w for w in frame.worlds))
+
+        fake = replace(result, phases=tuple(
+            kept(p) if i >= labels.index("14") else p for i, p in enumerate(result.phases)))
+        self.assertIsNotNone(verdict(fake))
+
+    # ----------------------------------------------------------------- défaut 1 : avance minière (NBL-D321)
+
+    def test_explorateur_pille_son_monde_dont_l_avance_attend(self):
+        # Défaut 1 : lot accepté, puis levée seule `avance_miniere_meva_hors_tranche`. D17 : le pillage bloque
+        # l'extraction, pas le compteur ; la mine s'ouvre sur le monde pillé, sans extraire pendant la récupération.
+        from nebula.coloniser import PlunderedMiningWorld, PlunderedWorld
+        home = self.home(self.X)
+        self.assertEqual(home.mining_capacity, 0)
+        for advance in (3, 6):
+            g = self.game(exploration=replace(self.bench.state0.exploration, mining=((home.id, self.X, advance),)))
+            lot = (Order("p1", self.X, Action.PLUNDER_WORLD, home.id),)
+            self.assertIsNone(M.chain(g.state, lot, 7, g.current_binding(), 8))
+            result = self.turn(g, {self.X: lot})
+            self.assertEqual(self.motives(result, self.X).get("pillages"), -40)
+            after = self.world(g, home.id)
+            self.assertEqual(after.population, home.population - (home.population + 1) // 3)
+            if advance == 6:
+                # 6 + 1 = 7 : la mine s'ouvre ce tour, capacité 1, rien n'est extrait (monde pillé au tour même).
+                self.assertEqual((type(after), after.mining_capacity, after.mp, after.plunder_countdown),
+                                 (PlunderedMiningWorld, 1, home.mp, 4))
+            else:
+                self.assertEqual(type(after), PlunderedWorld)
+                self.assertEqual(M.pending_mines(g.state), {home.id: advance + 1})
+            for _ in range(4):
+                self.turn(g, {})
+            final = self.world(g, home.id)
+            self.assertEqual((type(final), final.mining_capacity, final.plunder_countdown),
+                             (PlunderedMiningWorld, 1, 0))
+            if advance == 6:
+                # Délais 4, 3, 2 : rien ; au délai 1 (quatrième tour après le pillage) la mine produit de nouveau.
+                self.assertEqual(final.mp - home.mp, 1)
+        # Hors de `complet/1`, la levée de la chaîne de l'Explorateur reste en place (aucun pillage n'y existe).
+        import inspect
+        from nebula import coloniser
+        self.assertIn("if complete_supported(state.profile) else (World, MiningWorld)",
+                      inspect.getsource(coloniser.resolve_turn))
+
+    def test_mine_pillee(self):
+        # Cas voisin : mine possédée pillée (D17) : rien n'est extrait tant que le délai dépasse 1.
+        from nebula.coloniser import MiningWorld, PlunderedMiningWorld
+        home = self.home(self.E)
+        mine = MiningWorld(**{k: getattr(home, k) for k in World.__dataclass_fields__ if k != "mining_capacity"},
+                           mining_capacity=3, possession_turns=2)
+        g = self.game((mine,))
+        result = self.turn(g, {self.E: [Order("p1", self.E, Action.PLUNDER_WORLD, home.id)]})
+        after = self.world(g, home.id)
+        self.assertEqual((type(after), after.mp, after.plunder_countdown), (PlunderedMiningWorld, home.mp, 4))
+        self.assertFalse(any(e.kind == "extraction_mp" and e.subject == home.id for e in result.events))
+        self.assertEqual(self.motives(result, self.E).get("pillages"), -40)
+        self.assertEqual(self.motives(result, self.E)["capacite_miniere"], 0)
+
+    # ----------------------------------------------------------------- défaut 2 : convertis et robots (NBL-D320)
+
+    def plundered(self, owner, converts, population=30):
+        home = replace(self.home(owner), population=population, cap=60)
+        g = self.game((home,), ((home.id, self.Mi, converts),))
+        result = self.turn(g, {owner: [Order("p1", owner, Action.PLUNDER_WORLD, home.id)]})
+        labels = [p.phase for p in result.phases]
+        at_16 = next(w for w in result.phases[labels.index("16") - 1].worlds if w.id == home.id)
+        gained = sum(e.amount for e in result.events if e.kind == "conversion" and e.subject == home.id)
+        left = {c.world: c.count for c in g.state.converts}.get(home.id, 0)
+        return g, home, result, at_16, converts + gained, left
+
+    def shared(self, lost, population, converts):
+        """Convertis perdus : `lost × C / P` au plus proche, la demi-unité aux non-convertis (NBL-D53)."""
+        whole, rest = divmod(lost * converts, population)
+        return whole + (2 * rest > population)
+
+    def test_regle_pure_du_prorata(self):
+        # R02 § VI.2.1 p. 27 : « la disparition des populations se fait au prorata du rapport entre les convertis et
+        # les non-convertis ». `_apply_world_plunder` avec le registre : (population, convertis) → convertis restants.
+        from nebula import coloniser as C
+        b = self.bench
+        home = self.home(self.P)
+        players = {p.id: p for p in b.state0.players}
+        order = Order("p1", self.P, Action.PLUNDER_WORLD, home.id)
+        for population, converts, left in ((30, 15, 10), (30, 12, 8), (30, 30, 20), (30, 1, 1), (2, 1, 1),
+                                           (3, 2, 1), (6, 5, 3), (11, 9, 6), (1, 1, 1)):
+            worlds = {home.id: replace(home, population=population)}
+            registry, events = {home.id: (self.Mi, converts)}, []
+            C._apply_world_plunder(b.state0, worlds, (order,), players, events, lambda *a: None, converts=registry,
+                                   robotized=frozenset())
+            lost = events[0].amount
+            self.assertEqual(lost, min(population - 1, (population + 1) // 3))
+            self.assertEqual(registry.get(home.id, (None, 0))[1], left, (population, converts))
+            self.assertEqual(left, converts - self.shared(lost, population, converts))
+            self.assertEqual(worlds[home.id].population, population - lost)
+        # Robots épargnés ; sans les paramètres facultatifs, le pillage des autres profils est inchangé.
+        worlds, events = {home.id: replace(home, population=30)}, []
+        C._apply_world_plunder(b.state0, worlds, (order,), players, events, lambda *a: None,
+                               robotized=frozenset((home.id,)))
+        self.assertEqual((events[0].amount, worlds[home.id].population, worlds[home.id].plunder_countdown),
+                         (0, 30, 4))
+        worlds, events = {home.id: replace(home, population=30)}, []
+        C._apply_world_plunder(b.state0, worlds, (order,), players, events, lambda *a: None)
+        self.assertEqual((events[0].amount, worlds[home.id].population), (10, 20))
+
+    def test_missionnaire_pille_son_monde_a_convertis(self):
+        # Défaut 2 : lot accepté, puis levée seule `convertis_au_dela_de_la_population` (la perte ne touchait que la
+        # population). R02 § VI.2.1 p. 27 : prorata N / C ; arrondi de NBL-D53.
+        g, home, result, at_16, held, left = self.plundered(self.Mi, 25)
+        self.assertEqual(at_16.population, 30)
+        self.assertGreater(held, 20)  # Sans le prorata : plus de convertis que d'habitants après la perte de 10.
+        lost = next(e.amount for e in result.events if e.kind == "pillage_monde")
+        self.assertEqual(lost, 10)
+        self.assertEqual(left, held - self.shared(lost, 30, held))
+        self.assertEqual(self.world(g, home.id).population, 20)
+        self.assertEqual(self.motives(result, self.Mi).get("pillages"), -40)
+        self.assertIsNone(M.chain(g.state, (), 9, g.current_binding(), 3))
+
+    def test_pirate_pille_un_monde_a_convertis(self):
+        # Cas voisin : les points du Pirate sont dus (PC23) ; le pillage n'est pas une destruction (PC6).
+        g, home, result, at_16, held, left = self.plundered(self.P, 15)
+        self.assertEqual((left, self.world(g, home.id).population), (held - self.shared(10, 30, held), 20))
+        self.assertEqual(self.world(g, home.id).owner, self.P)
+        self.assertEqual(self.motives(result, self.P).get("pillages"), 80)
+        self.assertNotIn("populations_detruites", self.motives(result, self.P))
+        seen = next(w for w in g.report(self.P).knowledge.worlds if w.id == home.id)
+        self.assertEqual((seen.details.converts, seen.details.faith), (left, self.Mi))
+
+    def test_monde_rendu_entierement_converti_par_le_pillage(self):
+        # R02 § VI.2.1 p. 27 : « A la fin du tour, ce monde, bien qu'entièrement converti, n'appartiendra pas au
+        # missionnaire propriétaire des convertis. » Seul cas avec l'arrondi de NBL-D53 : 1 N et 1 C.
+        g, home, result, at_16, held, left = self.plundered(self.E, 1, population=2)
+        after = self.world(g, home.id)
+        self.assertEqual((held, left, after.population, after.owner, after.plunder_countdown),
+                         (1, 1, 1, self.E, 4))
+        self.assertFalse(any(e.kind == "capture_conversion" for e in result.events))
+        # Hors du pillage du tour, l'invariant de M2 reste entier.
+        from nebula.coloniser import Converts, InvalidTurn, check_converts
+        players = {p.id: p for p in g.state.players}
+        worlds = {w.id: w for w in g.state.worlds}
+        entry = (Converts(home.id, self.Mi, 1),)
+        self.assertEqual(check_converts(entry, players, worlds, plunder_exception=True), {home.id: (self.Mi, 1)})
+        with self.assertRaises(InvalidTurn):
+            check_converts(entry, players, worlds)
+        with self.assertRaises(InvalidTurn):
+            check_converts(entry, players, {**worlds, home.id: replace(after, plunder_countdown=3)},
+                           plunder_exception=True)
+        # Au tour suivant, l'étape de capture le donne à sa Foi.
+        following = self.turn(g, {})
+        self.assertTrue(any(e.kind == "capture_conversion" and e.subject == home.id and e.player == self.Mi
+                            for e in following.events))
+        self.assertEqual(self.world(g, home.id).owner, self.Mi)
+        self.turn(g, {})
+
+    def test_reprise_refuse_des_convertis_epargnes_par_le_pillage(self):
+        # Contrefaçon : le registre final garde les convertis que le prorata retire.
+        from nebula.coloniser import Converts
+        b = self.bench
+        home = replace(self.home(self.P), population=30, cap=60)
+        g = self.game((home,), ((home.id, self.Mi, 15),))
+        result, verdict = b.cycle(g, {self.P: [Order("p1", self.P, Action.PLUNDER_WORLD, home.id)]})
+        self.assertIsNone(verdict(result))
+        real = {c.world: c.count for c in result.converts}[home.id]
+        for count in (real - 1, real + 1, real + 5):
+            fake = replace(result, converts=tuple(
+                Converts(c.world, c.faith, count) if c.world == home.id else c for c in result.converts))
+            self.assertIsNotNone(verdict(fake), count)
+
+    def test_robotron_pille_son_monde_robotise(self):
+        # Cas voisin, R02 § VI.2.1 p. 27 : « Les robots ne comptent pas comme des populations dans ce cas et ne
+        # disparaissent donc pas suite à un pillage. » Le monde est pillé (rang, délai, −40) sans perte.
+        from nebula.coloniser import PlunderedWorld
+        b = self.bench
+        site = next(w for w in b.state0.worlds if w.id in b.state0.robots and w.population > 3)
+        owner = site.owner
+        g = self.game()
+        self.turn(g, {})  # Le rapport du tour publie le monde robotisé à son propriétaire.
+        site = self.world(g, site.id)
+        lot = (Order("p1", owner, Action.PLUNDER_WORLD, site.id),)
+        self.assertIsNone(M.chain(g.state, lot, 7, g.current_binding(), 3))
+        result = self.turn(g, {owner: lot})
+        after = self.world(g, site.id)
+        self.assertIsInstance(after, PlunderedWorld)
+        self.assertEqual((after.population, after.plunder_count, after.plunder_countdown), (site.population, 1, 4))
+        self.assertIn(site.id, g.state.robots)
+        self.assertEqual([e.amount for e in result.events if e.kind == "pillage_monde"], [0])
+        self.assertEqual(self.motives(result, owner).get("pillages"), -40)
+        # Contrefaçon : un tiers des robots retiré, comme sur un monde humain.
+        site = next(w for w in b.state0.worlds if w.id == site.id)
+        result, verdict = b.cycle(self.game(), {owner: lot})
+        self.assertIsNone(verdict(result))
+        lost = (site.population + 1) // 3
+        labels = [p.phase for p in result.phases]
+        fake = replace(
+            result,
+            events=tuple(replace(e, amount=lost) if e.kind == "pillage_monde" else e for e in result.events),
+            phases=tuple(replace(p, worlds=tuple(
+                replace(w, population=w.population - lost) if w.id == site.id else w for w in p.worlds))
+                if i >= labels.index("16") else p for i, p in enumerate(result.phases)))
+        self.assertIsNotNone(verdict(fake))
+
+    def test_autres_profils_inchanges(self):
+        # Paramètres nouveaux facultatifs : sans eux, pillage et bombe gardent leur résultat.
+        from nebula import coloniser as C
+        world = C.PlunderedWorld("1", (), (0, 0), "a", 9, 20, 0, 0, 0, 0, plunder_count=1, plunder_countdown=0)
+        self.assertIs(C._unplundered(World("1", (), (0, 0), "a", 9, 20, 0, 0, 0, 0)).__class__, World)
+        self.assertEqual(type(C._unplundered(world)), World)
+        self.assertEqual(C._plunder_exception(EXPLORER_MEVA_MINES_PROFILE), {})
+        self.assertEqual(C._plunder_exception(COMPLETE_PROFILE), {"plunder_exception": True})
+        import inspect
+        for function, names in ((C._apply_world_plunder, ("converts", "robotized")), (C._resolve_bombs, ("virgin",)),
+                                (C.check_converts, ("plunder_exception",))):
+            parameters = inspect.signature(function).parameters
+            for name in names:
+                self.assertIsNot(parameters[name].default, inspect.Parameter.empty)
+
+
 class GeneratorReviewTests(unittest.TestCase):
     """NBL-D308 (M2) : lots d'amorce mesurés seuls ; l'excuse « avance minière non publiée » a disparu."""
 

@@ -46,7 +46,7 @@ from .knowledge import (
     ConvertedWorldDetails, MevaWorldDetails, MiningWorldDetails, OwnTreasure,
     RobotIndustryMineDetails, RobotIndustryWorldDetails, RobotMiningWorldDetails, RobotWorldDetails,
     treasure_order_available,
-    NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
+    NamedWorldIntel, PlunderedBombedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
 from ._jihad_turn import Jihad, JihadLedger, JihadLedgerError, WorldRecord, check_jihad_ledger
 from .knowledge import JihadIntel
@@ -145,6 +145,7 @@ _RECORDS = frozenset((
     PublishedNames, NamesFreeze, KnownMilitaryTechnology, OrdinaryTreasure, SpecialTreasurePiece,
     Knowledge, ExplorationLedger, MevaLedger, MevaMinesLedger, ExplorerLedgerEntry, StartPotential,
     WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
+    PlunderedBombedWorldIntel,
     WorldDetails, MiningWorldDetails, IndustryWorldDetails, MevaWorldDetails,
     IndustryMineDetails, ActiveIndustryMineDetails, ActiveMevaMineDetails, ConvertedWorldDetails, Converts,
     ConvertedMiningWorldDetails, ConvertedIndustryWorldDetails, ConvertedIndustryMineDetails, ConvertedActiveIndustryMineDetails,
@@ -545,6 +546,30 @@ def _valid_result_converts(initial, result) -> bool:
     labels = [frame.phase for frame in result.phases]
     if "mise_au_point" not in labels[1:]:
         return False
+    if complete_supported(initial.profile) and any(e.kind == "pillage_monde" for e in events):
+        # NBL-D320 : la perte d'un pillage (poids 16, après la conversion et la capture) se partage au prorata N / C
+        # du monde au cadre qui précède « 16 », avec l'arrondi de NBL-D53 (`_split_cargo_loss`) ; rien d'autre ne
+        # touche les convertis d'un monde entre la conversion et la mise au point. Monde incertain : les deux bornes
+        # suivent le même partage (convertis restants croissants avec les convertis présents).
+        if "16" not in labels[1:]:
+            return False
+        at_16 = {w.id: w.population for w in result.phases[labels.index("16") - 1].worlds}
+        for e in events:
+            if e.kind != "pillage_monde":
+                continue
+            population = at_16.get(e.subject)
+            if type(e.amount) is not int or e.amount < 0 or population is None:
+                return False
+            for faith, held in list(present[e.subject].items()):
+                if held <= 0:
+                    continue
+                if held > population and not slack[e.subject]:
+                    return False
+                high = min(held, population)
+                low = max(0, held - slack[e.subject])
+                left = high - _split_cargo_loss(e.amount, population - high, high)[1]
+                slack[e.subject] = left - (low - _split_cargo_loss(e.amount, population - low, low)[1])
+                present[e.subject][faith] = left
     before = {w.id: w.population for w in result.phases[labels.index("mise_au_point") - 1].worlds}
     final_population = {w.id: w.population for w in result.final.worlds}
     final = {c.world: (c.faith, c.count) for c in result.converts}
@@ -1847,10 +1872,13 @@ def _valid_complete_bombs(initial, orders, result, before, after) -> bool:
         return False
     robotized = _robotized_before_fourteen(initial, result)
     kinds = dict(_BOMB_PARTS)
+    bombed = {w.id: w for w in after.worlds}
     for hit in hits:
         w = worlds.get(hit.subject)
         if w is None:
             return False
+        if isinstance(bombed.get(hit.subject), PlunderedWorld):
+            return False  # NBL-D319 : un monde bombé est « vierge de pillage » (R02 § VII.1.4 p. 39).
         population, industries, ships, owner = w.population, w.industries, w.vi + w.vp, w.owner
         robots = hit.subject in robotized
         totals = Counter()
@@ -2217,7 +2245,11 @@ def _valid_complete_cargo_flows(initial, orders, result, labels, players) -> boo
         _engine._apply_world_plunder(
             initial, worlds, orders, players, replayed, lambda order, reason=None: refusals.update({order.id: reason}),
             effective_pi=frozenset(result.plunder_grants or ()),
-            priority_draw=draw if _engine.contested_plunder_supported(initial.profile) else None)
+            priority_draw=draw if _engine.contested_plunder_supported(initial.profile) else None,
+            # NBL-D320 : robots épargnés ; les mondes robotisés du poids 16 sont ceux du registre final (aucune
+            # règle ne robotise ni ne libère un monde après le poids 14). Les convertis suivent le total perdu
+            # (`_valid_result_converts`).
+            robotized=frozenset(result.robots or ()))
         if any(o.id not in refusals or not settled(o, refusals[o.id]) for o in plunders):
             return False
         if Counter((e.phase, e.subject, e.player, e.amount) for e in events if e.kind == "pillage_monde") != Counter(
@@ -2235,7 +2267,8 @@ def _valid_complete_replays(initial, orders, result) -> bool:
     - Piratage (a) : `plan_piracy` est rejoué sur le cadre qui précède « piratage » (fiches et alliances du résultat,
       NBL-D176) ; les `piratage_flotte` et le propriétaire de chaque flotte au cadre « piratage » sont ceux du plan.
     - Pillages (b) : les `pillage_monde` sont les ordres de pillage appliqués du lot gelé ; la perte est le tiers de la
-      population du cadre précédent (D16), le rang du pillage du monde avance d'un, et le motif `pillages` vaut le
+      population du cadre précédent (D16), nulle sur un monde robotisé (NBL-D320) ; le rang du pillage du monde avance
+      d'un, et le motif `pillages` vaut le
       barème du Pirate à ce rang ou −40 pour une autre classe (R02 § VI.2), publié seulement s'il n'est pas nul.
     - Livraisons de MP (c) : `trade_points` est rejoué sur les évènements, les cadres et les tirages du résultat ; le
       motif `livraisons_mp` du Marchand vaut ce calcul, publié seulement s'il n'est pas nul.
@@ -2286,10 +2319,12 @@ def _valid_complete_replays(initial, orders, result) -> bool:
                 return False
             if len({e.subject for e in plunders}) != len(plunders):
                 return False
+            spared = frozenset(result.robots or ())  # NBL-D320 : un monde robotisé est pillé sans perte.
             for e in plunders:
                 rank = getattr(new[e.subject], "plunder_count", 0)
                 if (rank != getattr(old[e.subject], "plunder_count", 0) + 1
-                        or e.amount != _engine.ordinary_plunder_loss(old[e.subject].population)
+                        or e.amount != (0 if e.subject in spared
+                                        else _engine.ordinary_plunder_loss(old[e.subject].population))
                         or new[e.subject].population != old[e.subject].population - e.amount):
                     return False
                 points[e.player] += _engine.pirate_plunder_points(rank) if roles[e.player] == "pirate" else -40
@@ -3304,9 +3339,16 @@ def _restore_turn(app, plans, record):
     if result.converts is not None:
         try:
             check_converts(result.converts, {p.id: p for p in result.players},
-                           {w.id: w for w in result.final.worlds})
+                           {w.id: w for w in result.final.worlds}, **_engine._plunder_exception(result.profile))
         except ValueError as exc:
             raise ValueError("point_de_reprise_incoherent") from exc
+        if complete_supported(result.profile):
+            # NBL-D320 : seul un monde pillé à ce tour peut finir entièrement converti sans appartenir à sa Foi
+            # (R02 § VI.2.1 p. 27).
+            finals = {w.id: w for w in result.final.worlds}
+            pillaged = {e.subject for e in result.events if e.kind == "pillage_monde" and e.phase == "16"}
+            _require(all(c.world in pillaged for c in result.converts
+                         if c.count == finals[c.world].population and finals[c.world].owner != c.faith))
         _require(_valid_result_converts(initial, result))
     _require((result.robots is None) == (initial.robots is None))
     if result.robots is not None:

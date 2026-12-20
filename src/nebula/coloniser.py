@@ -1975,12 +1975,22 @@ def _valid_grant_pairs(supported, players, grants) -> bool:
     ) and grants == tuple(sorted(set(grants))))
 
 
-def check_converts(converts, players, worlds) -> dict[str, tuple[str, int]]:
+def _plunder_exception(profile) -> dict:
+    """NBL-D320 : argument facultatif de `check_converts`, présent dans `complet/1` seulement."""
+    return {"plunder_exception": True} if complete_supported(profile) else {}
+
+
+def check_converts(converts, players, worlds, *, plunder_exception=False) -> dict[str, tuple[str, int]]:
     """Invariants des convertis du profil M2 ; rend {monde: (Foi, convertis)}.
 
     R02 § VI.4.2 p. 30 : une seule Foi reste sur un monde, et un monde
     entièrement converti passe au Missionnaire de cette Foi. Un instantané qui
     montre un tel monde à un autre propriétaire est donc incohérent.
+
+    `plunder_exception` (facultatif, `complet/1`, NBL-D320) : R02 § VI.2.1 p. 27, « il est donc possible qu'un monde
+    pillé devienne entièrement converti […]. A la fin du tour, ce monde, bien qu'entièrement converti,
+    n'appartiendra pas au missionnaire ». Seul un monde pillé au tour même (délai `Pi` de 4) est admis ainsi ;
+    l'étape de capture du tour suivant le donne à sa Foi.
     """
     if type(converts) is not tuple or any(type(entry) is not Converts for entry in converts):
         raise InvalidTurn("convertis_invalides")
@@ -1998,7 +2008,8 @@ def check_converts(converts, players, worlds) -> dict[str, tuple[str, int]]:
             raise InvalidTurn("convertis_foi_invalide")
         if type(entry.count) is not int or not 0 < entry.count <= world.population:
             raise InvalidTurn("convertis_nombre_invalide")
-        if entry.count == world.population and world.owner != entry.faith:
+        if entry.count == world.population and world.owner != entry.faith and not (
+                plunder_exception and getattr(world, "plunder_countdown", 0) == 4):
             raise InvalidTurn("monde_entierement_converti_non_capture")
         index[entry.world] = (entry.faith, entry.count)
     return index
@@ -2302,7 +2313,7 @@ def _check_snapshot(state):
     elif state.exploration is not None:
         raise UnsupportedScenario("registre_exploration_hors_tranche")
     if missionary_converts_supported(state.profile):
-        check_converts(state.converts, players, worlds)
+        check_converts(state.converts, players, worlds, **_plunder_exception(state.profile))
     elif state.converts is not None:
         raise UnsupportedScenario("convertis_hors_tranche")
     if robotron_robots_supported(state.profile):
@@ -3861,8 +3872,19 @@ def bomb_shares(droppers, totals) -> tuple:
     return tuple(out.values())
 
 
+def _unplundered(world):
+    """NBL-D319 : « Un monde bombé est considéré comme vierge de pillage » (R02 § VII.1.4 p. 39).
+
+    Rend le monde sans son historique de pillage (rang et délai `Pi`), dans la classe correspondante.
+    """
+    if not isinstance(world, PlunderedWorld):
+        return world
+    plain = MiningWorld if isinstance(world, MiningWorld) else NamedWorld if isinstance(world, NamedWorld) else World
+    return plain(**{field.name: getattr(world, field.name) for field in fields(plain)})
+
+
 def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_worlds, events, outcome,
-                   dropped, kills, gains, industry_kills, human_losses):
+                   dropped, kills, gains, industry_kills, human_losses, *, virgin=False):
     """Lot R7 : bombes larguées au poids 14 (R02 § VII.1.4 p. 39). Rend l'ensemble robotisé.
 
     Chaque flotte porteuse qui largue perd sa bombe, même vide ou détruite au même poids (« il n'est pas
@@ -3880,6 +3902,9 @@ def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_
     compte (`dropped`) ; les destructions, comptées une fois, se partagent à parts égales entre les flottes qui
     larguent (`bomb_shares` : parties entières, puis restes dans l'ordre des flottes), puis par joueur : un groupe
     d'évènements par joueur (dans l'ordre de sa première flotte), chacun de sa part. Avec un seul joueur, inchangé.
+
+    `virgin` (facultatif, `complet/1`, NBL-D319) : le monde bombé perd son historique de pillage (« vierge de
+    pillage ») ; ailleurs bombe et pillage ne se rencontrent pas.
     """
     hit, droppers = {}, defaultdict(list)
     for o in orders:
@@ -3927,7 +3952,8 @@ def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_
                     gains[player] += 2 * part["ships"]
                     # Trace interne, non publiée, comme les tirs (NBL-D67 à NBL-D69).
                     events.append(Event("14", "destruction_du_robotron", unit, player, ident, part["ships"]))
-        worlds[ident] = replace(w, owner=None, population=0, cap=0, industries=0, vi=0, vp=0, mp=0)
+        worlds[ident] = replace(_unplundered(w) if virgin else w,
+                                owner=None, population=0, cap=0, industries=0, vi=0, vp=0, mp=0)
         robotized.discard(ident)
         bombed_worlds.add(ident)
     return frozenset(robotized)
@@ -4036,7 +4062,18 @@ def _resolve_population_declarations(state, orders, players, events, outcomes):
     return tuple(tuple(sorted(result.state.pairs(permission))) for permission, _ in registers)
 
 
-def _apply_world_plunder(state, worlds, orders, players, events, outcome, *, effective_pi=frozenset(), priority_draw=None):
+def _apply_world_plunder(state, worlds, orders, players, events, outcome, *, effective_pi=frozenset(), priority_draw=None,
+                         converts=None, robotized=None):
+    """Pillages du poids 16 (R02 § V.2 pp. 22–23, § VI.2.1 pp. 27–28 ; D16, D17, NBL-D16, NBL-D20).
+
+    `converts` et `robotized` (facultatifs, `complet/1`, NBL-D320) : registre des convertis `{monde: (Foi, nombre)}`,
+    mis à jour sur place, et mondes robotisés du poids 16. « Les robots ne comptent pas comme des populations dans ce
+    cas et ne disparaissent donc pas » : un monde robotisé est pillé (rang, délai, points) sans perte. « Sur un monde
+    possédant des convertis, la disparition des populations se fait au prorata du rapport entre les convertis et les
+    non-convertis » : la part convertie de la perte suit l'arrondi de NBL-D53 (`_split_cargo_loss`, demi-unité aux
+    non-convertis). Le monde rendu entièrement converti par le pillage reste à son propriétaire ce tour (l'étape de
+    capture est passée). Sans ces paramètres, rien ne change.
+    """
     plundered = set()
     points = Counter()
     candidates = tuple(o for o in orders if o.action is Action.PLUNDER_WORLD)
@@ -4074,7 +4111,14 @@ def _apply_world_plunder(state, worlds, orders, players, events, outcome, *, eff
             continue
         world = worlds[order.subject]
         is_pirate = players[order.player].role == "pirate"
-        lost = ordinary_plunder_loss(world.population)
+        lost = 0 if robotized is not None and world.id in robotized else ordinary_plunder_loss(world.population)
+        if converts is not None and world.id in converts and lost:
+            faith, converted = converts[world.id]
+            lost_converts = _split_cargo_loss(lost, world.population - converted, converted)[1]
+            if lost_converts < converted:
+                converts[world.id] = (faith, converted - lost_converts)
+            else:
+                del converts[world.id]
         count = getattr(world, "plunder_count", 0) + 1
         changes = dict(population=world.population - lost, plunder_countdown=4, plunder_count=count)
         if isinstance(world, PlunderedWorld):
@@ -4693,7 +4737,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     players, worlds, fleets = _check_snapshot(state)
     orders = _ordered_batch(state, batch, players)
     # Lot M2 : {monde: (Foi, convertis)}. Les autres populations sont non converties.
-    converts = (check_converts(state.converts, players, worlds)
+    converts = (check_converts(state.converts, players, worlds, **_plunder_exception(state.profile))
                 if missionary_converts_supported(state.profile) else None)
     # Lot R3 : mondes robotisés de l'ouverture. Aucun ordre du profil n'en crée ni n'en retire :
     # ni attaque, ni émigration de robots (R5, R6), ni capture (NBL-D76). Lot R4 : la construction et
@@ -5979,7 +6023,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # ne prennent pas de dégâts ».
         robotized = _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_worlds, events,
                                    outcome, bombs_dropped, robotron_kills, robotron_gains, industry_kills,
-                                   human_losses)
+                                   human_losses, **({"virgin": True} if complete_supported(state.profile) else {}))
         robots = robotized
     if deferred_attacks:
         robotized, attack_kills = _resolve_deferred_attacks(deferred_attacks, worlds, robotized, captured, events)
@@ -6083,6 +6127,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             plundered, plunder_points = _apply_world_plunder(
                 state, worlds, orders, players, events, outcome, effective_pi=frozenset(plunder_grants or ()),
                 priority_draw=draw if contested_plunder_supported(state.profile) else None,
+                # NBL-D320 : convertis au prorata et robots épargnés, dans `complet/1` seulement.
+                **({"converts": converts, "robotized": robotized} if complete_supported(state.profile) else {}),
             )
         frame("16")
     if piracy_supported(state.profile):
@@ -6211,7 +6257,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             available = 0 if unproductive_mine else max(0, workforce - workers - idle)
             if meva_advance is not None:
                 # T09z-e : R02 § VI.6.2, NBL-D37 et exemple M_55 de capacité nulle.
-                if type(w) not in (World, MiningWorld) or w.id in gifted_worlds:
+                # NBL-D321 (`complet/1`) : un monde pillé garde son avance ; le pillage bloque l'extraction
+                # (`unproductive_mine`), pas le compteur ni ses paliers (D17).
+                if (type(w) not in ((World, MiningWorld, PlunderedWorld, PlunderedMiningWorld)
+                                    if complete_supported(state.profile) else (World, MiningWorld))
+                        or w.id in gifted_worlds):
                     raise UnsupportedScenario("avance_miniere_meva_hors_tranche")
                 if w.id in captured:
                     # NBL-D44 et D09 : compteur 1 + avance, sans extraction au tour de prise.
@@ -6226,7 +6276,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     mine = None  # Capacité toujours nulle : le compteur reste au registre.
                 elif not isinstance(w, MiningWorld):
                     # Premier multiple de 7 : la mine s'ouvre, l'avance porte le compteur.
-                    w = MiningWorld(**{f.name: getattr(w, f.name) for f in fields(World)}, possession_turns=0)
+                    if isinstance(w, PlunderedWorld):
+                        # NBL-D321 : la mine s'ouvre sur un monde pillé, qui garde son rang et son délai `Pi`.
+                        w = PlunderedMiningWorld(**{f.name: getattr(w, f.name) for f in fields(PlunderedWorld)},
+                                                 possession_turns=0)
+                    else:
+                        w = MiningWorld(**{f.name: getattr(w, f.name) for f in fields(World)}, possession_turns=0)
             else:
                 mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, available,
                                             gifted=w.id in gifted_worlds)
@@ -6379,7 +6434,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # Invariants de M2 sur l'état final : une Foi par monde, convertis au plus
         # égaux à la population, monde entièrement converti possédé par sa Foi.
         check_converts(tuple(Converts(ident, faith, count) for ident, (faith, count) in sorted(converts.items())),
-                       players, worlds)
+                       players, worlds, **_plunder_exception(state.profile))
     if complete_supported(state.profile) and converts and robots and set(converts) & set(robots):
         # Lot S1 (NBL-D280) : convertis restés sur un monde robotisé (robots et Foi, I1 à I3) : règles du lot S2
         # (PC10, PC11), au lieu d'un registre que le rapport ne sait pas publier.
