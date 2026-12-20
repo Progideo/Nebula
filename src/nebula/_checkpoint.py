@@ -1500,6 +1500,9 @@ def _valid_complete_destructions(initial, orders, result) -> bool:
     traces et comparés aux motifs publiés de chaque joueur.
     """
     if not complete_supported(initial.profile):
+        # Revue de S1 (m1, NBL-D312) : contrôle non gardé par le profil, à dessein. Le moteur n'écrit ces traces que
+        # dans `_complete_destruction_scores` (`complet/1`) : aucun profil existant n'en produit, et une reprise
+        # réelle n'est jamais refusée ici ; seule une trace injectée l'est.
         return not any(isinstance(e.kind, str) and e.kind.startswith(_bareme.TRACE + ":") for e in result.events)
     roles = {p.id: p.role for p in result.players}
     traces = []
@@ -1803,6 +1806,370 @@ def _valid_complete_final_scores(initial, result) -> bool:
         if published != ordinary.get(score.player, ()) + collections.get(score.player, ()):
             return False
     return True
+
+
+
+def _valid_complete_bombs(initial, orders, result, before, after) -> bool:
+    """Revue de S1 (B2 e, f, h ; NBL-D310) : largages et mondes bombés de `complet/1`, recalculés.
+
+    `before`, `after` : cadres qui encadrent le poids 14. Les `largage_bombe` sont exactement les `DROP_BOMB` du lot
+    gelé (tous appliqués, NBL-D97), au nom de leur auteur, sur le monde d'orbite de la flotte au cadre « 14 ». Chaque
+    monde bombé porte un seul `monde_bombe` : au nom du premier largueur du lot (de la première flotte si plusieurs
+    joueurs, NBL-D239), avec pour cible le propriétaire du monde au moment du largage et pour montant sa population
+    d'alors. Le monde du largage est celui du cadre qui précède « 14 », après les tirs du même poids (populations ou
+    robots tués, industries détruites, VP et VI perdus, monde vidé donc neutre) : aucune autre règle ne touche un
+    monde bombé avant sa bombe (les attaques de robots y attendent la bombe, NBL-D239). Les totaux détruits par
+    nature (humains ou robots, industries, protections, MP) sont ceux de ce monde.
+    """
+    worlds = {w.id: w for w in before.worlds}
+    positions = {f.id: f.world for f in after.fleets}
+    drops = [o for o in orders if o.action is Action.DROP_BOMB]
+    published = [e for e in result.events if e.kind == "largage_bombe"]
+    if len({o.subject for o in drops}) != len(drops) or sorted(
+            ("14", o.subject, o.player, positions.get(o.subject)) for o in drops) != sorted(
+            (e.phase, e.subject, e.player, e.target) for e in published):
+        return False  # Comparés en multi-ensemble : l'ordre des largages est celui du moteur, pas celui du lot gelé.
+    droppers = defaultdict(list)
+    for o in drops:
+        droppers[positions[o.subject]].append((o.subject, o.player))
+    hits = [e for e in result.events if e.kind == "monde_bombe"]
+    if sorted(e.subject for e in hits) != sorted(droppers) or any(e.phase != "14" for e in hits):
+        return False
+    robotized = _robotized_before_fourteen(initial, result)
+    kinds = dict(_BOMB_PARTS)
+    for hit in hits:
+        w = worlds.get(hit.subject)
+        if w is None:
+            return False
+        population, industries, ships, owner = w.population, w.industries, w.vi + w.vp, w.owner
+        robots = hit.subject in robotized
+        totals = Counter()
+        for e in result.events:
+            if e is hit:
+                break
+            if e.phase != "14" or e.subject != hit.subject or (e.amount is not None and type(e.amount) is not int):
+                continue
+            if e.kind in ("populations_tuees_par_tir", "robots_detruits_par_tir"):
+                population -= e.amount
+            elif e.kind == "industries_detruites_par_tir":
+                industries -= e.amount
+            elif e.kind in ("perte_vi_combat", "perte_vp_combat"):
+                ships -= e.amount
+            elif e.kind == "monde_vide_apres_tir":
+                owner, robots = None, False
+        for e in result.events:
+            if e.phase == "14" and e.subject == hit.subject and e.kind in kinds:
+                if type(e.amount) is not int or e.amount < 1:
+                    return False
+                totals[kinds[e.kind]] += e.amount
+        present = droppers[hit.subject]
+        first = min(present)[1] if len({p for _, p in present}) > 1 else present[0][1]
+        if (hit.player, hit.target, hit.amount) != (first, owner, population):
+            return False
+        if dict(totals) != {name: n for name, n in (
+                ("robots" if robots else "humans", population), ("industries", industries), ("ships", ships),
+                ("mp", w.mp)) if n}:
+            return False
+    return True
+
+
+def _valid_complete_fleet_fire(initial, orders, result, before, after):
+    """Revue de S1 (B2 g, h ; NBL-D311) : tirs de flotte de `complet/1`, recalculés pour les tirs publiés.
+
+    Les tirs partis sont lus des `tir_flotte` publiés (le déclenchement des tirs conditionnels n'est pas refait,
+    NBL-D226), chacun rattaché à un ordre de tir du lot gelé. Pour chaque cible, la perte est recalculée comme
+    `resolve_combat_shots` : forces des flottes du cadre qui précède « 14 », fiches du résultat, +4 du Jihad
+    (NBL-D63), cargaison de la cible (MP du cadre, populations du registre final plus ses pertes de combat), fuite de
+    la cible qui se déplace (NBL-D165) ; tir isolé (`resolve_exchange`) ou concentré (`resolve_concentrated`, D11).
+    Sont exactement ceux du calcul : VC et VT perdus, MP et populations perdues (NBL-D115), `tir_concentre`, et, pour
+    une cible qui ne se déplace pas, ses VC et VT au cadre « 14 ». Rend les destructions attendues par
+    (auteur, victime, monde) : perte d'un tir isolé à son tireur, parts d'un tir concentré au prorata des puissances
+    exactes (`split_grouped_loss`, NBL-D60, NBL-D68), et les populations transportées détruites par tireur
+    (NBL-D116, NBL-D134) ; `None` si un évènement publié s'écarte du calcul.
+    """
+    from ._combat_turn import _force, attack_power, jihad_bonus, split_grouped_loss
+    from .duel import resolve_concentrated, resolve_exchange
+    fleets = {f.id: f for f in before.fleets}
+    final = {f.id: f for f in after.fleets}
+    players = {p.id: p for p in result.players}
+    aims = jihad_targets(result.jihad)
+    fire = {(o.subject, o.target): o for o in orders if o.action in COMBAT_ACTIONS}
+    events = [e for e in result.events if e.phase == "14"]
+    incoming = defaultdict(list)
+    for e in events:
+        if e.kind == "tir_flotte":
+            order = fire.get((e.subject, e.target))
+            if order is None or order.player != e.player or e.subject in incoming[e.target]:
+                return None
+            incoming[e.target].append(e.subject)
+    carried = Counter()
+    for register in (result.population_cargo, result.convert_cargo, result.robot_cargo):
+        for entry in register or ():
+            carried[entry.fleet] += entry.count
+    lost = defaultdict(Counter)
+    grouped_events = Counter()
+    for e in events:
+        if e.kind in ("perte_vc_combat", "perte_vt_combat", "perte_mp_combat", "perte_n_combat", "perte_c_combat",
+                      "perte_r_combat"):
+            if type(e.amount) is not int or e.amount < 1:
+                return None
+            lost[e.subject][e.kind[6:-7]] += e.amount
+            if e.kind in _CARGO_LOSSES:
+                carried[e.subject] += e.amount
+        elif e.kind == "tir_concentre":
+            grouped_events[(e.subject, e.amount)] += 1
+    if set(lost) - set(incoming):
+        return None
+    movers = {o.subject for o in orders if o.action in _engine.MOVEMENTS}
+    static = movers | {o.subject for o in orders if o.action is Action.ROBOT_ATTACK}
+    tir, cargo, grouped = Counter(), Counter(), Counter()
+    try:
+        for target, firing in sorted(incoming.items()):
+            second = fleets[target]
+            firing = sorted(firing)
+            people = carried[target]
+            force = _force(second, players[second.owner], carried=people)
+            if len(firing) > 1:
+                survivor, damage = resolve_concentrated(tuple(
+                    _force(fleets[i], players[fleets[i].owner], jihad_bonus(aims, fleets[i].owner, second.owner))
+                    for i in firing), force, fleeing=target in movers)
+                grouped[(target, len(firing))] += 1
+            else:
+                first = fleets[firing[0]]
+                shot = resolve_exchange(_force(first, players[first.owner],
+                                               jihad_bonus(aims, first.owner, second.owner)),
+                                        force, a_fires=True, b_fires=False, b_flees=target in movers)
+                survivor, damage = shot.b, shot.at_b
+            gone = people - min(people, survivor.cargo)
+            found = lost[target]
+            if ((found["vc"], found["vt"], found["mp"], found["n"] + found["c"] + found["r"])
+                    != (damage.vc_lost, damage.vt_lost, damage.cargo_lost - gone, gone)):
+                return None
+            if target not in static:
+                now = final.get(target)
+                if now is None or (now.vc, now.vt) != (survivor.vc, survivor.vt):
+                    return None
+            powers = tuple((i, attack_power(fleets[i], players[fleets[i].owner],
+                                            jihad_bonus(aims, fleets[i].owner, second.owner))) for i in firing)
+            ships = damage.vc_lost + damage.vt_lost
+            if len(firing) > 1:
+                shares = split_grouped_loss(ships, powers)
+                killed_n = split_grouped_loss(found["n"], powers)
+                killed_c = split_grouped_loss(found["c"], powers)
+            else:
+                shares, killed_n, killed_c = {firing[0]: ships}, {firing[0]: found["n"]}, {firing[0]: found["c"]}
+            for ident in firing:
+                author = fleets[ident].owner
+                if fire[(ident, target)].player != author:
+                    return None
+                if shares[ident]:
+                    tir[(author, second.owner, second.world)] += shares[ident]
+                if killed_n[ident] + killed_c[ident]:
+                    cargo[(ident, author, target, killed_n[ident] + killed_c[ident])] += 1
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return None
+    if grouped != grouped_events:
+        return None
+    published = Counter((e.subject, e.player, e.target, e.amount) for e in events
+                        if e.kind == "populations_detruites_en_cargaison")
+    if published != cargo:
+        return None
+    return tir
+
+
+def _valid_complete_final_frame(initial, orders, result) -> bool:
+    """Revue de S1 (B2 i ; NBL-D312) : population et industries finales de `complet/1`, bornées par la mise au point.
+
+    - La mise au point ne change que la population (croissance), les industries actives, les MP et la mine : chaque
+      monde garde, du cadre précédent au cadre final, son propriétaire, ses industries, son plafond, ses VI et ses VP.
+    - La population finale est celle du cadre précédent plus la croissance publiée (`croissance`). Une croissance est
+      recalculée comme la résolution (R02 § III.1.5 : 10 %, ou 10 % + 2,5 % par VC de MEVA P au registre, arrondi tiré
+      au sort, plafond) avec le tirage du résultat ; elle est nulle sur un monde robotisé, pillé ce tour ou à son
+      plafond. Si le tirage de croissance du monde figure au résultat, la croissance vaut exactement ce calcul.
+    - Un monde que rien ne touche dans le tour (ni sujet, ni cible, ni étape d'un ordre du lot gelé, ni orbite
+      d'ouverture d'une flotte qu'un ordre nomme, ni sortie d'un trou noir) garde dans tous les cadres ses industries
+      d'ouverture, et, jusqu'à la mise au point, sa population d'ouverture moins la mortalité de surpopulation publiée.
+
+    Limite (NBL-D226) : une croissance retirée sans tirage (monde donné pour capturé) et les changements d'un monde
+    touché par un ordre restent lus des cadres.
+    """
+    if len(result.phases) < 2 or result.phases[-1].phase != "mise_au_point":
+        return False
+    last = {w.id: w for w in result.phases[-1].worlds}
+    previous = {w.id: w for w in result.phases[-2].worlds}
+    if set(last) != set(previous):
+        return False
+    grown = Counter()
+    for e in result.events:
+        if e.kind == "croissance":
+            if e.phase != "mise_au_point" or type(e.amount) is not int or e.amount < 1 or e.subject not in last:
+                return False
+            grown[e.subject] += e.amount
+    drawn = {d.key: d for d in result.draws}
+    bonus = dict(getattr(result.exploration, "growth", ()) or ())
+    robots = set(result.robots or ())
+    plundered = {e.subject for e in result.events if e.kind == "pillage_monde"}
+    for ident, w in last.items():
+        old = previous[ident]
+        if (w.owner, w.industries, w.cap, w.vi, w.vp) != (old.owner, old.industries, old.cap, old.vi, old.vp):
+            return False
+        if w.population - old.population != grown[ident]:
+            return False
+        extra = bonus.get(ident, 0)
+        if extra:
+            (whole, rest), label, bound = divmod(old.population * (4 + extra), 40), "croissance_meva", 40
+        else:
+            (whole, rest), label, bound = divmod(old.population, 10), "croissance", 10
+        draw = drawn.get((result.game, result.turn, "mise_au_point", label, ident, 0))
+        if draw is not None and (draw.bound != bound or not rest or old.population + whole >= old.cap):
+            return False
+        if grown[ident] or draw is not None:
+            if ident in robots or ident in plundered or old.population >= old.cap:
+                return False
+            if rest and old.population + whole < old.cap:
+                if draw is None:
+                    return False
+                whole += draw.value < rest
+            if grown[ident] != min(old.cap, old.population + whole) - old.population:
+                return False
+    positions = {f.id: f.world for f in initial.fleets}
+    touched = {e.target for e in result.events if e.kind == "sortie_trou_noir"}
+    for o in orders:
+        for ident in (o.subject, o.target, *(getattr(o, "path", None) or ())):
+            if type(ident) is str:
+                touched.add(ident)
+                touched.add(positions.get(ident))
+    died = Counter()
+    for e in result.events:
+        if e.kind == "mortalite_surpopulation" and type(e.amount) is int:
+            died[e.subject] += e.amount
+    opening = {w.id: w for w in initial.worlds}
+    for index, frame in enumerate(result.phases):
+        for w in frame.worlds:
+            start = opening.get(w.id)
+            if start is None:
+                return False
+            if w.id in touched:
+                continue
+            if w.industries != start.industries:
+                return False
+            if index < len(result.phases) - 1 and w.population != start.population - died[w.id]:
+                return False
+    return True
+
+
+def _valid_complete_replays(initial, orders, result) -> bool:
+    """Revue de S1 (B2, NBL-D309 à NBL-D312) : rejeux et recalculs propres à `complet/1`, là où les contrôles du lot
+    S1 lisaient un évènement ou un motif sans le recouper.
+
+    - Jihad (d) : le registre des Jihad est celui de l'ouverture après les « J:j » du lot gelé, tous appliqués
+      (`_jihad_turn.declare`, NBL-D62) ; la cible d'un Jihad ne se lit plus du résultat.
+    - Piratage (a) : `plan_piracy` est rejoué sur le cadre qui précède « piratage » (fiches et alliances du résultat,
+      NBL-D176) ; les `piratage_flotte` et le propriétaire de chaque flotte au cadre « piratage » sont ceux du plan.
+    - Pillages (b) : les `pillage_monde` sont les ordres de pillage appliqués du lot gelé ; la perte est le tiers de la
+      population du cadre précédent (D16), le rang du pillage du monde avance d'un, et le motif `pillages` vaut le
+      barème du Pirate à ce rang ou −40 pour une autre classe (R02 § VI.2), publié seulement s'il n'est pas nul.
+    - Livraisons de MP (c) : `trade_points` est rejoué sur les évènements, les cadres et les tirages du résultat ; le
+      motif `livraisons_mp` du Marchand vaut ce calcul, publié seulement s'il n'est pas nul.
+    - Bombes (e, f) : `_valid_complete_bombs`. Tirs de flotte (g, h) : `_valid_complete_fleet_fire`, dont les parts
+      remplacent la borne par victime de `_valid_complete_destructions`. État final (i) :
+      `_valid_complete_final_frame`.
+    """
+    if not complete_supported(initial.profile):
+        return True
+    labels = [frame.phase for frame in result.phases]
+    players = {p.id: p for p in result.players}
+    roles = {p.id: p.role for p in result.players}
+    events = result.events
+    try:
+        if result.jihad is not None and initial.jihad is not None:
+            from ._jihad_turn import declare
+            ledger = initial.jihad
+            for o in orders:
+                if o.action is Action.DECLARE_JIHAD:
+                    ledger = declare(ledger, o.player, o.target, initial.turn)
+            if ledger.jihads != result.jihad.jihads:
+                return False
+        piracies = [(e.phase, e.subject, e.player, e.target) for e in events if e.kind == "piratage_flotte"]
+        if "piratage" in labels[1:]:
+            index = labels.index("piratage")
+            fleets = {f.id: f for f in result.phases[index - 1].fleets}
+            captures = _engine.plan_piracy({w.id: w for w in result.phases[index - 1].worlds}, fleets, players,
+                                           alliances=frozenset(result.alliance_grants or ()))
+            if piracies != [("piratage", ident, pirate, fleets[ident].owner) for ident, pirate in captures]:
+                return False
+            taken = dict(captures)
+            if any(f.id not in fleets or f.owner != taken.get(f.id, fleets[f.id].owner)
+                   for f in result.phases[index].fleets):
+                return False
+        elif piracies:
+            return False
+        plunders = [e for e in events if e.kind == "pillage_monde"]
+        points = Counter()
+        if plunders:
+            if "16" not in labels[1:] or any(e.phase != "16" for e in plunders):
+                return False
+            index = labels.index("16")
+            old = {w.id: w for w in result.phases[index - 1].worlds}
+            new = {w.id: w for w in result.phases[index].worlds}
+            applied = {o.id for o in result.outcomes if getattr(o, "applied", False)}
+            if sorted((e.subject, e.player) for e in plunders) != sorted(
+                    (o.subject, o.player) for o in orders if o.action is Action.PLUNDER_WORLD and o.id in applied):
+                return False
+            if len({e.subject for e in plunders}) != len(plunders):
+                return False
+            for e in plunders:
+                rank = getattr(new[e.subject], "plunder_count", 0)
+                if (rank != getattr(old[e.subject], "plunder_count", 0) + 1
+                        or e.amount != _engine.ordinary_plunder_loss(old[e.subject].population)
+                        or new[e.subject].population != old[e.subject].population - e.amount):
+                    return False
+                points[e.player] += _engine.pirate_plunder_points(rank) if roles[e.player] == "pirate" else -40
+        for score in result.scores:
+            motives = dict(score.motives)
+            if motives.get("pillages", 0) != points[score.player] or ("pillages" in motives) != bool(
+                    points[score.player]):
+                return False
+        awards = Counter()
+        if "8" in labels[1:] and _engine.merchant_trade_supported(initial.profile):
+            index = labels.index("8")
+            drawn = {d.key: d for d in result.draws}
+
+            def draw(key, bound):
+                d = drawn.get(key)
+                if d is None or d.bound != bound:
+                    raise LookupError(key)
+                return d.value
+
+            awards = _engine.trade_points(
+                result.game, result.turn, events, {w.id: w.owner for w in initial.worlds},
+                {w.id: w for w in result.phases[index].worlds}, result.phases, players, draw,
+                stocks_before_deliveries=({w.id: w.mp for w in result.phases[index - 1].worlds}
+                                          if _engine.merchant_reload_supported(initial.profile) else None))
+        for score in result.scores:
+            motives = dict(score.motives)
+            if motives.get("livraisons_mp", 0) != awards[score.player] or ("livraisons_mp" in motives) != bool(
+                    awards[score.player]):
+                return False
+        if "14" in labels[1:]:
+            before, after = result.phases[labels.index("14") - 1], result.phases[labels.index("14")]
+            if not _valid_complete_bombs(initial, orders, result, before, after):
+                return False
+            fired = _valid_complete_fleet_fire(initial, orders, result, before, after)
+            if fired is None:
+                return False
+            traced = Counter()
+            for e in events:
+                found = _bareme.parse_trace(e.kind)
+                if found is not None and found[0] == "tir":
+                    traced[(e.player, e.target, e.subject)] += e.amount
+            if traced != fired:
+                return False
+        elif any(e.kind in ("largage_bombe", "monde_bombe", "tir_flotte") for e in events):
+            return False
+    except (KeyError, ValueError, LookupError, TypeError, AttributeError, IndexError):
+        return False
+    return _valid_complete_final_frame(initial, orders, result)
 
 
 _CAPTURE_EVENTS = frozenset(("capture_ordinaire", "capture_emigration", "capture_conversion", "capture_robots"))
@@ -2934,6 +3301,7 @@ def _restore_turn(app, plans, record):
     _require(_valid_complete_destructions(initial, batch.engine_batch.orders, result))
     _require(_valid_result_bombs(initial, batch.engine_batch.orders, result))
     _require(_valid_complete_registers(initial, batch.engine_batch.orders, result))
+    _require(_valid_complete_replays(initial, batch.engine_batch.orders, result))
     _require(_valid_emigration_captures_ordered(result))
     _require(_valid_event_phases_ordered(result))
     _require((result.jihad is None) == (initial.jihad is None))

@@ -357,6 +357,9 @@ _DIAGNOSTICS = {
                                                  "pour ses industries et une extraction de 10 MP.",
     "cargaison_et_piratage_hors_tranche": "Une flotte chargée de populations pourrait être piratée sur ce monde : "
                                           "le piratage d’une cargaison de populations n’est pas encore pris en charge.",
+    "cargaison_populations_et_trou_noir_hors_tranche": "Une flotte qui porte ou charge des populations ne peut pas "
+                                                       "encore entrer dans un trou noir connu : la traversée peut "
+                                                       "détruire tous ses vaisseaux.",
 }
 _CONDITIONS = {
     # Lot Q, bloc F (Q40) : conditions des ordres désormais proposés (« Z m », « J:j », « E x C », « E x P »).

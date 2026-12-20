@@ -82,6 +82,7 @@ COMPLETE_CODES = frozenset((
     "cargaison_cadeau_hors_tranche",
     "mine_robotisee_main_d_oeuvre_hors_tranche",
     "cargaison_et_piratage_hors_tranche",
+    "cargaison_populations_et_trou_noir_hors_tranche",  # Revue de S1 (B1, NBL-D306).
 ))
 
 
@@ -289,7 +290,7 @@ def complet(base, count, table=None, stats=None, fuzz_turns=4):
     format) ; amorce par les joueurs scriptés, puis tours de fuzz où chaque lot passe par `measure_lot` (codes de
     `combat_guard`, de P6 et de la garde de `complet/1` contournables), lot seul puis 3 tours sans ordre. Une levée est
     « non observée » si le classement du générateur (`classify_alone`) la range hors de « SEUL » (monde non observé,
-    cargaison d'autrui, avance minière non publiée)."""
+    sortie d'un trou noir connu, cargaison d'autrui ; l'avance minière du joueur n'excuse plus rien, NBL-D307)."""
     import partie_complete_mesure as M
     import robotron_mi_partie as rm
     table = defaultdict(Counter) if table is None else table

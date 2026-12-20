@@ -16,7 +16,7 @@ from .coloniser import (
     combat_fallback_supported, explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_bomb_supported, robotron_combat_supported, robotron_construction_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_alliance_grants, valid_plunder_grants, population_cargo_supported,
     POPULATION_DECLARATIONS, population_rights_supported, valid_population_grants, convert_cargo_supported,
-    robot_cargo_supported, research_supported,
+    robot_cargo_supported, research_supported, complete_supported,
 )
 from ._combat_guard import combat_guard, fiche_research_refusals
 from ._combat_turn import fire_may_deplete
@@ -532,12 +532,17 @@ class GameTurns:
             own_role = next((p.role for p in turn.initial.players if p.id == player), None)
             # NBL-D157 : la CAR de la fiche borne la place d'une flotte qui charge des MP.
             own_car = next((p.car for p in turn.initial.players if p.id == player), None)
+            # NBL-D307 (revue de S1, M1) : dans `complet/1`, les mondes du joueur dont une avance minière de MEVA
+            # attend au registre de l'Explorateur (donnée propre, comme la CAR) ; aucun argument ailleurs.
+            fiche = ({"own_pending_mines": frozenset(
+                ident for ident, owner, _ in getattr(turn.initial.exploration, "mining", ()) if owner == player)}
+                if complete_supported(turn.initial.profile) else {})
             if treasure_web_supported(turn.initial.profile):
                 candidates = frozenset(t.id for t in published.own_treasures
                                        if t.location is TreasureLocation.FLEET)
                 review = validate(published.knowledge, turn.initial.profile, orders,
                                   foreign_fleets=published.foreign_fleets, own_unloadable_treasures=candidates,
-                                  own_role=own_role, own_car=own_car)
+                                  own_role=own_role, own_car=own_car, **fiche)
                 if isinstance(orders, tuple) and all(order_shape(o) and o.player == player for o in orders):
                     unavailable = tuple(sorted(o.id for o in orders
                                                if o.action in (Action.LOAD_TREASURE, Action.UNLOAD_TREASURE)
@@ -553,12 +558,12 @@ class GameTurns:
                 )
                 review = validate(published.knowledge, turn.initial.profile, orders,
                                   foreign_fleets=published.foreign_fleets, own_unloadable_treasures=owned,
-                                  own_role=own_role, own_car=own_car)
+                                  own_role=own_role, own_car=own_car, **fiche)
             elif transfer_supported(turn.initial.profile):
                 review = validate(published.knowledge, turn.initial.profile, orders,
-                                  foreign_fleets=published.foreign_fleets, own_role=own_role, own_car=own_car)
+                                  foreign_fleets=published.foreign_fleets, own_role=own_role, own_car=own_car, **fiche)
             else:
-                review = validate(published.knowledge, turn.initial.profile, orders, own_role=own_role, own_car=own_car)
+                review = validate(published.knowledge, turn.initial.profile, orders, own_role=own_role, own_car=own_car, **fiche)
             if review.accepted:
                 undisclosed_targets = tuple(sorted(o.id for o in orders
                                                    if (o.action in (Action.GIFT_FLEET, Action.GIFT_WORLD)

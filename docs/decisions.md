@@ -6973,6 +6973,19 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   industrie détruit »). Sur tout autre monde : −100 (§ VII.1.4) et le barème du Missionnaire de NBL-D273 : −1 par
   population, industrie, VI et VP détruits, sauf +2 pour ceux d’un monde corrompu par la cible de son Jihad
   (NBL-D181), la pénalité de 100 restant due (le monde n’est pas « un des mondes de cet ennemi »).
+- **Arbitrage du projet, signalé au propriétaire (revue de S1, m2)** : cette décision tranche entre deux textes de
+  R02 qui ne disent pas la même chose, et R02 ne les départage pas. § VII.1.4 p. 39 : « tout joueur non robotron
+  utilisant la bombe se verra pénalisé de 100 points. La seule exception à cette règle est le missionnaire en
+  Jihad » (exception attachée à l’état du Missionnaire). § VI.4 p. 29 : « Larguer la bombe sur un des mondes de cet
+  ennemi ne lui fait plus perdre de points » (exception attachée au monde visé). La lecture retenue est celle de
+  § VI.4, la plus étroite : la pénalité n’est levée que sur un monde possédé par la cible du Jihad au moment du
+  largage. **Lecture alternative, non retenue** : celle de § VII.1.4 prise à la lettre, où tout Missionnaire qui a un
+  Jihad en cours largue sa bombe sans la pénalité de 100 points, quel que soit le propriétaire du monde bombé (ses
+  destructions y suivant le barème ordinaire : −1, ou +2 sur un monde corrompu par la cible). Ce n’est pas une règle
+  attestée mais un choix du projet ; il change le score d’un Missionnaire en Jihad qui bombe un tiers (−100 ou 0) et
+  reste à confirmer par le propriétaire avant que `complet/1` soit figé (NBL-D268). Le renverser ne demande que de
+  changer la condition de `destruction_scores.destruction_motives` et le test de la scène
+  (`test_partie_complete_revue.CheckpointReviewTests.test_bombe_du_missionnaire_en_jihad`).
 - **État** : bloc 6 (S1-b) et lot S2 (I7).
 
 ## NBL-D275 — Lot S1, PC8 : classes répétées et nombre de joueurs (acceptée le 19 décembre 2026)
@@ -7363,8 +7376,12 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   tour, même à zéro ; registre du Jihad refait par `settle_counters` sur le registre d'ouverture, l'état final et les
   captures publiées ; points des mises en valeur repartagés (`_meva_points`) depuis les évènements `sacrifice_meva` et
   `mise_en_valeur` et les tirages du résultat.
-- **Limites** : `livraisons_mp`, `pillages` et `martyrs` ne sont bornés que par leur classe et les contrôles de leurs
-  chaînes ; le combat du poids 14 n'est toujours pas recalculé (NBL-D226).
+- **Limites** (formule corrigée par la revue de S1) : à ce lot, `livraisons_mp` et `pillages` n'étaient recalculés par
+  aucun contrôle : ni leur chaîne (les profils du Marchand et du Pirate ne recalculent pas ces motifs à la reprise) ni
+  `complet/1` ne les bornaient au-delà de leur classe, et un motif inventé ou gonflé changeait le classement final.
+  NBL-D309 les recalcule. `martyrs` est recalculé depuis les évènements (`martyrs_tir_populations`, refaits par le plan
+  des tirs sur un monde ; `martyrs_en_cargaison`, bornés par les convertis perdus de la flotte). Le combat du poids 14
+  n'était pas recalculé (NBL-D226) : voir NBL-D310 à NBL-D312 pour ce qui l'est depuis et ce qui reste.
 - **Tests** : `test_partie_complete_finale.FinaleContrefaconsTests` (au dernier tour et à l'avant-dernier, témoin réel
   repris).
 
@@ -7384,6 +7401,185 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   trésors sur des mondes par défaut ; un lot seul qui lève par un trésor que le rapport du joueur ne publie pas est
   rangé `tresor_non_publie` (inventaire propre seulement, T09d), sinon `SEUL`.
 - **Sans trésors** (mesures de S1-a à S1-c et 300 parties de fin de lot) : tirage inchangé, inventaire vide.
+
+## NBL-D306 — Revue de S1, B1 : cargaison vivante et trou noir connu (acceptée le 19 décembre 2026)
+
+- **Sources** : R02 § III.3 p. 9 (trous noirs) ; D14 (sortie et pertes de coques tirées au sort) ; § V.3 p. 23
+  (encombrement des populations) ; NBL-D70, NBL-D115, NBL-D280 ; PC30 (lot S3).
+- **Défaut** (revue indépendante, bloquant) : un lot accepté qui envoie par un saut direct une flotte chargée de
+  non-convertis, de convertis ou de robots dans un trou noir que le joueur connaît levait seul
+  `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` dès que la traversée détruisait une coque
+  (`plan_black_hole_passage`). Aucune règle de `_complete_guard` ne le voyait, et le générateur rangeait la levée parmi
+  les « mondes non observés » (un `BlackHoleIntel` n'a jamais de `details`). Cas de la revue : pc-2010029 tour 11,
+  pc-2010022 tour 10.
+- **Décision** (`_complete_guard.black_hole_cargo_diagnostics`, `complet/1` seulement) : refus au dépôt, code
+  `cargaison_populations_et_trou_noir_hors_tranche`, du saut direct (`MOVE`) vers un trou noir connu de la vue
+  (`BlackHoleIntel`, quel que soit le tour de l'identification), et du trajet (`ROUTE`) qui en traverse un (déjà refusé
+  par `trajet_non_autorise`), quand la flotte porte une cargaison vivante au rapport ou que le lot lui en fait charger
+  au poids 13. Pire cas : toutes les coques perdues ; un déchargement du poids 5 peut être refusé et ne lève pas le
+  refus. Les ordres cités sont le déplacement et les chargements.
+- **MP** : déjà couvertes. La traversée perd l'excédent de MP sans levée (`mp = min(cargo_mp, place)`, D14) ; une
+  flotte porteuse d'une bombe traverse aussi sans levée (40 tirages rejoués). Aucun refus n'est ajouté pour elles.
+- **Générateur** : `robotron_mi_partie.entering_unobserved` reçoit un paramètre optionnel `known_black_holes` (défaut
+  inchangé : les mesures existantes ne changent pas) ; `partie_complete_mesure.classify_alone` l'active. Un saut vers
+  un trou noir connu dont seule la sortie (tirée parmi tous les mondes ordinaires) explique la levée est rangé
+  `sortie_de_trou_noir`, jamais pour le code de cargaison vivante.
+- **Limites** : un trou noir que la vue ne connaît pas reste une information cachée ; la règle complète (perte de
+  l'excédent de populations, NBL-D115) reste au lot S3 (PC30).
+- **Tests** : `test_partie_complete_revue.BlackHoleCargoTests` (règle, chargements, MP, dépôt réel refusé, levée sans
+  la garde, classement du générateur).
+
+## NBL-D307 — Revue de S1, M1 : arrivées sur un monde dont l'avance minière attend au registre (acceptée le 19 décembre 2026)
+
+- **Sources** : R02 § VI.6.2 pp. 33–35 (MEVA CM) ; § IV.6 p. 21 (surpopulation) ; NBL-D37, NBL-D53, NBL-D278,
+  NBL-D294 ; PC19 (lot S2).
+- **Défaut** (majeur) : un Explorateur dont une MEVA CM passée a avancé le compteur d'un monde sans capacité minière
+  pouvait y faire arriver des populations au-dessus du plafond (tolérance de dix d'un monde ordinaire) ; la mine
+  s'ouvrait à un tour suivant sans ordre et le lot levait seul `surpopulation_et_mine_hors_tranche`. Le générateur
+  l'excusait (« avance minière non publiée »). Cas de la revue : graine 203, tour 10, émigration du monde 30 vers le
+  monde 28.
+- **Décision** : le registre des avances est celui du joueur lui-même (ses MEVA sur ses mondes). Le dépôt
+  (`GameTurns.submit`) le lit sur l'instantané, comme la CAR de la fiche (NBL-D157), et passe à `knowledge.validate` le
+  paramètre optionnel `own_pending_mines`. Dans `complet/1` seulement
+  (`_complete_guard.pending_mine_crowding_diagnostics`), ces mondes ont pour limite d'arrivée leur plafond publié,
+  sans tolérance, comme une mine : refus `surpopulation_et_mine_hors_tranche` des émigrations et des déchargements
+  d'humains du lot si la population publiée, plus les arrivées du lot, moins ses départs, dépasse le plafond. Sans
+  arrivée du lot, rien n'est refusé. L'excuse `avance_miniere_non_publiee` est retirée du générateur.
+- **Limites** : l'aperçu du brouillon ne reçoit pas encore le registre (la page ne le lit pas) : il peut accepter un
+  lot que le dépôt refuse, le dépôt restant seul juge (NBL-D263) ; la publication du compteur minier dans le rapport
+  (PC32, lot S3) le donnera à la vue. Les arrivées d'autrui restent une information cachée.
+- **Tests** : `test_partie_complete_revue.PendingMineTests`.
+
+## NBL-D308 — Revue de S1, M2 : lots des tours d'amorce mesurés seuls (acceptée le 19 décembre 2026)
+
+- **Défaut** (majeur) : le générateur ne résolvait seuls que les lots des tours de fuzz ; les lots des joueurs
+  scriptés de l'amorce n'étaient jamais mesurés contre l'invariant NBL-D70.
+- **Décision** (`partie_complete_mesure.py --amorces-seules`, activée dans les mesures de fin de lot) : chaque lot
+  d'amorce accepté est résolu seul puis suivi de trois tours sans ordre, et classé par `classify_alone` dans
+  `AMORCES_SEULES` : `bot|levee_reelle|…` s'il n'a aucune excuse, sinon `bot|<excuse>|…`. Le classement des tours
+  combinés (`COMBINES_CLASSES`) ne compte plus `levee_reelle` que si un lot seul lève sans excuse ; sinon il porte
+  l'excuse du lot. Sans l'option, la partie jouée est la même.
+- **Classement précisé par la mesure de fin** (générateur seulement) : (1) un tour combiné qui lève alors que la
+  partie lève déjà sans aucun ordre est classé `base_sans_ordre` ; (2) un lot qui lève pour deux causes indépendantes
+  (les ordres vers un monde non observé lèvent seuls le code mesuré, le reste lève un autre code) n'est excusé que si
+  le reste l'est aussi ; (3) `hidden_mission` : attaque de robots sur un monde où le rapport publie la flotte d'un
+  autre joueur, qui est dans l'état réel celle d'un Missionnaire en guerre avec des VC. Ni la classe ni la posture
+  d'autrui ne sont publiées ; le monde pris au poids 14 est converti au poids 15 sans ordre d'autrui et lève
+  `convertis_sur_monde_robotise_hors_tranche` (PC10, PC11, lot S2) : information cachée, miroir de la limite de
+  NBL-D289. Lecture alternative non retenue, signalée au propriétaire : refuser au pire cas toute attaque de robots
+  sur un monde où une flotte d'autrui est publiée.
+- **Tests** : `test_partie_complete_revue.GeneratorReviewTests`.
+
+## NBL-D309 — Revue de S1, B2 a à d : piratage, pillages, livraisons et Jihad rejoués à la reprise (acceptée le 19 décembre 2026)
+
+- **Sources** : R02 § VI.2 pp. 27–28 (pillage, piratage), § VI.7 p. 35 (livraisons), § VI.4.1 pp. 29–30 (Jihad) ; D16,
+  D18, NBL-D62, NBL-D176, NBL-D297, NBL-D304.
+- **Défaut** (bloquant) : dans `complet/1`, la reprise acceptait un `piratage_flotte` inventé (propriétaire final
+  changé, +5 de `flottes_possedees`), des motifs `pillages` ou `livraisons_mp` inventés ou gonflés (classement final
+  changé), et une cible du Jihad changée dans le registre du résultat pour sanctifier des destructions. La chaîne
+  principale ne rejoue pas non plus le piratage à la reprise : rien n'était à reprendre d'elle.
+- **Décision** (`_checkpoint._valid_complete_replays`, `complet/1` seulement) :
+  - *Piratage* : `plan_piracy` est rejoué sur le cadre qui précède « piratage », avec les fiches et les alliances du
+    résultat ; les évènements `piratage_flotte` (ordre compris) et le propriétaire de chaque flotte au cadre
+    « piratage » sont ceux du plan.
+  - *Pillages* : les `pillage_monde` sont exactement les ordres de pillage appliqués du lot gelé, un par monde ; la
+    perte est le tiers de la population du cadre précédent (D16), le rang du pillage du monde avance d'un ; le motif
+    `pillages` vaut le barème du Pirate à ce rang (80, 50, 40, 30, 20) ou −40 hors Pirate, publié seulement non nul.
+  - *Livraisons* : `trade_points` est rejoué sur les évènements, les cadres (marchés du cadre « 8 », stocks du cadre
+    précédent) et les tirages du résultat ; le motif `livraisons_mp` vaut ce calcul, publié seulement non nul.
+  - *Jihad* : les Jihad du résultat sont ceux de l'ouverture après les « J:j » du lot gelé, tous appliqués
+    (`_jihad_turn.declare`).
+- **Limites** : les déchargements de MP eux-mêmes (`dechargement_mp`) et les cadres sont lus du résultat, comme dans
+  les chaînes existantes (NBL-D162).
+- **Tests** : `test_partie_complete_revue.CheckpointReviewTests` (`test_piratage_reel_et_efface`,
+  `test_pillage_et_livraison_reels`, `test_tir_isole_montant_et_trace`, `test_bombe_du_missionnaire_en_jihad`).
+
+## NBL-D310 — Revue de S1, B2 e, f : largages et mondes bombés recalculés à la reprise (acceptée le 19 décembre 2026)
+
+- **Sources** : R02 § VII.1.4 p. 39 ; NBL-D97 à NBL-D99, NBL-D239, NBL-D274.
+- **Défaut** : un `largage_bombe` pouvait être effacé ou réattribué (pénalité de 100 points effacée, ou 200 points au
+  Robotron), et le propriétaire du `monde_bombe` remplacé par la cible d'un Jihad.
+- **Décision** (`_checkpoint._valid_complete_bombs`, `complet/1` seulement) : les largages sont exactement les
+  `DROP_BOMB` du lot gelé, à leur auteur, sur le monde d'orbite de la flotte au cadre « 14 » (comparés en
+  multi-ensemble, un largage par flotte : le moteur les publie dans son ordre, pas dans celui du lot gelé ; un premier
+  contrôle par liste ordonnée refusait à tort deux bombes d'un joueur sur un même monde, faux refus trouvé à la mesure
+  et couvert par `test_deux_bombes_d_un_joueur_dans_tout_ordre_de_lot`). Chaque monde bombé porte
+  un seul `monde_bombe`, au nom du premier largueur, dont la cible est le propriétaire du monde au moment du largage
+  et le montant sa population d'alors : état du cadre qui précède « 14 », après les tirs du même poids (populations ou
+  robots tués, industries détruites, VP et VI perdus, monde vidé donc neutre). Les totaux détruits par nature (humains
+  ou robots, industries, protections, MP) sont ceux de ce monde.
+- **Tests** : `test_partie_complete_revue.CheckpointReviewTests.test_bombe_du_missionnaire_en_jihad` et
+  `test_bombe_de_l_empereur`.
+
+## NBL-D311 — Revue de S1, B2 g, h : tirs de flotte recalculés pour les tirs publiés (acceptée le 19 décembre 2026)
+
+- **Sources** : R02 § VII.1.2 p. 37, § VII.1.6 ; D11, NBL-D60, NBL-D63, NBL-D68, NBL-D115, NBL-D116, NBL-D134,
+  NBL-D165, NBL-D226, NBL-D284.
+- **Défaut** : la part d'un tir concentré pouvait passer d'un tireur à un autre (seul le total par victime était
+  contrôlé), et la perte d'un tir de flotte pouvait être changée avec sa trace.
+- **Décision** (`_checkpoint._valid_complete_fleet_fire`, `complet/1` seulement) : pour chaque cible d'un `tir_flotte`
+  publié, rattaché à un ordre de tir du lot gelé, la perte est recalculée par les fonctions du moteur
+  (`resolve_exchange`, `resolve_concentrated`) sur les flottes du cadre qui précède « 14 », les fiches du résultat, le
+  +4 du Jihad, la cargaison de la cible et sa fuite. Sont exactement ceux du calcul : VC, VT, MP et populations
+  perdus, `tir_concentre`, VC et VT de la cible au cadre « 14 » (si elle ne se déplace pas), les traces du barème par
+  (auteur, victime, monde), où un tir concentré se partage par `split_grouped_loss`, et les populations
+  transportées détruites par tireur.
+- **Limite restante (NBL-D226, précisée)** : le *déclenchement* des tirs n'est pas refait. La liste des tirs partis
+  est lue des `tir_flotte` publiés : un tir conditionnel dont le déclenchement serait inventé ou effacé avec toutes
+  ses conséquences cohérentes (pertes, traces, cadres) n'est pas détecté. Les embuscades et les tirs sur les
+  protections gardent les contrôles de leurs chaînes (plans rejoués par `_valid_result_routes`,
+  `_valid_crossed_routes` ; pertes de VI et VP des tirs sur protections lues des évènements).
+- **Tests** : `test_partie_complete_revue.CheckpointReviewTests.test_tir_concentre_parts_deplacees` et
+  `test_tir_isole_montant_et_trace`.
+
+## NBL-D312 — Revue de S1, B2 i : population et industries finales bornées par la mise au point (acceptée le 19 décembre 2026)
+
+- **Sources** : R02 § III.1.5 pp. 7–8 (croissance), § VI.6.2 (MEVA P), § VIII.1 p. 47 (mise au point) ; NBL-D226.
+- **Défaut** : la population ou les industries finales d'un monde pouvaient être changées avec le motif de
+  l'Empereur ajusté (`populations`, `industries`).
+- **Décision** (`_checkpoint._valid_complete_final_frame`, `complet/1` seulement) :
+  - du cadre précédent au cadre final, chaque monde garde propriétaire, industries, plafond, VI et VP ;
+  - la population finale est celle du cadre précédent plus la `croissance` publiée ; une croissance est recalculée
+    (10 %, ou 10 % + 2,5 % par VC de MEVA P, arrondi par le tirage du résultat, plafond) et refusée sur un monde
+    robotisé, pillé ce tour ou à son plafond ; si le tirage de croissance du monde figure au résultat, la croissance
+    vaut exactement ce calcul ;
+  - un monde que rien ne touche dans le tour (ni sujet, ni cible, ni étape d'un ordre du lot gelé, ni orbite
+    d'ouverture d'une flotte qu'un ordre nomme, ni sortie d'un trou noir) garde ses industries d'ouverture dans tous
+    les cadres et, jusqu'à la mise au point, sa population d'ouverture moins la mortalité de surpopulation publiée.
+- **Limites restantes, précises** : (1) une croissance retirée d'un monde dont l'arrondi ne demande aucun tirage
+  (le monde serait donné pour capturé) n'est pas détectée ; (2) sur un monde touché par un ordre, population et
+  industries des cadres intermédiaires restent lues du résultat, hors des étapes déjà recalculées (budget du poids 1,
+  tirs sur un monde, bombes, robots, cargaisons) ; (3) `industries_actives` et `capacite_miniere` de l'Empereur sont
+  recalculés sur l'état final, dont l'activité (blocage) et la mine ne sont pas refaites ; (4) la mortalité de
+  surpopulation est lue de son évènement. Ce sont des prolongements de NBL-D226 (résolution non rejouée en entier à
+  la reprise) ; le rejeu complet du tour reste un lot distinct.
+- **Trace `bareme:` hors de `complet/1` (revue, m1)** : `_valid_complete_destructions` refuse, dans tout profil hors
+  de `complet/1`, un évènement dont le type commence par `bareme:`. Ce contrôle n'est pas gardé par le profil, à
+  dessein : le moteur n'écrit ces traces que dans `_complete_destruction_scores`, appelé seulement quand
+  `complete_supported` est vrai (`bareme is not None`), et aucun autre module ne construit de type d'évènement par
+  ce préfixe (recherche de `bareme:` et de `trace_kind` dans `src/`). Aucun profil existant ne peut donc en produire :
+  le contrôle est sans effet sur une reprise réelle et refuse seulement une trace injectée.
+- **Tests** : `test_partie_complete_revue.CheckpointReviewTests.test_tir_isole_montant_et_trace` (population,
+  industries, croissance) et `test_autres_profils_inchanges` (m1).
+
+## NBL-D313 — Revue de S1, M2 : bombe d'une flotte sans VT qui sacrifie des VC en MEVA (acceptée le 19 décembre 2026)
+
+- **Sources** : R02 § VII.1.4 p. 39 (construction de la bombe, 25 VC), § VI.6.2 (MEVA), § VIII.1 p. 47 (poids 12 et
+  15) ; NBL-D40, NBL-D96, NBL-D258, NBL-D308.
+- **Défaut** (levée réelle d'un lot seul, trouvée par la mesure des lots d'amorce de NBL-D308 : graine 201,
+  partie 2010098, étape 3 de l'amorce, Explorateur) : « F C BOMBE » et « F E 1 VC P » sur une flotte de 26 VC sans VT, lot accepté ;
+  la MEVA du poids 12 laisse 25 VC, la construction du poids 15 viderait la flotte et `_build_bombs` lève
+  `bombe_flotte_videe_hors_tranche`. `combat_guard`, écrit pour `robotron-combat/1` où la MEVA n'existe pas, compte
+  les VC au plus bas sans les MEVA.
+- **Décision** (`_complete_guard.bomb_meva_diagnostics`, `complet/1` seulement) : refus au pire cas, sous le code
+  existant `bombe_flotte_videe_hors_tranche`, de la construction et des MEVA de la flotte, quand la flotte peut
+  n'avoir aucun VT (VT publiés moins transferts sortants du lot) et que ses VC au plus bas (publiés, apports certains,
+  moins sondages, transferts sortants et attaque de robots, comme `combat_guard`) comptent plus de 25 sans les MEVA
+  et 25 ou moins toutes MEVA appliquées. Chaque MEVA peut s'appliquer ou être refusée sans perte (NBL-D40) : toute
+  valeur intermédiaire est tenue pour possible. À 25 VC ou moins sans les MEVA, `combat_guard` refuse déjà.
+- **Refus excessif connu** : une MEVA unique qui laisse strictement moins de 25 VC (la construction échouerait sans
+  lever) est refusée aussi, parce qu'un refus de la MEVA au poids 12 n'est pas exclu au dépôt.
+- **Tests** : `test_partie_complete_revue.BombMevaTests`.
 
 ## Hors périmètre de la référence documentaire
 

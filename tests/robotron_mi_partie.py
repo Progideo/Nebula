@@ -688,9 +688,13 @@ def gen_orders(rng, report, me, mode, construction=False, attack=False, emigrati
     return tuple(orders)
 
 
-def entering_unobserved(report, orders):
+def entering_unobserved(report, orders, known_black_holes=False):
+    """`known_black_holes` (revue de S1, NBL-D306 ; défaut inchangé) : un trou noir que la vue du joueur connaît
+    (`BlackHoleIntel`, sans `details` par nature) n'est pas un monde non observé."""
     k = report.knowledge
     fresh = {w.id for w in k.worlds if getattr(w, "seen_turn", None) == k.turn and getattr(w, "details", None) is not None}
+    if known_black_holes:
+        fresh |= {w.id for w in k.worlds if getattr(w, "kind", None) == "trou_noir"}
     return {o.id for o in orders if any(p not in fresh for p in (
         o.path if o.action is Action.ROUTE else (o.target,) if o.action in (Action.MOVE, Action.EMIGRATE) else ()))}
 

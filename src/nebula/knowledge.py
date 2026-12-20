@@ -525,8 +525,12 @@ def validate(
     own_unloadable_treasures: frozenset[str] = frozenset(),
     own_role: Optional[str] = None,
     own_car: Optional[int] = None,
+    own_pending_mines: frozenset[str] = frozenset(),
 ) -> Review:
     """Valide la vue publiée, avec une autorisation propre optionnelle au dépôt.
+
+    `own_pending_mines` (NBL-D307, `complet/1` seulement) : mondes du joueur dont une avance minière de MEVA attend
+    au registre de l'Explorateur ; donnée propre, que le dépôt lit sur l'instantané. Sans effet hors de `complet/1`.
 
     `own_role` : classe du joueur lui-même, que le dépôt tient de sa fiche (NBL-D104). Elle fixe
     le coût des industries quand le rapport ne la publie pas (rapport du tour zéro, Pirate).
@@ -1378,7 +1382,8 @@ def validate(
         # le brouillon l'annoncent comme le dépôt.
         from ._complete_guard import complete_diagnostics
         diagnostics.extend(Diagnostic(*found) for found in complete_diagnostics(
-            view, orders, foreign_fleets=foreign_fleets, own_role=own_role, own_car=own_car))
+            view, orders, foreign_fleets=foreign_fleets, own_role=own_role, own_car=own_car,
+            own_pending_mines=own_pending_mines))
     return Review(tuple(diagnostics))
 
 
@@ -2109,13 +2114,16 @@ def preview(
     own_unloadable_treasures: frozenset[str] = frozenset(),
     own_role: Optional[str] = None,
     own_car: Optional[int] = None,
+    own_pending_mines: frozenset[str] = frozenset(),
 ) -> Preview:
     """Projette des intentions conditionnelles, jamais des résultats officiels.
 
     `own_role`, `own_car` (lot Q, bloc E, Q36, NBL-D257) : classe et CAR de la fiche, passées à `validate` comme au
-    dépôt ; sans elles, l'aperçu garde le bas de la fourchette du coût des industries et la place non bornée des VT."""
+    dépôt ; sans elles, l'aperçu garde le bas de la fourchette du coût des industries et la place non bornée des VT.
+    `own_pending_mines` (NBL-D307) : passé de même à `validate`, sans effet hors de `complet/1`."""
     review = validate(view, profile, orders, foreign_fleets=foreign_fleets,
-                      own_unloadable_treasures=own_unloadable_treasures, own_role=own_role, own_car=own_car)
+                      own_unloadable_treasures=own_unloadable_treasures, own_role=own_role, own_car=own_car,
+                      own_pending_mines=own_pending_mines)
     if not review.accepted:
         return Preview(review, (), ())
     conditions = {

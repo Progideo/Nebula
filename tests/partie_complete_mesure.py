@@ -5,7 +5,7 @@ Outil de recette hors de la découverte de `unittest` (nom sans préfixe `test`)
 
     PYTHONPATH=src:tests python3 tests/partie_complete_mesure.py <graine> <parties> [tours_amorce] [tours_fuzz]
         [--reprise] [--contrefacons] [--traces] [--classes=empereur,robotron,...]
-        [--jusqu-a-la-finale] [--moyen] [--tresors=mondes|flottes]
+        [--jusqu-a-la-finale] [--moyen] [--tresors=mondes|flottes] [--amorces-seules]
 
 (`tours_amorce` -1 : 5 à 10 tirés au sort ; mesure du lot S1-a : `<graine> 300 -1 5`, petit format).
 
@@ -24,7 +24,11 @@ Structure, sur le modèle de `tests/robotron_mi_partie.py` :
 - puis tours de fuzz tirés du seul rapport publié (mode « fuzz ») ;
 - mesures : chaque lot accepté est résolu seul, puis suivi de trois tours sans ordre (invariant NBL-D70) ; une levée
   est classée « monde_non_observe » (ordres vers un monde non observé, ou lot réduit qui ne tient qu'à eux),
-  « information_cachee » (cargaison d'autrui non publiée, déchargement chez autrui) ou « SEUL » ; puis le tour
+  « sortie_de_trou_noir » (saut vers un trou noir connu : sortie tirée au sort, D14 ; jamais pour une levée de
+  cargaison vivante, que le dépôt refuse, NBL-D306), « information_cachee » (cargaison d'autrui non publiée,
+  déchargement chez autrui, attaque de robots sous la flotte en guerre d'un Missionnaire dont ni la classe ni la
+  posture ne sont publiées : `hidden_mission`) ou « SEUL » ; avec `--amorces-seules` (revue de S1, NBL-D308), les lots des tours
+  d'amorce sont mesurés de même (`AMORCES_SEULES`, `bot|levee_reelle|…` pour une levée réelle) ; puis le tour
   combiné (tous les lots) est résolu, et des lots sont retirés tant qu'il lève (information cachée entre joueurs) ;
   rejeu (`resolve_turn` sur le lot gelé : même résultat) ; reprise (`--reprise` : capture et restauration de toute
   la partie après chaque tour publié) ; fuites (motifs internes dans un rapport publié) ; oracle de points (lot S1-b,
@@ -930,17 +934,6 @@ def ddmin(state, orders, seed, code, binding):
     return tuple(cur)
 
 
-def pending_mine_advance(state, orders, bad):
-    """Lot S1-c : surpopulation d'un monde que l'avance minière d'une MEVA (registre `exploration.mining`, non publié au
-    joueur, NBL-D278) rend minier aux tours suivants sans ordre."""
-    if "surpopulation_et_mine" not in bad[1]:
-        return False
-    pending = {ident for ident, _, _ in getattr(state.exploration, "mining", ())}
-    fleets = {f.id: f.world for f in state.fleets}
-    reached = {o.target for o in orders} | {fleets.get(o.subject) for o in orders} | {o.subject for o in orders}
-    return bool(pending & reached)
-
-
 def piracy_secret(report, orders):
     """Lot S1-c : ordres d'un Pirate qui peuvent déclencher le piratage (étape automatique) d'une flotte d'autrui
     publiée sur le même monde : posture, arrivée, VC apportés, rupture d'alliance. La cargaison d'une flotte d'autrui n'est pas publiée
@@ -969,14 +962,41 @@ def emigrating_unobserved(report, orders):
     k = report.knowledge
     fresh = {w.id for w in k.worlds if getattr(w, "seen_turn", None) == k.turn
              and getattr(w, "details", None) is not None}
+    fresh |= {w.id for w in k.worlds if isinstance(w, BlackHoleIntel)}  # NBL-D306 : un trou noir connu est connu.
     return {o.id for o in orders if o.action in (Action.EMIGRATE_POPULATIONS, Action.EMIGRATE_CONVERTS,
                                                  Action.EMIGRATE_ROBOTS) and o.target not in fresh}
 
 
+CARGO_LOSS = "cargaison_populations_et_perte_de_vaisseaux_hors_tranche"
+
+
+def black_hole_exits(report, orders):
+    """Revue de S1 (B1, NBL-D306) : sauts directs vers un trou noir que la vue du joueur connaît. Le trou noir est
+    connu, mais la sortie est tirée parmi tous les mondes ordinaires (D14) : ce qui attend la flotte à l'arrivée reste
+    inconnu au dépôt. La perte de coques, elle, est prévisible : une levée de cargaison vivante n'est jamais excusée
+    par cette sortie (`classify_alone`)."""
+    holes = {w.id for w in report.knowledge.worlds if isinstance(w, BlackHoleIntel)}
+    return {o.id for o in orders if o.action is Action.MOVE and o.target in holes}
+
+
 def classify_alone(g, report, orders, seedk, binding, bad):
-    hidden = rm.entering_unobserved(report, orders) | emigrating_unobserved(report, orders)
-    if hidden and not chain(g.state, tuple(o for o in orders if o.id not in hidden), seedk, binding):
-        return "monde_non_observe"
+    # Revue de S1 (B1, NBL-D306) : un trou noir connu (`BlackHoleIntel`, sans `details`) n'est pas un monde non observé.
+    hidden = rm.entering_unobserved(report, orders, known_black_holes=True) | emigrating_unobserved(report, orders)
+    if hidden:
+        rest = tuple(o for o in orders if o.id not in hidden)
+        other = chain(g.state, rest, seedk, binding)
+        if not other:
+            return "monde_non_observe"
+        apart = chain(g.state, tuple(o for o in orders if o.id in hidden), seedk, binding)
+        if code_of(other[1]) != code_of(bad[1]) and apart and code_of(apart[1]) == code_of(bad[1]):
+            # Revue de S1 (mesure de fin, graine 205, partie 2050023) : le lot lève pour deux causes indépendantes.
+            # Les ordres vers un monde non observé lèvent à eux seuls le code mesuré ; le reste du lot lève un autre
+            # code, classé à son tour : le lot n'est excusé que si ce reste l'est aussi (sinon « SEUL »).
+            return "SEUL" if classify_alone(g, report, rest, seedk, binding, other) == "SEUL" else "monde_non_observe"
+    exits = black_hole_exits(report, orders)
+    if (exits and CARGO_LOSS not in bad[1]
+            and not chain(g.state, tuple(o for o in orders if o.id not in exits), seedk, binding)):
+        return "sortie_de_trou_noir"
     from test_robotron_cargaison import foreign_info
     secret = foreign_info(report, orders)
     if secret and not chain(g.state, tuple(o for o in orders if o.id not in secret), seedk, binding):
@@ -986,11 +1006,28 @@ def classify_alone(g, report, orders, seedk, binding, bad):
         secret = piracy_secret(report, orders)
         if secret and not chain(g.state, tuple(o for o in orders if o.id not in secret), seedk, binding):
             return "information_cachee"
-    if pending_mine_advance(g.state, orders, bad):
-        return "avance_miniere_non_publiee"
+    if "convertis_sur_monde_robotise" in bad[1]:
+        secret = hidden_mission(g.state, report, orders)
+        if secret and not chain(g.state, tuple(o for o in orders if o.id not in secret), seedk, binding):
+            return "information_cachee"
     if "contenant_de_tresor" in bad[1] and hidden_treasure(g.state, report, orders):
         return "tresor_non_publie"
     return "SEUL"
+
+
+def hidden_mission(state, report, orders):
+    """Revue de S1 (mesure de fin, graine 202, partie 2020048) : attaques de robots du lot sur un monde où le rapport
+    publie la flotte d'un autre joueur, quand cette flotte est, dans l'état réel, celle d'un Missionnaire en guerre
+    avec des VC. Le rapport publie la flotte (propriétaire, vaisseaux) mais ni la classe de son propriétaire ni sa
+    posture : le monde pris par les robots au poids 14 est converti au poids 15 sans aucun ordre d'autrui, et la
+    mise au point lève `convertis_sur_monde_robotise_hors_tranche` (robots et Foi, lot S2, PC10 et PC11). Miroir de la
+    limite de NBL-D289 (monde robotisé au cours du tour par les robots d'autrui)."""
+    own = {f.id: f.world for f in report.knowledge.own_fleets}
+    published = {f.id for f in report.foreign_fleets if f.owner is not None}
+    missionaries = {p.id for p in state.players if p.role == "missionnaire"}
+    preaching = {f.world for f in state.fleets if f.id in published and f.owner in missionaries
+                 and not getattr(f, "peaceful", False) and f.vc}
+    return {o.id for o in orders if o.action is Action.ROBOT_ATTACK and own.get(o.subject) in preaching}
 
 
 def hidden_treasure(state, report, orders):
@@ -1007,7 +1044,8 @@ def hidden_treasure(state, report, orders):
     return bool(hidden & touched)
 
 
-def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="petit", finale=False, treasures=False):
+def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="petit", finale=False, treasures=False,
+         warm_alone=False):
     stats, alone, combined_codes, stops, samples = (out["stats"], out["alone"], out["combined"], out["stops"],
                                                     out["samples"])
     try:
@@ -1068,6 +1106,24 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
                         samples.append((seed, step, pid, roles[pid], bad, ddmin(g.state, orders, seedk, bad[1], binding)))
         elif mode == "bot":
             stats["lots_amorce"] += len(lots)
+            if warm_alone and lots and not base:
+                # Revue de S1 (M2, NBL-D308) : chaque lot d'amorce accepté est aussi résolu seul, puis suivi de trois
+                # tours sans ordre, comme un lot de fuzz (invariant NBL-D70) ; classé `bot|levee_reelle` ou
+                # `bot|<excuse>` dans `AMORCES_SEULES`.
+                for pid, (orders, report) in lots.items():
+                    stats["lots_amorce_mesures"] += 1
+                    bad = chain(g.state, orders, seedk, binding)
+                    if not bad:
+                        continue
+                    label = classify_alone(g, report, orders, seedk, binding, bad)
+                    kind = "levee_reelle" if label == "SEUL" else label
+                    out["warm_alone"][("bot", kind, bad[0], code_of(bad[1]))] += 1
+                    by_code = out["seul_samples"]["amorce:" + code_of(bad[1])]
+                    if label == "SEUL" and len(by_code) < SAMPLES_PER_CODE:
+                        by_code.append((seed, step, pid, roles[pid], bad[0],
+                                        ddmin(g.state, orders, seedk, bad[1], binding)))
+            elif warm_alone and lots:
+                stats["base_sans_ordre_leve:amorce"] += 1
         combined = [o for pid in sorted(lots) for o in lots[pid][0]]
         if lots:
             stats["tours_combines:" + mode] += 1
@@ -1077,9 +1133,21 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
                 combined_codes[(mode, code_of(err))] += 1
                 # Lot S1-c : levée réelle si un lot seul lève déjà ce tour avec le même code (garde en défaut), sinon
                 # information cachée entre joueurs (ordres ou cargaisons d'autrui).
-                own = any(code_of(e) == code_of(err) for e in
-                          (run(g.state, lots[q][0], seedk, binding)[1] for q in sorted(lots)) if e)
-                out["combined_kind"][(mode, "levee_reelle" if own else "information_cachee", code_of(err))] += 1
+                # Revue de S1 (M2, NBL-D308) : un lot seul qui lève n'est une levée réelle que si `classify_alone` ne
+                # l'excuse pas (monde non observé, sortie de trou noir, cargaison d'autrui) ; sinon son excuse est notée.
+                kinds = set()
+                for q in sorted(lots):
+                    e = run(g.state, lots[q][0], seedk, binding)[1]
+                    if e and code_of(e) == code_of(err):
+                        label = classify_alone(g, lots[q][1], lots[q][0], seedk, binding, (0, e))
+                        kinds.add("levee_reelle" if label == "SEUL" else label)
+                kind = ("levee_reelle" if "levee_reelle" in kinds else min(kinds) if kinds else "information_cachee")
+                idle = run(g.state, (), seedk, binding)[1]
+                if idle and code_of(idle) == code_of(err):
+                    # La partie lève déjà ce tour sans aucun ordre : aucun lot n'en est la cause (limite de la base,
+                    # comptée aussi par `base_sans_ordre_leve` et, à l'avancée, par `ARRETS`).
+                    kind = "base_sans_ordre"
+                out["combined_kind"][(mode, kind, code_of(err))] += 1
                 for pid in sorted(lots, key=lambda _: rng.random()):
                     g.submit(pid, ())
                     del lots[pid]
@@ -1116,14 +1184,14 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
 
 
 def play(base, count, warm=-1, fuzz_turns=5, classes=CLASSES, traces=None, fmt="petit", finale=False,
-         treasures=False):
+         treasures=False, warm_alone=False):
     rng = random.Random(base)
     out = {"stats": Counter(), "alone": Counter(), "combined": Counter(), "stops": Counter(), "samples": [],
            "tally": defaultdict(Counter), "refusals": Counter(), "combined_kind": Counter(),
-           "seul_samples": defaultdict(list)}
+           "seul_samples": defaultdict(list), "warm_alone": Counter()}
     for i in range(count):
         w = warm if warm >= 0 else rng.randint(5, 10)
-        game(base * 10000 + i, rng, w, fuzz_turns, out, classes, traces, fmt, finale, treasures)
+        game(base * 10000 + i, rng, w, fuzz_turns, out, classes, traces, fmt, finale, treasures, warm_alone)
     return out
 
 
@@ -1167,7 +1235,7 @@ def main(argv):
     if treasures not in (False, "mondes", "flottes"):
         raise SystemExit("--tresors=mondes ou --tresors=flottes")
     out = play(base, count, warm, fz, classes, traces, "moyen" if "--moyen" in flags else "petit", finale,
-               treasures)
+               treasures, "--amorces-seules" in flags)
     if traces is not None:
         json.dump(traces, sys.stdout, sort_keys=True)
         return 0
@@ -1188,6 +1256,8 @@ def main(argv):
     for sample in ORACLE_SAMPLES[:10]:
         print("--- ORACLE_ECART", *sample)
     print("SEULS", {f"{l}|{k}|{c}": n for (l, k, c), n in sorted(out["alone"].items())})
+    if "--amorces-seules" in flags:
+        print("AMORCES_SEULES", {f"{m}|{k}|{t}|{c}": n for (m, k, t, c), n in sorted(out["warm_alone"].items())})
     print("COMBINES", {f"{m}|{c}": n for (m, c), n in sorted(out["combined"].items())})
     print("ARRETS", {f"{m}|{w}|{c}": n for (m, w, c), n in sorted(out["stops"].items())})
     print("COMBINES_CLASSES", {f"{m}|{k}|{c}": n for (m, k, c), n in sorted(out["combined_kind"].items())})

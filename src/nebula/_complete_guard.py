@@ -436,8 +436,127 @@ def piracy_cargo_diagnostics(fleets, orders, foreign_fleets, people):
     return [("erreur", PIRACY_CARGO, tuple(sorted(ids)))] if ids else []
 
 
-def complete_diagnostics(view, orders, *, foreign_fleets=(), own_role=None, own_car=None):
+BLACK_HOLE_CARGO = "cargaison_populations_et_trou_noir_hors_tranche"
+
+
+def black_hole_cargo_diagnostics(fleets, orders, holes, people):
+    """NBL-D306 (revue de S1, B1) : flotte qui porte ou charge une cargaison vivante, envoyée dans un trou noir connu.
+
+    La traversée (D14, `plan_black_hole_passage`) tire le nombre de coques perdues, jusqu'à toutes ; l'excédent de MP
+    est perdu sans levée (`mp = min(cargo_mp, place)`), mais des non-convertis, des convertis ou des robots qui ne
+    tiennent plus dans la place restante lèvent `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` (trous noirs
+    et cargaisons vivantes : lot S3, PC30). Le joueur connaît le trou noir (`BlackHoleIntel` de sa vue, quel que soit
+    le tour de l'identification : un trou noir ne change pas) et sa cargaison : refus au pire cas (toutes les coques
+    perdues) du saut direct, et du trajet qui le traverse, d'une flotte qui porte une cargaison vivante au rapport
+    (un déchargement du poids 5 peut être refusé : il ne lève pas le refus) ou à qui le lot en fait charger au
+    poids 13. Un trou noir que la vue ne connaît pas reste une information cachée.
+    """
+    loads = defaultdict(set)
+    for o in orders:
+        if o.action in POPULATION_LOADS and o.subject in fleets:
+            loads[o.subject].add(o.id)
+    ids = set()
+    for o in orders:
+        if o.subject not in fleets or o.action not in (Action.MOVE, Action.ROUTE):
+            continue
+        steps = (getattr(o, "path", None) or ()) if o.action is Action.ROUTE else (o.target,)
+        if not any(step in holes for step in steps):
+            continue
+        if people(fleets[o.subject]) or o.subject in loads:
+            ids.add(o.id)
+            ids |= loads[o.subject]
+    return [("erreur", BLACK_HOLE_CARGO, tuple(sorted(ids)))] if ids else []
+
+
+BOMB_EMPTIED = "bombe_flotte_videe_hors_tranche"
+
+
+def bomb_meva_diagnostics(fleets, orders):
+    """NBL-D313 (revue de S1, M2) : construction de bombe d'une flotte sans VT dont le lot sacrifie des VC en MEVA.
+
+    `_build_bombs` lève `bombe_flotte_videe_hors_tranche` si la flotte a exactement 25 VC et aucun VT au poids 15.
+    `combat_guard` compte les VC au plus bas (publiés, apports certains, moins sondages, transferts sortants et attaque
+    de robots : NBL-D96, NBL-D258) mais pas les MEVA du poids 12, ordre de l'Explorateur que `robotron-combat/1`
+    n'avait pas. Chaque MEVA du lot peut s'appliquer ou être refusée sans perte (NBL-D40) : au pire cas, la flotte
+    arrive à 25 VC juste. Refus de la construction, et des MEVA de la flotte, si la flotte peut n'avoir aucun VT et
+    que ses VC au plus bas, toutes MEVA appliquées, descendent à 25 ou moins alors qu'ils en comptent plus de 25 sans
+    elles (à 25 ou en dessous, `combat_guard` refuse déjà).
+    """
+    from .coloniser import ROBOT_TRANSFORMS
+    meva, builds = defaultdict(list), defaultdict(list)
+    floor, lost = Counter(), defaultdict(Counter)
+    for o in orders:
+        amount = o.amount if type(o.amount) is int and o.amount > 0 else 0
+        if o.action is Action.MEVA and o.subject in fleets:
+            meva[o.subject].append((o.id, amount))
+        elif o.action is Action.BUILD_BOMB and o.subject in fleets:
+            builds[o.subject].append(o.id)
+        elif o.action is Action.BUILD_VC and o.target in fleets:
+            floor[o.target] += amount
+        elif o.action is Action.ROBOTS_TO_VC and o.target in fleets:
+            floor[o.target] += amount // ROBOT_TRANSFORMS[o.action][1]
+        elif o.action is Action.PROBE_VC and o.subject in fleets:
+            lost[o.subject]["vc"] += 1
+        elif o.action is Action.ROBOT_ATTACK and o.subject in fleets:
+            lost[o.subject]["vc"] += amount // 2
+        elif o.action in VESSEL_TRANSFERS:
+            rule = VESSEL_TRANSFERS[o.action]
+            if not rule.source_world and o.subject in fleets:
+                lost[o.subject][rule.source_ship] += amount
+            if o.action is Action.TRANSFER_VC and o.subject in fleets and o.target in fleets:
+                floor[o.target] += amount
+    found = []
+    for ident in sorted(builds):
+        if ident not in meva:
+            continue
+        fleet = fleets[ident]
+        low = fleet.vc + floor[ident] - lost[ident]["vc"]
+        spent = sum(amount for _, amount in meva[ident])
+        if fleet.vt - lost[ident]["vt"] <= 0 and low > 25 and low - spent <= 25:
+            found.append(("erreur", BOMB_EMPTIED, tuple(sorted(builds[ident] + [i for i, _ in meva[ident]]))))
+    return found
+
+
+def pending_mine_crowding_diagnostics(fleets, fresh, orders, pending, people, player):
+    """NBL-D307 (revue de S1, M1) : arrivées sur un monde propre dont une avance minière attend au registre.
+
+    Une MEVA CM d'un tour passé a avancé le compteur d'un monde sans capacité minière (`exploration.mining`, R02
+    § VI.6.2, NBL-D37) : la mine s'ouvre à un tour suivant sans ordre, et un monde minier au-dessus de son plafond lève
+    (`surpopulation_et_mine_hors_tranche`, PC19, lot S2). Le registre est celui du joueur lui-même (ses MEVA, ses
+    mondes) : le dépôt le lit sur la fiche (`own_pending_mines`), comme sa CAR. Sur ces mondes, la limite des arrivées
+    est le plafond publié, sans les dix de tolérance (comme une mine, NBL-D53) : refus au pire cas si la population
+    publiée (aucun excédentaire ne meurt), plus les arrivées du lot (émigrations, déchargements d'humains), moins ses
+    départs, dépasse le plafond publié (un relèvement du plafond par le lot peut être refusé au poids 1 : ignoré).
+    Sans arrivée du lot, rien n'est refusé (levée de la base sans ordre).
+    """
+    from .coloniser import EMIGRATIONS
+    arriving, leaving, cited = Counter(), Counter(), defaultdict(set)
+    for o in orders:
+        amount = o.amount if type(o.amount) is int and o.amount > 0 else 0
+        if o.action in EMIGRATIONS:
+            arriving[o.target] += amount
+            leaving[o.subject] += amount
+            cited[o.target].add(o.id)
+        elif o.action in HUMAN_UNLOADS and o.subject in fleets:
+            site = fleets[o.subject].world
+            arriving[site] += people(fleets[o.subject]) if o.amount is None else amount
+            cited[site].add(o.id)
+    ids = set()
+    for ident in sorted(pending):
+        details = fresh(ident)
+        if (details is None or details.owner != player or details.mining_capacity or not arriving[ident]):
+            continue
+        if details.population + arriving[ident] - leaving[ident] > details.cap:
+            ids |= cited[ident]
+    return [("erreur", MINE_CROWDING, tuple(sorted(ids)))] if ids else []
+
+
+def complete_diagnostics(view, orders, *, foreign_fleets=(), own_role=None, own_car=None,
+                         own_pending_mines=frozenset()):
     """Refus et conditions du dépôt propres à `complet/1` (lot S1-c), sur la vue publiée et la fiche.
+
+    `own_pending_mines` (NBL-D307) : mondes du joueur dont une avance minière attend au registre de l'Explorateur
+    (donnée propre, lue par le dépôt sur l'instantané comme la CAR de la fiche).
 
     Rend une liste de (gravité, code, ordres) ; `knowledge.validate` les convertit en diagnostics.
     """
@@ -466,4 +585,14 @@ def complete_diagnostics(view, orders, *, foreign_fleets=(), own_role=None, own_
     found += meva_robot_mine_diagnostics(fleets, fresh, orders, robotized)
     found += piracy_cargo_diagnostics(fleets, orders, foreign_fleets, carried_people)
     found += transfer_cargo_diagnostics(fleets, fresh, orders, own_car, view.player, _openings)
+    found += black_hole_cargo_diagnostics(fleets, orders, {w.id for w in view.worlds if isinstance(w, BlackHoleIntel)},
+                                          carried_people)
+    found += bomb_meva_diagnostics(fleets, orders)
+    crowded = pending_mine_crowding_diagnostics(fleets, fresh, orders, own_pending_mines, carried_people, view.player)
+    # Un même ordre n'est pas cité deux fois sous le même code (NBL-D294 et NBL-D307).
+    known = {i for _, code, ids in found if code == MINE_CROWDING for i in ids}
+    for severity, code, ids in crowded:
+        rest = tuple(i for i in ids if i not in known)
+        if rest:
+            found.append((severity, code, rest))
     return found
