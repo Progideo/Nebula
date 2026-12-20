@@ -1878,7 +1878,10 @@ def _valid_complete_bombs(initial, orders, result, before, after) -> bool:
         if w is None:
             return False
         if isinstance(bombed.get(hit.subject), PlunderedWorld):
-            return False  # NBL-D319 : un monde bombé est « vierge de pillage » (R02 § VII.1.4 p. 39).
+            # NBL-D319 : un monde bombé est « vierge de pillage » (R02 § VII.1.4 p. 39). Ce contrôle ne voit que le
+            # cadre « 14 » ; les cadres suivants, cadre final compris, sont tenus par `_complete_anchor_fault`
+            # (NBL-D324).
+            return False
         population, industries, ships, owner = w.population, w.industries, w.vi + w.vp, w.owner
         robots = hit.subject in robotized
         totals = Counter()
@@ -2030,9 +2033,16 @@ def _valid_complete_final_frame(initial, orders, result) -> bool:
       publiée. Dans tous les cadres, les industries d'un monde valent au plus celles de l'ouverture plus les
       industries que les ordres du lot gelé y construisent, et au moins celles de l'ouverture si aucun tir sur les
       industries ni aucune bombe ne part de son orbite.
+    - Troisième revue de S1 (M2, NBL-D327) : le pillage ne « touche » plus un monde. Un monde dont le seul ordre qui
+      change la population est un pillage garde sa population d'ouverture (moins la mortalité publiée) jusqu'au cadre
+      « capture », puis cette population moins la perte rejouée du pillage du cadre « 16 » à la mise au point.
 
-    Limite (NBL-D226) : une croissance retirée sans tirage (monde donné pour capturé) et, dans les bornes ci-dessus,
-    les changements d'un monde touché par un ordre restent lus des cadres.
+    Limite (NBL-D226, NBL-D327) : une croissance retirée sans tirage (monde donné pour capturé) reste lue des cadres.
+    Sur un monde touché par un autre ordre (robots construits ou transformés, émigration, déchargement ou chargement
+    de populations, tir sur les populations, attaque de robots, bombe), la population de tous les cadres qui
+    précèdent la mise au point reste lue du résultat : l'effet d'une émigration ou d'un déchargement y est
+    falsifiable. Dans les bornes ci-dessus, les industries d'un monde le restent aussi : une industrie construite par
+    le lot peut être retirée, une industrie refusée au budget ajoutée.
     """
     if len(result.phases) < 2 or result.phases[-1].phase != "mise_au_point":
         return False
@@ -2074,11 +2084,15 @@ def _valid_complete_final_frame(initial, orders, result) -> bool:
             if grown[ident] != min(old.cap, old.population + whole) - old.population:
                 return False
     peopled, built, razed = _complete_touched_worlds(initial, orders, result)
-    died = Counter()
+    died, looted = Counter(), Counter()
     for e in result.events:
         if e.kind == "mortalite_surpopulation" and type(e.amount) is int:
             died[e.subject] += e.amount
+        elif e.kind == "pillage_monde" and type(e.amount) is int:
+            looted[e.subject] += e.amount  # Perte rejouée par `_valid_complete_cargo_flows` (NBL-D315).
     opening = {w.id: w for w in initial.worlds}
+    labels = [frame.phase for frame in result.phases]
+    sixteen = labels.index("16") if "16" in labels else len(labels)
     for index, frame in enumerate(result.phases):
         for w in frame.worlds:
             start = opening.get(w.id)
@@ -2089,16 +2103,17 @@ def _valid_complete_final_frame(initial, orders, result) -> bool:
             if w.industries < start.industries and w.id not in razed:
                 return False
             if (index < len(result.phases) - 1 and w.id not in peopled
-                    and w.population != start.population - died[w.id]):
+                    and w.population != start.population - died[w.id] - (looted[w.id] if index >= sixteen else 0)):
                 return False
     return True
 
 
 # Seconde revue de S1 (B-3, NBL-D316) : ordres qui changent la population d'un monde avant la mise au point, par effet.
-# Monde sujet : robots construits (arrivés au poids 5) ou transformés, pillage. Monde sujet et monde cible :
-# émigrations. Monde d'orbite de la flotte sujette : déchargements du poids 5, chargements du poids 13, tir sur les
-# populations, attaque de robots et bombe du poids 14.
-_PEOPLE_WORLD_ORDERS = _engine.ROBOT_ACTIONS | frozenset((Action.PLUNDER_WORLD,))
+# Monde sujet : robots construits (arrivés au poids 5) ou transformés. Monde sujet et monde cible : émigrations. Monde
+# d'orbite de la flotte sujette : déchargements du poids 5, chargements du poids 13, tir sur les populations, attaque
+# de robots et bombe du poids 14. Le pillage n'en est plus (NBL-D327) : sa perte, rejouée, est retirée à partir du
+# cadre « 16 » (`_valid_complete_final_frame`).
+_PEOPLE_WORLD_ORDERS = _engine.ROBOT_ACTIONS
 _PEOPLE_MOVE_ORDERS = _engine.EMIGRATIONS | frozenset((Action.EMIGRATE_ROBOTS,))
 _PEOPLE_ORBIT_ORDERS = (_engine.POPULATION_UNLOADS | _engine.POPULATION_LOADS
                         | frozenset((Action.FIRE_POPULATIONS, Action.ROBOT_ATTACK, Action.DROP_BOMB)))
@@ -2143,6 +2158,143 @@ def _complete_touched_worlds(initial, orders, result):
     return peopled, built, razed
 
 
+# Troisième revue de S1 (NBL-D324 à NBL-D326) : cadres de `complet/1`, dans l'ordre de `coloniser.resolve_turn`. Chaque
+# cadre dépend du seul profil : la suite est la même à tous les tours.
+_COMPLETE_FRAMES = ("initialisation", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "12", "13", "14",
+                    "capture", "16", "piratage", "17", "mise_au_point")
+# Cadres où le stock de MP d'un monde baisse d'un montant lu du résultat : constructions et recherches (« 3 »),
+# plafond (« 4 »), émigrations (« 5 »), industries (« 6 »).
+_MP_SPENDING_FRAMES = frozenset(("3", "4", "5", "6"))
+# Évènements qui portent une quantité de MP, et leur cadre.
+_MP_EVENT_FRAMES = {"chargement_mp": "13", "perte_mp_sondage": "2", "dechargement_pc": "9",
+                    "extraction_mp": "mise_au_point"}
+
+
+def _plunder_history(world):
+    """Historique de pillage d'un monde : (rang, délai `Pi`), ou `None` pour un monde jamais pillé ou bombé depuis."""
+    return (world.plunder_count, world.plunder_countdown) if isinstance(world, PlunderedWorld) else None
+
+
+def _complete_anchor_fault(initial, orders, result, players):
+    """Troisième revue de S1 (NBL-D324 à NBL-D326) : historique de pillage, stock de MP des mondes et cargaison de MP
+    des flottes de `complet/1`, ancrés à l'instantané et suivis de cadre en cadre. Rend `None`, ou le nom du contrôle
+    qui échoue (pour les mesures ; la reprise ne publie pas ce nom).
+
+    Chaque règle vient de la lecture de `coloniser.resolve_turn` et a été mesurée sur des résolutions réelles avant
+    d'être posée (§ 5.8.12) : aucune autre étape ne change ces grandeurs.
+
+    - Cadres : la suite des cadres est `_COMPLETE_FRAMES` ; chaque cadre porte les mondes et les flottes de
+      l'instantané, une fois chacun.
+    - Historique de pillage (B1, M1 ; NBL-D324, NBL-D325). Aucune règle ne le change entre l'ouverture et le pillage,
+      sauf la bombe ; les changements de type (mine ouverte, prise ou neutralisée, nom) le gardent. Dans tout cadre,
+      l'historique d'un monde est donc celui de l'instantané ; il est absent à partir du cadre « 14 » si le monde
+      porte un `monde_bombe` ; à partir du cadre « 16 », un monde qui porte un `pillage_monde` a le rang suivant
+      (1 sans historique) et le délai 4 ; au cadre final, le délai de tout autre monde pillé baisse de 1 (plancher 0).
+      Un historique ne s'invente pas, ne s'efface pas hors de la bombe, et un monde bombé n'en garde aucun, cadre
+      final compris.
+    - Stock de MP d'un monde (M3 ; NBL-D326). Il est celui de l'instantané au cadre « initialisation ». Il ne monte
+      qu'au cadre « 8 » (livraisons, rejouées par `_valid_complete_cargo_flows`) et au cadre final, de la somme des
+      `extraction_mp` du monde (une mine, au plus sa capacité finale, rien sur un monde pillé au tour ou dont le
+      délai `Pi` dépassait 1). Il baisse au cadre « 13 » de la somme des `chargement_mp` pris sur lui, tombe à zéro
+      au cadre « 14 » sur un monde bombé et n'y change pas ailleurs, peut baisser aux cadres « 3 » à « 6 », et ne
+      change dans aucun autre cadre.
+    - Cargaison de MP d'une flotte (M3 ; NBL-D326). Elle est celle de l'instantané au cadre « initialisation ». Elle ne
+      monte qu'au cadre « 13 », de la somme des `chargement_mp` de la flotte, dont rien d'autre ne change alors, même
+      sans ordre de chargement. Elle baisse au cadre « 2 » de son `perte_mp_sondage`, au cadre « 8 » de ses
+      livraisons, au cadre « 9 » de ses `dechargement_pc`, au cadre « piratage » et au cadre « 17 » de l'excédent sur
+      la capacité de son nouveau propriétaire (`ownership_cargo_overflow`, D19), si elle est piratée ou donnée ;
+      elle peut baisser au cadre « 14 » ; elle ne change dans aucun autre cadre. La mise au point ne change aucune
+      flotte : la cargaison finale est celle du cadre « 17 ».
+
+    Reste lu du résultat (NBL-D328) : le montant des baisses de stock des cadres « 3 » à « 6 » ; la baisse de
+    cargaison du cadre « 14 » (combat, embuscade, trou noir) ; les `perte_mp_sondage`, `dechargement_pc` et
+    `extraction_mp` eux-mêmes, auxquels les cadres sont seulement liés.
+    """
+    if tuple(frame.phase for frame in result.phases) != _COMPLETE_FRAMES:
+        return "cadres"
+    events = result.events
+    amounts = {kind: (Counter(), Counter()) for kind in _MP_EVENT_FRAMES}
+    for e in events:
+        if e.kind in _MP_EVENT_FRAMES:
+            if e.phase != _MP_EVENT_FRAMES[e.kind] or type(e.amount) is not int or e.amount < 1:
+                return "evenement_de_mp"
+            amounts[e.kind][0][e.subject] += e.amount
+            amounts[e.kind][1][e.target] += e.amount
+    loaded, taken = amounts["chargement_mp"]
+    probed, deconverted, extracted = (amounts[kind][0] for kind in ("perte_mp_sondage", "dechargement_pc",
+                                                                    "extraction_mp"))
+    bombed = {e.subject for e in events if e.kind == "monde_bombe"}
+    plundered = {e.subject for e in events if e.kind == "pillage_monde"}
+    recipients = {"piratage": defaultdict(list), "17": defaultdict(list)}
+    for e in events:
+        if e.kind == "piratage_flotte" and e.phase == "piratage":
+            recipients["piratage"][e.subject].append(e.player)
+        elif e.kind == "cadeau_flotte" and e.phase == "17":
+            recipients["17"][e.subject].append(e.target)
+    old_worlds = {w.id: w for w in initial.worlds}
+    old_fleets = {f.id: f for f in initial.fleets}
+    opening = {ident: _plunder_history(w) for ident, w in old_worlds.items()}
+    fourteen, sixteen, last = (_COMPLETE_FRAMES.index("14"), _COMPLETE_FRAMES.index("16"), len(_COMPLETE_FRAMES) - 1)
+    for index, frame in enumerate(result.phases):
+        label = frame.phase
+        worlds = {w.id: w for w in frame.worlds}
+        fleets = {f.id: f for f in frame.fleets}
+        if (len(worlds) != len(frame.worlds) or len(fleets) != len(frame.fleets)
+                or set(worlds) != set(old_worlds) or set(fleets) != set(old_fleets)):
+            return "mondes_ou_flottes_du_cadre"
+        for ident, w in worlds.items():
+            history = opening[ident]
+            if ident in bombed and index >= fourteen:
+                history = None
+            if ident in plundered and index >= sixteen:
+                history = ((history[0] if history else 0) + 1, 4)
+            elif index == last and history is not None:
+                history = (history[0], max(0, history[1] - 1))
+            if _plunder_history(w) != history:
+                return "historique_de_pillage"
+            old = old_worlds[ident]
+            delta = w.mp - old.mp
+            if label == "13":
+                held = delta == -taken[ident]
+            elif label == "14":
+                held = w.mp == 0 if ident in bombed else not delta
+            elif label == "mise_au_point":
+                held = delta == extracted[ident] and (not delta or (
+                    isinstance(w, MiningWorld) and delta <= w.mining_capacity and ident not in plundered
+                    and getattr(old, "plunder_countdown", 0) <= 1))
+            elif label == "8":
+                held = delta >= 0
+            elif label in _MP_SPENDING_FRAMES:
+                held = delta <= 0
+            else:
+                held = not delta
+            if not held:
+                return "stock_de_mp"
+        for ident, f in fleets.items():
+            old = old_fleets[ident]
+            cargo = old.cargo_mp
+            if label == "13":
+                held = f == replace(old, cargo_mp=cargo + loaded[ident])
+            elif label == "2":
+                held = f.cargo_mp == cargo - probed[ident]
+            elif label == "9":
+                held = f.cargo_mp == cargo - deconverted[ident]
+            elif label in ("8", "14"):
+                held = f.cargo_mp <= cargo
+            elif label in recipients:
+                for owner in recipients[label].get(ident, ()):
+                    cargo = min(cargo, old.vc + old.vt * players[owner].car)
+                held = f.cargo_mp == cargo
+            elif label == "mise_au_point":
+                held = f == old
+            else:
+                held = f.cargo_mp == cargo
+            if not held:
+                return "cargaison_de_mp"
+        old_worlds, old_fleets = worlds, fleets
+    return None
+
+
 def _valid_complete_cargo_flows(initial, orders, result, labels, players) -> bool:
     """Seconde revue de S1 (B-2, NBL-D315) : déchargements et chargements de MP et pillages de `complet/1`, rejoués.
 
@@ -2157,7 +2309,13 @@ def _valid_complete_cargo_flows(initial, orders, result, labels, players) -> boo
       (`_valid_result_mp_loads` en déduit déjà les évènements et les cadres).
     - Pillages (poids 16) : `_apply_world_plunder` est rejoué sur le cadre qui précède « 16 » (propriétaires de
       l'ouverture, droits de pillage et tirage de priorité du résultat) ; issues, `pillage_monde` et pertes sont
-      ceux du rejeu : un pillage ne se lit plus des issues du résultat.
+      ceux du rejeu. Le rejeu part d'un cadre du résultat : il ne vaut que ce que vaut ce cadre. Son historique de
+      pillage (rang et délai `Pi`, dont dépendent le refus « en récupération » et les points) est ancré à
+      l'instantané par `_complete_anchor_fault` (NBL-D325) ; son propriétaire et, sur un monde touché par un autre
+      ordre, sa population restent lus du résultat (NBL-D226, NBL-D328).
+
+    Les chargements ne sont rejoués que si le lot gelé en porte ; sans ordre de chargement, le passage du cadre
+    « 12 » au cadre « 13 » est tenu par `_complete_anchor_fault` (NBL-D326).
     """
     events = result.events
     drawn = {d.key: d for d in result.draws}
@@ -2333,6 +2491,8 @@ def _valid_complete_replays(initial, orders, result) -> bool:
             if motives.get("pillages", 0) != points[score.player] or ("pillages" in motives) != bool(
                     points[score.player]):
                 return False
+        if _complete_anchor_fault(initial, orders, result, players) is not None:
+            return False
         if not _valid_complete_cargo_flows(initial, orders, result, labels, players):
             return False
         awards = Counter()

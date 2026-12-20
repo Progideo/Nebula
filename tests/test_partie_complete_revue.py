@@ -29,6 +29,15 @@ Pillages de `complet/1` (NBL-D319 à NBL-D323, § 5.8.11) :
 - NBL-D322 : oracle des pillages du générateur, joué à chaque tour des scènes ;
 - NBL-D323 : nom d'un monde dont l'avance minière attend, refusé au dépôt.
 
+Troisième correction de la revue (NBL-D324 à NBL-D328, § 5.8.12), point de reprise seul :
+
+- B1 (NBL-D324) : un monde bombé ne garde aucun historique de pillage après le cadre « 14 », cadre final compris ;
+- M1 (NBL-D325) : rang et délai `Pi` ancrés à l'instantané, décrémentation contrôlée au cadre final ;
+- M3 (NBL-D326) : stock de MP des mondes et cargaison de MP des flottes suivis de cadre en cadre, même sans ordre de
+  chargement ;
+- M2 (NBL-D327) : population d'un monde dont le seul ordre touchant est un pillage ;
+- NBL-D328 : limite connue (monde touché par une émigration, industries dans leurs bornes), vérifiée telle quelle.
+
 Les scènes de reprise suivent le banc du réviseur : départ réel du générateur, flottes placées, lots déposés par le
 dépôt réel aux gardes neutralisées (les scènes réunissent ce que la garde refuse), clôture, résolution, publication,
 puis reprise de la partie, avec le résultat réel puis avec chaque contrefaçon.
@@ -1070,7 +1079,8 @@ class CheckpointReviewTests(unittest.TestCase):
                  Order("o19", "J0", Action.TRANSFER_VC_TO_VP, "F", None, 1), Order("o20", "J0", Action.UNLOAD_PC, "F", None, 1))
         self.assertEqual(touched(*quiet), (set(), {}, set()))
         # Population : monde sujet, mondes de départ et d'arrivée, orbite de la flotte (ouverture et cadres).
-        self.assertEqual(touched(Order("a", "J0", Action.PLUNDER_WORLD, "A")), ({"A"}, {}, set()))
+        # NBL-D327 : le pillage ne « touche » plus le monde ; sa perte rejouée est retirée à partir du cadre « 16 ».
+        self.assertEqual(touched(Order("a", "J0", Action.PLUNDER_WORLD, "A")), (set(), {}, set()))
         self.assertEqual(touched(Order("a", "J0", Action.BUILD_ROBOTS, "A", None, 2)), ({"A"}, {}, set()))
         self.assertEqual(touched(Order("a", "J0", Action.ROBOTS_TO_VC, "A", "F", 2)), ({"A"}, {}, set()))
         for action in (Action.EMIGRATE, Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS, Action.EMIGRATE_ROBOTS):
@@ -1511,6 +1521,350 @@ class PlunderReviewTests(unittest.TestCase):
             parameters = inspect.signature(function).parameters
             for name in names:
                 self.assertIsNot(parameters[name].default, inspect.Parameter.empty)
+
+
+class AnchorReviewTests(unittest.TestCase):
+    """NBL-D324 à NBL-D328 (troisième revue de S1) : historique de pillage, stock de MP et cargaison de MP ancrés à
+    l'instantané et suivis de cadre en cadre. Scènes du réviseur (`vb.py`, `vc.py`) ; le résultat réel de chaque scène
+    est repris, chaque contrefaçon est refusée à la reprise."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bench = b = Bench()
+        cls.R, cls.E, cls.P, cls.Mi, cls.A, cls.X, cls.Ma = (b.player(r) for r in (
+            "robotron", "empereur", "pirate", "missionnaire", "antiquaire", "explorateur", "marchand"))
+        cls.saved = M.RESTORE
+        M.RESTORE = Counter()
+
+    @classmethod
+    def tearDownClass(cls):
+        M.RESTORE = cls.saved
+        M.RESTORE_SAMPLES.clear()
+
+    def home(self, player):
+        return next(w for w in self.bench.state0.worlds if w.owner == player and w.id not in self.bench.state0.robots)
+
+    @staticmethod
+    def pillaged(w, count, countdown):
+        from nebula.coloniser import PlunderedWorld
+        return PlunderedWorld(**{k: getattr(w, k) for k in World.__dataclass_fields__}, plunder_count=count,
+                              plunder_countdown=countdown)
+
+    @staticmethod
+    def plain(w):
+        return World(**{k: getattr(w, k) for k in World.__dataclass_fields__})
+
+    @staticmethod
+    def index(result, label):
+        return [p.phase for p in result.phases].index(label)
+
+    @staticmethod
+    def reframe(result, start, worlds=None, fleets=None, stop=None):
+        """Cadres d'indice `start` à `stop` exclu (jusqu'au dernier sans `stop`) : mondes et flottes transformés."""
+        return replace(result, phases=tuple(
+            replace(p, worlds=tuple(worlds(w) for w in p.worlds) if worlds else p.worlds,
+                    fleets=tuple(fleets(f) for f in p.fleets) if fleets else p.fleets)
+            if n >= start and (stop is None or n < stop) else p for n, p in enumerate(result.phases)))
+
+    @staticmethod
+    def on(ident, change):
+        return lambda item: change(item) if item.id == ident else item
+
+    def checked(self, real, verdict, forgeries):
+        self.assertIsNone(verdict(real))  # Le résultat réel est repris : aucun faux refus.
+        self.assertTrue(forgeries)
+        self.assertTrue(all(fake != real for fake in forgeries.values()))
+        self.assertEqual({name: verdict(fake) for name, fake in forgeries.items()},
+                         dict.fromkeys(forgeries, "reprise"))
+
+    def with_points(self, result, player, points):
+        score = next(s for s in result.scores if s.player == player)
+        motives = tuple(m for m in score.motives if m[0] != "pillages") + ((("pillages", points),) if points else ())
+        return rescored(result, {player: motives})
+
+    # ----------------------------------------------------------------- B1 : monde bombé (NBL-D324)
+
+    def bombed(self, extra=None):
+        b = self.bench
+        fleet, home = b.fleet(self.E), self.pillaged(self.home(self.A), 2, 3)
+        g = b.scene({fleet.id: (home.id, {"vc": 40, "peaceful": True})}, worlds=(home,))
+        with unguarded():
+            ok, errs = g.submit(self.E, (Order("c1", self.E, Action.BUILD_BOMB, fleet.id),))
+            self.assertTrue(ok, errs)
+            self.assertIsNone(g.advance(5)[0])
+        lots = {self.E: [Order("b1", self.E, Action.DROP_BOMB, fleet.id)]}
+        if extra:
+            lots[self.A] = [Order("p1", self.A, extra, home.id)]
+        return home, b.cycle(g, lots)
+
+    def test_monde_bombe_sans_historique_apres_le_cadre_14(self):
+        # Défaut B1 : `_valid_complete_bombs` ne regardait que le cadre « 14 » ; l'historique rétabli à partir d'un
+        # cadre suivant était accepté, et le monde bombé repartait pillé au tour suivant.
+        home, (real, verdict) = self.bombed()
+        final = next(w for w in real.final.worlds if w.id == home.id)
+        self.assertEqual((type(final), final.owner, final.population), (World, None, 0))
+        forgeries = {}
+        for label in ("14", "capture", "16", "piratage", "17", "mise_au_point"):
+            for count, countdown in ((2, 2), (2, 1), (1, 4), (1, 0)):
+                forgeries[f"historique ({count}, {countdown}) depuis le cadre {label}"] = self.reframe(
+                    real, self.index(real, label), self.on(home.id, lambda w, c=count, d=countdown:
+                                                           self.pillaged(w, c, d)))
+        at = self.index(real, "17")
+        forgeries["historique au cadre 17 seul"] = self.reframe(
+            real, at, self.on(home.id, lambda w: self.pillaged(w, 2, 2)), stop=at + 1)
+        self.checked(real, verdict, forgeries)
+
+    def test_monde_bombe_et_pille_au_meme_tour(self):
+        # Seule exception de la règle : un `pillage_monde` du tour donne le rang 1. Ici le pillage est refusé (le
+        # monde bombé n'a plus de propriétaire) : aucun historique, et le résultat réel est repris.
+        home, (real, verdict) = self.bombed(Action.PLUNDER_WORLD)
+        self.assertFalse([e for e in real.events if e.kind == "pillage_monde"])
+        self.assertEqual([(o.applied, o.reason) for o in real.outcomes if o.id.endswith("p1")],
+                         [(False, "pillage_monde_non_possede")])
+        self.checked(real, verdict, {"historique (1, 4) depuis le cadre 16 sans pillage appliqué": self.reframe(
+            real, self.index(real, "16"), self.on(home.id, lambda w: self.pillaged(w, 1, 4)))})
+
+    # ----------------------------------------------------------------- M1 : rang et délai `Pi` (NBL-D325)
+
+    def test_rang_ancre_a_l_instantane(self):
+        # Défaut M1 : le rang se lisait du cadre qui précède « 16 » ; effacer l'historique de ce cadre donnait le
+        # premier rang (80 points au lieu de 30).
+        b = self.bench
+        home = self.pillaged(self.home(self.P), 3, 1)
+        real, verdict = b.cycle(b.scene({}, worlds=(home,)),
+                                {self.P: [Order("p1", self.P, Action.PLUNDER_WORLD, home.id)]})
+        self.assertEqual(dict(next(s for s in real.scores if s.player == self.P).motives).get("pillages"), 30)
+        final = next(w for w in real.final.worlds if w.id == home.id)
+        self.assertEqual((final.plunder_count, final.plunder_countdown), (4, 4))
+        k = self.index(real, "16")
+        first = self.on(home.id, lambda w: replace(w, plunder_count=1))
+        forgeries = {
+            f"historique effacé des cadres {start} à {k - 1}, rang 1, 80 points": self.with_points(self.reframe(
+                self.reframe(real, start, self.on(home.id, self.plain), stop=k), k, first), self.P, 80)
+            for start in (k - 1, k - 3, 2, 1, 0)}
+        forgeries["historique ramené à (1, 1) avant 16, rang 2, 50 points"] = self.with_points(self.reframe(
+            self.reframe(real, 0, first, stop=k), k, self.on(home.id, lambda w: replace(w, plunder_count=2))),
+            self.P, 50)
+        forgeries["cadre d'ouverture seul sans historique"] = self.reframe(
+            real, 0, self.on(home.id, self.plain), stop=1)
+        forgeries["rang 5 et 20 points"] = self.with_points(self.reframe(
+            real, k, self.on(home.id, lambda w: replace(w, plunder_count=5))), self.P, 20)
+        forgeries["délai 1 au lieu de 4 depuis le cadre 16"] = self.reframe(
+            real, k, self.on(home.id, lambda w: replace(w, plunder_countdown=1)))
+        last = len(real.phases) - 1
+        for countdown in (0, 1, 3):
+            forgeries[f"délai {countdown} au cadre final seul"] = self.reframe(
+                real, last, self.on(home.id, lambda w, d=countdown: replace(w, plunder_countdown=d)))
+        forgeries["historique effacé au cadre final"] = self.reframe(real, last, self.on(home.id, self.plain))
+        self.checked(real, verdict, forgeries)
+
+    def test_pillage_d_un_monde_en_recuperation(self):
+        # Défaut M1 : le délai se lisait du cadre qui précède « 16 » ; ramené à 1, le pillage refusé en vrai
+        # (`pillage_monde_en_recuperation`) passait pour appliqué, avec ses 50 points.
+        from nebula.coloniser import ordinary_plunder_loss
+        b = self.bench
+        home = self.pillaged(self.home(self.P), 1, 3)
+        real, verdict = b.cycle(b.scene({}, worlds=(home,)),
+                                {self.P: [Order("p1", self.P, Action.PLUNDER_WORLD, home.id)]})
+        self.assertEqual([(o.applied, o.reason) for o in real.outcomes], [(False, "pillage_monde_en_recuperation")])
+        k, last, lost = self.index(real, "16"), len(real.phases) - 1, ordinary_plunder_loss(home.population)
+        fake = self.reframe(real, 0, self.on(home.id, lambda w: replace(w, plunder_countdown=1)), stop=k)
+        fake = self.reframe(fake, k, self.on(home.id, lambda w: replace(
+            w, plunder_count=2, plunder_countdown=4, population=home.population - lost)), stop=last)
+        fake = self.reframe(fake, last, self.on(home.id, lambda w: replace(
+            w, plunder_count=2, plunder_countdown=4, population=home.population - lost,
+            active=min(w.active, home.population - lost))))
+        events = [e for e in fake.events if not (e.kind == "croissance" and e.subject == home.id)]
+        at = next((i for i, e in enumerate(events) if e.phase in ("piratage", "17", "mise_au_point")), len(events))
+        events.insert(at, Event("16", "pillage_monde", home.id, self.P, None, lost))
+        fake = replace(fake, events=tuple(events),
+                       outcomes=tuple(replace(o, applied=True, reason=None) for o in fake.outcomes),
+                       draws=tuple(d for d in fake.draws if not (d.key[3] == "croissance" and d.key[4] == home.id)))
+        self.checked(real, verdict, {"délai ramené à 1 avant 16, pillage appliqué, 50 points":
+                                     self.with_points(fake, self.P, 50)})
+
+    def test_delai_decremente_a_la_mise_au_point(self):
+        # Sans aucun ordre : l'historique d'un monde pillé ne s'efface pas, son rang ne change pas, son délai baisse
+        # de 1 au cadre final ; un monde jamais pillé ne reçoit pas d'historique.
+        b = self.bench
+        home, other = self.pillaged(self.home(self.P), 3, 3), self.home(self.A)
+        ready = self.pillaged(self.home(self.E), 2, 0)
+        real, verdict = b.cycle(b.scene({}, worlds=(home, ready)), {})
+        finals = {w.id: w for w in real.final.worlds}
+        self.assertEqual((finals[home.id].plunder_count, finals[home.id].plunder_countdown), (3, 2))
+        self.assertEqual((finals[ready.id].plunder_count, finals[ready.id].plunder_countdown), (2, 0))  # Plancher.
+        last = len(real.phases) - 1
+        forgeries = {
+            "historique effacé au cadre final, sans bombe": self.reframe(real, last, self.on(home.id, self.plain)),
+            "historique effacé depuis le cadre 14, sans bombe": self.reframe(
+                real, self.index(real, "14"), self.on(home.id, self.plain)),
+            "historique effacé depuis le cadre 1": self.reframe(real, 1, self.on(home.id, self.plain)),
+            "rang 3 devenu 1 au cadre final": self.reframe(
+                real, last, self.on(home.id, lambda w: replace(w, plunder_count=1))),
+            "monde jamais pillé dit pillé (1, 4) au cadre final": self.reframe(
+                real, last, self.on(other.id, lambda w: self.pillaged(w, 1, 4))),
+            "monde jamais pillé dit pillé (1, 0) depuis le cadre 16": self.reframe(
+                real, self.index(real, "16"), self.on(other.id, lambda w: self.pillaged(w, 1, 0))),
+            "délai décrémenté dès le cadre 17": self.reframe(
+                real, self.index(real, "17"), self.on(home.id, lambda w: replace(w, plunder_countdown=2)), stop=last),
+        }
+        for countdown in (0, 1, 3, 4):
+            forgeries[f"délai {countdown} au cadre final"] = self.reframe(
+                real, last, self.on(home.id, lambda w, d=countdown: replace(w, plunder_countdown=d)))
+        self.checked(real, verdict, forgeries)
+
+    # ----------------------------------------------------------------- M3 : MP des mondes et des flottes (NBL-D326)
+
+    def merchant(self, lot):
+        b = self.bench
+        home = replace(self.home(self.Ma), mp=30)
+        first, second = [f for f in b.state0.fleets if f.owner == self.Ma][:2]
+        berth = {"vc": 2, "vt": 4, "cargo_mp": 0, "peaceful": True}
+        g = b.scene({first.id: (home.id, berth), second.id: (home.id, berth)}, worlds=(home,))
+        return home, first, second, b.cycle(g, {self.Ma: lot(first)} if lot else {})
+
+    def test_chargement_de_mp_invente_sans_ordre(self):
+        # Défaut M3 : sans ordre de chargement (`if loads:`), le passage du cadre « 12 » au cadre « 13 » n'était pas
+        # contrôlé ; avec un ordre, seule la flotte de l'ordre l'était. Une cargaison de MP s'inventait sans évènement.
+        for name, lot in (("aucun ordre", None),
+                          ("chargement d'une autre flotte", lambda f: [Order("c1", self.Ma, Action.LOAD_MP, f.id,
+                                                                             None, 5)]),
+                          ("déchargement sans cargaison", lambda f: [Order("d1", self.Ma, Action.UNLOAD_MP, f.id)])):
+            with self.subTest(lot=name):
+                home, first, second, (real, verdict) = self.merchant(lot)
+                k, last = self.index(real, "13"), len(real.phases) - 1
+                stock = lambda d: self.on(home.id, lambda w: replace(w, mp=w.mp + d))
+                cargo = lambda d: self.on(second.id, lambda f: replace(f, cargo_mp=f.cargo_mp + d))
+                forgeries = {
+                    "+4 MP à bord depuis le cadre 13, −4 au monde, sans évènement": self.reframe(
+                        real, k, stock(-4), cargo(4)),
+                    "+4 MP à bord depuis le cadre 13, rien retiré au monde": self.reframe(real, k, None, cargo(4)),
+                    "+6 MP à bord au cadre final seul": self.reframe(real, last, None, cargo(6)),
+                    "+40 MP à bord (au-delà de la place) au cadre final": self.reframe(real, last, None, cargo(40)),
+                    "+4 MP à bord depuis le cadre 8": self.reframe(real, self.index(real, "8"), None, cargo(4)),
+                    "+4 MP à bord depuis le cadre 1": self.reframe(real, 1, None, cargo(4)),
+                    "+4 MP à bord dès le cadre d'ouverture": self.reframe(real, 0, None, cargo(4)),
+                    "+10 MP au monde au cadre final": self.reframe(real, last, stock(10)),
+                    "+10 MP au monde depuis le cadre 13": self.reframe(real, k, stock(10)),
+                    "+10 MP au monde depuis le cadre 16": self.reframe(real, self.index(real, "16"), stock(10)),
+                    "−10 MP au monde depuis le cadre 17": self.reframe(real, self.index(real, "17"), stock(-10)),
+                    "+10 MP au monde dès le cadre d'ouverture": self.reframe(real, 0, stock(10)),
+                    "flotte passée en guerre au cadre 13": self.reframe(
+                        real, k, None, self.on(second.id, lambda f: replace(f, peaceful=False))),
+                }
+                invented = replace(self.reframe(real, last, stock(3)), events=real.events + (
+                    Event("mise_au_point", "extraction_mp", home.id, self.Ma, None, 3),))
+                forgeries["extraction inventée sur un monde sans mine (évènement et +3 MP)"] = invented
+                self.checked(real, verdict, forgeries)
+
+    def test_cargaison_et_stock_avec_un_chargement_reel(self):
+        home, first, second, (real, verdict) = self.merchant(
+            lambda f: [Order("c1", self.Ma, Action.LOAD_MP, f.id, None, 5)])
+        self.assertEqual([(e.subject, e.amount) for e in real.events if e.kind == "chargement_mp"], [(first.id, 5)])
+        last = len(real.phases) - 1
+        self.checked(real, verdict, {
+            "cargaison de la flotte chargée +3 au cadre final seul": self.reframe(
+                real, last, None, self.on(first.id, lambda f: replace(f, cargo_mp=f.cargo_mp + 3))),
+            "cargaison de la flotte chargée −3 au cadre final seul": self.reframe(
+                real, last, None, self.on(first.id, lambda f: replace(f, cargo_mp=f.cargo_mp - 3))),
+            "cargaison de la flotte chargée −3 depuis le cadre 16": self.reframe(
+                real, self.index(real, "16"), None, self.on(first.id, lambda f: replace(f, cargo_mp=f.cargo_mp - 3))),
+            "stock du monde +10 au cadre final": self.reframe(
+                real, last, self.on(home.id, lambda w: replace(w, mp=w.mp + 10))),
+        })
+
+    def test_cargaison_d_une_flotte_piratee(self):
+        # D19 : la flotte prise garde sa cargaison de MP dans la limite de la capacité du Pirate ; ni plus, ni moins.
+        b = self.bench
+        fp, fe = b.fleet(self.P), b.fleet(self.E)
+        busy = {f.world for f in b.state0.fleets}
+        calm = next(w for w in b.state0.worlds if w.owner is None and w.kind == "ordinaire" and not w.vi + w.vp
+                    and w.id not in busy and not w.population)
+        cars = {p.id: p.car for p in b.state0.players}
+        players = tuple(replace(p, car=cars[self.P] + 1) if p.id == self.E else p for p in b.state0.players)
+        g = b.scene({fp.id: (calm.id, {"vc": 60}),
+                     fe.id: (calm.id, {"vc": 3, "vt": 2, "cargo_mp": 3 + 2 * (cars[self.P] + 1), "peaceful": True})},
+                    players=players)
+        real, verdict = b.cycle(g, {})
+        self.assertEqual([(e.subject, e.amount) for e in real.events
+                          if e.kind == "perte_mp_changement_proprietaire"], [(fe.id, 2)])
+        taken = next(f for f in real.final.fleets if f.id == fe.id)
+        self.assertEqual((taken.owner, taken.cargo_mp), (self.P, 3 + 2 * cars[self.P]))
+        k, last = self.index(real, "piratage"), len(real.phases) - 1
+        cargo = lambda d: self.on(fe.id, lambda f: replace(f, cargo_mp=f.cargo_mp + d))
+        self.checked(real, verdict, {
+            "excédent gardé depuis le cadre du piratage": self.reframe(real, k, None, cargo(2)),
+            "cargaison vidée au piratage": self.reframe(real, k, None, cargo(-3)),
+            "excédent rendu au cadre final seul": self.reframe(real, last, None, cargo(2)),
+            "excédent perdu dès le cadre 16": self.reframe(real, k - 1, None, cargo(-2), stop=k),
+        })
+
+    def test_suite_des_cadres(self):
+        # Les règles par cadre supposent la suite de cadres de `complet/1` : un cadre « 13 » ou « 14 » ajouté, un
+        # cadre retiré ou renommé sont refusés.
+        home, first, second, (real, verdict) = self.merchant(None)
+        self.assertEqual(tuple(p.phase for p in real.phases), _checkpoint._COMPLETE_FRAMES)
+        k = self.index(real, "13")
+        self.checked(real, verdict, {
+            "cadre 13 doublé": replace(real, phases=real.phases[:k + 1] + real.phases[k:]),
+            "cadre 9 retiré": replace(real, phases=tuple(p for p in real.phases if p.phase != "9")),
+            "cadre 17 renommé 14": replace(real, phases=tuple(
+                replace(p, phase="14") if p.phase == "17" else p for p in real.phases)),
+        })
+
+    # ----------------------------------------------------------------- M2 : monde pillé (NBL-D327)
+
+    def test_population_du_monde_pille(self):
+        # Défaut M2 : le pillage « touchait » le monde, dont la population de tous les cadres se lisait alors du
+        # résultat. Seul ordre touchant : la population vaut celle de l'ouverture, puis celle-ci moins la perte.
+        b = self.bench
+        home = self.home(self.E)
+        real, verdict = b.cycle(b.scene({}), {self.E: [Order("p1", self.E, Action.PLUNDER_WORLD, home.id)]})
+        lost = next(e.amount for e in real.events if e.kind == "pillage_monde")
+        k, last = self.index(real, "16"), len(real.phases) - 1
+        self.assertGreater(lost, 0)
+        self.assertEqual([next(w.population for w in p.worlds if w.id == home.id) for p in real.phases[:last]],
+                         [home.population] * k + [home.population - lost] * (last - k))
+        forgeries = {}
+        for delta in (2, -2):
+            shift = self.on(home.id, lambda w, d=delta: replace(w, population=w.population + d))
+            forgeries[f"population {delta:+d} depuis le cadre 5"] = self.reframe(real, self.index(real, "5"), shift)
+            forgeries[f"population {delta:+d} depuis le cadre 14"] = self.reframe(real, self.index(real, "14"), shift)
+            forgeries[f"population {delta:+d} depuis le cadre 17"] = self.reframe(real, k + 2, shift)
+            forgeries[f"population {delta:+d} au cadre final seul"] = self.reframe(real, last, shift)
+            forgeries[f"population {delta:+d} au cadre d'ouverture seul"] = self.reframe(real, 0, shift, stop=1)
+        self.checked(real, verdict, forgeries)
+
+    def test_limite_connue_monde_touche_par_une_emigration(self):
+        # NBL-D328, limite gardée : le point de reprise n'est pas un rejeu complet du tour. Sur un monde touché par
+        # une émigration, la population des cadres reste lue du résultat ; une industrie construite par le lot peut
+        # être retirée avec son motif. Ces deux contrefaçons sont ACCEPTÉES aujourd'hui : ce test les fixe pour que
+        # le rejeu complet du lot S2 les fasse échouer (il faudra alors inverser ces deux assertions).
+        b = self.bench
+        home = self.home(self.E)
+        target = next(w for w in b.state0.worlds if w.id == home.links[0])
+        real, verdict = b.cycle(b.scene({}), {self.E: [Order("e1", self.E, Action.EMIGRATE, home.id, target.id, 2)]})
+        self.assertIsNone(verdict(real))
+        fake = self.reframe(real, self.index(real, "14"),
+                            self.on(target.id, lambda w: replace(w, population=w.population + 1)))
+        self.assertIsNone(verdict(fake))
+        real, verdict = b.cycle(b.scene({}), {self.E: [Order("i1", self.E, Action.BUILD_INDUSTRY, home.id, None, 1)]})
+        self.assertIsNone(verdict(real))
+        fake = bumped(self.reframe(real, self.index(real, "6"),
+                                   self.on(home.id, lambda w: replace(w, industries=w.industries - 1))),
+                      self.E, "industries", -1)
+        self.assertIsNone(verdict(fake))
+        # Dans les bornes seulement : une industrie de plus que celles du lot reste refusée (NBL-D316).
+        self.assertEqual(verdict(bumped(self.reframe(
+            real, self.index(real, "6"), self.on(home.id, lambda w: replace(w, industries=w.industries + 1))),
+            self.E, "industries", 1)), "reprise")
+
+    def test_autres_profils_inchanges(self):
+        # Tout est gardé par `complete_supported` : hors de `complet/1`, le contrôle rend vrai sans lire le résultat.
+        from types import SimpleNamespace
+        self.assertTrue(_checkpoint._valid_complete_replays(
+            SimpleNamespace(profile=EXPLORER_MEVA_MINES_PROFILE), (), None))
+        self.assertEqual(_checkpoint._plunder_history(World("1", (), (0, 0), "a", 9, 20, 0, 0, 0, 0)), None)
 
 
 class NamedMineTests(unittest.TestCase):
