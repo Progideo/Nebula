@@ -20,7 +20,7 @@ from .coloniser import (
     population_capture_supported, POPULATION_CARGO_SHRINK, POPULATION_UNLOADS, convert_cargo_supported,
     repeated_population_orders, ROBOT_CARGO_ACTIONS, robot_cargo_supported, WORLD_FIRE_ACTIONS, world_fire_martyrs_supported,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
-    capture_supported, combat_fallback_supported, hidden_blockade_supported, hidden_budget_supported, crossed_routes_supported, robotron_combat_supported, construction_supported, explorer_meva_mines_supported,
+    capture_supported, combat_fallback_supported, complete_supported, hidden_blockade_supported, hidden_budget_supported, crossed_routes_supported, robotron_combat_supported, construction_supported, explorer_meva_mines_supported,
     explorer_meva_supported,
     fleet_ambush_supported, mp_contention_supported,
     empty_fleet_capture_supported, exclusive_conflicts,
@@ -338,6 +338,16 @@ class PlunderedNamedWorldIntel(NamedWorldIntel, PlunderedWorldIntel):
 
 
 @dataclass(frozen=True)
+class PlunderedBombedWorldIntel(BombedWorldIntel, PlunderedWorldIntel):
+    """NBL-D319 (`complet/1`) : monde bombé puis pillé à nouveau ; la marque `M#` et le décompte `Pi` sont publiés
+    ensemble (R02 § VII.1.4 p. 39 : un monde bombé est « vierge de pillage », il peut donc être pillé de nouveau)."""
+
+    def __post_init__(self):
+        BombedWorldIntel.__post_init__(self)
+        PlunderedWorldIntel.__post_init__(self)
+
+
+@dataclass(frozen=True)
 class OwnFleet:
     id: str
     world: str
@@ -442,7 +452,7 @@ class _KnowledgeData:
     turn: int
     dep: int
     worlds: tuple[Union[WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
-                        BombedWorldIntel], ...]
+                        BombedWorldIntel, PlunderedBombedWorldIntel], ...]
     own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet, OwnBombFleet, OwnPopulationFleet, OwnConvertFleet,
                             OwnRobotFleet], ...]
     encounters: tuple[str, ...] = ()
@@ -525,8 +535,12 @@ def validate(
     own_unloadable_treasures: frozenset[str] = frozenset(),
     own_role: Optional[str] = None,
     own_car: Optional[int] = None,
+    own_pending_mines: frozenset[str] = frozenset(),
 ) -> Review:
     """Valide la vue publiée, avec une autorisation propre optionnelle au dépôt.
+
+    `own_pending_mines` (NBL-D307, `complet/1` seulement) : mondes du joueur dont une avance minière de MEVA attend
+    au registre de l'Explorateur ; donnée propre, que le dépôt lit sur l'instantané. Sans effet hors de `complet/1`.
 
     `own_role` : classe du joueur lui-même, que le dépôt tient de sa fiche (NBL-D104). Elle fixe
     le coût des industries quand le rapport ne la publie pas (rapport du tour zéro, Pirate).
@@ -1373,6 +1387,13 @@ def validate(
         diagnostics = [d for d in diagnostics
                        if d.code != "place_a_verifier_au_poids_5" or not crowded.intersection(d.orders)]
         diagnostics.extend(parity)
+    if complete_supported(profile):
+        # Lot S1-c (NBL-D287 et suivantes) : garde NBL-D70 des sept classes de `complet/1`, ici pour que l'aperçu et
+        # le brouillon l'annoncent comme le dépôt.
+        from ._complete_guard import complete_diagnostics
+        diagnostics.extend(Diagnostic(*found) for found in complete_diagnostics(
+            view, orders, foreign_fleets=foreign_fleets, own_role=own_role, own_car=own_car,
+            own_pending_mines=own_pending_mines))
     return Review(tuple(diagnostics))
 
 
@@ -2103,13 +2124,16 @@ def preview(
     own_unloadable_treasures: frozenset[str] = frozenset(),
     own_role: Optional[str] = None,
     own_car: Optional[int] = None,
+    own_pending_mines: frozenset[str] = frozenset(),
 ) -> Preview:
     """Projette des intentions conditionnelles, jamais des résultats officiels.
 
     `own_role`, `own_car` (lot Q, bloc E, Q36, NBL-D257) : classe et CAR de la fiche, passées à `validate` comme au
-    dépôt ; sans elles, l'aperçu garde le bas de la fourchette du coût des industries et la place non bornée des VT."""
+    dépôt ; sans elles, l'aperçu garde le bas de la fourchette du coût des industries et la place non bornée des VT.
+    `own_pending_mines` (NBL-D307) : passé de même à `validate`, sans effet hors de `complet/1`."""
     review = validate(view, profile, orders, foreign_fleets=foreign_fleets,
-                      own_unloadable_treasures=own_unloadable_treasures, own_role=own_role, own_car=own_car)
+                      own_unloadable_treasures=own_unloadable_treasures, own_role=own_role, own_car=own_car,
+                      own_pending_mines=own_pending_mines)
     if not review.accepted:
         return Preview(review, (), ())
     conditions = {
@@ -2587,7 +2611,13 @@ def project_report(result: Resolution, prior: Knowledge, *,
                             else MiningWorldDetails(*details, w.possession_turns))
         else:
             observed = IndustryWorldDetails(*details, viewer.role) if industrial else WorldDetails(*details)
-        if meva_counts is not None and w.kind == "ordinaire":
+        if meva_counts is not None and w.kind == "ordinaire" and not (
+                # Lot S1 (NBL-D278) : dans `complet/1`, l'indicateur E n'a de format que sur les détails de base
+                # (monde ou mine vus de l'extérieur, sans convertis ni robots) ; ailleurs (détails industriels du
+                # propriétaire, convertis, robots), il est omis jusqu'aux formats publiés du lot S3 (PC32).
+                complete_supported(result.profile)
+                and (type(observed) not in (WorldDetails, MiningWorldDetails)
+                     or w.id in robots or converts is not None and w.id in converts)):
             # Ces profils n'ont pas d'industrie détaillée (T09z-d). T09z-e : une mine
             # possédée garde l'indicateur seul, sans compteur de possession ni avance.
             mines = explorer_meva_mines_supported(result.profile) and type(observed) is MiningWorldDetails
@@ -2607,6 +2637,11 @@ def project_report(result: Resolution, prior: Knowledge, *,
             observed = variant(**{f.name: getattr(observed, f.name) for f in dataclass_fields(observed)},
                                converts=converts[w.id].count, faith=converts[w.id].faith)
         if w.id in robots:
+            if type(observed) is ActiveIndustryMineDetails and complete_supported(result.profile):
+                # Lot S1 (NBL-D278) : dans `complet/1`, une mine robotisée du propriétaire publie ses détails
+                # industriels sans l'activité D13, comme dans la chaîne du Robotron, jusqu'au lot S3 (PC32).
+                observed = IndustryMineDetails(*(getattr(observed, f.name)
+                                                 for f in dataclass_fields(IndustryMineDetails)))
             variant = _ROBOT_VARIANTS.get(type(observed))
             if variant is None:
                 raise ValueError("robots_publies_hors_tranche")
@@ -2615,13 +2650,19 @@ def project_report(result: Resolution, prior: Knowledge, *,
         common = w.id, result.turn, tuple(sorted(w.links)), coordinates, observed
         if isinstance(w, PlunderedWorld):
             record = dict(plunder_count=w.plunder_count, plunder_countdown=w.plunder_countdown)
-            if isinstance(w, NamedWorld):
+            if w.id in bombed and complete_supported(result.profile):
+                # NBL-D319 : la marque `M#` d'un monde bombé reste publiée quand il est pillé de nouveau ; comme
+                # pour tout monde bombé de `complet/1`, le nom est omis (NBL-D278).
+                intel[w.id] = PlunderedBombedWorldIntel(*common, **record)
+            elif isinstance(w, NamedWorld):
                 intel[w.id] = PlunderedNamedWorldIntel(*common, name=w.name, **record)
             else:
                 intel[w.id] = PlunderedWorldIntel(*common, **record)
         elif w.id in bombed:
             # Lot R7 (NBL-D100) : la marque des mondes bombés (`M#`) suit les détails ; la chaîne n'a pas de noms.
-            if isinstance(w, NamedWorld):
+            if isinstance(w, NamedWorld) and not complete_supported(result.profile):
+                # Lot S1 (NBL-D278) : dans `complet/1`, la marque `M#` l'emporte ; le nom d'un monde bombé est omis
+                # jusqu'aux formats publiés du lot S3 (PC32).
                 raise ValueError("monde_bombe_publie_hors_tranche")
             intel[w.id] = BombedWorldIntel(*common)
         else:

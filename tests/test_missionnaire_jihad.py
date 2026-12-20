@@ -147,7 +147,8 @@ class ProfileTests(unittest.TestCase):
                          {a for a in Action if action_supported(M6, a)} | {J})
         self.assertEqual((CATALOGUE[J].phase, CATALOGUE[J].historical, CATALOGUE[J].exclusive), ("1", "J:j", False))
         self.assertEqual(J.value, "declarer_jihad")
-        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
+        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
+                    and n != "COMPLETE_PROFILE"] + [Profile()]
         for profile in profiles:
             # Le lot C5 (`missionnaire-cargaison/1`, NBL-D130) reprend tout ce profil.
             if profile not in (PROFILE, engine.MISSIONARY_CARGO_PROFILE, engine.MISSIONARY_WORLD_FIRE_PROFILE):

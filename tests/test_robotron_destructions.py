@@ -100,7 +100,8 @@ class ProfileTests(unittest.TestCase):
         # Aucun ordre du Robotron n'est ouvert : attaque de robots et bombe restent au catalogue, non raccordées.
         for action in (Action.ROBOT_ATTACK, Action.DROP_BOMB):
             self.assertFalse(action_supported(PROFILE, action))
-        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
+        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
+                    and n != "COMPLETE_PROFILE"] + [Profile()]
         self.assertGreater(len(profiles), 88)
         for profile in profiles:
             # Les lots R2 (`robotron-combat/1`), R3 (`robotron-robots/1`), R4 (`robotron-construction/1`),

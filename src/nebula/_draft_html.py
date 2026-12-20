@@ -341,6 +341,30 @@ _DIAGNOSTICS = {
                                                "peuvent pas y renforcer les protections.",
     "vc_meva_au_dela_des_vc_connus": "La flotte engage plus de VC qu’elle n’en a d’après le rapport et les "
                                      "constructions prévues. Un transfert peut encore compléter.",
+    # Lot S1-c (NBL-D287 à NBL-D294) : garde de la partie complète.
+    "cargaison_et_meva_hors_tranche": "Après ces MEVA, la cargaison de la flotte ne tiendrait plus dans ses "
+                                      "vaisseaux.",
+    "convertis_sur_monde_robotise_hors_tranche": "Une flotte en guerre du Missionnaire ne peut pas encore finir le "
+                                                 "tour avec des VC sur un monde robotisé.",
+    "robots_sur_monde_converti_hors_tranche": "Des robots ne peuvent pas encore être lancés, déchargés ou émigrés "
+                                              "sur un monde où vivent des convertis.",
+    "convertis_au_dela_de_la_population": "Larguer une bombe sur un monde où vivent des convertis n’est pas encore "
+                                          "pris en charge.",
+    "propriete_du_marche_hors_tranche": "Ce marché est neutre ou peut changer de propriétaire ce tour : la livraison "
+                                        "n’est pas encore prise en charge.",
+    "place_apres_meva_a_verifier": "La cargaison doit encore tenir dans la flotte après ces MEVA, à votre CAR.",
+    "cargaison_cadeau_hors_tranche": "Le cadeau d’une flotte qui porte ou charge des populations n’est pas encore "
+                                     "pris en charge.",
+    "mine_robotisee_main_d_oeuvre_hors_tranche": "Une avance minière sur ce monde robotisé demande assez de robots "
+                                                 "pour ses industries et une extraction de 10 MP.",
+    "nom_et_avance_miniere_hors_tranche": "Un monde nommé ne peut pas encore recevoir d’avance minière : le nom "
+                                          "d’un monde dont la mine avance, ou la mise en valeur minière d’un monde "
+                                          "nommé, n’est pas encore pris en charge.",
+    "cargaison_et_piratage_hors_tranche": "Une flotte chargée de populations pourrait être piratée sur ce monde : "
+                                          "le piratage d’une cargaison de populations n’est pas encore pris en charge.",
+    "cargaison_populations_et_trou_noir_hors_tranche": "Une flotte qui porte ou charge des populations ne peut pas "
+                                                       "encore entrer dans un trou noir connu : la traversée peut "
+                                                       "détruire tous ses vaisseaux.",
 }
 _CONDITIONS = {
     # Lot Q, bloc F (Q40) : conditions des ordres désormais proposés (« Z m », « J:j », « E x C », « E x P »).
@@ -1189,6 +1213,7 @@ def render_draft(
     treasure_report: Optional[PublishedTreasureReport] = None, treasure_active: bool = False,
     complete: bool = True, complete_view_token: Optional[str] = None, treasure_selection: Optional[str] = None,
     own_role: Optional[str] = None, fiche_role: Optional[str] = None, fiche_car: Optional[int] = None,
+    fiche_pending_mines: frozenset = frozenset(),
 ) -> str:
     heading = f"Ordres du tour {view.turn + 1:02d}"
     own_treasures = treasure_report.own_treasures if treasure_report is not None else ()
@@ -1199,6 +1224,9 @@ def render_draft(
         if treasure_report is not None else {})
     # Lot Q, bloc E (Q36, NBL-D257) : classe et CAR de la fiche, comme au dépôt (`GameTurns.submit`).
     fiche = {"own_role": fiche_role, "own_car": fiche_car}
+    if fiche_pending_mines:
+        # Seconde revue de S1 (NBL-D318) : registre minier propre, comme au dépôt (NBL-D307) ; `complet/1` seulement.
+        fiche["own_pending_mines"] = fiche_pending_mines
     # Lot Q, bloc F (Q41) : seulement pour un lot que le dépôt accepterait.
     exposures = ()
     simulation = (preview(view, profile, draft.orders, foreign_fleets=foreign_fleets, **treasure_validation, **fiche)

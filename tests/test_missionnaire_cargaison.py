@@ -177,7 +177,8 @@ class ProfileTests(unittest.TestCase):
         for action, (phase, historical) in expected.items():
             self.assertEqual((CATALOGUE[action].phase, CATALOGUE[action].historical, CATALOGUE[action].exclusive),
                              (phase, historical, False))
-        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [Profile()]
+        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
+                    and n != "COMPLETE_PROFILE"] + [Profile()]
         self.assertGreater(len(profiles), 97)
         for profile in profiles:
             # Le lot « Martyrs » (`missionnaire-tirs/1`, NBL-D179) reprend tout ce profil.

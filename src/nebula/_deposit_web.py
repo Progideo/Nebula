@@ -130,7 +130,8 @@ def _preflight(
                         confirmation=dialog, recipients=published_recipients(view, published.known_names, context.profile),
                         treasure_report=published if type(published) is PublishedTreasureReport else None,
                         treasure_active=treasure_web_supported(context.profile),
-                        fiche_role=getattr(context, "fiche_role", None), fiche_car=getattr(context, "fiche_car", None))
+                        fiche_role=getattr(context, "fiche_role", None), fiche_car=getattr(context, "fiche_car", None),
+                        fiche_pending_mines=getattr(context, "fiche_pending_mines", frozenset()))
     return "200 OK", page, None
 
 

@@ -308,7 +308,8 @@ class ProfileTests(unittest.TestCase):
                          {a for a in Action if action_supported(BASE, a)} | {LOAD, UNLOAD})
         for action in (Action.EMIGRATE_CONVERTS, Action.PLUNDER_WORLD, Action.GIFT_FLEET):
             self.assertFalse(action_supported(PROFILE, action))
-        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")] + [engine.Profile()]
+        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
+                    and n != "COMPLETE_PROFILE"] + [engine.Profile()]
         self.assertGreater(len(profiles), 95)
         for profile in profiles:
             # Le lot C3 (`cargaison-populations/2`, NBL-D119) reprend ce profil.

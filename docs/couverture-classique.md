@@ -1,6 +1,6 @@
 # Couverture du classique 2002
 
-Ce tableau complète la [référence approuvée](reference-jeu-2002.md) et les [conditions d’achèvement](plan-achevement.md). Un cas **raccordé** est résolu dans au moins un profil nommé. Une **primitive** est vérifiée à part, sans ordre jouable dans le moteur complet. Un cas **restant** peut nécessiter une convention, une autre phase ou une recette complémentaire. Aucun profil publié ne porte aujourd’hui la totalité de la référence 2002.
+Ce tableau complète la [référence approuvée](reference-jeu-2002.md) et les [conditions d’achèvement](plan-achevement.md). Un cas **raccordé** est résolu dans au moins un profil nommé. Une **primitive** est vérifiée à part, sans ordre jouable dans le moteur complet. Un cas **restant** peut nécessiter une convention, une autre phase ou une recette complémentaire. Aucun profil publié ne porte aujourd’hui la totalité de la référence 2002. Le profil `complet/1`, qui réunit les sept classes, est en construction et non lançable : son socle (lot S1 : admission, barème croisé des destructions, garde du dépôt, point de reprise, finale) est décrit dans [le plan de la partie complète](partie-complete.md#588-fin-du-lot-s1--finale-et-simulations-massives-lot-s1-d) ; les interactions des lots S2 à S4 restent à écrire.
 
 | Phase | Raccordé ou vérifié | Travail restant avant parité |
 | --- | --- | --- |

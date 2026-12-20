@@ -9,7 +9,7 @@ from typing import Optional, Union, get_args, get_origin, get_type_hints
 
 from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
-    Action, BombLedger, ConvertCargo, InvalidTurn, PopulationCargo, RobotCargo, check_convert_cargo, check_robot_cargo, UnsupportedScenario, check_population_cargo, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
+    Action, BombLedger, complete_supported, ConvertCargo, InvalidTurn, PopulationCargo, RobotCargo, check_convert_cargo, check_robot_cargo, UnsupportedScenario, check_population_cargo, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
     PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
@@ -25,6 +25,8 @@ from .coloniser import (
     COMBAT_ACTIONS, duel_supported,
 )
 from . import coloniser as _engine
+from . import destruction_scores as _bareme
+from . import treasure_inventory as _treasures
 from ._combat_turn import IDLE_SHOOTER, IDLE_TARGET
 from ._blockade_turn import BlockadeWindow
 from .industry_blockade import BlockadeOutsideSlice
@@ -44,7 +46,7 @@ from .knowledge import (
     ConvertedWorldDetails, MevaWorldDetails, MiningWorldDetails, OwnTreasure,
     RobotIndustryMineDetails, RobotIndustryWorldDetails, RobotMiningWorldDetails, RobotWorldDetails,
     treasure_order_available,
-    NamedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
+    NamedWorldIntel, PlunderedBombedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
 from ._jihad_turn import Jihad, JihadLedger, JihadLedgerError, WorldRecord, check_jihad_ledger
 from .knowledge import JihadIntel
@@ -143,6 +145,7 @@ _RECORDS = frozenset((
     PublishedNames, NamesFreeze, KnownMilitaryTechnology, OrdinaryTreasure, SpecialTreasurePiece,
     Knowledge, ExplorationLedger, MevaLedger, MevaMinesLedger, ExplorerLedgerEntry, StartPotential,
     WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
+    PlunderedBombedWorldIntel,
     WorldDetails, MiningWorldDetails, IndustryWorldDetails, MevaWorldDetails,
     IndustryMineDetails, ActiveIndustryMineDetails, ActiveMevaMineDetails, ConvertedWorldDetails, Converts,
     ConvertedMiningWorldDetails, ConvertedIndustryWorldDetails, ConvertedIndustryMineDetails, ConvertedActiveIndustryMineDetails,
@@ -454,8 +457,15 @@ def _replayed_conversion(initial, result, present, slack, rest):
         elif left:
             converts[ident] = next(iter(left.items()))
     replay = []
+    fleets = {f.id: f for f in frame.fleets}
+    if _engine.complete_supported(initial.profile):
+        # Lot S1 (NBL-D279) : dans `complet/1`, une bombe construite au poids 15, après le cadre « 14 » et avant la
+        # conversion, a déjà pris 25 VC à sa flotte (`_build_bombs`).
+        for e in result.events:
+            if e.phase == "15" and e.kind == "construction_bombe" and e.subject in fleets:
+                fleets[e.subject] = replace(fleets[e.subject], vc=fleets[e.subject].vc - _engine.BOMB_COST_VC)
     try:
-        _engine._apply_conversion(initial, {w.id: w for w in frame.worlds}, {f.id: f for f in frame.fleets},
+        _engine._apply_conversion(initial, {w.id: w for w in frame.worlds}, fleets,
                                   {p.id: p for p in result.players}, converts, replay, draw, contested)
     except (KeyError, ValueError, InvalidTurn, UnsupportedScenario):
         return False
@@ -536,6 +546,30 @@ def _valid_result_converts(initial, result) -> bool:
     labels = [frame.phase for frame in result.phases]
     if "mise_au_point" not in labels[1:]:
         return False
+    if complete_supported(initial.profile) and any(e.kind == "pillage_monde" for e in events):
+        # NBL-D320 : la perte d'un pillage (poids 16, après la conversion et la capture) se partage au prorata N / C
+        # du monde au cadre qui précède « 16 », avec l'arrondi de NBL-D53 (`_split_cargo_loss`) ; rien d'autre ne
+        # touche les convertis d'un monde entre la conversion et la mise au point. Monde incertain : les deux bornes
+        # suivent le même partage (convertis restants croissants avec les convertis présents).
+        if "16" not in labels[1:]:
+            return False
+        at_16 = {w.id: w.population for w in result.phases[labels.index("16") - 1].worlds}
+        for e in events:
+            if e.kind != "pillage_monde":
+                continue
+            population = at_16.get(e.subject)
+            if type(e.amount) is not int or e.amount < 0 or population is None:
+                return False
+            for faith, held in list(present[e.subject].items()):
+                if held <= 0:
+                    continue
+                if held > population and not slack[e.subject]:
+                    return False
+                high = min(held, population)
+                low = max(0, held - slack[e.subject])
+                left = high - _split_cargo_loss(e.amount, population - high, high)[1]
+                slack[e.subject] = left - (low - _split_cargo_loss(e.amount, population - low, low)[1])
+                present[e.subject][faith] = left
     before = {w.id: w.population for w in result.phases[labels.index("mise_au_point") - 1].worlds}
     final_population = {w.id: w.population for w in result.final.worlds}
     final = {c.world: (c.faith, c.count) for c in result.converts}
@@ -580,6 +614,10 @@ def _valid_result_mp_loads(profile, orders, result):
     if not loads:
         return not flows
     frames = tuple(frame for frame in result.phases if frame.phase in ("12", "13"))
+    if complete_supported(profile):
+        # Lot S1 (NBL-D279) : dans `complet/1`, le poids 12 publie deux étapes (trésors, puis MEVA) ; le chargement
+        # part de la dernière.
+        frames = frames[-2:]
     if tuple(frame.phase for frame in frames) != ("12", "13"):
         return False
     before, after = ({fleet.id: fleet for fleet in frame.fleets} for frame in frames)
@@ -609,6 +647,13 @@ def _valid_result_mp_loads(profile, orders, result):
         return False
     if any(old_worlds[ident].mp < amount for ident, amount in transferred.items()):
         return False
+    if complete_supported(profile):
+        # Lot S1 (NBL-D279) : dans `complet/1`, le poids 13 charge aussi des populations, des convertis et des robots,
+        # que leurs propres contrôles recalculent ; seule la population des mondes peut alors changer en plus des MP.
+        return ({ident: replace(world, population=old_worlds[ident].population) if ident in old_worlds else world
+                 for ident, world in new_worlds.items()}
+                == {ident: replace(world, mp=world.mp - transferred.get(ident, 0))
+                    for ident, world in old_worlds.items()})
     return new_worlds == {ident: replace(world, mp=world.mp - transferred.get(ident, 0))
                           for ident, world in old_worlds.items()}
 
@@ -929,6 +974,9 @@ def _valid_result_robot_cargo(initial, result, orders=None) -> bool:
     landed = _valid_robot_rights_and_kills(initial, orders, result)
     if landed is None:
         return False
+    if complete_supported(initial.profile):
+        # Lot S1-b (NBL-D284) : les points des destructions relèvent du contrôle unique du barème.
+        landed = {}
     for player, count in landed.items():
         if roles.get(player) not in ("empereur", "antiquaire", "robotron"):
             return False  # `populations_tuees_par_robots_decharges_hors_tranche` (NBL-D142).
@@ -937,7 +985,7 @@ def _valid_result_robot_cargo(initial, result, orders=None) -> bool:
         # l'Antiquaire, émigrés comme déchargés, coûtent −1 (les déchargées sont bornées ci-dessus, NBL-D143).
         if e.kind == "populations_tuees" and e.phase == "5" and roles.get(e.player) in ("empereur", "antiquaire"):
             destroyed[e.player] += e.amount
-    for score in result.scores:
+    for score in (() if complete_supported(initial.profile) else result.scores):  # S1-b : barème unique.
         published = dict(score.motives).get("populations_detruites")
         if roles.get(score.player) == "robotron":
             if published != 2 * killed[score.player]:
@@ -1366,7 +1414,9 @@ def _valid_result_world_fire(initial, orders, result) -> bool:
             expected.update(("14", *e) for e in world_fire_events(planned, robotized, emptied))
         else:
             expected.update(("14", *e) for e in world_fire_events(planned, robotized, emptied, faiths, aims))
-            if not _valid_missionary_world_fire(planned, players, aims, result, frozenset(fleets)):
+            # Lot S1-b (NBL-D284) : dans `complet/1`, les points relèvent du contrôle unique du barème.
+            if not complete_supported(initial.profile) and not _valid_missionary_world_fire(
+                    planned, players, aims, result, frozenset(fleets)):
                 return False
         applied = {s.order.id for shot in planned for s in shot.shares}
         reasons = dict((o.id, reason) for o, reason in skipped)
@@ -1387,7 +1437,7 @@ def _valid_result_world_fire(initial, orders, result) -> bool:
     for e in result.events:
         if e.kind in ("industries_detruites_par_tir", "industries_detruites_par_bombe"):
             industries[e.player] += e.amount
-    for score in result.scores:
+    for score in (() if complete_supported(initial.profile) else result.scores):  # S1-b : barème unique.
         if roles.get(score.player) == "robotron":
             if dict(score.motives).get("industries_detruites") != 2 * industries[score.player]:
                 return False
@@ -1456,6 +1506,1077 @@ def _valid_missionary_world_fire(planned, players, aims, result, fleet_ids=froze
             if -motives.get("destructions_en_combat", 0) < ordinary[score.player]:
                 return False
     return True
+
+
+def _valid_complete_destructions(initial, orders, result) -> bool:
+    """Lot S1-b (PC6, PC7, NBL-D284) : contrôle unique des destructions et de leurs points dans `complet/1`.
+
+    Remplace, dans `complet/1` seulement, les recalculs partiels des motifs (`_valid_result_world_fire`,
+    `_valid_missionary_world_fire`, `_valid_result_robot_cargo`, `_valid_destroyed_populations`), écrits chacun pour
+    les sources de sa chaîne. Les traces internes du barème (`bareme:<moyen>:<nature>[:jihad]`) sont recoupées, moyen
+    par moyen, avec les évènements publiés : tirs sur les protections (pertes de VI et VP imputées à la flotte
+    tireuse), tirs sur un monde (pertes de VP et VI, populations et industries détruites), robots
+    (`populations_tuees` des poids 5 et 14), bombes (populations, industries, protections), cargaisons
+    (`populations_detruites_en_cargaison`), embuscades (pertes de VC et VT par auteure) et tirs de flotte (pertes de
+    VC et VT : exactes pour un tir isolé, total par victime et par monde pour un tir concentré, chaque part portée par
+    un tireur de cette victime) ; auteurs et victimes sont les propriétaires de l'état qui précède le poids 14. La
+    décision de Jihad de chaque trace est recalculée (cible du Jihad, monde corrompu sur les compteurs d'ouverture,
+    NBL-D64, NBL-D181), puis tous les motifs du barème (`destruction_scores.MOTIVES`) sont recalculés depuis les
+    traces et comparés aux motifs publiés de chaque joueur.
+    """
+    if not complete_supported(initial.profile):
+        # Revue de S1 (m1, NBL-D312) : contrôle non gardé par le profil, à dessein. Le moteur n'écrit ces traces que
+        # dans `_complete_destruction_scores` (`complet/1`) : aucun profil existant n'en produit, et une reprise
+        # réelle n'est jamais refusée ici ; seule une trace injectée l'est.
+        return not any(isinstance(e.kind, str) and e.kind.startswith(_bareme.TRACE + ":") for e in result.events)
+    roles = {p.id: p.role for p in result.players}
+    traces = []
+    try:
+        for e in result.events:
+            found = _bareme.parse_trace(e.kind)
+            if found is None:
+                continue
+            means, nature, holy = found
+            if e.phase != "14" or e.player not in roles or (e.target is not None and e.target not in roles):
+                return False
+            traces.append(_bareme.Destruction(e.player, means, nature, e.amount, e.target, e.subject, holy))
+    except ValueError:
+        return False
+    labels = [frame.phase for frame in result.phases]
+    if "14" in labels[1:]:
+        before = result.phases[labels.index("14") - 1]
+        fleets, worlds = {f.id: f for f in before.fleets}, {w.id: w for w in before.worlds}
+    elif traces:
+        return False
+    else:
+        fleets, worlds = {}, {}
+    actions = {}
+    for o in orders:
+        if o.action is Action.FIRE_PROTECTIONS or o.action in WORLD_FIRE_ACTIONS:
+            actions[o.subject] = "tir_protections" if o.action is Action.FIRE_PROTECTIONS else "tir_monde"
+    expected, isolated, grouped = Counter(), Counter(), Counter()
+    step = None
+    try:
+        for e in result.events:
+            if e.phase in ("5", "14") and e.kind in _engine.EVENT_DESTRUCTIONS and e.amount and e.player is not None:
+                means, nature = _engine.EVENT_DESTRUCTIONS[e.kind]
+                expected[(means, nature, e.player, e.target, e.subject)] += e.amount
+            if e.phase != "14":
+                continue
+            if e.kind in ("populations_tuees_par_tir", "industries_detruites_par_tir"):
+                nature = "populations" if e.kind == "populations_tuees_par_tir" else "industries"
+                expected[("tir_monde", nature, e.player, e.target, e.subject)] += e.amount
+            elif e.kind in ("perte_vi_combat", "perte_vp_combat") and e.target in actions:
+                expected[(actions[e.target], "vaisseaux", fleets[e.target].owner, e.player, e.subject)] += e.amount
+            elif e.kind == "populations_detruites_en_cargaison":
+                victim = fleets[e.target]
+                expected[("cargaison", "populations", e.player, victim.owner, victim.world)] += e.amount
+            elif e.kind == "embuscade":
+                step = e.target
+            elif e.kind in ("perte_vc_embuscade", "perte_vt_embuscade"):
+                shooter = fleets.get(e.target)
+                owner = (shooter.owner if shooter is not None and shooter.world == step
+                         else worlds[e.target].owner)
+                expected[("embuscade", "vaisseaux", owner, e.player, step)] += e.amount
+            elif e.kind in ("perte_vc_combat", "perte_vt_combat"):
+                site = fleets[e.subject].world
+                if e.target is None:
+                    grouped[(e.player, site)] += e.amount
+                else:
+                    isolated[(fleets[e.target].owner, e.player, site)] += e.amount
+    except (KeyError, TypeError):
+        return False
+    actual, fired = Counter(), Counter()
+    for t in traces:
+        if t.means == "tir":
+            fired[(t.author, t.victim, t.site)] += t.count
+        else:
+            actual[(t.means, t.nature, t.author, t.victim, t.site)] += t.count
+    if actual != +expected or any(t.means == "tir" and t.nature != "vaisseaux" for t in traces):
+        return False
+    # Seconde revue de S1 (NBL-D315) : une destruction par les robots ou par la bombe porte une trace par évènement
+    # publié (`complete_destructions`) : mêmes traces, une à une, et non leur seule somme par auteur.
+    single = Counter((means, nature, e.player, e.target, e.subject, e.amount)
+                     for e in result.events
+                     if e.phase in ("5", "14") and e.kind in _engine.EVENT_DESTRUCTIONS and e.amount
+                     and e.player is not None
+                     for means, nature in (_engine.EVENT_DESTRUCTIONS[e.kind],))
+    if single != Counter((t.means, t.nature, t.author, t.victim, t.site, t.count) for t in traces
+                         if t.means in ("robots", "bombe")):
+        return False
+    rest = Counter(fired)
+    rest.subtract(isolated)
+    if any(n < 0 for n in rest.values()):
+        return False
+    shots = {(e.player, fleets[e.target].owner, fleets[e.target].world) for e in result.events
+             if e.phase == "14" and e.kind == "tir_flotte" and e.target in fleets}
+    share = Counter()
+    for (author, victim, site), n in rest.items():
+        if n:
+            if (author, victim, site) not in shots:
+                return False
+            share[(victim, site)] += n
+    if share != +grouped:
+        return False
+    aims = jihad_targets(result.jihad)
+    corrupted = _engine.destruction_site_corrupted(_engine.corruption_index(initial.jihad),
+                                                   {ident: w.owner for ident, w in worlds.items()})
+    if any(t.holy != _bareme.holy_destruction(t, roles[t.author], aims, corrupted) for t in traces):
+        return False
+    owners = {e.subject: e.target for e in result.events if e.kind == "monde_bombe"}
+    drops = [_bareme.Drop(e.player, e.target, owners.get(e.target)) for e in result.events
+             if e.kind == "largage_bombe"]
+    if any(d.author not in roles for d in drops):
+        return False
+    motives = _bareme.destruction_motives(traces, drops, roles, aims)
+    for score in result.scores:
+        published = {name: points for name, points in score.motives if name in _bareme.MOTIVES}
+        if published != motives.get(score.player):
+            return False
+    return True
+
+
+# Lot S1-c (bloc 8, NBL-D297) : changements de propriétaire d'une flotte publiés par un évènement.
+_FLEET_OWNER_EVENTS = frozenset(("piratage_flotte", "cadeau_flotte", "capture_flotte_vide", "neutralisation_flotte_vide"))
+
+
+def _valid_complete_registers(initial, orders, result) -> bool:
+    """Lot S1-c (bloc 8, NBL-D297) : registres réunis de `complet/1`, recoupés entre eux et avec l'état final.
+
+    Les contrefaçons croisées du générateur (`partie_complete_mesure.py --contrefacons`) passaient sur trois familles
+    que chaque chaîne laissait à une autre : propriétaire final d'une flotte, motifs lus sur l'état final, registre de
+    l'Explorateur. Dans `complet/1` seulement :
+
+    - une flotte de l'ouverture qui change de propriétaire le fait par un évènement publié (piratage, cadeau, capture
+      ou neutralisation d'une flotte vide) vers ce propriétaire (ou le neutre) ;
+    - les motifs que la mise au point lit sur l'état final sont recalculés : Empereur (populations sans les robots,
+      industries, industries actives, capacité minière hors pillage), Pirate (flottes possédées), Missionnaire (mondes
+      possédés, mondes entièrement convertis, convertis), Robotron (mondes robotisés) ;
+    - registre de l'Explorateur : compteurs E (ouverture, plus chaque mise en valeur du poids 12, puis les
+      observations de la mise au point, recalculées par `settle_explorers` sur l'état final), croissance (ouverture plus
+      les VC de MEVA P, lus sur le plafond du cadre du poids 12 : +5 par VC), mémoire des Explorateurs, potentiels
+      d'exploration et leurs motifs ; avance minière (`_valid_meva_mining`).
+    """
+    if not complete_supported(initial.profile):
+        return True
+    final = result.final
+    opening = {f.id: f.owner for f in initial.fleets}
+    explained = defaultdict(set)
+    for e in result.events:
+        if e.kind in _FLEET_OWNER_EVENTS:
+            explained[e.subject].add(None if e.kind == "neutralisation_flotte_vide" else
+                                     e.target if e.kind == "cadeau_flotte" else e.player)
+    for f in final.fleets:
+        if f.id in opening and f.owner != opening[f.id] and f.owner not in explained[f.id]:
+            return False
+    roles = {p.id: p.role for p in result.players}
+    robots = set(result.robots or ())
+    faithful = defaultdict(dict)
+    for c in result.converts or ():
+        faithful[c.faith][c.world] = c.count
+    for score in result.scores:
+        motives = dict(score.motives)
+        owned = [w for w in final.worlds if w.owner == score.player]
+        role = roles.get(score.player)
+        expected = {}
+        if role == "empereur":
+            expected = {"populations": sum(w.population for w in owned if w.id not in robots) // 10,
+                        "industries": sum(w.industries for w in owned),
+                        "industries_actives": sum(w.active for w in owned),
+                        "capacite_miniere": sum(w.mining_capacity for w in owned
+                                                if not getattr(w, "plunder_countdown", 0))}
+        elif role == "pirate":
+            expected = {"flottes_possedees": 5 * sum(f.owner == score.player for f in final.fleets)}
+        elif role == "missionnaire":
+            mine = faithful[score.player]
+            expected = {"mondes_possedes": 5 * len(owned),
+                        "mondes_convertis": 20 * sum(mine.get(w.id) == w.population for w in owned),
+                        "convertis": sum(mine.values()) // 10}
+        elif role == "robotron":
+            expected = {"mondes_robotises": 20 * sum(w.id in robots for w in owned)}
+        # Lot S1-d (NBL-D304) : ces motifs sont publiés à chaque tour, même à zéro ; un motif retiré est refusé.
+        if any(motives.get(name) != value for name, value in expected.items()):
+            return False
+        if score.total != next(p.score for p in initial.players if p.id == score.player) + score.delta:
+            return False
+    if not _valid_complete_final_scores(initial, result):
+        return False
+    if result.jihad is not None and initial.jihad is not None:
+        # Lot S1-d (NBL-D304) : compteurs de possession et premiers propriétaires du registre du Jihad (NBL-D65),
+        # refaits par la mise au point sur le registre d'ouverture, l'état final et les captures publiées.
+        from ._jihad_turn import settle_counters
+        if settle_counters(JihadLedger(result.jihad.jihads, initial.jihad.worlds), final.worlds,
+                           result.events).worlds != result.jihad.worlds:
+            return False
+    ledger, before = result.exploration, initial.exploration
+    if ledger is None or before is None:
+        return True
+    from ._exploration_turn import settle_explorers
+    labels = [frame.phase for frame in result.phases]
+    caps_after = caps_before = {}
+    if "12" in labels:
+        last = len(labels) - 1 - labels[::-1].index("12")
+        caps_after = {w.id: w.cap for w in result.phases[last].worlds}
+        caps_before = {w.id: w.cap for w in result.phases[last - 1].worlds}
+    counts, growth = Counter(dict(before.counts)), Counter(dict(getattr(before, "growth", ())))
+    for e in result.events:
+        if e.kind == "mise_en_valeur":
+            counts[e.subject] += e.amount
+            raised = caps_after.get(e.subject, 0) - caps_before.get(e.subject, 0)
+            if raised % 5 or not 0 <= raised // 5 <= e.amount:
+                return False
+            growth[e.subject] += raised // 5
+    if hasattr(ledger, "growth") and dict(ledger.growth) != {k: v for k, v in growth.items() if v}:
+        return False
+    if hasattr(ledger, "mining") and not _valid_meva_mining(initial, result, caps_before, caps_after, labels):
+        return False
+    meva = {s.player: dict(s.motives).get("mises_en_valeur", 0) for s in result.scores}
+    if hasattr(ledger, "growth"):
+        # Lot S1-d (NBL-D304) : points des mises en valeur (R02 § VI.6 p. 33 : 20 par MEVA appliquée), repartagés
+        # entre les sacrifices publiés de chaque monde avec les tirages du résultat.
+        expected_meva = _meva_points(result)
+        if expected_meva is None or any(meva[entry.player] != expected_meva[entry.player]
+                                        for entry in before.explorers if entry.player in meva):
+            return False
+    bare = replace(result, scores=tuple(replace(s, motives=tuple(m for m in s.motives if m[0] not in (
+        "localisations", "observations", "potentiel_exploration", "mises_en_valeur"))) for s in result.scores))
+    try:
+        motives, expected = settle_explorers(bare, replace(ledger, explorers=before.explorers,
+                                                           counts=tuple(sorted((k, v) for k, v in counts.items())),
+                                                           starts=before.starts),
+                                             meva if hasattr(ledger, "growth") else None)
+    except (ValueError, KeyError, TypeError):
+        return False
+    if (expected.counts, expected.explorers, expected.starts) != (ledger.counts, ledger.explorers, ledger.starts):
+        return False
+    for score in result.scores:
+        if score.player in motives:
+            published = tuple(m for m in score.motives if m[0] in (
+                "localisations", "observations", "potentiel_exploration", "mises_en_valeur"))
+            if published != motives[score.player]:
+                return False
+    return True
+
+
+def _meva_points(result):
+    """Lot S1-d (NBL-D304) : points des MEVA par joueur, comme `meva.settle_meva` (20 points par VC appliqué, partagés
+    au prorata des VC sacrifiés, D35), depuis les évènements `sacrifice_meva` et `mise_en_valeur` du poids 12 et les
+    tirages du résultat. `None` si un tirage manque."""
+    from .score_split import SplitContext, split_points
+    drawn = {d.key: d for d in result.draws}
+
+    def draw(key, bound):
+        d = drawn.get(key)
+        if d is None or d.bound != bound:
+            raise LookupError(key)
+        return d.value
+
+    given, applied = defaultdict(Counter), {}
+    for e in result.events:
+        if e.phase == "12" and e.kind == "sacrifice_meva":
+            given[e.target][e.player] += e.amount
+        elif e.kind == "mise_en_valeur":
+            applied[e.subject] = e.amount
+    points = Counter()
+    try:
+        for world in sorted(given):
+            points.update(dict(split_points(SplitContext(result.game, result.turn, "12", "points-meva", world),
+                                            20 * applied.get(world, 0), given[world], draw).points))
+    except (ValueError, LookupError, TypeError):
+        return None
+    return points
+
+
+# Lot S1-d (NBL-D304) : vocabulaire fermé des motifs de score de `complet/1`.
+_TREASURE_MOTIVES = ("tresors_ordinaires", "tresors_speciaux", "tresors_musees", "tresors_familles",
+                     "bonus_final_musees", "bonus_final_familles", "bonus_final_tomes", "bonus_final_collections")
+_COMPLETE_MOTIVES = frozenset((
+    "populations", "industries", "industries_actives", "capacite_miniere", "livraisons_mp", "flottes_possedees",
+    "mondes_possedes", "mondes_convertis", "convertis", "mondes_robotises", "martyrs", "pillages",
+    "localisations", "observations", "potentiel_exploration", "mises_en_valeur",
+) + _bareme.MOTIVES + _TREASURE_MOTIVES)
+_ROLE_MOTIVES = {
+    "populations": "empereur", "industries": "empereur", "industries_actives": "empereur",
+    "capacite_miniere": "empereur", "livraisons_mp": "marchand", "flottes_possedees": "pirate",
+    "mondes_possedes": "missionnaire", "mondes_convertis": "missionnaire", "convertis": "missionnaire",
+    "martyrs": "missionnaire", "mondes_robotises": "robotron", "localisations": "explorateur",
+    "observations": "explorateur", "potentiel_exploration": "explorateur", "mises_en_valeur": "explorateur",
+}
+
+
+def _valid_complete_final_scores(initial, result) -> bool:
+    """Lot S1-d (PC9, NBL-D302 à NBL-D304) : scores de `complet/1`, tour terminal compris.
+
+    Le classement final n'est pas conservé : `GamePublication.own_archive` le déduit des totaux du dernier tour
+    publié. Il suffit donc que chaque total soit le score d'ouverture plus les motifs (contrôlé par l'appelant) et que
+    chaque motif soit recalculé ou borné :
+
+    - vocabulaire fermé, un motif au plus par nom, chaque motif de classe réservé à sa classe (R02 § VI.1 à VI.7 ;
+      `pillages` vaut pour toutes : −40 au pilleur qui n'est pas Pirate) ;
+    - points des trésors, des musées et des familles recalculés sur l'inventaire et l'état final ; bonus finaux
+      (musées, familles, tomes, collections : R02 § III.6 p. 13, § VI.3 pp. 28–29) recalculés au dernier tour et
+      refusés à tout autre tour. Aucune autre classe n'a de bonus final : tout autre nom est hors du vocabulaire.
+    """
+    final = result.final
+    players = {p.id: p for p in result.players}
+    worlds, fleets = {w.id: w for w in final.worlds}, {f.id: f for f in final.fleets}
+    treasures = result.treasures or ()
+    try:
+        ordinary = _treasures.treasure_motives(treasures, players, worlds, fleets) if treasures else {}
+        collections = _treasures.collection_motives(
+            treasures, players, worlds, fleets, final=initial.turn == initial.final_turn,
+            families_supported=_engine.treasure_families_supported(initial.profile)) if treasures else {}
+    except (ValueError, KeyError, TypeError):
+        return False
+    for score in result.scores:
+        names = [name for name, _ in score.motives]
+        if len(set(names)) != len(names) or not set(names) <= _COMPLETE_MOTIVES:
+            return False
+        player = players.get(score.player)
+        if player is None or any(_ROLE_MOTIVES.get(name, player.role) != player.role for name in names):
+            return False
+        if any(type(points) is not int for _, points in score.motives):
+            return False
+        published = tuple(m for m in score.motives if m[0] in _TREASURE_MOTIVES)
+        if published != ordinary.get(score.player, ()) + collections.get(score.player, ()):
+            return False
+    return True
+
+
+
+def _valid_complete_bombs(initial, orders, result, before, after) -> bool:
+    """Revue de S1 (B2 e, f, h ; NBL-D310) : largages et mondes bombés de `complet/1`, recalculés.
+
+    `before`, `after` : cadres qui encadrent le poids 14. Les `largage_bombe` sont exactement les `DROP_BOMB` du lot
+    gelé (tous appliqués, NBL-D97), au nom de leur auteur, sur le monde d'orbite de la flotte au cadre « 14 ». Chaque
+    monde bombé porte un seul `monde_bombe` : au nom du premier largueur du lot (de la première flotte si plusieurs
+    joueurs, NBL-D239), avec pour cible le propriétaire du monde au moment du largage et pour montant sa population
+    d'alors. Le monde du largage est celui du cadre qui précède « 14 », après les tirs du même poids (populations ou
+    robots tués, industries détruites, VP et VI perdus, monde vidé donc neutre) : aucune autre règle ne touche un
+    monde bombé avant sa bombe (les attaques de robots y attendent la bombe, NBL-D239). Les totaux détruits par
+    nature (humains ou robots, industries, protections, MP) sont ceux de ce monde.
+    """
+    worlds = {w.id: w for w in before.worlds}
+    positions = {f.id: f.world for f in after.fleets}
+    drops = [o for o in orders if o.action is Action.DROP_BOMB]
+    published = [e for e in result.events if e.kind == "largage_bombe"]
+    if len({o.subject for o in drops}) != len(drops) or sorted(
+            ("14", o.subject, o.player, positions.get(o.subject)) for o in drops) != sorted(
+            (e.phase, e.subject, e.player, e.target) for e in published):
+        return False  # Comparés en multi-ensemble : l'ordre des largages est celui du moteur, pas celui du lot gelé.
+    droppers = defaultdict(list)
+    for o in drops:
+        droppers[positions[o.subject]].append((o.subject, o.player))
+    hits = [e for e in result.events if e.kind == "monde_bombe"]
+    if sorted(e.subject for e in hits) != sorted(droppers) or any(e.phase != "14" for e in hits):
+        return False
+    robotized = _robotized_before_fourteen(initial, result)
+    kinds = dict(_BOMB_PARTS)
+    bombed = {w.id: w for w in after.worlds}
+    for hit in hits:
+        w = worlds.get(hit.subject)
+        if w is None:
+            return False
+        if isinstance(bombed.get(hit.subject), PlunderedWorld):
+            # NBL-D319 : un monde bombé est « vierge de pillage » (R02 § VII.1.4 p. 39). Ce contrôle ne voit que le
+            # cadre « 14 » ; les cadres suivants, cadre final compris, sont tenus par `_complete_anchor_fault`
+            # (NBL-D324).
+            return False
+        population, industries, ships, owner = w.population, w.industries, w.vi + w.vp, w.owner
+        robots = hit.subject in robotized
+        totals = Counter()
+        for e in result.events:
+            if e is hit:
+                break
+            if e.phase != "14" or e.subject != hit.subject or (e.amount is not None and type(e.amount) is not int):
+                continue
+            if e.kind in ("populations_tuees_par_tir", "robots_detruits_par_tir"):
+                population -= e.amount
+            elif e.kind == "industries_detruites_par_tir":
+                industries -= e.amount
+            elif e.kind in ("perte_vi_combat", "perte_vp_combat"):
+                ships -= e.amount
+            elif e.kind == "monde_vide_apres_tir":
+                owner, robots = None, False
+        for e in result.events:
+            if e.phase == "14" and e.subject == hit.subject and e.kind in kinds:
+                if type(e.amount) is not int or e.amount < 1:
+                    return False
+                totals[kinds[e.kind]] += e.amount
+        present = droppers[hit.subject]
+        first = min(present)[1] if len({p for _, p in present}) > 1 else present[0][1]
+        if (hit.player, hit.target, hit.amount) != (first, owner, population):
+            return False
+        if dict(totals) != {name: n for name, n in (
+                ("robots" if robots else "humans", population), ("industries", industries), ("ships", ships),
+                ("mp", w.mp)) if n}:
+            return False
+    return True
+
+
+def _valid_complete_fleet_fire(initial, orders, result, before, after):
+    """Revue de S1 (B2 g, h ; NBL-D311) : tirs de flotte de `complet/1`, recalculés pour les tirs publiés.
+
+    Les tirs partis sont lus des `tir_flotte` publiés (le déclenchement des tirs conditionnels n'est pas refait,
+    NBL-D226), chacun rattaché à un ordre de tir du lot gelé. Pour chaque cible, la perte est recalculée comme
+    `resolve_combat_shots` : forces des flottes du cadre qui précède « 14 », fiches du résultat, +4 du Jihad
+    (NBL-D63), cargaison de la cible (MP du cadre, populations du registre final plus ses pertes de combat), fuite de
+    la cible qui se déplace (NBL-D165) ; tir isolé (`resolve_exchange`) ou concentré (`resolve_concentrated`, D11).
+    Sont exactement ceux du calcul : VC et VT perdus, MP et populations perdues (NBL-D115), `tir_concentre`, et, pour
+    une cible qui ne se déplace pas, ses VC et VT au cadre « 14 ». Rend les destructions attendues par
+    (auteur, victime, monde) : perte d'un tir isolé à son tireur, parts d'un tir concentré au prorata des puissances
+    exactes (`split_grouped_loss`, NBL-D60, NBL-D68), et les populations transportées détruites par tireur
+    (NBL-D116, NBL-D134) ; `None` si un évènement publié s'écarte du calcul.
+    """
+    from ._combat_turn import _force, attack_power, jihad_bonus, split_grouped_loss
+    from .duel import resolve_concentrated, resolve_exchange
+    fleets = {f.id: f for f in before.fleets}
+    final = {f.id: f for f in after.fleets}
+    players = {p.id: p for p in result.players}
+    aims = jihad_targets(result.jihad)
+    fire = {(o.subject, o.target): o for o in orders if o.action in COMBAT_ACTIONS}
+    events = [e for e in result.events if e.phase == "14"]
+    incoming = defaultdict(list)
+    for e in events:
+        if e.kind == "tir_flotte":
+            order = fire.get((e.subject, e.target))
+            if order is None or order.player != e.player or e.subject in incoming[e.target]:
+                return None
+            incoming[e.target].append(e.subject)
+    carried = Counter()
+    for register in (result.population_cargo, result.convert_cargo, result.robot_cargo):
+        for entry in register or ():
+            carried[entry.fleet] += entry.count
+    lost = defaultdict(Counter)
+    grouped_events = Counter()
+    for e in events:
+        if e.kind in ("perte_vc_combat", "perte_vt_combat", "perte_mp_combat", "perte_n_combat", "perte_c_combat",
+                      "perte_r_combat"):
+            if type(e.amount) is not int or e.amount < 1:
+                return None
+            lost[e.subject][e.kind[6:-7]] += e.amount
+            if e.kind in _CARGO_LOSSES:
+                carried[e.subject] += e.amount
+        elif e.kind == "tir_concentre":
+            grouped_events[(e.subject, e.amount)] += 1
+    if set(lost) - set(incoming):
+        return None
+    movers = {o.subject for o in orders if o.action in _engine.MOVEMENTS}
+    static = movers | {o.subject for o in orders if o.action is Action.ROBOT_ATTACK}
+    tir, cargo, grouped = Counter(), Counter(), Counter()
+    try:
+        for target, firing in sorted(incoming.items()):
+            second = fleets[target]
+            firing = sorted(firing)
+            people = carried[target]
+            force = _force(second, players[second.owner], carried=people)
+            if len(firing) > 1:
+                survivor, damage = resolve_concentrated(tuple(
+                    _force(fleets[i], players[fleets[i].owner], jihad_bonus(aims, fleets[i].owner, second.owner))
+                    for i in firing), force, fleeing=target in movers)
+                grouped[(target, len(firing))] += 1
+            else:
+                first = fleets[firing[0]]
+                shot = resolve_exchange(_force(first, players[first.owner],
+                                               jihad_bonus(aims, first.owner, second.owner)),
+                                        force, a_fires=True, b_fires=False, b_flees=target in movers)
+                survivor, damage = shot.b, shot.at_b
+            gone = people - min(people, survivor.cargo)
+            found = lost[target]
+            if ((found["vc"], found["vt"], found["mp"], found["n"] + found["c"] + found["r"])
+                    != (damage.vc_lost, damage.vt_lost, damage.cargo_lost - gone, gone)):
+                return None
+            if target not in static:
+                now = final.get(target)
+                if now is None or (now.vc, now.vt) != (survivor.vc, survivor.vt):
+                    return None
+            powers = tuple((i, attack_power(fleets[i], players[fleets[i].owner],
+                                            jihad_bonus(aims, fleets[i].owner, second.owner))) for i in firing)
+            ships = damage.vc_lost + damage.vt_lost
+            if len(firing) > 1:
+                shares = split_grouped_loss(ships, powers)
+                killed_n = split_grouped_loss(found["n"], powers)
+                killed_c = split_grouped_loss(found["c"], powers)
+            else:
+                shares, killed_n, killed_c = {firing[0]: ships}, {firing[0]: found["n"]}, {firing[0]: found["c"]}
+            for ident in firing:
+                author = fleets[ident].owner
+                if fire[(ident, target)].player != author:
+                    return None
+                if shares[ident]:
+                    tir[(author, second.owner, second.world)] += shares[ident]
+                if killed_n[ident] + killed_c[ident]:
+                    cargo[(ident, author, target, killed_n[ident] + killed_c[ident])] += 1
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return None
+    if grouped != grouped_events:
+        return None
+    published = Counter((e.subject, e.player, e.target, e.amount) for e in events
+                        if e.kind == "populations_detruites_en_cargaison")
+    if published != cargo:
+        return None
+    return tir
+
+
+def _valid_complete_final_frame(initial, orders, result) -> bool:
+    """Revue de S1 (B2 i ; NBL-D312) : population et industries finales de `complet/1`, bornées par la mise au point.
+
+    - La mise au point ne change que la population (croissance), les industries actives, les MP et la mine : chaque
+      monde garde, du cadre précédent au cadre final, son propriétaire, ses industries, son plafond, ses VI et ses VP.
+    - La population finale est celle du cadre précédent plus la croissance publiée (`croissance`). Une croissance est
+      recalculée comme la résolution (R02 § III.1.5 : 10 %, ou 10 % + 2,5 % par VC de MEVA P au registre, arrondi tiré
+      au sort, plafond) avec le tirage du résultat ; elle est nulle sur un monde robotisé, pillé ce tour ou à son
+      plafond. Si le tirage de croissance du monde figure au résultat, la croissance vaut exactement ce calcul.
+    - Seconde revue de S1 (B-3, NBL-D316) : un monde n'est « touché » que par un ordre du lot gelé dont l'effet peut
+      changer sa population ou ses industries (`_complete_touched_worlds`). Un monde dont aucun ordre ne peut changer
+      la population garde, jusqu'à la mise au point, sa population d'ouverture moins la mortalité de surpopulation
+      publiée. Dans tous les cadres, les industries d'un monde valent au plus celles de l'ouverture plus les
+      industries que les ordres du lot gelé y construisent, et au moins celles de l'ouverture si aucun tir sur les
+      industries ni aucune bombe ne part de son orbite.
+    - Troisième revue de S1 (M2, NBL-D327) : le pillage ne « touche » plus un monde. Un monde dont le seul ordre qui
+      change la population est un pillage garde sa population d'ouverture (moins la mortalité publiée) jusqu'au cadre
+      « capture », puis cette population moins la perte rejouée du pillage du cadre « 16 » à la mise au point.
+
+    Limite (NBL-D226, NBL-D327) : une croissance retirée sans tirage (monde donné pour capturé) reste lue des cadres.
+    Sur un monde touché par un autre ordre (robots construits ou transformés, émigration, déchargement ou chargement
+    de populations, tir sur les populations, attaque de robots, bombe), la population de tous les cadres qui
+    précèdent la mise au point reste lue du résultat : l'effet d'une émigration ou d'un déchargement y est
+    falsifiable. Dans les bornes ci-dessus, les industries d'un monde le restent aussi : une industrie construite par
+    le lot peut être retirée, une industrie refusée au budget ajoutée.
+    """
+    if len(result.phases) < 2 or result.phases[-1].phase != "mise_au_point":
+        return False
+    last = {w.id: w for w in result.phases[-1].worlds}
+    previous = {w.id: w for w in result.phases[-2].worlds}
+    if set(last) != set(previous):
+        return False
+    grown = Counter()
+    for e in result.events:
+        if e.kind == "croissance":
+            if e.phase != "mise_au_point" or type(e.amount) is not int or e.amount < 1 or e.subject not in last:
+                return False
+            grown[e.subject] += e.amount
+    drawn = {d.key: d for d in result.draws}
+    bonus = dict(getattr(result.exploration, "growth", ()) or ())
+    robots = set(result.robots or ())
+    plundered = {e.subject for e in result.events if e.kind == "pillage_monde"}
+    for ident, w in last.items():
+        old = previous[ident]
+        if (w.owner, w.industries, w.cap, w.vi, w.vp) != (old.owner, old.industries, old.cap, old.vi, old.vp):
+            return False
+        if w.population - old.population != grown[ident]:
+            return False
+        extra = bonus.get(ident, 0)
+        if extra:
+            (whole, rest), label, bound = divmod(old.population * (4 + extra), 40), "croissance_meva", 40
+        else:
+            (whole, rest), label, bound = divmod(old.population, 10), "croissance", 10
+        draw = drawn.get((result.game, result.turn, "mise_au_point", label, ident, 0))
+        if draw is not None and (draw.bound != bound or not rest or old.population + whole >= old.cap):
+            return False
+        if grown[ident] or draw is not None:
+            if ident in robots or ident in plundered or old.population >= old.cap:
+                return False
+            if rest and old.population + whole < old.cap:
+                if draw is None:
+                    return False
+                whole += draw.value < rest
+            if grown[ident] != min(old.cap, old.population + whole) - old.population:
+                return False
+    peopled, built, razed = _complete_touched_worlds(initial, orders, result)
+    died, looted = Counter(), Counter()
+    for e in result.events:
+        if e.kind == "mortalite_surpopulation" and type(e.amount) is int:
+            died[e.subject] += e.amount
+        elif e.kind == "pillage_monde" and type(e.amount) is int:
+            looted[e.subject] += e.amount  # Perte rejouée par `_valid_complete_cargo_flows` (NBL-D315).
+    opening = {w.id: w for w in initial.worlds}
+    labels = [frame.phase for frame in result.phases]
+    sixteen = labels.index("16") if "16" in labels else len(labels)
+    for index, frame in enumerate(result.phases):
+        for w in frame.worlds:
+            start = opening.get(w.id)
+            if start is None:
+                return False
+            if w.industries > start.industries + built[w.id]:
+                return False
+            if w.industries < start.industries and w.id not in razed:
+                return False
+            if (index < len(result.phases) - 1 and w.id not in peopled
+                    and w.population != start.population - died[w.id] - (looted[w.id] if index >= sixteen else 0)):
+                return False
+    return True
+
+
+# Seconde revue de S1 (B-3, NBL-D316) : ordres qui changent la population d'un monde avant la mise au point, par effet.
+# Monde sujet : robots construits (arrivés au poids 5) ou transformés. Monde sujet et monde cible : émigrations. Monde
+# d'orbite de la flotte sujette : déchargements du poids 5, chargements du poids 13, tir sur les populations, attaque
+# de robots et bombe du poids 14. Le pillage n'en est plus (NBL-D327) : sa perte, rejouée, est retirée à partir du
+# cadre « 16 » (`_valid_complete_final_frame`).
+_PEOPLE_WORLD_ORDERS = _engine.ROBOT_ACTIONS
+_PEOPLE_MOVE_ORDERS = _engine.EMIGRATIONS | frozenset((Action.EMIGRATE_ROBOTS,))
+_PEOPLE_ORBIT_ORDERS = (_engine.POPULATION_UNLOADS | _engine.POPULATION_LOADS
+                        | frozenset((Action.FIRE_POPULATIONS, Action.ROBOT_ATTACK, Action.DROP_BOMB)))
+# Ordres qui détruisent des industries sur le monde d'orbite de la flotte sujette (poids 14).
+_INDUSTRY_RAZING_ORDERS = frozenset((Action.FIRE_INDUSTRIES, Action.DROP_BOMB))
+
+
+def _complete_touched_worlds(initial, orders, result):
+    """Seconde revue de S1 (B-3, NBL-D316) : mondes dont un ordre du lot gelé peut changer la population ou les
+    industries, dressés par l'effet de chaque action dans la résolution (`coloniser.resolve_turn`).
+
+    Rend (mondes dont la population peut changer avant la mise au point, industries qu'un monde peut gagner au plus,
+    mondes dont des industries peuvent être détruites). Aucune autre action ne change la population ni les industries
+    d'un monde : ni posture, ni nom, ni déclaration, ni Jihad, ni sondage, ni recherche, ni construction de
+    vaisseaux, ni plafond, ni transfert de vaisseaux ou de protections, ni MP, PC ou trésor, ni déplacement (capture,
+    conversion et blocage changent le propriétaire, les convertis ou l'activité, pas la population ni les industries),
+    ni tir sur une flotte ou sur des protections, ni cadeau, ni mise en valeur (plafond et avance minière ; la
+    croissance attend la mise au point). Le monde d'orbite d'une flotte est celui de l'ouverture et de tout cadre du
+    résultat (un déplacement ou une sortie de trou noir du poids 14).
+    """
+    orbits = defaultdict(set)
+    for f in initial.fleets:
+        orbits[f.id].add(f.world)
+    for frame in result.phases:
+        for f in frame.fleets:
+            orbits[f.id].add(f.world)
+    peopled, razed, built = set(), set(), Counter()
+    for o in orders:
+        amount = o.amount if type(o.amount) is int and o.amount > 0 else 0
+        if o.action in _PEOPLE_WORLD_ORDERS:
+            peopled.add(o.subject)
+        elif o.action in _PEOPLE_MOVE_ORDERS:
+            peopled.update((o.subject, o.target))
+        elif o.action in _PEOPLE_ORBIT_ORDERS:
+            peopled |= orbits.get(o.subject, set())
+        if o.action in _engine.INDUSTRY_ACTIONS:
+            built[o.subject] += amount
+        elif o.action is Action.ROBOTS_TO_INDUSTRY:
+            built[o.subject] += amount // _engine.ROBOT_TRANSFORMS[o.action][1]
+        elif o.action in _INDUSTRY_RAZING_ORDERS:
+            razed |= orbits.get(o.subject, set())
+    return peopled, built, razed
+
+
+# Troisième revue de S1 (NBL-D324 à NBL-D326) : cadres de `complet/1`, dans l'ordre de `coloniser.resolve_turn`. Chaque
+# cadre dépend du seul profil : la suite est la même à tous les tours.
+_COMPLETE_FRAMES = ("initialisation", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "12", "13", "14",
+                    "capture", "16", "piratage", "17", "mise_au_point")
+# Cadres où le stock de MP d'un monde baisse d'un montant lu du résultat : constructions et recherches (« 3 »),
+# plafond (« 4 »), émigrations (« 5 »), industries (« 6 »).
+_MP_SPENDING_FRAMES = frozenset(("3", "4", "5", "6"))
+# Évènements qui portent une quantité de MP, et leur cadre.
+_MP_EVENT_FRAMES = {"chargement_mp": "13", "perte_mp_sondage": "2", "dechargement_pc": "9",
+                    "extraction_mp": "mise_au_point"}
+
+
+def _plunder_history(world):
+    """Historique de pillage d'un monde : (rang, délai `Pi`), ou `None` pour un monde jamais pillé ou bombé depuis."""
+    return (world.plunder_count, world.plunder_countdown) if isinstance(world, PlunderedWorld) else None
+
+
+def _complete_anchor_fault(initial, orders, result, players):
+    """Troisième revue de S1 (NBL-D324 à NBL-D326) : historique de pillage, stock de MP des mondes et cargaison de MP
+    des flottes de `complet/1`, ancrés à l'instantané et suivis de cadre en cadre. Rend `None`, ou le nom du contrôle
+    qui échoue (pour les mesures ; la reprise ne publie pas ce nom).
+
+    Chaque règle vient de la lecture de `coloniser.resolve_turn` et a été mesurée sur des résolutions réelles avant
+    d'être posée (§ 5.8.12) : aucune autre étape ne change ces grandeurs.
+
+    - Cadres : la suite des cadres est `_COMPLETE_FRAMES` ; chaque cadre porte les mondes et les flottes de
+      l'instantané, une fois chacun.
+    - Historique de pillage (B1, M1 ; NBL-D324, NBL-D325). Aucune règle ne le change entre l'ouverture et le pillage,
+      sauf la bombe ; les changements de type (mine ouverte, prise ou neutralisée, nom) le gardent. Dans tout cadre,
+      l'historique d'un monde est donc celui de l'instantané ; il est absent à partir du cadre « 14 » si le monde
+      porte un `monde_bombe` ; à partir du cadre « 16 », un monde qui porte un `pillage_monde` a le rang suivant
+      (1 sans historique) et le délai 4 ; au cadre final, le délai de tout autre monde pillé baisse de 1 (plancher 0).
+      Un historique ne s'invente pas, ne s'efface pas hors de la bombe, et un monde bombé n'en garde aucun, cadre
+      final compris.
+    - Stock de MP d'un monde (M3 ; NBL-D326). Il est celui de l'instantané au cadre « initialisation ». Il ne monte
+      qu'au cadre « 8 » (livraisons, rejouées par `_valid_complete_cargo_flows`) et au cadre final, de la somme des
+      `extraction_mp` du monde (une mine, au plus sa capacité finale, rien sur un monde pillé au tour ou dont le
+      délai `Pi` dépassait 1). Il baisse au cadre « 13 » de la somme des `chargement_mp` pris sur lui, tombe à zéro
+      au cadre « 14 » sur un monde bombé et n'y change pas ailleurs, peut baisser aux cadres « 3 » à « 6 », et ne
+      change dans aucun autre cadre.
+    - Cargaison de MP d'une flotte (M3 ; NBL-D326). Elle est celle de l'instantané au cadre « initialisation ». Elle ne
+      monte qu'au cadre « 13 », de la somme des `chargement_mp` de la flotte, dont rien d'autre ne change alors, même
+      sans ordre de chargement. Elle baisse au cadre « 2 » de son `perte_mp_sondage`, au cadre « 8 » de ses
+      livraisons, au cadre « 9 » de ses `dechargement_pc`, au cadre « piratage » et au cadre « 17 » de l'excédent sur
+      la capacité de son nouveau propriétaire (`ownership_cargo_overflow`, D19), si elle est piratée ou donnée ;
+      elle peut baisser au cadre « 14 » ; elle ne change dans aucun autre cadre. La mise au point ne change aucune
+      flotte : la cargaison finale est celle du cadre « 17 ».
+
+    Reste lu du résultat (NBL-D328) : le montant des baisses de stock des cadres « 3 » à « 6 » ; la baisse de
+    cargaison du cadre « 14 » (combat, embuscade, trou noir) ; les `perte_mp_sondage`, `dechargement_pc` et
+    `extraction_mp` eux-mêmes, auxquels les cadres sont seulement liés.
+    """
+    if tuple(frame.phase for frame in result.phases) != _COMPLETE_FRAMES:
+        return "cadres"
+    events = result.events
+    amounts = {kind: (Counter(), Counter()) for kind in _MP_EVENT_FRAMES}
+    for e in events:
+        if e.kind in _MP_EVENT_FRAMES:
+            if e.phase != _MP_EVENT_FRAMES[e.kind] or type(e.amount) is not int or e.amount < 1:
+                return "evenement_de_mp"
+            amounts[e.kind][0][e.subject] += e.amount
+            amounts[e.kind][1][e.target] += e.amount
+    loaded, taken = amounts["chargement_mp"]
+    probed, deconverted, extracted = (amounts[kind][0] for kind in ("perte_mp_sondage", "dechargement_pc",
+                                                                    "extraction_mp"))
+    bombed = {e.subject for e in events if e.kind == "monde_bombe"}
+    plundered = {e.subject for e in events if e.kind == "pillage_monde"}
+    recipients = {"piratage": defaultdict(list), "17": defaultdict(list)}
+    for e in events:
+        if e.kind == "piratage_flotte" and e.phase == "piratage":
+            recipients["piratage"][e.subject].append(e.player)
+        elif e.kind == "cadeau_flotte" and e.phase == "17":
+            recipients["17"][e.subject].append(e.target)
+    old_worlds = {w.id: w for w in initial.worlds}
+    old_fleets = {f.id: f for f in initial.fleets}
+    opening = {ident: _plunder_history(w) for ident, w in old_worlds.items()}
+    fourteen, sixteen, last = (_COMPLETE_FRAMES.index("14"), _COMPLETE_FRAMES.index("16"), len(_COMPLETE_FRAMES) - 1)
+    for index, frame in enumerate(result.phases):
+        label = frame.phase
+        worlds = {w.id: w for w in frame.worlds}
+        fleets = {f.id: f for f in frame.fleets}
+        if (len(worlds) != len(frame.worlds) or len(fleets) != len(frame.fleets)
+                or set(worlds) != set(old_worlds) or set(fleets) != set(old_fleets)):
+            return "mondes_ou_flottes_du_cadre"
+        for ident, w in worlds.items():
+            history = opening[ident]
+            if ident in bombed and index >= fourteen:
+                history = None
+            if ident in plundered and index >= sixteen:
+                history = ((history[0] if history else 0) + 1, 4)
+            elif index == last and history is not None:
+                history = (history[0], max(0, history[1] - 1))
+            if _plunder_history(w) != history:
+                return "historique_de_pillage"
+            old = old_worlds[ident]
+            delta = w.mp - old.mp
+            if label == "13":
+                held = delta == -taken[ident]
+            elif label == "14":
+                held = w.mp == 0 if ident in bombed else not delta
+            elif label == "mise_au_point":
+                held = delta == extracted[ident] and (not delta or (
+                    isinstance(w, MiningWorld) and delta <= w.mining_capacity and ident not in plundered
+                    and getattr(old, "plunder_countdown", 0) <= 1))
+            elif label == "8":
+                held = delta >= 0
+            elif label in _MP_SPENDING_FRAMES:
+                held = delta <= 0
+            else:
+                held = not delta
+            if not held:
+                return "stock_de_mp"
+        for ident, f in fleets.items():
+            old = old_fleets[ident]
+            cargo = old.cargo_mp
+            if label == "13":
+                held = f == replace(old, cargo_mp=cargo + loaded[ident])
+            elif label == "2":
+                held = f.cargo_mp == cargo - probed[ident]
+            elif label == "9":
+                held = f.cargo_mp == cargo - deconverted[ident]
+            elif label in ("8", "14"):
+                held = f.cargo_mp <= cargo
+            elif label in recipients:
+                for owner in recipients[label].get(ident, ()):
+                    cargo = min(cargo, old.vc + old.vt * players[owner].car)
+                held = f.cargo_mp == cargo
+            elif label == "mise_au_point":
+                held = f == old
+            else:
+                held = f.cargo_mp == cargo
+            if not held:
+                return "cargaison_de_mp"
+        old_worlds, old_fleets = worlds, fleets
+    return None
+
+
+def _valid_complete_cargo_flows(initial, orders, result, labels, players) -> bool:
+    """Seconde revue de S1 (B-2, NBL-D315) : déchargements et chargements de MP et pillages de `complet/1`, rejoués.
+
+    - Déchargements (poids 8) : `plan_mp` est rejoué sur le cadre qui précède « 8 » avec les « D x MP » du lot gelé.
+      Chaque `dechargement_mp` est exactement un ordre appliqué (flotte, joueur, monde d'orbite, quantité : toute la
+      cargaison de MP du cadre, ou la quantité de l'ordre) et chaque ordre appliqué a son évènement ; l'issue de
+      chaque ordre est celle du plan ; du cadre précédent au cadre « 8 », seules changent la cargaison de MP des
+      flottes qui déchargent (baisse de la quantité) et le stock des mondes livrés (hausse du total).
+    - Chargements (poids 13) : `plan_mp` est rejoué sur le dernier cadre « 12 » (fiches, droits de chargement et
+      tirages du résultat ; place prise par les populations transportées : cargaisons de l'ouverture moins les
+      déchargements du poids 5) ; la quantité et le motif de chaque issue `MpLoadOutcome` sont ceux du plan
+      (`_valid_result_mp_loads` en déduit déjà les évènements et les cadres).
+    - Pillages (poids 16) : `_apply_world_plunder` est rejoué sur le cadre qui précède « 16 » (propriétaires de
+      l'ouverture, droits de pillage et tirage de priorité du résultat) ; issues, `pillage_monde` et pertes sont
+      ceux du rejeu. Le rejeu part d'un cadre du résultat : il ne vaut que ce que vaut ce cadre. Son historique de
+      pillage (rang et délai `Pi`, dont dépendent le refus « en récupération » et les points) est ancré à
+      l'instantané par `_complete_anchor_fault` (NBL-D325) ; son propriétaire et, sur un monde touché par un autre
+      ordre, sa population restent lus du résultat (NBL-D226, NBL-D328).
+
+    Les chargements ne sont rejoués que si le lot gelé en porte ; sans ordre de chargement, le passage du cadre
+    « 12 » au cadre « 13 » est tenu par `_complete_anchor_fault` (NBL-D326).
+    """
+    events = result.events
+    drawn = {d.key: d for d in result.draws}
+    orders = tuple(sorted(orders, key=lambda o: o.id))  # Ordre du moteur (`_ordered_batch`).
+
+    def draw(key, bound):
+        d = drawn.get(key)
+        if d is None or d.bound != bound:
+            raise LookupError(key)
+        return d.value
+
+    outcomes = defaultdict(list)
+    for o in result.outcomes:
+        outcomes[o.id].append(o)
+
+    def settled(order, refusal):
+        found = outcomes.get(order.id, ())
+        return (len(found) == 1 and found[0].player == order.player and found[0].applied == (refusal is None)
+                and found[0].reason == refusal)
+
+    unloads = tuple(o for o in orders if o.action is Action.UNLOAD_MP)
+    delivered = [e for e in events if e.kind == "dechargement_mp"]
+    if "8" not in labels[1:]:
+        if unloads or delivered:
+            return False
+    else:
+        index = labels.index("8")
+        worlds = {w.id: w for w in result.phases[index - 1].worlds}
+        fleets = {f.id: f for f in result.phases[index - 1].fleets}
+        expected, left, stocked = Counter(), Counter(), Counter()
+        for entry in _engine.plan_mp(unloads, worlds, fleets, players, loading=False):
+            if not settled(entry.order, entry.refusal):
+                return False
+            if entry.refusal is None:
+                expected[("8", entry.order.subject, entry.order.player, entry.world, entry.amount)] += 1
+                left[entry.order.subject] += entry.amount
+                stocked[entry.world] += entry.amount
+        if Counter((e.phase, e.subject, e.player, e.target, e.amount) for e in delivered) != expected:
+            return False
+        if {f.id: f for f in result.phases[index].fleets} != {
+                ident: replace(f, cargo_mp=f.cargo_mp - left[ident]) if left[ident] else f
+                for ident, f in fleets.items()}:
+            return False
+        if {w.id: w for w in result.phases[index].worlds} != {
+                ident: replace(w, mp=w.mp + stocked[ident]) if stocked[ident] else w
+                for ident, w in worlds.items()}:
+            return False
+    loads = tuple(o for o in orders if o.action is Action.LOAD_MP)
+    if loads:
+        if "13" not in labels[1:]:
+            return False
+        index = labels.index("13")
+        worlds = {w.id: w for w in result.phases[index - 1].worlds}
+        fleets = {f.id: f for f in result.phases[index - 1].fleets}
+        occupied = Counter()
+        for register in (initial.population_cargo, initial.convert_cargo, initial.robot_cargo):
+            for entry in register or ():
+                occupied[entry.fleet] += entry.count
+        for e in events:
+            if e.phase == "5" and e.kind in ("dechargement_populations", "dechargement_convertis",
+                                             "dechargement_robots"):
+                occupied[e.subject] -= e.amount
+        allocate = None
+        if _engine.mp_contention_supported(initial.profile):
+            from .score_split import SplitContext, split_points
+
+            def allocate(reason, world, stock, demands):
+                return dict(split_points(SplitContext(result.game, result.turn, "13", reason, world),
+                                         stock, demands, draw).points)
+
+        grants = None if result.mp_loading_grants is None else frozenset(result.mp_loading_grants)
+        detailed = {o.id: o for o in result.outcomes if isinstance(o, MpLoadOutcome)}
+        for entry in _engine.plan_mp(loads, worlds, fleets, players, loading=True, loading_grants=grants,
+                                     allocate=allocate, occupied=occupied):
+            found = detailed.get(entry.order.id)
+            if found is None or found.amount != entry.amount or found.reason != entry.refusal:
+                return False
+    plunders = tuple(o for o in orders if o.action is Action.PLUNDER_WORLD)
+    if plunders:
+        if "16" not in labels[1:]:
+            return False
+        index = labels.index("16")
+        worlds = {w.id: w for w in result.phases[index - 1].worlds}
+        replayed, refusals = [], {}
+        _engine._apply_world_plunder(
+            initial, worlds, orders, players, replayed, lambda order, reason=None: refusals.update({order.id: reason}),
+            effective_pi=frozenset(result.plunder_grants or ()),
+            priority_draw=draw if _engine.contested_plunder_supported(initial.profile) else None,
+            # NBL-D320 : robots épargnés ; les mondes robotisés du poids 16 sont ceux du registre final (aucune
+            # règle ne robotise ni ne libère un monde après le poids 14). Les convertis suivent le total perdu
+            # (`_valid_result_converts`).
+            robotized=frozenset(result.robots or ()))
+        if any(o.id not in refusals or not settled(o, refusals[o.id]) for o in plunders):
+            return False
+        if Counter((e.phase, e.subject, e.player, e.amount) for e in events if e.kind == "pillage_monde") != Counter(
+                (e.phase, e.subject, e.player, e.amount) for e in replayed):
+            return False
+    return True
+
+
+def _valid_complete_replays(initial, orders, result) -> bool:
+    """Revue de S1 (B2, NBL-D309 à NBL-D312) : rejeux et recalculs propres à `complet/1`, là où les contrôles du lot
+    S1 lisaient un évènement ou un motif sans le recouper.
+
+    - Jihad (d) : le registre des Jihad est celui de l'ouverture après les « J:j » du lot gelé, tous appliqués
+      (`_jihad_turn.declare`, NBL-D62) ; la cible d'un Jihad ne se lit plus du résultat.
+    - Piratage (a) : `plan_piracy` est rejoué sur le cadre qui précède « piratage » (fiches et alliances du résultat,
+      NBL-D176) ; les `piratage_flotte` et le propriétaire de chaque flotte au cadre « piratage » sont ceux du plan.
+    - Pillages (b) : les `pillage_monde` sont les ordres de pillage appliqués du lot gelé ; la perte est le tiers de la
+      population du cadre précédent (D16), nulle sur un monde robotisé (NBL-D320) ; le rang du pillage du monde avance
+      d'un, et le motif `pillages` vaut le
+      barème du Pirate à ce rang ou −40 pour une autre classe (R02 § VI.2), publié seulement s'il n'est pas nul.
+    - Livraisons de MP (c) : `trade_points` est rejoué sur les évènements, les cadres et les tirages du résultat ; le
+      motif `livraisons_mp` du Marchand vaut ce calcul, publié seulement s'il n'est pas nul.
+    - Bombes (e, f) : `_valid_complete_bombs`. Tirs de flotte (g, h) : `_valid_complete_fleet_fire`, dont les parts
+      remplacent la borne par victime de `_valid_complete_destructions`. État final (i) :
+      `_valid_complete_final_frame`.
+    """
+    if not complete_supported(initial.profile):
+        return True
+    labels = [frame.phase for frame in result.phases]
+    players = {p.id: p for p in result.players}
+    roles = {p.id: p.role for p in result.players}
+    events = result.events
+    try:
+        if result.jihad is not None and initial.jihad is not None:
+            from ._jihad_turn import declare
+            ledger = initial.jihad
+            for o in orders:
+                if o.action is Action.DECLARE_JIHAD:
+                    ledger = declare(ledger, o.player, o.target, initial.turn)
+            if ledger.jihads != result.jihad.jihads:
+                return False
+        piracies = [(e.phase, e.subject, e.player, e.target) for e in events if e.kind == "piratage_flotte"]
+        if "piratage" in labels[1:]:
+            index = labels.index("piratage")
+            fleets = {f.id: f for f in result.phases[index - 1].fleets}
+            captures = _engine.plan_piracy({w.id: w for w in result.phases[index - 1].worlds}, fleets, players,
+                                           alliances=frozenset(result.alliance_grants or ()))
+            if piracies != [("piratage", ident, pirate, fleets[ident].owner) for ident, pirate in captures]:
+                return False
+            taken = dict(captures)
+            if any(f.id not in fleets or f.owner != taken.get(f.id, fleets[f.id].owner)
+                   for f in result.phases[index].fleets):
+                return False
+        elif piracies:
+            return False
+        plunders = [e for e in events if e.kind == "pillage_monde"]
+        points = Counter()
+        if plunders:
+            if "16" not in labels[1:] or any(e.phase != "16" for e in plunders):
+                return False
+            index = labels.index("16")
+            old = {w.id: w for w in result.phases[index - 1].worlds}
+            new = {w.id: w for w in result.phases[index].worlds}
+            applied = {o.id for o in result.outcomes if getattr(o, "applied", False)}
+            if sorted((e.subject, e.player) for e in plunders) != sorted(
+                    (o.subject, o.player) for o in orders if o.action is Action.PLUNDER_WORLD and o.id in applied):
+                return False
+            if len({e.subject for e in plunders}) != len(plunders):
+                return False
+            spared = frozenset(result.robots or ())  # NBL-D320 : un monde robotisé est pillé sans perte.
+            for e in plunders:
+                rank = getattr(new[e.subject], "plunder_count", 0)
+                if (rank != getattr(old[e.subject], "plunder_count", 0) + 1
+                        or e.amount != (0 if e.subject in spared
+                                        else _engine.ordinary_plunder_loss(old[e.subject].population))
+                        or new[e.subject].population != old[e.subject].population - e.amount):
+                    return False
+                points[e.player] += _engine.pirate_plunder_points(rank) if roles[e.player] == "pirate" else -40
+        for score in result.scores:
+            motives = dict(score.motives)
+            if motives.get("pillages", 0) != points[score.player] or ("pillages" in motives) != bool(
+                    points[score.player]):
+                return False
+        if _complete_anchor_fault(initial, orders, result, players) is not None:
+            return False
+        if not _valid_complete_cargo_flows(initial, orders, result, labels, players):
+            return False
+        awards = Counter()
+        if "8" in labels[1:] and _engine.merchant_trade_supported(initial.profile):
+            index = labels.index("8")
+            drawn = {d.key: d for d in result.draws}
+
+            def draw(key, bound):
+                d = drawn.get(key)
+                if d is None or d.bound != bound:
+                    raise LookupError(key)
+                return d.value
+
+            awards = _engine.trade_points(
+                result.game, result.turn, events, {w.id: w.owner for w in initial.worlds},
+                {w.id: w for w in result.phases[index].worlds}, result.phases, players, draw,
+                stocks_before_deliveries=({w.id: w.mp for w in result.phases[index - 1].worlds}
+                                          if _engine.merchant_reload_supported(initial.profile) else None))
+        for score in result.scores:
+            motives = dict(score.motives)
+            if motives.get("livraisons_mp", 0) != awards[score.player] or ("livraisons_mp" in motives) != bool(
+                    awards[score.player]):
+                return False
+        if "14" in labels[1:]:
+            before, after = result.phases[labels.index("14") - 1], result.phases[labels.index("14")]
+            if not _valid_complete_bombs(initial, orders, result, before, after):
+                return False
+            fired = _valid_complete_fleet_fire(initial, orders, result, before, after)
+            if fired is None:
+                return False
+            traced = Counter()
+            for e in events:
+                found = _bareme.parse_trace(e.kind)
+                if found is not None and found[0] == "tir":
+                    traced[(e.player, e.target, e.subject)] += e.amount
+            if traced != fired:
+                return False
+        elif any(e.kind in ("largage_bombe", "monde_bombe", "tir_flotte") for e in events):
+            return False
+    except (KeyError, ValueError, LookupError, TypeError, AttributeError, IndexError):
+        return False
+    return _valid_complete_final_frame(initial, orders, result)
+
+
+_CAPTURE_EVENTS = frozenset(("capture_ordinaire", "capture_emigration", "capture_conversion", "capture_robots"))
+
+
+def _valid_meva_mining(initial, result, caps_before, caps_after, labels) -> bool:
+    """Lot S1-c (bloc 8, NBL-D297) : avance minière des MEVA CM (R02 § VI.6.2, NBL-D37, D41, D42, D44), recalculée.
+
+    Au poids 12, chaque VC CM d'une mise en valeur (montant de `mise_en_valeur` moins les VC P, lus sur le plafond)
+    avance de 3 le compteur du propriétaire du monde à ce poids (rien sur un monde neutre, NBL-D41) ; l'avance d'un
+    autre propriétaire repart de 0 (NBL-D44). À la mise au point, l'entrée disparaît si le monde a changé de
+    propriétaire (NBL-D42) ; sinon `settle_meva_mine` donne la nouvelle avance : inchangée sur une capacité positive, plus
+    un tour sur une capacité nulle déjà avancée à l'ouverture (exemple M_55), sauf au tour d'une prise (D09).
+    """
+    opening = {ident: (owner, advance) for ident, owner, advance in initial.exploration.mining}
+    pending = dict(opening)
+    at_twelve = {}
+    if "12" in labels:
+        last = len(labels) - 1 - labels[::-1].index("12")
+        at_twelve = {w.id: w.owner for w in result.phases[last].worlds}
+    for e in result.events:
+        if e.kind != "mise_en_valeur":
+            continue
+        mining = e.amount - (caps_after.get(e.subject, 0) - caps_before.get(e.subject, 0)) // 5
+        owner = at_twelve.get(e.subject)
+        if not mining or owner is None:
+            continue
+        previous, advance = pending.get(e.subject, (owner, 0))
+        pending[e.subject] = (owner, (advance if previous == owner else 0) + 3 * mining)
+    settle = result.phases[labels.index("mise_au_point") - 1].worlds
+    capacity = {w.id: w.mining_capacity for w in settle}
+    starts = {w.id: w.owner for w in initial.worlds}
+    final = {w.id: w.owner for w in result.final.worlds}
+    captured = {e.subject for e in result.events if e.kind in _CAPTURE_EVENTS}
+    expected = {}
+    for ident, (owner, advance) in pending.items():
+        if final.get(ident) != owner:
+            continue
+        taken = ident in captured or starts.get(ident) != owner
+        before = 0 if taken else opening.get(ident, (owner, 0))[1]
+        expected[ident] = (owner, advance if capacity.get(ident) else advance + (1 if before else 0))
+    return {ident: (owner, advance) for ident, owner, advance in result.exploration.mining} == expected
 
 
 def _valid_result_budget(initial, orders, result) -> bool:
@@ -2306,7 +3427,8 @@ def _valid_destroyed_populations(initial, orders, result) -> bool:
     `_valid_robot_rights_and_kills` dans les profils de l'émigration de robots ; celles du poids 14, par le rejeu de
     l'attaque (`_valid_concurrent_robot_attacks`).
     """
-    if not robotron_attack_supported(initial.profile) or result.robot_cargo is not None:
+    if (not robotron_attack_supported(initial.profile) or result.robot_cargo is not None
+            or complete_supported(initial.profile)):  # S1-b (NBL-D284) : barème unique dans `complet/1`.
         return True
     if robotron_emigration_supported(initial.profile) and _valid_robot_rights_and_kills(initial, orders, result) is None:
         return False
@@ -2377,9 +3499,16 @@ def _restore_turn(app, plans, record):
     if result.converts is not None:
         try:
             check_converts(result.converts, {p.id: p for p in result.players},
-                           {w.id: w for w in result.final.worlds})
+                           {w.id: w for w in result.final.worlds}, **_engine._plunder_exception(result.profile))
         except ValueError as exc:
             raise ValueError("point_de_reprise_incoherent") from exc
+        if complete_supported(result.profile):
+            # NBL-D320 : seul un monde pillé à ce tour peut finir entièrement converti sans appartenir à sa Foi
+            # (R02 § VI.2.1 p. 27).
+            finals = {w.id: w for w in result.final.worlds}
+            pillaged = {e.subject for e in result.events if e.kind == "pillage_monde" and e.phase == "16"}
+            _require(all(c.world in pillaged for c in result.converts
+                         if c.count == finals[c.world].population and finals[c.world].owner != c.faith))
         _require(_valid_result_converts(initial, result))
     _require((result.robots is None) == (initial.robots is None))
     if result.robots is not None:
@@ -2541,7 +3670,10 @@ def _restore_turn(app, plans, record):
     _require(_valid_result_routes(initial, batch.engine_batch.orders, result))
     _require(_valid_protection_fire_idle(initial, batch.engine_batch.orders, result))
     _require(_valid_destroyed_populations(initial, batch.engine_batch.orders, result))
+    _require(_valid_complete_destructions(initial, batch.engine_batch.orders, result))
     _require(_valid_result_bombs(initial, batch.engine_batch.orders, result))
+    _require(_valid_complete_registers(initial, batch.engine_batch.orders, result))
+    _require(_valid_complete_replays(initial, batch.engine_batch.orders, result))
     _require(_valid_emigration_captures_ordered(result))
     _require(_valid_event_phases_ordered(result))
     _require((result.jihad is None) == (initial.jihad is None))

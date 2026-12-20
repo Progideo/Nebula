@@ -553,17 +553,35 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
         if o.action is Action.LOAD_MP and o.subject in own:
             loads[own[o.subject].world].append(o)
     probes = Counter(o.subject for o in orders if o.action is Action.PROBE_VC)
+    meva = Counter()
+    if _engine.complete_supported(profile):
+        # Lot S1-c (NBL-D295) : dans `complet/1`, les VC des MEVA du lot (poids 12) quittent la flotte avant le
+        # chargement du poids 13.
+        for o in orders:
+            if o.action is Action.MEVA and o.subject in own and type(o.amount) is int and o.amount > 0:
+                meva[o.subject] += o.amount
+
     def load_room(f):
         # Lot C1 (NBL-D109) : les non-convertis transportés occupent aussi la place. Limite connue : ceux que
         # le lot décharge au poids 5 restent comptés (refus par excès de prudence). Le déchargement peut
         # échouer (monde perdu à l'ouverture, `possession_au_poids_5_requise`) et laisser la cargaison à
         # bord ; les retirer pourrait accepter un chargement que la résolution lève (NBL-D70).
-        return (max(0, f.vc - lost[f.id]["vc"]) + max(0, f.vt - lost[f.id]["vt"]) * me.car
+        return (max(0, f.vc - lost[f.id]["vc"] - meva[f.id]) + max(0, f.vt - lost[f.id]["vt"]) * me.car
                 - getattr(f, "cargo_mp", 0) - carried_people(f))
 
+    shared_stock = _engine.complete_supported(profile)
     for ident, group in loads.items():
         details = fresh(ident)
         stock = None if details is None else details.mp - sum(amount for _, amount in expenses.get(ident, ()))
+        if shared_stock:
+            # Lot S1-c (NBL-D300, relâchement NBL-D250) : dans `complet/1`, le poids 13 partage le stock entre les
+            # chargements (`allocate`, Q27) au lieu de lever `conflit_chargement_mp_hors_tranche` ; seule une quantité
+            # explicite au-delà de la place de la flotte lève (`quantite_chargement_mp_hors_tranche`). La place au
+            # plus bas suffit donc, quel que soit le stock du monde et le nombre de chargements.
+            for o in group:
+                if o.amount is not None and o.amount > load_room(own[o.subject]):
+                    refused[LOAD_QUANTITY].add(o.id)
+            continue
         if len(group) > 1:
             if not loads_share_stock(group, stock, {o.id: load_room(own[o.subject]) for o in group}):
                 refused[LOAD_CONFLICT].update(o.id for o in group)
