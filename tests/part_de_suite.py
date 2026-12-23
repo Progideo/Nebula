@@ -41,7 +41,7 @@ def main(argv) -> int:
     part, parts = (int(value) for value in argv)
     if not 1 <= part <= parts:
         raise SystemExit("part_hors_bornes")
-    sys.path.insert(0, str(HERE))
+    sys.path[:0] = [str(HERE), str(HERE.parent)]  # Des tests importent `examples`, à la racine.
     names = split(parts)[part - 1]
     print(f"Part {part} sur {parts} : {len(names)} fichiers", flush=True)
     suite = unittest.defaultTestLoader.loadTestsFromNames(names)
