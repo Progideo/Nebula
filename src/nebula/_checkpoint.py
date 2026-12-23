@@ -839,6 +839,10 @@ def _valid_allied_captures(result) -> bool:
 
     Relu sur le cadre qui précède l'étape de capture : un tel monde garde son propriétaire au cadre « capture » et ne
     porte ni `capture_ordinaire` ni `neutralisation_monde_dispute`. Les autres captures ne sont pas recalculées ici (niveau existant).
+
+    Lot S2 (NBL-D332) : la conversion passe avant la capture. Un monde entièrement converti va à sa Foi quelles que
+    soient les flottes en guerre (NBL-D48, R02 § VI.4.2 et § VII.4 p. 44) : ce n'est pas une prise par un allié.
+    L'exception se lit du registre final des convertis, recalculé par `_valid_result_converts`.
     """
     labels = [frame.phase for frame in result.phases]
     if "capture" not in labels[1:]:
@@ -854,6 +858,12 @@ def _valid_allied_captures(result) -> bool:
             and all(p == w.owner or (p, w.owner) in grants for p in armed[w.id])}
     after = {w.id: w.owner for w in result.phases[labels.index("capture")].worlds}
     owners = {w.id: w.owner for w in before.worlds}
+    if complete_supported(result.profile):
+        population = {w.id: w.population for w in result.final.worlds}
+        passed = {(e.subject, e.player) for e in result.events
+                  if e.phase == "capture" and e.kind == "capture_conversion"}
+        kept -= {c.world for c in result.converts if c.count == population[c.world]
+                 and after.get(c.world) == c.faith and (c.world, c.faith) in passed}
     return not any(after.get(ident) != owners[ident] for ident in kept) and not any(
         e.phase == "capture" and e.kind in ("capture_ordinaire", "neutralisation_monde_dispute") and e.subject in kept
         for e in result.events)

@@ -822,12 +822,17 @@ class Game(rm.Game):
     def verify_durable(self):
         """Toute la partie, installée dans un fichier SQLite neuf, rouverte, puis vérifiée par rejeu."""
         from nebula import _checkpoint
-        from nebula.durable import DurableGame
+        from nebula.durable import DurabilityError, DurableGame
         with TemporaryDirectory() as folder:
             path = Path(folder) / "partie.sqlite"
             DurableGame._install_checkpoint(path, _checkpoint.capture(self.app, self.plans), lambda: self.now[0])
             stored = path.read_bytes()
-            with DurableGame.reopen(path, clock=lambda: self.now[0]) as game:
+            try:
+                game = DurableGame.reopen(path, clock=lambda: self.now[0])
+            except DurabilityError:
+                VERIFY["PARTIE_NON_ROUVERTE"] += 1  # Faux refus : la partie est réelle.
+                return
+            with game:
                 for turn in verify_game(game).turns:
                     VERIFY["partie:" + verdict_of(turn)] += 1
             VERIFY["fichier_inchange" if path.read_bytes() == stored else "FICHIER_CHANGE"] += 1

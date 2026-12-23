@@ -1,4 +1,4 @@
-"""Lot S2, bloc 0 : vérification explicite par rejeu et instantané suivant ancré (NBL-D329 à NBL-D331, § 5.9).
+"""Lot S2, bloc 0 : vérification explicite par rejeu et instantané suivant ancré (NBL-D329 à NBL-D332, § 5.9).
 
 `docs/reprise-durable.md` : un tour commité n'est jamais recalculé par une lecture ni une reprise. La vérification est
 une opération distincte, en lecture seule, lancée à la demande. Les contrefaçons sont écrites dans le fichier SQLite
@@ -9,7 +9,8 @@ avec une empreinte refaite (réécriture délibérée, que l'empreinte ne détec
 - contrefaçon acceptée à la réouverture et détectée par le rejeu ; levée du moteur rendue comme une divergence, sans
   graine, ni ordre, ni motif ;
 - instantané N+1 dérivé du résultat N, à l'ouverture et à la réouverture, dans `complet/1` seulement ;
-- ce que ni l'une ni l'autre ne voit.
+- ce que ni l'une ni l'autre ne voit ;
+- faux refus de la reprise trouvé par ces mesures : monde entièrement converti sous un allié en guerre (NBL-D332).
 """
 from contextlib import contextmanager
 from dataclasses import replace
@@ -23,7 +24,7 @@ import unittest
 from unittest.mock import patch
 
 from nebula import _checkpoint
-from nebula.coloniser import Action, Order, resolve_turn
+from nebula.coloniser import Action, Event, Order, resolve_turn
 from nebula.durable import DurabilityError, DurableGame, _digest
 from nebula.local_pilot import next_snapshot, open_next
 from nebula.publication import PublishedReport, following_snapshot
@@ -31,6 +32,7 @@ from nebula.replay_verification import Divergence, GameVerification, TurnStatus,
 from nebula.turns import Mode, TurnFlowError
 
 import partie_complete_mesure as M
+import test_partie_complete_revue as R
 from test_coloniser_n import VIEW_A, VIEW_B
 from test_durable import PLAN
 from test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
@@ -287,6 +289,62 @@ class CompleteGameTests(unittest.TestCase):
         wrong = replace(report, score=replace(report.score, total=report.score.total + 1))
         reports = (wrong,) + state.turns[1].reports[1:]
         self.assertEqual(self.reopened(encoded(with_turn(state, 2, reports=reports))), (ok(1), ok(2), waiting(3)))
+
+
+class ConvertedAlliedWorldTests(unittest.TestCase):
+    """NBL-D332 : faux refus trouvé par la vérification (graine 1001) ; monde entièrement converti sous un allié."""
+
+    def scene(self, population, loaded):
+        """L'Antiquaire charge `loaded` non-convertis de son monde à 2 convertis ; le Missionnaire, qui
+        l'a déclaré allié, y est en guerre."""
+        bench = R.Bench()
+        owner, faith = bench.player("antiquaire"), bench.player("missionnaire")
+        state = bench.state0
+        home = next(w for w in state.worlds if w.owner == owner)
+        ours, theirs = bench.fleet(owner), bench.fleet(faith)
+        placed = {ours.id: {"vc": 5, "vt": 10}, theirs.id: {"vc": 5, "vt": 0}}
+        state = replace(state, alliance_grants=((faith, owner),), worlds=tuple(
+            replace(w, population=population, cap=max(w.cap, population), industries=0, active=0, vi=0, vp=0) if w.id == home.id else w
+            for w in state.worlds), fleets=tuple(
+            replace(f, world=home.id, cargo_mp=0, peaceful=False, **placed[f.id]) if f.id in placed else f
+            for f in state.fleets))
+        state, reports = R.with_converts(state, bench.reports, home.id, faith, 2)
+        game = M.Game(state, reports, bench.bindings)
+        real, verdict = bench.cycle(game, {owner: [Order("c", owner, Action.LOAD_POPULATION, ours.id, None, loaded)]})
+        return real, verdict, home.id, owner, faith
+
+    @staticmethod
+    def owners(result, world):
+        labels = [p.phase for p in result.phases]
+        at = labels.index("capture")
+        return tuple(next(w.owner for w in result.phases[k].worlds if w.id == world) for k in (at - 1, at))
+
+    def test_monde_entierement_converti_repris(self):
+        # R02 § VI.4.2 p. 30 et § VII.4 p. 44, NBL-D48 : le monde passe à sa Foi, quelles que soient les flottes.
+        real, verdict, world, owner, faith = self.scene(6, 4)
+        self.assertEqual(self.owners(real, world), (owner, faith))
+        self.assertIn(("capture_conversion", world, faith),
+                      {(e.kind, e.subject, e.player) for e in real.events if e.phase == "capture"})
+        self.assertIsNone(verdict(real))
+        self.assertIs(verdict.verified.status, TurnStatus.CONFORMING)
+        # Sans son évènement, le passage à la Foi reste refusé.
+        self.assertEqual(verdict(replace(real, events=tuple(
+            e for e in real.events if e.kind != "capture_conversion"))), "reprise")
+
+    def test_monde_partiellement_converti_garde(self):
+        # NBL-D218 inchangé : un allié déclarant ne prend pas le monde, même sous un évènement inventé.
+        real, verdict, world, owner, faith = self.scene(20, 3)
+        self.assertEqual(self.owners(real, world), (owner, owner))
+        self.assertIsNone(verdict(real))
+        start = [p.phase for p in real.phases].index("capture")
+        first = next((i for i, e in enumerate(real.events) if e.phase in ("16", "piratage", "17", "mise_au_point")),
+                     len(real.events))
+        fake = replace(real, events=real.events[:first] + (Event("capture", "capture_conversion", world, faith, owner),)
+                       + real.events[first:], phases=tuple(replace(p, worlds=tuple(
+                           replace(w, owner=faith) if w.id == world else w for w in p.worlds)) if n >= start else p
+                           for n, p in enumerate(real.phases)))
+        self.assertFalse(_checkpoint._valid_allied_captures(fake))
+        self.assertEqual(verdict(fake), "reprise")
 
 
 class OtherProfileTests(unittest.TestCase):
