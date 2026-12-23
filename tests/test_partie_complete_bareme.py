@@ -9,9 +9,8 @@ from dataclasses import replace
 import random
 import unittest
 
-from nebula import _checkpoint
 from nebula.coloniser import (
-    COMPLETE_PROFILE, Action, BombLedger, Event, Order, PopulationCargo, RouteOrder, UnsupportedScenario, _check_snapshot, resolve_turn,
+    Action, BombLedger, Event, Order, PopulationCargo, RouteOrder, UnsupportedScenario, _check_snapshot, resolve_turn,
 )
 from nebula.coloniser import complete_destructions
 from nebula.destruction_scores import (
@@ -141,7 +140,6 @@ class SceneTests(unittest.TestCase):
 
     def resolve(self, state, orders, seed=5):
         result = resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(seed))
-        self.assertTrue(_checkpoint._valid_complete_destructions(state, orders, result))
         self.assertEqual(M.oracle_points(state, result), {})
         return result
 
@@ -320,27 +318,6 @@ class SceneTests(unittest.TestCase):
         self.assertGreater(killed, 0)
         self.assertEqual(self.motives(result, emperor),
                          {"bombes_larguees": -100, "populations_detruites": -(killed + other.population)})
-
-    def test_checkpoint_refuses_counterfeits(self):
-        state, author, world, orders = self.bomb_scene("missionnaire", jihad=True)
-        result = resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(5))
-        self.assertTrue(_checkpoint._valid_complete_destructions(state, orders, result))
-        traces = [e for e in result.events if e.kind.startswith("bareme:")]
-        self.assertTrue(traces)
-        forged = []
-        # Jihad retiré d'une trace ; trace retirée ; trace en trop ; motif changé ; nature inconnue.
-        forged.append(tuple(replace(e, kind=e.kind[:-len(":jihad")]) if e is traces[0] else e for e in result.events))
-        forged.append(tuple(e for e in result.events if e is not traces[0]))
-        forged.append(result.events + (Event("14", "bareme:tir:vaisseaux", world.id, author, None, 1),))
-        forged.append(tuple(replace(e, kind="bareme:tir:robots") if e is traces[0] else e for e in result.events))
-        for events in forged:
-            self.assertFalse(_checkpoint._valid_complete_destructions(state, orders, replace(result, events=events)))
-        scores = tuple(replace(s, motives=tuple((m, v + 2 if m == "destructions_en_jihad" else v)
-                                                for m, v in s.motives)) for s in result.scores)
-        self.assertFalse(_checkpoint._valid_complete_destructions(state, orders, replace(result, scores=scores)))
-        # Hors de `complet/1`, aucune trace du barème n'est admise.
-        other = replace(state, profile=replace(COMPLETE_PROFILE, slice="robotron-tirs/1"))
-        self.assertFalse(_checkpoint._valid_complete_destructions(other, orders, result))
 
 
 class ExplorerAtWarTests(unittest.TestCase):

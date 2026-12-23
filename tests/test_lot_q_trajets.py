@@ -10,14 +10,13 @@ import gc
 from dataclasses import replace
 import unittest
 
-from nebula import _ambush_turn, _checkpoint
+from nebula import _ambush_turn
 from nebula import coloniser as engine
-from nebula.coloniser import Action, Event, Fleet, Order, RouteOrder, UnsupportedScenario
+from nebula.coloniser import Action, Fleet, Order, RouteOrder, UnsupportedScenario
 from nebula.duel import NavalForce, resolve_ambush_attack, resolve_concentrated_ambush
 import parite_fuzz as pf
 from parite_fuzz import before_d
 from test_ambush_turn import ROUTE, STATE, run
-from test_flottes_presentes import edit_frames, flatten
 from test_research_turn import record
 from test_trajets_lancables import resolve, restore_forged
 import test_ambush_suppression_turn as suppression
@@ -39,19 +38,9 @@ def fuzz_case(name, seed, base, pirates=True):
     return next(pf.l_cases(PROFILES[name], (seed,), base_seed=base, pirates=pirates, played=pf.d_rule_played))
 
 
-def routes_valid(state, orders, result):
-    return (_checkpoint._valid_crossed_routes(state, orders, result)
-            and _checkpoint._valid_result_routes(state, orders, result))
-
-
 def ambush_trail(result, subject):
     return [(e.kind, e.target, e.amount) for e in result.events if e.phase == "14" and e.subject == subject
             and (e.kind in ("saut_trajet", "embuscade") or e.kind.endswith("_embuscade"))]
-
-
-def on_events(change):
-    """Contrefaçon : `change(évènement)` (None le retire, un tuple en ajoute)."""
-    return flatten(k.edit_events(change))
 
 
 class ConcentratedAmbushTests(unittest.TestCase):
@@ -75,17 +64,6 @@ class ConcentratedAmbushTests(unittest.TestCase):
         self.assertEqual({t for kind, t, _ in trail if kind.startswith("perte_")}, {"FB", "FC"})
         lost = sum(a for kind, _, a in trail if kind in ("perte_vc_embuscade", "perte_vt_embuscade"))
         self.assertEqual(record(result.final.fleets, "FA").vc, 12 - lost)
-        self.assertTrue(routes_valid(state, (ROUTE,), result))
-        # Contrefaçons : toute la perte à une seule auteure, perte réduite d'une unité, embuscade retirée.
-        forges = {
-            "une_seule_auteure": on_events(lambda e: replace(e, target="FB") if e.kind.endswith("_embuscade") else e),
-            "perte_reduite": on_events(lambda e: replace(e, amount=e.amount - 1)
-                                       if e.kind == "perte_vc_embuscade" and e.target == "FC" else e),
-            "embuscade_retiree": on_events(lambda e: None if e.kind.endswith("embuscade") else e),
-        }
-        for name, forge in forges.items():
-            with self.subTest(name):
-                self.assertFalse(routes_valid(state, (ROUTE,), forge(result)))
 
     def test_ambushes_follow_the_route_on_the_survivor(self):
         route = replace(ROUTE, path=("N", "S", "X"))
@@ -103,11 +81,6 @@ class ConcentratedAmbushTests(unittest.TestCase):
                                        engine_force(replace(state, fleets=(survivor,)), "FA", players))[0]
         final = record(result.final.fleets, "FA")
         self.assertEqual((final.world, final.vc, final.vt, final.cargo_mp), ("X", second.vc, second.vt, second.cargo))
-        self.assertTrue(routes_valid(state, (route,), result))
-        swapped = on_events(lambda e: replace(e, target="FC") if e.kind.endswith("_embuscade") and e.target == "FB"
-                            else replace(e, target="FB") if e.kind.endswith("_embuscade") and e.target == "FC"
-                            else e)
-        self.assertFalse(routes_valid(state, (route,), swapped(result)))
 
     def test_emptied_between_two_worlds_stops_at_the_first(self):
         route = replace(ROUTE, path=("N", "S", "X"))
@@ -120,9 +93,8 @@ class ConcentratedAmbushTests(unittest.TestCase):
         self.assertEqual((fleet.world, fleet.vc + fleet.vt), ("N", 0))
         outcome = record(result.outcomes, route.id)
         self.assertEqual((outcome.applied, outcome.reason), (False, "flotte_vide"))
-        self.assertTrue(routes_valid(small, (route,), result))
 
-    def test_fuzz_galaxy_two_players_restore_and_forgeries(self):
+    def test_fuzz_galaxy_two_players_restore(self):
         seed, state, lots = fuzz_case("rapport-chargements-mp/1", 78, 7)
         with before_d():
             self.assertEqual(resolve(state, lots, seed)[1], "embuscade_multiple_ou_neutre_hors_tranche")
@@ -131,17 +103,6 @@ class ConcentratedAmbushTests(unittest.TestCase):
         self.assertEqual({t for kind, t, _ in ambush_trail(result, "F1") if kind.startswith("perte_")},
                          {"F2", "FX"})
         self.assertIsNone(restore_forged(seed, state, lots, lambda r: r))
-        forges = {
-            "une_seule_auteure": on_events(lambda e: replace(e, target="FX") if e.kind == "perte_vc_embuscade" else e),
-            "perte_augmentee": on_events(lambda e: replace(e, amount=e.amount + 1)
-                                         if e.kind == "perte_vc_embuscade" and e.target == "F2" else e),
-            "auteure_en_paix": edit_frames(lambda f: replace(f, peaceful=True) if f.id == "F2" else f),
-            "embuscade_retiree": on_events(lambda e: None if e.subject == "F1" and e.kind.endswith("embuscade")
-                                           else e),
-        }
-        for name, forge in forges.items():
-            with self.subTest(name):
-                self.assertEqual(restore_forged(seed, state, lots, forge), REFUSED)
 
 
 def engine_force(state, ident, players):
@@ -162,15 +123,6 @@ class ShieldAmbushTests(unittest.TestCase):
         self.assertIsNone(refusal)
         self.assertIn(("perte_vc_embuscade", "W2", 1), ambush_trail(result, "F5"))
         self.assertIsNone(restore_forged(seed, state, lots, lambda r: r))
-        forges = {
-            "embuscade_retiree": on_events(lambda e: None if e.subject == "F5" and e.kind.endswith("embuscade")
-                                           else e),
-            "auteure_flotte": on_events(lambda e: replace(e, target="FX") if e.kind == "perte_vc_embuscade" else e),
-            "protections_effacees": _worlds(lambda w: replace(w, vp=0, vi=0) if w.id == "W2" else w),
-        }
-        for name, forge in forges.items():
-            with self.subTest(name):
-                self.assertEqual(restore_forged(seed, state, lots, forge), REFUSED)
 
     def test_fleet_and_shields_fire_together(self):
         seed, state, lots = fuzz_case("tresors-statiques/3", 148, 99)
@@ -178,14 +130,11 @@ class ShieldAmbushTests(unittest.TestCase):
         self.assertIsNone(refusal)
         self.assertEqual({t for kind, t, _ in ambush_trail(result, "F3") if kind.startswith("perte_")}, {"FX", "W0"})
         self.assertIsNone(restore_forged(seed, state, lots, lambda r: r))
-        self.assertEqual(restore_forged(seed, state, lots, on_events(
-            lambda e: None if e.kind.endswith("_embuscade") and e.target == "W0" else e)), REFUSED)
 
     def test_allied_or_suppressed_shields_do_not_ambush(self):
         batteries = suppression.change(suppression.STATE, "N", vi=1, vp=2)
         safe = suppression.run(suppression.ROUTE, suppression.SUPPRESS, state=batteries)
         self.assertNotIn("embuscade", {e.kind for e in safe.events})
-        self.assertTrue(routes_valid(batteries, (suppression.ROUTE, suppression.SUPPRESS), safe))
         # Alliance déclarée par le propriétaire des protections : aucune embuscade (§ VII.3.1 p. 42).
         worlds = {w.id: w for w in batteries.worlds}
         fleets = {f.id: f for f in batteries.fleets}
@@ -205,11 +154,8 @@ class ShieldAmbushTests(unittest.TestCase):
         result = r2.finish(*orders, state=state)
         self.assertEqual(ambush_trail(result, "FJ")[:3],
                          [("saut_trajet", "M0", None), ("embuscade", "M0", None), ("perte_vc_embuscade", "M0", 1)])
-        self.assertTrue(routes_valid(state, orders, result))
         # M est Robotron : 2 points par vaisseau que ses VI détruisent (R02 § VI.5 p. 31, NBL-D67, NBL-D69).
         self.assertEqual(dict(next(s for s in result.scores if s.player == "M").motives)["vaisseaux_detruits"], 2)
-        removed = on_events(lambda e: None if e.subject == "FJ" and e.kind.endswith("embuscade") else e)
-        self.assertFalse(routes_valid(state, orders, removed(result)))
 
     def test_neutral_shields_still_raise(self):
         state = k.crossing_state(M0=dict(owner=None, vi=1, population=0))
@@ -233,32 +179,21 @@ class ExclusiveOrderTests(unittest.TestCase):
         return replace(STATE, fleets=STATE.fleets + (Fleet("FP", "B", "N", 1, 0, 0, False),
                                                      Fleet("poste", "A", "N", 1, 0, 0)))
 
-    def test_resolves_restores_and_refuses_an_ambush_by_the_committed_fleet(self):
+    def test_resolves_and_restores_by_the_committed_fleet(self):
         state, orders = self.state(), (ROUTE, self.LEAVE, self.AIM)
         with before_d(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
             run(*orders, state=state)
         result = run(*orders, state=state)
         self.assertNotIn("embuscade", {e.kind for e in result.events})
         self.assertEqual(record(result.final.fleets, "FA").world, "S")
-        self.assertTrue(routes_valid(state, orders, result))
         lots = (("A", (ROUTE,)), ("B", (self.LEAVE, self.AIM)))
         self.assertIsNone(restore_forged(1, state, lots, lambda r: r))
-        # Contrefaçon : FP embusque malgré son ordre (trajectoire d'une embuscade ajoutée au trajet).
-        hit = on_events(lambda e: (e, Event("14", "embuscade", "FA", "A", "N"),
-                                   Event("14", "perte_vc_embuscade", "FA", "A", "FP", 1))
-                        if e.kind == "saut_trajet" and e.subject == "FA" and e.target == "N" else e)
-        self.assertFalse(routes_valid(state, orders, hit(result)))
-        self.assertEqual(restore_forged(1, state, lots, hit), REFUSED)
-        # Contrefaçon : FP sans ordre exclusif (refus du poids 1 publié à tort) : elle aurait embusqué.
-        withdrawn = replace(result, outcomes=tuple(replace(o, applied=False, reason=engine.HIDDEN_BUDGET_REFUSAL)
-                                                   if o.id == "c" else o for o in result.outcomes))
-        self.assertFalse(routes_valid(state, orders, withdrawn))
 
 
 class SuppressionTests(unittest.TestCase):
     """Q24 (NBL-D245) : `Z m` sur un monde d'un trajet croisé."""
 
-    def test_resolves_restores_and_refuses_an_ambush(self):
+    def test_resolves_and_restores(self):
         move = Order("partir", "B", Action.MOVE, "FB", "B0")
         orders = (suppression.ROUTE, suppression.SUPPRESS, move)
         state = suppression.STATE
@@ -266,15 +201,10 @@ class SuppressionTests(unittest.TestCase):
             suppression.run(*orders, state=state)
         result = suppression.run(*orders, state=state)
         self.assertNotIn("embuscade", {e.kind for e in result.events})
-        self.assertTrue(routes_valid(state, orders, result))
         stay = replace(state, fleets=state.fleets + (Fleet("FW", "B", "N", 2, 0, 0, False),))
         # Une flotte en guerre du déclarant qui reste laisse passer (« tous les vaisseaux s'y trouvant », § VII.1.5).
         kept = suppression.run(*orders, state=stay)
         self.assertNotIn("embuscade", {e.kind for e in kept.events})
-        self.assertTrue(routes_valid(stay, orders, kept))
-        hit = on_events(lambda e: (e, Event("14", "embuscade", "FA", "A", "N"))
-                        if e.kind == "saut_trajet" and e.subject == "FA" and e.target == "N" else e)
-        self.assertFalse(routes_valid(stay, orders, hit(kept)))
 
 
 class PresentFleetTests(unittest.TestCase):
@@ -292,11 +222,6 @@ class PresentFleetTests(unittest.TestCase):
                     r2.finish(*orders, state=state)
                 result = r2.finish(*orders, state=state)
                 self.assertEqual(record(result.final.fleets, "FJ").world, "N")
-                self.assertTrue(routes_valid(state, orders, result))
-                # Contrefaçon : la flotte passée en guerre et restée aux cadres (le tour aurait levé).
-                at_war = edit_frames(lambda f: replace(f, peaceful=False) if f.id in ("FM", "FK") else f)
-                moved = k.move_fleet("FK", "M0") if name == "qui_part" else (lambda r: r)
-                self.assertFalse(routes_valid(state, (k.ROUTE_J, k.MOVE_E), moved(at_war(result))))
 
     def test_war_fleet_staying_still_raises(self):
         state = k.crossing_state(k.war("FM", "M", "M0", 1))
@@ -324,18 +249,6 @@ class AbsentShieldsTests(unittest.TestCase):
             protection.run(fire, state=state)
         result = protection.run(fire, state=state)
         self.assertEqual([(o.applied, o.reason) for o in result.outcomes if o.id == fire.id], [(False, "cible_vide")])
-        self.assertTrue(_checkpoint._valid_protection_fire_idle(state, (fire,), result))
-        # Contrefaçons : VI ajoutés aux cadres (le tir aurait porté) ; issue appliquée ; `cible_vide` d'un tir réel.
-        shielded = _worlds(lambda w: replace(w, vi=3) if w.id == "B0" else w)
-        self.assertFalse(_checkpoint._valid_protection_fire_idle(state, (fire,), shielded(result)))
-        applied = replace(result, outcomes=tuple(replace(o, applied=True, reason=None) if o.id == fire.id else o
-                                                 for o in result.outcomes))
-        self.assertFalse(_checkpoint._valid_protection_fire_idle(state, (fire,), applied))
-        real = protection.run(fire, state=protection.STATE)
-        idle = replace(real, outcomes=tuple(replace(o, applied=False, reason="cible_vide") if o.id == fire.id else o
-                                            for o in real.outcomes))
-        self.assertTrue(_checkpoint._valid_protection_fire_idle(protection.STATE, (fire,), real))
-        self.assertFalse(_checkpoint._valid_protection_fire_idle(protection.STATE, (fire,), idle))
 
 
 class TreasureCarrierTests(unittest.TestCase):
@@ -356,9 +269,6 @@ class TreasureCarrierTests(unittest.TestCase):
         plain = treasure.run(treasure.ROUTE, state=replace(state, treasures=()))
         self.assertEqual(record(result.final.fleets, "FB"), record(plain.final.fleets, "FB"))
         self.assertEqual(result.treasures, (treasure.ON_BOARD,))
-        self.assertTrue(routes_valid(state, (treasure.ROUTE,), result))
-        removed = on_events(lambda e: None if e.kind.endswith("embuscade") else e)
-        self.assertFalse(routes_valid(state, (treasure.ROUTE,), removed(result)))
 
     def test_emptied_carrier_stays_with_its_piece(self):
         state = self.state(vc=1, vt=0, cargo_mp=0)
@@ -366,7 +276,6 @@ class TreasureCarrierTests(unittest.TestCase):
         fleet = record(result.final.fleets, "FB")
         self.assertEqual((fleet.world, fleet.vc + fleet.vt), ("P", 0))
         self.assertEqual(result.treasures, (treasure.ON_BOARD,))
-        self.assertTrue(routes_valid(state, (treasure.ROUTE,), result))
 
 
 class ToolTests(unittest.TestCase):

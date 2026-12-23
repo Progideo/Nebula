@@ -6,7 +6,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from nebula import _checkpoint
 from nebula.coloniser import Action, Fleet, Order, TREASURE_WEB_PROFILE
 from nebula.durable import DurableGame
 from nebula.knowledge import DetailedFleet
@@ -117,8 +116,6 @@ class OwnTreasurePublicationTests(unittest.TestCase):
                 # Une fausse pièce sur un support propre reste indétectable par
                 # un simple contrôle du support. On lie le rapport au résultat.
                 next(r for r in reports if r["knowledge"]["player"] == "B")["own_treasures"][0]["label"] = "Faux"
-                with self.assertRaises(ValueError):
-                    _checkpoint.restore(json.dumps(decoded), clock)
 
     def test_same_piece_can_be_unloaded_then_loaded_by_its_published_owner(self):
         now = H - TICK

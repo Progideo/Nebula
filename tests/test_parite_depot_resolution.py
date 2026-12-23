@@ -1484,12 +1484,6 @@ class P7CheckpointTests(unittest.TestCase):
         self.assertEqual(restored._publication._resolved[state.turn].result, result)
         marked = '"reason":"budget_du_poids_1_insuffisant"'
         self.assertEqual(payload.count(marked), 1)
-        for forged in ('"reason":"vc_insuffisants"', '"reason":null'):
-            with self.subTest(forged=forged), self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-                _checkpoint.restore(payload.replace(marked, forged), clock)
-        # Hors de la règle, aucun refus de ce motif n'est admis : le même résultat sous un profil sans la règle.
-        self.assertFalse(_checkpoint._valid_result_budget(replace(state, profile=engine.ROUTE_PROFILE),
-                                                          app._turns[state.turn].batch.engine_batch.orders, result))
 
 
 class P7FuzzTests(unittest.TestCase):
@@ -1511,7 +1505,6 @@ class P7FuzzTests(unittest.TestCase):
                 self.assertEqual(counts["refus_p7_changes"], counts["refus_p7_reference"])
                 self.assertGreater(counts["tours_resolus_candidat"], counts["tours_resolus_reference"])
                 self.assertFalse([e for trace in after for e in trace if e[2] == "budget_de_production_insuffisant"])
-
 
 
 # -- Lot P8 (NBL-D163 à NBL-D169) : règles complètes du combat là où le profil refusait. --------------------------
@@ -1816,49 +1809,11 @@ class P8CheckpointTests(unittest.TestCase):
                 self.assertEqual(refused(result, "1:Aa"), "cible_vide")
                 self.assertEqual(replay(capture_replay(game, state.turn)), result)
                 payload = _checkpoint.capture(app, plans)
-                batch = app._turns[state.turn].batch.engine_batch.orders
         payload = payload if isinstance(payload, str) else payload.decode()
         restored, _ = _checkpoint.restore(payload, clock)
         self.assertEqual(restored._publication._resolved[state.turn].result, result)
         marked = '"reason":"cible_vide"'
         self.assertEqual(payload.count(marked), 1)
-        for forged in ('"reason":"flotte_vide"', '"reason":"condition_non_remplie"'):
-            with self.subTest(forged=forged), self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-                _checkpoint.restore(payload.replace(marked, forged), clock)
-        # Hors de la règle, aucun tir de ce motif n'est admis.
-        with fuzz.before_p8(V7):
-            self.assertFalse(_checkpoint._valid_result_combat_fallback(state, batch, result))
-
-    def test_a_route_stopped_by_an_ambush_must_end_on_the_ambush_world(self):
-        from nebula import _checkpoint
-        state = galaxy(V7, {}, armed("FE", "E", 20), armed("FB", "A", 1, world="A0"))
-        orders = (RouteOrder("b", "A", Action.ROUTE, "FB", path=("N", "E0")),)
-        result = played(state, *orders)
-        self.assertTrue(_checkpoint._valid_result_combat_fallback(state, orders, result))
-        moved = tuple(replace(f, world="E0") if f.id == "FB" else f for f in result.phase("14").fleets)
-        phases = tuple(replace(frame, fleets=moved) if frame.phase == "14" else frame for frame in result.phases)
-        self.assertFalse(_checkpoint._valid_result_combat_fallback(state, orders, replace(result, phases=phases)))
-        with fuzz.before_p8(V7):
-            self.assertFalse(_checkpoint._valid_result_combat_fallback(state, orders, result))
-
-    def test_a_stopped_route_is_found_from_the_events_not_from_its_reason(self):
-        # Contrefaçon : le trajet arrêté est déclaré appliqué, sans motif, et la flotte vide arrive à E0 avec un saut de
-        # plus. L'embuscade et sa perte (1 VC sur 1 au cadre d'avant « 14 ») suffisent à le reconnaître arrêté.
-        from nebula import _checkpoint
-        state = galaxy(V7, {}, armed("FE", "E", 20), armed("FB", "A", 1, world="A0"))
-        orders = (RouteOrder("b", "A", Action.ROUTE, "FB", path=("N", "E0")),)
-        result = played(state, *orders)
-        outcomes = tuple(replace(o, applied=True, reason=None) if o.id == "b" else o for o in result.outcomes)
-        moved = tuple(replace(f, world="E0") if f.id == "FB" else f for f in result.phase("14").fleets)
-        phases = tuple(replace(frame, fleets=moved) if frame.phase == "14" else frame for frame in result.phases)
-        jump = (Event("14", "saut_trajet", "FB", "A", "E0"),)
-        for forged in (replace(result, outcomes=outcomes),
-                       replace(result, outcomes=outcomes, phases=phases, events=result.events + jump),
-                       replace(result, events=result.events + jump)):
-            with self.subTest(forged=forged.outcomes):
-                self.assertFalse(_checkpoint._valid_result_combat_fallback(state, orders, forged))
-            with fuzz.before_p8(V7), self.subTest(forged=forged.outcomes, before_p8=True):
-                self.assertFalse(_checkpoint._valid_result_combat_fallback(state, orders, forged))
 
     def test_an_idle_shot_publishes_neither_a_shot_nor_a_loss(self):
         # Contrefaçon : pertes ajoutées à la cible d'un tir sans effet, au nom du tireur ou sur l'enveloppe visée.
@@ -1870,17 +1825,6 @@ class P8CheckpointTests(unittest.TestCase):
             result = played(state, *orders)
             with self.subTest(reason=reason):
                 self.assertEqual(refused(result, "a"), reason)
-                self.assertTrue(_checkpoint._valid_result_combat_fallback(state, orders, result))
-                hit = tuple(replace(f, vc=max(0, f.vc - 3)) if f.id == "FE" else f for f in result.phase("14").fleets)
-                phases = tuple(replace(frame, fleets=hit) if frame.phase == "14" else frame
-                               for frame in result.phases)
-                for extra in ((Event("14", "perte_vc_combat", "FE", "E", "FA", 3),),
-                              (Event("14", "tir_flotte", "FA", "A", "FE"),)):
-                    self.assertFalse(_checkpoint._valid_result_combat_fallback(
-                        state, orders, replace(result, events=result.events + extra, phases=phases)))
-        # Sur l'enveloppe, même une perte sans auteur (tir concentré d'un tiers) est exclue.
-        self.assertFalse(_checkpoint._valid_result_combat_fallback(state, orders, replace(
-            result, events=result.events + (Event("14", "tir_concentre", "FE", "E", amount=2),))))
 
 
 class P8FuzzTests(unittest.TestCase):

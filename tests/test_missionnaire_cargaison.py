@@ -15,7 +15,6 @@ from collections import Counter, defaultdict
 from dataclasses import asdict, fields, replace
 from datetime import timedelta
 import random
-import re
 import unittest
 
 import nebula.coloniser as engine
@@ -606,29 +605,9 @@ class FlowTests(unittest.TestCase):
         text = payload if isinstance(payload, str) else payload.decode()
         original = '"convert_cargo":[{"count":1,"faith":"M","fleet":"FM"}]'
         self.assertIn(original, text)
-        for changed in ('"convert_cargo":[{"count":2,"faith":"M","fleet":"FM"}]',
-                        '"convert_cargo":[{"count":1,"faith":"J","fleet":"FM"}]', '"convert_cargo":[]'):
-            forged = text.replace(original, changed, 1)
-            with self.assertRaises(ValueError):
-                _checkpoint.restore(forged if isinstance(payload, str) else forged.encode(), lambda: H)
-        # Contrefaçon cohérente en arithmétique : un converti perdu de plus, imputé à personne.
-        loss = re.search(r'\{[^{}]*"kind":"perte_c_combat"[^{}]*\}', text).group(0)
-        forged = text.replace(loss, loss.replace('"amount":1', '"amount":2')).replace(original, '"convert_cargo":[]')
-        with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-            _checkpoint.restore(forged if isinstance(payload, str) else forged.encode(), lambda: H)
-        # Partage N / C et martyrs (NBL-D134) : motif gonflé, événement gonflé, perte de convertis changée en
-        # perte de non-convertis avec la cargaison finale accordée (total et Foi intacts).
-        martyr = re.search(r'\{[^{}]*"kind":"martyrs_en_cargaison"[^{}]*\}', text).group(0)
         people = '"population_cargo":[{"count":2,"fleet":"FM"}]'
         self.assertIn('["martyrs",2]', text)
         self.assertIn(people, text)
-        for forged in (text.replace('["martyrs",2]', '["martyrs",10]'),
-                       text.replace(martyr, martyr.replace('"amount":1', '"amount":3')),
-                       text.replace(loss, loss.replace("perte_c_combat", "perte_n_combat"))
-                       .replace(original, '"convert_cargo":[{"count":2,"faith":"M","fleet":"FM"}]')
-                       .replace(people, '"population_cargo":[{"count":1,"fleet":"FM"}]')):
-            with self.subTest(forged=forged[:0]), self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-                _checkpoint.restore(forged if isinstance(payload, str) else forged.encode(), lambda: H)
         own = restored.report("compte-m")
         fm = next(f for f in own.knowledge.own_fleets if f.id == "FM")
         self.assertEqual((carried_population(fm), carried_converts(fm)), (2, 1))

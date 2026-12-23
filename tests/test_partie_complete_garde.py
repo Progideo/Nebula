@@ -89,37 +89,12 @@ class OtherGuardTests(unittest.TestCase):
                          {G.ROBOTIZED_UNLOAD: ("d",)})
         self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": HOME}), (unload,), own_car=1)), {})
 
-    def test_missionary_war_fleet_on_robotized_world(self):
-        robots = robot_details(WorldDetails("J1", 12, 20, 0, 0, 0, 0, 0))
-        fleet = OwnPosturedFleet("F", "A", 2, 0, 0, True)
-        worlds = {"A": HOME, "R": robots}
-        war = order("w", Action.SET_WAR, "F")
-        move = order("m", Action.MOVE, "F", "R")
-        found = G.complete_diagnostics(view([fleet], worlds), (war, move), own_role="missionnaire")
-        self.assertEqual(codes(found), {G.ROBOTIZED_CONVERTS: ("m", "w")})
-        # En paix, ou pour une autre classe, rien.
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], worlds), (move,), own_role="missionnaire")), {})
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], worlds), (war, move), own_role="empereur")), {})
-        # Déjà en guerre sur ce monde sans le lot : la levée est celle de la base sans ordre.
-        there = OwnPosturedFleet("F", "R", 2, 0, 0, False)
-        self.assertEqual(codes(G.complete_diagnostics(view([there], worlds), (order("x", Action.SET_WAR, "F"),),
-                                                      own_role="missionnaire")), {})
-        # Une flotte vide qui reçoit des VC en guerre est refusée.
-        empty = OwnPosturedFleet("F", "R", 0, 0, 0, False)
-        give = order("g", Action.TRANSFER_VI_TO_FLEET, "R", "F", 2)
-        self.assertEqual(codes(G.complete_diagnostics(view([empty], worlds), (give,), own_role="missionnaire")),
-                         {G.ROBOTIZED_CONVERTS: ("g",)})
-
-    def test_bomb_on_converts(self):
+    def test_bomb_and_robots_on_converts_accepted(self):
+        # NBL-D334, NBL-D336 : la garde n'a plus d'objet sur un monde à convertis.
         converted = ConvertedWorldDetails("J1", 10, 20, 0, 0, 0, 0, 0, 3, "J2")
         fleet = OwnPosturedFleet("F", "C", 30, 0, 0, False)
-        bomb = order("b", Action.DROP_BOMB, "F")
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"C": converted}), (bomb,))),
-                         {G.BOMBED_CONVERTS: ("b",)})
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"C": HOME}), (bomb,))), {})
-        arrive = order("e", Action.EMIGRATE_CONVERTS, "H", "C", 2)
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"C": HOME, "H": HOME}), (bomb, arrive))),
-                         {G.BOMBED_CONVERTS: ("b",)})
+        for o in (order("b", Action.DROP_BOMB, "F"), order("a", Action.ROBOT_ATTACK, "F", amount=2)):
+            self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"C": converted}), (o,))), {})
 
     def test_merchant_market(self):
         neutral = WorldDetails(None, 5, 20, 3, 0, 0, 0, 0)
@@ -152,17 +127,6 @@ class OtherGuardTests(unittest.TestCase):
         unload = order("u", Action.UNLOAD_MP, "F", amount=2)
         self.assertEqual(codes(G.complete_diagnostics(v, (vp, unload), own_car=3)), {})
 
-    def test_gift_of_loaded_fleet(self):
-        loaded = OwnPopulationFleet("F", "A", 2, 0, 0, True, 2)
-        gift = order("g", Action.GIFT_FLEET, "F", "J1")
-        self.assertEqual(codes(G.complete_diagnostics(view([loaded], {"A": HOME}), (gift,))),
-                         {G.GIFT_CARGO: ("g",)})
-        empty = OwnPosturedFleet("F", "A", 2, 0, 3, True)
-        self.assertEqual(codes(G.complete_diagnostics(view([empty], {"A": HOME}), (gift,))), {})
-        load = order("c", Action.LOAD_POPULATION, "F", amount=1)
-        self.assertEqual(codes(G.complete_diagnostics(view([empty], {"A": HOME}), (gift, load))),
-                         {G.GIFT_CARGO: ("g",)})
-
     def test_meva_cm_on_crowded_world(self):
         crowded = WorldDetails("J0", 25, 20, 0, 0, 0, 0, 0)
         fleet = OwnPosturedFleet("F", "A", 3, 0, 0, False)
@@ -190,29 +154,6 @@ class OtherGuardTests(unittest.TestCase):
         bare = robot_details(WorldDetails("J1", 5, 20, 0, 0, 0, 0, 0))
         self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": bare}), (meva,))), {})
         self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": short}), (replace(meva, target="P"),))), {})
-
-    def test_loaded_fleet_exposed_to_piracy(self):
-        # NBL-D301 : 3 VC en guerre portent 3 populations ; une flotte d'autrui de 5 vaisseaux sur l'orbite peut être
-        # celle d'un Pirate en guerre. Mettre la flotte en paix la laisse sans défense (5 ≥ 3 × 0).
-        from nebula.knowledge import TotalFleet
-        fleet = OwnPopulationFleet("F", "W", 3, 0, 0, False, 3)
-        guard = OwnPosturedFleet("G", "W", 9, 0, 0, True)
-        pirate = (TotalFleet("P1", "J1", "W", 5),)
-        v = view([fleet, guard], {"W": WorldDetails(None, 17, 28, 0, 12, 0, 0, 0)})
-        peace = order("p", Action.SET_PEACE, "F")
-        self.assertEqual(codes(G.complete_diagnostics(v, (peace,), foreign_fleets=pirate)), {G.PIRACY_CARGO: ("p",)})
-        # Sans flotte d'autrui, ou face à moins du triple des forces restantes, rien.
-        self.assertEqual(codes(G.complete_diagnostics(v, (peace,))), {})
-        war = order("w", Action.SET_WAR, "G")
-        self.assertEqual(codes(G.complete_diagnostics(v, (peace, war), foreign_fleets=pirate)), {})
-        # Rompre une alliance envers ce joueur, ou envoyer une flotte chargée sur l'orbite, est refusé de même.
-        weak = (TotalFleet("P1", "J1", "W", 9),)
-        enemy = order("e", Action.DECLARE_ENEMY, "J0", "J1")
-        self.assertEqual(codes(G.complete_diagnostics(v, (enemy,), foreign_fleets=weak)), {G.PIRACY_CARGO: ("e",)})
-        far = replace(fleet, world="A")
-        move = order("m", Action.MOVE, "F", "W")
-        self.assertEqual(codes(G.complete_diagnostics(view([far, guard], {"W": HOME, "A": HOME}), (move,),
-                                                      foreign_fleets=pirate)), {G.PIRACY_CARGO: ("m",)})
 
 
 class DepositTests(unittest.TestCase):
@@ -281,9 +222,10 @@ class DepositTests(unittest.TestCase):
 
 
 class CheckpointTests(unittest.TestCase):
-    """NBL-D297 (bloc 8) : contrefaçons croisées des registres réunis refusées ; parties réelles reprises à l'identique."""
+    """NBL-D297, NBL-D340 : la reprise ne refait plus les règles ; la vérification par rejeu détecte toute contrefaçon
+    qu'elle accepte, et les parties réelles se reprennent à l'identique."""
 
-    def test_forgeries_refused_and_legitimate_turns_restored(self):
+    def test_forgeries_detected_by_the_replay_and_legitimate_turns_restored(self):
         M.FORGE, M.RESTORE = Counter(), Counter()
         try:
             out = M.play(4, 1, 3, 2)
@@ -293,15 +235,9 @@ class CheckpointTests(unittest.TestCase):
             M.FORGE_SAMPLES.clear()
         self.assertGreater(out["stats"]["parties"], 0)
         self.assertEqual([k for k in forge if "ACCEPTEE" in k], [], forge)
-        for kind in ("meva_compteur", "proprietaire_flotte", "monde_bombe"):
-            self.assertGreater(forge.get(kind + ":refusee", 0), 0, kind)
+        self.assertTrue([k for k in forge if k.endswith(":verification_seule")], forge)
         self.assertEqual([k for k in restore if k.startswith("REPRISE_")], [], restore)
         self.assertGreater(restore.get("reprise_ok", 0), 0)
-
-    def test_registers_check_only_in_complete_profile(self):
-        from nebula import _checkpoint
-        fake = SimpleNamespace(profile=EXPLORER_MEVA_MINES_PROFILE)
-        self.assertTrue(_checkpoint._valid_complete_registers(fake, (), None))
 
 
 class MeasureSampleTests(unittest.TestCase):

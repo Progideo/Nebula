@@ -17,8 +17,7 @@ plausibles sont refusées (`point_de_reprise_incoherent`).
 from dataclasses import replace
 import unittest
 
-from nebula import _checkpoint
-from nebula.coloniser import Action, Event, Fleet, Order, ROBOTRON_EMIGRATION_PROFILE
+from nebula.coloniser import Action, Fleet, Order, ROBOTRON_EMIGRATION_PROFILE
 import test_alliances as al
 import test_missionnaire_jihad as mj
 import test_robotron_cargaison as r8
@@ -74,20 +73,6 @@ class AlliedCaptureTests(unittest.TestCase):
                           Fleet("FC", "C", "N", 5, 0, 0, peaceful=False))
         self.assertIsNone(al.record(al.run(state).phase("capture").worlds, "N").owner)
 
-    def test_checkpoint(self):
-        state = owner_war(replace(al.STATE, alliance_grants=(("A", "B"),)))
-        result = al.run(state)
-        self.assertTrue(_checkpoint._valid_allied_captures(result))
-
-        def neutralized(r):
-            frames = tuple(replace(f, worlds=tuple(replace(w, owner=None) if w.id == "N" else w for w in f.worlds))
-                           if f.phase == "capture" else f for f in r.phases)
-            return replace(r, phases=frames,
-                           events=r.events + (Event("capture", "neutralisation_monde_dispute", "N", "B"),))
-        self.assertFalse(_checkpoint._valid_allied_captures(neutralized(result)))
-        self.assertFalse(_checkpoint._valid_allied_captures(replace(result, events=result.events + (
-            Event("capture", "neutralisation_monde_dispute", "N", "B"),))))
-
 
 def emperor_emigration_state():
     # FW, flotte de M en paix sur N, pour que N soit observé au dépôt.
@@ -129,16 +114,6 @@ class EmigratedRobotKillsTests(unittest.TestCase):
         lots = (("M", (EMIGRATE,)),)
         self.assertIsNone(restore_forged(state, lots, lambda r: r))
 
-        def motive(value):
-            def forge(r):
-                return replace(r, scores=tuple(
-                    replace(s, motives=tuple((k, value) if k == "populations_detruites" else (k, v) for k, v in s.motives)
-                            if value is not None else tuple((k, v) for k, v in s.motives if k != "populations_detruites"))
-                    if s.player == "M" else s for s in r.scores))
-            return forge
-        self.assertEqual(restore_forged(state, lots, motive(None)), REFUSED)  # ancienne règle (NBL-D94)
-        self.assertEqual(restore_forged(state, lots, motive(-4)), REFUSED)
-
 
 class RobotronSharedLossTests(unittest.TestCase):
     """Q4 (NBL-D220) : voir aussi `test_robotron_destructions` (profil chaîné et fuzz à plusieurs tours)."""
@@ -178,28 +153,11 @@ class TransformOnTakenWorldTests(unittest.TestCase):
         state, lots = self.lots()
         self.assertIsNone(restore_forged(state, lots, lambda r: r))
 
-        def applied(r):
-            return replace(r, outcomes=tuple(replace(o, applied=True, reason=None) if o.id.endswith("Mb") else o
-                                             for o in r.outcomes))
 
-        def with_event(r):
-            return replace(applied(r), events=r.events + (Event("6", TI.value, "M0", "M", amount=12),))
-
-        def other_reason(r):
-            return replace(r, outcomes=tuple(replace(o, reason="robots_insuffisants_au_poids_6")
-                                             if o.id.endswith("Mb") else o for o in r.outcomes))
-        for forge in (applied, with_event, other_reason):
-            with self.subTest(forge.__name__):
-                self.assertEqual(restore_forged(state, lots, forge), REFUSED)
         # Sur un monde resté à M, une transformation appliquée publiée refusée est aussi refusée.
         kept, landing = r8.attacked_m0(1, 20)
         kept_lots = (("J", (landing,)), ("M", (Order("b", "M", TI, "M0", None, 12),)))
         self.assertIsNone(restore_forged(kept, kept_lots, lambda r: r))
-
-        def refused(r):
-            return replace(r, outcomes=tuple(replace(o, applied=False, reason="possession_requise")
-                                             if o.id.endswith("Mb") else o for o in r.outcomes))
-        self.assertEqual(restore_forged(kept, kept_lots, refused), REFUSED)
 
 
 def tearDownModule():

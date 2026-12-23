@@ -20,9 +20,9 @@ class MpTransfer:
     refusal: Optional[str] = None
 
 
-def ownership_cargo_overflow(fleet: "Fleet", recipient_car: int) -> int:
-    """Quantité excédentaire pour les VC, VT et le CAR du nouveau propriétaire."""
-    return max(0, fleet.cargo_mp - (fleet.vc + fleet.vt * recipient_car))
+def ownership_cargo_overflow(fleet: "Fleet", recipient_car: int, people: int = 0) -> int:
+    """MP excédentaires pour les VC, VT et le CAR du nouveau propriétaire, à côté de `people` populations à bord."""
+    return min(fleet.cargo_mp, max(0, fleet.cargo_mp + people - (fleet.vc + fleet.vt * recipient_car)))
 
 
 def repeated_logistics(orders: tuple["Order", ...]) -> tuple[tuple[str, ...], ...]:

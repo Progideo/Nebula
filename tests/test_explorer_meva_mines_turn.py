@@ -527,16 +527,6 @@ class MevaMinesDurableTests(unittest.TestCase):
                 _, _, payload = game._read()
                 parsed = json.loads(payload)
                 self.assertEqual(parsed["turns"][0]["result"]["exploration"]["mining"], [[home.id, "A", 3]])
-                # Le registre minier du résultat est contrôlé à la reprise.
-                for mining in ([[home.id, "A", 0]], [[home.id, "B", 3]], [["X", "A", 3]]):
-                    tampered = json.loads(payload)
-                    tampered["turns"][0]["result"]["exploration"]["mining"] = mining
-                    with self.subTest(mining=mining), self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-                        _checkpoint.restore(json.dumps(tampered), clock)
-                tampered = json.loads(payload)
-                del tampered["turns"][0]["result"]["exploration"]["mining"]
-                with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-                    _checkpoint.restore(json.dumps(tampered), clock)
                 restored, _ = _checkpoint.restore(payload, clock)
                 self.assertEqual(restored._publication._resolved[1].result.exploration.mining, ((home.id, "A", 3),))
                 game.publish(1)

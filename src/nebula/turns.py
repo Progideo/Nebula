@@ -30,7 +30,7 @@ from .knowledge import (
 from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate_research, standard_terms
 from .publication import (
     GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport, PublishedTreasureReport,
-    treasure_report_matches,
+    following_snapshot, treasure_report_matches,
 )
 from .published_names import NamesFreeze, PublishedNames
 from .refereeing import RefereeTurn, project_referee_turn
@@ -523,6 +523,17 @@ class GameTurns:
                     raise TurnFlowError("inventaire_publie_hors_profil")
             if frozen_names_supported(initial.profile):
                 self._publication._previous_names_at(initial)
+            if previous is not None and complete_supported(initial.profile):
+                # NBL-D330 : mondes, flottes, joueurs et scores suivent aussi exactement le résultat officiel, ordre
+                # compris. La reprise passe par ici : aucun calcul du moteur, seulement une copie de son résultat.
+                prior = self._publication._resolved.get(initial.turn - 1)
+                try:
+                    derived = prior is not None and initial == following_snapshot(
+                        prior.initial, prior.result, initial.revision)
+                except KeyError:  # Résultat sans le score d'un joueur.
+                    derived = False
+                if not derived:
+                    raise TurnFlowError("instantane_different_du_resultat")
             self._turns[initial.turn] = _Turn(initial, deadline)
 
     def submit(self, account: str, number: int, orders: tuple[Order, ...]) -> SubmissionResult:
@@ -711,7 +722,8 @@ class GameTurns:
                 raise AuthorizationDenied()
             resolved, published = self._publication._progress(number)
             return project_referee_turn(turn, self._players, self._mode, role,
-                                        resolved=resolved, published=published)
+                                        resolved=resolved, published=published,
+                                        unforeseen=self._publication._unforeseen(number))
 
     def receipt(self, account: str, number: int) -> Optional[Receipt]:
         with self._lock:

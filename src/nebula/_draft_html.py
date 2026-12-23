@@ -13,7 +13,7 @@ from .coloniser import (
     POPULATION_CARGO_ACTIONS, VESSEL_TRANSFERS,
     WORLD_PROBES,
     DIRECTIONAL_DECLARATIONS, Order, Profile, RouteOrder, action_supported,
-    WorldNameOrder, black_hole_traversal_supported, pirate_plunder_supported, plunder_declarations_supported,
+    WorldNameOrder, black_hole_traversal_supported, complete_supported, pirate_plunder_supported, plunder_declarations_supported,
     treasure_web_supported,
 )
 from .drafts import (
@@ -344,24 +344,11 @@ _DIAGNOSTICS = {
     # Lot S1-c (NBL-D287 à NBL-D294) : garde de la partie complète.
     "cargaison_et_meva_hors_tranche": "Après ces MEVA, la cargaison de la flotte ne tiendrait plus dans ses "
                                       "vaisseaux.",
-    "convertis_sur_monde_robotise_hors_tranche": "Une flotte en guerre du Missionnaire ne peut pas encore finir le "
-                                                 "tour avec des VC sur un monde robotisé.",
-    "robots_sur_monde_converti_hors_tranche": "Des robots ne peuvent pas encore être lancés, déchargés ou émigrés "
-                                              "sur un monde où vivent des convertis.",
-    "convertis_au_dela_de_la_population": "Larguer une bombe sur un monde où vivent des convertis n’est pas encore "
-                                          "pris en charge.",
     "propriete_du_marche_hors_tranche": "Ce marché est neutre ou peut changer de propriétaire ce tour : la livraison "
                                         "n’est pas encore prise en charge.",
     "place_apres_meva_a_verifier": "La cargaison doit encore tenir dans la flotte après ces MEVA, à votre CAR.",
-    "cargaison_cadeau_hors_tranche": "Le cadeau d’une flotte qui porte ou charge des populations n’est pas encore "
-                                     "pris en charge.",
     "mine_robotisee_main_d_oeuvre_hors_tranche": "Une avance minière sur ce monde robotisé demande assez de robots "
                                                  "pour ses industries et une extraction de 10 MP.",
-    "nom_et_avance_miniere_hors_tranche": "Un monde nommé ne peut pas encore recevoir d’avance minière : le nom "
-                                          "d’un monde dont la mine avance, ou la mise en valeur minière d’un monde "
-                                          "nommé, n’est pas encore pris en charge.",
-    "cargaison_et_piratage_hors_tranche": "Une flotte chargée de populations pourrait être piratée sur ce monde : "
-                                          "le piratage d’une cargaison de populations n’est pas encore pris en charge.",
     "cargaison_populations_et_trou_noir_hors_tranche": "Une flotte qui porte ou charge des populations ne peut pas "
                                                        "encore entrer dans un trou noir connu : la traversée peut "
                                                        "détruire tous ses vaisseaux.",
@@ -817,6 +804,9 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                       "entièrement détruit et devient neutre ; les flottes en orbite ne subissent rien. Le Robotron "
                       "gagne 200 points par bombe ; toute autre classe perd 100 points par bombe et 1 par population "
                       "humaine détruite.</small>")
+        if complete_supported(profile):  # NBL-D274, NBL-D336, NBL-D337.
+            fields.append("<small>Une mine garde sa capacité minière. Les convertis tués par un autre joueur font des "
+                          "martyrs. Le Missionnaire ne perd pas de points sur un monde de la cible de son Jihad.</small>")
     if choice.action is Action.BUILD_BOMB:
         fields.append("<small>Phase 15 · Transforme 25 VC de la flotte en une bombe, après les combats. La flotte "
                       "la transporte et pourra la larguer à partir du tour suivant. Ordre non exclusif.</small>")

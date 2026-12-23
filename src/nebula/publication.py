@@ -7,10 +7,11 @@ from typing import Mapping, Optional, Union
 
 from .coloniser import (
     DrawSource, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Resolution, Snapshot,
-    frozen_names_supported, resolve_turn, terminal_turn_supported, treasure_web_supported,
+    frozen_names_supported, terminal_turn_supported, treasure_web_supported,
 )
+from .fallback import resolve_turn, unforeseen_code
 from .knowledge import (
-    BombDetailedFleet, BombTotalFleet, DetailedFleet, JihadIntel, KnownMilitaryTechnology, Knowledge, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnOutcome, OwnScore,
+    BombDetailedFleet, BombTotalFleet, DetailedFleet, JihadIntel, KnownMilitaryTechnology, Knowledge, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnUnforeseenOutcome, OwnOutcome, OwnScore,
     OwnTreasure,
     PlayerReport, PlayerTreasureReport, TotalFleet, project_own_treasures, project_report,
 )
@@ -35,7 +36,7 @@ class PublishedReport:
     knowledge: Knowledge
     foreign_fleets: tuple[Union[DetailedFleet, TotalFleet, BombDetailedFleet, BombTotalFleet], ...] = ()
     captures: tuple[str, ...] = ()
-    orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome], ...] = ()
+    orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnUnforeseenOutcome], ...] = ()
     score: Optional[OwnScore] = None
     known_names: Optional[PublishedNames] = None
     known_military: tuple[KnownMilitaryTechnology, ...] = ()
@@ -145,6 +146,21 @@ class _ResolvedTurn:
     local_order_ids: tuple[tuple[str, str], ...]
 
 
+def following_snapshot(initial: Snapshot, result: Resolution, revision: str) -> Snapshot:
+    """Instantané du tour suivant : l'état final du résultat officiel et ses scores, sans aucun calcul du moteur."""
+    points = {score.player: score.total for score in result.scores}
+    players = tuple(replace(p, score=points[p.id]) for p in result.players)
+    return replace(initial, turn=initial.turn + 1, revision=revision, players=players,
+                   worlds=result.final.worlds, fleets=result.final.fleets, plunder_grants=result.plunder_grants,
+                   mp_loading_grants=result.mp_loading_grants, treasures=result.treasures,
+                   exploration=result.exploration, converts=result.converts, jihad=result.jihad,
+                   robots=result.robots, bombs=result.bombs, population_cargo=result.population_cargo,
+                   population_loading_grants=result.population_loading_grants,
+                   population_unloading_grants=result.population_unloading_grants,
+                   convert_cargo=result.convert_cargo, robot_cargo=result.robot_cargo,
+                   alliance_grants=result.alliance_grants)
+
+
 @dataclass(frozen=True)
 class OwnArchive:
     """Projection privée d'une partie terminée et officiellement publiée."""
@@ -251,6 +267,13 @@ class GamePublication:
                     raise PublicationError("noms_geles_differents_de_la_publication")
             result = resolve_turn(initial, batch, draw)
             self._resolved[initial.turn] = _ResolvedTurn(initial, batch, result, local_order_ids)
+
+    def _unforeseen(self, turn: int) -> tuple[tuple[str, int], ...]:
+        """NBL-D339 : codes des cas non prévus d'un tour résolu et nombre d'ordres sans effet, pour le suivi arbitre."""
+        with self._lock:
+            stored = self._resolved.get(turn)
+            found = [] if stored is None else [unforeseen_code(o) for o in stored.result.outcomes]
+            return tuple(sorted((code, found.count(code)) for code in set(found) if code))
 
     def publish(self, turn: int) -> None:
         """Prépare tous les rapports, puis les rend visibles en une opération."""

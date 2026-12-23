@@ -34,11 +34,13 @@ class RefereeTurn:
     approval: Optional[Approval]
     resolved: bool
     published: bool
+    # NBL-D339 : (code, nombre d'ordres) des cas non prévus du tour résolu, sans joueur, ordre ni objet.
+    unforeseen: tuple[tuple[str, int], ...] = ()
 
 
 def project_referee_turn(
     turn: "_Turn", players: tuple[str, ...], mode: "Mode", role: "Role",
-    *, resolved: bool, published: bool,
+    *, resolved: bool, published: bool, unforeseen: tuple[tuple[str, int], ...] = (),
 ) -> RefereeTurn:
     batch = turn.batch
     if batch is None:
@@ -53,5 +55,5 @@ def project_referee_turn(
         turn.initial.turn, turn.deadline, mode, role, rows, turn.cutoff_observed_at is not None,
         None if batch is None else batch.reference, None if batch is None else batch.closed_at,
         None if approval is None else Approval(approval.recorded_at, approval.reason),
-        resolved, published,
+        resolved, published, unforeseen,
     )

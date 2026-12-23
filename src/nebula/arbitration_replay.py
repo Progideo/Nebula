@@ -7,8 +7,9 @@ from re import fullmatch
 
 from ._checkpoint import RandomPlan, _decode, _encode_extra, _unique_fields, valid_plan
 from .coloniser import (
-    EngineOrder, FrozenOrders, FrozenOrdersWithNames, Resolution, Snapshot, frozen_names_supported, resolve_turn,
+    EngineOrder, FrozenOrders, FrozenOrdersWithNames, Resolution, Snapshot, frozen_names_supported,
 )
+from .fallback import resolve_turn
 from .durable import DurableGame
 from .published_names import NamesFreeze
 from .turns import BatchRef, TurnFlowError
@@ -56,7 +57,12 @@ def capture_replay(game: DurableGame, number: int) -> str:
 
 
 def replay(payload: str) -> Resolution:
-    """Valide un export interne et recalcule le résultat sans effet externe."""
+    """Valide un export interne et recalcule le résultat sans effet externe.
+
+    Limite (NBL-D339) : un tour de `complet/1` qui a un cas non prévu ne se rejoue ici qu'avec une graine. Le dossier ne
+    garde que l'empreinte du résultat ; un plan injecté n'a pas les tirages des essais du repli, et le rejeu le refuse.
+    La vérification par rejeu (NBL-D329) contrôle ce tour, car elle lit le résultat enregistré.
+    """
     try:
         envelope = json.loads(payload, object_pairs_hook=_unique_fields)
         if type(envelope) is not dict or envelope.keys() != {"dossier", "sha256"}:

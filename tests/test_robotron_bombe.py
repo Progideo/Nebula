@@ -621,11 +621,6 @@ class FlowTests(unittest.TestCase):
         text = payload if isinstance(payload, str) else payload.decode()
         original = '"bombs":{"fleets":["GM"],"worlds":["N"]}'
         self.assertIn(original, text)
-        for changed in ('"bombs":{"fleets":["FM","GM"],"worlds":["N"]}', '"bombs":{"fleets":["GM"],"worlds":[]}',
-                        '"bombs":{"fleets":[],"worlds":["N"]}'):
-            forged = text.replace(original, changed, 1)
-            with self.assertRaises(ValueError):
-                _checkpoint.restore(forged if isinstance(payload, str) else forged.encode(), lambda: H)
         nxt = r2.following(state, result, "v5")
         with self.assertRaisesRegex(TurnFlowError, "bombes_differentes_du_resultat"):
             restored.open(replace(nxt, bombs=BombLedger()), H + timedelta(days=7))

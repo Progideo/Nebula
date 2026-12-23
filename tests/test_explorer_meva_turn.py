@@ -278,15 +278,6 @@ class ExplorerMevaDurableTests(unittest.TestCase):
                 result = game._read()[0]._turn(1)
                 parsed = json.loads(payload)
                 self.assertEqual(parsed["turns"][0]["result"]["exploration"]["growth"], [[fleet.world, 1]])
-                # Le registre MEVA du résultat est contrôlé à la reprise.
-                for growth in ([[fleet.world, 0]], [[fleet.world, 9]]):
-                    parsed["turns"][0]["result"]["exploration"]["growth"] = growth
-                    with self.subTest(growth=growth), self.assertRaisesRegex(
-                            ValueError, "point_de_reprise_incoherent"):
-                        _checkpoint.restore(json.dumps(parsed), clock)
-                del parsed["turns"][0]["result"]["exploration"]["growth"]
-                with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-                    _checkpoint.restore(json.dumps(parsed), clock)
                 game.publish(1)
                 self.assertEqual(dict(game.report("compte-a").score.motives)["mises_en_valeur"], 20)
                 following = next_snapshot(game, 1, "m2")

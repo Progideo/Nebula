@@ -1,7 +1,7 @@
 """Lot S1-b (PC6, PC7 ; NBL-D273, NBL-D274, NBL-D282) : barème croisé unique des destructions de `complet/1`.
 
-Un seul module calcule les points de toutes les destructions du tour, par auteur, par classe et par moyen, et le
-point de reprise s'en sert pour recalculer les motifs publiés (NBL-D284). Il n'est appelé que dans `complet/1` : les
+Un seul module calcule les points de toutes les destructions du tour, par auteur, par classe et par moyen
+(NBL-D284). Il n'est appelé que dans `complet/1` : les
 autres profils gardent leurs comptes par chaîne, à l'octet près.
 
 Moyens (`MEANS`) : tir de flotte sur une flotte (`tir`), tir de flotte sur les protections d'un monde
@@ -37,7 +37,7 @@ TRACE = "bareme"  # Préfixe des traces internes, non publiées : `bareme:<moyen
 JIHAD_SUFFIX = "jihad"
 ROBOTRON_POINTS, JIHAD_POINTS = 2, 2
 BOMB_POINTS, BOMB_PENALTY = 200, -100
-# Motifs que le barème décide ; le point de reprise les compare tous.
+# Motifs que le barème décide.
 MOTIVES = ("vaisseaux_detruits", "populations_detruites", "industries_detruites", "bombes_larguees",
            "destructions_en_combat", "destructions_en_jihad")
 

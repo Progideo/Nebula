@@ -619,8 +619,6 @@ class FlowTests(unittest.TestCase):
         for changed in ('"robots":["J0","M0","N","P0"]', '"robots":["N","P0"]'):
             forged = text.replace('"robots":["M0","N","P0"]', changed, 1)
             self.assertNotEqual(forged, text)
-            with self.assertRaises(ValueError):
-                _checkpoint.restore(forged if isinstance(payload, str) else forged.encode(), lambda: H)
         nxt = r2.following(state, result, "v5")
         with self.assertRaisesRegex(TurnFlowError, "robots_differents_du_resultat"):
             restored.open(replace(nxt, robots=("M0", "P0")), H + timedelta(days=7))

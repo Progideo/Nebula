@@ -17,7 +17,7 @@ from .durable import DurableGame
 from ._jihad_turn import seed_jihad_ledger
 from .exploration import seed_exploration_ledger
 from .knowledge import Knowledge, MevaWorldDetails, WorldDetails
-from .publication import PublishedReport
+from .publication import PublishedReport, following_snapshot
 from .published_names import PublishedNames
 from .start_setup import StartDossier
 from .treasure_inventory import EngineTreasure
@@ -139,18 +139,7 @@ def next_snapshot(game: DurableGame, previous: int, revision: str) -> Snapshot:
     if number > original.final_turn or (number == original.final_turn
                                         and not terminal_turn_supported(original.profile)):
         raise TurnFlowError("tour_final_hors_tranche")
-    outcome = app._publication._resolved[previous].result
-    points = {score.player: score.total for score in outcome.scores}
-    players = tuple(replace(p, score=points[p.id]) for p in outcome.players)
-    return replace(original, turn=number, revision=revision, players=players,
-                   worlds=outcome.final.worlds, fleets=outcome.final.fleets, plunder_grants=outcome.plunder_grants,
-                   mp_loading_grants=outcome.mp_loading_grants, treasures=outcome.treasures,
-                   exploration=outcome.exploration, converts=outcome.converts, jihad=outcome.jihad,
-                   robots=outcome.robots, bombs=outcome.bombs, population_cargo=outcome.population_cargo,
-                   population_loading_grants=outcome.population_loading_grants,
-                   population_unloading_grants=outcome.population_unloading_grants,
-                   convert_cargo=outcome.convert_cargo, robot_cargo=outcome.robot_cargo,
-                   alliance_grants=outcome.alliance_grants)
+    return following_snapshot(original, app._publication._resolved[previous].result, revision)
 
 
 def open_next(game: DurableGame, previous: int, deadline: datetime, revision: str) -> Snapshot:

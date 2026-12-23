@@ -346,15 +346,6 @@ class FlowTests(unittest.TestCase):
         text = payload if isinstance(payload, str) else payload.decode()
         original = '"population_loading_grants":[["E","J"]]'
         self.assertEqual(text.count(original), 1)
-        for changed in ('"population_loading_grants":[]', '"population_loading_grants":[["E","K"]]'):
-            forged = text.replace(original, changed, 1)
-            with self.assertRaises(ValueError):
-                _checkpoint.restore(forged if isinstance(payload, str) else forged.encode(), lambda: H)
-        # Un chargement sur le monde d'autrui sans droit dans le résultat est une contrefaçon.
-        forged = text.replace('"population_loading_grants":[["E","J"]]', '"population_loading_grants":[]')
-        forged = forged.replace('{"kind":"declarer_chargeur_population"', '{"kind":"x"', 1)
-        with self.assertRaises(ValueError):
-            _checkpoint.restore(forged if isinstance(payload, str) else forged.encode(), lambda: H)
         nxt = following(state, result)
         with self.assertRaisesRegex(TurnFlowError, "declarations_chargeurs_populations_differentes_du_resultat"):
             restored.open(replace(nxt, population_loading_grants=()), H + timedelta(days=7))
@@ -423,7 +414,6 @@ def check_turn(stats, state, result, app):
     c1.check_turn(stats, state, result, app)
     resolved = app._publication._resolved[result.turn]
     orders = resolved.batch.orders
-    stats["registre_incoherent_c3"] += not _checkpoint._valid_result_population_rights(state, orders, result)
     frame13 = result.phase("13")
     worlds13 = {w.id: w for w in frame13.worlds}
     fleets13 = {f.id: f for f in frame13.fleets}

@@ -34,6 +34,7 @@ from .coloniser import (
     world_gift_conflicts, world_gift_supported, world_plunder_supported, world_transfers_supported,
 )
 from ._jihad_turn import change_allowed_from, corruption_index, is_corrupted, jihad_conflicts
+from .fallback import unforeseen_code
 from .population import MAX_ARRIVAL_EXCESS, plan_capacity
 from .published_names import PublishedNames
 from .report_mentions import report_scope
@@ -422,6 +423,21 @@ class OwnRobotFleet(OwnPosturedFleet):
             raise ValueError("cargaison_robots_publiee_invalide")
 
 
+@dataclass(frozen=True)
+class OwnMixedFleet(OwnConvertFleet):
+    """NBL-D342 (PC13) : sa propre flotte, qui transporte à la fois des convertis de sa Foi et des robots (`[2,7N,3C,2R]`).
+
+    Dans `complet/1` seulement : un Missionnaire qui reçoit une flotte chargée de robots peut y charger ses convertis.
+    """
+
+    robots: int
+
+    def __post_init__(self):
+        super().__post_init__()
+        if type(self.robots) is not int or self.robots < 1:
+            raise ValueError("cargaison_robots_publiee_invalide")
+
+
 def carried_population(fleet) -> int:
     """Lot C1 : non-convertis publiés dans sa propre flotte (0 hors du profil ou sans cargaison)."""
     return fleet.population if isinstance(fleet, (OwnPopulationFleet, OwnConvertFleet, OwnRobotFleet)) else 0
@@ -429,7 +445,7 @@ def carried_population(fleet) -> int:
 
 def carried_robots(fleet) -> int:
     """Lot R8 : robots publiés dans sa propre flotte (0 hors du profil ou sans robot)."""
-    return fleet.robots if isinstance(fleet, OwnRobotFleet) else 0
+    return fleet.robots if isinstance(fleet, (OwnRobotFleet, OwnMixedFleet)) else 0
 
 
 def carried_converts(fleet) -> int:
@@ -454,7 +470,7 @@ class _KnowledgeData:
     worlds: tuple[Union[WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
                         BombedWorldIntel, PlunderedBombedWorldIntel], ...]
     own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet, OwnBombFleet, OwnPopulationFleet, OwnConvertFleet,
-                            OwnRobotFleet], ...]
+                            OwnRobotFleet, OwnMixedFleet], ...]
     encounters: tuple[str, ...] = ()
 
 
@@ -668,7 +684,10 @@ def validate(
         if any(e.action in EMIGRATIONS and e.target == order.target for e in orders):
             return "emigration_robots_et_populations_hors_tranche"
         if population_capture_supported(profile) and any(
-                e.action is Action.UNLOAD_POPULATION and e.subject in fleets and fleets[e.subject].world == order.target
+                (e.action is Action.UNLOAD_POPULATION
+                 # NBL-D334 : de même pour les convertis (« D x C », « D x P ») dans `complet/1`.
+                 or complete_supported(profile) and e.action in (Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS))
+                and e.subject in fleets and fleets[e.subject].world == order.target
                 for e in orders):
             # Lot C4 (NBL-D128) : des non-convertis déchargés comptent comme des émigrés (§ VIII.1 p. 46).
             return "emigration_robots_et_populations_hors_tranche"
@@ -914,7 +933,9 @@ def validate(
         elif o.action is Action.NAME_WORLD:
             site = worlds.get(o.subject)
             details = fresh_details(site)
-            if site is None or isinstance(site, BlackHoleIntel) or details is not None and details.mining_capacity:
+            if (site is None or isinstance(site, BlackHoleIntel)
+                    # NBL-D333 : dans `complet/1`, une mine se nomme comme tout monde possédé.
+                    or details is not None and details.mining_capacity and not complete_supported(profile)):
                 diagnostics.append(Diagnostic("erreur", "monde_a_nommer_indisponible", (o.id,)))
         elif o.action is Action.PLUNDER_WORLD:
             site = worlds.get(o.subject)
@@ -1096,7 +1117,7 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "bombe_absente", (o.id,)))
             elif details is None:
                 diagnostics.append(Diagnostic("erreur", "bombe_flotte_ou_orbite_non_autorisee", (o.id,)))
-            elif details.mining_capacity:
+            elif details.mining_capacity and not complete_supported(profile):  # NBL-D337.
                 diagnostics.append(Diagnostic("erreur", "bombe_mine_hors_tranche", (o.id,)))
             elif any(a.action is Action.ROBOT_ATTACK and a.subject in fleets and fleets[a.subject].world == fleet.world
                      for a in orders):
@@ -1392,8 +1413,7 @@ def validate(
         # le brouillon l'annoncent comme le dépôt.
         from ._complete_guard import complete_diagnostics
         diagnostics.extend(Diagnostic(*found) for found in complete_diagnostics(
-            view, orders, foreign_fleets=foreign_fleets, own_role=own_role, own_car=own_car,
-            own_pending_mines=own_pending_mines))
+            view, orders, own_role=own_role, own_car=own_car, own_pending_mines=own_pending_mines))
     return Review(tuple(diagnostics))
 
 
@@ -2353,6 +2373,14 @@ class OwnOutcome:
 
 
 @dataclass(frozen=True)
+class OwnUnforeseenOutcome(OwnOutcome):
+    """NBL-D339 : ordre sans effet parce qu'aucune règle codée ne traite son cas. Le code reste à l'arbitre : il
+    pourrait révéler au joueur un élément caché."""
+
+    unforeseen: bool = True
+
+
+@dataclass(frozen=True)
 class OwnBlackHoleOutcome(OwnOutcome):
     passage: BlackHolePassage
 
@@ -2412,7 +2440,7 @@ class PlayerReport:
     knowledge: ProjectedKnowledge
     foreign_fleets: tuple[Union[DetailedFleet, TotalFleet, BombDetailedFleet, BombTotalFleet], ...]
     captures: tuple[str, ...]
-    orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome], ...]
+    orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnUnforeseenOutcome], ...]
     score: OwnScore
     known_names: Optional[PublishedNames] = None
     known_military: tuple[KnownMilitaryTechnology, ...] = ()
@@ -2725,7 +2753,10 @@ def project_report(result: Resolution, prior: Knowledge, *,
     robots_aboard = {e.fleet: e.count for e in result.robot_cargo} if result.robot_cargo is not None else {}
     if capture_supported(result.profile):
         own_fleets = tuple(
-            OwnConvertFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0), aboard[f.id])
+            OwnMixedFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0), aboard[f.id],
+                          robots_aboard[f.id])
+            if f.id in aboard and f.id in robots_aboard
+            else OwnConvertFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0), aboard[f.id])
             if f.id in aboard
             else OwnRobotFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0),
                                robots_aboard[f.id])
@@ -2746,6 +2777,7 @@ def project_report(result: Resolution, prior: Knowledge, *,
     own_orders = tuple(
         OwnBlackHoleOutcome(o.id, o.phase, o.applied, o.passage) if isinstance(o, BlackHoleOutcome)
         else OwnMpLoadOutcome(o.id, o.phase, o.applied, o.amount) if isinstance(o, MpLoadOutcome)
+        else OwnUnforeseenOutcome(o.id, o.phase, o.applied) if unforeseen_code(o)
         else OwnOutcome(o.id, o.phase, o.applied) for o in outcomes
     )
     score = result.score(player)

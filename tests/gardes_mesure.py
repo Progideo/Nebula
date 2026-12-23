@@ -75,16 +75,10 @@ FIRE, CFIRE, PFIRE = Action.FIRE, Action.CONDITIONAL_FIRE, Action.FIRE_PROTECTIO
 COMPLETE_CODES = frozenset((
     "cargaison_et_meva_hors_tranche",
     "dechargement_sur_monde_robotise_hors_tranche",
-    "convertis_sur_monde_robotise_hors_tranche",
-    "convertis_au_dela_de_la_population",
     "propriete_du_marche_hors_tranche",
     "cargaison_transfert_hors_tranche",
-    "cargaison_cadeau_hors_tranche",
     "mine_robotisee_main_d_oeuvre_hors_tranche",
-    "cargaison_et_piratage_hors_tranche",
     "cargaison_populations_et_trou_noir_hors_tranche",  # Revue de S1 (B1, NBL-D306).
-    "robots_sur_monde_converti_hors_tranche",  # Seconde revue de S1 (B-1, NBL-D314).
-    "nom_et_avance_miniere_hors_tranche",  # NBL-D323.
 ))
 
 

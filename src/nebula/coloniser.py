@@ -1568,7 +1568,35 @@ class PlunderedNamedWorld(NamedWorld, PlunderedWorld):
     pass
 
 
-EngineWorld = Union[World, MiningWorld, NamedWorld, PlunderedWorld, PlunderedMiningWorld, PlunderedNamedWorld]
+@dataclass(frozen=True)
+class NamedMiningWorld(MiningWorld, NamedWorld):
+    """NBL-D333 (`complet/1`) : mine possédée qui porte un nom (R02 § III.1.1)."""
+
+
+@dataclass(frozen=True)
+class PlunderedNamedMiningWorld(MiningWorld, NamedWorld, PlunderedWorld):
+    """NBL-D333 (`complet/1`) : mine nommée et pillée."""
+
+
+EngineWorld = Union[World, MiningWorld, NamedWorld, PlunderedWorld, PlunderedMiningWorld, PlunderedNamedWorld,
+                    NamedMiningWorld, PlunderedNamedMiningWorld]
+# (mine possédée, nommé, pillé) : classe d'un monde.
+_WORLD_TYPES = MappingProxyType({
+    (False, False, False): World, (True, False, False): MiningWorld, (False, True, False): NamedWorld,
+    (False, False, True): PlunderedWorld, (True, False, True): PlunderedMiningWorld,
+    (False, True, True): PlunderedNamedWorld, (True, True, False): NamedMiningWorld,
+    (True, True, True): PlunderedNamedMiningWorld,
+})
+
+
+def retyped_world(world, *, mining=None, named=None, plundered=None, **changes):
+    """NBL-D333 : le monde dans la classe demandée ; une qualité non précisée est gardée (nom, compteur de possession,
+    historique de pillage). `changes` : valeurs des champs nouveaux ou changés."""
+    kinds = tuple(isinstance(world, kind) if asked is None else asked for asked, kind in
+                  ((mining, MiningWorld), (named, NamedWorld), (plundered, PlunderedWorld)))
+    target = _WORLD_TYPES[kinds]
+    data = {field.name: getattr(world, field.name) for field in fields(target) if hasattr(world, field.name)}
+    return target(**{**data, **changes})
 
 
 @dataclass(frozen=True)
@@ -2227,7 +2255,8 @@ def _check_snapshot(state):
                     or not _natural(world.plunder_countdown) or world.plunder_countdown > 4):
                 raise InvalidTurn("historique_de_pillage_invalide")
         if isinstance(world, NamedWorld):
-            if not world_naming_supported(state.profile) or world.kind != "ordinaire" or world.mining_capacity:
+            if (not world_naming_supported(state.profile) or world.kind != "ordinaire"
+                    or world.mining_capacity and not complete_supported(state.profile)):  # NBL-D333
                 raise UnsupportedScenario("nommage_monde_hors_tranche")
             if not valid_world_name(world.name):
                 raise InvalidTurn("nom_de_monde_invalide")
@@ -2318,6 +2347,8 @@ def _check_snapshot(state):
         raise UnsupportedScenario("convertis_hors_tranche")
     if robotron_robots_supported(state.profile):
         check_robots(state.robots, worlds)
+        if complete_supported(state.profile) and {c.world for c in state.converts} & set(state.robots):
+            raise InvalidTurn("convertis_sur_monde_robotise")  # NBL-D334, NBL-D335.
     if robotron_bomb_supported(state.profile):
         check_bombs(state.bombs, worlds, fleets)
     elif state.bombs is not None:
@@ -2652,8 +2683,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None, ope
                 raise InvalidTurn("bombe_absente")
             else:
                 world = worlds[fleet.world]
-                if world.mining_capacity or isinstance(world, MiningWorld):
-                    # NBL-D101 : compteurs D08 et D09 et capacité minière d'un monde rasé non tranchés.
+                if (world.mining_capacity or isinstance(world, MiningWorld)) and not complete_supported(state.profile):
+                    # NBL-D101 : compteurs D08 et D09 et capacité minière d'un monde rasé non tranchés ailleurs que dans
+                    # `complet/1` (NBL-D337 : la mine devient neutre et garde sa capacité).
                     raise UnsupportedScenario("bombe_mine_hors_tranche")
                 bombers[world.id].add(o.player)
         elif o.action in WORLD_FIRE_ACTIONS:
@@ -2816,7 +2848,6 @@ def budget_refusals(claims, budgets, opening, positions) -> dict[str, str]:
     d'ouverture (ou tout budget, hors de la règle) lève `InvalidTurn` : le dépôt l'aurait refusé. Sinon, ses ordres
     s'exécutent par poids croissant (R02 § VIII.1), puis, à poids égal, dans l'ordre de saisie (NBL-D40) ; un ordre
     qui dépasse le reste est refusé en entier, sans dépense, et les suivants sont encore examinés.
-    Partagé par la résolution et le point de reprise (`_checkpoint._valid_result_budget`).
     """
     refusals = {}
     for subject in sorted(claims):
@@ -3074,7 +3105,8 @@ def _opening_population(state, worlds, draw, events, converts=None, robotized=fr
             events.append(Event("initialisation", "mortalite_convertis", ident, faith, amount=loss.converted))
 
 
-def _apply_conversion(state, worlds, fleets, players, converts, events, draw, contested=None) -> None:
+def _apply_conversion(state, worlds, fleets, players, converts, events, draw, contested=None,
+                      robotized=frozenset()) -> None:
     """Étape « Conversion » de R02 § VIII.1 p. 47, après les combats et avant la capture.
 
     R02 § VI.4.2 pp. 30–31 et § VII.3.4 p. 43 : chaque converti et chaque VC
@@ -3085,6 +3117,8 @@ def _apply_conversion(state, worlds, fleets, players, converts, events, draw, co
     Lot M4 (NBL-D54) : `contested` donne, par monde, les convertis de chaque Foi
     présents après l'émigration du poids 5 quand il y en a plusieurs ; ils
     entrent dans ce même conflit, comme des convertis existants.
+    `robotized` (facultatif, `complet/1`, NBL-D335) : un robot ne se convertit pas (« population n'ayant pas encore trouvé
+    la Foi », § VI.4.2 p. 30) ; sur un monde robotisé, les VC en guerre d'un Missionnaire sont sans effet, sans tirage.
     """
     from .conversion import resolve_faith, round_converts  # Le module importe ce moteur.
 
@@ -3100,6 +3134,8 @@ def _apply_conversion(state, worlds, fleets, players, converts, events, draw, co
             units[fleet.world][owner.id] += fleet.vc
     for ident in sorted(units):
         world = worlds[ident]
+        if ident in robotized:
+            continue
         if world.kind != "ordinaire" or not world.population:
             if ident in contested:
                 # Inatteignable : les arrivées du poids 5 peuplent un monde ordinaire et
@@ -3349,19 +3385,12 @@ def _emigration_splits(orders, worlds, converts) -> dict[str, tuple[int, int]]:
 
 def _start_mine_possession(world):
     # D09 : la capacité acquise reste au monde, pas l'ancienneté du précédent propriétaire.
-    if isinstance(world, MiningWorld):
-        return replace(world, possession_turns=1)
-    data = {field.name: getattr(world, field.name) for field in fields(World)}
-    if isinstance(world, PlunderedWorld):
-        return PlunderedMiningWorld(**data, possession_turns=1, plunder_count=world.plunder_count,
-                                   plunder_countdown=world.plunder_countdown)
-    return MiningWorld(**data, possession_turns=1)
+    return retyped_world(world, mining=True, possession_turns=1)
 
 
 def _remove_mine_possession(world):
-    # Le stock, la capacité acquise et l'historique Pi appartiennent au monde.
-    neutral_type = PlunderedWorld if isinstance(world, PlunderedWorld) else World
-    return neutral_type(**{attribute.name: getattr(world, attribute.name) for attribute in fields(neutral_type)})
+    # Le stock, la capacité acquise, le nom et l'historique Pi appartiennent au monde.
+    return retyped_world(world, mining=False)
 
 
 def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_envelopes=False,
@@ -3410,7 +3439,9 @@ def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_enve
     return captured
 
 
-def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome):
+def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome, *, mines=False):
+    """Noms du poids 16 (R02 § III.1.1 : « Seul le propriétaire d'un monde peut le nommer » ; « Chaque ordre de ce type
+    annule et remplace le précédent »). `mines` (facultatif, `complet/1`, NBL-D333) : une mine se nomme aussi."""
     declared = tuple(o for o in frozen_orders if o.action is Action.NAME_WORLD)
     if not declared:
         return
@@ -3422,7 +3453,7 @@ def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome):
         facts = WorldAtWeight16(opening[world.id], world.owner)
         if not facts.may_name(order.player):
             continue
-        if world.kind != "ordinaire" or world.mining_capacity:
+        if world.kind != "ordinaire" or world.mining_capacity and not mines:
             raise UnsupportedScenario("nommage_monde_hors_tranche")
         winners[world.id] = order.id
     for order in sorted(declared, key=lambda o: o.id):
@@ -3432,13 +3463,7 @@ def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome):
         elif winners[world.id] != order.id:
             outcome(order, "nommage_remplace")
         else:
-            if isinstance(world, NamedWorld):
-                worlds[world.id] = replace(world, name=order.name)
-            else:
-                plundered = isinstance(world, PlunderedWorld)
-                data = {field.name: getattr(world, field.name) for field in fields(PlunderedWorld if plundered else World)}
-                named_type = PlunderedNamedWorld if plundered else NamedWorld
-                worlds[world.id] = named_type(**data, name=order.name)
+            worlds[world.id] = retyped_world(world, named=True, name=order.name)
             outcome(order)
             events.append(Event("16", "nommage_monde", world.id, order.player))
 
@@ -3499,7 +3524,7 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
 def _robot_attack_conflict(ident, forces, worlds, robotized, captured, events, kills) -> None:
     """Conflit des robots lancés au poids 14 sur un monde : A4 entre plusieurs joueurs (NBL-D201), sinon l'attaque
     seule (`_robot_assault`). Lot Q, bloc C (Q17, NBL-D237) : sans condition sur le monde (robots changés aux poids
-    précédents, tir sur ses populations), lu tel qu'il est au moment du conflit. Partagé avec le point de reprise."""
+    précédents, tir sur ses populations), lu tel qu'il est au moment du conflit."""
     if len(forces) > 1:
         _concurrent_robot_attacks(ident, forces, worlds, robotized, captured, events, kills)
     else:
@@ -3535,11 +3560,9 @@ def robot_clash_disturbed(ident, prior) -> bool:
     du poids 14 jusqu'aux robots lancés). Vrai si un évènement d'un poids précédent porte sur les robots ou la
     possession du monde (sujet ou cible : type contenant « robot », `capture_*`, `populations_tuees`,
     `monde_vide_apres_*` — robotisation, déchargement, émigration, capture de robots), ou si le monde subit au poids
-    14 un tir sur ses populations (ou une bombe sur ses robots). Partagé avec le point de reprise, qui le recalcule
-    depuis les mêmes évènements.
+    14 un tir sur ses populations (ou une bombe sur ses robots).
 
-    Lot Q, bloc C (Q17, NBL-D237) : ne fait plus lever la résolution ni refuser le point de reprise (le conflit est
-    rejoué sur `_checkpoint._world_at_attack`) ; gardé comme diagnostic des mondes touchés avant le conflit.
+    Lot Q, bloc C (Q17, NBL-D237) : ne fait plus lever la résolution ; gardé comme diagnostic des mondes touchés avant le conflit.
     """
     for e in prior:
         if ident not in (e.subject, e.target):
@@ -3560,7 +3583,7 @@ def robot_attack_clash(forces, world_owner=None, world_robots=0):
     `world_robots` ajoutent les robots du propriétaire (à ses robots lancés s'il attaque aussi). Le plus nombreux garde
     sa force moins la somme des autres (`clash_robots`, A4) ; à égalité en tête ou sans survivant, aucun. Rend
     `(vainqueur, survivants, pertes)`, `pertes` : `[(joueur, adversaire, robots détruits)]` dans l'ordre des joueurs,
-    l'adversaire étant la plus forte des autres forces (à égalité, le premier nom). Partagé avec le point de reprise.
+    l'adversaire étant la plus forte des autres forces (à égalité, le premier nom).
     """
     from .conversion import clash_robots  # T07 ; import local, `conversion` dépend de ce module.
 
@@ -3679,7 +3702,7 @@ def _humans_on_robots(ident, humans, worlds, robotized, events, kills, built=Non
     restera à son ancien propriétaire »), avec ces humains, et quitte l'ensemble robotisé ; s'il ne reste rien, il
     devient neutre et vide (NBL-D83). Évènements : `populations_tuees` et `robots_detruits` du poids 5 (monde,
     propriétaire des robots, sans cible). `kills` reçoit 2 points par humain tué, au propriétaire des robots (Robotron
-    +2, Empereur et Antiquaire −1, NBL-D219). Rend l'ensemble robotisé. Partagé avec le point de reprise.
+    +2, Empereur et Antiquaire −1, NBL-D219). Rend l'ensemble robotisé.
     """
     w = worlds[ident]
     if w.mining_capacity or isinstance(w, MiningWorld):
@@ -3705,7 +3728,7 @@ def _humans_on_robots(ident, humans, worlds, robotized, events, kills, built=Non
     return frozenset(robotized) - {ident}
 
 
-def _robot_meetings(robots_in, forces, incoming, arriving, worlds, robotized) -> frozenset:
+def _robot_meetings(robots_in, forces, incoming, arriving, worlds, robotized, senders=None) -> frozenset:
     """Lot J (NBL-D204) : mondes où arrivent au poids 5 des robots et des populations, admis ou levés (NBL-D140).
 
     Admis : un monde neutre et humain (ou vide) avant les arrivées, où n'arrivent ni convertis (`arriving`) ni
@@ -3713,10 +3736,17 @@ def _robot_meetings(robots_in, forces, incoming, arriving, worlds, robotized) ->
 
     Lot Q, bloc C (Q14, NBL-D234) : aussi un monde possédé ou robotisé (populations d'abord, puis les robots).
     Restent levés (Q15, NBL-D235) : des convertis arrivés, ou un joueur qui y envoie robots et populations.
+
+    `senders` (facultatif, `complet/1`, NBL-D334) : `{monde: joueurs qui y envoient des populations}`. Les convertis
+    arrivés sont admis (NBL-D235) ; `incoming` les compte à leur Foi, qui n'est pas forcément le joueur qui les envoie :
+    seul lève encore un joueur qui envoie lui-même robots et populations (PC20).
     """
     meetings = set(robots_in) & set(incoming)
     for ident in sorted(meetings):
-        if arriving.get(ident) or set(forces.get(ident, ())) & set(incoming[ident]):
+        if senders is not None:
+            if set(forces.get(ident, ())) & senders.get(ident, set()):
+                raise UnsupportedScenario("emigration_robots_et_populations_hors_tranche")
+        elif arriving.get(ident) or set(forces.get(ident, ())) & set(incoming[ident]):
             raise UnsupportedScenario("emigration_robots_et_populations_hors_tranche")
     return frozenset(meetings)
 
@@ -3726,7 +3756,7 @@ def robot_emigration_clash(ident, forces, events) -> tuple:
 
     Même conflit que les attaques concurrentes (`robot_attack_clash`, NBL-D201) : le plus nombreux garde sa force moins
     la somme des autres ; à égalité en tête ou sans survivant, aucun. Publie les pertes (`robots_detruits` du poids 5,
-    adversaire = la plus forte des autres forces) et rend `(vainqueur, survivants)`. Partagé avec le point de reprise.
+    adversaire = la plus forte des autres forces) et rend `(vainqueur, survivants)`.
     """
     winner, survivors, losses = robot_attack_clash(dict(forces))
     for player, rival, lost in losses:
@@ -3879,8 +3909,7 @@ def _unplundered(world):
     """
     if not isinstance(world, PlunderedWorld):
         return world
-    plain = MiningWorld if isinstance(world, MiningWorld) else NamedWorld if isinstance(world, NamedWorld) else World
-    return plain(**{field.name: getattr(world, field.name) for field in fields(plain)})
+    return retyped_world(world, plundered=False)
 
 
 def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_worlds, events, outcome,
@@ -3904,7 +3933,8 @@ def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_
     d'évènements par joueur (dans l'ordre de sa première flotte), chacun de sa part. Avec un seul joueur, inchangé.
 
     `virgin` (facultatif, `complet/1`, NBL-D319) : le monde bombé perd son historique de pillage (« vierge de
-    pillage ») ; ailleurs bombe et pillage ne se rencontrent pas.
+    pillage ») et, si c'est une mine, son compteur de possession (NBL-D337) ; ailleurs bombe, pillage et mine ne se
+    rencontrent pas.
     """
     hit, droppers = {}, defaultdict(list)
     for o in orders:
@@ -3952,7 +3982,9 @@ def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_
                     gains[player] += 2 * part["ships"]
                     # Trace interne, non publiée, comme les tirs (NBL-D67 à NBL-D69).
                     events.append(Event("14", "destruction_du_robotron", unit, player, ident, part["ships"]))
-        worlds[ident] = replace(_unplundered(w) if virgin else w,
+        # NBL-D337 : une mine bombée devient neutre comme une mine neutralisée ; capacité et nom demeurent (`cap=0` est la
+        # limite de population). Ailleurs que dans `complet/1`, aucune mine n'est bombée.
+        worlds[ident] = replace(retyped_world(w, mining=False, plundered=False) if virgin else w,
                                 owner=None, population=0, cap=0, industries=0, vi=0, vp=0, mp=0)
         robotized.discard(ident)
         bombed_worlds.add(ident)
@@ -4121,16 +4153,7 @@ def _apply_world_plunder(state, worlds, orders, players, events, outcome, *, eff
                 del converts[world.id]
         count = getattr(world, "plunder_count", 0) + 1
         changes = dict(population=world.population - lost, plunder_countdown=4, plunder_count=count)
-        if isinstance(world, PlunderedWorld):
-            worlds[world.id] = replace(world, **changes)
-        else:
-            source_type, updated_type = (
-                (MiningWorld, PlunderedMiningWorld) if isinstance(world, MiningWorld) else
-                (NamedWorld, PlunderedNamedWorld) if isinstance(world, NamedWorld) else
-                (World, PlunderedWorld)
-            )
-            data = {field.name: getattr(world, field.name) for field in fields(source_type)}
-            worlds[world.id] = updated_type(**{**data, **changes})
+        worlds[world.id] = retyped_world(world, plundered=True, **changes)
         plundered.add(world.id)
         points[order.player] += pirate_plunder_points(count) if is_pirate else -40
         outcome(order)
@@ -4138,11 +4161,13 @@ def _apply_world_plunder(state, worlds, orders, players, events, outcome, *, eff
     return plundered, points
 
 
-def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False, on_capture=None, alliances=frozenset()):
+def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False, on_capture=None, alliances=frozenset(),
+                  people=MappingProxyType({})):
+    # `people` : populations à bord, {flotte: nombre}, qui partagent la place des MP (NBL-D341).
     # Lot « Alliances » (NBL-D176) : le Pirate ne prend pas les flottes de ses alliés ; elles comptent contre lui.
     captures = (plan_piracy(worlds, fleets, players, alliances=alliances) if alliances
                 else plan_piracy(worlds, fleets, players))
-    excess = {fleet_id: ownership_cargo_overflow(fleets[fleet_id], players[pirate].car)
+    excess = {fleet_id: ownership_cargo_overflow(fleets[fleet_id], players[pirate].car, people.get(fleet_id, 0))
               for fleet_id, pirate in captures}
     if not lose_excess and any(excess.values()):
         raise UnsupportedScenario("cargaison_piratage_hors_tranche")
@@ -4596,6 +4621,96 @@ def _split_cargo_loss(lost, nonconverted, converted) -> tuple[int, int]:
     return lost - taken_c, taken_c
 
 
+def _split_mixed_loss(lost, aboard) -> tuple[int, ...]:
+    """NBL-D342 (PC13) : `lost` pris sur `aboard`, (non-convertis, convertis, robots), au prorata.
+
+    Aux plus forts restes ; à égalité, les non-convertis, puis les convertis, puis les robots.
+    """
+    total = sum(aboard)
+    shares = [divmod(lost * count, total) for count in aboard]
+    order = sorted(range(len(aboard)), key=lambda i: (-shares[i][1], i))
+    extra = order[:lost - sum(whole for whole, _ in shares)]
+    return tuple(whole + (i in extra) for i, (whole, _) in enumerate(shares))
+
+
+def split_faith_loss(lost, present) -> Counter:
+    """NBL-D334 (PC14) : `lost` convertis tués parmi ceux de chaque Foi présente (`{Foi: convertis}`).
+
+    Au prorata, aux plus forts restes ; à égalité, la Foi qui a le plus de convertis, puis l'ordre des joueurs. Avec une
+    seule Foi, toute la perte est la sienne.
+    """
+    total = sum(present.values())
+    if not lost:
+        return Counter()
+    shares = {faith: divmod(lost * n, total) for faith, n in present.items() if n}
+    out = Counter({faith: whole for faith, (whole, _) in shares.items()})
+    order = sorted(shares, key=lambda faith: (-shares[faith][1], -present[faith], faith))
+    for faith in order[:lost - sum(out.values())]:
+        out[faith] += 1
+    return +out
+
+
+# Populations humaines tuées par des robots (poids 5 et 14) ou par une bombe (poids 14) : moyen des évènements de Foi.
+_FAITH_KILLS = MappingProxyType({"populations_tuees": "robots", "populations_tuees_par_bombe": "bombe"})
+
+
+def faith_death_events(kills, humans, present, droppers, jihads) -> list:
+    """NBL-D334, NBL-D336 (`complet/1`) : convertis d'un monde tués par des robots ou par des bombes, et martyrs.
+
+    `kills` : évènements `populations_tuees` ou `populations_tuees_par_bombe` d'un même monde et d'une même étape ;
+    `humans` : population humaine du monde avant eux ; `present` : `{Foi: convertis}`, modifié sur place ;
+    `droppers` : `[(flotte, joueur)]` des bombes larguées sur le monde.
+    Robots : la perte se partage entre non-convertis et convertis au prorata, demi-unité aux non-convertis
+    (`_split_cargo_loss`, NBL-D53, NBL-D235). Bombe : tous les convertis meurent ; ils se partagent à parts égales entre
+    les flottes qui larguent, comme les autres destructions (`bomb_shares`, NBL-D239). Entre plusieurs Foi :
+    `split_faith_loss`. Chaque part donne `convertis_tues_par_<moyen>` (monde, auteur, Foi) puis, si la mort est un
+    martyre (R02 § VI.4 p. 29 : tué par un autre joueur, qui n'est pas la cible du Jihad de la Foi),
+    `martyrs_<moyen>` (monde, Foi, auteur).
+    """
+    from ._world_fire_turn import is_martyrdom  # Import local, comme `clash_robots`.
+
+    held = sum(present.values())
+    means, phase, ident = _FAITH_KILLS[kills[0].kind], kills[0].phase, kills[0].subject
+    lost = _split_cargo_loss(sum(e.amount for e in kills), humans - held, held)[1]
+    if means == "bombe":
+        parts = [(player, part["converts"]) for player, _, part in bomb_shares(droppers, {"converts": lost})]
+    else:
+        parts = [(kills[0].player, lost)]
+    found = []
+    for author, count in parts:
+        taken = split_faith_loss(count, present)
+        present.subtract(taken)
+        for faith, n in sorted(taken.items()):
+            found.append(Event(phase, f"convertis_tues_par_{means}", ident, author, faith, n))
+            if is_martyrdom(faith, author, jihads):
+                found.append(Event(phase, f"martyrs_{means}", ident, faith, author, n))
+    return found
+
+
+def _apply_faith_deaths(events, start, humans, converts, contested, jihads, martyrs) -> None:
+    """NBL-D334, NBL-D336 : registre des convertis après les tués des évènements `events[start:]`, monde par monde.
+
+    `humans` : `{monde: population humaine avant ces tués}`. Ajoute les évènements de `faith_death_events` après tous
+    ceux de l'étape et les martyrs de chaque Foi à `martyrs`.
+    """
+    kills, droppers = defaultdict(list), defaultdict(list)
+    for e in events[start:]:
+        if e.kind in _FAITH_KILLS:
+            kills[e.subject].append(e)
+        elif e.kind == "largage_bombe":
+            droppers[e.target].append((e.subject, e.player))
+    for ident, found in kills.items():
+        present = _faiths_present(ident, converts, contested)
+        if not present:
+            continue
+        deaths = faith_death_events(found, humans[ident], present, droppers[ident], jihads)
+        _store_faiths(ident, present, converts, contested)
+        events.extend(deaths)
+        for e in deaths:
+            if e.kind.startswith("martyrs_"):
+                martyrs[e.player] += e.amount
+
+
 def _unload_robots(orders, worlds, fleets, carried, robots_in, robot_sender, landings, outcome, events,
                    grants=None, forces=None) -> None:
     """Lot R8, poids 5 : « F_f D (x) R », compté comme une émigration de robots (§ VIII.1 p. 46, NBL-D138).
@@ -4733,7 +4848,9 @@ def _unload_complete_cargo(orders, worlds, fleets, cargo, aboard, robots, roboti
 
 
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
-    """Résout uniquement le profil pilote. Aucun résultat partiel en cas de refus."""
+    """Résout un tour, ou lève sans résultat partiel.
+
+    La partie appelle `fallback.resolve_turn`, qui rend sans effet, dans `complet/1`, un ordre non prévu (NBL-D339)."""
     players, worlds, fleets = _check_snapshot(state)
     orders = _ordered_batch(state, batch, players)
     # Lot M2 : {monde: (Foi, convertis)}. Les autres populations sont non converties.
@@ -4770,6 +4887,27 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         people.update(aboard)
         people.update(robot_cargo)
         return dict(people)
+
+    def hand_over_cargo(phase):
+        # NBL-D341 (PC24), dans `complet/1` : les populations à bord suivent la flotte piratée ou offerte. Une flotte ne
+        # porte que des convertis de la Foi de son propriétaire : ceux d'un autre redeviennent non convertis. Ce qui
+        # dépasse la place du preneur, une fois les MP perdus, est perdu au prorata, sans destruction comptée.
+        for ident, count in sorted(carried_people().items()):
+            fleet = fleets[ident]
+            if not count or fleet.owner == cargo_owners[ident]:
+                continue
+            cargo_owners[ident] = fleet.owner
+            lapsed = aboard.pop(ident, 0)
+            if lapsed:
+                population_cargo[ident] = population_cargo.get(ident, 0) + lapsed
+                events.append(Event(phase, "convertis_a_bord_sans_foi", ident, fleet.owner, amount=lapsed))
+            lost = max(0, fleet.cargo_mp + count - (fleet.vc + fleet.vt * players[fleet.owner].car))
+            shares = _split_cargo_loss(lost, population_cargo.get(ident, 0), robot_cargo.get(ident, 0))
+            for cargo, amount, kind in zip((population_cargo, robot_cargo), shares, ("populations", "robots")):
+                if amount:
+                    cargo[ident] -= amount
+                    events.append(Event(phase, f"perte_{kind}_changement_proprietaire", ident, fleet.owner,
+                                        amount=amount))
 
     martyrs = Counter()  # Lot C5 (NBL-D134) : 2 points par martyr, à sa Foi (R02 § VI.4 p. 29).
     # Lot C2 (NBL-D116) : populations transportées que chaque tireur détruit au poids 14.
@@ -4824,7 +4962,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     treasure_black_holes = treasure_black_hole_supported(state.profile)
     treasure_depletion = treasure_fleet_depletion_supported(state.profile)
     attributable_carriers = set()
-    guarded_treasures = treasures or ()
+    # NBL-D338 : dans `complet/1`, un trésor suit toujours son support (monde ou flotte), quel que soit l'ordre ou
+    # l'étape qui en change le propriétaire, l'orbite ou les coques ; aucun repère n'est tenu. Les profils antérieurs
+    # gardent leurs repères, qui lèvent hors des cas qu'ils traitent.
+    anchored_treasures = not complete_supported(state.profile)
+    guarded_treasures = (treasures or ()) if anchored_treasures else ()
     treasure_holders = holder_fingerprints(guarded_treasures, worlds, fleets)
     treasure_fleets = {ident for (location, ident) in treasure_holders if location is TreasureLocation.FLEET}
 
@@ -4907,7 +5049,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             treasure_holders[key] = (after.owner,)
 
     def accept_treasure_fleet_depletion(before, after, damage):
-        if not (before.vc + before.vt) or after.vc + after.vt:
+        if not anchored_treasures or not (before.vc + before.vt) or after.vc + after.vt:
             return
         key = (TreasureLocation.FLEET, before.id)
         if (treasure_holders.get(key) != (before.owner, before.world, before.vc, before.vt)
@@ -5257,7 +5399,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # NBL-D140 : humains (émigrés ou déchargés) et robots arrivant sur un même monde, conflit de NBL-D93 et
         # NBL-D128 (non-convertis déchargés « comptées comme des populations émigrées », § VIII.1 p. 46) ; résolu sur
         # un monde neutre par le lot J (NBL-D204), levé ailleurs.
-        robot_meetings = _robot_meetings(robots_in, robot_forces, incoming, arriving, worlds, robotized)
+        human_senders = None
+        if complete_supported(state.profile):
+            # NBL-D334 : convertis arrivés avec les robots d'autres joueurs (NBL-D235).
+            human_senders = defaultdict(set)
+            for o in orders:
+                if o.action in EMIGRATIONS:
+                    human_senders[o.target].add(o.player)
+            for e in events:
+                if e.phase == "5" and e.kind in ("dechargement_populations", "dechargement_convertis"):
+                    human_senders[e.target].add(e.player)
+        robot_meetings = _robot_meetings(robots_in, robot_forces, incoming, arriving, worlds, robotized,
+                                         *(() if human_senders is None else (human_senders,)))
     # Lot Q, bloc C (Q14, NBL-D234) : mondes neutres et sans robots avant les arrivées (règles du lot J).
     robot_neutral = frozenset(i for i in robots_in if worlds[i].owner is None and i not in robotized)
     captured = set()
@@ -5287,26 +5440,6 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         changed = replace(w, owner=owner, population=population)
         worlds[target] = (_start_mine_possession(changed)
                           if capture_mines and w.mining_capacity and owner != w.owner else changed)
-    emigration_kills, landing_kills = Counter(), Counter()
-    arriving_built = Counter(built_robots)  # Lot Q, bloc C : robots construits pas encore arrivés.
-    for target, humans in sorted(humans_on_robots.items()):
-        robotized = _humans_on_robots(target, humans, worlds, robotized, events, emigration_kills, arriving_built,
-                                      population_supported(state.profile))
-        robots = robotized
-    if robots_in:
-        robotized = _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events,
-                                               emigration_kills, frozenset(robot_landings), landing_kills,
-                                               robot_forces, robot_meetings, robot_neutral, arriving_built)
-        robots = robotized
-    for ident, count in sorted(arriving_built.items()):
-        # R02 § VIII.1 p. 46 : « Les robots qui ont été construits en 3. sont également comptés comme
-        # étant émigrés » ; sur un monde robotisé du constructeur, ils s'ajoutent à ses robots, sans
-        # plafond (NBL-D76) ni conflit (NBL-D77).
-        world = worlds[ident]
-        worlds[ident] = replace(world, population=world.population + count)
-        events.append(Event("5", "arrivee_robots_construits", ident, world.owner, amount=count))
-    if any(w.owner is not None and w.population == 0 for w in worlds.values()):
-        raise UnsupportedScenario("monde_vide_apres_emigration")
     # Lot M4 : les convertis arrivés rejoignent ceux de leur Foi. Plusieurs Foi
     # présentes attendent le conflit de l'étape « Conversion » (NBL-D54).
     contested = {}
@@ -5319,6 +5452,34 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             converts[target] = next(iter(present.items()))
         else:
             contested[target] = present
+    faith_deaths = complete_supported(state.profile) and converts is not None  # NBL-D334
+    emigration_kills, landing_kills = Counter(), Counter()
+    arriving_built = Counter(built_robots)  # Lot Q, bloc C : robots construits pas encore arrivés.
+    before_robots = len(events)
+    for target, humans in sorted(humans_on_robots.items()):
+        robotized = _humans_on_robots(target, humans, worlds, robotized, events, emigration_kills, arriving_built,
+                                      population_supported(state.profile))
+        robots = robotized
+    if faith_deaths:
+        _apply_faith_deaths(events, before_robots, humans_on_robots, converts, contested, jihad_targets(ledger), martyrs)
+    if robots_in:
+        before_robots = len(events)
+        humans_here = {ident: worlds[ident].population for ident in robots_in if ident not in robotized}
+        robotized = _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events,
+                                               emigration_kills, frozenset(robot_landings), landing_kills,
+                                               robot_forces, robot_meetings, robot_neutral, arriving_built)
+        robots = robotized
+        if faith_deaths:
+            _apply_faith_deaths(events, before_robots, humans_here, converts, contested, jihad_targets(ledger), martyrs)
+    for ident, count in sorted(arriving_built.items()):
+        # R02 § VIII.1 p. 46 : « Les robots qui ont été construits en 3. sont également comptés comme
+        # étant émigrés » ; sur un monde robotisé du constructeur, ils s'ajoutent à ses robots, sans
+        # plafond (NBL-D76) ni conflit (NBL-D77).
+        world = worlds[ident]
+        worlds[ident] = replace(world, population=world.population + count)
+        events.append(Event("5", "arrivee_robots_construits", ident, world.owner, amount=count))
+    if any(w.owner is not None and w.population == 0 for w in worlds.values()):
+        raise UnsupportedScenario("monde_vide_apres_emigration")
     frame("5")
     guard_blockade()
 
@@ -5377,7 +5538,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             # y compris après leur dernier déchargement.
             guarded_treasures += tuple(placed_pieces.values())
             for order, piece in unloads:
-                treasure_holders.setdefault((TreasureLocation.WORLD, piece.holder), (worlds[piece.holder].owner,))
+                if anchored_treasures:
+                    treasure_holders.setdefault((TreasureLocation.WORLD, piece.holder), (worlds[piece.holder].owner,))
                 outcome(order)
                 events.append(Event("10", "dechargement_tresor", piece.id, order.player, piece.holder))
         frame("10")
@@ -5396,14 +5558,15 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if loaded_pieces:
             receivers = {piece.holder for piece in loaded_pieces.values()}
             # Un aller-retour peut laisser une empreinte finale identique.
-            if any(order.action in MOVEMENTS and order.subject in receivers
+            if anchored_treasures and any(order.action in MOVEMENTS and order.subject in receivers
                    and not supported_treasure_move(order) for order in orders):
                 raise UnsupportedScenario("contenant_de_tresor_non_statique")
             treasures = tuple(loaded_pieces.get(piece.id, piece) for piece in treasures)
             new_supports = tuple(loaded_pieces.values())
             guarded_treasures += new_supports
-            for key, value in holder_fingerprints(new_supports, worlds, fleets).items():
-                treasure_holders.setdefault(key, value)
+            if anchored_treasures:
+                for key, value in holder_fingerprints(new_supports, worlds, fleets).items():
+                    treasure_holders.setdefault(key, value)
         for order, piece in loads:
             if piece is None:
                 outcome(order, "tresor_a_charger_indisponible")
@@ -5673,13 +5836,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                          for target, count in people_lost.items()
                          if not complete or robot_cargo.get(target, 0)} if robot_enabled else {})
 
-        if complete and any(aboard.get(t, 0) and robot_cargo.get(t, 0) for t in people_lost):
-            # Lot S1 (NBL-D280) : perte d'une cargaison mixte N, C et R (I8) : partage du lot S2 (PC13).
-            raise UnsupportedScenario("cargaison_mixte_perte_hors_tranche")
-
         def cargo_split(target):
             # (non-convertis, convertis, robots) perdus par la flotte ; sans convertis ni robots, tout est N.
             lost_people = people_lost.get(target, 0)
+            if complete and lost_people and aboard.get(target, 0) and robot_cargo.get(target, 0):
+                return _split_mixed_loss(lost_people, (population_cargo.get(target, 0), aboard[target],
+                                                       robot_cargo[target]))
             if complete and robot_cargo.get(target, 0):
                 # Lot S1 (NBL-D280) : une flotte de `complet/1` qui porte des robots (sans convertis) suit R8.
                 lost_n, lost_r = split_robots.get(target, (0, 0))
@@ -5811,8 +5973,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 population_cargo[target] = population_cargo.get(target, 0) - lost_n
                 aboard[target] = aboard.get(target, 0) - lost_c
             elif robot_enabled:
-                lost_n, _, lost_r = cargo_split(target)
+                lost_n, lost_c, lost_r = cargo_split(target)
                 population_cargo[target] = population_cargo.get(target, 0) - lost_n
+                if lost_c:
+                    aboard[target] -= lost_c
                 robot_cargo[target] = robot_cargo.get(target, 0) - lost_r
             else:
                 population_cargo[target] -= lost_people
@@ -5913,7 +6077,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 advance_treasure_orbit(o, f, o.path[ambush.step] if stopped else o.path[-1], ambush=ambush)
                 fleets[f.id] = replace(ambush.survivor if ambush else f,
                                        world=o.path[ambush.step] if stopped else o.path[-1])
-                # Lot Q, bloc D (NBL-D243) : sauts, embuscades et pertes, partagés avec le point de reprise.
+                # Lot Q, bloc D (NBL-D243) : sauts, embuscades et pertes.
                 events.extend(route_trail(f.id, o.player, o.path, ambush, Event))
             else:
                 advance_treasure_orbit(o, f, o.target)
@@ -5975,12 +6139,16 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         bombed_now = {fleets[o.subject].world for o in orders if o.action is Action.DROP_BOMB}
         bombed_now &= {fleets[o.subject].world for o in attacks}
         deferred_attacks = dict.fromkeys(bombed_now, None) if bombed_now else None
+        before_robots = len(events)
+        humans_here = {ident: w.population for ident, w in worlds.items() if ident not in robotized}
         robotized, attack_kills = (
             _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, captured, events, outcome,
                                    deferred_attacks) if deferred_attacks
             else _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, captured, events, outcome))
         robotron_kills.update(attack_kills)
         robots = robotized
+        if faith_deaths:
+            _apply_faith_deaths(events, before_robots, humans_here, converts, contested, jihad_targets(ledger), martyrs)
     else:
         deferred_attacks = None
     jihad_gains, ordinary_destructions = Counter(), tuple(destructions)
@@ -6021,10 +6189,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # Lot R7 (R02 § VII.1.4 p. 39, § VIII.1 p. 47) : largage au poids 14, après les tirs et les déplacements,
         # avec les conflits des attaques de robots ; « Les flottes qui se trouvent sur un monde qui se fait bomber
         # ne prennent pas de dégâts ».
+        before_bombs = len(events)
+        humans_here = {ident: w.population for ident, w in worlds.items() if ident not in robotized}
         robotized = _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_worlds, events,
                                    outcome, bombs_dropped, robotron_kills, robotron_gains, industry_kills,
                                    human_losses, **({"virgin": True} if complete_supported(state.profile) else {}))
         robots = robotized
+        if faith_deaths:  # NBL-D336, avant les attaques de robots qui attendaient la bombe.
+            _apply_faith_deaths(events, before_bombs, humans_here, converts, contested, jihad_targets(ledger), martyrs)
     if deferred_attacks:
         robotized, attack_kills = _resolve_deferred_attacks(deferred_attacks, worlds, robotized, captured, events)
         robotron_kills.update(attack_kills)
@@ -6041,7 +6213,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     owners_before_capture = {ident: w.owner for ident, w in worlds.items()}
     fleets_before_capture = dict(fleets)
     if conversion_enabled:
-        _apply_conversion(state, worlds, fleets, players, converts, events, draw, contested)
+        _apply_conversion(state, worlds, fleets, players, converts, events, draw, contested,
+                          **({"robotized": robotized} if complete_supported(state.profile) else {}))  # NBL-D335
         # NBL-D52 : la conversion seule ne doit jamais faire sortir de la tranche.
         # Un monde où des convertis sont présents après la conversion, ou où un
         # conflit de Foi a eu lieu, suit D15 pour ses enveloppes et la
@@ -6122,7 +6295,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     guard_blockade()
     plundered, plunder_points = frozenset(), Counter()
     if world_naming_supported(state.profile):
-        _apply_world_names(state.worlds, worlds, batch.orders, events, outcome)
+        _apply_world_names(state.worlds, worlds, batch.orders, events, outcome,
+                           **({"mines": True} if complete_supported(state.profile) else {}))  # NBL-D333
         if world_plunder_supported(state.profile):
             plundered, plunder_points = _apply_world_plunder(
                 state, worlds, orders, players, events, outcome, effective_pi=frozenset(plunder_grants or ()),
@@ -6136,8 +6310,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _apply_piracy(
             worlds, fleets, players, events, lose_excess=cargo_ownership_supported(state.profile),
             **({} if alliance_grants is None else {"alliances": frozenset(alliance_grants)}),  # NBL-D176
+            **({"people": carried_people()} if complete_supported(state.profile) else {}),  # NBL-D341
             on_capture=accept_treasure_piracy if treasure_holders and treasure_piracy_supported(state.profile) else None,
         )
+        if complete_supported(state.profile):
+            hand_over_cargo("piratage")
         if blockades is not None and blockade_retake_supported(blockade_rules):
             # NBL-D55 : comme à l'étape de capture, le piratage automatique change
             # l'orbite (propriétaire et posture des flottes prises), pas le budget
@@ -6164,7 +6341,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     if key in treasure_holders:
                         treasure_holders[key] = (worlds[world_id].owner,)
         resolve_gifts = resolve_fleet_gifts_v2 if cargo_ownership_supported(state.profile) else resolve_fleet_gifts_v1
-        gifts = resolve_gifts(batch, tuple(fleets.values()), tuple(players.values()), batch.name_binding.reports)
+        gifts = resolve_gifts(batch, tuple(fleets.values()), tuple(players.values()), batch.name_binding.reports,
+                              **({"people": carried_people()} if complete_supported(state.profile) else {}))
         if treasure_holders and treasure_fleet_gift_supported(state.profile):
             after_gifts = {fleet.id: fleet for fleet in gifts.fleets}
             for event in gifts.events:
@@ -6186,6 +6364,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         fleets.update((f.id, f) for f in gifts.fleets)
         events.extend(gifts.events)
         outcomes.extend(gifts.outcomes)
+        if complete_supported(state.profile):
+            hand_over_cargo("17")
         frame("17")
 
     if blockades is not None and blockade_follow_supported(blockade_rules):
@@ -6259,8 +6439,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 # T09z-e : R02 § VI.6.2, NBL-D37 et exemple M_55 de capacité nulle.
                 # NBL-D321 (`complet/1`) : un monde pillé garde son avance ; le pillage bloque l'extraction
                 # (`unproductive_mine`), pas le compteur ni ses paliers (D17).
-                if (type(w) not in ((World, MiningWorld, PlunderedWorld, PlunderedMiningWorld)
-                                    if complete_supported(state.profile) else (World, MiningWorld))
+                # NBL-D333 (`complet/1`) : de même un monde nommé, qui garde son nom.
+                if (not complete_supported(state.profile) and type(w) not in (World, MiningWorld)
                         or w.id in gifted_worlds):
                     raise UnsupportedScenario("avance_miniere_meva_hors_tranche")
                 if w.id in captured:
@@ -6276,12 +6456,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     mine = None  # Capacité toujours nulle : le compteur reste au registre.
                 elif not isinstance(w, MiningWorld):
                     # Premier multiple de 7 : la mine s'ouvre, l'avance porte le compteur.
-                    if isinstance(w, PlunderedWorld):
-                        # NBL-D321 : la mine s'ouvre sur un monde pillé, qui garde son rang et son délai `Pi`.
-                        w = PlunderedMiningWorld(**{f.name: getattr(w, f.name) for f in fields(PlunderedWorld)},
-                                                 possession_turns=0)
-                    else:
-                        w = MiningWorld(**{f.name: getattr(w, f.name) for f in fields(World)}, possession_turns=0)
+                    # NBL-D321, NBL-D333 : le monde garde son rang, son délai `Pi` et son nom.
+                    w = retyped_world(w, mining=True, possession_turns=0)
             else:
                 mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, available,
                                             gifted=w.id in gifted_worlds)
@@ -6436,9 +6612,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         check_converts(tuple(Converts(ident, faith, count) for ident, (faith, count) in sorted(converts.items())),
                        players, worlds, **_plunder_exception(state.profile))
     if complete_supported(state.profile) and converts and robots and set(converts) & set(robots):
-        # Lot S1 (NBL-D280) : convertis restés sur un monde robotisé (robots et Foi, I1 à I3) : règles du lot S2
-        # (PC10, PC11), au lieu d'un registre que le rapport ne sait pas publier.
-        raise UnsupportedScenario("convertis_sur_monde_robotise_hors_tranche")
+        # NBL-D334, NBL-D335 : les robots tuent les convertis avec le reste de la population, et rien ne convertit un
+        # monde robotisé. Contrôle défensif : aucun tour ne l'atteint.
+        raise InvalidTurn("convertis_sur_monde_robotise")
     result = Resolution(state.game, state.turn, state.revision, state.profile,
                         tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
                         tuple(draws), tuple(scores), plunder_grants, mp_loading_grants, treasures,
