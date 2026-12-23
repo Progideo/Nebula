@@ -105,6 +105,31 @@ def robotized_unload_diagnostics(fleets, fresh, orders, robotized):
     return [("erreur", ROBOTIZED_UNLOAD, tuple(sorted(ids)))] if ids else []
 
 
+def _faith_may_take(ident, details, fleets, orders, openings) -> bool:
+    """NBL-D338 : les convertis du monde peuvent-ils tous le convertir ce tour, sans ordre d'autrui ?
+
+    Pire cas : arrondi du quart au plus haut, excédent de population et départs du lot tous pris aux non-convertis,
+    convertis amenés par le lot comptés. Un monde déjà possédé par la Foi de ses convertis ne change pas de mains.
+    """
+    def orbit(o):
+        return fleets[o.subject].world if o.subject in fleets else None
+
+    def size(o):
+        return o.amount if type(o.amount) is int else details.population  # Sans quantité : au plus tout.
+
+    converts = getattr(details, "converts", 0)
+    brought = sum(size(o) for o in orders if o.action in (Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS)
+                  and o.target == ident or o.action in (Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS)
+                  and orbit(o) == ident)
+    if not converts + brought or not brought and details.owner == details.faith:
+        return False
+    leaving = sum(size(o) for o in orders if o.action in (Action.EMIGRATE, Action.EMIGRATE_POPULATIONS)
+                  and o.subject == ident or o.action in (Action.LOAD_POPULATION, Action.LOAD_POPULATIONS)
+                  and orbit(o) == ident)
+    others = min(population for population, _ in openings(details)) - converts - leaving
+    return others <= -(-(converts + brought) // 4)
+
+
 def market_diagnostics(fleets, fresh, orders, openings):
     """NBL-D291 : livraison de MP du Marchand (« F_f D x MP », poids 8) sur un marché dont la possession peut changer.
 
@@ -113,7 +138,9 @@ def market_diagnostics(fleets, fresh, orders, openings):
     ce que le Marchand sait : monde neutre à l'ouverture dans un des cas publiés (publié neutre, ou plafond qui peut le
     vider), ou monde dont le lot lui-même peut changer le propriétaire (bombe, tir sur les populations, attaque ou
     déchargement de robots depuis son orbite). Un marché sans industrie publiée ni construite par le lot ne compte pas.
-    Une prise par autrui (capture, conversion) reste une information cachée.
+    Une prise par autrui (capture, conversion par une flotte) reste une information cachée.
+    NBL-D338 : des convertis publiés convertissent sans aucun ordre (R02 § VI.4.2 p. 30, 0,25 chacun) ; s'ils peuvent
+    convertir toute la population au poids 15, leur Foi prend le monde (`_faith_may_take`) : refus.
     """
     building = {o.subject for o in orders if o.action in (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY,
                                                           Action.ROBOTS_TO_INDUSTRY)}
@@ -126,7 +153,8 @@ def market_diagnostics(fleets, fresh, orders, openings):
         details = fresh(ident)
         if details is None or not (details.industries or ident in building):
             continue
-        if ident in changed or any(owner is None for _, owner in openings(details)):
+        if (ident in changed or any(owner is None for _, owner in openings(details))
+                or _faith_may_take(ident, details, fleets, orders, openings)):
             ids.append(o.id)
     return [("erreur", MARKET, tuple(sorted(ids)))] if ids else []
 
@@ -190,6 +218,27 @@ def gift_cargo_diagnostics(fleets, orders, people):
     ids = [o.id for o in orders if o.action is Action.GIFT_FLEET and o.subject in fleets
            and (people(fleets[o.subject]) or o.subject in loading)]
     return [("erreur", GIFT_CARGO, tuple(sorted(ids)))] if ids else []
+
+
+ROBOTS_AND_CONVERTS = "cargaison_robots_et_convertis_hors_tranche"
+
+
+def mixed_cargo_diagnostics(fleets, orders, robots, converts):
+    """NBL-D339 : robots et convertis à bord d'une même flotte (cargaison mixte, I8, PC13).
+
+    Le rapport ne sait pas publier les deux ensemble : l'ouverture du tour suivant serait refusée et la partie arrêtée.
+    Refus des chargements qui peuvent les réunir, avec la cargaison publiée ou celle que le lot charge (un déchargement du
+    poids 5 peut être refusé ou incomplet : il ne lève pas le refus).
+    """
+    boarding = defaultdict(lambda: ([], []))
+    for o in orders:
+        if o.subject in fleets and o.action is Action.LOAD_ROBOTS:
+            boarding[o.subject][0].append(o.id)
+        elif o.subject in fleets and o.action in (Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS):
+            boarding[o.subject][1].append(o.id)
+    ids = [i for k, (robotic, faithful) in boarding.items()
+           if (robotic or robots(fleets[k])) and (faithful or converts(fleets[k])) for i in robotic + faithful]
+    return [("erreur", ROBOTS_AND_CONVERTS, tuple(sorted(ids)))] if ids else []
 
 
 # Robots du lot qui arrivent sur le monde d'orbite de la flotte (poids 14 et 5).
@@ -485,6 +534,42 @@ def bomb_meva_diagnostics(fleets, orders):
     return found
 
 
+EMPTY_SHOT = "tir_protections_flotte_vide_hors_tranche"
+
+
+def empty_shot_diagnostics(fleets, orders):
+    """NBL-D340 (mesure dirigée du lot S2, graine 1209) : tir sur les protections d'une flotte vidée par ses MEVA.
+
+    `plan_protection_shots` lève `tir_protections_flotte_vide_hors_tranche` si la flotte n'a plus aucun vaisseau au
+    poids 14. `knowledge.validate` compte les sondages et les transferts du lot, mais pas les VC des MEVA du
+    poids 12. Refus du tir et des MEVA de la flotte si, toutes MEVA appliquées, il peut ne rester aucun VC ni VT ;
+    les entrées comptées sont celles de `bomb_meva_diagnostics`, plus les transferts internes, sans effet sur le total.
+    """
+    from .coloniser import ROBOT_TRANSFORMS
+    meva, shots, left = defaultdict(list), defaultdict(list), Counter()
+    for o in orders:
+        amount = o.amount if type(o.amount) is int and o.amount > 0 else 0
+        if o.action is Action.MEVA and o.subject in fleets:
+            meva[o.subject].append(o.id)
+            left[o.subject] -= amount
+        elif o.action is Action.FIRE_PROTECTIONS and o.subject in fleets:
+            shots[o.subject].append(o.id)
+        elif o.action is Action.BUILD_VC and o.target in fleets:
+            left[o.target] += amount
+        elif o.action is Action.ROBOTS_TO_VC and o.target in fleets:
+            left[o.target] += amount // ROBOT_TRANSFORMS[o.action][1]
+        elif o.action is Action.PROBE_VC and o.subject in fleets:
+            left[o.subject] -= 1
+        elif o.action in VESSEL_TRANSFERS:
+            rule = VESSEL_TRANSFERS[o.action]
+            if not rule.source_world and not rule.same_fleet and o.subject in fleets:
+                left[o.subject] -= amount
+                if o.action is Action.TRANSFER_VC and o.target in fleets:
+                    left[o.target] += amount
+    return [("erreur", EMPTY_SHOT, tuple(sorted(shots[ident] + meva[ident]))) for ident in sorted(shots)
+            if ident in meva and fleets[ident].vc + fleets[ident].vt + left[ident] <= 0]
+
+
 def pending_mine_crowding_diagnostics(fleets, fresh, orders, pending, people, player):
     """NBL-D307 (revue de S1, M1) : arrivées sur un monde propre dont une avance minière attend au registre.
 
@@ -529,7 +614,7 @@ def complete_diagnostics(view, orders, *, foreign_fleets=(), own_role=None, own_
     Rend une liste de (gravité, code, ordres) ; `knowledge.validate` les convertit en diagnostics.
     """
     from ._combat_guard import _openings
-    from .knowledge import BlackHoleIntel, carried_people, robotized
+    from .knowledge import BlackHoleIntel, carried_converts, carried_people, carried_robots, robotized
     fleets = {f.id: f for f in view.own_fleets}
     worlds = {w.id: w for w in view.worlds}
 
@@ -546,6 +631,8 @@ def complete_diagnostics(view, orders, *, foreign_fleets=(), own_role=None, own_
     if own_role == "marchand":
         found += market_diagnostics(fleets, fresh, orders, _openings)
     found += gift_cargo_diagnostics(fleets, orders, carried_people)
+    if own_role in (None, "missionnaire"):  # Seul un Missionnaire transporte des convertis.
+        found += mixed_cargo_diagnostics(fleets, orders, carried_robots, carried_converts)
     found += meva_mine_diagnostics(fleets, fresh, orders, carried_people)
     found += meva_robot_mine_diagnostics(fleets, fresh, orders, robotized, own_pending_mines, view.player)
     found += piracy_cargo_diagnostics(fleets, orders, foreign_fleets, carried_people)
@@ -553,6 +640,7 @@ def complete_diagnostics(view, orders, *, foreign_fleets=(), own_role=None, own_
     found += black_hole_cargo_diagnostics(fleets, orders, {w.id for w in view.worlds if isinstance(w, BlackHoleIntel)},
                                           carried_people)
     found += bomb_meva_diagnostics(fleets, orders)
+    found += empty_shot_diagnostics(fleets, orders)
     crowded = pending_mine_crowding_diagnostics(fleets, fresh, orders, own_pending_mines, carried_people, view.player)
     # Un même ordre n'est pas cité deux fois sous le même code (NBL-D294 et NBL-D307).
     known = {i for _, code, ids in found if code == MINE_CROWDING for i in ids}

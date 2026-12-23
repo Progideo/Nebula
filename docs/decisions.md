@@ -8214,6 +8214,46 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   du même joueur sur un même monde (PC20).
 - **Tests** : `tests/test_partie_complete_bombes.py`.
 
+## NBL-D338 — Lot S2, bloc 1 : marché que ses convertis font changer de mains sans ordre (proposée le 23 décembre 2026)
+
+- **Complète** NBL-D291. **Sources** : R02 § VI.4.2 pp. 30–31 (chaque converti convertit 0,25 population ; un monde
+  entièrement converti revient à sa Foi) ; NBL-D70.
+- **Constat** (mesure dirigée `--foi`, graine 1207) : deux livraisons du Marchand, acceptées au dépôt, levaient seules
+  `propriete_du_marche_hors_tranche`. Le monde comptait 22 convertis sur 23 habitants (24 sur 27) : sans ordre d'autrui, ils
+  le convertissent entièrement au poids 15 et le marché change de mains. Le défaut date de S1 ; les convertis sont publiés,
+  ce n'est donc pas une information cachée.
+- **Décision** (`complet/1`, classe Marchand) : refus, même code, si les convertis publiés, avec ceux que le lot amène,
+  peuvent convertir le reste de la population. Pire cas : quart arrondi au plus haut, départs du lot et excédent de
+  population pris aux non-convertis. Un monde déjà à la Foi de ses convertis reste ouvert.
+- **Reste cachée** : la conversion par une flotte en guerre, dont ni la classe ni la posture ne sont publiées.
+- **Tests** : `test_partie_complete_garde.OtherGuardTests.test_merchant_market_converted_without_orders`.
+
+## NBL-D339 — Lot S2, bloc 1 : robots et convertis à bord d'une même flotte, refusés (proposée le 23 décembre 2026)
+
+- **Sources** : R02 § V.3 p. 23 (cargaison `[2,7N,3C,2R]`) ; I8, PC13 ; NBL-D130, NBL-D136.
+- **Constat** (mesure dirigée `--foi`, graine 1207) : un Missionnaire avait des robots à bord et y a chargé un converti.
+  Le tour se résolvait, mais le rapport ne publie qu'une des deux cargaisons : l'ouverture suivante était refusée
+  (`cargaison_robots_publiee_differente_de_l_instantane`) et la partie arrêtée, après le commit du tour. Le défaut date
+  de S1.
+- **Décision provisoire** (`complet/1`) : refus au dépôt, code nouveau `cargaison_robots_et_convertis_hors_tranche`, des
+  chargements qui peuvent réunir les deux. Le moteur lève le même code avant de rendre le résultat : un tour qui y
+  échapperait n'est pas commité.
+- **À lever au bloc 2** avec PC13 : publication des trois cargaisons (rapport, format texte, point de reprise) et partage
+  des pertes. R02 permet cette cargaison ; le refus n'est pas une règle du jeu.
+- **Tests** : `test_partie_complete_foi_robots.MixedCargoTests`.
+
+## NBL-D340 — Lot S2, bloc 1 : tir sur les protections d'une flotte vidée par ses MEVA (proposée le 23 décembre 2026)
+
+- **Sources** : R02 § VI.6.2 pp. 33–35 (la MEVA sacrifie des VC, poids 12), § VII.1 (tir au poids 14) ; NBL-D70.
+- **Constat** (mesure dirigée `--foi`, graine 1209, partie 12090008) : une flotte de 3 VC sans VT, un sondage, une MEVA de
+  2 VC et un tir sur les protections dans le même lot. Le dépôt acceptait ; le lot seul levait
+  `tir_protections_flotte_vide_hors_tranche` au poids 14. Le défaut date de S1 et ne dépend que des ordres du joueur.
+- **Décision** (`complet/1`) : refus, même code, du tir et des MEVA de la flotte si, toutes MEVA appliquées, sondages et
+  transferts sortants déduits, constructions et VC reçus des flottes du lot ajoutés, il ne lui reste aucun vaisseau.
+  Prudence : des VI ou VP pris au monde par la flotte ne sont pas comptés.
+- **Reste cachée** : la flotte vidée avant le tir par un autre joueur.
+- **Tests** : `test_partie_complete_revue.EmptyShotTests`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

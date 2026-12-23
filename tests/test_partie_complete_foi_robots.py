@@ -15,8 +15,12 @@ from types import SimpleNamespace
 import partie_complete_mesure as M
 import test_partie_complete_noms as N
 import test_partie_complete_revue as RV
+from nebula import _complete_guard as G
 from nebula import coloniser as C
 from nebula._jihad_turn import seed_jihad_ledger
+from nebula.knowledge import (
+    OwnConvertFleet, OwnPosturedFleet, OwnRobotFleet, carried_converts, carried_robots,
+)
 from nebula.coloniser import Action, Event, InvalidTurn, Order, UnsupportedScenario
 
 
@@ -302,6 +306,53 @@ class SeveralFaithsTests(unittest.TestCase):
         swapped = replace(result, events=tuple(
             replace(e, amount=3) if e.kind in DEATHS and e.phase == "5" else e for e in result.events))
         self.assertIn(verdict(swapped), ("reprise", "publication"))
+
+
+class EmptyShotSceneTests(unittest.TestCase):
+    """NBL-D340 : levée du moteur et refus du dépôt réel ; règle pure dans `test_partie_complete_revue`."""
+    setUpClass = classmethod(N.NamesTests.setUpClass.__func__)
+    tearDownClass = classmethod(N.NamesTests.tearDownClass.__func__)
+    turn, play = N.NamesTests.turn, SceneTests.play
+
+    def test_meva_puis_tir(self):
+        X = self.bench.player("explorateur")
+        fleet = self.bench.fleet(X)
+        site = next(w for w in self.bench.state0.worlds if w.owner not in (None, X) and not w.mining_capacity)
+        g = self.play({site.id: {"vi": 5}}, (), {fleet.id: {"world": site.id, "vc": 3, "vt": 0}})
+        near = next(w.links[0] for w in g.report(X).knowledge.worlds if w.id == site.id)
+        lot = (Order("t", X, Action.FIRE_PROTECTIONS, fleet.id), Order("m", X, Action.MEVA, fleet.id, "P", 2),
+               Order("s", X, Action.PROBE_VC, fleet.id, near))
+        self.assertEqual(g.submit(X, lot), (False, {"t": {G.EMPTY_SHOT}, "m": {G.EMPTY_SHOT}}))
+        self.assertEqual(M.chain(g.state, lot, 5, g.current_binding(), 0),
+                         (0, "UnsupportedScenario:" + G.EMPTY_SHOT))
+        self.assertTrue(g.submit(X, lot[:2])[0])
+        self.assertIsNone(M.chain(g.state, lot[:2], 5, g.current_binding(), 0))
+
+
+class MixedCargoTests(unittest.TestCase):
+    """NBL-D339 : la partie s'arrêtait après le commit quand une flotte portait robots et convertis."""
+
+    def test_garde(self):
+        fleets = {"F": OwnRobotFleet("F", "W", 5, 5, 0, True, 0, 2), "V": OwnConvertFleet("V", "W", 5, 5, 0, True, 0, 1),
+                  "E": OwnPosturedFleet("E", "W", 5, 5, 0, True)}
+        robots, converts, both = (lambda f, i="a", a=a: Order(i, "J7", a, f, None, 1) for a in (
+            Action.LOAD_ROBOTS, Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS))
+        for orders, expected in (
+                ((converts("F"),), ("a",)), ((both("F"),), ("a",)), ((robots("V"),), ("a",)),
+                ((robots("E"), converts("E", "b")), ("a", "b")),
+                ((robots("F"), converts("V", "b"), converts("E", "c")), None)):
+            found = G.mixed_cargo_diagnostics(fleets, orders, carried_robots, carried_converts)
+            self.assertEqual(found, [("erreur", G.ROBOTS_AND_CONVERTS, expected)] if expected else [])
+
+    def test_levee_avant_commit(self):
+        b = RV.Bench()
+        Mi = b.player("missionnaire")
+        fleet, world = b.fleet(Mi), next(w for w in b.state0.worlds if w.id == b.fleet(b.player("missionnaire")).world)
+        state = replace(b.state0, robot_cargo=(C.RobotCargo(fleet.id, 2),), converts=(C.Converts(world.id, Mi, 6),),
+                        fleets=tuple(replace(f, vc=9, vt=9) if f.id == fleet.id else f for f in b.state0.fleets))
+        bad = M.chain(state, (Order("c", Mi, Action.LOAD_CONVERTS, fleet.id, None, 1),), 5, None, 0)
+        self.assertEqual(bad, (0, "UnsupportedScenario:cargaison_robots_et_convertis_hors_tranche"))
+        self.assertIsNone(M.chain(state, (), 5, None, 0))
 
 
 if __name__ == "__main__":

@@ -344,6 +344,10 @@ _DIAGNOSTICS = {
     # Lot S1-c (NBL-D287 à NBL-D294) : garde de la partie complète.
     "cargaison_et_meva_hors_tranche": "Après ces MEVA, la cargaison de la flotte ne tiendrait plus dans ses "
                                       "vaisseaux.",
+    "cargaison_robots_et_convertis_hors_tranche": "Une flotte ne peut pas encore transporter à la fois des robots et des "
+                                                  "convertis.",
+    "tir_protections_flotte_vide_hors_tranche": "Après les MEVA, la flotte n’aurait plus de vaisseau pour tirer sur les "
+                                                "protections.",
     "propriete_du_marche_hors_tranche": "Ce marché est neutre ou peut changer de propriétaire ce tour : la livraison "
                                         "n’est pas encore prise en charge.",
     "place_apres_meva_a_verifier": "La cargaison doit encore tenir dans la flotte après ces MEVA, à votre CAR.",

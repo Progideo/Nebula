@@ -113,6 +113,20 @@ class OtherGuardTests(unittest.TestCase):
         self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"W": neutral}), (unload,), own_role="pirate")),
                          {})
 
+    def test_merchant_market_converted_without_orders(self):
+        # NBL-D338, cas mesuré : 22 convertis sur 23, aucun ordre d'autrui ; 22 / 4 arrondi au plus haut suffit.
+        fleet = OwnPosturedFleet("F", "W", 2, 0, 2, True)
+        unload = order("u", Action.UNLOAD_MP, "F", amount=2)
+        away = order("e", Action.EMIGRATE, "W", "H", 5)
+        for population, converts, owner, orders, expected in (
+                (23, 22, "J1", (unload,), {G.MARKET: ("u",)}), (27, 24, "J5", (unload,), {G.MARKET: ("u",)}),
+                (23, 10, "J1", (unload,), {}), (12, 6, "J1", (unload,), {}),
+                (12, 6, "J1", (unload, away), {G.MARKET: ("u",)}),
+                (23, 22, "J4", (unload,), {})):  # Monde déjà à la Foi de ses convertis.
+            details = ConvertedWorldDetails(owner, population, 30, 4, 0, 0, 0, 0, converts, "J4")
+            found = codes(G.complete_diagnostics(view([fleet], {"W": details, "H": HOME}), orders, own_role="marchand"))
+            self.assertEqual({k: v for k, v in found.items() if k == G.MARKET}, expected, (population, converts, owner))
+
     def test_transfer_cargo_at_fiche_car(self):
         fleet = OwnPosturedFleet("F", "A", 7, 3, 9, True)
         v = view([fleet], {"A": IndustryWorldDetails("J0", 1, 26, 11, 0, 0, 2, 1, "marchand")})

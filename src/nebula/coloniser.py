@@ -6568,6 +6568,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # NBL-D334, NBL-D335 : les robots tuent les convertis avec le reste de la population, et rien ne convertit un
         # monde robotisé. Contrôle défensif : aucun tour ne l'atteint.
         raise InvalidTurn("convertis_sur_monde_robotise")
+    if (complete_supported(state.profile) and {i for i, n in robot_cargo.items() if n} & {i for i, n in aboard.items() if n}):
+        # NBL-D339 : le rapport ne publie pas robots et convertis à bord d'une même flotte ; lever ici, avant tout commit,
+        # plutôt que de bloquer l'ouverture suivante. La garde du dépôt refuse déjà ces chargements.
+        raise UnsupportedScenario("cargaison_robots_et_convertis_hors_tranche")
     result = Resolution(state.game, state.turn, state.revision, state.profile,
                         tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
                         tuple(draws), tuple(scores), plunder_grants, mp_loading_grants, treasures,

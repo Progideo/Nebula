@@ -1371,7 +1371,7 @@ def oracle_bombes(state, result):
     """NBL-D274, NBL-D336, NBL-D337 : mondes bombés et pénalité de 100 points (R02 § VI.4 p. 29, § VII.1.4 p. 39).
 
     Un monde bombé est neutre, vide, sans industrie, protection, MP ni limite de population au cadre « 14 », et garde sa
-    capacité minière. Compte `bombe:mine`, `bombe:mine_possedee`, `bombe:convertis`, `bombe:plusieurs` et, pour le
+    capacité minière. Compte `bombe:mine`, `bombe:mine_possedee`, `bombe:convertis`, `bombe:plusieurs`, `bombe:puis_robots` et, pour le
     Missionnaire, `bombe:jihad_cible` (sans pénalité), `bombe:jihad_tiers` ou `bombe:sans_jihad`."""
     hits = {e.subject: e for e in result.events if e.kind == "monde_bombe"}
     if not hits:
@@ -1400,7 +1400,12 @@ def oracle_bombes(state, result):
         ORACLE["bombe:mine_possedee"] += start[ident].mining_capacity > 0 and before[ident].owner is not None
         ORACLE["bombe:convertis"] += ident in dead
         ORACLE["bombe:plusieurs"] += drops[ident] > 1
-        if (w.owner, w.population, w.cap, w.industries, w.vi, w.vp, w.mp) != (None, 0, 0, 0, 0, 0, 0) or (
+        # Les attaques de robots d'autrui attendent la bombe (NBL-D239) : leur vainqueur peut posséder le monde rasé.
+        robots = any(e.phase == "14" and e.kind == "capture_robots" and e.subject == ident and e.player == w.owner
+                     and w.population for e in result.events)
+        ORACLE["bombe:puis_robots"] += robots
+        if (w.owner, w.population) != (None, 0) and not robots or (
+                w.cap, w.industries, w.vi, w.vp, w.mp) != (0, 0, 0, 0, 0) or (
                 w.mining_capacity != start[ident].mining_capacity):
             gaps["monde:" + ident] = w
     for score in result.scores:
@@ -1737,10 +1742,12 @@ def classify_alone(g, report, orders, seedk, binding, bad):
         if not other:
             return "monde_non_observe"
         apart = chain(g.state, tuple(o for o in orders if o.id in hidden), seedk, binding)
-        if code_of(other[1]) != code_of(bad[1]) and apart and code_of(apart[1]) == code_of(bad[1]):
+        if apart and code_of(apart[1]) == code_of(bad[1]):
             # Revue de S1 (mesure de fin, graine 205, partie 2050023) : le lot lève pour deux causes indépendantes.
-            # Les ordres vers un monde non observé lèvent à eux seuls le code mesuré ; le reste du lot lève un autre
-            # code, classé à son tour : le lot n'est excusé que si ce reste l'est aussi (sinon « SEUL »).
+            # Les ordres vers un monde non observé lèvent à eux seuls le code mesuré ; le reste du lot lève encore, d'un
+            # autre code ou du même (lot S2, graine 1209, partie 12090057 : embuscade d'un monde non observé et
+            # cargaison cachée d'une flotte pillée), et il est classé à son tour : le lot n'est excusé que si ce reste
+            # l'est aussi (sinon « SEUL »).
             return "SEUL" if classify_alone(g, report, rest, seedk, binding, other) == "SEUL" else "monde_non_observe"
     exits = black_hole_exits(report, orders)
     if (exits and CARGO_LOSS not in bad[1]

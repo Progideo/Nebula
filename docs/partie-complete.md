@@ -718,6 +718,7 @@ par le moteur y figure.
 | `convertis_au_dela_de_la_population` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
 | `emigration_robots_et_populations_hors_tranche` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
 | `cargaison_mixte_perte_hors_tranche` | interaction S2 | PC13 (I8) | cargaison mixte N, C, R |
+| `cargaison_robots_et_convertis_hors_tranche` | interaction S2 | PC13 (I8) | robots et convertis à bord d’une même flotte |
 | `martyrs_plusieurs_fois_hors_tranche` | interaction S2 | PC14 (I9) | plusieurs Foi |
 | `embuscade_multiple_ou_neutre_hors_tranche` | interaction S2 | PC17 (I32) | embuscade et blocage du neutre |
 | `flotte_neutre_hors_tranche_de_blocage` | interaction S2 | PC17 (I32) | embuscade et blocage du neutre |
@@ -775,7 +776,7 @@ par le moteur y figure.
 | `protections_non_admissibles_au_poids_14` | information cachée | S1-c (garde) | dépend d'un monde non observé ou des ordres d'autrui |
 | `quantite_chargement_mp_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
 | `quantite_dechargement_mp_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
-| `tir_protections_flotte_vide_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
+| `tir_protections_flotte_vide_hors_tranche` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt (MEVA comprises, NBL-D340) |
 | `traversee_trou_noir_hors_tranche` | information cachée | S1-c (garde) | dépend d'un monde non observé ou des ordres d'autrui |
 | `up_au_dela_du_plafond` | information cachée | S1-c (garde) | ordre propre prévisible : refus du dépôt |
 

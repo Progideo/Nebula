@@ -218,6 +218,26 @@ class BombMevaTests(unittest.TestCase):
         self.assertTrue(g.submit(X, lot[:1])[0])
 
 
+class EmptyShotTests(unittest.TestCase):
+    """NBL-D340 : R02 § VI.6.2, § VII.1 ; flotte vidée par ses MEVA avant son tir sur les protections."""
+
+    def lot(self, vc, vt, *extra):
+        fleets = {"F": OwnPosturedFleet("F", "A", vc, vt, 0, True), "G": OwnPosturedFleet("G", "A", 5, 5, 0, True)}
+        return codes(G.empty_shot_diagnostics(fleets, [Order("t", "J0", Action.FIRE_PROTECTIONS, "F"), *extra]))
+
+    def test_regle_pure(self):
+        meva = Order("m", "J0", Action.MEVA, "F", "P", 2)
+        probe = Order("s", "J0", Action.PROBE_VC, "F", None, 1)
+        refused = {G.EMPTY_SHOT: ("m", "t")}
+        self.assertEqual(self.lot(3, 0, meva, probe), refused)
+        self.assertEqual(self.lot(2, 0, meva), refused)
+        self.assertEqual(self.lot(3, 0, meva), {})
+        self.assertEqual(self.lot(3, 1, meva, probe), {})
+        self.assertEqual(self.lot(0, 0), {})  # Sans MEVA, `knowledge.validate` refuse déjà.
+        self.assertEqual(self.lot(3, 1, meva, probe, Order("v", "J0", Action.TRANSFER_VT, "F", "G", 1)), refused)
+        self.assertEqual(self.lot(2, 0, meva, Order("v", "J0", Action.TRANSFER_VC, "G", "F", 1)), {})
+
+
 class PendingMineTests(unittest.TestCase):
     """NBL-D307 (M1) : R02 § VI.6.2 pp. 33–35 (MEVA CM), § IV.6 p. 21 ; avance minière au registre du joueur."""
 
@@ -1818,6 +1838,11 @@ class GeneratorReviewTests(unittest.TestCase):
             # Même code pour le reste : la levée ne tient pas au seul monde non observé.
             M.chain = lambda state, orders, *a, **k: (0, crowd) if orders else None
             self.assertEqual(M.classify_alone(g, report, (far, near), 5, None, (0, crowd)), "SEUL")
+            # Lot S2 (graine 1209, partie 12090057) : même code pour le reste, mais ce reste tient à un trésor caché.
+            g = SimpleNamespace(state=SimpleNamespace(
+                players=(), fleets=(), treasures=(SimpleNamespace(id="t", holder="B"),)))
+            M.chain = lambda state, orders, *a, **k: (0, trove) if orders else None
+            self.assertEqual(M.classify_alone(g, report, (far, near), 5, None, (0, trove)), "monde_non_observe")
         finally:
             M.chain = saved
 

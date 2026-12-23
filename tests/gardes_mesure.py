@@ -76,6 +76,8 @@ COMPLETE_CODES = frozenset((
     "cargaison_et_meva_hors_tranche",
     "dechargement_sur_monde_robotise_hors_tranche",
     "propriete_du_marche_hors_tranche",
+    "cargaison_robots_et_convertis_hors_tranche",
+    "tir_protections_flotte_vide_hors_tranche",
     "cargaison_transfert_hors_tranche",
     "cargaison_cadeau_hors_tranche",
     "mine_robotisee_main_d_oeuvre_hors_tranche",
