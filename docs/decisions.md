@@ -8297,6 +8297,20 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   restes ; à égalité, dans cet ordre (PC13, choix du projet). Points et martyrs suivent NBL-D116, D134 et D139.
 - **Tests** : `tests/test_cargaison_change_de_proprietaire.py`, `test_partie_complete.test_mixed_cargo_loss`.
 
+## NBL-D343 — Connexion par lien reçu par courriel, sans mot de passe (acceptée le 24 décembre 2026)
+
+- **Origine** : étape 2 du plan simplifié. Choix du projet.
+- **Compte** : l'exploitant invite une adresse ; elle reçoit un numéro de compte privé. Pas d'inscription libre.
+- **Connexion** : un lien à usage unique, valable 30 minutes, cinq demandes par heure au plus. Ouvrir le lien ne suffit pas : le
+  joueur appuie sur « Entrer », car certaines messageries visitent les liens. La session dure 30 jours sur l'appareil.
+- **Discrétion** : la page répond la même chose pour une adresse invitée ou non. La base ne garde que l'empreinte des liens
+  et des sessions ; le lien en clair n'existe que dans le courriel en attente, effacé après l'envoi.
+- **Barrière** : `nebula._access_web.with_access` retire tout `REMOTE_USER` reçu et pose celui de la session.
+- **Courriels** (`nebula.courier`) : lien de connexion, rapport disponible, rappel d'ordres. Ni contenu de partie, ni nom de
+  joueur. Un refus certain du serveur est réessayé ; un envoi dont l'issue est inconnue ne l'est pas, pour éviter un
+  doublon. Un rappel ne part plus après la clôture. Aucun envoi réel sans l'accord du propriétaire.
+- **Tests** : `tests/test_access.py`, `tests/test_courier.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
