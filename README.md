@@ -33,7 +33,8 @@ Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
   les scénarios de vérification de l'arbitrage et de la visibilité.
 
 La tranche Python se teste sans dépendance externe depuis la racine du dépôt.
-La même suite tourne dans GitHub Actions sur Python 3.9 et 3.12.
+La version de référence est Python 3.12. GitHub Actions lance la même suite en trois parts
+(`tests/part_de_suite.py`).
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -v

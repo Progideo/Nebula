@@ -7066,6 +7066,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   PC13), `chargement_populations_convertis_chez_autrui_hors_tranche` (« C x N » avec droit « CP » sur un monde
   d’autrui où vivent des convertis, lot S3, PC29) et `convertis_sur_monde_robotise_hors_tranche` (convertis restés sur
   un monde robotisé à la fin du tour, lot S2, PC10 et PC11, au lieu d’un registre que le rapport ne sait pas publier).
+- **Depuis** : NBL-D342 retire `cargaison_mixte_perte_hors_tranche`.
 - **Lien** : `CumulativeBranchTests.test_robot_load_and_unload_follow_r8`,
   `test_population_load_on_robotized_world_refused`, `test_mixed_cargo_loss` (NBL-D342).
 
