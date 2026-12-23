@@ -8285,6 +8285,14 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Dépôt** : les refus de NBL-D293 et NBL-D301 (cadeau et piratage d'une flotte chargée) sont retirés, faute d'objet.
 - **Tests** : `tests/test_cargaison_change_de_proprietaire.py`.
 
+## NBL-D342 — Une flotte peut porter à la fois convertis et robots (acceptée le 23 décembre 2026)
+
+- **Sources** : R02 § V.3 p. 23 (`[2,7N,3C,2R]`) ; PC13.
+- **Défaut** (trouvé en revue) : un Missionnaire qui recevait une flotte chargée de robots pouvait y charger ses convertis.
+  Le rapport ne publiait que les convertis, et le tour suivant ne s'ouvrait plus.
+- **Décision** (`complet/1` seulement) : le rapport du propriétaire publie les trois cargaisons (`OwnMixedFleet`).
+- **Tests** : `tests/test_cargaison_change_de_proprietaire.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

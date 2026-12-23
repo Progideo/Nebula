@@ -139,7 +139,7 @@ Colonne « État » : *ouvert* = lève ou n’existe dans aucun profil ; *écrit
 | I15 | Deux Explorateurs sur un même monde et trajets croisés (inventaire R10) | § VI.6 pp. 33–35 | NBL-D30, NBL-D31, NBL-D32, NBL-D208 | codé ailleurs | PC26 |
 | I16 | Points du Marchand pour les PC (+15 par PC qui déconvertit, +1 sinon ; inventaire R1) | § VI.7 p. 35 ; § VIII.1 p. 46 | NBL-D56, NBL-D57 (sans Marchand) | ouvert | PC27 |
 | I17 | Pillage d’un monde peuplé de convertis (prorata), d’un monde robotisé (robots épargnés), exception du monde rendu entièrement converti, « PI » donné par le Missionnaire | § VI.2.1 pp. 27–28 ; § VI.4.2 p. 30 | NBL-D16, NBL-D17, NBL-D20 (sans convertis ni robots) | résolu dans `complet/1` (NBL-D319 à NBL-D321, § 5.8.11) ; formats publiés : PC32 | PC23 |
-| I18 | Piratage ou cadeau d’une flotte chargée de populations, de convertis, de robots ou d’une bombe (`cargaison_piratage_hors_tranche`, `cargaison_cadeau_hors_tranche`) | § VI.2.2 p. 28 (« avec leur contenu ») ; § VII.3.6 pp. 43–44 | NBL-D19 (excédent de MP) | ouvert | PC24 |
+| I18 | Piratage ou cadeau d’une flotte chargée de populations, de convertis, de robots ou d’une bombe (`cargaison_piratage_hors_tranche`, `cargaison_cadeau_hors_tranche`) | § VI.2.2 p. 28 (« avec leur contenu ») ; § VII.3.6 pp. 43–44 | NBL-D19 (excédent de MP), NBL-D341 | tranché ; la bombe d’une flotte prise ou offerte la suit déjà | PC24 |
 | I19 | Livraisons du Marchand sur un monde robotisé ou de Foi | § VI.7 p. 35 (« monde industrialisé ne lui appartenant pas ») | NBL-D28, NBL-D29 | ouvert (classes jamais réunies) | sans arbitrage : règle ordinaire |
 
 ### 2.3 Trésors, alliances, diplomatie

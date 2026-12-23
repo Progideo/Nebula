@@ -423,6 +423,21 @@ class OwnRobotFleet(OwnPosturedFleet):
             raise ValueError("cargaison_robots_publiee_invalide")
 
 
+@dataclass(frozen=True)
+class OwnMixedFleet(OwnConvertFleet):
+    """NBL-D342 (PC13) : sa propre flotte, qui transporte à la fois des convertis de sa Foi et des robots (`[2,7N,3C,2R]`).
+
+    Dans `complet/1` seulement : un Missionnaire qui reçoit une flotte chargée de robots peut y charger ses convertis.
+    """
+
+    robots: int
+
+    def __post_init__(self):
+        super().__post_init__()
+        if type(self.robots) is not int or self.robots < 1:
+            raise ValueError("cargaison_robots_publiee_invalide")
+
+
 def carried_population(fleet) -> int:
     """Lot C1 : non-convertis publiés dans sa propre flotte (0 hors du profil ou sans cargaison)."""
     return fleet.population if isinstance(fleet, (OwnPopulationFleet, OwnConvertFleet, OwnRobotFleet)) else 0
@@ -430,7 +445,7 @@ def carried_population(fleet) -> int:
 
 def carried_robots(fleet) -> int:
     """Lot R8 : robots publiés dans sa propre flotte (0 hors du profil ou sans robot)."""
-    return fleet.robots if isinstance(fleet, OwnRobotFleet) else 0
+    return fleet.robots if isinstance(fleet, (OwnRobotFleet, OwnMixedFleet)) else 0
 
 
 def carried_converts(fleet) -> int:
@@ -455,7 +470,7 @@ class _KnowledgeData:
     worlds: tuple[Union[WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
                         BombedWorldIntel, PlunderedBombedWorldIntel], ...]
     own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet, OwnBombFleet, OwnPopulationFleet, OwnConvertFleet,
-                            OwnRobotFleet], ...]
+                            OwnRobotFleet, OwnMixedFleet], ...]
     encounters: tuple[str, ...] = ()
 
 
@@ -2738,7 +2753,10 @@ def project_report(result: Resolution, prior: Knowledge, *,
     robots_aboard = {e.fleet: e.count for e in result.robot_cargo} if result.robot_cargo is not None else {}
     if capture_supported(result.profile):
         own_fleets = tuple(
-            OwnConvertFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0), aboard[f.id])
+            OwnMixedFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0), aboard[f.id],
+                          robots_aboard[f.id])
+            if f.id in aboard and f.id in robots_aboard
+            else OwnConvertFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0), aboard[f.id])
             if f.id in aboard
             else OwnRobotFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0),
                                robots_aboard[f.id])

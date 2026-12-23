@@ -1,14 +1,20 @@
-"""NBL-D341 (PC24) : dans `complet/1`, les populations à bord suivent la flotte piratée ou offerte.
+"""NBL-D341 (PC24) et NBL-D342 : dans `complet/1`, les populations à bord suivent la flotte piratée ou offerte.
 
 R02 § VI.2.2 p. 28 : « Le pirate capture alors toutes les flottes présentes sur le monde avec leur contenu ».
 La place est celle du preneur (sa CAR) : les MP sont perdus d'abord, puis les populations au prorata.
 """
 from dataclasses import replace
+import json
 import unittest
 
+from nebula import _checkpoint
 from nebula.coloniser import (
     Action, ConvertCargo, Event, Order, PopulationCargo, RobotCargo, _check_snapshot, resolve_turn,
 )
+from nebula.knowledge import (
+    OwnConvertFleet, OwnMixedFleet, carried_converts, carried_people, carried_population, carried_robots,
+)
+from nebula.turns import TurnFlowError
 
 import partie_complete_mesure as M
 from test_partie_complete_revue import Bench
@@ -98,6 +104,31 @@ class HandedCargoTests(unittest.TestCase):
         self.assertEqual(self.losses(result, ident), [
             ("17", "perte_mp_changement_proprietaire", self.E, 2),
             ("17", "perte_populations_changement_proprietaire", self.E, 4)])
+
+    def test_convertis_et_robots_dans_la_meme_flotte(self):
+        # NBL-D342 : une flotte de robots reçue par un Missionnaire charge ses convertis ; le tour suivant s'ouvre.
+        b = self.bench
+        fleet = b.fleet(self.Mi)
+        berth = {"vc": 5, "vt": 0, "peaceful": True, "cargo_mp": 1}
+        fleets = tuple(replace(f, **berth) if f.id == fleet.id else f for f in b.state0.fleets)
+        state = replace(b.state0, fleets=fleets, population_cargo=(PopulationCargo(fleet.id, 1),),
+                        robot_cargo=(RobotCargo(fleet.id, 1),), convert_cargo=(ConvertCargo(fleet.id, self.Mi, 2),))
+        with self.assertRaisesRegex(TurnFlowError, "publiee_differente"):
+            M.Game(state, self.published(fleet, OwnConvertFleet(fleet.id, fleet.world, 5, 0, 1, True, 1, 2)), b.bindings)
+        g = M.Game(state, self.published(fleet, OwnMixedFleet(fleet.id, fleet.world, 5, 0, 1, True, 1, 2, 1)), b.bindings)
+        error, _ = g.advance(5)
+        self.assertIsNone(error)
+        report = g.report(self.Mi)
+        own = next(f for f in report.knowledge.own_fleets if f.id == fleet.id)
+        self.assertEqual((carried_population(own), carried_converts(own), carried_robots(own), carried_people(own)),
+                         (1, 2, 1, 4))
+        payload = json.loads(json.dumps(report, default=_checkpoint._encode_extra))
+        self.assertEqual(_checkpoint._decode(type(report), payload), report)
+
+    def published(self, fleet, shown):
+        """Rapports de départ où le propriétaire de `fleet` la voit telle que `shown`."""
+        return tuple(replace(r, knowledge=replace(r.knowledge, own_fleets=tuple(
+            shown if f.id == fleet.id else f for f in r.knowledge.own_fleets))) for r in self.bench.reports)
 
     def test_revue_monde_offert_au_pirate_puis_tour_sans_ordre(self):
         # Scène de la revue : le Pirate reçoit le monde qu'il assiégeait ; sans ordre, il prend la flotte chargée.
