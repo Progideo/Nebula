@@ -89,16 +89,12 @@ class OtherGuardTests(unittest.TestCase):
                          {G.ROBOTIZED_UNLOAD: ("d",)})
         self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": HOME}), (unload,), own_car=1)), {})
 
-    def test_bomb_on_converts(self):
+    def test_bomb_and_robots_on_converts_accepted(self):
+        # NBL-D334, NBL-D336 : la garde n'a plus d'objet sur un monde à convertis.
         converted = ConvertedWorldDetails("J1", 10, 20, 0, 0, 0, 0, 0, 3, "J2")
         fleet = OwnPosturedFleet("F", "C", 30, 0, 0, False)
-        bomb = order("b", Action.DROP_BOMB, "F")
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"C": converted}), (bomb,))),
-                         {G.BOMBED_CONVERTS: ("b",)})
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"C": HOME}), (bomb,))), {})
-        arrive = order("e", Action.EMIGRATE_CONVERTS, "H", "C", 2)
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"C": HOME, "H": HOME}), (bomb, arrive))),
-                         {G.BOMBED_CONVERTS: ("b",)})
+        for o in (order("b", Action.DROP_BOMB, "F"), order("a", Action.ROBOT_ATTACK, "F", amount=2)):
+            self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"C": converted}), (o,))), {})
 
     def test_merchant_market(self):
         neutral = WorldDetails(None, 5, 20, 3, 0, 0, 0, 0)

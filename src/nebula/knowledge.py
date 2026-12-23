@@ -1101,7 +1101,7 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "bombe_absente", (o.id,)))
             elif details is None:
                 diagnostics.append(Diagnostic("erreur", "bombe_flotte_ou_orbite_non_autorisee", (o.id,)))
-            elif details.mining_capacity:
+            elif details.mining_capacity and not complete_supported(profile):  # NBL-D337.
                 diagnostics.append(Diagnostic("erreur", "bombe_mine_hors_tranche", (o.id,)))
             elif any(a.action is Action.ROBOT_ATTACK and a.subject in fleets and fleets[a.subject].world == fleet.world
                      for a in orders):

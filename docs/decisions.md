@@ -7196,7 +7196,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   VC au plus haut, sur un monde publié robotisé. Une flotte déjà en guerre sur ce monde sans le lot relève de la base
   sans ordre. Un monde robotisé au cours du tour par autrui reste une information cachée.
 
-## NBL-D290 — Lot S1-c, bloc 7 : bombe sur un monde où vivent des convertis (acceptée le 19 décembre 2026)
+## NBL-D290 — Lot S1-c, bloc 7 : bombe sur un monde où vivent des convertis (acceptée le 19 décembre 2026 ; **remplacée par NBL-D336** le 23 décembre 2026)
 
 - **Constat** : la bombe tue toute la population sans toucher au registre des convertis ; la résolution lève à la
   mise au point `convertis_au_dela_de_la_population` (I6, bombes et convertis, martyrs : lot S2).
@@ -8178,6 +8178,41 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   est invalide (`convertis_sur_monde_robotise`).
 - **Reprise** : la conversion est rejouée avec les mondes robotisés du résultat.
 - **Tests** : `tests/test_partie_complete_foi_robots.py`.
+
+## NBL-D336 — Lot S2, bloc 1 : bombe sur un monde où vivent des convertis (proposée le 23 décembre 2026)
+
+- **Remplace** NBL-D290.
+- **Sources** : R02 § VII.1.4 p. 39 (« Toute vie qui s'y trouvait est entièrement et instantanément tuée »), § VI.4 p. 29
+  (martyrs, Jihad) ; I6, I7 ; PC6, PC10 ; NBL-D98, NBL-D99, NBL-D239, NBL-D274.
+- **Décision** (`complet/1` seulement) : la bombe tue tous les convertis du monde. Entre plusieurs largueurs, les convertis
+  se partagent à parts égales entre les flottes, comme les autres destructions (NBL-D239), puis entre Foi (NBL-D334).
+  Chaque part tuée par un autre joueur que le Missionnaire fait des martyrs, sauf si ce joueur est la cible de son Jihad.
+  Les points du largueur ne changent pas : barème unique et NBL-D274.
+- **Ordre** : tirs, bombes, puis attaques de robots qui attendaient la bombe (NBL-D239). Les robots ne trouvent plus de
+  converti.
+- **Moteur et reprise** : mêmes fonctions que NBL-D334, évènements `convertis_tues_par_bombe` et `martyrs_bombe`.
+- **Dépôt** : le refus `convertis_au_dela_de_la_population` est retiré de la garde. La levée de même nom reste dans le
+  moteur comme contrôle de cohérence à la mise au point.
+- **Tests** : `tests/test_partie_complete_bombes.py`.
+
+## NBL-D337 — Lot S2, bloc 1 : bombe sur une mine (proposée le 23 décembre 2026)
+
+- **Sources** : R02 § VII.1.4 p. 39 (population, industries, VI, VP et limite de population disparaissent, « le monde
+  devient forcément neutre ») ; I26, PC18 pour la seule bombe ; NBL-D98, NBL-D101, NBL-D106.
+- **Décision** (`complet/1` seulement) : la bombe se largue sur une mine comme sur un autre monde. Le monde devient neutre
+  comme une mine neutralisée : son compteur de possession disparaît, ses MP sont détruits (NBL-D98). La capacité minière
+  demeure, car R02 ne la cite pas parmi ce qui disparaît ; c'est un choix du projet (PC18). Le nom demeure (NBL-D333).
+- **Suite** : un monde sans population ne se prend pas au poids 15, même sous une flotte en guerre. La mine bombée reste
+  neutre tant qu'elle n'est pas repeuplée.
+- **Reprise** (`_checkpoint._valid_complete_capacity`) : la capacité de chaque monde ne change dans aucun cadre avant la
+  mise au point ; elle y gagne la seule `augmentation_capacite_miniere` publiée.
+- **Limite antérieure, mesurée** : le compteur de possession d'une mine (`possession_turns`), falsifié dans les cadres,
+  passe la reprise ; seule la vérification par rejeu le voit (NBL-D331).
+- **Dépôt et brouillon** : `bombe_mine_hors_tranche` ne s'applique plus à ce profil ; le brouillon propose l'ordre et
+  rappelle les trois règles (mine, martyrs, Jihad).
+- **Reste levé** : tirs sur le monde, robots et cargaisons de populations sur une mine (PC18) ; bombe et attaque de robots
+  du même joueur sur un même monde (PC20).
+- **Tests** : `tests/test_partie_complete_bombes.py`.
 
 ## Hors périmètre de la référence documentaire
 

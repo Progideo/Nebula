@@ -2683,8 +2683,9 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None, ope
                 raise InvalidTurn("bombe_absente")
             else:
                 world = worlds[fleet.world]
-                if world.mining_capacity or isinstance(world, MiningWorld):
-                    # NBL-D101 : compteurs D08 et D09 et capacité minière d'un monde rasé non tranchés.
+                if (world.mining_capacity or isinstance(world, MiningWorld)) and not complete_supported(state.profile):
+                    # NBL-D101 : compteurs D08 et D09 et capacité minière d'un monde rasé non tranchés ailleurs que dans
+                    # `complet/1` (NBL-D337 : la mine devient neutre et garde sa capacité).
                     raise UnsupportedScenario("bombe_mine_hors_tranche")
                 bombers[world.id].add(o.player)
         elif o.action in WORLD_FIRE_ACTIONS:
@@ -3935,7 +3936,8 @@ def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_
     d'évènements par joueur (dans l'ordre de sa première flotte), chacun de sa part. Avec un seul joueur, inchangé.
 
     `virgin` (facultatif, `complet/1`, NBL-D319) : le monde bombé perd son historique de pillage (« vierge de
-    pillage ») ; ailleurs bombe et pillage ne se rencontrent pas.
+    pillage ») et, si c'est une mine, son compteur de possession (NBL-D337) ; ailleurs bombe, pillage et mine ne se
+    rencontrent pas.
     """
     hit, droppers = {}, defaultdict(list)
     for o in orders:
@@ -3983,7 +3985,9 @@ def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_
                     gains[player] += 2 * part["ships"]
                     # Trace interne, non publiée, comme les tirs (NBL-D67 à NBL-D69).
                     events.append(Event("14", "destruction_du_robotron", unit, player, ident, part["ships"]))
-        worlds[ident] = replace(_unplundered(w) if virgin else w,
+        # NBL-D337 : une mine bombée devient neutre comme une mine neutralisée ; capacité et nom demeurent (`cap=0` est la
+        # limite de population). Ailleurs que dans `complet/1`, aucune mine n'est bombée.
+        worlds[ident] = replace(retyped_world(w, mining=False, plundered=False) if virgin else w,
                                 owner=None, population=0, cap=0, industries=0, vi=0, vp=0, mp=0)
         robotized.discard(ident)
         bombed_worlds.add(ident)
@@ -6144,10 +6148,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # Lot R7 (R02 § VII.1.4 p. 39, § VIII.1 p. 47) : largage au poids 14, après les tirs et les déplacements,
         # avec les conflits des attaques de robots ; « Les flottes qui se trouvent sur un monde qui se fait bomber
         # ne prennent pas de dégâts ».
+        before_bombs = len(events)
+        humans_here = {ident: w.population for ident, w in worlds.items() if ident not in robotized}
         robotized = _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_worlds, events,
                                    outcome, bombs_dropped, robotron_kills, robotron_gains, industry_kills,
                                    human_losses, **({"virgin": True} if complete_supported(state.profile) else {}))
         robots = robotized
+        if faith_deaths:  # NBL-D336, avant les attaques de robots qui attendaient la bombe.
+            _apply_faith_deaths(events, before_bombs, humans_here, converts, contested, jihad_targets(ledger), martyrs)
     if deferred_attacks:
         robotized, attack_kills = _resolve_deferred_attacks(deferred_attacks, worlds, robotized, captured, events)
         robotron_kills.update(attack_kills)

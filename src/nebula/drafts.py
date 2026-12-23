@@ -311,8 +311,10 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             # (`bombe_flotte_videe_hors_tranche`) n'est pas proposée.
             options.extend(OrderChoice(Action.BUILD_BOMB, f.id) for f in own_fleets
                            if f.vc >= 25 and f.vc - 25 + f.vt > 0 and not carries_bomb(f))
-        if action_supported(profile, Action.DROP_BOMB) and details is not None and not details.mining_capacity:
-            # Lot R7 (NBL-D97, NBL-D101) : une flotte qui porte la bombe (`F#`) la largue sur son monde d'orbite.
+        if action_supported(profile, Action.DROP_BOMB) and details is not None and (
+                not details.mining_capacity or complete_supported(profile)):
+            # Lot R7 (NBL-D97, NBL-D101) : une flotte qui porte la bombe (`F#`) la largue sur son monde d'orbite ;
+            # mines comprises dans `complet/1` (NBL-D337).
             options.extend(OrderChoice(Action.DROP_BOMB, f.id) for f in own_fleets if carries_bomb(f))
         if (action_supported(profile, Action.FIRE_PROTECTIONS) and details is not None
                 and (own_role != "missionnaire" or missionary_penalties_supported(profile))

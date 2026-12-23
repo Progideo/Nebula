@@ -2464,6 +2464,26 @@ def _valid_complete_names(initial, orders, result) -> bool:
     return True
 
 
+def _valid_complete_capacity(initial, result) -> bool:
+    """NBL-D337 : capacité minière de chaque monde de `complet/1`, dans tous les cadres.
+
+    Aucune étape ne la change avant la mise au point : ni prise, ni pillage, ni bombe (R02 § VII.1.4 p. 39 ne la cite pas).
+    Au cadre final, elle gagne la seule `augmentation_capacite_miniere` publiée du monde, au nom de son propriétaire.
+    """
+    capacity = {w.id: w.mining_capacity for w in initial.worlds}
+    owners = {w.id: w.owner for w in result.final.worlds}
+    gains = {}
+    for e in result.events:
+        if e.kind == "augmentation_capacite_miniere":
+            if (e.phase != "mise_au_point" or e.subject in gains or type(e.amount) is not int or e.amount < 1
+                    or e.player is None or owners.get(e.subject) != e.player):
+                return False
+            gains[e.subject] = e.amount
+    last = len(result.phases) - 1
+    return all(w.mining_capacity == capacity[w.id] + (gains.get(w.id, 0) if n == last else 0)
+               for n, frame in enumerate(result.phases) for w in frame.worlds)
+
+
 def _valid_complete_cargo_flows(initial, orders, result, labels, players) -> bool:
     """Seconde revue de S1 (B-2, NBL-D315) : déchargements et chargements de MP et pillages de `complet/1`, rejoués.
 
@@ -2663,6 +2683,8 @@ def _valid_complete_replays(initial, orders, result) -> bool:
         if _complete_anchor_fault(initial, orders, result, players) is not None:
             return False
         if not _valid_complete_names(initial, orders, result):  # NBL-D333
+            return False
+        if not _valid_complete_capacity(initial, result):  # NBL-D337
             return False
         if not _valid_complete_cargo_flows(initial, orders, result, labels, players):
             return False

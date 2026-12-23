@@ -80,9 +80,7 @@ def meva_cargo_diagnostics(fleets, orders, car, cargo_of):
 
 
 HUMAN_UNLOADS = (Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS)
-CONVERT_ARRIVALS = (Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS)
 ROBOTIZED_UNLOAD = "dechargement_sur_monde_robotise_hors_tranche"
-BOMBED_CONVERTS = "convertis_au_dela_de_la_population"
 MARKET = "propriete_du_marche_hors_tranche"
 TRANSFER_CARGO = "cargaison_transfert_hors_tranche"
 GIFT_CARGO = "cargaison_cadeau_hors_tranche"
@@ -105,27 +103,6 @@ def robotized_unload_diagnostics(fleets, fresh, orders, robotized):
             if details is not None and robotized(details):
                 ids.append(o.id)
     return [("erreur", ROBOTIZED_UNLOAD, tuple(sorted(ids)))] if ids else []
-
-
-def bomb_converts_diagnostics(fleets, fresh, orders, converted):
-    """NBL-D290 : bombe larguée sur un monde où vivent des convertis (I6, lot S2).
-
-    La bombe tue toute la population sans toucher au registre des convertis : la résolution lève à la mise au point
-    `convertis_au_dela_de_la_population` (martyrs et registre de la bombe, lot S2). Refus si le monde d'orbite est
-    publié avec des convertis, ou si le lot y amène des convertis au poids 5 (« E x C », « E x P », « D x C »,
-    « D x P »). Des convertis d'autrui arrivés au poids 5 restent une information cachée.
-    """
-    arriving = {o.target for o in orders if o.action in CONVERT_ARRIVALS}
-    arriving |= {fleets[o.subject].world for o in orders
-                 if o.action in (Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS) and o.subject in fleets}
-    ids = []
-    for o in orders:
-        if o.action is Action.DROP_BOMB and o.subject in fleets:
-            ident = fleets[o.subject].world
-            details = fresh(ident)
-            if ident in arriving or details is not None and converted(details):
-                ids.append(o.id)
-    return [("erreur", BOMBED_CONVERTS, tuple(sorted(ids)))] if ids else []
 
 
 def market_diagnostics(fleets, fresh, orders, openings):
@@ -552,7 +529,7 @@ def complete_diagnostics(view, orders, *, foreign_fleets=(), own_role=None, own_
     Rend une liste de (gravité, code, ordres) ; `knowledge.validate` les convertit en diagnostics.
     """
     from ._combat_guard import _openings
-    from .knowledge import CONVERTED_DETAILS, BlackHoleIntel, carried_people, robotized
+    from .knowledge import BlackHoleIntel, carried_people, robotized
     fleets = {f.id: f for f in view.own_fleets}
     worlds = {w.id: w for w in view.worlds}
 
@@ -566,7 +543,6 @@ def complete_diagnostics(view, orders, *, foreign_fleets=(), own_role=None, own_
     found += meva_cargo_diagnostics(fleets, orders, own_car,
                                     lambda f: getattr(f, "cargo_mp", 0) + carried_people(f))
     found += robotized_unload_diagnostics(fleets, fresh, orders, robotized)
-    found += bomb_converts_diagnostics(fleets, fresh, orders, lambda d: isinstance(d, CONVERTED_DETAILS))
     if own_role == "marchand":
         found += market_diagnostics(fleets, fresh, orders, _openings)
     found += gift_cargo_diagnostics(fleets, orders, carried_people)

@@ -75,7 +75,6 @@ FIRE, CFIRE, PFIRE = Action.FIRE, Action.CONDITIONAL_FIRE, Action.FIRE_PROTECTIO
 COMPLETE_CODES = frozenset((
     "cargaison_et_meva_hors_tranche",
     "dechargement_sur_monde_robotise_hors_tranche",
-    "convertis_au_dela_de_la_population",
     "propriete_du_marche_hors_tranche",
     "cargaison_transfert_hors_tranche",
     "cargaison_cadeau_hors_tranche",

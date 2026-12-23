@@ -116,8 +116,8 @@ Colonne « État » : *ouvert* = lève ou n’existe dans aucun profil ; *écrit
 | I3 | Conversion sur un monde robotisé ; VC en guerre d’un Missionnaire en orbite d’un tel monde | § III.1.5 pp. 7–8 ; § VI.4.2 p. 30 (« population n’ayant pas encore trouvé la Foi ») | aucune | **codé (NBL-D335)** | PC11 |
 | I4 | Jihad contre un Robotron, ou contre le propriétaire de mondes robotisés : +4 en ATT, points des robots détruits | § VI.4 p. 29 ; § VI.4.1 pp. 29–30 | NBL-D63 / NBL-D217 (+4 contre la seule cible), NBL-D64, NBL-D181 ; NBL-D150 (aucun point pour un robot) | ouvert | PC12 |
 | I5 | Missionnaire propriétaire de robots (cadeau, capture) qui tue des humains par « E x R » ou « D x R » ; Marchand, Pirate, Explorateur dans le même cas (inventaire R9) | § VI.4 p. 29 ; § VI.2, VI.6, VI.7 (−1 par population) | NBL-D219 (Empereur et Antiquaire : −1), NBL-D142 | **codé (NBL-D334)** | PC6, PC12 |
-| I6 | Bombe sur un monde peuplé de convertis : martyrs, points du largueur | § VII.1.4 p. 39 ; § VI.4 p. 29 | NBL-D98, NBL-D99 (sans convertis) | ouvert | PC6, PC10 |
-| I7 | Bombe du Missionnaire en Jihad (sans pénalité de 100 points) | § VI.4 p. 29 (« Larguer la bombe sur un des mondes de cet ennemi ne lui fait plus perdre de points ») ; § VII.1.4 p. 39 | NBL-D66 (hors tranche) | ouvert | PC7 |
+| I6 | Bombe sur un monde peuplé de convertis : martyrs, points du largueur | § VII.1.4 p. 39 ; § VI.4 p. 29 | NBL-D98, NBL-D99 (sans convertis) | **codé (NBL-D336)** | PC6, PC10 |
+| I7 | Bombe du Missionnaire en Jihad (sans pénalité de 100 points) | § VI.4 p. 29 (« Larguer la bombe sur un des mondes de cet ennemi ne lui fait plus perdre de points ») ; § VII.1.4 p. 39 | NBL-D66 (hors tranche) | **codé (NBL-D274, NBL-D336)** | PC7 |
 | I8 | Cargaison mixte N, C et R sur une même flotte ; partage d’une perte de combat | § V.3 p. 23 (`[2,7N,3C,2R]`) | NBL-D115, NBL-D134 (N / C), NBL-D139 (N / R) | ouvert (deux registres jamais réunis) | PC13 |
 | I9 | Plusieurs Foi sur le monde visé par un tir sur les populations | § VII.1.1 p. 36 ; § VI.4.2 pp. 30–31 | NBL-D183 (`martyrs_plusieurs_fois_hors_tranche`) | ouvert | PC14 |
 | I10 | Tir sélectif des VP sur les convertis ou les non-convertis | § III.5.1 p. 10 ; § VI.4.2 p. 30 ; § VII.1.1 p. 36 ; annexe p. 51 | NBL-D61 (hors tranche) | ouvert (ordre absent du moteur) | PC15 |
@@ -151,7 +151,7 @@ Colonne « État » : *ouvert* = lève ou n’existe dans aucun profil ; *écrit
 
 | Id | Interaction | R02 | Décision existante | État | Arbitrage |
 | --- | --- | --- | --- | --- | --- |
-| I26 | Bombe, tir sur le monde, attaque de robots, émigration de robots, cargaison de populations sur une **mine** | § VII.1.4 p. 39 ; § VI.5.1 ; § V.3 | NBL-D101, NBL-D151, NBL-D83, NBL-D93, NBL-D127 (tous hors tranche) ; NBL-D236 (mine robotisée exclue) | ouvert | PC18 |
+| I26 | Bombe, tir sur le monde, attaque de robots, émigration de robots, cargaison de populations sur une **mine** | § VII.1.4 p. 39 ; § VI.5.1 ; § V.3 | NBL-D101, NBL-D151, NBL-D83, NBL-D93, NBL-D127 (tous hors tranche) ; NBL-D236 (mine robotisée exclue) | **bombe codée (NBL-D337) ; reste ouvert** | PC18 |
 | I27 | Arrivées au-delà de la limite plus 10 (`surpopulation_a_l_arrivee`), surpopulation d’une mine (`surpopulation_et_mine_hors_tranche`) | § IV.6 p. 21 | [limite de population](limite-population.md) (refus du lot entier) | ouvert ; levée résiduelle la plus fréquente du fuzz R9 (19 cas) | PC19 |
 | I28 | Émigration de robots ou de convertis vers un trou noir ; traversée d’un trou noir par une flotte chargée de robots, de convertis ou d’une bombe | § IV.2 p. 15 ; § III.3 p. 9 | NBL-D14 ; Q11 (limite de la reprise) | ouvert | PC30 |
 | I29 | « D x N » ou « D x C » sur un monde robotisé (`dechargement_sur_monde_robotise_hors_tranche`) | § V.3 p. 24 | NBL-D236 (règle pour l’émigration) | ouvert | PC22 |
@@ -1529,6 +1529,10 @@ NBL-D329 à NBL-D332 acceptées.
 sauf ceux que tue la cible du Jihad. Aucune conversion sur un monde robotisé. Refus retirés du dépôt :
 `robots_sur_monde_converti_hors_tranche` et `convertis_sur_monde_robotise_hors_tranche`. Un même joueur qui envoie robots et
 humains sur un monde reste refusé (PC20).
+
+**Bombes (NBL-D336, NBL-D337, NBL-D274).** La bombe tue tous les convertis et fait des martyrs. Une mine bombée devient
+neutre et garde sa capacité minière et son nom. Le Missionnaire ne perd pas ses 100 points sur un monde de la cible de son
+Jihad. Restent hors tranche : tirs, robots et cargaisons de populations sur une mine.
 
 ## 6. Risques principaux
 
