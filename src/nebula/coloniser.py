@@ -4621,6 +4621,18 @@ def _split_cargo_loss(lost, nonconverted, converted) -> tuple[int, int]:
     return lost - taken_c, taken_c
 
 
+def _split_mixed_loss(lost, aboard) -> tuple[int, ...]:
+    """NBL-D342 (PC13) : `lost` pris sur `aboard`, (non-convertis, convertis, robots), au prorata.
+
+    Aux plus forts restes ; à égalité, les non-convertis, puis les convertis, puis les robots.
+    """
+    total = sum(aboard)
+    shares = [divmod(lost * count, total) for count in aboard]
+    order = sorted(range(len(aboard)), key=lambda i: (-shares[i][1], i))
+    extra = order[:lost - sum(whole for whole, _ in shares)]
+    return tuple(whole + (i in extra) for i, (whole, _) in enumerate(shares))
+
+
 def split_faith_loss(lost, present) -> Counter:
     """NBL-D334 (PC14) : `lost` convertis tués parmi ceux de chaque Foi présente (`{Foi: convertis}`).
 
@@ -5824,13 +5836,12 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                          for target, count in people_lost.items()
                          if not complete or robot_cargo.get(target, 0)} if robot_enabled else {})
 
-        if complete and any(aboard.get(t, 0) and robot_cargo.get(t, 0) for t in people_lost):
-            # Lot S1 (NBL-D280) : perte d'une cargaison mixte N, C et R (I8) : partage du lot S2 (PC13).
-            raise UnsupportedScenario("cargaison_mixte_perte_hors_tranche")
-
         def cargo_split(target):
             # (non-convertis, convertis, robots) perdus par la flotte ; sans convertis ni robots, tout est N.
             lost_people = people_lost.get(target, 0)
+            if complete and lost_people and aboard.get(target, 0) and robot_cargo.get(target, 0):
+                return _split_mixed_loss(lost_people, (population_cargo.get(target, 0), aboard[target],
+                                                       robot_cargo[target]))
             if complete and robot_cargo.get(target, 0):
                 # Lot S1 (NBL-D280) : une flotte de `complet/1` qui porte des robots (sans convertis) suit R8.
                 lost_n, lost_r = split_robots.get(target, (0, 0))
@@ -5962,8 +5973,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 population_cargo[target] = population_cargo.get(target, 0) - lost_n
                 aboard[target] = aboard.get(target, 0) - lost_c
             elif robot_enabled:
-                lost_n, _, lost_r = cargo_split(target)
+                lost_n, lost_c, lost_r = cargo_split(target)
                 population_cargo[target] = population_cargo.get(target, 0) - lost_n
+                if lost_c:
+                    aboard[target] -= lost_c
                 robot_cargo[target] = robot_cargo.get(target, 0) - lost_r
             else:
                 population_cargo[target] -= lost_people

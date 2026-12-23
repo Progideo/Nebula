@@ -7067,7 +7067,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   d’autrui où vivent des convertis, lot S3, PC29) et `convertis_sur_monde_robotise_hors_tranche` (convertis restés sur
   un monde robotisé à la fin du tour, lot S2, PC10 et PC11, au lieu d’un registre que le rapport ne sait pas publier).
 - **Lien** : `CumulativeBranchTests.test_robot_load_and_unload_follow_r8`,
-  `test_population_load_on_robotized_world_refused`, `test_mixed_cargo_loss_raises`.
+  `test_population_load_on_robotized_world_refused`, `test_mixed_cargo_loss` (NBL-D342).
 
 ## NBL-D281 — Lot S1-a, blocs 3, 4 et 10 : audit, classement des levées et générateur (acceptée le 19 décembre 2026)
 
@@ -8291,7 +8291,10 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Défaut** (trouvé en revue) : un Missionnaire qui recevait une flotte chargée de robots pouvait y charger ses convertis.
   Le rapport ne publiait que les convertis, et le tour suivant ne s'ouvrait plus.
 - **Décision** (`complet/1` seulement) : le rapport du propriétaire publie les trois cargaisons (`OwnMixedFleet`).
-- **Tests** : `tests/test_cargaison_change_de_proprietaire.py`.
+- **Perte au combat** : la levée `cargaison_mixte_perte_hors_tranche` de NBL-D280 disparaît, car elle rendait tout tir sans
+  effet sur cette flotte. Les MP sont perdus d'abord, puis non-convertis, convertis et robots au prorata, aux plus forts
+  restes ; à égalité, dans cet ordre (PC13, choix du projet). Points et martyrs suivent NBL-D116, D134 et D139.
+- **Tests** : `tests/test_cargaison_change_de_proprietaire.py`, `test_partie_complete.test_mixed_cargo_loss`.
 
 ## Hors périmètre de la référence documentaire
 

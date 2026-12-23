@@ -124,7 +124,7 @@ Colonne « État » : *ouvert* = lève ou n’existe dans aucun profil ; *écrit
 | I5 | Missionnaire propriétaire de robots (cadeau, capture) qui tue des humains par « E x R » ou « D x R » ; Marchand, Pirate, Explorateur dans le même cas (inventaire R9) | § VI.4 p. 29 ; § VI.2, VI.6, VI.7 (−1 par population) | NBL-D219 (Empereur et Antiquaire : −1), NBL-D142 | **codé (NBL-D334)** | PC6, PC12 |
 | I6 | Bombe sur un monde peuplé de convertis : martyrs, points du largueur | § VII.1.4 p. 39 ; § VI.4 p. 29 | NBL-D98, NBL-D99 (sans convertis) | **codé (NBL-D336)** | PC6, PC10 |
 | I7 | Bombe du Missionnaire en Jihad (sans pénalité de 100 points) | § VI.4 p. 29 (« Larguer la bombe sur un des mondes de cet ennemi ne lui fait plus perdre de points ») ; § VII.1.4 p. 39 | NBL-D66 (hors tranche) | **codé (NBL-D274, NBL-D336)** | PC7 |
-| I8 | Cargaison mixte N, C et R sur une même flotte ; partage d’une perte de combat | § V.3 p. 23 (`[2,7N,3C,2R]`) | NBL-D115, NBL-D134 (N / C), NBL-D139 (N / R) | ouvert (deux registres jamais réunis) | PC13 |
+| I8 | Cargaison mixte N, C et R sur une même flotte ; partage d’une perte de combat | § V.3 p. 23 (`[2,7N,3C,2R]`) | NBL-D115, NBL-D134 (N / C), NBL-D139 (N / R), NBL-D342 | tranché | PC13 |
 | I9 | Plusieurs Foi sur le monde visé par un tir sur les populations | § VII.1.1 p. 36 ; § VI.4.2 pp. 30–31 | NBL-D183 (`martyrs_plusieurs_fois_hors_tranche`) | ouvert | PC14 |
 | I10 | Tir sélectif des VP sur les convertis ou les non-convertis | § III.5.1 p. 10 ; § VI.4.2 p. 30 ; § VII.1.1 p. 36 ; annexe p. 51 | NBL-D61 (hors tranche) | ouvert (ordre absent du moteur) | PC15 |
 
@@ -723,7 +723,6 @@ par le moteur y figure.
 | `conflit_de_foi_sans_population_hors_tranche` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
 | `convertis_au_dela_de_la_population` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
 | `emigration_robots_et_populations_hors_tranche` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
-| `cargaison_mixte_perte_hors_tranche` | interaction S2 | PC13 (I8) | cargaison mixte N, C, R |
 | `martyrs_plusieurs_fois_hors_tranche` | interaction S2 | PC14 (I9) | plusieurs Foi |
 | `embuscade_multiple_ou_neutre_hors_tranche` | interaction S2 | PC17 (I32) | embuscade et blocage du neutre |
 | `flotte_neutre_hors_tranche_de_blocage` | interaction S2 | PC17 (I32) | embuscade et blocage du neutre |

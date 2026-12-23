@@ -207,8 +207,11 @@ class CumulativeBranchTests(unittest.TestCase):
         self.assertEqual([o.reason for o in result.outcomes if o.id == "n1"], ["aucun_non_converti_sur_monde_robotise"])
         self.assertEqual(result.population_cargo, ())
 
-    def test_mixed_cargo_loss_raises(self):
-        # NBL-D280 : une flotte qui porte convertis et robots et perd des populations relève du lot S2 (PC13).
+    def test_mixed_cargo_loss(self):
+        # NBL-D342 (PC13) : partage aux plus forts restes entre non-convertis, convertis et robots.
+        self.assertEqual([C._split_mixed_loss(k, (1, 3, 2)) for k in range(7)],
+                         [(0, 0, 0), (0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 2, 1), (1, 2, 2), (1, 3, 2)])
+        self.assertEqual([C._split_mixed_loss(k, (2, 2, 2)) for k in (1, 2)], [(1, 0, 0), (1, 1, 0)])
         state, fleet, world = self.robot_scene()
         roles = {p.id: p.role for p in state.players}
         missionary = next(p for p, r in roles.items() if r == "missionnaire")
@@ -223,8 +226,12 @@ class CumulativeBranchTests(unittest.TestCase):
                         robot_cargo=(RobotCargo(mf.id, 1),))
         _check_snapshot(scene)
         fire = Order("t1", shooter, Action.FIRE, sf.id, mf.id)
-        with self.assertRaisesRegex(UnsupportedScenario, "cargaison_mixte_perte_hors_tranche"):
-            resolve_turn(scene, M.frozen(scene, (fire,)), M.rm.seeded_draws(5))
+        result = resolve_turn(scene, M.frozen(scene, (fire,)), M.rm.seeded_draws(5))
+        # Flotte détruite avec sa cargaison : 1 converti tué, 1 robot détruit, 1 martyr.
+        self.assertEqual((result.convert_cargo, result.robot_cargo), ((), ()))
+        found = {e.kind: e.amount for e in result.events}
+        self.assertEqual((found["perte_c_combat"], found["perte_r_combat"], found["populations_detruites_en_cargaison"],
+                          found["martyrs_en_cargaison"]), (1, 1, 1, 1))
 
 
 class CodeTableTests(unittest.TestCase):
