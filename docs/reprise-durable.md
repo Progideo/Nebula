@@ -45,6 +45,8 @@ verrou, objet exécutable ni nom de type fourni par le fichier ne sont chargés.
 Une version inconnue, une empreinte invalide ou des liens incohérents entre
 étapes sont refusés. L'empreinte détecte la corruption ordinaire, pas une
 réécriture délibérée de la base et de son empreinte.
+La [vérification par rejeu](decisions.md#nbl-d329--lot-s2-bloc-0--vérification-dune-partie-par-rejeu-hors-reprise-proposée-le-23-décembre-2026)
+est une opération distincte, lancée à la demande, qui ne fait pas partie de la reprise.
 
 Le [tour final secret NBL-D06](decisions.md#nbl-d06--tour-final-à-la-demi-unité-acceptée-le-7-décembre-2026)
 est calculé lors de la préparation. À partir du premier instantané ouvert,

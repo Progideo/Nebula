@@ -8001,14 +8001,12 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
      pillages : cadre qui précède « 16 » ; piratage : cadre qui précède « piratage ») pour tout ce que les points 1 à
      5 laissent libre, dont le propriétaire d'un monde au moment du pillage.
   Cette liste réunit ce que les revues ont établi ; elle n'est pas donnée pour complète. Seul un rejeu complet la
-  ferme.
-- **Proposition, premier bloc du lot S2** : rejeu complet du tour par `resolve_turn` à la reprise. Le point de reprise
-  garde déjà l'instantané, le lot gelé et le plan des tirages (`DrawPlan`, ou la graine) : refaire la résolution et
-  exiger l'égalité avec le résultat stocké remplace d'un coup les contrôles par étape de `complet/1`, et ferme la
-  classe. Le générateur mesure déjà cette égalité à chaque tour (« rejeu identique », 100 % sur toutes les séries).
-  À instruire dans ce bloc : coût d'une reprise (une résolution par tour passé), stabilité de `resolve_turn` d'une
-  version du code à l'autre pour une partie en cours (un résultat ancien doit rester rejouable : versionnement par
-  profil, § 5.1 de `docs/partie-complete.md`), sort des contrôles par étape (gardés pour les autres profils).
+  ferme : c'est la vérification de NBL-D329, hors de la reprise.
+- **Suite donnée au lot S2, bloc 0** : la proposition d'origine (rejeu complet par `resolve_turn` *à la reprise*) est
+  **écartée**. `docs/reprise-durable.md` interdit tout calcul du moteur sur un tour déjà commité, et
+  `FinaleDurableTests.test_cycle_planifie_du_dernier_tour` fixe cette interdiction. Le rejeu devient une vérification
+  explicite, hors reprise (NBL-D329). La limite ci-dessus reste donc vraie à la réouverture : les contrôles par étape
+  sont gardés, et la vérification détecte ce qu'ils laissent passer (NBL-D331).
 - **Non retenu dans ce lot** : égalité exacte des industries et de la population d'un monde touché. Elle demande de
   refaire l'émigration, les déchargements et le budget, soit le rejeu lui-même ; une borne plus étroite posée à la
   main risquait un faux refus, contre l'exigence du lot.
@@ -8019,8 +8017,99 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   acquise » tant que le délai publié est positif. Avec NBL-D321, une mine peut s'ouvrir ou franchir un palier sur un
   monde pillé pendant ce blocage : ce que le rapport montre alors au propriétaire et ce que l'Empereur marque sont à
   arrêter avec les formats de S3.
-- **Tests** : `AnchorReviewTests.test_limite_connue_monde_touche_par_une_emigration` fixe les points 1 et 2 (deux
-  contrefaçons acceptées aujourd'hui, à inverser quand le rejeu complet existera).
+- **Tests** : `AnchorReviewTests.test_limite_connue_monde_touche_par_une_emigration` fixe les points 1 et 2 : deux
+  contrefaçons acceptées à la reprise, toutes deux détectées par la vérification (NBL-D329).
+
+## NBL-D329 — Lot S2, bloc 0 : vérification d'une partie par rejeu, hors reprise (proposée le 23 décembre 2026)
+
+- **Sources** : `docs/reprise-durable.md` (Résolution : « S'il a été commité, aucun calcul du moteur et aucun tirage
+  supplémentaire ne sont exécutés » ; « L'empreinte détecte la corruption ordinaire, pas une réécriture délibérée ») ;
+  AGENTS.md (rejeu à entrées et aléa identiques) ; `docs/dossier-rejeu.md` ; NBL-D328.
+- **Décision** : `restore`, `_read`, `_apply` et toute lecture n'exécutent jamais le moteur, comme avant. Une opération
+  séparée, `replay_verification.verify_game(partie)`, lancée à la demande par l'exploitation ou les tests, refait
+  chaque tour résolu, publié ou non, depuis l'instantané, le lot gelé et le plan de tirages (injecté ou graine), et
+  compare le résultat entier au résultat stocké : mêmes classes, mêmes champs, tuples dans le même ordre.
+- **Compte rendu** : par tour, `conforme`, `divergent` (`resultat_different` ou `levee_du_moteur`) ou `non_resolu`.
+  Ni graine, ni ordre, ni identifiant d'objet ou de joueur, ni message du moteur.
+- **Lecture seule** : un `SELECT` du dernier état commité ; aucun verrou d'écriture, rien n'est écrit, publié ni
+  notifié. Aucun autre module n'importe celui-ci : ni reprise, ni runner, ni web, ni lanceur.
+- **Tous les profils** : l'opération ne change ni n'enregistre rien ; un verdict faux ne pourrait bloquer aucune partie.
+  Mesuré sans divergence sur 93 profils (NBL-D331).
+- **`arbitration_replay` non réutilisé** : un dossier ne prend qu'un tour publié et compare une empreinte JSON, qui ne
+  distingue pas deux classes aux mêmes champs. La vérification lit l'état déjà validé par la reprise. Elle appelle le
+  moteur par `publication.resolve_turn`, le nom que remplacent les tests qui interdisent tout recalcul.
+- **Lecture écartée : rejeu à la réouverture** (proposition de NBL-D328). Il relancerait le moteur sur des tours
+  commités, contre le contrat de reprise et contre `FinaleDurableTests.test_cycle_planifie_du_dernier_tour`. Une partie
+  honnête deviendrait aussi illisible dès que le moteur changerait.
+- **Limites** : le verdict vaut pour le moteur qui vérifie. Un tour résolu par une version dont une règle a été corrigée
+  sur place (NBL-D55) sortira divergent sans fraude ; le fichier ne garde pas la version du code. Une vérification lit
+  toute la partie. Un état que la reprise refuse lève `DurabilityError`, sans compte rendu. Le reste : NBL-D331.
+- **Tests** : `test_partie_complete_rejeu.CompleteGameTests` (partie réelle, lecture seule, absence d'appel, contrefaçon,
+  ordre, levée du moteur, état refusé), `OtherProfileTests.test_plan_injecte_et_graine`.
+
+## NBL-D330 — Lot S2, bloc 0 : l'instantané suivant est celui que le résultat dérive (proposée le 23 décembre 2026)
+
+- **Sources** : NBL-D171, T09z, lots M2, M7, R3 (registres déjà tenus de suivre « exactement le résultat officiel ») ;
+  `docs/reprise-durable.md` (« liens incohérents entre étapes » refusés).
+- **Défaut** : `GameTurns.open`, par où passent l'ouverture et la reprise, comparait au résultat N les registres de
+  l'instantané N+1, mais ni les mondes, ni les flottes, ni les joueurs. Six falsifications sur six acceptées à la
+  reprise : MP +5, VP +3, ordre des mondes, VC +5, score +100, ATT +1.
+- **Décision** (`complet/1` seulement) : l'instantané N+1 doit être égal à `publication.following_snapshot(instantané N,
+  résultat N, révision)`, ordre compris ; sinon `instantane_different_du_resultat` (à la reprise : `etat_corrompu`).
+  `local_pilot.next_snapshot` appelle la même fonction, extraite sans changement. C'est une copie de champs : le moteur
+  n'est pas lancé (vérifié par un test qui le remplace).
+- **Instantanés légitimes différents** (établi par lecture du code) : la révision et l'échéance, choisies par
+  l'orchestrateur, restent libres. La première ouverture n'a pas de résultat antérieur : aucun contrôle. Après le
+  dernier tour, rien ne s'ouvre (`partie_terminee`). `run_scheduled_cycle` et `open_next` passent par `next_snapshot`.
+  `DurableGame.open` accepte un instantané fourni par l'appelant, mais aucune opération d'arbitre ne modifie l'état
+  entre deux tours. Si une telle correction est un jour voulue dans `complet/1`, elle devra être enregistrée et tracée :
+  l'ouverture la refuse aujourd'hui.
+- **Autres profils : même faille, non corrigée** (consigne : profils existants inchangés). Mesure dans la suite
+  existante, sur les 76 ouvertures suivantes de 48 profils : les 76 instantanés réels sont égaux à la dérivation ; 442
+  falsifications sur 447 sont acceptées à la reprise. Les 5 refus portent sur les VC d'une flotte, dans trois profils à
+  trésors (`contenants_de_tresors_differents_du_resultat`, lu dans le code). Étendre le contrôle reste une décision à prendre.
+- **Tests** : `CompleteGameTests.test_instantane_suivant_falsifie` (huit falsifications, deux tours),
+  `test_ouverture_d_un_instantane_non_derive`, `test_resultat_sans_le_score_d_un_joueur`,
+  `OtherProfileTests` (ouverture inchangée hors de `complet/1`).
+
+## NBL-D331 — Lot S2, bloc 0 : ce que voient la reprise et la vérification (proposée le 23 décembre 2026)
+
+- **Sources** : NBL-D186, NBL-D190, NBL-D328 à NBL-D330.
+- **Falsifiable à la réouverture, détecté par la vérification** : tout écart du résultat stocké que les contrôles par
+  étape laissent passer, soit la liste de NBL-D328 (population d'un monde touché, industries dans leurs bornes,
+  montants de MP, combat du poids 14, mise au point) et l'ordre des mondes et des flottes d'un cadre.
+- **Vu par ni l'une ni l'autre** :
+  1. l'instantané du premier tour tant que ce tour est ouvert ; une fois gelé, l'empreinte du lot refuse qu'on le
+     change seul ;
+  2. une chaîne refaite : instantané, dépôt, échéance ou graine changés, puis gel, résultats, rapports et instantanés
+     recalculés jusqu'au dernier tour ;
+  3. un fichier amputé de ses derniers tours, ou de ses premiers si les rapports initiaux sont remplacés ;
+  4. dans un rapport publié, ce que NBL-D186 ne recoupe pas : score, issues, noms, souvenirs. Ni la reprise ni la
+     vérification ne reprojettent un rapport ;
+  5. les dépôts du tour encore ouvert, les comptes, les horodatages et le motif d'un accord ;
+  6. hors de `complet/1`, un instantané N+1 falsifié avant le gel du tour N+1 (NBL-D330).
+  Les points 1, 2, 3 (derniers tours), 4 (score) et 6 sont exécutés par des tests ; le reste est déduit du code. Seule une preuve gardée hors du
+  fichier (copie, empreinte conservée ailleurs) les fermerait ; aucune n'est proposée ici.
+- **Générateur** : `--reprise` vérifie chaque tour repris, puis chaque partie finie, installée dans un fichier SQLite et
+  rouverte. `--contrefacons` compte à part `refusee` (reprise), `verification_seule` et `ACCEPTEE` (ni l'une ni l'autre),
+  avec deux familles nouvelles : `limite:` (NBL-D328) et `instantane:` (NBL-D330).
+- **Tests** : `CompleteGameTests.test_limites_communes` ; `test_partie_complete_garde.CheckpointTests` ;
+  `test_partie_complete.GeneratorSampleTests`. Mesures : `docs/partie-complete.md` § 5.9.
+
+## NBL-D332 — Lot S2, bloc 0 : faux refus d'un monde entièrement converti sous un allié en guerre (proposée le 23 décembre 2026)
+
+- **Sources** : R02 § VI.4.2 p. 30 et § VII.4 p. 44 ; NBL-D48 (un monde entièrement converti passe à sa Foi, quelles que
+  soient les flottes en guerre) ; NBL-D175, NBL-D218 (on ne prend pas le monde d'un allié déclaré).
+- **Défaut** (antérieur au lot, reproduit à 56d9a98) : `_valid_allied_captures` exigeait qu'un monde non protégé où seuls
+  des alliés déclarés sont en guerre garde son propriétaire, même si la conversion le donne à sa Foi. La reprise refusait
+  alors une partie réelle. Dans une partie durable, le résultat n'aurait pas pu être commité et le tour serait resté
+  bloqué (déduit du code : `_payload` refuse un état non restaurable). Trouvé avec la graine 1001 : partie 52, tour 13 ; le propriétaire charge 12 habitants et laisse un seul
+  converti.
+- **Décision** (`complet/1`, seul profil à réunir convertis et alliances) : la règle ne s'applique pas à un monde que le
+  registre final donne entièrement converti à une Foi, qui en est propriétaire au cadre « capture » par une
+  `capture_conversion`. Ce registre est déjà recalculé (`_valid_result_converts`). Le moteur ne change pas.
+- **Tests** : `ConvertedAlliedWorldTests` : monde entièrement converti repris, le même sans son évènement refusé ; monde
+  partiellement converti gardé, sa prise inventée refusée.
 
 ## Hors périmètre de la référence documentaire
 

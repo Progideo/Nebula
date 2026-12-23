@@ -283,8 +283,10 @@ class CompleteGameTests(unittest.TestCase):
                 redone = game._read()[2]
         self.assertNotEqual(redone, self.opened)
         self.assertEqual(self.reopened(redone), (ok(1), waiting(2)))
-        # 3. Rapport publié : le score lu par un joueur n'est ni recoupé (NBL-D186), ni reprojeté.
+        # 3. Fichier amputé de ses derniers tours : la partie semble moins avancée, et conforme.
         state = decoded(self.third)
+        self.assertEqual(self.reopened(encoded(replace(state, turns=state.turns[:1]))), (ok(1),))
+        # 4. Rapport publié : le score lu par un joueur n'est ni recoupé (NBL-D186), ni reprojeté.
         report = state.turns[1].reports[0]
         wrong = replace(report, score=replace(report.score, total=report.score.total + 1))
         reports = (wrong,) + state.turns[1].reports[1:]
@@ -304,7 +306,8 @@ class ConvertedAlliedWorldTests(unittest.TestCase):
         ours, theirs = bench.fleet(owner), bench.fleet(faith)
         placed = {ours.id: {"vc": 5, "vt": 10}, theirs.id: {"vc": 5, "vt": 0}}
         state = replace(state, alliance_grants=((faith, owner),), worlds=tuple(
-            replace(w, population=population, cap=max(w.cap, population), industries=0, active=0, vi=0, vp=0) if w.id == home.id else w
+            replace(w, population=population, cap=max(w.cap, population), industries=0, active=0, vi=0, vp=0)
+            if w.id == home.id else w
             for w in state.worlds), fleets=tuple(
             replace(f, world=home.id, cargo_mp=0, peaceful=False, **placed[f.id]) if f.id in placed else f
             for f in state.fleets))

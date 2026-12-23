@@ -402,8 +402,9 @@ simulations massives à la fin de chaque bloc moteur.
 
 **Blocs**
 
-0. *Proposé en tête de lot (NBL-D328, § 5.8.12)* : rejeu complet du tour par `resolve_turn` à la reprise de
-   `complet/1` (résultat stocké comparé à une résolution refaite depuis l'instantané, le lot gelé et la graine).
+0. *Vérification par rejeu et ancrage de l'instantané suivant* : réalisé (§ 5.9, NBL-D329 à NBL-D332). Le rejeu *à la
+   reprise*, proposé d'abord (NBL-D328), est écarté : `docs/reprise-durable.md` interdit de relancer le moteur sur un
+   tour commité. Le rejeu est une opération explicite, hors reprise.
 1. *Robots et Foi* : I1, I2, I3, I5 (PC10 à PC12), code de NBL-D235.
 2. *Bombes* : convertis (I6), Jihad (I7, PC7 déjà tranché en S1), mines (I26).
 3. *Cargaison mixte* N / C / R (I8, PC13) ; plusieurs Foi (I9, PC14).
@@ -1414,10 +1415,9 @@ donc différer de la résolution réelle, et être repris, sur ce qui reste lu d
 6. le cadre de départ de chaque rejeu (déchargements, chargements, pillages, piratage) pour tout ce que les points 1
    à 5 laissent libre, dont le propriétaire d'un monde au moment du pillage.
 
-Cette liste réunit ce que les trois revues ont établi ; elle n'est pas donnée pour complète. **Proposition : premier
-bloc du lot S2** (§ 5.4), le rejeu complet du tour par `resolve_turn` à la reprise : comparer le résultat stocké à
-une résolution refaite depuis l'instantané, le lot gelé et la graine (ou le plan des tirages). Seul ce rejeu ferme
-la classe ; le générateur mesure déjà cette égalité à chaque tour (« rejeu identique », 100 %).
+Cette liste réunit ce que les trois revues ont établi ; elle n'est pas donnée pour complète. Seul un rejeu complet du
+tour ferme la classe. Il avait été proposé à la reprise ; le lot S2 l'a écarté de la reprise et en a fait une
+vérification lancée à la demande (§ 5.9, NBL-D329). Cette liste reste donc vraie à la réouverture.
 
 **Note du réviseur sur NBL-D321, à traiter au lot S3** (formats publiés, PC32) : affichage et points de capacité
 d'une mine pendant le blocage par pillage. État du code, non modifié : l'extraction est bloquée tant que le délai
@@ -1452,6 +1452,71 @@ propres `src` et `tests`, sorties, sorties d'erreur et codes de retour comparés
 identiques octet pour octet (1,36 Mo), 8 codes de retour nuls des deux côtés. Matrice
 (`partie_complete_matrice.py --comparer`) : IDENTIQUE à 08f7c2a. Dans `tests/`, seul `partie_complete_mesure.py`
 change : rang de l'oracle des pillages pris à l'instantané, familles de contrefaçons nouvelles sous `--contrefacons`.
+
+### 5.9 Lot S2
+
+#### 5.9.1 Bloc 0 réalisé : vérification par rejeu et instantané suivant ancré
+
+Décisions NBL-D329 à NBL-D332. Aucune règle du jeu ne change ; `complet/1` reste non lançable. Aucune route web, aucun
+lanceur. Le contrat de [reprise durable](reprise-durable.md) ne change pas : une réouverture ou une lecture ne lance
+jamais le moteur sur un tour commité.
+
+| Livré | Où | Portée |
+| --- | --- | --- |
+| Vérification explicite d'une partie par rejeu, en lecture seule (NBL-D329) | `replay_verification.verify_game` | tous les profils |
+| Instantané N+1 égal à la dérivation du résultat N, à l'ouverture et à la reprise (NBL-D330) | `GameTurns.open`, `publication.following_snapshot` | `complet/1` |
+| Faux refus corrigé : monde entièrement converti sous un allié en guerre (NBL-D332) | `_checkpoint._valid_allied_captures` | `complet/1` |
+| Générateur : `VERIFICATION` avec `--reprise` ; contrefaçons comptées par contrôle avec `--contrefacons` (NBL-D331) | `tests/partie_complete_mesure.py` | recette |
+
+**Lancer la vérification** (Python interne, à la demande de l'exploitation) :
+
+```python
+with DurableGame.reopen(chemin, clock=horloge_utc) as partie:
+    compte_rendu = verify_game(partie)  # .turns : un verdict par tour ; .divergent : numéros des tours divergents
+```
+
+**Qui voit quoi** (détail : NBL-D331)
+
+| Écart dans le fichier, empreinte refaite | Réouverture de `complet/1` | Vérification |
+| --- | --- | --- |
+| instantané N+1 qui s'écarte du résultat N | refuse | sans objet : la partie ne s'ouvre pas |
+| résultat hors des contrôles par étape | refuse | sans objet |
+| résultat dans les limites de NBL-D328, ou mondes et flottes d'un cadre réordonnés | **accepte** | **détecte** |
+| instantané du tour 1 encore ouvert | accepte | ne voit pas |
+| chaîne entièrement refaite depuis un tour changé | accepte | ne voit pas |
+| derniers tours retirés | accepte | ne voit pas |
+| score, issues, noms ou souvenirs d'un rapport publié | accepte | ne voit pas |
+
+**Mesures** (23 décembre 2026, `PYTHONHASHSEED=0`)
+
+| Mesure | Résultat |
+| --- | --- |
+| contrefaçons des réviseurs acceptées à la reprise (`vb.py 11` et `24`, `vc.py 11`, `ve.py 11`) | 687 contrefaçons ; 10, 4, 0 et 11 acceptées à la reprise ; **25 sur 25 détectées par la vérification** ; 48 résultats réels conformes |
+| `partie_complete_mesure.py <graine> 100 -1 5 --reprise --amorces-seules`, graines 1001, 1002, 1003 | 300 parties, 3 814 tours : 3 814 reprises, **0 faux refus** ; 3 814 tours conformes, puis 3 814 en rouvrant chaque partie de SQLite, **0 divergence** ; 0 écart sur 32 643 scores de points et 26 445 scores de pillages ; **0 levée réelle** d'un lot seul |
+| même outil, `1004 30 -1 5 --jusqu-a-la-finale --reprise --amorces-seules` | 30 finales, 380 tours repris et conformes ; 0 écart d'oracle ; 2 levées réelles, toutes deux `contenant_de_tresor_non_statique` (bombe seule, limite connue PC31) ; 0 hors trésors |
+| même outil, `1005 6` et `1006 6 -1 5 --reprise --contrefacons` | 12 parties, 144 tours repris et conformes ; 3 427 contrefaçons : 70 refusées dès la publication, **3 241 à la reprise** (dont 864 d'instantané N+1, 144 sur 144 pour chacune des six familles), **116 détectées par la seule vérification** (115 populations d'émigration, 1 industrie retirée), **0 non détectée** |
+| parties réelles supplémentaires rouvertes et vérifiées, graines 1101 à 1104 (400 parties, sans mesure des lots seuls) | 4 985 tours conformes, 0 faux refus |
+| autres profils : vérification après chaque résolution et publication durables de la suite existante (hors tests de `complet/1`, et sans trois modules de démonstration que l'outil n'a pas chargés) | 535 tours vérifiés, 93 profils, 0 divergence |
+| autres profils : six falsifications de l'instantané N+1 (76 ouvertures, 48 profils) | 442 acceptées à la reprise sur 447 : même faille, documentée et non corrigée (NBL-D330) |
+| 600 mondes, 16 joueurs, 20 tours résolus | `verify_game` 11 à 12 s, dont 8 à 9 s de lecture du fichier et 0,6 s de rejeu ; ancrage 0,010 s par reprise complète, pour une reprise de 7 à 8 s |
+
+Avant la correction de NBL-D332, la graine 1001 donnait un faux refus (partie 52, tours 13 à 15), reproduit à 56d9a98. La
+première passe de `--contrefacons 1005` s'arrêtait sur le même contrôle.
+
+**Non-régression** : copie de 56d9a98 (`git archive`), un processus par côté, sorties, sorties d'erreur et codes de retour comparés par
+`cmp` : `parite_fuzz.py 300 --traces` (`--base=7` et `--base=99`, avec et sans `--pirates`), `parite_fuzz.py 150
+--reprise-tous`, `robotron_mi_partie.py 11 15 -1 5 <mode> --reprise` (modes `robots`, `bombe`, `robotron-tirs`),
+`reprise_lot_q_mesure.py 1 300` : 9 sorties (1,36 Mo), 9 sorties d'erreur et 9 codes de retour identiques. Matrice
+(`partie_complete_matrice.py --comparer`) : IDENTIQUE.
+
+**Limites**
+
+- Le verdict vaut pour le moteur qui vérifie : un tour résolu avant une correction faite sur place sort divergent sans
+  fraude.
+- Un fichier que la reprise refuse n'a pas de compte rendu par tour.
+- L'essentiel du coût est la lecture du point de reprise, déjà prévue au lot S4 (§ 4.3).
+- Hors de `complet/1`, l'instantané N+1 reste falsifiable.
+- La liste des points que ni la reprise ni la vérification ne voient n'est pas donnée pour complète.
 
 ## 6. Risques principaux
 
