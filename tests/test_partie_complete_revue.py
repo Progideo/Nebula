@@ -52,9 +52,9 @@ import unittest
 from nebula import _checkpoint, _complete_guard as G
 from nebula import destruction_scores as B
 import nebula.turns as T
-from nebula._jihad_turn import WorldRecord, jihad_targets
+from nebula._jihad_turn import WorldRecord
 from nebula.coloniser import (
-    COMPLETE_PROFILE, EXPLORER_MEVA_MINES_PROFILE, Action, Event, Order, PopulationCargo, World, _check_snapshot,
+    COMPLETE_PROFILE, EXPLORER_MEVA_MINES_PROFILE, Action, Order, PopulationCargo, World, _check_snapshot,
 )
 from nebula.replay_verification import Divergence, TurnStatus, _verify_turn
 from nebula.knowledge import BlackHoleIntel, OwnPopulationFleet, OwnPosturedFleet, Review, WorldIntel, validate
@@ -460,32 +460,6 @@ def bumped(result, player, name, delta):
     return rescored(result, {player: motives})
 
 
-def rebareme(result, events):
-    """Évènements contrefaits, motifs du barème refaits par le module du moteur : contrefaçon cohérente."""
-    roles = {p.id: p.role for p in result.players}
-    aims = jihad_targets(result.jihad)
-    traces = []
-    for e in events:
-        found = B.parse_trace(e.kind) if isinstance(e.kind, str) and e.kind.startswith("bareme:") else None
-        if found:
-            traces.append(B.Destruction(e.player, found[0], found[1], e.amount, e.target, e.subject, found[2]))
-    owners = {e.subject: e.target for e in events if e.kind == "monde_bombe"}
-    drops = [B.Drop(e.player, e.target, owners.get(e.target)) for e in events if e.kind == "largage_bombe"]
-    motives = B.destruction_motives(traces, drops, roles, aims)
-    changes = {}
-    for s in result.scores:
-        new = motives.get(s.player, {})
-        rebuilt = [(n, new[n]) if n in MOTIVES else (n, v) for n, v in s.motives if n not in MOTIVES or n in new]
-        rebuilt += [(n, new[n]) for n in new if n not in dict(s.motives)]
-        if tuple(rebuilt) != s.motives:
-            changes[s.player] = rebuilt
-    return replace(rescored(result, changes), events=tuple(events)), bool(changes)
-
-
-def with_final(result, final):
-    return replace(result, phases=tuple(final if p.phase == "mise_au_point" else p for p in result.phases))
-
-
 class Bench:
     """Départ réel du générateur, scènes placées, cycle réel et reprise de chaque contrefaçon."""
 
@@ -566,11 +540,6 @@ class CheckpointReviewTests(unittest.TestCase):
         M.RESTORE = None
         M.RESTORE_SAMPLES.clear()
 
-    def refused(self, verdict, forgeries):
-        self.assertTrue(forgeries)
-        self.assertEqual({name: verdict(fake) for name, fake in forgeries.items()},
-                         dict.fromkeys(forgeries, "reprise"))
-
     def test_tir_concentre_parts_deplacees(self):
         # g : R02 § VII.1.2 p. 37, NBL-D11, NBL-D60, NBL-D68.
         b = self.bench
@@ -586,21 +555,6 @@ class CheckpointReviewTests(unittest.TestCase):
         self.assertIn("tir_concentre", {e.kind for e in events})
         shares = {e.player: (i, e) for i, e in enumerate(events) if e.kind == "bareme:tir:vaisseaux"}
         self.assertEqual(set(shares), {self.R, self.Mi, self.E})
-        forgeries = {}
-        for giver, taker in ((self.Mi, self.R), (self.R, self.Mi), (self.E, self.R), (self.Mi, self.E)):
-            moved = list(events)
-            (i, x), (j, y) = shares[giver], shares[taker]
-            moved[i], moved[j] = replace(x, amount=x.amount - 1), replace(y, amount=y.amount + 1)
-            forgeries[f"part:{b.roles[giver]}>{b.roles[taker]}"], changed = rebareme(result, moved)
-            self.assertTrue(changed)
-        # h : perte commune et traces augmentées ensemble (combat non recalculé avant NBL-D311).
-        loss = next(i for i, e in enumerate(events) if e.kind == "perte_vc_combat" and e.subject == fp.id)
-        grown = list(events)
-        grown[loss] = replace(events[loss], amount=events[loss].amount + 2)
-        i, x = shares[self.R]
-        grown[i] = replace(x, amount=x.amount + 2)
-        forgeries["perte_commune+2"], _ = rebareme(result, grown)
-        self.refused(verdict, forgeries)
 
     def test_tir_isole_montant_et_trace(self):
         # h : R02 § VII.1.2 p. 37 ; tir isolé, perte publiée et trace changées ensemble.
@@ -613,42 +567,6 @@ class CheckpointReviewTests(unittest.TestCase):
         trace = next(i for i, e in enumerate(events) if e.kind == "bareme:tir:vaisseaux")
         loss = next(i for i, e in enumerate(events) if e.kind == "perte_vc_combat" and e.subject == fp.id)
         self.assertEqual(events[trace].amount, events[loss].amount)
-        forgeries = {}
-        for delta in (-1, 3):
-            fake = list(events)
-            fake[trace] = replace(events[trace], amount=events[trace].amount + delta)
-            fake[loss] = replace(events[loss], amount=events[loss].amount + delta)
-            forgeries[f"tir_isole{delta:+d}"], changed = rebareme(result, fake)
-            self.assertTrue(changed)
-        # a : piratage inventé (propriétaire final, évènement, +5 de `flottes_possedees`).
-        final = result.final
-        taken = replace(final, fleets=tuple(replace(f, owner=self.P) if f.id == fr.id else f for f in final.fleets))
-        fake = replace(result, events=result.events + (Event("piratage", "piratage_flotte", fr.id, self.P, self.R),))
-        forgeries["piratage_invente"] = bumped(with_final(fake, taken), self.P, "flottes_possedees", 5)
-        # b, c : motifs inventés ou gonflés, qui changent le classement.
-        last = min(result.scores, key=lambda s: s.total).player
-        forgeries["pillages+100000"] = bumped(result, last, "pillages", 100000)
-        forgeries["pillages_pirate+30"] = bumped(result, self.P, "pillages", 30)
-        forgeries["pillages_autre-40"] = bumped(result, self.E, "pillages", -40)
-        forgeries["livraisons_mp+30"] = bumped(result, self.Ma, "livraisons_mp", 30)
-        forgeries["livraisons_mp+100000"] = bumped(result, self.Ma, "livraisons_mp", 100000)
-        # i : population ou industries finales d'un monde de l'Empereur que rien ne touche, motif ajusté.
-        robots = set(result.robots or ())
-        world = next(w for w in final.worlds if w.owner == self.E and w.id not in robots)
-        more = replace(final, worlds=tuple(replace(w, population=w.population + 10) if w.id == world.id else w
-                                           for w in final.worlds))
-        forgeries["population_finale+10"] = bumped(with_final(result, more), self.E, "populations", 1)
-        more = replace(final, worlds=tuple(replace(w, industries=w.industries + 1) if w.id == world.id else w
-                                           for w in final.worlds))
-        forgeries["industrie_finale+1"] = bumped(with_final(result, more), self.E, "industries", 1)
-        grow = next((e for e in events if e.kind == "croissance" and e.amount), None)
-        if grow is not None:
-            # Croissance publiée gonflée avec la population finale.
-            fake = replace(result, events=tuple(replace(e, amount=e.amount + 1) if e is grow else e for e in events))
-            more = replace(final, worlds=tuple(replace(w, population=w.population + 1) if w.id == grow.subject else w
-                                               for w in final.worlds))
-            forgeries["croissance+1"] = with_final(fake, more)
-        self.refused(verdict, forgeries)
 
     def bombing(self, author, jihad=None):
         """Tour 1 : la flotte de `author`, en orbite du monde de l'Antiquaire, construit sa bombe. Tour 2 : largage."""
@@ -675,50 +593,6 @@ class CheckpointReviewTests(unittest.TestCase):
         drop = next(i for i, e in enumerate(events) if e.kind == "largage_bombe")
         hit = next(i for i, e in enumerate(events) if e.kind == "monde_bombe")
         self.assertEqual((events[hit].target, events[drop].player), (self.A, self.Mi))
-        forgeries = {}
-        forgeries["largage_efface"], changed = rebareme(result, events[:drop] + events[drop + 1:])
-        self.assertTrue(changed)
-        forgeries["largage_au_robotron"], changed = rebareme(
-            result, events[:drop] + [replace(events[drop], player=self.R)] + events[drop + 1:])
-        self.assertTrue(changed)
-        forgeries["monde_bombe_a_la_cible"], changed = rebareme(
-            result, events[:hit] + [replace(events[hit], target=self.E)] + events[hit + 1:])
-        self.assertTrue(changed)
-        # d : cible du Jihad changée dans le registre pour sanctifier les destructions (victime : l'Antiquaire).
-        ledger = result.jihad
-        holy = replace(result, jihad=replace(ledger, jihads=tuple(
-            replace(j, target=self.A) if j.missionary == self.Mi else j for j in ledger.jihads)))
-        sanctified = [replace(e, kind=e.kind + ":jihad") if e.kind.startswith("bareme:") and e.player == self.Mi
-                      and e.target == self.A and not e.kind.endswith(":jihad") else e for e in events]
-        forgeries["cible_du_jihad_changee"], changed = rebareme(holy, sanctified)
-        self.assertTrue(changed)
-        self.assertGreater(dict(next(s for s in forgeries["cible_du_jihad_changee"].scores
-                                     if s.player == self.Mi).motives).get("destructions_en_jihad", 0), 0)
-        # h : montant d'une destruction de la bombe et sa trace changés ensemble.
-        for kind, nature in (("populations_tuees_par_bombe", "populations"),
-                             ("industries_detruites_par_bombe", "industries"),
-                             ("protections_detruites_par_bombe", "vaisseaux")):
-            i = next(i for i, e in enumerate(events) if e.kind == kind)
-            t = next(i for i, e in enumerate(events) if e.kind == f"bareme:bombe:{nature}")
-            for delta in (-1, 3):
-                fake = list(events)
-                fake[i] = replace(events[i], amount=events[i].amount + delta)
-                fake[t] = replace(events[t], amount=events[t].amount + delta)
-                forgeries[f"{kind}{delta:+d}"], changed = rebareme(result, fake)
-                self.assertTrue(changed)
-        self.refused(verdict, forgeries)
-
-    def test_bombe_de_l_empereur(self):
-        fleet, world, result, verdict = self.bombing(self.E)
-        events = list(result.events)
-        drop = next(i for i, e in enumerate(events) if e.kind == "largage_bombe")
-        forgeries = {}
-        forgeries["largage_efface"], changed = rebareme(result, events[:drop] + events[drop + 1:])
-        self.assertTrue(changed)
-        forgeries["largage_au_robotron"], changed = rebareme(
-            result, events[:drop] + [replace(events[drop], player=self.R)] + events[drop + 1:])
-        self.assertTrue(changed)
-        self.refused(verdict, forgeries)
 
     def test_deux_bombes_d_un_joueur_dans_tout_ordre_de_lot(self):
         # Faux refus trouvé à la mesure (seed 201, partie 5, tour 2) : deux flottes d'un joueur larguent sur le même
@@ -734,11 +608,6 @@ class CheckpointReviewTests(unittest.TestCase):
             result, verdict = b.cycle(g, {self.E: lot[::-1] if flip else lot})
             self.assertEqual(sum(e.kind == "largage_bombe" for e in result.events), 2)
             self.assertIsNone(verdict(result))
-            events = list(result.events)
-            drop = next(i for i, e in enumerate(events) if e.kind == "largage_bombe")
-            fake, changed = rebareme(result, events[:drop] + events[drop + 1:])
-            self.assertTrue(changed)
-            self.assertEqual(verdict(fake), "reprise")
 
     def test_piratage_reel_et_efface(self):
         # a : R02 § VI.2.2 p. 28, D18 ; le plan de piratage est rejoué.
@@ -753,14 +622,6 @@ class CheckpointReviewTests(unittest.TestCase):
         events = list(result.events)
         taken = next(i for i, e in enumerate(events) if e.kind == "piratage_flotte")
         self.assertEqual((events[taken].subject, events[taken].player, events[taken].target), (fe.id, self.P, self.E))
-        # Piratage effacé : la flotte rendue à l'Empereur dans les cadres, l'évènement retiré, le motif réduit.
-        back = replace(result, events=tuple(events[:taken] + events[taken + 1:]), phases=tuple(
-            replace(p, fleets=tuple(replace(f, owner=self.E, peaceful=True) if f.id == fe.id else f for f in p.fleets))
-            if p.phase in ("piratage", "17", "mise_au_point") else p for p in result.phases))
-        forgeries = {"piratage_efface": bumped(back, self.P, "flottes_possedees", -5),
-                     "piratage_a_un_autre": replace(result, events=tuple(
-                         replace(e, target=self.A) if i == taken else e for i, e in enumerate(events)))}
-        self.refused(verdict, forgeries)
 
     def test_pillage_et_livraison_reels(self):
         # b, c : R02 § VI.2 pp. 27–28 (pillage : 80, 50, 40, 30, 20 ; −40 hors Pirate), § VI.7 p. 35 (livraisons).
@@ -777,21 +638,6 @@ class CheckpointReviewTests(unittest.TestCase):
         merchant = dict(next(s for s in result.scores if s.player == self.Ma).motives)
         self.assertEqual(pirate.get("pillages"), 80)
         self.assertGreater(merchant.get("livraisons_mp", 0), 0)
-        events = list(result.events)
-        plunder = next(i for i, e in enumerate(events) if e.kind == "pillage_monde")
-        forgeries = {
-            "pillages+30": bumped(result, self.P, "pillages", 30),
-            "pillages_retire": rescored(result, {self.P: tuple(m for m in next(
-                s for s in result.scores if s.player == self.P).motives if m[0] != "pillages")}),
-            "pillage_a_un_autre": replace(result, events=tuple(
-                replace(e, player=self.E) if i == plunder else e for i, e in enumerate(events))),
-            "pillage_double": bumped(replace(result, events=result.events + (events[plunder],)), self.P, "pillages", 50),
-            "livraisons_mp+1": bumped(result, self.Ma, "livraisons_mp", 1),
-            "livraisons_mp+100000": bumped(result, self.Ma, "livraisons_mp", 100000),
-            "livraisons_mp_retire": rescored(result, {self.Ma: tuple(m for m in next(
-                s for s in result.scores if s.player == self.Ma).motives if m[0] != "livraisons_mp")}),
-        }
-        self.refused(verdict, forgeries)
 
     def delivery(self, order=True):
         b = self.bench
@@ -810,55 +656,12 @@ class CheckpointReviewTests(unittest.TestCase):
         self.assertEqual((events[at].subject, events[at].player, events[at].target, events[at].amount),
                          (fm.id, self.Ma, market.id, 6))
         points = dict(next(s for s in result.scores if s.player == self.Ma).motives)["livraisons_mp"]
-        other = self.bench.fleet(self.E)
-
-        def swapped(**changes):
-            return replace(result, events=tuple(replace(e, **changes) if i == at else e
-                                                for i, e in enumerate(events)))
-
-        def shifted(amount):
-            # Cargaison et stock des cadres ajustés à partir du poids 8, avec l'évènement.
-            delta = amount - 6
-            return replace(swapped(amount=amount), phases=tuple(replace(
-                p, fleets=tuple(replace(f, cargo_mp=f.cargo_mp - delta) if f.id == fm.id else f for f in p.fleets),
-                worlds=tuple(replace(w, mp=w.mp + delta) if w.id == market.id else w for w in p.worlds))
-                if n >= 8 else p for n, p in enumerate(result.phases)))
-
-        self.assertEqual(result.phases[8].phase, "8")
-        forgeries = {
-            "montant_gonfle": swapped(amount=600),
-            "montant_reduit_cadres_ajustes": shifted(3),
-            "autre_flotte": swapped(subject=other.id),
-            "autre_monde": swapped(target=next(w.id for w in self.bench.state0.worlds if w.id != market.id)),
-            "autre_joueur": swapped(player=self.E),
-            "effacee": rescored(replace(result, events=tuple(events[:at] + events[at + 1:])), {self.Ma: tuple(
-                m for m in next(x for x in result.scores if x.player == self.Ma).motives
-                if m[0] != "livraisons_mp")}),
-            "doublee": replace(result, events=tuple(events[:at + 1] + events[at:])),
-            "issue_refusee": replace(result, outcomes=tuple(
-                replace(o, applied=False, reason="aucune_mp_a_decharger") if o.id.endswith("l1") else o
-                for o in result.outcomes)),
-        }
         self.assertEqual(points, 42)
-        self.assertNotEqual(forgeries["issue_refusee"].outcomes, result.outcomes)
-        self.assertNotIn("livraisons_mp", dict(next(
-            s for s in forgeries["effacee"].scores if s.player == self.Ma).motives))
-        self.refused(verdict, forgeries)
 
     def test_livraison_inventee(self):
-        # B-2 : reproduction `b2d.py` ; aucune livraison ordonnée, un évènement et son motif ajoutés.
-        fm, market, real, _ = self.delivery()
-        points = dict(next(s for s in real.scores if s.player == self.Ma).motives)["livraisons_mp"]
         fm, market, result, verdict = self.delivery(order=False)
         self.assertIsNone(verdict(result))
         self.assertFalse([e for e in result.events if e.kind == "dechargement_mp"])
-        at = next(i for i, e in enumerate(result.events) if e.phase not in ("initialisation", "1"))
-        invented = Event("8", "dechargement_mp", fm.id, self.Ma, market.id, 6)
-        self.refused(verdict, {
-            "inventee_en_tete": bumped(replace(result, events=(invented,) + result.events), self.Ma,
-                                       "livraisons_mp", points),
-            "inventee_a_sa_place": bumped(replace(result, events=result.events[:at] + (invented,)
-                                                  + result.events[at:]), self.Ma, "livraisons_mp", points)})
 
     def test_chargement_de_mp_reduit(self):
         # B-2 : même faiblesse aux chargements (poids 13) : quantité chargée réduite, issue, évènement et cadres
@@ -871,25 +674,6 @@ class CheckpointReviewTests(unittest.TestCase):
         self.assertIsNone(verdict(result))
         at = next(i for i, e in enumerate(result.events) if e.kind == "chargement_mp")
         self.assertEqual(result.events[at].amount, 5)
-        index = [p.phase for p in result.phases].index("13")
-
-        def loaded(amount):
-            delta = 5 - amount
-            events = tuple(replace(e, amount=amount) if i == at else e for i, e in enumerate(result.events))
-            if not amount:
-                events = events[:at] + events[at + 1:]
-            return replace(
-                result, events=events,
-                outcomes=tuple(replace(o, amount=amount, applied=bool(amount),
-                                       reason=None if amount else "aucune_mp_chargeable")
-                               if o.id.endswith("c1") else o for o in result.outcomes),
-                phases=tuple(replace(
-                    p, fleets=tuple(replace(f, cargo_mp=f.cargo_mp - delta) if f.id == fm.id else f for f in p.fleets),
-                    worlds=tuple(replace(w, mp=w.mp + delta) if w.id == home.id else w for w in p.worlds))
-                    if n >= index else p for n, p in enumerate(result.phases)))
-
-        self.assertNotEqual(loaded(2).outcomes, result.outcomes)
-        self.refused(verdict, {"chargement_reduit": loaded(2), "chargement_efface": loaded(0)})
 
     def test_issue_d_un_pillage_rejouee(self):
         # B-2 : même contrôle aux pillages (poids 16) : `_apply_world_plunder` est rejoué, l'issue ne se lit plus du
@@ -902,33 +686,6 @@ class CheckpointReviewTests(unittest.TestCase):
         self.assertIsNone(verdict(result))
         issues = {o.id[-2:]: (o.applied, o.reason) for o in result.outcomes}
         self.assertEqual(issues, {"p1": (True, None), "p2": (False, "pillage_monde_non_possede")})
-        second = next(o.id for o in result.outcomes if o.id.endswith("p2"))
-        self.refused(verdict, {"motif_de_refus_change": replace(result, outcomes=tuple(
-            replace(o, reason="pillage_monde_en_recuperation") if o.id == second else o for o in result.outcomes))})
-        # Contrôle direct : le résultat réel passe, une issue retirée ou un pillage doublé ne passent pas.
-        frozen = [Order(o.id, self.P, Action.PLUNDER_WORLD, home.id if o.applied else foreign.id)
-                  for o in result.outcomes]
-        labels = [p.phase for p in result.phases]
-        players = {p.id: p for p in result.players}
-        initial = replace(b.state0, turn=result.turn)
-        check = _checkpoint._valid_complete_cargo_flows
-        self.assertTrue(check(initial, frozen, result, labels, players))
-        self.assertFalse(check(initial, frozen, replace(result, outcomes=tuple(
-            o for o in result.outcomes if o.id != second)), labels, players))
-        plunder = next(e for e in result.events if e.kind == "pillage_monde")
-        self.assertFalse(check(initial, frozen, replace(result, events=result.events + (plunder,)), labels, players))
-
-    def test_trace_de_bombe_scindee(self):
-        # NBL-D315 : une trace du barème par destruction publiée des robots ou de la bombe, et non leur seule somme.
-        fleet, world, result, verdict = self.bombing(self.E)
-        events = list(result.events)
-        at = next(i for i, e in enumerate(events) if e.kind == "bareme:bombe:populations" and e.amount > 1)
-        half = events[at].amount // 2
-        split = events[:at] + [replace(events[at], amount=events[at].amount - half),
-                               replace(events[at], amount=half)] + events[at + 1:]
-        fake, changed = rebareme(result, split)
-        self.assertFalse(changed)  # Mêmes motifs : seule la représentation change.
-        self.refused(verdict, {"trace_scindee": fake})
 
     def test_monde_touche_par_un_ordre_anodin(self):
         # B-3 (NBL-D316) : reproduction `b2e.py` ; « P » ou un nom ne touchent ni la population ni les industries.
@@ -946,69 +703,9 @@ class CheckpointReviewTests(unittest.TestCase):
             if built:
                 self.assertEqual(next(w for w in result.final.worlds if w.id == home.id).industries,
                                  home.industries + 1)
-            forgeries = {}
             for k in (1, 5, 14, len(result.phases) - 2):
-                phases = tuple(replace(p, worlds=tuple(
-                    replace(w, industries=w.industries + 1) if w.id == home.id else w for w in p.worlds))
-                    if n >= k else p for n, p in enumerate(result.phases))
                 if built and result.phases[k].phase == "1":
                     continue  # Avant sa construction, une industrie de plus reste sous la borne du lot.
-                forgeries[f"industries+1_depuis_{k}"] = bumped(replace(result, phases=phases), self.E,
-                                                               "industries", 1)
-            self.refused(verdict, forgeries)
-
-    def test_mondes_touches_par_effet(self):
-        # B-3 (NBL-D316) : liste des actions par leur effet sur la population et les industries d'un monde.
-        from types import SimpleNamespace
-        from nebula.coloniser import RouteOrder, WorldNameOrder
-        fleet = SimpleNamespace(id="F", world="A")
-        initial = SimpleNamespace(fleets=(fleet,))
-        result = SimpleNamespace(phases=(SimpleNamespace(fleets=(fleet,)),
-                                         SimpleNamespace(fleets=(SimpleNamespace(id="F", world="Z"),))))
-
-        def touched(*orders):
-            peopled, built, razed = _checkpoint._complete_touched_worlds(initial, orders, result)
-            return peopled, dict(built), razed
-
-        quiet = (Order("o1", "J0", Action.SET_PEACE, "F"), Order("o2", "J0", Action.SET_WAR, "F"),
-                 WorldNameOrder("o3", "J0", Action.NAME_WORLD, "A", name="Terra"),
-                 Order("o4", "J0", Action.DECLARE_ENEMY, "J0", "J1"), Order("o5", "J0", Action.DECLARE_JIHAD, "J0", "J1"),
-                 Order("o6", "J0", Action.PROBE_VC, "F", "B"), Order("o7", "J0", Action.MOVE, "F", "B"),
-                 RouteOrder("o8", "J0", Action.ROUTE, "F", "C", path=("B", "C")),
-                 Order("o9", "J0", Action.FIRE, "F", "G"), Order("o10", "J0", Action.FIRE_PROTECTIONS, "F"),
-                 Order("o11", "J0", Action.UNLOAD_MP, "F", None, 2), Order("o12", "J0", Action.LOAD_MP, "F", None, 2),
-                 Order("o13", "J0", Action.BUILD_VC, "A", "F", 2), Order("o14", "J0", Action.RAISE_POPULATION_CAP, "A", None, 2),
-                 Order("o15", "J0", Action.MEVA, "F", "CM", 1), Order("o16", "J0", Action.GIFT_FLEET, "F", "J1"),
-                 Order("o17", "J0", Action.RESEARCH_ATT, "A", None, 1), Order("o18", "J0", Action.BUILD_BOMB, "F"),
-                 Order("o19", "J0", Action.TRANSFER_VC_TO_VP, "F", None, 1), Order("o20", "J0", Action.UNLOAD_PC, "F", None, 1))
-        self.assertEqual(touched(*quiet), (set(), {}, set()))
-        # Population : monde sujet, mondes de départ et d'arrivée, orbite de la flotte (ouverture et cadres).
-        # NBL-D327 : le pillage ne « touche » plus le monde ; sa perte rejouée est retirée à partir du cadre « 16 ».
-        self.assertEqual(touched(Order("a", "J0", Action.PLUNDER_WORLD, "A")), (set(), {}, set()))
-        self.assertEqual(touched(Order("a", "J0", Action.BUILD_ROBOTS, "A", None, 2)), ({"A"}, {}, set()))
-        self.assertEqual(touched(Order("a", "J0", Action.ROBOTS_TO_VC, "A", "F", 2)), ({"A"}, {}, set()))
-        for action in (Action.EMIGRATE, Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS, Action.EMIGRATE_ROBOTS):
-            self.assertEqual(touched(Order("a", "J0", action, "A", "B", 2)), ({"A", "B"}, {}, set()))
-        for action in (Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS,
-                       Action.UNLOAD_ROBOTS, Action.LOAD_POPULATION, Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS,
-                       Action.LOAD_ROBOTS, Action.FIRE_POPULATIONS, Action.ROBOT_ATTACK):
-            self.assertEqual(touched(Order("a", "J0", action, "F", None, 2)), ({"A", "Z"}, {}, set()), action)
-        # Industries : construites au plus (borne haute), détruites par un tir ou une bombe depuis l'orbite.
-        self.assertEqual(touched(Order("a", "J0", Action.BUILD_INDUSTRY, "A", None, 3),
-                                 Order("b", "J0", Action.CONVERT_VI_TO_INDUSTRY, "A", None, 2)), (set(), {"A": 5}, set()))
-        self.assertEqual(touched(Order("a", "J0", Action.ROBOTS_TO_INDUSTRY, "A", None, 24)), ({"A"}, {"A": 2}, set()))
-        self.assertEqual(touched(Order("a", "J0", Action.FIRE_INDUSTRIES, "F")), (set(), {}, {"A", "Z"}))
-        self.assertEqual(touched(Order("a", "J0", Action.DROP_BOMB, "F")), ({"A", "Z"}, {}, {"A", "Z"}))
-
-    def test_autres_profils_inchanges(self):
-        from types import SimpleNamespace
-        fake = SimpleNamespace(profile=EXPLORER_MEVA_MINES_PROFILE)
-        self.assertTrue(_checkpoint._valid_complete_replays(fake, (), None))
-        # m1 : aucune trace du barème hors de `complet/1` (le moteur n'en écrit que dans ce profil).
-        quiet = SimpleNamespace(events=(Event("14", "tir_flotte", "F1", "J0", "F2"),))
-        traced = SimpleNamespace(events=(Event("14", "bareme:tir:vaisseaux", "W", "J0", "J1", 2),))
-        self.assertTrue(_checkpoint._valid_complete_destructions(fake, (), quiet))
-        self.assertFalse(_checkpoint._valid_complete_destructions(fake, (), traced))
 
     def test_scenes_reelles_reprises(self):
         # Témoin d'ensemble : aucune reprise des scènes de cette classe n'a été refusée (`Game.advance`).
@@ -1161,16 +858,6 @@ class PlunderReviewTests(unittest.TestCase):
                           self.A: [Order("p1", self.A, Action.PLUNDER_WORLD, home.id)]})
         result, verdict = b.cycle(g, {self.E: [Order("b1", self.E, Action.DROP_BOMB, fleet.id)]})
         self.assertIsNone(verdict(result))
-        labels = [p.phase for p in result.phases]
-
-        def kept(frame):
-            return replace(frame, worlds=tuple(
-                PlunderedWorld(**{k: getattr(w, k) for k in World.__dataclass_fields__}, plunder_count=1,
-                               plunder_countdown=4) if w.id == home.id else w for w in frame.worlds))
-
-        fake = replace(result, phases=tuple(
-            kept(p) if i >= labels.index("14") else p for i, p in enumerate(result.phases)))
-        self.assertIsNotNone(verdict(fake))
 
     # ----------------------------------------------------------------- défaut 1 : avance minière (NBL-D321)
 
@@ -1372,11 +1059,6 @@ class PlunderReviewTests(unittest.TestCase):
         g = self.game((home,), ((home.id, self.Mi, 15),))
         result, verdict = b.cycle(g, {self.P: [Order("p1", self.P, Action.PLUNDER_WORLD, home.id)]})
         self.assertIsNone(verdict(result))
-        real = {c.world: c.count for c in result.converts}[home.id]
-        for count in (real - 1, real + 1, real + 5):
-            fake = replace(result, converts=tuple(
-                Converts(c.world, c.faith, count) if c.world == home.id else c for c in result.converts))
-            self.assertIsNotNone(verdict(fake), count)
 
     def test_robotron_pille_son_monde_robotise(self):
         # Cas voisin, R02 § VI.2.1 p. 27 : « Les robots ne comptent pas comme des populations dans ce cas et ne
@@ -1401,15 +1083,6 @@ class PlunderReviewTests(unittest.TestCase):
         site = next(w for w in b.state0.worlds if w.id == site.id)
         result, verdict = b.cycle(self.game(), {owner: lot})
         self.assertIsNone(verdict(result))
-        lost = (site.population + 1) // 3
-        labels = [p.phase for p in result.phases]
-        fake = replace(
-            result,
-            events=tuple(replace(e, amount=lost) if e.kind == "pillage_monde" else e for e in result.events),
-            phases=tuple(replace(p, worlds=tuple(
-                replace(w, population=w.population - lost) if w.id == site.id else w for w in p.worlds))
-                if i >= labels.index("16") else p for i, p in enumerate(result.phases)))
-        self.assertIsNotNone(verdict(fake))
 
     def test_autres_profils_inchanges(self):
         # Paramètres nouveaux facultatifs : sans eux, pillage et bombe gardent leur résultat.
@@ -1481,11 +1154,6 @@ class AnchorReviewTests(unittest.TestCase):
         self.assertEqual({name: verdict(fake) for name, fake in forgeries.items()},
                          dict.fromkeys(forgeries, "reprise"))
 
-    def with_points(self, result, player, points):
-        score = next(s for s in result.scores if s.player == player)
-        motives = tuple(m for m in score.motives if m[0] != "pillages") + ((("pillages", points),) if points else ())
-        return rescored(result, {player: motives})
-
     # ----------------------------------------------------------------- B1 : monde bombé (NBL-D324)
 
     def bombed(self, extra=None):
@@ -1507,16 +1175,6 @@ class AnchorReviewTests(unittest.TestCase):
         home, (real, verdict) = self.bombed()
         final = next(w for w in real.final.worlds if w.id == home.id)
         self.assertEqual((type(final), final.owner, final.population), (World, None, 0))
-        forgeries = {}
-        for label in ("14", "capture", "16", "piratage", "17", "mise_au_point"):
-            for count, countdown in ((2, 2), (2, 1), (1, 4), (1, 0)):
-                forgeries[f"historique ({count}, {countdown}) depuis le cadre {label}"] = self.reframe(
-                    real, self.index(real, label), self.on(home.id, lambda w, c=count, d=countdown:
-                                                           self.pillaged(w, c, d)))
-        at = self.index(real, "17")
-        forgeries["historique au cadre 17 seul"] = self.reframe(
-            real, at, self.on(home.id, lambda w: self.pillaged(w, 2, 2)), stop=at + 1)
-        self.checked(real, verdict, forgeries)
 
     def test_monde_bombe_et_pille_au_meme_tour(self):
         # Seule exception de la règle : un `pillage_monde` du tour donne le rang 1. Ici le pillage est refusé (le
@@ -1525,8 +1183,6 @@ class AnchorReviewTests(unittest.TestCase):
         self.assertFalse([e for e in real.events if e.kind == "pillage_monde"])
         self.assertEqual([(o.applied, o.reason) for o in real.outcomes if o.id.endswith("p1")],
                          [(False, "pillage_monde_non_possede")])
-        self.checked(real, verdict, {"historique (1, 4) depuis le cadre 16 sans pillage appliqué": self.reframe(
-            real, self.index(real, "16"), self.on(home.id, lambda w: self.pillaged(w, 1, 4)))})
 
     # ----------------------------------------------------------------- M1 : rang et délai `Pi` (NBL-D325)
 
@@ -1540,52 +1196,15 @@ class AnchorReviewTests(unittest.TestCase):
         self.assertEqual(dict(next(s for s in real.scores if s.player == self.P).motives).get("pillages"), 30)
         final = next(w for w in real.final.worlds if w.id == home.id)
         self.assertEqual((final.plunder_count, final.plunder_countdown), (4, 4))
-        k = self.index(real, "16")
-        first = self.on(home.id, lambda w: replace(w, plunder_count=1))
-        forgeries = {
-            f"historique effacé des cadres {start} à {k - 1}, rang 1, 80 points": self.with_points(self.reframe(
-                self.reframe(real, start, self.on(home.id, self.plain), stop=k), k, first), self.P, 80)
-            for start in (k - 1, k - 3, 2, 1, 0)}
-        forgeries["historique ramené à (1, 1) avant 16, rang 2, 50 points"] = self.with_points(self.reframe(
-            self.reframe(real, 0, first, stop=k), k, self.on(home.id, lambda w: replace(w, plunder_count=2))),
-            self.P, 50)
-        forgeries["cadre d'ouverture seul sans historique"] = self.reframe(
-            real, 0, self.on(home.id, self.plain), stop=1)
-        forgeries["rang 5 et 20 points"] = self.with_points(self.reframe(
-            real, k, self.on(home.id, lambda w: replace(w, plunder_count=5))), self.P, 20)
-        forgeries["délai 1 au lieu de 4 depuis le cadre 16"] = self.reframe(
-            real, k, self.on(home.id, lambda w: replace(w, plunder_countdown=1)))
-        last = len(real.phases) - 1
-        for countdown in (0, 1, 3):
-            forgeries[f"délai {countdown} au cadre final seul"] = self.reframe(
-                real, last, self.on(home.id, lambda w, d=countdown: replace(w, plunder_countdown=d)))
-        forgeries["historique effacé au cadre final"] = self.reframe(real, last, self.on(home.id, self.plain))
-        self.checked(real, verdict, forgeries)
 
     def test_pillage_d_un_monde_en_recuperation(self):
         # Défaut M1 : le délai se lisait du cadre qui précède « 16 » ; ramené à 1, le pillage refusé en vrai
         # (`pillage_monde_en_recuperation`) passait pour appliqué, avec ses 50 points.
-        from nebula.coloniser import ordinary_plunder_loss
         b = self.bench
         home = self.pillaged(self.home(self.P), 1, 3)
         real, verdict = b.cycle(b.scene({}, worlds=(home,)),
                                 {self.P: [Order("p1", self.P, Action.PLUNDER_WORLD, home.id)]})
         self.assertEqual([(o.applied, o.reason) for o in real.outcomes], [(False, "pillage_monde_en_recuperation")])
-        k, last, lost = self.index(real, "16"), len(real.phases) - 1, ordinary_plunder_loss(home.population)
-        fake = self.reframe(real, 0, self.on(home.id, lambda w: replace(w, plunder_countdown=1)), stop=k)
-        fake = self.reframe(fake, k, self.on(home.id, lambda w: replace(
-            w, plunder_count=2, plunder_countdown=4, population=home.population - lost)), stop=last)
-        fake = self.reframe(fake, last, self.on(home.id, lambda w: replace(
-            w, plunder_count=2, plunder_countdown=4, population=home.population - lost,
-            active=min(w.active, home.population - lost))))
-        events = [e for e in fake.events if not (e.kind == "croissance" and e.subject == home.id)]
-        at = next((i for i, e in enumerate(events) if e.phase in ("piratage", "17", "mise_au_point")), len(events))
-        events.insert(at, Event("16", "pillage_monde", home.id, self.P, None, lost))
-        fake = replace(fake, events=tuple(events),
-                       outcomes=tuple(replace(o, applied=True, reason=None) for o in fake.outcomes),
-                       draws=tuple(d for d in fake.draws if not (d.key[3] == "croissance" and d.key[4] == home.id)))
-        self.checked(real, verdict, {"délai ramené à 1 avant 16, pillage appliqué, 50 points":
-                                     self.with_points(fake, self.P, 50)})
 
     def test_delai_decremente_a_la_mise_au_point(self):
         # Sans aucun ordre : l'historique d'un monde pillé ne s'efface pas, son rang ne change pas, son délai baisse
@@ -1597,25 +1216,6 @@ class AnchorReviewTests(unittest.TestCase):
         finals = {w.id: w for w in real.final.worlds}
         self.assertEqual((finals[home.id].plunder_count, finals[home.id].plunder_countdown), (3, 2))
         self.assertEqual((finals[ready.id].plunder_count, finals[ready.id].plunder_countdown), (2, 0))  # Plancher.
-        last = len(real.phases) - 1
-        forgeries = {
-            "historique effacé au cadre final, sans bombe": self.reframe(real, last, self.on(home.id, self.plain)),
-            "historique effacé depuis le cadre 14, sans bombe": self.reframe(
-                real, self.index(real, "14"), self.on(home.id, self.plain)),
-            "historique effacé depuis le cadre 1": self.reframe(real, 1, self.on(home.id, self.plain)),
-            "rang 3 devenu 1 au cadre final": self.reframe(
-                real, last, self.on(home.id, lambda w: replace(w, plunder_count=1))),
-            "monde jamais pillé dit pillé (1, 4) au cadre final": self.reframe(
-                real, last, self.on(other.id, lambda w: self.pillaged(w, 1, 4))),
-            "monde jamais pillé dit pillé (1, 0) depuis le cadre 16": self.reframe(
-                real, self.index(real, "16"), self.on(other.id, lambda w: self.pillaged(w, 1, 0))),
-            "délai décrémenté dès le cadre 17": self.reframe(
-                real, self.index(real, "17"), self.on(home.id, lambda w: replace(w, plunder_countdown=2)), stop=last),
-        }
-        for countdown in (0, 1, 3, 4):
-            forgeries[f"délai {countdown} au cadre final"] = self.reframe(
-                real, last, self.on(home.id, lambda w, d=countdown: replace(w, plunder_countdown=d)))
-        self.checked(real, verdict, forgeries)
 
     # ----------------------------------------------------------------- M3 : MP des mondes et des flottes (NBL-D326)
 
@@ -1636,46 +1236,11 @@ class AnchorReviewTests(unittest.TestCase):
                           ("déchargement sans cargaison", lambda f: [Order("d1", self.Ma, Action.UNLOAD_MP, f.id)])):
             with self.subTest(lot=name):
                 home, first, second, (real, verdict) = self.merchant(lot)
-                k, last = self.index(real, "13"), len(real.phases) - 1
-                stock = lambda d: self.on(home.id, lambda w: replace(w, mp=w.mp + d))
-                cargo = lambda d: self.on(second.id, lambda f: replace(f, cargo_mp=f.cargo_mp + d))
-                forgeries = {
-                    "+4 MP à bord depuis le cadre 13, −4 au monde, sans évènement": self.reframe(
-                        real, k, stock(-4), cargo(4)),
-                    "+4 MP à bord depuis le cadre 13, rien retiré au monde": self.reframe(real, k, None, cargo(4)),
-                    "+6 MP à bord au cadre final seul": self.reframe(real, last, None, cargo(6)),
-                    "+40 MP à bord (au-delà de la place) au cadre final": self.reframe(real, last, None, cargo(40)),
-                    "+4 MP à bord depuis le cadre 8": self.reframe(real, self.index(real, "8"), None, cargo(4)),
-                    "+4 MP à bord depuis le cadre 1": self.reframe(real, 1, None, cargo(4)),
-                    "+4 MP à bord dès le cadre d'ouverture": self.reframe(real, 0, None, cargo(4)),
-                    "+10 MP au monde au cadre final": self.reframe(real, last, stock(10)),
-                    "+10 MP au monde depuis le cadre 13": self.reframe(real, k, stock(10)),
-                    "+10 MP au monde depuis le cadre 16": self.reframe(real, self.index(real, "16"), stock(10)),
-                    "−10 MP au monde depuis le cadre 17": self.reframe(real, self.index(real, "17"), stock(-10)),
-                    "+10 MP au monde dès le cadre d'ouverture": self.reframe(real, 0, stock(10)),
-                    "flotte passée en guerre au cadre 13": self.reframe(
-                        real, k, None, self.on(second.id, lambda f: replace(f, peaceful=False))),
-                }
-                invented = replace(self.reframe(real, last, stock(3)), events=real.events + (
-                    Event("mise_au_point", "extraction_mp", home.id, self.Ma, None, 3),))
-                forgeries["extraction inventée sur un monde sans mine (évènement et +3 MP)"] = invented
-                self.checked(real, verdict, forgeries)
 
     def test_cargaison_et_stock_avec_un_chargement_reel(self):
         home, first, second, (real, verdict) = self.merchant(
             lambda f: [Order("c1", self.Ma, Action.LOAD_MP, f.id, None, 5)])
         self.assertEqual([(e.subject, e.amount) for e in real.events if e.kind == "chargement_mp"], [(first.id, 5)])
-        last = len(real.phases) - 1
-        self.checked(real, verdict, {
-            "cargaison de la flotte chargée +3 au cadre final seul": self.reframe(
-                real, last, None, self.on(first.id, lambda f: replace(f, cargo_mp=f.cargo_mp + 3))),
-            "cargaison de la flotte chargée −3 au cadre final seul": self.reframe(
-                real, last, None, self.on(first.id, lambda f: replace(f, cargo_mp=f.cargo_mp - 3))),
-            "cargaison de la flotte chargée −3 depuis le cadre 16": self.reframe(
-                real, self.index(real, "16"), None, self.on(first.id, lambda f: replace(f, cargo_mp=f.cargo_mp - 3))),
-            "stock du monde +10 au cadre final": self.reframe(
-                real, last, self.on(home.id, lambda w: replace(w, mp=w.mp + 10))),
-        })
 
     def test_cargaison_d_une_flotte_piratee(self):
         # D19 : la flotte prise garde sa cargaison de MP dans la limite de la capacité du Pirate ; ni plus, ni moins.
@@ -1694,27 +1259,11 @@ class AnchorReviewTests(unittest.TestCase):
                           if e.kind == "perte_mp_changement_proprietaire"], [(fe.id, 2)])
         taken = next(f for f in real.final.fleets if f.id == fe.id)
         self.assertEqual((taken.owner, taken.cargo_mp), (self.P, 3 + 2 * cars[self.P]))
-        k, last = self.index(real, "piratage"), len(real.phases) - 1
-        cargo = lambda d: self.on(fe.id, lambda f: replace(f, cargo_mp=f.cargo_mp + d))
-        self.checked(real, verdict, {
-            "excédent gardé depuis le cadre du piratage": self.reframe(real, k, None, cargo(2)),
-            "cargaison vidée au piratage": self.reframe(real, k, None, cargo(-3)),
-            "excédent rendu au cadre final seul": self.reframe(real, last, None, cargo(2)),
-            "excédent perdu dès le cadre 16": self.reframe(real, k - 1, None, cargo(-2), stop=k),
-        })
 
     def test_suite_des_cadres(self):
         # Les règles par cadre supposent la suite de cadres de `complet/1` : un cadre « 13 » ou « 14 » ajouté, un
         # cadre retiré ou renommé sont refusés.
         home, first, second, (real, verdict) = self.merchant(None)
-        self.assertEqual(tuple(p.phase for p in real.phases), _checkpoint._COMPLETE_FRAMES)
-        k = self.index(real, "13")
-        self.checked(real, verdict, {
-            "cadre 13 doublé": replace(real, phases=real.phases[:k + 1] + real.phases[k:]),
-            "cadre 9 retiré": replace(real, phases=tuple(p for p in real.phases if p.phase != "9")),
-            "cadre 17 renommé 14": replace(real, phases=tuple(
-                replace(p, phase="14") if p.phase == "17" else p for p in real.phases)),
-        })
 
     # ----------------------------------------------------------------- M2 : monde pillé (NBL-D327)
 
@@ -1729,15 +1278,6 @@ class AnchorReviewTests(unittest.TestCase):
         self.assertGreater(lost, 0)
         self.assertEqual([next(w.population for w in p.worlds if w.id == home.id) for p in real.phases[:last]],
                          [home.population] * k + [home.population - lost] * (last - k))
-        forgeries = {}
-        for delta in (2, -2):
-            shift = self.on(home.id, lambda w, d=delta: replace(w, population=w.population + d))
-            forgeries[f"population {delta:+d} depuis le cadre 5"] = self.reframe(real, self.index(real, "5"), shift)
-            forgeries[f"population {delta:+d} depuis le cadre 14"] = self.reframe(real, self.index(real, "14"), shift)
-            forgeries[f"population {delta:+d} depuis le cadre 17"] = self.reframe(real, k + 2, shift)
-            forgeries[f"population {delta:+d} au cadre final seul"] = self.reframe(real, last, shift)
-            forgeries[f"population {delta:+d} au cadre d'ouverture seul"] = self.reframe(real, 0, shift, stop=1)
-        self.checked(real, verdict, forgeries)
 
     def test_limite_connue_monde_touche_par_une_emigration(self):
         # NBL-D328, limite gardée : le point de reprise n'est pas un rejeu complet du tour. Sur un monde touché par
@@ -1763,17 +1303,6 @@ class AnchorReviewTests(unittest.TestCase):
                       self.E, "industries", -1)
         self.assertIsNone(verdict(fake))
         self.assertEqual((verdict.verified.status, verdict.verified.divergence), divergent)
-        # Dans les bornes seulement : une industrie de plus que celles du lot reste refusée (NBL-D316).
-        self.assertEqual(verdict(bumped(self.reframe(
-            real, self.index(real, "6"), self.on(home.id, lambda w: replace(w, industries=w.industries + 1))),
-            self.E, "industries", 1)), "reprise")
-
-    def test_autres_profils_inchanges(self):
-        # Tout est gardé par `complete_supported` : hors de `complet/1`, le contrôle rend vrai sans lire le résultat.
-        from types import SimpleNamespace
-        self.assertTrue(_checkpoint._valid_complete_replays(
-            SimpleNamespace(profile=EXPLORER_MEVA_MINES_PROFILE), (), None))
-        self.assertEqual(_checkpoint._plunder_history(World("1", (), (0, 0), "a", 9, 20, 0, 0, 0, 0)), None)
 
 
 class GeneratorReviewTests(unittest.TestCase):

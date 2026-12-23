@@ -18,12 +18,7 @@ import test_robotron_bombe as r7
 import test_robotron_cargaison as r8
 import test_robotron_attaque as r5
 from test_missionnaire_conversion import war
-from test_tours_combines import restore_forged
-from test_attaques_concurrentes import edit_events, set_world
-from test_emigrations_concurrentes import set_world_5
 import tours_combines_mesure as mesure
-
-INCOHERENT = "point_de_reprise_incoherent"
 
 
 def tearDownModule():
@@ -36,11 +31,6 @@ def phase(result, label):
 
 def emigrate(ident, player, source, target, amount):
     return Order(ident, player, Action.EMIGRATE, source, target, amount)
-
-
-def drop_robots(result, ident):
-    """Contrefaçon : le monde retiré de l'ensemble robotisé du résultat."""
-    return replace(result, robots=tuple(i for i in result.robots if i != ident))
 
 
 # --- Q14 : robots de plusieurs joueurs, ou robots et populations, sur un monde possédé ou robotisé -------------------
@@ -87,17 +77,8 @@ class Q14OwnedWorldTests(unittest.TestCase):
         for state in (owned_robotized(), owned_robotized(fp=9, m0=2), owned_robotized(fp=4, m0=2)):
             self.assertIsNone(mesure.cycle_restore(state, lots, 0))
         state = owned_robotized()
-        for forge in (lambda r: set_world_5(r, "M0", population=12),  # sans les pertes du conflit
-                      lambda r: set_world_5(r, "M0", population=7),  # lecture séquentielle (P d'abord contre M)
-                      edit_events(lambda e: None if e.kind == "robots_detruits" and e.player == "P" else e),
-                      edit_events(lambda e: replace(e, amount=2) if e.kind == "robots_detruits" else e),
-                      lambda r: drop_robots(set_world_5(r, "M0", owner=None, population=0), "M0")):
-            self.assertEqual(restore_forged(state, lots, forge), INCOHERENT)
         # P vainqueur : prise retirée ou réattribuée.
         state = owned_robotized(fp=9, m0=2)
-        self.assertEqual(restore_forged(state, lots, edit_events(
-            lambda e: None if e.kind == "capture_robots" else e)), INCOHERENT)
-        self.assertEqual(restore_forged(state, lots, lambda r: set_world_5(r, "M0", owner="M")), INCOHERENT)
 
     def test_human_world_of_a_declarant(self):
         # E0 (E, 10 habitants) : J (6 robots) et K (2) déchargeurs déclarés. A4 : J garde 4, qui tuent les 10
@@ -115,9 +96,6 @@ class Q14OwnedWorldTests(unittest.TestCase):
         self.assertEqual(r8.motive(result, "J"), 20)
         lots = (("J", (c,)), ("K", (d,)))
         self.assertIsNone(mesure.cycle_restore(state, lots, 0))
-        for forge in (lambda r: set_world_5(r, "E0", owner="K"),
-                      edit_events(lambda e: None if e.kind == "populations_tuees" else e)):
-            self.assertEqual(restore_forged(state, lots, forge), INCOHERENT)
 
     def test_populations_then_robots_on_an_owned_world(self):
         # E décharge 4 habitants sur E0 (14), J (déchargeur déclaré) 3 robots : 12 tués, 3 robots détruits.
@@ -131,8 +109,6 @@ class Q14OwnedWorldTests(unittest.TestCase):
         self.assertNotIn("E0", result.robots)
         lots = (("J", (c,)), ("E", (e,)))
         self.assertIsNone(mesure.cycle_restore(state, lots, 0))
-        self.assertEqual(restore_forged(state, lots, edit_events(
-            lambda x: replace(x, amount=10) if x.kind == "populations_tuees" else x)), INCOHERENT)
 
 
 class BuiltRobotsDefendTests(unittest.TestCase):
@@ -166,20 +142,6 @@ class BuiltRobotsDefendTests(unittest.TestCase):
         lots = (("M", (self.DXR,)), ("P", (self.BUILD,)))
         self.assertIsNone(mesure.cycle_restore(state, lots, 0))
         self.assertIsNone(mesure.cycle_restore(state, (("M", (self.DXR,)),), 0))
-
-        def built_after(r):
-            # Contrefaçon de l'ancienne résolution : robots construits remis après le conflit.
-            events = list(r.events)
-            arrival = next(e for e in events if e.kind == "arrivee_robots_construits")
-            events.remove(arrival)
-            return replace(r, events=tuple(events) + (arrival,))
-
-        for forge in (built_after,
-                      lambda r: set_world_5(r, "P0", population=9),  # robots construits oubliés
-                      lambda r: set_world_5(r, "P0", owner="M", population=6),
-                      edit_events(lambda e: replace(e, amount=10) if e.kind == "robots_detruits" else e),
-                      edit_events(lambda e: None if e.kind == "arrivee_robots_construits" else e)):
-            self.assertEqual(restore_forged(state, lots, forge), INCOHERENT)
 
 
 # --- Q15 : convertis arrivés au même tour que des robots ---------------------------------------------------------
@@ -273,17 +235,8 @@ class Q16HumansOnRobotsTests(unittest.TestCase):
         for state, o in cases:
             self.assertIsNone(mesure.cycle_restore(state, (("E", (o,)),), 0))
         state, o = cases[0]
-        lots = (("E", (o,)),)
-        for forge in (edit_events(lambda e: None if e.kind == "populations_tuees" else e),
-                      edit_events(lambda e: replace(e, amount=1) if e.kind == "robots_detruits" else e),
-                      lambda r: set_world_5(r, "M0", population=10)):
-            self.assertEqual(restore_forged(state, lots, forge), INCOHERENT)
         # Humains vainqueurs : monde gardé robotisé, ou rendu neutre.
         state, o = cases[1]
-        lots = (("E", (o,)),)
-        self.assertEqual(restore_forged(state, lots, lambda r: replace(r, robots=tuple(sorted({*r.robots, "M0"})))),
-                         INCOHERENT)
-        self.assertEqual(restore_forged(state, lots, lambda r: set_world_5(r, "M0", owner=None)), INCOHERENT)
 
     def test_humans_then_robots_of_the_owner(self):
         # Q14 et Q16 : E émigre 9 humains vers M0 (2 robots), M y décharge 3 robots. Les humains d'abord : 8 tués,
@@ -321,10 +274,6 @@ class Q17DisturbedWorldTests(unittest.TestCase):
         self.assertEqual(r8.owner_pop(result, "M0"), ("J", 2, True))
         lots = (("M", (c,)), ("J", (a,)), ("K", (b,)))
         self.assertIsNone(mesure.cycle_restore(state, lots, 0))
-        # Contrefaçon plausible : conflit lu sur les 10 robots de l'ouverture (J garderait 6).
-        self.assertEqual(restore_forged(state, lots, lambda r: set_world(r, "M0", population=6)), INCOHERENT)
-        self.assertEqual(restore_forged(state, lots, edit_events(
-            lambda e: replace(e, amount=10) if e.kind == "robots_detruits" and e.player == "M" else e)), INCOHERENT)
 
 
 # --- Q18 : flotte vidée de ses VT après avoir transformé tous ses VC ----------------------------------------------
@@ -395,17 +344,6 @@ class Q19BombTests(unittest.TestCase):
         self.assertEqual(r7.points(result, "K")["populations_detruites"], 0)
         lots = (("M", (D_M,)), ("K", (a,)))
         self.assertIsNone(mesure.cycle_restore(state, lots, 0))
-        # Contrefaçons : conflit publié avant la bombe ; monde laissé rasé et neutre.
-        def conflict_first(r):
-            events = list(r.events)
-            capture = next(e for e in events if e.kind == "capture_robots")
-            events.remove(capture)
-            events.insert(events.index(next(e for e in events if e.kind == "monde_bombe")), capture)
-            return replace(r, events=tuple(events))
-        self.assertEqual(restore_forged(state, lots, conflict_first), INCOHERENT)
-        self.assertEqual(restore_forged(state, lots, lambda r: drop_robots(
-            set_world(edit_events(lambda e: None if e.kind == "capture_robots" else e)(r), "E0", owner=None,
-                      population=0), "E0")), INCOHERENT)
 
     def test_bomb_and_two_attacks(self):
         state = r7.setup(war("FM", "M", "E0", 1, peaceful=True), war("FK", "K", "E0", 6), war("FJ", "J", "E0", 6),
@@ -441,21 +379,6 @@ class Q19BombTests(unittest.TestCase):
         self.assertEqual(r7.finish(e, D_M, state=state).events, result.events)
         lots = (("M", (D_M,)), ("K", (e,)))
         self.assertIsNone(mesure.cycle_restore(state, lots, 0))
-        # Contrefaçon : tout au premier largueur (lecture d'avant le lot Q).
-        def all_to_first(r):
-            out = []
-            for x in r.events:
-                if x.kind.endswith("_par_bombe") and x.player == "M":
-                    continue
-                if x.kind.endswith("_par_bombe"):
-                    total = sum(y.amount for y in r.events if y.kind == x.kind)
-                    x = replace(x, amount=total)
-                out.append(x)
-            return replace(r, events=tuple(out))
-        self.assertEqual(restore_forged(state, lots, all_to_first), INCOHERENT)
-        self.assertEqual(restore_forged(state, lots, edit_events(
-            lambda x: replace(x, amount=6) if x.kind == "populations_tuees_par_bombe" and x.player == "K"
-            else replace(x, amount=4) if x.kind == "populations_tuees_par_bombe" else x)), INCOHERENT)
 
     def test_shares(self):
         parts = engine.bomb_shares([("FM", "M"), ("FK", "K"), ("GM", "M")], {"humans": 10, "mp": 1})

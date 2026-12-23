@@ -722,7 +722,8 @@ class GameTurns:
                 raise AuthorizationDenied()
             resolved, published = self._publication._progress(number)
             return project_referee_turn(turn, self._players, self._mode, role,
-                                        resolved=resolved, published=published)
+                                        resolved=resolved, published=published,
+                                        unforeseen=self._publication._unforeseen(number))
 
     def receipt(self, account: str, number: int) -> Optional[Receipt]:
         with self._lock:

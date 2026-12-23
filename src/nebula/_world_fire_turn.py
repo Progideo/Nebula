@@ -9,8 +9,8 @@ cargaison, dont l'effectif est VP + populations (ou VI + industries), et les per
 VP (ou les VI) (NBL-D146). Plusieurs flottes sur la même cible d'un monde additionnent leur puissance exacte et
 subissent un seul arrondi (D11) ; chaque part suit NBL-D60 (NBL-D147).
 
-Le module ne fait que planifier, sur l'état qui précède les tirs du poids 14 ; la résolution (`resolve_turn`) et
-le point de reprise (`_checkpoint`) appliquent ou recalculent le même plan.
+Le module ne fait que planifier, sur l'état qui précède les tirs du poids 14 ; la résolution (`resolve_turn`)
+applique le plan.
 """
 
 from collections import defaultdict
@@ -125,7 +125,7 @@ def world_fire_events(planned, robotized, emptied, faiths=None, jihads=MappingPr
     """Évènements du poids 14 d'un plan, dans l'ordre de la résolution : (type, sujet, joueur, cible, nombre).
 
     `robotized` : mondes robotisés avant les tirs ; `emptied` : mondes dont le tir sur les populations tue toute la
-    population. Partagé par la résolution et le point de reprise, qui recalcule le plan (NBL-D153).
+    population. Plan de NBL-D153.
     `faiths` (lot « Martyrs », `missionnaire-tirs/1` seulement) : {monde: (Foi, convertis avant les tirs)} ; ajoute
     `convertis_avant_tir`, `convertis_tues_par_tir` et `martyrs_tir_populations` (NBL-D179, NBL-D180).
     """

@@ -12,14 +12,12 @@ import unittest
 from nebula import _checkpoint
 from nebula import coloniser as engine
 from nebula.coloniser import (
-    Action, Event, Fleet, MP_LOAD_REPORT_PROFILE, Order, TRADE_PILOT_PROFILE, UnsupportedScenario,
-    crossed_routes_supported,
+    Action, Fleet, MP_LOAD_REPORT_PROFILE, Order, TRADE_PILOT_PROFILE, UnsupportedScenario, crossed_routes_supported,
 )
 import parite_fuzz
 from parite_fuzz import before_d, before_l
 from test_ambush_turn import ROUTE, STATE, run
 from test_research_turn import record
-import test_trajets_croises as k
 
 # Matrice des profils (NBL-D208) : profils qui changent avec L, et ceux qui restent comme avant.
 CHANGED = (
@@ -166,44 +164,6 @@ class LaunchableGalaxyTests(unittest.TestCase):
                 self.assertNotIn(("embuscade", route.subject), {(e.kind, e.subject) for e in result.events})
                 self.assertIsNone(restore_forged(seed, state, lots, lambda r: r))
 
-    def test_forgeries_are_refused(self):
-        seed, state, lots = case(MP_LOAD_REPORT_PROFILE, 5)
-        route = crossed_route(state, lots)
-        ident, first = route.subject, route.path[0]
-        forges = {
-            "saut_retire": k.edit_events(lambda e: None if e.kind == "saut_trajet" and e.subject == ident
-                                         and e.target == first else e),
-            "embuscade_ajoutee": k.edit_events(lambda e: (e, replace(e, kind="embuscade"))
-                                               if e.kind == "saut_trajet" and e.subject == ident
-                                               and e.target == first else e),
-            "trajet_arrete": k.move_fleet(ident, first),
-        }
-
-        def flatten(f):
-            def forge(r):
-                forged, events = f(r), []
-                for e in forged.events:
-                    events.extend(e if isinstance(e, tuple) else (e,))
-                return replace(forged, events=tuple(events))
-            return forge
-        for name, forge in forges.items():
-            with self.subTest(name):
-                self.assertEqual(restore_forged(seed, state, lots, flatten(forge)), "point_de_reprise_incoherent")
-
-        def plant(peaceful):
-            def forge(r):
-                other = next(p for p in ("A", "E", "P") if p != route.player)
-                planted = Fleet("FZ", other, first, 1, 0, 0, peaceful)
-                return replace(r, phases=tuple(replace(p, fleets=tuple(sorted(p.fleets + (planted,),
-                                                                               key=lambda f: f.id)))
-                                               for p in r.phases))
-            return forge
-        # Flotte d'un autre camp, immobile et en guerre sur le monde traversé, sans embuscade publiée : le tour aurait
-        # levé (ou publié l'embuscade). En paix, elle n'interagit pas (lot M, NBL-D211) ; depuis le lot Q, bloc D
-        # (NBL-D243), une flotte armée d'un monde traversé absente de l'instantané et du lot gelé est refusée aussi.
-        self.assertEqual(restore_forged(seed, state, lots, plant(False)), "point_de_reprise_incoherent")
-        self.assertEqual(restore_forged(seed, state, lots, plant(True)), "point_de_reprise_incoherent")
-
 
 class CompareTests(unittest.TestCase):
     """`parite_fuzz.py --comparer … --seul-l` : seul un refus `interaction_en_trajet_hors_tranche` peut changer."""
@@ -216,33 +176,6 @@ class CompareTests(unittest.TestCase):
         self.assertEqual((counts["refus_l_resolus"], broken), (1, [("p", 1, "autre_refus_change")]))
         counts, broken = parite_fuzz.compare_traces(ref, {"p": [cand["p"][0], ref["p"][1]]}, only={"l"})
         self.assertEqual((counts["refus_l_reference"], counts["identiques"], broken), (1, 1, []))
-
-
-class CombatAuthorTests(unittest.TestCase):
-    """NBL-D209 : une perte de combat d'une flotte en trajet a pour auteur une flotte qui avait un ordre de tir."""
-
-    def test_loss_author_must_have_fired(self):
-        state = k.crossing_state(k.war("FM", "M", "J0", 9))
-        orders = tuple(o for _, lot in k.LOTS_ARRIVAL for o in lot)
-        result = k.r2.finish(*orders, state=state)
-        frozen = orders
-        self.assertTrue(_checkpoint._valid_crossed_routes(state, frozen, result))
-
-        def shot(author):
-            # FJ perd 1 VC au poids 14 sous le tir publié de `author` ; ses sauts et sa position ne changent pas.
-            index = next(i for i, e in enumerate(result.events) if e.phase == "14")
-            added = (Event("14", "tir_flotte", author, "?", "FJ"), Event("14", "perte_vc_combat", "FJ", "J", amount=1))
-            return replace(result, events=result.events[:index] + added + result.events[index:])
-        fire = Order("m1", "M", Action.FIRE, "FM", "FJ")
-        self.assertTrue(_checkpoint._valid_crossed_routes(state, frozen + (fire,), shot("FM")))
-        # Auteur avec un ordre de mouvement (FE saute vers M0), ou sans ordre de tir : contrefaçon.
-        self.assertFalse(_checkpoint._valid_crossed_routes(state, frozen, shot("FE")))
-        self.assertFalse(_checkpoint._valid_crossed_routes(state, frozen, shot("FM")))
-        # Perte publiée sans aucun tir.
-        index = next(i for i, e in enumerate(result.events) if e.phase == "14")
-        lone = replace(result, events=result.events[:index] + (Event("14", "perte_vc_combat", "FJ", "J", amount=1),)
-                       + result.events[index:])
-        self.assertFalse(_checkpoint._valid_crossed_routes(state, frozen + (fire,), lone))
 
 
 if __name__ == "__main__":

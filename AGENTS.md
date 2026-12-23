@@ -9,8 +9,9 @@ Lire [le registre des décisions](docs/decisions.md) avant un lot lié aux règl
 - Identifier les sources et leur version. Pour chaque règle implémentée, relier
   la référence, l'interprétation et au moins un test.
 - Distinguer règle attestée, variante, comportement historique observé et
-  proposition web. Documenter les conflits et demander un arbitrage si le résultat
-  dépend d'un point non tranché.
+  proposition web. Documenter les conflits. Un point non tranché ne bloque pas un
+  lot : dans `complet/1`, l'ordre concerné est sans effet (NBL-D339) et le cas va à
+  la liste des règles à écrire.
 - Une demande d'analyse n'autorise ni implémentation, ni déploiement, ni lancement
   d'une partie.
 

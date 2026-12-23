@@ -250,22 +250,6 @@ class NamesTests(unittest.TestCase):
         b = self.bench
         result, verdict = b.cycle(g, {self.X: [name("n1", self.X, mine, "Germinal")]})
         self.assertIsNone(verdict(result))
-        forged = {}
-        for key, change in {
-                "change": lambda w: replace(w, name="Voreux"),
-                "perdu": lambda w: retyped_world(w, named=False),
-                "mine_perdue": lambda w: retyped_world(w, mining=False)}.items():
-            forged[key] = RV.with_final(result, replace(result.final, worlds=tuple(
-                change(w) if w.id == mine else w for w in result.final.worlds)))
-        other = next(w for w in result.final.worlds if type(w) is World)
-        forged["invente"] = RV.with_final(result, replace(result.final, worlds=tuple(
-            retyped_world(w, named=True, name="Faux") if w.id == other.id else w for w in result.final.worlds)))
-        forged["evenement"] = replace(result, events=tuple(e for e in result.events if e.kind != "nommage_monde"))
-        forged["issue"] = replace(result, outcomes=tuple(
-            replace(o, applied=False, reason="nommage_monde_non_possede") if o.phase == "16" else o for o in result.outcomes))
-        for key, fake in forged.items():
-            with self.subTest(key):
-                self.assertIn(verdict(fake), ("reprise", "publication"))
 
 
 if __name__ == "__main__":

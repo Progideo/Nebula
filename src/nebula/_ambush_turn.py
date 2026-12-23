@@ -62,8 +62,7 @@ def ambush_authors(ambush: Optional[Ambush]) -> frozenset:
 def route_trail(subject: str, player: str, path: tuple, ambush: Optional[Ambush], event) -> list:
     """Évènements du poids 14 d'un trajet : sauts, embuscades et pertes, dans l'ordre du moteur.
 
-    Partagé par la résolution (`coloniser.resolve_turn`) et le point de reprise (`_valid_result_routes`). Une flotte
-    vidée par une embuscade s'arrête au monde de cette embuscade (NBL-D167)."""
+    Une flotte vidée par une embuscade s'arrête au monde de cette embuscade (NBL-D167)."""
     legs = {leg.step: leg for leg in ambush_legs(ambush)}
     stopped = ambush is not None and not (ambush.survivor.vc + ambush.survivor.vt)
     out = []

@@ -7,8 +7,9 @@ from re import fullmatch
 
 from ._checkpoint import RandomPlan, _decode, _encode_extra, _unique_fields, valid_plan
 from .coloniser import (
-    EngineOrder, FrozenOrders, FrozenOrdersWithNames, Resolution, Snapshot, frozen_names_supported, resolve_turn,
+    EngineOrder, FrozenOrders, FrozenOrdersWithNames, Resolution, Snapshot, frozen_names_supported,
 )
+from .fallback import resolve_turn
 from .durable import DurableGame
 from .published_names import NamesFreeze
 from .turns import BatchRef, TurnFlowError

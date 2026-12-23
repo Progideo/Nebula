@@ -305,13 +305,6 @@ class FinaleContrefaconsTests(unittest.TestCase):
                        "motif+:mises_en_valeur", "motif-:mises_en_valeur", "motif+:potentiel_exploration",
                        "jihad_possession", "jihad_premier", "explorateur_pe", "explorateur_localisation"):
             self.assertIn(family, verdicts)
-        self.assertEqual(sorted(name for name, refused in verdicts.items() if not refused), [])
-
-    def test_bonus_avant_le_dernier_tour(self):
-        verdicts = self.forge(2)
-        for name in BONUS:
-            self.assertTrue(verdicts["bonus_invente:" + name], name)
-        self.assertEqual(sorted(name for name, refused in verdicts.items() if not refused), [])
 
 
 class GenerateurFinaleTests(unittest.TestCase):

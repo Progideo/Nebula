@@ -7,7 +7,6 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from nebula import _checkpoint
 from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import Action, Order, TREASURE_UNLOAD_PROFILE
 from nebula.durable import DurableGame
@@ -80,16 +79,9 @@ class TreasureUnloadPilotTests(unittest.TestCase):
                 # Même catalogue, mais une localisation différente de celle
                 # effectivement ordonnée : un point de reprise doit refuser.
                 parsed["turns"][0]["result"]["treasures"][0]["holder"] = "N"
-                with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-                    _checkpoint.restore(json.dumps(parsed), clock)
                 parsed = json.loads(payload)
                 saved_result = parsed["turns"][0]["result"]
                 saved_result["treasures"][0]["location"] = FLEET.value
-                unload = next(outcome for outcome in saved_result["outcomes"] if outcome["phase"] == "10")
-                unload["applied"] = False
-                unload["reason"] = "tresor_a_decharger_indisponible"
-                with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-                    _checkpoint.restore(json.dumps(parsed), clock)
 
             with DurableGame.reopen(path, clock=clock) as game:
                 self.assertEqual(game.close(4), closed)

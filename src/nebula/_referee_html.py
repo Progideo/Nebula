@@ -85,9 +85,17 @@ def _resolution(view: RefereeTurn, status: str, route: str, ticket: Optional[str
         )
     return (
         '<section id="resolution"><h2>Résolution du lot</h2>'
-        f'<p>{status}</p>{details}'
+        f'<p>{status}</p>{details}{_unforeseen(view)}'
         '<p class="muted">L’accord est distinct du calcul et de la publication.</p></section>'
     )
+
+
+def _unforeseen(view: RefereeTurn) -> str:
+    if not view.unforeseen:
+        return ""
+    rows = "".join(f"<li><code>{escape(code)}</code> · {count} ordre{'s' if count > 1 else ''} sans effet</li>"
+                   for code, count in view.unforeseen)
+    return f"<h3>Cas non prévus par les règles codées</h3><ul>{rows}</ul>"
 
 
 def referee_html(view: RefereeTurn, *, route: str, ticket: Optional[str], cutoff: bool) -> str:

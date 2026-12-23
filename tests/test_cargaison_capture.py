@@ -13,7 +13,6 @@ NBL-D125 à NBL-D128.
 from collections import Counter
 from dataclasses import asdict, replace
 from datetime import timedelta
-import json
 import unittest
 
 import nebula.coloniser as engine
@@ -353,33 +352,6 @@ class FlowTests(unittest.TestCase):
         restored, plans = _checkpoint.restore(payload, lambda: H)
         self.assertEqual(_checkpoint.capture(restored, plans), payload)
         self.assertEqual(restored._publication._resolved[4].result, result)
-        # Contrefaçon : le même déchargement porté sur K0 (monde de K, sans droit « DP ») est refusé.
-        text = payload if isinstance(payload, str) else payload.decode()
-        original = '"kind":"dechargement_populations","phase":"5","player":"E","subject":"FE","target":"N"'
-        self.assertEqual(text.count(original), 1)
-        forged = text.replace(original, original.replace('"target":"N"', '"target":"K0"'))
-        with self.assertRaises(ValueError):
-            _checkpoint.restore(forged if isinstance(payload, str) else forged.encode(), lambda: H)
-        # Contrefaçon : N peuplé (3 habitants) au poids 4, la prise gardée. Le droit se lit avant le poids 5
-        # (NBL-D129) : un monde neutre peuplé ne reçoit aucun déchargement.
-        data, touched = json.loads(text), []
-
-        def populate(node):
-            if isinstance(node, dict):
-                if node.get("phase") == "4" and "worlds" in node:
-                    for world in node["worlds"]:
-                        if isinstance(world, dict) and world.get("id") == "N":
-                            world["population"] = 3
-                            touched.append(world)
-                for value in node.values():
-                    populate(value)
-            elif isinstance(node, list):
-                for value in node:
-                    populate(value)
-        populate(data)
-        self.assertEqual(len(touched), 1)
-        with self.assertRaises(ValueError):
-            _checkpoint.restore(json.dumps(data, separators=(",", ":"), ensure_ascii=False), lambda: H)
         restored.open(r2.following(state, result, "v5"), H + timedelta(days=7))
 
     def test_pilot_carries_the_profile(self):

@@ -256,9 +256,10 @@ class DepositTests(unittest.TestCase):
 
 
 class CheckpointTests(unittest.TestCase):
-    """NBL-D297 (bloc 8) : contrefaçons croisées des registres réunis refusées ; parties réelles reprises à l'identique."""
+    """NBL-D297, NBL-D340 : la reprise ne refait plus les règles ; la vérification par rejeu détecte toute contrefaçon
+    qu'elle accepte, et les parties réelles se reprennent à l'identique."""
 
-    def test_forgeries_refused_and_legitimate_turns_restored(self):
+    def test_forgeries_detected_by_the_replay_and_legitimate_turns_restored(self):
         M.FORGE, M.RESTORE = Counter(), Counter()
         try:
             out = M.play(4, 1, 3, 2)
@@ -268,20 +269,9 @@ class CheckpointTests(unittest.TestCase):
             M.FORGE_SAMPLES.clear()
         self.assertGreater(out["stats"]["parties"], 0)
         self.assertEqual([k for k in forge if "ACCEPTEE" in k], [], forge)
-        # Lot S2 (NBL-D331) : seules les limites connues de NBL-D328 passent la reprise ; le rejeu les détecte.
-        self.assertEqual({k for k in forge if k.endswith(":verification_seule")},
-                         {"limite:population_emigration:verification_seule"}, forge)
-        for name in ("mp", "vp", "ordre_des_mondes", "vc", "score", "att"):
-            self.assertGreater(forge.get(f"instantane:{name}:refusee", 0), 0, name)
-        for kind in ("meva_compteur", "proprietaire_flotte", "monde_bombe"):
-            self.assertGreater(forge.get(kind + ":refusee", 0), 0, kind)
+        self.assertTrue([k for k in forge if k.endswith(":verification_seule")], forge)
         self.assertEqual([k for k in restore if k.startswith("REPRISE_")], [], restore)
         self.assertGreater(restore.get("reprise_ok", 0), 0)
-
-    def test_registers_check_only_in_complete_profile(self):
-        from nebula import _checkpoint
-        fake = SimpleNamespace(profile=EXPLORER_MEVA_MINES_PROFILE)
-        self.assertTrue(_checkpoint._valid_complete_registers(fake, (), None))
 
 
 class MeasureSampleTests(unittest.TestCase):

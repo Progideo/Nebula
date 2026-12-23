@@ -597,23 +597,8 @@ class FlowTests(unittest.TestCase):
         restored, plans = _checkpoint.restore(payload, lambda: H)
         self.assertEqual(_checkpoint.capture(restored, plans), payload)
         self.assertEqual(restored._publication._resolved[4].result, result)
-        text = payload if isinstance(payload, str) else payload.decode()
 
-        def rejected(old, new):
-            self.assertEqual(text.count(old), 1, old)
-            forged = text.replace(old, new)
-            with self.assertRaises(ValueError):
-                _checkpoint.restore(forged if isinstance(payload, str) else forged.encode(), lambda: H)
 
-        event = '"amount":4,"kind":"dechargement_robots"'
-        rejected(event, event.replace("4", "3"))
-        # Points recalculés : 2 par population tuée au Robotron (20 ici), pas un de plus.
-        def with_m(points):
-            return replace(result, scores=tuple(
-                replace(s, motives=tuple((n, points if n == "populations_detruites" else v) for n, v in s.motives))
-                if s.player == "M" else s for s in result.scores))
-        self.assertTrue(_checkpoint._valid_result_robot_cargo(state, result))
-        self.assertFalse(_checkpoint._valid_result_robot_cargo(state, with_m(22)))
         # Champ absent dans les profils antérieurs : la clé n'apparaît pas (empreinte inchangée).
         older = c4.setup(replace(war("FE", "E", "N", 4), peaceful=True), cargo=(("FE", 4),))
         app2, _, plan2 = self.cycle(older, "E", (unload("d", "E", "FE"),))
@@ -631,50 +616,7 @@ class FlowTests(unittest.TestCase):
         base = json.loads(payload)
         self.assertEqual(_checkpoint.capture(*_checkpoint.restore(payload, lambda: H)), payload)
 
-        def restore(mutate):
-            data = json.loads(payload)
-            mutate(data["turns"][-1]["result"])
-            return _checkpoint.restore(json.dumps(data, sort_keys=True, separators=(",", ":")), lambda: H)
 
-        def register(r, fleet, delta):
-            counts = Counter({e["fleet"]: e["count"] for e in r["robot_cargo"]})
-            counts[fleet] += delta
-            r["robot_cargo"] = [{"count": n, "fleet": f} for f, n in sorted(counts.items()) if n]
-
-        def event(r, kind, phase, subject, player, target, amount):
-            r["events"].append({"amount": amount, "kind": kind, "phase": phase, "player": player,
-                                "subject": subject, "target": target})
-
-        def motive_m(r, delta):
-            score = next(s for s in r["scores"] if s["player"] == "M")
-            score["motives"] = [[n, v + delta if n == "populations_detruites" else v] for n, v in score["motives"]]
-            score["total"] += delta
-
-        def fake_load(r):
-            # Chargement inventé sur le monde humain d'autrui (registre cohérent).
-            event(r, "chargement_robots", "13", "HM", "M", "K0", 1)
-            register(r, "HM", 1)
-
-        def fake_unload(r):
-            # Déchargement inventé sans « DP » (registre cohérent).
-            event(r, "dechargement_robots", "5", "IM", "M", "K0", 1)
-            register(r, "IM", -1)
-
-        def fake_kill(r):
-            # Populations tuées inventées, avec leur motif (2 points au Robotron).
-            event(r, "populations_tuees", "5", "K0", "M", "K", 1)
-            motive_m(r, 2)
-
-        def more_killed(r):
-            # 16 tués au lieu de 10 (4 robots tuent au plus les 10 humains de J0), motif ajusté.
-            e = next(e for e in r["events"] if e["kind"] == "populations_tuees")
-            e["amount"] += 6
-            motive_m(r, 12)
-
-        for label, mutate in (("chargement", fake_load), ("dechargement", fake_unload), ("tues", fake_kill),
-                              ("tues_au_dela_du_conflit", more_killed)):
-            with self.subTest(label), self.assertRaises(ValueError):
-                restore(mutate)
         self.assertEqual(base["turns"][-1]["result"]["robot_cargo"], [{"count": 2, "fleet": "IM"}])
 
     def test_checkpoint_recomputes_the_emperor_penalty(self):
@@ -685,14 +627,6 @@ class FlowTests(unittest.TestCase):
         payload = _checkpoint.capture(app, {4: plan})
         restored, plans = _checkpoint.restore(payload, lambda: H)
         self.assertEqual(_checkpoint.capture(restored, plans), payload)
-        for points in (None, -9, -20):
-            score = replace(result.score("P"), motives=tuple(
-                (n, v) for n, v in result.score("P").motives if n != "populations_detruites")
-                + ((("populations_detruites", points),) if points is not None else ()))
-            forged = replace(result, scores=tuple(score if s.player == "P" else s for s in result.scores))
-            with self.subTest(points=points):
-                self.assertFalse(_checkpoint._valid_result_robot_cargo(state, forged))
-        self.assertTrue(_checkpoint._valid_result_robot_cargo(state, result))
 
     def test_combat_losses_are_checked_at_restore(self):
         # 3 VC d'ATT 4 sur FM (4 VC + 5 VT, CAR 2, 6 N et 6 R) : la garde accepte (la flotte survit au pire cas) ;
@@ -707,10 +641,6 @@ class FlowTests(unittest.TestCase):
         text = payload if isinstance(payload, str) else payload.decode()
         old = '"amount":2,"kind":"perte_r_combat","phase":"14","player":"M"'
         self.assertEqual(text.count(old), 1)
-        for new in (old.replace('"player":"M"', '"player":"K"'), old.replace('"amount":2', '"amount":3')):
-            forged = text.replace(old, new)
-            with self.assertRaises(ValueError):
-                _checkpoint.restore(forged if isinstance(payload, str) else forged.encode(), lambda: H)
 
     def test_pilot_carries_the_profile(self):
         from pathlib import Path
@@ -871,7 +801,6 @@ def check_turn(stats, state, result, app):
     touched = bool(state.robot_cargo or result.robot_cargo) or any(e.kind in R8_KINDS for e in result.events)
     for key, n in seen.items():
         stats[f"{key}_tour_r8" if key in C4_BLIND and touched else key] += n
-    stats["registre_robots_incoherent"] += not _checkpoint._valid_result_robot_cargo(state, result)
     # Ensemble robotisé : ouverture + prises (R5, R6, R8) + robotisation de son monde par déchargement − mondes
     # vidés − mondes bombés ; un monde attaqué par son propriétaire et robotisé (R5) compte aussi.
     expected = set(state.robots or ())

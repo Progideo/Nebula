@@ -2848,7 +2848,6 @@ def budget_refusals(claims, budgets, opening, positions) -> dict[str, str]:
     d'ouverture (ou tout budget, hors de la règle) lève `InvalidTurn` : le dépôt l'aurait refusé. Sinon, ses ordres
     s'exécutent par poids croissant (R02 § VIII.1), puis, à poids égal, dans l'ordre de saisie (NBL-D40) ; un ordre
     qui dépasse le reste est refusé en entier, sans dépense, et les suivants sont encore examinés.
-    Partagé par la résolution et le point de reprise (`_checkpoint._valid_result_budget`).
     """
     refusals = {}
     for subject in sorted(claims):
@@ -3525,7 +3524,7 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
 def _robot_attack_conflict(ident, forces, worlds, robotized, captured, events, kills) -> None:
     """Conflit des robots lancés au poids 14 sur un monde : A4 entre plusieurs joueurs (NBL-D201), sinon l'attaque
     seule (`_robot_assault`). Lot Q, bloc C (Q17, NBL-D237) : sans condition sur le monde (robots changés aux poids
-    précédents, tir sur ses populations), lu tel qu'il est au moment du conflit. Partagé avec le point de reprise."""
+    précédents, tir sur ses populations), lu tel qu'il est au moment du conflit."""
     if len(forces) > 1:
         _concurrent_robot_attacks(ident, forces, worlds, robotized, captured, events, kills)
     else:
@@ -3561,11 +3560,9 @@ def robot_clash_disturbed(ident, prior) -> bool:
     du poids 14 jusqu'aux robots lancés). Vrai si un évènement d'un poids précédent porte sur les robots ou la
     possession du monde (sujet ou cible : type contenant « robot », `capture_*`, `populations_tuees`,
     `monde_vide_apres_*` — robotisation, déchargement, émigration, capture de robots), ou si le monde subit au poids
-    14 un tir sur ses populations (ou une bombe sur ses robots). Partagé avec le point de reprise, qui le recalcule
-    depuis les mêmes évènements.
+    14 un tir sur ses populations (ou une bombe sur ses robots).
 
-    Lot Q, bloc C (Q17, NBL-D237) : ne fait plus lever la résolution ni refuser le point de reprise (le conflit est
-    rejoué sur `_checkpoint._world_at_attack`) ; gardé comme diagnostic des mondes touchés avant le conflit.
+    Lot Q, bloc C (Q17, NBL-D237) : ne fait plus lever la résolution ; gardé comme diagnostic des mondes touchés avant le conflit.
     """
     for e in prior:
         if ident not in (e.subject, e.target):
@@ -3586,7 +3583,7 @@ def robot_attack_clash(forces, world_owner=None, world_robots=0):
     `world_robots` ajoutent les robots du propriétaire (à ses robots lancés s'il attaque aussi). Le plus nombreux garde
     sa force moins la somme des autres (`clash_robots`, A4) ; à égalité en tête ou sans survivant, aucun. Rend
     `(vainqueur, survivants, pertes)`, `pertes` : `[(joueur, adversaire, robots détruits)]` dans l'ordre des joueurs,
-    l'adversaire étant la plus forte des autres forces (à égalité, le premier nom). Partagé avec le point de reprise.
+    l'adversaire étant la plus forte des autres forces (à égalité, le premier nom).
     """
     from .conversion import clash_robots  # T07 ; import local, `conversion` dépend de ce module.
 
@@ -3705,7 +3702,7 @@ def _humans_on_robots(ident, humans, worlds, robotized, events, kills, built=Non
     restera à son ancien propriétaire »), avec ces humains, et quitte l'ensemble robotisé ; s'il ne reste rien, il
     devient neutre et vide (NBL-D83). Évènements : `populations_tuees` et `robots_detruits` du poids 5 (monde,
     propriétaire des robots, sans cible). `kills` reçoit 2 points par humain tué, au propriétaire des robots (Robotron
-    +2, Empereur et Antiquaire −1, NBL-D219). Rend l'ensemble robotisé. Partagé avec le point de reprise.
+    +2, Empereur et Antiquaire −1, NBL-D219). Rend l'ensemble robotisé.
     """
     w = worlds[ident]
     if w.mining_capacity or isinstance(w, MiningWorld):
@@ -3759,7 +3756,7 @@ def robot_emigration_clash(ident, forces, events) -> tuple:
 
     Même conflit que les attaques concurrentes (`robot_attack_clash`, NBL-D201) : le plus nombreux garde sa force moins
     la somme des autres ; à égalité en tête ou sans survivant, aucun. Publie les pertes (`robots_detruits` du poids 5,
-    adversaire = la plus forte des autres forces) et rend `(vainqueur, survivants)`. Partagé avec le point de reprise.
+    adversaire = la plus forte des autres forces) et rend `(vainqueur, survivants)`.
     """
     winner, survivors, losses = robot_attack_clash(dict(forces))
     for player, rival, lost in losses:
@@ -4654,7 +4651,7 @@ def faith_death_events(kills, humans, present, droppers, jihads) -> list:
     les flottes qui larguent, comme les autres destructions (`bomb_shares`, NBL-D239). Entre plusieurs Foi :
     `split_faith_loss`. Chaque part donne `convertis_tues_par_<moyen>` (monde, auteur, Foi) puis, si la mort est un
     martyre (R02 § VI.4 p. 29 : tué par un autre joueur, qui n'est pas la cible du Jihad de la Foi),
-    `martyrs_<moyen>` (monde, Foi, auteur). Partagé avec le point de reprise.
+    `martyrs_<moyen>` (monde, Foi, auteur).
     """
     from ._world_fire_turn import is_martyrdom  # Import local, comme `clash_robots`.
 
@@ -4837,7 +4834,9 @@ def _unload_complete_cargo(orders, worlds, fleets, cargo, aboard, robots, roboti
 
 
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
-    """Résout uniquement le profil pilote. Aucun résultat partiel en cas de refus."""
+    """Résout un tour, ou lève sans résultat partiel.
+
+    La partie appelle `fallback.resolve_turn`, qui rend sans effet, dans `complet/1`, un ordre non prévu (NBL-D339)."""
     players, worlds, fleets = _check_snapshot(state)
     orders = _ordered_batch(state, batch, players)
     # Lot M2 : {monde: (Foi, convertis)}. Les autres populations sont non converties.
@@ -4928,7 +4927,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     treasure_black_holes = treasure_black_hole_supported(state.profile)
     treasure_depletion = treasure_fleet_depletion_supported(state.profile)
     attributable_carriers = set()
-    guarded_treasures = treasures or ()
+    # NBL-D338 : dans `complet/1`, un trésor suit toujours son support (monde ou flotte), quel que soit l'ordre ou
+    # l'étape qui en change le propriétaire, l'orbite ou les coques ; aucun repère n'est tenu. Les profils antérieurs
+    # gardent leurs repères, qui lèvent hors des cas qu'ils traitent.
+    anchored_treasures = not complete_supported(state.profile)
+    guarded_treasures = (treasures or ()) if anchored_treasures else ()
     treasure_holders = holder_fingerprints(guarded_treasures, worlds, fleets)
     treasure_fleets = {ident for (location, ident) in treasure_holders if location is TreasureLocation.FLEET}
 
@@ -5011,7 +5014,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             treasure_holders[key] = (after.owner,)
 
     def accept_treasure_fleet_depletion(before, after, damage):
-        if not (before.vc + before.vt) or after.vc + after.vt:
+        if not anchored_treasures or not (before.vc + before.vt) or after.vc + after.vt:
             return
         key = (TreasureLocation.FLEET, before.id)
         if (treasure_holders.get(key) != (before.owner, before.world, before.vc, before.vt)
@@ -5500,7 +5503,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             # y compris après leur dernier déchargement.
             guarded_treasures += tuple(placed_pieces.values())
             for order, piece in unloads:
-                treasure_holders.setdefault((TreasureLocation.WORLD, piece.holder), (worlds[piece.holder].owner,))
+                if anchored_treasures:
+                    treasure_holders.setdefault((TreasureLocation.WORLD, piece.holder), (worlds[piece.holder].owner,))
                 outcome(order)
                 events.append(Event("10", "dechargement_tresor", piece.id, order.player, piece.holder))
         frame("10")
@@ -5519,14 +5523,15 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if loaded_pieces:
             receivers = {piece.holder for piece in loaded_pieces.values()}
             # Un aller-retour peut laisser une empreinte finale identique.
-            if any(order.action in MOVEMENTS and order.subject in receivers
+            if anchored_treasures and any(order.action in MOVEMENTS and order.subject in receivers
                    and not supported_treasure_move(order) for order in orders):
                 raise UnsupportedScenario("contenant_de_tresor_non_statique")
             treasures = tuple(loaded_pieces.get(piece.id, piece) for piece in treasures)
             new_supports = tuple(loaded_pieces.values())
             guarded_treasures += new_supports
-            for key, value in holder_fingerprints(new_supports, worlds, fleets).items():
-                treasure_holders.setdefault(key, value)
+            if anchored_treasures:
+                for key, value in holder_fingerprints(new_supports, worlds, fleets).items():
+                    treasure_holders.setdefault(key, value)
         for order, piece in loads:
             if piece is None:
                 outcome(order, "tresor_a_charger_indisponible")
@@ -6036,7 +6041,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 advance_treasure_orbit(o, f, o.path[ambush.step] if stopped else o.path[-1], ambush=ambush)
                 fleets[f.id] = replace(ambush.survivor if ambush else f,
                                        world=o.path[ambush.step] if stopped else o.path[-1])
-                # Lot Q, bloc D (NBL-D243) : sauts, embuscades et pertes, partagés avec le point de reprise.
+                # Lot Q, bloc D (NBL-D243) : sauts, embuscades et pertes.
                 events.extend(route_trail(f.id, o.player, o.path, ambush, Event))
             else:
                 advance_treasure_orbit(o, f, o.target)

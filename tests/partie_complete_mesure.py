@@ -99,6 +99,7 @@ from nebula.coloniser import (
     COMPLETE_PROFILE, Action, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, MiningWorld, Order, PlunderedWorld,
     UnsupportedScenario, World, WorldNameOrder, _check_snapshot, frozen_names_supported, resolve_turn,
 )
+from nebula.fallback import resolve_turn as whole_turn
 from nebula.galaxy import GalaxySpec, generate_galaxy
 from nebula.knowledge import BlackHoleIntel, TotalFleet
 from nebula.local_pilot import pilot_reports, pilot_snapshot
@@ -807,7 +808,7 @@ class Game(rm.Game):
                 RESTORE_SAMPLES.append((self.state.game, self.state.turn, f"{type(cause).__name__}:{cause}", where))
         if closed is not None:
             self.forge(closed, batch, result, seed)
-        replay = resolve_turn(self.state, batch.engine_batch, rm.seeded_draws(seed))
+        replay = whole_turn(self.state, batch.engine_batch, rm.seeded_draws(seed))
         gaps = oracle_points(self.state, result)
         if gaps and len(ORACLE_SAMPLES) < 20:
             ORACLE_SAMPLES.append((self.state.game, self.state.turn, gaps))

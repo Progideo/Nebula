@@ -15,6 +15,12 @@ plusieurs fonctionnalités, une seule revue indépendante par lot, des simulatio
 bloc, un seul lot de développement à la fois. Chaque arbitrage porte une recommandation, à retenir sans nouvelle
 question au propriétaire du projet, selon sa consigne.
 
+> **Plan simplifié (23 décembre 2026).** Les lots S2 à S4 du § 5 sont remplacés par trois étapes, validées par le
+> propriétaire : un moteur qui ne se bloque plus (NBL-D338 à NBL-D340), une partie accessible en ligne (connexion,
+> courriels, hébergement, lancement), puis une partie fictive et une vraie partie de 7 à 9 joueurs. Les règles restantes
+> de S2 et S3 s'écrivent ensuite, selon les cas rencontrés. Ne s'appliquent plus : l'identité à l'octet des anciens
+> profils (§ 5.1, 5.3, 5.5), PC2 et les contrôles de falsification de la reprise. Les anciens profils ne sont plus modifiés.
+
 ## Sources
 
 | Passage | Contenu attesté utile au profil |
@@ -1533,6 +1539,18 @@ humains sur un monde reste refusé (PC20).
 **Bombes (NBL-D336, NBL-D337, NBL-D274).** La bombe tue tous les convertis et fait des martyrs. Une mine bombée devient
 neutre et garde sa capacité minière et son nom. Le Missionnaire ne perd pas ses 100 points sur un monde de la cible de son
 Jihad. Restent hors tranche : tirs, robots et cargaisons de populations sur une mine.
+
+### 5.10 Étape 1 du plan simplifié : un moteur qui ne se bloque plus
+
+- **Ordre sans effet** (NBL-D339), **trésors attachés à leur support** (NBL-D338), **reprise allégée** (NBL-D340).
+- **Mesure** (`tests/parties_entieres_mesure.py`, 20 tours, dernier tour compris) : 300 parties avec
+  trésors (270 petites, 30 moyennes), 6 000 tours, 367 159 ordres déposés : 300 terminées, 0 arrêtée ; 206 tours avec un ordre sans effet (3,4 %) ; rejeux identiques, oracles sans écart.
+  Avec `--reprise` (30 parties, 600 tours) : 600 reprises exactes, 600 tours conformes au rejeu.
+- **Cas rencontrés, à écrire dans cet ordre** : `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` 115 ;
+  `surpopulation_et_mine_hors_tranche` 56 ; `traversee_trou_noir_hors_tranche` 41 ;
+  `embuscade_revisite_extremite_hors_tranche` 6 ; `interaction_en_trajet_hors_tranche` 3.
+- **Graines** : 601 à 612 (mondes), 701 à 712 (flottes), dix parties chacune ; 801 à 806 (`--moyen`), 811 à 813 (flottes) et
+  821 à 823 (mondes) avec `--reprise`, cinq parties chacune.
 
 ## 6. Risques principaux
 

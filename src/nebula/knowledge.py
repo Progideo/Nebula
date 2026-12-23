@@ -34,6 +34,7 @@ from .coloniser import (
     world_gift_conflicts, world_gift_supported, world_plunder_supported, world_transfers_supported,
 )
 from ._jihad_turn import change_allowed_from, corruption_index, is_corrupted, jihad_conflicts
+from .fallback import unforeseen_code
 from .population import MAX_ARRIVAL_EXCESS, plan_capacity
 from .published_names import PublishedNames
 from .report_mentions import report_scope
@@ -2358,6 +2359,14 @@ class OwnOutcome:
 
 
 @dataclass(frozen=True)
+class OwnUnforeseenOutcome(OwnOutcome):
+    """NBL-D339 : ordre sans effet parce qu'aucune règle codée ne traite son cas. Le code reste à l'arbitre : il
+    pourrait révéler au joueur un élément caché."""
+
+    unforeseen: bool = True
+
+
+@dataclass(frozen=True)
 class OwnBlackHoleOutcome(OwnOutcome):
     passage: BlackHolePassage
 
@@ -2417,7 +2426,7 @@ class PlayerReport:
     knowledge: ProjectedKnowledge
     foreign_fleets: tuple[Union[DetailedFleet, TotalFleet, BombDetailedFleet, BombTotalFleet], ...]
     captures: tuple[str, ...]
-    orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome], ...]
+    orders: tuple[Union[OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnUnforeseenOutcome], ...]
     score: OwnScore
     known_names: Optional[PublishedNames] = None
     known_military: tuple[KnownMilitaryTechnology, ...] = ()
@@ -2751,6 +2760,7 @@ def project_report(result: Resolution, prior: Knowledge, *,
     own_orders = tuple(
         OwnBlackHoleOutcome(o.id, o.phase, o.applied, o.passage) if isinstance(o, BlackHoleOutcome)
         else OwnMpLoadOutcome(o.id, o.phase, o.applied, o.amount) if isinstance(o, MpLoadOutcome)
+        else OwnUnforeseenOutcome(o.id, o.phase, o.applied) if unforeseen_code(o)
         else OwnOutcome(o.id, o.phase, o.applied) for o in outcomes
     )
     score = result.score(player)

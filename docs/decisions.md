@@ -8137,7 +8137,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Limite** : le format texte d'une mine nommée relève de PC32 (lot S3).
 - **Tests** : `tests/test_partie_complete_noms.py`.
 
-## NBL-D334 — Lot S2, bloc 1 : robots contre une population qui compte des convertis (proposée le 23 décembre 2026)
+## NBL-D334 — Lot S2, bloc 1 : robots contre une population qui compte des convertis (acceptée le 23 décembre 2026)
 
 - **Remplace** NBL-D314 ; code la règle de NBL-D235 (Q15).
 - **Sources** : R02 § VI.5.1 pp. 31–32 (un robot tue quatre populations, quatre populations tuent un robot), § IV.2 p. 15
@@ -8167,7 +8167,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   NBL-D282). Les robots d'un Missionnaire y perdent donc 1 point par population, même si elle vient de la cible du Jihad.
 - **Tests** : `tests/test_partie_complete_foi_robots.py`.
 
-## NBL-D335 — Lot S2, bloc 1 : aucune conversion sur un monde robotisé (proposée le 23 décembre 2026)
+## NBL-D335 — Lot S2, bloc 1 : aucune conversion sur un monde robotisé (acceptée le 23 décembre 2026)
 
 - **Remplace** NBL-D289.
 - **Sources** : R02 § III.1.5 pp. 7–8, § VI.4.2 p. 30 (la conversion porte sur une « population n'ayant pas encore trouvé la
@@ -8179,7 +8179,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Reprise** : la conversion est rejouée avec les mondes robotisés du résultat.
 - **Tests** : `tests/test_partie_complete_foi_robots.py`.
 
-## NBL-D336 — Lot S2, bloc 1 : bombe sur un monde où vivent des convertis (proposée le 23 décembre 2026)
+## NBL-D336 — Lot S2, bloc 1 : bombe sur un monde où vivent des convertis (acceptée le 23 décembre 2026)
 
 - **Remplace** NBL-D290.
 - **Sources** : R02 § VII.1.4 p. 39 (« Toute vie qui s'y trouvait est entièrement et instantanément tuée »), § VI.4 p. 29
@@ -8195,7 +8195,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   moteur comme contrôle de cohérence à la mise au point.
 - **Tests** : `tests/test_partie_complete_bombes.py`.
 
-## NBL-D337 — Lot S2, bloc 1 : bombe sur une mine (proposée le 23 décembre 2026)
+## NBL-D337 — Lot S2, bloc 1 : bombe sur une mine (acceptée le 23 décembre 2026)
 
 - **Sources** : R02 § VII.1.4 p. 39 (population, industries, VI, VP et limite de population disparaissent, « le monde
   devient forcément neutre ») ; I26, PC18 pour la seule bombe ; NBL-D98, NBL-D101, NBL-D106.
@@ -8213,6 +8213,53 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Reste levé** : tirs sur le monde, robots et cargaisons de populations sur une mine (PC18) ; bombe et attaque de robots
   du même joueur sur un même monde (PC20).
 - **Tests** : `tests/test_partie_complete_bombes.py`.
+
+## NBL-D338 — Trésors de `complet/1` : la pièce suit toujours son support (acceptée le 23 décembre 2026)
+
+- **Source** : R02 § III.6 pp. 12–13 (un trésor est sur un monde ou dans une flotte, ses points vont au propriétaire).
+- **Décision** (`complet/1` seulement) : un trésor reste sur son monde ou dans sa flotte, quel que soit l'ordre ou l'étape
+  qui en change le propriétaire, l'orbite ou les vaisseaux : émigration, conversion, robots, bombe, cession,
+  construction, combat. Seuls un chargement, un déchargement ou un transfert de trésor le déplacent. C'est une
+  interprétation du projet : R02 ne cite aucun autre cas de déplacement ou de perte.
+- **Effet** : `contenant_de_tresor_non_statique` ne se lève plus dans ce profil. Les profils antérieurs gardent leurs repères.
+- **Remplace** la partie de PC31 qui prévoyait de traiter ces cas un par un.
+- **Tests** : `tests/test_partie_complete_supports_tresors.py` ; oracle `oracle_treasures` de `partie_complete_mesure.py`.
+
+## NBL-D339 — Un cas non prévu rend un ordre sans effet, il n'arrête plus le tour (acceptée le 23 décembre 2026)
+
+- **Origine** : plan simplifié validé par le propriétaire le 23 décembre 2026. Choix du projet, sans source dans R02.
+- **Décision** (`complet/1` seulement) : quand la résolution lève sur une combinaison qu'aucune règle codée ne traite,
+  un ordre est retiré, publié « sans effet », et le tour est refait sans lui, jusqu'à ce qu'il se résolve
+  (`nebula.fallback.resolve_turn`). Le tour suivant doit aussi pouvoir s'ouvrir.
+- **Ordre retiré** : celui dont le retrait seul débloque le tour, le plus tardif dans l'ordre des poids ; à poids égal, le
+  départage est une empreinte de la partie, du tour et de l'ordre, que ni le rang de saisie ni le joueur ne changent. Si
+  aucun ne suffit seul, le plus tardif du plus petit groupe bloquant. Mêmes entrées et mêmes tirages : même résultat.
+- **Information** : le joueur lit que son ordre est sans effet parce que les règles codées ne traitent pas ce cas. Le code
+  ne lui est pas donné, car il peut révéler un élément caché. L'arbitre lit les codes et leur nombre, sans joueur ni ordre.
+- **Lèvent encore** : un tirage manquant ou hors borne, un tour impossible même sans aucun ordre, tous les autres profils.
+- **Conséquences** : NBL-D70 et PC2 ne s'imposent plus à `complet/1`. Un lot accepté au dépôt peut contenir un ordre qui
+  restera sans effet. La garde du dépôt demeure, sans être affinée. Un cas non tranché ne bloque plus un lot : il va à la
+  liste des règles à écrire, dans l'ordre où les parties le rencontrent.
+- **Vérification par rejeu** : un plan de tirages injecté ne contient que les tirages du résultat final. Le tour est alors
+  refait sans les ordres déjà marqués. Avec une graine, comme dans une vraie partie, les essais sont refaits aussi.
+- **Tests** : `tests/test_ordre_sans_effet.py`. **Mesure** : `tests/parties_entieres_mesure.py`, 300 parties avec trésors (270 petites, 30 moyennes), 6 000 tours, 367 159 ordres déposés : 300 terminées,
+  0 arrêtée ; 206 tours avec un ordre sans effet (3,4 %) ; rejeux identiques, oracles sans écart.
+
+## NBL-D340 — Reprise allégée : intégrité du fichier, sans recalcul des règles (acceptée le 23 décembre 2026)
+
+- **Origine** : plan simplifié validé par le propriétaire, qui a aussi validé le retrait des tests correspondants.
+- **Décision** (tous les profils) : la reprise ne recalcule plus aucune règle du jeu et ne cherche plus à reconnaître un
+  résultat falsifié par quelqu'un qui aurait réécrit la base et son empreinte. Ce cas n'est pas une menace retenue : qui
+  peut réécrire la base du serveur peut aussi réécrire le programme.
+- **Restent contrôlés** : empreinte et version du fichier, schéma fermé de types, dépôts et reçus, gel du lot, accord,
+  plan de tirages, identité du résultat (partie, tour, révision, profil, joueurs), concordance des tirages, type et
+  rattachement des rapports, instantané suivant (NBL-D330).
+- **Demeure** : un tour enregistré n'est jamais recalculé par une lecture ou une reprise. La vérification par rejeu
+  (NBL-D329) refait la partie à la demande et détecte un résultat qui s'écarte des règles.
+- **Remplace** les parties « point de reprise » des décisions antérieures qui citent une fonction `_valid_*` de
+  `_checkpoint.py`, dont NBL-D162, NBL-D186 à D190, NBL-D225 à D232, NBL-D249, NBL-D267, NBL-D297, NBL-D309 à D312, NBL-D324
+  à D328. Leurs règles de jeu ne changent pas.
+- **Tests** : `tests/test_durable.py`, `tests/test_partie_complete_rejeu.py`, `tests/test_partie_complete_garde.py`.
 
 ## Hors périmètre de la référence documentaire
 

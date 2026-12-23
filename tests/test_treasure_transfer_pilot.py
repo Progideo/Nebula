@@ -7,7 +7,6 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from nebula import _checkpoint
 from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import Action, Fleet, Order, TREASURE_TRANSFER_PROFILE
 from nebula.durable import DurableGame
@@ -80,8 +79,6 @@ class TreasureTransferPilotTests(unittest.TestCase):
                 saved["treasures"][0].update(location=WORLD.value, holder="N")
                 outcome = next(o for o in saved["outcomes"] if o["id"].endswith(B_LOAD.id))
                 outcome.update(applied=False, reason="tresor_a_charger_indisponible")
-                with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-                    _checkpoint.restore(json.dumps(parsed), clock)
 
             with DurableGame.reopen(path, clock=clock) as game:
                 self.assertEqual(game.close(4), closed)

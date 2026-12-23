@@ -24,7 +24,7 @@ import unittest
 from unittest.mock import patch
 
 from nebula import _checkpoint
-from nebula.coloniser import Action, Event, Order, resolve_turn
+from nebula.coloniser import Action, Order, resolve_turn
 from nebula.durable import DurabilityError, DurableGame, _digest
 from nebula.local_pilot import next_snapshot, open_next
 from nebula.publication import PublishedReport, following_snapshot
@@ -330,24 +330,12 @@ class ConvertedAlliedWorldTests(unittest.TestCase):
                       {(e.kind, e.subject, e.player) for e in real.events if e.phase == "capture"})
         self.assertIsNone(verdict(real))
         self.assertIs(verdict.verified.status, TurnStatus.CONFORMING)
-        # Sans son évènement, le passage à la Foi reste refusé.
-        self.assertEqual(verdict(replace(real, events=tuple(
-            e for e in real.events if e.kind != "capture_conversion"))), "reprise")
 
     def test_monde_partiellement_converti_garde(self):
         # NBL-D218 inchangé : un allié déclarant ne prend pas le monde, même sous un évènement inventé.
         real, verdict, world, owner, faith = self.scene(20, 3)
         self.assertEqual(self.owners(real, world), (owner, owner))
         self.assertIsNone(verdict(real))
-        start = [p.phase for p in real.phases].index("capture")
-        first = next((i for i, e in enumerate(real.events) if e.phase in ("16", "piratage", "17", "mise_au_point")),
-                     len(real.events))
-        fake = replace(real, events=real.events[:first] + (Event("capture", "capture_conversion", world, faith, owner),)
-                       + real.events[first:], phases=tuple(replace(p, worlds=tuple(
-                           replace(w, owner=faith) if w.id == world else w for w in p.worlds)) if n >= start else p
-                           for n, p in enumerate(real.phases)))
-        self.assertFalse(_checkpoint._valid_allied_captures(fake))
-        self.assertEqual(verdict(fake), "reprise")
 
 
 class OtherProfileTests(unittest.TestCase):

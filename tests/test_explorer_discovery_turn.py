@@ -4,13 +4,11 @@ R02 § VI.6 et VI.6.1 pp. 32–33, § VIII.1 p. 47 ; NBL-D30, D32 à D34, D36.
 """
 
 from dataclasses import asdict, replace
-import json
 from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from nebula import _checkpoint
 from nebula.coloniser import (
     EXPLORER_DISCOVERY_PROFILE, ROUTE_PROFILE, Action, CombatPlayer, Fleet, FrozenOrders, InvalidTurn, Order,
     UnsupportedScenario, World, resolve_turn,
@@ -208,16 +206,6 @@ class ExplorerDiscoveryDurableTests(unittest.TestCase):
                 game.close(4)
                 game.prepare_seed(4, "42" * 32)
                 game.resolve(4)
-                _, _, payload = game._read()
-                # Un départ dont le titulaire change dans le point de reprise est refusé.
-                parsed = json.loads(payload)
-                parsed["turns"][0]["result"]["exploration"]["starts"][1]["initial_owner"] = "C"
-                with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-                    _checkpoint.restore(json.dumps(parsed), clock)
-                parsed = json.loads(payload)
-                del parsed["turns"][0]["result"]["exploration"]
-                with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-                    _checkpoint.restore(json.dumps(parsed), clock)
             with DurableGame.reopen(path, clock=clock) as game:
                 game.publish(4)
                 own = game.report("compte-C").score

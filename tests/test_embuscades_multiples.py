@@ -11,16 +11,13 @@ résout comme un tir concentré, et ses contrôles de reprise sont faits par `_v
 from dataclasses import replace
 import unittest
 
-from nebula import _checkpoint
 from nebula import coloniser as engine
 from nebula.coloniser import Fleet, RouteOrder, Action, UnsupportedScenario
 import parite_fuzz
 from parite_fuzz import before_o
 from test_ambush_turn import ROUTE, STATE, run
-from test_flottes_presentes import edit_frames, flatten
 from test_research_turn import record
 from test_trajets_lancables import resolve, restore_forged
-import test_trajets_croises as k
 
 PROFILES = {v.slice: v for v in vars(engine).values() if isinstance(v, engine.Profile)}
 # FA (A) traverse N, où FB (B) est en guerre ; FV (B) traverse N en sens inverse, où FG (A) est en guerre.
@@ -28,12 +25,6 @@ CROSS = RouteOrder("croiser", "B", Action.ROUTE, "FV", path=("N", "A0"))
 GUARD = Fleet("FG", "A", "N", 4, 0, 0, False)
 VOYAGER = Fleet("FV", "B", "B0", 12, 0, 0)
 BOTH = replace(STATE, fleets=STATE.fleets + (GUARD, VOYAGER))
-
-
-def routes_valid(state, orders, result):
-    """Lot Q, bloc D : le contrôle des trajets croisés délègue les embuscades à `_valid_result_routes`."""
-    return (_checkpoint._valid_crossed_routes(state, orders, result)
-            and _checkpoint._valid_result_routes(state, orders, result))
 
 
 def ambush_events(result, subject):
@@ -54,7 +45,6 @@ class CrossingMoverAmbushTests(unittest.TestCase):
                 self.assertIn("embuscade", [e.kind for e in ambush_events(both, ident)])
                 self.assertEqual(ambush_events(both, ident), ambush_events(alone, ident))
                 self.assertEqual(record(both.final.fleets, ident), record(alone.final.fleets, ident))
-        self.assertTrue(routes_valid(BOTH, (ROUTE, CROSS), both))
 
     def test_multiple_authors_now_resolve(self):
         cases = {
@@ -69,7 +59,6 @@ class CrossingMoverAmbushTests(unittest.TestCase):
                 result = run(ROUTE, CROSS, state=state)
                 authors = {e.target for e in result.events if e.subject == "FA" and e.kind.endswith("_embuscade")}
                 self.assertLessEqual(authors, {"FB", "FH"})
-                self.assertTrue(routes_valid(state, (ROUTE, CROSS), result))
 
     def test_route_emptied_by_fire_with_ambushed_crossing_mover_restores(self):
         """Lot P : FA, vidé par le tir de FS (poids 14), ne traverse rien ; FV, qui le croise, est pris en embuscade
@@ -85,43 +74,14 @@ class CrossingMoverAmbushTests(unittest.TestCase):
         self.assertEqual([(e.kind, e.target) for e in ambush_events(result, "FV")],
                          [("saut_trajet", "N"), ("embuscade", "N"), ("perte_vc_embuscade", "FG"),
                           ("saut_trajet", "A0")])
-        self.assertTrue(routes_valid(state, orders, result))
         lots = (("A", (ROUTE,)), ("B", (CROSS, fire)))
         self.assertIsNone(restore_forged(1, state, lots, lambda r: r))
-        forged = k.edit_events(lambda e: replace(e, target="FS")
-                               if e.kind == "perte_vc_embuscade" and e.subject == "FV" else e)
-        self.assertFalse(routes_valid(state, orders, forged(result)))
-        self.assertEqual(restore_forged(1, state, lots, flatten(forged)), "point_de_reprise_incoherent")
-
-    def test_checkpoint_refuses_forged_crossing_mover_ambush(self):
-        legit = run(ROUTE, CROSS, state=BOTH)
-        orders = (ROUTE, CROSS)
-
-        def events(change):
-            out = []
-            for e in legit.events:
-                e = change(e) if e.subject == "FV" else e
-                if e is not None:
-                    out.extend(e if isinstance(e, tuple) else (e,))
-            return replace(legit, events=tuple(out))
-        forges = {
-            "auteure_changee": events(lambda e: replace(e, target="FB") if e.kind.startswith("perte_") else e),
-            "embuscade_retiree": events(lambda e: None if e.kind == "embuscade" else e),
-            "embuscade_deplacee": events(lambda e: replace(e, target="A0") if e.kind == "embuscade" else e),
-            "perte_negative": events(lambda e: replace(e, amount=-1) if e.kind == "perte_vc_embuscade" else e),
-            "auteure_en_paix": edit_frames(lambda f: replace(f, peaceful=True) if f.id == "FG" else f)(legit),
-            "seconde_flotte_en_guerre": replace(legit, phases=tuple(replace(p, fleets=tuple(sorted(
-                p.fleets + (Fleet("FZ", "A", "N", 1, 0, 0, False),), key=lambda f: f.id))) for p in legit.phases)),
-        }
-        for name, forged in forges.items():
-            with self.subTest(name):
-                self.assertFalse(routes_valid(BOTH, orders, forged))
 
 
 class GalaxyTests(unittest.TestCase):
     """Tour d'une galaxie de `parite_fuzz` : départ d'un monde croisé, pris en embuscade et vidé (NBL-D167)."""
 
-    def test_galaxy_resolves_restores_and_refuses_forgeries(self):
+    def test_galaxy_resolves_restores(self):
         seed, state, lots = next(parite_fuzz.l_cases(PROFILES["mines-population-locale/1"], (102,),
                                                      played=parite_fuzz.o_rule_played))
         result, refusal = resolve(state, lots, seed)
@@ -132,21 +92,6 @@ class GalaxyTests(unittest.TestCase):
                          [("saut_trajet", "W0"), ("embuscade", "W0"), ("perte_vc_embuscade", "F2"),
                           ("perte_vt_embuscade", "F2"), ("perte_mp_embuscade", "F2")])
         self.assertIsNone(restore_forged(seed, state, lots, lambda r: r))
-
-        def on(kind, change):
-            return k.edit_events(lambda e: change(e) if e.kind == kind and e.subject == "F0" else e)
-        forges = {
-            "auteure_changee": on("perte_vc_embuscade", lambda e: replace(e, target="F1")),
-            "embuscade_retiree": on("embuscade", lambda e: None),
-            "perte_negative": on("perte_vt_embuscade", lambda e: replace(e, amount=-1)),
-            "auteure_en_paix": edit_frames(lambda f: replace(f, peaceful=True) if f.id == "F2" else f),
-            "seconde_flotte_en_guerre": lambda r: replace(r, phases=tuple(replace(p, fleets=tuple(sorted(
-                p.fleets + (Fleet("FZ", "A", "W0", 1, 0, 0, False),), key=lambda f: f.id))) for p in r.phases)),
-            "trajet_poursuivi": k.move_fleet("F0", "W4"),
-        }
-        for name, forge in forges.items():
-            with self.subTest(name):
-                self.assertEqual(restore_forged(seed, state, lots, flatten(forge)), "point_de_reprise_incoherent")
 
 
 class CompareTests(unittest.TestCase):

@@ -9,7 +9,9 @@ from enum import Enum
 from typing import Optional
 
 from . import publication
+from ._checkpoint import DrawPlan
 from .durable import DurableGame
+from .fallback import replay_without, unforeseen_code
 
 
 class TurnStatus(str, Enum):
@@ -58,7 +60,12 @@ def _verify_turn(app, plans, number: int) -> TurnVerification:
     try:
         # Par le module `publication`, comme la résolution officielle : les tests qui interdisent tout recalcul
         # remplacent ce nom et voient donc aussi un rejeu lancé d'ici.
-        result = publication.resolve_turn(stored.initial, stored.batch, plans[number].draw)
+        plan = plans[number]
+        idle = tuple(outcome for outcome in stored.result.outcomes if unforeseen_code(outcome))
+        if idle and type(plan) is DrawPlan:
+            result = replay_without(stored.initial, stored.batch, plan.draw, idle)
+        else:
+            result = publication.resolve_turn(stored.initial, stored.batch, plan.draw)
     except Exception:  # Le motif peut nommer un ordre ou un objet caché : seule la famille de l'écart est rendue.
         return TurnVerification(number, TurnStatus.DIVERGENT, Divergence.ENGINE_REFUSAL)
     # Égalité des dataclasses : même classe et mêmes champs, tuples comparés dans l'ordre.
