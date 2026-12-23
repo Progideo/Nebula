@@ -135,7 +135,8 @@ def _load_categories():
     section = text.split("### 5.8", 1)[-1].split("\n## ", 1)[0] if "### 5.8" in text else ""
     for line in section.splitlines():
         cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
-        if len(cells) >= 2 and cells[1] in ("structurel", "interaction S2", "interaction S3", "information cachée"):
+        # Quatre colonnes : le tableau du classement, pas les tableaux de mesures passées, qui citent des codes retirés.
+        if len(cells) == 4 and cells[1] in ("structurel", "interaction S2", "interaction S3", "information cachée"):
             CATEGORIES[cells[0]] = cells[1]
 
 
