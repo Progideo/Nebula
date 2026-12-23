@@ -72,20 +72,25 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         mark = sha256(f"{state.game}\0{state.turn}\0{order.id}".encode()).hexdigest()
         return -int(CATALOGUE[order.action].phase), mark
 
-    orders, idle = list(batch.orders), []
+    def attempt(some):
+        # Le moteur reçoit toujours les ordres dans leur rang d'origine, quel que soit celui des essais.
+        kept = {o.id for o in some}
+        return _attempt(state, batch, source, tuple(o for o in batch.orders if o.id in kept))
+
+    orders, idle = sorted(batch.orders, key=last_first), []
     while error is not None:
-        code = str(error).partition(":")[0]
-        for order in sorted(orders, key=last_first):
+        for order in orders:
             rest = [o for o in orders if o is not order]
-            result, remaining = _attempt(state, batch, source, rest)
+            result, remaining = attempt(rest)
             if remaining is None:
                 break
         else:
-            # Aucun ordre ne débloque seul : plusieurs causes. En retirer une, puis recommencer.
-            group = _smallest_blocking(orders, lambda some: _attempt(state, batch, source, some)[1] is not None)
-            order = min(group, key=last_first)
+            # Aucun ordre ne débloque seul : plusieurs causes. En retirer une, avec son propre code, puis recommencer.
+            group = _smallest_blocking(orders, lambda some: attempt(some)[1] is not None)
+            order, error = group[0], attempt(group)[1]
             rest = [o for o in orders if o is not order]
-            result, remaining = _attempt(state, batch, source, rest)
+            result, remaining = attempt(rest)
+        code = str(error).partition(":")[0]
         idle.append(Outcome(order.id, order.player, CATALOGUE[order.action].phase, False, f"{UNFORESEEN}:{code}"))
         orders, error = rest, remaining
     return replace(result, outcomes=result.outcomes + tuple(idle))

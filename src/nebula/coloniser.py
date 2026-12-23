@@ -4161,11 +4161,13 @@ def _apply_world_plunder(state, worlds, orders, players, events, outcome, *, eff
     return plundered, points
 
 
-def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False, on_capture=None, alliances=frozenset()):
+def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False, on_capture=None, alliances=frozenset(),
+                  people=MappingProxyType({})):
+    # `people` : populations à bord, {flotte: nombre}, qui partagent la place des MP (NBL-D341).
     # Lot « Alliances » (NBL-D176) : le Pirate ne prend pas les flottes de ses alliés ; elles comptent contre lui.
     captures = (plan_piracy(worlds, fleets, players, alliances=alliances) if alliances
                 else plan_piracy(worlds, fleets, players))
-    excess = {fleet_id: ownership_cargo_overflow(fleets[fleet_id], players[pirate].car)
+    excess = {fleet_id: ownership_cargo_overflow(fleets[fleet_id], players[pirate].car, people.get(fleet_id, 0))
               for fleet_id, pirate in captures}
     if not lose_excess and any(excess.values()):
         raise UnsupportedScenario("cargaison_piratage_hors_tranche")
@@ -4873,6 +4875,27 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         people.update(aboard)
         people.update(robot_cargo)
         return dict(people)
+
+    def hand_over_cargo(phase):
+        # NBL-D341 (PC24), dans `complet/1` : les populations à bord suivent la flotte piratée ou offerte. Une flotte ne
+        # porte que des convertis de la Foi de son propriétaire : ceux d'un autre redeviennent non convertis. Ce qui
+        # dépasse la place du preneur, une fois les MP perdus, est perdu au prorata, sans destruction comptée.
+        for ident, count in sorted(carried_people().items()):
+            fleet = fleets[ident]
+            if not count or fleet.owner == cargo_owners[ident]:
+                continue
+            cargo_owners[ident] = fleet.owner
+            lapsed = aboard.pop(ident, 0)
+            if lapsed:
+                population_cargo[ident] = population_cargo.get(ident, 0) + lapsed
+                events.append(Event(phase, "convertis_a_bord_sans_foi", ident, fleet.owner, amount=lapsed))
+            lost = max(0, fleet.cargo_mp + count - (fleet.vc + fleet.vt * players[fleet.owner].car))
+            shares = _split_cargo_loss(lost, population_cargo.get(ident, 0), robot_cargo.get(ident, 0))
+            for cargo, amount, kind in zip((population_cargo, robot_cargo), shares, ("populations", "robots")):
+                if amount:
+                    cargo[ident] -= amount
+                    events.append(Event(phase, f"perte_{kind}_changement_proprietaire", ident, fleet.owner,
+                                        amount=amount))
 
     martyrs = Counter()  # Lot C5 (NBL-D134) : 2 points par martyr, à sa Foi (R02 § VI.4 p. 29).
     # Lot C2 (NBL-D116) : populations transportées que chaque tireur détruit au poids 14.
@@ -6274,8 +6297,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _apply_piracy(
             worlds, fleets, players, events, lose_excess=cargo_ownership_supported(state.profile),
             **({} if alliance_grants is None else {"alliances": frozenset(alliance_grants)}),  # NBL-D176
+            **({"people": carried_people()} if complete_supported(state.profile) else {}),  # NBL-D341
             on_capture=accept_treasure_piracy if treasure_holders and treasure_piracy_supported(state.profile) else None,
         )
+        if complete_supported(state.profile):
+            hand_over_cargo("piratage")
         if blockades is not None and blockade_retake_supported(blockade_rules):
             # NBL-D55 : comme à l'étape de capture, le piratage automatique change
             # l'orbite (propriétaire et posture des flottes prises), pas le budget
@@ -6302,7 +6328,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     if key in treasure_holders:
                         treasure_holders[key] = (worlds[world_id].owner,)
         resolve_gifts = resolve_fleet_gifts_v2 if cargo_ownership_supported(state.profile) else resolve_fleet_gifts_v1
-        gifts = resolve_gifts(batch, tuple(fleets.values()), tuple(players.values()), batch.name_binding.reports)
+        gifts = resolve_gifts(batch, tuple(fleets.values()), tuple(players.values()), batch.name_binding.reports,
+                              **({"people": carried_people()} if complete_supported(state.profile) else {}))
         if treasure_holders and treasure_fleet_gift_supported(state.profile):
             after_gifts = {fleet.id: fleet for fleet in gifts.fleets}
             for event in gifts.events:
@@ -6324,6 +6351,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         fleets.update((f.id, f) for f in gifts.fleets)
         events.extend(gifts.events)
         outcomes.extend(gifts.outcomes)
+        if complete_supported(state.profile):
+            hand_over_cargo("17")
         frame("17")
 
     if blockades is not None and blockade_follow_supported(blockade_rules):

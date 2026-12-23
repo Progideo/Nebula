@@ -1147,13 +1147,6 @@ class AnchorReviewTests(unittest.TestCase):
     def on(ident, change):
         return lambda item: change(item) if item.id == ident else item
 
-    def checked(self, real, verdict, forgeries):
-        self.assertIsNone(verdict(real))  # Le résultat réel est repris : aucun faux refus.
-        self.assertTrue(forgeries)
-        self.assertTrue(all(fake != real for fake in forgeries.values()))
-        self.assertEqual({name: verdict(fake) for name, fake in forgeries.items()},
-                         dict.fromkeys(forgeries, "reprise"))
-
     # ----------------------------------------------------------------- B1 : monde bombé (NBL-D324)
 
     def bombed(self, extra=None):
@@ -1173,6 +1166,7 @@ class AnchorReviewTests(unittest.TestCase):
         # Défaut B1 : `_valid_complete_bombs` ne regardait que le cadre « 14 » ; l'historique rétabli à partir d'un
         # cadre suivant était accepté, et le monde bombé repartait pillé au tour suivant.
         home, (real, verdict) = self.bombed()
+        self.assertIsNone(verdict(real))
         final = next(w for w in real.final.worlds if w.id == home.id)
         self.assertEqual((type(final), final.owner, final.population), (World, None, 0))
 
@@ -1180,6 +1174,7 @@ class AnchorReviewTests(unittest.TestCase):
         # Seule exception de la règle : un `pillage_monde` du tour donne le rang 1. Ici le pillage est refusé (le
         # monde bombé n'a plus de propriétaire) : aucun historique, et le résultat réel est repris.
         home, (real, verdict) = self.bombed(Action.PLUNDER_WORLD)
+        self.assertIsNone(verdict(real))
         self.assertFalse([e for e in real.events if e.kind == "pillage_monde"])
         self.assertEqual([(o.applied, o.reason) for o in real.outcomes if o.id.endswith("p1")],
                          [(False, "pillage_monde_non_possede")])
@@ -1193,6 +1188,7 @@ class AnchorReviewTests(unittest.TestCase):
         home = self.pillaged(self.home(self.P), 3, 1)
         real, verdict = b.cycle(b.scene({}, worlds=(home,)),
                                 {self.P: [Order("p1", self.P, Action.PLUNDER_WORLD, home.id)]})
+        self.assertIsNone(verdict(real))
         self.assertEqual(dict(next(s for s in real.scores if s.player == self.P).motives).get("pillages"), 30)
         final = next(w for w in real.final.worlds if w.id == home.id)
         self.assertEqual((final.plunder_count, final.plunder_countdown), (4, 4))
@@ -1204,6 +1200,7 @@ class AnchorReviewTests(unittest.TestCase):
         home = self.pillaged(self.home(self.P), 1, 3)
         real, verdict = b.cycle(b.scene({}, worlds=(home,)),
                                 {self.P: [Order("p1", self.P, Action.PLUNDER_WORLD, home.id)]})
+        self.assertIsNone(verdict(real))
         self.assertEqual([(o.applied, o.reason) for o in real.outcomes], [(False, "pillage_monde_en_recuperation")])
 
     def test_delai_decremente_a_la_mise_au_point(self):
@@ -1213,6 +1210,7 @@ class AnchorReviewTests(unittest.TestCase):
         home, other = self.pillaged(self.home(self.P), 3, 3), self.home(self.A)
         ready = self.pillaged(self.home(self.E), 2, 0)
         real, verdict = b.cycle(b.scene({}, worlds=(home, ready)), {})
+        self.assertIsNone(verdict(real))
         finals = {w.id: w for w in real.final.worlds}
         self.assertEqual((finals[home.id].plunder_count, finals[home.id].plunder_countdown), (3, 2))
         self.assertEqual((finals[ready.id].plunder_count, finals[ready.id].plunder_countdown), (2, 0))  # Plancher.
@@ -1236,10 +1234,13 @@ class AnchorReviewTests(unittest.TestCase):
                           ("déchargement sans cargaison", lambda f: [Order("d1", self.Ma, Action.UNLOAD_MP, f.id)])):
             with self.subTest(lot=name):
                 home, first, second, (real, verdict) = self.merchant(lot)
+                self.assertIsNone(verdict(real))
+                self.assertEqual([f.cargo_mp for f in real.final.fleets if f.id == second.id], [0])
 
     def test_cargaison_et_stock_avec_un_chargement_reel(self):
         home, first, second, (real, verdict) = self.merchant(
             lambda f: [Order("c1", self.Ma, Action.LOAD_MP, f.id, None, 5)])
+        self.assertIsNone(verdict(real))
         self.assertEqual([(e.subject, e.amount) for e in real.events if e.kind == "chargement_mp"], [(first.id, 5)])
 
     def test_cargaison_d_une_flotte_piratee(self):
@@ -1255,15 +1256,11 @@ class AnchorReviewTests(unittest.TestCase):
                      fe.id: (calm.id, {"vc": 3, "vt": 2, "cargo_mp": 3 + 2 * (cars[self.P] + 1), "peaceful": True})},
                     players=players)
         real, verdict = b.cycle(g, {})
+        self.assertIsNone(verdict(real))
         self.assertEqual([(e.subject, e.amount) for e in real.events
                           if e.kind == "perte_mp_changement_proprietaire"], [(fe.id, 2)])
         taken = next(f for f in real.final.fleets if f.id == fe.id)
         self.assertEqual((taken.owner, taken.cargo_mp), (self.P, 3 + 2 * cars[self.P]))
-
-    def test_suite_des_cadres(self):
-        # Les règles par cadre supposent la suite de cadres de `complet/1` : un cadre « 13 » ou « 14 » ajouté, un
-        # cadre retiré ou renommé sont refusés.
-        home, first, second, (real, verdict) = self.merchant(None)
 
     # ----------------------------------------------------------------- M2 : monde pillé (NBL-D327)
 
@@ -1273,6 +1270,7 @@ class AnchorReviewTests(unittest.TestCase):
         b = self.bench
         home = self.home(self.E)
         real, verdict = b.cycle(b.scene({}), {self.E: [Order("p1", self.E, Action.PLUNDER_WORLD, home.id)]})
+        self.assertIsNone(verdict(real))
         lost = next(e.amount for e in real.events if e.kind == "pillage_monde")
         k, last = self.index(real, "16"), len(real.phases) - 1
         self.assertGreater(lost, 0)

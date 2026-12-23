@@ -127,17 +127,6 @@ class OtherGuardTests(unittest.TestCase):
         unload = order("u", Action.UNLOAD_MP, "F", amount=2)
         self.assertEqual(codes(G.complete_diagnostics(v, (vp, unload), own_car=3)), {})
 
-    def test_gift_of_loaded_fleet(self):
-        loaded = OwnPopulationFleet("F", "A", 2, 0, 0, True, 2)
-        gift = order("g", Action.GIFT_FLEET, "F", "J1")
-        self.assertEqual(codes(G.complete_diagnostics(view([loaded], {"A": HOME}), (gift,))),
-                         {G.GIFT_CARGO: ("g",)})
-        empty = OwnPosturedFleet("F", "A", 2, 0, 3, True)
-        self.assertEqual(codes(G.complete_diagnostics(view([empty], {"A": HOME}), (gift,))), {})
-        load = order("c", Action.LOAD_POPULATION, "F", amount=1)
-        self.assertEqual(codes(G.complete_diagnostics(view([empty], {"A": HOME}), (gift, load))),
-                         {G.GIFT_CARGO: ("g",)})
-
     def test_meva_cm_on_crowded_world(self):
         crowded = WorldDetails("J0", 25, 20, 0, 0, 0, 0, 0)
         fleet = OwnPosturedFleet("F", "A", 3, 0, 0, False)
@@ -165,29 +154,6 @@ class OtherGuardTests(unittest.TestCase):
         bare = robot_details(WorldDetails("J1", 5, 20, 0, 0, 0, 0, 0))
         self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": bare}), (meva,))), {})
         self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": short}), (replace(meva, target="P"),))), {})
-
-    def test_loaded_fleet_exposed_to_piracy(self):
-        # NBL-D301 : 3 VC en guerre portent 3 populations ; une flotte d'autrui de 5 vaisseaux sur l'orbite peut être
-        # celle d'un Pirate en guerre. Mettre la flotte en paix la laisse sans défense (5 ≥ 3 × 0).
-        from nebula.knowledge import TotalFleet
-        fleet = OwnPopulationFleet("F", "W", 3, 0, 0, False, 3)
-        guard = OwnPosturedFleet("G", "W", 9, 0, 0, True)
-        pirate = (TotalFleet("P1", "J1", "W", 5),)
-        v = view([fleet, guard], {"W": WorldDetails(None, 17, 28, 0, 12, 0, 0, 0)})
-        peace = order("p", Action.SET_PEACE, "F")
-        self.assertEqual(codes(G.complete_diagnostics(v, (peace,), foreign_fleets=pirate)), {G.PIRACY_CARGO: ("p",)})
-        # Sans flotte d'autrui, ou face à moins du triple des forces restantes, rien.
-        self.assertEqual(codes(G.complete_diagnostics(v, (peace,))), {})
-        war = order("w", Action.SET_WAR, "G")
-        self.assertEqual(codes(G.complete_diagnostics(v, (peace, war), foreign_fleets=pirate)), {})
-        # Rompre une alliance envers ce joueur, ou envoyer une flotte chargée sur l'orbite, est refusé de même.
-        weak = (TotalFleet("P1", "J1", "W", 9),)
-        enemy = order("e", Action.DECLARE_ENEMY, "J0", "J1")
-        self.assertEqual(codes(G.complete_diagnostics(v, (enemy,), foreign_fleets=weak)), {G.PIRACY_CARGO: ("e",)})
-        far = replace(fleet, world="A")
-        move = order("m", Action.MOVE, "F", "W")
-        self.assertEqual(codes(G.complete_diagnostics(view([far, guard], {"W": HOME, "A": HOME}), (move,),
-                                                      foreign_fleets=pirate)), {G.PIRACY_CARGO: ("m",)})
 
 
 class DepositTests(unittest.TestCase):

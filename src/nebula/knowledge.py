@@ -1398,8 +1398,7 @@ def validate(
         # le brouillon l'annoncent comme le dépôt.
         from ._complete_guard import complete_diagnostics
         diagnostics.extend(Diagnostic(*found) for found in complete_diagnostics(
-            view, orders, foreign_fleets=foreign_fleets, own_role=own_role, own_car=own_car,
-            own_pending_mines=own_pending_mines))
+            view, orders, own_role=own_role, own_car=own_car, own_pending_mines=own_pending_mines))
     return Review(tuple(diagnostics))
 
 

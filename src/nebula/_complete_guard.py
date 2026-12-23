@@ -14,7 +14,9 @@ seulement (donc aussi par l'aperçu, `knowledge.preview`, et le brouillon) : auc
 
 from collections import Counter, defaultdict
 
-from .coloniser import FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, POSTURES, VESSEL_TRANSFERS, Action
+from .coloniser import (
+    FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, POPULATION_LOADS, POSTURES, VESSEL_TRANSFERS, Action,
+)
 
 MEVA_CARGO = "cargaison_et_meva_hors_tranche"
 MEVA_CARGO_CONDITION = "place_apres_meva_a_verifier"
@@ -83,7 +85,6 @@ HUMAN_UNLOADS = (Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD
 ROBOTIZED_UNLOAD = "dechargement_sur_monde_robotise_hors_tranche"
 MARKET = "propriete_du_marche_hors_tranche"
 TRANSFER_CARGO = "cargaison_transfert_hors_tranche"
-GIFT_CARGO = "cargaison_cadeau_hors_tranche"
 MINE_CROWDING = "surpopulation_et_mine_hors_tranche"
 # Ordres propres qui peuvent changer le propriétaire du monde d'orbite de la flotte (poids 5 à 14).
 OWNER_CHANGERS = (Action.DROP_BOMB, Action.FIRE_POPULATIONS, Action.ROBOT_ATTACK, Action.UNLOAD_ROBOTS)
@@ -174,22 +175,6 @@ def transfer_cargo_diagnostics(fleets, fresh, orders, car, player, openings):
         if cargo > capacity:
             ids |= ships
     return [("erreur", TRANSFER_CARGO, tuple(sorted(ids)))] if ids else []
-
-
-def gift_cargo_diagnostics(fleets, orders, people):
-    """NBL-D293 : cadeau (« F_f G j », poids 17) d'une flotte qui porte ou charge des populations (I18, lot S3, PC24).
-
-    La cession d'une flotte chargée de populations change le propriétaire de leur cargaison ; la résolution lève
-    `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` au cadre du poids 17. Refus, code
-    `cargaison_cadeau_hors_tranche`, si la flotte publiée porte des non-convertis, des convertis ou des robots, ou si
-    le lot lui en fait charger au poids 13 (un déchargement du poids 5 peut être refusé : il ne lève pas le refus).
-    Le cadeau d'une flotte chargée de MP seules reste résolu (excédent perdu, D19).
-    """
-    from .coloniser import POPULATION_LOADS
-    loading = {o.subject for o in orders if o.action in POPULATION_LOADS}
-    ids = [o.id for o in orders if o.action is Action.GIFT_FLEET and o.subject in fleets
-           and (people(fleets[o.subject]) or o.subject in loading)]
-    return [("erreur", GIFT_CARGO, tuple(sorted(ids)))] if ids else []
 
 
 # Robots du lot qui arrivent sur le monde d'orbite de la flotte (poids 14 et 5).
@@ -291,117 +276,6 @@ def meva_mine_diagnostics(fleets, fresh, orders, people):
         if details.population + arriving[ident] - leaving[ident] > details.cap:
             ids.append(o.id)
     return [("erreur", MINE_CROWDING, tuple(sorted(ids)))] if ids else []
-
-
-PIRACY_CARGO = "cargaison_et_piratage_hors_tranche"
-POPULATION_LOADS = (Action.LOAD_POPULATION, Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS, Action.LOAD_ROBOTS)
-
-
-def piracy_cargo_diagnostics(fleets, orders, foreign_fleets, people):
-    """NBL-D301 : flotte chargée de populations qu'un Pirate d'autrui peut prendre à la mise au point.
-
-    Le piratage automatique (`plan_piracy`) prend toutes les flottes d'une orbite quand les VC en guerre d'un Pirate
-    font au moins le triple des forces en guerre des autres camps ; une flotte prise avec sa cargaison de populations
-    lève (`cargaison_populations_et_perte_de_vaisseaux_hors_tranche`, PC24, lot S3). Le joueur ne connaît ni la classe
-    ni la posture des flottes d'autrui : au pire, toute flotte publiée d'un autre joueur sur le monde est d'un Pirate en
-    guerre, de VC au plus son total publié (ses arrivées et ses renforts, ordres d'autrui, restent une information
-    cachée). Forces propres au plus bas : flottes propres qui restent sur le monde, en guerre après le lot, moins
-    sondages, MEVA et cessions hors de ces flottes ; protections et flottes propres qui arrivent ne comptent pas.
-    Refus, au pire cas, des ordres du lot qui rendent la prise possible sur un monde où une flotte propre porte ou
-    charge des populations : mise en paix, départ d'une flotte en guerre, cessions et dépenses de vaisseaux, arrivée
-    d'une flotte chargée, chargement de populations, rupture d'alliance (« E : j ») envers un joueur présent.
-    """
-    threat = defaultdict(Counter)
-    for f in foreign_fleets:
-        if f.owner is None:
-            continue
-        size = getattr(f, "total", None)
-        threat[f.world][f.owner] += size if size is not None else f.vc + f.vt
-    if not threat:
-        return []
-    peaceful = {ident: getattr(f, "peaceful", False) for ident, f in fleets.items()}
-    published_peace = dict(peaceful)
-    destination = {}
-    for o in orders:
-        if o.subject not in fleets:
-            continue
-        if o.action in POSTURES:
-            peaceful[o.subject] = POSTURES[o.action]
-        elif o.action is Action.MOVE and isinstance(o.target, str):
-            destination[o.subject] = o.target
-        elif o.action is Action.ROUTE and getattr(o, "path", None):
-            destination[o.subject] = o.path[-1]
-    final = {ident: destination.get(ident, f.world) for ident, f in fleets.items()}
-    staying = {ident for ident, f in fleets.items() if final[ident] == f.world}
-
-    def kept(target, world):
-        return target in staying and fleets[target].world == world and not peaceful[target]
-
-    def defenders(world, after):
-        total = 0
-        for ident, f in fleets.items():
-            if f.world != world:
-                continue
-            if not after:
-                total += 0 if published_peace[ident] else f.vc + f.vt
-                continue
-            if ident not in staying or peaceful[ident]:
-                continue
-            total += f.vc + f.vt
-        if after:
-            for o in orders:
-                f = fleets.get(o.subject)
-                if f is None or f.world != world or o.subject not in staying or peaceful[o.subject]:
-                    continue
-                amount = o.amount if type(o.amount) is int and o.amount > 0 else 0
-                if o.action is Action.PROBE_VC:
-                    total -= 1
-                elif o.action is Action.MEVA:
-                    total -= amount
-                elif o.action in VESSEL_TRANSFERS and not VESSEL_TRANSFERS[o.action].source_world:
-                    total -= amount
-                elif o.action in FLEET_TRANSFER_TYPES and not kept(o.target, world):
-                    total -= amount
-        return max(0, total)
-
-    loaded = {o.subject for o in orders if o.action in POPULATION_LOADS and o.subject in fleets}
-    ids = set()
-    for world, owners in sorted(threat.items()):
-        cargo = [ident for ident in fleets if final[ident] == world and (people(fleets[ident]) or ident in loaded)]
-        if not cargo:
-            continue
-        before, after = defenders(world, False), defenders(world, True)
-        strongest = max(owners.values())
-        if not (strongest > 0 and strongest >= 3 * after):
-            continue
-        for o in orders:
-            # Rompre une alliance (« E : j ») peut lever la protection d'un Pirate allié (NBL-D170).
-            if o.action is Action.DECLARE_ENEMY and owners.get(o.target, 0) and owners[o.target] >= 3 * after:
-                ids.add(o.id)
-        new_cargo = any(ident not in staying or (ident in loaded and not people(fleets[ident])) for ident in cargo)
-        if after >= before and not new_cargo:
-            continue  # Sans le lot, la prise (et la levée) était déjà possible : levée de la base sans ordre.
-        for o in orders:
-            f = fleets.get(o.subject)
-            if f is None:
-                continue
-            here, war = f.world == world, not published_peace[o.subject]
-            if o.action in POSTURES:
-                if here and war and POSTURES[o.action] and o.subject in staying:
-                    ids.add(o.id)
-            elif o.action in (Action.MOVE, Action.ROUTE):
-                if here and war and final[o.subject] != world:
-                    ids.add(o.id)
-                elif not here and final[o.subject] == world and o.subject in cargo:
-                    ids.add(o.id)
-            elif here and o.subject in staying and not peaceful[o.subject] and (
-                    o.action in (Action.PROBE_VC, Action.MEVA)
-                    or (o.action in FLEET_TRANSFER_TYPES and not kept(o.target, world))
-                    or (o.action in VESSEL_TRANSFERS and not VESSEL_TRANSFERS[o.action].source_world)):
-                ids.add(o.id)
-            elif o.action in POPULATION_LOADS and here and final[o.subject] == world:
-                ids.add(o.id)
-    return [("erreur", PIRACY_CARGO, tuple(sorted(ids)))] if ids else []
 
 
 BLACK_HOLE_CARGO = "cargaison_populations_et_trou_noir_hors_tranche"
@@ -519,8 +393,7 @@ def pending_mine_crowding_diagnostics(fleets, fresh, orders, pending, people, pl
     return [("erreur", MINE_CROWDING, tuple(sorted(ids)))] if ids else []
 
 
-def complete_diagnostics(view, orders, *, foreign_fleets=(), own_role=None, own_car=None,
-                         own_pending_mines=frozenset()):
+def complete_diagnostics(view, orders, *, own_role=None, own_car=None, own_pending_mines=frozenset()):
     """Refus et conditions du dépôt propres à `complet/1` (lot S1-c), sur la vue publiée et la fiche.
 
     `own_pending_mines` (NBL-D307) : mondes du joueur dont une avance minière attend au registre de l'Explorateur
@@ -545,10 +418,8 @@ def complete_diagnostics(view, orders, *, foreign_fleets=(), own_role=None, own_
     found += robotized_unload_diagnostics(fleets, fresh, orders, robotized)
     if own_role == "marchand":
         found += market_diagnostics(fleets, fresh, orders, _openings)
-    found += gift_cargo_diagnostics(fleets, orders, carried_people)
     found += meva_mine_diagnostics(fleets, fresh, orders, carried_people)
     found += meva_robot_mine_diagnostics(fleets, fresh, orders, robotized, own_pending_mines, view.player)
-    found += piracy_cargo_diagnostics(fleets, orders, foreign_fleets, carried_people)
     found += transfer_cargo_diagnostics(fleets, fresh, orders, own_car, view.player, _openings)
     found += black_hole_cargo_diagnostics(fleets, orders, {w.id for w in view.worlds if isinstance(w, BlackHoleIntel)},
                                           carried_people)

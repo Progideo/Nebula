@@ -88,13 +88,6 @@ def edit_events(change):
     return lambda r: replace(r, events=tuple(x for x in (change(e) for e in r.events) if x is not None))
 
 
-def chain(*forges):
-    def forge(r):
-        for f in forges:
-            r = f(r)
-        return forge
-
-
 # --------------------------------------------------------------------------- Q7, Q8 : embuscades
 
 def ambush_played(state, orders, seed):

@@ -77,9 +77,7 @@ COMPLETE_CODES = frozenset((
     "dechargement_sur_monde_robotise_hors_tranche",
     "propriete_du_marche_hors_tranche",
     "cargaison_transfert_hors_tranche",
-    "cargaison_cadeau_hors_tranche",
     "mine_robotisee_main_d_oeuvre_hors_tranche",
-    "cargaison_et_piratage_hors_tranche",
     "cargaison_populations_et_trou_noir_hors_tranche",  # Revue de S1 (B1, NBL-D306).
 ))
 

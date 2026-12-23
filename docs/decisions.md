@@ -7224,6 +7224,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 ## NBL-D293 — Lot S1-c, bloc 7 : cadeau d'une flotte qui porte ou charge des populations (acceptée le 19 décembre 2026)
 
+> **Retirée par NBL-D341** : la cargaison suit la flotte, il n'y a plus rien à refuser.
+
 - **Constat** : le cadeau d'une flotte chargée de non-convertis, de convertis ou de robots change le propriétaire de
   la cargaison ; la résolution lève au cadre du poids 17 (I18, PC24, lot S3).
 - **Décision** : refus de « F_f G j », code `cargaison_cadeau_hors_tranche`, d'une flotte publiée avec une cargaison de
@@ -7304,6 +7306,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   une information cachée (monde non observé, ordres d'autrui) ou un pire cas que l'échantillon ne réfute pas.
 
 ## NBL-D301 — Lot S1-c, bloc 7 : flotte chargée de populations exposée au piratage (acceptée le 19 décembre 2026)
+
+> **Retirée par NBL-D341** : la cargaison suit la flotte, il n'y a plus rien à refuser.
 
 - **Constat (`gardes_mesure.py complet`, graine 2)** : un lot accepté réduit à « F_f P » (mise en paix d'une flotte en
   guerre qui porte 3 populations, sur une orbite où une flotte pirate de 5 VC est en guerre) levait seul au piratage
@@ -8076,6 +8080,9 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 ## NBL-D331 — Lot S2, bloc 0 : ce que voient la reprise et la vérification (acceptée le 23 décembre 2026)
 
+> **Modifiée par NBL-D340** : la réouverture ne refait plus les contrôles par étape. Tout résultat bien formé est repris ; seule
+> la vérification trouve un écart aux règles.
+
 - **Sources** : NBL-D186, NBL-D190, NBL-D328 à NBL-D330.
 - **Falsifiable à la réouverture, détecté par la vérification** : tout écart du résultat stocké que les contrôles par
   étape laissent passer, soit la liste de NBL-D328 (population d'un monde touché, industries dans leurs bornes,
@@ -8232,7 +8239,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   un ordre est retiré, publié « sans effet », et le tour est refait sans lui, jusqu'à ce qu'il se résolve
   (`nebula.fallback.resolve_turn`). Le tour suivant doit aussi pouvoir s'ouvrir.
 - **Ordre retiré** : celui dont le retrait seul débloque le tour, le plus tardif dans l'ordre des poids ; à poids égal, le
-  départage est une empreinte de la partie, du tour et de l'ordre, que ni le rang de saisie ni le joueur ne changent. Si
+  départage est une empreinte de la partie, du tour et de l'ordre, que le rang dans le lot ne change pas (son
+  identifiant contient le joueur et son numéro de saisie : elle est arbitraire, sans avantage choisi). Si
   aucun ne suffit seul, le plus tardif du plus petit groupe bloquant. Mêmes entrées et mêmes tirages : même résultat.
 - **Information** : le joueur lit que son ordre est sans effet parce que les règles codées ne traitent pas ce cas. Le code
   ne lui est pas donné, car il peut révéler un élément caché. L'arbitre lit les codes et leur nombre, sans joueur ni ordre.
@@ -8241,9 +8249,11 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   restera sans effet. La garde du dépôt demeure, sans être affinée. Un cas non tranché ne bloque plus un lot : il va à la
   liste des règles à écrire, dans l'ordre où les parties le rencontrent.
 - **Vérification par rejeu** : un plan de tirages injecté ne contient que les tirages du résultat final. Le tour est alors
-  refait sans les ordres déjà marqués. Avec une graine, comme dans une vraie partie, les essais sont refaits aussi.
-- **Tests** : `tests/test_ordre_sans_effet.py`. **Mesure** : `tests/parties_entieres_mesure.py`, 300 parties avec trésors (270 petites, 30 moyennes), 6 000 tours, 367 159 ordres déposés : 300 terminées,
-  0 arrêtée ; 206 tours avec un ordre sans effet (3,4 %) ; rejeux identiques, oracles sans écart.
+  refait sans les ordres déjà marqués. Avec une graine, comme dans une vraie partie, les essais sont refaits aussi. Le
+  dossier d'arbitrage (`arbitration_replay`) ne rejoue un tel tour qu'avec une graine.
+- **Tests** : `tests/test_ordre_sans_effet.py`. **Mesure** (`tests/parties_entieres_mesure.py`, après
+  NBL-D341) : 300 parties avec trésors (270 petites, 30 moyennes), 6 000 tours, 363 553 ordres déposés : 300 terminées,
+  0 arrêtée ; 148 tours avec un ordre sans effet (2,5 %) ; rejeux identiques, oracles sans écart.
 
 ## NBL-D340 — Reprise allégée : intégrité du fichier, sans recalcul des règles (acceptée le 23 décembre 2026)
 
@@ -8258,8 +8268,22 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   (NBL-D329) refait la partie à la demande et détecte un résultat qui s'écarte des règles.
 - **Remplace** les parties « point de reprise » des décisions antérieures qui citent une fonction `_valid_*` de
   `_checkpoint.py`, dont NBL-D162, NBL-D186 à D190, NBL-D225 à D232, NBL-D249, NBL-D267, NBL-D297, NBL-D309 à D312, NBL-D324
-  à D328. Leurs règles de jeu ne changent pas.
+  à D328, NBL-D331 et NBL-D332, et la part « reprise » de NBL-D333, NBL-D334 et NBL-D337. Leurs règles de jeu ne changent pas.
 - **Tests** : `tests/test_durable.py`, `tests/test_partie_complete_rejeu.py`, `tests/test_partie_complete_garde.py`.
+
+## NBL-D341 — Les populations à bord suivent la flotte piratée ou offerte (acceptée le 23 décembre 2026)
+
+- **Sources** : R02 § VI.2.2 p. 28 (« Le pirate capture alors toutes les flottes présentes sur le monde avec leur contenu ») ;
+  § V.3 p. 23 (« Un missionnaire est le seul à pouvoir charger ses convertis ») ; NBL-D19, NBL-D115, PC13, PC24.
+- **Défaut** (trouvé en revue) : une flotte chargée prise par un Pirate levait, même sans aucun ordre ; NBL-D339 ne pouvait
+  donc pas terminer le tour.
+- **Décision** (`complet/1` seulement) : non-convertis et robots passent au preneur avec les MP. Ce qui dépasse sa place (VC,
+  VT et CAR du preneur) est perdu : les MP d'abord, puis non-convertis et robots au prorata, la demi-unité aux
+  non-convertis. Cette perte ne compte pas comme une destruction : ni points, ni martyrs.
+- **Convertis à bord** : ils redeviennent non convertis, avant ce partage. PC24 prévoyait qu'ils gardent leur Foi ; choix
+  du projet, sans source, car une flotte ne porte que la Foi de son propriétaire (NBL-D131).
+- **Dépôt** : les refus de NBL-D293 et NBL-D301 (cadeau et piratage d'une flotte chargée) sont retirés, faute d'objet.
+- **Tests** : `tests/test_cargaison_change_de_proprietaire.py`.
 
 ## Hors périmètre de la référence documentaire
 

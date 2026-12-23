@@ -1,6 +1,7 @@
 """Poids 17 de R02, arbitre des cadeaux de flotte."""
 
 from dataclasses import dataclass, field, replace
+from types import MappingProxyType
 
 from ._logistics_turn import ownership_cargo_overflow
 from .coloniser import (
@@ -38,12 +39,15 @@ def resolve_fleet_gifts_v1(batch: FrozenOrders, phase_fleets: tuple[Fleet, ...],
 
 def resolve_fleet_gifts_v2(batch: FrozenOrders, phase_fleets: tuple[Fleet, ...],
                            players: tuple[Player, ...],
-                           prior_names: tuple[PublishedNames, ...]) -> FleetGiftResolution:
-    """Applique les cadeaux selon D19, avec perte immédiate de l'excédent."""
-    return _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, lose_excess=True)
+                           prior_names: tuple[PublishedNames, ...], people=MappingProxyType({})) -> FleetGiftResolution:
+    """Applique les cadeaux selon D19, avec perte immédiate de l'excédent.
+
+    `people` donne les populations à bord, {flotte: nombre}, qui partagent la place des MP (NBL-D341).
+    """
+    return _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, lose_excess=True, people=people)
 
 
-def _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, *, lose_excess):
+def _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, *, lose_excess, people=MappingProxyType({})):
     # Les flottes et joueurs ont été contrôlés par l'arbitre. On lit l'état
     # du début du poids 17, après capture et piratage, sans cadeaux préappliqués.
     if (not isinstance(batch, FrozenOrders) or type(batch.turn) is not int or batch.turn < 1
@@ -72,7 +76,7 @@ def _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, *, lose_exce
         elif fleet is None or fleet.owner != order.player:
             reason = "flotte_non_possedee"
         else:
-            lost = ownership_cargo_overflow(fleet, participants[order.target].car)
+            lost = ownership_cargo_overflow(fleet, participants[order.target].car, people.get(fleet.id, 0))
             if lost and not lose_excess:
                 raise UnsupportedScenario("cargaison_cadeau_hors_tranche")
             fleets[fleet.id] = replace(fleet, owner=order.target, peaceful=True, cargo_mp=fleet.cargo_mp - lost)

@@ -481,7 +481,7 @@ simulations massives à la fin de chaque bloc moteur.
 | Id | Question | Recommandation | Source |
 | --- | --- | --- | --- |
 | PC23 | Pillage d’un monde avec convertis ou robots | Perte d’un tiers au prorata N / C (attesté) ; robots épargnés (attesté) ; points du Pirate dus dans les deux cas ; MP bloquées (NBL-D17). Un monde devenu entièrement converti par le pillage n’est pas pris par la Foi à ce tour (attesté) ; il peut l’être aux tours suivants. « PI » donné par le Missionnaire qui prend le monde au même tour permet le pillage (attesté). Le pillage n’est pas une destruction (PC6). | § VI.2.1 pp. 27–28 ; § VI.4.2 p. 30 |
-| PC24 | Piratage ou cadeau d’une flotte chargée | Tout le contenu suit la flotte : MP, N, C, R, bombe, trésors. Les convertis gardent leur Foi, et N et R passent au nouveau propriétaire. L’excédent de place (CAR du preneur) est perdu selon NBL-D19, MP d’abord, puis populations au prorata (PC13), sans destruction comptée. | § VI.2.2 p. 28 ; § VII.3.6 pp. 43–44 ; NBL-D19 |
+| PC24 | Piratage ou cadeau d’une flotte chargée | Tout le contenu suit la flotte : MP, N, C, R, bombe, trésors. Les convertis redeviennent non convertis (NBL-D341), et N et R passent au nouveau propriétaire. L’excédent de place (CAR du preneur) est perdu selon NBL-D19, MP d’abord, puis populations au prorata (PC13), sans destruction comptée. | § VI.2.2 p. 28 ; § VII.3.6 pp. 43–44 ; NBL-D19 |
 | PC25 | MEVA dans la chaîne principale | MEVA et chargement de trésor au poids 12, sans dépendance. Une flotte chargée dont la MEVA réduit la place perd l’excédent selon NBL-D115 (au lieu de `cargaison_et_meva_hors_tranche`). Une MEVA CM sur un monde pillé avance le compteur, mais l’extraction reste bloquée jusqu’à la fin de la récupération (NBL-D17, D37). Cadeau après MEVA CM : NBL-D38 (code). Une MEVA P sur un monde robotisé relève la limite, sans autre effet. | § VI.6.2 pp. 33–35 ; § VIII.1 p. 46 |
 | PC26 | Plusieurs Explorateurs, trajets croisés | NBL-D30, D31, D32 telles quelles ; trajets croisés (lots K à O) pour toutes les classes. | § VI.6 pp. 33–35 |
 | PC27 | PC du Marchand | +15 par PC qui déconvertit, +1 par PC sans effet, pour le seul Marchand, sur tout monde ordinaire (NBL-D56) ; décompte au poids 9. | § VI.7 p. 35 ; § VIII.1 p. 46 |
@@ -1485,8 +1485,7 @@ with DurableGame.reopen(chemin, clock=horloge_utc) as partie:
 | Écart dans le fichier, empreinte refaite | Réouverture de `complet/1` | Vérification |
 | --- | --- | --- |
 | instantané N+1 qui s'écarte du résultat N | refuse | sans objet : la partie ne s'ouvre pas |
-| résultat hors des contrôles par étape | refuse | sans objet |
-| résultat dans les limites de NBL-D328, ou mondes et flottes d'un cadre réordonnés | **accepte** | **détecte** |
+| résultat bien formé qui s'écarte des règles (depuis NBL-D340) | **accepte** | **détecte** |
 | instantané du tour 1 encore ouvert | accepte | ne voit pas |
 | chaîne entièrement refaite depuis un tour changé | accepte | ne voit pas |
 | derniers tours retirés | accepte | ne voit pas |
@@ -1542,13 +1541,16 @@ Jihad. Restent hors tranche : tirs, robots et cargaisons de populations sur une 
 
 ### 5.10 Étape 1 du plan simplifié : un moteur qui ne se bloque plus
 
-- **Ordre sans effet** (NBL-D339), **trésors attachés à leur support** (NBL-D338), **reprise allégée** (NBL-D340).
+- **Ordre sans effet** (NBL-D339), **trésors attachés à leur support** (NBL-D338), **reprise allégée** (NBL-D340),
+  **populations à bord d'une flotte piratée ou offerte** (NBL-D341).
 - **Mesure** (`tests/parties_entieres_mesure.py`, 20 tours, dernier tour compris) : 300 parties avec
-  trésors (270 petites, 30 moyennes), 6 000 tours, 367 159 ordres déposés : 300 terminées, 0 arrêtée ; 206 tours avec un ordre sans effet (3,4 %) ; rejeux identiques, oracles sans écart.
-  Avec `--reprise` (30 parties, 600 tours) : 600 reprises exactes, 600 tours conformes au rejeu.
-- **Cas rencontrés, à écrire dans cet ordre** : `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` 115 ;
-  `surpopulation_et_mine_hors_tranche` 56 ; `traversee_trou_noir_hors_tranche` 41 ;
-  `embuscade_revisite_extremite_hors_tranche` 6 ; `interaction_en_trajet_hors_tranche` 3.
+  trésors (270 petites, 30 moyennes), 6 000 tours, 363 553 ordres déposés : 300 terminées, 0 arrêtée ; 148 tours avec
+  un ordre sans effet (2,5 %) ; rejeux identiques, oracles sans écart. Avec `--reprise` (30 parties, 600 tours) :
+  600 reprises exactes, 600 tours conformes au rejeu.
+- **Cas rencontrés, à écrire dans cet ordre** : `surpopulation_et_mine_hors_tranche` 51 ;
+  `traversee_trou_noir_hors_tranche` 50 ; `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` 40 ;
+  `embuscade_revisite_extremite_hors_tranche` 7 ; `interaction_en_trajet_hors_tranche` 3 ;
+  `tir_protections_flotte_vide_hors_tranche` 1.
 - **Graines** : 601 à 612 (mondes), 701 à 712 (flottes), dix parties chacune ; 801 à 806 (`--moyen`), 811 à 813 (flottes) et
   821 à 823 (mondes) avec `--reprise`, cinq parties chacune.
 

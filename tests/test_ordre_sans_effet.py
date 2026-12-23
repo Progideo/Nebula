@@ -43,12 +43,17 @@ class EngineDouble:
     """Moteur réel, sauf pour les lots où `blocks(identifiants)` rend un code : il lève alors ce code."""
 
     def __init__(self, blocks, error=UnsupportedScenario):
-        self.blocks, self.error, self.calls = blocks, error, 0
+        self.blocks, self.error, self.asks, self.calls = blocks, error, False, 0
 
     def __call__(self, state, batch, source):
         self.calls += 1
         code = self.blocks(ids(batch.orders))
         if code:
+            if self.asks:  # L'ordre bloquant demande un tirage avant de lever.
+                try:
+                    source((state.game, state.turn, "14", "propre_a_l_ordre", "x", 0), 2)
+                except LookupError as error:
+                    raise InvalidTurn("tirage_manquant:x") from error
             raise self.error(code)
         return engine_turn(state, batch, source)
 
@@ -122,9 +127,17 @@ class FallbackTests(unittest.TestCase):
         moves = tuple(self.emigrate(f"e{i}", 1) for i in range(5))
         cause = lambda some: "a:detail" if "e1" in some else "b" if "e3" in some else None
         result, _ = self.blocked(cause, self.industry, *moves)
-        self.assertEqual(set(self.idle(result)), {"e1", "e3"})
+        self.assertEqual(self.idle(result), {"e1": "a", "e3": "b"})  # Chaque ordre porte le code de sa propre cause.
         # Le code rendu ne porte jamais le détail, qui peut nommer un objet.
         self.assertLessEqual(set(self.idle(result).values()), {"a", "b"})
+
+    def test_plusieurs_causes_le_rang_dans_le_lot_ne_compte_pas(self):
+        moves = tuple(self.emigrate(f"e{i}", 1) for i in range(6))
+        pairs = lambda some: "a" if {"e0", "e1"} <= some else "b" if {"e2", "e3"} <= some else None
+        chosen = {frozenset(self.idle(self.blocked(pairs, *lot)[0]).items())
+                  for lot in (moves, moves[::-1], moves[3:] + moves[:3])}
+        self.assertEqual(len(chosen), 1)
+        self.assertEqual(sorted(code for _, code in chosen.pop()), ["a", "b"])
 
     def test_plus_petit_groupe_bloquant(self):
         orders = tuple(range(12))
@@ -159,8 +172,8 @@ class GameTests(unittest.TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "partie.sqlite"
-        double = EngineDouble(lambda some: "monde_cache:M7" if any(i.endswith("e") for i in some) else None)
-        patcher = patch.object(fallback, "_engine_turn", double)
+        self.double = EngineDouble(lambda some: "monde_cache:M7" if any(i.endswith("e") for i in some) else None)
+        patcher = patch.object(fallback, "_engine_turn", self.double)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -191,6 +204,7 @@ class GameTests(unittest.TestCase):
             open_next(game, 1, H + timedelta(days=7), "v2")
 
     def test_rapport_arbitre_reprise_et_verification(self):
+        self.double.asks = True
         self.play(seed=True)
         with DurableGame.reopen(self.path, clock=self.clock) as game:
             report = game.report(self.account)
@@ -206,6 +220,7 @@ class GameTests(unittest.TestCase):
     def test_verification_avec_un_plan_de_tirages_du_seul_resultat(self):
         # Le plan injecté ignore les tirages demandés par l'ordre retiré : les autres se vérifient quand même.
         self.play(seed=False)
+        self.double.asks = True
         with DurableGame.reopen(self.path, clock=self.clock) as game:
             self.assertEqual(verify_game(game).turns[0].status, TurnStatus.CONFORMING)
             report = game.report(self.account)

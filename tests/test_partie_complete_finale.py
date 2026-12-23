@@ -26,6 +26,7 @@ from nebula.durable import DurableGame
 from nebula.local_pilot import next_snapshot
 from nebula.notices import NoticeKey, NoticeLedger, NoticeState
 from nebula.publication import OwnArchive, PlayerAccessDenied
+from nebula.replay_verification import TurnStatus, _verify_turn
 from nebula.runner import Progress, ScheduledOpening, run_due, run_scheduled_cycle
 from nebula.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
 from nebula.treasure_scores import SpecialTreasure
@@ -264,7 +265,7 @@ class FinaleContrefaconsTests(unittest.TestCase):
     """Contrefaçons du classement, des bonus et des registres des nouvelles classes (NBL-D304)."""
 
     def forge(self, final_turn):
-        """Rend {contrefaçon: refusée ?} pour le tour 1 d'une partie dont le dernier tour est `final_turn`."""
+        """Rend {contrefaçon: refusée à la reprise ou trouvée par le rejeu ?} pour le tour 1 d'une partie dont le dernier tour est `final_turn`."""
         state, reports, bindings = start(final_turn)
         g = M.Game(state, reports, bindings)
         explorer = first(state, "explorateur")
@@ -285,14 +286,15 @@ class FinaleContrefaconsTests(unittest.TestCase):
             app._publication._resolved[1] = replace(stored, result=fake)
             try:
                 app.publish(1)
-                _checkpoint.restore(_checkpoint.capture(app, {**plans, 1: plan}), lambda: g.deadline)
+                app, plans = _checkpoint.restore(_checkpoint.capture(app, {**plans, 1: plan}), lambda: g.deadline)
             except Exception:
                 verdicts[name] = True
             else:
-                verdicts[name] = False
+                verdicts[name] = _verify_turn(app, plans, 1).status is TurnStatus.DIVERGENT
         # Témoin : le résultat réel, publié de la même façon, est repris.
         g.app.publish(1)
-        _checkpoint.restore(_checkpoint.capture(g.app, {1: plan}), lambda: g.deadline)
+        app, plans = _checkpoint.restore(_checkpoint.capture(g.app, {1: plan}), lambda: g.deadline)
+        self.assertIs(_verify_turn(app, plans, 1).status, TurnStatus.CONFORMING)
         return verdicts
 
     def test_finale(self):
@@ -305,6 +307,7 @@ class FinaleContrefaconsTests(unittest.TestCase):
                        "motif+:mises_en_valeur", "motif-:mises_en_valeur", "motif+:potentiel_exploration",
                        "jihad_possession", "jihad_premier", "explorateur_pe", "explorateur_localisation"):
             self.assertIn(family, verdicts)
+        self.assertEqual([name for name, found in verdicts.items() if not found], [])
 
 
 class GenerateurFinaleTests(unittest.TestCase):
