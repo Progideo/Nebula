@@ -1308,8 +1308,8 @@ class PlunderReviewTests(unittest.TestCase):
         # Hors de `complet/1`, la levée de la chaîne de l'Explorateur reste en place (aucun pillage n'y existe).
         import inspect
         from nebula import coloniser
-        self.assertIn("if complete_supported(state.profile) else (World, MiningWorld)",
-                      inspect.getsource(coloniser.resolve_turn))
+        self.assertTrue("not complete_supported(state.profile) and type(w) not in (World, MiningWorld)"
+                        in inspect.getsource(coloniser.resolve_turn))
 
     def test_mine_pillee(self):
         # Cas voisin : mine possédée pillée (D17) : rien n'est extrait tant que le délai dépasse 1.
@@ -1876,57 +1876,6 @@ class AnchorReviewTests(unittest.TestCase):
         self.assertTrue(_checkpoint._valid_complete_replays(
             SimpleNamespace(profile=EXPLORER_MEVA_MINES_PROFILE), (), None))
         self.assertEqual(_checkpoint._plunder_history(World("1", (), (0, 0), "a", 9, 20, 0, 0, 0, 0)), None)
-
-
-class NamedMineTests(unittest.TestCase):
-    """NBL-D323 : nom d'un monde dont une avance minière attend (cas voisin du défaut 1, même levée)."""
-
-    def test_regle_pure(self):
-        from types import SimpleNamespace
-        fleets = {"f": SimpleNamespace(id="f", world="7")}
-        name = Order("n", "J1", Action.NAME_WORLD, "7")
-        meva = Order("m", "J1", Action.MEVA, "f", "CM", 1)
-        growth = Order("g", "J1", Action.MEVA, "f", "P", 1)
-
-        def refused(orders, named=frozenset(), pending=frozenset()):
-            return codes(G.named_mine_diagnostics(fleets, lambda ident: ident in named, orders, pending)).get(
-                G.NAMED_MINE)
-
-        self.assertIsNone(refused((name,)))
-        self.assertIsNone(refused((meva,)))
-        self.assertIsNone(refused((name, growth)))  # La MEVA de croissance ne touche pas la mine.
-        self.assertEqual(refused((name,), pending={"7"}), ("n",))
-        self.assertEqual(refused((meva,), named={"7"}), ("m",))
-        self.assertEqual(refused((name, meva)), ("m", "n"))
-        self.assertIsNone(refused((meva,), named={"8"}))
-
-    def test_depot_reel_et_levee_sans_la_garde(self):
-        from nebula.coloniser import WorldNameOrder
-        b = Bench()
-        X = b.player("explorateur")
-        home = next(w for w in b.state0.worlds if w.owner == X)
-        fleet = next(f for f in b.state0.fleets if f.owner == X and f.vc >= 2)
-        name = WorldNameOrder("n1", X, Action.NAME_WORLD, home.id, name="Terra")
-        meva = Order("m1", X, Action.MEVA, fleet.id, "CM", 1)
-        raised = "UnsupportedScenario:avance_miniere_meva_hors_tranche"
-        # Avance au registre du joueur : le nom est refusé ; sans la garde, le lot lève seul.
-        g = M.Game(replace(b.state0, exploration=replace(b.state0.exploration, mining=((home.id, X, 3),))),
-                   b.reports, b.bindings)
-        self.assertEqual(g.submit(X, (name,)), (False, {"n1": {G.NAMED_MINE}}))
-        self.assertEqual(M.chain(g.state, (name,), 7, g.current_binding(), 8), (0, raised))
-        self.assertIsNone(M.chain(g.state, (), 7, g.current_binding(), 8))
-        # Nom et MEVA CM dans le même lot : les deux ordres sont refusés ; chacun seul est admis.
-        g = M.Game(b.state0, b.reports, b.bindings)
-        self.assertEqual(g.submit(X, (name, meva)), (False, {"n1": {G.NAMED_MINE}, "m1": {G.NAMED_MINE}}))
-        self.assertEqual(M.chain(g.state, (name, meva), 7, g.current_binding(), 8), (0, raised))
-        self.assertTrue(g.submit(X, (meva,))[0])
-        self.assertIsNone(M.chain(g.state, (meva,), 7, g.current_binding(), 8))
-        # Monde déjà nommé au rapport : la MEVA CM du tour suivant est refusée.
-        self.assertTrue(g.submit(X, (name,))[0])
-        self.assertIsNone(g.advance(4)[0])
-        self.assertEqual(next(w for w in g.report(X).knowledge.worlds if w.id == home.id).name, "Terra")
-        self.assertEqual(g.submit(X, (meva,)), (False, {"m1": {G.NAMED_MINE}}))
-        self.assertEqual(M.chain(g.state, (meva,), 7, g.current_binding(), 8), (0, raised))
 
 
 class GeneratorReviewTests(unittest.TestCase):

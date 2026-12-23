@@ -1199,7 +1199,7 @@ du générateur). `complet/1` reste non lançable.
 | **B2 g, h** part d'un tir concentré déplacée, montants d'un tir changés avec leur trace | NBL-D311 : pertes des tirs de flotte recalculées par les fonctions du moteur, traces du barème par (auteur, victime, monde), parts par `split_grouped_loss` | le *déclenchement* d'un tir conditionnel n'est pas refait (NBL-D226) |
 | **B2 i** population et industries finales changées avec le motif ajusté | NBL-D312 : cadre final borné par la mise au point (croissance recalculée, mondes non touchés invariants) | quatre limites précises listées dans NBL-D312 (croissance retirée sans tirage, cadres intermédiaires d'un monde touché, activité et mine de l'état final, mortalité de surpopulation lue) ; rejeu complet du tour : lot distinct |
 | **m1** trace `bareme:` refusée hors de `complet/1` sans garde | laissé, documenté (NBL-D312) : aucun profil existant ne peut en produire | aucune |
-| **m2** NBL-D274 | note d'arbitrage ajoutée (R02 § VII.1.4 p. 39 contre § VI.4 p. 29), lecture alternative décrite, à trancher par le propriétaire | décision du propriétaire attendue |
+| **m2** NBL-D274 | note d'arbitrage ajoutée (R02 § VII.1.4 p. 39 contre § VI.4 p. 29), lecture alternative décrite, à trancher par le propriétaire | tranché : NBL-D274 confirmée par le propriétaire le 23 décembre 2026 |
 
 **Faux refus trouvé et corrigé pendant la mesure** : le premier contrôle des largages comparait les `largage_bombe` au
 lot gelé en liste ordonnée ; deux bombes d'un même joueur sur un même monde étaient refusées à la reprise (graine 201 :
@@ -1320,9 +1320,9 @@ résolus par la règle elle-même (PC23, avancé du lot S3 pour sa part attesté
 | Défaut | Cause | Décision | Reste |
 | --- | --- | --- | --- |
 | **3.** Ouverture du tour suivant refusée, `bombes_publiees_differentes_de_l_instantane` (91 parties arrêtées sur 300) | Bombe d'un monde déjà pillé. Le monde bombé gardait son historique de pillage (`PlunderedWorld`) : « Un monde bombé est considéré comme vierge de pillage » (R02 § VII.1.4 p. 39) était resté hors de la chaîne du Robotron, sans pillage. Le rapport publie l'historique `Pi` avant la marque `M#` : le monde bombé paraissait sans sa marque, et le contrôle de l'ouverture (NBL-D100, NBL-D102) refusait à bon droit | NBL-D319 : la bombe retire l'historique de pillage ; un monde bombé puis pillé de nouveau publie les deux marques (`PlunderedBombedWorldIntel`) ; la reprise refuse un monde bombé qui garde son historique **au cadre « 14 »** (ce contrôle ne regardait que ce cadre : l'historique rétabli dans un cadre suivant, cadre final compris, était accepté ; corrigé au § 5.8.12, NBL-D324). Le contrôle de l'ouverture n'est pas modifié | format texte `M#… Pi=…` (PC32, lot S3) |
-| **2.** Missionnaire qui pille son monde à convertis : lot accepté, levée seule `convertis_au_dela_de_la_population` | Le pillage retirait un tiers de la population sans toucher au registre des convertis ; sous le seuil de la levée, le registre restait faux en silence. Même faiblesse : un monde robotisé pillé perdait un tiers de ses robots | NBL-D320 : part convertie de la perte au prorata N / C, arrondi de NBL-D53 (demi-unité aux non-convertis, sans tirage) ; robots épargnés (perte nulle, monde pillé quand même) ; points dus dans les deux cas ; monde rendu entièrement converti par le pillage laissé à son propriétaire ce tour (seul cas : 1 N et 1 C), pris par sa Foi à l'étape de capture du tour suivant ; reprise : convertis recalculés, perte nulle attendue sur un monde robotisé | arrondi et prise « aux tours suivants » : choix du projet à valider ; convertis sur un monde robotisé : lot S2 (PC10, PC11) |
+| **2.** Missionnaire qui pille son monde à convertis : lot accepté, levée seule `convertis_au_dela_de_la_population` | Le pillage retirait un tiers de la population sans toucher au registre des convertis ; sous le seuil de la levée, le registre restait faux en silence. Même faiblesse : un monde robotisé pillé perdait un tiers de ses robots | NBL-D320 : part convertie de la perte au prorata N / C, arrondi de NBL-D53 (demi-unité aux non-convertis, sans tirage) ; robots épargnés (perte nulle, monde pillé quand même) ; points dus dans les deux cas ; monde rendu entièrement converti par le pillage laissé à son propriétaire ce tour (seul cas : 1 N et 1 C), pris par sa Foi à l'étape de capture du tour suivant ; reprise : convertis recalculés, perte nulle attendue sur un monde robotisé | arrondi et prise « aux tours suivants » : choix du projet, confirmés par le propriétaire le 23 décembre 2026 ; convertis sur un monde robotisé : lot S2 (PC10, PC11) |
 | **1.** Explorateur qui pille son monde dont une avance minière attend : lot accepté, levée seule `avance_miniere_meva_hors_tranche` | La mise au point de la chaîne de l'Explorateur n'admettait que `World` et `MiningWorld` ; un monde pillé y était inconnu | NBL-D321 : D17 fixe déjà la règle (le pillage bloque l'extraction, pas le compteur ni ses paliers) ; le monde pillé garde son avance, la mine s'ouvre sur lui en gardant `Pi` | aucun pour le pillage |
-| **Voisin.** Nom d'un monde dont une avance minière attend, ou MEVA CM d'un monde nommé : lot accepté, même levée | Même site : un monde nommé n'a pas de mine dans les tranches | NBL-D323 : refus au dépôt, code nouveau `nom_et_avance_miniere_hors_tranche` | nom donné par un autre joueur au tour d'une MEVA CM : information cachée ; le générateur ne tire pas de nom (tests seulement) ; nom d'une mine : PC32 |
+| **Voisin.** Nom d'un monde dont une avance minière attend, ou MEVA CM d'un monde nommé : lot accepté, même levée | Même site : un monde nommé n'a pas de mine dans les tranches | NBL-D323 : refus au dépôt, code nouveau `nom_et_avance_miniere_hors_tranche` | remplacée par NBL-D333 (§ 5.9.2) : tout monde possédé se nomme, le refus est retiré |
 
 **Cas voisins vérifiés** (`test_partie_complete_revue.PlunderReviewTests`, chaque tour repris sans refus, oracle des
 pillages joué) :
@@ -1517,6 +1517,14 @@ première passe de `--contrefacons 1005` s'arrêtait sur le même contrôle.
 - L'essentiel du coût est la lecture du point de reprise, déjà prévue au lot S4 (§ 4.3).
 - Hors de `complet/1`, l'instantané N+1 reste falsifiable.
 - La liste des points que ni la reprise ni la vérification ne voient n'est pas donnée pour complète.
+
+#### 5.9.2 Bloc 1 : noms des mines, robots et Foi, bombes
+
+**Décisions du propriétaire (23 décembre 2026)** : NBL-D274 et NBL-D320 confirmées ; NBL-D323 remplacée par NBL-D333 ;
+NBL-D329 à NBL-D332 acceptées.
+
+**Nom de tout monde possédé (NBL-D333).** Le nom et les données d'une mine sont publiés ensemble. Le nom suit le monde
+(pillage, prise, neutralisation, ouverture d'une mine). Un monde bombé garde son nom, mais publie `M#` sans lui.
 
 ## 6. Risques principaux
 

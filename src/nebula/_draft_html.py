@@ -357,9 +357,6 @@ _DIAGNOSTICS = {
                                      "pris en charge.",
     "mine_robotisee_main_d_oeuvre_hors_tranche": "Une avance minière sur ce monde robotisé demande assez de robots "
                                                  "pour ses industries et une extraction de 10 MP.",
-    "nom_et_avance_miniere_hors_tranche": "Un monde nommé ne peut pas encore recevoir d’avance minière : le nom "
-                                          "d’un monde dont la mine avance, ou la mise en valeur minière d’un monde "
-                                          "nommé, n’est pas encore pris en charge.",
     "cargaison_et_piratage_hors_tranche": "Une flotte chargée de populations pourrait être piratée sur ce monde : "
                                           "le piratage d’une cargaison de populations n’est pas encore pris en charge.",
     "cargaison_populations_et_trou_noir_hors_tranche": "Une flotte qui porte ou charge des populations ne peut pas "

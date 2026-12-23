@@ -5,7 +5,7 @@ Outil de recette hors de la découverte de `unittest` (nom sans préfixe `test`)
 
     PYTHONPATH=src:tests python3 tests/partie_complete_mesure.py <graine> <parties> [tours_amorce] [tours_fuzz]
         [--reprise] [--contrefacons] [--traces] [--classes=empereur,robotron,...]
-        [--jusqu-a-la-finale] [--moyen] [--tresors=mondes|flottes] [--amorces-seules] [--sans-pillages]
+        [--jusqu-a-la-finale] [--moyen] [--tresors=mondes|flottes] [--amorces-seules] [--sans-pillages] [--sans-noms]
 
 (`tours_amorce` -1 : 5 à 10 tirés au sort ; mesure du lot S1-a : `<graine> 300 -1 5`, petit format).
 
@@ -74,6 +74,10 @@ avec `--contrefacons`, une contrefaçon que la reprise accepte passe par la mêm
 `:verification_seule` (rejeu divergent) ou `:ACCEPTEE` (ni l'une ni l'autre) ; familles ajoutées : `limit_forgeries`
 (limites de NBL-D328) et `snapshot_forgeries` (instantané ouvert qui s'écarte du résultat précédent).
 
+Lot S2, bloc 1 (NBL-D333) : chaque joueur nomme parfois un de ses mondes, mines d'abord ; `--sans-noms` rend les tirages
+antérieurs. `oracle_noms` suit le nom de chaque monde (`nom:<famille>`, `nom_garde:<changement>`, `nom_publie:mine`,
+`noms_ok`, `NOMS_ECART`) ; `name_forgeries` ajoute les contrefaçons `nom:*`.
+
 `--traces` écrit, au lieu des compteurs, l'empreinte JSON de chaque tour résolu (différentiels entre deux moteurs
 lancés dans des processus séparés, `PYTHONPATH=<src d'une autre version>:tests`) ; `--comparer a.json b.json`
 compare deux traces. `--classes=...` restreint les classes tirées (chaque classe nommée au moins une fois).
@@ -90,7 +94,7 @@ from tempfile import TemporaryDirectory
 
 from nebula.coloniser import (
     COMPLETE_PROFILE, Action, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, MiningWorld, Order, PlunderedWorld,
-    UnsupportedScenario, World, _check_snapshot, frozen_names_supported, resolve_turn,
+    UnsupportedScenario, World, WorldNameOrder, _check_snapshot, frozen_names_supported, resolve_turn,
 )
 from nebula.galaxy import GalaxySpec, generate_galaxy
 from nebula.knowledge import CONVERTED_DETAILS, BlackHoleIntel, TotalFleet
@@ -466,6 +470,7 @@ def forgeries(result, extended=False):
             break
     out.update(anchor_forgeries(result))
     out.update(limit_forgeries(result))
+    out.update(name_forgeries(result))
     if extended:
         out.update(final_forgeries(result))
     return out
@@ -524,6 +529,29 @@ def anchor_forgeries(result):
         out["mp:stock_final"] = reframe(last, more)
         if "16" in labels:
             out["mp:stock_depuis_16"] = reframe(labels.index("16"), more)
+    return out
+
+
+def name_forgeries(result):
+    """NBL-D333 : nom d'un monde changé, perdu ou inventé au cadre final ; évènement de nommage effacé."""
+    from nebula.coloniser import retyped_world
+    out = {}
+    last = len(result.phases) - 1
+
+    def final(ident, change):
+        return replace(result, phases=tuple(replace(p, worlds=tuple(change(w) if w.id == ident else w for w in p.worlds))
+                                            if n == last else p for n, p in enumerate(result.phases)))
+
+    worlds = sorted(result.final.worlds, key=lambda w: (not w.mining_capacity, w.id))
+    named = next((w for w in worlds if hasattr(w, "name")), None)
+    plain = next((w for w in worlds if not hasattr(w, "name") and w.owner), None)
+    if named is not None:
+        out["nom:change"] = final(named.id, lambda w: replace(w, name=w.name + "x"))
+        out["nom:perdu"] = final(named.id, lambda w: retyped_world(w, named=False))
+    if plain is not None:
+        out["nom:invente"] = final(plain.id, lambda w: retyped_world(w, named=True, name="Faux"))
+    if any(e.kind == "nommage_monde" for e in result.events):
+        out["nom:evenement_efface"] = replace(result, events=tuple(e for e in result.events if e.kind != "nommage_monde"))
     return out
 
 
@@ -723,6 +751,10 @@ class Game(rm.Game):
         gaps = oracle_pillages(self.state, result)
         if gaps and len(ORACLE_SAMPLES) < 20:
             ORACLE_SAMPLES.append((self.state.game, self.state.turn, gaps))
+        gaps = oracle_noms(self.state, batch.engine_batch.orders, result,
+                           [self.report(p.id) for p in self.state.players])
+        if gaps and len(ORACLE_SAMPLES) < 20:
+            ORACLE_SAMPLES.append((self.state.game, self.state.turn, gaps))
         if terminal:
             # Lot S1-d (PC9) : la partie est finie ; aucun tour ne s'ouvre après le dernier.
             beyond = nxt(self.state, result)
@@ -850,6 +882,8 @@ class Game(rm.Game):
 
 # Pillage d'un monde possédé, tiré par défaut depuis NBL-D322 ; `--sans-pillages` rend les tirages antérieurs.
 PLUNDERS = True
+# NBL-D333 : noms des mondes possédés (« M_m = nom »), mines comprises ; `--sans-noms` rend les tirages antérieurs.
+NAMES = True
 
 
 def class_orders(rng, report, me, role, orders, fuzz):
@@ -902,6 +936,14 @@ def class_orders(rng, report, me, role, orders, fuzz):
         mine = sorted(w for w, d in fresh.items() if d.owner == me)
         if mine and rng.random() < rate:
             add(Action.PLUNDER_WORLD, rng.choice(mine))
+    if NAMES:
+        mine = sorted(w for w, d in fresh.items() if d.owner == me)
+        mines = [w for w in mine if fresh[w].mining_capacity]
+        while mine and rng.random() < rate:  # Parfois deux noms du même monde : le dernier déposé l'emporte.
+            count[0] += 1
+            orders.append(WorldNameOrder(f"{me.lower()}k{count[0]:02d}", me, Action.NAME_WORLD,
+                                         rng.choice(mines or mine) if rng.random() < 0.4 else rng.choice(mine),
+                                         name=f"Nom {rng.randint(1, 999)}"))
 
 
 def gen_orders(rng, report, me, role, mode):
@@ -1088,6 +1130,58 @@ def oracle_pillages(state, result):
             ORACLE[("pillages_ok:" if got == expected else "PILLAGES_ECART:") + roles[score.player]] += 1
         if got != expected:
             gaps[score.player] = (expected, got)
+    return gaps
+
+
+def oracle_noms(state, orders, result, reports):
+    """NBL-D333 : nom de chaque monde recalculé sans `_apply_world_names` ni les classes du moteur.
+
+    Le nom d'un monde est celui du dernier « M_m = nom » du lot gelé (ordre du dépôt) dont l'auteur possède le monde
+    au cadre « capture », sinon celui de l'instantané (R02 § III.1.1). Chaque rapport publie ce nom avec les détails du
+    monde, sauf sur un monde bombé (`M#`, NBL-D278). Compte dans `ORACLE_POINTS` : `nom:<famille>` (monde nommé au
+    tour), `nom_garde:<transition>` (monde déjà nommé qui change d'état et garde son nom), `nom_publie:mine`."""
+    owners = {w.id: w.owner for w in next(f for f in result.phases if f.phase == "capture").worlds}
+    start = {w.id: w for w in state.worlds}
+    want, given = {w.id: getattr(w, "name", None) for w in state.worlds}, set()
+    for o in orders:
+        if o.action is Action.NAME_WORLD and owners[o.subject] == o.player:
+            want[o.subject] = o.name
+            given.add(o.subject)
+    robots, faithful = set(result.robots or ()), {c.world for c in result.converts or ()}
+    bombed = set(result.bombs.worlds)
+    waiting = {ident for ident, _, _ in getattr(result.exploration, "mining", ())}
+    plundered = {e.subject for e in result.events if e.kind == "pillage_monde"}
+    gaps = {}
+    for w in result.final.worlds:
+        got, old = getattr(w, "name", None), start[w.id]
+        if got != want[w.id]:
+            gaps["nom:" + w.id] = (want[w.id], got)
+        if w.id in given:
+            for name in [n for n, hit in (("mine", w.mining_capacity), ("robotise", w.id in robots),
+                                          ("convertis", w.id in faithful), ("pille", hasattr(w, "plunder_count")),
+                                          ("avance_miniere", w.id in waiting and not w.mining_capacity),
+                                          ("bombe", w.id in bombed)) if hit] or ["ordinaire"]:
+                ORACLE["nom:" + name] += 1
+        if getattr(old, "name", None) is not None:
+            mine = "mine_" if w.mining_capacity else ""
+            for name, hit in (("mine_ouverte", w.mining_capacity and not old.mining_capacity),
+                              (mine + "prise", w.owner not in (None, old.owner)),
+                              (mine + "neutralisee", w.owner is None and old.owner is not None),
+                              (mine + "pillee", w.id in plundered),
+                              ("bombe", w.id in bombed and w.id not in state.bombs.worlds)):
+                if hit:
+                    ORACLE["nom_garde:" + name] += 1
+    for report in reports:
+        k = report.knowledge
+        for w in k.worlds:
+            if isinstance(w, BlackHoleIntel) or w.seen_turn != k.turn or w.details is None:
+                continue
+            expected = None if w.id in bombed else want[w.id]
+            if getattr(w, "name", None) != expected:
+                gaps[f"rapport:{k.player}:{w.id}"] = (expected, getattr(w, "name", None))
+            elif expected is not None and w.details.mining_capacity:
+                ORACLE["nom_publie:mine"] += 1
+    ORACLE["NOMS_ECART" if gaps else "noms_ok"] += 1
     return gaps
 
 
@@ -1542,6 +1636,8 @@ def main(argv):
         return 0 if not diff else 1
     global PLUNDERS
     PLUNDERS = "--sans-pillages" not in flags
+    global NAMES
+    NAMES = "--sans-noms" not in flags
     if "--reprise" in flags:
         RESTORE = Counter()
     global FORGE

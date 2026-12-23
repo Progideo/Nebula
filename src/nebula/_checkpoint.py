@@ -11,7 +11,8 @@ from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
     Action, BombLedger, complete_supported, ConvertCargo, InvalidTurn, PopulationCargo, RobotCargo, check_convert_cargo, check_robot_cargo, UnsupportedScenario, check_population_cargo, CombatPlayer, CombatResearchPlayer, Converts, Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer,
     BlackHoleOutcome, FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome,
-    PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile,
+    PhaseFrame, Player, PlunderedMiningWorld, PlunderedNamedWorld, PlunderedWorld, Profile, NamedMiningWorld,
+    PlunderedNamedMiningWorld,
     ResearchPlayer, Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder,
     MARTYR_POINTS, _split_cargo_loss, ali_intelligence_supported, check_bombs, check_converts, check_robots, robotron_attack_supported, robotron_combat_supported, crossed_routes_supported, fleet_ambush_supported, robot_attack_clash, robotron_bomb_supported, robotron_emigration_supported, explorer_meva_mines_supported, explorer_meva_supported, frozen_names_supported, mp_load_report_supported, order_shape, published_names_supported,
     plan_treasure_loads, treasure_load_conflicts, treasure_transfer_supported,
@@ -139,6 +140,7 @@ class _Checkpoint:
 _RECORDS = frozenset((
     _Checkpoint, _TurnState, _Freeze, Snapshot, Profile, Player, CombatPlayer, ResearchPlayer, CombatResearchPlayer,
     ObservationResearchPlayer, World, MiningWorld, NamedWorld, PlunderedWorld, PlunderedMiningWorld, PlunderedNamedWorld, Fleet,
+    NamedMiningWorld, PlunderedNamedMiningWorld,
     AcceptedSubmission, Receipt, BatchRef, Authorization, Order, RouteOrder, WorldNameOrder, DrawPlan, PlannedDraw, SeedPlan,
     Resolution, PhaseFrame, Outcome, BlackHoleOutcome, BlackHolePassage, MpLoadOutcome, Event, Draw, Score,
     PublishedReport, PublishedTreasureReport, OwnTreasure,
@@ -2305,6 +2307,39 @@ def _complete_anchor_fault(initial, orders, result, players):
     return None
 
 
+def _valid_complete_names(initial, orders, result) -> bool:
+    """NBL-D333 : nom et classe de chaque monde de `complet/1`, dans tous les cadres.
+
+    Le nom d'un monde est celui de l'instantané jusqu'au cadre qui précède « 16 » ; `_apply_world_names` (fonction du
+    moteur) est rejouée sur ce cadre avec les « M_m = nom » du lot gelé, dans l'ordre du dépôt : issues, évènements et
+    noms des cadres « 16 » et suivants sont ceux du rejeu. Aucune autre étape ne change un nom : pillage, prise,
+    neutralisation, bombe et ouverture d'une mine le gardent. La classe d'un monde suit son état : mine possédée
+    (propriétaire et capacité), nom, historique de pillage ; un nom ne se perd donc pas par un changement de classe.
+    """
+    index = [frame.phase for frame in result.phases].index("16")
+    names = {w.id: getattr(w, "name", None) for w in initial.worlds}
+    outcomes, events = {}, []
+
+    def outcome(order, reason=None):
+        outcomes[order.id] = (order.player, "16", reason is None, reason)
+
+    replayed = {w.id: w for w in result.phases[index - 1].worlds}
+    _engine._apply_world_names(initial.worlds, replayed, orders, events, outcome, mines=True)
+    if (events != [e for e in result.events if e.kind == "nommage_monde"]
+            or outcomes != {o.id: (o.player, o.phase, o.applied, o.reason) for o in result.outcomes
+                            if o.id in {x.id for x in orders if x.action is Action.NAME_WORLD}}):
+        return False
+    after = {ident: getattr(w, "name", None) for ident, w in replayed.items()}
+    for n, frame in enumerate(result.phases):
+        held = after if n >= index else names
+        for w in frame.worlds:
+            if getattr(w, "name", None) != held[w.id] or type(w) is not _engine._WORLD_TYPES[
+                    w.owner is not None and w.mining_capacity > 0, held[w.id] is not None,
+                    isinstance(w, PlunderedWorld)]:
+                return False
+    return True
+
+
 def _valid_complete_cargo_flows(initial, orders, result, labels, players) -> bool:
     """Seconde revue de S1 (B-2, NBL-D315) : déchargements et chargements de MP et pillages de `complet/1`, rejoués.
 
@@ -2502,6 +2537,8 @@ def _valid_complete_replays(initial, orders, result) -> bool:
                     points[score.player]):
                 return False
         if _complete_anchor_fault(initial, orders, result, players) is not None:
+            return False
+        if not _valid_complete_names(initial, orders, result):  # NBL-D333
             return False
         if not _valid_complete_cargo_flows(initial, orders, result, labels, players):
             return False

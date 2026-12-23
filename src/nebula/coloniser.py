@@ -1568,7 +1568,35 @@ class PlunderedNamedWorld(NamedWorld, PlunderedWorld):
     pass
 
 
-EngineWorld = Union[World, MiningWorld, NamedWorld, PlunderedWorld, PlunderedMiningWorld, PlunderedNamedWorld]
+@dataclass(frozen=True)
+class NamedMiningWorld(MiningWorld, NamedWorld):
+    """NBL-D333 (`complet/1`) : mine possédée qui porte un nom (R02 § III.1.1)."""
+
+
+@dataclass(frozen=True)
+class PlunderedNamedMiningWorld(MiningWorld, NamedWorld, PlunderedWorld):
+    """NBL-D333 (`complet/1`) : mine nommée et pillée."""
+
+
+EngineWorld = Union[World, MiningWorld, NamedWorld, PlunderedWorld, PlunderedMiningWorld, PlunderedNamedWorld,
+                    NamedMiningWorld, PlunderedNamedMiningWorld]
+# (mine possédée, nommé, pillé) : classe d'un monde.
+_WORLD_TYPES = MappingProxyType({
+    (False, False, False): World, (True, False, False): MiningWorld, (False, True, False): NamedWorld,
+    (False, False, True): PlunderedWorld, (True, False, True): PlunderedMiningWorld,
+    (False, True, True): PlunderedNamedWorld, (True, True, False): NamedMiningWorld,
+    (True, True, True): PlunderedNamedMiningWorld,
+})
+
+
+def retyped_world(world, *, mining=None, named=None, plundered=None, **changes):
+    """NBL-D333 : le monde dans la classe demandée ; une qualité non précisée est gardée (nom, compteur de possession,
+    historique de pillage). `changes` : valeurs des champs nouveaux ou changés."""
+    kinds = tuple(isinstance(world, kind) if asked is None else asked for asked, kind in
+                  ((mining, MiningWorld), (named, NamedWorld), (plundered, PlunderedWorld)))
+    target = _WORLD_TYPES[kinds]
+    data = {field.name: getattr(world, field.name) for field in fields(target) if hasattr(world, field.name)}
+    return target(**{**data, **changes})
 
 
 @dataclass(frozen=True)
@@ -2227,7 +2255,8 @@ def _check_snapshot(state):
                     or not _natural(world.plunder_countdown) or world.plunder_countdown > 4):
                 raise InvalidTurn("historique_de_pillage_invalide")
         if isinstance(world, NamedWorld):
-            if not world_naming_supported(state.profile) or world.kind != "ordinaire" or world.mining_capacity:
+            if (not world_naming_supported(state.profile) or world.kind != "ordinaire"
+                    or world.mining_capacity and not complete_supported(state.profile)):  # NBL-D333
                 raise UnsupportedScenario("nommage_monde_hors_tranche")
             if not valid_world_name(world.name):
                 raise InvalidTurn("nom_de_monde_invalide")
@@ -3349,19 +3378,12 @@ def _emigration_splits(orders, worlds, converts) -> dict[str, tuple[int, int]]:
 
 def _start_mine_possession(world):
     # D09 : la capacité acquise reste au monde, pas l'ancienneté du précédent propriétaire.
-    if isinstance(world, MiningWorld):
-        return replace(world, possession_turns=1)
-    data = {field.name: getattr(world, field.name) for field in fields(World)}
-    if isinstance(world, PlunderedWorld):
-        return PlunderedMiningWorld(**data, possession_turns=1, plunder_count=world.plunder_count,
-                                   plunder_countdown=world.plunder_countdown)
-    return MiningWorld(**data, possession_turns=1)
+    return retyped_world(world, mining=True, possession_turns=1)
 
 
 def _remove_mine_possession(world):
-    # Le stock, la capacité acquise et l'historique Pi appartiennent au monde.
-    neutral_type = PlunderedWorld if isinstance(world, PlunderedWorld) else World
-    return neutral_type(**{attribute.name: getattr(world, attribute.name) for attribute in fields(neutral_type)})
+    # Le stock, la capacité acquise, le nom et l'historique Pi appartiennent au monde.
+    return retyped_world(world, mining=False)
 
 
 def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_envelopes=False,
@@ -3410,7 +3432,9 @@ def _apply_capture(worlds, fleets, events, *, capture_mines=False, complete_enve
     return captured
 
 
-def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome):
+def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome, *, mines=False):
+    """Noms du poids 16 (R02 § III.1.1 : « Seul le propriétaire d'un monde peut le nommer » ; « Chaque ordre de ce type
+    annule et remplace le précédent »). `mines` (facultatif, `complet/1`, NBL-D333) : une mine se nomme aussi."""
     declared = tuple(o for o in frozen_orders if o.action is Action.NAME_WORLD)
     if not declared:
         return
@@ -3422,7 +3446,7 @@ def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome):
         facts = WorldAtWeight16(opening[world.id], world.owner)
         if not facts.may_name(order.player):
             continue
-        if world.kind != "ordinaire" or world.mining_capacity:
+        if world.kind != "ordinaire" or world.mining_capacity and not mines:
             raise UnsupportedScenario("nommage_monde_hors_tranche")
         winners[world.id] = order.id
     for order in sorted(declared, key=lambda o: o.id):
@@ -3432,13 +3456,7 @@ def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome):
         elif winners[world.id] != order.id:
             outcome(order, "nommage_remplace")
         else:
-            if isinstance(world, NamedWorld):
-                worlds[world.id] = replace(world, name=order.name)
-            else:
-                plundered = isinstance(world, PlunderedWorld)
-                data = {field.name: getattr(world, field.name) for field in fields(PlunderedWorld if plundered else World)}
-                named_type = PlunderedNamedWorld if plundered else NamedWorld
-                worlds[world.id] = named_type(**data, name=order.name)
+            worlds[world.id] = retyped_world(world, named=True, name=order.name)
             outcome(order)
             events.append(Event("16", "nommage_monde", world.id, order.player))
 
@@ -3879,8 +3897,7 @@ def _unplundered(world):
     """
     if not isinstance(world, PlunderedWorld):
         return world
-    plain = MiningWorld if isinstance(world, MiningWorld) else NamedWorld if isinstance(world, NamedWorld) else World
-    return plain(**{field.name: getattr(world, field.name) for field in fields(plain)})
+    return retyped_world(world, plundered=False)
 
 
 def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_worlds, events, outcome,
@@ -4121,16 +4138,7 @@ def _apply_world_plunder(state, worlds, orders, players, events, outcome, *, eff
                 del converts[world.id]
         count = getattr(world, "plunder_count", 0) + 1
         changes = dict(population=world.population - lost, plunder_countdown=4, plunder_count=count)
-        if isinstance(world, PlunderedWorld):
-            worlds[world.id] = replace(world, **changes)
-        else:
-            source_type, updated_type = (
-                (MiningWorld, PlunderedMiningWorld) if isinstance(world, MiningWorld) else
-                (NamedWorld, PlunderedNamedWorld) if isinstance(world, NamedWorld) else
-                (World, PlunderedWorld)
-            )
-            data = {field.name: getattr(world, field.name) for field in fields(source_type)}
-            worlds[world.id] = updated_type(**{**data, **changes})
+        worlds[world.id] = retyped_world(world, plundered=True, **changes)
         plundered.add(world.id)
         points[order.player] += pirate_plunder_points(count) if is_pirate else -40
         outcome(order)
@@ -6122,7 +6130,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     guard_blockade()
     plundered, plunder_points = frozenset(), Counter()
     if world_naming_supported(state.profile):
-        _apply_world_names(state.worlds, worlds, batch.orders, events, outcome)
+        _apply_world_names(state.worlds, worlds, batch.orders, events, outcome,
+                           **({"mines": True} if complete_supported(state.profile) else {}))  # NBL-D333
         if world_plunder_supported(state.profile):
             plundered, plunder_points = _apply_world_plunder(
                 state, worlds, orders, players, events, outcome, effective_pi=frozenset(plunder_grants or ()),
@@ -6259,8 +6268,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 # T09z-e : R02 § VI.6.2, NBL-D37 et exemple M_55 de capacité nulle.
                 # NBL-D321 (`complet/1`) : un monde pillé garde son avance ; le pillage bloque l'extraction
                 # (`unproductive_mine`), pas le compteur ni ses paliers (D17).
-                if (type(w) not in ((World, MiningWorld, PlunderedWorld, PlunderedMiningWorld)
-                                    if complete_supported(state.profile) else (World, MiningWorld))
+                # NBL-D333 (`complet/1`) : de même un monde nommé, qui garde son nom.
+                if (not complete_supported(state.profile) and type(w) not in (World, MiningWorld)
                         or w.id in gifted_worlds):
                     raise UnsupportedScenario("avance_miniere_meva_hors_tranche")
                 if w.id in captured:
@@ -6276,12 +6285,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                     mine = None  # Capacité toujours nulle : le compteur reste au registre.
                 elif not isinstance(w, MiningWorld):
                     # Premier multiple de 7 : la mine s'ouvre, l'avance porte le compteur.
-                    if isinstance(w, PlunderedWorld):
-                        # NBL-D321 : la mine s'ouvre sur un monde pillé, qui garde son rang et son délai `Pi`.
-                        w = PlunderedMiningWorld(**{f.name: getattr(w, f.name) for f in fields(PlunderedWorld)},
-                                                 possession_turns=0)
-                    else:
-                        w = MiningWorld(**{f.name: getattr(w, f.name) for f in fields(World)}, possession_turns=0)
+                    # NBL-D321, NBL-D333 : le monde garde son rang, son délai `Pi` et son nom.
+                    w = retyped_world(w, mining=True, possession_turns=0)
             else:
                 mine = settle_ordinary_mine(w.mining_capacity, w.possession_turns, available,
                                             gifted=w.id in gifted_worlds)

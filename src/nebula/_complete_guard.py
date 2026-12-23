@@ -397,33 +397,6 @@ def meva_mine_diagnostics(fleets, fresh, orders, people):
     return [("erreur", MINE_CROWDING, tuple(sorted(ids)))] if ids else []
 
 
-NAMED_MINE = "nom_et_avance_miniere_hors_tranche"
-
-
-def named_mine_diagnostics(fleets, named, orders, pending=frozenset()):
-    """NBL-D323 : nom d'un monde dont une avance minière de MEVA attend ou va attendre.
-
-    Un monde nommé n'a pas de mine dans les tranches (« monde ordinaire non minier », `NamedWorld`) : à la mise au
-    point, une avance minière sur un monde nommé lève `avance_miniere_meva_hors_tranche` (nom d'une mine : formats
-    publiés, PC32, lot S3). Refus au dépôt, dans `complet/1` : du nom (« M_m = nom ») d'un monde propre dont l'avance
-    attend au registre (`pending`, NBL-D307) ; de la MEVA CM d'une flotte en orbite d'un monde publié avec un nom
-    (`named(monde)`) ou que le lot nomme, et alors de ce nom aussi. Le nom donné par un autre joueur au tour d'une
-    MEVA CM reste une information cachée.
-    """
-    naming = defaultdict(list)
-    for o in orders:
-        if o.action is Action.NAME_WORLD:
-            naming[o.subject].append(o.id)
-    ids = {i for ident, found in naming.items() if ident in pending for i in found}
-    for o in orders:
-        if o.action is Action.MEVA and o.target == "CM" and o.subject in fleets:
-            ident = fleets[o.subject].world
-            if named(ident) or ident in naming:
-                ids.add(o.id)
-                ids.update(naming.get(ident, ()))
-    return [("erreur", NAMED_MINE, tuple(sorted(ids)))] if ids else []
-
-
 PIRACY_CARGO = "cargaison_et_piratage_hors_tranche"
 POPULATION_LOADS = (Action.LOAD_POPULATION, Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS, Action.LOAD_ROBOTS)
 
@@ -683,9 +656,6 @@ def complete_diagnostics(view, orders, *, foreign_fleets=(), own_role=None, own_
     found += gift_cargo_diagnostics(fleets, orders, carried_people)
     found += meva_mine_diagnostics(fleets, fresh, orders, carried_people)
     found += meva_robot_mine_diagnostics(fleets, fresh, orders, robotized, own_pending_mines, view.player)
-    found += named_mine_diagnostics(
-        fleets, lambda ident: bool(getattr(worlds.get(ident), "name", "")) and fresh(ident) is not None, orders,
-        own_pending_mines)
     found += piracy_cargo_diagnostics(fleets, orders, foreign_fleets, carried_people)
     found += transfer_cargo_diagnostics(fleets, fresh, orders, own_car, view.player, _openings)
     found += black_hole_cargo_diagnostics(fleets, orders, {w.id for w in view.worlds if isinstance(w, BlackHoleIntel)},

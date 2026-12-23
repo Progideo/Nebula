@@ -914,7 +914,9 @@ def validate(
         elif o.action is Action.NAME_WORLD:
             site = worlds.get(o.subject)
             details = fresh_details(site)
-            if site is None or isinstance(site, BlackHoleIntel) or details is not None and details.mining_capacity:
+            if (site is None or isinstance(site, BlackHoleIntel)
+                    # NBL-D333 : dans `complet/1`, une mine se nomme comme tout monde possédé.
+                    or details is not None and details.mining_capacity and not complete_supported(profile)):
                 diagnostics.append(Diagnostic("erreur", "monde_a_nommer_indisponible", (o.id,)))
         elif o.action is Action.PLUNDER_WORLD:
             site = worlds.get(o.subject)

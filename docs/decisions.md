@@ -6957,7 +6957,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   `industries_detruites_par_tir_hors_tranche`, `populations_tuees_par_robots_decharges_hors_tranche`,
   `populations_detruites_en_cargaison_hors_tranche`) restent ; elles sont classées « structurel (S1-b) ».
 
-## NBL-D274 — Lot S1, PC7 : bombe du Missionnaire (acceptée le 19 décembre 2026, recommandation corrigée)
+## NBL-D274 — Lot S1, PC7 : bombe du Missionnaire (acceptée le 19 décembre 2026, recommandation corrigée ; confirmée par le propriétaire le 23 décembre 2026)
 
 - **Recommandation du plan** : pas de pénalité de 100 points sur un monde possédé par la cible de son Jihad au moment
   du largage ; +2 par population et industrie de la cible détruites. Sur tout autre monde, −100 et −1 par population
@@ -6981,11 +6981,11 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   § VI.4, la plus étroite : la pénalité n’est levée que sur un monde possédé par la cible du Jihad au moment du
   largage. **Lecture alternative, non retenue** : celle de § VII.1.4 prise à la lettre, où tout Missionnaire qui a un
   Jihad en cours largue sa bombe sans la pénalité de 100 points, quel que soit le propriétaire du monde bombé (ses
-  destructions y suivant le barème ordinaire : −1, ou +2 sur un monde corrompu par la cible). Ce n’est pas une règle
-  attestée mais un choix du projet ; il change le score d’un Missionnaire en Jihad qui bombe un tiers (−100 ou 0) et
-  reste à confirmer par le propriétaire avant que `complet/1` soit figé (NBL-D268). Le renverser ne demande que de
-  changer la condition de `destruction_scores.destruction_motives` et le test de la scène
-  (`test_partie_complete_revue.CheckpointReviewTests.test_bombe_du_missionnaire_en_jihad`).
+  destructions y suivant le barème ordinaire : −1, ou +2 sur un monde corrompu par la cible).
+- **Confirmée par le propriétaire le 23 décembre 2026** : la pénalité de 100 points n’est levée que sur un monde de la
+  cible du Jihad (p. 29). La lecture alternative est écartée ; la condition de
+  `destruction_scores.destruction_motives` et la scène
+  `test_partie_complete_revue.CheckpointReviewTests.test_bombe_du_missionnaire_en_jihad` ne changent pas.
 - **État** : bloc 6 (S1-b) et lot S2 (I7).
 
 ## NBL-D275 — Lot S1, PC8 : classes répétées et nombre de joueurs (acceptée le 19 décembre 2026)
@@ -7768,7 +7768,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Tests** : `test_partie_complete_revue.PlunderReviewTests` (`test_monde_pille_puis_bombe`,
   `test_monde_bombe_puis_pille`, `test_reprise_refuse_un_monde_bombe_reste_pille`).
 
-## NBL-D320 — Pillages de S1, défaut 2 : convertis au prorata, robots épargnés (PC23 avancé) (acceptée le 20 décembre 2026)
+## NBL-D320 — Pillages de S1, défaut 2 : convertis au prorata, robots épargnés (PC23 avancé) (acceptée le 20 décembre 2026 ; confirmée par le propriétaire le 23 décembre 2026)
 
 - **Sources** : R02 § V.2 pp. 22–23 (« Il est possible à tout joueur de piller un ou plusieurs de ses mondes » ;
   « Tout joueur d'une autre classe pillant un de ses mondes sera pénalisé de 40 points »), § VI.2.1 pp. 27–28 (« Les
@@ -7806,8 +7806,9 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   robotise ni ne libère un monde après le poids 14) ; un monde final entièrement converti hors de sa Foi n'est admis
   que s'il porte un `pillage_monde` du tour. Contrefaçons refusées : convertis épargnés ou trop retirés, tiers des
   robots retiré.
-- **Choix du projet, à valider** : l'arrondi (R02 ne le fixe pas ; l'exemple de R02 n'a pas de convertis) et la
-  lecture « il peut être pris aux tours suivants » de PC23 (R02 ne dit que « A la fin du tour »).
+- **Choix du projet, confirmés par le propriétaire le 23 décembre 2026** : l'arrondi au plus proche sans tirage (R02
+  ne le fixe pas ; l'exemple de R02 n'a pas de convertis) et la prise par la Foi au tour suivant (R02 ne dit que « A la
+  fin du tour »).
 - **Limites** : convertis sur un monde robotisé : toujours `convertis_sur_monde_robotise_hors_tranche` (PC10, PC11,
   lot S2). Format texte d'un monde pillé à convertis ou robotisé : PC32.
 - **Tests** : `PlunderReviewTests` (`test_regle_pure_du_prorata`, `test_missionnaire_pille_son_monde_a_convertis`,
@@ -7853,7 +7854,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Tests** : `PlunderReviewTests` (oracle joué à chaque tour des scènes) ; `test_partie_complete.GeneratorSampleTests`
   joue désormais des pillages.
 
-## NBL-D323 — Pillages de S1, cas voisin : nom d'un monde dont l'avance minière attend (acceptée le 20 décembre 2026)
+## NBL-D323 — Pillages de S1, cas voisin : nom d'un monde dont l'avance minière attend (acceptée le 20 décembre 2026 ; **remplacée par NBL-D333** le 23 décembre 2026)
 
 - **Sources** : R02 § VIII.1 p. 47 (poids 16, « Pillages et nommages des mondes »), § VI.6.2 pp. 33–35 ; NBL-D70,
   NBL-D294, NBL-D307, NBL-D321 ; PC32.
@@ -7868,7 +7869,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   publiés (PC32, lot S3).
 - **Limites** : un autre joueur qui nomme son monde au tour même d'une MEVA CM d'un Explorateur reste une
   information cachée.
-- **Tests** : `test_partie_complete_revue.NamedMineTests`.
+- **Remplacée** : le propriétaire a décidé le 23 décembre 2026 qu'on peut nommer tout monde qu'on possède, mines
+  comprises (NBL-D333). Le refus, son code et ses tests sont retirés.
 
 ## NBL-D324 — Troisième revue de S1, B1 : un monde bombé ne garde aucun historique de pillage après le cadre « 14 » (acceptée le 20 décembre 2026)
 
@@ -8020,7 +8022,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Tests** : `AnchorReviewTests.test_limite_connue_monde_touche_par_une_emigration` fixe les points 1 et 2 : deux
   contrefaçons acceptées à la reprise, toutes deux détectées par la vérification (NBL-D329).
 
-## NBL-D329 — Lot S2, bloc 0 : vérification d'une partie par rejeu, hors reprise (proposée le 23 décembre 2026)
+## NBL-D329 — Lot S2, bloc 0 : vérification d'une partie par rejeu, hors reprise (acceptée le 23 décembre 2026)
 
 - **Sources** : `docs/reprise-durable.md` (Résolution : « S'il a été commité, aucun calcul du moteur et aucun tirage
   supplémentaire ne sont exécutés » ; « L'empreinte détecte la corruption ordinaire, pas une réécriture délibérée ») ;
@@ -8047,7 +8049,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Tests** : `test_partie_complete_rejeu.CompleteGameTests` (partie réelle, lecture seule, absence d'appel, contrefaçon,
   ordre, levée du moteur, état refusé), `OtherProfileTests.test_plan_injecte_et_graine`.
 
-## NBL-D330 — Lot S2, bloc 0 : l'instantané suivant est celui que le résultat dérive (proposée le 23 décembre 2026)
+## NBL-D330 — Lot S2, bloc 0 : l'instantané suivant est celui que le résultat dérive (acceptée le 23 décembre 2026)
 
 - **Sources** : NBL-D171, T09z, lots M2, M7, R3 (registres déjà tenus de suivre « exactement le résultat officiel ») ;
   `docs/reprise-durable.md` (« liens incohérents entre étapes » refusés).
@@ -8072,7 +8074,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   `test_ouverture_d_un_instantane_non_derive`, `test_resultat_sans_le_score_d_un_joueur`,
   `OtherProfileTests` (ouverture inchangée hors de `complet/1`).
 
-## NBL-D331 — Lot S2, bloc 0 : ce que voient la reprise et la vérification (proposée le 23 décembre 2026)
+## NBL-D331 — Lot S2, bloc 0 : ce que voient la reprise et la vérification (acceptée le 23 décembre 2026)
 
 - **Sources** : NBL-D186, NBL-D190, NBL-D328 à NBL-D330.
 - **Falsifiable à la réouverture, détecté par la vérification** : tout écart du résultat stocké que les contrôles par
@@ -8096,7 +8098,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Tests** : `CompleteGameTests.test_limites_communes` ; `test_partie_complete_garde.CheckpointTests` ;
   `test_partie_complete.GeneratorSampleTests`. Mesures : `docs/partie-complete.md` § 5.9.
 
-## NBL-D332 — Lot S2, bloc 0 : faux refus d'un monde entièrement converti sous un allié en guerre (proposée le 23 décembre 2026)
+## NBL-D332 — Lot S2, bloc 0 : faux refus d'un monde entièrement converti sous un allié en guerre (acceptée le 23 décembre 2026)
 
 - **Sources** : R02 § VI.4.2 p. 30 et § VII.4 p. 44 ; NBL-D48 (un monde entièrement converti passe à sa Foi, quelles que
   soient les flottes en guerre) ; NBL-D175, NBL-D218 (on ne prend pas le monde d'un allié déclaré).
@@ -8110,6 +8112,30 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   `capture_conversion`. Ce registre est déjà recalculé (`_valid_result_converts`). Le moteur ne change pas.
 - **Tests** : `ConvertedAlliedWorldTests` : monde entièrement converti repris, le même sans son évènement refusé ; monde
   partiellement converti gardé, sa prise inventée refusée.
+
+## NBL-D333 — Lot S2, bloc 1 : tout monde possédé se nomme, mines comprises (décision du propriétaire, 23 décembre 2026)
+
+- **Remplace** NBL-D323.
+- **Sources** : R02 § III.1.1 (« Seul le propriétaire d'un monde peut le nommer » ; « Chaque ordre de ce type annule et
+  remplace le précédent »), sans exclusion des mines ; § VIII.1 p. 47 (poids 16) ; I26, PC32 pour le seul nom.
+- **Décision** (`complet/1` seulement) : le propriétaire d'un monde le nomme quel que soit son état : mine, avance de
+  MEVA en attente, monde pillé, robotisé ou à convertis. Une mine s'ouvre sur un monde nommé. Le code
+  `nom_et_avance_miniere_hors_tranche` est retiré.
+- **Le nom suit le monde** dans tous ses changements : pillage et fin d'historique, prise, neutralisation, ouverture d'une
+  mine, bombe. Seul un nouveau nom donné par le propriétaire le change. Un monde bombé garde la règle existante : le
+  rapport publie `M#` sans son nom, que le monde garde dans l'instantané.
+- **Moteur** : classes `NamedMiningWorld` et `PlunderedNamedMiningWorld`. `retyped_world` change une seule qualité (mine
+  possédée, nom, pillage) et garde les autres ; il remplace les conversions écrites à la main. `_apply_world_names` reçoit
+  le paramètre facultatif `mines`.
+- **Rapport** : nom et données de la mine publiés ensemble (`NamedWorldIntel`, `PlunderedNamedWorldIntel`), avec la
+  visibilité existante. Le brouillon propose le nom d'une mine.
+- **Reprise** (`_checkpoint._valid_complete_names`) : `_apply_world_names` est rejouée sur le cadre qui précède « 16 »
+  (issues, évènements, noms) ; dans chaque cadre, le nom et la classe de chaque monde doivent suivre. Le tour n'est pas
+  recalculé.
+- **Générateur** : noms tirés par défaut, mines favorisées ; `--sans-noms` rend les tirages antérieurs. Oracle
+  `oracle_noms`, contrefaçons `nom:*`.
+- **Limite** : le format texte d'une mine nommée relève de PC32 (lot S3).
+- **Tests** : `tests/test_partie_complete_noms.py`.
 
 ## Hors périmètre de la référence documentaire
 
