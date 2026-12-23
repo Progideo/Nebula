@@ -34,7 +34,7 @@ Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
 
 La tranche Python se teste sans dépendance externe depuis la racine du dépôt.
 La version de référence est Python 3.12. GitHub Actions lance la même suite en trois parts
-(`tests/part_de_suite.py`) sur les runners PRGDS001 de Progideo.
+(`tests/part_de_suite.py`).
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -v
