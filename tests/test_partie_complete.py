@@ -267,6 +267,7 @@ class GeneratorSampleTests(unittest.TestCase):
     def test_sample(self):
         from collections import Counter as Tally
         M.RESTORE = Tally()
+        M.VERIFY.clear()
         try:
             out = M.play(41, 2, 3, 2)
             restore = dict(M.RESTORE)
@@ -278,6 +279,9 @@ class GeneratorSampleTests(unittest.TestCase):
         self.assertEqual(stats["REJEU_DIFFERENT"], 0)
         self.assertEqual(stats["FUITE"], 0)
         self.assertEqual([k for k in restore if k.startswith("REPRISE_")], [])
+        # Lot S2 (NBL-D331) : chaque tour repris, puis chaque partie complète rouverte de SQLite, conformes au rejeu.
+        self.assertEqual(M.VERIFY["tour:conforme"], restore["reprise_ok"])
+        self.assertEqual(set(M.VERIFY), {"tour:conforme", "partie:conforme", "partie:non_resolu", "fichier_inchange"})
         for (label, _, code) in out["alone"]:
             self.assertNotEqual(M.category(code), "non classé", code)
 

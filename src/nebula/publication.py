@@ -145,6 +145,21 @@ class _ResolvedTurn:
     local_order_ids: tuple[tuple[str, str], ...]
 
 
+def following_snapshot(initial: Snapshot, result: Resolution, revision: str) -> Snapshot:
+    """Instantané du tour suivant : l'état final du résultat officiel et ses scores, sans aucun calcul du moteur."""
+    points = {score.player: score.total for score in result.scores}
+    players = tuple(replace(p, score=points[p.id]) for p in result.players)
+    return replace(initial, turn=initial.turn + 1, revision=revision, players=players,
+                   worlds=result.final.worlds, fleets=result.final.fleets, plunder_grants=result.plunder_grants,
+                   mp_loading_grants=result.mp_loading_grants, treasures=result.treasures,
+                   exploration=result.exploration, converts=result.converts, jihad=result.jihad,
+                   robots=result.robots, bombs=result.bombs, population_cargo=result.population_cargo,
+                   population_loading_grants=result.population_loading_grants,
+                   population_unloading_grants=result.population_unloading_grants,
+                   convert_cargo=result.convert_cargo, robot_cargo=result.robot_cargo,
+                   alliance_grants=result.alliance_grants)
+
+
 @dataclass(frozen=True)
 class OwnArchive:
     """Projection privée d'une partie terminée et officiellement publiée."""

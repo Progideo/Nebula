@@ -293,6 +293,11 @@ class CheckpointTests(unittest.TestCase):
             M.FORGE_SAMPLES.clear()
         self.assertGreater(out["stats"]["parties"], 0)
         self.assertEqual([k for k in forge if "ACCEPTEE" in k], [], forge)
+        # Lot S2 (NBL-D331) : seules les limites connues de NBL-D328 passent la reprise ; le rejeu les détecte.
+        self.assertEqual({k for k in forge if k.endswith(":verification_seule")},
+                         {"limite:population_emigration:verification_seule"}, forge)
+        for name in ("mp", "vp", "ordre_des_mondes", "vc", "score", "att"):
+            self.assertGreater(forge.get(f"instantane:{name}:refusee", 0), 0, name)
         for kind in ("meva_compteur", "proprietaire_flotte", "monde_bombe"):
             self.assertGreater(forge.get(kind + ":refusee", 0), 0, kind)
         self.assertEqual([k for k in restore if k.startswith("REPRISE_")], [], restore)

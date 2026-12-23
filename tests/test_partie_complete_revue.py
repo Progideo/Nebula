@@ -36,7 +36,8 @@ Troisième correction de la revue (NBL-D324 à NBL-D328, § 5.8.12), point de re
 - M3 (NBL-D326) : stock de MP des mondes et cargaison de MP des flottes suivis de cadre en cadre, même sans ordre de
   chargement ;
 - M2 (NBL-D327) : population d'un monde dont le seul ordre touchant est un pillage ;
-- NBL-D328 : limite connue (monde touché par une émigration, industries dans leurs bornes), vérifiée telle quelle.
+- NBL-D328 : limite connue (monde touché par une émigration, industries dans leurs bornes), vérifiée telle quelle à
+  la reprise ; la vérification par rejeu (NBL-D329) détecte ces deux contrefaçons.
 
 Les scènes de reprise suivent le banc du réviseur : départ réel du générateur, flottes placées, lots déposés par le
 dépôt réel aux gardes neutralisées (les scènes réunissent ce que la garde refuse), clôture, résolution, publication,
@@ -55,6 +56,7 @@ from nebula._jihad_turn import WorldRecord, jihad_targets
 from nebula.coloniser import (
     COMPLETE_PROFILE, EXPLORER_MEVA_MINES_PROFILE, Action, Event, Order, PopulationCargo, World, _check_snapshot,
 )
+from nebula.replay_verification import Divergence, TurnStatus, _verify_turn
 from nebula.knowledge import BlackHoleIntel, OwnPopulationFleet, OwnPosturedFleet, Review, WorldIntel, validate
 
 import partie_complete_mesure as M
@@ -616,7 +618,8 @@ class Bench:
 
     def cycle(self, g, lots, seed=5):
         """Dépose, clôt, résout ; rend (résultat réel, verdict) où `verdict(contrefaçon)` vaut « reprise » si la
-        reprise la refuse, « publication » si la publication la refuse déjà, `None` si elle est acceptée."""
+        reprise la refuse, « publication » si la publication la refuse déjà, `None` si elle est acceptée ;
+        `verdict.verified` porte alors le verdict de la vérification par rejeu sur la partie reprise (NBL-D329)."""
         self.deposit(g, lots)
         g.now[0] = g.deadline
         turn = g.state.turn
@@ -629,6 +632,7 @@ class Bench:
             _checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
 
         def verdict(fake):
+            verdict.verified = None
             app, restored = _checkpoint.restore(closed, lambda: g.deadline)
             app.resolve(turn, rm.seeded_draws(seed))
             stored = app._publication._resolved[turn]
@@ -638,9 +642,11 @@ class Bench:
             except Exception:
                 return "publication"
             try:
-                _checkpoint.restore(_checkpoint.capture(app, {**restored, turn: plan}), lambda: g.deadline)
+                app, restored = _checkpoint.restore(_checkpoint.capture(app, {**restored, turn: plan}),
+                                                    lambda: g.deadline)
             except ValueError:
                 return "reprise"
+            verdict.verified = _verify_turn(app, restored, turn)
             return None
 
         return result, verdict
@@ -1838,22 +1844,27 @@ class AnchorReviewTests(unittest.TestCase):
     def test_limite_connue_monde_touche_par_une_emigration(self):
         # NBL-D328, limite gardée : le point de reprise n'est pas un rejeu complet du tour. Sur un monde touché par
         # une émigration, la population des cadres reste lue du résultat ; une industrie construite par le lot peut
-        # être retirée avec son motif. Ces deux contrefaçons sont ACCEPTÉES aujourd'hui : ce test les fixe pour que
-        # le rejeu complet du lot S2 les fasse échouer (il faudra alors inverser ces deux assertions).
+        # être retirée avec son motif. Ces deux contrefaçons sont ACCEPTÉES à la reprise, qui ne relance jamais le
+        # moteur sur un tour commité (`docs/reprise-durable.md`) ; la vérification par rejeu, lancée à la demande,
+        # les détecte toutes les deux (NBL-D329, lot S2).
         b = self.bench
         home = self.home(self.E)
         target = next(w for w in b.state0.worlds if w.id == home.links[0])
         real, verdict = b.cycle(b.scene({}), {self.E: [Order("e1", self.E, Action.EMIGRATE, home.id, target.id, 2)]})
+        divergent = (TurnStatus.DIVERGENT, Divergence.DIFFERENT_RESULT)
         self.assertIsNone(verdict(real))
+        self.assertIs(verdict.verified.status, TurnStatus.CONFORMING)
         fake = self.reframe(real, self.index(real, "14"),
                             self.on(target.id, lambda w: replace(w, population=w.population + 1)))
         self.assertIsNone(verdict(fake))
+        self.assertEqual((verdict.verified.status, verdict.verified.divergence), divergent)
         real, verdict = b.cycle(b.scene({}), {self.E: [Order("i1", self.E, Action.BUILD_INDUSTRY, home.id, None, 1)]})
         self.assertIsNone(verdict(real))
         fake = bumped(self.reframe(real, self.index(real, "6"),
                                    self.on(home.id, lambda w: replace(w, industries=w.industries - 1))),
                       self.E, "industries", -1)
         self.assertIsNone(verdict(fake))
+        self.assertEqual((verdict.verified.status, verdict.verified.divergence), divergent)
         # Dans les bornes seulement : une industrie de plus que celles du lot reste refusée (NBL-D316).
         self.assertEqual(verdict(bumped(self.reframe(
             real, self.index(real, "6"), self.on(home.id, lambda w: replace(w, industries=w.industries + 1))),

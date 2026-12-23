@@ -68,6 +68,12 @@ robotisé) et, quand seule la conversion touche les convertis du monde au tour, 
 `pillages_ok:<classe>`, `PILLAGES_ECART:<classe>` et les pillages par famille (`pillage:robotise`, `:convertis`,
 `:mine`, `:avance_miniere`, `:bombe`, `:tresor`, `:ordinaire`) dans `ORACLE_POINTS`.
 
+Lot S2, bloc 0 (NBL-D329 à NBL-D331) : avec `--reprise`, chaque tour repris est vérifié par rejeu, puis chaque partie
+complète est installée dans un fichier SQLite, rouverte et vérifiée en entier par `verify_game` (`VERIFICATION`) ;
+avec `--contrefacons`, une contrefaçon que la reprise accepte passe par la même vérification : `:refusee` (reprise),
+`:verification_seule` (rejeu divergent) ou `:ACCEPTEE` (ni l'une ni l'autre) ; familles ajoutées : `limit_forgeries`
+(limites de NBL-D328) et `snapshot_forgeries` (instantané ouvert qui s'écarte du résultat précédent).
+
 `--traces` écrit, au lieu des compteurs, l'empreinte JSON de chaque tour résolu (différentiels entre deux moteurs
 lancés dans des processus séparés, `PYTHONPATH=<src d'une autre version>:tests`) ; `--comparer a.json b.json`
 compare deux traces. `--classes=...` restreint les classes tirées (chaque classe nommée au moins une fois).
@@ -77,8 +83,10 @@ from dataclasses import asdict, fields, replace
 from datetime import timedelta
 from hashlib import sha256
 import json
+from pathlib import Path
 import random
 import sys
+from tempfile import TemporaryDirectory
 
 from nebula.coloniser import (
     COMPLETE_PROFILE, Action, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, MiningWorld, Order, PlunderedWorld,
@@ -89,6 +97,7 @@ from nebula.knowledge import CONVERTED_DETAILS, BlackHoleIntel, TotalFleet
 from nebula.local_pilot import pilot_reports, pilot_snapshot
 from nebula.published_names import NamesFreeze, PublishedNames
 from nebula.publication import seed_treasure_reports
+from nebula.replay_verification import TurnStatus, _verify_turn, verify_game
 from nebula._jihad_turn import seed_jihad_ledger
 from nebula.knowledge import WorldDetails
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
@@ -456,6 +465,7 @@ def forgeries(result, extended=False):
             out["motif:" + name] = replace(result, scores=tuple(forged if x is score else x for x in result.scores))
             break
     out.update(anchor_forgeries(result))
+    out.update(limit_forgeries(result))
     if extended:
         out.update(final_forgeries(result))
     return out
@@ -515,6 +525,57 @@ def anchor_forgeries(result):
         if "16" in labels:
             out["mp:stock_depuis_16"] = reframe(labels.index("16"), more)
     return out
+
+
+def limit_forgeries(result):
+    """Lot S2, bloc 0 (NBL-D328, NBL-D331) : deux familles que la reprise peut accepter, limite gardée que seule la
+    vérification par rejeu ferme. Population d'un monde d'arrivée d'une émigration augmentée depuis le cadre « 14 » ;
+    industrie construite retirée depuis le cadre « 6 », avec son motif."""
+    out = {}
+    labels = [p.phase for p in result.phases]
+
+    def reframe(label, ident, change):
+        start = labels.index(label)
+        return replace(result, phases=tuple(replace(p, worlds=tuple(change(w) if w.id == ident else w for w in p.worlds))
+                                            if n >= start else p for n, p in enumerate(result.phases)))
+
+    final = {w.id: w for w in result.final.worlds}
+    before = {w.id: w for w in result.phases[labels.index("14") - 1].worlds}
+    arrivals = sorted({e.target for e in result.events if e.phase == "5" and e.target in final
+                       and before[e.target].population and final[e.target].population})
+    if arrivals:
+        out["limite:population_emigration"] = reframe("14", arrivals[0], lambda w: replace(w, population=w.population + 1))
+    opening = {w.id: w for w in result.phases[0].worlds}
+    built = sorted(w.id for w in result.final.worlds if w.owner and w.owner == opening[w.id].owner
+                   and w.industries > opening[w.id].industries)
+    for ident in built:
+        score = next(s for s in result.scores if s.player == final[ident].owner)
+        points = dict(score.motives).get("industries", 0)
+        if points > 0:
+            motives = tuple((n, v - 1) if n == "industries" else (n, v) for n, v in score.motives)
+            out["limite:industrie_retiree"] = _rescored(
+                reframe("6", ident, lambda w: replace(w, industries=w.industries - 1)), score,
+                tuple(m for m in motives if m[0] != "industries" or m[1]))
+            break
+    return out
+
+
+def snapshot_forgeries(state):
+    """Lot S2, bloc 0 (NBL-D330) : instantané ouvert qui s'écarte du résultat du tour précédent. Rend {nom : instantané}."""
+    world = next(w for w in state.worlds if w.kind == "ordinaire" and w.owner)
+    fleet, player = state.fleets[0], state.players[0]
+
+    def on(entries, item, **fields_):
+        return tuple(replace(x, **fields_) if x is item else x for x in entries)
+
+    return {
+        "mp": replace(state, worlds=on(state.worlds, world, mp=world.mp + 5)),
+        "vp": replace(state, worlds=on(state.worlds, world, vp=world.vp + 3)),
+        "ordre_des_mondes": replace(state, worlds=state.worlds[::-1]),
+        "vc": replace(state, fleets=on(state.fleets, fleet, vc=fleet.vc + 5)),
+        "score": replace(state, players=on(state.players, player, score=player.score + 100)),
+        "att": replace(state, players=on(state.players, player, att=player.att + 1)),
+    }
 
 
 def _rescored(result, score, motives):
@@ -586,6 +647,16 @@ def final_forgeries(result):
 
 RESTORE = None  # `--reprise` : compteurs des reprises, sinon aucune reprise.
 RESTORE_SAMPLES = []  # (partie, tour, cause) des reprises refusées.
+# Lot S2, bloc 0 (NBL-D331) : verdicts de la vérification par rejeu, avec `--reprise` : `tour:` après chaque reprise,
+# `partie:` une fois par partie complète, par `verify_game` sur une vraie partie SQLite rouverte.
+VERIFY = Counter()
+
+
+def verdict_of(turn):
+    """Compteur d'un verdict : « conforme », « non_resolu » ou « DIVERGENT:<famille> »."""
+    if turn.status is TurnStatus.DIVERGENT:
+        return "DIVERGENT:" + turn.divergence.value
+    return turn.status.value
 
 
 class Game(rm.Game):
@@ -628,6 +699,7 @@ class Game(rm.Game):
             payload = _checkpoint.capture(self.app, plans)
             try:
                 app2, plans2 = _checkpoint.restore(payload, lambda: self.deadline)
+                VERIFY["tour:" + verdict_of(_verify_turn(app2, plans2, self.state.turn))] += 1
                 RESTORE["reprise_ok" if _checkpoint.capture(app2, plans2) == payload else "REPRISE_differente"] += 1
                 if terminal:
                     same = all(app2.own_archive("c-" + p.id) == self.app.own_archive("c-" + p.id)
@@ -677,6 +749,8 @@ class Game(rm.Game):
             cause = error.__cause__ if error.__cause__ is not None else error
             return f"ouverture:{type(cause).__name__}:{cause}", None
         self.now[0] = self.deadline - TICK
+        if FORGE is not None:
+            self.forge_snapshot()
         return None, (replay == result, result)
 
     def submit(self, pid, orders):
@@ -718,14 +792,45 @@ class Game(rm.Game):
             plans[self.state.turn] = plan
             payload = _checkpoint.capture(app, plans)
             try:
-                _checkpoint.restore(payload, lambda: self.deadline)
+                app, plans = _checkpoint.restore(payload, lambda: self.deadline)
             except ValueError:
                 FORGE[name + ":refusee"] += 1
+                continue
+            if _verify_turn(app, plans, self.state.turn).status is TurnStatus.DIVERGENT:
+                FORGE[name + ":verification_seule"] += 1  # Reprise acceptée, rejeu divergent (NBL-D331).
             else:
                 FORGE[name + ":ACCEPTEE"] += 1
                 FORGE[f"ACCEPTEE_chaines:{chains}"] += 1
                 if len(FORGE_SAMPLES) < 30:
                     FORGE_SAMPLES.append((self.state.game, self.state.turn, name, chains))
+
+    def forge_snapshot(self):
+        """NBL-D330 : l'instantané du tour qui vient de s'ouvrir, falsifié, doit être refusé à la reprise."""
+        from nebula import _checkpoint
+        turn = self.app._turns[self.state.turn]
+        for name, fake in snapshot_forgeries(self.state).items():
+            turn.initial = fake
+            payload = _checkpoint.capture(self.app, self.plans)
+            try:
+                _checkpoint.restore(payload, lambda: self.deadline)
+            except ValueError:
+                FORGE[f"instantane:{name}:refusee"] += 1
+            else:
+                FORGE[f"instantane:{name}:ACCEPTEE"] += 1
+        turn.initial = self.state
+
+    def verify_durable(self):
+        """Toute la partie, installée dans un fichier SQLite neuf, rouverte, puis vérifiée par rejeu."""
+        from nebula import _checkpoint
+        from nebula.durable import DurableGame
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "partie.sqlite"
+            DurableGame._install_checkpoint(path, _checkpoint.capture(self.app, self.plans), lambda: self.now[0])
+            stored = path.read_bytes()
+            with DurableGame.reopen(path, clock=lambda: self.now[0]) as game:
+                for turn in verify_game(game).turns:
+                    VERIFY["partie:" + verdict_of(turn)] += 1
+            VERIFY["fichier_inchange" if path.read_bytes() == stored else "FICHIER_CHANGE"] += 1
 
     def current_binding(self):
         """Rubrique des noms que la clôture gèlerait au tour ouvert (lu sur les rapports publiés)."""
@@ -1390,6 +1495,8 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
                 stats["SCORE_PUBLIE_INCOHERENT"] += 1
         stats["tours_resolus:" + mode] += 1
     stats["parties_completes"] += 1
+    if RESTORE is not None:
+        g.verify_durable()
     if finale:
         check_finale(g, totals)
 
@@ -1455,10 +1562,15 @@ def main(argv):
     print("STATS", dict(sorted(out["stats"].items())))
     if RESTORE is not None:
         print("REPRISES", dict(sorted(RESTORE.items())))
+        print("VERIFICATION", dict(sorted(VERIFY.items())))
         for sample in RESTORE_SAMPLES[:10]:
             print("--- REPRISE_REFUSEE", *sample)
     if FORGE is not None:
         print("CONTREFACONS", dict(sorted(FORGE.items())))
+        # Lot S2 (NBL-D331) : la reprise refuse ; seule la vérification détecte ; ni l'une ni l'autre.
+        print("CONTREFACONS_PAR_CONTROLE", {end: sum(n for k, n in FORGE.items() if k.endswith(":" + end))
+                                            for end in ("publication_refusee", "refusee", "verification_seule",
+                                                        "ACCEPTEE")})
         for sample in FORGE_SAMPLES[:30]:
             print("--- CONTREFACON_ACCEPTEE", *sample)
     print("ORACLE_POINTS", dict(sorted(ORACLE.items())))
