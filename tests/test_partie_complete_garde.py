@@ -89,27 +89,6 @@ class OtherGuardTests(unittest.TestCase):
                          {G.ROBOTIZED_UNLOAD: ("d",)})
         self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": HOME}), (unload,), own_car=1)), {})
 
-    def test_missionary_war_fleet_on_robotized_world(self):
-        robots = robot_details(WorldDetails("J1", 12, 20, 0, 0, 0, 0, 0))
-        fleet = OwnPosturedFleet("F", "A", 2, 0, 0, True)
-        worlds = {"A": HOME, "R": robots}
-        war = order("w", Action.SET_WAR, "F")
-        move = order("m", Action.MOVE, "F", "R")
-        found = G.complete_diagnostics(view([fleet], worlds), (war, move), own_role="missionnaire")
-        self.assertEqual(codes(found), {G.ROBOTIZED_CONVERTS: ("m", "w")})
-        # En paix, ou pour une autre classe, rien.
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], worlds), (move,), own_role="missionnaire")), {})
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], worlds), (war, move), own_role="empereur")), {})
-        # Déjà en guerre sur ce monde sans le lot : la levée est celle de la base sans ordre.
-        there = OwnPosturedFleet("F", "R", 2, 0, 0, False)
-        self.assertEqual(codes(G.complete_diagnostics(view([there], worlds), (order("x", Action.SET_WAR, "F"),),
-                                                      own_role="missionnaire")), {})
-        # Une flotte vide qui reçoit des VC en guerre est refusée.
-        empty = OwnPosturedFleet("F", "R", 0, 0, 0, False)
-        give = order("g", Action.TRANSFER_VI_TO_FLEET, "R", "F", 2)
-        self.assertEqual(codes(G.complete_diagnostics(view([empty], worlds), (give,), own_role="missionnaire")),
-                         {G.ROBOTIZED_CONVERTS: ("g",)})
-
     def test_bomb_on_converts(self):
         converted = ConvertedWorldDetails("J1", 10, 20, 0, 0, 0, 0, 0, 3, "J2")
         fleet = OwnPosturedFleet("F", "C", 30, 0, 0, False)

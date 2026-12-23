@@ -6242,7 +6242,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   nouveaux facultatifs (`neutral`, `built` de `_resolve_robot_emigrations` ; `phase`, `emptied` de
   `_concurrent_robot_attacks`). Types d’évènements existants ; format publié identique. NBL-D114 non utilisée.
 
-## NBL-D235 — Lot Q, bloc C (Q15) : convertis arrivés avec des robots, règle seulement (acceptée le 19 décembre 2026)
+## NBL-D235 — Lot Q, bloc C (Q15) : convertis arrivés avec des robots, règle seulement (acceptée le 19 décembre 2026 ; codée par NBL-D334 le 23 décembre 2026)
 
 - **Règle** : les convertis sont des populations (§ IV.2 p. 15 : « Il est possible d’émigrer tous les types de
   populations, aussi bien des populations normales que des convertis ou des robots ») ; arrivés au même tour que des
@@ -7186,7 +7186,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Décision** : refus au dépôt, même code, si le monde d'orbite publié au tour est robotisé. Refus exact : aucune
   règle ne robotise ni ne libère un monde avant les déchargements humains du poids 5.
 
-## NBL-D289 — Lot S1-c, bloc 7 : flotte en guerre du Missionnaire sur un monde robotisé (acceptée le 19 décembre 2026)
+## NBL-D289 — Lot S1-c, bloc 7 : flotte en guerre du Missionnaire sur un monde robotisé (acceptée le 19 décembre 2026 ; **remplacée par NBL-D335** le 23 décembre 2026)
 
 - **Constat** : chaque VC en guerre d'un Missionnaire convertit 0,25 population (§ VI.4.2 p. 30) ; sur un monde
   robotisé, la résolution lève à la mise au point `convertis_sur_monde_robotise_hors_tranche` (robots et Foi, PC10 et
@@ -7581,7 +7581,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   lever) est refusée aussi, parce qu'un refus de la MEVA au poids 12 n'est pas exclu au dépôt.
 - **Tests** : `test_partie_complete_revue.BombMevaTests`.
 
-## NBL-D314 — Seconde revue de S1, B-1 : robots sur un monde où vivent des convertis (acceptée le 20 décembre 2026)
+## NBL-D314 — Seconde revue de S1, B-1 : robots sur un monde où vivent des convertis (acceptée le 20 décembre 2026 ; **remplacée par NBL-D334** le 23 décembre 2026)
 
 - **Sources** : R02 § VI.5.1 pp. 31–32 (attaque de robots : « 1 robot tue 4 populations »), § IV.2 p. 15 et § VII.4
   p. 44 (robots émigrés ou déchargés « traités comme une attaque de robots »), § VI.4.2 p. 30 (convertis) ; NBL-D70,
@@ -8136,6 +8136,48 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   `oracle_noms`, contrefaçons `nom:*`.
 - **Limite** : le format texte d'une mine nommée relève de PC32 (lot S3).
 - **Tests** : `tests/test_partie_complete_noms.py`.
+
+## NBL-D334 — Lot S2, bloc 1 : robots contre une population qui compte des convertis (proposée le 23 décembre 2026)
+
+- **Remplace** NBL-D314 ; code la règle de NBL-D235 (Q15).
+- **Sources** : R02 § VI.5.1 pp. 31–32 (un robot tue quatre populations, quatre populations tuent un robot), § IV.2 p. 15
+  (« tous les types de populations »), § VII.4 p. 44, § VI.4 p. 29 (2 points par martyr, « sauf s'ils sont tués par la
+  cible de son Jihad »), § VIII.1 pp. 46–47 ; I1, I2, I5 ; PC10, PC12, PC14 ; NBL-D53, NBL-D82, NBL-D204, NBL-D236.
+- **Décision** (`complet/1` seulement) : une attaque de robots, des robots émigrés ou déchargés et les robots d'un monde
+  où arrivent des humains affrontent toute la population, convertis compris.
+  - Convertis tués : part au prorata de la population avant les tués, demi-unité aux non-convertis (NBL-D53).
+  - Plusieurs Foi présentes avant la conversion : partage aux plus forts restes ; à égalité, la Foi qui a le plus de
+    convertis, puis l'ordre des joueurs. PC14 est un choix du projet, pas une règle attestée.
+  - Chaque converti tué par un autre joueur est un martyr (+2 à sa Foi), sauf si ce joueur est la cible du Jihad de cette
+    Foi. Les robots d'un Missionnaire qui tuent ses propres convertis ne font pas de martyrs.
+  - Points du propriétaire des robots : barème unique (`destruction_scores`). Les robots d'un Missionnaire lui coûtent
+    1 point par population, ou lui en rapportent 2 si elle est à la cible de son Jihad (PC12).
+- **Moteur** : `faith_death_events` donne les évènements `convertis_tues_par_robots` (monde, auteur, Foi) et
+  `martyrs_robots` (monde, Foi, auteur) ; `_apply_faith_deaths` les applique après chaque étape qui tue. Les convertis
+  arrivés rejoignent le registre avant l'étape des robots. `_robot_meetings` les admet.
+- **Reste levé** : un même joueur qui envoie robots et populations sur un monde (PC20). Le dépôt refuse aussi ses robots
+  avec ses propres « D x C » ou « D x P » sur ce monde.
+- **Reprise** (`_checkpoint._FaithWalk`) : la population humaine est suivie depuis le cadre précédent, les morts et les
+  martyrs attendus sont recalculés à la fin de chaque étape et comparés aux évènements, à leur place. Les convertis partis
+  vers un trou noir sont recalculés du lot gelé : plus aucun monde n'est « incertain » dans ce profil. Le tour n'est pas
+  recalculé.
+- **Générateur** : l'excuse `hidden_mission` est retirée, sans objet. Oracle `oracle_foi`, option `--foi` (rencontres
+  dirigées), contrefaçons `foi:*`.
+- **Limite** : les humains arrivés sur un monde robotisé sont tués sans victime désignée (émigrants mêlés, NBL-D236,
+  NBL-D282). Les robots d'un Missionnaire y perdent donc 1 point par population, même si elle vient de la cible du Jihad.
+- **Tests** : `tests/test_partie_complete_foi_robots.py`.
+
+## NBL-D335 — Lot S2, bloc 1 : aucune conversion sur un monde robotisé (proposée le 23 décembre 2026)
+
+- **Remplace** NBL-D289.
+- **Sources** : R02 § III.1.5 pp. 7–8, § VI.4.2 p. 30 (la conversion porte sur une « population n'ayant pas encore trouvé la
+  Foi ») ; I3 ; PC11.
+- **Décision** (`complet/1` seulement) : un robot n'est ni converti ni convertisseur. Les VC en guerre d'un Missionnaire
+  sur un monde robotisé au poids 15 sont sans effet, sans tirage. Les refus et la levée
+  `convertis_sur_monde_robotise_hors_tranche` disparaissent. Un instantané qui réunit robots et convertis sur un même monde
+  est invalide (`convertis_sur_monde_robotise`).
+- **Reprise** : la conversion est rejouée avec les mondes robotisés du résultat.
+- **Tests** : `tests/test_partie_complete_foi_robots.py`.
 
 ## Hors périmètre de la référence documentaire
 

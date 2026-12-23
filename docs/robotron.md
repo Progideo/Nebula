@@ -1535,7 +1535,7 @@ Les tours combinés suivants ne font plus lever la résolution (profils de l’�
   (`bombes_concurrentes_hors_tranche`, `bombe_et_attaque_robots_hors_tranche`).
 
 Le point de reprise rejoue ces cas (NBL-D240). **Limites restantes** : Q15, convertis arrivés avec des robots (règle
-écrite, NBL-D235 ; aucun profil n’a les deux) ; Q16 dans les profils R3 à R5, sur une mine robotisée, et pour un
+écrite, NBL-D235 ; codée dans `complet/1` seulement, NBL-D334) ; Q16 dans les profils R3 à R5, sur une mine robotisée, et pour un
 déchargement d’humains « D x N » (`dechargement_sur_monde_robotise_hors_tranche`) ; un même joueur qui envoie robots
 et populations, ou largue une bombe et lance des robots sur un même monde (refusés au dépôt). Mesures :
 [Lot Q — bloc C](parite-depot-resolution.md#lot-q--bloc-c).

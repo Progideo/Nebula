@@ -111,11 +111,11 @@ Colonne « État » : *ouvert* = lève ou n’existe dans aucun profil ; *écrit
 
 | Id | Interaction | R02 | Décision existante | État | Arbitrage |
 | --- | --- | --- | --- | --- | --- |
-| I1 | Convertis arrivés au poids 5 avec des robots d’autres joueurs (Q15) | § IV.2 p. 15 (« tous les types de populations ») ; § VIII.1 p. 46 | NBL-D235 (règle écrite : populations d’abord, puis robots ; pertes N / C au prorata de NBL-D53 ; martyrs) | écrit | PC10 |
-| I2 | Attaque de robots, « E x R » ou « D x R » sur un monde peuplé de convertis | § VI.5.1 p. 31 ; § VI.4 p. 29 (martyr) | NBL-D82 à NBL-D84 (sans convertis), NBL-D235 (arrivées), NBL-D180 (martyrs d’un tir) | ouvert | PC10 |
-| I3 | Conversion sur un monde robotisé ; VC en guerre d’un Missionnaire en orbite d’un tel monde | § III.1.5 pp. 7–8 ; § VI.4.2 p. 30 (« population n’ayant pas encore trouvé la Foi ») | aucune | ouvert | PC11 |
+| I1 | Convertis arrivés au poids 5 avec des robots d’autres joueurs (Q15) | § IV.2 p. 15 (« tous les types de populations ») ; § VIII.1 p. 46 | NBL-D235 (règle écrite : populations d’abord, puis robots ; pertes N / C au prorata de NBL-D53 ; martyrs) | **codé (NBL-D334)** | PC10 |
+| I2 | Attaque de robots, « E x R » ou « D x R » sur un monde peuplé de convertis | § VI.5.1 p. 31 ; § VI.4 p. 29 (martyr) | NBL-D82 à NBL-D84 (sans convertis), NBL-D235 (arrivées), NBL-D180 (martyrs d’un tir) | **codé (NBL-D334)** | PC10 |
+| I3 | Conversion sur un monde robotisé ; VC en guerre d’un Missionnaire en orbite d’un tel monde | § III.1.5 pp. 7–8 ; § VI.4.2 p. 30 (« population n’ayant pas encore trouvé la Foi ») | aucune | **codé (NBL-D335)** | PC11 |
 | I4 | Jihad contre un Robotron, ou contre le propriétaire de mondes robotisés : +4 en ATT, points des robots détruits | § VI.4 p. 29 ; § VI.4.1 pp. 29–30 | NBL-D63 / NBL-D217 (+4 contre la seule cible), NBL-D64, NBL-D181 ; NBL-D150 (aucun point pour un robot) | ouvert | PC12 |
-| I5 | Missionnaire propriétaire de robots (cadeau, capture) qui tue des humains par « E x R » ou « D x R » ; Marchand, Pirate, Explorateur dans le même cas (inventaire R9) | § VI.4 p. 29 ; § VI.2, VI.6, VI.7 (−1 par population) | NBL-D219 (Empereur et Antiquaire : −1), NBL-D142 | ouvert (`populations_tuees_par_robots_decharges_hors_tranche`) | PC6, PC12 |
+| I5 | Missionnaire propriétaire de robots (cadeau, capture) qui tue des humains par « E x R » ou « D x R » ; Marchand, Pirate, Explorateur dans le même cas (inventaire R9) | § VI.4 p. 29 ; § VI.2, VI.6, VI.7 (−1 par population) | NBL-D219 (Empereur et Antiquaire : −1), NBL-D142 | **codé (NBL-D334)** | PC6, PC12 |
 | I6 | Bombe sur un monde peuplé de convertis : martyrs, points du largueur | § VII.1.4 p. 39 ; § VI.4 p. 29 | NBL-D98, NBL-D99 (sans convertis) | ouvert | PC6, PC10 |
 | I7 | Bombe du Missionnaire en Jihad (sans pénalité de 100 points) | § VI.4 p. 29 (« Larguer la bombe sur un des mondes de cet ennemi ne lui fait plus perdre de points ») ; § VII.1.4 p. 39 | NBL-D66 (hors tranche) | ouvert | PC7 |
 | I8 | Cargaison mixte N, C et R sur une même flotte ; partage d’une perte de combat | § V.3 p. 23 (`[2,7N,3C,2R]`) | NBL-D115, NBL-D134 (N / C), NBL-D139 (N / R) | ouvert (deux registres jamais réunis) | PC13 |
@@ -716,7 +716,6 @@ par le moteur y figure.
 | `populations_tuees_par_tir_hors_tranche` | structurel | S1-b (PC6) | barème croisé unique : levée « autres classes » supprimée |
 | `conflit_de_foi_sans_population_hors_tranche` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
 | `convertis_au_dela_de_la_population` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
-| `convertis_sur_monde_robotise_hors_tranche` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
 | `emigration_robots_et_populations_hors_tranche` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
 | `cargaison_mixte_perte_hors_tranche` | interaction S2 | PC13 (I8) | cargaison mixte N, C, R |
 | `martyrs_plusieurs_fois_hors_tranche` | interaction S2 | PC14 (I9) | plusieurs Foi |
@@ -1525,6 +1524,11 @@ NBL-D329 à NBL-D332 acceptées.
 
 **Nom de tout monde possédé (NBL-D333).** Le nom et les données d'une mine sont publiés ensemble. Le nom suit le monde
 (pillage, prise, neutralisation, ouverture d'une mine). Un monde bombé garde son nom, mais publie `M#` sans lui.
+
+**Robots et Foi (NBL-D334, NBL-D335).** Les robots affrontent toute la population ; les convertis tués font des martyrs,
+sauf ceux que tue la cible du Jihad. Aucune conversion sur un monde robotisé. Refus retirés du dépôt :
+`robots_sur_monde_converti_hors_tranche` et `convertis_sur_monde_robotise_hors_tranche`. Un même joueur qui envoie robots et
+humains sur un monde reste refusé (PC20).
 
 ## 6. Risques principaux
 

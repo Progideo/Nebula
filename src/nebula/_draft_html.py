@@ -344,10 +344,6 @@ _DIAGNOSTICS = {
     # Lot S1-c (NBL-D287 à NBL-D294) : garde de la partie complète.
     "cargaison_et_meva_hors_tranche": "Après ces MEVA, la cargaison de la flotte ne tiendrait plus dans ses "
                                       "vaisseaux.",
-    "convertis_sur_monde_robotise_hors_tranche": "Une flotte en guerre du Missionnaire ne peut pas encore finir le "
-                                                 "tour avec des VC sur un monde robotisé.",
-    "robots_sur_monde_converti_hors_tranche": "Des robots ne peuvent pas encore être lancés, déchargés ou émigrés "
-                                              "sur un monde où vivent des convertis.",
     "convertis_au_dela_de_la_population": "Larguer une bombe sur un monde où vivent des convertis n’est pas encore "
                                           "pris en charge.",
     "propriete_du_marche_hors_tranche": "Ce marché est neutre ou peut changer de propriétaire ce tour : la livraison "

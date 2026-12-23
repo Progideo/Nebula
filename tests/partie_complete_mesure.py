@@ -6,6 +6,7 @@ Outil de recette hors de la découverte de `unittest` (nom sans préfixe `test`)
     PYTHONPATH=src:tests python3 tests/partie_complete_mesure.py <graine> <parties> [tours_amorce] [tours_fuzz]
         [--reprise] [--contrefacons] [--traces] [--classes=empereur,robotron,...]
         [--jusqu-a-la-finale] [--moyen] [--tresors=mondes|flottes] [--amorces-seules] [--sans-pillages] [--sans-noms]
+        [--foi]
 
 (`tours_amorce` -1 : 5 à 10 tirés au sort ; mesure du lot S1-a : `<graine> 300 -1 5`, petit format).
 
@@ -26,8 +27,7 @@ Structure, sur le modèle de `tests/robotron_mi_partie.py` :
   est classée « monde_non_observe » (ordres vers un monde non observé, ou lot réduit qui ne tient qu'à eux),
   « sortie_de_trou_noir » (saut vers un trou noir connu : sortie tirée au sort, D14 ; jamais pour une levée de
   cargaison vivante, que le dépôt refuse, NBL-D306), « information_cachee » (cargaison d'autrui non publiée,
-  déchargement chez autrui, attaque de robots sous la flotte en guerre d'un Missionnaire dont ni la classe ni la
-  posture ne sont publiées : `hidden_mission`) ou « SEUL » ; avec `--amorces-seules` (revue de S1, NBL-D308), les lots des tours
+  déchargement chez autrui) ou « SEUL » ; avec `--amorces-seules` (revue de S1, NBL-D308), les lots des tours
   d'amorce sont mesurés de même (`AMORCES_SEULES`, `bot|levee_reelle|…` pour une levée réelle) ; puis le tour
   combiné (tous les lots) est résolu, et des lots sont retirés tant qu'il lève (information cachée entre joueurs) ;
   rejeu (`resolve_turn` sur le lot gelé : même résultat) ; reprise (`--reprise` : capture et restauration de toute
@@ -50,9 +50,7 @@ des trésors sans finale (les porteurs relèvent du lot S3, PC31) ; avec `--cont
 d'une partie jouée jusqu'à la finale reçoivent aussi les contrefaçons de `final_forgeries` (classement, bonus,
 motifs, registres du Jihad et de l'Explorateur).
 
-Seconde revue de S1 (NBL-D314, NBL-D317) : `hidden_mission` ne retient qu'un monde sans converti publié, et le lot
-n'est excusé que si la levée disparaît aussi quand les flottes des Missionnaires en cause sont mises en paix ; tant
-qu'une avance minière attend (`pending_mines`), l'horizon sans ordre de `chain` va jusqu'au tour qui suit l'ouverture
+Seconde revue de S1 (NBL-D317) : tant qu'une avance minière attend (`pending_mines`), l'horizon sans ordre de `chain` va jusqu'au tour qui suit l'ouverture
 de la mine ; une ouverture de mine qui lève est classée `avance_miniere_en_cours` (tour combiné, arrêt) et jamais
 `base_sans_ordre` ; excuse `avance_miniere_d_autrui` (information cachée) quand la levée d'un lot seul disparaît sans
 les avances des mondes d'autres propriétaires. Les pillages de mondes possédés (« M_m P ») manquaient aux ordres
@@ -77,6 +75,10 @@ avec `--contrefacons`, une contrefaçon que la reprise accepte passe par la mêm
 Lot S2, bloc 1 (NBL-D333) : chaque joueur nomme parfois un de ses mondes, mines d'abord ; `--sans-noms` rend les tirages
 antérieurs. `oracle_noms` suit le nom de chaque monde (`nom:<famille>`, `nom_garde:<changement>`, `nom_publie:mine`,
 `noms_ok`, `NOMS_ECART`) ; `name_forgeries` ajoute les contrefaçons `nom:*`.
+Robots et Foi (NBL-D334, NBL-D335) : l'excuse `hidden_mission` est retirée, sa levée n'existe plus ; `oracle_foi`
+recalcule les convertis tués par des robots ou des bombes et les martyrs (`foi_ok`, `FOI_ECART`). Ces rencontres sont
+rares dans une partie tirée au sort : `--foi` sème des convertis au départ (`seed_faiths`) et dirige une partie des
+ordres vers elles (`faith_orders`), bombes comprises.
 
 `--traces` écrit, au lieu des compteurs, l'empreinte JSON de chaque tour résolu (différentiels entre deux moteurs
 lancés dans des processus séparés, `PYTHONPATH=<src d'une autre version>:tests`) ; `--comparer a.json b.json`
@@ -85,6 +87,7 @@ compare deux traces. `--classes=...` restreint les classes tirées (chaque class
 from collections import Counter, defaultdict
 from dataclasses import asdict, fields, replace
 from datetime import timedelta
+from fractions import Fraction
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -97,7 +100,7 @@ from nebula.coloniser import (
     UnsupportedScenario, World, WorldNameOrder, _check_snapshot, frozen_names_supported, resolve_turn,
 )
 from nebula.galaxy import GalaxySpec, generate_galaxy
-from nebula.knowledge import CONVERTED_DETAILS, BlackHoleIntel, TotalFleet
+from nebula.knowledge import BlackHoleIntel, TotalFleet
 from nebula.local_pilot import pilot_reports, pilot_snapshot
 from nebula.published_names import NamesFreeze, PublishedNames
 from nebula.publication import seed_treasure_reports
@@ -217,6 +220,8 @@ def make_start(rng, seed, classes=CLASSES, fmt="petit", final_turn=None, treasur
     players = tuple(replace(p, att=rng.randint(1, 3), defence=rng.randint(1, 3)) for p in state.players)
     state = replace(state, worlds=tuple(worlds), players=players)
     state, reports = robotize(rng, state, reports)
+    if FAITHS:
+        state, reports = seed_faiths(rng, state, reports)
     extra = {f.id: rng.randint(25, 35) for f in state.fleets if rng.random() < 0.3}
 
     def grown(f):
@@ -471,6 +476,7 @@ def forgeries(result, extended=False):
     out.update(anchor_forgeries(result))
     out.update(limit_forgeries(result))
     out.update(name_forgeries(result))
+    out.update(faith_forgeries(result))
     if extended:
         out.update(final_forgeries(result))
     return out
@@ -552,6 +558,44 @@ def name_forgeries(result):
         out["nom:invente"] = final(plain.id, lambda w: retyped_world(w, named=True, name="Faux"))
     if any(e.kind == "nommage_monde" for e in result.events):
         out["nom:evenement_efface"] = replace(result, events=tuple(e for e in result.events if e.kind != "nommage_monde"))
+    return out
+
+
+def faith_forgeries(result):
+    """NBL-D334, NBL-D336 : convertis tués par des robots ou des bombes, martyrs et registre, une contrefaçon à la fois ;
+    les points des martyrs suivent les évènements contrefaits (contrefaçon cohérente avec le total)."""
+    deaths = [e for e in result.events if e.kind.startswith("convertis_tues_par_") and e.kind != "convertis_tues_par_tir"]
+    if not deaths:
+        return {}
+    dead, out = deaths[0], {}
+    means = dead.kind.rpartition("_")[2]
+    martyr = next((e for e in result.events if e.kind == "martyrs_" + means
+                   and (e.subject, e.player, e.target) == (dead.subject, dead.target, dead.player)), None)
+
+    def edited(change, points=0, count=0):
+        fake = replace(result, events=tuple(x for e in result.events for x in change(e)))
+        if points:
+            score = next(s for s in result.scores if s.player == dead.target)
+            fake = _rescored(fake, score, tuple(
+                m for m in ((n, v + points) if n == "martyrs" else (n, v) for n, v in score.motives)))
+        if count and any(c.world == dead.subject for c in result.converts):
+            fake = replace(fake, converts=tuple(replace(c, count=c.count + count) if c.world == dead.subject else c
+                                                for c in fake.converts))
+        return fake
+
+    out["foi:morts_en_plus"] = edited(lambda e: (replace(e, amount=e.amount + 1) if e is dead or e is martyr else e,),
+                                      2 if martyr else 0, -1)
+    out["foi:morts_effacees"] = edited(lambda e: () if e is dead or e is martyr else (e,),
+                                       -2 * martyr.amount if martyr else 0, dead.amount)
+    out["foi:auteur"] = edited(lambda e: (replace(e, player=next(p.id for p in result.players if p.id != dead.player))
+                                          if e is dead else e,))
+    if martyr:
+        out["foi:martyrs_effaces"] = edited(lambda e: () if e is martyr else (e,), -2 * martyr.amount)
+        out["foi:martyrs_en_plus"] = edited(lambda e: (replace(e, amount=e.amount + 1) if e is martyr else e,), 2)
+    else:
+        out["foi:martyrs_inventes"] = edited(lambda e: (e, replace(e, kind="martyrs_" + means, player=dead.target,
+                                                                   target=dead.player)) if e is dead else (e,),
+                                             2 * dead.amount)
     return out
 
 
@@ -749,6 +793,9 @@ class Game(rm.Game):
         if gaps and len(ORACLE_SAMPLES) < 20:
             ORACLE_SAMPLES.append((self.state.game, self.state.turn, gaps))
         gaps = oracle_pillages(self.state, result)
+        if gaps and len(ORACLE_SAMPLES) < 20:
+            ORACLE_SAMPLES.append((self.state.game, self.state.turn, gaps))
+        gaps = oracle_foi(self.state, result)
         if gaps and len(ORACLE_SAMPLES) < 20:
             ORACLE_SAMPLES.append((self.state.game, self.state.turn, gaps))
         gaps = oracle_noms(self.state, batch.engine_batch.orders, result,
@@ -952,6 +999,92 @@ def gen_orders(rng, report, me, role, mode):
     class_orders(rng, report, me, role, orders, mode == "fuzz")
     rng.shuffle(orders)
     return tuple(orders)
+
+
+FAITHS = False  # `--foi` : départs et ordres dirigés vers les rencontres de robots, de bombes et de convertis.
+
+
+def seed_faiths(rng, state, reports):
+    """`--foi` : convertis semés sur des mondes peuplés et sur le départ de la moitié des joueurs, un monde robotisé par
+    Missionnaire (comme pris ou reçu en cadeau). Les rapports du tour zéro des propriétaires publient leurs convertis."""
+    from test_partie_complete_revue import with_converts
+    roles = {p.id: p.role for p in state.players}
+    preachers = sorted(p for p, r in roles.items() if r == "missionnaire")
+    if not preachers:
+        return state, reports
+    robots, seen = set(state.robots), {w.id for r in reports for w in r.knowledge.worlds
+                                       if getattr(w, "details", None) is not None}
+    links = {w.id: w.links for w in state.worlds}
+    home = {w.owner: w.id for w in state.worlds if w.owner and w.id in seen}
+    spare = [w.id for w in state.worlds if w.kind == "ordinaire" and not w.owner and w.population > 1 and w.id not in seen]
+    rng.shuffle(spare)
+    given = {}
+    for me in preachers:
+        near = [i for i in spare if home.get(me) in links[i]] or spare
+        near = [i for i in near if i not in given and not next(w for w in state.worlds if w.id == i).mining_capacity]
+        if near:
+            given[near[0]] = me
+    worlds = tuple(replace(w, owner=given[w.id]) if w.id in given else w for w in state.worlds)
+    state = replace(state, worlds=worlds, robots=tuple(sorted(robots | set(given))), jihad=seed_jihad_ledger(worlds))
+    for w in state.worlds:
+        chosen = w.id in spare and w.id not in given or w.id in home.values() and rng.random() < 0.5
+        if chosen and w.id not in state.robots and w.population > 1:
+            state, reports = with_converts(state, reports, w.id, rng.choice(preachers), rng.randint(1, w.population - 1))
+    return state, reports
+
+
+def faith_orders(rng, state, me, role, orders):
+    """`--foi` : ordres dirigés, tirés de l'état réel (le dépôt les juge comme les autres).
+
+    Une flotte sur deux attaque, bombarde ou décharge ses robots là où vivent des convertis ou sur un monde de la cible
+    de son Jihad, construit une bombe, ou part vers un tel monde ; le Missionnaire part en guerre vers les mondes
+    robotisés ; les mondes robotisés envoient des robots vers les mondes neutres à convertis."""
+    worlds = {w.id: w for w in state.worlds}
+    faithful, robots = {c.world for c in state.converts or ()}, set(state.robots or ())
+    aim = next((j.target for j in state.jihad.jihads if j.missionary == me), None)
+    holy = {w.id for w in state.worlds if aim is not None and w.owner == aim}
+    mines = {w.id for w in state.worlds if w.mining_capacity and w.owner != me}
+    cargo = {e.fleet for e in state.robot_cargo or ()}
+    out, count = list(orders), [0]
+
+    def put(subject, *found):
+        out[:] = [o for o in out if o.subject != subject or o.action in (Action.DECLARE_JIHAD,)]
+        for action, target, amount in found:
+            count[0] += 1
+            out.append(Order(f"{me.lower()}f{count[0]:02d}", me, action, subject, target, amount))
+
+    for f in state.fleets:
+        if f.owner != me or rng.random() < 0.5:
+            continue
+        here = worlds[f.world]
+        goals = (robots if role == "missionnaire" and rng.random() < 0.4 else faithful) | holy | (
+            mines if f.id in state.bombs.fleets else set())
+        if f.world in goals and here.owner != me and f.id in state.bombs.fleets:
+            put(f.id, (Action.DROP_BOMB, None, None))
+        elif f.world in faithful and f.id in cargo:
+            put(f.id, (Action.UNLOAD_ROBOTS, None, None))
+        elif f.world in faithful and here.owner != me and role == "robotron" and f.vc >= 3:
+            put(f.id, (Action.ROBOT_ATTACK, None, 2 * rng.randint(1, max(1, (f.vc - 1) // 2))))
+        elif f.vc > 26 and f.id not in state.bombs.fleets and rng.random() < 0.7:
+            put(f.id, (Action.BUILD_BOMB, None, None))
+        else:
+            steps = [t for t in here.links if t in goals] or [
+                t for t in here.links if set(worlds[t].links) & goals and worlds[t].kind == "ordinaire"]
+            if steps:
+                posture = Action.SET_WAR if role == "missionnaire" and rng.random() < 0.7 else Action.SET_PEACE
+                put(f.id, (posture, None, None), (Action.MOVE, rng.choice(steps), None))
+    for w in state.worlds:
+        if w.owner == me and w.id in robots and w.population > 1 and rng.random() < 0.6:
+            steps = [t for t in w.links if t in faithful and worlds[t].owner is None] or [
+                t for t in w.links if worlds[t].kind == "ordinaire" and worlds[t].owner is None]
+            if steps:
+                put(w.id, (Action.EMIGRATE_ROBOTS, rng.choice(steps), rng.randint(1, max(1, w.population // 2))))
+        elif w.owner == me and w.id not in robots and w.id in faithful and rng.random() < 0.3:
+            steps = [t for t in w.links if t in robots] or [t for t in w.links if worlds[t].kind == "ordinaire"]
+            if steps:
+                put(w.id, (rng.choice((Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS)), rng.choice(steps),
+                           rng.randint(1, max(1, w.population // 3))))
+    return tuple(out)
 
 
 # --------------------------------------------------------------------------- oracle de points (lot S1-b)
@@ -1185,6 +1318,147 @@ def oracle_noms(state, orders, result, reports):
     return gaps
 
 
+def _prorata(lost, held):
+    """`lost` partagé entre les parts de `held` (`{clé: nombre}`) aux plus forts restes ; à égalité la plus grande part,
+    puis l'ordre des clés. Écrit sans les fonctions du moteur."""
+    total = sum(held.values())
+    exact = {k: Fraction(lost * n, total) for k, n in held.items()}
+    out = {k: int(x) for k, x in exact.items()}
+    while sum(out.values()) < lost:
+        out[min((k for k in held if out[k] == int(exact[k])), key=lambda k: (int(exact[k]) - exact[k], -held[k], k))] += 1
+    return out
+
+
+def oracle_foi(state, result):
+    """NBL-D334 à NBL-D336 : convertis tués par des robots ou des bombes, martyrs et conversion sur les mondes robotisés,
+    recalculés sans les fonctions du moteur, depuis les cadres et les évènements qui ne parlent pas de ces morts.
+
+    La population humaine d'un monde avant des tués est celle qui reste au cadre de l'étape, plus les tués. Compte dans
+    `ORACLE_POINTS` : `foi:<étape>` (étape qui tue des convertis), `foi:tues_sans_converti_perdu`, `foi:plusieurs_foi`,
+    `foi:arrives_avec_robots` (NBL-D235), `martyrs:<moyen>`, `sans_martyre:<raison>`, `foi:vc_sans_effet` (VC en guerre
+    d'un Missionnaire sur un monde robotisé), `robots_du_missionnaire:<barème>` (PC12)."""
+    labels = [f.phase for f in result.phases]
+    frame = {name: {w.id: w for w in result.phases[labels.index(name)].worlds} for name in ("5", "14")}
+    roles = {p.id: p.role for p in result.players}
+    aims = {j.missionary: j.target for j in result.jihad.jihads}
+    held = defaultdict(Counter)
+    for c in state.converts or ():
+        held[c.world][c.faith] = c.count
+    arrived, unsure, landed = Counter(), set(), set()
+    kills = [(i, e) for i, e in enumerate(result.events) if e.kind in ("populations_tuees", "populations_tuees_par_bombe")]
+    want, gaps, done = Counter(), {}, set()
+    points = Counter()
+
+    def deaths(e, killed, humans, means, authors):
+        """Convertis tués parmi `killed` humains sur `humans` ; `authors` : largueurs, flotte par flotte."""
+        here = +held[e.subject]
+        total = sum(here.values())
+        exact = Fraction(killed * total, humans)
+        lost = int(exact) + (exact - int(exact) > Fraction(1, 2))
+        if not lost:
+            ORACLE["foi:tues_sans_converti_perdu"] += 1
+            return
+        ORACLE["foi:plusieurs_foi"] += len(here) > 1
+        shares = Counter()
+        for n, author in enumerate(authors):
+            shares[author] += lost // len(authors) + (n < lost % len(authors))
+        for author in dict.fromkeys(authors):
+            if not shares[author]:
+                continue
+            for faith, n in _prorata(shares[author], +held[e.subject]).items():
+                if not n:
+                    continue
+                held[e.subject][faith] -= n
+                want[f"convertis_tues_par_{means}", e.phase, e.subject, author, faith, n] += 1
+                if author == faith or aims.get(faith) == author:
+                    ORACLE["sans_martyre:" + ("sa_foi" if author == faith else "cible_du_jihad")] += 1
+                    continue
+                want[f"martyrs_{means}", e.phase, e.subject, faith, author, n] += 1
+                points[faith] += 2 * n
+                ORACLE["martyrs:" + means] += n
+
+    for i, e in enumerate(result.events):
+        k = e.kind
+        if e.phase in ("conversion", "capture", "15"):
+            break
+        if k in ("mortalite_convertis", "deconversion"):
+            held[e.subject][e.player] -= e.amount
+        elif k == "emigration_convertis":
+            held[e.subject][e.player] -= e.amount
+            held[e.target][e.player] += e.amount
+            landed.add(e.target)
+        elif k == "dechargement_convertis":
+            held[e.target][e.player] += e.amount
+            landed.add(e.target)
+        elif k == "chargement_convertis":
+            held[e.target][e.player] -= e.amount
+        elif k == "convertis_tues_par_tir":
+            held[e.subject][e.target] -= e.amount
+        elif k == "emigration_perdue" and any(held[e.subject].values()):
+            unsure.add(e.subject)
+        if k in ("emigration", "dechargement_populations", "dechargement_convertis"):
+            arrived[e.target] += e.amount
+        if (i, e) not in kills or (e.phase, k, e.subject, i) in done:
+            continue
+        ident, robotized = e.subject, e.subject in set(state.robots or ())
+        same = [x for x in kills if (x[1].phase, x[1].kind, x[1].subject) == (e.phase, k, ident) and x[0] >= i]
+        if k == "populations_tuees_par_bombe":
+            done |= {(e.phase, k, ident, j) for j, _ in same}
+            killed, left = sum(x.amount for _, x in same), 0
+        else:
+            killed = e.amount
+            later = sum(x.amount for j, x in same if j > i)
+            taken = any(x.phase == e.phase and x.subject == ident
+                        and x.kind in ("capture_robots", "robotisation_par_dechargement") for x in result.events[i:])
+            if e.phase == "5" and robotized and not later and not taken and killed == arrived[ident]:
+                left = 0  # Les humains arrivés sont tous morts : il reste des robots, ou rien.
+            else:
+                left = later + (0 if taken else frame[e.phase][ident].population)
+        if ident in unsure:
+            ORACLE["foi:incertain"] += 1
+            continue
+        if not any(held[ident].values()):
+            continue
+        if k == "populations_tuees_par_bombe":
+            fleets = sorted((x.subject, x.player) for x in result.events if x.kind == "largage_bombe" and x.target == ident)
+            deaths(e, killed, killed + left, "bombe", [p for _, p in fleets])
+            ORACLE["foi:bombe"] += 1
+        else:
+            deaths(e, killed, killed + left, "robots", [e.player])
+            ORACLE["foi:" + ("attaque" if e.phase == "14" else "humains_sur_robots"
+                             if robotized and same[-1][0] == i and e.target is None and not taken
+                             else "robots_arrives")] += 1
+            ORACLE["foi:arrives_avec_robots"] += e.phase == "5" and ident in landed and not robotized
+    got = Counter((e.kind, e.phase, e.subject, e.player, e.target, e.amount) for e in result.events
+                  if e.subject not in unsure and e.kind in ("convertis_tues_par_robots", "martyrs_robots",
+                                                            "convertis_tues_par_bombe", "martyrs_bombe"))
+    if got != want:
+        gaps["morts"] = (dict(want - got), dict(got - want))
+    if not unsure:
+        for e in result.events:
+            if e.kind in ("martyrs_tir_populations", "martyrs_en_cargaison"):
+                points[e.player] += 2 * e.amount
+        for score in result.scores:
+            if dict(score.motives).get("martyrs", 0) != points[score.player]:
+                gaps["martyrs:" + score.player] = (points[score.player], dict(score.motives).get("martyrs", 0))
+    robots, final = set(result.robots or ()), {c.world: (c.faith, c.count) for c in result.converts or ()}
+    moved = {e.subject for e in result.events if e.phase in ("conversion", "capture", "16", "mise_au_point")}
+    for f in result.phases[labels.index("14")].fleets:
+        if f.world in robots and f.vc and not f.peaceful and roles.get(f.owner) == "missionnaire":
+            ORACLE["foi:vc_sans_effet"] += 1
+    if robots & (set(final) | {e.subject for e in result.events if e.phase == "conversion"}):
+        gaps["monde_robotise_converti"] = sorted(robots & set(final))
+    for ident in {e.subject for _, e in kills} - unsure - moved:
+        left = +held[ident]
+        if final.get(ident) != (next(iter(left.items())) if left else None):
+            gaps["registre:" + ident] = (dict(left), final.get(ident))
+    for e in result.events:
+        if e.kind.startswith("bareme:robots:populations") and roles[e.player] == "missionnaire":
+            ORACLE["robots_du_missionnaire:" + ("jihad" if e.kind.endswith(":jihad") else "ordinaire")] += 1
+    ORACLE["FOI_ECART" if gaps else "foi_ok"] += 1
+    return gaps
+
+
 # --------------------------------------------------------------------------- finale (lot S1-d, PC9)
 
 FINALE = Counter()  # Comptes de la finale et de l'oracle des trésors.
@@ -1386,15 +1660,6 @@ def classify_alone(g, report, orders, seedk, binding, bad):
         secret = piracy_secret(report, orders)
         if secret and not chain(g.state, tuple(o for o in orders if o.id not in secret), seedk, binding):
             return "information_cachee"
-    if "convertis_sur_monde_robotise" in bad[1]:
-        # Seconde revue de S1 (B-1, NBL-D314) : excuse réservée aux mondes sans converti publié, et seulement si la
-        # levée disparaît quand les flottes des Missionnaires en cause sont mises en paix dans l'état.
-        secret, preachers = hidden_mission(g.state, report, orders)
-        if (secret and not chain(g.state, tuple(o for o in orders if o.id not in secret), seedk, binding)
-                and not chain(replace(g.state, fleets=tuple(
-                    replace(f, peaceful=True) if f.id in preachers else f for f in g.state.fleets)),
-                    orders, seedk, binding)):
-            return "information_cachee"
     if any(code in bad[1] for code in MINE_OPENING_CODES):
         # Seconde revue de S1 (M-1, NBL-D317) : avance minière d'un monde d'autrui, que le rapport ne publie pas
         # (registre du propriétaire, NBL-D278, PC32) ; la levée disparaît sans ces avances.
@@ -1408,29 +1673,6 @@ def classify_alone(g, report, orders, seedk, binding, bad):
     if "contenant_de_tresor" in bad[1] and hidden_treasure(g.state, report, orders):
         return "tresor_non_publie"
     return "SEUL"
-
-
-def hidden_mission(state, report, orders):
-    """Revue de S1 (mesure de fin, graine 202, partie 2020048) : attaques de robots du lot sur un monde où le rapport
-    publie la flotte d'un autre joueur, quand cette flotte est, dans l'état réel, celle d'un Missionnaire en guerre
-    avec des VC. Le rapport publie la flotte (propriétaire, vaisseaux) mais ni la classe de son propriétaire ni sa
-    posture : le monde pris par les robots au poids 14 est converti au poids 15 sans aucun ordre d'autrui, et la
-    mise au point lève `convertis_sur_monde_robotise_hors_tranche` (robots et Foi, lot S2, PC10 et PC11). Miroir de la
-    limite de NBL-D289 (monde robotisé au cours du tour par les robots d'autrui)."""
-    own = {f.id: f.world for f in report.knowledge.own_fleets}
-    published = {f.id for f in report.foreign_fleets if f.owner is not None}
-    missionaries = {p.id for p in state.players if p.role == "missionnaire"}
-    preaching = {f.world for f in state.fleets if f.id in published and f.owner in missionaries
-                 and not getattr(f, "peaceful", False) and f.vc}
-    # Seconde revue de S1 (B-1, NBL-D314) : un monde dont la vue publie des convertis n'est jamais excusé (le dépôt
-    # y refuse les robots) ; rend aussi les flottes en cause, pour la contre-épreuve de `classify_alone`.
-    converted = {w.id for w in report.knowledge.worlds
-                 if getattr(w, "seen_turn", None) == report.knowledge.turn
-                 and isinstance(getattr(w, "details", None), CONVERTED_DETAILS)}
-    secret = {o.id for o in orders if o.action is Action.ROBOT_ATTACK and own.get(o.subject) in preaching - converted}
-    sites = {own[o.subject] for o in orders if o.id in secret}
-    return secret, {f.id for f in state.fleets if f.id in published and f.owner in missionaries
-                    and f.world in sites and not getattr(f, "peaceful", False) and f.vc}
 
 
 def hidden_treasure(state, report, orders):
@@ -1483,6 +1725,8 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
             orders = gen_orders(rng, report, p.id, roles[p.id], mode)
             if mode == "bot":
                 orders = rm.bot_raids(rng, g.state, p.id, orders, p.dep)
+            if FAITHS:
+                orders = faith_orders(rng, g.state, p.id, roles[p.id], orders)
             kept = g.deposit(p.id, orders, out["tally"] if mode == "fuzz" else None)
             if kept:
                 lots[p.id] = (kept, report)
@@ -1638,6 +1882,8 @@ def main(argv):
     PLUNDERS = "--sans-pillages" not in flags
     global NAMES
     NAMES = "--sans-noms" not in flags
+    global FAITHS
+    FAITHS = "--foi" in flags
     if "--reprise" in flags:
         RESTORE = Counter()
     global FORGE

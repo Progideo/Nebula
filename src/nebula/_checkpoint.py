@@ -468,7 +468,10 @@ def _replayed_conversion(initial, result, present, slack, rest):
                 fleets[e.subject] = replace(fleets[e.subject], vc=fleets[e.subject].vc - _engine.BOMB_COST_VC)
     try:
         _engine._apply_conversion(initial, {w.id: w for w in frame.worlds}, fleets,
-                                  {p.id: p for p in result.players}, converts, replay, draw, contested)
+                                  {p.id: p for p in result.players}, converts, replay, draw, contested,
+                                  # NBL-D335 : robotisation du poids 15, inchangée jusqu'au résultat.
+                                  **({"robotized": frozenset(result.robots or ())}
+                                     if _engine.complete_supported(initial.profile) else {}))
     except (KeyError, ValueError, InvalidTurn, UnsupportedScenario):
         return False
     if [e for e in rest if e.phase == "conversion"] != replay:
@@ -479,7 +482,98 @@ def _replayed_conversion(initial, result, present, slack, rest):
     return out
 
 
-def _valid_result_converts(initial, result) -> bool:
+def _lost_converts(initial, result, orders, present) -> dict:
+    """NBL-D334 (`complet/1`) : convertis partis vers un trou noir, `{monde de départ: (Foi, nombre)}`.
+
+    `emigration_perdue` ne publie pas ses convertis : le partage des départs (`_emigration_splits`, fonction du moteur)
+    est refait sur les émigrations appliquées du lot gelé, le cadre qui précède « 5 » et les convertis `present`.
+    """
+    labels = [frame.phase for frame in result.phases]
+    worlds = {w.id: w for w in result.phases[labels.index("5") - 1].worlds}
+    applied = {o.id for o in result.outcomes if getattr(o, "applied", False)}
+    leaving = tuple(o for o in orders if o.action in _engine.EMIGRATIONS and o.id in applied)
+    converts = {ident: next((f, n) for f, n in held.items() if n) for ident, held in present.items() if any(held.values())}
+    splits = _engine._emigration_splits(leaving, worlds, converts)
+    lost = Counter()
+    for o in leaving:
+        if worlds[o.target].kind == "trou_noir":
+            lost[o.subject] += splits.get(o.id, (o.amount, 0))[1]
+    return {ident: (converts[ident][0], n) for ident, n in lost.items() if n}
+
+
+class _FaithWalk:
+    """NBL-D334, NBL-D336 (`complet/1`) : convertis tués par des robots ou des bombes, rejoués pendant le parcours des
+    évènements de `_valid_result_converts`.
+
+    La population humaine de chaque monde est lue du cadre qui précède « 5 » ou « 14 », suivie des départs, des
+    arrivées et des tirs publiés. À la fin de chaque étape (humains arrivés chez des robots, robots arrivés, attaques de
+    robots, bombes), `faith_death_events` du moteur donne les morts et les martyrs attendus, monde par monde : les
+    évènements publiés doivent être ceux-là, à leur place. Les convertis de `convertis_avant_tir` doivent être ceux du
+    registre à ce moment.
+    """
+    KINDS = frozenset(f"{name}_{means}" for name in ("convertis_tues_par", "martyrs")
+                      for means in _engine._FAITH_KILLS.values())
+
+    def __init__(self, initial, result):
+        self.result, self.aims = result, jihad_targets(result.jihad)
+        self.labels = [frame.phase for frame in result.phases]
+        self.robots = {"5": set(initial.robots or ()), "14": _robotized_before_fourteen(initial, result)}
+        self.departures = Counter()
+        for e in result.events:
+            if e.phase == "5" and e.kind in ("emigration", "emigration_perdue", "emigration_robots"):
+                self.departures[e.subject] += e.amount
+        self.humans, self.kills, self.owed = {}, defaultdict(list), []
+        self.droppers = defaultdict(list)
+
+    def enter(self, phase):
+        frame = self.result.phases[self.labels.index(phase) - 1]
+        self.humans[phase] = Counter({w.id: w.population - (self.departures[w.id] if phase == "5" else 0)
+                                      for w in frame.worlds if w.id not in self.robots[phase]})
+
+    def settle(self, present):
+        """Fin d'une étape : morts attendues après les tués relevés depuis la précédente."""
+        for ident, found in self.kills.items():
+            phase = found[0].phase
+            if any(present[ident].values()):
+                self.owed += _engine.faith_death_events(found, self.humans[phase][ident], present[ident],
+                                                        self.droppers[ident], self.aims)
+            self.humans[phase][ident] -= sum(e.amount for e in found)
+        self.kills.clear()
+
+    def step(self, e, present) -> bool:
+        """Un évènement, avant sa lecture par le parcours ; faux si le journal s'écarte du rejeu."""
+        if e.phase in ("5", "14") and e.phase not in self.humans:
+            self.settle(present)
+            self.enter(e.phase)
+        if e.kind in self.KINDS:
+            self.settle(present)
+            return bool(self.owed) and e == self.owed.pop(0)
+        if e.kind in _engine._FAITH_KILLS:
+            # Un second groupe de tués sur le même monde est celui de l'étape suivante (humains, puis robots).
+            if any(e.subject == k.subject and k.kind != "populations_tuees_par_bombe" for k in self.kills[e.subject]):
+                self.settle(present)
+            self.kills[e.subject].append(e)
+        elif self.owed:
+            return False
+        elif e.phase not in ("5", "14"):
+            self.settle(present)
+        if e.kind == "largage_bombe":
+            self.settle(present)
+            self.droppers[e.target].append((e.subject, e.player))
+        elif e.phase == "5" and e.kind in ("emigration", "dechargement_populations", "dechargement_convertis"):
+            self.humans["5"][e.target] += e.amount
+        elif e.phase == "14" and e.kind == "populations_tuees_par_tir":
+            self.humans["14"][e.subject] -= e.amount
+        elif e.kind == "convertis_avant_tir":
+            return +present[e.subject] == Counter({e.player: e.amount})
+        return not self.owed
+
+    def finish(self, present) -> bool:
+        self.settle(present)
+        return not self.owed
+
+
+def _valid_result_converts(initial, result, orders=()) -> bool:
     """Lot Q, bloc B (Q11, NBL-D230) : registre final des convertis recalculé depuis l'ouverture et les évènements.
 
     Les convertis de chaque monde, Foi par Foi, partent de l'instantané et suivent les évènements publiés, dans l'ordre
@@ -495,7 +589,11 @@ def _valid_result_converts(initial, result) -> bool:
     L'étape « Conversion » est rejouée (`_replayed_conversion`) quand aucun monde n'est incertain : ses évènements et
     les convertis qui en sortent sont ceux de `_apply_conversion`, la fonction de la résolution, sur les mondes et
     flottes du cadre « 14 » et les tirages publiés (contrôlés ensuite par le plan) ; sinon ses évènements sont lus.
+    Lot S2 (NBL-D334, NBL-D336, `complet/1`) : les convertis tués par des robots ou des bombes sont rejoués
+    (`_FaithWalk`), et ceux partis vers un trou noir recalculés du lot gelé `orders` (`_lost_converts`) : plus aucun
+    monde n'est incertain.
     """
+    walk, drained = (_FaithWalk(initial, result), None) if complete_supported(initial.profile) else (None, None)
     present = defaultdict(Counter)
     for c in initial.converts or ():
         present[c.world][c.faith] += c.count
@@ -505,8 +603,17 @@ def _valid_result_converts(initial, result) -> bool:
                  len(events))
     replayed = False
     for index, e in enumerate(events):
+        if walk is not None and index < split:
+            if drained is None and e.phase == "5":
+                drained = _lost_converts(initial, result, orders, present)
+            if not walk.step(e, present):
+                return False
+        elif walk is not None and e.kind in walk.KINDS:
+            return False
         if index == split and not replayed:
             replayed = True
+            if walk is not None and not walk.finish(present):
+                return False
             outcome = _replayed_conversion(initial, result, present, slack, events[split:])
             if outcome is False:
                 return False
@@ -521,6 +628,10 @@ def _valid_result_converts(initial, result) -> bool:
         elif kind == "emigration_convertis":
             present[e.subject][e.player] -= amount or 0
             present[e.target][e.player] += amount or 0
+        elif kind == "emigration_perdue" and walk is not None:
+            faith, gone = (drained or {}).pop(e.subject, (None, 0))
+            if gone:
+                present[e.subject][faith] -= gone
         elif kind == "emigration_perdue":
             slack[e.subject] += amount or 0
         elif kind == "dechargement_convertis":
@@ -541,6 +652,8 @@ def _valid_result_converts(initial, result) -> bool:
         if amount is None or amount < 0:
             return False
     if not replayed:
+        if walk is not None and not walk.finish(present):
+            return False
         outcome = _replayed_conversion(initial, result, present, slack, [])
         if outcome is False:
             return False
@@ -1149,11 +1262,20 @@ def _built_robots(result) -> Counter:
 
 def _human_arrivals(result):
     """Populations humaines arrivées au poids 5 (`emigration`, `dechargement_populations`), par monde et par joueur."""
-    humans = defaultdict(Counter)
+    humans, sender = defaultdict(Counter), None
+    faiths = complete_supported(result.profile)
     for e in result.events:
         if e.phase == "5" and e.kind in ("emigration", "dechargement_populations") and type(e.amount) is int:
             humans[e.target][e.player] += e.amount
-    return humans
+            sender = e.player
+        elif faiths and e.phase == "5" and type(e.amount) is int:
+            # NBL-D334 (`complet/1`) : comme la résolution, les convertis arrivés comptent pour leur Foi.
+            if e.kind == "emigration_convertis":
+                humans[e.target][sender] -= e.amount
+                humans[e.target][e.player] += e.amount
+            elif e.kind == "dechargement_convertis":
+                humans[e.target][e.player] += e.amount
+    return {ident: +by_player for ident, by_player in humans.items() if +by_player}
 
 
 def _valid_robot_emigration_clashes(result, forces, worlds_5, departures, robotized):
@@ -1198,8 +1320,9 @@ def _valid_robot_emigration_clashes(result, forces, worlds_5, departures, roboti
         by_player = forces.get(ident, Counter())
         w, now = worlds_5.get(ident), after_5.get(ident)
         arrived = humans.get(ident, Counter())
-        if w is None or now is None or ident in convertis or set(arrived) & set(by_player):
-            return None
+        if w is None or now is None or not complete_supported(result.profile) and (
+                ident in convertis or set(arrived) & set(by_player)):
+            return None  # NBL-D334 : dans `complet/1`, les convertis arrivés suivent NBL-D235.
         owned = ident in robotized
         fresh = w.owner is None and not owned
         owner = w.owner
@@ -1252,7 +1375,7 @@ WORLD_FIRE_KINDS = frozenset(("tir_populations", "tir_industries", "populations_
 _CONVERT_MOVES = frozenset(("emigration", "emigration_convertis", "emigration_perdue", "capture_emigration",
                             "dechargement_convertis", "dechargement_populations", "chargement_convertis",
                             "chargement_populations", "dechargement_pc", "deconversion", "mortalite_convertis",
-                            "mortalite_surpopulation"))
+                            "mortalite_surpopulation", "convertis_tues_par_robots"))
 
 
 # Lot Q, bloc B (Q10, NBL-D229) : évènements du poids 5 que la résolution publie après les captures par émigration
@@ -1301,10 +1424,11 @@ def _valid_emigration_captures_ordered(result) -> bool:
     first, last = marks[0], marks[-1]
     captures = five[first:last + 1]
     subjects = [e.subject for e in captures]
+    after = _AFTER_EMIGRATION_CAPTURES | (_FaithWalk.KINDS if complete_supported(result.profile) else frozenset())
     return (all(e.kind == "capture_emigration" for e in captures)
             and all(type(x) is str for x in subjects) and subjects == sorted(set(subjects))
-            and not any(e.kind in _AFTER_EMIGRATION_CAPTURES for e in five[:first])
-            and all(e.kind in _AFTER_EMIGRATION_CAPTURES for e in five[last + 1:]))
+            and not any(e.kind in after for e in five[:first])
+            and all(e.kind in after for e in five[last + 1:]))
 
 
 def _faiths_before_fire(initial, result, before, planned_worlds):
@@ -1340,7 +1464,7 @@ def _faiths_before_fire(initial, result, before, planned_worlds):
             departures[e.subject] += e.amount if type(e.amount) is int else 0
         elif e.kind == "chargement_convertis":
             departures[e.target] += e.amount if type(e.amount) is int else 0
-        elif e.kind in ("deconversion", "mortalite_convertis"):
+        elif e.kind in ("deconversion", "mortalite_convertis", "convertis_tues_par_robots"):
             departures[e.subject] += e.amount if type(e.amount) is int else 0
         elif e.kind == "emigration_perdue":
             drained.add(e.subject)  # Convertis partis vers un trou noir, sans trace de leur nombre.
@@ -3556,7 +3680,10 @@ def _restore_turn(app, plans, record):
             pillaged = {e.subject for e in result.events if e.kind == "pillage_monde" and e.phase == "16"}
             _require(all(c.world in pillaged for c in result.converts
                          if c.count == finals[c.world].population and finals[c.world].owner != c.faith))
-        _require(_valid_result_converts(initial, result))
+        try:
+            _require(_valid_result_converts(initial, result, batch.engine_batch.orders))
+        except (KeyError, IndexError, TypeError, AttributeError, ArithmeticError) as exc:
+            raise ValueError("point_de_reprise_incoherent") from exc  # Journal que le parcours ne peut pas suivre.
     _require((result.robots is None) == (initial.robots is None))
     if result.robots is not None:
         # Lot R3 : aucun ordre du profil ne crée ni ne retire de robots. Lot R5 (NBL-D87) : seuls les mondes
@@ -3691,8 +3818,9 @@ def _restore_turn(app, plans, record):
                 martyred[e.subject] += e.amount
                 faithful[e.player] += e.amount
                 _require(type(e.amount) is int and e.amount > 0 and losers.get(e.subject) == e.player)
-            elif e.kind == "martyrs_tir_populations":
-                # Lot « Martyrs » (NBL-D180) : recalculés par `_valid_result_world_fire` ; même motif.
+            elif e.kind in ("martyrs_tir_populations", "martyrs_robots", "martyrs_bombe"):
+                # Lot « Martyrs » (NBL-D180) : recalculés par `_valid_result_world_fire` ; même motif. NBL-D334,
+                # NBL-D336 : martyrs des robots et des bombes, recalculés par `_valid_result_converts`.
                 faithful[e.player] += e.amount
         for ident in set(lost_n) | set(lost_c):
             _require(_split_cargo_loss(lost_n[ident] + lost_c[ident], at_14_n[ident], at_14_c[ident])

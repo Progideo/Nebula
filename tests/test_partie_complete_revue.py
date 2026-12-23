@@ -11,8 +11,8 @@
 
 Seconde correction de la revue (NBL-D314 à NBL-D318) :
 
-- B-1 (NBL-D314) : robots lancés, déchargés ou émigrés sur un monde à convertis publiés, refusés au dépôt ; l'excuse
-  `hidden_mission` du générateur est réservée aux mondes sans converti publié, avec contre-épreuve.
+- B-1 (NBL-D314) : robots sur un monde à convertis. Refus levé par le lot S2 (NBL-D334) : voir
+  `test_partie_complete_foi_robots.py`.
 - B-2 (NBL-D315) : déchargements et chargements de MP et pillages rejoués à la reprise (livraison inventée,
   déplacée, gonflée ou effacée ; chargement réduit ; issue d'un pillage changée) ; traces du barème une à une.
 - B-3 (NBL-D316) : un monde n'est « touché » que par un ordre qui peut changer sa population ou ses industries.
@@ -294,108 +294,6 @@ class PendingMineTests(unittest.TestCase):
         # Départs du lot décomptés ; un monde sans arrivée du lot n'est pas refusé.
         self.assertEqual(codes(G.complete_diagnostics(view, (move, back), own_pending_mines=pending)), {})
         self.assertEqual(codes(G.complete_diagnostics(view, (back,), own_pending_mines=pending)), {})
-
-
-class RobotsOnConvertsTests(unittest.TestCase):
-    """NBL-D314 (B-1) : R02 § VI.5.1 pp. 31–32 (robots), § VI.4.2 p. 30 (convertis) ; robots et Foi (PC10, PC11)."""
-
-    def view(self):
-        from types import SimpleNamespace
-        from nebula.knowledge import ConvertedWorldDetails, OwnRobotFleet, RobotWorldDetails, WorldDetails
-        worlds = (WorldIntel("C", 4, ("H", "R"), None, ConvertedWorldDetails(None, 7, 20, 0, 0, 0, 0, 0, 3, "J7")),
-                  WorldIntel("H", 4, ("C", "R"), None, WorldDetails(None, 7, 20, 0, 0, 0, 0, 0)),
-                  WorldIntel("R", 4, ("C", "H"), None, RobotWorldDetails("J0", 30, 30, 0, 9, 0, 0, 0, 30)),
-                  WorldIntel("S", 3, ("R",), None, ConvertedWorldDetails(None, 7, 20, 0, 0, 0, 0, 0, 3, "J7")))
-        fleets = (OwnRobotFleet("FC", "C", 9, 2, 0, True, 0, 4), OwnRobotFleet("FH", "H", 9, 2, 0, True, 0, 4))
-        return SimpleNamespace(player="J0", turn=4, own_fleets=fleets, worlds=worlds)
-
-    def refused(self, *orders):
-        return codes(G.complete_diagnostics(self.view(), orders, own_role="robotron", own_car=2)).get(
-            G.ROBOTS_ON_CONVERTS)
-
-    def test_regle_pure(self):
-        attack = Order("a", "J0", Action.ROBOT_ATTACK, "FC", None, 2)
-        unload = Order("d", "J0", Action.UNLOAD_ROBOTS, "FC", None, 2)
-        emigrate = Order("e", "J0", Action.EMIGRATE_ROBOTS, "R", "C", 5)
-        # Les trois façons d'amener des robots sur un monde à convertis publiés.
-        self.assertEqual(self.refused(attack), ("a",))
-        self.assertEqual(self.refused(unload), ("d",))
-        self.assertEqual(self.refused(emigrate), ("e",))
-        self.assertEqual(self.refused(attack, unload, emigrate), ("a", "d", "e"))
-        # Un monde sans converti publié reste ouvert aux robots.
-        self.assertIsNone(self.refused(Order("a", "J0", Action.ROBOT_ATTACK, "FH", None, 2),
-                                       Order("d", "J0", Action.UNLOAD_ROBOTS, "FH", None, 2),
-                                       Order("e", "J0", Action.EMIGRATE_ROBOTS, "R", "H", 5)))
-        # Convertis que le lot amène lui-même au poids 5 (« E x C », « E x P », « D x C », « D x P »).
-        for bringing in (Order("c", "J0", Action.EMIGRATE_CONVERTS, "C", "H", 1),
-                         Order("c", "J0", Action.EMIGRATE_POPULATIONS, "C", "H", 1),
-                         Order("c", "J0", Action.UNLOAD_CONVERTS, "FH", None, 1),
-                         Order("c", "J0", Action.UNLOAD_POPULATIONS, "FH", None, 1)):
-            self.assertEqual(self.refused(bringing, Order("a", "J0", Action.ROBOT_ATTACK, "FH", None, 2)), ("a",))
-        # La bombe sur un monde à convertis est déjà refusée (NBL-D290) : aucun « bombe puis robots ».
-        found = codes(G.complete_diagnostics(self.view(), (Order("b", "J0", Action.DROP_BOMB, "FC"),)))
-        self.assertEqual(found.get(G.BOMBED_CONVERTS), ("b",))
-
-    def test_depot_reel_levee_sans_la_garde_et_classement(self):
-        # Reproduction du réviseur (`mission2.py`) : le Missionnaire convertit un monde neutre, le Robotron l'attaque.
-        b = Bench()
-        Rb, Mi = b.player("robotron"), b.player("missionnaire")
-        robots, mission = b.fleet(Rb), b.fleet(Mi)
-        site = next(w for w in b.state0.worlds if w.owner is None and w.kind == "ordinaire"
-                    and not any(f.world == w.id for f in b.state0.fleets))
-        site = replace(site, population=6, cap=max(site.cap, 12), industries=0, vi=0, vp=0, mining_capacity=0)
-        raised = "UnsupportedScenario:convertis_sur_monde_robotise_hors_tranche"
-        for leaves in (False, True):
-            g = b.scene({robots.id: (site.id, {"vc": 9, "vt": 2, "peaceful": True}),
-                         mission.id: (site.id, {"vc": 22, "vt": 1, "peaceful": False})}, (site,))
-            self.assertIsNone(g.advance(4)[0])
-            if leaves:
-                Bench.deposit(g, {Mi: [Order("m", Mi, Action.MOVE, mission.id, site.links[0])]})
-                self.assertIsNone(g.advance(5)[0])
-            report = g.report(Rb)
-            seen = next(w for w in report.knowledge.worlds if w.id == site.id)
-            self.assertGreater(seen.details.converts, 0)
-            attack = Order("a", Rb, Action.ROBOT_ATTACK, robots.id, None, 2)
-            ok, errs = g.submit(Rb, (attack,))
-            self.assertFalse(ok)
-            self.assertEqual(errs, {"a": {G.ROBOTS_ON_CONVERTS}})
-            # Sans la garde, le lot seul lève ; la partie sans ordre ne lève pas.
-            binding = g.current_binding()
-            self.assertIsNone(M.chain(g.state, (), 9000, None))
-            bad = M.chain(g.state, (attack,), 9000, binding)
-            self.assertEqual(bad, (0, raised))
-            # Le générateur n'excuse plus ce lot, même sous la flotte en guerre du Missionnaire.
-            self.assertEqual(M.hidden_mission(g.state, report, (attack,)), (set(), set()))
-            self.assertEqual(M.classify_alone(g, report, (attack,), 9000, binding, bad), "SEUL")
-
-    def test_mission_cachee_avec_contre_epreuve(self):
-        # Monde sans converti publié, flotte en guerre d'un Missionnaire : excusé, parce que la levée disparaît quand
-        # cette flotte est mise en paix dans l'état (ni sa classe ni sa posture ne sont publiées, NBL-D289).
-        b = Bench()
-        Rb, Mi = b.player("robotron"), b.player("missionnaire")
-        robots, mission = b.fleet(Rb), b.fleet(Mi)
-        site = next(w for w in b.state0.worlds if w.owner is None and w.kind == "ordinaire"
-                    and not any(f.world == w.id for f in b.state0.fleets))
-        site = replace(site, population=0, industries=0, vi=0, vp=0, mining_capacity=0)
-        g = b.scene({robots.id: (site.id, {"vc": 9, "vt": 2, "peaceful": True}),
-                     mission.id: (site.id, {"vc": 22, "vt": 1, "peaceful": False})}, (site,))
-        self.assertIsNone(g.advance(4)[0])
-        report = g.report(Rb)
-        attack = Order("a", Rb, Action.ROBOT_ATTACK, robots.id, None, 2)
-        self.assertTrue(g.submit(Rb, (attack,))[0])
-        binding = g.current_binding()
-        bad = M.chain(g.state, (attack,), 9000, binding)
-        self.assertIsNotNone(bad)
-        self.assertEqual(M.hidden_mission(g.state, report, (attack,)), ({"a"}, {mission.id}))
-        self.assertEqual(M.classify_alone(g, report, (attack,), 9000, binding, bad), "information_cachee")
-        # Contre-épreuve refusée : si la levée demeure avec la flotte en paix, le lot n'est pas excusé.
-        chain = M.chain
-        M.chain = lambda state, orders, *a, **k: bad if orders else chain(state, orders, *a, **k)
-        try:
-            self.assertEqual(M.classify_alone(g, report, (attack,), 9000, binding, bad), "SEUL")
-        finally:
-            M.chain = chain
-        g.submit(Rb, ())
 
 
 class RobotMineDestructionTests(unittest.TestCase):
@@ -1922,31 +1820,6 @@ class GeneratorReviewTests(unittest.TestCase):
             self.assertEqual(M.classify_alone(g, report, (far, near), 5, None, (0, crowd)), "SEUL")
         finally:
             M.chain = saved
-
-    def test_attaque_de_robots_sous_une_mission_cachee(self):
-        # Mesure de fin (graine 202, partie 2020048) : R02 § VI.4.2 (conversion par VC en guerre), § VI.5 (robots) ;
-        # le rapport publie la flotte d'autrui, ni sa classe ni sa posture (NBL-D289, PC10 et PC11 : lot S2).
-        from types import SimpleNamespace
-        from nebula.knowledge import DetailedFleet
-        b = Bench()
-        R, Mi = b.player("robotron"), b.player("missionnaire")
-        robots, mission = b.fleet(R), b.fleet(Mi)
-        site = next(w for w in b.state0.worlds if w.owner is None and w.kind == "ordinaire"
-                    and not any(f.world == w.id for f in b.state0.fleets))
-        site = replace(site, population=0, industries=0, vi=0, vp=0, mining_capacity=0)
-        attack = Order("a", R, Action.ROBOT_ATTACK, robots.id, None, 2)
-        seen = {}
-        for peaceful in (False, True):
-            g = b.scene({robots.id: (site.id, {"vc": 3, "vt": 2, "peaceful": True}),
-                         mission.id: (site.id, {"vc": 22, "vt": 1, "peaceful": peaceful})}, (site,))
-            report = SimpleNamespace(
-                knowledge=SimpleNamespace(player=R, turn=g.state.turn - 1, worlds=(),
-                                          own_fleets=(replace(robots, world=site.id),)),
-                foreign_fleets=(DetailedFleet(mission.id, Mi, site.id, 22, 1),))
-            seen[peaceful] = (M.chain(g.state, (attack,), 5, None, 0), M.hidden_mission(g.state, report, (attack,)))
-        self.assertEqual(seen[False], ((0, "UnsupportedScenario:convertis_sur_monde_robotise_hors_tranche"),
-                                       ({"a"}, {mission.id})))
-        self.assertEqual(seen[True], (None, (set(), set())))
 
 
 if __name__ == "__main__":

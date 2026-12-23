@@ -2347,6 +2347,8 @@ def _check_snapshot(state):
         raise UnsupportedScenario("convertis_hors_tranche")
     if robotron_robots_supported(state.profile):
         check_robots(state.robots, worlds)
+        if complete_supported(state.profile) and {c.world for c in state.converts} & set(state.robots):
+            raise InvalidTurn("convertis_sur_monde_robotise")  # NBL-D334, NBL-D335.
     if robotron_bomb_supported(state.profile):
         check_bombs(state.bombs, worlds, fleets)
     elif state.bombs is not None:
@@ -3103,7 +3105,8 @@ def _opening_population(state, worlds, draw, events, converts=None, robotized=fr
             events.append(Event("initialisation", "mortalite_convertis", ident, faith, amount=loss.converted))
 
 
-def _apply_conversion(state, worlds, fleets, players, converts, events, draw, contested=None) -> None:
+def _apply_conversion(state, worlds, fleets, players, converts, events, draw, contested=None,
+                      robotized=frozenset()) -> None:
     """Étape « Conversion » de R02 § VIII.1 p. 47, après les combats et avant la capture.
 
     R02 § VI.4.2 pp. 30–31 et § VII.3.4 p. 43 : chaque converti et chaque VC
@@ -3114,6 +3117,8 @@ def _apply_conversion(state, worlds, fleets, players, converts, events, draw, co
     Lot M4 (NBL-D54) : `contested` donne, par monde, les convertis de chaque Foi
     présents après l'émigration du poids 5 quand il y en a plusieurs ; ils
     entrent dans ce même conflit, comme des convertis existants.
+    `robotized` (facultatif, `complet/1`, NBL-D335) : un robot ne se convertit pas (« population n'ayant pas encore trouvé
+    la Foi », § VI.4.2 p. 30) ; sur un monde robotisé, les VC en guerre d'un Missionnaire sont sans effet, sans tirage.
     """
     from .conversion import resolve_faith, round_converts  # Le module importe ce moteur.
 
@@ -3129,6 +3134,8 @@ def _apply_conversion(state, worlds, fleets, players, converts, events, draw, co
             units[fleet.world][owner.id] += fleet.vc
     for ident in sorted(units):
         world = worlds[ident]
+        if ident in robotized:
+            continue
         if world.kind != "ordinaire" or not world.population:
             if ident in contested:
                 # Inatteignable : les arrivées du poids 5 peuplent un monde ordinaire et
@@ -3723,7 +3730,7 @@ def _humans_on_robots(ident, humans, worlds, robotized, events, kills, built=Non
     return frozenset(robotized) - {ident}
 
 
-def _robot_meetings(robots_in, forces, incoming, arriving, worlds, robotized) -> frozenset:
+def _robot_meetings(robots_in, forces, incoming, arriving, worlds, robotized, senders=None) -> frozenset:
     """Lot J (NBL-D204) : mondes où arrivent au poids 5 des robots et des populations, admis ou levés (NBL-D140).
 
     Admis : un monde neutre et humain (ou vide) avant les arrivées, où n'arrivent ni convertis (`arriving`) ni
@@ -3731,10 +3738,17 @@ def _robot_meetings(robots_in, forces, incoming, arriving, worlds, robotized) ->
 
     Lot Q, bloc C (Q14, NBL-D234) : aussi un monde possédé ou robotisé (populations d'abord, puis les robots).
     Restent levés (Q15, NBL-D235) : des convertis arrivés, ou un joueur qui y envoie robots et populations.
+
+    `senders` (facultatif, `complet/1`, NBL-D334) : `{monde: joueurs qui y envoient des populations}`. Les convertis
+    arrivés sont admis (NBL-D235) ; `incoming` les compte à leur Foi, qui n'est pas forcément le joueur qui les envoie :
+    seul lève encore un joueur qui envoie lui-même robots et populations (PC20).
     """
     meetings = set(robots_in) & set(incoming)
     for ident in sorted(meetings):
-        if arriving.get(ident) or set(forces.get(ident, ())) & set(incoming[ident]):
+        if senders is not None:
+            if set(forces.get(ident, ())) & senders.get(ident, set()):
+                raise UnsupportedScenario("emigration_robots_et_populations_hors_tranche")
+        elif arriving.get(ident) or set(forces.get(ident, ())) & set(incoming[ident]):
             raise UnsupportedScenario("emigration_robots_et_populations_hors_tranche")
     return frozenset(meetings)
 
@@ -4604,6 +4618,84 @@ def _split_cargo_loss(lost, nonconverted, converted) -> tuple[int, int]:
     return lost - taken_c, taken_c
 
 
+def split_faith_loss(lost, present) -> Counter:
+    """NBL-D334 (PC14) : `lost` convertis tués parmi ceux de chaque Foi présente (`{Foi: convertis}`).
+
+    Au prorata, aux plus forts restes ; à égalité, la Foi qui a le plus de convertis, puis l'ordre des joueurs. Avec une
+    seule Foi, toute la perte est la sienne.
+    """
+    total = sum(present.values())
+    if not lost:
+        return Counter()
+    shares = {faith: divmod(lost * n, total) for faith, n in present.items() if n}
+    out = Counter({faith: whole for faith, (whole, _) in shares.items()})
+    order = sorted(shares, key=lambda faith: (-shares[faith][1], -present[faith], faith))
+    for faith in order[:lost - sum(out.values())]:
+        out[faith] += 1
+    return +out
+
+
+# Populations humaines tuées par des robots (poids 5 et 14) ou par une bombe (poids 14) : moyen des évènements de Foi.
+_FAITH_KILLS = MappingProxyType({"populations_tuees": "robots", "populations_tuees_par_bombe": "bombe"})
+
+
+def faith_death_events(kills, humans, present, droppers, jihads) -> list:
+    """NBL-D334, NBL-D336 (`complet/1`) : convertis d'un monde tués par des robots ou par des bombes, et martyrs.
+
+    `kills` : évènements `populations_tuees` ou `populations_tuees_par_bombe` d'un même monde et d'une même étape ;
+    `humans` : population humaine du monde avant eux ; `present` : `{Foi: convertis}`, modifié sur place ;
+    `droppers` : `[(flotte, joueur)]` des bombes larguées sur le monde.
+    Robots : la perte se partage entre non-convertis et convertis au prorata, demi-unité aux non-convertis
+    (`_split_cargo_loss`, NBL-D53, NBL-D235). Bombe : tous les convertis meurent ; ils se partagent à parts égales entre
+    les flottes qui larguent, comme les autres destructions (`bomb_shares`, NBL-D239). Entre plusieurs Foi :
+    `split_faith_loss`. Chaque part donne `convertis_tues_par_<moyen>` (monde, auteur, Foi) puis, si la mort est un
+    martyre (R02 § VI.4 p. 29 : tué par un autre joueur, qui n'est pas la cible du Jihad de la Foi),
+    `martyrs_<moyen>` (monde, Foi, auteur). Partagé avec le point de reprise.
+    """
+    from ._world_fire_turn import is_martyrdom  # Import local, comme `clash_robots`.
+
+    held = sum(present.values())
+    means, phase, ident = _FAITH_KILLS[kills[0].kind], kills[0].phase, kills[0].subject
+    lost = _split_cargo_loss(sum(e.amount for e in kills), humans - held, held)[1]
+    if means == "bombe":
+        parts = [(player, part["converts"]) for player, _, part in bomb_shares(droppers, {"converts": lost})]
+    else:
+        parts = [(kills[0].player, lost)]
+    found = []
+    for author, count in parts:
+        taken = split_faith_loss(count, present)
+        present.subtract(taken)
+        for faith, n in sorted(taken.items()):
+            found.append(Event(phase, f"convertis_tues_par_{means}", ident, author, faith, n))
+            if is_martyrdom(faith, author, jihads):
+                found.append(Event(phase, f"martyrs_{means}", ident, faith, author, n))
+    return found
+
+
+def _apply_faith_deaths(events, start, humans, converts, contested, jihads, martyrs) -> None:
+    """NBL-D334, NBL-D336 : registre des convertis après les tués des évènements `events[start:]`, monde par monde.
+
+    `humans` : `{monde: population humaine avant ces tués}`. Ajoute les évènements de `faith_death_events` après tous
+    ceux de l'étape et les martyrs de chaque Foi à `martyrs`.
+    """
+    kills, droppers = defaultdict(list), defaultdict(list)
+    for e in events[start:]:
+        if e.kind in _FAITH_KILLS:
+            kills[e.subject].append(e)
+        elif e.kind == "largage_bombe":
+            droppers[e.target].append((e.subject, e.player))
+    for ident, found in kills.items():
+        present = _faiths_present(ident, converts, contested)
+        if not present:
+            continue
+        deaths = faith_death_events(found, humans[ident], present, droppers[ident], jihads)
+        _store_faiths(ident, present, converts, contested)
+        events.extend(deaths)
+        for e in deaths:
+            if e.kind.startswith("martyrs_"):
+                martyrs[e.player] += e.amount
+
+
 def _unload_robots(orders, worlds, fleets, carried, robots_in, robot_sender, landings, outcome, events,
                    grants=None, forces=None) -> None:
     """Lot R8, poids 5 : « F_f D (x) R », compté comme une émigration de robots (§ VIII.1 p. 46, NBL-D138).
@@ -5265,7 +5357,18 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # NBL-D140 : humains (émigrés ou déchargés) et robots arrivant sur un même monde, conflit de NBL-D93 et
         # NBL-D128 (non-convertis déchargés « comptées comme des populations émigrées », § VIII.1 p. 46) ; résolu sur
         # un monde neutre par le lot J (NBL-D204), levé ailleurs.
-        robot_meetings = _robot_meetings(robots_in, robot_forces, incoming, arriving, worlds, robotized)
+        human_senders = None
+        if complete_supported(state.profile):
+            # NBL-D334 : convertis arrivés avec les robots d'autres joueurs (NBL-D235).
+            human_senders = defaultdict(set)
+            for o in orders:
+                if o.action in EMIGRATIONS:
+                    human_senders[o.target].add(o.player)
+            for e in events:
+                if e.phase == "5" and e.kind in ("dechargement_populations", "dechargement_convertis"):
+                    human_senders[e.target].add(e.player)
+        robot_meetings = _robot_meetings(robots_in, robot_forces, incoming, arriving, worlds, robotized,
+                                         *(() if human_senders is None else (human_senders,)))
     # Lot Q, bloc C (Q14, NBL-D234) : mondes neutres et sans robots avant les arrivées (règles du lot J).
     robot_neutral = frozenset(i for i in robots_in if worlds[i].owner is None and i not in robotized)
     captured = set()
@@ -5295,26 +5398,6 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         changed = replace(w, owner=owner, population=population)
         worlds[target] = (_start_mine_possession(changed)
                           if capture_mines and w.mining_capacity and owner != w.owner else changed)
-    emigration_kills, landing_kills = Counter(), Counter()
-    arriving_built = Counter(built_robots)  # Lot Q, bloc C : robots construits pas encore arrivés.
-    for target, humans in sorted(humans_on_robots.items()):
-        robotized = _humans_on_robots(target, humans, worlds, robotized, events, emigration_kills, arriving_built,
-                                      population_supported(state.profile))
-        robots = robotized
-    if robots_in:
-        robotized = _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events,
-                                               emigration_kills, frozenset(robot_landings), landing_kills,
-                                               robot_forces, robot_meetings, robot_neutral, arriving_built)
-        robots = robotized
-    for ident, count in sorted(arriving_built.items()):
-        # R02 § VIII.1 p. 46 : « Les robots qui ont été construits en 3. sont également comptés comme
-        # étant émigrés » ; sur un monde robotisé du constructeur, ils s'ajoutent à ses robots, sans
-        # plafond (NBL-D76) ni conflit (NBL-D77).
-        world = worlds[ident]
-        worlds[ident] = replace(world, population=world.population + count)
-        events.append(Event("5", "arrivee_robots_construits", ident, world.owner, amount=count))
-    if any(w.owner is not None and w.population == 0 for w in worlds.values()):
-        raise UnsupportedScenario("monde_vide_apres_emigration")
     # Lot M4 : les convertis arrivés rejoignent ceux de leur Foi. Plusieurs Foi
     # présentes attendent le conflit de l'étape « Conversion » (NBL-D54).
     contested = {}
@@ -5327,6 +5410,34 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             converts[target] = next(iter(present.items()))
         else:
             contested[target] = present
+    faith_deaths = complete_supported(state.profile) and converts is not None  # NBL-D334
+    emigration_kills, landing_kills = Counter(), Counter()
+    arriving_built = Counter(built_robots)  # Lot Q, bloc C : robots construits pas encore arrivés.
+    before_robots = len(events)
+    for target, humans in sorted(humans_on_robots.items()):
+        robotized = _humans_on_robots(target, humans, worlds, robotized, events, emigration_kills, arriving_built,
+                                      population_supported(state.profile))
+        robots = robotized
+    if faith_deaths:
+        _apply_faith_deaths(events, before_robots, humans_on_robots, converts, contested, jihad_targets(ledger), martyrs)
+    if robots_in:
+        before_robots = len(events)
+        humans_here = {ident: worlds[ident].population for ident in robots_in if ident not in robotized}
+        robotized = _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events,
+                                               emigration_kills, frozenset(robot_landings), landing_kills,
+                                               robot_forces, robot_meetings, robot_neutral, arriving_built)
+        robots = robotized
+        if faith_deaths:
+            _apply_faith_deaths(events, before_robots, humans_here, converts, contested, jihad_targets(ledger), martyrs)
+    for ident, count in sorted(arriving_built.items()):
+        # R02 § VIII.1 p. 46 : « Les robots qui ont été construits en 3. sont également comptés comme
+        # étant émigrés » ; sur un monde robotisé du constructeur, ils s'ajoutent à ses robots, sans
+        # plafond (NBL-D76) ni conflit (NBL-D77).
+        world = worlds[ident]
+        worlds[ident] = replace(world, population=world.population + count)
+        events.append(Event("5", "arrivee_robots_construits", ident, world.owner, amount=count))
+    if any(w.owner is not None and w.population == 0 for w in worlds.values()):
+        raise UnsupportedScenario("monde_vide_apres_emigration")
     frame("5")
     guard_blockade()
 
@@ -5983,12 +6094,16 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         bombed_now = {fleets[o.subject].world for o in orders if o.action is Action.DROP_BOMB}
         bombed_now &= {fleets[o.subject].world for o in attacks}
         deferred_attacks = dict.fromkeys(bombed_now, None) if bombed_now else None
+        before_robots = len(events)
+        humans_here = {ident: w.population for ident, w in worlds.items() if ident not in robotized}
         robotized, attack_kills = (
             _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, captured, events, outcome,
                                    deferred_attacks) if deferred_attacks
             else _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, captured, events, outcome))
         robotron_kills.update(attack_kills)
         robots = robotized
+        if faith_deaths:
+            _apply_faith_deaths(events, before_robots, humans_here, converts, contested, jihad_targets(ledger), martyrs)
     else:
         deferred_attacks = None
     jihad_gains, ordinary_destructions = Counter(), tuple(destructions)
@@ -6049,7 +6164,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     owners_before_capture = {ident: w.owner for ident, w in worlds.items()}
     fleets_before_capture = dict(fleets)
     if conversion_enabled:
-        _apply_conversion(state, worlds, fleets, players, converts, events, draw, contested)
+        _apply_conversion(state, worlds, fleets, players, converts, events, draw, contested,
+                          **({"robotized": robotized} if complete_supported(state.profile) else {}))  # NBL-D335
         # NBL-D52 : la conversion seule ne doit jamais faire sortir de la tranche.
         # Un monde où des convertis sont présents après la conversion, ou où un
         # conflit de Foi a eu lieu, suit D15 pour ses enveloppes et la
@@ -6441,9 +6557,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         check_converts(tuple(Converts(ident, faith, count) for ident, (faith, count) in sorted(converts.items())),
                        players, worlds, **_plunder_exception(state.profile))
     if complete_supported(state.profile) and converts and robots and set(converts) & set(robots):
-        # Lot S1 (NBL-D280) : convertis restés sur un monde robotisé (robots et Foi, I1 à I3) : règles du lot S2
-        # (PC10, PC11), au lieu d'un registre que le rapport ne sait pas publier.
-        raise UnsupportedScenario("convertis_sur_monde_robotise_hors_tranche")
+        # NBL-D334, NBL-D335 : les robots tuent les convertis avec le reste de la population, et rien ne convertit un
+        # monde robotisé. Contrôle défensif : aucun tour ne l'atteint.
+        raise InvalidTurn("convertis_sur_monde_robotise")
     result = Resolution(state.game, state.turn, state.revision, state.profile,
                         tuple(players.values()), tuple(phases), tuple(outcomes), tuple(events),
                         tuple(draws), tuple(scores), plunder_grants, mp_loading_grants, treasures,

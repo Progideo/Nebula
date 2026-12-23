@@ -82,7 +82,6 @@ def meva_cargo_diagnostics(fleets, orders, car, cargo_of):
 HUMAN_UNLOADS = (Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS)
 CONVERT_ARRIVALS = (Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS)
 ROBOTIZED_UNLOAD = "dechargement_sur_monde_robotise_hors_tranche"
-ROBOTIZED_CONVERTS = "convertis_sur_monde_robotise_hors_tranche"
 BOMBED_CONVERTS = "convertis_au_dela_de_la_population"
 MARKET = "propriete_du_marche_hors_tranche"
 TRANSFER_CARGO = "cargaison_transfert_hors_tranche"
@@ -106,88 +105,6 @@ def robotized_unload_diagnostics(fleets, fresh, orders, robotized):
             if details is not None and robotized(details):
                 ids.append(o.id)
     return [("erreur", ROBOTIZED_UNLOAD, tuple(sorted(ids)))] if ids else []
-
-
-def robotized_conversion_diagnostics(fleets, fresh, orders, robotized):
-    """NBL-D289 : flotte en guerre d'un Missionnaire, avec des VC, sur un monde robotisé à la conversion (poids 15).
-
-    Chaque VC en guerre convertit 0,25 population (§ VI.4.2) ; sur un monde robotisé, la résolution lève à la mise au
-    point `convertis_sur_monde_robotise_hors_tranche` (robots et Foi, lot S2, PC10 et PC11), parfois un tour plus tard
-    (arrondi tiré au sort). Pire cas : posture finale du lot, monde d'arrivée publié robotisé, VC publiés plus tous
-    les VC que le lot apporte. Refus des ordres qui créent la situation (posture, déplacement, apports de VC), sauf si
-    la flotte, sans le lot, y est déjà (levée de la base sans ordre). Un monde robotisé au cours du tour par les robots
-    d'autrui reste une information cachée.
-    """
-    peaceful = {k: bool(getattr(f, "peaceful", False)) for k, f in fleets.items()}
-    destination = {k: f.world for k, f in fleets.items()}
-    gained = Counter()
-    touching = defaultdict(set)
-    for o in orders:
-        if o.action in POSTURES and o.subject in fleets:
-            peaceful[o.subject] = POSTURES[o.action]
-            touching[o.subject].add(o.id)
-        elif o.action is Action.MOVE and o.subject in fleets:
-            destination[o.subject] = o.target
-            touching[o.subject].add(o.id)
-        elif o.action is Action.ROUTE and o.subject in fleets and getattr(o, "path", None):
-            destination[o.subject] = o.path[-1]
-            touching[o.subject].add(o.id)
-        elif o.target in fleets and (o.action in FLEET_BUILD_TYPES or o.action is Action.ROBOTS_TO_VC
-                                     or (o.action in VESSEL_TRANSFERS
-                                         and not VESSEL_TRANSFERS[o.action].destination_world
-                                         and VESSEL_TRANSFERS[o.action].destination_ship == "vc")
-                                     or o.action is Action.TRANSFER_VC):
-            gained[o.target] += 1
-            touching[o.target].add(o.id)
-    ids = set()
-    for k, f in fleets.items():
-        if peaceful[k] or not (f.vc or gained[k]) or k not in touching:
-            continue
-        details = fresh(destination[k])
-        if details is None or not robotized(details):
-            continue
-        idle = fresh(f.world)
-        if (not getattr(f, "peaceful", False) and f.vc and destination[k] == f.world and idle is not None
-                and robotized(idle)):
-            continue  # Déjà en guerre avec des VC sur ce monde sans le lot : levée de la base sans ordre.
-        ids |= touching[k]
-    return [("erreur", ROBOTIZED_CONVERTS, tuple(sorted(ids)))] if ids else []
-
-
-ROBOTS_ON_CONVERTS = "robots_sur_monde_converti_hors_tranche"
-# Robots du lot qui arrivent sur le monde d'orbite de la flotte (poids 14 et 5).
-ROBOT_LANDINGS = (Action.ROBOT_ATTACK, Action.UNLOAD_ROBOTS)
-
-
-def robots_on_converts_diagnostics(fleets, fresh, orders, converted):
-    """NBL-D314 (seconde revue de S1, B-1) : robots du lot sur un monde où vivent des convertis.
-
-    Miroir de NBL-D289 du côté des robots. Les robots tuent les populations sans toucher au registre des convertis
-    (R02 § VI.5.1 pp. 31–32, § VI.4.2 p. 30 ; robots et Foi : PC10 et PC11, lot S2) : s'il reste des robots, le monde
-    est robotisé avec ses convertis et la mise au point lève `convertis_sur_monde_robotise_hors_tranche` ; s'il reste
-    des populations, le registre peut dépasser la population (`convertis_au_dela_de_la_population`). Refus de toute
-    arrivée de robots du lot sur un monde que la vue publie avec des convertis, ou vers lequel le lot lui-même amène
-    des convertis au poids 5 (« E x C », « E x P », « D x C », « D x P ») : attaque de robots (« F_f T x R », poids
-    14), déchargement de robots (« F_f D x R », poids 5), émigration de robots (« M_m E x R M_n », poids 5). La bombe
-    sur un tel monde est déjà refusée (NBL-D290) : aucun monde converti n'est vidé par le lot avant ses robots. Des
-    convertis d'autrui arrivés au poids 5, et la conversion du poids 15 par la flotte en guerre d'un Missionnaire
-    dont le rapport ne publie ni la classe ni la posture, restent une information cachée.
-    """
-    arriving = {o.target for o in orders if o.action in CONVERT_ARRIVALS}
-    arriving |= {fleets[o.subject].world for o in orders
-                 if o.action in (Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS) and o.subject in fleets}
-    ids = []
-    for o in orders:
-        if o.action in ROBOT_LANDINGS and o.subject in fleets:
-            ident = fleets[o.subject].world
-        elif o.action is Action.EMIGRATE_ROBOTS and type(o.target) is str:
-            ident = o.target
-        else:
-            continue
-        details = fresh(ident)
-        if ident in arriving or details is not None and converted(details):
-            ids.append(o.id)
-    return [("erreur", ROBOTS_ON_CONVERTS, tuple(sorted(ids)))] if ids else []
 
 
 def bomb_converts_diagnostics(fleets, fresh, orders, converted):
@@ -298,6 +215,8 @@ def gift_cargo_diagnostics(fleets, orders, people):
     return [("erreur", GIFT_CARGO, tuple(sorted(ids)))] if ids else []
 
 
+# Robots du lot qui arrivent sur le monde d'orbite de la flotte (poids 14 et 5).
+ROBOT_LANDINGS = (Action.ROBOT_ATTACK, Action.UNLOAD_ROBOTS)
 ROBOT_MINE_WORKFORCE = "mine_robotisee_main_d_oeuvre_hors_tranche"
 
 
@@ -647,9 +566,6 @@ def complete_diagnostics(view, orders, *, foreign_fleets=(), own_role=None, own_
     found += meva_cargo_diagnostics(fleets, orders, own_car,
                                     lambda f: getattr(f, "cargo_mp", 0) + carried_people(f))
     found += robotized_unload_diagnostics(fleets, fresh, orders, robotized)
-    if own_role == "missionnaire":
-        found += robotized_conversion_diagnostics(fleets, fresh, orders, robotized)
-    found += robots_on_converts_diagnostics(fleets, fresh, orders, lambda d: isinstance(d, CONVERTED_DETAILS))
     found += bomb_converts_diagnostics(fleets, fresh, orders, lambda d: isinstance(d, CONVERTED_DETAILS))
     if own_role == "marchand":
         found += market_diagnostics(fleets, fresh, orders, _openings)

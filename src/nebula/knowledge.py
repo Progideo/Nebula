@@ -668,7 +668,10 @@ def validate(
         if any(e.action in EMIGRATIONS and e.target == order.target for e in orders):
             return "emigration_robots_et_populations_hors_tranche"
         if population_capture_supported(profile) and any(
-                e.action is Action.UNLOAD_POPULATION and e.subject in fleets and fleets[e.subject].world == order.target
+                (e.action is Action.UNLOAD_POPULATION
+                 # NBL-D334 : de même pour les convertis (« D x C », « D x P ») dans `complet/1`.
+                 or complete_supported(profile) and e.action in (Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS))
+                and e.subject in fleets and fleets[e.subject].world == order.target
                 for e in orders):
             # Lot C4 (NBL-D128) : des non-convertis déchargés comptent comme des émigrés (§ VIII.1 p. 46).
             return "emigration_robots_et_populations_hors_tranche"
