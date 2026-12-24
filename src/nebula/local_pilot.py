@@ -6,20 +6,22 @@ from pathlib import Path
 from typing import Callable, Optional, Union
 
 from .coloniser import (
-    Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, explorer_discovery_supported,
+    Converts, Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, explorer_discovery_supported,
     explorer_meva_mines_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported,
     BombLedger, convert_cargo_supported, robot_cargo_supported, population_cargo_supported, population_rights_supported, robotron_bomb_supported, robotron_robots_supported,
-    mp_loading_rights_supported, alliances_supported,
+    mp_loading_rights_supported, alliances_supported, retyped_world,
     plunder_declarations_supported, published_names_supported, terminal_turn_supported,
     treasure_empty_fleet_capture_supported, complete_supported,
 )
 from .durable import DurableGame
 from ._jihad_turn import seed_jihad_ledger
 from .exploration import seed_exploration_ledger
-from .knowledge import Knowledge, MevaWorldDetails, WorldDetails
+from .knowledge import (
+    ActiveIndustryMineDetails, Knowledge, MevaWorldDetails, WorldDetails, converted_details, robot_details,
+)
 from .publication import PublishedReport, following_snapshot
 from .published_names import PublishedNames
-from .start_setup import StartDossier
+from .start_setup import ArchiveStartSettings, StartDossier
 from .treasure_inventory import EngineTreasure
 from .treasure_setup import TreasureSetup, place_treasures
 from .turns import TurnFlowError
@@ -65,7 +67,37 @@ def pilot_reports(start: StartDossier, profile: Profile, initial: Snapshot) -> t
         )) for report in reports)
     if explorer_meva_supported(profile):
         reports = tuple(_with_meva_indicator(report, initial.exploration) for report in reports)
+    if type(start.settings) is ArchiveStartSettings:
+        reports = tuple(_with_archive_home(report, initial) for report in reports)
     return reports
+
+
+def _with_archive_home(report: PublishedReport, initial: Snapshot) -> PublishedReport:
+    """NBL-D402 : le tour zéro publie la mine de départ, ses robots et ses convertis comme le fera tout tour suivant."""
+    player = next(p for p in initial.players if p.id == report.knowledge.player)
+    home = next(w for w in initial.worlds if w.owner == player.id)
+    details = ActiveIndustryMineDetails(home.owner, home.population, home.cap, home.industries, home.mp,
+                                        home.mining_capacity, home.vp, home.vi, home.possession_turns, player.role, home.active)
+    faith = next((c for c in initial.converts if c.world == home.id), None)
+    if faith is not None:
+        details = converted_details(details, faith.count, faith.faith)
+    if home.id in initial.robots:
+        details = robot_details(details)
+    return replace(report, knowledge=replace(report.knowledge, worlds=tuple(
+        replace(world, details=details) if world.id == home.id else world for world in report.knowledge.worlds)))
+
+
+def _archive_homes(start: StartDossier, profile: Profile):
+    """Mondes, convertis et robots d'ouverture des départs d'origine : mines possédées depuis zéro tour (NBL-D402)."""
+    if not complete_supported(profile) or not start.settings.home.mining:
+        raise TurnFlowError("departs_d_origine_incompatibles")
+    roles = {player.id: player.role for player in start.players}
+    worlds = tuple(world if world.owner is None else retyped_world(
+        world, mining=True, possession_turns=0, active=min(world.industries, world.population, world.mp))
+        for world in start.worlds)
+    homes = tuple(sorted((world.id, world.owner, world.population) for world in worlds if world.owner is not None))
+    return (worlds, tuple(Converts(world, owner, count) for world, owner, count in homes if roles[owner] == "missionnaire"),
+            tuple(world for world, owner, _ in homes if roles[owner] == "robotron"))
 
 
 def pilot_snapshot(start: StartDossier, profile: Profile, revision: str,
@@ -81,8 +113,10 @@ def pilot_snapshot(start: StartDossier, profile: Profile, revision: str,
     if duel_supported(profile):
         player_type = _combat_player_type(profile)
         players = tuple(player_type(p.id, p.role, p.ali, p.rad, p.dep, p.car, p.score) for p in players)
+    worlds, converts, robots = (_archive_homes(start, profile) if type(start.settings) is ArchiveStartSettings
+                                else (start.worlds, (), ()))
     return Snapshot(
-        start.settings.game, 1, revision, profile, start.final_turn, players, start.worlds, start.fleets,
+        start.settings.game, 1, revision, profile, start.final_turn, players, worlds, start.fleets,
         plunder_grants=() if plunder_declarations_supported(profile) else None,
         mp_loading_grants=() if mp_loading_rights_supported(profile) else None,
         treasures=treasures,
@@ -91,12 +125,12 @@ def pilot_snapshot(start: StartDossier, profile: Profile, revision: str,
                                              meva=explorer_meva_supported(profile),
                                              mines=explorer_meva_mines_supported(profile))
                      if explorer_discovery_supported(profile) else None),
-        # Lots M2 et M3 : aucun converti au départ ; M3 les fait apparaître par conversion.
-        converts=() if missionary_converts_supported(profile) else None,
+        # Lots M2 et M3 : M3 fait apparaître les convertis par conversion ; au départ, seulement ceux de NBL-D402.
+        converts=converts if missionary_converts_supported(profile) else None,
         # Lot M7 (NBL-D65) : premiers propriétaires = mondes de départ, aucun compteur.
         jihad=seed_jihad_ledger(start.worlds) if missionary_jihad_supported(profile) else None,
-        # Lot R3 : aucun monde robotisé au départ ; un instantané d'arbitre peut en amorcer.
-        robots=() if robotron_robots_supported(profile) else None,
+        # Lot R3 : monde robotisé au départ seulement avec NBL-D402 ou dans un instantané d'arbitre.
+        robots=robots if robotron_robots_supported(profile) else None,
         # Lot R7 : aucune bombe ni monde bombé au départ.
         bombs=BombLedger() if robotron_bomb_supported(profile) else None,
         # Lot C1 : aucune population transportée au départ.

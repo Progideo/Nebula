@@ -3,8 +3,10 @@
 from collections import Counter, defaultdict
 from dataclasses import dataclass, fields, replace
 from enum import Enum
+from functools import lru_cache
 from types import MappingProxyType
 from typing import Callable, Optional, Union
+from weakref import WeakValueDictionary
 
 from ._ambush_turn import AmbushOutsideSlice, ambush_legs, plan_fleet_ambushes, plan_shield_ambushes, route_trail
 from ._battery_turn import ambush_worlds, plan_fires, population_shot_events, population_shot_loss
@@ -1392,6 +1394,7 @@ def probe_supported(profile: Profile) -> bool:
     return profile == PROBE_PROFILE or transfer_supported(profile)
 
 
+@lru_cache(maxsize=None)  # Interrogée à chaque monde et à chaque flotte ; la chaîne qui suit compte plus de cent profils.
 def construction_supported(profile: Profile) -> bool:
     return profile == CONSTRUCTION_PROFILE or probe_supported(profile)
 
@@ -2251,7 +2254,19 @@ def check_robot_cargo(cargo, players, fleets, population=MappingProxyType({}), c
     return {entry.fleet: entry.count for entry in cargo}
 
 
+_checked_snapshots = WeakValueDictionary()  # id → instantané admis ; l'entrée disparaît avec lui, l'id ne ressert donc pas.
+
+
 def _check_snapshot(state):
+    """Contrôle un instantané, une seule fois par objet : il est immuable et rouvrir une partie les présente tous de nouveau."""
+    if _checked_snapshots.get(id(state)) is state and state is not None:
+        return _index(state.players, Player), _index(state.worlds, World), _index(state.fleets, Fleet)
+    indexes = _control_snapshot(state)
+    _checked_snapshots[id(state)] = state
+    return indexes
+
+
+def _control_snapshot(state):
     if not isinstance(state, Snapshot):
         raise InvalidTurn("instantane_invalide")
     if not profile_supported(state.profile):

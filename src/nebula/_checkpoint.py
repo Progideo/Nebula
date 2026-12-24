@@ -1,6 +1,6 @@
 """Format JSON fermé du point de reprise SQLite, pas une API joueur."""
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from datetime import datetime
 from functools import lru_cache
 import json
@@ -294,6 +294,22 @@ def _reports_in_order(reports):
     return tuple(reports[player] for player in sorted(reports))
 
 
+_TURNS = ',"turns":['  # Les clés sont triées : les tours ferment le point de reprise.
+_known_turns: dict[int, tuple[str, _TurnState]] = {}  # Rang → (texte exact, valeur immuable) du dernier point de reprise lu.
+
+
+def _dumps(value) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), default=_encode_extra)
+
+
+def _same_turn(one: _TurnState, other: _TurnState) -> bool:
+    """Mêmes objets immuables, pas seulement égaux : le texte déjà connu est alors exactement celui à écrire."""
+    return (all(getattr(one, name) is getattr(other, name) for name in ("initial", "authorization", "plan", "result"))
+            and (one.deadline, one.cutoff_observed_at, one.freeze) == (other.deadline, other.cutoff_observed_at, other.freeze)
+            and all(len(mine) == len(known) and all(a is b for a, b in zip(mine, known))
+                    for mine, known in ((one.submissions, other.submissions), (one.reports, other.reports))))
+
+
 def capture(app: GameTurns, plans: dict[int, RandomPlan]) -> str:
     publication = app._publication
     initial = next(iter(publication._published.values()))
@@ -310,10 +326,13 @@ def capture(app: GameTurns, plans: dict[int, RandomPlan]) -> str:
             turn.authorization, plans.get(number), result,
             _reports_in_order(publication._published.get(number, {})),
         ))
-    checkpoint = _Checkpoint(tuple(sorted(app._members.items())), app._mode,
-                             tuple(sorted(app._administrators)), app._referee,
-                             _reports_in_order(initial), tuple(timeline))
-    return json.dumps(checkpoint, sort_keys=True, separators=(",", ":"), default=_encode_extra)
+    shell = _dumps(_Checkpoint(tuple(sorted(app._members.items())), app._mode,
+                               tuple(sorted(app._administrators)), app._referee, _reports_in_order(initial), ()))
+    texts = []
+    for rank, turn in enumerate(timeline):
+        text, known = _known_turns.get(rank, ("", None))
+        texts.append(text if known is not None and _same_turn(turn, known) else _dumps(turn))
+    return shell[:-2] + ",".join(texts) + "]}"
 
 
 def _valid_key(key, reference: BatchRef) -> bool:
@@ -428,8 +447,41 @@ def _restore_turn(app, plans, record):
         app._publication._published[number] = published._published[number]
 
 
+_JSON = json.JSONDecoder(object_pairs_hook=_unique_fields)
+
+
+def _read_checkpoint(payload: str) -> _Checkpoint:
+    """NBL-D403 : relit le point de reprise en gardant la lecture des tours dont le texte n'a pas changé d'un caractère.
+
+    Un tour joué ne change plus, or chaque dépôt et chaque étape relisent toute la partie. La comparaison porte sur le texte
+    entier : la moindre différence fait relire le tour, avec tous ses contrôles.
+    """
+    head, found, rest = payload.partition(_TURNS)
+    if not found or rest == "]}":
+        return _decode(_Checkpoint, _JSON.decode(payload))
+    shell = _decode(_Checkpoint, _JSON.decode(head + _TURNS + "]}"))
+    turns, position = [], len(head) + len(_TURNS)
+    while True:
+        rank = len(turns)
+        text, turn = _known_turns.get(rank, ("", None))
+        if text and payload.startswith(text, position) and payload.startswith((",", "]"), position + len(text)):
+            end = position + len(text)
+        else:
+            value, end = _JSON.raw_decode(payload, position)
+            turn = _decode(_TurnState, value)
+            _known_turns[rank] = payload[position:end], turn
+        turns.append(turn)
+        if payload.startswith("]}", end) and end + 2 == len(payload):
+            break
+        _require(payload.startswith(",", end))
+        position = end + 1
+    for rank in [rank for rank in tuple(_known_turns) if rank >= len(turns)]:
+        _known_turns.pop(rank, None)  # Ne garde en mémoire qu'une partie à la fois.
+    return replace(shell, turns=tuple(turns))
+
+
 def restore(payload: str, clock) -> tuple[GameTurns, dict[int, RandomPlan]]:
-    state = _decode(_Checkpoint, json.loads(payload, object_pairs_hook=_unique_fields))
+    state = _read_checkpoint(payload)
     members = dict(state.members)
     _require(len(members) == len(state.members))
     app = GameTurns(members, state.initial_reports, clock=clock, mode=state.mode,

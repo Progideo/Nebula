@@ -265,6 +265,18 @@ _ROBOT_VARIANTS = {
 }
 
 
+def converted_details(details, count: int, faith: str):
+    """Les mêmes détails publiés, avec `count` convertis à la Foi `faith`."""
+    return _CONVERTED_VARIANTS[type(details)](**{f.name: getattr(details, f.name) for f in dataclass_fields(details)},
+                                              converts=count, faith=faith)
+
+
+def robot_details(details):
+    """Les mêmes détails publiés, pour un monde dont toute la population est robotisée."""
+    return _ROBOT_VARIANTS[type(details)](**{f.name: getattr(details, f.name) for f in dataclass_fields(details)},
+                                          robots=details.population)
+
+
 def lowest_population(details) -> int:
     """Population au plus bas après l'ouverture : tout l'excédent sur le plafond meurt, sauf des robots (NBL-D76)."""
     return details.population if robotized(details) else min(details.population, details.cap)

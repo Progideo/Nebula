@@ -1,6 +1,6 @@
 """Dossier privé de préparation du tour zéro, sans publication ni lancement."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Mapping
 from unicodedata import normalize
 
@@ -58,6 +58,13 @@ class StartSettings:
     rules: str = "classique-2002/1.0"
     chose: bool = False
     mode: Mode = Mode.REFEREED
+
+
+@dataclass(frozen=True)
+class ArchiveStartSettings(StartSettings):
+    """Départs des parties d'origine (NBL-D402) : 40 robots chez le Robotron, population convertie chez le Missionnaire."""
+
+    home_robots: int = 40
 
 
 @dataclass(frozen=True)
@@ -122,7 +129,7 @@ def _positive_label(value):
 
 
 def _settings(settings):
-    if type(settings) is not StartSettings:
+    if type(settings) not in (StartSettings, ArchiveStartSettings):
         raise StartSetupError("parametres_incoherents")
     if settings.chose is True:
         raise StartSetupError("chose_sans_comportement_versionne")
@@ -137,6 +144,8 @@ def _settings(settings):
         if (any(type(n) is not int or n < 0 for n in quantities)
                 or resource.population > resource.capacity or resource.mining > 10):
             raise StartSetupError("dotation_invalide")
+    if type(settings) is ArchiveStartSettings and (type(settings.home_robots) is not int or settings.home_robots < 1):
+        raise StartSetupError("dotation_de_depart_invalide")
     if not settings.home.population or settings.home.industries <= settings.other.industries:
         raise StartSetupError("dotation_de_depart_invalide")
     if (any(type(n) is not int or n < 0 for n in
@@ -223,6 +232,8 @@ def freeze_start(
             continue
         owner = owners.get(cell.id)
         r = settings.home if owner else settings.other
+        if owner and type(settings) is ArchiveStartSettings and by_name[owner].role == "robotron":
+            r = replace(r, population=settings.home_robots, capacity=max(r.capacity, settings.home_robots))
         worlds.append(World(cell.id, cell.links, cell.position, owner, r.population, r.capacity,
                             r.industries, r.mp, r.mining, r.vp, r.vi))
     fleets = tuple(Fleet(f"{home}-{i}", name, home, settings.fleet_vc, settings.fleet_vt, 0)

@@ -116,7 +116,7 @@ class TreasureSetupTests(TestCase):
             self.assert_refused(replace(SETUP, catalogue=catalogue))
         for seed in (1, "", SEED.upper(), SEED[:-1], "z" * 64, f"{GALAXY.seed:064x}"):
             self.assert_refused(replace(SETUP, seed=seed))
-        self.assert_refused(replace(SETUP, version="placement-tresors/2"))
+        self.assert_refused(replace(SETUP, version="placement-tresors/9"))
         self.assert_refused(object())
 
     def test_refuse_un_dossier_ou_un_des_deux_pools_incoherent(self):

@@ -6,6 +6,7 @@ from random import Random
 
 
 VERSION = "graphe-torique/1"
+ARCHIVE_VERSION = "archives/1"  # Tirage de `archive_galaxy`, réglé sur les parties d'origine (NBL-D402).
 MIN_HOME_JUMPS = 6  # Choix du profil classique, voir référence § 2.
 
 
@@ -88,7 +89,7 @@ def validate_galaxy(draft: DraftGalaxy) -> None:
         if (type(world.position) is not tuple or len(world.position) != 2
                 or any(type(n) is not int for n in world.position)):
             raise GalaxyError("position_invalide")
-    if type(draft.seed) is not int or draft.generator != VERSION:
+    if type(draft.seed) is not int or draft.generator not in (VERSION, ARCHIVE_VERSION):
         raise GalaxyError("provenance_invalide")
     if len(draft.worlds) != spec.worlds or sum(w.black_hole for w in draft.worlds) != spec.black_holes:
         raise GalaxyError("nombres_de_mondes_incoherents")

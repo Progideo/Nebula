@@ -34,7 +34,7 @@ from .courier import MailServerDown, SmtpSettings, deliver_mail, queue_notices, 
 from .durable import DurableGame, _digest
 from .durable_conversations import DurableConversations
 from .durable_drafts import DurableDraftStore
-from .launch import WORLDS, Seat, prepare_start
+from .launch import Seat, prepare_start
 from .local_pilot import provision_pilot
 from .nbt import MAX_BYTES
 from .notices import NoticeLedger
@@ -123,7 +123,7 @@ def read_players(path: Path) -> tuple[dict, ...]:
 
 
 def create_game(folder: Path, settings: Settings, players: tuple[dict, ...], first_deadline: datetime, *,
-                worlds: int = WORLDS, clock: Callable[[], datetime] = _now, seed: Optional[int] = None) -> None:
+                worlds: Optional[int] = None, clock: Callable[[], datetime] = _now, seed: Optional[int] = None) -> None:
     """Crée tout le dossier, ou rien. Les courriels d'accueil attendent dans la file."""
     folder = Path(folder).resolve()
     if type(settings.turn_hours) is not int or settings.turn_hours < 1 or _utc(first_deadline) <= clock():
@@ -288,7 +288,7 @@ def main(argv=None) -> int:
     parsers["creer"].add_argument("--premier-tour", type=datetime.fromisoformat, required=True)
     parsers["creer"].add_argument("--heures-par-tour", type=int, default=72)
     parsers["creer"].add_argument("--nom", default="nebula")
-    parsers["creer"].add_argument("--mondes", type=int, default=WORLDS)
+    parsers["creer"].add_argument("--mondes", type=int, help="21 par joueur si absent")
     parsers["servir"].add_argument("--ecoute", default="127.0.0.1")
     parsers["servir"].add_argument("--port", type=int, default=8000)
     parsers["lien"].add_argument("pseudonyme")

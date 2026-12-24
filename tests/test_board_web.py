@@ -29,6 +29,7 @@ from nebula.knowledge import BlackHoleIntel, DetailedFleet, Knowledge, OwnPostur
 from nebula.nbt import NbtError, clean, decode, parse
 from nebula.publication import PlayerAccessDenied
 from nebula.service import GameSource, Settings, advance, back_up, build_site, create_game, entry_link
+from nebula.treasure_setup import place_treasures
 from nebula.start_setup import CLASSIC_ROLES
 from nebula.suggestions import suggest
 
@@ -388,7 +389,15 @@ class BoardTests(unittest.TestCase):
         cls.root = TemporaryDirectory()
         cls.addClassCleanup(cls.root.cleanup)
         cls.model = Path(cls.root.name) / "modele"
-        create_game(cls.model, Settings("essai", "https://nebula.exemple.test", 72), PLAYERS, FIRST, clock=lambda: NOW, seed=3)
+
+        def one_at_home(setup, start):
+            """Le lanceur ne pose aucun trésor sur un départ (NBL-D402) : les écrans en ont besoin d'un chez l'Antiquaire."""
+            home = next(w.id for w in start.worlds if w.owner == "Ariane")
+            first, *others = place_treasures(setup, start)
+            return (replace(first, holder=home), *others)
+
+        with patch("nebula.local_pilot.place_treasures", one_at_home):
+            create_game(cls.model, Settings("essai", "https://nebula.exemple.test", 72), PLAYERS, FIRST, clock=lambda: NOW, seed=3)
 
     def setUp(self):
         self.now = NOW
@@ -705,10 +714,10 @@ class BoardTests(unittest.TestCase):
     def test_recherche_ali_au_dela_du_premier_niveau(self):
         """La garde refusait encore l'ALI 2, que le profil complet sait résoudre."""
         here = self.home().knowledge.own_fleets[0].world
-        for turn, level in ((1, 5), (2, 10)):  # Antiquaire : 4 UP par niveau.
+        for turn, amount, level in ((1, 20, 5), (2, 12, 8)):  # Antiquaire : 4 UP par niveau ; 30 MP, puis 10 et la mine.
             page = self.call("/carte", self.form(self.call(f"/carte?monde={here}")["body"], action="rechercher_ali", sujet=here)
-                             | {"quantite": "20"})["body"]
-            self.assertIn(f"20 UP ce tour en ALI : niveau {level}", page)
+                             | {"quantite": str(amount)})["body"]
+            self.assertIn(f"{amount} UP ce tour en ALI : niveau {level}", page)
             self.assertIn("Ordres envoyés", self.call("/envoi", self.form(self.call("/envoi")["body"], tour=str(turn)))["body"])
             self.now = FIRST + timedelta(hours=72 * (turn - 1))
             advance(self.folder, clock=self.clock)

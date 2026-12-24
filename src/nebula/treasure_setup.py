@@ -13,7 +13,7 @@ from typing import Union
 
 from .coloniser import Fleet, World
 from .galaxy import GalaxyError, validate_galaxy
-from .start_setup import StartDossier, StartSettings
+from .start_setup import ArchiveStartSettings, StartDossier, StartSettings
 from .treasure_inventory import (
     EngineTreasure, OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation, _canonical_label, valid_inventory,
 )
@@ -22,6 +22,8 @@ from .turn_random import joint_seed_value, valid_seed
 
 
 TREASURE_SETUP_VERSION = "placement-tresors/1"
+# NBL-D402 : tous les trésors sur des mondes neutres, comme au tour 0 des parties d'origine.
+WORLDS_ONLY_VERSION = "placement-tresors/2"
 _INVALID = "placement_tresors_invalide"
 
 
@@ -51,7 +53,7 @@ class TreasureSetup:
 
 def _catalogue(setup: TreasureSetup) -> tuple[EngineTreasure, ...]:
     if (type(setup) is not TreasureSetup or type(setup.version) is not str
-            or setup.version != TREASURE_SETUP_VERSION or not valid_seed(setup.seed)
+            or setup.version not in (TREASURE_SETUP_VERSION, WORLDS_ONLY_VERSION) or not valid_seed(setup.seed)
             or type(setup.catalogue) is not tuple):
         raise TreasureSetupError(_INVALID)
     # Le même validateur que le moteur vérifie IDs, paires et multiplicités.
@@ -78,7 +80,7 @@ def validate_treasure_setup(setup: TreasureSetup) -> None:
 
 
 def _supports(start: StartDossier) -> tuple[tuple[str, ...], tuple[tuple[str, str], ...]]:
-    if (type(start) is not StartDossier or type(start.settings) is not StartSettings
+    if (type(start) is not StartDossier or type(start.settings) not in (StartSettings, ArchiveStartSettings)
             or not _canonical_label(start.settings.game) or not _canonical_label(start.settings.rules)
             or start.settings.chose is not False
             or type(start.worlds) is not tuple or type(start.fleets) is not tuple):
@@ -127,6 +129,16 @@ def place_treasures(setup: TreasureSetup, start: StartDossier) -> tuple[EngineTr
     if not catalogue:
         return ()
     game = start.settings.game
+    if setup.version == WORLDS_ONLY_VERSION:
+        owned = {world.id for world in start.worlds if world.owner is not None}
+        neutral = tuple(world for world in worlds if world not in owned)
+        if not neutral:
+            raise TreasureSetupError(_INVALID)
+        payload = dumps((setup.version, game, start.settings.rules, neutral), ensure_ascii=True, separators=(",", ":"))
+        scope = sha256(payload.encode("ascii")).hexdigest()
+        return tuple(replace(piece, holder=neutral[joint_seed_value(
+            setup.seed, scope, (game, 0, setup.version, TreasureLocation.WORLD.value, piece.id, 0), len(neutral))])
+            for piece in catalogue)
     payload = dumps((TREASURE_SETUP_VERSION, game, start.settings.rules, worlds, fleets),
                     ensure_ascii=True, separators=(",", ":")).encode("ascii")
     scope = sha256(payload).hexdigest()
