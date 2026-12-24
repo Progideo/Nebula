@@ -147,10 +147,13 @@ class Attempt:
 
 
 def triggered_counterfires(
-    valid_orders: tuple[Attempt, ...], allies: Mapping[str, tuple[str, ...]],
+    valid_orders: tuple[Attempt, ...], allies: Mapping[str, tuple[str, ...]], *, bombs: bool = False,
 ) -> tuple[str, ...]:
-    """Ne considère que les agressions initiales validées par l'appelant."""
-    aggressive = {(o.actor, o.target) for o in valid_orders if o.kind in (Fire.DIRECT, Fire.ROBOTS)}
+    """Ne considère que les agressions initiales validées par l'appelant.
+
+    `bombs` (NBL-D353) : le largage d'une bombe en est une aussi (FAQ I05 et J02)."""
+    kinds = (Fire.DIRECT, Fire.ROBOTS, Fire.BOMB) if bombs else (Fire.DIRECT, Fire.ROBOTS)
+    aggressive = {(o.actor, o.target) for o in valid_orders if o.kind in kinds}
     ready = []
     for reply in valid_orders:
         if reply.kind is not Fire.CONDITIONAL:

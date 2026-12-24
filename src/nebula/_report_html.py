@@ -139,6 +139,7 @@ _MOTIVES = {
     "industries": "Industries",
     "industries_actives": "Industries actives",
     "livraisons_mp": "Livraisons de matières premières",
+    "dechargements_pc": "Déchargements de PC",
     "capacite_miniere": "Capacité minière",
     "pillages": "Pillages",
     "flottes_possedees": "Flottes possédées",

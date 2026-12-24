@@ -76,8 +76,11 @@ def same_treasure_catalogue(initial, final) -> bool:
                for before, after in zip(initial, final))
 
 
-def load_treasure_piece(piece, donor, receiver_id, worlds, fleets):
-    """Projette un transfert admissible à l'entrée du poids 12, sans mutation."""
+def load_treasure_piece(piece, donor, receiver_id, worlds, fleets, roles=None):
+    """Projette un transfert admissible à l'entrée du poids 12, sans mutation.
+
+    `roles` (`complet/1`, NBL-D358) : classe de chaque joueur. Un trésor va d'un monde à une flotte du même joueur ;
+    toute autre destination est la flotte d'un Antiquaire, sauf d'une flotte à une autre sur l'ordre d'un Antiquaire."""
     receiver = fleets.get(receiver_id)
     if piece is None or receiver is None or receiver.owner is None:
         return None
@@ -90,6 +93,10 @@ def load_treasure_piece(piece, donor, receiver_id, worlds, fleets):
     else:
         source = fleets.get(piece.holder)
         if source is None or source.id == receiver.id or source.world != world.id or source.owner != donor:
+            return None
+    if roles is not None and roles.get(receiver.owner) != "antiquaire":
+        on_world = piece.location is TreasureLocation.WORLD
+        if on_world and receiver.owner != donor or not on_world and roles.get(donor) != "antiquaire":
             return None
     return replace(piece, location=TreasureLocation.FLEET, holder=receiver.id)
 

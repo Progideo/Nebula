@@ -45,19 +45,20 @@ class ModuleTests(unittest.TestCase):
     def test_human_classes_lose_one_per_population(self):
         for player in ("E", "P", "X", "C", "A"):
             entries = [Destruction(player, means, "populations", 2, "R", "w1")
-                       for means in ("tir_monde", "robots", "bombe", "cargaison")]
+                       for means in ("tir_monde", "robots", "bombe", "cargaison")]  # NBL-D354 : rien pour `cargaison`.
             entries += [Destruction(player, "tir", "vaisseaux", 9, "R", "w1"),
                         Destruction(player, "tir_monde", "industries", 9, "R", "w1")]
             motives = destruction_motives(entries, [Drop(player, "w1", "R")], ROLES, {})
-            self.assertEqual(motives[player], {"populations_detruites": -8, "bombes_larguees": -100}, player)
+            self.assertEqual(motives[player], {"populations_detruites": -6, "bombes_larguees": -100}, player)
         self.assertEqual(destruction_motives([], [], ROLES, {})["E"], {})
 
     def test_missionary_penalty_and_jihad(self):
         entries = [Destruction("M", "embuscade", "vaisseaux", 3, "P", "w1"),
                    Destruction("M", "tir_monde", "industries", 2, "P", "w1"),
-                   Destruction("M", "cargaison", "populations", 1, "E", "w2")]
+                   Destruction("M", "cargaison", "populations", 1, "E", "w2"),  # Sans pénalité (NBL-D354).
+                   Destruction("M", "tir_monde", "populations", 1, "E", "w2")]
         decided = [replace(e, holy=holy_destruction(e, "missionnaire", {"M": "P"}, never)) for e in entries]
-        self.assertEqual([e.holy for e in decided], [True, True, False])
+        self.assertEqual([e.holy for e in decided], [True, True, False, False])
         motives = destruction_motives(decided, [], ROLES, {"M": "P"})
         self.assertEqual(motives["M"], {"destructions_en_combat": -1, "destructions_en_jihad": 10})
 
@@ -204,8 +205,8 @@ class SceneTests(unittest.TestCase):
                 self.assertEqual(got, {}, role)
 
     def test_cargo_destroyed_by_every_class(self):
-        # PC6 : levée `populations_detruites_en_cargaison_hors_tranche` supprimée ; −1 par population transportée
-        # détruite (Pirate, Explorateur, Marchand), +2 au Robotron.
+        # PC6 : levée `populations_detruites_en_cargaison_hors_tranche` supprimée ; NBL-D354 (FAQ N03) :
+        # aucune perte pour une population transportée détruite, +2 au Robotron.
         owner = self.player("empereur")
         target = self.fleet(owner)
         world = self.victim_world(self.player("antiquaire")).id
@@ -221,7 +222,7 @@ class SceneTests(unittest.TestCase):
             if role == "robotron":
                 self.assertEqual(got["populations_detruites"], 2 * lost)
             else:
-                self.assertEqual(got, {"populations_detruites": -lost}, role)
+                self.assertEqual(got, {}, role)
 
     def ambush_scene(self, role):
         """Une flotte de `role` en guerre sur B ; une flotte du Pirate passe de A à C par B (PC4)."""

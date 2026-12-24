@@ -25,7 +25,7 @@ from .knowledge import (
     Diagnostic, Knowledge, Review, TotalFleet, bombs_report_matches, converts_report_matches, robots_report_matches,
     population_cargo_report_matches, population_cargo_deposit_refusals, convert_cargo_report_matches,
     robot_cargo_report_matches,
-    treasure_order_available, validate,
+    treasure_order_available, treasure_transfer_limited, validate,
 )
 from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate_research, standard_terms
 from .publication import (
@@ -550,9 +550,10 @@ class GameTurns:
                                   foreign_fleets=published.foreign_fleets, own_unloadable_treasures=candidates,
                                   own_role=own_role, own_car=own_car)
                 if isinstance(orders, tuple) and all(order_shape(o) and o.player == player for o in orders):
+                    limited = treasure_transfer_limited(turn.initial.profile, own_role)
                     unavailable = tuple(sorted(o.id for o in orders
                                                if o.action in (Action.LOAD_TREASURE, Action.UNLOAD_TREASURE)
-                                               and not treasure_order_available(published, o)))
+                                               and not treasure_order_available(published, o, limited=limited)))
                     if unavailable:
                         review = Review((Diagnostic("erreur", "ordre_tresor_indisponible", unavailable),))
             elif treasure_unload_supported(turn.initial.profile):

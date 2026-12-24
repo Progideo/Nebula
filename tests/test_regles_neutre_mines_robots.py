@@ -19,7 +19,8 @@ import partie_complete_mesure as M
 A = Action
 
 
-class RulesTests(unittest.TestCase):
+class RulesCase(unittest.TestCase):
+    """Mise en scène commune aux tests des règles de `complet/1`."""
     @classmethod
     def setUpClass(cls):
         cls.state, _, _ = M.make_start(random.Random(11), 11)
@@ -51,6 +52,8 @@ class RulesTests(unittest.TestCase):
     def lost(self, result, *kinds):
         return sum(e.amount for e in result.events if e.kind in kinds)
 
+
+class RulesTests(RulesCase):
     # NBL-D346 — R02 § IV.7 p. 22 ; § VI.1 p. 26.
     def test_les_vc_neutres_bloquent_un_monde_industriel(self):
         guards = [replace(f, vc=0, vt=0, cargo_mp=0) for f in self.state.fleets if f.owner == self.empire]

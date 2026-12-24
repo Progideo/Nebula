@@ -96,22 +96,12 @@ class OtherGuardTests(unittest.TestCase):
         for o in (order("b", Action.DROP_BOMB, "F"), order("a", Action.ROBOT_ATTACK, "F", amount=2)):
             self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"C": converted}), (o,))), {})
 
-    def test_merchant_market(self):
+    def test_merchant_market_accepted(self):
+        # NBL-D357 : le Marchand livre sur tout marché qui n'est pas à lui.
         neutral = WorldDetails(None, 5, 20, 3, 0, 0, 0, 0)
-        crowded = WorldDetails("J1", 5, 0, 3, 0, 0, 0, 0)  # plafond nul : l'ouverture peut le vider.
-        market = WorldDetails("J1", 5, 20, 3, 0, 0, 0, 0)
         fleet = OwnPosturedFleet("F", "W", 2, 0, 2, True)
         unload = order("u", Action.UNLOAD_MP, "F", amount=2)
-        for details, expected in ((neutral, {G.MARKET: ("u",)}), (crowded, {G.MARKET: ("u",)}), (market, {}),
-                                  (replace(neutral, industries=0), {})):
-            self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"W": details}), (unload,),
-                                                          own_role="marchand")), expected, details)
-        bomb = order("b", Action.DROP_BOMB, "F2")
-        other = OwnPosturedFleet("F2", "W", 30, 0, 0, False)
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet, other], {"W": market}), (unload, bomb),
-                                                      own_role="marchand")), {G.MARKET: ("u",)})
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"W": neutral}), (unload,), own_role="pirate")),
-                         {})
+        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"W": neutral}), (unload,), own_role="marchand")), {})
 
     def test_transfer_cargo_at_fiche_car(self):
         fleet = OwnPosturedFleet("F", "A", 7, 3, 9, True)

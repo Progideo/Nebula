@@ -96,6 +96,18 @@ def split_grouped_loss(count: int, powers: tuple[tuple[str, int], ...]) -> dict[
     return shares
 
 
+def split_mixed_loss(lost: int, aboard: tuple[int, ...]) -> tuple[int, ...]:
+    """NBL-D342 (PC13) : `lost` pris sur `aboard`, (non-convertis, convertis, robots), au prorata.
+
+    Aux plus forts restes ; à égalité, les non-convertis, puis les convertis, puis les robots.
+    """
+    total = sum(aboard)
+    shares = [divmod(lost * count, total) for count in aboard]
+    order = sorted(range(len(aboard)), key=lambda i: (-shares[i][1], i))
+    extra = order[:lost - sum(whole for whole, _ in shares)]
+    return tuple(whole + (i in extra) for i, (whole, _) in enumerate(shares))
+
+
 class CombatOutsideSlice(ValueError):
     """Un résultat dépendrait d'une règle que cette tranche n'active pas."""
 
@@ -142,7 +154,8 @@ def firing_orders(orders: tuple["Order", ...], fleets: Mapping[str, "Fleet"],
     conditionnel part aussi si le propriétaire de sa cible agresse l'un d'eux. Vide hors de `alliances/1`.
     """
     attempts = tuple(Attempt(o.id, o.player, fleets[o.target].owner, Fire(o.action.value)) for o in orders)
-    triggered = set(triggered_counterfires((*attempts, *aggressions), allies))
+    # NBL-D353 : l'appelant ne transmet un largage (`Fire.BOMB`) que dans le profil où il est une agression.
+    triggered = set(triggered_counterfires((*attempts, *aggressions), allies, bombs=True))
     return frozenset(o.id for o in orders if Fire(o.action.value) is Fire.DIRECT or o.id in triggered)
 
 
