@@ -5,7 +5,7 @@ import smtplib
 from unittest.mock import patch
 
 from nebula import courier
-from nebula.access import RETRY_DELAY, Mail
+from nebula.access import MAIL_LIFETIME, RETRY_DELAY, Mail
 from nebula.courier import MailRefused, MailServerDown, MailUndeliverable, SmtpSettings, compose, deliver_mail, queue_notices, smtp_sender
 from nebula.durable import DurableGame
 from nebula.notices import NoticeKey, NoticeLedger, NoticeState
@@ -61,6 +61,11 @@ class DeliveryTests(AccessCase):
         self.assertNotIn("@", "".join(logs.output))
         self.now += RETRY_DELAY
         self.assertEqual(deliver_mail(self.store, send), 0)
+
+    def test_un_vieux_courriel_ne_part_plus(self):
+        self.queue(1)
+        self.now += MAIL_LIFETIME
+        self.assertIsNone(self.store.reserve_mail())
 
     def test_serveur_en_panne_arrete_la_passe_au_premier_essai(self):
         self.queue(3)

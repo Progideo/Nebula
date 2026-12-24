@@ -19,6 +19,7 @@ LINK_LIFETIME = timedelta(minutes=30)
 SESSION_LIFETIME = timedelta(days=30)
 LINKS_PER_HOUR = 5
 RETRY_DELAY = timedelta(minutes=5)
+MAIL_LIFETIME = timedelta(days=7)
 _FORMAT = 1
 
 
@@ -71,7 +72,7 @@ class AccessStore:
             db.execute("CREATE TABLE session (mark TEXT PRIMARY KEY NOT NULL, account TEXT NOT NULL, "
                        "created REAL NOT NULL)")
             db.execute("CREATE TABLE mail (id INTEGER PRIMARY KEY AUTOINCREMENT, address TEXT NOT NULL, "
-                       "subject TEXT NOT NULL, body TEXT NOT NULL, expires REAL, "
+                       "subject TEXT NOT NULL, body TEXT NOT NULL, expires REAL NOT NULL, "
                        "after REAL NOT NULL DEFAULT 0, reserved INTEGER NOT NULL DEFAULT 0)")
         return store
 
@@ -179,8 +180,8 @@ class AccessStore:
     # ------------------------------------------------------------------ courriels à envoyer
 
     def queue_mail(self, account: str, subject: str, body: str, *, expires: Optional[datetime] = None) -> bool:
-        """Ajoute un courriel pour un compte invité ; passé `expires`, il ne partira plus."""
-        limit = None if expires is None else _utc(expires).timestamp()
+        """Ajoute un courriel pour un compte invité ; passé `expires`, ou sept jours, il ne partira plus."""
+        limit = self._now() + MAIL_LIFETIME.total_seconds() if expires is None else _utc(expires).timestamp()
         with self._transaction() as db:
             row = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
             if row is not None:
@@ -188,7 +189,7 @@ class AccessStore:
         return row is not None
 
     @staticmethod
-    def _queue(db, address, subject, body, expires=None):
+    def _queue(db, address, subject, body, expires):
         db.execute("INSERT INTO mail(address, subject, body, expires) VALUES (?, ?, ?, ?)",
                    (address, subject, body, expires))
 

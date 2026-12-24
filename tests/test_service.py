@@ -60,6 +60,16 @@ class LaunchTests(unittest.TestCase):
             beside += sum(w.id in last and bool(set(w.links) & set(start.galaxy.starts)) for w in start.galaxy.worlds)
         self.assertLess(beside, 6 * 7 * 3 // 4)  # Dans l'ordre de création, les 42 bordaient un départ.
 
+    def test_une_flotte_ne_nomme_pas_le_depart_de_son_joueur(self):
+        start, _ = prepare_start("essai", self.seats(7), seed=1)
+        self.assertEqual({f.id for f in start.fleets}, {str(101 + i) for i in range(len(start.fleets))})
+        for report in start.reports:
+            view = report.knowledge
+            self.assertEqual({f.id for f in view.own_fleets}, {f.id for f in start.fleets if f.owner == view.player})
+            self.assertEqual(len(view.own_fleets), 5)
+        homes = {f.owner: f.world for f in start.fleets if f.owner is not None}
+        self.assertFalse(any(home in f.id.split("-") for f in start.fleets for home in homes.values()))
+
     def test_tirage_secret_par_defaut(self):
         self.assertNotEqual(prepare_start("essai", self.seats(7))[0].galaxy, prepare_start("essai", self.seats(7))[0].galaxy)
 

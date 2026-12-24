@@ -107,7 +107,16 @@ def _furnish(start: StartDossier, rng: Random) -> StartDossier:
         if rng.random() < 0.35:
             armed = rng.randint(1, 5) if rng.random() < 0.25 else 0
             fleets.append(Fleet(f"{world.id}-1", None, world.id, armed, 0, 0, peaceful=False))
-    return replace(start, worlds=tuple(worlds), fleets=tuple(fleets))
+    # Numéros tirés au sort : `départ-rang` donnerait le monde de départ à quiconque croise une flotte.
+    numbers = rng.sample(range(101, 101 + len(fleets)), len(fleets))
+    new = {fleet.id: str(number) for fleet, number in zip(fleets, numbers)}
+
+    def renamed(items):
+        return tuple(sorted((replace(f, id=new[f.id]) for f in items), key=lambda f: f.id))
+
+    reports = tuple(replace(r, knowledge=replace(r.knowledge, own_fleets=renamed(r.knowledge.own_fleets)))
+                    for r in start.reports)
+    return replace(start, worlds=tuple(worlds), fleets=renamed(fleets), reports=reports)
 
 
 def _spread(start: StartDossier) -> int:
