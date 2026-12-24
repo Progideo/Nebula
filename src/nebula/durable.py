@@ -44,7 +44,7 @@ class DurableGame:
             raise DurabilityError("horloge_requise")
         try:
             connection = sqlite3.connect(path.resolve().as_uri() + ("?mode=ro" if read_only else "?mode=rw"), uri=True,
-                                         isolation_level=None)
+                                         isolation_level=None, timeout=30)  # Dépôts groupés avant une clôture.
         except sqlite3.Error as exc:
             raise DurabilityError("stockage_indisponible") from exc
         try:

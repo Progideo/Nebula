@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import sqlite3
 from tempfile import TemporaryDirectory
-from threading import Event
+from threading import Event, Timer
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -16,7 +16,8 @@ from urllib.parse import urlencode
 from nebula import service
 from nebula.access import AccessStore
 from nebula.coloniser import COMPLETE_PROFILE, _check_snapshot
-from nebula.courier import MailRefused, deliver_mail
+from nebula.courier import MailServerDown, deliver_mail
+from nebula.durable import DurabilityError
 from nebula.galaxy import distances
 from nebula.launch import Seat, prepare_start, treasure_catalogue
 from nebula.local_pilot import pilot_snapshot
@@ -48,6 +49,16 @@ class LaunchTests(unittest.TestCase):
                 self.assertEqual(sum(w.black_hole for w in start.galaxy.worlds), 2)
                 for home in start.galaxy.starts:
                     self.assertGreaterEqual(sum(d == 1 for d in distances(start.galaxy, home).values()), 2)
+
+    def test_les_numeros_ne_trahissent_pas_la_carte(self):
+        starts = [prepare_start("essai", self.seats(7), seed=seed)[0] for seed in range(6)]
+        self.assertGreater(len({frozenset(w.id for w in s.galaxy.worlds if w.black_hole) for s in starts}), 4)
+        last = {str(i) for i in range(54, 61)}
+        beside = 0
+        for start in starts:
+            self.assertEqual({w.id for w in start.worlds}, {str(i) for i in range(1, 61)})
+            beside += sum(w.id in last and bool(set(w.links) & set(start.galaxy.starts)) for w in start.galaxy.worlds)
+        self.assertLess(beside, 6 * 7 * 3 // 4)  # Dans l'ordre de création, les 42 bordaient un départ.
 
     def test_tirage_secret_par_defaut(self):
         self.assertNotEqual(prepare_start("essai", self.seats(7))[0].galaxy, prepare_start("essai", self.seats(7))[0].galaxy)
@@ -131,6 +142,23 @@ class ServiceTests(unittest.TestCase):
         advance(self.folder, clock=self.clock)
         self.assertEqual((source.report(account).knowledge.turn, source.player_turn(account).number), (1, 2))
 
+    def test_depot_quand_la_partie_est_occupee(self):
+        source = service.GameSource(self.folder / "partie.sqlite3", self.clock)
+        account = AccessStore.reopen(self.folder / "comptes.sqlite3", clock=self.clock).invite("joueur1@exemple.test")
+        with closing(sqlite3.connect(self.folder / "partie.sqlite3", isolation_level=None, check_same_thread=False)) as db:
+            db.execute("BEGIN IMMEDIATE")
+            release = Timer(6, db.rollback)  # Plus que le délai habituel de SQLite.
+            release.start()
+            source.submit(account, 1, ())
+            release.join()
+        self.assertIsNotNone(source.receipt(account, 1))
+        app = build_site(self.folder, clock=self.clock)
+        cookie = self.login(app, entry_link(self.folder, "Joueur 1", clock=self.clock).partition("jeton=")[2])
+        with patch("nebula.web.deposit_page", side_effect=DurabilityError("ecriture_impossible")):
+            busy = self.call(app, "/depot", cookie=cookie)
+        self.assertEqual(busy["status"], 503)
+        self.assertIn("brouillon est conservé", busy["body"])
+
     def test_partie_menee_a_son_terme_puis_arretee(self):
         for _ in range(12):
             self.now += STEP
@@ -194,7 +222,7 @@ class ServiceTests(unittest.TestCase):
 
         def send(mail):
             tries.append(mail)
-            raise MailRefused()
+            raise MailServerDown()
 
         class Waits(Event):
             count = 0
@@ -204,9 +232,9 @@ class ServiceTests(unittest.TestCase):
                 if self.count == 5:
                     self.set()
         stop = Waits()
-        with self.assertLogs("nebula", "WARNING"):
+        with self.assertLogs("nebula", "ERROR"):
             run_clock(self.folder, send, stop, clock=self.clock)
-        self.assertEqual(len(tries), 7)  # Un seul passage sur la file, malgré cinq tours de boucle.
+        self.assertEqual(len(tries), 1)  # Un seul essai, malgré cinq tours de boucle.
 
     def test_ligne_de_commande(self):
         players = self.root / "joueurs.json"

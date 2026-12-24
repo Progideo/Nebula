@@ -8322,6 +8322,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   porte une flotte neutre, armée une fois sur quatre.
 - **Équité** : six sauts au moins entre deux départs et deux sorties par départ. De 40 cartes tirées, le lanceur garde celle où
   les richesses à moins de quatre sauts diffèrent le moins entre les joueurs.
+- **Secret** : les numéros des mondes sont mélangés, pour ne pas révéler les trous noirs ni les abords d'un départ.
 - **Trésors** : 31, soit trois par famille recherchée, trois maudits, deux diamants, deux mangeurs et trois tomes, posés par le
   placement `placement-tresors/1`.
 - **Mesure** : 48 parties jouées au hasard jusqu'au dernier tour, aucune arrêtée. Un tour sur cinq a eu au moins un ordre sans
@@ -8336,7 +8337,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   laisse toujours au moins un demi-tour pour jouer.
 - **Lecture** : les pages partagent l'état déjà contrôlé tant que l'empreinte enregistrée n'a pas changé ; un dépôt relit
   toujours le fichier. Le décodeur du point de reprise est préparé une fois par type, avec les mêmes contrôles.
-- **Courriels** : après un refus du serveur, le service attend cinq minutes. Un destinataire refusé pour de bon est abandonné.
+- **Courriels** : si le serveur est injoignable ou refuse le compte d'envoi, tout attend cinq minutes. Un refus passager ne retarde
+  que son courriel ; un refus définitif l'abandonne.
 - **Exploitation** : `docs/hebergement.md`. Aucun déploiement ni envoi réel sans l'accord du propriétaire.
 - **Tests** : `tests/test_service.py`.
 

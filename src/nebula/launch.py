@@ -79,7 +79,15 @@ def _open_starts(draft: DraftGalaxy, rng: Random) -> DraftGalaxy:
                     break
                 except GalaxyError:
                     continue
-    return draft
+    return _renumber(draft, rng)
+
+
+def _renumber(draft: DraftGalaxy, rng: Random) -> DraftGalaxy:
+    """Mélange les numéros : dans l'ordre de création, ils trahiraient les trous noirs et la proximité d'un départ."""
+    names = [w.id for w in draft.worlds]
+    new = dict(zip(names, rng.sample(names, len(names))))
+    worlds = tuple(replace(w, id=new[w.id], links=tuple(sorted(new[i] for i in w.links))) for w in draft.worlds)
+    return replace(draft, worlds=tuple(sorted(worlds, key=lambda w: int(w.id))), starts=tuple(new[i] for i in draft.starts))
 
 
 def _furnish(start: StartDossier, rng: Random) -> StartDossier:

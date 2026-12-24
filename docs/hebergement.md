@@ -9,6 +9,8 @@ Un seul conteneur, `nebula`, sans droit particulier, avec un système de fichier
 `127.0.0.1:18090`, joignable du serveur seulement. Apache, déjà présent, porte le certificat et lui transmet les requêtes. Le même
 processus sert le site, fait avancer les tours et envoie les courriels.
 
+Lancer les commandes `docker compose` avec `sudo` : le fichier de réglages n'est lisible que par l'administrateur.
+
 ## Installer
 
 Depuis une copie du dépôt sur le serveur :

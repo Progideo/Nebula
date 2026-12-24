@@ -18,6 +18,7 @@ from .turns import _utc
 LINK_LIFETIME = timedelta(minutes=30)
 SESSION_LIFETIME = timedelta(days=30)
 LINKS_PER_HOUR = 5
+RETRY_DELAY = timedelta(minutes=5)
 _FORMAT = 1
 
 
@@ -71,7 +72,7 @@ class AccessStore:
                        "created REAL NOT NULL)")
             db.execute("CREATE TABLE mail (id INTEGER PRIMARY KEY AUTOINCREMENT, address TEXT NOT NULL, "
                        "subject TEXT NOT NULL, body TEXT NOT NULL, expires REAL, "
-                       "reserved INTEGER NOT NULL DEFAULT 0)")
+                       "after REAL NOT NULL DEFAULT 0, reserved INTEGER NOT NULL DEFAULT 0)")
         return store
 
     @classmethod
@@ -194,13 +195,17 @@ class AccessStore:
     def reserve_mail(self) -> Optional[Mail]:
         """Prochain courriel à envoyer. Un envoi interrompu reste réservé et n'est pas refait : jamais de doublon."""
         with self._transaction() as db:
-            db.execute("DELETE FROM mail WHERE expires <= ?", (self._now(),))
-            row = db.execute("UPDATE mail SET reserved = 1 WHERE id = (SELECT min(id) FROM mail WHERE reserved = 0) "
-                             "RETURNING id, address, subject, body").fetchone()
+            now = self._now()
+            db.execute("DELETE FROM mail WHERE expires <= ?", (now,))
+            row = db.execute("UPDATE mail SET reserved = 1 WHERE id = (SELECT min(id) FROM mail WHERE reserved = 0 "
+                             "AND after <= ?) RETURNING id, address, subject, body", (now,)).fetchone()
         return None if row is None else Mail(*row)
 
     def settle_mail(self, mail: Mail, *, sent: bool) -> None:
-        """Efface un courriel remis au serveur d'envoi, ou le rend à la file si le serveur l'a refusé sans le prendre."""
+        """Efface un courriel remis au serveur d'envoi, ou le rend à la file, pour plus tard, s'il ne l'a pas pris."""
         with self._transaction() as db:
-            db.execute("DELETE FROM mail WHERE id = ?" if sent else "UPDATE mail SET reserved = 0 WHERE id = ?",
-                       (mail.id,))
+            if sent:
+                db.execute("DELETE FROM mail WHERE id = ?", (mail.id,))
+            else:
+                db.execute("UPDATE mail SET reserved = 0, after = ? WHERE id = ?",
+                           (self._now() + RETRY_DELAY.total_seconds(), mail.id))

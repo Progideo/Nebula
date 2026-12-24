@@ -11,7 +11,7 @@ import unittest
 from urllib.parse import urlencode
 
 from nebula._access_web import with_access
-from nebula.access import LINK_LIFETIME, LINKS_PER_HOUR, SESSION_LIFETIME, AccessStorageError, AccessStore, canonical_address
+from nebula.access import RETRY_DELAY, LINK_LIFETIME, LINKS_PER_HOUR, SESSION_LIFETIME, AccessStorageError, AccessStore, canonical_address
 
 URL = "https://nebula.example"
 
@@ -97,6 +97,8 @@ class AccessStoreTests(AccessCase):
         first = self.store.reserve_mail()
         self.assertIsNone(self.store.reserve_mail())  # Déjà réservé : aucun double envoi.
         self.store.settle_mail(first, sent=False)
+        self.assertIsNone(self.store.reserve_mail())
+        self.now += RETRY_DELAY
         self.assertEqual(self.store.reserve_mail(), first)
         self.store.settle_mail(first, sent=False)
         self.now += LINK_LIFETIME
@@ -157,7 +159,7 @@ class AccessWebTests(AccessCase):
             self.assertIn(flag, setting)
         cookie = setting.partition(";")[0]
         self.assertEqual(self.call("/rapport", cookie=cookie)[2], "jeu")
-        self.assertEqual(self.seen, [self.account])
+        self.assertEqual(set(self.seen), {self.account})
         self.assertEqual(self.call("/entrer", {"jeton": token})[0], "403")
         self.assertIn("Max-Age=0", self.call("/deconnexion", {}, cookie=cookie, method="POST")[1]["Set-Cookie"])
         self.assertEqual(self.call("/rapport", cookie=cookie)[0], "303")
@@ -172,8 +174,11 @@ class AccessWebTests(AccessCase):
         for cookie in ("__Host-nebula=" + "A" * 43, "__Host-nebula=x", "nebula=" + "A" * 43, "=;=", "a\x00b"):
             self.assertEqual(self.call("/rapport", cookie=cookie)[0], "303")
         cookie = self.login().partition(";")[0]
+        for neighbour in ("c=a b", "sans-egal", 'j={"a": 1}'):  # Un site voisin peut poser un cookie mal formé.
+            for header in (f"{neighbour}; {cookie}", f"{cookie}; {neighbour}"):
+                self.assertEqual(self.call("/rapport", cookie=header)[2], "jeu")
         self.call("/rapport", cookie=cookie, REMOTE_USER="un-autre")
-        self.assertEqual(self.seen, [self.account])
+        self.assertEqual(set(self.seen), {self.account})
 
     def test_demandes_invalides(self):
         self.assertEqual(self.call("/connexion", {"adresse": "a", "autre": "b"})[0], "400")

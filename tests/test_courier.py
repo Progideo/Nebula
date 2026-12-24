@@ -5,8 +5,8 @@ import smtplib
 from unittest.mock import patch
 
 from nebula import courier
-from nebula.access import Mail
-from nebula.courier import MailRefused, MailUndeliverable, SmtpSettings, compose, deliver_mail, queue_notices, smtp_sender
+from nebula.access import RETRY_DELAY, Mail
+from nebula.courier import MailRefused, MailServerDown, MailUndeliverable, SmtpSettings, compose, deliver_mail, queue_notices, smtp_sender
 from nebula.durable import DurableGame
 from nebula.notices import NoticeKey, NoticeLedger, NoticeState
 from nebula.publication import PublishedReport
@@ -31,9 +31,9 @@ class DeliveryTests(AccessCase):
     def test_remise(self):
         self.queue(3)
         seen = []
-        self.assertEqual(deliver_mail(self.store, seen.append), (3, 0))
+        self.assertEqual(deliver_mail(self.store, seen.append), 3)
         self.assertEqual([m.subject for m in seen], ["sujet 0", "sujet 1", "sujet 2"])
-        self.assertEqual(deliver_mail(self.store, seen.append), (0, 0))
+        self.assertEqual(deliver_mail(self.store, seen.append), 0)
 
     def test_refus_reessaye_et_issue_inconnue_jamais_refaite(self):
         self.queue(3)
@@ -44,9 +44,11 @@ class DeliveryTests(AccessCase):
             if mail.subject in errors:
                 raise errors[mail.subject]
 
-        self.assertEqual(deliver_mail(self.store, send), (1, 1))
+        self.assertEqual(deliver_mail(self.store, send), 1)
+        self.assertIsNone(self.store.reserve_mail())  # Le refus passager attend son délai.
+        self.now += RETRY_DELAY
         errors.clear()
-        self.assertEqual(deliver_mail(self.store, send), (1, 0))
+        self.assertEqual(deliver_mail(self.store, send), 1)
         self.assertEqual(seen, ["sujet 0", "sujet 1", "sujet 2", "sujet 0"])
 
     def test_destinataire_refuse_pour_de_bon(self):
@@ -55,9 +57,23 @@ class DeliveryTests(AccessCase):
         def send(mail):
             raise MailUndeliverable()
         with self.assertLogs("nebula", "WARNING") as logs:
-            self.assertEqual(deliver_mail(self.store, send), (0, 0))
+            self.assertEqual(deliver_mail(self.store, send), 0)
         self.assertNotIn("@", "".join(logs.output))
-        self.assertEqual(deliver_mail(self.store, send), (0, 0))
+        self.now += RETRY_DELAY
+        self.assertEqual(deliver_mail(self.store, send), 0)
+
+    def test_serveur_en_panne_arrete_la_passe_au_premier_essai(self):
+        self.queue(3)
+        tries = []
+
+        def send(mail):
+            tries.append(mail.subject)
+            raise MailServerDown()
+        with self.assertRaises(MailServerDown):
+            deliver_mail(self.store, send)
+        self.assertEqual(tries, ["sujet 0"])
+        self.now += RETRY_DELAY
+        self.assertEqual(deliver_mail(self.store, tries.append), 3)
 
     def test_compte_inconnu(self):
         self.assertFalse(self.store.queue_mail("compte-inconnu", "s", "c"))
@@ -88,16 +104,19 @@ class SmtpTests(unittest.TestCase):
         server.send_message.assert_called_once()
 
     def test_refus_certain_ou_issue_inconnue(self):
-        for method, error in (("login", smtplib.SMTPAuthenticationError(535, b"non")),
-                              ("send_message", smtplib.SMTPRecipientsRefused({"x": (450, b"plus tard")})),
-                              ("send_message", smtplib.SMTPDataError(550, b"non"))):
-            with self.subTest(method=method), self.assertRaises(MailRefused):
+        for method, error, kind in (
+                ("login", smtplib.SMTPAuthenticationError(535, b"non"), MailServerDown),
+                ("send_message", smtplib.SMTPSenderRefused(550, b"non", "x"), MailServerDown),
+                ("send_message", smtplib.SMTPRecipientsRefused({"x": (450, b"plus tard")}), MailRefused),
+                ("send_message", smtplib.SMTPRecipientsRefused({"x": (550, b"inconnu")}), MailUndeliverable),
+                ("send_message", smtplib.SMTPDataError(451, b"plus tard"), MailRefused),
+                ("send_message", smtplib.SMTPDataError(554, b"non"), MailUndeliverable)):
+            with self.subTest(error=error), self.assertRaises(MailRefused) as caught:
                 self.send(**{method: error})
+            self.assertIs(type(caught.exception), kind)
             self.server.close.assert_called_once()
         with self.assertRaises(MailRefused):
             self.send(SmtpSettings("h.test", 587, "jeu@exemple.test"), starttls=smtplib.SMTPNotSupportedError())
-        with self.assertRaises(MailUndeliverable):
-            self.send(send_message=smtplib.SMTPRecipientsRefused({"x": (550, b"inconnu")}))
         with self.assertRaises(smtplib.SMTPServerDisconnected):
             self.send(send_message=smtplib.SMTPServerDisconnected())
 

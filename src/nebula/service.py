@@ -29,7 +29,7 @@ from typing import Callable, Mapping, Optional
 from ._access_web import with_access
 from .access import AccessStore
 from .coloniser import COMPLETE_PROFILE
-from .courier import SmtpSettings, deliver_mail, queue_notices, smtp_sender
+from .courier import MailServerDown, SmtpSettings, deliver_mail, queue_notices, smtp_sender
 from .durable import DurableGame, _digest
 from .durable_conversations import DurableConversations
 from .durable_drafts import DurableDraftStore
@@ -204,9 +204,10 @@ def run_clock(folder: Path, send, stop: Event, *, clock: Callable[[], datetime] 
             _LOG.exception("tour : nouvel essai dans %s s", turn_every)
         try:
             if send is not None and monotonic() >= mail_due:
-                _, refused = deliver_mail(AccessStore.reopen(folder / _ACCESS, clock=clock), send)
-                if refused:  # Serveur en panne ou mot de passe faux : insister ferait bloquer la boîte.
-                    mail_due = monotonic() + RETRY_EVERY
+                deliver_mail(AccessStore.reopen(folder / _ACCESS, clock=clock), send)
+        except MailServerDown as error:  # Serveur en panne ou mot de passe faux : insister ferait bloquer la boîte.
+            mail_due = monotonic() + RETRY_EVERY
+            _LOG.error("envoi des courriels impossible (%s), nouvel essai dans %s s", error, RETRY_EVERY)
         except Exception:
             _LOG.exception("courriels : nouvel essai dans %s s", mail_every)
         stop.wait(mail_every)

@@ -27,7 +27,11 @@ class MailRefused(Exception):
 
 
 class MailUndeliverable(MailRefused):
-    """Le serveur refuse définitivement ce destinataire : un autre essai ne servirait à rien."""
+    """Le serveur refuse définitivement ce courriel : un autre essai ne servirait à rien."""
+
+
+class MailServerDown(MailRefused):
+    """Serveur injoignable, ou compte d'envoi refusé : aucun courriel ne partirait."""
 
 
 @dataclass(frozen=True)
@@ -69,7 +73,7 @@ def smtp_sender(settings: SmtpSettings) -> Callable[[Mail], None]:
             else:
                 server = smtplib.SMTP(settings.host, settings.port, timeout=30)
         except (OSError, smtplib.SMTPException) as error:
-            raise MailRefused("serveur_injoignable") from error
+            raise MailServerDown("serveur_injoignable") from error
         try:
             try:
                 if settings.port != 465:
@@ -77,38 +81,45 @@ def smtp_sender(settings: SmtpSettings) -> Callable[[Mail], None]:
                 if settings.user is not None:
                     server.login(settings.user, settings.password or "")
             except (OSError, smtplib.SMTPException) as error:
-                raise MailRefused("connexion_refusee") from error
+                raise MailServerDown("connexion_refusee") from error
             try:
                 server.send_message(compose(mail, settings.sender))
             except smtplib.SMTPRecipientsRefused as error:
                 final = any(code >= 500 for code, _ in error.recipients.values())
                 raise (MailUndeliverable if final else MailRefused)("destinataire_refuse") from error
-            except (smtplib.SMTPSenderRefused, smtplib.SMTPDataError) as error:
-                raise MailRefused("courriel_refuse") from error
+            except smtplib.SMTPSenderRefused as error:
+                raise MailServerDown("expediteur_refuse") from error
+            except smtplib.SMTPDataError as error:
+                raise (MailUndeliverable if error.smtp_code >= 500 else MailRefused)("courriel_refuse") from error
         finally:
             server.close()
 
     return send
 
 
-def deliver_mail(access: AccessStore, send: Callable[[Mail], None]) -> tuple[int, int]:
-    """Vide la file ; rend (remis, à réessayer). Un courriel à l'issue inconnue ou refusé pour de bon reste réservé."""
-    sent, refused = 0, []
+def deliver_mail(access: AccessStore, send: Callable[[Mail], None]) -> int:
+    """Vide la file ; rend le nombre de courriels remis. Lève `MailServerDown` au premier signe que rien ne partirait.
+
+    Un courriel à l'issue inconnue ou refusé pour de bon reste réservé, donc n'est pas refait. Un refus passager attend.
+    Le journal ne porte ni adresse ni texte.
+    """
+    sent = 0
     while (mail := access.reserve_mail()) is not None:
         try:
             send(mail)
-        except Exception as error:  # Un envoi raté n'arrête pas les autres. Ni adresse ni texte dans le journal.
+        except MailServerDown:
+            access.settle_mail(mail, sent=False)
+            raise
+        except Exception as error:  # Un envoi raté n'arrête pas les autres.
             again = isinstance(error, MailRefused) and not isinstance(error, MailUndeliverable)
             if again:
-                refused.append(mail)
+                access.settle_mail(mail, sent=False)
             _LOG.warning("courriel %s non remis (%s), %s", mail.id, type(error).__name__,
                          "à réessayer" if again else "abandonné")
         else:
             access.settle_mail(mail, sent=True)
             sent += 1
-    for mail in refused:
-        access.settle_mail(mail, sent=False)
-    return sent, len(refused)
+    return sent
 
 
 def _text(kind: str, turn: int, deadline, url: str) -> tuple[str, str]:

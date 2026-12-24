@@ -1,7 +1,6 @@
 """Connexion par courriel devant une application WSGI, qui reçoit alors `REMOTE_USER` (NBL-D343)."""
 
 from html import escape
-from http.cookies import CookieError, SimpleCookie
 from re import fullmatch
 from urllib.parse import parse_qs, urlsplit
 
@@ -37,11 +36,12 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True):
     cookie = "__Host-nebula" if secure else "nebula"
 
     def session_of(environ):
-        try:
-            found = SimpleCookie(environ.get("HTTP_COOKIE", "")).get(cookie)
-        except CookieError:
-            return None
-        return found.value if found is not None and fullmatch(r"[A-Za-z0-9_-]{43}", found.value) else None
+        # Pas de `SimpleCookie` : un cookie mal formé d'un site voisin lui ferait ignorer celui-ci.
+        for part in environ.get("HTTP_COOKIE", "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == cookie and fullmatch(r"[A-Za-z0-9_-]{43}", value):
+                return value
+        return None
 
     def setting(start_response, value, age):
         flags = "; Secure" if secure else ""
