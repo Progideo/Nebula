@@ -48,12 +48,14 @@ def _protection_losses(shooter: NavalForce, vi: int, vp: int, defence: int, *,
 
 
 def _concentrated_protection_losses(shooters: tuple[NavalForce, ...], vi: int, vp: int, defence: int, *,
-                                    mixed: bool = False) -> tuple[int, int]:
-    """Lot P8 (NBL-D168) : plusieurs tirs sur les protections d'un même monde, D11 puis D12."""
+                                    mixed: bool = False, each: bool = False) -> tuple[int, int]:
+    """Lot P8 (NBL-D168) : plusieurs tirs sur les protections d'un même monde, D11 puis D12.
+
+    `each` (NBL-D383, `complet/1`) : chaque tir est arrondi à part ; D12 ne change pas (FAQ R-J04)."""
     total = vi + vp
     if not total:
         raise ProtectionOutsideSlice("protections_absentes_hors_tranche")
-    loss = resolve_concentrated(shooters, NavalForce(total, 0, 0, 0, defence, 1))[1].vc_lost
+    loss = resolve_concentrated(shooters, NavalForce(total, 0, 0, 0, defence, 1), each=each)[1].vc_lost
     return _split_protection_loss(loss, vi, vp, mixed=mixed)
 
 
@@ -141,7 +143,8 @@ def _concentrated_protection_shots(orders, worlds, fleets, players, *, mixed, ji
         if len(group) == 1:
             parts[group[0].id] = _protection_losses(forces[0], world.vi, world.vp, defence, mixed=mixed)
             continue
-        vi, vp = _concentrated_protection_losses(forces, world.vi, world.vp, defence, mixed=mixed)
+        vi, vp = _concentrated_protection_losses(forces, world.vi, world.vp, defence, mixed=mixed,
+                                                 each=None in players)
         powers = tuple((o.subject, attack_power(fleets[o.subject], players[o.player], bonus[o.id])) for o in group)
         vi_shares, vp_shares = split_grouped_loss(vi, powers), split_grouped_loss(vp, powers)
         for o in group:

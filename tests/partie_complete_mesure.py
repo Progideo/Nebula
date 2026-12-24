@@ -603,13 +603,14 @@ def faith_forgeries(result):
 
 
 def bomb_forgeries(result):
-    """NBL-D274, NBL-D337 : capacité d'une mine bombée rasée ; pénalité de la bombe du Missionnaire retirée ou ajoutée."""
+    """NBL-D274, NBL-D388 : capacité d'une mine bombée gardée ; pénalité de la bombe du Missionnaire retirée ou ajoutée."""
     out, labels = {}, [p.phase for p in result.phases]
     hits = sorted({e.subject for e in result.events if e.kind == "monde_bombe"})
-    mine = next((w.id for w in result.final.worlds if w.id in hits and w.mining_capacity), None)
+    mine, capacity = next(((w.id, w.mining_capacity) for w in result.phases[0].worlds
+                           if w.id in hits and w.mining_capacity), (None, 0))
     if mine is not None:
-        out["bombe:capacite_rasee"] = replace(result, phases=tuple(
-            replace(p, worlds=tuple(replace(w, mining_capacity=0) if w.id == mine else w for w in p.worlds))
+        out["bombe:capacite_gardee"] = replace(result, phases=tuple(
+            replace(p, worlds=tuple(replace(w, mining_capacity=capacity) if w.id == mine else w for w in p.worlds))
             if n >= labels.index("14") else p for n, p in enumerate(result.phases)))
     author = next((e.player for e in result.events if e.kind == "largage_bombe"
                    and any(p.id == e.player and p.role == "missionnaire" for p in result.players)), None)
@@ -989,12 +990,14 @@ def class_orders(rng, report, me, role, orders, fuzz):
             add(Action.CONVERT_VC_TO_VT, f.id, amount=rng.randint(1, vc))
         elif role == "marchand" and getattr(f, "cargo_mp", 0) and rng.random() < rate / 2:
             add(Action.UNLOAD_PC, f.id, None, rng.randint(1, 4))
-        elif role == "missionnaire" and here is not None and here.owner == me and rng.random() < rate / 2:
+        elif role == "missionnaire" and here is not None and here.owner is not None and rng.random() < rate / 2:
             add(rng.choice((Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS)), f.id, None,
                 None if rng.random() < 0.5 else rng.randint(1, 6))
         elif role == "missionnaire" and rng.random() < rate / 4:
             add(rng.choice((Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS)), f.id, None,
                 None if rng.random() < 0.5 else rng.randint(1, 6))
+        elif role == "robotron" and here is not None and here.owner not in (None, me) and rng.random() < rate / 2:
+            add(Action.LOAD_ROBOTS, f.id)
         if fuzz and encounters and rng.random() < 0.03:
             add(Action.GIFT_FLEET, f.id, rng.choice(encounters))
     if role == "missionnaire":
@@ -1446,7 +1449,7 @@ def oracle_bombes(state, result):
         ORACLE["bombe:convertis"] += ident in dead
         ORACLE["bombe:plusieurs"] += drops[ident] > 1
         if (w.owner, w.population, w.cap, w.industries, w.vi, w.vp, w.mp) != (None, 0, 0, 0, 0, 0, 0) or (
-                w.mining_capacity != start[ident].mining_capacity):
+                w.mining_capacity):  # NBL-D388
             gaps["monde:" + ident] = w
     for score in result.scores:
         got = dict(score.motives).get("bombes_larguees", 0)

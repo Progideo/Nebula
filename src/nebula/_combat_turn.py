@@ -237,7 +237,8 @@ def resolve_combat_shots(
         if len(firing) > 1:
             forces = tuple(_force(fleets[ident], players[fleets[ident].owner],
                                   jihad_bonus(jihads, fleets[ident].owner, second.owner)) for ident in firing)
-            survivor, loss = resolve_concentrated(forces, target_force, fleeing=target in fleeing)
+            # NBL-D383 : `None in players` (`with_neutral`) ne vaut que dans `complet/1`.
+            survivor, loss = resolve_concentrated(forces, target_force, fleeing=target in fleeing, each=None in players)
             grouped_losses[target] = GroupedLoss(target, len(firing), loss)
         else:
             first = fleets[shooter]

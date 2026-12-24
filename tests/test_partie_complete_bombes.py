@@ -123,7 +123,7 @@ class SceneTests(unittest.TestCase):
         result = self.turn(g, {self.E: [Order("b", self.E, Action.DROP_BOMB, fleet)]})
         after = self.world(g, before.id)
         self.assertEqual((after.owner, after.population, after.cap, after.mp, after.industries), (None, 0, 0, 0, 0))
-        self.assertEqual(after.mining_capacity, before.mining_capacity)
+        self.assertEqual(after.mining_capacity, 0)  # NBL-D388
         self.assertEqual(kinds(result, "mp_detruites_par_bombe")[0][-1], before.mp)
 
     def test_mine_possedee_et_nommee(self):
@@ -132,9 +132,9 @@ class SceneTests(unittest.TestCase):
             self.assertIs(type(before), NamedMiningWorld if names else MiningWorld)
             self.turn(g, {self.E: [Order("b", self.E, Action.DROP_BOMB, fleet)]})
             after = self.world(g, before.id)
-            # Neutre comme une mine neutralisée : plus de compteur ; capacité et nom demeurent.
+            # Neutre comme une mine neutralisée : plus de compteur ; le nom demeure, pas la capacité (NBL-D388).
             self.assertIs(type(after), NamedWorld if names else World)
-            self.assertEqual(after.mining_capacity, before.mining_capacity)
+            self.assertEqual((before.mining_capacity > 0, after.mining_capacity), (True, 0))
             # La partie continue, sans extraction ni levée.
             self.turn(g, {})
             self.assertEqual(self.world(g, before.id).mp, 0)
@@ -144,7 +144,7 @@ class SceneTests(unittest.TestCase):
         g, before, fleet = self.bombed_mine(self.X)
         self.turn(g, {self.E: [Order("b", self.E, Action.DROP_BOMB, fleet), Order("w", self.E, Action.SET_WAR, fleet)]})
         after = self.world(g, before.id)
-        self.assertEqual((type(after), after.owner, after.mining_capacity), (World, None, before.mining_capacity))
+        self.assertEqual((type(after), after.owner, after.mining_capacity), (World, None, 0))
 
     # --------------------------------------------------------------------------------------------- reprise
 

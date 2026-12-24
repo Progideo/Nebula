@@ -49,21 +49,24 @@ def _attack_strength(force: NavalForce) -> Fraction:
     return Fraction(force.vc * force.vc_attack + force.vt * 30, 100)
 
 
-def _damage_for_strength(strength: Fraction, target: NavalForce, *, fleeing: bool = False) -> Damage:
+def _damage_for_strength(strength: Fraction, target: NavalForce, *, fleeing: bool = False,
+                         shots: tuple[Fraction, ...] = ()) -> Damage:
+    """`shots` (NBL-D383, `complet/1`) : puissance de chaque tir ; chacun est arrondi au supérieur, puis les pertes
+    s'ajoutent. Sans lui, `strength` est la puissance commune, arrondie une fois (NBL-D11)."""
     count = target.vc + target.vt
     if not count:
         return Damage(0, Fraction(0), 0, 0, 0)
-    hit = ceil(strength)
+    hits = tuple(ceil(shot) for shot in shots or (strength,))
     defence = (Fraction(target.vc * target.vc_defence + target.vt * 70, count * 100)
                * (1 + Fraction(target.cargo, target.capacity)))
     if fleeing:
         # VII.1.6 : diviser le coefficient effectif, après la cargaison.
         defence /= 2
-    losses = min(count, ceil(hit * defence))
+    losses = min(count, sum(ceil(hit * defence) for hit in hits))
     vc = min(losses, target.vc)
     vt = losses - vc
     saved = target.capacity - vc - vt * target.car
-    return Damage(hit, defence, vc, vt, max(0, target.cargo - saved))
+    return Damage(sum(hits), defence, vc, vt, max(0, target.cargo - saved))
 
 
 def _shot(shooter: NavalForce, target: NavalForce, *, fleeing: bool = False) -> Damage:
@@ -94,35 +97,38 @@ def resolve_ambush_attack(attacker: NavalForce, target: NavalForce) -> tuple[Nav
     return _remaining(target, damage), damage
 
 
-def resolve_concentrated_ambush(shooters: tuple[NavalForce, ...], target: NavalForce) -> tuple[NavalForce, Damage]:
+def resolve_concentrated_ambush(shooters: tuple[NavalForce, ...], target: NavalForce, *,
+                                each: bool = False) -> tuple[NavalForce, Damage]:
     """Lot Q, bloc D (Q21, NBL-D243) : plusieurs auteures d'une embuscade sur un même monde (flottes, VI et VP).
 
     Tir concentré (NBL-D11 : puissances exactes additionnées, un seul arrondi, une seule défense), CAtt doublé de
     l'embuscade (R02 § VII.1.5 p. 40). Avec une seule auteure, le résultat est celui de `resolve_ambush_attack`.
+    `each` (NBL-D383, `complet/1`) : chaque auteure est arrondie à part.
     """
     if type(shooters) is not tuple or not shooters:
         raise ValueError("tirs_concentres_invalides")
     _validate(target)
     for shooter in shooters:
         _validate(shooter)
-    strength = sum((2 * _attack_strength(shooter) for shooter in shooters), Fraction(0))
-    damage = _damage_for_strength(strength, target)
+    shots = tuple(2 * _attack_strength(shooter) for shooter in shooters)
+    damage = _damage_for_strength(sum(shots, Fraction(0)), target, shots=shots if each else ())
     return _remaining(target, damage), damage
 
 
 def resolve_concentrated(shooters: tuple[NavalForce, ...], target: NavalForce, *,
-                         fleeing: bool = False) -> tuple[NavalForce, Damage]:
+                         fleeing: bool = False, each: bool = False) -> tuple[NavalForce, Damage]:
     """NBL-D11 : la somme exacte subit un seul arrondi et une seule défense.
 
     `fleeing` (lot P8, NBL-D165) : la cible fuit, son coefficient effectif est divisé par deux (§ VII.1.6).
+    `each` (NBL-D383, `complet/1`) : chaque tir est arrondi au supérieur, puis les pertes s'ajoutent, comme l'original.
     """
     if type(shooters) is not tuple or len(shooters) < 2:
         raise ValueError("tirs_concentres_invalides")
     _validate(target)
     for shooter in shooters:
         _validate(shooter)
-    strength = sum((_attack_strength(shooter) for shooter in shooters), Fraction(0))
-    damage = _damage_for_strength(strength, target, fleeing=fleeing)
+    shots = tuple(_attack_strength(shooter) for shooter in shooters)
+    damage = _damage_for_strength(sum(shots, Fraction(0)), target, fleeing=fleeing, shots=shots if each else ())
     return _remaining(target, damage), damage
 
 

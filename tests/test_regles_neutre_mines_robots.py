@@ -176,7 +176,9 @@ class RulesTests(RulesCase):
         result = resolve_turn(state, M.frozen(state, (
             Order("a", self.empire, A.EMIGRATE, self.home, self.near, 10),
             Order("b", self.empire, A.TRANSFER_VC_TO_VI, self.guard, None, 2))), M.rm.seeded_draws(5))
-        self.assertEqual({o.id: o.reason for o in result.outcomes}, {"a": None, "b": "possession_requise"})
+        self.assertEqual({o.id: o.reason for o in result.outcomes}, {"a": None, "b": None})  # NBL-D392 : le monde reste neutre.
+        self.assertEqual([(w.owner, w.vi - o.vi) for w, o in zip(result.final.worlds, state.worlds) if w.id == self.home],
+                         [(None, 2)])
 
     # NBL-D352 — R02 § VII.3.5 p. 43.
     def test_annulation_d_embuscade_pour_tous_et_tout_le_tour(self):
@@ -245,8 +247,8 @@ class DepositTests(unittest.TestCase):
         game = self.game(r.build({r.factory: dict(r.mine, owner=r.robotron, population=5, cap=5, industries=20, mp=60,
                                                   mining_capacity=6)}, robots=(r.factory,)))
         view = lambda player: next(w.details for w in game.report(player).knowledge.worlds if w.id == r.factory)
-        self.assertEqual((view(r.robotron).robots, view(r.robotron).active), (5, 0))
-        build = Order("a", r.robotron, A.BUILD_VP, r.factory, None, 2)
+        self.assertEqual((view(r.robotron).robots, view(r.robotron).active), (5, 5))  # NBL-D387
+        build = Order("a", r.robotron, A.BUILD_VP, r.factory, None, 6)
         self.assertEqual(game.submit(r.robotron, (build,)), (False, {"a": {"budget_connu_insuffisant"}}))
 
     def test_vider_son_monde_previent(self):

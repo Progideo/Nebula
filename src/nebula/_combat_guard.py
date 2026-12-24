@@ -79,7 +79,7 @@ from .coloniser import (
 )
 from .duel import NavalForce, resolve_exchange
 from .industry_blockade import industry_blockade
-from .knowledge import (BlackHoleIntel, DetailedFleet, carried_people, carried_population, robotized,
+from .knowledge import (BlackHoleIntel, DetailedFleet, _unload_pool, carried_people, robotized,
                         shield_transit_tolerated, transit_fleet_armed)
 from .ordinary_capture import CaptureSite, OrbitFleet
 from .population import MAX_ARRIVAL_EXCESS, plan_capacity
@@ -110,7 +110,7 @@ PROTECTION_FIRE = "tir_protections_ou_orbite_invalide"
 # Refus sans objet dans `complet/1` : la résolution y traite ces cas (NBL-D346 à NBL-D351), et un ordre qui tomberait
 # malgré tout sur un cas non prévu reste seul sans effet (NBL-D339).
 RESOLVED_IN_COMPLETE = frozenset((
-    TRANSIT, UNSEEN, MINE_WORKFORCE, MINE_CROWDING, PROTECTION_FIRE,
+    TRANSIT, UNSEEN, MINE_WORKFORCE, MINE_CROWDING, PROTECTION_FIRE, NEUTRAL_PROTECTION,  # NBL-D392 pour le dernier.
     "attaque_robots_flotte_videe_hors_tranche", "attaque_robots_cargaison_hors_tranche",
     "bombe_flotte_videe_hors_tranche", "bombe_cargaison_hors_tranche",
 ))
@@ -327,12 +327,15 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
     # Lot C4 (NBL-D126) : non-convertis déchargés au poids 5 par les flottes propres, par monde d'orbite. Sur un
     # monde neutre sans population à ce poids, ils prennent le monde comme des émigrés ; ailleurs (monde propre,
     # monde d'autrui, monde neutre peuplé), la possession ne change pas.
+    # NBL-D396 : dans `complet/1`, les convertis aussi.
+    landings = ((Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS)
+                if _engine.complete_supported(profile) else (Action.UNLOAD_POPULATION,))
     landing = Counter()
     if _engine.population_capture_supported(profile):
         for o in orders:
-            if o.action is Action.UNLOAD_POPULATION and o.subject in own:
+            if o.action in landings and o.subject in own:
                 f = own[o.subject]
-                landing[f.world] += carried_population(f) if o.amount is None else (o.amount or 0)
+                landing[f.world] += _unload_pool(o.action, f) if o.amount is None else (o.amount or 0)
     # Lot R6 : robots émigrés au poids 5 (l'aperçu n'admet qu'un monde robotisé propre ou neutre à l'arrivée).
     robot_emigrations = [o for o in orders if o.action is Action.EMIGRATE_ROBOTS and isinstance(o.amount, int)]
     robots_out, robots_in = Counter(), Counter()
@@ -615,10 +618,10 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
     for o in emigrations:
         arrivals[o.target].append(o)
     for o in orders:
-        if o.action is Action.UNLOAD_POPULATION and o.subject in own:
+        if o.action in landings and o.subject in own:
             # Lot C1 (NBL-D110) : les non-convertis déchargés au poids 5 comptent comme des émigrés.
             f = own[o.subject]
-            arrivals[f.world].append(replace(o, amount=carried_population(f) if o.amount is None else o.amount))
+            arrivals[f.world].append(replace(o, amount=_unload_pool(o.action, f) if o.amount is None else o.amount))
     raised = Counter()
     for o in orders:
         if o.action is Action.RAISE_POPULATION_CAP:
@@ -632,7 +635,7 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
         if details.owner is None and _engine.population_capture_supported(profile):
             # Lot C4 (NBL-D129) : sur un monde neutre, les déchargés n'arrivent que si l'ouverture l'a vidé
             # (sinon refus motivé `dechargement_sur_monde_neutre_peuple`) : jamais avec ses habitants.
-            unloaded = sum(o.amount or 0 for o in group if o.action is Action.UNLOAD_POPULATION)
+            unloaded = sum(o.amount or 0 for o in group if o.action in landings)
             migrants = total - details.population - unloaded
             total = details.population + migrants if _lowest(details) else max(
                 details.population, unloaded) + migrants
@@ -702,7 +705,7 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
             touched[o.subject].add(o.id)
             if o.target in robots_in:
                 touched[o.target].add(o.id)
-        elif o.action is Action.UNLOAD_POPULATION and o.subject in own and landing[own[o.subject].world]:
+        elif o.action in landings and o.subject in own and landing[own[o.subject].world]:
             # Lot C4 : population et possession changées au poids 5 sur un monde neutre sans population.
             touched[own[o.subject].world].add(o.id)
         else:

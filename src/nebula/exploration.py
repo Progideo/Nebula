@@ -3,6 +3,7 @@
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Optional
 
 
 def _world_ids(values):
@@ -211,9 +212,11 @@ class MevaMinesLedger(MevaLedger):
     avance) des mondes possédés dont le compteur de possession a été avancé
     par des effets CM (R02 § VI.6.2 : trois tours par VC, NBL-D37). Sur un
     monde de capacité nulle, l'avance est le compteur lui-même (R02, M_55).
-    L'entrée disparaît si le monde change de propriétaire (NBL-D42).
+    L'entrée disparaît si le monde change de propriétaire (NBL-D42). Dans
+    `complet/1` (NBL-D390), un monde neutre en a une aussi (propriétaire
+    `None`) et le preneur garde l'avance qui n'a pas encore servi.
     """
-    mining: tuple[tuple[str, str, int], ...] = ()
+    mining: tuple[tuple[str, Optional[str], int], ...] = ()
 
 
 def _sorted_ids(values) -> bool:
@@ -222,10 +225,11 @@ def _sorted_ids(values) -> bool:
 
 
 def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None, meva=False,
-                 mines=False, owners=None) -> None:
+                 mines=False, owners=None, neutral=False) -> None:
     """Refuse un registre incomplet, désordonné ou incohérent avec l'instantané.
 
     `owners`, fourni avec `mines`, donne le propriétaire de chaque monde.
+    `neutral` (NBL-D390) : un monde neutre peut garder une avance minière.
     """
     expected = MevaMinesLedger if mines else MevaLedger if meva else ExplorationLedger
     if type(ledger) is not expected:
@@ -258,7 +262,7 @@ def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None, me
         mining = ledger.mining
         if (type(mining) is not tuple or any(type(item) is not tuple or len(item) != 3 for item in mining)
                 or [ident for ident, _, _ in mining] != sorted({ident for ident, _, _ in mining})
-                or any(ident not in ordinary_worlds or owner not in players
+                or any(ident not in ordinary_worlds or owner not in players and not (neutral and owner is None)
                        or owners is None or owners.get(ident) != owner
                        or type(advance) is not int or advance < 1
                        for ident, owner, advance in mining)):

@@ -12,11 +12,12 @@ class MineResult:
 
 
 def settle_ordinary_mine(capacity: int, possession_turns: Optional[int], available_workers: int, *,
-                         gifted: bool = False, neutral: bool = False) -> MineResult:
+                         gifted: bool = False, neutral: bool = False, extracts: bool = False) -> MineResult:
     """Décompte pur R02 III.1.6 et A5, sur une main-d'œuvre déjà déterminée.
 
     Le changement de propriétaire par capture ne passe pas par cette fonction.
-    Le cadeau ordinaire ne transfère pas de crédit de possession ni de MEVA.
+    Le cadeau ordinaire ne transfère pas de crédit de possession ni de MEVA ;
+    `extracts` (NBL-D386, `complet/1`) : le monde offert extrait ses MP au tour du cadeau.
     """
     if type(capacity) is not int or not 0 <= capacity <= 10:
         raise ValueError("capacite_miniere_invalide")
@@ -31,10 +32,23 @@ def settle_ordinary_mine(capacity: int, possession_turns: Optional[int], availab
     if type(possession_turns) is not int or possession_turns < 0:
         raise ValueError("compteur_mine_invalide")
     if gifted:
-        return MineResult(capacity, 0, 0)
+        return MineResult(capacity, 0, min(capacity, available_workers) if extracts else 0)
     turns = possession_turns + 1
     new_capacity = min(10, capacity + (turns % 7 == 0))
     return MineResult(new_capacity, turns, min(new_capacity, available_workers))
+
+
+def transfer_mine(capacity: int, possession_turns: int, advance_before: int, advance_after: int) -> tuple[int, int]:
+    """NBL-D390 (`complet/1`) : capacité et avance restante d'un monde neutre, pris, offert ou devenu neutre ce tour.
+
+    Le gain d'une MEVA CM est acquis au poids 12 : un point par multiple de 7 que l'avance du tour fait franchir au
+    compteur lu à l'ouverture (`possession_turns`, 0 pour un monde neutre). Le compteur de possession repart ensuite de
+    0. Le nouveau propriétaire garde l'avance si elle n'a encore fait franchir aucun multiple (R02 § VI.6.2 p. 34 :
+    « seule la différence de compteur n'ayant pas encore servi »), sinon elle est perdue.
+    """
+    after = (possession_turns + advance_after) // 7
+    gained = after - (possession_turns + advance_before) // 7
+    return min(10, capacity + gained), 0 if after > possession_turns // 7 else advance_after
 
 
 @dataclass(frozen=True)

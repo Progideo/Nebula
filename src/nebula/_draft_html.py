@@ -141,6 +141,7 @@ _DIAGNOSTICS = {
     "cargaison_populations_insuffisante": "La flotte transporte moins de populations que la quantité demandée.",
     # Lot C5 (NBL-D131).
     "convertis_reserves_au_missionnaire": "Seul un Missionnaire peut charger ses convertis.",
+    "robots_d_autrui_reserves_au_robotron": "Seul un Robotron peut charger des robots sur le monde d’un autre joueur.",
     "aucun_converti_a_decharger": "Cette flotte ne transporte aucun converti.",
     "cargaison_convertis_insuffisante": "La flotte transporte moins de convertis que la quantité demandée.",
     # Lot R8 (NBL-D137, NBL-D138, NBL-D140).
@@ -297,8 +298,10 @@ _DIAGNOSTICS = {
     "tir_du_missionnaire_hors_tranche": "Le Missionnaire ne peut pas donner d’ordre de tir dans cette partie.",
     "robots_monde_non_possede": "Ce monde ne vous appartient pas d’après le rapport.",
     "robots_reserves_au_robotron": "Seul le Robotron peut construire ou transformer des robots.",
-    "robots_monde_humain": "Des robots ne se construisent ni ne se transforment sur un monde peuplé d’humains : "
+    "robots_monde_humain": "Cet ordre demande un monde peuplé de robots, pas d’humains : "
                            "robots et humains ne coexistent pas.",
+    "robots_attaquent_le_monde": "Ce monde est peuplé d’humains : les robots construits l’attaquent à la phase 5. Un robot "
+                                 "tue 4 habitants, 4 habitants détruisent un robot.",
     "robots_quantite_non_multiple": "Indiquez un nombre de robots pair (VC, VI, VP) ou multiple de 12 (industries).",
     "robots_insuffisants": "Pas assez de robots sur ce monde pour ces transformations.",
     "monde_vide_apres_transformation_hors_tranche": "Ces transformations videraient le monde : gardez au moins "
@@ -555,7 +558,7 @@ def _meva_overflows(view: Knowledge, orders: tuple[Order, ...]) -> dict[str, int
     return overflows
 
 
-def _meva_fields(view: Knowledge, choice: OrderChoice, edit: Optional[Order]) -> list[str]:
+def _meva_fields(view: Knowledge, choice: OrderChoice, edit: Optional[Order], profile: Profile) -> list[str]:
     fleet = next(f for f in view.own_fleets if f.id == choice.subject)
     world = fleet.world
     fields = [f"<p>Flotte {escape(fleet.id)} · {fleet.vc} VC en orbite de {escape(world)}</p>"]
@@ -569,8 +572,11 @@ def _meva_fields(view: Knowledge, choice: OrderChoice, edit: Optional[Order]) ->
     if "CM" in choice.targets:
         # T09z-e : R02 § VI.6.2 et NBL-D41. L'avance n'est pas publiée.
         fields.append("<small>Capacité minière : chaque VC avance de trois tours la prochaine augmentation de "
-                      "la capacité minière du propriétaire. Sur un monde neutre, l’avance est perdue (règle D41), "
-                      "mais la mise en valeur compte et rapporte ses points.</small>")
+                      "la capacité minière du propriétaire. "
+                      + ("Le gain reste acquis si le monde est neutre, pris ou offert ce tour.</small>"  # NBL-D390
+                         if complete_supported(profile) else
+                         "Sur un monde neutre, l’avance est perdue (règle D41), "
+                         "mais la mise en valeur compte et rapporte ses points.</small>"))
     else:
         fields.append("<small>La capacité minière n’est pas encore proposée dans ce profil.</small>")
     places = meva_places(view, world)
@@ -596,7 +602,7 @@ def _meva_fields(view: Knowledge, choice: OrderChoice, edit: Optional[Order]) ->
 
 _ROBOT_FORMS = {
     Action.BUILD_ROBOTS: "Phase 3 · Une unité de production par robot, budget partagé. Les robots rejoignent "
-                         "le monde à la phase 5, sans plafond.",
+                         "le monde à la phase 5, sans plafond. Sur un monde peuplé d’humains, ils l’attaquent.",
     Action.ROBOTS_TO_VC: "Phase 3 · Deux robots par VC, nombre pair. Robots présents à l’ouverture ; "
                          "le monde garde au moins un robot.",
     Action.ROBOTS_TO_VI: "Phase 3 · Deux robots par VI, nombre pair. Robots présents à l’ouverture ; "
@@ -651,15 +657,17 @@ _GENERAL_AND_LATE_FORMS = {
                               "ils restent à leur Foi, qui capture à leur place.",
     Action.EMIGRATE_POPULATIONS: "Phase 5 · Budget partagé d’unités de production. Non-convertis et convertis "
                                  "partent au prorata de la population de la phase 5.",
-    Action.LOAD_CONVERTS: "Phase 13 · Depuis votre propre monde, seulement vos convertis, après les matières "
-                          "premières, dans la place restante. Le monde garde au moins un habitant. Laissez vide "
+    Action.LOAD_CONVERTS: "Phase 13 · Depuis votre monde, ou celui d’un joueur qui vous y autorise, seulement "
+                          "vos convertis, après les matières premières, dans la place restante. Le monde garde au moins un habitant. Laissez vide "
                           "pour charger le plus possible.",
-    Action.LOAD_POPULATIONS: "Phase 13 · Depuis votre propre monde : non-convertis et convertis de votre Foi au "
-                             "prorata, après les matières premières. Le monde garde au moins un habitant. Laissez "
+    Action.LOAD_POPULATIONS: "Phase 13 · Depuis votre monde, ou celui d’un joueur qui vous y autorise : "
+                             "non-convertis et convertis de votre Foi au prorata, après les matières premières. Le monde garde au moins un habitant. Laissez "
                              "vide pour charger le plus possible.",
-    Action.UNLOAD_CONVERTS: "Phase 5 · Sur votre propre monde, avant tout déplacement : les convertis arrivent "
+    Action.UNLOAD_CONVERTS: "Phase 5 · Sur votre monde, celui d’un joueur qui vous y autorise, ou un monde neutre "
+                            "sans population, que vous prenez ainsi. Les convertis arrivent "
                             "comme des convertis émigrés de votre Foi. Laissez vide pour tout décharger.",
-    Action.UNLOAD_POPULATIONS: "Phase 5 · Sur votre propre monde, avant tout déplacement : non-convertis et "
+    Action.UNLOAD_POPULATIONS: "Phase 5 · Sur votre monde, celui d’un joueur qui vous y autorise, ou un monde "
+                               "neutre sans population, que vous prenez ainsi. Non-convertis et "
                                "convertis au prorata de la cargaison. Laissez vide pour tout décharger.",
     Action.SUPPRESS_AMBUSH: "Phase 1 · Valable pour ce tour seulement, sur votre propre monde : ses VC, VT, VI et "
                             "VP laissent passer les flottes qui le traversent. Les tirs directs et conditionnels "
@@ -787,7 +795,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         title += f" {choice.subject}"
     elif choice.action in VESSEL_TRANSFERS and not VESSEL_TRANSFERS[choice.action].source_world:
         title += f" · {choice.subject}"
-    fields = _meva_fields(view, choice, edit) if choice.action is Action.MEVA else []
+    fields = _meva_fields(view, choice, edit, profile) if choice.action is Action.MEVA else []
     if choice.action is Action.NAME_WORLD:
         name = edit.name if isinstance(edit, WorldNameOrder) else ""
         fields.append(f'<label>Nom du monde <input name="nom" type="text" value="{escape(name)}" required></label>')
@@ -808,24 +816,30 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             else "Un pillage réussi coûte 40 points dans ce profil et bloque l’extraction pendant quatre tours."
         )
         fields.append(f"<small>{possession} {consequence}</small>")
-        fields.append("<small>Si le monde est minier, sa capacité acquise est conservée, mais elle ne rapporte aucun point de capacité à l’Empereur pendant l’arrêt.</small>")
+        fields.append("<small>Si le monde est minier, sa capacité acquise est conservée"
+                      + (". Elle rapporte toujours ses points à l’Empereur.</small>" if complete_supported(profile) else  # NBL-D395
+                         ", mais elle ne rapporte aucun point de capacité à l’Empereur pendant l’arrêt.</small>"))
     if choice.action in (Action.GIFT_WORLD, Action.GIFT_FLEET):
         subject = "Le monde" if choice.action is Action.GIFT_WORLD else "La flotte"
         details = ("Les flottes en orbite ne sont pas comprises dans le cadeau."
                    if choice.action is Action.GIFT_WORLD else
-                   "La flotte passe en paix. Elle ne peut ni se déplacer ni tirer pendant ce tour.")
+                   "La flotte passe en paix. Elle arrive même vide ou devant un Pirate. Elle ne peut ni se déplacer ni tirer pendant ce tour.")
         fields.append(f"<small>{subject} doit encore vous appartenir au moment du don. {details}</small>")
     elif choice.action in DIRECTIONAL_DECLARATIONS:
         fields.append("<small>Cette déclaration ne donne pas le droit d’écrire au destinataire.</small>")
     if choice.targets and choice.action is not Action.MEVA:
         holes = ({world.id for world in view.worlds if isinstance(world, BlackHoleIntel)} & set(choice.targets)
                  if choice.action is Action.MOVE and black_hole_traversal_supported(profile) else set())
+        own = {f.id for f in view.own_fleets}
+
         def name(target):
             return LABELS[CATEGORIES[target]] if choice.action is Action.SPY else target
 
         def suffix(target):
             if target in choice.neutral_targets:
                 return " · Flotte neutre"
+            if (choice.action in FLEET_BUILD_TYPES or choice.action is Action.ROBOTS_TO_VC) and target not in own:
+                return " · Flotte d’un autre joueur"  # NBL-D384
             return " · Trou noir identifié" if target in holes else ""
 
         options = "".join(f'<option value="{escape(target)}"'
@@ -862,7 +876,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                       "gagne 200 points par bombe ; toute autre classe perd 100 points par bombe et 1 par population "
                       "humaine détruite.</small>")
         if complete_supported(profile):  # NBL-D274, NBL-D336, NBL-D337.
-            fields.append("<small>Une mine garde sa capacité minière. Les convertis tués par un autre joueur font des "
+            fields.append("<small>Une mine perd sa capacité minière. Les convertis tués par un autre joueur font des "
                           "martyrs. Le Missionnaire ne perd pas de points sur un monde de la cible de son Jihad.</small>")
     if choice.action is Action.BUILD_BOMB:
         fields.append("<small>Phase 15 · Transforme 25 VC de la flotte en une bombe, après les combats. La flotte "
@@ -948,7 +962,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                               "propriétaire, en vigueur à cette phase.</small>")
         elif choice.action is Action.LOAD_ROBOTS:
             # Lot R8 (NBL-D137) : R02 § V.3 pp. 23–24 et § VIII.1 p. 47.
-            fields.append("<small>Phase 13 · Depuis votre propre monde robotisé, après les matières premières et "
+            fields.append("<small>Phase 13 · Depuis un monde robotisé, le vôtre ou celui d’un joueur qui vous y autorise, après les matières premières et "
                           "les non-convertis : chaque VC porte 1, chaque VT autant que votre niveau CAR. Le monde "
                           "garde au moins un robot. Laissez vide pour charger le plus possible.</small>")
         elif choice.action is Action.LOAD_POPULATION:

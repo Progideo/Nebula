@@ -207,7 +207,7 @@ class NamesTests(unittest.TestCase):
         self.turn(g, {})
         world = self.world(g, mine)
         self.assertEqual((type(world), world.owner, world.name, world.possession_turns),
-                         (NamedMiningWorld, self.E, "Germinal", 1))
+                         (NamedMiningWorld, self.E, "Germinal", 0))  # NBL-D386
         self.assertEqual(self.seen(g, self.E, mine).name, "Germinal")
         self.turn(g, {self.E: [name("n1", self.E, mine, "Austerlitz")]})
         self.assertEqual(self.world(g, mine).name, "Austerlitz")

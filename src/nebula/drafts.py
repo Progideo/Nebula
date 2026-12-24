@@ -232,6 +232,10 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
     complete = complete_supported(profile)  # NBL-D347, NBL-D348, NBL-D350 : neutre, mines, flottes vidées.
     own_fleets = tuple(f for f in sorted(view.own_fleets, key=lambda f: f.id) if f.world == world)
     owned = intel.seen_turn == view.turn and intel.details and intel.details.owner == view.player
+    # NBL-D384 (`complet/1`) : flottes d'autrui, puis neutres, qui reçoivent aussi des VC et des VT construits.
+    others = {f.id: f.owner for f in foreign_fleets if complete and f.world == world and f.owner != view.player}
+    neutral_hosts = tuple(sorted(ident for ident, owner in others.items() if owner is None))
+    hosts = tuple(f.id for f in own_fleets) + tuple(sorted(set(others) - set(neutral_hosts))) + neutral_hosts
     options = []
     if targets and owned:
         if action_supported(profile, Action.EMIGRATE_ROBOTS) and robotized(intel.details):
@@ -264,8 +268,8 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                 continue
             if action not in FLEET_BUILD_TYPES:
                 options.append(OrderChoice(action, world))
-            elif own_fleets:
-                options.append(OrderChoice(action, world, tuple(f.id for f in own_fleets)))
+            elif hosts:
+                options.append(OrderChoice(action, world, hosts, neutral_hosts))
         options.extend(OrderChoice(action, world) for action in DRAFT_RESEARCH if action_supported(profile, action))
         options.extend(OrderChoice(action, world) for action in WORLD_DEVELOPMENT if action_supported(profile, action))
         if action_supported(profile, Action.SPY):
@@ -279,6 +283,8 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             converted = isinstance(intel.details, CONVERTED_DETAILS)
             options.extend(OrderChoice(action, world) for action in sorted(BATTERY_POPULATION_FIRES)
                            if converted or action is Action.FIRE_VP_NONCONVERTS)
+        if own_role == "robotron" and complete and not robotized(intel.details):
+            options.append(OrderChoice(Action.BUILD_ROBOTS, world))  # NBL-D389 : ils attaquent sa population.
         if own_role == "robotron" and robotized(intel.details):
             # Lot R4 (R02 § VI.5.1 p. 32, NBL-D77) : seulement sur un monde robotisé du Robotron.
             for action in ROBOT_ORDERS:
@@ -286,8 +292,8 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                     continue
                 if action is not Action.ROBOTS_TO_VC:
                     options.append(OrderChoice(action, world))
-                elif own_fleets:
-                    options.append(OrderChoice(action, world, tuple(f.id for f in own_fleets)))
+                elif hosts:
+                    options.append(OrderChoice(action, world, hosts, neutral_hosts))
     if not isinstance(intel, BlackHoleIntel):
         if recipients and action_supported(profile, Action.GIFT_WORLD):
             options.append(OrderChoice(Action.GIFT_WORLD, world, recipients))
@@ -357,7 +363,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             if present:
                 options.extend(OrderChoice(action, world, tuple(sorted(present))) for action in WORLD_TO_FLEET
                                if action_supported(profile, action))
-        if details is not None and details.owner is not None:
+        if details is not None and (complete or details.owner is not None):  # NBL-D392 : sur un monde neutre aussi.
             for action in FLEET_TO_WORLD:
                 if action_supported(profile, action):
                     options.extend(OrderChoice(action, f.id) for f in own_fleets)
@@ -401,33 +407,47 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                 options.extend(OrderChoice(Action.LOAD_POPULATION, f.id, conditional_loading=foreign_cargo)
                                for f in own_fleets
                                if (f.vt or f.vc > f.cargo_mp + carried_population(f)) and (complete or not carries_bomb(f)))
-        if (action_supported(profile, Action.LOAD_CONVERTS) and owned
+        # NBL-D396 : dans `complet/1`, le droit déclaré vaut aussi pour les convertis et pour les robots.
+        foreign_people = complete and foreign_cargo
+        if (action_supported(profile, Action.LOAD_CONVERTS) and (owned or foreign_people)
                 and (complete or not details.mining_capacity)
                 and not robotized(details)):
             # Lot Q, bloc F (Q40) : « C x C », « D x C », « C x P », « D x P » du lot C5, sur son propre monde.
             mine = (details.converts if isinstance(details, CONVERTED_DETAILS) and details.faith == view.player
                     else 0)
-            options.extend(OrderChoice(Action.UNLOAD_CONVERTS, f.id) for f in own_fleets if carried_converts(f))
-            options.extend(OrderChoice(Action.UNLOAD_POPULATIONS, f.id) for f in own_fleets
+            options.extend(OrderChoice(Action.UNLOAD_CONVERTS, f.id, conditional_loading=foreign_people)
+                           for f in own_fleets if carried_converts(f))
+            options.extend(OrderChoice(Action.UNLOAD_POPULATIONS, f.id, conditional_loading=foreign_people)
+                           for f in own_fleets
                            if carried_population(f) + carried_converts(f))
             if details.population > 1:
                 roomy = tuple(f for f in own_fleets
                               if (f.vt or f.vc > f.cargo_mp + carried_people(f)) and (complete or not carries_bomb(f)))
                 if mine and own_role in (None, "missionnaire"):
-                    options.extend(OrderChoice(Action.LOAD_CONVERTS, f.id) for f in roomy)
-                options.extend(OrderChoice(Action.LOAD_POPULATIONS, f.id) for f in roomy)
+                    options.extend(OrderChoice(Action.LOAD_CONVERTS, f.id, conditional_loading=foreign_people)
+                                   for f in roomy)
+                options.extend(OrderChoice(Action.LOAD_POPULATIONS, f.id, conditional_loading=foreign_people)
+                               for f in roomy)
         if (population_capture_supported(profile) and details is not None and details.owner is None
                 and (complete or not details.mining_capacity) and not lowest_population(details)):
             # Lot C4 (NBL-D125, NBL-D126) : R02 § V.3 p. 24, un monde neutre sans population (ni même un robot)
             # est pris par le déchargement, comme par une émigration.
             options.extend(OrderChoice(Action.UNLOAD_POPULATION, f.id, conditional_loading=True, vacant_world=True)
                            for f in own_fleets if carried_population(f))
+            if complete:  # NBL-D396 : les convertis déchargés prennent aussi le monde, pour leur Foi.
+                options.extend(OrderChoice(action, f.id, conditional_loading=True, vacant_world=True)
+                               for action, carried in ((Action.UNLOAD_CONVERTS, carried_converts),
+                                                       (Action.UNLOAD_POPULATIONS,
+                                                        lambda f: carried_population(f) + carried_converts(f)))
+                               for f in own_fleets if carried(f))
         if action_supported(profile, Action.LOAD_ROBOTS) and details is not None and (
                 complete or not details.mining_capacity):
             # Lot R8 (NBL-D137, NBL-D138) : robots chargés sur son propre monde robotisé qui en garde un ; déchargés
             # sur son monde, sur celui d'un déclarant (« DP ») ou sur un monde neutre sans population.
-            if owned and robotized(details) and details.population > 1:
-                options.extend(OrderChoice(Action.LOAD_ROBOTS, f.id) for f in own_fleets
+            if (owned or foreign_people and own_role in (None, "robotron")) and (
+                    robotized(details) and details.population > 1):
+                options.extend(OrderChoice(Action.LOAD_ROBOTS, f.id, conditional_loading=foreign_people)
+                               for f in own_fleets
                                if (f.vt or f.vc > f.cargo_mp + carried_people(f)) and (complete or not carries_bomb(f)))
             if details.owner is not None or not lowest_population(details):
                 foreign = details.owner not in (None, view.player)

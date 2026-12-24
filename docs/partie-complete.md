@@ -150,7 +150,7 @@ Colonne « État » : *ouvert* = lève ou n’existe dans aucun profil ; *écrit
 | I21 | Trésors et Missionnaire, Explorateur : capture par conversion ou par émigration d’un monde à trésors ; croix sacrée, arche perdue | § III.6 p. 12 ; § VII.4 p. 44 | `tresors-capture-monde/1` (capture ordinaire seulement) | ouvert | PC31 |
 | I22 | Alliances dans les familles Missionnaire, Robotron et trésors (inventaire R8) : conversion chez un allié, attaque de robots sur un allié, Jihad envers un allié | § VII.3.1 p. 42 ; § VII.3.4 p. 43 (« si la conversion du monde est totale, le missionnaire capturera le monde bien qu’appartenant à un de ses alliés ») | NBL-D170 à NBL-D178, NBL-D218 | ouvert | PC28 |
 | I23 | Alliances et tirs conditionnels des protections (« VI M_m ? F_f ») | § VII.1.3 p. 39 ; § VII.3.1 p. 42 ; annexe p. 51 | NBL-D178 (non raccordé : ordre absent) | ouvert | PC15, PC28 |
-| I24 | CP/DP et convertis : « D x C » chez un déchargeur déclaré, « D x C » sur un monde neutre vide (prise par la Foi) | § IV.2 p. 15 ; § V.3 p. 24 ; § VII.3.3 p. 42 | NBL-D135 (lecture écartée, « un lot à part ») | ouvert | PC29 |
+| I24 | CP/DP et convertis : « D x C » chez un déchargeur déclaré, « D x C » sur un monde neutre vide (prise par la Foi) | § IV.2 p. 15 ; § V.3 p. 24 ; § VII.3.3 p. 42 | NBL-D135 (lecture écartée, « un lot à part ») | résolu par NBL-D396 | PC29 |
 | I25 | Publication du registre des alliances, du passage d’une flotte au joueur croisé (inventaire R5) | § VIII p. 45 (« alliés, ennemis ») ; § VII.1.5 p. 40 (`{F_73 …}`) | NBL-D178, NBL-D206 | ouvert (nouveau format) | PC32 |
 
 ### 2.4 Mines, surpopulation, trous noirs
@@ -217,7 +217,7 @@ Déjà en place (`start_setup.freeze_start`, `local_pilot.provision_pilot`) : tr
 moyen (NBL-D06), cinq flottes par joueur, rapport privé par joueur, trous noirs voisins connus de l’Explorateur
 (`identify_explorer_black_holes`), registre d’exploration amorcé (NBL-D33), registre du Jihad amorcé (NBL-D65),
 registres vides (robots, bombes, cargaisons, droits, alliances). Le Robotron part d’un monde de départ humain : il le
-robotise par une attaque de robots sur son propre monde (NBL-D77, NBL-D83).
+robotise par une attaque de robots sur son propre monde, ou en y construisant des robots (NBL-D83, NBL-D389).
 
 À faire : un instantané où tous ces registres coexistent (S1) ; le type du registre d’exploration
 (`MevaMinesLedger`) ; la vérification des rapports du tour zéro par classe (S4).
@@ -433,7 +433,7 @@ simulations massives à la fin de chaque bloc moteur.
 | PC15 | Tirs des VI et VP | Ordres du monde au poids 14 : `VI M_m * F_f`, `VP M_m * F_f`, leurs formes conditionnelles `?`, et `VP M_m * N`, `VP M_m * C`. Les protections tirent comme des VC du propriétaire (coefficients du propriétaire) ; le tir est exclusif pour les protections qui tirent, qui n’embusquent pas ce tour (NBL-D244) ; un tir conditionnel part aussi si la cible agresse un allié (§ VII.3.1). Points selon PC6 ; un converti tué par les VP d’un autre joueur que sa Foi est un martyr. | § VII.1.1 p. 36 ; § VII.1.3 p. 39 ; annexe p. 51 ; NBL-D61 levée |
 | PC16 | `Z` global | `Z` vaut `Z m` sur tous les mondes du déclarant, au poids 1 (NBL-D245). | § VII.3.5 p. 43 ; annexe p. 49 |
 | PC17 | Embuscade du joueur neutre | Les flottes neutres armées et les protections neutres embusquent comme un joueur en guerre avec tous ; niveaux ATT et DEF du neutre fixés au niveau 1 (niveau de départ, § IV.3.2–3 pp. 16–17) ; le neutre ne tire jamais autrement (« ne se défend jamais »). Lecture écartée : aucune embuscade neutre (contraire au texte). | § VII.2 p. 41 |
-| PC18 | Mines (bombe, tir sur le monde, robots, cargaisons) | Une mine se traite comme un monde ordinaire. À tout changement de propriétaire, compteur du preneur à 1, capacité et stock conservés (NBL-D09, D106) ; un monde vidé ou bombé devient neutre comme une mine neutralisée ; la bombe détruit les MP et laisse la capacité minière (seul ce que § VII.1.4 énumère disparaît) ; les robots travaillent la mine (NBL-D73). | § VII.1.4 p. 39 ; NBL-D101, D151, D83, D93, D127 levées |
+| PC18 | Mines (bombe, tir sur le monde, robots, cargaisons) | Une mine se traite comme un monde ordinaire. À tout changement de propriétaire, compteur du preneur à 0, capacité et stock conservés (NBL-D386, D106) ; un monde vidé ou bombé devient neutre comme une mine neutralisée ; la bombe détruit les MP et la capacité minière (NBL-D388) ; les robots travaillent la mine (NBL-D73). | § VII.1.4 p. 39 ; NBL-D101, D151, D83, D93, D127 levées |
 | PC19 | Arrivées au-delà de la limite plus 10 | Les arrivées sont réduites au prorata des apports de chaque arrivant (arrondi de NBL-D05) jusqu’à la limite plus 10 ; le reste demeure à l’origine (monde de départ ou flotte). Surpopulation d’une mine : mortalité d’ouverture comme ailleurs, puis D13. Lecture écartée : mort des excédentaires à l’arrivée (aucune source). | § IV.6 p. 21 |
 | PC20 | Robots et populations, ou bombe et robots, d’un même joueur sur un même monde | Mêmes règles qu’entre deux joueurs : populations d’abord, puis robots (NBL-D204) ; bombe d’abord, puis robots (NBL-D239). Les humains d’un joueur tués par ses propres robots comptent selon PC6. | § VIII.1 pp. 46–47 |
 | PC21 | Levées de trajet restantes | Revisite d’une extrémité : une seule embuscade par monde et par trajet, au premier passage. `Z m` avec forces tierces : seules les forces du déclarant sont retirées (NBL-D245). Flotte chargée vidée en embuscade : NBL-D115 comme au combat. Bombe d’une flotte vidée : construction refusée avec motif au poids 15, sans levée (comme NBL-D258). | § VII.1.5 ; lot Q bloc D (limites) |
@@ -486,7 +486,7 @@ simulations massives à la fin de chaque bloc moteur.
 | PC26 | Plusieurs Explorateurs, trajets croisés | NBL-D30, D31, D32 telles quelles ; trajets croisés (lots K à O) pour toutes les classes. | § VI.6 pp. 33–35 |
 | PC27 | PC du Marchand | +15 par PC qui déconvertit, +1 par PC sans effet, pour le seul Marchand, sur tout monde ordinaire (NBL-D56) ; décompte au poids 9. | § VI.7 p. 35 ; § VIII.1 p. 46 |
 | PC28 | Alliances dans toutes les familles | L’alliance agit sur l’embuscade (flottes et protections, NBL-D244), le blocage, la capture ordinaire (NBL-D218), les tirs conditionnels des flottes et des protections, et le piratage (NBL-D176). Elle n’agit ni sur la conversion (attesté), ni sur l’attaque ou l’émigration de robots, la bombe, le Jihad ou les tirs directs, qui sont des ordres explicites. Lecture écartée : alliance qui empêche la prise par robots (elle laisserait un monde sans population ni propriétaire cohérent). | § VII.3.1 p. 42 ; § VII.3.4 p. 43 ; § VII.4 p. 44 |
-| PC29 | CP/DP et convertis | « D x C » et « D x P » chez un déchargeur déclaré : les convertis restent à leur Foi (NBL-D54). « D x C » sur un monde neutre sans population : prise par la Foi des convertis (§ IV.2 p. 15 ; NBL-D126). « C x C » reste réservé au Missionnaire, depuis son monde (NBL-D131). | § IV.2 p. 15 ; § V.3 p. 24 ; § VII.3.3 p. 42 |
+| PC29 | CP/DP et convertis | « D x C » et « D x P » chez un déchargeur déclaré : les convertis restent à leur Foi (NBL-D54). « D x C » sur un monde neutre sans population : prise par la Foi des convertis (§ IV.2 p. 15 ; NBL-D126). « C x C » reste réservé au Missionnaire, depuis son monde ou celui d’un joueur qui l’a déclaré chargeur (NBL-D131, NBL-D396). | § IV.2 p. 15 ; § V.3 p. 24 ; § VII.3.3 p. 42 |
 | PC30 | Trous noirs | Robots ou convertis émigrés vers un trou noir : perdus, sans destruction comptée (Q11 : le registre des convertis est rejoué) ; traversée d’une flotte chargée ou porteuse d’une bombe : NBL-D14 pour les vaisseaux, NBL-D115 pour l’excédent. | § IV.2 p. 15 ; § III.3 p. 9 |
 | PC31 | Trésors et nouvelles classes | Trésor le plus recherché de chaque classe (catalogue existant). Un monde pris par robots, par conversion ou par émigration garde ses trésors, qui passent au nouveau propriétaire comme à la capture ordinaire. Bombe : trésors conservés (attesté). Flotte porteuse vidée par une attaque de robots ou par une MEVA : NBL-D27. | § III.6 p. 12 ; § VII.1.4 p. 39 |
 | PC32 | Formats publiés | `complet/1` publie : le compteur minier et son avance (`"GASKOR:2:5"`, R4), le crédit de recherche (Q35, NBL-D255), l’activité D13 (R6), la rubrique « alliés, ennemis » du joueur (ses propres déclarations, R5) et le passage d’une flotte au joueur croisé (R5). La reprojection complète du rapport à la reprise (R7) reste hors du profil (décision d’exploitation). | § III.1.6 ; § VIII p. 45 ; annexe pp. 51–52 |
@@ -749,7 +749,6 @@ par le moteur y figure.
 | `cargaison_et_meva_hors_tranche` | interaction S3 | PC25 (I13, I14) | MEVA dans la chaîne principale |
 | `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` | interaction S3 | PC25 (I13, I14) | MEVA dans la chaîne principale |
 | `nommage_monde_hors_tranche` | interaction S3 | PC25 (I13, I14) | MEVA dans la chaîne principale |
-| `chargement_populations_convertis_chez_autrui_hors_tranche` | interaction S3 | PC29 (I24) | CP et convertis |
 | `emigration_trou_noir_hors_tranche` | interaction S3 | PC30 (I28) | trous noirs |
 | `collection_de_tresors_hors_tranche` | interaction S3 | PC31 (I20, I21) | trésors des nouvelles classes |
 | `contenant_de_tresor_non_statique` | interaction S3 | PC31 (I20, I21) | trésors des nouvelles classes |
@@ -1534,7 +1533,7 @@ sauf ceux que tue la cible du Jihad. Aucune conversion sur un monde robotisé. R
 humains sur un monde reste refusé (PC20).
 
 **Bombes (NBL-D336, NBL-D337, NBL-D274).** La bombe tue tous les convertis et fait des martyrs. Une mine bombée devient
-neutre et garde sa capacité minière et son nom. Le Missionnaire ne perd pas ses 100 points sur un monde de la cible de son
+neutre, garde son nom et perd sa capacité minière (NBL-D388). Le Missionnaire ne perd pas ses 100 points sur un monde de la cible de son
 Jihad. Restent hors tranche : tirs, robots et cargaisons de populations sur une mine.
 
 ### 5.10 Étape 1 du plan simplifié : un moteur qui ne se bloque plus
