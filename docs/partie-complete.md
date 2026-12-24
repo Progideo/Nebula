@@ -1535,6 +1535,55 @@ humains sur un monde reste refusé (PC20).
 neutre et garde sa capacité minière et son nom. Le Missionnaire ne perd pas ses 100 points sur un monde de la cible de son
 Jihad. Restent hors tranche : tirs, robots et cargaisons de populations sur une mine.
 
+**Refus de S1 manquants (NBL-D338 à NBL-D340).** La mesure dirigée `--foi` (monde à convertis, robots, Jihad et bombes
+semés) a trouvé trois défauts antérieurs au bloc : livraison à un marché que ses convertis publiés font changer de mains ;
+robots et convertis sur une même flotte (refus **provisoire**, à lever avec PC13) ; tir sur les protections d'une flotte
+que ses MEVA vident.
+
+**Excuses du générateur.** `hidden_mission` est retirée. `classify_alone` acceptait déjà deux causes cachées de codes
+différents ; il accepte deux causes de même code, à condition que chacune lève seule ou disparaisse par retrait de ses
+ordres (graine 1209, partie 12090057). Un reste visible donne toujours « SEUL ».
+
+**Mesures** (24 décembre 2026, `PYTHONHASHSEED=0` ; avant : fb6ec4e ; après : code de NBL-D340)
+
+| Mesure | Avant | Après |
+| --- | --- | --- |
+| `partie_complete_mesure.py <graine> 100 -1 5 --reprise --amorces-seules`, graines 1201 à 1203 | 3 699 tours repris et conformes ; 27 467 lots seuls, 0 levée réelle | 3 761 tours repris et conformes ; 28 361 lots seuls, **0 levée réelle** ; 0 faux refus, 0 écart d'oracle |
+| tours combinés levés, mêmes séries | 123 : `surpopulation_et_mine` 56, `traversee_trou_noir` 41, `cargaison_populations_et_perte_de_vaisseaux` 21, `embuscade_revisite_extremite` 3, `interaction_en_trajet` 1, `mine_robotisee_main_d_oeuvre` 1 | 122 : 51, 45, 23, 3, 0, 0 |
+| `1204 30 -1 5 --jusqu-a-la-finale --reprise --amorces-seules` | 378 tours conformes ; 3 levées réelles, trésors | 381 tours conformes ; 9 levées réelles, toutes `contenant_de_tresor_non_statique` (PC31, S3) |
+| `1205 6 -1 5 --reprise --contrefacons` | 1 810 refusées à la reprise, 36 à la publication, 60 vues par la seule vérification, 0 acceptée | 2 073, 25, 60, **0** |
+| `1208 4 -1 6 --reprise --foi --contrefacons` | sans objet | 1 482, 65, 22, **0** |
+| `gardes_mesure.py complet`, 5150, 60606, 7 | 0 levée réelle | 0 levée réelle |
+| `<graine> 60 -1 6 --reprise --amorces-seules --foi`, graines 1206, 1207, 1209 | sans objet | 2 437 tours repris et conformes ; 19 418 lots seuls, 0 levée réelle ; 0 écart ; 1 partie arrêtée |
+
+La partie arrêtée (12090009, tour 6) relève de PC19, défaut déjà connu en S1 : l'avance minière d'une MEVA ouvre une mine
+sur un monde surpeuplé et l'ouverture suivante est refusée (`surpopulation_et_mine_hors_tranche`), même sans ordre.
+
+**Combien de fois chaque règle a joué**
+
+| Règle | Séries ordinaires (300 parties) | Séries `--foi` (180 parties) |
+| --- | --- | --- |
+| nom posé sur une mine ; sur un monde à avance minière | 1 624 ; 59 | 752 ; 40 |
+| nom gardé : mine ouverte ; pillée ; neutralisée ; monde bombé | 98 ; 457 ; 14 ; 118 | 45 ; 164 ; 33 ; 216 |
+| bombes : mondes ; mines (dont possédées) ; mondes à convertis | 398 ; 70 (24) ; 7 | 1 613 ; 528 (129) ; 743 |
+| bombe du Missionnaire : cible du Jihad ; tiers | 1 ; 5 | 110 ; 185 |
+| attaques de robots sur des convertis ; robots arrivés sur des convertis | 0 ; 0 | 161 ; 23 |
+| humains ou convertis arrivés sur un monde robotisé ; VC sans effet de conversion | 0 ; 9 | 26 ; 520 |
+| martyrs : bombe ; robots | 0 ; 0 | 6 219 ; 1 076 |
+| morts sans martyre : cible du Jihad ; sa propre Foi | 0 ; 7 | 42 ; 136 |
+
+Jamais tirés, couverts par des scènes dirigées seulement : robots et convertis arrivés ensemble, convertis de plusieurs Fois
+arrivés sur un même monde (PC14), robots du Missionnaire contre la cible de son Jihad (+2).
+
+**Non-régression** contre fb6ec4e : 15 commandes (`parite_fuzz`, scènes combinées, `robotron_mi_partie` en 4 modes,
+`gardes_mesure` des 5 familles existantes, `reprise_lot_q_mesure`), sorties, erreurs et codes de retour identiques à
+l'octet ; matrice IDENTIQUE.
+
+**Pour le bloc 2** : lever NBL-D339 avec PC13 (publier les trois cargaisons : rapport, format texte, point de reprise) ;
+PC14 pour les tirs (`martyrs_plusieurs_fois`) ; reste de PC18 (tirs, robots, cargaisons sur une mine) ; PC19, qui arrête
+encore des parties ; PC20 et PC22. Le compteur de possession d'une mine falsifié dans les cadres n'est vu que par la
+vérification par rejeu.
+
 ## 6. Risques principaux
 
 1. **Persistance en XL** : environ 3 s par lecture et 7 s par dépôt au tour 15, en croissance linéaire. Sans S4,
