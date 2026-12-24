@@ -4769,7 +4769,8 @@ def _shares_of_faithful_loads(orders, worlds, fleets, players, cargo, aboard, ro
                               grants, allocate) -> dict:
     """NBL-D396 : `{(monde, joueur): (non-convertis, convertis)}`, au plus ce que chaque joueur peut charger.
 
-    Seulement pour un monde où plusieurs joueurs chargent et où leurs demandes dépassent ce qu'il donne : la
+    Seulement pour un monde où plusieurs joueurs chargent. Les parts sont fixées d'avance, même quand le monde suffit
+    à tous : la part de convertis d'un « C x P » ne dépend pas des chargements déjà servis. En cas de manque, la
     population chargeable (population − 1), puis ses non-convertis, se partagent au prorata des demandes, comme
     NBL-D122. Les convertis d'une Foi n'ont qu'un seul demandeur, son Missionnaire.
     """
@@ -4806,8 +4807,6 @@ def _shares_of_faithful_loads(orders, worlds, fleets, players, cargo, aboard, ro
                 free, own = free - (request - taken_c), own - taken_c
                 asked_n, asked_c = asked_n + request - taken_c, asked_c + taken_c
             total[player], plain[player] = asked_n + asked_c, asked_n
-        if sum(total.values()) <= stock and sum(plain.values()) <= nonconverted:
-            continue
         whole = (total if sum(total.values()) <= stock
                  else allocate("chargements_foi_joueurs", ident, stock, {p: n for p, n in total.items() if n}))
         # Part de convertis de chaque joueur, au rapport de sa demande ; la demi-unité aux non-convertis (NBL-D53).
@@ -4832,7 +4831,7 @@ def _load_missionary_cargo(orders, worlds, fleets, players, cargo, aboard, owner
     (`population_cargo_refusals`) : pas de partage.
 
     `complet/1` (`grants`, NBL-D396) : aussi chez un joueur qui a déclaré l'auteur chargeur ; quand plusieurs joueurs
-    demandent plus que le monde ne peut donner, chacun est borné par sa part (`_shares_of_faithful_loads`).
+    chargent sur un même monde, chacun est borné par sa part (`_shares_of_faithful_loads`).
     """
     limits = (_shares_of_faithful_loads(orders, worlds, fleets, players, cargo, aboard, robots or {}, converts,
                                         contested, robotized or frozenset(), grants, allocate)

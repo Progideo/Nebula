@@ -298,7 +298,7 @@ _DIAGNOSTICS = {
     "tir_du_missionnaire_hors_tranche": "Le Missionnaire ne peut pas donner d’ordre de tir dans cette partie.",
     "robots_monde_non_possede": "Ce monde ne vous appartient pas d’après le rapport.",
     "robots_reserves_au_robotron": "Seul le Robotron peut construire ou transformer des robots.",
-    "robots_monde_humain": "Des robots ne se construisent ni ne se transforment sur un monde peuplé d’humains : "
+    "robots_monde_humain": "Cet ordre demande un monde peuplé de robots, pas d’humains : "
                            "robots et humains ne coexistent pas.",
     "robots_attaquent_le_monde": "Ce monde est peuplé d’humains : les robots construits l’attaquent à la phase 5. Un robot "
                                  "tue 4 habitants, 4 habitants détruisent un robot.",

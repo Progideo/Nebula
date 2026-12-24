@@ -436,8 +436,10 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                            for f in own_fleets if carried_population(f))
             if complete:  # NBL-D396 : les convertis déchargés prennent aussi le monde, pour leur Foi.
                 options.extend(OrderChoice(action, f.id, conditional_loading=True, vacant_world=True)
-                               for action in (Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS)
-                               for f in own_fleets if carried_converts(f))
+                               for action, carried in ((Action.UNLOAD_CONVERTS, carried_converts),
+                                                       (Action.UNLOAD_POPULATIONS,
+                                                        lambda f: carried_population(f) + carried_converts(f)))
+                               for f in own_fleets if carried(f))
         if action_supported(profile, Action.LOAD_ROBOTS) and details is not None and (
                 complete or not details.mining_capacity):
             # Lot R8 (NBL-D137, NBL-D138) : robots chargés sur son propre monde robotisé qui en garde un ; déchargés

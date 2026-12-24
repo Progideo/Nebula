@@ -299,6 +299,15 @@ class CargoRightTests(OriginalCase):
         again = resolve_turn(state, M.frozen(state, swapped), M.rm.seeded_draws(5))
         self.assertEqual((again.population_cargo, again.convert_cargo), (result.population_cargo, result.convert_cargo))
 
+    def test_l_ordre_des_joueurs_ne_compte_pas_quand_le_monde_suffit(self):
+        state = self.build(self.flock, self.ark, Fleet(self.raider, self.pirate, self.home, 30, 0, 0, True),
+                           **self.faithful, **self.grants(self.missionary, self.pirate))
+        for first, second in ("ab", "ba"):
+            _, _, result = self.play(state, Order(first, self.missionary, A.LOAD_POPULATIONS, self.scout, None, 5),
+                                     Order(second, self.pirate, A.LOAD_POPULATION, self.raider, None, 8))
+            self.assertEqual({c.fleet: c.count for c in result.population_cargo}, {self.scout: 3, self.raider: 8})
+            self.assertEqual([c.count for c in result.convert_cargo], [2])
+
     def test_decharger_des_convertis_chez_autrui_ou_sur_un_monde_vide(self):
         loaded = dict(convert_cargo=(ConvertCargo(self.scout, self.missionary, 5),))
         order = Order("a", self.missionary, A.UNLOAD_CONVERTS, self.scout)
@@ -371,7 +380,8 @@ class DepositTests(OriginalCase):
                 self.offer(state, Order("a", self.missionary, action, self.scout), "missionnaire")
         vacant = self.build({self.near: dict(self.open, population=0)}, Fleet(self.guard, self.empire, self.near, 9, 0, 0, True),
                             population_cargo=(PopulationCargo(self.guard, 5),))
-        self.offer(vacant, Order("a", self.empire, A.UNLOAD_POPULATION, self.guard), "empereur")
+        for action in (A.UNLOAD_POPULATION, A.UNLOAD_POPULATIONS):
+            self.offer(vacant, Order("a", self.empire, action, self.guard), "empereur")
         army = self.build({self.home: dict(population=20, cap=60)}, Fleet(self.army, self.robotron, self.home, 9, 0, 0, True),
                           robots=(self.factory, self.home),
                           population_loading_grants=((self.empire, self.robotron),))
