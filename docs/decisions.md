@@ -390,6 +390,8 @@ Voir [le profil et les oracles](scores-tresors.md#t09c13--trésors-dune-flotte-v
 
 ## NBL-D28 — Les chargements utilisent d’abord le stock non livré (acceptée le 7 décembre 2026)
 
+> **Amendée dans `complet/1` par NBL-D399.**
+
 Pour le score des marchands, les MP effectivement chargées au poids
 13 sont d’abord imputées au stock qui restait sur le monde juste
 avant les déchargements du poids 8. Seul le prélèvement qui dépasse
@@ -2238,6 +2240,8 @@ Voir [le Robotron](robotron.md#r4--profil-robotron-construction1).
 
 ## NBL-D82 — Échange entre robots et populations, à l'arrondi inférieur (acceptée le 13 décembre 2026)
 
+> **Amendée dans `complet/1` par NBL-D397.**
+
 Dans `robotron-attaque/1`, R robots lancés sur un monde de P populations humaines (ou d'un monde
 neutre peuplé) s'échangent en une seule fois : les robots tuent min(P, 4R) populations, les
 populations détruisent min(R, ⌊P/4⌋) robots. S'il reste des robots, ils occupent le monde (NBL-D83) ;
@@ -3929,6 +3933,8 @@ chargeant les convertis d’une autre Foi (« ses convertis ») ; des convertis 
 plutôt qu’à la Foi (identique ici, la Foi étant le propriétaire de la flotte).
 
 ## NBL-D132 — « C x P » et « D x P » : le rapport N / C au prorata de NBL-D53 (acceptée le 14 décembre 2026)
+
+> **Amendée dans `complet/1` par NBL-D400.**
 
 R02 § V.3 p. 24 : « C x P » et « D x P » chargent ou déchargent « en conservant le rapport avec lequel ils sont
 présents ». Même règle que « E x P » (NBL-D53), sans tirage : la part convertie est `x × C / (N + C)` arrondie au
@@ -8834,6 +8840,38 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Partage** : quand plusieurs joueurs demandent plus que le monde ne donne, la population chargeable (population moins un), puis les non-convertis, se partagent au prorata des demandes (NBL-D122). Les parts sont fixées avant tout chargement. L'ordre des joueurs ne compte pas. Les robots suivent la même règle.
 - **Dépôt** : les formulaires proposent ces ordres sous condition d'autorisation. « D x N » sur un monde neutre vide et « C x N » ou « D x N » chez autrui, admis par le moteur, étaient refusés au dépôt dans `complet/1` : corrigé.
 - **Amende** NBL-D121, NBL-D131, NBL-D135 et NBL-D137.
+
+## NBL-D397 — Un reste de une à trois populations détruit aussi un robot (acceptée le 24 décembre 2026)
+
+- **Source** : attaques isolées des archives, population non multiple de 4 : 34 attaques sur 34, 4 arrivées de robots sur 4 et 8 arrivées de populations sur 9 sont arrondies vers le haut. 15 habitants attaqués par 8 robots laissent 4 robots. R02 § VI.5.1 donne le taux sans l'arrondi.
+- **Décision** : P populations détruisent min(R, ⌈P/4⌉) robots, à l'attaque, à l'émigration et au déchargement, et quand des populations arrivent sur un monde robotisé. Les robots tuent toujours min(P, 4R) populations. Si R = ⌈P/4⌉, le monde est vidé et devient neutre.
+- **Exception** : des robots construits sur son propre monde humain (NBL-D389), sans autre arrivée de robots, gardent l'arrondi inférieur (2 cas sur 2 : 5 habitants et 3 robots laissent 2 robots ; 1 et 1 laissent 1).
+- **Dépôt** : une prise par robots n'est tenue pour certaine que si 4 (R − 1) ≥ P.
+- **Amende** NBL-D82.
+
+## NBL-D398 — Une flotte prise dans le tour peut être offerte aussitôt (acceptée le 24 décembre 2026)
+
+- **Source** : 33 cadeaux acceptés par l'original après une capture ou un piratage du même tour.
+- **Décision** : l'exclusivité des ordres d'une flotte se juge par auteur. L'ordre de l'ancien propriétaire et le cadeau du nouveau ne se gênent pas. Le cadeau est jugé au poids 17 (NBL-D19) : sans prise, il est sans effet.
+- **Dépôt** : une flotte d'autrui vue peut être offerte ; le formulaire le propose sur les mondes où l'auteur a une flotte et dit que le cadeau dépend de la prise.
+
+## NBL-D399 — Les rechargements d'un Marchand se retirent en entier de ses livraisons (acceptée le 24 décembre 2026)
+
+- **Source** : points du Marchand dans les archives ; 11 tours en écart avec NBL-D28, 6 avec cette règle, dont un seul sur les MP. R02 § VI.7 p. 35 exclut les MP déchargées puis rechargées.
+- **Décision** : pour chaque monde, les MP comptées sont les MP livrées moins celles que le même Marchand y recharge ce tour, sans priorité au stock ancien. Les chargements des autres joueurs ne comptent pas. Le barème et le plafond ne changent pas.
+- **Amende** NBL-D28.
+
+## NBL-D400 — Une flotte charge ou décharge non-convertis et convertis au même tour (acceptée le 24 décembre 2026)
+
+- **Source** : 57 paires d'ordres exécutées par l'original et refusées chez nous.
+- **Décision** : une flotte peut donner « C x N » et « C y C », ou « D x N » et « D y C ». Chaque ordre est servi dans la place qui reste, dans l'ordre du lot. « C x P » et « D x P », qui prennent déjà les deux, restent seuls, comme les robots.
+- **Amende** NBL-D132.
+
+## NBL-D401 — Des humains déchargés sur un monde robotisé combattent les robots (acceptée le 24 décembre 2026)
+
+- **Source** : R02 § V.3 p. 24 (« Il en va de même si des populations humaines sont déchargées sur un monde robotisé ») ; 10 ordres exécutés par l'original.
+- **Décision** : les humains déchargés rejoignent les émigrés vers ce monde et suivent NBL-D236, avec l'arrondi de NBL-D397. Il faut toujours posséder le monde ou être déclaré déchargeur.
+- **Résout** l'interaction I29 (PC22).
 
 ## Hors périmètre de la référence documentaire
 

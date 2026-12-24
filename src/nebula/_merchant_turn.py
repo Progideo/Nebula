@@ -10,9 +10,11 @@ class TradeOutsideSlice(ValueError):
 
 
 def trade_points(game, turn, events, opening_owners, markets, phases, players, draw, *,
-                 stocks_before_deliveries=None, any_market=False) -> Counter:
+                 stocks_before_deliveries=None, any_market=False, own_reloads=False) -> Counter:
     """Points des livraisons de MP. `any_market` (`complet/1`, NBL-D357) : seul compte que le monde n'appartienne pas au
-    Marchand au poids 8 ; il peut être neutre, ou changer de propriétaire avant ou après la livraison."""
+    Marchand au poids 8 ; il peut être neutre, ou changer de propriétaire avant ou après la livraison.
+    `own_reloads` (`complet/1`, NBL-D399) : ce que le Marchand recharge lui-même se retire en entier de ses livraisons,
+    sans priorité au stock ancien ; les chargements des autres ne comptent pas."""
     # Le calcul partagé annote ses tirages avec les DTO du moteur.
     from .score_split import SplitContext, split_points
     from .shared_scores import merchant_points
@@ -37,7 +39,10 @@ def trade_points(game, turn, events, opening_owners, markets, phases, players, d
         eligibility.pop(markets[ident].owner, None)
     reloaded = Counter()
     for event in events:
-        if event.kind == "chargement_mp" and deliveries.get(event.target):
+        if event.kind == "chargement_mp" and own_reloads:
+            if event.player in deliveries.get(event.target, ()):
+                deliveries[event.target][event.player] -= event.amount
+        elif event.kind == "chargement_mp" and deliveries.get(event.target):
             reloaded[event.target] += event.amount
     if reloaded and stocks_before_deliveries is None:
         raise TradeOutsideSlice("rechargement_mp_commercial_hors_tranche")
@@ -48,6 +53,7 @@ def trade_points(game, turn, events, opening_owners, markets, phases, players, d
                 current_deliveries[event.target][event.player] += event.amount
     points = Counter()
     for ident, eligibility in sorted(deliveries.items()):
+        eligibility = +eligibility
         if not eligibility:
             continue
         if ident in reloaded:

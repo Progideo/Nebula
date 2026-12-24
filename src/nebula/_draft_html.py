@@ -665,10 +665,12 @@ _GENERAL_AND_LATE_FORMS = {
                              "vide pour charger le plus possible.",
     Action.UNLOAD_CONVERTS: "Phase 5 · Sur votre monde, celui d’un joueur qui vous y autorise, ou un monde neutre "
                             "sans population, que vous prenez ainsi. Les convertis arrivent "
-                            "comme des convertis émigrés de votre Foi. Laissez vide pour tout décharger.",
+                            "comme des convertis émigrés de votre Foi. Sur un monde robotisé, ils combattent les robots. "
+                            "Laissez vide pour tout décharger.",
     Action.UNLOAD_POPULATIONS: "Phase 5 · Sur votre monde, celui d’un joueur qui vous y autorise, ou un monde "
                                "neutre sans population, que vous prenez ainsi. Non-convertis et "
-                               "convertis au prorata de la cargaison. Laissez vide pour tout décharger.",
+                               "convertis au prorata de la cargaison. Sur un monde robotisé, ils combattent les robots. "
+                               "Laissez vide pour tout décharger.",
     Action.SUPPRESS_AMBUSH: "Phase 1 · Valable pour ce tour seulement, sur votre propre monde : ses VC, VT, VI et "
                             "VP laissent passer les flottes qui le traversent. Les tirs directs et conditionnels "
                             "restent possibles.",
@@ -824,7 +826,11 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         details = ("Les flottes en orbite ne sont pas comprises dans le cadeau."
                    if choice.action is Action.GIFT_WORLD else
                    "La flotte passe en paix. Elle arrive même vide ou devant un Pirate. Elle ne peut ni se déplacer ni tirer pendant ce tour.")
-        fields.append(f"<small>{subject} doit encore vous appartenir au moment du don. {details}</small>")
+        if choice.action is Action.GIFT_FLEET and all(f.id != choice.subject for f in view.own_fleets):
+            details = "Elle n’est pas à vous aujourd’hui : le cadeau vaut seulement si vous la prenez ou la piratez ce tour."
+            fields.append(f"<small>{details}</small>")
+        else:
+            fields.append(f"<small>{subject} doit encore vous appartenir au moment du don. {details}</small>")
     elif choice.action in DIRECTIONAL_DECLARATIONS:
         fields.append("<small>Cette déclaration ne donne pas le droit d’écrire au destinataire.</small>")
     if choice.targets and choice.action is not Action.MEVA:
@@ -940,6 +946,9 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             fields.append(f"<small>Phase 5 · {where}, avant tout déplacement. Les populations "
                           "déchargées comptent comme des émigrés : au plus 10 au-delà de la limite. Laissez vide "
                           "pour tout décharger.</small>")
+            if complete_supported(profile) and not choice.vacant_world:
+                fields.append("<small>Sur un monde robotisé, elles combattent les robots : un robot tue 4 populations, "
+                              "4 populations détruisent un robot.</small>")  # NBL-D401
             if choice.vacant_world:
                 # Lot C4 (NBL-D125, NBL-D126) : R02 § V.3 p. 24, § IV.2 p. 15 et § VII.4 p. 44.
                 fields.append("<small>Le monde est pris s’il est encore sans population à cette phase et si vous "

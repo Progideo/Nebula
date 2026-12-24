@@ -205,9 +205,9 @@ class SceneTests(unittest.TestCase):
             result = self.turn(g, {self.X: [Order("e", self.X, Action.EMIGRATE_CONVERTS, "3", "7", 6)],
                                    **(self.jihad(self.R) if jihad else {})})
             self.assertEqual(kinds(result, "populations_tuees", "robots_detruits"), [
-                ("5", "populations_tuees", "7", self.R, None, 6), ("5", "robots_detruits", "7", self.R, None, 1)])
+                ("5", "populations_tuees", "7", self.R, None, 6), ("5", "robots_detruits", "7", self.R, None, 2)])  # NBL-D397.
             self.assertEqual(kinds(result, *DEATHS)[1:], [] if jihad else [("5", DEATHS[1], "7", self.Mi, self.R, 6)])
-            self.assertEqual((self.world(g, "7").population, "7" in g.state.robots), (3, True))
+            self.assertEqual((self.world(g, "7").population, "7" in g.state.robots), (2, True))
 
     # --------------------------------------------------------------------------- pas de conversion (I3, NBL-D335)
 

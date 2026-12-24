@@ -54,7 +54,7 @@ def _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, *, lose_exce
             or type(batch.orders) is not tuple or not all(map(order_shape, batch.orders))
             or len({order.id for order in batch.orders}) != len(batch.orders)):
         raise InvalidTurn("lot_de_cadeaux_invalide")
-    conflicts = exclusive_conflicts(batch.orders)
+    conflicts = exclusive_conflicts(batch.orders, by_author=lose_excess)  # NBL-D398 : version 2 seule.
     if conflicts:
         raise InvalidTurn("ordres_exclusifs", conflicts)
 

@@ -2018,14 +2018,17 @@ def treasure_load_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...],
     return tuple(sorted(tuple(sorted(ids)) for ids in by_actor_treasure.values() if len(ids) > 1))
 
 
-def exclusive_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...], ...]:
+def exclusive_conflicts(orders: tuple[Order, ...], *, by_author=False) -> tuple[tuple[str, ...], ...]:
     """Au plus un ordre exclusif par flotte et, sur un monde, par groupe de vaisseaux de protection (VI, VP)."""
     by_fleet = defaultdict(list)
     for order in orders:
+        # NBL-D398 (`by_author`, `complet/1`) : une flotte prise ce tour peut porter un ordre de l'ancien et du nouveau
+        # propriétaire.
+        author = order.player if by_author else None
         if order.action in BATTERY_FIRES:
-            by_fleet[order.subject, BATTERY_FLEET_FIRES.get(order.action, "vp")].append(order.id)
+            by_fleet[author, order.subject, BATTERY_FLEET_FIRES.get(order.action, "vp")].append(order.id)
         elif CATALOGUE[order.action].exclusive:
-            by_fleet[order.subject].append(order.id)
+            by_fleet[author, order.subject].append(order.id)
     return tuple(sorted(tuple(sorted(ids)) for ids in by_fleet.values() if len(ids) > 1))
 
 
@@ -2489,14 +2492,14 @@ def _ordered_batch(state, batch, players):
     orders = tuple(sorted(batch.orders, key=lambda o: o.id))
     if len({o.id for o in orders}) != len(orders):
         raise InvalidTurn("identifiant_ordre_duplique")
-    conflicts = exclusive_conflicts(orders)
+    conflicts = exclusive_conflicts(orders, by_author=complete_supported(state.profile))
     if conflicts:
         raise InvalidTurn("ordres_exclusifs", conflicts)
     if any(not action_supported(state.profile, o.action) for o in orders):
         raise UnsupportedScenario("ordre_hors_tranche")
     if repeated_logistics(tuple(o for o in orders if o.action in CARGO_ACTIONS)):
         raise UnsupportedScenario("ordres_mp_multiples_hors_tranche")
-    if repeated_population_orders(orders):
+    if repeated_population_orders(orders, pairs=complete_supported(state.profile)):
         # Lot C1 : un chargement et un déchargement de populations au plus par flotte et par tour.
         raise InvalidTurn("ordres_populations_multiples")
     if any(o.player not in players for o in orders):
@@ -2504,18 +2507,22 @@ def _ordered_batch(state, batch, players):
     return orders
 
 
-def repeated_population_orders(orders) -> tuple[tuple[str, ...], ...]:
+def repeated_population_orders(orders, *, pairs=False) -> tuple[tuple[str, ...], ...]:
     """Lots C1 et C5 : ordres de populations d'une même flotte au même poids (un chargement, un déchargement).
 
     Lot C5 (NBL-D132) : « C x N », « C x C » et « C x P » d'une même flotte se cumulent dans un seul ordre
     « C x P » ; la flotte n'en donne qu'un par tour, de même au déchargement. Sans le lot C5, seuls
     « C x N » (poids 13) et « D x N » (poids 5) existent : même regroupement que par action.
+
+    `pairs` (`complet/1`, NBL-D400) : une flotte peut donner « C x N » et « C x C », ou « D x N » et « D x C ».
     """
     groups = defaultdict(list)
     for o in orders:
         if o.action in POPULATION_CARGO_ACTIONS:
-            groups[CATALOGUE[o.action].phase, o.subject].append(o.id)
-    return tuple(sorted(tuple(sorted(ids)) for ids in groups.values() if len(ids) > 1))
+            groups[CATALOGUE[o.action].phase, o.subject].append(o)
+    allowed = ({Action.LOAD_POPULATION, Action.LOAD_CONVERTS}, {Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS})
+    return tuple(sorted(tuple(sorted(o.id for o in group)) for group in groups.values()
+                        if len(group) > 1 and not (pairs and len(group) == 2 and {o.action for o in group} in allowed)))
 
 
 def _opening_treasure_unload(state: Snapshot, player: str, item_id: str) -> Optional[EngineTreasure]:
@@ -3704,23 +3711,29 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
         if deferred is not None and ident in deferred:
             deferred[ident] = Counter(forces[ident])
             continue
-        _robot_attack_conflict(ident, forces[ident], worlds, robotized, captured, events, kills)
+        _robot_attack_conflict(ident, forces[ident], worlds, robotized, captured, events, kills, up=cars is not None)
     return frozenset(robotized), kills
 
 
-def _robot_attack_conflict(ident, forces, worlds, robotized, captured, events, kills) -> None:
+def _robots_lost(humans, robots, up) -> int:
+    """Robots détruits par des populations : un pour 4 (NBL-D82) ; `complet/1` (`up`) : le reste en détruit un (NBL-D397).
+    """
+    return min(robots, (humans + 3) // 4 if up else humans // 4)
+
+
+def _robot_attack_conflict(ident, forces, worlds, robotized, captured, events, kills, *, up=False) -> None:
     """Conflit des robots lancés au poids 14 sur un monde : A4 entre plusieurs joueurs (NBL-D201), sinon l'attaque
     seule (`_robot_assault`). Lot Q, bloc C (Q17, NBL-D237) : sans condition sur le monde (robots changés aux poids
     précédents, tir sur ses populations), lu tel qu'il est au moment du conflit."""
     if len(forces) > 1:
-        _concurrent_robot_attacks(ident, forces, worlds, robotized, captured, events, kills)
+        _concurrent_robot_attacks(ident, forces, worlds, robotized, captured, events, kills, up=up)
     else:
         (player, robots), = forces.items()
         _robot_assault(ident, robots, player, worlds, robotized, captured, events, kills,
-                       "14", "monde_vide_apres_attaque")
+                       "14", "monde_vide_apres_attaque", up=up)
 
 
-def _resolve_deferred_attacks(deferred, worlds, robotized, captured, events) -> tuple:
+def _resolve_deferred_attacks(deferred, worlds, robotized, captured, events, *, up=False) -> tuple:
     """Lot Q, bloc C (Q19, NBL-D223, NBL-D239) : conflits des attaques de robots sur les mondes bombés au même tour.
 
     R02 § VIII.1 p. 47 : la bombe est un acte de combat appliqué avec les dégâts du poids 14 (« Résolution des
@@ -3731,7 +3744,7 @@ def _resolve_deferred_attacks(deferred, worlds, robotized, captured, events) -> 
     robotized, kills = set(robotized), Counter()
     for ident, forces in sorted(deferred.items()):
         if forces:
-            _robot_attack_conflict(ident, forces, worlds, robotized, captured, events, kills)
+            _robot_attack_conflict(ident, forces, worlds, robotized, captured, events, kills, up=up)
     return frozenset(robotized), kills
 
 
@@ -3788,7 +3801,7 @@ def robot_attack_clash(forces, world_owner=None, world_robots=0):
 
 
 def _concurrent_robot_attacks(ident, forces, worlds, robotized, captured, events, kills, phase="14",
-                              emptied="monde_vide_apres_attaque"):
+                              emptied="monde_vide_apres_attaque", *, up=False):
     """Lot I (NBL-D201) : attaques de robots de plusieurs joueurs sur un même monde au même tour.
 
     Les robots lancés s'affrontent d'abord entre eux, simultanément, comme des forces de robots concurrentes (A4,
@@ -3807,7 +3820,7 @@ def _concurrent_robot_attacks(ident, forces, worlds, robotized, captured, events
         events.append(Event(phase, "robots_detruits", ident, player, rival, lost))
     if not owned:
         if survivors:
-            _robot_assault(ident, survivors, winner, worlds, robotized, captured, events, kills, phase, emptied)
+            _robot_assault(ident, survivors, winner, worlds, robotized, captured, events, kills, phase, emptied, up=up)
         return winner if survivors else None
     if survivors:
         if w.owner != winner:
@@ -3822,13 +3835,14 @@ def _concurrent_robot_attacks(ident, forces, worlds, robotized, captured, events
     return None
 
 
-def _robot_assault(ident, robots, player, worlds, robotized, captured, events, kills, phase, emptied) -> None:
+def _robot_assault(ident, robots, player, worlds, robotized, captured, events, kills, phase, emptied, *,
+                   up=False) -> None:
     """Robots d'un joueur arrivés sur un monde : conflit de l'attaque de robots (lot R5), partagé avec le lot R8.
 
     Lot R5 (poids 14, `phase` "14") ; lot R8 (poids 5, robots déchargés « traités comme une attaque de robots »,
     § IV.2 p. 15, NBL-D138). Sur son monde robotisé, renfort ; contre les robots d'un autre propriétaire, le plus
     grand nombre l'emporte avec la différence (A4 en duel) ; sur un monde humain ou vide, chaque robot tue 4
-    populations et 4 populations tuent un robot (arrondi inférieur, NBL-D82). S'il reste des robots, le monde est
+    populations et 4 populations tuent un robot (`_robots_lost`, NBL-D82). S'il reste des robots, le monde est
     robotisé et passe au joueur avec ses protections ; un monde vidé devient neutre (`emptied` : nom de
     l'évènement). `robotized` (ensemble) et `kills` (2 points par population humaine tuée) changent sur place.
     """
@@ -3848,7 +3862,7 @@ def _robot_assault(ident, robots, player, worlds, robotized, captured, events, k
         owner, population = clash.winner, clash.robots
     else:
         # § VI.5.1 p. 31 : « 1 robot tue 4 populations et réciproquement 4 populations tuent 1 robot ».
-        killed, lost = min(w.population, 4 * robots), min(robots, w.population // 4)
+        killed, lost = min(w.population, 4 * robots), _robots_lost(w.population, robots, up)
         kills[player] += 2 * killed
         if killed:
             events.append(Event(phase, "populations_tuees", ident, player, w.owner, killed))
@@ -3899,7 +3913,7 @@ def _humans_on_robots(ident, humans, worlds, robotized, events, kills, built=Non
         worlds[ident] = w = replace(w, population=w.population + built[ident])
         events.append(Event("5", "arrivee_robots_construits", ident, w.owner, amount=built.pop(ident)))
     robots = w.population
-    killed, lost = min(humans, 4 * robots), min(robots, humans // 4)
+    killed, lost = min(humans, 4 * robots), _robots_lost(humans, robots, mines)
     if killed:
         kills[w.owner] += 2 * killed
         events.append(Event("5", "populations_tuees", ident, w.owner, None, killed))
@@ -3953,7 +3967,7 @@ def robot_emigration_clash(ident, forces, events) -> tuple:
 
 def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events, kills, landings=frozenset(),
                                landing_kills=None, forces=None, meetings=frozenset(), neutral=None, built=None, *,
-                               assault=False):
+                               assault=False, home_built=frozenset()):
     """Lot R6 : robots émigrés au poids 5, « traités comme une attaque de robots » (R02 § IV.2 p. 15, § VII.4 p. 44).
 
     `_check_orders` n'admet que deux arrivées : un monde robotisé du même propriétaire, où les robots
@@ -4002,7 +4016,7 @@ def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captu
                 events.append(Event("5", "arrivee_robots_construits", ident, w.owner, amount=built.pop(ident)))
             here = Counter()
             winner = _concurrent_robot_attacks(ident, forces[ident], worlds, robotized, captured, events, here,
-                                               "5", emptied)
+                                               "5", emptied, up=assault and ident not in home_built)
             kills.update(here)
             if landing_kills is not None and any(e.kind == "dechargement_robots" and e.target == ident
                                                  and e.player == winner for e in events):
@@ -4019,7 +4033,7 @@ def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captu
             here = Counter()
             _robot_assault(ident, robots, player, worlds, robotized, captured, events, here,
                            "5", "monde_vide_apres_emigration_de_robots" if neutral is None or ident in neutral
-                           else emptied)
+                           else emptied, up=assault and ident not in home_built)
             kills.update(here)
             if landing_kills is not None and any(e.kind == "dechargement_robots" and e.target == ident
                                                  and e.player == player for e in events):
@@ -4038,14 +4052,14 @@ def _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captu
                 events.append(Event("5", "arrivee_robots_construits", ident, w.owner, amount=built.pop(ident)))
             here = Counter()
             _robot_assault(ident, robots, player, worlds, robotized, captured, events, here,
-                           "5", emptied)
+                           "5", emptied, up=assault and ident not in home_built)
             kills.update(here)
             if landing_kills is not None:
                 landing_kills.update({who: points // 2 for who, points in here.items() if points})
             continue
         if w.owner is not None or ident in robotized:  # Contrôlé par `_check_orders` (NBL-D93).
             raise UnsupportedScenario("emigration_robots_monde_d_autrui_hors_tranche")
-        killed, lost = min(w.population, 4 * robots), min(robots, w.population // 4)
+        killed, lost = min(w.population, 4 * robots), _robots_lost(w.population, robots, assault and ident not in home_built)
         if killed:
             kills[player] += 2 * killed
             events.append(Event("5", "populations_tuees", ident, player, None, killed))
@@ -4594,7 +4608,7 @@ def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outc
             continue
         if world.mining_capacity and not mines:
             raise UnsupportedScenario("cargaison_populations_et_mine_hors_tranche")
-        if world.id in robotized:
+        if world.id in robotized and not mines:  # `complet/1` : ils combattent les robots (NBL-D401).
             # § V.3 p. 24 : « Il en va de même si des populations humaines sont déchargées sur un monde robotisé ».
             raise UnsupportedScenario("dechargement_sur_monde_robotise_hors_tranche")
         carried = cargo.get(fleet.id, 0)
@@ -5142,17 +5156,12 @@ def _unload_complete_cargo(orders, worlds, fleets, cargo, aboard, robots, roboti
                            robot_sender, landings, forces, outcome, events, grants) -> None:
     """Lot S1 (NBL-D280), poids 5 de `complet/1` : chaque déchargement suit la règle de sa chaîne.
 
-    « D x C » et « D x P » suivent C5 (son propre monde, NBL-D131, déchargeur déclaré ou monde vide, NBL-D396) ; « D x N » suit C1 à C4 (propriétaire, déchargeur
-    déclaré, monde vide pris, NBL-D110, NBL-D121, NBL-D126) ; « D x R » suit R8 (NBL-D138). Des convertis déchargés sur
-    un monde robotisé (I29) relèvent du lot S2 (PC22) : levée `dechargement_sur_monde_robotise_hors_tranche`, comme
-    pour les non-convertis.
+    « D x C » et « D x P » suivent C5 (son propre monde, NBL-D131, déchargeur déclaré ou monde vide, NBL-D396) ;
+    « D x N » suit C1 à C4 (propriétaire, déchargeur déclaré, monde vide pris, NBL-D110, NBL-D121, NBL-D126) ;
+    « D x R » suit R8 (NBL-D138). Des humains déchargés sur un monde robotisé combattent les robots avec les émigrés
+    (`_humans_on_robots`, NBL-D236, NBL-D401).
     """
     faith = tuple(o for o in orders if o.action in (Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS))
-    for o in faith:
-        world = worlds[fleets[o.subject].world]
-        if (world.id in robotized and (world.owner == o.player or (world.owner, o.player) in grants)
-                and aboard.get(o.subject, 0) + cargo.get(o.subject, 0)):
-            raise UnsupportedScenario("dechargement_sur_monde_robotise_hors_tranche")
     _unload_missionary_cargo(faith, worlds, fleets, cargo, aboard, incoming, arriving, outcome, events, mines=True,
                              grants=grants)
     _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outcome, events, grants, capture=True,
@@ -5810,8 +5819,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         robots = robotized
     if faith_deaths:
         _apply_faith_deaths(events, before_robots, humans_on_robots, converts, contested, jihad_targets(ledger), martyrs)
+    home_built = frozenset()
     if complete_supported(state.profile):
         # NBL-D389 : des robots construits sur son monde humain l'attaquent, comme des robots déchargés (NBL-D138).
+        home_built = frozenset(set(arriving_built) - set(robotized) - set(robots_in))  # NBL-D397 : arrondi inférieur.
         for ident in sorted(set(arriving_built) - set(robotized)):
             count, builder = arriving_built.pop(ident), builders[ident]
             robots_in[ident] += count
@@ -5823,7 +5834,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         robotized = _resolve_robot_emigrations(robots_in, robot_sender, worlds, robotized, captured, events,
                                                emigration_kills, frozenset(robot_landings), landing_kills,
                                                robot_forces, robot_meetings, robot_neutral, arriving_built,
-                                               assault=complete_supported(state.profile))
+                                               assault=complete_supported(state.profile), home_built=home_built)
         robots = robotized
         if faith_deaths:
             _apply_faith_deaths(events, before_robots, humans_here, converts, contested, jihad_targets(ledger), martyrs)
@@ -6675,7 +6686,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if faith_deaths:  # NBL-D336, avant les attaques de robots qui attendaient la bombe.
             _apply_faith_deaths(events, before_bombs, humans_here, converts, contested, jihad_targets(ledger), martyrs)
     if deferred_attacks:
-        robotized, attack_kills = _resolve_deferred_attacks(deferred_attacks, worlds, robotized, captured, events)
+        robotized, attack_kills = _resolve_deferred_attacks(deferred_attacks, worlds, robotized, captured, events,
+                                                            up=complete_supported(state.profile))
         robotron_kills.update(attack_kills)
         robots = robotized
     if bareme is not None:
@@ -7014,6 +7026,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             merchant_awards = trade_points(
                 state.game, state.turn, events, opening_owners, trade_markets, phases, players, draw,
                 stocks_before_deliveries=stocks_before_deliveries, any_market=complete_supported(state.profile),
+                own_reloads=complete_supported(state.profile),
             )
         except TradeOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
