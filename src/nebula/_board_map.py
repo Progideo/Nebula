@@ -6,7 +6,7 @@ from html import escape
 from typing import Callable, Mapping, Optional
 
 from ._board_paths import Danger, ships, world_order
-from ._board_place import arrange, faults
+from ._board_place import arrange, faults, gap
 from ._player_map import connections, world_status
 from .annexes import MAX_CELL, PlayerNote, WorldNote
 from .knowledge import BlackHoleIntel, Knowledge, MevaWorldDetails, NamedWorldIntel, published_budget
@@ -350,8 +350,10 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
         wrapped |= {(one, other), (other, one)}
         for start, end in ((one, other), (other, one)):
             (x, y), (gx, gy), (hx, hy) = places[start], grid[start], grid[end]
-            step = [0 if not d else (1 if d > 0 else -1) * (-1 if abs(d) > max(1, size // 2) else 1)
-                    for d, size in zip((hx - gx, hy - gy), sizes)]
+            # Sans la taille du tore, deux mondes publiés reliés de loin se touchent par le bord : l'amorce part à l'opposé.
+            short = [d if size or abs(d) < 2 or not {one, other} <= exact else -d
+                     for d, size in zip(gap(grid[start], grid[end], sizes), sizes)]
+            step = [(d > 0) - (d < 0) for d in short]
             ex, ey = x + step[0] * PITCH * .47, y + step[1] * PITCH * .47
             drawn.append(f'<line class="bord{" defaut" if flaw else ""}" x1="{x}" y1="{y}" x2="{ex:.0f}" y2="{ey:.0f}"/>'
                          f'<text class="renvoi" x="{x + step[0] * PITCH * .52:.0f}" y="{y + step[1] * PITCH * .52:.0f}">'

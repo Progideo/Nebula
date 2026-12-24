@@ -1,7 +1,9 @@
 """Placement automatique des mondes sans coordonnées, par recherche locale reproductible (NBL-D382)."""
 
+from functools import lru_cache
 from math import exp
 from random import Random
+from threading import Lock
 from typing import Iterable, Mapping
 
 from ._board_paths import world_order
@@ -12,12 +14,18 @@ _LENGTHS = (1, 1, 1, 1, 2, 2, 3, 4)  # Longueurs de liaison essayées, les plus 
 _FAULT = 8  # Prix d'un défaut, face à 1 par case de longueur en trop.
 _HOT, _COLD = 4.0, .25
 # Des bornes en nombre d'essais, pas en secondes : la même carte donne toujours la même proposition.
-_STEPS, _STARTS = 20000, 8
+_STEPS, _STARTS = 20000, 6
+_ONE = Lock()  # Un seul calcul à la fois : les autres joueurs gardent un site réactif.
 
 
 def gap(a: Cell, b: Cell, sizes) -> Cell:
     """Écart le plus court de `a` à `b`, en passant par le bord si la taille du tore est connue."""
-    return tuple((n - m + size // 2) % size - size // 2 if size else n - m for m, n, size in zip(a, b, sizes))
+    return tuple(n - m if not size else _short(n - m, size) for m, n, size in zip(a, b, sizes))
+
+
+def _short(step: int, size: int) -> int:
+    turned = (step + size // 2) % size - size // 2
+    return -turned if 2 * abs(turned) == size and (step > 0) != (turned > 0) else turned  # Demi-tour : même trait dans les deux sens.
 
 
 def straight(step: Cell) -> bool:
@@ -175,7 +183,14 @@ def _total(board: _Board, movable) -> tuple[int, int]:
 
 
 def arrange(fixed: Mapping[str, Cell], start: Mapping[str, Cell], edges, sizes) -> dict[str, Cell]:
-    """Meilleure place trouvée pour chaque monde de `start` : liaisons droites, puis sans monde en travers, puis courtes."""
+    """Meilleure place trouvée pour chaque monde de `start`, jamais moins bonne que `start` : peu de défauts, puis liaisons courtes."""
+    with _ONE:
+        return dict(_arrange(tuple(fixed.items()), tuple(start.items()), tuple(edges), tuple(sizes)))
+
+
+@lru_cache(maxsize=32)
+def _arrange(fixed, start, edges, sizes) -> tuple[tuple[str, Cell], ...]:
+    fixed, start = dict(fixed), dict(start)
     beside: dict[str, list[str]] = {ident: [] for ident in (*fixed, *start)}
     for one, other in edges:
         beside[one].append(other)
@@ -183,7 +198,13 @@ def arrange(fixed: Mapping[str, Cell], start: Mapping[str, Cell], edges, sizes) 
     if all(sizes) and sizes[0] * sizes[1] < len(beside):
         sizes = (0, 0)
     free, best = sorted(start, key=world_order), None
-    for attempt in range(_STARTS):
+    board = _Board(fixed, beside, sizes)
+    spots = {ident: _key(cell, sizes) for ident, cell in start.items()}
+    if len({*spots.values(), *board.taken}) == len(beside):
+        for ident, cell in spots.items():
+            board.put(ident, cell)
+        best = _total(board, free), None
+    for attempt in range(_STARTS if best is None or best[0] != (0, 0) else 0):
         board, dice = _Board(fixed, beside, sizes), Random(attempt)
         _build(board, free, start, dice)
         found = _anneal(board, free, dice, _STEPS)
@@ -191,7 +212,7 @@ def arrange(fixed: Mapping[str, Cell], start: Mapping[str, Cell], edges, sizes) 
             best = found
         if not best[0][0]:
             break
-    return _unfolded(fixed, best[1], beside, free, sizes)
+    return tuple((start if best[1] is None else _unfolded(fixed, best[1], beside, free, sizes)).items())
 
 
 def _unfolded(fixed, at, beside, free, sizes) -> dict[str, Cell]:

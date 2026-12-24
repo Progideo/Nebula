@@ -375,7 +375,9 @@ def proposal_panel(desk, proposal) -> str:
                     for (one, other), why in proposal.faults.items())
     mine = any(note.x is not None for note in desk.world_notes.values())
     places = " ".join(f"{ident}:{x}:{y}" for ident, (x, y) in proposal.places.items())
-    return (f'<h2>Placement automatique</h2><p>{plural(proposal.moved, "monde")} {"changent" if proposal.moved > 1 else "change"} de place. '
+    moved = (f'{plural(proposal.moved, "monde")} {"changent" if proposal.moved > 1 else "change"} de place.' if proposal.moved else
+             "Le calcul ne trouve pas mieux que votre carte actuelle : rien ne change.")
+    return (f'<h2>Placement automatique</h2><p>{moved} '
             f'{result}</p>{f"<ul>{flaws}</ul>" if flaws else ""}'
             f'<p class="{"condition" if mine else "muted"}">Rien n’est encore enregistré. C’est une proposition, pas la vraie position des mondes.'
             f'{" La garder remplace aussi les places que vous avez choisies." if mine else ""}</p>'

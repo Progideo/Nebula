@@ -17,6 +17,7 @@ from urllib.parse import urlencode, urlsplit
 
 from nebula import _board_map
 from nebula._board_paths import Danger, best_path, dangers, distances
+from nebula._board_place import between
 from nebula._board_web import Board, _arranged
 from nebula._player_map import connections
 from nebula.galaxy import GalaxySpec, generate_galaxy
@@ -181,6 +182,28 @@ class MapTests(unittest.TestCase):
             self.assertLessEqual(len(crossed), 0 if found.sized else 4, seed)
             sized += found.sized
         self.assertGreater(sized, 0)
+
+    def test_placement_automatique_jamais_moins_bon(self):
+        """Une carte déjà parfaite ne change pas ; une demi-longueur de tore se lit pareil dans les deux sens."""
+        galaxy = generate_galaxy(GalaxySpec(12, 12, 45, 3, 1), 1)
+        worlds = tuple(world(w.id, 1, w.links, None, w.position if n % 5 else None) for n, w in enumerate(galaxy.worlds))
+        notes = {w.id: WorldNote(x=w.position[0], y=w.position[1]) for w in galaxy.worlds}
+        found = _board_map.propose(worlds, notes)
+        self.assertEqual((found.sized, found.moved, dict(found.faults)), (True, 0, {}))
+        for a, b in (((0, 0), (0, 2)), ((1, 3), (1, 1)), ((3, 0), (1, 2))):
+            self.assertEqual(sorted(between(a, b, (4, 4))), sorted(between(b, a, (4, 4))))
+
+    def test_amorces_de_bord_dans_la_bonne_direction(self):
+        """Largeur 12 connue, hauteur inconnue : l'amorce part à gauche et vers le bas, comme le chemin le plus court."""
+        worlds = (world("1", 1, ("2",), None, (0, 0)), world("2", 1, ("1",), None, (11, 0)),
+                  world("5", 1, (), None, (5, 0)), world("3", 1, ("4",), None, None), world("4", 1, ("3",), None, None))
+        notes = {"3": WorldNote(x=0, y=1), "4": WorldNote(x=9, y=4)}
+        scene = _board_map.Scene(Knowledge("p", "moi", 1, 3, worlds, (), ()), notes=notes)
+        self.assertEqual(_board_map.layout(worlds, notes).cut[1], (0, 0))
+        page = _board_map.render_map(scene, lambda w: "#")
+        stubs = [tuple(map(float, s)) for s in re.findall(r'<line class="bord" x1="(\d+)" y1="(\d+)" x2="(\d+)" y2="(\d+)"', page)]
+        self.assertEqual([((x2 > x1) - (x2 < x1), (y2 > y1) - (y2 < y1)) for x1, y1, x2, y2 in stubs],
+                         [(-1, 1), (1, -1)])
 
     def test_placement_automatique_impossible(self):
         """Deux mondes publiés trop mal placés pour leur voisin commun : la liaison imparfaite est dite."""
