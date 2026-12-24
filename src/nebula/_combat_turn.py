@@ -34,6 +34,13 @@ def valid_combat_levels(player: "CombatPlayer") -> bool:
             and type(player.defence) is int and 1 <= player.defence <= def_max)
 
 
+def with_neutral(players):
+    """NBL-D347 : le joueur neutre, clé `None`, au niveau 1 de chaque technologie (R02 § VII.2 p. 41 : « d'aucune
+    classe spéciale »). Un calcul de combat qui le reçoit admet les cibles et les embuscades neutres."""
+    from .coloniser import CombatPlayer
+    return {**players, None: CombatPlayer("", "neutre", 1, 1, 1, 1)}
+
+
 def jihad_bonus(jihads: Mapping[str, str], shooter: Optional[str], victim: Optional[str]) -> int:
     """NBL-D63 : +4 en ATT quand le tireur est un Missionnaire en Jihad contre le propriétaire visé."""
     return JIHAD_ATTACK_BONUS if victim is not None and jihads.get(shooter) == victim else 0

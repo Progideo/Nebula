@@ -2,7 +2,7 @@ from dataclasses import replace
 from itertools import permutations
 import unittest
 
-from nebula.industry_blockade import Blockade, BlockadeOutsideSlice, industry_blockade
+from nebula.industry_blockade import Blockade, industry_blockade
 from nebula.ordinary_capture import OrbitFleet
 
 
@@ -46,7 +46,7 @@ class IndustryBlockadeTests(unittest.TestCase):
                          Blockade(1, 24))
         self.assertEqual(industry_blockade("Gaskor", 30, 100, 25, 0, 0, (friendly,)), Blockade(0, 25))
 
-    def test_entrees_invalides_et_flotte_neutre_armee_refusee(self):
+    def test_entrees_invalides_et_flotte_neutre_armee(self):
         enemy = OrbitFleet("E1", "E", 8, 0, False)
         with self.assertRaisesRegex(ValueError, "etat_de_blocage_invalide"):
             without_resource_limit("D", True, 0, 0, ())
@@ -54,6 +54,8 @@ class IndustryBlockadeTests(unittest.TestCase):
             without_resource_limit("D", 12, 0, 0, (enemy,), alliances=frozenset({("E",)}))
         with self.assertRaisesRegex(ValueError, "flotte_de_blocage_invalide"):
             without_resource_limit("D", 12, 0, 0, (enemy, enemy))
-        with self.assertRaisesRegex(BlockadeOutsideSlice, "flotte_neutre_hors_tranche_de_blocage"):
-            without_resource_limit("D", 12, 0, 0, (replace(enemy, owner=None),))
+        # NBL-D346 : les VC du neutre bloquent comme ceux d'un ennemi, quelle que soit la posture publiée.
+        for peaceful in (False, True):
+            self.assertEqual(without_resource_limit("D", 12, 0, 0, (replace(enemy, owner=None, peaceful=peaceful),)),
+                             Blockade(8, 4))
         self.assertEqual(without_resource_limit("D", 12, 0, 0, (replace(enemy, owner=None, vc=0),)), Blockade(0, 12))

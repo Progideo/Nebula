@@ -725,7 +725,6 @@ par le moteur y figure.
 | `emigration_robots_et_populations_hors_tranche` | interaction S2 | PC10, PC11 (I1 à I3) | robots et Foi |
 | `martyrs_plusieurs_fois_hors_tranche` | interaction S2 | PC14 (I9) | plusieurs Foi |
 | `embuscade_multiple_ou_neutre_hors_tranche` | interaction S2 | PC17 (I32) | embuscade et blocage du neutre |
-| `flotte_neutre_hors_tranche_de_blocage` | interaction S2 | PC17 (I32) | embuscade et blocage du neutre |
 | `attaque_robots_mine_hors_tranche` | interaction S2 | PC18 (I26) | mines |
 | `bombe_mine_hors_tranche` | interaction S2 | PC18 (I26) | mines |
 | `cargaison_populations_et_mine_hors_tranche` | interaction S2 | PC18 (I26) | mines |
@@ -1552,6 +1551,16 @@ Jihad. Restent hors tranche : tirs, robots et cargaisons de populations sur une 
   `tir_protections_flotte_vide_hors_tranche` 1.
 - **Graines** : 601 à 612 (mondes), 701 à 712 (flottes), dix parties chacune ; 801 à 806 (`--moyen`), 811 à 813 (flottes) et
   821 à 823 (mondes) avec `--reprise`, cinq parties chacune.
+
+### 5.11 Revue face aux règles, lot 1 : neutre, mines, robots
+
+- **Règles** : NBL-D346 à NBL-D351. I26, I27 (mines) et I32 (neutre) sont codés ; les tableaux des § 2 et 5.8 gardent les
+  codes des autres profils.
+- **Mesure** (`tests/parties_entieres_mesure.py`, graines 1 à 4, 25 parties chacune, les deux dernières avec trésors) : 100
+  parties terminées, 0 arrêtée ; 119 tours sur 2 000 avec un ordre sans effet (6 %).
+- **Cas restants** : `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` 52 ;
+  `embuscade_revisite_extremite_hors_tranche` 37 ; `traversee_trou_noir_hors_tranche` 28 ;
+  `interaction_en_trajet_hors_tranche` 9 ; `budget_de_production_insuffisant` 2.
 
 ## 6. Risques principaux
 

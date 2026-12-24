@@ -228,7 +228,7 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
             declarer = suppressed.get(ident) if suppressed else None
             shield = None
             if declarer is None and site.owner != victim.owner and (site.vi or site.vp):
-                if not extended or site.owner is None:
+                if not extended or site.owner not in players:
                     raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
                 # Lot Q (Q22, NBL-D244) : les VI et VP d'un autre joueur embusquent, sauf alliance déclarée par lui.
                 if (site.owner, victim.owner) not in alliances:
@@ -265,8 +265,8 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
                 survivor = replace(victim, vc=hulls.vc, vt=hulls.vt, cargo_mp=hulls.cargo)
                 attacks[victim.id] = Ambush(step, ident, defender.id, survivor, damage)
                 continue
-            if any(f.owner is None for f in shooters):
-                # Le joueur neutre embusque (§ VII.2 p. 41), mais sans niveau d'ATT : hors tranche.
+            if any(f.owner not in players for f in shooters):
+                # Le joueur neutre embusque (§ VII.2 p. 41) avec `with_neutral` seulement (NBL-D347).
                 raise AmbushOutsideSlice("embuscade_multiple_ou_neutre_hors_tranche")
             hulls, leg = _strike(step, ident, shooters, shield, current, players)
             if not (hulls.vc + hulls.vt) and not fallback:

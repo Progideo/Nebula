@@ -143,14 +143,6 @@ class PlayerTurn:
     # contrôle le lot comme le dépôt (`knowledge.validate`, NBL-D104, NBL-D157). Données propres du joueur.
     fiche_role: Optional[str] = None
     fiche_car: Optional[int] = None
-    # Seconde revue de S1 (NBL-D318) : mondes du joueur dont une avance minière attend au registre (NBL-D307), pour
-    # que l'aperçu du brouillon contrôle le lot comme le dépôt ; vide hors de `complet/1`.
-    fiche_pending_mines: frozenset = frozenset()
-
-
-def _own_pending_mines(initial, player) -> frozenset:
-    """NBL-D307 : mondes du joueur dont une avance minière de MEVA attend au registre de l'instantané."""
-    return frozenset(ident for ident, owner, _ in getattr(initial.exploration, "mining", ()) if owner == player)
 
 
 @dataclass(frozen=True)
@@ -551,16 +543,12 @@ class GameTurns:
             own_role = next((p.role for p in turn.initial.players if p.id == player), None)
             # NBL-D157 : la CAR de la fiche borne la place d'une flotte qui charge des MP.
             own_car = next((p.car for p in turn.initial.players if p.id == player), None)
-            # NBL-D307 (revue de S1, M1) : dans `complet/1`, les mondes du joueur dont une avance minière de MEVA
-            # attend au registre de l'Explorateur (donnée propre, comme la CAR) ; aucun argument ailleurs.
-            fiche = ({"own_pending_mines": _own_pending_mines(turn.initial, player)}
-                     if complete_supported(turn.initial.profile) else {})
             if treasure_web_supported(turn.initial.profile):
                 candidates = frozenset(t.id for t in published.own_treasures
                                        if t.location is TreasureLocation.FLEET)
                 review = validate(published.knowledge, turn.initial.profile, orders,
                                   foreign_fleets=published.foreign_fleets, own_unloadable_treasures=candidates,
-                                  own_role=own_role, own_car=own_car, **fiche)
+                                  own_role=own_role, own_car=own_car)
                 if isinstance(orders, tuple) and all(order_shape(o) and o.player == player for o in orders):
                     unavailable = tuple(sorted(o.id for o in orders
                                                if o.action in (Action.LOAD_TREASURE, Action.UNLOAD_TREASURE)
@@ -576,12 +564,12 @@ class GameTurns:
                 )
                 review = validate(published.knowledge, turn.initial.profile, orders,
                                   foreign_fleets=published.foreign_fleets, own_unloadable_treasures=owned,
-                                  own_role=own_role, own_car=own_car, **fiche)
+                                  own_role=own_role, own_car=own_car)
             elif transfer_supported(turn.initial.profile):
                 review = validate(published.knowledge, turn.initial.profile, orders,
-                                  foreign_fleets=published.foreign_fleets, own_role=own_role, own_car=own_car, **fiche)
+                                  foreign_fleets=published.foreign_fleets, own_role=own_role, own_car=own_car)
             else:
-                review = validate(published.knowledge, turn.initial.profile, orders, own_role=own_role, own_car=own_car, **fiche)
+                review = validate(published.knowledge, turn.initial.profile, orders, own_role=own_role, own_car=own_car)
             if review.accepted:
                 undisclosed_targets = tuple(sorted(o.id for o in orders
                                                    if (o.action in (Action.GIFT_FLEET, Action.GIFT_WORLD)
@@ -699,9 +687,7 @@ class GameTurns:
             return PlayerTurn(number, turn.deadline, view, turn.initial.profile,
                               None if submission is None else submission.receipt,
                               turn.batch is not None, turn.cutoff_observed_at is not None, own_role,
-                              me.role if me is not None else None, me.car if me is not None else None,
-                              **({"fiche_pending_mines": _own_pending_mines(turn.initial, player)}
-                                 if complete_supported(turn.initial.profile) else {}))
+                              me.role if me is not None else None, me.car if me is not None else None)
 
     def referee_turn(self, actor: str, number: Optional[int] = None) -> RefereeTurn:
         """Suivi privé destiné à l'arbitre ou à l'administrateur de garde ONR."""

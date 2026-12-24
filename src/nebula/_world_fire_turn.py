@@ -74,7 +74,7 @@ def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType(
         world = worlds[fleet.world]
         if not (fleet.vc + fleet.vt):
             refused.append((o, EMPTY_FLEET))
-        elif world.owner in (None, o.player):
+        elif world.owner == o.player or world.owner not in players:  # NBL-D347 : le neutre se vise dans `complet/1`.
             refused.append((o, NOT_ADMISSIBLE))
         else:
             groups[world.id, world_fire_kind(o.action)].append(o)

@@ -551,12 +551,8 @@ def validate(
     own_unloadable_treasures: frozenset[str] = frozenset(),
     own_role: Optional[str] = None,
     own_car: Optional[int] = None,
-    own_pending_mines: frozenset[str] = frozenset(),
 ) -> Review:
     """Valide la vue publiée, avec une autorisation propre optionnelle au dépôt.
-
-    `own_pending_mines` (NBL-D307, `complet/1` seulement) : mondes du joueur dont une avance minière de MEVA attend
-    au registre de l'Explorateur ; donnée propre, que le dépôt lit sur l'instantané. Sans effet hors de `complet/1`.
 
     `own_role` : classe du joueur lui-même, que le dépôt tient de sa fiche (NBL-D104). Elle fixe
     le coût des industries quand le rapport ne la publie pas (rapport du tour zéro, Pirate).
@@ -675,11 +671,13 @@ def validate(
         arrival = fresh_details(target)
         if arrival is None:
             return "emigration_robots_monde_non_observe_hors_tranche"  # NBL-D93 : issue inconnue.
-        if details.mining_capacity or arrival.mining_capacity:
+        if complete_supported(profile):
+            pass  # NBL-D348, NBL-D350 : mines et mondes d'autrui ou humains, résolus au poids 5.
+        elif details.mining_capacity or arrival.mining_capacity:
             return "emigration_robots_mine_hors_tranche"
-        if arrival.owner == view.player and not robotized(arrival):
+        elif arrival.owner == view.player and not robotized(arrival):
             return "emigration_robots_monde_humain_hors_tranche"
-        if arrival.owner not in (None, view.player):
+        elif arrival.owner not in (None, view.player):
             return "emigration_robots_monde_d_autrui_hors_tranche"
         if any(e.action in EMIGRATIONS and e.target == order.target for e in orders):
             return "emigration_robots_et_populations_hors_tranche"
@@ -733,6 +731,9 @@ def validate(
                 world_probes[order.subject, WORLD_PROBES[order.action]].append(order.id)
 
     neighbours = {f.id: f.world for f in foreign_fleets if f.owner not in (None, view.player)}
+    # NBL-D347 : dans `complet/1`, une flotte neutre est aussi une cible.
+    fire_targets = ({f.id: f.world for f in foreign_fleets if f.owner != view.player}
+                    if complete_supported(profile) else neighbours)
     # NBL-D164 (lot P8) : flottes d'autrui publiées sans vaisseau (enveloppes vides).
     published_empty = {f.id for f in foreign_fleets
                        if not (f.total if isinstance(f, TotalFleet) else f.vc + f.vt)}
@@ -1052,13 +1053,15 @@ def validate(
             # joueur (NBL-D148) ; mines et tir sur les protections du même monde hors tranche (NBL-D151).
             fleet = fleets.get(o.subject)
             details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
-            if details is None or details.owner in (None, view.player):
+            if (details is None or details.owner == view.player
+                    or details.owner is None and not complete_supported(profile)):  # NBL-D347
                 diagnostics.append(Diagnostic("erreur", "tir_monde_ou_orbite_non_autorise", (o.id,)))
-            elif details.mining_capacity:
+            elif details.mining_capacity and not complete_supported(profile):  # NBL-D348
                 diagnostics.append(Diagnostic("erreur", "tir_monde_mine_hors_tranche", (o.id,)))
             elif available_ships(fleet) <= 0:
                 diagnostics.append(Diagnostic("erreur", "flotte_vide_pour_tir", (o.id,)))
-            elif any(p.action is Action.FIRE_PROTECTIONS and p.subject in fleets
+            elif not complete_supported(profile) and any(
+                    p.action is Action.FIRE_PROTECTIONS and p.subject in fleets
                      and fleets[p.subject].world == fleet.world for p in orders):
                 diagnostics.append(Diagnostic("erreur", "tir_monde_et_protections_hors_tranche", (o.id,)))
             elif (o.action is Action.FIRE_POPULATIONS and world_fire_martyrs_supported(profile)
@@ -1071,8 +1074,9 @@ def validate(
         elif o.action is Action.FIRE_PROTECTIONS:
             fleet = fleets.get(o.subject)
             details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
-            if (details is None or details.owner in (None, view.player) or details.mining_capacity
-                    or not (details.vi or details.vp)):
+            if (details is None or details.owner == view.player or not (details.vi or details.vp)
+                    or not complete_supported(profile)  # NBL-D347, NBL-D348
+                    and (details.owner is None or details.mining_capacity)):
                 diagnostics.append(Diagnostic("erreur", "tir_protections_ou_orbite_non_autorise", (o.id,)))
             elif available_ships(fleet) <= 0:
                 diagnostics.append(Diagnostic("erreur", "flotte_vide_pour_tir", (o.id,)))
@@ -1095,7 +1099,7 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "attaque_robots_flotte_ou_orbite_non_autorisee", (o.id,)))
             elif o.amount % 2:
                 diagnostics.append(Diagnostic("erreur", "robots_quantite_non_multiple", (o.id,)))
-            elif details.mining_capacity:
+            elif details.mining_capacity and not complete_supported(profile):  # NBL-D348
                 diagnostics.append(Diagnostic("erreur", "attaque_robots_mine_hors_tranche", (o.id,)))
         elif o.action in (Action.DROP_BOMB, Action.BUILD_BOMB):
             # Lot R7 (R02 § VII.1.4 p. 39) : bombe portée par la flotte publiée (`F#`), monde d'orbite vu au tour
@@ -1125,7 +1129,7 @@ def validate(
         elif o.action in COMBAT_ACTIONS:
             fleet = fleets.get(o.subject)
             if (fleet is None or type(o.target) is not str or o.amount is not None
-                    or neighbours.get(o.target) != fleet.world):
+                    or fire_targets.get(o.target) != fleet.world):
                 diagnostics.append(Diagnostic("erreur", "tir_flottes_ou_orbite_non_autorise", (o.id,)))
             elif available_ships(fleet) <= 0:
                 diagnostics.append(Diagnostic("erreur", "flotte_vide_pour_tir", (o.id,)))
@@ -1204,7 +1208,8 @@ def validate(
                                                          capture=population_capture_supported(profile),
                                                          captures=frozenset(potential_captures),
                                                          converts=convert_cargo_supported(profile),
-                                                         own_role=own_role))
+                                                         own_role=own_role,
+                                                         mines=complete_supported(profile)))  # NBL-D348
     for o, fleet in pc_unloads:
         # Lot M5 (NBL-D56) : la résolution lève `cargaison_pc_insuffisante` si x dépasse la
         # cargaison du poids 9. Pire cas connu : sondage du poids 2 (D10, CAR au moins 1),
@@ -1295,6 +1300,8 @@ def validate(
         ids = tuple(o.id for o in claims if o.action is not Action.BUILD_ROBOTS)
         if gone > present or late > present - gone + built + arrived:
             diagnostics.append(Diagnostic("erreur", "robots_insuffisants", ids))
+        elif complete_supported(profile):
+            pass  # NBL-D351 : le monde vidé par son propriétaire devient neutre.
         elif departed and gone == present:
             diagnostics.append(Diagnostic("erreur", "monde_vide_apres_emigration_de_robots_hors_tranche", ids))
         elif early == present or late == present - gone + built + arrived:
@@ -1342,7 +1349,7 @@ def validate(
             if departures and departures > max(0, w.population - known_converts - excess):
                 diagnostics.append(Diagnostic("erreur", "emigration_de_convertis_hors_tranche",
                                               tuple(o.id for o in claims if o.action is Action.EMIGRATE)))
-        if departures and departures >= survivors + own_arrivals:
+        if departures and departures >= survivors + own_arrivals and not complete_supported(profile):  # NBL-D351
             # Le moteur refuse un monde possédé vidé au poids 5 (`monde_vide_apres_emigration`) :
             # le refuser dès le dépôt évite l'échec du tour gelé.
             diagnostics.append(Diagnostic("erreur", "emigration_videant_le_monde_hors_tranche", emigrations))
@@ -1362,19 +1369,20 @@ def validate(
             diagnostics.append(Diagnostic("condition", "place_a_verifier_au_poids_5", ids))
             continue
         capacity = target.cap + planned_capacity[ident]
-        limit = capacity if target.mining_capacity else capacity + MAX_ARRIVAL_EXCESS
+        strict = target.mining_capacity and not complete_supported(profile)  # NBL-D349
+        limit = capacity if strict else capacity + MAX_ARRIVAL_EXCESS
         incoming = sum(o.amount for o in claims)
         outgoing = planned_departures[ident]
         survivors_min = max(0, min(target.population, target.cap) - outgoing)
         survivors_max = max(0, target.population - outgoing)
         if survivors_min + incoming > limit:
-            reason = "surpopulation_et_mine_hors_tranche" if target.mining_capacity else "surpopulation_a_l_arrivee"
+            reason = "surpopulation_et_mine_hors_tranche" if strict else "surpopulation_a_l_arrivee"
             diagnostics.append(Diagnostic("erreur", reason, ids))
         elif survivors_max + incoming > limit:
             if convert_cargo_supported(profile) and any(o.action in POPULATION_UNLOADS for o in claims):
                 # Lot C5 : un déchargement est exact et aucune mort de l'ouverture n'est garantie (une chance
                 # sur deux par excédentaire) ; le tirage où tous survivent lève à la résolution.
-                reason = "surpopulation_et_mine_hors_tranche" if target.mining_capacity else "surpopulation_a_l_arrivee"
+                reason = "surpopulation_et_mine_hors_tranche" if strict else "surpopulation_a_l_arrivee"
                 diagnostics.append(Diagnostic("erreur", reason, ids))
             else:
                 diagnostics.append(Diagnostic("condition", "place_a_verifier_au_poids_5", ids))
@@ -1413,7 +1421,7 @@ def validate(
         # le brouillon l'annoncent comme le dépôt.
         from ._complete_guard import complete_diagnostics
         diagnostics.extend(Diagnostic(*found) for found in complete_diagnostics(
-            view, orders, own_role=own_role, own_car=own_car, own_pending_mines=own_pending_mines))
+            view, orders, own_role=own_role, own_car=own_car))
     return Review(tuple(diagnostics))
 
 
@@ -1560,7 +1568,7 @@ def _author_parity(view, profile, orders, foreign_fleets, own_car, own_role) -> 
     if crossed_routes_supported(profile):
         occupied = {f.world for f in foreign_fleets if f.owner != view.player and transit_fleet_armed(f, orders)}
     routes = [o for o in orders if o.action is Action.ROUTE and o.subject in fleets and isinstance(o.path, tuple)]
-    if routes:
+    if routes and not complete_supported(profile):  # `complet/1` : embuscades résolues (NBL-D347).
         ambush = fleet_ambush_supported(profile)
         fired = {fleets[o.subject].world for o in orders if o.action is Action.FIRE_PROTECTIONS and o.subject in fleets}
         # Sans posture de guerre, aucun blocage ne retire de budget : constructions et apports propres sont acquis.
@@ -1668,9 +1676,10 @@ def _author_parity(view, profile, orders, foreign_fleets, own_car, own_role) -> 
         else:
             budget = min(details.industries, details.population, details.mp)
             slack = budget if raisable else min(budget, low)
-        excess = MAX_ARRIVAL_EXCESS if pop_extension and not details.mining_capacity else 0
+        strict = details.mining_capacity and not complete_supported(profile)  # NBL-D349
+        excess = MAX_ARRIVAL_EXCESS if pop_extension and not strict else 0
         if low - slack + sum(o.amount for o in group) > details.cap + excess:
-            code = ("surpopulation_et_mine_hors_tranche" if pop_extension and details.mining_capacity
+            code = ("surpopulation_et_mine_hors_tranche" if pop_extension and strict
                     else "surpopulation_a_l_arrivee")
             found[code].extend(o.id for o in group)
     return [Diagnostic("erreur", code, tuple(sorted(ids))) for code, ids in sorted(found.items())]
@@ -1815,7 +1824,7 @@ def robot_landing_diagnostics(view, orders, foreign_fleets=None) -> list:
 
 
 def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, arrivals, *, rights=False,
-                                  capture=False, captures=frozenset(), converts=False, own_role=None):
+                                  capture=False, captures=frozenset(), converts=False, own_role=None, mines=False):
     """Lot C1 (NBL-D108 à NBL-D113) : chargement et déchargement de non-convertis, d'après le rapport publié.
 
     Seuls sa propre flotte et son propre monde ordinaire, vu au tour, sont admis. Les ordres hors tranche
@@ -1847,16 +1856,16 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
         unloading = o.action in POPULATION_UNLOADS
         if fleet is not None and not isinstance(intel, BlackHoleIntel) and o.action in ROBOT_CARGO_ACTIONS:
             # Lot R8 (NBL-D137, NBL-D138, NBL-D140) : robots, ni arrivées humaines ni surpopulation.
-            found.extend(_robot_cargo_diagnostics(view, o, fleet, details, orders, fleets))
+            found.extend(_robot_cargo_diagnostics(view, o, fleet, details, orders, fleets, mines))
             continue
         if fleet is None or isinstance(intel, BlackHoleIntel):
             code = "flotte_logistique_non_autorisee"
         elif converts:
-            code = _convert_cargo_code(view, o, fleet, details, own_role)
+            code = _convert_cargo_code(view, o, fleet, details, own_role, mines)
         elif capture and details is not None and details.owner is None:
             # § V.3 p. 24 : « soit être en présence d'un monde n'ayant aucune population (ni même un robot) ».
             # Population au poids 5 au plus bas : le plafond (robots : publiée), aucun départ d'un monde neutre.
-            if details.mining_capacity:
+            if details.mining_capacity and not mines:
                 code = "cargaison_populations_et_mine_hors_tranche"  # NBL-D127.
             elif unloading:
                 code = ("dechargement_sur_monde_neutre_peuple" if lowest_population(details)
@@ -1871,7 +1880,7 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
         elif details is None or details.owner != view.player and not rights:
             # § V.3 p. 24 : propriétaire, ou chargeur ou déchargeur déclaré, ou monde vide (lots C3 et C4).
             code = "cargaison_populations_monde_d_autrui_hors_tranche"
-        elif details.mining_capacity:
+        elif details.mining_capacity and not mines:
             code = "cargaison_populations_et_mine_hors_tranche"
         elif robotized(details):
             code = "dechargement_sur_monde_robotise_hors_tranche" if unloading else "aucun_non_converti_sur_monde_robotise"
@@ -1926,7 +1935,7 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
     return found
 
 
-def _robot_cargo_diagnostics(view, o, fleet, details, orders, fleets) -> list:
+def _robot_cargo_diagnostics(view, o, fleet, details, orders, fleets, mines=False) -> list:
     """Lot R8 : refus et conditions de « C x R » et « D x R » d'après le rapport publié (codes de la résolution).
 
     « C x R » (NBL-D137) : son propre monde robotisé vu au tour, hors mine ; un chargeur déclaré ne charge que des
@@ -1943,7 +1952,7 @@ def _robot_cargo_diagnostics(view, o, fleet, details, orders, fleets) -> list:
     if o.action is Action.LOAD_ROBOTS:
         if details is None or details.owner != view.player:
             return error("possession_au_poids_13_requise")
-        if details.mining_capacity:
+        if details.mining_capacity and not mines:
             return error("cargaison_populations_et_mine_hors_tranche")
         if not robotized(details):
             return error("aucun_robot_sur_monde_humain")
@@ -1956,7 +1965,7 @@ def _robot_cargo_diagnostics(view, o, fleet, details, orders, fleets) -> list:
         return error("cargaison_robots_insuffisante")
     if details is None:
         return error("dechargement_robots_monde_non_observe_hors_tranche")
-    if details.mining_capacity:
+    if details.mining_capacity and not mines:
         return error("cargaison_populations_et_mine_hors_tranche")
     if details.owner is None and lowest_population(details):
         return error("dechargement_sur_monde_neutre_peuple")
@@ -1977,7 +1986,7 @@ def _robot_cargo_diagnostics(view, o, fleet, details, orders, fleets) -> list:
         leaving = sum(e.amount for e in orders if e.action in EMIGRATIONS and e.subject == site
                       and type(e.amount) is int)
         low, high = max(0, lowest_population(details) - leaving), max(0, details.population - leaving)
-        if low <= 4 * robots <= high and robots:
+        if low <= 4 * robots <= high and robots and not mines:  # `complet/1` : résolu au poids 5.
             # Exactement 4 populations par robot : les deux camps s'annulent et le monde redevient neutre.
             return error("monde_vide_apres_dechargement_de_robots_hors_tranche")
         found.append(Diagnostic("condition", "population_au_poids_5_a_verifier", (o.id,)))
@@ -1993,7 +2002,7 @@ def _unload_pool(action, fleet) -> int:
     return carried_population(fleet)
 
 
-def _convert_cargo_code(view, o, fleet, details, own_role):
+def _convert_cargo_code(view, o, fleet, details, own_role, mines=False):
     """Lot C5 (NBL-D131, NBL-D135) : refus d'un ordre de populations du profil `missionnaire-cargaison/1`.
 
     Mêmes codes que la résolution (`_unload_missionary_cargo`, `_load_missionary_cargo`) ou que les lots C1 et
@@ -2002,7 +2011,7 @@ def _convert_cargo_code(view, o, fleet, details, own_role):
     """
     if details is None or details.owner != view.player:
         return "cargaison_populations_monde_d_autrui_hors_tranche"
-    if details.mining_capacity:
+    if details.mining_capacity and not mines:
         return "cargaison_populations_et_mine_hors_tranche"
     if o.action is Action.LOAD_CONVERTS and own_role is not None and own_role != "missionnaire":
         return "convertis_reserves_au_missionnaire"
@@ -2144,16 +2153,13 @@ def preview(
     own_unloadable_treasures: frozenset[str] = frozenset(),
     own_role: Optional[str] = None,
     own_car: Optional[int] = None,
-    own_pending_mines: frozenset[str] = frozenset(),
 ) -> Preview:
     """Projette des intentions conditionnelles, jamais des résultats officiels.
 
     `own_role`, `own_car` (lot Q, bloc E, Q36, NBL-D257) : classe et CAR de la fiche, passées à `validate` comme au
-    dépôt ; sans elles, l'aperçu garde le bas de la fourchette du coût des industries et la place non bornée des VT.
-    `own_pending_mines` (NBL-D307) : passé de même à `validate`, sans effet hors de `complet/1`."""
+    dépôt ; sans elles, l'aperçu garde le bas de la fourchette du coût des industries et la place non bornée des VT."""
     review = validate(view, profile, orders, foreign_fleets=foreign_fleets,
-                      own_unloadable_treasures=own_unloadable_treasures, own_role=own_role, own_car=own_car,
-                      own_pending_mines=own_pending_mines)
+                      own_unloadable_treasures=own_unloadable_treasures, own_role=own_role, own_car=own_car)
     if not review.accepted:
         return Preview(review, (), ())
     conditions = {

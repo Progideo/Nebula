@@ -1171,6 +1171,7 @@ def oracle_points(state, result):
         r = records.get(site)
         return r is not None and (r.first_owner == aim or dict(r.possession).get(aim, 0) >= CORRUPTION_TURNS)
 
+    emptied = {e.subject for e in result.events if e.kind == "monde_vide_apres_tir"}
     found = []  # (auteur, nature, victime, monde, nombre)
     grouped, shooters, step = {}, defaultdict(list), None
     for e in result.events:
@@ -1199,7 +1200,9 @@ def oracle_points(state, result):
             step = e.target
         elif k in ("perte_vc_embuscade", "perte_vt_embuscade"):
             f = fleets.get(e.target)
-            author = f.owner if f is not None and f.world == step else worlds[e.target].owner
+            # NBL-D347 : un monde vidé par un tir du même poids est neutre quand ses protections embusquent.
+            author = (f.owner if f is not None and f.world == step
+                      else None if e.target in emptied else worlds[e.target].owner)
             found.append((author, "vaisseaux", e.player, step, e.amount))
     for target, lost in grouped.items():
         victim = fleets[target]
@@ -1211,6 +1214,8 @@ def oracle_points(state, result):
                 found.append((fleets[s].owner, "vaisseaux", victim.owner, victim.world, n))
     expected = {p: Counter() for p in roles}
     for author, nature, victim, site, n in found:
+        if author is None:
+            continue  # NBL-D347 : le neutre combat sans marquer.
         role, c = roles[author], expected[author]
         if role == "robotron":
             c[{"vaisseaux": "vaisseaux_detruits", "populations": "populations_detruites",
