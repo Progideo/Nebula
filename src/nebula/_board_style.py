@@ -124,6 +124,8 @@ summary { cursor: pointer; }
 .ordre .order-form { margin-top: .3rem; }
 .ordre fieldset, .saisie fieldset { border: 0; padding: .2rem 0 .4rem; margin: 0; }
 .ordre legend { display: none; }
+.order-form label { min-width: 0; max-width: 100%; }
+input[type=file] { width: 100%; min-width: 0; }
 .order-form small { flex-basis: 100%; color: var(--muted); line-height: 1.35; }
 .order-form button { font-weight: 700; }
 .flotte { border-top: 1px solid var(--border); padding: .5rem 0; }

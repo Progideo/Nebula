@@ -106,7 +106,11 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   for (const screen of ["carte", "envoi", "joueurs", "messages", "simulateur", "fichiers"]) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(new URL(`/${screen}`, page.url()).href);
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), screen);
+    // Lettres élargies : l'écran doit tenir dans un téléphone, quelle que soit la police installée.
+    assert.ok(await page.evaluate(() => {
+      for (const item of document.querySelectorAll("*")) item.style.letterSpacing = ".08em";
+      return document.documentElement.scrollWidth <= innerWidth;
+    }), screen);
   }
   assert.deepEqual(problems, []);
 });
