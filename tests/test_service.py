@@ -94,12 +94,18 @@ class LaunchTests(unittest.TestCase):
     def test_les_numeros_ne_trahissent_pas_la_carte(self):
         starts = [prepare_start("essai", self.seats(7), seed=seed)[0] for seed in range(6)]
         self.assertGreater(len({frozenset(w.id for w in s.galaxy.worlds if w.black_hole) for s in starts}), 4)
-        last = {str(i) for i in range(141, 148)}
-        beside = 0
+        first, last, homes, beside = {str(i) for i in range(1, 8)}, {str(i) for i in range(141, 148)}, 0, 0
         for start in starts:
             self.assertEqual({w.id for w in start.worlds}, {str(i) for i in range(1, 148)})
+            homes += len(first & set(start.galaxy.starts))
             beside += sum(w.id in last and bool(set(w.links) & set(start.galaxy.starts)) for w in start.galaxy.worlds)
-        self.assertLess(beside, 6 * 7 * 3 // 4)  # Dans l'ordre de création, les 42 bordaient un départ.
+        self.assertLess(homes, 6 * 7 // 4)  # Dans l'ordre de création, les départs seraient les 42 premiers numéros.
+        self.assertLess(beside, 6 * 7 * 3 // 4)
+
+    def test_tresors_selon_le_nombre_de_joueurs(self):
+        sizes = {players: len(treasure_catalogue(players)) for players in range(7, 25)}
+        self.assertEqual((sizes[7], sizes[12], sizes[19], sizes[20], sizes[24]), (73, 108, 171, 199, 199))
+        self.assertTrue(all(0.39 <= size / (21 * players) <= 0.5 for players, size in sizes.items()), sizes)
 
     def test_une_flotte_ne_nomme_pas_le_depart_de_son_joueur(self):
         start, _ = prepare_start("essai", self.seats(7), seed=1)

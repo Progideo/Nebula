@@ -32,6 +32,7 @@ _ADJECTIVES = ("royal", "brillant", "sacré", "ancien", "noir", "perdu", "doré"
 _MORE_NOUNS = ("bague", "gemme", "perle", "potion", "arme", "armure", "sceptre")
 _MORE_ADJECTIVES = ("magique", "légendaire", "merveilleux", "précieux", "ultime")
 _ALL_TREASURES_FROM = 20  # Joueurs. Aucune archive n'en a moins.
+_TREASURES_PER_PLAYER, _FEWEST_TREASURES = 9, 73  # Choix du projet, pour garder la densité des archives (0,4 par monde).
 # Capacités minières de 0 à 9 des mondes neutres, pour cent mondes.
 _MINES = (14, 20, 25, 11, 11, 9, 3, 3, 2, 2)
 
@@ -45,11 +46,11 @@ class Seat:
 
 
 def treasure_catalogue(players: int = _ALL_TREASURES_FROM):
-    """Les 199 trésors d'une grande partie d'origine, sans la Chose ; 73 au-dessous de 20 joueurs, pour garder leur densité."""
-    full = players >= _ALL_TREASURES_FROM
-    nouns = _NOUNS + _MORE_NOUNS if full else _NOUNS
-    adjectives = _ADJECTIVES + _MORE_ADJECTIVES if full else _ADJECTIVES
-    pairs = [(noun, adjective) for noun in nouns for adjective in adjectives]
+    """Les 199 trésors d'une grande partie d'origine, sans la Chose ; au-dessous de 20 joueurs, neuf par joueur, 73 au moins."""
+    pairs = [(noun, adjective) for noun in _NOUNS for adjective in _ADJECTIVES]
+    more = [(noun, adjective) for noun in _NOUNS + _MORE_NOUNS for adjective in _ADJECTIVES + _MORE_ADJECTIVES
+            if (noun, adjective) not in pairs]
+    pairs += more if players >= _ALL_TREASURES_FROM else more[:max(0, _TREASURES_PER_PLAYER * players - _FEWEST_TREASURES)]
     kinds = [kind for kind in SpecialTreasure if kind is not SpecialTreasure.TOME] + [SpecialTreasure.TOME] * 9
     return (*(OrdinaryTreasureSpec(str(i), *pair) for i, pair in enumerate(pairs, 1)),
             *(SpecialTreasureSpec(str(i), kind) for i, kind in enumerate(kinds, len(pairs) + 1)))

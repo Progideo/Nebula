@@ -8888,8 +8888,9 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Mondes neutres** : tous peuplés, plafond de 1 à 500 (114 en moyenne), 0 à 7 MP, mine de 0 à 9, 1 à 4 industries sur 29 % d'entre
   eux, VI et VP seulement là où il y a des industries. Flottes neutres vides, 0,9 par monde.
 - **Trésors** : à partir de 20 joueurs, 199 : quatorze noms, treize adjectifs, quatre diamants, quatre mangeurs de points et neuf tomes. La
-  Chose, que le moteur ne connaît pas, manque. Au-dessous, 73 (choix du projet), pour garder environ 0,4 trésor par monde. Le placement
-  `placement-tresors/2` les pose tous sur des mondes neutres. La FAQ U-3 décrit moitié monde, moitié flotte ; les archives, non.
+  Chose, que le moteur ne connaît pas, manque. Au-dessous, neuf par joueur et 73 au moins (choix du projet), soit 0,4 à 0,5 par
+  monde comme dans les archives. Le placement `placement-tresors/2` les pose tous sur des mondes neutres. La FAQ U-3
+  décrit moitié monde, moitié flotte ; les archives, non.
 - **Remplace** la partie, le monde de départ, les autres mondes, l'équité et les trésors de NBL-D344. Les parties déjà créées ne changent pas.
 - **Tests** : `tests/test_service.py`, classe `LaunchTests`.
 
