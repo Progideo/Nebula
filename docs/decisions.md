@@ -8472,7 +8472,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Décision** (`complet/1`) : les VI ou les VP d'un monde tirent comme une flotte de VC du propriétaire, de même effectif et
   avec ses coefficients ; les tirs contre une même flotte sont concentrés (NBL-D11). L'effectif et la possession du monde sont
   lus au début du poids 14, avant tout tir. Chaque groupe (VI, VP) reçoit un seul ordre exclusif. Un groupe qui a reçu un ordre
-  de tir, même conditionnel ou sans effet, n'embusque pas ce tour. Un groupe vide ne tire pas (`flotte_vide`) et n'agresse
+  de tir, même conditionnel ou sans effet, n'embusque pas ce tour ; l'ordre d'un joueur qui a perdu le monde avant les tirs
+  n'engage pas les protections du nouveau propriétaire. Un groupe vide ne tire pas (`flotte_vide`) et n'agresse
   personne.
 - **Remplace** pour ce profil la limite de NBL-D178 et de NBL-D244. **Tests** : `tests/test_regles_tactique_espionnage.py`.
 
@@ -8489,8 +8490,9 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Sources** : R02 § III.5.1 p. 10, § VI.4.2 p. 30, § VII.1.1 p. 36 ; annexe p. 51 (`VP M_m * N`, `VP M_m * C`).
 - **Décision** (`complet/1`) : les VP visent les non-convertis ou les convertis de leur monde. Aucune protection ne s'interpose,
   la défense est celle du propriétaire et le tir passe après ceux des flottes ennemies. L'auteur marque le barème des populations
-  détruites ; pour un Robotron, le texte lui donne donc +2 par population, comme pour toute autre. Les convertis d'une autre
-  Foi sont des martyrs, et tirer sur eux agresse le Missionnaire concerné. `VP M_m ? C` part si cette Foi agresse l'auteur ou
+  détruites, à la lettre : +2 par population pour un Robotron, et pour un Missionnaire en Jihad sur un monde qu'il possède
+  mais que sa cible a corrompu (§ VI.4.1 p. 29, « populations situés sur un monde ayant été corrompu »). Avant leur conflit de fin
+  de tour, les convertis de plusieurs Foi se partagent les pertes au prorata (NBL-D334). Les convertis d'une autre Foi sont des martyrs, et tirer sur eux agresse le Missionnaire concerné. `VP M_m ? C` part si cette Foi agresse l'auteur ou
   un allié. Un monde vidé devient neutre. L'ordre est refusé sur un monde robotisé.
 - **Écart voulu** : `VP M_m ? N` n'est pas proposé, car les non-convertis n'appartiennent à aucun autre joueur et le tir ne
   partirait jamais.

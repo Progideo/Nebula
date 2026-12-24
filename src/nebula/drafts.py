@@ -272,7 +272,8 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             options.append(OrderChoice(Action.SPY, world, SPY_CATEGORIES))
         hostile = tuple(sorted({f.id for f in foreign_fleets if f.world == world and f.owner != view.player}))
         if complete and hostile:
-            options.extend(OrderChoice(action, world, hostile) for action in BATTERY_FLEET_FIRES)
+            unowned = tuple(sorted({f.id for f in foreign_fleets if f.world == world and f.owner is None}))
+            options.extend(OrderChoice(action, world, hostile, unowned) for action in BATTERY_FLEET_FIRES)
         if complete and not robotized(intel.details):
             # Les convertis, et leur Foi à surveiller, ne se visent que s'il y en a.
             converted = isinstance(intel.details, CONVERTED_DETAILS)

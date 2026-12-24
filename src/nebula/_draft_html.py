@@ -621,7 +621,7 @@ _BATTERY_FORM = ("Phase 14 · Les vaisseaux de protection tirent comme une flott
                  "et par tour. Un groupe qui a reçu un ordre de tir ne fait pas d’embuscade.")
 _EXECUTION_FORM = ("Phase 14 · Vise la population de votre propre monde. Un monde vidé devient neutre. Les VP qui ont "
                    "reçu cet ordre ne font pas d’embuscade.")
-_MARTYR_FORM = "Les convertis tués font des martyrs, sauf si vous êtes la cible du Jihad de leur Foi."
+_MARTYR_FORM = "Les convertis d’un autre joueur que vous tuez font des martyrs, sauf si vous êtes la cible de son Jihad."
 
 # Lot Q, bloc F (Q40, NBL-D262) : aide des ordres que le brouillon propose désormais.
 _GENERAL_AND_LATE_FORMS = {
@@ -840,7 +840,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         if holes:
             fields.append("<small>Si vous choisissez un trou noir, la sortie est aléatoire. "
                           "La flotte peut perdre tous ses vaisseaux.</small>")
-        if choice.neutral_targets:
+        if choice.neutral_targets and choice.action not in BATTERY_FLEET_FIRES:
             fields.append("<small>Armer une flotte neutre peut lui permettre de prendre le monde "
                           "ou d’en empêcher la capture.</small>")
     if choice.action in COMBAT_ACTIONS:

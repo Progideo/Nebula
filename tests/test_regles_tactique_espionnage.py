@@ -121,6 +121,36 @@ class ShieldFireTests(TacticsCase):
         _, _, _, why = self.resolve(state, self.own(A.FIRE_VP_CONVERTS))
         self.assertEqual(why, {"v": "cible_vide"})
 
+    def test_un_monde_ou_deux_foi_se_rencontrent(self):
+        # Une émigration de convertis d'une autre Foi arrive au poids 5 ; le conflit de Foi n'a lieu qu'en fin de tour.
+        rival = self.role["marchand"]
+        roles = tuple(replace(p, role="missionnaire") if p.id == rival else p for p in self.state.players)
+        state = replace(self.build(
+            {self.near: self.fort, self.home: dict(owner=rival, population=40, mp=30, industries=30, cap=60)},
+            converts=tuple(sorted((Converts(self.near, self.missionary, 10), Converts(self.home, rival, 10)),
+                                  key=lambda c: c.world))), players=roles)
+        landing = Order("e", rival, A.EMIGRATE_CONVERTS, self.home, self.near, 5)
+        _, _, result, why = self.resolve(state, landing, self.own(A.FIRE_VP_NONCONVERTS))
+        self.assertIsNone(why["v"])
+        self.assertGreater(self.lost(result, "populations_tuees_par_tir"), 0)
+        self.assertEqual(self.lost(result, "convertis_tues_par_tir"), 0)
+        _, _, result, why = self.resolve(state, landing, self.own(A.FIRE_VP_CONVERTS))
+        self.assertIsNone(why["v"])
+        dead = {e.target: e.amount for e in result.events if e.kind == "convertis_tues_par_tir"}
+        self.assertEqual(set(dead), {self.missionary, rival})
+        self.assertEqual(sum(dead.values()), self.lost(result, "populations_tuees_par_tir"))
+        self.assertEqual({e.player: e.amount for e in result.events if e.kind == "martyrs_tir_populations"}, dead)
+
+    def test_le_missionnaire_en_jihad_sur_un_monde_corrompu_qu_il_possede(self):
+        # NBL-D361 — R02 § VI.4.1 p. 29 : le monde pris d'abord par la cible reste corrompu.
+        state = self.build({self.near: dict(self.fort, owner=self.missionary)})
+        state = replace(state, jihad=self.build({self.near: self.fort}).jihad)  # L'Empereur, premier propriétaire.
+        shot = self.own(A.FIRE_VP_NONCONVERTS, player=self.missionary)
+        _, _, result, _ = self.resolve(state, shot, Order("j", self.missionary, A.DECLARE_JIHAD, self.missionary,
+                                                          self.empire))
+        self.assertEqual(self.scores(result, self.missionary)["destructions_en_jihad"],
+                         2 * self.lost(result, "populations_tuees_par_tir"))
+
     def test_tir_conditionnel_des_vp_sur_les_convertis(self):
         preacher = Fleet(self.preacher, self.missionary, self.near, 10, 0, 0, True)
         ship = Fleet(self.guard, self.empire, self.near, 5, 0, 0, True)
@@ -172,6 +202,21 @@ class ConditionalTests(TacticsCase):
 
 
 class AmbushTests(TacticsCase):
+    def test_l_ordre_de_l_ancien_proprietaire_n_engage_pas_le_conquerant(self):
+        # NBL-D359 : le Robotron prend le monde au poids 5, ses 20 VP embusquent malgré l'ordre du dépossédé.
+        beyond = next(i for i in self.worlds[self.target].links if i != self.factory)
+        place = dict(self.fort, population=2, vi=0, vp=20)
+        state = self.build({self.target: place, beyond: self.empty, self.factory: dict(
+            owner=self.robotron, population=60, mp=60, industries=60, cap=80, mining=False, mining_capacity=0)},
+            Fleet(self.raider, self.pirate, self.factory, 60, 0, 0, True), robots=(self.factory,))
+        moves = (RouteOrder("r", self.pirate, A.ROUTE, self.raider, None, None, (self.target, beyond)),
+                 Order("m", self.robotron, A.EMIGRATE_ROBOTS, self.factory, self.target, 40))
+        _, plain, _, _ = self.resolve(state, *moves)
+        _, fleets, _, why = self.resolve(state, *moves, self.own(A.FIRE_VP_NONCONVERTS, world=self.target))
+        self.assertIsNotNone(why["v"])
+        self.assertLess(fleets[self.raider].vc, 60)
+        self.assertEqual(fleets[self.raider], plain[self.raider])
+
     def crossing(self, *orders, world=None, third=True):
         traveller = Fleet(self.raider, self.pirate, self.home, 60, 0, 0, False)
         ship = Fleet(self.guard, self.empire, self.near, 8, 0, 0, False)

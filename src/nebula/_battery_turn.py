@@ -46,13 +46,13 @@ def battery_id(world: str, kind: str) -> str:
 
 
 def plan_fires(orders, worlds, fleets, faiths, allies) -> FirePlan:
-    """`faiths` : la Foi des convertis de chaque monde ; `allies` : alliés déclarés par chaque joueur."""
+    """`faiths` : les Foi présentes sur chaque monde, plusieurs après une émigration de convertis au poids 5 ; `allies` : alliés déclarés par chaque joueur."""
     from .coloniser import (
         BATTERY_FLEET_FIRES, BATTERY_POPULATION_FIRES, CONDITIONAL_WORLD_FIRES, PROTECTION_FIRES, WORLD_FIRE_ACTIONS,
         Action, Fleet,
     )
     batteries, fleet_shots, population_shots, refused = {}, [], [], []
-    direct, conditional = [], []  # (ordre, joueur visé)
+    direct, conditional = [], []  # (ordre, joueur visé, …), (ordre, joueurs visés, …)
     for o in orders:
         if o.action in BATTERY_FLEET_FIRES:
             world, kind = worlds[o.subject], BATTERY_FLEET_FIRES[o.action]
@@ -73,30 +73,30 @@ def plan_fires(orders, worlds, fleets, faiths, allies) -> FirePlan:
                 continue
             converts = o.action is not Action.FIRE_VP_NONCONVERTS
             idle = None if world.vp else IDLE_SHOOTER
-            if converts and idle is None and world.id not in faiths:
+            victims = faiths.get(world.id, ()) if converts else ()
+            if converts and idle is None and not victims:
                 idle = IDLE_TARGET
-            victim = faiths.get(world.id) if converts else None
             shot = PopulationShot(o, converts, world.vp, idle)
             if o.action is Action.CONDITIONAL_VP_CONVERTS:
-                conditional.append((o, victim, shot))
+                conditional.append((o, victims, shot))
                 continue
             population_shots.append(shot)
-            if idle is None and victim not in (None, o.player):
-                direct.append((o, victim, False))
+            if idle is None:
+                direct.extend((o, victim, False) for victim in victims if victim != o.player)
         elif o.subject in fleets and o.action in (PROTECTION_FIRES | WORLD_FIRE_ACTIONS
                                                  | {Action.FIRE, Action.ROBOT_ATTACK, Action.DROP_BOMB}):
             fleet = fleets[o.subject]
             victim = fleets[o.target].owner if o.action is Action.FIRE else worlds[fleet.world].owner
             if o.action in CONDITIONAL_WORLD_FIRES:
-                conditional.append((o, victim, None))
+                conditional.append((o, (victim,), None))
             elif victim not in (None, o.player) and (
                     fleet.vc + fleet.vt or o.action in (Action.ROBOT_ATTACK, Action.DROP_BOMB)):
                 direct.append((o, victim, o.action is Action.FIRE))
     attacked = {(o.player, victim) for o, victim, _ in direct}
     answers = {}
-    for o, victim, shot in conditional:
-        if victim is None or victim == o.player or not any(
-                (victim, protected) in attacked for protected in (o.player, *allies.get(o.player, ()))):
+    for o, victims, shot in conditional:
+        if not any((victim, protected) in attacked for victim in victims if victim not in (None, o.player)
+                   for protected in (o.player, *allies.get(o.player, ()))):
             refused.append((o, NOT_TRIGGERED))
         elif shot is not None:
             population_shots.append(shot)
@@ -122,28 +122,29 @@ def population_shot_loss(shot: PopulationShot, present: int, owner) -> int:
     return resolve_exchange(shooter, target, a_fires=True, b_fires=False).at_b.vc_lost
 
 
-def population_shot_events(shot, lost, faith, emptied, jihads=MappingProxyType({})):
-    """(type, sujet, joueur, cible, nombre), avec les mêmes types que le tir d'une flotte sur les populations."""
+def population_shot_events(shot, lost, taken, emptied, jihads=MappingProxyType({})):
+    """(type, sujet, joueur, cible, nombre) ; `taken` : convertis tués de chaque Foi. Avec les mêmes types que le tir d'une flotte sur les populations."""
     o = shot.order
     found = [(o.action.value, o.subject, o.player, o.subject, None)]
     if lost:
         found.append(("populations_tuees_par_tir", o.subject, o.player, o.player, lost))
-        if shot.converts:
-            found.append(("convertis_tues_par_tir", o.subject, o.player, faith, lost))
+        for faith, dead in sorted(taken.items()):
+            found.append(("convertis_tues_par_tir", o.subject, o.player, faith, dead))
             if is_martyrdom(faith, o.player, jihads):
-                found.append(("martyrs_tir_populations", o.subject, faith, o.player, lost))
+                found.append(("martyrs_tir_populations", o.subject, faith, o.player, dead))
     if emptied:
         found.append(("monde_vide_apres_tir", o.subject, None, o.player, None))
     return found
 
 
-def ambush_worlds(orders, worlds, truces):
+def ambush_worlds(orders, worlds, truces, refused):
     """Mondes vus par les embuscades : sans les VI ou les VP qui ont reçu un ordre de tir, même resté sans effet
-    (§ VII.1.5 p. 40), ni les protections d'un joueur qui a annulé toutes ses embuscades (NBL-D362)."""
+    (§ VII.1.5 p. 40), ni les protections d'un joueur qui a annulé toutes ses embuscades (NBL-D362).
+    L'ordre de l'ancien propriétaire d'un monde pris avant les tirs (`refused`) n'engage pas les VI et VP du nouveau."""
     from .coloniser import BATTERY_FIRES, BATTERY_FLEET_FIRES
-    busy = defaultdict(set)
+    busy, lost = defaultdict(set), {o.id for o, reason in refused if reason == NOT_ADMISSIBLE}
     for o in orders:
-        if o.action in BATTERY_FIRES:
+        if o.action in BATTERY_FIRES and o.id not in lost:
             busy[o.subject].add(BATTERY_FLEET_FIRES.get(o.action, "vp"))
     if not busy and not truces:
         return worlds

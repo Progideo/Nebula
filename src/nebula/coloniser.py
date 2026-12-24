@@ -5795,7 +5795,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     fires = None
     if complete_supported(state.profile):
         # NBL-D359, NBL-D360 : tirs des VI et des VP, tirs conditionnels sur un monde.
-        fires = plan_fires(orders, worlds, fleets, {ident: faith for ident, (faith, _) in converts.items()},
+        fires = plan_fires(orders, worlds, fleets, {ident: tuple(sorted(_faiths_present(ident, converts, contested)))
+                                                    for ident in {*converts, *contested}},
                            _allies_by_declarant(alliance_grants))
         protection_orders = fires.protections
         for o, reason in fires.refused:
@@ -5974,9 +5975,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             outcome(o, shot.idle)
             continue
         present = _faiths_present(w.id, converts, contested)
-        if len(present) > 1:
-            raise UnsupportedScenario("martyrs_plusieurs_fois_hors_tranche")
-        faith, held = next(iter(present.items()), (None, 0))
+        held = sum(present.values())
         exposed = held if shot.converts else 0 if w.id in robotized else w.population - held
         if not exposed or w.owner != o.player:
             outcome(o, "cible_vide")
@@ -5985,12 +5984,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         emptied = lost == w.population
         worlds[w.id] = replace(w, population=w.population - lost, owner=None if emptied else w.owner)
         if shot.converts:
-            if held > lost:
-                converts[w.id] = (faith, held - lost)
-            else:
-                converts.pop(w.id, None)
+            # Convertis de plusieurs Foi, avant leur conflit de fin de tour : pertes au prorata (NBL-D334).
+            taken = split_faith_loss(lost, present)
+            present.subtract(taken)
+            _store_faiths(w.id, present, converts, contested)
+        else:
+            taken = {}
         outcome(o)
-        for kind, subject, player, target, amount in population_shot_events(shot, lost, faith, emptied,
+        for kind, subject, player, target, amount in population_shot_events(shot, lost, taken, emptied,
                                                                             jihad_targets(ledger)):
             events.append(Event("14", kind, subject, player, target, amount))
             if kind == "martyrs_tir_populations":
@@ -6226,7 +6227,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             try:
                 # Lot Q, bloc D (`extended`, NBL-D242 à NBL-D245) : embuscades multiples (Q21), protections (Q22),
                 # ordre exclusif (Q20) et `Z m` (Q24) sur un trajet croisé, là où le profil levait.
-                ambushes = plan_fleet_ambushes(eligible, fleets, ambush_worlds(orders, worlds, truces), combatants,
+                ambushes = plan_fleet_ambushes(eligible, fleets, ambush_worlds(orders, worlds, truces, fires.refused),
+                                               combatants,
                                               exclusive,
                                               suppressed=suppressed_ambushes,
                                               fallback=combat_fallback_supported(state.profile),
