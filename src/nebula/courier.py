@@ -5,7 +5,7 @@ aucun nom de joueur. Un envoi dont l'issue est inconnue n'est pas refait.
 """
 
 from dataclasses import dataclass, field
-from datetime import timezone
+from datetime import timedelta, timezone
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 import logging
@@ -16,7 +16,7 @@ from typing import Callable, Mapping, Optional
 from .access import AccessStore, Mail, canonical_address
 from .durable import DurableGame
 from .notices import (
-    _ORDER_REMINDERS, NoticeLedger, NoticeState, _due_order_reminder_keys, reserve_order_reminder,
+    _ORDER_REMINDERS, EARLY_REMINDER, NoticeLedger, NoticeState, _due_order_reminder_keys, reserve_order_reminder,
 )
 
 _LOG = logging.getLogger("nebula")
@@ -122,31 +122,38 @@ def deliver_mail(access: AccessStore, send: Callable[[Mail], None]) -> int:
     return sent
 
 
-def _text(kind: str, turn: int, deadline, url: str) -> tuple[str, str]:
+def _text(kind: str, turn: int, deadline, url: str, title: str, last: bool) -> tuple[str, str]:
     if kind in _ORDER_REMINDERS:
         limit = deadline.astimezone(timezone.utc).strftime("%d/%m/%Y à %H h %M (UTC)")
-        return (f"Nebula : vos ordres du tour {turn} sont attendus",
+        return (f"{title} : vos ordres du tour {turn} sont attendus",
                 f"Bonjour,\n\nVous n'avez pas encore déposé d'ordres pour le tour {turn}. "
                 f"La clôture est le {limit}.\n\n{url}\n")
-    return (f"Nebula : le rapport du tour {turn} est disponible",
+    if last:
+        return (f"{title} : la partie est terminée",
+                f"Bonjour,\n\nLe tour {turn} était le dernier. Le classement et votre rapport final vous attendent :\n\n{url}\n")
+    return (f"{title} : le rapport du tour {turn} est disponible",
             f"Bonjour,\n\nLe tour {turn} est résolu. Votre rapport vous attend :\n\n{url}\n")
 
 
-def queue_notices(game: DurableGame, ledger: NoticeLedger, access: AccessStore, url: str) -> int:
-    """Passe les avis préparés à la file des courriels, chacun une seule fois. Un rappel devenu inutile est omis."""
+def queue_notices(game: DurableGame, ledger: NoticeLedger, access: AccessStore, url: str, *,
+                  title: str = "Nebula", early: timedelta = EARLY_REMINDER) -> int:
+    """Passe les avis préparés à la file des courriels, chacun une seule fois. Un rappel devenu inutile est omis.
+
+    `title` commence l'objet : il nomme la partie quand le site en porte plusieurs.
+    """
     app, _, _ = game._read()
     accounts = {player: account for account, player in app._members.items()}
     queued = 0
     for key in ledger.pending():
         if key.player not in accounts or key.turn not in app._turns or key.game != app._turns[key.turn].initial.game:
             continue
-        if key.kind in _ORDER_REMINDERS and key not in _due_order_reminder_keys(app, key.turn):
+        if key.kind in _ORDER_REMINDERS and key not in _due_order_reminder_keys(app, key.turn, early):
             continue  # Ordres déposés ou créneau passé : ne pas relire la partie pour chaque rappel devenu inutile.
-        token = (reserve_order_reminder(game, ledger, key) if key.kind in _ORDER_REMINDERS else ledger.reserve(key))
+        token = (reserve_order_reminder(game, ledger, key, early) if key.kind in _ORDER_REMINDERS else ledger.reserve(key))
         if token is None:
             continue
-        deadline = app._turns[key.turn].deadline
-        subject, body = _text(key.kind, key.turn, deadline, url)
+        deadline, state = app._turns[key.turn].deadline, app._turns[key.turn].initial
+        subject, body = _text(key.kind, key.turn, deadline, url, title, state.turn == state.final_turn)
         queued += access.queue_mail(accounts[key.player], subject, body,
                                     expires=deadline if key.kind in _ORDER_REMINDERS else None)
         ledger.record(key, token, NoticeState.DELIVERED)  # Remis à la file, qui répond désormais de l'envoi.

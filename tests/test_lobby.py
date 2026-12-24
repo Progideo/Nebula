@@ -1,0 +1,443 @@
+"""NBL-D404 à D406 : comptes ouverts, inscriptions anonymes, départ, parties privées, administration. Aucun courriel réel."""
+
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from itertools import combinations
+from pathlib import Path
+from random import Random
+import re
+import sqlite3
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from urllib.parse import urlencode
+
+from nebula import service
+from nebula.access import SIGNUPS_PER_HOUR
+from nebula.courier import deliver_mail
+from nebula.lobby import LobbyError, Rules, State, assign_roles, participants
+from nebula.notices import early_reminder
+from nebula.publication import PlayerAccessDenied
+from nebula.service import main
+from nebula.site import Site, is_site
+from nebula.start_setup import CLASSIC_ROLES
+
+ROLES = sorted(CLASSIC_ROLES)
+URL = "https://nebula.exemple.test"
+ADMIN = "admin@exemple.test"
+
+
+class ParticipantsTests(unittest.TestCase):
+    def test_plus_grande_partie_acceptee(self):
+        cases = (([7] * 6, ()), ([7] * 7, tuple(range(7))), ([7] * 7 + [9], tuple(range(7))),
+                 ([7] * 7 + [9, 9], tuple(range(9))), ([12] * 11, ()), ([8] * 7, ()),
+                 ([24] * 24, tuple(range(24))), ([10] * 9 + [7] * 7, tuple(range(16))))
+        for minimums, expected in cases:
+            with self.subTest(minimums=minimums):
+                self.assertEqual(participants(minimums, 7, 24), expected)
+
+    def test_comme_la_recherche_exhaustive(self):
+        rng = Random(4)
+        for _ in range(300):
+            minimums, high = [rng.randint(2, 8) for _ in range(rng.randint(0, 8))], rng.randint(3, 8)
+            best = max((size for size in range(2, high + 1) for group in combinations(minimums, size)
+                        if all(min(m, high) <= size for m in group)), default=0)
+            found = participants(minimums, 2, high)
+            self.assertEqual(len(found), best)
+            self.assertTrue(all(min(minimums[i], high) <= best for i in found))
+
+    def test_maximum_abaisse_apres_les_inscriptions(self):
+        self.assertEqual(participants([20] * 12, 7, 10), tuple(range(10)))  # Les premiers inscrits d'abord.
+
+
+class RolesTests(unittest.TestCase):
+    def test_sept_classes_reparties_a_une_pres(self):
+        for count in range(7, 25):
+            for seed in range(5):
+                rng = Random(seed)
+                given = assign_roles([tuple(rng.sample(ROLES, 3)) for _ in range(count)], rng)
+                sizes = [given.count(role) for role in ROLES]
+                self.assertEqual(sum(sizes), count)
+                self.assertLessEqual(max(sizes) - min(sizes), 1)
+
+    def test_preferences_suivies(self):
+        wishes = [(role, *[r for r in ROLES if r != role][:2]) for role in ROLES * 2]
+        self.assertEqual(assign_roles(wishes, Random(1)), tuple(ROLES * 2))
+        same = assign_roles([("pirate", "empereur", "marchand")] * 7, Random(1))
+        self.assertEqual(sorted(same), ROLES)
+
+
+class SiteCase(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.now = datetime(2027, 1, 1, 9, tzinfo=timezone.utc)
+        self.site = Site.create(self.root / "site", URL, ADMIN, clock=lambda: self.now)
+        self.lobby = self.site.lobby
+
+    def account(self, name):
+        return self.site.access.invite(f"{name}@exemple.test")
+
+    def enroll(self, count, start=0, game=1, minimum=7, **options):
+        for i in range(start, start + count):
+            self.lobby.enroll(self.account(f"j{i}"), game, options.get("name", f"Joueur {i}"),
+                              tuple(ROLES[(i + k) % 7] for k in range(3)), 10, minimum)
+
+    def mails(self):
+        found = []
+        deliver_mail(self.site.access, found.append)
+        return found
+
+    def refused(self, code):
+        return self.assertRaisesRegex(LobbyError, f"^{code}$")
+
+
+class LobbyTests(SiteCase):
+    def test_inscription_modification_et_retrait(self):
+        self.enroll(1)
+        self.assertEqual([m.address for m in self.mails()], ["j0@exemple.test"])
+        self.enroll(1, name="Autre")
+        self.lobby.withdraw(self.account("j0"), 1)
+        self.enroll(1)
+        self.assertEqual(self.mails(), [])  # Une seule confirmation par partie.
+        (game, entry, removed), = self.lobby.for_player(self.account("j0"))
+        self.assertEqual((game.count, entry.pseudonym, removed), (1, "Joueur 0", False))
+
+    def test_saisies_refusees(self):
+        self.enroll(1)
+        account, roles = self.account("x"), tuple(ROLES[:3])
+        for code, values in (("pseudonyme", ("", roles, 10, 7)), ("pseudonyme", ("a@b.c", roles, 10, 7)),
+                             ("pseudonyme", ("a\u202eb", roles, 10, 7)), ("pseudonyme", ("x" * 41, roles, 10, 7)),
+                             ("pseudonyme_pris", ("JOUEUR  0", roles, 10, 7)), ("classes", ("X", (ROLES[0],) * 3, 10, 7)),
+                             ("classes", ("X", ("chose", *roles[:2]), 10, 7)), ("tour_final", ("X", roles, 9, 7)),
+                             ("minimum", ("X", roles, 10, 6)), ("minimum", ("X", roles, 10, 25))):
+            with self.subTest(code=code, values=values), self.refused(code):
+                self.lobby.enroll(account, 1, *values)
+        with self.assertRaises(PlayerAccessDenied):
+            self.lobby.enroll(account, 99, "X", roles, 10, 7)
+
+    def test_une_partie_pleine_commence_et_la_suivante_ouvre(self):
+        self.lobby.configure(Rules(turn_days=2, delay_days=5, minimum=7, maximum=8))
+        self.enroll(7)
+        self.assertIsNone(self.lobby.freeze_due())
+        self.enroll(1, start=7, minimum=8)
+        with self.refused("complete"):
+            self.enroll(1, start=8)
+        self.mails()
+        self.assertEqual(self.site.launch(), [1])
+        self.assertEqual(self.site.launch(), [])
+        first, second = sorted(self.lobby.games(), key=lambda g: g.id)
+        self.assertEqual((first.state, first.count, first.turn, first.deadline),
+                         (State.RUNNING, 8, 1, self.now + timedelta(days=2)))
+        self.assertEqual((second.state, second.count, second.label), (State.OPEN, 0, "Partie n° 2"))
+        mails = self.mails()
+        self.assertEqual(sorted(m.address for m in mails), sorted([ADMIN, *(f"j{i}@exemple.test" for i in range(8))]))
+        self.assertTrue(all("Joueur" not in m.body for m in mails))
+        self.assertIn(f"{URL}/partie/1/", mails[0].body)
+
+    def test_delai_et_minimum_des_joueurs(self):
+        self.enroll(7)
+        self.enroll(2, start=7, minimum=12)
+        self.mails()
+        self.now += timedelta(days=14) - timedelta(seconds=1)
+        self.assertEqual(self.site.launch(), [])
+        self.now += timedelta(seconds=1)
+        self.assertEqual(self.site.launch(), [1])
+        game, entries, _, _ = self.lobby.roster(2)
+        self.assertEqual([(e.pseudonym, e.minimum) for e, _ in entries], [("Joueur 7", 12), ("Joueur 8", 12)])
+        self.assertEqual(game.opened, self.now)
+        moved = [m for m in self.mails() if "reportée" in m.subject]
+        self.assertEqual([m.address for m in moved], ["j7@exemple.test", "j8@exemple.test"])
+        self.assertIn("avec 7 joueurs, moins que votre minimum de 12", moved[0].body)
+        self.assertFalse(self.lobby.plays(self.account("j7"), 1))
+        self.assertTrue(self.lobby.plays(self.account("j6"), 1))
+
+    def test_delai_passe_sans_assez_de_joueurs(self):
+        self.enroll(6)
+        self.enroll(1, start=6, minimum=8)
+        self.mails()
+        self.now += timedelta(days=15)
+        self.assertEqual((self.site.launch(), self.site.launch()), ([], []))
+        self.assertEqual(len(self.mails()), 7)  # Un seul avis chacun.
+        self.enroll(1, start=7)
+        self.assertEqual(self.site.launch(), [1])
+        self.assertEqual(self.lobby.roster(1)[0].count, 8)
+
+    def test_depart_repris_apres_un_arret(self):
+        self.enroll(7)
+        self.now += timedelta(days=14)
+        with patch.object(service, "write_game", side_effect=RuntimeError("panne")), self.assertLogs("nebula", "ERROR"):
+            self.assertEqual(self.site.launch(), [])
+        self.assertEqual(self.lobby.roster(1)[0].state, State.LAUNCHING)
+        with self.refused("trop_tard"):
+            self.lobby.withdraw(self.account("j0"), 1)
+        self.assertEqual(self.site.launch(), [])  # Pas d'insistance.
+        self.now += timedelta(minutes=5)
+        with patch.object(self.lobby, "started", side_effect=RuntimeError("arrêt")), self.assertLogs("nebula", "ERROR"):
+            self.site.launch()
+        made = (self.site.game_folder(1) / "partie.sqlite3").read_bytes()
+        again = Site(self.site.folder, clock=lambda: self.now)
+        self.assertEqual(again.launch(), [1])
+        self.assertEqual((self.site.game_folder(1) / "partie.sqlite3").read_bytes(), made)
+
+    def test_partie_privee(self):
+        number = self.lobby.create_private("Entre amis", 1, 7, 9, 16)
+        self.assertEqual(self.lobby.invite(number, tuple(f"j{i}@exemple.test" for i in range(9)) + ("J0@exemple.test",)), 9)
+        self.assertEqual(self.lobby.invite(number, ("j0@exemple.test",)), 0)
+        self.assertEqual(len(self.mails()), 9)
+        with self.assertRaises(PlayerAccessDenied):
+            self.enroll(1, start=20, game=number)
+        self.assertEqual([g.id for g, _, _ in self.lobby.for_player(self.account("j20"))], [1])
+        self.assertEqual([g.id for g, _, _ in self.lobby.for_player(self.account("j0"))], [1, number])
+        self.enroll(6, game=number)
+        with self.refused("pas_assez"):
+            self.lobby.launch_private(number)
+        self.enroll(2, start=6, game=number)
+        self.lobby.remove(number, self.account("j7"))
+        with self.assertRaises(PlayerAccessDenied):
+            self.enroll(1, start=7, game=number)
+        self.now += timedelta(days=100)
+        self.assertEqual(self.site.launch(), [])  # Jamais de départ automatique.
+        self.mails()
+        self.lobby.launch_private(number)
+        self.assertEqual(self.site.launch(), [number])
+        self.assertEqual(self.lobby.roster(number)[0].deadline, self.now + timedelta(days=1))
+        with self.refused("trop_tard"):
+            self.lobby.remove(number, self.account("j0"))
+        with closing(sqlite3.connect(self.site.folder / "comptes.sqlite3")) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM game WHERE private = 0").fetchone(), (1,))
+
+    def test_annulation_et_adresse_invalide(self):
+        number = self.lobby.create_private("Essai", 1, 7, 9)
+        with self.refused("adresses"):
+            self.lobby.invite(number, ("j0@exemple.test", "pas une adresse"))
+        self.assertEqual(self.mails(), [])
+        self.lobby.invite(number, ("j0@exemple.test",))
+        self.lobby.cancel(number)
+        self.assertEqual(["annulée" in m.subject for m in self.mails()], [False, True])
+        self.assertEqual([g.id for g, _, _ in self.lobby.for_player(self.account("j0"))], [1])
+        for call in (self.lobby.cancel, self.lobby.launch_private):
+            with self.refused("trop_tard"):
+                call(number)
+            with self.assertRaises(PlayerAccessDenied):
+                call(1)  # La partie publique ne se lance ni ne s'annule à la main.
+
+    def test_retrait_par_l_administrateur_puis_retour(self):
+        self.enroll(1)
+        self.mails()
+        self.lobby.remove(1, self.account("j0"))
+        self.assertIn("retrait", self.mails()[0].subject)
+        self.assertEqual(self.lobby.for_player(self.account("j0"))[0][1:], (None, True))
+        self.lobby.readmit(1, self.account("j0"))
+        self.enroll(1)
+
+    def test_reglages(self):
+        for code, rules in (("duree_du_tour", Rules(turn_days=0)), ("delai", Rules(delay_days=0)),
+                            ("joueurs", Rules(minimum=6)), ("joueurs", Rules(minimum=9, maximum=8)), ("joueurs", Rules(maximum=25))):
+            with self.subTest(code=code), self.refused(code):
+                self.lobby.configure(rules)
+        self.lobby.configure(Rules(1, 2, 8, 12))
+        game = self.lobby.public_game()
+        self.assertEqual((game.turn_days, game.minimum, game.maximum, game.due), (1, 8, 12, self.now + timedelta(days=2)))
+
+
+class GamesTests(SiteCase):
+    def test_deux_parties_avancent_et_une_panne_ne_bloque_pas_l_autre(self):
+        self.lobby.configure(Rules(turn_days=1, delay_days=1, minimum=7, maximum=7))
+        self.enroll(7)
+        self.site.launch()
+        self.enroll(7, start=3, game=2)  # Quatre joueurs sont dans les deux parties.
+        self.assertEqual(self.site.launch(), [2])
+        self.mails()
+        self.now += timedelta(days=1)
+        real = service.advance
+
+        def broken(folder, **options):
+            if folder.name == "1":
+                raise RuntimeError("panne")
+            return real(folder, **options)
+        with patch.object(service, "advance", broken), self.assertLogs("nebula", "ERROR"):
+            self.site.advance()
+        self.assertEqual([(g.id, g.turn) for g in self.lobby.games()], [(3, None), (2, 2), (1, 1)])
+        mails = self.mails()
+        self.assertEqual(len(mails), 7)
+        self.assertTrue(all(m.subject.startswith("Nebula, Partie n° 2 : le rapport du tour 1") for m in mails))
+        self.assertIn(f"{URL}/partie/2/", mails[0].body)
+        self.site.advance()
+        self.assertEqual(self.lobby.roster(1)[0].turn, 2)
+
+    def test_fin_de_partie(self):
+        self.lobby.configure(Rules(turn_days=1, delay_days=1, minimum=7, maximum=7))
+        self.enroll(7)
+        self.site.launch()
+        for _ in range(10):
+            self.mails()
+            self.now += timedelta(days=1)
+            self.site.advance()
+        self.assertEqual(self.lobby.roster(1)[0].state, State.ENDED)
+        self.assertEqual({m.subject for m in self.mails()}, {"Nebula, Partie n° 1 : la partie est terminée"})
+        self.assertTrue(self.lobby.plays(self.account("j0"), 1))
+
+    def test_rappel_a_mi_tour_quand_il_est_court(self):
+        self.assertEqual([early_reminder(h).total_seconds() / 3600 for h in (24, 48, 72, 168)], [12, 24, 48, 48])
+        self.lobby.configure(Rules(turn_days=1, delay_days=1, minimum=7, maximum=7))
+        self.enroll(7)
+        self.site.launch()
+        self.mails()
+        self.site.advance()
+        self.assertEqual(self.mails(), [])
+        self.now += timedelta(hours=12)
+        self.site.advance()
+        self.assertEqual(len([m for m in self.mails() if "attendus" in m.subject]), 7)
+
+    def test_copie_utilisable(self):
+        self.lobby.configure(Rules(maximum=7))
+        self.enroll(7)
+        self.site.launch()
+        self.site.back_up(self.root / "copie")
+        self.assertTrue(is_site(self.root / "copie"))
+        copy = Site(self.root / "copie", clock=lambda: self.now)
+        self.assertEqual(copy.status(), self.site.status())
+        self.now += timedelta(days=3)
+        copy.advance()
+        self.assertIn("tour=2", copy.status())
+
+    def test_ligne_de_commande(self):
+        target = str(self.root / "autre")
+        with patch("sys.stdout") as out, patch("sys.stderr"):
+            self.assertEqual(main(["ouvrir", target, "--adresse", URL, "--administrateur", ADMIN]), 0)
+            self.assertEqual(main(["ouvrir", target, "--adresse", URL, "--administrateur", ADMIN]), 1)
+            self.assertEqual(main(["ouvrir", target + "2", "--adresse", "http://x/?a", "--administrateur", ADMIN]), 1)
+            self.assertEqual(main(["etat", target]), 0)
+            self.assertEqual(main(["lien", target, ADMIN]), 0)
+            self.assertEqual(main(["sauver", target, target + "-copie"]), 0)
+        written = "".join(str(c.args[0]) for c in out.write.call_args_list)
+        self.assertIn("partie=1 publique inscription joueurs=0", written)
+        self.assertIn(f"{URL}/entrer?jeton=", written)
+
+
+class WebTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.app = self.site.app()
+
+    def call(self, path, form=None, cookie="", query=""):
+        body = b"" if form is None else urlencode(form).encode()
+        seen = {}
+
+        def start(state, headers, *_):
+            seen.update(status=int(state[:3]), headers=dict(headers))
+        environ = {"REQUEST_METHOD": "GET" if form is None else "POST", "PATH_INFO": path, "QUERY_STRING": query,
+                   "CONTENT_LENGTH": str(len(body)), "CONTENT_TYPE": "application/x-www-form-urlencoded",
+                   "SCRIPT_NAME": "", "wsgi.input": BytesIO(body), "HTTP_COOKIE": cookie, "REMOTE_USER": "usurpateur"}
+        seen["body"] = b"".join(self.app(environ, start)).decode()
+        return seen
+
+    def login(self, address):
+        self.assertEqual(self.call("/connexion", {"adresse": address})["status"], 200)
+        mail = self.mails()[-1]
+        self.assertEqual(mail.address, address)
+        entered = self.call("/entrer", {"jeton": re.search(r"jeton=(\S+)", mail.body).group(1)})
+        return entered["headers"]["Set-Cookie"].split(";")[0]
+
+    def post(self, cookie, path, page="/", query="", **fields):
+        token = re.search(r'name="jeton" value="([^"]+)"', self.call(page, cookie=cookie, query=query)["body"]).group(1)
+        return self.call(path, {"jeton": token, **fields}, cookie)
+
+    def choices(self, **changes):
+        return {"partie": "1", "pseudonyme": "Ariane", "classe1": "pirate", "classe2": "empereur", "classe3": "marchand",
+                "tour_final": "12", "minimum": "9", **changes}
+
+    def test_creer_un_compte_puis_s_inscrire(self):
+        self.enroll(1)
+        welcome = self.call("/connexion")["body"]
+        self.assertIn("1 inscrit sur 24 places", welcome)
+        cookie = self.login("nouveau@exemple.test")
+        home = self.call("/", cookie=cookie)["body"]
+        self.assertNotIn("Joueur 0", home)
+        self.assertNotIn("Administration", home)
+        self.assertEqual(self.post(cookie, "/inscription", **self.choices())["headers"]["Location"], "/?avis=inscrit")
+        home = self.call("/", cookie=cookie)["body"]
+        self.assertIn('value="Ariane"', home)
+        self.assertIn("2 inscrits sur 24 places", home)
+        wrong = self.post(cookie, "/inscription", **self.choices(pseudonyme="<b>", classe2="pirate"))
+        self.assertEqual(wrong["status"], 400)
+        self.assertIn('value="&lt;b&gt;"', wrong["body"])
+        self.assertEqual(self.post(cookie, "/inscription", **self.choices(pseudonyme="joueur 0"))["status"], 409)
+        self.assertEqual(self.post(cookie, "/retrait", partie="1")["status"], 303)
+        self.assertEqual(self.lobby.public_game().count, 1)
+
+    def test_jeton_exige(self):
+        cookie = self.login("nouveau@exemple.test")
+        for token in ({}, {"jeton": "faux"}, {"jeton": "é"}):
+            self.assertEqual(self.call("/inscription", {**self.choices(), **token}, cookie)["status"], 404)
+        self.assertEqual(self.lobby.public_game().count, 0)
+
+    def test_creations_de_compte_limitees(self):
+        for i in range(SIGNUPS_PER_HOUR + 5):
+            self.call("/connexion", {"adresse": f"n{i}@exemple.test"})
+        self.assertEqual(len(self.mails()), SIGNUPS_PER_HOUR)
+        self.call("/connexion", {"adresse": ADMIN})
+        self.assertEqual(len(self.mails()), 1)  # Un compte existant entre toujours.
+        self.now += timedelta(hours=1)
+        self.call("/connexion", {"adresse": "tard@exemple.test"})
+        self.assertEqual(len(self.mails()), 1)
+
+    def test_administration_reservee(self):
+        player, admin = self.login("nouveau@exemple.test"), self.login(ADMIN)
+        for path, query in (("/admin", ""), ("/admin/partie", "id=1")):
+            self.assertEqual(self.call(path, cookie=player, query=query)["status"], 404)
+            self.assertEqual(self.call(path, cookie=admin, query=query)["status"], 200)
+        rules = {"jours": "5", "delai": "10", "minimum": "8", "maximum": "20"}
+        self.assertEqual(self.post(player, "/admin/reglages", **rules)["status"], 404)
+        self.assertEqual(self.lobby.rules(), Rules())
+        self.assertEqual(self.post(admin, "/admin/reglages", page="/admin", **rules)["status"], 303)
+        self.assertEqual(self.lobby.rules(), Rules(5, 10, 8, 20))
+        wrong = self.post(admin, "/admin/reglages", page="/admin", **{**rules, "jours": "x"})
+        self.assertEqual(wrong["status"], 400)
+        self.assertIn("Un tour dure de 1 à 30 jours", wrong["body"])
+
+    def test_parcours_d_une_partie_privee(self):
+        admin = self.login(ADMIN)
+        made = self.post(admin, "/admin/creer", page="/admin", nom="Entre <amis>", jours="1", minimum="7", maximum="7", mondes="16")
+        self.assertEqual(made["headers"]["Location"], "/admin/partie?id=2&avis=creee")
+        place = dict(page="/admin/partie", query="id=2", partie="2")
+        invited = " ".join(f"j{i}@exemple.test" for i in range(7)) + ",\nj9@exemple.test"
+        self.assertEqual(self.post(admin, "/admin/inviter", adresses=invited, **place)["status"], 303)
+        wrong = self.post(admin, "/admin/inviter", adresses="rien", **place)
+        self.assertEqual(wrong["status"], 400)
+        self.assertIn(">rien</textarea>", wrong["body"])
+        self.assertEqual(self.post(admin, "/admin/retirer", compte=self.account("j9"), **place)["status"], 303)
+        self.enroll(7, game=2)
+        page = self.call("/admin/partie", cookie=admin, query="id=2")["body"]
+        self.assertIn("Entre &lt;amis&gt;", page)
+        self.assertIn("j3@exemple.test", page)
+        self.assertEqual(self.post(admin, "/admin/lancer", **place)["status"], 404)  # Sans la case cochée.
+        self.assertEqual(self.post(admin, "/admin/lancer", confirmer="oui", **place)["status"], 303)
+        self.site.launch()
+        player, stranger = self.login("j3@exemple.test"), self.login("j9@exemple.test")
+        self.assertIn('href="/partie/2/"', self.call("/", cookie=player)["body"])
+        self.assertEqual(self.call("/partie/2/", cookie=player)["headers"]["Location"], "/partie/2/carte")
+        board = self.call("/partie/2/carte", cookie=player)
+        self.assertEqual(board["status"], 200)
+        self.assertIn('<a href="/">Mes parties</a>', board["body"])
+        self.assertIn('action="/deconnexion"', board["body"])
+        self.assertIn("Joueur 3", board["body"])
+        self.assertNotIn("Joueur 4", board["body"])
+        for path in ("envoi", "joueurs", "messages", "simulateur", "fichiers"):
+            self.assertEqual(self.call(f"/partie/2/{path}", cookie=player)["status"], 200, path)
+        for who in (stranger, admin):  # L'administrateur ne voit pas le jeu des autres.
+            self.assertEqual(self.call("/partie/2/carte", cookie=who)["status"], 404)
+        for path in ("/partie/02/carte", "/partie/9/carte", "/partie/2", "/partie/x/", "/partie/²/"):
+            self.assertEqual(self.call(path, cookie=player)["status"], 404, path)
+
+    def test_courriels_coupes(self):
+        self.app = self.site.app(mail=False)
+        self.assertIn("courriels est coupé", self.call("/connexion", {"adresse": "x@exemple.test"})["body"])
+        self.assertEqual(self.mails(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

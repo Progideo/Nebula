@@ -1,0 +1,179 @@
+"""Site à inscriptions : plusieurs parties, une seule base de comptes, une seule adresse (NBL-D404).
+
+    DOSSIER/site.json            adresse publique
+    DOSSIER/comptes.sqlite3      comptes, inscriptions, réglages et courriels en attente
+    DOSSIER/parties/N/           les fichiers de la partie N, comme pour une partie seule
+
+Une partie figée (`State.LAUNCHING`) dont le dossier existe déjà est une partie créée juste avant un arrêt : son dossier
+est repris tel quel.
+"""
+
+from datetime import datetime, timedelta
+import json
+import logging
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Event, Lock
+from typing import Callable, Optional
+from urllib.parse import urlsplit
+
+from . import service
+from ._access_web import with_access
+from ._lobby_web import LobbyPages, summary
+from .access import AccessStore, canonical_address
+from .durable import DurableGame
+from .lobby import Game, Lobby, State
+from .turns import _utc
+
+_LOG = logging.getLogger("nebula")
+_SITE, _GAMES = "site.json", "parties"
+LAUNCH_EVERY = 10  # Secondes : une partie pleine ou lancée à la main commence aussitôt.
+
+
+def is_site(folder: Path) -> bool:
+    return (Path(folder) / _SITE).is_file()
+
+
+class Site:
+    def __init__(self, folder: Path, *, clock: Callable[[], datetime] = service._now):
+        self.folder, self._clock = Path(folder).resolve(), clock
+        self.base_url = json.loads((self.folder / _SITE).read_text("utf-8"))["base_url"].rstrip("/")
+        self.access = AccessStore.reopen(self.folder / service._ACCESS, clock=clock)
+        self.lobby = Lobby(self.access, self.base_url)
+        self._apps, self._lock = {}, Lock()
+        self._retry = {}  # Départ manqué : heure du prochain essai.
+
+    @classmethod
+    def create(cls, folder: Path, base_url: str, administrator: str, *,
+               clock: Callable[[], datetime] = service._now) -> "Site":
+        """Crée tout le dossier, ou rien, avec une première partie publique ouverte."""
+        folder = Path(folder).resolve()
+        if folder.exists():
+            raise ValueError("dossier_existant")
+        with TemporaryDirectory(dir=folder.parent, prefix=".nebula-creation-") as private:
+            staged = Path(private) / "site"
+            staged.mkdir(mode=0o700)
+            (staged / _GAMES).mkdir(mode=0o700)
+            access = AccessStore.create(staged / service._ACCESS, clock=clock)
+            with_access(None, access, base_url, secure=base_url.startswith("https://"))  # Refuse une adresse invalide.
+            Lobby.create(access, base_url, administrator)
+            (staged / _SITE).write_text(json.dumps({"base_url": base_url}), "utf-8")
+            staged.rename(folder)
+        return cls(folder, clock=clock)
+
+    def game_folder(self, number: int) -> Path:
+        return self.folder / _GAMES / str(number)
+
+    # ------------------------------------------------------------------------------------------- horloge
+
+    def launch(self) -> list[int]:
+        """Fige la partie publique si son heure est venue, puis crée les parties figées. Rend les parties commencées."""
+        self.lobby.freeze_due()
+        started = []
+        for game in self.lobby.games():
+            if game.state is not State.LAUNCHING or self._retry.get(game.id, self._clock()) > self._clock():
+                continue
+            try:
+                self._build(game)
+                self.lobby.started(game.id, self._progress(game.id)[1])
+                started.append(game.id)
+            except Exception:
+                self._retry[game.id] = self._clock() + timedelta(seconds=service.RETRY_EVERY)
+                _LOG.exception("partie %s : départ impossible, nouvel essai dans %s s", game.id, service.RETRY_EVERY)
+        return started
+
+    def _build(self, game: Game) -> None:
+        folder = self.game_folder(game.id)
+        if folder.exists():
+            return
+        seats = self.lobby.seats(game.id)
+        settings = service.Settings(game.label, f"{self.base_url}/partie/{game.id}/", 24 * game.turn_days)
+        with TemporaryDirectory(dir=self.folder, prefix=".nebula-creation-") as private:
+            staged = Path(private) / "partie"
+            staged.mkdir(mode=0o700)
+            service.write_game(staged, settings, seats, self._clock() + timedelta(days=game.turn_days),
+                               worlds=game.worlds * len(seats), clock=self._clock)
+            staged.rename(folder)
+
+    def _progress(self, number: int) -> tuple[int, datetime, bool]:
+        """Tour en cours, son échéance, et si la partie est terminée."""
+        with DurableGame.reopen(self.game_folder(number) / service._GAME, clock=self._clock) as game:
+            app, _, _ = game._read()
+            turn = max(app._turns)
+            state = app._turns[turn]
+            return (turn, _utc(state.deadline),
+                    app._publication._progress(turn)[1] and state.initial.turn == state.initial.final_turn)
+
+    def advance(self) -> None:
+        """Fait avancer chaque partie en cours. Une partie en panne n'arrête pas les autres."""
+        for game in self.lobby.games():
+            if game.state is not State.RUNNING:
+                continue
+            try:
+                service.advance(self.game_folder(game.id), clock=self._clock, access=self.access,
+                                title=f"Nebula, {game.label}")
+                self.lobby.progressed(game.id, *self._progress(game.id))
+            except Exception:
+                _LOG.exception("partie %s : nouvel essai au prochain passage", game.id)
+
+    # ---------------------------------------------------------------------------------------------- site
+
+    def _game_app(self, number: int, home: str):
+        with self._lock:
+            if number not in self._apps:
+                self._apps[number] = service.game_app(self.game_folder(number), clock=self._clock, home=home)
+            return self._apps[number]
+
+    def app(self, *, mail: bool = True):
+        home = urlsplit(self.base_url).path
+        pages = LobbyPages(self.lobby, home)
+
+        def answer(environ, start_response):
+            _, _, rest = environ.get("PATH_INFO", "").partition("/partie/")
+            number, slash, path = rest.partition("/")
+            account = environ["REMOTE_USER"]
+            if (environ["PATH_INFO"].startswith("/partie/") and slash and number.isascii() and number.isdecimal()
+                    and len(number) < 10 and str(int(number)) == number and self.lobby.plays(account, int(number))):
+                inside = {**environ, "SCRIPT_NAME": f"{home}/partie/{number}", "PATH_INFO": f"/{path}"}
+                return self._game_app(int(number), home)(inside, start_response)
+            return pages(environ, start_response)
+
+        return service.with_health(with_access(
+            answer, self.access, self.base_url, secure=self.base_url.startswith("https://"), mail=mail, signup=True,
+            intro=lambda: summary(self.lobby.public_game())))
+
+    # -------------------------------------------------------------------------------------- exploitation
+
+    def status(self) -> str:
+        return "\n".join(f"partie={g.id} {'privee' if g.private else 'publique'} {g.state.value} joueurs={g.count}"
+                         + (f" tour={g.turn} cloture={g.deadline.isoformat(timespec='minutes')}" if g.turn else "")
+                         for g in self.lobby.games())
+
+    def entry_link(self, address: str) -> str:
+        """Lien de connexion remis par l'exploitant ; crée le compte au besoin."""
+        token = self.access.operator_link(self.access.invite(canonical_address(address)))
+        return f"{self.base_url}/entrer?jeton={token}"
+
+    def back_up(self, destination: Path) -> None:
+        """Copie, service en marche. Les comptes d'abord : seules les parties qu'ils disent commencées sont copiées ensuite."""
+        destination = Path(destination).resolve()
+        with TemporaryDirectory(dir=destination.parent, prefix=".nebula-copie-") as private:
+            staged = Path(private) / "site"
+            (staged / _GAMES).mkdir(mode=0o700, parents=True)
+            staged.chmod(0o700)
+            service.copy_base(self.folder / service._ACCESS, staged / service._ACCESS)
+            (staged / _SITE).write_bytes((self.folder / _SITE).read_bytes())
+            for game in Site(staged, clock=self._clock).lobby.games():
+                if game.state in (State.RUNNING, State.ENDED):
+                    service.back_up(self.game_folder(game.id), staged / _GAMES / str(game.id))
+            if destination.exists():
+                raise ValueError("dossier_existant")
+            staged.rename(destination)
+
+
+def open_site(folder: Path, send, stop: Event):
+    """L'application et ses deux boucles : les départs et les courriels n'attendent pas le calcul d'un long tour."""
+    site = Site(folder)
+    return site.app(mail=send is not None), [
+        lambda: service.run_clock(folder, None, stop, step=site.advance),
+        lambda: service.run_clock(folder, send, stop, step=site.launch, turn_every=LAUNCH_EVERY)]

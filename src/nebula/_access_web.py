@@ -17,18 +17,24 @@ def _page(title, body):
     return shell(title, f'{_HEADER}<main class="enrollment"><section><h1>{title}</h1>{body}</section></main>')
 
 
-def _request_form(route, notice="", *, mail=True):
+def _request_form(route, notice="", *, mail=True, signup=False, intro=""):
     if not mail:
-        return _page("Se connecter", f'{notice}<p>L’envoi des courriels est coupé sur ce site : aucun lien ne peut être '
+        return _page("Se connecter", f'{intro}{notice}<p>L’envoi des courriels est coupé sur ce site : aucun lien ne peut être '
                      'demandé ici. Demandez votre lien de connexion à l’organisateur de la partie.</p>')
-    return _page("Se connecter", f'{notice}<form method="post" class="order-form" action="{escape(route)}">'
+    return _page("Se connecter ou créer un compte" if signup else "Se connecter",
+                 f'{intro}{notice}<form method="post" class="order-form" action="{escape(route)}">'
                  '<label>Votre adresse de courriel <input type="email" name="adresse" autocomplete="email" '
                  'maxlength="254" required></label><button type="submit">Recevoir un lien</button></form>'
-                 '<p class="muted">Nebula n’utilise pas de mot de passe : un lien arrive par courriel.</p>')
+                 '<p class="muted">Nebula n’utilise pas de mot de passe : un lien arrive par courriel.'
+                 f'{" Une adresse nouvelle reçoit un compte. Les autres joueurs ne la voient jamais." if signup else ""}</p>')
 
 
-def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, mail: bool = True):
-    """Protège `app`. Seule la session décide du compte : un `REMOTE_USER` reçu d'ailleurs est toujours retiré."""
+def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, mail: bool = True,
+                signup: bool = False, intro=lambda: ""):
+    """Protège `app`. Seule la session décide du compte : un `REMOTE_USER` reçu d'ailleurs est toujours retiré.
+
+    `signup` ouvre la création de compte à toute adresse. `intro` rend le HTML placé au-dessus du formulaire.
+    """
     base = urlsplit(base_url)
     if (base.scheme not in ("https", "http") or not base.netloc or base.query or base.fragment
             or secure and base.scheme != "https"):
@@ -37,6 +43,9 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
     prefix = base.path.rstrip("/")
     # Le préfixe `__Host-` interdit à un autre sous-domaine de poser ce cookie ; il exige HTTPS.
     cookie = "__Host-nebula" if secure else "nebula"
+
+    def form_page(notice=""):
+        return _request_form(f"{prefix}/connexion", notice, mail=mail, signup=signup, intro=intro())
 
     def session_of(environ):
         # Pas de `SimpleCookie` : un cookie mal formé d'un site voisin lui ferait ignorer celui-ci.
@@ -81,13 +90,14 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
             value = fields[field]
         if path == "/connexion":
             if method != "POST":
-                return _response(start_response, "200 OK", _request_form(f"{prefix}/connexion", mail=mail), **reply)
+                return _response(start_response, "200 OK", form_page(), **reply)
             if not mail:  # Ne rien mettre en file : le lien partirait longtemps après, au prochain réglage.
-                return _response(start_response, "200 OK", _request_form(f"{prefix}/connexion", mail=False), **reply)
-            store.request_link(value, f"{root}/entrer")
+                return _response(start_response, "200 OK", form_page(), **reply)
+            store.request_link(value, f"{root}/entrer", signup=signup)
             # Même réponse pour toutes les adresses : ne pas révéler qui est invité.
             return _response(start_response, "200 OK", _page(
-                "Consultez vos courriels", "<p>Si cette adresse est invitée, un lien de connexion lui est envoyé. "
+                "Consultez vos courriels", f"<p>Si cette adresse est {'valable' if signup else 'invitée'}, "
+                "un lien de connexion lui est envoyé. "
                 "Il fonctionne une seule fois, pendant 30 minutes.</p>"), **reply)
         if method != "POST":
             # Ouvrir le lien ne l'utilise pas : certaines messageries le visitent avant le joueur.
@@ -99,9 +109,8 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
                 '<button type="submit">Entrer</button></form>'), **reply)
         session = store.enter(value)
         if session is None:
-            return _response(start_response, "403 Forbidden", _request_form(
-                f"{prefix}/connexion", "<p>Ce lien a déjà servi ou n’est plus valable. Demandez-en un autre.</p>", mail=mail),
-                **reply)
+            return _response(start_response, "403 Forbidden", form_page(
+                "<p>Ce lien a déjà servi ou n’est plus valable. Demandez-en un autre.</p>"), **reply)
         return _response(setting(start_response, session, int(SESSION_LIFETIME.total_seconds())), "303 See Other", "",
                          location=f"{prefix}/", **reply)
 

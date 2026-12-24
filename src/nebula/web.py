@@ -117,10 +117,12 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                enable_diplomacy: bool = False, enable_archive: bool = False,
                enrollment: Optional[EnrollmentSource] = None,
                preparation: Optional[DurablePreparation] = None,
-               conversation_store: Optional[Conversations] = None, annexes: Optional[Annexes] = None):
+               conversation_store: Optional[Conversations] = None, annexes: Optional[Annexes] = None,
+               home: Optional[str] = None):
     """Attend REMOTE_USER du transport de confiance, sans authentifier en HTTP.
 
     Avec un carnet `annexes`, le joueur reçoit l'écran de jeu complet (NBL-D370). Sans lui, les pages de recette d'origine.
+    `home` : préfixe du site qui porte la partie, pour y revenir et s'y déconnecter.
     """
 
     store = DraftStore() if drafts is None else drafts
@@ -159,7 +161,7 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
 
     if annexes is not None and (deposits is None or not enable_archive):
         raise TypeError("service_de_depot_requis")
-    board = Board(source, store, annexes, conversations, web_clock) if annexes is not None else None
+    board = Board(source, store, annexes, conversations, web_clock, home) if annexes is not None else None
 
     def play(environ, start_response):
         method = environ["REQUEST_METHOD"]

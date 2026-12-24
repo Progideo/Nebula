@@ -1,14 +1,14 @@
 """Avancement interne SQLite, sans planificateur ni transport de notification."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 from typing import Mapping, Optional
 
 from .coloniser import DrawKey, _check_snapshot
 from .durable import DurableGame
 from .local_pilot import next_snapshot
-from .notices import NoticeLedger, reconcile_order_reminders, reconcile_publication_notices
+from .notices import EARLY_REMINDER, NoticeLedger, reconcile_order_reminders, reconcile_publication_notices
 from .turns import TurnFlowError, _label, _utc
 
 
@@ -43,7 +43,8 @@ class ScheduledCycle:
 
 
 def run_scheduled_cycle(game: DurableGame, ledger: NoticeLedger, number: int,
-                        opening: Optional[ScheduledOpening] = None) -> ScheduledCycle:
+                        opening: Optional[ScheduledOpening] = None, *,
+                        early: timedelta = EARLY_REMINDER) -> ScheduledCycle:
     """Avance un tour choisi, puis ouvre au plus un tour à une échéance explicite."""
     if opening is not None:
         if type(opening) is not ScheduledOpening or not _label(opening.revision):
@@ -51,7 +52,7 @@ def run_scheduled_cycle(game: DurableGame, ledger: NoticeLedger, number: int,
         _utc(opening.deadline)
     progress = run_due(game, number, use_system_seed=True)
     if progress is Progress.WAIT_DEADLINE:
-        return ScheduledCycle(progress, reminders_prepared=reconcile_order_reminders(game, ledger, number))
+        return ScheduledCycle(progress, reminders_prepared=reconcile_order_reminders(game, ledger, number, early))
     if progress is not Progress.PUBLISHED:
         return ScheduledCycle(progress)
     notices = reconcile_publication_notices(game, ledger)

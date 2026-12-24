@@ -68,6 +68,7 @@ class Desk:
     sent: str
     may_talk: bool
     anonymous: tuple = ()
+    home: Optional[str] = None  # Préfixe du site à plusieurs parties ; absent quand la partie est seule.
     _read: Callable[[int], PublishedReport] = field(default=None, repr=False)
     _ticket: Callable[[str], str] = field(default=None, repr=False)
     _peek: Callable[[Knowledge], Optional[Draft]] = field(default=None, repr=False)
@@ -223,7 +224,9 @@ def search(index, text: str) -> Optional[tuple[str, Optional[str]]]:
 
 
 class Board:
-    def __init__(self, source, drafts: DraftStorage, annexes: Annexes, conversations, clock):
+    def __init__(self, source, drafts: DraftStorage, annexes: Annexes, conversations, clock,
+                 home: Optional[str] = None):
+        self._home = home
         self._source, self._drafts, self._annexes, self._talks, self._clock = source, drafts, annexes, conversations, clock
         self._secret = token_bytes(32)
 
@@ -274,7 +277,7 @@ class Board:
                     self._annexes.notes(account, view.game, "monde"), dismissed, sent,
                     self._talks is not None and archive is None,
                     _read=lambda number: self._report(account, number),
-                    _ticket=lambda operation: self._token(account, view.game, operation), _peek=as_sent)
+                    _ticket=lambda operation: self._token(account, view.game, operation), _peek=as_sent, home=self._home)
 
     def _token(self, account: str, game: str, operation: str) -> str:
         return digest(self._secret, dumps((account, game, operation)).encode("ascii"), "sha256").hex()

@@ -8350,7 +8350,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 ## NBL-D343 — Connexion par lien reçu par courriel, sans mot de passe (acceptée le 24 décembre 2026)
 
 - **Origine** : étape 2 du plan simplifié. Choix du projet.
-- **Compte** : l'exploitant invite une adresse ; elle reçoit un numéro de compte privé. Pas d'inscription libre.
+- **Compte** : l'exploitant invite une adresse ; elle reçoit un numéro de compte privé. Pas d'inscription libre, sauf sur un site à
+  inscriptions (NBL-D404).
 - **Connexion** : un lien à usage unique, valable 30 minutes, cinq demandes par heure au plus. Ouvrir le lien ne suffit pas : le
   joueur appuie sur « Entrer », car certaines messageries visitent les liens. La session dure 30 jours sur l'appareil.
 - **Discrétion** : la page répond la même chose pour une adresse invitée ou non. La base ne garde que l'empreinte des liens
@@ -8902,6 +8903,49 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   instantané déjà admis n'est pas contrôlé une seconde fois. L'empreinte du fichier est toujours vérifiée en entier.
 - **Sans effet** sur le format du fichier, les règles et la reprise après redémarrage, qui relit tout une fois.
 - **Tests** : `tests/test_reprise_partielle.py`.
+
+## NBL-D404 — Site à inscriptions, avec toujours une partie ouverte (acceptée le 24 décembre 2026)
+
+- **Origine** : demande du propriétaire, le 24 décembre 2026 : « Le site doit toujours proposer au moins une partie pour 7 à 24 joueurs. Les
+  joueurs peuvent créer un compte puis s'inscrire, anonymement, à la prochaine partie. »
+- **Site** : un dossier porte les comptes, les inscriptions et plusieurs parties, chacune avec ses propres fichiers. La partie suivante
+  ouvre dans la même transaction que le départ de la précédente. Un joueur peut jouer plusieurs parties.
+- **Compte** : toute adresse qui demande un lien reçoit un compte. Vingt comptes nouveaux par heure au plus sur tout le site, pour
+  protéger la boîte d'envoi ; un compte existant n'est jamais bloqué par cette limite.
+- **Anonymat** : un joueur voit le nombre d'inscrits, jamais leurs pseudonymes ni leurs adresses. Seule exception : un pseudonyme déjà pris est
+  refusé. L'administrateur voit les adresses, mais aucune vue de jeu d'un autre.
+- **Classes** : R02, formulaire d'inscription, « L'arbitre essayera […] de donner le premier choix à chaque joueur ». Choix du projet : un
+  pseudonyme, trois classes par préférence, un tour final. Les sept classes sont présentes et réparties à une près, au plus près
+  des préférences ; les égalités sont tirées au sort.
+- **Tests** : `tests/test_lobby.py`.
+
+## NBL-D405 — Départ d'une partie publique (acceptée le 24 décembre 2026)
+
+- **Origine** : même demande : « Quand la partie est pleine, ou après un délai configurable […], à condition que suffisamment de joueurs aient
+  accepté de participer avec le nombre de joueurs éligibles, la partie commence. »
+- **Minimum d'un joueur** : il ne joue que si la partie réunit au moins ce nombre. Au départ, le site retient le plus grand groupe dont
+  chacun accepte la taille, dans les limites de la partie. Un minimum au-dessus du maximum de la partie vaut ce maximum.
+- **Délai** : il compte depuis l'ouverture des inscriptions. S'il passe sans groupe possible, les inscrits sont prévenus une fois et la
+  partie commence dès qu'un groupe existe.
+- **Écartés** : ils passent dans la partie suivante avec les mêmes choix.
+- **Univers** : il est tiré au départ, selon NBL-D402. Le premier tour dure un tour entier à partir de là.
+- **Reprise** : le groupe et les classes sont figés avant la création des fichiers. Après un arrêt ou une erreur, la même partie reprend.
+- **Réglages généraux** : durée d'un tour, délai, nombre de joueurs. Ils valent pour la partie ouverte ; une partie commencée garde les siens.
+- **Courriels** : inscription, délai passé, report, départ, retrait, puis rapport de chaque tour, rappels et fin de partie. Un rappel part
+  48 heures avant la clôture, ou à mi-tour si le tour dure moins de trois jours, puis six heures avant.
+- **Tests** : `tests/test_lobby.py`.
+
+## NBL-D406 — Parties privées et administration (acceptée le 24 décembre 2026)
+
+- **Origine** : même demande : une partie privée « avec des paramètres spécifiques, où pourront s'inscrire uniquement ceux qui sont invités », au
+  « lancement […] manuel ».
+- **Paramètres** : nom, durée d'un tour, nombre de joueurs, mondes par joueur. L'administrateur invite par adresse ; un compte est créé au
+  besoin. Les autres joueurs ne voient pas que la partie existe.
+- **Départ** : manuel, avec tous les inscrits, entre 7 et 24. Les joueurs n'y donnent donc pas de minimum. Elle peut aussi être annulée.
+- **Retrait** : l'administrateur retire un inscrit de toute partie non commencée. Le joueur est prévenu et ne peut pas s'y réinscrire,
+  sauf s'il est de nouveau autorisé ou invité.
+- **Administrateur** : désigné à l'ouverture du site, par la commande `ouvrir`.
+- **Tests** : `tests/test_lobby.py`.
 
 ## Hors périmètre de la référence documentaire
 

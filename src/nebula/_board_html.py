@@ -94,6 +94,8 @@ def header(desk, active: str) -> str:
     links += [("simulateur", "Simulateur"), ("fichiers", "Fichiers")]
     nav = "".join(f'<a href="{desk.base}/{path}"{" aria-current=\"page\"" if path == active else ""}>{text}</a>'
                   for path, text in links)
+    if desk.home is not None:
+        nav += f'<a href="{desk.home}/">Mes parties</a>'
     role = f", {escape(desk.role.capitalize())}" if desk.role else ""
     state, send = "", ""
     if desk.archive is not None:
@@ -111,7 +113,7 @@ def header(desk, active: str) -> str:
                     f'<small>{status}</small></a>')
     return (f'<header id="entete"><a class="marque" href="{desk.base}/carte">Nebula</a><nav aria-label="Écrans">{nav}</nav>'
             f'<p class="etat"><strong>{escape(desk.report.knowledge.player)}</strong>{role}<br>{state}</p>{send}'
-            f'<form method="post" action="{desk.base}/deconnexion"><button class="discret">Se déconnecter</button></form></header>')
+            f'<form method="post" action="{desk.base if desk.home is None else desk.home}/deconnexion"><button class="discret">Se déconnecter</button></form></header>')
 
 
 # ------------------------------------------------------------------------------------------- ordres préparés

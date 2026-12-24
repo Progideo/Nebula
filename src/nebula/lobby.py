@@ -1,0 +1,494 @@
+"""Inscriptions aux parties : réglages du site, partie publique toujours ouverte, parties privées (NBL-D404 à D406).
+
+Tout tient dans la base des comptes : une inscription, un départ et leurs courriels sont enregistrés ensemble, ou pas du
+tout. Ce module décide qui joue et quand ; `nebula.site` crée ensuite les fichiers de la partie.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from enum import Enum
+import json
+from random import Random, SystemRandom
+from typing import Optional
+from unicodedata import category
+
+from .access import MAIL_LIFETIME, AccessStore, canonical_address
+from .enrollment import _key
+from .launch import (
+    MAX_PLAYERS, MAX_TURNS, MAX_WORLDS_PER_PLAYER, MIN_PLAYERS, MIN_TURNS, MIN_WORLDS_PER_PLAYER, WORLDS_PER_PLAYER, Seat,
+)
+from .publication import PlayerAccessDenied
+from .start_setup import CLASSIC_ROLES
+
+CHOICES = 3  # Classes demandées, de la préférée à la troisième (R02, formulaire d'inscription).
+PSEUDONYM_LIMIT, LABEL_LIMIT = 40, 60
+MAX_TURN_DAYS, MAX_DELAY_DAYS = 30, 365
+_RANK_COST, _OTHER_COST, _EXTRA_COST = (0, 1, 3), 10, 1000
+
+
+class LobbyError(ValueError):
+    """Demande refusée. Le code correspond à un message de l'écran."""
+
+
+class State(str, Enum):
+    OPEN = "inscription"
+    LAUNCHING = "lancement"
+    RUNNING = "en_cours"
+    ENDED = "terminee"
+    CANCELLED = "annulee"
+
+
+@dataclass(frozen=True)
+class Rules:
+    """Réglages généraux. `delay_days` compte depuis l'ouverture des inscriptions."""
+
+    turn_days: int = 3
+    delay_days: int = 14
+    minimum: int = MIN_PLAYERS
+    maximum: int = MAX_PLAYERS
+
+
+@dataclass(frozen=True)
+class Entry:
+    account: str
+    pseudonym: str
+    roles: tuple[str, ...]
+    final_turn: int
+    minimum: int
+    role: Optional[str] = None  # Classe attribuée au départ.
+
+
+@dataclass(frozen=True)
+class Game:
+    id: int
+    label: str
+    private: bool
+    state: State
+    opened: datetime
+    turn_days: int
+    minimum: int
+    maximum: int
+    worlds: int  # Par joueur.
+    count: int
+    delay_days: Optional[int] = None  # Aucune pour une partie privée : son départ est manuel.
+    turn: Optional[int] = None
+    deadline: Optional[datetime] = None
+
+    @property
+    def due(self) -> Optional[datetime]:
+        return None if self.delay_days is None else self.opened + timedelta(days=self.delay_days)
+
+
+def participants(minimums: list[int], low: int, high: int) -> tuple[int, ...]:
+    """Rangs des joueurs de la plus grande partie dont chacun accepte la taille ; vide si aucune n'est possible.
+
+    Un minimum supérieur au maximum de la partie vaut ce maximum : une partie pleine convient à tous.
+    """
+    for size in range(min(high, len(minimums)), low - 1, -1):
+        willing = [i for i, wanted in enumerate(minimums) if min(wanted, high) <= size]
+        if len(willing) >= size:
+            return tuple(willing[:size])
+    return ()
+
+
+def assign_roles(wishes: list[tuple[str, ...]], rng: Random) -> tuple[str, ...]:
+    """Répartit les sept classes à une près, au plus près des préférences. Les égalités sont tirées au sort."""
+    count, roles = len(wishes), sorted(CLASSIC_ROLES)
+    if count < len(roles):
+        raise ValueError("sept_classes_requises")
+    slots = [(role, 0) for role in roles for _ in range(count // len(roles))]
+    slots += [(role, _EXTRA_COST) for role in roles] if count % len(roles) else []
+    rng.shuffle(slots)
+    order = rng.sample(range(count), count)
+    costs = [[extra + (_RANK_COST[wishes[i].index(role)] if role in wishes[i] else _OTHER_COST) for role, extra in slots]
+             for i in order]
+    return tuple(slots[column][0] for _, column in sorted(zip(order, _cheapest(costs))))
+
+
+def _cheapest(costs: list[list[int]]) -> list[int]:
+    """Colonne de chaque ligne dans l'affectation de coût minimal (méthode hongroise, lignes <= colonnes)."""
+    rows, columns = len(costs), len(costs[0])
+    row_price, column_price = [0] * (rows + 1), [0] * (columns + 1)
+    owner, back = [0] * (columns + 1), [0] * (columns + 1)
+    for row in range(1, rows + 1):
+        owner[0], current = row, 0
+        slack, seen = [float("inf")] * (columns + 1), [False] * (columns + 1)
+        while owner[current]:
+            seen[current] = True
+            line, step, following = owner[current], float("inf"), 0
+            for column in range(1, columns + 1):
+                if seen[column]:
+                    continue
+                price = costs[line - 1][column - 1] - row_price[line] - column_price[column]
+                if price < slack[column]:
+                    slack[column], back[column] = price, current
+                if slack[column] < step:
+                    step, following = slack[column], column
+            for column in range(columns + 1):
+                if seen[column]:
+                    row_price[owner[column]] += step
+                    column_price[column] -= step
+                else:
+                    slack[column] -= step
+            current = following
+        while current:
+            owner[current], current = owner[back[current]], back[current]
+    found = [0] * rows
+    for column in range(1, columns + 1):
+        if owner[column]:
+            found[owner[column] - 1] = column - 1
+    return found
+
+
+def _text(value, limit: int, code: str) -> str:
+    text = " ".join(value.split()) if type(value) is str else ""
+    if not 0 < len(text) <= limit or any(category(char).startswith("C") for char in text):
+        raise LobbyError(code)
+    return text
+
+
+def _within(value, low: int, high: int, code: str) -> int:
+    if type(value) is not int or not low <= value <= high:
+        raise LobbyError(code)
+    return value
+
+
+def _check_sizes(minimum, maximum):
+    _within(minimum, MIN_PLAYERS, MAX_PLAYERS, "joueurs")
+    _within(maximum, minimum, MAX_PLAYERS, "joueurs")
+
+
+_GAME = ("SELECT g.id, g.label, g.private, g.state, g.opened, g.turn_days, g.minimum, g.maximum, g.worlds, g.turn, g.deadline, "
+         "(SELECT count(*) FROM entry e WHERE e.game = g.id) FROM game g ")
+
+
+def _date(stamp: float) -> datetime:
+    return datetime.fromtimestamp(stamp, timezone.utc)
+
+
+def _when(moment: datetime) -> str:
+    return moment.strftime("%d/%m/%Y à %H h %M (UTC)")
+
+
+class Lobby:
+    """Utilisable depuis plusieurs fils d'exécution : une transaction par appel, comme `AccessStore`."""
+
+    def __init__(self, access: AccessStore, base_url: str):
+        self._access, self._root = access, base_url.rstrip("/")
+
+    @classmethod
+    def create(cls, access: AccessStore, base_url: str, administrator: str) -> "Lobby":
+        lobby, account = cls(access, base_url), access.invite(administrator)
+        with access._transaction() as db:
+            db.execute("CREATE TABLE rules (id INTEGER PRIMARY KEY CHECK (id = 1), turn_days INTEGER NOT NULL, "
+                       "delay_days INTEGER NOT NULL, minimum INTEGER NOT NULL, maximum INTEGER NOT NULL)")
+            rules = Rules()
+            db.execute("INSERT INTO rules VALUES (1, ?, ?, ?, ?)",
+                       (rules.turn_days, rules.delay_days, rules.minimum, rules.maximum))
+            db.execute("CREATE TABLE administrator (account TEXT PRIMARY KEY NOT NULL)")
+            db.execute("INSERT INTO administrator VALUES (?)", (account,))
+            # Une partie publique garde des réglages vides tant qu'elle est ouverte : les réglages généraux s'appliquent.
+            db.execute("CREATE TABLE game (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, "
+                       "private INTEGER NOT NULL, state TEXT NOT NULL, opened REAL NOT NULL, turn_days INTEGER, "
+                       "minimum INTEGER, maximum INTEGER, worlds INTEGER NOT NULL, warned INTEGER NOT NULL DEFAULT 0, "
+                       "turn INTEGER, deadline REAL)")
+            db.execute("CREATE UNIQUE INDEX one_public ON game(private) WHERE private = 0 AND state = 'inscription'")
+            db.execute("CREATE TABLE entry (game INTEGER NOT NULL, account TEXT NOT NULL, pseudonym TEXT NOT NULL, "
+                       "key TEXT NOT NULL, roles TEXT NOT NULL, final_turn INTEGER NOT NULL, minimum INTEGER NOT NULL, "
+                       "created REAL NOT NULL, role TEXT, PRIMARY KEY (game, account), UNIQUE (game, key))")
+            for name in ("invitation", "removed", "greeted"):  # Invités ; retirés par l'administrateur ; confirmations envoyées.
+                db.execute(f"CREATE TABLE {name} (game INTEGER NOT NULL, account TEXT NOT NULL, PRIMARY KEY (game, account))")
+            lobby._ensure_open(db)
+        return lobby
+
+    # ------------------------------------------------------------------------------------------- lecture
+
+    def _now(self) -> float:
+        return self._access._now()
+
+    @staticmethod
+    def _rules(db) -> Rules:
+        return Rules(*db.execute("SELECT turn_days, delay_days, minimum, maximum FROM rules").fetchone())
+
+    def _games(self, db, where: str = "", values=()) -> list[Game]:
+        rules, games = self._rules(db), []
+        for (number, label, private, state, opened, days, low, high, worlds, turn, deadline,
+             count) in db.execute(_GAME + where, values).fetchall():
+            waiting = not private and state == State.OPEN
+            if waiting:
+                days, low, high = rules.turn_days, rules.minimum, rules.maximum
+            games.append(Game(number, label, bool(private), State(state), _date(opened), days, low, high, worlds, count,
+                              rules.delay_days if waiting else None, turn, None if deadline is None else _date(deadline)))
+        return games
+
+    def _game(self, db, number: int, *, state: Optional[State] = None, private: Optional[bool] = None) -> Game:
+        found = self._games(db, "WHERE g.id = ?", (number,))
+        if not found or private is not None and found[0].private is not private:
+            raise PlayerAccessDenied()
+        if state is not None and found[0].state is not state:
+            raise LobbyError("trop_tard")
+        return found[0]
+
+    @staticmethod
+    def _entries(db, number: int) -> list[Entry]:
+        return [Entry(account, name, tuple(json.loads(roles)), last, low, role) for account, name, roles, last, low, role in
+                db.execute("SELECT account, pseudonym, roles, final_turn, minimum, role FROM entry WHERE game = ? "
+                           "ORDER BY created, rowid", (number,))]
+
+    @staticmethod
+    def _has(db, table: str, number: int, account: str) -> bool:
+        return db.execute(f"SELECT 1 FROM {table} WHERE game = ? AND account = ?", (number, account)).fetchone() is not None
+
+    def rules(self) -> Rules:
+        with self._access._transaction() as db:
+            return self._rules(db)
+
+    def games(self) -> list[Game]:
+        """Toutes les parties, pour l'administrateur et l'horloge."""
+        with self._access._transaction() as db:
+            return self._games(db, "ORDER BY g.id DESC")
+
+    def public_game(self) -> Game:
+        with self._access._transaction() as db:
+            return self._games(db, "WHERE g.private = 0 AND g.state = 'inscription'")[0]
+
+    def for_player(self, account: str) -> list[tuple[Game, Optional[Entry], bool]]:
+        """Parties que ce compte peut voir : la partie publique, ses invitations et ses inscriptions.
+
+        Rend la partie, sa propre inscription et s'il en a été retiré. Jamais l'inscription d'un autre.
+        """
+        with self._access._transaction() as db:
+            games = self._games(db, "WHERE g.state != 'annulee' AND (g.private = 0 AND g.state = 'inscription' "
+                                "OR g.id IN (SELECT game FROM entry WHERE account = ?) OR g.state = 'inscription' "
+                                "AND g.id IN (SELECT game FROM invitation WHERE account = ?)) ORDER BY g.private, g.id",
+                                (account, account))
+            return [(game, next((e for e in self._entries(db, game.id) if e.account == account), None),
+                     self._has(db, "removed", game.id, account)) for game in games]
+
+    def plays(self, account: str, number: int) -> bool:
+        with self._access._transaction() as db:
+            return db.execute("SELECT 1 FROM entry JOIN game ON game.id = entry.game WHERE game = ? AND account = ? "
+                              "AND state IN ('en_cours', 'terminee')", (number, account)).fetchone() is not None
+
+    def is_administrator(self, account: str) -> bool:
+        with self._access._transaction() as db:
+            return db.execute("SELECT 1 FROM administrator WHERE account = ?", (account,)).fetchone() is not None
+
+    def roster(self, number: int):
+        """Pour l'administrateur : la partie, ses inscrits, les invités sans réponse et les retirés, avec leurs adresses."""
+        with self._access._transaction() as db:
+            game, entries = self._game(db, number), self._entries(db, number)
+            address = dict(db.execute("SELECT account, address FROM member").fetchall())
+            invited, removed = ([(a, address[a]) for a, in db.execute(f"SELECT account FROM {table} WHERE game = ?", (number,))]
+                                for table in ("invitation", "removed"))
+        known = {entry.account for entry in entries}
+        return (game, [(entry, address[entry.account]) for entry in entries],
+                sorted((row for row in invited if row[0] not in known), key=lambda row: row[1]),
+                sorted(removed, key=lambda row: row[1]))
+
+    # -------------------------------------------------------------------------------------------- joueur
+
+    def enroll(self, account: str, number: int, pseudonym: str, roles: tuple[str, ...], final_turn: int,
+               minimum: Optional[int] = None) -> None:
+        """Inscrit le compte ou modifie son inscription. Une partie privée ne demande pas de minimum : son départ est manuel."""
+        pseudonym = _text(pseudonym, PSEUDONYM_LIMIT, "pseudonyme")
+        if "@" in pseudonym or _key(pseudonym).startswith("compte-"):
+            raise LobbyError("pseudonyme")  # Ni une adresse, ni un numéro de compte : l'inscription est anonyme.
+        if type(roles) is not tuple or len(set(roles)) != CHOICES or len(roles) != CHOICES or not set(roles) <= CLASSIC_ROLES:
+            raise LobbyError("classes")
+        _within(final_turn, MIN_TURNS, MAX_TURNS, "tour_final")
+        with self._access._transaction() as db:
+            game = self._game(db, number)
+            if game.private and not self._has(db, "invitation", number, account) or self._has(db, "removed", number, account):
+                raise PlayerAccessDenied()
+            if game.state is not State.OPEN:
+                raise LobbyError("trop_tard")
+            minimum = game.minimum if game.private else _within(minimum, game.minimum, game.maximum, "minimum")
+            known = self._has(db, "entry", number, account)
+            if not known and game.count >= game.maximum:
+                raise LobbyError("complete")
+            if db.execute("SELECT 1 FROM entry WHERE game = ? AND key = ? AND account != ?",
+                          (number, _key(pseudonym), account)).fetchone() is not None:
+                raise LobbyError("pseudonyme_pris")
+            values = (pseudonym, _key(pseudonym), json.dumps(roles), final_turn, minimum)
+            if known:
+                db.execute("UPDATE entry SET pseudonym = ?, key = ?, roles = ?, final_turn = ?, minimum = ? "
+                           "WHERE game = ? AND account = ?", (*values, number, account))
+                return
+            db.execute("INSERT INTO entry(pseudonym, key, roles, final_turn, minimum, game, account, created) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (*values, number, account, self._now()))
+            # Une seule confirmation par partie : s'inscrire et se retirer en boucle n'envoie rien de plus.
+            if db.execute("INSERT OR IGNORE INTO greeted VALUES (?, ?)", (number, account)).rowcount:
+                start = ("L'administrateur lancera la partie." if game.due is None else
+                         f"La partie commence dès qu'elle réunit {game.maximum} joueurs, ou à partir du {_when(game.due)} "
+                         "si assez de joueurs acceptent d'y participer.")
+                self._mail(db, account, f"Nebula : inscription à « {game.label} »",
+                           f"Votre inscription à « {game.label} » est enregistrée.\n\n{start} Vous recevrez un courriel au départ."
+                           f"\n\nVous pouvez la modifier ou la retirer d'ici là :\n\n{self._root}/")
+
+    def withdraw(self, account: str, number: int) -> None:
+        with self._access._transaction() as db:
+            if not self._has(db, "entry", number, account):
+                raise PlayerAccessDenied()
+            self._game(db, number, state=State.OPEN)
+            db.execute("DELETE FROM entry WHERE game = ? AND account = ?", (number, account))
+
+    # ------------------------------------------------------------------------------------ administrateur
+
+    def configure(self, rules: Rules) -> None:
+        """Vaut pour la partie publique ouverte et les suivantes. Une partie commencée garde ses réglages."""
+        _within(rules.turn_days, 1, MAX_TURN_DAYS, "duree_du_tour")
+        _within(rules.delay_days, 1, MAX_DELAY_DAYS, "delai")
+        _check_sizes(rules.minimum, rules.maximum)
+        with self._access._transaction() as db:
+            db.execute("UPDATE rules SET turn_days = ?, delay_days = ?, minimum = ?, maximum = ?",
+                       (rules.turn_days, rules.delay_days, rules.minimum, rules.maximum))
+
+    def create_private(self, label: str, turn_days: int, minimum: int, maximum: int,
+                       worlds: int = WORLDS_PER_PLAYER) -> int:
+        label = _text(label, LABEL_LIMIT, "nom")
+        _within(turn_days, 1, MAX_TURN_DAYS, "duree_du_tour")
+        _check_sizes(minimum, maximum)
+        _within(worlds, MIN_WORLDS_PER_PLAYER, MAX_WORLDS_PER_PLAYER, "mondes")
+        with self._access._transaction() as db:
+            return db.execute("INSERT INTO game(label, private, state, opened, turn_days, minimum, maximum, worlds) "
+                              "VALUES (?, 1, 'inscription', ?, ?, ?, ?, ?)",
+                              (label, self._now(), turn_days, minimum, maximum, worlds)).lastrowid
+
+    def invite(self, number: int, addresses: tuple[str, ...]) -> int:
+        """Invite des adresses à une partie privée, toutes ou aucune. Rend le nombre de nouveaux invités."""
+        try:
+            addresses = tuple(dict.fromkeys(canonical_address(address) for address in addresses))
+        except ValueError as error:
+            raise LobbyError("adresses") from error
+        if not addresses:
+            raise LobbyError("adresses")
+        invited = 0
+        with self._access._transaction() as db:
+            game = self._game(db, number, state=State.OPEN, private=True)
+            for address in addresses:
+                account = self._access._member(db, address)
+                db.execute("DELETE FROM removed WHERE game = ? AND account = ?", (number, account))
+                if db.execute("INSERT OR IGNORE INTO invitation VALUES (?, ?)", (number, account)).rowcount:
+                    invited += 1
+                    self._mail(db, account, f"Nebula : invitation à « {game.label} »",
+                               f"Vous êtes invité à une partie privée de Nebula, « {game.label} » : {game.minimum} à "
+                               f"{game.maximum} joueurs, {game.turn_days} jour{'s' if game.turn_days > 1 else ''} par tour.\n\n"
+                               f"Pour vous inscrire, indiquez cette adresse de courriel sur :\n\n{self._root}/")
+        return invited
+
+    def remove(self, number: int, account: str) -> None:
+        """Retire un inscrit ou un invité. Il ne peut plus s'inscrire à cette partie, sauf `readmit` ou nouvelle invitation."""
+        with self._access._transaction() as db:
+            game = self._game(db, number, state=State.OPEN)
+            gone = [db.execute(f"DELETE FROM {table} WHERE game = ? AND account = ?", (number, account)).rowcount
+                    for table in ("entry", "invitation")]
+            if not any(gone):
+                raise PlayerAccessDenied()
+            db.execute("INSERT OR IGNORE INTO removed VALUES (?, ?)", (number, account))
+            self._mail(db, account, f"Nebula : retrait de « {game.label} »",
+                       f"L'administrateur vous a retiré de « {game.label} ». Vous n'y êtes plus inscrit.\n\n{self._root}/")
+
+    def readmit(self, number: int, account: str) -> None:
+        """Autorise de nouveau un joueur retiré d'une partie publique. En privé, il faut l'inviter de nouveau."""
+        with self._access._transaction() as db:
+            self._game(db, number, state=State.OPEN, private=False)
+            if not db.execute("DELETE FROM removed WHERE game = ? AND account = ?", (number, account)).rowcount:
+                raise PlayerAccessDenied()
+
+    def cancel(self, number: int) -> None:
+        with self._access._transaction() as db:
+            game = self._game(db, number, state=State.OPEN, private=True)
+            db.execute("UPDATE game SET state = 'annulee' WHERE id = ?", (number,))
+            for account, in db.execute("SELECT account FROM invitation WHERE game = ?", (number,)).fetchall():
+                self._mail(db, account, f"Nebula : « {game.label} » est annulée",
+                           f"L'administrateur a annulé la partie privée « {game.label} ».\n\n{self._root}/")
+
+    # -------------------------------------------------------------------------------------------- départ
+
+    def launch_private(self, number: int) -> None:
+        """Départ demandé par l'administrateur, avec tous les inscrits."""
+        with self._access._transaction() as db:
+            game = self._game(db, number, state=State.OPEN, private=True)
+            if not game.minimum <= game.count <= game.maximum:
+                raise LobbyError("pas_assez")
+            self._freeze(db, game, self._entries(db, number))
+
+    def freeze_due(self) -> Optional[int]:
+        """Fige la partie publique si elle est pleine ou si son délai est passé et que ses joueurs en acceptent la taille.
+
+        Les joueurs écartés par leur minimum passent dans la partie suivante, ouverte dans la même transaction.
+        """
+        with self._access._transaction() as db:
+            self._ensure_open(db)
+            game, = self._games(db, "WHERE g.private = 0 AND g.state = 'inscription'")
+            late = self._now() >= game.due.timestamp()
+            if game.count < game.maximum and not late:
+                return None
+            entries = self._entries(db, game.id)
+            chosen = {entries[i].account for i in participants([e.minimum for e in entries], game.minimum, game.maximum)}
+            if not chosen:
+                if db.execute("UPDATE game SET warned = 1 WHERE id = ? AND warned = 0", (game.id,)).rowcount:
+                    for entry in entries:
+                        self._mail(db, entry.account, f"Nebula : « {game.label} » attend des joueurs",
+                                   f"La partie « {game.label} » n'a pas encore assez de joueurs pour commencer. "
+                                   "Votre inscription est gardée : elle commencera dès que possible.\n\n"
+                                   f"Pour la modifier, par exemple votre nombre minimum de joueurs :\n\n{self._root}/")
+                return None
+            self._freeze(db, game, [entry for entry in entries if entry.account in chosen])
+            following = self._ensure_open(db)
+            for entry in entries:
+                if entry.account in chosen:
+                    continue
+                db.execute("UPDATE entry SET game = ? WHERE game = ? AND account = ?", (following, game.id, entry.account))
+                why = (f"avec {len(chosen)} joueurs, moins que votre minimum de {entry.minimum}"
+                       if entry.minimum > len(chosen) else "au complet, avant votre tour")
+                self._mail(db, entry.account, "Nebula : inscription reportée à la partie suivante",
+                           f"La partie « {game.label} » commence {why}. Vous êtes inscrit d'office à la suivante, avec les "
+                           f"mêmes choix.\n\nPour les modifier ou vous retirer :\n\n{self._root}/")
+            return game.id
+
+    def _ensure_open(self, db) -> int:
+        row = db.execute("SELECT id FROM game WHERE private = 0 AND state = 'inscription'").fetchone()
+        if row is not None:
+            return row[0]
+        rank = db.execute("SELECT count(*) FROM game WHERE private = 0").fetchone()[0] + 1
+        return db.execute("INSERT INTO game(label, private, state, opened, worlds) VALUES (?, 0, 'inscription', ?, ?)",
+                          (f"Partie n° {rank}", self._now(), WORLDS_PER_PLAYER)).lastrowid
+
+    @staticmethod
+    def _freeze(db, game: Game, entries: list[Entry]) -> None:
+        for entry, role in zip(entries, assign_roles([entry.roles for entry in entries], SystemRandom())):
+            db.execute("UPDATE entry SET role = ? WHERE game = ? AND account = ?", (role, game.id, entry.account))
+        db.execute("UPDATE game SET state = 'lancement', turn_days = ?, minimum = ?, maximum = ? WHERE id = ?",
+                   (game.turn_days, game.minimum, game.maximum, game.id))
+
+    def seats(self, number: int) -> tuple[Seat, ...]:
+        """Places d'une partie figée, dans un ordre sans rapport avec les inscriptions."""
+        with self._access._transaction() as db:
+            self._game(db, number, state=State.LAUNCHING)
+            return tuple(sorted((Seat(e.account, e.pseudonym, e.role, e.final_turn) for e in self._entries(db, number)),
+                                key=lambda seat: seat.account))
+
+    def started(self, number: int, deadline: datetime) -> None:
+        """La partie existe : elle est ouverte à ses joueurs, qui en sont avertis, une seule fois."""
+        with self._access._transaction() as db:
+            game = self._game(db, number, state=State.LAUNCHING)
+            db.execute("UPDATE game SET state = 'en_cours', turn = 1, deadline = ? WHERE id = ?",
+                       (deadline.timestamp(), number))
+            for entry in self._entries(db, number):
+                self._mail(db, entry.account, f"Nebula : « {game.label} » commence",
+                           f"La partie « {game.label} » commence avec {game.count} joueurs. Vous pouvez donner vos premiers "
+                           f"ordres jusqu'au {_when(deadline)}.\n\n{self._root}/partie/{number}/")
+            for account, in db.execute("SELECT account FROM administrator").fetchall():
+                self._mail(db, account, f"Nebula, administration : « {game.label} » a commencé",
+                           f"La partie « {game.label} » a commencé avec {game.count} joueurs.\n\n{self._root}/admin")
+
+    def progressed(self, number: int, turn: int, deadline: datetime, ended: bool) -> None:
+        with self._access._transaction() as db:
+            db.execute("UPDATE game SET turn = ?, deadline = ?, state = ? WHERE id = ? AND state = 'en_cours'",
+                       (turn, deadline.timestamp(), (State.ENDED if ended else State.RUNNING).value, number))
+
+    def _mail(self, db, account: str, subject: str, text: str) -> None:
+        address, = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
+        self._access._queue(db, address, subject, f"Bonjour,\n\n{text}\n", self._now() + MAIL_LIFETIME.total_seconds())
