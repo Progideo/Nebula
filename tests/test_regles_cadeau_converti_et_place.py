@@ -8,7 +8,7 @@ from nebula.coloniser import (
     COMPLETE_PROFILE, Action, ConvertCargo, Converts, Fleet, InvalidTurn, Order, PopulationCargo, RobotCargo,
     check_converts,
 )
-from nebula.knowledge import ConvertedWorldDetails, Knowledge, WorldIntel, preview
+from nebula.knowledge import ConvertedWorldDetails, Knowledge, OwnPosturedFleet, WorldIntel, preview, validate
 from nebula.publication import following_snapshot
 
 import test_regles_neutre_mines_robots as L1
@@ -71,6 +71,15 @@ class CargoLossTests(L1.RulesCase):
         self.assertEqual((living, self.lost(result, "dechargement_populations")), (0, 5))
         fleet, _, result = self.separate(probe, Order("d", "", A.UNLOAD_MP, "F", None, 6), mp=6, people=0, robots=0)
         self.assertEqual((fleet.cargo_mp, self.lost(result, "dechargement_mp")), (0, 5))
+        deconvert = Order("d", "", A.UNLOAD_PC, "F", None, 6)
+        fleet, _, result = self.separate(probe, deconvert, mp=6, people=0, robots=0)
+        self.assertEqual((fleet.cargo_mp, self.lost(result, "dechargement_pc")), (0, 5))
+        # Le dépôt l'admet aussi.
+        view = Knowledge("G", self.empire, 4, 1, (WorldIntel("A", 4, ("B",), None, None),),
+                         (OwnPosturedFleet("F", "A", 6, 0, 6, True),), ())
+        orders = (replace(probe, player=self.empire, target="B"), replace(deconvert, player=self.empire))
+        self.assertEqual({d.code for d in validate(view, COMPLETE_PROFILE, orders, own_car=1).diagnostics
+                          if d.severity == "erreur"}, set())
 
     def test_mettre_en_valeur_perd_l_excedent(self):
         explorer = self.role["explorateur"]
@@ -144,8 +153,8 @@ class ConvertedGiftTests(L1.RulesCase):
 
     def test_l_apercu_annonce_le_retour(self):
         order = Order("g", self.faith, A.GIFT_WORLD, "A", self.empire)
-        for converts, warned in ((10, True), (9, False)):
-            details = ConvertedWorldDetails(self.faith, 10, 30, 0, 0, 0, 0, 0, converts, self.faith)
+        for converts, faith, warned in ((10, self.faith, True), (9, self.faith, False), (10, self.pirate, False)):
+            details = ConvertedWorldDetails(self.faith, 10, 30, 0, 0, 0, 0, 0, converts, faith)
             view = Knowledge("G", self.faith, 4, 1, (WorldIntel("A", 4, (), None, details),), (), (self.empire,))
             shown = preview(view, COMPLETE_PROFILE, (order,))
             self.assertEqual("monde_converti_offert_repris_par_sa_foi" in str(shown), warned, shown)

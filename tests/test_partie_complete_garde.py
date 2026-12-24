@@ -45,7 +45,7 @@ class CargoLossTests(unittest.TestCase):
     def warned(self, fleet, *orders, details=HOME, **fiche):
         found = G.complete_diagnostics(view([fleet], {"A": details}), orders, **fiche)
         self.assertEqual(codes(found), {})
-        return codes(found, "condition").get(G.CARGO_LOSS, ())
+        return tuple(sorted(i for _, code, ids in found if code == G.CARGO_LOSS for i in ids))
 
     def test_room_after_meva(self):
         fleet = OwnPosturedFleet("F", "A", 4, 1, 5, False)
@@ -53,7 +53,7 @@ class CargoLossTests(unittest.TestCase):
         # 2 VC + 1 VT à CAR 3 = 5 : tient ; un sondage de plus, ou une CAR 2, ne tient plus.
         self.assertEqual(self.warned(fleet, meva, own_car=3), ())
         self.assertEqual(self.warned(fleet, meva, own_car=2), ("m",))
-        self.assertEqual(self.warned(fleet, meva, order("s", Action.PROBE_VC, "F", "B"), own_car=3), ("m", "s"))
+        self.assertEqual(self.warned(fleet, meva, order("s", Action.PROBE_VC, "F", "B"), own_car=3), ("m",))
         # Une cession de VT au poids 11 compte aussi.
         self.assertEqual(self.warned(fleet, meva, order("t", Action.TRANSFER_VT, "F", "F2", 1), own_car=5), ("m", "t"))
 
@@ -82,6 +82,20 @@ class CargoLossTests(unittest.TestCase):
         self.assertEqual(self.warned(fleet, vp, vt, details=market, own_car=2), ())
         # Un déchargement compte.
         self.assertEqual(self.warned(fleet, vp, order("u", Action.UNLOAD_MP, "F", amount=2), details=market, own_car=1), ())
+        # Les vaisseaux reçus du même lot aussi.
+        got = order("g", Action.TRANSFER_VC, "F2", "F", 2)
+        self.assertEqual(self.warned(fleet, vp, got, details=market, own_car=1), ())
+
+    def test_unloading_after_a_probe_or_of_another_kind(self):
+        probe = order("s", Action.PROBE_VC, "F", "B")
+        full = OwnPosturedFleet("F", "A", 6, 0, 6, True)
+        for unload in (Action.UNLOAD_MP, Action.UNLOAD_PC):
+            self.assertEqual(self.warned(full, probe, order("d", unload, "F"), own_car=1), ("s",))
+        # Décharger les MP ne fait pas de place aux populations si tout part ensuite, et inversement.
+        mixed = OwnPopulationFleet("F", "A", 6, 0, 2, True, 4)
+        give = order("t", Action.TRANSFER_VC, "F", "F2", 4)
+        self.assertEqual(self.warned(mixed, give, order("d", Action.UNLOAD_MP, "F"), own_car=1), ("t",))
+        self.assertEqual(self.warned(mixed, give, order("d", Action.UNLOAD_POPULATION, "F"), own_car=1), ())
 
 
 class OtherGuardTests(unittest.TestCase):

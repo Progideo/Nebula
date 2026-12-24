@@ -1264,7 +1264,7 @@ def validate(
         # cargaison du poids 9. Pire cas connu : sondage du poids 2 (D10, CAR au moins 1),
         # puis MP du poids 8 (toute la cargaison connue sans quantité).
         lowest = fleet.cargo_mp
-        if probes.get(fleet.id):
+        if probes.get(fleet.id) and not complete_supported(profile):  # NBL-D376 : le reste est déchargé.
             lowest = min(lowest, max(0, fleet.vc - len(probes[fleet.id])) + fleet.vt)
         if o.amount is not None and o.amount > lowest - known_unloads[fleet.id]:
             diagnostics.append(Diagnostic("erreur", "cargaison_pc_insuffisante", (o.id,)))
@@ -1693,6 +1693,10 @@ def _author_parity(view, profile, orders, foreign_fleets, own_car, own_role) -> 
             if u.subject == f.id and u.action in (Action.UNLOAD_MP, Action.UNLOAD_PC):
                 cargo = 0 if u.amount is None else cargo - u.amount
         people = 0 if any(u.subject == f.id and u.action in POPULATION_UNLOADS for u in orders) else carried_people(f)
+        if probes[f.id] and complete_supported(profile):  # NBL-D376 : le sondage a pu perdre MP puis populations.
+            after = max(0, f.vc - probes[f.id]) + f.vt * (car or 1)
+            people = min(people, after)
+            cargo = min(cargo, after - people)
         # Sans la CAR (aperçu), la place d'une flotte qui garde des VT n'est pas bornée.
         room = None if vt > 0 and car is None else vc + max(0, vt) * (car or 0) - max(0, cargo) - people
         if not shared and f.world not in occupied:
@@ -2386,7 +2390,8 @@ def preview(
             found += ("possession_apres_dechargement_de_robots_a_verifier",)
         if complete_supported(profile) and order.action is Action.GIFT_WORLD:
             details = own_worlds.get(order.subject)
-            if isinstance(details, CONVERTED_DETAILS) and details.converts == details.population:
+            if isinstance(details, CONVERTED_DETAILS) and (
+                    details.converts == details.population and details.faith == view.player):
                 found += ("monde_converti_offert_repris_par_sa_foi",)  # NBL-D377
         if convert_cargo_supported(profile) and order.action in (Action.LOAD_POPULATION, Action.LOAD_POPULATIONS):
             # Lot C5 (R02 § VI.4.2, § VII.4 p. 44, NBL-D48) : les non-convertis chargés au poids 13 quittent un
