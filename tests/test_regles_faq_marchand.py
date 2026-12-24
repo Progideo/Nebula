@@ -69,6 +69,41 @@ class FaqTests(L1.RulesCase):
         self.assertGreater(self.lost(result, "perte_vc_embuscade"), 0)
         self.assertEqual((fleets[self.raider].owner, fleets[self.raider].peaceful), (self.merchant, True))
 
+    def route_end(self):
+        return next(i for i in self.worlds[self.far].links if i not in (self.home, self.near))
+
+    def test_une_flotte_offerte_apres_l_arret_n_annule_pas_le_trajet(self):
+        after = self.route_end()
+        state = self.build({self.near: self.empty, self.far: self.empty, after: self.empty},
+                           Fleet(self.guard, self.empire, self.home, 3, 0, 0, False),
+                           Fleet(self.preacher, self.missionary, self.near, 15, 0, 0, False),
+                           Fleet(self.raider, self.pirate, self.far, 5, 0, 0, False),
+                           Fleet(self.army, self.robotron, self.far, 5, 0, 0, False))
+        for gift in ((Order("g", self.pirate, A.GIFT_FLEET, self.raider, self.merchant),), ()):
+            orders = (self.route(self.near, self.far, after), Order("m", self.robotron, A.MOVE, self.army, self.near), *gift)
+            result = resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(5))
+            stopped = next(f for f in result.final.fleets if f.id == self.guard)
+            self.assertEqual((stopped.world, stopped.vc), (self.near, 0))
+            self.assertEqual({o.id: o.reason for o in result.outcomes}["r"], "flotte_vide")
+
+    def test_deux_embuscades_se_partagent_la_cargaison_restante(self):
+        after = self.route_end()
+        traveller = Fleet(self.guard, self.empire, self.home, 60, 0, 10, False)
+        state = self.build({self.near: dict(self.empty, vp=5), self.far: self.empty, after: self.empty}, traveller,
+                           Fleet(self.army, self.robotron, self.near, 8, 0, 0, False),
+                           Fleet(self.raider, self.pirate, self.far, 9, 0, 0, False),
+                           population_cargo=(PopulationCargo(self.guard, 35),), robot_cargo=(RobotCargo(self.guard, 15),))
+        _, fleets, result = self.play(state, self.route(self.near, self.far, after))
+        left = sum(c.count for c in (*result.population_cargo, *result.robot_cargo))
+        dead = {k: self.lost(result, f"perte_{k}_embuscade") for k in ("vc", "mp", "n", "r")}
+        fleet = fleets[self.guard]
+        self.assertEqual((fleet.vc + dead["vc"], fleet.cargo_mp + dead["mp"], left + dead["n"] + dead["r"]), (60, 10, 50))
+        self.assertEqual((fleet.cargo_mp, left), (0, fleet.vc))
+        mine = sum(e.amount for e in result.events if e.kind == "perte_n_embuscade" and e.target == self.army)
+        self.assertGreater(mine, 0)
+        self.assertEqual(self.scores(result, self.robotron)["populations_detruites"], 2 * mine)
+        self.assertNotIn("populations_detruites", self.scores(result, self.pirate))
+
     def test_les_vp_du_missionnaire_convertissent_pas_ses_vi(self):
         own = dict(self.empty, owner=self.missionary, population=40, cap=60)
         gained = {}

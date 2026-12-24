@@ -2252,6 +2252,8 @@ def preview(
         Action.FIRE_INDUSTRIES: ("flotte_en_orbite_et_monde_d_autrui_au_poids_14", "vi_detruits_avant_les_industries",
                                  "points_des_industries_detruites"),
     }
+    if complete_supported(profile):
+        conditions[Action.DROP_BOMB] += ("largage_declenchant_les_tirs_conditionnels",)  # NBL-D353
     if ali_intelligence_supported(profile):
         conditions[Action.RESEARCH_ALI] = ("budget_up_au_poids_3", "credit_ali_en_resolution")
     if plunder_declarations_supported(profile):

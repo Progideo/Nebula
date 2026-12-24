@@ -216,7 +216,10 @@ def _clear(order, path, attacks, suppressed, occupants, moving, alliances, exclu
         defender = ambush.defender if ambush is not None else None
     else:
         defender = ambush_authors(ambush)
-    for ident in path[:-1]:
+    crossed = path[:-1]
+    if exclusive is not None and ambush is not None and not (ambush.survivor.vc + ambush.survivor.vt):
+        crossed = path[:ambush.step + 1]  # NBL-D167 : vidée, elle s'arrête là et ne traverse plus rien.
+    for ident in crossed:
         declarer = suppressed.get(ident) if suppressed else None
         if declarer is not None and exclusive is None:
             return False

@@ -478,6 +478,8 @@ _CONDITIONS = {
                                      "en premier : moins de robots peuvent être lancés.",
     "agression_declenchant_les_tirs_conditionnels": "L’attaque est une agression contre le propriétaire du "
                                                     "monde : elle déclenche ses tirs conditionnels.",
+    "largage_declenchant_les_tirs_conditionnels": "Le largage est une agression contre le propriétaire du monde : il "
+                                                  "déclenche ses tirs conditionnels.",
     "robots_traites_comme_une_attaque": "Les robots émigrés sont traités comme une attaque de robots : sur un "
                                         "monde neutre, un robot tue 4 populations et 4 populations tuent un "
                                         "robot ; s’il reste des robots, vous prenez le monde avec ses "
