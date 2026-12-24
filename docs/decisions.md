@@ -8947,7 +8947,22 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Départ** : manuel, avec tous les inscrits, entre 7 et 24. Les joueurs n'y donnent donc pas de minimum. Elle peut aussi être annulée.
 - **Retrait** : l'administrateur retire un inscrit de toute partie non commencée. Le joueur est prévenu et ne peut pas s'y réinscrire,
   sauf s'il est de nouveau autorisé ou invité.
-- **Administrateur** : désigné à l'ouverture du site, par la commande `ouvrir`.
+- **Administrateur** : le premier est désigné à l'ouverture du site, par la commande `ouvrir` ; les autres, selon NBL-D407.
+- **Tests** : `tests/test_lobby.py`.
+
+## NBL-D407 — Autres administrateurs et adresses bloquées (acceptée le 24 décembre 2026)
+
+- **Origine** : demande de Jean-Baptiste après la mise en ligne : « un mécanisme pour qu'un admin puisse bloquer des emails » et
+  « d'autres admins ».
+- **Administrateurs** : un administrateur en ajoute un par son adresse et peut retirer les autres. Tous ont les mêmes droits. Personne
+  ne se retire soi-même : il en reste toujours un. La commande `administrateur` du service rétablit une adresse écartée ou bloquée.
+- **Blocage** : une adresse, connue ou non, ne reçoit plus ni lien ni aucun courriel ; ses sessions sont fermées et ses courriels en
+  attente effacés. Elle quitte les parties ouvertes aux inscriptions, sans courriel. Une partie déjà lancée garde son joueur, qui ne peut plus
+  donner d'ordres : le retirer changerait la partie des autres.
+- **Discrétion** : la page de connexion répond la même chose à une adresse bloquée qu'à une autre.
+- **Limites** : un administrateur ne se bloque pas sans perdre d'abord ce droit. Le blocage vise une adresse exacte, pas la personne,
+  qui peut revenir avec une autre. Débloquer ne rend pas les inscriptions perdues.
+- **Base existante** : la table des adresses bloquées s'ajoute à la réouverture.
 - **Tests** : `tests/test_lobby.py`.
 
 ## Hors périmètre de la référence documentaire

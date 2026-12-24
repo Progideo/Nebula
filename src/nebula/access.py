@@ -24,6 +24,8 @@ SIGNUPS_PER_HOUR, SIGNUPS_PER_DAY = 60, 200
 RETRY_DELAY = timedelta(minutes=5)
 MAIL_LIFETIME = timedelta(days=7)
 _FORMAT = 1
+# Créée aussi à la réouverture : une base d'avant NBL-D407 ne l'a pas.
+_BLOCKED = "CREATE TABLE IF NOT EXISTS blocked (address TEXT PRIMARY KEY NOT NULL)"
 
 
 class AccessStorageError(RuntimeError):
@@ -78,6 +80,7 @@ class AccessStore:
                        "subject TEXT NOT NULL, body TEXT NOT NULL, expires REAL NOT NULL, "
                        "after REAL NOT NULL DEFAULT 0, reserved INTEGER NOT NULL DEFAULT 0)")
             db.execute("CREATE TABLE signup (created REAL NOT NULL)")
+            db.execute(_BLOCKED)
         return store
 
     @classmethod
@@ -86,6 +89,7 @@ class AccessStore:
         with store._transaction() as db:
             if db.execute("SELECT version FROM meta WHERE id = 1").fetchone() != (_FORMAT,):
                 raise AccessStorageError("acces_indisponible")
+            db.execute(_BLOCKED)
         return store
 
     @contextmanager
@@ -126,8 +130,30 @@ class AccessStore:
     def revoke(self, account: str) -> None:
         """Ferme les sessions du compte et annule ses liens. Le compte reste invité."""
         with self._transaction() as db:
-            db.execute("DELETE FROM session WHERE account = ?", (account,))
-            db.execute("UPDATE link SET used = 1 WHERE account = ?", (account,))
+            self._close(db, account)
+
+    @staticmethod
+    def _close(db, account: str) -> None:
+        db.execute("DELETE FROM session WHERE account = ?", (account,))
+        db.execute("UPDATE link SET used = 1 WHERE account = ?", (account,))
+
+    @staticmethod
+    def _is_blocked(db, address: str) -> bool:
+        return db.execute("SELECT 1 FROM blocked WHERE address = ?", (address,)).fetchone() is not None
+
+    def is_blocked(self, address: str) -> bool:
+        with self._transaction() as db:
+            return self._is_blocked(db, canonical_address(address))
+
+    def _block(self, db, address: str) -> Optional[str]:
+        """Interdit une adresse : ni lien, ni session, ni courriel, même déjà en file. Rend son compte, s'il existe."""
+        db.execute("INSERT OR IGNORE INTO blocked VALUES (?)", (address,))
+        db.execute("DELETE FROM mail WHERE address = ?", (address,))
+        row = db.execute("SELECT account FROM member WHERE address = ?", (address,)).fetchone()
+        if row is None:
+            return None
+        self._close(db, row[0])
+        return row[0]
 
     @staticmethod
     def _signup_full(db, now: float) -> bool:
@@ -143,7 +169,7 @@ class AccessStore:
     def request_link(self, address: str, entry_url: str, *, signup: bool = False) -> bool:
         """Prépare le courriel de connexion d'une adresse connue. Avec `signup`, une adresse nouvelle reçoit un compte.
 
-        Rend `False` si l'adresse n'est pas invitée, a déjà trop demandé ou a un lien encore neuf
+        Rend `False` si l'adresse n'est pas invitée ou est bloquée, a déjà trop demandé ou a un lien encore neuf
         de moins d'une minute (remis à la main compris). L'appelant web répond toujours la même chose.
         """
         try:
@@ -153,6 +179,8 @@ class AccessStore:
         now, token = self._now(), token_urlsafe(32)
         with self._transaction() as db:
             db.execute("DELETE FROM link WHERE created <= ?", (now - 3600,))
+            if self._is_blocked(db, address):
+                return False
             row = db.execute("SELECT account FROM member WHERE address = ?", (address,)).fetchone()
             if row is None and signup:
                 if not self._signup_full(db, now):
@@ -176,8 +204,11 @@ class AccessStore:
         """Jeton d'un lien remis à la main par l'exploitant : même durée, même usage unique."""
         token = token_urlsafe(32)
         with self._transaction() as db:
-            if db.execute("SELECT 1 FROM member WHERE account = ?", (account,)).fetchone() is None:
+            row = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
+            if row is None:
                 raise ValueError("compte_inconnu")
+            if self._is_blocked(db, row[0]):
+                raise ValueError("adresse_bloquee")
             db.execute("INSERT INTO link(mark, account, created) VALUES (?, ?, ?)", (_mark(token), account, self._now()))
         return token
 
@@ -224,7 +255,7 @@ class AccessStore:
         """Prochain courriel à envoyer. Un envoi interrompu reste réservé et n'est pas refait : jamais de doublon."""
         with self._transaction() as db:
             now = self._now()
-            db.execute("DELETE FROM mail WHERE expires <= ?", (now,))
+            db.execute("DELETE FROM mail WHERE expires <= ? OR address IN (SELECT address FROM blocked)", (now,))
             row = db.execute("UPDATE mail SET reserved = 1 WHERE id = (SELECT min(id) FROM mail WHERE reserved = 0 "
                              "AND after <= ?) RETURNING id, address, subject, body", (now,)).fetchone()
         return None if row is None else Mail(*row)

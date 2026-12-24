@@ -160,6 +160,8 @@ class Site:
 
     def entry_link(self, address: str) -> str:
         """Lien de connexion remis par l'exploitant ; crée le compte au besoin."""
+        if self.access.is_blocked(address):
+            raise ValueError("adresse_bloquee")
         token = self.access.operator_link(self.access.invite(canonical_address(address)))
         return f"{self.base_url}/entrer?jeton={token}"
 

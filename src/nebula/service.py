@@ -6,9 +6,11 @@
     python3 -m nebula.service lien DOSSIER PSEUDONYME
     python3 -m nebula.service sauver DOSSIER COPIE
     python3 -m nebula.service ouvrir DOSSIER --adresse https://exemple.org --administrateur courriel@exemple.org
+    python3 -m nebula.service administrateur DOSSIER courriel@exemple.org
 
 `ouvrir` crée un site à inscriptions, qui porte plusieurs parties (`nebula.site`, NBL-D404). `servir`, `etat`, `lien` (avec
-une adresse de courriel) et `sauver` reconnaissent ce dossier. Les autres commandes portent sur une partie seule.
+une adresse de courriel) et `sauver` reconnaissent ce dossier. `administrateur` débloque une adresse
+et la rend administratrice (NBL-D407). Les autres commandes portent sur une partie seule.
 
 Le service écoute en HTTP simple, derrière un serveur frontal qui porte le certificat. Sans réglages SMTP, aucun
 courriel ne part : tous attendent dans la file.
@@ -322,7 +324,7 @@ def main(argv=None) -> int:
 
     parser = ArgumentParser(prog="nebula.service", description="Héberger une partie de Nebula")
     commands = parser.add_subparsers(dest="command", required=True)
-    parsers = {name: commands.add_parser(name) for name in ("creer", "ouvrir", "servir", "etat", "lien", "sauver")}
+    parsers = {name: commands.add_parser(name) for name in ("creer", "ouvrir", "servir", "etat", "lien", "sauver", "administrateur")}
     for sub in parsers.values():
         sub.add_argument("dossier", type=Path)
     parsers["creer"].add_argument("--joueurs", type=Path, required=True)
@@ -336,6 +338,7 @@ def main(argv=None) -> int:
     parsers["servir"].add_argument("--ecoute", default="127.0.0.1")
     parsers["servir"].add_argument("--port", type=int, default=8000)
     parsers["lien"].add_argument("pseudonyme", help="adresse de courriel pour un site à inscriptions")
+    parsers["administrateur"].add_argument("courriel")
     parsers["sauver"].add_argument("copie", type=Path)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -353,8 +356,12 @@ def main(argv=None) -> int:
             site = Site(args.dossier)
             if args.command == "sauver":
                 site.back_up(args.copie)
+            elif args.command == "administrateur":
+                site.lobby.restore_administrator(args.courriel)
             else:
                 print(site.status() if args.command == "etat" else site.entry_link(args.pseudonyme))
+        elif args.command == "administrateur":
+            raise ValueError("site_a_inscriptions_requis")
         elif args.command == "etat":
             print(status(args.dossier))
         elif args.command == "lien":
