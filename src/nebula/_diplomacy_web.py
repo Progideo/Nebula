@@ -63,7 +63,7 @@ def _thread(value: str) -> str:
 
 def diplomacy_page(
     environ, source: DiplomacySource, conversations: Conversations,
-    account: str, route: str, secret: bytes,
+    account: str, route: str, secret: bytes, render=render_diplomacy,
 ) -> tuple[str, str, Optional[str]]:
     view = _read(source, account)
     query = _params(environ.get("QUERY_STRING", ""), 4096)
@@ -75,8 +75,8 @@ def diplomacy_page(
         contacts = _contacts(source, account, view)
         create = _token(secret, account, view.game, "ouvrir")
         reply = _token(secret, account, view.game, "repondre", selected.id) if selected is not None else ""
-        page = render_diplomacy(route, view.player, contacts, rooms, selected,
-                                create_ticket=create, reply_ticket=reply)
+        page = render(route, view.player, contacts, rooms, selected,
+                      create_ticket=create, reply_ticket=reply)
         return "200 OK", page, None
 
     form = _form(environ)

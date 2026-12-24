@@ -1,0 +1,562 @@
+"""NBL-D370 à NBL-D375 : écran de jeu unique, carnet privé, trajets, suggestions, fichiers importés et messages anonymes."""
+
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from html import unescape
+from io import BytesIO
+from pathlib import Path
+import re
+import shutil
+from tempfile import TemporaryDirectory
+from time import monotonic
+import unittest
+from unittest.mock import patch
+from urllib.parse import urlencode, urlsplit
+
+from nebula import _board_map
+from nebula._board_paths import Danger, best_path, dangers, distances
+from nebula._board_style import BOARD_STYLE, POLICY, SCRIPT, _digest
+from nebula.annexes import AnnexError, Annexes, PlayerNote, WorldNote
+from nebula.coloniser import COMPLETE_PROFILE, Action, Order
+from nebula.durable_drafts import DurableDraftStore
+from nebula.knowledge import BlackHoleIntel, DetailedFleet, Knowledge, OwnPosturedFleet, WorldDetails, WorldIntel, validate
+from nebula.nbt import NbtError, clean, decode, parse
+from nebula.publication import PlayerAccessDenied
+from nebula.service import GameSource, Settings, advance, back_up, build_site, create_game, entry_link
+from nebula.start_setup import CLASSIC_ROLES
+from nebula.suggestions import suggest
+
+NOW = datetime(2027, 1, 5, 20, tzinfo=timezone.utc)
+FIRST = NOW + timedelta(days=5)
+NAMES = ["Ariane", "Bellatrix", "Cassiopée", "Deneb", "Éridan", "Fomalhaut", "Gemma"]
+PLAYERS = tuple({"courriel": f"j{i}@exemple.test", "pseudonyme": name, "classe": role}
+                for i, (name, role) in enumerate(zip(NAMES, sorted(CLASSIC_ROLES))))
+SAMPLE = Path(__file__).parent / "donnees" / "essai.nbt"
+
+
+def world(ident, seen=None, links=(), details=None, coordinates=None):
+    return WorldIntel(ident, seen, tuple(links), coordinates, details)
+
+
+def held(owner, population=10, industries=5, mp=5, vp=0, vi=0):
+    return WorldDetails(owner, population, 50, industries, mp, 0, vp, vi)
+
+
+class PathTests(unittest.TestCase):
+    """Deux chemins de A à D : A-B-D, court, par un monde défendu ; A-C-E-D, long, sans rien."""
+
+    def setUp(self):
+        self.graph = {"A": ("B", "C"), "B": ("A", "D"), "C": ("A", "E"), "E": ("C", "D"), "D": ("B", "E"), "F": ()}
+        self.risks = {name: Danger(0) for name in self.graph} | {"B": Danger(2)}
+
+    def test_le_plus_court_et_le_plus_sur(self):
+        path = lambda limit, safest: best_path(self.graph, "A", "D", limit, self.risks, safest=safest)
+        self.assertEqual(path(3, False), ("B", "D"))
+        self.assertEqual(path(3, True), ("C", "E", "D"))
+        self.assertEqual(path(2, True), ("B", "D"))  # Le détour ne tient plus dans le DEP.
+        self.assertIsNone(path(1, True))
+        self.assertIsNone(best_path(self.graph, "A", "F", 9, self.risks, safest=False))
+
+    def test_distances_bornees(self):
+        self.assertEqual(distances(self.graph, "A", 1), {"B": 1, "C": 1})
+        self.assertEqual(distances(self.graph, "A", 5), {"B": 1, "C": 1, "D": 2, "E": 2})
+
+    def test_dangers_selon_rapport_et_confiance(self):
+        view = Knowledge("p", "moi", 4, 3, (
+            world("1", 4, (), held("moi", vp=9)), world("2", 4, (), held("lui", vp=3)), world("3", 4, (), held(None)),
+            world("4", 2, (), held(None)), world("5"), BlackHoleIntel("6", 3)), (), ())
+        fleets = (DetailedFleet("9", None, "3", 1, 0), DetailedFleet("8", "lui", "1", 0, 0))
+        levels = lambda notes: {w: d.level for w, d in dangers(view, fleets, notes).items()}
+        self.assertEqual(levels({}), {"1": 0, "2": 2, "3": 2, "4": 1, "5": 1, "6": 4})
+        self.assertEqual(levels({"lui": PlayerNote(trust="allie")})["2"], 0)
+        self.assertEqual(levels({"lui": PlayerNote(trust="hostile")})["2"], 3)
+
+
+class MapTests(unittest.TestCase):
+    def test_le_tore_est_coupe_dans_le_vide(self):
+        worlds = (world("1", 1, ("2", "3"), None, (0, 0)), world("2", 1, ("1",), None, (11, 0)), world("3", 1, ("1",), None, (1, 1)))
+        edges = (("1", "2"), ("1", "3"))
+        moved, notes = _board_map.unrolled(worlds, edges, {"4": WorldNote(x=10, y=0)})
+        self.assertEqual({w.id: w.coordinates for w in moved}, {"2": (0, 0), "1": (1, 0), "3": (2, 1)})
+        self.assertEqual((notes["4"].x, notes["4"].y), (11, 0))  # La case choisie suit le même décalage.
+        self.assertEqual(_board_map.unrolled(worlds[::2], edges[1:], {})[0], worlds[::2])
+
+    def test_coordonnees_puis_note_puis_voisin(self):
+        worlds = (world("1", 1, ("2", "3"), None, (2, 2)), world("2"), world("3"))
+        cells = _board_map.cells(worlds, (("1", "2"), ("1", "3")), {"3": WorldNote(x=7, y=7), "1": WorldNote(x=0, y=0)})
+        self.assertEqual((cells["1"], cells["3"]), ((2, 2), (7, 7)))
+        self.assertLessEqual(max(abs(a - b) for a, b in zip(cells["2"], cells["1"])), 1)
+        self.assertEqual(len(set(cells.values())), 3)
+
+    def test_noms_de_joueur_echappes(self):
+        view = Knowledge("p", "moi", 1, 3, (world("1", 1, (), held('<b>"x"')),), (), ())
+        page = _board_map.render_map(_board_map.Scene(view), lambda w: "#")
+        self.assertNotIn("<b>", page)
+
+
+class SuggestionTests(unittest.TestCase):
+    def view(self):
+        return Knowledge("p", "moi", 4, 3, (world("1", 4, ("2",), held("moi", 10, 5, 5)), world("2")),
+                         (OwnPosturedFleet("101", "1", 4, 0, 0, True), OwnPosturedFleet("102", "1", 0, 0, 0, True)), ())
+
+    def test_propositions_valides_et_ecartables(self):
+        view = self.view()
+        found = suggest(view, COMPLETE_PROFILE, (), own_role="empereur", own_car=1)
+        by_action = {item.order.action: item for item in found}
+        self.assertEqual(by_action[Action.MOVE].order.target, "2")
+        self.assertEqual(by_action[Action.BUILD_VC].order.amount, 5)
+        self.assertEqual((by_action[Action.TRANSFER_VC].order.subject, by_action[Action.TRANSFER_VC].order.target), ("101", "102"))
+        for item in found:
+            self.assertTrue(validate(view, COMPLETE_PROFILE, (item.order,), own_role="empereur", own_car=1).accepted)
+        rest = suggest(view, COMPLETE_PROFILE, (), own_role="empereur", own_car=1,
+                       dismissed=frozenset({by_action[Action.MOVE].key}))
+        self.assertNotIn(Action.MOVE, {item.order.action for item in rest})
+
+    def test_budget_deja_engage(self):
+        orders = (Order("a", "moi", Action.BUILD_VP, "1", None, 5),)
+        found = suggest(self.view(), COMPLETE_PROFILE, orders, own_role="empereur", own_car=1)
+        self.assertNotIn(Action.BUILD_VC, {item.order.action for item in found})
+
+
+class AnnexTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "carnets.sqlite3"
+        self.now = NOW
+        self.store = Annexes.open(self.path, clock=lambda: self.now)
+
+    def test_cloisonnement_par_compte_et_partie(self):
+        self.store.save_note("a", "p", "joueur", "Véga", PlayerNote("pirate", "hostile", 4, None, "méfiance"))
+        again = Annexes.open(self.path, clock=lambda: self.now)
+        self.assertEqual(again.notes("a", "p", "joueur")["Véga"].attack, 4)
+        self.assertEqual(again.notes("b", "p", "joueur"), {})
+        self.assertEqual(again.notes("a", "q", "joueur"), {})
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        self.store.save_note("a", "p", "joueur", "Véga", PlayerNote())
+        self.assertEqual(self.store.notes("a", "p", "joueur"), {})
+        kept = self.store.add_file("a", "x", "txt", "contenu")
+        self.assertIsNone(self.store.file("b", kept.id))
+        self.store.remove_file("b", kept.id)
+        self.assertEqual(self.store.file("a", kept.id).content, "contenu")
+
+    def test_valeurs_refusees(self):
+        for bad in (dict(role="roi"), dict(trust="?"), dict(attack=13), dict(text="x" * 2001)):
+            with self.assertRaises(ValueError):
+                PlayerNote(**bad)
+        with self.assertRaises(ValueError):
+            WorldNote(x=1)
+        self.path.write_bytes(b"pas une base")
+        with self.assertRaises(AnnexError):
+            self.store.notes("a", "p", "joueur")
+
+    def test_carnet_plein(self):
+        with patch("nebula.annexes.MAX_NOTES", 2):
+            for key in "12":
+                self.store.save_note("a", "p", "monde", key, WorldNote("vu"))
+            with self.assertRaises(ValueError):
+                self.store.save_note("a", "p", "monde", "3", WorldNote("vu"))
+            self.store.save_note("a", "p", "monde", "1", WorldNote("corrigé"))
+            self.assertEqual(self.store.notes("a", "p", "monde")["1"].text, "corrigé")
+            self.store.mark("a", "p", "ecarte:4", "x", "1")
+            self.store.mark("a", "p", "ecarte:5", "y", "1")
+        self.assertEqual((self.store.marks("a", "p", "ecarte:4"), self.store.marks("a", "p", "ecarte:5")), ({}, {"y": "1"}))
+
+    def test_dix_messages_anonymes_par_jour(self):
+        for number in range(10):
+            self.store.send_anonymous("a", "p", "Véga", f"m{number}")
+        with self.assertRaisesRegex(ValueError, "trop_de_messages"):
+            self.store.send_anonymous("a", "p", "Véga", "encore")
+        self.now += timedelta(days=1)
+        self.store.send_anonymous("a", "p", "Véga", "demain")
+        received = self.store.anonymous_for("p", "Véga")
+        self.assertEqual((len(received), received[0].text), (11, "demain"))
+        self.assertEqual(set(vars(received[0])), {"at", "text"})  # Aucun auteur ne sort d'ici.
+
+
+class NbtTests(unittest.TestCase):
+    def setUp(self):
+        self.text = decode(SAMPLE.read_bytes())
+
+    def test_lecture(self):
+        turn = parse(self.text)
+        view = turn.report.knowledge
+        worlds = {w.id: w for w in view.worlds}
+        self.assertEqual((view.player, view.turn, view.dep, turn.size, turn.whole), ("Altaïr", 6, 3, (6, 6), False))
+        self.assertEqual((worlds["1"].name, worlds["1"].details.population, worlds["1"].details.vp), ("Port Royal", 60, 3))
+        self.assertEqual(worlds["2"].details.owner, "Véga")
+        self.assertIsInstance(worlds["4"], BlackHoleIntel)
+        self.assertIsNone(worlds["5"].seen_turn)
+        self.assertEqual((worlds["6"].details.converts, worlds["6"].details.faith), (12, "Altaïr"))
+        self.assertEqual({f.id: f.world for f in view.own_fleets}, {"10": "1", "12": "6"})
+        self.assertEqual({f.id: f.owner for f in turn.report.foreign_fleets}, {"11": "Véga", "13": None})
+        self.assertEqual(turn.paths[0], ("10", "Altaïr", ("3", "1")))
+        self.assertEqual([t.label for t in turn.report.own_treasures], ["Couronne d'essai"])
+        self.assertEqual(turn.players[1].role, "robotron")
+        self.assertEqual(turn.homes, frozenset({"1"}))
+
+    def test_aucune_donnee_personnelle_gardee(self):
+        kept = clean(self.text)
+        for secret in ("Dominique", "Durand", "Claude Petit", "Camille", "exemple.test", "secret-partie", "@"):
+            self.assertIn(secret, self.text)
+            self.assertNotIn(secret, kept)
+        self.assertEqual(parse(kept), parse(self.text))
+
+    def test_fichiers_pieges(self):
+        start = monotonic()
+        self.assertEqual(clean("a" * 200000), "a" * 200000)
+        self.assertEqual(clean("Écrire à " + "a" * 500 + "@exemple.org."), "Écrire à (adresse retirée)")
+        head = "[GENERAL]\nTour=1\n[M_1]\nC="
+        for bad in (head + ",".join(map(str, range(2, 1500))), "[GENERAL]\nTour=1\n" + "".join(f"[M_{n}]\n" for n in range(1, 1500)),
+                    head + "2\n" + "".join(f"[J_{n}]\n" for n in range(1, 200))):
+            with self.assertRaises(NbtError):
+                parse(bad)
+        star = parse(head + ",".join(map(str, range(2, 1000)))).report.knowledge
+        self.assertEqual(len(set(_board_map.cells(star.worlds, [("1", w.id) for w in star.worlds[1:]], {}).values())), 999)
+        self.assertLess(monotonic() - start, 10)
+
+    def test_archive_et_fichiers_refuses(self):
+        self.assertTrue(parse(self.text.replace("NoJoueur=1\n", "")).whole)
+        for bad in ("", "bonjour", "[GENERAL]\nTour=1\n", self.text.replace("Tour=6", "Tour=x"),
+                    self.text.replace("M=5,,4", "M=5,,a")):
+            with self.assertRaises(NbtError):
+                parse(bad)
+        with self.assertRaises(NbtError):
+            decode(b"\0" * 10)
+
+
+class BoardTests(unittest.TestCase):
+    """Une vraie partie de service, du lien d'entrée au tour suivant."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = TemporaryDirectory()
+        cls.addClassCleanup(cls.root.cleanup)
+        cls.model = Path(cls.root.name) / "modele"
+        create_game(cls.model, Settings("essai", "https://nebula.exemple.test", 72), PLAYERS, FIRST, clock=lambda: NOW, seed=3)
+
+    def setUp(self):
+        self.now = NOW
+        folder = TemporaryDirectory(dir=self.root.name)
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name) / "partie"
+        shutil.copytree(self.model, self.folder)
+        self.app = build_site(self.folder, clock=self.clock)
+        self.cookies = {}
+
+    def clock(self):
+        return self.now
+
+    def raw(self, path, body=None, kind="application/x-www-form-urlencoded", cookie=""):
+        parts, seen = urlsplit(path), {}
+
+        def start(state, headers, *_):
+            seen.update(status=int(state[:3]), headers=dict(headers))
+        environ = {"REQUEST_METHOD": "GET" if body is None else "POST", "PATH_INFO": parts.path, "QUERY_STRING": parts.query,
+                   "CONTENT_LENGTH": str(len(body or b"")), "CONTENT_TYPE": kind, "SCRIPT_NAME": "",
+                   "wsgi.input": BytesIO(body or b""), "HTTP_COOKIE": cookie}
+        seen["body"] = b"".join(self.app(environ, start)).decode()
+        return seen
+
+    def call(self, path, form=None, name="Ariane", follow=True, **options):
+        if name not in self.cookies:
+            token = entry_link(self.folder, name, clock=self.clock).partition("jeton=")[2]
+            self.cookies[name] = self.raw("/entrer", urlencode({"jeton": token}).encode())["headers"]["Set-Cookie"].split(";")[0]
+        body = form if form is None or type(form) is bytes else urlencode(form).encode()
+        answer = self.raw(path, body, cookie=self.cookies[name], **options)
+        if follow and answer["status"] == 303:
+            return self.call(answer["headers"]["Location"], name=name) | {"url": answer["headers"]["Location"]}
+        return answer
+
+    def forms(self, page):
+        """(adresse, champs) de chaque formulaire, valeurs par défaut comprises."""
+        found = []
+        for attributes, inside in re.findall(r"<form ([^>]*)>(.*?)</form>", page, re.S):
+            fields = {}
+            for tag in re.findall(r"<input ([^>]*)>", inside):
+                pairs = dict(re.findall(r'(\w+)="([^"]*)"', tag))
+                if "name" in pairs and pairs.get("type") != "checkbox":
+                    fields[pairs["name"]] = unescape(pairs.get("value", ""))
+            for select, options in re.findall(r'<select name="(\w+)"[^>]*>(.*?)</select>', inside, re.S):
+                values = re.findall(r'<option value="([^"]*)"( selected)?', options)
+                fields[select] = unescape(next((v for v, chosen in values if chosen), values[0][0]))
+            found.append((re.search(r'action="([^"]*)"', attributes)[1], fields))
+        return found
+
+    def form(self, page, **wanted):
+        return next(fields for _, fields in self.forms(page) if wanted.items() <= fields.items())
+
+    def home(self, name="Ariane"):
+        view = GameSource(self.folder / "partie.sqlite3", self.clock)
+        for account in self.accounts().items():
+            if account[1] == name:
+                return view.report(account[0])
+
+    def accounts(self):
+        from nebula.durable import DurableGame
+        with DurableGame.reopen(self.folder / "partie.sqlite3", clock=self.clock) as game:
+            return dict(game._read()[0]._members)
+
+    def test_la_carte_et_les_ordres_sur_le_meme_ecran(self):
+        page = self.call("/")
+        self.assertEqual((page["status"], page["url"]), (200, "/carte"))
+        for expected in ('<svg xmlns', "Ordres du monde", "Construire des VC", "Déplacer sur la carte", "Se déconnecter"):
+            self.assertIn(expected, page["body"])
+        policy = page["headers"]["Content-Security-Policy"]
+        self.assertEqual(policy, POLICY)
+        self.assertIn(f"<style>{BOARD_STYLE}</style>", page["body"])
+        self.assertIn(f"script-src 'sha256-{_digest(SCRIPT)}'", policy)
+        self.assertNotIn("unsafe", policy)
+        self.assertNotRegex(page["body"], r"<[^>]+ (style|on\w+)=")
+        for old in ("/rapport?tour=0", "/ordres?rapport=0", "/depot?rapport=0&tour=1", "/diplomatie", "/archive"):
+            self.assertEqual(self.call(old)["status"], 200, old)
+        for path in ("/envoi", "/joueurs", "/messages", "/simulateur", "/fichiers"):
+            answer = self.call(path)
+            self.assertEqual(answer["status"], 200, path)
+            self.assertIn("Se déconnecter", answer["body"])
+        self.assertEqual(self.call("/carte?tour=7", follow=False)["status"], 404)
+        self.assertEqual(self.call("/carte?rien=1", follow=False)["status"], 404)
+
+    def test_chaque_ordre_propose_mene_a_un_formulaire_recevable(self):
+        """Tous les formulaires de la fiche sont acceptés par le brouillon, durable compris."""
+        page = self.call("/carte")["body"]
+        orders = [fields for route, fields in self.forms(page) if route == "/carte" and fields.get("operation") == "ajouter"]
+        self.assertGreater(len(orders), 15)
+        for fields in orders:
+            now = self.form(self.call("/carte")["body"], action=fields["action"], sujet=fields["sujet"])
+            if "quantite" in now:
+                now["quantite"] = "12" if "robots" in now["action"] else "2"
+            if "nom" in now:
+                now["nom"] = "Essai"
+            answer = self.call("/carte", now)
+            self.assertIn("Ordre ajouté", answer["body"], now)
+
+    def test_tracer_puis_enregistrer_un_deplacement(self):
+        view = self.home().knowledge
+        fleet = view.own_fleets[0]
+        page = self.call(f"/carte?trajet={fleet.id}")["body"]
+        near = next(w.links for w in view.worlds if w.id == fleet.world)[0]
+        self.assertIn(f'href="/carte?trajet={fleet.id}&amp;vers={near}"', page)
+        traced = self.call(f"/carte?trajet={fleet.id}&vers={near}&calcul=sur")["body"]
+        self.assertIn('class="choisi"', traced)
+        saved = self.call("/carte", self.form(traced, action=Action.MOVE.value, sujet=fleet.id))
+        self.assertIn("Ordre ajouté", saved["body"])
+        self.assertIn("Changer le déplacement", saved["body"])
+        self.assertIn('class="prevu"', saved["body"])
+        # Reprendre le trajet modifie l'ordre au lieu d'en ajouter un second.
+        again = self.call(f"/carte?trajet={fleet.id}&vers={near}")["body"]
+        self.assertIn("Ordre modifié", self.call("/carte", self.form(again, action=Action.MOVE.value))["body"])
+        self.assertIn("Ordres (1)", self.call("/carte")["body"])
+        for bad in ("chemin=%5B%22nulle%22%5D", "chemin=%7B", "vers=999"):
+            self.assertIn(self.call(f"/carte?trajet={fleet.id}&{bad}", follow=False)["status"], (200, 404))
+
+    def test_envoyer_puis_modifier(self):
+        empty = self.call("/envoi")
+        self.assertIn("pas encore envoyés", empty["body"])
+        sending = self.form(empty["body"], tour="1")
+        self.assertIn("cochez la confirmation", self.call("/envoi", sending)["body"])
+        self.assertIn("Ordres envoyés", self.call("/envoi", sending | {"confirmer_vide": "oui"})["body"])
+        page = self.call("/carte")["body"]
+        self.assertIn("<small>envoyés</small>", page)
+        self.call("/carte", self.form(page, action=Action.BUILD_VP.value) | {"quantite": "1"})
+        self.assertIn("modifiés depuis l’envoi", self.call("/carte")["body"])
+        self.assertIn("Le brouillon a changé", self.call("/envoi", sending)["body"])
+        # Un ordre impossible bloque l'envoi, sans perdre l'envoi précédent.
+        self.call("/carte", self.form(self.call("/carte")["body"], action=Action.BUILD_VP.value) | {"quantite": "9999"})
+        blocked = self.call("/envoi")
+        self.assertIn(" disabled", blocked["body"])
+        refused = self.call("/envoi", self.form(blocked["body"], tour="1"))
+        self.assertEqual(refused["status"], 422)
+        self.assertIn("Envoi refusé", refused["body"])
+        self.now = FIRST
+        closed = self.call("/envoi")
+        self.assertIn("Le tour est clos", closed["body"])
+        late = self.form(blocked["body"], tour="1")
+        self.assertIn("clos", self.call("/envoi", late)["body"])
+
+    def test_un_carnet_en_panne_ne_nie_pas_un_envoi_recu(self):
+        page = self.call("/envoi")["body"]
+        with patch.object(Annexes, "mark", side_effect=AnnexError("carnet_indisponible")):
+            sent = self.call("/envoi", {**self.form(page, tour="1"), "confirmer_vide": "oui"}, follow=False)
+        self.assertEqual(sent["headers"]["Location"], "/envoi?avis=envoye")
+
+    def test_le_tour_suivant_nomme_les_ordres_joues(self):
+        page = self.call("/carte")["body"]
+        self.call("/carte", self.form(page, action=Action.BUILD_VP.value) | {"quantite": "1"})
+        self.call("/envoi", self.form(self.call("/envoi")["body"], tour="1"))
+        self.now = FIRST
+        advance(self.folder, clock=self.clock)
+        page = self.call("/carte")["body"]
+        self.assertIn("Rapport du tour 01", page)
+        self.assertRegex(page, r"<li>Construire des VP sur \d+ · phase [^<]*appliqué")
+        self.assertIn("Historique (2 observations)", page)
+        old = self.call("/carte?tour=0")["body"]
+        self.assertIn("Revenir au tour en cours", old)
+        self.assertNotIn('value="ajouter"', old)
+
+    def test_commandes_refusees_avec_un_message(self):
+        good = self.form(self.call("/carte")["body"], action=Action.BUILD_VP.value) | {"quantite": "1"}
+        for change, text in (({"revision": "9"}, "Le brouillon a changé"), ({"jeton": "x"}, "n’est pas possible"),
+                             ({"sujet": "999"}, "n’est pas possible"), ({"quantite": ""}, "Saisie incomplète"),
+                             ({"action": "rien"}, "Saisie incomplète"), ({"rapport": "8"}, "n’est pas possible")):
+            with self.subTest(change):
+                answer = self.call("/carte", good | change)
+                self.assertEqual(answer["status"], 200)
+                self.assertIn(text, answer["body"])
+        self.assertIn("Ordres (0)", self.call("/carte")["body"])
+        self.now = FIRST
+        self.assertIn("Le tour est clos", self.call("/carte", good)["body"])
+
+    def test_notes_rappels_et_recherche(self):
+        view = self.home().knowledge
+        here = view.own_fleets[0].world
+        page = self.call(f"/carte?monde={here}")["body"]
+        note = self.form(page, monde=here) | {"texte": "<i>réserve</i>", "depart": "oui"}
+        saved = self.call("/carte/note", note)["body"]
+        self.assertIn("&lt;i&gt;réserve", saved)
+        self.assertIn("⌂", saved)
+        self.assertNotIn("réserve", self.call("/carte", name="Bellatrix")["body"])
+        self.assertIn("périmée", self.call("/carte/note", note | {"jeton": "faux"})["body"])
+        self.assertIn("n’est pas possible", self.call("/carte/note", note | {"monde": "999"})["body"])
+
+        orders = self.call("/carte?voir=ordres")["body"]
+        fleet = view.own_fleets[0].id
+        self.assertIn(f"Flotte {fleet} sans ordre.", orders)
+        dismissed = self.call("/carte/ecarter", self.form(orders, cle=f"flotte:{fleet}"))["body"]
+        self.assertNotIn(f"Flotte {fleet} sans ordre.", dismissed)
+        back = self.call("/carte/ecarter", self.form(dismissed, cle=""))["body"]
+        self.assertIn(f"Flotte {fleet} sans ordre.", back)
+
+        self.assertEqual(self.call(f"/carte?cherche=F{fleet}")["url"], f"/carte?monde={here}&flotte={fleet}")
+        self.assertEqual(self.call(f"/carte?cherche=Monde+{here}")["url"], f"/carte?monde={here}")
+        self.assertIn("Aucun monde", self.call("/carte?cherche=zzz")["body"])
+
+    def test_suggestion_ajoutee_seulement_sur_demande(self):
+        page = self.call("/carte?voir=ordres")["body"]
+        self.assertIn("Suggestions", page)
+        self.assertIn("Ordres (0)", page)
+        chosen = next(f for route, f in self.forms(page) if route == "/carte" and f.get("retour") == "ordres")
+        self.assertIn("Ordres (1)", self.call("/carte", chosen)["body"])
+
+    def test_un_monde_inconnu_n_est_ni_montre_ni_confirme(self):
+        known = {w.id for w in self.home().knowledge.worlds}
+        real = next(str(n) for n in range(1, 61) if str(n) not in known)
+        hidden, invented = self.call(f"/carte?monde={real}")["body"], self.call("/carte?monde=999")["body"]
+        self.assertNotIn(f'data-monde="{real}"', hidden)
+        scrub = lambda page: re.sub(r'value="[0-9a-f]{64}"', "", page)
+        self.assertEqual(scrub(hidden), scrub(invented))
+
+    def test_fichier_importe_prive_et_nettoye(self):
+        token = self.form(self.call("/fichiers")["body"], fichier="")["jeton"]
+
+        def upload(raw, name="essai.nbt", ticket=token):
+            body = (f'--x\r\nContent-Disposition: form-data; name="jeton"\r\n\r\n{ticket}\r\n--x\r\nContent-Disposition: form-data; '
+                    f'name="fichier"; filename="{name}"\r\nContent-Type: application/octet-stream\r\n\r\n').encode() + raw + b"\r\n--x--\r\n"
+            return self.call("/fichiers", body, kind="multipart/form-data; boundary=x")
+        before = self.call("/carte")["body"]
+        shown = upload(SAMPLE.read_bytes())
+        self.assertIn("non officiel", shown["body"])
+        self.assertIn("Port Royal", self.call(shown["url"] + "&monde=1")["body"])
+        self.assertNotIn('value="ajouter"', shown["body"])
+        self.assertEqual(self.call(shown["url"], name="Bellatrix")["status"], 404)
+        stored = (self.folder / "carnets.sqlite3").read_bytes()
+        for secret in (b"Durand", b"exemple.test", b"secret-partie"):
+            self.assertNotIn(secret, stored)
+        self.assertEqual(before, self.call("/carte")["body"])  # Rien n'entre dans la partie en cours.
+        text = upload("Compte rendu\nécrire à a.b@exemple.test".encode("cp1252"), "cr.txt")
+        self.assertIn("(adresse retirée)", text["body"])
+        self.assertIn("ni un NBT", upload(b"\0\1")["body"])
+        self.assertIn("périmée", upload(SAMPLE.read_bytes(), ticket="faux")["body"])
+        removal = self.form(self.call("/fichiers")["body"], id=shown["url"].partition("id=")[2])
+        self.assertNotIn("essai.nbt", self.call("/fichiers/retirer", removal)["body"])
+
+    def test_joueurs_declarations_et_message_anonyme(self):
+        """Rencontre simulée entre deux joueurs : le départ n'en publie aucune."""
+        reading, turning = GameSource.report, GameSource.player_turn
+
+        def met(view):
+            other = {"Ariane": "Bellatrix", "Bellatrix": "Ariane"}.get(view.player)
+            return replace(view, encounters=(other,)) if other else view
+
+        def report(source, account, turn=None):
+            found = reading(source, account, turn)
+            view = met(found.knowledge)
+            names = found.known_names and replace(found.known_names, names=view.encounters)
+            return replace(found, knowledge=view, known_names=names)
+
+        def player_turn(source, account):
+            context = turning(source, account)
+            return replace(context, knowledge=met(context.knowledge))
+
+        def authorize(source, account, recipients):
+            if {self.accounts()[account], *recipients} != {"Ariane", "Bellatrix"}:
+                raise PlayerAccessDenied()
+        with patch.multiple(GameSource, report=report, player_turn=player_turn, authorize_exchange=authorize):
+            page = self.call("/joueurs")["body"]
+            self.assertIn("<h2>Bellatrix</h2>", page)
+            self.assertNotIn("Cassiopée", page)
+            note = self.form(page, joueur="Bellatrix", confiance="inconnu")
+            saved = self.call("/joueurs/note", note | {"confiance": "hostile", "att": "4", "texte": "à surveiller"})["body"]
+            self.assertIn('<option value="hostile" selected>', saved)
+            self.assertIn("à surveiller", saved)
+            self.assertIn("n’est pas possible", self.call("/joueurs/note", note | {"joueur": "Cassiopée"})["body"])
+            route, declare = next((r, f) for r, f in self.forms(saved) if r == "/joueurs/declarer")
+            done = self.call(route, declare)["body"]
+            for text in ("chargement de matières premières", "chargement de populations", "déchargement de populations"):
+                self.assertRegex(done, f"Autoriser le {text} · Bellatrix")
+            self.assertIn("(3)", self.call(route, declare)["body"])  # Une seconde fois n'ajoute rien.
+
+            write = self.form(self.call("/messages")["body"], destinataire="Bellatrix")
+            sent = self.call("/messages/anonyme", write | {"message": "Méfiez-vous <de> Deneb"})
+            self.assertIn("Message anonyme remis", sent["body"])
+            self.assertNotIn("Méfiez-vous", sent["body"])
+            got = self.call("/messages", name="Bellatrix")["body"]
+            inbox = got.partition("<h2>Messages anonymes</h2>")[2].partition("<form")[0]
+            self.assertIn("Méfiez-vous &lt;de&gt; Deneb", inbox)
+            self.assertNotIn("Ariane", inbox)
+            for name in ("Cassiopée", "Ariane"):
+                refused = self.call("/messages/anonyme", write | {"destinataire": name, "message": "x"})
+                self.assertIn("n’est pas possible", refused["body"])
+
+    def test_simulateur(self):
+        page = self.call("/simulateur?a_vc=20&b_vc=15&cas=a")["body"]
+        self.assertIn("<td>20 → <strong>20</strong></td>", page)
+        self.assertRegex(page, r"<td>15 → <strong>\d</strong></td>")
+        self.assertIn("dépasse la place", self.call("/simulateur?a_vc=1&a_cargo=9&cas=a")["body"])
+        self.assertEqual(self.call("/simulateur?a_vc=x&cas=a")["status"], 404)
+
+    def test_partie_installee_avant_le_carnet_et_copie(self):
+        (self.folder / "carnets.sqlite3").unlink()
+        back_up(self.folder, self.folder.parent / "copie1")
+        self.assertFalse((self.folder.parent / "copie1" / "carnets.sqlite3").exists())
+        self.app = build_site(self.folder, clock=self.clock)
+        self.assertEqual(self.call("/carte")["status"], 200)
+        back_up(self.folder, self.folder.parent / "copie2")
+        self.assertTrue((self.folder.parent / "copie2" / "carnets.sqlite3").exists())
+
+    def test_connexion_sans_envoi_et_deconnexion(self):
+        self.app = build_site(self.folder, clock=self.clock, mail=False)
+        page = self.raw("/connexion")["body"]
+        self.assertIn("<title>Nebula · Se connecter</title>", page)
+        self.assertIn("coupé", page)
+        self.assertNotIn("Recevoir un lien", page)
+        self.assertIn("<title>Nebula · Confirmer l’entrée</title>", self.raw("/entrer?jeton=x")["body"])
+        self.call("/carte")
+        self.raw("/deconnexion", b"", cookie=self.cookies["Ariane"])
+        self.assertEqual(self.raw("/carte", cookie=self.cookies["Ariane"])["status"], 303)
+
+
+class DurableAmountTests(unittest.TestCase):
+    def test_dechargement_de_pc_avec_quantite(self):
+        """Le brouillon durable refusait la quantité que le formulaire « Décharger des PC » propose."""
+        with TemporaryDirectory() as folder:
+            store = DurableDraftStore.create(Path(folder) / "brouillons.sqlite3")
+            view = Knowledge("p", "moi", 1, 1, (), (), ())
+            draft = store.read("a", view)
+            order = Order("en-attente", "moi", Action.UNLOAD_PC, "101", None, 3)
+            store.change("a", view, revision=draft.revision, token=draft.token, operation="ajouter", order=order)
+            self.assertEqual(store.read("a", view).orders[0].amount, 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

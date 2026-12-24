@@ -28,6 +28,7 @@ from typing import Callable, Mapping, Optional
 
 from ._access_web import with_access
 from .access import AccessStore
+from .annexes import Annexes
 from .coloniser import COMPLETE_PROFILE
 from .courier import MailServerDown, SmtpSettings, deliver_mail, queue_notices, smtp_sender
 from .durable import DurableGame, _digest
@@ -35,6 +36,7 @@ from .durable_conversations import DurableConversations
 from .durable_drafts import DurableDraftStore
 from .launch import WORLDS, Seat, prepare_start
 from .local_pilot import provision_pilot
+from .nbt import MAX_BYTES
 from .notices import NoticeLedger
 from .runner import ScheduledOpening, run_scheduled_cycle
 from .turns import _utc
@@ -43,7 +45,8 @@ from .web import create_app
 _LOG = logging.getLogger("nebula")
 _GAME, _NOTICES, _ACCESS = "partie.sqlite3", "avis.sqlite3", "comptes.sqlite3"
 _DRAFTS, _TALKS, _SETTINGS = "brouillons.sqlite3", "conversations.sqlite3", "reglages.json"
-_BASES = (_GAME, _NOTICES, _ACCESS, _DRAFTS, _TALKS)
+_ANNEXES = "carnets.sqlite3"  # Créé à l'ouverture du site : une partie installée avant lui n'en a pas encore.
+_BASES = (_GAME, _NOTICES, _ACCESS, _DRAFTS, _TALKS, _ANNEXES)
 MAIL_EVERY, TURN_EVERY, RETRY_EVERY = 5, 60, 300  # Secondes. Relire une longue partie prend du temps ; un lien de connexion est attendu.
 
 
@@ -173,14 +176,16 @@ def advance(folder: Path, *, clock: Callable[[], datetime] = _now) -> int:
         return queue_notices(game, ledger, access, settings.base_url)
 
 
-def build_site(folder: Path, *, clock: Callable[[], datetime] = _now):
+def build_site(folder: Path, *, clock: Callable[[], datetime] = _now, mail: bool = True):
+    """`mail` : l'envoi des courriels est réglé. Sinon la page de connexion le dit, au lieu de promettre un lien."""
     settings = Settings.read(folder)
     source = GameSource(folder / _GAME, clock)
     site = create_app(source, drafts=DurableDraftStore.reopen(folder / _DRAFTS), clock=clock, enable_submissions=True,
                       enable_diplomacy=True, enable_archive=True,
-                      conversation_store=DurableConversations.reopen(folder / _TALKS, source, clock))
+                      conversation_store=DurableConversations.reopen(folder / _TALKS, source, clock),
+                      annexes=Annexes.open(folder / _ANNEXES, clock=clock))
     guarded = with_access(site, AccessStore.reopen(folder / _ACCESS, clock=clock), settings.base_url,
-                          secure=settings.secure)
+                          secure=settings.secure, mail=mail)
 
     def app(environ, start_response):
         if environ.get("PATH_INFO") == "/sante":
@@ -218,13 +223,13 @@ def serve(folder: Path, host: str, port: int, environ: Mapping[str, str]) -> Non
     send = smtp_sender(SmtpSettings.from_environment(environ)) if environ.get("NEBULA_SMTP_HOTE") else None
     if send is None:
         _LOG.warning("aucun réglage SMTP : les courriels attendent dans la file")
-    app, stop = build_site(folder), Event()
+    app, stop = build_site(folder, mail=send is not None), Event()
     # Premier processus du conteneur : sans cela, l'ordre d'arrêt serait ignoré jusqu'à l'arrêt forcé.
     signal(SIGTERM, lambda *_: sys.exit(0))
     worker = Thread(target=run_clock, args=(folder, send, stop), daemon=True)
     worker.start()
     try:
-        listen(app, host=host, port=port, threads=8, ident=None, max_request_body_size=1 << 20)
+        listen(app, host=host, port=port, threads=8, ident=None, max_request_body_size=MAX_BYTES + 4096)
     finally:
         stop.set()
         worker.join(60)
@@ -260,6 +265,8 @@ def back_up(folder: Path, destination: Path) -> None:
         staged = Path(private) / "partie"
         staged.mkdir(mode=0o700)
         for name in _BASES:
+            if name == _ANNEXES and not (folder / name).exists():
+                continue
             (staged / name).touch(mode=0o600)
             with closing(sqlite3.connect((folder / name).resolve().as_uri() + "?mode=ro", uri=True)) as source, \
                     closing(sqlite3.connect(staged / name)) as copy:

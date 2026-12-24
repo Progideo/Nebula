@@ -2136,6 +2136,25 @@ class WeightOneExposure:
     orders: tuple[str, ...]
 
 
+def production_cost(order: Order, details: WorldDetails, own_role: Optional[str] = None) -> Optional[int]:
+    """UP demandées par un ordre à son monde, au plus haut coût si la classe est inconnue ; `None` s'il n'en dépense pas."""
+    if (order.action in BUILD_ACTIONS or order.action in ALL_RESEARCH_ACTIONS or order.action in EMIGRATIONS
+            or order.action in (Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS, Action.SPY)):
+        return order.amount
+    if order.action is Action.RAISE_POPULATION_CAP:
+        return plan_capacity(details.cap, order.amount).production_units
+    if order.action is Action.BUILD_INDUSTRY:
+        return industry_cost_range(_industry_role(details) or own_role, order.amount, conversion=False)[1]
+    return None
+
+
+def published_budget(details: WorldDetails) -> int:
+    """UP que le dernier rapport promet à un monde possédé."""
+    budget = min(details.industries, details.population, details.mp)
+    active = getattr(details, "active", None)
+    return budget if active is None else min(budget, active)
+
+
 def weight_one_exposure(
     view: Knowledge, profile: Profile, orders: tuple[Order, ...], *,
     foreign_fleets: tuple[Union["DetailedFleet", "TotalFleet"], ...] = (),
@@ -2164,14 +2183,8 @@ def weight_one_exposure(
         details = own.get(o.subject)
         if details is None or type(o.amount) is not int or o.amount <= 0:
             continue
-        if (o.action in BUILD_ACTIONS or o.action in ALL_RESEARCH_ACTIONS or o.action in EMIGRATIONS
-                or o.action in (Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS, Action.SPY)):
-            cost = o.amount
-        elif o.action is Action.RAISE_POPULATION_CAP:
-            cost = plan_capacity(details.cap, o.amount).production_units
-        elif o.action is Action.BUILD_INDUSTRY:
-            cost = industry_cost_range(_industry_role(details) or own_role, o.amount, conversion=False)[1]
-        else:
+        cost = production_cost(o, details, own_role)
+        if cost is None:
             continue
         claims[o.subject].append((o, cost))
     found = {}

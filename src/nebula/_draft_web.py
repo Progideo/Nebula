@@ -33,17 +33,17 @@ def _number(value: str, *, digits: int = 18) -> int:
     return int(value)
 
 
-def _body(environ, *, max_fields: int = 10, allow_blank: bool = False) -> dict[str, str]:
+def _body(environ, *, max_fields: int = 10, allow_blank: bool = False, limit: int = 8192) -> dict[str, str]:
     content_type = environ.get("CONTENT_TYPE", "").partition(";")[0].strip().lower()
     if content_type != "application/x-www-form-urlencoded":
         raise ValueError
     size = _number(environ.get("CONTENT_LENGTH", ""))
-    if not 0 < size <= 8192:
+    if not 0 < size <= limit:
         raise ValueError
     raw = environ["wsgi.input"].read(size)
     if len(raw) != size:
         raise ValueError
-    return _params(raw.decode("ascii"), 8192, max_fields=max_fields, allow_blank=allow_blank)
+    return _params(raw.decode("ascii"), limit, max_fields=max_fields, allow_blank=allow_blank)
 
 
 def _order(view: Knowledge, profile: Profile, values: dict[str, str],
@@ -161,14 +161,12 @@ def _get(
                         own_role=own_role, fiche_role=fiche_role, fiche_car=fiche_car), None
 
 
-def _post(
-    environ, view: Knowledge, account: str, profile: Profile, store: DraftStorage, route: str,
+def command(
+    values: dict[str, str], view: Knowledge, account: str, profile: Profile, store: DraftStorage,
     *, foreign_fleets: tuple[ForeignFleet, ...], recipients: tuple[str, ...],
     treasure_report: Optional[PublishedTreasureReport], treasure_active: bool, own_role: Optional[str] = None,
-) -> tuple[None, str]:
-    if environ.get("QUERY_STRING"):
-        raise ValueError
-    values = _body(environ, allow_blank=True)
+) -> Optional[Order]:
+    """Contrôle puis applique une opération du brouillon. Rend l'ordre ajouté ou modifié, s'il y en a un."""
     base = {"operation", "rapport", "revision", "jeton"}
     if not base.issubset(values):
         raise ValueError
@@ -201,10 +199,19 @@ def _post(
              if operation in {"ajouter", "modifier"} else None)
     store.change(account, view, revision=_number(values["revision"]), token=values["jeton"],
                  operation=operation, row=values.get("ordre"), order=order)
+    return order
+
+
+def _post(environ, view: Knowledge, account: str, profile: Profile, store: DraftStorage, route: str,
+          **options) -> tuple[None, str]:
+    if environ.get("QUERY_STRING"):
+        raise ValueError
+    values = _body(environ, allow_blank=True)
+    order = command(values, view, account, profile, store, **options)
     query = {"rapport": view.turn}
     if order is not None and order.action not in TREASURE_ORDERS and (origin := world_of(view, order)) is not None:
         query["monde"] = origin
-    anchor = "#apercu" if operation == "apercu" else ""
+    anchor = "#apercu" if values["operation"] == "apercu" else ""
     return None, f"{route}?{urlencode(query)}{anchor}"
 
 

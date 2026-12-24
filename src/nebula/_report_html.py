@@ -1,7 +1,7 @@
 """Vue HTML du rapport, de la carte et de la fiche latérale."""
 
 from html import escape
-from typing import Callable, Optional
+from typing import Callable, Mapping, Optional
 from urllib.parse import urlencode
 
 from ._player_map import connections, render_map, world_status
@@ -10,7 +10,7 @@ from .drafts import treasure_entry_anchor
 from .espionage import CATEGORIES, LABELS
 from .knowledge import (
     ActiveIndustryMineDetails, CONVERTED_DETAILS, DetailedFleet, ROBOT_DETAILS, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnUnforeseenOutcome, OwnPosturedFleet,
-    ActiveMevaMineDetails, BombedWorldIntel, PlunderedWorldIntel, carried_converts, carried_population, carried_robots, carries_bomb, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
+    ActiveMevaMineDetails, BombedWorldIntel, PlunderedWorldIntel, carried_converts, carried_population, carried_robots, carries_bomb, Knowledge, OwnFleet, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
 )
 from .publication import PublishedReport, PublishedTreasureReport
 from .report_mentions import FleetTrail
@@ -171,7 +171,8 @@ _MOTIVES = {
 }
 
 
-def _report(report: PublishedReport, world_href: Callable[[str], str]) -> str:
+def _report(report: PublishedReport, world_href: Callable[[str], str], labels: Mapping[str, str] = {}) -> str:
+    """`labels` : le texte des ordres du joueur, quand on sait à coup sûr lesquels ont été envoyés."""
     known = {world.id for world in report.knowledge.worlds}
     captures = [
         f'<li>Capture observée · <a href="{world_href(world)}">monde {escape(world)}</a></li>'
@@ -187,7 +188,7 @@ def _report(report: PublishedReport, world_href: Callable[[str], str]) -> str:
     if report.orders:
         rows = []
         for order in report.orders:
-            text = (f'<li>{escape(order.id)} · phase {escape(order.phase)} · '
+            text = (f'<li>{escape(labels.get(order.id, order.id))} · phase {escape(order.phase)} · '
                     f'{"appliqué" if order.applied else "sans effet"}')
             if isinstance(order, OwnBlackHoleOutcome):
                 passage = order.passage
@@ -264,12 +265,8 @@ def meva_indicator(world: WorldIntel, report_turn: int) -> Optional[str]:
     return text if world.seen_turn == report_turn else f"{text} au tour {world.seen_turn:02d}"
 
 
-def _world_details(
-    report: PublishedReport, world: WorldIntel, edges: tuple[tuple[str, str], ...],
-    world_href: Callable[[str], str],
-) -> str:
-    view = report.knowledge
-    _, status = world_status(world, view.turn)
+def world_facts(view: Knowledge, world: WorldIntel) -> list[tuple[str, str]]:
+    """Tout ce que le rapport dit d'un monde, dans l'ordre d'affichage."""
     coordinates = "Inconnues"
     if world.coordinates is not None:
         coordinates = f"({world.coordinates[0]}, {world.coordinates[1]})"
@@ -310,8 +307,11 @@ def _world_details(
     indicator = meva_indicator(world, view.turn)
     if indicator is not None:
         facts.append(("Mises en valeur", indicator))
+    return facts
 
-    lines = [f'<h2>Monde {escape(world.id)}</h2>']
+
+def world_marks(report: PublishedReport, world: WorldIntel) -> str:
+    lines = []
     jihad = report.jihad
     if jihad is not None and world.id in jihad.corrupted:
         # R02 § VI.4.1 p. 29 : « indiqué clairement dans le CR du joueur juste en-dessous du nom du monde ».
@@ -319,9 +319,48 @@ def _world_details(
     if isinstance(world, BombedWorldIntel):
         # R02 § VII.1.4 p. 39 et notations p. 49 : `M#28`, « détruit par la BOMBE au moins une fois ».
         lines.append("<p><strong>Monde bombé</strong> · détruit par la bombe au moins une fois</p>")
-    lines += [f'<p class="muted">{status}</p>',
+    return "".join(lines)
+
+
+def own_fleet_text(fleet: OwnFleet) -> str:
+    """Contenu et attitude de sa propre flotte."""
+    posture = ""
+    if isinstance(fleet, OwnPosturedFleet):
+        posture = " · En paix" if fleet.peaceful else " · En guerre"
+    bomb = " · Transporte la bombe" if carries_bomb(fleet) else ""
+    # Lot C1 (NBL-D112) : `[2,7N]`, publié à son seul propriétaire.
+    people = carried_population(fleet)
+    people = f" + {people} non-convertis" if people else ""
+    # Lot C5 (NBL-D130) : `[2,7N,3C]`, ses convertis à bord.
+    converts = carried_converts(fleet)
+    people += f" + {converts} convertis" if converts else ""
+    # Lot R8 (NBL-D136) : `[2,7N,2R]`, ses robots à bord.
+    robots = carried_robots(fleet)
+    people += f" + {robots} robots" if robots else ""
+    return f"{fleet.vc} VC + {fleet.vt} VT · {fleet.cargo_mp} MP{people} en cargaison{posture}{bomb}"
+
+
+def foreign_fleet_text(fleet) -> Optional[str]:
+    if isinstance(fleet, DetailedFleet):
+        ships = f"{fleet.vc} VC + {fleet.vt} VT"
+    elif isinstance(fleet, TotalFleet):
+        ships = f"{fleet.total} vaisseaux au total"
+    else:
+        return None
+    owner = "Neutre" if fleet.owner is None else fleet.owner
+    return f"{owner} · {ships}{' · Transporte la bombe' if carries_bomb(fleet) else ''}"
+
+
+def _world_details(
+    report: PublishedReport, world: WorldIntel, edges: tuple[tuple[str, str], ...],
+    world_href: Callable[[str], str],
+) -> str:
+    view = report.knowledge
+    _, status = world_status(world, view.turn)
+    facts = world_facts(view, world)
+    lines = [f'<h2>Monde {escape(world.id)}</h2>', world_marks(report, world), f'<p class="muted">{status}</p>',
              "<dl>", *(f"<dt>{label}</dt><dd>{escape(value)}</dd>" for label, value in facts), "</dl>"]
-    if indicator is not None:
+    if meva_indicator(world, view.turn) is not None:
         lines.append('<p class="muted">Indicateur public, visible de tout joueur qui voit le monde.</p>')
     neighbours = sorted(right if left == world.id else left
                         for left, right in edges if world.id in (left, right))
@@ -333,37 +372,10 @@ def _world_details(
         lines.append('<p class="muted">Aucune liaison publiée pour ce monde.</p>')
 
     lines.append("<h3>Flottes publiées dans ce rapport</h3>")
-    fleets = []
-    for fleet in view.own_fleets:
-        if fleet.world != world.id:
-            continue
-        posture = ""
-        if isinstance(fleet, OwnPosturedFleet):
-            posture = " · En paix" if fleet.peaceful else " · En guerre"
-        bomb = " · Transporte la bombe" if carries_bomb(fleet) else ""
-        # Lot C1 (NBL-D112) : `[2,7N]`, publié à son seul propriétaire.
-        people = carried_population(fleet)
-        people = f" + {people} non-convertis" if people else ""
-        # Lot C5 (NBL-D130) : `[2,7N,3C]`, ses convertis à bord.
-        converts = carried_converts(fleet)
-        people += f" + {converts} convertis" if converts else ""
-        # Lot R8 (NBL-D136) : `[2,7N,2R]`, ses robots à bord.
-        robots = carried_robots(fleet)
-        people += f" + {robots} robots" if robots else ""
-        fleets.append(f'<li>{escape(fleet.id)} · {fleet.vc} VC + {fleet.vt} VT · {fleet.cargo_mp} MP{people} en cargaison'
-                      f'{posture}{bomb}</li>')
-    for foreign in report.foreign_fleets:
-        if foreign.world != world.id:
-            continue
-        if isinstance(foreign, DetailedFleet):
-            ships = f"{foreign.vc} VC + {foreign.vt} VT"
-        elif isinstance(foreign, TotalFleet):
-            ships = f"{foreign.total} vaisseaux au total"
-        else:
-            continue
-        owner = "Neutre" if foreign.owner is None else foreign.owner
-        bomb = " · Transporte la bombe" if carries_bomb(foreign) else ""
-        fleets.append(f"<li>{escape(foreign.id)} · {escape(owner)} · {ships}{bomb}</li>")
+    fleets = [f"<li>{escape(fleet.id)} · {own_fleet_text(fleet)}</li>" for fleet in view.own_fleets
+              if fleet.world == world.id]
+    fleets += [f"<li>{escape(foreign.id)} · {escape(text)}</li>" for foreign in report.foreign_fleets
+               if foreign.world == world.id and (text := foreign_fleet_text(foreign)) is not None]
     if fleets:
         lines.append(f'<ul>{"".join(fleets)}</ul>')
     else:

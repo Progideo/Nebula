@@ -8569,6 +8569,61 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   recherche, espions, émigrations, tirs) sont sans effet avec le motif `possession_requise`, au lieu d'un cas non prévu.
 - **Tests** : `tests/test_regles_trous_noirs_cargaisons.py`.
 
+## NBL-D370 — Un seul écran de jeu, autour de la carte (acceptée le 24 décembre 2026)
+
+- **Sources** : consignes du propriétaire du 14 décembre (« Les ordres doivent […] être créés sur l'écran où se trouve la carte, sauf
+  éventuellement pour les ordres généraux ») et du 15 décembre (étude de Nebutil validée) ; Nebutil pour l'ergonomie.
+- **Décision** (service en ligne) : `/carte` réunit la carte, la fiche du monde, ses ordres, les flottes, le brouillon et le compte
+  rendu. Un ordre naît du monde ou de la flotte choisis, un déplacement se trace sur la carte et le monde visé par un ordre
+  se choisit d'un clic. Seuls les déclarations et les cadeaux de confiance, qui visent un joueur, se préparent dans « Joueurs ». L'envoi reste
+  un acte séparé, avec la liste complète et les refus.
+- **Carte** : cinq modes (général, économique, militaire, exploration, trésors), toujours doublés d'un signe ou d'un texte ;
+  mondes à portée, trajets prévus et trajets du tour précédent. Le tore est déroulé là où la carte connue est vide, à partir des
+  seules coordonnées publiées ou notées par le joueur.
+- **Remplace**, pour le service, les pages séparées rapport, ordres, dépôt, diplomatie et archive : leurs adresses redirigent. Sans
+  carnet (`create_app` sans `annexes`), les anciens profils de recette gardent leurs pages.
+- **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+
+## NBL-D371 — Script de confort et carnet du joueur (acceptée le 24 décembre 2026)
+
+- **Décision** : tout le jeu fonctionne sans script. Un script unique, autorisé par son empreinte dans la politique de contenu,
+  ajoute le zoom, le glissement, le choix de cible sur la carte et la mise à jour sans rechargement. Aucun fichier ni service
+  extérieur n'est appelé.
+- Les notes privées sur les mondes et les joueurs, les rappels écartés, les fichiers chargés et les messages anonymes vivent dans
+  `carnets.sqlite3`, à part de la partie. La base est créée à la première ouverture : une partie en cours n'est pas recréée. Une note
+  n'entre ni dans les connaissances officielles, ni dans la validation, ni dans l'arbitrage.
+- **Tests** : `tests/test_board_web.py`.
+
+## NBL-D372 — Consulter les fichiers NBT et NBA (acceptée le 24 décembre 2026)
+
+- **Sources** : demande du propriétaire du 15 décembre ; [formats NBT/NBA](https://nebula.ludimail.net/nebutil-beta/fichier_NBT_NBA.html).
+- **Décision** : un joueur charge un fichier NBT ou NBA et le lit, monde par monde. Le fichier n'est visible que de lui, les adresses
+  de courriel, noms réels et mots de passe en sont retirés, sa taille et son nombre de mondes sont bornés, et rien n'en passe dans la carte ou les ordres d'une partie en cours. L'import d'ordres, l'AVD et
+  l'export ne sont pas promis.
+- **Remplace** « Aucune compatibilité de fichiers n'est promise » pour la seule lecture. **Tests** : `tests/test_board_web.py`, sur un
+  extrait inventé.
+
+## NBL-D373 — Messages anonymes (acceptée le 24 décembre 2026)
+
+- **Source** : choix du propriétaire du 15 décembre (« Autoriser les messages anonymes »).
+- **Décision** : un joueur peut écrire sans signer à un joueur de son annuaire diplomatique, dix fois par 24 heures. Le destinataire
+  sait que le message est anonyme et ne peut pas y répondre. L'auteur est gardé sur le serveur pour la limite d'envoi et n'est
+  jamais rendu par le site.
+- **Tests** : `tests/test_board_web.py`.
+
+## NBL-D374 — Danger et chemin conseillé (acceptée le 24 décembre 2026)
+
+- **Décision** : le tracé propose le chemin le plus court ou le plus sûr dans la limite du DEP. Le danger d'un monde vient du dernier
+  rapport du joueur et de sa confiance notée envers les autres joueurs ; il est affiché en toutes lettres et ne prédit rien. Le
+  simulateur de combat emploie les nombres saisis et les règles du moteur, sans renseignement caché.
+- **Tests** : `tests/test_board_web.py`.
+
+## NBL-D375 — Suggestions d'ordres (acceptée le 24 décembre 2026)
+
+- **Décision** : l'écran propose des ordres utiles d'après le rapport et le brouillon. Aucun n'est ajouté sans clic du joueur, et un
+  ordre ajouté passe la même validation que les autres. Les rappels avant l'envoi mènent au monde concerné et peuvent être écartés.
+- **Tests** : `tests/test_board_web.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

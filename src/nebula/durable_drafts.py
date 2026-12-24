@@ -7,9 +7,9 @@ from re import fullmatch
 import sqlite3
 from typing import Optional, Union
 
-from .coloniser import Action, MP_ACTIONS, POPULATION_CARGO_ACTIONS, Order, RouteOrder, WorldNameOrder, order_shape
+from .coloniser import Action, Order, RouteOrder, WorldNameOrder, order_shape
 from .drafts import (
-    DRAFT_ACTIONS, REQUIRED_QUANTITY, TARGETED_ORDERS, Draft, DraftStorageError, DraftUnavailable,
+    DRAFT_ACTIONS, OPTIONAL_QUANTITY, REQUIRED_QUANTITY, TARGETED_ORDERS, Draft, DraftStorageError, DraftUnavailable,
     _change_draft, _check_draft, _new_draft,
 )
 from .knowledge import Knowledge
@@ -33,8 +33,7 @@ def _encode_order(order: Order, player: str) -> list:
             or (order.action in TARGETED_ORDERS) != (order.target is not None)
             or order.target is not None and (type(order.target) is not str or not order.target.strip())
             or order.action in REQUIRED_QUANTITY and order.amount is None
-            or order.amount is not None and (order.action not in (REQUIRED_QUANTITY | MP_ACTIONS
-                                                                  | POPULATION_CARGO_ACTIONS)
+            or order.amount is not None and (order.action not in REQUIRED_QUANTITY | OPTIONAL_QUANTITY
                                              or type(order.amount) is not int or order.amount <= 0)):
         raise ValueError
     fields = [order.id, order.action.value, order.subject, order.target, order.amount]

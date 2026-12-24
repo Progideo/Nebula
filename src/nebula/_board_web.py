@@ -1,0 +1,640 @@
+"""Transport de l'écran de jeu : carte et ordres sur la même page, envoi, joueurs, messages, fichiers (NBL-D370).
+
+Tout vient du rapport publié au joueur, de son brouillon et de son carnet privé. Le service de tours reste seul juge du
+dépôt. Une commande refusée ramène à l'écran avec un message : elle ne coupe jamais le jeu.
+"""
+
+from collections import Counter
+from dataclasses import dataclass, field
+from functools import cached_property
+from hmac import compare_digest, digest
+from json import dumps
+from re import IGNORECASE, fullmatch
+from secrets import token_bytes
+from typing import Callable, Optional
+from urllib.parse import parse_qs, urlencode
+
+from . import _board_html as html, _board_pages as pages
+from ._board_map import RINGS, Scene
+from ._board_paths import best_path, dangers, distances
+from ._deposit_web import _closed, read_context
+from ._diplomacy_web import diplomacy_page
+from ._draft_route import decode_path, graph_of
+from ._draft_web import _body, _number, _params, command
+from ._route_turn import connected_path
+from ._send_checks import reminders_of
+from .annexes import AnnexError, Annexes, PlayerNote, WorldNote
+from .coloniser import Action, Order, RouteOrder, treasure_web_supported
+from .durable import DurabilityError
+from .drafts import (
+    GENERAL_ORDERS, TREASURE_ORDERS, Draft, DraftRevisionConflict, DraftStorage, DraftUnavailable, OrderChoice, choices,
+    published_recipients, world_of,
+)
+from .knowledge import Knowledge, Review, treasure_order_available, validate, weight_one_exposure
+from .nbt import MAX_BYTES, NbtError, clean, decode, parse
+from .publication import OwnArchive, PlayerAccessDenied, PublishedReport, PublishedTreasureReport
+from .suggestions import suggest
+from .turns import PlayerTurn, TurnFlowError
+
+PATHS = frozenset(("/", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/carte", "/carte/note", "/carte/ecarter",
+                   "/envoi", "/joueurs", "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme",
+                   "/simulateur", "/fichiers", "/fichiers/voir", "/fichiers/retirer"))
+_POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/envoi", "/joueurs/note", "/joueurs/declarer", "/messages",
+                    "/messages/anonyme", "/fichiers", "/fichiers/retirer"))
+_RETURNS = {"envoi": "/envoi", "joueurs": "/joueurs"}
+
+
+class Stale(ValueError):
+    """Jeton d'une page ouverte avant un redémarrage ou une autre session."""
+
+
+@dataclass
+class Desk:
+    """Ce qu'un joueur a sous les yeux : un rapport, son brouillon, ses notes."""
+
+    base: str
+    account: str
+    report: PublishedReport
+    current: bool
+    context: Optional[PlayerTurn]
+    open: bool
+    draft: Optional[Draft]
+    archive: Optional[OwnArchive]
+    first: int
+    player_notes: dict[str, PlayerNote]
+    world_notes: dict[str, WorldNote]
+    dismissed: frozenset[str]
+    sent: str
+    may_talk: bool
+    anonymous: tuple = ()
+    _read: Callable[[int], PublishedReport] = field(default=None, repr=False)
+    _ticket: Callable[[str], str] = field(default=None, repr=False)
+    _peek: Callable[[Knowledge], Optional[Draft]] = field(default=None, repr=False)
+
+    @property
+    def view(self) -> Knowledge:
+        return self.report.knowledge
+
+    @property
+    def profile(self):
+        return self.context.profile
+
+    @property
+    def role(self) -> Optional[str]:
+        return None if self.context is None else self.context.fiche_role
+
+    @property
+    def car(self) -> Optional[int]:
+        return None if self.context is None else self.context.fiche_car
+
+    def ticket(self, operation: str) -> str:
+        return self._ticket(operation)
+
+    def link(self, **values) -> str:
+        """Adresse échappée de la carte, pour le rapport affiché."""
+        values.setdefault("tour", None if self.current else self.view.turn)
+        if values["tour"] is not None and self.current and values["tour"] == self.view.turn:
+            values["tour"] = None
+        return html.url(f"{self.base}/carte", **values)
+
+    @cached_property
+    def recipients(self) -> tuple[str, ...]:
+        if self.context is None:
+            return ()
+        return published_recipients(self.view, self.report.known_names, self.profile)
+
+    def offers(self, world: Optional[str]) -> tuple[OrderChoice, ...]:
+        return choices(self.view, world, self.profile, foreign_fleets=self.report.foreign_fleets, recipients=self.recipients,
+                       own_role=self.context.own_role)
+
+    @cached_property
+    def _facts(self) -> dict:
+        return dict(foreign_fleets=self.report.foreign_fleets, own_role=self.role, own_car=self.car)
+
+    @cached_property
+    def review(self) -> Review:
+        unloadable = frozenset(
+            piece.id for piece in getattr(self.report, "own_treasures", ())
+            if treasure_order_available(self.report, Order("en-attente", self.view.player, Action.UNLOAD_TREASURE, piece.id)))
+        return validate(self.view, self.profile, self.draft.orders, own_unloadable_treasures=unloadable, **self._facts)
+
+    @cached_property
+    def exposures(self):
+        if not self.review.accepted:
+            return ()
+        return tuple(weight_one_exposure(self.view, self.profile, self.draft.orders, foreign_fleets=self.report.foreign_fleets,
+                                         own_role=self.role).values())
+
+    @cached_property
+    def reminders(self):
+        return tuple(r for r in reminders_of(self.view, self.draft.orders) if r.key not in self.dismissed)
+
+    @property
+    def hidden_count(self) -> int:
+        return len(self.dismissed)
+
+    @cached_property
+    def suggestions(self):
+        if not self.open:
+            return ()
+        # Les ordres de trésor ont leur propre contrôle ; ils ne changent aucune suggestion.
+        orders = tuple(o for o in self.draft.orders if o.action not in TREASURE_ORDERS)
+        return suggest(self.view, self.profile, orders, recipients=self.recipients, dismissed=self.dismissed, **self._facts)
+
+    @cached_property
+    def sent_labels(self) -> dict[str, str]:
+        """Texte des ordres joués à ce tour, si le brouillon d'alors est resté tel qu'envoyé."""
+        if self.view.turn <= self.first:
+            return {}
+        before = self._read(self.view.turn - 1)
+        draft = self._peek(before.knowledge)
+        if draft is None:
+            return {}
+        return {o.id: html._label(before.knowledge, o, getattr(before, "own_treasures", ())) for o in draft.orders}
+
+    def history(self, world: str):
+        """(tour, monde, flottes) des seuls rapports où ce monde a été vu, du plus récent au plus ancien."""
+        for turn in range(self.view.turn, self.first - 1, -1):
+            report = self._read(turn)
+            seen = next((w for w in report.knowledge.worlds if w.id == world), None)
+            if seen is not None and seen.seen_turn == turn:
+                yield turn, seen, tuple(f.id for f in (*report.knowledge.own_fleets, *report.foreign_fleets) if f.world == world)
+
+
+@dataclass(frozen=True)
+class Plan:
+    fleet: object
+    edit: Optional[Order]
+    limit: int
+    fixed: tuple[str, ...]
+    path: tuple[str, ...]
+    target: Optional[str]
+    safest: bool
+    reach: dict[str, int]
+    risks: dict
+
+
+def search_index(report: PublishedReport) -> list[tuple[str, str, Optional[str]]]:
+    """(texte, monde, flotte) de tout ce que la recherche sait trouver."""
+    found = []
+    for world in sorted(report.knowledge.worlds, key=lambda w: html.world_order(w.id)):
+        name = getattr(world, "name", None)
+        found.append((f"Monde {world.id}" + (f" · {name}" if name else ""), world.id, None))
+    for fleet in sorted((*report.knowledge.own_fleets, *report.foreign_fleets), key=lambda f: html.world_order(f.id)):
+        owner = getattr(fleet, "owner", report.knowledge.player) or "neutre"
+        found.append((f"Flotte {fleet.id} · {owner}", fleet.world, fleet.id))
+    found += [(f"{piece.label}", piece.world, piece.holder if piece.holder != piece.world else None)
+              for piece in getattr(report, "own_treasures", ())]
+    return found
+
+
+def search(index, text: str) -> Optional[tuple[str, Optional[str]]]:
+    wanted = " ".join(text.split()).casefold()
+    numbered = fullmatch(r"(?:(m|monde|f|flotte)[ _]?)?(\d+)", wanted, IGNORECASE)
+    if numbered:
+        kind = (numbered[1] or "")[:1]
+        for prefix, start in (("m", "monde"), ("f", "flotte")):
+            if kind in ("", prefix):
+                for label, world, fleet in index:
+                    if label.casefold().split(" · ")[0] == f"{start} {numbered[2]}":
+                        return world, fleet
+        return None
+    for match in (lambda label: label == wanted, lambda label: label.partition(" · ")[2].startswith(wanted), lambda label: wanted in label):
+        for label, world, fleet in index:
+            if match(label.casefold()):
+                return world, fleet
+    return None
+
+
+class Board:
+    def __init__(self, source, drafts: DraftStorage, annexes: Annexes, conversations, clock):
+        self._source, self._drafts, self._annexes, self._talks, self._clock = source, drafts, annexes, conversations, clock
+        self._secret = token_bytes(32)
+
+    # ---------------------------------------------------------------------------------------------- lecture
+
+    def _report(self, account: str, turn: Optional[int] = None) -> PublishedReport:
+        report = self._source.report(account, turn)
+        if type(report) not in (PublishedReport, PublishedTreasureReport) or turn is not None and report.knowledge.turn != turn:
+            raise PlayerAccessDenied()
+        return report
+
+    def _first(self, account: str, turn: int) -> int:
+        """Premier rapport lisible. La suite des rapports publiés ne saute aucun tour."""
+        while turn > 0:
+            try:
+                self._report(account, turn - 1)
+            except PlayerAccessDenied:
+                break
+            turn -= 1
+        return turn
+
+    def desk(self, base: str, account: str, turn: Optional[int] = None) -> Desk:
+        latest = self._report(account)
+        report = latest if turn is None or turn == latest.knowledge.turn else self._report(account, turn)
+        view, current = report.knowledge, report is latest
+        archive = self._source.own_archive(account)
+        marks = self._annexes.marks(account, view.game, "envoi")
+
+        def as_sent(before: Knowledge) -> Optional[Draft]:
+            old = self._drafts.peek(account, before)
+            return old if old is not None and marks.get(str(before.turn + 1)) == str(old.revision) else None
+        context = draft = None
+        if archive is None:
+            context = read_context(self._source, account)
+            # Publication entre deux lectures : pas d'ordres sur cette page, la suivante sera juste.
+            if context is not None and context.knowledge != latest.knowledge:
+                context = None
+        is_open = current and context is not None and not _closed(context, self._clock)
+        sent = "jamais"
+        if context is not None:
+            draft = self._drafts.read(account, latest.knowledge)
+            if context.receipt is not None:
+                mark = marks.get(str(context.number))
+                sent = "a-jour" if mark == str(draft.revision) else "modifie"
+        dismissed = frozenset(self._annexes.marks(account, view.game, f"ecarte:{view.turn}")) if current else frozenset()
+        return Desk(base, account, report, current, context, is_open, draft if current or context is None else None, archive,
+                    self._first(account, view.turn), self._annexes.notes(account, view.game, "joueur"),
+                    self._annexes.notes(account, view.game, "monde"), dismissed, sent,
+                    self._talks is not None and archive is None,
+                    _read=lambda number: self._report(account, number),
+                    _ticket=lambda operation: self._token(account, view.game, operation), _peek=as_sent)
+
+    def _token(self, account: str, game: str, operation: str) -> str:
+        return digest(self._secret, dumps((account, game, operation)).encode("ascii"), "sha256").hex()
+
+    def _check(self, desk: Desk, form: dict[str, str], operation: str) -> None:
+        if not compare_digest(desk.ticket(operation).encode("ascii"), form.pop("jeton", "").encode("utf-8")):
+            raise Stale("jeton")
+
+    # --------------------------------------------------------------------------------------------- aiguillage
+
+    def handle(self, environ, account: str, base: str) -> tuple[str, str, Optional[str]]:
+        """(statut, page, redirection). Lève `PlayerAccessDenied`, `DraftUnavailable` ou `ValueError` si rien n'est à montrer."""
+        path = environ["PATH_INFO"]
+        if environ["REQUEST_METHOD"] == "POST":
+            if path not in _POSTS:
+                raise PlayerAccessDenied()
+            return self._post(environ, path, account, base)
+        query = environ.get("QUERY_STRING", "")
+        if path in ("/", "/rapport", "/ordres", "/archive"):  # Adresses de l'ancienne interface, gardées pour les signets.
+            old = parse_qs(query[:4096])
+            kept = {key: old[key][0] for key in ("tour", "monde") if key in old}
+            return self._go(f"{base}/carte", **kept)
+        if path == "/depot":
+            return self._go(f"{base}/envoi")
+        if path == "/diplomatie":
+            return self._go(f"{base}/messages")
+        if path in ("/carte/note", "/carte/ecarter", "/joueurs/note", "/joueurs/declarer", "/messages/anonyme", "/fichiers/retirer"):
+            return self._go(f"{base}/{path.split('/')[1]}")
+        values = _params(query, 4096, max_fields=16, allow_blank=True)
+        code = values.pop("avis", None)
+        if path == "/carte":
+            return self._board(values, code, account, base)
+        desk = self.desk(base, account)
+        if path == "/messages":
+            return self._messages(environ, desk, code, {**values})
+        if path == "/simulateur":
+            return self._simulator(desk, values)
+        if path == "/fichiers/voir":
+            return self._imported(desk, values)
+        if values:
+            raise PlayerAccessDenied()
+        if path == "/envoi":
+            if desk.context is None:
+                return self._go(f"{base}/carte")
+            return "200 OK", pages.send_page(desk, code), None
+        if path == "/joueurs":
+            return "200 OK", pages.players_page(desk, code), None
+        return "200 OK", pages.files_page(desk, self._annexes.files(account), code), None
+
+    @staticmethod
+    def _go(route: str, **values) -> tuple[str, str, str]:
+        kept = {key: value for key, value in values.items() if value is not None}
+        return "303 See Other", "", f"{route}?{urlencode(kept)}" if kept else route
+
+    # ------------------------------------------------------------------------------------------------- carte
+
+    def _board(self, values: dict[str, str], code: Optional[str], account: str, base: str):
+        if values.keys() - {"tour", "rapport", "monde", "flotte", "modifier", "trajet", "chemin", "vers", "calcul", "voir", "cherche"}:
+            raise PlayerAccessDenied()
+        turn = values.get("tour") or values.get("rapport")
+        desk = self.desk(base, account, None if turn is None else _number(turn))
+        report, view = desk.report, desk.view
+        shown = None if desk.current else view.turn
+        index = search_index(report)
+        if "cherche" in values:
+            found = search(index, values["cherche"])
+            if found is None:
+                return self._go(f"{base}/carte", tour=shown, avis="introuvable")
+            return self._go(f"{base}/carte", tour=shown, monde=found[0], flotte=found[1])
+        worlds = {w.id: w for w in view.worlds}
+        selected = values.get("monde") or None
+        if selected not in worlds and selected is not None:
+            # Monde inconnu à ce tour : l'écran reste utilisable, sans dire si ce monde existe.
+            selected, code = None, code or "introuvable"
+        edit = None
+        if desk.draft is not None and desk.open and values.get("modifier"):
+            edit = next((o for o in desk.draft.orders if o.id == values["modifier"]), None)
+        moving = values.get("trajet") or (edit.subject if edit is not None and edit.action in (Action.MOVE, Action.ROUTE) else None)
+        risks = dangers(view, report.foreign_fleets, desk.player_notes)
+        plan = self._plan(desk, moving, values, edit, risks) if moving and desk.open else None
+        if edit is not None and plan is None:
+            selected = world_of(view, edit, getattr(report, "own_treasures", ())) or selected
+        if plan is not None:
+            selected = plan.fleet.world
+        elif selected is None:
+            owned = sorted((w.id for w in html.owned_worlds(view)), key=html.world_order)
+            selected = (owned or sorted(worlds, key=html.world_order) or [None])[0]
+        scene = self._scene(desk, selected, plan, risks)
+        world = worlds.get(selected)
+        panel = ("" if world is None else html.route_panel(desk, plan) if plan is not None else html.world_panel(
+            desk, world, fleet=values.get("flotte"),
+            edit=edit if edit is not None and edit.action not in GENERAL_ORDERS else None))
+        if plan is None:
+            href = lambda ident: desk.link(monde=ident)
+        else:
+            common = dict(trajet=plan.fleet.id, modifier=plan.edit.id if plan.edit is not None else None,
+                          chemin=html.encode_path(plan.fixed) if plan.fixed else None, calcul="sur" if plan.safest else None)
+            href = lambda ident: desk.link(**common, vers=ident)
+        tab = values.get("voir") if values.get("voir") in ("monde", "ordres", "flottes", "rapport") else "monde"
+        page = html.board_page(desk, scene, href, index, tab=tab, code=code, world_html=panel)
+        return "200 OK", page, None
+
+    def _plan(self, desk: Desk, ident: str, values, edit, risks) -> Optional[Plan]:
+        view = desk.view
+        fleet = next((f for f in view.own_fleets if f.id == ident), None)
+        if fleet is None:
+            return None
+        if edit is None or edit.subject != ident:
+            edit = html.move_order(desk, ident)
+        graph, limit = graph_of(view, desk.profile), max(1, view.dep)
+        fixed = decode_path(values["chemin"]) if values.get("chemin") else ()
+        # Un déplacement déjà préparé se montre tel quel ; en choisir un autre repart du monde de la flotte.
+        saved = () if edit is None else edit.path if isinstance(edit, RouteOrder) else (edit.target,)
+        fixed, saved = (p if len(p) <= limit and connected_path(fleet.world, p, graph) else () for p in (fixed, saved))
+        end = fixed[-1] if fixed else fleet.world
+        reach = distances(graph, end, limit - len(fixed))
+        safest, target, path = values.get("calcul") == "sur", values.get("vers"), fixed
+        if target in reach:
+            path = (*fixed, *best_path(graph, end, target, limit - len(fixed), risks, safest=safest))
+        else:
+            target = None
+            if not {"chemin", "vers"} & set(values):
+                path = saved
+        return Plan(fleet, edit, limit, fixed, path, target, safest, reach, risks)
+
+    def _scene(self, desk: Desk, selected: Optional[str], plan: Optional[Plan], risks) -> Scene:
+        report, view = desk.report, desk.view
+        pieces = getattr(report, "own_treasures", ())
+        graph = {w.id: w.links for w in view.worlds}
+        past = []
+        if view.turn > desk.first:
+            before = {f.id: f.world for f in desk._read(view.turn - 1).knowledge.own_fleets}
+            past = [(f.id, True, (before[f.id], f.world)) for f in view.own_fleets if before.get(f.id, f.world) != f.world]
+        for trail in report.trails:
+            past.append((trail.fleet, False, tuple(w for w in (trail.origin, trail.world, trail.destination) if w)))
+        planned, prepared = [], Counter()
+        if desk.draft is not None:
+            for order in desk.draft.orders:
+                world = world_of(view, order, pieces)
+                if world is not None:
+                    prepared[world] += 1
+                if order.action in (Action.MOVE, Action.ROUTE) and (plan is None or plan.fleet.id != order.subject):
+                    planned.append((order.subject, (world, *(order.path if isinstance(order, RouteOrder) else (order.target,)))))
+        return Scene(
+            view, report.foreign_fleets, desk.player_notes, desk.world_notes, risks=risks, selected=selected,
+            rings={} if selected is None else distances(graph, selected, RINGS), treasures=Counter(p.world for p in pieces),
+            museums=getattr(report, "museum_worlds", ()), past=tuple(past), planned=tuple(planned),
+            route=(plan.fleet.world, *plan.path) if plan is not None else (),
+            reachable=frozenset(plan.reach) if plan is not None else None, prepared=prepared)
+
+    # ---------------------------------------------------------------------------------------------- écritures
+
+    def _post(self, environ, path: str, account: str, base: str):
+        if path == "/fichiers":
+            return self._upload(environ, account, base)
+        if path == "/messages":
+            return self._messages(environ, self.desk(base, account), None, {})
+        form = _body(environ, max_fields=16, allow_blank=True, limit=32768)
+        desk = self.desk(base, account)
+        back = form.pop("retour", "") if path in ("/carte", "/carte/ecarter") else ""
+        target = f"{base}{_RETURNS.get(back, '/carte')}"
+        extra = {"voir": "ordres"} if back == "ordres" else {}
+        try:
+            if path == "/carte":
+                return self._command(desk, form, target, extra)
+            if path == "/envoi":
+                return self._send(desk, form)
+            code, place = getattr(self, "_do" + path.replace("/", "_"))(desk, form)
+            if path == "/carte/ecarter":
+                return self._go(target, **extra, avis=code)
+            return self._go(f"{base}/{path.split('/')[1]}", **place, avis=code)
+        except Stale:
+            return self._go(target, **extra, avis="perime")
+        except DurabilityError:  # Une panne d'écriture est un `ValueError`, pas une saisie fautive.
+            raise
+        except (DraftUnavailable, PlayerAccessDenied):
+            return self._go(target, **extra, avis="indisponible")
+        except (ValueError, KeyError) as error:
+            full = error.args and error.args[0] in ("carnet_plein", "trop_de_fichiers")
+            code = "plein" if full else "trop" if error.args and error.args[0] == "trop_de_messages" else "saisie"
+            return self._go(f"{base}/{path.split('/')[1]}" if path != "/carte" else target, **extra, avis=code)
+
+    def _treasures(self, desk: Desk) -> dict:
+        report = desk.report if treasure_web_supported(desk.profile) and type(desk.report) is PublishedTreasureReport else None
+        return dict(foreign_fleets=desk.report.foreign_fleets, recipients=desk.recipients, treasure_report=report,
+                    treasure_active=report is not None, own_role=desk.context.own_role)
+
+    def _command(self, desk: Desk, form: dict[str, str], target: str, extra: dict):
+        if not desk.open:
+            return self._go(target, **extra, avis="clos")
+        row = next((o for o in desk.draft.orders if o.id == form.get("ordre")), None)
+        subject, pieces = form.get("sujet"), getattr(desk.report, "own_treasures", ())
+        place = None if row is None else world_of(desk.view, row, pieces)
+        try:
+            order = command(form, desk.view, desk.account, desk.profile, self._drafts, **self._treasures(desk))
+        except (DraftRevisionConflict, DraftUnavailable, ValueError, KeyError) as error:
+            code = ("revision" if isinstance(error, DraftRevisionConflict) else
+                    "indisponible" if isinstance(error, DraftUnavailable) else "saisie")
+            if place is None and subject is not None:  # Revenir là où l'ordre se préparait.
+                place = (subject if any(w.id == subject for w in desk.view.worlds) else
+                         next((f.world for f in desk.view.own_fleets if f.id == subject), None))
+        else:
+            code = {"ajouter": "ajoute", "modifier": "modifie"}.get(form["operation"], "enleve")
+            if order is not None:
+                place = world_of(desk.view, order, pieces)
+        if not target.endswith("/carte") or extra:
+            return self._go(target, **extra, avis=code)
+        fleet = subject if any(f.id == subject for f in desk.view.own_fleets) else None
+        return self._go(target, monde=place, flotte=fleet, avis=code)
+
+    def _send(self, desk: Desk, form: dict[str, str]):
+        route = f"{desk.base}/envoi"
+        if desk.context is None:
+            return self._go(f"{desk.base}/carte", avis="clos")
+        if (form.keys() - {"confirmer_vide"} != {"rapport", "tour", "revision", "jeton"}
+                or _number(form["rapport"]) != desk.view.turn or _number(form["tour"]) != desk.context.number):
+            return self._go(route, avis="perime")
+        try:
+            draft = self._drafts.checked(desk.account, desk.view, revision=_number(form["revision"]), token=form["jeton"])
+        except DraftRevisionConflict:
+            return self._go(route, avis="revision")
+        if not draft.orders and form.get("confirmer_vide") != "oui":
+            return self._go(route, avis="vide")
+        try:
+            result = self._source.submit(desk.account, desk.context.number, draft.orders)
+        except TurnFlowError as error:
+            if error.args not in (("depot_tardif",), ("tour_gele",)):
+                raise DraftUnavailable() from error
+            return self._go(route, avis="clos")
+        if result.receipt is None:
+            return "422 Unprocessable Entity", pages.send_page(desk, None, result.review), None
+        try:  # L'envoi est reçu : un carnet en panne ne doit pas le nier.
+            self._annexes.mark(desk.account, desk.view.game, "envoi", str(desk.context.number), str(draft.revision))
+        except AnnexError:
+            pass
+        return self._go(route, avis="envoye")
+
+    def _do_carte_note(self, desk: Desk, form):
+        self._check(desk, form, "note")
+        world = form["monde"]
+        if not any(w.id == world for w in desk.view.worlds):
+            raise PlayerAccessDenied()
+        x, y = (form.get(axis, "").strip() for axis in "xy")
+        if not all(fullmatch(r"(-?\d{1,2})?", cell) for cell in (x, y)):
+            raise ValueError("saisie")
+        note = WorldNote(form.get("texte", "").strip(), form.get("depart") == "oui", int(x) if x else None, int(y) if y else None)
+        self._annexes.save_note(desk.account, desk.view.game, "monde", world, note)
+        return "note", {"monde": world}
+
+    def _do_carte_ecarter(self, desk: Desk, form):
+        self._check(desk, form, "ecarter")
+        kind, key = f"ecarte:{desk.view.turn}", form["cle"]
+        for mark in ([key] if key else desk.dismissed):
+            self._annexes.mark(desk.account, desk.view.game, kind, mark, "1" if key else None)
+        return ("ecarte" if key else None), {}
+
+    def _do_joueurs_note(self, desk: Desk, form):
+        self._check(desk, form, "note")
+        if form["joueur"] not in pages.known_players(desk):
+            raise PlayerAccessDenied()
+        level = lambda name: _number(form[name], digits=2) if form.get(name) else None
+        self._annexes.save_note(desk.account, desk.view.game, "joueur", form["joueur"], PlayerNote(
+            form.get("classe") or None, form["confiance"], level("att"), level("def"), form.get("texte", "").strip()))
+        return "note", {}
+
+    def _do_joueurs_declarer(self, desk: Desk, form):
+        self._check(desk, form, "declarer")
+        name = form["joueur"]
+        if not desk.open:
+            return "clos", {}
+        offered = {c.action for c in desk.offers(None) if name in c.targets}
+        if not offered >= set(pages.DECLARE_ALL):
+            raise DraftUnavailable()
+        draft = desk.draft
+        for action in pages.DECLARE_ALL:
+            if not any(o.action is action and o.target == name for o in draft.orders):
+                draft = self._drafts.change(
+                    desk.account, desk.view, revision=draft.revision, token=draft.token, operation="ajouter",
+                    order=Order("en-attente", desk.view.player, action, desk.view.player, name))
+        return "declare", {}
+
+    # ------------------------------------------------------------------------------------------------ messages
+
+    def _messages(self, environ, desk: Desk, code: Optional[str], values: dict[str, str]):
+        if not desk.may_talk:
+            return self._go(f"{desk.base}/carte")
+        environ = {**environ, "QUERY_STRING": urlencode(values)}
+        desk.anonymous = self._annexes.anonymous_for(desk.view.game, desk.view.player)
+        return diplomacy_page(environ, self._source, self._talks, desk.account, f"{desk.base}/messages", self._secret,
+                              pages.messages_page(desk, code))
+
+    def _do_messages_anonyme(self, desk: Desk, form):
+        self._check(desk, form, "anonyme")
+        if not desk.may_talk:
+            raise PlayerAccessDenied()
+        self._source.authorize_exchange(desk.account, (form["destinataire"],))  # Joueurs qui se sont rencontrés seulement.
+        self._annexes.send_anonymous(desk.account, desk.view.game, form["destinataire"], form["message"])
+        return "message", {}
+
+    # --------------------------------------------------------------------------------- simulateur et fichiers
+
+    def _simulator(self, desk: Desk, values: dict[str, str]):
+        numbers, asked = {}, "cas" in values
+        for side in "ab":
+            for name, _, low, high in pages.SIDES:
+                raw = values.pop(f"{side}_{name}", "")
+                start = {"car": desk.car or 1 if side == "a" else 1, "vc": 0, "vt": 0, "cargo": 0}.get(name, 1)
+                numbers[f"{side}_{name}"] = min(high, max(low, _number(raw, digits=9))) if raw else start
+        case = values.pop("cas", "echange")
+        if values or case not in pages.CASES:
+            raise PlayerAccessDenied()
+        return "200 OK", pages.simulator_page(desk, numbers, case, asked), None
+
+    def _upload(self, environ, account: str, base: str):
+        desk = self.desk(base, account)
+        try:
+            fields = multipart(environ)
+            name, raw = fields.pop("fichier")
+            self._check(desk, {key: value.decode("utf-8") for key, (_, value) in fields.items()}, "fichier")
+            text = decode(raw)
+            try:
+                turn = parse(text)
+                kind, text = "nba" if turn.whole else "nbt", clean(text)
+            except NbtError:
+                if "[GENERAL]" in text or not text.strip():
+                    raise
+                kind, text = "txt", clean(text)
+            stored = self._annexes.add_file(account, name.replace("\\", "/").rpartition("/")[2].strip() or "sans nom", kind, text)
+        except Stale:
+            return self._go(f"{base}/fichiers", avis="perime")
+        except (ValueError, KeyError) as error:
+            full = error.args and error.args[0] == "trop_de_fichiers"
+            return self._go(f"{base}/fichiers", avis="plein" if full else "illisible")
+        return self._go(f"{base}/fichiers/voir", id=stored.id)
+
+    def _imported(self, desk: Desk, values: dict[str, str]):
+        stored = self._annexes.file(desk.account, values.get("id", ""))
+        if stored is None or values.keys() - {"id", "monde"}:
+            raise PlayerAccessDenied()
+        if stored.kind == "txt":
+            return "200 OK", pages.text_page(desk, stored), None
+        return "200 OK", pages.imported_page(desk, stored, parse(stored.content), values.get("monde")), None
+
+    def _do_fichiers_retirer(self, desk: Desk, form):
+        self._check(desk, form, "fichier")
+        self._annexes.remove_file(desk.account, form["id"])
+        return "retire", {}
+
+
+def multipart(environ) -> dict[str, tuple[str, bytes]]:
+    """Champs d'un envoi de fichier : (nom de fichier, contenu). Le corps entier tient en mémoire, borné."""
+    kind, _, options = environ.get("CONTENT_TYPE", "").partition(";")
+    boundary = fullmatch(r'\s*boundary="?([\x21-\x7e ]{1,70}?)"?\s*', options)
+    size = _number(environ.get("CONTENT_LENGTH", ""))
+    if kind.strip().lower() != "multipart/form-data" or boundary is None or not 0 < size <= MAX_BYTES + 4096:
+        raise ValueError("envoi_invalide")
+    raw = environ["wsgi.input"].read(size)
+    mark = b"--" + boundary[1].encode("ascii")
+    parts = (b"\r\n" + raw).split(b"\r\n" + mark)
+    if len(raw) != size or not 2 < len(parts) <= 10:
+        raise ValueError("envoi_invalide")
+    fields = {}
+    for part in parts[1:-1]:
+        head, _, content = part.partition(b"\r\n\r\n")
+        text = head.decode("utf-8")
+        name = _attribute(text, "name")
+        if name is None or name in fields:
+            raise ValueError("envoi_invalide")
+        fields[name] = (_attribute(text, "filename") or "", content)
+    return fields
+
+
+def _attribute(head: str, name: str) -> Optional[str]:
+    for part in head.replace("\r\n", ";").split(";"):
+        key, _, value = part.strip().partition("=")
+        if key.lower() == name:
+            return value.strip('"')
+    return None
+
