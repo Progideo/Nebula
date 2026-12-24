@@ -15,7 +15,10 @@ Lancer les commandes `docker compose` avec `sudo` : le fichier de réglages n'es
 
 Depuis une copie du dépôt sur le serveur :
 
-1. `sudo install -d -o 10001 -g 10001 -m 0700 deploy/donnees`
+1. Vérifier que l'identifiant 10001 est libre sur le serveur : `getent passwd 10001 ; getent group 10001` ne doit rien afficher. Sinon,
+   en choisir un autre, l'écrire dans `deploy/.env` (`NEBULA_UID=18090`, par exemple) et l'employer partout à la place de 10001 :
+   un compte de même identifiant pourrait lire la partie.
+   Puis `sudo install -d -o 10001 -g 10001 -m 0700 deploy/donnees`
 2. `sudo install -m 0600 deploy/nebula.env.example deploy/nebula.env`, puis saisir les réglages d'envoi **dans ce fichier, sur le
    serveur**. Le mot de passe ne passe ni par une conversation, ni par le dépôt, ni par une ligne de commande. Une boîte Gmail
    demande un mot de passe d'application, avec `smtp.gmail.com` et le port 465.
