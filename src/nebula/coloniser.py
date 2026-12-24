@@ -2993,9 +2993,10 @@ def _legacy_weight_eleven(orders, worlds, fleets, outcome, events, *, transfer_f
         _fleet_transfers(orders, fleets, outcome, events)
 
 
-def _ordinary_weight_eleven(orders, worlds, fleets, players, outcome, events):
+def _ordinary_weight_eleven(orders, worlds, fleets, players, outcome, events, *, refuse_neutral=False):
     try:
-        worlds, fleets, attempts = plan_vessel_transfers(orders, VESSEL_TRANSFERS, worlds, fleets, players)
+        worlds, fleets, attempts = plan_vessel_transfers(orders, VESSEL_TRANSFERS, worlds, fleets, players,
+                                                         refuse_neutral=refuse_neutral)
     except TransferOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     for attempt in attempts:
@@ -5628,7 +5629,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
 
     # Poids 11 : les apports de cette phase ne sont jamais une source de retraits.
     if world_transfers_supported(state.profile):
-        worlds, fleets = _ordinary_weight_eleven(orders, worlds, fleets, players, outcome, events)
+        worlds, fleets = _ordinary_weight_eleven(orders, worlds, fleets, players, outcome, events,
+                                                 refuse_neutral=complete_supported(state.profile))
     else:
         _legacy_weight_eleven(orders, worlds, fleets, outcome, events,
                               transfer_fleets=transfer_supported(state.profile))

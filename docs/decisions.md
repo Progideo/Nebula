@@ -8368,7 +8368,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Décision** (`complet/1`) : tirs, attaque et émigration de robots, chargement et déchargement de populations y sont admis. Le
   compteur suit le propriétaire : supprimé si le monde devient neutre, reparti à 1 s'il est pris (NBL-D09).
 - **Mine robotisée** : la réserve de NBL-D76 (industries plus dix robots) disparaît ; NBL-D13 partage les robots comme des
-  habitants. Les refus de NBL-D299, D307 et D317 et la lecture du registre minier par le dépôt (NBL-D318) sont retirés.
+  habitants. Les refus de NBL-D299, D307 et D317 et la lecture du registre minier par le dépôt (NBL-D318) sont retirés. Le
+  rapport publie au propriétaire l'activité de sa mine robotisée, comme pour une mine humaine, et le dépôt la lit.
 - **Remplace** pour ce profil les parties « mine hors tranche » de NBL-D83, D93, D113, D127, D151 et D236.
 - **Tests** : `tests/test_regles_neutre_mines_robots.py`, `tests/test_partie_complete_revue.py`.
 
@@ -8393,8 +8394,18 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 - **Source** : R02 § VII.4 p. 44 (un monde sans population est neutre).
 - **Décision** (`complet/1`) : émigrer toute sa population, ou transformer tous ses robots, est permis. Le monde devient neutre
-  aussitôt ; les ordres suivants de l'ancien propriétaire sur lui sont refusés, motif `possession_requise`.
+  aussitôt ; les ordres suivants de l'ancien propriétaire sur lui restent sans effet, avec un motif de possession. Des
+  vaisseaux versés aux VI ou VP d'un monde neutre le restent aussi (`possession_requise`). L'aperçu prévient que le monde
+  deviendra neutre.
 - **Remplace** pour ce profil NBL-D80 et NBL-D91.
+- **Tests** : `tests/test_regles_neutre_mines_robots.py`.
+
+## NBL-D352 — « Z m » vaut pour tous les vaisseaux du monde et pour tout le tour (acceptée le 24 décembre 2026)
+
+- **Source** : R02 § VII.1.5 p. 40 et § VII.3.5 p. 43 (« tous les vaisseaux s'y trouvant (VI, VP, VC et VT) reçoivent l'ordre
+  de laisser passer tout le monde » ; la désactivation dure le tour).
+- **Décision** (`complet/1`) : l'ordre reste acquis si le monde change ensuite de propriétaire, et il retient aussi les flottes
+  des autres joueurs et du neutre. Ces deux cas levaient, et le repli annulait alors le trajet d'un tiers.
 - **Tests** : `tests/test_regles_neutre_mines_robots.py`.
 
 ## Hors périmètre de la référence documentaire

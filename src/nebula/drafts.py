@@ -224,6 +224,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
     if intel is None:
         return ()
     targets = tuple(sorted(set(intel.links) & worlds.keys()))
+    complete = complete_supported(profile)  # NBL-D347, NBL-D348, NBL-D350 : neutre, mines, flottes vidées.
     own_fleets = tuple(f for f in sorted(view.own_fleets, key=lambda f: f.id) if f.world == world)
     owned = intel.seen_turn == view.turn and intel.details and intel.details.owner == view.player
     options = []
@@ -302,7 +303,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
         if action_supported(profile, Action.PLUNDER_WORLD):
             options.append(OrderChoice(Action.PLUNDER_WORLD, world))
         if (own_role == "robotron" and action_supported(profile, Action.ROBOT_ATTACK) and details is not None
-                and not details.mining_capacity):
+                and (complete or not details.mining_capacity)):
             # Lot R5 (R02 § VI.5.1 pp. 31–32, NBL-D83) : la flotte lance des robots sur son monde d'orbite.
             options.extend(OrderChoice(Action.ROBOT_ATTACK, f.id) for f in own_fleets if f.vc)
         if action_supported(profile, Action.BUILD_BOMB):
@@ -310,18 +311,19 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             # une flotte qui porte déjà une bombe (`bombe_deja_transportee`) ou que la construction viderait
             # (`bombe_flotte_videe_hors_tranche`) n'est pas proposée.
             options.extend(OrderChoice(Action.BUILD_BOMB, f.id) for f in own_fleets
-                           if f.vc >= 25 and f.vc - 25 + f.vt > 0 and not carries_bomb(f))
+                           if f.vc >= 25 and (complete or f.vc - 25 + f.vt > 0) and not carries_bomb(f))
         if action_supported(profile, Action.DROP_BOMB) and details is not None and (
                 not details.mining_capacity or complete_supported(profile)):
             # Lot R7 (NBL-D97, NBL-D101) : une flotte qui porte la bombe (`F#`) la largue sur son monde d'orbite ;
             # mines comprises dans `complet/1` (NBL-D337).
             options.extend(OrderChoice(Action.DROP_BOMB, f.id) for f in own_fleets if carries_bomb(f))
+        foreign_world = (details is not None and details.owner != view.player
+                         and (complete or details.owner is not None and not details.mining_capacity))
         if (action_supported(profile, Action.FIRE_PROTECTIONS) and details is not None
                 and (own_role != "missionnaire" or missionary_penalties_supported(profile))
-                and details.owner not in (None, view.player) and not details.mining_capacity
-                and (details.vi or details.vp)):
+                and foreign_world and (details.vi or details.vp)):
             options.extend(OrderChoice(Action.FIRE_PROTECTIONS, f.id) for f in own_fleets if f.vc + f.vt)
-        if (details is not None and details.owner not in (None, view.player) and not details.mining_capacity
+        if (foreign_world
                 and (own_role != "missionnaire" or missionary_penalties_supported(profile))):
             # Lot Q, bloc F (Q40) : « F_f * P » et « F_f * I » du lot R9 sur le monde d'orbite d'un autre joueur.
             options.extend(OrderChoice(action, f.id) for action in sorted(WORLD_FIRE_ACTIONS, key=lambda a: a.value)
@@ -350,6 +352,8 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                 options.extend(OrderChoice(action, source.id, recipients, neutral_targets)
                                for action in FLEET_TRANSFER_TYPES if action_supported(profile, action))
         # Lot M6 : le Missionnaire peut tirer, au prix de ses points (NBL-D59).
+        if complete:
+            seen_targets = tuple(sorted({f.id for f in foreign_fleets if f.world == world and f.owner != view.player}))
         if seen_targets and (own_role != "missionnaire" or missionary_penalties_supported(profile)):
             for action in (Action.FIRE, Action.CONDITIONAL_FIRE):
                 if action_supported(profile, action):
@@ -368,7 +372,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
         foreign_cargo = (population_rights_supported(profile) and details is not None
                          and details.owner not in (None, view.player))
         if (action_supported(profile, Action.LOAD_POPULATION) and (owned or foreign_cargo)
-                and not details.mining_capacity and not robotized(details)):
+                and (complete or not details.mining_capacity) and not robotized(details)):
             # Lot C1 (NBL-D108, NBL-D113) : son propre monde ordinaire et humain, hors mine ; une flotte
             # porteuse de bombe ne charge pas de populations ; on décharge seulement ce qu'on transporte.
             options.extend(OrderChoice(Action.UNLOAD_POPULATION, f.id, conditional_loading=foreign_cargo)
@@ -380,7 +384,8 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                 options.extend(OrderChoice(Action.LOAD_POPULATION, f.id, conditional_loading=foreign_cargo)
                                for f in own_fleets
                                if (f.vt or f.vc > f.cargo_mp + carried_population(f)) and not carries_bomb(f))
-        if (action_supported(profile, Action.LOAD_CONVERTS) and owned and not details.mining_capacity
+        if (action_supported(profile, Action.LOAD_CONVERTS) and owned
+                and (complete or not details.mining_capacity)
                 and not robotized(details)):
             # Lot Q, bloc F (Q40) : « C x C », « D x C », « C x P », « D x P » du lot C5, sur son propre monde.
             mine = (details.converts if isinstance(details, CONVERTED_DETAILS) and details.faith == view.player
@@ -395,12 +400,13 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                     options.extend(OrderChoice(Action.LOAD_CONVERTS, f.id) for f in roomy)
                 options.extend(OrderChoice(Action.LOAD_POPULATIONS, f.id) for f in roomy)
         if (population_capture_supported(profile) and details is not None and details.owner is None
-                and not details.mining_capacity and not lowest_population(details)):
+                and (complete or not details.mining_capacity) and not lowest_population(details)):
             # Lot C4 (NBL-D125, NBL-D126) : R02 § V.3 p. 24, un monde neutre sans population (ni même un robot)
             # est pris par le déchargement, comme par une émigration.
             options.extend(OrderChoice(Action.UNLOAD_POPULATION, f.id, conditional_loading=True, vacant_world=True)
                            for f in own_fleets if carried_population(f))
-        if action_supported(profile, Action.LOAD_ROBOTS) and details is not None and not details.mining_capacity:
+        if action_supported(profile, Action.LOAD_ROBOTS) and details is not None and (
+                complete or not details.mining_capacity):
             # Lot R8 (NBL-D137, NBL-D138) : robots chargés sur son propre monde robotisé qui en garde un ; déchargés
             # sur son monde, sur celui d'un déclarant (« DP ») ou sur un monde neutre sans population.
             if owned and robotized(details) and details.population > 1:

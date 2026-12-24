@@ -1,13 +1,18 @@
-"""NBL-D346 à NBL-D351 : le neutre combat, les mines suivent les règles ordinaires, les robots vont partout (`complet/1`)."""
+"""NBL-D346 à NBL-D352 : le neutre combat, les mines suivent les règles ordinaires, les robots vont partout (`complet/1`)."""
 
+import contextlib
 import random
 import unittest
 from dataclasses import replace
+from unittest.mock import patch
 
+from nebula import turns
 from nebula._jihad_turn import seed_jihad_ledger
 from nebula.coloniser import (
     Action, Fleet, MiningWorld, Order, PopulationCargo, RouteOrder, resolve_turn, retyped_world,
 )
+from nebula.drafts import choices
+from nebula.knowledge import validate
 
 import partie_complete_mesure as M
 
@@ -161,23 +166,106 @@ class RulesTests(unittest.TestCase):
         self.assertEqual((worlds[self.home].owner, worlds[self.home].population), (None, 0))
         self.assertEqual(worlds[self.near].owner, self.empire)
 
+    def test_vaisseaux_verses_a_un_monde_devenu_neutre(self):
+        small = dict(population=10, cap=30, industries=10, mp=30)
+        state = self.build({self.home: small, self.near: dict(self.neutral, vp=0)},
+                           Fleet(self.guard, self.empire, self.home, 9, 0, 0, True))
+        result = resolve_turn(state, M.frozen(state, (
+            Order("a", self.empire, A.EMIGRATE, self.home, self.near, 10),
+            Order("b", self.empire, A.TRANSFER_VC_TO_VI, self.guard, None, 2))), M.rm.seeded_draws(5))
+        self.assertEqual({o.id: o.reason for o in result.outcomes}, {"a": None, "b": "possession_requise"})
+
+    # NBL-D352 — R02 § VII.3.5 p. 43.
+    def test_annulation_d_embuscade_pour_tous_et_tout_le_tour(self):
+        crossing = RouteOrder("c", self.pirate, A.ROUTE, self.raider, None, None, (self.near, self.far))
+        cancel = Order("b", self.empire, A.SUPPRESS_AMBUSH, self.near)
+        own = dict(mining=False, mining_capacity=0, owner=self.empire, population=10, cap=30, industries=10, mp=30, vi=3)
+        third = Fleet(self.army, self.robotron, self.near, 6, 0, 0, False)
+        ships = [replace(f, world=self.home) for f in self.state.fleets if f.owner == self.empire]
+        state = self.build({self.near: own, self.far: dict(self.neutral, vp=0)}, *ships, third,
+                           Fleet(self.raider, self.pirate, self.home, 60, 0, 0, True))
+        leave = Order("a", self.empire, A.EMIGRATE, self.near, self.far, 10)
+        for orders, lost in (((crossing,), True), ((cancel, crossing), False), ((leave, cancel, crossing), False)):
+            _, fleets, result = self.play(state, *orders)
+            self.assertEqual(self.lost(result, "perte_vc_embuscade", "perte_vt_embuscade") > 0, lost)
+        self.assertEqual((fleets[self.raider].world, fleets[self.raider].vc), (self.far, 60))
+
 
 class DepositTests(unittest.TestCase):
-    """Le dépôt n'annonce plus un refus pour ces ordres."""
+    """Le dépôt et le formulaire admettent ces ordres."""
 
-    def test_ordres_admis(self):
+    @classmethod
+    def setUpClass(cls):
         RulesTests.setUpClass()
-        r = RulesTests("build")
+        cls.r = RulesTests("build")
+
+    def game(self, state):
+        """Partie ouverte sur un état fabriqué ; le premier tour, sans ordre, publie des rapports qui lui correspondent."""
+        _, reports, bindings = M.make_start(random.Random(11), 11)
+        checks = [name for name in dir(turns) if name.endswith("report_matches")]
+        with contextlib.ExitStack() as stack:
+            for name in checks:
+                stack.enter_context(patch.object(turns, name, lambda *a, **k: True))
+            game = M.Game(state, reports, bindings)
+        self.assertIsNone(game.advance(1)[0])
+        return game
+
+    def test_le_formulaire_propose_tout_ordre_admis(self):
+        r, me = self.r, self.r.empire
+        ship = Fleet(r.guard, me, r.near, 30, 0, 0, True)
+        order = lambda action, *rest: Order("a", me, action, r.guard, *rest)
+        fires = [order(a) for a in (A.FIRE_PROTECTIONS, A.FIRE_POPULATIONS, A.FIRE_INDUSTRIES)]
+        scenes = (
+            (r.build({r.near: r.neutral}, ship, Fleet("57-9", None, r.near, 5, 0, 0, False)),
+             fires + [order(A.FIRE, "57-9")]),
+            (r.build({r.near: r.mine}, ship), fires),
+            (r.build({r.near: dict(r.mine, owner=me)}, ship, population_cargo=(PopulationCargo(r.guard, 4),)),
+             [order(A.LOAD_POPULATION, None, 4), order(A.UNLOAD_POPULATION, None, 4)]),
+            (r.build({}, Fleet(r.guard, me, r.home, 25, 0, 0, True)), [order(A.BUILD_BOMB)]),
+            (r.build({r.target: r.mine}, Fleet(r.army, r.robotron, r.target, 20, 0, 0, True)),
+             [Order("a", r.robotron, A.ROBOT_ATTACK, r.army, None, 20)]),
+        )
+        for state, orders in scenes:
+            game = self.game(state)
+            for o in orders:
+                self.assertEqual(game.submit(o.player, (o,)), (True, {}), o)
+                report = game.report(o.player)
+                site = next(f.world for f in report.knowledge.own_fleets if f.id == o.subject)
+                role = next(p.role for p in state.players if p.id == o.player)
+                offered = choices(report.knowledge, site, state.profile, foreign_fleets=report.foreign_fleets,
+                                  own_role=role)
+                self.assertTrue(any(c.action is o.action and c.subject == o.subject
+                                    and (o.target is None or o.target in c.targets) for c in offered), o)
+
+    def test_activite_publiee_d_une_mine_robotisee(self):
+        r = self.r
+        game = self.game(r.build({r.factory: dict(r.mine, owner=r.robotron, population=5, cap=5, industries=20, mp=60,
+                                                  mining_capacity=6)}, robots=(r.factory,)))
+        view = lambda player: next(w.details for w in game.report(player).knowledge.worlds if w.id == r.factory)
+        self.assertEqual((view(r.robotron).robots, view(r.robotron).active), (5, 0))
+        build = Order("a", r.robotron, A.BUILD_VP, r.factory, None, 2)
+        self.assertEqual(game.submit(r.robotron, (build,)), (False, {"a": {"budget_connu_insuffisant"}}))
+
+    def test_vider_son_monde_previent(self):
+        r = self.r
+        game = self.game(r.build({r.home: dict(population=10, cap=30, industries=20, mp=60)}))
+        view = game.report(r.empire).knowledge
+        people = next(w.details.population for w in view.worlds if w.id == r.home)
+        review = validate(view, game.state.profile, (Order("a", r.empire, A.EMIGRATE, r.home, r.near, people),))
+        self.assertTrue(review.accepted, review)
+        self.assertIn("monde_vide_devient_neutre", {d.code for d in review.diagnostics})
+
+    def test_depart_en_guerre_vers_l_inconnu(self):
         state, reports, bindings = M.make_start(random.Random(11), 11)
         game = M.Game(state, reports, bindings)
-        site = next(w for w in state.worlds if w.owner == r.empire)
-        report = game.report(r.empire)
+        site = next(w for w in state.worlds if w.owner == self.r.empire)
+        report = game.report(self.r.empire)
         fleet = next(f for f in report.knowledge.own_fleets if f.vc + f.vt)
         # Une flotte en guerre part vers un monde que le joueur n'a pas observé ce tour.
         seen = {w.id for w in report.knowledge.worlds if w.seen_turn == report.knowledge.turn}
         unseen = next(i for i in site.links if i not in seen)
-        accepted, errors = game.submit(r.empire, (Order("g", r.empire, A.SET_WAR, fleet.id),
-                                                  Order("d", r.empire, A.MOVE, fleet.id, unseen)))
+        accepted, errors = game.submit(self.r.empire, (Order("g", self.r.empire, A.SET_WAR, fleet.id),
+                                                  Order("d", self.r.empire, A.MOVE, fleet.id, unseen)))
         self.assertTrue(accepted, errors)
 
 

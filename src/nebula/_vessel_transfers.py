@@ -36,11 +36,13 @@ class TransferAttempt:
 
 
 def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Action", VesselTransfer],
-                          worlds: dict[str, "World"], fleets: dict[str, "Fleet"], players: dict[str, "Player"]):
+                          worlds: dict[str, "World"], fleets: dict[str, "Fleet"], players: dict[str, "Player"], *,
+                          refuse_neutral: bool = False):
     """Seuls les stocks du début du poids 11 peuvent être réservés.
 
     Les types, l'orbite et l'existence des deux extrémités sont déjà contrôlés.
-    La possession du monde source, elle, peut avoir changé au poids 5.
+    La possession du monde source, elle, peut avoir changé au poids 5. `refuse_neutral` (NBL-D351) : des vaisseaux
+    versés aux protections d'un monde neutre rendent l'ordre sans effet, avec un motif, au lieu de lever.
     """
     original = {True: worlds, False: fleets}
     withdrawals, deliveries = defaultdict(Counter), defaultdict(Counter)
@@ -62,6 +64,9 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
             attempts.append(TransferAttempt(order, target, f"{rule.source_ship}_insuffisants"))
             continue
         if rule.destination_world and worlds[target].owner is None:
+            if refuse_neutral:
+                attempts.append(TransferAttempt(order, target, "possession_requise"))
+                continue
             raise TransferOutsideSlice("protection_de_monde_neutre_hors_tranche")
 
         withdrawals[(rule.source_world, source.id)][rule.source_ship] += order.amount

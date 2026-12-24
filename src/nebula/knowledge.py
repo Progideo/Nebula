@@ -243,11 +243,23 @@ class RobotIndustryMineDetails(IndustryMineDetails):
         _check_published_robots(self)
 
 
+@dataclass(frozen=True)
+class RobotActiveIndustryMineDetails(ActiveIndustryMineDetails):
+    """NBL-D348 (`complet/1`) : mine robotisée du joueur, avec l'activité retenue après l'extraction (NBL-D13)."""
+
+    robots: int
+
+    def __post_init__(self):
+        _check_published_robots(self)
+
+
 # Détails qui publient des robots, et variante robotisée de chaque détail de `robotron-robots/1`.
-ROBOT_DETAILS = (RobotWorldDetails, RobotMiningWorldDetails, RobotIndustryWorldDetails, RobotIndustryMineDetails)
+ROBOT_DETAILS = (RobotWorldDetails, RobotMiningWorldDetails, RobotIndustryWorldDetails, RobotIndustryMineDetails,
+                 RobotActiveIndustryMineDetails)
 _ROBOT_VARIANTS = {
     WorldDetails: RobotWorldDetails, MiningWorldDetails: RobotMiningWorldDetails,
     IndustryWorldDetails: RobotIndustryWorldDetails, IndustryMineDetails: RobotIndustryMineDetails,
+    ActiveIndustryMineDetails: RobotActiveIndustryMineDetails,
 }
 
 
@@ -271,7 +283,7 @@ class WorldIntel:
         WorldDetails, MiningWorldDetails, IndustryWorldDetails, IndustryMineDetails, ActiveIndustryMineDetails,
         MevaWorldDetails, ActiveMevaMineDetails, ConvertedWorldDetails, ConvertedMiningWorldDetails,
         ConvertedIndustryWorldDetails, ConvertedIndustryMineDetails, ConvertedActiveIndustryMineDetails,
-        RobotWorldDetails, RobotMiningWorldDetails, RobotIndustryWorldDetails, RobotIndustryMineDetails,
+        RobotWorldDetails, RobotMiningWorldDetails, RobotIndustryWorldDetails, RobotIndustryMineDetails, RobotActiveIndustryMineDetails,
     ]] = None
 
 
@@ -1301,7 +1313,8 @@ def validate(
         if gone > present or late > present - gone + built + arrived:
             diagnostics.append(Diagnostic("erreur", "robots_insuffisants", ids))
         elif complete_supported(profile):
-            pass  # NBL-D351 : le monde vidé par son propriétaire devient neutre.
+            if late == present - gone + built + arrived:
+                diagnostics.append(Diagnostic("condition", "monde_vide_devient_neutre", ids))  # NBL-D351
         elif departed and gone == present:
             diagnostics.append(Diagnostic("erreur", "monde_vide_apres_emigration_de_robots_hors_tranche", ids))
         elif early == present or late == present - gone + built + arrived:
@@ -1349,7 +1362,9 @@ def validate(
             if departures and departures > max(0, w.population - known_converts - excess):
                 diagnostics.append(Diagnostic("erreur", "emigration_de_convertis_hors_tranche",
                                               tuple(o.id for o in claims if o.action is Action.EMIGRATE)))
-        if departures and departures >= survivors + own_arrivals and not complete_supported(profile):  # NBL-D351
+        if departures and departures >= survivors + own_arrivals and complete_supported(profile):
+            diagnostics.append(Diagnostic("condition", "monde_vide_devient_neutre", emigrations))  # NBL-D351
+        elif departures and departures >= survivors + own_arrivals:
             # Le moteur refuse un monde possédé vidé au poids 5 (`monde_vide_apres_emigration`) :
             # le refuser dès le dépôt évite l'échec du tour gelé.
             diagnostics.append(Diagnostic("erreur", "emigration_videant_le_monde_hors_tranche", emigrations))
@@ -2671,11 +2686,6 @@ def project_report(result: Resolution, prior: Knowledge, *,
             observed = variant(**{f.name: getattr(observed, f.name) for f in dataclass_fields(observed)},
                                converts=converts[w.id].count, faith=converts[w.id].faith)
         if w.id in robots:
-            if type(observed) is ActiveIndustryMineDetails and complete_supported(result.profile):
-                # Lot S1 (NBL-D278) : dans `complet/1`, une mine robotisée du propriétaire publie ses détails
-                # industriels sans l'activité D13, comme dans la chaîne du Robotron, jusqu'au lot S3 (PC32).
-                observed = IndustryMineDetails(*(getattr(observed, f.name)
-                                                 for f in dataclass_fields(IndustryMineDetails)))
             variant = _ROBOT_VARIANTS.get(type(observed))
             if variant is None:
                 raise ValueError("robots_publies_hors_tranche")

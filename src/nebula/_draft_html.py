@@ -580,8 +580,8 @@ _ROBOT_FORMS = {
     Action.ROBOTS_TO_INDUSTRY: "Phase 6 · Douze robots par industrie, multiple de 12. Le monde garde au moins "
                                "un robot.",
     Action.EMIGRATE_ROBOTS: "Phase 5 · Une unité de production par robot, budget partagé. Le monde garde au "
-                            "moins un robot. Vers votre monde robotisé, les robots s’ajoutent ; vers un monde "
-                            "neutre vu à ce tour, ils sont traités comme une attaque de robots.",
+                            "moins un robot. Vers votre monde robotisé, les robots s’ajoutent ; vers un autre "
+                            "monde, ils sont traités comme une attaque de robots.",
     Action.ROBOT_ATTACK: "Phase 14 · Deux robots par VC, nombre pair, lancés sur le monde d’orbite. Un robot tue "
                          "4 populations, 4 populations tuent un robot ; s’il reste des robots, vous prenez le "
                          "monde avec ses protections. Ordre exclusif : la flotte ne tire ni ne se déplace.",
