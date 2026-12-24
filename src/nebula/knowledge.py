@@ -1,7 +1,7 @@
 """Saisie sur connaissance publiée et projection individuelle après arbitrage."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass, fields as dataclass_fields, replace
+from dataclasses import dataclass, field, fields as dataclass_fields, replace
 from typing import Optional, Union
 
 from ._black_hole_turn import BlackHolePassage
@@ -18,7 +18,8 @@ from .coloniser import (
     Order, POPULATION_CARGO_ACTIONS, Profile, ROBOT_ACTIONS, ROBOT_TRANSFORMS, Resolution, RouteOrder,
     UnsupportedScenario, population_cargo_refusals, population_cargo_supported, population_rights_supported,
     population_capture_supported, POPULATION_CARGO_SHRINK, POPULATION_UNLOADS, convert_cargo_supported,
-    repeated_population_orders, ROBOT_CARGO_ACTIONS, robot_cargo_supported, WORLD_FIRE_ACTIONS, world_fire_martyrs_supported,
+    repeated_population_orders, ROBOT_CARGO_ACTIONS, robot_cargo_supported,
+    BATTERY_FIRES, BATTERY_FLEET_FIRES, CONDITIONAL_WORLD_FIRES, PROTECTION_FIRES, WORLD_FIRE_ACTIONS, world_fire_martyrs_supported,
     action_supported, ali_intelligence_supported, robotron_bomb_supported, robotron_emigration_supported, robotron_robots_supported, missionary_conversion_supported, missionary_converts_supported, missionary_emigration_supported, missionary_jihad_supported, armed_neutrals_supported, black_hole_traversal_supported,
     capture_supported, combat_fallback_supported, complete_supported, hidden_blockade_supported, hidden_budget_supported, crossed_routes_supported, robotron_combat_supported, construction_supported, explorer_meva_mines_supported,
     explorer_meva_supported,
@@ -37,7 +38,8 @@ from ._jihad_turn import change_allowed_from, corruption_index, is_corrupted, ji
 from .fallback import unforeseen_code
 from .population import MAX_ARRIVAL_EXCESS, plan_capacity
 from .published_names import PublishedNames
-from .report_mentions import report_scope
+from .espionage import OwnStatistics, PublishedSurvey, published_survey, statistics
+from .report_mentions import FleetTrail, fleet_trails, report_scope
 from .treasure_inventory import OrdinaryTreasure, TreasureLocation
 from .treasure_scores import SpecialTreasure, museum_points
 from .world_phase import valid_world_name
@@ -1076,14 +1078,31 @@ def validate(
                     p.action is Action.FIRE_PROTECTIONS and p.subject in fleets
                      and fleets[p.subject].world == fleet.world for p in orders):
                 diagnostics.append(Diagnostic("erreur", "tir_monde_et_protections_hors_tranche", (o.id,)))
-            elif (o.action is Action.FIRE_POPULATIONS and world_fire_martyrs_supported(profile)
+            elif (o.action in (Action.FIRE_POPULATIONS, Action.CONDITIONAL_POPULATIONS) and world_fire_martyrs_supported(profile)
                   and any(p.action in (Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS)
                           and p.target == fleet.world for p in orders)):
                 # Lot « Martyrs » (NBL-D183) : des convertis émigrés vers le monde visé peuvent y rejoindre une autre
                 # Foi (conflit en attente au poids 14) ; le partage des pertes entre Foi n'est pas tranché.
                 diagnostics.append(Diagnostic("erreur", "tir_populations_et_emigration_convertis_hors_tranche",
                                               (o.id,)))
-        elif o.action is Action.FIRE_PROTECTIONS:
+        elif o.action in BATTERY_FIRES:
+            # NBL-D359 : VI ou VP de son monde ; ceux du lot (constructions, transferts) tirent aussi au poids 14.
+            details = owned_details(worlds.get(o.subject))
+            if details is None:
+                diagnostics.append(Diagnostic("erreur", "tir_des_protections_monde_non_possede", (o.id,)))
+            elif o.action in BATTERY_FLEET_FIRES:
+                if fire_targets.get(o.target) != o.subject:
+                    diagnostics.append(Diagnostic("erreur", "tir_flottes_ou_orbite_non_autorise", (o.id,)))
+            elif robotized(details):
+                diagnostics.append(Diagnostic("erreur", "tir_des_vp_sur_monde_robotise", (o.id,)))
+        elif o.action is Action.SUPPRESS_AMBUSHES:
+            pass  # NBL-D362 : aucun renseignement requis.
+        elif o.action is Action.SPY:
+            if owned_details(worlds.get(o.subject)) is None:
+                diagnostics.append(Diagnostic("erreur", "espionnage_monde_non_possede", (o.id,)))
+            else:
+                expenses[o.subject].append(o)
+        elif o.action in PROTECTION_FIRES:
             fleet = fleets.get(o.subject)
             details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
             if (details is None or details.owner == view.player or not (details.vi or details.vp)
@@ -1445,7 +1464,7 @@ LOAD_QUANTITY_CODE = "quantite_chargement_mp_hors_tranche"
 CROWDING_CODES = frozenset(("surpopulation_a_l_arrivee", "surpopulation_et_mine_hors_tranche"))
 # Ordres dont chaque unité coûte une UP, donc une MP du monde, avant le poids 13 (industries à part).
 MP_SPENDING = (BUILD_ACTIONS | frozenset(ALL_RESEARCH_ACTIONS) | EMIGRATIONS
-               | frozenset((Action.RAISE_POPULATION_CAP, Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS)))
+               | frozenset((Action.RAISE_POPULATION_CAP, Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS, Action.SPY)))
 
 
 def transit_fleet_armed(fleet, orders) -> bool:
@@ -1702,13 +1721,13 @@ def _author_parity(view, profile, orders, foreign_fleets, own_car, own_role) -> 
 
 # Lot R8 (NBL-D144) : ordres de l'auteur que l'issue d'un « D x R » chez autrui (monde pris, vidé ou gardé par son
 # propriétaire) peut faire lever après le poids 5 ; recherche systématique `/tmp/r8dev/famille.py`.
-ROBOT_LANDING_REFUSED = frozenset((Action.FIRE_PROTECTIONS, Action.TRANSFER_VC_TO_VP, Action.TRANSFER_VC_TO_VI))
+ROBOT_LANDING_REFUSED = PROTECTION_FIRES | {Action.TRANSFER_VC_TO_VP, Action.TRANSFER_VC_TO_VI}
 # Ordres de l'auteur sur ce monde dont l'issue (appliqué ou refus motivé) dépend du propriétaire après le poids 5,
 # sans levée possible : simple condition.
 ROBOT_LANDING_CONDITIONED = frozenset((Action.UNLOAD_MP, Action.LOAD_MP, Action.LOAD_POPULATION,
                                        Action.LOAD_ROBOTS, Action.ROBOT_ATTACK, Action.DROP_BOMB,
                                        # Lot R9 (NBL-D148) : sans effet sur un monde pris ou vidé avant le poids 14.
-                                       Action.FIRE_POPULATIONS, Action.FIRE_INDUSTRIES))
+                                       *WORLD_FIRE_ACTIONS))
 ROBOT_LANDING_REFUSAL = "ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche"
 
 
@@ -2126,7 +2145,7 @@ def weight_one_exposure(
         if details is None or type(o.amount) is not int or o.amount <= 0:
             continue
         if (o.action in BUILD_ACTIONS or o.action in ALL_RESEARCH_ACTIONS or o.action in EMIGRATIONS
-                or o.action in (Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS)):
+                or o.action in (Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS, Action.SPY)):
             cost = o.amount
         elif o.action is Action.RAISE_POPULATION_CAP:
             cost = plan_capacity(details.cap, o.amount).production_units
@@ -2252,6 +2271,16 @@ def preview(
         Action.FIRE_INDUSTRIES: ("flotte_en_orbite_et_monde_d_autrui_au_poids_14", "vi_detruits_avant_les_industries",
                                  "points_des_industries_detruites"),
     }
+    battery = ("possession_et_protections_au_poids_14", "protections_sans_embuscade")
+    conditions[Action.FIRE_VI] = conditions[Action.FIRE_VP] = (*battery, "aucun_degats_anticipe")
+    conditions[Action.CONDITIONAL_VI] = conditions[Action.CONDITIONAL_VP] = (*battery, "agression_directe_requise")
+    conditions[Action.FIRE_VP_NONCONVERTS] = (*battery, "points_des_populations_detruites")
+    conditions[Action.FIRE_VP_CONVERTS] = (*battery, "points_des_populations_detruites", "martyrs_de_la_foi_visee")
+    conditions[Action.CONDITIONAL_VP_CONVERTS] = (*conditions[Action.FIRE_VP_CONVERTS], "agression_directe_requise")
+    conditions.update({answer: (*conditions[fire], "agression_directe_requise")
+                       for answer, fire in CONDITIONAL_WORLD_FIRES.items()})
+    conditions[Action.SUPPRESS_AMBUSHES] = ("annulation_embuscades_a_verifier",)
+    conditions[Action.SPY] = ("budget_up_au_poids_3", "releve_en_fin_de_tour")
     if complete_supported(profile):
         conditions[Action.DROP_BOMB] += ("largage_declenchant_les_tirs_conditionnels",)  # NBL-D353
     if ali_intelligence_supported(profile):
@@ -2470,6 +2499,10 @@ class PlayerReport:
     # Lot M7. Python 3.9 n'a pas `kw_only` : ce champ précède ceux de
     # `PlayerTreasureReport`, à passer par mot-clé (NBL-D65).
     jihad: Optional[JihadIntel] = None
+    # NBL-D363 à NBL-D365, `complet/1` seulement.
+    statistics: Optional[OwnStatistics] = field(default=None, kw_only=True)
+    surveys: tuple[PublishedSurvey, ...] = field(default=(), kw_only=True)
+    trails: tuple[FleetTrail, ...] = field(default=(), kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -2810,11 +2843,16 @@ def project_report(result: Resolution, prior: Knowledge, *,
     score = result.score(player)
     fields = (candidate, foreign_view, captures, own_orders,
               OwnScore(score.delta, score.total, score.motives), known_names, known_military)
+    extras = {}
+    if complete_supported(result.profile):
+        extras = dict(statistics=statistics(result)[player],
+                      surveys=tuple(published_survey(s, encounters) for s in result.surveys if s.player == player),
+                      trails=fleet_trails(result, player, mentions.described))
     if treasure_web_supported(result.profile):
         inventory = project_own_treasures(viewer, result.final.worlds, result.final.fleets, result.treasures or ())
         own_treasures, museum_worlds = inventory
-        return PlayerTreasureReport(*fields, own_treasures=own_treasures, museum_worlds=museum_worlds)
-    return PlayerReport(*fields, jihad=_jihad_intel(result, player, visible))
+        return PlayerTreasureReport(*fields, own_treasures=own_treasures, museum_worlds=museum_worlds, **extras)
+    return PlayerReport(*fields, jihad=_jihad_intel(result, player, visible), **extras)
 
 
 def robots_report_matches(view, robots) -> bool:

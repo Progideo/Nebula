@@ -17,6 +17,8 @@ from .coloniser import (
     treasure_transfer_supported, treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported,
     treasure_web_supported,
 )
+from .espionage import OwnStatistics, PublishedSurvey, Survey, SurveyEntry
+from .report_mentions import FleetTrail
 from .knowledge import (
     BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet, OwnConvertFleet, OwnMixedFleet, OwnPopulationFleet,
     OwnRobotFleet,
@@ -139,6 +141,7 @@ _RECORDS = frozenset((
     BombLedger, OwnBombFleet, BombDetailedFleet, BombTotalFleet, BombedWorldIntel,
     PopulationCargo, OwnPopulationFleet, ConvertCargo, OwnConvertFleet, RobotCargo, OwnRobotFleet,
     OwnMixedFleet,
+    OwnStatistics, Survey, SurveyEntry, PublishedSurvey, FleetTrail,
 ))
 _ENUMS = frozenset((Action, Mode, Role, TreasureLocation, SpecialTreasure))
 
@@ -168,8 +171,13 @@ def _encode_extra(value):
                 record.pop("known_military")
             if value.jihad is None:
                 record.pop("jihad")  # Lot M7 : empreinte inchangée sans Jihad publié.
+            for name in ("statistics", "surveys", "trails"):
+                if not record[name]:
+                    record.pop(name)
         if cls is _Freeze and value.name_binding is None:
             record.pop("name_binding")
+        if cls is Resolution and not value.surveys:
+            record.pop("surveys")
         if cls in (Snapshot, Resolution):
             for name in _LEDGERS:
                 if record[name] is None:
@@ -188,9 +196,10 @@ def _annotations(cls):
 _LEDGERS = frozenset(("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
                       "bombs", "population_cargo", "population_loading_grants", "population_unloading_grants",
                       "convert_cargo", "robot_cargo", "alliance_grants"))
-_REPORT_EXTRAS = frozenset(("known_names", "known_military", "jihad")), frozenset(("jihad",))
+_REPORT_EXTRAS = (frozenset(("known_names", "known_military", "jihad", "statistics", "surveys", "trails")),
+                  frozenset(("jihad", "statistics")))
 _OMISSIBLE = {PublishedReport: _REPORT_EXTRAS, PublishedTreasureReport: _REPORT_EXTRAS,
-              _Freeze: (frozenset(("name_binding",)),) * 2, Snapshot: (_LEDGERS,) * 2, Resolution: (_LEDGERS,) * 2}
+              _Freeze: (frozenset(("name_binding",)),) * 2, Snapshot: (_LEDGERS,) * 2, Resolution: (_LEDGERS | {"surveys"}, _LEDGERS)}
 
 
 def _record_decoder(cls):

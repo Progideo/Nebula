@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from ._draft_route import RouteSelection, encode_path, next_steps
 from ._report_html import meva_indicator, shell
 from .coloniser import (
-    ALLIANCE_DECLARATIONS, CATALOGUE, WORLD_FIRE_ACTIONS,
+    ALLIANCE_DECLARATIONS, BATTERY_FIRES, BATTERY_FLEET_FIRES, CATALOGUE, PROTECTION_FIRES, WORLD_FIRE_ACTIONS,
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, ROBOT_ACTIONS, ROBOT_TRANSFORMS,
     POPULATION_CARGO_ACTIONS, VESSEL_TRANSFERS,
     WORLD_PROBES,
@@ -21,6 +21,7 @@ from .drafts import (
     DIPLOMATIC_ORDERS, GENERAL_ORDERS, OPTIONAL_QUANTITY, TREASURE_ORDERS, Draft, ForeignFleet, OrderChoice, choices, meva_places,
     treasure_entry_anchor, world_of,
 )
+from .espionage import CATEGORIES, LABELS
 from .knowledge import (
     BlackHoleIntel, Diagnostic, IndustryPreviewEffect, Knowledge, OwnPosturedFleet, OwnTreasure, PreviewEffect,
     WeightOneExposure, preview, treasure_destinations, treasure_order_available,
@@ -53,6 +54,7 @@ _ACTIONS = {
     # Lot Q, bloc F (Q40) : « J:j » (lot M7) et « Z m » (M10d).
     Action.DECLARE_JIHAD: "Déclarer le Jihad",
     Action.SUPPRESS_AMBUSH: "Annuler l’embuscade sur le monde",
+    Action.SUPPRESS_AMBUSHES: "Annuler toutes mes embuscades",
     Action.REVOKE_PLUNDERER: "Retirer un pilleur",
     Action.GIFT_WORLD: "Offrir le monde",
     Action.GIFT_FLEET: "Offrir la flotte",
@@ -64,6 +66,17 @@ _ACTIONS = {
     Action.FIRE_PROTECTIONS: "Tirer sur les protections du monde",
     Action.FIRE_POPULATIONS: "Tirer sur les populations du monde",
     Action.FIRE_INDUSTRIES: "Tirer sur les industries du monde",
+    Action.CONDITIONAL_PROTECTIONS: "Tir conditionnel sur les protections du monde",
+    Action.CONDITIONAL_POPULATIONS: "Tir conditionnel sur les populations du monde",
+    Action.CONDITIONAL_INDUSTRIES: "Tir conditionnel sur les industries du monde",
+    Action.FIRE_VI: "Tirer sur une flotte avec les VI",
+    Action.FIRE_VP: "Tirer sur une flotte avec les VP",
+    Action.CONDITIONAL_VI: "Tir conditionnel des VI sur une flotte",
+    Action.CONDITIONAL_VP: "Tir conditionnel des VP sur une flotte",
+    Action.FIRE_VP_NONCONVERTS: "Tirer sur les non-convertis du monde avec les VP",
+    Action.FIRE_VP_CONVERTS: "Tirer sur les convertis du monde avec les VP",
+    Action.CONDITIONAL_VP_CONVERTS: "Tir conditionnel des VP sur les convertis du monde",
+    Action.SPY: "Envoyer des espions",
     Action.FIRE: "Tir direct",
     Action.CONDITIONAL_FIRE: "Tir conditionnel",
     Action.SET_PEACE: "Mettre en paix",
@@ -199,6 +212,9 @@ _DIAGNOSTICS = {
     "possession_a_verifier_au_poids_13": "Le monde doit être devenu le vôtre à la phase 13 pour ce chargement.",
     "autorisation_dechargement_populations_a_verifier": "L’autorisation de décharger des populations sur ce monde "
                                                         "sera vérifiée à la résolution.",
+    "espionnage_monde_non_possede": "Le rapport doit confirmer que ce monde vous appartient.",
+    "tir_des_protections_monde_non_possede": "Le rapport doit confirmer que ce monde vous appartient.",
+    "tir_des_vp_sur_monde_robotise": "Un monde robotisé n’a ni convertis ni non-convertis.",
     "recherche_monde_non_possede": "Le rapport doit confirmer que ce monde vous appartient.",
     "monde_a_nommer_indisponible": "Ce monde ne peut pas être nommé d’après le rapport.",
     "vi_a_verifier_apres_conversion": "Les VI restants dépendent du coût des industries de votre classe.",
@@ -438,6 +454,11 @@ _CONDITIONS = {
     "points_des_populations_detruites": "Les points dépendent du nombre de populations détruites.",
     "vi_detruits_avant_les_industries": "Les VI du monde sont détruits avant les industries.",
     "points_des_industries_detruites": "Les points dépendent du nombre d’industries détruites.",
+    "possession_et_protections_au_poids_14": "Le monde et ses vaisseaux de protection doivent être à vous à la phase 14.",
+    "protections_sans_embuscade": "Les vaisseaux de protection qui tirent ne font pas d’embuscade ce tour.",
+    "martyrs_de_la_foi_visee": "Les convertis tués rapportent des points à leur Foi, sauf si elle mène un Jihad contre vous.",
+    "annulation_embuscades_a_verifier": "Valable pour ce tour : aucun de vos vaisseaux ne fait d’embuscade.",
+    "releve_en_fin_de_tour": "Le relevé décrit la fin du tour et n’est donné qu’une fois.",
     "agression_directe_requise": "Le tir dépend d’une agression directe. Son déclenchement n’est pas prédit.",
     "possession_et_orbite_au_poids_3": "Vérifier la possession du monde et l’orbite de la flotte à la phase 3.",
     "possession_au_poids_3": "Vérifier la possession du monde à la phase 3.",
@@ -596,6 +617,12 @@ _WORLD_DEVELOPMENT_FORMS = {
 }
 
 
+_BATTERY_FORM = ("Phase 14 · Les vaisseaux de protection tirent comme une flotte de VC, au plus une cible par groupe "
+                 "et par tour. Un groupe qui a reçu un ordre de tir ne fait pas d’embuscade.")
+_EXECUTION_FORM = ("Phase 14 · Vise la population de votre propre monde. Un monde vidé devient neutre. Les VP qui ont "
+                   "reçu cet ordre ne font pas d’embuscade.")
+_MARTYR_FORM = "Les convertis d’un autre joueur que vous tuez font des martyrs, sauf si vous êtes la cible de son Jihad."
+
 # Lot Q, bloc F (Q40, NBL-D262) : aide des ordres que le brouillon propose désormais.
 _GENERAL_AND_LATE_FORMS = {
     Action.UNLOAD_PC: "Phase 9 · Les PC sont des matières premières de la cargaison, déchargées sur le monde "
@@ -606,6 +633,18 @@ _GENERAL_AND_LATE_FORMS = {
                              "protections du même monde.",
     Action.FIRE_INDUSTRIES: "Phase 14 · Vise le monde d’orbite d’un autre joueur : ses VI d’abord, puis ses "
                             "industries. Ne combinez pas avec un tir sur les protections du même monde.",
+    Action.FIRE_VI: _BATTERY_FORM,
+    Action.FIRE_VP: _BATTERY_FORM,
+    Action.CONDITIONAL_VI: _BATTERY_FORM,
+    Action.CONDITIONAL_VP: _BATTERY_FORM,
+    Action.FIRE_VP_NONCONVERTS: _EXECUTION_FORM,
+    Action.FIRE_VP_CONVERTS: f"{_EXECUTION_FORM} {_MARTYR_FORM}",
+    Action.CONDITIONAL_VP_CONVERTS: f"{_EXECUTION_FORM} {_MARTYR_FORM}",
+    Action.SPY: "Phase 3 · Une unité de production par espion. La marge d’erreur est de 50 % avec un espion, puis 30, "
+                "20, 10, 5 et 2 %, et nulle à partir de sept. Les espions envoyés de plusieurs mondes dans la même "
+                "statistique s’additionnent.",
+    Action.SUPPRESS_AMBUSHES: "Phase 1 · Valable pour ce tour seulement : vos mondes laissent passer toutes les "
+                              "flottes, et vos flottes n’embusquent nulle part.",
     Action.EMIGRATE_CONVERTS: "Phase 5 · Budget partagé d’unités de production. Au plus les convertis du monde ; "
                               "ils restent à leur Foi, qui capture à leur place.",
     Action.EMIGRATE_POPULATIONS: "Phase 5 · Budget partagé d’unités de production. Non-convertis et convertis "
@@ -643,6 +682,14 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
         return f"{_ACTIONS[order.action]} {order.subject} à {order.target}"
     if order.action in DIRECTIONAL_DECLARATIONS or order.action is Action.DECLARE_JIHAD:
         return f"{_ACTIONS[order.action]} · {order.target}"
+    if order.action is Action.SUPPRESS_AMBUSHES:
+        return _ACTIONS[order.action]
+    if order.action is Action.SPY:
+        return (f"Envoyer {order.amount} espions depuis {order.subject} · "
+                f"{LABELS[CATEGORIES[order.target]]}")
+    if order.action in BATTERY_FIRES:
+        aim = f" · vise {order.target}" if order.target else ""
+        return f"{_ACTIONS[order.action]} · {order.subject}{aim}"
     if order.action is Action.SUPPRESS_AMBUSH:
         return f"Annuler l’embuscade sur {order.subject}"
     if order.action is Action.EMIGRATE:
@@ -691,7 +738,7 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
         return f"Sonder {order.target} avec un {WORLD_PROBES[order.action].upper()} de {order.subject}"
     if order.action is Action.FIRE_PROTECTIONS:
         return f"Tirer sur les protections avec {order.subject}"
-    if order.action in (Action.FIRE_POPULATIONS, Action.FIRE_INDUSTRIES):
+    if order.action in WORLD_FIRE_ACTIONS or order.action in PROTECTION_FIRES:
         return f"{_ACTIONS[order.action]} avec {order.subject}"
     if order.action is Action.MEVA:
         effect = _MEVA_EFFECTS.get(order.target, order.target)
@@ -770,6 +817,9 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
     if choice.targets and choice.action is not Action.MEVA:
         holes = ({world.id for world in view.worlds if isinstance(world, BlackHoleIntel)} & set(choice.targets)
                  if choice.action is Action.MOVE and black_hole_traversal_supported(profile) else set())
+        def name(target):
+            return LABELS[CATEGORIES[target]] if choice.action is Action.SPY else target
+
         def suffix(target):
             if target in choice.neutral_targets:
                 return " · Flotte neutre"
@@ -777,11 +827,12 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
 
         options = "".join(f'<option value="{escape(target)}"'
                           f'{" selected" if edit is not None and edit.target == target else ""}>'
-                          f'{escape(target)}{suffix(target)}</option>'
+                          f'{escape(name(target))}{suffix(target)}</option>'
                           for target in choice.targets)
         label = ("Joueur connu dans le rapport" if choice.action in DIPLOMATIC_ORDERS
                  else "Joueur rencontré" if choice.action is Action.DECLARE_JIHAD
-                 else "Flotte visée" if choice.action in COMBAT_ACTIONS
+                 else "Flotte visée" if choice.action in COMBAT_ACTIONS or choice.action in BATTERY_FLEET_FIRES
+                 else "Statistique" if choice.action is Action.SPY
                  else "Monde à sonder" if choice.action is Action.PROBE_VC or choice.action in WORLD_PROBES
                  else "Flotte en orbite" if choice.action in FLEET_BUILD_TYPES or choice.action is Action.ROBOTS_TO_VC
                  else "Flotte destinataire" if choice.action in TRANSFER_TO_FLEET else "Destination")
@@ -789,7 +840,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         if holes:
             fields.append("<small>Si vous choisissez un trou noir, la sortie est aléatoire. "
                           "La flotte peut perdre tous ses vaisseaux.</small>")
-        if choice.neutral_targets:
+        if choice.neutral_targets and choice.action not in BATTERY_FLEET_FIRES:
             fields.append("<small>Armer une flotte neutre peut lui permettre de prendre le monde "
                           "ou d’en empêcher la capture.</small>")
     if choice.action in COMBAT_ACTIONS:
@@ -800,7 +851,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         ship = WORLD_PROBES[choice.action].upper()
         fields.append(f"<small>Phase 2 · Consomme un {ship} déjà présent sur ce monde. "
                       "Aucun déplacement ni nouvelle rencontre.</small>")
-    if choice.action is Action.FIRE_PROTECTIONS:
+    if choice.action in PROTECTION_FIRES:
         fields.append("<small>Phase 14 · Vise seulement les protections du monde d’orbite.</small>")
     if choice.action is Action.DROP_BOMB:
         fields.append("<small>Phase 14 · Ordre exclusif, possible même si la flotte est vide. Le monde d’orbite est "
@@ -847,6 +898,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             label = "Nombre de non-convertis (facultatif)"
         elif choice.action in DRAFT_RESEARCH:
             label = "Unités de production à investir"
+        elif choice.action is Action.SPY:
+            label = "Nombre d’espions"
         elif choice.action in ROBOT_ACTIONS or choice.action in (Action.ROBOT_ATTACK, Action.EMIGRATE_ROBOTS):
             label = "Nombre de robots"
         elif form_detail is not None:
@@ -927,6 +980,9 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         if choice.action in DRAFT_RESEARCH:
             fields.append('<small>Phase 3 · Budget partagé d’unités de production. '
                           'La progression dépend du crédit et sera calculée en résolution.</small>')
+    if CATALOGUE[choice.action].historical.count(" ? ") and choice.action not in COMBAT_ACTIONS:
+        fields.append("<small>Le tir part seulement si le propriétaire de la cible vous agresse, vous ou un de vos "
+                      "alliés, par un tir direct, une attaque de robots ou une bombe.</small>")
     if choice.action in _GENERAL_AND_LATE_FORMS:
         fields.append(f"<small>{escape(_GENERAL_AND_LATE_FORMS[choice.action])}</small>")
     return (

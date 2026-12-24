@@ -396,10 +396,10 @@ class Q42AllianceFormTests(unittest.TestCase):
 
     def test_general_orders_are_the_only_orders_without_world(self):
         # Règle de la refonte : tout ordre se crée sur la carte, sauf les ordres généraux.
-        self.assertEqual(GENERAL_ORDERS, engine.DIRECTIONAL_DECLARATIONS | {Action.DECLARE_JIHAD})
+        self.assertEqual(GENERAL_ORDERS, engine.DIRECTIONAL_DECLARATIONS | {Action.DECLARE_JIHAD, Action.SUPPRESS_AMBUSHES})
         from nebula.drafts import world_of
         for action in GENERAL_ORDERS:
-            self.assertIsNone(world_of(VIEW, Order("o", "A", action, "A", "B")))
+            self.assertIsNone(world_of(VIEW, Order("o", "A", action, "A", None if action is Action.SUPPRESS_AMBUSHES else "B")))
 
 
 if __name__ == "__main__":
