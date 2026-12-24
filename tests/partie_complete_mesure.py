@@ -1151,7 +1151,7 @@ def oracle_points(state, result):
     Lit les seuls évènements publiés du résultat (jamais les traces `bareme:` ni le module `destruction_scores`),
     l'état qui précède le poids 14 et le registre du Jihad, et réécrit le barème de R02 (§ VI.1 à VI.7, NBL-D273,
     NBL-D274) : Robotron +2 par vaisseau, population ou industrie détruit et 200 par bombe ; Missionnaire −1 par
-    destruction, +2 contre la cible de son Jihad ou (vaisseaux et populations) sur un monde corrompu par elle, −100 par
+    destruction (sauf à bord d'une flotte, NBL-D354), +2 contre la cible de son Jihad ou (vaisseaux et populations) sur un monde corrompu par elle, −100 par
     bombe hors d'un monde de sa cible ; autres classes −1 par population détruite et −100 par bombe. Les parts d'un
     tir concentré sont refaites au prorata de la puissance exacte des tireurs publiés. Rend
     `{joueur: (motifs attendus, motifs publiés)}` pour chaque écart."""
@@ -1186,7 +1186,7 @@ def oracle_points(state, result):
             found.append((e.player, nature, e.target, e.subject, e.amount))
         elif k == "populations_detruites_en_cargaison":
             v = fleets[e.target]
-            found.append((e.player, "populations", v.owner, v.world, e.amount))
+            found.append((e.player, "populations_a_bord", v.owner, v.world, e.amount))
         elif k in ("perte_vi_combat", "perte_vp_combat") and e.target in fleets:
             found.append((fleets[e.target].owner, "vaisseaux", e.player, e.subject, e.amount))
         elif k in ("perte_vc_combat", "perte_vt_combat"):
@@ -1198,12 +1198,12 @@ def oracle_points(state, result):
             shooters[e.target].append(e.subject)
         elif k == "embuscade":
             step = e.target
-        elif k in ("perte_vc_embuscade", "perte_vt_embuscade"):
+        elif k in ("perte_vc_embuscade", "perte_vt_embuscade", "perte_n_embuscade", "perte_c_embuscade"):
             f = fleets.get(e.target)
             # NBL-D347 : un monde vidé par un tir du même poids est neutre quand ses protections embusquent.
             author = (f.owner if f is not None and f.world == step
                       else None if e.target in emptied else worlds[e.target].owner)
-            found.append((author, "vaisseaux", e.player, step, e.amount))
+            found.append((author, "vaisseaux" if k[6] == "v" else "populations_a_bord", e.player, step, e.amount))
     for target, lost in grouped.items():
         victim = fleets[target]
         powers = tuple((s, attack_power(fleets[s], players[fleets[s].owner],
@@ -1217,6 +1217,8 @@ def oracle_points(state, result):
         if author is None:
             continue  # NBL-D347 : le neutre combat sans marquer.
         role, c = roles[author], expected[author]
+        aboard = nature == "populations_a_bord"  # NBL-D354 : tuée à bord, elle ne coûte rien.
+        nature = "populations" if aboard else nature
         if role == "robotron":
             c[{"vaisseaux": "vaisseaux_detruits", "populations": "populations_detruites",
                "industries": "industries_detruites"}[nature]] += 2 * n
@@ -1224,9 +1226,9 @@ def oracle_points(state, result):
             aim = aims.get(author)
             if aim is not None and (victim == aim or (nature != "industries" and corrupted(aim, site))):
                 c["destructions_en_jihad"] += 2 * n
-            else:
+            elif not aboard:
                 c["destructions_en_combat"] -= n
-        elif nature == "populations":
+        elif nature == "populations" and not aboard:
             c["populations_detruites"] -= n
     bombed = {e.subject: e.target for e in result.events if e.kind == "monde_bombe"}
     for e in result.events:

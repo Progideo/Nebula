@@ -10,7 +10,8 @@ flottes ou protections qui embusquent), robots lancés, émigrés ou déchargés
 détruites en cargaison (`cargaison`). Natures (`NATURES`) : vaisseaux (VC, VT, VI, VP), populations humaines (non
 converties ou converties), industries. Un robot détruit n'est pas une destruction (§ VI.2.1 p. 27 : « Les robots ne
 comptent pas comme des populations ») ; le pillage, la surpopulation, les trous noirs et les excédents de cargaison
-non plus : ils n'ont pas d'entrée.
+non plus : ils n'ont pas d'entrée. Une population tuée à bord d'une flotte ne coûte rien à son auteur, qui « ne pouvait
+pas savoir » (FAQ N03, NBL-D354) ; elle rapporte au Robotron et au Missionnaire en Jihad.
 
 Barème (R02 § VI.1 à VI.7, NBL-D273) :
 
@@ -124,9 +125,9 @@ def destruction_motives(entries: Iterable[Destruction], drops: Iterable[Drop], r
         elif role == "missionnaire":
             if e.holy:
                 c["destructions_en_jihad"] += JIHAD_POINTS * e.count
-            else:
+            elif e.means != "cargaison":
                 c["destructions_en_combat"] -= e.count
-        elif e.nature == "populations":
+        elif e.nature == "populations" and e.means != "cargaison":
             c["populations_detruites"] -= e.count
     for d in drops:
         role = roles[d.author]

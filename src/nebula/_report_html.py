@@ -139,6 +139,7 @@ _MOTIVES = {
     "industries": "Industries",
     "industries_actives": "Industries actives",
     "livraisons_mp": "Livraisons de matières premières",
+    "dechargements_pc": "Déchargements de PC",
     "capacite_miniere": "Capacité minière",
     "pillages": "Pillages",
     "flottes_possedees": "Flottes possédées",
@@ -339,7 +340,8 @@ def _world_details(
     return "".join(lines)
 
 
-def _treasure_details(report: PublishedTreasureReport, world: str, orders_route: Optional[str]) -> str:
+def _treasure_details(report: PublishedTreasureReport, world: str, orders_route: Optional[str],
+                      limited: bool = False) -> str:
     view = report.knowledge
     ground, fleets = [], {}
     for piece in sorted(report.own_treasures, key=lambda item: (item.label, item.id)):
@@ -349,7 +351,7 @@ def _treasure_details(report: PublishedTreasureReport, world: str, orders_route:
         if orders_route is not None:
             query = urlencode({"rapport": view.turn, "monde": world, "tresor": piece.id})
             href = escape(f"{orders_route}?{query}")
-            if treasure_destinations(view, report.foreign_fleets, piece):
+            if treasure_destinations(view, report.foreign_fleets, piece, limited=limited):
                 fragment = treasure_entry_anchor(Action.LOAD_TREASURE, piece)
                 actions.append(f'<a href="{href}#{fragment}">Charger sur une flotte</a>')
             unload = Order("en-attente", view.player, Action.UNLOAD_TREASURE, piece.id)
@@ -374,7 +376,7 @@ def _treasure_details(report: PublishedTreasureReport, world: str, orders_route:
 def render_page(
     report: PublishedReport, selected: Optional[WorldIntel], *, previous: Optional[int], route: str,
     drafts_route: Optional[str] = None, diplomacy_route: Optional[str] = None,
-    archive_route: Optional[str] = None,
+    archive_route: Optional[str] = None, limited_treasures: bool = False,
 ) -> str:
     view = report.knowledge
     heading = f"Rapport du tour {view.turn:02d}"
@@ -392,7 +394,7 @@ def render_page(
             "ou un monde dans le compte rendu.</p>" if selected is None
             else _world_details(report, selected, edges, world_href))
     if selected is not None and type(report) is PublishedTreasureReport:
-        info += _treasure_details(report, selected.id, drafts_route)
+        info += _treasure_details(report, selected.id, drafts_route, limited_treasures)
     diplomacy_nav = "" if diplomacy_route is None else f'<a href="{diplomacy_route}">Diplomatie</a>'
     archive_nav = "" if archive_route is None else f'<a href="{escape(archive_route)}">Archive</a>'
     drafts_nav = ""

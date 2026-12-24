@@ -345,6 +345,8 @@ Voir [la recette des familles](scores-tresors.md).
 
 ## NBL-D26 — Transfert de trésor sans restriction de classe (acceptée le 7 décembre 2026)
 
+> **Remplacée dans `complet/1` par NBL-D358.**
+
 Au poids 12, le détenteur d'un trésor peut l'envoyer depuis son monde
 ou sa flotte vers une flotte du même monde. La flotte de destination
 peut appartenir au détenteur ou à un autre joueur, quelles que soient
@@ -3473,6 +3475,8 @@ flotte chargée n’est jamais capturée : § VII.4 p. 44 ne capture que « les 
 
 ## NBL-D116 — Populations transportées détruites : points du tireur (acceptée le 13 décembre 2026)
 
+> **Points remplacés dans `complet/1` par NBL-D354.**
+
 Les non-convertis perdus au combat (NBL-D115) sont des populations détruites par le tireur :
 
 - Robotron : 2 points chacune (§ VI.5 p. 31, « 2 points par population détruite »), dans le motif
@@ -3931,6 +3935,8 @@ Lecture écartée : compter les convertis à bord pour la Foi (aucune source ; �
 galaxie » par monde).
 
 ## NBL-D134 — Combat d’une flotte chargée de convertis : partage N / C, martyrs et points (acceptée le 14 décembre 2026)
+
+> **Martyrs et points remplacés dans `complet/1` par NBL-D354.**
 
 Sources : § VI.4.2 p. 30, les VP « peuvent tirer sélectivement sur les convertis ou les non-convertis, ce qu’une
 flotte ne peut pas faire » ; § VI.4 p. 29, « 2 points par martyr * », « Un martyr est une population convertie tuée
@@ -7207,6 +7213,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 ## NBL-D291 — Lot S1-c, bloc 7 : livraison du Marchand sur un marché dont la possession peut changer (acceptée le 19 décembre 2026)
 
+> **Retirée par NBL-D357.**
+
 - **Constat** : `trade_points` lève `propriete_du_marche_hors_tranche` si un monde où le Marchand a livré des MP, avec
   des industries, est neutre ou change de propriétaire au cours du tour.
 - **Décision** (classe Marchand) : refus de « F_f D x MP » sur un monde avec des industries (publiées ou construites
@@ -8407,6 +8415,56 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Décision** (`complet/1`) : l'ordre reste acquis si le monde change ensuite de propriétaire, et il retient aussi les flottes
   des autres joueurs et du neutre. Ces deux cas levaient, et le repli annulait alors le trajet d'un tiers.
 - **Tests** : `tests/test_regles_neutre_mines_robots.py`.
+
+## NBL-D353 — Un largage de bombe est une agression (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § VII.1.3 p. 39 cite le tir et l'attaque de robots. FAQ I05 : « Seul le tir direct, une attaque de robots ou
+  un largage de bombe […] est considéré comme une agression » ; J02 dit de même. La FAQ (2003) suit R02 (2002) et le précise.
+- **Décision** (`complet/1`) : larguer une bombe sur le monde d'un joueur déclenche ses tirs conditionnels contre l'auteur, et ceux
+  de qui l'a déclaré allié. La bombe tombe quand même (NBL-D97).
+- **Remplace** pour ce profil l'interprétation A7. **Tests** : `tests/test_regles_faq_marchand.py`.
+
+## NBL-D354 — Populations tuées à bord : ni pénalité ni martyr (acceptée le 24 décembre 2026)
+
+- **Sources** : FAQ N02 (pas de points de martyrs) et N03 (le tireur ne perd rien, « sauf Robotron bien sûr » : « Il ne pouvait
+  pas savoir »).
+- **Décision** (`complet/1`) : aucune classe ne perd de point pour une population tuée à bord d'une flotte, aucun martyr n'est
+  compté. Le Robotron garde ses 2 points, le Missionnaire ceux de son Jihad : la FAQ n'écarte que la perte (choix du projet).
+- **Remplace** pour ce profil les points de NBL-D116 et NBL-D134. **Tests** : `tests/test_regles_faq_marchand.py`, `tests/test_partie_complete_bareme.py`.
+
+## NBL-D355 — Flotte offerte et VP du Missionnaire (acceptée le 24 décembre 2026)
+
+- **Flotte offerte** (`complet/1`) : elle embusque au tour du cadeau, avant de changer de mains et de passer en paix. R02 p. 45 :
+  « une flotte offerte en cadeau peut au tour où elle est offerte faire une embuscade ».
+- **VP du Missionnaire** (`complet/1`) : les VP de ses mondes convertissent comme ses VC. R02 § VI.4.2 p. 30 : « chaque VC en
+  guerre (sauf les VI) » ; n'exclure que les VI n'a de sens que si les VP comptent (texte ambigu, choix du projet).
+- **Tests** : `tests/test_regles_faq_marchand.py`.
+
+## NBL-D356 — Embuscade : Jihad et cargaison vivante (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § VI.4.1 (bonus de 4 en attaque contre la cible du Jihad) ; § VII.1.2 p. 37 (MP et populations transportées
+  dans la défense) ; § VII.1.5 p. 40.
+- **Décision** (`complet/1`) : une embuscade se calcule comme un tir. Le bonus du Jihad vaut pour les VC, VI et VP du Missionnaire ;
+  les populations et robots à bord défendent, et ce qui ne tient plus est perdu après les MP, au prorata (NBL-D115, NBL-D342).
+  Points : NBL-D354. Ce cas rendait un trajet sans effet.
+- **Tests** : `tests/test_regles_faq_marchand.py`.
+
+## NBL-D357 — Points du Marchand : tout marché, et les PC (acceptée le 24 décembre 2026)
+
+- **Source** : R02 § VI.7 p. 35 : 7 points par MP « sur un monde industrialisé ne lui appartenant pas », dans la limite du double
+  des industries ; 1 point par PC, 15 s'il déconvertit une population.
+- **Décision** (`complet/1`) : le marché peut être neutre, ou changer de propriétaire dans le tour ; seul compte son propriétaire au
+  déchargement (poids 8). Les PC marquent sur tout monde (motif `dechargements_pc`). Le refus de NBL-D291 est retiré.
+- **Tests** : `tests/test_regles_faq_marchand.py`, `tests/test_partie_complete_garde.py`.
+
+## NBL-D358 — Transferts de trésors réservés aux Antiquaires (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § V.3 pp. 24-25 ; FAQ F01.
+- **Décision** (`complet/1`) : un joueur charge un trésor de son monde sur sa flotte, ou l'envoie d'un de ses mondes ou d'une de ses
+  flottes vers la flotte d'un Antiquaire. Seul l'Antiquaire le fait passer d'une de ses flottes à toute autre. Le formulaire et le
+  dépôt n'offrent plus aux autres leurs propres flottes ; la classe d'autrui n'étant pas publiée, un envoi vers un autre joueur
+  reste accepté et n'a pas d'effet s'il n'est pas Antiquaire (`transfert_reserve_aux_antiquaires`).
+- **Remplace** pour ce profil NBL-D26. **Tests** : `tests/test_regles_faq_marchand.py`.
 
 ## Hors périmètre de la référence documentaire
 

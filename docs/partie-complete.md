@@ -1562,6 +1562,14 @@ Jihad. Restent hors tranche : tirs, robots et cargaisons de populations sur une 
   `embuscade_revisite_extremite_hors_tranche` 37 ; `traversee_trou_noir_hors_tranche` 28 ;
   `interaction_en_trajet_hors_tranche` 9 ; `budget_de_production_insuffisant` 2.
 
+### 5.12 Revue face aux règles, lot 2 : FAQ, Marchand, points ambigus
+
+- **Règles** : NBL-D353 à NBL-D358. Le refus de NBL-D291 (`propriete_du_marche_hors_tranche`) ne joue plus dans `complet/1`.
+- **Mesure** (`tests/parties_entieres_mesure.py`, graines 21 à 24, 85 parties dont 35 avec trésors) : 85 terminées, 0 arrêtée ;
+  63 tours sur 1 700 avec un ordre sans effet (4 %) ; aucun écart des oracles.
+- **Cas restants** : `embuscade_revisite_extremite_hors_tranche` 35 ; `traversee_trou_noir_hors_tranche` 15 ;
+  `interaction_en_trajet_hors_tranche` 9 ; `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` 5.
+
 ## 6. Risques principaux
 
 1. **Persistance en XL** : environ 3 s par lecture et 7 s par dépôt au tour 15, en croissance linéaire. Sans S4,

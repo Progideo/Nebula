@@ -2252,6 +2252,8 @@ def preview(
         Action.FIRE_INDUSTRIES: ("flotte_en_orbite_et_monde_d_autrui_au_poids_14", "vi_detruits_avant_les_industries",
                                  "points_des_industries_detruites"),
     }
+    if complete_supported(profile):
+        conditions[Action.DROP_BOMB] += ("largage_declenchant_les_tirs_conditionnels",)  # NBL-D353
     if ali_intelligence_supported(profile):
         conditions[Action.RESEARCH_ALI] = ("budget_up_au_poids_3", "credit_ali_en_resolution")
     if plunder_declarations_supported(profile):
@@ -2552,17 +2554,26 @@ def project_own_treasures(player, worlds, fleets, treasures):
     return tuple(own), museums
 
 
-def treasure_destinations(view, foreign_fleets, piece):
-    """Destinations de l'écran, calculées exclusivement depuis le rapport."""
+def treasure_transfer_limited(profile, role) -> bool:
+    """NBL-D358 : dans `complet/1`, seul l'Antiquaire fait passer un trésor d'une de ses flottes à une autre."""
+    return complete_supported(profile) and role is not None and role != "antiquaire"
+
+
+def treasure_destinations(view, foreign_fleets, piece, *, limited=False):
+    """Destinations de l'écran, calculées exclusivement depuis le rapport.
+
+    `limited` : `treasure_transfer_limited` de l'auteur. La classe des autres joueurs n'est pas publiée : leurs flottes
+    restent proposées, et la résolution refuse celles qui ne sont pas à un Antiquaire."""
     orbit = next((world for world in view.worlds if world.id == piece.world), None)
     if orbit is None or isinstance(orbit, BlackHoleIntel):
         return ()
-    return tuple(fleet for fleet in (*view.own_fleets, *(f for f in foreign_fleets if f.owner is not None))
+    own_fleets = () if limited and piece.location is TreasureLocation.FLEET else view.own_fleets
+    return tuple(fleet for fleet in (*own_fleets, *(f for f in foreign_fleets if f.owner is not None))
                  if fleet.world == piece.world
                  and (piece.location is not TreasureLocation.FLEET or fleet.id != piece.holder))
 
 
-def treasure_order_available(report, order) -> bool:
+def treasure_order_available(report, order, *, limited=False) -> bool:
     """Ne déduit jamais la détention lors de la résolution."""
     piece = next((t for t in getattr(report, "own_treasures", ()) if t.id == order.subject), None)
     if piece is None:
@@ -2573,7 +2584,7 @@ def treasure_order_available(report, order) -> bool:
                         for w in report.knowledge.worlds))
     return (order.action is Action.LOAD_TREASURE
             and any(f.id == order.target for f in treasure_destinations(
-                report.knowledge, report.foreign_fleets, piece)))
+                report.knowledge, report.foreign_fleets, piece, limited=limited)))
 
 
 def identify_explorer_black_holes(intel, worlds, *, role: str, turn: int) -> None:

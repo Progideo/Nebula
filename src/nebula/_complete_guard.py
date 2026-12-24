@@ -83,10 +83,7 @@ def meva_cargo_diagnostics(fleets, orders, car, cargo_of):
 
 HUMAN_UNLOADS = (Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS)
 ROBOTIZED_UNLOAD = "dechargement_sur_monde_robotise_hors_tranche"
-MARKET = "propriete_du_marche_hors_tranche"
 TRANSFER_CARGO = "cargaison_transfert_hors_tranche"
-# Ordres propres qui peuvent changer le propriétaire du monde d'orbite de la flotte (poids 5 à 14).
-OWNER_CHANGERS = (Action.DROP_BOMB, Action.FIRE_POPULATIONS, Action.ROBOT_ATTACK, Action.UNLOAD_ROBOTS)
 
 
 def robotized_unload_diagnostics(fleets, fresh, orders, robotized):
@@ -103,32 +100,6 @@ def robotized_unload_diagnostics(fleets, fresh, orders, robotized):
             if details is not None and robotized(details):
                 ids.append(o.id)
     return [("erreur", ROBOTIZED_UNLOAD, tuple(sorted(ids)))] if ids else []
-
-
-def market_diagnostics(fleets, fresh, orders, openings):
-    """NBL-D291 : livraison de MP du Marchand (« F_f D x MP », poids 8) sur un marché dont la possession peut changer.
-
-    La résolution lève `propriete_du_marche_hors_tranche` (`_merchant_turn.trade_points`) si un monde où le Marchand
-    a livré des MP, avec des industries, est neutre au poids 8 ou change de propriétaire au cours du tour. Pire cas sur
-    ce que le Marchand sait : monde neutre à l'ouverture dans un des cas publiés (publié neutre, ou plafond qui peut le
-    vider), ou monde dont le lot lui-même peut changer le propriétaire (bombe, tir sur les populations, attaque ou
-    déchargement de robots depuis son orbite). Un marché sans industrie publiée ni construite par le lot ne compte pas.
-    Une prise par autrui (capture, conversion) reste une information cachée.
-    """
-    building = {o.subject for o in orders if o.action in (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY,
-                                                          Action.ROBOTS_TO_INDUSTRY)}
-    changed = {fleets[o.subject].world for o in orders if o.action in OWNER_CHANGERS and o.subject in fleets}
-    ids = []
-    for o in orders:
-        if o.action is not Action.UNLOAD_MP or o.subject not in fleets:
-            continue
-        ident = fleets[o.subject].world
-        details = fresh(ident)
-        if details is None or not (details.industries or ident in building):
-            continue
-        if ident in changed or any(owner is None for _, owner in openings(details)):
-            ids.append(o.id)
-    return [("erreur", MARKET, tuple(sorted(ids)))] if ids else []
 
 
 def transfer_cargo_diagnostics(fleets, fresh, orders, car, player, openings):
@@ -228,8 +199,6 @@ def complete_diagnostics(view, orders, *, own_role=None, own_car=None):
     found += meva_cargo_diagnostics(fleets, orders, own_car,
                                     lambda f: getattr(f, "cargo_mp", 0) + carried_people(f))
     found += robotized_unload_diagnostics(fleets, fresh, orders, robotized)
-    if own_role == "marchand":
-        found += market_diagnostics(fleets, fresh, orders, _openings)
     found += transfer_cargo_diagnostics(fleets, fresh, orders, own_car, view.player, _openings)
     found += black_hole_cargo_diagnostics(fleets, orders, {w.id for w in view.worlds if isinstance(w, BlackHoleIntel)},
                                           carried_people)

@@ -11,7 +11,7 @@ from .drafts import (
     DRAFT_ACTIONS, OPTIONAL_QUANTITY, REQUIRED_QUANTITY, TARGETED_ORDERS, TREASURE_ORDERS,
     Draft, DraftStorage, DraftUnavailable, ForeignFleet, choices, world_of,
 )
-from .knowledge import Knowledge, treasure_order_available
+from .knowledge import Knowledge, treasure_order_available, treasure_transfer_limited
 from .publication import PublishedTreasureReport
 
 
@@ -63,7 +63,8 @@ def _order(view: Knowledge, profile: Profile, values: dict[str, str],
     candidate = Order("en-attente", view.player, action, subject, values.get("cible"))
     if action in TREASURE_ORDERS:
         if (not treasure_active or not treasure_web_supported(profile) or treasure_report is None
-                or not order_shape(candidate) or not treasure_order_available(treasure_report, candidate)):
+                or not order_shape(candidate) or not treasure_order_available(
+                    treasure_report, candidate, limited=treasure_transfer_limited(profile, own_role))):
             raise DraftUnavailable()
         return candidate
     origin = world_of(view, candidate)

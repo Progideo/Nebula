@@ -23,7 +23,8 @@ from .drafts import (
 )
 from .knowledge import (
     BlackHoleIntel, Diagnostic, IndustryPreviewEffect, Knowledge, OwnPosturedFleet, OwnTreasure, PreviewEffect,
-    WeightOneExposure, preview, treasure_destinations, treasure_order_available, validate, weight_one_exposure,
+    WeightOneExposure, preview, treasure_destinations, treasure_order_available,
+    treasure_transfer_limited, validate, weight_one_exposure,
 )
 from .publication import PublishedTreasureReport
 from .treasure_inventory import TreasureLocation
@@ -477,6 +478,8 @@ _CONDITIONS = {
                                      "en premier : moins de robots peuvent être lancés.",
     "agression_declenchant_les_tirs_conditionnels": "L’attaque est une agression contre le propriétaire du "
                                                     "monde : elle déclenche ses tirs conditionnels.",
+    "largage_declenchant_les_tirs_conditionnels": "Le largage est une agression contre le propriétaire du monde : il "
+                                                  "déclenche ses tirs conditionnels.",
     "robots_traites_comme_une_attaque": "Les robots émigrés sont traités comme une attaque de robots : sur un "
                                         "monde neutre, un robot tue 4 populations et 4 populations tuent un "
                                         "robot ; s’il reste des robots, vous prenez le monde avec ses "
@@ -1106,6 +1109,7 @@ def _entry(
 def _treasure_entry(
     route: str, view: Knowledge, draft: Draft, report: PublishedTreasureReport,
     selected: Optional[str], edit: Optional[Order], *, complete: bool, treasure_selection: Optional[str],
+    limited: bool = False,
 ) -> str:
     pieces = sorted((piece for piece in report.own_treasures if complete or piece.world == selected),
                     key=lambda item: (item.world, item.label, item.id))
@@ -1118,7 +1122,7 @@ def _treasure_entry(
     piece = next((item for item in pieces if item.id == active_id), None)
     if active_id is None:
         piece = next((item for item in pieces if may_unload(item)
-                      or treasure_destinations(view, report.foreign_fleets, item)), pieces[0] if pieces else None)
+                      or treasure_destinations(view, report.foreign_fleets, item, limited=limited)), pieces[0] if pieces else None)
 
     picker = ""
     if piece is not None and edit is None:
@@ -1139,7 +1143,7 @@ def _treasure_entry(
     forms = []
     if piece is not None:
         source = "depuis le sol" if piece.location is TreasureLocation.WORLD else f"depuis la flotte {piece.holder}"
-        targets = treasure_destinations(view, report.foreign_fleets, piece)
+        targets = treasure_destinations(view, report.foreign_fleets, piece, limited=limited)
         for action in (Action.LOAD_TREASURE, Action.UNLOAD_TREASURE):
             if edit is not None and edit.action is not action:
                 continue
@@ -1154,6 +1158,8 @@ def _treasure_entry(
                     options.append(f'<option value="{escape(fleet.id)}"{chosen}>{escape(label)}</option>')
                 target = f'<label>Flotte destinataire<select name="cible" required>{"".join(options)}</select></label>'
                 description = "Même orbite · Poids 12"
+                if limited:
+                    description += " · La flotte d’un autre joueur ne le reçoit que s’il est Antiquaire"
             else:
                 if not may_unload(piece):
                     continue
@@ -1262,7 +1268,8 @@ def render_draft(
                     selection=selection, recipients=recipients, own_role=own_role))
     if treasure_web:
         treasure_entry = (_treasure_entry(route, view, draft, treasure_report, selected, edit, complete=complete,
-                                          treasure_selection=treasure_selection)
+                                          treasure_selection=treasure_selection,
+                                          limited=treasure_transfer_limited(profile, fiche_role or own_role))
                           if treasure_active and treasure_report is not None
                           and (edit is None or edit.action in TREASURE_ORDERS) else "")
         closed_notice = ('' if treasure_active else

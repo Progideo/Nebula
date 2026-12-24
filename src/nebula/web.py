@@ -21,7 +21,7 @@ from .diplomacy import ConversationStorageError, Conversations, DiplomacySource
 from .drafts import DraftRevisionConflict, DraftStorage, DraftStorageError, DraftStore, DraftUnavailable, published_recipients
 from .durable import DurabilityError
 from .enrollment import EnrollmentStorageError
-from .knowledge import Knowledge
+from .knowledge import Knowledge, treasure_transfer_limited
 from .preparation import DurablePreparation
 from .publication import OwnArchive, PlayerAccessDenied, PublishedReport, PublishedTreasureReport
 from .turns import AuthorizationDenied
@@ -310,9 +310,11 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                 raise PlayerAccessDenied()
             treasure_report = type(report) is PublishedTreasureReport
             has_draft = archive is None and profile is not None
+            limited = False
             if archive is None and deposits is not None and (treasure_report or not has_draft):
                 context = read_context(deposits, account)
                 has_draft = context is not None and context.knowledge == report.knowledge
+                limited = has_draft and treasure_transfer_limited(context.profile, context.fiche_role)
                 if treasure_report:
                     has_draft = has_draft and treasure_web_supported(context.profile) and not _closed(context, web_clock)
             elif treasure_report:
@@ -329,7 +331,8 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                            drafts_route=orders_route if current_report and has_draft else None,
                            diplomacy_route=diplomacy_route if archive is None and current_report
                            and conversations is not None else None,
-                           archive_route=f"{base}/archive" if enable_archive and archive is not None else None)
+                           archive_route=f"{base}/archive" if enable_archive and archive is not None else None,
+                           limited_treasures=limited)
         return _response(start_response, "200 OK", page, method=method)
 
     return app

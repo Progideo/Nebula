@@ -2,9 +2,12 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
+from types import MappingProxyType
 from typing import Mapping, Optional, TYPE_CHECKING
 
-from ._combat_turn import _ATTACK, _DEFENCE, _force, attack_power, split_grouped_loss
+from ._combat_turn import (
+    _ATTACK, _DEFENCE, _force, attack_power, jihad_bonus, split_grouped_loss, split_mixed_loss,
+)
 from .duel import Damage, NavalForce, resolve_ambush_attack, resolve_concentrated_ambush
 
 if TYPE_CHECKING:
@@ -20,8 +23,9 @@ class AmbushLeg:
     """Lot Q, bloc D (NBL-D243) : embuscade subie sur un monde traversé, par une ou plusieurs auteures.
 
     `authors` : flottes (identifiant de flotte) et protections (identifiant du monde, Q22) qui tirent ensemble ;
-    `losses` : pertes publiées, `(genre, auteure, montant)` dans l'ordre de publication (VC, VT, puis MP ; auteures
-    dans l'ordre de leurs identifiants), parts de NBL-D60 au prorata de la puissance exacte."""
+    `losses` : pertes publiées, `(genre, auteure, montant)` dans l'ordre de publication (VC, VT, MP, puis non-convertis,
+    convertis et robots à bord, NBL-D356 ; auteures dans l'ordre de leurs identifiants), parts de NBL-D60 au prorata de
+    la puissance exacte. `damage.cargo_lost` ne compte que les MP."""
     step: int
     world: str
     authors: tuple
@@ -76,42 +80,62 @@ def route_trail(subject: str, player: str, path: tuple, ambush: Optional[Ambush]
     return out
 
 
-def _shield_force(world, player) -> NavalForce:
+def _shield_force(world, player, bonus=0) -> NavalForce:
     """Q22 : les VI et VP ont les caractéristiques d'un VC (R02 § III.5.1 p. 10 : « Il n'existe aucune différence
-    (mise à part leur dénomination) entre les VI, VP et VC »), sans cargaison, au niveau ATT du propriétaire."""
-    return NavalForce(world.vi + world.vp, 0, 0, _ATTACK[player.att], _DEFENCE[player.defence], 1)
+    (mise à part leur dénomination) entre les VI, VP et VC »), sans cargaison, au niveau ATT du propriétaire
+    (+4 en Jihad, `bonus`, NBL-D356)."""
+    return NavalForce(world.vi + world.vp, 0, 0, _ATTACK[player.att + bonus], _DEFENCE[player.defence], 1)
 
 
-def _strike(step, ident, shooters, shield, victim, players):
+def _strike(step, ident, shooters, shield, victim, players, jihads=MappingProxyType({}), aboard=(0, 0, 0)):
     """Q21 et Q22 (NBL-D243, NBL-D244) : une embuscade sur un monde. Une seule flotte : `resolve_ambush_attack`,
-    inchangé ; sinon tir concentré à CAtt doublé (`resolve_concentrated_ambush`), parts de NBL-D60."""
-    authors = sorted([(f.id, _force(f, players[f.owner]), attack_power(f, players[f.owner])) for f in shooters]
-                     + ([(shield.id, _shield_force(shield, players[shield.owner]),
-                          (shield.vi + shield.vp) * _ATTACK[players[shield.owner].att])] if shield is not None
-                        else []), key=lambda item: item[0])
-    target = _force(victim, players[victim.owner])
+    inchangé ; sinon tir concentré à CAtt doublé (`resolve_concentrated_ambush`), parts de NBL-D60.
+
+    `jihads` et `aboard` (`complet/1`, NBL-D356) : cible du Jihad de chaque Missionnaire, et (non-convertis, convertis,
+    robots) à bord de la victime, qui comptent dans sa défense et se perdent après les MP, comme sous un tir (NBL-D115).
+    Rend la flotte restante (`cargo` : MP seules), l'embuscade et la cargaison vivante restante."""
+    def bonus(owner):
+        return jihad_bonus(jihads, owner, victim.owner)
+
+    authors = sorted([(f.id, _force(f, players[f.owner], bonus(f.owner)),
+                       attack_power(f, players[f.owner], bonus(f.owner))) for f in shooters]
+                     + ([(shield.id, _shield_force(shield, players[shield.owner], bonus(shield.owner)),
+                          (shield.vi + shield.vp) * _ATTACK[players[shield.owner].att + bonus(shield.owner)])]
+                        if shield is not None else []), key=lambda item: item[0])
+    people = sum(aboard)
+    target = _force(victim, players[victim.owner], carried=people)
     if len(authors) == 1:
         hulls, damage = resolve_ambush_attack(authors[0][1], target)
     else:
         hulls, damage = resolve_concentrated_ambush(tuple(force for _, force, _ in authors), target)
     powers = tuple((ident_, power) for ident_, _, power in authors)
+    dead = (0, 0, 0)
+    if people:
+        kept = min(people, hulls.cargo)
+        if kept < people:
+            dead = split_mixed_loss(people - kept, aboard)
+        hulls = replace(hulls, cargo=hulls.cargo - kept)
+        damage = replace(damage, cargo_lost=damage.cargo_lost - (people - kept))
     losses = []
-    for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost)):
+    for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost),
+                         *zip(("n", "c", "r"), dead)):
         if not amount:
             continue
         shares = (split_grouped_loss(amount, powers) if sum(p for _, p in powers) > 0
                   else {authors[0][0]: amount})
         losses.extend((kind, author, shares[author]) for author, _ in powers if shares.get(author))
     leg = AmbushLeg(step, ident, tuple(a for a, _, _ in authors), damage, tuple(losses))
-    return hulls, leg
-
-
+    return hulls, leg, tuple(count - lost for count, lost in zip(aboard, dead))
 
 
 def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
                         suppressed: Optional[Mapping[str, str]] = None, fallback: bool = False,
-                        alliances: frozenset = frozenset(), crossings: bool = False, extended: bool = False):
+                        alliances: frozenset = frozenset(), crossings: bool = False, extended: bool = False,
+                        jihads: Mapping[str, str] = MappingProxyType({}),
+                        aboard: Mapping[str, tuple] = MappingProxyType({})):
     """Examine l'état après les tirs avant de déplacer la moindre flotte.
+
+    `jihads`, `aboard` (`complet/1`, NBL-D356, avec `extended`) : voir `_strike`.
 
     `fallback` (lot P8, NBL-D167) : une flotte vidée par l'embuscade est immobilisée sur le monde de l'embuscade
     (§ VII.1.5 p. 40) ; le reste de son trajet n'est pas examiné. Sans lui, le cas est refusé.
@@ -150,7 +174,7 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
     crossed = {}  # Lot L : victime -> (son trajet, flottes des mouvements qui la croisent)
     try:
         attacks = _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, alliances, crossings,
-                        occupants, planned, moving, attacks, crossed, extended)
+                        occupants, planned, moving, attacks, crossed, extended, jihads, aboard)
     except AmbushOutsideSlice:
         if crossed:
             # Une levée rencontrée après une règle de L : le tour levait déjà au monde croisé.
@@ -192,7 +216,10 @@ def _clear(order, path, attacks, suppressed, occupants, moving, alliances, exclu
         defender = ambush.defender if ambush is not None else None
     else:
         defender = ambush_authors(ambush)
-    for ident in path[:-1]:
+    crossed = path[:-1]
+    if exclusive is not None and ambush is not None and not (ambush.survivor.vc + ambush.survivor.vt):
+        crossed = path[:ambush.step + 1]  # NBL-D167 : vidée, elle s'arrête là et ne traverse plus rien.
+    for ident in crossed:
         declarer = suppressed.get(ident) if suppressed else None
         if declarer is not None and exclusive is None:
             return False
@@ -217,10 +244,12 @@ def _tolerated(fleet, defender, victim_owner, alliances) -> bool:
 
 
 def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, alliances, crossings,
-          occupants, planned, moving, attacks, crossed, extended=False):
+          occupants, planned, moving, attacks, crossed, extended=False, jihads=MappingProxyType({}),
+          aboard=MappingProxyType({})):
     for order, path in moves:
         victim = fleets[order.subject]
         current, legs = victim, []
+        people = aboard.get(victim.id, (0, 0, 0))
         for step, ident in enumerate(path[:-1]):
             if victim.id in attacks and not (attacks[victim.id].survivor.vc + attacks[victim.id].survivor.vt):
                 break  # NBL-D167 : immobilisée au monde de l'embuscade, elle ne traverse plus rien.
@@ -272,7 +301,7 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
             if any(f.owner not in players for f in shooters):
                 # Le joueur neutre embusque (§ VII.2 p. 41) avec `with_neutral` seulement (NBL-D347).
                 raise AmbushOutsideSlice("embuscade_multiple_ou_neutre_hors_tranche")
-            hulls, leg = _strike(step, ident, shooters, shield, current, players)
+            hulls, leg, people = _strike(step, ident, shooters, shield, current, players, jihads, people)
             if not (hulls.vc + hulls.vt) and not fallback:
                 raise AmbushOutsideSlice("embuscade_flotte_detruite_hors_tranche")
             current = replace(current, vc=hulls.vc, vt=hulls.vt, cargo_mp=hulls.cargo)
@@ -290,7 +319,8 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
 def _ambush(legs, survivor) -> Ambush:
     """Une seule flotte sur un seul monde : l'`Ambush` ordinaire, sans `legs` (format inchangé)."""
     last = legs[-1]
-    if len(legs) == 1 and len(last.authors) == 1 and not last.authors[0] == last.world:
+    if (len(legs) == 1 and len(last.authors) == 1 and not last.authors[0] == last.world
+            and not any(kind in ("n", "c", "r") for kind, _, _ in last.losses)):
         return Ambush(last.step, last.world, last.authors[0], survivor, last.damage)
     return Ambush(last.step, last.world, last.authors[0], survivor, last.damage, tuple(legs))
 
@@ -327,7 +357,7 @@ def plan_shield_ambushes(moves, fleets, worlds, players, *, suppressed: Optional
                 continue
             if ident in (victim.world, path[-1]):
                 raise AmbushOutsideSlice("embuscade_revisite_extremite_hors_tranche")
-            hulls, leg = _strike(step, ident, (), site, current, players)
+            hulls, leg, _ = _strike(step, ident, (), site, current, players)
             if not (hulls.vc + hulls.vt) and not fallback:
                 raise AmbushOutsideSlice("embuscade_flotte_detruite_hors_tranche")
             current = replace(current, vc=hulls.vc, vt=hulls.vt, cargo_mp=hulls.cargo)
