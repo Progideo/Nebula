@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from html import unescape
 from io import BytesIO
 from pathlib import Path
+from random import Random
 import re
 import shutil
 from tempfile import TemporaryDirectory
@@ -76,10 +77,11 @@ class MapTests(unittest.TestCase):
     def test_le_tore_est_coupe_dans_le_vide(self):
         worlds = (world("1", 1, ("2", "3"), None, (0, 0)), world("2", 1, ("1",), None, (11, 0)), world("3", 1, ("1",), None, (1, 1)))
         edges = (("1", "2"), ("1", "3"))
-        moved, notes, _ = _board_map.unrolled(worlds, edges, {"4": WorldNote(x=10, y=0)})
+        moved, cut = _board_map.unrolled(worlds, edges)
         self.assertEqual({w.id: w.coordinates for w in moved}, {"2": (0, 0), "1": (1, 0), "3": (2, 1)})
-        self.assertEqual((notes["4"].x, notes["4"].y), (11, 0))  # La case choisie suit le même décalage.
-        self.assertEqual(_board_map.unrolled(worlds[::2], edges[1:], {})[0], worlds[::2])
+        # Une case choisie avant suit le même décalage.
+        self.assertEqual(_board_map.aligned(moved, {"4": WorldNote(x=10, y=0)}, cut)["4"].x, 11)
+        self.assertEqual(_board_map.unrolled(worlds[::2], edges[1:])[0], worlds[::2])
 
     def test_coordonnees_puis_note_puis_voisin(self):
         worlds = (world("1", 1, ("2", "3"), None, (2, 2)), world("2"), world("3"))
@@ -95,6 +97,24 @@ class MapTests(unittest.TestCase):
         self.assertEqual(_board_map.layout(plain, notes).grid, {"1": (0, 0), "2": (1, 0), "3": (0, 1)})
         known = (world("1", 1, ("2", "3"), None, (5, 7)), *plain[1:])
         self.assertEqual(_board_map.layout(known, notes).grid, {"1": (5, 7), "2": (6, 7), "3": (5, 8)})
+
+    def test_poser_un_monde_ne_deplace_rien_d_autre(self):
+        """Tore coupé, mondes placés automatiquement au bord : après la pose, chaque autre case reste où elle était."""
+        for seed in range(40):
+            dice = Random(seed)
+            spots = dice.sample([(x, y) for x in range(9) for y in range(7)], 12)
+            ids = [str(n) for n in range(1, 17)]
+            links = {i: set() for i in ids}
+            for one, other in [("1", "2"), *(dice.sample(ids, 2) for _ in range(22))]:
+                links[one].add(other), links[other].add(one)
+            spots[:2] = (0, 9), (11, 9)  # Deux mondes reliés par le bord.
+            worlds = tuple(world(i, 1, sorted(links[i]), None, spots[n] if n < 12 else None) for n, i in enumerate(ids))
+            before = _board_map.layout(worlds, {})
+            for cell in before.free("16"):
+                spot = before.noted(cell)
+                notes = {i: WorldNote(x=x, y=y) for i, (x, y) in ((i, before.noted(c)) for i, c in before.grid.items())}
+                after = _board_map.layout(worlds, notes | {"16": WorldNote(x=spot[0], y=spot[1])})
+                self.assertEqual(after.grid, before.grid | {"16": cell}, (seed, cell))
 
     def test_noms_de_joueur_echappes(self):
         view = Knowledge("p", "moi", 1, 3, (world("1", 1, (), held('<b>"x"')),), (), ())
@@ -547,6 +567,12 @@ class BoardTests(unittest.TestCase):
         self.assertRegex(done, r"7 UP ce tour en RAD : niveau 1, avec [23] UP sur [45] vers le niveau 2\.")
         done = self.call("/carte", self.form(done, action="rechercher_rad", sujet=here) | {"quantite": "20"})["body"]
         self.assertIn("RAD ne dépasse pas le niveau 3", done)
+        self.assertRegex(self.call("/envoi")["body"], r"problème.? à corriger")
+        self.assertEqual(done.count("ne dépasse pas le niveau 3"), 4)  # Deux ordres, dans la fiche et dans la liste.
+        for name in ("Alpha", "Beta"):
+            done = self.call("/carte", self.form(done, action="nommer_monde", sujet=here) | {"nom": name})["body"]
+        self.assertIn("Beta", done)
+        self.assertNotIn("déjà dans votre liste", done)
 
         load = self.form(done, action="charger_tresor")
         done = self.call("/carte", load)["body"]
@@ -555,7 +581,19 @@ class BoardTests(unittest.TestCase):
         self.assertFalse([f for _, f in self.forms(done) if f.get("action") == "charger_tresor" and f["operation"] == "ajouter"])
         again = self.call("/carte", load)["body"]
         self.assertIn("déjà dans votre liste", again)
-        self.assertIn("Ordres (4)", again)
+        self.assertIn("Ordres (6)", again)
+
+    def test_recherche_ali_au_dela_du_premier_niveau(self):
+        """La garde refusait encore l'ALI 2, que le profil complet sait résoudre."""
+        here = self.home().knowledge.own_fleets[0].world
+        for turn, level in ((1, 5), (2, 10)):  # Antiquaire : 4 UP par niveau.
+            page = self.call("/carte", self.form(self.call(f"/carte?monde={here}")["body"], action="rechercher_ali", sujet=here)
+                             | {"quantite": "20"})["body"]
+            self.assertIn(f"20 UP ce tour en ALI : niveau {level}", page)
+            self.assertIn("Ordres envoyés", self.call("/envoi", self.form(self.call("/envoi")["body"], tour=str(turn)))["body"])
+            self.now = FIRST + timedelta(hours=72 * (turn - 1))
+            advance(self.folder, clock=self.clock)
+            self.assertEqual(self.home().knowledge.turn, turn)
 
     def test_deplacer_les_mondes(self):
         view = self.home().knowledge
@@ -575,6 +613,7 @@ class BoardTests(unittest.TestCase):
         self.assertNotEqual(kept, places(self.call("/carte", name="Bellatrix")["body"]))
         note = self.form(self.call(f"/carte?monde={here}")["body"], monde=here) | {"texte": "base"}
         self.assertEqual(places(self.call("/carte/note", note)["body"]), kept)  # Une note ne déplace rien.
+        self.assertEqual(self.call(f"/carte?placer={here}&x=50&y=a")["status"], 200)
         for bad in ({"x": "50"}, {"x": "a"}, {"monde": "999"}, {"jeton": "faux"}):
             self.assertNotIn("Carte enregistrée", self.call("/carte/placer", form | bad)["body"])
         self.assertEqual(places(self.call("/carte")["body"]), kept)

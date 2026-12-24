@@ -8654,7 +8654,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Sources** : remarques du propriétaire en jouant (24 décembre) ; R02 § IV.3 p. 15 (« DEPlacement : 4 (+4/10) »).
 - **Décision** : la condition `cout_classe_non_publie` disparaît quand la classe vient de la fiche, déjà employée pour le coût
   (NBL-D257). `PlayerTurn.fiche_research` porte le niveau et le crédit propres du joueur ; la carte les affiche et annonce le niveau
-  après les ordres préparés, ou le refus au plafond. Le rapport publié ne change pas : le format complet reste celui prévu par NBL-D255.
+  après les ordres préparés, ou le refus au plafond. La garde du dépôt n'arrête plus
+  l'ALI au niveau 1 là où les renseignements militaires existent (`ali_intelligence_supported`), comme NBL-D253 le prévoyait. Le rapport publié ne change pas : le format complet reste celui prévu par NBL-D255.
 - **Tests** : `tests/test_board_web.py`, `tests/test_industry_population_web.py`.
 
 ## NBL-D379 — Ordre confirmé et jamais répété pour rien (acceptée le 24 décembre 2026)
@@ -8670,7 +8671,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Source** : demande du propriétaire du 24 décembre (glisser-déposer, seulement dans un mode choisi).
 - **Décision** : le mode « Déplacer les mondes » montre les cases libres. Un monde sans coordonnées publiées s'y glisse, ou se choisit
   puis se pose d'un clic, aussi sans script. La place est privée et toute la carte affichée est gardée avec elle, pour que rien d'autre
-  ne bouge. Des coordonnées publiées passent avant et recalent le reste du plan d'un bloc.
+  ne bouge. Des coordonnées publiées passent avant, et chaque place suit alors
+  le monde publié le plus proche.
 - **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
 
 ## Hors périmètre de la référence documentaire

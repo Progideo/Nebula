@@ -102,7 +102,7 @@ input[type=search], input[type=text], input[type=email], input[type=file], texta
 .map .monde.etape rect { stroke: #ffd287; stroke-width: 5; }
 .map .case rect { fill: #ffd28714; stroke: #ffd287; stroke-width: 1.5; stroke-dasharray: 4 4; }
 .map .case:hover rect, .map .case:focus rect { fill: #ffd28755; }
-.map .mobile { cursor: grab; touch-action: none; }
+.map .mobile { cursor: grab; }
 .map .mobile rect { stroke: #ffd287; }
 .map .glissant { cursor: grabbing; opacity: .8; }
 .map .monde.hors { opacity: .35; }
@@ -332,14 +332,14 @@ SCRIPT = r"""
 
   carte.addEventListener("pointerdown", e => {
     bouge = false;
-    if (e.button) return;
+    if (e.button || !e.isPrimary) return;
     const m = e.target.closest(".mobile");
     if (m) { porte = { m, x: e.clientX, y: e.clientY }; return; }
     if (e.pointerType === "touch") return;
     glisse = [e.clientX, e.clientY, carte.scrollLeft, carte.scrollTop];
   });
   addEventListener("pointermove", e => {
-    if (porte) {
+    if (porte && e.isPrimary) {
       const dx = e.clientX - porte.x, dy = e.clientY - porte.y;
       if (!bouge && Math.hypot(dx, dy) < 6) return;
       bouge = true; porte.m.classList.add("glissant");
@@ -352,11 +352,16 @@ SCRIPT = r"""
     bouge = true; carte.classList.add("glisse");
     carte.scrollLeft = glisse[2] - dx; carte.scrollTop = glisse[3] - dy;
   });
+  // Au doigt, la carte défile, sauf quand le geste part d'un monde à déplacer.
+  let doigt = false;
+  carte.addEventListener("touchstart", e => { doigt = e.touches.length === 1 && !!e.target.closest(".mobile"); }, { passive: true });
+  carte.addEventListener("touchmove", e => { if (doigt) e.preventDefault(); }, { passive: false });
   addEventListener("pointercancel", () => {
     if (porte) porte.m.removeAttribute("transform");
     porte = glisse = null; bouge = false;
   });
   addEventListener("pointerup", e => {
+    if (!e.isPrimary) return;
     if (porte) poserMonde(e);
     glisse = null; carte.classList.remove("glisse");
     setTimeout(() => { bouge = false; });

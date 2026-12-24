@@ -30,9 +30,10 @@ from .drafts import (
     GENERAL_ORDERS, TREASURE_ORDERS, Draft, DraftRevisionConflict, DraftStorage, DraftUnavailable, OrderChoice, choices,
     published_recipients, world_of,
 )
-from .knowledge import Knowledge, Review, treasure_order_available, validate, weight_one_exposure
+from .knowledge import Diagnostic, Knowledge, Review, treasure_order_available, validate, weight_one_exposure
 from .nbt import MAX_BYTES, NbtError, clean, decode, parse
 from .publication import OwnArchive, PlayerAccessDenied, PublishedReport, PublishedTreasureReport
+from .research import ResearchOutsideSlice, allocate_research
 from .suggestions import suggest
 from .turns import PlayerTurn, TurnFlowError
 
@@ -122,7 +123,16 @@ class Desk:
         unloadable = frozenset(
             piece.id for piece in getattr(self.report, "own_treasures", ())
             if treasure_order_available(self.report, Order("en-attente", self.view.player, Action.UNLOAD_TREASURE, piece.id)))
-        return validate(self.view, self.profile, self.draft.orders, own_unloadable_treasures=unloadable, **self._facts)
+        review = validate(self.view, self.profile, self.draft.orders, own_unloadable_treasures=unloadable, **self._facts)
+        known = {ident for d in review.diagnostics if d.code == "up_au_dela_du_plafond" for ident in d.orders}
+        over = []
+        for action, (_, terms, credit) in self.research.items():  # Le rapport ne donne que le DEP ; la fiche donne le reste.
+            group = tuple(o for o in self.draft.orders if o.action is action and o.id not in known)
+            try:
+                allocate_research(terms, credit, sum(o.amount or 0 for o in group))
+            except ResearchOutsideSlice:
+                over.append(Diagnostic("erreur", "up_au_dela_du_plafond", tuple(o.id for o in group)))
+        return Review((*review.diagnostics, *over)) if over else review
 
     @cached_property
     def exposures(self):
@@ -359,8 +369,10 @@ class Board:
         world, spot, cell = worlds.get(selected), None, None
         if placing is not None:
             if placing and {"x", "y"} & set(values):
-                cell = _cell(values)
-                scene = replace(scene, notes=_placed(scene, placing, cell))
+                try:
+                    scene, cell = replace(scene, notes=_placed(scene, placing, _cell(values))), _cell(values)
+                except ValueError:  # Case prise depuis, ou adresse retouchée.
+                    code = "saisie"
             scene = replace(scene, placing=placing, reachable=None)
             spot = lambda x, y: desk.link(placer=placing, x=x, y=y) if placing else None
         panel = (html.place_panel(desk, world, cell) if placing is not None else "" if world is None else
@@ -377,8 +389,7 @@ class Board:
             href = lambda ident: desk.link(**common, vers=ident)
         tab = values.get("voir") if values.get("voir") in ("monde", "ordres", "flottes", "rapport") else "monde"
         orders = () if desk.draft is None else desk.draft.orders
-        done = (orders[-1] if code == "ajoute" and orders else  # Un ordre ajouté est le dernier de la liste.
-                next((o for o in orders if o.id == values.get("fait")), None))
+        done = next((o for o in orders if o.id == values.get("fait")), None)
         page = html.board_page(desk, scene, href, index, tab=tab, code=code, world_html=panel, done=done, spot=spot)
         return "200 OK", page, None
 
@@ -491,6 +502,8 @@ class Board:
             if order is not None:
                 place = world_of(desk.view, order, pieces)
         fait = {"modifie": form.get("ordre"), "deja": same and same.id}.get(code)
+        if code == "ajoute":  # Un ordre ajouté est le dernier de la liste.
+            fait = self._drafts.peek(desk.account, desk.view).orders[-1].id
         if not target.endswith("/carte") or extra:
             return self._go(target, **extra, avis=code, fait=fait if target.endswith("/carte") else None)
         fleet = subject if any(f.id == subject for f in desk.view.own_fleets) else None
@@ -647,7 +660,7 @@ class Board:
 
 def _repeated(desk: Desk, form: dict[str, str]) -> Optional[Order]:
     """Le même ordre sans quantité, déjà préparé : le répéter ne peut rien ajouter et bloquerait souvent l'envoi."""
-    if form.get("operation") != "ajouter" or form.get("quantite") or "chemin" in form:
+    if form.get("operation") != "ajouter" or form.get("quantite") or {"chemin", "nom"} & form.keys():
         return None
     wanted = form.get("action"), form.get("sujet"), form.get("cible") or None
     return next((o for o in desk.draft.orders if o.amount is None and not isinstance(o, RouteOrder)

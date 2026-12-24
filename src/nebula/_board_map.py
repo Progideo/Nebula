@@ -109,14 +109,21 @@ def cells(worlds, edges, notes: Mapping[str, WorldNote]) -> dict[str, tuple[int,
     return placed
 
 
-def aligned(worlds, notes: Mapping[str, WorldNote]) -> Mapping[str, WorldNote]:
-    """Recale les places choisies par le joueur quand le rapport publie les coordonnées de mondes déjà placés."""
-    gaps = Counter((w.coordinates[0] - notes[w.id].x, w.coordinates[1] - notes[w.id].y) for w in worlds
-                   if w.coordinates is not None and w.id in notes and notes[w.id].x is not None)
-    if not gaps:
-        return notes
-    dx, dy = min(gaps, key=lambda gap: (-gaps[gap], abs(gap[0]) + abs(gap[1]), gap))
-    return {key: note if note.x is None else _moved(note, (note.x + dx, note.y + dy)) for key, note in notes.items()}
+def aligned(worlds, notes: Mapping[str, WorldNote], cut) -> Mapping[str, WorldNote]:
+    """Places notées, dans le repère de la carte dessinée.
+
+    Le joueur garde sa carte entière : chaque place suit donc le monde publié le plus proche d'elle sur cette carte, même si
+    le rapport vient de publier ses coordonnées ou si la coupe du tore a changé.
+    """
+    fixed = [((notes[w.id].x, notes[w.id].y), w.coordinates) for w in sorted(worlds, key=lambda w: world_order(w.id))
+             if w.coordinates is not None and w.id in notes and notes[w.id].x is not None]
+
+    def drawn(x, y):
+        if not fixed:
+            return tuple((n - start) % size if size else n for n, (start, size) in zip((x, y), cut))
+        (ax, ay), (bx, by) = min(fixed, key=lambda pair: max(abs(pair[0][0] - x), abs(pair[0][1] - y)))
+        return x + bx - ax, y + by - ay
+    return {key: note if note.x is None else _moved(note, drawn(note.x, note.y)) for key, note in notes.items()}
 
 
 def _moved(note: WorldNote, cell) -> WorldNote:
@@ -133,17 +140,13 @@ class Layout:
     cut: tuple[tuple[int, int], tuple[int, int]] = ((0, 0), (0, 0))
 
     def noted(self, cell) -> tuple[int, int]:
-        return tuple((n + start) % size if size else n for n, (start, size) in zip(cell, self.cut))
+        return tuple(n + start for n, (start, _) in zip(cell, self.cut))
 
     def free(self, ident: str) -> list[tuple[int, int]]:
         """Cases où poser un monde : le plan connu et son bord, sans les cases prises par d'autres."""
         taken = {cell for world, cell in self.grid.items() if world != ident}
-        spans = []
-        for axis, (_, size) in enumerate(self.cut):
-            used = [cell[axis] for cell in self.grid.values()]
-            low, high = min(used) - 1, max(used) + 1
-            spans.append(range(max(low, 0), min(high, size - 1) + 1) if size else range(low, high + 1))
-        return [(x, y) for y in spans[1] for x in spans[0]
+        columns, rows = (range(min(used) - 1, max(used) + 2) for used in zip(*self.grid.values()))
+        return [(x, y) for y in rows for x in columns
                 if (x, y) not in taken and max(map(abs, self.noted((x, y)))) <= MAX_CELL]
 
 
@@ -151,11 +154,11 @@ def layout(worlds, notes: Mapping[str, WorldNote], size=None) -> Layout:
     edges = connections(worlds)
     if size is not None:  # Un plan importé donne sa taille et garde son orientation d'origine.
         return Layout(worlds, cells(worlds, edges, notes))
-    moved, turned, cut = unrolled(worlds, edges, aligned(worlds, notes))
-    return Layout(moved, cells(moved, edges, turned), cut)
+    moved, cut = unrolled(worlds, edges)
+    return Layout(moved, cells(moved, edges, aligned(moved, notes, cut)), cut)
 
 
-def unrolled(worlds, edges, notes: Mapping[str, WorldNote]):
+def unrolled(worlds, edges):
     """Coupe le tore dans sa plus grande zone vide, pour que les mondes connus restent d'un seul tenant.
 
     La taille du plan n'est pas publiée. Une liaison entre deux bords la donne : les mondes reliés se touchent, donc un
@@ -174,9 +177,7 @@ def unrolled(worlds, edges, notes: Mapping[str, WorldNote]):
 
     def turn(cell):
         return tuple((n - start) % size if size else n for n, (start, size) in zip(cell, moves))
-    return (tuple(w if w.coordinates is None else replace(w, coordinates=turn(w.coordinates)) for w in worlds),
-            {key: note if note.x is None else replace(note, x=turn((note.x, note.y))[0], y=turn((note.x, note.y))[1])
-             for key, note in notes.items()}, tuple(moves))
+    return tuple(w if w.coordinates is None else replace(w, coordinates=turn(w.coordinates)) for w in worlds), tuple(moves)
 
 
 def _wraps(a, b, both_exact: bool, size) -> bool:

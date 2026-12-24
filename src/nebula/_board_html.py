@@ -121,7 +121,7 @@ def order_row(desk, order: Order, back: str = "") -> str:
     world = world_of(desk.view, order, pieces)
     progress = research_progress(desk, order.action)
     remarks = "".join(_message(d) for d in desk.review.diagnostics if order.id in d.orders
-                      and not (progress and d.code == "credit_de_recherche_non_publie")) + progress
+                      and not (progress and d.code in ("credit_de_recherche_non_publie", "up_au_dela_du_plafond"))) + progress
     overflows = _meva_overflows(desk.view, desk.draft.orders)
     if order.action is Action.MEVA and world in overflows:
         remarks += f'<li class="condition"><strong>Avertissement</strong> · {escape(meva_warning(overflows[world]))}</li>'
