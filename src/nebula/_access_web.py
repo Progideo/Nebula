@@ -103,7 +103,8 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
             return _response(start_response, "200 OK", _page(
                 "Consultez vos courriels", f"<p>Si cette adresse est {'valable' if signup else 'invitée'}, "
                 "un lien de connexion lui est envoyé. "
-                "Il fonctionne une seule fois, pendant 30 minutes.</p>" + (
+                "Il fonctionne une seule fois, pendant 30 minutes.</p>"
+                "<p>Rien reçu ? Regardez dans les indésirables, puis attendez une minute avant de redemander un lien.</p>" + (
                     "<p class=\"blocking\">Trop de comptes viennent d’être créés : si vous n’en avez pas encore, réessayez dans une "
                     "heure. Un compte existant reçoit son lien.</p>" if full else "")), **reply)
         if method != "POST":

@@ -8352,7 +8352,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Origine** : étape 2 du plan simplifié. Choix du projet.
 - **Compte** : l'exploitant invite une adresse ; elle reçoit un numéro de compte privé. Pas d'inscription libre, sauf sur un site à
   inscriptions (NBL-D404).
-- **Connexion** : un lien à usage unique, valable 30 minutes, cinq demandes par heure au plus. Ouvrir le lien ne suffit pas : le
+- **Connexion** : un lien à usage unique, valable 30 minutes, cinq demandes par heure au plus. Une demande répétée
+  dans la minute, comme un double clic, n'envoie pas de second courriel. Ouvrir le lien ne suffit pas : le
   joueur appuie sur « Entrer », car certaines messageries visitent les liens. La session dure 30 jours sur l'appareil.
 - **Discrétion** : la page répond la même chose pour une adresse invitée ou non. La base ne garde que l'empreinte des liens
   et des sessions ; le lien en clair n'existe que dans le courriel en attente, effacé après l'envoi.
