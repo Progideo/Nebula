@@ -27,7 +27,7 @@ from .knowledge import (
     robot_cargo_report_matches,
     treasure_order_available, treasure_transfer_limited, validate,
 )
-from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate_research, standard_terms
+from .research import ResearchCredit, ResearchOutsideSlice, ResearchTerms, Technology, allocate_research, standard_terms
 from .publication import (
     GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport, PublishedTreasureReport,
     following_snapshot, treasure_report_matches,
@@ -35,6 +35,15 @@ from .publication import (
 from .published_names import NamesFreeze, PublishedNames
 from .refereeing import RefereeTurn, project_referee_turn
 from .treasure_inventory import TreasureLocation, holder_fingerprints, valid_inventory
+
+
+def own_research(me) -> tuple[tuple[Technology, ResearchTerms, ResearchCredit], ...]:
+    """Niveau et crédit de chaque technologie que porte la fiche du joueur."""
+    fields = {Technology.DEP: "dep", Technology.CAR: "car", Technology.ATT: "att", Technology.DEF: "def",
+              Technology.RAD: "rad", Technology.ALI: "ali"}
+    return tuple((category, standard_terms(me.role, category),
+                  ResearchCredit(me.defence if category is Technology.DEF else getattr(me, name), getattr(me, f"{name}_credit")))
+                 for category, name in fields.items() if hasattr(me, f"{name}_credit"))
 
 
 def _jihad_overkill(initial: Snapshot, published: PublishedReport, player: str,
@@ -143,6 +152,8 @@ class PlayerTurn:
     # contrôle le lot comme le dépôt (`knowledge.validate`, NBL-D104, NBL-D157). Données propres du joueur.
     fiche_role: Optional[str] = None
     fiche_car: Optional[int] = None
+    # NBL-D378 : niveau et crédit de recherche de la fiche, que R02 § IV.3 montre au joueur. Données propres.
+    fiche_research: tuple[tuple[Technology, ResearchTerms, ResearchCredit], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -689,7 +700,8 @@ class GameTurns:
             return PlayerTurn(number, turn.deadline, view, turn.initial.profile,
                               None if submission is None else submission.receipt,
                               turn.batch is not None, turn.cutoff_observed_at is not None, own_role,
-                              me.role if me is not None else None, me.car if me is not None else None)
+                              me.role if me is not None else None, me.car if me is not None else None,
+                              () if me is None else own_research(me))
 
     def referee_turn(self, actor: str, number: Optional[int] = None) -> RefereeTurn:
         """Suivi privé destiné à l'arbitre ou à l'administrateur de garde ONR."""

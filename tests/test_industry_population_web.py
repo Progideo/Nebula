@@ -190,7 +190,7 @@ class IndustryPopulationWeb(unittest.TestCase):
             self.add(app, Action.BUILD_INDUSTRY, 1)
             self.add(app, Action.CONVERT_VI_TO_INDUSTRY, 1)
             prepared = self.calculate(app)
-            self.assertIn("classe ne figure pas dans le rapport", prepared)
+            self.assertNotIn("classe ne figure pas dans le rapport", prepared)  # La fiche du joueur la donne (NBL-D378).
             self.assertNotIn("4 unités de production (UP)", prepared)
             self.assertNotIn("4 VI", prepared)
             self.assertNotIn("430912", prepared)

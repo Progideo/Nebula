@@ -8649,6 +8649,30 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Aperçu** : le Missionnaire est prévenu que le monde lui reviendra (`monde_converti_offert_repris_par_sa_foi`).
 - **Tests** : `ConvertedGiftTests` de `tests/test_regles_cadeau_converti_et_place.py`.
 
+## NBL-D378 — L'écran montre au joueur sa classe et son crédit de recherche (acceptée le 24 décembre 2026)
+
+- **Sources** : remarques du propriétaire en jouant (24 décembre) ; R02 § IV.3 p. 15 (« DEPlacement : 4 (+4/10) »).
+- **Décision** : la condition `cout_classe_non_publie` disparaît quand la classe vient de la fiche, déjà employée pour le coût
+  (NBL-D257). `PlayerTurn.fiche_research` porte le niveau et le crédit propres du joueur ; la carte les affiche et annonce le niveau
+  après les ordres préparés, ou le refus au plafond. Le rapport publié ne change pas : le format complet reste celui prévu par NBL-D255.
+- **Tests** : `tests/test_board_web.py`, `tests/test_industry_population_web.py`.
+
+## NBL-D379 — Ordre confirmé et jamais répété pour rien (acceptée le 24 décembre 2026)
+
+- **Décision** : après un ajout, l'écran nomme l'ordre et reste au même endroit. Un ordre sans quantité identique à un ordre préparé
+  (trésor, posture, déclaration, cadeau) n'est pas ajouté une seconde fois : l'écran dit qu'il est déjà dans la liste. Les ordres avec
+  quantité s'additionnent toujours. « Émigrer » (E x N) devient « Émigrer des non-convertis » et E x P « Émigrer des populations,
+  converties ou non ».
+- **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+
+## NBL-D380 — Déplacer les mondes sur sa carte (acceptée le 24 décembre 2026)
+
+- **Source** : demande du propriétaire du 24 décembre (glisser-déposer, seulement dans un mode choisi).
+- **Décision** : le mode « Déplacer les mondes » montre les cases libres. Un monde sans coordonnées publiées s'y glisse, ou se choisit
+  puis se pose d'un clic, aussi sans script. La place est privée et toute la carte affichée est gardée avec elle, pour que rien d'autre
+  ne bouge. Des coordonnées publiées passent avant et recalent le reste du plan d'un bloc.
+- **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

@@ -5,18 +5,19 @@ Rien de ce fichier n'entre dans l'arbitrage. Il est séparé de la partie, des b
 """
 
 from contextlib import closing, contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 import json
 from pathlib import Path
 from secrets import token_hex
 import sqlite3
-from typing import Callable, Optional, Union
+from typing import Callable, Mapping, Optional, Union
 
 from .start_setup import CLASSIC_ROLES
 from .turns import _utc
 
 _FORMAT = 1
+MAX_CELL = 99  # Plus grande case, en valeur absolue, où un joueur place un monde.
 MAX_TEXT, MAX_FILES, MAX_NOTES, MAX_ANONYMOUS = 2000, 12, 2000, 10
 # Du plus sûr au plus dangereux. « inconnu » tant que le joueur n'a rien noté.
 TRUST = {"allie": "Allié sûr", "fiable": "Plutôt fiable", "inconnu": "Inconnu", "mefiance": "Méfiance", "hostile": "Hostile"}
@@ -56,7 +57,7 @@ class WorldNote:
         cells = (self.x, self.y)
         if (type(self.text) is not str or len(self.text) > MAX_TEXT or type(self.home) is not bool
                 or (self.x is None) != (self.y is None)
-                or any(cell is not None and (type(cell) is not int or not -99 <= cell <= 99) for cell in cells)):
+                or any(cell is not None and (type(cell) is not int or not -MAX_CELL <= cell <= MAX_CELL) for cell in cells)):
             raise ValueError("note_invalide")
 
 
@@ -140,6 +141,18 @@ class Annexes:
         if type(note) is not _KINDS[kind] or type(key) is not str or not 0 < len(key) <= 200:
             raise ValueError("note_invalide")
         self._set(account, game, kind, key, None if note == _KINDS[kind]() else json.dumps(asdict(note), ensure_ascii=False))
+
+    def place_worlds(self, account: str, game: str, places: Mapping[str, tuple[int, int]]) -> None:
+        """Garde la place de tous les mondes d'un coup ; sans aucune place, la carte redevient automatique."""
+        with self._transaction(write=True) as db:
+            rows = dict(db.execute("SELECT key, value FROM note WHERE account = ? AND game = ? AND kind = 'monde'", (account, game)))
+            for key in rows.keys() | places.keys():
+                x, y = places.get(key, (None, None))
+                note = replace(WorldNote(**json.loads(rows[key])) if key in rows else WorldNote(), x=x, y=y)
+                db.execute("DELETE FROM note WHERE account = ? AND game = ? AND kind = 'monde' AND key = ?", (account, game, key))
+                if note != WorldNote():
+                    db.execute("INSERT INTO note VALUES (?, ?, 'monde', ?, ?)",
+                               (account, game, key, json.dumps(asdict(note), ensure_ascii=False)))
 
     def marks(self, account: str, game: str, kind: str) -> dict[str, str]:
         """Petites marques du joueur : `ecarte:TOUR` (rappels et suggestions) et `envoi` (révision envoyée par tour)."""

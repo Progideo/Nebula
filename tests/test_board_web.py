@@ -76,7 +76,7 @@ class MapTests(unittest.TestCase):
     def test_le_tore_est_coupe_dans_le_vide(self):
         worlds = (world("1", 1, ("2", "3"), None, (0, 0)), world("2", 1, ("1",), None, (11, 0)), world("3", 1, ("1",), None, (1, 1)))
         edges = (("1", "2"), ("1", "3"))
-        moved, notes = _board_map.unrolled(worlds, edges, {"4": WorldNote(x=10, y=0)})
+        moved, notes, _ = _board_map.unrolled(worlds, edges, {"4": WorldNote(x=10, y=0)})
         self.assertEqual({w.id: w.coordinates for w in moved}, {"2": (0, 0), "1": (1, 0), "3": (2, 1)})
         self.assertEqual((notes["4"].x, notes["4"].y), (11, 0))  # La case choisie suit le même décalage.
         self.assertEqual(_board_map.unrolled(worlds[::2], edges[1:], {})[0], worlds[::2])
@@ -87,6 +87,14 @@ class MapTests(unittest.TestCase):
         self.assertEqual((cells["1"], cells["3"]), ((2, 2), (7, 7)))
         self.assertLessEqual(max(abs(a - b) for a, b in zip(cells["2"], cells["1"])), 1)
         self.assertEqual(len(set(cells.values())), 3)
+
+    def test_la_place_choisie_suit_les_coordonnees_publiees(self):
+        """Un plan dessiné par le joueur se recale d'un bloc quand un rapport publie enfin des coordonnées."""
+        plain = (world("1", 1, ("2", "3")), world("2"), world("3"))
+        notes = {"1": WorldNote(x=0, y=0), "2": WorldNote(x=1, y=0), "3": WorldNote(x=0, y=1)}
+        self.assertEqual(_board_map.layout(plain, notes).grid, {"1": (0, 0), "2": (1, 0), "3": (0, 1)})
+        known = (world("1", 1, ("2", "3"), None, (5, 7)), *plain[1:])
+        self.assertEqual(_board_map.layout(known, notes).grid, {"1": (5, 7), "2": (6, 7), "3": (5, 8)})
 
     def test_noms_de_joueur_echappes(self):
         view = Knowledge("p", "moi", 1, 3, (world("1", 1, (), held('<b>"x"')),), (), ())
@@ -214,6 +222,14 @@ class NbtTests(unittest.TestCase):
         star = parse(head + ",".join(map(str, range(2, 1000)))).report.knowledge
         self.assertEqual(len(set(_board_map.cells(star.worlds, [("1", w.id) for w in star.worlds[1:]], {}).values())), 999)
         self.assertLess(monotonic() - start, 10)
+
+    def test_beaucoup_de_tresors(self):
+        """Un vrai fichier en portait plus de cinquante : l'inventaire se range par identifiant, pas par nombre."""
+        mine = re.search(r"NoJoueur=(\d+)", self.text, re.I)[1]
+        pieces = "".join(f"\n[T_{n}]\nNom=Pièce {n}\nT={mine},M,1" for n in (2, 10, 100)) + f"\n[T_11]\nNom=Ailleurs\nT={mine},M,2"
+        turn = parse(re.sub(r"(?ms)^\[T_\d+\].*?(?=^\[|\Z)", "", self.text) + pieces)
+        self.assertEqual([p.id for p in turn.report.own_treasures], ["10", "100", "2"])
+        self.assertIn(("Ailleurs", "Altaïr", "Monde 2"), turn.treasures)
 
     def test_archive_et_fichiers_refuses(self):
         self.assertTrue(parse(self.text.replace("NoJoueur=1\n", "")).whole)
@@ -517,6 +533,54 @@ class BoardTests(unittest.TestCase):
             for name in ("Cassiopée", "Ariane"):
                 refused = self.call("/messages/anonyme", write | {"destinataire": name, "message": "x"})
                 self.assertIn("n’est pas possible", refused["body"])
+
+    def test_recherche_industrie_et_tresor_sans_doute(self):
+        """Remarques du 24 décembre : classe connue, crédit de recherche montré, ordre de trésor confirmé et jamais doublé."""
+        view = self.home().knowledge
+        here = view.own_fleets[0].world
+        page = self.call(f"/carte?monde={here}")["body"]
+        self.assertIn("Aujourd’hui : niveau 1, avec 0 UP sur", page)
+        done = self.call("/carte", self.form(page, action="construire_industrie", sujet=here) | {"quantite": "2"})["body"]
+        self.assertNotIn("Votre classe ne figure pas", done)
+        done = self.call("/carte", self.form(done, action="rechercher_rad", sujet=here) | {"quantite": "7"})["body"]
+        self.assertNotIn("crédit déjà acquis", done)
+        self.assertRegex(done, r"7 UP ce tour en RAD : niveau 1, avec [23] UP sur [45] vers le niveau 2\.")
+        done = self.call("/carte", self.form(done, action="rechercher_rad", sujet=here) | {"quantite": "20"})["body"]
+        self.assertIn("RAD ne dépasse pas le niveau 3", done)
+
+        load = self.form(done, action="charger_tresor")
+        done = self.call("/carte", load)["body"]
+        self.assertRegex(done, r'role="status">Ordre ajouté au brouillon\. <strong>Charger')
+        self.assertIn("Ordre préparé : Charger", done)
+        self.assertFalse([f for _, f in self.forms(done) if f.get("action") == "charger_tresor" and f["operation"] == "ajouter"])
+        again = self.call("/carte", load)["body"]
+        self.assertIn("déjà dans votre liste", again)
+        self.assertIn("Ordres (4)", again)
+
+    def test_deplacer_les_mondes(self):
+        view = self.home().knowledge
+        here = view.own_fleets[0].world
+        self.assertNotIn('class="case"', self.call("/carte")["body"])
+        page = self.call("/carte?placer=oui")["body"]
+        self.assertIn('class="case"', page)
+        page = self.call(f"/carte?placer={here}")["body"]
+        first = unescape(re.search(r'<a class="case"[^>]* href="([^"]*)"', page)[1])
+        preview = self.call(first)["body"]
+        self.assertNotIn("Carte enregistrée", preview)
+        self.assertEqual(self.call(f"/carte?placer={here}")["body"].count('class="case"'), page.count('class="case"'))
+        form = self.form(preview, monde=here, x=re.search(r"x=(-?\d+)", first)[1])
+        self.assertIn("Carte enregistrée", self.call("/carte/placer", form)["body"])
+        places = lambda body: re.findall(r'data-monde="(\d+)".*?<rect x="(\d+)" y="(\d+)"', body)
+        kept = places(self.call("/carte")["body"])
+        self.assertNotEqual(kept, places(self.call("/carte", name="Bellatrix")["body"]))
+        note = self.form(self.call(f"/carte?monde={here}")["body"], monde=here) | {"texte": "base"}
+        self.assertEqual(places(self.call("/carte/note", note)["body"]), kept)  # Une note ne déplace rien.
+        for bad in ({"x": "50"}, {"x": "a"}, {"monde": "999"}, {"jeton": "faux"}):
+            self.assertNotIn("Carte enregistrée", self.call("/carte/placer", form | bad)["body"])
+        self.assertEqual(places(self.call("/carte")["body"]), kept)
+        self.call("/carte/placer", self.form(preview, automatique="oui"))
+        self.assertNotEqual(places(self.call("/carte")["body"]), kept)
+        self.assertIn("base", self.call(f"/carte?monde={here}")["body"])
 
     def test_simulateur(self):
         page = self.call("/simulateur?a_vc=20&b_vc=15&cas=a")["body"]

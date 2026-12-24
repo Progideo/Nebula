@@ -277,7 +277,7 @@ class Q41WeightOneTests(unittest.TestCase):
         page = render_draft(self.view(), TRADE_PILOT_PROFILE, Draft(3, self.ORDERS, 3, "jeton", 4), "A0", None,
                             ROUTE, foreign_fleets=self.HOSTILE)
         self.assertIn('<ul class="budget-exposure">', page)
-        self.assertIn("Construire des VI sur A0 ; Émigrer de A0 vers N", page)
+        self.assertIn("Construire des VI sur A0 ; Émigrer des non-convertis de A0 vers N", page)
         self.assertEqual(page.count("Refus possible à la phase 1"), 4)
         calm = render_draft(self.view(), TRADE_PILOT_PROFILE, Draft(3, self.ORDERS, 3, "jeton", 4), "A0", None, ROUTE)
         self.assertNotIn("budget-exposure", calm)

@@ -25,6 +25,7 @@ from .drafts import (
 from .knowledge import (
     NamedWorldIntel, published_budget, treasure_destinations, treasure_order_available, treasure_transfer_limited,
 )
+from .research import ResearchOutsideSlice, allocate_research
 from .suggestions import owned_worlds, spent
 from .treasure_inventory import TreasureLocation
 
@@ -44,6 +45,9 @@ _AIMS_WORLD = _EMIGRATIONS | frozenset(WORLD_PROBES) | {Action.PROBE_VC}
 
 NOTICES = {
     "ajoute": ("ok", "Ordre ajouté au brouillon."), "modifie": ("ok", "Ordre modifié."),
+    "deja": ("ok", "Cet ordre était déjà dans votre liste. Rien n’a été ajouté."),
+    "place": ("ok", "Carte enregistrée : elle garde cette disposition."),
+    "plan": ("ok", "La carte est de nouveau disposée automatiquement."),
     "enleve": ("ok", "Ordre retiré du brouillon."), "note": ("ok", "Note enregistrée."),
     "ecarte": ("ok", "Rappel écarté pour ce tour."), "envoye": ("ok", "Ordres envoyés."),
     "declare": ("ok", "Déclarations ajoutées au brouillon."), "message": ("ok", "Message anonyme remis."),
@@ -62,11 +66,11 @@ NOTICES = {
 }
 
 
-def notice(code: Optional[str]) -> str:
+def notice(code: Optional[str], what: str = "") -> str:
     if code not in NOTICES:
         return ""
     tone, text = NOTICES[code]
-    return f'<p class="avis {tone}" role="status">{escape(text)}</p>'
+    return f'<p class="avis {tone}" role="status">{escape(text)}{f" <strong>{escape(what)}</strong>" if what else ""}</p>'
 
 
 def plural(count: int, word: str) -> str:
@@ -115,7 +119,9 @@ def order_row(desk, order: Order, back: str = "") -> str:
     """Un ordre du brouillon, ses remarques et ses commandes."""
     pieces = getattr(desk.report, "own_treasures", ())
     world = world_of(desk.view, order, pieces)
-    remarks = "".join(_message(d) for d in desk.review.diagnostics if order.id in d.orders)
+    progress = research_progress(desk, order.action)
+    remarks = "".join(_message(d) for d in desk.review.diagnostics if order.id in d.orders
+                      and not (progress and d.code == "credit_de_recherche_non_publie")) + progress
     overflows = _meva_overflows(desk.view, desk.draft.orders)
     if order.action is Action.MEVA and world in overflows:
         remarks += f'<li class="condition"><strong>Avertissement</strong> · {escape(meva_warning(overflows[world]))}</li>'
@@ -132,6 +138,27 @@ def order_row(desk, order: Order, back: str = "") -> str:
                    f'<button>Enlever</button></form></div>')
     return (f'<article class="order-row" data-ordre="{escape(order.id)}"><p>{escape(_label(desk.view, order, pieces))}{amount}</p>'
             f'{f"<ul>{remarks}</ul>" if remarks else ""}{actions}</article>')
+
+
+def research_progress(desk, action: Action) -> str:
+    """Où mènera la recherche préparée, avec le crédit que la fiche du joueur garde d'un tour à l'autre."""
+    if action not in desk.research:
+        return ""
+    category, terms, credit = desk.research[action]
+    spent_up = sum(o.amount or 0 for o in desk.draft.orders if o.action is action)
+    try:
+        after = allocate_research(terms, credit, spent_up)
+    except ResearchOutsideSlice:
+        room = (terms.maximum - credit.level) * terms.cost - credit.retained_up
+        return (f'<li class="blocking"><strong>Bloquant</strong> · {category.value} ne dépasse pas le niveau {terms.maximum} : '
+                f'il n’y reste que {room} UP à investir.</li>')
+    return f"<li>{plural(spent_up, 'UP').replace('UPs', 'UP')} ce tour en {category.value} : {_research_level(terms, after)}.</li>"
+
+
+def _research_level(terms, credit) -> str:
+    if credit.level == terms.maximum:
+        return f"niveau {credit.level}, le plus haut"
+    return f"niveau {credit.level}, avec {credit.retained_up} UP sur {terms.cost} vers le niveau {credit.level + 1}"
 
 
 def order_list(desk, back: str) -> str:
@@ -194,20 +221,22 @@ def _menu(desk, offers: list[OrderChoice]) -> str:
     families: dict[str, list[str]] = {}
     for choice in offers:
         aim = " vers-monde" if choice.action in _AIMS_WORLD else ""
+        level = (f'<p class="muted">Aujourd’hui : {_research_level(*desk.research[choice.action][1:])}.</p>'
+                 if choice.action in desk.research else "")
         families.setdefault(_category(choice.action), []).append(
-            f'<details class="ordre{aim}" name="ordre"><summary>{escape(_ACTIONS[choice.action])}</summary>'
+            f'<details class="ordre{aim}" name="ordre"><summary>{escape(_ACTIONS[choice.action])}</summary>{level}'
             f'{_form(f"{desk.base}/carte", desk.view, desk.profile, desk.draft, choice, None)}</details>')
     order = [name for name, _ in _CATEGORIES] + ["Autres"]
     return "".join(f'<div class="famille"><h4>{name}</h4>{"".join(families[name])}</div>'
                    for name in order if name in families)
 
 
-def _treasure_forms(desk, piece, edit: Optional[Order]) -> str:
+def _treasure_forms(desk, piece, edit: Optional[Order], planned: frozenset = frozenset()) -> str:
     limited = treasure_transfer_limited(desk.profile, desk.role)
     controls = _controls(desk.view, desk.draft, "ajouter" if edit is None else "modifier", edit.id if edit else None)
     forms = ""
     targets = treasure_destinations(desk.view, desk.report.foreign_fleets, piece, limited=limited)
-    if targets and (edit is None or edit.action is Action.LOAD_TREASURE):
+    if targets and Action.LOAD_TREASURE not in planned and (edit is None or edit.action is Action.LOAD_TREASURE):
         options = "".join(
             f'<option value="{escape(f.id)}"{" selected" if edit is not None and edit.target == f.id else ""}>'
             f'Flotte {escape(f.id)} · {escape(getattr(f, "owner", None) or desk.view.player)}</option>'
@@ -217,7 +246,7 @@ def _treasure_forms(desk, piece, edit: Optional[Order]) -> str:
                   f'<label>Charger sur <select name="cible" required>{options}</select></label><button>Charger</button>'
                   f'{"<small>Un autre joueur ne le reçoit que s’il est Antiquaire.</small>" if limited else ""}</form>')
     unload = Order("en-attente", desk.view.player, Action.UNLOAD_TREASURE, piece.id)
-    if treasure_order_available(desk.report, unload) and (edit is None or edit.action is Action.UNLOAD_TREASURE):
+    if treasure_order_available(desk.report, unload) and Action.UNLOAD_TREASURE not in planned and (edit is None or edit.action is Action.UNLOAD_TREASURE):
         forms += (f'<form method="post" class="order-form" action="{desk.base}/carte">{controls}'
                   f'{_hidden("action", Action.UNLOAD_TREASURE.value)}{_hidden("sujet", piece.id)}'
                   '<button>Décharger sur le monde</button></form>')
@@ -229,8 +258,12 @@ def _treasures(desk, world: str, edit: Optional[Order] = None) -> str:
     for piece in sorted(getattr(desk.report, "own_treasures", ()), key=lambda p: (p.label, p.id)):
         if piece.world == world and (edit is None or edit.subject == piece.id):
             where = "au sol" if piece.location is TreasureLocation.WORLD else f"à bord de la flotte {piece.holder}"
-            rows.append(f'<li><strong>{escape(piece.label)}</strong> <span class="muted">{escape(where)}</span>'
-                        f'{_treasure_forms(desk, piece, edit) if desk.open else ""}</li>')
+            planned = [] if edit is not None or desk.draft is None else [
+                o for o in desk.draft.orders if o.subject == piece.id and o.action in TREASURE_ORDERS]
+            done = "".join(f'<br><span class="fait">Ordre préparé : {escape(_label(desk.view, o, (piece,)))}</span> '
+                           f'<a href="{desk.link(voir="ordres")}">Voir mes ordres</a>' for o in planned)
+            rows.append(f'<li><strong>{escape(piece.label)}</strong> <span class="muted">{escape(where)}</span>{done}'
+                        f'{_treasure_forms(desk, piece, edit, frozenset(o.action for o in planned)) if desk.open else ""}</li>')
     museum = '<p class="muted">Musée actif.</p>' if world in getattr(desk.report, "museum_worlds", ()) else ""
     return f'<section class="bloc"><h3>Mes trésors</h3>{museum}<ul class="tresors">{"".join(rows)}</ul></section>' if rows else ""
 
@@ -292,18 +325,29 @@ def _history(desk, world: str) -> str:
 
 def _note_form(desk, world) -> str:
     note = desk.world_notes.get(world.id, WorldNote())
-    place = ""
-    if world.coordinates is None:
-        x, y = ("" if note.x is None else note.x), ("" if note.y is None else note.y)
-        place = (f'<label>Colonne <input type="number" name="x" min="-99" max="99" value="{x}"></label>'
-                 f'<label>Ligne <input type="number" name="y" min="-99" max="99" value="{y}"></label>'
-                 '<small>Place ce monde sur votre carte tant que ses coordonnées ne sont pas publiées.</small>')
-    return (f'<details class="bloc"{" open" if note != WorldNote() else ""}><summary>Mes notes privées</summary>'
+    return (f'<details class="bloc"{" open" if note.text or note.home else ""}><summary>Mes notes privées</summary>'
             f'<form method="post" class="note" action="{desk.base}/carte/note">{_hidden("jeton", desk.ticket("note"))}'
             f'{_hidden("monde", world.id)}<label>Note <textarea name="texte" rows="2" maxlength="2000">{escape(note.text)}'
             f'</textarea></label><label><input type="checkbox" name="depart" value="oui"{" checked" if note.home else ""}> '
-            f'Monde de départ d’un joueur</label>{place}<button>Enregistrer la note</button></form>'
+            f'Monde de départ d’un joueur</label><button>Enregistrer la note</button></form>'
             '<p class="muted">Visible de vous seul. Sans effet sur le jeu.</p></details>')
+
+
+def place_panel(desk, world, cell) -> str:
+    """Mode « Déplacer les mondes » : ceux dont le rapport ne publie pas les coordonnées."""
+    ident = "" if world is None else world.id
+    start = (f'<form method="post" class="valider" action="{desk.base}/carte/placer">{_hidden("jeton", desk.ticket("placer"))}'
+             f'{_hidden("monde", ident)}')
+    step = ("Glissez un monde vers une case libre, ou cliquez-le pour le choisir." if world is None else
+            f"Monde {ident} choisi : glissez-le, ou cliquez une case libre." if cell is None else
+            f"Voici le monde {ident} à sa nouvelle place.")
+    save = ("" if cell is None else f'{start}{_hidden("x", cell[0])}{_hidden("y", cell[1])}'
+            '<button class="principal">Garder cette place</button></form>')
+    return (f'<h2>Déplacer les mondes</h2><p id="placer" data-jeton="{desk.ticket("placer")}">{escape(step)}</p>{save}'
+            '<p class="muted">Seuls les mondes sans coordonnées publiées se déplacent ; les autres restent en place. Cette disposition '
+            'n’est vue que de vous et ne change rien au jeu.</p>'
+            f'{start}{_hidden("automatique", "oui")}<button class="discret">Redisposer toute la carte automatiquement</button></form>'
+            f'<p><a class="bouton principal" href="{desk.link(monde=ident or None)}">Terminer</a></p>')
 
 
 def world_panel(desk, world, *, fleet: Optional[str] = None, edit: Optional[Order] = None) -> str:
@@ -483,13 +527,14 @@ def map_tools(view, *, past: bool, rings: bool = True) -> str:
               '<button type="button" data-recentrer>Recentrer</button><button type="button" data-tout>Tout voir</button></span>')
 
 
-def map_section(scene: Scene, href, tools: str) -> str:
+def map_section(scene: Scene, href, tools: str, spot=None) -> str:
     return (f'<section id="carte" aria-label="Carte"><div id="reglages">{tools}</div>'
-            f'<div id="dessin" class="map" role="region" aria-label="Zone de carte" tabindex="0">{render_map(scene, href)}</div>'
+            f'<div id="dessin" class="map" role="region" aria-label="Zone de carte" tabindex="0">{render_map(scene, href, spot)}</div>'
             f'<div id="legende">{legend(scene.view)}</div></section>')
 
 
-def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str], world_html: str) -> str:
+def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str], world_html: str,
+               done: Optional[Order] = None, spot=None) -> str:
     view = desk.view
     before = desk.link(tour=view.turn - 1, monde=scene.selected) if view.turn > desk.first else None
     turns = (f'<a href="{before}">← tour {view.turn - 1:02d}</a> ' if before else "") + f"<strong>Rapport du tour {view.turn:02d}</strong>"
@@ -502,9 +547,14 @@ def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str]
     marks = "".join(f'<input type="radio" name="onglet" id="ong-{key}"{" checked" if key == tab else ""}><label for="ong-{key}">{escape(title)}</label>'
                     for key, title, _ in tabs)
     folds = "".join(f'<div class="volet" id="volet-{key}">{content}</div>' for key, _, content in tabs)
-    tools = search_box(desk, index) + map_tools(view, past=bool(scene.past))
-    body = (f'<body class="jeu">{header(desk, "carte")}<main class="plateau">{map_section(scene, href, tools)}'
-            f'<aside id="panneau" aria-label="Détails et ordres"><p class="tours">{turns}</p>{notice(code)}'
+    what = "" if done is None else _label(view, done, getattr(desk.report, "own_treasures", ()))
+    move = ""
+    if desk.current and any(w.coordinates is None for w in view.worlds):
+        move = (f'<a class="bouton principal" href="{desk.link(monde=scene.selected or None)}">Terminer le déplacement</a>' if scene.placing is not None
+                else f'<a class="bouton" href="{desk.link(placer="oui")}">Déplacer les mondes</a>')
+    tools = f'{search_box(desk, index)}{map_tools(view, past=bool(scene.past))}<span id="placement">{move}</span>'
+    body = (f'<body class="jeu">{header(desk, "carte")}<main class="plateau">{map_section(scene, href, tools, spot)}'
+            f'<aside id="panneau" aria-label="Détails et ordres"><p class="tours">{turns}</p>{notice(code, what)}'
             f'<div class="onglets">{marks}{folds}</div></aside></main></body>')
     return page(f"Tour {view.turn:02d}", body)
 

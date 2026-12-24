@@ -5,7 +5,7 @@ dépôt. Une commande refusée ramène à l'écran avec un message : elle ne cou
 """
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from hmac import compare_digest, digest
 from json import dumps
@@ -15,7 +15,7 @@ from typing import Callable, Optional
 from urllib.parse import parse_qs, urlencode
 
 from . import _board_html as html, _board_pages as pages
-from ._board_map import RINGS, Scene
+from ._board_map import RINGS, Scene, layout
 from ._board_paths import best_path, dangers, distances
 from ._deposit_web import _closed, read_context
 from ._diplomacy_web import diplomacy_page
@@ -23,8 +23,8 @@ from ._draft_route import decode_path, graph_of
 from ._draft_web import _body, _number, _params, command
 from ._route_turn import connected_path
 from ._send_checks import reminders_of
-from .annexes import AnnexError, Annexes, PlayerNote, WorldNote
-from .coloniser import Action, Order, RouteOrder, treasure_web_supported
+from .annexes import MAX_CELL, AnnexError, Annexes, PlayerNote, WorldNote
+from .coloniser import ALL_RESEARCH_ACTIONS, Action, Order, RouteOrder, treasure_web_supported
 from .durable import DurabilityError
 from .drafts import (
     GENERAL_ORDERS, TREASURE_ORDERS, Draft, DraftRevisionConflict, DraftStorage, DraftUnavailable, OrderChoice, choices,
@@ -36,10 +36,10 @@ from .publication import OwnArchive, PlayerAccessDenied, PublishedReport, Publis
 from .suggestions import suggest
 from .turns import PlayerTurn, TurnFlowError
 
-PATHS = frozenset(("/", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/carte", "/carte/note", "/carte/ecarter",
+PATHS = frozenset(("/", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/carte", "/carte/note", "/carte/ecarter", "/carte/placer",
                    "/envoi", "/joueurs", "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme",
                    "/simulateur", "/fichiers", "/fichiers/voir", "/fichiers/retirer"))
-_POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/envoi", "/joueurs/note", "/joueurs/declarer", "/messages",
+_POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/envoi", "/joueurs/note", "/joueurs/declarer", "/messages",
                     "/messages/anonyme", "/fichiers", "/fichiers/retirer"))
 _RETURNS = {"envoi": "/envoi", "joueurs": "/joueurs"}
 
@@ -86,6 +86,12 @@ class Desk:
     @property
     def car(self) -> Optional[int]:
         return None if self.context is None else self.context.fiche_car
+
+    @cached_property
+    def research(self) -> dict:
+        """Par ordre de recherche : technologie, barème et crédit de la fiche."""
+        known = {} if self.context is None else {row[0]: row for row in self.context.fiche_research}
+        return {action: known[category] for action, category in ALL_RESEARCH_ACTIONS.items() if category in known}
 
     def ticket(self, operation: str) -> str:
         return self._ticket(operation)
@@ -285,7 +291,7 @@ class Board:
             return self._go(f"{base}/envoi")
         if path == "/diplomatie":
             return self._go(f"{base}/messages")
-        if path in ("/carte/note", "/carte/ecarter", "/joueurs/note", "/joueurs/declarer", "/messages/anonyme", "/fichiers/retirer"):
+        if path in ("/carte/note", "/carte/ecarter", "/carte/placer", "/joueurs/note", "/joueurs/declarer", "/messages/anonyme", "/fichiers/retirer"):
             return self._go(f"{base}/{path.split('/')[1]}")
         values = _params(query, 4096, max_fields=16, allow_blank=True)
         code = values.pop("avis", None)
@@ -316,7 +322,7 @@ class Board:
     # ------------------------------------------------------------------------------------------------- carte
 
     def _board(self, values: dict[str, str], code: Optional[str], account: str, base: str):
-        if values.keys() - {"tour", "rapport", "monde", "flotte", "modifier", "trajet", "chemin", "vers", "calcul", "voir", "cherche"}:
+        if values.keys() - {"tour", "rapport", "monde", "flotte", "modifier", "trajet", "chemin", "vers", "calcul", "voir", "cherche", "fait", "placer", "x", "y"}:
             raise PlayerAccessDenied()
         turn = values.get("tour") or values.get("rapport")
         desk = self.desk(base, account, None if turn is None else _number(turn))
@@ -346,20 +352,39 @@ class Board:
         elif selected is None:
             owned = sorted((w.id for w in html.owned_worlds(view)), key=html.world_order)
             selected = (owned or sorted(worlds, key=html.world_order) or [None])[0]
+        placing = None
+        if plan is None and values.get("placer") and any(self._can_place(desk, w.id) for w in view.worlds):
+            placing = selected = values["placer"] if self._can_place(desk, values["placer"]) else ""
         scene = self._scene(desk, selected, plan, risks)
-        world = worlds.get(selected)
-        panel = ("" if world is None else html.route_panel(desk, plan) if plan is not None else html.world_panel(
+        world, spot, cell = worlds.get(selected), None, None
+        if placing is not None:
+            if placing and {"x", "y"} & set(values):
+                cell = _cell(values)
+                scene = replace(scene, notes=_placed(scene, placing, cell))
+            scene = replace(scene, placing=placing, reachable=None)
+            spot = lambda x, y: desk.link(placer=placing, x=x, y=y) if placing else None
+        panel = (html.place_panel(desk, world, cell) if placing is not None else "" if world is None else
+                 html.route_panel(desk, plan) if plan is not None else html.world_panel(
             desk, world, fleet=values.get("flotte"),
             edit=edit if edit is not None and edit.action not in GENERAL_ORDERS else None))
-        if plan is None:
+        if placing is not None:
+            href = lambda ident: desk.link(placer=ident)
+        elif plan is None:
             href = lambda ident: desk.link(monde=ident)
         else:
             common = dict(trajet=plan.fleet.id, modifier=plan.edit.id if plan.edit is not None else None,
                           chemin=html.encode_path(plan.fixed) if plan.fixed else None, calcul="sur" if plan.safest else None)
             href = lambda ident: desk.link(**common, vers=ident)
         tab = values.get("voir") if values.get("voir") in ("monde", "ordres", "flottes", "rapport") else "monde"
-        page = html.board_page(desk, scene, href, index, tab=tab, code=code, world_html=panel)
+        orders = () if desk.draft is None else desk.draft.orders
+        done = (orders[-1] if code == "ajoute" and orders else  # Un ordre ajouté est le dernier de la liste.
+                next((o for o in orders if o.id == values.get("fait")), None))
+        page = html.board_page(desk, scene, href, index, tab=tab, code=code, world_html=panel, done=done, spot=spot)
         return "200 OK", page, None
+
+    @staticmethod
+    def _can_place(desk: Desk, ident: Optional[str]) -> bool:
+        return desk.current and any(w.id == ident and w.coordinates is None for w in desk.view.worlds)
 
     def _plan(self, desk: Desk, ident: str, values, edit, risks) -> Optional[Plan]:
         view = desk.view
@@ -452,8 +477,9 @@ class Board:
         row = next((o for o in desk.draft.orders if o.id == form.get("ordre")), None)
         subject, pieces = form.get("sujet"), getattr(desk.report, "own_treasures", ())
         place = None if row is None else world_of(desk.view, row, pieces)
+        same = _repeated(desk, form)
         try:
-            order = command(form, desk.view, desk.account, desk.profile, self._drafts, **self._treasures(desk))
+            order = same or command(form, desk.view, desk.account, desk.profile, self._drafts, **self._treasures(desk))
         except (DraftRevisionConflict, DraftUnavailable, ValueError, KeyError) as error:
             code = ("revision" if isinstance(error, DraftRevisionConflict) else
                     "indisponible" if isinstance(error, DraftUnavailable) else "saisie")
@@ -461,13 +487,14 @@ class Board:
                 place = (subject if any(w.id == subject for w in desk.view.worlds) else
                          next((f.world for f in desk.view.own_fleets if f.id == subject), None))
         else:
-            code = {"ajouter": "ajoute", "modifier": "modifie"}.get(form["operation"], "enleve")
+            code = "deja" if same else {"ajouter": "ajoute", "modifier": "modifie"}.get(form["operation"], "enleve")
             if order is not None:
                 place = world_of(desk.view, order, pieces)
+        fait = {"modifie": form.get("ordre"), "deja": same and same.id}.get(code)
         if not target.endswith("/carte") or extra:
-            return self._go(target, **extra, avis=code)
+            return self._go(target, **extra, avis=code, fait=fait if target.endswith("/carte") else None)
         fleet = subject if any(f.id == subject for f in desk.view.own_fleets) else None
-        return self._go(target, monde=place, flotte=fleet, avis=code)
+        return self._go(target, monde=place, flotte=fleet, avis=code, fait=fait)
 
     def _send(self, desk: Desk, form: dict[str, str]):
         route = f"{desk.base}/envoi"
@@ -501,12 +528,22 @@ class Board:
         world = form["monde"]
         if not any(w.id == world for w in desk.view.worlds):
             raise PlayerAccessDenied()
-        x, y = (form.get(axis, "").strip() for axis in "xy")
-        if not all(fullmatch(r"(-?\d{1,2})?", cell) for cell in (x, y)):
-            raise ValueError("saisie")
-        note = WorldNote(form.get("texte", "").strip(), form.get("depart") == "oui", int(x) if x else None, int(y) if y else None)
+        note = replace(desk.world_notes.get(world, WorldNote()), text=form.get("texte", "").strip(), home=form.get("depart") == "oui")
         self._annexes.save_note(desk.account, desk.view.game, "monde", world, note)
         return "note", {"monde": world}
+
+    def _do_carte_placer(self, desk: Desk, form):
+        """Garde toute la carte telle qu'elle est dessinée, avec ce monde sur la case choisie."""
+        self._check(desk, form, "placer")
+        world = form["monde"]
+        places = {}
+        if form.get("automatique") != "oui":
+            if not self._can_place(desk, world):
+                raise PlayerAccessDenied()
+            scene = Scene(desk.view, notes=desk.world_notes)
+            places = {key: (note.x, note.y) for key, note in _placed(scene, world, _cell(form)).items() if note.x is not None}
+        self._annexes.place_worlds(desk.account, desk.view.game, places)
+        return "place" if places else "plan", {"placer": form["monde"] or "oui"}
 
     def _do_carte_ecarter(self, desk: Desk, form):
         self._check(desk, form, "ecarter")
@@ -606,6 +643,35 @@ class Board:
         self._check(desk, form, "fichier")
         self._annexes.remove_file(desk.account, form["id"])
         return "retire", {}
+
+
+def _repeated(desk: Desk, form: dict[str, str]) -> Optional[Order]:
+    """Le même ordre sans quantité, déjà préparé : le répéter ne peut rien ajouter et bloquerait souvent l'envoi."""
+    if form.get("operation") != "ajouter" or form.get("quantite") or "chemin" in form:
+        return None
+    wanted = form.get("action"), form.get("sujet"), form.get("cible") or None
+    return next((o for o in desk.draft.orders if o.amount is None and not isinstance(o, RouteOrder)
+                 and (o.action.value, o.subject, o.target or None) == wanted), None)
+
+
+def _cell(values) -> tuple[int, int]:
+    cell = tuple(values.get(axis, "") for axis in "xy")
+    if not all(fullmatch(r"-?[0-9]{1,2}", n) for n in cell):
+        raise ValueError("saisie")
+    return int(cell[0]), int(cell[1])
+
+
+def _placed(scene: Scene, world: str, cell: tuple[int, int]) -> dict[str, WorldNote]:
+    """Toutes les places de la carte affichée, avec ce monde sur une case libre."""
+    plan = layout(scene.view.worlds, scene.notes)
+    if cell not in {plan.noted(free) for free in plan.free(world)}:
+        raise ValueError("saisie")
+    notes = {key: replace(note, x=None, y=None) for key, note in scene.notes.items()}
+    for ident, drawn in plan.grid.items():
+        x, y = cell if ident == world else plan.noted(drawn)
+        if max(abs(x), abs(y)) <= MAX_CELL:
+            notes[ident] = replace(notes.get(ident, WorldNote()), x=x, y=y)
+    return notes
 
 
 def multipart(environ) -> dict[str, tuple[str, bytes]]:

@@ -1013,7 +1013,7 @@ def validate(
             else:
                 claims = conversions if o.action is Action.CONVERT_VI_TO_INDUSTRY else expenses
                 claims[o.subject].append(o)
-                if not _industry_role(details):
+                if not (_industry_role(details) or own_role):  # La fiche suffit (NBL-D257).
                     diagnostics.append(Diagnostic("condition", "cout_classe_non_publie", (o.id,)))
         elif o.action is Action.EMIGRATE_ROBOTS:
             # Lot R6 (R02 § IV.2 p. 15, § VII.4 p. 44) : « M_m E x R M_n » (NBL-D90 à NBL-D93). Le monde d'arrivée

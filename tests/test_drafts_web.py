@@ -60,7 +60,7 @@ class DraftWeb(unittest.TestCase):
         self.assertIn("Ordres du tour 04", body)
         self.assertIn("Non déposé", body)
         self.assertLess(body.index('data-monde="A0"'), body.index('data-monde="N"'))
-        self.assertEqual(body.count("Émigrer de A0 vers N"), 1)
+        self.assertEqual(body.count("Émigrer des non-convertis de A0 vers N"), 1)
         self.assertEqual(body.count("Déplacer FA de A0 vers N"), 1)
         self.assertEqual(body.count("Convertir des VP en VI sur N"), 1)
         self.assertIn("Possession et protections à vérifier", body)
@@ -123,7 +123,7 @@ class DraftWeb(unittest.TestCase):
         self.order(Action.EMIGRATE, "A0", cible="N", quantite=5)
         self.assertEqual(self.command("apercu", revision=0)["status"], "409 Conflict")
         self.assertEqual(self.drafts.read(ACCOUNT_B, VIEW_B).orders, ())
-        self.assertNotIn("Émigrer de A0 vers N", self.open(account=ACCOUNT_B)["body"])
+        self.assertNotIn("Émigrer des non-convertis de A0 vers N", self.open(account=ACCOUNT_B)["body"])
         headers = self.open()["headers"]
         self.assertIn("form-action 'self'", headers["Content-Security-Policy"])
         self.assertIn("no-store", headers["Cache-Control"])
@@ -141,7 +141,7 @@ class DraftWeb(unittest.TestCase):
         current = self.open()
         self.assertIn("Ordres du tour 05", current["body"])
         self.assertNotIn("Aucune capture garantie", current["body"])
-        self.assertNotIn("Émigrer de A0 vers N", current["body"])
+        self.assertNotIn("Émigrer des non-convertis de A0 vers N", current["body"])
         stale = self.command("apercu", rapport=3, revision=previous.revision, jeton=previous.token)
         self.assertEqual(stale["status"], "404 Not Found")
 
