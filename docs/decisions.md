@@ -8558,8 +8558,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Décision** (`complet/1`) : une flotte chargée lance des robots ou construit la bombe, et une flotte qui porte la bombe charge
   des populations. Les VC transformés libèrent leur place : l'excédent est perdu comme dans NBL-D367. La bombe n'occupe aucune
   place. Le rapport du propriétaire montre la bombe et la cargaison (`OwnLoadedBombFleet`).
-- **Gardé** : le dépôt refuse encore une cession, un sondage ou une MEVA qui ne laisserait pas la place de la cargaison ; le joueur
-  peut la décharger d'abord, et ce refus lui évite une perte par mégarde.
+- **Gardé alors, levé par NBL-D376** : le dépôt refusait une cession, un sondage ou une MEVA qui ne laisserait pas la place de la
+  cargaison.
 - **Remplace** pour ce profil une partie de NBL-D113. **Tests** : `tests/test_regles_trous_noirs_cargaisons.py`.
 
 ## NBL-D369 — Ordres d'un monde vidé à l'ouverture du tour (acceptée le 24 décembre 2026)
@@ -8623,6 +8623,31 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Décision** : l'écran propose des ordres utiles d'après le rapport et le brouillon. Aucun n'est ajouté sans clic du joueur, et un
   ordre ajouté passe la même validation que les autres. Les rappels avant l'envoi mènent au monde concerné et peuvent être écartés.
 - **Tests** : `tests/test_board_web.py`.
+
+## NBL-D376 — Cargaison excédentaire d'une flotte qui se sépare de vaisseaux (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § V.1 p. 22, § V.3 p. 23, § V.4 p. 25 (« tous les transferts sont simultanés »), § VI.6.2 p. 33 ; NBL-D10
+  (sondage : excédent de MP perdu), NBL-D350, NBL-D367. R02 ne dit pas ce que devient la cargaison qui n'a plus de place.
+- **Décision** (`complet/1`) : une flotte chargée sonde (poids 2), cède ou transforme des vaisseaux (poids 11) et fait une MEVA
+  (poids 12) sans condition de place. La cargaison qui ne tient plus est perdue : les MP d'abord, puis non-convertis, convertis
+  et robots au prorata. La place se mesure une fois tous les transferts faits, vaisseaux reçus compris, à la CAR du moment. Ces
+  pertes ne donnent ni points ni martyrs, faute d'auteur.
+- **Déchargement après un sondage** : un ordre qui demande plus que ce qui reste à bord décharge le reste.
+- **Dépôt** : l'ordre est accepté et l'aperçu prévient (`cargaison_excedentaire_perdue`) quand l'excédent serait perdu.
+- **Remplace** pour ce profil NBL-D117, NBL-D287, NBL-D292 et le refus gardé par NBL-D368.
+- **Tests** : `CargoLossTests` de `tests/test_regles_cadeau_converti_et_place.py` et de `tests/test_partie_complete_garde.py`.
+
+## NBL-D377 — Cadeau d'un monde entièrement converti (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § VII.3.6 pp. 43–44 (tout monde s'offre, avec ce qu'il porte) ; § VII.4 p. 44 (« Un monde où la population est
+  entièrement convertie est automatiquement capturé par le missionnaire ») ; § VIII.1 p. 47 (capture au poids 15, cadeaux au
+  poids 17) ; NBL-D48, NBL-D320.
+- **Décision** (`complet/1`) : le cadeau s'applique. Le destinataire possède le monde jusqu'à la capture du tour suivant, qui le rend
+  à sa Foi, comme un monde rendu entièrement converti par un pillage. Il le garde s'il en déconvertit une partie avant.
+- **Contrôle** : le résultat d'un tour n'admet un monde entièrement converti hors de sa Foi que s'il vient d'être pillé ou offert ;
+  l'instantané, qui ne dit pas lequel a été offert, admet tout monde possédé. Un monde neutre reste refusé.
+- **Aperçu** : le Missionnaire est prévenu que le monde lui reviendra (`monde_converti_offert_repris_par_sa_foi`).
+- **Tests** : `ConvertedGiftTests` de `tests/test_regles_cadeau_converti_et_place.py`.
 
 ## Hors périmètre de la référence documentaire
 

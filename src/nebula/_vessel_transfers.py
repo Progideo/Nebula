@@ -37,12 +37,13 @@ class TransferAttempt:
 
 def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Action", VesselTransfer],
                           worlds: dict[str, "World"], fleets: dict[str, "Fleet"], players: dict[str, "Player"], *,
-                          refuse_neutral: bool = False):
+                          refuse_neutral: bool = False, overflow: bool = False):
     """Seuls les stocks du début du poids 11 peuvent être réservés.
 
     Les types, l'orbite et l'existence des deux extrémités sont déjà contrôlés.
     La possession du monde source, elle, peut avoir changé au poids 5. `refuse_neutral` (NBL-D351) : des vaisseaux
     versés aux protections d'un monde neutre rendent l'ordre sans effet, avec un motif, au lieu de lever.
+    `overflow` (NBL-D376) : la cargaison peut dépasser la place restante, l'appelant retire l'excédent.
     """
     original = {True: worlds, False: fleets}
     withdrawals, deliveries = defaultdict(Counter), defaultdict(Counter)
@@ -94,7 +95,7 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
             # contribuent immédiatement, pas les livraisons entre flottes.
             capacity = (vc + (vt + local_vt[ident]) * players[source.owner].car
                         if ident in merchant_sources else vc + vt)
-            if source.cargo_mp > capacity:
+            if not overflow and source.cargo_mp > capacity:
                 raise TransferOutsideSlice("cargaison_transfert_hors_tranche")
         after[is_world][ident] = replace(source, **remainder)
     for (is_world, ident), quantities in sorted(deliveries.items()):

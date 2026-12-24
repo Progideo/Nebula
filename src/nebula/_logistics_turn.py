@@ -35,11 +35,12 @@ def repeated_logistics(orders: tuple["Order", ...]) -> tuple[tuple[str, ...], ..
 def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dict[str, "Fleet"],
             players: dict[str, "Player"], *, loading: bool,
             loading_grants: Optional[frozenset[tuple[str, str]]] = None,
-            allocate=None, occupied=None) -> tuple[MpTransfer, ...]:
+            allocate=None, occupied=None, partial=False) -> tuple[MpTransfer, ...]:
     """Stocks et capacité sont lus avant toute exécution de cette phase.
 
     `occupied` : place déjà prise par d'autres cargaisons, par flotte (lot C1 : non-convertis
-    transportés, NBL-D109) ; `None` dans les autres profils.
+    transportés, NBL-D109) ; `None` dans les autres profils. `partial` (`complet/1`, NBL-D376) : un déchargement
+    prend ce qui reste à bord quand un sondage a fait perdre une part de la cargaison.
     """
     plans = []
     total_loads = Counter()
@@ -61,6 +62,8 @@ def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dic
         if available < 0:
             raise LogisticsOutsideSlice("capacite_logistique_hors_tranche")
         amount = available if order.amount is None else order.amount
+        if partial and not loading:
+            amount = min(amount, available)
         if amount > available:
             raise LogisticsOutsideSlice("quantite_chargement_mp_hors_tranche" if loading
                                         else "quantite_dechargement_mp_hors_tranche")

@@ -1595,6 +1595,13 @@ Jihad. Restent hors tranche : tirs, robots et cargaisons de populations sur une 
   reprise, et le tour suivant ne s'ouvrait plus ; corrigé par un champ distinctif. Corrigés aussi : « D x P » ne compte plus les
   robots au dépôt, un trou noir connu est signalé dans le formulaire d'itinéraire et l'aperçu.
 
+### 5.15 Deux dernières limites de la revue
+
+- **Règles** : NBL-D376 (cargaison excédentaire perdue au sondage, au transfert et à la MEVA) et NBL-D377 (cadeau d'un monde
+  entièrement converti).
+- **Mesure** : 92 parties (`tests/parties_entieres_mesure.py`, graines 201 à 204) et 103 parties forçant ces ordres : 195
+  terminées, aucun cas non prévu sur 3 900 tours, 840 reprises exactes, 840 tours conformes au rejeu.
+
 ## 6. Risques principaux
 
 1. **Persistance en XL** : environ 3 s par lecture et 7 s par dépôt au tour 15, en croissance linéaire. Sans S4,

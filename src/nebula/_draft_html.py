@@ -364,7 +364,8 @@ _DIAGNOSTICS = {
                                       "vaisseaux.",
     "propriete_du_marche_hors_tranche": "Ce marché est neutre ou peut changer de propriétaire ce tour : la livraison "
                                         "n’est pas encore prise en charge.",
-    "place_apres_meva_a_verifier": "La cargaison doit encore tenir dans la flotte après ces MEVA, à votre CAR.",
+    "cargaison_excedentaire_perdue": "Les vaisseaux restants n’auront pas la place de toute la cargaison : l’excédent "
+                                     "sera perdu, les MP d’abord, puis les populations et les robots.",
     "mine_robotisee_main_d_oeuvre_hors_tranche": "Une avance minière sur ce monde robotisé demande assez de robots "
                                                  "pour ses industries et une extraction de 10 MP.",
 }
@@ -411,6 +412,9 @@ _CONDITIONS = {
                                               "cargaison, la demi-unité aux non-convertis.",
     "convertis_de_sa_foi_au_poids_13": "Seuls vos convertis présents au poids 13 sont chargés, jamais ceux "
                                        "d’une autre Foi.",
+    "monde_converti_offert_repris_par_sa_foi": "Ce monde est entièrement converti à votre Foi : il vous reviendra à la "
+                                               "capture du tour suivant, sauf si son nouveau propriétaire le "
+                                               "déconvertit en partie.",
     "monde_entierement_converti_a_verifier": "Les convertis d’une autre Foi restent sur le monde : après la "
                                              "conversion, il peut être entièrement converti et passer à cette Foi "
                                              "à l’étape de capture.",

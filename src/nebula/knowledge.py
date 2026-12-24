@@ -1276,7 +1276,7 @@ def validate(
         fleet = fleets[ident]
         if len(ids) > fleet.vc:
             diagnostics.append(Diagnostic("erreur", "vc_de_sondage_insuffisants", tuple(ids)))
-        elif not probe_cargo_supported(fleet.vc, fleet.vt, fleet.cargo_mp, len(ids)):
+        elif not complete_supported(profile) and not probe_cargo_supported(fleet.vc, fleet.vt, fleet.cargo_mp, len(ids)):
             if probe_surplus_supported(profile):
                 diagnostics.append(Diagnostic("condition", "cargaison_apres_sondage_a_verifier", tuple(ids)))
             else:
@@ -1297,7 +1297,9 @@ def validate(
     for ident, ids in sorted(all_withdrawals.items()):
         fleet = fleets[ident]
         capacity = ships_after_construction(fleet) - known_withdrawals[ident] + local_vt[ident]
-        if ident not in insufficient and fleet.cargo_mp - known_unloads[ident] > capacity:
+        # `complet/1` : l'excédent est perdu, `_complete_guard.cargo_loss_diagnostics` prévient (NBL-D376).
+        if (not complete_supported(profile) and ident not in insufficient
+                and fleet.cargo_mp - known_unloads[ident] > capacity):
             remaining_vt = (own_stock(fleet, "vt") + local_vt[ident]
                             - sum(o.amount for o in fleet_claims.get((ident, "vt"), ())))
             if ident in merchant_sources and remaining_vt > 0:
@@ -2382,6 +2384,10 @@ def preview(
             found += ("monde_d_autrui_pris_ou_vide_au_poids_5",)
         elif order.id in followers:
             found += ("possession_apres_dechargement_de_robots_a_verifier",)
+        if complete_supported(profile) and order.action is Action.GIFT_WORLD:
+            details = own_worlds.get(order.subject)
+            if isinstance(details, CONVERTED_DETAILS) and details.converts == details.population:
+                found += ("monde_converti_offert_repris_par_sa_foi",)  # NBL-D377
         if convert_cargo_supported(profile) and order.action in (Action.LOAD_POPULATION, Action.LOAD_POPULATIONS):
             # Lot C5 (R02 § VI.4.2, § VII.4 p. 44, NBL-D48) : les non-convertis chargés au poids 13 quittent un
             # monde où restent les convertis d'une autre Foi ; avec la conversion du poids 15 (ses convertis, des
