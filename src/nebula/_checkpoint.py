@@ -21,7 +21,7 @@ from .espionage import OwnStatistics, PublishedSurvey, Survey, SurveyEntry
 from .report_mentions import FleetTrail
 from .knowledge import (
     BombDetailedFleet, BombedWorldIntel, BombTotalFleet, OwnBombFleet, OwnConvertFleet, OwnMixedFleet, OwnPopulationFleet,
-    OwnRobotFleet,
+    OwnLoadedBombFleet, OwnRobotFleet,
     DetailedFleet, Knowledge, OwnBlackHoleOutcome, OwnFleet, OwnMpLoadOutcome, OwnOutcome, OwnPosturedFleet, OwnScore,
     OwnUnforeseenOutcome, TotalFleet,
 )
@@ -140,7 +140,7 @@ _RECORDS = frozenset((
     JihadLedger, Jihad, WorldRecord, JihadIntel,
     BombLedger, OwnBombFleet, BombDetailedFleet, BombTotalFleet, BombedWorldIntel,
     PopulationCargo, OwnPopulationFleet, ConvertCargo, OwnConvertFleet, RobotCargo, OwnRobotFleet,
-    OwnMixedFleet,
+    OwnMixedFleet, OwnLoadedBombFleet,
     OwnStatistics, Survey, SurveyEntry, PublishedSurvey, FleetTrail,
 ))
 _ENUMS = frozenset((Action, Mode, Role, TreasureLocation, SpecialTreasure))
@@ -176,6 +176,8 @@ def _encode_extra(value):
                     record.pop(name)
         if cls is _Freeze and value.name_binding is None:
             record.pop("name_binding")
+        if cls is BlackHolePassage and not value.people_lost:
+            record.pop("people_lost")
         if cls is Resolution and not value.surveys:
             record.pop("surveys")
         if cls in (Snapshot, Resolution):
@@ -198,7 +200,7 @@ _LEDGERS = frozenset(("plunder_grants", "mp_loading_grants", "treasures", "explo
                       "convert_cargo", "robot_cargo", "alliance_grants"))
 _REPORT_EXTRAS = (frozenset(("known_names", "known_military", "jihad", "statistics", "surveys", "trails")),
                   frozenset(("jihad", "statistics")))
-_OMISSIBLE = {PublishedReport: _REPORT_EXTRAS, PublishedTreasureReport: _REPORT_EXTRAS,
+_OMISSIBLE = {BlackHolePassage: (frozenset(("people_lost",)), frozenset()), PublishedReport: _REPORT_EXTRAS, PublishedTreasureReport: _REPORT_EXTRAS,
               _Freeze: (frozenset(("name_binding",)),) * 2, Snapshot: (_LEDGERS,) * 2, Resolution: (_LEDGERS | {"surveys"}, _LEDGERS)}
 
 

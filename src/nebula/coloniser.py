@@ -353,6 +353,10 @@ ROBOT_TRANSFORMS = MappingProxyType({
     Action.ROBOTS_TO_INDUSTRY: ("industries", 12),
 })
 ROBOT_ACTIONS = frozenset(ROBOT_TRANSFORMS) | {Action.BUILD_ROBOTS}
+# NBL-D369 : ordres d'un monde qui exigent sa possession dès l'ouverture (poids 1 à 6, et tirs de ses protections).
+OPENING_WORLD_ORDERS = (BUILD_ACTIONS | frozenset(ALL_RESEARCH_ACTIONS) | INDUSTRY_ACTIONS | frozenset(WORLD_PROBES)
+                        | EMIGRATIONS | ROBOT_ACTIONS | BATTERY_FIRES
+                        | {Action.SUPPRESS_AMBUSH, Action.SPY, Action.RAISE_POPULATION_CAP, Action.EMIGRATE_ROBOTS})
 
 
 @dataclass(frozen=True)
@@ -2179,7 +2183,7 @@ def check_population_cargo(cargo, players, fleets, carriers=frozenset()) -> dict
             raise InvalidTurn("cargaison_populations_invalide")
         if fleet.cargo_mp + entry.count > fleet.vc + fleet.vt * players[fleet.owner].car:
             raise InvalidTurn("cargaison_populations_au_dela_de_la_capacite")
-        if entry.fleet in carriers:
+        if entry.fleet in carriers:  # `carriers` vide dans `complet/1` (NBL-D368).
             raise UnsupportedScenario("cargaison_populations_et_bombe_hors_tranche")
     return {entry.fleet: entry.count for entry in cargo}
 
@@ -2232,7 +2236,7 @@ def check_robot_cargo(cargo, players, fleets, population=MappingProxyType({}), c
             raise InvalidTurn("cargaison_robots_invalide")
         if fleet.cargo_mp + population.get(entry.fleet, 0) + entry.count > fleet.vc + fleet.vt * owner.car:
             raise InvalidTurn("cargaison_populations_au_dela_de_la_capacite")
-        if entry.fleet in carriers:
+        if entry.fleet in carriers:  # `carriers` vide dans `complet/1` (NBL-D368).
             raise UnsupportedScenario("cargaison_populations_et_bombe_hors_tranche")
     return {entry.fleet: entry.count for entry in cargo}
 
@@ -2416,12 +2420,13 @@ def _check_snapshot(state):
     elif state.bombs is not None:
         raise UnsupportedScenario("bombes_hors_tranche")
     if population_cargo_supported(state.profile):
-        population = check_population_cargo(state.population_cargo, players, fleets,
-                                            frozenset(state.bombs.fleets) if state.bombs is not None else frozenset())
+        carriers = (frozenset() if state.bombs is None or complete_supported(state.profile)  # NBL-D368
+                    else frozenset(state.bombs.fleets))
+        population = check_population_cargo(state.population_cargo, players, fleets, carriers)
         if convert_cargo_supported(state.profile):
             check_convert_cargo(state.convert_cargo, players, fleets, population)
         if robot_cargo_supported(state.profile):
-            check_robot_cargo(state.robot_cargo, players, fleets, population, frozenset(state.bombs.fleets))
+            check_robot_cargo(state.robot_cargo, players, fleets, population, carriers)
     elif state.population_cargo is not None:
         raise UnsupportedScenario("cargaison_populations_hors_tranche")
     if state.convert_cargo is not None and not convert_cargo_supported(state.profile):
@@ -2815,7 +2820,8 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None, ope
                 raise InvalidTurn("dep_insuffisant")
             if not connected_path(fleet.world, o.path, graph):
                 raise InvalidTurn("trajet_liaison_invalide")
-            if any(worlds[step].kind == "trou_noir" for step in o.path):
+            if (any(worlds[step].kind == "trou_noir" for step in o.path)
+                    and not complete_supported(state.profile)):  # NBL-D367.
                 raise UnsupportedScenario("traversee_trou_noir_hors_tranche")
         else:
             fleet = fleets.get(o.subject)
@@ -3576,18 +3582,36 @@ def _apply_world_names(initial_worlds, worlds, frozen_orders, events, outcome, *
             events.append(Event("16", "nommage_monde", world.id, order.player))
 
 
-def _trim_cargo(phase, order, fleets, car, events) -> None:
+def _shed_people(fleet, car, living) -> tuple[int, int, int]:
+    """NBL-D367, NBL-D368 (`complet/1`) : retire des registres `living` (non-convertis, convertis, robots à bord) ce qui
+    ne tient plus dans la flotte, au prorata (NBL-D342), et rend les pertes."""
+    held = tuple(cargo.get(fleet.id, 0) for cargo in living)
+    excess = sum(held) - fleet.vc - fleet.vt * car
+    if excess <= 0:
+        return 0, 0, 0
+    lost = split_mixed_loss(excess, held)
+    for cargo, amount in zip(living, lost):
+        if amount:
+            cargo[fleet.id] -= amount
+    return lost
+
+
+def _trim_cargo(phase, order, fleets, car, events, living) -> None:
     """NBL-D350 (`complet/1`) : les MP qui ne tiennent plus dans une flotte dont des VC se sont transformés sont perdues,
-    comme au sondage (NBL-D10)."""
+    comme au sondage (NBL-D10), puis les populations et robots à bord (`living`, NBL-D368)."""
     fleet = fleets[order.subject]
-    lost = fleet.cargo_mp - min(fleet.cargo_mp, fleet.vc + fleet.vt * car)
+    for kind, amount in zip(("n", "c", "r"), _shed_people(fleet, car, living)):
+        if amount:
+            events.append(Event(phase, f"perte_{kind}_transformation", fleet.id, order.player, amount=amount))
+    room = fleet.vc + fleet.vt * car - sum(cargo.get(fleet.id, 0) for cargo in living)
+    lost = fleet.cargo_mp - min(fleet.cargo_mp, room)
     if lost:
         fleets[fleet.id] = replace(fleet, cargo_mp=fleet.cargo_mp - lost)
         events.append(Event(phase, "perte_mp_transformation", fleet.id, order.player, amount=lost))
 
 
 def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, captured, events, outcome, deferred=None, *,
-                           cars=None):
+                           cars=None, living=()):
     """Lot R5 : robots lancés au poids 14 et conflits sur chaque monde (R02 § VI.5.1 pp. 31–32, § VII.4).
 
     Chaque flotte transforme x/2 VC en x robots ; les VC qu'elle a perdus sous le feu du même poids sont
@@ -3605,7 +3629,8 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
     conflits ne sont pas résolus ici : `deferred[monde]` reçoit les forces lancées, pour `_resolve_deferred_attacks`
     après les bombes.
 
-    `cars` (`complet/1`, NBL-D350) : CAR de chaque joueur ; la flotte peut porter des MP, l'excédent est perdu.
+    `cars` (`complet/1`, NBL-D350) : CAR de chaque joueur ; la flotte peut porter une cargaison, l'excédent est perdu ;
+    `living` : registres des populations et robots à bord.
     """
     launched = defaultdict(int)
     forces = defaultdict(Counter)
@@ -3629,7 +3654,7 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
         outcome(o)
         events.append(Event("14", "attaque_robots", o.subject, o.player, now.world, robots))
         if cars is not None:
-            _trim_cargo("14", o, fleets, cars[o.player], events)
+            _trim_cargo("14", o, fleets, cars[o.player], events, living)
         launched[now.world] += robots
         forces[now.world][o.player] += robots
     robotized = set(robotized)
@@ -4118,14 +4143,14 @@ def _resolve_bombs(orders, worlds, fleets, players, robotized, carriers, bombed_
     return frozenset(robotized)
 
 
-def _build_bombs(orders, fleets, players, carriers, events, outcome, *, complete=False):
+def _build_bombs(orders, fleets, players, carriers, events, outcome, *, complete=False, living=()):
     """Lot R7 : « F_f C BOMBE » au poids 15, après les combats (R02 § VII.1.4 p. 39, § VIII.1 p. 47, NBL-D96).
 
     La flotte transforme 25 de ses VC du poids 15 en une bombe qu'elle transporte ensuite ; avec moins de 25
     VC (pertes au combat comprises), rien n'est construit. Une flotte que la construction viderait, ou dont
     la cargaison dépasserait la place restante, est hors tranche (enveloppe D15, délestage D19). `complete`
     (`complet/1`, NBL-D350) : la flotte vidée porte sa bombe (§ VII.1.4 : « une flotte vide (sans vaisseaux) ») et suit
-    l'étape de capture ; les MP excédentaires sont perdues.
+    l'étape de capture ; la cargaison excédentaire est perdue (`living` : populations et robots à bord, NBL-D368).
     """
     for o in orders:
         if o.action is not Action.BUILD_BOMB:
@@ -4144,7 +4169,7 @@ def _build_bombs(orders, fleets, players, carriers, events, outcome, *, complete
         outcome(o)
         events.append(Event("15", "construction_bombe", f.id, o.player, f.world))
         if complete:
-            _trim_cargo("15", o, fleets, players[o.player].car, events)
+            _trim_cargo("15", o, fleets, players[o.player].car, events, living)
 
 
 def _allies_by_declarant(grants):
@@ -4408,7 +4433,7 @@ def population_cargo_holds(fleets, players, cargo) -> dict[str, tuple[int, int, 
 
 
 def population_cargo_refusals(orders, positions, loaded, carriers, holds=None, *,
-                              contention=True) -> dict[str, tuple[str, ...]]:
+                              contention=True, mixed=False) -> dict[str, tuple[str, ...]]:
     """Lots C1 et C2 (NBL-D113, NBL-D117) : ordres hors tranche d'après les seules flottes de l'auteur et ses ordres.
 
     Partagé par la résolution et le dépôt (même fonction, mêmes codes). `positions` : monde d'orbite de
@@ -4426,6 +4451,8 @@ def population_cargo_refusals(orders, positions, loaded, carriers, holds=None, *
     - `chargements_populations_concurrents_hors_tranche` : un même joueur charge des populations sur un
       même monde avec deux flottes ou plus (partage du stock de population, lot C3) ; `contention=False` dans
       `cargaison-populations/2`, où le stock est partagé (NBL-D122).
+
+    `mixed` (`complet/1`, NBL-D368) : robots lancés, bombe et cargaison vivante vont ensemble sur une flotte.
     """
     loading = {o.subject for o in orders if o.action in POPULATION_LOADS}
     refused = defaultdict(set)
@@ -4439,8 +4466,8 @@ def population_cargo_refusals(orders, positions, loaded, carriers, holds=None, *
             ship = "vc" if a is Action.PROBE_VC else transfer.source_ship
             withdrawn[o.subject][ship] += amount if type(amount) is int and amount > 0 else 0
             shrinking[o.subject].add(o.id)
-        if ((a in (Action.ROBOT_ATTACK, Action.BUILD_BOMB) and o.subject in (loaded | loading))
-                or (a in POPULATION_LOADS and o.subject in carriers)):
+        if not mixed and ((a in (Action.ROBOT_ATTACK, Action.BUILD_BOMB) and o.subject in (loaded | loading))
+                          or (a in POPULATION_LOADS and o.subject in carriers)):
             refused[POPULATION_CARGO_SHRINK].add(o.id)
         if a in POPULATION_LOADS and o.subject in positions:
             by_site[o.player, positions[o.subject]].append(o.id)
@@ -5260,6 +5287,13 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _opening_population(state, worlds, draw, events, converts if conversion_enabled else None, robotized)
         if complete_supported(state.profile):  # NBL-D349 : une mine dont toute la population meurt devient neutre.
             _follow_mines(worlds, {ident: w.owner for ident, w in worlds.items()}, ())
+            # NBL-D369 : un monde que sa surpopulation vide est neutre avant le poids 1, ses ordres sont sans effet.
+            emptied = {w.id for w in state.worlds if w.owner is not None and worlds[w.id].owner is None}
+            void = {o.id for o in orders if o.subject in emptied and o.action in OPENING_WORLD_ORDERS}
+            for o in orders:
+                if o.id in void:
+                    outcome(o, "possession_requise")
+            orders = tuple(o for o in orders if o.id not in void)
         frame("initialisation")
     if capture_supported(state.profile):
         if plunder_declarations_supported(state.profile):
@@ -5339,7 +5373,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         cargo_refusals = population_cargo_refusals(orders, {f.id: f.world for f in fleets.values()},
                                                    frozenset(i for i, n in people.items() if n), frozenset(carriers),
                                                    population_cargo_holds(fleets, players, people),
-                                                   contention=not rights_enabled)
+                                                   contention=not rights_enabled,
+                                                   mixed=complete_supported(state.profile))
         if cargo_refusals:
             raise UnsupportedScenario(next(iter(cargo_refusals)))
     for o in orders:
@@ -6210,13 +6245,19 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 continue
             f = fleets[o.subject]
             if f.vc + f.vt:
-                passages[f.id] = plan_black_hole_passage(state.game, state.turn, f, o.target, ordinary_ids,
-                                                        players[o.player].car, draw)
+                passages[f.id] = plan_black_hole_passage(
+                    state.game, state.turn, f, o.target, ordinary_ids, players[o.player].car, draw,
+                    carried_people().get(f.id, 0) if complete_supported(state.profile) else 0)
+
+    def route_steps(order):
+        # NBL-D367 : un trajet s'arrête au premier trou noir ; la flotte sort sur un monde au hasard.
+        holes = [index for index, step in enumerate(order.path) if worlds[step].kind == "trou_noir"]
+        return order.path[:holes[0] + 1] if holes else order.path
 
     # Les interactions sont examinées avant tout saut, sur le même état.
     ambushes = {}
     if any(o.action is Action.ROUTE for o in orders):
-        eligible = tuple((o, o.path if o.action is Action.ROUTE else
+        eligible = tuple((o, route_steps(o) if o.action is Action.ROUTE else
                           (passages[o.subject][0].exit if o.subject in passages else o.target,))
                          for o in orders if o.action in MOVEMENTS and fleets[o.subject].vc + fleets[o.subject].vt)
         # NBL-D355 : « une flotte offerte en cadeau peut au tour où elle est offerte faire une embuscade » (p. 45).
@@ -6280,6 +6321,20 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                 destructions.append((worlds[author].owner, author, o.player, o.subject, amount,
                                                      author))
 
+    def enter_black_hole(order, fleet, planned):
+        passage, arrived = planned
+        accept_treasure_black_hole(order, fleet, arrived, passage)
+        fleets[fleet.id] = arrived
+        outcomes.append(BlackHoleOutcome(order.id, order.player, "14", True, passage))
+        events.append(Event("14", "traversee_trou_noir", fleet.id, order.player, passage.entrance))
+        events.append(Event("14", "sortie_trou_noir", fleet.id, order.player, passage.exit))
+        people = (_shed_people(arrived, players[order.player].car, (population_cargo, aboard, robot_cargo))
+                  if complete_supported(state.profile) else (0, 0, 0))  # NBL-D367
+        for kind, amount in (("vc", passage.vc_lost), ("vt", passage.vt_lost), ("mp", passage.mp_lost),
+                             *zip(("n", "c", "r"), people)):
+            if amount:
+                events.append(Event("14", f"perte_{kind}_trou_noir", fleet.id, order.player, amount=amount))
+
     # Poids 14 : seul le contenu de la flotte à cette phase rend le saut possible.
     for o in orders:
         if o.action in MOVEMENTS:
@@ -6288,31 +6343,31 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 outcome(o, "flotte_vide")
                 continue
             if f.id in passages:
-                passage, arrived = passages[f.id]
-                accept_treasure_black_hole(o, f, arrived, passage)
-                fleets[f.id] = arrived
-                outcomes.append(BlackHoleOutcome(o.id, o.player, "14", True, passage))
-                events.append(Event("14", "traversee_trou_noir", f.id, o.player, passage.entrance))
-                events.append(Event("14", "sortie_trou_noir", f.id, o.player, passage.exit))
-                for kind, amount in (("vc", passage.vc_lost), ("vt", passage.vt_lost), ("mp", passage.mp_lost)):
-                    if amount:
-                        events.append(Event("14", f"perte_{kind}_trou_noir", f.id, o.player, amount=amount))
+                enter_black_hole(o, f, passages[f.id])
                 continue
             ambush = ambushes.get(f.id) if o.action is Action.ROUTE else None
             # NBL-D167 : vidée par l'embuscade, la flotte est immobilisée au monde de l'embuscade (§ VII.1.5 p. 40),
             # comme une fuite interceptée (`flotte_vide`, `flottes-videes/1`) ; ses sauts jusque-là restent publiés.
             stopped = ambush is not None and not (ambush.survivor.vc + ambush.survivor.vt)
-            outcome(o, "flotte_vide" if stopped else None)
+            steps = route_steps(o) if o.action is Action.ROUTE else ()
+            engulfed = bool(steps) and not stopped and worlds[steps[-1]].kind == "trou_noir"
+            if not engulfed:
+                outcome(o, "flotte_vide" if stopped else None)
             if o.action is Action.ROUTE:
-                advance_treasure_orbit(o, f, o.path[ambush.step] if stopped else o.path[-1], ambush=ambush)
-                fleets[f.id] = replace(ambush.survivor if ambush else f,
-                                       world=o.path[ambush.step] if stopped else o.path[-1])
+                arrival = steps[ambush.step] if stopped else steps[-1]
+                advance_treasure_orbit(o, f, arrival, ambush=ambush)
+                fleets[f.id] = replace(ambush.survivor if ambush else f, world=arrival)
                 for leg in ambush_legs(ambush):
                     for kind, _, amount in leg.losses:
                         if kind in ("n", "c", "r"):  # NBL-D356
                             {"n": population_cargo, "c": aboard, "r": robot_cargo}[kind][f.id] -= amount
                 # Lot Q, bloc D (NBL-D243) : sauts, embuscades et pertes.
-                events.extend(route_trail(f.id, o.player, o.path, ambush, Event))
+                events.extend(route_trail(f.id, o.player, steps[:-1] if engulfed else steps, ambush, Event))
+                if engulfed:
+                    survivor = fleets[f.id]
+                    enter_black_hole(o, survivor, plan_black_hole_passage(
+                        state.game, state.turn, survivor, arrival, ordinary_ids, players[o.player].car, draw,
+                        carried_people().get(f.id, 0)))
             else:
                 advance_treasure_orbit(o, f, o.target)
                 fleets[f.id] = replace(f, world=o.target)
@@ -6373,7 +6428,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         bombed_now = {fleets[o.subject].world for o in orders if o.action is Action.DROP_BOMB}
         bombed_now &= {fleets[o.subject].world for o in attacks}
         deferred_attacks = dict.fromkeys(bombed_now, None) if bombed_now else None
-        trimmed = {"cars": {p.id: p.car for p in players.values()}} if complete_supported(state.profile) else {}
+        trimmed = {"cars": {p.id: p.car for p in players.values()},
+                   "living": (population_cargo, aboard, robot_cargo)} if complete_supported(state.profile) else {}
         before_robots = len(events)
         humans_here = {ident: w.population for ident, w in worlds.items() if ident not in robotized}
         robotized, attack_kills = (
@@ -6445,7 +6501,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _follow_mines(worlds, owners_at_fire, captured - captured_before_fire)  # NBL-D348
     frame("14")
     if bomb_enabled:
-        _build_bombs(orders, fleets, players, carriers, events, outcome, complete=complete_supported(state.profile))
+        _build_bombs(orders, fleets, players, carriers, events, outcome, complete=complete_supported(state.profile),
+                     living=(population_cargo, aboard, robot_cargo))
     converted_worlds = faith_worlds = frozenset()
     owners_before_capture = {ident: w.owner for ident, w in worlds.items()}
     fleets_before_capture = dict(fleets)
@@ -6887,7 +6944,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         final_fleets, final_players = {f.id: f for f in result.final.fleets}, {p.id: p for p in result.players}
         check_robot_cargo(result.robot_cargo, final_players, final_fleets,
                           check_population_cargo(result.population_cargo, final_players, final_fleets),
-                          frozenset(result.bombs.fleets))
+                          frozenset() if complete_supported(state.profile) else frozenset(result.bombs.fleets))
     if robots is not None:
         # Invariants de R3 sur l'état final : mondes robotisés possédés et peuplés.
         check_robots(result.robots, {w.id: w for w in result.final.worlds}, mines=complete_supported(state.profile))

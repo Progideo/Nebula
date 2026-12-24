@@ -400,7 +400,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             if details.population > 1:
                 options.extend(OrderChoice(Action.LOAD_POPULATION, f.id, conditional_loading=foreign_cargo)
                                for f in own_fleets
-                               if (f.vt or f.vc > f.cargo_mp + carried_population(f)) and not carries_bomb(f))
+                               if (f.vt or f.vc > f.cargo_mp + carried_population(f)) and (complete or not carries_bomb(f)))
         if (action_supported(profile, Action.LOAD_CONVERTS) and owned
                 and (complete or not details.mining_capacity)
                 and not robotized(details)):
@@ -412,7 +412,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                            if carried_population(f) + carried_converts(f))
             if details.population > 1:
                 roomy = tuple(f for f in own_fleets
-                              if (f.vt or f.vc > f.cargo_mp + carried_people(f)) and not carries_bomb(f))
+                              if (f.vt or f.vc > f.cargo_mp + carried_people(f)) and (complete or not carries_bomb(f)))
                 if mine and own_role in (None, "missionnaire"):
                     options.extend(OrderChoice(Action.LOAD_CONVERTS, f.id) for f in roomy)
                 options.extend(OrderChoice(Action.LOAD_POPULATIONS, f.id) for f in roomy)
@@ -428,7 +428,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             # sur son monde, sur celui d'un déclarant (« DP ») ou sur un monde neutre sans population.
             if owned and robotized(details) and details.population > 1:
                 options.extend(OrderChoice(Action.LOAD_ROBOTS, f.id) for f in own_fleets
-                               if (f.vt or f.vc > f.cargo_mp + carried_people(f)) and not carries_bomb(f))
+                               if (f.vt or f.vc > f.cargo_mp + carried_people(f)) and (complete or not carries_bomb(f)))
             if details.owner is not None or not lowest_population(details):
                 foreign = details.owner not in (None, view.player)
                 options.extend(OrderChoice(Action.UNLOAD_ROBOTS, f.id, conditional_loading=foreign,

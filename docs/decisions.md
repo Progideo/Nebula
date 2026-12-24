@@ -8531,6 +8531,44 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   reste inconnue. Une trace ne crée pas de rencontre.
 - **Tests** : `tests/test_regles_tactique_espionnage.py`.
 
+## NBL-D366 — Trajet qui repasse à son départ ou à son arrivée (acceptée le 24 décembre 2026)
+
+- **Source** : R02 § VII.1.5 p. 40 : un monde est traversé si la flotte y passe « et qu'il n'est ni au départ ni à l'arrivée du
+  déplacement ». § VII.1.5 : seule une flotte sans ordre exclusif embusque.
+- **Décision** (`complet/1`) : aucune embuscade sur le monde de départ ni sur celui d'arrivée, même si le trajet y repasse. Les
+  flottes qui se croisent sont en mouvement et ne s'embusquent pas ; plus aucun trajet croisé n'est refusé.
+- **Remplace** pour ce profil `embuscade_revisite_extremite_hors_tranche` et `interaction_en_trajet_hors_tranche`.
+- **Tests** : `tests/test_regles_trous_noirs_cargaisons.py`.
+
+## NBL-D367 — Trou noir sur un trajet, et cargaison vivante (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § III.3 p. 9 ; § V.3 p. 23 ; FAQ H01 et H02 ; NBL-D14, NBL-D115, NBL-D342.
+- **Décision** (`complet/1`) : un trajet s'arrête au premier trou noir, connu ou non. Les embuscades des mondes traversés avant lui
+  se calculent d'abord ; la flotte qui y survit perd de 0 à 100 % de ses vaisseaux et sort sur un monde tiré au hasard. La suite
+  du trajet est perdue, car la sortie n'a pas de lien avec le trou noir. Un trou noir connu peut terminer un trajet au dépôt et
+  dans le formulaire. Ce qui ne tient plus à bord est perdu : les MP d'abord, puis les populations et les robots au prorata. Ces
+  morts ne donnent ni points ni martyrs, faute d'auteur.
+- **Remplace** pour ce profil `traversee_trou_noir_hors_tranche` et le refus de NBL-D306.
+- **Tests** : `tests/test_regles_trous_noirs_cargaisons.py`.
+
+## NBL-D368 — Cargaison vivante, robots lancés et bombe sur une même flotte (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § V.3 p. 23 (« plusieurs types de cargaison sur la même flotte ; et ceci même si elles sont incompatibles ») ;
+  § VI.5.1 ; § VII.1.4 p. 39.
+- **Décision** (`complet/1`) : une flotte chargée lance des robots ou construit la bombe, et une flotte qui porte la bombe charge
+  des populations. Les VC transformés libèrent leur place : l'excédent est perdu comme dans NBL-D367. La bombe n'occupe aucune
+  place. Le rapport du propriétaire montre la bombe et la cargaison (`OwnLoadedBombFleet`).
+- **Gardé** : le dépôt refuse encore une cession, un sondage ou une MEVA qui ne laisserait pas la place de la cargaison ; le joueur
+  peut la décharger d'abord, et ce refus lui évite une perte par mégarde.
+- **Remplace** pour ce profil une partie de NBL-D113. **Tests** : `tests/test_regles_trous_noirs_cargaisons.py`.
+
+## NBL-D369 — Ordres d'un monde vidé à l'ouverture du tour (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § VII.4 p. 44 (« Un monde sans population est toujours neutre ») ; § VIII.1 p. 46.
+- **Décision** (`complet/1`) : si la surpopulation vide un monde avant le poids 1, ses ordres (`Z M_m`, sondages, constructions,
+  recherche, espions, émigrations, tirs) sont sans effet avec le motif `possession_requise`, au lieu d'un cas non prévu.
+- **Tests** : `tests/test_regles_trous_noirs_cargaisons.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

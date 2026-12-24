@@ -78,7 +78,6 @@ COMPLETE_CODES = frozenset((
     "propriete_du_marche_hors_tranche",
     "cargaison_transfert_hors_tranche",
     "mine_robotisee_main_d_oeuvre_hors_tranche",
-    "cargaison_populations_et_trou_noir_hors_tranche",  # Revue de S1 (B1, NBL-D306).
 ))
 
 

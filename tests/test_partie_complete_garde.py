@@ -203,17 +203,14 @@ class CheckpointTests(unittest.TestCase):
 
 
 class MeasureSampleTests(unittest.TestCase):
-    """Échantillon de `gardes_mesure.py complet` : aucune levée réelle d'un lot accepté, hors cas restants connus."""
-
-    # § 5.13 de `docs/partie-complete.md` : cas non encore écrit, qui rend l'ordre sans effet (NBL-D339).
-    KNOWN = "levee:UnsupportedScenario:traversee_trou_noir_hors_tranche"
+    """Échantillon de `gardes_mesure.py complet` : aucune levée réelle d'un lot accepté."""
 
     def test_complete_family_sample(self):
         import gardes_mesure
         table, stats = gardes_mesure.complet(5, 1)
         accepted = table[("complet/1", "(lots acceptés)")]
         self.assertGreater(accepted["lots_acceptes"], 0)
-        self.assertEqual(accepted["levees_reelles"] - accepted[self.KNOWN], 0, dict(accepted))
+        self.assertEqual(accepted["levees_reelles"], 0, dict(accepted))
 
 
 if __name__ == "__main__":

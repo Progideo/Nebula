@@ -192,6 +192,8 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
         # Lot O (NBL-D214) : un mouvement croisant peut subir lui-même une embuscade ordinaire, calculée sans le
         # trajet croisé (il ne fait que le croiser, NBL-D208 ; « chacune se prendra les dégâts », § VII.1.5 p. 40), si
         # son propre trajet remplit la condition de NBL-D213 : seule son auteure y reste en guerre, sans `Z m`.
+        if None in players:
+            continue  # NBL-D366 (`complet/1`) : toute flotte qui croise se déplace, donc n'embusque pas.
         if not _clear(order, path, attacks, suppressed, occupants, moving, alliances, tolerated, None in players) or any(
                 not _crossing_clear(o, p, attacks, suppressed, occupants, moving, alliances, tolerated, None in players)
                 for o, p in moves if o.subject in movers & set(attacks)):
@@ -285,6 +287,8 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
                              and (f.owner, victim.owner) not in alliances)
             if not shooters and shield is None:
                 continue
+            if None in players and ident in (victim.world, path[-1]):
+                continue  # NBL-D366 : un monde traversé « n'est ni au départ ni à l'arrivée du déplacement ».
             if ident in (victim.world, path[-1]):
                 raise AmbushOutsideSlice("embuscade_revisite_extremite_hors_tranche")
             if not extended:

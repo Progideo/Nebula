@@ -11,10 +11,13 @@ class BlackHolePassage:
     vc_lost: int
     vt_lost: int
     mp_lost: int
+    people_lost: int = 0  # Populations et robots à bord (`complet/1`, NBL-D367).
 
 
-def plan_black_hole_passage(game, turn, fleet, entrance, ordinary_ids, car, draw):
-    """Prend une flotte non vide et la liste triée complète des mondes ordinaires."""
+def plan_black_hole_passage(game, turn, fleet, entrance, ordinary_ids, car, draw, people=0):
+    """Prend une flotte non vide et la liste triée complète des mondes ordinaires.
+
+    `people` (`complet/1`, NBL-D367) : populations et robots à bord, gardés avant les MP comme sous un tir (NBL-D115)."""
     def pick(kind, bound, index=0):
         return draw((game, turn, "14", f"{kind}_trou_noir_d14", fleet.id, index), bound)
 
@@ -38,6 +41,9 @@ def plan_black_hole_passage(game, turn, fleet, entrance, ordinary_ids, car, draw
                 vc -= 1
             else:
                 vt -= 1
-    mp = min(fleet.cargo_mp, vc + vt * car)
-    passage = BlackHolePassage(fleet.id, entrance, destination, fleet.vc - vc, fleet.vt - vt, fleet.cargo_mp - mp)
+    room = vc + vt * car
+    kept = min(people, room)
+    mp = min(fleet.cargo_mp, room - kept)
+    passage = BlackHolePassage(fleet.id, entrance, destination, fleet.vc - vc, fleet.vt - vt, fleet.cargo_mp - mp,
+                               people - kept)
     return passage, replace(fleet, world=destination, vc=vc, vt=vt, cargo_mp=mp)
