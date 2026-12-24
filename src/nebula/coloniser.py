@@ -6227,8 +6227,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             try:
                 # Lot Q, bloc D (`extended`, NBL-D242 à NBL-D245) : embuscades multiples (Q21), protections (Q22),
                 # ordre exclusif (Q20) et `Z m` (Q24) sur un trajet croisé, là où le profil levait.
-                ambushes = plan_fleet_ambushes(eligible, fleets, ambush_worlds(orders, worlds, truces, fires.refused),
-                                               combatants,
+                guarded = ambush_worlds(orders, worlds, truces, fires.refused if fires is not None else ())
+                ambushes = plan_fleet_ambushes(eligible, fleets, guarded, combatants,
                                               exclusive,
                                               suppressed=suppressed_ambushes,
                                               fallback=combat_fallback_supported(state.profile),
