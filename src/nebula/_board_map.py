@@ -244,6 +244,11 @@ def _wraps(a, b, both_exact: bool, size, sizes) -> bool:
     return both_exact and max(dx, dy) > 1 or any(n and d > n // 2 for d, n in zip((dx, dy), sizes))
 
 
+def _ends(one: str, other: str = "") -> str:
+    """Mondes aux deux bouts d'un trait : il les suit quand le joueur en fait glisser un. Une amorce de bord n'en a qu'un."""
+    return f' data-a="{escape(one)}"' + (f' data-b="{escape(other)}"' if other else "")
+
+
 def _polyline(points, style, extra=""):
     path = " ".join(f"{x},{y}" for x, y in points)
     return f'<polyline class="{style}" points="{path}" marker-end="url(#pointe)"{extra}/>'
@@ -345,7 +350,7 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
         a, b = places[one], places[other]
         flaw = ' class="defaut"' if scene.proposed and (one, other) in scene.proposed else ""
         if not _wraps(grid[one], grid[other], one in exact and other in exact, scene.size, sizes):
-            drawn.append(f'<line{flaw} x1="{a[0]}" y1="{a[1]}" x2="{b[0]}" y2="{b[1]}"/>')
+            drawn.append(f'<line{flaw} x1="{a[0]}" y1="{a[1]}" x2="{b[0]}" y2="{b[1]}"{_ends(one, other)}/>')
             continue
         wrapped |= {(one, other), (other, one)}
         for start, end in ((one, other), (other, one)):
@@ -355,23 +360,23 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
                      for d, size in zip(gap(grid[start], grid[end], sizes), sizes)]
             step = [(d > 0) - (d < 0) for d in short]
             ex, ey = x + step[0] * PITCH * .47, y + step[1] * PITCH * .47
-            drawn.append(f'<line class="bord{" defaut" if flaw else ""}" x1="{x}" y1="{y}" x2="{ex:.0f}" y2="{ey:.0f}"/>'
-                         f'<text class="renvoi" x="{x + step[0] * PITCH * .52:.0f}" y="{y + step[1] * PITCH * .52:.0f}">'
+            drawn.append(f'<line class="bord{" defaut" if flaw else ""}" x1="{x}" y1="{y}" x2="{ex:.0f}" y2="{ey:.0f}"{_ends(start)}/>'
+                         f'<text class="renvoi" x="{x + step[0] * PITCH * .52:.0f}" y="{y + step[1] * PITCH * .52:.0f}"{_ends(start)}>'
                          f'{escape(end)}</text>')
     drawn.append('</g><g class="trajets passes">')
     for fleet, mine, worlds in scene.past:
         for one, other in zip(worlds, worlds[1:]):
             if one in places and other in places and one != other and (one, other) not in wrapped:
-                drawn.append(_polyline(_shifted(places, one, other), "passe mien" if mine else "passe"))
+                drawn.append(_polyline(_shifted(places, one, other), "passe mien" if mine else "passe", _ends(one, other)))
     drawn.append('</g><g class="trajets prevus">')
     for fleet, worlds in scene.planned:
         for one, other in zip(worlds, worlds[1:]):
             if one in places and other in places and (one, other) not in wrapped:
-                drawn.append(_polyline(_shifted(places, one, other, 9), "prevu"))
+                drawn.append(_polyline(_shifted(places, one, other, 9), "prevu", _ends(one, other)))
     drawn.append("</g>")
     if len(scene.route) > 1:
         drawn.append('<g class="trajets">' + "".join(
-            _polyline(_shifted(places, one, other, 0), "choisi") for one, other in zip(scene.route, scene.route[1:])
+            _polyline(_shifted(places, one, other, 0), "choisi", _ends(one, other)) for one, other in zip(scene.route, scene.route[1:])
             if (one, other) not in wrapped) + "</g>")
 
     for cell in free:

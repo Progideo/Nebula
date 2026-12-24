@@ -106,6 +106,24 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   here = await box(tile);
   const spots = () => page.locator(".case").evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
   const below = (await spots()).find(c => Math.abs(c.x - here.x) < 2 && c.y > here.y);
+  // Pendant le glissement, chaque trait attaché garde ses deux bouts sur ses mondes ; hors d'une case, tout revient.
+  const loose = () => page.evaluate(ident => {
+    const middle = n => { const r = n.querySelector("rect").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+    const world = id => document.querySelector(`.monde[data-monde="${id}"]`), lines = [...document.querySelectorAll(".liens line[data-b]")];
+    const mine = lines.filter(n => n.dataset.a === ident || n.dataset.b === ident);
+    return [mine.length, mine.filter(n => {
+      const at = k => { const p = new DOMPoint(n.getAttribute("x" + k), n.getAttribute("y" + k)).matrixTransform(n.getScreenCTM()); return [p.x, p.y]; };
+      return [["a", 1], ["b", 2]].some(([end, k]) => { const [x, y] = middle(world(n.dataset[end])), [u, v] = at(k); return Math.hypot(x - u, y - v) > 2; });
+    }).length];
+  }, first);
+  const quiet = await order();
+  await page.mouse.move(here.x, here.y); await page.mouse.down();
+  await page.mouse.move(here.x + 15, here.y + 10); await page.mouse.move(here.x + 45, here.y + 33);
+  const [tied, astray] = await loose();
+  assert.ok(tied > 0); assert.equal(astray, 0);
+  assert.ok(Math.abs((await box(tile)).x - here.x - 45) < 2);
+  await page.mouse.move(here.x + 3, here.y + 3); await page.mouse.up();
+  assert.deepEqual([await order(), (await loose())[1], Math.round((await box(tile)).x)], [quiet, 0, Math.round(here.x)]);
   const anchor = page.locator(`.monde:not([data-monde="${first}"])`).first(), fixed = await box(anchor);
   await drag(here, below);
   await page.getByText("Carte enregistrée").waitFor();
