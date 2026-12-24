@@ -134,6 +134,18 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await enterSpot(["6", "4"]);
   await page.getByText("Carte enregistrée").waitFor();
   assert.deepEqual(await spotOf(tile), ["6", "4"]);
+
+  // Placement automatique : une proposition, annulée puis gardée.
+  const chosen = await order();
+  await page.getByRole("link", { name: "Placement automatique" }).click();
+  await page.getByRole("heading", { name: "Placement automatique" }).waitFor();
+  await page.getByRole("link", { name: "Annuler" }).click();
+  await page.locator(".case").first().waitFor();
+  assert.equal(await order(), chosen);
+  await page.getByRole("link", { name: "Placement automatique" }).click();
+  await page.getByRole("button", { name: "Garder cette proposition" }).click();
+  await page.getByText("Carte enregistrée").waitFor();
+  assert.notDeepEqual(await spotOf(tile), ["6", "4"]);
   await page.getByRole("link", { name: "Terminer", exact: true }).click();
   await page.getByRole("link", { name: "Déplacer les mondes" }).waitFor();
   const kept = await order();

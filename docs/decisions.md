@@ -8683,6 +8683,18 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   selon la même règle que le glisser-déposer. Sur un tore dont la taille est déduite, une coordonnée au-delà du bord revient de l'autre côté.
 - **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
 
+## NBL-D382 — Placement automatique des mondes (acceptée le 24 décembre 2026)
+
+- **Source** : demande du propriétaire du 24 décembre : liaisons verticales, horizontales ou en diagonale, aucune à travers un monde,
+  la meilleure solution possible même si ce n'est pas la vraie position.
+- **Décision** : dans le mode « Déplacer les mondes », un bouton calcule une proposition pour tous les mondes sans coordonnées publiées.
+  Elle réduit d'abord le nombre de liaisons imparfaites, puis la longueur des liaisons. Les mondes publiés ne bougent pas. Rien n'est
+  enregistré avant « Garder cette proposition » ; l'écran prévient qu'elle remplace aussi les places choisies à la main, et nomme les
+  liaisons qui restent imparfaites. La même carte donne toujours la même proposition.
+- **Limite** : tant que le rapport ne révèle pas la taille du tore, une liaison qui passe par un bord peut rester en biais. Le calcul
+  n'emploie que le rapport du joueur.
+- **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
