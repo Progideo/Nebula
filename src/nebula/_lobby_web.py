@@ -34,7 +34,7 @@ _NOTICES = {
     "readmis": "Ce joueur peut de nouveau s’inscrire.",
     "lancee": "La partie démarre. L’univers est créé dans la minute.",
     "annulee": "La partie est annulée. Un courriel prévient ses invités.",
-    "admin_ajoute": "Cette adresse est administratrice. Un courriel la prévient.",
+    "admin_ajoute": "Cette adresse est administratrice.",
     "admin_retire": "Cette adresse n’est plus administratrice.",
     "bloquee": "L’adresse est bloquée.",
     "debloquee": "L’adresse est débloquée.",
@@ -54,7 +54,7 @@ _ERRORS = {
     "nom": f"Donnez à la partie un nom de {LABEL_LIMIT} caractères au plus.",
     "adresses": "Une adresse n’est pas valable : aucune invitation n’est partie.",
     "adresse": "Cette adresse de courriel n’est pas valable.",
-    "bloquee": "Cette adresse est bloquée. Débloquez-la d’abord.",
+    "adresse_bloquee": "Cette adresse est bloquée. Débloquez-la d’abord.",
     "invite_bloque": "Une de ces adresses est bloquée : aucune invitation n’est partie.",
     "bloquer_administrateur": "Cette adresse est administratrice. Retirez-lui d’abord ce droit.",
     "soi_meme": "Vous ne pouvez pas vous retirer vous-même. Un autre administrateur peut le faire.",
@@ -359,8 +359,8 @@ class LobbyPages:
             '<section class="enrollment"><h2>Administrateurs</h2><p class="muted">Ils ont tous les mêmes droits, y compris celui '
             f'd’en ajouter ou d’en retirer.</p>{people}{address_form("/admin/nommer", "Ajouter cet administrateur")}</section>'
             '<section class="enrollment"><h2>Adresses bloquées</h2><p class="muted">Une adresse bloquée ne peut plus se connecter, '
-            's’inscrire ni recevoir de courriel. Elle est retirée des parties qui n’ont pas commencé. Dans une partie en cours, son '
-            f'joueur reste, sans pouvoir donner d’ordres.</p>{barred}{address_form("/admin/bloquer", "Bloquer cette adresse")}'
+            's’inscrire ni recevoir de courriel. Elle est retirée des parties encore ouvertes aux inscriptions. Dans '
+            f'une partie déjà lancée, son joueur reste, sans pouvoir donner d’ordres.</p>{barred}{address_form("/admin/bloquer", "Bloquer cette adresse")}'
             '</section>'), code, "/admin")
 
     def _game_page(self, account: str, number: int, code: Optional[str], typed: Optional[dict] = None) -> str:

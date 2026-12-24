@@ -311,7 +311,9 @@ class Lobby:
             raise LobbyError("classes")
         _within(final_turn, MIN_TURNS, MAX_TURNS, "tour_final")
         with self._access._transaction() as db:
-            game = self._game(db, number)
+            game, (address,) = self._game(db, number), db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
+            if self._access._is_blocked(db, address):  # Bloquée pendant que sa demande arrivait.
+                raise PlayerAccessDenied()
             if game.private and not self._has(db, "invitation", number, account) or self._has(db, "removed", number, account):
                 raise PlayerAccessDenied()
             if game.state is not State.OPEN:
@@ -429,7 +431,7 @@ class Lobby:
         address = _address(address)
         with self._access._transaction() as db:
             if self._access._is_blocked(db, address):
-                raise LobbyError("bloquee")
+                raise LobbyError("adresse_bloquee")
             account = self._access._member(db, address)
             if db.execute("INSERT OR IGNORE INTO administrator VALUES (?)", (account,)).rowcount:
                 self._mail(db, account, "Nebula : vous êtes administrateur",
@@ -463,6 +465,13 @@ class Lobby:
         with self._access._transaction() as db:
             if not db.execute("DELETE FROM blocked WHERE address = ?", (address,)).rowcount:
                 raise PlayerAccessDenied()
+            db.execute("DELETE FROM mail WHERE address = ?", (address,))  # Rien de ce qui datait du blocage ne part après.
+
+    def restore_administrator(self, address: str) -> None:
+        """Pour l'exploitant : débloque l'adresse et la rend administratrice, si les administrateurs l'ont écartée."""
+        with self._access._transaction() as db:
+            db.execute("DELETE FROM blocked WHERE address = ?", (_address(address),))
+        self.add_administrator(address)
 
     # -------------------------------------------------------------------------------------------- départ
 

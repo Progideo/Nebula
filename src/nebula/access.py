@@ -141,6 +141,10 @@ class AccessStore:
     def _is_blocked(db, address: str) -> bool:
         return db.execute("SELECT 1 FROM blocked WHERE address = ?", (address,)).fetchone() is not None
 
+    def is_blocked(self, address: str) -> bool:
+        with self._transaction() as db:
+            return self._is_blocked(db, canonical_address(address))
+
     def _block(self, db, address: str) -> Optional[str]:
         """Interdit une adresse : ni lien, ni session, ni courriel, même déjà en file. Rend son compte, s'il existe."""
         db.execute("INSERT OR IGNORE INTO blocked VALUES (?)", (address,))

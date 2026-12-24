@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
 
-from nebula import service
+from nebula import _lobby_web, service
 from nebula.access import SIGNUPS_PER_HOUR
 from nebula.courier import deliver_mail
 from nebula.lobby import LobbyError, Rules, State, assign_roles, participants
@@ -283,11 +283,15 @@ class AdministratorTests(SiteCase):
         self.assertEqual([game.count for game in self.lobby.games()], [0, 1])
         with self.refused("invite_bloque"):
             self.lobby.invite(private, ("j0@exemple.test", "j5@exemple.test"))
-        with self.refused("bloquee"):
+        with self.assertRaises(PlayerAccessDenied):  # Même si sa demande était déjà en route.
+            self.enroll(1)
+        with self.refused("adresse_bloquee"):
             self.lobby.add_administrator("j0@exemple.test")
         with self.refused("bloquer_administrateur"):
             self.lobby.block(ADMIN)
+        access.queue_mail(account, "Avis", "Texte")  # Reste en file si l'envoi est coupé.
         self.lobby.unblock("j0@exemple.test")
+        self.assertEqual(self.mails(), [])
         self.now += timedelta(minutes=2)
         self.assertTrue(access.request_link("j0@exemple.test", URL, signup=True))
         self.assertEqual(len(self.lobby.for_player(account)), 1)  # Ni l'inscription ni l'invitation ne reviennent.
@@ -299,6 +303,15 @@ class AdministratorTests(SiteCase):
         self.site.access.settle_mail(mail, sent=False)
         self.now += timedelta(hours=1)
         self.assertEqual(self.mails(), [])
+
+    def test_une_partie_en_lancement_garde_son_joueur(self):
+        self.enroll(24)
+        self.assertEqual(self.lobby.freeze_due(), 1)
+        self.lobby.block("j3@exemple.test")
+        with closing(sqlite3.connect(self.root / "site" / service._ACCESS)) as db:  # Effacés tout de suite, pas au prochain envoi.
+            self.assertEqual(db.execute("SELECT count(*) FROM mail WHERE address LIKE 'j3@%'").fetchone(), (0,))
+        self.site.launch()
+        self.assertEqual((self.lobby.games()[-1].count, self.lobby.games()[-1].state), (24, State.RUNNING))
 
     def test_une_partie_commencee_garde_son_joueur(self):
         self.enroll(24)
@@ -417,6 +430,13 @@ class GamesTests(SiteCase):
             self.assertEqual(main(["etat", target]), 0)
             self.assertEqual(main(["lien", target, ADMIN]), 0)
             self.assertEqual(main(["sauver", target, target + "-copie"]), 0)
+            lobby = Site(Path(target)).lobby
+            lobby.block("chef@exemple.test")
+            self.assertEqual(main(["lien", target, "chef@exemple.test"]), 1)
+            self.assertEqual(lobby.access_lists()[0][0][1], ADMIN)
+            self.assertEqual(main(["administrateur", target, "chef@exemple.test"]), 0)
+            self.assertEqual([address for _, address in lobby.access_lists()[0]], [ADMIN, "chef@exemple.test"])
+            self.assertEqual(main(["administrateur", str(self.root), ADMIN]), 1)
         written = "".join(str(c.args[0]) for c in out.write.call_args_list)
         self.assertIn("partie=1 publique inscription joueurs=0", written)
         self.assertIn(f"{URL}/entrer?jeton=", written)
@@ -519,6 +539,9 @@ class WebTests(SiteCase):
         self.assertEqual(self.post(admin, "/admin/bloquer", page="/admin", **actions["nommer"])["status"], 400)
         self.assertEqual(self.post(admin, "/admin/destituer", page="/admin", compte=self.account("nouveau"))["status"], 303)
         self.assertEqual(self.post(admin, "/admin/bloquer", page="/admin", **actions["nommer"])["status"], 303)
+        refused = self.post(admin, "/admin/nommer", page="/admin", **actions["nommer"])
+        self.assertIn("Débloquez-la d’abord", refused["body"])
+        self.assertFalse(_lobby_web._NOTICES.keys() & _lobby_web._ERRORS.keys())
         self.assertEqual(self.call("/", cookie=player)["body"], self.call("/")["body"])  # La session est fermée.
         self.mails()
         self.now += timedelta(minutes=2)
