@@ -1,0 +1,18 @@
+# Remplacer nebula.exemple.org par le sous-domaine. Modules : ssl, proxy, proxy_http, headers.
+<VirtualHost *:80>
+    ServerName nebula.exemple.org
+    Redirect permanent / https://nebula.exemple.org/
+</VirtualHost>
+<VirtualHost *:443>
+    ServerName nebula.exemple.org
+    SSLEngine on
+    SSLCertificateFile /etc/letsencrypt/live/nebula.exemple.org/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/nebula.exemple.org/privkey.pem
+    Header always set Strict-Transport-Security "max-age=31536000"
+    ProxyPreserveHost On
+    ProxyPass / http://127.0.0.1:18090/ timeout=60
+    ProxyPassReverse / http://127.0.0.1:18090/
+    # Les liens de connexion portent un jeton : garder le chemin, jamais la question.
+    LogFormat "%h %t \"%m %U\" %>s %b" nebula
+    CustomLog ${APACHE_LOG_DIR}/nebula.log nebula
+</VirtualHost>

@@ -170,9 +170,7 @@ def _encode_extra(value):
         if cls is _Freeze and value.name_binding is None:
             record.pop("name_binding")
         if cls in (Snapshot, Resolution):
-            for name in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
-                         "bombs", "population_cargo", "population_loading_grants",
-                         "population_unloading_grants", "convert_cargo", "robot_cargo", "alliance_grants"):
+            for name in _LEDGERS:
                 if record[name] is None:
                     record.pop(name)
         return record
@@ -185,53 +183,99 @@ def _annotations(cls):
     return {field.name: hints[field.name] for field in fields(cls)}
 
 
-def _decode(expected, value):
+# Rubriques qu'un ancien fichier ou un autre profil peut omettre : (omissibles, interdites à `null` si présentes).
+_LEDGERS = frozenset(("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
+                      "bombs", "population_cargo", "population_loading_grants", "population_unloading_grants",
+                      "convert_cargo", "robot_cargo", "alliance_grants"))
+_REPORT_EXTRAS = frozenset(("known_names", "known_military", "jihad")), frozenset(("jihad",))
+_OMISSIBLE = {PublishedReport: _REPORT_EXTRAS, PublishedTreasureReport: _REPORT_EXTRAS,
+              _Freeze: (frozenset(("name_binding",)),) * 2, Snapshot: (_LEDGERS,) * 2, Resolution: (_LEDGERS,) * 2}
+
+
+def _record_decoder(cls):
+    kinds = {name: _decoder(kind) for name, kind in _annotations(cls).items()}
+    names, (omissible, never_null) = kinds.keys(), _OMISSIBLE.get(cls, (frozenset(), frozenset()))
+
+    def decode(value):
+        _require(type(value) is dict)
+        keys = value.keys()
+        if keys != names:
+            _require(keys <= names and names - keys <= omissible)
+        for name in never_null:
+            _require(value.get(name, 0) is not None)
+        return cls(**{name: kinds[name](value[name]) for name in names if name in keys})
+
+    return decode
+
+
+def _date(value):
+    _require(type(value) is str)
+    date = _utc(datetime.fromisoformat(value))
+    _require(date.isoformat() == value)
+    return date
+
+
+def _json_type(expected):
+    """Seul type JSON que `expected` admet, pour écarter vite les mauvais candidats d'une union ; `None` si plusieurs."""
+    if get_origin(expected) is tuple:
+        return list
+    if expected in _RECORDS:
+        return dict
+    if expected is datetime or expected in _ENUMS:
+        return str
+    return expected if expected in (str, int, bool, type(None)) else None
+
+
+@lru_cache(maxsize=None)
+def _decoder(expected):
+    """Fonction de lecture d'une annotation, préparée une fois : un point de reprise contient des millions de valeurs."""
     origin, args = get_origin(expected), get_args(expected)
     if origin is Union:
-        for candidate in args:
-            try:
-                return _decode(candidate, value)
-            except ValueError:
-                continue
-        raise ValueError("union_de_reprise_incorrecte")
+        candidates = tuple((_json_type(kind), _decoder(kind)) for kind in args)
+
+        def decode(value):
+            found = type(value)
+            for kind, read in candidates:
+                if kind is None or kind is found:
+                    try:
+                        return read(value)
+                    except ValueError:
+                        continue
+            raise ValueError("union_de_reprise_incorrecte")
+        return decode
+    if origin is tuple and len(args) == 2 and args[1] is Ellipsis:
+        item = _decoder(args[0])
+
+        def decode(value):
+            _require(type(value) is list)
+            return tuple([item(entry) for entry in value])
+        return decode
     if origin is tuple:
-        _require(type(value) is list)
-        if len(args) == 2 and args[1] is Ellipsis:
-            return tuple(_decode(args[0], item) for item in value)
-        _require(len(value) == len(args))
-        return tuple(_decode(kind, item) for kind, item in zip(args, value))
-    if expected in _ENUMS:
-        _require(type(value) is str)
-        return expected(value)
-    if expected is datetime:
-        _require(type(value) is str)
-        date = _utc(datetime.fromisoformat(value))
-        _require(date.isoformat() == value)
-        return date
+        items = tuple(_decoder(kind) for kind in args)
+
+        def decode(value):
+            _require(type(value) is list and len(value) == len(items))
+            return tuple([read(entry) for read, entry in zip(items, value)])
+        return decode
     if expected in _RECORDS:
-        definition = _annotations(expected)
-        if expected in (PublishedReport, PublishedTreasureReport) and type(value) is dict:
-            for key in ("known_names", "known_military", "jihad"):
-                if key not in value:
-                    definition = {name: kind for name, kind in definition.items() if name != key}
-            _require(value.get("jihad", 0) is not None)
-        if expected is _Freeze and type(value) is dict:
-            if "name_binding" not in value:
-                definition = {name: kind for name, kind in definition.items() if name != "name_binding"}
-            else:
-                _require(value["name_binding"] is not None)
-        if expected in (Snapshot, Resolution) and type(value) is dict:
-            for key in ("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
-                         "bombs", "population_cargo", "population_loading_grants",
-                         "population_unloading_grants", "convert_cargo", "robot_cargo", "alliance_grants"):
-                if key not in value:
-                    definition = {name: kind for name, kind in definition.items() if name != key}
-                else:
-                    _require(value[key] is not None)
-        _require(type(value) is dict and value.keys() == definition.keys())
-        return expected(**{name: _decode(kind, value[name]) for name, kind in definition.items()})
-    _require(expected in (str, int, bool, type(None)) and type(value) is expected)
-    return value
+        return _record_decoder(expected)
+    if expected is datetime:
+        return _date
+    if expected in _ENUMS:
+        def decode(value):
+            _require(type(value) is str)
+            return expected(value)
+        return decode
+    known = expected in (str, int, bool, type(None))
+
+    def decode(value):
+        _require(known and type(value) is expected)
+        return value
+    return decode
+
+
+def _decode(expected, value):
+    return _decoder(expected)(value)
 
 
 def _reports_in_order(reports):

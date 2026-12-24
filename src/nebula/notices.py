@@ -86,6 +86,12 @@ class NoticeLedger:
         ).fetchone()
         return None if row is None else NoticeState(row[0])
 
+    def pending(self) -> tuple[NoticeKey, ...]:
+        """Avis préparés et pas encore réservés, du plus ancien tour au plus récent."""
+        return tuple(NoticeKey(*row) for row in self._connection.execute(
+            "SELECT game, turn, player, kind FROM notice WHERE state=? ORDER BY game, turn, kind, player",
+            (NoticeState.PENDING.value,)))
+
     def unconfirmed_attempt(self, key: NoticeKey) -> Optional[str]:
         """Référence interne à vérifier auprès du transport, pas un droit de renvoi."""
         row = self._connection.execute("""

@@ -23,6 +23,7 @@ Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
 - [Lot 16a — Conversations privées](docs/diplomatie-conversations.md)
 - [Lot 16b — Diplomatie joueur](docs/diplomatie-web.md)
 - [Recette fictive intégrale](docs/recette-pilote-integrale.md) et [dossier interne de rejeu](docs/dossier-rejeu.md)
+- [Héberger une partie](docs/hebergement.md)
 - [Conditions d’achèvement](docs/plan-achevement.md)
 - [Couverture des phases du classique 2002](docs/couverture-classique.md)
 - [Piratage automatique D18](docs/piratage-automatique.md)
@@ -32,7 +33,7 @@ Projet de refonte web en Python du jeu de stratégie par correspondance Nébula.
 - [nebula-recette-tours](.agents/skills/nebula-recette-tours/SKILL.md) — concevoir
   les scénarios de vérification de l'arbitrage et de la visibilité.
 
-La tranche Python se teste sans dépendance externe depuis la racine du dépôt.
+La partie jouable en ligne se lance avec `python3 -m nebula.service`. La tranche Python se teste sans dépendance externe depuis la racine du dépôt.
 La version de référence est Python 3.12. GitHub Actions lance la même suite en trois parts
 (`tests/part_de_suite.py`).
 

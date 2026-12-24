@@ -12,3 +12,5 @@ htmlcov/
 !.env.example
 *.sqlite3
 .DS_Store
+deploy/donnees/
+deploy/nebula.env

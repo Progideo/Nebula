@@ -19,6 +19,7 @@ from ._report_html import STYLE, render_page, shell
 from .coloniser import Profile, published_names_supported, transfer_supported, treasure_web_supported
 from .diplomacy import ConversationStorageError, Conversations, DiplomacySource
 from .drafts import DraftRevisionConflict, DraftStorage, DraftStorageError, DraftStore, DraftUnavailable, published_recipients
+from .durable import DurabilityError
 from .enrollment import EnrollmentStorageError
 from .knowledge import Knowledge
 from .preparation import DurablePreparation
@@ -40,6 +41,8 @@ _ENROLLMENT_UNAVAILABLE = shell("Inscription indisponible", "<main><h1>Inscripti
 _PREPARATION_UNAVAILABLE = shell("Préparation indisponible", "<main><h1>Préparation indisponible</h1></main>")
 _METHOD = shell("Méthode non autorisée", "<main><h1>Méthode non autorisée</h1></main>")
 _DRAFTS_UNAVAILABLE = shell("Brouillon indisponible", "<main><h1>Brouillon indisponible</h1></main>")
+_DEPOSIT_UNAVAILABLE = shell("Dépôt indisponible", "<main><h1>Dépôt indisponible</h1>"
+                             "<p>Vos ordres n’ont pas été déposés. Le brouillon est conservé : réessayez.</p></main>")
 _STALE = shell("Brouillon modifié", "<main><h1>Brouillon modifié</h1>"
                "<p>Rechargez l’écran des ordres avant de réessayer.</p></main>")
 
@@ -239,6 +242,8 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
             try:
                 status, page, location = deposit_page(environ, deposits, account, store, deposit_route,
                                                       web_clock, deposit_secret)
+            except DurabilityError:
+                return _response(start_response, "503 Service Unavailable", _DEPOSIT_UNAVAILABLE, method=method)
             except DraftStorageError:
                 return _response(start_response, "503 Service Unavailable", _DRAFTS_UNAVAILABLE, method=method)
             except (DraftUnavailable, PlayerAccessDenied, ValueError):

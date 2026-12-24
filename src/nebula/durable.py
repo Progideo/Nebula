@@ -44,7 +44,7 @@ class DurableGame:
             raise DurabilityError("horloge_requise")
         try:
             connection = sqlite3.connect(path.resolve().as_uri() + ("?mode=ro" if read_only else "?mode=rw"), uri=True,
-                                         isolation_level=None)
+                                         isolation_level=None, timeout=30)  # Dépôts groupés avant une clôture.
         except sqlite3.Error as exc:
             raise DurabilityError("stockage_indisponible") from exc
         try:
@@ -169,6 +169,13 @@ class DurableGame:
             raise DurabilityError("etat_corrompu")
         app, plans = self._restore(payload, self._clock)
         return app, plans, payload
+
+    def mark(self) -> str:
+        """Empreinte enregistrée du dernier état commité, sans le relire."""
+        try:
+            return self._connection.execute("SELECT digest FROM nebula_checkpoint WHERE id = 1").fetchone()[0]
+        except (sqlite3.Error, TypeError) as exc:
+            raise DurabilityError("etat_corrompu") from exc
 
     def _write_row(self, payload: str) -> None:
         self._connection.execute(
