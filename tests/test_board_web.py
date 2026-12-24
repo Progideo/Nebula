@@ -10,12 +10,14 @@ import re
 import shutil
 from tempfile import TemporaryDirectory
 from time import monotonic
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode, urlsplit
 
 from nebula import _board_map
 from nebula._board_paths import Danger, best_path, dangers, distances
+from nebula._board_web import Board
 from nebula._board_style import BOARD_STYLE, POLICY, SCRIPT, _digest
 from nebula.annexes import AnnexError, Annexes, PlayerNote, WorldNote
 from nebula.coloniser import COMPLETE_PROFILE, Action, Order
@@ -130,6 +132,29 @@ class MapTests(unittest.TestCase):
             self.assertEqual(plan.named(plan.find("5", (column, 0))), (column, 0))
         for cell in plan.free("5"):
             self.assertEqual(plan.find("5", plan.noted(cell)), cell)
+
+    def test_coordonnees_toutes_distinctes_sur_un_tore(self):
+        for seed in range(200):
+            dice = Random(seed)
+            size = dice.choice((4, 5, 7))
+            spots = dice.sample([(x, y) for x in range(size) for y in range(size) if (x, y) not in ((0, 0), (size - 1, size - 1))], 4)
+            spots = [(0, 0), (size - 1, size - 1), *spots, *[None] * dice.choice((3, 6, size * size - 6))]
+            ids = [str(n) for n in range(1, len(spots) + 1)]
+            links = {i: set() for i in ids}
+            for one, other in [("1", "2"), *(dice.sample(ids[6:], 2) for _ in range(3)), *((i, dice.choice(ids[:6])) for i in ids[6::2])]:
+                links[one].add(other), links[other].add(one)
+            plan = _board_map.layout(tuple(world(i, 1, sorted(links[i]), None, spots[n]) for n, i in enumerate(ids)), {})
+            named = {i: plan.named(cell) for i, cell in plan.grid.items()}
+            self.assertEqual(len(set(named.values())), len(ids), seed)
+            for ident in ids[6:]:
+                self.assertEqual(plan.named(plan.find(ident, named[ident])), named[ident])
+
+    def test_monde_publie_jamais_deplacable(self):
+        view = Knowledge("p", "moi", 1, 3, (world("1", 1, (), None, (0, 0)), world("2", 1, (), None, None)), (), ())
+        for current in (True, False):
+            desk = SimpleNamespace(current=current, view=view)
+            self.assertFalse(Board._can_place(desk, "1"))
+            self.assertIs(Board._can_place(desk, "2"), current)
 
     def test_monde_pose_tres_loin(self):
         worlds = (world("1", 1, (), None, (0, 0)), world("2", 1, (), None, None))

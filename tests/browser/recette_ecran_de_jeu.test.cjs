@@ -123,13 +123,12 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await placed;
 
   // Ou en entrant ses coordonnées, si la case est libre.
-  await tile.click();
   const spotOf = async world => (await world.locator(".place").textContent()).split(" ; ");
   const enterSpot = async ([column, line]) => {
     await page.locator("input[name=x][type=number]").fill(column); await page.locator("input[name=y][type=number]").fill(line);
     await page.getByRole("button", { name: "Placer" }).click();
   };
-  await page.locator("input[name=x][type=number]").waitFor();
+  while (await order() === mouse) await page.waitForTimeout(50);  // La page n'est remplacée qu'après la réponse.
   await enterSpot(await spotOf(anchor));
   await page.getByText("déjà occupée par un autre monde").waitFor();
   await enterSpot(["6", "4"]);

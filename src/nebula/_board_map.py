@@ -54,22 +54,30 @@ def owner_kind(scene: Scene, world) -> str:
     return "allie" if scene.players.get(owner, PlayerNote()).trust == "allie" else "autre"
 
 
-def cells(worlds, edges, notes: Mapping[str, WorldNote]) -> dict[str, tuple[int, int]]:
-    """Case de chaque monde : coordonnées publiées, sinon choix du joueur, sinon près d'un voisin connu."""
+def cells(worlds, edges, notes: Mapping[str, WorldNote], sizes=(0, 0)) -> dict[str, tuple[int, int]]:
+    """Case de chaque monde : coordonnées publiées, sinon choix du joueur, sinon près d'un voisin connu.
+
+    `sizes` est la taille connue du tore, ou 0 : deux cases à un tour l'une de l'autre sont la même.
+    """
+    if all(sizes) and sizes[0] * sizes[1] < len(worlds):
+        sizes = (0, 0)
     placed: dict[str, tuple[int, int]] = {}
     taken: set[tuple[int, int]] = set()
 
+    def key(cell):
+        return tuple(n % size if size else n for n, size in zip(cell, sizes))
+
     def put(ident, cell):
         placed[ident] = cell
-        taken.add(cell)
+        taken.add(key(cell))
 
     ordered = sorted(worlds, key=lambda w: world_order(w.id))
     for world in ordered:
-        if world.coordinates is not None and world.coordinates not in taken:
+        if world.coordinates is not None and key(world.coordinates) not in taken:
             put(world.id, world.coordinates)
     for world in ordered:
         note = notes.get(world.id)
-        if world.id not in placed and note is not None and note.x is not None and (note.x, note.y) not in taken:
+        if world.id not in placed and note is not None and note.x is not None and key((note.x, note.y)) not in taken:
             put(world.id, (note.x, note.y))
     beside: dict[str, set[str]] = {world.id: set() for world in worlds}
     for one, other in edges:
@@ -85,12 +93,12 @@ def cells(worlds, edges, notes: Mapping[str, WorldNote]) -> dict[str, tuple[int,
             # L'intérieur du carré est déjà plein : seul son bord est nouveau, sauf au premier essai.
             free = [(x, y) for x in range(cx - radius, cx + radius + 1)
                     for y in range(cy - radius, cy + radius + 1, 1 if radius == 1 or abs(x - cx) == radius else 2 * radius)
-                    if (x, y) not in taken]
+                    if key((x, y)) not in taken]
             if free:
                 return min(free, key=lambda c: (
                     sum(max(0, max(abs(c[0] - x), abs(c[1] - y)) - 1) for x, y in anchors),
                     sum((c[0] - x) ** 2 + (c[1] - y) ** 2 for x, y in anchors),
-                    sum((c[0] + dx, c[1] + dy) in taken for dx in (-1, 0, 1) for dy in (-1, 0, 1)), c))
+                    sum(key((c[0] + dx, c[1] + dy)) in taken for dx in (-1, 0, 1) for dy in (-1, 0, 1)), c))
             radius += 1
 
     known = {ident: len(beside[ident] & placed.keys()) for ident in waiting}  # Voisins déjà placés.
@@ -101,7 +109,9 @@ def cells(worlds, edges, notes: Mapping[str, WorldNote]) -> dict[str, tuple[int,
             put(best, nearest(anchors))
         else:  # Groupe sans lien connu avec le reste : à part, à droite.
             best = waiting[0]
-            put(best, (max(x for x, _ in taken) + 3, min(y for _, y in taken)) if taken else (0, 0))
+            used = placed.values()
+            cell = (max(x for x, _ in used) + 3, min(y for _, y in used)) if used else (0, 0)
+            put(best, nearest([cell]) if key(cell) in taken else cell)
         waiting.remove(best)
         for ident in beside[best]:
             if ident in known:
@@ -151,7 +161,7 @@ class Layout:
         others = [cell for world, cell in self.grid.items() if world != ident]
         taken = {self.named(cell) for cell in others}
         columns, rows = (range(min(used) - 1, max(used) + 2) for used in zip(*self.grid.values()))
-        if len(columns) * len(rows) <= 4000:
+        if len(columns) * len(rows) <= 1500:
             spots = [(x, y) for y in rows for x in columns]
         else:  # Un monde posé très loin : seules les cases proches d'un monde se montrent.
             spots = sorted({(x + dx, y + dy) for x, y in self.grid.values() for dx in range(-2, 3) for dy in range(-2, 3)})
@@ -173,7 +183,7 @@ def layout(worlds, notes: Mapping[str, WorldNote], size=None) -> Layout:
     if size is not None:  # Un plan importé donne sa taille et garde son orientation d'origine.
         return Layout(worlds, cells(worlds, edges, notes))
     moved, cut = unrolled(worlds, edges)
-    return Layout(moved, cells(moved, edges, aligned(moved, notes, cut)), cut)
+    return Layout(moved, cells(moved, edges, aligned(moved, notes, cut), tuple(size for _, size in cut)), cut)
 
 
 def unrolled(worlds, edges):
