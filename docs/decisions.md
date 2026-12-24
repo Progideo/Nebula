@@ -8673,6 +8673,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   puis se pose d'un clic, aussi sans script. La place est privée et toute la carte affichée est gardée avec elle, pour que rien d'autre
   ne bouge. Des coordonnées publiées passent avant, et chaque place suit alors
   le monde publié le plus proche.
+- **Précision** (24 décembre, demande du propriétaire) : pendant le glissement, les liaisons et les trajets du monde porté le suivent.
 - **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
 
 ## NBL-D381 — Entrer les coordonnées d'un monde (acceptée le 24 décembre 2026)

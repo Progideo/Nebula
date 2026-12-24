@@ -291,12 +291,31 @@ SCRIPT = r"""
   const interne = a => new URL(a, location.href).pathname === location.pathname;
 
   let glisse = null, bouge = false, porte = null;
+  // Les traits attachés au monde porté : leurs bouts suivent, une amorce de bord suit en entier.
+  const attaches = ident => tous("[data-a]", carte).filter(n => n.dataset.a === ident || n.dataset.b === ident).map(n => {
+    const a = n.dataset.a === ident, seul = !("b" in n.dataset), deux = n.tagName === "line";
+    const p = deux ? ["x1", "y1", "x2", "y2"].map(k => Number(n.getAttribute(k))) : (n.getAttribute("points") || "").split(/[ ,]/).map(Number);
+    return (dx, dy) => {
+      if (seul) { n.setAttribute("transform", `translate(${dx} ${dy})`); return; }
+      const [x1, y1, x2, y2] = a ? [p[0] + dx, p[1] + dy, p[2], p[3]] : [p[0], p[1], p[2] + dx, p[3] + dy];
+      if (deux) { n.setAttribute("x1", x1); n.setAttribute("y1", y1); n.setAttribute("x2", x2); n.setAttribute("y2", y2); }
+      else n.setAttribute("points", `${x1},${y1} ${x2},${y2}`);
+    };
+  });
+  const porter = (dx, dy) => {
+    porte.m.setAttribute("transform", `translate(${dx} ${dy})`);
+    porte.traits ??= attaches(porte.m.dataset.monde);
+    porte.traits.forEach(suivre => suivre(dx, dy));
+  };
   // Mode « Déplacer les mondes » : le monde suit le pointeur et se pose sur la case libre qui est dessous.
   const poserMonde = e => {
     const { m } = porte, jeton = $("#placer")?.dataset.jeton;
     const libre = document.elementsFromPoint(e.clientX, e.clientY).map(n => n.closest(".case")).find(Boolean);
-    porte = null; m.classList.remove("glissant");
-    if (!bouge || !libre || !jeton || ecrit) { m.removeAttribute("transform"); return; }
+    m.classList.remove("glissant");
+    const pose = bouge && libre && jeton && !ecrit;
+    if (bouge && !pose) porter(0, 0);
+    porte = null;
+    if (!pose) return;
     depose = m.dataset.monde; ecrit = true;
     const champs = new URLSearchParams({ jeton, monde: m.dataset.monde, x: libre.dataset.x, y: libre.dataset.y });
     aller(location.pathname + "/placer", { method: "POST", body: champs }).finally(() => { ecrit = false; });
@@ -349,7 +368,7 @@ SCRIPT = r"""
       const dx = e.clientX - porte.x, dy = e.clientY - porte.y;
       if (!bouge && Math.hypot(dx, dy) < 6) return;
       bouge = true; porte.m.classList.add("glissant");
-      porte.m.setAttribute("transform", `translate(${dx / echelle} ${dy / echelle})`);
+      porter(dx / echelle, dy / echelle);
       return;
     }
     if (!glisse) return;
@@ -363,7 +382,7 @@ SCRIPT = r"""
   carte.addEventListener("touchstart", e => { doigt = e.touches.length === 1 && !!e.target.closest(".mobile"); }, { passive: true });
   carte.addEventListener("touchmove", e => { if (doigt) e.preventDefault(); }, { passive: false });
   addEventListener("pointercancel", () => {
-    if (porte) porte.m.removeAttribute("transform");
+    if (porte && bouge) { porter(0, 0); porte.m.classList.remove("glissant"); }
     porte = glisse = null; bouge = false;
   });
   addEventListener("pointerup", e => {
