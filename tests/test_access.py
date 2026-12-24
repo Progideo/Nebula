@@ -11,7 +11,8 @@ import unittest
 from urllib.parse import urlencode
 
 from nebula._access_web import with_access
-from nebula.access import RETRY_DELAY, LINK_LIFETIME, LINKS_PER_HOUR, SESSION_LIFETIME, AccessStorageError, AccessStore, canonical_address
+from nebula.access import REPEAT_DELAY, RETRY_DELAY, LINK_LIFETIME, LINKS_PER_HOUR, SESSION_LIFETIME, AccessStorageError, AccessStore, \
+    canonical_address
 
 URL = "https://nebula.example"
 
@@ -73,12 +74,24 @@ class AccessStoreTests(AccessCase):
         self.assertIsNone(self.store.reserve_mail())
         for _ in range(LINKS_PER_HOUR):
             self.token()
+            self.now += REPEAT_DELAY
         self.assertFalse(self.store.request_link("alix@exemple.test", URL))
         self.now += timedelta(hours=1)
         self.token()
 
+    def test_un_double_clic_n_envoie_qu_un_courriel(self):
+        first = self.token()
+        self.assertFalse(self.store.request_link("alix@exemple.test", URL))
+        self.assertIsNone(self.store.reserve_mail())
+        self.assertIsNotNone(self.store.enter(first))  # Le premier lien reste bon.
+        second = self.token()  # Un lien déjà utilisé n'empêche pas d'en demander un autre aussitôt.
+        self.now += REPEAT_DELAY
+        self.assertNotEqual(self.token(), second)
+
     def test_revocation(self):
-        waiting, session = self.token(), self.store.enter(self.token())
+        waiting = self.token()
+        self.now += REPEAT_DELAY
+        session = self.store.enter(self.token())
         self.store.revoke(self.account)
         self.assertIsNone(self.store.account(session))
         self.assertIsNone(self.store.enter(waiting))

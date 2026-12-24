@@ -18,6 +18,7 @@ from .turns import _utc
 LINK_LIFETIME = timedelta(minutes=30)
 SESSION_LIFETIME = timedelta(days=30)
 LINKS_PER_HOUR = 5
+REPEAT_DELAY = timedelta(minutes=1)  # Un double clic, ou une page renvoyée, ne vaut qu'une demande.
 # Comptes nouveaux sur tout le site : personne ne peut vider le quota d'envoi avec des adresses inventées.
 SIGNUPS_PER_HOUR, SIGNUPS_PER_DAY = 60, 200
 RETRY_DELAY = timedelta(minutes=5)
@@ -142,7 +143,7 @@ class AccessStore:
     def request_link(self, address: str, entry_url: str, *, signup: bool = False) -> bool:
         """Prépare le courriel de connexion d'une adresse connue. Avec `signup`, une adresse nouvelle reçoit un compte.
 
-        Rend `False` si l'adresse n'est pas invitée ou a déjà trop demandé. L'appelant web répond toujours la même chose.
+        Rend `False` si l'adresse n'est pas invitée, a déjà trop demandé ou vient de recevoir un lien encore neuf. L'appelant web répond toujours la même chose.
         """
         try:
             address = canonical_address(address)
@@ -158,6 +159,9 @@ class AccessStore:
                     row = (self._member(db, address),)
             if row is None or db.execute("SELECT count(*) FROM link WHERE account = ?",
                                          row).fetchone()[0] >= LINKS_PER_HOUR:
+                return False
+            if db.execute("SELECT 1 FROM link WHERE account = ? AND used = 0 AND created > ?",
+                          (row[0], now - REPEAT_DELAY.total_seconds())).fetchone() is not None:
                 return False
             db.execute("INSERT INTO link(mark, account, created) VALUES (?, ?, ?)", (_mark(token), row[0], now))
             minutes = int(LINK_LIFETIME.total_seconds() // 60)
