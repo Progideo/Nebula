@@ -671,7 +671,7 @@ class PlunderReviewTests(unittest.TestCase):
         self.assertEqual((type(after), after.mp, after.plunder_countdown), (PlunderedMiningWorld, home.mp, 4))
         self.assertFalse(any(e.kind == "extraction_mp" and e.subject == home.id for e in result.events))
         self.assertEqual(self.motives(result, self.E).get("pillages"), -40)
-        self.assertEqual(self.motives(result, self.E)["capacite_miniere"], 0)
+        self.assertEqual(self.motives(result, self.E)["capacite_miniere"], 3)  # NBL-D395
 
     def test_monde_a_tresor_pille(self):
         # Cas voisin : le pillage ne touche ni le trésor ni son support (R02 § III.6 p. 12).

@@ -90,7 +90,7 @@ def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType(
         if len(forces) == 1:
             loss = resolve_exchange(forces[0], target, a_fires=True, b_fires=False).at_b.vc_lost
         else:
-            loss = resolve_concentrated(forces, target)[1].vc_lost
+            loss = resolve_concentrated(forces, target, each=None in players)[1].vc_lost  # NBL-D383
         shield_lost = min(loss, shield)
         main_lost = loss - shield_lost
         held = converted.get(ident, 0) if converted is not None and kind == POPULATIONS else 0

@@ -8,6 +8,7 @@ reste privé au moteur.
 
 from dataclasses import replace
 
+from .coloniser import complete_supported
 from .exploration import (
     ExplorationInput, ExplorationLedger, ExplorerLedgerEntry, StartPotential,
     ledger_memory, settle_exploration_from_final_state,
@@ -24,9 +25,16 @@ def settle_explorers(result, ledger: ExplorationLedger, meva_points=None):
     """
     final = result.final
     explorers = frozenset(entry.player for entry in ledger.explorers)
-    # D36 : toute mention du rapport de ce tour vaut localisation.
+
+    def located(player):
+        # D36 : toute mention du rapport de ce tour vaut localisation. NBL-D393 : dans `complet/1`, seulement un monde
+        # décrit ou un trou noir identifié ; un voisin cité par son numéro ne compte pas.
+        mentions = report_mentions(result, player)
+        return (mentions.described | mentions.identified_holes if complete_supported(result.profile)
+                else mentions.all)
+
     inputs = {
-        entry.player: ExplorationInput(ledger_memory(entry), report_mentions(result, entry.player).all)
+        entry.player: ExplorationInput(ledger_memory(entry), located(entry.player))
         for entry in ledger.explorers
     }
     discoveries = settle_exploration_from_final_state(

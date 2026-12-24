@@ -112,7 +112,7 @@ class SceneTests(unittest.TestCase):
 
     def attack(self, vc, converts=5, amount=2, target=None):
         fleet = self.bench.fleet(self.R)
-        g = self.play({"10": {"population": 11, "cap": 30}}, [("10", self.Mi, converts)],
+        g = self.play({"10": {"population": 12, "cap": 30}}, [("10", self.Mi, converts)],
                       {fleet.id: {"world": "10", "vc": vc}}, meet="10" if target else None)
         before = self.world(g, "10").population, self.faith(g, "10")
         return g, before, self.turn(g, {
@@ -148,7 +148,7 @@ class SceneTests(unittest.TestCase):
 
     def emigrate_robots(self, owner, sender_converts=False, target=None):
         fleet = self.bench.fleet(owner)
-        worlds = {"7": {"industries": 0, "vi": 0, "vp": 0, **(target or {})}, "37": {"owner": owner, "mp": 9, "industries": 4}}
+        worlds = {"7": {"population": 13, "industries": 0, "vi": 0, "vp": 0, **(target or {})}, "37": {"owner": owner, "mp": 9, "industries": 4}}
         converts = [("7", self.Mi, 5)] if not sender_converts else [("3", self.Mi, 6)]
         if sender_converts:
             worlds["3"] = {"owner": self.X, "population": 12, "cap": 20, "mp": 9, "industries": 9}

@@ -104,7 +104,13 @@ def _strike(step, ident, shooters, shield, victim, players, jihads=MappingProxyT
                         if shield is not None else []), key=lambda item: item[0])
     people = sum(aboard)
     target = _force(victim, players[victim.owner], carried=people)
-    if len(authors) == 1:
+    if None in players:
+        # NBL-D383 (`complet/1`) : chaque tir est arrondi à part ; les VI et les VP d'un monde en font chacun un.
+        parts = tuple(part for ident_, force, _ in authors
+                      for part in ([replace(force, vc=count) for count in (shield.vi, shield.vp) if count]
+                                   if shield is not None and ident_ == shield.id else (force,)))
+        hulls, damage = resolve_concentrated_ambush(parts, target, each=True)
+    elif len(authors) == 1:
         hulls, damage = resolve_ambush_attack(authors[0][1], target)
     else:
         hulls, damage = resolve_concentrated_ambush(tuple(force for _, force, _ in authors), target)

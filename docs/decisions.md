@@ -63,6 +63,8 @@ en fait une convention explicite du projet.
 
 ## NBL-D08 — Main-d’œuvre des nouveaux habitants (acceptée le 7 décembre 2026)
 
+> **Amendée dans `complet/1` par NBL-D387.**
+
 Un habitant né pendant la mise au point peut produire immédiatement et
 est disponible pour l'extraction de MP de ce tour. Par exemple, si un
 monde sans autre dépense de main-d’œuvre passe de 7 à 8 habitants et
@@ -75,6 +77,8 @@ place la croissance avant l'extraction. Le texte ne précise pas
 explicitement la disponibilité immédiate des nouveaux habitants.
 
 ## NBL-D09 — Compteur d’une mine capturée (acceptée le 7 décembre 2026)
+
+> **Amendée dans `complet/1` par NBL-D386.**
 
 Compter le tour de capture comme premier tour de possession du nouveau
 propriétaire. À la mise au point de ce tour, le nouveau compteur vaut 1
@@ -98,6 +102,8 @@ R02 §§ IV.3.5, V.1 et VIII.1, p. 18, 22 et 46, fixe la capacité et le
 sacrifice du VC. Le sort du surplus est une convention du projet.
 
 ## NBL-D11 — Arrondi des tirs concentrés de flottes (acceptée le 7 décembre 2026)
+
+> **Amendée dans `complet/1` par NBL-D383.**
 
 Pour plusieurs tirs actifs visant la même flotte, additionner leurs
 puissances exactes, puis appliquer une seule fois l'arrondi de puissance
@@ -126,6 +132,8 @@ convention de Nebula. Elle ne s'étend pas aux protections d'une autre
 cible, aux embuscades ou aux tirs concentrés sur un même monde.
 
 ## NBL-D13 — Population locale disponible pour la mine (acceptée le 7 décembre 2026)
+
+> **Amendée dans `complet/1` par NBL-D387.**
 
 Calculer l'extraction à partir de la population présente sur le monde après
 l'émigration et les naissances. Les arrivants peuvent travailler à la mine
@@ -204,6 +212,8 @@ ne fixe aucun prorata entre convertis et non-convertis. Voir [le profil
 et les cas exécutables](phases-du-monde.md#pillage-ordinaire-raccordé-au-poids-16).
 
 ## NBL-D17 — Capacité minière pendant la récupération (acceptée le 7 décembre 2026)
+
+> **Amendée dans `complet/1` par NBL-D395.**
 
 Pendant le tour du pillage et les trois suivants, la capacité minière
 effective est nulle. La mine n'extrait pas de MP et vaut 0 point de capacité
@@ -512,6 +522,8 @@ Voir [le calcul](meva-partage.md#d35--dépassement-seul-ou-sans-place).
 
 ## NBL-D36 — Toute mention du rapport vaut localisation (acceptée le 12 décembre 2026)
 
+> **Amendée dans `complet/1` par NBL-D393.**
+
 Un monde est localisé la première fois qu’il apparaît sur le rapport
 de l’Explorateur, qu’il y soit décrit sur sa propre ligne ou seulement
 signalé par son numéro comme voisin ou comme sortie privée. Un
@@ -537,6 +549,8 @@ augmentation de la capacité minière ». Aucun exemple ne franchit un
 multiple de 7. Mise en œuvre : [T09z-e](explorateur-decouvertes.md#t09z-e--effet-capacité-minière).
 
 ## NBL-D38 — Compteur minier d’un monde offert après MEVA (acceptée le 12 décembre 2026)
+
+> **Amendée dans `complet/1` par NBL-D390.**
 
 Lors du cadeau d’un monde, le nouveau propriétaire reçoit le compteur
 de possession diminué des multiples de 7 qui ont déjà servi à augmenter
@@ -572,6 +586,8 @@ celui du lot gelé.
 
 ## NBL-D41 — MEVA minière sur un monde neutre (acceptée le 12 décembre 2026)
 
+> **Amendée dans `complet/1` par NBL-D390.**
+
 Une MEVA de capacité minière effectuée sur un monde neutre ne donne
 aucune avance de compteur : l’avance est perdue. La MEVA compte
 toujours dans E et rapporte ses points. E1 sacrifie 1 VC en CM sur le
@@ -585,6 +601,8 @@ neutre ne produit pas). Le texte ne traite pas le monde neutre.
 Voir [T09z-e](explorateur-decouvertes.md#t09z-e--effet-capacité-minière).
 
 ## NBL-D42 — Prise d’un monde après une MEVA minière (acceptée le 12 décembre 2026)
+
+> **Amendée dans `complet/1` par NBL-D390.**
 
 Lors d’une prise, le compteur du nouveau propriétaire repart de 1
 (NBL-D09) et l’avance acquise par les MEVA de capacité minière est
@@ -610,6 +628,8 @@ R02 § III.1.6, p. 7, donne +1 tous les 7 tours de possession et
 Prolonge D37.
 
 ## NBL-D44 — MEVA CM sur un monde pris au même tour (acceptée le 12 décembre 2026)
+
+> **Amendée dans `complet/1` par NBL-D390.**
 
 Quand un monde est pris par émigration au poids 5 et reçoit un effet CM
 au poids 12 du même tour, l’avance profite au preneur. Son compteur vaut
@@ -2052,6 +2072,8 @@ Voir [le Robotron](robotron.md#r3--profil-robotron-robots1).
 
 ## NBL-D77 — Qui construit et transforme des robots, et où (acceptée le 13 décembre 2026)
 
+> **Amendée dans `complet/1` par NBL-D389.**
+
 Dans `robotron-construction/1`, « M_m C x R » et « M_m T x R I | F_f | VI | VP » ne sont admis que
 du Robotron, sur un monde robotisé qu'il possède. Sur un monde peuplé d'humains, même le sien,
 l'ordre est refusé (`robots_monde_humain`) ; d'un autre joueur propriétaire d'un monde robotisé
@@ -3340,6 +3362,8 @@ d’émigration (contraire au « comptées comme des populations émigrées »).
 
 ## NBL-D111 — Les non-convertis transportés ne travaillent pas, ne croissent pas et ne comptent pas comme populations contrôlées (acceptée le 13 décembre 2026)
 
+> **Amendée dans `complet/1` par NBL-D394.**
+
 Les non-convertis à bord ne sont pas une population de monde : ils ne font fonctionner ni industrie ni mine, ne
 croissent pas, ne meurent pas de surpopulation et n’entrent pas dans « populations contrôlées » de l’Empereur
 (§ VI.1 p. 27, 1 point par 10 populations de ses mondes). § IV.4 p. 18 sépare « Cargaison transportée » et
@@ -3597,6 +3621,8 @@ ne nomme aucun monde) ; exiger la rubrique des noms (absente de la base ; l’aj
 toute la chaîne).
 
 ## NBL-D121 — Charger et décharger sur le monde d’autrui (acceptée le 13 décembre 2026)
+
+> **Amendée dans `complet/1` par NBL-D396.**
 
 R02 § V.3 pp. 23–24 : « Pour charger une cargaison, il faut être propriétaire du monde. Si le monde ne vous
 appartient pas, il faut que le propriétaire du monde vous ait déclaré chargeur » ; « Si vous avez été déclaré
@@ -3866,6 +3892,8 @@ acceptés, motifs nouveaux).
 
 ## NBL-D131 — Qui charge et décharge des convertis, et leur Foi (acceptée le 14 décembre 2026)
 
+> **Amendée dans `complet/1` par NBL-D396.**
+
 R02 § V.3 pp. 23–24 : « Un missionnaire est le seul à pouvoir charger ses convertis » ; « Si un missionnaire a été
 déclaré chargeur de populations, il pourra charger non seulement ses convertis mais également des non-convertis » ;
 pour décharger, « il faut soit être propriétaire du monde, soit avoir été déclaré déchargeur […] soit être en
@@ -3922,6 +3950,8 @@ servie au-delà du strict rapport, contraire au choix de NBL-D53) ; « C x P » 
 (contraire à « seul à pouvoir charger ses convertis »).
 
 ## NBL-D133 — Les convertis à bord ne convertissent pas et ne comptent pas (acceptée le 14 décembre 2026)
+
+> **Amendée dans `complet/1` par NBL-D394.**
 
 Les convertis à bord ne sont sur aucun monde : ils ne comptent ni pour la conversion (étape « Conversion », M3), ni
 pour « 1 point pour 10 convertis » (NBL-D47 : convertis des mondes), ni pour la surpopulation ; les PC (« F_f D x
@@ -3985,6 +4015,8 @@ populations (contraire à « par vaisseau, population ou par industrie »).
 
 ## NBL-D135 — Hors tranche de C5 (acceptée le 14 décembre 2026)
 
+> **Amendée dans `complet/1` par NBL-D396.**
+
 Restent hors du profil, refusés au dépôt **et** à la résolution :
 
 - **Monde d’autrui ou neutre** : chargement et déchargement (N, C, P) ; au dépôt
@@ -4043,6 +4075,8 @@ un ordre résolu) ; partir de `/1` (perd les déclarations « DP » et la prise 
 aux robots).
 
 ## NBL-D137 — « F_f C (x) R » : qui charge des robots, où et combien (acceptée le 14 décembre 2026)
+
+> **Amendée dans `complet/1` par NBL-D396.**
 
 - **Où** : sur son propre monde robotisé au poids 13, quelle que soit la classe (un Empereur qui possède un monde
   robotisé y charge, comme il y émigre des robots, NBL-D90). « Pour charger une cargaison, il faut être propriétaire
@@ -8213,6 +8247,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 ## NBL-D337 — Lot S2, bloc 1 : bombe sur une mine (acceptée le 23 décembre 2026)
 
+> **Amendée dans `complet/1` par NBL-D388.**
+
 - **Sources** : R02 § VII.1.4 p. 39 (population, industries, VI, VP et limite de population disparaissent, « le monde
   devient forcément neutre ») ; I26, PC18 pour la seule bombe ; NBL-D98, NBL-D101, NBL-D106.
 - **Décision** (`complet/1` seulement) : la bombe se largue sur une mine comme sur un autre monde. Le monde devient neutre
@@ -8399,6 +8435,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Tests** : `tests/test_regles_neutre_mines_robots.py`, `test_partie_complete_revue.BombMevaTests`.
 
 ## NBL-D351 — Un monde vidé par son propriétaire devient neutre (acceptée le 24 décembre 2026)
+
+> **Amendée dans `complet/1` par NBL-D392.**
 
 - **Source** : R02 § VII.4 p. 44 (un monde sans population est neutre).
 - **Décision** (`complet/1`) : émigrer toute sa population, ou transformer tous ses robots, est permis. Le monde devient neutre
@@ -8696,6 +8734,106 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Limite** : tant que le rapport ne révèle pas la taille du tore, une liaison qui passe par un bord peut rester en biais. Le calcul
   n'emploie que le rapport du joueur.
 - **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+
+## NBL-D383 — Tirs de plusieurs flottes sur une même cible (acceptée le 24 décembre 2026)
+
+- **Sources des décisions D383 à D395** : notre moteur comparé à l'original sur sept parties archivées (2000 à 2003) et une partie de
+  2022. Le propriétaire a choisi le 24 décembre de corriger les écarts prouvés, sauf la répartition des pertes entre VI et VP : NBL-D12 et la
+  FAQ R-J04 restent. La conversion du Missionnaire ne change pas non plus : sa règle a changé en 2002 et la nôtre est la nouvelle. Ces
+  décisions ne valent que dans `complet/1` ; les autres profils gardent leurs règles.
+- **Décision** : chaque tir est arrondi au supérieur, puis les pertes s'ajoutent, sans dépasser la cible (28 cas sur 28). Vaut pour les tirs
+  sur une flotte, un monde et ses protections. En embuscade aussi, où les VI et les VP d'un monde font chacun un tir : la règle y rapproche
+  les résultats de l'original, sans preuve aussi directe.
+- **Amende** NBL-D11, NBL-D168 et NBL-D243. Le partage des points entre tireurs reste celui de NBL-D60.
+- **Tests** des décisions D383 à D395 : `tests/test_regles_moteur_original.py`.
+
+## NBL-D384 — Construire sur la flotte d'un autre joueur (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § IV.1 p. 13, sans restriction ; 616 ordres exécutés par l'original, aucun refus.
+- **Décision** : un monde construit des VC ou des VT sur toute flotte en orbite, celle d'un autre joueur ou du neutre comprise. De même les
+  VC issus de robots. Les vaisseaux appartiennent au propriétaire de la flotte. Le formulaire propose d'abord ses propres flottes.
+
+## NBL-D385 — Un monde neutre ne croît pas (acceptée le 24 décembre 2026)
+
+- **Source** : environ 5 650 cas contre 15 ; R02 n'en dit rien.
+- **Décision** : la population d'un monde neutre reste stable, même mis en valeur.
+
+## NBL-D386 — Compteur d'une mine prise, et monde offert (acceptée le 24 décembre 2026)
+
+- **Décision** : le compteur de possession d'une mine prise repart de 0. Un monde offert extrait ses MP au tour du cadeau ; son compteur
+  repart de 0 comme avant.
+- **Amende** NBL-D09 et NBL-D50 (compteur à 1).
+
+## NBL-D387 — Extraction avant les naissances, industries actives (acceptée le 24 décembre 2026)
+
+- **Décision** : les habitants nés pendant le tour n'extraient pas (24 cas contre 2). En fin de tour, les industries actives d'une mine
+  valent le plus petit nombre entre industries, population et MP, comme sur un autre monde (environ 97 % des cas). Le blocage s'en retire toujours.
+- **Amende** NBL-D08, NBL-D13 et NBL-D89.
+
+## NBL-D388 — La bombe rase la capacité minière (acceptée le 24 décembre 2026)
+
+- **Décision** : la capacité minière d'un monde bombé tombe à 0 (118 cas sur 118), avec l'avance due aux MEVA.
+- **Amende** NBL-D337.
+
+## NBL-D389 — Construire des robots sur son monde humain (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § VI.5.1 pp. 31–32 et § VIII.1 p. 46 (« comptés comme étant émigrés ») ; 12 ordres de l'original.
+- **Décision** : le Robotron construit des robots sur son monde humain. Ils attaquent sa population au poids 5, après les autres arrivées, comme
+  des robots déchargés (NBL-D138, arrondis de NBL-D82). S'il en reste, le monde est robotisé et garde son propriétaire. L'aperçu prévient.
+  Transformer des robots demande toujours un monde robotisé.
+- **Amende** NBL-D77.
+
+## NBL-D390 — Capacité minière mise en valeur : gain acquis (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § VI.6.2 p. 34 ; 20 cas sur 20.
+- **Décision** : le gain d'une MEVA de capacité minière est acquis dès le poids 12, même si le monde est neutre, pris, offert ou perdu au même
+  tour : un point par multiple de 7 que l'avance du tour fait franchir au compteur lu à l'ouverture (0 pour un monde neutre). Le compteur
+  repart ensuite de 0. Le nouveau propriétaire garde l'avance si elle n'a fait franchir aucun multiple, sinon elle est perdue. Tant qu'un
+  monde est neutre, les VC déjà comptés le restent. Sur un monde gardé par son propriétaire, rien ne change.
+- **Incertain** : l'original s'écarte parfois de cette règle de l'avance gardée dans les parties de 2003.
+- **Amende** NBL-D38, NBL-D41, NBL-D42 et NBL-D44.
+
+## NBL-D391 — Une flotte offerte arrive toujours (acceptée le 24 décembre 2026)
+
+- **Source** : 812 cadeaux sur 812.
+- **Décision** : une flotte offerte à un joueur que son auteur peut nommer n'est ni prise à la capture ni piratée ce tour, même vide. Elle
+  compte toujours dans les forces présentes face au Pirate. Un cadeau refusé ne protège pas la flotte.
+
+## NBL-D392 — Verser des protections à un monde neutre (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § VII.4 p. 44 ; 24 ordres sur 26 exécutés par l'original.
+- **Décision** : une flotte verse des VC en VI ou en VP à un monde neutre. Il reste neutre, et ses protections empêchent sa prise. Les
+  flottes vides en orbite deviennent alors neutres (NBL-D15, inchangé), ce qui explique les 664 cas relevés autour des mondes neutres protégés.
+- **Amende** NBL-D102 et NBL-D351 (ordre sans effet).
+
+## NBL-D393 — L'Explorateur marque les mondes décrits (acceptée le 24 décembre 2026)
+
+- **Source** : 271 tours sur 271, dont 95 de 2003.
+- **Décision** : 20 points par monde que le rapport décrit, ou par trou noir identifié. Un voisin cité seulement par son numéro ne compte
+  pas ; il comptera quand il sera décrit. Dans une partie en cours, les mondes déjà comptés ne le sont pas une seconde fois.
+- **Amende** NBL-D36.
+
+## NBL-D394 — Populations et convertis à bord (acceptée le 24 décembre 2026)
+
+- **Sources** : 713 tours sur 715 pour l'Empereur, 765 sur 767 pour le Missionnaire.
+- **Décision** : les populations à bord de ses flottes, converties ou non, comptent pour l'Empereur ; les convertis à bord des siennes comptent
+  pour le Missionnaire. L'arrondi se fait sur le total.
+- **Amende** NBL-D111 et NBL-D133, pour les points seulement.
+
+## NBL-D395 — Une mine pillée compte pour l'Empereur (acceptée le 24 décembre 2026)
+
+- **Source** : 409 tours sur 410.
+- **Décision** : la capacité minière d'un monde pillé compte toujours dans les points. Le pillage bloque l'extraction comme avant.
+- **Amende** NBL-D17.
+
+## NBL-D396 — Le droit de charger et de décharger vaut aussi pour les convertis et les robots (acceptée le 24 décembre 2026)
+
+- **Source** : R02 § V.3 p. 24 (« Si un missionnaire a été déclaré chargeur de populations, il pourra charger non seulement ses convertis mais également des non-convertis ») ; environ 220 ordres exécutés par l'original. Les 44 déchargements sur un monde neutre visaient tous un monde sans population ni robot.
+- **Chargement** (poids 13) : le joueur déclaré « CP : j » charge aussi, chez le déclarant, « C x C », « C x P » et « C x N » là où vivent des convertis. Un Missionnaire ne charge toujours que les convertis de sa Foi ; les autres classes ne chargent que des non-convertis. « C x R » chez autrui est réservé au Robotron (8 cas sur 9 ; le neuvième, un Missionnaire, n'a rien chargé).
+- **Déchargement** (poids 5) : « D x C » et « D x P » suivent « D x N » (NBL-D121, NBL-D126) : chez un joueur qui a déclaré l'auteur déchargeur, ou sur un monde neutre sans population, pris comme par une émigration. Un monde neutre peuplé reste refusé.
+- **Partage** : quand plusieurs joueurs demandent plus que le monde ne donne, la population chargeable (population moins un), puis les non-convertis, se partagent au prorata des demandes (NBL-D122). L'ordre des joueurs ne compte pas. Les robots suivent la même règle.
+- **Dépôt** : les formulaires proposent ces ordres sous condition d'autorisation. « D x N » sur un monde neutre vide et « C x N » ou « D x N » chez autrui, admis par le moteur, étaient refusés au dépôt dans `complet/1` : corrigé.
+- **Amende** NBL-D121, NBL-D131, NBL-D135 et NBL-D137.
 
 ## Hors périmètre de la référence documentaire
 

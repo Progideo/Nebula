@@ -66,8 +66,12 @@ class ShieldFireTests(TacticsCase):
         ship = Fleet(self.guard, self.empire, self.near, 14, 0, 0, True)
         _, fleets, result = self.play(self.build({self.near: self.fort}, raider, ship), *orders)
         self.assertEqual(self.lost(result, "tir_concentre"), 3)
-        _, single, _ = self.play(self.build({self.near: self.fort}, raider, replace(ship, vc=30)), orders[-1])
-        self.assertEqual(fleets[self.raider].vc, single[self.raider].vc)
+        # NBL-D383 : chaque tir est arrondi à part, puis les pertes s'ajoutent.
+        apart = 0
+        for order in orders:
+            _, single, _ = self.play(self.build({self.near: self.fort}, raider, ship), order)
+            apart += 60 - single[self.raider].vc
+        self.assertEqual(60 - fleets[self.raider].vc, apart)
         self.assertEqual(M.oracle_points(self.build({self.near: self.fort}, raider, ship), result), {})
 
     def test_les_protections_tirent_avant_d_etre_detruites(self):
