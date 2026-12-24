@@ -5,7 +5,7 @@ import json
 from typing import Optional
 
 from ._route_turn import connected_path
-from .coloniser import Action, Profile, action_supported
+from .coloniser import Action, Profile, action_supported, complete_supported
 from .knowledge import BlackHoleIntel, Knowledge
 
 
@@ -29,9 +29,13 @@ def decode_path(serialized: str) -> tuple[str, ...]:
     return tuple(values)
 
 
-def graph_of(view: Knowledge) -> dict[str, tuple[str, ...]]:
-    allowed = {w.id for w in view.worlds if not isinstance(w, BlackHoleIntel)}
-    return {w.id: tuple(sorted(set(w.links) & allowed)) for w in view.worlds if w.id in allowed}
+def graph_of(view: Knowledge, profile: Optional[Profile] = None) -> dict[str, tuple[str, ...]]:
+    """Dans `complet/1`, un trou noir connu termine un trajet (NBL-D367) : il n'a pas d'étape suivante."""
+    holes = {w.id for w in view.worlds if isinstance(w, BlackHoleIntel)}
+    allowed = {w.id for w in view.worlds}
+    if profile is None or not complete_supported(profile):
+        allowed -= holes
+    return {w.id: () if w.id in holes else tuple(sorted(set(w.links) & allowed)) for w in view.worlds if w.id in allowed}
 
 
 def initial_steps(graph: dict[str, tuple[str, ...]], origin: str) -> tuple[str, ...]:
@@ -45,14 +49,14 @@ def route_origin(view: Knowledge, profile: Profile, selection: RouteSelection, *
     fleet = next((f for f in view.own_fleets if f.id == selection.fleet), None)
     if fleet is None:
         return None
-    graph = graph_of(view)
+    graph = graph_of(view, profile)
     if initial_steps(graph, fleet.world) and connected_path(fleet.world, selection.path, graph):
         return fleet.world
     return None
 
 
-def next_steps(view: Knowledge, origin: str, path: tuple[str, ...]) -> tuple[str, ...]:
+def next_steps(view: Knowledge, profile: Profile, origin: str, path: tuple[str, ...]) -> tuple[str, ...]:
     if len(path) >= view.dep:
         return ()
-    graph = graph_of(view)
+    graph = graph_of(view, profile)
     return graph.get(path[-1], ()) if path else initial_steps(graph, origin)

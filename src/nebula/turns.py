@@ -655,7 +655,8 @@ class GameTurns:
             if review.accepted and population_cargo_supported(turn.initial.profile):
                 # Lot C2 (NBL-D117) : sondage et cession d'une flotte chargée, à la CAR de la fiche.
                 me = next(p for p in turn.initial.players if p.id == player)
-                shrinking = population_cargo_deposit_refusals(published.knowledge, me.car, orders)
+                shrinking = population_cargo_deposit_refusals(published.knowledge, me.car, orders,
+                                                              mixed=complete_supported(turn.initial.profile))
                 if shrinking:
                     review = Review((*review.diagnostics, *(Diagnostic("erreur", code, ids)
                                                             for code, ids in shrinking.items())))

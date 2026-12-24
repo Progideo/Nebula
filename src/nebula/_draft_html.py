@@ -170,9 +170,10 @@ _DIAGNOSTICS = {
                                                                        "vers les VP ou les VI n’est pas disponible "
                                                                        "au même tour.",
     "cargaison_de_populations_hors_tranche": "Une flotte chargée de populations ne peut sonder ou céder des "
-                                             "vaisseaux que si les vaisseaux restants gardent toute sa cargaison ; "
-                                             "elle ne peut pas encore lancer des robots ni construire la bombe ; une "
-                                             "flotte porteuse de la bombe ne charge pas de populations.",
+                                             "vaisseaux que si les vaisseaux restants gardent toute sa cargaison. "
+                                             "Dans les anciens formats de partie, elle ne peut pas non plus lancer "
+                                             "des robots ni construire la bombe, et une flotte porteuse de la bombe "
+                                             "ne charge pas de populations.",
     "place_de_cargaison_a_verifier": "Les vaisseaux restants doivent garder toute la cargaison (MP et "
                                      "populations) ; le dépôt le vérifie avec votre niveau de cargaison.",
     "chargements_populations_concurrents_hors_tranche": "Une seule de vos flottes peut charger des populations "
@@ -366,9 +367,6 @@ _DIAGNOSTICS = {
     "place_apres_meva_a_verifier": "La cargaison doit encore tenir dans la flotte après ces MEVA, à votre CAR.",
     "mine_robotisee_main_d_oeuvre_hors_tranche": "Une avance minière sur ce monde robotisé demande assez de robots "
                                                  "pour ses industries et une extraction de 10 MP.",
-    "cargaison_populations_et_trou_noir_hors_tranche": "Une flotte qui porte ou charge des populations ne peut pas "
-                                                       "encore entrer dans un trou noir connu : la traversée peut "
-                                                       "détruire tous ses vaisseaux.",
 }
 _CONDITIONS = {
     # Lot Q, bloc F (Q40) : conditions des ordres désormais proposés (« Z m », « J:j », « E x C », « E x P »).
@@ -1028,7 +1026,8 @@ def _alliance_form(
 
 
 def _route_form(
-    route: str, view: Knowledge, draft: Draft, origin: str, selection: RouteSelection, edit: Optional[Order],
+    route: str, view: Knowledge, profile: Profile, draft: Draft, origin: str, selection: RouteSelection,
+    edit: Optional[Order],
 ) -> str:
     path = selection.path
     params = {"monde": origin, "itineraire": selection.fleet}
@@ -1038,10 +1037,15 @@ def _route_form(
     def link(steps, label):
         return f'<a href="{_link(route, view, **params, chemin=encode_path(steps))}#saisie">{escape(label)}</a>'
 
-    steps = "".join(f"<li>{escape(step)}</li>" for step in path)
+    known_holes = {world.id for world in view.worlds if isinstance(world, BlackHoleIntel)}
+
+    def named(step):
+        return f"{step} · Trou noir identifié" if step in known_holes else step
+
+    steps = "".join(f"<li>{escape(named(step))}</li>" for step in path)
     chosen = f'<ol aria-label="Étapes choisies">{steps}</ol>' if steps else '<p>Aucune étape choisie.</p>'
-    next_links = "".join(f'<li>{link((*path, step), "Ajouter l’étape " + step)}</li>'
-                         for step in next_steps(view, origin, path))
+    next_links = "".join(f'<li>{link((*path, step), "Ajouter l’étape " + named(step))}</li>'
+                         for step in next_steps(view, profile, origin, path))
     next_options = f'<ul aria-label="Étapes suivantes possibles">{next_links}</ul>' if next_links else ""
     undo = f'<p>{link(path[:-1], "Retirer la dernière étape")}</p>' if path else ""
     submit = '<p>Choisissez au moins deux sauts pour enregistrer un itinéraire.</p>'
@@ -1051,10 +1055,13 @@ def _route_form(
                   f'{_controls(view, draft, operation, edit.id if edit else None)}'
                   f'{_hidden("action", Action.ROUTE.value)}{_hidden("sujet", selection.fleet)}'
                   f'{_hidden("chemin", encode_path(path))}<button>Enregistrer l’itinéraire</button></form>')
+    holes = ("Un trou noir identifié termine l’itinéraire : la sortie est aléatoire, et la flotte peut perdre tous ses "
+             "vaisseaux. Un trou noir encore inconnu a le même effet." if complete_supported(profile)
+             else "Les trous noirs déjà identifiés sont exclus.")
     return (f'<div><h3>Itinéraire de {escape(selection.fleet)}</h3><p>Départ {escape(origin)}</p>'
             f'<p>Le DEP publié permet de préparer jusqu’à {view.dep} sauts.</p>{chosen}{undo}{next_options}{submit}'
-            '<p class="muted">Seules les liaisons du rapport sont proposées. Les trous noirs déjà identifiés sont '
-            'exclus. Un ordre de recherche n’augmente pas la limite de saisie. Le passage sera vérifié en résolution '
+            f'<p class="muted">Seules les liaisons du rapport sont proposées. {holes} Un ordre de '
+            'recherche n’augmente pas la limite de saisie. Le passage sera vérifié en résolution '
             'et peut être refusé. Aucune embuscade ni observation n’est prédite.</p></div>')
 
 
@@ -1150,7 +1157,7 @@ def _entry(
             if choice.action is not Action.ROUTE:
                 rendered.append(_form(route, view, profile, draft, choice, edit))
             elif selection is not None and selection.fleet == choice.subject:
-                rendered.append(_route_form(route, view, draft, world, selection, edit))
+                rendered.append(_route_form(route, view, profile, draft, world, selection, edit))
             else:
                 href = _link(route, view, monde=world, itineraire=choice.subject)
                 rendered.append(f'<p><a href="{href}#saisie">Préparer un itinéraire pour {escape(choice.subject)}</a></p>')

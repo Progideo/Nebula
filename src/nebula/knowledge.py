@@ -452,19 +452,35 @@ class OwnMixedFleet(OwnConvertFleet):
             raise ValueError("cargaison_robots_publiee_invalide")
 
 
+@dataclass(frozen=True)
+class OwnLoadedBombFleet(OwnPosturedFleet):
+    """NBL-D368 (`complet/1`) : sa propre flotte, qui transporte la bombe et des populations ou des robots."""
+
+    population: int
+    converts: int
+    robots: int
+    bomb: bool = True  # Distingue l'enregistrement d'`OwnMixedFleet` : le point de reprise n'écrit pas le type.
+
+    def __post_init__(self):
+        held = (self.population, self.converts, self.robots)
+        if self.bomb is not True or any(type(count) is not int or count < 0 for count in held) or not any(held):
+            raise ValueError("cargaison_populations_publiee_invalide")
+
+
 def carried_population(fleet) -> int:
     """Lot C1 : non-convertis publiés dans sa propre flotte (0 hors du profil ou sans cargaison)."""
-    return fleet.population if isinstance(fleet, (OwnPopulationFleet, OwnConvertFleet, OwnRobotFleet)) else 0
+    return fleet.population if isinstance(
+        fleet, (OwnPopulationFleet, OwnConvertFleet, OwnRobotFleet, OwnLoadedBombFleet)) else 0
 
 
 def carried_robots(fleet) -> int:
     """Lot R8 : robots publiés dans sa propre flotte (0 hors du profil ou sans robot)."""
-    return fleet.robots if isinstance(fleet, (OwnRobotFleet, OwnMixedFleet)) else 0
+    return fleet.robots if isinstance(fleet, (OwnRobotFleet, OwnMixedFleet, OwnLoadedBombFleet)) else 0
 
 
 def carried_converts(fleet) -> int:
     """Lot C5 : convertis publiés dans sa propre flotte (0 hors du profil ou sans converti)."""
-    return fleet.converts if isinstance(fleet, OwnConvertFleet) else 0
+    return fleet.converts if isinstance(fleet, (OwnConvertFleet, OwnLoadedBombFleet)) else 0
 
 
 def carried_people(fleet) -> int:
@@ -484,7 +500,7 @@ class _KnowledgeData:
     worlds: tuple[Union[WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel,
                         BombedWorldIntel, PlunderedBombedWorldIntel], ...]
     own_fleets: tuple[Union[OwnFleet, OwnPosturedFleet, OwnBombFleet, OwnPopulationFleet, OwnConvertFleet,
-                            OwnRobotFleet, OwnMixedFleet], ...]
+                            OwnRobotFleet, OwnMixedFleet, OwnLoadedBombFleet], ...]
     encounters: tuple[str, ...] = ()
 
 
@@ -1175,7 +1191,9 @@ def validate(
                 denied = "trajet_non_autorise"
                 allowed = (fleet is not None and len(o.path) <= available_dep
                            and connected_path(fleet.world, o.path, graph)
-                           and not any(isinstance(worlds.get(step), BlackHoleIntel) for step in o.path))
+                           # NBL-D367 : dans `complet/1`, un trou noir connu, sans liaison publiée, termine le trajet.
+                           and (complete_supported(profile)
+                                or not any(isinstance(worlds.get(step), BlackHoleIntel) for step in o.path)))
             else:
                 origin = worlds.get(fleet.world) if fleet else None
                 allowed = (origin and o.target in origin.links and view.dep >= 1
@@ -1946,17 +1964,19 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
     positions = {f.id: f.world for f in fleets.values()}
     loaded = frozenset(f.id for f in fleets.values() if carried_people(f))
     carriers = frozenset(f.id for f in fleets.values() if carries_bomb(f))
-    for code, ids in population_cargo_refusals(orders, positions, loaded, carriers, contention=not rights).items():
+    for code, ids in population_cargo_refusals(orders, positions, loaded, carriers, contention=not rights,
+                                               mixed=mines).items():
         found.append(Diagnostic("erreur", code, ids))
     # Lot C2 (NBL-D117) : sondage et cession d'une flotte chargée, bornés par la place. La CAR n'est pas
     # publiée ici : refus si la cargaison dépasse la place quelle que soit la CAR (VC seuls), condition si
     # elle dépasse la place à CAR 1 ; le dépôt juge à la CAR de la fiche (`population_cargo_deposit_refusals`).
-    base = set(population_cargo_refusals(orders, positions, loaded, carriers).get(POPULATION_CARGO_SHRINK, ()))
+    base = set(population_cargo_refusals(orders, positions, loaded, carriers, mixed=mines)
+               .get(POPULATION_CARGO_SHRINK, ()))
 
     def shrinking(car_of):
         holds = {f.id: (f.vc, f.vt, f.cargo_mp + carried_people(f), car_of(f))
                  for f in fleets.values() if carried_people(f)}
-        return set(population_cargo_refusals(orders, positions, loaded, carriers, holds)
+        return set(population_cargo_refusals(orders, positions, loaded, carriers, holds, mixed=mines)
                    .get(POPULATION_CARGO_SHRINK, ())) - base
 
     # Une CAR égale à la cargaison fait tenir toute la cargaison dans un seul VT : refusé même ainsi, l'ordre
@@ -2032,7 +2052,7 @@ def _unload_pool(action, fleet) -> int:
     if action is Action.UNLOAD_CONVERTS:
         return carried_converts(fleet)
     if action is Action.UNLOAD_POPULATIONS:
-        return carried_people(fleet)
+        return carried_population(fleet) + carried_converts(fleet)
     return carried_population(fleet)
 
 
@@ -2059,7 +2079,7 @@ def _convert_cargo_code(view, o, fleet, details, own_role, mines=False):
     return None
 
 
-def population_cargo_deposit_refusals(view, car, orders) -> dict[str, tuple[str, ...]]:
+def population_cargo_deposit_refusals(view, car, orders, mixed=False) -> dict[str, tuple[str, ...]]:
     """Lot C2 (NBL-D117) : au dépôt, sondage et cession d'une flotte chargée jugés à la CAR de la fiche.
 
     Mêmes données que la résolution (`population_cargo_refusals` avec `population_cargo_holds`) : flottes
@@ -2070,7 +2090,7 @@ def population_cargo_deposit_refusals(view, car, orders) -> dict[str, tuple[str,
     if not holds:
         return {}
     refused = population_cargo_refusals(orders, {f.id: f.world for f in fleets}, frozenset(holds),
-                                        frozenset(f.id for f in fleets if carries_bomb(f)), holds)
+                                        frozenset(f.id for f in fleets if carries_bomb(f)), holds, mixed=mixed)
     return {code: ids for code, ids in refused.items() if code == POPULATION_CARGO_SHRINK}
 
 
@@ -2322,6 +2342,9 @@ def preview(
                                         "comptes_comme_robots_emigres_au_poids_5", "robots_traites_comme_une_attaque")
     if black_hole_traversal_supported(profile):
         conditions[Action.MOVE] += ("aucune_sortie_ni_perte_anticipee",)
+    if complete_supported(profile):
+        conditions[Action.ROUTE] += ("aucune_sortie_ni_perte_anticipee",)  # NBL-D367
+        conditions[Action.BUILD_BOMB] = ("vc_au_poids_15",)  # NBL-D350 : la flotte vidée porte sa bombe.
     if world_transfers_supported(profile):
         conditions.update({a: ("possession_orbite_et_stock_au_poids_11", "aucun_retransfert")
                            for a in VESSEL_TRANSFERS})
@@ -2408,7 +2431,7 @@ class BombTotalFleet(TotalFleet):
             raise ValueError("bombe_publiee_invalide")
 
 
-BOMB_FLEETS = (OwnBombFleet, BombDetailedFleet, BombTotalFleet)
+BOMB_FLEETS = (OwnBombFleet, OwnLoadedBombFleet, BombDetailedFleet, BombTotalFleet)
 ForeignFleetView = Union[DetailedFleet, TotalFleet, BombDetailedFleet, BombTotalFleet]
 
 
@@ -2813,7 +2836,10 @@ def project_report(result: Resolution, prior: Knowledge, *,
     robots_aboard = {e.fleet: e.count for e in result.robot_cargo} if result.robot_cargo is not None else {}
     if capture_supported(result.profile):
         own_fleets = tuple(
-            OwnMixedFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0), aboard[f.id],
+            OwnLoadedBombFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0),
+                               aboard.get(f.id, 0), robots_aboard.get(f.id, 0))
+            if f.id in carriers and (f.id in carried or f.id in aboard or f.id in robots_aboard)
+            else OwnMixedFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0), aboard[f.id],
                           robots_aboard[f.id])
             if f.id in aboard and f.id in robots_aboard
             else OwnConvertFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, f.peaceful, carried.get(f.id, 0), aboard[f.id])

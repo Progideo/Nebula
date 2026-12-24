@@ -1582,6 +1582,19 @@ Jihad. Restent hors tranche : tirs, robots et cargaisons de populations sur une 
   `interaction_en_trajet_hors_tranche` 3 ; `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` 2.
 - **Matrice des profils** : aucune case changée hors de `complet/1`.
 
+### 5.14 Revue face aux règles, lot 4 : trous noirs, trajets, cargaisons
+
+- **Règles** : NBL-D366 à NBL-D369. Les quatre cas restants du § 5.13 sont codés.
+- **Mesure** (`tests/parties_entieres_mesure.py`, graines 51 à 54, 72 parties : 20 avec trésors sur les mondes, 12 avec trésors sur
+  les flottes et `--reprise`, 40 sans) : 72 terminées, 0 arrêtée ; aucun ordre rendu sans effet par un cas non prévu sur
+  1 440 tours ; 240 reprises exactes, 240 tours conformes au rejeu ; aucun écart des oracles.
+- **FAQ vérifiée, déjà conforme** : N07 (robots tués par des populations débarquées, aucune perte de points), N08 (convertis d'un
+  Missionnaire tués par sa propre bombe, comptés comme des populations ordinaires, sans martyrs), I03 (le joueur voit le monde où
+  l'embuscade a vidé sa flotte), C01 (une émigration vers un monde possédé renseigne sans le prendre).
+- **Revue indépendante** : une flotte qui portait la bombe, des convertis et des robots se relisait sans sa bombe au point de
+  reprise, et le tour suivant ne s'ouvrait plus ; corrigé par un champ distinctif. Corrigés aussi : « D x P » ne compte plus les
+  robots au dépôt, un trou noir connu est signalé dans le formulaire d'itinéraire et l'aperçu.
+
 ## 6. Risques principaux
 
 1. **Persistance en XL** : environ 3 s par lecture et 7 s par dépôt au tour 15, en croissance linéaire. Sans S4,

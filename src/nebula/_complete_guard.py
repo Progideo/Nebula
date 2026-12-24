@@ -147,38 +147,6 @@ def transfer_cargo_diagnostics(fleets, fresh, orders, car, player, openings):
     return [("erreur", TRANSFER_CARGO, tuple(sorted(ids)))] if ids else []
 
 
-BLACK_HOLE_CARGO = "cargaison_populations_et_trou_noir_hors_tranche"
-
-
-def black_hole_cargo_diagnostics(fleets, orders, holes, people):
-    """NBL-D306 (revue de S1, B1) : flotte qui porte ou charge une cargaison vivante, envoyée dans un trou noir connu.
-
-    La traversée (D14, `plan_black_hole_passage`) tire le nombre de coques perdues, jusqu'à toutes ; l'excédent de MP
-    est perdu sans levée (`mp = min(cargo_mp, place)`), mais des non-convertis, des convertis ou des robots qui ne
-    tiennent plus dans la place restante lèvent `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` (trous noirs
-    et cargaisons vivantes : lot S3, PC30). Le joueur connaît le trou noir (`BlackHoleIntel` de sa vue, quel que soit
-    le tour de l'identification : un trou noir ne change pas) et sa cargaison : refus au pire cas (toutes les coques
-    perdues) du saut direct, et du trajet qui le traverse, d'une flotte qui porte une cargaison vivante au rapport
-    (un déchargement du poids 5 peut être refusé : il ne lève pas le refus) ou à qui le lot en fait charger au
-    poids 13. Un trou noir que la vue ne connaît pas reste une information cachée.
-    """
-    loads = defaultdict(set)
-    for o in orders:
-        if o.action in POPULATION_LOADS and o.subject in fleets:
-            loads[o.subject].add(o.id)
-    ids = set()
-    for o in orders:
-        if o.subject not in fleets or o.action not in (Action.MOVE, Action.ROUTE):
-            continue
-        steps = (getattr(o, "path", None) or ()) if o.action is Action.ROUTE else (o.target,)
-        if not any(step in holes for step in steps):
-            continue
-        if people(fleets[o.subject]) or o.subject in loads:
-            ids.add(o.id)
-            ids |= loads[o.subject]
-    return [("erreur", BLACK_HOLE_CARGO, tuple(sorted(ids)))] if ids else []
-
-
 def complete_diagnostics(view, orders, *, own_role=None, own_car=None):
     """Refus et conditions du dépôt propres à `complet/1` (lot S1-c), sur la vue publiée et la fiche.
 
@@ -200,6 +168,4 @@ def complete_diagnostics(view, orders, *, own_role=None, own_car=None):
                                     lambda f: getattr(f, "cargo_mp", 0) + carried_people(f))
     found += robotized_unload_diagnostics(fleets, fresh, orders, robotized)
     found += transfer_cargo_diagnostics(fleets, fresh, orders, own_car, view.player, _openings)
-    found += black_hole_cargo_diagnostics(fleets, orders, {w.id for w in view.worlds if isinstance(w, BlackHoleIntel)},
-                                          carried_people)
     return found

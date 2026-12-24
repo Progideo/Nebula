@@ -195,6 +195,8 @@ def _report(report: PublishedReport, world_href: Callable[[str], str]) -> str:
                          f'{escape(passage.entrance)}</a> · Flotte {escape(passage.fleet)} · Sortie '
                          f'<a href="{world_href(passage.exit)}">{escape(passage.exit)}</a>'
                          f' · Pertes du passage {passage.vc_lost} VC, {passage.vt_lost} VT et {passage.mp_lost} MP')
+                if passage.people_lost:
+                    text += f', {passage.people_lost} populations ou robots à bord'
             elif isinstance(order, OwnMpLoadOutcome):
                 text += f' · {order.amount} MP chargées'
             elif isinstance(order, OwnUnforeseenOutcome):
