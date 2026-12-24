@@ -83,26 +83,6 @@ def cargo_loss_diagnostics(fleets, orders, car, cargo_of):
     return found
 
 
-HUMAN_UNLOADS = (Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS)
-ROBOTIZED_UNLOAD = "dechargement_sur_monde_robotise_hors_tranche"
-
-
-def robotized_unload_diagnostics(fleets, fresh, orders, robotized):
-    """NBL-D288 : « D x N », « D x C », « D x P » sur un monde robotisé (I29, lot S2, PC22).
-
-    La résolution lève `dechargement_sur_monde_robotise_hors_tranche` au poids 5 ; un monde est robotisé au poids 5
-    exactement s'il l'est à l'ouverture (aucune règle ne robotise ni ne libère un monde avant les déchargements
-    humains), donc s'il est publié robotisé : refus exact.
-    """
-    ids = []
-    for o in orders:
-        if o.action in HUMAN_UNLOADS and o.subject in fleets:
-            details = fresh(fleets[o.subject].world)
-            if details is not None and robotized(details):
-                ids.append(o.id)
-    return [("erreur", ROBOTIZED_UNLOAD, tuple(sorted(ids)))] if ids else []
-
-
 def complete_diagnostics(view, orders, *, own_role=None, own_car=None):
     """Refus et conditions du dépôt propres à `complet/1` (lot S1-c), sur la vue publiée et la fiche.
 
@@ -122,5 +102,4 @@ def complete_diagnostics(view, orders, *, own_role=None, own_car=None):
     found += cargo_loss_diagnostics(fleets, orders, own_car,
                                     lambda f: (getattr(f, "cargo_mp", 0), carried_population(f), carried_converts(f),
                                                carried_robots(f)))
-    found += robotized_unload_diagnostics(fleets, fresh, orders, robotized)
     return found

@@ -102,12 +102,11 @@ class OtherGuardTests(unittest.TestCase):
     """NBL-D288 à NBL-D294 : refus au pire cas des autres levées SEUL du générateur."""
 
     def test_unload_on_robotized_world(self):
+        # NBL-D401 : des humains déchargés combattent les robots ; la garde n'a plus d'objet.
         robots = robot_details(WorldDetails("J0", 12, 20, 0, 0, 0, 0, 0))
         fleet = OwnPopulationFleet("F", "R", 2, 0, 0, False, 2)
         unload = order("d", Action.UNLOAD_POPULATION, "F")
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": robots}), (unload,), own_car=1)),
-                         {G.ROBOTIZED_UNLOAD: ("d",)})
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": HOME}), (unload,), own_car=1)), {})
+        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": robots}), (unload,), own_car=1)), {})
 
     def test_bomb_and_robots_on_converts_accepted(self):
         # NBL-D334, NBL-D336 : la garde n'a plus d'objet sur un monde à convertis.

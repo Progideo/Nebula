@@ -299,6 +299,8 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             options.append(OrderChoice(Action.GIFT_WORLD, world, recipients))
         if recipients and action_supported(profile, Action.GIFT_FLEET):
             options.extend(OrderChoice(Action.GIFT_FLEET, fleet.id, recipients) for fleet in own_fleets)
+            if own_fleets:  # NBL-D398 : une flotte prise ou piratée ce tour peut être offerte aussitôt.
+                options.extend(OrderChoice(Action.GIFT_FLEET, ident, recipients) for ident in sorted(others))
         known_merchant = bool(own_fleets) and merchant_is_published(view)
         if known_merchant and action_supported(profile, Action.CONVERT_VC_TO_VT):
             options.extend(OrderChoice(Action.CONVERT_VC_TO_VT, f.id) for f in own_fleets)
@@ -395,7 +397,8 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
         foreign_cargo = (population_rights_supported(profile) and details is not None
                          and details.owner not in (None, view.player))
         if (action_supported(profile, Action.LOAD_POPULATION) and (owned or foreign_cargo)
-                and (complete or not details.mining_capacity) and not robotized(details)):
+                and (complete or not details.mining_capacity) and (complete or not robotized(details))):
+            # NBL-D401 : dans `complet/1`, des humains se déchargent aussi sur un monde robotisé et le combattent.
             # Lot C1 (NBL-D108, NBL-D113) : son propre monde ordinaire et humain, hors mine ; une flotte
             # porteuse de bombe ne charge pas de populations ; on décharge seulement ce qu'on transporte.
             options.extend(OrderChoice(Action.UNLOAD_POPULATION, f.id, conditional_loading=foreign_cargo)
@@ -403,7 +406,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             # On charge seulement s'il reste de la place (VC + CAR × VT − MP − cargaison) et que le monde garde
             # un habitant (NBL-D109). La vue publiée ne porte pas la CAR, connue d'au moins 1 : une flotte
             # qui a des VT peut avoir de la place ; une flotte sans VT n'en a que si VC > MP + cargaison.
-            if details.population > 1:
+            if details.population > 1 and not robotized(details):
                 options.extend(OrderChoice(Action.LOAD_POPULATION, f.id, conditional_loading=foreign_cargo)
                                for f in own_fleets
                                if (f.vt or f.vc > f.cargo_mp + carried_population(f)) and (complete or not carries_bomb(f)))
@@ -411,7 +414,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
         foreign_people = complete and foreign_cargo
         if (action_supported(profile, Action.LOAD_CONVERTS) and (owned or foreign_people)
                 and (complete or not details.mining_capacity)
-                and not robotized(details)):
+                and (complete or not robotized(details))):
             # Lot Q, bloc F (Q40) : « C x C », « D x C », « C x P », « D x P » du lot C5, sur son propre monde.
             mine = (details.converts if isinstance(details, CONVERTED_DETAILS) and details.faith == view.player
                     else 0)
@@ -420,7 +423,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
             options.extend(OrderChoice(Action.UNLOAD_POPULATIONS, f.id, conditional_loading=foreign_people)
                            for f in own_fleets
                            if carried_population(f) + carried_converts(f))
-            if details.population > 1:
+            if details.population > 1 and not robotized(details):
                 roomy = tuple(f for f in own_fleets
                               if (f.vt or f.vc > f.cargo_mp + carried_people(f)) and (complete or not carries_bomb(f)))
                 if mine and own_role in (None, "missionnaire"):
@@ -461,8 +464,10 @@ def treasure_entry_anchor(action: Action, piece: OwnTreasure) -> str:
     return f"saisie-tresors-{action.value}-{sha256(piece.id.encode('utf-8')).hexdigest()}"
 
 
-def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...] = ()) -> Optional[str]:
-    """Classement d'affichage, indépendant de l'ordre de résolution."""
+def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...] = (),
+             foreign_fleets: tuple[ForeignFleet, ...] = ()) -> Optional[str]:
+    """Classement d'affichage, indépendant de l'ordre de résolution. `foreign_fleets` : pour le cadeau d'une flotte
+    que l'auteur compte prendre (NBL-D398)."""
     if order.action in TREASURE_ORDERS:
         return next((piece.world for piece in own_treasures if piece.id == order.subject), None)
     transfer = VESSEL_TRANSFERS.get(order.action)
@@ -476,5 +481,6 @@ def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ..
             or order.action in OPTIONAL_QUANTITY or order.action in COMBAT_ACTIONS
             or order.action in POSTURES or order.action in FLEET_SCOUTING or order.action in WORLD_FIRE_ACTIONS
             or order.action in (Action.MEVA, Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB)):
-        return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)
+        fleets = view.own_fleets + (tuple(foreign_fleets or ()) if order.action is Action.GIFT_FLEET else ())
+        return next((fleet.world for fleet in fleets if fleet.id == order.subject), None)
     return None

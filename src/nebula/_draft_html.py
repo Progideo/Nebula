@@ -154,7 +154,7 @@ _DIAGNOSTICS = {
                                                             "votre monde en disparaissant tous (4 populations par "
                                                             "robot) : il redeviendrait neutre. Changez la quantité.",
     "robots_traites_comme_une_attaque": "Les robots déchargés sont traités comme une attaque de robots : un robot "
-                                        "tue 4 populations et 4 populations tuent un robot ; contre des robots, le "
+                                        "tue 4 populations et chaque groupe de 4 populations, même incomplet, tue un robot ; contre des robots, le "
                                         "plus nombreux l’emporte ; s’il reste des robots, le monde est à vous avec "
                                         "ses protections.",
     "possession_au_poids_5_requise": "Le monde doit vous appartenir à la phase 5.",
@@ -507,8 +507,8 @@ _CONDITIONS = {
     "largage_declenchant_les_tirs_conditionnels": "Le largage est une agression contre le propriétaire du monde : il "
                                                   "déclenche ses tirs conditionnels.",
     "robots_traites_comme_une_attaque": "Les robots émigrés sont traités comme une attaque de robots : sur un "
-                                        "monde neutre, un robot tue 4 populations et 4 populations tuent un "
-                                        "robot ; s’il reste des robots, vous prenez le monde avec ses "
+                                        "monde neutre, un robot tue 4 populations et chaque groupe de 4 "
+                                        "populations, même incomplet, tue un robot ; s’il reste des robots, vous prenez le monde avec ses "
                                         "protections. Sur votre monde robotisé, ils s’ajoutent.",
     "population_au_poids_5_a_verifier": "La population du monde d’arrivée est celle de la phase 5 ; les robots "
                                         "émigrés ne travaillent qu’au tour suivant.",
@@ -518,7 +518,8 @@ _CONDITIONS = {
     "possession_apres_dechargement_de_robots_a_verifier": "Vos robots déchargés au même tour peuvent changer le "
                                                           "propriétaire de ce monde à la phase 5 : l’ordre suit "
                                                           "le propriétaire du moment.",
-    "population_au_poids_14_a_verifier": "Un robot tue 4 populations et 4 populations tuent un robot ; s’il reste "
+    "population_au_poids_14_a_verifier": "Un robot tue 4 populations et chaque groupe de 4 populations, "
+                                         "même incomplet, tue un robot ; s’il reste "
                                          "des robots, vous prenez le monde. S’il ne reste rien, le monde devient "
                                          "neutre.",
     "robots_de_l_ouverture": "Seuls les robots présents à l’ouverture peuvent être transformés à la phase 3.",
@@ -615,7 +616,7 @@ _ROBOT_FORMS = {
                             "moins un robot. Vers votre monde robotisé, les robots s’ajoutent ; vers un autre "
                             "monde, ils sont traités comme une attaque de robots.",
     Action.ROBOT_ATTACK: "Phase 14 · Deux robots par VC, nombre pair, lancés sur le monde d’orbite. Un robot tue "
-                         "4 populations, 4 populations tuent un robot ; s’il reste des robots, vous prenez le "
+                         "4 populations, chaque groupe de 4 populations, même incomplet, tue un robot ; s’il reste des robots, vous prenez le "
                          "monde avec ses protections. Ordre exclusif : la flotte ne tire ni ne se déplace.",
 }
 _WORLD_DEVELOPMENT_FORMS = {
@@ -665,10 +666,12 @@ _GENERAL_AND_LATE_FORMS = {
                              "vide pour charger le plus possible.",
     Action.UNLOAD_CONVERTS: "Phase 5 · Sur votre monde, celui d’un joueur qui vous y autorise, ou un monde neutre "
                             "sans population, que vous prenez ainsi. Les convertis arrivent "
-                            "comme des convertis émigrés de votre Foi. Laissez vide pour tout décharger.",
+                            "comme des convertis émigrés de votre Foi. Sur un monde robotisé, ils combattent les robots. "
+                            "Laissez vide pour tout décharger.",
     Action.UNLOAD_POPULATIONS: "Phase 5 · Sur votre monde, celui d’un joueur qui vous y autorise, ou un monde "
                                "neutre sans population, que vous prenez ainsi. Non-convertis et "
-                               "convertis au prorata de la cargaison. Laissez vide pour tout décharger.",
+                               "convertis au prorata de la cargaison. Sur un monde robotisé, ils combattent les robots. "
+                               "Laissez vide pour tout décharger.",
     Action.SUPPRESS_AMBUSH: "Phase 1 · Valable pour ce tour seulement, sur votre propre monde : ses VC, VT, VI et "
                             "VP laissent passer les flottes qui le traversent. Les tirs directs et conditionnels "
                             "restent possibles.",
@@ -824,7 +827,11 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         details = ("Les flottes en orbite ne sont pas comprises dans le cadeau."
                    if choice.action is Action.GIFT_WORLD else
                    "La flotte passe en paix. Elle arrive même vide ou devant un Pirate. Elle ne peut ni se déplacer ni tirer pendant ce tour.")
-        fields.append(f"<small>{subject} doit encore vous appartenir au moment du don. {details}</small>")
+        if choice.action is Action.GIFT_FLEET and all(f.id != choice.subject for f in view.own_fleets):
+            details = "Elle n’est pas à vous aujourd’hui : le cadeau vaut seulement si vous la prenez ou la piratez ce tour."
+            fields.append(f"<small>{details}</small>")
+        else:
+            fields.append(f"<small>{subject} doit encore vous appartenir au moment du don. {details}</small>")
     elif choice.action in DIRECTIONAL_DECLARATIONS:
         fields.append("<small>Cette déclaration ne donne pas le droit d’écrire au destinataire.</small>")
     if choice.targets and choice.action is not Action.MEVA:
@@ -940,6 +947,9 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             fields.append(f"<small>Phase 5 · {where}, avant tout déplacement. Les populations "
                           "déchargées comptent comme des émigrés : au plus 10 au-delà de la limite. Laissez vide "
                           "pour tout décharger.</small>")
+            if complete_supported(profile) and not choice.vacant_world:
+                fields.append("<small>Sur un monde robotisé, elles combattent les robots : un robot tue 4 populations, "
+                              "et chaque groupe de 4 populations, même incomplet, détruit un robot.</small>")  # NBL-D401
             if choice.vacant_world:
                 # Lot C4 (NBL-D125, NBL-D126) : R02 § V.3 p. 24, § IV.2 p. 15 et § VII.4 p. 44.
                 fields.append("<small>Le monde est pris s’il est encore sans population à cette phase et si vous "
@@ -953,8 +963,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             where = ("Sur un monde neutre sans population" if choice.vacant_world
                      else "Sur le monde d’un autre joueur" if foreign else "Sur votre propre monde")
             fields.append(f"<small>Phase 5 · {where}, avant tout déplacement. Les robots déchargés sont des "
-                          "robots émigrés, traités comme une attaque de robots : un robot tue 4 populations et 4 "
-                          "populations tuent un robot ; contre des robots, le plus nombreux l’emporte. S’il reste "
+                          "robots émigrés, traités comme une attaque de robots : un robot tue 4 populations et chaque "
+                          "groupe de 4 populations, même incomplet, tue un robot ; contre des robots, le plus nombreux l’emporte. S’il reste "
                           "des robots, le monde est à vous avec ses protections. Laissez vide pour tout "
                           "décharger.</small>")
             if foreign:

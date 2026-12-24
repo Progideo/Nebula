@@ -67,7 +67,7 @@ def _order(view: Knowledge, profile: Profile, values: dict[str, str],
                     treasure_report, candidate, limited=treasure_transfer_limited(profile, own_role))):
             raise DraftUnavailable()
         return candidate
-    origin = world_of(view, candidate)
+    origin = world_of(view, candidate, (), foreign_fleets)
     options = choices(view, origin, profile, foreign_fleets=foreign_fleets, recipients=recipients, own_role=own_role)
     option = next((item for item in options if item.action is action and item.subject == subject), None)
     if option is None or candidate.target is not None and candidate.target not in option.targets:
@@ -130,7 +130,8 @@ def _get(
         edit = next((line for line in draft.orders if line.id == values["modifier"]), None)
         if edit is None:
             raise DraftUnavailable()
-        origin = world_of(view, edit, treasure_report.own_treasures if treasure_report is not None else ())
+        origin = world_of(view, edit, treasure_report.own_treasures if treasure_report is not None else (),
+                          foreign_fleets)
         if selected is not None and selected != origin:
             raise DraftUnavailable()
         if selection is not None:
@@ -209,7 +210,8 @@ def _post(environ, view: Knowledge, account: str, profile: Profile, store: Draft
     values = _body(environ, allow_blank=True)
     order = command(values, view, account, profile, store, **options)
     query = {"rapport": view.turn}
-    if order is not None and order.action not in TREASURE_ORDERS and (origin := world_of(view, order)) is not None:
+    if order is not None and order.action not in TREASURE_ORDERS and (
+            origin := world_of(view, order, (), options.get("foreign_fleets", ()))) is not None:
         query["monde"] = origin
     anchor = "#apercu" if values["operation"] == "apercu" else ""
     return None, f"{route}?{urlencode(query)}{anchor}"

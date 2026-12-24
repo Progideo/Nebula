@@ -79,7 +79,7 @@ from .coloniser import (
 )
 from .duel import NavalForce, resolve_exchange
 from .industry_blockade import industry_blockade
-from .knowledge import (BlackHoleIntel, DetailedFleet, _unload_pool, carried_people, robotized,
+from .knowledge import (BlackHoleIntel, DetailedFleet, _unload_pool, carried_people, humans_left_by_robots, robotized,
                         shield_transit_tolerated, transit_fleet_armed)
 from .ordinary_capture import CaptureSite, OrbitFleet
 from .population import MAX_ARRIVAL_EXCESS, plan_capacity
@@ -641,6 +641,8 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
                 details.population, unloaded) + migrants
         if owned:
             total -= sum(o.amount or 0 for o in emigrations if o.subject == ident)
+        if _engine.complete_supported(profile) and robotized(details):  # NBL-D401
+            total = humans_left_by_robots(details, ident, sum(o.amount or 0 for o in group), orders)
         cap = details.cap + (raised[ident] if owned else 0)
         if details.mining_capacity and total > cap:
             refused[MINE_CROWDING].update(o.id for o in group)

@@ -160,7 +160,7 @@ Colonne « État » : *ouvert* = lève ou n’existe dans aucun profil ; *écrit
 | I26 | Bombe, tir sur le monde, attaque de robots, émigration de robots, cargaison de populations sur une **mine** | § VII.1.4 p. 39 ; § VI.5.1 ; § V.3 | NBL-D101, NBL-D151, NBL-D83, NBL-D93, NBL-D127 (tous hors tranche) ; NBL-D236 (mine robotisée exclue) | **bombe codée (NBL-D337) ; reste ouvert** | PC18 |
 | I27 | Arrivées au-delà de la limite plus 10 (`surpopulation_a_l_arrivee`), surpopulation d’une mine (`surpopulation_et_mine_hors_tranche`) | § IV.6 p. 21 | [limite de population](limite-population.md) (refus du lot entier) | ouvert ; levée résiduelle la plus fréquente du fuzz R9 (19 cas) | PC19 |
 | I28 | Émigration de robots ou de convertis vers un trou noir ; traversée d’un trou noir par une flotte chargée de robots, de convertis ou d’une bombe | § IV.2 p. 15 ; § III.3 p. 9 | NBL-D14 ; Q11 (limite de la reprise) | ouvert | PC30 |
-| I29 | « D x N » ou « D x C » sur un monde robotisé (`dechargement_sur_monde_robotise_hors_tranche`) | § V.3 p. 24 | NBL-D236 (règle pour l’émigration) | ouvert | PC22 |
+| I29 | « D x N » ou « D x C » sur un monde robotisé (`dechargement_sur_monde_robotise_hors_tranche`) | § V.3 p. 24 | NBL-D236 (règle pour l’émigration) | résolu par NBL-D401 | PC22 |
 
 ### 2.5 Socle de combat absent
 

@@ -109,7 +109,7 @@ class RulesTests(RulesCase):
         army = Fleet(self.army, self.robotron, self.target, 12, 0, 0, False)
         worlds, _, result = self.play(self.build({self.target: self.mine}, army),
                                       Order("a", self.robotron, A.ROBOT_ATTACK, self.army, None, 20))
-        self.assertEqual((worlds[self.target].owner, worlds[self.target].population), (self.robotron, 18))
+        self.assertEqual((worlds[self.target].owner, worlds[self.target].population), (self.robotron, 17))  # 10 habitants détruisent 3 robots (NBL-D397).
         self.assertIn(self.target, result.robots)
         # Cinq robots pour trois industries et une mine : D13 partage, le tour suivant s'ouvre.
         poor = dict(self.mine, owner=self.robotron, population=5, industries=3, vp=0)

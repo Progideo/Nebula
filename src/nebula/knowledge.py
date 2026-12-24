@@ -946,7 +946,9 @@ def validate(
             if o.subject not in fleets:
                 diagnostics.append(Diagnostic("erreur", "posture_flotte_non_possedee", (o.id,)))
         elif o.action is Action.GIFT_FLEET:
-            if o.subject not in fleets or type(o.target) is not str or not o.target.strip() or o.amount is not None:
+            # NBL-D398 : dans `complet/1`, aussi une flotte vue que l'auteur compte prendre ou pirater ce tour.
+            seizable = complete_supported(profile) and any(f.id == o.subject for f in foreign_fleets)
+            if o.subject not in fleets and not seizable or type(o.target) is not str or not o.target.strip() or o.amount is not None:
                 diagnostics.append(Diagnostic("erreur", "ordre_de_cadeau_invalide", (o.id,)))
         elif o.action is Action.LOAD_TREASURE:
             # L'inventaire et la détention au poids 12 ne sont pas des
@@ -1437,6 +1439,9 @@ def validate(
         outgoing = planned_departures[ident]
         survivors_min = max(0, min(target.population, target.cap) - outgoing)
         survivors_max = max(0, target.population - outgoing)
+        if complete_supported(profile) and robotized(target):  # NBL-D401 : les arrivants combattent les robots.
+            survivors_min = survivors_max = 0
+            incoming = humans_left_by_robots(target, ident, incoming, orders)
         if survivors_min + incoming > limit:
             reason = "surpopulation_et_mine_hors_tranche" if strict else "surpopulation_a_l_arrivee"
             diagnostics.append(Diagnostic("erreur", reason, ids))
@@ -1467,7 +1472,7 @@ def validate(
     if construction_supported(profile) and not capture_supported(profile):
         diagnostics.extend(_envelope_conditions(view, orders, fleets, worlds))
     if robot_cargo_supported(profile):
-        diagnostics.extend(robot_landing_diagnostics(view, orders, foreign_fleets))
+        diagnostics.extend(robot_landing_diagnostics(view, orders, foreign_fleets, up=complete_supported(profile)))
     if author_parity_supported(profile):
         # Lot P6 : seuls les ordres que rien d'autre ne refuse comptent ; un ordre déjà refusé ne fait pas
         # refuser les autres. Un refus certain de surpopulation remplace la condition sur la place.
@@ -1763,7 +1768,7 @@ ROBOT_LANDING_CONDITIONED = frozenset((Action.UNLOAD_MP, Action.LOAD_MP, Action.
 ROBOT_LANDING_REFUSAL = "ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche"
 
 
-def robot_disputed_worlds(view, orders, foreign_fleets=None):
+def robot_disputed_worlds(view, orders, foreign_fleets=None, *, up=False):
     """Lot R8 (NBL-D144) : mondes d'autrui visés par un « D x R » de l'auteur (monde : ids des « D x R »), puis ids
     des ordres refusés et des ordres conditionnés sur ces mondes, depuis une flotte propre en orbite.
 
@@ -1778,7 +1783,7 @@ def robot_disputed_worlds(view, orders, foreign_fleets=None):
         details = site.details if site is not None and site.seen_turn == view.turn else None
         if details is not None and details.owner not in (None, view.player):
             disputed.setdefault(fleet.world, []).append(o.id)
-    taken = robot_landing_certain(view, orders, disputed, foreign_fleets)
+    taken = robot_landing_certain(view, orders, disputed, foreign_fleets, up=up)
     refused, conditioned = [], []
     for o in orders if disputed else ():
         fleet = fleets.get(o.subject)
@@ -1798,7 +1803,7 @@ def robot_disputed_worlds(view, orders, foreign_fleets=None):
 ROBOT_LANDING_SAFE_IF_TAKEN = frozenset((Action.TRANSFER_VC_TO_VP, Action.TRANSFER_VC_TO_VI))
 
 
-def robot_landing_certain(view, orders, disputed, foreign_fleets=None) -> frozenset:
+def robot_landing_certain(view, orders, disputed, foreign_fleets=None, *, up=False) -> frozenset:
     """Lot Q, bloc E (Q28, NBL-D259) : mondes disputés que les « D x R » du lot prennent à coup sûr au poids 5.
 
     R02 § VI.5.1 et NBL-D144 : la prise est certaine quand R dépasse la force du propriétaire au poids 5 au plus haut :
@@ -1851,7 +1856,7 @@ def robot_landing_certain(view, orders, disputed, foreign_fleets=None) -> frozen
             buildable = min(details.industries, details.population, details.mp)
             if count > details.robots + max(0, buildable):
                 taken.add(ident)
-        elif 4 * count > details.population:
+        elif 4 * (count - 1 if up else count) >= details.population + (0 if up else 1):  # `up` : NBL-D397.
             taken.add(ident)
     return frozenset(taken)
 
@@ -1862,7 +1867,7 @@ def _may_send_arrivals(world, view) -> bool:
     return details is None or details.owner not in (None, view.player)
 
 
-def robot_landing_diagnostics(view, orders, foreign_fleets=None) -> list:
+def robot_landing_diagnostics(view, orders, foreign_fleets=None, *, up=False) -> list:
     """Lot R8 (NBL-D144) : un « D x R » chez autrui peut prendre ou vider le monde au poids 5.
 
     Refus prudent : le monde peut, après le poids 5, être à l'auteur, neutre ou encore au propriétaire ; les ordres
@@ -1876,7 +1881,7 @@ def robot_landing_diagnostics(view, orders, foreign_fleets=None) -> list:
     du propriétaire (chargements, MP, attaque de robots, bombe) reçoivent une condition ; le « D x R » lui-même
     reçoit `monde_d_autrui_pris_ou_vide_au_poids_5`.
     """
-    disputed, refused, conditioned = robot_disputed_worlds(view, orders, foreign_fleets)
+    disputed, refused, conditioned = robot_disputed_worlds(view, orders, foreign_fleets, up=up)
     if not disputed:
         return []
     found = [Diagnostic("condition", "monde_d_autrui_pris_ou_vide_au_poids_5", tuple(ids))
@@ -1912,7 +1917,7 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
     chargement et un seul de déchargement par flotte (`repeated_population_orders`).
     """
     found = []
-    repeated = {i for group in repeated_population_orders(tuple(cargo_orders)) for i in group}
+    repeated = {i for group in repeated_population_orders(tuple(cargo_orders), pairs=mines) for i in group}
     if repeated:
         found.append(Diagnostic("erreur", "ordres_populations_multiples", tuple(sorted(repeated))))
     for o in cargo_orders:
@@ -2066,6 +2071,14 @@ def _robot_cargo_diagnostics(view, o, fleet, details, orders, fleets, mines=Fals
             return error("monde_vide_apres_dechargement_de_robots_hors_tranche")
         found.append(Diagnostic("condition", "population_au_poids_5_a_verifier", (o.id,)))
     return found
+
+
+def humans_left_by_robots(details, ident, humans, orders) -> int:
+    """NBL-D401 : humains qui restent après leur combat contre les robots d'un monde, sans les robots que les ordres de
+    son propriétaire transforment ou font émigrer avant."""
+    leaving = sum(o.amount for o in orders if o.subject == ident and type(o.amount) is int
+                  and (o.action in ROBOT_TRANSFORMS or o.action is Action.EMIGRATE_ROBOTS))
+    return max(0, humans - 4 * max(0, details.robots - leaving))
 
 
 def _unload_pool(action, fleet) -> int:
@@ -2398,7 +2411,8 @@ def preview(
 
     own_positions = {f.id: f.world for f in view.own_fleets}
     # Lot R8 (NBL-D144) : « D x R » chez autrui, et ordres de l'auteur sur ce monde qui suivent son propriétaire.
-    disputed, _, followers = (robot_disputed_worlds(view, orders, foreign_fleets) if robot_cargo_supported(profile)
+    disputed, _, followers = (robot_disputed_worlds(view, orders, foreign_fleets, up=complete_supported(profile))
+                              if robot_cargo_supported(profile)
                               else ({}, (), ()))
     disputing = {i for ids in disputed.values() for i in ids}
 

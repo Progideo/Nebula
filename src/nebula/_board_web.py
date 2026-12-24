@@ -356,7 +356,7 @@ class Board:
         risks = dangers(view, report.foreign_fleets, desk.player_notes)
         plan = self._plan(desk, moving, values, edit, risks) if moving and desk.open else None
         if edit is not None and plan is None:
-            selected = world_of(view, edit, getattr(report, "own_treasures", ())) or selected
+            selected = world_of(view, edit, getattr(report, "own_treasures", ()), report.foreign_fleets) or selected
         if plan is not None:
             selected = plan.fleet.world
         elif selected is None:
@@ -437,7 +437,7 @@ class Board:
         planned, prepared = [], Counter()
         if desk.draft is not None:
             for order in desk.draft.orders:
-                world = world_of(view, order, pieces)
+                world = world_of(view, order, pieces, report.foreign_fleets)
                 if world is not None:
                     prepared[world] += 1
                 if order.action in (Action.MOVE, Action.ROUTE) and (plan is None or plan.fleet.id != order.subject):
@@ -494,7 +494,7 @@ class Board:
             return self._go(target, **extra, avis="clos")
         row = next((o for o in desk.draft.orders if o.id == form.get("ordre")), None)
         subject, pieces = form.get("sujet"), getattr(desk.report, "own_treasures", ())
-        place = None if row is None else world_of(desk.view, row, pieces)
+        place = None if row is None else world_of(desk.view, row, pieces, desk.report.foreign_fleets)
         same = _repeated(desk, form)
         try:
             order = same or command(form, desk.view, desk.account, desk.profile, self._drafts, **self._treasures(desk))
@@ -507,7 +507,7 @@ class Board:
         else:
             code = "deja" if same else {"ajouter": "ajoute", "modifier": "modifie"}.get(form["operation"], "enleve")
             if order is not None:
-                place = world_of(desk.view, order, pieces)
+                place = world_of(desk.view, order, pieces, desk.report.foreign_fleets)
         fait = {"modifie": form.get("ordre"), "deja": same and same.id}.get(code)
         if code == "ajoute":  # Un ordre ajouté est le dernier de la liste.
             fait = self._drafts.peek(desk.account, desk.view).orders[-1].id
