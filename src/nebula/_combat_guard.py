@@ -537,7 +537,7 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
         except (ValueError, AttributeError):
             continue  # Fiche ou montant invalides : refusés ailleurs.
         else:
-            if technology is Technology.ALI and progress.level > 1:
+            if technology is Technology.ALI and progress.level > 1 and not _engine.ali_intelligence_supported(profile):
                 refused[ALI_LEVEL].update(o.id for o in group)
 
     # -- Trajets (poids 14) : la base vérifie le DEP après la recherche du poids 3. DEP au plus haut

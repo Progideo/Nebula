@@ -70,7 +70,7 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   assert.equal(await page.locator("#mode-mil").isChecked(), true);
 
   // Un ordre qui vise un monde reçoit sa cible d'un clic sur la carte.
-  await page.locator("details.vers-monde > summary", { hasText: /^Émigrer$/ }).click();
+  await page.locator("details.vers-monde > summary", { hasText: /^Émigrer des non-convertis$/ }).click();
   const aimed = page.locator("a.monde.cible").last();
   const target = await aimed.getAttribute("data-monde");
   await aimed.click();
@@ -88,6 +88,46 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   assert.equal(await page.getByText("Le brouillon a changé").count(), 0);
   await page.goBack();
   await page.goForward();
+
+  // Les mondes ne se déplacent que dans leur mode : ailleurs, glisser fait défiler la carte.
+  const box = locator => locator.evaluate(node => { const r = node.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const drag = async (from, to) => {
+    await page.mouse.move(from.x, from.y); await page.mouse.down();
+    await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2); await page.mouse.move(to.x, to.y); await page.mouse.up();
+  };
+  const order = () => page.locator(".monde").evaluateAll(nodes => nodes.map(n => [n.dataset.monde, n.querySelector("rect").getAttribute("x"), n.querySelector("rect").getAttribute("y")]).sort().join());
+  const tile = page.locator(`.monde[data-monde="${first}"]`), initial = await order();
+  let here = await box(tile);
+  await drag(here, { x: here.x, y: here.y + 90 });
+  assert.equal(await order(), initial);
+  await page.getByRole("link", { name: "Déplacer les mondes" }).click();
+  await page.locator(".case").first().waitFor();
+  await page.getByRole("button", { name: "Tout voir" }).click();
+  here = await box(tile);
+  const spots = () => page.locator(".case").evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
+  const below = (await spots()).find(c => Math.abs(c.x - here.x) < 2 && c.y > here.y);
+  const anchor = page.locator(`.monde:not([data-monde="${first}"])`).first(), fixed = await box(anchor);
+  await drag(here, below);
+  await page.getByText("Carte enregistrée").waitFor();
+  const dropped = await box(tile), still = await box(anchor);  // Par rapport à un monde qui n'a pas bougé.
+  assert.ok(Math.abs(dropped.x - still.x - below.x + fixed.x) < 3 && Math.abs(dropped.y - still.y - below.y + fixed.y) < 3);
+
+  // Au doigt aussi : le monde suit, la carte ne défile pas.
+  const touch = await page.context().newCDPSession(page);
+  const finger = (type, at) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
+  const from = await box(tile), step = (await spots()).find(c => Math.abs(c.y - from.y) < 2 && c.x !== from.x), mouse = await order();
+  const placed = page.waitForResponse(answer => answer.url().endsWith("/carte/placer"));
+  await finger("touchStart", from);
+  for (const part of [.2, .5, .8, 1]) await finger("touchMove", { x: from.x + (step.x - from.x) * part, y: from.y + (step.y - from.y) * part });
+  await finger("touchEnd");
+  await placed;
+  await page.getByRole("link", { name: "Terminer", exact: true }).click();
+  await page.getByRole("link", { name: "Déplacer les mondes" }).waitFor();
+  const kept = await order();
+  assert.notEqual(mouse, initial);
+  assert.notEqual(kept, mouse);
+  await page.reload();
+  assert.equal(await order(), kept);
   await page.locator("label", { hasText: "Ordres (4)" }).waitFor();
 
   await page.locator("#entete .envoyer").click();

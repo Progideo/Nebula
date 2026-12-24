@@ -172,8 +172,10 @@ class IndustryTurnTests(unittest.TestCase):
         # Une classe publiée garde la priorité ; sans `own_role`, le contrôle est celui d'avant NBL-D104.
         self.assertTrue(validate(revise_view(A, STATE, "empereur"), INDUSTRY_PROFILE, lot,
                                  own_role="empereur").accepted)
-        self.assertIn(Diagnostic("condition", "cout_classe_non_publie", (CONVERT.id,)),
-                      validate(unknown, INDUSTRY_PROFILE, lot, own_role="robotron").diagnostics)
+        # NBL-D378 : la classe de la fiche suffit, l'avertissement ne reste que sans elle.
+        for role, shown in ((None, True), ("robotron", False)):
+            self.assertEqual("cout_classe_non_publie" in {
+                d.code for d in validate(unknown, INDUSTRY_PROFILE, lot, own_role=role).diagnostics}, shown)
         # Budget de A0 : 2 industries coûtent 8 UP à l'Empereur, 10 aux autres classes.
         budget = min(record(STATE.worlds, "A0").industries, record(STATE.worlds, "A0").population,
                      record(STATE.worlds, "A0").mp)

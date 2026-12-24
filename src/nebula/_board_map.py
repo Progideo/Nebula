@@ -7,7 +7,7 @@ from typing import Callable, Mapping, Optional
 
 from ._board_paths import Danger, ships, world_order
 from ._player_map import connections, world_status
-from .annexes import PlayerNote, WorldNote
+from .annexes import MAX_CELL, PlayerNote, WorldNote
 from .knowledge import BlackHoleIntel, Knowledge, MevaWorldDetails, NamedWorldIntel, published_budget
 
 TILE, PITCH, MARGIN = 72, 108, 60
@@ -38,6 +38,7 @@ class Scene:
     reachable: Optional[frozenset[str]] = None  # Mondes cliquables pendant le tracé d'un déplacement.
     prepared: Mapping[str, int] = field(default_factory=dict)
     size: Optional[tuple[int, int]] = None
+    placing: Optional[str] = None  # Mode « Déplacer les mondes » : le monde choisi, ou "" tant qu'aucun ne l'est.
 
 
 def owner_kind(scene: Scene, world) -> str:
@@ -108,7 +109,56 @@ def cells(worlds, edges, notes: Mapping[str, WorldNote]) -> dict[str, tuple[int,
     return placed
 
 
-def unrolled(worlds, edges, notes: Mapping[str, WorldNote]):
+def aligned(worlds, notes: Mapping[str, WorldNote], cut) -> Mapping[str, WorldNote]:
+    """Places notées, dans le repère de la carte dessinée.
+
+    Le joueur garde sa carte entière : chaque place suit donc le monde publié le plus proche d'elle sur cette carte, même si
+    le rapport vient de publier ses coordonnées ou si la coupe du tore a changé.
+    """
+    fixed = [((notes[w.id].x, notes[w.id].y), w.coordinates) for w in sorted(worlds, key=lambda w: world_order(w.id))
+             if w.coordinates is not None and w.id in notes and notes[w.id].x is not None]
+
+    def drawn(x, y):
+        if not fixed:
+            return tuple((n - start) % size if size else n for n, (start, size) in zip((x, y), cut))
+        (ax, ay), (bx, by) = min(fixed, key=lambda pair: max(abs(pair[0][0] - x), abs(pair[0][1] - y)))
+        return x + bx - ax, y + by - ay
+    return {key: note if note.x is None else _moved(note, drawn(note.x, note.y)) for key, note in notes.items()}
+
+
+def _moved(note: WorldNote, cell) -> WorldNote:
+    x, y = cell
+    return replace(note, x=x, y=y) if max(abs(x), abs(y)) <= MAX_CELL else replace(note, x=None, y=None)
+
+
+@dataclass(frozen=True)
+class Layout:
+    """La carte telle qu'elle est dessinée, et le retour d'une case dessinée à la place notée."""
+
+    worlds: tuple
+    grid: Mapping[str, tuple[int, int]]
+    cut: tuple[tuple[int, int], tuple[int, int]] = ((0, 0), (0, 0))
+
+    def noted(self, cell) -> tuple[int, int]:
+        return tuple(n + start for n, (start, _) in zip(cell, self.cut))
+
+    def free(self, ident: str) -> list[tuple[int, int]]:
+        """Cases où poser un monde : le plan connu et son bord, sans les cases prises par d'autres."""
+        taken = {cell for world, cell in self.grid.items() if world != ident}
+        columns, rows = (range(min(used) - 1, max(used) + 2) for used in zip(*self.grid.values()))
+        return [(x, y) for y in rows for x in columns
+                if (x, y) not in taken and max(map(abs, self.noted((x, y)))) <= MAX_CELL]
+
+
+def layout(worlds, notes: Mapping[str, WorldNote], size=None) -> Layout:
+    edges = connections(worlds)
+    if size is not None:  # Un plan importé donne sa taille et garde son orientation d'origine.
+        return Layout(worlds, cells(worlds, edges, notes))
+    moved, cut = unrolled(worlds, edges)
+    return Layout(moved, cells(moved, edges, aligned(moved, notes, cut)), cut)
+
+
+def unrolled(worlds, edges):
     """Coupe le tore dans sa plus grande zone vide, pour que les mondes connus restent d'un seul tenant.
 
     La taille du plan n'est pas publiée. Une liaison entre deux bords la donne : les mondes reliés se touchent, donc un
@@ -127,9 +177,7 @@ def unrolled(worlds, edges, notes: Mapping[str, WorldNote]):
 
     def turn(cell):
         return tuple((n - start) % size if size else n for n, (start, size) in zip(cell, moves))
-    return (tuple(w if w.coordinates is None else replace(w, coordinates=turn(w.coordinates)) for w in worlds),
-            {key: note if note.x is None else replace(note, x=turn((note.x, note.y))[0], y=turn((note.x, note.y))[1])
-             for key, note in notes.items()})
+    return tuple(w if w.coordinates is None else replace(w, coordinates=turn(w.coordinates)) for w in worlds), tuple(moves)
 
 
 def _wraps(a, b, both_exact: bool, size) -> bool:
@@ -216,19 +264,20 @@ def _description(scene: Scene, world, own: Counter, others: Counter) -> str:
     return " · ".join(parts)
 
 
-def render_map(scene: Scene, href: Callable[[str], str]) -> str:
-    """SVG de la carte. `href` rend une adresse déjà échappée."""
+def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable[[int, int], Optional[str]]] = None) -> str:
+    """SVG de la carte. `href` et `spot` rendent des adresses déjà échappées."""
     view = scene.view
     if not view.worlds:
         return '<p>Aucun monde n’est signalé dans ce rapport.</p>'
     edges = connections(view.worlds)
-    # Un plan importé donne sa taille et garde son orientation d'origine.
-    worlds, notes = (view.worlds, scene.notes) if scene.size is not None else unrolled(view.worlds, edges, scene.notes)
-    grid = cells(worlds, edges, notes)
-    left, top = min(x for x, _ in grid.values()), min(y for _, y in grid.values())
+    plan = layout(view.worlds, scene.notes, scene.size)
+    worlds, grid = plan.worlds, plan.grid
+    free = plan.free(scene.placing) if scene.placing is not None and spot is not None else []
+    movable = {w.id for w in view.worlds if w.coordinates is None} if scene.placing is not None else ()
+    left, top = min(x for x, _ in (*grid.values(), *free)), min(y for _, y in (*grid.values(), *free))
     places = {w: ((x - left) * PITCH + MARGIN, (y - top) * PITCH + MARGIN) for w, (x, y) in grid.items()}
-    width = max(x for x, _ in places.values()) + MARGIN
-    height = max(y for _, y in places.values()) + MARGIN
+    width = (max(x for x, _ in (*grid.values(), *free)) - left) * PITCH + 2 * MARGIN
+    height = (max(y for _, y in (*grid.values(), *free)) - top) * PITCH + 2 * MARGIN
     exact = {w.id for w in worlds if w.coordinates is not None and grid[w.id] == w.coordinates}
     drawn = [f'<svg xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Carte des mondes connus" '
              f'width="{width}" height="{height}" viewBox="0 0 {width} {height}">'
@@ -265,6 +314,15 @@ def render_map(scene: Scene, href: Callable[[str], str]) -> str:
             _polyline(_shifted(places, one, other, 0), "choisi") for one, other in zip(scene.route, scene.route[1:])
             if (one, other) not in wrapped) + "</g>")
 
+    for cell in free:
+        if cell != grid.get(scene.placing):
+            x, y = (cell[0] - left) * PITCH + MARGIN, (cell[1] - top) * PITCH + MARGIN
+            noted = plan.noted(cell)
+            target = spot(*noted)
+            tag, go = ("g", "") if target is None else (
+                "a", f' href="{target}" aria-label="Case libre, colonne {cell[0] - left + 1}, ligne {cell[1] - top + 1}"')
+            drawn.append(f'<{tag} class="case" data-x="{noted[0]}" data-y="{noted[1]}"{go}>'
+                         f'<rect x="{x - _HALF}" y="{y - _HALF}" width="{TILE}" height="{TILE}" rx="8"/></{tag}>')
     own = Counter(f.world for f in view.own_fleets)
     others = Counter(f.world for f in scene.foreign_fleets)
     for world in sorted(view.worlds, key=lambda w: world_order(w.id)):
@@ -286,8 +344,8 @@ def render_map(scene: Scene, href: Callable[[str], str]) -> str:
         inside = (f'<title>{text}</title><rect x="{x - _HALF}" y="{y - _HALF}" width="{TILE}" height="{TILE}" rx="8"/>'
                   f'<text class="signe" x="{x - 24}" y="{y - 17}">{mark}</text>'
                   f'<text class="numero" x="{x}" y="{y - 16}">{label}</text>{badges}{lines}')
-        style = _classes(scene, world)
-        if scene.reachable is not None and world.id not in scene.reachable:
+        style = _classes(scene, world) + (" mobile" if world.id in movable else "")
+        if scene.placing is not None and world.id not in movable or scene.reachable is not None and world.id not in scene.reachable:
             drawn.append(f'<g class="monde {style}" data-monde="{label}">{inside}</g>')
         else:
             drawn.append(f'<a class="monde {style}" data-monde="{label}" href="{href(world.id)}" '

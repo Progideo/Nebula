@@ -100,6 +100,11 @@ input[type=search], input[type=text], input[type=email], input[type=file], texta
 .map a.monde[aria-current="true"] rect { stroke: #fff; stroke-width: 5; }
 .map a.monde[aria-current="true"] text { fill: #edf5fb; }
 .map .monde.etape rect { stroke: #ffd287; stroke-width: 5; }
+.map .case rect { fill: #ffd28714; stroke: #ffd287; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.map .case:hover rect, .map .case:focus rect { fill: #ffd28755; }
+.map .mobile { cursor: grab; }
+.map .mobile rect { stroke: #ffd287; }
+.map .glissant { cursor: grabbing; opacity: .8; }
 .map .monde.hors { opacity: .35; }
 .map .monde.cible rect { stroke: #ffd287; stroke-width: 5; stroke-dasharray: none; }
 """ + _RINGS + """
@@ -240,22 +245,31 @@ SCRIPT = r"""
     for (const m of tous(".monde", carte)) m.classList.toggle("cible", choix.has(m.dataset.monde));
   };
 
-  let demande = 0, ecrit = false;
+  let demande = 0, ecrit = false, depose = null;
   const poser = (texte, adresse, empiler) => {
     const page = new DOMParser().parseFromString(texte, "text/html");
     if (!$("#dessin", page) || !$("#panneau", page)) { location.assign(adresse); return; }
     const x = carte.scrollLeft, y = carte.scrollTop;
-    for (const id of ["entete", "recherche", "dessin", "legende", "panneau"]) {
+    // Après un ordre préparé sur le même monde, l'œil reste où il était : le contenu s'ajoute au-dessus.
+    const monde = () => $('[aria-current="true"]', carte)?.dataset.monde, ici = monde();
+    const volets = [$("#panneau"), document.scrollingElement], bas = volets.map(v => v.scrollHeight - v.scrollTop);
+    const repere = tous(".monde", carte).find(m => m.dataset.monde !== depose), avant = repere?.getBoundingClientRect();
+    depose = null;
+    for (const id of ["entete", "recherche", "dessin", "legende", "placement", "panneau"]) {
       const neuf = $("#" + id, page), vieux = $("#" + id);
       if (neuf && vieux) vieux.replaceChildren(...neuf.childNodes);
     }
     document.title = page.title;
     if (empiler) history.pushState(null, "", adresse);
     appliquer(); carte.scrollLeft = x; carte.scrollTop = y;
+    // Une rangée ajoutée au bord ne doit pas faire sauter la carte sous le doigt.
+    const apres = repere && $(`.monde[data-monde="${CSS.escape(repere.dataset.monde)}"]`, carte)?.getBoundingClientRect();
+    if (apres) { carte.scrollLeft += apres.left - avant.left; carte.scrollTop += apres.top - avant.top; }
     if (!visible()) recentrer();
-    $("#panneau").scrollTop = 0;
+    const reste = ecrit && ici && ici === monde();
+    volets.forEach((v, i) => { v.scrollTop = reste ? v.scrollHeight - bas[i] : i ? v.scrollTop : 0; });
     const vise = $("#panneau .flotte.vise");
-    if (vise) vise.scrollIntoView({ block: "nearest" });
+    if (vise && !reste) vise.scrollIntoView({ block: "nearest" });
     heures(); devoiler(); montrer();
   };
   const aller = async (adresse, options, empiler = true) => {
@@ -270,7 +284,17 @@ SCRIPT = r"""
   };
   const interne = a => new URL(a, location.href).pathname === location.pathname;
 
-  let glisse = null, bouge = false;
+  let glisse = null, bouge = false, porte = null;
+  // Mode « Déplacer les mondes » : le monde suit le pointeur et se pose sur la case libre qui est dessous.
+  const poserMonde = e => {
+    const { m } = porte, jeton = $("#placer")?.dataset.jeton;
+    const libre = document.elementsFromPoint(e.clientX, e.clientY).map(n => n.closest(".case")).find(Boolean);
+    porte = null; m.classList.remove("glissant");
+    if (!bouge || !libre || !jeton || ecrit) { m.removeAttribute("transform"); return; }
+    depose = m.dataset.monde; ecrit = true;
+    const champs = new URLSearchParams({ jeton, monde: m.dataset.monde, x: libre.dataset.x, y: libre.dataset.y });
+    aller(location.pathname + "/placer", { method: "POST", body: champs }).finally(() => { ecrit = false; });
+  };
   document.addEventListener("click", e => {
     if (bouge) { e.preventDefault(); bouge = false; return; }
     const outil = e.target.closest("[data-zoom], [data-recentrer], [data-tout]");
@@ -308,17 +332,37 @@ SCRIPT = r"""
 
   carte.addEventListener("pointerdown", e => {
     bouge = false;
-    if (e.button || e.pointerType === "touch") return;
+    if (e.button || !e.isPrimary) return;
+    const m = e.target.closest(".mobile");
+    if (m) { porte = { m, x: e.clientX, y: e.clientY }; return; }
+    if (e.pointerType === "touch") return;
     glisse = [e.clientX, e.clientY, carte.scrollLeft, carte.scrollTop];
   });
   addEventListener("pointermove", e => {
+    if (porte && e.isPrimary) {
+      const dx = e.clientX - porte.x, dy = e.clientY - porte.y;
+      if (!bouge && Math.hypot(dx, dy) < 6) return;
+      bouge = true; porte.m.classList.add("glissant");
+      porte.m.setAttribute("transform", `translate(${dx / echelle} ${dy / echelle})`);
+      return;
+    }
     if (!glisse) return;
     const dx = e.clientX - glisse[0], dy = e.clientY - glisse[1];
     if (!bouge && Math.hypot(dx, dy) < 6) return;
     bouge = true; carte.classList.add("glisse");
     carte.scrollLeft = glisse[2] - dx; carte.scrollTop = glisse[3] - dy;
   });
-  addEventListener("pointerup", () => {
+  // Au doigt, la carte défile, sauf quand le geste part d'un monde à déplacer.
+  let doigt = false;
+  carte.addEventListener("touchstart", e => { doigt = e.touches.length === 1 && !!e.target.closest(".mobile"); }, { passive: true });
+  carte.addEventListener("touchmove", e => { if (doigt) e.preventDefault(); }, { passive: false });
+  addEventListener("pointercancel", () => {
+    if (porte) porte.m.removeAttribute("transform");
+    porte = glisse = null; bouge = false;
+  });
+  addEventListener("pointerup", e => {
+    if (!e.isPrimary) return;
+    if (porte) poserMonde(e);
     glisse = null; carte.classList.remove("glisse");
     setTimeout(() => { bouge = false; });
   });

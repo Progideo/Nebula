@@ -272,6 +272,8 @@ def _parse(sections) -> ImportedTurn:
 
     where = {fleet.id: fleet.world for fleet in (*own, *foreign)}
     pieces, listing = [], []
+    held = {f.id for f in own}
+    mine_worlds = {w.id for w in worlds.values() if getattr(w, "details", None) is not None and w.details.owner == viewer}
     for (kind, number), entry in sorted(sections.items()):
         if kind != "T" or not number:
             continue
@@ -281,7 +283,7 @@ def _parse(sections) -> ImportedTurn:
         on_fleet = support.strip().upper() == "F"
         listing.append((name, owner, f"Flotte {holder}" if on_fleet else f"Monde {holder}"))
         world = where.get(holder) if on_fleet else holder
-        if owner == viewer and world in worlds:
+        if owner == viewer and (holder in held if on_fleet else holder in mine_worlds):
             pieces.append(OwnTreasure(str(number), name, TreasureLocation.FLEET if on_fleet else TreasureLocation.WORLD,
                                       holder, world))
     players = tuple(_player(number, sections.get(("J", number), {}), names) for number in sorted(names))
@@ -291,7 +293,7 @@ def _parse(sections) -> ImportedTurn:
                           tuple(worlds.values()), tuple(own), ())
     width, height = _numbers(general.get("tailleplanx"))[0], _numbers(general.get("tailleplany"))[0]
     report = PublishedTreasureReport(knowledge, tuple(foreign), score=OwnScore(0, score, ()) if mine and score else None,
-                                     own_treasures=tuple(pieces))
+                                     own_treasures=tuple(sorted(pieces, key=lambda p: p.id)))
     homes = frozenset((*(p.home for p in players if p.home), *(str(n) for n in _known(general.get("mds")))))
     return ImportedTurn(whole, report, (width, height) if width > 1 and height > 1 else None,
                         players, mine, homes, tuple(paths), facts, tuple(listing))

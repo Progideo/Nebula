@@ -217,7 +217,7 @@ async function prepareDraft(session, a, b, home) {
   await page.getByRole('link', { name: 'Préparer un ordre ici' }).click();
   assert.equal(await page.getByRole('heading', { level: 1 }).innerText(), 'Ordres du tour 01');
   assert.equal(new URL(page.url()).searchParams.get('monde'), home);
-  const order = page.getByRole('group', { name: 'Émigrer', exact: true });
+  const order = page.getByRole('group', { name: 'Émigrer des non-convertis', exact: true });
   await order.getByLabel('Population', { exact: true }).fill('1');
   await submit(page, order.getByRole('button', { name: 'Ajouter au brouillon' }));
   assert.equal(await page.locator('.order-group').count(), 1);

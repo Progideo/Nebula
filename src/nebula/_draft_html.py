@@ -32,9 +32,9 @@ from .treasure_inventory import TreasureLocation
 
 
 _ACTIONS = {
-    Action.EMIGRATE: "Émigrer",
+    Action.EMIGRATE: "Émigrer des non-convertis",
     Action.EMIGRATE_CONVERTS: "Émigrer des convertis",
-    Action.EMIGRATE_POPULATIONS: "Émigrer des populations",
+    Action.EMIGRATE_POPULATIONS: "Émigrer des populations, converties ou non",
     Action.EMIGRATE_ROBOTS: "Émigrer des robots",
     Action.LOAD_TREASURE: "Charger un trésor",
     Action.UNLOAD_TREASURE: "Décharger un trésor",
@@ -695,12 +695,13 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
     if order.action is Action.SUPPRESS_AMBUSH:
         return f"Annuler l’embuscade sur {order.subject}"
     if order.action is Action.EMIGRATE:
-        return f"Émigrer de {order.subject} vers {order.target}"
+        return f"Émigrer des non-convertis de {order.subject} vers {order.target}"
     if order.action is Action.EMIGRATE_ROBOTS:
         return f"Émigrer {order.amount} robots de {order.subject} vers {order.target}"
     if order.action in (Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS):
         # Lot M4 ; proposés par le brouillon depuis le lot Q, bloc F (Q40).
-        return f"{_ACTIONS[order.action]} de {order.subject} vers {order.target}"
+        who = "convertis" if order.action is Action.EMIGRATE_CONVERTS else "populations"
+        return f"Émigrer des {who} de {order.subject} vers {order.target}"
     if order.action is Action.PLUNDER_WORLD:
         return f"Piller {order.subject}"
     if order.action is Action.MOVE:
