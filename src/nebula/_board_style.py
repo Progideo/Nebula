@@ -101,6 +101,8 @@ input[type=search], input[type=text], input[type=email], input[type=file], texta
 .map a.monde[aria-current="true"] text { fill: #edf5fb; }
 .map .monde.etape rect { stroke: #ffd287; stroke-width: 5; }
 .map .case rect { fill: #ffd28714; stroke: #ffd287; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.map .place { font-size: 12px; font-weight: 600; text-anchor: middle; pointer-events: none; }
+.map .case .place { fill: #ffd287; }
 .map .case:hover rect, .map .case:focus rect { fill: #ffd28755; }
 .map .mobile { cursor: grab; }
 .map .mobile rect { stroke: #ffd287; }
@@ -147,7 +149,7 @@ input[type=file] { width: 100%; min-width: 0; }
 .voisins a { margin-right: .35rem; }
 .note { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; margin: .5rem 0; }
 .note label:has(textarea) { flex-basis: 100%; }
-.note input[type=number] { width: 4.5rem; }
+.note input[type=number], .valider input[type=number] { width: 4.5rem; }
 textarea { display: block; width: 100%; }
 .diplomacy label:has(textarea) { display: block; margin: .5rem 0; }
 .tableau { overflow-x: auto; }
