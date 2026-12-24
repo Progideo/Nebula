@@ -180,8 +180,9 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(status(self.folder, clock=self.clock), "tour=10 termine")
         app = build_site(self.folder, clock=self.clock)
         cookie = self.login(app, entry_link(self.folder, "Joueur 0", clock=self.clock).partition("jeton=")[2])
-        self.assertEqual(self.call(app, "/envoi", cookie=cookie)["status"], 303)  # Plus rien à envoyer.
-        for path in ("/carte", "/joueurs", "/messages", "/simulateur", "/fichiers"):
+        for path in ("/envoi", "/messages"):  # Plus rien à envoyer, et les échanges sont fermés.
+            self.assertEqual(self.call(app, path, cookie=cookie)["status"], 303, path)
+        for path in ("/carte", "/joueurs", "/simulateur", "/fichiers"):
             self.assertEqual(self.call(app, path, cookie=cookie)["status"], 200, path)
 
     def test_apres_une_panne_il_reste_un_demi_tour(self):
