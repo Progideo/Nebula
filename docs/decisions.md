@@ -8311,6 +8311,35 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   doublon. Un rappel ne part plus après la clôture. Aucun envoi réel sans l'accord du propriétaire.
 - **Tests** : `tests/test_access.py`, `tests/test_courier.py`.
 
+## NBL-D344 — Départ d'une partie à sept classes (acceptée le 24 décembre 2026)
+
+- **Origine** : étape 2 du plan simplifié ; R02 § III.1 à III.6 (pp. 6 à 13). Choix du projet pour ce que R02 laisse à l'arbitre.
+- **Partie** : 7 à 9 joueurs, chaque classe présente au moins une fois, 60 mondes dont 2 trous noirs, profil `complet/1`,
+  sans arbitre. Le tour final est la moyenne arrondie des souhaits, entre 10 et 40 tours (NBL-D06).
+- **Monde de départ** : l'exemple de R02 p. 9, soit 30 industries, 50 habitants sur 100, 1 VI et 1 VP. Le stock passe de 30 à
+  60 MP et la petite mine (+2) disparaît : plusieurs ordres ne sont pas encore écrits sur une mine.
+- **Autres mondes** : habitants, plafond, stock et mines variés ; industries et protections rares. Un monde sur trois environ
+  porte une flotte neutre, armée une fois sur quatre.
+- **Équité** : six sauts au moins entre deux départs et deux sorties par départ. De 40 cartes tirées, le lanceur garde celle où
+  les richesses à moins de quatre sauts diffèrent le moins entre les joueurs.
+- **Trésors** : 31, soit trois par famille recherchée, trois maudits, deux diamants, deux mangeurs et trois tomes, posés par le
+  placement `placement-tresors/1`.
+- **Mesure** : 48 parties jouées au hasard jusqu'au dernier tour, aucune arrêtée. Un tour sur cinq a eu au moins un ordre sans
+  effet, surtout des émigrations au-dessus du plafond d'une mine : premier cas à écrire à l'étape 4.
+- **Tests** : `tests/test_service.py`, classe `LaunchTests`.
+
+## NBL-D345 — Service d'une partie (acceptée le 24 décembre 2026)
+
+- **Origine** : étape 2 du plan simplifié ; hébergement sur PRGDS001 choisi par le propriétaire le 23 décembre 2026.
+- **Dossier** : une partie est un dossier (partie, avis, comptes, brouillons, conversations, réglages), créé en entier ou pas.
+- **Horloge** : chaque minute, le service clôt, résout, publie et ouvre ce qui est dû. Après une panne, l'échéance suivante
+  laisse toujours au moins un demi-tour pour jouer.
+- **Lecture** : les pages partagent l'état déjà contrôlé tant que l'empreinte enregistrée n'a pas changé ; un dépôt relit
+  toujours le fichier. Le décodeur du point de reprise est préparé une fois par type, avec les mêmes contrôles.
+- **Courriels** : après un refus du serveur, le service attend cinq minutes. Un destinataire refusé pour de bon est abandonné.
+- **Exploitation** : `docs/hebergement.md`. Aucun déploiement ni envoi réel sans l'accord du propriétaire.
+- **Tests** : `tests/test_service.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

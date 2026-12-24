@@ -1,0 +1,24 @@
+# Un seul conteneur, isolé des autres services du serveur : réseau, données et compte propres.
+name: nebula
+services:
+  nebula:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: nebula:local
+    restart: unless-stopped
+    # Joignable du serveur seulement : Apache porte le certificat et transmet ici.
+    ports: ["127.0.0.1:18090:8000"]
+    env_file: [{path: ./nebula.env, required: false}]
+    volumes: ["./donnees:/donnees"]
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 64
+    stop_grace_period: 90s
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "5"}

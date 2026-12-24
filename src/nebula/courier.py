@@ -8,17 +8,26 @@ from dataclasses import dataclass, field
 from datetime import timezone
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
+import logging
 import smtplib
 import ssl
 from typing import Callable, Mapping, Optional
 
 from .access import AccessStore, Mail, canonical_address
 from .durable import DurableGame
-from .notices import _ORDER_REMINDERS, NoticeLedger, NoticeState, reserve_order_reminder
+from .notices import (
+    _ORDER_REMINDERS, NoticeLedger, NoticeState, _due_order_reminder_keys, reserve_order_reminder,
+)
+
+_LOG = logging.getLogger("nebula")
 
 
 class MailRefused(Exception):
     """Le serveur n'a certainement pas pris le courriel : un autre essai est sans risque de doublon."""
+
+
+class MailUndeliverable(MailRefused):
+    """Le serveur refuse définitivement ce destinataire : un autre essai ne servirait à rien."""
 
 
 @dataclass(frozen=True)
@@ -71,7 +80,10 @@ def smtp_sender(settings: SmtpSettings) -> Callable[[Mail], None]:
                 raise MailRefused("connexion_refusee") from error
             try:
                 server.send_message(compose(mail, settings.sender))
-            except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError) as error:
+            except smtplib.SMTPRecipientsRefused as error:
+                final = any(code >= 500 for code, _ in error.recipients.values())
+                raise (MailUndeliverable if final else MailRefused)("destinataire_refuse") from error
+            except (smtplib.SMTPSenderRefused, smtplib.SMTPDataError) as error:
                 raise MailRefused("courriel_refuse") from error
         finally:
             server.close()
@@ -80,21 +92,23 @@ def smtp_sender(settings: SmtpSettings) -> Callable[[Mail], None]:
 
 
 def deliver_mail(access: AccessStore, send: Callable[[Mail], None]) -> tuple[int, int]:
-    """Vide la file ; rend (remis, non remis). Un refus est réessayé au passage suivant."""
-    sent, failed, refused = 0, 0, []
+    """Vide la file ; rend (remis, à réessayer). Un courriel à l'issue inconnue ou refusé pour de bon reste réservé."""
+    sent, refused = 0, []
     while (mail := access.reserve_mail()) is not None:
         try:
             send(mail)
-        except MailRefused:
-            refused.append(mail)
-        except Exception:  # Issue inconnue : rester réservé, sans arrêter les autres envois.
-            failed += 1
+        except Exception as error:  # Un envoi raté n'arrête pas les autres. Ni adresse ni texte dans le journal.
+            again = isinstance(error, MailRefused) and not isinstance(error, MailUndeliverable)
+            if again:
+                refused.append(mail)
+            _LOG.warning("courriel %s non remis (%s), %s", mail.id, type(error).__name__,
+                         "à réessayer" if again else "abandonné")
         else:
             access.settle_mail(mail, sent=True)
             sent += 1
     for mail in refused:
         access.settle_mail(mail, sent=False)
-    return sent, failed + len(refused)
+    return sent, len(refused)
 
 
 def _text(kind: str, turn: int, deadline, url: str) -> tuple[str, str]:
@@ -115,6 +129,8 @@ def queue_notices(game: DurableGame, ledger: NoticeLedger, access: AccessStore, 
     for key in ledger.pending():
         if key.player not in accounts or key.turn not in app._turns or key.game != app._turns[key.turn].initial.game:
             continue
+        if key.kind in _ORDER_REMINDERS and key not in _due_order_reminder_keys(app, key.turn):
+            continue  # Ordres déposés ou créneau passé : ne pas relire la partie pour chaque rappel devenu inutile.
         token = (reserve_order_reminder(game, ledger, key) if key.kind in _ORDER_REMINDERS else ledger.reserve(key))
         if token is None:
             continue

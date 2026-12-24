@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 SLOW = {
     # Secondes, mesurées le 23 décembre 2026. Une valeur périmée déséquilibre les parts, sans perdre de test.
     "test_robotron_combat": 72, "test_parite_depot_resolution": 57, "test_partie_complete_garde": 34,
-    "test_missionnaire_emigration": 20, "test_gardes_relachees": 18, "test_robotron_robots": 17,
+    "test_missionnaire_emigration": 20, "test_service": 35, "test_gardes_relachees": 18, "test_robotron_robots": 17,
     "test_missionnaire_conversion": 16, "test_robotron_construction": 13, "test_partie_complete_rejeu": 10,
     "test_partie_complete_revue": 10, "test_tours_combines": 10, "test_robotron_attaque": 9,
     "test_partie_complete_bombes": 8, "test_robotron_emigration": 8, "test_cargaison_capture": 7,

@@ -143,6 +143,15 @@ class AccessStore:
                         "ignorez ce message.\n", now + LINK_LIFETIME.total_seconds())
         return True
 
+    def operator_link(self, account: str) -> str:
+        """Jeton d'un lien remis à la main par l'exploitant : même durée, même usage unique."""
+        token = token_urlsafe(32)
+        with self._transaction() as db:
+            if db.execute("SELECT 1 FROM member WHERE account = ?", (account,)).fetchone() is None:
+                raise ValueError("compte_inconnu")
+            db.execute("INSERT INTO link(mark, account, created) VALUES (?, ?, ?)", (_mark(token), account, self._now()))
+        return token
+
     def enter(self, token: str) -> Optional[str]:
         """Échange un lien encore valable contre une session, une seule fois."""
         now = self._now()

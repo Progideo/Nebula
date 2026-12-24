@@ -170,6 +170,13 @@ class DurableGame:
         app, plans = self._restore(payload, self._clock)
         return app, plans, payload
 
+    def mark(self) -> str:
+        """Empreinte enregistrée du dernier état commité, sans le relire."""
+        try:
+            return self._connection.execute("SELECT digest FROM nebula_checkpoint WHERE id = 1").fetchone()[0]
+        except (sqlite3.Error, TypeError) as exc:
+            raise DurabilityError("etat_corrompu") from exc
+
     def _write_row(self, payload: str) -> None:
         self._connection.execute(
             "UPDATE nebula_checkpoint SET payload = ?, digest = ? WHERE id = 1",
