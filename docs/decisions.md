@@ -8901,6 +8901,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Décision** : le processus garde la dernière lecture de chaque tour avec son texte exact. Un tour dont le texte est identique, caractère
   pour caractère, n'est ni décodé ni recontrôlé ; l'écriture reprend ce texte si le tour est fait des mêmes objets immuables. Un
   instantané déjà admis n'est pas contrôlé une seconde fois. L'empreinte du fichier est toujours vérifiée en entier.
+- **Plusieurs parties** (NBL-D404) : le processus garde ainsi quatre parties, les dernières lues.
 - **Sans effet** sur le format du fichier, les règles et la reprise après redémarrage, qui relit tout une fois.
 - **Tests** : `tests/test_reprise_partielle.py`.
 
@@ -8910,10 +8911,10 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   joueurs peuvent créer un compte puis s'inscrire, anonymement, à la prochaine partie. »
 - **Site** : un dossier porte les comptes, les inscriptions et plusieurs parties, chacune avec ses propres fichiers. La partie suivante
   ouvre dans la même transaction que le départ de la précédente. Un joueur peut jouer plusieurs parties.
-- **Compte** : toute adresse qui demande un lien reçoit un compte. Vingt comptes nouveaux par heure au plus sur tout le site, pour
-  protéger la boîte d'envoi ; un compte existant n'est jamais bloqué par cette limite.
+- **Compte** : toute adresse qui demande un lien reçoit un compte. Soixante comptes nouveaux par heure et deux cents par jour au plus
+  sur tout le site, pour protéger la boîte d'envoi. La page le dit quand la limite est atteinte ; un compte existant entre toujours.
 - **Anonymat** : un joueur voit le nombre d'inscrits, jamais leurs pseudonymes ni leurs adresses. Seule exception : un pseudonyme déjà pris est
-  refusé. L'administrateur voit les adresses, mais aucune vue de jeu d'un autre.
+  refusé. L'administrateur voit adresses et pseudonymes, mais ni les classes après le départ, ni aucune vue de jeu d'un autre.
 - **Classes** : R02, formulaire d'inscription, « L'arbitre essayera […] de donner le premier choix à chaque joueur ». Choix du projet : un
   pseudonyme, trois classes par préférence, un tour final. Les sept classes sont présentes et réparties à une près, au plus près
   des préférences ; les égalités sont tirées au sort.
@@ -8929,7 +8930,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   partie commence dès qu'un groupe existe.
 - **Écartés** : ils passent dans la partie suivante avec les mêmes choix.
 - **Univers** : il est tiré au départ, selon NBL-D402. Le premier tour dure un tour entier à partir de là.
-- **Reprise** : le groupe et les classes sont figés avant la création des fichiers. Après un arrêt ou une erreur, la même partie reprend.
+- **Reprise** : le groupe et les classes sont figés avant la création des fichiers. Après un arrêt ou une erreur, le même
+  groupe repart avec un univers neuf et un premier tour entier. L'administrateur est prévenu d'un départ qui échoue.
 - **Réglages généraux** : durée d'un tour, délai, nombre de joueurs. Ils valent pour la partie ouverte ; une partie commencée garde les siens.
 - **Courriels** : inscription, délai passé, report, départ, retrait, puis rapport de chaque tour, rappels et fin de partie. Un rappel part
   48 heures avant la clôture, ou à mi-tour si le tour dure moins de trois jours, puis six heures avant.

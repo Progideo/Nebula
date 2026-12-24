@@ -1,9 +1,11 @@
 """Format JSON fermé du point de reprise SQLite, pas une API joueur."""
 
+from collections import OrderedDict
 from dataclasses import dataclass, fields, replace
 from datetime import datetime
 from functools import lru_cache
 import json
+from threading import Lock
 from typing import Optional, Union, get_args, get_origin, get_type_hints
 
 from ._black_hole_turn import BlackHolePassage
@@ -295,7 +297,19 @@ def _reports_in_order(reports):
 
 
 _TURNS = ',"turns":['  # Les clés sont triées : les tours ferment le point de reprise.
-_known_turns: dict[int, tuple[str, _TurnState]] = {}  # Rang → (texte exact, valeur immuable) du dernier point de reprise lu.
+_KNOWN_GAMES = 4  # Parties gardées en lecture partielle : une grande partie avancée pèse plus de cent mégaoctets.
+# Texte avant les tours, propre à chaque partie → rang → (texte exact, valeur immuable) du dernier point de reprise lu.
+_known_games: "OrderedDict[str, dict[int, tuple[str, _TurnState]]]" = OrderedDict()
+_known_lock = Lock()
+
+
+def _known_turns(game: str) -> dict[int, tuple[str, _TurnState]]:
+    with _known_lock:
+        turns = _known_games.setdefault(game, {})
+        _known_games.move_to_end(game)
+        while len(_known_games) > _KNOWN_GAMES:
+            _known_games.popitem(last=False)
+        return turns
 
 
 def _dumps(value) -> str:
@@ -328,9 +342,9 @@ def capture(app: GameTurns, plans: dict[int, RandomPlan]) -> str:
         ))
     shell = _dumps(_Checkpoint(tuple(sorted(app._members.items())), app._mode,
                                tuple(sorted(app._administrators)), app._referee, _reports_in_order(initial), ()))
-    texts = []
+    texts, kept = [], _known_turns(shell[:-2])
     for rank, turn in enumerate(timeline):
-        text, known = _known_turns.get(rank, ("", None))
+        text, known = kept.get(rank, ("", None))
         texts.append(text if known is not None and _same_turn(turn, known) else _dumps(turn))
     return shell[:-2] + ",".join(texts) + "]}"
 
@@ -460,23 +474,24 @@ def _read_checkpoint(payload: str) -> _Checkpoint:
     if not found or rest == "]}":
         return _decode(_Checkpoint, _JSON.decode(payload))
     shell = _decode(_Checkpoint, _JSON.decode(head + _TURNS + "]}"))
+    kept = _known_turns(head + _TURNS)
     turns, position = [], len(head) + len(_TURNS)
     while True:
         rank = len(turns)
-        text, turn = _known_turns.get(rank, ("", None))
+        text, turn = kept.get(rank, ("", None))
         if text and payload.startswith(text, position) and payload.startswith((",", "]"), position + len(text)):
             end = position + len(text)
         else:
             value, end = _JSON.raw_decode(payload, position)
             turn = _decode(_TurnState, value)
-            _known_turns[rank] = payload[position:end], turn
+            kept[rank] = payload[position:end], turn
         turns.append(turn)
         if payload.startswith("]}", end) and end + 2 == len(payload):
             break
         _require(payload.startswith(",", end))
         position = end + 1
-    for rank in [rank for rank in tuple(_known_turns) if rank >= len(turns)]:
-        _known_turns.pop(rank, None)  # Ne garde en mémoire qu'une partie à la fois.
+    for rank in [rank for rank in tuple(kept) if rank >= len(turns)]:
+        kept.pop(rank, None)
     return replace(shell, turns=tuple(turns))
 
 

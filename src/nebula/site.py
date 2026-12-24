@@ -4,14 +4,15 @@
     DOSSIER/comptes.sqlite3      comptes, inscriptions, réglages et courriels en attente
     DOSSIER/parties/N/           les fichiers de la partie N, comme pour une partie seule
 
-Une partie figée (`State.LAUNCHING`) dont le dossier existe déjà est une partie créée juste avant un arrêt : son dossier
-est repris tel quel.
+Une partie figée (`State.LAUNCHING`) dont le dossier existe déjà est une partie créée juste avant un arrêt. Personne n'y a
+encore eu accès : elle est refaite, pour que son premier tour soit entier.
 """
 
 from datetime import datetime, timedelta
 import json
 import logging
 from pathlib import Path
+from shutil import rmtree
 from tempfile import TemporaryDirectory
 from threading import Event, Lock
 from typing import Callable, Optional
@@ -23,6 +24,7 @@ from ._lobby_web import LobbyPages, summary
 from .access import AccessStore, canonical_address
 from .durable import DurableGame
 from .lobby import Game, Lobby, State
+from .notices import LAST_REMINDER, early_reminder
 from .turns import _utc
 
 _LOG = logging.getLogger("nebula")
@@ -42,6 +44,7 @@ class Site:
         self.lobby = Lobby(self.access, self.base_url)
         self._apps, self._lock = {}, Lock()
         self._retry = {}  # Départ manqué : heure du prochain essai.
+        self._wake = {}  # Partie en cours : prochaine heure où elle a quelque chose à faire.
 
     @classmethod
     def create(cls, folder: Path, base_url: str, administrator: str, *,
@@ -79,13 +82,14 @@ class Site:
                 started.append(game.id)
             except Exception:
                 self._retry[game.id] = self._clock() + timedelta(seconds=service.RETRY_EVERY)
+                self.lobby.stalled(game.id)
                 _LOG.exception("partie %s : départ impossible, nouvel essai dans %s s", game.id, service.RETRY_EVERY)
         return started
 
     def _build(self, game: Game) -> None:
         folder = self.game_folder(game.id)
         if folder.exists():
-            return
+            rmtree(folder)
         seats = self.lobby.seats(game.id)
         settings = service.Settings(game.label, f"{self.base_url}/partie/{game.id}/", 24 * game.turn_days)
         with TemporaryDirectory(dir=self.folder, prefix=".nebula-creation-") as private:
@@ -107,12 +111,17 @@ class Site:
     def advance(self) -> None:
         """Fait avancer chaque partie en cours. Une partie en panne n'arrête pas les autres."""
         for game in self.lobby.games():
-            if game.state is not State.RUNNING:
+            if game.state is not State.RUNNING or self._wake.get(game.id, self._clock()) > self._clock():
                 continue
             try:
                 service.advance(self.game_folder(game.id), clock=self._clock, access=self.access,
                                 title=f"Nebula, {game.label}")
-                self.lobby.progressed(game.id, *self._progress(game.id))
+                turn, deadline, ended = self._progress(game.id)
+                self.lobby.progressed(game.id, turn, deadline, ended)
+                # Entre deux heures utiles, ne pas relire la partie : clôture et rappels sont les seules.
+                early = early_reminder(24 * game.turn_days)
+                self._wake[game.id] = min((moment for moment in (deadline - early, deadline - LAST_REMINDER)
+                                           if moment > self._clock()), default=deadline)
             except Exception:
                 _LOG.exception("partie %s : nouvel essai au prochain passage", game.id)
 

@@ -325,7 +325,7 @@ class LobbyPages:
 
         rows = "".join(
             f"<tr><td>{escape(address)}</td><td>{escape(e.pseudonym)}</td>"
-            f'<td>{e.role.capitalize() if e.role else ", ".join(role.capitalize() for role in e.roles)}</td>'
+            f'<td>{", ".join(role.capitalize() for role in e.roles) if waiting else "masquées"}</td>'
             f'<td>{"" if game.private else e.minimum}</td><td>{button("/admin/retirer", e.account, "Retirer")}</td></tr>' for e, address in entries)
         body = (f'<p>{_STATES[game.state]} · {"partie privée" if game.private else "partie publique"} · {game.count} sur '
                 f'{game.maximum} joueurs, {game.minimum} au minimum · {_pace(game.turn_days)}'
@@ -333,7 +333,8 @@ class LobbyPages:
                 + (f" · tour {game.turn}, clôture le {_time(game.deadline)}" if game.state is State.RUNNING else "") + "</p>"
                 '<section><h2>Inscrits</h2>' + (
                     '<div class="tableau"><table><thead><tr><th>Adresse</th><th>Pseudonyme</th><th>Classes</th>'
-                    f'<th>{"" if game.private else "Minimum"}</th><th></th></tr></thead><tbody>{rows}</tbody></table></div>' if entries else "<p>Aucun inscrit pour l’instant.</p>") + "</section>")
+                    f'<th>{"" if game.private else "Minimum"}</th><th></th></tr></thead><tbody>{rows}</tbody></table></div>'
+                    if entries else "<p>Aucun inscrit pour l’instant.</p>") + "</section>")
         if waiting and game.private:
             text = "" if typed is None else escape(typed.get("adresses", ""))
             body += '<section><h2>Invitations</h2>' + self._form(account, "/admin/inviter", (

@@ -177,10 +177,12 @@ class LobbyTests(SiteCase):
         self.now += timedelta(minutes=5)
         with patch.object(self.lobby, "started", side_effect=RuntimeError("arrêt")), self.assertLogs("nebula", "ERROR"):
             self.site.launch()
-        made = (self.site.game_folder(1) / "partie.sqlite3").read_bytes()
+        self.assertEqual(len([m for m in self.mails() if "ne démarre pas" in m.subject]), 1)
+        self.now += timedelta(days=9)  # Bien plus qu'un tour : le premier reste entier.
         again = Site(self.site.folder, clock=lambda: self.now)
         self.assertEqual(again.launch(), [1])
-        self.assertEqual((self.site.game_folder(1) / "partie.sqlite3").read_bytes(), made)
+        self.assertEqual(self.lobby.roster(1)[0].deadline, self.now + timedelta(days=3))
+        self.assertIn(f"{self.now + timedelta(days=3):%d/%m/%Y}", self.mails()[0].body)
 
     def test_partie_privee(self):
         number = self.lobby.create_private("Entre amis", 1, 7, 9, 16)
@@ -202,6 +204,7 @@ class LobbyTests(SiteCase):
         self.assertEqual(self.site.launch(), [])  # Jamais de départ automatique.
         self.mails()
         self.lobby.launch_private(number)
+        self.assertEqual([m.address for m in self.mails()], ["j8@exemple.test"])  # Invité resté sans réponse.
         self.assertEqual(self.site.launch(), [number])
         self.assertEqual(self.lobby.roster(number)[0].deadline, self.now + timedelta(days=1))
         with self.refused("trop_tard"):
@@ -267,6 +270,31 @@ class GamesTests(SiteCase):
         self.assertIn(f"{URL}/partie/2/", mails[0].body)
         self.site.advance()
         self.assertEqual(self.lobby.roster(1)[0].turn, 2)
+
+    def test_une_partie_en_attente_n_est_pas_relue(self):
+        self.lobby.configure(Rules(maximum=7))
+        self.enroll(7)
+        self.site.launch()
+        self.site.advance()
+        with patch.object(service, "advance", wraps=service.advance) as advance:
+            for hours, calls in ((23, 0), (1, 1), (41, 1), (1, 2), (6, 3), (1, 3)):  # H-48, H-6, clôture, puis rien.
+                self.now += timedelta(hours=hours)
+                self.site.advance()
+                self.assertEqual(advance.call_count, calls, hours)
+        self.assertEqual(self.lobby.roster(1)[0].turn, 2)
+
+    def test_avis_de_retard_apres_un_delai_prolonge(self):
+        self.now += timedelta(days=14)
+        self.site.launch()
+        self.enroll(1)
+        self.assertIn("dès qu'assez de joueurs", self.mails()[0].body)
+        self.site.launch()
+        self.assertEqual(len(self.mails()), 1)
+        self.lobby.configure(Rules(delay_days=20))
+        self.site.launch()
+        self.now += timedelta(days=6)
+        self.site.launch()
+        self.assertEqual(len(self.mails()), 1)
 
     def test_fin_de_partie(self):
         self.lobby.configure(Rules(turn_days=1, delay_days=1, minimum=7, maximum=7))
@@ -379,10 +407,11 @@ class WebTests(SiteCase):
         for i in range(SIGNUPS_PER_HOUR + 5):
             self.call("/connexion", {"adresse": f"n{i}@exemple.test"})
         self.assertEqual(len(self.mails()), SIGNUPS_PER_HOUR)
-        self.call("/connexion", {"adresse": ADMIN})
+        for address in (ADMIN, "tard@exemple.test"):
+            self.assertIn("Trop de comptes", self.call("/connexion", {"adresse": address})["body"])
         self.assertEqual(len(self.mails()), 1)  # Un compte existant entre toujours.
         self.now += timedelta(hours=1)
-        self.call("/connexion", {"adresse": "tard@exemple.test"})
+        self.assertNotIn("Trop de comptes", self.call("/connexion", {"adresse": "tard@exemple.test"})["body"])
         self.assertEqual(len(self.mails()), 1)
 
     def test_administration_reservee(self):

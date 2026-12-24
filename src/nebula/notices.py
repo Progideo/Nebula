@@ -15,7 +15,7 @@ from .turns import GameTurns, _utc
 REMINDER_H48 = "ordres_h48"
 REMINDER_H6 = "ordres_h6"
 _ORDER_REMINDERS = frozenset((REMINDER_H48, REMINDER_H6))
-EARLY_REMINDER = timedelta(hours=48)
+EARLY_REMINDER, LAST_REMINDER = timedelta(hours=48), timedelta(hours=6)
 
 
 def early_reminder(turn_hours: int) -> timedelta:
@@ -169,7 +169,7 @@ def _due_order_reminder_keys(app: GameTurns, number: int, early: timedelta = EAR
     remaining = turn.deadline - _utc(app._clock())
     if not timedelta(0) < remaining <= early:
         return ()
-    kind = REMINDER_H6 if remaining <= timedelta(hours=6) else REMINDER_H48
+    kind = REMINDER_H6 if remaining <= LAST_REMINDER else REMINDER_H48
     return tuple(NoticeKey(turn.initial.game, number, player, kind)
                  for player in app._players if player not in turn.submissions)
 

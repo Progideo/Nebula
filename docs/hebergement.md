@@ -76,6 +76,8 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
 - **Régler** : la page `/admin` porte la durée d'un tour, le délai avant le départ, le nombre de joueurs, les parties privées et
   le retrait d'un inscrit.
 - **Suivre et sauver** : `etat site`, `sauver site copie-du-jour`, comme pour une partie seule.
+- **Mémoire** : trois parties de 24 joueurs ensemble occupent 420 Mo au tour 9 et grossissent à chaque tour. Le conteneur est limité à
+  1 Go ; pour plusieurs grandes parties, écrire par exemple `NEBULA_MEMOIRE=3g` dans `deploy/.env`.
 - **Journal** : une partie dont le calcul ou la création échoue y figure par son numéro ; les autres continuent.
 
 Un service fait tourner soit une partie seule, soit un site. Une partie créée par `creer` ne se transfère pas dans un site ; pour garder

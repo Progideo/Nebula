@@ -320,6 +320,8 @@ class Lobby:
             # Une seule confirmation par partie : s'inscrire et se retirer en boucle n'envoie rien de plus.
             if db.execute("INSERT OR IGNORE INTO greeted VALUES (?, ?)", (number, account)).rowcount:
                 start = ("L'administrateur lancera la partie." if game.due is None else
+                         "La partie commence dès qu'assez de joueurs acceptent d'y participer."
+                         if game.due.timestamp() <= self._now() else
                          f"La partie commence dès qu'elle réunit {game.maximum} joueurs, ou à partir du {_when(game.due)} "
                          "si assez de joueurs acceptent d'y participer.")
                 self._mail(db, account, f"Nebula : inscription à « {game.label} »",
@@ -343,6 +345,9 @@ class Lobby:
         with self._access._transaction() as db:
             db.execute("UPDATE rules SET turn_days = ?, delay_days = ?, minimum = ?, maximum = ?",
                        (rules.turn_days, rules.delay_days, rules.minimum, rules.maximum))
+            # Un délai prolongé donne droit à un nouvel avis quand il passera.
+            db.execute("UPDATE game SET warned = 0 WHERE private = 0 AND state = 'inscription' AND opened > ?",
+                       (self._now() - 86400 * rules.delay_days,))
 
     def create_private(self, label: str, turn_days: int, minimum: int, maximum: int,
                        worlds: int = WORLDS_PER_PLAYER) -> int:
@@ -413,6 +418,10 @@ class Lobby:
             if not game.minimum <= game.count <= game.maximum:
                 raise LobbyError("pas_assez")
             self._freeze(db, game, self._entries(db, number))
+            for account, in db.execute("SELECT account FROM invitation WHERE game = ?1 AND account NOT IN "
+                                       "(SELECT account FROM entry WHERE game = ?1)", (number,)).fetchall():
+                self._mail(db, account, f"Nebula : « {game.label} » commence sans vous",
+                           f"La partie privée « {game.label} » commence. Vous étiez invité, mais pas inscrit.\n\n{self._root}/")
 
     def freeze_due(self) -> Optional[int]:
         """Fige la partie publique si elle est pleine ou si son délai est passé et que ses joueurs en acceptent la taille.
@@ -428,7 +437,7 @@ class Lobby:
             entries = self._entries(db, game.id)
             chosen = {entries[i].account for i in participants([e.minimum for e in entries], game.minimum, game.maximum)}
             if not chosen:
-                if db.execute("UPDATE game SET warned = 1 WHERE id = ? AND warned = 0", (game.id,)).rowcount:
+                if entries and db.execute("UPDATE game SET warned = 1 WHERE id = ? AND warned = 0", (game.id,)).rowcount:
                     for entry in entries:
                         self._mail(db, entry.account, f"Nebula : « {game.label} » attend des joueurs",
                                    f"La partie « {game.label} » n'a pas encore assez de joueurs pour commencer. "
@@ -483,6 +492,17 @@ class Lobby:
             for account, in db.execute("SELECT account FROM administrator").fetchall():
                 self._mail(db, account, f"Nebula, administration : « {game.label} » a commencé",
                            f"La partie « {game.label} » a commencé avec {game.count} joueurs.\n\n{self._root}/admin")
+
+    def stalled(self, number: int) -> None:
+        """Le départ a échoué : l'administrateur est prévenu une fois. Le site réessaie de lui-même."""
+        with self._access._transaction() as db:
+            game = self._game(db, number)
+            if not db.execute("UPDATE game SET warned = 2 WHERE id = ? AND state = 'lancement' AND warned != 2", (number,)).rowcount:
+                return
+            for account, in db.execute("SELECT account FROM administrator").fetchall():
+                self._mail(db, account, f"Nebula, administration : « {game.label} » ne démarre pas",
+                           f"La création de la partie « {game.label} » a échoué. Le site réessaie toutes les cinq minutes ; la cause "
+                           f"est dans le journal du service.\n\n{self._root}/admin")
 
     def progressed(self, number: int, turn: int, deadline: datetime, ended: bool) -> None:
         with self._access._transaction() as db:

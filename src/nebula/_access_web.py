@@ -1,6 +1,7 @@
 """Connexion par courriel devant une application WSGI, qui reçoit alors `REMOTE_USER` (NBL-D343)."""
 
 from html import escape
+import logging
 from re import fullmatch
 from urllib.parse import parse_qs, urlsplit
 
@@ -10,6 +11,7 @@ from .access import SESSION_LIFETIME, AccessStorageError, AccessStore
 from .publication import PlayerAccessDenied
 from .web import _response
 
+_LOG = logging.getLogger("nebula")
 _HEADER = '<header><strong>Nebula</strong><span>Connexion</span></header>'
 
 
@@ -93,12 +95,17 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
                 return _response(start_response, "200 OK", form_page(), **reply)
             if not mail:  # Ne rien mettre en file : le lien partirait longtemps après, au prochain réglage.
                 return _response(start_response, "200 OK", form_page(), **reply)
+            full = signup and store.signup_full()
+            if full:
+                _LOG.warning("création de comptes suspendue : trop de nouvelles adresses")
             store.request_link(value, f"{root}/entrer", signup=signup)
             # Même réponse pour toutes les adresses : ne pas révéler qui est invité.
             return _response(start_response, "200 OK", _page(
                 "Consultez vos courriels", f"<p>Si cette adresse est {'valable' if signup else 'invitée'}, "
                 "un lien de connexion lui est envoyé. "
-                "Il fonctionne une seule fois, pendant 30 minutes.</p>"), **reply)
+                "Il fonctionne une seule fois, pendant 30 minutes.</p>" + (
+                    "<p class=\"blocking\">Trop de comptes viennent d’être créés : si vous n’en avez pas encore, réessayez dans une "
+                    "heure. Un compte existant reçoit son lien.</p>" if full else "")), **reply)
         if method != "POST":
             # Ouvrir le lien ne l'utilise pas : certaines messageries le visitent avant le joueur.
             token = parse_qs(environ.get("QUERY_STRING", "")[:4096]).get("jeton", [""])[0]
