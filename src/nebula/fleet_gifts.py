@@ -61,6 +61,7 @@ def _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, *, lose_exce
     participants = {player.id: player for player in players}
     ledger = bind_published_names(prior_names, participants.keys(), game=batch.game, turn=batch.turn)
     fleets = {fleet.id: fleet for fleet in phase_fleets}
+    owners = {fleet.id: fleet.owner for fleet in phase_fleets}  # NBL-D398 : au début du poids 17, sans cadeaux en chaîne.
     outcomes, events = [], []
     for order in sorted(batch.orders, key=lambda o: o.id):
         if order.action is not Action.GIFT_FLEET:
@@ -73,7 +74,7 @@ def _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, *, lose_exce
         fleet = fleets.get(order.subject)
         if not permitted:
             reason = "destinataire_non_autorise"
-        elif fleet is None or fleet.owner != order.player:
+        elif fleet is None or owners[fleet.id] != order.player:
             reason = "flotte_non_possedee"
         else:
             lost = ownership_cargo_overflow(fleet, participants[order.target].car, people.get(fleet.id, 0))

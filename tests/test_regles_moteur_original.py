@@ -6,10 +6,11 @@ from dataclasses import replace
 
 from nebula._checkpoint import _decode, _encode_extra
 from nebula._draft_html import _form
+from nebula._draft_web import _order
 from nebula.coloniser import (
     Action, ConvertCargo, Converts, Fleet, MiningWorld, Order, PopulationCargo, RobotCargo, resolve_turn,
 )
-from nebula.drafts import Draft, choices
+from nebula.drafts import Draft, choices, world_of
 from nebula.duel import NavalForce, resolve_ambush_attack, resolve_concentrated, resolve_concentrated_ambush
 from nebula.exploration import MevaMinesLedger
 from nebula.knowledge import validate
@@ -368,6 +369,17 @@ class LateFindingsTests(OriginalCase):
             self.assertEqual((sum(c.count for c in result.population_cargo), sum(c.count for c in result.convert_cargo)), held)
             self.assertEqual(L1.DepositTests.game(self, state).submit(self.missionary, orders), (True, {}))
 
+    def test_la_paire_ne_reserve_pas_deux_fois_la_place(self):
+        ark = Fleet(self.scout, self.missionary, self.home, 5, 0, 0, True)
+        state = self.build({self.home: dict(population=32, cap=60)}, ark, Fleet(self.guard, self.empire, self.home, 20, 0, 0, True),
+                           converts=(Converts(self.home, self.missionary, 12),),
+                           population_loading_grants=((self.empire, self.missionary),))
+        orders = (Order("a", self.missionary, A.LOAD_CONVERTS, self.scout, None, 5),
+                  Order("b", self.missionary, A.LOAD_POPULATION, self.scout, None, 5),
+                  Order("c", self.empire, A.LOAD_POPULATION, self.guard, None, 20))
+        result = resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(5))
+        self.assertEqual([(c.fleet, c.count) for c in result.population_cargo], [(self.guard, 20)])
+
     # NBL-D401 — R02 § V.3 p. 24.
     def test_populations_dechargees_sur_un_monde_robotise(self):
         ship = Fleet(self.guard, self.empire, self.factory, 30, 0, 0, True)
@@ -380,6 +392,12 @@ class LateFindingsTests(OriginalCase):
             self.assertEqual(self.lost(result, "robots_detruits"), min(robots, -(-people // 4)))
             self.assertEqual((worlds[self.factory].owner, self.factory in result.robots), (self.robotron, people < 20))
             self.assertEqual(L1.DepositTests.game(self, state).submit(self.empire, (order,)), (True, {}))
+        own = self.build({self.factory: dict(population=40, cap=20, industries=0)},
+                         Fleet(self.army, self.robotron, self.factory, 30, 0, 0, True),
+                         population_cargo=(PopulationCargo(self.army, 12),))
+        order = Order("a", self.robotron, A.UNLOAD_POPULATION, self.army)
+        self.assertEqual(self.lost(self.play(own, order)[2], "robots_detruits"), 3)
+        self.assertEqual(L1.DepositTests.game(self, own).submit(self.robotron, (order,)), (True, {}))
 
     # NBL-D398.
     def test_offrir_une_flotte_prise_dans_le_tour(self):
@@ -400,8 +418,21 @@ class LateFindingsTests(OriginalCase):
         offers = choices(report.knowledge, self.near, self.state.profile, foreign_fleets=report.foreign_fleets,
                          recipients=(self.robotron,))
         choice = next(c for c in offers if c.action is A.GIFT_FLEET and c.subject == self.raider)
+        line = _order(report.knowledge, self.state.profile,
+                      dict(action=A.GIFT_FLEET.value, sujet=self.raider, cible=self.robotron),
+                      report.foreign_fleets, (self.robotron,), None, False)
+        self.assertEqual((line.subject, line.target), (self.raider, self.robotron))
+        self.assertEqual(world_of(report.knowledge, line, (), report.foreign_fleets), self.near)
         self.assertIn("si vous la prenez", _form("/", report.knowledge, self.state.profile, Draft(0, (), None, "x", 1),
                                                  choice, None))
+
+    def test_deux_cadeaux_en_chaine_se_jugent_au_debut_du_poids_17(self):
+        for first, second in ("ab", "ba"):
+            state = self.build({self.near: self.open}, Fleet(self.guard, self.empire, self.near, 3, 0, 0, True))
+            orders = (Order(first, self.empire, A.GIFT_FLEET, self.guard, self.pirate),
+                      Order(second, self.pirate, A.GIFT_FLEET, self.guard, self.robotron))
+            result = resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(5))
+            self.assertEqual(next(f.owner for f in result.final.fleets if f.id == self.guard), self.pirate)
 
     # NBL-D399 — amende NBL-D28.
     def test_le_marchand_perd_ce_qu_il_recharge_lui_meme(self):

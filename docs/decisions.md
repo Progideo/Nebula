@@ -8852,7 +8852,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 ## NBL-D398 — Une flotte prise dans le tour peut être offerte aussitôt (acceptée le 24 décembre 2026)
 
 - **Source** : 33 cadeaux acceptés par l'original après une capture ou un piratage du même tour.
-- **Décision** : l'exclusivité des ordres d'une flotte se juge par auteur. L'ordre de l'ancien propriétaire et le cadeau du nouveau ne se gênent pas. Le cadeau est jugé au poids 17 (NBL-D19) : sans prise, il est sans effet.
+- **Décision** : l'exclusivité des ordres d'une flotte se juge par auteur. L'ordre de l'ancien propriétaire et le cadeau du nouveau ne se gênent pas. Le cadeau est jugé sur le propriétaire du début du poids 17 (NBL-D19) : sans prise, il est sans effet, et une flotte reçue en cadeau ne se redonne pas le même tour.
 - **Dépôt** : une flotte d'autrui vue peut être offerte ; le formulaire le propose sur les mondes où l'auteur a une flotte et dit que le cadeau dépend de la prise.
 
 ## NBL-D399 — Les rechargements d'un Marchand se retirent en entier de ses livraisons (acceptée le 24 décembre 2026)
@@ -8871,6 +8871,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 - **Source** : R02 § V.3 p. 24 (« Il en va de même si des populations humaines sont déchargées sur un monde robotisé ») ; 10 ordres exécutés par l'original.
 - **Décision** : les humains déchargés rejoignent les émigrés vers ce monde et suivent NBL-D236, avec l'arrondi de NBL-D397. Il faut toujours posséder le monde ou être déclaré déchargeur.
+- **Écart connu, laissé de côté** : 4 cas où le propriétaire transforme tous ses robots puis décharge des humains le même tour. L'original n'extrait rien ce tour-là, nous extrayons selon la capacité.
 - **Résout** l'interaction I29 (PC22).
 
 ## Hors périmètre de la référence documentaire

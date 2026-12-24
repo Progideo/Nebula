@@ -464,8 +464,10 @@ def treasure_entry_anchor(action: Action, piece: OwnTreasure) -> str:
     return f"saisie-tresors-{action.value}-{sha256(piece.id.encode('utf-8')).hexdigest()}"
 
 
-def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...] = ()) -> Optional[str]:
-    """Classement d'affichage, indépendant de l'ordre de résolution."""
+def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...] = (),
+             foreign_fleets: tuple[ForeignFleet, ...] = ()) -> Optional[str]:
+    """Classement d'affichage, indépendant de l'ordre de résolution. `foreign_fleets` : pour le cadeau d'une flotte
+    que l'auteur compte prendre (NBL-D398)."""
     if order.action in TREASURE_ORDERS:
         return next((piece.world for piece in own_treasures if piece.id == order.subject), None)
     transfer = VESSEL_TRANSFERS.get(order.action)
@@ -479,5 +481,6 @@ def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ..
             or order.action in OPTIONAL_QUANTITY or order.action in COMBAT_ACTIONS
             or order.action in POSTURES or order.action in FLEET_SCOUTING or order.action in WORLD_FIRE_ACTIONS
             or order.action in (Action.MEVA, Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB)):
-        return next((fleet.world for fleet in view.own_fleets if fleet.id == order.subject), None)
+        fleets = view.own_fleets + (tuple(foreign_fleets or ()) if order.action is Action.GIFT_FLEET else ())
+        return next((fleet.world for fleet in fleets if fleet.id == order.subject), None)
     return None

@@ -120,7 +120,7 @@ def header(desk, active: str) -> str:
 def order_row(desk, order: Order, back: str = "") -> str:
     """Un ordre du brouillon, ses remarques et ses commandes."""
     pieces = getattr(desk.report, "own_treasures", ())
-    world = world_of(desk.view, order, pieces)
+    world = world_of(desk.view, order, pieces, desk.report.foreign_fleets)
     progress = research_progress(desk, order.action)
     remarks = "".join(_message(d) for d in desk.review.diagnostics if order.id in d.orders
                       and not (progress and d.code in ("credit_de_recherche_non_publie", "up_au_dela_du_plafond"))) + progress
@@ -168,7 +168,7 @@ def order_list(desk, back: str) -> str:
     pieces = getattr(desk.report, "own_treasures", ())
     groups: dict[Optional[str], list[Order]] = {}
     for order in desk.draft.orders:
-        groups.setdefault(world_of(desk.view, order, pieces), []).append(order)
+        groups.setdefault(world_of(desk.view, order, pieces, desk.report.foreign_fleets), []).append(order)
     general = "".join(_message(d) for d in desk.review.diagnostics if not d.orders)
     parts = [f"<ul>{general}</ul>"] if general else []
     for world in sorted(groups, key=lambda w: (w is not None, world_order(w or ""))):
@@ -396,7 +396,7 @@ def world_panel(desk, world, *, fleet: Optional[str] = None, edit: Optional[Orde
         parts.append('<p class="voisins">Voisins : ' + " ".join(
             f'<a href="{desk.link(monde=n)}">{escape(n)}</a>' for n in neighbours) + "</p>")
     pieces = getattr(desk.report, "own_treasures", ())
-    here = [o for o in desk.draft.orders if world_of(view, o, pieces) == world.id] if desk.draft is not None else []
+    here = [o for o in desk.draft.orders if world_of(view, o, pieces, desk.report.foreign_fleets) == world.id] if desk.draft is not None else []
     if edit is not None:
         if edit.action in TREASURE_ORDERS:
             form = _treasures(desk, world.id, edit)

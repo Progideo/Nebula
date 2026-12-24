@@ -3896,7 +3896,7 @@ def _humans_on_robots(ident, humans, worlds, robotized, events, kills, built=Non
 
     R02 § V.3 p. 24 (« Il en va de même si des populations humaines sont déchargées sur un monde robotisé ») et
     § VI.5.1 p. 31 : les humains arrivés (de tous les émigrants, additionnés) affrontent les robots du monde, comme une
-    attaque : 1 robot tue 4 populations, 4 populations tuent 1 robot, arrondis inférieurs (NBL-D82). Les robots
+    attaque : 1 robot tue 4 populations, 4 populations tuent 1 robot (`_robots_lost`, NBL-D397). Les robots
     construits au poids 3 sur ce monde (`built`, « comptés comme étant émigrés », § VIII.1 p. 46) arrivent d'abord
     (`arrivee_robots_construits`) et se battent avec les autres. S'il reste des robots, le monde reste robotisé à son
     propriétaire ; s'il reste des humains, il reste à son propriétaire (§ IV.2 p. 14 : « il ne sera pas capturé, il
@@ -4807,17 +4807,19 @@ def _shares_of_faithful_loads(orders, worlds, fleets, players, cargo, aboard, ro
             missionary = players[player].role == "missionnaire"
             free, own = nonconverted, present[player] if missionary else 0
             asked_n = asked_c = 0
+            aboard_now = Counter()  # Déjà demandé par la même flotte (NBL-D400).
             for o in loads:
                 if o.action is Action.LOAD_CONVERTS and not missionary:
                     continue
                 fleet = fleets[o.subject]
                 room = (fleet.vc + fleet.vt * players[player].car - fleet.cargo_mp - cargo.get(fleet.id, 0)
-                        - aboard.get(fleet.id, 0) - robots.get(fleet.id, 0))
+                        - aboard.get(fleet.id, 0) - robots.get(fleet.id, 0) - aboard_now[fleet.id])
                 pool_n, pool_c = ((free, 0) if o.action is Action.LOAD_POPULATION
                                   else (0, own) if o.action is Action.LOAD_CONVERTS else (free, own))
                 request = max(0, min(room, pool_n + pool_c, stock - asked_n - asked_c,
                                      *(() if o.amount is None else (o.amount,))))
                 taken_c = _half_down(request * pool_c, pool_n + pool_c) if request else 0
+                aboard_now[fleet.id] += request
                 free, own = free - (request - taken_c), own - taken_c
                 asked_n, asked_c = asked_n + request - taken_c, asked_c + taken_c
             total[player], plain[player] = asked_n + asked_c, asked_n

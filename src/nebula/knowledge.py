@@ -1439,6 +1439,9 @@ def validate(
         outgoing = planned_departures[ident]
         survivors_min = max(0, min(target.population, target.cap) - outgoing)
         survivors_max = max(0, target.population - outgoing)
+        if complete_supported(profile) and robotized(target):  # NBL-D401 : les arrivants combattent les robots.
+            survivors_min = survivors_max = 0
+            incoming = humans_left_by_robots(target, ident, incoming, orders)
         if survivors_min + incoming > limit:
             reason = "surpopulation_et_mine_hors_tranche" if strict else "surpopulation_a_l_arrivee"
             diagnostics.append(Diagnostic("erreur", reason, ids))
@@ -2068,6 +2071,14 @@ def _robot_cargo_diagnostics(view, o, fleet, details, orders, fleets, mines=Fals
             return error("monde_vide_apres_dechargement_de_robots_hors_tranche")
         found.append(Diagnostic("condition", "population_au_poids_5_a_verifier", (o.id,)))
     return found
+
+
+def humans_left_by_robots(details, ident, humans, orders) -> int:
+    """NBL-D401 : humains qui restent après leur combat contre les robots d'un monde, sans les robots que les ordres de
+    son propriétaire transforment ou font émigrer avant."""
+    leaving = sum(o.amount for o in orders if o.subject == ident and type(o.amount) is int
+                  and (o.action in ROBOT_TRANSFORMS or o.action is Action.EMIGRATE_ROBOTS))
+    return max(0, humans - 4 * max(0, details.robots - leaving))
 
 
 def _unload_pool(action, fleet) -> int:
