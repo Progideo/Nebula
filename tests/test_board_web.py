@@ -116,6 +116,28 @@ class MapTests(unittest.TestCase):
                 after = _board_map.layout(worlds, notes | {"16": WorldNote(x=spot[0], y=spot[1])})
                 self.assertEqual(after.grid, before.grid | {"16": cell}, (seed, cell))
 
+    def test_coordonnees_lues_sur_un_tore_coupe(self):
+        """Le joueur lit et entre les coordonnées du rapport, où que la carte soit coupée."""
+        spots = {"1": (0, 0), "2": (11, 0), "3": (9, 1), "4": (2, 1), "5": None}
+        links = {"1": "25", "2": "13", "3": "2", "4": "", "5": "1"}
+        plan = _board_map.layout(tuple(world(i, 1, tuple(links[i]), None, spot) for i, spot in spots.items()), {})
+        self.assertNotEqual(plan.cut[0], (0, 0))
+        for ident, spot in spots.items():
+            if spot is not None:
+                self.assertEqual(plan.named(plan.grid[ident]), spot)
+                self.assertIsNone(plan.find("5", spot))
+        for column in (x for x in range(12) if x not in (0, 11)):
+            self.assertEqual(plan.named(plan.find("5", (column, 0))), (column, 0))
+        for cell in plan.free("5"):
+            self.assertEqual(plan.find("5", plan.noted(cell)), cell)
+
+    def test_monde_pose_tres_loin(self):
+        worlds = (world("1", 1, (), None, (0, 0)), world("2", 1, (), None, None))
+        plan = _board_map.layout(worlds, {"2": WorldNote(x=99, y=-99)})
+        self.assertEqual(plan.grid["2"], (99, -99))
+        self.assertLess(len(plan.free("2")), 60)
+        self.assertEqual(plan.find("2", (50, 50)), (50, 50))
+
     def test_noms_de_joueur_echappes(self):
         view = Knowledge("p", "moi", 1, 3, (world("1", 1, (), held('<b>"x"')),), (), ())
         page = _board_map.render_map(_board_map.Scene(view), lambda w: "#")
@@ -614,9 +636,24 @@ class BoardTests(unittest.TestCase):
         note = self.form(self.call(f"/carte?monde={here}")["body"], monde=here) | {"texte": "base"}
         self.assertEqual(places(self.call("/carte/note", note)["body"]), kept)  # Une note ne déplace rien.
         self.assertEqual(self.call(f"/carte?placer={here}&x=50&y=a")["status"], 200)
-        for bad in ({"x": "50"}, {"x": "a"}, {"monde": "999"}, {"jeton": "faux"}):
-            self.assertNotIn("Carte enregistrée", self.call("/carte/placer", form | bad)["body"])
+        spot = lambda body, ident: re.search(rf'data-monde="{ident}".*?class="place"[^>]*>(-?\d+) ; (-?\d+)<', body).groups()
+        page = self.call(f"/carte?placer={here}")["body"]
+        other = next(w.id for w in view.worlds if w.id != here)
+        taken = dict(zip("xy", spot(page, other)))
+        for bad, said in ((taken, "déjà occupée"), ({"x": "100"}, "nombres entiers"), ({"x": "a"}, "nombres entiers"), ({"x": ""}, "nombres entiers"),
+                          ({"monde": "999"}, "avis"), ({"jeton": "faux"}, "avis")):
+            answer = self.call("/carte/placer", form | bad)["body"]
+            self.assertNotIn("Carte enregistrée", answer)
+            self.assertIn(said, answer)
+            if "monde" not in bad and "jeton" not in bad:
+                self.assertIn(f"Monde {here} choisi", answer)  # Le mode reste ouvert pour corriger.
+        self.assertIn("déjà occupée", self.call(f"/carte?placer={here}&x={taken['x']}&y={taken['y']}")["body"])
         self.assertEqual(places(self.call("/carte")["body"]), kept)
+        far = self.call("/carte/placer", form | {"x": "12", "y": "-7"})["body"]  # Coordonnées entrées, hors des cases montrées.
+        self.assertIn("Carte enregistrée", far)
+        self.assertEqual(spot(far, here), ("12", "-7"))
+        self.assertEqual(spot(far, other), (taken["x"], taken["y"]))
+        self.assertNotIn('class="place"', self.call("/carte")["body"])
         self.call("/carte/placer", self.form(preview, automatique="oui"))
         self.assertNotEqual(places(self.call("/carte")["body"]), kept)
         self.assertIn("base", self.call(f"/carte?monde={here}")["body"])

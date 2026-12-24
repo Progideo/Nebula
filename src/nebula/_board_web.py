@@ -371,11 +371,11 @@ class Board:
             if placing and {"x", "y"} & set(values):
                 try:
                     scene, cell = replace(scene, notes=_placed(scene, placing, _cell(values))), _cell(values)
-                except ValueError:  # Case prise depuis, ou adresse retouchée.
-                    code = "saisie"
+                except ValueError as error:  # Case prise depuis, ou adresse retouchée.
+                    code = error.args[0]
             scene = replace(scene, placing=placing, reachable=None)
             spot = lambda x, y: desk.link(placer=placing, x=x, y=y) if placing else None
-        panel = (html.place_panel(desk, world, cell) if placing is not None else "" if world is None else
+        panel = (html.place_panel(desk, scene, world, cell) if placing is not None else "" if world is None else
                  html.route_panel(desk, plan) if plan is not None else html.world_panel(
             desk, world, fleet=values.get("flotte"),
             edit=edit if edit is not None and edit.action not in GENERAL_ORDERS else None))
@@ -475,6 +475,9 @@ class Board:
         except (ValueError, KeyError) as error:
             full = error.args and error.args[0] in ("carnet_plein", "trop_de_fichiers")
             code = "plein" if full else "trop" if error.args and error.args[0] == "trop_de_messages" else "saisie"
+            if path == "/carte/placer":  # Le mode et le monde choisi restent, pour corriger la saisie.
+                code = error.args[0] if error.args and error.args[0] in ("case_prise", "case_invalide") else code
+                extra = {"placer": form.get("monde") or "oui"}
             return self._go(f"{base}/{path.split('/')[1]}" if path != "/carte" else target, **extra, avis=code)
 
     def _treasures(self, desk: Desk) -> dict:
@@ -670,18 +673,19 @@ def _repeated(desk: Desk, form: dict[str, str]) -> Optional[Order]:
 def _cell(values) -> tuple[int, int]:
     cell = tuple(values.get(axis, "") for axis in "xy")
     if not all(fullmatch(r"-?[0-9]{1,2}", n) for n in cell):
-        raise ValueError("saisie")
+        raise ValueError("case_invalide")
     return int(cell[0]), int(cell[1])
 
 
 def _placed(scene: Scene, world: str, cell: tuple[int, int]) -> dict[str, WorldNote]:
     """Toutes les places de la carte affichée, avec ce monde sur une case libre."""
     plan = layout(scene.view.worlds, scene.notes)
-    if cell not in {plan.noted(free) for free in plan.free(world)}:
-        raise ValueError("saisie")
+    spot = plan.find(world, cell)
+    if spot is None:
+        raise ValueError("case_prise")
     notes = {key: replace(note, x=None, y=None) for key, note in scene.notes.items()}
     for ident, drawn in plan.grid.items():
-        x, y = cell if ident == world else plan.noted(drawn)
+        x, y = plan.noted(spot if ident == world else drawn)
         if max(abs(x), abs(y)) <= MAX_CELL:
             notes[ident] = replace(notes.get(ident, WorldNote()), x=x, y=y)
     return notes

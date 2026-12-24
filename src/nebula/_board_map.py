@@ -142,12 +142,30 @@ class Layout:
     def noted(self, cell) -> tuple[int, int]:
         return tuple(n + start for n, (start, _) in zip(cell, self.cut))
 
+    def named(self, cell) -> tuple[int, int]:
+        """Colonne et ligne que le joueur lit : celles du rapport, même si la carte est coupée ailleurs."""
+        return tuple(n % size if size else n for n, (_, size) in zip(self.noted(cell), self.cut))
+
     def free(self, ident: str) -> list[tuple[int, int]]:
         """Cases où poser un monde : le plan connu et son bord, sans les cases prises par d'autres."""
-        taken = {cell for world, cell in self.grid.items() if world != ident}
+        others = [cell for world, cell in self.grid.items() if world != ident]
+        taken = {self.named(cell) for cell in others}
         columns, rows = (range(min(used) - 1, max(used) + 2) for used in zip(*self.grid.values()))
-        return [(x, y) for y in rows for x in columns
-                if (x, y) not in taken and max(map(abs, self.noted((x, y)))) <= MAX_CELL]
+        if len(columns) * len(rows) <= 4000:
+            spots = [(x, y) for y in rows for x in columns]
+        else:  # Un monde posé très loin : seules les cases proches d'un monde se montrent.
+            spots = sorted({(x + dx, y + dy) for x, y in self.grid.values() for dx in range(-2, 3) for dy in range(-2, 3)})
+        return [cell for cell in spots if self.named(cell) not in taken and max(map(abs, self.noted(cell))) <= MAX_CELL]
+
+    def find(self, ident: str, spot: tuple[int, int]) -> Optional[tuple[int, int]]:
+        """Case dessinée pour une place notée ou lue sur la carte ; `None` si un autre monde y est."""
+        drawn = tuple((n - start) % size if size else n - start for n, (start, size) in zip(spot, self.cut))
+        same = [cell for cell in self.free(ident) if self.named(cell) == self.named(drawn)]
+        exact = next((cell for cell in same if self.noted(cell) == spot), None)
+        if exact is not None or same:
+            return exact or same[0]
+        taken = {self.named(cell) for world, cell in self.grid.items() if world != ident}
+        return None if self.named(drawn) in taken else drawn
 
 
 def layout(worlds, notes: Mapping[str, WorldNote], size=None) -> Layout:
@@ -320,9 +338,9 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
             noted = plan.noted(cell)
             target = spot(*noted)
             tag, go = ("g", "") if target is None else (
-                "a", f' href="{target}" aria-label="Case libre, colonne {cell[0] - left + 1}, ligne {cell[1] - top + 1}"')
+                "a", f' href="{target}" aria-label="Case libre, colonne {plan.named(cell)[0]}, ligne {plan.named(cell)[1]}"')
             drawn.append(f'<{tag} class="case" data-x="{noted[0]}" data-y="{noted[1]}"{go}>'
-                         f'<rect x="{x - _HALF}" y="{y - _HALF}" width="{TILE}" height="{TILE}" rx="8"/></{tag}>')
+                         f'<rect x="{x - _HALF}" y="{y - _HALF}" width="{TILE}" height="{TILE}" rx="8"/>{_place(plan, cell, x, y)}</{tag}>')
     own = Counter(f.world for f in view.own_fleets)
     others = Counter(f.world for f in scene.foreign_fleets)
     for world in sorted(view.worlds, key=lambda w: world_order(w.id)):
@@ -330,7 +348,7 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
         label, text = escape(world.id), escape(_description(scene, world, own, others))
         current = ' aria-current="true"' if world.id == scene.selected else ""
         mark = OWNERS[owner_kind(scene, world)][0]
-        lines = "".join(
+        lines = _place(plan, grid[world.id], x, y) if scene.placing is not None else "".join(
             f'<g class="mode m-{mode}">' + "".join(
                 f'<text class="info" x="{x}" y="{y + dy}">{escape(line)}</text>'
                 for dy, line in ((8, one), (24, two)) if line) + "</g>"
@@ -352,6 +370,11 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
                          f'aria-label="{text}"{current}>{inside}</a>')
     drawn.append("</svg>")
     return "".join(drawn)
+
+
+def _place(plan: Layout, cell, x: int, y: int) -> str:
+    column, row = plan.named(cell)
+    return f'<text class="place" x="{x}" y="{y + 14}">{column} ; {row}</text>'
 
 
 def _shifted(places, one, other, gap: int = 6):

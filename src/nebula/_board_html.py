@@ -4,7 +4,7 @@ from html import escape
 from typing import Optional
 from urllib.parse import urlencode
 
-from ._board_map import MODES, RINGS, Scene, legend, render_map
+from ._board_map import MODES, RINGS, Scene, layout, legend, render_map
 from ._board_paths import world_order
 from ._board_style import page
 from ._deposit_html import _time
@@ -14,7 +14,7 @@ from ._draft_route import encode_path
 from ._player_map import connections, world_status
 from ._report_html import _report, _trail, foreign_fleet_text, own_fleet_text, world_facts, world_marks
 from ._send_checks import _FLEET_SUBJECTS
-from .annexes import WorldNote
+from .annexes import MAX_CELL, WorldNote
 from .coloniser import (
     BATTERY_FIRES, BUILD_ACTIONS, COMBAT_ACTIONS, CONVERT_EMIGRATIONS, MP_ACTIONS, POPULATION_CARGO_ACTIONS, POSTURES,
     PROTECTION_FIRES, ROBOT_ACTIONS, VESSEL_TRANSFERS, WORLD_FIRE_ACTIONS, WORLD_PROBES, Action, Order,
@@ -55,6 +55,8 @@ NOTICES = {
     "revision": ("blocking", "Le brouillon a changé entre-temps, dans un autre onglet peut-être. L’ordre n’a pas été "
                              "enregistré : vérifiez la liste, puis recommencez."),
     "indisponible": ("blocking", "Cet ordre n’est pas possible d’après votre rapport. Rien n’a été enregistré."),
+    "case_prise": ("blocking", "Cette case est déjà occupée par un autre monde. Rien n’a été déplacé."),
+    "case_invalide": ("blocking", f"La colonne et la ligne sont des nombres entiers de −{MAX_CELL} à {MAX_CELL}. Rien n’a été déplacé."),
     "saisie": ("blocking", "Saisie incomplète ou invalide. Rien n’a été enregistré."),
     "clos": ("blocking", "Le tour est clos : les ordres ne peuvent plus changer."),
     "introuvable": ("condition", "Aucun monde, aucune flotte ni aucun trésor connu ne correspond à cette recherche."),
@@ -333,18 +335,24 @@ def _note_form(desk, world) -> str:
             '<p class="muted">Visible de vous seul. Sans effet sur le jeu.</p></details>')
 
 
-def place_panel(desk, world, cell) -> str:
+def place_panel(desk, scene, world, cell) -> str:
     """Mode « Déplacer les mondes » : ceux dont le rapport ne publie pas les coordonnées."""
     ident = "" if world is None else world.id
     start = (f'<form method="post" class="valider" action="{desk.base}/carte/placer">{_hidden("jeton", desk.ticket("placer"))}'
              f'{_hidden("monde", ident)}')
-    step = ("Glissez un monde vers une case libre, ou cliquez-le pour le choisir." if world is None else
-            f"Monde {ident} choisi : glissez-le, ou cliquez une case libre." if cell is None else
+    step = ("Glissez un monde vers une case libre, ou cliquez-le pour le choisir et entrer ses coordonnées." if world is None else
+            f"Monde {ident} choisi : glissez-le, cliquez une case libre, ou entrez ses coordonnées." if cell is None else
             f"Voici le monde {ident} à sa nouvelle place.")
     save = ("" if cell is None else f'{start}{_hidden("x", cell[0])}{_hidden("y", cell[1])}'
             '<button class="principal">Garder cette place</button></form>')
+    if world is not None and cell is None:
+        plan = layout(scene.view.worlds, scene.notes)
+        column, row = plan.named(plan.grid[ident])
+        save = (f'{start}<label>Colonne <input type="number" name="x" value="{column}" min="-{MAX_CELL}" max="{MAX_CELL}" required></label> '
+                f'<label>Ligne <input type="number" name="y" value="{row}" min="-{MAX_CELL}" max="{MAX_CELL}" required></label> '
+                '<button class="principal">Placer</button></form>')
     return (f'<h2>Déplacer les mondes</h2><p id="placer" data-jeton="{desk.ticket("placer")}">{escape(step)}</p>{save}'
-            '<p class="muted">Seuls les mondes sans coordonnées publiées se déplacent ; les autres restent en place. Cette disposition '
+            '<p class="muted">Chaque case porte sa colonne, puis sa ligne. Seuls les mondes sans coordonnées publiées se déplacent ; les autres restent en place. Cette disposition '
             'n’est vue que de vous et ne change rien au jeu.</p>'
             f'{start}{_hidden("automatique", "oui")}<button class="discret">Redisposer toute la carte automatiquement</button></form>'
             f'<p><a class="bouton principal" href="{desk.link(monde=ident or None)}">Terminer</a></p>')
