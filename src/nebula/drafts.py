@@ -253,7 +253,7 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
     if targets:
         options.extend(OrderChoice(Action.MOVE, fleet.id, targets) for fleet in own_fleets)
     if (own_fleets and view.dep >= 2 and action_supported(profile, Action.ROUTE)
-            and initial_steps(graph_of(view), world)):
+            and initial_steps(graph_of(view, profile), world)):
         options.extend(OrderChoice(Action.ROUTE, fleet.id) for fleet in own_fleets)
     # Une conversion peut être préparée pour un monde signalé en prévision
     # d'une acquisition ; l'aperçu n'annonce jamais que celle-ci réussira.

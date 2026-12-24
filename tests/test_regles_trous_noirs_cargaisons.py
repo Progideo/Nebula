@@ -9,15 +9,16 @@ from dataclasses import replace
 
 from nebula._black_hole_turn import BlackHolePassage
 from nebula._checkpoint import _decode, _encode_extra
+from nebula._draft_html import _route_form
 from nebula._draft_route import RouteSelection, next_steps, route_origin
 from nebula.coloniser import (
     ALLIANCES_PROFILE, COMPLETE_PROFILE, Action, BombLedger, Fleet, Order, PopulationCargo, RobotCargo, RouteOrder,
     resolve_turn,
 )
-from nebula.drafts import choices
+from nebula.drafts import Draft, choices
 from nebula.knowledge import (
     BlackHoleIntel, Knowledge, OwnBombFleet, OwnLoadedBombFleet, OwnPosturedFleet, WorldDetails,
-    WorldIntel, project_report, validate,
+    WorldIntel, _unload_pool, project_report, validate,
 )
 
 import partie_complete_mesure as M
@@ -150,6 +151,9 @@ class BlackHoleRouteTests(TripCase):
             self.assertEqual("T" in next_steps(view, profile, "A", ("B",)), ok)
             self.assertEqual(route_origin(view, profile, RouteSelection("F", ("B", "T")), complete=True) == "A", ok)
         self.assertEqual(next_steps(view, COMPLETE_PROFILE, "A", ("B", "T")), ())
+        form = _route_form("/ordres", view, COMPLETE_PROFILE, Draft(0, (), None, "jeton", 4), "A",
+                           RouteSelection("F", ("B",)), None)
+        self.assertIn("Ajouter l’étape T · Trou noir identifié", form)
 
 
 class MixedLoadTests(TripCase):
@@ -174,6 +178,14 @@ class MixedLoadTests(TripCase):
         shown = next(f for f in report.knowledge.own_fleets if f.id == self.guard)
         self.assertEqual((type(shown), shown.population, shown.converts, shown.robots), (OwnLoadedBombFleet, 5, 0, 0))
         self.assertEqual(_decode(OwnLoadedBombFleet, json.loads(json.dumps(shown, default=_encode_extra))), shown)
+        # « D x P » ne prend que les populations et les convertis, jamais les robots (même compte que le moteur).
+        self.assertEqual(_unload_pool(Action.UNLOAD_POPULATIONS,
+                                      OwnLoadedBombFleet("F", "A", 15, 0, 0, True, 2, 1, 4)), 3)
+        # Le point de reprise n'écrit pas le type : l'union de `own_fleets` doit rendre la même flotte.
+        for cargo in ((5, 0, 0), (0, 3, 0), (0, 0, 2), (1, 3, 2)):
+            fleet = OwnLoadedBombFleet("F", "A", 15, 0, 0, True, *cargo)
+            view = Knowledge("G", self.empire, 4, 1, (), (fleet,), ())
+            self.assertEqual(_decode(Knowledge, json.loads(json.dumps(view, default=_encode_extra))), view)
         # Le tour suivant s'ouvre, et la flotte charge encore puis largue.
         following = replace(state, turn=state.turn, bombs=BombLedger((self.guard,)),
                             population_cargo=(PopulationCargo(self.guard, 5),))

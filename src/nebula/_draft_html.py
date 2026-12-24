@@ -170,9 +170,10 @@ _DIAGNOSTICS = {
                                                                        "vers les VP ou les VI n’est pas disponible "
                                                                        "au même tour.",
     "cargaison_de_populations_hors_tranche": "Une flotte chargée de populations ne peut sonder ou céder des "
-                                             "vaisseaux que si les vaisseaux restants gardent toute sa cargaison ; "
-                                             "elle ne peut pas encore lancer des robots ni construire la bombe ; une "
-                                             "flotte porteuse de la bombe ne charge pas de populations.",
+                                             "vaisseaux que si les vaisseaux restants gardent toute sa cargaison. "
+                                             "Dans les anciens formats de partie, elle ne peut pas non plus lancer "
+                                             "des robots ni construire la bombe, et une flotte porteuse de la bombe "
+                                             "ne charge pas de populations.",
     "place_de_cargaison_a_verifier": "Les vaisseaux restants doivent garder toute la cargaison (MP et "
                                      "populations) ; le dépôt le vérifie avec votre niveau de cargaison.",
     "chargements_populations_concurrents_hors_tranche": "Une seule de vos flottes peut charger des populations "
@@ -1036,9 +1037,14 @@ def _route_form(
     def link(steps, label):
         return f'<a href="{_link(route, view, **params, chemin=encode_path(steps))}#saisie">{escape(label)}</a>'
 
-    steps = "".join(f"<li>{escape(step)}</li>" for step in path)
+    known_holes = {world.id for world in view.worlds if isinstance(world, BlackHoleIntel)}
+
+    def named(step):
+        return f"{step} · Trou noir identifié" if step in known_holes else step
+
+    steps = "".join(f"<li>{escape(named(step))}</li>" for step in path)
     chosen = f'<ol aria-label="Étapes choisies">{steps}</ol>' if steps else '<p>Aucune étape choisie.</p>'
-    next_links = "".join(f'<li>{link((*path, step), "Ajouter l’étape " + step)}</li>'
+    next_links = "".join(f'<li>{link((*path, step), "Ajouter l’étape " + named(step))}</li>'
                          for step in next_steps(view, profile, origin, path))
     next_options = f'<ul aria-label="Étapes suivantes possibles">{next_links}</ul>' if next_links else ""
     undo = f'<p>{link(path[:-1], "Retirer la dernière étape")}</p>' if path else ""
@@ -1054,7 +1060,8 @@ def _route_form(
              else "Les trous noirs déjà identifiés sont exclus.")
     return (f'<div><h3>Itinéraire de {escape(selection.fleet)}</h3><p>Départ {escape(origin)}</p>'
             f'<p>Le DEP publié permet de préparer jusqu’à {view.dep} sauts.</p>{chosen}{undo}{next_options}{submit}'
-            f'<p class="muted">Seules les liaisons du rapport sont proposées. {holes} Un ordre de recherche n’augmente pas la limite de saisie. Le passage sera vérifié en résolution '
+            f'<p class="muted">Seules les liaisons du rapport sont proposées. {holes} Un ordre de '
+            'recherche n’augmente pas la limite de saisie. Le passage sera vérifié en résolution '
             'et peut être refusé. Aucune embuscade ni observation n’est prédite.</p></div>')
 
 

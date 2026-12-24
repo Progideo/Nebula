@@ -1591,6 +1591,9 @@ Jihad. Restent hors tranche : tirs, robots et cargaisons de populations sur une 
 - **FAQ vérifiée, déjà conforme** : N07 (robots tués par des populations débarquées, aucune perte de points), N08 (convertis d'un
   Missionnaire tués par sa propre bombe, comptés comme des populations ordinaires, sans martyrs), I03 (le joueur voit le monde où
   l'embuscade a vidé sa flotte), C01 (une émigration vers un monde possédé renseigne sans le prendre).
+- **Revue indépendante** : une flotte qui portait la bombe, des convertis et des robots se relisait sans sa bombe au point de
+  reprise, et le tour suivant ne s'ouvrait plus ; corrigé par un champ distinctif. Corrigés aussi : « D x P » ne compte plus les
+  robots au dépôt, un trou noir connu est signalé dans le formulaire d'itinéraire et l'aperçu.
 
 ## 6. Risques principaux
 

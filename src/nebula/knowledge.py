@@ -459,10 +459,11 @@ class OwnLoadedBombFleet(OwnPosturedFleet):
     population: int
     converts: int
     robots: int
+    bomb: bool = True  # Distingue l'enregistrement d'`OwnMixedFleet` : le point de reprise n'écrit pas le type.
 
     def __post_init__(self):
         held = (self.population, self.converts, self.robots)
-        if any(type(count) is not int or count < 0 for count in held) or not any(held):
+        if self.bomb is not True or any(type(count) is not int or count < 0 for count in held) or not any(held):
             raise ValueError("cargaison_populations_publiee_invalide")
 
 
@@ -1969,7 +1970,8 @@ def _population_cargo_diagnostics(view, cargo_orders, orders, fleets, worlds, ar
     # Lot C2 (NBL-D117) : sondage et cession d'une flotte chargée, bornés par la place. La CAR n'est pas
     # publiée ici : refus si la cargaison dépasse la place quelle que soit la CAR (VC seuls), condition si
     # elle dépasse la place à CAR 1 ; le dépôt juge à la CAR de la fiche (`population_cargo_deposit_refusals`).
-    base = set(population_cargo_refusals(orders, positions, loaded, carriers, mixed=mines).get(POPULATION_CARGO_SHRINK, ()))
+    base = set(population_cargo_refusals(orders, positions, loaded, carriers, mixed=mines)
+               .get(POPULATION_CARGO_SHRINK, ()))
 
     def shrinking(car_of):
         holds = {f.id: (f.vc, f.vt, f.cargo_mp + carried_people(f), car_of(f))
@@ -2050,7 +2052,7 @@ def _unload_pool(action, fleet) -> int:
     if action is Action.UNLOAD_CONVERTS:
         return carried_converts(fleet)
     if action is Action.UNLOAD_POPULATIONS:
-        return carried_people(fleet)
+        return carried_population(fleet) + carried_converts(fleet)
     return carried_population(fleet)
 
 
@@ -2340,6 +2342,9 @@ def preview(
                                         "comptes_comme_robots_emigres_au_poids_5", "robots_traites_comme_une_attaque")
     if black_hole_traversal_supported(profile):
         conditions[Action.MOVE] += ("aucune_sortie_ni_perte_anticipee",)
+    if complete_supported(profile):
+        conditions[Action.ROUTE] += ("aucune_sortie_ni_perte_anticipee",)  # NBL-D367
+        conditions[Action.BUILD_BOMB] = ("vc_au_poids_15",)  # NBL-D350 : la flotte vidée porte sa bombe.
     if world_transfers_supported(profile):
         conditions.update({a: ("possession_orbite_et_stock_au_poids_11", "aucun_retransfert")
                            for a in VESSEL_TRANSFERS})
