@@ -17,7 +17,9 @@ from urllib.parse import urlencode, urlsplit
 
 from nebula import _board_map
 from nebula._board_paths import Danger, best_path, dangers, distances
-from nebula._board_web import Board
+from nebula._board_web import Board, _arranged
+from nebula._player_map import connections
+from nebula.galaxy import GalaxySpec, generate_galaxy
 from nebula._board_style import BOARD_STYLE, POLICY, SCRIPT, _digest
 from nebula.annexes import AnnexError, Annexes, PlayerNote, WorldNote
 from nebula.coloniser import COMPLETE_PROFILE, Action, Order
@@ -148,6 +150,44 @@ class MapTests(unittest.TestCase):
             self.assertEqual(len(set(named.values())), len(ids), seed)
             for ident in ids[6:]:
                 self.assertEqual(plan.named(plan.find(ident, named[ident])), named[ident])
+
+    def test_placement_automatique_sur_des_cartes_tirees_au_sort(self):
+        """Aucun monde publié ne bouge et la proposition se garde telle quelle. Sans défaut dès que la taille de la carte est connue."""
+        sized = 0
+        for seed in range(5):
+            dice, galaxy = Random(seed), generate_galaxy(GalaxySpec(12, 12, 45, 3, 1), seed)
+            worlds = tuple(world(w.id, 1, w.links, None, w.position if dice.random() < (.8 if seed % 2 else .4) else None) for w in galaxy.worlds)
+            found = _board_map.propose(worlds, {})
+            if not seed:
+                self.assertEqual(found, _board_map.propose(worlds, {}))
+            scene = _board_map.Scene(Knowledge("p", "moi", 1, 3, worlds, (), ()))
+            before, notes = _board_map.layout(worlds, {}), _arranged(scene, found.places)
+            plan = _board_map.layout(worlds, notes)
+            for w in worlds:
+                self.assertEqual(plan.grid[w.id], before.grid[w.id] if w.coordinates else plan.drawn(found.places[w.id]), (seed, w.id))
+            self.assertEqual(len({plan.named(cell) for cell in plan.grid.values()}), len(worlds))
+            crossed = []
+            for one, other in connections(worlds):  # Contrôle indépendant du calcul, liaison par liaison.
+                step = [(b - a + n // 2) % n - n // 2 if n else b - a
+                        for a, b, (_, n) in zip(plan.grid[one], plan.grid[other], plan.cut)]
+                known = {w.id for w in worlds if w.coordinates}
+                if {one, other} <= known:
+                    continue
+                length = max(map(abs, step))
+                sides = [plan.named([a + d * n / length for a, d in zip(plan.grid[one], step)]) for n in range(1, length)]
+                if len({abs(d) for d in step} - {0}) > 1 or any(spot in map(plan.named, plan.grid.values()) for spot in sides):
+                    crossed.append((one, other))
+            self.assertEqual(sorted(crossed), sorted(found.faults), seed)
+            self.assertLessEqual(len(crossed), 0 if found.sized else 4, seed)
+            sized += found.sized
+        self.assertGreater(sized, 0)
+
+    def test_placement_automatique_impossible(self):
+        """Deux mondes publiés trop mal placés pour leur voisin commun : la liaison imparfaite est dite."""
+        ends = [world(str(n), 1, ("9",), None, spot) for n, spot in enumerate([(0, 0), (1, 5), (7, 2), (12, 9), (3, 16)], 1)]
+        found = _board_map.propose((*ends, world("9", 1, "12345", None, None)), {})
+        self.assertTrue(found.faults)
+        self.assertEqual((found.links, set(found.faults.values()) - {"oblique"} <= set("12345")), (5, True))
 
     def test_monde_publie_jamais_deplacable(self):
         view = Knowledge("p", "moi", 1, 3, (world("1", 1, (), None, (0, 0)), world("2", 1, (), None, None)), (), ())
@@ -682,6 +722,29 @@ class BoardTests(unittest.TestCase):
         self.call("/carte/placer", self.form(preview, automatique="oui"))
         self.assertNotEqual(places(self.call("/carte")["body"]), kept)
         self.assertIn("base", self.call(f"/carte?monde={here}")["body"])
+
+    def test_placement_automatique(self):
+        here = self.home().knowledge.own_fleets[0].world
+        places = lambda body: re.findall(r'data-monde="(\d+)".*?<rect x="(\d+)" y="(\d+)"', body)
+        spots = lambda body: dict(re.findall(r'data-monde="(\d+)".*?class="place"[^>]*>([^<]*)<', body))
+        self.assertIn("Placement automatique</a>", self.call("/carte?placer=oui")["body"])
+        self.call("/carte/placer", self.form(self.call(f"/carte?placer={here}")["body"], monde=here) | {"x": "9", "y": "4"})
+        mine = places(self.call("/carte")["body"])
+        page = self.call("/carte?placer=oui&proposer=oui")["body"]
+        for said in ("aucune ne traverse un monde", "Rien n’est encore enregistré", "remplace aussi les places que vous avez choisies", "Annuler</a>"):
+            self.assertIn(said, page)
+        self.assertNotIn(" mobile", page.split('id="panneau"')[0].split("<svg")[1])  # La proposition se garde ou s'annule en entier.
+        self.assertNotIn('class="case"', page)
+        self.assertEqual(places(self.call("/carte")["body"]), mine)
+        form = next(fields for _, fields in self.forms(page) if "places" in fields)
+        first = form["places"].split()[0]
+        for bad in ("", "999:1:1", first.rsplit(":", 1)[0], first + "0000", "a:b:c:d", form["places"].replace(first, first.split(":")[0] + ":" + form["places"].split()[1].split(":", 1)[1])):
+            if bad:
+                self.assertNotIn("Carte enregistrée", self.call("/carte/placer", form | {"places": bad})["body"], bad)
+        self.assertEqual(places(self.call("/carte")["body"]), mine)
+        kept = self.call("/carte/placer", form)["body"]
+        self.assertIn("Carte enregistrée", kept)
+        self.assertEqual(spots(kept), spots(page))
 
     def test_simulateur(self):
         page = self.call("/simulateur?a_vc=20&b_vc=15&cas=a")["body"]

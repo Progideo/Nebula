@@ -15,7 +15,7 @@ from typing import Callable, Optional
 from urllib.parse import parse_qs, urlencode
 
 from . import _board_html as html, _board_pages as pages
-from ._board_map import RINGS, Scene, layout
+from ._board_map import RINGS, Scene, layout, propose
 from ._board_paths import best_path, dangers, distances
 from ._deposit_web import _closed, read_context
 from ._diplomacy_web import diplomacy_page
@@ -332,7 +332,7 @@ class Board:
     # ------------------------------------------------------------------------------------------------- carte
 
     def _board(self, values: dict[str, str], code: Optional[str], account: str, base: str):
-        if values.keys() - {"tour", "rapport", "monde", "flotte", "modifier", "trajet", "chemin", "vers", "calcul", "voir", "cherche", "fait", "placer", "x", "y"}:
+        if values.keys() - {"tour", "rapport", "monde", "flotte", "modifier", "trajet", "chemin", "vers", "calcul", "voir", "cherche", "fait", "placer", "proposer", "x", "y"}:
             raise PlayerAccessDenied()
         turn = values.get("tour") or values.get("rapport")
         desk = self.desk(base, account, None if turn is None else _number(turn))
@@ -373,9 +373,13 @@ class Board:
                     scene, cell = replace(scene, notes=_placed(scene, placing, _cell(values))), _cell(values)
                 except ValueError as error:  # Case prise depuis, ou adresse retouchée.
                     code = error.args[0]
+            if values.get("proposer") == "oui":
+                proposal, placing, selected, world, cell = propose(view.worlds, scene.notes), "", None, None, None
+                scene = replace(scene, selected=None, notes=_arranged(scene, proposal.places), proposed=proposal.faults)
             scene = replace(scene, placing=placing, reachable=None)
-            spot = lambda x, y: desk.link(placer=placing, x=x, y=y) if placing else None
-        panel = (html.place_panel(desk, scene, world, cell) if placing is not None else "" if world is None else
+            if scene.proposed is None:
+                spot = lambda x, y: desk.link(placer=placing, x=x, y=y) if placing else None
+        panel = (html.proposal_panel(desk, proposal) if scene.proposed is not None else html.place_panel(desk, scene, world, cell) if placing is not None else "" if world is None else
                  html.route_panel(desk, plan) if plan is not None else html.world_panel(
             desk, world, fleet=values.get("flotte"),
             edit=edit if edit is not None and edit.action not in GENERAL_ORDERS else None))
@@ -476,7 +480,7 @@ class Board:
             full = error.args and error.args[0] in ("carnet_plein", "trop_de_fichiers")
             code = "plein" if full else "trop" if error.args and error.args[0] == "trop_de_messages" else "saisie"
             if path == "/carte/placer":  # Le mode et le monde choisi restent, pour corriger la saisie.
-                code = error.args[0] if error.args and error.args[0] in ("case_prise", "case_invalide") else code
+                code = error.args[0] if error.args and error.args[0] in ("case_prise", "case_invalide", "perime") else code
                 extra = {"placer": form.get("monde") or "oui"}
             return self._go(f"{base}/{path.split('/')[1]}" if path != "/carte" else target, **extra, avis=code)
 
@@ -551,6 +555,11 @@ class Board:
     def _do_carte_placer(self, desk: Desk, form):
         """Garde toute la carte telle qu'elle est dessinée, avec ce monde sur la case choisie."""
         self._check(desk, form, "placer")
+        if "places" in form:
+            spots = {ident: _cell({"x": x, "y": y}) for ident, x, y in (part.split(":") for part in form["places"].split())}
+            notes = _arranged(Scene(desk.view, notes=desk.world_notes), spots)
+            self._annexes.place_worlds(desk.account, desk.view.game, {key: (n.x, n.y) for key, n in notes.items() if n.x is not None})
+            return "place", {"placer": "oui"}
         world = form["monde"]
         places = {}
         if form.get("automatique") != "oui":
@@ -683,9 +692,23 @@ def _placed(scene: Scene, world: str, cell: tuple[int, int]) -> dict[str, WorldN
     spot = plan.find(world, cell)
     if spot is None:
         raise ValueError("case_prise")
+    return _noted(scene, plan, {**plan.grid, world: spot})
+
+
+def _arranged(scene: Scene, places: dict[str, tuple[int, int]]) -> dict[str, WorldNote]:
+    """Toutes les places de la carte, avec celles d'une proposition, qui doit concerner les mondes de ce rapport."""
+    plan = layout(scene.view.worlds, scene.notes)
+    grid = {**plan.grid, **{ident: plan.drawn(cell) for ident, cell in places.items()}}
+    if (not places.keys() <= {w.id for w in scene.view.worlds if w.coordinates is None}
+            or len({plan.named(cell) for cell in grid.values()}) != len(grid)):
+        raise ValueError("perime")
+    return _noted(scene, plan, grid)
+
+
+def _noted(scene: Scene, plan, grid) -> dict[str, WorldNote]:
     notes = {key: replace(note, x=None, y=None) for key, note in scene.notes.items()}
-    for ident, drawn in plan.grid.items():
-        x, y = plan.noted(spot if ident == world else drawn)
+    for ident, drawn in grid.items():
+        x, y = plan.noted(drawn)
         if max(abs(x), abs(y)) <= MAX_CELL:
             notes[ident] = replace(notes.get(ident, WorldNote()), x=x, y=y)
     return notes

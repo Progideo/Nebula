@@ -6,6 +6,7 @@ from html import escape
 from typing import Callable, Mapping, Optional
 
 from ._board_paths import Danger, ships, world_order
+from ._board_place import arrange, faults
 from ._player_map import connections, world_status
 from .annexes import MAX_CELL, PlayerNote, WorldNote
 from .knowledge import BlackHoleIntel, Knowledge, MevaWorldDetails, NamedWorldIntel, published_budget
@@ -39,6 +40,7 @@ class Scene:
     prepared: Mapping[str, int] = field(default_factory=dict)
     size: Optional[tuple[int, int]] = None
     placing: Optional[str] = None  # Mode « Déplacer les mondes » : le monde choisi, ou "" tant qu'aucun ne l'est.
+    proposed: Optional[Mapping[tuple[str, str], str]] = None  # Placement automatique montré : ses liaisons imparfaites.
 
 
 def owner_kind(scene: Scene, world) -> str:
@@ -152,6 +154,9 @@ class Layout:
     def noted(self, cell) -> tuple[int, int]:
         return tuple(n + start for n, (start, _) in zip(cell, self.cut))
 
+    def drawn(self, spot) -> tuple[int, int]:
+        return tuple(n - start for n, (start, _) in zip(spot, self.cut))
+
     def named(self, cell) -> tuple[int, int]:
         """Colonne et ligne que le joueur lit : celles du rapport, même si la carte est coupée ailleurs."""
         return tuple(n % size if size else n for n, (_, size) in zip(self.noted(cell), self.cut))
@@ -186,6 +191,29 @@ def layout(worlds, notes: Mapping[str, WorldNote], size=None) -> Layout:
     return Layout(moved, cells(moved, edges, aligned(moved, notes, cut), tuple(size for _, size in cut)), cut)
 
 
+@dataclass(frozen=True)
+class Proposal:
+    """Placement automatique : une proposition que le joueur garde ou non."""
+
+    places: Mapping[str, tuple[int, int]]  # Place notée de chaque monde sans coordonnées publiées.
+    faults: Mapping[tuple[str, str], str]
+    links: int
+    moved: int
+    sized: bool  # Taille du tore connue dans les deux sens.
+
+
+def propose(worlds, notes: Mapping[str, WorldNote]) -> Proposal:
+    plan, edges = layout(worlds, notes), connections(worlds)
+    sizes = tuple(size for _, size in plan.cut)
+    fixed = {w.id: plan.grid[w.id] for w in worlds if w.coordinates is not None}
+    start = {ident: cell for ident, cell in plan.grid.items() if ident not in fixed}
+    found = arrange(fixed, start, edges, sizes)
+    links = [edge for edge in edges if not fixed.keys() >= set(edge)]  # Entre deux mondes publiés, rien ne se choisit.
+    places = {ident: plan.noted(cell) for ident, cell in found.items() if max(map(abs, plan.noted(cell))) <= MAX_CELL}
+    return Proposal(places, faults({**fixed, **found}, links, sizes),
+                    len(links), sum(cell != start[ident] for ident, cell in found.items()), all(sizes))
+
+
 def unrolled(worlds, edges):
     """Coupe le tore dans sa plus grande zone vide, pour que les mondes connus restent d'un seul tenant.
 
@@ -208,12 +236,12 @@ def unrolled(worlds, edges):
     return tuple(w if w.coordinates is None else replace(w, coordinates=turn(w.coordinates)) for w in worlds), tuple(moves)
 
 
-def _wraps(a, b, both_exact: bool, size) -> bool:
+def _wraps(a, b, both_exact: bool, size, sizes) -> bool:
     """La carte est un tore : une liaison qui passe par le bord n'est pas tracée en travers."""
     dx, dy = abs(a[0] - b[0]), abs(a[1] - b[1])
     if size is not None:
         return dx > size[0] // 2 or dy > size[1] // 2
-    return both_exact and max(dx, dy) > 1
+    return both_exact and max(dx, dy) > 1 or any(n and d > n // 2 for d, n in zip((dx, dy), sizes))
 
 
 def _polyline(points, style, extra=""):
@@ -301,7 +329,8 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
     plan = layout(view.worlds, scene.notes, scene.size)
     worlds, grid = plan.worlds, plan.grid
     free = plan.free(scene.placing) if scene.placing is not None and spot is not None else []
-    movable = {w.id for w in view.worlds if w.coordinates is None} if scene.placing is not None else ()
+    movable = {w.id for w in view.worlds if w.coordinates is None} if scene.placing is not None and scene.proposed is None else ()
+    sizes = scene.size or tuple(size for _, size in plan.cut)
     left, top = min(x for x, _ in (*grid.values(), *free)), min(y for _, y in (*grid.values(), *free))
     places = {w: ((x - left) * PITCH + MARGIN, (y - top) * PITCH + MARGIN) for w, (x, y) in grid.items()}
     width = (max(x for x, _ in (*grid.values(), *free)) - left) * PITCH + 2 * MARGIN
@@ -314,16 +343,17 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
     wrapped = set()
     for one, other in edges:
         a, b = places[one], places[other]
-        if not _wraps(grid[one], grid[other], one in exact and other in exact, scene.size):
-            drawn.append(f'<line x1="{a[0]}" y1="{a[1]}" x2="{b[0]}" y2="{b[1]}"/>')
+        flaw = ' class="defaut"' if scene.proposed and (one, other) in scene.proposed else ""
+        if not _wraps(grid[one], grid[other], one in exact and other in exact, scene.size, sizes):
+            drawn.append(f'<line{flaw} x1="{a[0]}" y1="{a[1]}" x2="{b[0]}" y2="{b[1]}"/>')
             continue
         wrapped |= {(one, other), (other, one)}
-        limit = 1 if scene.size is None else max(1, min(scene.size) // 2)
         for start, end in ((one, other), (other, one)):
             (x, y), (gx, gy), (hx, hy) = places[start], grid[start], grid[end]
-            step = [0 if not d else (1 if d > 0 else -1) * (-1 if abs(d) > limit else 1) for d in (hx - gx, hy - gy)]
+            step = [0 if not d else (1 if d > 0 else -1) * (-1 if abs(d) > max(1, size // 2) else 1)
+                    for d, size in zip((hx - gx, hy - gy), sizes)]
             ex, ey = x + step[0] * PITCH * .47, y + step[1] * PITCH * .47
-            drawn.append(f'<line class="bord" x1="{x}" y1="{y}" x2="{ex:.0f}" y2="{ey:.0f}"/>'
+            drawn.append(f'<line class="bord{" defaut" if flaw else ""}" x1="{x}" y1="{y}" x2="{ex:.0f}" y2="{ey:.0f}"/>'
                          f'<text class="renvoi" x="{x + step[0] * PITCH * .52:.0f}" y="{y + step[1] * PITCH * .52:.0f}">'
                          f'{escape(end)}</text>')
     drawn.append('</g><g class="trajets passes">')

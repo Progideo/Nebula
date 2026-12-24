@@ -354,8 +354,34 @@ def place_panel(desk, scene, world, cell) -> str:
     return (f'<h2>Déplacer les mondes</h2><p id="placer" data-jeton="{desk.ticket("placer")}">{escape(step)}</p>{save}'
             '<p class="muted">Chaque case porte sa colonne, puis sa ligne. Seuls les mondes sans coordonnées publiées se déplacent ; les autres restent en place. Cette disposition '
             'n’est vue que de vous et ne change rien au jeu.</p>'
-            f'{start}{_hidden("automatique", "oui")}<button class="discret">Redisposer toute la carte automatiquement</button></form>'
+            f'<p><a class="bouton" href="{desk.link(placer="oui", proposer="oui")}">Placement automatique</a> '
+            '<span class="muted">Propose des liaisons droites ou en diagonale. Le calcul prend quelques secondes.</span></p>'
+            f'{start}{_hidden("automatique", "oui")}<button class="discret">Effacer toutes mes places</button></form>'
             f'<p><a class="bouton principal" href="{desk.link(monde=ident or None)}">Terminer</a></p>')
+
+
+def proposal_panel(desk, proposal) -> str:
+    """Placement automatique : rien n'est enregistré tant que le joueur ne garde pas la proposition."""
+    count = len(proposal.faults)
+    if not proposal.links:
+        result = "Aucun monde sans coordonnées n’a de liaison connue : il n’y a rien à aligner."
+    elif not count:
+        result = "Toutes les liaisons de ces mondes sont droites ou en diagonale, et aucune ne traverse un monde."
+    else:
+        result = (f"Meilleure solution trouvée : {count} liaison{'s' if count > 1 else ''} sur {proposal.links} "
+                  f"rest{'ent' if count > 1 else 'e'} imparfaite{'s' if count > 1 else ''}, en orange sur la carte."
+                  + ("" if proposal.sized else " La taille de la carte n’est pas encore connue : une liaison qui passe par un bord peut rester en biais."))
+    flaws = "".join(f"<li>{escape(one)} – {escape(other)} : {'en biais' if why == 'oblique' else f'traverse le monde {escape(why)}'}</li>"
+                    for (one, other), why in proposal.faults.items())
+    mine = any(note.x is not None for note in desk.world_notes.values())
+    places = " ".join(f"{ident}:{x}:{y}" for ident, (x, y) in proposal.places.items())
+    return (f'<h2>Placement automatique</h2><p>{plural(proposal.moved, "monde")} {"changent" if proposal.moved > 1 else "change"} de place. '
+            f'{result}</p>{f"<ul>{flaws}</ul>" if flaws else ""}'
+            f'<p class="{"condition" if mine else "muted"}">Rien n’est encore enregistré. C’est une proposition, pas la vraie position des mondes.'
+            f'{" La garder remplace aussi les places que vous avez choisies." if mine else ""}</p>'
+            f'<form method="post" class="valider" action="{desk.base}/carte/placer">{_hidden("jeton", desk.ticket("placer"))}'
+            f'{_hidden("places", places)}<button class="principal">Garder cette proposition</button></form>'
+            f'<p><a class="bouton" href="{desk.link(placer="oui")}">Annuler</a></p>')
 
 
 def world_panel(desk, world, *, fleet: Optional[str] = None, edit: Optional[Order] = None) -> str:

@@ -69,6 +69,7 @@ input[type=search], input[type=text], input[type=email], input[type=file], texta
 .map .monde .info { font-size: 11.5px; }
 .map .monde .depart { font-size: 16px; }
 .map .liens line { stroke: #45617a; stroke-width: 2; }
+.map .liens .defaut { stroke: #ff9f6b; stroke-width: 3; stroke-dasharray: 7 4; }
 .map .liens .bord { stroke-dasharray: 3 3; }
 .map .liens .renvoi { font-size: 11px; fill: var(--muted); font-weight: 500; }
 .map .trajets polyline { fill: none; stroke-width: 3; }
@@ -101,6 +102,7 @@ input[type=search], input[type=text], input[type=email], input[type=file], texta
 .map a.monde[aria-current="true"] text { fill: #edf5fb; }
 .map .monde.etape rect { stroke: #ffd287; stroke-width: 5; }
 .map .case rect { fill: #ffd28714; stroke: #ffd287; stroke-width: 1.5; stroke-dasharray: 4 4; }
+#panneau[aria-busy] { opacity: .6; cursor: progress; transition: opacity .2s .3s; }
 .map .place { font-size: 12px; font-weight: 600; text-anchor: middle; pointer-events: none; }
 .map .case .place { fill: #ffd287; }
 .map .case:hover rect, .map .case:focus rect { fill: #ffd28755; }
@@ -276,6 +278,7 @@ SCRIPT = r"""
   };
   const aller = async (adresse, options, empiler = true) => {
     const numero = ++demande;
+    $("#panneau").setAttribute("aria-busy", "true");
     try {
       const reponse = await fetch(adresse, options);
       const texte = await reponse.text();
@@ -283,6 +286,7 @@ SCRIPT = r"""
       if (!reponse.ok) { location.assign(options ? location.href : adresse); return; }
       poser(texte, reponse.url, empiler);
     } catch { location.assign(options ? location.href : adresse); }
+    finally { if (numero === demande) $("#panneau").removeAttribute("aria-busy"); }
   };
   const interne = a => new URL(a, location.href).pathname === location.pathname;
 
