@@ -557,7 +557,7 @@ def map_tools(view, *, past: bool, rings: bool = True) -> str:
     return (f'<fieldset class="modes"><legend>Carte</legend>{modes}</fieldset>'
             + (f'<label>À portée du monde choisi <select id="couronnes"><option value="0">ne pas montrer</option>{choice}</select></label>'
                if rings else "")
-            + ('<label><input type="checkbox" id="voir-passes" checked> Trajets du tour passé</label>' if past else "")
+            + ('<label class="choix-passes"><input type="checkbox" id="voir-passes" checked> Trajets du tour passé</label>' if past else "")
             + '<span class="zoom avec-script" hidden><button type="button" data-zoom="1.25" aria-label="Agrandir">+</button>'
               '<button type="button" data-zoom="0.8" aria-label="Réduire">−</button>'
               '<button type="button" data-recentrer>Recentrer</button><button type="button" data-tout>Tout voir</button></span>')

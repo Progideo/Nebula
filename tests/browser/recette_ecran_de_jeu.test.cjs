@@ -102,6 +102,7 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   assert.equal(await order(), initial);
   await page.getByRole("link", { name: "Déplacer les mondes" }).click();
   await page.locator(".case").first().waitFor();
+  assert.equal(await page.locator("#dessin polyline").count(), 0);  // Ni trajet prévu, ni trajet passé dans ce mode.
   await page.getByRole("button", { name: "Tout voir" }).click();
   here = await box(tile);
   const spots = () => page.locator(".case").evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
@@ -166,6 +167,7 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   assert.notDeepEqual(await spotOf(tile), ["6", "4"]);
   await page.getByRole("link", { name: "Terminer", exact: true }).click();
   await page.getByRole("link", { name: "Déplacer les mondes" }).waitFor();
+  assert.ok(await page.locator("#dessin .prevu").count() > 0);
   const kept = await order();
   assert.notEqual(mouse, initial);
   assert.notEqual(kept, mouse);
