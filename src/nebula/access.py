@@ -143,7 +143,8 @@ class AccessStore:
     def request_link(self, address: str, entry_url: str, *, signup: bool = False) -> bool:
         """Prépare le courriel de connexion d'une adresse connue. Avec `signup`, une adresse nouvelle reçoit un compte.
 
-        Rend `False` si l'adresse n'est pas invitée, a déjà trop demandé ou vient de recevoir un lien encore neuf. L'appelant web répond toujours la même chose.
+        Rend `False` si l'adresse n'est pas invitée, a déjà trop demandé ou a un lien encore neuf
+        de moins d'une minute (remis à la main compris). L'appelant web répond toujours la même chose.
         """
         try:
             address = canonical_address(address)
