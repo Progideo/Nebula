@@ -5,7 +5,7 @@ Outil de recette hors de la découverte de `unittest` (nom sans préfixe `test`)
 
     PYTHONPATH=src:tests python3 tests/partie_complete_mesure.py <graine> <parties> [tours_amorce] [tours_fuzz]
         [--reprise] [--contrefacons] [--traces] [--classes=empereur,robotron,...]
-        [--jusqu-a-la-finale] [--moyen] [--tresors=mondes|flottes] [--amorces-seules] [--sans-pillages] [--sans-noms]
+        [--jusqu-a-la-finale] [--moyen] [--tresors=mondes|flottes] [--amorces-seules] [--sans-pillages] [--sans-noms] [--sans-tactique]
         [--foi]
 
 (`tours_amorce` -1 : 5 à 10 tirés au sort ; mesure du lot S1-a : `<graine> 300 -1 5`, petit format).
@@ -96,7 +96,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from nebula.coloniser import (
-    COMPLETE_PROFILE, Action, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, MiningWorld, Order, PlunderedWorld,
+    COMPLETE_PROFILE, Action, Fleet, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, MiningWorld, Order, PlunderedWorld,
     UnsupportedScenario, World, WorldNameOrder, _check_snapshot, frozen_names_supported, resolve_turn,
 )
 from nebula.fallback import resolve_turn as whole_turn
@@ -1019,10 +1019,44 @@ def class_orders(rng, report, me, role, orders, fuzz):
                                          name=f"Nom {rng.randint(1, 999)}"))
 
 
+# NBL-D359 à NBL-D364 : tirs des VI et des VP, tirs conditionnels sur un monde, « Z », espions ; `--sans-tactique` rend
+# les tirages antérieurs.
+TACTICS = True
+ANSWERS = {Action.FIRE_PROTECTIONS: Action.CONDITIONAL_PROTECTIONS,
+           Action.FIRE_POPULATIONS: Action.CONDITIONAL_POPULATIONS,
+           Action.FIRE_INDUSTRIES: Action.CONDITIONAL_INDUSTRIES}
+
+
+def tactics_orders(rng, report, me, orders, fuzz):
+    k = report.knowledge
+    rate = 0.4 if fuzz else 0.2
+    for i, o in enumerate(orders):
+        if o.action in ANSWERS and rng.random() < 0.4:
+            orders[i] = replace(o, action=ANSWERS[o.action])
+    found = [(Action.SUPPRESS_AMBUSHES, me, None, None)] if rng.random() < rate / 5 else []
+    for w in k.worlds:
+        d = None if isinstance(w, BlackHoleIntel) or w.seen_turn != k.turn else w.details
+        if d is None or d.owner != me:
+            continue
+        foes = sorted(f.id for f in report.foreign_fleets if f.world == w.id)
+        for ships, direct, answer in ((d.vi, Action.FIRE_VI, Action.CONDITIONAL_VI),
+                                      (d.vp, Action.FIRE_VP, Action.CONDITIONAL_VP)):
+            if foes and (ships or rng.random() < 0.1) and rng.random() < 2 * rate:
+                found.append((rng.choice((direct, answer)), w.id, rng.choice(foes), None))
+        if d.vp and rng.random() < rate / 4:
+            found.append((rng.choice((Action.FIRE_VP_NONCONVERTS, Action.FIRE_VP_CONVERTS,
+                                      Action.CONDITIONAL_VP_CONVERTS)), w.id, None, None))
+        if rng.random() < rate / 2:
+            found.append((Action.SPY, w.id, str(rng.randint(1, 9)), rng.randint(1, 3)))
+    orders += [Order(f"{me.lower()}t{i:02d}", me, *order) for i, order in enumerate(found)]
+
+
 def gen_orders(rng, report, me, role, mode):
     orders = list(rm.gen_orders(rng, report, me, mode, construction=True, attack=True, emigration=True, bomb=True,
                                 cargo=True, rights=True, capture=True, robot_cargo=True, world_fire=True))
     class_orders(rng, report, me, role, orders, mode == "fuzz")
+    if TACTICS:
+        tactics_orders(rng, report, me, orders, mode == "fuzz")
     rng.shuffle(orders)
     return tuple(orders)
 
@@ -1162,6 +1196,9 @@ def oracle_points(state, result):
     labels = [f.phase for f in result.phases]
     before = result.phases[labels.index("14") - 1] if "14" in labels[1:] else result.phases[0]
     fleets, worlds = {f.id: f for f in before.fleets}, {w.id: w for w in before.worlds}
+    # NBL-D359 : les VI et les VP qui tirent sur une flotte valent une flotte de VC.
+    fleets |= {f"{kind.upper()} {w.id}": Fleet(f"{kind.upper()} {w.id}", w.owner, w.id, getattr(w, kind), 0, 0)
+               for w in worlds.values() for kind in ("vi", "vp")}
     aims = {j.missionary: j.target for j in (result.jihad.jihads if result.jihad else ())}
     records = {r.world: r for r in (state.jihad.worlds if state.jihad else ())}
 
@@ -1985,6 +2022,8 @@ def main(argv):
     PLUNDERS = "--sans-pillages" not in flags
     global NAMES
     NAMES = "--sans-noms" not in flags
+    global TACTICS
+    TACTICS = "--sans-tactique" not in flags
     global FAITHS
     FAITHS = "--foi" in flags
     if "--reprise" in flags:

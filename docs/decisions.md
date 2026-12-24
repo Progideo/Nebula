@@ -8466,6 +8466,69 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   reste accepté et n'a pas d'effet s'il n'est pas Antiquaire (`transfert_reserve_aux_antiquaires`).
 - **Remplace** pour ce profil NBL-D26. **Tests** : `tests/test_regles_faq_marchand.py`.
 
+## NBL-D359 — Tirs des VI et des VP sur une flotte (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § VII.1.1 p. 36, § VII.1.3 p. 39 ; annexe p. 51 (`VI M_m * F_f`, `VP M_m * F_f` et leurs formes `?`).
+- **Décision** (`complet/1`) : les VI ou les VP d'un monde tirent comme une flotte de VC du propriétaire, de même effectif et
+  avec ses coefficients ; les tirs contre une même flotte sont concentrés (NBL-D11). L'effectif et la possession du monde sont
+  lus au début du poids 14, avant tout tir. Chaque groupe (VI, VP) reçoit un seul ordre exclusif. Un groupe qui a reçu un ordre
+  de tir, même conditionnel ou sans effet, n'embusque pas ce tour. Un groupe vide ne tire pas (`flotte_vide`) et n'agresse
+  personne.
+- **Remplace** pour ce profil la limite de NBL-D178 et de NBL-D244. **Tests** : `tests/test_regles_tactique_espionnage.py`.
+
+## NBL-D360 — Tirs conditionnels d'une flotte sur un monde (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § VII.1.3 p. 39, § VII.3.1 p. 42 ; annexe (`F_f ? M`, `F_f ? P`, `F_f ? I`).
+- **Décision** (`complet/1`) : le tir part si le propriétaire du monde agresse directement, ce tour, l'auteur ou un joueur que
+  l'auteur a déclaré allié : tir direct, attaque de robots ou bombe. Il a alors les effets du tir direct correspondant, sans
+  compter comme une agression : un tir conditionnel n'en déclenche pas un autre (A7). Sinon, `condition_non_remplie`.
+- **Tests** : `tests/test_regles_tactique_espionnage.py`.
+
+## NBL-D361 — Tirs des VP sur leur propre population (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § III.5.1 p. 10, § VI.4.2 p. 30, § VII.1.1 p. 36 ; annexe p. 51 (`VP M_m * N`, `VP M_m * C`).
+- **Décision** (`complet/1`) : les VP visent les non-convertis ou les convertis de leur monde. Aucune protection ne s'interpose,
+  la défense est celle du propriétaire et le tir passe après ceux des flottes ennemies. L'auteur marque le barème des populations
+  détruites ; pour un Robotron, le texte lui donne donc +2 par population, comme pour toute autre. Les convertis d'une autre
+  Foi sont des martyrs, et tirer sur eux agresse le Missionnaire concerné. `VP M_m ? C` part si cette Foi agresse l'auteur ou
+  un allié. Un monde vidé devient neutre. L'ordre est refusé sur un monde robotisé.
+- **Écart voulu** : `VP M_m ? N` n'est pas proposé, car les non-convertis n'appartiennent à aucun autre joueur et le tir ne
+  partirait jamais.
+- **Remplace** pour ce profil la limite de NBL-D61. **Tests** : `tests/test_regles_tactique_espionnage.py`.
+
+## NBL-D362 — `Z` général (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § VII.1.5 p. 40 ; annexe p. 49 (`Z`, `Z M_m`).
+- **Décision** (`complet/1`) : `Z` vaut `Z M_m` sur tous les mondes de l'auteur au poids 1. De plus, ses flottes n'embusquent nulle
+  part ce tour. C'est un ordre général, sans monde.
+- **Tests** : `tests/test_regles_tactique_espionnage.py`.
+
+## NBL-D363 — Statistiques du rapport (acceptée le 24 décembre 2026)
+
+- **Source** : R02 § IV.4 pp. 18-20.
+- **Décision** (`complet/1`) : chaque rapport publie les statistiques exactes de son joueur en fin de tour. Vaisseaux : VC, VT, VI
+  et VP. Populations : humains seulement, les robots ont leur ligne. Convertis : ceux de ses mondes, ou tous ceux de sa Foi pour
+  un Missionnaire. Cargaison : MP et populations à bord. Industries actives : celles que ses MP et ses populations font tourner.
+- **Tests** : `tests/test_regles_tactique_espionnage.py`.
+
+## NBL-D364 — Espionnage (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § IV.4 pp. 18-20 ; annexe p. 49 (`M_m C x E y`).
+- **Décision** (`complet/1`) : l'ordre se paie au poids 3 sur un monde possédé. Les espions d'une même catégorie s'additionnent,
+  quel que soit le monde. La marge passe de 50 à 30, 20, 10, 5, 2 puis 0 %. Chaque valeur d'un autre joueur est tirée
+  uniformément dans cette marge par le plan de tirages versionné ; celle de l'auteur est exacte. Le classement et la moyenne se
+  calculent sur ces estimations. Seuls les joueurs rencontrés sont nommés ; le premier et le dernier restent anonymes s'ils sont
+  inconnus. Le relevé décrit la fin du tour et ne vaut que pour ce tour.
+- **Tests** : `tests/test_regles_tactique_espionnage.py`.
+
+## NBL-D365 — Traces des flottes observées (acceptée le 24 décembre 2026)
+
+- **Source** : R02 p. 53 (origine et destination des flottes au compte rendu).
+- **Décision** (`complet/1`) : le rapport cite, pour les mondes qu'il décrit, les flottes des autres joueurs qui en sont parties,
+  l'ont traversé ou y sont arrivées, avec la provenance et la destination immédiates. L'origine d'une flotte sortie d'un trou noir
+  reste inconnue. Une trace ne crée pas de rencontre.
+- **Tests** : `tests/test_regles_tactique_espionnage.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

@@ -73,7 +73,7 @@ from ._combat_turn import _ATTACK, _DEFENCE, fire_may_deplete
 from ._industry_turn import industry_cost
 from . import coloniser as _engine
 from .coloniser import (
-    ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, COMBAT_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, INDUSTRY_ACTIONS,
+    ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, COMBAT_ACTIONS, CONDITIONAL_WORLD_FIRES, PROTECTION_FIRES, EMIGRATIONS, FLEET_BUILD_TYPES, INDUSTRY_ACTIONS,
     POSTURES, ROBOT_ACTIONS, ROBOT_TRANSFORMS, ROBOTRON_COMBAT_PROFILE, VESSEL_TRANSFERS, WORLD_BUILD_TYPES,
     WORLD_FIRE_ACTIONS, WORLD_PROBES, Action,
 )
@@ -356,10 +356,10 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
     # Lot R9 (NBL-D152) : mondes d'orbite des tirs du lot sur les populations ou les industries, par cible.
     world_fire = defaultdict(set)
     for o in orders:
-        if o.action is Action.FIRE_PROTECTIONS and o.subject in own:
+        if o.action in PROTECTION_FIRES and o.subject in own:
             protection_fire[own[o.subject].world].append(o)
         elif o.action in WORLD_FIRE_ACTIONS and o.subject in own:
-            world_fire[own[o.subject].world].add(o.action)
+            world_fire[own[o.subject].world].add(CONDITIONAL_WORLD_FIRES.get(o.action, o.action))
 
     def fleets_at(ident, *, final):
         """Flottes propres sur l'orbite : au départ, ou à l'étape de capture (départs et arrivées)."""
@@ -427,7 +427,7 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
         if a in (Action.MOVE, Action.ROUTE):
             f = own.get(o.subject)
             return {f.world, destination[o.subject]} if f is not None and o.subject in destination else set()
-        if a in COMBAT_ACTIONS or a is Action.FIRE_PROTECTIONS or a in WORLD_FIRE_ACTIONS or a is Action.PROBE_VC:
+        if a in COMBAT_ACTIONS or a in PROTECTION_FIRES or a in WORLD_FIRE_ACTIONS or a is Action.PROBE_VC:
             return {own[o.subject].world} if o.subject in own else set()
         if a in VESSEL_TRANSFERS:
             if VESSEL_TRANSFERS[a].source_world:
@@ -443,7 +443,7 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
     expenses = defaultdict(list)
     for o in orders:
         if (o.action in BUILD_ACTIONS or o.action in ALL_RESEARCH_ACTIONS or o.action in EMIGRATIONS
-                or o.action in (Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS)):
+                or o.action in (Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS, Action.SPY)):
             expenses[o.subject].append((o, o.amount or 0))
         elif o.action is Action.BUILD_INDUSTRY:
             expenses[o.subject].append((o, industry_cost(me.role, o.amount or 0, conversion=False)))
@@ -690,7 +690,7 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
     # -- Capture (étape automatique) : enveloppes vides, mines disputées, monde industriel pris.
     touched = defaultdict(set)
     for o in orders:
-        if o.action in (Action.MOVE, Action.ROUTE) or o.action in POSTURES or o.action is Action.FIRE_PROTECTIONS:
+        if o.action in (Action.MOVE, Action.ROUTE) or o.action in POSTURES or o.action in PROTECTION_FIRES:
             for ident in touches(o) or ({own[o.subject].world} if o.subject in own else set()):
                 touched[ident].add(o.id)
         elif o.action in EMIGRATIONS:

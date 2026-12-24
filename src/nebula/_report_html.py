@@ -7,11 +7,13 @@ from urllib.parse import urlencode
 from ._player_map import connections, render_map, world_status
 from .coloniser import Action, Order
 from .drafts import treasure_entry_anchor
+from .espionage import CATEGORIES, LABELS
 from .knowledge import (
     ActiveIndustryMineDetails, CONVERTED_DETAILS, DetailedFleet, ROBOT_DETAILS, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnUnforeseenOutcome, OwnPosturedFleet,
     ActiveMevaMineDetails, BombedWorldIntel, PlunderedWorldIntel, carried_converts, carried_population, carried_robots, carries_bomb, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
 )
 from .publication import PublishedReport, PublishedTreasureReport
+from .report_mentions import FleetTrail
 from .treasure_inventory import TreasureLocation
 
 
@@ -220,8 +222,35 @@ def _report(report: PublishedReport, world_href: Callable[[str], str]) -> str:
             items = "".join(f'<li>{escape(_MOTIVES.get(label, label))} · {delta:+d}</li>'
                             for label, delta in score.motives)
             contents.append(f"<ul>{items}</ul>")
+    if report.statistics is not None:
+        contents.append(_statistics(report))
     contents.append("</section>")
     return "".join(contents)
+
+
+def _statistics(report: PublishedReport) -> str:
+    """Statistiques du joueur et relevés de ses espions (R02 § IV.4 pp. 18–20)."""
+    surveys = {CATEGORIES[survey.category]: survey for survey in report.surveys}
+    rows = []
+    for name, label in LABELS.items():
+        value = str(getattr(report.statistics, name))
+        survey = surveys.get(name)
+        if survey is not None:
+            ranking = " · ".join(f'{entry.rank}. {"Inconnu" if entry.player is None else entry.player} : {entry.value}'
+                                 for entry in survey.entries)
+            value += (f" · Espions : {ranking} · Moyenne : {survey.average} · "
+                      f"Marge d’erreur : {survey.error} %")
+        rows.append(f"<dt>{label}</dt><dd>{escape(value)}</dd>")
+    return f'<h3>Statistiques</h3><dl>{"".join(rows)}</dl>'
+
+
+def _trail(trail: FleetTrail) -> str:
+    owner = f"{trail.fleet} · {trail.owner}"
+    if trail.destination is None:
+        return f'{owner} · Arrivée {"de " + trail.origin if trail.origin else "d’un monde inconnu"}'
+    if trail.origin is None:
+        return f"{owner} · Partie vers {trail.destination}"
+    return f"{owner} · Passée ici, de {trail.origin} vers {trail.destination}"
 
 
 def meva_indicator(world: WorldIntel, report_turn: int) -> Optional[str]:
@@ -337,6 +366,9 @@ def _world_details(
         lines.append(f'<ul>{"".join(fleets)}</ul>')
     else:
         lines.append('<p class="muted">Aucun renseignement de flotte publié ici.</p>')
+    trails = "".join(f"<li>{escape(_trail(trail))}</li>" for trail in report.trails if trail.world == world.id)
+    if trails:
+        lines.append(f"<h3>Mouvements observés ce tour</h3><ul>{trails}</ul>")
     return "".join(lines)
 
 

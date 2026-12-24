@@ -1570,6 +1570,18 @@ Jihad. Restent hors tranche : tirs, robots et cargaisons de populations sur une 
 - **Cas restants** : `embuscade_revisite_extremite_hors_tranche` 35 ; `traversee_trou_noir_hors_tranche` 15 ;
   `interaction_en_trajet_hors_tranche` 9 ; `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` 5.
 
+### 5.13 Revue face aux règles, lot 3 : protections, embuscades, espionnage
+
+- **Règles** : NBL-D359 à NBL-D365. I10, I23, I30 (tirs des VI et des VP, PC15), I37 (espionnage, PC33) et `Z` sont codés ; les
+  tableaux du § 2 gardent l'état d'avant S2.
+- **Mesure** (`tests/parties_entieres_mesure.py`, graines 33 à 35, 52 parties : 12 avec trésors sur les mondes et `--reprise`,
+  20 avec trésors sur les flottes, 20 sans) : 52 terminées, 0 arrêtée ; 57 tours sur 1 040 avec un ordre sans effet (5 %) ;
+  240 reprises exactes, 240 tours conformes au rejeu ; aucun écart des oracles.
+- **Peu exercé par le hasard** : un tir conditionnel sur un monde n'y part presque jamais ; seuls les tests unitaires le couvrent.
+- **Cas restants** : `embuscade_revisite_extremite_hors_tranche` 35 ; `traversee_trou_noir_hors_tranche` 19 ;
+  `interaction_en_trajet_hors_tranche` 3 ; `cargaison_populations_et_perte_de_vaisseaux_hors_tranche` 2.
+- **Matrice des profils** : aucune case changée hors de `complet/1`.
+
 ## 6. Risques principaux
 
 1. **Persistance en XL** : environ 3 s par lecture et 7 s par dépôt au tour 15, en croissance linéaire. Sans S4,

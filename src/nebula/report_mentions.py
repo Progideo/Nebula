@@ -5,7 +5,9 @@ son compte rendu. Le moteur et la projection doivent donc partager la
 même liste. Ce module ne décide pas quelles mentions rapportent des points.
 """
 
+from collections import defaultdict
 from dataclasses import dataclass
+from typing import Optional
 
 from .coloniser import PROBE_EVENTS, BlackHoleOutcome, Fleet, Resolution, missionary_conversion_supported
 
@@ -26,6 +28,20 @@ class ReportMentions:
     @property
     def all(self) -> frozenset[str]:
         return self.described | self.identified_holes | self.signalled
+
+
+@dataclass(frozen=True)
+class FleetTrail:
+    """Trace d'une flotte d'un autre joueur sur un monde décrit (R02 p. 53, NBL-D365).
+
+    Départ : `destination` seule ; traversée : les deux ; arrivée : `origin` seule, ou aucune des deux si la flotte
+    sort d'un trou noir (« du M_? »).
+    """
+    fleet: str
+    owner: str
+    world: str
+    origin: Optional[str] = None
+    destination: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -89,3 +105,26 @@ def report_scope(result: Resolution, player: str) -> ReportScope:
 def report_mentions(result: Resolution, player: str) -> ReportMentions:
     """Liste partagée par le moteur et `project_report` pour un joueur."""
     return report_scope(result, player).mentions
+
+
+def fleet_trails(result: Resolution, player: str, described: frozenset[str]) -> tuple[FleetTrail, ...]:
+    """Traces laissées ce tour par les flottes des autres joueurs dans les mondes que le rapport décrit."""
+    starts = {f.id: f.world for f in result.phase("5").fleets}
+    steps, owners = defaultdict(list), {}
+    for e in result.events:
+        # `None` : sortie d'un trou noir, dont l'entrée reste inconnue de l'observateur.
+        if e.phase == "14" and e.kind in ("saut_trajet", "deplacement", "traversee_trou_noir", "sortie_trou_noir"):
+            if e.kind == "sortie_trou_noir":
+                steps[e.subject].append(None)
+            steps[e.subject].append(e.target)
+            owners[e.subject] = e.player
+    trails = []
+    for fleet, reached in sorted(steps.items()):
+        if owners[fleet] == player:
+            continue
+        path = [starts[fleet], *reached]
+        for index, world in enumerate(path):
+            if world in described:
+                trails.append(FleetTrail(fleet, owners[fleet], world, path[index - 1] if index else None,
+                                         path[index + 1] if index + 1 < len(path) else None))
+    return tuple(trails)

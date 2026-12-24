@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import Callable, Optional, Union
 
 from ._ambush_turn import AmbushOutsideSlice, ambush_legs, plan_fleet_ambushes, plan_shield_ambushes, route_trail
+from ._battery_turn import ambush_worlds, plan_fires, population_shot_events, population_shot_loss
 from ._black_hole_turn import BlackHolePassage, plan_black_hole_passage
 from ._blockade_turn import BlockadeWindow
 from ._capture_turn import guard_industrial_blockade, plan_ordinary_capture, posture_conflicts
@@ -31,6 +32,7 @@ from ._route_turn import connected_path, transit_outside_slice
 from ._vessel_transfers import TransferOutsideSlice, VesselTransfer, plan_vessel_transfers
 from .destruction_scores import Destruction, Drop, destruction_motives, holy_destruction, trace_kind
 from .duel import Attempt, Fire
+from .espionage import Survey, take_surveys
 from .industry_blockade import BlockadeOutsideSlice
 from .mining import settle_meva_mine, settle_ordinary_mine
 from .ordinary_capture import CaptureOutsideSlice, WorldCaptureReason
@@ -63,6 +65,7 @@ class Action(str, Enum):
     SET_PEACE = "mettre_flotte_en_paix"
     SET_WAR = "mettre_flotte_en_guerre"
     SUPPRESS_AMBUSH = "annuler_embuscade"
+    SUPPRESS_AMBUSHES = "annuler_embuscades"
     DECLARE_JIHAD = "declarer_jihad"
     PROBE_VC = "sonder_vc"
     PROBE_VI = "sonder_vi"
@@ -120,6 +123,17 @@ class Action(str, Enum):
     # Lot R9 (R02 § VII.1.1 p. 36) : « F_f * P » et « F_f * I ».
     FIRE_POPULATIONS = "tir_populations"
     FIRE_INDUSTRIES = "tir_industries"
+    CONDITIONAL_PROTECTIONS = "tir_conditionnel_protections"
+    CONDITIONAL_POPULATIONS = "tir_conditionnel_populations"
+    CONDITIONAL_INDUSTRIES = "tir_conditionnel_industries"
+    FIRE_VI = "tir_vi"
+    FIRE_VP = "tir_vp"
+    CONDITIONAL_VI = "tir_conditionnel_vi"
+    CONDITIONAL_VP = "tir_conditionnel_vp"
+    FIRE_VP_NONCONVERTS = "tir_vp_non_convertis"
+    FIRE_VP_CONVERTS = "tir_vp_convertis"
+    CONDITIONAL_VP_CONVERTS = "tir_conditionnel_vp_convertis"
+    SPY = "espionner"
     CONDITIONAL_FIRE = "tir_conditionnel"
     ROBOT_ATTACK = "attaque_robots"
     # Lot R4 (`robotron-construction/1`) : R02 § VI.5.1 p. 32 et § VIII.1 pp. 46–47.
@@ -160,11 +174,13 @@ CATALOGUE = MappingProxyType({
     Action.SET_PEACE: Rule("1", "F_f P", supported=False),
     Action.SET_WAR: Rule("1", "F_f G", supported=False),
     Action.SUPPRESS_AMBUSH: Rule("1", "Z m", supported=False),
+    Action.SUPPRESS_AMBUSHES: Rule("1", "Z", supported=False),
     # Lot M7 (`missionnaire-jihad/1`) : R02 § VI.4.1 p. 29 et annexe « Liste des ordres ».
     Action.DECLARE_JIHAD: Rule("1", "J:j", supported=False),
     Action.PROBE_VC: Rule("2", "F_f S M_m"),
     Action.PROBE_VI: Rule("2", "VI M_m S M_n", supported=False),
     Action.PROBE_VP: Rule("2", "VP M_m S M_n", supported=False),
+    Action.SPY: Rule("3", "M_m C x E y", supported=False),
     Action.BUILD_VC: Rule("3", "M_m C x VC F_f"),
     Action.BUILD_VT: Rule("3", "M_m C x VT F_f"),
     Action.BUILD_VI: Rule("3", "M_m C x VI"),
@@ -232,6 +248,17 @@ CATALOGUE = MappingProxyType({
     Action.FIRE_POPULATIONS: Rule("14", "F_f * P", exclusive=True, supported=False),
     Action.FIRE_INDUSTRIES: Rule("14", "F_f * I", exclusive=True, supported=False),
     Action.CONDITIONAL_FIRE: Rule("14", "F_f ? F_g", exclusive=True, supported=False),
+    # `complet/1` (NBL-D359 à NBL-D361) : autres tirs conditionnels des flottes, tirs des VI et des VP d'un monde.
+    Action.CONDITIONAL_PROTECTIONS: Rule("14", "F_f ? M", exclusive=True, supported=False),
+    Action.CONDITIONAL_POPULATIONS: Rule("14", "F_f ? P", exclusive=True, supported=False),
+    Action.CONDITIONAL_INDUSTRIES: Rule("14", "F_f ? I", exclusive=True, supported=False),
+    Action.FIRE_VI: Rule("14", "VI M_m * F_f", exclusive=True, supported=False),
+    Action.FIRE_VP: Rule("14", "VP M_m * F_f", exclusive=True, supported=False),
+    Action.CONDITIONAL_VI: Rule("14", "VI M_m ? F_f", exclusive=True, supported=False),
+    Action.CONDITIONAL_VP: Rule("14", "VP M_m ? F_f", exclusive=True, supported=False),
+    Action.FIRE_VP_NONCONVERTS: Rule("14", "VP M_m * N", exclusive=True, supported=False),
+    Action.FIRE_VP_CONVERTS: Rule("14", "VP M_m * C", exclusive=True, supported=False),
+    Action.CONDITIONAL_VP_CONVERTS: Rule("14", "VP M_m ? C", exclusive=True, supported=False),
     Action.ROBOT_ATTACK: Rule("14", "F_f T x R", exclusive=True, supported=False),
     Action.DROP_BOMB: Rule("14", "F_f L BOMBE", exclusive=True, supported=False),
     # Lot R7 : « La construction de la bombe n'est pas exclusive » (§ VII.1.4 p. 39), poids 15 (§ VIII.1 p. 47).
@@ -281,7 +308,24 @@ DIRECTIONAL_DECLARATIONS = (PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS | POP
                             | ALLIANCE_DECLARATIONS)
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 # Lot R9 (NBL-D145) : tirs d'une flotte sur les populations et les industries de son monde d'orbite.
-WORLD_FIRE_ACTIONS = frozenset((Action.FIRE_POPULATIONS, Action.FIRE_INDUSTRIES))
+# NBL-D360 : « F_f ? P » et « F_f ? I » de `complet/1` en font partie ; un tir déclenché devient le tir direct associé.
+WORLD_FIRE_ACTIONS = frozenset((Action.FIRE_POPULATIONS, Action.FIRE_INDUSTRIES, Action.CONDITIONAL_POPULATIONS,
+                                Action.CONDITIONAL_INDUSTRIES))
+PROTECTION_FIRES = frozenset((Action.FIRE_PROTECTIONS, Action.CONDITIONAL_PROTECTIONS))
+CONDITIONAL_WORLD_FIRES = MappingProxyType({
+    Action.CONDITIONAL_PROTECTIONS: Action.FIRE_PROTECTIONS,
+    Action.CONDITIONAL_POPULATIONS: Action.FIRE_POPULATIONS,
+    Action.CONDITIONAL_INDUSTRIES: Action.FIRE_INDUSTRIES,
+})
+# NBL-D359 : tirs des vaisseaux de protection d'un monde (§ VII.1.1 p. 36), sur une flotte ou sur sa population.
+BATTERY_FLEET_FIRES = MappingProxyType({
+    Action.FIRE_VI: "vi", Action.FIRE_VP: "vp", Action.CONDITIONAL_VI: "vi", Action.CONDITIONAL_VP: "vp"})
+BATTERY_POPULATION_FIRES = frozenset((Action.FIRE_VP_NONCONVERTS, Action.FIRE_VP_CONVERTS,
+                                      Action.CONDITIONAL_VP_CONVERTS))
+BATTERY_FIRES = frozenset(BATTERY_FLEET_FIRES) | BATTERY_POPULATION_FIRES
+# Ordres propres à `complet/1`, sans profil intermédiaire.
+COMPLETE_ACTIONS = BATTERY_FIRES | frozenset(CONDITIONAL_WORLD_FIRES) | {Action.SUPPRESS_AMBUSHES, Action.SPY}
+SPY_CATEGORIES = tuple(str(number) for number in range(1, 10))  # § IV.4 p. 19.
 MP_ACTIONS = frozenset((Action.UNLOAD_MP, Action.LOAD_MP))
 # Lot M5 : les PC sont des MP de la cargaison déchargées au poids 9 (R02 § VI.4.3).
 CARGO_ACTIONS = MP_ACTIONS | frozenset((Action.UNLOAD_PC,))
@@ -1353,6 +1397,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action in COMPLETE_ACTIONS:
+        return complete_supported(profile)
     if action in POPULATION_DECLARATIONS:
         return population_rights_supported(profile)
     if action in CONVERT_CARGO_ACTIONS:
@@ -1838,6 +1884,7 @@ class Resolution:
     robot_cargo: Optional[tuple[RobotCargo, ...]] = None  # Lot R8 : après la mise au point.
     # Lot « Alliances » (NBL-D171) : alliances après le poids 1.
     alliance_grants: Optional[tuple[tuple[str, str], ...]] = None
+    surveys: tuple[Survey, ...] = ()  # NBL-D364 : relevés des espions du tour, complets.
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)
@@ -1873,14 +1920,23 @@ def order_shape(order: Order) -> bool:
         return False
     if order.action in DIRECTIONAL_DECLARATIONS or order.action is Action.DECLARE_JIHAD:
         return order.subject == order.player and _label(order.target) and order.amount is None
+    if order.action is Action.SUPPRESS_AMBUSHES:
+        return (type(order) is Order and order.subject == order.player and order.target is None
+                and order.amount is None)
+    if order.action is Action.SPY:
+        return (type(order) is Order and order.target in SPY_CATEGORIES
+                and _natural(order.amount) and order.amount > 0)
+    if order.action in BATTERY_FLEET_FIRES:
+        return type(order) is Order and _label(order.target) and order.amount is None
     if order.action is Action.GIFT_WORLD:
         return _label(order.target) and order.amount is None
     if order.action is Action.UNLOAD_TREASURE:
         return type(order) is Order and order.target is None and order.amount is None
     if order.action is Action.LOAD_TREASURE:
         return type(order) is Order and _label(order.target) and order.amount is None
-    if order.action in POSTURES or order.action in (Action.FIRE_PROTECTIONS, Action.SUPPRESS_AMBUSH,
-                                                    Action.PLUNDER_WORLD) or order.action in WORLD_FIRE_ACTIONS:
+    if (order.action in POSTURES or order.action in (Action.SUPPRESS_AMBUSH, Action.PLUNDER_WORLD)
+            or order.action in PROTECTION_FIRES or order.action in WORLD_FIRE_ACTIONS
+            or order.action in BATTERY_POPULATION_FIRES):
         return order.target is None and order.amount is None
     if order.action in CARGO_ACTIONS or order.action in POPULATION_CARGO_ACTIONS:
         return (order.target is None and (order.amount is None or _natural(order.amount) and order.amount > 0)
@@ -1959,9 +2015,12 @@ def treasure_load_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...],
 
 
 def exclusive_conflicts(orders: tuple[Order, ...]) -> tuple[tuple[str, ...], ...]:
+    """Au plus un ordre exclusif par flotte et, sur un monde, par groupe de vaisseaux de protection (VI, VP)."""
     by_fleet = defaultdict(list)
     for order in orders:
-        if CATALOGUE[order.action].exclusive:
+        if order.action in BATTERY_FIRES:
+            by_fleet[order.subject, BATTERY_FLEET_FIRES.get(order.action, "vp")].append(order.id)
+        elif CATALOGUE[order.action].exclusive:
             by_fleet[order.subject].append(order.id)
     return tuple(sorted(tuple(sorted(ids)) for ids in by_fleet.values() if len(ids) > 1))
 
@@ -2517,7 +2576,8 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None, ope
     robot_senders, human_senders = defaultdict(set), defaultdict(set)
     for o in orders:
         if (o.action in POSTURES or o.action in DIRECTIONAL_DECLARATIONS
-                or o.action in (Action.SUPPRESS_AMBUSH, Action.DECLARE_JIHAD)):  # Déclarations du poids 1.
+                or o.action in (Action.SUPPRESS_AMBUSH, Action.SUPPRESS_AMBUSHES,
+                                Action.DECLARE_JIHAD)):  # Déclarations du poids 1.
             continue
         if o.action is Action.GIFT_FLEET:
             if not _label(o.target) or o.amount is not None:
@@ -2559,6 +2619,10 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None, ope
             source = worlds.get(o.subject)
             if source is None or source.owner != o.player:
                 raise InvalidTurn("recherche_monde_non_possede")
+        elif o.action is Action.SPY:
+            source = worlds.get(o.subject)
+            if source is None or source.owner != o.player:
+                raise InvalidTurn("espionnage_monde_non_possede")
         elif o.action is Action.RAISE_POPULATION_CAP:
             world = worlds.get(o.subject)
             if world is None or world.owner != o.player:
@@ -2705,7 +2769,13 @@ def _check_orders(state, orders, players, worlds, fleets, *, blockades=None, ope
             if (world.kind != "ordinaire" or (world.mining_capacity or isinstance(world, MiningWorld))
                     and not complete_supported(state.profile)):  # NBL-D348
                 raise UnsupportedScenario("tir_monde_mine_hors_tranche")
-        elif o.action is Action.FIRE_PROTECTIONS:
+        elif o.action in BATTERY_FIRES:
+            # NBL-D359 : la possession du monde et le nombre de VI ou de VP se lisent au poids 14.
+            world, target = worlds.get(o.subject), fleets.get(o.target)
+            if world is None or world.kind != "ordinaire" or o.action in BATTERY_FLEET_FIRES and (
+                    target is None or target.world != world.id or target.owner == o.player):
+                raise InvalidTurn("tir_protections_du_monde_invalide")
+        elif o.action in PROTECTION_FIRES:
             fleet = fleets.get(o.subject)
             world = worlds[fleet.world] if fleet is not None else None
             if (fleet is None or fleet.owner != o.player or world.kind != "ordinaire"
@@ -2816,7 +2886,7 @@ def production_claims(orders, worlds, players) -> dict[str, list]:
     claims = defaultdict(list)
     for o in orders:
         if (o.action in BUILD_ACTIONS or o.action in ALL_RESEARCH_ACTIONS or o.action in EMIGRATIONS
-                or o.action in (Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS)):
+                or o.action in (Action.BUILD_ROBOTS, Action.EMIGRATE_ROBOTS, Action.SPY)):
             cost = o.amount
         elif o.action is Action.RAISE_POPULATION_CAP:
             cost = plan_capacity(worlds[o.subject].cap, o.amount).production_units
@@ -4985,6 +5055,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     construction_workers = Counter()
     built_robots = Counter()  # Lot R4 : robots construits au poids 3, comptés comme émigrés au poids 5.
     suppressed_ambushes = {}
+    truces = set()  # NBL-D362 : auteurs de « Z », dont aucun vaisseau n'embusque ce tour.
     blockades = None
     # T09z-e : D08 et D09 sans la chaîne de profils de `mining_conventions_supported`.
     mine_conventions = mining_conventions_supported(state.profile) or explorer_meva_mines_supported(state.profile)
@@ -5208,6 +5279,15 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 outcome(order)
                 events.append(Event("1", "annulation_embuscade", world.id, order.player))
                 continue
+            if order.action is Action.SUPPRESS_AMBUSHES:
+                # NBL-D362 (§ VII.1.5 p. 40, « Z ») : tous ses mondes, et ses flottes où qu'elles soient.
+                truces.add(order.player)
+                for world in worlds.values():
+                    if world.kind == "ordinaire" and world.owner == order.player:
+                        suppressed_ambushes[world.id] = order.player
+                outcome(order)
+                events.append(Event("1", "annulation_embuscades", order.player, order.player))
+                continue
             if order.action not in POSTURES:
                 continue
             fleet = fleets.get(order.subject)
@@ -5320,7 +5400,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             if any(o.action is Action.ROUTE and len(o.path) > players[o.player].dep for o in orders):
                 raise InvalidTurn("dep_insuffisant")
         for order in orders:
-            if order.action not in BUILD_ACTIONS and order.action not in ALL_RESEARCH_ACTIONS:
+            if (order.action not in BUILD_ACTIONS and order.action not in ALL_RESEARCH_ACTIONS
+                    and order.action is not Action.SPY):
                 continue
             world = worlds[order.subject]
             world = replace(world, mp=world.mp - order.amount)
@@ -5332,6 +5413,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 event = f"construction_{field}"
             elif order.action in ALL_RESEARCH_ACTIONS:
                 event = f"recherche_{ALL_RESEARCH_ACTIONS[order.action].value.lower()}"
+            elif order.action is Action.SPY:
+                event = "espionnage"
             else:
                 field = WORLD_BUILD_TYPES[order.action]
                 world = replace(world, **{field: getattr(world, field) + order.amount})
@@ -5709,6 +5792,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     combatants = with_neutral(players) if complete_supported(state.profile) else players  # NBL-D347
     # Au poids 14 les tirs sur protections sont appliqués en premier.
     protection_orders = tuple(o for o in orders if o.action is Action.FIRE_PROTECTIONS)
+    fires = None
+    if complete_supported(state.profile):
+        # NBL-D359, NBL-D360 : tirs des VI et des VP, tirs conditionnels sur un monde.
+        fires = plan_fires(orders, worlds, fleets, {ident: faith for ident, (faith, _) in converts.items()},
+                           _allies_by_declarant(alliance_grants))
+        protection_orders = fires.protections
+        for o, reason in fires.refused:
+            outcome(o, reason)
     try:
         protections = plan_protection_shots(protection_orders, worlds, fleets, combatants,
                                             # NBL-D163 : D12 là où le profil refuse la répartition mixte.
@@ -5784,7 +5875,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # monde d'orbite, calculés sur l'état qui précède les tirs de flotte, après les tirs sur protections appliqués
     # ci-dessus (NBL-D199, « phase 1 » de § VIII.1 p. 47) ; VP puis populations, VI puis industries (NBL-D146, NBL-D147).
     world_aggressions, world_fire_kills, world_fire_industries = (), Counter(), Counter()
-    world_fire_orders = tuple(o for o in orders if o.action in WORLD_FIRE_ACTIONS)
+    world_fire_orders = (tuple(o for o in orders if o.action in WORLD_FIRE_ACTIONS) if fires is None
+                         else fires.world_fires)
     if world_fire_orders:
         fire_faiths = None
         if world_fire_martyrs_supported(state.profile):
@@ -5875,6 +5967,36 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             robotized = frozenset(set(robotized) - emptied_by_fire)
             robots = robotized
 
+    # NBL-D361 : tirs des VP sur la population de leur monde, après ceux des flottes ennemies sur la même population.
+    for shot in fires.population_shots if fires is not None else ():
+        o, w = shot.order, worlds[shot.order.subject]
+        if shot.idle is not None:
+            outcome(o, shot.idle)
+            continue
+        present = _faiths_present(w.id, converts, contested)
+        if len(present) > 1:
+            raise UnsupportedScenario("martyrs_plusieurs_fois_hors_tranche")
+        faith, held = next(iter(present.items()), (None, 0))
+        exposed = held if shot.converts else 0 if w.id in robotized else w.population - held
+        if not exposed or w.owner != o.player:
+            outcome(o, "cible_vide")
+            continue
+        lost = population_shot_loss(shot, exposed, players[o.player])
+        emptied = lost == w.population
+        worlds[w.id] = replace(w, population=w.population - lost, owner=None if emptied else w.owner)
+        if shot.converts:
+            if held > lost:
+                converts[w.id] = (faith, held - lost)
+            else:
+                converts.pop(w.id, None)
+        outcome(o)
+        for kind, subject, player, target, amount in population_shot_events(shot, lost, faith, emptied,
+                                                                            jihad_targets(ledger)):
+            events.append(Event("14", kind, subject, player, target, amount))
+            if kind == "martyrs_tir_populations":
+                martyrs[player] += amount
+        destroyed(o.player, "tir_monde", "populations", lost, o.player, w.id)
+
     # Les tirs de flotte sont calculés sur les forces originales avant tout mouvement.
     if duel_supported(state.profile):
         selected = tuple(o for o in orders if o.action in COMBAT_ACTIONS)
@@ -5884,11 +6006,11 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         aggressions = tuple(Attempt(s.order.id, s.order.player, s.defender, Fire.DIRECT) for s in protections
                             if s.idle != IDLE_SHOOTER)
         aggressions += attack_aggressions + world_aggressions
-        if complete_supported(state.profile):
-            # NBL-D353 (FAQ I05 et J02) : un largage est une agression contre le propriétaire du monde.
-            aggressions += tuple(Attempt(o.id, o.player, owners_at_fire[fleets[o.subject].world], Fire.BOMB)
-                                 for o in orders if o.action is Action.DROP_BOMB
-                                 and owners_at_fire[fleets[o.subject].world] not in (None, o.player))
+        if fires is not None:
+            # Agressions initiales seules : un tir conditionnel déclenché n'en est pas une (NBL-D360) ; un largage en
+            # est une contre le propriétaire du monde (NBL-D353, FAQ I05 et J02).
+            aggressions = fires.aggressions
+            selected += fires.fleet_shots
         carriers_before_combat = ({piece.holder: fleets[piece.holder] for piece in treasures or ()
                                    if piece.location is TreasureLocation.FLEET} if treasure_depletion else {})
         if treasure_empty_fleet_capture_supported(state.profile):
@@ -5899,9 +6021,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 if (not (fleet.vc or fleet.vt or fleet.cargo_mp)
                         and treasure_holders.get(key) == (fleet.owner, fleet.world, 0, 0)):
                     attributable_carriers.add(fleet.id)
-        before_fire = dict(fleets)
+        before_fire = dict(fleets) if fires is None else {**fleets, **fires.batteries}
+        arsenal = dict(before_fire)
         try:
-            combat = resolve_combat_shots(selected, fleets, combatants, movers,
+            combat = resolve_combat_shots(selected, arsenal, combatants, movers,
                                          chains=combat_chains_supported(state.profile), direct_flees=direct_flees,
                                          aggressions=aggressions,
                                          concentrated=concentrated_fire_supported(state.profile),
@@ -5915,6 +6038,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                                          fallback=combat_fallback_supported(state.profile))
         except CombatOutsideSlice as error:
             raise UnsupportedScenario(str(error)) from error
+        fleets.update((ident, arsenal[ident]) for ident in fleets)
         people_lost = dict(combat.population_losses)
         # Lot C5 (NBL-D134) : (non-convertis, convertis) perdus par flotte, au prorata N / C de la cargaison.
         complete = complete_supported(state.profile)
@@ -6095,13 +6219,15 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                           (passages[o.subject][0].exit if o.subject in passages else o.target,))
                          for o in orders if o.action in MOVEMENTS and fleets[o.subject].vc + fleets[o.subject].vt)
         # NBL-D355 : « une flotte offerte en cadeau peut au tour où elle est offerte faire une embuscade » (p. 45).
-        exclusive = {o.subject for o in orders if CATALOGUE[o.action].exclusive
+        exclusive = {o.subject for o in orders if CATALOGUE[o.action].exclusive and o.action not in BATTERY_FIRES
                      and not (o.action is Action.GIFT_FLEET and complete_supported(state.profile))}
+        exclusive.update(f.id for f in fleets.values() if f.owner in truces)
         if fleet_ambush_supported(state.profile):
             try:
                 # Lot Q, bloc D (`extended`, NBL-D242 à NBL-D245) : embuscades multiples (Q21), protections (Q22),
                 # ordre exclusif (Q20) et `Z m` (Q24) sur un trajet croisé, là où le profil levait.
-                ambushes = plan_fleet_ambushes(eligible, fleets, worlds, combatants, exclusive,
+                ambushes = plan_fleet_ambushes(eligible, fleets, ambush_worlds(orders, worlds, truces), combatants,
+                                              exclusive,
                                               suppressed=suppressed_ambushes,
                                               fallback=combat_fallback_supported(state.profile),
                                               alliances=frozenset(alliance_grants or ()),
@@ -6746,6 +6872,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         robot_cargo=tuple(RobotCargo(ident, count) for ident, count in sorted(robot_cargo.items())
                                           if count) if robot_enabled else None,
                         alliance_grants=alliance_grants)
+    surveys = take_surveys(result, tuple(o for o in orders if o.action is Action.SPY), draw)
+    if surveys:
+        result = replace(result, draws=tuple(draws), surveys=surveys)
     if convert_enabled:
         # Lot C5 : invariants de la cargaison finale (place, Foi du propriétaire), comme à l'ouverture.
         final_fleets, final_players = {f.id: f for f in result.final.fleets}, {p.id: p for p in result.players}

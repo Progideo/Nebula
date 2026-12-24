@@ -11,6 +11,7 @@ from .coloniser import (
     complete_supported,
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, CONVERT_EMIGRATIONS, FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, MP_ACTIONS,
     POSTURES, ROBOT_ACTIONS, POPULATION_CARGO_ACTIONS, WORLD_FIRE_ACTIONS,
+    BATTERY_FIRES, BATTERY_FLEET_FIRES, BATTERY_POPULATION_FIRES, PROTECTION_FIRES, SPY_CATEGORIES,
     DIRECTIONAL_DECLARATIONS, VESSEL_TRANSFERS, WORLD_PROBES, Order, Profile, action_supported,
     armed_neutrals_supported, explorer_meva_mines_supported, missionary_penalties_supported,
     mp_loading_rights_supported, population_capture_supported, population_rights_supported,
@@ -36,7 +37,7 @@ DRAFT_RESEARCH = (
 )
 
 ForeignFleet = Union[DetailedFleet, TotalFleet]
-FLEET_SCOUTING = frozenset((Action.PROBE_VC, Action.FIRE_PROTECTIONS))
+FLEET_SCOUTING = PROTECTION_FIRES | {Action.PROBE_VC}
 WORLD_TO_FLEET = (Action.TRANSFER_VI_TO_FLEET, Action.TRANSFER_VP_TO_FLEET)
 WORLD_TO_MERCHANT_FLEET = (Action.CONVERT_VI_TO_VT_ON_FLEET, Action.CONVERT_VP_TO_VT_ON_FLEET)
 FLEET_TO_WORLD = (Action.TRANSFER_VC_TO_VI, Action.TRANSFER_VC_TO_VP)
@@ -49,12 +50,13 @@ ROBOT_ORDERS = (Action.BUILD_ROBOTS, Action.ROBOTS_TO_VC, Action.ROBOTS_TO_VI, A
                 Action.ROBOTS_TO_INDUSTRY)
 # Lot Q, bloc F (Q40, NBL-D262) : ordres généraux, sans monde ni flotte. Seuls ces ordres resteront hors de l'écran
 # de la carte dans la refonte de l'interface.
-GENERAL_ORDERS = DIRECTIONAL_DECLARATIONS | {Action.DECLARE_JIHAD}
+GENERAL_ORDERS = DIRECTIONAL_DECLARATIONS | {Action.DECLARE_JIHAD, Action.SUPPRESS_AMBUSHES}
 TARGETED_ORDERS = (frozenset((Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.MOVE, Action.PROBE_VC, Action.ROBOTS_TO_VC))
                    | frozenset(WORLD_PROBES) | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS | TRANSFER_TO_FLEET
-                   | DIPLOMATIC_ORDERS | CONVERT_EMIGRATIONS | {Action.LOAD_TREASURE, Action.MEVA, Action.DECLARE_JIHAD})
+                   | DIPLOMATIC_ORDERS | CONVERT_EMIGRATIONS | frozenset(BATTERY_FLEET_FIRES)
+                   | {Action.LOAD_TREASURE, Action.MEVA, Action.DECLARE_JIHAD, Action.SPY})
 WORLD_DEVELOPMENT = (Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY, Action.RAISE_POPULATION_CAP)
-REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.MEVA, Action.ROBOT_ATTACK,
+REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.MEVA, Action.ROBOT_ATTACK, Action.SPY,
                                 *WORLD_DEVELOPMENT))
                      | BUILD_ACTIONS | ROBOT_ACTIONS | CONVERT_EMIGRATIONS
                      | frozenset(DRAFT_RESEARCH) | frozenset(VESSEL_TRANSFERS))
@@ -62,7 +64,8 @@ REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.
 OPTIONAL_QUANTITY = MP_ACTIONS | POPULATION_CARGO_ACTIONS | {Action.UNLOAD_PC}
 DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | OPTIONAL_QUANTITY | frozenset(POSTURES)
                  | FLEET_SCOUTING | TREASURE_ORDERS | WORLD_FIRE_ACTIONS
-                 | {Action.ROUTE, Action.NAME_WORLD, Action.PLUNDER_WORLD, Action.SUPPRESS_AMBUSH}
+                 | {Action.ROUTE, Action.NAME_WORLD, Action.PLUNDER_WORLD, Action.SUPPRESS_AMBUSH, Action.SUPPRESS_AMBUSHES}
+                 | BATTERY_FIRES
                  | {Action.DROP_BOMB, Action.BUILD_BOMB})
 
 
@@ -218,6 +221,8 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
         if met and own_role == "missionnaire" and action_supported(profile, Action.DECLARE_JIHAD):
             # Lot Q, bloc F (Q40) : « J:j » vise un joueur rencontré (NBL-D62) ; classe et délai au dépôt.
             general.append(OrderChoice(Action.DECLARE_JIHAD, view.player, met))
+        if action_supported(profile, Action.SUPPRESS_AMBUSHES):
+            general.append(OrderChoice(Action.SUPPRESS_AMBUSHES, view.player))
         return tuple(general)
     worlds = {item.id: item for item in view.worlds}
     intel = worlds.get(world)
@@ -263,6 +268,16 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                 options.append(OrderChoice(action, world, tuple(f.id for f in own_fleets)))
         options.extend(OrderChoice(action, world) for action in DRAFT_RESEARCH if action_supported(profile, action))
         options.extend(OrderChoice(action, world) for action in WORLD_DEVELOPMENT if action_supported(profile, action))
+        if action_supported(profile, Action.SPY):
+            options.append(OrderChoice(Action.SPY, world, SPY_CATEGORIES))
+        hostile = tuple(sorted({f.id for f in foreign_fleets if f.world == world and f.owner != view.player}))
+        if complete and hostile:
+            options.extend(OrderChoice(action, world, hostile) for action in BATTERY_FLEET_FIRES)
+        if complete and not robotized(intel.details):
+            # Les convertis, et leur Foi à surveiller, ne se visent que s'il y en a.
+            converted = isinstance(intel.details, CONVERTED_DETAILS)
+            options.extend(OrderChoice(action, world) for action in sorted(BATTERY_POPULATION_FIRES)
+                           if converted or action is Action.FIRE_VP_NONCONVERTS)
         if own_role == "robotron" and robotized(intel.details):
             # Lot R4 (R02 § VI.5.1 p. 32, NBL-D77) : seulement sur un monde robotisé du Robotron.
             for action in ROBOT_ORDERS:
@@ -322,7 +337,8 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
         if (action_supported(profile, Action.FIRE_PROTECTIONS) and details is not None
                 and (own_role != "missionnaire" or missionary_penalties_supported(profile))
                 and foreign_world and (details.vi or details.vp)):
-            options.extend(OrderChoice(Action.FIRE_PROTECTIONS, f.id) for f in own_fleets if f.vc + f.vt)
+            options.extend(OrderChoice(action, f.id) for action in sorted(PROTECTION_FIRES)
+                           if action_supported(profile, action) for f in own_fleets if f.vc + f.vt)
         if (foreign_world
                 and (own_role != "missionnaire" or missionary_penalties_supported(profile))):
             # Lot Q, bloc F (Q40) : « F_f * P » et « F_f * I » du lot R9 sur le monde d'orbite d'un autre joueur.
@@ -430,7 +446,7 @@ def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ..
         return next((piece.world for piece in own_treasures if piece.id == order.subject), None)
     transfer = VESSEL_TRANSFERS.get(order.action)
     if (order.action in {Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.NAME_WORLD, Action.PLUNDER_WORLD,
-                         Action.GIFT_WORLD, Action.SUPPRESS_AMBUSH, *CONVERT_EMIGRATIONS}
+                         Action.GIFT_WORLD, Action.SUPPRESS_AMBUSH, Action.SPY, *BATTERY_FIRES, *CONVERT_EMIGRATIONS}
             or order.action in BUILD_ACTIONS or order.action in ROBOT_ACTIONS
             or transfer is not None and transfer.source_world
             or order.action in DRAFT_RESEARCH or order.action in WORLD_DEVELOPMENT or order.action in WORLD_PROBES):

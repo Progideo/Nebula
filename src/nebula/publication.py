@@ -1,6 +1,6 @@
 """Application en mémoire de V09, indépendante de tout transport joueur."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from itertools import combinations
 from threading import Lock
 from typing import Mapping, Optional, Union
@@ -9,6 +9,7 @@ from .coloniser import (
     DrawSource, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Resolution, Snapshot,
     frozen_names_supported, terminal_turn_supported, treasure_web_supported,
 )
+from .espionage import OwnStatistics, PublishedSurvey
 from .fallback import resolve_turn, unforeseen_code
 from .knowledge import (
     BombDetailedFleet, BombTotalFleet, DetailedFleet, JihadIntel, KnownMilitaryTechnology, Knowledge, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnUnforeseenOutcome, OwnOutcome, OwnScore,
@@ -16,6 +17,7 @@ from .knowledge import (
     PlayerReport, PlayerTreasureReport, TotalFleet, project_own_treasures, project_report,
 )
 from .published_names import NamesFreeze, PublishedNames, bind_published_names, canonical_published_names
+from .report_mentions import FleetTrail
 from .treasure_inventory import TreasureLocation
 from .treasure_scores import museum_points
 
@@ -43,6 +45,10 @@ class PublishedReport:
     # Lot M7, rapport du seul Missionnaire en Jihad. Python 3.9 n'a pas `kw_only` :
     # ce champ précède ceux de `PublishedTreasureReport`, à passer par mot-clé (NBL-D65).
     jihad: Optional[JihadIntel] = None
+    # NBL-D363 à NBL-D365, `complet/1` seulement.
+    statistics: Optional[OwnStatistics] = field(default=None, kw_only=True)
+    surveys: tuple[PublishedSurvey, ...] = field(default=(), kw_only=True)
+    trails: tuple[FleetTrail, ...] = field(default=(), kw_only=True)
 
     def __post_init__(self):
         if self.jihad is not None and (type(self.jihad) is not JihadIntel
@@ -72,11 +78,12 @@ class PublishedReport:
         )
         fields = (knowledge, report.foreign_fleets, report.captures, report.orders, report.score,
                   report.known_names, report.known_military)
+        extras = dict(statistics=report.statistics, surveys=report.surveys, trails=report.trails)
         if type(report) is PlayerTreasureReport:
             return PublishedTreasureReport(*fields, own_treasures=report.own_treasures,
-                                           museum_worlds=report.museum_worlds)
+                                           museum_worlds=report.museum_worlds, **extras)
         # Lot M7 : Jihad et mondes corrompus, au seul Missionnaire en Jihad (NBL-D65).
-        return cls(*fields, jihad=report.jihad)
+        return cls(*fields, jihad=report.jihad, **extras)
 
 
 @dataclass(frozen=True)
