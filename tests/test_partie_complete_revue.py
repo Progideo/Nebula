@@ -853,8 +853,8 @@ class PlunderReviewTests(unittest.TestCase):
         world = C.PlunderedWorld("1", (), (0, 0), "a", 9, 20, 0, 0, 0, 0, plunder_count=1, plunder_countdown=0)
         self.assertIs(C._unplundered(World("1", (), (0, 0), "a", 9, 20, 0, 0, 0, 0)).__class__, World)
         self.assertEqual(type(C._unplundered(world)), World)
-        self.assertEqual(C._plunder_exception(EXPLORER_MEVA_MINES_PROFILE), {})
-        self.assertEqual(C._plunder_exception(COMPLETE_PROFILE), {"plunder_exception": True})
+        self.assertEqual(C._converts_exceptions(EXPLORER_MEVA_MINES_PROFILE), {})
+        self.assertEqual(C._converts_exceptions(COMPLETE_PROFILE, ("A",)), {"plunder_exception": True, "released": ("A",)})
         import inspect
         for function, names in ((C._apply_world_plunder, ("converts", "robotized")), (C._resolve_bombs, ("virgin",)),
                                 (C.check_converts, ("plunder_exception",))):

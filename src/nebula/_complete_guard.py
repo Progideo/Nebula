@@ -12,78 +12,79 @@ fiche (classe, CAR), au pire cas pour ce qu'il ignore. Ils sont appelés par `kn
 seulement (donc aussi par l'aperçu, `knowledge.preview`, et le brouillon) : aucun autre profil ne change.
 """
 
-from collections import Counter, defaultdict
+from ._combat_turn import split_mixed_loss
+from .coloniser import FLEET_BUILD_TYPES, VESSEL_TRANSFERS, Action
 
-from .coloniser import (
-    FLEET_BUILD_TYPES, FLEET_TRANSFER_TYPES, POPULATION_LOADS, POSTURES, VESSEL_TRANSFERS, Action,
-)
-
-MEVA_CARGO = "cargaison_et_meva_hors_tranche"
-MEVA_CARGO_CONDITION = "place_apres_meva_a_verifier"
+CARGO_LOSS = "cargaison_excedentaire_perdue"
+# Déchargement : cargaisons prises, par rang dans (MP, non-convertis, convertis, robots).
+UNLOADS = {Action.UNLOAD_POPULATION: (1,), Action.UNLOAD_CONVERTS: (2,), Action.UNLOAD_POPULATIONS: (1, 2),
+           Action.UNLOAD_ROBOTS: (3,), Action.UNLOAD_MP: (0,), Action.UNLOAD_PC: (0,)}
 
 
-def meva_cargo_room(fleet, orders, car):
-    """Place au plus bas au poids 12, après les MEVA du lot (R02 § VI.6.2, § VIII.1 ; NBL-D287).
+def _trimmed(cargo, room):
+    """(cargaison gardée, vrai si une part est perdue) : MP d'abord, puis le reste au prorata, comme `_trim_cargo`."""
+    mp, living = cargo[0], cargo[1:]
+    excess = sum(living) - room
+    if excess > 0:
+        living = [n - lost for n, lost in zip(living, split_mixed_loss(excess, tuple(living)))]
+    kept = [min(mp, room - sum(living)), *living]
+    return kept, kept != list(cargo)
 
-    VC et VT publiés, moins les sondages (poids 2), les VC et VT cédés ou transformés par le lot (poids 11, comptés
-    en entier même si la résolution peut en refuser une part) et tous les VC des MEVA de la flotte ; les apports du
-    lot (constructions, transferts reçus, robots transformés) ne sont pas comptés, une dépense pouvant être refusée au
-    poids 1. Aucun autre joueur ne retire de vaisseaux à une flotte avant le poids 12 (combat et embuscades au poids
-    14, piratage et cadeaux à la mise au point).
+
+def cargo_loss_diagnostics(fleets, orders, car, cargo_of):
+    """NBL-D376 : sondages (poids 2), cessions (11) et MEVA (12) d'une flotte dont la cargaison ne tiendrait plus.
+
+    La résolution perd l'excédent ; le dépôt accepte et prévient le joueur par une condition sur ces ordres.
+    Suit les poids : sondages, déchargements (5 à 9) de ce qui reste à bord, transferts simultanés avec les apports du
+    lot (constructions comprises), MEVA. Place à la CAR de la fiche (1 si elle est inconnue). `cargo_of` : (MP,
+    non-convertis, convertis, robots) à l'ouverture.
     """
-    vc, vt = fleet.vc, fleet.vt
-    for o in orders:
-        if o.subject != fleet.id:
-            continue
-        amount = o.amount if type(o.amount) is int and o.amount > 0 else 0
-        if o.action is Action.PROBE_VC:
-            vc -= 1
-        elif o.action is Action.MEVA:
-            vc -= amount
-        elif o.action in VESSEL_TRANSFERS and not VESSEL_TRANSFERS[o.action].source_world:
-            if VESSEL_TRANSFERS[o.action].source_ship == "vc":
-                vc -= amount
-            else:
-                vt -= amount
-    return max(0, vc) + max(0, vt) * car
+    def size(order):
+        return order.amount if type(order.amount) is int and order.amount > 0 else 0
 
-
-def meva_cargo_diagnostics(fleets, orders, car, cargo_of):
-    """NBL-D287 : MEVA d'une flotte qui porte une cargaison (MP, non-convertis, convertis, robots).
-
-    La résolution lève au poids 12 si la cargaison ne tient plus dans la place restante (MP :
-    `cargaison_et_meva_hors_tranche` ; populations : `cargaison_populations_et_perte_de_vaisseaux_hors_tranche`,
-    au cadre suivant). La cargaison du poids 12 est au plus celle de l'ouverture (déchargements des poids 5, 8 et 9
-    ignorés : ils peuvent être refusés ; aucun chargement avant le poids 13). Refus au pire cas, code
-    `cargaison_et_meva_hors_tranche`, pour toutes les MEVA de la flotte. Sans la CAR de la fiche (`car` nul :
-    aperçu sans fiche), refus si la cargaison ne tient pas même dans un seul VT restant, condition
-    `place_apres_meva_a_verifier` si elle ne tient pas à CAR 1.
-
-    Rend une liste de (gravité, code, ordres).
-    """
-    meva = defaultdict(list)
-    for o in orders:
-        if o.action is Action.MEVA and o.subject in fleets:
-            meva[o.subject].append(o.id)
     found = []
-    for ident, ids in sorted(meva.items()):
-        fleet = fleets[ident]
-        cargo = cargo_of(fleet)
-        if not cargo:
-            continue
-        if car is not None:
-            if cargo > meva_cargo_room(fleet, orders, car):
-                found.append(("erreur", MEVA_CARGO, tuple(sorted(ids))))
-        elif cargo > meva_cargo_room(fleet, orders, cargo):
-            found.append(("erreur", MEVA_CARGO, tuple(sorted(ids))))
-        elif cargo > meva_cargo_room(fleet, orders, 1):
-            found.append(("condition", MEVA_CARGO_CONDITION, tuple(sorted(ids))))
+    for ident, fleet in sorted(fleets.items()):
+        cargo = list(cargo_of(fleet))
+        ships = {"vc": fleet.vc, "vt": fleet.vt}
+        mine = [o for o in orders if o.subject == ident]
+
+        def settle(ids, cargo):
+            kept, lost = _trimmed(cargo, max(0, ships["vc"]) + max(0, ships["vt"]) * (car or 1))
+            if ids and lost:
+                found.append(("condition", CARGO_LOSS, tuple(sorted(ids))))
+            return kept if ids else cargo
+
+        probes = [o.id for o in mine if o.action is Action.PROBE_VC]
+        ships["vc"] -= len(probes)
+        cargo = settle(probes, cargo)
+        for action, kinds in UNLOADS.items():
+            for o in mine:
+                if o.action is action:
+                    left = sum(cargo[k] for k in kinds) if o.amount is None else size(o)
+                    for k in kinds:
+                        taken = min(cargo[k], left)
+                        cargo[k], left = cargo[k] - taken, left - taken
+        given = []
+        for o in orders:
+            if o.action in FLEET_BUILD_TYPES and o.target == ident:
+                ships[FLEET_BUILD_TYPES[o.action]] += size(o)
+            rule = VESSEL_TRANSFERS.get(o.action)
+            if rule is None:
+                continue
+            if not rule.source_world and o.subject == ident:
+                ships[rule.source_ship] -= size(o)
+                given.append(o.id)
+            if not rule.destination_world and (o.subject if rule.same_fleet else o.target) == ident:
+                ships[rule.destination_ship] += size(o)
+        cargo = settle(given, cargo)
+        meva = [o for o in mine if o.action is Action.MEVA]
+        ships["vc"] -= sum(size(o) for o in meva)
+        settle([o.id for o in meva], cargo)
     return found
 
 
 HUMAN_UNLOADS = (Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS)
 ROBOTIZED_UNLOAD = "dechargement_sur_monde_robotise_hors_tranche"
-TRANSFER_CARGO = "cargaison_transfert_hors_tranche"
 
 
 def robotized_unload_diagnostics(fleets, fresh, orders, robotized):
@@ -102,58 +103,12 @@ def robotized_unload_diagnostics(fleets, fresh, orders, robotized):
     return [("erreur", ROBOTIZED_UNLOAD, tuple(sorted(ids)))] if ids else []
 
 
-def transfer_cargo_diagnostics(fleets, fresh, orders, car, player, openings):
-    """NBL-D292 : cessions du poids 11 d'une flotte qui porte des MP, à la CAR de la fiche.
-
-    Même calcul que la résolution (`_vessel_transfers.plan_vessel_transfers`) : place des VC et VT qui restent, à CAR 1
-    pour une flotte sans transformation marchande, et à la CAR de l'auteur, VT transformés compris, pour une flotte qui
-    transforme des VC en VT (`convertir_vc_en_vt`) ; sans la fiche, l'aperçu posait une simple condition. Pire cas :
-    sondages retirés, constructions et apports ignorés (une dépense peut être refusée au poids 1), MP déchargées au
-    poids 8 comptées seulement sur un monde propre dans tous les cas d'ouverture.
-    """
-    if car is None:
-        return []
-    withdrawn, local_vt, merchant, cited = defaultdict(Counter), Counter(), set(), defaultdict(set)
-    probes = Counter(o.subject for o in orders if o.action is Action.PROBE_VC)
-    for o in orders:
-        rule = VESSEL_TRANSFERS.get(o.action)
-        if rule is None or rule.source_world or o.subject not in fleets:
-            continue
-        amount = o.amount if type(o.amount) is int and o.amount > 0 else 0
-        withdrawn[o.subject][rule.source_ship] += amount
-        cited[o.subject].add(o.id)
-        if rule.same_fleet:
-            local_vt[o.subject] += amount
-        if rule.merchant_only:
-            merchant.add(o.subject)
-    unloaded = Counter()
-    for o in orders:
-        if o.action is Action.UNLOAD_MP and o.subject in fleets:
-            details = fresh(fleets[o.subject].world)
-            if details is not None and all(owner == player for _, owner in openings(details)):
-                unloaded[o.subject] += fleets[o.subject].cargo_mp if o.amount is None else (
-                    o.amount if type(o.amount) is int and o.amount > 0 else 0)
-    ids = set()
-    for ident, ships in cited.items():
-        f = fleets[ident]
-        vc = f.vc - probes[ident] - withdrawn[ident]["vc"]
-        vt = f.vt - withdrawn[ident]["vt"]
-        if min(vc, vt) < 0:
-            continue  # Stock insuffisant : refusé par l'aperçu.
-        capacity = vc + (vt + local_vt[ident]) * car if ident in merchant else vc + vt
-        cargo = max(0, getattr(f, "cargo_mp", 0) - unloaded[ident])
-        if cargo > capacity:
-            ids |= ships
-    return [("erreur", TRANSFER_CARGO, tuple(sorted(ids)))] if ids else []
-
-
 def complete_diagnostics(view, orders, *, own_role=None, own_car=None):
     """Refus et conditions du dépôt propres à `complet/1` (lot S1-c), sur la vue publiée et la fiche.
 
     Rend une liste de (gravité, code, ordres) ; `knowledge.validate` les convertit en diagnostics.
     """
-    from ._combat_guard import _openings
-    from .knowledge import BlackHoleIntel, carried_people, robotized
+    from .knowledge import BlackHoleIntel, carried_converts, carried_population, carried_robots, robotized
     fleets = {f.id: f for f in view.own_fleets}
     worlds = {w.id: w for w in view.worlds}
 
@@ -164,8 +119,8 @@ def complete_diagnostics(view, orders, *, own_role=None, own_car=None):
         return w.details
 
     found = []
-    found += meva_cargo_diagnostics(fleets, orders, own_car,
-                                    lambda f: getattr(f, "cargo_mp", 0) + carried_people(f))
+    found += cargo_loss_diagnostics(fleets, orders, own_car,
+                                    lambda f: (getattr(f, "cargo_mp", 0), carried_population(f), carried_converts(f),
+                                               carried_robots(f)))
     found += robotized_unload_diagnostics(fleets, fresh, orders, robotized)
-    found += transfer_cargo_diagnostics(fleets, fresh, orders, own_car, view.player, _openings)
     return found

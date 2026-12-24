@@ -39,43 +39,63 @@ def codes(found, severity="erreur"):
 HOME = WorldDetails("J0", 10, 20, 2, 5, 0, 0, 0)
 
 
-class MevaCargoTests(unittest.TestCase):
-    """NBL-D287 : MEVA d'une flotte chargée refusée au dépôt au pire cas (MP, populations)."""
+class CargoLossTests(unittest.TestCase):
+    """NBL-D376 : sondages, cessions et MEVA d'une flotte chargée admis, avec une condition si l'excédent se perd."""
+
+    def warned(self, fleet, *orders, details=HOME, **fiche):
+        found = G.complete_diagnostics(view([fleet], {"A": details}), orders, **fiche)
+        self.assertEqual(codes(found), {})
+        return tuple(sorted(i for _, code, ids in found if code == G.CARGO_LOSS for i in ids))
 
     def test_room_after_meva(self):
         fleet = OwnPosturedFleet("F", "A", 4, 1, 5, False)
-        v = view([fleet], {"A": HOME})
         meva = order("m", Action.MEVA, "F", "P", 2)
         # 2 VC + 1 VT à CAR 3 = 5 : tient ; un sondage de plus, ou une CAR 2, ne tient plus.
-        self.assertEqual(codes(G.complete_diagnostics(v, (meva,), own_car=3)), {})
-        self.assertEqual(codes(G.complete_diagnostics(v, (meva,), own_car=2)), {G.MEVA_CARGO: ("m",)})
-        probe = order("s", Action.PROBE_VC, "F", "B")
-        self.assertEqual(codes(G.complete_diagnostics(v, (meva, probe), own_car=3)), {G.MEVA_CARGO: ("m",)})
+        self.assertEqual(self.warned(fleet, meva, own_car=3), ())
+        self.assertEqual(self.warned(fleet, meva, own_car=2), ("m",))
+        self.assertEqual(self.warned(fleet, meva, order("s", Action.PROBE_VC, "F", "B"), own_car=3), ("m",))
         # Une cession de VT au poids 11 compte aussi.
-        give = order("t", Action.TRANSFER_VT, "F", "F2", 1)
-        self.assertEqual(codes(G.complete_diagnostics(v, (meva, give), own_car=5))[G.MEVA_CARGO], ("m",))
+        self.assertEqual(self.warned(fleet, meva, order("t", Action.TRANSFER_VT, "F", "F2", 1), own_car=5), ("m", "t"))
 
     def test_population_cargo_counts(self):
         fleet = OwnPopulationFleet("F", "A", 3, 0, 0, False, 2)
-        v = view([fleet], {"A": HOME})
-        self.assertEqual(codes(G.complete_diagnostics(v, (order("m", Action.MEVA, "F", "CM", 2),), own_car=9)),
-                         {G.MEVA_CARGO: ("m",)})
-        self.assertEqual(codes(G.complete_diagnostics(v, (order("m", Action.MEVA, "F", "CM", 1),), own_car=9)), {})
+        self.assertEqual(self.warned(fleet, order("m", Action.MEVA, "F", "CM", 2), own_car=9), ("m",))
+        self.assertEqual(self.warned(fleet, order("m", Action.MEVA, "F", "CM", 1), own_car=9), ())
 
     def test_preview_without_fiche(self):
         fleet = OwnPosturedFleet("F", "A", 2, 2, 4, False)
-        v = view([fleet], {"A": HOME})
-        found = G.complete_diagnostics(v, (order("m", Action.MEVA, "F", "P", 2),))
-        # Sans CAR : 2 VT tiennent 4 MP à CAR 2 ; condition, pas refus.
-        self.assertEqual(codes(found), {})
-        self.assertEqual(codes(found, "condition"), {G.MEVA_CARGO_CONDITION: ("m",)})
-        found = G.complete_diagnostics(view([replace(fleet, vt=0)], {"A": HOME}), (order("m", Action.MEVA, "F", "P", 1),))
-        self.assertEqual(codes(found), {G.MEVA_CARGO: ("m",)})
+        self.assertEqual(self.warned(fleet, order("m", Action.MEVA, "F", "P", 2)), ("m",))
 
     def test_empty_fleet_untouched(self):
         fleet = OwnPosturedFleet("F", "A", 2, 0, 0, False)
-        self.assertEqual(G.complete_diagnostics(view([fleet], {"A": HOME}), (order("m", Action.MEVA, "F", "P", 2),),
-                                                own_car=1), [])
+        self.assertEqual(self.warned(fleet, order("m", Action.MEVA, "F", "P", 2), own_car=1), ())
+
+    def test_transfers(self):
+        fleet = OwnPosturedFleet("F", "A", 7, 3, 9, True)
+        market = IndustryWorldDetails("J0", 1, 26, 11, 0, 0, 2, 1, "marchand")
+        vp = order("p", Action.TRANSFER_VC_TO_VP, "F", amount=2)
+        vt = order("t", Action.CONVERT_VC_TO_VT, "F", amount=1)
+        # 5 + 3 × 1 < 9 à CAR 1 ; 5 + 3 × 2 ≥ 9 à CAR 2 ; les VT transformés comptent : 4 + 4 × 1 < 9.
+        self.assertEqual(self.warned(fleet, vp, details=market, own_car=1), ("p",))
+        self.assertEqual(self.warned(fleet, vp, details=market, own_car=2), ())
+        self.assertEqual(self.warned(fleet, vp, vt, details=market, own_car=1), ("p", "t"))
+        self.assertEqual(self.warned(fleet, vp, vt, details=market, own_car=2), ())
+        # Un déchargement compte.
+        self.assertEqual(self.warned(fleet, vp, order("u", Action.UNLOAD_MP, "F", amount=2), details=market, own_car=1), ())
+        # Les vaisseaux reçus du même lot aussi.
+        got = order("g", Action.TRANSFER_VC, "F2", "F", 2)
+        self.assertEqual(self.warned(fleet, vp, got, details=market, own_car=1), ())
+
+    def test_unloading_after_a_probe_or_of_another_kind(self):
+        probe = order("s", Action.PROBE_VC, "F", "B")
+        full = OwnPosturedFleet("F", "A", 6, 0, 6, True)
+        for unload in (Action.UNLOAD_MP, Action.UNLOAD_PC):
+            self.assertEqual(self.warned(full, probe, order("d", unload, "F"), own_car=1), ("s",))
+        # Décharger les MP ne fait pas de place aux populations si tout part ensuite, et inversement.
+        mixed = OwnPopulationFleet("F", "A", 6, 0, 2, True, 4)
+        give = order("t", Action.TRANSFER_VC, "F", "F2", 4)
+        self.assertEqual(self.warned(mixed, give, order("d", Action.UNLOAD_MP, "F"), own_car=1), ("t",))
+        self.assertEqual(self.warned(mixed, give, order("d", Action.UNLOAD_POPULATION, "F"), own_car=1), ())
 
 
 class OtherGuardTests(unittest.TestCase):
@@ -103,23 +123,9 @@ class OtherGuardTests(unittest.TestCase):
         unload = order("u", Action.UNLOAD_MP, "F", amount=2)
         self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"W": neutral}), (unload,), own_role="marchand")), {})
 
-    def test_transfer_cargo_at_fiche_car(self):
-        fleet = OwnPosturedFleet("F", "A", 7, 3, 9, True)
-        v = view([fleet], {"A": IndustryWorldDetails("J0", 1, 26, 11, 0, 0, 2, 1, "marchand")})
-        vp = order("p", Action.TRANSFER_VC_TO_VP, "F", amount=2)
-        vt = order("t", Action.CONVERT_VC_TO_VT, "F", amount=1)
-        # Sans transformation marchande, la place se compte à CAR 1 : 5 + 3 < 9.
-        self.assertEqual(codes(G.complete_diagnostics(v, (vp,), own_car=3)), {G.TRANSFER_CARGO: ("p",)})
-        # Avec elle, à la CAR de la fiche : 4 + 4 × 1 < 9 à CAR 1, 4 + 4 × 2 ≥ 9 à CAR 2.
-        self.assertEqual(codes(G.complete_diagnostics(v, (vp, vt), own_car=1)), {G.TRANSFER_CARGO: ("p", "t")})
-        self.assertEqual(codes(G.complete_diagnostics(v, (vp, vt), own_car=2)), {})
-        # Un déchargement sur son propre monde compte.
-        unload = order("u", Action.UNLOAD_MP, "F", amount=2)
-        self.assertEqual(codes(G.complete_diagnostics(v, (vp, unload), own_car=3)), {})
-
 
 class DepositTests(unittest.TestCase):
-    """Dépôt réel (`GameTurns.submit`) d'une partie du générateur : la garde refuse, la résolution levait."""
+    """Dépôt réel (`GameTurns.submit`) d'une partie du générateur : dépôt, aperçu et résolution d'accord."""
 
     def explorer_game(self, seed=11):
         state, reports, bindings = M.make_start(random.Random(seed), seed)
@@ -135,20 +141,18 @@ class DepositTests(unittest.TestCase):
             loaded(f) for f in r.knowledge.own_fleets))) for r in reports)
         return M.Game(state, reports, bindings), explorer, fleet
 
-    def test_meva_of_loaded_fleet_refused_and_raises_without_guard(self):
+    def test_meva_of_loaded_fleet_loses_the_excess(self):
         g, explorer, fleet = self.explorer_game()
         meva = Order("m1", explorer.id, Action.MEVA, fleet.id, "P", 1)
         ok, errs = g.submit(explorer.id, (meva,))
-        self.assertFalse(ok)
-        self.assertEqual(errs["m1"], {G.MEVA_CARGO})
-        # Sans la garde, le lot seul lève (NBL-D70).
-        bad = M.chain(g.state, (meva,), 7, g.current_binding())
-        self.assertEqual(bad, (0, "UnsupportedScenario:cargaison_et_meva_hors_tranche"))
-        # L'aperçu l'annonce aussi, à la CAR de la fiche.
+        self.assertTrue(ok, errs)
+        # Le lot seul ne lève pas (NBL-D70).
+        self.assertIsNone(M.chain(g.state, (meva,), 7, g.current_binding()))
+        # L'aperçu annonce la perte, à la CAR de la fiche.
         report = g.report(explorer.id)
         found = preview(report.knowledge, COMPLETE_PROFILE, (meva,), foreign_fleets=report.foreign_fleets,
                         own_role="explorateur", own_car=explorer.car)
-        self.assertIn(G.MEVA_CARGO, {d.code for d in found.review.diagnostics})
+        self.assertIn(("condition", G.CARGO_LOSS), {(d.severity, d.code) for d in found.review.diagnostics})
 
     def test_shared_mp_loads_relaxed(self):
         # NBL-D300 (relâchement NBL-D250) : le poids 13 de `complet/1` partage le stock (25 MP sur le monde 15) ; seule

@@ -2067,12 +2067,15 @@ def _valid_grant_pairs(supported, players, grants) -> bool:
     ) and grants == tuple(sorted(set(grants))))
 
 
-def _plunder_exception(profile) -> dict:
-    """NBL-D320 : argument facultatif de `check_converts`, présent dans `complet/1` seulement."""
-    return {"plunder_exception": True} if complete_supported(profile) else {}
+ANY_OWNED = "tout_monde_possede"
 
 
-def check_converts(converts, players, worlds, *, plunder_exception=False) -> dict[str, tuple[str, int]]:
+def _converts_exceptions(profile, released=ANY_OWNED) -> dict:
+    """NBL-D320, NBL-D377 : arguments facultatifs de `check_converts`, présents dans `complet/1` seulement."""
+    return {"plunder_exception": True, "released": released} if complete_supported(profile) else {}
+
+
+def check_converts(converts, players, worlds, *, plunder_exception=False, released=None) -> dict[str, tuple[str, int]]:
     """Invariants des convertis du profil M2 ; rend {monde: (Foi, convertis)}.
 
     R02 § VI.4.2 p. 30 : une seule Foi reste sur un monde, et un monde
@@ -2083,6 +2086,9 @@ def check_converts(converts, players, worlds, *, plunder_exception=False) -> dic
     pillé devienne entièrement converti […]. A la fin du tour, ce monde, bien qu'entièrement converti,
     n'appartiendra pas au missionnaire ». Seul un monde pillé au tour même (délai `Pi` de 4) est admis ainsi ;
     l'étape de capture du tour suivant le donne à sa Foi.
+
+    `released` (`complet/1`, NBL-D377) : mondes offerts au poids 17 du tour résolu, admis de même ; l'instantané ne
+    dit pas quel monde a été offert, et y admet donc tout monde possédé (`ANY_OWNED`).
     """
     if type(converts) is not tuple or any(type(entry) is not Converts for entry in converts):
         raise InvalidTurn("convertis_invalides")
@@ -2101,7 +2107,8 @@ def check_converts(converts, players, worlds, *, plunder_exception=False) -> dic
         if type(entry.count) is not int or not 0 < entry.count <= world.population:
             raise InvalidTurn("convertis_nombre_invalide")
         if entry.count == world.population and world.owner != entry.faith and not (
-                plunder_exception and getattr(world, "plunder_countdown", 0) == 4):
+                plunder_exception and getattr(world, "plunder_countdown", 0) == 4) and not (
+                world.owner is not None and released is not None and (released is ANY_OWNED or entry.world in released)):
             raise InvalidTurn("monde_entierement_converti_non_capture")
         index[entry.world] = (entry.faith, entry.count)
     return index
@@ -2408,7 +2415,7 @@ def _check_snapshot(state):
     elif state.exploration is not None:
         raise UnsupportedScenario("registre_exploration_hors_tranche")
     if missionary_converts_supported(state.profile):
-        check_converts(state.converts, players, worlds, **_plunder_exception(state.profile))
+        check_converts(state.converts, players, worlds, **_converts_exceptions(state.profile))
     elif state.converts is not None:
         raise UnsupportedScenario("convertis_hors_tranche")
     if robotron_robots_supported(state.profile):
@@ -3069,10 +3076,12 @@ def _legacy_weight_eleven(orders, worlds, fleets, outcome, events, *, transfer_f
         _fleet_transfers(orders, fleets, outcome, events)
 
 
-def _ordinary_weight_eleven(orders, worlds, fleets, players, outcome, events, *, refuse_neutral=False):
+def _ordinary_weight_eleven(orders, worlds, fleets, players, outcome, events, *, refuse_neutral=False, living=None):
+    """`living` (`complet/1`, NBL-D376) : cargaisons vivantes ; la cargaison excédentaire d'une flotte qui cède ou
+    transforme des vaisseaux est perdue, une fois tous les transferts, simultanés, effectués."""
     try:
         worlds, fleets, attempts = plan_vessel_transfers(orders, VESSEL_TRANSFERS, worlds, fleets, players,
-                                                         refuse_neutral=refuse_neutral)
+                                                         refuse_neutral=refuse_neutral, overflow=living is not None)
     except TransferOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     for attempt in attempts:
@@ -3082,6 +3091,10 @@ def _ordinary_weight_eleven(orders, worlds, fleets, players, outcome, events, *,
             rule = VESSEL_TRANSFERS[order.action]
             target = None if rule.source_world and rule.destination_world else attempt.destination
             events.append(Event("11", rule.event, order.subject, order.player, target, order.amount))
+    if living is not None:
+        for ident in sorted({a.order.subject for a in attempts
+                             if a.reason is None and not VESSEL_TRANSFERS[a.order.action].source_world}):
+            _trim_cargo("11", ident, fleets, players[fleets[ident].owner].car, events, living, "transfert")
     return worlds, fleets
 
 
@@ -3112,12 +3125,12 @@ def _neutralize_empty_fleets(worlds, fleets, events, *, fallback=False) -> None:
 
 
 def _apply_mp_orders(orders, action, worlds, fleets, players, outcome, events, *, loading_grants=None,
-                     allocate=None, report_loads=False, occupied=None) -> None:
+                     allocate=None, report_loads=False, occupied=None, partial=False) -> None:
     selected = tuple(o for o in orders if o.action is action)
     loading = action is Action.LOAD_MP
     try:
         planned = plan_mp(selected, worlds, fleets, players, loading=loading, loading_grants=loading_grants,
-                          allocate=allocate, occupied=occupied)
+                          allocate=allocate, occupied=occupied, partial=partial)
     except LogisticsOutsideSlice as error:
         raise UnsupportedScenario(str(error)) from error
     for entry in planned:
@@ -3293,6 +3306,8 @@ def _apply_deconversion(state, orders, worlds, fleets, converts, contested, outc
             continue
         fleet = fleets[order.subject]
         amount = fleet.cargo_mp if order.amount is None else order.amount
+        if complete_supported(state.profile):
+            amount = min(amount, fleet.cargo_mp)  # NBL-D376 : reste après un sondage.
         if amount > fleet.cargo_mp:
             # Refusé au dépôt avec le même code (cargaison connue, MP du poids 8, sondage).
             raise UnsupportedScenario("cargaison_pc_insuffisante")
@@ -3596,18 +3611,19 @@ def _shed_people(fleet, car, living) -> tuple[int, int, int]:
     return lost
 
 
-def _trim_cargo(phase, order, fleets, car, events, living) -> None:
-    """NBL-D350 (`complet/1`) : les MP qui ne tiennent plus dans une flotte dont des VC se sont transformés sont perdues,
-    comme au sondage (NBL-D10), puis les populations et robots à bord (`living`, NBL-D368)."""
-    fleet = fleets[order.subject]
+def _trim_cargo(phase, ident, fleets, car, events, living, cause="transformation") -> None:
+    """NBL-D350, NBL-D376 (`complet/1`) : les MP qui ne tiennent plus dans une flotte dont des vaisseaux se sont
+    transformés (ou, selon `cause`, sont partis en sondage, en transfert ou en MEVA) sont perdues, comme au sondage
+    (NBL-D10), puis les populations et robots à bord (`living`, NBL-D368)."""
+    fleet = fleets[ident]
     for kind, amount in zip(("n", "c", "r"), _shed_people(fleet, car, living)):
         if amount:
-            events.append(Event(phase, f"perte_{kind}_transformation", fleet.id, order.player, amount=amount))
+            events.append(Event(phase, f"perte_{kind}_{cause}", fleet.id, fleet.owner, amount=amount))
     room = fleet.vc + fleet.vt * car - sum(cargo.get(fleet.id, 0) for cargo in living)
     lost = fleet.cargo_mp - min(fleet.cargo_mp, room)
     if lost:
         fleets[fleet.id] = replace(fleet, cargo_mp=fleet.cargo_mp - lost)
-        events.append(Event(phase, "perte_mp_transformation", fleet.id, order.player, amount=lost))
+        events.append(Event(phase, f"perte_mp_{cause}", fleet.id, fleet.owner, amount=lost))
 
 
 def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, captured, events, outcome, deferred=None, *,
@@ -3654,7 +3670,7 @@ def _resolve_robot_attacks(attacks, before_attack, worlds, fleets, robotized, ca
         outcome(o)
         events.append(Event("14", "attaque_robots", o.subject, o.player, now.world, robots))
         if cars is not None:
-            _trim_cargo("14", o, fleets, cars[o.player], events, living)
+            _trim_cargo("14", o.subject, fleets, cars[o.player], events, living)
         launched[now.world] += robots
         forces[now.world][o.player] += robots
     robotized = set(robotized)
@@ -4169,7 +4185,7 @@ def _build_bombs(orders, fleets, players, carriers, events, outcome, *, complete
         outcome(o)
         events.append(Event("15", "construction_bombe", f.id, o.player, f.world))
         if complete:
-            _trim_cargo("15", o, fleets, players[o.player].car, events, living)
+            _trim_cargo("15", o.subject, fleets, players[o.player].car, events, living)
 
 
 def _allies_by_declarant(grants):
@@ -4339,7 +4355,7 @@ def _apply_piracy(worlds, fleets, players, events, *, lose_excess=False, on_capt
             events.append(Event("piratage", "perte_mp_changement_proprietaire", fleet_id, pirate, amount=lost))
 
 
-def _weight_twelve_meva(state, orders, positions, worlds, fleets, players, outcome, events, draw):
+def _weight_twelve_meva(state, orders, positions, worlds, fleets, players, outcome, events, draw, living=None):
     """R02 § VI.6.2 et VIII.1 (poids 12), NBL-D31, D35 et D40.
 
     Les VC sont comptés au poids 12, après sondages, constructions et
@@ -4347,6 +4363,7 @@ def _weight_twelve_meva(state, orders, positions, worlds, fleets, players, outco
     saisie (`positions`, rang dans le lot gelé). Un ordre qui demande plus
     que les VC restants est refusé sans perte, les suivants sont examinés.
     Renvoie le registre avant observations et les points de chaque Explorateur.
+    `living` (`complet/1`, NBL-D376) : la cargaison qui ne tient plus après les MEVA est perdue.
     """
     from .meva import MevaSacrifice, settle_meva_from_exploration_count
 
@@ -4368,10 +4385,12 @@ def _weight_twelve_meva(state, orders, positions, worlds, fleets, players, outco
                 sacrifices[fleet.world].append(MevaSacrifice(o.player, ident, o.target, o.amount))
         if spent:
             remaining = fleet.vc - spent
-            if fleet.cargo_mp > remaining + fleet.vt * players[fleet.owner].car:
+            if living is None and fleet.cargo_mp > remaining + fleet.vt * players[fleet.owner].car:
                 raise UnsupportedScenario("cargaison_et_meva_hors_tranche")
             fleets[ident] = replace(fleet, vc=remaining)
             events.append(Event("12", "sacrifice_meva", ident, fleet.owner, fleet.world, amount=spent))
+            if living is not None:
+                _trim_cargo("12", ident, fleets, players[fleet.owner].car, events, living, "meva")
     for o in orders:
         if o.action is Action.MEVA:
             outcome(o, refusals.get(o.id))
@@ -4452,7 +4471,8 @@ def population_cargo_refusals(orders, positions, loaded, carriers, holds=None, *
       même monde avec deux flottes ou plus (partage du stock de population, lot C3) ; `contention=False` dans
       `cargaison-populations/2`, où le stock est partagé (NBL-D122).
 
-    `mixed` (`complet/1`, NBL-D368) : robots lancés, bombe et cargaison vivante vont ensemble sur une flotte.
+    `mixed` (`complet/1`, NBL-D368) : robots lancés, bombe et cargaison vivante vont ensemble sur une flotte ;
+    un sondage ou une cession qui réduit la place perd l'excédent (NBL-D376).
     """
     loading = {o.subject for o in orders if o.action in POPULATION_LOADS}
     refused = defaultdict(set)
@@ -4471,7 +4491,7 @@ def population_cargo_refusals(orders, positions, loaded, carriers, holds=None, *
             refused[POPULATION_CARGO_SHRINK].add(o.id)
         if a in POPULATION_LOADS and o.subject in positions:
             by_site[o.player, positions[o.subject]].append(o.id)
-    if holds is not None:
+    if holds is not None and not mixed:
         for ident, ids in shrinking.items():
             vc, vt, total, car = holds[ident]
             room = max(0, vc - withdrawn[ident]["vc"]) + max(0, vt - withdrawn[ident]["vt"]) * car
@@ -4549,7 +4569,7 @@ def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outc
             # § V.3 p. 24 : « Il en va de même si des populations humaines sont déchargées sur un monde robotisé ».
             raise UnsupportedScenario("dechargement_sur_monde_robotise_hors_tranche")
         carried = cargo.get(fleet.id, 0)
-        amount = carried if o.amount is None else o.amount
+        amount = carried if o.amount is None else min(o.amount, carried) if mines else o.amount  # NBL-D376.
         if amount > carried:
             raise InvalidTurn("cargaison_populations_insuffisante")
         if not amount:
@@ -4681,7 +4701,7 @@ def _unload_missionary_cargo(orders, worlds, fleets, cargo, aboard, incoming, ar
         nonconverted, converted = cargo.get(fleet.id, 0), aboard.get(fleet.id, 0)
         pool = (nonconverted if o.action is Action.UNLOAD_POPULATION
                 else converted if o.action is Action.UNLOAD_CONVERTS else nonconverted + converted)
-        amount = pool if o.amount is None else o.amount
+        amount = pool if o.amount is None else min(o.amount, pool) if mines else o.amount  # NBL-D376.
         if amount > pool:
             raise InvalidTurn("cargaison_convertis_insuffisante" if o.action is Action.UNLOAD_CONVERTS
                               else "cargaison_populations_insuffisante")
@@ -4887,7 +4907,7 @@ def _unload_robots(orders, worlds, fleets, carried, robots_in, robot_sender, lan
         if not mines and (world.mining_capacity or isinstance(world, MiningWorld)):
             raise UnsupportedScenario("cargaison_populations_et_mine_hors_tranche")
         aboard = carried.get(fleet.id, 0)
-        amount = aboard if o.amount is None else o.amount
+        amount = aboard if o.amount is None else min(o.amount, aboard) if mines else o.amount  # NBL-D376.
         if amount > aboard:
             raise InvalidTurn("cargaison_robots_insuffisante")
         if not amount:
@@ -5005,7 +5025,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     players, worlds, fleets = _check_snapshot(state)
     orders = _ordered_batch(state, batch, players)
     # Lot M2 : {monde: (Foi, convertis)}. Les autres populations sont non converties.
-    converts = (check_converts(state.converts, players, worlds, **_plunder_exception(state.profile))
+    converts = (check_converts(state.converts, players, worlds, **_converts_exceptions(state.profile))
                 if missionary_converts_supported(state.profile) else None)
     # Lot R3 : mondes robotisés de l'ouverture. Aucun ordre du profil n'en crée ni n'en retire :
     # ni attaque, ni émigration de robots (R5, R6), ni capture (NBL-D76). Lot R4 : la construction et
@@ -5401,7 +5421,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 fleet = fleets[order.subject]
                 vc = fleet.vc - 1
                 cargo = fleet.cargo_mp
-                if trim:
+                if trim and not complete_supported(state.profile):
                     # D10 : utiliser le CAR du poids 2, avant toute recherche.
                     cargo = min(cargo, vc + fleet.vt * players[order.player].car)
                     losses[fleet.id] += fleet.cargo_mp - cargo
@@ -5414,6 +5434,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 worlds[world.id] = replace(world, **{ship: getattr(world, ship) - 1})
                 outcome(order)
                 events.append(Event("2", f"sondage_{ship}", world.id, order.player, order.target, 1))
+        if complete_supported(state.profile):  # NBL-D376 : tous les sondages partis, MP puis cargaison vivante.
+            for fleet_id in sorted({o.subject for o in orders if o.action is Action.PROBE_VC}):
+                _trim_cargo("2", fleet_id, fleets, players[fleets[fleet_id].owner].car, events,
+                            (population_cargo, aboard, robot_cargo), "sondage")
         for fleet_id, amount in sorted(losses.items()):
             if amount:
                 events.append(Event("2", "perte_mp_sondage", fleet_id, fleets[fleet_id].owner, amount=amount))
@@ -5714,7 +5738,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     if logistics_supported(state.profile):
         if merchant_reload_supported(state.profile):
             stocks_before_deliveries = {ident: world.mp for ident, world in worlds.items()}
-        _apply_mp_orders(orders, Action.UNLOAD_MP, worlds, fleets, players, outcome, events)
+        _apply_mp_orders(orders, Action.UNLOAD_MP, worlds, fleets, players, outcome, events,
+                         partial=complete_supported(state.profile))
         if merchant_trade_supported(state.profile):
             trade_markets = worlds.copy()
         frame("8")
@@ -5743,7 +5768,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # Poids 11 : les apports de cette phase ne sont jamais une source de retraits.
     if world_transfers_supported(state.profile):
         worlds, fleets = _ordinary_weight_eleven(orders, worlds, fleets, players, outcome, events,
-                                                 refuse_neutral=complete_supported(state.profile))
+                                                 refuse_neutral=complete_supported(state.profile),
+                                                 living=(population_cargo, aboard, robot_cargo)
+                                                 if complete_supported(state.profile) else None)
     else:
         _legacy_weight_eleven(orders, worlds, fleets, outcome, events,
                               transfer_fleets=transfer_supported(state.profile))
@@ -5780,7 +5807,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     meva_points = None
     if explorer_meva_supported(state.profile):
         exploration, meva_points = _weight_twelve_meva(state, orders, positions, worlds, fleets, players,
-                                                       outcome, events, draw)
+                                                       outcome, events, draw,
+                                                       (population_cargo, aboard, robot_cargo)
+                                                       if complete_supported(state.profile) else None)
         frame("12")
 
     if logistics_supported(state.profile):
@@ -6907,7 +6936,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         # Invariants de M2 sur l'état final : une Foi par monde, convertis au plus
         # égaux à la population, monde entièrement converti possédé par sa Foi.
         check_converts(tuple(Converts(ident, faith, count) for ident, (faith, count) in sorted(converts.items())),
-                       players, worlds, **_plunder_exception(state.profile))
+                       players, worlds, **_converts_exceptions(state.profile, gifted_worlds))
     if complete_supported(state.profile) and converts and robots and set(converts) & set(robots):
         # NBL-D334, NBL-D335 : les robots tuent les convertis avec le reste de la population, et rien ne convertit un
         # monde robotisé. Contrôle défensif : aucun tour ne l'atteint.
