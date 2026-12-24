@@ -103,6 +103,7 @@ input[type=search], input[type=text], input[type=email], input[type=file], texta
 .map .monde.etape rect { stroke: #ffd287; stroke-width: 5; }
 .map .case rect { fill: #ffd28714; stroke: #ffd287; stroke-width: 1.5; stroke-dasharray: 4 4; }
 #panneau[aria-busy] { opacity: .6; cursor: progress; transition: opacity .2s .3s; }
+#carte:has(.place) .choix-passes { display: none; }
 .map .place { font-size: 12px; font-weight: 600; text-anchor: middle; pointer-events: none; }
 .map .case .place { fill: #ffd287; }
 .map .case:hover rect, .map .case:focus rect { fill: #ffd28755; }
@@ -293,13 +294,10 @@ SCRIPT = r"""
   let glisse = null, bouge = false, porte = null;
   // Les traits attachés au monde porté : leurs bouts suivent, une amorce de bord suit en entier.
   const attaches = ident => tous("[data-a]", carte).filter(n => n.dataset.a === ident || n.dataset.b === ident).map(n => {
-    const a = n.dataset.a === ident, seul = !("b" in n.dataset), deux = n.tagName === "line";
-    const p = deux ? ["x1", "y1", "x2", "y2"].map(k => Number(n.getAttribute(k))) : (n.getAttribute("points") || "").split(/[ ,]/).map(Number);
+    const bout = n.dataset.a === ident ? "1" : "2", x = Number(n.getAttribute("x" + bout)), y = Number(n.getAttribute("y" + bout));
     return (dx, dy) => {
-      if (seul) { n.setAttribute("transform", `translate(${dx} ${dy})`); return; }
-      const [x1, y1, x2, y2] = a ? [p[0] + dx, p[1] + dy, p[2], p[3]] : [p[0], p[1], p[2] + dx, p[3] + dy];
-      if (deux) { n.setAttribute("x1", x1); n.setAttribute("y1", y1); n.setAttribute("x2", x2); n.setAttribute("y2", y2); }
-      else n.setAttribute("points", `${x1},${y1} ${x2},${y2}`);
+      if ("b" in n.dataset) { n.setAttribute("x" + bout, x + dx); n.setAttribute("y" + bout, y + dy); }
+      else n.setAttribute("transform", `translate(${dx} ${dy})`);
     };
   });
   const porter = (dx, dy) => {

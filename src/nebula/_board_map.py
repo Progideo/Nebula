@@ -345,6 +345,8 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
              f'width="{width}" height="{height}" viewBox="0 0 {width} {height}">'
              '<defs><marker id="pointe" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" '
              'orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs><g class="liens">']
+    # Le mode « Déplacer les mondes » ne montre que les liaisons entre les mondes, aucun trajet de flotte.
+    past, planned, route = (scene.past, scene.planned, scene.route) if scene.placing is None else ((), (), ())
     wrapped = set()
     for one, other in edges:
         a, b = places[one], places[other]
@@ -364,19 +366,19 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
                          f'<text class="renvoi" x="{x + step[0] * PITCH * .52:.0f}" y="{y + step[1] * PITCH * .52:.0f}"{_ends(start)}>'
                          f'{escape(end)}</text>')
     drawn.append('</g><g class="trajets passes">')
-    for fleet, mine, worlds in scene.past:
+    for fleet, mine, worlds in past:
         for one, other in zip(worlds, worlds[1:]):
             if one in places and other in places and one != other and (one, other) not in wrapped:
-                drawn.append(_polyline(_shifted(places, one, other), "passe mien" if mine else "passe", _ends(one, other)))
+                drawn.append(_polyline(_shifted(places, one, other), "passe mien" if mine else "passe"))
     drawn.append('</g><g class="trajets prevus">')
-    for fleet, worlds in scene.planned:
+    for fleet, worlds in planned:
         for one, other in zip(worlds, worlds[1:]):
             if one in places and other in places and (one, other) not in wrapped:
-                drawn.append(_polyline(_shifted(places, one, other, 9), "prevu", _ends(one, other)))
+                drawn.append(_polyline(_shifted(places, one, other, 9), "prevu"))
     drawn.append("</g>")
-    if len(scene.route) > 1:
+    if len(route) > 1:
         drawn.append('<g class="trajets">' + "".join(
-            _polyline(_shifted(places, one, other, 0), "choisi", _ends(one, other)) for one, other in zip(scene.route, scene.route[1:])
+            _polyline(_shifted(places, one, other, 0), "choisi") for one, other in zip(route, route[1:])
             if (one, other) not in wrapped) + "</g>")
 
     for cell in free:

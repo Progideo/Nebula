@@ -219,6 +219,15 @@ class MapTests(unittest.TestCase):
             self.assertFalse(Board._can_place(desk, "1"))
             self.assertIs(Board._can_place(desk, "2"), current)
 
+    def test_trajets_de_flotte_masques_en_deplacant_les_mondes(self):
+        worlds = (world("1", 1, ("2",), None, (0, 0)), world("2", 1, ("1",), None, None))
+        scene = _board_map.Scene(Knowledge("p", "moi", 1, 3, worlds, (), ()), past=(("101", True, ("1", "2")),),
+                                 planned=(("101", ("1", "2")),), route=("1", "2"))
+        self.assertEqual(_board_map.render_map(scene, lambda w: "#").count("<polyline"), 3)
+        for mode in (dict(placing=""), dict(placing="2"), dict(placing="", proposed={})):
+            page = _board_map.render_map(replace(scene, **mode), lambda w: "#", lambda x, y: "#")
+            self.assertEqual((page.count("<polyline"), page.count("<line")), (0, 1))
+
     def test_monde_pose_tres_loin(self):
         worlds = (world("1", 1, (), None, (0, 0)), world("2", 1, (), None, None))
         plan = _board_map.layout(worlds, {"2": WorldNote(x=99, y=-99)})
