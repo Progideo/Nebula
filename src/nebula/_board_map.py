@@ -1,6 +1,6 @@
 """Carte de l'écran de jeu : modes, trajets, distances et notes, sans accès à l'instantané de la partie (NBL-D370)."""
 
-from collections import Counter, deque
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from html import escape
 from typing import Callable, Mapping, Optional
@@ -81,18 +81,20 @@ def cells(worlds, edges, notes: Mapping[str, WorldNote]) -> dict[str, tuple[int,
         cx, cy = (round(sum(axis) / len(anchors)) for axis in zip(*anchors))
         radius = 1
         while True:
-            free = [(x, y) for x in range(cx - radius, cx + radius + 1) for y in range(cy - radius, cy + radius + 1)
+            # L'intérieur du carré est déjà plein : seul son bord est nouveau, sauf au premier essai.
+            free = [(x, y) for x in range(cx - radius, cx + radius + 1)
+                    for y in range(cy - radius, cy + radius + 1, 1 if radius == 1 or abs(x - cx) == radius else 2 * radius)
                     if (x, y) not in taken]
             if free:
                 return min(free, key=lambda c: (
                     sum(max(0, max(abs(c[0] - x), abs(c[1] - y)) - 1) for x, y in anchors),
                     sum((c[0] - x) ** 2 + (c[1] - y) ** 2 for x, y in anchors),
-                    sum(max(abs(c[0] - x), abs(c[1] - y)) == 1 for x, y in taken), c))
+                    sum((c[0] + dx, c[1] + dy) in taken for dx in (-1, 0, 1) for dy in (-1, 0, 1)), c))
             radius += 1
 
-    queue = deque()
+    known = {ident: len(beside[ident] & placed.keys()) for ident in waiting}  # Voisins déjà placés.
     while waiting:
-        best = max(waiting, key=lambda w: len(beside[w] & placed.keys())) if placed else None
+        best = max(waiting, key=known.__getitem__) if placed else None
         anchors = [placed[w] for w in sorted(beside[best] & placed.keys())] if best is not None else []
         if anchors:
             put(best, nearest(anchors))
@@ -100,6 +102,9 @@ def cells(worlds, edges, notes: Mapping[str, WorldNote]) -> dict[str, tuple[int,
             best = waiting[0]
             put(best, (max(x for x, _ in taken) + 3, min(y for _, y in taken)) if taken else (0, 0))
         waiting.remove(best)
+        for ident in beside[best]:
+            if ident in known:
+                known[ident] += 1
     return placed
 
 

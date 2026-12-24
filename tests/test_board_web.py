@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 from tempfile import TemporaryDirectory
+from time import monotonic
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode, urlsplit
@@ -149,6 +150,18 @@ class AnnexTests(unittest.TestCase):
         with self.assertRaises(AnnexError):
             self.store.notes("a", "p", "joueur")
 
+    def test_carnet_plein(self):
+        with patch("nebula.annexes.MAX_NOTES", 2):
+            for key in "12":
+                self.store.save_note("a", "p", "monde", key, WorldNote("vu"))
+            with self.assertRaises(ValueError):
+                self.store.save_note("a", "p", "monde", "3", WorldNote("vu"))
+            self.store.save_note("a", "p", "monde", "1", WorldNote("corrigé"))
+            self.assertEqual(self.store.notes("a", "p", "monde")["1"].text, "corrigé")
+            self.store.mark("a", "p", "ecarte:4", "x", "1")
+            self.store.mark("a", "p", "ecarte:5", "y", "1")
+        self.assertEqual((self.store.marks("a", "p", "ecarte:4"), self.store.marks("a", "p", "ecarte:5")), ({}, {"y": "1"}))
+
     def test_dix_messages_anonymes_par_jour(self):
         for number in range(10):
             self.store.send_anonymous("a", "p", "Véga", f"m{number}")
@@ -188,6 +201,19 @@ class NbtTests(unittest.TestCase):
             self.assertIn(secret, self.text)
             self.assertNotIn(secret, kept)
         self.assertEqual(parse(kept), parse(self.text))
+
+    def test_fichiers_pieges(self):
+        start = monotonic()
+        self.assertEqual(clean("a" * 200000), "a" * 200000)
+        self.assertEqual(clean("Écrire à " + "a" * 500 + "@exemple.org."), "Écrire à (adresse retirée)")
+        head = "[GENERAL]\nTour=1\n[M_1]\nC="
+        for bad in (head + ",".join(map(str, range(2, 1500))), "[GENERAL]\nTour=1\n" + "".join(f"[M_{n}]\n" for n in range(1, 1500)),
+                    head + "2\n" + "".join(f"[J_{n}]\n" for n in range(1, 200))):
+            with self.assertRaises(NbtError):
+                parse(bad)
+        star = parse(head + ",".join(map(str, range(2, 1000)))).report.knowledge
+        self.assertEqual(len(set(_board_map.cells(star.worlds, [("1", w.id) for w in star.worlds[1:]], {}).values())), 999)
+        self.assertLess(monotonic() - start, 10)
 
     def test_archive_et_fichiers_refuses(self):
         self.assertTrue(parse(self.text.replace("NoJoueur=1\n", "")).whole)
@@ -347,6 +373,12 @@ class BoardTests(unittest.TestCase):
         self.assertIn("Le tour est clos", closed["body"])
         late = self.form(blocked["body"], tour="1")
         self.assertIn("clos", self.call("/envoi", late)["body"])
+
+    def test_un_carnet_en_panne_ne_nie_pas_un_envoi_recu(self):
+        page = self.call("/envoi")["body"]
+        with patch.object(Annexes, "mark", side_effect=AnnexError("carnet_indisponible")):
+            sent = self.call("/envoi", {**self.form(page, tour="1"), "confirmer_vide": "oui"}, follow=False)
+        self.assertEqual(sent["headers"]["Location"], "/envoi?avis=envoye")
 
     def test_le_tour_suivant_nomme_les_ordres_joues(self):
         page = self.call("/carte")["body"]

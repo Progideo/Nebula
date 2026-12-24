@@ -23,7 +23,7 @@ from ._draft_route import decode_path, graph_of
 from ._draft_web import _body, _number, _params, command
 from ._route_turn import connected_path
 from ._send_checks import reminders_of
-from .annexes import Annexes, PlayerNote, WorldNote
+from .annexes import AnnexError, Annexes, PlayerNote, WorldNote
 from .coloniser import Action, Order, RouteOrder, treasure_web_supported
 from .durable import DurabilityError
 from .drafts import (
@@ -31,7 +31,7 @@ from .drafts import (
     published_recipients, world_of,
 )
 from .knowledge import Knowledge, Review, treasure_order_available, validate, weight_one_exposure
-from .nbt import MAX_BYTES, NbtError, clean, decode, parse, without_addresses
+from .nbt import MAX_BYTES, NbtError, clean, decode, parse
 from .publication import OwnArchive, PlayerAccessDenied, PublishedReport, PublishedTreasureReport
 from .suggestions import suggest
 from .turns import PlayerTurn, TurnFlowError
@@ -490,7 +490,10 @@ class Board:
             return self._go(route, avis="clos")
         if result.receipt is None:
             return "422 Unprocessable Entity", pages.send_page(desk, None, result.review), None
-        self._annexes.mark(desk.account, desk.view.game, "envoi", str(desk.context.number), str(draft.revision))
+        try:  # L'envoi est reçu : un carnet en panne ne doit pas le nier.
+            self._annexes.mark(desk.account, desk.view.game, "envoi", str(desk.context.number), str(draft.revision))
+        except AnnexError:
+            pass
         return self._go(route, avis="envoye")
 
     def _do_carte_note(self, desk: Desk, form):
@@ -582,7 +585,7 @@ class Board:
             except NbtError:
                 if "[GENERAL]" in text or not text.strip():
                     raise
-                kind, text = "txt", without_addresses(text)
+                kind, text = "txt", clean(text)
             stored = self._annexes.add_file(account, name.replace("\\", "/").rpartition("/")[2].strip() or "sans nom", kind, text)
         except Stale:
             return self._go(f"{base}/fichiers", avis="perime")

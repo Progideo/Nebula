@@ -101,8 +101,8 @@ def _player_note(desk, name: str) -> str:
 
 
 def _declarations(desk, name: str) -> str:
-    offers = [c for c in desk.offers(None) if name in c.targets]
-    if not desk.open or not offers:
+    offers = [c for c in desk.offers(None) if name in c.targets] if desk.open else []
+    if not offers:
         return ""
     common = _hidden("retour", "joueurs") + _hidden("cible", name)
     options = "".join(f'<option value="{c.action.value}">{escape(_ACTIONS[c.action])}</option>' for c in offers)
@@ -179,7 +179,7 @@ def messages_page(desk, code: Optional[str]):
             f'<label>Destinataire <select name="destinataire">{options}</select></label>'
             '<label>Message anonyme <textarea name="message" rows="3" maxlength="2000" required></textarea></label>'
             '<button>Envoyer sans mon nom</button></form><p class="muted">Le destinataire ne voit pas qui écrit et ne peut pas '
-            'répondre. L’auteur reste connu du serveur, pour l’arbitre en cas d’abus. Dix messages par jour au plus.</p>')
+            'répondre, mais peut deviner s’il connaît peu de joueurs. L’auteur reste connu du serveur, pour l’arbitre en cas d’abus. Dix messages par jour au plus.</p>')
         return _screen(desk, "messages", "Messages", (
             '<div class="draft-columns diplomacy"><section><h2>Conversations</h2>'
             f'{f"<ul>{rows}</ul>" if rows else "<p>Aucune conversation.</p>"}<h3>Écrire à un joueur rencontré</h3>'
@@ -245,8 +245,8 @@ def files_page(desk, files, code: Optional[str]) -> str:
         'ou TXT (compte rendu). Il reste privé et ne change rien à la partie en cours.</p>'
         f'<section><form method="post" enctype="multipart/form-data" class="order-form" action="{desk.base}/fichiers">'
         f'{_hidden("jeton", desk.ticket("fichier"))}<label>Fichier <input type="file" name="fichier" accept=".nbt,.nba,.txt" required></label>'
-        '<button class="principal">Charger</button></form><p class="muted">1 Mo au plus. Les noms réels, les adresses et les mots de '
-        f'passe sont retirés avant l’enregistrement.</p></section><section><h2>Mes fichiers</h2>'
+        '<button class="principal">Charger</button></form><p class="muted">1 Mo au plus. Les adresses de courriel sont retirées avant '
+        f'l’enregistrement, ainsi que les noms réels et les mots de passe d’un NBT ou d’un NBA.</p></section><section><h2>Mes fichiers</h2>'
         f'{f"<ul class=\"rappels\">{rows}</ul>" if rows else "<p>Aucun fichier chargé.</p>"}</section>'), code)
 
 

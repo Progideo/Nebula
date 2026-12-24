@@ -4,6 +4,7 @@ Source : https://nebula.ludimail.net/nebutil-beta/fichier_NBT_NBA.html. Un fichi
 touche jamais une partie en cours. Les noms réels, adresses et mots de passe sont retirés avant tout enregistrement.
 """
 
+from collections import Counter
 from dataclasses import dataclass, field
 from re import ASCII, compile as pattern
 from typing import Mapping, Optional
@@ -17,10 +18,13 @@ from .publication import PublishedTreasureReport
 from .treasure_inventory import TreasureLocation
 
 MAX_BYTES = 1 << 20
+# Bien au-delà d'une grande partie : un fichier piégé ne doit pas occuper le serveur.
+_LIMITS = {"M": 1000, "F": 4000, "T": 1000, "J": 100}
 _SECTION = pattern(r"\[([A-Z]+)(?:_(\d{1,6}))?\]", ASCII)
 # Le mot clef `Nom` d'un joueur est son nom réel ; celui d'un monde ou d'un trésor est un nom de jeu, gardé.
 _PRIVATE = frozenset(("nomarbitre", "emailarbitre", "passwordpartie", "adressesm", "lock", "email"))
-_ADDRESS = pattern(r"[^\s@|,;<>]+@[^\s@|,;<>]+", ASCII)
+# Une adresse commence où commence un mot : sans cela, un long mot sans `@` serait relu depuis chacun de ses caractères.
+_ADDRESS = pattern(r"(?<![^\s@|,;<>])[^\s@|,;<>]+@[^\s@|,;<>]+", ASCII)
 ROLES = (None, "empereur", "marchand", "pirate", "antiquaire", "robotron", "missionnaire", "explorateur")
 SCORES = ("Populations", "Industries", "Capacités minières", "Flottes", "Mondes", "Mondes convertis", "Convertis",
           "Mondes robotisés", "Trésors", "Trésors maudits", "Pillages", "Martyrs", "Populations tuées",
@@ -114,7 +118,6 @@ class ImportedTurn:
     whole: bool  # Archive de toute la partie (NBA).
     report: PublishedTreasureReport
     size: Optional[tuple[int, int]]
-    final_turn: int
     players: tuple[ImportedPlayer, ...]
     me: Optional[ImportedPlayer]
     homes: frozenset[str]
@@ -197,6 +200,9 @@ def _parse(sections) -> ImportedTurn:
     turn, me = _numbers(general["tour"])[0], _numbers(general.get("nojoueur"))[0]
     if not 0 <= turn <= 999:
         raise NbtError("tour_invalide")
+    counts = Counter(kind for kind, _ in sections)
+    if any(counts[kind] > limit for kind, limit in _LIMITS.items()):
+        raise NbtError("fichier_trop_grand")
     names: dict[int, str] = {}
     for (kind, number), entry in sorted(sections.items()):
         if kind == "J" and number:
@@ -216,6 +222,8 @@ def _parse(sections) -> ImportedTurn:
             named(_numbers((entry.get("t") or "0").partition(",")[0])[0])
     if me:
         named(me)
+    if len(names) > _LIMITS["J"]:
+        raise NbtError("fichier_trop_grand")
     whole = not me
     viewer = names[me] if me else "Archive de la partie"
 
@@ -243,6 +251,8 @@ def _parse(sections) -> ImportedTurn:
     for world in tuple(worlds.values()):  # Un voisin cité sans section reste signalé.
         for link in world.links:
             worlds.setdefault(link, WorldIntel(link))
+    if len(worlds) > _LIMITS["M"]:
+        raise NbtError("fichier_trop_grand")
 
     own, foreign, paths = [], [], []
     for (kind, number), entry in sorted(sections.items()):
@@ -284,4 +294,4 @@ def _parse(sections) -> ImportedTurn:
                                      own_treasures=tuple(pieces))
     homes = frozenset((*(p.home for p in players if p.home), *(str(n) for n in _known(general.get("mds")))))
     return ImportedTurn(whole, report, (width, height) if width > 1 and height > 1 else None,
-                        _numbers(general.get("tourfinal"))[0], players, mine, homes, tuple(paths), facts, tuple(listing))
+                        players, mine, homes, tuple(paths), facts, tuple(listing))

@@ -265,7 +265,7 @@ def _facts(desk, world) -> str:
     details, brief = world.details, ""
     if details is not None:
         owner = "Neutre" if details.owner is None else "À moi" if details.owner == desk.view.player else details.owner
-        figures = (("À", owner), ("Population", f"{details.population}/{details.cap}"), ("Industries", details.industries),
+        figures = (("Propriétaire", owner), ("Population", f"{details.population}/{details.cap}"), ("Industries", details.industries),
                    ("MP", details.mp), ("Mine", details.mining_capacity), ("VI", details.vi), ("VP", details.vp))
         brief = '<ul class="chiffres">' + "".join(f"<li><span>{a}</span> <strong>{escape(str(b))}</strong></li>" for a, b in figures) + "</ul>"
     rows = "".join(f"<dt>{escape(label)}</dt><dd>{escape(value)}</dd>" for label, value in world_facts(desk.view, world))
@@ -323,7 +323,7 @@ def world_panel(desk, world, *, fleet: Optional[str] = None, edit: Optional[Orde
         else:
             form = "".join(_form(f"{desk.base}/carte", view, desk.profile, desk.draft, c, edit)
                            for c in desk.offers(world.id) if c.action is edit.action and c.subject == edit.subject)
-        parts.append(f'<section class="bloc saisie"><h3>Modifier l’ordre</h3>{form}'
+        parts.append(f'<section class="bloc saisie{" vers-monde" if edit.action in _AIMS_WORLD else ""}"><h3>Modifier l’ordre</h3>{form}'
                      f'<p><a href="{desk.link(monde=world.id)}">Annuler</a></p></section>')
     if here:
         parts.append(f'<section class="bloc"><h3>Ordres préparés ici</h3>{"".join(order_row(desk, o) for o in here)}</section>')
@@ -463,7 +463,7 @@ def orders_panel(desk) -> str:
 
 def search_box(desk, index) -> str:
     options = "".join(f'<option value="{escape(text)}">' for text, _, _ in index)
-    return (f'<form method="get" class="recherche" role="search" action="{desk.base}/carte">'
+    return (f'<form method="get" id="recherche" class="recherche" role="search" action="{desk.base}/carte">'
             f'{_hidden("tour", desk.view.turn) if not desk.current else ""}'
             '<input type="search" name="cherche" list="connus" placeholder="Monde, flotte ou trésor" '
             f'aria-label="Chercher un monde, une flotte ou un trésor" required><datalist id="connus">{options}</datalist>'

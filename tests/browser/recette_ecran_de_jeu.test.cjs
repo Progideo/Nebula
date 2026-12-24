@@ -78,13 +78,21 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await page.locator("details.vers-monde[open] input[name=quantite]").fill("1");
   await page.locator("details.vers-monde[open] button").click();
   await page.locator("label", { hasText: "Ordres (3)" }).waitFor();
+
+  // Un double clic n'ajoute qu'un ordre et n'annonce pas d'échec.
+  const buildVp = page.locator("details.ordre", { has: page.locator("summary", { hasText: /^Construire des VP$/ }) });
+  await buildVp.locator("summary").click();
+  await buildVp.locator("input[name=quantite]").fill("1");
+  await buildVp.getByRole("button").dblclick();
+  await page.locator("label", { hasText: "Ordres (4)" }).waitFor();
+  assert.equal(await page.getByText("Le brouillon a changé").count(), 0);
   await page.goBack();
   await page.goForward();
-  await page.locator("label", { hasText: "Ordres (3)" }).waitFor();
+  await page.locator("label", { hasText: "Ordres (4)" }).waitFor();
 
   await page.locator("#entete .envoyer").click();
   assert.deepEqual(await page.locator(".order-row .blocking").allInnerTexts(), []);
-  await page.getByRole("button", { name: "Envoyer 3 ordres" }).click();
+  await page.getByRole("button", { name: "Envoyer 4 ordres" }).click();
   await page.getByText("Ordres envoyés.").waitFor();
 
   const plain = await enter(browser, links[1], { javaScriptEnabled: false, viewport: { width: 390, height: 844 } }, problems);

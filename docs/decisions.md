@@ -8574,8 +8574,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Sources** : consignes du propriétaire du 14 décembre (« Les ordres doivent […] être créés sur l'écran où se trouve la carte, sauf
   éventuellement pour les ordres généraux ») et du 15 décembre (étude de Nebutil validée) ; Nebutil pour l'ergonomie.
 - **Décision** (service en ligne) : `/carte` réunit la carte, la fiche du monde, ses ordres, les flottes, le brouillon et le compte
-  rendu. Un ordre naît du monde ou de la flotte choisis, un déplacement se trace sur la carte et la cible d'un ordre se choisit
-  d'un clic. Seuls les déclarations et les cadeaux de confiance, qui visent un joueur, se préparent dans « Joueurs ». L'envoi reste
+  rendu. Un ordre naît du monde ou de la flotte choisis, un déplacement se trace sur la carte et le monde visé par un ordre
+  se choisit d'un clic. Seuls les déclarations et les cadeaux de confiance, qui visent un joueur, se préparent dans « Joueurs ». L'envoi reste
   un acte séparé, avec la liste complète et les refus.
 - **Carte** : cinq modes (général, économique, militaire, exploration, trésors), toujours doublés d'un signe ou d'un texte ;
   mondes à portée, trajets prévus et trajets du tour précédent. Le tore est déroulé là où la carte connue est vide, à partir des
@@ -8598,7 +8598,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 - **Sources** : demande du propriétaire du 15 décembre ; [formats NBT/NBA](https://nebula.ludimail.net/nebutil-beta/fichier_NBT_NBA.html).
 - **Décision** : un joueur charge un fichier NBT ou NBA et le lit, monde par monde. Le fichier n'est visible que de lui, les adresses
-  de courriel en sont retirées, et rien n'en passe dans la carte ou les ordres d'une partie en cours. L'import d'ordres, l'AVD et
+  de courriel, noms réels et mots de passe en sont retirés, sa taille et son nombre de mondes sont bornés, et rien n'en passe dans la carte ou les ordres d'une partie en cours. L'import d'ordres, l'AVD et
   l'export ne sont pas promis.
 - **Remplace** « Aucune compatibilité de fichiers n'est promise » pour la seule lecture. **Tests** : `tests/test_board_web.py`, sur un
   extrait inventé.

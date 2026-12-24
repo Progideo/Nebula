@@ -232,18 +232,18 @@ SCRIPT = r"""
   };
 
   // Un ordre ouvert qui vise un monde : le clic sur la carte choisit la destination.
-  const cible = () => $("details.vers-monde[open] select[name=cible]");
+  const cible = () => $("details.vers-monde[open] select[name=cible]") || $(".saisie.vers-monde select[name=cible]");
   const montrer = () => {
     const s = cible(), choix = s ? new Set([...s.options].map(o => o.value)) : new Set();
     for (const m of tous(".monde", carte)) m.classList.toggle("cible", choix.has(m.dataset.monde));
   };
 
-  let demande = 0;
+  let demande = 0, ecrit = false;
   const poser = (texte, adresse, empiler) => {
     const page = new DOMParser().parseFromString(texte, "text/html");
     if (!$("#dessin", page) || !$("#panneau", page)) { location.assign(adresse); return; }
     const x = carte.scrollLeft, y = carte.scrollTop;
-    for (const id of ["entete", "dessin", "panneau"]) {
+    for (const id of ["entete", "recherche", "dessin", "legende", "panneau"]) {
       const neuf = $("#" + id, page), vieux = $("#" + id);
       if (neuf && vieux) vieux.replaceChildren(...neuf.childNodes);
     }
@@ -296,9 +296,10 @@ SCRIPT = r"""
     const f = e.target, action = f.getAttribute("action");
     if (f.closest("#entete") || !new URL(action, location.href).pathname.startsWith(location.pathname)) return;
     e.preventDefault();
+    if (ecrit) return;  // Un double clic ne prépare pas deux fois le même ordre.
     const champs = new URLSearchParams(new FormData(f));
     if (f.method === "get") aller(action + "?" + champs);
-    else aller(action, { method: "POST", body: champs });
+    else { ecrit = true; aller(action, { method: "POST", body: champs }).finally(() => { ecrit = false; }); }
   });
   addEventListener("popstate", () => aller(location.href, undefined, false));
   document.addEventListener("toggle", montrer, true);

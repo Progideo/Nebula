@@ -36,6 +36,7 @@ from .durable_conversations import DurableConversations
 from .durable_drafts import DurableDraftStore
 from .launch import WORLDS, Seat, prepare_start
 from .local_pilot import provision_pilot
+from .nbt import MAX_BYTES
 from .notices import NoticeLedger
 from .runner import ScheduledOpening, run_scheduled_cycle
 from .turns import _utc
@@ -228,7 +229,7 @@ def serve(folder: Path, host: str, port: int, environ: Mapping[str, str]) -> Non
     worker = Thread(target=run_clock, args=(folder, send, stop), daemon=True)
     worker.start()
     try:
-        listen(app, host=host, port=port, threads=8, ident=None, max_request_body_size=1 << 20)
+        listen(app, host=host, port=port, threads=8, ident=None, max_request_body_size=MAX_BYTES + 4096)
     finally:
         stop.set()
         worker.join(60)

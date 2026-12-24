@@ -154,12 +154,18 @@ class Annexes:
 
     def _set(self, account, game, kind, key, value):
         with self._transaction(write=True) as db:
+            if kind.startswith("marque:ecarte:"):  # Un rappel écarté ne sert que pendant son tour.
+                db.execute("DELETE FROM note WHERE account = ? AND game = ? AND kind LIKE 'marque:ecarte:%' AND kind != ?",
+                           (account, game, kind))
             if value is None:
                 db.execute("DELETE FROM note WHERE account = ? AND game = ? AND kind = ? AND key = ?",
                            (account, game, kind, key))
                 return
-            count, = db.execute("SELECT count(*) FROM note WHERE account = ? AND game = ?", (account, game)).fetchone()
-            if count >= MAX_NOTES:
+            # La limite porte sur les ajouts, par sorte : une note se corrige toujours, et les marques ne prennent pas sa place.
+            count, = db.execute("SELECT count(*) FROM note WHERE account = ? AND game = ? AND kind = ? AND key != ?",
+                                (account, game, kind, key)).fetchone()
+            if count >= MAX_NOTES and not db.execute(
+                    "SELECT 1 FROM note WHERE account = ? AND game = ? AND kind = ? AND key = ?", (account, game, kind, key)).fetchone():
                 raise ValueError("carnet_plein")
             db.execute("INSERT INTO note VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value",
                        (account, game, kind, key, value))
