@@ -1,0 +1,104 @@
+// Écran de jeu (NBL-D370) : carte, déplacement tracé, ordre visé d'un clic et envoi, avec puis sans script.
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const path = require("node:path");
+const { createInterface } = require("node:readline");
+const test = require("node:test");
+const { chromium } = require("playwright-core");
+
+const root = path.join(__dirname, "..", "..");
+
+async function start(t) {
+  const child = spawn(process.env.NEBULA_PYTHON || "python3", ["-u", path.join(__dirname, "ecran_de_jeu_fixture.py")], {
+    cwd: root, env: { ...process.env, PYTHONPATH: ["src", "tests"].join(path.delimiter) }, stdio: ["pipe", "pipe", "inherit"],
+  });
+  t.after(() => child.stdin.end());
+  const links = [];
+  for await (const line of createInterface({ input: child.stdout })) {
+    links.push(line);
+    if (links.length === 2) return links;
+  }
+  throw new Error("partie_fictive_non_servie");
+}
+
+async function enter(browser, link, options, problems) {
+  const context = await browser.newContext({ locale: "fr-FR", ...options });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  page.on("pageerror", error => problems.push(error.message));
+  page.on("console", message => { if (message.type() === "error") problems.push(message.text()); });
+  await page.goto(link);
+  await page.getByRole("button", { name: "Entrer" }).click();
+  await page.waitForURL("**/carte");
+  return page;
+}
+
+test("jouer un tour depuis la carte, avec puis sans script", async t => {
+  const links = await start(t);
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const problems = [];
+
+  const page = await enter(browser, links[0], { viewport: { width: 1440, height: 900 } }, problems);
+  await page.evaluate(() => { window.temoin = "même page"; });
+  const width = () => page.locator("#dessin svg").evaluate(svg => svg.getBoundingClientRect().width);
+  const before = await width();
+  await page.getByRole("button", { name: "Agrandir" }).click();
+  const zoomed = await width();
+  assert.ok(zoomed > before);
+  await page.locator("label", { hasText: "Militaire" }).click();
+
+  // Au tour 0 les flottes sont vides : l'écran le dit, et des VC s'y construisent avant le départ.
+  const build = page.locator("details.ordre", { has: page.locator("summary", { hasText: /^Construire des VC$/ }) });
+  await build.locator("summary").click();
+  await build.locator("select[name=cible]").selectOption({ index: 0 });
+  await build.locator("input[name=quantite]").fill("3");
+  await build.getByRole("button").click();
+  await page.locator("label", { hasText: "Ordres (1)" }).waitFor();
+
+  // Déplacer une flotte : la destination se choisit sur la carte, sans quitter la page.
+  await page.getByRole("link", { name: "Déplacer sur la carte" }).first().click();
+  await page.getByRole("heading", { name: /Déplacer la flotte/ }).waitFor();
+  await page.getByText("Flotte vide").waitFor();
+  const first = await page.locator("a.monde").first().getAttribute("data-monde");
+  await page.locator("a.monde").first().click();
+  await page.getByRole("button", { name: "Enregistrer ce déplacement" }).click();
+  await page.getByText("Ordre ajouté au brouillon.").waitFor();
+  assert.equal(await page.locator("#dessin .prevu").count() > 0, true);
+  assert.equal(await page.evaluate(() => window.temoin), "même page");
+  assert.equal(await width(), zoomed);
+  assert.equal(await page.locator("#mode-mil").isChecked(), true);
+
+  // Un ordre qui vise un monde reçoit sa cible d'un clic sur la carte.
+  await page.locator("details.vers-monde > summary", { hasText: /^Émigrer$/ }).click();
+  const aimed = page.locator("a.monde.cible").last();
+  const target = await aimed.getAttribute("data-monde");
+  await aimed.click();
+  assert.equal(await page.locator("details.vers-monde[open] select[name=cible]").inputValue(), target);
+  await page.locator("details.vers-monde[open] input[name=quantite]").fill("1");
+  await page.locator("details.vers-monde[open] button").click();
+  await page.locator("label", { hasText: "Ordres (3)" }).waitFor();
+  await page.goBack();
+  await page.goForward();
+  await page.locator("label", { hasText: "Ordres (3)" }).waitFor();
+
+  await page.locator("#entete .envoyer").click();
+  assert.deepEqual(await page.locator(".order-row .blocking").allInnerTexts(), []);
+  await page.getByRole("button", { name: "Envoyer 3 ordres" }).click();
+  await page.getByText("Ordres envoyés.").waitFor();
+
+  const plain = await enter(browser, links[1], { javaScriptEnabled: false, viewport: { width: 390, height: 844 } }, problems);
+  await plain.getByRole("link", { name: "Changer le déplacement" }).first().click();
+  const other = plain.locator("select[name=vers] option:not([value=\"" + first + "\"])").first();
+  await plain.locator("select[name=vers]").selectOption(await other.getAttribute("value"));
+  await plain.getByRole("button", { name: "Tracer" }).click();
+  await plain.getByRole("button", { name: "Modifier le déplacement" }).click();
+  await plain.getByText("Ordre modifié.").waitFor();
+  assert.match(await plain.locator("#entete .envoyer").innerText(), /modifiés depuis l’envoi/);
+  for (const screen of ["carte", "envoi", "joueurs", "messages", "simulateur", "fichiers"]) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(new URL(`/${screen}`, page.url()).href);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), screen);
+  }
+  assert.deepEqual(problems, []);
+});

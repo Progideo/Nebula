@@ -17,14 +17,17 @@ def _page(title, body):
     return shell(title, f'{_HEADER}<main class="enrollment"><section><h1>{title}</h1>{body}</section></main>')
 
 
-def _request_form(route, notice=""):
-    return _page("Entrer dans Nebula", f'{notice}<form method="post" class="order-form" action="{escape(route)}">'
+def _request_form(route, notice="", *, mail=True):
+    if not mail:
+        return _page("Se connecter", f'{notice}<p>L’envoi des courriels est coupé sur ce site : aucun lien ne peut être '
+                     'demandé ici. Demandez votre lien de connexion à l’organisateur de la partie.</p>')
+    return _page("Se connecter", f'{notice}<form method="post" class="order-form" action="{escape(route)}">'
                  '<label>Votre adresse de courriel <input type="email" name="adresse" autocomplete="email" '
                  'maxlength="254" required></label><button type="submit">Recevoir un lien</button></form>'
                  '<p class="muted">Nebula n’utilise pas de mot de passe : un lien arrive par courriel.</p>')
 
 
-def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True):
+def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, mail: bool = True):
     """Protège `app`. Seule la session décide du compte : un `REMOTE_USER` reçu d'ailleurs est toujours retiré."""
     base = urlsplit(base_url)
     if (base.scheme not in ("https", "http") or not base.netloc or base.query or base.fragment
@@ -78,7 +81,9 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True):
             value = fields[field]
         if path == "/connexion":
             if method != "POST":
-                return _response(start_response, "200 OK", _request_form(f"{prefix}/connexion"), **reply)
+                return _response(start_response, "200 OK", _request_form(f"{prefix}/connexion", mail=mail), **reply)
+            if not mail:  # Ne rien mettre en file : le lien partirait longtemps après, au prochain réglage.
+                return _response(start_response, "200 OK", _request_form(f"{prefix}/connexion", mail=False), **reply)
             store.request_link(value, f"{root}/entrer")
             # Même réponse pour toutes les adresses : ne pas révéler qui est invité.
             return _response(start_response, "200 OK", _page(
@@ -88,13 +93,15 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True):
             # Ouvrir le lien ne l'utilise pas : certaines messageries le visitent avant le joueur.
             token = parse_qs(environ.get("QUERY_STRING", "")[:4096]).get("jeton", [""])[0]
             return _response(start_response, "200 OK", _page(
-                "Entrer dans Nebula", f'<form method="post" class="order-form" action="{escape(prefix)}/entrer">'
+                "Confirmer l’entrée", '<p>Votre lien est prêt. Il sert une seule fois.</p>'
+                f'<form method="post" class="order-form" action="{escape(prefix)}/entrer">'
                 f'<input type="hidden" name="jeton" value="{escape(token, quote=True)}">'
                 '<button type="submit">Entrer</button></form>'), **reply)
         session = store.enter(value)
         if session is None:
             return _response(start_response, "403 Forbidden", _request_form(
-                f"{prefix}/connexion", "<p>Ce lien a déjà servi ou n’est plus valable. Demandez-en un autre.</p>"), **reply)
+                f"{prefix}/connexion", "<p>Ce lien a déjà servi ou n’est plus valable. Demandez-en un autre.</p>", mail=mail),
+                **reply)
         return _response(setting(start_response, session, int(SESSION_LIFETIME.total_seconds())), "303 See Other", "",
                          location=f"{prefix}/", **reply)
 

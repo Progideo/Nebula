@@ -9,6 +9,8 @@ from typing import Callable, Optional, Protocol, cast
 from urllib.parse import parse_qs, quote_from_bytes
 
 from ._archive_html import render_archive
+from ._board_style import POLICY, page as board_page
+from ._board_web import PATHS, Board
 from ._deposit_web import DepositSource, _closed, complete_view_token, deposit_page, deposit_url, read_context
 from ._diplomacy_web import diplomacy_page
 from ._draft_web import draft_page
@@ -16,6 +18,7 @@ from ._enrollment_web import EnrollmentSource, enrollment_page
 from ._preparation_web import preparation_page
 from ._referee_web import RefereeSource, referee_page
 from ._report_html import STYLE, render_page, shell
+from .annexes import AnnexError, Annexes
 from .coloniser import Profile, published_names_supported, transfer_supported, treasure_web_supported
 from .diplomacy import ConversationStorageError, Conversations, DiplomacySource
 from .drafts import DraftRevisionConflict, DraftStorage, DraftStorageError, DraftStore, DraftUnavailable, published_recipients
@@ -48,7 +51,7 @@ _STALE = shell("Brouillon modifié", "<main><h1>Brouillon modifié</h1>"
 
 
 def _response(start_response, status: str, page: str, *, method: str,
-              forms: bool = False, location: Optional[str] = None):
+              forms: bool = False, location: Optional[str] = None, policy: Optional[str] = None):
     body = page.encode("utf-8")
     form_action = "'self'" if forms else "'none'"
     headers = [
@@ -57,7 +60,7 @@ def _response(start_response, status: str, page: str, *, method: str,
         ("Cache-Control", "private, no-store"),
         ("Referrer-Policy", "no-referrer"),
         ("X-Content-Type-Options", "nosniff"),
-        ("Content-Security-Policy",
+        ("Content-Security-Policy", policy or
          f"default-src 'none'; style-src 'sha256-{_STYLE_HASH}'; "
          f"base-uri 'none'; form-action {form_action}; frame-ancestors 'none'"),
     ]
@@ -67,6 +70,11 @@ def _response(start_response, status: str, page: str, *, method: str,
         headers.append(("Location", location))
     start_response(status, headers)
     return [b"" if method == "HEAD" else body]
+
+
+def _base(environ) -> str:
+    prefix = quote_from_bytes(environ.get("SCRIPT_NAME", "").encode("latin-1").strip(b"/"), safe="/")
+    return f"/{prefix}" if prefix else ""
 
 
 def _selection(query: str) -> tuple[Optional[int], Optional[str]]:
@@ -109,8 +117,11 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                enable_diplomacy: bool = False, enable_archive: bool = False,
                enrollment: Optional[EnrollmentSource] = None,
                preparation: Optional[DurablePreparation] = None,
-               conversation_store: Optional[Conversations] = None):
-    """Attend REMOTE_USER du transport de confiance, sans authentifier en HTTP."""
+               conversation_store: Optional[Conversations] = None, annexes: Optional[Annexes] = None):
+    """Attend REMOTE_USER du transport de confiance, sans authentifier en HTTP.
+
+    Avec un carnet `annexes`, le joueur reçoit l'écran de jeu complet (NBL-D370). Sans lui, les pages de recette d'origine.
+    """
 
     store = DraftStore() if drafts is None else drafts
     if source is None and enrollment is None and preparation is None:
@@ -146,6 +157,33 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
     if enable_archive and not callable(own_archive):
         raise TypeError("service_d_archive_requis")
 
+    if annexes is not None and (deposits is None or not enable_archive):
+        raise TypeError("service_de_depot_requis")
+    board = Board(source, store, annexes, conversations, web_clock) if annexes is not None else None
+
+    def play(environ, start_response):
+        method = environ["REQUEST_METHOD"]
+        reply = dict(method=method, forms=True, policy=POLICY)
+        base = _base(environ)
+        if method not in ("GET", "HEAD", "POST"):
+            return _response(start_response, "405 Method Not Allowed", _METHOD, method=method, forms=True)
+        account = environ.get("REMOTE_USER")
+        if account:
+            try:
+                status, page, location = board.handle(environ, account, base)
+                return _response(start_response, status, page, location=location, **reply)
+            except (AnnexError, ConversationStorageError, DraftStorageError, DurabilityError):
+                said = ("Vos ordres n’ont pas été envoyés. Le brouillon est conservé" if (method, environ["PATH_INFO"]) == ("POST", "/envoi")
+                        else "Votre dernière action n’a peut-être pas été enregistrée")
+                return _response(start_response, "503 Service Unavailable", board_page("Service indisponible", (
+                    f'<body class="page"><main><h1>Service indisponible</h1><p>{said} : réessayez dans un instant.</p>'
+                    f'<p><a href="{base}/carte">Revenir à la carte</a></p></main></body>')), **reply)
+            except (AuthorizationDenied, DraftUnavailable, PlayerAccessDenied, ValueError):
+                pass
+        return _response(start_response, "404 Not Found", board_page("Page introuvable", (
+            '<body class="page"><main><h1>Page introuvable</h1><p>Cette page n’existe pas ou n’est plus à jour.</p>'
+            f'<p><a href="{base}/carte">Revenir à la carte</a></p></main></body>')), **reply)
+
     def read_archive(account: str) -> Optional[OwnArchive]:
         view = own_archive(account) if callable(own_archive) else None
         if view is not None and type(view) is not OwnArchive:
@@ -155,6 +193,8 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
     def app(environ, start_response):
         method = environ["REQUEST_METHOD"]
         path = environ.get("PATH_INFO")
+        if board is not None and path in PATHS:
+            return play(environ, start_response)
         is_draft = path == "/ordres" and (profile is not None or deposits is not None)
         is_deposit = path == "/depot" and deposits is not None
         is_referee = path == "/arbitrage" and refereeing is not None
@@ -180,9 +220,7 @@ def create_app(source: Optional[ReportSource] = None, *, profile: Optional[Profi
                 denied = _PREPARATION_UNAVAILABLE
             return _response(start_response, "404 Not Found", denied, method=method)
 
-        prefix = quote_from_bytes(environ.get("SCRIPT_NAME", "").encode("latin-1").strip(b"/"),
-                                  safe="/")
-        base = f"/{prefix}" if prefix else ""
+        base = _base(environ)
         if is_archive:
             try:
                 archived = read_archive(account)

@@ -127,11 +127,12 @@ class ServiceTests(unittest.TestCase):
         self.call(app, "/connexion", {"adresse": "Joueur2@exemple.test"})
         (mail,) = self.mails()
         cookie = self.login(app, re.search(r"jeton=(\S+)", mail.body).group(1))
-        home = self.call(app, "/", cookie=cookie)
+        self.assertEqual(dict(self.call(app, "/", cookie=cookie)["headers"])["Location"], "/carte")
+        home = self.call(app, "/carte", cookie=cookie)
         self.assertEqual(home["status"], 200)
         self.assertIn("Joueur 2", home["body"])
         self.assertNotIn("Joueur 3", home["body"])
-        for path in ("/ordres", "/diplomatie"):
+        for path in ("/envoi", "/joueurs", "/messages", "/simulateur", "/fichiers"):
             self.assertEqual(self.call(app, path, cookie=cookie)["status"], 200, path)
         self.assertEqual(status(self.folder, clock=self.clock), "tour=1 cloture=2027-01-10T20:00+00:00 depots=0/7")
         self.now = START
@@ -139,7 +140,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(advance(self.folder, clock=self.clock), 0)
         self.assertIn("tour=2 cloture=2027-01-13T20:00", status(self.folder, clock=self.clock))
         self.assertTrue(all("rapport du tour 1" in m.subject for m in self.mails()))
-        self.assertEqual(self.call(app, "/rapport", cookie=cookie, query="tour=1")["status"], 200)
+        self.assertEqual(self.call(app, "/carte", cookie=cookie, query="tour=1")["status"], 200)
 
     def test_les_lectures_partagent_un_etat_a_jour(self):
         source = service.GameSource(self.folder / "partie.sqlite3", self.clock)
@@ -164,8 +165,11 @@ class ServiceTests(unittest.TestCase):
         self.assertIsNotNone(source.receipt(account, 1))
         app = build_site(self.folder, clock=self.clock)
         cookie = self.login(app, entry_link(self.folder, "Joueur 1", clock=self.clock).partition("jeton=")[2])
-        with patch("nebula.web.deposit_page", side_effect=DurabilityError("ecriture_impossible")):
-            busy = self.call(app, "/depot", cookie=cookie)
+        page = self.call(app, "/envoi", cookie=cookie)["body"]
+        send = page[page.index('action="/envoi"'):]
+        form = {**dict(re.findall(r'name="(rapport|tour|revision|jeton)" value="([^"]*)"', send)), "confirmer_vide": "oui"}
+        with patch.object(service.GameSource, "submit", side_effect=DurabilityError("ecriture_impossible")):
+            busy = self.call(app, "/envoi", form, cookie=cookie)
         self.assertEqual(busy["status"], 503)
         self.assertIn("brouillon est conservé", busy["body"])
 
@@ -176,7 +180,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(status(self.folder, clock=self.clock), "tour=10 termine")
         app = build_site(self.folder, clock=self.clock)
         cookie = self.login(app, entry_link(self.folder, "Joueur 0", clock=self.clock).partition("jeton=")[2])
-        self.assertEqual(self.call(app, "/archive", cookie=cookie)["status"], 200)
+        self.assertEqual(self.call(app, "/carte", cookie=cookie)["status"], 200)
 
     def test_apres_une_panne_il_reste_un_demi_tour(self):
         for late, expected in ((timedelta(hours=1), STEP), (timedelta(hours=36), STEP),

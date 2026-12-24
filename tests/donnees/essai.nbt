@@ -1,0 +1,73 @@
+[GENERAL]
+NomPartie=ESSAI
+Tour=6
+TourFinal=20
+NomArbitre=Camille Martin
+EmailArbitre=arbitre@exemple.test
+PasswordPartie=secret-partie
+NoJoueur=1
+Score=120
+NbMondes=6
+NbFlottes=4
+NbJou=2
+TaillePlanX=6
+TaillePlanY=6
+AdresseSM=serveur@exemple.test
+
+[J_1]
+Pseudo=Altaïr
+Nom=Dominique Durand
+Email=altair@exemple.test
+Md=1
+J=3,,,3,2,2,1,,2,,,,,,,,,120
+Contact=2
+Allies=2
+DetailScore=40,30,,20,30
+
+[J_2]
+Pseudo=Véga
+Nom=Claude Petit
+Email=vega@exemple.test
+ClasseNo=5
+
+[M_1]
+Nom=Port Royal
+M=5,,4,,1,20,60,,,80,30,2,3
+C=2,3
+Coord=0,0,1
+[M_2]
+M=1,,,,2,8,,,25,40,5,1
+C=1,4
+Coord=1,1,1
+[M_3]
+M=,,,,,,12,,,30,9
+C=1
+Coord=5,0,1
+[M_4]
+M=,,,,,,,,,,,,,,,,,,,,1
+Coord=2,2,1
+[M_5]
+C=6
+Coord=3,3,1
+[M_6]
+M=2,1,,,1,10,30,12,,40,20,,,2,1
+C=5
+Coord=4,3,1
+
+[F_10]
+F=1,12,3,4,,,,1
+Chemin=3
+[F_11]
+F=2,5,,,,,,2
+Chemin=4
+[F_12]
+F=6,2,2,,3,1,,1,,,,1
+[F_13]
+F=3,,,,,,,
+
+[T_1]
+Nom=Couronne d'essai
+T=1,F,10
+[T_2]
+Nom=Tome d'essai
+T=2,M,2

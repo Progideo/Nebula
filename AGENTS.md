@@ -23,7 +23,10 @@ Lire [le registre des décisions](docs/decisions.md) avant un lot lié aux règl
 - Distinguer validation de saisie, aperçu sur les connaissances du joueur et
   arbitrage officiel. Le moteur reçoit des ordres structurés. Conserver les codes
   historiques attestés comme correspondance, sans imposer de syntaxe au joueur
-  ni promettre l'import ou l'export des fichiers historiques.
+  ni promettre l'import d'ordres ou l'export des fichiers historiques. La lecture
+  des NBT et NBA suit NBL-D372 : jamais de fichier réel dans le dépôt.
+- Créer les ordres sur l'écran de la carte (NBL-D370) ; seuls les ordres qui visent
+  un joueur sont ailleurs.
 - Préférer une action nommée, des champs typés et des sélections sur la carte
   à la saisie d'une chaîne libre.
 
@@ -56,4 +59,4 @@ Lire [le registre des décisions](docs/decisions.md) avant un lot lié aux règl
   [nebula-visibilite](.agents/skills/nebula-visibilite/SKILL.md).
 - Pour la conception et les maquettes, appliquer
   [nebula-nebutil-web](.agents/skills/nebula-nebutil-web/SKILL.md).
-  Attendre la validation explicite des maquettes avant de développer les écrans.
+  La validation préalable des maquettes n'est plus demandée (propriétaire, 12 décembre 2026).

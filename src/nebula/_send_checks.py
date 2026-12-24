@@ -1,5 +1,7 @@
 """Rappels avant envoi, calculés sur le dernier rapport individuel."""
 
+from dataclasses import dataclass
+
 from .coloniser import (
     ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, MOVEMENTS, MP_ACTIONS,
     POPULATION_CARGO_ACTIONS, POSTURES, PROTECTION_FIRES, VESSEL_TRANSFERS, WORLD_FIRE_ACTIONS, Action, Order,
@@ -17,7 +19,23 @@ _PRODUCTION = BUILD_ACTIONS | frozenset(ALL_RESEARCH_ACTIONS) | {
 } | EMIGRATIONS
 
 
+@dataclass(frozen=True)
+class Reminder:
+    kind: str  # « flotte » ou « monde ».
+    subject: str
+    world: str  # Où aller sur la carte.
+    text: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.kind}:{self.subject}"
+
+
 def send_reminders(view: Knowledge, orders: tuple[Order, ...]) -> tuple[str, ...]:
+    return tuple(item.text for item in reminders_of(view, orders))
+
+
+def reminders_of(view: Knowledge, orders: tuple[Order, ...]) -> tuple[Reminder, ...]:
     """Un identifiant de monde ou de destinataire n'est pas un identifiant de flotte."""
     fleets = set()
     producing = set()
@@ -35,8 +53,8 @@ def send_reminders(view: Knowledge, orders: tuple[Order, ...]) -> tuple[str, ...
             if not transfer.destination_world and not transfer.same_fleet:
                 fleets.add(order.target)
 
-    reminders = [f"Flotte {fleet.id} sans ordre." for fleet in sorted(view.own_fleets, key=lambda f: f.id)
-                 if fleet.id not in fleets]
+    reminders = [Reminder("flotte", fleet.id, fleet.world, f"Flotte {fleet.id} sans ordre.")
+                 for fleet in sorted(view.own_fleets, key=lambda f: f.id) if fleet.id not in fleets]
     for world in sorted(view.worlds, key=lambda w: w.id):
         details = world.details
         if (world.seen_turn != view.turn or details is None or details.owner != view.player
@@ -46,5 +64,5 @@ def send_reminders(view: Knowledge, orders: tuple[Order, ...]) -> tuple[str, ...
         known_capacity = (details.active if active
                           else min(details.industries, details.population, details.mp))
         if known_capacity > 0:
-            reminders.append(f"Monde {world.id} : industries sans ordre de production.")
+            reminders.append(Reminder("monde", world.id, world.id, f"Monde {world.id} : industries sans ordre de production."))
     return tuple(reminders)

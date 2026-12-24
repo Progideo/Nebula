@@ -1,0 +1,213 @@
+"""Carnet privé du joueur : notes, rappels écartés, fichiers Nebutil importés et messages anonymes (NBL-D371 à D373).
+
+Rien de ce fichier n'entre dans l'arbitrage. Il est séparé de la partie, des brouillons et des conversations, et se crée
+à l'ouverture : une partie déjà installée le reçoit sans être recréée.
+"""
+
+from contextlib import closing, contextmanager
+from dataclasses import asdict, dataclass
+from datetime import datetime
+import json
+from pathlib import Path
+from secrets import token_hex
+import sqlite3
+from typing import Callable, Optional, Union
+
+from .start_setup import CLASSIC_ROLES
+from .turns import _utc
+
+_FORMAT = 1
+MAX_TEXT, MAX_FILES, MAX_NOTES, MAX_ANONYMOUS = 2000, 12, 2000, 10
+# Du plus sûr au plus dangereux. « inconnu » tant que le joueur n'a rien noté.
+TRUST = {"allie": "Allié sûr", "fiable": "Plutôt fiable", "inconnu": "Inconnu", "mefiance": "Méfiance", "hostile": "Hostile"}
+
+
+class AnnexError(RuntimeError):
+    """Le carnet n'est pas lisible ou pas inscriptible."""
+
+
+def _level(value) -> bool:
+    return value is None or type(value) is int and 1 <= value <= 12
+
+
+@dataclass(frozen=True)
+class PlayerNote:
+    role: Optional[str] = None
+    trust: str = "inconnu"
+    attack: Optional[int] = None
+    defence: Optional[int] = None
+    text: str = ""
+
+    def __post_init__(self):
+        if (self.role is not None and self.role not in CLASSIC_ROLES or self.trust not in TRUST
+                or not _level(self.attack) or not _level(self.defence)
+                or type(self.text) is not str or len(self.text) > MAX_TEXT):
+            raise ValueError("note_invalide")
+
+
+@dataclass(frozen=True)
+class WorldNote:
+    text: str = ""
+    home: bool = False  # Marqué par le joueur comme monde de départ.
+    x: Optional[int] = None  # Case choisie par le joueur, utilisée seulement sans coordonnées officielles.
+    y: Optional[int] = None
+
+    def __post_init__(self):
+        cells = (self.x, self.y)
+        if (type(self.text) is not str or len(self.text) > MAX_TEXT or type(self.home) is not bool
+                or (self.x is None) != (self.y is None)
+                or any(cell is not None and (type(cell) is not int or not -99 <= cell <= 99) for cell in cells)):
+            raise ValueError("note_invalide")
+
+
+_KINDS = {"joueur": PlayerNote, "monde": WorldNote}
+
+
+@dataclass(frozen=True)
+class StoredFile:
+    id: str
+    name: str
+    kind: str
+    at: datetime
+    content: str = ""
+
+
+@dataclass(frozen=True)
+class AnonymousMessage:
+    at: datetime
+    text: str
+
+
+class Annexes:
+    """Une base SQLite, une connexion par opération. Chaque lecture est limitée au compte et à la partie demandés."""
+
+    def __init__(self, path: Union[Path, str], clock: Callable[[], datetime]):
+        self._path, self._clock = Path(path).resolve(), clock
+
+    @classmethod
+    def open(cls, path: Union[Path, str], *, clock: Callable[[], datetime]) -> "Annexes":
+        store = cls(path, clock)
+        try:
+            store._path.touch(mode=0o600, exist_ok=True)
+        except OSError as error:
+            raise AnnexError("carnet_indisponible") from error
+        with store._transaction(write=True, check=False) as db:
+            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")}
+            if not tables:
+                db.execute("CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)")
+                db.execute("INSERT INTO meta VALUES (1, ?)", (_FORMAT,))
+                db.execute("CREATE TABLE note (account TEXT NOT NULL, game TEXT NOT NULL, kind TEXT NOT NULL, "
+                           "key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (account, game, kind, key)) WITHOUT ROWID")
+                db.execute("CREATE TABLE file (id TEXT PRIMARY KEY NOT NULL, account TEXT NOT NULL, name TEXT NOT NULL, "
+                           "kind TEXT NOT NULL, at TEXT NOT NULL, content TEXT NOT NULL)")
+                db.execute("CREATE TABLE anonymous (id INTEGER PRIMARY KEY, game TEXT NOT NULL, author TEXT NOT NULL, "
+                           "recipient TEXT NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL)")
+        with store._transaction():
+            pass
+        return store
+
+    @contextmanager
+    def _transaction(self, *, write=False, check=True):
+        try:
+            with closing(sqlite3.connect(self._path.as_uri() + "?mode=rw", uri=True, isolation_level=None,
+                                         timeout=10)) as db:
+                db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                try:
+                    if check and db.execute("SELECT version FROM meta WHERE id = 1").fetchone() != (_FORMAT,):
+                        raise AnnexError("carnet_indisponible")
+                    yield db
+                    db.execute("COMMIT")
+                except BaseException:
+                    db.execute("ROLLBACK")
+                    raise
+        except (OSError, sqlite3.Error) as error:
+            raise AnnexError("carnet_indisponible") from error
+
+    # ------------------------------------------------------------------------------------------------- notes
+
+    def notes(self, account: str, game: str, kind: str) -> dict:
+        form = _KINDS[kind]
+        with self._transaction() as db:
+            rows = db.execute("SELECT key, value FROM note WHERE account = ? AND game = ? AND kind = ?",
+                              (account, game, kind)).fetchall()
+        try:
+            return {key: form(**json.loads(value)) for key, value in rows}
+        except (TypeError, ValueError) as error:
+            raise AnnexError("carnet_indisponible") from error
+
+    def save_note(self, account: str, game: str, kind: str, key: str, note) -> None:
+        """Une note vide efface la ligne."""
+        if type(note) is not _KINDS[kind] or type(key) is not str or not 0 < len(key) <= 200:
+            raise ValueError("note_invalide")
+        self._set(account, game, kind, key, None if note == _KINDS[kind]() else json.dumps(asdict(note), ensure_ascii=False))
+
+    def marks(self, account: str, game: str, kind: str) -> dict[str, str]:
+        """Petites marques du joueur : `ecarte:TOUR` (rappels et suggestions) et `envoi` (révision envoyée par tour)."""
+        with self._transaction() as db:
+            return dict(db.execute("SELECT key, value FROM note WHERE account = ? AND game = ? AND kind = ?",
+                                   (account, game, f"marque:{kind}")))
+
+    def mark(self, account: str, game: str, kind: str, key: str, value: Optional[str]) -> None:
+        if type(key) is not str or not 0 < len(key) <= 500 or value is not None and len(value) > 100:
+            raise ValueError("marque_invalide")
+        self._set(account, game, f"marque:{kind}", key, value)
+
+    def _set(self, account, game, kind, key, value):
+        with self._transaction(write=True) as db:
+            if value is None:
+                db.execute("DELETE FROM note WHERE account = ? AND game = ? AND kind = ? AND key = ?",
+                           (account, game, kind, key))
+                return
+            count, = db.execute("SELECT count(*) FROM note WHERE account = ? AND game = ?", (account, game)).fetchone()
+            if count >= MAX_NOTES:
+                raise ValueError("carnet_plein")
+            db.execute("INSERT INTO note VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value",
+                       (account, game, kind, key, value))
+
+    # ---------------------------------------------------------------------------------------------- fichiers
+
+    def files(self, account: str) -> tuple[StoredFile, ...]:
+        with self._transaction() as db:
+            rows = db.execute("SELECT id, name, kind, at FROM file WHERE account = ? ORDER BY at DESC, id",
+                              (account,)).fetchall()
+        return tuple(StoredFile(ident, name, kind, datetime.fromisoformat(at)) for ident, name, kind, at in rows)
+
+    def file(self, account: str, ident: str) -> Optional[StoredFile]:
+        with self._transaction() as db:
+            row = db.execute("SELECT id, name, kind, at, content FROM file WHERE account = ? AND id = ?",
+                             (account, ident)).fetchone()
+        return None if row is None else StoredFile(row[0], row[1], row[2], datetime.fromisoformat(row[3]), row[4])
+
+    def add_file(self, account: str, name: str, kind: str, content: str) -> StoredFile:
+        stored = StoredFile(token_hex(8), name[:120], kind, _utc(self._clock()), content)
+        with self._transaction(write=True) as db:
+            if db.execute("SELECT count(*) FROM file WHERE account = ?", (account,)).fetchone()[0] >= MAX_FILES:
+                raise ValueError("trop_de_fichiers")
+            db.execute("INSERT INTO file VALUES (?, ?, ?, ?, ?, ?)",
+                       (stored.id, account, stored.name, kind, stored.at.isoformat(), content))
+        return stored
+
+    def remove_file(self, account: str, ident: str) -> None:
+        with self._transaction(write=True) as db:
+            db.execute("DELETE FROM file WHERE account = ? AND id = ?", (account, ident))
+
+    # ------------------------------------------------------------------------------------- messages anonymes
+
+    def send_anonymous(self, account: str, game: str, recipient: str, text: str) -> None:
+        """L'appelant a déjà vérifié la rencontre. Le compte auteur reste interne : aucune lecture ne le rend."""
+        text = text.strip() if type(text) is str else ""
+        if not text or len(text) > MAX_TEXT:
+            raise ValueError("message_invalide")
+        now = _utc(self._clock())
+        with self._transaction(write=True) as db:
+            sent = [row[0] for row in db.execute("SELECT at FROM anonymous WHERE game = ? AND author = ?", (game, account))]
+            if sum((now - datetime.fromisoformat(at)).total_seconds() < 86400 for at in sent) >= MAX_ANONYMOUS:
+                raise ValueError("trop_de_messages")
+            db.execute("INSERT INTO anonymous (game, author, recipient, at, body) VALUES (?, ?, ?, ?, ?)",
+                       (game, account, recipient, now.isoformat(), text))
+
+    def anonymous_for(self, game: str, player: str) -> tuple[AnonymousMessage, ...]:
+        with self._transaction() as db:
+            rows = db.execute("SELECT at, body FROM anonymous WHERE game = ? AND recipient = ? ORDER BY id DESC",
+                              (game, player)).fetchall()
+        return tuple(AnonymousMessage(datetime.fromisoformat(at), body) for at, body in rows)
