@@ -107,6 +107,13 @@ OVERCROWDED_BUDGET = "budget_de_production_insuffisant"
 EMPTIED_MOVE = "deplacement_flotte_videe_hors_tranche"
 NEUTRAL_PROTECTION = "protection_de_monde_neutre_hors_tranche"
 PROTECTION_FIRE = "tir_protections_ou_orbite_invalide"
+# Refus sans objet dans `complet/1` : la résolution y traite ces cas (NBL-D346 à NBL-D351), et un ordre qui tomberait
+# malgré tout sur un cas non prévu reste seul sans effet (NBL-D339).
+RESOLVED_IN_COMPLETE = frozenset((
+    TRANSIT, UNSEEN, MINE_WORKFORCE, MINE_CROWDING, PROTECTION_FIRE,
+    "attaque_robots_flotte_videe_hors_tranche", "attaque_robots_cargaison_hors_tranche",
+    "bombe_flotte_videe_hors_tranche", "bombe_cargaison_hors_tranche",
+))
 
 
 def _openings(details) -> list[tuple[int, object]]:
@@ -943,7 +950,8 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
                     and fresh(destination[o.subject]) is None):
                 refused[UNSEEN].add(o.id)
 
-    return {code: tuple(sorted(ids)) for code, ids in sorted(refused.items()) if ids}
+    resolved = RESOLVED_IN_COMPLETE if _engine.complete_supported(profile) else ()
+    return {code: tuple(sorted(ids)) for code, ids in sorted(refused.items()) if ids and code not in resolved}
 
 
 def fiche_research_refusals(me, orders, profile) -> dict[str, tuple[str, ...]]:

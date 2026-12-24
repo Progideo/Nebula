@@ -127,34 +127,6 @@ class OtherGuardTests(unittest.TestCase):
         unload = order("u", Action.UNLOAD_MP, "F", amount=2)
         self.assertEqual(codes(G.complete_diagnostics(v, (vp, unload), own_car=3)), {})
 
-    def test_meva_cm_on_crowded_world(self):
-        crowded = WorldDetails("J0", 25, 20, 0, 0, 0, 0, 0)
-        fleet = OwnPosturedFleet("F", "A", 3, 0, 0, False)
-        meva = order("m", Action.MEVA, "F", "CM", 1)
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"A": crowded}), (meva,))),
-                         {G.MINE_CROWDING: ("m",)})
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"A": HOME}), (meva,))), {})
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"A": HOME}),
-                                                      (meva, order("e", Action.EMIGRATE, "H", "A", 11)))),
-                         {G.MINE_CROWDING: ("m",)})
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"A": HOME}),
-                                                      (replace(meva, target="P"),
-                                                       order("e", Action.EMIGRATE, "H", "A", 11)))), {})
-
-    def test_meva_cm_on_robotized_industrial_world(self):
-        # NBL-D299 : 12 robots pour 3 industries : l'avance minière exigerait 3 + 10 robots (NBL-D76).
-        fleet = OwnPosturedFleet("F", "R", 3, 0, 0, False)
-        meva = order("m", Action.MEVA, "F", "CM", 1)
-        short = robot_details(WorldDetails("J1", 12, 20, 3, 0, 0, 0, 0))
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": short}), (meva,))),
-                         {G.ROBOT_MINE_WORKFORCE: ("m",)})
-        enough = robot_details(WorldDetails("J1", 13, 20, 3, 0, 0, 0, 0))
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": enough}), (meva,))), {})
-        # Sans industries, ou pour une MEVA d'une autre recherche, rien.
-        bare = robot_details(WorldDetails("J1", 5, 20, 0, 0, 0, 0, 0))
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": bare}), (meva,))), {})
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"R": short}), (replace(meva, target="P"),))), {})
-
 
 class DepositTests(unittest.TestCase):
     """Dépôt réel (`GameTurns.submit`) d'une partie du générateur : la garde refuse, la résolution levait."""

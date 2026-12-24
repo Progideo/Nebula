@@ -93,7 +93,6 @@ def _get(
     recipients: tuple[str, ...], treasure_report: Optional[PublishedTreasureReport], treasure_active: bool,
     complete_view_token: Optional[Callable[[Draft], str]], own_role: Optional[str] = None,
     fiche_role: Optional[str] = None, fiche_car: Optional[int] = None,
-    fiche_pending_mines: frozenset = frozenset(),
 ) -> tuple[Optional[str], Optional[str]]:
     values = _params(environ.get("QUERY_STRING", ""), 4096)
     if values.keys() - {"rapport", "monde", "modifier", "itineraire", "chemin", "tresor"}:
@@ -158,8 +157,7 @@ def _get(
                         foreign_fleets=foreign_fleets, selection=selection, deposit_action=deposit_action,
                         recipients=recipients, treasure_report=treasure_report, treasure_active=treasure_active,
                         complete=complete, complete_view_token=token, treasure_selection=treasure_selection,
-                        own_role=own_role, fiche_role=fiche_role, fiche_car=fiche_car,
-                        fiche_pending_mines=fiche_pending_mines), None
+                        own_role=own_role, fiche_role=fiche_role, fiche_car=fiche_car), None
 
 
 def _post(
@@ -216,7 +214,6 @@ def draft_page(
     treasure_report: Optional[PublishedTreasureReport] = None, treasure_active: bool = False,
     complete_view_token: Optional[Callable[[Draft], str]] = None, own_role: Optional[str] = None,
     fiche_role: Optional[str] = None, fiche_car: Optional[int] = None,
-    fiche_pending_mines: frozenset = frozenset(),
 ) -> tuple[Optional[str], Optional[str]]:
     if environ["REQUEST_METHOD"] == "POST":
         return _post(environ, view, account, profile, store, route, foreign_fleets=foreign_fleets,
@@ -225,4 +222,4 @@ def draft_page(
     return _get(environ, view, account, profile, store, route, deposit_href=deposit_href, deposit_action=deposit_action,
                 foreign_fleets=foreign_fleets, recipients=recipients, treasure_report=treasure_report,
                 treasure_active=treasure_active, complete_view_token=complete_view_token, own_role=own_role,
-                fiche_role=fiche_role, fiche_car=fiche_car, fiche_pending_mines=fiche_pending_mines)
+                fiche_role=fiche_role, fiche_car=fiche_car)

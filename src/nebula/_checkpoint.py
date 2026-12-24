@@ -28,7 +28,7 @@ from .knowledge import (
     ActiveMevaMineDetails, ConvertedActiveIndustryMineDetails, ConvertedIndustryMineDetails,
     ConvertedIndustryWorldDetails, ConvertedMiningWorldDetails,
     ConvertedWorldDetails, MevaWorldDetails, MiningWorldDetails, OwnTreasure,
-    RobotIndustryMineDetails, RobotIndustryWorldDetails, RobotMiningWorldDetails, RobotWorldDetails,
+    RobotIndustryMineDetails, RobotActiveIndustryMineDetails, RobotIndustryWorldDetails, RobotMiningWorldDetails, RobotWorldDetails,
     treasure_order_available,
     NamedWorldIntel, PlunderedBombedWorldIntel, PlunderedNamedWorldIntel, PlunderedWorldIntel, WorldDetails, WorldIntel,
 )
@@ -133,6 +133,7 @@ _RECORDS = frozenset((
     IndustryMineDetails, ActiveIndustryMineDetails, ActiveMevaMineDetails, ConvertedWorldDetails, Converts,
     ConvertedMiningWorldDetails, ConvertedIndustryWorldDetails, ConvertedIndustryMineDetails, ConvertedActiveIndustryMineDetails,
     RobotWorldDetails, RobotMiningWorldDetails, RobotIndustryWorldDetails, RobotIndustryMineDetails,
+    RobotActiveIndustryMineDetails,
     OwnFleet, OwnPosturedFleet, DetailedFleet, TotalFleet, OwnOutcome, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnUnforeseenOutcome, OwnScore,
     JihadLedger, Jihad, WorldRecord, JihadIntel,
     BombLedger, OwnBombFleet, BombDetailedFleet, BombTotalFleet, BombedWorldIntel,

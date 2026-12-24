@@ -580,8 +580,8 @@ _ROBOT_FORMS = {
     Action.ROBOTS_TO_INDUSTRY: "Phase 6 · Douze robots par industrie, multiple de 12. Le monde garde au moins "
                                "un robot.",
     Action.EMIGRATE_ROBOTS: "Phase 5 · Une unité de production par robot, budget partagé. Le monde garde au "
-                            "moins un robot. Vers votre monde robotisé, les robots s’ajoutent ; vers un monde "
-                            "neutre vu à ce tour, ils sont traités comme une attaque de robots.",
+                            "moins un robot. Vers votre monde robotisé, les robots s’ajoutent ; vers un autre "
+                            "monde, ils sont traités comme une attaque de robots.",
     Action.ROBOT_ATTACK: "Phase 14 · Deux robots par VC, nombre pair, lancés sur le monde d’orbite. Un robot tue "
                          "4 populations, 4 populations tuent un robot ; s’il reste des robots, vous prenez le "
                          "monde avec ses protections. Ordre exclusif : la flotte ne tire ni ne se déplace.",
@@ -1203,7 +1203,6 @@ def render_draft(
     treasure_report: Optional[PublishedTreasureReport] = None, treasure_active: bool = False,
     complete: bool = True, complete_view_token: Optional[str] = None, treasure_selection: Optional[str] = None,
     own_role: Optional[str] = None, fiche_role: Optional[str] = None, fiche_car: Optional[int] = None,
-    fiche_pending_mines: frozenset = frozenset(),
 ) -> str:
     heading = f"Ordres du tour {view.turn + 1:02d}"
     own_treasures = treasure_report.own_treasures if treasure_report is not None else ()
@@ -1214,9 +1213,6 @@ def render_draft(
         if treasure_report is not None else {})
     # Lot Q, bloc E (Q36, NBL-D257) : classe et CAR de la fiche, comme au dépôt (`GameTurns.submit`).
     fiche = {"own_role": fiche_role, "own_car": fiche_car}
-    if fiche_pending_mines:
-        # Seconde revue de S1 (NBL-D318) : registre minier propre, comme au dépôt (NBL-D307) ; `complet/1` seulement.
-        fiche["own_pending_mines"] = fiche_pending_mines
     # Lot Q, bloc F (Q41) : seulement pour un lot que le dépôt accepterait.
     exposures = ()
     simulation = (preview(view, profile, draft.orders, foreign_fleets=foreign_fleets, **treasure_validation, **fiche)

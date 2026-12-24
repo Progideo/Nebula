@@ -32,7 +32,7 @@ import partie_complete_mesure as M
 from test_publication import STATE as OLD_STATE
 from test_turns import H, TICK
 
-CODE = "surpopulation_et_mine_hors_tranche"
+CODE = "surpopulation_a_l_arrivee"
 
 
 def ids(orders):
@@ -85,12 +85,13 @@ class FallbackTests(unittest.TestCase):
         return {o.id: unforeseen_code(o) for o in result.outcomes if unforeseen_code(o)}
 
     def test_cas_reel_les_autres_ordres_jouent(self):
-        # L'émigration dépasse la limite de population d'une mine : aucune règle codée (PC19).
+        # L'émigration dépasse la limite de population de plus de dix (R02 § IV.6 p. 21).
         target = self.home.links[0]
         state = replace(self.state, worlds=tuple(
-            retyped_world(w, mining=False, population=3, cap=3, mining_capacity=2, owner=None) if w.id == target else w
+            retyped_world(w, mining=False, population=3, cap=3, owner=None) if w.id == target
+            else replace(w, population=40, cap=100, industries=20, mp=60) if w.id == self.home.id else w
             for w in self.state.worlds))
-        crowd = self.emigrate("foule", 2)
+        crowd = self.emigrate("foule", 11)
         with self.assertRaisesRegex(UnsupportedScenario, CODE):
             engine_turn(state, M.frozen(state, (self.industry, crowd)), self.draw)
         result = self.resolve(self.industry, crowd, state=state)

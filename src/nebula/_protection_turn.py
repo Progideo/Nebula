@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Optional
 
 from types import MappingProxyType
 
-from ._combat_turn import IDLE_TARGET, _DEFENCE, _force, attack_power, jihad_bonus, split_grouped_loss
+from ._combat_turn import IDLE_SHOOTER, IDLE_TARGET, _DEFENCE, _force, attack_power, jihad_bonus, split_grouped_loss
 from .duel import NavalForce, resolve_concentrated, resolve_exchange
 
 if TYPE_CHECKING:
@@ -87,12 +87,10 @@ def plan_protection_shots(orders, worlds, fleets, players, *, mixed: bool = Fals
         return _concentrated_protection_shots(orders, worlds, fleets, players, mixed=mixed, jihads=jihads, idle=idle)
     shots = []
     for order in orders:
-        fleet = fleets[order.subject]
-        world = worlds[fleet.world]
-        if (world.kind != "ordinaire" or world.mining_capacity or world.owner in (None, order.player)):
-            raise ProtectionOutsideSlice("protections_non_admissibles_au_poids_14")
-        if not (fleet.vc + fleet.vt):
-            raise ProtectionOutsideSlice("tir_protections_flotte_vide_hors_tranche")
+        fleet, world = _admissible(order, worlds, fleets, players)
+        if fleet is None:
+            shots.append(ProtectionShot(order, world.id, world.owner, 0, 0, IDLE_SHOOTER))
+            continue
         if idle and not (world.vi + world.vp):
             shots.append(ProtectionShot(order, world.id, world.owner, 0, 0, IDLE_TARGET))
             continue
@@ -104,12 +102,18 @@ def plan_protection_shots(orders, worlds, fleets, players, *, mixed: bool = Fals
     return tuple(shots)
 
 
-def _admissible(order, worlds, fleets):
+def _admissible(order, worlds, fleets, players):
+    """NBL-D347, NBL-D348 : avec le joueur neutre parmi `players`, un monde neutre ou minier se vise aussi, et le tir
+    d'une flotte vide est sans effet (la flotte rendue est alors `None`)."""
     fleet = fleets[order.subject]
     world = worlds[fleet.world]
-    if (world.kind != "ordinaire" or world.mining_capacity or world.owner in (None, order.player)):
+    complete = None in players
+    if (world.kind != "ordinaire" or world.mining_capacity and not complete or world.owner == order.player
+            or world.owner not in players):
         raise ProtectionOutsideSlice("protections_non_admissibles_au_poids_14")
     if not (fleet.vc + fleet.vt):
+        if complete:
+            return None, world
         raise ProtectionOutsideSlice("tir_protections_flotte_vide_hors_tranche")
     return fleet, world
 
@@ -117,8 +121,12 @@ def _admissible(order, worlds, fleets):
 def _concentrated_protection_shots(orders, worlds, fleets, players, *, mixed, jihads, idle=False):
     """NBL-D168 : même contrôle par ordre que le tir seul, puis un calcul commun par monde visé."""
     groups = defaultdict(list)
+    unable = set()
     for order in orders:
-        fleet, world = _admissible(order, worlds, fleets)
+        fleet, world = _admissible(order, worlds, fleets, players)
+        if fleet is None:
+            unable.add(order.id)
+            continue
         groups[world.id].append(order)
     parts = {}
     empty = set()
@@ -138,7 +146,8 @@ def _concentrated_protection_shots(orders, worlds, fleets, players, *, mixed, ji
         vi_shares, vp_shares = split_grouped_loss(vi, powers), split_grouped_loss(vp, powers)
         for o in group:
             parts[o.id] = (vi_shares[o.subject], vp_shares[o.subject])
-    return tuple(ProtectionShot(o, fleets[o.subject].world, worlds[fleets[o.subject].world].owner, 0, 0, IDLE_TARGET)
-                 if fleets[o.subject].world in empty else
+    return tuple(ProtectionShot(o, fleets[o.subject].world, worlds[fleets[o.subject].world].owner, 0, 0,
+                                IDLE_SHOOTER if o.id in unable else IDLE_TARGET)
+                 if o.id in unable or fleets[o.subject].world in empty else
                  ProtectionShot(o, fleets[o.subject].world, worlds[fleets[o.subject].world].owner, *parts[o.id])
                  for o in orders)

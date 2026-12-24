@@ -168,25 +168,25 @@ def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
         # Lot O (NBL-D214) : un mouvement croisant peut subir lui-même une embuscade ordinaire, calculée sans le
         # trajet croisé (il ne fait que le croiser, NBL-D208 ; « chacune se prendra les dégâts », § VII.1.5 p. 40), si
         # son propre trajet remplit la condition de NBL-D213 : seule son auteure y reste en guerre, sans `Z m`.
-        if not _clear(order, path, attacks, suppressed, occupants, moving, alliances, tolerated) or any(
-                not _crossing_clear(o, p, attacks, suppressed, occupants, moving, alliances, tolerated)
+        if not _clear(order, path, attacks, suppressed, occupants, moving, alliances, tolerated, None in players) or any(
+                not _crossing_clear(o, p, attacks, suppressed, occupants, moving, alliances, tolerated, None in players)
                 for o, p in moves if o.subject in movers & set(attacks)):
             raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
     return attacks
 
 
-def _crossing_clear(order, path, attacks, suppressed, occupants, moving, alliances, exclusive=None) -> bool:
+def _crossing_clear(order, path, attacks, suppressed, occupants, moving, alliances, exclusive=None, waived=False) -> bool:
     """Lot O (NBL-D214) : mouvement croisant pris en embuscade, admis aux conditions de `_clear` sur son trajet."""
-    return _clear(order, path, attacks, suppressed, occupants, moving, alliances, exclusive)
+    return _clear(order, path, attacks, suppressed, occupants, moving, alliances, exclusive, waived)
 
 
-def _clear(order, path, attacks, suppressed, occupants, moving, alliances, exclusive=None) -> bool:
+def _clear(order, path, attacks, suppressed, occupants, moving, alliances, exclusive=None, waived=False) -> bool:
     """Lots M et O : aucun monde traversé du trajet n'a d'annulation `Z m` ni de flotte immobile d'un autre camp
     autre que tolérée (`_tolerated`).
 
     `exclusive` (lot Q, bloc D, donné avec `extended`) : une flotte dont un ordre exclusif est resté au lot est tolérée
     (Q20, NBL-D242) ; un monde dont l'embuscade est annulée (`Z m`) l'est aussi, avec les flottes du déclarant, que
-    `_plan` a déjà examiné comme hors croisement (Q24, NBL-D245)."""
+    `_plan` a déjà examiné comme hors croisement (Q24, NBL-D245). `waived` (NBL-D352) : `Z m` y retient toutes les flottes."""
     ambush = attacks.get(order.subject)
     if exclusive is None:
         defender = ambush.defender if ambush is not None else None
@@ -196,6 +196,8 @@ def _clear(order, path, attacks, suppressed, occupants, moving, alliances, exclu
         declarer = suppressed.get(ident) if suppressed else None
         if declarer is not None and exclusive is None:
             return False
+        if declarer is not None and waived:
+            continue
         for f in occupants[ident]:
             if f.owner == order.player or f.id in moving or _tolerated(f, defender, order.player, alliances):
                 continue
@@ -228,7 +230,7 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
             declarer = suppressed.get(ident) if suppressed else None
             shield = None
             if declarer is None and site.owner != victim.owner and (site.vi or site.vp):
-                if not extended or site.owner is None:
+                if not extended or site.owner not in players:
                     raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
                 # Lot Q (Q22, NBL-D244) : les VI et VP d'un autre joueur embusquent, sauf alliance déclarée par lui.
                 if (site.owner, victim.owner) not in alliances:
@@ -241,6 +243,8 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
                 crossed.setdefault(victim.id, (order, path, set()))
                 foreign = tuple(f for f in foreign if f.id not in moving)
             if declarer is not None:
+                if None in players:
+                    continue  # NBL-D352 (`complet/1`) : tous les vaisseaux présents laissent passer, pour ce tour.
                 if site.owner != declarer:
                     raise AmbushOutsideSlice("annulation_embuscade_possession_changee_hors_tranche")
                 if any(f.owner != declarer and not f.peaceful and f.id not in exclusive
@@ -265,8 +269,8 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
                 survivor = replace(victim, vc=hulls.vc, vt=hulls.vt, cargo_mp=hulls.cargo)
                 attacks[victim.id] = Ambush(step, ident, defender.id, survivor, damage)
                 continue
-            if any(f.owner is None for f in shooters):
-                # Le joueur neutre embusque (§ VII.2 p. 41), mais sans niveau d'ATT : hors tranche.
+            if any(f.owner not in players for f in shooters):
+                # Le joueur neutre embusque (§ VII.2 p. 41) avec `with_neutral` seulement (NBL-D347).
                 raise AmbushOutsideSlice("embuscade_multiple_ou_neutre_hors_tranche")
             hulls, leg = _strike(step, ident, shooters, shield, current, players)
             if not (hulls.vc + hulls.vt) and not fallback:
@@ -314,6 +318,8 @@ def plan_shield_ambushes(moves, fleets, worlds, players, *, suppressed: Optional
                 continue
             declarer = suppressed.get(ident) if suppressed else None
             if declarer is not None:
+                if None in players:
+                    continue  # NBL-D352 (`complet/1`) : tous les vaisseaux présents laissent passer, pour ce tour.
                 if site.owner != declarer:
                     raise AmbushOutsideSlice("annulation_embuscade_possession_changee_hors_tranche")
                 continue

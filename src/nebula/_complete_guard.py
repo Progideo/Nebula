@@ -85,7 +85,6 @@ HUMAN_UNLOADS = (Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD
 ROBOTIZED_UNLOAD = "dechargement_sur_monde_robotise_hors_tranche"
 MARKET = "propriete_du_marche_hors_tranche"
 TRANSFER_CARGO = "cargaison_transfert_hors_tranche"
-MINE_CROWDING = "surpopulation_et_mine_hors_tranche"
 # Ordres propres qui peuvent changer le propriétaire du monde d'orbite de la flotte (poids 5 à 14).
 OWNER_CHANGERS = (Action.DROP_BOMB, Action.FIRE_POPULATIONS, Action.ROBOT_ATTACK, Action.UNLOAD_ROBOTS)
 
@@ -177,107 +176,6 @@ def transfer_cargo_diagnostics(fleets, fresh, orders, car, player, openings):
     return [("erreur", TRANSFER_CARGO, tuple(sorted(ids)))] if ids else []
 
 
-# Robots du lot qui arrivent sur le monde d'orbite de la flotte (poids 14 et 5).
-ROBOT_LANDINGS = (Action.ROBOT_ATTACK, Action.UNLOAD_ROBOTS)
-ROBOT_MINE_WORKFORCE = "mine_robotisee_main_d_oeuvre_hors_tranche"
-
-
-def meva_robot_mine_diagnostics(fleets, fresh, orders, robotized, pending=frozenset(), player=None):
-    """NBL-D299 : MEVA de recherche minière sur un monde robotisé à industries.
-
-    Le moteur exige d'une mine industrielle robotisée assez de robots pour ses industries et l'extraction maximale
-    (NBL-D76, `check_robots`) : les robots ne croissent pas, la capacité minière monte jusqu'à 10. Une avance minière
-    obtenue par MEVA crée ou relève cette capacité ; pire cas : refus si les robots publiés, moins les robots qui
-    partent (émigrations, transformations du lot), ne couvrent pas industries publiées et construites plus 10.
-
-    NBL-D317 (seconde revue de S1, M-1) : le lot peut aussi détruire lui-même les robots du monde. Pire cas : un tir
-    sur les populations depuis l'orbite (« F_f * P », poids 14) peut les tuer tous (le monde vidé devient neutre et
-    sans mine, mais une perte partielle laisse une mine sans main-d'œuvre) ; des robots lancés ou déchargés sur le
-    monde robotisé d'un autre joueur (« F_f T x R », « F_f D x R ») en détruisent autant qu'eux (§ VI.5.1 p. 32) ; des
-    robots chargés (« F_f C x R ») ou transformés en industries (comptées aussi comme construites) partent. La bombe
-    n'est pas comptée : elle vide le monde, qui devient neutre, et l'avance du propriétaire disparaît (NBL-D42) ;
-    aucune mine ne s'ouvre. La mine s'ouvre jusqu'à six tours après la MEVA : `pending` (mondes du joueur dont une
-    avance attend au registre, `own_pending_mines`, NBL-D307) étend le même contrôle aux lots des tours suivants ; là,
-    seuls les ordres du lot qui retirent des robots ou ajoutent des industries sont refusés, et seulement si le monde
-    couvrait ses industries plus 10 sans le lot (sinon : levée de la base sans ordre).
-    """
-    from .coloniser import INDUSTRY_ACTIONS, MAX_MINING_CAPACITY, ROBOT_TRANSFORMS, EMIGRATIONS
-    built, leaving, cited, wiped = Counter(), Counter(), defaultdict(set), set()
-    for o in orders:
-        amount = o.amount if type(o.amount) is int and o.amount > 0 else 0
-        if o.action in INDUSTRY_ACTIONS:
-            built[o.subject] += amount
-            cited[o.subject].add(o.id)
-        elif o.action in ROBOT_TRANSFORMS or o.action in EMIGRATIONS or o.action is Action.EMIGRATE_ROBOTS:
-            leaving[o.subject] += amount
-            cited[o.subject].add(o.id)
-            if o.action is Action.ROBOTS_TO_INDUSTRY:
-                built[o.subject] += amount // ROBOT_TRANSFORMS[o.action][1]
-        elif o.action is Action.BUILD_ROBOTS:
-            leaving[o.subject] += amount  # NBL-D299, inchangé : compté au pire, sans le citer.
-        elif o.subject in fleets and o.action in (Action.FIRE_POPULATIONS, Action.LOAD_ROBOTS) + ROBOT_LANDINGS:
-            ident = fleets[o.subject].world
-            details = fresh(ident)
-            if o.action in ROBOT_LANDINGS and (details is None or details.owner == player):
-                continue  # Sur son propre monde robotisé, les robots s'ajoutent (renfort).
-            if o.action is Action.FIRE_POPULATIONS or not amount:
-                wiped.add(ident)
-            else:
-                leaving[ident] += amount
-            cited[ident].add(o.id)
-    meva = defaultdict(set)
-    for o in orders:
-        if o.action is Action.MEVA and o.target == "CM" and o.subject in fleets:
-            meva[fleets[o.subject].world].add(o.id)
-    ids = set()
-    for ident in sorted(set(meva) | set(pending)):
-        details = fresh(ident)
-        if details is None or not robotized(details):
-            continue
-        if ident not in meva and (details.owner != player or not cited[ident]):
-            continue
-        industries = details.industries + built[ident]
-        robots = 0 if ident in wiped else details.population - leaving[ident]
-        if not industries or robots >= industries + MAX_MINING_CAPACITY:
-            continue
-        if ident in meva:
-            ids |= meva[ident] | (cited[ident] if details.population >= details.industries + MAX_MINING_CAPACITY
-                                  else set())
-        elif details.population >= details.industries + MAX_MINING_CAPACITY:
-            ids |= cited[ident]
-    return [("erreur", ROBOT_MINE_WORKFORCE, tuple(sorted(ids)))] if ids else []
-
-
-def meva_mine_diagnostics(fleets, fresh, orders, people):
-    """NBL-D294 : MEVA de recherche minière (« F_f MEVA x CM ») sur un monde qui peut rester au-dessus de son plafond.
-
-    L'avance minière peut donner une capacité minière au monde dès les tours suivants sans ordre ; un monde minier
-    au-dessus de son plafond lève (`surpopulation_et_mine_hors_tranche`, invariant de l'instantané, lot S2, PC19).
-    Pire cas : population publiée (aucun excédentaire ne meurt), plus les arrivées du lot (émigrations, déchargements),
-    moins ses départs ; refus si elle dépasse le plafond publié.
-    """
-    from .coloniser import EMIGRATIONS
-    arriving, leaving = Counter(), Counter()
-    for o in orders:
-        amount = o.amount if type(o.amount) is int and o.amount > 0 else 0
-        if o.action in EMIGRATIONS:
-            arriving[o.target] += amount
-            leaving[o.subject] += amount
-        elif o.action in HUMAN_UNLOADS and o.subject in fleets:
-            arriving[fleets[o.subject].world] += people(fleets[o.subject]) if o.amount is None else amount
-    ids = []
-    for o in orders:
-        if o.action is not Action.MEVA or o.target != "CM" or o.subject not in fleets:
-            continue
-        ident = fleets[o.subject].world
-        details = fresh(ident)
-        if details is None or details.mining_capacity:
-            continue
-        if details.population + arriving[ident] - leaving[ident] > details.cap:
-            ids.append(o.id)
-    return [("erreur", MINE_CROWDING, tuple(sorted(ids)))] if ids else []
-
-
 BLACK_HOLE_CARGO = "cargaison_populations_et_trou_noir_hors_tranche"
 
 
@@ -310,94 +208,8 @@ def black_hole_cargo_diagnostics(fleets, orders, holes, people):
     return [("erreur", BLACK_HOLE_CARGO, tuple(sorted(ids)))] if ids else []
 
 
-BOMB_EMPTIED = "bombe_flotte_videe_hors_tranche"
-
-
-def bomb_meva_diagnostics(fleets, orders):
-    """NBL-D313 (revue de S1, M2) : construction de bombe d'une flotte sans VT dont le lot sacrifie des VC en MEVA.
-
-    `_build_bombs` lève `bombe_flotte_videe_hors_tranche` si la flotte a exactement 25 VC et aucun VT au poids 15.
-    `combat_guard` compte les VC au plus bas (publiés, apports certains, moins sondages, transferts sortants et attaque
-    de robots : NBL-D96, NBL-D258) mais pas les MEVA du poids 12, ordre de l'Explorateur que `robotron-combat/1`
-    n'avait pas. Chaque MEVA du lot peut s'appliquer ou être refusée sans perte (NBL-D40) : au pire cas, la flotte
-    arrive à 25 VC juste. Refus de la construction, et des MEVA de la flotte, si la flotte peut n'avoir aucun VT et
-    que ses VC au plus bas, toutes MEVA appliquées, descendent à 25 ou moins alors qu'ils en comptent plus de 25 sans
-    elles (à 25 ou en dessous, `combat_guard` refuse déjà).
-    """
-    from .coloniser import ROBOT_TRANSFORMS
-    meva, builds = defaultdict(list), defaultdict(list)
-    floor, lost = Counter(), defaultdict(Counter)
-    for o in orders:
-        amount = o.amount if type(o.amount) is int and o.amount > 0 else 0
-        if o.action is Action.MEVA and o.subject in fleets:
-            meva[o.subject].append((o.id, amount))
-        elif o.action is Action.BUILD_BOMB and o.subject in fleets:
-            builds[o.subject].append(o.id)
-        elif o.action is Action.BUILD_VC and o.target in fleets:
-            floor[o.target] += amount
-        elif o.action is Action.ROBOTS_TO_VC and o.target in fleets:
-            floor[o.target] += amount // ROBOT_TRANSFORMS[o.action][1]
-        elif o.action is Action.PROBE_VC and o.subject in fleets:
-            lost[o.subject]["vc"] += 1
-        elif o.action is Action.ROBOT_ATTACK and o.subject in fleets:
-            lost[o.subject]["vc"] += amount // 2
-        elif o.action in VESSEL_TRANSFERS:
-            rule = VESSEL_TRANSFERS[o.action]
-            if not rule.source_world and o.subject in fleets:
-                lost[o.subject][rule.source_ship] += amount
-            if o.action is Action.TRANSFER_VC and o.subject in fleets and o.target in fleets:
-                floor[o.target] += amount
-    found = []
-    for ident in sorted(builds):
-        if ident not in meva:
-            continue
-        fleet = fleets[ident]
-        low = fleet.vc + floor[ident] - lost[ident]["vc"]
-        spent = sum(amount for _, amount in meva[ident])
-        if fleet.vt - lost[ident]["vt"] <= 0 and low > 25 and low - spent <= 25:
-            found.append(("erreur", BOMB_EMPTIED, tuple(sorted(builds[ident] + [i for i, _ in meva[ident]]))))
-    return found
-
-
-def pending_mine_crowding_diagnostics(fleets, fresh, orders, pending, people, player):
-    """NBL-D307 (revue de S1, M1) : arrivées sur un monde propre dont une avance minière attend au registre.
-
-    Une MEVA CM d'un tour passé a avancé le compteur d'un monde sans capacité minière (`exploration.mining`, R02
-    § VI.6.2, NBL-D37) : la mine s'ouvre à un tour suivant sans ordre, et un monde minier au-dessus de son plafond lève
-    (`surpopulation_et_mine_hors_tranche`, PC19, lot S2). Le registre est celui du joueur lui-même (ses MEVA, ses
-    mondes) : le dépôt le lit sur la fiche (`own_pending_mines`), comme sa CAR. Sur ces mondes, la limite des arrivées
-    est le plafond publié, sans les dix de tolérance (comme une mine, NBL-D53) : refus au pire cas si la population
-    publiée (aucun excédentaire ne meurt), plus les arrivées du lot (émigrations, déchargements d'humains), moins ses
-    départs, dépasse le plafond publié (un relèvement du plafond par le lot peut être refusé au poids 1 : ignoré).
-    Sans arrivée du lot, rien n'est refusé (levée de la base sans ordre).
-    """
-    from .coloniser import EMIGRATIONS
-    arriving, leaving, cited = Counter(), Counter(), defaultdict(set)
-    for o in orders:
-        amount = o.amount if type(o.amount) is int and o.amount > 0 else 0
-        if o.action in EMIGRATIONS:
-            arriving[o.target] += amount
-            leaving[o.subject] += amount
-            cited[o.target].add(o.id)
-        elif o.action in HUMAN_UNLOADS and o.subject in fleets:
-            site = fleets[o.subject].world
-            arriving[site] += people(fleets[o.subject]) if o.amount is None else amount
-            cited[site].add(o.id)
-    ids = set()
-    for ident in sorted(pending):
-        details = fresh(ident)
-        if (details is None or details.owner != player or details.mining_capacity or not arriving[ident]):
-            continue
-        if details.population + arriving[ident] - leaving[ident] > details.cap:
-            ids |= cited[ident]
-    return [("erreur", MINE_CROWDING, tuple(sorted(ids)))] if ids else []
-
-
-def complete_diagnostics(view, orders, *, own_role=None, own_car=None, own_pending_mines=frozenset()):
+def complete_diagnostics(view, orders, *, own_role=None, own_car=None):
     """Refus et conditions du dépôt propres à `complet/1` (lot S1-c), sur la vue publiée et la fiche.
-
-    `own_pending_mines` (NBL-D307) : mondes du joueur dont une avance minière attend au registre de l'Explorateur
-    (donnée propre, lue par le dépôt sur l'instantané comme la CAR de la fiche).
 
     Rend une liste de (gravité, code, ordres) ; `knowledge.validate` les convertit en diagnostics.
     """
@@ -418,17 +230,7 @@ def complete_diagnostics(view, orders, *, own_role=None, own_car=None, own_pendi
     found += robotized_unload_diagnostics(fleets, fresh, orders, robotized)
     if own_role == "marchand":
         found += market_diagnostics(fleets, fresh, orders, _openings)
-    found += meva_mine_diagnostics(fleets, fresh, orders, carried_people)
-    found += meva_robot_mine_diagnostics(fleets, fresh, orders, robotized, own_pending_mines, view.player)
     found += transfer_cargo_diagnostics(fleets, fresh, orders, own_car, view.player, _openings)
     found += black_hole_cargo_diagnostics(fleets, orders, {w.id for w in view.worlds if isinstance(w, BlackHoleIntel)},
                                           carried_people)
-    found += bomb_meva_diagnostics(fleets, orders)
-    crowded = pending_mine_crowding_diagnostics(fleets, fresh, orders, own_pending_mines, carried_people, view.player)
-    # Un même ordre n'est pas cité deux fois sous le même code (NBL-D294 et NBL-D307).
-    known = {i for _, code, ids in found if code == MINE_CROWDING for i in ids}
-    for severity, code, ids in crowded:
-        rest = tuple(i for i in ids if i not in known)
-        if rest:
-            found.append((severity, code, rest))
     return found

@@ -8142,7 +8142,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   recalculé.
 - **Générateur** : noms tirés par défaut, mines favorisées ; `--sans-noms` rend les tirages antérieurs. Oracle
   `oracle_noms`, contrefaçons `nom:*`.
-- **Limite** : le format texte d'une mine nommée relève de PC32 (lot S3).
+- **Limite** : le format texte d'un monde minier nommé relève de PC32 (lot S3).
 - **Tests** : `tests/test_partie_complete_noms.py`.
 
 ## NBL-D334 — Lot S2, bloc 1 : robots contre une population qui compte des convertis (acceptée le 23 décembre 2026)
@@ -8342,6 +8342,71 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   plus de sept jours après sa mise en file.
 - **Exploitation** : `docs/hebergement.md`. Aucun déploiement ni envoi réel sans l'accord du propriétaire.
 - **Tests** : `tests/test_service.py`.
+
+## NBL-D346 — Les VC du neutre bloquent un monde industriel (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § IV.7 p. 22 (blocage par les VC ennemis) ; § VII.2 p. 41 (le neutre est en guerre avec tous).
+- **Défaut** : une flotte neutre armée sur un monde industriel possédé arrêtait la partie, même sans aucun ordre.
+- **Décision** : ses VC comptent comme ceux d'un ennemi, quelle que soit la posture publiée ; les VI, VP et VC propres couvrent.
+  Tous les profils : seule une levée disparaît.
+- **Tests** : `tests/test_industry_blockade.py`, `tests/test_regles_neutre_mines_robots.py`.
+
+## NBL-D347 — Le neutre combat, au niveau 1 (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § VII.1.1 p. 36 (tirs sur les mondes et les flottes) ; § VII.1.5 p. 40 (embuscade) ; § VII.2 p. 41.
+- **Décision** (`complet/1`) : on peut tirer sur les VI, VP, populations, industries et flottes du neutre, sans l'avoir d'abord
+  attaqué par un autre moyen. Ses VI, VP et VC embusquent un trajet. R02 ne donne pas ses niveaux : ATT et DEF 1 (choix du
+  projet, le niveau de départ des joueurs). Il ne marque aucun point ; ceux du tireur suivent le barème ordinaire de sa classe.
+- **Ordre des effets** : un monde vidé par un tir du poids 14 est neutre quand ses protections embusquent ensuite.
+- **Dépôt** : une flotte en guerre peut partir vers un monde inconnu et traverser un monde occupé. Ces refus prudents, sans
+  source, retiraient des coups que R02 permet.
+- **Tests** : `tests/test_regles_neutre_mines_robots.py`.
+
+## NBL-D348 — Une mine suit les règles des autres mondes (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § III.1.6 p. 8 ; § V.3 pp. 23-24 ; § VI.5.1 pp. 31-32 ; § VII.1.1 p. 36. Aucune n'excepte les mondes miniers.
+- **Décision** (`complet/1`) : tirs, attaque et émigration de robots, chargement et déchargement de populations y sont admis. Le
+  compteur suit le propriétaire : supprimé si le monde devient neutre, reparti à 1 s'il est pris (NBL-D09).
+- **Mine robotisée** : la réserve de NBL-D76 (industries plus dix robots) disparaît ; NBL-D13 partage les robots comme des
+  habitants. Les refus de NBL-D299, D307 et D317 et la lecture du registre minier par le dépôt (NBL-D318) sont retirés. Le
+  rapport publie au propriétaire l'activité de sa mine robotisée, comme pour une mine humaine, et le dépôt la lit.
+- **Remplace** pour ce profil les parties « mine hors tranche » de NBL-D83, D93, D113, D127, D151 et D236.
+- **Tests** : `tests/test_regles_neutre_mines_robots.py`, `tests/test_partie_complete_revue.py`.
+
+## NBL-D349 — Une mine peut être surpeuplée (acceptée le 24 décembre 2026)
+
+- **Source** : R02 § IV.6 p. 21 (dix habitants au-dessus du plafond, chacun meurt une fois sur deux au tour suivant).
+- **Décision** (`complet/1`) : la même tolérance de dix vaut pour une mine. C'était le premier cas d'ordre sans effet.
+- **Tests** : `tests/test_regles_neutre_mines_robots.py`, `tests/test_partie_complete_revue.py`.
+
+## NBL-D350 — Robots chez autrui, flotte entière en robots ou en bombe (acceptée le 24 décembre 2026)
+
+- **Sources** : R02 § IV.2 p. 15 et § VII.4 p. 44 (robots émigrés « traités comme une attaque de robots ») ; § VI.5.1
+  pp. 31-32 ; § VII.1.4 p. 39 (bombe portée par « une flotte vide (sans vaisseaux) »).
+- **Décision** (`complet/1`) : des robots émigrent vers le monde d'un autre joueur, ou vers son propre monde humain, et y
+  attaquent. Une flotte peut se transformer en entier en robots, ou garder sa seule bombe après l'avoir payée de 25 VC ;
+  vide, elle suit l'étape de capture (NBL-D15).
+- **MP à bord** : ce qui ne tient plus est perdu, comme au sondage (NBL-D10) ; choix du projet.
+- **Remplace** pour ce profil la partie hors tranche de NBL-D93, D96 et D102, et NBL-D313.
+- **Tests** : `tests/test_regles_neutre_mines_robots.py`, `test_partie_complete_revue.BombMevaTests`.
+
+## NBL-D351 — Un monde vidé par son propriétaire devient neutre (acceptée le 24 décembre 2026)
+
+- **Source** : R02 § VII.4 p. 44 (un monde sans population est neutre).
+- **Décision** (`complet/1`) : émigrer toute sa population, ou transformer tous ses robots, est permis. Le monde devient neutre
+  aussitôt ; les ordres suivants de l'ancien propriétaire sur lui restent sans effet, avec un motif de possession. Des
+  vaisseaux versés aux VI ou VP d'un monde neutre le restent aussi (`possession_requise`). L'aperçu prévient que le monde
+  deviendra neutre.
+- **Remplace** pour ce profil NBL-D80 et NBL-D91.
+- **Tests** : `tests/test_regles_neutre_mines_robots.py`.
+
+## NBL-D352 — « Z m » vaut pour tous les vaisseaux du monde et pour tout le tour (acceptée le 24 décembre 2026)
+
+- **Source** : R02 § VII.1.5 p. 40 et § VII.3.5 p. 43 (« tous les vaisseaux s'y trouvant (VI, VP, VC et VT) reçoivent l'ordre
+  de laisser passer tout le monde » ; la désactivation dure le tour).
+- **Décision** (`complet/1`) : l'ordre reste acquis si le monde change ensuite de propriétaire, et il retient aussi les flottes
+  des autres joueurs et du neutre. Ces deux cas levaient, et le repli annulait alors le trajet d'un tiers.
+- **Tests** : `tests/test_regles_neutre_mines_robots.py`.
 
 ## Hors périmètre de la référence documentaire
 
