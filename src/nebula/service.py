@@ -5,6 +5,10 @@
     python3 -m nebula.service etat DOSSIER
     python3 -m nebula.service lien DOSSIER PSEUDONYME
     python3 -m nebula.service sauver DOSSIER COPIE
+    python3 -m nebula.service ouvrir DOSSIER --adresse https://exemple.org --administrateur courriel@exemple.org
+
+`ouvrir` crée un site à inscriptions, qui porte plusieurs parties (`nebula.site`, NBL-D404). `servir`, `etat`, `lien` (avec
+une adresse de courriel) et `sauver` reconnaissent ce dossier. Les autres commandes portent sur une partie seule.
 
 Le service écoute en HTTP simple, derrière un serveur frontal qui porte le certificat. Sans réglages SMTP, aucun
 courriel ne part : tous attendent dans la file.
@@ -37,7 +41,7 @@ from .durable_drafts import DurableDraftStore
 from .launch import Seat, prepare_start
 from .local_pilot import provision_pilot
 from .nbt import MAX_BYTES
-from .notices import NoticeLedger
+from .notices import NoticeLedger, early_reminder
 from .runner import ScheduledOpening, run_scheduled_cycle
 from .turns import _utc
 from .web import create_app
@@ -122,6 +126,18 @@ def read_players(path: Path) -> tuple[dict, ...]:
     return tuple(rows)
 
 
+def write_game(folder: Path, settings: Settings, seats: tuple[Seat, ...], first_deadline: datetime, *,
+               worlds: Optional[int] = None, clock: Callable[[], datetime] = _now, seed: Optional[int] = None) -> None:
+    """Écrit les fichiers de jeu dans un dossier existant, sans compte ni courriel."""
+    start, treasures = prepare_start(settings.name, seats, worlds=worlds, seed=seed)
+    provision_pilot(folder / _GAME, start, COMPLETE_PROFILE, first_deadline, "tour-1", clock=clock,
+                    treasure_setup=treasures).close_connection()
+    NoticeLedger(folder / _NOTICES).__exit__()
+    DurableDraftStore.create(folder / _DRAFTS)
+    DurableConversations.create(folder / _TALKS, GameSource(folder / _GAME, clock), clock)
+    (folder / _SETTINGS).write_text(json.dumps(vars(settings), ensure_ascii=False), "utf-8")
+
+
 def create_game(folder: Path, settings: Settings, players: tuple[dict, ...], first_deadline: datetime, *,
                 worlds: Optional[int] = None, clock: Callable[[], datetime] = _now, seed: Optional[int] = None) -> None:
     """Crée tout le dossier, ou rien. Les courriels d'accueil attendent dans la file."""
@@ -134,16 +150,11 @@ def create_game(folder: Path, settings: Settings, players: tuple[dict, ...], fir
         staged = Path(private) / "partie"
         staged.mkdir(mode=0o700)
         access = AccessStore.create(staged / _ACCESS, clock=clock)
+        # Contrôle de l'adresse publique : invalide, elle est refusée avant la création.
+        with_access(None, access, settings.base_url, secure=settings.secure)
         seats = tuple(Seat(access.invite(row["courriel"]), row["pseudonyme"], row["classe"], row.get("tour_final", 20))
                       for row in players)
-        start, treasures = prepare_start(settings.name, seats, worlds=worlds, seed=seed)
-        provision_pilot(staged / _GAME, start, COMPLETE_PROFILE, first_deadline, "tour-1", clock=clock,
-                        treasure_setup=treasures).close_connection()
-        NoticeLedger(staged / _NOTICES).__exit__()
-        DurableDraftStore.create(staged / _DRAFTS)
-        DurableConversations.create(staged / _TALKS, GameSource(staged / _GAME, clock), clock)
-        (staged / _SETTINGS).write_text(json.dumps(vars(settings), ensure_ascii=False), "utf-8")
-        build_site(staged, clock=clock)  # Une adresse publique invalide est refusée avant la création.
+        write_game(staged, settings, seats, first_deadline, worlds=worlds, clock=clock, seed=seed)
         limit = _utc(first_deadline).strftime("%d/%m/%Y à %H h %M (UTC)")
         for seat in seats:
             access.queue_mail(seat.account, "Nebula : la partie commence",
@@ -163,48 +174,64 @@ def _next_deadline(previous: datetime, hours: int, now: datetime) -> datetime:
     return previous + step * max(1, -(-late // step))
 
 
-def advance(folder: Path, *, clock: Callable[[], datetime] = _now) -> int:
-    """Clôt, résout, publie et ouvre ce qui est dû, puis met les avis en file. Rend le nombre d'avis ajoutés."""
+def advance(folder: Path, *, clock: Callable[[], datetime] = _now, access: Optional[AccessStore] = None,
+            title: str = "Nebula") -> int:
+    """Clôt, résout, publie et ouvre ce qui est dû, puis met les avis en file. Rend le nombre d'avis ajoutés.
+
+    `access` : les comptes du site qui porte la partie ; sinon ceux du dossier.
+    """
     settings = Settings.read(folder)
     with DurableGame.reopen(folder / _GAME, clock=clock) as game, NoticeLedger(folder / _NOTICES) as ledger:
         app, _, _ = game._read()
         number = max(app._turns)
         opening = ScheduledOpening(_next_deadline(app._turns[number].deadline, settings.turn_hours, clock()),
                                    f"tour-{number + 1}")
-        run_scheduled_cycle(game, ledger, number, opening)
-        access = AccessStore.reopen(folder / _ACCESS, clock=clock)
-        return queue_notices(game, ledger, access, settings.base_url)
+        early = early_reminder(settings.turn_hours)
+        run_scheduled_cycle(game, ledger, number, opening, early=early)
+        if access is None:
+            access = AccessStore.reopen(folder / _ACCESS, clock=clock)
+        return queue_notices(game, ledger, access, settings.base_url, title=title, early=early)
+
+
+def game_app(folder: Path, *, clock: Callable[[], datetime] = _now, home: Optional[str] = None):
+    """Les écrans d'une partie, sans la connexion : l'appelant fournit un `REMOTE_USER` vérifié."""
+    source = GameSource(folder / _GAME, clock)
+    return create_app(source, drafts=DurableDraftStore.reopen(folder / _DRAFTS), clock=clock, enable_submissions=True,
+                      enable_diplomacy=True, enable_archive=True,
+                      conversation_store=DurableConversations.reopen(folder / _TALKS, source, clock),
+                      annexes=Annexes.open(folder / _ANNEXES, clock=clock), home=home)
+
+
+def with_health(app):
+    def answer(environ, start_response):
+        if environ.get("PATH_INFO") == "/sante":
+            start_response("200 OK", [("Content-Type", "text/plain; charset=utf-8"), ("Content-Length", "2")])
+            return [b"ok"]
+        return app(environ, start_response)
+
+    return answer
 
 
 def build_site(folder: Path, *, clock: Callable[[], datetime] = _now, mail: bool = True):
     """`mail` : l'envoi des courriels est réglé. Sinon la page de connexion le dit, au lieu de promettre un lien."""
     settings = Settings.read(folder)
-    source = GameSource(folder / _GAME, clock)
-    site = create_app(source, drafts=DurableDraftStore.reopen(folder / _DRAFTS), clock=clock, enable_submissions=True,
-                      enable_diplomacy=True, enable_archive=True,
-                      conversation_store=DurableConversations.reopen(folder / _TALKS, source, clock),
-                      annexes=Annexes.open(folder / _ANNEXES, clock=clock))
-    guarded = with_access(site, AccessStore.reopen(folder / _ACCESS, clock=clock), settings.base_url,
-                          secure=settings.secure, mail=mail)
-
-    def app(environ, start_response):
-        if environ.get("PATH_INFO") == "/sante":
-            start_response("200 OK", [("Content-Type", "text/plain; charset=utf-8"), ("Content-Length", "2")])
-            return [b"ok"]
-        return guarded(environ, start_response)
-
-    return app
+    return with_health(with_access(game_app(folder, clock=clock), AccessStore.reopen(folder / _ACCESS, clock=clock),
+                                   settings.base_url, secure=settings.secure, mail=mail))
 
 
 def run_clock(folder: Path, send, stop: Event, *, clock: Callable[[], datetime] = _now,
-              mail_every: float = MAIL_EVERY, turn_every: float = TURN_EVERY) -> None:
-    """Boucle de fond. Une erreur est journalisée puis réessayée : ni la partie ni le site ne s'arrêtent."""
+              mail_every: float = MAIL_EVERY, turn_every: float = TURN_EVERY,
+              step: Optional[Callable[[], object]] = None) -> None:
+    """`step` remplace l'avancement de la partie du dossier. Boucle de fond. Une erreur est journalisée puis réessayée : ni la partie ni le site ne s'arrêtent."""
     turn_due = mail_due = monotonic()
     while not stop.is_set():
         try:
             if monotonic() >= turn_due:
                 turn_due = monotonic() + turn_every
-                advance(folder, clock=clock)
+                if step is None:
+                    advance(folder, clock=clock)
+                else:
+                    step()
         except Exception:
             _LOG.exception("tour : nouvel essai dans %s s", turn_every)
         try:
@@ -220,19 +247,27 @@ def run_clock(folder: Path, send, stop: Event, *, clock: Callable[[], datetime] 
 
 def serve(folder: Path, host: str, port: int, environ: Mapping[str, str]) -> None:
     from waitress import serve as listen  # Dépendance du conteneur seulement.
+
+    from .site import is_site, open_site
     send = smtp_sender(SmtpSettings.from_environment(environ)) if environ.get("NEBULA_SMTP_HOTE") else None
     if send is None:
         _LOG.warning("aucun réglage SMTP : les courriels attendent dans la file")
-    app, stop = build_site(folder, mail=send is not None), Event()
+    stop = Event()
+    if is_site(folder):
+        app, tasks = open_site(folder, send, stop)
+    else:
+        app, tasks = build_site(folder, mail=send is not None), [lambda: run_clock(folder, send, stop)]
     # Premier processus du conteneur : sans cela, l'ordre d'arrêt serait ignoré jusqu'à l'arrêt forcé.
     signal(SIGTERM, lambda *_: sys.exit(0))
-    worker = Thread(target=run_clock, args=(folder, send, stop), daemon=True)
-    worker.start()
+    workers = [Thread(target=task, daemon=True) for task in tasks]
+    for worker in workers:
+        worker.start()
     try:
         listen(app, host=host, port=port, threads=8, ident=None, max_request_body_size=MAX_BYTES + 4096)
     finally:
         stop.set()
-        worker.join(60)
+        for worker in workers:
+            worker.join(60)
 
 
 # --------------------------------------------------------------------------------------------- exploitation
@@ -258,6 +293,13 @@ def entry_link(folder: Path, pseudonym: str, *, clock: Callable[[], datetime] = 
     return f"{Settings.read(folder).base_url.rstrip('/')}/entrer?jeton={token}"
 
 
+def copy_base(origin: Path, target: Path) -> None:
+    target.touch(mode=0o600)
+    with closing(sqlite3.connect(origin.resolve().as_uri() + "?mode=ro", uri=True)) as source, \
+            closing(sqlite3.connect(target)) as copy:
+        source.backup(copy)
+
+
 def back_up(folder: Path, destination: Path) -> None:
     """Copie cohérente de chaque base, service en marche. Le dossier obtenu se sert tel quel."""
     destination = Path(destination).resolve()
@@ -265,12 +307,10 @@ def back_up(folder: Path, destination: Path) -> None:
         staged = Path(private) / "partie"
         staged.mkdir(mode=0o700)
         for name in _BASES:
-            if name == _ANNEXES and not (folder / name).exists():
+            # Pas de comptes dans une partie portée par un site ; pas de carnet avant la première ouverture.
+            if name in (_ACCESS, _ANNEXES) and not (folder / name).exists():
                 continue
-            (staged / name).touch(mode=0o600)
-            with closing(sqlite3.connect((folder / name).resolve().as_uri() + "?mode=ro", uri=True)) as source, \
-                    closing(sqlite3.connect(staged / name)) as copy:
-                source.backup(copy)
+            copy_base(folder / name, staged / name)
         (staged / _SETTINGS).write_bytes((folder / _SETTINGS).read_bytes())
         if destination.exists():
             raise ValueError("dossier_existant")
@@ -278,9 +318,11 @@ def back_up(folder: Path, destination: Path) -> None:
 
 
 def main(argv=None) -> int:
+    from .site import Site, is_site  # `site` s'appuie sur ce module.
+
     parser = ArgumentParser(prog="nebula.service", description="Héberger une partie de Nebula")
     commands = parser.add_subparsers(dest="command", required=True)
-    parsers = {name: commands.add_parser(name) for name in ("creer", "servir", "etat", "lien", "sauver")}
+    parsers = {name: commands.add_parser(name) for name in ("creer", "ouvrir", "servir", "etat", "lien", "sauver")}
     for sub in parsers.values():
         sub.add_argument("dossier", type=Path)
     parsers["creer"].add_argument("--joueurs", type=Path, required=True)
@@ -289,9 +331,11 @@ def main(argv=None) -> int:
     parsers["creer"].add_argument("--heures-par-tour", type=int, default=72)
     parsers["creer"].add_argument("--nom", default="nebula")
     parsers["creer"].add_argument("--mondes", type=int, help="21 par joueur si absent")
+    parsers["ouvrir"].add_argument("--adresse", required=True)
+    parsers["ouvrir"].add_argument("--administrateur", required=True, help="adresse de courriel")
     parsers["servir"].add_argument("--ecoute", default="127.0.0.1")
     parsers["servir"].add_argument("--port", type=int, default=8000)
-    parsers["lien"].add_argument("pseudonyme")
+    parsers["lien"].add_argument("pseudonyme", help="adresse de courriel pour un site à inscriptions")
     parsers["sauver"].add_argument("copie", type=Path)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -300,8 +344,17 @@ def main(argv=None) -> int:
             create_game(args.dossier, Settings(args.nom, args.adresse, args.heures_par_tour),
                         read_players(args.joueurs), args.premier_tour, worlds=args.mondes)
             print(status(args.dossier))
+        elif args.command == "ouvrir":
+            Site.create(args.dossier, args.adresse, args.administrateur)
+            print(Site(args.dossier).status())
         elif args.command == "servir":
             serve(args.dossier, args.ecoute, args.port, os.environ)
+        elif is_site(args.dossier):
+            site = Site(args.dossier)
+            if args.command == "sauver":
+                site.back_up(args.copie)
+            else:
+                print(site.status() if args.command == "etat" else site.entry_link(args.pseudonyme))
         elif args.command == "etat":
             print(status(args.dossier))
         elif args.command == "lien":

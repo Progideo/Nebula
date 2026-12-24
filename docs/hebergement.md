@@ -60,4 +60,25 @@ Les courriels d'accueil partent dès que le service tourne avec ses réglages d'
   avis peuvent repartir.
 - Journal : `docker compose -f deploy/compose.yaml logs nebula`. Il ne contient ni adresse ni ordre.
 
-Une partie par service. Une seconde partie demande un second dossier, un second port et un second sous-domaine.
+## Ouvrir un site à inscriptions
+
+Un site porte plusieurs parties sur une seule adresse, avec une seule base de comptes (NBL-D404 à D406). Il remplace `creer` :
+
+```sh
+docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse https://nebula.exemple.org \
+  --administrateur admin@exemple.org
+```
+
+Écrire ensuite `NEBULA_DOSSIER=site` dans `deploy/.env`, puis `up -d`. Une partie publique est aussitôt ouverte aux inscriptions.
+
+- **Entrer** : l'administrateur reçoit un lien par courriel, comme un joueur, ou se le fait donner par
+  `exec nebula python -m nebula.service lien site admin@exemple.org`. Sans réglages d'envoi, personne ne peut créer de compte.
+- **Régler** : la page `/admin` porte la durée d'un tour, le délai avant le départ, le nombre de joueurs, les parties privées et
+  le retrait d'un inscrit.
+- **Suivre et sauver** : `etat site`, `sauver site copie-du-jour`, comme pour une partie seule.
+- **Mémoire** : trois parties de 24 joueurs ensemble occupent 420 Mo au tour 9 et grossissent à chaque tour. Le conteneur est limité à
+  1 Go ; pour plusieurs grandes parties, écrire par exemple `NEBULA_MEMOIRE=3g` dans `deploy/.env`.
+- **Journal** : une partie dont le calcul ou la création échoue y figure par son numéro ; les autres continuent.
+
+Un service fait tourner soit une partie seule, soit un site. Une partie créée par `creer` ne se transfère pas dans un site ; pour garder
+les deux, il faut un second port et un second sous-domaine.

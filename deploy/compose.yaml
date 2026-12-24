@@ -9,6 +9,8 @@ services:
     restart: unless-stopped
     # Compte propre à Nebula : le changer dans deploy/.env si le serveur emploie déjà 10001.
     user: "${NEBULA_UID:-10001}:${NEBULA_UID:-10001}"
+    # `partie` : une partie seule. `site`, écrit dans deploy/.env : le site à inscriptions.
+    command: ["servir", "/donnees/${NEBULA_DOSSIER:-partie}", "--ecoute", "0.0.0.0"]
     # Joignable du serveur seulement : Apache porte le certificat et transmet ici.
     ports: ["127.0.0.1:18090:8000"]
     env_file: [{path: ./nebula.env, required: false}]
@@ -17,10 +19,10 @@ services:
     tmpfs: ["/tmp:size=16m,mode=1777"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 1g
+    mem_limit: "${NEBULA_MEMOIRE:-1g}"
     cpus: 2
     pids_limit: 64
-    stop_grace_period: 90s
+    stop_grace_period: 150s
     logging:
       driver: json-file
       options: {max-size: 10m, max-file: "5"}

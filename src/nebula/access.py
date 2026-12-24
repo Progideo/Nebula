@@ -18,6 +18,8 @@ from .turns import _utc
 LINK_LIFETIME = timedelta(minutes=30)
 SESSION_LIFETIME = timedelta(days=30)
 LINKS_PER_HOUR = 5
+# Comptes nouveaux sur tout le site : personne ne peut vider le quota d'envoi avec des adresses inventées.
+SIGNUPS_PER_HOUR, SIGNUPS_PER_DAY = 60, 200
 RETRY_DELAY = timedelta(minutes=5)
 MAIL_LIFETIME = timedelta(days=7)
 _FORMAT = 1
@@ -74,6 +76,7 @@ class AccessStore:
             db.execute("CREATE TABLE mail (id INTEGER PRIMARY KEY AUTOINCREMENT, address TEXT NOT NULL, "
                        "subject TEXT NOT NULL, body TEXT NOT NULL, expires REAL NOT NULL, "
                        "after REAL NOT NULL DEFAULT 0, reserved INTEGER NOT NULL DEFAULT 0)")
+            db.execute("CREATE TABLE signup (created REAL NOT NULL)")
         return store
 
     @classmethod
@@ -103,12 +106,16 @@ class AccessStore:
         """Compte de l'adresse, créé au besoin. Le compte est un numéro privé, jamais l'adresse."""
         address = canonical_address(address)
         with self._transaction() as db:
-            row = db.execute("SELECT account FROM member WHERE address = ?", (address,)).fetchone()
-            if row is not None:
-                return row[0]
-            account = "compte-" + token_hex(8)
-            db.execute("INSERT INTO member VALUES (?, ?)", (account, address))
-            return account
+            return self._member(db, address)
+
+    @staticmethod
+    def _member(db, address: str) -> str:
+        row = db.execute("SELECT account FROM member WHERE address = ?", (address,)).fetchone()
+        if row is not None:
+            return row[0]
+        account = "compte-" + token_hex(8)
+        db.execute("INSERT INTO member VALUES (?, ?)", (account, address))
+        return account
 
     def address(self, account: str) -> Optional[str]:
         with self._transaction() as db:
@@ -121,8 +128,19 @@ class AccessStore:
             db.execute("DELETE FROM session WHERE account = ?", (account,))
             db.execute("UPDATE link SET used = 1 WHERE account = ?", (account,))
 
-    def request_link(self, address: str, entry_url: str) -> bool:
-        """Prépare le courriel de connexion d'une adresse invitée.
+    @staticmethod
+    def _signup_full(db, now: float) -> bool:
+        db.execute("DELETE FROM signup WHERE created <= ?", (now - 86400,))
+        return any(db.execute("SELECT count(*) FROM signup WHERE created > ?", (now - span,)).fetchone()[0] >= limit
+                   for span, limit in ((3600, SIGNUPS_PER_HOUR), (86400, SIGNUPS_PER_DAY)))
+
+    def signup_full(self) -> bool:
+        """Plus aucun compte nouveau pour l'instant. Ne dit rien d'une adresse."""
+        with self._transaction() as db:
+            return self._signup_full(db, self._now())
+
+    def request_link(self, address: str, entry_url: str, *, signup: bool = False) -> bool:
+        """Prépare le courriel de connexion d'une adresse connue. Avec `signup`, une adresse nouvelle reçoit un compte.
 
         Rend `False` si l'adresse n'est pas invitée ou a déjà trop demandé. L'appelant web répond toujours la même chose.
         """
@@ -134,6 +152,10 @@ class AccessStore:
         with self._transaction() as db:
             db.execute("DELETE FROM link WHERE created <= ?", (now - 3600,))
             row = db.execute("SELECT account FROM member WHERE address = ?", (address,)).fetchone()
+            if row is None and signup:
+                if not self._signup_full(db, now):
+                    db.execute("INSERT INTO signup VALUES (?)", (now,))
+                    row = (self._member(db, address),)
             if row is None or db.execute("SELECT count(*) FROM link WHERE account = ?",
                                          row).fetchone()[0] >= LINKS_PER_HOUR:
                 return False

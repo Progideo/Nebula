@@ -176,6 +176,10 @@ textarea { display: block; width: 100%; }
 .joueur form, .joueur label { max-width: 100%; min-width: 0; }
 .joueur .order-form { margin-top: .4rem; }
 body.page section { margin-bottom: .8rem; }
+.enrollment button.discret { background: none; color: var(--muted); font-weight: 500; }
+.enrollment .order-form + p { margin-top: .8rem; }
+.tableau .order-form, .ordre > .order-form { margin: 0; }
+.order-form > label + button { margin-top: .4rem; }
 .simulateur { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; margin-bottom: 1rem; }
 .simulateur fieldset { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; border: 1px solid var(--border); border-radius: .5rem; }
 .simulateur fieldset label { display: grid; gap: .15rem; }

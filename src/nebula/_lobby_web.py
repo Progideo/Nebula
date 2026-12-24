@@ -1,0 +1,362 @@
+"""Écrans d'accueil et d'administration des parties (NBL-D404 à D406). Le compte vient de la connexion, jamais du formulaire."""
+
+from hmac import compare_digest, digest
+from html import escape
+from secrets import token_bytes
+from typing import Optional
+
+from ._board_html import plural
+from ._board_style import POLICY, page
+from ._deposit_html import _time
+from ._draft_web import _body, _number, _params
+from .access import AccessStorageError
+from .launch import (
+    MAX_PLAYERS, MAX_TURNS, MAX_WORLDS_PER_PLAYER, MIN_PLAYERS, MIN_TURNS, MIN_WORLDS_PER_PLAYER, WORLDS_PER_PLAYER,
+)
+from .lobby import (
+    CHOICES, LABEL_LIMIT, MAX_DELAY_DAYS, MAX_TURN_DAYS, PSEUDONYM_LIMIT, Entry, Game, Lobby, LobbyError, Rules, State,
+)
+from .publication import PlayerAccessDenied
+from .start_setup import CLASSIC_ROLES
+from .web import _response
+
+_BODY_LIMIT = 32768  # Une liste d'adresses à inviter est longue.
+_DEFAULT_TURNS = 20
+_STATES = {State.OPEN: "Inscriptions ouvertes", State.LAUNCHING: "Départ en cours", State.RUNNING: "En cours",
+           State.ENDED: "Terminée", State.CANCELLED: "Annulée"}
+_NOTICES = {
+    "inscrit": "Votre inscription est enregistrée.",
+    "retire": "Vous n’êtes plus inscrit à cette partie.",
+    "reglages": "Les réglages sont enregistrés.",
+    "creee": "La partie privée est créée. Invitez maintenant ses joueurs.",
+    "invites": "Les invitations sont enregistrées. Un courriel part vers chaque nouvel invité.",
+    "joueur_retire": "Le joueur est retiré de la partie. Un courriel le prévient.",
+    "readmis": "Ce joueur peut de nouveau s’inscrire.",
+    "lancee": "La partie démarre. L’univers est créé dans la minute.",
+    "annulee": "La partie est annulée. Un courriel prévient ses invités.",
+}
+_ERRORS = {
+    "pseudonyme": f"Choisissez un pseudonyme de {PSEUDONYM_LIMIT} caractères au plus, sans adresse de courriel.",
+    "pseudonyme_pris": "Ce pseudonyme n’est pas disponible pour cette partie.",
+    "classes": "Choisissez trois classes différentes.",
+    "tour_final": f"Le tour final va de {MIN_TURNS} à {MAX_TURNS}.",
+    "minimum": "Ce nombre minimum de joueurs n’est pas possible pour cette partie.",
+    "complete": "Cette partie est complète et va commencer. La suivante ouvre dans un instant.",
+    "trop_tard": "Cette partie a déjà commencé ou n’existe plus.",
+    "joueurs": f"Le nombre de joueurs va de {MIN_PLAYERS} à {MAX_PLAYERS}, et le minimum ne dépasse pas le maximum.",
+    "duree_du_tour": f"Un tour dure de 1 à {MAX_TURN_DAYS} jours.",
+    "delai": f"Le délai va de 1 à {MAX_DELAY_DAYS} jours.",
+    "mondes": f"Il faut de {MIN_WORLDS_PER_PLAYER} à {MAX_WORLDS_PER_PLAYER} mondes par joueur.",
+    "nom": f"Donnez à la partie un nom de {LABEL_LIMIT} caractères au plus.",
+    "adresses": "Une adresse n’est pas valable : aucune invitation n’est partie.",
+    "pas_assez": "Le nombre d’inscrits ne permet pas de lancer cette partie.",
+}
+
+
+def _pace(days: int) -> str:
+    return "un tour par jour" if days == 1 else f"un tour tous les {days} jours"
+
+
+def summary(game: Game) -> str:
+    """Prochaine partie, pour la page de connexion : aucun nom, un simple nombre."""
+    return (f'<p><strong>{escape(game.label)}</strong> : inscriptions ouvertes, {plural(game.count, "inscrit")} sur '
+            f'{game.maximum} places, {_pace(game.turn_days)}.</p>')
+
+
+def _number_field(name: str, label: str, value, low: int, high: int) -> str:
+    return (f'<label>{label} <input type="number" name="{name}" value="{escape(str(value), quote=True)}" min="{low}" '
+            f'max="{high}" required></label>')
+
+
+def _hidden(**values) -> str:
+    return "".join(f'<input type="hidden" name="{name}" value="{escape(str(value), quote=True)}">'
+                   for name, value in values.items())
+
+
+class LobbyPages:
+    def __init__(self, lobby: Lobby, home: str):
+        self._lobby, self._home, self._secret = lobby, home, token_bytes(32)
+
+    def __call__(self, environ, start_response):
+        method, account = environ["REQUEST_METHOD"], environ["REMOTE_USER"]
+        location = None
+        try:
+            if method == "POST":
+                status, body, location = self._post(environ, account)
+            elif method in ("GET", "HEAD"):
+                status, body = "200 OK", self._get(environ, account)
+            else:
+                status, body = "405 Method Not Allowed", self._screen(account, "Méthode non autorisée", "")
+        except (PlayerAccessDenied, ValueError):
+            status, body = "404 Not Found", self._screen(
+                account, "Page introuvable", "<p>Cette page n’existe pas ou n’est plus à jour.</p>"
+                f'<p><a href="{self._home}/">Revenir aux parties</a></p>')
+        except AccessStorageError:
+            status, body = "503 Service Unavailable", page("Service indisponible", (
+                '<body class="page"><main><h1>Service indisponible</h1><p>Réessayez dans un instant.</p></main></body>'))
+        return _response(start_response, status, body, method=method, forms=True, policy=POLICY, location=location)
+
+    # ----------------------------------------------------------------------------------------- transport
+
+    def _token(self, account: str) -> str:
+        return digest(self._secret, f"nebula/accueil/1/{account}".encode("utf-8"), "sha256").hex()
+
+    def _form(self, account: str, action: str, body: str, button: str, *, style: str = "principal") -> str:
+        return (f'<form method="post" class="order-form" action="{self._home}{action}">{_hidden(jeton=self._token(account))}'
+                f'{body}<button class="{style}">{button}</button></form>')
+
+    def _administrator(self, account: str) -> None:
+        if not self._lobby.is_administrator(account):
+            raise PlayerAccessDenied()
+
+    def _get(self, environ, account: str) -> str:
+        path, query = environ["PATH_INFO"], _params(environ.get("QUERY_STRING", ""), 1024)
+        code = query.pop("avis", None)
+        if path == "/" and not query:
+            return self._lobby_page(account, code)
+        if path == "/admin" and not query:
+            self._administrator(account)
+            return self._admin_page(account, code)
+        if path == "/admin/partie" and query.keys() == {"id"}:
+            self._administrator(account)
+            return self._game_page(account, _number(query["id"]), code)
+        raise PlayerAccessDenied()
+
+    def _post(self, environ, account: str):
+        path = environ["PATH_INFO"]
+        fields = _body(environ, max_fields=12, allow_blank=True, limit=_BODY_LIMIT)
+        if not compare_digest(fields.pop("jeton", "").encode("utf-8"), self._token(account).encode("ascii")):
+            raise PlayerAccessDenied()
+        if path.startswith("/admin"):
+            self._administrator(account)
+        action = {"/inscription": self._enroll, "/retrait": self._withdraw, "/admin/reglages": self._configure,
+                  "/admin/creer": self._create, "/admin/inviter": self._invite, "/admin/retirer": self._remove,
+                  "/admin/readmettre": self._readmit, "/admin/lancer": self._launch,
+                  "/admin/annuler": self._cancel}.get(path)
+        if action is None:
+            raise PlayerAccessDenied()
+        try:
+            target = action(account, fields)
+        except KeyError as error:
+            raise PlayerAccessDenied() from error
+        except LobbyError as error:  # La page revient avec ce que la personne avait saisi.
+            code = error.args[0]
+            if not path.startswith("/admin"):
+                body = self._lobby_page(account, code, fields)
+            elif "partie" in fields:
+                body = self._game_page(account, _number(fields["partie"]), code, fields)
+            else:
+                body = self._admin_page(account, code, fields, path)
+            return "409 Conflict" if code in ("trop_tard", "complete", "pseudonyme_pris") else "400 Bad Request", body, None
+        return "303 See Other", "", f"{self._home}{target}"
+
+    @staticmethod
+    def _count(fields, name: str, code: str) -> int:
+        try:
+            return _number(fields[name], digits=4)
+        except ValueError as error:
+            raise LobbyError(code) from error
+
+    # -------------------------------------------------------------------------------------------- actions
+
+    def _enroll(self, account, fields):
+        number = _number(fields["partie"])
+        minimum = self._count(fields, "minimum", "minimum") if "minimum" in fields else None
+        self._lobby.enroll(account, number, fields["pseudonyme"],
+                           tuple(fields[f"classe{rank}"] for rank in range(1, CHOICES + 1)),
+                           self._count(fields, "tour_final", "tour_final"), minimum)
+        return "/?avis=inscrit"
+
+    def _withdraw(self, account, fields):
+        self._lobby.withdraw(account, _number(fields["partie"]))
+        return "/?avis=retire"
+
+    def _configure(self, _, fields):
+        self._lobby.configure(Rules(self._count(fields, "jours", "duree_du_tour"), self._count(fields, "delai", "delai"),
+                                    self._count(fields, "minimum", "joueurs"), self._count(fields, "maximum", "joueurs")))
+        return "/admin?avis=reglages"
+
+    def _create(self, _, fields):
+        number = self._lobby.create_private(
+            fields["nom"], self._count(fields, "jours", "duree_du_tour"), self._count(fields, "minimum", "joueurs"),
+            self._count(fields, "maximum", "joueurs"), self._count(fields, "mondes", "mondes"))
+        return f"/admin/partie?id={number}&avis=creee"
+
+    def _invite(self, _, fields):
+        number = _number(fields["partie"])
+        self._lobby.invite(number, tuple(fields["adresses"].replace(",", " ").replace(";", " ").split()))
+        return f"/admin/partie?id={number}&avis=invites"
+
+    def _remove(self, _, fields):
+        number = _number(fields["partie"])
+        self._lobby.remove(number, fields["compte"])
+        return f"/admin/partie?id={number}&avis=joueur_retire"
+
+    def _readmit(self, _, fields):
+        number = _number(fields["partie"])
+        self._lobby.readmit(number, fields["compte"])
+        return f"/admin/partie?id={number}&avis=readmis"
+
+    def _launch(self, _, fields):
+        number = _number(fields["partie"])
+        if fields.get("confirmer") != "oui":
+            raise PlayerAccessDenied()
+        self._lobby.launch_private(number)
+        return f"/admin/partie?id={number}&avis=lancee"
+
+    def _cancel(self, _, fields):
+        number = _number(fields["partie"])
+        if fields.get("confirmer") != "oui":
+            raise PlayerAccessDenied()
+        self._lobby.cancel(number)
+        return f"/admin/partie?id={number}&avis=annulee"
+
+    # --------------------------------------------------------------------------------------------- écrans
+
+    def _screen(self, account: str, title: str, body: str, code: Optional[str] = None, active: str = "") -> str:
+        links = [("/", "Parties")] + ([("/admin", "Administration")] if self._lobby.is_administrator(account) else [])
+        nav = "".join(f'<a href="{self._home}{path}"{" aria-current=\"page\"" if path == active else ""}>{text}</a>'
+                      for path, text in links)
+        said = (f'<p class="avis ok" role="status">{_NOTICES[code]}</p>' if code in _NOTICES else
+                f'<p class="avis blocking" role="alert">{_ERRORS[code]}</p>' if code in _ERRORS else "")
+        return page(title, f'<body class="page"><header id="entete"><a class="marque" href="{self._home}/">Nebula</a>'
+                           f'<nav aria-label="Écrans">{nav}</nav><form method="post" action="{self._home}/deconnexion">'
+                           '<button class="discret">Se déconnecter</button></form></header>'
+                           f'<main><h1>{escape(title)}</h1>{said}{body}</main></body>')
+
+    def _lobby_page(self, account: str, code: Optional[str], typed: Optional[dict] = None) -> str:
+        running, ended, waiting = [], [], []
+        for game, entry, removed in self._lobby.for_player(account):
+            if game.state is State.OPEN:
+                values = typed if typed is not None and typed.get("partie") == str(game.id) else None
+                waiting.append(self._open_game(account, game, entry, removed, values))
+            else:
+                (ended if game.state is State.ENDED else running).append(self._own_game(game, entry))
+        body = f'<section><h2>Mes parties en cours</h2>{"".join(running)}</section>' if running else ""
+        body += "".join(waiting)
+        body += f'<section><h2>Mes parties terminées</h2>{"".join(ended)}</section>' if ended else ""
+        return self._screen(account, "Parties", body, code, "/")
+
+    def _own_game(self, game: Game, entry: Entry) -> str:
+        who = f"{escape(entry.pseudonym)}, {entry.role.capitalize()}"
+        if game.state is State.LAUNCHING:
+            return f"<p><strong>{escape(game.label)}</strong> · {who} · l’univers est en cours de création.</p>"
+        when = "" if game.state is State.ENDED else f" · tour {game.turn}, ordres jusqu’au {_time(game.deadline)}"
+        return (f'<p><a class="bouton" href="{self._home}/partie/{game.id}/">{escape(game.label)}</a> {who} · '
+                f'{plural(game.count, "joueur")}{when}</p>')
+
+    def _open_game(self, account: str, game: Game, entry: Optional[Entry], removed: bool, typed: Optional[dict]) -> str:
+        if game.due is None:
+            start = "Partie privée sur invitation. L’administrateur la lance quand il le décide."
+        else:
+            start = (f"Elle commence dès qu’elle réunit {game.maximum} joueurs. À partir du {_time(game.due)}, elle commence "
+                     f"dès qu’au moins {game.minimum} inscrits acceptent le nombre de joueurs atteint.")
+        intro = (f'<section class="enrollment"><h2>{escape(game.label)}</h2><p>{plural(game.count, "inscrit")} sur {game.maximum} '
+                 f'places · {_pace(game.turn_days)}</p><p>{start}</p>')
+        if removed:
+            return f"{intro}<p>L’administrateur vous a retiré de cette partie.</p></section>"
+        if entry is None and game.count >= game.maximum:
+            return f'{intro}<p>{_ERRORS["complete"]}</p></section>'
+        if typed is None:
+            typed = {"pseudonyme": entry.pseudonym, "tour_final": entry.final_turn, "minimum": entry.minimum,
+                     **{f"classe{i}": role for i, role in enumerate(entry.roles, 1)}} if entry is not None else {}
+        roles = "".join(
+            f'<label>{"1re" if rank == 1 else f"{rank}e"} classe souhaitée <select name="classe{rank}" required>'
+            '<option value="">Choisir</option>' + "".join(
+                f'<option value="{role}"{" selected" if typed.get(f"classe{rank}") == role else ""}>{role.capitalize()}</option>'
+                for role in sorted(CLASSIC_ROLES)) + "</select></label>" for rank in range(1, CHOICES + 1))
+        least = "" if game.private else (
+            "<fieldset><legend>Nombre de joueurs</legend>"
+            + _number_field("minimum", "Je joue seulement à partir de ce nombre de joueurs",
+                            typed.get("minimum", game.minimum), game.minimum, game.maximum)
+            + "<p class=\"muted\">Si elle commence avec moins de joueurs, vous êtes inscrit d’office à la suivante.</p></fieldset>")
+        form = self._form(account, "/inscription", (
+            f'{_hidden(partie=game.id)}<fieldset><legend>Votre personnage</legend><label>Pseudonyme <input type="text" '
+            f'name="pseudonyme" value="{escape(str(typed.get("pseudonyme", "")), quote=True)}" maxlength="{PSEUDONYM_LIMIT}" '
+            f'autocomplete="off" required></label>{roles}'
+            + _number_field("tour_final", f"Dernier tour souhaité ({MIN_TURNS} à {MAX_TURNS})",
+                            typed.get("tour_final", _DEFAULT_TURNS), MIN_TURNS, MAX_TURNS)
+            + "<p class=\"muted\">Votre première classe vous est donnée autant que possible : les sept classes sont réparties "
+            f"également. Le dernier tour est la moyenne des souhaits et reste secret.</p></fieldset>{least}"),
+            "M’inscrire" if entry is None else "Enregistrer mes choix")
+        leave = "" if entry is None else self._form(account, "/retrait", _hidden(partie=game.id), "Me désinscrire", style="discret")
+        state = "" if entry is None else '<p class="avis ok">Vous êtes inscrit.</p>'
+        return (f'{intro}{state}{form}{leave}<p class="muted">L’inscription est anonyme : les autres joueurs voient seulement le nombre '
+                'd’inscrits. L’administrateur, lui, voit les inscriptions.</p></section>')
+
+    def _admin_page(self, account: str, code: Optional[str], typed: Optional[dict] = None, path: str = "") -> str:
+        rules = self._lobby.rules()
+        general = typed if typed is not None and path == "/admin/reglages" else {
+            "jours": rules.turn_days, "delai": rules.delay_days, "minimum": rules.minimum, "maximum": rules.maximum}
+        fresh = typed if typed is not None and path == "/admin/creer" else {
+            "nom": "", "jours": rules.turn_days, "minimum": rules.minimum, "maximum": rules.maximum, "mondes": WORLDS_PER_PLAYER}
+
+        def sizes(values):
+            return (_number_field("minimum", "Joueurs au minimum", values.get("minimum", ""), MIN_PLAYERS, MAX_PLAYERS)
+                    + _number_field("maximum", "Joueurs au maximum", values.get("maximum", ""), MIN_PLAYERS, MAX_PLAYERS))
+
+        settings = self._form(account, "/admin/reglages", "<fieldset>" + _number_field(
+            "jours", "Durée d’un tour (jours)", general.get("jours", ""), 1, MAX_TURN_DAYS) + _number_field(
+            "delai", "Délai avant le départ (jours)", general.get("delai", ""), 1, MAX_DELAY_DAYS) + sizes(general) + "</fieldset>",
+            "Enregistrer les réglages")
+        create = self._form(account, "/admin/creer", (
+            f'<fieldset><label>Nom de la partie <input type="text" name="nom" maxlength="{LABEL_LIMIT}" required '
+            f'value="{escape(str(fresh.get("nom", "")), quote=True)}"></label>'
+            + _number_field("jours", "Durée d’un tour (jours)", fresh.get("jours", ""), 1, MAX_TURN_DAYS) + sizes(fresh)
+            + _number_field("mondes", "Mondes par joueur", fresh.get("mondes", ""), MIN_WORLDS_PER_PLAYER, MAX_WORLDS_PER_PLAYER)
+            + "</fieldset>"), "Créer la partie privée")
+        rows = "".join(
+            f'<tr><td><a href="{self._home}/admin/partie?id={g.id}">{escape(g.label)}</a></td><td>{"Privée" if g.private else "Publique"}</td>'
+            f'<td>{_STATES[g.state]}</td><td>{g.count} / {g.maximum}</td><td>{"" if g.turn is None else g.turn}</td></tr>'
+            for g in self._lobby.games())
+        return self._screen(account, "Administration", (
+            '<section><h2>Parties</h2><div class="tableau"><table><thead><tr><th>Nom</th><th>Type</th><th>État</th><th>Joueurs</th>'
+            f'<th>Tour</th></tr></thead><tbody>{rows}</tbody></table></div></section>'
+            '<section class="enrollment"><h2>Réglages généraux</h2><p class="muted">Ils valent pour la partie publique ouverte et les '
+            'suivantes. Une partie commencée garde les siens. Le délai compte depuis l’ouverture des inscriptions.</p>'
+            f'{settings}</section><section class="enrollment"><h2>Nouvelle partie privée</h2>{create}</section>'), code, "/admin")
+
+    def _game_page(self, account: str, number: int, code: Optional[str], typed: Optional[dict] = None) -> str:
+        game, entries, invited, removed = self._lobby.roster(number)
+        waiting = game.state is State.OPEN
+
+        def button(action, who, text):
+            return self._form(account, action, _hidden(partie=number, compte=who), text, style="discret") if waiting else ""
+
+        rows = "".join(
+            f"<tr><td>{escape(address)}</td><td>{escape(e.pseudonym)}</td>"
+            f'<td>{", ".join(role.capitalize() for role in e.roles) if waiting else "masquées"}</td>'
+            f'<td>{"" if game.private else e.minimum}</td><td>{button("/admin/retirer", e.account, "Retirer")}</td></tr>' for e, address in entries)
+        body = (f'<p>{_STATES[game.state]} · {"partie privée" if game.private else "partie publique"} · {game.count} sur '
+                f'{game.maximum} joueurs, {game.minimum} au minimum · {_pace(game.turn_days)}'
+                + (f" · départ possible dès le {_time(game.due)}" if game.due is not None else "")
+                + (f" · tour {game.turn}, clôture le {_time(game.deadline)}" if game.state is State.RUNNING else "") + "</p>"
+                '<section><h2>Inscrits</h2>' + (
+                    '<div class="tableau"><table><thead><tr><th>Adresse</th><th>Pseudonyme</th><th>Classes</th>'
+                    f'<th>{"" if game.private else "Minimum"}</th><th></th></tr></thead><tbody>{rows}</tbody></table></div>'
+                    if entries else "<p>Aucun inscrit pour l’instant.</p>") + "</section>")
+        if waiting and game.private:
+            text = "" if typed is None else escape(typed.get("adresses", ""))
+            body += '<section><h2>Invitations</h2>' + self._form(account, "/admin/inviter", (
+                f'{_hidden(partie=number)}<label>Adresses de courriel, séparées par des espaces, des virgules ou des retours à la ligne '
+                f'<textarea name="adresses" rows="4" required>{text}</textarea></label>'), "Inviter")
+            if invited:
+                body += "<h3>Sans inscription pour l’instant</h3>" + "".join(
+                    f'<div class="ordre">{escape(address)}{button("/admin/retirer", who, "Retirer l’invitation")}</div>'
+                    for who, address in invited)
+            body += "</section>"
+        if waiting and removed:
+            body += "<section><h2>Joueurs retirés</h2>" + "".join(
+                f'<div class="ordre">{escape(address)}'
+                f'{"" if game.private else button("/admin/readmettre", who, "Autoriser de nouveau")}</div>' for who, address in removed)
+            body += ('<p class="muted">Pour faire revenir un joueur, invitez-le de nouveau.</p>' if game.private else "") + "</section>"
+        if waiting and game.private:
+            def confirmed(action, text, label, style="principal"):
+                return self._form(account, action, (f'{_hidden(partie=number)}<label><input type="checkbox" name="confirmer" value="oui" '
+                                                    f'required> {text}</label>'), label, style=style)
+            ready = game.minimum <= game.count <= game.maximum
+            body += "<section><h2>Départ</h2>" + (
+                confirmed("/admin/lancer", f"Commencer avec {plural(game.count, 'joueur')}", "Lancer la partie") if ready else
+                f"<p>Il faut {game.minimum} inscrits au moins pour lancer la partie.</p>")
+            body += confirmed("/admin/annuler", "Annuler définitivement cette partie", "Annuler la partie", "discret") + "</section>"
+        return self._screen(account, game.label, body, code)

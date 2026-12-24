@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from nebula import _checkpoint
 from nebula.durable import DurableGame
@@ -33,7 +34,7 @@ class PartialReadTests(unittest.TestCase):
             advance(game, clock=clock)
 
     def setUp(self):
-        _checkpoint._known_turns.clear()
+        _checkpoint._known_games.clear()
 
     def test_meme_etat_et_meme_texte(self):
         for payload in (*self.payloads, *self.payloads[::-1]):  # Avance, puis revient à un état plus court.
@@ -41,7 +42,7 @@ class PartialReadTests(unittest.TestCase):
             self.assertEqual(_checkpoint._read_checkpoint(payload), whole)
             app, plans = _checkpoint.restore(payload, lambda: self.now)
             self.assertEqual(_checkpoint.capture(app, plans), payload)
-            _checkpoint._known_turns.clear()
+            _checkpoint._known_games.clear()
             self.assertEqual(_checkpoint.capture(app, plans), payload)  # Sans rien de gardé.
             _checkpoint.restore(payload, lambda: self.now)
 
@@ -50,7 +51,16 @@ class PartialReadTests(unittest.TestCase):
         after = _checkpoint._read_checkpoint(self.payloads[2])
         self.assertIs(after.turns[0], before.turns[0])
         self.assertIsNot(after.turns[1], before.turns[1])
-        self.assertEqual(len(_checkpoint._known_turns), 3)
+        self.assertEqual([len(turns) for turns in _checkpoint._known_games.values()], [3])
+
+    def test_deux_parties_ne_se_chassent_pas(self):
+        other = self.payloads[2].replace("Joueur 1", "Joueuse 1")
+        first, second = _checkpoint._read_checkpoint(self.payloads[2]), _checkpoint._read_checkpoint(other)
+        with patch.object(_checkpoint, "_KNOWN_GAMES", 2):
+            self.assertIs(_checkpoint._read_checkpoint(self.payloads[2]).turns[1], first.turns[1])
+            self.assertIs(_checkpoint._read_checkpoint(other).turns[1], second.turns[1])
+            _checkpoint._read_checkpoint(self.payloads[2].replace("Joueur 1", "Autre 1"))
+            self.assertEqual(len(_checkpoint._known_games), 2)
 
     def test_une_alteration_est_vue_apres_une_bonne_lecture(self):
         payload = self.payloads[2]
