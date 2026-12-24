@@ -36,13 +36,15 @@ ne promet aucun envoi : on entre avec la commande `lien`.
 [{"courriel": "joueur@exemple.org", "pseudonyme": "Ariane", "classe": "empereur", "tour_final": 20}]
 ```
 
-Il faut 7 à 9 joueurs et les sept classes : `empereur`, `pirate`, `antiquaire`, `missionnaire`, `robotron`, `explorateur`, `marchand`.
+Il faut 7 à 24 joueurs et les sept classes : `empereur`, `pirate`, `antiquaire`, `missionnaire`, `robotron`, `explorateur`, `marchand`.
 
 ```sh
 docker compose -f deploy/compose.yaml run --rm nebula creer partie --joueurs joueurs.json \
   --adresse https://nebula.exemple.org --premier-tour 2027-01-10T20:00:00+00:00 --heures-par-tour 72
 docker compose -f deploy/compose.yaml up -d
 ```
+
+L'univers est tiré au hasard, avec 21 mondes par joueur (NBL-D402). `--mondes` change ce nombre, de 16 à 30 par joueur.
 
 Les courriels d'accueil partent dès que le service tourne avec ses réglages d'envoi.
 

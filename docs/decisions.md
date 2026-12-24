@@ -8874,6 +8874,34 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Écart connu, laissé de côté** : 4 cas où le propriétaire transforme tous ses robots puis décharge des humains le même tour. L'original n'extrait rien ce tour-là, nous extrayons selon la capacité.
 - **Résout** l'interaction I29 (PC22).
 
+## NBL-D402 — Univers tiré au hasard sur le modèle des parties d'origine (acceptée le 24 décembre 2026)
+
+- **Origine** : demande du propriétaire, le 24 décembre 2026 : « créer tout l'univers de manière aléatoire », « avec des paramètres
+  similaires aux parties de référence », jusqu'à 24 joueurs, en s'appuyant sur « les plans de tous les tours 0 des archives ».
+- **Sources** : comportement observé au tour 0 de 18 parties de 1997 à 2003, de 20 à 32 joueurs. Aucun fichier, nom ni carte n'est repris.
+- **Carte** : 21 mondes par joueur, 71 % des cases d'un tore, 3,4 liaisons par monde. Toutes les liaisons des 18 cartes suivent une
+  ligne, une colonne ou une diagonale : le tirage aussi. Il met 0,85 trou noir par joueur.
+- **Équité** : chaque départ a trois voisins, dix mondes à deux sauts au plus et, sauf impossibilité, dix-huit à trois sauts. Six sauts au
+  moins séparent deux départs. De douze univers, le lanceur garde celui où les richesses proches diffèrent le moins.
+- **Départs** : R02 § III.2 p. 9, soit 30 industries, 100 de plafond, 30 MP, mine de +2, 1 VI et 1 VP, avec 50 habitants. Ils sont tous
+  convertis chez le Missionnaire. Le Robotron a 40 robots à la place. Les dix-huit parties ont ces départs.
+- **Mondes neutres** : tous peuplés, plafond de 1 à 500 (114 en moyenne), 0 à 7 MP, mine de 0 à 9, 1 à 4 industries sur 29 % d'entre
+  eux, VI et VP seulement là où il y a des industries. Flottes neutres vides, 0,9 par monde.
+- **Trésors** : à partir de 20 joueurs, 199 : quatorze noms, treize adjectifs, quatre diamants, quatre mangeurs de points et neuf tomes. La
+  Chose, que le moteur ne connaît pas, manque. Au-dessous, 73 (choix du projet), pour garder environ 0,4 trésor par monde. Le placement
+  `placement-tresors/2` les pose tous sur des mondes neutres. La FAQ U-3 décrit moitié monde, moitié flotte ; les archives, non.
+- **Remplace** la partie, le monde de départ, les autres mondes, l'équité et les trésors de NBL-D344. Les parties déjà créées ne changent pas.
+- **Tests** : `tests/test_service.py`, classe `LaunchTests`.
+
+## NBL-D403 — Une partie rouverte ne relit que ce qui a changé (acceptée le 24 décembre 2026)
+
+- **Origine** : à 24 joueurs, chaque dépôt et chaque étape d'un tour relisaient et réécrivaient tous les tours joués.
+- **Décision** : le processus garde la dernière lecture de chaque tour avec son texte exact. Un tour dont le texte est identique, caractère
+  pour caractère, n'est ni décodé ni recontrôlé ; l'écriture reprend ce texte si le tour est fait des mêmes objets immuables. Un
+  instantané déjà admis n'est pas contrôlé une seconde fois. L'empreinte du fichier est toujours vérifiée en entier.
+- **Sans effet** sur le format du fichier, les règles et la reprise après redémarrage, qui relit tout une fois.
+- **Tests** : `tests/test_reprise_partielle.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

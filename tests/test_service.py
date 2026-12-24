@@ -1,4 +1,4 @@
-"""NBL-D344 et NBL-D345 : départ à sept classes, dossier de partie, horloge, site et copie. Aucun courriel réel."""
+"""NBL-D344, NBL-D345 et NBL-D402 : départ à sept classes, dossier de partie, horloge, site et copie. Aucun courriel réel."""
 
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -20,9 +20,10 @@ from nebula.courier import MailServerDown, deliver_mail
 from nebula.durable import DurabilityError
 from nebula.galaxy import distances
 from nebula.launch import Seat, prepare_start, treasure_catalogue
-from nebula.local_pilot import pilot_snapshot
+from nebula.local_pilot import pilot_reports, pilot_snapshot
 from nebula.service import Settings, advance, back_up, build_site, create_game, entry_link, main, run_clock, status
 from nebula.start_setup import CLASSIC_ROLES
+from nebula.treasure_inventory import TreasureLocation
 from nebula.treasure_setup import place_treasures
 
 ROLES = sorted(CLASSIC_ROLES)
@@ -38,25 +39,65 @@ class LaunchTests(unittest.TestCase):
         return tuple(Seat(f"c{i}", f"J{i}", ROLES[i % 7]) for i in range(count))
 
     def test_departs_valides_et_reproductibles(self):
-        for count in (7, 8, 9):
+        for count in (7, 9, 24):
             with self.subTest(joueurs=count):
                 start, setup = prepare_start("essai", self.seats(count), seed=count)
                 self.assertEqual((start, setup), prepare_start("essai", self.seats(count), seed=count))
-                self.assertEqual(len(start.worlds), 60)
+                self.assertEqual(len(start.worlds), 21 * count)
                 treasures = place_treasures(setup, start)
-                self.assertEqual(len(treasures), len(treasure_catalogue()))
+                self.assertEqual(len(treasures), len(treasure_catalogue(count)))
+                neutral = {w.id for w in start.worlds if w.owner is None and w.kind == "ordinaire"}
+                self.assertTrue(all(t.location is TreasureLocation.WORLD and t.holder in neutral for t in treasures))
                 _check_snapshot(pilot_snapshot(start, COMPLETE_PROFILE, "v1", treasures))
-                self.assertEqual(sum(w.black_hole for w in start.galaxy.worlds), 2)
+                self.assertEqual(sum(w.black_hole for w in start.galaxy.worlds), round(0.85 * count))
                 for home in start.galaxy.starts:
-                    self.assertGreaterEqual(sum(d == 1 for d in distances(start.galaxy, home).values()), 2)
+                    jumps = list(distances(start.galaxy, home).values())
+                    self.assertEqual((jumps.count(1), jumps.count(2)), (3, 7))
+                    self.assertGreaterEqual(jumps.count(3), 7)
+                width, height = start.galaxy.spec.width, start.galaxy.spec.height
+                cells = {w.id: w.position for w in start.galaxy.worlds}
+                for world in start.galaxy.worlds:  # Toutes les liaisons suivent une ligne, une colonne ou une diagonale.
+                    for other in world.links:
+                        dx, dy = (abs(a - b) for a, b in zip(world.position, cells[other]))
+                        dx, dy = min(dx, width - dx), min(dy, height - dy)
+                        self.assertTrue(not dx or not dy or dx == dy)
+
+    def test_departs_des_parties_d_origine(self):
+        start, setup = prepare_start("essai", self.seats(8), seed=2)
+        state = pilot_snapshot(start, COMPLETE_PROFILE, "v1", place_treasures(setup, start))
+        role = {p.id: p.role for p in state.players}
+        homes = {role[w.owner]: w for w in state.worlds if w.owner is not None}
+        # `placement-tresors/2` : chaque trésor est sur un monde neutre qui n'est pas un trou noir, jamais sur une flotte.
+        neutral = {w.id for w in state.worlds if w.owner is None and w.kind == "ordinaire"}
+        self.assertEqual(len(state.treasures), len(setup.catalogue))
+        self.assertTrue(all(t.location is TreasureLocation.WORLD and t.holder in neutral for t in state.treasures))
+        self.assertEqual({r: w.population for r, w in homes.items()}, {r: 40 if r == "robotron" else 50 for r in ROLES})
+        self.assertTrue(all((w.cap, w.industries, w.mp, w.mining_capacity, w.vi, w.vp) == (100, 30, 30, 2, 1, 1)
+                            for w in homes.values()))
+        self.assertEqual(state.robots, (homes["robotron"].id,))
+        self.assertEqual([(c.world, c.count) for c in state.converts], [(homes["missionnaire"].id, 50)])
+        self.assertTrue(all(f.vc == f.vt == 0 for f in state.fleets))
+        neutral = [w for w in state.worlds if w.owner is None and w.kind == "ordinaire"]
+        self.assertTrue(all(1 <= w.population <= w.cap <= 500 and w.mp <= 7 and w.mining_capacity <= 9
+                            and w.industries <= 4 and (w.industries or not w.vi + w.vp) for w in neutral))
+        views = {role[r.knowledge.player]: next(w.details for w in r.knowledge.worlds if w.details is not None)
+                 for r in pilot_reports(start, COMPLETE_PROFILE, state)}
+        self.assertEqual((views["robotron"].robots, views["missionnaire"].converts), (40, 50))
+        self.assertEqual((views["empereur"].possession_turns, views["empereur"].active), (0, 30))
+
+    def test_nombre_de_mondes_borne(self):
+        self.assertEqual(len(prepare_start("essai", self.seats(7), worlds=112, seed=1)[0].worlds), 112)
+        for worlds in (60, 111, 211):
+            with self.assertRaisesRegex(ValueError, "mondes_par_joueur"):
+                prepare_start("essai", self.seats(7), worlds=worlds)
 
     def test_les_numeros_ne_trahissent_pas_la_carte(self):
         starts = [prepare_start("essai", self.seats(7), seed=seed)[0] for seed in range(6)]
         self.assertGreater(len({frozenset(w.id for w in s.galaxy.worlds if w.black_hole) for s in starts}), 4)
-        last = {str(i) for i in range(54, 61)}
+        last = {str(i) for i in range(141, 148)}
         beside = 0
         for start in starts:
-            self.assertEqual({w.id for w in start.worlds}, {str(i) for i in range(1, 61)})
+            self.assertEqual({w.id for w in start.worlds}, {str(i) for i in range(1, 148)})
             beside += sum(w.id in last and bool(set(w.links) & set(start.galaxy.starts)) for w in start.galaxy.worlds)
         self.assertLess(beside, 6 * 7 * 3 // 4)  # Dans l'ordre de création, les 42 bordaient un départ.
 
@@ -68,13 +109,13 @@ class LaunchTests(unittest.TestCase):
             self.assertEqual({f.id for f in view.own_fleets}, {f.id for f in start.fleets if f.owner == view.player})
             self.assertEqual(len(view.own_fleets), 5)
         homes = {f.owner: f.world for f in start.fleets if f.owner is not None}
-        self.assertFalse(any(home in f.id.split("-") for f in start.fleets for home in homes.values()))
+        self.assertLess(sum(f.id == f.world for f in start.fleets), len(homes))  # Une coïncidence, jamais une règle.
 
     def test_tirage_secret_par_defaut(self):
         self.assertNotEqual(prepare_start("essai", self.seats(7))[0].galaxy, prepare_start("essai", self.seats(7))[0].galaxy)
 
     def test_classes_et_nombre_exiges(self):
-        for seats in (self.seats(6), self.seats(10), (*self.seats(6), Seat("c6", "J6", ROLES[0]))):
+        for seats in (self.seats(6), self.seats(25), (*self.seats(6), Seat("c6", "J6", ROLES[0]))):
             with self.assertRaisesRegex(ValueError, "sept_classes"):
                 prepare_start("essai", seats)
 

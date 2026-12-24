@@ -68,7 +68,7 @@ class TreasurePlanTests(TestCase):
     def test_refuse_extras_types_et_catalogues_invalides(self):
         bad = (
             [],
-            document(version="placement-tresors/2"),
+            document(version="placement-tresors/9"),
             document(graine=SEED.upper()),
             document(graine=None),
             document(inconnu="ne-pas-imprimer"),
