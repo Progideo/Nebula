@@ -1,4 +1,4 @@
-"""Écrans d'accueil et d'administration des parties (NBL-D404 à D406). Le compte vient de la connexion, jamais du formulaire."""
+"""Écrans d'accueil et d'administration des parties (NBL-D404 à D407). Le compte vient de la connexion, jamais du formulaire."""
 
 from hmac import compare_digest, digest
 from html import escape
@@ -34,6 +34,10 @@ _NOTICES = {
     "readmis": "Ce joueur peut de nouveau s’inscrire.",
     "lancee": "La partie démarre. L’univers est créé dans la minute.",
     "annulee": "La partie est annulée. Un courriel prévient ses invités.",
+    "admin_ajoute": "Cette adresse est administratrice. Un courriel la prévient.",
+    "admin_retire": "Cette adresse n’est plus administratrice.",
+    "bloquee": "L’adresse est bloquée.",
+    "debloquee": "L’adresse est débloquée.",
 }
 _ERRORS = {
     "pseudonyme": f"Choisissez un pseudonyme de {PSEUDONYM_LIMIT} caractères au plus, sans adresse de courriel.",
@@ -49,6 +53,11 @@ _ERRORS = {
     "mondes": f"Il faut de {MIN_WORLDS_PER_PLAYER} à {MAX_WORLDS_PER_PLAYER} mondes par joueur.",
     "nom": f"Donnez à la partie un nom de {LABEL_LIMIT} caractères au plus.",
     "adresses": "Une adresse n’est pas valable : aucune invitation n’est partie.",
+    "adresse": "Cette adresse de courriel n’est pas valable.",
+    "bloquee": "Cette adresse est bloquée. Débloquez-la d’abord.",
+    "invite_bloque": "Une de ces adresses est bloquée : aucune invitation n’est partie.",
+    "bloquer_administrateur": "Cette adresse est administratrice. Retirez-lui d’abord ce droit.",
+    "soi_meme": "Vous ne pouvez pas vous retirer vous-même. Un autre administrateur peut le faire.",
     "pas_assez": "Le nombre d’inscrits ne permet pas de lancer cette partie.",
 }
 
@@ -132,7 +141,8 @@ class LobbyPages:
         action = {"/inscription": self._enroll, "/retrait": self._withdraw, "/admin/reglages": self._configure,
                   "/admin/creer": self._create, "/admin/inviter": self._invite, "/admin/retirer": self._remove,
                   "/admin/readmettre": self._readmit, "/admin/lancer": self._launch,
-                  "/admin/annuler": self._cancel}.get(path)
+                  "/admin/annuler": self._cancel, "/admin/nommer": self._appoint, "/admin/destituer": self._dismiss,
+                  "/admin/bloquer": self._block, "/admin/debloquer": self._unblock}.get(path)
         if action is None:
             raise PlayerAccessDenied()
         try:
@@ -210,6 +220,22 @@ class LobbyPages:
             raise PlayerAccessDenied()
         self._lobby.cancel(number)
         return f"/admin/partie?id={number}&avis=annulee"
+
+    def _appoint(self, _, fields):
+        self._lobby.add_administrator(fields["adresse"])
+        return "/admin?avis=admin_ajoute"
+
+    def _dismiss(self, account, fields):
+        self._lobby.remove_administrator(account, fields["compte"])
+        return "/admin?avis=admin_retire"
+
+    def _block(self, _, fields):
+        self._lobby.block(fields["adresse"])
+        return "/admin?avis=bloquee"
+
+    def _unblock(self, _, fields):
+        self._lobby.unblock(fields["adresse"])
+        return "/admin?avis=debloquee"
 
     # --------------------------------------------------------------------------------------------- écrans
 
@@ -309,12 +335,33 @@ class LobbyPages:
             f'<tr><td><a href="{self._home}/admin/partie?id={g.id}">{escape(g.label)}</a></td><td>{"Privée" if g.private else "Publique"}</td>'
             f'<td>{_STATES[g.state]}</td><td>{g.count} / {g.maximum}</td><td>{"" if g.turn is None else g.turn}</td></tr>'
             for g in self._lobby.games())
+        administrators, blocked = self._lobby.access_lists()
+
+        def address_form(action, button):
+            value = escape(typed.get("adresse", ""), quote=True) if typed is not None and path == action else ""
+            return self._form(account, action, '<label>Adresse de courriel <input type="text" inputmode="email" name="adresse" '
+                              f'maxlength="254" autocomplete="off" required value="{value}"></label>', button)
+
+        people = "".join(
+            f'<div class="ordre">{escape(address)}'
+            + (" (vous)" if who == account else self._form(account, "/admin/destituer", _hidden(compte=who), "Retirer ce droit",
+                                                          style="discret")) + "</div>" for who, address in administrators)
+        barred = "".join(
+            f'<div class="ordre">{escape(address)}'
+            f'{self._form(account, "/admin/debloquer", _hidden(adresse=address), "Débloquer", style="discret")}</div>'
+            for address in blocked)
         return self._screen(account, "Administration", (
             '<section><h2>Parties</h2><div class="tableau"><table><thead><tr><th>Nom</th><th>Type</th><th>État</th><th>Joueurs</th>'
             f'<th>Tour</th></tr></thead><tbody>{rows}</tbody></table></div></section>'
             '<section class="enrollment"><h2>Réglages généraux</h2><p class="muted">Ils valent pour la partie publique ouverte et les '
             'suivantes. Une partie commencée garde les siens. Le délai compte depuis l’ouverture des inscriptions.</p>'
-            f'{settings}</section><section class="enrollment"><h2>Nouvelle partie privée</h2>{create}</section>'), code, "/admin")
+            f'{settings}</section><section class="enrollment"><h2>Nouvelle partie privée</h2>{create}</section>'
+            '<section class="enrollment"><h2>Administrateurs</h2><p class="muted">Ils ont tous les mêmes droits, y compris celui '
+            f'd’en ajouter ou d’en retirer.</p>{people}{address_form("/admin/nommer", "Ajouter cet administrateur")}</section>'
+            '<section class="enrollment"><h2>Adresses bloquées</h2><p class="muted">Une adresse bloquée ne peut plus se connecter, '
+            's’inscrire ni recevoir de courriel. Elle est retirée des parties qui n’ont pas commencé. Dans une partie en cours, son '
+            f'joueur reste, sans pouvoir donner d’ordres.</p>{barred}{address_form("/admin/bloquer", "Bloquer cette adresse")}'
+            '</section>'), code, "/admin")
 
     def _game_page(self, account: str, number: int, code: Optional[str], typed: Optional[dict] = None) -> str:
         game, entries, invited, removed = self._lobby.roster(number)

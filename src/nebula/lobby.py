@@ -1,4 +1,4 @@
-"""Inscriptions aux parties : réglages du site, partie publique toujours ouverte, parties privées (NBL-D404 à D406).
+"""Inscriptions aux parties : réglages du site, partie publique toujours ouverte, parties privées (NBL-D404 à D407).
 
 Tout tient dans la base des comptes : une inscription, un départ et leurs courriels sont enregistrés ensemble, ou pas du
 tout. Ce module décide qui joue et quand ; `nebula.site` crée ensuite les fichiers de la partie.
@@ -153,6 +153,13 @@ def _within(value, low: int, high: int, code: str) -> int:
     return value
 
 
+def _address(value) -> str:
+    try:
+        return canonical_address(value)
+    except ValueError as error:
+        raise LobbyError("adresse") from error
+
+
 def _check_sizes(minimum, maximum):
     _within(minimum, MIN_PLAYERS, MAX_PLAYERS, "joueurs")
     _within(maximum, minimum, MAX_PLAYERS, "joueurs")
@@ -274,6 +281,12 @@ class Lobby:
         with self._access._transaction() as db:
             return db.execute("SELECT 1 FROM administrator WHERE account = ?", (account,)).fetchone() is not None
 
+    def access_lists(self) -> tuple[list[tuple[str, str]], list[str]]:
+        """Pour l'administrateur : les administrateurs, compte et adresse, puis les adresses bloquées."""
+        with self._access._transaction() as db:
+            return (db.execute("SELECT account, address FROM administrator JOIN member USING (account) ORDER BY address").fetchall(),
+                    [address for address, in db.execute("SELECT address FROM blocked ORDER BY address")])
+
     def roster(self, number: int):
         """Pour l'administrateur : la partie, ses inscrits, les invités sans réponse et les retirés, avec leurs adresses."""
         with self._access._transaction() as db:
@@ -371,6 +384,8 @@ class Lobby:
         invited = 0
         with self._access._transaction() as db:
             game = self._game(db, number, state=State.OPEN, private=True)
+            if any(self._access._is_blocked(db, address) for address in addresses):
+                raise LobbyError("invite_bloque")
             for address in addresses:
                 account = self._access._member(db, address)
                 db.execute("DELETE FROM removed WHERE game = ? AND account = ?", (number, account))
@@ -408,6 +423,46 @@ class Lobby:
             for account, in db.execute("SELECT account FROM invitation WHERE game = ?", (number,)).fetchall():
                 self._mail(db, account, f"Nebula : « {game.label} » est annulée",
                            f"L'administrateur a annulé la partie privée « {game.label} ».\n\n{self._root}/")
+
+    def add_administrator(self, address: str) -> None:
+        """Donne à une adresse les mêmes droits qu'aux autres administrateurs, et la prévient."""
+        address = _address(address)
+        with self._access._transaction() as db:
+            if self._access._is_blocked(db, address):
+                raise LobbyError("bloquee")
+            account = self._access._member(db, address)
+            if db.execute("INSERT OR IGNORE INTO administrator VALUES (?)", (account,)).rowcount:
+                self._mail(db, account, "Nebula : vous êtes administrateur",
+                           "Vous pouvez maintenant administrer Nebula : réglages, parties privées, inscriptions, adresses bloquées."
+                           f"\n\nPour entrer, indiquez cette adresse de courriel sur :\n\n{self._root}/")
+
+    def remove_administrator(self, actor: str, account: str) -> None:
+        """Personne ne se retire soi-même : il reste donc toujours un administrateur, même si deux se retirent ensemble."""
+        with self._access._transaction() as db:
+            if db.execute("SELECT 1 FROM administrator WHERE account = ?", (actor,)).fetchone() is None:
+                raise PlayerAccessDenied()
+            if actor == account:
+                raise LobbyError("soi_meme")
+            if not db.execute("DELETE FROM administrator WHERE account = ?", (account,)).rowcount:
+                raise PlayerAccessDenied()
+
+    def block(self, address: str) -> None:
+        """Bloque une adresse, connue ou non, et la retire des parties non commencées. Une partie commencée la garde."""
+        address = _address(address)
+        with self._access._transaction() as db:
+            if db.execute("SELECT 1 FROM administrator JOIN member USING (account) WHERE address = ?",
+                          (address,)).fetchone() is not None:
+                raise LobbyError("bloquer_administrateur")
+            account = self._access._block(db, address)
+            for table in ("entry", "invitation"):
+                db.execute(f"DELETE FROM {table} WHERE account = ? AND game IN "
+                           "(SELECT id FROM game WHERE state = 'inscription')", (account,))
+
+    def unblock(self, address: str) -> None:
+        """Rend l'accès à une adresse. Ses anciennes inscriptions ne reviennent pas."""
+        with self._access._transaction() as db:
+            if not db.execute("DELETE FROM blocked WHERE address = ?", (address,)).rowcount:
+                raise PlayerAccessDenied()
 
     # -------------------------------------------------------------------------------------------- départ
 
