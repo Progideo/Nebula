@@ -17,6 +17,7 @@ from .publication import OwnArchive, PublishedReport, seed_treasure_reports
 from .refereeing import RefereeTurn
 from .turns import Authorization, BatchRef, ClosedBatch, GameTurns, Mode, Receipt
 from .turns import PlayerTurn, SubmissionResult, TurnFlowError, _utc
+from .turn_account import TurnAccount
 
 
 class DurabilityError(ValueError):
@@ -328,6 +329,10 @@ class DurableGame:
     def report(self, account: str, number: Optional[int] = None) -> PublishedReport:
         app, _, _ = self._read()
         return app.report(account, number)
+
+    def turn_account(self, account: str, number: int) -> Optional[TurnAccount]:
+        app, _, _ = self._read()
+        return app.turn_account(account, number)
 
     def own_archive(self, account: str) -> Optional[OwnArchive]:
         app, _, _ = self._read()

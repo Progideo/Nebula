@@ -521,6 +521,17 @@ class Knowledge(_KnowledgeData):
     """Connaissance déjà publiée, fournie par l'appelant de confiance."""
 
 
+def published_links(worlds: tuple[WorldIntel, ...]) -> dict[str, tuple[str, ...]]:
+    """Voisins de chaque monde publié. Une liaison lue sur un seul de ses deux mondes vaut dans les deux sens (NBL-D413) :
+    un monde signalé, jamais observé, n'en publie aucune lui-même. Un trou noir identifié n'a pas de suite (NBL-D367)."""
+    found: dict[str, set[str]] = {w.id: set(w.links) for w in worlds}
+    for world in worlds:
+        for step in world.links:
+            if step in found:
+                found[step].add(world.id)
+    return {w.id: () if isinstance(w, BlackHoleIntel) else tuple(sorted(found[w.id])) for w in worlds}
+
+
 @dataclass(frozen=True)
 class ProjectedKnowledge(_KnowledgeData):
     """Prochaine vue candidate. Ce type n'est pas accepté à la saisie."""
@@ -632,7 +643,9 @@ def validate(
         diagnostics.extend(Diagnostic("erreur", "declarations_contradictoires", ids)
                            for ids in declaration_conflicts(tuple(o for o in orders if action_supported(profile, o.action))))
     worlds = {w.id: w for w in view.worlds}
-    graph = {w.id: w.links for w in view.worlds} if any(o.action is Action.ROUTE for o in orders) else {}
+    graph = {}
+    if any(o.action is Action.ROUTE for o in orders):
+        graph = published_links(view.worlds) if complete_supported(profile) else {w.id: w.links for w in view.worlds}
     fleets = {f.id: f for f in view.own_fleets}
     # NBL-D384 (`complet/1`) : on construit aussi sur la flotte d'un autre joueur, ou du neutre, en orbite de son monde.
     buildable = ({f.id: f.world for f in foreign_fleets} if complete_supported(profile) else {}) | {

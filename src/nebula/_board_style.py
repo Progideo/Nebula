@@ -186,6 +186,28 @@ body.page section { margin-bottom: .8rem; }
 .simulateur input { width: 6.5rem; }
 .texte { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); padding: .8rem; border-radius: .5rem; }
 .legend .mark { flex: none; }
+.non-envoye { border: 1px solid #ffd287; border-radius: .4rem; padding: .45rem .7rem; color: #ffd287; }
+.non-envoye a { white-space: nowrap; }
+.reperes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .6rem; }
+.reperes li { background: var(--panel); border: 1px solid var(--border); border-radius: .55rem; padding: .5rem .8rem; margin: 0; }
+.reperes span { display: block; color: var(--muted); font-size: .85rem; }
+.reperes strong { font-size: 1.35rem; }
+.reperes .ecart, .tableau .ecart { display: inline; font-size: .82rem; }
+.ecart.plus { color: #9df0b0; } .ecart.moins { color: #ffaaa1; }
+.tours-bilan { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; margin-bottom: 1rem; }
+.ordres-joues { list-style: none; padding: 0; }
+.ordres-joues li { border-top: 1px solid var(--border); padding: .35rem 0; margin: 0; }
+.ordres-joues .rate { box-shadow: -4px 0 0 #ffaaa1; padding-left: .5rem; }
+.ordres-joues small { color: var(--muted); }
+body.page .ordres-joues { columns: 26rem; column-gap: 1.5rem; }
+.ordres-joues li { break-inside: avoid; }
+.evenements { margin-bottom: .6rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: .6rem; align-items: start; }
+.evenement { border: 1px solid var(--border); border-radius: .5rem; padding: .55rem .7rem; font-size: .93rem; }
+.evenement.mien { border-color: var(--accent); }
+.evenement ul { margin: 0; }
+body.page .tableau { margin-bottom: .6rem; }
+body.page .tableau table { font-size: .93rem; }
+.tableau .total > * { font-weight: 700; border-top: 2px solid var(--border); }
 @media (max-width: 60rem) {
   .plateau { grid-template-columns: minmax(0, 1fr); }
   #carte { height: 62vh; }

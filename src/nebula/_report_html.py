@@ -1,7 +1,7 @@
 """Vue HTML du rapport, de la carte et de la fiche latérale."""
 
 from html import escape
-from typing import Callable, Mapping, Optional
+from typing import Callable, Optional
 from urllib.parse import urlencode
 
 from ._player_map import connections, render_map, world_status
@@ -171,8 +171,21 @@ _MOTIVES = {
 }
 
 
-def _report(report: PublishedReport, world_href: Callable[[str], str], labels: Mapping[str, str] = {}) -> str:
-    """`labels` : le texte des ordres du joueur, quand on sait à coup sûr lesquels ont été envoyés."""
+def passage_text(passage) -> str:
+    """Ce qu'une flotte a perdu dans un trou noir, et où elle en est sortie."""
+    people = f", {passage.people_lost} populations ou robots à bord" if passage.people_lost else ""
+    return (f"Passage par le trou noir {passage.entrance}, sortie sur le monde {passage.exit}. Pertes : {passage.vc_lost} VC, "
+            f"{passage.vt_lost} VT et {passage.mp_lost} MP{people}.")
+
+
+def military_levels(report: PublishedReport) -> str:
+    rows = "".join(f'<li>{escape(t.player)} · Défense (DEF) {t.defence}{"" if t.attack is None else f" · Attaque (ATT) {t.attack}"}</li>'
+                   for t in report.known_military)
+    return f"<h3>Niveaux militaires connus</h3><ul>{rows}</ul>" if rows else ""
+
+
+def _report(report: PublishedReport, world_href: Callable[[str], str], *, orders: Optional[str] = None) -> str:
+    """`orders` : le compte rendu des ordres déjà rédigé, à la place de la liste brute."""
     known = {world.id for world in report.knowledge.worlds}
     captures = [
         f'<li>Capture observée · <a href="{world_href(world)}">monde {escape(world)}</a></li>'
@@ -185,10 +198,12 @@ def _report(report: PublishedReport, world_href: Callable[[str], str], labels: M
     else:
         contents.append('<p class="muted">Aucune capture publiée dans ce rapport.</p>')
 
-    if report.orders:
+    if orders is not None:
+        contents.append(orders)
+    elif report.orders:
         rows = []
         for order in report.orders:
-            text = (f'<li>{escape(labels.get(order.id, order.id))} · phase {escape(order.phase)} · '
+            text = (f'<li>{escape(order.id)} · phase {escape(order.phase)} · '
                     f'{"appliqué" if order.applied else "sans effet"}')
             if isinstance(order, OwnBlackHoleOutcome):
                 passage = order.passage
@@ -208,12 +223,7 @@ def _report(report: PublishedReport, world_href: Callable[[str], str], labels: M
     if report.knowledge.encounters:
         players = ", ".join(escape(player) for player in report.knowledge.encounters)
         contents.append(f"<h3>Rencontres publiées</h3><p>{players}</p>")
-    if report.known_military:
-        rows = []
-        for technology in report.known_military:
-            attack = "" if technology.attack is None else f" · Attaque (ATT) {technology.attack}"
-            rows.append(f'<li>{escape(technology.player)} · Défense (DEF) {technology.defence}{attack}</li>')
-        contents.append(f'<h3>Niveaux militaires connus</h3><ul>{"".join(rows)}</ul>')
+    contents.append(military_levels(report))
     if report.jihad is not None:
         jihad = report.jihad
         contents.append(f'<h3>Jihad</h3><p>Déclaré à {escape(jihad.target)} au tour {jihad.declared:02d} · '
@@ -226,12 +236,12 @@ def _report(report: PublishedReport, world_href: Callable[[str], str], labels: M
                             for label, delta in score.motives)
             contents.append(f"<ul>{items}</ul>")
     if report.statistics is not None:
-        contents.append(_statistics(report))
+        contents.append(statistics(report))
     contents.append("</section>")
     return "".join(contents)
 
 
-def _statistics(report: PublishedReport) -> str:
+def statistics(report: PublishedReport, title: str = "h3") -> str:
     """Statistiques du joueur et relevés de ses espions (R02 § IV.4 pp. 18–20)."""
     surveys = {CATEGORIES[survey.category]: survey for survey in report.surveys}
     rows = []
@@ -244,7 +254,7 @@ def _statistics(report: PublishedReport) -> str:
             value += (f" · Espions : {ranking} · Moyenne : {survey.average} · "
                       f"Marge d’erreur : {survey.error} %")
         rows.append(f"<dt>{label}</dt><dd>{escape(value)}</dd>")
-    return f'<h3>Statistiques</h3><dl>{"".join(rows)}</dl>'
+    return f'<{title}>Statistiques</{title}><dl>{"".join(rows)}</dl>'
 
 
 def _trail(trail: FleetTrail) -> str:

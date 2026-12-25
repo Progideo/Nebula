@@ -1,0 +1,192 @@
+"""Compte rendu détaillé d'un tour publié, pour un seul joueur (NBL-D409 à NBL-D411).
+
+Le tour n'est jamais recalculé : tout se lit dans le résultat officiel déjà conservé, donc aussi pour les anciens tours.
+R02 pp. 52–53 montre à chacun, sur les mondes que son rapport décrit, les tirs, les embuscades, les morts et les prises.
+Le reste n'est dit qu'à celui que cela concerne.
+"""
+
+from dataclasses import dataclass, replace
+from typing import Optional
+
+from .coloniser import Action, BlackHoleOutcome, BlackHolePassage, MpLoadOutcome, Resolution
+from .fallback import UNFORESEEN, unforeseen_code
+from .report_mentions import report_scope
+
+# Quantité réellement exécutée : les évènements qui la portent, par action.
+_DONE = {
+    Action.LOAD_MP: ("chargement_mp",), Action.UNLOAD_MP: ("dechargement_mp",), Action.UNLOAD_PC: ("dechargement_pc",),
+    Action.LOAD_POPULATION: ("chargement_populations",), Action.UNLOAD_POPULATION: ("dechargement_populations",),
+    Action.LOAD_CONVERTS: ("chargement_convertis",), Action.UNLOAD_CONVERTS: ("dechargement_convertis",),
+    Action.LOAD_POPULATIONS: ("chargement_populations", "chargement_convertis"),
+    Action.UNLOAD_POPULATIONS: ("dechargement_populations", "dechargement_convertis"),
+    Action.LOAD_ROBOTS: ("chargement_robots",), Action.UNLOAD_ROBOTS: ("dechargement_robots",),
+    Action.ROBOT_ATTACK: ("attaque_robots",), Action.PLUNDER_WORLD: ("pillage_monde",),
+}
+_STEPS = ("saut_trajet", "deplacement", "sortie_trou_noir")
+
+# Visible de tous ceux dont le rapport décrit le monde.
+ON_WORLD = frozenset((
+    "tir_protections", "tir_populations", "tir_industries", "tir_vp_non_convertis", "tir_vp_convertis",
+    "populations_tuees_par_tir", "convertis_tues_par_tir", "robots_detruits_par_tir", "industries_detruites_par_tir",
+    "attaque_robots", "populations_tuees", "robots_detruits", "convertis_tues_par_robots", "largage_bombe", "monde_bombe",
+    "populations_tuees_par_bombe", "convertis_tues_par_bombe", "robots_detruits_par_bombe", "industries_detruites_par_bombe",
+    "mp_detruites_par_bombe", "protections_detruites_par_bombe", "capture_ordinaire", "capture_emigration",
+    "capture_robots", "capture_conversion", "robotisation_par_dechargement", "neutralisation_monde_dispute",
+    "monde_vide_apres_emigration", "monde_vide_apres_emigration_de_robots", "monde_vide_apres_transformation",
+    "monde_vide_apres_attaque", "monde_vide_apres_tir", "monde_vide_apres_dechargement_de_robots", "pillage_monde",
+    "cadeau_monde",
+))
+ON_FLEET = frozenset(("tir_flotte", "tir_concentre", "embuscade", "capture_flotte_vide", "neutralisation_flotte_vide",
+                       "piratage_flotte", "cadeau_flotte"))
+# Pertes d'un combat : la victime et l'auteur du tir seulement.
+_SHIPS = ("vc", "vt", "mp", "n", "c", "r")
+LOSSES = frozenset(f"perte_{ship}_{how}" for how in ("combat", "embuscade") for ship in (*_SHIPS, "vi", "vp"))
+# Ce qui n'est dit qu'au joueur nommé par l'évènement.
+OWN = frozenset((
+    "mortalite_surpopulation", "mortalite_convertis", "extraction_mp", "augmentation_capacite_miniere", "conversion",
+    "convertis_perdus", "deconversion", "emigration_perdue", "martyrs_tir_populations", "martyrs_robots", "martyrs_bombe",
+    *(f"perte_{ship}_{how}" for ship in _SHIPS
+      for how in ("sondage", "transfert", "meva", "transformation", "trou_noir", "changement_proprietaire")),
+))
+_AIMS_WORLD = frozenset(("tir_protections", "tir_populations", "tir_industries", "largage_bombe"))
+
+
+@dataclass(frozen=True)
+class Fact:
+    """Un fait du tour que ce joueur a le droit de connaître. `other` : le joueur d'en face, quand il est connu."""
+    world: Optional[str]
+    kind: str
+    subject: str
+    player: Optional[str]
+    target: Optional[str]
+    amount: Optional[int]
+    other: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class OrderAccount:
+    """Un ordre tel qu'il a été envoyé, et ce qu'il est devenu."""
+    order: object
+    phase: str
+    applied: bool
+    reason: Optional[str] = None
+    done: Optional[int] = None  # Quantité exécutée, pour les seuls ordres qui peuvent l'être en partie.
+    reached: Optional[str] = None  # Dernier monde atteint par un déplacement.
+    passage: Optional[BlackHolePassage] = None
+    lost_in_hole: bool = False
+
+
+@dataclass(frozen=True)
+class TurnAccount:
+    turn: int
+    receipt: Optional[object]  # Accusé du dernier envoi, absent si le joueur n'a rien envoyé.
+    orders: tuple[OrderAccount, ...] = ()
+    facts: tuple[Fact, ...] = ()
+
+
+def _orders(result: Resolution, player: str, sent: dict) -> tuple[OrderAccount, ...]:
+    own = [e for e in result.events if e.player == player]
+    used, found = set(), []
+
+    def take(kinds, subject):
+        total = None
+        for kind in kinds:
+            for rank, event in enumerate(own):
+                if rank not in used and (event.kind, event.subject) == (kind, subject):
+                    used.add(rank)
+                    total = (total or 0) + event.amount
+                    break
+        return total
+
+    for outcome in result.outcomes:
+        order = sent.get(outcome.id)
+        if outcome.player != player or order is None:
+            continue
+        done = None
+        if isinstance(outcome, MpLoadOutcome):
+            done = outcome.amount
+        elif outcome.applied and order.action in _DONE:
+            done = take(_DONE[order.action], order.subject)
+        reached = None
+        if order.action in (Action.MOVE, Action.ROUTE):
+            reached = next((e.target for e in reversed(own) if e.kind in _STEPS and e.subject == order.subject), None)
+        # NBL-D339 : le code d'un cas non prévu pourrait révéler un élément caché ; il ne sort pas d'ici.
+        reason = UNFORESEEN if unforeseen_code(outcome) else outcome.reason
+        found.append(OrderAccount(
+            order, outcome.phase, outcome.applied, reason, done, reached,
+            outcome.passage if isinstance(outcome, BlackHoleOutcome) else None,
+            any((e.kind, e.subject, e.target) == ("emigration_perdue", order.subject, order.target) for e in own)
+            and order.action in (Action.EMIGRATE, Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS)))
+    rank = {order.id: index for index, order in enumerate(sent.values())}
+    return tuple(sorted(found, key=lambda item: rank[item.order.id]))
+
+
+def _facts(result: Resolution, player: str) -> tuple[Fact, ...]:
+    described = report_scope(result, player).mentions.described
+    before = result.phase("13")
+    worlds, fleets = {w.id: w for w in before.worlds}, {f.id: f for f in before.fleets}
+    final_fleets = {f.id: f.world for f in result.final.fleets}
+    final_owner = {w.id: w.owner for w in result.final.worlds}
+    own_targets = {e.target for e in result.events if e.kind == "tir_flotte" and e.player == player}
+    ambushed, found = {}, []
+
+    def battery(ident):
+        kind, _, world = (ident or "").partition(" ")
+        return world if kind in ("VI", "VP") else None
+
+    def owner_of(ident, world=None):
+        """Le joueur d'une flotte, d'une batterie « VP 17 » ou d'un monde qui tire."""
+        if battery(ident):
+            return worlds[battery(ident)].owner
+        if ident in fleets and (world is None or fleets[ident].world == world):
+            return fleets[ident].owner
+        return worlds[ident].owner if ident in worlds else None
+
+    for e in result.events:
+        world, other, seen = None, None, False
+        if e.kind in ON_WORLD:
+            if e.kind == "attaque_robots":
+                world = fleets[e.subject].world
+            else:
+                world = e.target if e.kind in _AIMS_WORLD else e.subject
+            other = worlds[world].owner if e.kind in _AIMS_WORLD or e.kind == "attaque_robots" else e.target
+        elif e.kind in ("tir_flotte", "tir_concentre"):
+            aim = e.target if e.kind == "tir_flotte" else e.subject
+            world, other = fleets[aim].world, fleets[aim].owner
+        elif e.kind == "embuscade":
+            world = ambushed[e.subject] = e.target
+        elif e.kind in ("capture_flotte_vide", "neutralisation_flotte_vide"):
+            world, other = e.target, fleets[e.subject].owner
+        elif e.kind in ("piratage_flotte", "cadeau_flotte"):
+            world, other = final_fleets[e.subject], e.target
+        elif e.kind in LOSSES:
+            if e.kind.endswith("_embuscade"):
+                world = ambushed[e.subject]
+                other = owner_of(e.target, world)
+            else:
+                world = e.subject if e.kind in ("perte_vi_combat", "perte_vp_combat") else fleets[e.subject].world
+                other = owner_of(e.target) if e.target is not None else None
+            seen = player in (e.player, other) or e.target is None and e.subject in own_targets
+        elif e.kind in OWN:
+            world = e.subject if e.subject in worlds and not e.kind.startswith("perte_") else None
+            seen = e.player == player
+        elif e.kind == "croissance":  # L'évènement ne nomme personne : il est dit au propriétaire du monde.
+            world, seen = e.subject, final_owner[e.subject] == player
+        fact = Fact(world, e.kind, e.subject, e.player, e.target, e.amount, other)
+        if e.kind in ON_WORLD or e.kind in ON_FLEET:
+            seen = world in described or e.player == player
+            if not seen and other == player:
+                # Ce qui lui arrive là où il ne voit plus rien : le fait, sans l'auteur ni sa flotte.
+                seen, fact = True, replace(fact, player=None, target=None, subject=e.subject if e.subject in worlds
+                                           or e.subject in fleets and fleets[e.subject].owner == player else "")
+        if seen:
+            found.append(fact)
+    return tuple(found)
+
+
+def turn_account(result: Resolution, player: str, submission) -> TurnAccount:
+    """`submission` : le dernier dépôt accepté du joueur, ou rien. Ses ordres gardent leurs identifiants de saisie."""
+    if submission is None:
+        return TurnAccount(result.turn, None, (), _facts(result, player))
+    sent = {f"{len(player)}:{player}{order.id}": order for order in submission.orders}  # Comme `turns._close`.
+    return TurnAccount(result.turn, submission.receipt, _orders(result, player, sent), _facts(result, player))

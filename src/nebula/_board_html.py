@@ -4,6 +4,7 @@ from html import escape
 from typing import Optional
 from urllib.parse import urlencode
 
+from ._account_html import orders_section
 from ._board_map import MODES, RINGS, Scene, layout, legend, render_map
 from ._board_paths import world_order
 from ._board_style import page
@@ -88,7 +89,7 @@ def url(route: str, **values) -> str:
 
 
 def header(desk, active: str) -> str:
-    links = [("carte", "Carte"), ("joueurs", "Joueurs")]
+    links = [("carte", "Carte"), ("bilan", "Compte rendu"), ("joueurs", "Joueurs")]
     if desk.may_talk:
         links.append(("messages", "Messages"))
     links += [("simulateur", "Simulateur"), ("fichiers", "Fichiers")]
@@ -571,6 +572,22 @@ def map_section(scene: Scene, href, tools: str, spot=None) -> str:
             f'<div id="legende">{legend(scene.view)}</div></section>')
 
 
+def unsent_notice(desk) -> str:
+    """Un ordre préparé mais pas envoyé est perdu à la clôture : le dire sur l'écran même où il se prépare."""
+    if not desk.open or desk.sent == "a-jour" or not (desk.draft.orders or desk.sent == "modifie"):
+        return ""
+    count = len(desk.draft.orders)
+    text = ("Vous avez changé vos ordres depuis l’envoi. À la clôture, c’est l’ancien envoi qui comptera."
+            if desk.sent == "modifie" else
+            f"{plural(count, 'ordre')} au brouillon, rien d’envoyé. Sans envoi, rien ne sera joué à la clôture.")
+    return f'<p class="non-envoye"><strong>{text}</strong> <a href="{desk.base}/envoi">Relire et envoyer</a></p>'
+
+
+def report_tab(desk) -> str:
+    full = f'<p><a class="bouton principal" href="{desk.base}/bilan?tour={desk.view.turn}">Voir le compte rendu complet</a></p>'
+    return full + _report(desk.report, lambda w: desk.link(monde=w), orders=orders_section(desk, title="h3"))
+
+
 def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str], world_html: str,
                done: Optional[Order] = None, spot=None) -> str:
     view = desk.view
@@ -581,7 +598,7 @@ def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str]
         turns += f' <a href="{desk.base}/carte">Revenir au tour en cours</a>'
     tabs = (("monde", "Monde", world_html), ("ordres", f"Ordres ({len(desk.draft.orders)})" if desk.draft is not None else "Ordres", orders_panel(desk)),
             ("flottes", "Flottes", fleet_list(desk)),
-            ("rapport", "Compte rendu", _report(desk.report, lambda w: desk.link(monde=w), desk.sent_labels)))
+            ("rapport", "Compte rendu", report_tab(desk)))
     marks = "".join(f'<input type="radio" name="onglet" id="ong-{key}"{" checked" if key == tab else ""}><label for="ong-{key}">{escape(title)}</label>'
                     for key, title, _ in tabs)
     folds = "".join(f'<div class="volet" id="volet-{key}">{content}</div>' for key, _, content in tabs)
@@ -592,7 +609,7 @@ def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str]
                 else f'<a class="bouton" href="{desk.link(placer="oui")}">Déplacer les mondes</a>')
     tools = f'{search_box(desk, index)}{map_tools(view, past=bool(scene.past))}<span id="placement">{move}</span>'
     body = (f'<body class="jeu">{header(desk, "carte")}<main class="plateau">{map_section(scene, href, tools, spot)}'
-            f'<aside id="panneau" aria-label="Détails et ordres"><p class="tours">{turns}</p>{notice(code, what)}'
+            f'<aside id="panneau" aria-label="Détails et ordres"><p class="tours">{turns}</p>{unsent_notice(desk)}{notice(code, what)}'
             f'<div class="onglets">{marks}{folds}</div></aside></main></body>')
     return page(f"Tour {view.turn:02d}", body)
 

@@ -538,6 +538,39 @@ class BoardTests(unittest.TestCase):
         late = self.form(blocked["body"], tour="1")
         self.assertIn("clos", self.call("/envoi", late)["body"])
 
+    def test_compte_rendu_complet_d_un_tour(self):
+        start = self.call("/bilan")["body"]
+        self.assertIn("Position de départ", start)
+        page = self.call("/carte")["body"]
+        self.assertNotIn('class="non-envoye"', page)
+        page = self.call("/carte", self.form(page, action=Action.BUILD_VP.value) | {"quantite": "1"})["body"]
+        self.assertIn("1 ordre au brouillon, rien d’envoyé", page)
+        page = self.call("/envoi", self.form(self.call("/envoi")["body"], tour="1"))["body"]
+        self.assertNotIn('class="non-envoye"', page)
+        here = self.home().knowledge.own_fleets[0].world
+        page = self.call("/carte", self.form(self.call("/carte")["body"], action="nommer_monde", sujet=here) | {"nom": "Tardif"})["body"]
+        self.assertIn("c’est l’ancien envoi qui comptera", page)
+        self.now = FIRST
+        advance(self.folder, clock=self.clock)
+        done = self.call("/bilan")["body"]
+        self.assertIn("Compte rendu du tour 01", done)
+        self.assertRegex(done, r"Exécutés \(1\)</h3><ul[^>]*><li class=\"fait-ok\">Construire des VP sur \d+ · 1")
+        self.assertRegex(done, r"Préparés mais pas envoyés \(1\)</h3>.*« Tardif »")
+        for title in ("Vos points", "Vos mondes", "Vos flottes", "Combats et événements"):
+            self.assertIn(f"<h2>{title}</h2>", done)
+        self.assertIn(f'href="/carte?monde={here}"', done)
+        silent = self.call("/bilan", name="Bellatrix")["body"]
+        self.assertIn("aucun ordre pour ce tour : rien n’a été exécuté", silent)
+        self.assertNotIn("Tardif", silent)
+        self.assertNotIn("Construire des VP", silent)
+        self.assertIn("Position de départ", self.call("/bilan?tour=0")["body"])
+        for path in ("/bilan?tour=2", "/bilan?tour=x", "/bilan?joueur=Ariane"):
+            self.assertEqual(self.call(path)["status"], 404, path)
+        self.now += timedelta(hours=72)
+        advance(self.folder, clock=self.clock)
+        self.assertIn("<h2>Évolution</h2>", self.call("/bilan")["body"])
+        self.assertIn("Tour suivant", self.call("/bilan?tour=1")["body"])
+
     def test_un_carnet_en_panne_ne_nie_pas_un_envoi_recu(self):
         page = self.call("/envoi")["body"]
         with patch.object(Annexes, "mark", side_effect=AnnexError("carnet_indisponible")):
@@ -552,7 +585,7 @@ class BoardTests(unittest.TestCase):
         advance(self.folder, clock=self.clock)
         page = self.call("/carte")["body"]
         self.assertIn("Rapport du tour 01", page)
-        self.assertRegex(page, r"<li>Construire des VP sur \d+ · phase [^<]*appliqué")
+        self.assertRegex(page, r'<li class="fait-ok">Construire des VP sur \d+ · 1</li>')
         self.assertIn("Historique (2 observations)", page)
         old = self.call("/carte?tour=0")["body"]
         self.assertIn("Revenir au tour en cours", old)

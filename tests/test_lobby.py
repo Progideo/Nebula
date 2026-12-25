@@ -715,6 +715,17 @@ class WebTests(SiteCase):
         self.site.launch()
         self.assertIn("1 joueur et 6 absents", self.call("/", cookie=player)["body"])
         self.assertIn("1 sur 24 joueurs et 6 absents", self.call("/admin/partie", cookie=admin, query="id=1")["body"])
+        page = self.call("/admin/partie", cookie=admin, query="id=1")["body"]
+        self.assertIn("0 sur 1 joueur : ordres rendus", page)
+        self.assertIn('<td>Joueur 0</td><td><strong class="blocking">Ordres non rendus</strong>', page)
+        self.assertIn("même si un joueur n’a pas rendu d’ordres", page)
+        self.assertIn("Ne donnent jamais d’ordres", page)
+        with DurableGame.reopen(self.site.game_folder(1) / service._GAME, clock=lambda: self.now) as game:
+            game.submit(self.account("j0"), 1, ())
+        page = self.call("/admin/partie", cookie=admin, query="id=1")["body"]
+        self.assertIn("1 sur 1 joueur : ordres rendus", page)
+        self.assertIn("<td>Joueur 0</td><td>Ordres rendus : 0 ordre, le ", page)
+        self.assertNotIn("même si", page)
         self.assertEqual(self.post(player, "/admin/clore", confirmer="oui", tour="1", partie="1")["status"], 404)
         self.assertEqual(self.post(admin, "/admin/clore", tour="1", **place)["status"], 404)
         self.assertEqual(self.post(admin, "/admin/clore", confirmer="oui", tour="1", **place)["status"], 303)

@@ -87,8 +87,9 @@ def _hidden(**values) -> str:
 
 
 class LobbyPages:
-    def __init__(self, lobby: Lobby, home: str):
-        self._lobby, self._home, self._secret = lobby, home, token_bytes(32)
+    def __init__(self, lobby: Lobby, home: str, *, submissions=None):
+        """`submissions` : (tour ouvert, accusé par compte) d'une partie en cours, pour qui en force la clôture."""
+        self._lobby, self._home, self._secret, self._submissions = lobby, home, token_bytes(32), submissions
 
     def __call__(self, environ, start_response):
         method, account = environ["REQUEST_METHOD"], environ["REMOTE_USER"]
@@ -375,6 +376,24 @@ class LobbyPages:
             f'une partie déjà lancée, son joueur reste, sans pouvoir donner d’ordres.</p>{barred}{address_form("/admin/bloquer", "Bloquer cette adresse")}'
             '</section>'), code, "/admin")
 
+    def _closing(self, game, entries, confirmed) -> str:
+        """Qui a rendu ses ordres et qui ne l'a pas fait, puis la clôture (NBL-D412)."""
+        turn, sent = self._submissions(game.id)
+        if turn != game.turn:
+            return "<p>Le tour vient de changer : rechargez la page.</p>"
+        players = sorted((entry for entry, _ in entries), key=lambda e: (e.account in sent, e.pseudonym.casefold()))
+        rows = "".join(f'<tr><td>{escape(e.pseudonym)}</td><td>' + (
+            f'Ordres rendus : {plural(sent[e.account].order_count, "ordre")}, le {_time(sent[e.account].registered_at)}' if e.account in sent
+            else '<strong class="blocking">Ordres non rendus</strong>') + "</td></tr>" for e in players)
+        if game.absent:
+            rows += f'<tr><td>{plural(game.absent, "absent")}</td><td class="muted">Ne donnent jamais d’ordres</td></tr>'
+        late = sum(e.account not in sent for e in players)
+        text = f"Clore le tour {game.turn} pour tous les joueurs" + (
+            "" if not late else ", même si " + ("un joueur n’a" if late == 1 else f"{late} joueurs n’ont") + " pas rendu d’ordres")
+        return (f'<h3>{len(players) - late} sur {plural(len(players), "joueur")} : ordres rendus</h3><div class="tableau"><table><thead><tr><th>Joueur</th>'
+                f"<th>Ordres du tour {game.turn}</th></tr></thead><tbody>{rows}</tbody></table></div>"
+                + confirmed("/admin/clore", text, "Clore le tour maintenant", tour=game.turn))
+
     def _game_page(self, account: str, number: int, code: Optional[str], typed: Optional[dict] = None) -> str:
         game, entries, invited, removed = self._lobby.roster(number)
         waiting = game.state is State.OPEN
@@ -419,8 +438,7 @@ class LobbyPages:
                 "<p>Clôture demandée. Le tour suivant s’ouvre dans quelques minutes au plus : rechargez la page.</p>"
                 if game.closing == game.turn else
                 "<p>Cette partie a été lancée de force : vous pouvez en clore les tours sans attendre l’échéance. Les ordres déjà "
-                "envoyés comptent ; les brouillons non envoyés ne comptent pas.</p>" + confirmed("/admin/clore", f"Clore le tour {game.turn} pour tous les joueurs",
-                                                    "Clore le tour maintenant", tour=game.turn)) + "</section>"
+                "envoyés comptent ; les brouillons non envoyés ne comptent pas.</p>" + self._closing(game, entries, confirmed)) + "</section>"
         if waiting:
             body += "<section><h2>Départ</h2>"
             if game.private and game.count >= game.minimum:

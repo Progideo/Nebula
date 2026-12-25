@@ -6,7 +6,7 @@ from typing import Optional
 
 from ._route_turn import connected_path
 from .coloniser import Action, Profile, action_supported, complete_supported
-from .knowledge import BlackHoleIntel, Knowledge
+from .knowledge import BlackHoleIntel, Knowledge, published_links
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,8 @@ def graph_of(view: Knowledge, profile: Optional[Profile] = None) -> dict[str, tu
     allowed = {w.id for w in view.worlds}
     if profile is None or not complete_supported(profile):
         allowed -= holes
-    return {w.id: () if w.id in holes else tuple(sorted(set(w.links) & allowed)) for w in view.worlds if w.id in allowed}
+    links = {w.id: w.links for w in view.worlds} if profile is None or not complete_supported(profile) else published_links(view.worlds)
+    return {ident: () if ident in holes else tuple(sorted(set(steps) & allowed)) for ident, steps in links.items() if ident in allowed}
 
 
 def initial_steps(graph: dict[str, tuple[str, ...]], origin: str) -> tuple[str, ...]:

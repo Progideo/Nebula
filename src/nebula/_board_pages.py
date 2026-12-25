@@ -3,6 +3,7 @@
 from html import escape
 from typing import Optional
 
+from ._account_html import account_body
 from ._board_html import (
     header, map_section, map_tools, notice, order_list, order_row, plural, reminder_list, url,
 )
@@ -29,6 +30,10 @@ DECLARE_ALL = (Action.GRANT_LOAD_MP, Action.GRANT_LOAD_POPULATION, Action.GRANT_
 
 def _screen(desk, active: str, title: str, body: str, code: Optional[str] = None) -> str:
     return page(title, f'<body class="page">{header(desk, active)}<main><h1>{escape(title)}</h1>{notice(code)}{body}</main></body>')
+
+
+def account_page(desk) -> str:
+    return _screen(desk, "bilan", f"Compte rendu du tour {desk.view.turn:02d}", account_body(desk))
 
 
 # ---------------------------------------------------------------------------------------------------- envoi
