@@ -281,7 +281,9 @@ def serve(folder: Path, host: str, port: int, environ: Mapping[str, str]) -> Non
     for worker in workers:
         worker.start()
     try:
-        listen(app, host=host, port=port, threads=8, ident=None, max_request_body_size=MAX_BYTES + 4096)
+        # Waitress efface sinon `X-Forwarded-For`, et tous les visiteurs partageraient la limite d'un seul (NBL-D418).
+        listen(app, host=host, port=port, threads=8, ident=None, max_request_body_size=MAX_BYTES + 4096,
+               clear_untrusted_proxy_headers=False)
     finally:
         stop.set()
         for worker in workers:
