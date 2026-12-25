@@ -23,6 +23,7 @@ from nebula.publication import PlayerAccessDenied
 from nebula.service import main
 from nebula.site import Site, is_site
 from nebula.start_setup import CLASSIC_ROLES
+from nebula.turns import TurnFlowError
 
 ROLES = sorted(CLASSIC_ROLES)
 URL = "https://nebula.exemple.test"
@@ -261,7 +262,9 @@ class LobbyTests(SiteCase):
         self.assertEqual(next(seat.role for seat in seats if seat.pseudonym == "absent 2"), ROLES[3])  # Son premier choix.
         self.mails()
         self.assertEqual(self.site.launch(), [number])
-        self.assertIn("avec 1 joueur et 6 places sans joueur", self.mails()[0].body)
+        start = self.mails()[0].body
+        self.assertIn("avec 1 joueur et 6 places sans joueur", start)
+        self.assertIn("peut clore un tour plus tôt", start)
         for turn in range(2, 12):
             self.now += timedelta(days=1, minutes=1)
             self.site.advance()
@@ -307,6 +310,24 @@ class LobbyTests(SiteCase):
             self.lobby.close_turn(1, turn)
             Site(self.root / "site", clock=lambda: self.now).advance()  # Même après un redémarrage.
         self.assertEqual(self.lobby.roster(1)[0].state, State.ENDED)
+
+    def test_cloture_reprise_apres_un_arret(self):
+        self.enroll(1)
+        self.lobby.launch(1, force=True)
+        self.site.launch()
+        for turn, step in enumerate(("close", "resolve", "publish", "open_future"), 1):
+            self.now += timedelta(minutes=1)
+            self.lobby.close_turn(1, turn)
+            with patch.object(DurableGame, step, side_effect=RuntimeError("arrêt")), self.assertLogs("nebula", "ERROR"):
+                self.site.advance()
+            if step == "close":  # L'échéance est passée : plus aucun dépôt.
+                with DurableGame.reopen(self.site.game_folder(1) / service._GAME, clock=lambda: self.now) as game:
+                    with self.assertRaisesRegex(TurnFlowError, "depot_tardif"):
+                        game.submit(self.account("j0"), 1, ())
+            for _ in range(2):
+                self.now += timedelta(minutes=5)
+                Site(self.root / "site", clock=lambda: self.now).advance()
+            self.assertEqual(self.lobby.roster(1)[0].turn, turn + 1, step)
 
     def test_une_partie_ordinaire_ne_se_clot_pas_a_la_main(self):
         self.enroll(24)

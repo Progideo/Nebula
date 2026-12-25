@@ -419,7 +419,7 @@ class LobbyPages:
                 "<p>Clôture demandée. Le tour suivant s’ouvre dans quelques minutes au plus : rechargez la page.</p>"
                 if game.closing == game.turn else
                 "<p>Cette partie a été lancée de force : vous pouvez en clore les tours sans attendre l’échéance. Les ordres déjà "
-                "envoyés comptent.</p>" + confirmed("/admin/clore", f"Clore le tour {game.turn} pour tous les joueurs",
+                "envoyés comptent ; les brouillons non envoyés ne comptent pas.</p>" + confirmed("/admin/clore", f"Clore le tour {game.turn} pour tous les joueurs",
                                                     "Clore le tour maintenant", tour=game.turn)) + "</section>"
         if waiting:
             body += "<section><h2>Départ</h2>"
