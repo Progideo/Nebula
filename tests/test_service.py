@@ -10,7 +10,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 from threading import Event, Timer
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import urlencode
 
 from connexion import request
@@ -301,6 +301,14 @@ class ServiceTests(unittest.TestCase):
         with self.assertLogs("nebula", "ERROR"):
             run_clock(self.folder, send, stop, clock=self.clock)
         self.assertEqual(len(tries), 1)  # Un seul essai, malgré cinq tours de boucle.
+
+    def test_le_serveur_transmet_l_adresse_du_visiteur(self):
+        # Le vrai serveur n'est installé que dans le conteneur : ici, seul le réglage donné est vérifié.
+        listen = Mock()
+        with patch.dict("sys.modules", waitress=Mock(serve=listen)), patch.object(service, "signal"), \
+                patch.object(service, "run_clock"), self.assertLogs("nebula", "WARNING"):
+            service.serve(self.folder, "127.0.0.1", 8000, {})
+        self.assertIs(listen.call_args.kwargs["clear_untrusted_proxy_headers"], False)
 
     def test_ligne_de_commande(self):
         players = self.root / "joueurs.json"

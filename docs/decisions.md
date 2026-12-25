@@ -9094,7 +9094,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   déjà envoyé : une nouvelle question. Aucun service extérieur, aucun script, aucun témoin de plus.
 - **Limite** : 8 demandes par 10 minutes et 30 par jour pour un même visiteur, quelle que soit l'adresse de courriel demandée et que
   la réponse soit bonne ou non ; au-delà, réponse 429. Un visiteur est une adresse IPv4 ou un réseau IPv6 /64, lu dans la dernière
-  adresse de `X-Forwarded-For`. Les limites antérieures restent : une demande par minute et par adresse de courriel, 60 comptes
+  adresse de `X-Forwarded-For`, que le serveur HTTP du service doit laisser passer : par défaut, il l'efface. Les limites antérieures restent : une demande par minute et par adresse de courriel, 60 comptes
   nouveaux par heure et 200 par jour pour le site.
 - **Compte** : l'écran « Mon compte » dit ce que le site garde. La personne supprime son compte elle-même : adresse effacée, sessions
   et liens fermés, inscriptions aux parties non commencées retirées. Refusé à un administrateur et pendant une partie en cours. Une
