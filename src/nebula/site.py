@@ -111,9 +111,13 @@ class Site:
     def advance(self) -> None:
         """Fait avancer chaque partie en cours. Une partie en panne n'arrête pas les autres."""
         for game in self.lobby.games():
-            if game.state is not State.RUNNING or self._wake.get(game.id, self._clock()) > self._clock():
+            asked = game.closing is not None and game.closing == game.turn
+            if game.state is not State.RUNNING or not asked and self._wake.get(game.id, self._clock()) > self._clock():
                 continue
             try:
+                if asked:
+                    with DurableGame.reopen(self.game_folder(game.id) / service._GAME, clock=self._clock) as opened:
+                        opened.cut(game.closing)
                 service.advance(self.game_folder(game.id), clock=self._clock, access=self.access,
                                 title=f"Nebula, {game.label}")
                 turn, deadline, ended = self._progress(game.id)
@@ -155,6 +159,7 @@ class Site:
 
     def status(self) -> str:
         return "\n".join(f"partie={g.id} {'privee' if g.private else 'publique'} {g.state.value} joueurs={g.count}"
+                         + (f" absents={g.absent}" if g.absent else "")
                          + (f" tour={g.turn} cloture={g.deadline.isoformat(timespec='minutes')}" if g.turn else "")
                          for g in self.lobby.games())
 
