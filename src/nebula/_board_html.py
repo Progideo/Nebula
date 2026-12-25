@@ -110,7 +110,7 @@ def sending(desk) -> tuple[str, str]:
 
 
 def header(desk, active: str) -> str:
-    links = [("carte", "Carte"), ("bilan", "Compte rendu"), ("joueurs", "Joueurs")]
+    links = ([("classement", "Classement")] if desk.archive is not None else []) + [("carte", "Carte"), ("bilan", "Compte rendu"), ("joueurs", "Joueurs")]
     if desk.may_talk:
         links.append(("messages", "Messages"))
     links += [("simulateur", "Simulateur"), ("fichiers", "Fichiers")]
@@ -122,8 +122,8 @@ def header(desk, active: str) -> str:
     state, send = "", ""
     if desk.archive is not None:
         rank = "ex æquo" if desk.archive.tied else ""
-        state = (f'Partie terminée · vous êtes {desk.archive.position}{"er" if desk.archive.position == 1 else "e"} '
-                 f'{rank} avec {desk.archive.total} points')
+        state = (f'<a href="{desk.base}/classement">Partie terminée · vous êtes {desk.archive.position}'
+                 f'{"er" if desk.archive.position == 1 else "e"} {rank} avec {desk.archive.total} points</a>')
     elif desk.context is not None:
         when = f'<span class="echeance">{_time(desk.context.deadline)}</span>'
         state = f"Ordres du tour {desk.context.number:02d} · " + (f"jusqu’au {when}" if desk.open else "tour clos, calcul en cours")

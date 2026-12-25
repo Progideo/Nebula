@@ -32,6 +32,44 @@ def _screen(desk, active: str, title: str, body: str, code: Optional[str] = None
     return page(title, f'<body class="page">{header(desk, active)}<main><h1>{escape(title)}</h1>{notice(code)}{body}</main></body>')
 
 
+def _rank(position: int) -> str:
+    return f"{position}{'er' if position == 1 else 'e'}"
+
+
+def standings_table(standings, own: Optional[str] = None) -> str:
+    """Tableau du classement final ; `own` marque la ligne du lecteur."""
+    rows = "".join(
+        f'<tr{" class=\"moi\"" if s.player == own else ""}><td>{_rank(s.position)}{" ex æquo" if s.tied else ""}</td>'
+        f'<th scope="row">{escape(s.player)}{" (vous)" if s.player == own else ""}</th><td>{escape(s.role.capitalize())}</td>'
+        f'<td class="nombre">{s.total}</td></tr>' for s in standings)
+    return ('<div class="referee-table"><table><thead><tr><th scope="col">Place</th><th scope="col">Joueur</th>'
+            f'<th scope="col">Classe</th><th scope="col">Points</th></tr></thead><tbody>{rows}</tbody></table></div>')
+
+
+def winners(standings) -> str:
+    """Phrase qui nomme le ou les vainqueurs."""
+    first = [s for s in standings if s.position == 1]
+    names = " et ".join(f"{s.player} ({s.role.capitalize()})" for s in first)
+    return (f"Vainqueurs ex æquo : {names}, avec {first[0].total} points." if len(first) > 1
+            else f"Vainqueur : {names}, avec {first[0].total} points.")
+
+
+def standings_page(desk, standings) -> str:
+    """Écran de fin : vainqueur, classement complet, et les points de chacun tour après tour (NBL-D419)."""
+    turns = len(standings[0].history)
+    head = "".join(f'<th scope="col">T{turn}</th>' for turn in range(1, turns + 1))
+    lines = "".join(f'<tr><th scope="row">{escape(s.player)}</th>' + "".join(f'<td class="nombre">{total}</td>' for total in s.history)
+                    + "</tr>" for s in standings)
+    return _screen(desk, "classement", "Partie terminée", (
+        f'<section><p class="avis ok" role="status">{escape(winners(standings))}</p>'
+        f'<h2>Classement final</h2>{standings_table(standings, desk.view.player)}'
+        '<p class="muted">Deux joueurs au même total partagent la même place.</p></section>'
+        f'<section><h2>Points tour après tour</h2><div class="referee-table"><table><thead><tr><th scope="col">Joueur</th>{head}</tr></thead>'
+        f'<tbody>{lines}</tbody></table></div></section>'
+        f'<section><h2>Revoir ma partie</h2><p><a href="{desk.base}/carte">Ma carte du dernier tour</a> · '
+        f'<a href="{desk.base}/bilan">Mes comptes rendus, tour par tour</a></p></section>'))
+
+
 def account_page(desk) -> str:
     return _screen(desk, "bilan", f"Compte rendu du tour {desk.view.turn:02d}", account_body(desk))
 

@@ -32,6 +32,11 @@ body.page main { max-width: 84rem; margin: 0 auto; }
 .envoyer.rouge { background: #b3261e; color: #fff; } .envoyer.orange { background: #ffab40; } .envoyer.vert { background: #6fdc8c; }
 button.principal:disabled { opacity: .45; cursor: not-allowed; }
 .bouton:not(.principal) { border: 1px solid var(--accent); padding: .25rem .6rem; }
+.referee-table { overflow-x: auto; }
+.referee-table table { border-collapse: collapse; }
+.referee-table th, .referee-table td { text-align: left; padding: .3rem .6rem; border-bottom: 1px solid var(--border); }
+.referee-table td.nombre { text-align: right; font-variant-numeric: tabular-nums; }
+.referee-table tr.moi { font-weight: 700; }
 .discret { border-color: transparent; background: none; color: var(--muted); font-size: .85rem; text-decoration: underline; }
 .avis { border: 1px solid currentColor; border-radius: .4rem; padding: .45rem .7rem; }
 .avis.ok { color: #9df0b0; }

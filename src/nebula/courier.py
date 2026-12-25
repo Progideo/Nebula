@@ -1,7 +1,8 @@
 """Courriels de Nebula : avis de tour mis en file, puis remise au serveur SMTP (NBL-D343).
 
-Un courriel ne dit jamais que « le rapport du tour N est là » ou « vos ordres sont attendus » : aucun contenu de partie,
-aucun nom de joueur. Un envoi dont l'issue est inconnue n'est pas refait.
+Pendant la partie, un courriel ne dit jamais que « le rapport du tour N est là » ou « vos ordres sont attendus » : aucun
+contenu de partie, aucun nom de joueur. Seul le courriel de fin porte le classement : pseudonymes, classes et points
+(NBL-D419). Un envoi dont l'issue est inconnue n'est pas refait.
 """
 
 from dataclasses import dataclass, field
@@ -122,15 +123,26 @@ def deliver_mail(access: AccessStore, send: Callable[[Mail], None]) -> int:
     return sent
 
 
-def _text(kind: str, turn: int, deadline, url: str, title: str, last: bool) -> tuple[str, str]:
+def _text(kind: str, turn: int, deadline, url: str, title: str, last: bool, standings=None, player: str = "") -> tuple[str, str]:
     if kind in _ORDER_REMINDERS:
         limit = deadline.astimezone(timezone.utc).strftime("%d/%m/%Y à %H h %M (UTC)")
         return (f"{title} : vos ordres du tour {turn} sont attendus",
                 f"Bonjour,\n\nVous n'avez pas encore déposé d'ordres pour le tour {turn}. "
                 f"La clôture est le {limit}.\n\n{url}\n")
     if last:
+        if not standings:  # Fin sans classement publié : ne rien promettre de plus que le rapport.
+            return (f"{title} : la partie est terminée",
+                    f"Bonjour,\n\nLe tour {turn} était le dernier. Votre rapport final vous attend :\n\n{url}\n")
+        first = [s for s in standings if s.position == 1]
+        won = " et ".join(f"{s.player} ({s.role.capitalize()})" for s in first)
+        mine = next((s for s in standings if s.player == player), None)
+        own = "" if mine is None else (f"Vous terminez {mine.position}{'er' if mine.position == 1 else 'e'}"
+                                       f"{' ex æquo' if mine.tied else ''} sur {len(standings)}, avec {mine.total} points.\n\n")
+        table = "\n".join(f"{s.position:>2}. {s.player} ({s.role.capitalize()}) : {s.total} points" for s in standings)
         return (f"{title} : la partie est terminée",
-                f"Bonjour,\n\nLe tour {turn} était le dernier. Le classement et votre rapport final vous attendent :\n\n{url}\n")
+                f"Bonjour,\n\nLe tour {turn} était le dernier : la partie est terminée.\n\n{own}"
+                f"{'Vainqueurs ex æquo' if len(first) > 1 else 'Vainqueur'} : {won}.\n\nClassement final :\n{table}\n\n"
+                f"Le classement, votre carte et vos comptes rendus de chaque tour restent consultables :\n\n{url}\n")
     return (f"{title} : le rapport du tour {turn} est disponible",
             f"Bonjour,\n\nLe tour {turn} est résolu. Votre rapport vous attend :\n\n{url}\n")
 
@@ -153,7 +165,9 @@ def queue_notices(game: DurableGame, ledger: NoticeLedger, access: AccessStore, 
         if token is None:
             continue
         deadline, state = app._turns[key.turn].deadline, app._turns[key.turn].initial
-        subject, body = _text(key.kind, key.turn, deadline, url, title, state.turn == state.final_turn)
+        last = state.turn == state.final_turn
+        subject, body = _text(key.kind, key.turn, deadline, url, title, last,
+                              app._publication.standings() if last and key.kind not in _ORDER_REMINDERS else None, key.player)
         queued += access.queue_mail(accounts[key.player], subject, body,
                                     expires=deadline if key.kind in _ORDER_REMINDERS else None)
         ledger.record(key, token, NoticeState.DELIVERED)  # Remis à la file, qui répond désormais de l'envoi.

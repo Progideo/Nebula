@@ -180,6 +180,18 @@ class OwnArchive:
     report_turns: tuple[int, ...]
 
 
+@dataclass(frozen=True)
+class Standing:
+    """Une ligne du classement final, lisible de tous les joueurs une fois la partie terminée (NBL-D419)."""
+
+    player: str
+    role: str
+    total: int
+    position: int
+    tied: bool
+    history: tuple[int, ...]  # Total à la fin de chaque tour résolu, du premier au dernier.
+
+
 class GamePublication:
     """Une instance par partie, amorcée avec des rapports déjà officiels.
 
@@ -353,6 +365,28 @@ class GamePublication:
             tied = sum(score.total == total for score in scores) > 1
             return OwnArchive(pending.result.turn, player, position, total, tied,
                               tuple(sorted(self._published, reverse=True)))
+
+    def standings(self) -> Optional[tuple[Standing, ...]]:
+        """Classement final complet, du premier au dernier ; rien tant que le dernier tour n'est pas publié.
+
+        Sans compte : pour le courriel de fin et pour le site. `final_standings` est la lecture d'un joueur.
+        """
+        with self._lock:
+            pending = self._published_terminal()
+            if pending is None:
+                return None
+            scores, roles = pending.result.scores, {player.id: player.role for player in pending.result.players}
+            turns = [self._resolved[turn].result for turn in sorted(self._published) if turn in self._resolved]
+            return tuple(Standing(
+                score.player, roles[score.player], score.total, 1 + sum(other.total > score.total for other in scores),
+                sum(other.total == score.total for other in scores) > 1,
+                tuple(result.score(score.player).total for result in turns),
+            ) for score in sorted(scores, key=lambda score: (-score.total, score.player)))
+
+    def final_standings(self, account: str) -> Optional[tuple[Standing, ...]]:
+        """Le classement final, pour un joueur de la partie seulement."""
+        self._pseudonym(account)
+        return self.standings()
 
     def _published_terminal(self) -> Optional[_ResolvedTurn]:
         """À appeler sous verrou. Le calcul privé n'entraîne pas de fin visible."""

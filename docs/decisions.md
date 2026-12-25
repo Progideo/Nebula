@@ -9108,6 +9108,22 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Tests** : `tests/test_access.py` (question, champ piège, limite, visiteur), `tests/test_lobby.py` (`test_supprimer_son_compte`,
   `test_mon_compte_et_sa_suppression`).
 
+## NBL-D419 — Fin de partie : classement complet, courriel final, résultats gardés (acceptée le 25 décembre 2026)
+
+- **Origine** : Jean-Baptiste, le 25 décembre 2026, après le constat que le courriel final annonçait un classement que le site ne
+  montrait pas : « OK pour l'écran de fin de partie », « il faut un email de fin de partie pour tous les joueurs ».
+- **Change NBL-D302** : une fois le dernier tour publié, tous les joueurs de la partie lisent le classement complet : place,
+  pseudonyme, classe et points de chacun, et les points tour après tour. Pendant la partie, rien ne change : chacun ne voit que son score.
+- **Écran** : `/classement` dans la partie ; l'accueil d'une partie terminée y mène. Vainqueur nommé ; à égalité de points, même
+  place, sans départage (NBL-D302). L'administrateur voit le même classement sur la page de la partie, avec les classes.
+- **Courriel** : le courriel de fin part à chaque joueur qui a un compte ; il donne sa place, le vainqueur et le classement entier.
+  Une place sans joueur (« Absent ») figure au classement et ne reçoit rien.
+- **Résultats gardés** : à la fin d'une partie, le site garde son classement dans la base des comptes (table `result`) : il sert à
+  l'historique et aux statistiques. Un compte supprimé y laisse son pseudonyme, détaché du compte (NBL-D418).
+- **Limites** : la carte entière de l'univers et la relecture tour par tour ne sont pas dans ce lot. Les adresses de courriel ne
+  figurent jamais au classement.
+- **Tests** : `tests/test_lobby.py` (`test_fin_de_partie`).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
