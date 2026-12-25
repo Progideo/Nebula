@@ -464,7 +464,7 @@ class BoardTests(unittest.TestCase):
     def test_la_carte_et_les_ordres_sur_le_meme_ecran(self):
         page = self.call("/")
         self.assertEqual((page["status"], page["url"]), (200, "/carte"))
-        for expected in ('<svg xmlns', "Ordres du monde", "Construire des VC", "Déplacer sur la carte", "Se déconnecter"):
+        for expected in ('<svg xmlns', "En orbite", "Ordres préparés ici", "Construire des VC", "Déplacer sur la carte", "Se déconnecter"):
             self.assertIn(expected, page["body"])
         policy = page["headers"]["Content-Security-Policy"]
         self.assertEqual(policy, POLICY)

@@ -23,6 +23,7 @@ from ._draft_route import decode_path, graph_of
 from ._draft_web import _body, _number, _params, command
 from ._route_turn import connected_path
 from ._send_checks import reminders_of
+from ._world_panel import world_panel
 from .annexes import MAX_CELL, AnnexError, Annexes, PlayerNote, WorldNote
 from .coloniser import ALL_RESEARCH_ACTIONS, Action, Order, RouteOrder, treasure_web_supported
 from .durable import DurabilityError
@@ -34,7 +35,7 @@ from .knowledge import Diagnostic, Knowledge, Review, published_links, treasure_
 from .nbt import MAX_BYTES, NbtError, clean, decode, parse
 from .publication import OwnArchive, PlayerAccessDenied, PublishedReport, PublishedTreasureReport
 from .research import ResearchOutsideSlice, allocate_research
-from .suggestions import suggest
+from .suggestions import owned_worlds, suggest
 from .turn_account import TurnAccount
 from .turns import PlayerTurn, TurnFlowError
 
@@ -379,7 +380,7 @@ class Board:
         if plan is not None:
             selected = plan.fleet.world
         elif selected is None:
-            owned = sorted((w.id for w in html.owned_worlds(view)), key=html.world_order)
+            owned = sorted((w.id for w in owned_worlds(view)), key=html.world_order)
             selected = (owned or sorted(worlds, key=html.world_order) or [None])[0]
         placing = None
         if plan is None and values.get("placer") and any(self._can_place(desk, w.id) for w in view.worlds):
@@ -399,7 +400,7 @@ class Board:
             if scene.proposed is None:
                 spot = lambda x, y: desk.link(placer=placing, x=x, y=y) if placing else None
         panel = (html.proposal_panel(desk, proposal) if scene.proposed is not None else html.place_panel(desk, scene, world, cell) if placing is not None else "" if world is None else
-                 html.route_panel(desk, plan) if plan is not None else html.world_panel(
+                 html.route_panel(desk, plan) if plan is not None else world_panel(
             desk, world, fleet=values.get("flotte"),
             edit=edit if edit is not None and edit.action not in GENERAL_ORDERS else None))
         if placing is not None:

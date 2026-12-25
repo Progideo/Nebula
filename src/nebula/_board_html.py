@@ -5,42 +5,41 @@ from typing import Optional
 from urllib.parse import urlencode
 
 from ._account_html import orders_section
+from ._board_icons import action_icon, icon
 from ._board_map import MODES, RINGS, Scene, layout, legend, render_map
 from ._board_paths import world_order
 from ._board_style import page
 from ._deposit_html import _time
-from ._draft_html import _ACTIONS, _controls, _form, _hidden, _label, _message, _meva_overflows, \
+from ._draft_html import _controls, _hidden, _label, _message, _meva_overflows, \
     meva_warning, weight_one_notice
 from ._draft_route import encode_path
-from ._player_map import connections, world_status
-from ._report_html import _report, _trail, foreign_fleet_text, own_fleet_text, world_facts, world_marks
+from ._report_html import _report, foreign_fleet_text, own_fleet_text
 from ._send_checks import _FLEET_SUBJECTS
-from .annexes import MAX_CELL, WorldNote
+from .annexes import MAX_CELL
 from .coloniser import (
     BATTERY_FIRES, BUILD_ACTIONS, COMBAT_ACTIONS, CONVERT_EMIGRATIONS, MP_ACTIONS, POPULATION_CARGO_ACTIONS, POSTURES,
     PROTECTION_FIRES, ROBOT_ACTIONS, VESSEL_TRANSFERS, WORLD_FIRE_ACTIONS, WORLD_PROBES, Action, Order,
 )
 from .drafts import (
-    DRAFT_RESEARCH, GENERAL_ORDERS, TREASURE_ORDERS, WORLD_DEVELOPMENT, OrderChoice, world_of,
+    DRAFT_RESEARCH, GENERAL_ORDERS, TREASURE_ORDERS, WORLD_DEVELOPMENT, world_of,
 )
 from .knowledge import (
-    NamedWorldIntel, published_budget, treasure_destinations, treasure_order_available, treasure_transfer_limited,
+    treasure_destinations, treasure_order_available, treasure_transfer_limited,
 )
 from .research import ResearchOutsideSlice, allocate_research
-from .suggestions import owned_worlds, spent
 from .treasure_inventory import TreasureLocation
 
 _EMIGRATIONS = CONVERT_EMIGRATIONS | {Action.EMIGRATE, Action.EMIGRATE_ROBOTS}
-_CATEGORIES = (
-    ("Production", BUILD_ACTIONS | ROBOT_ACTIONS | frozenset(WORLD_DEVELOPMENT) | {Action.MEVA}),
-    ("Population", _EMIGRATIONS),
-    ("Recherche", frozenset(DRAFT_RESEARCH)),
-    ("Cargaison", MP_ACTIONS | POPULATION_CARGO_ACTIONS | {Action.UNLOAD_PC}),
-    ("Combat", COMBAT_ACTIONS | PROTECTION_FIRES | WORLD_FIRE_ACTIONS | BATTERY_FIRES
-     | {Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB, Action.SUPPRESS_AMBUSH}),
-    ("Vaisseaux", frozenset(VESSEL_TRANSFERS)),
-    ("Renseignement", frozenset(WORLD_PROBES) | {Action.PROBE_VC, Action.SPY}),
-    ("Attitude", frozenset(POSTURES)),
+_FAMILIES = (  # Rang des ordres dans une fiche.
+    BUILD_ACTIONS | ROBOT_ACTIONS | frozenset(WORLD_DEVELOPMENT) | {Action.MEVA},
+    _EMIGRATIONS,
+    frozenset(DRAFT_RESEARCH),
+    MP_ACTIONS | POPULATION_CARGO_ACTIONS | {Action.UNLOAD_PC},
+    COMBAT_ACTIONS | PROTECTION_FIRES | WORLD_FIRE_ACTIONS | BATTERY_FIRES
+     | {Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB, Action.SUPPRESS_AMBUSH},
+    frozenset(VESSEL_TRANSFERS),
+    frozenset(WORLD_PROBES) | {Action.PROBE_VC, Action.SPY},
+    frozenset(POSTURES),
 )
 _AIMS_WORLD = _EMIGRATIONS | frozenset(WORLD_PROBES) | {Action.PROBE_VC}
 
@@ -120,8 +119,8 @@ def header(desk, active: str) -> str:
 # ------------------------------------------------------------------------------------------- ordres préparés
 
 
-def order_row(desk, order: Order, back: str = "") -> str:
-    """Un ordre du brouillon, ses remarques et ses commandes."""
+def order_row(desk, order: Order, back: str = "", *, brief: bool = False) -> str:
+    """Un ordre du brouillon, ses remarques et ses commandes, en icônes dans la fiche d'un monde (`brief`)."""
     pieces = getattr(desk.report, "own_treasures", ())
     world = world_of(desk.view, order, pieces, desk.report.foreign_fleets)
     progress = research_progress(desk, order.action)
@@ -135,13 +134,14 @@ def order_row(desk, order: Order, back: str = "") -> str:
             remarks += ('<li class="condition"><strong>Condition</strong> · Cet ordre peut être refusé à la phase 1. '
                         f'{escape(weight_one_notice(item))}</li>')
     amount = "" if order.amount is None else f" · {order.amount}"
+    command = (lambda name, text: f'{icon(name)}<span class="cache">{text}</span>') if brief else lambda name, text: text
     actions = ""
     if desk.open:
-        change = "" if order.action in GENERAL_ORDERS else f'<a href="{desk.link(monde=world, modifier=order.id)}">Modifier</a>'
+        change = "" if order.action in GENERAL_ORDERS else f'<a href="{desk.link(monde=world, modifier=order.id)}">{command("crayon", "Modifier")}</a>'
         actions = (f'<div class="order-row-actions">{change}<form method="post" action="{desk.base}/carte">'
                    f'{_controls(desk.view, desk.draft, "enlever", order.id)}{_hidden("retour", back) if back else ""}'
-                   f'<button>Enlever</button></form></div>')
-    return (f'<article class="order-row" data-ordre="{escape(order.id)}"><p>{escape(_label(desk.view, order, pieces))}{amount}</p>'
+                   f'<button>{command("fermer", "Enlever")}</button></form></div>')
+    return (f'<article class="order-row" data-ordre="{escape(order.id)}">{action_icon(order.action) if brief else ""}<p>{escape(_label(desk.view, order, pieces))}{amount}</p>'
             f'{f"<ul>{remarks}</ul>" if remarks else ""}{actions}</article>')
 
 
@@ -217,25 +217,6 @@ def _on_fleet(action: Action) -> bool:
     return action in _FLEET_SUBJECTS or action is Action.MEVA or transfer is not None and not transfer.source_world
 
 
-def _category(action: Action) -> str:
-    return next((name for name, actions in _CATEGORIES if action in actions), "Autres")
-
-
-def _menu(desk, offers: list[OrderChoice]) -> str:
-    """Les ordres par famille ; un titre ouvre son formulaire, un seul à la fois."""
-    families: dict[str, list[str]] = {}
-    for choice in offers:
-        aim = " vers-monde" if choice.action in _AIMS_WORLD else ""
-        level = (f'<p class="muted">Aujourd’hui : {_research_level(*desk.research[choice.action][1:])}.</p>'
-                 if choice.action in desk.research else "")
-        families.setdefault(_category(choice.action), []).append(
-            f'<details class="ordre{aim}" name="ordre"><summary>{escape(_ACTIONS[choice.action])}</summary>{level}'
-            f'{_form(f"{desk.base}/carte", desk.view, desk.profile, desk.draft, choice, None)}</details>')
-    order = [name for name, _ in _CATEGORIES] + ["Autres"]
-    return "".join(f'<div class="famille"><h4>{name}</h4>{"".join(families[name])}</div>'
-                   for name in order if name in families)
-
-
 def _treasure_forms(desk, piece, edit: Optional[Order], planned: frozenset = frozenset()) -> str:
     limited = treasure_transfer_limited(desk.profile, desk.role)
     controls = _controls(desk.view, desk.draft, "ajouter" if edit is None else "modifier", edit.id if edit else None)
@@ -270,7 +251,7 @@ def _treasures(desk, world: str, edit: Optional[Order] = None) -> str:
             rows.append(f'<li><strong>{escape(piece.label)}</strong> <span class="muted">{escape(where)}</span>{done}'
                         f'{_treasure_forms(desk, piece, edit, frozenset(o.action for o in planned)) if desk.open else ""}</li>')
     museum = '<p class="muted">Musée actif.</p>' if world in getattr(desk.report, "museum_worlds", ()) else ""
-    return f'<section class="bloc"><h3>Mes trésors</h3>{museum}<ul class="tresors">{"".join(rows)}</ul></section>' if rows else ""
+    return f'{museum}<ul class="tresors">{"".join(rows)}</ul>' if rows else ""
 
 
 def move_order(desk, fleet: str) -> Optional[Order]:
@@ -293,49 +274,6 @@ def _move_link(desk, fleet) -> str:
 
 def _fleet_orders(desk, fleet: str) -> list[Order]:
     return [o for o in desk.draft.orders if o.subject == fleet and _on_fleet(o.action)]
-
-
-# ----------------------------------------------------------------------------------------------- fiche monde
-
-
-def _facts(desk, world) -> str:
-    """L'essentiel d'un coup d'œil, le reste du rapport sous un titre à ouvrir."""
-    details, brief = world.details, ""
-    if details is not None:
-        owner = "Neutre" if details.owner is None else "À moi" if details.owner == desk.view.player else details.owner
-        figures = (("Propriétaire", owner), ("Population", f"{details.population}/{details.cap}"), ("Industries", details.industries),
-                   ("MP", details.mp), ("Mine", details.mining_capacity), ("VI", details.vi), ("VP", details.vp))
-        brief = '<ul class="chiffres">' + "".join(f"<li><span>{a}</span> <strong>{escape(str(b))}</strong></li>" for a, b in figures) + "</ul>"
-    rows = "".join(f"<dt>{escape(label)}</dt><dd>{escape(value)}</dd>" for label, value in world_facts(desk.view, world))
-    return (f'{world_marks(desk.report, world)}{brief}<details class="faits"><summary>Tout ce que dit le rapport</summary>'
-            f"<dl>{rows}</dl></details>")
-
-
-def _history(desk, world: str) -> str:
-    """Ce que les rapports successifs du joueur ont publié sur ce monde, rien d'autre."""
-    rows = []
-    for turn, seen, fleets in desk.history(world):
-        details = seen.details
-        cells = ("—",) * 6 if details is None else (
-            "Neutre" if details.owner is None else details.owner, details.population, details.industries, details.mp,
-            details.vi, details.vp)
-        rows.append(f'<tr><th scope="row"><a href="{desk.link(tour=turn, monde=world)}">{turn:02d}</a></th>'
-                    + "".join(f"<td>{escape(str(cell))}</td>" for cell in cells) + f"<td>{escape(', '.join(fleets))}</td></tr>")
-    if not rows:
-        return ""
-    heads = "".join(f'<th scope="col">{h}</th>' for h in ("Tour", "À", "P", "I", "MP", "VI", "VP", "Flottes"))
-    return (f'<details class="bloc"><summary>Historique ({plural(len(rows), "observation")})</summary><div class="tableau">'
-            f'<table><thead><tr>{heads}</tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
-
-
-def _note_form(desk, world) -> str:
-    note = desk.world_notes.get(world.id, WorldNote())
-    return (f'<details class="bloc"{" open" if note.text or note.home else ""}><summary>Mes notes privées</summary>'
-            f'<form method="post" class="note" action="{desk.base}/carte/note">{_hidden("jeton", desk.ticket("note"))}'
-            f'{_hidden("monde", world.id)}<label>Note <textarea name="texte" rows="2" maxlength="2000">{escape(note.text)}'
-            f'</textarea></label><label><input type="checkbox" name="depart" value="oui"{" checked" if note.home else ""}> '
-            f'Monde de départ d’un joueur</label><button>Enregistrer la note</button></form>'
-            '<p class="muted">Visible de vous seul. Sans effet sur le jeu.</p></details>')
 
 
 def place_panel(desk, scene, world, cell) -> str:
@@ -387,64 +325,6 @@ def proposal_panel(desk, proposal) -> str:
             f'<form method="post" class="valider" action="{desk.base}/carte/placer">{_hidden("jeton", desk.ticket("placer"))}'
             f'{_hidden("places", places)}<button class="principal">Garder cette proposition</button></form>'
             f'<p><a class="bouton" href="{desk.link(placer="oui")}">Annuler</a></p>')
-
-
-def world_panel(desk, world, *, fleet: Optional[str] = None, edit: Optional[Order] = None) -> str:
-    view = desk.view
-    name = f" « {escape(world.name)} »" if isinstance(world, NamedWorldIntel) else ""
-    parts = [f'<h2>Monde {escape(world.id)}{name}</h2><p class="muted">{escape(world_status(world, view.turn)[1])}</p>',
-             _facts(desk, world)]
-    neighbours = sorted({b if a == world.id else a for a, b in connections(view.worlds) if world.id in (a, b)}, key=world_order)
-    if neighbours:
-        parts.append('<p class="voisins">Voisins : ' + " ".join(
-            f'<a href="{desk.link(monde=n)}">{escape(n)}</a>' for n in neighbours) + "</p>")
-    pieces = getattr(desk.report, "own_treasures", ())
-    here = [o for o in desk.draft.orders if world_of(view, o, pieces, desk.report.foreign_fleets) == world.id] if desk.draft is not None else []
-    if edit is not None:
-        if edit.action in TREASURE_ORDERS:
-            form = _treasures(desk, world.id, edit)
-        else:
-            form = "".join(_form(f"{desk.base}/carte", view, desk.profile, desk.draft, c, edit)
-                           for c in desk.offers(world.id) if c.action is edit.action and c.subject == edit.subject)
-        parts.append(f'<section class="bloc saisie{" vers-monde" if edit.action in _AIMS_WORLD else ""}"><h3>Modifier l’ordre</h3>{form}'
-                     f'<p><a href="{desk.link(monde=world.id)}">Annuler</a></p></section>')
-    if here:
-        parts.append(f'<section class="bloc"><h3>Ordres préparés ici</h3>{"".join(order_row(desk, o) for o in here)}</section>')
-
-    owned = any(w.id == world.id for w in owned_worlds(view))
-    offers = desk.offers(world.id) if desk.open and edit is None else ()
-    fleets = [f for f in sorted(view.own_fleets, key=lambda f: world_order(f.id)) if f.world == world.id]
-    if fleets:
-        cards = []
-        for item in fleets:
-            orders = _menu(desk, [c for c in offers if _on_fleet(c.action) and c.subject == item.id
-                                  and c.action not in (Action.MOVE, Action.ROUTE)])
-            done = len(_fleet_orders(desk, item.id)) if desk.draft is not None else 0
-            state = f' <span class="fait">{plural(done, "ordre")}</span>' if done else ""
-            more = (f'<details class="menu-flotte"{" open" if fleet == item.id else ""}><summary>Autres ordres de la flotte'
-                    f'</summary>{orders}</details>') if orders else ""
-            cards.append(f'<article class="flotte{" vise" if fleet == item.id else ""}" id="flotte-{escape(item.id)}">'
-                         f'<h4>Flotte {escape(item.id)}{state}</h4><p>{own_fleet_text(item)}</p>'
-                         f'{_move_link(desk, item) if desk.open else ""}{more}</article>')
-        parts.append(f'<section class="bloc"><h3>Mes flottes ici</h3>{"".join(cards)}</section>')
-    menu = _menu(desk, [c for c in offers if not _on_fleet(c.action)])
-    if menu and owned:
-        used, budget = spent(view, desk.draft.orders, world.id, desk.role), published_budget(world.details)
-        parts.append(f'<section class="bloc"><h3>Ordres du monde</h3><p class="budget{" blocking" if used > budget else ""}">'
-                     f'Production : {used} UP engagées sur {budget} publiées</p>{menu}</section>')
-    others = [(f, foreign_fleet_text(f)) for f in desk.report.foreign_fleets if f.world == world.id]
-    if any(text for _, text in others):
-        rows = "".join(f'<li>Flotte {escape(f.id)} · {escape(text)}{_simulate_link(desk, fleets, f)}</li>' for f, text in others if text)
-        parts.append(f'<section class="bloc"><h3>Autres flottes</h3><ul>{rows}</ul></section>')
-    trails = "".join(f"<li>{escape(_trail(t))}</li>" for t in desk.report.trails if t.world == world.id)
-    if trails:
-        parts.append(f'<section class="bloc"><h3>Mouvements observés ce tour</h3><ul>{trails}</ul></section>')
-    parts.append(_treasures(desk, world.id) if edit is None else "")
-    if menu and not owned:
-        parts.append(f'<details class="bloc"><summary>Si vous prenez ce monde ce tour</summary><p class="muted">Ces ordres ne '
-                     f'valent que si le monde devient le vôtre avant leur phase.</p>{menu}</details>')
-    parts += [_note_form(desk, world), _history(desk, world.id)]
-    return "".join(parts)
 
 
 def _simulate_link(desk, mine, target) -> str:

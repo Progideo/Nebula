@@ -9033,6 +9033,19 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   dans les deux sens, pour la portée, le tracé et le dépôt de `complet/1`. Un trou noir connu termine toujours un trajet.
 - **Tests** : `tests/test_compte_rendu.py`.
 
+## NBL-D414 — Fiche d'un monde en icônes (acceptée le 25 décembre 2026)
+
+- **Origine** : Jean-Baptiste trouvait les ordres à côté de la carte trop chargés : des icônes, le minimum d'informations par défaut, le détail au
+  clic. Maquette acceptée le même jour.
+- **Écran** : la planète, la jauge de production, puis une icône par sujet (population, industries, matières, mine, défenses, recherche) et une par
+  flotte en orbite. Un clic ouvre le détail et ses ordres ; un seul détail et un seul ordre sont ouverts à la fois. Une pastille compte les ordres
+  préparés. Les flottes vides sans ordre sont regroupées dès qu'il y en a deux.
+- **Aucun ordre perdu** : les ordres proposés restent ceux du dépôt. Ceux qu'aucune icône ne réclame vont sous « Autres ordres du monde ».
+  Sur un monde qui n'est pas au joueur, la fiche rappelle qu'ils ne valent que s'il est pris avant leur phase.
+- **Sans script** : une icône est l'étiquette d'un bouton radio ; tout s'ouvre et se ferme sans script. Le script ajoute les boutons −, + et Max.
+- **Max** : une aide de saisie tirée du rapport, moins les UP et les transferts déjà préparés ; en recherche, jusqu'au dernier niveau. Le contrôle du dépôt reste seul juge.
+- **Tests** : `tests/test_fiche_monde.py`, `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

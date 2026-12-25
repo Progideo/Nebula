@@ -49,14 +49,27 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await page.locator("label", { hasText: "Militaire" }).click();
 
   // Au tour 0 les flottes sont vides : l'écran le dit, et des VC s'y construisent avant le départ.
-  const build = page.locator("details.ordre", { has: page.locator("summary", { hasText: /^Construire des VC$/ }) });
-  await build.locator("summary").click();
+  // Une icône ouvre son détail, un ordre sa saisie ; un second clic referme (NBL-D414).
+  const piece = name => page.locator("label.tuile", { hasText: name }).first();
+  const gesture = name => page.locator(`label.geste[title="${name}"]:visible`).first();
+  const entry = () => page.locator(".saisie-ordre:visible");
+  assert.equal(await page.locator(".detail:visible").count(), 0);
+  await piece("Industries").click();
+  assert.equal(await page.locator(".detail:visible").count(), 1);
+  await piece("Industries").click();
+  assert.equal(await page.locator(".detail:visible").count(), 0);
+  await piece("Industries").click();
+  await gesture("Construire des VC").click();
+  const build = entry();
+  await build.getByRole("button", { name: "Un de plus" }).click();
+  assert.equal(await build.locator("input[name=quantite]").inputValue(), "1");
   await build.locator("select[name=cible]").selectOption({ index: 0 });
   await build.locator("input[name=quantite]").fill("3");
-  await build.getByRole("button").click();
+  await build.getByRole("button", { name: "Ajouter" }).click();
   await page.locator("label", { hasText: "Ordres (1)" }).waitFor();
 
   // Déplacer une flotte : la destination se choisit sur la carte, sans quitter la page.
+  await page.locator("label.t-mienne").first().click();
   await page.getByRole("link", { name: "Déplacer sur la carte" }).first().click();
   await page.getByRole("heading", { name: /Déplacer la flotte/ }).waitFor();
   await page.getByText("Flotte vide").waitFor();
@@ -70,20 +83,22 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   assert.equal(await page.locator("#mode-mil").isChecked(), true);
 
   // Un ordre qui vise un monde reçoit sa cible d'un clic sur la carte.
-  await page.locator("details.vers-monde > summary", { hasText: /^Émigrer des non-convertis$/ }).click();
+  await piece("Population").click();
+  await gesture("Émigrer des non-convertis").click();
   const aimed = page.locator("a.monde.cible").last();
   const target = await aimed.getAttribute("data-monde");
   await aimed.click();
-  assert.equal(await page.locator("details.vers-monde[open] select[name=cible]").inputValue(), target);
-  await page.locator("details.vers-monde[open] input[name=quantite]").fill("1");
-  await page.locator("details.vers-monde[open] button").click();
+  assert.equal(await entry().locator("select[name=cible]").inputValue(), target);
+  await entry().locator("input[name=quantite]").fill("1");
+  await entry().getByRole("button", { name: "Ajouter" }).click();
   await page.locator("label", { hasText: "Ordres (3)" }).waitFor();
 
   // Un double clic n'ajoute qu'un ordre et n'annonce pas d'échec.
-  const buildVp = page.locator("details.ordre", { has: page.locator("summary", { hasText: /^Construire des VP$/ }) });
-  await buildVp.locator("summary").click();
+  await piece("Industries").click();
+  await gesture("Construire des VP").click();
+  const buildVp = entry();
   await buildVp.locator("input[name=quantite]").fill("1");
-  await buildVp.getByRole("button").dblclick();
+  await buildVp.getByRole("button", { name: "Ajouter" }).dblclick();
   await page.locator("label", { hasText: "Ordres (4)" }).waitFor();
   assert.equal(await page.getByText("Le brouillon a changé").count(), 0);
   await page.goBack();
@@ -181,6 +196,7 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await page.getByText("Ordres envoyés.").waitFor();
 
   const plain = await enter(browser, links[1], { javaScriptEnabled: false, viewport: { width: 390, height: 844 } }, problems);
+  await plain.locator("label.t-mienne").first().click();
   await plain.getByRole("link", { name: "Changer le déplacement" }).first().click();
   const other = plain.locator("select[name=vers] option:not([value=\"" + first + "\"])").first();
   await plain.locator("select[name=vers]").selectOption(await other.getAttribute("value"));
