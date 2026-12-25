@@ -10,7 +10,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from urllib.parse import urlencode
 
-from nebula._access_web import with_access
+from connexion import answer, request
+from nebula._access_web import QUESTION_LIFETIME, REQUESTS_PER_VISITOR, visitor, with_access
 from nebula.access import REPEAT_DELAY, RETRY_DELAY, LINK_LIFETIME, LINKS_PER_HOUR, SESSION_LIFETIME, AccessStorageError, AccessStore, \
     canonical_address
 
@@ -153,6 +154,10 @@ class AccessWebTests(AccessCase):
         body = b"".join((app or self.app)(environ, lambda status, headers: answer.extend((status[:3], dict(headers)))))
         return answer[0], answer[1], body.decode()
 
+    def ask(self, address, app=None, **more):
+        """Demande un lien comme une personne : la page, puis le formulaire avec la réponse à sa question."""
+        return self.call("/connexion", request(self.call("/connexion", app=app)[2], address), app=app, **more)
+
     def login(self):
         status, headers, _ = self.call("/entrer", {"jeton": self.token()})
         self.assertEqual((status, headers["Location"]), ("303", "/"))
@@ -161,7 +166,7 @@ class AccessWebTests(AccessCase):
     def test_parcours_complet(self):
         self.assertEqual(self.call("/rapport")[1]["Location"], "/connexion")
         self.assertIn('name="adresse"', self.call("/connexion")[2])
-        self.assertEqual(self.call("/connexion", {"adresse": "Alix@exemple.test"})[0], "200")
+        self.assertEqual(self.ask("Alix@exemple.test")[0], "200")
         token = re.search(r"jeton=(\S+)", self.store.reserve_mail().body).group(1)
         # Une messagerie qui visite le lien ne le consomme pas.
         for _ in range(2):
@@ -179,9 +184,9 @@ class AccessWebTests(AccessCase):
         self.assertEqual(self.call("/rapport", cookie=cookie)[0], "303")
 
     def test_reponse_identique_pour_une_adresse_inconnue(self):
-        known = self.call("/connexion", {"adresse": "alix@exemple.test"})
+        known = self.ask("alix@exemple.test")
         for other in ("inconnu@exemple.test", "pas une adresse"):
-            self.assertEqual(self.call("/connexion", {"adresse": other}), known)
+            self.assertEqual(self.ask(other), known)
 
     def test_identite_forgee_refusee(self):
         self.assertEqual(self.call("/rapport", REMOTE_USER=self.account)[0], "303")
@@ -194,8 +199,66 @@ class AccessWebTests(AccessCase):
         self.call("/rapport", cookie=cookie, REMOTE_USER="un-autre")
         self.assertEqual(set(self.seen), {self.account})
 
+    def test_question_posee_avant_tout_courriel(self):
+        page = self.call("/connexion")[2]
+        form = request(page, "alix@exemple.test")
+        wrong = self.call("/connexion", {**form, "reponse": str(answer(page) + 1)})
+        self.assertEqual(wrong[0], "422")
+        self.assertIn("réponse", wrong[2])
+        self.assertNotEqual(request(wrong[2], "")["jeton"], form["jeton"])  # Une nouvelle question est posée.
+        changes = [{"reponse": reply} for reply in ("", "sept", "123", "-1")]
+        changes += [{"jeton": token} for token in ("", "x", form["jeton"][:-1], form["jeton"] + "0", "9" + form["jeton"])]
+        for i, change in enumerate(changes):  # Un visiteur par essai : la limite par visiteur a son propre test.
+            self.assertEqual(self.call("/connexion", {**form, **change}, REMOTE_ADDR=f"192.0.2.{i}")[0], "422", change)
+        self.assertIsNone(self.store.reserve_mail())
+        self.assertEqual(self.call("/connexion", form)[0], "422")  # Une mauvaise réponse a usé le formulaire.
+        self.assertIn('value="alix@exemple.test"', wrong[2])  # L'adresse saisie revient avec la nouvelle question.
+        form = request(wrong[2], "alix@exemple.test")
+        self.assertEqual(self.call("/connexion", {**form, "reponse": f" 0{form['reponse']} "})[0], "200")
+        self.assertIsNotNone(self.store.reserve_mail())
+        self.now += REPEAT_DELAY + timedelta(seconds=1)
+        self.assertEqual(self.call("/connexion", form)[0], "422")  # Un formulaire ne sert qu'une fois.
+        late = request(self.call("/connexion")[2], "alix@exemple.test")
+        self.now += timedelta(seconds=QUESTION_LIFETIME + 1)
+        self.assertEqual(self.call("/connexion", late)[0], "422")
+        self.assertIsNone(self.store.reserve_mail())
+
+    def test_champ_piege(self):
+        honest = self.ask("alix@exemple.test")
+        self.assertIsNotNone(self.store.reserve_mail())
+        self.now += REPEAT_DELAY + timedelta(seconds=1)
+        form = request(self.call("/connexion")[2], "alix@exemple.test", site="https://publicite.example")
+        self.assertEqual(self.call("/connexion", form), honest)  # Le robot ne voit aucune différence.
+        self.assertIsNone(self.store.reserve_mail())
+
+    def test_demandes_limitees_par_visiteur(self):
+        (span, limit), _ = REQUESTS_PER_VISITOR
+        near = {"REMOTE_ADDR": "127.0.0.1", "HTTP_X_FORWARDED_FOR": "203.0.113.9, 198.51.100.7"}
+        for i in range(limit):
+            self.assertEqual(self.ask(f"n{i}@exemple.test", **near)[0], "200")
+        refused = self.ask("alix@exemple.test", **near)
+        self.assertEqual(refused[0], "429")
+        self.assertIn("Trop de demandes", refused[2])
+        self.assertIsNone(self.store.reserve_mail())
+        self.assertEqual(self.ask("alix@exemple.test", REMOTE_ADDR="127.0.0.1", HTTP_X_FORWARDED_FOR="198.51.100.8")[0], "200")
+        self.assertEqual(self.call("/connexion", **near)[0], "200")  # La page reste lisible.
+        self.now += timedelta(seconds=span + 1)
+        self.assertEqual(self.ask("alix@exemple.test", **near)[0], "200")
+
+    def test_visiteur(self):
+        for environ, expected in (
+                ({"REMOTE_ADDR": "192.0.2.4"}, "192.0.2.4"),
+                ({"REMOTE_ADDR": "127.0.0.1", "HTTP_X_FORWARDED_FOR": "10.0.0.1, 192.0.2.5"}, "192.0.2.5"),
+                ({"REMOTE_ADDR": "2001:db8:1:2:aaaa::1"}, "2001:db8:1:2::"),
+                ({"REMOTE_ADDR": "2001:db8:1:2:bbbb::2"}, "2001:db8:1:2::"),
+                ({"REMOTE_ADDR": "::ffff:192.0.2.6"}, "192.0.2.6"),
+                ({"HTTP_X_FORWARDED_FOR": "n'importe quoi"}, "inconnu"), ({}, "inconnu")):
+            self.assertEqual(visitor(environ), expected)
+
     def test_demandes_invalides(self):
-        self.assertEqual(self.call("/connexion", {"adresse": "a", "autre": "b"})[0], "400")
+        form = request(self.call("/connexion")[2], "a")
+        self.assertEqual(self.call("/connexion", {**form, "autre": "b"})[0], "400")
+        self.assertEqual(self.call("/connexion", {"adresse": "a"})[0], "400")
         self.assertEqual(self.call("/entrer", {"adresse": "a"})[0], "400")
         self.assertEqual(self.call("/entrer", {"jeton": "x"})[0], "403")
         self.assertEqual(self.call("/deconnexion")[0], "405")
@@ -209,7 +272,7 @@ class AccessWebTests(AccessCase):
                 with_access(self.inner, self.store, wrong)
         app = with_access(self.inner, self.store, "http://127.0.0.1:8765/jeu/", secure=False)
         self.assertEqual(self.call("/rapport", app=app)[1]["Location"], "/jeu/connexion")
-        self.call("/connexion", {"adresse": "alix@exemple.test"}, app=app)
+        self.ask("alix@exemple.test", app=app)
         self.assertIn("http://127.0.0.1:8765/jeu/entrer?jeton=", self.store.reserve_mail().body)
 
     def test_base_indisponible(self):

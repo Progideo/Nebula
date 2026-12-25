@@ -242,9 +242,10 @@ class AccessStore:
         limit = self._now() + MAIL_LIFETIME.total_seconds() if expires is None else _utc(expires).timestamp()
         with self._transaction() as db:
             row = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
-            if row is not None:
+            known = row is not None and "@" in row[0]  # Un compte supprimé garde sa place, sans adresse.
+            if known:
                 self._queue(db, row[0], subject, body, limit)
-        return row is not None
+        return known
 
     @staticmethod
     def _queue(db, address, subject, body, expires):
