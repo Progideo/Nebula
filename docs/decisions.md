@@ -9059,6 +9059,21 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Mots** : la raison est écrite sous le bouton ; la couleur n'est jamais seule à la dire.
 - **Tests** : `tests/test_board_web.py`, `tests/test_send_checks.py`.
 
+## NBL-D416 — Embuscade d'une flotte et d'un monde de même numéro (acceptée le 25 décembre 2026)
+
+- **Origine** : revue globale du 25 décembre 2026 ; correction demandée par Jean-Baptiste le même jour.
+- **Défaut** : dans `complet/1`, une flotte en guerre posée sur un monde du même numéro tirait en embuscade avec les VI et les VP de
+  ce monde à la place de ses propres vaisseaux, et les parts des pertes s'écrasaient. Essai : 40 VC et 1 VI contre 200 VC
+  détruisaient 2 VC au lieu de 41. Les points des VI allaient au propriétaire de la flotte.
+- **Règle** : une auteure d'embuscade est une flotte ou les protections d'un monde (R02 § VII.1.5 p. 40), jamais un simple numéro.
+  Le calcul, les parts (NBL-D60) et les points (NBL-D283) suivent ce genre. À numéro égal, la part de la flotte est publiée avant
+  celle du monde.
+- **Limite** : l'évènement publié `perte_*_embuscade` ne porte toujours que le numéro de l'auteure. Le compte rendu d'un tour dit
+  donc encore « arme inconnue » dans ce cas (NBL-D409), et l'oracle des mesures ne sait pas départager. Typer les numéros des
+  évènements reste à faire.
+- **Parties en cours** : la reprise ne recalcule aucun tour (NBL-D340) ; un tour déjà joué garde son résultat.
+- **Tests** : `tests/test_partie_complete_bareme.py` (`test_ambush_by_fleet_and_world_of_same_number`).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
