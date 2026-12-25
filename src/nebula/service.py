@@ -24,6 +24,8 @@ import json
 import logging
 import os
 from pathlib import Path
+from re import fullmatch
+from shutil import rmtree
 from signal import SIGTERM, signal
 import sqlite3
 import sys
@@ -53,6 +55,7 @@ _GAME, _NOTICES, _ACCESS = "partie.sqlite3", "avis.sqlite3", "comptes.sqlite3"
 _DRAFTS, _TALKS, _SETTINGS = "brouillons.sqlite3", "conversations.sqlite3", "reglages.json"
 _ANNEXES = "carnets.sqlite3"  # Créé à l'ouverture du site : une partie installée avant lui n'en a pas encore.
 _BASES = (_GAME, _NOTICES, _ACCESS, _DRAFTS, _TALKS, _ANNEXES)
+COPY_EVERY, COPIES, _COPIES = 3600, 7, "sauvegardes"  # Une copie par jour, essayée chaque heure ; les sept dernières restent.
 MAIL_EVERY, TURN_EVERY, RETRY_EVERY = 5, 60, 300  # Secondes. Relire une longue partie prend du temps ; un lien de connexion est attendu.
 
 
@@ -257,11 +260,21 @@ def serve(folder: Path, host: str, port: int, environ: Mapping[str, str]) -> Non
     send = smtp_sender(SmtpSettings.from_environment(environ)) if environ.get("NEBULA_SMTP_HOTE") else None
     if send is None:
         _LOG.warning("aucun réglage SMTP : les courriels attendent dans la file")
+    try:
+        keep = int(environ.get("NEBULA_SAUVEGARDES", COPIES))
+    except ValueError as error:
+        raise ValueError("nombre_de_copies_invalide") from error
+    if keep < 0:
+        raise ValueError("nombre_de_copies_invalide")
+    if not keep:
+        _LOG.warning("NEBULA_SAUVEGARDES=0 : aucune copie automatique")
     stop = Event()
     if is_site(folder):
-        app, tasks = open_site(folder, send, stop)
+        app, tasks = open_site(folder, send, stop, keep)
     else:
         app, tasks = build_site(folder, mail=send is not None), [lambda: run_clock(folder, send, stop)]
+        if keep:
+            tasks.append(lambda: run_clock(folder, None, stop, step=lambda: daily_copy(folder, keep), turn_every=COPY_EVERY))
     # Premier processus du conteneur : sans cela, l'ordre d'arrêt serait ignoré jusqu'à l'arrêt forcé.
     signal(SIGTERM, lambda *_: sys.exit(0))
     workers = [Thread(target=task, daemon=True) for task in tasks]
@@ -320,6 +333,30 @@ def back_up(folder: Path, destination: Path) -> None:
         if destination.exists():
             raise ValueError("dossier_existant")
         staged.rename(destination)
+
+
+def daily_copy(folder: Path, keep: int, copy: Optional[Callable[[Path], None]] = None, *,
+               clock: Callable[[], datetime] = _now) -> Optional[Path]:
+    """Copie du jour dans `sauvegardes/`, à côté du dossier servi, puis retrait des plus anciennes (NBL-D417).
+
+    Rend la copie faite, ou rien si celle du jour existe déjà. Le jour est celui de l'horloge, en UTC. Seules les copies
+    que cette fonction nomme sont comptées et retirées. `copy` : la copie d'un site ; sinon celle d'une partie seule.
+    """
+    folder = Path(folder).resolve()
+    if type(keep) is not int or keep < 1:
+        raise ValueError("nombre_de_copies_invalide")
+    shelf, prefix = folder.parent / _COPIES, f"{folder.name}-"
+    shelf.mkdir(mode=0o700, exist_ok=True)
+    target = shelf / f"{prefix}{_utc(clock()).strftime('%Y-%m-%d')}"
+    if target.exists():
+        return None
+    (copy or (lambda destination: back_up(folder, destination)))(target)
+    dated = sorted(path for path in shelf.iterdir() if path.is_dir() and path.name.startswith(prefix)
+                   and fullmatch(r"\d{4}-\d{2}-\d{2}", path.name[len(prefix):]))
+    for old in dated[:-keep]:
+        rmtree(old)
+    _LOG.info("copie du jour faite, %s gardée(s)", min(keep, len(dated)))
+    return target
 
 
 def main(argv=None) -> int:

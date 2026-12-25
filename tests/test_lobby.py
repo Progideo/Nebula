@@ -464,11 +464,52 @@ class GamesTests(SiteCase):
             self.site.advance()
         self.assertEqual([(g.id, g.turn) for g in self.lobby.games()], [(3, None), (2, 2), (1, 1)])
         mails = self.mails()
+        # NBL-D417 : l'administrateur apprend la panne par courriel, sans attendre de lire le journal.
+        alert = [m for m in mails if m.address == ADMIN]
+        self.assertEqual([m.subject for m in alert], ["Nebula, administration : le tour 1 de « Partie n° 1 » ne passe pas"])
+        self.assertIn(f"{URL}/admin", alert[0].body)
+        mails = [m for m in mails if m.address != ADMIN]
         self.assertEqual(len(mails), 7)
         self.assertTrue(all(m.subject.startswith("Nebula, Partie n° 2 : le rapport du tour 1") for m in mails))
         self.assertIn(f"{URL}/partie/2/", mails[0].body)
+        with patch.object(service, "advance", broken), self.assertLogs("nebula", "ERROR"):
+            self.site.advance()
+        self.assertEqual(self.mails(), [])  # Une seule alerte par tour, même si la panne dure.
         self.site.advance()
         self.assertEqual(self.lobby.roster(1)[0].turn, 2)
+
+    def test_copie_du_jour(self):
+        self.lobby.configure(Rules(maximum=7))
+        self.enroll(7)
+        self.site.launch()
+        self.mails()
+        shelf = self.root / "sauvegardes"
+        first = self.site.daily_copy(2)
+        self.assertEqual(first, shelf / "site-2027-01-01")
+        self.assertEqual(Site(first, clock=lambda: self.now).status(), self.site.status())
+        self.assertIsNone(self.site.daily_copy(2))  # Une par jour.
+        (shelf / "site-ancienne").mkdir()  # Une copie faite à la main, sous un autre nom, n'est jamais retirée.
+        for _ in range(2):
+            self.now += timedelta(days=1)
+            self.site.daily_copy(2)
+        self.assertEqual(sorted(p.name for p in shelf.iterdir()), ["site-2027-01-02", "site-2027-01-03", "site-ancienne"])
+        self.assertEqual(shelf.stat().st_mode & 0o777, 0o700)
+        self.now += timedelta(days=1)
+
+        def broken(destination):
+            raise OSError("disque plein")
+        with patch.object(self.site, "back_up", broken):
+            for _ in range(2):
+                with self.assertRaises(OSError):
+                    self.site.daily_copy(2)
+        self.assertEqual([(m.address, m.subject) for m in self.mails()],
+                         [(ADMIN, "Nebula, administration : la sauvegarde du jour a échoué")])
+        with self.assertRaisesRegex(ValueError, "nombre_de_copies_invalide"):
+            self.site.daily_copy(0)
+        # Une partie seule se copie de la même façon, à côté de son dossier.
+        alone = service.daily_copy(self.site.game_folder(1), 1, clock=lambda: self.now)
+        self.assertEqual(alone, self.site.game_folder(1).parent / "sauvegardes" / "1-2027-01-04")
+        self.assertEqual(service.status(alone, clock=lambda: self.now), service.status(self.site.game_folder(1), clock=lambda: self.now))
 
     def test_une_partie_en_attente_n_est_pas_relue(self):
         self.lobby.configure(Rules(maximum=7))
