@@ -242,6 +242,18 @@ class DurableGame:
         app, _, _ = self._read()
         return app.receipt(account, number)
 
+    def cut(self, number: int) -> None:
+        """Avance l'échéance d'un tour ouvert à maintenant (NBL-D408). Les dépôts reçus restent ; sans effet sur un tour échu."""
+        def command(app, _plans):
+            turn, now = app._turn(number), _utc(self._clock())
+            if turn.batch is not None or turn.cutoff_observed_at is not None or now >= turn.deadline:
+                return
+            if any(entry.receipt.registered_at >= now for entry in turn.submissions.values()):
+                raise TurnFlowError("horloge_en_recul")
+            turn.deadline = turn.cutoff_observed_at = now
+
+        self._apply(command)
+
     def close(self, number: int) -> ClosedBatch:
         return self._apply(lambda app, plans: app.close(number))
 

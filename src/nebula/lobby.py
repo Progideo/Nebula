@@ -74,6 +74,8 @@ class Game:
     delay_days: Optional[int] = None  # Aucune pour une partie privée : son départ est manuel.
     turn: Optional[int] = None
     deadline: Optional[datetime] = None
+    forced: bool = False  # Lancée de force : l'administrateur peut en clore les tours.
+    closing: Optional[int] = None  # Tour dont il a demandé la clôture.
 
     @property
     def absent(self) -> int:
@@ -172,7 +174,8 @@ def _check_sizes(minimum, maximum):
 
 
 _GAME = ("SELECT g.id, g.label, g.private, g.state, g.opened, g.turn_days, g.minimum, g.maximum, g.worlds, g.turn, g.deadline, "
-         "(SELECT count(*) FROM entry e WHERE e.game = g.id) FROM game g ")
+         "(SELECT count(*) FROM entry e WHERE e.game = g.id), f.game IS NOT NULL, f.closing "
+         "FROM game g LEFT JOIN forced f ON f.game = g.id ")
 
 
 def _date(stamp: float) -> datetime:
@@ -188,6 +191,8 @@ class Lobby:
 
     def __init__(self, access: AccessStore, base_url: str):
         self._access, self._root = access, base_url.rstrip("/")
+        with access._transaction() as db:  # Absente d'une base d'avant NBL-D408.
+            db.execute("CREATE TABLE IF NOT EXISTS forced (game INTEGER PRIMARY KEY, closing INTEGER)")
 
     @classmethod
     def create(cls, access: AccessStore, base_url: str, administrator: str) -> "Lobby":
@@ -226,12 +231,13 @@ class Lobby:
     def _games(self, db, where: str = "", values=()) -> list[Game]:
         rules, games = self._rules(db), []
         for (number, label, private, state, opened, days, low, high, worlds, turn, deadline,
-             count) in db.execute(_GAME + where, values).fetchall():
+             count, forced, closing) in db.execute(_GAME + where, values).fetchall():
             waiting = not private and state == State.OPEN
             if waiting:
                 days, low, high = rules.turn_days, rules.minimum, rules.maximum
             games.append(Game(number, label, bool(private), State(state), _date(opened), days, low, high, worlds, count,
-                              rules.delay_days if waiting else None, turn, None if deadline is None else _date(deadline)))
+                              rules.delay_days if waiting else None, turn, None if deadline is None else _date(deadline),
+                              bool(forced), closing))
         return games
 
     def _game(self, db, number: int, *, state: Optional[State] = None, private: Optional[bool] = None) -> Game:
@@ -481,15 +487,20 @@ class Lobby:
 
     # -------------------------------------------------------------------------------------------- départ
 
-    def launch(self, number: int, *, force: bool = False) -> None:
+    def launch(self, number: int, *, force: bool = False, expected: Optional[int] = None) -> None:
         """Départ demandé par l'administrateur, avec tous les inscrits.
 
         `force` : dès un inscrit, publique ou privée, sans regarder les minimums (NBL-D408).
+        `expected` : nombre d'inscrits que l'administrateur a vu ; s'il a changé, rien ne part.
         """
         with self._access._transaction() as db:
             game = self._game(db, number, state=State.OPEN, private=None if force else True)
             if game.count < (1 if force else game.minimum):
                 raise LobbyError("aucun_inscrit" if force else "pas_assez")
+            if expected not in (None, game.count):
+                raise LobbyError("effectif_change")
+            if force:
+                db.execute("INSERT INTO forced(game) VALUES (?)", (number,))
             self._freeze(db, game, self._entries(db, number))
             self._ensure_open(db)
             for account, in db.execute("SELECT account FROM invitation WHERE game = ?1 AND account NOT IN "
@@ -557,7 +568,8 @@ class Lobby:
             entries = self._entries(db, number)
         seats = [Seat(e.account, e.pseudonym, e.role, e.final_turn) for e in entries]
         if len(seats) < MIN_PLAYERS:
-            taken, final = {_key(e.pseudonym) for e in entries}, round(sum(e.final_turn for e in entries) / len(entries))
+            taken, final = {_key(e.pseudonym) for e in entries}, sum(e.final_turn for e in entries)
+            final = (2 * final + len(entries)) // (2 * len(entries))  # Moyenne arrondie comme au départ (NBL-D06).
             names = (name for rank in count(1) if _key(name := f"Absent {rank}") not in taken)
             seats += [Seat(f"absent-{role}", next(names), role, final)
                       for role in SystemRandom().sample(sorted(CLASSIC_ROLES - {e.role for e in entries}), MIN_PLAYERS - len(entries))]
@@ -572,12 +584,24 @@ class Lobby:
             players = f"{game.count} joueur{'s' if game.count > 1 else ''}" + (
                 f" et {game.absent} place{'s' if game.absent > 1 else ''} sans joueur" if game.absent else "")
             for entry in self._entries(db, number):
+                why = (f"L'administrateur a décidé de la lancer maintenant, avec moins de joueurs que votre minimum de {entry.minimum}. "
+                       if game.forced and not game.private and entry.minimum > game.count else "")
                 self._mail(db, entry.account, f"Nebula : « {game.label} » commence",
-                           f"La partie « {game.label} » commence avec {players}. Vous pouvez donner vos premiers "
+                           f"La partie « {game.label} » commence avec {players}. {why}Vous pouvez donner vos premiers "
                            f"ordres jusqu'au {_when(deadline)}.\n\n{self._root}/partie/{number}/")
             for account, in db.execute("SELECT account FROM administrator").fetchall():
                 self._mail(db, account, f"Nebula, administration : « {game.label} » a commencé",
                            f"La partie « {game.label} » a commencé avec {players}.\n\n{self._root}/admin")
+
+    def close_turn(self, number: int, turn: int) -> None:
+        """Demande la clôture du tour affiché d'une partie lancée de force. L'horloge du site l'exécute."""
+        with self._access._transaction() as db:
+            game = self._game(db, number)
+            if not game.forced:
+                raise PlayerAccessDenied()
+            if game.state is not State.RUNNING or game.turn != turn:
+                raise LobbyError("tour_deja_clos")
+            db.execute("UPDATE forced SET closing = ? WHERE game = ?", (turn, number))
 
     def stalled(self, number: int) -> None:
         """Le départ a échoué : l'administrateur est prévenu une fois. Le site réessaie de lui-même."""

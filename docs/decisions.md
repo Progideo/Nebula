@@ -8965,12 +8965,16 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Base existante** : la table des adresses bloquées s'ajoute à la réouverture.
 - **Tests** : `tests/test_lobby.py`.
 
-## NBL-D408 — Départ forcé par un administrateur (acceptée le 25 décembre 2026)
+## NBL-D408 — Départ forcé et tours clos par un administrateur (acceptée le 25 décembre 2026)
 
 - **Origine** : demande de Jean-Baptiste, « pour pouvoir tester » : « forcer le démarrage d'une partie, même avec un seul inscrit », avec
-  « un univers pour 7 personnes ».
+  « un univers pour 7 personnes ». Puis, sur proposition, un bouton « clore le tour maintenant ».
 - **Départ** : un administrateur force le départ d'une partie publique ou privée dès un inscrit. Tous les inscrits commencent, quel que soit
-  leur minimum. Si la partie est publique, la suivante ouvre aussitôt.
+  leur minimum ; leur courriel de départ le dit. Si le nombre d'inscrits a changé depuis l'affichage, rien ne part. Si la partie est
+  publique, la suivante ouvre aussitôt.
+- **Clore un tour** : seulement dans une partie lancée de force. L'échéance du tour est avancée à maintenant, dans l'état enregistré de la
+  partie, puis la clôture suit le chemin habituel : gel, résolution, publication, avis. Les dépôts reçus comptent et le rejeu reste
+  identique. Le tour suivant dure un tour entier.
 - **Places vides** : le moteur demande sept classes. Sous sept inscrits, un « Absent » tient chaque classe restante. Il n'a pas de compte,
   ne donne jamais d'ordres et ne reçoit rien. Pour le reste, c'est un joueur comme un autre : il a son départ, compte dans la partie et
   peut être attaqué. Aucune règle du moteur ne change.

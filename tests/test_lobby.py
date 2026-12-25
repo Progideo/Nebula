@@ -16,6 +16,7 @@ from urllib.parse import urlencode
 from nebula import _lobby_web, service
 from nebula.access import SIGNUPS_PER_HOUR
 from nebula.courier import deliver_mail
+from nebula.durable import DurableGame
 from nebula.lobby import LobbyError, Rules, State, assign_roles, participants
 from nebula.notices import early_reminder
 from nebula.publication import PlayerAccessDenied
@@ -230,14 +231,19 @@ class LobbyTests(SiteCase):
     def test_depart_force_de_la_partie_publique(self):
         with self.refused("aucun_inscrit"):
             self.lobby.launch(1, force=True)
-        self.enroll(9, minimum=20)
-        self.lobby.launch(1, force=True)
+        self.enroll(8, minimum=20)
+        self.enroll(1, start=8)
+        with self.refused("effectif_change"):
+            self.lobby.launch(1, force=True, expected=8)
+        self.lobby.launch(1, force=True, expected=9)
         self.mails()
         self.assertEqual(self.site.launch(), [1])
         game, following = self.lobby.roster(1)[0], self.lobby.public_game()
         self.assertEqual((game.state, game.count, game.absent), (State.RUNNING, 9, 0))
         self.assertEqual((following.id, following.count, following.label), (2, 0, "Partie n° 2"))
-        self.assertEqual(len(self.mails()), 10)  # Neuf inscrits et l'administrateur.
+        mails = self.mails()
+        self.assertEqual(len(mails), 10)  # Neuf inscrits et l'administrateur.
+        self.assertEqual(sum("moins de joueurs que votre minimum de 20" in m.body for m in mails), 8)
         with self.refused("trop_tard"):
             self.lobby.launch(1, force=True)
 
@@ -262,6 +268,53 @@ class LobbyTests(SiteCase):
             self.assertEqual({m.address for m in self.mails()}, {"j3@exemple.test"})
         game = self.lobby.roster(number)[0]
         self.assertEqual((game.state, game.count, game.absent), (State.ENDED, 1, 6))
+
+    def test_dernier_tour_sans_effet_des_absents(self):
+        for i, wanted in enumerate((10, 11)):
+            self.lobby.enroll(self.account(f"j{i}"), 1, f"Joueur {i}", tuple(ROLES[:3]), wanted, 7)
+        self.lobby.launch(1, force=True)
+        self.assertEqual(sorted(seat.final_turn for seat in self.lobby.seats(1)), [10, 11, 11, 11, 11, 11, 11])
+
+    def test_clore_un_tour_maintenant(self):
+        with closing(sqlite3.connect(self.root / "site" / service._ACCESS)) as db, db:
+            db.execute("DROP TABLE forced")  # Base antérieure.
+        self.site = Site(self.root / "site", clock=lambda: self.now)
+        self.lobby = self.site.lobby
+        self.enroll(1)
+        self.lobby.launch(1, force=True)
+        self.site.launch()
+        self.site.advance()
+        self.now += timedelta(hours=1)
+        path = self.site.game_folder(1) / service._GAME
+        with DurableGame.reopen(path, clock=lambda: self.now) as game:
+            self.assertIsNotNone(game.submit(self.account("j0"), 1, ()).receipt)
+        self.now += timedelta(minutes=1)
+        self.mails()
+        self.lobby.close_turn(1, 1)
+        self.site.advance()
+        game = self.lobby.roster(1)[0]
+        self.assertEqual((game.turn, game.deadline), (2, self.now + timedelta(days=3)))
+        self.assertEqual([m.address for m in self.mails()], ["j0@exemple.test"])
+        with DurableGame.reopen(path, clock=lambda: self.now) as opened:
+            self.assertIsNotNone(opened.receipt(self.account("j0"), 1))
+            self.assertEqual(len(opened.close(1).onr), 6)
+        with self.refused("tour_deja_clos"):  # Un double clic ne clôt pas le tour suivant.
+            self.lobby.close_turn(1, 1)
+        self.site.advance()
+        self.assertEqual(self.lobby.roster(1)[0].turn, 2)
+        for turn in range(2, 11):
+            self.now += timedelta(minutes=1)
+            self.lobby.close_turn(1, turn)
+            Site(self.root / "site", clock=lambda: self.now).advance()  # Même après un redémarrage.
+        self.assertEqual(self.lobby.roster(1)[0].state, State.ENDED)
+
+    def test_une_partie_ordinaire_ne_se_clot_pas_a_la_main(self):
+        self.enroll(24)
+        self.site.launch()
+        with self.assertRaises(PlayerAccessDenied):
+            self.lobby.close_turn(1, 1)
+        page = self.lobby.roster(1)[0]
+        self.assertEqual((page.forced, page.state), (False, State.RUNNING))
 
     def test_retrait_par_l_administrateur_puis_retour(self):
         self.enroll(1)
@@ -603,7 +656,7 @@ class WebTests(SiteCase):
         self.assertIn("Entre &lt;amis&gt;", page)
         self.assertIn("j3@exemple.test", page)
         self.assertEqual(self.post(admin, "/admin/lancer", **place)["status"], 404)  # Sans la case cochée.
-        self.assertEqual(self.post(admin, "/admin/lancer", confirmer="oui", **place)["status"], 303)
+        self.assertEqual(self.post(admin, "/admin/lancer", confirmer="oui", inscrits="7", **place)["status"], 303)
         self.site.launch()
         player, stranger = self.login("j3@exemple.test"), self.login("j9@exemple.test")
         self.assertIn('href="/partie/2/"', self.call("/", cookie=player)["body"])
@@ -629,10 +682,30 @@ class WebTests(SiteCase):
         self.assertIn("Forcer le départ avec 1 joueur et 6 absents", page)
         self.assertNotIn("/admin/annuler", page)
         self.assertEqual(self.post(admin, "/admin/lancer", forcer="oui", **place)["status"], 404)  # Sans la case cochée.
-        self.assertEqual(self.post(admin, "/admin/lancer", confirmer="oui", **place)["status"], 404)  # Publique, sans forcer.
-        self.assertEqual(self.post(admin, "/admin/lancer", confirmer="oui", forcer="oui", **place)["status"], 303)
+        go = dict(confirmer="oui", inscrits="1", **place)
+        self.assertEqual(self.post(admin, "/admin/lancer", **go)["status"], 404)  # Publique, sans forcer.
+        changed = self.post(admin, "/admin/lancer", forcer="oui", **{**go, "inscrits": "2"})
+        self.assertEqual(changed["status"], 409)
+        self.assertIn("Le nombre d’inscrits vient de changer", changed["body"])
+        player = self.login("j0@exemple.test")
+        own = {k: v for k, v in go.items() if k not in ("page", "query")}
+        self.assertEqual(self.post(player, "/admin/lancer", forcer="oui", **own)["status"], 404)
+        self.assertEqual(self.post(admin, "/admin/lancer", forcer="oui", **go)["status"], 303)
         self.site.launch()
-        self.assertIn("1 joueur et 6 absents", self.call("/", cookie=self.login("j0@exemple.test"))["body"])
+        self.assertIn("1 joueur et 6 absents", self.call("/", cookie=player)["body"])
+        self.assertIn("1 sur 24 joueurs et 6 absents", self.call("/admin/partie", cookie=admin, query="id=1")["body"])
+        self.assertEqual(self.post(player, "/admin/clore", confirmer="oui", tour="1", partie="1")["status"], 404)
+        self.assertEqual(self.post(admin, "/admin/clore", tour="1", **place)["status"], 404)
+        self.assertEqual(self.post(admin, "/admin/clore", confirmer="oui", tour="1", **place)["status"], 303)
+        page = self.call("/admin/partie", cookie=admin, query="id=1")["body"]
+        self.assertIn("Clôture demandée", page)
+        self.assertNotIn("/admin/clore", page)
+        self.now += timedelta(minutes=1)
+        self.site.advance()
+        self.assertIn("Clore le tour 2", self.call("/admin/partie", cookie=admin, query="id=1")["body"])
+        again = self.post(admin, "/admin/clore", confirmer="oui", tour="1", **place)
+        self.assertEqual(again["status"], 409)
+        self.assertIn("déjà clos", again["body"])
 
     def test_courriels_coupes(self):
         self.app = self.site.app(mail=False)

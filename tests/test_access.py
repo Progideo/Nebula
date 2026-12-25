@@ -84,9 +84,9 @@ class AccessStoreTests(AccessCase):
         self.assertFalse(self.store.request_link("alix@exemple.test", URL))
         self.assertIsNone(self.store.reserve_mail())
         self.assertIsNotNone(self.store.enter(first))  # Le premier lien reste bon.
-        second = self.token()  # Un lien déjà utilisé n'empêche pas d'en demander un autre aussitôt.
+        self.assertFalse(self.store.request_link("alix@exemple.test", URL))  # Page rechargée après être entré.
         self.now += REPEAT_DELAY
-        self.assertNotEqual(self.token(), second)
+        self.assertNotEqual(self.token(), first)
 
     def test_revocation(self):
         waiting = self.token()
@@ -95,6 +95,7 @@ class AccessStoreTests(AccessCase):
         self.store.revoke(self.account)
         self.assertIsNone(self.store.account(session))
         self.assertIsNone(self.store.enter(waiting))
+        self.now += REPEAT_DELAY
         self.assertIsNotNone(self.store.enter(self.token()))
 
     def test_aucun_secret_dans_la_base_apres_envoi(self):

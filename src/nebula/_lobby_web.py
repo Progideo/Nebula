@@ -33,6 +33,7 @@ _NOTICES = {
     "joueur_retire": "Le joueur est retiré de la partie. Un courriel le prévient.",
     "readmis": "Ce joueur peut de nouveau s’inscrire.",
     "lancee": "La partie démarre. L’univers est créé dans la minute.",
+    "cloture": "La clôture du tour est demandée. Le tour suivant s’ouvre dans quelques minutes au plus.",
     "annulee": "La partie est annulée. Un courriel prévient ses invités.",
     "admin_ajoute": "Cette adresse est administratrice.",
     "admin_retire": "Cette adresse n’est plus administratrice.",
@@ -58,6 +59,8 @@ _ERRORS = {
     "invite_bloque": "Une de ces adresses est bloquée : aucune invitation n’est partie.",
     "bloquer_administrateur": "Cette adresse est administratrice. Retirez-lui d’abord ce droit.",
     "soi_meme": "Vous ne pouvez pas vous retirer vous-même. Un autre administrateur peut le faire.",
+    "effectif_change": "Le nombre d’inscrits vient de changer. Vérifiez-le, puis recommencez.",
+    "tour_deja_clos": "Ce tour est déjà clos.",
     "aucun_inscrit": "Il faut au moins un inscrit pour forcer le départ.",
     "pas_assez": "Le nombre d’inscrits ne permet pas de lancer cette partie.",
 }
@@ -142,7 +145,7 @@ class LobbyPages:
         action = {"/inscription": self._enroll, "/retrait": self._withdraw, "/admin/reglages": self._configure,
                   "/admin/creer": self._create, "/admin/inviter": self._invite, "/admin/retirer": self._remove,
                   "/admin/readmettre": self._readmit, "/admin/lancer": self._launch,
-                  "/admin/annuler": self._cancel, "/admin/nommer": self._appoint, "/admin/destituer": self._dismiss,
+                  "/admin/annuler": self._cancel, "/admin/clore": self._close, "/admin/nommer": self._appoint, "/admin/destituer": self._dismiss,
                   "/admin/bloquer": self._block, "/admin/debloquer": self._unblock}.get(path)
         if action is None:
             raise PlayerAccessDenied()
@@ -158,7 +161,7 @@ class LobbyPages:
                 body = self._game_page(account, _number(fields["partie"]), code, fields)
             else:
                 body = self._admin_page(account, code, fields, path)
-            return "409 Conflict" if code in ("trop_tard", "complete", "pseudonyme_pris") else "400 Bad Request", body, None
+            return "409 Conflict" if code in ("trop_tard", "complete", "pseudonyme_pris", "effectif_change", "tour_deja_clos") else "400 Bad Request", body, None
         return "303 See Other", "", f"{self._home}{target}"
 
     @staticmethod
@@ -212,8 +215,15 @@ class LobbyPages:
         number = _number(fields["partie"])
         if fields.get("confirmer") != "oui":
             raise PlayerAccessDenied()
-        self._lobby.launch(number, force=fields.get("forcer") == "oui")
+        self._lobby.launch(number, force=fields.get("forcer") == "oui", expected=_number(fields["inscrits"]))
         return f"/admin/partie?id={number}&avis=lancee"
+
+    def _close(self, _, fields):
+        number = _number(fields["partie"])
+        if fields.get("confirmer") != "oui":
+            raise PlayerAccessDenied()
+        self._lobby.close_turn(number, _number(fields["tour"]))
+        return f"/admin/partie?id={number}&avis=cloture"
 
     def _cancel(self, _, fields):
         number = _number(fields["partie"])
@@ -296,7 +306,8 @@ class LobbyPages:
             "<fieldset><legend>Nombre de joueurs</legend>"
             + _number_field("minimum", "Je joue seulement à partir de ce nombre de joueurs",
                             typed.get("minimum", game.minimum), game.minimum, game.maximum)
-            + "<p class=\"muted\">Si elle commence avec moins de joueurs, vous êtes inscrit d’office à la suivante.</p></fieldset>")
+            + "<p class=\"muted\">Si elle commence avec moins de joueurs, vous êtes inscrit d’office à la suivante, sauf si "
+              "l’administrateur décide de la lancer quand même.</p></fieldset>")
         form = self._form(account, "/inscription", (
             f'{_hidden(partie=game.id)}<fieldset><legend>Votre personnage</legend><label>Pseudonyme <input type="text" '
             f'name="pseudonyme" value="{escape(str(typed.get("pseudonyme", "")), quote=True)}" maxlength="{PSEUDONYM_LIMIT}" '
@@ -376,7 +387,7 @@ class LobbyPages:
             f'<td>{", ".join(role.capitalize() for role in e.roles) if waiting else "masquées"}</td>'
             f'<td>{"" if game.private else e.minimum}</td><td>{button("/admin/retirer", e.account, "Retirer")}</td></tr>' for e, address in entries)
         body = (f'<p>{_STATES[game.state]} · {"partie privée" if game.private else "partie publique"} · {game.count} sur '
-                f'{game.maximum} joueurs, {game.minimum} au minimum · {_pace(game.turn_days)}'
+                f'{game.maximum} joueurs{f" et {plural(game.absent, "absent")}" if game.absent else ""}, {game.minimum} au minimum · {_pace(game.turn_days)}'
                 + (f" · départ possible dès le {_time(game.due)}" if game.due is not None else "")
                 + (f" · tour {game.turn}, clôture le {_time(game.deadline)}" if game.state is State.RUNNING else "") + "</p>"
                 '<section><h2>Inscrits</h2>' + (
@@ -398,13 +409,23 @@ class LobbyPages:
                 f'<div class="ordre">{escape(address)}'
                 f'{"" if game.private else button("/admin/readmettre", who, "Autoriser de nouveau")}</div>' for who, address in removed)
             body += ('<p class="muted">Pour faire revenir un joueur, invitez-le de nouveau.</p>' if game.private else "") + "</section>"
+
+        def confirmed(action, text, label, style="principal", **more):
+            return self._form(account, action, (f'{_hidden(partie=number, **more)}<label><input type="checkbox" name="confirmer" value="oui" '
+                                                f'required> {text}</label>'), label, style=style)
+
+        if game.forced and game.state is State.RUNNING:
+            body += f"<section><h2>Tour {game.turn}</h2>" + (
+                "<p>Clôture demandée. Le tour suivant s’ouvre dans quelques minutes au plus : rechargez la page.</p>"
+                if game.closing == game.turn else
+                "<p>Cette partie a été lancée de force : vous pouvez en clore les tours sans attendre l’échéance. Les ordres déjà "
+                "envoyés comptent.</p>" + confirmed("/admin/clore", f"Clore le tour {game.turn} pour tous les joueurs",
+                                                    "Clore le tour maintenant", tour=game.turn)) + "</section>"
         if waiting:
-            def confirmed(action, text, label, style="principal", **more):
-                return self._form(account, action, (f'{_hidden(partie=number, **more)}<label><input type="checkbox" name="confirmer" value="oui" '
-                                                    f'required> {text}</label>'), label, style=style)
             body += "<section><h2>Départ</h2>"
             if game.private and game.count >= game.minimum:
-                body += confirmed("/admin/lancer", f"Commencer avec {plural(game.count, 'joueur')}", "Lancer la partie")
+                body += confirmed("/admin/lancer", f"Commencer avec {plural(game.count, 'joueur')}", "Lancer la partie",
+                                  inscrits=game.count)
             else:
                 missing = max(0, MIN_PLAYERS - game.count)
                 body += (f"<p>Il faut {game.minimum} inscrits au moins pour lancer la partie.</p>" if game.private else
@@ -416,7 +437,7 @@ class LobbyPages:
                     "d’ordres." if missing else "") + "</p>"
                 if game.count:
                     body += confirmed("/admin/lancer", f"Forcer le départ avec {plural(game.count, 'joueur')}" + (
-                        f" et {plural(missing, 'absent')}" if missing else ""), "Forcer le départ", forcer="oui")
+                        f" et {plural(missing, 'absent')}" if missing else ""), "Forcer le départ", forcer="oui", inscrits=game.count)
             if game.private:
                 body += confirmed("/admin/annuler", "Annuler définitivement cette partie", "Annuler la partie", "discret")
             body += "</section>"
