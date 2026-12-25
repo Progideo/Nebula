@@ -1,9 +1,10 @@
 """Rappels d'interface sur connaissance publiée, indépendants de l'arbitrage."""
 
 from dataclasses import replace
+from types import SimpleNamespace
 import unittest
 
-from nebula._send_checks import send_reminders
+from nebula._send_checks import reminders_of, send_reminders
 from nebula.coloniser import Action, Order
 from nebula.knowledge import ActiveIndustryMineDetails, OwnFleet, WorldDetails, WorldIntel
 from test_coloniser_n import VIEW_A
@@ -30,3 +31,16 @@ class SendChecksTests(unittest.TestCase):
         self.assertEqual(send_reminders(view, (research, transfer)), ())
         protection = Order("conversion", VIEW_A.player, Action.CONVERT_VI_TO_INDUSTRY, "FA", amount=1)
         self.assertIn("Monde FA : industries sans ordre de production.", send_reminders(view, (protection,)))
+
+    def test_ordres_reconnus_par_les_rappels(self):
+        """Robots, mise en valeur et trésors sont aussi des ordres (NBL-D415)."""
+        world = WorldIntel("FA", VIEW_A.turn, details=WorldDetails(VIEW_A.player, 10, 10, 3, 5, 0, 0, 0))
+        view = replace(VIEW_A, worlds=(world,), own_fleets=(OwnFleet("F1", "FA", 2, 0, 0), OwnFleet("F2", "FA", 0, 0, 0)))
+        kept = lambda action, subject, target=None, amount=None, pieces=(): [
+            (r.kind, r.subject, r.empty) for r in reminders_of(view, (Order("o", VIEW_A.player, action, subject, target, amount),), pieces)]
+        first, empty, production = ("flotte", "F1", False), ("flotte", "F2", True), ("monde", "FA", False)
+        self.assertEqual(kept(Action.BUILD_ROBOTS, "FA", amount=3), [first, empty])
+        self.assertEqual(kept(Action.MEVA, "F1", amount=2), [empty, production])
+        self.assertEqual(kept(Action.LOAD_TREASURE, "t1", "F1"), [empty, production])
+        self.assertEqual(kept(Action.UNLOAD_TREASURE, "t1", pieces=(SimpleNamespace(id="t1", holder="F1"),)), [empty, production])
+

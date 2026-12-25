@@ -103,8 +103,7 @@ def sending(desk) -> tuple[str, str]:
     if desk.exposures or _meva_overflows(desk.view, orders):
         return "orange", "envoyés, à vérifier"
     # Une flotte vide ne peut rien faire d'elle-même : son rappel ne rend pas les ordres incomplets.
-    empty = {f.id for f in desk.view.own_fleets if not f.vc + f.vt}
-    missing = sum(not (r.kind == "flotte" and r.subject in empty) for r in desk.reminders)
+    missing = sum(not r.empty for r in desk.reminders)
     if missing:
         return "orange", f"envoyés, {plural(missing, 'rappel')} à voir"
     return "vert", "envoyés, encore modifiables"
@@ -210,7 +209,8 @@ def dismiss_form(desk, key: str, back: str) -> str:
 
 def reminder_list(desk, back: str) -> str:
     rows = "".join(f'<li><a href="{desk.link(monde=item.world, flotte=item.subject if item.kind == "flotte" else None)}">'
-                   f'{escape(item.text)}</a>{dismiss_form(desk, item.key, back)}</li>' for item in desk.reminders)
+                   f'{escape(item.text)}</a>{" <span class=\"muted\">Flotte vide</span>" if item.empty else ""}{dismiss_form(desk, item.key, back)}</li>'
+                   for item in sorted(desk.reminders, key=lambda r: r.empty))
     if desk.hidden_count:
         rows += (f'<li class="muted">{plural(desk.hidden_count, "rappel")} ou suggestions écartés pour ce tour'
                  f'{dismiss_form(desk, "", back).replace("Écarter", "Tout réafficher")}</li>')
@@ -236,7 +236,7 @@ def suggestion_list(desk) -> str:
 
 def _on_fleet(action: Action) -> bool:
     transfer = VESSEL_TRANSFERS.get(action)
-    return action in _FLEET_SUBJECTS or action is Action.MEVA or transfer is not None and not transfer.source_world
+    return action in _FLEET_SUBJECTS or transfer is not None and not transfer.source_world
 
 
 def _treasure_forms(desk, piece, edit: Optional[Order], planned: frozenset = frozenset()) -> str:

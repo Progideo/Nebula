@@ -9053,10 +9053,11 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Rouge** : aucun envoi reçu pour ce tour, même avec des ordres au brouillon.
 - **Orange** : ordres changés depuis l'envoi, ordre bloquant, zéro ordre envoyé, budget ou mise en valeur qui peut échouer, ou rappel non écarté
   (flotte avec des vaisseaux et sans ordre, industries sans production).
+- **Rappels** : la construction de robots, la mise en valeur et les trésors chargés ou déchargés comptent aussi comme des ordres donnés.
 - **Vert** : le reste. Une flotte vide ne compte pas ; un rappel écarté non plus. Les simples conditions d'un ordre, que le rapport ne permet pas de
   vérifier, n'empêchent pas le vert.
 - **Mots** : la raison est écrite sous le bouton ; la couleur n'est jamais seule à la dire.
-- **Tests** : `tests/test_board_web.py`.
+- **Tests** : `tests/test_board_web.py`, `tests/test_send_checks.py`.
 
 ## Hors périmètre de la référence documentaire
 

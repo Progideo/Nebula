@@ -72,7 +72,7 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await page.locator("label.t-mienne").first().click();
   await page.getByRole("link", { name: "Déplacer sur la carte" }).first().click();
   await page.getByRole("heading", { name: /Déplacer la flotte/ }).waitFor();
-  await page.getByText("Flotte vide").waitFor();
+  await page.getByText("Flotte vide : construisez-y").waitFor();
   const first = await page.locator("a.monde").first().getAttribute("data-monde");
   await page.locator("a.monde").first().click();
   await page.getByRole("button", { name: "Enregistrer ce déplacement" }).click();
