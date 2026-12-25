@@ -153,7 +153,7 @@ input[type=file] { width: 100%; min-width: 0; }
 .outil { border: 1px solid var(--border); }
 .outil.garni::after { content: ""; position: absolute; top: .3rem; right: .3rem; width: .5rem; height: .5rem; border-radius: 50%; background: #ffd287; }
 .bascule:checked + .outil { background: var(--accent); color: #07111d; }
-.bascule:focus-visible + label { outline: 3px solid #ffd287; outline-offset: 2px; }
+.bascule:focus-visible + label, #p-aucune:focus-visible ~ .monde-tete { outline: 3px solid #ffd287; outline-offset: 2px; }
 .jauge { display: flex; align-items: center; gap: .6rem; font-size: .9rem; }
 .jauge progress { flex: 1 1 auto; min-width: 3rem; height: .65rem; border: 0; border-radius: .35rem; overflow: hidden; background: #06101b; accent-color: #ffd287; }
 .jauge progress::-webkit-progress-bar { background: #06101b; }
@@ -196,6 +196,7 @@ input[type=file] { width: 100%; min-width: 0; }
 .bascule:checked + .geste + .saisie-ordre { display: block; }
 #panneau .saisie-ordre h4 { margin: 0 0 .3rem; }
 .saisie-ordre legend { display: none; }
+.saisie-ordre fieldset, .saisie-ordre label, .saisie-ordre select, .saisie-ordre input[type=text] { max-width: 100%; min-width: 0; }
 .pas { display: inline-flex; gap: .3rem; align-items: center; margin: 0 .3rem; }
 .pas button { min-width: 2.5rem; min-height: 2.5rem; padding: .2rem .5rem; }
 .vides { list-style: none; padding: 0; margin: 0; }
@@ -334,8 +335,8 @@ SCRIPT = r"""
 
   // Un ordre ouvert qui vise un monde : le clic sur la carte choisit la destination.
   const cible = () => {
-    const ordre = $(".choix.vers-monde:checked");  // Sans boîte affichée, son icône est repliée.
-    return ordre?.offsetParent ? $("select[name=cible]", ordre.nextElementSibling.nextElementSibling) : $(".saisie.vers-monde select[name=cible]");
+    const ordre = tous(".choix.vers-monde:checked").find(c => c.offsetParent);  // Sans boîte affichée, son icône est repliée.
+    return ordre ? $("select[name=cible]", ordre.nextElementSibling.nextElementSibling) : $(".saisie.vers-monde select[name=cible]");
   };
   const montrer = () => {
     const s = cible(), choix = s ? new Set([...s.options].map(o => o.value)) : new Set();
@@ -517,6 +518,11 @@ SCRIPT = r"""
     zoomer(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) / 300), e.clientX - c.left, e.clientY - c.top);
   }, { passive: false });
   document.addEventListener("keydown", e => {
+    const ouverte = e.key === "Escape" && $(".bascule[name=piece]:checked:not(#p-aucune)");
+    if (ouverte) {
+      $("#p-aucune").checked = true; tous(".choix:checked").forEach(c => { c.checked = false; });
+      ouverte.focus(); montrer(); return;
+    }
     if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
       const c = $(".recherche input[type=search]");
       if (c) { e.preventDefault(); c.focus(); c.select(); }

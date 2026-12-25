@@ -9,7 +9,7 @@ from html import escape
 from typing import Optional
 
 from ._board_html import (
-    _AIMS_WORLD, _CATEGORIES, _fleet_orders, _move_link, _on_fleet, _research_level, _simulate_link, _treasures, move_order, order_row, plural,
+    _AIMS_WORLD, _FAMILIES, _fleet_orders, _move_link, _on_fleet, _research_level, _simulate_link, _treasures, move_order, order_row, plural,
 )
 from ._board_icons import action_icon, icon, planet
 from ._board_paths import world_order
@@ -69,7 +69,8 @@ _SHORT = {
     Action.SET_PEACE: "Paix", Action.SET_WAR: "Guerre", Action.GIFT_FLEET: "Offrir", Action.GIFT_WORLD: "Offrir",
     Action.NAME_WORLD: "Nommer", Action.PLUNDER_WORLD: "Piller",
 }
-_ORDER = {action: rank for rank, (_, actions) in enumerate(_CATEGORIES) for action in actions}
+_ORDER = {action: rank for rank, actions in enumerate(_FAMILIES) for action in actions}
+_IF_TAKEN = '<p class="condition">Ces ordres ne valent que si le monde devient le vôtre avant leur phase.</p>'
 _DIRECT_FIRES = (Action.FIRE, Action.FIRE_VI, Action.FIRE_VP)
 _CLOSE = f'<label for="p-aucune" class="fermer" title="Fermer">{icon("fermer")}<span class="cache">Fermer</span></label>'
 
@@ -96,16 +97,25 @@ def _limit(desk, choice: OrderChoice, details, left: int) -> int:
     action, transfer = choice.action, VESSEL_TRANSFERS.get(choice.action)
     if transfer is not None:
         source = details if transfer.source_world else next(f for f in desk.view.own_fleets if f.id == choice.subject)
-        return getattr(source, transfer.source_ship, 0) or 0
-    return left if action in BUILD_ACTIONS or action in ALL_RESEARCH_ACTIONS else 0
+        same = lambda t: t is not None and (t.source_world, t.source_ship) == (transfer.source_world, transfer.source_ship)
+        return (getattr(source, transfer.source_ship, 0) or 0) - sum(
+            o.amount or 0 for o in desk.draft.orders if o.subject == choice.subject and same(VESSEL_TRANSFERS.get(o.action)))
+    if action in desk.research:  # Le niveau est au joueur : les UP préparées sur ses autres mondes comptent aussi.
+        _, terms, credit = desk.research[action]
+        if terms.maximum is None:
+            return left
+        ready = sum(o.amount or 0 for o in desk.draft.orders if o.action is action)
+        return min(left, (terms.maximum - credit.level) * terms.cost - credit.retained_up - ready)
+    return left if action in BUILD_ACTIONS else 0
 
 
-def _gesture(desk, key: str, choice: OrderChoice, *, most: int = 0, short: Optional[str] = None, name: Optional[str] = None) -> str:
+def _gesture(desk, group: str, key: str, choice: OrderChoice, *, most: int = 0, short: Optional[str] = None, name: Optional[str] = None) -> str:
+    """Un ordre à ouvrir. Un groupe par détail : sans script, Tab ne s'arrête que sur le bouton coché d'un groupe."""
     name, ident = name or _ACTIONS[choice.action], escape(f"o-{key}-{choice.action.value}")
     level = (f'<p class="muted">Aujourd’hui : {_research_level(*desk.research[choice.action][1:])}.</p>'
              if choice.action in desk.research else "")
     limit = f' data-max="{most}"' if most > 0 else ""
-    return (f'<input type="radio" name="ordre" class="bascule choix{" vers-monde" if choice.action in _AIMS_WORLD else ""}" id="{ident}">'
+    return (f'<input type="radio" name="ordre-{escape(group)}" class="bascule choix{" vers-monde" if choice.action in _AIMS_WORLD else ""}" id="{ident}">'
             f'<label class="geste" for="{ident}" title="{escape(name)}">{action_icon(choice.action)}'
             f'<span aria-hidden="true">{escape(short or _SHORT.get(choice.action, name))}</span><span class="cache">{escape(name)}</span></label>'
             f'<div class="saisie-ordre"{limit}><h4>{escape(name)}</h4>{level}'
@@ -117,7 +127,7 @@ def _gestures(items: list[str]) -> str:
 
 
 def _ranked(offers) -> list[OrderChoice]:
-    return sorted(offers, key=lambda c: _ORDER.get(c.action, len(_CATEGORIES)))
+    return sorted(offers, key=lambda c: _ORDER.get(c.action, len(_FAMILIES)))
 
 
 def _facts_list(rows) -> str:
@@ -147,7 +157,7 @@ def _note_form(desk, world) -> str:
             '<p class="muted">Visible de vous seul. Sans effet sur le jeu.</p>')
 
 
-def _head(desk, world, others: str) -> str:
+def _head(desk, world, others: str, count: int) -> str:
     """Le monde et ses renseignements complets, derrière de petites icônes."""
     view, details = desk.view, world.details
     name = f" « {escape(world.name)} »" if isinstance(world, NamedWorldIntel) else ""
@@ -170,7 +180,7 @@ def _head(desk, world, others: str) -> str:
     if others:
         tools.append(("autres", "autres", "Autres ordres du monde", others, False))
     marks = "".join(f'{_switch(key, False)}<label class="outil{" garni" if full else ""}" for="p-{key}" title="{title}">{icon(picture)}'
-                    f'<span class="cache">{title}</span></label>' for key, picture, title, _, full in tools)
+                    f'<span class="cache">{title}</span>{_badge(count) if key == "autres" else ""}</label>' for key, picture, title, _, full in tools)
     folds = "".join(_detail(title, body, f" d-{key}") for key, _, title, body, _ in tools)
     return (f'<div class="monde-tete">{planet(kind)}<div><h2>Monde {escape(world.id)}{name}</h2><p class="muted">{escape(status)}</p></div>'
             f'<div class="outils">{marks}</div></div>{folds}{world_marks(desk.report, world)}')
@@ -186,9 +196,9 @@ def _world_tiles(desk, world, offers, here, owned: bool) -> str:
     values = {"population": f"{details.population}{'R' if robots else ''}/{details.cap}", "industries": details.industries, "mp": details.mp,
               "mine": details.mining_capacity, "defenses": details.vi + details.vp}
     facts = world_facts(desk.view, world)
-    late = "" if owned else '<p class="condition">Ces ordres ne valent que si le monde devient le vôtre avant leur phase.</p>'
+    late = "" if owned else _IF_TAKEN
     for key, name, picture, actions, labels in _PIECES:
-        items = [_gesture(desk, "monde", c, most=_limit(desk, c, details, left)) for c in _ranked(offers) if c.action in actions]
+        items = [_gesture(desk, key, "monde", c, most=_limit(desk, c, details, left)) for c in _ranked(offers) if c.action in actions]
         if key == "recherche":
             if not items:
                 continue
@@ -228,7 +238,7 @@ def _move_gesture(desk, fleet) -> str:
             f'<span aria-hidden="true">Déplacer</span><span class="cache">{name}</span></a>')
 
 
-def _orbit(desk, world, offers, fleets, fleet: Optional[str], treasures: str) -> str:
+def _orbit(desk, world, offers, here, fleets, fleet: Optional[str], treasures: str) -> str:
     draft = () if desk.draft is None else desk.draft.orders
     busy = {ident for o in draft for ident in (o.subject if _on_fleet(o.action) else None, o.target)}
     idle = [f for f in fleets if _ships(f) == "Vide" and not _flags(f) and f.id not in busy and f.id != fleet]
@@ -239,7 +249,7 @@ def _orbit(desk, world, offers, fleets, fleet: Optional[str], treasures: str) ->
         if item in idle:
             continue
         gestures = [_move_gesture(desk, item)] if desk.open else []
-        gestures += [_gesture(desk, f"f{item.id}", c, most=_limit(desk, c, world.details, 0)) for c in _ranked(offers)
+        gestures += [_gesture(desk, f"f{item.id}", f"f{item.id}", c, most=_limit(desk, c, world.details, 0)) for c in _ranked(offers)
                      if c.subject == item.id and _on_fleet(c.action) and c.action not in (Action.MOVE, Action.ROUTE)]
         tiles.append(_tile(f"f{item.id}", f"Flotte {escape(item.id)}{_flags(item)}", _ships(item), icon("vaisseau"),
                            f"Flotte {escape(item.id)}", f"<p>{own_fleet_text(item)}</p>{_gestures(gestures)}",
@@ -259,18 +269,19 @@ def _orbit(desk, world, offers, fleets, fleet: Optional[str], treasures: str) ->
             if choice.action in _DIRECT_FIRES and item.id in choice.targets:
                 arm = f"les {BATTERY_FLEET_FIRES[choice.action].upper()} du monde" if choice.action in BATTERY_FLEET_FIRES else f"la flotte {choice.subject}"
                 aimed = replace(choice, targets=(item.id,), neutral_targets=tuple(t for t in choice.neutral_targets if t == item.id))
-                gestures.append(_gesture(desk, f"a{item.id}-{choice.subject}", aimed, short=f"Avec {arm}", name=f"Tirer avec {arm}"))
-        gestures += [_gesture(desk, f"a{item.id}", c) for c in offers
+                gestures.append(_gesture(desk, f"a{item.id}", f"a{item.id}-{choice.subject}", aimed, short=f"Avec {arm}", name=f"Tirer avec {arm}"))
+        gestures += [_gesture(desk, f"a{item.id}", f"a{item.id}", c) for c in offers
                      if c.subject == item.id and _on_fleet(c.action) and all(f.id != item.id for f in fleets)]
         owner = "neutre" if item.owner is None else escape(item.owner)
         value = f"{item.total} vaisseaux" if isinstance(item, TotalFleet) else _ships(item)
         bomb = icon("bombe", "signe") + '<span class="cache"> avec la bombe</span>' if carries_bomb(item) else ""
         tiles.append(_tile(f"a{item.id}", f"Flotte {escape(item.id)} · {owner}{bomb}", value, icon("vaisseau"), f"Flotte {escape(item.id)}",
                            f"<p>{escape(text)}{_simulate_link(desk, fleets, item)}</p>{_gestures(gestures)}",
-                           count=sum(o.target == item.id for o in draft), more="etrangere", opened=item.id == fleet))
+                           count=sum(o.target == item.id or o.subject == item.id and _on_fleet(o.action) for o in draft), more="etrangere", opened=item.id == fleet))
     if treasures:
         count = sum(p.world == world.id for p in getattr(desk.report, "own_treasures", ()))
-        tiles.append(_tile("tresors", "Trésors", str(count), icon("tresor"), "Mes trésors", treasures))
+        tiles.append(_tile("tresors", "Trésors", str(count), icon("tresor"), "Mes trésors", treasures,
+                           count=sum(o.action in TREASURE_ORDERS for o in here)))
     return f'<h3 class="orbite">En orbite</h3><div class="tuiles flottes-tuiles">{"".join(tiles)}</div>' if tiles else ""
 
 
@@ -282,10 +293,13 @@ def world_panel(desk, world, *, fleet: Optional[str] = None, edit: Optional[Orde
     fleets = [f for f in sorted(view.own_fleets, key=lambda f: world_order(f.id)) if f.world == world.id]
     shown = {f.id for f in fleets} | {f.id for f in desk.report.foreign_fleets if f.world == world.id and foreign_fleet_text(f)}
     claimed = frozenset().union(*(actions for _, _, _, actions, _ in _PIECES)) if world.details is not None else frozenset()
-    rest = [_gesture(desk, f"r{c.subject}", c) for c in _ranked(offers) if c.action not in (Action.MOVE, Action.ROUTE)
-            and (c.subject not in shown if _on_fleet(c.action) else c.action not in claimed)]
-    parts = [f'<input type="radio" name="piece" class="bascule" id="p-aucune"{"" if fleet in shown else " checked"}>',
-             _head(desk, world, _gestures(rest))]
+    unclaimed = lambda o: o.subject not in shown if _on_fleet(o.action) else o.action not in claimed
+    rest = [c for c in _ranked(offers) if c.action not in (Action.MOVE, Action.ROUTE) and unclaimed(c)]
+    others = _gestures([_gesture(desk, "autres", f"r{c.subject}", c) for c in rest])
+    if not owned and any(not _on_fleet(c.action) for c in rest):
+        others = _IF_TAKEN + others
+    parts = [f'<input type="radio" name="piece" class="bascule" id="p-aucune" aria-label="Aucun détail"{"" if fleet in shown else " checked"}>',
+             _head(desk, world, others, sum(o.action not in TREASURE_ORDERS and unclaimed(o) for o in here))]
     if edit is not None:
         if edit.action in TREASURE_ORDERS:
             form = _treasures(desk, world.id, edit)
@@ -295,8 +309,8 @@ def world_panel(desk, world, *, fleet: Optional[str] = None, edit: Optional[Orde
         parts.append(f'<section class="bloc saisie{" vers-monde" if edit.action in _AIMS_WORLD else ""}"><h3>Modifier l’ordre</h3>{form}'
                      f'<p><a href="{desk.link(monde=world.id)}">Annuler</a></p></section>')
     parts += [_world_tiles(desk, world, [c for c in offers if not _on_fleet(c.action)], here, owned),
-              _orbit(desk, world, offers, fleets, fleet, _treasures(desk, world.id) if edit is None else "")]
-    if desk.open:
+              _orbit(desk, world, offers, here, fleets, fleet, _treasures(desk, world.id) if edit is None else "")]
+    if desk.open or here:  # Tour clos, calcul en cours : les ordres préparés restent lisibles.
         parts.append('<section class="ordres-ici"><h3>Ordres préparés ici</h3>'
                      + ("".join(order_row(desk, o, brief=True) for o in here) or '<p class="muted">Aucun ordre pour l’instant.</p>') + "</section>")
     return f'<div class="fiche">{"".join(parts)}</div>'

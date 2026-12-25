@@ -1,6 +1,7 @@
 """NBL-D414 : la fiche d'un monde en icônes garde tous les ordres du dépôt et s'ouvre sans script."""
 
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime, timezone
 from html import unescape
 from pathlib import Path
@@ -16,8 +17,9 @@ from nebula._board_web import Board
 from nebula._deposit_html import _time
 from nebula._world_panel import _SHORT, world_panel
 from nebula.annexes import Annexes
-from nebula.coloniser import Action
+from nebula.coloniser import Action, Order
 from nebula.durable_drafts import DurableDraftStore
+from nebula.suggestions import owned_worlds
 
 MOVES = {Action.MOVE, Action.ROUTE}
 
@@ -79,19 +81,70 @@ class PanelTests(unittest.TestCase):
             ids = re.findall(r' id="([^"]+)"', page)
             self.assertEqual(len(ids), len(set(ids)))
             self.assertLessEqual({t for t in re.findall(r'<label[^>]* for="([^"]+)"', page)}, set(ids))
-            self.assertEqual(re.findall(r'<input type="radio" name="piece"[^>]* id="([^"]+)" checked>', page), ["p-aucune"])
+            self.assertEqual(re.findall(r'<input type="radio" name="piece"[^>]* id="([^"]+)"[^>]* checked>', page), ["p-aucune"])
             self.assertNotRegex(page, r"<[^>]+ (style|on\w+)=")
 
     def test_monde_qui_n_est_pas_au_joueur(self):
-        """Les ordres d'un monde qui n'est pas au joueur le disent, et sa production n'est pas montrée."""
-        shown = 0
+        """Ses ordres disent qu'ils ne valent que s'il est pris, même sur un monde inconnu ; sa production n'est pas montrée."""
+        shown = Counter()
         for desk, world, page in self.panels:
-            if world.details is not None and world.details.owner != desk.view.player:
-                self.assertNotIn('id="jauge"', page)
-                if (Action.VP_TO_VI.value, world.id) in forms(page):
-                    self.assertIn("Ces ordres ne valent que si le monde devient le vôtre", page)
-                    shown += 1
-        self.assertGreater(shown, 0)
+            if world.id in {w.id for w in owned_worlds(desk.view)}:
+                self.assertNotIn("Ces ordres ne valent que si", page)
+                continue
+            self.assertNotIn('id="jauge"', page)
+            others = page.partition('<div class="detail d-autres">')[2].partition("</h3>")[2]
+            if (Action.NAME_WORLD.value, world.id) in forms(others):
+                self.assertRegex(others, r'^<label[^>]*>.*?</label></div><p class="condition">Ces ordres ne valent que si le monde devient le vôtre')
+                shown[world.details is None] += 1
+        self.assertEqual(set(shown), {False, True})
+
+    def prepared(self, desk, *orders):
+        return replace(desk, draft=replace(desk.draft, orders=orders))
+
+    def offer(self, action, amount=1, keep=lambda desk, world, choice: True):
+        """Une fiche où cet ordre est proposé, avec un premier ordre de ce genre."""
+        for desk, world, _ in self.panels:
+            for choice in desk.offers(world.id):
+                if choice.action is action and keep(desk, world, choice):
+                    target = choice.targets[0] if choice.targets else None
+                    return desk, world, Order("a", desk.view.player, action, choice.subject, target, amount)
+        self.fail(action)
+
+    def most(self, page, ident):
+        found = re.search(rf'id="{ident}">.*?<div class="saisie-ordre"(?: data-max="(\d+)")?>', page, re.S)
+        return int(found[1] or 0)
+
+    def test_max_retire_ce_qui_est_deja_engage(self):
+        desk, world, order = self.offer(Action.TRANSFER_VC_TO_VP, keep=lambda d, w, c: any(f.id == c.subject and f.vc > 2 for f in d.view.own_fleets))
+        stock = next(f.vc for f in desk.view.own_fleets if f.id == order.subject)
+        ident = f"o-f{order.subject}-{Action.TRANSFER_VC_TO_VI.value}"
+        self.assertEqual(self.most(world_panel(desk, world), ident), stock)
+        self.assertEqual(self.most(world_panel(self.prepared(desk, replace(order, amount=2)), world), ident), stock - 2)
+
+    def test_max_de_recherche_s_arrete_au_dernier_niveau(self):
+        desk, world, order = self.offer(Action.RESEARCH_RAD, keep=lambda d, w, c: w.id in {x.id for x in owned_worlds(d.view)})
+        _, terms, credit = desk.research[Action.RESEARCH_RAD]
+        room = (terms.maximum - credit.level) * terms.cost - credit.retained_up
+        most = self.most(world_panel(desk, world), f"o-monde-{Action.RESEARCH_RAD.value}")
+        self.assertLessEqual(most, room)
+        ready = self.prepared(desk, replace(order, amount=room))
+        self.assertEqual(self.most(world_panel(ready, world), f"o-monde-{Action.RESEARCH_RAD.value}"), 0)
+
+    def test_ordres_prepares_lisibles_apres_la_cloture(self):
+        desk, world, order = self.offer(Action.PLUNDER_WORLD, amount=None)
+        ready = self.prepared(desk, order)
+        self.assertRegex(world_panel(ready, world), r'for="p-autres"[^>]*>.*?<span class="badge">1<')
+        closed = world_panel(replace(ready, open=False), world)
+        self.assertIn('data-ordre="a"', closed)
+        self.assertNotIn("Enlever", closed)
+
+    def test_un_groupe_d_ordres_par_detail(self):
+        """Sans script, Tab ne s'arrête que sur le bouton coché d'un groupe : deux détails n'en partagent aucun."""
+        for _, _, page in self.panels:
+            groups = [set(re.findall(r'type="radio" name="(ordre-[^"]+)"', part)) for part in page.split('<div class="detail')[1:]]
+            self.assertTrue(all(len(g) <= 1 for g in groups))
+            names = [n for g in groups for n in g]
+            self.assertEqual(len(names), len(set(names)))
 
     def test_flotte_choisie_ouverte(self):
         desk, world, fleet = next((d, w, f) for d, w, _ in self.panels for f in d.view.own_fleets if f.world == w.id)

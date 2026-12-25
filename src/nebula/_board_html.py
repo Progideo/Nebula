@@ -30,16 +30,16 @@ from .research import ResearchOutsideSlice, allocate_research
 from .treasure_inventory import TreasureLocation
 
 _EMIGRATIONS = CONVERT_EMIGRATIONS | {Action.EMIGRATE, Action.EMIGRATE_ROBOTS}
-_CATEGORIES = (
-    ("Production", BUILD_ACTIONS | ROBOT_ACTIONS | frozenset(WORLD_DEVELOPMENT) | {Action.MEVA}),
-    ("Population", _EMIGRATIONS),
-    ("Recherche", frozenset(DRAFT_RESEARCH)),
-    ("Cargaison", MP_ACTIONS | POPULATION_CARGO_ACTIONS | {Action.UNLOAD_PC}),
-    ("Combat", COMBAT_ACTIONS | PROTECTION_FIRES | WORLD_FIRE_ACTIONS | BATTERY_FIRES
-     | {Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB, Action.SUPPRESS_AMBUSH}),
-    ("Vaisseaux", frozenset(VESSEL_TRANSFERS)),
-    ("Renseignement", frozenset(WORLD_PROBES) | {Action.PROBE_VC, Action.SPY}),
-    ("Attitude", frozenset(POSTURES)),
+_FAMILIES = (  # Rang des ordres dans une fiche.
+    BUILD_ACTIONS | ROBOT_ACTIONS | frozenset(WORLD_DEVELOPMENT) | {Action.MEVA},
+    _EMIGRATIONS,
+    frozenset(DRAFT_RESEARCH),
+    MP_ACTIONS | POPULATION_CARGO_ACTIONS | {Action.UNLOAD_PC},
+    COMBAT_ACTIONS | PROTECTION_FIRES | WORLD_FIRE_ACTIONS | BATTERY_FIRES
+     | {Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB, Action.SUPPRESS_AMBUSH},
+    frozenset(VESSEL_TRANSFERS),
+    frozenset(WORLD_PROBES) | {Action.PROBE_VC, Action.SPY},
+    frozenset(POSTURES),
 )
 _AIMS_WORLD = _EMIGRATIONS | frozenset(WORLD_PROBES) | {Action.PROBE_VC}
 
@@ -141,7 +141,7 @@ def order_row(desk, order: Order, back: str = "", *, brief: bool = False) -> str
         actions = (f'<div class="order-row-actions">{change}<form method="post" action="{desk.base}/carte">'
                    f'{_controls(desk.view, desk.draft, "enlever", order.id)}{_hidden("retour", back) if back else ""}'
                    f'<button>{command("fermer", "Enlever")}</button></form></div>')
-    return (f'<article class="order-row" data-ordre="{escape(order.id)}">{action_icon(order.action)}<p>{escape(_label(desk.view, order, pieces))}{amount}</p>'
+    return (f'<article class="order-row" data-ordre="{escape(order.id)}">{action_icon(order.action) if brief else ""}<p>{escape(_label(desk.view, order, pieces))}{amount}</p>'
             f'{f"<ul>{remarks}</ul>" if remarks else ""}{actions}</article>')
 
 
