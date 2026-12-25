@@ -77,6 +77,7 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
   le retrait d'un inscrit, les autres administrateurs et les adresses bloquées (NBL-D407).
 - **Essayer** : la page d'une partie ouverte permet de forcer son départ dès un inscrit ; des absents tiennent les places vides,
   et un bouton y clôt chaque tour sans attendre (NBL-D408).
+  La page montre d'abord qui a rendu ses ordres (NBL-D412).
 - **Rétablir un administrateur** écarté ou bloqué : `exec nebula python -m nebula.service administrateur site admin@exemple.org`.
 - **Suivre et sauver** : `etat site`, `sauver site copie-du-jour`, comme pour une partie seule.
 - **Mémoire** : trois parties de 24 joueurs ensemble occupent 420 Mo au tour 9 et grossissent à chaque tour. Le conteneur est limité à

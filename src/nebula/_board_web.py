@@ -30,14 +30,15 @@ from .drafts import (
     GENERAL_ORDERS, TREASURE_ORDERS, Draft, DraftRevisionConflict, DraftStorage, DraftUnavailable, OrderChoice, choices,
     published_recipients, world_of,
 )
-from .knowledge import Diagnostic, Knowledge, Review, treasure_order_available, validate, weight_one_exposure
+from .knowledge import Diagnostic, Knowledge, Review, published_links, treasure_order_available, validate, weight_one_exposure
 from .nbt import MAX_BYTES, NbtError, clean, decode, parse
 from .publication import OwnArchive, PlayerAccessDenied, PublishedReport, PublishedTreasureReport
 from .research import ResearchOutsideSlice, allocate_research
 from .suggestions import suggest
+from .turn_account import TurnAccount
 from .turns import PlayerTurn, TurnFlowError
 
-PATHS = frozenset(("/", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/carte", "/carte/note", "/carte/ecarter", "/carte/placer",
+PATHS = frozenset(("/", "/bilan", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/carte", "/carte/note", "/carte/ecarter", "/carte/placer",
                    "/envoi", "/joueurs", "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme",
                    "/simulateur", "/fichiers", "/fichiers/voir", "/fichiers/retirer"))
 _POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/envoi", "/joueurs/note", "/joueurs/declarer", "/messages",
@@ -72,6 +73,8 @@ class Desk:
     _read: Callable[[int], PublishedReport] = field(default=None, repr=False)
     _ticket: Callable[[str], str] = field(default=None, repr=False)
     _peek: Callable[[Knowledge], Optional[Draft]] = field(default=None, repr=False)
+    _account: Callable[[int], Optional[TurnAccount]] = field(default=None, repr=False)
+    latest: int = 0  # Dernier tour publié.
 
     @property
     def view(self) -> Knowledge:
@@ -158,16 +161,27 @@ class Desk:
         orders = tuple(o for o in self.draft.orders if o.action not in TREASURE_ORDERS)
         return suggest(self.view, self.profile, orders, recipients=self.recipients, dismissed=self.dismissed, **self._facts)
 
+    def read(self, turn: int) -> PublishedReport:
+        return self._read(turn)
+
     @cached_property
-    def sent_labels(self) -> dict[str, str]:
-        """Texte des ordres joués à ce tour, si le brouillon d'alors est resté tel qu'envoyé."""
-        if self.view.turn <= self.first:
-            return {}
-        before = self._read(self.view.turn - 1)
-        draft = self._peek(before.knowledge)
+    def before(self) -> Optional[PublishedReport]:
+        """Le rapport sur lequel les ordres de ce tour ont été donnés."""
+        return self._read(self.view.turn - 1) if self.view.turn > self.first else None
+
+    @cached_property
+    def account_of_turn(self) -> Optional[TurnAccount]:
+        """Ce que sont devenus les ordres joués, et les faits du tour. Rien pour la position de départ."""
+        return None if self.before is None else self._account(self.view.turn)
+
+    @cached_property
+    def never_sent(self) -> tuple[Order, ...]:
+        """Ordres du brouillon d'alors qui ne figurent pas dans le dernier envoi."""
+        draft = None if self.account_of_turn is None else self._peek(self.before.knowledge)
         if draft is None:
-            return {}
-        return {o.id: html._label(before.knowledge, o, getattr(before, "own_treasures", ())) for o in draft.orders}
+            return ()
+        played = [replace(item.order, id="") for item in self.account_of_turn.orders]
+        return tuple(o for o in draft.orders if replace(o, id="") not in played)
 
     def history(self, world: str):
         """(tour, monde, flottes) des seuls rapports où ce monde a été vu, du plus récent au plus ancien."""
@@ -254,10 +268,6 @@ class Board:
         view, current = report.knowledge, report is latest
         archive = self._source.own_archive(account)
         marks = self._annexes.marks(account, view.game, "envoi")
-
-        def as_sent(before: Knowledge) -> Optional[Draft]:
-            old = self._drafts.peek(account, before)
-            return old if old is not None and marks.get(str(before.turn + 1)) == str(old.revision) else None
         context = draft = None
         if archive is None:
             context = read_context(self._source, account)
@@ -277,7 +287,9 @@ class Board:
                     self._annexes.notes(account, view.game, "monde"), dismissed, sent,
                     self._talks is not None and archive is None,
                     _read=lambda number: self._report(account, number),
-                    _ticket=lambda operation: self._token(account, view.game, operation), _peek=as_sent, home=self._home)
+                    _ticket=lambda operation: self._token(account, view.game, operation), home=self._home,
+                    _peek=lambda before: self._drafts.peek(account, before),
+                    _account=lambda number: self._source.turn_account(account, number), latest=latest.knowledge.turn)
 
     def _token(self, account: str, game: str, operation: str) -> str:
         return digest(self._secret, dumps((account, game, operation)).encode("ascii"), "sha256").hex()
@@ -310,6 +322,10 @@ class Board:
         code = values.pop("avis", None)
         if path == "/carte":
             return self._board(values, code, account, base)
+        if path == "/bilan":
+            if values.keys() - {"tour"}:
+                raise PlayerAccessDenied()
+            return "200 OK", pages.account_page(self.desk(base, account, _number(values["tour"]) if values else None)), None
         desk = self.desk(base, account)
         if path == "/messages":
             return self._messages(environ, desk, code, {**values})
@@ -430,7 +446,7 @@ class Board:
     def _scene(self, desk: Desk, selected: Optional[str], plan: Optional[Plan], risks) -> Scene:
         report, view = desk.report, desk.view
         pieces = getattr(report, "own_treasures", ())
-        graph = {w.id: w.links for w in view.worlds}
+        graph = published_links(view.worlds)
         past = []
         if view.turn > desk.first:
             before = {f.id: f.world for f in desk._read(view.turn - 1).knowledge.own_fleets}

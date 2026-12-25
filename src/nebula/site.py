@@ -25,7 +25,7 @@ from .access import AccessStore, canonical_address
 from .durable import DurableGame
 from .lobby import Game, Lobby, State
 from .notices import LAST_REMINDER, early_reminder
-from .turns import _utc
+from .turns import Receipt, _utc
 
 _LOG = logging.getLogger("nebula")
 _SITE, _GAMES = "site.json", "parties"
@@ -108,6 +108,14 @@ class Site:
             return (turn, _utc(state.deadline),
                     app._publication._progress(turn)[1] and state.initial.turn == state.initial.final_turn)
 
+    def submissions(self, number: int) -> tuple[int, dict[str, Receipt]]:
+        """Tour ouvert d'une partie, et l'accusé de chaque compte qui a déjà envoyé ses ordres. Aucun ordre n'en sort."""
+        with DurableGame.reopen(self.game_folder(number) / service._GAME, clock=self._clock) as game:
+            app, _, _ = game._read()
+        turn = max(app._turns)
+        sent = app._turns[turn].submissions
+        return turn, {account: sent[player].receipt for account, player in app._members.items() if player in sent}
+
     def advance(self) -> None:
         """Fait avancer chaque partie en cours. Une partie en panne n'arrête pas les autres."""
         for game in self.lobby.games():
@@ -139,7 +147,7 @@ class Site:
 
     def app(self, *, mail: bool = True):
         home = urlsplit(self.base_url).path
-        pages = LobbyPages(self.lobby, home)
+        pages = LobbyPages(self.lobby, home, submissions=self.submissions)
 
         def answer(environ, start_response):
             _, _, rest = environ.get("PATH_INFO", "").partition("/partie/")

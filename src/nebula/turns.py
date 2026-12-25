@@ -35,6 +35,7 @@ from .publication import (
 from .published_names import NamesFreeze, PublishedNames
 from .refereeing import RefereeTurn, project_referee_turn
 from .treasure_inventory import TreasureLocation, holder_fingerprints, valid_inventory
+from .turn_account import TurnAccount, turn_account
 
 
 def own_research(me) -> tuple[tuple[Technology, ResearchTerms, ResearchCredit], ...]:
@@ -781,6 +782,17 @@ class GameTurns:
 
     def report(self, account: str, number: Optional[int] = None) -> PublishedReport:
         return self._publication.report(account, number)
+
+    def turn_account(self, account: str, number: int) -> Optional[TurnAccount]:
+        """Compte rendu détaillé d'un tour publié, pour ce seul joueur. Rien pour l'ouverture de la partie."""
+        player = self._player(account)
+        self._publication.report(account, number)  # Même refus qu'un rapport absent ou non publié.
+        result = self._publication._published_result(number)
+        if result is None:
+            return None
+        with self._lock:
+            batch = self._turns[number].batch
+        return turn_account(result, player, next((entry for entry in batch.accepted if entry.player == player), None))
 
     def own_archive(self, account: str) -> Optional[OwnArchive]:
         return self._publication.own_archive(account)

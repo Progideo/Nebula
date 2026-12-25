@@ -336,6 +336,11 @@ class GamePublication:
                 raise PlayerAccessDenied()
             return self._published[turn][player]
 
+    def _published_result(self, turn: int) -> Optional[Resolution]:
+        """Résultat officiel d'un tour déjà publié. Interne : seul `turn_account` en tire ce qu'un joueur peut lire."""
+        with self._lock:
+            return self._resolved[turn].result if turn in self._published and turn in self._resolved else None
+
     def own_archive(self, account: str) -> Optional[OwnArchive]:
         with self._lock:
             player = self._pseudonym(account)

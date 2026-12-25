@@ -8981,6 +8981,58 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Dernier tour** : la moyenne des inscrits, sans que les absents la déplacent.
 - **Tests** : `tests/test_lobby.py`.
 
+## NBL-D409 — Compte rendu complet d'un tour (acceptée le 25 décembre 2026)
+
+- **Origine** : demande de Jean-Baptiste : « un écran qui présente le compte rendu complet d'un tour, avec les statistiques importantes, les
+  évolutions, etc. »
+- **Écran** : « Compte rendu », pour chaque tour publié : chiffres importants et leur écart, ordres, combats et événements, points par motif,
+  évolution sur huit tours, mondes et flottes avec leur écart, relevés des espions. L'onglet de la carte y mène et garde le résumé.
+- **Source** : le résultat officiel déjà enregistré, lu à la demande. Aucun recalcul, aucun changement de format ni de règle : les tours déjà
+  joués ont aussi leur compte rendu, et le rejeu ne change pas.
+- **Ordres** : le texte vient de l'envoi reçu, pas du brouillon. La quantité est celle que le moteur a exécutée. Un ordre sans effet donne sa
+  raison. Le code d'un cas non prévu reste caché (NBL-D339).
+- **Tests** : `tests/test_compte_rendu.py`, `tests/test_board_web.py`.
+
+## NBL-D410 — Ce que le récit des combats montre à chacun (interprétation, 25 décembre 2026)
+
+- **Source** : R02 pp. 52–53, légende du compte rendu : sur chaque monde que le rapport décrit, les tirs, les embuscades, les morts, les
+  captures, les pillages, les cadeaux et les piratages.
+- **Règle** : ces faits sont dits à tout joueur dont le rapport décrit le monde. Les pertes d'une flotte, des VI et des VP ne sont dites qu'à la
+  victime et à l'auteur du tir ; sous un tir concentré, à tous les tireurs.
+- **Hors de vue** : un joueur qui perd un monde qu'il ne voit plus apprend la perte, sans le nom de l'auteur ni de sa flotte.
+  Celui dont l'embuscade a porté sur un monde qu'il ne voit plus apprend les pertes infligées, sans la victime ni sa flotte. Un tir direct
+  garde ces noms : son ordre désignait déjà la cible.
+- **Robots** : l'auteur des morts n'est pas nommé, car l'événement du moteur nomme tantôt l'attaquant, tantôt le propriétaire.
+- **Doute** : une flotte et un monde peuvent porter le même numéro. Si une embuscade peut venir de l'un ou de l'autre, l'arme n'est pas dite, et le
+  joueur n'est nommé que si les deux sont à lui.
+- **Émigration perdue** : rien n'est dit. L'annoncer révélerait qu'un monde seulement signalé est un trou noir (`docs/emigration-trou-noir.md`).
+- **Reste privé** : économie, conversions, pertes de cargaison hors combat. Les traces internes du barème ne sortent jamais.
+- **Tests** : `tests/test_compte_rendu.py`.
+
+## NBL-D411 — Ordres préparés mais pas envoyés (acceptée le 25 décembre 2026)
+
+- **Origine** : Jean-Baptiste a clos un tour sans avoir envoyé ses ordres ; le rapport ne le disait pas.
+- **Avant la clôture** : la carte prévient dès qu'un ordre est au brouillon sans envoi, ou que le brouillon a changé depuis l'envoi.
+- **Après** : le compte rendu dit qu'aucun ordre n'avait été envoyé et liste les ordres restés au brouillon. L'envoi reste volontaire : un
+  brouillon ne part jamais seul.
+- **Tests** : `tests/test_board_web.py`.
+
+## NBL-D412 — Qui a rendu ses ordres, avant de clore un tour (acceptée le 25 décembre 2026)
+
+- **Origine** : demande de Jean-Baptiste : « Au moment de forcer la fin d'un tour, il faut afficher la liste des joueurs et signaler ceux qui ont
+  rendu leurs ordres ou non. »
+- **Écran** : la page d'administration d'une partie lancée de force liste les joueurs, ceux qui n'ont rien rendu d'abord, avec le nombre et
+  l'heure du dernier envoi. La confirmation rappelle combien n'ont rien rendu. Le contenu des ordres et les brouillons ne sont jamais montrés.
+- **Tests** : `tests/test_lobby.py`.
+
+## NBL-D413 — Liaisons lues dans les deux sens (acceptée le 25 décembre 2026)
+
+- **Constat** : « À portée du monde choisi » et le tracé des trajets s'arrêtaient sur un monde signalé mais jamais observé, car seul le monde
+  observé publie ses liaisons. La carte, elle, dessinait déjà le trait.
+- **Règle** : toutes les liaisons sont réciproques (contrôle de l'instantané par le moteur). Une liaison publiée sur un seul de ses deux mondes vaut donc
+  dans les deux sens, pour la portée, le tracé et le dépôt de `complet/1`. Un trou noir connu termine toujours un trajet.
+- **Tests** : `tests/test_compte_rendu.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

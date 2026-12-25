@@ -104,6 +104,9 @@ class GameSource:
     def receipt(self, account, number):
         return self._current().receipt(account, number)
 
+    def turn_account(self, account, number):
+        return self._current().turn_account(account, number)
+
     def own_archive(self, account):
         return self._current().own_archive(account)
 
