@@ -211,7 +211,10 @@ class AccessWebTests(AccessCase):
         for i, change in enumerate(changes):  # Un visiteur par essai : la limite par visiteur a son propre test.
             self.assertEqual(self.call("/connexion", {**form, **change}, REMOTE_ADDR=f"192.0.2.{i}")[0], "422", change)
         self.assertIsNone(self.store.reserve_mail())
-        self.assertEqual(self.call("/connexion", {**form, "reponse": f" {form['reponse']} "})[0], "200")
+        self.assertEqual(self.call("/connexion", form)[0], "422")  # Une mauvaise réponse a usé le formulaire.
+        self.assertIn('value="alix@exemple.test"', wrong[2])  # L'adresse saisie revient avec la nouvelle question.
+        form = request(wrong[2], "alix@exemple.test")
+        self.assertEqual(self.call("/connexion", {**form, "reponse": f" 0{form['reponse']} "})[0], "200")
         self.assertIsNotNone(self.store.reserve_mail())
         self.now += REPEAT_DELAY + timedelta(seconds=1)
         self.assertEqual(self.call("/connexion", form)[0], "422")  # Un formulaire ne sert qu'une fois.
@@ -248,6 +251,7 @@ class AccessWebTests(AccessCase):
                 ({"REMOTE_ADDR": "127.0.0.1", "HTTP_X_FORWARDED_FOR": "10.0.0.1, 192.0.2.5"}, "192.0.2.5"),
                 ({"REMOTE_ADDR": "2001:db8:1:2:aaaa::1"}, "2001:db8:1:2::"),
                 ({"REMOTE_ADDR": "2001:db8:1:2:bbbb::2"}, "2001:db8:1:2::"),
+                ({"REMOTE_ADDR": "::ffff:192.0.2.6"}, "192.0.2.6"),
                 ({"HTTP_X_FORWARDED_FOR": "n'importe quoi"}, "inconnu"), ({}, "inconnu")):
             self.assertEqual(visitor(environ), expected)
 

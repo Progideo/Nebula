@@ -31,6 +31,7 @@ def _page(title, body):
 QUESTION_LIFETIME = 1800  # Secondes pendant lesquelles un formulaire affiché peut être envoyé.
 # Demandes par visiteur, toutes adresses confondues : (période en secondes, nombre). Un foyer ou un bureau partage une adresse.
 REQUESTS_PER_VISITOR = ((600, 8), (86400, 30))
+VISITORS = 20000  # Visiteurs suivis à la fois, pour borner la mémoire sous une attaque.
 _NUMBERS = ("zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf")
 
 
@@ -45,6 +46,7 @@ def visitor(environ) -> str:
         address = ip_address(seen)
     except ValueError:
         return "inconnu"
+    address = getattr(address, "ipv4_mapped", None) or address  # `::ffff:192.0.2.1` est le visiteur 192.0.2.1.
     return str(ip_network((address, 64), strict=False).network_address) if address.version == 6 else str(address)
 
 
@@ -53,7 +55,7 @@ class Gate:
 
     def __init__(self, now):
         self._now, self._secret, self._lock = now, token_bytes(32), Lock()
-        self._used, self._requests = {}, {}
+        self._used, self._requests, self._purged = {}, {}, 0.0
 
     def _sign(self, issued: str, nonce: str, answer: str) -> str:
         return digest(self._secret, f"nebula/question/1/{issued}/{nonce}/{answer}".encode("utf-8"), "sha256").hex()
@@ -65,13 +67,16 @@ class Gate:
         return f"Combien font {_NUMBERS[a]} plus {_NUMBERS[b]} ?", f"{issued}.{nonce}.{self._sign(issued, nonce, str(a + b))}"
 
     def answered(self, token: str, answer: str) -> bool:
-        """La réponse est juste, le formulaire récent, et ce jeton n'a encore jamais servi."""
+        """La réponse est juste, le formulaire récent, et ce jeton n'a encore jamais servi. Un essai, juste ou non, l'use."""
         issued, _, rest = token.partition(".")
         nonce, _, mark = rest.partition(".")
         answer, now = answer.strip(), self._now()
-        if (not fullmatch(r"[0-9]{1,12}", issued) or not fullmatch(r"[0-9]{1,2}", answer)
-                or not 0 <= now - int(issued) <= QUESTION_LIFETIME
-                or not compare_digest(mark.encode("utf-8"), self._sign(issued, nonce, answer).encode("ascii"))):
+        if not fullmatch(r"[0-9]{1,12}", issued) or not 0 <= now - int(issued) <= QUESTION_LIFETIME:
+            return False
+        mark = mark.encode("utf-8")
+        # Le jeton vient d'ici s'il signe une des sommes possibles : seul un tel jeton est retenu comme usé.
+        fits = [value for value in range(2, 19) if compare_digest(mark, self._sign(issued, nonce, str(value)).encode("ascii"))]
+        if not fits:
             return False
         with self._lock:
             for old in [key for key, limit in self._used.items() if limit < now]:
@@ -79,14 +84,18 @@ class Gate:
             if nonce in self._used:
                 return False
             self._used[nonce] = int(issued) + QUESTION_LIFETIME
-        return True
+        return bool(fullmatch(r"[0-9]{1,3}", answer)) and int(answer) == fits[0]
 
     def allowed(self, who: str) -> bool:
-        """Compte cette demande, sauf si le visiteur en a déjà trop fait."""
+        """Compte cette demande, sauf si le visiteur en a déjà trop fait, ou si trop de visiteurs sont déjà suivis."""
         now, longest = self._now(), max(span for span, _ in REQUESTS_PER_VISITOR)
         with self._lock:
-            for key in [key for key, times in self._requests.items() if times[-1] <= now - longest]:
-                del self._requests[key]
+            if now >= self._purged + 60 or len(self._requests) >= VISITORS:
+                self._purged = now
+                for key in [key for key, times in self._requests.items() if times[-1] <= now - longest]:
+                    del self._requests[key]
+            if who not in self._requests and len(self._requests) >= VISITORS:
+                return False  # Mémoire bornée : au-delà, un visiteur encore inconnu attend.
             times = self._requests.setdefault(who, deque())
             while times and times[0] <= now - longest:
                 times.popleft()
@@ -96,14 +105,14 @@ class Gate:
             return True
 
 
-def _request_form(route, notice="", *, mail=True, signup=False, intro="", question=("", "")):
+def _request_form(route, notice="", *, mail=True, signup=False, intro="", question=("", ""), address=""):
     if not mail:
         return _page("Se connecter", f'{intro}{notice}<p>L’envoi des courriels est coupé sur ce site : aucun lien ne peut être '
                      'demandé ici. Demandez votre lien de connexion à l’organisateur de la partie.</p>')
     return _page("Se connecter ou créer un compte" if signup else "Se connecter",
                  f'{intro}{notice}<form method="post" class="order-form" action="{escape(route)}">'
                  '<label>Votre adresse de courriel <input type="email" name="adresse" autocomplete="email" '
-                 'maxlength="254" required></label>'
+                 f'maxlength="254" value="{escape(address, quote=True)}" required></label>'
                  f'<label>{escape(question[0])} Répondez en chiffres. <input type="text" name="reponse" inputmode="numeric" '
                  'maxlength="2" autocomplete="off" required></label>'
                  f'<input type="hidden" name="jeton" value="{escape(question[1], quote=True)}">'
@@ -131,9 +140,9 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
 
     gate = Gate(store._now)
 
-    def form_page(notice=""):
+    def form_page(notice="", address=""):
         return _request_form(f"{prefix}/connexion", notice, mail=mail, signup=signup, intro=intro(),
-                             question=gate.question() if mail else ("", ""))
+                             question=gate.question() if mail else ("", ""), address=address)
 
     def session_of(environ):
         # Pas de `SimpleCookie` : un cookie mal formé d'un site voisin lui ferait ignorer celui-ci.
@@ -199,11 +208,12 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
                         "heure. Un compte existant reçoit son lien.</p>" if full else "")), **reply)
 
             if fields["site"]:  # Un robot a rempli le champ piège : même réponse qu'à tout le monde, sans rien envoyer.
+                _LOG.warning("demande de connexion écartée : champ piège rempli")
                 return sent()
             if not gate.answered(fields["jeton"], fields["reponse"]):
                 return _response(start_response, "422 Unprocessable Entity", form_page(
-                    '<p class="blocking">La réponse à la question n’est pas la bonne, ou la page était ouverte depuis trop '
-                    "longtemps. Recommencez avec la nouvelle question.</p>"), **reply)
+                    '<p class="blocking" role="alert">La réponse à la question n’est pas la bonne, ou la page était ouverte '
+                    "depuis trop longtemps. Répondez à la nouvelle question.</p>", value[:254]), **reply)
             full = signup and store.signup_full()
             if full:
                 _LOG.warning("création de comptes suspendue : trop de nouvelles adresses")

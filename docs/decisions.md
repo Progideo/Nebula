@@ -9102,6 +9102,9 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Limites** : la question arrête les robots ordinaires, pas un attaquant qui vise ce site ; la limite par visiteur et celles du site
   bornent alors les envois. Question et comptes par visiteur sont en mémoire : un redémarrage les oublie. Plusieurs personnes derrière
   une même adresse partagent la limite. Les notes et messages d'une partie terminée ne sont pas effacés à la suppression du compte.
+- **Accessibilité** : la question demande un petit calcul, sans autre voie ; une personne que le calcul gêne doit se faire aider ou
+  demander un lien à un administrateur (`lien`). À revoir si un joueur le signale. Un joueur retiré d'une partie par l'administrateur
+  peut supprimer son compte et en recréer un : pour l'écarter, l'administrateur bloque son adresse.
 - **Tests** : `tests/test_access.py` (question, champ piège, limite, visiteur), `tests/test_lobby.py` (`test_supprimer_son_compte`,
   `test_mon_compte_et_sa_suppression`).
 

@@ -307,6 +307,10 @@ class LobbyTests(SiteCase):
         self.assertEqual((entry.account, address), (player, f"compte supprimé {player}"))  # La partie finie garde sa place.
         self.assertFalse(self.site.access.queue_mail(player, "Sujet", "Texte"))
         self.assertEqual(self.mails(), [])
+        with self.assertRaises(PlayerAccessDenied):  # Une demande arrivée pendant la suppression n'inscrit personne.
+            self.lobby.enroll(player, 2, "Fantôme", tuple(ROLES[:3]), 10, 7)
+        with self.assertRaises(PlayerAccessDenied):
+            self.lobby.enroll(other, 2, "Fantôme", tuple(ROLES[:3]), 10, 7)
         self.assertNotEqual(self.account("j3"), player)  # La même adresse reçoit un compte neuf.
         with self.assertRaises(PlayerAccessDenied):
             self.lobby.delete_account(player)

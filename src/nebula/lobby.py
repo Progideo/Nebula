@@ -329,7 +329,10 @@ class Lobby:
             raise LobbyError("classes")
         _within(final_turn, MIN_TURNS, MAX_TURNS, "tour_final")
         with self._access._transaction() as db:
-            game, (address,) = self._game(db, number), db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
+            game, row = self._game(db, number), db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
+            if row is None or "@" not in row[0]:  # Compte supprimé pendant que sa demande arrivait.
+                raise PlayerAccessDenied()
+            address, = row
             if self._access._is_blocked(db, address):  # Bloquée pendant que sa demande arrivait.
                 raise PlayerAccessDenied()
             if game.private and not self._has(db, "invitation", number, account) or self._has(db, "removed", number, account):
@@ -383,16 +386,16 @@ class Lobby:
             row = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
             if row is None or "@" not in row[0]:
                 raise PlayerAccessDenied()
-            db.execute("DELETE FROM entry WHERE account = ? AND game IN (SELECT id FROM game WHERE state = 'inscription')",
-                       (account,))
-            for table in ("invitation", "removed"):
+            db.execute("DELETE FROM entry WHERE account = ? AND game IN (SELECT id FROM game WHERE state IN "
+                       "('inscription', 'annulee'))", (account,))
+            for table in ("invitation", "removed", "greeted"):
                 db.execute(f"DELETE FROM {table} WHERE account = ?", (account,))
             db.execute("DELETE FROM mail WHERE address = ?", row)
             db.execute("DELETE FROM link WHERE account = ?", (account,))
             db.execute("DELETE FROM session WHERE account = ?", (account,))
             if db.execute("SELECT 1 FROM entry WHERE account = ?", (account,)).fetchone() is None:
                 db.execute("DELETE FROM member WHERE account = ?", (account,))
-            else:  # Une partie terminée ou annulée garde la place : le compte reste, sans adresse.
+            else:  # Une partie terminée garde la place : le compte reste, sans adresse.
                 db.execute("UPDATE member SET address = ? WHERE account = ?", (f"{DELETED} {account}", account))
 
     # ------------------------------------------------------------------------------------ administrateur
@@ -672,7 +675,8 @@ class Lobby:
                        (turn, deadline.timestamp(), (State.ENDED if ended else State.RUNNING).value, number))
 
     def _mail(self, db, account: str, subject: str, text: str) -> None:
-        address, = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
-        if "@" not in address:  # Compte supprimé : plus d'adresse où écrire.
+        row = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
+        if row is None or "@" not in row[0]:  # Compte supprimé : plus d'adresse où écrire.
             return
+        address, = row
         self._access._queue(db, address, subject, f"Bonjour,\n\n{text}\n", self._now() + MAIL_LIFETIME.total_seconds())
