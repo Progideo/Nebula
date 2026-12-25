@@ -8,10 +8,11 @@ import re
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlencode
 
 from connexion import answer, request
-from nebula._access_web import QUESTION_LIFETIME, REQUESTS_PER_VISITOR, visitor, with_access
+from nebula._access_web import QUESTION_LIFETIME, REQUESTS_PER_VISITOR, Gate, visitor, with_access
 from nebula.access import REPEAT_DELAY, RETRY_DELAY, LINK_LIFETIME, LINKS_PER_HOUR, SESSION_LIFETIME, AccessStorageError, AccessStore, \
     canonical_address
 
@@ -244,6 +245,15 @@ class AccessWebTests(AccessCase):
         self.assertEqual(self.call("/connexion", **near)[0], "200")  # La page reste lisible.
         self.now += timedelta(seconds=span + 1)
         self.assertEqual(self.ask("alix@exemple.test", **near)[0], "200")
+
+    def test_visiteurs_suivis_en_nombre_borne(self):
+        gate = Gate(lambda: 1000.0)
+        with patch("nebula._access_web.VISITORS", 3):
+            for who in ("a", "b", "c", "a"):
+                self.assertTrue(gate.allowed(who))
+            self.assertTrue(gate.allowed("d"))  # Un nouveau venu n'est jamais refusé : le plus ancien, b, est oublié.
+            self.assertEqual(list(gate._requests), ["c", "a", "d"])
+            self.assertEqual(len(gate._requests["a"]), 2)
 
     def test_visiteur(self):
         for environ, expected in (

@@ -55,7 +55,7 @@ class Gate:
 
     def __init__(self, now):
         self._now, self._secret, self._lock = now, token_bytes(32), Lock()
-        self._used, self._requests, self._purged = {}, {}, 0.0
+        self._used, self._requests = {}, {}
 
     def _sign(self, issued: str, nonce: str, answer: str) -> str:
         return digest(self._secret, f"nebula/question/1/{issued}/{nonce}/{answer}".encode("utf-8"), "sha256").hex()
@@ -87,16 +87,16 @@ class Gate:
         return bool(fullmatch(r"[0-9]{1,3}", answer)) and int(answer) == fits[0]
 
     def allowed(self, who: str) -> bool:
-        """Compte cette demande, sauf si le visiteur en a déjà trop fait, ou si trop de visiteurs sont déjà suivis."""
+        """Compte cette demande, sauf si le visiteur en a déjà trop fait."""
         now, longest = self._now(), max(span for span, _ in REQUESTS_PER_VISITOR)
         with self._lock:
-            if now >= self._purged + 60 or len(self._requests) >= VISITORS:
-                self._purged = now
-                for key in [key for key, times in self._requests.items() if times[-1] <= now - longest]:
-                    del self._requests[key]
+            while self._requests and next(iter(self._requests.values()))[-1] <= now - longest:
+                del self._requests[next(iter(self._requests))]  # Rangé du plus ancien au plus récent : rien à parcourir.
             if who not in self._requests and len(self._requests) >= VISITORS:
-                return False  # Mémoire bornée : au-delà, un visiteur encore inconnu attend.
-            times = self._requests.setdefault(who, deque())
+                # Mémoire bornée : le visiteur vu depuis le plus longtemps est oublié, un nouveau venu n'est jamais refusé pour cela.
+                del self._requests[next(iter(self._requests))]
+            times = self._requests.pop(who, None) or deque()
+            self._requests[who] = times  # Remis en fin : le dictionnaire reste rangé du plus ancien au plus récent.
             while times and times[0] <= now - longest:
                 times.popleft()
             if any(sum(moment > now - span for moment in times) >= limit for span, limit in REQUESTS_PER_VISITOR):
