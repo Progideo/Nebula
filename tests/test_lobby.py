@@ -9,6 +9,7 @@ from random import Random
 import re
 import sqlite3
 from tempfile import TemporaryDirectory
+from threading import Event
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -21,7 +22,7 @@ from nebula.lobby import LobbyError, Rules, State, assign_roles, participants
 from nebula.notices import early_reminder
 from nebula.publication import PlayerAccessDenied
 from nebula.service import main
-from nebula.site import Site, is_site
+from nebula.site import Site, is_site, open_site
 from nebula.start_setup import CLASSIC_ROLES
 from nebula.turns import TurnFlowError
 
@@ -506,6 +507,8 @@ class GamesTests(SiteCase):
                          [(ADMIN, "Nebula, administration : la sauvegarde du jour a échoué")])
         with self.assertRaisesRegex(ValueError, "nombre_de_copies_invalide"):
             self.site.daily_copy(0)
+        # La boucle des copies ne tourne que si l'on garde des copies.
+        self.assertEqual([len(open_site(self.site.folder, None, Event(), keep)[1]) for keep in (0, 7)], [2, 3])
         # Une partie seule se copie de la même façon, à côté de son dossier.
         alone = service.daily_copy(self.site.game_folder(1), 1, clock=lambda: self.now)
         self.assertEqual(alone, self.site.game_folder(1).parent / "sauvegardes" / "1-2027-01-04")
