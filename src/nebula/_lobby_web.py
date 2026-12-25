@@ -7,6 +7,7 @@ from secrets import token_bytes
 from typing import Optional
 
 from ._board_html import plural
+from ._board_pages import standings_table
 from ._board_style import POLICY, page
 from ._deposit_html import _time
 from ._draft_web import _body, _number, _params
@@ -450,13 +451,15 @@ class LobbyPages:
 
         rows = "".join(
             f"<tr><td>{escape(address)}</td><td>{escape(e.pseudonym)}</td>"
-            f'<td>{", ".join(role.capitalize() for role in e.roles) if waiting else "masquées"}</td>'
+            f'<td>{", ".join(role.capitalize() for role in e.roles) if waiting else e.role.capitalize() if game.state is State.ENDED else "masquées"}</td>'
             f'<td>{"" if game.private else e.minimum}</td><td>{button("/admin/retirer", e.account, "Retirer")}</td></tr>' for e, address in entries)
+        final = self._lobby.results(number)
+        ranking = "" if not final else ("<section><h2>Classement final</h2>" + standings_table(final) + "</section>")
         body = (f'<p>{_STATES[game.state]} · {"partie privée" if game.private else "partie publique"} · {game.count} sur '
                 f'{game.maximum} joueurs{f" et {plural(game.absent, "absent")}" if game.absent else ""}, {game.minimum} au minimum · {_pace(game.turn_days)}'
                 + (f" · départ possible dès le {_time(game.due)}" if game.due is not None else "")
                 + (f" · tour {game.turn}, clôture le {_time(game.deadline)}" if game.state is State.RUNNING else "") + "</p>"
-                '<section><h2>Inscrits</h2>' + (
+                + ranking + '<section><h2>Inscrits</h2>' + (
                     '<div class="tableau"><table><thead><tr><th>Adresse</th><th>Pseudonyme</th><th>Classes</th>'
                     f'<th>{"" if game.private else "Minimum"}</th><th></th></tr></thead><tbody>{rows}</tbody></table></div>'
                     if entries else "<p>Aucun inscrit pour l’instant.</p>") + "</section>")

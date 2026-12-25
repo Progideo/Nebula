@@ -140,6 +140,20 @@ class Site:
                     self.lobby.turn_stalled(game.id, game.turn)
                 except Exception:
                     _LOG.exception("partie %s : alerte impossible", game.id)
+        self.record_results()
+
+    def record_results(self) -> None:
+        """Garde le classement de chaque partie terminée qui ne l'a pas encore (NBL-D419). Une panne n'arrête pas les autres."""
+        for number in self.lobby.unrecorded():
+            try:
+                with DurableGame.reopen(self.game_folder(number) / service._GAME, clock=self._clock) as game:
+                    app, _, _ = game._read()
+                standings = app._publication.standings()
+                if standings is not None:
+                    self.lobby.record_results(number, standings, {
+                        player: account for account, player in app._members.items() if not account.startswith("absent-")})
+            except Exception:
+                _LOG.exception("partie %s : classement final non gardé, nouvel essai au prochain passage", number)
 
     # ---------------------------------------------------------------------------------------------- site
 

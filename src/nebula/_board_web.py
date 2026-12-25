@@ -39,7 +39,7 @@ from .suggestions import owned_worlds, suggest
 from .turn_account import TurnAccount
 from .turns import PlayerTurn, TurnFlowError
 
-PATHS = frozenset(("/", "/bilan", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/carte", "/carte/note", "/carte/ecarter", "/carte/placer",
+PATHS = frozenset(("/", "/bilan", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/classement", "/carte", "/carte/note", "/carte/ecarter", "/carte/placer",
                    "/envoi", "/joueurs", "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme",
                    "/simulateur", "/fichiers", "/fichiers/voir", "/fichiers/retirer"))
 _POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/envoi", "/joueurs/note", "/joueurs/declarer", "/messages",
@@ -309,6 +309,15 @@ class Board:
                 raise PlayerAccessDenied()
             return self._post(environ, path, account, base)
         query = environ.get("QUERY_STRING", "")
+        if path == "/classement" or path in ("/", "/archive") and not query:
+            read = getattr(self._source, "final_standings", None)  # Refusé à qui ne joue pas cette partie.
+            standings = read(account) if callable(read) else None
+            if standings is not None:  # Partie terminée : l'accueil de la partie est son classement.
+                if path != "/classement":
+                    return self._go(f"{base}/classement")
+                return "200 OK", pages.standings_page(self.desk(base, account), standings), None
+            if path == "/classement":
+                return self._go(f"{base}/carte")
         if path in ("/", "/rapport", "/ordres", "/archive"):  # Adresses de l'ancienne interface, gardées pour les signets.
             old = parse_qs(query[:4096])
             kept = {key: old[key][0] for key in ("tour", "monde") if key in old}

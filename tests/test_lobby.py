@@ -597,8 +597,47 @@ class GamesTests(SiteCase):
             self.now += timedelta(days=1)
             self.site.advance()
         self.assertEqual(self.lobby.roster(1)[0].state, State.ENDED)
-        self.assertEqual({m.subject for m in self.mails()}, {"Nebula, Partie n° 1 : la partie est terminée"})
+        final = self.mails()
+        self.assertEqual({m.subject for m in final}, {"Nebula, Partie n° 1 : la partie est terminée"})
+        self.assertEqual(sorted(m.address for m in final), [f"j{i}@exemple.test" for i in range(7)])  # Tous les joueurs.
         self.assertTrue(self.lobby.plays(self.account("j0"), 1))
+        results = self.lobby.results(1)  # NBL-D419 : le classement complet est gardé, montré et envoyé.
+        self.assertEqual(len(results), 7)
+        self.assertEqual([r.position for r in results], sorted(r.position for r in results))
+        self.assertEqual({r.account for r in results}, {self.account(f"j{i}") for i in range(7)})
+        self.assertTrue(all(len(r.history) == 10 and r.history[-1] == r.total for r in results))
+        self.assertEqual({r.role for r in results}, CLASSIC_ROLES)
+        first = results[0]
+        for mail in final:
+            self.assertIn("Classement final :", mail.body)
+            self.assertIn(f" 1. {first.player} ({first.role.capitalize()}) : {first.total} points", mail.body)
+            self.assertIn("Vous terminez ", mail.body)
+        self.assertEqual(self.lobby.unrecorded(), [])
+        self.site.advance()
+        self.assertEqual(self.lobby.results(1), results)  # Gardé une seule fois.
+        app = self.site.app()
+
+        def get(path, account):
+            session = self.site.access.enter(self.site.access.operator_link(account))
+            seen = {}
+            environ = {"REQUEST_METHOD": "GET", "PATH_INFO": path, "QUERY_STRING": "", "SCRIPT_NAME": "", "wsgi.input": BytesIO(b""),
+                       "HTTP_COOKIE": f"__Host-nebula={session}"}
+            seen["body"] = b"".join(app(environ, lambda state, headers, *_: seen.update(status=state[:3], headers=dict(headers)))).decode()
+            return seen
+
+        player = next(r for r in results if r.position == max(x.position for x in results))
+        self.assertEqual(get("/partie/1/", player.account)["headers"]["Location"], "/partie/1/classement")
+        page = get("/partie/1/classement", player.account)
+        self.assertEqual(page["status"], "200")
+        for r in results:
+            self.assertIn(f">{r.player}{' (vous)' if r is player else ''}</th><td>{r.role.capitalize()}</td>", page["body"])
+        self.assertIn(f"{first.player} ({first.role.capitalize()})", page["body"])
+        self.assertIn("Points tour après tour", page["body"])
+        admin = get("/admin/partie", self.site.access.invite(ADMIN))  # Sans `id` : introuvable.
+        self.assertEqual(admin["status"], "404")
+        self.assertEqual(get("/partie/1/classement", self.site.access.invite(ADMIN))["status"], "404")  # Pas joueur de la partie.
+        self.lobby.delete_account(player.account)
+        self.assertIsNone(next(r for r in self.lobby.results(1) if r.player == player.player).account)
 
     def test_rappel_a_mi_tour_quand_il_est_court(self):
         self.assertEqual([early_reminder(h).total_seconds() / 3600 for h in (24, 48, 72, 168)], [12, 24, 48, 48])

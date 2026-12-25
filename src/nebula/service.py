@@ -113,6 +113,9 @@ class GameSource:
     def own_archive(self, account):
         return self._current().own_archive(account)
 
+    def final_standings(self, account):
+        return self._current().final_standings(account)
+
     def authorize_exchange(self, account, recipients):
         self._current().authorize_exchange(account, recipients)
 

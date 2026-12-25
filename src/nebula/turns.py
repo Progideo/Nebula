@@ -797,5 +797,8 @@ class GameTurns:
     def own_archive(self, account: str) -> Optional[OwnArchive]:
         return self._publication.own_archive(account)
 
+    def final_standings(self, account: str):
+        return self._publication.final_standings(account)
+
     def authorize_exchange(self, account: str, recipients: tuple[str, ...]) -> None:
         self._publication.authorize_exchange(account, recipients)
