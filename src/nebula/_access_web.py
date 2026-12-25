@@ -111,7 +111,7 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
             # Ouvrir le lien ne l'utilise pas : certaines messageries le visitent avant le joueur.
             token = parse_qs(environ.get("QUERY_STRING", "")[:4096]).get("jeton", [""])[0]
             return _response(start_response, "200 OK", _page(
-                "Confirmer l’entrée", '<p>Votre lien est prêt. Il sert une seule fois.</p>'
+                "Bienvenue sur Nebula", "<p>Appuyez sur « Entrer » pour vous connecter.</p>"
                 f'<form method="post" class="order-form" action="{escape(prefix)}/entrer">'
                 f'<input type="hidden" name="jeton" value="{escape(token, quote=True)}">'
                 '<button type="submit">Entrer</button></form>'), **reply)

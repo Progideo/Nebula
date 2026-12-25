@@ -809,7 +809,7 @@ class BoardTests(unittest.TestCase):
         self.assertIn("<title>Nebula · Se connecter</title>", page)
         self.assertIn("coupé", page)
         self.assertNotIn("Recevoir un lien", page)
-        self.assertIn("<title>Nebula · Confirmer l’entrée</title>", self.raw("/entrer?jeton=x")["body"])
+        self.assertIn("<title>Nebula · Bienvenue sur Nebula</title>", self.raw("/entrer?jeton=x")["body"])
         self.call("/carte")
         self.raw("/deconnexion", b"", cookie=self.cookies["Ariane"])
         self.assertEqual(self.raw("/carte", cookie=self.cookies["Ariane"])["status"], 303)
