@@ -116,6 +116,9 @@ class GameSource:
     def final_standings(self, account):
         return self._current().final_standings(account)
 
+    def replay(self, account, turn):
+        return self._current().replay(account, turn)
+
     def authorize_exchange(self, account, recipients):
         self._current().authorize_exchange(account, recipients)
 

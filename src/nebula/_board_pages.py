@@ -15,6 +15,7 @@ from ._deposit_html import _time
 from ._diplomacy_html import _conversation, _label as _room_label, _room_link, _start
 from ._draft_html import _ACTIONS, _controls, _hidden, _message
 from ._player_map import world_status
+from ._replay import replay_body
 from ._report_html import foreign_fleet_text, own_fleet_text, world_facts
 from .annexes import TRUST, PlayerNote, WorldNote
 from .coloniser import CATALOGUE, DIRECTIONAL_DECLARATIONS, Action
@@ -54,20 +55,29 @@ def winners(standings) -> str:
             else f"Vainqueur : {names}, avec {first[0].total} points.")
 
 
-def standings_page(desk, standings) -> str:
-    """Écran de fin : vainqueur, classement complet, et les points de chacun tour après tour (NBL-D419)."""
-    turns = len(standings[0].history)
-    head = "".join(f'<th scope="col">T{turn}</th>' for turn in range(1, turns + 1))
+def progress_table(standings) -> str:
+    """Total de chacun à la fin de chaque tour."""
+    head = "".join(f'<th scope="col">T{turn}</th>' for turn in range(1, len(standings[0].history) + 1))
     lines = "".join(f'<tr><th scope="row">{escape(s.player)}</th>' + "".join(f'<td class="nombre">{total}</td>' for total in s.history)
                     + "</tr>" for s in standings)
+    return (f'<div class="referee-table"><table><thead><tr><th scope="col">Joueur</th>{head}</tr></thead>'
+            f'<tbody>{lines}</tbody></table></div>')
+
+
+def standings_page(desk, standings) -> str:
+    """Écran de fin : vainqueur, classement complet, et les points de chacun tour après tour (NBL-D419)."""
     return _screen(desk, "classement", "Partie terminée", (
         f'<section><p class="avis ok" role="status">{escape(winners(standings))}</p>'
         f'<h2>Classement final</h2>{standings_table(standings, desk.view.player)}'
         '<p class="muted">Deux joueurs au même total partagent la même place.</p></section>'
-        f'<section><h2>Points tour après tour</h2><div class="referee-table"><table><thead><tr><th scope="col">Joueur</th>{head}</tr></thead>'
-        f'<tbody>{lines}</tbody></table></div></section>'
-        f'<section><h2>Revoir ma partie</h2><p><a href="{desk.base}/carte">Ma carte du dernier tour</a> · '
+        f'<section><h2>Points tour après tour</h2>{progress_table(standings)}</section>'
+        f'<section><h2>Revoir la partie</h2><p><a class="bouton" href="{desk.base}/revoir?tour=0">L’univers entier, tour par tour</a></p>'
+        f'<p><a href="{desk.base}/carte">Ma carte du dernier tour</a> · '
         f'<a href="{desk.base}/bilan">Mes comptes rendus, tour par tour</a></p></section>'))
+
+
+def replay_page(desk, frame) -> str:
+    return _screen(desk, "revoir", "Revoir la partie", replay_body(desk.base, frame))
 
 
 def account_page(desk) -> str:

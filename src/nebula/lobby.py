@@ -719,9 +719,30 @@ class Lobby:
     def results(self, number: int) -> list[Result]:
         """Classement final gardé d'une partie, du premier au dernier ; vide tant qu'elle n'est pas terminée."""
         with self._access._transaction() as db:
-            return [Result(*row[:5], bool(row[5]), tuple(json.loads(row[6])), row[7], _date(row[8]), bool(row[9])) for row in db.execute(
-                "SELECT game, pseudonym, role, total, position, tied, history, account, ended, played FROM result WHERE game = ? "
-                "ORDER BY position, pseudonym", (number,))]
+            return self._results(db, "WHERE game = ?", (number,))
+
+    def history(self, account: str) -> list[tuple[Game, list[Result]]]:
+        """Parties terminées que ce compte peut relire, de la plus récente à la plus ancienne, chacune avec son classement.
+
+        Les parties publiques sont à tous ; une partie privée, à ses joueurs et aux administrateurs.
+        """
+        with self._access._transaction() as db:
+            games = self._games(db, "WHERE g.state = 'terminee' AND g.id IN (SELECT game FROM result) AND (g.private = 0 "
+                                "OR g.id IN (SELECT game FROM entry WHERE account = ?) "
+                                "OR ? IN (SELECT account FROM administrator)) ORDER BY g.id DESC", (account, account))
+            return [(game, self._results(db, "WHERE game = ?", (game.id,))) for game in games]
+
+    def public_results(self) -> list[Result]:
+        """Places jouées des parties publiques terminées, hors parties lancées de force (essais) : la matière des statistiques."""
+        with self._access._transaction() as db:
+            return self._results(db, "WHERE played = 1 AND game IN (SELECT id FROM game WHERE private = 0 AND state = 'terminee') "
+                                 "AND game NOT IN (SELECT game FROM forced)")
+
+    @staticmethod
+    def _results(db, where: str, values=()) -> list[Result]:
+        return [Result(*row[:5], bool(row[5]), tuple(json.loads(row[6])), row[7], _date(row[8]), bool(row[9])) for row in db.execute(
+            f"SELECT game, pseudonym, role, total, position, tied, history, account, ended, played FROM result {where} "
+            "ORDER BY game, position, pseudonym", values)]
 
     def _mail(self, db, account: str, subject: str, text: str) -> None:
         row = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()

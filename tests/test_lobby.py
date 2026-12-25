@@ -645,11 +645,49 @@ class GamesTests(SiteCase):
             self.assertIn(f">{r.player}{' (vous)' if r is player else ''}</th><td>{r.role.capitalize()}</td>", page["body"])
         self.assertIn(f"{first.player} ({first.role.capitalize()})", page["body"])
         self.assertIn("Points tour après tour", page["body"])
+        last = get("/partie/1/revoir", player.account)  # NBL-D421 : l'univers entier, tour par tour, après la fin seulement.
+        self.assertEqual(last["status"], "200")
+        self.assertIn("Fin du tour 10 : fin de la partie", last["body"])
+        self.assertIn('aria-label="Carte de l’univers à la fin du tour 10"', last["body"])
+        self.assertNotIn("Tour suivant", last["body"])
+        for r in results:
+            self.assertIn(f'<th scope="row">{r.player}</th><td>{r.role.capitalize()}</td>', last["body"])
+        self.assertEqual(get("/partie/1/revoir", self.site.access.invite(ADMIN))["status"], "404")
+        with DurableGame.reopen(self.site.game_folder(1) / service._GAME, clock=lambda: self.now) as game:
+            turns, _, _ = game._read()
+        first_frame, final_frame = turns.replay(player.account, 0), turns.replay(player.account, 10)
+        self.assertEqual((first_frame.turn, first_frame.last, set(dict(first_frame.totals).values())), (0, 10, {0}))
+        self.assertEqual(dict(final_frame.totals), {r.player: r.total for r in results})
+        self.assertEqual(len(final_frame.worlds), len(first_frame.worlds))
+        for wrong in (-1, 11, "3"):
+            with self.assertRaises(PlayerAccessDenied):
+                turns.replay(player.account, wrong)
+        with self.assertRaises(PlayerAccessDenied):
+            turns.replay("compte-inconnu", 3)
         admin = get("/admin/partie", self.site.access.invite(ADMIN))  # Sans `id` : introuvable.
         self.assertEqual(admin["status"], "404")
         self.assertEqual(get("/partie/1/classement", self.site.access.invite(ADMIN))["status"], "404")  # Pas joueur de la partie.
         self.lobby.delete_account(player.account)
         self.assertIsNone(next(r for r in self.lobby.results(1) if r.player == player.player).account)
+
+    def test_rien_de_l_univers_entier_pendant_la_partie(self):
+        self.lobby.configure(Rules(turn_days=1, delay_days=1, minimum=7, maximum=7))
+        self.enroll(7)
+        self.site.launch()
+        self.now += timedelta(days=1)
+        self.site.advance()
+        account = self.account("j0")
+        with DurableGame.reopen(self.site.game_folder(1) / service._GAME, clock=lambda: self.now) as game:
+            app, _, _ = game._read()
+        self.assertIsNone(app.replay(account, 1))
+        self.assertIsNone(app.final_standings(account))
+        session = self.site.access.enter(self.site.access.operator_link(account))
+        for path in ("/partie/1/revoir", "/partie/1/classement"):
+            seen = {}
+            environ = {"REQUEST_METHOD": "GET", "PATH_INFO": path, "QUERY_STRING": "", "SCRIPT_NAME": "", "wsgi.input": BytesIO(b""),
+                       "HTTP_COOKIE": f"__Host-nebula={session}"}
+            b"".join(self.site.app()(environ, lambda state, headers, *_: seen.update(status=state[:3], headers=dict(headers))))
+            self.assertEqual((seen["status"], seen["headers"]["Location"]), ("303", "/partie/1/carte"))
 
     def test_rappel_a_mi_tour_quand_il_est_court(self):
         self.assertEqual([early_reminder(h).total_seconds() / 3600 for h in (24, 48, 72, 168)], [12, 24, 48, 48])

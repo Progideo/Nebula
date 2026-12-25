@@ -192,6 +192,18 @@ class Standing:
     history: tuple[int, ...]  # Total à la fin de chaque tour résolu, du premier au dernier.
 
 
+@dataclass(frozen=True)
+class ReplayFrame:
+    """L'univers entier à la fin d'un tour d'une partie terminée (tour 0 : le départ). Jamais servi avant la fin (NBL-D421)."""
+
+    turn: int
+    last: int
+    worlds: tuple
+    fleets: tuple
+    roles: tuple[tuple[str, str], ...]  # (pseudonyme, classe), dans l'ordre du classement final.
+    totals: tuple[tuple[str, int], ...]  # Points de chacun à la fin de ce tour.
+
+
 class GamePublication:
     """Une instance par partie, amorcée avec des rapports déjà officiels.
 
@@ -387,6 +399,24 @@ class GamePublication:
         """Le classement final, pour un joueur de la partie seulement."""
         self._pseudonym(account)
         return self.standings()
+
+    def replay(self, account: str, turn: int) -> Optional[ReplayFrame]:
+        """L'univers à la fin du tour `turn`, pour un joueur d'une partie terminée ; rien tant qu'elle ne l'est pas."""
+        self._pseudonym(account)
+        final = self.standings()
+        with self._lock:
+            if final is None:
+                return None
+            turns = [number for number in sorted(self._published) if number in self._resolved]
+            if type(turn) is not int or turn not in (turns[0] - 1, *turns):
+                raise PlayerAccessDenied()
+            roles = tuple((s.player, s.role) for s in final)
+            if turn < turns[0]:
+                start = self._resolved[turns[0]].initial
+                return ReplayFrame(turn, turns[-1], start.worlds, start.fleets, roles, tuple((p.id, p.score) for p in start.players))
+            result = self._resolved[turn].result
+            return ReplayFrame(turn, turns[-1], result.final.worlds, result.final.fleets, roles,
+                               tuple((score.player, score.total) for score in result.scores))
 
     def _published_terminal(self) -> Optional[_ResolvedTurn]:
         """À appeler sous verrou. Le calcul privé n'entraîne pas de fin visible."""

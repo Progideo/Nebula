@@ -39,7 +39,7 @@ from .suggestions import owned_worlds, suggest
 from .turn_account import TurnAccount
 from .turns import PlayerTurn, TurnFlowError
 
-PATHS = frozenset(("/", "/bilan", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/classement", "/carte", "/carte/note", "/carte/ecarter", "/carte/placer",
+PATHS = frozenset(("/", "/bilan", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/classement", "/revoir", "/carte", "/carte/note", "/carte/ecarter", "/carte/placer",
                    "/envoi", "/joueurs", "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme",
                    "/simulateur", "/fichiers", "/fichiers/voir", "/fichiers/retirer"))
 _POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/envoi", "/joueurs/note", "/joueurs/declarer", "/messages",
@@ -318,6 +318,16 @@ class Board:
                 return "200 OK", pages.standings_page(self.desk(base, account), standings), None
             if path == "/classement":
                 return self._go(f"{base}/carte")
+        if path == "/revoir":
+            asked = parse_qs(query[:256])
+            if asked.keys() - {"tour"}:
+                raise PlayerAccessDenied()
+            read = getattr(self._source, "replay", None)
+            last = self._source.own_archive(account)
+            if not callable(read) or last is None:  # Partie en cours : rien de l'univers entier ne se lit.
+                return self._go(f"{base}/carte")
+            frame = read(account, _number(asked["tour"][0]) if asked else last.turn)
+            return "200 OK", pages.replay_page(self.desk(base, account), frame), None
         if path in ("/", "/rapport", "/ordres", "/archive"):  # Adresses de l'ancienne interface, gardées pour les signets.
             old = parse_qs(query[:4096])
             kept = {key: old[key][0] for key in ("tour", "monde") if key in old}

@@ -110,7 +110,7 @@ def sending(desk) -> tuple[str, str]:
 
 
 def header(desk, active: str) -> str:
-    links = ([("classement", "Classement")] if desk.archive is not None else []) + [("carte", "Carte"), ("bilan", "Compte rendu"), ("joueurs", "Joueurs")]
+    links = ([("classement", "Classement"), ("revoir", "Revoir")] if desk.archive is not None else []) + [("carte", "Carte"), ("bilan", "Compte rendu"), ("joueurs", "Joueurs")]
     if desk.may_talk:
         links.append(("messages", "Messages"))
     links += [("simulateur", "Simulateur"), ("fichiers", "Fichiers")]

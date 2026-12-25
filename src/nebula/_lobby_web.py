@@ -11,6 +11,7 @@ from ._board_pages import standings_table
 from ._board_style import POLICY, page
 from ._deposit_html import _time
 from ._draft_web import _body, _number, _params
+from ._history import game_body, history_body
 from .access import AccessStorageError
 from .durable import DurabilityError
 from .launch import (
@@ -140,6 +141,17 @@ class LobbyPages:
             return self._lobby_page(account, code)
         if path == "/compte" and not query:
             return self._account_page(account, code)
+        if path == "/historique" and not query:
+            return self._screen(account, "Historique et statistiques", history_body(
+                self._home, self._lobby.history(account), self._lobby.public_results(), account), None, "/historique")
+        if path == "/historique" and query.keys() == {"partie"}:
+            number = _number(query["partie"])
+            game, final = next((item for item in self._lobby.history(account) if item[0].id == number), (None, None))
+            if game is None:
+                raise PlayerAccessDenied()
+            link = (f'<p><a class="bouton" href="{self._home}/partie/{number}/">Revoir ma partie</a></p>'
+                    if self._lobby.plays(account, number) else "")
+            return self._screen(account, game.label, game_body(self._home, game, final) + link, None, "/historique")
         if path == "/admin" and not query:
             self._administrator(account)
             return self._admin_page(account, code)
@@ -274,7 +286,7 @@ class LobbyPages:
 
     def _screen(self, account: str, title: str, body: str, code: Optional[str] = None, active: str = "") -> str:
         links = ([("/", "Parties")] + ([("/admin", "Administration")] if self._lobby.is_administrator(account) else [])
-                 + [("/compte", "Mon compte")])
+                 + [("/historique", "Historique"), ("/compte", "Mon compte")])
         nav = "".join(f'<a href="{self._home}{path}"{" aria-current=\"page\"" if path == active else ""}>{text}</a>'
                       for path, text in links)
         said = (f'<p class="avis ok" role="status">{_NOTICES[code]}</p>' if code in _NOTICES else
@@ -293,6 +305,8 @@ class LobbyPages:
             'Elle sert à vous envoyer vos liens de connexion et les courriels de vos parties. Les autres joueurs ne la voient '
             'jamais ; les administrateurs du site la voient.</p>'
             '<ul><li>Vos inscriptions : pseudonyme, classes demandées et réglages choisis pour chaque partie.</li>'
+            '<li>Vos résultats : à la fin d’une partie, son classement (pseudonymes, classes, points) est lisible de ses joueurs ; '
+            'celui d’une partie publique l’est de tous les comptes, dans « Historique », avec les statistiques qui en sont tirées.</li>'
             '<li>Ce que vous jouez : vos ordres, vos messages aux autres joueurs, vos notes et les fichiers que vous chargez '
             'dans une partie.</li>'
             '<li>Votre connexion : un témoin (cookie) de session, nécessaire au fonctionnement, effacé à la déconnexion. '
