@@ -601,10 +601,21 @@ class GamesTests(SiteCase):
         self.assertEqual({m.subject for m in final}, {"Nebula, Partie n° 1 : la partie est terminée"})
         self.assertEqual(sorted(m.address for m in final), [f"j{i}@exemple.test" for i in range(7)])  # Tous les joueurs.
         self.assertTrue(self.lobby.plays(self.account("j0"), 1))
+        ended = self.lobby.roster(1)[0].deadline
+        with closing(sqlite3.connect(self.site.folder / service._ACCESS)) as db, db:  # Comme une partie finie avant cette version.
+            db.execute("DELETE FROM result")
+        gone = self.account("j6")
+        self.lobby.delete_account(gone)
+        self.now += timedelta(days=30)
+        self.site.advance()
+        late = self.lobby.results(1)
+        self.assertEqual({r.ended for r in late}, {ended})  # La date de fin, pas celle de l'écriture.
+        self.assertEqual(sum(r.account is None for r in late), 1)  # Le compte supprimé entre-temps ne se rattache pas.
+        self.assertNotIn(gone, {r.account for r in late})
         results = self.lobby.results(1)  # NBL-D419 : le classement complet est gardé, montré et envoyé.
         self.assertEqual(len(results), 7)
         self.assertEqual([r.position for r in results], sorted(r.position for r in results))
-        self.assertEqual({r.account for r in results}, {self.account(f"j{i}") for i in range(7)})
+        self.assertEqual({r.account for r in results}, {self.account(f"j{i}") for i in range(6)} | {None})
         self.assertTrue(all(len(r.history) == 10 and r.history[-1] == r.total for r in results))
         self.assertEqual({r.role for r in results}, CLASSIC_ROLES)
         first = results[0]
@@ -625,7 +636,7 @@ class GamesTests(SiteCase):
             seen["body"] = b"".join(app(environ, lambda state, headers, *_: seen.update(status=state[:3], headers=dict(headers)))).decode()
             return seen
 
-        player = next(r for r in results if r.position == max(x.position for x in results))
+        player = [r for r in results if r.account is not None][-1]
         self.assertEqual(get("/partie/1/", player.account)["headers"]["Location"], "/partie/1/classement")
         page = get("/partie/1/classement", player.account)
         self.assertEqual(page["status"], "200")

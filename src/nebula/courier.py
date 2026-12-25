@@ -1,7 +1,8 @@
 """Courriels de Nebula : avis de tour mis en file, puis remise au serveur SMTP (NBL-D343).
 
-Un courriel ne dit jamais que « le rapport du tour N est là » ou « vos ordres sont attendus » : aucun contenu de partie,
-aucun nom de joueur. Un envoi dont l'issue est inconnue n'est pas refait.
+Pendant la partie, un courriel ne dit jamais que « le rapport du tour N est là » ou « vos ordres sont attendus » : aucun
+contenu de partie, aucun nom de joueur. Seul le courriel de fin porte le classement : pseudonymes, classes et points
+(NBL-D419). Un envoi dont l'issue est inconnue n'est pas refait.
 """
 
 from dataclasses import dataclass, field

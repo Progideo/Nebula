@@ -697,12 +697,15 @@ class Lobby:
     def record_results(self, number: int, standings, accounts: dict[str, str]) -> bool:
         """Garde le classement final d'une partie terminée, une seule fois. `accounts` : compte de chaque pseudonyme joué."""
         with self._access._transaction() as db:
-            self._game(db, number, state=State.ENDED)
+            game = self._game(db, number, state=State.ENDED)
             if db.execute("SELECT 1 FROM result WHERE game = ?", (number,)).fetchone() is not None:
                 return False
+            # Un compte supprimé depuis la fin ne se rattache pas : le classement garde son pseudonyme seul (NBL-D418).
+            live = {account for account, in db.execute("SELECT account FROM member WHERE instr(address, '@') > 0")}
+            ended = (game.deadline or _date(self._now())).timestamp()  # L'échéance du dernier tour, pas le moment de l'écriture.
             db.executemany("INSERT INTO result VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [
-                (number, s.player, s.role, s.total, s.position, int(s.tied), json.dumps(s.history), accounts.get(s.player), self._now())
-                for s in standings])
+                (number, s.player, s.role, s.total, s.position, int(s.tied), json.dumps(s.history),
+                 accounts.get(s.player) if accounts.get(s.player) in live else None, ended) for s in standings])
             return True
 
     def unrecorded(self) -> list[int]:

@@ -45,6 +45,7 @@ class Site:
         self._apps, self._lock = {}, Lock()
         self._retry = {}  # Départ manqué : heure du prochain essai.
         self._wake = {}  # Partie en cours : prochaine heure où elle a quelque chose à faire.
+        self._results_retry = {}  # Partie terminée dont le classement n'a pas pu être gardé : prochain essai.
 
     @classmethod
     def create(cls, folder: Path, base_url: str, administrator: str, *,
@@ -145,6 +146,8 @@ class Site:
     def record_results(self) -> None:
         """Garde le classement de chaque partie terminée qui ne l'a pas encore (NBL-D419). Une panne n'arrête pas les autres."""
         for number in self.lobby.unrecorded():
+            if self._results_retry.get(number, self._clock()) > self._clock():
+                continue
             try:
                 with DurableGame.reopen(self.game_folder(number) / service._GAME, clock=self._clock) as game:
                     app, _, _ = game._read()
@@ -153,7 +156,8 @@ class Site:
                     self.lobby.record_results(number, standings, {
                         player: account for account, player in app._members.items() if not account.startswith("absent-")})
             except Exception:
-                _LOG.exception("partie %s : classement final non gardé, nouvel essai au prochain passage", number)
+                self._results_retry[number] = self._clock() + timedelta(hours=1)
+                _LOG.exception("partie %s : classement final non gardé, nouvel essai dans une heure", number)
 
     # ---------------------------------------------------------------------------------------------- site
 
