@@ -23,14 +23,17 @@ class AmbushLeg:
     """Lot Q, bloc D (NBL-D243) : embuscade subie sur un monde traversé, par une ou plusieurs auteures.
 
     `authors` : flottes (identifiant de flotte) et protections (identifiant du monde, Q22) qui tirent ensemble ;
-    `losses` : pertes publiées, `(genre, auteure, montant)` dans l'ordre de publication (VC, VT, MP, puis non-convertis,
-    convertis et robots à bord, NBL-D356 ; auteures dans l'ordre de leurs identifiants), parts de NBL-D60 au prorata de
-    la puissance exacte. `damage.cargo_lost` ne compte que les MP."""
+    `losses` : pertes publiées, `(genre, auteure, montant, protections)` dans l'ordre de publication (VC, VT, MP, puis
+    non-convertis, convertis et robots à bord, NBL-D356 ; auteures dans l'ordre de leurs identifiants), parts de NBL-D60
+    au prorata de la puissance exacte. `protections` dit si l'auteure est un monde : une flotte et un monde peuvent porter
+    le même numéro (NBL-D416), la flotte vient alors d'abord. `damage.cargo_lost` ne compte que les MP.
+    `shield` : les protections du monde sont parmi les auteures."""
     step: int
     world: str
     authors: tuple
     damage: Damage
     losses: tuple
+    shield: bool = False
 
 
 @dataclass(frozen=True)
@@ -53,7 +56,7 @@ def ambush_legs(ambush: Optional[Ambush]) -> tuple:
     if ambush.legs:
         return ambush.legs
     damage = ambush.damage
-    losses = tuple((kind, ambush.defender, amount)
+    losses = tuple((kind, ambush.defender, amount, False)
                    for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost), ("mp", damage.cargo_lost))
                    if amount)
     return (AmbushLeg(ambush.step, ambush.world, (ambush.defender,), damage, losses),)
@@ -76,7 +79,7 @@ def route_trail(subject: str, player: str, path: tuple, ambush: Optional[Ambush]
         if leg is not None:
             out.append(event("14", "embuscade", subject, player, step))
             out.extend(event("14", f"perte_{kind}_embuscade", subject, player, author, amount)
-                       for kind, author, amount in leg.losses)
+                       for kind, author, amount, _ in leg.losses)
     return out
 
 
@@ -97,24 +100,26 @@ def _strike(step, ident, shooters, shield, victim, players, jihads=MappingProxyT
     def bonus(owner):
         return jihad_bonus(jihads, owner, victim.owner)
 
-    authors = sorted([(f.id, _force(f, players[f.owner], bonus(f.owner)),
+    # NBL-D416 : une auteure est une flotte ou les protections du monde, jamais un simple numéro, qu'elles peuvent partager.
+    authors = sorted([(f.id, False, _force(f, players[f.owner], bonus(f.owner)),
                        attack_power(f, players[f.owner], bonus(f.owner))) for f in shooters]
-                     + ([(shield.id, _shield_force(shield, players[shield.owner], bonus(shield.owner)),
+                     + ([(shield.id, True, _shield_force(shield, players[shield.owner], bonus(shield.owner)),
                           (shield.vi + shield.vp) * _ATTACK[players[shield.owner].att + bonus(shield.owner)])]
-                        if shield is not None else []), key=lambda item: item[0])
+                        if shield is not None else []), key=lambda item: item[:2])
     people = sum(aboard)
     target = _force(victim, players[victim.owner], carried=people)
     if None in players:
         # NBL-D383 (`complet/1`) : chaque tir est arrondi à part ; les VI et les VP d'un monde en font chacun un.
-        parts = tuple(part for ident_, force, _ in authors
+        parts = tuple(part for _, site, force, _ in authors
                       for part in ([replace(force, vc=count) for count in (shield.vi, shield.vp) if count]
-                                   if shield is not None and ident_ == shield.id else (force,)))
+                                   if site else (force,)))
         hulls, damage = resolve_concentrated_ambush(parts, target, each=True)
     elif len(authors) == 1:
-        hulls, damage = resolve_ambush_attack(authors[0][1], target)
+        hulls, damage = resolve_ambush_attack(authors[0][2], target)
     else:
-        hulls, damage = resolve_concentrated_ambush(tuple(force for _, force, _ in authors), target)
-    powers = tuple((ident_, power) for ident_, _, power in authors)
+        hulls, damage = resolve_concentrated_ambush(tuple(force for _, _, force, _ in authors), target)
+    # Parts par rang : le rang suit l'ordre des identifiants, donc les restes se départagent comme avant.
+    powers = tuple((rank, power) for rank, (_, _, _, power) in enumerate(authors))
     dead = (0, 0, 0)
     if people:
         kept = min(people, hulls.cargo)
@@ -128,9 +133,9 @@ def _strike(step, ident, shooters, shield, victim, players, jihads=MappingProxyT
         if not amount:
             continue
         shares = (split_grouped_loss(amount, powers) if sum(p for _, p in powers) > 0
-                  else {authors[0][0]: amount})
-        losses.extend((kind, author, shares[author]) for author, _ in powers if shares.get(author))
-    leg = AmbushLeg(step, ident, tuple(a for a, _, _ in authors), damage, tuple(losses))
+                  else {0: amount})
+        losses.extend((kind, *authors[rank][:1], shares[rank], authors[rank][1]) for rank, _ in powers if shares.get(rank))
+    leg = AmbushLeg(step, ident, tuple(a for a, _, _, _ in authors), damage, tuple(losses), shield is not None)
     return hulls, leg, tuple(count - lost for count, lost in zip(aboard, dead))
 
 
@@ -329,8 +334,8 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
 def _ambush(legs, survivor) -> Ambush:
     """Une seule flotte sur un seul monde : l'`Ambush` ordinaire, sans `legs` (format inchangé)."""
     last = legs[-1]
-    if (len(legs) == 1 and len(last.authors) == 1 and not last.authors[0] == last.world
-            and not any(kind in ("n", "c", "r") for kind, _, _ in last.losses)):
+    if (len(legs) == 1 and len(last.authors) == 1 and not last.shield
+            and not any(kind in ("n", "c", "r") for kind, _, _, _ in last.losses)):
         return Ambush(last.step, last.world, last.authors[0], survivor, last.damage)
     return Ambush(last.step, last.world, last.authors[0], survivor, last.damage, tuple(legs))
 

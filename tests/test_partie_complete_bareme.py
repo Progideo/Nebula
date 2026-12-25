@@ -259,6 +259,27 @@ class SceneTests(unittest.TestCase):
                 self.assertEqual(got, {})
             self.assertIn("bareme:embuscade:vaisseaux", {e.kind.rsplit(":jihad", 1)[0] for e in result.events})
 
+    def test_ambush_by_fleet_and_world_of_same_number(self):
+        # NBL-D416 : la flotte d'un Empereur stationne sur le monde d'un Robotron qui porte son numéro, et les deux
+        # embusquent. Mêmes pertes et mêmes points que sous deux numéros différents : +2 au Robotron par vaisseau
+        # que ses VI détruisent, rien à l'Empereur.
+        home = next(w for w in self.state.worlds if self.roles.get(w.owner) == "robotron" and len(w.links) > 1)
+        owner, site, (start, end) = home.owner, home.id, home.links[:2]
+        author, victim = self.player("empereur"), self.player("pirate")
+        fa, fv = self.fleet(author), self.fleet(victim)
+        state = self.scene({fa.id: (site, {}), fv.id: (start, {"vc": 200, "peaceful": True})}, (replace(home, vi=30),))
+        same = replace(state, fleets=tuple(replace(f, id=site) if f.id == fa.id else f for f in state.fleets))
+        _check_snapshot(same)
+        route = RouteOrder("r1", victim, Action.ROUTE, fv.id, path=(site, end))
+        found = []
+        for scene, ident in ((state, fa.id), (same, site)):
+            # Sans l'oracle de `resolve` : il lit les évènements, qui ne portent que le numéro de l'auteure.
+            result = resolve_turn(scene, M.frozen(scene, (route,)), M.rm.seeded_draws(5))
+            by = [(e.target, e.amount) for e in result.events if e.kind == "perte_vc_embuscade"]
+            self.assertEqual(sorted(by), sorted([(ident, 40), (site, 30)]))
+            found.append((self.motives(result, owner)["vaisseaux_detruits"], self.motives(result, author)))
+        self.assertEqual(found, [(60, {})] * 2)
+
     def bomb_scene(self, role, owner_role="empereur", jihad=False):
         author, owner = self.player(role), self.player(owner_role, other=self.player(role))
         world = replace(self.victim_world(owner), vi=2, vp=3, industries=4)

@@ -6499,11 +6499,10 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 # présente sur le monde de l'embuscade, ou protections du monde, Q22), comme un combat.
                 for o in orders:
                     for leg in (ambush_legs(ambushes.get(o.subject)) if o.action is Action.ROUTE else ()):
-                        for kind, author, amount in leg.losses:
+                        for kind, author, amount, site in leg.losses:
                             if kind in ("vc", "vt", "n", "c"):
-                                shooter = fleets.get(author)
-                                owner = (shooter.owner if shooter is not None and shooter.world == leg.world
-                                         else worlds[author].owner)
+                                # NBL-D416 : le genre de l'auteure, pas son numéro, dit à qui vont les points.
+                                owner = worlds[author].owner if site else fleets[author].owner
                                 if owner is not None:  # Les embuscades du neutre ne comptent pour personne.
                                     destroyed(owner, *(("embuscade", "vaisseaux") if kind in ("vc", "vt") else
                                                        ("cargaison", "populations")), amount, o.player, leg.world)
@@ -6529,7 +6528,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 for o in orders:
                     for leg in (ambushes[o.subject].legs if o.action is Action.ROUTE and o.subject in ambushes
                                 else ()):
-                        for kind, author, amount in leg.losses:
+                        for kind, author, amount, _ in leg.losses:
                             if kind in ("vc", "vt") and players[worlds[author].owner].role == "robotron":
                                 destructions.append((worlds[author].owner, author, o.player, o.subject, amount,
                                                      author))
@@ -6571,7 +6570,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 advance_treasure_orbit(o, f, arrival, ambush=ambush)
                 fleets[f.id] = replace(ambush.survivor if ambush else f, world=arrival)
                 for leg in ambush_legs(ambush):
-                    for kind, _, amount in leg.losses:
+                    for kind, _, amount, _ in leg.losses:
                         if kind in ("n", "c", "r"):  # NBL-D356
                             {"n": population_cargo, "c": aboard, "r": robot_cargo}[kind][f.id] -= amount
                 # Lot Q, bloc D (NBL-D243) : sauts, embuscades et pertes.
