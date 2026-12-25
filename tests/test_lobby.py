@@ -563,6 +563,43 @@ class GamesTests(SiteCase):
         self.assertEqual(alone, self.site.game_folder(1).parent / "sauvegardes" / "1-2027-01-04")
         self.assertEqual(service.status(alone, clock=lambda: self.now), service.status(self.site.game_folder(1), clock=lambda: self.now))
 
+    def test_copie_externe_en_retard(self):
+        subject = "Nebula, administration : aucune copie n'est partie du serveur depuis deux jours"
+        witness = self.root / "copie-externe"
+        self.assertFalse(self.site.external_copy())  # Pas de témoin : ce serveur n'envoie rien ailleurs.
+        witness.write_text(f"{self.now:%Y-%m-%dT%H:%M:%SZ}\n", "ascii")
+        self.now += timedelta(days=2)
+        self.assertFalse(self.site.external_copy())
+        self.assertEqual(self.mails(), [])
+        sent = self.now - timedelta(days=2)
+        self.now += timedelta(minutes=1)
+        for _ in range(2):  # Un seul courriel par jour.
+            self.assertTrue(self.site.external_copy())
+        mails = self.mails()
+        self.assertEqual([(m.address, m.subject) for m in mails], [(ADMIN, subject)])
+        self.assertIn(f"du {sent:%d/%m/%Y} à {sent:%H:%M} (UTC)", mails[0].body)
+        self.now += timedelta(days=1)
+        with patch.object(self.site, "back_up", side_effect=OSError("disque plein")), self.assertRaises(OSError):
+            self.site.watch_copies(2)  # Les deux pannes sont dites, l'une ne cache pas l'autre.
+        self.assertEqual(sorted(m.subject for m in self.mails()), [subject, "Nebula, administration : la sauvegarde du jour a échoué"])
+        witness.write_text(f"{self.now:%Y-%m-%dT%H:%M:%SZ}\n", "ascii")
+        self.assertFalse(self.site.external_copy())
+        for content in (b"", b"\xff", b"2099-01-01T00:00:00Z"):  # Ni envoi prouvé ni retard prouvé.
+            witness.write_bytes(content)
+            self.now += timedelta(days=1)
+            with self.assertLogs("nebula", "WARNING"):
+                self.assertTrue(self.site.external_copy())
+            self.assertEqual([m.subject for m in self.mails()], ["Nebula, administration : l'état des copies externes est illisible"])
+
+    def test_la_boucle_des_copies_surveille_les_envois(self):
+        with patch.object(self.site, "external_copy", side_effect=OSError("base occupée")), self.assertRaises(OSError):
+            self.site.watch_copies(2)
+        self.assertTrue((self.root / "sauvegardes" / "site-2027-01-01").is_dir())  # La copie du jour est faite quand même.
+        (self.root / "copie-externe").write_text("2020-01-01T00:00:00Z\n", "ascii")
+        with patch.object(service, "run_clock", lambda *args, step, **_: step()), self.assertLogs("nebula", "WARNING"):
+            open_site(self.site.folder, None, Event(), 2)[1][-1]()
+        self.assertIn("Nebula, administration : aucune copie n'est partie du serveur depuis deux jours", [m.subject for m in self.mails()])
+
     def test_une_partie_en_attente_n_est_pas_relue(self):
         self.lobby.configure(Rules(maximum=7))
         self.enroll(7)

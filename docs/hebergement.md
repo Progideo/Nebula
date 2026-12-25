@@ -96,7 +96,12 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
   administrateur ou s'il joue une partie en cours. Une partie terminée garde son pseudonyme, sans adresse.
 - **Journal** : une partie dont le calcul ou la création échoue y figure par son numéro ; les autres continuent.
 - **Alertes** (NBL-D417) : les administrateurs reçoivent un courriel au premier échec du passage d'un tour, un seul par tour, et un
-  par jour si la copie automatique échoue. Sans réglages d'envoi, ces courriels attendent : le journal reste alors la seule trace.
+  par jour si la copie automatique échoue. De même, un par jour si aucune copie n'a quitté le serveur depuis deux jours (NBL-D422) : le
+  script qui les envoie écrit l'heure de son dernier succès, en UTC, dans `deploy/donnees/copie-externe`, sous la forme
+  `2026-12-25T05:10:00Z`, lisible du compte du conteneur. Ce dossier appartient au conteneur :
+  n'y jamais écrire en root, un lien posé là au bon moment ferait écraser un autre fichier du serveur. Prendre le compte du dossier
+  (`setpriv`), écrire dans un fichier temporaire, puis `mv -fT`. Sans ce fichier, rien n'est surveillé. Sans réglages d'envoi, ces
+  courriels attendent : le journal reste alors la seule trace.
 
 Un service fait tourner soit une partie seule, soit un site. Une partie créée par `creer` ne se transfère pas dans un site ; pour garder
 les deux, il faut un second port et un second sous-domaine.

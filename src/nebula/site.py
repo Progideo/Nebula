@@ -8,7 +8,7 @@ Une partie figée (`State.LAUNCHING`) dont le dossier existe déjà est une part
 encore eu accès : elle est refaite, pour que son premier tour soit entier.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 from pathlib import Path
@@ -29,6 +29,8 @@ from .turns import Receipt, _utc
 
 _LOG = logging.getLogger("nebula")
 _SITE, _GAMES = "site.json", "parties"
+_EXTERNAL = "copie-externe"  # Témoin écrit par le script du serveur : heure du dernier envoi réussi hors du serveur.
+EXTERNAL_LATE = timedelta(days=2)
 LAUNCH_EVERY = 10  # Secondes : une partie pleine ou lancée à la main commence aussitôt.
 
 
@@ -228,6 +230,42 @@ class Site:
                              "La cause est dans le journal du service ; le site réessaie chaque heure.")
             raise
 
+    def external_copy(self) -> bool:
+        """Prévient les administrateurs, une fois par jour, si aucune copie n'a quitté le serveur depuis deux jours (NBL-D422).
+
+        Sans témoin, le serveur n'envoie pas de copie ailleurs : rien à surveiller. Rend vrai si l'envoi est en retard ou son état illisible.
+        """
+        witness, now = self.folder.parent / _EXTERNAL, _utc(self._clock())
+        try:
+            last = datetime.strptime(witness.read_text("ascii").strip(), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            if last > now + timedelta(hours=1):
+                raise ValueError("temoin_dans_le_futur")
+        except FileNotFoundError:
+            return False
+        except (OSError, ValueError) as error:  # Illisible, il ne prouve ni un envoi ni un retard : le dire tel quel.
+            _LOG.warning("témoin de la copie externe illisible : %s", error)
+            subject, text = "l'état des copies externes est illisible", (
+                f"Le fichier « {_EXTERNAL} », où le serveur note l'heure de son dernier envoi de sauvegarde, ne se lit pas ou porte une heure "
+                "impossible. Le site ne sait donc plus si les copies partent du serveur. À vérifier sur le serveur : ce fichier, ses droits de "
+                "lecture et le journal du script d'envoi. Vous recevrez ce courriel chaque jour tant que l'état reste illisible.")
+        else:
+            if now - last <= EXTERNAL_LATE:
+                return False
+            _LOG.warning("aucune copie externe depuis le %s", last.isoformat())
+            subject, text = "aucune copie n'est partie du serveur depuis deux jours", (
+                f"Le dernier envoi réussi d'une sauvegarde hors du serveur date du {last:%d/%m/%Y} à {last:%H:%M} (UTC). Les parties continuent, "
+                "mais une perte du serveur ferait perdre ce qui a été joué depuis. La cause est dans le journal du script d'envoi, sur le "
+                "serveur. Vous recevrez ce courriel chaque jour tant qu'aucun envoi ne réussit.")
+        self.lobby.alert(0, f"externe:{now:%Y-%m-%d}", subject, text)
+        return True
+
+    def watch_copies(self, keep: int) -> None:
+        """Passage de la boucle des copies : une copie du jour qui échoue n'empêche pas de surveiller les envois."""
+        try:
+            self.external_copy()
+        finally:
+            self.daily_copy(keep)
+
 
 def open_site(folder: Path, send, stop: Event, keep: int = 0):
     """L'application et ses boucles : les départs et les courriels n'attendent pas le calcul d'un long tour, ni une copie."""
@@ -236,6 +274,6 @@ def open_site(folder: Path, send, stop: Event, keep: int = 0):
         lambda: service.run_clock(folder, None, stop, step=site.advance),
         lambda: service.run_clock(folder, send, stop, step=site.launch, turn_every=LAUNCH_EVERY)]
     if keep:
-        tasks.append(lambda: service.run_clock(folder, None, stop, step=lambda: site.daily_copy(keep),
+        tasks.append(lambda: service.run_clock(folder, None, stop, step=lambda: site.watch_copies(keep),
                                                turn_every=service.COPY_EVERY))
     return site.app(mail=send is not None), tasks
