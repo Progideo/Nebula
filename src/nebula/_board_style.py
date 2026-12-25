@@ -126,29 +126,89 @@ input[type=search], input[type=text], input[type=email], input[type=file], texta
 .bloc { background: none; padding: .55rem .65rem; margin: .6rem 0; border: 1px solid var(--border); border-radius: .5rem; }
 .bloc.saisie { border-color: #ffd287; }
 summary { cursor: pointer; }
-.famille { margin-bottom: .4rem; }
-.famille h4 { color: var(--muted); }
-.ordre { border-top: 1px solid var(--border); padding: .22rem 0; }
-.ordre summary { color: var(--accent); }
-.ordre[open] summary { font-weight: 700; color: #fff; }
-.ordre .order-form { margin-top: .3rem; }
-.ordre fieldset, .saisie fieldset { border: 0; padding: .2rem 0 .4rem; margin: 0; }
-.ordre legend { display: none; }
+.saisie-ordre fieldset, .saisie fieldset { border: 0; padding: .2rem 0 .4rem; margin: 0; }
 .order-form label { min-width: 0; max-width: 100%; }
 input[type=file] { width: 100%; min-width: 0; }
 .order-form small { flex-basis: 100%; color: var(--muted); line-height: 1.35; }
 .order-form button { font-weight: 700; }
-.flotte { border-top: 1px solid var(--border); padding: .5rem 0; }
-.flotte.vise { box-shadow: -4px 0 0 #ffd287; padding-left: .5rem; }
-.flotte p { margin-bottom: .4rem; font-size: .93rem; }
+/* Fiche d'un monde (NBL-D414) : une icône est l'étiquette d'un bouton radio ; ce qui la suit s'ouvre quand elle est choisie. */
+.cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icone { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fiche { display: grid; gap: .8rem; position: relative; }
+.fiche > *, .tuiles > *, .gestes > * { min-width: 0; }
+.fiche > p, .fiche h3, .fiche .bloc { margin: 0; }
+.fiche h3 { font-size: .9rem; font-weight: 600; color: var(--muted); }
+.bascule { position: absolute; opacity: 0; pointer-events: none; }
+.monde-tete { display: flex; align-items: center; gap: .6rem; }
+.monde-tete > div:first-of-type { flex: 1 1 auto; min-width: 0; }
+.monde-tete p { margin: 0; font-size: .88rem; line-height: 1.3; }
+.planete { width: 3.4rem; height: 3.4rem; flex: none; fill: none; }
+.planete circle { fill: #4d5f70; } .p-moi circle { fill: #1f9d92; } .p-neutre circle { fill: #7f90a0; } .p-autre circle { fill: #c25555; }
+.p-trou circle { fill: #000; stroke: #adc2d3; }
+.planete .bandes { stroke: #fff; stroke-opacity: .35; stroke-width: 2.5; stroke-linecap: round; }
+.planete .ombre { fill: #07111d; fill-opacity: .35; }
+.planete ellipse { stroke: #adc2d3; stroke-opacity: .6; stroke-width: 1.5; stroke-dasharray: 58 26; }
+.outils { display: flex; gap: .25rem; position: relative; }
+.outil, .fermer { display: grid; place-items: center; position: relative; width: 2.5rem; height: 2.5rem; border-radius: .45rem; cursor: pointer; color: #c3d3e0; }
+.outil { border: 1px solid var(--border); }
+.outil.garni::after { content: ""; position: absolute; top: .3rem; right: .3rem; width: .5rem; height: .5rem; border-radius: 50%; background: #ffd287; }
+.bascule:checked + .outil { background: var(--accent); color: #07111d; }
+.bascule:focus-visible + label { outline: 3px solid #ffd287; outline-offset: 2px; }
+.jauge { display: flex; align-items: center; gap: .6rem; font-size: .9rem; }
+.jauge progress { flex: 1 1 auto; min-width: 3rem; height: .65rem; border: 0; border-radius: .35rem; overflow: hidden; background: #06101b; accent-color: #ffd287; }
+.jauge progress::-webkit-progress-bar { background: #06101b; }
+.jauge progress::-webkit-progress-value { background: #ffd287; }
+.jauge progress::-moz-progress-bar { background: #ffd287; }
+/* « dense » : le détail prend sa ligne sous l'icône, et les icônes suivantes remontent remplir la leur. */
+.tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; gap: .5rem; position: relative; }
+.flottes-tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tuile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; min-height: 5.4rem;
+  padding: .5rem .25rem; text-align: center; line-height: 1.25; background: #0a1828; border: 1px solid #2f4a62; border-radius: .6rem; cursor: pointer; }
+.tuile > .icone { width: 1.9rem; height: 1.9rem; }
+.tuile strong { font-size: 1.1rem; font-weight: 800; }
+.tuile > span:not(.badge) { font-size: .78rem; color: #c3d3e0; }
+.tuile:hover, .geste:hover, .outil:hover { border-color: var(--accent); }
+.bascule:checked + .tuile { background: #1d3a54; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.badge { position: absolute; top: .35rem; right: .35rem; min-width: 1.25rem; height: 1.25rem; padding: 0 .2rem; border-radius: .65rem; background: #ffd287;
+  color: #07111d; font-size: .76rem; font-weight: 800; line-height: 1.25rem; text-align: center; }
+.t-population > .icone { color: #8fc7ff; } .t-industries > .icone { color: #73eee5; } .t-mp > .icone { color: #ffd287; }
+.t-mine > .icone { color: #e0b48a; } .t-defenses > .icone { color: #c7a6ff; } .t-recherche > .icone { color: #9df0b0; }
+.flottes-tuiles .tuile { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-items: start; column-gap: .6rem;
+  min-height: 4rem; padding: .45rem .6rem; text-align: left; }
+.flottes-tuiles .tuile > .icone { grid-row: span 2; }
+.flottes-tuiles .tuile strong { font-size: 1rem; }
+.t-mienne > .icone { color: #73eee5; fill: #0f5a57; } .t-vide > .icone { color: #7d97ab; } .t-tresors > .icone { color: #ffd287; }
+.t-etrangere > .icone { color: #ff9c94; fill: #7a2f2f; transform: rotate(180deg); }
+.signe { width: .95rem; height: .95rem; margin-left: .3rem; vertical-align: -.15rem; color: #ffd287; stroke-width: 2.2; }
+.detail { display: none; grid-column: 1 / -1; background: #12283d; border: 1px solid var(--accent); border-radius: .6rem; padding: .6rem .7rem; }
+.bascule:checked + .tuile + .detail, .fiche:has(#p-rapport:checked) .d-rapport, .fiche:has(#p-historique:checked) .d-historique,
+.fiche:has(#p-notes:checked) .d-notes, .fiche:has(#p-autres:checked) .d-autres { display: block; }
+.detail-tete { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.fiche .detail-tete h3 { color: #edf5fb; font-size: 1.05rem; font-weight: 700; }
+.fermer { margin: -.3rem -.4rem -.3rem 0; }
+.detail p { margin: .35rem 0; }
+.gestes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: dense; gap: .4rem; margin-top: .5rem; position: relative; }
+.geste { position: relative; display: flex; flex-direction: column; align-items: center; gap: .25rem; min-height: 4.1rem; padding: .45rem .1rem; text-align: center;
+  font-size: .78rem; line-height: 1.15; color: #edf5fb; text-decoration: none; background: #0a1828; border: 1px solid #45617a; border-radius: .5rem; cursor: pointer; }
+.geste > span:not(.cache) { max-width: 100%; overflow-wrap: anywhere; hyphens: auto; }
+.bascule:checked + .geste { background: var(--accent); color: #07111d; font-weight: 700; }
+.saisie-ordre { display: none; grid-column: 1 / -1; background: #0a1828; border-radius: .5rem; padding: .6rem .7rem; }
+.bascule:checked + .geste + .saisie-ordre { display: block; }
+#panneau .saisie-ordre h4 { margin: 0 0 .3rem; }
+.saisie-ordre legend { display: none; }
+.pas { display: inline-flex; gap: .3rem; align-items: center; margin: 0 .3rem; }
+.pas button { min-width: 2.5rem; min-height: 2.5rem; padding: .2rem .5rem; }
+.vides { list-style: none; padding: 0; margin: 0; }
+.vides li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem 0; border-top: 1px solid var(--border); margin: 0; }
+.ordres-ici { border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: .7rem 0 0; background: none; }
+.order-row > .icone { color: #ffd287; }
+.ordres-ici .order-row { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .6rem; border: 0; padding: .2rem 0; margin: 0; background: none; }
+.ordres-ici .order-row p { flex: 1 1 8rem; margin: 0; }
+.ordres-ici .order-row ul { flex: 1 0 100%; order: 1; margin: 0 0 .4rem; }
+.ordres-ici .order-row-actions { display: flex; margin: 0; gap: 0; }
+.ordres-ici .order-row-actions a, .ordres-ici .order-row-actions button { display: grid; place-items: center; position: relative; width: 2.5rem; height: 2.5rem; padding: 0;
+  border: 0; background: none; color: var(--muted); }
 .fait { color: #ffd287; font-weight: 500; }
-.menu-flotte { margin-top: .4rem; }
-.budget { font-size: .9rem; margin: 0; }
-.chiffres { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem; margin: .5rem 0; }
-.chiffres li { background: #0a1625; border: 1px solid var(--border); border-radius: .35rem; padding: .15rem .5rem; margin: 0; }
-.chiffres span { color: var(--muted); font-size: .82rem; }
-.faits { margin-bottom: .5rem; font-size: .93rem; color: var(--muted); }
-.faits dd { color: #edf5fb; }
 .voisins a { margin-right: .35rem; }
 .note { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; margin: .5rem 0; }
 .note label:has(textarea) { flex-basis: 100%; }
@@ -178,7 +238,7 @@ textarea { display: block; width: 100%; }
 body.page section { margin-bottom: .8rem; }
 .enrollment button.discret { background: none; color: var(--muted); font-weight: 500; }
 .enrollment .order-form + p { margin-top: .8rem; }
-.tableau .order-form, .ordre > .order-form { margin: 0; }
+.tableau .order-form { margin: 0; }
 .order-form > label + button { margin-top: .4rem; }
 .simulateur { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; margin-bottom: 1rem; }
 .simulateur fieldset { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; border: 1px solid var(--border); border-radius: .5rem; }
@@ -212,6 +272,9 @@ body.page .tableau table { font-size: .93rem; }
   .plateau { grid-template-columns: minmax(0, 1fr); }
   #carte { height: 62vh; }
   #panneau { height: auto; overflow: visible; }
+}
+@media (max-width: 30rem) {
+  .monde-tete { gap: .4rem; } .monde-tete h2 { font-size: 1.1rem; } .planete { width: 2.6rem; height: 2.6rem; }
 }
 @media (prefers-reduced-motion: no-preference) { .map .monde { transition: opacity .15s; } }
 """
@@ -270,10 +333,29 @@ SCRIPT = r"""
   };
 
   // Un ordre ouvert qui vise un monde : le clic sur la carte choisit la destination.
-  const cible = () => $("details.vers-monde[open] select[name=cible]") || $(".saisie.vers-monde select[name=cible]");
+  const cible = () => {
+    const ordre = $(".choix.vers-monde:checked");  // Sans boîte affichée, son icône est repliée.
+    return ordre?.offsetParent ? $("select[name=cible]", ordre.nextElementSibling.nextElementSibling) : $(".saisie.vers-monde select[name=cible]");
+  };
   const montrer = () => {
     const s = cible(), choix = s ? new Set([...s.options].map(o => o.value)) : new Set();
     for (const m of tous(".monde", carte)) m.classList.toggle("cible", choix.has(m.dataset.monde));
+  };
+
+  // Une quantité se règle aussi au doigt ; « Max » suit ce que le rapport publie.
+  const quantites = () => {
+    for (const champ of tous(".saisie-ordre input[name=quantite]")) {
+      const max = Number(champ.closest(".saisie-ordre").dataset.max || 0), pas = document.createElement("span");
+      pas.className = "pas";
+      for (const [texte, nom, agir] of [["−", "Un de moins", () => champ.stepDown()], ["+", "Un de plus", () => champ.stepUp()],
+        ...(max ? [[`Max ${max}`, `Le maximum : ${max}`, () => { champ.value = max; }]] : [])]) {
+        const b = document.createElement("button");
+        b.type = "button"; b.textContent = texte; b.setAttribute("aria-label", nom);
+        b.addEventListener("click", () => { champ.value ||= 0; agir(); });
+        pas.append(b);
+      }
+      champ.closest("label").after(pas);
+    }
   };
 
   let demande = 0, ecrit = false, depose = null;
@@ -281,9 +363,9 @@ SCRIPT = r"""
     const page = new DOMParser().parseFromString(texte, "text/html");
     if (!$("#dessin", page) || !$("#panneau", page)) { location.assign(adresse); return; }
     const x = carte.scrollLeft, y = carte.scrollTop;
-    // Après un ordre préparé sur le même monde, l'œil reste où il était : le contenu s'ajoute au-dessus.
-    const monde = () => $('[aria-current="true"]', carte)?.dataset.monde, ici = monde();
-    const volets = [$("#panneau"), document.scrollingElement], bas = volets.map(v => v.scrollHeight - v.scrollTop);
+    // Après un ordre préparé sur le même monde, l'œil reste où il était, et l'icône ouverte le reste.
+    const monde = () => $('[aria-current="true"]', carte)?.dataset.monde, ici = monde(), ouverte = $(".bascule[name=piece]:checked")?.id;
+    const volets = [$("#panneau"), document.scrollingElement], hauts = volets.map(v => v.scrollTop);
     const repere = tous(".monde", carte).find(m => m.dataset.monde !== depose), avant = repere?.getBoundingClientRect();
     depose = null;
     for (const id of ["entete", "recherche", "dessin", "legende", "placement", "panneau"]) {
@@ -298,10 +380,12 @@ SCRIPT = r"""
     if (apres) { carte.scrollLeft += apres.left - avant.left; carte.scrollTop += apres.top - avant.top; }
     if (!visible()) recentrer();
     const reste = ecrit && ici && ici === monde();
-    volets.forEach((v, i) => { v.scrollTop = reste ? v.scrollHeight - bas[i] : i ? v.scrollTop : 0; });
-    const vise = $("#panneau .flotte.vise");
+    const rouvrir = reste && ouverte && document.getElementById(ouverte);
+    if (rouvrir) rouvrir.checked = true;
+    volets.forEach((v, i) => { v.scrollTop = reste ? hauts[i] : i ? v.scrollTop : 0; });
+    const vise = $("#panneau .vise");
     if (vise && !reste) vise.scrollIntoView({ block: "nearest" });
-    heures(); devoiler(); montrer();
+    heures(); devoiler(); quantites(); montrer();
   };
   const aller = async (adresse, options, empiler = true) => {
     const numero = ++demande;
@@ -354,6 +438,12 @@ SCRIPT = r"""
       } else recentrer();
       return;
     }
+    const icone = e.target.closest(".tuile, .outil, .geste[for]"), choisie = icone && document.getElementById(icone.htmlFor);
+    if (choisie?.checked) {  // Un second clic sur une icône ouverte la referme.
+      e.preventDefault();
+      if (choisie.name === "piece") $("#p-aucune").checked = true; else choisie.checked = false;
+      montrer(); return;
+    }
     const lien = e.target.closest("a");
     if (!lien || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     const adresse = lien.getAttribute("href"), monde = lien.dataset.monde, choix = cible();
@@ -377,7 +467,11 @@ SCRIPT = r"""
     else { ecrit = true; aller(action, { method: "POST", body: champs }).finally(() => { ecrit = false; }); }
   });
   addEventListener("popstate", () => aller(location.href, undefined, false));
-  document.addEventListener("toggle", montrer, true);
+  document.addEventListener("change", e => {
+    if (!e.target.matches(".bascule")) return;
+    if (e.target.name === "piece") tous(".choix:checked").forEach(c => { c.checked = false; });
+    montrer();
+  });
 
   carte.addEventListener("pointerdown", e => {
     bouge = false;
@@ -440,7 +534,7 @@ SCRIPT = r"""
     const [l, h] = taille();
     return Math.min((carte.clientWidth - 6) / l, (carte.clientHeight - 6) / h);
   };
-  echelle = Math.min(1.2, Math.max(.75, ajuster())); appliquer(); recentrer();
+  echelle = Math.min(1.2, Math.max(.75, ajuster())); appliquer(); recentrer(); quantites(); montrer();
 })();
 """
 
