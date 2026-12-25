@@ -233,21 +233,27 @@ def _losses(facts: list[Fact], me: str) -> list[str]:
     """Les pertes d'une même flotte, ou d'un même monde, sous un même tireur : une seule phrase."""
     groups: dict[tuple, list[Fact]] = {}
     for fact in facts:
-        groups.setdefault((fact.subject, fact.target, fact.kind.rpartition("_")[2]), []).append(fact)
+        groups.setdefault((fact.subject, fact.target, fact.other, fact.kind.rpartition("_")[2]), []).append(fact)
     rows = []
-    for (subject, target, _), group in groups.items():
+    for (subject, target, other, _), group in groups.items():
         first = group[0]
-        what = " et ".join(_thing(f.amount, f.kind.split("_")[1]) for f in group)
+        lost: dict[str, int] = {}
+        for fact in group:
+            ship = fact.kind.split("_")[1]
+            lost[ship] = lost.get(ship, 0) + fact.amount
+        what = " et ".join(_thing(amount, ship) for ship, amount in lost.items())
         world = first.kind in ("perte_vi_combat", "perte_vp_combat")
-        victim = "Le monde" if world else f"La flotte {subject}"
-        owner = "vous" if first.player == me else first.player or "neutre"
+        victim = "Le monde" if world else f"La flotte {subject}" if subject else "Au moins une flotte inconnue"
+        owner = "" if first.player == "" else f" ({'vous' if first.player == me else first.player or 'neutre'})"
         author = ""
         if target is not None:
             battery, _, _ = target.partition(" ")
             shooter = (f"des {battery}" if battery in ("VI", "VP") else "des protections du monde" if target.startswith("monde ")
                        else f"de la flotte {target}")
-            author = f" sous le feu {shooter} ({'vous' if first.other == me else first.other or 'neutre'})"
-        rows.append(f"{victim} ({owner}) perd {what}{author}.")
+            author = f" sous le feu {shooter} ({'vous' if other == me else other or 'neutre'})"
+        elif other is not None:
+            author = " sous votre feu" if other == me else f" sous le feu de {other}"
+        rows.append(f"{victim}{owner} perd {what}{author}.")
     return rows
 
 

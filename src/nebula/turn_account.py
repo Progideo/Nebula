@@ -134,7 +134,7 @@ def _facts(result: Resolution, player: str) -> tuple[Fact, ...]:
         kind, _, world = (ident or "").partition(" ")
         return world if kind in ("VI", "VP") else None
 
-    def ambusher(ident, world):
+    def ambusher(ident, world, victim):
         """(tireur, joueur) d'une embuscade. L'évènement donne un numéro de flotte ou celui du monde, pour ses VI et VP."""
         fleet = fleets.get(ident)
         if fleet is not None and fleet.world != world:
@@ -143,8 +143,10 @@ def _facts(result: Resolution, player: str) -> tuple[Fact, ...]:
             return (ident, fleet.owner) if fleet is not None else (None, None)
         if fleet is None or fleet.peaceful or not fleet.vc + fleet.vt:
             return f"monde {world}", worlds[world].owner
-        if worlds[world].vi + worlds[world].vp:
-            return None, None  # Même numéro, et les deux ont pu tirer : ne nommer personne plutôt que se tromper.
+        site = worlds[world]
+        if site.vi + site.vp and site.owner != victim:  # Un monde n'embusque pas les flottes de son propriétaire.
+            # Même numéro, et les deux ont pu tirer : l'arme reste inconnue, le joueur aussi s'il y en a deux possibles.
+            return None, fleet.owner if fleet.owner == site.owner else None
         return ident, fleet.owner
 
     for e in result.events:
@@ -167,7 +169,7 @@ def _facts(result: Resolution, player: str) -> tuple[Fact, ...]:
         elif e.kind in LOSSES:
             if e.kind.endswith("_embuscade"):
                 world = ambushed[e.subject]
-                target, other = ambusher(e.target, world)
+                target, other = ambusher(e.target, world, e.player)
             else:
                 world = e.subject if e.kind in ("perte_vi_combat", "perte_vp_combat") else fleets[e.subject].world
                 shooter = battery(e.target)
@@ -179,8 +181,11 @@ def _facts(result: Resolution, player: str) -> tuple[Fact, ...]:
         elif e.kind == "croissance":  # L'évènement ne nomme personne : il est dit au propriétaire du monde.
             world, seen = e.subject, final_owner[e.subject] == player
         fact = Fact(world, e.kind, e.subject, e.player, target, e.amount, other)
-        if e.kind in LOSSES and e.player == player and world not in described:
-            fact = replace(fact, target=None, other=None)
+        if e.kind in LOSSES and world not in described:
+            if e.player == player:
+                fact = replace(fact, target=None, other=None)
+            elif e.kind.endswith("_embuscade"):  # Un tir, lui, vise une flotte que son ordre nomme.
+                fact = replace(fact, player="", subject="")  # Vide : ce qui est tu, à distinguer d'un neutre.
         if e.kind in ON_WORLD or e.kind in ON_FLEET:
             seen = world in described or e.player == player
             if not seen and other == player and e.kind != "tir_flotte":

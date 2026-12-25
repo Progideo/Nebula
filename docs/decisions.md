@@ -9000,8 +9000,11 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Règle** : ces faits sont dits à tout joueur dont le rapport décrit le monde. Les pertes d'une flotte, des VI et des VP ne sont dites qu'à la
   victime et à l'auteur du tir ; sous un tir concentré, à tous les tireurs.
 - **Hors de vue** : un joueur qui perd un monde qu'il ne voit plus apprend la perte, sans le nom de l'auteur ni de sa flotte.
+  Celui dont l'embuscade a porté sur un monde qu'il ne voit plus apprend les pertes infligées, sans la victime ni sa flotte. Un tir direct
+  garde ces noms : son ordre désignait déjà la cible.
 - **Robots** : l'auteur des morts n'est pas nommé, car l'événement du moteur nomme tantôt l'attaquant, tantôt le propriétaire.
-- **Doute** : une flotte et un monde peuvent porter le même numéro. Si une embuscade peut venir de l'un ou de l'autre, le tireur n'est pas nommé.
+- **Doute** : une flotte et un monde peuvent porter le même numéro. Si une embuscade peut venir de l'un ou de l'autre, l'arme n'est pas dite, et le
+  joueur n'est nommé que si les deux sont à lui.
 - **Émigration perdue** : rien n'est dit. L'annoncer révélerait qu'un monde seulement signalé est un trou noir (`docs/emigration-trou-noir.md`).
 - **Reste privé** : économie, conversions, pertes de cargaison hors combat. Les traces internes du barème ne sortent jamais.
 - **Tests** : `tests/test_compte_rendu.py`.

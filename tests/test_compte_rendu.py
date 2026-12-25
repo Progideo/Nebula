@@ -87,7 +87,10 @@ class PlayedGameTests(unittest.TestCase):
                                                         for f in account.facts)
                     self.assertTrue(player in (fact.player, fact.other) or alone, fact)
                     if fact.world not in described:
-                        self.assertEqual((fact.target, fact.other), (None, None))
+                        if fact.player == player:
+                            self.assertEqual((fact.target, fact.other), (None, None))
+                        elif fact.kind.endswith("_embuscade"):
+                            self.assertEqual((fact.player, fact.subject), ("", ""))
                 elif fact.kind in accounts.OWN:
                     self.assertEqual(fact.player, player)
                 elif fact.kind in accounts.ON_WORLD | accounts.ON_FLEET and fact.world not in described:
@@ -183,6 +186,49 @@ class PlayedGameTests(unittest.TestCase):
         self.assertNotIn("perte_vc_embuscade", [f.kind for f in turn_account(calm, foe.owner, None).facts])
         fact = turn_account(calm, victim, None).facts[-1]
         self.assertIn("sous le feu des protections du monde (vous)", _losses([fact], victim)[0])
+
+    def test_une_embuscade_hors_de_vue_ne_dit_pas_la_victime(self):
+        """Le monde est bombardé après l'embuscade : nommer la flotte embusquée trahirait le largueur."""
+        result, owner, world, foe = self.lost_world()
+        events = (Event("14", "embuscade", foe.id, foe.owner, world),
+                  Event("14", "perte_vc_embuscade", foe.id, foe.owner, world, 1))
+        account = turn_account(replace(result, events=events), owner, None)
+        losses = [f for f in account.facts if f.kind in accounts.LOSSES]
+        self.assertEqual(_losses(losses, owner), [
+            "Au moins une flotte inconnue perd 1 VC sous le feu des protections du monde (vous)."])
+        self.assertNotIn(foe.owner, repr(account.facts))
+        self.assertNotIn(repr(foe.id), repr(account.facts))
+
+    def test_embuscade_au_meme_numero_sans_doute_sur_le_joueur(self):
+        result, owner, world, foe = self.lost_world()
+        prey = next(f for f in result.phase("13").fleets if f.owner not in (None, foe.owner, owner))
+        def told(result, victim, reader):
+            events = (Event("14", "embuscade", prey.id, victim, world), Event("14", "perte_vc_embuscade", prey.id, victim, world, 2))
+            facts = turn_account(replace(result, events=events), reader, None).facts
+            return _losses([f for f in facts if f.kind in accounts.LOSSES], reader)
+        both = self.renumbered(result, foe.id, world, world, vc=9, peaceful=False, owner=owner)
+        self.assertEqual(told(both, prey.owner, owner), ["Au moins une flotte inconnue perd 2 VC sous votre feu."])
+        # La victime possède le monde : seule la flotte a pu tirer.
+        fleet = self.renumbered(result, foe.id, world, world, vc=9, peaceful=False)
+        self.assertEqual(told(fleet, owner, foe.owner),
+                         [f"Au moins une flotte inconnue perd 2 VC sous le feu de la flotte {world} (vous)."])
+
+    def test_des_pertes_sous_deux_tireurs_tus_s_additionnent(self):
+        facts = [accounts.Fact("4", "perte_vp_combat", "4", "Noé", None, n) for n in (3, 2)]
+        self.assertEqual(_losses(facts, "Noé"), ["Le monde (vous) perd 5 VP."])
+
+    def test_faits_rares_dits_a_leur_joueur(self):
+        result, player = self.result(self.turns[-1]), self.players[0]
+        fleet = next(f.id for f in result.phase("13").fleets if f.owner == player)
+        world = next(iter(sorted(report_scope(result, player).mentions.described)))
+        events = (Event("5", "perte_populations_changement_proprietaire", fleet, player, amount=3),
+                  Event("5", "perte_robots_changement_proprietaire", fleet, player, amount=1),
+                  Event("14", "tir_conditionnel_vp_convertis", world, player, world))
+        facts = turn_account(replace(result, events=events), player, None).facts
+        self.assertEqual([f.kind for f in facts], [e.kind for e in events])
+        self.assertIn("Les VP", sentence(facts[-1], player))
+        self.assertEqual(REASONS["autorisation_chargement_mp_requise"],
+                         "Le monde n’était pas à vous, et personne ne vous autorisait à y charger des MP.")
 
     def test_une_emigration_perdue_ne_revele_pas_le_trou_noir(self):
         result, player = self.result(self.turns[-1]), self.players[0]
