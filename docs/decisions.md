@@ -9161,11 +9161,12 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   l'espace de sauvegarde externe depuis deux jours.
 - **Partage** : le script d'envoi appartient au serveur et n'est pas dans ce dépôt ; ses accès n'approchent pas du conteneur. Il écrit
   seulement un témoin, l'heure de son dernier succès, à côté du dossier servi. Le service le lit chaque heure et n'y écrit jamais.
-- **Alerte** : un courriel par jour tant que le dernier succès a plus de deux jours, ou que le témoin est illisible. Sans témoin,
+- **Alerte** : un courriel par jour tant que le dernier succès a plus de deux jours, et un
+  courriel différent si le témoin est illisible ou daté du futur ; le journal le dit aussi. Sans témoin,
   aucune alerte : un serveur qui n'envoie rien ailleurs n'est pas en panne.
 - **Limites** : l'alerte suit la boucle des copies, donc pas si `NEBULA_SAUVEGARDES=0`. Elle dit que l'envoi a réussi, pas que la copie
   distante se restaure. Un témoin effacé arrête la surveillance.
-- **Tests** : `tests/test_lobby.py` (`test_copie_externe_en_retard`).
+- **Tests** : `tests/test_lobby.py` (`test_copie_externe_en_retard`, `test_la_boucle_des_copies_surveille_les_envois`).
 
 ## Hors périmètre de la référence documentaire
 

@@ -233,26 +233,30 @@ class Site:
     def external_copy(self) -> bool:
         """Prévient les administrateurs, une fois par jour, si aucune copie n'a quitté le serveur depuis deux jours (NBL-D422).
 
-        Sans témoin, le serveur n'envoie pas de copie ailleurs : rien à surveiller. Rend vrai si l'envoi est en retard.
+        Sans témoin, le serveur n'envoie pas de copie ailleurs : rien à surveiller. Rend vrai si l'envoi est en retard ou son état illisible.
         """
+        witness, now = self.folder.parent / _EXTERNAL, _utc(self._clock())
         try:
-            said = (self.folder.parent / _EXTERNAL).read_text("ascii").strip()
+            last = datetime.strptime(witness.read_text("ascii").strip(), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            if last > now + timedelta(hours=1):
+                raise ValueError("temoin_dans_le_futur")
         except FileNotFoundError:
             return False
-        except (OSError, UnicodeDecodeError):
-            said = ""
-        try:
-            last = datetime.strptime(said, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-        except ValueError:
-            last = None  # Un témoin illisible ne prouve aucun envoi.
-        now = _utc(self._clock())
-        if last is not None and now - last <= EXTERNAL_LATE:
-            return False
-        since = "à une date inconnue" if last is None else f"le {last:%d/%m/%Y} à {last:%H:%M} (UTC)"
-        self.lobby.alert(0, f"externe:{now:%Y-%m-%d}", "aucune copie n'est partie du serveur depuis deux jours",
-                         f"Le dernier envoi réussi d'une sauvegarde hors du serveur a eu lieu {since}. Les parties continuent, mais une perte "
-                         "du serveur ferait perdre ce qui a été joué depuis. La cause est dans le journal du script d'envoi, sur le serveur. "
-                         "Vous recevrez ce courriel chaque jour tant qu'aucun envoi ne réussit.")
+        except (OSError, ValueError) as error:  # Illisible, il ne prouve ni un envoi ni un retard : le dire tel quel.
+            _LOG.warning("témoin de la copie externe illisible : %s", error)
+            subject, text = "l'état des copies externes est illisible", (
+                f"Le fichier « {_EXTERNAL} », où le serveur note l'heure de son dernier envoi de sauvegarde, ne se lit pas ou porte une heure "
+                "impossible. Le site ne sait donc plus si les copies partent du serveur. À vérifier sur le serveur : ce fichier, ses droits de "
+                "lecture et le journal du script d'envoi. Vous recevrez ce courriel chaque jour tant que l'état reste illisible.")
+        else:
+            if now - last <= EXTERNAL_LATE:
+                return False
+            _LOG.warning("aucune copie externe depuis le %s", last.isoformat())
+            subject, text = "aucune copie n'est partie du serveur depuis deux jours", (
+                f"Le dernier envoi réussi d'une sauvegarde hors du serveur date du {last:%d/%m/%Y} à {last:%H:%M} (UTC). Les parties continuent, "
+                "mais une perte du serveur ferait perdre ce qui a été joué depuis. La cause est dans le journal du script d'envoi, sur le "
+                "serveur. Vous recevrez ce courriel chaque jour tant qu'aucun envoi ne réussit.")
+        self.lobby.alert(0, f"externe:{now:%Y-%m-%d}", subject, text)
         return True
 
     def watch_copies(self, keep: int) -> None:
