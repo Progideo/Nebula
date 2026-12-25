@@ -342,6 +342,10 @@ class DurableGame:
         app, _, _ = self._read()
         return app.final_standings(account)
 
+    def replay(self, account: str, turn: int):
+        app, _, _ = self._read()
+        return app.replay(account, turn)
+
     def authorize_exchange(self, account: str, recipients: tuple[str, ...]) -> None:
         app, _, _ = self._read()
         app.authorize_exchange(account, recipients)

@@ -9140,6 +9140,21 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   partie. Les statistiques sont recalculées à chaque lecture depuis la table `result` (NBL-D419).
 - **Tests** : `tests/test_history.py`.
 
+## NBL-D421 — Revoir une partie terminée, tour par tour, univers entier (acceptée le 25 décembre 2026)
+
+- **Origine** : Jean-Baptiste, le 25 décembre 2026 : « la possibilité de revoir une partie en tour par tour » ; écran de fin avec la
+  carte entière.
+- **Écran** : « Revoir », dans une partie terminée, pour ses joueurs. Du départ (tour 0) à la fin de chaque tour : tous les mondes
+  à leur place, leur propriétaire (couleur et lettre), les vaisseaux présents, les liaisons, les trous noirs ; puis un tableau des
+  joueurs à ce moment (mondes, flottes, vaisseaux, populations, industries, points). Liens tour précédent, tour suivant, et tous les tours.
+- **Secret levé à la fin seulement** : cet écran lit l'état complet de la partie. Il n'existe qu'une fois le dernier tour publié ;
+  avant, l'adresse renvoie à la carte du joueur. Il ne montre ni ordres, ni messages, ni trésors, ni adresses.
+- **Limites** : pas d'ordres rejoués ni de combats détaillés ; chacun garde pour cela ses propres comptes rendus de chaque tour.
+  L'administrateur qui ne joue pas la partie et les autres comptes n'y ont pas accès. La taille de l'univers est déduite des
+  coordonnées les plus grandes : une liaison par le bord peut être tracée un peu court. Huit couleurs seulement : au-delà de huit
+  joueurs, la lettre distingue.
+- **Tests** : `tests/test_lobby.py` (`test_fin_de_partie`, `test_rien_de_l_univers_entier_pendant_la_partie`).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
