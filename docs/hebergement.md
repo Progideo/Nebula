@@ -60,7 +60,7 @@ Les courriels d'accueil partent dès que le service tourne avec ses réglages d'
   les sept dernières. `NEBULA_SAUVEGARDES` dans `deploy/nebula.env` change ce nombre ; `0` coupe les copies. Ces copies sont sur le
   même disque que la partie : elles protègent d'une erreur ou d'un fichier abîmé, pas de la perte du serveur. Pour cela, les
   recopier ailleurs, par exemple chaque nuit depuis un autre poste : `sudo rsync -a deploy/donnees/sauvegardes/ AUTRE:nebula-copies/`.
-  Compter la taille du dossier servi multipliée par le nombre de copies gardées.
+  Compter la taille du dossier servi multipliée par le nombre de copies gardées, plus une : la nouvelle est faite avant le retrait.
 - Revenir à une copie : `down`, renommer `partie`, mettre la copie à sa place, `up -d`. Les tours joués depuis sont perdus et des
   avis peuvent repartir.
 - Journal : `docker compose -f deploy/compose.yaml logs nebula`. Il ne contient ni adresse ni ordre.

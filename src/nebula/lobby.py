@@ -631,8 +631,8 @@ class Lobby:
         with self._access._transaction() as db:
             label = self._game(db, number).label
         return self.alert(number, f"tour:{turn}", f"le tour {turn} de « {label} » ne passe pas",
-                          f"Le passage du tour {turn} de la partie « {label} » a échoué. Les joueurs ne sont pas prévenus et le "
-                          "tour reste ouvert ou en attente. Le site réessaie chaque minute ; la cause est dans le journal du "
+                          f"Le passage du tour {turn} de la partie « {label} » a échoué, ou sa suite n'a pas pu être "
+                          "enregistrée. La partie n'avance plus tant que la panne dure. Le site réessaie chaque minute ; la cause est dans le journal du "
                           "service. Vous ne recevrez pas d'autre courriel pour ce tour.")
 
     def progressed(self, number: int, turn: int, deadline: datetime, ended: bool) -> None:

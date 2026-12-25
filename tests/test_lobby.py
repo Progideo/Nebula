@@ -495,6 +495,13 @@ class GamesTests(SiteCase):
             self.site.daily_copy(2)
         self.assertEqual(sorted(p.name for p in shelf.iterdir()), ["site-2027-01-02", "site-2027-01-03", "site-ancienne"])
         self.assertEqual(shelf.stat().st_mode & 0o777, 0o700)
+        # Horloge en recul : la copie faite reste, la plus ancienne des autres part. Un reste de copie interrompue est retiré.
+        (shelf / ".nebula-copie-reste").mkdir()
+        self.now -= timedelta(days=10)
+        back = self.site.daily_copy(2)
+        self.assertTrue(back.is_dir())
+        self.assertEqual(sorted(p.name for p in shelf.iterdir()), ["site-2026-12-24", "site-2027-01-03", "site-ancienne"])
+        self.now += timedelta(days=10)
         self.now += timedelta(days=1)
 
         def broken(destination):

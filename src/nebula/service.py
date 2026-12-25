@@ -347,15 +347,18 @@ def daily_copy(folder: Path, keep: int, copy: Optional[Callable[[Path], None]] =
         raise ValueError("nombre_de_copies_invalide")
     shelf, prefix = folder.parent / _COPIES, f"{folder.name}-"
     shelf.mkdir(mode=0o700, exist_ok=True)
+    for left in shelf.glob(".nebula-copie-*"):  # Reste d'une copie interrompue par un arrêt.
+        rmtree(left, ignore_errors=True)
     target = shelf / f"{prefix}{_utc(clock()).strftime('%Y-%m-%d')}"
     if target.exists():
         return None
     (copy or (lambda destination: back_up(folder, destination)))(target)
-    dated = sorted(path for path in shelf.iterdir() if path.is_dir() and path.name.startswith(prefix)
-                   and fullmatch(r"\d{4}-\d{2}-\d{2}", path.name[len(prefix):]))
-    for old in dated[:-keep]:
+    # La copie qui vient d'être faite reste toujours, même si l'horloge a reculé et que d'autres portent une date plus tardive.
+    others = sorted(path for path in shelf.iterdir() if path != target and path.is_dir() and not path.is_symlink()
+                    and path.name.startswith(prefix) and fullmatch(r"\d{4}-\d{2}-\d{2}", path.name[len(prefix):]))
+    for old in others[:max(0, len(others) - keep + 1)]:
         rmtree(old)
-    _LOG.info("copie du jour faite, %s gardée(s)", min(keep, len(dated)))
+    _LOG.info("copie du jour faite, %s gardée(s)", min(keep, len(others) + 1))
     return target
 
 
