@@ -148,7 +148,7 @@ class Desk:
 
     @cached_property
     def reminders(self):
-        return tuple(r for r in reminders_of(self.view, self.draft.orders) if r.key not in self.dismissed)
+        return tuple(r for r in reminders_of(self.view, self.draft.orders, getattr(self.report, "own_treasures", ())) if r.key not in self.dismissed)
 
     @property
     def hidden_count(self) -> int:

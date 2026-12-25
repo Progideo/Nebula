@@ -9046,6 +9046,19 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Max** : une aide de saisie tirée du rapport, moins les UP et les transferts déjà préparés ; en recherche, jusqu'au dernier niveau. Le contrôle du dépôt reste seul juge.
 - **Tests** : `tests/test_fiche_monde.py`, `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
 
+## NBL-D415 — Couleur du bouton « Envoyer mes ordres » (acceptée le 25 décembre 2026)
+
+- **Origine** : demande de Jean-Baptiste : rouge quand aucun ordre n'est envoyé, orange si les ordres sont incomplets ou en partie erronés, vert si
+  tout semble bon, en restant modifiables.
+- **Rouge** : aucun envoi reçu pour ce tour, même avec des ordres au brouillon.
+- **Orange** : ordres changés depuis l'envoi, ordre bloquant, zéro ordre envoyé, budget ou mise en valeur qui peut échouer, ou rappel non écarté
+  (flotte avec des vaisseaux et sans ordre, industries sans production).
+- **Rappels** : la construction de robots, la mise en valeur et les trésors chargés ou déchargés comptent aussi comme des ordres donnés.
+- **Vert** : le reste. Une flotte vide ne compte pas ; un rappel écarté non plus. Les simples conditions d'un ordre, que le rapport ne permet pas de
+  vérifier, n'empêchent pas le vert.
+- **Mots** : la raison est écrite sous le bouton ; la couleur n'est jamais seule à la dire.
+- **Tests** : `tests/test_board_web.py`, `tests/test_send_checks.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

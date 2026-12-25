@@ -18,8 +18,10 @@ from urllib.parse import urlencode, urlsplit
 from nebula import _board_map
 from nebula._board_paths import Danger, best_path, dangers, distances
 from nebula._board_place import between
+from nebula._board_html import sending
 from nebula._board_web import Board, _arranged
 from nebula._player_map import connections
+from nebula._send_checks import Reminder
 from nebula.galaxy import GalaxySpec, generate_galaxy
 from nebula._board_style import BOARD_STYLE, POLICY, SCRIPT, _digest
 from nebula.annexes import AnnexError, Annexes, PlayerNote, WorldNote
@@ -516,12 +518,12 @@ class BoardTests(unittest.TestCase):
 
     def test_envoyer_puis_modifier(self):
         empty = self.call("/envoi")
-        self.assertIn("pas encore envoyés", empty["body"])
+        self.assertRegex(empty["body"], r'class="envoyer rouge".*?<small>rien d’envoyé<')
         sending = self.form(empty["body"], tour="1")
         self.assertIn("cochez la confirmation", self.call("/envoi", sending)["body"])
         self.assertIn("Ordres envoyés", self.call("/envoi", sending | {"confirmer_vide": "oui"})["body"])
         page = self.call("/carte")["body"]
-        self.assertIn("<small>envoyés</small>", page)
+        self.assertRegex(page, r'class="envoyer orange".*?<small>zéro ordre envoyé<')
         self.call("/carte", self.form(page, action=Action.BUILD_VP.value) | {"quantite": "1"})
         self.assertIn("modifiés depuis l’envoi", self.call("/carte")["body"])
         self.assertIn("Le brouillon a changé", self.call("/envoi", sending)["body"])
@@ -529,6 +531,7 @@ class BoardTests(unittest.TestCase):
         self.call("/carte", self.form(self.call("/carte")["body"], action=Action.BUILD_VP.value) | {"quantite": "9999"})
         blocked = self.call("/envoi")
         self.assertIn(" disabled", blocked["body"])
+        self.assertRegex(blocked["body"], r'class="envoyer orange".*?<small>2 ordres à corriger<')
         refused = self.call("/envoi", self.form(blocked["body"], tour="1"))
         self.assertEqual(refused["status"], 422)
         self.assertIn("Envoi refusé", refused["body"])
@@ -537,6 +540,27 @@ class BoardTests(unittest.TestCase):
         self.assertIn("Le tour est clos", closed["body"])
         late = self.form(blocked["body"], tour="1")
         self.assertIn("clos", self.call("/envoi", late)["body"])
+
+    def test_bouton_d_envoi_vert_quand_tout_semble_bon(self):
+        """Un monde qui produit, des flottes vides : vert. Une flotte garnie sans ordre : orange, sauf rappel écarté."""
+        button = lambda body: re.search(r'class="envoyer (\w+)".*?<small>(.*?)</small>', body).groups()
+        self.call("/carte", self.form(self.call("/carte")["body"], action=Action.BUILD_VP.value) | {"quantite": "1"})
+        page = self.call("/envoi")["body"]
+        self.assertEqual(button(page), ("rouge", "rien d’envoyé"))
+        self.call("/envoi", self.form(page, tour="1"))
+        self.assertIn("sans ordre.", self.call("/envoi")["body"])
+        self.assertEqual(button(self.call("/carte")["body"]), ("vert", "envoyés, encore modifiables"))
+
+        desk = SimpleNamespace(sent="a-jour", draft=SimpleNamespace(orders=(object(),)), review=SimpleNamespace(diagnostics=()),
+                               view=None, exposures=(), reminders=(Reminder("flotte", "7", "1", ""),))
+        with patch("nebula._board_html._meva_overflows", lambda view, orders: {}):
+            self.assertEqual(sending(desk), ("orange", "envoyés, 1 rappel à voir"))
+            desk.reminders = (Reminder("flotte", "7", "1", "", True),)
+            self.assertEqual(sending(desk)[0], "vert")
+            desk.reminders = (Reminder("monde", "7", "7", ""),)
+            self.assertEqual(sending(desk)[0], "orange")
+            desk.reminders, desk.exposures = (), (object(),)
+            self.assertEqual(sending(desk), ("orange", "envoyés, à vérifier"))
 
     def test_compte_rendu_complet_d_un_tour(self):
         start = self.call("/bilan")["body"]
