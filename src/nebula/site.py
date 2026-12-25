@@ -8,7 +8,7 @@ Une partie figée (`State.LAUNCHING`) dont le dossier existe déjà est une part
 encore eu accès : elle est refaite, pour que son premier tour soit entier.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 from pathlib import Path
@@ -29,6 +29,8 @@ from .turns import Receipt, _utc
 
 _LOG = logging.getLogger("nebula")
 _SITE, _GAMES = "site.json", "parties"
+_EXTERNAL = "copie-externe"  # Témoin écrit par le script du serveur : heure du dernier envoi réussi hors du serveur.
+EXTERNAL_LATE = timedelta(days=2)
 LAUNCH_EVERY = 10  # Secondes : une partie pleine ou lancée à la main commence aussitôt.
 
 
@@ -228,6 +230,38 @@ class Site:
                              "La cause est dans le journal du service ; le site réessaie chaque heure.")
             raise
 
+    def external_copy(self) -> bool:
+        """Prévient les administrateurs, une fois par jour, si aucune copie n'a quitté le serveur depuis deux jours (NBL-D422).
+
+        Sans témoin, le serveur n'envoie pas de copie ailleurs : rien à surveiller. Rend vrai si l'envoi est en retard.
+        """
+        try:
+            said = (self.folder.parent / _EXTERNAL).read_text("ascii").strip()
+        except FileNotFoundError:
+            return False
+        except (OSError, UnicodeDecodeError):
+            said = ""
+        try:
+            last = datetime.strptime(said, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        except ValueError:
+            last = None  # Un témoin illisible ne prouve aucun envoi.
+        now = _utc(self._clock())
+        if last is not None and now - last <= EXTERNAL_LATE:
+            return False
+        since = "à une date inconnue" if last is None else f"le {last:%d/%m/%Y} à {last:%H:%M} (UTC)"
+        self.lobby.alert(0, f"externe:{now:%Y-%m-%d}", "aucune copie n'est partie du serveur depuis deux jours",
+                         f"Le dernier envoi réussi d'une sauvegarde hors du serveur a eu lieu {since}. Les parties continuent, mais une perte "
+                         "du serveur ferait perdre ce qui a été joué depuis. La cause est dans le journal du script d'envoi, sur le serveur. "
+                         "Vous recevrez ce courriel chaque jour tant qu'aucun envoi ne réussit.")
+        return True
+
+    def watch_copies(self, keep: int) -> None:
+        """Passage de la boucle des copies : une copie du jour qui échoue n'empêche pas de surveiller les envois."""
+        try:
+            self.external_copy()
+        finally:
+            self.daily_copy(keep)
+
 
 def open_site(folder: Path, send, stop: Event, keep: int = 0):
     """L'application et ses boucles : les départs et les courriels n'attendent pas le calcul d'un long tour, ni une copie."""
@@ -236,6 +270,6 @@ def open_site(folder: Path, send, stop: Event, keep: int = 0):
         lambda: service.run_clock(folder, None, stop, step=site.advance),
         lambda: service.run_clock(folder, send, stop, step=site.launch, turn_every=LAUNCH_EVERY)]
     if keep:
-        tasks.append(lambda: service.run_clock(folder, None, stop, step=lambda: site.daily_copy(keep),
+        tasks.append(lambda: service.run_clock(folder, None, stop, step=lambda: site.watch_copies(keep),
                                                turn_every=service.COPY_EVERY))
     return site.app(mail=send is not None), tasks

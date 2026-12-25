@@ -563,6 +563,32 @@ class GamesTests(SiteCase):
         self.assertEqual(alone, self.site.game_folder(1).parent / "sauvegardes" / "1-2027-01-04")
         self.assertEqual(service.status(alone, clock=lambda: self.now), service.status(self.site.game_folder(1), clock=lambda: self.now))
 
+    def test_copie_externe_en_retard(self):
+        subject = "Nebula, administration : aucune copie n'est partie du serveur depuis deux jours"
+        witness = self.root / "copie-externe"
+        self.assertFalse(self.site.external_copy())  # Pas de témoin : ce serveur n'envoie rien ailleurs.
+        witness.write_text(f"{self.now:%Y-%m-%dT%H:%M:%SZ}\n", "ascii")
+        self.now += timedelta(days=2)
+        self.assertFalse(self.site.external_copy())
+        self.assertEqual(self.mails(), [])
+        sent = self.now - timedelta(days=2)
+        self.now += timedelta(minutes=1)
+        for _ in range(2):  # Un seul courriel par jour.
+            self.assertTrue(self.site.external_copy())
+        mails = self.mails()
+        self.assertEqual([(m.address, m.subject) for m in mails], [(ADMIN, subject)])
+        self.assertIn(f"le {sent:%d/%m/%Y} à {sent:%H:%M} (UTC)", mails[0].body)
+        self.now += timedelta(days=1)
+        with patch.object(self.site, "back_up", side_effect=OSError("disque plein")), self.assertRaises(OSError):
+            self.site.watch_copies(2)  # Les deux pannes sont dites, l'une ne cache pas l'autre.
+        self.assertEqual(sorted(m.subject for m in self.mails()), [subject, "Nebula, administration : la sauvegarde du jour a échoué"])
+        witness.write_text(f"{self.now:%Y-%m-%dT%H:%M:%SZ}\n", "ascii")
+        self.assertFalse(self.site.external_copy())
+        witness.write_bytes(b"\xff")
+        self.now += timedelta(days=1)
+        self.assertTrue(self.site.external_copy())
+        self.assertIn("à une date inconnue", self.mails()[0].body)
+
     def test_une_partie_en_attente_n_est_pas_relue(self):
         self.lobby.configure(Rules(maximum=7))
         self.enroll(7)
