@@ -9074,6 +9074,17 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Parties en cours** : la reprise ne recalcule aucun tour (NBL-D340) ; un tour déjà joué garde son résultat.
 - **Tests** : `tests/test_partie_complete_bareme.py` (`test_ambush_by_fleet_and_world_of_same_number`).
 
+## NBL-D417 — Copie quotidienne et alerte de tour en panne (acceptée le 25 décembre 2026)
+
+- **Origine** : revue globale du 25 décembre 2026, constats 2 et 3 ; correction demandée par Jean-Baptiste le même jour.
+- **Copie** : le service copie chaque jour le dossier servi, site ou partie seule, dans `sauvegardes/` à côté de lui, et garde les
+  sept dernières copies (`NEBULA_SAUVEGARDES`, `0` pour aucune). Il n'efface que les copies qu'il a nommées. Le jour est compté en UTC.
+- **Alerte** : au premier échec du passage d'un tour, les administrateurs du site reçoivent un courriel, un seul par partie et par
+  tour ; de même une fois par jour si la copie échoue. Les joueurs ne sont pas prévenus : le site réessaie seul.
+- **Limites** : la copie reste sur le même disque ; la sortir du serveur est une tâche de l'hébergeur (`docs/hebergement.md`).
+  Une partie seule, sans administrateur, n'a que le journal. Une panne qui arrête tout le service n'envoie rien.
+- **Tests** : `tests/test_lobby.py` (`test_copie_du_jour`, `test_deux_parties_avancent_et_une_panne_ne_bloque_pas_l_autre`).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

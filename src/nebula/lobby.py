@@ -193,6 +193,8 @@ class Lobby:
         self._access, self._root = access, base_url.rstrip("/")
         with access._transaction() as db:  # Absente d'une base d'avant NBL-D408.
             db.execute("CREATE TABLE IF NOT EXISTS forced (game INTEGER PRIMARY KEY, closing INTEGER)")
+            # Alertes déjà envoyées aux administrateurs (NBL-D417) ; absente d'une base antérieure.
+            db.execute("CREATE TABLE IF NOT EXISTS alert (game INTEGER NOT NULL, key TEXT NOT NULL, PRIMARY KEY (game, key))")
 
     @classmethod
     def create(cls, access: AccessStore, base_url: str, administrator: str) -> "Lobby":
@@ -614,6 +616,24 @@ class Lobby:
                 self._mail(db, account, f"Nebula, administration : « {game.label} » ne démarre pas",
                            f"La création de la partie « {game.label} » a échoué. Le site réessaie toutes les cinq minutes ; la cause "
                            f"est dans le journal du service.\n\n{self._root}/admin")
+
+    def alert(self, number: int, key: str, subject: str, text: str) -> bool:
+        """Prévient les administrateurs d'une panne, une seule fois par partie et par `key` (NBL-D417). 0 : le site entier."""
+        with self._access._transaction() as db:
+            if not db.execute("INSERT OR IGNORE INTO alert VALUES (?, ?)", (number, key)).rowcount:
+                return False
+            for account, in db.execute("SELECT account FROM administrator").fetchall():
+                self._mail(db, account, f"Nebula, administration : {subject}", f"{text}\n\n{self._root}/admin")
+            return True
+
+    def turn_stalled(self, number: int, turn: int) -> bool:
+        """Le calcul d'un tour a échoué : les administrateurs le savent dès le premier échec. Le site réessaie de lui-même."""
+        with self._access._transaction() as db:
+            label = self._game(db, number).label
+        return self.alert(number, f"tour:{turn}", f"le tour {turn} de « {label} » ne passe pas",
+                          f"Le passage du tour {turn} de la partie « {label} » a échoué, ou sa suite n'a pas pu être "
+                          "enregistrée. La partie n'avance plus tant que la panne dure. Le site réessaie chaque minute ; la cause est dans le journal du "
+                          "service. Vous ne recevrez pas d'autre courriel pour ce tour.")
 
     def progressed(self, number: int, turn: int, deadline: datetime, ended: bool) -> None:
         with self._access._transaction() as db:

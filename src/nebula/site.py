@@ -136,6 +136,10 @@ class Site:
                                            if moment > self._clock()), default=deadline)
             except Exception:
                 _LOG.exception("partie %s : nouvel essai au prochain passage", game.id)
+                try:  # NBL-D417 : une panne de tour ne reste pas dans le seul journal.
+                    self.lobby.turn_stalled(game.id, game.turn)
+                except Exception:
+                    _LOG.exception("partie %s : alerte impossible", game.id)
 
     # ---------------------------------------------------------------------------------------------- site
 
@@ -195,9 +199,25 @@ class Site:
             staged.rename(destination)
 
 
-def open_site(folder: Path, send, stop: Event):
-    """L'application et ses deux boucles : les départs et les courriels n'attendent pas le calcul d'un long tour."""
+    def daily_copy(self, keep: int) -> Optional[Path]:
+        """Copie du jour, si elle manque (NBL-D417). Un échec prévient les administrateurs une fois par jour, puis remonte."""
+        try:
+            return service.daily_copy(self.folder, keep, self.back_up, clock=self._clock)
+        except Exception:
+            day = self._clock().strftime("%Y-%m-%d")
+            self.lobby.alert(0, f"copie:{day}", "la sauvegarde du jour a échoué",
+                             f"La copie automatique du {day} n'a pas pu être faite. Les parties continuent, mais sans copie récente. "
+                             "La cause est dans le journal du service ; le site réessaie chaque heure.")
+            raise
+
+
+def open_site(folder: Path, send, stop: Event, keep: int = 0):
+    """L'application et ses boucles : les départs et les courriels n'attendent pas le calcul d'un long tour, ni une copie."""
     site = Site(folder)
-    return site.app(mail=send is not None), [
+    tasks = [
         lambda: service.run_clock(folder, None, stop, step=site.advance),
         lambda: service.run_clock(folder, send, stop, step=site.launch, turn_every=LAUNCH_EVERY)]
+    if keep:
+        tasks.append(lambda: service.run_clock(folder, None, stop, step=lambda: site.daily_copy(keep),
+                                               turn_every=service.COPY_EVERY))
+    return site.app(mail=send is not None), tasks
