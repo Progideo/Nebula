@@ -12,6 +12,7 @@ from ._board_pages import _rank, progress_table, standings_table, winners
 from ._deposit_html import _time
 
 TOP = 10
+SHOWN = 100  # Parties terminées listées, les plus récentes d'abord.
 
 
 @dataclass(frozen=True)
@@ -35,19 +36,26 @@ def _line(name: str, rows) -> Line:
                 sum(r.total for r in rows) / len(rows), max(r.total for r in rows))
 
 
+def _grouped(results, key) -> dict:
+    groups = {}
+    for row in results:
+        groups.setdefault(key(row), []).append(row)
+    return groups
+
+
 def by_role(results) -> list[Line]:
-    roles = sorted({r.role for r in results})
-    return sorted((_line(role.capitalize(), [r for r in results if r.role == role]) for role in roles),
+    return sorted((_line(role.capitalize(), rows) for role, rows in _grouped(results, lambda r: r.role).items()),
                   key=lambda line: (-line.rate, -line.average, line.name))
 
 
 def by_player(results) -> dict[str, Line]:
     """Bilan de chaque compte encore existant, sous son pseudonyme le plus récent."""
-    lines = {}
-    for account in {r.account for r in results if r.account is not None}:
-        rows = [r for r in results if r.account == account]
-        lines[account] = _line(max(rows, key=lambda r: (r.ended, r.game)).player, rows)
-    return lines
+    return {account: _line(max(rows, key=lambda r: (r.ended, r.game)).player, rows)
+            for account, rows in _grouped(results, lambda r: r.account).items() if account is not None}
+
+
+def _pace(row) -> float:
+    return row.total / max(1, len(row.history))
 
 
 def _table(head: tuple[str, ...], rows: list[tuple], numbers: int) -> str:
@@ -75,8 +83,9 @@ def history_body(home: str, games, results, account: Optional[str]) -> str:
          sum(r.played for r in final), len(final[0].history),
          escape(" et ".join(r.player for r in final if r.position == 1)),
          escape(" et ".join(r.role.capitalize() for r in final if r.position == 1)), final[0].total)
-        for game, final in games], 1)
-    body = f"<section><h2>Parties terminées</h2>{listing}</section>"
+        for game, final in games[:SHOWN]], 1)
+    more = f'<p class="muted">Les {SHOWN} parties les plus récentes sont montrées.</p>' if len(games) > SHOWN else ""
+    body = f"<section><h2>Parties terminées</h2>{listing}{more}</section>"
     if not results:
         return body + ("<section><p>Les statistiques ne comptent que les parties publiques qui n’ont pas été lancées de force : aucune n’est encore "
                        "terminée.</p></section>")
@@ -96,14 +105,14 @@ def history_body(home: str, games, results, account: Optional[str]) -> str:
         return f'<a href="{home}/historique?partie={r.game}">{escape(label.get(r.game, f"Partie n° {r.game}"))}</a>'
 
     totals = sorted(results, key=lambda r: (-r.total, r.game, r.player))[:TOP]
-    pace = sorted(results, key=lambda r: (-r.total / len(r.history), r.game, r.player))[:TOP]
+    pace = sorted(results, key=lambda r: (-_pace(r), r.game, r.player))[:TOP]
     wins = [line for line in ranked if line.wins][:TOP]
     body += "<section><h2>Les dix meilleurs</h2><h3>Plus grands totaux</h3>" + _table(
         ("Joueur", "Classe", "Partie", "Tours", "Points"),
         [(escape(r.player), r.role.capitalize(), game_link(r), len(r.history), r.total) for r in totals], 2)
     body += "<h3>Plus de points par tour</h3>" + _table(
         ("Joueur", "Classe", "Partie", "Points par tour"),
-        [(escape(r.player), r.role.capitalize(), game_link(r), f"{r.total / len(r.history):.1f}") for r in pace], 1)
+        [(escape(r.player), r.role.capitalize(), game_link(r), f"{_pace(r):.1f}") for r in pace], 1)
     if wins:
         body += "<h3>Plus de victoires</h3>" + _table(("Joueur", "Parties", "Victoires"), [
             (escape(line.name), line.games, line.wins) for line in wins], 2)

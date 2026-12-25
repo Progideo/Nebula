@@ -80,14 +80,34 @@ def players_table(frame) -> str:
         fleets = [f for f in frame.fleets if f.owner == player]
         letter, colour = marks[player]
         rows.append(
-            f'<tr><td><svg class="pastille" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><rect width="20" height="20" rx="4" '
+            f'<tr><td><svg class="pastille" viewBox="0 0 20 20" width="20" height="20" role="img" aria-label="{letter}"><rect width="20" height="20" rx="4" '
             f'fill="{colour}"/><text x="10" y="15">{letter}</text></svg></td><th scope="row">{escape(player)}</th>'
             f'<td>{escape(role.capitalize())}</td>' + "".join(f'<td class="nombre">{value}</td>' for value in (
                 len(worlds), len(fleets), sum(w.vi + w.vp for w in worlds) + sum(f.vc for f in fleets),
                 sum(w.population for w in worlds), sum(w.industries for w in worlds), totals.get(player, 0))) + "</tr>")
-    head = "".join(f'<th scope="col">{name}</th>' for name in ("", "Joueur", "Classe", "Mondes", "Flottes", "Vaisseaux", "Populations",
+    head = "".join(f'<th scope="col">{name}</th>' for name in ("Repère", "Joueur", "Classe", "Mondes", "Flottes", "Vaisseaux", "Populations",
                                                                 "Industries", "Points"))
     return f'<div class="referee-table"><table><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+
+
+def worlds_table(frame) -> str:
+    """Les mêmes mondes en tableau : pour qui ne peut pas survoler la carte."""
+    marks, here = _marks(frame.roles), {}
+    for fleet in frame.fleets:
+        here.setdefault(fleet.world, []).append(fleet)
+    rows = []
+    for world in sorted(frame.worlds, key=lambda w: (len(w.id), w.id)):
+        fleets = here.get(world.id, ())
+        hole = world.kind == "trou_noir"
+        owner = "Trou noir" if hole else "Neutre" if world.owner is None else f"{marks.get(world.owner, ('', ''))[0]} · {world.owner}"
+        guests = sorted({f.owner for f in fleets if f.owner is not None and f.owner != world.owner})
+        rows.append(f'<tr><th scope="row">{escape(world.id)}</th><td>{escape(owner)}</td>' + "".join(
+            f'<td class="nombre">{value}</td>' for value in (world.population, world.industries, world.vi, world.vp, len(fleets),
+                                                              sum(f.vc for f in fleets))) + f'<td>{escape(", ".join(guests))}</td></tr>')
+    head = "".join(f'<th scope="col">{name}</th>' for name in ("Monde", "Propriétaire", "Populations", "Industries", "VI", "VP", "Flottes",
+                                                                "VC", "Flottes d’autres joueurs"))
+    return ('<details><summary>Tous les mondes en tableau</summary><div class="referee-table"><table><thead><tr>'
+            f'{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
 
 
 def replay_body(base: str, frame) -> str:
@@ -103,5 +123,5 @@ def replay_body(base: str, frame) -> str:
             f'<nav class="tours" aria-label="Tours">Tour : {steps}</nav>'
             f'{universe_svg(frame)}<p class="muted">Chaque case est un monde : son numéro, la lettre de son propriétaire et les vaisseaux '
             'présents (VI, VP et VC des flottes). Les points de couleur signalent les flottes d’autres joueurs. Un monde sombre est neutre. '
-            'Survolez une case pour le détail.</p></section>'
+            f'Survolez une case pour le détail, ou ouvrez le tableau.</p>{worlds_table(frame)}</section>'
             f'<section><h2>Les joueurs à ce moment</h2>{players_table(frame)}</section>')
