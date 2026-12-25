@@ -69,7 +69,7 @@ class PlayedGameTests(unittest.TestCase):
         moved = 0
         for turn, player, account in self.each():
             for action, kind in ((Action.LOAD_MP, "chargement_mp"), (Action.UNLOAD_MP, "dechargement_mp"),
-                                 (Action.LOAD_ROBOTS, "chargement_robots"), (Action.PLUNDER_WORLD, "pillage_monde")):
+                                 (Action.LOAD_ROBOTS, "chargement_robots")):
                 told = sum(i.done or 0 for i in account.orders if i.order.action is action)
                 self.assertEqual(told, sum(e.amount for e in self.result(turn).events if (e.kind, e.player) == (kind, player)))
                 moved += told
@@ -86,6 +86,8 @@ class PlayedGameTests(unittest.TestCase):
                     alone = fact.target is None and any((f.kind, f.player, f.target) == ("tir_flotte", player, fact.subject)
                                                         for f in account.facts)
                     self.assertTrue(player in (fact.player, fact.other) or alone, fact)
+                    if fact.world not in described:
+                        self.assertEqual((fact.target, fact.other), (None, None))
                 elif fact.kind in accounts.OWN:
                     self.assertEqual(fact.player, player)
                 elif fact.kind in accounts.ON_WORLD | accounts.ON_FLEET and fact.world not in described:
@@ -128,6 +130,70 @@ class PlayedGameTests(unittest.TestCase):
             fact, = turn_account(crafted, player, None).facts
             self.assertEqual((fact.player, fact.target), (None, None))
             self.assertEqual(sentence(fact, player), "Le monde n’est plus à vous.")
+
+    def renumbered(self, result, fleet, ident, world, **changes):
+        """Même résultat, où une flotte porte un autre numéro et se trouve ailleurs avant les tirs."""
+        phases = tuple(p if p.phase != "13" else replace(p, fleets=tuple(
+            replace(f, id=ident, world=world, **changes) if f.id == fleet else f for f in p.fleets)) for p in result.phases)
+        return replace(result, phases=phases)
+
+    def lost_world(self):
+        """(résultat, victime, monde perdu qu'elle ne voit plus, flotte agressive, son joueur)."""
+        result = self.result(self.turns[-1])
+        for player in self.players:
+            described = report_scope(result, player).mentions.described
+            for world in result.final.worlds:
+                if world.id not in described and world.kind == "ordinaire":
+                    foe = next(f for f in result.phase("13").fleets if f.owner not in (None, player))
+                    phases = tuple(p if p.phase != "13" else replace(p, worlds=tuple(
+                        replace(w, owner=player, vp=9) if w.id == world.id else w for w in p.worlds)) for p in result.phases)
+                    return replace(result, phases=phases), player, world.id, foe
+
+    def test_un_monde_pris_puis_perdu_de_vue_ne_dit_ni_la_flotte_ni_l_auteur(self):
+        """En partie réelle, une flotte peut porter le numéro d'un monde : « 10 » ne dit pas si c'est l'un ou l'autre."""
+        result, victim, world, foe = self.lost_world()
+        number = next(w.id for w in result.final.worlds if w.id != world)
+        result = self.renumbered(result, foe.id, number, world, vc=9)
+        events = [Event("14", kind, number, foe.owner, world) for kind in (
+            "tir_protections", "tir_populations", "tir_industries", "largage_bombe")]
+        events += [Event("14", "attaque_robots", number, foe.owner, world, 4),
+                   Event("14", "perte_vp_combat", world, victim, number, 3),
+                   Event("capture", "capture_ordinaire", world, foe.owner, victim)]
+        facts = turn_account(replace(result, events=tuple(events)), victim, None).facts
+        self.assertEqual(len(facts), len(events))
+        for fact in facts:
+            self.assertEqual((fact.player if fact.player != victim else None, fact.target), (None, None))
+            text = sentence(fact, victim) or _losses([fact], victim)[0]
+            self.assertNotIn(foe.owner, text)
+            self.assertNotRegex(text, rf"flotte {number}\b|neutre")
+        self.assertIn("Une flotte inconnue tire sur les protections du monde.", [sentence(f, victim) for f in facts])
+
+    def test_flotte_au_numero_du_monde(self):
+        """La flotte 5 tire sur le monde 5 : elle n'est pas ses protections. En embuscade, un doute ne nomme personne."""
+        result, victim, world, foe = self.lost_world()
+        result = self.renumbered(result, foe.id, world, world, vc=9, peaceful=False)
+        shot = replace(result, events=(Event("14", "perte_vp_combat", world, victim, world, 3),))
+        fact, = turn_account(shot, foe.owner, None).facts
+        self.assertEqual(_losses([fact], foe.owner), [f"Le monde ({victim}) perd 3 VP sous le feu de la flotte {world} (vous)."])
+        prey = next(f for f in result.phase("13").fleets if f.owner not in (None, foe.owner, victim))
+        ambush = replace(result, events=(Event("14", "embuscade", prey.id, prey.owner, world),
+                                         Event("14", "perte_vc_embuscade", prey.id, prey.owner, world, 2)))
+        self.assertNotIn("perte_vc_embuscade", [f.kind for f in turn_account(ambush, foe.owner, None).facts])
+        calm = self.renumbered(ambush, world, world, world, peaceful=True)
+        self.assertNotIn("perte_vc_embuscade", [f.kind for f in turn_account(calm, foe.owner, None).facts])
+        fact = turn_account(calm, victim, None).facts[-1]
+        self.assertIn("sous le feu des protections du monde (vous)", _losses([fact], victim)[0])
+
+    def test_une_emigration_perdue_ne_revele_pas_le_trou_noir(self):
+        result, player = self.result(self.turns[-1]), self.players[0]
+        crafted = replace(result, events=(Event("5", "emigration_perdue", "1", player, "2", 3),))
+        self.assertEqual(turn_account(crafted, player, None).facts, ())
+
+    def test_un_pillage_dit_la_population_perdue(self):
+        fact = accounts.Fact("4", "pillage_monde", "4", "Noé", None, 3)
+        self.assertEqual(sentence(fact, "Noé"), "Le monde est pillé par vous : 3 populations perdues.")
+        self.assertEqual(sentence(fact, "Ève"), "Le monde est pillé par Noé.")
+        self.assertEqual(sentence(replace(fact, amount=0), "Noé"), "Le monde est pillé par vous.")
 
     def test_le_code_d_un_cas_non_prevu_ne_sort_pas(self):
         turn = next(t for t, _, a in self.each() if a.orders)

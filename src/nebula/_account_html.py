@@ -45,7 +45,7 @@ REASONS = {
     "aucun_non_converti_sur_monde_robotise": "Le monde est robotisé : il n’a pas de population humaine à charger.",
     "convertis_reserves_au_missionnaire": "Seul un Missionnaire charge ses convertis.",
     "robots_d_autrui_reserves_au_robotron": "Seul un Robotron charge des robots sur le monde d’un autre joueur.",
-    "autorisation_chargement_mp_requise": "Le propriétaire du monde ne vous autorisait pas à charger des MP.",
+    "autorisation_chargement_mp_requise": "Le monde n’était pas à vous, et personne ne vous autorisait à y charger des MP.",
     "autorisation_chargement_populations_requise": "Le propriétaire du monde ne vous autorisait pas à charger des populations.",
     "autorisation_dechargement_populations_requise": "Le propriétaire du monde ne vous autorisait pas à décharger des populations.",
     "dechargement_sur_monde_neutre_peuple": "Un monde neutre encore peuplé ne reçoit pas de populations déchargées.",
@@ -66,8 +66,9 @@ REASONS = {
 }
 OTHER_REASON = "Les conditions de cet ordre n’étaient plus réunies au moment de l’exécuter."
 
-_THINGS = {"vc": "VC", "vt": "VT", "vi": "VI", "vp": "VP", "mp": "MP", "n": "non-convertis", "c": "convertis", "r": "robots"}
-_ONE = {"n": "non-converti", "c": "converti", "r": "robot"}
+_THINGS = {"vc": "VC", "vt": "VT", "vi": "VI", "vp": "VP", "mp": "MP", "n": "non-convertis", "c": "convertis", "r": "robots",
+           "populations": "populations", "robots": "robots"}
+_ONE = {"n": "non-converti", "c": "converti", "r": "robot", "populations": "population", "robots": "robot"}
 
 
 def _count(number: int, one: str, many: Optional[str] = None) -> str:
@@ -98,7 +99,7 @@ def sentence(fact: Fact, me: str) -> str:
     if kind in _WORLD_SHOTS:
         shooter = f"La flotte {fact.subject}{of(fact.player)}" if fact.subject else "Une flotte inconnue"
         return f"{shooter} tire sur {_WORLD_SHOTS[kind]}."
-    if kind.startswith("tir_vp_"):
+    if kind in ("tir_vp_non_convertis", "tir_vp_convertis", "tir_conditionnel_vp_convertis"):
         return f"Les VP{of(fact.player)} tirent sur les {'non-convertis' if kind.endswith('non_convertis') else 'convertis'} du monde."
     if kind == "tir_flotte":
         battery, _, _ = fact.subject.partition(" ")
@@ -131,7 +132,9 @@ def sentence(fact: Fact, me: str) -> str:
     if kind.startswith("monde_vide_"):
         return "Le monde n’a plus de population : il devient neutre."
     if kind == "pillage_monde":
-        return f"Le monde est pillé{by(fact.player)}" + (f" : {count} MP." if fact.player == me else ".")
+        # Le nombre est la population perdue par le monde : un pillage rapporte des points, pas des MP.
+        lost = f" : {_count(count, 'population perdue')}" if count and fact.player == me else ""
+        return f"Le monde est pillé{by(fact.player)}{lost}."
     if kind == "cadeau_monde":
         return f"Le monde est offert{by(fact.player)}{to(fact.target)}."
     if kind == "cadeau_flotte":
@@ -144,8 +147,6 @@ def sentence(fact: Fact, me: str) -> str:
         return f"La flotte {fact.subject}{of(fact.other)} est piratée{by(fact.player)}."
     if kind.startswith("martyrs_"):
         return f"{_count(count, 'converti mort')} en martyr pour votre Foi."
-    if kind == "emigration_perdue":
-        return f"{_count(count, 'population émigrée perdue')} : le monde {fact.target} est un trou noir."
     return ""
 
 
@@ -186,8 +187,6 @@ def order_text(item: OrderAccount, before) -> str:
         details.append(passage_text(item.passage))
     elif item.reached is not None:
         details.append(f"Arrivée sur le monde {item.reached}.")
-    elif item.lost_in_hole:
-        details.append("Tout est perdu : le monde visé est un trou noir.")
     elif item.done is not None and order.action is not Action.ROBOT_ATTACK:
         if order.amount is None:
             details.append(f"{item.done} au total.")
@@ -245,7 +244,7 @@ def _losses(facts: list[Fact], me: str) -> list[str]:
         author = ""
         if target is not None:
             battery, _, _ = target.partition(" ")
-            shooter = (f"des {battery}" if battery in ("VI", "VP") else "des protections du monde" if target == first.world
+            shooter = (f"des {battery}" if battery in ("VI", "VP") else "des protections du monde" if target.startswith("monde ")
                        else f"de la flotte {target}")
             author = f" sous le feu {shooter} ({'vous' if first.other == me else first.other or 'neutre'})"
         rows.append(f"{victim} ({owner}) perd {what}{author}.")

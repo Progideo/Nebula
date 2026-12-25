@@ -726,6 +726,11 @@ class WebTests(SiteCase):
         self.assertIn("1 sur 1 joueur : ordres rendus", page)
         self.assertIn("<td>Joueur 0</td><td>Ordres rendus : 0 ordre, le ", page)
         self.assertNotIn("même si", page)
+        with patch.object(self.site, "game_folder", return_value=self.root / "absent"), self.assertLogs("nebula", "ERROR"):
+            page = self.call("/admin/partie", cookie=admin, query="id=1")["body"]
+        self.assertIn("La partie est illisible pour l’instant", page)
+        self.assertIn("Joueur 0", page)
+        self.assertNotIn("/admin/clore", page)
         self.assertEqual(self.post(player, "/admin/clore", confirmer="oui", tour="1", partie="1")["status"], 404)
         self.assertEqual(self.post(admin, "/admin/clore", tour="1", **place)["status"], 404)
         self.assertEqual(self.post(admin, "/admin/clore", confirmer="oui", tour="1", **place)["status"], 303)

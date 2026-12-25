@@ -2,6 +2,7 @@
 
 from hmac import compare_digest, digest
 from html import escape
+import logging
 from secrets import token_bytes
 from typing import Optional
 
@@ -10,6 +11,7 @@ from ._board_style import POLICY, page
 from ._deposit_html import _time
 from ._draft_web import _body, _number, _params
 from .access import AccessStorageError
+from .durable import DurabilityError
 from .launch import (
     MAX_PLAYERS, MAX_TURNS, MAX_WORLDS_PER_PLAYER, MIN_PLAYERS, MIN_TURNS, MIN_WORLDS_PER_PLAYER, WORLDS_PER_PLAYER,
 )
@@ -20,6 +22,7 @@ from .publication import PlayerAccessDenied
 from .start_setup import CLASSIC_ROLES
 from .web import _response
 
+_LOG = logging.getLogger("nebula")
 _BODY_LIMIT = 32768  # Une liste d'adresses à inviter est longue.
 _DEFAULT_TURNS = 20
 _STATES = {State.OPEN: "Inscriptions ouvertes", State.LAUNCHING: "Départ en cours", State.RUNNING: "En cours",
@@ -378,7 +381,12 @@ class LobbyPages:
 
     def _closing(self, game, entries, confirmed) -> str:
         """Qui a rendu ses ordres et qui ne l'a pas fait, puis la clôture (NBL-D412)."""
-        turn, sent = self._submissions(game.id)
+        try:
+            turn, sent = self._submissions(game.id)
+        except (DurabilityError, OSError):
+            _LOG.exception("partie %s : ordres rendus illisibles", game.id)
+            return ('<p class="blocking">La partie est illisible pour l’instant : ni la liste des ordres rendus ni la clôture ne sont '
+                    "disponibles. La cause est dans le journal du service.</p>")
         if turn != game.turn:
             return "<p>Le tour vient de changer : rechargez la page.</p>"
         players = sorted((entry for entry, _ in entries), key=lambda e: (e.account in sent, e.pseudonym.casefold()))

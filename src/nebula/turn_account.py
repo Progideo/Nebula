@@ -20,13 +20,14 @@ _DONE = {
     Action.LOAD_POPULATIONS: ("chargement_populations", "chargement_convertis"),
     Action.UNLOAD_POPULATIONS: ("dechargement_populations", "dechargement_convertis"),
     Action.LOAD_ROBOTS: ("chargement_robots",), Action.UNLOAD_ROBOTS: ("dechargement_robots",),
-    Action.ROBOT_ATTACK: ("attaque_robots",), Action.PLUNDER_WORLD: ("pillage_monde",),
+    Action.ROBOT_ATTACK: ("attaque_robots",),
 }
 _STEPS = ("saut_trajet", "deplacement", "sortie_trou_noir")
 
 # Visible de tous ceux dont le rapport décrit le monde.
 ON_WORLD = frozenset((
     "tir_protections", "tir_populations", "tir_industries", "tir_vp_non_convertis", "tir_vp_convertis",
+    "tir_conditionnel_vp_convertis",
     "populations_tuees_par_tir", "convertis_tues_par_tir", "robots_detruits_par_tir", "industries_detruites_par_tir",
     "attaque_robots", "populations_tuees", "robots_detruits", "convertis_tues_par_robots", "largage_bombe", "monde_bombe",
     "populations_tuees_par_bombe", "convertis_tues_par_bombe", "robots_detruits_par_bombe", "industries_detruites_par_bombe",
@@ -44,11 +45,13 @@ LOSSES = frozenset(f"perte_{ship}_{how}" for how in ("combat", "embuscade") for 
 # Ce qui n'est dit qu'au joueur nommé par l'évènement.
 OWN = frozenset((
     "mortalite_surpopulation", "mortalite_convertis", "extraction_mp", "augmentation_capacite_miniere", "conversion",
-    "convertis_perdus", "deconversion", "emigration_perdue", "martyrs_tir_populations", "martyrs_robots", "martyrs_bombe",
+    "convertis_perdus", "deconversion", "martyrs_tir_populations", "martyrs_robots", "martyrs_bombe",
     *(f"perte_{ship}_{how}" for ship in _SHIPS
       for how in ("sondage", "transfert", "meva", "transformation", "trou_noir", "changement_proprietaire")),
-))
+    "perte_populations_changement_proprietaire", "perte_robots_changement_proprietaire",
+))  # Pas `emigration_perdue` : elle dirait qu'un monde seulement signalé est un trou noir (docs/emigration-trou-noir.md).
 _AIMS_WORLD = frozenset(("tir_protections", "tir_populations", "tir_industries", "largage_bombe"))
+_BY_FLEET = _AIMS_WORLD | {"attaque_robots"}  # Le sujet est une flotte ; mondes et flottes peuvent porter le même numéro.
 
 
 @dataclass(frozen=True)
@@ -73,7 +76,6 @@ class OrderAccount:
     done: Optional[int] = None  # Quantité exécutée, pour les seuls ordres qui peuvent l'être en partie.
     reached: Optional[str] = None  # Dernier monde atteint par un déplacement.
     passage: Optional[BlackHolePassage] = None
-    lost_in_hole: bool = False
 
 
 @dataclass(frozen=True)
@@ -114,9 +116,7 @@ def _orders(result: Resolution, player: str, sent: dict) -> tuple[OrderAccount, 
         reason = UNFORESEEN if unforeseen_code(outcome) else outcome.reason
         found.append(OrderAccount(
             order, outcome.phase, outcome.applied, reason, done, reached,
-            outcome.passage if isinstance(outcome, BlackHoleOutcome) else None,
-            any((e.kind, e.subject, e.target) == ("emigration_perdue", order.subject, order.target) for e in own)
-            and order.action in (Action.EMIGRATE, Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS)))
+            outcome.passage if isinstance(outcome, BlackHoleOutcome) else None))
     rank = {order.id: index for index, order in enumerate(sent.values())}
     return tuple(sorted(found, key=lambda item: rank[item.order.id]))
 
@@ -134,16 +134,21 @@ def _facts(result: Resolution, player: str) -> tuple[Fact, ...]:
         kind, _, world = (ident or "").partition(" ")
         return world if kind in ("VI", "VP") else None
 
-    def owner_of(ident, world=None):
-        """Le joueur d'une flotte, d'une batterie « VP 17 » ou d'un monde qui tire."""
-        if battery(ident):
-            return worlds[battery(ident)].owner
-        if ident in fleets and (world is None or fleets[ident].world == world):
-            return fleets[ident].owner
-        return worlds[ident].owner if ident in worlds else None
+    def ambusher(ident, world):
+        """(tireur, joueur) d'une embuscade. L'évènement donne un numéro de flotte ou celui du monde, pour ses VI et VP."""
+        fleet = fleets.get(ident)
+        if fleet is not None and fleet.world != world:
+            fleet = None
+        if ident != world:
+            return (ident, fleet.owner) if fleet is not None else (None, None)
+        if fleet is None or fleet.peaceful or not fleet.vc + fleet.vt:
+            return f"monde {world}", worlds[world].owner
+        if worlds[world].vi + worlds[world].vp:
+            return None, None  # Même numéro, et les deux ont pu tirer : ne nommer personne plutôt que se tromper.
+        return ident, fleet.owner
 
     for e in result.events:
-        world, other, seen = None, None, False
+        world, other, seen, target = None, None, False, e.target
         if e.kind in ON_WORLD:
             if e.kind == "attaque_robots":
                 world = fleets[e.subject].world
@@ -162,23 +167,26 @@ def _facts(result: Resolution, player: str) -> tuple[Fact, ...]:
         elif e.kind in LOSSES:
             if e.kind.endswith("_embuscade"):
                 world = ambushed[e.subject]
-                other = owner_of(e.target, world)
+                target, other = ambusher(e.target, world)
             else:
                 world = e.subject if e.kind in ("perte_vi_combat", "perte_vp_combat") else fleets[e.subject].world
-                other = owner_of(e.target) if e.target is not None else None
+                shooter = battery(e.target)
+                other = None if e.target is None else worlds[shooter].owner if shooter else fleets[e.target].owner
             seen = player in (e.player, other) or e.target is None and e.subject in own_targets
         elif e.kind in OWN:
             world = e.subject if e.subject in worlds and not e.kind.startswith("perte_") else None
             seen = e.player == player
         elif e.kind == "croissance":  # L'évènement ne nomme personne : il est dit au propriétaire du monde.
             world, seen = e.subject, final_owner[e.subject] == player
-        fact = Fact(world, e.kind, e.subject, e.player, e.target, e.amount, other)
+        fact = Fact(world, e.kind, e.subject, e.player, target, e.amount, other)
+        if e.kind in LOSSES and e.player == player and world not in described:
+            fact = replace(fact, target=None, other=None)
         if e.kind in ON_WORLD or e.kind in ON_FLEET:
             seen = world in described or e.player == player
-            if not seen and other == player:
+            if not seen and other == player and e.kind != "tir_flotte":
                 # Ce qui lui arrive là où il ne voit plus rien : le fait, sans l'auteur ni sa flotte.
-                seen, fact = True, replace(fact, player=None, target=None, subject=e.subject if e.subject in worlds
-                                           or e.subject in fleets and fleets[e.subject].owner == player else "")
+                foreign = e.kind in _BY_FLEET or e.kind in ON_FLEET and fleets[e.subject].owner != player
+                seen, fact = True, replace(fact, player=None, target=None, subject="" if foreign else e.subject)
         if seen:
             found.append(fact)
     return tuple(found)
