@@ -1,4 +1,4 @@
-"""Écrans d'accueil et d'administration des parties (NBL-D404 à D407). Le compte vient de la connexion, jamais du formulaire."""
+"""Écrans d'accueil et d'administration des parties (NBL-D404 à D408). Le compte vient de la connexion, jamais du formulaire."""
 
 from hmac import compare_digest, digest
 from html import escape
@@ -58,6 +58,7 @@ _ERRORS = {
     "invite_bloque": "Une de ces adresses est bloquée : aucune invitation n’est partie.",
     "bloquer_administrateur": "Cette adresse est administratrice. Retirez-lui d’abord ce droit.",
     "soi_meme": "Vous ne pouvez pas vous retirer vous-même. Un autre administrateur peut le faire.",
+    "aucun_inscrit": "Il faut au moins un inscrit pour forcer le départ.",
     "pas_assez": "Le nombre d’inscrits ne permet pas de lancer cette partie.",
 }
 
@@ -211,7 +212,7 @@ class LobbyPages:
         number = _number(fields["partie"])
         if fields.get("confirmer") != "oui":
             raise PlayerAccessDenied()
-        self._lobby.launch_private(number)
+        self._lobby.launch(number, force=fields.get("forcer") == "oui")
         return f"/admin/partie?id={number}&avis=lancee"
 
     def _cancel(self, _, fields):
@@ -269,7 +270,7 @@ class LobbyPages:
             return f"<p><strong>{escape(game.label)}</strong> · {who} · l’univers est en cours de création.</p>"
         when = "" if game.state is State.ENDED else f" · tour {game.turn}, ordres jusqu’au {_time(game.deadline)}"
         return (f'<p><a class="bouton" href="{self._home}/partie/{game.id}/">{escape(game.label)}</a> {who} · '
-                f'{plural(game.count, "joueur")}{when}</p>')
+                f'{plural(game.count, "joueur")}{f" et {plural(game.absent, "absent")}" if game.absent else ""}{when}</p>')
 
     def _open_game(self, account: str, game: Game, entry: Optional[Entry], removed: bool, typed: Optional[dict]) -> str:
         if game.due is None:
@@ -397,13 +398,26 @@ class LobbyPages:
                 f'<div class="ordre">{escape(address)}'
                 f'{"" if game.private else button("/admin/readmettre", who, "Autoriser de nouveau")}</div>' for who, address in removed)
             body += ('<p class="muted">Pour faire revenir un joueur, invitez-le de nouveau.</p>' if game.private else "") + "</section>"
-        if waiting and game.private:
-            def confirmed(action, text, label, style="principal"):
-                return self._form(account, action, (f'{_hidden(partie=number)}<label><input type="checkbox" name="confirmer" value="oui" '
+        if waiting:
+            def confirmed(action, text, label, style="principal", **more):
+                return self._form(account, action, (f'{_hidden(partie=number, **more)}<label><input type="checkbox" name="confirmer" value="oui" '
                                                     f'required> {text}</label>'), label, style=style)
-            ready = game.minimum <= game.count <= game.maximum
-            body += "<section><h2>Départ</h2>" + (
-                confirmed("/admin/lancer", f"Commencer avec {plural(game.count, 'joueur')}", "Lancer la partie") if ready else
-                f"<p>Il faut {game.minimum} inscrits au moins pour lancer la partie.</p>")
-            body += confirmed("/admin/annuler", "Annuler définitivement cette partie", "Annuler la partie", "discret") + "</section>"
+            body += "<section><h2>Départ</h2>"
+            if game.private and game.count >= game.minimum:
+                body += confirmed("/admin/lancer", f"Commencer avec {plural(game.count, 'joueur')}", "Lancer la partie")
+            else:
+                missing = max(0, MIN_PLAYERS - game.count)
+                body += (f"<p>Il faut {game.minimum} inscrits au moins pour lancer la partie.</p>" if game.private else
+                         "<p>Cette partie commence d’elle-même quand ses conditions sont réunies.</p>")
+                body += "<p>Pour un essai, vous pouvez forcer le départ dès un inscrit" + (
+                    "." if game.private else ". Tous les inscrits commencent alors, même ceux qui voulaient plus de joueurs, et une "
+                    "nouvelle partie publique ouvre.") + (
+                    f" Il y a toujours {MIN_PLAYERS} départs : les places vides sont tenues par des absents, qui ne donnent jamais "
+                    "d’ordres." if missing else "") + "</p>"
+                if game.count:
+                    body += confirmed("/admin/lancer", f"Forcer le départ avec {plural(game.count, 'joueur')}" + (
+                        f" et {plural(missing, 'absent')}" if missing else ""), "Forcer le départ", forcer="oui")
+            if game.private:
+                body += confirmed("/admin/annuler", "Annuler définitivement cette partie", "Annuler la partie", "discret")
+            body += "</section>"
         return self._screen(account, game.label, body, code)

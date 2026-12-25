@@ -1,4 +1,4 @@
-"""NBL-D404 à D407 : comptes ouverts, inscriptions anonymes, départ, parties privées, administration. Aucun courriel réel."""
+"""NBL-D404 à D408 : comptes ouverts, inscriptions anonymes, départ, parties privées, administration. Aucun courriel réel."""
 
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -195,7 +195,7 @@ class LobbyTests(SiteCase):
         self.assertEqual([g.id for g, _, _ in self.lobby.for_player(self.account("j0"))], [1, number])
         self.enroll(6, game=number)
         with self.refused("pas_assez"):
-            self.lobby.launch_private(number)
+            self.lobby.launch(number)
         self.enroll(2, start=6, game=number)
         self.lobby.remove(number, self.account("j7"))
         with self.assertRaises(PlayerAccessDenied):
@@ -203,7 +203,7 @@ class LobbyTests(SiteCase):
         self.now += timedelta(days=100)
         self.assertEqual(self.site.launch(), [])  # Jamais de départ automatique.
         self.mails()
-        self.lobby.launch_private(number)
+        self.lobby.launch(number)
         self.assertEqual([m.address for m in self.mails()], ["j8@exemple.test"])  # Invité resté sans réponse.
         self.assertEqual(self.site.launch(), [number])
         self.assertEqual(self.lobby.roster(number)[0].deadline, self.now + timedelta(days=1))
@@ -221,11 +221,47 @@ class LobbyTests(SiteCase):
         self.lobby.cancel(number)
         self.assertEqual(["annulée" in m.subject for m in self.mails()], [False, True])
         self.assertEqual([g.id for g, _, _ in self.lobby.for_player(self.account("j0"))], [1])
-        for call in (self.lobby.cancel, self.lobby.launch_private):
+        for call in (self.lobby.cancel, self.lobby.launch):
             with self.refused("trop_tard"):
                 call(number)
             with self.assertRaises(PlayerAccessDenied):
                 call(1)  # La partie publique ne se lance ni ne s'annule à la main.
+
+    def test_depart_force_de_la_partie_publique(self):
+        with self.refused("aucun_inscrit"):
+            self.lobby.launch(1, force=True)
+        self.enroll(9, minimum=20)
+        self.lobby.launch(1, force=True)
+        self.mails()
+        self.assertEqual(self.site.launch(), [1])
+        game, following = self.lobby.roster(1)[0], self.lobby.public_game()
+        self.assertEqual((game.state, game.count, game.absent), (State.RUNNING, 9, 0))
+        self.assertEqual((following.id, following.count, following.label), (2, 0, "Partie n° 2"))
+        self.assertEqual(len(self.mails()), 10)  # Neuf inscrits et l'administrateur.
+        with self.refused("trop_tard"):
+            self.lobby.launch(1, force=True)
+
+    def test_depart_force_avec_un_seul_inscrit(self):
+        number = self.lobby.create_private("Essai", 1, 7, 9)
+        self.lobby.invite(number, ("j3@exemple.test",))
+        self.enroll(1, start=3, game=number, name="absent 2")
+        with self.refused("pas_assez"):
+            self.lobby.launch(number)
+        self.lobby.launch(number, force=True)
+        seats = self.lobby.seats(number)
+        self.assertEqual({seat.role for seat in seats}, CLASSIC_ROLES)
+        self.assertEqual({seat.pseudonym for seat in seats}, {"absent 2", *(f"Absent {i}" for i in (1, 3, 4, 5, 6, 7))})
+        self.assertEqual({seat.final_turn for seat in seats}, {10})
+        self.assertEqual(next(seat.role for seat in seats if seat.pseudonym == "absent 2"), ROLES[3])  # Son premier choix.
+        self.mails()
+        self.assertEqual(self.site.launch(), [number])
+        self.assertIn("avec 1 joueur et 6 places sans joueur", self.mails()[0].body)
+        for turn in range(2, 12):
+            self.now += timedelta(days=1, minutes=1)
+            self.site.advance()
+            self.assertEqual({m.address for m in self.mails()}, {"j3@exemple.test"})
+        game = self.lobby.roster(number)[0]
+        self.assertEqual((game.state, game.count, game.absent), (State.ENDED, 1, 6))
 
     def test_retrait_par_l_administrateur_puis_retour(self):
         self.enroll(1)
@@ -584,6 +620,19 @@ class WebTests(SiteCase):
             self.assertEqual(self.call("/partie/2/carte", cookie=who)["status"], 404)
         for path in ("/partie/02/carte", "/partie/9/carte", "/partie/2", "/partie/x/", "/partie/²/"):
             self.assertEqual(self.call(path, cookie=player)["status"], 404, path)
+
+    def test_depart_force_par_les_ecrans(self):
+        admin, place = self.login(ADMIN), dict(page="/admin/partie", query="id=1", partie="1")
+        self.assertNotIn("/admin/lancer", self.call("/admin/partie", cookie=admin, query="id=1")["body"])
+        self.enroll(1)
+        page = self.call("/admin/partie", cookie=admin, query="id=1")["body"]
+        self.assertIn("Forcer le départ avec 1 joueur et 6 absents", page)
+        self.assertNotIn("/admin/annuler", page)
+        self.assertEqual(self.post(admin, "/admin/lancer", forcer="oui", **place)["status"], 404)  # Sans la case cochée.
+        self.assertEqual(self.post(admin, "/admin/lancer", confirmer="oui", **place)["status"], 404)  # Publique, sans forcer.
+        self.assertEqual(self.post(admin, "/admin/lancer", confirmer="oui", forcer="oui", **place)["status"], 303)
+        self.site.launch()
+        self.assertIn("1 joueur et 6 absents", self.call("/", cookie=self.login("j0@exemple.test"))["body"])
 
     def test_courriels_coupes(self):
         self.app = self.site.app(mail=False)

@@ -1,4 +1,4 @@
-"""Inscriptions aux parties : réglages du site, partie publique toujours ouverte, parties privées (NBL-D404 à D407).
+"""Inscriptions aux parties : réglages du site, partie publique toujours ouverte, parties privées (NBL-D404 à D408).
 
 Tout tient dans la base des comptes : une inscription, un départ et leurs courriels sont enregistrés ensemble, ou pas du
 tout. Ce module décide qui joue et quand ; `nebula.site` crée ensuite les fichiers de la partie.
@@ -7,6 +7,7 @@ tout. Ce module décide qui joue et quand ; `nebula.site` crée ensuite les fich
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
+from itertools import count
 import json
 from random import Random, SystemRandom
 from typing import Optional
@@ -73,6 +74,11 @@ class Game:
     delay_days: Optional[int] = None  # Aucune pour une partie privée : son départ est manuel.
     turn: Optional[int] = None
     deadline: Optional[datetime] = None
+
+    @property
+    def absent(self) -> int:
+        """Places tenues par personne dans une partie lancée de force (NBL-D408)."""
+        return 0 if self.state in (State.OPEN, State.CANCELLED) else max(0, MIN_PLAYERS - self.count)
 
     @property
     def due(self) -> Optional[datetime]:
@@ -475,13 +481,17 @@ class Lobby:
 
     # -------------------------------------------------------------------------------------------- départ
 
-    def launch_private(self, number: int) -> None:
-        """Départ demandé par l'administrateur, avec tous les inscrits."""
+    def launch(self, number: int, *, force: bool = False) -> None:
+        """Départ demandé par l'administrateur, avec tous les inscrits.
+
+        `force` : dès un inscrit, publique ou privée, sans regarder les minimums (NBL-D408).
+        """
         with self._access._transaction() as db:
-            game = self._game(db, number, state=State.OPEN, private=True)
-            if not game.minimum <= game.count <= game.maximum:
-                raise LobbyError("pas_assez")
+            game = self._game(db, number, state=State.OPEN, private=None if force else True)
+            if game.count < (1 if force else game.minimum):
+                raise LobbyError("aucun_inscrit" if force else "pas_assez")
             self._freeze(db, game, self._entries(db, number))
+            self._ensure_open(db)
             for account, in db.execute("SELECT account FROM invitation WHERE game = ?1 AND account NOT IN "
                                        "(SELECT account FROM entry WHERE game = ?1)", (number,)).fetchall():
                 self._mail(db, account, f"Nebula : « {game.label} » commence sans vous",
@@ -531,17 +541,27 @@ class Lobby:
 
     @staticmethod
     def _freeze(db, game: Game, entries: list[Entry]) -> None:
-        for entry, role in zip(entries, assign_roles([entry.roles for entry in entries], SystemRandom())):
+        wishes = [entry.roles for entry in entries] + [()] * (MIN_PLAYERS - len(entries))  # Un absent ne préfère rien.
+        for entry, role in zip(entries, assign_roles(wishes, SystemRandom())):
             db.execute("UPDATE entry SET role = ? WHERE game = ? AND account = ?", (role, game.id, entry.account))
         db.execute("UPDATE game SET state = 'lancement', turn_days = ?, minimum = ?, maximum = ? WHERE id = ?",
                    (game.turn_days, game.minimum, game.maximum, game.id))
 
     def seats(self, number: int) -> tuple[Seat, ...]:
-        """Places d'une partie figée, dans un ordre sans rapport avec les inscriptions."""
+        """Places d'une partie figée, dans un ordre sans rapport avec les inscriptions.
+
+        Sous sept inscrits, un absent tient chaque classe restante : aucun compte ne lui correspond, il ne joue jamais.
+        """
         with self._access._transaction() as db:
             self._game(db, number, state=State.LAUNCHING)
-            return tuple(sorted((Seat(e.account, e.pseudonym, e.role, e.final_turn) for e in self._entries(db, number)),
-                                key=lambda seat: seat.account))
+            entries = self._entries(db, number)
+        seats = [Seat(e.account, e.pseudonym, e.role, e.final_turn) for e in entries]
+        if len(seats) < MIN_PLAYERS:
+            taken, final = {_key(e.pseudonym) for e in entries}, round(sum(e.final_turn for e in entries) / len(entries))
+            names = (name for rank in count(1) if _key(name := f"Absent {rank}") not in taken)
+            seats += [Seat(f"absent-{role}", next(names), role, final)
+                      for role in SystemRandom().sample(sorted(CLASSIC_ROLES - {e.role for e in entries}), MIN_PLAYERS - len(entries))]
+        return tuple(sorted(seats, key=lambda seat: seat.account))
 
     def started(self, number: int, deadline: datetime) -> None:
         """La partie existe : elle est ouverte à ses joueurs, qui en sont avertis, une seule fois."""
@@ -549,13 +569,15 @@ class Lobby:
             game = self._game(db, number, state=State.LAUNCHING)
             db.execute("UPDATE game SET state = 'en_cours', turn = 1, deadline = ? WHERE id = ?",
                        (deadline.timestamp(), number))
+            players = f"{game.count} joueur{'s' if game.count > 1 else ''}" + (
+                f" et {game.absent} place{'s' if game.absent > 1 else ''} sans joueur" if game.absent else "")
             for entry in self._entries(db, number):
                 self._mail(db, entry.account, f"Nebula : « {game.label} » commence",
-                           f"La partie « {game.label} » commence avec {game.count} joueurs. Vous pouvez donner vos premiers "
+                           f"La partie « {game.label} » commence avec {players}. Vous pouvez donner vos premiers "
                            f"ordres jusqu'au {_when(deadline)}.\n\n{self._root}/partie/{number}/")
             for account, in db.execute("SELECT account FROM administrator").fetchall():
                 self._mail(db, account, f"Nebula, administration : « {game.label} » a commencé",
-                           f"La partie « {game.label} » a commencé avec {game.count} joueurs.\n\n{self._root}/admin")
+                           f"La partie « {game.label} » a commencé avec {players}.\n\n{self._root}/admin")
 
     def stalled(self, number: int) -> None:
         """Le départ a échoué : l'administrateur est prévenu une fois. Le site réessaie de lui-même."""

@@ -75,6 +75,8 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
   `exec nebula python -m nebula.service lien site admin@exemple.org`. Sans réglages d'envoi, personne ne peut créer de compte.
 - **Régler** : la page `/admin` porte la durée d'un tour, le délai avant le départ, le nombre de joueurs, les parties privées,
   le retrait d'un inscrit, les autres administrateurs et les adresses bloquées (NBL-D407).
+- **Essayer** : la page d'une partie ouverte permet de forcer son départ dès un inscrit ; des absents tiennent les places vides
+  (NBL-D408).
 - **Rétablir un administrateur** écarté ou bloqué : `exec nebula python -m nebula.service administrateur site admin@exemple.org`.
 - **Suivre et sauver** : `etat site`, `sauver site copie-du-jour`, comme pour une partie seule.
 - **Mémoire** : trois parties de 24 joueurs ensemble occupent 420 Mo au tour 9 et grossissent à chaque tour. Le conteneur est limité à
