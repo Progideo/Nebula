@@ -9124,6 +9124,22 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   figurent jamais au classement.
 - **Tests** : `tests/test_lobby.py` (`test_fin_de_partie`).
 
+## NBL-D420 — Historique des parties et statistiques (acceptée le 25 décembre 2026)
+
+- **Origine** : Jean-Baptiste, le 25 décembre 2026 : « prévoir une page avec l'historique des parties, des statistiques par joueur,
+  par classe, des top 10 ».
+- **Écran** : « Historique », pour tout compte connecté. Il liste les parties terminées (fin, joueurs, tours, vainqueur), ouvre le
+  classement de chacune avec les points tour après tour, puis donne les statistiques : les siennes, par classe, par joueur, et les dix
+  meilleurs (totaux, points par tour, victoires).
+- **Qui voit quoi** : une partie publique terminée est lisible de tous les comptes ; une partie privée, de ses joueurs et des
+  administrateurs seulement. Rien d'une partie en cours n'y figure. Aucune adresse de courriel.
+- **Ce qui compte** : les statistiques ne retiennent que les parties publiques qui n'ont pas été lancées de force, et les places
+  réellement jouées (pas les « Absents »). Un joueur est son compte, montré sous le pseudonyme de sa partie la plus récente. Une place
+  dont le compte a été supprimé compte pour sa classe, plus pour un joueur. Une victoire est une première place, même partagée.
+- **Limites** : les totaux de parties de longueurs différentes ne se comparent pas ; le tableau « points par tour » le compense en
+  partie. Les statistiques sont recalculées à chaque lecture depuis la table `result` (NBL-D419).
+- **Tests** : `tests/test_history.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

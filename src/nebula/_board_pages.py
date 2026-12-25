@@ -54,18 +54,22 @@ def winners(standings) -> str:
             else f"Vainqueur : {names}, avec {first[0].total} points.")
 
 
-def standings_page(desk, standings) -> str:
-    """Écran de fin : vainqueur, classement complet, et les points de chacun tour après tour (NBL-D419)."""
-    turns = len(standings[0].history)
-    head = "".join(f'<th scope="col">T{turn}</th>' for turn in range(1, turns + 1))
+def progress_table(standings) -> str:
+    """Total de chacun à la fin de chaque tour."""
+    head = "".join(f'<th scope="col">T{turn}</th>' for turn in range(1, len(standings[0].history) + 1))
     lines = "".join(f'<tr><th scope="row">{escape(s.player)}</th>' + "".join(f'<td class="nombre">{total}</td>' for total in s.history)
                     + "</tr>" for s in standings)
+    return (f'<div class="referee-table"><table><thead><tr><th scope="col">Joueur</th>{head}</tr></thead>'
+            f'<tbody>{lines}</tbody></table></div>')
+
+
+def standings_page(desk, standings) -> str:
+    """Écran de fin : vainqueur, classement complet, et les points de chacun tour après tour (NBL-D419)."""
     return _screen(desk, "classement", "Partie terminée", (
         f'<section><p class="avis ok" role="status">{escape(winners(standings))}</p>'
         f'<h2>Classement final</h2>{standings_table(standings, desk.view.player)}'
         '<p class="muted">Deux joueurs au même total partagent la même place.</p></section>'
-        f'<section><h2>Points tour après tour</h2><div class="referee-table"><table><thead><tr><th scope="col">Joueur</th>{head}</tr></thead>'
-        f'<tbody>{lines}</tbody></table></div></section>'
+        f'<section><h2>Points tour après tour</h2>{progress_table(standings)}</section>'
         f'<section><h2>Revoir ma partie</h2><p><a href="{desk.base}/carte">Ma carte du dernier tour</a> · '
         f'<a href="{desk.base}/bilan">Mes comptes rendus, tour par tour</a></p></section>'))
 
