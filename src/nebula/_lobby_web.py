@@ -43,6 +43,12 @@ _NOTICES = {
     "bloquee": "L’adresse est bloquée.",
     "debloquee": "L’adresse est débloquée.",
 }
+_DELETION = {
+    "supprimer_administrateur": "Un administrateur ne supprime pas son compte : un autre administrateur doit d’abord lui retirer ce droit.",
+    "supprimer_en_partie": "Vous jouez une partie en cours : votre compte y tient une place. Il pourra être supprimé à la fin "
+                           "de la partie ; d’ici là, écrivez à l’organisateur si vous voulez la quitter.",
+    "confirmer": "Cochez la case pour confirmer la suppression.",
+}
 _ERRORS = {
     "pseudonyme": f"Choisissez un pseudonyme de {PSEUDONYM_LIMIT} caractères au plus, sans adresse de courriel.",
     "pseudonyme_pris": "Ce pseudonyme n’est pas disponible pour cette partie.",
@@ -131,6 +137,8 @@ class LobbyPages:
         code = query.pop("avis", None)
         if path == "/" and not query:
             return self._lobby_page(account, code)
+        if path == "/compte" and not query:
+            return self._account_page(account, code)
         if path == "/admin" and not query:
             self._administrator(account)
             return self._admin_page(account, code)
@@ -146,7 +154,7 @@ class LobbyPages:
             raise PlayerAccessDenied()
         if path.startswith("/admin"):
             self._administrator(account)
-        action = {"/inscription": self._enroll, "/retrait": self._withdraw, "/admin/reglages": self._configure,
+        action = {"/inscription": self._enroll, "/retrait": self._withdraw, "/compte/supprimer": self._delete, "/admin/reglages": self._configure,
                   "/admin/creer": self._create, "/admin/inviter": self._invite, "/admin/retirer": self._remove,
                   "/admin/readmettre": self._readmit, "/admin/lancer": self._launch,
                   "/admin/annuler": self._cancel, "/admin/clore": self._close, "/admin/nommer": self._appoint, "/admin/destituer": self._dismiss,
@@ -159,7 +167,9 @@ class LobbyPages:
             raise PlayerAccessDenied() from error
         except LobbyError as error:  # La page revient avec ce que la personne avait saisi.
             code = error.args[0]
-            if not path.startswith("/admin"):
+            if code in _DELETION:
+                body = self._account_page(account, code)
+            elif not path.startswith("/admin"):
                 body = self._lobby_page(account, code, fields)
             elif "partie" in fields:
                 body = self._game_page(account, _number(fields["partie"]), code, fields)
@@ -188,6 +198,13 @@ class LobbyPages:
     def _withdraw(self, account, fields):
         self._lobby.withdraw(account, _number(fields["partie"]))
         return "/?avis=retire"
+
+    def _delete(self, account, fields):
+        if fields != {"confirmer": "oui"}:
+            raise LobbyError("confirmer")
+        self._lobby.delete_account(account)
+        _LOG.info("compte supprimé à la demande de son titulaire")
+        return "/"  # La session n'existe plus : la page de connexion s'affiche.
 
     def _configure(self, _, fields):
         self._lobby.configure(Rules(self._count(fields, "jours", "duree_du_tour"), self._count(fields, "delai", "delai"),
@@ -255,15 +272,37 @@ class LobbyPages:
     # --------------------------------------------------------------------------------------------- écrans
 
     def _screen(self, account: str, title: str, body: str, code: Optional[str] = None, active: str = "") -> str:
-        links = [("/", "Parties")] + ([("/admin", "Administration")] if self._lobby.is_administrator(account) else [])
+        links = ([("/", "Parties")] + ([("/admin", "Administration")] if self._lobby.is_administrator(account) else [])
+                 + [("/compte", "Mon compte")])
         nav = "".join(f'<a href="{self._home}{path}"{" aria-current=\"page\"" if path == active else ""}>{text}</a>'
                       for path, text in links)
         said = (f'<p class="avis ok" role="status">{_NOTICES[code]}</p>' if code in _NOTICES else
-                f'<p class="avis blocking" role="alert">{_ERRORS[code]}</p>' if code in _ERRORS else "")
+                f'<p class="avis blocking" role="alert">{_ERRORS[code]}</p>' if code in _ERRORS else
+                f'<p class="avis blocking" role="alert">{_DELETION[code]}</p>' if code in _DELETION else "")
         return page(title, f'<body class="page"><header id="entete"><a class="marque" href="{self._home}/">Nebula</a>'
                            f'<nav aria-label="Écrans">{nav}</nav><form method="post" action="{self._home}/deconnexion">'
                            '<button class="discret">Se déconnecter</button></form></header>'
                            f'<main><h1>{escape(title)}</h1>{said}{body}</main></body>')
+
+    def _account_page(self, account: str, code: Optional[str]) -> str:
+        """Ce que le site garde sur la personne, et la suppression de son compte (NBL-D418)."""
+        address = self._lobby.address(account)
+        return self._screen(account, "Mon compte", (
+            f'<section><h2>Ce que le site garde</h2><p>Votre adresse de courriel : <strong>{escape(address)}</strong>. '
+            'Elle sert à vous envoyer vos liens de connexion et les courriels de vos parties. Les autres joueurs ne la voient '
+            'jamais ; les administrateurs du site la voient.</p>'
+            '<ul><li>Vos inscriptions : pseudonyme, classes demandées et réglages choisis pour chaque partie.</li>'
+            '<li>Ce que vous jouez : vos ordres, vos messages aux autres joueurs, vos notes et les fichiers que vous chargez '
+            'dans une partie.</li>'
+            '<li>Votre connexion : un témoin (cookie) de session, nécessaire au fonctionnement, effacé à la déconnexion. '
+            'Le site ne pose aucun autre témoin et ne mesure pas votre navigation.</li></ul>'
+            '<p>Rien n’est transmis à un tiers, sauf les courriels, qui passent par le service d’envoi du site.</p></section>'
+            '<section><h2>Supprimer mon compte</h2><p>Votre adresse est effacée, vos inscriptions aux parties qui n’ont pas '
+            'commencé sont retirées et vous êtes déconnecté. Les parties terminées gardent votre pseudonyme et ce que vous y '
+            'avez joué, sans votre adresse. C’est définitif : une nouvelle demande de lien créerait un compte neuf.</p>'
+            + self._form(account, "/compte/supprimer", '<label><input type="checkbox" name="confirmer" value="oui" required> '
+                         'Je confirme la suppression de mon compte</label>', "Supprimer mon compte")
+            + '</section>'), code, "/compte")
 
     def _lobby_page(self, account: str, code: Optional[str], typed: Optional[dict] = None) -> str:
         running, ended, waiting = [], [], []

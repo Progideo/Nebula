@@ -14,6 +14,8 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
 
+from connexion import request
+
 from nebula import _lobby_web, service
 from nebula.access import SIGNUPS_PER_HOUR
 from nebula.courier import deliver_mail
@@ -272,6 +274,42 @@ class LobbyTests(SiteCase):
             self.assertEqual({m.address for m in self.mails()}, {"j3@exemple.test"})
         game = self.lobby.roster(number)[0]
         self.assertEqual((game.state, game.count, game.absent), (State.ENDED, 1, 6))
+
+    def test_supprimer_son_compte(self):
+        number = self.lobby.create_private("Essai", 1, 7, 9)
+        self.lobby.invite(number, ("j3@exemple.test", "j4@exemple.test"))
+        self.enroll(1, start=3, game=number)
+        self.enroll(1, start=3)
+        player, other = self.account("j3"), self.account("j4")
+        with self.refused("supprimer_administrateur"):
+            self.lobby.delete_account(self.site.access.invite(ADMIN))
+        self.lobby.delete_account(other)  # Seulement invité : il ne reste rien de lui.
+        self.assertIsNone(self.site.access.address(other))
+        self.assertEqual(self.lobby.roster(number)[2], [])
+        with self.assertRaises(PlayerAccessDenied):
+            self.lobby.delete_account(other)
+        self.lobby.launch(number, force=True)
+        with self.refused("supprimer_en_partie"):  # Départ demandé : la place est prise.
+            self.lobby.delete_account(player)
+        self.site.launch()
+        with self.refused("supprimer_en_partie"):
+            self.lobby.delete_account(player)
+        for _ in range(10):
+            self.now += timedelta(days=1, minutes=1)
+            self.site.advance()
+        self.assertEqual(self.lobby.roster(number)[0].state, State.ENDED)
+        session = self.site.access.enter(self.site.access.operator_link(player))
+        self.mails()
+        self.lobby.delete_account(player)
+        self.assertIsNone(self.site.access.account(session))
+        self.assertEqual(self.lobby.public_game().count, 0)  # Son inscription à la partie ouverte est retirée.
+        (entry, address), = self.lobby.roster(number)[1]
+        self.assertEqual((entry.account, address), (player, f"compte supprimé {player}"))  # La partie finie garde sa place.
+        self.assertFalse(self.site.access.queue_mail(player, "Sujet", "Texte"))
+        self.assertEqual(self.mails(), [])
+        self.assertNotEqual(self.account("j3"), player)  # La même adresse reçoit un compte neuf.
+        with self.assertRaises(PlayerAccessDenied):
+            self.lobby.delete_account(player)
 
     def test_dernier_tour_sans_effet_des_absents(self):
         for i, wanted in enumerate((10, 11)):
@@ -608,7 +646,7 @@ class WebTests(SiteCase):
         super().setUp()
         self.app = self.site.app()
 
-    def call(self, path, form=None, cookie="", query=""):
+    def call(self, path, form=None, cookie="", query="", **more):
         body = b"" if form is None else urlencode(form).encode()
         seen = {}
 
@@ -616,12 +654,18 @@ class WebTests(SiteCase):
             seen.update(status=int(state[:3]), headers=dict(headers))
         environ = {"REQUEST_METHOD": "GET" if form is None else "POST", "PATH_INFO": path, "QUERY_STRING": query,
                    "CONTENT_LENGTH": str(len(body)), "CONTENT_TYPE": "application/x-www-form-urlencoded",
-                   "SCRIPT_NAME": "", "wsgi.input": BytesIO(body), "HTTP_COOKIE": cookie, "REMOTE_USER": "usurpateur"}
+                   "SCRIPT_NAME": "", "wsgi.input": BytesIO(body), "HTTP_COOKIE": cookie, "REMOTE_USER": "usurpateur", **more}
         seen["body"] = b"".join(self.app(environ, start)).decode()
         return seen
 
+    def ask(self, address, **more):
+        """Demande un lien comme une personne : la page, puis le formulaire avec la réponse à sa question."""
+        self.visitors = getattr(self, "visitors", 0) + 1  # Un visiteur par demande : la limite par visiteur se vérifie dans test_access.
+        more.setdefault("REMOTE_ADDR", f"198.51.100.{self.visitors % 250}")
+        return self.call("/connexion", request(self.call("/connexion")["body"], address), **more)
+
     def login(self, address):
-        self.assertEqual(self.call("/connexion", {"adresse": address})["status"], 200)
+        self.assertEqual(self.ask(address)["status"], 200)
         mail = self.mails()[-1]
         self.assertEqual(mail.address, address)
         entered = self.call("/entrer", {"jeton": re.search(r"jeton=(\S+)", mail.body).group(1)})
@@ -654,6 +698,28 @@ class WebTests(SiteCase):
         self.assertEqual(self.post(cookie, "/retrait", partie="1")["status"], 303)
         self.assertEqual(self.lobby.public_game().count, 1)
 
+    def test_mon_compte_et_sa_suppression(self):
+        cookie = self.login("nouveau@exemple.test")
+        account = self.account("nouveau")
+        self.post(cookie, "/inscription", **self.choices())
+        page = self.call("/compte", cookie=cookie)["body"]
+        self.assertIn("<strong>nouveau@exemple.test</strong>", page)
+        self.assertIn("Supprimer mon compte", page)
+        self.assertEqual(self.call("/compte")["status"], 303)  # Sans session : la connexion.
+        unsure = self.post(cookie, "/compte/supprimer", page="/compte")
+        self.assertEqual(unsure["status"], 400)
+        self.assertIn("Cochez la case", unsure["body"])
+        self.assertEqual(self.call("/compte/supprimer", {"confirmer": "oui"}, cookie)["status"], 404)  # Sans jeton.
+        admin = self.login(ADMIN)
+        refused = self.post(admin, "/compte/supprimer", page="/compte", confirmer="oui")
+        self.assertEqual(refused["status"], 400)
+        self.assertIn("Un administrateur ne supprime pas son compte", refused["body"])
+        done = self.post(cookie, "/compte/supprimer", page="/compte", confirmer="oui")
+        self.assertEqual((done["status"], done["headers"]["Location"]), (303, "/"))
+        self.assertEqual(self.call("/", cookie=cookie)["headers"]["Location"], "/connexion")
+        self.assertEqual(self.lobby.public_game().count, 0)
+        self.assertIsNone(self.site.access.address(account))
+
     def test_jeton_exige(self):
         cookie = self.login("nouveau@exemple.test")
         for token in ({}, {"jeton": "faux"}, {"jeton": "é"}):
@@ -662,13 +728,13 @@ class WebTests(SiteCase):
 
     def test_creations_de_compte_limitees(self):
         for i in range(SIGNUPS_PER_HOUR + 5):
-            self.call("/connexion", {"adresse": f"n{i}@exemple.test"})
+            self.ask(f"n{i}@exemple.test")
         self.assertEqual(len(self.mails()), SIGNUPS_PER_HOUR)
         for address in (ADMIN, "tard@exemple.test"):
-            self.assertIn("Trop de comptes", self.call("/connexion", {"adresse": address})["body"])
+            self.assertIn("Trop de comptes", self.ask(address)["body"])
         self.assertEqual(len(self.mails()), 1)  # Un compte existant entre toujours.
         self.now += timedelta(hours=1)
-        self.assertNotIn("Trop de comptes", self.call("/connexion", {"adresse": "tard@exemple.test"})["body"])
+        self.assertNotIn("Trop de comptes", self.ask("tard@exemple.test")["body"])
         self.assertEqual(len(self.mails()), 1)
 
     def test_administration_reservee(self):
@@ -706,7 +772,7 @@ class WebTests(SiteCase):
         self.assertEqual(self.call("/", cookie=player)["body"], self.call("/")["body"])  # La session est fermée.
         self.mails()
         self.now += timedelta(minutes=2)
-        same = [self.call("/connexion", {"adresse": f"{name}@exemple.test"})["body"] for name in ("nouveau", "autre")]
+        same = [self.ask(f"{name}@exemple.test")["body"] for name in ("nouveau", "autre")]
         self.assertEqual(*same)
         self.assertEqual([m.address for m in self.mails()], ["autre@exemple.test"])
         self.assertEqual(self.post(admin, "/admin/debloquer", page="/admin", **actions["nommer"])["status"], 303)

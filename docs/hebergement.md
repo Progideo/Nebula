@@ -86,7 +86,14 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
 - **Rétablir un administrateur** écarté ou bloqué : `exec nebula python -m nebula.service administrateur site admin@exemple.org`.
 - **Suivre et sauver** : `etat site`, `sauver site copie-du-jour`, comme pour une partie seule.
 - **Mémoire** : trois parties de 24 joueurs ensemble occupent 420 Mo au tour 9 et grossissent à chaque tour. Le conteneur est limité à
-  1 Go ; pour plusieurs grandes parties, écrire par exemple `NEBULA_MEMOIRE=3g` dans `deploy/.env`.
+  1 Go ; pour plusieurs grandes parties, écrire par exemple `NEBULA_MEMOIRE=3g` dans `deploy/.env`. Compter environ 150 Mo par
+  partie de 24 joueurs en cours, plus une marge pour le calcul d'un tour ; au-delà de la limite, le conteneur est arrêté puis relancé.
+- **Demandes de lien** (NBL-D418) : le formulaire de connexion pose une question simple et porte un champ piège ; chaque visiteur
+  a droit à 8 demandes par 10 minutes et 30 par jour, toutes adresses confondues. Le visiteur est reconnu par la dernière adresse de
+  l'en-tête `X-Forwarded-For`, celle que le serveur frontal a vue : le service ne doit donc jamais être joignable sans lui. Ces comptes
+  sont en mémoire, un redémarrage les remet à zéro. Les limites du site entier restent : 60 comptes nouveaux par heure, 200 par jour.
+- **Compte** : l'écran « Mon compte » dit au joueur ce que le site garde et lui permet de supprimer son compte, sauf s'il est
+  administrateur ou s'il joue une partie en cours. Une partie terminée garde son pseudonyme, sans adresse.
 - **Journal** : une partie dont le calcul ou la création échoue y figure par son numéro ; les autres continuent.
 - **Alertes** (NBL-D417) : les administrateurs reçoivent un courriel au premier échec du passage d'un tour, un seul par tour, et un
   par jour si la copie automatique échoue. Sans réglages d'envoi, ces courriels attendent : le journal reste alors la seule trace.

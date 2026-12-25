@@ -13,6 +13,8 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
 
+from connexion import request
+
 from nebula import service
 from nebula.access import AccessStore
 from nebula.coloniser import COMPLETE_PROFILE, _check_snapshot
@@ -171,7 +173,7 @@ class ServiceTests(unittest.TestCase):
         app = build_site(self.folder, clock=self.clock)
         self.assertEqual(self.call(app, "/sante")["body"], "ok")
         self.assertEqual(self.call(app, "/rapport")["status"], 303)
-        self.call(app, "/connexion", {"adresse": "Joueur2@exemple.test"})
+        self.call(app, "/connexion", request(self.call(app, "/connexion")["body"], "Joueur2@exemple.test"))
         (mail,) = self.mails()
         cookie = self.login(app, re.search(r"jeton=(\S+)", mail.body).group(1))
         self.assertEqual(dict(self.call(app, "/", cookie=cookie)["headers"])["Location"], "/carte")

@@ -1,8 +1,17 @@
-"""Connexion par courriel devant une application WSGI, qui reçoit alors `REMOTE_USER` (NBL-D343)."""
+"""Connexion par courriel devant une application WSGI, qui reçoit alors `REMOTE_USER` (NBL-D343).
 
+Une demande de lien passe trois contrôles avant tout courriel (NBL-D418) : une question simple, un champ piège que seul
+un robot remplit, et un nombre de demandes limité par visiteur.
+"""
+
+from collections import deque
+from hmac import compare_digest, digest
 from html import escape
+from ipaddress import ip_address, ip_network
 import logging
 from re import fullmatch
+from secrets import randbelow, token_bytes, token_urlsafe
+from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
 from ._draft_web import _body
@@ -19,16 +28,90 @@ def _page(title, body):
     return shell(title, f'{_HEADER}<main class="enrollment"><section><h1>{title}</h1>{body}</section></main>')
 
 
-def _request_form(route, notice="", *, mail=True, signup=False, intro=""):
+QUESTION_LIFETIME = 1800  # Secondes pendant lesquelles un formulaire affiché peut être envoyé.
+# Demandes par visiteur, toutes adresses confondues : (période en secondes, nombre). Un foyer ou un bureau partage une adresse.
+REQUESTS_PER_VISITOR = ((600, 8), (86400, 30))
+_NUMBERS = ("zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf")
+
+
+def visitor(environ) -> str:
+    """Adresse du visiteur, vue par le serveur frontal ; un réseau IPv6 /64 compte pour un seul visiteur.
+
+    Le service n'écoute que le serveur frontal : la dernière adresse de `X-Forwarded-For` est celle qu'il a lui-même vue,
+    les précédentes viennent du visiteur et ne comptent pas.
+    """
+    seen = environ.get("HTTP_X_FORWARDED_FOR", "").rpartition(",")[2].strip() or environ.get("REMOTE_ADDR", "")
+    try:
+        address = ip_address(seen)
+    except ValueError:
+        return "inconnu"
+    return str(ip_network((address, 64), strict=False).network_address) if address.version == 6 else str(address)
+
+
+class Gate:
+    """Question posée avec le formulaire, et compte des demandes par visiteur. En mémoire : un redémarrage les oublie."""
+
+    def __init__(self, now):
+        self._now, self._secret, self._lock = now, token_bytes(32), Lock()
+        self._used, self._requests = {}, {}
+
+    def _sign(self, issued: str, nonce: str, answer: str) -> str:
+        return digest(self._secret, f"nebula/question/1/{issued}/{nonce}/{answer}".encode("utf-8"), "sha256").hex()
+
+    def question(self) -> tuple[str, str]:
+        """(question, jeton). Le jeton ne contient pas la réponse : il la signe."""
+        a, b = 1 + randbelow(9), 1 + randbelow(9)
+        issued, nonce = str(int(self._now())), token_urlsafe(9)
+        return f"Combien font {_NUMBERS[a]} plus {_NUMBERS[b]} ?", f"{issued}.{nonce}.{self._sign(issued, nonce, str(a + b))}"
+
+    def answered(self, token: str, answer: str) -> bool:
+        """La réponse est juste, le formulaire récent, et ce jeton n'a encore jamais servi."""
+        issued, _, rest = token.partition(".")
+        nonce, _, mark = rest.partition(".")
+        answer, now = answer.strip(), self._now()
+        if (not fullmatch(r"[0-9]{1,12}", issued) or not fullmatch(r"[0-9]{1,2}", answer)
+                or not 0 <= now - int(issued) <= QUESTION_LIFETIME
+                or not compare_digest(mark.encode("utf-8"), self._sign(issued, nonce, answer).encode("ascii"))):
+            return False
+        with self._lock:
+            for old in [key for key, limit in self._used.items() if limit < now]:
+                del self._used[old]
+            if nonce in self._used:
+                return False
+            self._used[nonce] = int(issued) + QUESTION_LIFETIME
+        return True
+
+    def allowed(self, who: str) -> bool:
+        """Compte cette demande, sauf si le visiteur en a déjà trop fait."""
+        now, longest = self._now(), max(span for span, _ in REQUESTS_PER_VISITOR)
+        with self._lock:
+            for key in [key for key, times in self._requests.items() if times[-1] <= now - longest]:
+                del self._requests[key]
+            times = self._requests.setdefault(who, deque())
+            while times and times[0] <= now - longest:
+                times.popleft()
+            if any(sum(moment > now - span for moment in times) >= limit for span, limit in REQUESTS_PER_VISITOR):
+                return False
+            times.append(now)
+            return True
+
+
+def _request_form(route, notice="", *, mail=True, signup=False, intro="", question=("", "")):
     if not mail:
         return _page("Se connecter", f'{intro}{notice}<p>L’envoi des courriels est coupé sur ce site : aucun lien ne peut être '
                      'demandé ici. Demandez votre lien de connexion à l’organisateur de la partie.</p>')
     return _page("Se connecter ou créer un compte" if signup else "Se connecter",
                  f'{intro}{notice}<form method="post" class="order-form" action="{escape(route)}">'
                  '<label>Votre adresse de courriel <input type="email" name="adresse" autocomplete="email" '
-                 'maxlength="254" required></label><button type="submit">Recevoir un lien</button></form>'
+                 'maxlength="254" required></label>'
+                 f'<label>{escape(question[0])} Répondez en chiffres. <input type="text" name="reponse" inputmode="numeric" '
+                 'maxlength="2" autocomplete="off" required></label>'
+                 f'<input type="hidden" name="jeton" value="{escape(question[1], quote=True)}">'
+                 # Champ piège : invisible et hors du parcours au clavier, seul un robot le remplit.
+                 '<p hidden><label>Ne rien écrire ici <input type="text" name="site" tabindex="-1" autocomplete="off"></label></p>'
+                 '<button type="submit">Recevoir un lien</button></form>'
                  '<p class="muted">Nebula n’utilise pas de mot de passe : un lien arrive par courriel.'
-                 f'{" Une adresse nouvelle reçoit un compte. Les autres joueurs ne la voient jamais." if signup else ""}</p>')
+                 f'{" Une adresse nouvelle reçoit un compte. Les autres joueurs ne la voient jamais. Une fois connecté, l’écran « Mon compte » dit ce que le site garde et permet de supprimer le compte." if signup else ""}</p>')
 
 
 def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, mail: bool = True,
@@ -46,8 +129,11 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
     # Le préfixe `__Host-` interdit à un autre sous-domaine de poser ce cookie ; il exige HTTPS.
     cookie = "__Host-nebula" if secure else "nebula"
 
+    gate = Gate(store._now)
+
     def form_page(notice=""):
-        return _request_form(f"{prefix}/connexion", notice, mail=mail, signup=signup, intro=intro())
+        return _request_form(f"{prefix}/connexion", notice, mail=mail, signup=signup, intro=intro(),
+                             question=gate.question() if mail else ("", ""))
 
     def session_of(environ):
         # Pas de `SimpleCookie` : un cookie mal formé d'un site voisin lui ferait ignorer celui-ci.
@@ -84,10 +170,11 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
                 store.leave(session)
             return _response(setting(start_response, "", 0), "303 See Other", "", location=f"{prefix}/connexion", **reply)
         field = "adresse" if path == "/connexion" else "jeton"
-        value = ""
+        value, fields = "", {}
         if method == "POST":
-            fields = _body(environ, max_fields=1, allow_blank=True)
-            if fields.keys() != {field}:
+            asked = {"adresse", "jeton", "reponse", "site"} if path == "/connexion" and mail else {field}
+            fields = _body(environ, max_fields=len(asked), allow_blank=True)
+            if fields.keys() != asked:
                 raise PlayerAccessDenied()
             value = fields[field]
         if path == "/connexion":
@@ -95,18 +182,33 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
                 return _response(start_response, "200 OK", form_page(), **reply)
             if not mail:  # Ne rien mettre en file : le lien partirait longtemps après, au prochain réglage.
                 return _response(start_response, "200 OK", form_page(), **reply)
+            if not gate.allowed(visitor(environ)):
+                _LOG.warning("demandes de connexion suspendues pour un visiteur : trop de demandes")
+                return _response(start_response, "429 Too Many Requests", _page(
+                    "Trop de demandes", "<p>Trop de liens de connexion ont été demandés depuis votre accès. Réessayez "
+                    "plus tard.</p>"), **reply)
+
+            def sent(full=False):
+                # Même réponse pour toutes les adresses : ne pas révéler qui est invité.
+                return _response(start_response, "200 OK", _page(
+                    "Consultez vos courriels", f"<p>Si cette adresse est {'valable' if signup else 'invitée'}, "
+                    "un lien de connexion lui est envoyé. "
+                    "Il fonctionne une seule fois, pendant 30 minutes.</p>"
+                    "<p>Rien reçu ? Regardez dans les indésirables, puis attendez une minute avant de redemander un lien.</p>" + (
+                        "<p class=\"blocking\">Trop de comptes viennent d’être créés : si vous n’en avez pas encore, réessayez dans une "
+                        "heure. Un compte existant reçoit son lien.</p>" if full else "")), **reply)
+
+            if fields["site"]:  # Un robot a rempli le champ piège : même réponse qu'à tout le monde, sans rien envoyer.
+                return sent()
+            if not gate.answered(fields["jeton"], fields["reponse"]):
+                return _response(start_response, "422 Unprocessable Entity", form_page(
+                    '<p class="blocking">La réponse à la question n’est pas la bonne, ou la page était ouverte depuis trop '
+                    "longtemps. Recommencez avec la nouvelle question.</p>"), **reply)
             full = signup and store.signup_full()
             if full:
                 _LOG.warning("création de comptes suspendue : trop de nouvelles adresses")
             store.request_link(value, f"{root}/entrer", signup=signup)
-            # Même réponse pour toutes les adresses : ne pas révéler qui est invité.
-            return _response(start_response, "200 OK", _page(
-                "Consultez vos courriels", f"<p>Si cette adresse est {'valable' if signup else 'invitée'}, "
-                "un lien de connexion lui est envoyé. "
-                "Il fonctionne une seule fois, pendant 30 minutes.</p>"
-                "<p>Rien reçu ? Regardez dans les indésirables, puis attendez une minute avant de redemander un lien.</p>" + (
-                    "<p class=\"blocking\">Trop de comptes viennent d’être créés : si vous n’en avez pas encore, réessayez dans une "
-                    "heure. Un compte existant reçoit son lien.</p>" if full else "")), **reply)
+            return sent(full)
         if method != "POST":
             # Ouvrir le lien ne l'utilise pas : certaines messageries le visitent avant le joueur.
             token = parse_qs(environ.get("QUERY_STRING", "")[:4096]).get("jeton", [""])[0]

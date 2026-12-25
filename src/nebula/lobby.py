@@ -21,6 +21,7 @@ from .launch import (
 from .publication import PlayerAccessDenied
 from .start_setup import CLASSIC_ROLES
 
+DELETED = "compte supprimé"  # Tient lieu d'adresse à un compte supprimé qui garde une place dans une partie finie.
 CHOICES = 3  # Classes demandées, de la préférée à la troisième (R02, formulaire d'inscription).
 PSEUDONYM_LIMIT, LABEL_LIMIT = 40, 60
 MAX_TURN_DAYS, MAX_DELAY_DAYS = 30, 365
@@ -295,6 +296,9 @@ class Lobby:
         with self._access._transaction() as db:
             return db.execute("SELECT 1 FROM administrator WHERE account = ?", (account,)).fetchone() is not None
 
+    def address(self, account: str) -> str:
+        return self._access.address(account) or ""
+
     def access_lists(self) -> tuple[list[tuple[str, str]], list[str]]:
         """Pour l'administrateur : les administrateurs, compte et adresse, puis les adresses bloquées."""
         with self._access._transaction() as db:
@@ -363,6 +367,33 @@ class Lobby:
                 raise PlayerAccessDenied()
             self._game(db, number, state=State.OPEN)
             db.execute("DELETE FROM entry WHERE game = ? AND account = ?", (number, account))
+
+    def delete_account(self, account: str) -> None:
+        """Supprime le compte à la demande de la personne : son adresse est effacée, ses sessions et ses liens fermés.
+
+        Refusé à un administrateur et à qui joue une partie en cours : la partie a besoin de sa place. Les parties terminées
+        gardent son pseudonyme et ce qu'il y a joué, sans adresse ; plus personne ne peut se connecter à ce compte (NBL-D418).
+        """
+        with self._access._transaction() as db:
+            if db.execute("SELECT 1 FROM administrator WHERE account = ?", (account,)).fetchone() is not None:
+                raise LobbyError("supprimer_administrateur")
+            if db.execute("SELECT 1 FROM entry JOIN game ON game.id = entry.game WHERE account = ? AND state IN "
+                          "('lancement', 'en_cours')", (account,)).fetchone() is not None:
+                raise LobbyError("supprimer_en_partie")
+            row = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
+            if row is None or "@" not in row[0]:
+                raise PlayerAccessDenied()
+            db.execute("DELETE FROM entry WHERE account = ? AND game IN (SELECT id FROM game WHERE state = 'inscription')",
+                       (account,))
+            for table in ("invitation", "removed"):
+                db.execute(f"DELETE FROM {table} WHERE account = ?", (account,))
+            db.execute("DELETE FROM mail WHERE address = ?", row)
+            db.execute("DELETE FROM link WHERE account = ?", (account,))
+            db.execute("DELETE FROM session WHERE account = ?", (account,))
+            if db.execute("SELECT 1 FROM entry WHERE account = ?", (account,)).fetchone() is None:
+                db.execute("DELETE FROM member WHERE account = ?", (account,))
+            else:  # Une partie terminée ou annulée garde la place : le compte reste, sans adresse.
+                db.execute("UPDATE member SET address = ? WHERE account = ?", (f"{DELETED} {account}", account))
 
     # ------------------------------------------------------------------------------------ administrateur
 
@@ -642,4 +673,6 @@ class Lobby:
 
     def _mail(self, db, account: str, subject: str, text: str) -> None:
         address, = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
+        if "@" not in address:  # Compte supprimé : plus d'adresse où écrire.
+            return
         self._access._queue(db, address, subject, f"Bonjour,\n\n{text}\n", self._now() + MAIL_LIFETIME.total_seconds())

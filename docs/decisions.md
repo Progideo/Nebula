@@ -9085,6 +9085,26 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   Une partie seule, sans administrateur, n'a que le journal. Une panne qui arrête tout le service n'envoie rien.
 - **Tests** : `tests/test_lobby.py` (`test_copie_du_jour`, `test_deux_parties_avancent_et_une_panne_ne_bloque_pas_l_autre`).
 
+## NBL-D418 — Demandes de lien protégées et suppression de compte (acceptée le 25 décembre 2026)
+
+- **Origine** : revue globale du 25 décembre 2026, constat 4 ; Jean-Baptiste, le même jour : la création de compte reste ouverte,
+  avec une protection contre les robots et une limite des demandes de connexion par unité de temps.
+- **Robots** : le formulaire pose une addition écrite en lettres, à répondre en chiffres, et porte un champ caché qu'une personne ne
+  remplit pas. Champ rempli : la réponse habituelle s'affiche et rien ne part. Mauvaise réponse, formulaire de plus de 30 minutes ou
+  déjà envoyé : une nouvelle question. Aucun service extérieur, aucun script, aucun témoin de plus.
+- **Limite** : 8 demandes par 10 minutes et 30 par jour pour un même visiteur, quelle que soit l'adresse de courriel demandée et que
+  la réponse soit bonne ou non ; au-delà, réponse 429. Un visiteur est une adresse IPv4 ou un réseau IPv6 /64, lu dans la dernière
+  adresse de `X-Forwarded-For`. Les limites antérieures restent : une demande par minute et par adresse de courriel, 60 comptes
+  nouveaux par heure et 200 par jour pour le site.
+- **Compte** : l'écran « Mon compte » dit ce que le site garde. La personne supprime son compte elle-même : adresse effacée, sessions
+  et liens fermés, inscriptions aux parties non commencées retirées. Refusé à un administrateur et pendant une partie en cours. Une
+  partie terminée garde le pseudonyme et ce qui y a été joué, rattachés à un compte sans adresse.
+- **Limites** : la question arrête les robots ordinaires, pas un attaquant qui vise ce site ; la limite par visiteur et celles du site
+  bornent alors les envois. Question et comptes par visiteur sont en mémoire : un redémarrage les oublie. Plusieurs personnes derrière
+  une même adresse partagent la limite. Les notes et messages d'une partie terminée ne sont pas effacés à la suppression du compte.
+- **Tests** : `tests/test_access.py` (question, champ piège, limite, visiteur), `tests/test_lobby.py` (`test_supprimer_son_compte`,
+  `test_mon_compte_et_sa_suppression`).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
