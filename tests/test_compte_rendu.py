@@ -1,6 +1,7 @@
 """NBL-D409 à NBL-D413 : compte rendu détaillé d'un tour, ce qu'il montre à chacun, et portée sur la carte."""
 
 from dataclasses import replace
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -212,6 +213,25 @@ class PlayedGameTests(unittest.TestCase):
         fleet = self.renumbered(result, foe.id, world, world, vc=9, peaceful=False)
         self.assertEqual(told(fleet, owner, foe.owner),
                          [f"Au moins une flotte inconnue perd 2 VC sous le feu de la flotte {world} (vous)."])
+
+    def test_un_monde_vide_par_un_tir_embusque_en_neutre(self):
+        """Vidé avant l'embuscade, le monde garde ses VI : son ancien propriétaire peut en être la victime, pas l'auteur."""
+        result, owner, world, foe = self.lost_world()
+        def told(result, victim, reader):
+            events = (Event("14", "monde_vide_apres_tir", world, None, owner), Event("14", "embuscade", foe.id, victim, world),
+                      Event("14", "perte_vc_embuscade", foe.id, victim, world, 2))
+            facts = turn_account(replace(result, events=events), reader, None).facts
+            return [(f.target, f.other) for f in facts if f.kind in accounts.LOSSES]
+        with patch.object(accounts, "report_scope", lambda *_: SimpleNamespace(mentions=SimpleNamespace(described={world}))):
+            self.assertEqual(told(result, owner, owner), [(f"monde {world}", None)])
+            self.assertEqual(told(result, foe.owner, owner), [])
+            same = next(p for p in self.players if p not in (owner, foe.owner))
+            other = next(f for f in result.phase("13").fleets if f.owner not in (None, foe.owner) and f.id != foe.id)
+            armed = self.renumbered(result, other.id, world, world, vc=9, peaceful=False, owner=same)
+            self.assertEqual(told(armed, owner, owner), [(None, None)])
+            # Une flotte du même joueur que la victime n'a pas pu l'embusquer : c'est le monde.
+            mine = self.renumbered(result, other.id, world, world, vc=9, peaceful=False, owner=foe.owner)
+            self.assertEqual(told(mine, foe.owner, foe.owner), [(f"monde {world}", None)])
 
     def test_des_pertes_sous_deux_tireurs_tus_s_additionnent(self):
         facts = [accounts.Fact("4", "perte_vp_combat", "4", "Noé", None, n) for n in (3, 2)]

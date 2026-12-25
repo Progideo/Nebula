@@ -128,6 +128,7 @@ def _facts(result: Resolution, player: str) -> tuple[Fact, ...]:
     final_fleets = {f.id: f.world for f in result.final.fleets}
     final_owner = {w.id: w.owner for w in result.final.worlds}
     own_targets = {e.target for e in result.events if e.kind == "tir_flotte" and e.player == player}
+    emptied = {e.subject for e in result.events if e.kind == "monde_vide_apres_tir"}
     ambushed, found = {}, []
 
     def battery(ident):
@@ -137,16 +138,17 @@ def _facts(result: Resolution, player: str) -> tuple[Fact, ...]:
     def ambusher(ident, world, victim):
         """(tireur, joueur) d'une embuscade. L'évènement donne un numéro de flotte ou celui du monde, pour ses VI et VP."""
         fleet = fleets.get(ident)
-        if fleet is not None and fleet.world != world:
-            fleet = None
         if ident != world:
-            return (ident, fleet.owner) if fleet is not None else (None, None)
-        if fleet is None or fleet.peaceful or not fleet.vc + fleet.vt:
-            return f"monde {world}", worlds[world].owner
+            return (ident, fleet.owner) if fleet is not None and fleet.world == world else (None, None)
         site = worlds[world]
-        if site.vi + site.vp and site.owner != victim:  # Un monde n'embusque pas les flottes de son propriétaire.
+        owner = None if world in emptied else site.owner  # Vidé par un tir, il est déjà neutre quand il embusque.
+        by_fleet = (fleet is not None and fleet.world == world and not fleet.peaceful and bool(fleet.vc + fleet.vt)
+                    and fleet.owner != victim)
+        if not by_fleet:
+            return f"monde {world}", owner
+        if site.vi + site.vp and owner != victim:
             # Même numéro, et les deux ont pu tirer : l'arme reste inconnue, le joueur aussi s'il y en a deux possibles.
-            return None, fleet.owner if fleet.owner == site.owner else None
+            return None, owner if fleet.owner == owner else None
         return ident, fleet.owner
 
     for e in result.events:
