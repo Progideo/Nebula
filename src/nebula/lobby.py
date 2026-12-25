@@ -41,6 +41,7 @@ class Result:
     history: tuple[int, ...]
     account: Optional[str]
     ended: datetime
+    played: bool = True  # Faux pour une place sans joueur (« Absent »).
 
 
 class LobbyError(ValueError):
@@ -214,7 +215,7 @@ class Lobby:
             # NBL-D419 : classement final de chaque partie terminée, gardé ici pour l'historique et les statistiques.
             db.execute("CREATE TABLE IF NOT EXISTS result (game INTEGER NOT NULL, pseudonym TEXT NOT NULL, role TEXT NOT NULL, "
                        "total INTEGER NOT NULL, position INTEGER NOT NULL, tied INTEGER NOT NULL, history TEXT NOT NULL, "
-                       "account TEXT, ended REAL NOT NULL, PRIMARY KEY (game, pseudonym))")
+                       "account TEXT, ended REAL NOT NULL, played INTEGER NOT NULL, PRIMARY KEY (game, pseudonym))")
 
     @classmethod
     def create(cls, access: AccessStore, base_url: str, administrator: str) -> "Lobby":
@@ -703,9 +704,10 @@ class Lobby:
             # Un compte supprimé depuis la fin ne se rattache pas : le classement garde son pseudonyme seul (NBL-D418).
             live = {account for account, in db.execute("SELECT account FROM member WHERE instr(address, '@') > 0")}
             ended = (game.deadline or _date(self._now())).timestamp()  # L'échéance du dernier tour, pas le moment de l'écriture.
-            db.executemany("INSERT INTO result VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+            db.executemany("INSERT INTO result VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
                 (number, s.player, s.role, s.total, s.position, int(s.tied), json.dumps(s.history),
-                 accounts.get(s.player) if accounts.get(s.player) in live else None, ended) for s in standings])
+                 accounts.get(s.player) if accounts.get(s.player) in live else None, ended, int(s.player in accounts))
+                for s in standings])
             return True
 
     def unrecorded(self) -> list[int]:
@@ -717,8 +719,8 @@ class Lobby:
     def results(self, number: int) -> list[Result]:
         """Classement final gardé d'une partie, du premier au dernier ; vide tant qu'elle n'est pas terminée."""
         with self._access._transaction() as db:
-            return [Result(*row[:5], bool(row[5]), tuple(json.loads(row[6])), row[7], _date(row[8])) for row in db.execute(
-                "SELECT game, pseudonym, role, total, position, tied, history, account, ended FROM result WHERE game = ? "
+            return [Result(*row[:5], bool(row[5]), tuple(json.loads(row[6])), row[7], _date(row[8]), bool(row[9])) for row in db.execute(
+                "SELECT game, pseudonym, role, total, position, tied, history, account, ended, played FROM result WHERE game = ? "
                 "ORDER BY position, pseudonym", (number,))]
 
     def _mail(self, db, account: str, subject: str, text: str) -> None:

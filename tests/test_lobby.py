@@ -610,7 +610,8 @@ class GamesTests(SiteCase):
         self.site.advance()
         late = self.lobby.results(1)
         self.assertEqual({r.ended for r in late}, {ended})  # La date de fin, pas celle de l'écriture.
-        self.assertEqual(sum(r.account is None for r in late), 1)  # Le compte supprimé entre-temps ne se rattache pas.
+        self.assertEqual(sum(r.account is None for r in late), 1)
+        self.assertTrue(all(r.played for r in late))  # Joué, même sans compte aujourd'hui.  # Le compte supprimé entre-temps ne se rattache pas.
         self.assertNotIn(gone, {r.account for r in late})
         results = self.lobby.results(1)  # NBL-D419 : le classement complet est gardé, montré et envoyé.
         self.assertEqual(len(results), 7)
