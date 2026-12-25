@@ -9043,7 +9043,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Aucun ordre perdu** : les ordres proposés restent ceux du dépôt. Ceux qu'aucune icône ne réclame vont sous « Autres ordres du monde ».
   Sur un monde qui n'est pas au joueur, la fiche rappelle qu'ils ne valent que s'il est pris avant leur phase.
 - **Sans script** : une icône est l'étiquette d'un bouton radio ; tout s'ouvre et se ferme sans script. Le script ajoute les boutons −, + et Max.
-- **Max** : une aide de saisie tirée du rapport, moins ce que le brouillon engage déjà ; en recherche, jusqu'au dernier niveau. Le contrôle du dépôt reste seul juge.
+- **Max** : une aide de saisie tirée du rapport, moins les UP et les transferts déjà préparés ; en recherche, jusqu'au dernier niveau. Le contrôle du dépôt reste seul juge.
 - **Tests** : `tests/test_fiche_monde.py`, `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
 
 ## Hors périmètre de la référence documentaire

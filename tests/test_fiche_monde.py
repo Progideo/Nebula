@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import partie_complete_mesure as pm
 import parties_entieres_mesure as whole
+from nebula._board_html import order_row
 from nebula._board_icons import _BY_ACTION
 from nebula._board_web import Board
 from nebula._deposit_html import _time
@@ -123,17 +124,21 @@ class PanelTests(unittest.TestCase):
 
     def test_max_de_recherche_s_arrete_au_dernier_niveau(self):
         desk, world, order = self.offer(Action.RESEARCH_RAD, keep=lambda d, w, c: w.id in {x.id for x in owned_worlds(d.view)})
-        _, terms, credit = desk.research[Action.RESEARCH_RAD]
-        room = (terms.maximum - credit.level) * terms.cost - credit.retained_up
-        most = self.most(world_panel(desk, world), f"o-monde-{Action.RESEARCH_RAD.value}")
-        self.assertLessEqual(most, room)
-        ready = self.prepared(desk, replace(order, amount=room))
-        self.assertEqual(self.most(world_panel(ready, world), f"o-monde-{Action.RESEARCH_RAD.value}"), 0)
+        category, terms, credit = desk.research[Action.RESEARCH_RAD]
+        near = {Action.RESEARCH_RAD: (category, terms, replace(credit, level=terms.maximum - 1, retained_up=1))}
+        room, ident = terms.cost - 1, f"o-monde-{Action.RESEARCH_RAD.value}"
+        with patch.object(type(desk), "research", property(lambda _: near)):
+            self.assertEqual(self.most(world_panel(desk, world), ident), room)
+            for ready in (1, room):  # Préparées sur un autre monde : le niveau est au joueur.
+                elsewhere = self.prepared(desk, replace(order, subject="ailleurs", amount=ready))
+                self.assertEqual(self.most(world_panel(elsewhere, world), ident), room - ready)
 
     def test_ordres_prepares_lisibles_apres_la_cloture(self):
         desk, world, order = self.offer(Action.PLUNDER_WORLD, amount=None)
         ready = self.prepared(desk, order)
         self.assertRegex(world_panel(ready, world), r'for="p-autres"[^>]*>.*?<span class="badge">1<')
+        self.assertIn('id="p-aucune" aria-label="Aucun détail"', world_panel(ready, world))
+        self.assertNotIn("<svg", order_row(ready, order))  # L'icône reste à la fiche.
         closed = world_panel(replace(ready, open=False), world)
         self.assertIn('data-ordre="a"', closed)
         self.assertNotIn("Enlever", closed)

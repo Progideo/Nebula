@@ -276,6 +276,8 @@ body.page .tableau table { font-size: .93rem; }
 }
 @media (max-width: 30rem) {
   .monde-tete { gap: .4rem; } .monde-tete h2 { font-size: 1.1rem; } .planete { width: 2.6rem; height: 2.6rem; }
+  .flottes-tuiles .tuile { column-gap: .35rem; padding: .45rem; } .flottes-tuiles .tuile strong { font-size: .9rem; }
+  .monde-tete { flex-wrap: wrap; } .monde-tete > div:first-of-type { min-width: 6.5rem; }
 }
 @media (prefers-reduced-motion: no-preference) { .map .monde { transition: opacity .15s; } }
 """
@@ -518,7 +520,9 @@ SCRIPT = r"""
     zoomer(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) / 300), e.clientX - c.left, e.clientY - c.top);
   }, { passive: false });
   document.addEventListener("keydown", e => {
-    const ouverte = e.key === "Escape" && $(".bascule[name=piece]:checked:not(#p-aucune)");
+    // Dans un champ, Échap garde son sens : il ne ferme pas la fiche.
+    const saisie = document.activeElement.matches("select, textarea, input:not([type=radio], [type=checkbox])");
+    const ouverte = e.key === "Escape" && !saisie && $(".bascule[name=piece]:checked:not(#p-aucune)");
     if (ouverte) {
       $("#p-aucune").checked = true; tous(".choix:checked").forEach(c => { c.checked = false; });
       ouverte.focus(); montrer(); return;
