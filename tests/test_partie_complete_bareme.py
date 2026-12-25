@@ -276,7 +276,8 @@ class SceneTests(unittest.TestCase):
             # Sans l'oracle de `resolve` : il lit les évènements, qui ne portent que le numéro de l'auteure.
             result = resolve_turn(scene, M.frozen(scene, (route,)), M.rm.seeded_draws(5))
             by = [(e.target, e.amount) for e in result.events if e.kind == "perte_vc_embuscade"]
-            self.assertEqual(sorted(by), sorted([(ident, 40), (site, 30)]))
+            # À numéro égal, la part de la flotte est publiée avant celle du monde ; sinon dans l'ordre des numéros.
+            self.assertEqual(by, [(site, 40), (site, 30)] if ident == site else sorted([(ident, 40), (site, 30)]))
             found.append((self.motives(result, owner)["vaisseaux_detruits"], self.motives(result, author)))
         self.assertEqual(found, [(60, {})] * 2)
 
