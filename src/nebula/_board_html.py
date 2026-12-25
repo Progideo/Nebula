@@ -87,6 +87,29 @@ def url(route: str, **values) -> str:
 # --------------------------------------------------------------------------------------------------- en-tête
 
 
+def sending(desk) -> tuple[str, str]:
+    """Couleur et mots du bouton d'envoi (NBL-D415) : rouge, rien d'envoyé ; orange, à compléter ou à corriger ; vert, tout semble bon."""
+    if desk.sent == "jamais":
+        return "rouge", "rien d’envoyé"
+    orders = desk.draft.orders
+    errors = [d.orders for d in desk.review.diagnostics if d.severity == "erreur"]
+    if errors:  # Un refus d'ensemble ne nomme aucun ordre.
+        wrong = len(set().union(*errors))
+        return "orange", f"{plural(wrong, 'ordre')} à corriger" if wrong else "ordres à corriger"
+    if desk.sent == "modifie":
+        return "orange", "modifiés depuis l’envoi"
+    if not orders:
+        return "orange", "zéro ordre envoyé"
+    if desk.exposures or _meva_overflows(desk.view, orders):
+        return "orange", "envoyés, à vérifier"
+    # Une flotte vide ne peut rien faire d'elle-même : son rappel ne rend pas les ordres incomplets.
+    empty = {f.id for f in desk.view.own_fleets if not f.vc + f.vt}
+    missing = sum(not (r.kind == "flotte" and r.subject in empty) for r in desk.reminders)
+    if missing:
+        return "orange", f"envoyés, {plural(missing, 'rappel')} à voir"
+    return "vert", "envoyés, encore modifiables"
+
+
 def header(desk, active: str) -> str:
     links = [("carte", "Carte"), ("bilan", "Compte rendu"), ("joueurs", "Joueurs")]
     if desk.may_talk:
@@ -107,9 +130,8 @@ def header(desk, active: str) -> str:
         state = f"Ordres du tour {desk.context.number:02d} · " + (f"jusqu’au {when}" if desk.open else "tour clos, calcul en cours")
         if desk.open:
             count = len(desk.draft.orders)
-            status = ("envoyés" if desk.sent == "a-jour" else "modifiés depuis l’envoi" if desk.sent == "modifie"
-                      else "pas encore envoyés")
-            send = (f'<a class="envoyer {desk.sent}" href="{desk.base}/envoi">Envoyer mes ordres ({count})'
+            colour, status = sending(desk)
+            send = (f'<a class="envoyer {colour}" href="{desk.base}/envoi">Envoyer mes ordres ({count})'
                     f'<small>{status}</small></a>')
     return (f'<header id="entete"><a class="marque" href="{desk.base}/carte">Nebula</a><nav aria-label="Écrans">{nav}</nav>'
             f'<p class="etat"><strong>{escape(desk.report.knowledge.player)}</strong>{role}<br>{state}</p>{send}'
@@ -460,7 +482,7 @@ def unsent_notice(desk) -> str:
     text = ("Vous avez changé vos ordres depuis l’envoi. À la clôture, c’est l’ancien envoi qui comptera."
             if desk.sent == "modifie" else
             f"{plural(count, 'ordre')} au brouillon, rien d’envoyé. Sans envoi, rien ne sera joué à la clôture.")
-    return f'<p class="non-envoye"><strong>{text}</strong> <a href="{desk.base}/envoi">Relire et envoyer</a></p>'
+    return f'<p class="non-envoye{" rouge" if desk.sent == "jamais" else ""}"><strong>{text}</strong> <a href="{desk.base}/envoi">Relire et envoyer</a></p>'
 
 
 def report_tab(desk) -> str:

@@ -29,7 +29,7 @@ body.page main { max-width: 84rem; margin: 0 auto; }
 .envoyer, .principal, a.principal, button.principal { background: var(--accent); color: #07111d; font-weight: 700; }
 .envoyer { text-align: center; line-height: 1.2; }
 .envoyer small { display: block; font-weight: 500; }
-.envoyer.modifie, .envoyer.jamais { background: #ffd287; }
+.envoyer.rouge { background: #b3261e; color: #fff; } .envoyer.orange { background: #ffab40; } .envoyer.vert { background: #6fdc8c; }
 button.principal:disabled { opacity: .45; cursor: not-allowed; }
 .bouton:not(.principal) { border: 1px solid var(--accent); padding: .25rem .6rem; }
 .discret { border-color: transparent; background: none; color: var(--muted); font-size: .85rem; text-decoration: underline; }
@@ -248,6 +248,7 @@ body.page section { margin-bottom: .8rem; }
 .texte { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); padding: .8rem; border-radius: .5rem; }
 .legend .mark { flex: none; }
 .non-envoye { border: 1px solid #ffd287; border-radius: .4rem; padding: .45rem .7rem; color: #ffd287; }
+.non-envoye.rouge { border-color: #ff8a80; color: #ffaaa1; }
 .non-envoye a { white-space: nowrap; }
 .reperes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .6rem; }
 .reperes li { background: var(--panel); border: 1px solid var(--border); border-radius: .55rem; padding: .5rem .8rem; margin: 0; }
