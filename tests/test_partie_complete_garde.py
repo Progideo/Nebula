@@ -89,8 +89,10 @@ class CargoLossTests(unittest.TestCase):
     def test_unloading_after_a_probe_or_of_another_kind(self):
         probe = order("s", Action.PROBE_VC, "F", "B")
         full = OwnPosturedFleet("F", "A", 6, 0, 6, True)
+        # NBL-D488 : l'excédent se perd au poids 11 ; un déchargement passe donc avant.
         for unload in (Action.UNLOAD_MP, Action.UNLOAD_PC):
-            self.assertEqual(self.warned(full, probe, order("d", unload, "F"), own_car=1), ("s",))
+            self.assertEqual(self.warned(full, probe, order("d", unload, "F"), own_car=1), ())
+        self.assertEqual(self.warned(full, probe, own_car=1), ("s",))
         # Décharger les MP ne fait pas de place aux populations si tout part ensuite, et inversement.
         mixed = OwnPopulationFleet("F", "A", 6, 0, 2, True, 4)
         give = order("t", Action.TRANSFER_VC, "F", "F2", 4)
