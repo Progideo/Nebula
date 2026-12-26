@@ -4,6 +4,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, fields, replace
 from datetime import datetime
 from functools import lru_cache
+from hashlib import sha256
 import json
 from threading import Lock, local
 from typing import Optional, Union, get_args, get_origin, get_type_hints
@@ -327,8 +328,8 @@ def _reports_in_order(reports):
 
 _TURNS = ',"turns":['  # Les clés sont triées : les tours ferment le point de reprise.
 _KNOWN_GAMES = 4  # Parties gardées en lecture partielle : une grande partie avancée pèse plus de cent mégaoctets.
-# Texte avant les tours, propre à chaque partie → rang → (texte exact, compressé, et valeur immuable) du dernier point de reprise lu.
-_known_games: "OrderedDict[str, dict[int, tuple[bytes, _TurnState]]]" = OrderedDict()
+# Texte avant les tours, propre à chaque partie → rang → (taille et empreinte du texte exact, texte compressé, valeur immuable) lus en dernier.
+_known_games: "OrderedDict[str, dict[int, tuple[tuple[int, bytes], bytes, _TurnState]]]" = OrderedDict()
 _known_lock = Lock()
 
 
@@ -337,11 +338,16 @@ def _packed(text: str) -> bytes:
     return zlib.compress(text.encode("utf-8", "surrogatepass"), 1)
 
 
+def _mark(text: str) -> tuple[int, bytes]:
+    """Reconnaît un texte sans le garder ni le décompresser (NBL-D433)."""
+    return len(text), sha256(text.encode("utf-8", "surrogatepass")).digest()
+
+
 def _unpacked(packed: bytes) -> str:
     return zlib.decompress(packed).decode("utf-8", "surrogatepass")
 
 
-def _known_turns(game: str) -> dict[int, tuple[bytes, _TurnState]]:
+def _known_turns(game: str) -> dict[int, tuple[tuple[int, bytes], bytes, _TurnState]]:
     with _known_lock:
         turns = _known_games.setdefault(game, {})
         _known_games.move_to_end(game)
@@ -382,7 +388,7 @@ def capture(app: GameTurns, plans: dict[int, RandomPlan]) -> str:
                                tuple(sorted(app._administrators)), app._referee, _reports_in_order(initial), ()))
     texts, kept = [shell[:-2]], _known_turns(shell[:-2])
     for rank, turn in enumerate(timeline):
-        packed, known = kept.get(rank, (b"", None))
+        _, packed, known = kept.get(rank, (None, b"", None))
         if rank:
             texts.append(",")
         texts.append(_unpacked(packed) if known is not None and _same_turn(turn, known) else _dumps(turn))
@@ -520,18 +526,17 @@ def _read_checkpoint(payload: str) -> _Checkpoint:
     turns, position = [], len(head) + len(_TURNS)
     while True:
         rank = len(turns)
-        packed, turn = kept.get(rank, (b"", None))
-        text = _unpacked(packed) if packed else ""
-        if text and payload.startswith(text, position) and payload.startswith((",", "]"), position + len(text)):
-            end = position + len(text)
-        else:
+        mark, _, turn = kept.get(rank, ((0, b""), b"", None))
+        end = position + mark[0]
+        if not (mark[0] and payload.startswith((",", "]"), end) and _mark(payload[position:end]) == mark):
             value, end = _JSON.raw_decode(payload, position)
             _reading.values = {}
             try:
                 turn = _decode(_TurnState, value)
             finally:
                 _reading.values = None
-            kept[rank] = _packed(payload[position:end]), turn
+            text = payload[position:end]
+            kept[rank] = _mark(text), _packed(text), turn
         turns.append(turn)
         if payload.startswith("]}", end) and end + 2 == len(payload):
             break

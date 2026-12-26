@@ -9301,6 +9301,15 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Sans effet** sur le format du fichier ni sur les contrôles de la reprise.
 - **Tests** : `tests/test_reprise_partielle.py`.
 
+## NBL-D433 — Envois rapprochés dans une grande partie (acceptée le 26 décembre 2026)
+
+- **Origine** : répétition générale à 24 joueurs. Au quinzième tour, huit envois simultanés faisaient attendre le dernier jusqu'à vingt secondes.
+- **Cause** : chaque envoi relit deux fois la partie, et refaisait à chaque fois l'empreinte de l'instantané de tous les tours.
+- **Décision** : le début de l'empreinte d'un lot, qui ne dépend que de l'instantané, ne se calcule qu'une fois par instantané. Un tour inchangé est reconnu
+  à la taille et à l'empreinte SHA-256 de son texte, au lieu d'une comparaison caractère par caractère (NBL-D403).
+- **Sans effet** sur les empreintes elles-mêmes, le format du fichier et les contrôles.
+- **Tests** : `tests/test_reprise_partielle.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

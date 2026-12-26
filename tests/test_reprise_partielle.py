@@ -1,6 +1,8 @@
 """NBL-D403 : la lecture partielle rend exactement la lecture entière, et ne masque aucune altération."""
 
+from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,7 +10,7 @@ from typing import Union
 import unittest
 from unittest.mock import patch
 
-from nebula import _checkpoint
+from nebula import _checkpoint, turns
 from nebula.durable import DurableGame
 from nebula.service import Settings, advance, create_game
 from nebula.start_setup import CLASSIC_ROLES
@@ -65,6 +67,16 @@ class PartialReadTests(unittest.TestCase):
         read = _checkpoint._decoder(tuple[Union[bool, int], ...])
         self.assertEqual([type(v) for v in (*read([1, 0]), *read([True, False]))], [int, int, bool, bool])
         self.assertIs(read([1000, 0]), read([1000, 0]))
+
+    def test_l_empreinte_d_un_lot_ne_change_pas(self):
+        """NBL-D433 : l'empreinte commencée d'avance est celle du texte entier."""
+        initial = _checkpoint._read_checkpoint(self.payloads[2]).turns[0].initial
+        fields = {name: value for name, value in asdict(initial).items() if value is not None}
+        whole = json.dumps(("nebula/lot-gele/1", fields, "fin"), sort_keys=True, separators=(",", ":")).encode("ascii")
+        for _ in range(2):
+            begun = turns._snapshot_digest(initial).copy()
+            begun.update(b'"fin"]')
+            self.assertEqual(begun.hexdigest(), sha256(whole).hexdigest())
 
     def test_deux_parties_ne_se_chassent_pas(self):
         other = self.payloads[2].replace("Joueur 1", "Joueuse 1")
