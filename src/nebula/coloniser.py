@@ -5957,6 +5957,14 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
     # Lot M4 : les convertis arrivés rejoignent ceux de leur Foi. Plusieurs Foi
     # présentes attendent le conflit de l'étape « Conversion » (NBL-D54), sauf dans `complet/1` (NBL-D474).
     contested = {}
+
+    def robots_lose(ident) -> bool:
+        """Dans l'original, les Foi se départagent avant de compter les morts si les humains l'emportent, sinon jamais."""
+        humans, robots = worlds[ident].population, robots_in[ident] + built_robots[ident]
+        if ident in robotized:
+            humans, robots = humans_on_robots[ident], robots + humans
+        return 4 * robots < humans
+
     for target, faiths in sorted(arriving.items()):
         present = Counter(faiths)
         if target in converts:
@@ -5964,7 +5972,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             present[faith] += count
         if len(present) == 1:
             converts[target] = next(iter(present.items()))
-        elif complete_supported(state.profile):
+        elif complete_supported(state.profile) and robots_lose(target):
             converts[target] = _settle_arrival(state, target, present, events, draw)
         else:
             contested[target] = present
@@ -6000,6 +6008,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if faith_deaths:
             _apply_faith_deaths(events, before_robots, humans_here, converts, contested, jihad_targets(ledger), martyrs)
     if complete_supported(state.profile):
+        for target in sorted(contested):  # Des humains restent après une victoire des robots : NBL-D474 vaut aussi pour eux.
+            converts[target] = _settle_arrival(state, target, contested[target], events, draw)
+        contested.clear()
         _credit_arrival_kills(events, before_kills, exposed, garrisons, robot_forces, home_built)
     for ident, count in sorted(arriving_built.items()):
         # R02 § VIII.1 p. 46 : « Les robots qui ont été construits en 3. sont également comptés comme

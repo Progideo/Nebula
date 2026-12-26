@@ -74,6 +74,22 @@ class FaithTests(SourceCase):
             self.assertEqual(set(found), winners)
 
 
+    def test_les_foi_ne_se_departagent_pas_quand_les_robots_l_emportent(self):
+        roles = tuple(replace(p, role="missionnaire") if p.id == self.empire else p for p in self.state.players)
+        rich = dict(population=20, cap=40, industries=15, mp=15)
+        for robots, both in ((3, False), (15, True)):
+            with patch.object(self, "state", replace(self.state, players=roles)):
+                state = self.build({self.home: rich, self.near: dict(self.neutral, vp=0, population=20), self.factory: dict(population=30, cap=60, industries=30, mp=30)},
+                                   converts=tuple(sorted((Converts(self.home, self.empire, 9), Converts(self.near, self.missionary, 8)), key=lambda c: c.world)),
+                                   robots=tuple(sorted({*self.state.robots, self.factory})))
+            state = replace(state, worlds=tuple(replace(w, links=tuple(sorted({*w.links, end}))) if end else w for w in state.worlds
+                                                for end in [{self.factory: self.near, self.near: self.factory}.get(w.id)]))
+            result = self.resolve(state, Order("a", self.empire, A.EMIGRATE_CONVERTS, self.home, self.near, 8),
+                                  Order("b", self.robotron, A.EMIGRATE_ROBOTS, self.factory, self.near, robots))
+            martyrs = {p for p in (self.empire, self.missionary) if self.points(result, p, "martyrs")}
+            self.assertEqual((len(martyrs) == 2, any(e.kind == "conflit_de_foi" for e in result.events)), (both, not both))
+
+
 class FireTests(SourceCase):
     # NBL-D438
     def test_chaque_tir_marque_ce_qu_il_detruit_a_son_tour(self):

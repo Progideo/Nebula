@@ -23,18 +23,18 @@ from nebula import _board_map
 from nebula._board_paths import Danger, best_path, dangers, distances
 from nebula._board_place import between
 from nebula._board_html import fleet_notice, sending
-from nebula._board_web import Board, _arranged
+from nebula._board_web import Board, _arranged, _noted
 from nebula._faith_odds import needed, outcomes
 from nebula._player_map import connections
 from nebula._send_checks import Reminder
-from nebula._sheets import Sheet, merged, on_map
+from nebula._sheets import Sheet, merged, on_map, received_list, sheet_of
 from nebula.galaxy import GalaxySpec, generate_galaxy
 from nebula._board_style import BOARD_STYLE, POLICY, SCRIPT, _digest
-from nebula.annexes import AnnexError, Annexes, PlayerNote, WorldNote
+from nebula.annexes import AnnexError, Annexes, PlayerNote, SheetRow, WorldNote
 from nebula.coloniser import COMPLETE_PROFILE, Action, Order
 from nebula.durable_drafts import DurableDraftStore
 from nebula.forecast import ForecastUnavailable
-from nebula.knowledge import BlackHoleIntel, DetailedFleet, Knowledge, OwnPosturedFleet, WorldDetails, WorldIntel, validate
+from nebula.knowledge import BlackHoleIntel, BombedWorldIntel, DetailedFleet, Knowledge, OwnPosturedFleet, WorldDetails, WorldIntel, validate
 from nebula.nbt import NbtError, clean, decode, parse
 from nebula.publication import PlayerAccessDenied
 from nebula.service import GameSource, Settings, advance, back_up, build_site, create_game, entry_link
@@ -745,17 +745,22 @@ class BoardTests(unittest.TestCase):
 
     def met(self, *names):
         """Ces joueurs se sont rencontrés ; les autres, personne."""
-        reading, both = GameSource.report, set(names)
+        reading, turning, both = GameSource.report, GameSource.player_turn, set(names)
+        meet = lambda view: replace(view, encounters=tuple(sorted(both - {view.player})) if view.player in both else ())
 
         def report(source, account, turn=None):
             found = reading(source, account, turn)
-            others = tuple(sorted(both - {found.knowledge.player})) if found.knowledge.player in both else ()
-            return replace(found, knowledge=replace(found.knowledge, encounters=others), known_names=None)
+            view = meet(found.knowledge)
+            return replace(found, knowledge=view, known_names=found.known_names and replace(found.known_names, names=view.encounters))
+
+        def player_turn(source, account):
+            context = turning(source, account)
+            return replace(context, knowledge=meet(context.knowledge))
 
         def authorize(source, account, recipients):
             if not {self.accounts()[account], *recipients} <= both:
                 raise PlayerAccessDenied()
-        return patch.multiple(GameSource, report=report, authorize_exchange=authorize)
+        return patch.multiple(GameSource, report=report, player_turn=player_turn, authorize_exchange=authorize)
 
     def test_envoyer_la_fiche_d_un_monde_et_l_ajouter_a_sa_carte(self):
         with self.met("Ariane", "Bellatrix"):
@@ -787,7 +792,10 @@ class BoardTests(unittest.TestCase):
             self.assertIn("vous ne pouvez pas encore le viser", board)
             self.assertNotIn('action="/carte/envoyer"', board.partition("fiche-recue")[2])  # Une fiche reçue ne se renvoie pas.
             # Ni les ordres ni le placement des mondes ne la connaissent.
-            self.assertNotIn(f'<option value="{hers}"', self.call("/carte", name="Bellatrix")["body"])
+            own = self.call("/carte", name="Bellatrix")["body"]
+            self.assertIn("<option value=", own)
+            self.assertNotIn(f'<option value="{hers}"', own)
+            self.assertIn(f"monde={hers}", self.call(f"/carte?cherche={hers}", name="Bellatrix", follow=False)["headers"]["Location"])
             self.assertNotIn(f'data-monde="{hers}"', self.call("/carte?placer=oui", name="Bellatrix")["body"])
             self.assertIn("reçu de Ariane", self.call("/joueurs?joueur=Ariane", name="Bellatrix")["body"])
             self.assertIn("n’est pas possible", self.call("/messages/fiche", add | {"jeton": next(
@@ -803,6 +811,24 @@ class BoardTests(unittest.TestCase):
         self.assertEqual({ident: s.turn for ident, s in found.items()}, {"2": 5, "7": 1})  # À date égale, la sienne reste.
         newer = merged(view, on_map(view, (sheet("1", 5, 5),)))
         self.assertEqual([(w.links, w.coordinates, w.details.owner) for w in newer.worlds if w.id == "1"], [(("2", "9"), (3, 3), "lui")])
+
+    def test_la_fiche_ne_garde_ni_la_classe_ni_les_flottes(self):
+        report = self.home("Ariane")
+        site = report.knowledge.own_fleets[0].world
+        self.assertTrue(next(w for w in report.knowledge.worlds if w.id == site).details.own_role)
+        found = sheet_of(SheetRow(1, "compte", site, 0, NOW, False), report)
+        self.assertEqual((found.world.details.own_role, found.fleets, found.sender), ("", (), "Ariane"))
+        bombed = Sheet(1, "lui", 3, NOW, BombedWorldIntel("4", 3, (), None, held("lui")), (), True)
+        desk = SimpleNamespace(base="", view=report.knowledge, sheets=(bombed,), link=lambda **_: "#", ticket=lambda _: "")
+        self.assertIn("Monde bombé", received_list(desk))
+
+    def test_une_fiche_ne_deplace_pas_ses_propres_mondes(self):
+        view = Knowledge("p", "moi", 6, 3, (world("1", 6, ("2", "3", "4"), held("moi")), world("2"), world("3"), world("4")), (), ())
+        given = Sheet(1, "lui", 6, NOW, world("0", 6, ("1", "2", "3", "4"), held("lui", vp=50)), (), True)
+        plan = _board_map.layout(view.worlds, {})
+        notes = _noted(_board_map.Scene(view), plan, plan.grid)
+        shown = _board_map.layout(merged(view, {"0": given}).worlds, notes).grid
+        self.assertEqual({w: shown[w] for w in plan.grid}, plan.grid)
 
     def test_fiche_d_un_adversaire(self):
         with self.met("Ariane", "Bellatrix"):

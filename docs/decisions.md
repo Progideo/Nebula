@@ -9683,6 +9683,8 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 
 - **Code d'origine** : le conflit de Foi est résolu une première fois à la fin des émigrations et des déchargements, puis à l'étape de conversion.
 - **Règle** (`complet/1`) : la même. Les convertis d'une Foi perdante redeviennent des non-convertis avant les chargements et les combats. Remplace NBL-D54 sur ce point.
+- **Avec des robots** : si les humains l'emportent, les Foi se départagent avant de compter les morts, et seule la gagnante a des martyrs. Si les robots l'emportent, il n'y a pas de tirage : chaque Foi a les siens
+  (NBL-D334).
 - **Pas repris** : un monde neutre dont les convertis arrivés égalent par hasard la population d'avant leur arrivée passe aussitôt à leur Foi dans l'original. C'est jugé comme un défaut du programme.
 - **Tests** : `tests/test_regles_code_source.py` (`FaithTests`).
 

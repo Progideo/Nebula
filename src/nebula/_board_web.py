@@ -454,14 +454,15 @@ class Board:
         desk = self.desk(base, account, None if turn is None else _number(turn))
         report, view = desk.report, desk.view
         shown = None if desk.current else view.turn
-        index = search_index(report)
+        received = on_map(view, desk.sheets) if desk.current else {}
+        known = {w.id for w in view.worlds}
+        index = [*search_index(report), *((f"Monde {ident} · {origin(sheet)}", ident, None) for ident, sheet in received.items() if ident not in known)]
         if "cherche" in values:
             found = search(index, values["cherche"])
             if found is None:
                 return self._go(f"{base}/carte", tour=shown, avis="introuvable")
             return self._go(f"{base}/carte", tour=shown, monde=found[0], flotte=found[1])
         worlds = {w.id: w for w in view.worlds}
-        received = on_map(view, desk.sheets) if desk.current else {}
         selected = values.get("monde") or None
         if selected not in worlds and selected not in received and selected is not None:
             # Monde inconnu à ce tour : l'écran reste utilisable, sans dire si ce monde existe.
@@ -496,8 +497,11 @@ class Board:
             scene = replace(scene, placing=placing, reachable=None)
             if scene.proposed is None:
                 spot = lambda x, y: desk.link(placer=placing, x=x, y=y) if placing else None
-        elif plan is None and received:  # Ni les ordres ni la place des mondes ne s'appuient sur les fiches reçues.
-            scene = replace(scene, view=merged(view, received), received={ident: origin(sheet) for ident, sheet in received.items()})
+        elif plan is None and received:  # Pour l'affichage seul : les mondes du joueur gardent leur place.
+            whole, place = merged(view, received), layout(view.worlds, scene.notes)
+            scene = replace(scene, view=whole, received={ident: origin(sheet) for ident, sheet in received.items()},
+                            risks=dangers(whole, report.foreign_fleets, desk.player_notes),
+                            notes=_noted(scene, place, place.grid))
         panel = (html.proposal_panel(desk, proposal) if scene.proposed is not None else html.place_panel(desk, scene, world, cell) if placing is not None else "" if world is None else
                  html.route_panel(desk, plan) if plan is not None else world_panel(
             desk, world, fleet=values.get("flotte"),

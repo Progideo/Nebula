@@ -126,7 +126,7 @@ class ShieldFireTests(TacticsCase):
         self.assertEqual(why, {"v": "cible_vide"})
 
     def test_un_monde_ou_deux_foi_se_rencontrent(self):
-        # Une émigration de convertis d'une autre Foi arrive au poids 5 ; le conflit de Foi n'a lieu qu'en fin de tour.
+        # Une émigration de convertis d'une autre Foi arrive au poids 5 ; les deux Foi se départagent aussitôt (NBL-D474).
         rival = self.role["marchand"]
         roles = tuple(replace(p, role="missionnaire") if p.id == rival else p for p in self.state.players)
         state = replace(self.build(
@@ -141,7 +141,7 @@ class ShieldFireTests(TacticsCase):
         _, _, result, why = self.resolve(state, landing, self.own(A.FIRE_VP_CONVERTS))
         self.assertIsNone(why["v"])
         dead = {e.target: e.amount for e in result.events if e.kind == "convertis_tues_par_tir"}
-        self.assertEqual(set(dead), {self.missionary, rival})
+        self.assertEqual(set(dead), {next(e.player for e in result.events if e.kind == "conflit_de_foi" and e.phase == "5")})
         self.assertEqual(sum(dead.values()), self.lost(result, "populations_tuees_par_tir"))
         self.assertEqual({e.player: e.amount for e in result.events if e.kind == "martyrs_tir_populations"}, dead)
 

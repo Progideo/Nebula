@@ -1,6 +1,7 @@
 """Chances de conversion d'un monde en un tour, par le calcul même de la résolution (NBL-D475)."""
 
 from fractions import Fraction
+from html import escape
 from itertools import product
 from typing import Optional
 
@@ -66,13 +67,13 @@ def result(values: dict[str, int]) -> str:
                  + f'<td>{_span(ends) if ends else "aucun"}</td><td><strong>{percent(whole)}</strong></td></tr>')
     heads = "".join(f'<th scope="col">{text}</th>' for text in (
         "", *(("Garde le monde à sa Foi",) if duel else ()), "Convertis à la fin du tour" + (" si elle l’emporte" if duel else ""),
-        "Convertit tout le monde et le prend"))
+        "Convertit toute la population"))
     advice = ""
     if not duel:
         some, sure = needed(population, values["convertis"])
         advice = ("<p>Les convertis déjà présents suffisent à convertir le reste ce tour-ci.</p>" if not sure else
                   f"<p>Pour tout convertir en un tour : {sure} VC en guerre à coup sûr"
-                  + (f", une chance dès {some}" if some < sure else "") + ".</p>")
+                  + ("" if some == sure else f", une chance dès {some}" if some else ", mais c’est déjà possible sans aucun") + ".</p>")
     return f'<div class="tableau"><table><thead><tr>{heads}</tr></thead><tbody>{rows}</tbody></table></div>{advice}'
 
 
@@ -81,7 +82,7 @@ def section(base: str, values: dict[str, int], asked: bool) -> str:
                                             f'value="{values[name]}" required></label>')
     fields = [field(*row[:4]) for row in FIELDS]
     return ('<section id="conversion"><h2>Chances de conversion</h2><p>Quatre unités font un converti : les convertis déjà présents, les VC des flottes en '
-            'guerre du Missionnaire et, sur son propre monde, les VP. Le reste de la division donne une chance de plus. Les robots ne se convertissent pas.</p>'
+            'guerre du Missionnaire et, sur son propre monde, les VP. Le reste de la division donne une chance de plus. Un monde dont toute la population est convertie passe à sa Foi. Les robots ne se convertissent pas.</p>'
             f'<form method="get" class="simulateur" action="{base}/simulateur#conversion"><input type="hidden" name="calcul" value="conversion">'
             f'<fieldset><legend>Monde et Foi A</legend>{"".join(fields[:3])}</fieldset>'
             f'<fieldset><legend>Foi rivale, s’il y en a une</legend>{"".join(fields[3:])}</fieldset>'
@@ -114,4 +115,7 @@ def world_link(desk, world) -> str:
     values = link_values(desk, world)
     if values is None:
         return ""
-    return f'<p><a class="bouton" href="{url(f"{desk.base}/simulateur", calcul="conversion", **values)}#conversion">Chances de conversion</a></p>'
+    mine = desk.role == "missionnaire"
+    first = "la vôtre" if mine else f"celle de {escape(world.details.faith)}"
+    second = f", la Foi B celle de {escape(world.details.faith)}" if mine and "convertis_b" in values else ""
+    return f'<p class="muted">Dans ce calcul, la Foi A est {first}{second}.</p><p><a class="bouton" href="{url(f"{desk.base}/simulateur", calcul="conversion", **values)}#conversion">Chances de conversion</a></p>'

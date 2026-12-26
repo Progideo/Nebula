@@ -13,7 +13,7 @@ from ._board_paths import world_order
 from ._deposit_html import _time
 from ._draft_html import _hidden
 from ._player_map import world_status
-from ._report_html import foreign_fleet_text, world_facts
+from ._report_html import bombed_mark, foreign_fleet_text, world_facts
 from ._team import _shown
 from .knowledge import BlackHoleIntel, Knowledge, NamedWorldIntel
 from .publication import PublishedReport
@@ -82,7 +82,7 @@ def _content(desk, sheet: Sheet) -> str:
     fleets = "".join(f"<li>Flotte {escape(f.id)} · {escape(foreign_fleet_text(f) or 'contenu inconnu')}</li>"
                      for f in sorted(sheet.fleets, key=lambda f: world_order(f.id)))
     around = " ".join(f'<a href="{desk.link(monde=n)}">{escape(n)}</a>' if n in known else escape(n) for n in sorted(world.links, key=world_order))
-    return (f'<p class="muted">{escape(world_status(world, sheet.turn)[1])}</p><dl>{facts}</dl>'
+    return (f'<p class="muted">{escape(world_status(world, sheet.turn)[1])}</p>{bombed_mark(world)}<dl>{facts}</dl>'
             f'{f"<h4>Flottes vues au tour {sheet.turn:02d}</h4><ul>{fleets}</ul>" if fleets else ""}'
             f'{f"<p class=\"voisins\">Voisins : {around}</p>" if around else ""}')
 
