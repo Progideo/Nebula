@@ -368,7 +368,7 @@ _DIAGNOSTICS = {
     "propriete_du_marche_hors_tranche": "Ce marché est neutre ou peut changer de propriétaire ce tour : la livraison "
                                         "n’est pas encore prise en charge.",
     "cargaison_excedentaire_perdue": "Les vaisseaux restants n’auront pas la place de toute la cargaison : l’excédent "
-                                     "sera perdu, les MP d’abord, puis les populations et les robots.",
+                                     "sera perdu, réparti entre les MP, les populations et les robots à bord.",
     "mine_robotisee_main_d_oeuvre_hors_tranche": "Une avance minière sur ce monde robotisé demande assez de robots "
                                                  "pour ses industries et une extraction de 10 MP.",
 }

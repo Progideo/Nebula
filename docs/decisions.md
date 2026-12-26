@@ -9719,17 +9719,19 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 
 - **Origine** : Jean-Baptiste demande un nouveau test de similitude sur Ombres, Odysse et RECONF ; « Le code d'origine partout ». Mêmes tours et mêmes ordres rejoués par notre moteur et par le moteur 4.22 compilé, à
   hasard neutralisé (six tirages de chaque côté). Les parties elles-mêmes, avec les noms des joueurs, ne sont pas dans le dépôt. Seul `complet/1` change.
-- **NBL-D478, blocus** : les industries libres du tour sont celles de la fin du tour précédent, que montre le compte rendu. Une paix, une guerre ou une alliance déclarée ce tour ne change que l'activité de fin de tour.
+- **NBL-D478, blocus** : les industries libres du tour sont celles de la fin du tour précédent, que montre le compte rendu, même si la surpopulation tue ensuite des habitants. Une paix, une guerre ou une alliance déclarée ce tour ne change que l'activité de fin de tour.
 - **NBL-D479, MP insuffisantes** : les flottes du propriétaire du monde chargent d'abord, dans l'ordre de leurs numéros, chacune jusqu'au stock qui reste. Celles des autres joueurs se partagent le reste une MP à la fois,
-  au sort, à proportion de ce qui manque à chacune. Remplace le prorata de NBL-D05 et NBL-D29.
+  au sort, à proportion de ce qui manque à chacune (au plus le stock du monde). Remplace le prorata de NBL-D05 et NBL-D29.
 - **NBL-D480, populations insuffisantes** : les chargements de populations s'exécutent l'un après l'autre, dans l'ordre de saisie ; les robots de même. Remplace le partage au prorata de NBL-D122 et NBL-D396.
+  Pour une même flotte, MP et populations suivent aussi cet ordre ; des MP demandées gardent leur place à bord, même non obtenues.
 - **NBL-D481, embuscade et cadeau** : seul le cadeau ordonné par le propriétaire empêche sa flotte d'embusquer. Précise NBL-D463.
 - **NBL-D482, trésor chargé plusieurs fois** : accepté au dépôt ; les ordres s'exécutent dans l'ordre de saisie et l'auteur garde la main sur le trésor. Un Antiquaire finit donc sur la dernière flotte ; pour une autre
   classe, un trésor à bord ne va que vers un Antiquaire, et le premier chargement reste.
 - **NBL-D483, robots et bombe** : l'attaque de robots se résout d'abord, puis la bombe rase le monde qu'elle laisse. Un même joueur peut donner les deux ordres. Remplace l'ordre inverse de NBL-D239 et le refus de NBL-D101.
 - **NBL-D484, monde vu à l'arrivée** : une flotte renseigne son propriétaire sur le monde où elle arrive, même prise aussitôt par un Pirate ou perdue dans un trou noir. L'Explorateur en a les points de localisation.
 - **NBL-D485, Jihad** : les VP d'un Missionnaire qui tirent sur les convertis de la Foi visée par son Jihad ont le +4 en ATT, comme ses flottes.
-- **NBL-D486, monde vidé de ses robots** : si tous les robots d'un monde se transforment, il devient neutre aussitôt. Qui le repeuple dans le tour, même l'ancien propriétaire, le prend : compteur à 0, pas d'extraction.
+- **NBL-D486, monde vidé de ses robots** : si tous les robots d'un monde se transforment, il devient neutre aussitôt. Qui le repeuple dans le tour, même l'ancien propriétaire, le prend : compteur à 0, pas d'extraction. Les constructions
+  saisies après par l'ancien propriétaire, et ses ordres sur le plafond, sont refusés.
 - **NBL-D487, renforts de robots** : quand des robots rejoignent un monde déjà robotisé, le code d'origine recompte les robots libres pour l'extraction : aucun si les renforts sont au moins aussi nombreux que les libres,
   sinon les libres plus les renforts. Les archives de 2000 et 2001 ne suivaient pas encore cette règle ; le moteur 4.22 fait foi.
 - **NBL-D488, sondage** : la cargaison qui ne tient plus après l'envoi d'un VC en sondage se perd au poids 11. La flotte peut donc la décharger en entier avant. Précise NBL-D376.

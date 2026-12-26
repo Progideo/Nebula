@@ -65,7 +65,7 @@ def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dic
             free = fleet.vc + fleet.vt * players[order.player].car - fleet.cargo_mp
             if occupied is not None:
                 free -= occupied.get(fleet.id, 0)
-            available = free if allocate is not None else min(world.mp, free)
+            available = free if allocate is not None and one_by_one is None else min(world.mp, free)
         else:
             available = fleet.cargo_mp
         if available < 0:

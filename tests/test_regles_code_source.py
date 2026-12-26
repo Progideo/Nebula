@@ -224,6 +224,17 @@ class SameTurnTests(SourceCase):
             cargo = {c.fleet: c.count for c in result.population_cargo}
             self.assertEqual([cargo.get(i, 0) for i in order], [min(20, 15 * car), 20 - min(20, 15 * car)])
 
+    def test_mp_et_populations_d_une_flotte_suivent_l_ordre_de_saisie(self):
+        other = [f.id for f in self.state.fleets if f.owner == self.empire and f.id != self.guard][0]
+        crew = lambda i: Fleet(i, self.empire, self.home, 10, 0, 0, True)
+        people = lambda i: Order(f"n{i}", self.empire, A.LOAD_POPULATION, i)
+        mp = lambda i: Order(f"m{i}", self.empire, A.LOAD_MP, i)
+        state = self.build({self.home: dict(population=40, cap=60, industries=0, mp=10, mining=False)}, crew(self.guard), crew(other))
+        held = lambda *orders: {c.fleet: c.count for c in self.resolve(state, *orders).population_cargo}
+        self.assertEqual(held(people(self.guard), mp(self.guard)), {self.guard: 10})
+        # Les deux flottes ont demandé dix MP ; une seule les obtient, l'autre garde pourtant la place.
+        self.assertEqual(held(mp(self.guard), mp(other), people(self.guard), people(other)), {})
+
     # NBL-D481
     def test_seul_le_cadeau_du_proprietaire_leve_l_embuscade(self):
         state = self.build({self.near: self.open, self.far: self.open}, Fleet(self.guard, self.empire, self.home, 20, 0, 0, False),
@@ -294,6 +305,20 @@ class SameTurnTests(SourceCase):
         world = worlds[self.factory]
         self.assertEqual((world.owner, world.population, world.mp, world.possession_turns), (self.robotron, 4, 0, 0))
         self.assertNotIn(self.factory, result.robots)
+
+    def test_l_ancien_proprietaire_ne_construit_plus_sur_un_monde_vide(self):
+        state = self.build({self.factory: dict(population=20, cap=60, industries=20, mp=40)}, Fleet(self.army, self.robotron, self.factory, 1, 0, 0, True))
+        empty = Order("a", self.robotron, A.ROBOTS_TO_VC, self.factory, self.army, 20)
+        for action in (A.RAISE_POPULATION_CAP, A.BUILD_INDUSTRY, A.BUILD_VP, A.BUILD_ROBOTS):
+            result = self.resolve(state, empty, Order("b", self.robotron, action, self.factory, None, 1))
+            self.assertEqual({o.id: o.reason for o in result.outcomes}["b"], "possession_requise")
+        self.play(state, Order("b", self.robotron, A.BUILD_VP, self.factory, None, 1), empty)
+
+    # NBL-D478
+    def test_les_morts_de_l_ouverture_ne_reduisent_pas_la_production(self):
+        state = self.build({self.home: dict(population=50, cap=10, industries=50, mp=60, vi=0, vp=0)})
+        result = self.resolve(state, Order("a", self.empire, A.BUILD_VP, self.home, None, 50))
+        self.assertEqual(self.lost(result, "construction_vp"), 50)
 
     # NBL-D487
     def test_des_renforts_de_robots_occupent_les_robots_libres(self):

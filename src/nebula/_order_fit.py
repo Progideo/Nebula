@@ -33,6 +33,7 @@ def fit_orders(orders, worlds, fleets, players, converts, robotized, budgets, po
     ships = {ident: f.vc for ident, f in fleets.items()}
     progress = {}
     amounts, refused = {}, {}
+    gone = set()  # NBL-D486 : mondes dont tous les robots se sont transformés, neutres pour les ordres suivants.
 
     def fit(o):
         """Quantité possible, puis retrait de ce qu'elle consomme ; zéro : l'ordre est sans effet."""
@@ -103,5 +104,10 @@ def fit_orders(orders, worlds, fleets, players, converts, robotized, budgets, po
                 if not amounts[o.id]:
                     refused[o.id] = "robots_insuffisants"
                 continue
+            if o.subject in gone and CATALOGUE[o.action].phase in ("3", "4"):
+                refused[o.id] = "possession_requise"
+                continue
             fit(o)
+            if o.action in ROBOT_TRANSFORMS and not +people[o.subject]:
+                gone.add(o.subject)
     return tuple(replace(o, amount=amounts[o.id]) if o.id in amounts else o for o in orders if o.id not in refused), refused
