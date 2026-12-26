@@ -92,7 +92,7 @@ _CRUEL = (
     'est connu de tous. Les règles sont celles d’une partie standard, à ceci près :</p><ul>'
     '<li>aucune diplomatie : ni allié ou ennemi à déclarer, ni autorisation de charger, de décharger ou de piller, ni don de flotte ou de monde ;</li>'
     '<li>aucune flotte en paix : toutes restent en guerre et tendent leurs embuscades, sans pouvoir les annuler ;</li>'
-    '<li>ni message, ni carte montrée à un autre joueur ;</li>'
+    '<li>ni message, ni carte montrée, ni fiche de monde envoyée à un autre joueur ;</li>'
     '<li>des mondes plus peuplés, et des départs aussi égaux que possible à trois sauts à la ronde ;</li>'
     '<li>le score du premier et votre place dans le compte rendu des tours 10 et 15.</li></ul></section>')
 
@@ -123,6 +123,10 @@ def help_body(role=None, *, cruel: bool = False) -> str:
         '<li>Un monde qui garde un VI ou un VP ne se prend pas ainsi : il faut d’abord les détruire.</li>'
         '<li>Traverser un monde où un autre joueur est en guerre expose à une embuscade' + (" : aucune alliance n’est possible.</li>" if cruel else ", sauf s’il vous a déclaré allié.</li>") +
         '<li>Une flotte tire, se déplace, attaque avec des robots, largue une bombe ou est offerte : un seul de ces ordres par tour.</li></ul></section>'
+        + ("" if cruel else
+           '<section class="aide"><h2>Échanger avec les autres</h2><ul><li>Vous pouvez écrire à un joueur dès que vous l’avez rencontré, ou lui montrer votre carte.</li>'
+           '<li>Sur la fiche d’un monde, l’enveloppe lui envoie ce que votre rapport en dit. Il peut l’ajouter à sa carte ; il ne peut ni la modifier, ni la renvoyer.</li>'
+           '<li>Dans <strong>Joueurs</strong>, le nom d’un joueur ouvre sa fiche : ses mondes connus, ses flottes vues et vos notes.</li></ul></section>') +
         f'<section class="aide"><h2>Les sept classes</h2><p>Toutes, sauf le Robotron, perdent des points en détruisant des populations.{mine}</p>{class_list(known)}</section>'
         f'<section class="aide"><h2>Les mots du jeu</h2><dl>{words}</dl></section>'
         f'<section class="aide"><h2>La recherche</h2>{_research(known)}</section>'

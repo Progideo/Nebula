@@ -1,17 +1,19 @@
-"""NBL-D436 à NBL-D467 : règles relevées dans le code source du programme d'origine (`complet/1`)."""
+"""NBL-D436 à NBL-D474 : règles relevées dans le code source du programme d'origine (`complet/1`)."""
 
 import random
 import unittest
 from collections import Counter
 from dataclasses import replace
+from unittest.mock import patch
 
 from nebula import _thing_turn as thing
 from nebula._protection_turn import _halved_protection_losses
 from nebula._start_balance import surroundings, worth
 from nebula.coloniser import (
-    Action, Converts, Fleet, Order, PopulationCargo, RouteOrder, resolve_turn,
+    Action, Converts, Event, Fleet, Order, PopulationCargo, RouteOrder, resolve_turn,
 )
 from nebula._combat_turn import split_in_turn
+from nebula.conversion import resolve_faith, standing_faiths
 from nebula.launch import Seat, prepare_start
 from nebula.population import shared_opening_losses
 from nebula.publication import following_snapshot
@@ -36,6 +38,40 @@ class SourceCase(L2.OriginalCase):
 
     def points(self, result, player, motive):
         return self.motives(result, player).get(motive, 0)
+
+
+class FaithTests(SourceCase):
+    # NBL-D473
+    def test_les_foi_trop_faibles_sont_ecartees_l_une_apres_l_autre(self):
+        for before, after in (((10, 3, 3), (10,)), ((10, 5, 3), (10, 5)), ((30, 10), (30,)), ((31, 11), (31, 11)),
+                              ((12, 5, 5, 5, 5), (12, 5, 5, 5, 5)), ((60, 21, 10, 0), (60, 21)), ((4,), (4,)), ((0, 0), ())):
+            names = dict(zip("ABCDE", before))
+            self.assertEqual(standing_faiths(names), {n: v for n, v in names.items() if v in after and v}, before)
+        key = ("jeu", 1, "conversion", "conflit_de_foi", "N", 0)
+        certain = lambda *_: self.fail("aucun tirage attendu")
+        self.assertEqual(resolve_faith({"A": 10, "B": 3, "C": 3}, 50, key, certain, original=True).winner, "A")
+        self.assertEqual(resolve_faith({"A": 10, "B": 3, "C": 3}, 50, key, lambda k, n: 0).draws[0].bound, 24)
+
+    # NBL-D474
+    def test_des_convertis_de_deux_foi_se_departagent_a_l_arrivee(self):
+        rival = replace(self.state, players=tuple(replace(p, role="missionnaire") if p.id == self.empire else p for p in self.state.players))
+        own = next(w.id for w in self.state.worlds if w.owner == self.missionary)
+        rich = dict(population=20, cap=40, industries=15, mp=15)
+        for here, winners in ((3, {self.empire, self.missionary}), (12, {self.missionary})):
+            found = Counter()
+            for seed in range(12):
+                with patch.object(self, "state", rival):
+                    state = self.build({self.home: rich, own: rich, self.near: dict(self.neutral, vp=0, population=20)},
+                                       converts=tuple(sorted((Converts(self.home, self.empire, 9), Converts(self.near, self.missionary, here)), key=lambda c: c.world)))
+                order = Order("a", self.empire, A.EMIGRATE_CONVERTS, self.home, self.near, 3)
+                result = resolve_turn(state, M.frozen(state, (order,)), M.rm.seeded_draws(seed))
+                fights = [e for e in result.events if e.kind == "conflit_de_foi"]
+                self.assertEqual([(e.phase, e.subject) for e in fights], [("5", self.near)])
+                loser, lost = ((self.missionary, here) if fights[0].player == self.empire else (self.empire, 3))
+                self.assertIn(Event("5", "convertis_perdus", self.near, loser, fights[0].player, lost), result.events)
+                self.assertEqual(next(c.faith for c in result.converts if c.world == self.near), fights[0].player)
+                found[fights[0].player] += 1
+            self.assertEqual(set(found), winners)
 
 
 class FireTests(SourceCase):

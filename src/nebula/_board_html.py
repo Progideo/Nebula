@@ -15,7 +15,7 @@ from ._draft_html import _controls, _hidden, _label, _message, _meva_overflows, 
 from ._draft_route import encode_path
 from ._report_html import _report, foreign_fleet_text, own_fleet_text
 from ._send_checks import _FLEET_SUBJECTS
-from .annexes import MAX_CELL
+from .annexes import MAX_CELL, MAX_SHEETS
 from .coloniser import (
     BATTERY_FIRES, BUILD_ACTIONS, COMBAT_ACTIONS, CONVERT_EMIGRATIONS, MP_ACTIONS, POPULATION_CARGO_ACTIONS, POSTURES,
     PROTECTION_FIRES, ROBOT_ACTIONS, VESSEL_TRANSFERS, WORLD_FIRE_ACTIONS, WORLD_PROBES, Action, Order,
@@ -54,6 +54,9 @@ NOTICES = {
     "declare": ("ok", "Déclarations ajoutées au brouillon."), "message": ("ok", "Message anonyme remis."),
     "montree": ("ok", "Ce joueur voit maintenant votre carte. Vous pouvez arrêter quand vous voulez."),
     "cachee": ("ok", "Ce joueur ne voit plus votre carte."),
+    "fiche": ("ok", "Fiche envoyée. Ce joueur la trouvera dans ses messages."),
+    "posee": ("ok", "Fiche ajoutée à votre carte."), "otee": ("ok", "Fiche retirée de votre carte."),
+    "trop_fiches": ("blocking", f"Vous avez déjà envoyé {MAX_SHEETS} fiches en 24 heures."),
     "fichier": ("ok", "Fichier chargé."), "retire": ("ok", "Fichier supprimé."),
     "revision": ("blocking", "Le brouillon a changé entre-temps, dans un autre onglet peut-être. L’ordre n’a pas été "
                              "enregistré : vérifiez la liste, puis recommencez."),
@@ -484,7 +487,7 @@ def map_tools(view, *, past: bool, rings: bool = True) -> str:
 def map_section(scene: Scene, href, tools: str, spot=None) -> str:
     return (f'<section id="carte" aria-label="Carte"><div id="reglages">{tools}</div>'
             f'<div id="dessin" class="map" role="region" aria-label="Zone de carte" tabindex="0">{render_map(scene, href, spot)}</div>'
-            f'<div id="legende">{legend(scene.view)}</div></section>')
+            f'<div id="legende">{legend(scene.view, received=bool(scene.received))}</div></section>')
 
 
 def unsent_notice(desk) -> str:

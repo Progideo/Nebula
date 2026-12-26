@@ -1,4 +1,5 @@
-"""Carnet privé du joueur : notes, rappels écartés, fichiers Nebutil importés et messages anonymes (NBL-D371 à D373).
+"""Carnet privé du joueur : notes, rappels écartés, fichiers Nebutil importés, messages anonymes (NBL-D371 à D373) et
+fiches de mondes envoyées (NBL-D476).
 
 Rien de ce fichier n'entre dans l'arbitrage. Il est séparé de la partie, des brouillons et des conversations, et se crée
 à l'ouverture : une partie déjà installée le reçoit sans être recréée.
@@ -19,6 +20,7 @@ from .turns import _utc
 _FORMAT = 1
 MAX_CELL = 99  # Plus grande case, en valeur absolue, où un joueur place un monde.
 MAX_TEXT, MAX_FILES, MAX_NOTES, MAX_ANONYMOUS = 2000, 12, 2000, 10
+MAX_SHEETS, SHOWN_SHEETS = 30, 100  # Fiches de mondes : envoyées en 24 heures, relues par le destinataire.
 # Du plus sûr au plus dangereux. « inconnu » tant que le joueur n'a rien noté.
 TRUST = {"allie": "Allié sûr", "fiable": "Plutôt fiable", "inconnu": "Inconnu", "mefiance": "Méfiance", "hostile": "Hostile"}
 
@@ -79,6 +81,16 @@ class AnonymousMessage:
     text: str
 
 
+@dataclass(frozen=True)
+class SheetRow:
+    id: int
+    sender: str  # Compte de l'expéditeur : jamais affiché.
+    world: str
+    turn: int
+    at: datetime
+    kept: bool
+
+
 class Annexes:
     """Une base SQLite, une connexion par opération. Chaque lecture est limitée au compte et à la partie demandés."""
 
@@ -103,6 +115,11 @@ class Annexes:
                            "kind TEXT NOT NULL, at TEXT NOT NULL, content TEXT NOT NULL)")
                 db.execute("CREATE TABLE anonymous (id INTEGER PRIMARY KEY, game TEXT NOT NULL, author TEXT NOT NULL, "
                            "recipient TEXT NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL)")
+            # Ajoutée après coup : une base existante la reçoit aussi, et une version antérieure du site l'ignore.
+            if not tables or "meta" in tables:
+                db.execute("CREATE TABLE IF NOT EXISTS sheet (id INTEGER PRIMARY KEY, game TEXT NOT NULL, sender TEXT NOT NULL, "
+                           "recipient TEXT NOT NULL, world TEXT NOT NULL, turn INTEGER NOT NULL, at TEXT NOT NULL, "
+                           "kept INTEGER NOT NULL DEFAULT 0, UNIQUE (game, sender, recipient, world, turn))")
         with store._transaction():
             pass
         return store
@@ -156,7 +173,7 @@ class Annexes:
 
     def marks(self, account: str, game: str, kind: str) -> dict[str, str]:
         """Petites marques du joueur : `ecarte:TOUR` (rappels et suggestions), `envoi` (révision envoyée par tour) et
-        `partage` (joueurs à qui il montre sa carte)."""
+        `partage` (joueurs à qui il montre sa carte), `accord` (ce qu'un joueur lui a accordé)."""
         with self._transaction() as db:
             return dict(db.execute("SELECT key, value FROM note WHERE account = ? AND game = ? AND kind = ?",
                                    (account, game, f"marque:{kind}")))
@@ -237,3 +254,32 @@ class Annexes:
             rows = db.execute("SELECT at, body FROM anonymous WHERE game = ? AND recipient = ? ORDER BY id DESC",
                               (game, player)).fetchall()
         return tuple(AnonymousMessage(datetime.fromisoformat(at), body) for at, body in rows)
+
+    # ------------------------------------------------------------------------------------- fiches de mondes
+
+    def send_sheet(self, account: str, game: str, recipient: str, world: str, turn: int) -> None:
+        """L'appelant a déjà vérifié la rencontre et le monde. Renvoyer la même fiche ne fait rien."""
+        now = _utc(self._clock())
+        with self._transaction(write=True) as db:
+            if db.execute("SELECT 1 FROM sheet WHERE game = ? AND sender = ? AND recipient = ? AND world = ? AND turn = ?",
+                          (game, account, recipient, world, turn)).fetchone():
+                return
+            sent = [row[0] for row in db.execute("SELECT at FROM sheet WHERE game = ? AND sender = ?", (game, account))]
+            if sum((now - datetime.fromisoformat(at)).total_seconds() < 86400 for at in sent) >= MAX_SHEETS:
+                raise ValueError("trop_de_fiches")
+            db.execute("INSERT INTO sheet (game, sender, recipient, world, turn, at) VALUES (?, ?, ?, ?, ?, ?)",
+                       (game, account, recipient, world, turn, now.isoformat()))
+
+    def sheets_for(self, game: str, player: str) -> tuple[SheetRow, ...]:
+        """De la plus récente à la plus ancienne : les cent dernières, et toutes celles posées sur la carte."""
+        with self._transaction() as db:
+            rows = db.execute("SELECT id, sender, world, turn, at, kept FROM sheet WHERE game = ? AND recipient = ? "
+                              "AND (kept OR id IN (SELECT id FROM sheet WHERE game = ? AND recipient = ? ORDER BY id DESC LIMIT ?)) "
+                              "ORDER BY id DESC", (game, player, game, player, SHOWN_SHEETS)).fetchall()
+        return tuple(SheetRow(ident, sender, world, turn, datetime.fromisoformat(at), bool(kept))
+                     for ident, sender, world, turn, at, kept in rows)
+
+    def keep_sheet(self, game: str, player: str, ident: int, kept: bool) -> bool:
+        with self._transaction(write=True) as db:
+            return db.execute("UPDATE sheet SET kept = ? WHERE id = ? AND game = ? AND recipient = ?",
+                              (int(kept), ident, game, player)).rowcount == 1
