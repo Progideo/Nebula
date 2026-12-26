@@ -14,7 +14,7 @@ from ._combat_turn import valid_combat_levels
 from ._jihad_turn import seed_jihad_ledger
 from .annexes import PlayerNote
 from .coloniser import (
-    BombLedger, ConvertCargo, Converts, Fleet, FrozenOrdersWithNames, ObservationResearchPlayer, Player, PopulationCargo, RobotCargo,
+    Action, BombLedger, ConvertCargo, Converts, Fleet, FrozenOrdersWithNames, ObservationResearchPlayer, Player, PopulationCargo, RobotCargo,
     Snapshot, World, complete_supported, retyped_world,
 )
 from .drafts import TREASURE_ORDERS
@@ -26,6 +26,7 @@ from .knowledge import (
 )
 from .publication import PublishedReport, following_snapshot
 from .published_names import NamesFreeze, PublishedNames
+from .treasure_inventory import TreasureLocation
 from .turn_account import TurnAccount, turn_account
 from .turn_random import joint_seed_value
 from .turns import OwnFiche
@@ -168,14 +169,20 @@ def suppose(report: PublishedReport, profile, fiche: OwnFiche, notes: Mapping[st
         alliance_grants=tuple(sorted({*pairs(fiche.alliances), *((friend, me.id) for friend in friendly)})))
 
 
-def _doubtful_transfer(order, state: Snapshot, notes: Mapping[str, PlayerNote]) -> bool:
+def _doubtful_transfer(order, state: Snapshot, notes: Mapping[str, PlayerNote], orders) -> bool:
     """Un ordre de trésor dont l'issue dépend de ce que le joueur ne sait pas : la classe du receveur, ou une pièce illisible."""
     if order.action not in TREASURE_ORDERS:
         return False
+    piece = next((piece for piece in state.treasures if piece.id == order.subject), None)
+    if piece is None:
+        return True
+    unloaded = any(o.action is Action.UNLOAD_TREASURE and o.subject == piece.id for o in orders)
+    role = next(p.role for p in state.players if p.id == order.player)
+    if role == "antiquaire" and piece.location is TreasureLocation.FLEET and not unloaded:
+        return False  # De flotte à flotte, un Antiquaire donne à qui il veut (NBL-D358).
     receiver = next((f.owner for f in state.fleets if f.id == order.target), None)
     supposed = next((p.role for p in state.players if p.id == receiver), None)
-    return (all(piece.id != order.subject for piece in state.treasures)
-            or receiver not in (None, order.player) and supposed == "empereur" and notes.get(receiver, PlayerNote()).role != "empereur")
+    return receiver not in (None, order.player) and supposed == "empereur" and notes.get(receiver, PlayerNote()).role != "empereur"
 
 
 def _play(state: Snapshot, orders, names: Mapping[str, tuple[str, ...]]):
@@ -199,7 +206,7 @@ def forecast(report: PublishedReport, profile, fiche: OwnFiche, orders, notes: M
     known = report.known_names.names if report.known_names is not None else ()
     try:
         state = suppose(report, profile, fiche, notes, known)
-        played = tuple(o for o in orders if o.id not in blocked and not _doubtful_transfer(o, state, notes))
+        played = tuple(o for o in orders if o.id not in blocked and not _doubtful_transfer(o, state, notes, orders))
         result = _play(state, tuple(replace(o, id=prefix + o.id) for o in played), {me.id: tuple(sorted(known))})
         projected = PublishedReport._from_candidate(project_report(result, view, prior_names=report.known_names))
         account = turn_account(result, me.id, SimpleNamespace(orders=played, receipt=None))

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import partie_complete_mesure as measure
 import parties_entieres_mesure as whole
-from nebula._forecast_html import orders_part
+from nebula._forecast_html import doubts_part, orders_part
 from nebula._replay import replay_body, turn_events
 from nebula._team import merge
 from nebula.annexes import PlayerNote
@@ -155,8 +155,27 @@ class ForecastTests(PlayedGame):
                 found = forecast(visited, profile, fiche, gift, {"Voisin": PlayerNote(role=role, trust="allie")})
                 self.assertEqual([o.applied for o in found.account.orders], [given])
                 self.assertEqual(piece.id not in {t.id for t in found.report.own_treasures}, given)
+            # D'une de ses flottes, un Antiquaire donne à qui il veut, sauf s'il décharge aussi la pièce ce tour.
+            aboard = forecast(visited, profile, fiche, load, {}).report
+            aboard = replace(aboard, foreign_fleets=(*(f for f in aboard.foreign_fleets if f.id != guest.id), guest))
+            keeper = replace(fiche, player=replace(fiche.player, role="antiquaire"))
+            both = (*gift, Order("u", player, Action.UNLOAD_TREASURE, piece.id))
+            self.assertEqual(forecast(aboard, profile, fiche, gift, {}).skipped, () if fiche.player.role == "antiquaire" else gift)
+            self.assertEqual([o.applied for o in forecast(aboard, profile, keeper, gift, {}).account.orders], [True])
+            self.assertEqual(forecast(aboard, profile, keeper, both, {}).skipped, gift)
             tried += 1
         self.assertGreater(tried, 5)
+
+    def test_une_flotte_visee_n_est_pas_un_monde(self):
+        """Une flotte peut porter le numéro d'un monde jamais observé."""
+        world = "77"
+        orders = tuple(SimpleNamespace(order=Order("o", "J1", action, "5", world)) for action in (
+            Action.LOAD_TREASURE, Action.FIRE, Action.TRANSFER_VC, Action.MOVE))
+        desk = SimpleNamespace(link=lambda **where: "/carte")
+        for item in orders:
+            found = SimpleNamespace(report=SimpleNamespace(knowledge=SimpleNamespace(own_fleets=())), unseen={world}, dated={},
+                                    account=SimpleNamespace(facts=(), orders=(item,)))
+            self.assertEqual("Monde 77" in doubts_part(desk, found), item.order.action is Action.MOVE)
 
     def test_le_nom_publie_designe_la_piece(self):
         world = World("1", (), (0, 0), "J1", 1, 1, 0, 0, 0, 0)

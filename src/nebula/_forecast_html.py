@@ -4,8 +4,10 @@ from dataclasses import replace
 from html import escape
 
 from ._account_html import _table, change, events_section, fleets_section, order_text, points_section, worlds_section
+from ._board_html import _AIMS_WORLD
 from ._board_paths import world_order
 from ._draft_html import _label
+from .coloniser import MOVEMENTS
 from .fallback import UNFORESEEN
 
 
@@ -36,7 +38,8 @@ def orders_part(desk, found) -> str:
 def doubts_part(desk, found) -> str:
     """Les mondes où vos ordres vous mènent sans que votre rapport dise ce qui s'y trouve aujourd'hui."""
     touched = {f.world for f in found.report.knowledge.own_fleets} | {f.world for f in found.account.facts}
-    touched |= {o.order.target for o in found.account.orders if o.order.target is not None} | {
+    # Les autres ordres visent une flotte ou un joueur, qui peuvent porter le même numéro qu'un monde.
+    touched |= {o.order.target for o in found.account.orders if o.order.action in _AIMS_WORLD | MOVEMENTS} | {
         world for item in found.account.orders for world in getattr(item.order, "path", ())}
     rows = []
     for world in sorted(touched - {None}, key=world_order):
@@ -85,7 +88,7 @@ def forecast_body(desk, found) -> str:
              'alliés ou notés « Allié sûr » ou « Plutôt fiable » vous laissent passer.</li>'
              '<li>Un niveau ATT ou DEF que ni votre rapport ni vos notes ne donnent est supposé égal au vôtre.</li>'
              '<li>Les tirages au sort sont fictifs : une population peut finir à une ou deux unités près.</li>'
-             '<li>Vos trésors sont comptés. Ceux d’un monde que vous prendriez ne le sont pas, car votre rapport ne les montre pas.</li>'
+             '<li>Vos trésors sont comptés. Ceux d’un monde ou d’une flotte que vous prendriez ne le sont pas, car votre rapport ne les montre pas.</li>'
              '<li>Le dernier tour est secret : ni ses bonus, ni les effets d’anciennes mises en valeur sur la croissance '
              'ne sont comptés.</li></ul></details>'
              f'{back}</section>')
