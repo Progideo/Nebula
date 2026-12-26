@@ -25,7 +25,10 @@ class DurabilityError(ValueError):
 
 
 def _digest(payload: str) -> str:
-    return sha256(payload.encode("utf-8")).hexdigest()
+    found = sha256()
+    for start in range(0, len(payload), 1 << 20):  # Par morceaux : l'état d'une longue partie dépasse cent mégaoctets (NBL-D432).
+        found.update(payload[start:start + (1 << 20)].encode("utf-8"))
+    return found.hexdigest()
 
 
 class DurableGame:

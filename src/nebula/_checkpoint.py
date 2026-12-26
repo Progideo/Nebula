@@ -5,8 +5,9 @@ from dataclasses import dataclass, fields, replace
 from datetime import datetime
 from functools import lru_cache
 import json
-from threading import Lock
+from threading import Lock, local
 from typing import Optional, Union, get_args, get_origin, get_type_hints
+import zlib
 
 from ._black_hole_turn import BlackHolePassage
 from .coloniser import (
@@ -206,6 +207,28 @@ _OMISSIBLE = {BlackHolePassage: (frozenset(("people_lost",)), frozenset()), Publ
               _Freeze: (frozenset(("name_binding",)),) * 2, Snapshot: (_LEDGERS,) * 2, Resolution: (_LEDGERS | {"surveys"}, _LEDGERS)}
 
 
+_reading = local()  # `values` : les valeurs du tour en cours de lecture, propres au fil d'exécution.
+
+
+def _shared(key, build):
+    """NBL-D432 : une seule valeur en mémoire pour toutes ses copies exactes dans un même tour.
+
+    Un tour garde une vingtaine d'étapes du même univers, presque pareilles. `key` désigne les parties par identité, jamais par
+    égalité (`True == 1`) : toute partie est elle-même rangée ici ou permanente, donc une identité ne resservira pas.
+    """
+    known = getattr(_reading, "values", None)
+    if known is None:
+        return build()
+    found = known.get(key)
+    if found is None:
+        found = known[key] = build()
+    return found
+
+
+def _shared_tuple(parts):
+    return _shared((tuple, *map(id, parts)), lambda: tuple(parts))
+
+
 def _record_decoder(cls):
     kinds = {name: _decoder(kind) for name, kind in _annotations(cls).items()}
     names, (omissible, never_null) = kinds.keys(), _OMISSIBLE.get(cls, (frozenset(), frozenset()))
@@ -217,7 +240,8 @@ def _record_decoder(cls):
             _require(keys <= names and names - keys <= omissible)
         for name in never_null:
             _require(value.get(name, 0) is not None)
-        return cls(**{name: kinds[name](value[name]) for name in names if name in keys})
+        parts = {name: kinds[name](value[name]) for name in names if name in keys}
+        return _shared((cls, tuple(parts) if len(parts) != len(names) else None, *map(id, parts.values())), lambda: cls(**parts))
 
     return decode
 
@@ -226,7 +250,7 @@ def _date(value):
     _require(type(value) is str)
     date = _utc(datetime.fromisoformat(value))
     _require(date.isoformat() == value)
-    return date
+    return _shared((datetime, value), lambda: date)
 
 
 def _json_type(expected):
@@ -262,14 +286,14 @@ def _decoder(expected):
 
         def decode(value):
             _require(type(value) is list)
-            return tuple([item(entry) for entry in value])
+            return _shared_tuple([item(entry) for entry in value])
         return decode
     if origin is tuple:
         items = tuple(_decoder(kind) for kind in args)
 
         def decode(value):
             _require(type(value) is list and len(value) == len(items))
-            return tuple([read(entry) for read, entry in zip(items, value)])
+            return _shared_tuple([read(entry) for read, entry in zip(items, value)])
         return decode
     if expected in _RECORDS:
         return _record_decoder(expected)
@@ -281,6 +305,11 @@ def _decoder(expected):
             return expected(value)
         return decode
     known = expected in (str, int, bool, type(None))
+    if expected in (str, int):
+        def decode(value):
+            _require(type(value) is expected)
+            return _shared((expected, value), lambda: value)
+        return decode
 
     def decode(value):
         _require(known and type(value) is expected)
@@ -298,12 +327,21 @@ def _reports_in_order(reports):
 
 _TURNS = ',"turns":['  # Les clés sont triées : les tours ferment le point de reprise.
 _KNOWN_GAMES = 4  # Parties gardées en lecture partielle : une grande partie avancée pèse plus de cent mégaoctets.
-# Texte avant les tours, propre à chaque partie → rang → (texte exact, valeur immuable) du dernier point de reprise lu.
-_known_games: "OrderedDict[str, dict[int, tuple[str, _TurnState]]]" = OrderedDict()
+# Texte avant les tours, propre à chaque partie → rang → (texte exact, compressé, et valeur immuable) du dernier point de reprise lu.
+_known_games: "OrderedDict[str, dict[int, tuple[bytes, _TurnState]]]" = OrderedDict()
 _known_lock = Lock()
 
 
-def _known_turns(game: str) -> dict[int, tuple[str, _TurnState]]:
+def _packed(text: str) -> bytes:
+    """Le texte d'un tour se compresse environ quinze fois : gardé tel quel, il pesait plus que la partie (NBL-D432)."""
+    return zlib.compress(text.encode("utf-8", "surrogatepass"), 1)
+
+
+def _unpacked(packed: bytes) -> str:
+    return zlib.decompress(packed).decode("utf-8", "surrogatepass")
+
+
+def _known_turns(game: str) -> dict[int, tuple[bytes, _TurnState]]:
     with _known_lock:
         turns = _known_games.setdefault(game, {})
         _known_games.move_to_end(game)
@@ -342,11 +380,14 @@ def capture(app: GameTurns, plans: dict[int, RandomPlan]) -> str:
         ))
     shell = _dumps(_Checkpoint(tuple(sorted(app._members.items())), app._mode,
                                tuple(sorted(app._administrators)), app._referee, _reports_in_order(initial), ()))
-    texts, kept = [], _known_turns(shell[:-2])
+    texts, kept = [shell[:-2]], _known_turns(shell[:-2])
     for rank, turn in enumerate(timeline):
-        text, known = kept.get(rank, ("", None))
-        texts.append(text if known is not None and _same_turn(turn, known) else _dumps(turn))
-    return shell[:-2] + ",".join(texts) + "]}"
+        packed, known = kept.get(rank, (b"", None))
+        if rank:
+            texts.append(",")
+        texts.append(_unpacked(packed) if known is not None and _same_turn(turn, known) else _dumps(turn))
+    texts.append("]}")
+    return "".join(texts)  # Une seule copie.
 
 
 def _valid_key(key, reference: BatchRef) -> bool:
@@ -470,21 +511,27 @@ def _read_checkpoint(payload: str) -> _Checkpoint:
     Un tour joué ne change plus, or chaque dépôt et chaque étape relisent toute la partie. La comparaison porte sur le texte
     entier : la moindre différence fait relire le tour, avec tous ses contrôles.
     """
-    head, found, rest = payload.partition(_TURNS)
-    if not found or rest == "]}":
+    border = payload.find(_TURNS)  # Sans copier la suite, presque tout le texte.
+    if border < 0 or payload.startswith("]}", border + len(_TURNS)) and len(payload) == border + len(_TURNS) + 2:
         return _decode(_Checkpoint, _JSON.decode(payload))
+    head = payload[:border]
     shell = _decode(_Checkpoint, _JSON.decode(head + _TURNS + "]}"))
     kept = _known_turns(head + _TURNS)
     turns, position = [], len(head) + len(_TURNS)
     while True:
         rank = len(turns)
-        text, turn = kept.get(rank, ("", None))
+        packed, turn = kept.get(rank, (b"", None))
+        text = _unpacked(packed) if packed else ""
         if text and payload.startswith(text, position) and payload.startswith((",", "]"), position + len(text)):
             end = position + len(text)
         else:
             value, end = _JSON.raw_decode(payload, position)
-            turn = _decode(_TurnState, value)
-            kept[rank] = payload[position:end], turn
+            _reading.values = {}
+            try:
+                turn = _decode(_TurnState, value)
+            finally:
+                _reading.values = None
+            kept[rank] = _packed(payload[position:end]), turn
         turns.append(turn)
         if payload.startswith("]}", end) and end + 2 == len(payload):
             break

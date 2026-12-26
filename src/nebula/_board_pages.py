@@ -15,6 +15,7 @@ from ._deposit_html import _time
 from ._diplomacy_html import _conversation, _label as _room_label, _room_link, _start
 from ._forecast_html import forecast_body
 from ._draft_html import _ACTIONS, _controls, _hidden, _message
+from ._help import help_body
 from ._player_map import world_status
 from ._team import share_form
 from ._replay import replay_body
@@ -84,6 +85,10 @@ def replay_page(desk, frame) -> str:
 
 def account_page(desk) -> str:
     return _screen(desk, "bilan", f"Compte rendu du tour {desk.view.turn:02d}", account_body(desk))
+
+
+def help_page(desk) -> str:
+    return _screen(desk, "aide", "Comment jouer", help_body(desk.role))
 
 
 def forecast_page(desk, found) -> str:

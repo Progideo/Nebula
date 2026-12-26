@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Union
 import unittest
 from unittest.mock import patch
 
@@ -52,6 +53,18 @@ class PartialReadTests(unittest.TestCase):
         self.assertIs(after.turns[0], before.turns[0])
         self.assertIsNot(after.turns[1], before.turns[1])
         self.assertEqual([len(turns) for turns in _checkpoint._known_games.values()], [3])
+
+    def test_les_copies_exactes_sont_partagees_sans_confondre_les_types(self):
+        """NBL-D432 : une seule valeur par contenu dans un tour ; 1 et vrai restent distincts."""
+        turn = _checkpoint._read_checkpoint(self.payloads[2]).turns[0]
+        first, second = turn.result.phases[:2]
+        self.assertTrue(any(a is b for a in first.worlds for b in second.worlds))
+        self.assertIsNone(_checkpoint._reading.values)  # Rien n'est gardé d'un tour à l'autre.
+        _checkpoint._reading.values = {}
+        self.addCleanup(setattr, _checkpoint._reading, "values", None)
+        read = _checkpoint._decoder(tuple[Union[bool, int], ...])
+        self.assertEqual([type(v) for v in (*read([1, 0]), *read([True, False]))], [int, int, bool, bool])
+        self.assertIs(read([1000, 0]), read([1000, 0]))
 
     def test_deux_parties_ne_se_chassent_pas(self):
         other = self.payloads[2].replace("Joueur 1", "Joueuse 1")

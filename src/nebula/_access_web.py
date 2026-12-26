@@ -16,6 +16,7 @@ from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
 from ._draft_web import _body
+from ._help import help_body
 from ._report_html import shell
 from ._passwords import MAX_LENGTH, MIN_LENGTH, weakness
 from .access import CONFIRM, RECOVER, SESSION_LIFETIME, AccessStorageError, AccessStore
@@ -178,7 +179,8 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
         asking["/creer-un-compte"] = ("Créer un compte", True)
 
     def login_page(notice="", address=""):
-        other = (f'<p>Nouveau joueur ? Vous pouvez {_link(prefix, "/creer-un-compte", "créer un compte")}.</p>' if signup else "")
+        other = (f'<p>Nouveau joueur ? Vous pouvez {_link(prefix, "/creer-un-compte", "créer un compte")}, '
+                 f'ou d’abord lire {_link(prefix, "/aide", "comment jouer")}.</p>' if signup else "")
         return _page("Se connecter", f'{intro()}{notice}<form method="post" class="order-form" action="{escape(prefix)}/connexion">'
                      '<label>Votre adresse de courriel <input type="email" name="adresse" autocomplete="username" '
                      f'maxlength="254" value="{escape(address, quote=True)}" required></label>'
@@ -252,6 +254,10 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
             return fields
 
         public = path in ("/connexion", "/entrer", "/ne-plus-ecrire", "/deconnexion") or path in asking
+        if path == "/aide" and signup and method in ("GET", "HEAD"):  # Lisible avant de créer un compte.
+            session = session_of(environ)
+            if session is None or store.account(session) is None:
+                return reply(_page("Comment jouer", help_body() + f'<p>{_link(prefix, "/connexion", "Revenir à la connexion")}</p>'))
         if not public:
             session = session_of(environ)
             account = store.account(session) if session is not None else None

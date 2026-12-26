@@ -39,7 +39,7 @@ from .access import AccessStore
 from .annexes import Annexes
 from .coloniser import COMPLETE_PROFILE
 from .courier import MailServerDown, SmtpSettings, deliver_mail, queue_notices, smtp_sender
-from .durable import DurableGame, _digest
+from .durable import DurabilityError, DurableGame, _digest
 from .durable_conversations import DurableConversations
 from .durable_drafts import DurableDraftStore
 from .launch import Seat, prepare_start
@@ -84,19 +84,45 @@ class GameSource:
     Une page lit la partie plusieurs fois et chaque relecture du fichier refait tout son contrôle. Les lectures
     partagent donc l'état déjà contrôlé tant que l'empreinte enregistrée n'a pas changé. Un dépôt relit toujours le
     fichier, dans sa transaction.
+
+    L'empreinte est rangée après tout l'état : la lire parcourt le fichier, et une page la demandait des dizaines de fois
+    (NBL-D431). Une connexion gardée ouverte demande donc d'abord à SQLite si une autre a écrit depuis.
     """
 
     def __init__(self, path: Path, clock: Callable[[], datetime]):
         self._path, self._clock = path, clock
         self._lock, self._mark, self._app = Lock(), None, None
+        self._watch, self._file, self._seen = None, None, None
+
+    def _version(self) -> tuple:
+        """Change dès qu'une autre connexion a écrit dans le fichier, ou que le fichier a été remplacé."""
+        try:
+            found = self._path.stat()
+            if self._watch is None or self._file != (found.st_dev, found.st_ino):
+                if self._watch is not None:
+                    self._watch.close()
+                    self._watch = None
+                self._watch = sqlite3.connect(self._path.resolve().as_uri() + "?mode=rw", uri=True, isolation_level=None,
+                                              timeout=30, check_same_thread=False)  # Toujours sous le verrou.
+                self._file = found.st_dev, found.st_ino
+            return self._file, self._watch.execute("PRAGMA data_version").fetchone()[0]
+        except (OSError, sqlite3.Error) as error:
+            raise DurabilityError("stockage_indisponible") from error
 
     def _current(self):
-        with self._lock, DurableGame._connect(self._path, self._clock) as game:
-            mark = game.mark()
-            if mark != self._mark:
-                app, _, payload = game._read()
-                self._mark, self._app = _digest(payload), app
+        with self._lock:
+            version = self._version()  # Avant la lecture : une écriture entre les deux fera relire, jamais manquer.
+            if version != self._seen:
+                with DurableGame._connect(self._path, self._clock) as game:
+                    if game.mark() != self._mark:
+                        app, _, payload = game._read()
+                        self._mark, self._app = _digest(payload), app
+                self._seen = version
             return self._app
+
+    def __del__(self):
+        if getattr(self, "_watch", None) is not None:
+            self._watch.close()
 
     def report(self, account, turn=None):
         return self._current().report(account, turn)

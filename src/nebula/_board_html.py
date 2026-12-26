@@ -117,7 +117,7 @@ def header(desk, active: str) -> str:
         links.append(("equipe", "Équipe"))
     if desk.may_talk:
         links.append(("messages", "Messages"))
-    links += [("simulateur", "Simulateur"), ("fichiers", "Fichiers")]
+    links += [("simulateur", "Simulateur"), ("fichiers", "Fichiers"), ("aide", "Aide")]
     nav = "".join(f'<a href="{desk.base}/{path}"{" aria-current=\"page\"" if path == active else ""}>{text}</a>'
                   for path, text in links)
     if desk.home is not None:
@@ -370,11 +370,18 @@ def _simulate_link(desk, mine, target) -> str:
 # ------------------------------------------------------------------------------------------------- trajets
 
 
+def fleet_notice(fleet) -> str:
+    """Une flotte en paix se déplace sans rien prendre : le dire avant le départ (NBL-D429)."""
+    if not getattr(fleet, "peaceful", False):
+        return ""
+    return '<p class="condition">En paix, cette flotte ne prendra aucun monde. Sa fiche permet de la mettre en guerre.</p>'
+
+
 def route_panel(desk, plan) -> str:
     """Le trajet tracé sur la carte, étape par étape, avec ses dangers."""
     fleet, order = plan.fleet, plan.edit
     common = dict(trajet=fleet.id, modifier=order.id if order is not None else None)
-    parts = [f'<h2>Déplacer la flotte {escape(fleet.id)}</h2><p>{own_fleet_text(fleet)}</p>{_empty_fleet(fleet)}'
+    parts = [f'<h2>Déplacer la flotte {escape(fleet.id)}</h2><p>{own_fleet_text(fleet)}</p>{_empty_fleet(fleet)}{fleet_notice(fleet)}'
              f'<p>Départ : monde {escape(fleet.world)}. Votre DEP permet {plural(plan.limit, "déplacement")}. '
              'Cliquez la destination sur la carte, ou choisissez-la ici.</p>']
     if plan.reach:
