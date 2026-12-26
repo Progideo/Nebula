@@ -63,10 +63,12 @@ class Destruction:
 
 @dataclass(frozen=True)
 class Drop:
-    """Une bombe larguée : `author` la largue sur `site`, possédé par `owner` au moment du largage."""
+    """Une bombe larguée : `author` la largue sur `site`, possédé par `owner` au moment du largage. `corrupted` : la
+    cible du Jihad de l'auteur a corrompu ce monde."""
     author: str
     site: str
     owner: Optional[str]
+    corrupted: bool = False
 
 
 def holy_destruction(entry: Destruction, role: Optional[str], aims: Mapping[str, str],
@@ -79,12 +81,16 @@ def holy_destruction(entry: Destruction, role: Optional[str], aims: Mapping[str,
         return False
     if entry.victim == aim:
         return True
+    if entry.means in ("tir", "embuscade"):
+        return False  # NBL-D462 (code d'origine) : un vaisseau d'une flotte ne compte que si elle est à la cible.
     return entry.nature != "industries" and corrupted(aim, entry.site)
 
 
 def bomb_penalized(drop: Drop, role: Optional[str], aims: Mapping[str, str]) -> bool:
-    """NBL-D274 : la bombe d'un Missionnaire sur un monde possédé par la cible de son Jihad ne coûte pas 100 points."""
-    return not (role == "missionnaire" and drop.owner is not None and aims.get(drop.author) == drop.owner)
+    """NBL-D274, NBL-D456 : la bombe d'un Missionnaire sur un monde possédé ou corrompu par la cible de son Jihad ne
+    coûte pas 100 points."""
+    return not (role == "missionnaire" and drop.author in aims
+                and (drop.corrupted or aims[drop.author] == drop.owner))
 
 
 def trace_kind(entry: Destruction) -> str:
@@ -117,17 +123,21 @@ def destruction_motives(entries: Iterable[Destruction], drops: Iterable[Drop], r
     publiés (toujours ceux du Robotron, sinon les motifs non nuls). Les entrées portent déjà leur décision de Jihad."""
     counts = {p: Counter() for p in roles}
     for e in entries:
+        if e.means == "cargaison":
+            continue  # NBL-D441 : ce qui meurt à bord d'une flotte ne rapporte et ne coûte rien, à aucune classe.
         role = roles[e.author]
         c = counts[e.author]
         if role == "robotron":
             c[{"vaisseaux": "vaisseaux_detruits", "populations": "populations_detruites",
                "industries": "industries_detruites"}[e.nature]] += ROBOTRON_POINTS * e.count
         elif role == "missionnaire":
+            if e.nature == "industries":
+                continue  # NBL-D457 (code d'origine) : une industrie détruite ne lui rapporte et ne lui coûte rien.
             if e.holy:
                 c["destructions_en_jihad"] += JIHAD_POINTS * e.count
-            elif e.means != "cargaison":
+            else:
                 c["destructions_en_combat"] -= e.count
-        elif e.nature == "populations" and e.means != "cargaison":
+        elif e.nature == "populations":
             c["populations_detruites"] -= e.count
     for d in drops:
         role = roles[d.author]

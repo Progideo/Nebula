@@ -582,7 +582,7 @@ def gen_orders(rng, report, me, mode, construction=False, attack=False, emigrati
                     add(Action.SET_PEACE, f.id)
                 add(Action.MOVE, f.id, rng.choice(links))
             elif st == "route" and links:
-                p = walk(f.world, rng.randint(2, k.dep + (1 if fuzz else 0)))
+                p = walk(f.world, rng.randint(2, max(2, k.dep + (1 if fuzz else 0))))
                 if len(p) >= 2:
                     add(Action.ROUTE, f.id, path=p)
             elif st == "load" and here is not None and here.mp:

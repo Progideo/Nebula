@@ -180,8 +180,8 @@ class RulesTests(RulesCase):
         self.assertEqual([(w.owner, w.vi - o.vi) for w, o in zip(result.final.worlds, state.worlds) if w.id == self.home],
                          [(None, 2)])
 
-    # NBL-D352 — R02 § VII.3.5 p. 43.
-    def test_annulation_d_embuscade_pour_tous_et_tout_le_tour(self):
+    # NBL-D437 — remplace NBL-D352.
+    def test_l_annulation_d_embuscade_ne_retient_que_les_vaisseaux_de_son_auteur(self):
         crossing = RouteOrder("c", self.pirate, A.ROUTE, self.raider, None, None, (self.near, self.far))
         cancel = Order("b", self.empire, A.SUPPRESS_AMBUSH, self.near)
         own = dict(mining=False, mining_capacity=0, owner=self.empire, population=10, cap=30, industries=10, mp=30, vi=3)
@@ -190,10 +190,11 @@ class RulesTests(RulesCase):
         state = self.build({self.near: own, self.far: dict(self.neutral, vp=0)}, *ships, third,
                            Fleet(self.raider, self.pirate, self.home, 60, 0, 0, True))
         leave = Order("a", self.empire, A.EMIGRATE, self.near, self.far, 10)
-        for orders, lost in (((crossing,), True), ((cancel, crossing), False), ((leave, cancel, crossing), False)):
+        for orders in ((crossing,), (cancel, crossing), (leave, cancel, crossing)):
             _, fleets, result = self.play(state, *orders)
-            self.assertEqual(self.lost(result, "perte_vc_embuscade", "perte_vt_embuscade") > 0, lost)
-        self.assertEqual((fleets[self.raider].world, fleets[self.raider].vc), (self.far, 60))
+            shooters = {e.target for e in result.events if e.kind == "perte_vc_embuscade" and e.amount}
+            self.assertIn(self.army, shooters)
+            self.assertEqual(self.near in shooters, cancel not in orders or leave in orders)  # Abandonné, il est neutre.
 
 
 class DepositTests(unittest.TestCase):

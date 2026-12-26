@@ -77,7 +77,8 @@ def _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, *, lose_exce
         elif fleet is None or owners[fleet.id] != order.player:
             reason = "flotte_non_possedee"
         else:
-            lost = ownership_cargo_overflow(fleet, participants[order.target].car, people.get(fleet.id, 0))
+            lost = ownership_cargo_overflow(fleet, participants[order.target].car, people.get(fleet.id, 0),
+                                            shared=bool(people))
             if lost and not lose_excess:
                 raise UnsupportedScenario("cargaison_cadeau_hors_tranche")
             fleets[fleet.id] = replace(fleet, owner=order.target, peaceful=True, cargo_mp=fleet.cargo_mp - lost)

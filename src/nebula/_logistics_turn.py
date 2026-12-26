@@ -4,6 +4,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from typing import Optional, TYPE_CHECKING
 
+from ._combat_turn import split_mixed_loss
+
 if TYPE_CHECKING:
     from .coloniser import Fleet, Order, Player, World
 
@@ -20,8 +22,14 @@ class MpTransfer:
     refusal: Optional[str] = None
 
 
-def ownership_cargo_overflow(fleet: "Fleet", recipient_car: int, people: int = 0) -> int:
-    """MP excédentaires pour les VC, VT et le CAR du nouveau propriétaire, à côté de `people` populations à bord."""
+def ownership_cargo_overflow(fleet: "Fleet", recipient_car: int, people: int = 0, *,
+                             shared: bool = False) -> int:
+    """MP excédentaires pour les VC, VT et le CAR du nouveau propriétaire, à côté de `people` populations à bord.
+
+    `shared` (NBL-D464, `complet/1`) : les MP ne perdent que leur part de l'excédent, au prorata."""
+    if shared:
+        excess = max(0, fleet.cargo_mp + people - (fleet.vc + fleet.vt * recipient_car))
+        return split_mixed_loss(excess, (fleet.cargo_mp, people))[0] if excess else 0
     return min(fleet.cargo_mp, max(0, fleet.cargo_mp + people - (fleet.vc + fleet.vt * recipient_car)))
 
 
@@ -40,7 +48,7 @@ def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dic
 
     `occupied` : place déjà prise par d'autres cargaisons, par flotte (lot C1 : non-convertis
     transportés, NBL-D109) ; `None` dans les autres profils. `partial` (`complet/1`, NBL-D376) : un déchargement
-    prend ce qui reste à bord quand un sondage a fait perdre une part de la cargaison.
+    prend ce qui reste à bord, et un chargement ce que permettent la place et le stock (NBL-D443).
     """
     plans = []
     total_loads = Counter()
@@ -62,7 +70,7 @@ def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dic
         if available < 0:
             raise LogisticsOutsideSlice("capacite_logistique_hors_tranche")
         amount = available if order.amount is None else order.amount
-        if partial and not loading:
+        if partial:
             amount = min(amount, available)
         if amount > available:
             raise LogisticsOutsideSlice("quantite_chargement_mp_hors_tranche" if loading

@@ -191,7 +191,7 @@ class RobotMineDestructionTests(unittest.TestCase):
         b, g, X, first, second, site = self.scene()
         b.deposit(g, {X: [Order("m", X, Action.MEVA, first.id, "CM", 1)]})
         self.assertIsNone(g.advance(4)[0])
-        self.assertEqual(M.pending_mines(g.state), {site.id: 3})
+        self.assertEqual(M.pending_mines(g.state), {site.id: 4})  # NBL-D460 : le tour de la MEVA compte.
         fire = (Order("t", X, Action.FIRE_POPULATIONS, second.id),)
         self.assertIsNone(M.chain(g.state, fire, 7000, g.current_binding(), 8))
 

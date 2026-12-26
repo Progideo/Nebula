@@ -168,7 +168,7 @@ class DepositTests(unittest.TestCase):
         ok, errs = g.submit("J0", over)
         self.assertFalse(ok)
         self.assertEqual(errs["d"], {"quantite_chargement_mp_hors_tranche"})
-        self.assertIsNotNone(M.chain(g.state, over, 7, g.current_binding()))
+        self.assertIsNone(M.chain(g.state, over, 7, g.current_binding()))  # NBL-D443 : le moteur charge le maximum.
 
     def test_other_profiles_unchanged(self):
         g, explorer, fleet = self.explorer_game()

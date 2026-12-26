@@ -175,6 +175,7 @@ _MOTIVES = {
     "mises_en_valeur": "Mises en valeur",
     "tresors_ordinaires": "Trésors ordinaires",
     "tresors_speciaux": "Trésors spéciaux",
+    "la_chose": "La Chose",
     "tresors_musees": "Musées",
     "bonus_final_musees": "Bonus final des musées",
     "bonus_final_tomes": "Bonus final des tomes",

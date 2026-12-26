@@ -9,14 +9,15 @@ from random import Random
 from secrets import randbits, token_hex
 from typing import Optional
 
+from ._start_balance import level_worlds, share_fleets, surroundings, worth
 from .archive_galaxy import generate_archive_galaxy
-from .coloniser import Fleet
-from .galaxy import GalaxyError, distances
+from .coloniser import Fleet, World
+from .galaxy import GalaxyError
 from .start_setup import (
     CLASSIC_ROLES, ArchiveStartSettings, ChosenEntry, EntryChoice, Resources, StartDossier, freeze_start,
 )
 from .treasure_scores import SpecialTreasure
-from .treasure_setup import WORLDS_ONLY_VERSION, OrdinaryTreasureSpec, SpecialTreasureSpec, TreasureSetup
+from .treasure_setup import EVEN_VERSION, OrdinaryTreasureSpec, SpecialTreasureSpec, TreasureSetup
 from .turns import Mode
 
 MIN_PLAYERS, MAX_PLAYERS = 7, 24
@@ -33,8 +34,9 @@ _MORE_NOUNS = ("bague", "gemme", "perle", "potion", "arme", "armure", "sceptre")
 _MORE_ADJECTIVES = ("magique", "légendaire", "merveilleux", "précieux", "ultime")
 _ALL_TREASURES_FROM = 20  # Joueurs. Aucune archive n'en a moins.
 _TREASURES_PER_PLAYER, _FEWEST_TREASURES = 9, 73  # Choix du projet, pour garder la densité des archives (0,4 par monde).
-# Capacités minières de 0 à 9 des mondes neutres, pour cent mondes.
-_MINES = (14, 20, 25, 11, 11, 9, 3, 3, 2, 2)
+# Tirages de l'outil d'origine (NBL-D466) : capacités minières de 0 à 9, pour cent mondes, et plafonds.
+_MINES = (15, 22, 25, 10, 10, 8, 3, 3, 2, 2)
+_CAPS, _CAP_WEIGHTS = (100, 260, 500), (4, 5, 1)
 
 
 @dataclass(frozen=True)
@@ -45,40 +47,38 @@ class Seat:
     final_turn: int = 20
 
 
-def treasure_catalogue(players: int = _ALL_TREASURES_FROM):
-    """Les 199 trésors d'une grande partie d'origine, sans la Chose ; au-dessous de 20 joueurs, neuf par joueur, 73 au moins."""
+def treasure_catalogue(players: int = _ALL_TREASURES_FROM, *, thing: bool = True):
+    """Les 200 trésors d'une grande partie d'origine ; au-dessous de 20 joueurs, neuf par joueur, 73 au moins, et la Chose.
+
+    `thing` : l'arbitre peut retirer la Chose (NBL-D467)."""
     pairs = [(noun, adjective) for noun in _NOUNS for adjective in _ADJECTIVES]
     more = [(noun, adjective) for noun in _NOUNS + _MORE_NOUNS for adjective in _ADJECTIVES + _MORE_ADJECTIVES
             if (noun, adjective) not in pairs]
     pairs += more if players >= _ALL_TREASURES_FROM else more[:max(0, _TREASURES_PER_PLAYER * players - _FEWEST_TREASURES)]
-    kinds = [kind for kind in SpecialTreasure if kind is not SpecialTreasure.TOME] + [SpecialTreasure.TOME] * 9
+    single = [kind for kind in SpecialTreasure if kind not in (SpecialTreasure.TOME, SpecialTreasure.THING)]
+    kinds = single + [SpecialTreasure.TOME] * 9 + [SpecialTreasure.THING] * thing
     return (*(OrdinaryTreasureSpec(str(i), *pair) for i, pair in enumerate(pairs, 1)),
             *(SpecialTreasureSpec(str(i), kind) for i, kind in enumerate(kinds, len(pairs) + 1)))
 
 
-def _capacity(rng: Random) -> int:
-    """Plafond d'un monde neutre : 114 en moyenne, un monde sur deux au-dessous de 90, quelques-uns jusqu'à 500."""
-    draw = rng.random()
-    return rng.randint(1, 100) if draw < 0.57 else rng.randint(101, 260) if draw < 0.965 else rng.randint(261, 500)
+def _draw(world: World, rng: Random) -> World:
+    """Un monde neutre tiré à neuf : toujours peuplé, avec VI et VP seulement là où il y a des industries."""
+    cap = rng.randint(1, rng.choices(_CAPS, _CAP_WEIGHTS)[0])
+    industries = rng.randint(1, 4) if rng.randrange(7) < 2 else 0
+    vi, vp = (rng.randint(0, 3) if industries and rng.randrange(3) < 2 else 0 for _ in range(2))
+    return replace(world, cap=cap, population=rng.randint(1, cap), mp=rng.randint(0, 7), industries=industries, vi=vi, vp=vp,
+                   mining_capacity=rng.choices(range(len(_MINES)), _MINES)[0])
 
 
 def _furnish(start: StartDossier, rng: Random) -> StartDossier:
-    """Mondes neutres peuplés, et flottes neutres vides, 0,9 par monde, hors des départs et des trous noirs."""
-    worlds, fleets, neutral = [], list(start.fleets), []
-    for world in start.worlds:
-        if world.owner is not None or world.kind != "ordinaire":
-            worlds.append(world)
-            continue
-        neutral.append(world.id)
-        cap = _capacity(rng)
-        industries = rng.randint(1, 4) if rng.random() < 0.29 else 0
-        worlds.append(replace(
-            world, cap=cap, population=rng.randint(1, cap), mp=rng.randint(0, 7),
-            mining_capacity=rng.choices(range(len(_MINES)), _MINES)[0], industries=industries,
-            vi=rng.randint(1, 3) if industries and rng.random() < 0.52 else 0,
-            vp=rng.randint(1, 3) if industries and rng.random() < 0.52 else 0))
-    for i in range(round(0.9 * len(neutral))):
-        fleets.append(Fleet(f"neutre-{i}", None, rng.choice(neutral), 0, 0, 0, peaceful=False))
+    """Mondes neutres peuplés et flottes neutres vides, réparties également entre les joueurs. Une flotte par monde en tout."""
+    worlds = {w.id: _draw(w, rng) if w.owner is None and w.kind == "ordinaire" else w for w in start.worlds}
+    neutral = [w.id for w in worlds.values() if w.owner is None and w.kind == "ordinaire"]
+    fleets = list(start.fleets)
+    fleets += [Fleet(f"neutre-{i}", None, rng.choice(neutral), 0, 0, 0, peaceful=False)
+               for i in range(len(worlds) - len(fleets))]
+    fleets = share_fleets(start.galaxy, fleets, neutral, rng)
+    level_worlds(start.galaxy, worlds, fleets, lambda world: _draw(world, rng))
     # Numéros tirés au sort : `départ-rang` donnerait le monde de départ à quiconque croise une flotte.
     numbers = rng.sample(range(101, 101 + len(fleets)), len(fleets))
     new = {fleet.id: str(number) for fleet, number in zip(fleets, numbers)}
@@ -88,23 +88,19 @@ def _furnish(start: StartDossier, rng: Random) -> StartDossier:
 
     reports = tuple(replace(r, knowledge=replace(r.knowledge, own_fleets=renamed(r.knowledge.own_fleets)))
                     for r in start.reports)
-    return replace(start, worlds=tuple(worlds), fleets=renamed(fleets), reports=reports)
+    return replace(start, worlds=tuple(worlds.values()), fleets=renamed(fleets), reports=reports)
 
 
 def _spread(start: StartDossier) -> float:
-    """Écart relatif, entre le mieux et le moins bien placé, des richesses à trois sauts au plus de son départ."""
+    """Écart relatif, entre le mieux et le moins bien placé, de la valeur des mondes à trois sauts au plus de son départ."""
     worlds = {w.id: w for w in start.worlds}
     fleets = Counter(f.world for f in start.fleets if f.owner is None)
-    values = []
-    for home in start.galaxy.starts:
-        near = [(world, jumps) for world, jumps in distances(start.galaxy, home).items() if 1 <= jumps <= 3]
-        values.append(sum((4 - jumps) * (5 + 2 * worlds[w].mining_capacity + 3 * worlds[w].industries
-                                         + worlds[w].population // 10 + 3 * fleets[w]) for w, jumps in near))
+    values = [sum(worth(worlds[name], fleets[name]) for name in near) for near in surroundings(start.galaxy, 3).values()]
     return (max(values) - min(values)) * len(values) / sum(values)
 
 
 def prepare_start(game: str, seats: tuple[Seat, ...], *, worlds: Optional[int] = None,
-                  seed: Optional[int] = None) -> tuple[StartDossier, TreasureSetup]:
+                  seed: Optional[int] = None, thing: bool = True) -> tuple[StartDossier, TreasureSetup]:
     """Dossier privé et trésors d'une partie automatique. `seed` sert aux essais ; sinon le tirage est secret."""
     count = len(seats)
     if not MIN_PLAYERS <= count <= MAX_PLAYERS or {seat.role for seat in seats} != CLASSIC_ROLES:
@@ -133,4 +129,4 @@ def prepare_start(game: str, seats: tuple[Seat, ...], *, worlds: Optional[int] =
     if best is None:
         raise GalaxyError("generation_impossible_avec_ces_parametres")
     seal = token_hex(32) if seed is None else f"{rng.getrandbits(256):064x}"
-    return best[1], TreasureSetup(treasure_catalogue(count), seal, WORLDS_ONLY_VERSION)
+    return best[1], TreasureSetup(treasure_catalogue(count, thing=thing), seal, EVEN_VERSION)

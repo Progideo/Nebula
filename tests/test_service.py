@@ -109,8 +109,9 @@ class LaunchTests(unittest.TestCase):
 
     def test_tresors_selon_le_nombre_de_joueurs(self):
         sizes = {players: len(treasure_catalogue(players)) for players in range(7, 25)}
-        self.assertEqual((sizes[7], sizes[12], sizes[19], sizes[20], sizes[24]), (73, 108, 171, 199, 199))
-        self.assertTrue(all(0.39 <= size / (21 * players) <= 0.5 for players, size in sizes.items()), sizes)
+        self.assertEqual((sizes[7], sizes[12], sizes[19], sizes[20], sizes[24]), (74, 109, 172, 200, 200))
+        self.assertEqual([len(treasure_catalogue(n, thing=False)) for n in (7, 24)], [73, 199])
+        self.assertTrue(all(0.39 <= size / (21 * players) <= 0.51 for players, size in sizes.items()), sizes)
 
     def test_une_flotte_ne_nomme_pas_le_depart_de_son_joueur(self):
         start, _ = prepare_start("essai", self.seats(7), seed=1)
@@ -333,6 +334,11 @@ class ServiceTests(unittest.TestCase):
                                    "--premier-tour", "2099-01-01T20:00:00+00:00"]), 0)
             self.assertEqual(main(["lien", str(target), "Joueur 1"]), 0)
             self.assertEqual(main(["lien", str(target), "Personne"]), 1)
+            with patch.object(service, "prepare_start", wraps=prepare_start) as prepared:  # NBL-D467
+                for name, option in (("avec", ()), ("sans", ("--sans-la-chose",))):
+                    self.assertEqual(main(["creer", str(self.root / name), "--joueurs", str(players), "--adresse", URL,
+                                           "--premier-tour", "2099-01-01T20:00:00+00:00", *option]), 0)
+            self.assertEqual([call.kwargs["thing"] for call in prepared.call_args_list], [True, False])
             players.write_text('[{"courriel": "a@b.c"}]', "utf-8")
             self.assertEqual(main(["creer", str(self.root / "x"), "--joueurs", str(players), "--adresse", URL,
                                    "--premier-tour", "2099-01-01T20:00:00+00:00"]), 1)

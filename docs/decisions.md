@@ -14,6 +14,8 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 
 ## NBL-D03 — La Chose est optionnelle (acceptée)
 
+> **Complétée par NBL-D467** dans `complet/1`, le 26 décembre 2026.
+
 L'arbitre ou l'administrateur choisit à la création si la Chose participe. Désactivée, elle n'est pas placée et n'agit pas. Aucune source ne décrit précisément son comportement. De futurs effets pourront être proposés et éventuellement inspirés de témoignages, sans être présentés comme des règles historiques. Une partie qui l'active doit pointer vers un comportement défini et versionné. Cette décision ne valide aucun effet particulier.
 
 ## NBL-D04 — Modes de gestion et validation des tours (acceptée)
@@ -37,6 +39,8 @@ l'arrondi. Cette décision complète A8 en tant que convention de projet. Elle
 ne modifie ni l'éligibilité aux points ni les plafonds propres à chaque règle.
 
 ## NBL-D06 — Tour final à la demi-unité (acceptée le 7 décembre 2026)
+
+> **Remplacée par NBL-D466** dans `complet/1`, le 26 décembre 2026.
 
 Calculer la moyenne des durées des choix retenus. Conserver l'entier le plus
 proche, et prendre le supérieur si la moyenne est exactement entre deux
@@ -118,6 +122,8 @@ organise la simultanéité. Le regroupement avant arrondi est une
 convention du projet.
 
 ## NBL-D12 — Pertes partielles VI et VP (acceptée le 7 décembre 2026)
+
+> **Remplacée par NBL-D458** dans `complet/1`, le 26 décembre 2026.
 
 Pour un tir direct sur les protections d'un monde, après avoir calculé
 le nombre total de pertes, retirer les vaisseaux du type le plus nombreux
@@ -510,6 +516,8 @@ Voir [le calcul](scores-partages.md#d32-et-d34--parts-égales-et-départ-transf�
 
 ## NBL-D35 — MEVA au-delà des places restantes (acceptée le 12 décembre 2026)
 
+> **Remplacée par NBL-D451** dans `complet/1`, le 26 décembre 2026.
+
 Lorsque les sacrifices de MEVA d’un monde dépassent les places restantes
 (D31), qu’ils viennent d’un seul ou de plusieurs Explorateurs, tous
 les VC engagés sont perdus. Les points (20 par place) et les effets
@@ -575,6 +583,8 @@ R02 § VI.6.2, p. 33, montre l’indicateur sous la forme `E = 3/8` sans
 traiter le dépassement que D31 permet par les observations.
 
 ## NBL-D40 — MEVA d’une flotte dans l’ordre de saisie (acceptée le 12 décembre 2026)
+
+> **Remplacée par NBL-D451** dans `complet/1`, le 26 décembre 2026.
 
 Quand une flotte n’a plus, au poids 12, assez de VC pour toutes ses
 MEVA, elles s’exécutent dans l’ordre où le joueur les a saisies. Un
@@ -701,6 +711,8 @@ pire cas de surpopulation. La répartition de « E x P » est fixée par
 Voir [le Missionnaire](missionnaire.md#m2--profil-missionnaire-convertis1).
 
 ## NBL-D47 — 1 point pour 10 convertis, au total de la galaxie (acceptée le 12 décembre 2026)
+
+> **Amendée par NBL-D455** dans `complet/1`, le 26 décembre 2026.
 
 Le motif « 1 point par tour pour 10 convertis possédés » porte sur le total
 des convertis de la Foi du Missionnaire dans toute la galaxie, quel que
@@ -912,6 +924,8 @@ retenue selon la consigne du propriétaire du projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m3--profil-missionnaire-conversion1).
 
 ## NBL-D53 — Répartition de « E x P » au prorata (acceptée le 13 décembre 2026)
+
+> **Remplacée par NBL-D445** dans `complet/1`, le 26 décembre 2026.
 
 Dans `missionnaire-emigration/1`, l’ordre « M_m E x P M_n » emmène des
 non-convertis et des convertis dans le rapport où ils sont présents au poids 5,
@@ -1275,6 +1289,8 @@ consigne du propriétaire du projet du 12 décembre 2026.
 Voir [le Missionnaire](missionnaire.md#m6--profil-missionnaire-penalites1).
 
 ## NBL-D60 — Part du Missionnaire dans un tir concentré (acceptée le 13 décembre 2026)
+
+> **Remplacée par NBL-D438** dans `complet/1`, le 26 décembre 2026.
 
 Quand plusieurs tirs visent la même flotte, D11 calcule une seule perte commune
 sans l’attribuer aux tireurs. Dans `missionnaire-penalites/1`, cette perte (VC
@@ -3329,6 +3345,8 @@ commun Robotron–Missionnaire dès C1 (la chaîne M n’a pas la garde de R2 à
 
 ## NBL-D109 — Chargement au poids 13, après les MP ; x est un plafond (acceptée le 13 décembre 2026)
 
+> **Amendée par NBL-D447** dans `complet/1`, le 26 décembre 2026.
+
 § VIII.1 p. 47, poids 13 : « Chargement : Matières premières (MP), puis Populations (N, C, R) ». Les MP du poids
 13 sont chargées d’abord, dans la place libre après les non-convertis déjà à bord ; les non-convertis prennent
 ensuite la place restante. Quantité chargée = min(x, place restante, population du monde − 1) ; sans x, le plus
@@ -3461,6 +3479,8 @@ Lecture écartée : un profil `cargaison-populations/2` ; il garderait un profil
 adverse direct y arrête la résolution) et doublerait la chaîne que R8 et C3 reprendront.
 
 ## NBL-D115 — Défense d’une flotte chargée et partage de la perte : MP d’abord (acceptée le 13 décembre 2026)
+
+> **Amendée par NBL-D464** dans `complet/1`, le 26 décembre 2026.
 
 R02 § VII.1.2 p. 37 : CD = (N_c × CDC + N_t × CDT) / (N_c + N_t) × (1 + C / C_m), où « C = Cargaison de la flotte 2
 (nombre de MP et de pop transportes) » et C_m sa capacité ; « Si la flotte 2 comprend des VC et des VT, les VC sont
@@ -4081,6 +4101,8 @@ un ordre résolu) ; partir de `/1` (perd les déclarations « DP » et la prise 
 aux robots).
 
 ## NBL-D137 — « F_f C (x) R » : qui charge des robots, où et combien (acceptée le 14 décembre 2026)
+
+> **Amendée par NBL-D448** dans `complet/1`, le 26 décembre 2026.
 
 > **Amendée dans `complet/1` par NBL-D396.**
 
@@ -7005,6 +7027,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 ## NBL-D274 — Lot S1, PC7 : bombe du Missionnaire (acceptée le 19 décembre 2026, recommandation corrigée ; confirmée par le propriétaire le 23 décembre 2026)
 
+> **Amendée par NBL-D456** dans `complet/1`, le 26 décembre 2026.
+
 - **Recommandation du plan** : pas de pénalité de 100 points sur un monde possédé par la cible de son Jihad au moment
   du largage ; +2 par population et industrie de la cible détruites. Sur tout autre monde, −100 et −1 par population
   (NBL-D99).
@@ -8324,6 +8348,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 ## NBL-D341 — Les populations à bord suivent la flotte piratée ou offerte (acceptée le 23 décembre 2026)
 
+> **Amendée par NBL-D464** dans `complet/1`, le 26 décembre 2026.
+
 - **Sources** : R02 § VI.2.2 p. 28 (« Le pirate capture alors toutes les flottes présentes sur le monde avec leur contenu ») ;
   § V.3 p. 23 (« Un missionnaire est le seul à pouvoir charger ses convertis ») ; NBL-D19, NBL-D115, PC13, PC24.
 - **Défaut** (trouvé en revue) : une flotte chargée prise par un Pirate levait, même sans aucun ordre ; NBL-D339 ne pouvait
@@ -8433,6 +8459,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 ## NBL-D350 — Robots chez autrui, flotte entière en robots ou en bombe (acceptée le 24 décembre 2026)
 
+> **Amendée par NBL-D464** dans `complet/1`, le 26 décembre 2026.
+
 - **Sources** : R02 § IV.2 p. 15 et § VII.4 p. 44 (robots émigrés « traités comme une attaque de robots ») ; § VI.5.1
   pp. 31-32 ; § VII.1.4 p. 39 (bombe portée par « une flotte vide (sans vaisseaux) »).
 - **Décision** (`complet/1`) : des robots émigrent vers le monde d'un autre joueur, ou vers son propre monde humain, et y
@@ -8456,6 +8484,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 ## NBL-D352 — « Z m » vaut pour tous les vaisseaux du monde et pour tout le tour (acceptée le 24 décembre 2026)
 
+> **Remplacée par NBL-D437** dans `complet/1`, le 26 décembre 2026.
+
 - **Source** : R02 § VII.1.5 p. 40 et § VII.3.5 p. 43 (« tous les vaisseaux s'y trouvant (VI, VP, VC et VT) reçoivent l'ordre
   de laisser passer tout le monde » ; la désactivation dure le tour).
 - **Décision** (`complet/1`) : l'ordre reste acquis si le monde change ensuite de propriétaire, et il retient aussi les flottes
@@ -8472,6 +8502,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 ## NBL-D354 — Populations tuées à bord : ni pénalité ni martyr (acceptée le 24 décembre 2026)
 
+> **Étendue par NBL-D441** dans `complet/1`, le 26 décembre 2026.
+
 - **Sources** : FAQ N02 (pas de points de martyrs) et N03 (le tireur ne perd rien, « sauf Robotron bien sûr » : « Il ne pouvait
   pas savoir »).
 - **Décision** (`complet/1`) : aucune classe ne perd de point pour une population tuée à bord d'une flotte, aucun martyr n'est
@@ -8479,6 +8511,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Remplace** pour ce profil les points de NBL-D116 et NBL-D134. **Tests** : `tests/test_regles_faq_marchand.py`, `tests/test_partie_complete_bareme.py`.
 
 ## NBL-D355 — Flotte offerte et VP du Missionnaire (acceptée le 24 décembre 2026)
+
+> **Amendée par NBL-D463** dans `complet/1`, le 26 décembre 2026.
 
 - **Flotte offerte** (`complet/1`) : elle embusque au tour du cadeau, avant de changer de mains et de passer en paix. R02 p. 45 :
   « une flotte offerte en cadeau peut au tour où elle est offerte faire une embuscade ».
@@ -8504,6 +8538,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Tests** : `tests/test_regles_faq_marchand.py`, `tests/test_partie_complete_garde.py`.
 
 ## NBL-D358 — Transferts de trésors réservés aux Antiquaires (acceptée le 24 décembre 2026)
+
+> **Amendée par NBL-D450** dans `complet/1`, le 26 décembre 2026.
 
 - **Sources** : R02 § V.3 pp. 24-25 ; FAQ F01.
 - **Décision** (`complet/1`) : un joueur charge un trésor de son monde sur sa flotte, ou l'envoie d'un de ses mondes ou d'une de ses
@@ -8546,6 +8582,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 ## NBL-D362 — `Z` général (acceptée le 24 décembre 2026)
 
+> **Amendée par NBL-D437** dans `complet/1`, le 26 décembre 2026.
+
 - **Sources** : R02 § VII.1.5 p. 40 ; annexe p. 49 (`Z`, `Z M_m`).
 - **Décision** (`complet/1`) : `Z` vaut `Z M_m` sur tous les mondes de l'auteur au poids 1. De plus, ses flottes n'embusquent nulle
   part ce tour. C'est un ordre général, sans monde.
@@ -8578,6 +8616,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Tests** : `tests/test_regles_tactique_espionnage.py`.
 
 ## NBL-D366 — Trajet qui repasse à son départ ou à son arrivée (acceptée le 24 décembre 2026)
+
+> **Amendée par NBL-D436** dans `complet/1`, le 26 décembre 2026.
 
 - **Source** : R02 § VII.1.5 p. 40 : un monde est traversé si la flotte y passe « et qu'il n'est ni au départ ni à l'arrivée du
   déplacement ». § VII.1.5 : seule une flotte sans ordre exclusif embusque.
@@ -8671,6 +8711,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Tests** : `tests/test_board_web.py`.
 
 ## NBL-D376 — Cargaison excédentaire d'une flotte qui se sépare de vaisseaux (acceptée le 24 décembre 2026)
+
+> **Amendée par NBL-D464** dans `complet/1`, le 26 décembre 2026.
 
 - **Sources** : R02 § V.1 p. 22, § V.3 p. 23, § V.4 p. 25 (« tous les transferts sont simultanés »), § VI.6.2 p. 33 ; NBL-D10
   (sondage : excédent de MP perdu), NBL-D350, NBL-D367. R02 ne dit pas ce que devient la cargaison qui n'a plus de place.
@@ -8803,6 +8845,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 ## NBL-D391 — Une flotte offerte arrive toujours (acceptée le 24 décembre 2026)
 
+> **Remplacée par NBL-D452** dans `complet/1`, le 26 décembre 2026.
+
 - **Source** : 812 cadeaux sur 812.
 - **Décision** : une flotte offerte à un joueur que son auteur peut nommer n'est ni prise à la capture ni piratée ce tour, même vide. Elle
   compte toujours dans les forces présentes face au Pirate. Un cadeau refusé ne protège pas la flotte.
@@ -8835,6 +8879,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Amende** NBL-D17.
 
 ## NBL-D396 — Le droit de charger et de décharger vaut aussi pour les convertis et les robots (acceptée le 24 décembre 2026)
+
+> **Amendée par NBL-D448** dans `complet/1`, le 26 décembre 2026.
 
 - **Source** : R02 § V.3 p. 24 (« Si un missionnaire a été déclaré chargeur de populations, il pourra charger non seulement ses convertis mais également des non-convertis ») ; environ 220 ordres exécutés par l'original. Les 44 déchargements sur un monde neutre visaient tous un monde sans population ni robot.
 - **Chargement** (poids 13) : le joueur déclaré « CP : j » charge aussi, chez le déclarant, « C x C », « C x P » et « C x N » là où vivent des convertis. Un Missionnaire ne charge toujours que les convertis de sa Foi ; les autres classes ne chargent que des non-convertis. « C x R » chez autrui est réservé au Robotron (8 cas sur 9 ; le neuvième, un Missionnaire, n'a rien chargé).
@@ -8877,6 +8923,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Résout** l'interaction I29 (PC22).
 
 ## NBL-D402 — Univers tiré au hasard sur le modèle des parties d'origine (acceptée le 24 décembre 2026)
+
+> **Amendée par NBL-D466** dans `complet/1`, le 26 décembre 2026.
 
 - **Origine** : demande du propriétaire, le 24 décembre 2026 : « créer tout l'univers de manière aléatoire », « avec des paramètres
   similaires aux parties de référence », jusqu'à 24 joueurs, en s'appuyant sur « les plans de tous les tours 0 des archives ».
@@ -9330,6 +9378,252 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Pas simulé** : un trésor envoyé à un joueur dont ni les notes ni le rapport ne donnent la classe, puisque seul un Antiquaire peut le recevoir (NBL-D358).
   Un Antiquaire qui donne de flotte à flotte n’a pas cette limite.
 - **Tests** : `tests/test_simulation_et_relecture.py` (`ForecastTests`).
+
+## NBL-D436 — Le code source d'origine fait foi ; embuscades l'une après l'autre (acceptée le 26 décembre 2026)
+
+- **Origine** : Jean-Baptiste a trouvé le code source du programme d'origine, moteur 4.22 (https://gitlab.com/carambas/nebula), et demande d'aligner notre version. Sur carte, à la
+  question « Suivre quoi quand le code d'origine contredit les règles écrites ? », il répond « Le code d'origine partout ». Ce choix remplace celui du
+  24 décembre, qui gardait la FAQ pour les VI et les VP.
+- **Méthode** : ce code n'a pas de licence. Les règles sont écrites à neuf, sans en copier une ligne. Le programme a été compilé, puis a joué les mêmes tours que
+  notre moteur sur des parties tirées au sort ; chaque différence a donné une décision, de NBL-D436 à NBL-D467, ou figure dans « Pas repris ».
+- **Portée** : `complet/1` seulement. Les profils antérieurs gardent leurs règles.
+- **Règle des embuscades** (`complet/1`) : les défenseurs d'un monde tirent l'un après l'autre, chacun sur ce que les précédents ont laissé. Un monde vidé par un tir du même tour embusque encore pour son
+  propriétaire. Cela vaut aussi pour un monde de départ ou d'arrivée où le trajet repasse. Remplace NBL-D366 sur ce point.
+- **Pas repris**, jugé comme un défaut du programme et non comme une règle :
+  1. les tirs conditionnels qui se déclenchent eux-mêmes ;
+  2. le premier joueur, par son numéro, servi avant les autres quand plusieurs chargent plus que le monde n'a : la part au prorata reste ;
+  3. des convertis oubliés quand des robots tuent la population ;
+  4. un arrondi de nombre à virgule sur 0,30 dans une embuscade ;
+  5. un robot perdu quand on en transforme un nombre impair ;
+  6. une seconde bombe construite sur une flotte qui en porte une ;
+  7. un transfert depuis un monde que l'émigration vient de vider ;
+  8. le premier de deux ordres exclusifs gardé : le dépôt les refuse avant l'envoi ;
+  9. le compteur affiché après une MEVA CM ;
+  10. un tir des VP avant celui d'une flotte sur la même population.
+- **Tests** : `tests/test_regles_trous_noirs_cargaisons.py`.
+
+## NBL-D437 — « Z » ne retient que les vaisseaux de son auteur (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : embuscades.
+- **Décision** (`complet/1`) : « Z m » retient les seules flottes de son auteur sur ce monde, qui peut être tout monde connu. « Z » sans monde retient toutes les siennes. Les autres joueurs et les protections embusquent toujours.
+- **Remplace** : NBL-D352, et la portée de « Z » de NBL-D362.
+- **Tests** : `tests/test_regles_neutre_mines_robots.py`, `tests/test_regles_tactique_espionnage.py`.
+
+## NBL-D438 — Des tirs sur une même cible se suivent (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : combats.
+- **Décision** (`complet/1`) : les flottes tirent dans l'ordre de leurs numéros. Chacune détruit ce qu'elle aurait détruit seule, tant qu'il en reste, et en reçoit seule les points.
+- **Remplace** : dans `complet/1`, le partage de NBL-D60.
+- **Tests** : `tests/test_regles_code_source.py` (`FireTests`).
+
+## NBL-D439 — Le tir conditionnel répond sur le même monde (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : combats.
+- **Décision** (`complet/1`) : une agression ne déclenche que les tirs conditionnels placés sur le monde où elle a lieu.
+- **Tests** : `tests/test_regles_code_source.py` (`FireTests`).
+
+## NBL-D440 — Tirer sur son propre monde (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : combats.
+- **Décision** (`complet/1`) : l'ordre est permis. Les VP ou les VI du monde sont touchés d'abord. Pour un tir sur les populations ou les industries, la technologie de défense du propriétaire ne protège rien ; pour un tir sur les seuls VI ou VP, elle compte, comme dans l'original.
+- **Tests** : `tests/test_regles_code_source.py` (`FireTests`).
+
+## NBL-D441 — Robots tués par une flotte, passagers perdus (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : points.
+- **Décision** (`complet/1`) : un robot détruit par le tir d'une flotte compte comme un vaisseau. Ce qui meurt à bord d'une flotte ne rapporte et ne coûte rien, à aucune classe.
+- **Remplace** : étend NBL-D354.
+- **Tests** : `tests/test_partie_complete_bareme.py`.
+
+## NBL-D442 — Numéro non utilisé (acceptée le 26 décembre 2026)
+
+Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro.
+
+## NBL-D443 — Un ordre qui demande trop est exécuté au maximum (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : production, transferts.
+- **Décision** (`complet/1`) : construction, recherche, émigration, transfert, chargement, sondage et transformation prennent ce qui reste, dans l'ordre des phases puis de saisie. Sans reste, l'ordre est sans effet et le compte rendu le dit. Le dépôt continue d'avertir avant l'envoi de ce que le joueur peut prévoir.
+- **Tests** : `tests/test_regles_code_source.py` (`ProductionTests`), `tests/test_partie_complete_garde.py`.
+
+## NBL-D444 — Qui a travaillé peut partir ensuite (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : construction, mise au point.
+- **Décision** (`complet/1`) : une population qui a construit au poids 3 peut émigrer au poids 5. Celles qui restent sans emploi extraient. Des robots qui viennent de prendre un monde humain n'extraient pas ce tour.
+- **Tests** : `tests/test_regles_code_source.py` (`ProductionTests`).
+
+## NBL-D445 — Part des convertis, arrondie vers le bas (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : émigration, chargements.
+- **Décision** (`complet/1`) : quand un ordre vise les populations sans distinguer, la part des convertis est arrondie vers le bas, ordre après ordre.
+- **Remplace** : NBL-D53 dans `complet/1`.
+- **Tests** : `tests/test_regles_code_source.py` (`ProductionTests`).
+
+## NBL-D446 — Un déchargement s'arrête dix au-dessus du plafond (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : déchargements.
+- **Décision** (`complet/1`) : ce qui ne tient pas reste à bord.
+- **Tests** : `tests/test_regles_code_source.py` (`CargoTests`).
+
+## NBL-D447 — Un chargement peut vider le monde (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : chargements.
+- **Décision** (`complet/1`) : il n'est plus obligatoire de laisser un habitant ou un robot. Le monde vide devient neutre.
+- **Remplace** : l'habitant gardé par NBL-D109.
+- **Tests** : `tests/test_regles_code_source.py` (`CargoTests`).
+
+## NBL-D448 — Tout chargeur déclaré peut prendre des robots (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : chargements.
+- **Décision** (`complet/1`) : l'autorisation de charger des populations vaut pour les robots, quelle que soit la classe de celui qui charge.
+- **Remplace** : NBL-D137 et NBL-D396 sur ce point.
+- **Tests** : `tests/test_regles_moteur_original.py` (`CargoRightTests`).
+
+## NBL-D449 — Transférer vers toute flotte en orbite (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : transferts.
+- **Décision** (`complet/1`) : des vaisseaux passent vers la flotte de n'importe qui, ou du neutre. Les transformations du Marchand aussi.
+- **Tests** : `tests/test_regles_code_source.py` (`CargoTests`).
+
+## NBL-D450 — L'Antiquaire donne un trésor à qui il veut (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : chargements.
+- **Décision** (`complet/1`) : il peut charger un trésor de son monde sur toute flotte en orbite. Les autres classes ne le peuvent que vers un Antiquaire.
+- **Remplace** : NBL-D358 sur ce point.
+- **Tests** : `tests/test_regles_faq_marchand.py`, `tests/test_simulation_et_relecture.py`.
+
+## NBL-D451 — Une MEVA ne consomme que les places restantes (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : mise en valeur.
+- **Décision** (`complet/1`) : les VC au-delà des huit places restent dans la flotte.
+- **Remplace** : NBL-D35 et NBL-D40 dans `complet/1`.
+- **Tests** : `tests/test_regles_code_source.py` (`CargoTests`).
+
+## NBL-D452 — Une flotte offerte peut d'abord être prise (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : cadeaux.
+- **Décision** (`complet/1`) : la capture et le piratage passent avant le cadeau.
+- **Remplace** : NBL-D391.
+- **Tests** : `tests/test_regles_moteur_original.py`.
+
+## NBL-D453 — Pilleur déclaré de toute classe (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : pillages.
+- **Décision** (`complet/1`) : l'ancien propriétaire d'un monde peut le piller s'il est déclaré pilleur, même s'il n'est pas Pirate.
+- **Tests** : `tests/test_regles_code_source.py` (`ScoreTests`).
+
+## NBL-D454 — Les VI et VP d'un départ l'observent (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : points.
+- **Décision** (`complet/1`) : l'Explorateur qui possède le monde de départ d'un autre, avec au moins un VI ou un VP, prend sa part du potentiel d'exploration sans flotte.
+- **Tests** : `tests/test_regles_code_source.py` (`ScoreTests`).
+
+## NBL-D455 — Vingt points pour tout monde entièrement converti (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : points.
+- **Décision** (`complet/1`) : le Missionnaire les reçoit pour chaque monde qu'il possède et dont toute la population est convertie, quelle que soit sa Foi.
+- **Remplace** : NBL-D47 sur ce point.
+- **Tests** : `tests/test_regles_code_source.py` (`ScoreTests`).
+
+## NBL-D456 — Convertis tués, bombe sur un monde corrompu (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : points.
+- **Décision** (`complet/1`) : des convertis tués par le tir des VP d'un monde sur les convertis sont des populations de leur Missionnaire, non du monde. La bombe d'un Missionnaire sur un monde corrompu par la cible de son Jihad ne coûte rien.
+- **Remplace** : NBL-D274 sur ce point.
+- **Tests** : `tests/partie_complete_mesure.py` (oracle des points).
+
+## NBL-D457 — Industries détruites par le Missionnaire (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : points.
+- **Décision** (`complet/1`) : elles ne lui rapportent et ne lui coûtent rien.
+- **Tests** : `tests/test_partie_complete_bareme.py`.
+
+## NBL-D458 — VI et VP perdent moitié moitié (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : combats.
+- **Décision** (`complet/1`) : la moitié des pertes va aux VI, l'autre aux VP, l'unité impaire aux VP. Ce qu'un type ne peut pas perdre passe à l'autre.
+- **Remplace** : NBL-D12 et la réponse R-J04 de la FAQ.
+- **Tests** : `tests/test_regles_code_source.py` (`FireTests`).
+
+## NBL-D459 — Piller coûte la moitié du barème du Pirate (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : points.
+- **Décision** (`complet/1`) : une autre classe perd 40, 25, 20, 15, puis 10 points selon le rang du pillage de ce monde, au lieu de 40 à chaque fois.
+- **Tests** : `tests/test_regles_code_source.py` (`ScoreTests`).
+
+## NBL-D460 — MEVA de capacité minière sur un monde sans mine (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : mise en valeur.
+- **Décision** (`complet/1`) : le tour de la MEVA compte déjà comme un tour de possession.
+- **Tests** : `tests/test_partie_complete_revue.py`.
+
+## NBL-D461 — L'émigration n'a pas de limite d'arrivée (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : émigration, ouverture.
+- **Décision** (`complet/1`) : toute la population envoyée arrive, même loin au-dessus du plafond. Au tour suivant, chaque habitant en trop meurt une fois sur deux, et les convertis perdent leur part, arrondie vers le bas.
+- **Remplace** : la marge de dix habitants de l'émigration.
+- **Tests** : `tests/test_regles_code_source.py` (`ProductionTests`).
+
+## NBL-D462 — Jihad : les vaisseaux d'une flotte (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : points.
+- **Décision** (`complet/1`) : ils ne comptent pour le Jihad que si la flotte appartient à sa cible, quel que soit le monde.
+- **Tests** : `tests/test_partie_complete_bareme.py`.
+
+## NBL-D463 — Une flotte offerte n'embusque pas (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : embuscades.
+- **Décision** (`complet/1`) : le tour où elle est offerte, elle n'embusque personne.
+- **Remplace** : NBL-D355 sur ce point.
+- **Tests** : `tests/test_regles_faq_marchand.py`.
+
+## NBL-D464 — Cargaison perdue au prorata (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : combats, trous noirs.
+- **Décision** (`complet/1`) : quand des vaisseaux disparaissent, la place perdue se partage entre les MP et les passagers, selon ce que la flotte porte.
+- **Remplace** : les MP perdues d'abord : NBL-D115, NBL-D341, NBL-D350 et NBL-D376 sur ce point.
+- **Tests** : `tests/test_regles_trous_noirs_cargaisons.py`, `tests/test_cargaison_change_de_proprietaire.py`.
+
+## NBL-D465 — Morts de l'attaque des robots (acceptée le 26 décembre 2026)
+
+- **Origine** : NBL-D436. Unité lue : points.
+- **Décision** (`complet/1`) : au poids 5, chaque Robotron ne compte que les habitants tués par ses propres robots.
+- **Tests** : `tests/partie_complete_mesure.py` (oracle des points).
+
+## NBL-D466 — Ressources réparties comme l'outil de création d'origine (acceptée le 26 décembre 2026)
+
+- **Origine** : demande de Jean-Baptiste, « on applique les règles de répartition des ressources au plus proche ». Outil lu : `DebPar`, livré avec le même code.
+- **Décision** : l'univers de NBL-D402 reste tiré au hasard, avec les tirages de l'outil :
+  1. chaque monde neutre a un plafond tiré jusqu'à 100 (quatre fois sur dix), 260 (cinq) ou 500 (une), et une population au hasard jusqu'à ce plafond ;
+  2. deux mondes sur sept ont une à quatre industries, et eux seuls peuvent avoir des VI et des VP ;
+  3. la capacité minière va de 0 à 9, selon les fréquences de l'outil ;
+  4. il y a autant de flottes que de mondes, dont cinq par joueur ;
+  5. à deux sauts au plus de chaque départ, le nombre de flottes neutres et le nombre de trésors sont les mêmes pour tous ;
+  6. la valeur des mondes voisins est rapprochée à 10 % de la moyenne à un saut, puis à 5 % à deux sauts, en tirant de nouveau le moins bon ou le meilleur.
+  7. douze univers sont comparés, et le plus égal à trois sauts est gardé (choix du projet).
+- **Tour final** : à la demi-unité, l'arrondi va au nombre pair, comme dans l'outil. Remplace NBL-D06 pour ces parties.
+- **Mesuré** à 7, 16 et 24 joueurs : flottes et trésors strictement égaux à deux sauts, valeur entre 94 et 105 % de la moyenne ; création en moins de quatre secondes.
+- **Tests** : `tests/test_regles_code_source.py` (`StartTests`), `tests/test_start_setup.py`, `tests/test_treasure_setup.py`.
+
+## NBL-D467 — La Chose (acceptée le 26 décembre 2026)
+
+- **Origine** : Jean-Baptiste, « elle est présente par défaut, mais peut être enlevée à la création de la partie par choix de l'arbitre ». Ses effets, qu'aucune règle
+  écrite ne décrivait, sont lus dans le code d'origine. Complète NBL-D03.
+- **Moment** : après la construction des bombes, avant la conversion et les captures.
+- **Chez un neutre**, elle part à chaque tour sur un monde tiré au hasard, jamais un trou noir.
+- **Chez un joueur**, elle agit une fois sur deux. Un tirage sur dix-neuf choisit alors l'effet :
+  1. sur le monde où elle se trouve : industries (jusqu'à ±10), plafond (±20), population (±20, des robots ne peuvent que gagner), capacité minière (±5), VI (±10), VP (±10) ;
+  2. un à dix mondes tirés au hasard sont montrés à son possesseur, sauf à un Explorateur ;
+  3. son score change de −1 000 à +999 ;
+  4. elle part ailleurs (quatre tirages) ;
+  5. une technologie change de −2, −1, +1 ou +2 (deux tirages), sans dépasser le maximum de la classe ;
+  6. les six autres tirages n'ont aucun effet.
+- **Points** : 15 par tour pour l'Antiquaire, 0 pour les autres.
+- **Ce que voit le joueur** : le trésor « La Chose », et la ligne « La Chose » de son score, comme dans l'original. La simulation du tour ne prévoit pas ses effets.
+- **Choix** : case cochée à la création d'une partie privée ; bouton sur la page d'administration de toute partie qui n'a pas commencé ; `--sans-la-chose` en ligne de
+  commande. Une partie sans elle l'annonce avant l'inscription.
+- **Bornes ajoutées** : l'original laisse DEP, RAD, ALI et CAR descendre sous zéro. Ici, DEP et CAR s'arrêtent à 1, RAD et ALI à 0. La capacité minière reste entre 0 et 10,
+  et une mine déjà avancée de sept tours par une MEVA garde au moins 1. Quand CAR baisse, ce qui ne tient plus à bord est perdu, au prorata (NBL-D464).
+- **Tests** : `tests/test_regles_code_source.py` (`ThingTests`), `tests/test_lobby.py`.
 
 ## Hors périmètre de la référence documentaire
 

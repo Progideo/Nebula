@@ -43,13 +43,16 @@ class TripCase(L1.RulesCase):
 
 
 class ExtremityTests(TripCase):
-    # NBL-D366 — R02 § VII.1.5 p. 40 : « il n'est ni au départ ni à l'arrivée du déplacement ».
-    def test_aucune_embuscade_au_depart_ni_a_l_arrivee(self):
+    # NBL-D436 — R02 § VII.1.5 p. 40 ; un monde de départ ou d'arrivée traversé en route embusque aussi.
+    def test_un_depart_retraverse_embusque_mais_pas_l_arrivee(self):
         traveller = Fleet(self.guard, self.empire, self.near, 20, 0, 0, False)
         state = self.build({self.near: self.fort, self.far: self.empty}, traveller)
         fleets, result = self.resolve(state, self.route(self.far, self.near, self.far))
-        self.assertEqual((fleets[self.guard].world, fleets[self.guard].vc), (self.far, 20))
-        self.assertEqual(self.lost(result, "perte_vc_embuscade"), 0)
+        self.assertEqual((fleets[self.guard].world, fleets[self.guard].vc), (self.far, 16))
+        self.assertEqual(self.lost(result, "perte_vc_embuscade"), 4)
+        fleets, _ = self.resolve(self.build({self.near: self.fort, self.far: self.empty}, replace(traveller, world=self.far)),
+                                 Order("m", self.empire, A.MOVE, self.guard, self.near))
+        self.assertEqual(fleets[self.guard].vc, 20)
         # Un monde seulement traversé embusque toujours.
         moved = replace(traveller, world=self.home)
         fleets, _ = self.resolve(self.build({self.near: self.fort, self.far: self.empty}, moved),
@@ -64,7 +67,7 @@ class ExtremityTests(TripCase):
         fleets, _ = self.resolve(state, self.route(self.far, self.near, self.far),
                                  RouteOrder("s", self.pirate, A.ROUTE, self.raider, None, None,
                                             (self.near, self.far, self.near)))
-        self.assertEqual((fleets[self.guard].vc, fleets[self.raider].vc), (20, 9))
+        self.assertEqual((fleets[self.guard].vc, fleets[self.raider].vc), (8, 1))  # Chacune subit la flotte et le monde de l'autre.
 
 
 class BlackHoleRouteTests(TripCase):
@@ -111,7 +114,7 @@ class BlackHoleRouteTests(TripCase):
         self.assertEqual((fleets[self.guard].world, fleets[self.guard].vc), (self.edge, 0))
         self.assertEqual([o.reason for o in result.outcomes if o.id == "r"], ["flotte_vide"])
 
-    def test_la_cargaison_vivante_se_perd_apres_les_mp(self):
+    def test_la_cargaison_vivante_se_perd_au_prorata_des_mp(self):
         seen = Counter()
         for seed in range(12):
             for path in ((self.edge, self.hole),):
@@ -119,7 +122,8 @@ class BlackHoleRouteTests(TripCase):
                 passage = next(o.passage for o in result.outcomes if o.id == "r")
                 room = 10 - passage.vc_lost
                 kept = sum(e.count for e in (*result.population_cargo, *result.robot_cargo) if e.fleet == self.guard)
-                self.assertEqual((kept, fleets[self.guard].cargo_mp), (min(6, room), max(0, room - 6)))
+                self.assertEqual(kept + fleets[self.guard].cargo_mp, room)
+                self.assertAlmostEqual(kept, .6 * room, delta=1)  # NBL-D464.
                 self.assertEqual(passage.people_lost, 6 - kept)
                 self.assertEqual(self.lost(result, "perte_n_trou_noir", "perte_r_trou_noir"), 6 - kept)
                 seen[bool(passage.people_lost)] += 1
@@ -164,8 +168,8 @@ class MixedLoadTests(TripCase):
                            population_cargo=(PopulationCargo(self.army, 6),))
         fleets, result = self.resolve(state, Order("a", self.robotron, A.ROBOT_ATTACK, self.army, None, 16))
         kept = sum(e.count for e in result.population_cargo if e.fleet == self.army)
-        self.assertEqual((fleets[self.army].vc, fleets[self.army].cargo_mp, kept), (4, 0, 4))
-        self.assertEqual(self.lost(result, "perte_n_transformation"), 2)
+        self.assertEqual((fleets[self.army].vc, fleets[self.army].cargo_mp, kept), (4, 1, 3))
+        self.assertEqual(self.lost(result, "perte_n_transformation"), 3)
 
     def test_une_flotte_chargee_construit_la_bombe_et_la_porte(self):
         ship = Fleet(self.guard, self.empire, self.home, 30, 0, 0, True)
@@ -204,11 +208,14 @@ class EmptiedWorldTests(TripCase):
     def test_les_ordres_d_un_monde_vide_a_l_ouverture_sont_sans_effet(self):
         state = self.build({self.home: dict(population=1, cap=0, vi=9, vp=9, mp=20, industries=20)})
         for action, target, amount in (
-                (A.SUPPRESS_AMBUSH, None, None), (A.PROBE_VI, self.near, None), (A.PROBE_VP, self.near, None),
+                (A.PROBE_VI, self.near, None), (A.PROBE_VP, self.near, None),
                 (A.BUILD_VC, self.guard, 1), (A.RESEARCH_DEP, None, 1), (A.SPY, "1", 1), (A.EMIGRATE, self.near, 1),
                 (A.RAISE_POPULATION_CAP, None, 1), (A.BUILD_INDUSTRY, None, 1), (A.FIRE_VI, self.raider, None)):
             _, result = self.resolve(state, Order("o", self.empire, action, self.home, target, amount))
             self.assertEqual([(o.applied, o.reason) for o in result.outcomes], [(False, "possession_requise")], action)
+        # NBL-D437 : « Z m » vaut sur tout monde.
+        _, result = self.resolve(state, Order("o", self.empire, A.SUPPRESS_AMBUSH, self.home))
+        self.assertEqual([o.applied for o in result.outcomes], [True])
 
 
 if __name__ == "__main__":

@@ -210,16 +210,19 @@ class MiningAdvanceTests(OriginalCase):
 
 
 class GiftTests(OriginalCase):
-    # NBL-D391 — R02 § VII.3.6.
-    def test_une_flotte_offerte_arrive_toujours(self):
+    # NBL-D452 — remplace NBL-D391.
+    def test_une_flotte_offerte_peut_etre_prise_avant(self):
         hunter = Fleet(self.raider, self.pirate, self.near, 40, 0, 0, False)
         gift = Order("g", self.empire, A.GIFT_FLEET, self.guard, self.robotron)
         for ships in (0, 2):
             state = self.build({self.near: self.open}, hunter, Fleet(self.guard, self.empire, self.near, ships, 0, 0, False))
             _, fleets, _ = self.play(state)
             self.assertEqual(fleets[self.guard].owner, self.pirate)  # Sans cadeau, elle est prise.
-            _, fleets, _ = self.play(state, gift)
-            self.assertEqual((fleets[self.guard].owner, fleets[self.guard].vc), (self.robotron, ships))
+            result = resolve_turn(state, M.frozen(state, (gift,)), M.rm.seeded_draws(5))
+            fleet = next(f for f in result.final.fleets if f.id == self.guard)
+            self.assertEqual((fleet.owner, [o.applied for o in result.outcomes]), (self.pirate, [False]))
+        safe = self.build({self.near: self.open}, Fleet(self.guard, self.empire, self.near, 2, 0, 0, False))
+        self.assertEqual(self.play(safe, gift)[1][self.guard].owner, self.robotron)
 
 
 class ScoreTests(OriginalCase):
@@ -292,7 +295,7 @@ class CargoRightTests(OriginalCase):
                   Order("c", self.empire, A.LOAD_POPULATION, self.guard))
         result = resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(5))
         taken = {c.fleet: c.count for c in result.population_cargo}
-        self.assertLessEqual(sum(self.held(result)), 19)  # Le monde garde un habitant.
+        self.assertLessEqual(sum(self.held(result)), 20)  # Le monde peut être vidé (NBL-D447).
         self.assertEqual(sum(taken.values()), 12)  # Tous les non-convertis, sans que l'ordre des joueurs compte.
         self.assertEqual({c.fleet for c in result.convert_cargo}, {self.scout})
         self.assertTrue(all(taken.get(f.id) for f in ships))
@@ -325,16 +328,13 @@ class CargoRightTests(OriginalCase):
         self.assertEqual(self.refused(self.build({self.near: self.open}, ark, **loaded), order),
                          "dechargement_sur_monde_neutre_peuple")
 
-    def test_robots_charges_chez_autrui_par_le_seul_robotron(self):
+    def test_robots_charges_par_tout_chargeur_declare(self):
         robotized = {self.home: dict(population=20, cap=60)}
         for player, fleet in ((self.robotron, self.army), (self.pirate, self.raider)):
             state = self.build(robotized, Fleet(fleet, player, self.home, 9, 0, 0, True), robots=(self.factory, self.home),
                                **self.grants(player))
             order = Order("a", player, A.LOAD_ROBOTS, fleet, None, 6)
-            if player == self.robotron:
-                self.assertEqual([(c.fleet, c.count) for c in self.play(state, order)[2].robot_cargo], [(fleet, 6)])
-            else:
-                self.assertEqual(self.refused(state, order), "robots_d_autrui_reserves_au_robotron")
+            self.assertEqual([(c.fleet, c.count) for c in self.play(state, order)[2].robot_cargo], [(fleet, 6)])  # NBL-D448.
 
 
 class LateFindingsTests(OriginalCase):
@@ -462,6 +462,12 @@ class DepositTests(OriginalCase):
                       if c.action is order.action and c.subject == order.subject)
         self.assertTrue(order.target is None or order.target in choice.targets)
         return _form("/", report.knowledge, state.profile, Draft(0, (), None, "x", 1), choice, None)
+
+    def test_le_formulaire_dit_qu_un_chargement_peut_vider_le_monde(self):
+        state = self.build({}, Fleet(self.guard, self.empire, self.home, 0, 40, 0, True))
+        page = self.offer(state, Order("a", self.empire, A.LOAD_POPULATION, self.guard), "empereur")
+        self.assertIn("Un monde vidé devient neutre", page)
+        self.assertNotIn("garde au moins", page)
 
     def test_construire_sur_la_flotte_d_autrui(self):
         state = self.build({}, Fleet(self.raider, self.pirate, self.home, 1, 0, 0, True))

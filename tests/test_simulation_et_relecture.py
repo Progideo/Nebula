@@ -30,6 +30,8 @@ TURNS = 12
 class PlayedGame(unittest.TestCase):
     """Une partie `complet/1` entière, aux ordres tirés au sort, rejouée à l'identique à chaque lancement."""
 
+    SEED = 1
+
     @classmethod
     def setUpClass(cls):
         games, advance = [], measure.Game.advance
@@ -39,7 +41,7 @@ class PlayedGame(unittest.TestCase):
                 games.append(game)
             return advance(game, seed)
         with patch.object(measure.Game, "advance", kept):
-            stats, _, _ = whole.play(1, 1, "petit", "mondes", TURNS)
+            stats, _, _ = whole.play(cls.SEED, 1, "petit", "mondes", TURNS)
         assert stats["completes"] == 1
         cls.app, = (game.app for game in games)
         cls.resolved = cls.app._publication._resolved
@@ -51,6 +53,33 @@ class PlayedGame(unittest.TestCase):
                 sent = self.app._turns[turn].submissions.get(player.id)
                 yield (turn, player.id, self.app.report(f"c-{player.id}", turn - 1), kept.initial.profile, own_fiche(kept.initial, player.id),
                        sent.orders if sent else (), kept.result)
+
+
+class FriendlyPassageTests(PlayedGame):
+    SEED = 4  # Des mondes protégés y sont vus à deux sauts d'une flotte.
+
+    def test_les_protections_d_un_ami_laissent_passer(self):
+        """Un trajet par un monde protégé : embuscade d'un inconnu, passage libre chez qui est noté sûr ou déclaré allié."""
+        tried = 0
+        for turn, player, report, profile, fiche, _, _ in self.cases():
+            view = report.knowledge
+            worlds, links = {w.id: w for w in view.worlds}, published_links(view.worlds)
+            for fleet, step in ((f, s) for f in view.own_fleets if f.vc + f.vt and fiche.player.dep > 1 for s in links.get(f.world, ())):
+                seen = worlds[step].details
+                after = next((n for n in links[step] if n != fleet.world and worlds[n].details is not None), None)
+                if (seen is None or seen.owner in (None, player) or not seen.vi + seen.vp or after is None
+                        or any(f.world in (fleet.world, step, after) for f in report.foreign_fleets)):
+                    continue
+                order = (RouteOrder("essai", player, Action.ROUTE, fleet.id, None, None, (step, after)),)
+
+                def ambushed(fiche, trust):
+                    found = forecast(report, profile, fiche, order, {seen.owner: PlayerNote(trust=trust)})
+                    return any(f.kind == "embuscade" for f in found.account.facts)
+                allied = replace(fiche, alliances=tuple(sorted({*fiche.alliances, seen.owner})))
+                self.assertEqual([ambushed(fiche, "inconnu"), ambushed(fiche, "allie"), ambushed(fiche, "fiable"), ambushed(allied, "inconnu")],
+                                 [seen.owner not in fiche.alliances, False, False, False], (turn, fleet.id, step))
+                tried += 1
+        self.assertGreater(tried, 0)
 
 
 class ForecastTests(PlayedGame):
@@ -80,29 +109,6 @@ class ForecastTests(PlayedGame):
         before = self.app.report(f"c-{player}", turn - 1)
         self.assertEqual(forecast(report, profile, fiche, orders, {}), forecast(report, profile, fiche, orders, {}))
         self.assertEqual(self.app.report(f"c-{player}", turn - 1), before)
-
-    def test_les_protections_d_un_ami_laissent_passer(self):
-        """Un trajet par un monde protégé : embuscade d'un inconnu, passage libre chez qui est noté sûr ou déclaré allié."""
-        tried = 0
-        for turn, player, report, profile, fiche, _, _ in self.cases():
-            view = report.knowledge
-            worlds, links = {w.id: w for w in view.worlds}, published_links(view.worlds)
-            for fleet, step in ((f, s) for f in view.own_fleets if f.vc + f.vt and fiche.player.dep > 1 for s in links.get(f.world, ())):
-                seen = worlds[step].details
-                after = next((n for n in links[step] if n != fleet.world and worlds[n].details is not None), None)
-                if (seen is None or seen.owner in (None, player) or not seen.vi + seen.vp or after is None
-                        or any(f.world in (fleet.world, step, after) for f in report.foreign_fleets)):
-                    continue
-                order = (RouteOrder("essai", player, Action.ROUTE, fleet.id, None, None, (step, after)),)
-
-                def ambushed(fiche, trust):
-                    found = forecast(report, profile, fiche, order, {seen.owner: PlayerNote(trust=trust)})
-                    return any(f.kind == "embuscade" for f in found.account.facts)
-                allied = replace(fiche, alliances=tuple(sorted({*fiche.alliances, seen.owner})))
-                self.assertEqual([ambushed(fiche, "inconnu"), ambushed(fiche, "allie"), ambushed(fiche, "fiable"), ambushed(allied, "inconnu")],
-                                 [seen.owner not in fiche.alliances, False, False, False], (turn, fleet.id, step))
-                tried += 1
-        self.assertGreater(tried, 0)
 
     def test_les_tresors_connus_rapportent_leurs_points(self):
         """Les points de trésors simulés sont les vrais, sauf quand le joueur prend un monde dont les trésors lui étaient cachés."""
@@ -147,11 +153,16 @@ class ForecastTests(PlayedGame):
             visited = replace(report, foreign_fleets=(*report.foreign_fleets, guest))
             gift = (Order("t", player, Action.LOAD_TREASURE, piece.id, guest.id),)
             found = forecast(visited, profile, fiche, gift, {})
-            self.assertEqual(found.skipped, gift)
-            desk = SimpleNamespace(view=visited.knowledge, report=visited)
-            self.assertIn("Pas simulés (1)</h3>", orders_part(desk, found))
-            self.assertIn(escape(piece.label), orders_part(desk, found))
-            for role, given in (("antiquaire", True), ("pirate", False), ("empereur", False)):
+            generous = fiche.player.role == "antiquaire"  # NBL-D450 : il donne à qui il veut, le receveur ne change rien.
+            if generous:
+                self.assertEqual([o.applied for o in found.account.orders], [True])
+            else:
+                self.assertEqual(found.skipped, gift)
+                desk = SimpleNamespace(view=visited.knowledge, report=visited)
+                self.assertIn("Pas simulés (1)</h3>", orders_part(desk, found))
+                self.assertIn(escape(piece.label), orders_part(desk, found))
+            for role in ("antiquaire", "pirate", "empereur"):
+                given = generous or role == "antiquaire"
                 found = forecast(visited, profile, fiche, gift, {"Voisin": PlayerNote(role=role, trust="allie")})
                 self.assertEqual([o.applied for o in found.account.orders], [given])
                 self.assertEqual(piece.id not in {t.id for t in found.report.own_treasures}, given)

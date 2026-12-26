@@ -40,6 +40,7 @@ _NOTICES = {
     "readmis": "Ce joueur peut de nouveau s’inscrire.",
     "lancee": "La partie démarre. L’univers est créé dans la minute.",
     "cloture": "La clôture du tour est demandée. Le tour suivant s’ouvre dans quelques minutes au plus.",
+    "chose": "Votre choix pour La Chose est enregistré.",
     "annulee": "La partie est annulée. Un courriel prévient ses invités.",
     "archivee": "La partie est archivée. Elle reste lisible dans « Historique ».",
     "desarchivee": "La partie est de nouveau dans les listes.",
@@ -49,6 +50,8 @@ _NOTICES = {
     "bloquee": "L’adresse est bloquée.",
     "debloquee": "L’adresse est débloquée.",
 }
+_THING = ("Ce trésor agit au hasard, un tour sur deux chez un joueur : il change son monde ou ses technologies, déplace ses points de "
+          "1 000 au plus, ou s’en va ailleurs.")
 _DELETION = {
     "supprimer_administrateur": "Un administrateur ne supprime pas son compte : un autre administrateur doit d’abord lui retirer ce droit.",
     "supprimer_en_partie": "Vous jouez une partie en cours : votre compte y tient une place. Il pourra être supprimé à la fin "
@@ -181,7 +184,7 @@ class LobbyPages:
         if path.startswith("/admin"):
             self._administrator(account)
         action = {"/inscription": self._enroll, "/retrait": self._withdraw, "/compte/supprimer": self._delete, "/admin/reglages": self._configure,
-                  "/admin/creer": self._create, "/admin/inviter": self._invite, "/admin/retirer": self._remove,
+                  "/admin/creer": self._create, "/admin/chose": self._thing, "/admin/inviter": self._invite, "/admin/retirer": self._remove,
                   "/admin/readmettre": self._readmit, "/admin/lancer": self._launch,
                   "/admin/annuler": self._cancel, "/admin/clore": self._close, "/admin/archiver": self._archive, "/admin/supprimer": self._erase, "/admin/nommer": self._appoint, "/admin/destituer": self._dismiss,
                   "/admin/bloquer": self._block, "/admin/debloquer": self._unblock}.get(path)
@@ -240,8 +243,13 @@ class LobbyPages:
     def _create(self, _, fields):
         number = self._lobby.create_private(
             fields["nom"], self._count(fields, "jours", "duree_du_tour"), self._count(fields, "minimum", "joueurs"),
-            self._count(fields, "maximum", "joueurs"), self._count(fields, "mondes", "mondes"))
+            self._count(fields, "maximum", "joueurs"), self._count(fields, "mondes", "mondes"), thing=fields.get("chose") == "oui")
         return f"/admin/partie?id={number}&avis=creee"
+
+    def _thing(self, _, fields):
+        number = _number(fields["partie"])
+        self._lobby.choose_thing(number, fields["chose"] == "oui")
+        return f"/admin/partie?id={number}&avis=chose"
 
     def _invite(self, _, fields):
         number = _number(fields["partie"])
@@ -385,7 +393,7 @@ class LobbyPages:
             start = (f"Elle commence dès qu’elle réunit {game.maximum} joueurs. À partir du {_time(game.due)}, elle commence "
                      f"dès qu’au moins {game.minimum} inscrits acceptent le nombre de joueurs atteint.")
         intro = (f'<section class="enrollment"><h2>{escape(game.label)}</h2><p>{plural(game.count, "inscrit")} sur {game.maximum} '
-                 f'places · {_pace(game.turn_days)}</p><p>{start}</p>')
+                 f'places · {_pace(game.turn_days)}{"" if game.thing else " · sans La Chose"}</p><p>{start}</p>')
         if removed:
             return f"{intro}<p>L’administrateur vous a retiré de cette partie.</p></section>"
         if entry is None and game.count >= game.maximum:
@@ -424,7 +432,7 @@ class LobbyPages:
         general = typed if typed is not None and path == "/admin/reglages" else {
             "jours": rules.turn_days, "delai": rules.delay_days, "minimum": rules.minimum, "maximum": rules.maximum}
         fresh = typed if typed is not None and path == "/admin/creer" else {
-            "nom": "", "jours": rules.turn_days, "minimum": rules.minimum, "maximum": rules.maximum, "mondes": WORLDS_PER_PLAYER}
+            "nom": "", "jours": rules.turn_days, "minimum": rules.minimum, "maximum": rules.maximum, "mondes": WORLDS_PER_PLAYER, "chose": "oui"}
 
         def sizes(values):
             return (_number_field("minimum", "Joueurs au minimum", values.get("minimum", ""), MIN_PLAYERS, MAX_PLAYERS)
@@ -439,7 +447,8 @@ class LobbyPages:
             f'value="{escape(str(fresh.get("nom", "")), quote=True)}"></label>'
             + _number_field("jours", "Durée d’un tour (jours)", fresh.get("jours", ""), 1, MAX_TURN_DAYS) + sizes(fresh)
             + _number_field("mondes", "Mondes par joueur", fresh.get("mondes", ""), MIN_WORLDS_PER_PLAYER, MAX_WORLDS_PER_PLAYER)
-            + "</fieldset>"), "Créer la partie privée")
+            + f'<label><input type="checkbox" name="chose" value="oui"{" checked" if fresh.get("chose") == "oui" else ""}> Avec '
+            f"La Chose</label><p class=\"muted\">{_THING}</p></fieldset>"), "Créer la partie privée")
         games = self._lobby.games()
         rows = "".join(
             f'<tr><td><a href="{self._home}/admin/partie?id={g.id}">{escape(g.label)}</a></td><td>{"Privée" if g.private else "Publique"}</td>'
@@ -571,6 +580,9 @@ class LobbyPages:
         if game.state is State.ENDED:
             body += self._shelving(account, game, typed)
         if waiting:
+            body += (f"<section><h2>La Chose</h2><p>{'Elle est présente dans cette partie.' if game.thing else 'Elle est retirée de cette partie.'}"
+                     f" {_THING}</p>" + self._form(account, "/admin/chose", _hidden(partie=number, chose="non" if game.thing else "oui"),
+                                                    "Retirer La Chose" if game.thing else "Remettre La Chose", style="discret") + "</section>")
             body += "<section><h2>Départ</h2>"
             if game.private and game.count >= game.minimum:
                 body += confirmed("/admin/lancer", f"Commencer avec {plural(game.count, 'joueur')}", "Lancer la partie",

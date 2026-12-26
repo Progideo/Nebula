@@ -8,7 +8,7 @@ from typing import AbstractSet, Mapping, Optional, TYPE_CHECKING
 
 from .duel import (
     Attempt, Damage, Fire, NavalForce, _damage_for_strength, resolve_concentrated, resolve_exchange,
-    triggered_counterfires,
+    shot_loss, triggered_counterfires,
 )
 
 if TYPE_CHECKING:
@@ -96,6 +96,27 @@ def split_grouped_loss(count: int, powers: tuple[tuple[str, int], ...]) -> dict[
     return shares
 
 
+def number_order(ident: str) -> tuple:
+    """Rang d'un numéro de flotte ou de monde (« 9 » avant « 10 », « 43-1 » avant « 43-2 »), comme le code d'origine."""
+    return tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in ident.split("-"))
+
+
+def split_in_turn(count: int, hits: tuple[tuple[str, int], ...]) -> dict[str, int]:
+    """NBL-D438 (`complet/1`, code d'origine) : les tirs sur une même cible se suivent. Chacun détruit ce qu'il aurait
+    détruit seul, tant qu'il reste quelque chose ; `hits` : (tireur, pertes de son tir seul) dans l'ordre des tirs."""
+    shares = {}
+    for ident, hit in hits:
+        shares[ident] = min(count, hit)
+        count -= shares[ident]
+    return shares
+
+
+def shot_order(ident: str) -> tuple:
+    """Ordre des tirs sur une flotte : les VP du monde, ses VI, puis les flottes par numéro."""
+    battery = ident.split(" ")[0]
+    return ("VP", "VI").index(battery) if battery in ("VP", "VI") else 2, number_order(ident)
+
+
 def split_mixed_loss(lost: int, aboard: tuple[int, ...]) -> tuple[int, ...]:
     """NBL-D342 (PC13) : `lost` pris sur `aboard`, (non-convertis, convertis, robots), au prorata.
 
@@ -106,6 +127,12 @@ def split_mixed_loss(lost: int, aboard: tuple[int, ...]) -> tuple[int, ...]:
     order = sorted(range(len(aboard)), key=lambda i: (-shares[i][1], i))
     extra = order[:lost - sum(whole for whole, _ in shares)]
     return tuple(whole + (i in extra) for i, (whole, _) in enumerate(shares))
+
+
+def people_kept(before: int, after: int, people: int) -> int:
+    """NBL-D464 (`complet/1`, code d'origine) : populations et robots gardés quand la cargaison passe de `before` à
+    `after`, pertes au prorata entre eux et les MP."""
+    return people - split_mixed_loss(before - after, (before - people, people))[1] if before > after else people
 
 
 class CombatOutsideSlice(ValueError):
@@ -131,6 +158,8 @@ class GroupedLoss:
     target: str
     count: int
     damage: Damage
+    # NBL-D438 (`complet/1`) : (flotte tireuse, vaisseaux détruits), chacune à son tour ; vide ailleurs (parts de NBL-D60).
+    shares: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -143,7 +172,7 @@ class CombatResult:
 
 def firing_orders(orders: tuple["Order", ...], fleets: Mapping[str, "Fleet"],
                   aggressions: tuple[Attempt, ...] = (),
-                  allies: Mapping[str, tuple[str, ...]] = MappingProxyType({})) -> frozenset[str]:
+                  allies: Mapping[str, tuple[str, ...]] = MappingProxyType({}), *, sited: bool = False) -> frozenset[str]:
     """Ordres de tir qui partent au poids 14 : tirs directs et tirs conditionnels déclenchés.
 
     R02 § VII.1.3 p. 39 : un tir conditionnel ne part que si le propriétaire de sa cible commet une
@@ -152,8 +181,10 @@ def firing_orders(orders: tuple["Order", ...], fleets: Mapping[str, "Fleet"],
 
     `allies` (lot « Alliances », NBL-D174, § VII.3.1 p. 42) : {auteur : joueurs qu'il a déclarés alliés} ; le tir
     conditionnel part aussi si le propriétaire de sa cible agresse l'un d'eux. Vide hors de `alliances/1`.
+    `sited` (NBL-D439, `complet/1`) : l'agression ne compte que sur le monde du tir conditionnel.
     """
-    attempts = tuple(Attempt(o.id, o.player, fleets[o.target].owner, Fire(o.action.value)) for o in orders)
+    attempts = tuple(Attempt(o.id, o.player, fleets[o.target].owner, Fire(o.action.value),
+                             fleets[o.subject].world if sited else None) for o in orders)
     # NBL-D353 : l'appelant ne transmet un largage (`Fire.BOMB`) que dans le profil où il est une agression.
     triggered = set(triggered_counterfires((*attempts, *aggressions), allies, bombs=True))
     return frozenset(o.id for o in orders if Fire(o.action.value) is Fire.DIRECT or o.id in triggered)
@@ -200,7 +231,8 @@ def resolve_combat_shots(
     # NBL-D164 : le tir d'une flotte armée sur une enveloppe vide (`IDLE_TARGET`) est une agression (§ VII.1.3 p. 39,
     # « tout tir ») et déclenche les tirs conditionnels comme un autre ; celui d'une flotte vide (`IDLE_SHOOTER`) ne
     # tire pas (comme NBL-D148). Ni l'un ni l'autre ne touche sa cible.
-    fired = firing_orders(tuple(o for o in orders if idle.get(o.id) != IDLE_SHOOTER), fleets, aggressions, allies)
+    fired = firing_orders(tuple(o for o in orders if idle.get(o.id) != IDLE_SHOOTER), fleets, aggressions, allies,
+                          sited=None in players)
     orders = tuple(o for o in orders if o.id not in idle)
     active = {(o.subject, o.target) for o in orders if o.id in fired}
     incoming = defaultdict(list)
@@ -239,7 +271,12 @@ def resolve_combat_shots(
                                   jihad_bonus(jihads, fleets[ident].owner, second.owner)) for ident in firing)
             # NBL-D383 : `None in players` (`with_neutral`) ne vaut que dans `complet/1`.
             survivor, loss = resolve_concentrated(forces, target_force, fleeing=target in fleeing, each=None in players)
-            grouped_losses[target] = GroupedLoss(target, len(firing), loss)
+            shares = ()
+            if None in players:
+                hits = sorted(((ident, shot_loss(force, target_force, fleeing=target in fleeing))
+                               for ident, force in zip(firing, forces)), key=lambda hit: shot_order(hit[0]))
+                shares = tuple(split_in_turn(loss.vc_lost + loss.vt_lost, tuple(hits)).items())
+            grouped_losses[target] = GroupedLoss(target, len(firing), loss, shares)
         else:
             first = fleets[shooter]
             shot = resolve_exchange(_force(first, players[first.owner], jihad_bonus(jihads, first.owner, second.owner)),
@@ -256,7 +293,9 @@ def resolve_combat_shots(
         people = carried.get(target, 0)
         if people:
             # NBL-D115 : la place restante garde d'abord les populations ; les MP perdent le surplus.
-            kept = min(people, survivor.cargo)
+            # NBL-D464 (`complet/1`) : les MP et le reste perdent chacun leur part, au prorata.
+            kept = (people_kept(target_force.cargo, survivor.cargo, people) if None in players
+                    else min(people, survivor.cargo))
             if kept < people:
                 population_losses[target] = people - kept
             remaining[target] = replace(second, vc=survivor.vc, vt=survivor.vt, cargo_mp=survivor.cargo - kept)

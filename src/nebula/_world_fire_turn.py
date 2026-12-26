@@ -14,12 +14,14 @@ applique le plan.
 """
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from ._combat_turn import _DEFENCE, _force, attack_power, jihad_bonus, split_grouped_loss
-from .duel import NavalForce, resolve_concentrated, resolve_exchange
+from ._combat_turn import (
+    _DEFENCE, _force, attack_power, jihad_bonus, number_order, split_grouped_loss, split_in_turn,
+)
+from .duel import NavalForce, resolve_concentrated, resolve_exchange, shot_loss
 
 if TYPE_CHECKING:
     from .coloniser import Order
@@ -74,7 +76,8 @@ def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType(
         world = worlds[fleet.world]
         if not (fleet.vc + fleet.vt):
             refused.append((o, EMPTY_FLEET))
-        elif world.owner == o.player or world.owner not in players:  # NBL-D347 : le neutre se vise dans `complet/1`.
+        elif world.owner == o.player and None not in players or world.owner not in players:
+            # NBL-D347 : le neutre se vise dans `complet/1` ; NBL-D440 : son propre monde aussi, comme dans l'original.
             refused.append((o, NOT_ADMISSIBLE))
         else:
             groups[world.id, world_fire_kind(o.action)].append(o)
@@ -85,6 +88,10 @@ def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType(
         total = shield + main
         # III.5.1 et § VII.1.1 : VP, VI, populations et industries ont les caractéristiques d'un VC du propriétaire.
         target = NavalForce(total, 0, 0, 0, _DEFENCE[players[world.owner].defence], 1)
+        if None in players:
+            planned.append(_fire_in_turn(group, world, kind, shield, main, target, fleets, players, jihads,
+                                         converted.get(ident, 0) if converted and kind == POPULATIONS else 0))
+            continue
         forces = tuple(_force(fleets[o.subject], players[o.player], jihad_bonus(jihads, o.player, world.owner))
                        for o in group)
         if len(forces) == 1:
@@ -119,6 +126,26 @@ def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType(
             shares = tuple(WorldFireShare(o, by_shield[o.subject], by_main[o.subject]) for o in group)
         planned.append(WorldFire(ident, kind, world.owner, shield_lost, main_lost, shares))
     return tuple(planned), tuple(refused)
+
+
+def _fire_in_turn(group, world, kind, shield, main, target, fleets, players, jihads, held) -> WorldFire:
+    """NBL-D438 et NBL-D440 (`complet/1`, code d'origine) : les tirs se suivent dans l'ordre des numéros de flotte ;
+    chacun détruit d'abord les VP (ou les VI) qui restent, puis les populations (ou les industries). Le propriétaire
+    qui tire sur son propre monde n'a pas de défense à percer : tout ce qui est touché est détruit."""
+    from .coloniser import _split_cargo_loss  # Le moteur importe ce module.
+    losses, left = [], [shield, main]
+    for o in sorted(group, key=lambda o: number_order(o.subject)):
+        force = _force(fleets[o.subject], players[o.player], jihad_bonus(jihads, o.player, world.owner))
+        facing = replace(target, vc_defence=100) if o.player == world.owner else target
+        lost = min(sum(left), shot_loss(force, facing))
+        first = min(lost, left[0])
+        left = [left[0] - first, left[1] - lost + first]
+        losses.append((o, first, lost - first))
+    main_lost = main - left[1]
+    lost_c = _split_cargo_loss(main_lost, main - held, held)[1] if held else 0
+    by_c = split_grouped_loss(lost_c, tuple((o.id, n) for o, _, n in losses)) if lost_c else {}
+    shares = {o.id: WorldFireShare(o, first, second, by_c.get(o.id, 0)) for o, first, second in losses}
+    return WorldFire(world.id, kind, world.owner, shield - left[0], main_lost, tuple(shares[o.id] for o in group), lost_c)
 
 
 def world_fire_events(planned, robotized, emptied, faiths=None, jihads=MappingProxyType({})):

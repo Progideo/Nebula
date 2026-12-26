@@ -169,9 +169,10 @@ def read_players(path: Path) -> tuple[dict, ...]:
 
 
 def write_game(folder: Path, settings: Settings, seats: tuple[Seat, ...], first_deadline: datetime, *,
-               worlds: Optional[int] = None, clock: Callable[[], datetime] = _now, seed: Optional[int] = None) -> None:
+               worlds: Optional[int] = None, clock: Callable[[], datetime] = _now, seed: Optional[int] = None,
+               thing: bool = True) -> None:
     """Écrit les fichiers de jeu dans un dossier existant, sans compte ni courriel."""
-    start, treasures = prepare_start(settings.name, seats, worlds=worlds, seed=seed)
+    start, treasures = prepare_start(settings.name, seats, worlds=worlds, seed=seed, thing=thing)
     provision_pilot(folder / _GAME, start, COMPLETE_PROFILE, first_deadline, "tour-1", clock=clock,
                     treasure_setup=treasures).close_connection()
     NoticeLedger(folder / _NOTICES).__exit__()
@@ -181,7 +182,8 @@ def write_game(folder: Path, settings: Settings, seats: tuple[Seat, ...], first_
 
 
 def create_game(folder: Path, settings: Settings, players: tuple[dict, ...], first_deadline: datetime, *,
-                worlds: Optional[int] = None, clock: Callable[[], datetime] = _now, seed: Optional[int] = None) -> None:
+                worlds: Optional[int] = None, clock: Callable[[], datetime] = _now, seed: Optional[int] = None,
+                thing: bool = True) -> None:
     """Crée tout le dossier, ou rien. Les courriels d'accueil attendent dans la file."""
     folder = Path(folder).resolve()
     if type(settings.turn_hours) is not int or settings.turn_hours < 1 or _utc(first_deadline) <= clock():
@@ -196,7 +198,7 @@ def create_game(folder: Path, settings: Settings, players: tuple[dict, ...], fir
         with_access(None, access, settings.base_url, secure=settings.secure)
         seats = tuple(Seat(access.invite(row["courriel"]), row["pseudonyme"], row["classe"], row.get("tour_final", 20))
                       for row in players)
-        write_game(staged, settings, seats, first_deadline, worlds=worlds, clock=clock, seed=seed)
+        write_game(staged, settings, seats, first_deadline, worlds=worlds, clock=clock, seed=seed, thing=thing)
         limit = _utc(first_deadline).strftime("%d/%m/%Y à %H h %M (UTC)")
         for seat in seats:
             access.queue_mail(seat.account, "Nebula : la partie commence",
@@ -411,6 +413,7 @@ def main(argv=None) -> int:
     parsers["creer"].add_argument("--heures-par-tour", type=int, default=72)
     parsers["creer"].add_argument("--nom", default="nebula")
     parsers["creer"].add_argument("--mondes", type=int, help="21 par joueur si absent")
+    parsers["creer"].add_argument("--sans-la-chose", action="store_true", help="retirer ce trésor, présent sinon")
     parsers["ouvrir"].add_argument("--adresse", required=True)
     parsers["ouvrir"].add_argument("--administrateur", required=True, help="adresse de courriel")
     parsers["servir"].add_argument("--ecoute", default="127.0.0.1")
@@ -423,7 +426,7 @@ def main(argv=None) -> int:
     try:
         if args.command == "creer":
             create_game(args.dossier, Settings(args.nom, args.adresse, args.heures_par_tour),
-                        read_players(args.joueurs), args.premier_tour, worlds=args.mondes)
+                        read_players(args.joueurs), args.premier_tour, worlds=args.mondes, thing=not args.sans_la_chose)
             print(status(args.dossier))
         elif args.command == "ouvrir":
             Site.create(args.dossier, args.adresse, args.administrateur)

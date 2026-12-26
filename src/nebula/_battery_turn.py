@@ -52,7 +52,7 @@ def plan_fires(orders, worlds, fleets, faiths, allies) -> FirePlan:
         Action, Fleet,
     )
     batteries, fleet_shots, population_shots, refused = {}, [], [], []
-    direct, conditional = [], []  # (ordre, joueur visé, …), (ordre, joueurs visés, …)
+    direct, conditional = [], []  # (ordre, joueur visé, sur une flotte, monde), (ordre, joueurs visés, tir, monde)
     for o in orders:
         if o.action in BATTERY_FLEET_FIRES:
             world, kind = worlds[o.subject], BATTERY_FLEET_FIRES[o.action]
@@ -65,7 +65,7 @@ def plan_fires(orders, worlds, fleets, faiths, allies) -> FirePlan:
             fleet_shots.append(replace(o, subject=ident,
                                        action=Action.CONDITIONAL_FIRE if answering else Action.FIRE))
             if not answering and getattr(world, kind):
-                direct.append((o, fleets[o.target].owner, True))
+                direct.append((o, fleets[o.target].owner, True, world.id))
         elif o.action in BATTERY_POPULATION_FIRES:
             world = worlds[o.subject]
             if world.owner != o.player:
@@ -78,24 +78,25 @@ def plan_fires(orders, worlds, fleets, faiths, allies) -> FirePlan:
                 idle = IDLE_TARGET
             shot = PopulationShot(o, converts, world.vp, idle)
             if o.action is Action.CONDITIONAL_VP_CONVERTS:
-                conditional.append((o, victims, shot))
+                conditional.append((o, victims, shot, world.id))
                 continue
             population_shots.append(shot)
             if idle is None:
-                direct.extend((o, victim, False) for victim in victims if victim != o.player)
+                direct.extend((o, victim, False, world.id) for victim in victims if victim != o.player)
         elif o.subject in fleets and o.action in (PROTECTION_FIRES | WORLD_FIRE_ACTIONS
                                                  | {Action.FIRE, Action.ROBOT_ATTACK, Action.DROP_BOMB}):
             fleet = fleets[o.subject]
             victim = fleets[o.target].owner if o.action is Action.FIRE else worlds[fleet.world].owner
             if o.action in CONDITIONAL_WORLD_FIRES:
-                conditional.append((o, (victim,), None))
+                conditional.append((o, (victim,), None, fleet.world))
             elif victim not in (None, o.player) and (
                     fleet.vc + fleet.vt or o.action in (Action.ROBOT_ATTACK, Action.DROP_BOMB)):
-                direct.append((o, victim, o.action is Action.FIRE))
-    attacked = {(o.player, victim) for o, victim, _ in direct}
+                direct.append((o, victim, o.action is Action.FIRE, fleet.world))
+    # NBL-D439 : une agression ne déclenche que les tirs conditionnels du monde où elle a lieu.
+    attacked = {(o.player, victim, site) for o, victim, _, site in direct}
     answers = {}
-    for o, victims, shot in conditional:
-        if not any((victim, protected) in attacked for victim in victims if victim not in (None, o.player)
+    for o, victims, shot, site in conditional:
+        if not any((victim, protected, site) in attacked for victim in victims if victim not in (None, o.player)
                    for protected in (o.player, *allies.get(o.player, ()))):
             refused.append((o, NOT_TRIGGERED))
         elif shot is not None:
@@ -110,15 +111,15 @@ def plan_fires(orders, worlds, fleets, faiths, allies) -> FirePlan:
     return FirePlan(
         fired(PROTECTION_FIRES), fired(WORLD_FIRE_ACTIONS), tuple(fleet_shots), batteries,
         tuple(sorted(population_shots, key=lambda s: s.order.id)), tuple(refused),
-        tuple(Attempt(o.id, o.player, victim, kinds.get(o.action, Fire.DIRECT))
-              for o, victim, on_fleet in direct if not on_fleet))
+        tuple(Attempt(o.id, o.player, victim, kinds.get(o.action, Fire.DIRECT), site)
+              for o, victim, on_fleet, site in direct if not on_fleet))
 
 
 def population_shot_loss(shot: PopulationShot, present: int, owner) -> int:
-    """Pertes d'un tir des VP sur `present` populations : une population vaut un VC du propriétaire (NBL-D146), sans
-    VP pour la couvrir, puisque ce sont eux qui tirent."""
+    """Pertes d'un tir des VP sur `present` populations, sans VP pour les couvrir, puisque ce sont eux qui tirent.
+    NBL-D440 : chez soi, tout ce qui est touché est détruit ; le DEF du propriétaire ne joue pas."""
     shooter = NavalForce(shot.power, 0, 0, _ATTACK[owner.att], _DEFENCE[owner.defence], 1)
-    target = NavalForce(present, 0, 0, 0, _DEFENCE[owner.defence], 1)
+    target = NavalForce(present, 0, 0, 0, 100, 1)
     return resolve_exchange(shooter, target, a_fires=True, b_fires=False).at_b.vc_lost
 
 

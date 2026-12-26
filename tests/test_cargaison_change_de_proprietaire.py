@@ -100,10 +100,10 @@ class HandedCargoTests(unittest.TestCase):
                         players=tuple(replace(p, car=1) if p.id == self.E else p for p in state.players))
         gift = Order("don", self.V, Action.GIFT_FLEET, ident, self.E)
         result = self.resolve(state, gift)
-        self.assertEqual(self.cargo(result, ident), (self.E, 0, 5, 0, 0))
+        self.assertEqual(self.cargo(result, ident), (self.E, 1, 4, 0, 0))  # NBL-D464 : au prorata.
         self.assertEqual(self.losses(result, ident), [
-            ("17", "perte_mp_changement_proprietaire", self.E, 2),
-            ("17", "perte_populations_changement_proprietaire", self.E, 4)])
+            ("17", "perte_mp_changement_proprietaire", self.E, 1),
+            ("17", "perte_populations_changement_proprietaire", self.E, 5)])
 
     def test_convertis_et_robots_dans_la_meme_flotte(self):
         # NBL-D342 : une flotte de robots reçue par un Missionnaire charge ses convertis ; le tour suivant s'ouvre.

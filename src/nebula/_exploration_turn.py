@@ -45,7 +45,7 @@ def settle_explorers(result, ledger: ExplorationLedger, meva_points=None):
     potentials = settle_starting_world_potential(
         result.game, result.turn,
         {start.world: StartingWorldPotential(start.initial_owner, start.pe) for start in ledger.starts},
-        explorers, worlds=final.worlds, fleets=final.fleets,
+        explorers, worlds=final.worlds, fleets=final.fleets, protections=complete_supported(result.profile),
     )
     pe_points = dict.fromkeys(explorers, 0)
     for _, award in potentials:

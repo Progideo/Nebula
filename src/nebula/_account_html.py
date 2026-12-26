@@ -25,6 +25,11 @@ REASONS = {
     "vt_insuffisants": "Il n’y avait plus assez de VT.",
     "vi_insuffisants": "Il n’y avait plus assez de VI.",
     "vp_insuffisants": "Il n’y avait plus assez de VP.",
+    "robots_insuffisants": "Il n’y avait plus assez de robots sur le monde.",
+    "populations_insuffisantes": "Il n’y avait plus assez de populations sur le monde.",
+    "technologie_au_maximum": "Ce niveau de technologie était déjà au maximum.",
+    "monde_surpeuple": "Le monde n’avait plus de place pour ces arrivants.",
+    "monde_deja_mis_en_valeur": "Ce monde avait déjà reçu toutes les mises en valeur possibles.",
     "vc_d_attaque_insuffisants": "Les VC à transformer en robots avaient été détruits par les tirs.",
     "vc_insuffisants_au_poids_15": "La flotte n’avait plus assez de VC pour construire la bombe.",
     "vc_meva_insuffisants_au_poids_12": "La flotte n’avait plus assez de VC pour la mise en valeur.",
@@ -86,7 +91,7 @@ def _count(number: int, one: str, many: Optional[str] = None) -> str:
 
 _CAUSES = {
     "sondage": "faute de place après un sondage", "transfert": "faute de place après un transfert",
-    "meva": "faute de place après une mise en valeur", "transformation": "faute de place après une transformation",
+    "la_chose": "faute de place : La Chose a baissé votre niveau CAR", "meva": "faute de place après une mise en valeur", "transformation": "faute de place après une transformation",
     "trou_noir": "dans un trou noir", "changement_proprietaire": "au changement de propriétaire",
 }
 

@@ -846,7 +846,8 @@ def validate(
             for dead_c in range(min(excess, converted) + 1):
                 for dead_n in range(min(excess - dead_c, nonconverted) + 1):
                     try:
-                        parts = emigration_parts(claims, nonconverted - dead_n, converted - dead_c)
+                        parts = emigration_parts(claims, nonconverted - dead_n, converted - dead_c,
+                                                 down=complete_supported(profile))
                     except UnsupportedScenario:
                         continue  # Quantités refusées au dépôt par ailleurs.
                     own = sum(parts[o.id][0] for o in claims if o.target == target)
@@ -894,7 +895,8 @@ def validate(
             if rule is None:
                 continue
             if rule.merchant_only and (not known_merchant or not action_supported(profile, order.action)
-                                       or not rule.same_fleet and order.target not in fleets):
+                                       or not rule.same_fleet and order.target not in fleets
+                                       and not complete_supported(profile)):  # NBL-D449
                 invalid_transfers.add(order.id)
                 continue
             if rule.source_world:
@@ -906,7 +908,7 @@ def validate(
                 fleet = fleets.get(order.subject)
                 orbit = fleet.world if fleet is not None else None
             destination = locations.get(order.target)
-            if destination is None and order.action in FLEET_TRANSFER_TYPES:
+            if destination is None and (order.action in FLEET_TRANSFER_TYPES or complete_supported(profile)):  # NBL-D449
                 destination = neutral_locations.get(order.target)
             if (orbit is None or isinstance(worlds.get(orbit), BlackHoleIntel)
                     or not rule.destination_world and not rule.same_fleet and (destination != orbit
@@ -992,7 +994,9 @@ def validate(
             if o.target == view.player or o.target not in view.encounters:
                 diagnostics.append(Diagnostic("erreur", "cible_de_jihad_non_autorisee", (o.id,)))
         elif o.action is Action.SUPPRESS_AMBUSH:
-            if owned_details(worlds.get(o.subject)) is None:
+            # NBL-D437 : dans `complet/1`, « Z m » ne retient que les vaisseaux de l'auteur, sur tout monde qu'il connaît.
+            if (o.subject not in worlds if complete_supported(profile)
+                    else owned_details(worlds.get(o.subject)) is None):
                 diagnostics.append(Diagnostic("erreur", "annulation_embuscade_monde_non_possede", (o.id,)))
         elif o.action is Action.NAME_WORLD:
             site = worlds.get(o.subject)
@@ -1118,8 +1122,8 @@ def validate(
             # joueur (NBL-D148) ; mines et tir sur les protections du même monde hors tranche (NBL-D151).
             fleet = fleets.get(o.subject)
             details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
-            if (details is None or details.owner == view.player
-                    or details.owner is None and not complete_supported(profile)):  # NBL-D347
+            if (details is None or details.owner in (None, view.player)
+                    and not complete_supported(profile)):  # NBL-D347, NBL-D440
                 diagnostics.append(Diagnostic("erreur", "tir_monde_ou_orbite_non_autorise", (o.id,)))
             elif details.mining_capacity and not complete_supported(profile):  # NBL-D348
                 diagnostics.append(Diagnostic("erreur", "tir_monde_mine_hors_tranche", (o.id,)))
@@ -1156,9 +1160,9 @@ def validate(
         elif o.action in PROTECTION_FIRES:
             fleet = fleets.get(o.subject)
             details = fresh_details(worlds.get(fleet.world)) if fleet is not None else None
-            if (details is None or details.owner == view.player or not (details.vi or details.vp)
-                    or not complete_supported(profile)  # NBL-D347, NBL-D348
-                    and (details.owner is None or details.mining_capacity)):
+            if (details is None or not (details.vi or details.vp)
+                    or not complete_supported(profile)  # NBL-D347, NBL-D348, NBL-D440
+                    and (details.owner in (None, view.player) or details.mining_capacity)):
                 diagnostics.append(Diagnostic("erreur", "tir_protections_ou_orbite_non_autorise", (o.id,)))
             elif available_ships(fleet) <= 0:
                 diagnostics.append(Diagnostic("erreur", "flotte_vide_pour_tir", (o.id,)))
@@ -1454,6 +1458,8 @@ def validate(
     for ident, claims in sorted(arrivals.items()):
         target = fresh_details(worlds.get(ident))
         ids = tuple(o.id for o in claims)
+        if complete_supported(profile):
+            continue  # NBL-D461 : l'émigration n'a pas de limite d'arrivée ; un déchargement s'arrête à la place libre.
         if target is None or target.owner not in (None, view.player):
             diagnostics.append(Diagnostic("condition", "place_a_verifier_au_poids_5", ids))
             continue
@@ -1764,7 +1770,7 @@ def _author_parity(view, profile, orders, foreign_fleets, own_car, own_role) -> 
         if details is None or robotized(details):
             continue
         own = details.owner in (None, view.player)
-        if own and pop_extension:
+        if own and pop_extension or complete_supported(profile):  # NBL-D461
             continue
         low = lowest_population(details) if pop_extension else details.population
         if own:
@@ -2057,10 +2063,9 @@ def _robot_cargo_diagnostics(view, o, fleet, details, orders, fleets, mines=Fals
             return error("cargaison_populations_et_mine_hors_tranche")
         if not robotized(details):
             return error("aucun_robot_sur_monde_humain")
-        if foreign and own_role is not None and own_role != "robotron":
-            return error("robots_d_autrui_reserves_au_robotron")
         return [Diagnostic("condition", "robots_apres_les_mp_et_les_non_convertis_au_poids_13", (o.id,)),
-                Diagnostic("condition", "un_robot_reste_sur_le_monde", (o.id,)),
+                Diagnostic("condition", "chargement_peut_vider_le_monde" if mines  # NBL-D447
+                           else "un_robot_reste_sur_le_monde", (o.id,)),
                 *([Diagnostic("condition", "autorisation_chargement_populations_a_verifier", (o.id,))]
                   if foreign else [])]
     pool = carried_robots(fleet)
@@ -2428,6 +2433,10 @@ def preview(
     if complete_supported(profile):
         conditions[Action.ROUTE] += ("aucune_sortie_ni_perte_anticipee",)  # NBL-D367
         conditions[Action.BUILD_BOMB] = ("vc_au_poids_15",)  # NBL-D350 : la flotte vidée porte sa bombe.
+        for action in (Action.LOAD_POPULATION, Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS, Action.LOAD_ROBOTS):
+            conditions[action] = tuple(  # NBL-D447
+                "chargement_peut_vider_le_monde" if code in ("un_habitant_reste_sur_le_monde", "un_robot_reste_sur_le_monde")
+                else code for code in conditions.get(action, ()))
     if world_transfers_supported(profile):
         conditions.update({a: ("possession_orbite_et_stock_au_poids_11", "aucun_retransfert")
                            for a in VESSEL_TRANSFERS})
@@ -2657,6 +2666,7 @@ _SPECIAL_LABELS = {
     SpecialTreasure.HUGE_EATER: "Très grand mangeur de points",
     SpecialTreasure.GIANT_EATER: "Mangeur de points gigantesque",
     SpecialTreasure.TOME: "Tome magique",
+    SpecialTreasure.THING: "La Chose",
 }
 # Le moteur compare des clés de famille. L'accord est une présentation,
 # jamais une modification des clés canoniques qui calculent les points.

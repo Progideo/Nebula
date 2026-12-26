@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from html import escape
+import re
 from typing import Optional
 from urllib.parse import urlencode
 
@@ -141,7 +142,6 @@ _DIAGNOSTICS = {
     "cargaison_populations_insuffisante": "La flotte transporte moins de populations que la quantité demandée.",
     # Lot C5 (NBL-D131).
     "convertis_reserves_au_missionnaire": "Seul un Missionnaire peut charger ses convertis.",
-    "robots_d_autrui_reserves_au_robotron": "Seul un Robotron peut charger des robots sur le monde d’un autre joueur.",
     "aucun_converti_a_decharger": "Cette flotte ne transporte aucun converti.",
     "cargaison_convertis_insuffisante": "La flotte transporte moins de convertis que la quantité demandée.",
     # Lot R8 (NBL-D137, NBL-D138, NBL-D140).
@@ -210,7 +210,7 @@ _DIAGNOSTICS = {
     # Lot Q, bloc F (Q40) : diagnostics des ordres désormais proposés.
     "cible_de_jihad_non_autorisee": "Seul un joueur déjà rencontré peut être visé par le Jihad.",
     "declarations_de_jihad_multiples": "Ne préparez qu’une déclaration de Jihad par tour.",
-    "annulation_embuscade_monde_non_possede": "Le rapport doit confirmer que ce monde vous appartient.",
+    "annulation_embuscade_monde_non_possede": "Votre rapport ne décrit pas ce monde, ou il n’est pas à vous.",
     "possession_a_verifier_au_poids_13": "Le monde doit être devenu le vôtre à la phase 13 pour ce chargement.",
     "autorisation_dechargement_populations_a_verifier": "L’autorisation de décharger des populations sur ce monde "
                                                         "sera vérifiée à la résolution.",
@@ -406,6 +406,7 @@ _CONDITIONS = {
                                                             "chargés d’abord ; les robots prennent la place "
                                                             "restante.",
     "un_robot_reste_sur_le_monde": "Le monde garde au moins un robot.",
+    "chargement_peut_vider_le_monde": "Si tout est chargé, le monde se vide et devient neutre.",
     "comptes_comme_robots_emigres_au_poids_5": "Les robots déchargés comptent comme des robots émigrés, sans "
                                                "limite de population.",
     # Lot C5 (NBL-D131, NBL-D132).
@@ -672,8 +673,8 @@ _GENERAL_AND_LATE_FORMS = {
                                "neutre sans population, que vous prenez ainsi. Non-convertis et "
                                "convertis au prorata de la cargaison. Sur un monde robotisé, ils combattent les robots. "
                                "Laissez vide pour tout décharger.",
-    Action.SUPPRESS_AMBUSH: "Phase 1 · Valable pour ce tour seulement, sur votre propre monde : ses VC, VT, VI et "
-                            "VP laissent passer les flottes qui le traversent. Les tirs directs et conditionnels "
+    Action.SUPPRESS_AMBUSH: "Phase 1 · Valable pour ce tour seulement, sur un monde que vous connaissez : vos VC, "
+                            "VT, VI et VP y laissent passer les flottes qui le traversent. Les tirs directs et conditionnels "
                             "restent possibles.",
     Action.DECLARE_JIHAD: "Phase 1 · Actif aussitôt, il remplace le Jihad précédent. Seul un joueur déjà "
                           "rencontré peut être visé ; votre classe et le délai entre deux changements sont "
@@ -782,6 +783,9 @@ def _controls(view: Knowledge, draft: Draft, operation: str, order: Optional[str
     return "".join(fields)
 
 
+_KEPT = re.compile("[Ll]e monde garde au moins un (?:habitant|robot)")
+
+
 def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: OrderChoice, edit: Optional[Order]) -> str:
     operation = "ajouter" if edit is None else "modifier"
     title = _ACTIONS[choice.action]
@@ -807,14 +811,17 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
     if choice.action is Action.PLUNDER_WORLD:
         possession = (
             "Phase 16 · Vous devez posséder le monde à cette phase, ou l’avoir possédé à l’ouverture "
-            "et en être déclaré pilleur par le nouveau propriétaire si vous jouez le Pirate. "
+            "et en être déclaré pilleur par le nouveau propriétaire"
+            + (". " if complete_supported(profile) else " si vous jouez le Pirate. ") +
             "Le monde doit avoir récupéré d’un pillage précédent."
             if plunder_declarations_supported(profile)
             else "Phase 16 · Le monde doit vous appartenir après la capture et avoir récupéré d’un pillage précédent."
         )
         consequence = (
             "Un pillage réussi bloque l’extraction pendant quatre tours. Le Pirate marque des points selon le rang "
-            "du pillage de ce monde. Pour les autres classes, un pillage réussi coûte 40 points."
+            "du pillage de ce monde. Pour les autres classes, un pillage réussi coûte "
+            + ("la moitié de ces points : 40 au premier, puis 25, 20, 15 et 10." if complete_supported(profile)
+               else "40 points.")
             if pirate_plunder_supported(profile)
             else "Un pillage réussi coûte 40 points dans ce profil et bloque l’extraction pendant quatre tours."
         )
@@ -1012,6 +1019,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                       "alliés, par un tir direct, une attaque de robots ou une bombe.</small>")
     if choice.action in _GENERAL_AND_LATE_FORMS:
         fields.append(f"<small>{escape(_GENERAL_AND_LATE_FORMS[choice.action])}</small>")
+    if complete_supported(profile):  # NBL-D351 et NBL-D447 : plus d'habitant ni de robot obligatoire.
+        fields = [_KEPT.sub("Un monde vidé devient neutre", field) for field in fields]
     return (
         f'<form method="post" action="{route}" class="order-form"><fieldset><legend>{escape(title)}</legend>'
         f'{_controls(view, draft, operation, None if edit is None else edit.id)}'

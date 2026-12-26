@@ -238,9 +238,9 @@ class AmbushTests(TacticsCase):
         self.assertIn((self.near, True), self.crossing(self.own(A.CONDITIONAL_VP, self.army)))  # Ses VI embusquent.
 
     # NBL-D362 — R02 § VII.1.5 p. 40.
-    def test_z_annule_toutes_les_embuscades_de_son_auteur(self):
+    def test_z_n_annule_que_les_embuscades_de_son_auteur(self):
         truce = Order("z", self.empire, A.SUPPRESS_AMBUSHES, self.empire)
-        self.assertEqual(self.crossing(truce), set())  # Sur son monde, tous les vaisseaux présents laissent passer.
+        self.assertEqual({t for t, _ in self.crossing(truce)}, {self.army})  # NBL-D437 : même sur son monde.
         elsewhere = dict(self.fort, owner=self.missionary)
         self.assertEqual({t for t, _ in self.crossing(world=elsewhere)}, {self.near, self.guard, self.army})
         self.assertEqual({t for t, _ in self.crossing(truce, world=elsewhere)}, {self.near, self.army})

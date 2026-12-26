@@ -1216,12 +1216,15 @@ def oracle_points(state, result):
     grouped, shooters, step = {}, defaultdict(list), None
     for e in result.events:
         k = e.kind
-        if k == "populations_tuees" and e.player is not None:
+        if k == "populations_tuees" and e.phase != "5" and e.player is not None:
             found.append((e.player, "populations", e.target, e.subject, e.amount))
+        if k == "populations_comptees":  # NBL-D465 : au poids 5, chacun ne compte que la part de ses robots.
+            found.append((e.player, "populations", worlds[e.subject].owner, e.subject, e.amount))
         if e.phase != "14":
             continue
         if k in ("populations_tuees_par_bombe", "populations_tuees_par_tir", "industries_detruites_par_tir",
-                 "industries_detruites_par_bombe", "protections_detruites_par_bombe"):
+                 "industries_detruites_par_bombe", "protections_detruites_par_bombe",
+                 "robots_detruits_par_tir"):  # NBL-D441.
             nature = ("populations" if "populations" in k else "industries" if "industries" in k else "vaisseaux")
             found.append((e.player, nature, e.target, e.subject, e.amount))
         elif k == "populations_detruites_en_cargaison":
@@ -1240,9 +1243,9 @@ def oracle_points(state, result):
             step = e.target
         elif k in ("perte_vc_embuscade", "perte_vt_embuscade", "perte_n_embuscade", "perte_c_embuscade"):
             f = fleets.get(e.target)
-            # NBL-D347 : un monde vidé par un tir du même poids est neutre quand ses protections embusquent.
+            # NBL-D436 : un monde vidé par un tir du même poids embusque encore pour son propriétaire.
             author = (f.owner if f is not None and f.world == step
-                      else None if e.target in emptied else worlds[e.target].owner)
+                      else worlds[e.target].owner)
             found.append((author, "vaisseaux" if k[6] == "v" else "populations_a_bord", e.player, step, e.amount))
     for target, lost in grouped.items():
         victim = fleets[target]
@@ -1257,18 +1260,20 @@ def oracle_points(state, result):
         if author is None:
             continue  # NBL-D347 : le neutre combat sans marquer.
         role, c = roles[author], expected[author]
-        aboard = nature == "populations_a_bord"  # NBL-D354 : tuée à bord, elle ne coûte rien.
-        nature = "populations" if aboard else nature
+        if role == "missionnaire" and nature == "industries":
+            continue  # NBL-D457.
+        if nature == "populations_a_bord":
+            continue  # NBL-D354 et NBL-D441 : tuée à bord, elle ne coûte ni ne rapporte rien.
         if role == "robotron":
             c[{"vaisseaux": "vaisseaux_detruits", "populations": "populations_detruites",
                "industries": "industries_detruites"}[nature]] += 2 * n
         elif role == "missionnaire":
             aim = aims.get(author)
-            if aim is not None and (victim == aim or (nature != "industries" and corrupted(aim, site))):
+            if aim is not None and (victim == aim or nature == "populations" and corrupted(aim, site)):
                 c["destructions_en_jihad"] += 2 * n
-            elif not aboard:
+            else:
                 c["destructions_en_combat"] -= n
-        elif nature == "populations" and not aboard:
+        elif nature == "populations":
             c["populations_detruites"] -= n
     bombed = {e.subject: e.target for e in result.events if e.kind == "monde_bombe"}
     for e in result.events:
@@ -1303,7 +1308,7 @@ def oracle_pillages(state, result):
     du résultat. Le rang d'un pillage est celui de l'instantané plus un (premier rang sur un monde bombé au tour,
     NBL-D325) : il ne se lit pas des cadres du résultat. La population d'avant le pillage, elle, est celle du cadre
     qui précède « 16 ». Pirate : 80, 50, 40, 30, puis 20 points selon le rang du pillage du monde (R02 § VI.2 p. 27) ;
-    autre classe : −40 (§ V.2 p. 23). Perte : un tiers de la population au plus proche, un habitant au moins restant
+    autre classe : la moitié, perdue (NBL-D459). Perte : un tiers de la population au plus proche, un habitant au moins restant
     (D16) ; aucune sur un monde robotisé (§ VI.2.1 p. 27). Convertis : part de la perte au prorata, la demi-unité
     aux non-convertis (NBL-D53), contrôlée quand seule la conversion du poids 15 touche les convertis du monde au tour.
     Le motif `pillages` de chaque joueur vaut la somme de ses pillages, publié seulement s'il n'est pas nul. Rend
@@ -1333,7 +1338,8 @@ def oracle_pillages(state, result):
         for e in plunders:
             before, after = old[e.subject], new[e.subject]
             rank = (0 if e.subject in bombed else getattr(start[e.subject], "plunder_count", 0)) + 1
-            want[e.player] += (80, 50, 40, 30, 20)[min(rank, 5) - 1] if roles[e.player] == "pirate" else -40
+            scale = (80, 50, 40, 30, 20) if roles[e.player] == "pirate" else (-40, -25, -20, -15, -10)  # NBL-D459.
+            want[e.player] += scale[min(rank, 5) - 1]
             loss = 0 if e.subject in robots else min(before.population - 1, (2 * before.population + 3) // 6)
             families = [name for name, hit in (
                 ("robotise", e.subject in robots), ("convertis", e.subject in opening or e.subject in closing),
@@ -1611,7 +1617,7 @@ TREASURE_MOTIVES = ("tresors_ordinaires", "tresors_speciaux", "tresors_musees", 
 _WANTED = {"empereur": ("couronne", "royal"), "pirate": ("épée", "brillant"), "missionnaire": ("croix", "sacré"),
            "antiquaire": ("statue", "ancien"), "robotron": ("machine", "noir"), "explorateur": ("arche", "perdu"),
            "marchand": ("monnaie", "doré")}
-_SPECIALS = {"petit_diamant": (10, 30), "grand_diamant": (20, 30), "tres_grand_diamant": (30, 40),
+_SPECIALS = {"la_chose": (0, 15), "petit_diamant": (10, 30), "grand_diamant": (20, 30), "tres_grand_diamant": (30, 40),
              "diamant_gigantesque": (40, 40), "petit_mangeur": (-15, 30), "grand_mangeur": (-30, 30),
              "tres_grand_mangeur": (-35, 40), "mangeur_gigantesque": (-40, 40), "tome_magique": (0, 30)}
 _FAMILY_END = {5: 100, 6: 150, 7: 250, 8: 400, 9: 600, 10: 850, 11: 1150, 12: 1500, 13: 1900, 14: 2350}
