@@ -121,8 +121,10 @@ def _orders(result: Resolution, player: str, sent: dict) -> tuple[OrderAccount, 
     return tuple(sorted(found, key=lambda item: rank[item.order.id]))
 
 
-def _facts(result: Resolution, player: str) -> tuple[Fact, ...]:
-    described = report_scope(result, player).mentions.described
+def _facts(result: Resolution, player: Optional[str]) -> tuple[Fact, ...]:
+    """Les faits que `player` a le droit de connaître. Sans joueur : ceux de tous, pour une partie terminée seulement."""
+    whole = player is None
+    described = {w.id for w in result.final.worlds} if whole else report_scope(result, player).mentions.described
     before = result.phase("13")
     worlds, fleets = {w.id: w for w in before.worlds}, {f.id: f for f in before.fleets}
     final_fleets = {f.id: f.world for f in result.final.fleets}
@@ -176,12 +178,12 @@ def _facts(result: Resolution, player: str) -> tuple[Fact, ...]:
                 world = e.subject if e.kind in ("perte_vi_combat", "perte_vp_combat") else fleets[e.subject].world
                 shooter = battery(e.target)
                 other = None if e.target is None else worlds[shooter].owner if shooter else fleets[e.target].owner
-            seen = player in (e.player, other) or e.target is None and e.subject in own_targets
+            seen = whole or player in (e.player, other) or e.target is None and e.subject in own_targets
         elif e.kind in OWN:
             world = e.subject if e.subject in worlds and not e.kind.startswith("perte_") else None
-            seen = e.player == player
+            seen = not whole and e.player == player
         elif e.kind == "croissance":  # L'évènement ne nomme personne : il est dit au propriétaire du monde.
-            world, seen = e.subject, final_owner[e.subject] == player
+            world, seen = e.subject, not whole and final_owner[e.subject] == player
         fact = Fact(world, e.kind, e.subject, e.player, target, e.amount, other)
         if e.kind in LOSSES and world not in described:
             if e.player == player:
@@ -199,9 +201,26 @@ def _facts(result: Resolution, player: str) -> tuple[Fact, ...]:
     return tuple(found)
 
 
-def turn_account(result: Resolution, player: str, submission) -> TurnAccount:
+def whole_facts(result: Resolution) -> tuple[Fact, ...]:
+    """Combats, captures et cadeaux de tous les joueurs. Réservé à une partie terminée (NBL-D426)."""
+    return _facts(result, None)
+
+
+def fleet_paths(result: Resolution) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Mondes atteints ce tour par chaque flotte qui a bougé, dans l'ordre. Réservé à une partie terminée (NBL-D426)."""
+    found: dict[str, list[str]] = {}
+    for event in result.events:
+        if event.kind in (*_STEPS, "traversee_trou_noir"):
+            steps = found.setdefault(event.subject, [])
+            if steps[-1:] != [event.target]:
+                steps.append(event.target)
+    return tuple((fleet, tuple(steps)) for fleet, steps in found.items())
+
+
+def turn_account(result: Resolution, player: str, submission, *, facts: bool = True) -> TurnAccount:
     """`submission` : le dernier dépôt accepté du joueur, ou rien. Ses ordres gardent leurs identifiants de saisie."""
+    told = _facts(result, player) if facts else ()
     if submission is None:
-        return TurnAccount(result.turn, None, (), _facts(result, player))
+        return TurnAccount(result.turn, None, (), told)
     sent = {f"{len(player)}:{player}{order.id}": order for order in submission.orders}  # Comme `turns._close`.
-    return TurnAccount(result.turn, submission.receipt, _orders(result, player, sent), _facts(result, player))
+    return TurnAccount(result.turn, submission.receipt, _orders(result, player, sent), told)

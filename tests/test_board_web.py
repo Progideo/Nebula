@@ -28,6 +28,7 @@ from nebula._board_style import BOARD_STYLE, POLICY, SCRIPT, _digest
 from nebula.annexes import AnnexError, Annexes, PlayerNote, WorldNote
 from nebula.coloniser import COMPLETE_PROFILE, Action, Order
 from nebula.durable_drafts import DurableDraftStore
+from nebula.forecast import ForecastUnavailable
 from nebula.knowledge import BlackHoleIntel, DetailedFleet, Knowledge, OwnPosturedFleet, WorldDetails, WorldIntel, validate
 from nebula.nbt import NbtError, clean, decode, parse
 from nebula.publication import PlayerAccessDenied
@@ -595,6 +596,70 @@ class BoardTests(unittest.TestCase):
         advance(self.folder, clock=self.clock)
         self.assertIn("<h2>Évolution</h2>", self.call("/bilan")["body"])
         self.assertIn("Tour suivant", self.call("/bilan?tour=1")["body"])
+
+    def test_simuler_le_tour_sans_rien_envoyer(self):
+        page = self.call("/carte")["body"]
+        self.assertIn('href="/simulation"', page)
+        self.call("/carte", self.form(page, action=Action.BUILD_VP.value) | {"quantite": "1"})
+        done = self.call("/simulation")["body"]
+        self.assertIn("Simulation du tour 01, rien n’est envoyé", done)
+        self.assertRegex(done, r"Seraient exécutés \(1\)</h3><ul[^>]*><li class=\"fait-ok\">Construire des VP sur \d+ · 1")
+        for title in ("Vos ordres", "Évolution des populations", "Vos mondes", "Vos flottes", "Vos points"):
+            self.assertIn(f"<h2>{title}</h2>", done)
+        self.assertIn('<th scope="col">Fin du tour 06</th>', done)
+        self.assertNotIn("Les ordres du tour", done)
+        self.assertNotIn("signalé à l’arbitre", done)
+        self.assertNotRegex(done, r"/carte\?[^\"]*tour=1")  # Les liens mènent à la vraie carte, pas à un tour qui n'existe pas.
+        self.assertIn("rien d’envoyé", self.call("/envoi")["body"])
+        self.assertIn("Aucun ordre au brouillon", self.call("/simulation", name="Bellatrix")["body"])
+        with patch("nebula._board_web.forecast", side_effect=ForecastUnavailable()):
+            self.assertIn("ne peut pas être simulée", self.call("/simulation")["body"])
+        self.call("/envoi", self.form(self.call("/envoi")["body"], tour="1"))
+        self.now = FIRST
+        advance(self.folder, clock=self.clock)
+        real, home = self.call("/bilan")["body"], self.home().knowledge.own_fleets[0].world
+        cells = lambda text: re.findall(r"<td>(.*?)</td>", re.search(rf'<h2>Vos mondes</h2>.*?monde={home}">(.*?)</tr>', text, re.S)[1])
+        self.assertEqual(cells(real), cells(done))
+
+    def test_montrer_sa_carte_puis_arreter(self):
+        """Dans un seul sens, à un joueur rencontré, et sans rien montrer d'autre que la carte."""
+        reading, both = GameSource.report, {"Ariane", "Bellatrix"}
+
+        def report(source, account, turn=None):
+            found = reading(source, account, turn)
+            if found.knowledge.player not in both:
+                return found
+            return replace(found, knowledge=replace(found.knowledge, encounters=tuple(both - {found.knowledge.player})), known_names=None)
+
+        def authorize(source, account, recipients):
+            if {self.accounts()[account], *recipients} != both:
+                raise PlayerAccessDenied()
+        with patch.multiple(GameSource, report=report, authorize_exchange=authorize):
+            hers = self.home("Ariane").knowledge.own_fleets[0].world
+            self.assertNotIn('href="/equipe" ', self.call("/carte", name="Bellatrix")["body"])
+            self.assertNotIn(f"monde={hers}\"", self.call("/equipe", name="Bellatrix")["body"])
+            page = self.call("/joueurs")["body"]
+            share = self.form(page, joueur="Bellatrix", operation="montrer")
+            shown = self.call("/equipe/partager", share)
+            self.assertIn("voit maintenant votre carte", shown["body"])
+            self.assertTrue(shown["url"].startswith("/joueurs"))
+            self.assertIn("n’est pas possible", self.call("/equipe/partager", share | {"joueur": "Cassiopée"})["body"])
+            self.assertIn("périmée", self.call("/equipe/partager", share | {"jeton": "faux"})["body"])
+            seen = self.call(f"/equipe?monde={hers}", name="Bellatrix")["body"]
+            self.assertIn("Ariane</strong> vous montre sa carte, et ne voit pas la vôtre", seen)
+            self.assertIn("<li>Ariane : vu au tour 00</li>", seen)
+            self.assertIn("d’après Ariane", seen)
+            self.assertIn("Votre propre rapport ne connaît pas ce monde", seen)
+            self.assertIn(">Équipe</a>", self.call("/carte", name="Bellatrix")["body"])
+            self.assertNotIn(next(p["classe"] for p in PLAYERS if p["pseudonyme"] == "Ariane").capitalize(), seen.partition("<main")[2])
+            for account in self.accounts():
+                self.assertNotIn(account, seen)
+            self.assertNotIn("vous montre sa carte, et", self.call("/equipe")["body"].replace("ne vous montre pas", ""))
+            # Le monde montré par un autre n'entre pas dans sa propre carte.
+            self.assertNotIn(f"monde={hers}\"", self.call("/carte", name="Bellatrix")["body"])
+            stop = self.form(self.call("/equipe")["body"], joueur="Bellatrix", operation="arreter")
+            self.assertIn("ne voit plus votre carte", self.call("/equipe/partager", stop)["body"])
+            self.assertNotIn(f"monde={hers}\"", self.call("/equipe", name="Bellatrix")["body"])
 
     def test_un_carnet_en_panne_ne_nie_pas_un_envoi_recu(self):
         page = self.call("/envoi")["body"]

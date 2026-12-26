@@ -23,7 +23,7 @@ from ._access_web import with_access
 from ._lobby_web import LobbyPages, summary
 from .access import CONFIRM, PER_SITE, RECOVER, AccessStore, canonical_address
 from .durable import DurableGame
-from .lobby import Game, Lobby, State
+from .lobby import ERASED, Game, Lobby, State
 from .notices import LAST_REMINDER, early_reminder
 from .turns import Receipt, _utc
 
@@ -45,6 +45,7 @@ class Site:
         self.access = AccessStore.reopen(self.folder / service._ACCESS, clock=clock)
         self.lobby = Lobby(self.access, self.base_url)
         self._apps, self._lock = {}, Lock()
+        self._files = Lock()  # Une copie en cours et l'effacement d'une partie s'attendent.
         self._retry = {}  # Départ manqué : heure du prochain essai.
         self._wake = {}  # Partie en cours : prochaine heure où elle a quelque chose à faire.
         self._results_retry = {}  # Partie terminée dont le classement n'a pas pu être gardé : prochain essai.
@@ -74,6 +75,7 @@ class Site:
 
     def launch(self) -> list[int]:
         """Fige la partie publique si son heure est venue, puis crée les parties figées. Rend les parties commencées."""
+        self._sweep()
         self.lobby.freeze_due()
         started = []
         for game in self.lobby.games():
@@ -88,6 +90,27 @@ class Site:
                 self.lobby.stalled(game.id)
                 _LOG.exception("partie %s : départ impossible, nouvel essai dans %s s", game.id, service.RETRY_EVERY)
         return started
+
+    def _forget(self, number: int) -> None:
+        """Libère la mémoire d'une partie rangée ou supprimée. Une partie archivée se recharge si un joueur la relit."""
+        with self._lock:
+            self._apps.pop(number, None)
+
+    def _sweep(self) -> None:
+        """Efface les fichiers des parties supprimées (NBL-D428). Un échec est repris au passage suivant."""
+        gone = [game.id for game in self.lobby.games() if game.shelved == ERASED and self.game_folder(game.id).exists()]
+        if not gone or not self._files.acquire(blocking=False):  # Une copie est en cours : au prochain passage.
+            return
+        try:
+            for number in gone:
+                self._forget(number)
+                try:
+                    rmtree(self.game_folder(number))
+                    _LOG.info("partie %s : fichiers effacés", number)
+                except OSError:
+                    _LOG.exception("partie %s : fichiers non effacés, nouvel essai au prochain passage", number)
+        finally:
+            self._files.release()
 
     def _build(self, game: Game) -> None:
         folder = self.game_folder(game.id)
@@ -171,7 +194,7 @@ class Site:
 
     def app(self, *, mail: bool = True):
         home = urlsplit(self.base_url).path
-        pages = LobbyPages(self.lobby, home, submissions=self.submissions)
+        pages = LobbyPages(self.lobby, home, submissions=self.submissions, forget=self._forget)
 
         def answer(environ, start_response):
             _, _, rest = environ.get("PATH_INFO", "").partition("/partie/")
@@ -215,7 +238,7 @@ class Site:
     def back_up(self, destination: Path) -> None:
         """Copie, service en marche. Les comptes d'abord : seules les parties qu'ils disent commencées sont copiées ensuite."""
         destination = Path(destination).resolve()
-        with TemporaryDirectory(dir=destination.parent, prefix=".nebula-copie-") as private:
+        with self._files, TemporaryDirectory(dir=destination.parent, prefix=".nebula-copie-") as private:
             staged = Path(private) / "site"
             (staged / _GAMES).mkdir(mode=0o700, parents=True)
             staged.chmod(0o700)

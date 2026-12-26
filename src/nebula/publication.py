@@ -202,6 +202,12 @@ class ReplayFrame:
     fleets: tuple
     roles: tuple[tuple[str, str], ...]  # (pseudonyme, classe), dans l'ordre du classement final.
     totals: tuple[tuple[str, int], ...]  # Points de chacun à la fin de ce tour.
+    # NBL-D426, vides pour le départ : faits de tous, étapes des flottes, et par joueur son compte rendu d'ordres et le
+    # rapport sur lequel il les a donnés.
+    facts: tuple = ()
+    paths: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    orders: tuple[tuple[str, object, PublishedReport], ...] = ()
+    origins: tuple[tuple[str, str, Optional[str]], ...] = ()  # Flotte, monde et propriétaire au début du tour.
 
 
 class GamePublication:
@@ -416,7 +422,8 @@ class GamePublication:
                 return ReplayFrame(turn, turns[-1], start.worlds, start.fleets, roles, tuple((p.id, p.score) for p in start.players))
             result = self._resolved[turn].result
             return ReplayFrame(turn, turns[-1], result.final.worlds, result.final.fleets, roles,
-                               tuple((score.player, score.total) for score in result.scores))
+                               tuple((score.player, score.total) for score in result.scores),
+                               origins=tuple((f.id, f.world, f.owner) for f in self._resolved[turn].initial.fleets))
 
     def _published_terminal(self) -> Optional[_ResolvedTurn]:
         """À appeler sous verrou. Le calcul privé n'entraîne pas de fin visible."""

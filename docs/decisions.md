@@ -9149,7 +9149,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   joueurs à ce moment (mondes, flottes, vaisseaux, populations, industries, points). Liens tour précédent, tour suivant, et tous les tours.
 - **Secret levé à la fin seulement** : cet écran lit l'état complet de la partie. Il n'existe qu'une fois le dernier tour publié ;
   avant, l'adresse renvoie à la carte du joueur. Il ne montre ni ordres, ni messages, ni trésors, ni adresses.
-- **Limites** : pas d'ordres rejoués ni de combats détaillés ; chacun garde pour cela ses propres comptes rendus de chaque tour.
+- **Limites** : ordres et combats absents de cette première version, ajoutés depuis par NBL-D426.
   L'administrateur qui ne joue pas la partie et les autres comptes n'y ont pas accès. La taille de l'univers est déduite des
   coordonnées les plus grandes : une liaison par le bord peut être tracée un peu court. Huit couleurs seulement : au-delà de huit
   joueurs, la lettre distingue.
@@ -9203,6 +9203,67 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   faux ; « Mot de passe oublié » la rétablit. Les essais sont comptés en mémoire : un redémarrage les oublie.
 - **Tests** : `tests/test_access.py`, `tests/test_lobby.py` (`test_creations_de_compte_limitees`, `test_invitations_plafonnees`,
   `test_entrer_par_une_invitation`, `test_compte_d_avant_les_mots_de_passe`).
+
+## NBL-D425 — Simuler le tour suivant et les populations (acceptée le 26 décembre 2026)
+
+- **Origine** : Jean-Baptiste, le 26 décembre 2026, demande de développer quatre améliorations, dont « simuler le tour suivant et
+  l'évolution des populations avant d'envoyer ses ordres ».
+- **Écran** : « Simuler le tour », depuis les ordres préparés, l'écran d'envoi et le simulateur de combat. Il joue le brouillon, sans rien
+  envoyer ni enregistrer : sort de chaque ordre, combats, mondes, flottes, points, puis la population de chaque monde sur six tours.
+- **Secret** : la simulation ne reçoit jamais l'instantané de la partie. Elle rebâtit un univers supposé avec le dernier rapport publié, la
+  fiche du joueur et ses notes, puis y fait jouer le moteur de la partie. Deux joueurs aux mêmes connaissances ont la même simulation.
+- **Suppositions, dites à l'écran** : les autres joueurs ne donnent aucun ordre, mais leurs flottes et protections embusquent, sauf celles d'un
+  allié déclaré ou noté « Allié sûr » ou « Plutôt fiable » ; un niveau inconnu vaut celui du joueur ; un monde jamais observé est vide et neutre,
+  ses résultats ne sont pas montrés ; un monde vu autrefois garde son dernier état connu ; les tirages viennent d'une graine fixe ; le
+  dernier tour, secret, est supposé lointain.
+- **Limites** : les trésors, leurs points et les ordres qui les concernent ne sont pas simulés. Les ordres bloquants sont laissés de côté. Après
+  le premier tour, personne ne donne plus d'ordres.
+- **Mesure** : sur des parties fictives aux ordres tirés au sort (7 à 25 joueurs), le sort simulé d'un ordre est le vrai dans plus de 99 % des cas ;
+  la population simulée d'un monde est exacte dans environ trois quarts des cas, le plus souvent à une unité près sinon.
+- **Tests** : `tests/test_simulation_et_relecture.py` (`ForecastTests`), `tests/test_board_web.py` (`test_simuler_le_tour_sans_rien_envoyer`).
+
+## NBL-D426 — Revoir une partie avec ses ordres et ses combats (acceptée le 26 décembre 2026)
+
+- **Origine** : même demande, « revoir une partie avec ses ordres et ses combats ». Complète NBL-D421.
+- **Écran** : pour chaque tour, la carte montre d'une flèche les trajets des flottes et d'un cadre rouge les mondes où il s'est passé quelque
+  chose. Dessous : les combats, captures, pillages et cadeaux, monde par monde ; puis les ordres de chaque joueur, repliés, avec leur résultat.
+- **Secret** : inchangé, rien n'existe avant le dernier tour publié, et seuls les joueurs de la partie y ont accès. Les ordres de tous leur
+  deviennent alors lisibles : la page « Mon compte » le dit. Les messages, les notes et les brouillons restent privés.
+- **Limites** : rien ne s'anime ; les pertes hors combat et l'évolution propre de chaque monde restent dans le compte rendu de son joueur. Le code
+  d'un cas non prévu par les règles n'est pas montré.
+- **Tests** : `tests/test_simulation_et_relecture.py` (`ReplayTests`), `tests/test_lobby.py` (`test_fin_de_partie`).
+
+## NBL-D427 — Carte d'équipe (acceptée le 26 décembre 2026)
+
+- **Origine** : même demande, « fusionner les cartes entre coéquipiers ». Le jeu n'a pas d'équipe officielle : un coéquipier est un joueur
+  rencontré à qui l'on choisit de montrer sa carte.
+- **Partage** : chacun montre la sienne depuis « Joueurs » ou « Équipe », à un joueur à la fois, et l'arrête quand il veut. Montrer sa carte ne
+  donne pas à voir celle de l'autre. Seuls deux joueurs qui se sont rencontrés le peuvent, comme pour les messages.
+- **Contenu** : ce que le rapport du tour dit des mondes, des liaisons et des flottes, celles du joueur comprises (VC, VT, bombe). Jamais les ordres,
+  les notes, les trésors, les cargaisons, l'attitude des flottes, les points, les niveaux ni la classe.
+- **Réunion** : pour un monde, l'observation la plus récente l'emporte, celle du lecteur à égalité ; pour une flotte, ce qu'en dit son propriétaire.
+  L'écran dit qui a vu quoi, et à quel tour.
+- **Lecture seule** : la carte réunie ne sert ni aux ordres, ni aux conseils, ni à la simulation, qui ne lisent que le rapport du joueur. À la fin
+  de la partie, « Revoir » la remplace.
+- **Limites** : aucun courriel ne signale un nouveau partage ; le lien « Équipe » apparaît dans le menu. Un compte ne se supprime pas
+  pendant une partie (NBL-D418) : le partage reste donc toujours révocable par son auteur.
+- **Tests** : `tests/test_simulation_et_relecture.py` (`TeamTests`), `tests/test_board_web.py` (`test_montrer_sa_carte_puis_arreter`).
+
+## NBL-D428 — Archiver ou supprimer une partie terminée (acceptée le 26 décembre 2026)
+
+- **Origine** : même demande, « archiver ou supprimer une partie finie ».
+- **Qui** : les administrateurs, sur la page d'une partie terminée. Une partie en cours ne s'archive ni ne se supprime.
+- **Archiver** : la partie quitte l'accueil de ses joueurs et la liste principale de l'administration, et sa mémoire est libérée. Rien n'est effacé :
+  elle se relit depuis « Historique » et se remet dans les listes.
+- **Supprimer** : sans retour depuis le site, confirmé en tapant le nom de la partie. L'administrateur garde ou efface aussi le classement final ;
+  gardé, il compte toujours dans l'historique et les statistiques. Les inscriptions partent aussitôt, les fichiers dans la minute ; un
+  effacement manqué est repris, et il attend la fin d'une copie automatique en cours. Une
+  copie lancée à la main au même moment peut échouer, sans rien laisser de partiel : la relancer.
+- **Retour arrière** : l'état est gardé dans une table à part. Une version antérieure du site lit la même base : une partie archivée y
+  redevient visible, une partie supprimée y paraît annulée.
+- **Limites** : les sauvegardes déjà faites contiennent encore une partie supprimée, jusqu'à leur propre effacement ; remettre une telle
+  sauvegarde la fait revenir. Aucun courriel ne prévient les joueurs.
+- **Tests** : `tests/test_lobby.py` (`ShelfTests`).
 
 ## Hors périmètre de la référence documentaire
 

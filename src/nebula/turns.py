@@ -10,7 +10,7 @@ from threading import Lock
 from typing import Callable, Mapping, Optional
 
 from .coloniser import (
-    Action, COMBAT_ACTIONS, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Profile,
+    Action, COMBAT_ACTIONS, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Player, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
     mp_loading_rights_supported, plunder_declarations_supported, transfer_supported, alliances_supported,
     combat_fallback_supported, explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_bomb_supported, robotron_combat_supported, robotron_construction_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
@@ -20,7 +20,8 @@ from .coloniser import (
 )
 from ._combat_guard import combat_guard, fiche_research_refusals
 from ._combat_turn import fire_may_deplete
-from ._jihad_turn import declaration_refusal, jihad_fire_may_deplete, jihad_targets
+from .exploration import ExplorerLedgerEntry
+from ._jihad_turn import Jihad, declaration_refusal, jihad_fire_may_deplete, jihad_targets
 from .knowledge import (
     Diagnostic, Knowledge, Review, TotalFleet, bombs_report_matches, converts_report_matches, robots_report_matches,
     population_cargo_report_matches, population_cargo_deposit_refusals, convert_cargo_report_matches,
@@ -35,7 +36,7 @@ from .publication import (
 from .published_names import NamesFreeze, PublishedNames
 from .refereeing import RefereeTurn, project_referee_turn
 from .treasure_inventory import TreasureLocation, holder_fingerprints, valid_inventory
-from .turn_account import TurnAccount, turn_account
+from .turn_account import TurnAccount, fleet_paths, turn_account, whole_facts
 
 
 def own_research(me) -> tuple[tuple[Technology, ResearchTerms, ResearchCredit], ...]:
@@ -155,6 +156,30 @@ class PlayerTurn:
     fiche_car: Optional[int] = None
     # NBL-D378 : niveau et crédit de recherche de la fiche, que R02 § IV.3 montre au joueur. Données propres.
     fiche_research: tuple[tuple[Technology, ResearchTerms, ResearchCredit], ...] = ()
+
+
+@dataclass(frozen=True)
+class OwnFiche:
+    """Ce que le joueur sait de lui-même hors de son rapport : niveaux, crédits et déclarations toujours en vigueur."""
+
+    player: Player
+    plunder: tuple[str, ...] = ()
+    mp_loading: tuple[str, ...] = ()
+    population_loading: tuple[str, ...] = ()
+    population_unloading: tuple[str, ...] = ()
+    alliances: tuple[str, ...] = ()
+    jihad: Optional[Jihad] = None
+    memory: Optional[ExplorerLedgerEntry] = None
+
+
+def own_fiche(state: Snapshot, player: str) -> OwnFiche:
+    """La fiche d'un joueur, tirée de l'instantané par le service : rien de ce qu'un autre a déclaré ou possède."""
+    given = lambda grants: tuple(other for giver, other in grants or () if giver == player)
+    return OwnFiche(
+        next(p for p in state.players if p.id == player), given(state.plunder_grants), given(state.mp_loading_grants),
+        given(state.population_loading_grants), given(state.population_unloading_grants), given(state.alliance_grants),
+        None if state.jihad is None else next((j for j in state.jihad.jihads if j.missionary == player), None),
+        None if state.exploration is None else next((e for e in state.exploration.explorers if e.player == player), None))
 
 
 @dataclass(frozen=True)
@@ -801,7 +826,23 @@ class GameTurns:
         return self._publication.final_standings(account)
 
     def replay(self, account: str, turn: int):
-        return self._publication.replay(account, turn)
+        frame = self._publication.replay(account, turn)  # Refusé à qui ne joue pas la partie, absent tant qu'elle dure.
+        result = None if frame is None else self._publication._published_result(turn)
+        if result is None:  # Partie en cours, ou position de départ.
+            return frame
+        with self._lock:
+            sent = {entry.player: entry for entry in self._turns[turn].batch.accepted}
+        members = {player: member for member, player in self._members.items()}
+        return replace(frame, facts=whole_facts(result), paths=fleet_paths(result), orders=tuple(
+            (player, turn_account(result, player, sent[player], facts=False), self._publication.report(members[player], turn - 1))
+            for player, _ in frame.roles if player in sent))
+
+    def own_fiche(self, account: str) -> Optional[OwnFiche]:
+        """Ce que le joueur sait de lui-même au tour ouvert, pour sa simulation (NBL-D425)."""
+        with self._lock:
+            player = self._player(account)
+            turn = self._turns.get(self._publication.report(account).knowledge.turn + 1)
+            return None if turn is None else own_fiche(turn.initial, player)
 
     def authorize_exchange(self, account: str, recipients: tuple[str, ...]) -> None:
         self._publication.authorize_exchange(account, recipients)

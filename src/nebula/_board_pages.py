@@ -13,8 +13,10 @@ from ._board_style import page
 from ._combat_turn import _ATTACK, _DEFENCE
 from ._deposit_html import _time
 from ._diplomacy_html import _conversation, _label as _room_label, _room_link, _start
+from ._forecast_html import forecast_body
 from ._draft_html import _ACTIONS, _controls, _hidden, _message
 from ._player_map import world_status
+from ._team import share_form
 from ._replay import replay_body
 from ._report_html import foreign_fleet_text, own_fleet_text, world_facts
 from .annexes import TRUST, PlayerNote, WorldNote
@@ -71,7 +73,7 @@ def standings_page(desk, standings) -> str:
         f'<h2>Classement final</h2>{standings_table(standings, desk.view.player)}'
         '<p class="muted">Deux joueurs au même total partagent la même place.</p></section>'
         f'<section><h2>Points tour après tour</h2>{progress_table(standings)}</section>'
-        f'<section><h2>Revoir la partie</h2><p><a class="bouton" href="{desk.base}/revoir?tour=0">L’univers entier, tour par tour</a></p>'
+        f'<section><h2>Revoir la partie</h2><p><a class="bouton" href="{desk.base}/revoir?tour=0">L’univers, les ordres et les combats de tous, tour par tour</a></p>'
         f'<p><a href="{desk.base}/carte">Ma carte du dernier tour</a> · '
         f'<a href="{desk.base}/bilan">Mes comptes rendus, tour par tour</a></p></section>'))
 
@@ -82,6 +84,10 @@ def replay_page(desk, frame) -> str:
 
 def account_page(desk) -> str:
     return _screen(desk, "bilan", f"Compte rendu du tour {desk.view.turn:02d}", account_body(desk))
+
+
+def forecast_page(desk, found) -> str:
+    return _screen(desk, "simulation", f"Simuler le tour {desk.view.turn + 1:02d}", forecast_body(desk, found))
 
 
 # ---------------------------------------------------------------------------------------------------- envoi
@@ -118,7 +124,7 @@ def send_page(desk, code: Optional[str], rejected=None) -> str:
     body = (f'<p>Tour {context.number:02d} · échéance {_time(context.deadline)}</p>{refusal}'
             f'<div class="draft-columns"><section><h2>{plural(count, "ordre")} au brouillon</h2>{order_list(desk, "envoi")}</section>'
             f'<div><section><h2>À vérifier</h2>{f"<ul>{budget}</ul>" if budget else ""}{reminder_list(desk, "envoi")}</section>'
-            f'<section><h2>Envoi</h2>{state}{send}</section></div></div>')
+            f'<section><h2>Envoi</h2>{state}<p><a class="bouton" href="{desk.base}/simulation">Simuler le tour avec ces ordres</a></p>{send}</section></div></div>')
     return _screen(desk, "envoi", "Relire et envoyer mes ordres", body, code)
 
 
@@ -200,7 +206,7 @@ def players_page(desk, code: Optional[str]) -> str:
         prepared = "".join(order_row(desk, o, "joueurs") for o in orders)
         talk = f' · <a href="{desk.base}/messages">Écrire</a>' if desk.may_talk and name in view.encounters else ""
         cards.append(f'<section class="joueur"><h2>{escape(name)}</h2><p class="muted">{escape(" · ".join(facts))}{talk}</p>'
-                     f'{f"<ul>{rows}</ul>" if rows else ""}{prepared}{_player_note(desk, name)}{_declarations(desk, name)}</section>')
+                     f'{f"<ul>{rows}</ul>" if rows else ""}{prepared}{_player_note(desk, name)}{share_form(desk, name, "joueurs")}{_declarations(desk, name)}</section>')
     general = ""
     offers = [c for c in desk.offers(None) if not c.targets] if desk.open else []
     rest = [o for o in desk.draft.orders if o.action in GENERAL_ORDERS and o.target is None] if desk.draft is not None else []
@@ -213,6 +219,8 @@ def players_page(desk, code: Optional[str]) -> str:
     people = f'<div class="joueurs">{"".join(cards)}</div>' if cards else (
         "<p>Vous ne connaissez encore personne. Les joueurs apparaissent ici dès que votre rapport cite leur nom.</p>")
     intro = '<p class="muted">Vos notes ne sont vues que de vous. Elles règlent le mode militaire et le chemin le plus sûr.</p>'
+    if view.encounters and desk.archive is None:
+        intro += f'<p>Vous pouvez montrer votre carte à un joueur rencontré. <a href="{desk.base}/equipe">Carte d’équipe</a></p>'
     return _screen(desk, "joueurs", "Joueurs", intro + general + people, code)
 
 
@@ -279,6 +287,8 @@ def simulator_page(desk, values: dict[str, int], case: str, asked: bool) -> str:
         except ValueError:
             result = '<p class="avis blocking">La cargaison dépasse la place de la flotte : 1 par VC, CAR par VT.</p>'
     return _screen(desk, "simulateur", "Simulateur de combat", (
+        (f'<p>Pour voir ce que donneraient tous vos ordres : <a href="{desk.base}/simulation">simuler le tour suivant</a>.</p>'
+         if desk.context is not None else "") +
         '<p>Calcule un combat entre deux flottes avec les règles de la partie. Pour les VI ou les VP d’un monde, saisissez-les '
         f'comme des VC. Rien n’est enregistré ni envoyé.</p><form method="get" class="simulateur" action="{desk.base}/simulateur">'
         f'{side("a", "Flotte A")}{side("b", "Flotte B")}<label>Situation <select name="cas">{cases}</select></label>'

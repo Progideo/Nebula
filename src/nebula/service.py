@@ -116,6 +116,9 @@ class GameSource:
     def final_standings(self, account):
         return self._current().final_standings(account)
 
+    def own_fiche(self, account):
+        return self._current().own_fiche(account)
+
     def replay(self, account, turn):
         return self._current().replay(account, turn)
 

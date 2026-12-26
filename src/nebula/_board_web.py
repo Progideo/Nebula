@@ -9,6 +9,7 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from hmac import compare_digest, digest
 from json import dumps
+import logging
 from re import IGNORECASE, fullmatch
 from secrets import token_bytes
 from typing import Callable, Optional
@@ -23,6 +24,7 @@ from ._draft_route import decode_path, graph_of
 from ._draft_web import _body, _number, _params, command
 from ._route_turn import connected_path
 from ._send_checks import reminders_of
+from ._team import team_page
 from ._world_panel import world_panel
 from .annexes import MAX_CELL, AnnexError, Annexes, PlayerNote, WorldNote
 from .coloniser import ALL_RESEARCH_ACTIONS, Action, Order, RouteOrder, treasure_web_supported
@@ -31,6 +33,7 @@ from .drafts import (
     GENERAL_ORDERS, TREASURE_ORDERS, Draft, DraftRevisionConflict, DraftStorage, DraftUnavailable, OrderChoice, choices,
     published_recipients, world_of,
 )
+from .forecast import ForecastUnavailable, forecast
 from .knowledge import Diagnostic, Knowledge, Review, published_links, treasure_order_available, validate, weight_one_exposure
 from .nbt import MAX_BYTES, NbtError, clean, decode, parse
 from .publication import OwnArchive, PlayerAccessDenied, PublishedReport, PublishedTreasureReport
@@ -41,10 +44,11 @@ from .turns import PlayerTurn, TurnFlowError
 
 PATHS = frozenset(("/", "/bilan", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/classement", "/revoir", "/carte", "/carte/note", "/carte/ecarter", "/carte/placer",
                    "/envoi", "/joueurs", "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme",
-                   "/simulateur", "/fichiers", "/fichiers/voir", "/fichiers/retirer"))
+                   "/simulation", "/equipe", "/equipe/partager", "/simulateur", "/fichiers", "/fichiers/voir", "/fichiers/retirer"))
 _POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/envoi", "/joueurs/note", "/joueurs/declarer", "/messages",
-                    "/messages/anonyme", "/fichiers", "/fichiers/retirer"))
-_RETURNS = {"envoi": "/envoi", "joueurs": "/joueurs"}
+                    "/messages/anonyme", "/equipe/partager", "/fichiers", "/fichiers/retirer"))
+_LOG = logging.getLogger("nebula")
+_RETURNS = {"envoi": "/envoi", "joueurs": "/joueurs", "equipe": "/equipe"}
 
 
 class Stale(ValueError):
@@ -76,6 +80,8 @@ class Desk:
     _peek: Callable[[Knowledge], Optional[Draft]] = field(default=None, repr=False)
     _account: Callable[[int], Optional[TurnAccount]] = field(default=None, repr=False)
     latest: int = 0  # Dernier tour publié.
+    shared_with: frozenset[str] = frozenset()  # Joueurs qui voient ma carte (NBL-D427).
+    sharers: tuple[str, ...] = field(default=(), repr=False)  # Comptes qui me montrent la leur : jamais affichés.
 
     @property
     def view(self) -> Knowledge:
@@ -290,7 +296,10 @@ class Board:
                     _read=lambda number: self._report(account, number),
                     _ticket=lambda operation: self._token(account, view.game, operation), home=self._home,
                     _peek=lambda before: self._drafts.peek(account, before),
-                    _account=lambda number: self._source.turn_account(account, number), latest=latest.knowledge.turn)
+                    _account=lambda number: self._source.turn_account(account, number), latest=latest.knowledge.turn,
+                    **({} if archive is not None else dict(
+                        shared_with=frozenset(self._annexes.marks(account, view.game, "partage")),
+                        sharers=self._annexes.holders(view.game, "partage", view.player))))
 
     def _token(self, account: str, game: str, operation: str) -> str:
         return digest(self._secret, dumps((account, game, operation)).encode("ascii"), "sha256").hex()
@@ -336,7 +345,7 @@ class Board:
             return self._go(f"{base}/envoi")
         if path == "/diplomatie":
             return self._go(f"{base}/messages")
-        if path in ("/carte/note", "/carte/ecarter", "/carte/placer", "/joueurs/note", "/joueurs/declarer", "/messages/anonyme", "/fichiers/retirer"):
+        if path in ("/carte/note", "/carte/ecarter", "/carte/placer", "/joueurs/note", "/joueurs/declarer", "/messages/anonyme", "/equipe/partager", "/fichiers/retirer"):
             return self._go(f"{base}/{path.split('/')[1]}")
         values = _params(query, 4096, max_fields=16, allow_blank=True)
         code = values.pop("avis", None)
@@ -353,12 +362,22 @@ class Board:
             return self._simulator(desk, values)
         if path == "/fichiers/voir":
             return self._imported(desk, values)
+        if path == "/equipe":
+            if desk.archive is not None:  # Partie terminée : « Revoir » montre l'univers entier.
+                return self._go(f"{base}/carte")
+            if values.keys() - {"monde"}:
+                raise PlayerAccessDenied()
+            return "200 OK", team_page(desk, self._shared_reports(desk), values.get("monde"), code), None
         if values:
             raise PlayerAccessDenied()
         if path == "/envoi":
             if desk.context is None:
                 return self._go(f"{base}/carte")
             return "200 OK", pages.send_page(desk, code), None
+        if path == "/simulation":
+            if desk.context is None:
+                return self._go(f"{base}/carte")
+            return "200 OK", pages.forecast_page(desk, self._forecast(desk)), None
         if path == "/joueurs":
             return "200 OK", pages.players_page(desk, code), None
         return "200 OK", pages.files_page(desk, self._annexes.files(account), code), None
@@ -367,6 +386,18 @@ class Board:
     def _go(route: str, **values) -> tuple[str, str, str]:
         kept = {key: value for key, value in values.items() if value is not None}
         return "303 See Other", "", f"{route}?{urlencode(kept)}" if kept else route
+
+    def _forecast(self, desk: Desk):
+        """Le tour simulé sur les seules connaissances du joueur (NBL-D425), ou rien si le moteur ne sait pas le jouer."""
+        fiche = self._source.own_fiche(desk.account)
+        if fiche is None:
+            return None
+        blocked = frozenset(ident for d in desk.review.diagnostics if d.severity == "erreur" for ident in d.orders)
+        try:
+            return forecast(desk.report, desk.profile, fiche, desk.draft.orders, desk.player_notes, blocked=blocked)
+        except ForecastUnavailable:
+            _LOG.info("simulation impossible", exc_info=True)
+            return None
 
     # ------------------------------------------------------------------------------------------------- carte
 
@@ -497,7 +528,7 @@ class Board:
             return self._messages(environ, self.desk(base, account), None, {})
         form = _body(environ, max_fields=16, allow_blank=True, limit=32768)
         desk = self.desk(base, account)
-        back = form.pop("retour", "") if path in ("/carte", "/carte/ecarter") else ""
+        back = form.pop("retour", "") if path in ("/carte", "/carte/ecarter", "/equipe/partager") else ""
         target = f"{base}{_RETURNS.get(back, '/carte')}"
         extra = {"voir": "ordres"} if back == "ordres" else {}
         try:
@@ -506,7 +537,7 @@ class Board:
             if path == "/envoi":
                 return self._send(desk, form)
             code, place = getattr(self, "_do" + path.replace("/", "_"))(desk, form)
-            if path == "/carte/ecarter":
+            if path == "/carte/ecarter" or path == "/equipe/partager" and back == "joueurs":
                 return self._go(target, **extra, avis=code)
             return self._go(f"{base}/{path.split('/')[1]}", **place, avis=code)
         except Stale:
@@ -624,6 +655,28 @@ class Board:
         self._annexes.save_note(desk.account, desk.view.game, "joueur", form["joueur"], PlayerNote(
             form.get("classe") or None, form["confiance"], level("att"), level("def"), form.get("texte", "").strip()))
         return "note", {}
+
+    def _shared_reports(self, desk: Desk) -> tuple[PublishedReport, ...]:
+        """Le rapport du même tour de chaque joueur qui montre sa carte à celui-ci."""
+        found = []
+        for account in desk.sharers:
+            try:
+                report = self._report(account, desk.view.turn)
+                self._source.authorize_exchange(desk.account, (report.knowledge.player,))
+            except PlayerAccessDenied:
+                continue
+            found.append(report)
+        return tuple(found)
+
+    def _do_equipe_partager(self, desk: Desk, form):
+        self._check(desk, form, "equipe")
+        name, show = form["joueur"], form["operation"] == "montrer"
+        if desk.archive is not None or not show and form["operation"] != "arreter":
+            raise PlayerAccessDenied()
+        if show:
+            self._source.authorize_exchange(desk.account, (name,))  # Joueurs qui se sont rencontrés seulement.
+        self._annexes.mark(desk.account, desk.view.game, "partage", name, "oui" if show else None)
+        return "montree" if show else "cachee", {}
 
     def _do_joueurs_declarer(self, desk: Desk, form):
         self._check(desk, form, "declarer")

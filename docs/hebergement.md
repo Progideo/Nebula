@@ -99,6 +99,8 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
   joignable sans lui. Ces comptes sont en mémoire, un redémarrage les remet à zéro ; les plafonds de courriels, eux, sont gardés.
 - **Compte** : l'écran « Mon compte » dit au joueur ce que le site garde et lui permet de supprimer son compte, sauf s'il est
   administrateur ou s'il joue une partie en cours. Une partie terminée garde son pseudonyme, sans adresse.
+- **Parties terminées** (NBL-D428) : la page d'une partie terminée permet de l'archiver, sans rien effacer, ou de la supprimer en tapant son
+  nom. La suppression efface `parties/N/` dans la minute ; les sauvegardes déjà faites la contiennent encore jusqu'à leur propre retrait.
 - **Journal** : une partie dont le calcul ou la création échoue y figure par son numéro ; les autres continuent.
 - **Alertes** (NBL-D417) : les administrateurs reçoivent un courriel au premier échec du passage d'un tour, un seul par tour, et un
   par jour si la copie automatique échoue. De même, un par jour si aucune copie n'a quitté le serveur depuis deux jours (NBL-D422) : le
