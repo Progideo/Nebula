@@ -66,3 +66,36 @@ jobs:
         run: NODE_PATH="$RUNNER_TEMP/nebula-browser/node_modules" node --test tests/browser/recette_mp_concurrents.test.cjs
       - name: Jouer depuis l'écran de la carte dans le navigateur
         run: NODE_PATH="$RUNNER_TEMP/nebula-browser/node_modules" node --test tests/browser/recette_ecran_de_jeu.test.cjs
+
+  # Firefox, et WebKit, le moteur de Safari : seulement l'écran de jeu, où se joue tout un tour.
+  browsers:
+    name: Recette navigateur · ${{ matrix.engine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [firefox, webkit]
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      NEBULA_PYTHON: python
+      NEBULA_NAVIGATEUR: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.23.0"
+          package-manager-cache: false
+      - name: Installer le navigateur pour Playwright
+        run: |
+          prefix="$RUNNER_TEMP/nebula-browser"
+          mkdir -p "$prefix"
+          npm install --prefix "$prefix" --no-save --no-package-lock --ignore-scripts --no-fund --no-audit playwright-core@1.65.2
+          "$prefix/node_modules/.bin/playwright-core" install --with-deps "$NEBULA_NAVIGATEUR"
+      - name: Jouer depuis l'écran de la carte dans le navigateur
+        run: NODE_PATH="$RUNNER_TEMP/nebula-browser/node_modules" node --test tests/browser/recette_ecran_de_jeu.test.cjs

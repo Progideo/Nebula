@@ -35,7 +35,7 @@ button.principal:disabled { opacity: .45; cursor: not-allowed; }
 .referee-table { overflow-x: auto; }
 .referee-table table { border-collapse: collapse; }
 .referee-table th, .referee-table td { text-align: left; padding: .3rem .6rem; border-bottom: 1px solid var(--border); }
-.referee-table td.nombre { text-align: right; font-variant-numeric: tabular-nums; }
+.referee-table .nombre { text-align: right; font-variant-numeric: tabular-nums; }
 .referee-table tr.moi { font-weight: 700; }
 .univers { overflow: auto; max-height: 80vh; border: 1px solid var(--border); border-radius: .4rem; background: #07111d; }
 .univers .liens line { stroke: #45617a; stroke-width: 2; } .univers .liens .bord { stroke-dasharray: 5 4; }
@@ -47,7 +47,8 @@ button.principal:disabled { opacity: .45; cursor: not-allowed; }
 .discret { border-color: transparent; background: none; color: var(--muted); font-size: .85rem; text-decoration: underline; }
 .avis { border: 1px solid currentColor; border-radius: .4rem; padding: .45rem .7rem; }
 .avis.ok { color: #9df0b0; }
-#panneau .avis { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+/* En bas du panneau : collé en haut, l’avis cachait le nom du monde quand la fiche était défilée. */
+#panneau > .avis { position: sticky; bottom: 0; z-index: 1; margin: .6rem 0 0; background: var(--panel); }
 .plateau { display: grid; grid-template-columns: minmax(0, 1fr) minmax(21rem, 27rem); gap: .6rem; align-items: start; }
 #carte { padding: .6rem; display: flex; flex-direction: column; height: calc(100vh - 6.4rem); min-height: 26rem; }
 #panneau { padding: .7rem .8rem; height: calc(100vh - 6.4rem); min-height: 26rem; overflow: auto; overflow-wrap: anywhere; }

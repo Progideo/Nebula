@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from html import escape
 from typing import Optional
 
+from ._board_html import plural
 from ._board_pages import _rank, progress_table, standings_table, winners
 from ._deposit_html import _time
 
@@ -61,7 +62,8 @@ def _pace(row) -> float:
 def _table(head: tuple[str, ...], rows: list[tuple], numbers: int) -> str:
     """Tableau dont les `numbers` dernières colonnes sont des nombres."""
     first = len(head) - numbers
-    return ('<div class="referee-table"><table><thead><tr>' + "".join(f'<th scope="col">{escape(h)}</th>' for h in head)
+    return ('<div class="referee-table"><table><thead><tr>' + "".join(
+                f'<th scope="col"{" class=\"nombre\"" if i >= first else ""}>{escape(h)}</th>' for i, h in enumerate(head))
             + "</tr></thead><tbody>" + "".join(
                 "<tr>" + "".join(f'<td{" class=\"nombre\"" if i >= first else ""}>{cell}</td>' for i, cell in enumerate(row)) + "</tr>"
                 for row in rows) + "</tbody></table></div>")
@@ -124,7 +126,7 @@ def game_body(home: str, game, final) -> str:
     """Corps de la page d'une partie terminée : son classement et les points tour après tour."""
     return (f'<p><a href="{home}/historique">Toutes les parties terminées</a></p>'
             f'<section><p class="avis ok" role="status">{escape(winners(final))}</p>'
-            f'<p>Terminée le {_time(final[0].ended)} · {len(final[0].history)} tours · {sum(r.played for r in final)} joueurs'
+            f'<p>Terminée le {_time(final[0].ended)} · {plural(len(final[0].history), "tour")} · {plural(sum(r.played for r in final), "joueur")}'
             f'{" · partie privée" if game.private else ""}</p>'
             f'<h2>Classement final</h2>{standings_table(final)}</section>'
             f'<section><h2>Points tour après tour</h2>{progress_table(final)}</section>')

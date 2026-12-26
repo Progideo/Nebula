@@ -74,6 +74,10 @@ class HistoryTests(SiteCase):
         self.assertIn("Vainqueurs ex æquo : Joueur 0", detail)
         self.assertIn("Absent 1", detail)
         self.assertNotIn("Revoir ma partie", detail)
+        self.assertIn("10 tours · 3 joueurs</p>", detail)
+        self.assertIn('<th scope="col" class="nombre">Points</th>', detail)  # Le titre s'aligne comme ses chiffres.
+        self.assertIn('<th scope="col" class="nombre">T10</th>', detail)
+        self.assertIn('<th scope="col">Classe</th><th scope="col" class="nombre">Parties</th>', body)
         self.assertEqual(self.page(outsider, f"partie={private}")[0], "404")
         self.assertEqual(self.page(outsider, "partie=99")[0], "404")
         self.assertEqual(self.page(outsider, "partie=1&x=1")[0], "404")
@@ -84,3 +88,8 @@ class HistoryTests(SiteCase):
         self.assertEqual(len(after), 3)
         self.assertEqual(len(by_player(after)), 2)
         self.assertIn("Joueur 2", self.page(outsider, "partie=1")[1])
+
+    def test_partie_a_un_seul_inscrit(self):
+        self.enroll(1)
+        self.finish(1, [300], forced=True)
+        self.assertIn("10 tours · 1 joueur</p>", self.page(self.account("j0"), "partie=1")[1])

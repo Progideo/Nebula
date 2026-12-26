@@ -4,9 +4,10 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const { createInterface } = require("node:readline");
 const test = require("node:test");
-const { chromium } = require("playwright-core");
+const playwright = require("playwright-core");
 
 const root = path.join(__dirname, "..", "..");
+const engine = process.env.NEBULA_NAVIGATEUR || "chromium";  // Ou firefox, ou webkit, le moteur de Safari.
 
 async function start(t) {
   const child = spawn(process.env.NEBULA_PYTHON || "python3", ["-u", path.join(__dirname, "ecran_de_jeu_fixture.py")], {
@@ -33,9 +34,16 @@ async function enter(browser, link, options, problems) {
   return page;
 }
 
+// Le nom du monde et l'avis sont-ils tous deux à l'écran, sans rien devant ?
+const seen = () => [".monde-tete h2", "#panneau > .avis"].map(choice => {
+  const node = document.querySelector(choice), r = node.getBoundingClientRect();
+  const top = document.elementFromPoint(r.x + Math.min(20, r.width / 2), r.y + r.height / 2);
+  return !!top && node.contains(top);
+});
+
 test("jouer un tour depuis la carte, avec puis sans script", async t => {
   const links = await start(t);
-  const browser = await chromium.launch();
+  const browser = await playwright[engine].launch();
   t.after(() => browser.close());
   const problems = [];
 
@@ -101,6 +109,17 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await buildVp.getByRole("button", { name: "Ajouter" }).dblclick();
   await page.locator("label", { hasText: "Ordres (4)" }).waitFor();
   assert.equal(await page.getByText("Le brouillon a changé").count(), 0);
+
+  // Fiche défilée : l'avis reste visible sans cacher le nom du monde. L'icône est restée ouverte.
+  await gesture("Construire des VI").click();
+  await entry().locator("input[name=quantite]").fill("1");
+  await page.evaluate(() => {
+    const panel = document.querySelector("#panneau");
+    panel.scrollTop += document.querySelector(".monde-tete h2").getBoundingClientRect().top - panel.getBoundingClientRect().top - 12;
+  });
+  await entry().getByRole("button", { name: "Ajouter" }).click();
+  await page.locator("label", { hasText: "Ordres (5)" }).waitFor();
+  assert.deepEqual(await page.evaluate(seen), [true, true]);
   await page.goBack();
   await page.goForward();
 
@@ -146,14 +165,16 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   const dropped = await box(tile), still = await box(anchor);  // Par rapport à un monde qui n'a pas bougé.
   assert.ok(Math.abs(dropped.x - still.x - below.x + fixed.x) < 3 && Math.abs(dropped.y - still.y - below.y + fixed.y) < 3);
 
-  // Au doigt aussi : le monde suit, la carte ne défile pas.
-  const touch = await page.context().newCDPSession(page);
+  // Au doigt aussi : le monde suit, la carte ne défile pas. Seul Chromium sait simuler ce geste ; ailleurs, la souris le remplace.
+  const touch = engine === "chromium" && await page.context().newCDPSession(page);
   const finger = (type, at) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
   const from = await box(tile), step = (await spots()).find(c => Math.abs(c.y - from.y) < 2 && c.x !== from.x), mouse = await order();
   const placed = page.waitForResponse(answer => answer.url().endsWith("/carte/placer"));
-  await finger("touchStart", from);
-  for (const part of [.2, .5, .8, 1]) await finger("touchMove", { x: from.x + (step.x - from.x) * part, y: from.y + (step.y - from.y) * part });
-  await finger("touchEnd");
+  if (touch) {
+    await finger("touchStart", from);
+    for (const part of [.2, .5, .8, 1]) await finger("touchMove", { x: from.x + (step.x - from.x) * part, y: from.y + (step.y - from.y) * part });
+    await finger("touchEnd");
+  } else await drag(from, step);
   await placed;
 
   // Ou en entrant ses coordonnées, si la case est libre.
@@ -188,11 +209,11 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   assert.notEqual(kept, mouse);
   await page.reload();
   assert.equal(await order(), kept);
-  await page.locator("label", { hasText: "Ordres (4)" }).waitFor();
+  await page.locator("label", { hasText: "Ordres (5)" }).waitFor();
 
   await page.locator("#entete .envoyer").click();
   assert.deepEqual(await page.locator(".order-row .blocking").allInnerTexts(), []);
-  await page.getByRole("button", { name: "Envoyer 4 ordres" }).click();
+  await page.getByRole("button", { name: "Envoyer 5 ordres" }).click();
   await page.getByText("Ordres envoyés.").waitFor();
 
   const plain = await enter(browser, links[1], { javaScriptEnabled: false, viewport: { width: 390, height: 844 } }, problems);
@@ -213,5 +234,36 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
       return document.documentElement.scrollWidth <= innerWidth;
     }), screen);
   }
+  assert.deepEqual(problems, []);
+});
+
+test("préparer et envoyer un ordre au doigt, sur un téléphone", async t => {
+  const links = await start(t);
+  const browser = await playwright[engine].launch();
+  t.after(() => browser.close());
+  const problems = [];
+  const phone = { viewport: { width: 390, height: 664 }, hasTouch: true, deviceScaleFactor: 3, ...(engine === "firefox" ? {} : { isMobile: true }) };
+  const page = await enter(browser, links[0], phone, problems);
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  assert.ok(await fits());
+  await page.locator('a.monde[aria-current="true"]').tap();
+  await page.locator(".monde-tete h2").waitFor();
+  await page.locator("label.tuile", { hasText: "Industries" }).first().tap();
+  await page.locator('label.geste[title="Construire des VI"]:visible').first().tap();
+  const entry = page.locator(".saisie-ordre:visible");
+  await entry.getByRole("button", { name: "Un de plus" }).tap();
+  // Le doigt doit pouvoir viser : icônes et boutons d'au moins 40 pixels.
+  assert.ok((await entry.getByRole("button", { name: "Un de plus" }).boundingBox()).height >= 40);
+  await page.evaluate(() => scrollBy(0, document.querySelector(".monde-tete h2").getBoundingClientRect().top - 12));
+  await entry.getByRole("button", { name: "Ajouter" }).tap();
+  await page.locator("label", { hasText: "Ordres (1)" }).waitFor();
+  await page.evaluate(() => scrollTo(0, scrollY + document.querySelector(".monde-tete h2").getBoundingClientRect().top - 12));
+  assert.deepEqual(await page.evaluate(seen), [true, true]);
+  assert.ok(await fits());
+  if (process.env.NEBULA_CAPTURES) await page.screenshot({ path: path.join(process.env.NEBULA_CAPTURES, `telephone-${engine}.png`) });
+  await page.locator("#entete .envoyer").tap();
+  await page.getByRole("button", { name: "Envoyer 1 ordre" }).tap();
+  await page.getByText("Ordres envoyés.").waitFor();
+  assert.ok(await fits());
   assert.deepEqual(problems, []);
 });
