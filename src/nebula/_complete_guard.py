@@ -33,7 +33,7 @@ def cargo_loss_diagnostics(fleets, orders, car, cargo_of):
     """NBL-D376 : sondages (poids 2), cessions (11) et MEVA (12) d'une flotte dont la cargaison ne tiendrait plus.
 
     La résolution perd l'excédent ; le dépôt accepte et prévient le joueur par une condition sur ces ordres.
-    Suit les poids : sondages, déchargements (5 à 9) de ce qui reste à bord, transferts simultanés avec les apports du
+    Suit les poids : déchargements (5 à 9), puis place après les sondages et les transferts simultanés avec les apports du
     lot (constructions comprises), MEVA. Place à la CAR de la fiche (1 si elle est inconnue). `cargo_of` : (MP,
     non-convertis, convertis, robots) à l'ouverture.
     """
@@ -52,9 +52,8 @@ def cargo_loss_diagnostics(fleets, orders, car, cargo_of):
                 found.append(("condition", CARGO_LOSS, tuple(sorted(ids))))
             return kept if ids else cargo
 
-        probes = [o.id for o in mine if o.action is Action.PROBE_VC]
-        ships["vc"] -= len(probes)
-        cargo = settle(probes, cargo)
+        given = [o.id for o in mine if o.action is Action.PROBE_VC]  # NBL-D488 : perte au poids 11 seulement.
+        ships["vc"] -= len(given)
         for action, kinds in UNLOADS.items():
             for o in mine:
                 if o.action is action:
@@ -62,7 +61,6 @@ def cargo_loss_diagnostics(fleets, orders, car, cargo_of):
                     for k in kinds:
                         taken = min(cargo[k], left)
                         cargo[k], left = cargo[k] - taken, left - taken
-        given = []
         for o in orders:
             if o.action in FLEET_BUILD_TYPES and o.target == ident:
                 ships[FLEET_BUILD_TYPES[o.action]] += size(o)

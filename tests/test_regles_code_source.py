@@ -1,4 +1,4 @@
-"""NBL-D436 à NBL-D474 : règles relevées dans le code source du programme d'origine (`complet/1`)."""
+"""NBL-D436 à NBL-D489 : règles relevées dans le code source du programme d'origine (`complet/1`)."""
 
 import random
 import unittest
@@ -10,13 +10,15 @@ from nebula import _thing_turn as thing
 from nebula._protection_turn import _halved_protection_losses
 from nebula._start_balance import surroundings, worth
 from nebula.coloniser import (
-    Action, Converts, Event, Fleet, Order, PopulationCargo, RouteOrder, resolve_turn,
+    Action, BombLedger, Converts, Event, Fleet, Order, PopulationCargo, RobotCargo, RouteOrder, resolve_turn,
 )
 from nebula._combat_turn import split_in_turn
+from nebula._logistics_turn import fleet_rank
 from nebula.conversion import resolve_faith, standing_faiths
 from nebula.launch import Seat, prepare_start
 from nebula.population import shared_opening_losses
 from nebula.publication import following_snapshot
+from nebula.report_mentions import report_mentions
 from nebula.shared_scores import StartingWorldPotential, settle_starting_world_potential
 from nebula.start_setup import CLASSIC_ROLES
 from nebula.treasure_inventory import SpecialTreasurePiece, TreasureLocation
@@ -180,6 +182,163 @@ class ProductionTests(SourceCase):
         loss = shared_opening_losses(100, 30, 40, lambda kind, index, bound: index % 2)
         self.assertEqual((loss.nonconverted, loss.converted), (21, 9))
         self.assertEqual(shared_opening_losses(4, 1, 9, None).nonconverted, 0)
+
+
+class SameTurnTests(SourceCase):
+    """NBL-D478 à NBL-D489 : ordre des actes d'un même tour, relevé en rejouant Ombres, Odysse et RECONF."""
+
+    # NBL-D478
+    def test_le_blocus_du_tour_est_celui_de_l_ouverture(self):
+        plant = {self.home: dict(population=20, cap=60, industries=8, mp=30, vi=0, vp=0)}
+        for peaceful, declared, built in ((True, A.SET_WAR, 8), (False, A.SET_PEACE, 0)):
+            state = self.build(plant, Fleet(self.raider, self.pirate, self.home, 500, 0, 0, peaceful))
+            result = self.resolve(state, Order("a", self.empire, A.BUILD_VP, self.home, None, 8),
+                               Order("b", self.pirate, declared, self.raider))
+            self.assertEqual(sum(e.amount for e in result.events if e.kind == "construction_vp"), built)
+
+    # NBL-D479
+    def test_le_proprietaire_charge_ses_mp_avant_les_autres(self):
+        merchant = self.role["marchand"]
+        allies = [f.id for f in self.state.fleets if f.owner == merchant][:2]
+        first, second = sorted((f.id for f in self.state.fleets if f.owner == self.empire), key=fleet_rank)[:2]
+        for mp, own, others in ((5, (4, 1), 0), (11, (4, 4), 3), (30, (4, 4), 8)):
+            state = self.build({self.home: dict(population=20, cap=60, industries=0, mp=mp, mining=False)},
+                               *(Fleet(i, self.empire, self.home, 4, 0, 0, True) for i in (first, second)),
+                               *(Fleet(i, merchant, self.home, 4, 0, 0, True) for i in allies))
+            result = self.resolve(state, Order("0", self.empire, A.GRANT_LOAD_MP, self.empire, merchant),
+                               *(Order(f"a{i}", merchant, A.LOAD_MP, i) for i in allies),
+                               Order("y", self.empire, A.LOAD_MP, second), Order("z", self.empire, A.LOAD_MP, first))
+            got = Counter({e.subject: e.amount for e in result.events if e.kind == "chargement_mp"})
+            self.assertEqual((got[first], got[second]), own)
+            self.assertEqual(sum(got[i] for i in allies), others)
+        self.assertLess(fleet_rank("F9"), fleet_rank("F10"))
+
+    # NBL-D480
+    def test_le_premier_ordre_charge_ses_populations_en_entier(self):
+        first, second = [f.id for f in self.state.fleets if f.owner == self.empire][:2]
+        for order in ((first, second), (second, first)):
+            state = self.build({self.home: dict(population=20, cap=60)},
+                               *(Fleet(i, self.empire, self.home, 0, 15, 0, True) for i in (first, second)))
+            result = self.resolve(state, *(Order(f"o-{i}", self.empire, A.LOAD_POPULATION, i) for i in order))
+            car = next(p.car for p in state.players if p.id == self.empire)
+            cargo = {c.fleet: c.count for c in result.population_cargo}
+            self.assertEqual([cargo.get(i, 0) for i in order], [min(20, 15 * car), 20 - min(20, 15 * car)])
+
+    def test_mp_et_populations_d_une_flotte_suivent_l_ordre_de_saisie(self):
+        other = [f.id for f in self.state.fleets if f.owner == self.empire and f.id != self.guard][0]
+        crew = lambda i: Fleet(i, self.empire, self.home, 10, 0, 0, True)
+        people = lambda i: Order(f"n{i}", self.empire, A.LOAD_POPULATION, i)
+        mp = lambda i: Order(f"m{i}", self.empire, A.LOAD_MP, i)
+        state = self.build({self.home: dict(population=40, cap=60, industries=0, mp=10, mining=False)}, crew(self.guard), crew(other))
+        held = lambda *orders: {c.fleet: c.count for c in self.resolve(state, *orders).population_cargo}
+        self.assertEqual(held(people(self.guard), mp(self.guard)), {self.guard: 10})
+        # Les deux flottes ont demandé dix MP ; une seule les obtient, l'autre garde pourtant la place.
+        self.assertEqual(held(mp(self.guard), mp(other), people(self.guard), people(other)), {})
+
+    # NBL-D481
+    def test_seul_le_cadeau_du_proprietaire_leve_l_embuscade(self):
+        state = self.build({self.near: self.open, self.far: self.open}, Fleet(self.guard, self.empire, self.home, 20, 0, 0, False),
+                           Fleet(self.raider, self.pirate, self.near, 5, 0, 0, False))
+        route = RouteOrder("r", self.empire, A.ROUTE, self.guard, None, None, (self.near, self.far))
+        for giver, ambushed in ((self.role["marchand"], True), (self.pirate, False)):
+            result = self.resolve(state, route, Order("g", giver, A.GIFT_FLEET, self.raider, self.role["marchand"]))
+            self.assertEqual(self.lost(result, "perte_vc_embuscade") > 0, ambushed)
+
+    # NBL-D482
+    def test_un_tresor_charge_deux_fois_suit_l_ordre_possible_le_plus_recent(self):
+        for role, final in (("antiquaire", 1), ("empereur", 0)):
+            roles = tuple(replace(p, role=role) if p.id == self.empire else p for p in self.state.players)
+            first, second = [f.id for f in self.state.fleets if f.owner == self.empire][:2]
+            with patch.object(self, "state", replace(self.state, players=roles)):
+                state = self.build({self.home: dict(population=20, cap=60)},
+                                   *(Fleet(i, self.empire, self.home, 4, 0, 0, True) for i in (first, second)))
+            state = replace(state, treasures=(SpecialTreasurePiece("7", TreasureLocation.WORLD, self.home, SpecialTreasure.THING),))
+            result = self.resolve(state, Order("z", self.empire, A.LOAD_TREASURE, "7", first),
+                                  Order("a", self.empire, A.LOAD_TREASURE, "7", second))
+            held = result.treasures[0]
+            self.assertEqual((held.location, held.holder), (TreasureLocation.FLEET, (first, second)[final]))
+
+    # NBL-D483
+    def test_la_bombe_rase_le_monde_que_des_robots_viennent_de_prendre(self):
+        army = [f.id for f in self.state.fleets if f.owner == self.robotron][:2]
+        state = self.build({self.near: dict(self.neutral, vp=0, population=20, industries=0)},
+                           *(Fleet(i, self.robotron, self.near, 20, 0, 0, True) for i in army), bombs=BombLedger((army[0],), ()))
+        worlds, _, result = self.play(state, Order("a", self.robotron, A.ROBOT_ATTACK, army[1], None, 20),
+                                      Order("b", self.robotron, A.DROP_BOMB, army[0]))
+        self.assertEqual((worlds[self.near].owner, worlds[self.near].population, worlds[self.near].cap), (None, 0, 0))
+        self.assertNotIn(self.near, result.robots)
+        self.assertEqual(self.lost(result, "robots_detruits_par_bombe"), 15)
+
+    # NBL-D489
+    def test_une_attaque_de_robots_trop_grande_prend_tous_les_vc(self):
+        state = self.build({self.near: dict(self.neutral, vp=0, population=0)}, Fleet(self.army, self.robotron, self.near, 7, 0, 0, True))
+        result = self.play(state, Order("a", self.robotron, A.ROBOT_ATTACK, self.army, None, 200))[2]
+        self.assertEqual(self.lost(result, "attaque_robots"), 14)
+
+    # NBL-D484
+    def test_une_flotte_prise_a_l_arrivee_a_vu_le_monde(self):
+        state = self.build({self.near: dict(self.open, population=0)}, Fleet(self.scout, self.explorer, self.home, 1, 0, 0, True),
+                           Fleet(self.raider, self.pirate, self.near, 60, 0, 0, False))
+        _, fleets, result = self.play(state, Order("a", self.explorer, A.MOVE, self.scout, self.near))
+        self.assertEqual(fleets[self.scout].owner, self.pirate)
+        self.assertIn(self.near, report_mentions(result, self.explorer).described)
+
+    # NBL-D485
+    def test_les_vp_tirent_plus_fort_sur_la_foi_du_jihad(self):
+        rival = self.empire
+        roles = tuple(replace(p, role="missionnaire") if p.id == rival else p for p in self.state.players)
+        home = next(w.id for w in self.state.worlds if w.owner == self.missionary)
+        with patch.object(self, "state", replace(self.state, players=roles)):
+            state = self.build({home: dict(population=90, cap=100, vp=10)}, converts=(Converts(home, rival, 60),))
+        declare = Order("a", self.missionary, A.DECLARE_JIHAD, self.missionary, rival)
+        fire = Order("b", self.missionary, A.FIRE_VP_CONVERTS, home)
+        dead = [self.lost(self.resolve(state, *orders), "convertis_tues_par_tir") for orders in ((fire,), (declare, fire))]
+        self.assertGreater(dead[1], dead[0])
+
+    # NBL-D486
+    def test_un_monde_vide_de_ses_robots_se_reprend_comme_un_autre(self):
+        plant = dict(population=4, cap=60, industries=0, mp=0, mining=True, possession_turns=3, mining_capacity=2)
+        state = self.build({self.factory: plant}, Fleet(self.army, self.robotron, self.factory, 9, 0, 0, True),
+                           population_cargo=(PopulationCargo(self.army, 4),))
+        worlds, _, result = self.play(state, Order("a", self.robotron, A.ROBOTS_TO_VC, self.factory, self.army, 4),
+                                      Order("b", self.robotron, A.UNLOAD_POPULATION, self.army))
+        world = worlds[self.factory]
+        self.assertEqual((world.owner, world.population, world.mp, world.possession_turns), (self.robotron, 4, 0, 0))
+        self.assertNotIn(self.factory, result.robots)
+
+    def test_l_ancien_proprietaire_ne_construit_plus_sur_un_monde_vide(self):
+        state = self.build({self.factory: dict(population=20, cap=60, industries=20, mp=40)}, Fleet(self.army, self.robotron, self.factory, 1, 0, 0, True))
+        empty = Order("a", self.robotron, A.ROBOTS_TO_VC, self.factory, self.army, 20)
+        for action in (A.RAISE_POPULATION_CAP, A.BUILD_INDUSTRY, A.BUILD_VP, A.BUILD_ROBOTS):
+            result = self.resolve(state, empty, Order("b", self.robotron, action, self.factory, None, 1))
+            self.assertEqual({o.id: o.reason for o in result.outcomes}["b"], "possession_requise")
+        self.play(state, Order("b", self.robotron, A.BUILD_VP, self.factory, None, 1), empty)
+
+    # NBL-D478
+    def test_les_morts_de_l_ouverture_ne_reduisent_pas_la_production(self):
+        state = self.build({self.home: dict(population=50, cap=10, industries=50, mp=60, vi=0, vp=0)})
+        result = self.resolve(state, Order("a", self.empire, A.BUILD_VP, self.home, None, 50))
+        self.assertEqual(self.lost(result, "construction_vp"), 50)
+
+    # NBL-D487
+    def test_des_renforts_de_robots_occupent_les_robots_libres(self):
+        plant = dict(population=10, cap=60, industries=0, mp=0, mining=True, possession_turns=1, mining_capacity=8)
+        for landed, mined in ((0, 8), (4, 8), (10, 0)):
+            state = self.build({self.factory: plant}, Fleet(self.army, self.robotron, self.factory, 20, 0, 0, True),
+                               **(dict(robot_cargo=(RobotCargo(self.army, landed),)) if landed else {}))
+            orders = (Order("a", self.robotron, A.UNLOAD_ROBOTS, self.army),) if landed else ()
+            self.assertEqual(self.play(state, *orders)[0][self.factory].mp, mined)
+
+    # NBL-D488
+    def test_une_flotte_qui_sonde_decharge_encore_toute_sa_cargaison(self):
+        car = next(p.car for p in self.state.players if p.id == self.empire)
+        ark = Fleet(self.guard, self.empire, self.home, 1, 5, 0, True)
+        state = self.build({self.home: dict(population=20, cap=60)}, ark, population_cargo=(PopulationCargo(self.guard, 5 * car + 1),))
+        probe, unload = Order("a", self.empire, A.PROBE_VC, self.guard, self.near), Order("b", self.empire, A.UNLOAD_POPULATION, self.guard)
+        landed = self.play(state, probe, unload)[2]
+        self.assertEqual(self.lost(landed, "dechargement_populations"), 5 * car + 1)
+        kept = self.play(state, probe)[2]
+        self.assertEqual((self.lost(kept, "perte_n_sondage"), kept.population_cargo[0].count), (1, 5 * car))
 
 
 class CargoTests(SourceCase):

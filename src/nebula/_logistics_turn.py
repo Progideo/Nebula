@@ -43,12 +43,13 @@ def repeated_logistics(orders: tuple["Order", ...]) -> tuple[tuple[str, ...], ..
 def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dict[str, "Fleet"],
             players: dict[str, "Player"], *, loading: bool,
             loading_grants: Optional[frozenset[tuple[str, str]]] = None,
-            allocate=None, occupied=None, partial=False) -> tuple[MpTransfer, ...]:
+            allocate=None, occupied=None, partial=False, one_by_one=None) -> tuple[MpTransfer, ...]:
     """Stocks et capacité sont lus avant toute exécution de cette phase.
 
     `occupied` : place déjà prise par d'autres cargaisons, par flotte (lot C1 : non-convertis
     transportés, NBL-D109) ; `None` dans les autres profils. `partial` (`complet/1`, NBL-D376) : un déchargement
-    prend ce qui reste à bord, et un chargement ce que permettent la place et le stock (NBL-D443).
+    prend ce qui reste à bord, et un chargement ce que permettent la place et le stock (NBL-D443). `one_by_one`
+    (`complet/1`, NBL-D479) : tirage qui répartit un stock insuffisant, voir `_share_mp_one_by_one`.
     """
     plans = []
     total_loads = Counter()
@@ -64,7 +65,7 @@ def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dic
             free = fleet.vc + fleet.vt * players[order.player].car - fleet.cargo_mp
             if occupied is not None:
                 free -= occupied.get(fleet.id, 0)
-            available = free if allocate is not None else min(world.mp, free)
+            available = free if allocate is not None and one_by_one is None else min(world.mp, free)
         else:
             available = fleet.cargo_mp
         if available < 0:
@@ -83,7 +84,8 @@ def plan_mp(orders: tuple["Order", ...], worlds: dict[str, "World"], fleets: dic
     if shortages:
         if allocate is None:
             raise LogisticsOutsideSlice("conflit_chargement_mp_hors_tranche")
-        grants = _share_mp(plans, worlds, shortages, allocate)
+        grants = (_share_mp(plans, worlds, shortages, allocate) if one_by_one is None
+                  else _share_mp_one_by_one(plans, worlds, shortages, one_by_one))
         plans = [replace(plan, amount=grants[plan.order.subject],
                          refusal=None if grants[plan.order.subject] else "aucune_mp_chargeable")
                  if plan.order.subject in grants else plan for plan in plans]
@@ -105,4 +107,45 @@ def _share_mp(plans, worlds, shortages, allocate):
                 grants.update(fleets)
             else:
                 grants.update(allocate(f"chargements_mp_flottes/{player}", world, shares[player], fleets))
+    return grants
+
+
+def fleet_rank(ident: str) -> tuple[int, str]:
+    """Ordre des numéros de flotte : F9 avant F10, avec ou sans zéros devant."""
+    digits = "".join(c for c in ident if c in "0123456789")
+    return int(digits or 0), ident
+
+
+def _share_mp_one_by_one(plans, worlds, shortages, pick):
+    """NBL-D479 (`complet/1`) : partage d'un stock de MP insuffisant, comme le code d'origine.
+
+    Les flottes du propriétaire du monde chargent d'abord, dans l'ordre de leurs numéros, chacune tout ce qu'elle
+    demande tant qu'il en reste. Les flottes des autres joueurs se partagent le reste une MP à la fois ; chaque MP va
+    à une flotte tirée au sort, à proportion de ce qui manque encore à chacune. `pick(monde, rang, borne)` tire un
+    entier de `[0, borne)`.
+    """
+    grants = {}
+    for ident in sorted(shortages):
+        stock = worlds[ident].mp
+        here = sorted((p for p in plans if p.world == ident and p.amount), key=lambda p: fleet_rank(p.order.subject))
+        missing = {}
+        for plan in here:
+            fleet = plan.order.subject
+            if plan.order.player == worlds[ident].owner:
+                grants[fleet] = min(plan.amount, stock)
+                stock -= grants[fleet]
+            else:
+                grants[fleet] = 0
+                missing[fleet] = plan.amount
+        if sum(missing.values()) <= stock:
+            grants.update(missing)
+            continue
+        for rank in range(stock):
+            drawn = pick(ident, rank, sum(missing.values()))
+            for fleet, wanted in missing.items():
+                if drawn < wanted:
+                    grants[fleet] += 1
+                    missing[fleet] -= 1
+                    break
+                drawn -= wanted
     return grants

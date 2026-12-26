@@ -115,10 +115,11 @@ def plan_fires(orders, worlds, fleets, faiths, allies) -> FirePlan:
               for o, victim, on_fleet, site in direct if not on_fleet))
 
 
-def population_shot_loss(shot: PopulationShot, present: int, owner) -> int:
+def population_shot_loss(shot: PopulationShot, present: int, owner, bonus: int = 0) -> int:
     """Pertes d'un tir des VP sur `present` populations, sans VP pour les couvrir, puisque ce sont eux qui tirent.
-    NBL-D440 : chez soi, tout ce qui est touché est détruit ; le DEF du propriétaire ne joue pas."""
-    shooter = NavalForce(shot.power, 0, 0, _ATTACK[owner.att], _DEFENCE[owner.defence], 1)
+    NBL-D440 : chez soi, tout ce qui est touché est détruit ; le DEF du propriétaire ne joue pas.
+    `bonus` (NBL-D485) : le +4 en ATT du Missionnaire qui tire sur les convertis de la Foi visée par son Jihad."""
+    shooter = NavalForce(shot.power, 0, 0, _ATTACK[owner.att + bonus], _DEFENCE[owner.defence], 1)
     target = NavalForce(present, 0, 0, 0, 100, 1)
     return resolve_exchange(shooter, target, a_fires=True, b_fires=False).at_b.vc_lost
 
