@@ -56,7 +56,7 @@ class PlayedGame(unittest.TestCase):
 
 
 class FriendlyPassageTests(PlayedGame):
-    SEED = 2  # Des mondes protégés y sont vus à deux sauts d'une flotte.
+    SEED = 14  # Des mondes protégés y sont vus à deux sauts d'une flotte.
 
     def test_les_protections_d_un_ami_laissent_passer(self):
         """Un trajet par un monde protégé : embuscade d'un inconnu, passage libre chez qui est noté sûr ou déclaré allié."""
@@ -165,7 +165,9 @@ class ForecastTests(PlayedGame):
                 given = generous or role == "antiquaire"
                 found = forecast(visited, profile, fiche, gift, {"Voisin": PlayerNote(role=role, trust="allie")})
                 self.assertEqual([o.applied for o in found.account.orders], [given])
-                self.assertEqual(piece.id not in {t.id for t in found.report.own_treasures}, given)
+                # Un Pirate en guerre à ce monde reprend la flotte invitée, donc la pièce qu'il vient de donner.
+                retaken = any(f.kind == "piratage_flotte" and f.subject == guest.id for f in found.account.facts)
+                self.assertEqual(piece.id not in {t.id for t in found.report.own_treasures}, given and not retaken)
             # D'une de ses flottes, un Antiquaire donne à qui il veut, sauf s'il décharge aussi la pièce ce tour.
             aboard = forecast(report, profile, fiche, load, {}).report
             aboard = replace(aboard, foreign_fleets=(*aboard.foreign_fleets, guest))
