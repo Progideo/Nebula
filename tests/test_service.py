@@ -2,6 +2,7 @@
 
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from fnmatch import fnmatch
 from io import BytesIO
 import json
 from pathlib import Path
@@ -311,6 +312,15 @@ class ServiceTests(unittest.TestCase):
                 patch.object(service, "run_clock"), self.assertLogs("nebula", "WARNING"):
             service.serve(self.folder, "127.0.0.1", 8000, {})
         self.assertIs(listen.call_args.kwargs["clear_untrusted_proxy_headers"], False)
+
+    def test_l_image_contient_tous_les_fichiers_du_service(self):
+        """`.dockerignore` n'admet que des fichiers nommés : un fichier de données oublié ne manquerait qu'en ligne."""
+        root = Path(service.__file__).resolve().parents[2]
+        admitted = [line[1:] for line in (root / ".dockerignore").read_text("utf-8").splitlines() if line.startswith("!")]
+        for path in Path(service.__file__).parent.iterdir():
+            if path.is_file() and not path.name.startswith("."):
+                name = path.relative_to(root).as_posix()
+                self.assertTrue(any(fnmatch(name, pattern) for pattern in admitted), name)
 
     def test_ligne_de_commande(self):
         players = self.root / "joueurs.json"
