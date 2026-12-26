@@ -4,8 +4,10 @@ from dataclasses import replace
 from html import escape
 
 from ._account_html import _table, change, events_section, fleets_section, order_text, points_section, worlds_section
+from ._board_html import _AIMS_WORLD
 from ._board_paths import world_order
 from ._draft_html import _label
+from .coloniser import MOVEMENTS
 from .fallback import UNFORESEEN
 
 
@@ -27,7 +29,8 @@ def orders_part(desk, found) -> str:
              for title, items in (("Seraient sans effet", failed), ("Seraient exécutés", done)) if items]
     left = [*found.skipped, *(item.order for item in unknown)]
     if left:
-        parts.append(f'<h3>Pas simulés ({len(left)})</h3><p>Ordres bloquants, ordres de trésor, ou cas que la simulation ne sait pas jouer.</p>'
+        parts.append(f'<h3>Pas simulés ({len(left)})</h3><p>Ordres bloquants, trésors envoyés à un joueur dont vous n’avez pas noté '
+                     'la classe, ou cas que la simulation ne sait pas jouer.</p>'
                      f'<ul class="ordres-joues">{"".join(f"<li>{label(o)}</li>" for o in left)}</ul>')
     return "<h2>Vos ordres</h2>" + ("".join(parts) or '<p class="muted">Aucun ordre au brouillon : voici le tour si vous ne faites rien.</p>')
 
@@ -35,7 +38,8 @@ def orders_part(desk, found) -> str:
 def doubts_part(desk, found) -> str:
     """Les mondes où vos ordres vous mènent sans que votre rapport dise ce qui s'y trouve aujourd'hui."""
     touched = {f.world for f in found.report.knowledge.own_fleets} | {f.world for f in found.account.facts}
-    touched |= {o.order.target for o in found.account.orders if o.order.target is not None} | {
+    # Les autres ordres visent une flotte ou un joueur, qui peuvent porter le même numéro qu'un monde.
+    touched |= {o.order.target for o in found.account.orders if o.order.action in _AIMS_WORLD | MOVEMENTS} | {
         world for item in found.account.orders for world in getattr(item.order, "path", ())}
     rows = []
     for world in sorted(touched - {None}, key=world_order):
@@ -84,12 +88,14 @@ def forecast_body(desk, found) -> str:
              'alliés ou notés « Allié sûr » ou « Plutôt fiable » vous laissent passer.</li>'
              '<li>Un niveau ATT ou DEF que ni votre rapport ni vos notes ne donnent est supposé égal au vôtre.</li>'
              '<li>Les tirages au sort sont fictifs : une population peut finir à une ou deux unités près.</li>'
-             '<li>Les trésors, leurs points et les effets d’anciennes mises en valeur sur la croissance ne sont pas comptés.</li></ul></details>'
+             '<li>Vos trésors sont comptés. Ceux d’un monde ou d’une flotte que vous prendriez ne le sont pas, car votre rapport ne les montre pas.</li>'
+             '<li>Le dernier tour est secret : ni ses bonus, ni les effets d’anciennes mises en valeur sur la croissance '
+             'ne sont comptés.</li></ul></details>'
              f'{back}</section>')
     if found is None:
         return intro + '<section><p class="avis blocking">Cette situation ne peut pas être simulée. Vos ordres restent valables.</p></section>'
     later, link = _supposed(desk, found), lambda world, fleet=None: desk.link(monde=world)
     sections = (orders_part(desk, found), doubts_part(desk, found), populations_part(desk, found), events_section(later, link),
                 worlds_section(later, link), fleets_section(later, link),
-                points_section(later) + '<p class="muted">Sans les points de vos trésors, que la simulation ne compte pas.</p>')
+                points_section(later))
     return intro + "".join(f"<section>{section}</section>" for section in sections if section)

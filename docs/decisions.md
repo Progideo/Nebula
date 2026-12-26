@@ -9216,7 +9216,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   allié déclaré ou noté « Allié sûr » ou « Plutôt fiable » ; un niveau inconnu vaut celui du joueur ; un monde jamais observé est vide et neutre,
   ses résultats ne sont pas montrés ; un monde vu autrefois garde son dernier état connu ; les tirages viennent d'une graine fixe ; le
   dernier tour, secret, est supposé lointain.
-- **Limites** : les trésors, leurs points et les ordres qui les concernent ne sont pas simulés. Les ordres bloquants sont laissés de côté. Après
+- **Limites** : les trésors ne sont pas simulés (complété par NBL-D435). Les ordres bloquants sont laissés de côté. Après
   le premier tour, personne ne donne plus d'ordres.
 - **Mesure** : sur des parties fictives aux ordres tirés au sort (7 à 25 joueurs), le sort simulé d'un ordre est le vrai dans plus de 99 % des cas ;
   la population simulée d'un monde est exacte dans environ trois quarts des cas, le plus souvent à une unité près sinon.
@@ -9319,6 +9319,17 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   leur tour dans le processus, sans tomber sur le délai de trente secondes de SQLite. Une page déjà à jour ne relit rien et n'attend pas.
 - **Sans effet** sur le format du fichier et les contrôles.
 - **Tests** : `tests/test_durable.py` (`test_une_seule_relecture_entiere_a_la_fois`).
+
+## NBL-D435 — Les trésors dans « Simuler le tour » (acceptée le 26 décembre 2026)
+
+- **Origine** : Jean-Baptiste, le 26 décembre 2026, demande pourquoi la simulation ignore les trésors, puis accepte de les y ajouter. Complète NBL-D425.
+- **Décision** : la simulation place les trésors que le rapport publie à leur détenteur, relus d'après leur nom, joue leurs chargements et
+  déchargements, et compte leurs points : trésors, musées et familles.
+- **Secret** : un trésor d'un autre joueur ou d'un monde neutre n'y est jamais. Prendre un tel monde, ou une telle flotte, n'annonce donc aucun point de trésor, et l'écran le dit.
+  Les bonus du dernier tour, dont la date est secrète, restent exclus.
+- **Pas simulé** : un trésor envoyé à un joueur dont ni les notes ni le rapport ne donnent la classe, puisque seul un Antiquaire peut le recevoir (NBL-D358).
+  Un Antiquaire qui donne de flotte à flotte n’a pas cette limite.
+- **Tests** : `tests/test_simulation_et_relecture.py` (`ForecastTests`).
 
 ## Hors périmètre de la référence documentaire
 

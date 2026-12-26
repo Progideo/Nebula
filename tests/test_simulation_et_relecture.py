@@ -2,20 +2,26 @@
 
 from collections import Counter
 from dataclasses import replace
-from html import unescape
+from html import escape, unescape
 import re
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import partie_complete_mesure as measure
 import parties_entieres_mesure as whole
+from nebula._forecast_html import doubts_part, orders_part
 from nebula._replay import replay_body, turn_events
 from nebula._team import merge
 from nebula.annexes import PlayerNote
-from nebula.coloniser import Action, RouteOrder
+from nebula.coloniser import Action, Order, RouteOrder, World
 from nebula.forecast import HORIZON, forecast
-from nebula.knowledge import BlackHoleIntel, DetailedFleet, TotalFleet, WorldIntel, published_links
+from nebula.knowledge import (
+    BlackHoleIntel, DetailedFleet, TotalFleet, WorldIntel, project_own_treasures, published_links, treasure_piece,
+)
+from nebula.launch import treasure_catalogue
 from nebula.publication import PublishedReport
+from nebula.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
 from nebula.turns import own_fiche
 
 TURNS = 12
@@ -97,6 +103,92 @@ class ForecastTests(PlayedGame):
                                  [seen.owner not in fiche.alliances, False, False, False], (turn, fleet.id, step))
                 tried += 1
         self.assertGreater(tried, 0)
+
+    def test_les_tresors_connus_rapportent_leurs_points(self):
+        """Les points de trésors simulés sont les vrais, sauf quand le joueur prend un monde dont les trésors lui étaient cachés."""
+        scored = hidden = 0
+        for turn, player, report, profile, fiche, orders, real in self.cases():
+            found = forecast(report, profile, fiche, orders, {})
+            points, true = (sum(value for label, value in motives if label.startswith("tresors_")) for motives in (
+                found.report.score.motives, next(s.motives for s in real.scores if s.player == player)))
+            foreseen, after = found.report.own_treasures, self.app.report(f"c-{player}", turn).own_treasures
+            if foreseen == after:
+                self.assertEqual(points, true, (turn, player))
+                scored += bool(true)
+            else:
+                taken = set(after) - set(foreseen)
+                self.assertEqual(set(foreseen) - set(after), set())
+                self.assertFalse({t.world for t in taken} & {w.id for w in report.knowledge.worlds if w.details is not None
+                                                             and w.details.owner == player and w.seen_turn == turn - 1})
+                hidden += 1
+        self.assertGreater(scored, 20)
+        self.assertGreater(hidden, 0)
+
+    def test_ordres_de_tresor(self):
+        """Charger puis décharger ; vers un autre joueur, seulement si sa classe est notée."""
+        tried = keepers = 0
+        for turn, player, report, profile, fiche, _, _ in self.cases():
+            # Un monde qui se dépeuple avant le chargement perd son propriétaire, donc ses trésors : le moteur refuse alors l'ordre.
+            alone = forecast(report, profile, fiche, (), {})
+            kept = {track.world for track in alone.populations if track.steps[1] is not None and track.steps[2] is not None}
+            orbits = {f.world: f.id for f in report.knowledge.own_fleets}
+            piece = next((t for t in report.own_treasures if t.location is TreasureLocation.WORLD and t.world in kept & orbits.keys()), None)
+            if piece is None:
+                continue
+            load = (Order("t", player, Action.LOAD_TREASURE, piece.id, orbits[piece.world]),)
+            found = forecast(report, profile, fiche, load, {})
+            self.assertEqual([o.applied for o in found.account.orders], [True])
+            self.assertEqual([t.holder for t in found.report.own_treasures if t.id == piece.id], [orbits[piece.world]])
+            found = forecast(found.report, profile, fiche, (Order("t", player, Action.UNLOAD_TREASURE, piece.id),), {})
+            self.assertEqual([o.applied for o in found.account.orders], [True])
+            self.assertEqual([t.holder for t in found.report.own_treasures if t.id == piece.id], [piece.world])
+            # Une flotte étrangère supposée en orbite : la partie tirée au sort n'en offre pas toujours.
+            guest = DetailedFleet("998", "Voisin", piece.world, 1, 0)
+            visited = replace(report, foreign_fleets=(*report.foreign_fleets, guest))
+            gift = (Order("t", player, Action.LOAD_TREASURE, piece.id, guest.id),)
+            found = forecast(visited, profile, fiche, gift, {})
+            self.assertEqual(found.skipped, gift)
+            desk = SimpleNamespace(view=visited.knowledge, report=visited)
+            self.assertIn("Pas simulés (1)</h3>", orders_part(desk, found))
+            self.assertIn(escape(piece.label), orders_part(desk, found))
+            for role, given in (("antiquaire", True), ("pirate", False), ("empereur", False)):
+                found = forecast(visited, profile, fiche, gift, {"Voisin": PlayerNote(role=role, trust="allie")})
+                self.assertEqual([o.applied for o in found.account.orders], [given])
+                self.assertEqual(piece.id not in {t.id for t in found.report.own_treasures}, given)
+            # D'une de ses flottes, un Antiquaire donne à qui il veut, sauf s'il décharge aussi la pièce ce tour.
+            aboard = forecast(report, profile, fiche, load, {}).report
+            aboard = replace(aboard, foreign_fleets=(*aboard.foreign_fleets, guest))
+            both = (*gift, Order("u", player, Action.UNLOAD_TREASURE, piece.id))
+            if fiche.player.role == "antiquaire":
+                self.assertEqual([o.applied for o in forecast(aboard, profile, fiche, gift, {}).account.orders], [True])
+                self.assertEqual(forecast(aboard, profile, fiche, both, {}).skipped, gift)
+                keepers += 1
+            else:
+                self.assertEqual(forecast(aboard, profile, fiche, gift, {}).skipped, gift)
+            tried += 1
+        self.assertGreater(tried, 5)
+        self.assertGreater(keepers, 0)
+
+    def test_une_flotte_visee_n_est_pas_un_monde(self):
+        """Une flotte peut porter le numéro d'un monde jamais observé."""
+        world = "77"
+        orders = tuple(SimpleNamespace(order=Order("o", "J1", action, "5", world)) for action in (
+            Action.LOAD_TREASURE, Action.FIRE, Action.TRANSFER_VC, Action.MOVE))
+        desk = SimpleNamespace(link=lambda **where: "/carte")
+        for item in orders:
+            found = SimpleNamespace(report=SimpleNamespace(knowledge=SimpleNamespace(own_fleets=())), unseen={world}, dated={},
+                                    account=SimpleNamespace(facts=(), orders=(item,)))
+            self.assertEqual("Monde 77" in doubts_part(desk, found), item.order.action is Action.MOVE)
+
+    def test_le_nom_publie_designe_la_piece(self):
+        world = World("1", (), (0, 0), "J1", 1, 1, 0, 0, 0, 0)
+        for players in (7, 24):
+            pieces = tuple(sorted((OrdinaryTreasure(s.id, TreasureLocation.WORLD, "1", s.noun, s.adjective) if hasattr(s, "noun")
+                                   else SpecialTreasurePiece(s.id, TreasureLocation.WORLD, "1", s.kind) for s in treasure_catalogue(players)),
+                                  key=lambda piece: piece.id))
+            own, _ = project_own_treasures(SimpleNamespace(id="J1", role="empereur"), (world,), (), pieces)
+            self.assertEqual(tuple(map(treasure_piece, own)), pieces)
+        self.assertIsNone(treasure_piece(replace(own[0], label="Inconnu")))
 
     def test_un_ordre_bloque_n_est_pas_joue(self):
         case = next(c for c in self.cases() if c[5])

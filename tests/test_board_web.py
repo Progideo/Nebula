@@ -641,6 +641,7 @@ class BoardTests(unittest.TestCase):
         self.assertNotIn("Les ordres du tour", done)
         self.assertNotIn("signalé à l’arbitre", done)
         self.assertNotRegex(done, r"/carte\?[^\"]*tour=1")  # Les liens mènent à la vraie carte, pas à un tour qui n'existe pas.
+        self.assertIn("Vos trésors sont comptés.", done)
         self.assertIn("rien d’envoyé", self.call("/envoi")["body"])
         self.assertIn("Aucun ordre au brouillon", self.call("/simulation", name="Bellatrix")["body"])
         with patch("nebula._board_web.forecast", side_effect=ForecastUnavailable()):

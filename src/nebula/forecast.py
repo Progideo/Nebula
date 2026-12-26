@@ -14,18 +14,19 @@ from ._combat_turn import valid_combat_levels
 from ._jihad_turn import seed_jihad_ledger
 from .annexes import PlayerNote
 from .coloniser import (
-    BombLedger, ConvertCargo, Converts, Fleet, FrozenOrdersWithNames, ObservationResearchPlayer, Player, PopulationCargo, RobotCargo,
-    Snapshot, World, complete_supported, retyped_world,
+    Action, BombLedger, ConvertCargo, Converts, Fleet, FrozenOrdersWithNames, ObservationResearchPlayer, Player, PopulationCargo,
+    RobotCargo, Snapshot, World, complete_supported, retyped_world,
 )
 from .drafts import TREASURE_ORDERS
 from .exploration import ExplorerLedgerEntry, MevaMinesLedger
 from .fallback import resolve_turn
 from .knowledge import (
     BlackHoleIntel, BombedWorldIntel, NamedWorldIntel, PlunderedWorldIntel, carried_converts, carried_population, carried_robots,
-    carries_bomb, project_report, published_links, robotized,
+    carries_bomb, project_report, published_links, robotized, treasure_piece,
 )
 from .publication import PublishedReport, following_snapshot
 from .published_names import NamesFreeze, PublishedNames
+from .treasure_inventory import TreasureLocation
 from .turn_account import TurnAccount, turn_account
 from .turn_random import joint_seed_value
 from .turns import OwnFiche
@@ -144,7 +145,10 @@ def suppose(report: PublishedReport, profile, fiche: OwnFiche, notes: Mapping[st
                                      observed=tuple(w for w in entry.observed if w in observed)))
     pairs = lambda others: tuple(sorted((me.id, other) for other in others))
     cargo = lambda kind, held: tuple(kind(f.id, held(f)) for f in sorted(view.own_fleets, key=lambda f: f.id) if held(f))
-    treasures = ()  # Leur nature exacte n'est pas dans le rapport : les ordres de trésor ne sont pas simulés.
+    # Mes trésors seulement : le rapport ne dit rien de ceux des autres, ni de ceux d'un monde neutre.
+    holders = {w.id for w in worlds} | {f.id for f in view.own_fleets}
+    treasures = tuple(piece for piece in map(treasure_piece, getattr(report, "own_treasures", ()))
+                      if piece is not None and piece.holder in holders)
     return Snapshot(
         view.game, view.turn + 1, "simulation", profile, view.turn + _FAR, players, worlds, tuple(sorted(fleets, key=lambda f: f.id)),
         plunder_grants=pairs(fiche.plunder), mp_loading_grants=pairs(fiche.mp_loading), treasures=treasures,
@@ -165,6 +169,22 @@ def suppose(report: PublishedReport, profile, fiche: OwnFiche, notes: Mapping[st
         alliance_grants=tuple(sorted({*pairs(fiche.alliances), *((friend, me.id) for friend in friendly)})))
 
 
+def _doubtful_transfer(order, state: Snapshot, notes: Mapping[str, PlayerNote], orders) -> bool:
+    """Un ordre de trésor dont l'issue dépend de ce que le joueur ne sait pas : la classe du receveur, ou une pièce illisible."""
+    if order.action not in TREASURE_ORDERS:
+        return False
+    piece = next((piece for piece in state.treasures if piece.id == order.subject), None)
+    if piece is None:
+        return True
+    unloaded = any(o.action is Action.UNLOAD_TREASURE and o.subject == piece.id for o in orders)
+    role = next(p.role for p in state.players if p.id == order.player)
+    if role == "antiquaire" and piece.location is TreasureLocation.FLEET and not unloaded:
+        return False  # De flotte à flotte, un Antiquaire donne à qui il veut (NBL-D358).
+    receiver = next((f.owner for f in state.fleets if f.id == order.target), None)
+    supposed = next((p.role for p in state.players if p.id == receiver), None)
+    return receiver not in (None, order.player) and supposed == "empereur" and notes.get(receiver, PlayerNote()).role != "empereur"
+
+
 def _play(state: Snapshot, orders, names: Mapping[str, tuple[str, ...]]):
     players = tuple(p.id for p in state.players)
     rubrics = tuple(PublishedNames(state.game, state.turn - 1, player, names.get(player, ())) for player in players)
@@ -182,12 +202,12 @@ def forecast(report: PublishedReport, profile, fiche: OwnFiche, orders, notes: M
     if not complete_supported(profile):
         raise ForecastUnavailable("profil_sans_simulation")
     view, me = report.knowledge, fiche.player
-    played = tuple(o for o in orders if o.id not in blocked and o.action not in TREASURE_ORDERS)
-    skipped = tuple(o for o in orders if o not in played)
     prefix = f"{len(me.id)}:{me.id}"
     known = report.known_names.names if report.known_names is not None else ()
     try:
         state = suppose(report, profile, fiche, notes, known)
+        allowed = tuple(o for o in orders if o.id not in blocked)
+        played = tuple(o for o in allowed if not _doubtful_transfer(o, state, notes, allowed))
         result = _play(state, tuple(replace(o, id=prefix + o.id) for o in played), {me.id: tuple(sorted(known))})
         projected = PublishedReport._from_candidate(project_report(result, view, prior_names=report.known_names))
         account = turn_account(result, me.id, SimpleNamespace(orders=played, receipt=None))
@@ -200,7 +220,8 @@ def forecast(report: PublishedReport, profile, fiche: OwnFiche, orders, notes: M
         raise ForecastUnavailable("tour_suppose_impossible") from error
     held = sorted({ident for step in steps for ident in step})
     return Forecast(
-        projected, account, tuple(WorldTrack(ident, tuple(step.get(ident) for step in steps)) for ident in held), skipped,
+        projected, account, tuple(WorldTrack(ident, tuple(step.get(ident) for step in steps)) for ident in held),
+        tuple(o for o in orders if o not in played),
         frozenset(w.id for w in view.worlds if w.details is None and not isinstance(w, BlackHoleIntel)),
         {w.id: w.seen_turn for w in view.worlds if w.details is not None and w.seen_turn != view.turn})
 

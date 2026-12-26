@@ -40,7 +40,7 @@ from .population import MAX_ARRIVAL_EXCESS, plan_capacity
 from .published_names import PublishedNames
 from .espionage import OwnStatistics, PublishedSurvey, published_survey, statistics
 from .report_mentions import FleetTrail, fleet_trails, report_scope
-from .treasure_inventory import OrdinaryTreasure, TreasureLocation
+from .treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
 from .treasure_scores import SpecialTreasure, museum_points
 from .world_phase import valid_world_name
 
@@ -2675,6 +2675,18 @@ def _treasure_label(piece) -> str:
         return f"{piece.noun.capitalize()} {adjective}"
     label = _SPECIAL_LABELS[piece.kind]
     return f"{label} · {piece.id}" if piece.kind is SpecialTreasure.TOME else label
+
+
+def treasure_piece(own: OwnTreasure):
+    """La pièce que le nom publié désigne, ou rien si ce nom n'est pas lisible : l'inverse de `_treasure_label`."""
+    kind = next((kind for kind, label in _SPECIAL_LABELS.items()
+                 if own.label == (f"{label} · {own.id}" if kind is SpecialTreasure.TOME else label)), None)
+    if kind is not None:
+        return SpecialTreasurePiece(own.id, own.location, own.holder, kind)
+    noun, _, shown = own.label.lower().partition(" ")
+    adjective = next((key for key, feminine in _FEMININE_ADJECTIVES.items() if feminine == shown), shown)
+    piece = OrdinaryTreasure(own.id, own.location, own.holder, noun, adjective)
+    return piece if adjective and _treasure_label(piece) == own.label else None
 
 
 def project_own_treasures(player, worlds, fleets, treasures):
