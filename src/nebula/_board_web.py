@@ -80,6 +80,8 @@ class Desk:
     _peek: Callable[[Knowledge], Optional[Draft]] = field(default=None, repr=False)
     _account: Callable[[int], Optional[TurnAccount]] = field(default=None, repr=False)
     latest: int = 0  # Dernier tour publié.
+    cruel: bool = False  # Mode CRUEL : ni messages, ni cartes partagées (NBL-D469).
+    _interim: Callable[[int], Optional[tuple[int, int]]] = field(default=lambda turn: None, repr=False)
     shared_with: frozenset[str] = frozenset()  # Joueurs qui voient ma carte (NBL-D427).
     sharers: tuple[str, ...] = field(default=(), repr=False)  # Comptes qui me montrent la leur : jamais affichés.
 
@@ -104,6 +106,11 @@ class Desk:
         """Par ordre de recherche : technologie, barème et crédit de la fiche."""
         known = {} if self.context is None else {row[0]: row for row in self.context.fiche_research}
         return {action: known[category] for action, category in ALL_RESEARCH_ACTIONS.items() if category in known}
+
+    @property
+    def interim(self) -> Optional[tuple[int, int]]:
+        """Score du premier et place du joueur, à certains tours d'une partie CRUEL (NBL-D471)."""
+        return self._interim(self.view.turn)
 
     def ticket(self, operation: str) -> str:
         return self._ticket(operation)
@@ -289,17 +296,23 @@ class Board:
                 mark = marks.get(str(context.number))
                 sent = "a-jour" if mark == str(draft.revision) else "modifie"
         dismissed = frozenset(self._annexes.marks(account, view.game, f"ecarte:{view.turn}")) if current else frozenset()
+        cruel = self._cruel(account)
         return Desk(base, account, report, current, context, is_open, draft if current or context is None else None, archive,
                     self._first(account, view.turn), self._annexes.notes(account, view.game, "joueur"),
                     self._annexes.notes(account, view.game, "monde"), dismissed, sent,
-                    self._talks is not None and archive is None,
+                    self._talks is not None and archive is None and not cruel, cruel=cruel,
+                    _interim=lambda number: self._source.interim_standing(account, number) if cruel else None,
                     _read=lambda number: self._report(account, number),
                     _ticket=lambda operation: self._token(account, view.game, operation), home=self._home,
                     _peek=lambda before: self._drafts.peek(account, before),
                     _account=lambda number: self._source.turn_account(account, number), latest=latest.knowledge.turn,
-                    **({} if archive is not None else dict(
+                    **({} if archive is not None or cruel else dict(
                         shared_with=frozenset(self._annexes.marks(account, view.game, "partage")),
                         sharers=self._annexes.holders(view.game, "partage", view.player))))
+
+    def _cruel(self, account: str) -> bool:
+        ask = getattr(self._source, "is_cruel", None)  # Absent d'une source d'essai.
+        return bool(ask(account)) if callable(ask) else False
 
     def _token(self, account: str, game: str, operation: str) -> str:
         return digest(self._secret, dumps((account, game, operation)).encode("ascii"), "sha256").hex()
@@ -365,7 +378,7 @@ class Board:
         if path == "/fichiers/voir":
             return self._imported(desk, values)
         if path == "/equipe":
-            if desk.archive is not None:  # Partie terminée : « Revoir » montre l'univers entier.
+            if desk.archive is not None or desk.cruel:  # Partie terminée : « Revoir » montre l'univers entier.
                 return self._go(f"{base}/carte")
             if values.keys() - {"monde"}:
                 raise PlayerAccessDenied()

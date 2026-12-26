@@ -204,7 +204,7 @@ class ProfileTests(unittest.TestCase):
         for action in (Action.PLUNDER_WORLD, Action.EMIGRATE_CONVERTS, Action.GIFT_FLEET):
             self.assertFalse(action_supported(PROFILE, action))
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
-                    and n != "COMPLETE_PROFILE"] + [Profile()]
+                    and n not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")] + [Profile()]
         self.assertGreater(len(profiles), 94)
         for profile in profiles:
             # Le lot C1 (`cargaison-populations/1`) prolonge la chaîne et reprend ce prédicat.

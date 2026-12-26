@@ -104,7 +104,7 @@ class ProfileTests(unittest.TestCase):
         for action in (Action.GRANT_LOAD_MP, Action.DECLARE_PLUNDERER, Action.EMIGRATE_CONVERTS):
             self.assertFalse(action_supported(PROFILE, action))
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
-                    and n != "COMPLETE_PROFILE"] + [engine.Profile()]
+                    and n not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")] + [engine.Profile()]
         self.assertGreater(len(profiles), 96)
         for profile in profiles:
             # Le lot C4 (`cargaison-populations/3`, NBL-D125) reprend ce profil.

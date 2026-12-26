@@ -1,7 +1,7 @@
 """Mesure de NBL-D339 : des parties `complet/1` entières, avec ou sans trésors, doivent toutes atteindre leur dernier tour.
 
 Usage : PYTHONHASHSEED=0 PYTHONPATH=src:tests python3 tests/parties_entieres_mesure.py BASE PARTIES
-        [--moyen] [--tresors=mondes|flottes] [--tours=20] [--reprise]
+        [--moyen] [--tresors=mondes|flottes] [--tours=20] [--reprise] [--cruel]
 
 Chaque partie joue tous ses tours, dernier tour compris : quelques tours d'ordres de développement, puis des ordres tirés
 au sort pour les sept classes, déposés sur le rapport publié de chaque joueur. Aucun lot n'est écarté : un cas non prévu
@@ -18,13 +18,14 @@ import robotron_mi_partie as rm
 from nebula.fallback import unforeseen_code
 
 
-def play(base, count, fmt="petit", treasures=False, turns=20):
+def play(base, count, fmt="petit", treasures=False, turns=20, cruel=False):
     """Rend (compteurs, codes des cas non prévus, levées des parties arrêtées)."""
     stats, codes, stops = Counter(), Counter(), Counter()
     rng = random.Random(base)
     for number in range(count):
         warm, seed = rng.randint(5, 10), base * 10000 + number
-        state, reports, bindings = pm.make_start(rng, seed, pm.CLASSES, fmt, turns, treasures)
+        state, reports, bindings = (pm.make_cruel_start(seed) if cruel else
+                                    pm.make_start(rng, seed, pm.CLASSES, fmt, turns, treasures))
         roles = {p.id: p.role for p in state.players}
         game = pm.Game(state, reports, bindings)
         stats["parties"] += 1
@@ -58,7 +59,7 @@ def main(argv):
     if "--reprise" in flags:
         pm.RESTORE = Counter()
     stats, codes, stops = play(base, count, "moyen" if "--moyen" in flags else "petit", value("--tresors", False),
-                               int(value("--tours", 20)))
+                               int(value("--tours", 20)), "--cruel" in flags)
     print("STATS", dict(sorted(stats.items())))
     print("CAS_NON_PREVUS", dict(codes.most_common()))
     print("ARRETS", dict(stops))

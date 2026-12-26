@@ -309,6 +309,8 @@ POPULATION_DECLARATIONS = POPULATION_LOADING_DECLARATIONS | POPULATION_UNLOADING
 ALLIANCE_DECLARATIONS = frozenset((Action.DECLARE_ALLY, Action.DECLARE_ENEMY))
 DIRECTIONAL_DECLARATIONS = (PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS | POPULATION_DECLARATIONS
                             | ALLIANCE_DECLARATIONS)
+# Ordres fermés dans une partie CRUEL (NBL-D469).
+DIPLOMATIC_ACTIONS = DIRECTIONAL_DECLARATIONS | {Action.GIFT_FLEET, Action.GIFT_WORLD}
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 # Lot R9 (NBL-D145) : tirs d'une flotte sur les populations et les industries de son monde d'orbite.
 # NBL-D360 : « F_f ? P » et « F_f ? I » de `complet/1` en font partie ; un tir déclenché devient le tir direct associé.
@@ -485,6 +487,8 @@ MISSIONARY_WORLD_FIRE_PROFILE = Profile(slice="missionnaire-tirs/1")
 # Lot S1 (NBL-D268) : partie complète, les sept classes réunies ; tête commune des quatre chaînes
 # (principale, Missionnaire, Robotron, Explorateur). Non lançable et corrigé sur place jusqu'à la fin du lot S4.
 COMPLETE_PROFILE = Profile(slice="complet/1")
+# Mode CRUEL (NBL-D468) : les règles de `complet/1`, sans les ordres de diplomatie.
+CRUEL_PROFILE = Profile(slice="cruel/1")
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
 
@@ -492,12 +496,17 @@ MEVA_EFFECTS = ("P", "CM")
 def complete_supported(profile: Profile) -> bool:
     """Lot S1 (NBL-D268) : profil de partie complète `complet/1`, tête commune des quatre chaînes.
 
-    Vrai dans `complet/1` seul. Il est en tête de `alliances_supported`, `missionary_world_fire_supported`,
+    Vrai dans `complet/1` et dans `cruel/1`, qui en suit toutes les règles (NBL-D468). Il est en tête de `alliances_supported`, `missionary_world_fire_supported`,
     `robotron_world_fire_supported` et `explorer_meva_mines_supported` : tous les prédicats de ces chaînes
     deviennent vrais dans ce profil, et dans lui seul. Une branche qui supposait une seule chaîne, et une levée
     résolue pour la partie complète, sont gardées par ce prédicat au site même ; ailleurs, rien ne change.
     """
-    return profile == COMPLETE_PROFILE
+    return profile in (COMPLETE_PROFILE, CRUEL_PROFILE)
+
+
+def diplomacy_supported(profile: Profile) -> bool:
+    """Faux dans `cruel/1` seul : ni déclarations, ni cadeaux, ni échanges entre joueurs (NBL-D469)."""
+    return profile != CRUEL_PROFILE
 
 
 def alliances_supported(profile: Profile) -> bool:
@@ -1405,6 +1414,8 @@ def profile_supported(profile: Profile) -> bool:
 
 
 def action_supported(profile: Profile, action: Action) -> bool:
+    if action in DIPLOMATIC_ACTIONS and not diplomacy_supported(profile):
+        return False
     if action in COMPLETE_ACTIONS:
         return complete_supported(profile)
     if action in POPULATION_DECLARATIONS:

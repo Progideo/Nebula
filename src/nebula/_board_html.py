@@ -26,6 +26,7 @@ from .drafts import (
 from .knowledge import (
     treasure_destinations, treasure_order_available, treasure_transfer_limited,
 )
+from .launch import CRUEL_TURNS
 from .research import ResearchOutsideSlice, allocate_research
 from .treasure_inventory import TreasureLocation
 
@@ -130,7 +131,7 @@ def header(desk, active: str) -> str:
                  f'{"er" if desk.archive.position == 1 else "e"} {rank} avec {desk.archive.total} points</a>')
     elif desk.context is not None:
         when = f'<span class="echeance">{_time(desk.context.deadline)}</span>'
-        state = f"Ordres du tour {desk.context.number:02d} · " + (f"jusqu’au {when}" if desk.open else "tour clos, calcul en cours")
+        state = f"Ordres du tour {desk.context.number:02d}{f' sur {CRUEL_TURNS}' if desk.cruel else ''} · " + (f"jusqu’au {when}" if desk.open else "tour clos, calcul en cours")
         if desk.open:
             count = len(desk.draft.orders)
             colour, status = sending(desk)

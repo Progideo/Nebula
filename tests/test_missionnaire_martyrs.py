@@ -97,7 +97,7 @@ class ProfileTests(unittest.TestCase):
             self.assertTrue(action_supported(PROFILE, action))
             self.assertEqual(CATALOGUE[action].phase, "14")
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
-                    and n != "COMPLETE_PROFILE"] + [Profile()]
+                    and n not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")] + [Profile()]
         for profile in profiles:
             # Le lot M7 (`missionnaire-jihad/1`) reprend tout M6.
             if profile not in (PROFILE, engine.MISSIONARY_JIHAD_PROFILE, engine.MISSIONARY_CARGO_PROFILE,

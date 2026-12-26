@@ -16,6 +16,7 @@ from unicodedata import category
 from .access import INVITE, MAIL_LIFETIME, AccessStore, _mark, canonical_address
 from .enrollment import _key
 from .launch import (
+    CRUEL_PLAYERS, CRUEL_ROLE, CRUEL_TURNS,
     MAX_PLAYERS, MAX_TURNS, MAX_WORLDS_PER_PLAYER, MIN_PLAYERS, MIN_TURNS, MIN_WORLDS_PER_PLAYER, WORLDS_PER_PLAYER, Seat,
 )
 from .publication import PlayerAccessDenied
@@ -23,6 +24,7 @@ from .start_setup import CLASSIC_ROLES
 
 DELETED = "compte supprimé"  # Tient lieu d'adresse à un compte supprimé qui garde une place dans une partie finie.
 ARCHIVED, ERASED = "archivee", "supprimee"  # Une partie terminée rangée hors des listes, ou effacée (NBL-D428).
+_PUBLIC, _PRIVATE, _CRUEL = 0, 1, 2  # Colonne `private` : une version antérieure du site lit une partie CRUEL comme privée.
 CHOICES = 3  # Classes demandées, de la préférée à la troisième (R02, formulaire d'inscription).
 PSEUDONYM_LIMIT, LABEL_LIMIT = 40, 60
 MAX_TURN_DAYS, MAX_DELAY_DAYS = 30, 365
@@ -96,11 +98,17 @@ class Game:
     closing: Optional[int] = None  # Tour dont il a demandé la clôture.
     shelved: Optional[str] = None  # `ARCHIVED` ou `ERASED` (NBL-D428).
     thing: bool = True  # La Chose est parmi les trésors (NBL-D467).
+    cruel: bool = False  # Huit Empereurs, vingt tours, sans diplomatie (NBL-D468).
 
     @property
     def absent(self) -> int:
         """Places tenues par personne dans une partie lancée de force (NBL-D408)."""
-        return 0 if self.state in (State.OPEN, State.CANCELLED) else max(0, MIN_PLAYERS - self.count)
+        return 0 if self.state in (State.OPEN, State.CANCELLED) else max(0, self.places - self.count)
+
+    @property
+    def places(self) -> int:
+        """Départs au moins, même lancée de force avec moins de joueurs."""
+        return CRUEL_PLAYERS if self.cruel else MIN_PLAYERS
 
     @property
     def due(self) -> Optional[datetime]:
@@ -218,6 +226,8 @@ class Lobby:
             db.execute("CREATE TABLE IF NOT EXISTS alert (game INTEGER NOT NULL, key TEXT NOT NULL, PRIMARY KEY (game, key))")
             # NBL-D428 : une table à part, pour qu'une version antérieure du site lise encore cette base.
             db.execute("CREATE TABLE IF NOT EXISTS shelf (game INTEGER PRIMARY KEY, kind TEXT NOT NULL, at REAL NOT NULL)")
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'game'").fetchone() is not None:
+                self._ensure_open(db)  # Une base d'avant le mode CRUEL n'en propose pas encore (NBL-D472).
             db.execute("CREATE TABLE IF NOT EXISTS without_thing (game INTEGER PRIMARY KEY)")  # NBL-D467, à part aussi.
             # NBL-D419 : classement final de chaque partie terminée, gardé ici pour l'historique et les statistiques.
             db.execute("CREATE TABLE IF NOT EXISTS result (game INTEGER NOT NULL, pseudonym TEXT NOT NULL, role TEXT NOT NULL, "
@@ -262,12 +272,13 @@ class Lobby:
         rules, games = self._rules(db), []
         for (number, label, private, state, opened, days, low, high, worlds, turn, deadline,
              count, forced, closing, shelved, thing) in db.execute(_GAME + where, values).fetchall():
-            waiting = not private and state == State.OPEN
+            waiting = private != _PRIVATE and state == State.OPEN
             if waiting:
-                days, low, high = rules.turn_days, rules.minimum, rules.maximum
-            games.append(Game(number, label, bool(private), State(state), _date(opened), days, low, high, worlds, count,
-                              rules.delay_days if waiting else None, turn, None if deadline is None else _date(deadline),
-                              bool(forced), closing, shelved, bool(thing)))
+                days = rules.turn_days
+                low, high = (CRUEL_PLAYERS,) * 2 if private == _CRUEL else (rules.minimum, rules.maximum)
+            games.append(Game(number, label, private == _PRIVATE, State(state), _date(opened), days, low, high, worlds, count,
+                              rules.delay_days if waiting and private == _PUBLIC else None, turn, None if deadline is None else _date(deadline),
+                              bool(forced), closing, shelved, bool(thing), private == _CRUEL))
         return games
 
     def _game(self, db, number: int, *, state: Optional[State] = None, private: Optional[bool] = None) -> Game:
@@ -301,16 +312,21 @@ class Lobby:
         with self._access._transaction() as db:
             return self._games(db, "WHERE g.private = 0 AND g.state = 'inscription'")[0]
 
+    def proposed(self) -> list[Game]:
+        """Les parties ouvertes à tous : la partie standard, puis la partie CRUEL."""
+        with self._access._transaction() as db:
+            return self._games(db, "WHERE g.private != 1 AND g.state = 'inscription' ORDER BY g.private")
+
     def for_player(self, account: str) -> list[tuple[Game, Optional[Entry], bool]]:
-        """Parties que ce compte peut voir : la partie publique, ses invitations et ses inscriptions.
+        """Parties que ce compte peut voir : les parties ouvertes à tous, ses invitations et ses inscriptions.
 
         Rend la partie, sa propre inscription et s'il en a été retiré. Jamais l'inscription d'un autre. Une partie archivée
         n'y est plus : ses joueurs la relisent depuis l'historique.
         """
         with self._access._transaction() as db:
-            games = self._games(db, "WHERE g.state != 'annulee' AND s.kind IS NULL AND (g.private = 0 AND g.state = 'inscription' "
+            games = self._games(db, "WHERE g.state != 'annulee' AND s.kind IS NULL AND (g.private != 1 AND g.state = 'inscription' "
                                 "OR g.id IN (SELECT game FROM entry WHERE account = ?) OR g.state = 'inscription' "
-                                "AND g.id IN (SELECT game FROM invitation WHERE account = ?)) ORDER BY g.private, g.id",
+                                "AND g.id IN (SELECT game FROM invitation WHERE account = ?)) ORDER BY g.private = 1, g.private, g.id",
                                 (account, account))
             return [(game, next((e for e in self._entries(db, game.id) if e.account == account), None),
                      self._has(db, "removed", game.id, account)) for game in games]
@@ -350,17 +366,23 @@ class Lobby:
 
     # -------------------------------------------------------------------------------------------- joueur
 
-    def enroll(self, account: str, number: int, pseudonym: str, roles: tuple[str, ...], final_turn: int,
+    def enroll(self, account: str, number: int, pseudonym: str, roles: tuple[str, ...] = (), final_turn: Optional[int] = None,
                minimum: Optional[int] = None) -> None:
-        """Inscrit le compte ou modifie son inscription. Une partie privée ne demande pas de minimum : son départ est manuel."""
+        """Inscrit le compte ou modifie son inscription. Une partie privée ne demande pas de minimum : son départ est manuel.
+
+        Une partie CRUEL ne demande que le pseudonyme : tout le reste y est fixe (NBL-D468)."""
         pseudonym = _text(pseudonym, PSEUDONYM_LIMIT, "pseudonyme")
         if "@" in pseudonym or _key(pseudonym).startswith("compte-"):
             raise LobbyError("pseudonyme")  # Ni une adresse, ni un numéro de compte : l'inscription est anonyme.
-        if type(roles) is not tuple or len(set(roles)) != CHOICES or len(roles) != CHOICES or not set(roles) <= CLASSIC_ROLES:
-            raise LobbyError("classes")
-        _within(final_turn, MIN_TURNS, MAX_TURNS, "tour_final")
         with self._access._transaction() as db:
-            game, row = self._game(db, number), db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
+            game = self._game(db, number)
+            if game.cruel:
+                roles, final_turn, minimum = (CRUEL_ROLE,), CRUEL_TURNS, CRUEL_PLAYERS
+            else:
+                if type(roles) is not tuple or len(set(roles)) != CHOICES or len(roles) != CHOICES or not set(roles) <= CLASSIC_ROLES:
+                    raise LobbyError("classes")
+                _within(final_turn, MIN_TURNS, MAX_TURNS, "tour_final")
+            row = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
             if row is None or "@" not in row[0]:  # Compte supprimé pendant que sa demande arrivait.
                 raise PlayerAccessDenied()
             address, = row
@@ -386,7 +408,8 @@ class Lobby:
                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (*values, number, account, self._now()))
             # Une seule confirmation par partie : s'inscrire et se retirer en boucle n'envoie rien de plus.
             if db.execute("INSERT OR IGNORE INTO greeted VALUES (?, ?)", (number, account)).rowcount:
-                start = ("L'administrateur lancera la partie." if game.due is None else
+                start = (f"La partie commence dès qu'elle réunit {CRUEL_PLAYERS} joueurs." if game.cruel else
+                         "L'administrateur lancera la partie." if game.due is None else
                          "La partie commence dès qu'assez de joueurs acceptent d'y participer."
                          if game.due.timestamp() <= self._now() else
                          f"La partie commence dès qu'elle réunit {game.maximum} joueurs, ou à partir du {_when(game.due)} "
@@ -630,7 +653,31 @@ class Lobby:
                            f"mêmes choix.\n\nPour les modifier ou vous retirer :\n\n{self._root}/")
             return game.id
 
+    def freeze_cruel(self) -> Optional[int]:
+        """Fige la partie CRUEL dès qu'elle a ses huit joueurs. La suivante ouvre dans la même transaction (NBL-D472)."""
+        with self._access._transaction() as db:
+            self._ensure_open(db)
+            game, = self._games(db, "WHERE g.private = 2 AND g.state = 'inscription'")
+            if game.count < game.maximum:
+                return None
+            self._freeze(db, game, self._entries(db, game.id))
+            self._ensure_open(db)
+            return game.id
+
     def _ensure_open(self, db) -> int:
+        """Une partie standard et une partie CRUEL sont toujours ouvertes. Rend le numéro de la première."""
+        # Index créé ici : une base d'avant le mode CRUEL ne l'a pas.
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_cruel ON game(private) WHERE private = 2 AND state = 'inscription'")
+        standard = self._open_standard(db)
+        if db.execute("SELECT 1 FROM game WHERE private = 2 AND state = 'inscription'").fetchone() is None:
+            rank = db.execute("SELECT count(*) FROM game WHERE private = 2").fetchone()[0] + 1
+            # Réglages écrits, pour une version antérieure du site ; celle-ci suit les réglages généraux jusqu'au départ.
+            db.execute("INSERT INTO game(label, private, state, opened, turn_days, minimum, maximum, worlds) "
+                       "VALUES (?, 2, 'inscription', ?, ?, ?, ?, ?)", (f"CRUEL n° {rank}", self._now(), self._rules(db).turn_days,
+                                                                       CRUEL_PLAYERS, CRUEL_PLAYERS, WORLDS_PER_PLAYER))
+        return standard
+
+    def _open_standard(self, db) -> int:
         row = db.execute("SELECT id FROM game WHERE private = 0 AND state = 'inscription'").fetchone()
         if row is not None:
             return row[0]
@@ -641,7 +688,8 @@ class Lobby:
     @staticmethod
     def _freeze(db, game: Game, entries: list[Entry]) -> None:
         wishes = [entry.roles for entry in entries] + [()] * (MIN_PLAYERS - len(entries))  # Un absent ne préfère rien.
-        for entry, role in zip(entries, assign_roles(wishes, SystemRandom())):
+        roles = [CRUEL_ROLE] * len(entries) if game.cruel else assign_roles(wishes, SystemRandom())
+        for entry, role in zip(entries, roles):
             db.execute("UPDATE entry SET role = ? WHERE game = ? AND account = ?", (role, game.id, entry.account))
         db.execute("UPDATE game SET state = 'lancement', turn_days = ?, minimum = ?, maximum = ? WHERE id = ?",
                    (game.turn_days, game.minimum, game.maximum, game.id))
@@ -649,18 +697,20 @@ class Lobby:
     def seats(self, number: int) -> tuple[Seat, ...]:
         """Places d'une partie figée, dans un ordre sans rapport avec les inscriptions.
 
-        Sous sept inscrits, un absent tient chaque classe restante : aucun compte ne lui correspond, il ne joue jamais.
+        Sous sept inscrits, un absent tient chaque classe restante ; en CRUEL, un absent tient chaque place vide sur huit : aucun compte ne lui correspond, il ne joue jamais.
         """
         with self._access._transaction() as db:
-            self._game(db, number, state=State.LAUNCHING)
+            game = self._game(db, number, state=State.LAUNCHING)
             entries = self._entries(db, number)
         seats = [Seat(e.account, e.pseudonym, e.role, e.final_turn) for e in entries]
-        if len(seats) < MIN_PLAYERS:
+        if len(seats) < game.places:
             taken, final = {_key(e.pseudonym) for e in entries}, sum(e.final_turn for e in entries)
             final = (2 * final + len(entries)) // (2 * len(entries))  # Moyenne arrondie comme au départ (NBL-D06).
             names = (name for rank in count(1) if _key(name := f"Absent {rank}") not in taken)
-            seats += [Seat(f"absent-{role}", next(names), role, final)
-                      for role in SystemRandom().sample(sorted(CLASSIC_ROLES - {e.role for e in entries}), MIN_PLAYERS - len(entries))]
+            empty = game.places - len(entries)
+            seats += ([Seat(f"absent-{rank}", next(names), CRUEL_ROLE, CRUEL_TURNS) for rank in range(1, empty + 1)] if game.cruel else
+                      [Seat(f"absent-{role}", next(names), role, final)
+                       for role in SystemRandom().sample(sorted(CLASSIC_ROLES - {e.role for e in entries}), empty)])
         return tuple(sorted(seats, key=lambda seat: seat.account))
 
     def started(self, number: int, deadline: datetime) -> None:
@@ -673,7 +723,7 @@ class Lobby:
                 f" et {game.absent} place{'s' if game.absent > 1 else ''} sans joueur" if game.absent else "")
             for entry in self._entries(db, number):
                 why = (f"L'administrateur a décidé de la lancer maintenant, avec moins de joueurs que votre minimum de {entry.minimum}. "
-                       if game.forced and not game.private and entry.minimum > game.count else "")
+                       if game.forced and not game.private and not game.cruel and entry.minimum > game.count else "")
                 self._mail(db, entry.account, f"Nebula : « {game.label} » commence",
                            f"La partie « {game.label} » commence avec {players}. {why}Vous pouvez donner vos premiers "
                            f"ordres jusqu'au {_when(deadline)}."
@@ -787,17 +837,17 @@ class Lobby:
     def history(self, account: str) -> list[tuple[Game, list[Result]]]:
         """Parties terminées que ce compte peut relire, de la plus récente à la plus ancienne, chacune avec son classement.
 
-        Les parties publiques sont à tous ; une partie privée, à ses joueurs et aux administrateurs. Une partie supprimée y reste
+        Les parties publiques et CRUEL sont à tous ; une partie privée, à ses joueurs et aux administrateurs. Une partie supprimée y reste
         si son classement a été gardé.
         """
         with self._access._transaction() as db:
-            games = self._games(db, "WHERE (g.state = 'terminee' OR s.kind = 'supprimee') AND g.id IN (SELECT game FROM result) AND (g.private = 0 "
+            games = self._games(db, "WHERE (g.state = 'terminee' OR s.kind = 'supprimee') AND g.id IN (SELECT game FROM result) AND (g.private != 1 "
                                 "OR g.id IN (SELECT game FROM result WHERE account = ?) "
                                 "OR ? IN (SELECT account FROM administrator)) ORDER BY g.id DESC", (account, account))
             return [(game, self._results(db, "WHERE game = ?", (game.id,))) for game in games]
 
     def public_results(self) -> list[Result]:
-        """Places jouées des parties publiques terminées, hors parties lancées de force (essais) : la matière des statistiques."""
+        """Places jouées des parties publiques terminées, hors CRUEL et hors parties lancées de force (essais) : la matière des statistiques."""
         with self._access._transaction() as db:
             return self._results(db, "WHERE played = 1 AND game IN (SELECT id FROM game WHERE private = 0 AND (state = 'terminee' "
                                  "OR id IN (SELECT game FROM shelf WHERE kind = 'supprimee'))) "

@@ -88,7 +88,7 @@ def account_page(desk) -> str:
 
 
 def help_page(desk) -> str:
-    return _screen(desk, "aide", "Comment jouer", help_body(desk.role))
+    return _screen(desk, "aide", "Comment jouer", help_body(desk.role, cruel=desk.cruel))
 
 
 def forecast_page(desk, found) -> str:
@@ -155,9 +155,10 @@ def _level_field(name: str, label: str, value: Optional[int]) -> str:
 def _player_note(desk, name: str) -> str:
     note = desk.player_notes.get(name, PlayerNote())
     roles = "".join(f'<option value="{r}"{" selected" if r == note.role else ""}>{r.capitalize()}</option>' for r in sorted(CLASSIC_ROLES))
+    guess = f'<label>Classe supposée <select name="classe"><option value="">inconnue</option>{roles}</select></label>'
     trust = "".join(f'<option value="{key}"{" selected" if key == note.trust else ""}>{text}</option>' for key, text in TRUST.items())
     return (f'<form method="post" class="note" action="{desk.base}/joueurs/note">{_hidden("jeton", desk.ticket("note"))}'
-            f'{_hidden("joueur", name)}<label>Classe supposée <select name="classe"><option value="">inconnue</option>{roles}</select></label>'
+            f'{_hidden("joueur", name)}{"" if desk.cruel else guess}'
             f'<label>Confiance <select name="confiance">{trust}</select></label>'
             f'{_level_field("att", "ATT estimée", note.attack)}{_level_field("def", "DEF estimée", note.defence)}'
             f'<label class="large">Note <textarea name="texte" rows="2" maxlength="2000">{escape(note.text)}</textarea></label>'
@@ -224,7 +225,9 @@ def players_page(desk, code: Optional[str]) -> str:
     people = f'<div class="joueurs">{"".join(cards)}</div>' if cards else (
         "<p>Vous ne connaissez encore personne. Les joueurs apparaissent ici dès que votre rapport cite leur nom.</p>")
     intro = '<p class="muted">Vos notes ne sont vues que de vous. Elles règlent le mode militaire et le chemin le plus sûr.</p>'
-    if view.encounters and desk.archive is None:
+    if desk.cruel:
+        intro += "<p>Partie CRUEL : tous sont Empereurs, et aucune diplomatie n’est possible.</p>"
+    elif view.encounters and desk.archive is None:
         intro += f'<p>Vous pouvez montrer votre carte à un joueur rencontré. <a href="{desk.base}/equipe">Carte d’équipe</a></p>'
     return _screen(desk, "joueurs", "Joueurs", intro + general + people, code)
 

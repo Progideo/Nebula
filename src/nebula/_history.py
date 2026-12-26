@@ -1,6 +1,6 @@
 """Historique des parties terminées et statistiques, d'après les classements gardés (NBL-D420).
 
-Les statistiques ne comptent que les parties publiques, hors parties lancées de force (essais), et les places réellement jouées. Un joueur y est son compte, montré
+Les statistiques ne comptent que les parties standard publiques, hors CRUEL (une seule classe) et hors parties lancées de force (essais), et les places réellement jouées. Un joueur y est son compte, montré
 sous le pseudonyme de sa partie la plus récente ; une place dont le compte a été supprimé compte pour sa classe, pas pour un joueur.
 """
 
@@ -81,7 +81,7 @@ def history_body(home: str, games, results, account: Optional[str]) -> str:
         return "<section><p>Aucune partie n’est encore terminée. Les classements et les statistiques apparaîtront ici.</p></section>"
     label = {game.id: game.label for game, _ in games}
     listing = _table(("Partie", "Fin", "Joueurs", "Tours", "Vainqueur", "Classe", "Points"), [
-        (f'<a href="{home}/historique?partie={game.id}">{escape(game.label)}</a>{" (privée)" if game.private else " (essai)" if game.forced else ""}', _time(final[0].ended),
+        (f'<a href="{home}/historique?partie={game.id}">{escape(game.label)}</a>{" (tous Empereurs)" if game.cruel else " (privée)" if game.private else " (essai)" if game.forced else ""}', _time(final[0].ended),
          sum(r.played for r in final), len(final[0].history),
          escape(" et ".join(r.player for r in final if r.position == 1)),
          escape(" et ".join(r.role.capitalize() for r in final if r.position == 1)), final[0].total)
@@ -118,7 +118,7 @@ def history_body(home: str, games, results, account: Optional[str]) -> str:
     if wins:
         body += "<h3>Plus de victoires</h3>" + _table(("Joueur", "Parties", "Victoires"), [
             (escape(line.name), line.games, line.wins) for line in wins], 2)
-    return body + ('<p class="muted">Les statistiques comptent les parties publiques terminées, sauf les essais lancés de force, et les places réellement jouées. '
+    return body + ('<p class="muted">Les statistiques comptent les parties publiques terminées, sauf les parties CRUEL et les essais lancés de force, et les places réellement jouées. '
                    'Les totaux de parties de longueurs différentes ne se comparent pas directement.</p></section>')
 
 

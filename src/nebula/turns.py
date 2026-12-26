@@ -12,7 +12,7 @@ from typing import Callable, Mapping, Optional
 from .coloniser import (
     Action, COMBAT_ACTIONS, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Player, Profile,
     RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
-    mp_loading_rights_supported, plunder_declarations_supported, transfer_supported, alliances_supported,
+    mp_loading_rights_supported, plunder_declarations_supported, transfer_supported, alliances_supported, diplomacy_supported,
     combat_fallback_supported, explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_bomb_supported, robotron_combat_supported, robotron_construction_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
     valid_mp_loading_grants, valid_alliance_grants, valid_plunder_grants, population_cargo_supported,
     POPULATION_DECLARATIONS, population_rights_supported, valid_population_grants, convert_cargo_supported,
@@ -866,5 +866,17 @@ class GameTurns:
             turn = self._turns.get(self._publication.report(account).knowledge.turn + 1)
             return None if turn is None else own_fiche(turn.initial, player)
 
+    def is_cruel(self, account: str) -> bool:
+        """Partie en mode CRUEL (NBL-D468) : ni diplomatie, ni échange entre joueurs."""
+        with self._lock:
+            self._player(account)
+            return any(not diplomacy_supported(turn.initial.profile) for turn in self._turns.values())
+
+    def interim_standing(self, account: str, turn: int) -> Optional[tuple[int, int]]:
+        """Aux tours 10 et 15 d'une partie CRUEL : le score du premier, et la place du joueur (NBL-D471)."""
+        return self._publication.interim_standing(account, turn) if self.is_cruel(account) else None
+
     def authorize_exchange(self, account: str, recipients: tuple[str, ...]) -> None:
+        if self.is_cruel(account):
+            raise PlayerAccessDenied()
         self._publication.authorize_exchange(account, recipients)

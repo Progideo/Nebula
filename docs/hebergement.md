@@ -75,7 +75,7 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
   --administrateur admin@exemple.org
 ```
 
-Écrire ensuite `NEBULA_DOSSIER=site` dans `deploy/.env`, puis `up -d`. Une partie publique est aussitôt ouverte aux inscriptions.
+Écrire ensuite `NEBULA_DOSSIER=site` dans `deploy/.env`, puis `up -d`. Une partie standard et une partie CRUEL sont aussitôt ouvertes aux inscriptions.
 
 - **Entrer** : l'administrateur demande un lien par « Mot de passe oublié » et choisit son mot de passe, ou se fait donner le lien par
   `exec nebula python -m nebula.service lien site admin@exemple.org`. Sans réglages d'envoi, personne ne peut créer de compte.

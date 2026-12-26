@@ -37,7 +37,7 @@ from typing import Callable, Mapping, Optional
 from ._access_web import with_access
 from .access import AccessStore
 from .annexes import Annexes
-from .coloniser import COMPLETE_PROFILE
+from .coloniser import COMPLETE_PROFILE, CRUEL_PROFILE
 from .courier import MailServerDown, SmtpSettings, deliver_mail, queue_notices, smtp_sender
 from .durable import DurabilityError, DurableGame
 from .durable_conversations import DurableConversations
@@ -147,6 +147,12 @@ class GameSource:
     def replay(self, account, turn):
         return self._current().replay(account, turn)
 
+    def is_cruel(self, account):
+        return self._current().is_cruel(account)
+
+    def interim_standing(self, account, turn):
+        return self._current().interim_standing(account, turn)
+
     def authorize_exchange(self, account, recipients):
         self._current().authorize_exchange(account, recipients)
 
@@ -170,10 +176,10 @@ def read_players(path: Path) -> tuple[dict, ...]:
 
 def write_game(folder: Path, settings: Settings, seats: tuple[Seat, ...], first_deadline: datetime, *,
                worlds: Optional[int] = None, clock: Callable[[], datetime] = _now, seed: Optional[int] = None,
-               thing: bool = True) -> None:
+               thing: bool = True, cruel: bool = False) -> None:
     """Écrit les fichiers de jeu dans un dossier existant, sans compte ni courriel."""
-    start, treasures = prepare_start(settings.name, seats, worlds=worlds, seed=seed, thing=thing)
-    provision_pilot(folder / _GAME, start, COMPLETE_PROFILE, first_deadline, "tour-1", clock=clock,
+    start, treasures = prepare_start(settings.name, seats, worlds=worlds, seed=seed, thing=thing, cruel=cruel)
+    provision_pilot(folder / _GAME, start, CRUEL_PROFILE if cruel else COMPLETE_PROFILE, first_deadline, "tour-1", clock=clock,
                     treasure_setup=treasures).close_connection()
     NoticeLedger(folder / _NOTICES).__exit__()
     DurableDraftStore.create(folder / _DRAFTS)
@@ -183,7 +189,7 @@ def write_game(folder: Path, settings: Settings, seats: tuple[Seat, ...], first_
 
 def create_game(folder: Path, settings: Settings, players: tuple[dict, ...], first_deadline: datetime, *,
                 worlds: Optional[int] = None, clock: Callable[[], datetime] = _now, seed: Optional[int] = None,
-                thing: bool = True) -> None:
+                thing: bool = True, cruel: bool = False) -> None:
     """Crée tout le dossier, ou rien. Les courriels d'accueil attendent dans la file."""
     folder = Path(folder).resolve()
     if type(settings.turn_hours) is not int or settings.turn_hours < 1 or _utc(first_deadline) <= clock():
@@ -198,7 +204,7 @@ def create_game(folder: Path, settings: Settings, players: tuple[dict, ...], fir
         with_access(None, access, settings.base_url, secure=settings.secure)
         seats = tuple(Seat(access.invite(row["courriel"]), row["pseudonyme"], row["classe"], row.get("tour_final", 20))
                       for row in players)
-        write_game(staged, settings, seats, first_deadline, worlds=worlds, clock=clock, seed=seed, thing=thing)
+        write_game(staged, settings, seats, first_deadline, worlds=worlds, clock=clock, seed=seed, thing=thing, cruel=cruel)
         limit = _utc(first_deadline).strftime("%d/%m/%Y à %H h %M (UTC)")
         for seat in seats:
             access.queue_mail(seat.account, "Nebula : la partie commence",
@@ -414,6 +420,7 @@ def main(argv=None) -> int:
     parsers["creer"].add_argument("--nom", default="nebula")
     parsers["creer"].add_argument("--mondes", type=int, help="21 par joueur si absent")
     parsers["creer"].add_argument("--sans-la-chose", action="store_true", help="retirer ce trésor, présent sinon")
+    parsers["creer"].add_argument("--cruel", action="store_true", help="mode CRUEL : huit Empereurs, vingt tours, sans diplomatie")
     parsers["ouvrir"].add_argument("--adresse", required=True)
     parsers["ouvrir"].add_argument("--administrateur", required=True, help="adresse de courriel")
     parsers["servir"].add_argument("--ecoute", default="127.0.0.1")
@@ -426,7 +433,8 @@ def main(argv=None) -> int:
     try:
         if args.command == "creer":
             create_game(args.dossier, Settings(args.nom, args.adresse, args.heures_par_tour),
-                        read_players(args.joueurs), args.premier_tour, worlds=args.mondes, thing=not args.sans_la_chose)
+                        read_players(args.joueurs), args.premier_tour, worlds=args.mondes, thing=not args.sans_la_chose,
+                        cruel=args.cruel)
             print(status(args.dossier))
         elif args.command == "ouvrir":
             Site.create(args.dossier, args.adresse, args.administrateur)

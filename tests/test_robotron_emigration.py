@@ -306,7 +306,7 @@ class ProfileTests(unittest.TestCase):
         for action in (Action.DROP_BOMB, Action.PLUNDER_WORLD, Action.EMIGRATE_CONVERTS):
             self.assertFalse(action_supported(PROFILE, action))
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
-                    and n != "COMPLETE_PROFILE"] + [Profile()]
+                    and n not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")] + [Profile()]
         self.assertGreater(len(profiles), 93)
         for profile in profiles:
             # Le lot R7 (`robotron-bombe/1`) prolonge la chaîne et reprend ce prédicat, comme le lot C1 (`cargaison-populations/1`).

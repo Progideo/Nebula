@@ -187,7 +187,7 @@ class ProfileTests(unittest.TestCase):
         for action in (Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.PLUNDER_WORLD):
             self.assertFalse(action_supported(PROFILE, action))
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
-                    and n != "COMPLETE_PROFILE"] + [Profile()]
+                    and n not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")] + [Profile()]
         self.assertGreater(len(profiles), 91)
         for profile in profiles:
             # Les lots R5 (`robotron-attaque/1`), R6 (`robotron-emigration/1`) et R7 (`robotron-bombe/1`)
