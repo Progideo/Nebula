@@ -18,7 +18,7 @@ from .launch import (
     MAX_PLAYERS, MAX_TURNS, MAX_WORLDS_PER_PLAYER, MIN_PLAYERS, MIN_TURNS, MIN_WORLDS_PER_PLAYER, WORLDS_PER_PLAYER,
 )
 from .lobby import (
-    CHOICES, LABEL_LIMIT, MAX_DELAY_DAYS, MAX_TURN_DAYS, PSEUDONYM_LIMIT, Entry, Game, Lobby, LobbyError, Rules, State,
+    ARCHIVED, CHOICES, ERASED, LABEL_LIMIT, MAX_DELAY_DAYS, MAX_TURN_DAYS, PSEUDONYM_LIMIT, Entry, Game, Lobby, LobbyError, Rules, State,
 )
 from .publication import PlayerAccessDenied
 from .start_setup import CLASSIC_ROLES
@@ -40,6 +40,9 @@ _NOTICES = {
     "lancee": "La partie démarre. L’univers est créé dans la minute.",
     "cloture": "La clôture du tour est demandée. Le tour suivant s’ouvre dans quelques minutes au plus.",
     "annulee": "La partie est annulée. Un courriel prévient ses invités.",
+    "archivee": "La partie est archivée. Elle reste lisible dans « Historique ».",
+    "desarchivee": "La partie est de nouveau dans les listes.",
+    "supprimee": "La partie est supprimée. Ses fichiers sont effacés dans la minute.",
     "admin_ajoute": "Cette adresse est administratrice.",
     "admin_retire": "Cette adresse n’est plus administratrice.",
     "bloquee": "L’adresse est bloquée.",
@@ -74,6 +77,8 @@ _ERRORS = {
     "effectif_change": "Le nombre d’inscrits vient de changer. Vérifiez-le, puis recommencez.",
     "tour_deja_clos": "Ce tour est déjà clos.",
     "aucun_inscrit": "Il faut au moins un inscrit pour forcer le départ.",
+    "classement_absent": "Le classement final de cette partie n’est pas encore enregistré. Réessayez dans quelques minutes.",
+    "nom_different": "Le nom saisi n’est pas celui de la partie. Rien n’a été supprimé.",
     "pas_assez": "Le nombre d’inscrits ne permet pas de lancer cette partie.",
 }
 
@@ -99,8 +104,11 @@ def _hidden(**values) -> str:
 
 
 class LobbyPages:
-    def __init__(self, lobby: Lobby, home: str, *, submissions=None):
-        """`submissions` : (tour ouvert, accusé par compte) d'une partie en cours, pour qui en force la clôture."""
+    def __init__(self, lobby: Lobby, home: str, *, submissions=None, forget=lambda number: None):
+        """`submissions` : (tour ouvert, accusé par compte) d'une partie en cours, pour qui en force la clôture.
+
+        `forget` : libère la mémoire d'une partie archivée ou supprimée."""
+        self._forget = forget
         self._lobby, self._home, self._secret, self._submissions = lobby, home, token_bytes(32), submissions
 
     def __call__(self, environ, start_response):
@@ -152,7 +160,8 @@ class LobbyPages:
                 raise PlayerAccessDenied()
             link = (f'<p><a class="bouton" href="{self._home}/partie/{number}/">Revoir ma partie</a></p>'
                     if self._lobby.plays(account, number) else "")
-            return self._screen(account, game.label, game_body(self._home, game, final) + link, None, "/historique")
+            return self._screen(account, game.label, game_body(self._home, game, final) + (
+                link if game.shelved != ERASED else '<p class="muted">Cette partie a été supprimée : seul son classement est gardé.</p>'), None, "/historique")
         if path == "/admin" and not query:
             self._administrator(account)
             return self._admin_page(account, code)
@@ -171,7 +180,7 @@ class LobbyPages:
         action = {"/inscription": self._enroll, "/retrait": self._withdraw, "/compte/supprimer": self._delete, "/admin/reglages": self._configure,
                   "/admin/creer": self._create, "/admin/inviter": self._invite, "/admin/retirer": self._remove,
                   "/admin/readmettre": self._readmit, "/admin/lancer": self._launch,
-                  "/admin/annuler": self._cancel, "/admin/clore": self._close, "/admin/nommer": self._appoint, "/admin/destituer": self._dismiss,
+                  "/admin/annuler": self._cancel, "/admin/clore": self._close, "/admin/archiver": self._archive, "/admin/supprimer": self._erase, "/admin/nommer": self._appoint, "/admin/destituer": self._dismiss,
                   "/admin/bloquer": self._block, "/admin/debloquer": self._unblock}.get(path)
         if action is None:
             raise PlayerAccessDenied()
@@ -267,6 +276,24 @@ class LobbyPages:
         self._lobby.cancel(number)
         return f"/admin/partie?id={number}&avis=annulee"
 
+    def _archive(self, _, fields):
+        number = _number(fields["partie"])
+        if fields.get("retour") == "oui":
+            self._lobby.unarchive(number)
+            return f"/admin/partie?id={number}&avis=desarchivee"
+        self._lobby.archive(number)
+        self._forget(number)
+        return f"/admin/partie?id={number}&avis=archivee"
+
+    def _erase(self, _, fields):
+        number = _number(fields["partie"])
+        if fields["classement"] not in ("garder", "effacer"):
+            raise PlayerAccessDenied()
+        self._lobby.erase(number, fields["nom"], keep=fields["classement"] == "garder")
+        self._forget(number)
+        _LOG.info("partie %s supprimée par un administrateur", number)
+        return "/admin?avis=supprimee"
+
     def _appoint(self, _, fields):
         self._lobby.add_administrator(fields["adresse"])
         return "/admin?avis=admin_ajoute"
@@ -310,7 +337,8 @@ class LobbyPages:
             '<li>Vos résultats : à la fin d’une partie, son classement (pseudonymes, classes, points) est lisible de ses joueurs ; '
             'celui d’une partie publique l’est de tous les comptes, dans « Historique », avec les statistiques qui en sont tirées.</li>'
             '<li>Ce que vous jouez : vos ordres, vos messages aux autres joueurs, vos notes et les fichiers que vous chargez '
-            'dans une partie.</li>'
+            'dans une partie. Une fois la partie terminée, ses joueurs peuvent relire les ordres de tous. Vos messages et vos notes '
+            'restent privés.</li>'
             '<li>Votre connexion : un témoin (cookie) de session, nécessaire au fonctionnement, effacé à la déconnexion. '
             'Le site ne pose aucun autre témoin et ne mesure pas votre navigation.</li></ul>'
             '<p>Rien n’est transmis à un tiers, sauf les courriels, qui passent par le service d’envoi du site.</p></section>'
@@ -408,10 +436,13 @@ class LobbyPages:
             + _number_field("jours", "Durée d’un tour (jours)", fresh.get("jours", ""), 1, MAX_TURN_DAYS) + sizes(fresh)
             + _number_field("mondes", "Mondes par joueur", fresh.get("mondes", ""), MIN_WORLDS_PER_PLAYER, MAX_WORLDS_PER_PLAYER)
             + "</fieldset>"), "Créer la partie privée")
+        games = self._lobby.games()
         rows = "".join(
             f'<tr><td><a href="{self._home}/admin/partie?id={g.id}">{escape(g.label)}</a></td><td>{"Privée" if g.private else "Publique"}</td>'
             f'<td>{_STATES[g.state]}</td><td>{g.count} / {g.maximum}</td><td>{"" if g.turn is None else g.turn}</td></tr>'
-            for g in self._lobby.games())
+            for g in games if g.shelved is None)
+        put_away = "".join(f'<li><a href="{self._home}/admin/partie?id={g.id}">{escape(g.label)}</a></li>' for g in games if g.shelved == ARCHIVED)
+        put_away = f'<details><summary>Parties archivées</summary><ul>{put_away}</ul></details>' if put_away else ""
         administrators, blocked = self._lobby.access_lists()
 
         def address_form(action, button):
@@ -429,7 +460,7 @@ class LobbyPages:
             for address in blocked)
         return self._screen(account, "Administration", (
             '<section><h2>Parties</h2><div class="tableau"><table><thead><tr><th>Nom</th><th>Type</th><th>État</th><th>Joueurs</th>'
-            f'<th>Tour</th></tr></thead><tbody>{rows}</tbody></table></div></section>'
+            f'<th>Tour</th></tr></thead><tbody>{rows}</tbody></table></div>{put_away}</section>'
             '<section class="enrollment"><h2>Réglages généraux</h2><p class="muted">Ils valent pour la partie publique ouverte et les '
             'suivantes. Une partie commencée garde les siens. Le délai compte depuis l’ouverture des inscriptions.</p>'
             f'{settings}</section><section class="enrollment"><h2>Nouvelle partie privée</h2>{create}</section>'
@@ -463,6 +494,28 @@ class LobbyPages:
                 f"<th>Ordres du tour {game.turn}</th></tr></thead><tbody>{rows}</tbody></table></div>"
                 + confirmed("/admin/clore", text, "Clore le tour maintenant", tour=game.turn))
 
+    def _shelving(self, account: str, game: Game, typed: Optional[dict]) -> str:
+        """Archiver, ou supprimer en tapant le nom de la partie (NBL-D428)."""
+        archived = game.shelved == ARCHIVED
+        chosen = (typed or {}).get("classement", "garder")
+        choice = "".join(
+            f'<label><input type="radio" name="classement" value="{value}"{" checked" if value == chosen else ""}> {text}</label>'
+            for value, text in (("garder", "Garder le classement final dans l’historique et les statistiques"),
+                                ("effacer", "Effacer aussi le classement final")))
+        return ('<section class="enrollment"><h2>Archiver</h2>'
+                + ("<p>Cette partie est archivée : ses joueurs et vous la retrouvez dans « Historique ».</p>" if archived else
+                   "<p>La partie quitte l’accueil de ses joueurs et la liste principale de l’administration. Rien n’est effacé : ses joueurs la "
+                   "relisent depuis « Historique », et vous pouvez la remettre dans les listes.</p>")
+                + self._form(account, "/admin/archiver", _hidden(partie=game.id, **({"retour": "oui"} if archived else {})),
+                             "Remettre dans les listes" if archived else "Archiver la partie", style="discret" if archived else "principal")
+                + '</section><section class="enrollment"><h2>Supprimer définitivement</h2><p>Les cartes, les ordres, les comptes rendus, les '
+                  'messages et les notes de cette partie sont effacés pour tous ses joueurs. C’est sans retour depuis le site. Les sauvegardes '
+                  'déjà faites la contiennent encore, jusqu’à leur propre effacement. Aucun courriel ne prévient les joueurs.</p>'
+                + self._form(account, "/admin/supprimer", (
+                    f'{_hidden(partie=game.id)}<fieldset><legend>Classement</legend>{choice}</fieldset><label>Pour confirmer, tapez le nom de la partie : '
+                    f'<strong>{escape(game.label)}</strong> <input type="text" name="nom" maxlength="{LABEL_LIMIT}" autocomplete="off" required></label>'),
+                    "Supprimer définitivement", style="discret") + "</section>")
+
     def _game_page(self, account: str, number: int, code: Optional[str], typed: Optional[dict] = None) -> str:
         game, entries, invited, removed = self._lobby.roster(number)
         waiting = game.state is State.OPEN
@@ -476,7 +529,8 @@ class LobbyPages:
             f'<td>{"" if game.private else e.minimum}</td><td>{button("/admin/retirer", e.account, "Retirer")}</td></tr>' for e, address in entries)
         final = self._lobby.results(number)
         ranking = "" if not final else ("<section><h2>Classement final</h2>" + standings_table(final) + "</section>")
-        body = (f'<p>{_STATES[game.state]} · {"partie privée" if game.private else "partie publique"} · {game.count} sur '
+        state = "Supprimée" if game.shelved == ERASED else _STATES[game.state] + (", archivée" if game.shelved == ARCHIVED else "")
+        body = (f'<p>{state} · {"partie privée" if game.private else "partie publique"} · {game.count} sur '
                 f'{game.maximum} joueurs{f" et {plural(game.absent, "absent")}" if game.absent else ""}, {game.minimum} au minimum · {_pace(game.turn_days)}'
                 + (f" · départ possible dès le {_time(game.due)}" if game.due is not None else "")
                 + (f" · tour {game.turn}, clôture le {_time(game.deadline)}" if game.state is State.RUNNING else "") + "</p>"
@@ -510,6 +564,8 @@ class LobbyPages:
                 if game.closing == game.turn else
                 "<p>Cette partie a été lancée de force : vous pouvez en clore les tours sans attendre l’échéance. Les ordres déjà "
                 "envoyés comptent ; les brouillons non envoyés ne comptent pas.</p>" + self._closing(game, entries, confirmed)) + "</section>"
+        if game.state is State.ENDED:
+            body += self._shelving(account, game, typed)
         if waiting:
             body += "<section><h2>Départ</h2>"
             if game.private and game.count >= game.minimum:

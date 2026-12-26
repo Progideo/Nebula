@@ -342,6 +342,10 @@ class DurableGame:
         app, _, _ = self._read()
         return app.final_standings(account)
 
+    def own_fiche(self, account: str):
+        app, _, _ = self._read()
+        return app.own_fiche(account)
+
     def replay(self, account: str, turn: int):
         app, _, _ = self._read()
         return app.replay(account, turn)

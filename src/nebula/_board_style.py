@@ -41,6 +41,8 @@ button.principal:disabled { opacity: .45; cursor: not-allowed; }
 .univers .liens line { stroke: #45617a; stroke-width: 2; } .univers .liens .bord { stroke-dasharray: 5 4; }
 .univers .monde rect { stroke: #7d97ab; stroke-width: 1.5; } .univers .monde.trou rect { fill: #000; stroke-dasharray: 3 3; }
 .univers text { text-anchor: middle; fill: #07111d; font-weight: 700; } .univers .numero { font-size: 15px; } .univers .garnison { font-size: 10px; }
+.univers .trajet line { stroke-width: 4; opacity: .75; } .univers .trajet polygon { stroke: #07111d; stroke-width: 1; }
+.univers .monde rect.combat { fill: none; stroke: #ff5c5c; stroke-width: 3; }
 .univers .monde rect[fill="#1b2c3d"] ~ text, .univers .monde.trou text { fill: #edf5fb; }
 .pastille text { text-anchor: middle; font-size: 13px; font-weight: 700; fill: #07111d; }
 .tours { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0; }

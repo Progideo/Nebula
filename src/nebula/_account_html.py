@@ -64,6 +64,14 @@ REASONS = {
     "transfert_reserve_aux_antiquaires": "Seuls les Antiquaires échangent des trésors.",
     "tresor_a_charger_indisponible": "Le trésor n’était plus disponible au moment du chargement.",
 }
+# NBL-D426 : les mêmes raisons, dites d'un autre joueur quand tous relisent une partie terminée.
+_THIRD_PERSON = (
+    ("à vous au moment", "au joueur au moment"), ("à vous à la fin", "au joueur à la fin"), ("à vous, et personne ne vous autorisait",
+                                                                                  "au joueur, et personne ne l’autorisait"),
+    ("ne vous autorisait pas", "ne l’autorisait pas"), ("votre rapport", "son rapport"), ("votre Foi", "sa Foi"),
+    ("Vous n’aviez pas le droit", "Le joueur n’avait pas le droit"), ("avant vous", "avant lui"),
+    ("ni vous ni un de vos alliés", "ni son auteur ni un de ses alliés"),
+)
 OTHER_REASON = "Les conditions de cet ordre n’étaient plus réunies au moment de l’exécuter."
 
 _THINGS = {"vc": "VC", "vt": "VT", "vi": "VI", "vp": "VP", "mp": "MP", "n": "non-convertis", "c": "convertis", "r": "robots",
@@ -84,7 +92,9 @@ _CAUSES = {
 
 
 def sentence(fact: Fact, me: str) -> str:
-    """Un fait en une phrase, sans échappement. Une chaîne vide si le fait se lit ailleurs."""
+    """Un fait en une phrase, sans échappement. Une chaîne vide si le fait se lit ailleurs.
+
+    `me` vide : personne n'est « vous », tous les joueurs de la partie terminée lisent la même phrase (NBL-D426)."""
     kind, count = fact.kind, fact.amount or 0
 
     def of(player):  # « de Rose », « à vous », « neutre »
@@ -96,6 +106,7 @@ def sentence(fact: Fact, me: str) -> str:
     def to(player):
         return " à vous" if player == me else f" à {player}" if player else ""
 
+    lost_world = "Le monde n’est plus à vous" if me else f"Le monde n’est plus à {fact.other}" if fact.other else "Le monde devient neutre"
     if kind in _WORLD_SHOTS:
         shooter = f"La flotte {fact.subject}{of(fact.player)}" if fact.subject else "Une flotte inconnue"
         return f"{shooter} tire sur {_WORLD_SHOTS[kind]}."
@@ -122,18 +133,18 @@ def sentence(fact: Fact, me: str) -> str:
     if kind == "largage_bombe":
         return f"La flotte {fact.subject}{of(fact.player)} largue la bombe." if fact.subject else "Une flotte inconnue largue la bombe."
     if kind == "capture_conversion":
-        return f"Le monde passe{to(fact.player)}, par conversion." if fact.player else "Le monde n’est plus à vous, par conversion."
+        return f"Le monde passe{to(fact.player)}, par conversion." if fact.player else f"{lost_world}, par conversion."
     if kind in ("capture_ordinaire", "capture_emigration", "capture_robots", "robotisation_par_dechargement"):
         how = {"capture_emigration": ", par émigration", "capture_ordinaire": ""}.get(kind, ", pris par des robots")
         before = "" if fact.other in (None, fact.player) else " Il était à vous." if fact.other == me else f" Il était à {fact.other}."
-        return f"Le monde passe{to(fact.player)}{how}.{before}" if fact.player else f"Le monde n’est plus à vous{how}."
+        return f"Le monde passe{to(fact.player)}{how}.{before}" if fact.player else f"{lost_world}{how}."
     if kind == "neutralisation_monde_dispute":
         return f"Le monde est disputé : il devient neutre.{' Il était à vous.' if fact.player == me else ''}"
     if kind.startswith("monde_vide_"):
         return "Le monde n’a plus de population : il devient neutre."
     if kind == "pillage_monde":
         # Le nombre est la population perdue par le monde : un pillage rapporte des points, pas des MP.
-        lost = f" : {_count(count, 'population perdue')}" if count and fact.player == me else ""
+        lost = f" : {_count(count, 'population perdue')}" if count and (fact.player == me or not me) else ""
         return f"Le monde est pillé{by(fact.player)}{lost}."
     if kind == "cadeau_monde":
         return f"Le monde est offert{by(fact.player)}{to(fact.target)}."
@@ -146,7 +157,7 @@ def sentence(fact: Fact, me: str) -> str:
     if kind == "piratage_flotte":
         return f"La flotte {fact.subject}{of(fact.other)} est piratée{by(fact.player)}."
     if kind.startswith("martyrs_"):
-        return f"{_count(count, 'converti mort')} en martyr pour votre Foi."
+        return f"{_count(count, 'converti mort')} en martyr pour {'votre Foi' if fact.player == me else f'la Foi de {fact.player}'}."
     return ""
 
 
@@ -168,21 +179,26 @@ _GROWTH = {
 }
 
 
-def reason_text(item: OrderAccount) -> str:
+def reason_text(item: OrderAccount, *, third: bool = False) -> str:
+    if third:
+        text = reason_text(item)
+        for ours, theirs in _THIRD_PERSON:
+            text = text.replace(ours, theirs)
+        return text
     if item.reason == "flotte_vide" and item.reached is not None:
         return f"La flotte s’est arrêtée sur le monde {item.reached} : une embuscade a détruit tous ses vaisseaux."
     return REASONS.get(item.reason, OTHER_REASON)
 
 
-def order_text(item: OrderAccount, before) -> str:
-    """L'ordre tel qu'envoyé, puis ce qu'il a donné. Échappé."""
+def order_text(item: OrderAccount, before, *, third: bool = False) -> str:
+    """L'ordre tel qu'envoyé, puis ce qu'il a donné. Échappé. `third` : lu par tous, donc sans « vous »."""
     order = item.order
     text = _label(before.knowledge, order, getattr(before, "own_treasures", ()))
     if order.amount is not None and f" {order.amount} " not in f"{text} ":
         text += f" · {order.amount}"
     details = []
     if not item.applied:
-        details.append(reason_text(item))
+        details.append(reason_text(item, third=third))
     elif item.passage is not None:
         details.append(passage_text(item.passage))
     elif item.reached is not None:

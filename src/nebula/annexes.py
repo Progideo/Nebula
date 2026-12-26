@@ -155,7 +155,8 @@ class Annexes:
                                (account, game, key, json.dumps(asdict(note), ensure_ascii=False)))
 
     def marks(self, account: str, game: str, kind: str) -> dict[str, str]:
-        """Petites marques du joueur : `ecarte:TOUR` (rappels et suggestions) et `envoi` (révision envoyée par tour)."""
+        """Petites marques du joueur : `ecarte:TOUR` (rappels et suggestions), `envoi` (révision envoyée par tour) et
+        `partage` (joueurs à qui il montre sa carte)."""
         with self._transaction() as db:
             return dict(db.execute("SELECT key, value FROM note WHERE account = ? AND game = ? AND kind = ?",
                                    (account, game, f"marque:{kind}")))
@@ -164,6 +165,12 @@ class Annexes:
         if type(key) is not str or not 0 < len(key) <= 500 or value is not None and len(value) > 100:
             raise ValueError("marque_invalide")
         self._set(account, game, f"marque:{kind}", key, value)
+
+    def holders(self, game: str, kind: str, key: str) -> tuple[str, ...]:
+        """Comptes d'une partie qui ont posé cette marque : ici, qui montre sa carte au joueur `key` (NBL-D427)."""
+        with self._transaction() as db:
+            return tuple(row[0] for row in db.execute(
+                "SELECT account FROM note WHERE game = ? AND kind = ? AND key = ? ORDER BY account", (game, f"marque:{kind}", key)))
 
     def _set(self, account, game, kind, key, value):
         with self._transaction(write=True) as db:

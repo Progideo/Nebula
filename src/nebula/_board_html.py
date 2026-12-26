@@ -51,6 +51,8 @@ NOTICES = {
     "enleve": ("ok", "Ordre retiré du brouillon."), "note": ("ok", "Note enregistrée."),
     "ecarte": ("ok", "Rappel écarté pour ce tour."), "envoye": ("ok", "Ordres envoyés."),
     "declare": ("ok", "Déclarations ajoutées au brouillon."), "message": ("ok", "Message anonyme remis."),
+    "montree": ("ok", "Ce joueur voit maintenant votre carte. Vous pouvez arrêter quand vous voulez."),
+    "cachee": ("ok", "Ce joueur ne voit plus votre carte."),
     "fichier": ("ok", "Fichier chargé."), "retire": ("ok", "Fichier supprimé."),
     "revision": ("blocking", "Le brouillon a changé entre-temps, dans un autre onglet peut-être. L’ordre n’a pas été "
                              "enregistré : vérifiez la liste, puis recommencez."),
@@ -111,6 +113,8 @@ def sending(desk) -> tuple[str, str]:
 
 def header(desk, active: str) -> str:
     links = ([("classement", "Classement"), ("revoir", "Revoir")] if desk.archive is not None else []) + [("carte", "Carte"), ("bilan", "Compte rendu"), ("joueurs", "Joueurs")]
+    if desk.shared_with or desk.sharers:
+        links.append(("equipe", "Équipe"))
     if desk.may_talk:
         links.append(("messages", "Messages"))
     links += [("simulateur", "Simulateur"), ("fichiers", "Fichiers")]
@@ -441,7 +445,8 @@ def fleet_list(desk) -> str:
 def orders_panel(desk) -> str:
     if desk.draft is None:
         return '<p class="muted">Aucun ordre à donner sur ce rapport.</p>'
-    send = f'<p><a class="bouton principal" href="{desk.base}/envoi">Relire et envoyer mes ordres</a></p>' if desk.open else ""
+    send = (f'<p><a class="bouton" href="{desk.base}/simulation">Simuler le tour</a> '
+            f'<a class="bouton principal" href="{desk.base}/envoi">Relire et envoyer mes ordres</a></p>') if desk.open else ""
     return (f'{order_list(desk, "ordres")}{send}<h3>Suggestions</h3>{suggestion_list(desk)}<h3>À vérifier</h3>'
             f'{reminder_list(desk, "ordres")}')
 

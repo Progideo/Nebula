@@ -22,6 +22,7 @@ from .publication import PlayerAccessDenied
 from .start_setup import CLASSIC_ROLES
 
 DELETED = "compte supprimé"  # Tient lieu d'adresse à un compte supprimé qui garde une place dans une partie finie.
+ARCHIVED, ERASED = "archivee", "supprimee"  # Une partie terminée rangée hors des listes, ou effacée (NBL-D428).
 CHOICES = 3  # Classes demandées, de la préférée à la troisième (R02, formulaire d'inscription).
 PSEUDONYM_LIMIT, LABEL_LIMIT = 40, 60
 MAX_TURN_DAYS, MAX_DELAY_DAYS = 30, 365
@@ -93,6 +94,7 @@ class Game:
     deadline: Optional[datetime] = None
     forced: bool = False  # Lancée de force : l'administrateur peut en clore les tours.
     closing: Optional[int] = None  # Tour dont il a demandé la clôture.
+    shelved: Optional[str] = None  # `ARCHIVED` ou `ERASED` (NBL-D428).
 
     @property
     def absent(self) -> int:
@@ -191,8 +193,8 @@ def _check_sizes(minimum, maximum):
 
 
 _GAME = ("SELECT g.id, g.label, g.private, g.state, g.opened, g.turn_days, g.minimum, g.maximum, g.worlds, g.turn, g.deadline, "
-         "(SELECT count(*) FROM entry e WHERE e.game = g.id), f.game IS NOT NULL, f.closing "
-         "FROM game g LEFT JOIN forced f ON f.game = g.id ")
+         "(SELECT count(*) FROM entry e WHERE e.game = g.id), f.game IS NOT NULL, f.closing, s.kind "
+         "FROM game g LEFT JOIN forced f ON f.game = g.id LEFT JOIN shelf s ON s.game = g.id ")
 
 
 def _date(stamp: float) -> datetime:
@@ -212,6 +214,8 @@ class Lobby:
             db.execute("CREATE TABLE IF NOT EXISTS forced (game INTEGER PRIMARY KEY, closing INTEGER)")
             # Alertes déjà envoyées aux administrateurs (NBL-D417) ; absente d'une base antérieure.
             db.execute("CREATE TABLE IF NOT EXISTS alert (game INTEGER NOT NULL, key TEXT NOT NULL, PRIMARY KEY (game, key))")
+            # NBL-D428 : une table à part, pour qu'une version antérieure du site lise encore cette base.
+            db.execute("CREATE TABLE IF NOT EXISTS shelf (game INTEGER PRIMARY KEY, kind TEXT NOT NULL, at REAL NOT NULL)")
             # NBL-D419 : classement final de chaque partie terminée, gardé ici pour l'historique et les statistiques.
             db.execute("CREATE TABLE IF NOT EXISTS result (game INTEGER NOT NULL, pseudonym TEXT NOT NULL, role TEXT NOT NULL, "
                        "total INTEGER NOT NULL, position INTEGER NOT NULL, tied INTEGER NOT NULL, history TEXT NOT NULL, "
@@ -254,13 +258,13 @@ class Lobby:
     def _games(self, db, where: str = "", values=()) -> list[Game]:
         rules, games = self._rules(db), []
         for (number, label, private, state, opened, days, low, high, worlds, turn, deadline,
-             count, forced, closing) in db.execute(_GAME + where, values).fetchall():
+             count, forced, closing, shelved) in db.execute(_GAME + where, values).fetchall():
             waiting = not private and state == State.OPEN
             if waiting:
                 days, low, high = rules.turn_days, rules.minimum, rules.maximum
             games.append(Game(number, label, bool(private), State(state), _date(opened), days, low, high, worlds, count,
                               rules.delay_days if waiting else None, turn, None if deadline is None else _date(deadline),
-                              bool(forced), closing))
+                              bool(forced), closing, shelved))
         return games
 
     def _game(self, db, number: int, *, state: Optional[State] = None, private: Optional[bool] = None) -> Game:
@@ -297,10 +301,11 @@ class Lobby:
     def for_player(self, account: str) -> list[tuple[Game, Optional[Entry], bool]]:
         """Parties que ce compte peut voir : la partie publique, ses invitations et ses inscriptions.
 
-        Rend la partie, sa propre inscription et s'il en a été retiré. Jamais l'inscription d'un autre.
+        Rend la partie, sa propre inscription et s'il en a été retiré. Jamais l'inscription d'un autre. Une partie archivée
+        n'y est plus : ses joueurs la relisent depuis l'historique.
         """
         with self._access._transaction() as db:
-            games = self._games(db, "WHERE g.state != 'annulee' AND (g.private = 0 AND g.state = 'inscription' "
+            games = self._games(db, "WHERE g.state != 'annulee' AND s.kind IS NULL AND (g.private = 0 AND g.state = 'inscription' "
                                 "OR g.id IN (SELECT game FROM entry WHERE account = ?) OR g.state = 'inscription' "
                                 "AND g.id IN (SELECT game FROM invitation WHERE account = ?)) ORDER BY g.private, g.id",
                                 (account, account))
@@ -721,6 +726,38 @@ class Lobby:
                 for s in standings])
             return True
 
+    def archive(self, number: int) -> None:
+        """Range une partie terminée hors des listes. Rien n'est effacé : `unarchive` la remet (NBL-D428)."""
+        with self._access._transaction() as db:
+            self._game(db, number, state=State.ENDED)
+            if db.execute("SELECT 1 FROM result WHERE game = ?", (number,)).fetchone() is None:
+                raise LobbyError("classement_absent")  # Sans lui, l'historique ne la montrerait pas non plus.
+            db.execute("INSERT OR IGNORE INTO shelf VALUES (?, ?, ?)", (number, ARCHIVED, self._now()))
+
+    def unarchive(self, number: int) -> None:
+        with self._access._transaction() as db:
+            self._game(db, number, state=State.ENDED)
+            db.execute("DELETE FROM shelf WHERE game = ? AND kind = ?", (number, ARCHIVED))
+
+    def erase(self, number: int, label: str, *, keep: bool) -> None:
+        """Supprime définitivement une partie terminée, confirmée par son nom. Le site efface ensuite ses fichiers (NBL-D428).
+
+        `keep` : son classement reste dans l'historique et les statistiques. La ligne de la partie reste, comme annulée, pour
+        que son numéro ne resserve pas.
+        """
+        with self._access._transaction() as db:
+            game = self._game(db, number, state=State.ENDED)
+            if " ".join(label.split()).casefold() != " ".join(game.label.split()).casefold():
+                raise LobbyError("nom_different")
+            if keep and db.execute("SELECT 1 FROM result WHERE game = ?", (number,)).fetchone() is None:
+                raise LobbyError("classement_absent")
+            db.execute("UPDATE game SET state = 'annulee' WHERE id = ?", (number,))
+            db.execute("INSERT OR REPLACE INTO shelf VALUES (?, ?, ?)", (number, ERASED, self._now()))
+            for table in ("entry", "invitation", "removed", "greeted", "alert", *(() if keep else ("result",))):
+                db.execute(f"DELETE FROM {table} WHERE game = ?", (number,))
+            # Un compte supprimé n'était gardé, sans adresse, que pour sa place dans une partie terminée.
+            db.execute("DELETE FROM member WHERE instr(address, '@') = 0 AND account NOT IN (SELECT account FROM entry)")
+
     def unrecorded(self) -> list[int]:
         """Parties terminées dont le classement n'est pas encore gardé."""
         with self._access._transaction() as db:
@@ -735,18 +772,20 @@ class Lobby:
     def history(self, account: str) -> list[tuple[Game, list[Result]]]:
         """Parties terminées que ce compte peut relire, de la plus récente à la plus ancienne, chacune avec son classement.
 
-        Les parties publiques sont à tous ; une partie privée, à ses joueurs et aux administrateurs.
+        Les parties publiques sont à tous ; une partie privée, à ses joueurs et aux administrateurs. Une partie supprimée y reste
+        si son classement a été gardé.
         """
         with self._access._transaction() as db:
-            games = self._games(db, "WHERE g.state = 'terminee' AND g.id IN (SELECT game FROM result) AND (g.private = 0 "
-                                "OR g.id IN (SELECT game FROM entry WHERE account = ?) "
+            games = self._games(db, "WHERE (g.state = 'terminee' OR s.kind = 'supprimee') AND g.id IN (SELECT game FROM result) AND (g.private = 0 "
+                                "OR g.id IN (SELECT game FROM result WHERE account = ?) "
                                 "OR ? IN (SELECT account FROM administrator)) ORDER BY g.id DESC", (account, account))
             return [(game, self._results(db, "WHERE game = ?", (game.id,))) for game in games]
 
     def public_results(self) -> list[Result]:
         """Places jouées des parties publiques terminées, hors parties lancées de force (essais) : la matière des statistiques."""
         with self._access._transaction() as db:
-            return self._results(db, "WHERE played = 1 AND game IN (SELECT id FROM game WHERE private = 0 AND state = 'terminee') "
+            return self._results(db, "WHERE played = 1 AND game IN (SELECT id FROM game WHERE private = 0 AND (state = 'terminee' "
+                                 "OR id IN (SELECT game FROM shelf WHERE kind = 'supprimee'))) "
                                  "AND game NOT IN (SELECT game FROM forced)")
 
     @staticmethod

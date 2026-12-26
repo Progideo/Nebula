@@ -10,6 +10,7 @@ import re
 import sqlite3
 from tempfile import TemporaryDirectory
 from threading import Event
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -696,6 +697,8 @@ class GamesTests(SiteCase):
         self.assertEqual(last["status"], "200")
         self.assertIn("Fin du tour 10 : fin de la partie", last["body"])
         self.assertIn('aria-label="Carte de l’univers à la fin du tour 10"', last["body"])
+        self.assertIn("<h2>Combats et événements du tour</h2>", last["body"])  # NBL-D426.
+        self.assertEqual(last["body"].count("n’a envoyé aucun ordre."), 7)
         self.assertNotIn("Tour suivant", last["body"])
         for r in results:
             self.assertIn(f'<th scope="row">{r.player}</th><td>{r.role.capitalize()}</td>', last["body"])
@@ -779,6 +782,123 @@ class GamesTests(SiteCase):
         written = "".join(str(c.args[0]) for c in out.write.call_args_list)
         self.assertIn("partie=1 publique inscription joueurs=0", written)
         self.assertIn(f"{URL}/entrer?jeton=", written)
+
+
+class ShelfTests(SiteCase):
+    """NBL-D428 : une partie terminée se range sans rien perdre, ou s'efface après confirmation."""
+
+    def setUp(self):
+        super().setUp()
+        self.lobby.configure(Rules(turn_days=1, delay_days=1, minimum=7, maximum=7))
+        self.enroll(7)
+        self.site.launch()
+        self.lobby.progressed(1, 10, self.now, True)
+        self.players = {f"Joueur {i}": self.account(f"j{i}") for i in range(7)}
+        self.standings = [SimpleNamespace(player=name, role=ROLES[i], total=70 - i, position=i + 1, tied=False, history=(70 - i,))
+                          for i, name in enumerate(self.players)]
+
+    def record(self):
+        self.lobby.record_results(1, self.standings, self.players)
+
+    def ids(self, account):
+        return [game.id for game, _, _ in self.lobby.for_player(account)]
+
+    def test_archiver_puis_remettre(self):
+        j0 = self.account("j0")
+        with self.refused("classement_absent"):  # L'historique ne la montrerait pas encore.
+            self.lobby.archive(1)
+        self.record()
+        with self.refused("trop_tard"):
+            self.lobby.archive(2)  # Une partie ouverte ne s'archive pas.
+        self.lobby.archive(1)
+        self.lobby.archive(1)
+        self.assertEqual(self.ids(j0), [2])
+        self.assertTrue(self.lobby.plays(j0, 1))  # Toujours lisible, depuis l'historique.
+        self.assertEqual([game.id for game, _ in self.lobby.history(j0)], [1])
+        self.site.launch()
+        self.assertTrue(self.site.game_folder(1).exists())
+        self.lobby.unarchive(1)
+        self.assertEqual(self.ids(j0), [1, 2])
+
+    def test_supprimer_en_gardant_le_classement(self):
+        self.record()
+        j0, gone = self.account("j0"), self.account("j6")
+        self.lobby.delete_account(gone)
+        with self.refused("nom_different"):
+            self.lobby.erase(1, "Partie n° 2", keep=True)
+        self.assertTrue(self.lobby.plays(j0, 1))
+        self.lobby.erase(1, "  partie N° 1 ", keep=True)
+        self.assertFalse(self.lobby.plays(j0, 1))
+        self.assertEqual(self.ids(j0), [2])
+        self.assertEqual([(game.id, len(final)) for game, final in self.lobby.history(j0)], [(1, 7)])
+        self.assertEqual(len(self.lobby.public_results()), 7)
+        self.assertEqual(self.site.access.address(gone), None)  # Sa place gardée n'a plus de raison d'être.
+        self.assertEqual(self.lobby.unrecorded(), [])
+        for again in (lambda: self.lobby.erase(1, "Partie n° 1", keep=True), lambda: self.lobby.archive(1), lambda: self.lobby.unarchive(1)):
+            with self.refused("trop_tard"):
+                again()
+        copy = self.root / "copie"
+        with self.site._files:  # Une copie en cours : l'effacement attend.
+            self.site.launch()
+            self.assertTrue(self.site.game_folder(1).exists())
+        with patch("nebula.site.rmtree", side_effect=OSError("occupé")):
+            self.site.launch()
+        self.site.back_up(copy)  # Supprimée, elle n'est plus copiée, même avant l'effacement de ses fichiers.
+        self.assertEqual(list((copy / "parties").iterdir()), [])
+        self.site.launch()
+        self.assertFalse(self.site.game_folder(1).exists())
+        self.site.advance()
+        self.assertEqual(self.lobby.create_private("Autre", 1, 7, 7), 3)
+
+    def test_supprimer_avec_le_classement(self):
+        self.record()
+        self.lobby.erase(1, "Partie n° 1", keep=False)
+        self.assertEqual((self.lobby.history(self.account("j0")), self.lobby.public_results()), ([], []))
+
+    def test_une_partie_en_cours_reste(self):
+        self.enroll(1, game=2)
+        for start in (lambda: None, lambda: self.lobby.launch(2, force=True), self.site.launch):
+            start()
+            with self.refused("trop_tard"):
+                self.lobby.erase(2, "Partie n° 2", keep=False)
+        self.assertTrue(self.lobby.plays(self.account("j0"), 2))
+
+    def test_par_les_ecrans(self):
+        self.record()
+        app, sessions = self.site.app(), {}
+
+        def call(account, path, form=None):
+            sessions.setdefault(account, self.site.access.open_session(account))
+            route, _, query = path.partition("?")
+            body, seen = urlencode(form or {}).encode(), {}
+            environ = {"REQUEST_METHOD": "GET" if form is None else "POST", "PATH_INFO": route, "QUERY_STRING": query, "SCRIPT_NAME": "",
+                       "CONTENT_LENGTH": str(len(body)), "CONTENT_TYPE": "application/x-www-form-urlencoded", "wsgi.input": BytesIO(body),
+                       "HTTP_COOKIE": f"__Host-nebula={sessions[account]}"}
+            seen["body"] = b"".join(app(environ, lambda state, headers, *_: seen.update(status=int(state[:3]), to=dict(headers).get("Location")))).decode()
+            return seen
+        admin, j0 = self.site.access.invite(ADMIN), self.account("j0")
+        token = lambda account: re.search(r'name="jeton" value="([^"]+)"', call(account, "/compte")["body"])[1]
+        page = call(admin, "/admin/partie?id=1")["body"]
+        self.assertIn("Supprimer définitivement", page)
+        self.assertEqual(call(j0, "/admin/archiver", {"jeton": token(j0), "partie": "1"})["status"], 404)
+        self.assertEqual(call(admin, "/admin/archiver", {"jeton": token(admin), "partie": "1"})["to"], "/admin/partie?id=1&avis=archivee")
+        self.assertIn("Terminée, archivée", call(admin, "/admin/partie?id=1")["body"])
+        self.assertIn("Parties archivées", call(admin, "/admin")["body"])
+        self.assertNotIn("Mes parties terminées", call(j0, "/")["body"])
+        self.assertIn("Revoir ma partie", call(j0, "/historique?partie=1")["body"])
+        call(admin, "/admin/archiver", {"jeton": token(admin), "partie": "1", "retour": "oui"})
+        self.assertIn("Mes parties terminées", call(j0, "/")["body"])
+        order = {"jeton": token(admin), "partie": "1", "classement": "effacer", "nom": "Partie"}
+        refused = call(admin, "/admin/supprimer", order)
+        self.assertEqual(refused["status"], 400)
+        self.assertIn("Rien n’a été supprimé", refused["body"])
+        self.assertIn('value="effacer" checked', refused["body"])
+        self.assertEqual(call(admin, "/admin/supprimer", order | {"nom": "Partie n° 1", "classement": "garder"})["to"], "/admin?avis=supprimee")
+        self.assertNotIn("Partie n° 1<", call(admin, "/admin")["body"])
+        self.assertEqual(call(j0, "/partie/1/carte")["status"], 404)
+        told = call(j0, "/historique?partie=1")["body"]
+        self.assertIn("seul son classement est gardé", told)
+        self.assertNotIn("Revoir ma partie", told)
 
 
 class WebTests(SiteCase):
