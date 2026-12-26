@@ -236,7 +236,9 @@ def freeze_start(
             r = replace(r, population=settings.home_robots, capacity=max(r.capacity, settings.home_robots))
         worlds.append(World(cell.id, cell.links, cell.position, owner, r.population, r.capacity,
                             r.industries, r.mp, r.mining, r.vp, r.vi))
-    fleets = tuple(Fleet(f"{home}-{i}", name, home, settings.fleet_vc, settings.fleet_vt, 0)
+    # NBL-D429 : les flottes de départ des parties d'origine sont en guerre ; en paix, elles ne captureraient rien.
+    peaceful = type(settings) is not ArchiveStartSettings
+    fleets = tuple(Fleet(f"{home}-{i}", name, home, settings.fleet_vc, settings.fleet_vt, 0, peaceful)
                    for name, home in assignments for i in range(1, 6))
     index = {world.id: world for world in worlds}
     reports = tuple(_report(settings, player, index[home], worlds, fleets)

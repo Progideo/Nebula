@@ -960,6 +960,20 @@ class WebTests(SiteCase):
         self.assertEqual(self.post(cookie, "/retrait", partie="1")["status"], 303)
         self.assertEqual(self.lobby.public_game().count, 1)
 
+    def test_aide_pour_un_nouveau_joueur(self):
+        self.enroll(1)
+        public = self.call("/aide")  # Lisible avant même de créer un compte.
+        self.assertEqual(public["status"], 200)
+        self.assertIn('href="/aide"', self.call("/connexion")["body"])
+        cookie = self.login("nouveau@exemple.test")
+        inside = self.call("/aide", cookie=cookie)
+        self.assertEqual(inside["status"], 200)
+        home = self.call("/", cookie=cookie)["body"]
+        self.assertIn("Quelle classe choisir", home)
+        for text in (public["body"], inside["body"], home):
+            for name in ("Empereur", "Marchand", "Pirate", "Robotron", "Missionnaire", "Explorateur", "Antiquaire"):
+                self.assertIn(name, text)
+
     def test_mon_compte_et_sa_suppression(self):
         cookie = self.login("nouveau@exemple.test")
         account = self.account("nouveau")

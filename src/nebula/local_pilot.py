@@ -17,7 +17,7 @@ from .durable import DurableGame
 from ._jihad_turn import seed_jihad_ledger
 from .exploration import seed_exploration_ledger
 from .knowledge import (
-    ActiveIndustryMineDetails, Knowledge, MevaWorldDetails, WorldDetails, converted_details, robot_details,
+    ActiveIndustryMineDetails, Knowledge, MevaWorldDetails, OwnPosturedFleet, WorldDetails, converted_details, robot_details,
 )
 from .publication import PublishedReport, following_snapshot
 from .published_names import PublishedNames
@@ -73,7 +73,7 @@ def pilot_reports(start: StartDossier, profile: Profile, initial: Snapshot) -> t
 
 
 def _with_archive_home(report: PublishedReport, initial: Snapshot) -> PublishedReport:
-    """NBL-D402 : le tour zéro publie la mine de départ, ses robots et ses convertis comme le fera tout tour suivant."""
+    """NBL-D402, NBL-D429 : le tour zéro publie la mine de départ, ses robots, ses convertis et la posture des flottes comme tout tour suivant."""
     player = next(p for p in initial.players if p.id == report.knowledge.player)
     home = next(w for w in initial.worlds if w.owner == player.id)
     details = ActiveIndustryMineDetails(home.owner, home.population, home.cap, home.industries, home.mp,
@@ -83,8 +83,10 @@ def _with_archive_home(report: PublishedReport, initial: Snapshot) -> PublishedR
         details = converted_details(details, faith.count, faith.faith)
     if home.id in initial.robots:
         details = robot_details(details)
+    postures = {fleet.id: fleet.peaceful for fleet in initial.fleets}
     return replace(report, knowledge=replace(report.knowledge, worlds=tuple(
-        replace(world, details=details) if world.id == home.id else world for world in report.knowledge.worlds)))
+        replace(world, details=details) if world.id == home.id else world for world in report.knowledge.worlds),
+        own_fleets=tuple(OwnPosturedFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, postures[f.id]) for f in report.knowledge.own_fleets)))
 
 
 def _archive_homes(start: StartDossier, profile: Profile):

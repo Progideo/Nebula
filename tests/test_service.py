@@ -80,11 +80,13 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(state.robots, (homes["robotron"].id,))
         self.assertEqual([(c.world, c.count) for c in state.converts], [(homes["missionnaire"].id, 50)])
         self.assertTrue(all(f.vc == f.vt == 0 for f in state.fleets))
+        self.assertFalse(any(f.peaceful for f in state.fleets))  # NBL-D429 : en guerre, comme dans les parties d'origine.
         neutral = [w for w in state.worlds if w.owner is None and w.kind == "ordinaire"]
         self.assertTrue(all(1 <= w.population <= w.cap <= 500 and w.mp <= 7 and w.mining_capacity <= 9
                             and w.industries <= 4 and (w.industries or not w.vi + w.vp) for w in neutral))
         views = {role[r.knowledge.player]: next(w.details for w in r.knowledge.worlds if w.details is not None)
                  for r in pilot_reports(start, COMPLETE_PROFILE, state)}
+        self.assertTrue(all(f.peaceful is False for r in pilot_reports(start, COMPLETE_PROFILE, state) for f in r.knowledge.own_fleets))
         self.assertEqual((views["robotron"].robots, views["missionnaire"].converts), (40, 50))
         self.assertEqual((views["empereur"].possession_turns, views["empereur"].active), (0, 30))
 

@@ -44,7 +44,7 @@ from .turns import PlayerTurn, TurnFlowError
 
 PATHS = frozenset(("/", "/bilan", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/classement", "/revoir", "/carte", "/carte/note", "/carte/ecarter", "/carte/placer",
                    "/envoi", "/joueurs", "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme",
-                   "/simulation", "/equipe", "/equipe/partager", "/simulateur", "/fichiers", "/fichiers/voir", "/fichiers/retirer"))
+                   "/aide", "/simulation", "/equipe", "/equipe/partager", "/simulateur", "/fichiers", "/fichiers/voir", "/fichiers/retirer"))
 _POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/envoi", "/joueurs/note", "/joueurs/declarer", "/messages",
                     "/messages/anonyme", "/equipe/partager", "/fichiers", "/fichiers/retirer"))
 _LOG = logging.getLogger("nebula")
@@ -356,6 +356,8 @@ class Board:
                 raise PlayerAccessDenied()
             return "200 OK", pages.account_page(self.desk(base, account, _number(values["tour"]) if values else None)), None
         desk = self.desk(base, account)
+        if path == "/aide" and not values:
+            return "200 OK", pages.help_page(desk), None
         if path == "/messages":
             return self._messages(environ, desk, code, {**values})
         if path == "/simulateur":

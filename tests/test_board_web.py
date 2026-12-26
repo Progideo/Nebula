@@ -19,7 +19,7 @@ from connexion import chosen
 from nebula import _board_map
 from nebula._board_paths import Danger, best_path, dangers, distances
 from nebula._board_place import between
-from nebula._board_html import sending
+from nebula._board_html import fleet_notice, sending
 from nebula._board_web import Board, _arranged
 from nebula._player_map import connections
 from nebula._send_checks import Reminder
@@ -464,6 +464,37 @@ class BoardTests(unittest.TestCase):
         from nebula.durable import DurableGame
         with DurableGame.reopen(self.folder / "partie.sqlite3", clock=self.clock) as game:
             return dict(game._read()[0]._members)
+
+    def test_l_aide_ouvre_la_classe_du_joueur(self):
+        page = self.call("/aide")
+        self.assertEqual(page["status"], 200)
+        self.assertEqual(len(re.findall(r'<details class="classe" open>', page["body"])), 1)
+        self.assertIn('href="/aide"', self.call("/carte")["body"])
+
+    def test_une_flotte_en_paix_est_signalee_avant_de_partir(self):
+        fleet, notice = self.home().knowledge.own_fleets[0], "En paix, cette flotte ne prendra aucun monde"
+        self.assertIs(fleet.peaceful, False)  # NBL-D429 : au départ, les flottes sont en guerre.
+        self.assertNotIn(notice, self.call(f"/carte?trajet={fleet.id}")["body"])
+        self.assertIn(notice, fleet_notice(replace(fleet, peaceful=True)))
+
+    def test_une_page_relit_la_partie_seulement_apres_une_ecriture(self):
+        """NBL-D431 : l'empreinte n'est redemandée que si une autre connexion a écrit."""
+        from nebula.durable import DurableGame
+        source = GameSource(self.folder / "partie.sqlite3", self.clock)
+        account = next(iter(self.accounts()))
+        source.report(account)
+        with patch.object(DurableGame, "mark", side_effect=AssertionError):
+            for _ in range(3):
+                source.report(account)
+        seen = source._current()
+        self.assertEqual(source.submit(account, 1, ()).receipt.revision, 1)
+        self.assertIsNot(source._current(), seen)
+        self.assertIsNotNone(source.receipt(account, 1))
+        copy = self.folder / "copie.sqlite3"  # Une copie remise à la place du fichier est vue aussi.
+        copy.write_bytes((self.folder / "partie.sqlite3").read_bytes())
+        before = source._version()
+        copy.replace(self.folder / "partie.sqlite3")
+        self.assertNotEqual(source._version(), before)
 
     def test_la_carte_et_les_ordres_sur_le_meme_ecran(self):
         page = self.call("/")

@@ -117,6 +117,16 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px s
 .send-dialog form { display: inline-block; margin-right: .5rem; margin-top: .55rem; }
 .blocking { color: #ffaaa1; }
 .condition { color: #ffcf83; }
+.aide { margin-bottom: 1rem; }
+.aide ol, .aide ul { padding-left: 1.4rem; }
+.aide dl { grid-template-columns: max-content minmax(0, 1fr); gap: .3rem 1rem; }
+.aide dd { text-align: left; font-weight: 400; }
+.aide dt { font-weight: 650; }
+.aide th { text-align: left; }
+.aide th, .aide td { padding: .2rem .5rem .2rem 0; overflow-wrap: normal; vertical-align: top; }
+.aide .tableau { overflow-x: auto; }
+.classe { border-top: 1px solid var(--border); padding: .5rem 0; }
+.classe[open] summary { margin-bottom: .5rem; }
 @media (max-width: 65rem) {
   .columns { grid-template-columns: minmax(15rem, 1.4fr) minmax(14rem, 1fr); }
   .report { grid-column: 1 / -1; }
@@ -124,6 +134,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px s
 @media (max-width: 39rem) {
   .columns, .draft-columns { grid-template-columns: minmax(0, 1fr); }
   .map { min-height: 12rem; }
+  .aide dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .aide dd { margin-bottom: .5rem; }
 }
 """
 

@@ -11,6 +11,7 @@ from ._board_pages import standings_table
 from ._board_style import POLICY, page
 from ._deposit_html import _time
 from ._draft_web import _body, _number, _params
+from ._help import class_list, help_body
 from ._history import game_body, history_body
 from .access import INVITE, PER_SITE, AccessStorageError
 from .durable import DurabilityError
@@ -148,6 +149,8 @@ class LobbyPages:
         code = query.pop("avis", None)
         if path == "/" and not query:
             return self._lobby_page(account, code)
+        if path == "/aide" and not query:
+            return self._screen(account, "Comment jouer", help_body(), None, "/aide")
         if path == "/compte" and not query:
             return self._account_page(account, code)
         if path == "/historique" and not query:
@@ -314,7 +317,7 @@ class LobbyPages:
 
     def _screen(self, account: str, title: str, body: str, code: Optional[str] = None, active: str = "") -> str:
         links = ([("/", "Parties")] + ([("/admin", "Administration")] if self._lobby.is_administrator(account) else [])
-                 + [("/historique", "Historique"), ("/compte", "Mon compte")])
+                 + [("/historique", "Historique"), ("/aide", "Aide"), ("/compte", "Mon compte")])
         nav = "".join(f'<a href="{self._home}{path}"{" aria-current=\"page\"" if path == active else ""}>{text}</a>'
                       for path, text in links)
         said = (f'<p class="avis ok" role="status">{_NOTICES[code]}</p>' if code in _NOTICES else
@@ -405,6 +408,7 @@ class LobbyPages:
             f'{_hidden(partie=game.id)}<fieldset><legend>Votre personnage</legend><label>Pseudonyme <input type="text" '
             f'name="pseudonyme" value="{escape(str(typed.get("pseudonyme", "")), quote=True)}" maxlength="{PSEUDONYM_LIMIT}" '
             f'autocomplete="off" required></label>{roles}'
+            + f'<details><summary>Quelle classe choisir ?</summary>{class_list()}</details>'
             + _number_field("tour_final", f"Dernier tour souhaité ({MIN_TURNS} à {MAX_TURNS})",
                             typed.get("tour_final", _DEFAULT_TURNS), MIN_TURNS, MAX_TURNS)
             + "<p class=\"muted\">Votre première classe vous est donnée autant que possible : les sept classes sont réparties "

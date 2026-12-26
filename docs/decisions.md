@@ -9265,6 +9265,42 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   sauvegarde la fait revenir. Aucun courriel ne prévient les joueurs.
 - **Tests** : `tests/test_lobby.py` (`ShelfTests`).
 
+## NBL-D429 — Les flottes de départ sont en guerre (acceptée le 26 décembre 2026)
+
+- **Origine** : répétition générale. Les flottes de départ étaient en paix : arrivées sur un monde neutre, elles ne le prenaient jamais, et rien ne le disait.
+- **Source** : R02, § III.4 (p. 9 et 10), montre les flottes de départ sans marque de paix. Dans cinq parties d'origine (Odysse, Ombres, Onirik, Quark, Quasar), les
+  660 flottes de joueurs sont en guerre au tour 0. Les cadeaux restent en paix, les captures et la piraterie en guerre, comme avant.
+- **Décision** : toute nouvelle partie part avec ses flottes en guerre, et le rapport du tour 0 publie cette attitude. Un départ rejoué d'une archive
+  garde celle de l'archive. L'écran d'un trajet prévient quand la flotte est en paix.
+- **Limite** : une partie déjà commencée n'est pas modifiée. Ses joueurs mettent eux-mêmes leurs flottes en guerre, par ordre.
+- **Tests** : `tests/test_service.py`, `tests/test_board_web.py` (`test_une_flotte_en_paix_est_signalee_avant_de_partir`).
+
+## NBL-D430 — Page « Aide » (acceptée le 26 décembre 2026)
+
+- **Origine** : même répétition. Un nouveau joueur choisissait sa classe sans explication, et aucun écran ne disait ce que sont VC, UP ou MP.
+- **Décision** : une page « Aide » avec le jeu en bref, le premier tour, la prise des mondes, les sept classes et leurs points, le vocabulaire et la
+  recherche. Elle se lit avant de créer un compte, depuis l'accueil et dans la partie, où la classe du joueur est ouverte. Le formulaire
+  d'inscription présente aussi les classes.
+- **Sources** : R02, § III à VIII. Le tableau de recherche est lu dans les barèmes du moteur (`research.standard_terms`).
+- **Tests** : `tests/test_lobby.py` (`test_aide_pour_un_nouveau_joueur`), `tests/test_board_web.py` (`test_l_aide_ouvre_la_classe_du_joueur`).
+
+## NBL-D431 — Une page ne redemande plus l'empreinte du fichier (acceptée le 26 décembre 2026)
+
+- **Origine** : même répétition. La carte ralentissait à chaque tour : environ une seconde au tour 17 d'une partie à 7 joueurs, avec huit joueurs actifs en même temps.
+- **Cause** : l'empreinte est rangée après tout l'état. SQLite parcourt donc le fichier pour la lire, et une page la demandait une quarantaine de fois.
+- **Décision** : une connexion gardée ouverte demande à SQLite si une autre connexion a écrit (`PRAGMA data_version`). L'empreinte n'est lue que dans ce
+  cas. Un fichier remplacé est reconnu à son identité sur le disque.
+- **Tests** : `tests/test_board_web.py` (`test_une_page_relit_la_partie_seulement_apres_une_ecriture`).
+
+## NBL-D432 — Mémoire d'une longue partie (acceptée le 26 décembre 2026)
+
+- **Origine** : même répétition, partie à 24 joueurs dans un conteneur limité à 1 Go. La mémoire croissait à chaque tour.
+- **Décision** : dans un tour relu, les valeurs exactement pareilles ne sont gardées qu'une fois ; l'identité des parties sert de clé, pour ne jamais confondre
+  `1` et `true`. Le texte exact des tours (NBL-D403) est gardé
+  compressé, et la lecture et l'écriture ne recopient plus l'état entier entre chaque étape. Le conteneur limite les réserves de mémoire du système (`MALLOC_ARENA_MAX=2`).
+- **Sans effet** sur le format du fichier ni sur les contrôles de la reprise.
+- **Tests** : `tests/test_reprise_partielle.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
