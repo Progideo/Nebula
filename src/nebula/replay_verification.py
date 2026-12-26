@@ -49,7 +49,7 @@ def verify_game(game: DurableGame) -> GameVerification:
     Lecture seule : un seul `SELECT` du dernier état commité, aucun verrou d'écriture, aucune publication. Un état que
     la reprise refuse lève `DurabilityError` avant tout rejeu, comme à la réouverture.
     """
-    app, plans, _ = game._read()
+    app, plans, _ = game._state()
     return GameVerification(tuple(_verify_turn(app, plans, number) for number in sorted(app._turns)))
 
 

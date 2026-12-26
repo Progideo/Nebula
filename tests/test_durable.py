@@ -1,7 +1,7 @@
 """Reprise de T12/T14 et V09 dans des connexions réellement refermées."""
 
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, nullcontext
 from dataclasses import replace
 from datetime import timezone
 from hashlib import sha256
@@ -13,6 +13,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
+from time import sleep
 import unittest
 from unittest.mock import patch
 
@@ -115,6 +116,31 @@ class RepriseDurable(unittest.TestCase):
                     game.publish(TURN)
         with DurableGame.reopen(backup, clock=lambda: self.now) as saved:
             self.assert_previous_reports(saved)
+
+    def test_une_seule_relecture_entiere_a_la_fois(self):
+        """NBL-D434 : envois et relectures passent l'un après l'autre dans le processus, et n'en gardent que l'empreinte."""
+        self.create().close_connection()
+        original, inside, most = DurableGame._fetch, [], []
+
+        def fetch(instance):
+            inside.append(1)
+            most.append(len(inside))
+            sleep(.02)
+            try:
+                return original(instance)
+            finally:
+                inside.pop()
+
+        def work(rank):
+            with DurableGame._connect(self.path, lambda: self.now) as game:
+                if rank % 2:
+                    return game.submit(ACCOUNT_A, TURN, ()).receipt.revision
+                return game._state()[2] is not None
+
+        with patch.object(DurableGame, "_fetch", fetch), ThreadPoolExecutor(8) as pool:
+            found = list(pool.map(work, range(8)))
+        self.assertTrue(all(found))
+        self.assertEqual(max(most), 1)
 
     def test_sauvegarde_du_commit_avant_validation_d_une_ecriture_concurrente(self):
         backup = self.path.with_name("pendant-depot.sqlite3")
@@ -423,7 +449,8 @@ os._exit(37)  # Arrêt de l'interpréteur sans fermeture explicite ni nettoyage 
                 )
                 return game.close(TURN)
 
-        with patch.object(DurableGame, "_write_row", staged_write):
+        # Sans la file du processus (NBL-D434), comme deux processus : c'est SQLite qui protège.
+        with patch.object(DurableGame, "_write_row", staged_write), patch("nebula.durable._heavy", nullcontext()):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 submitted = pool.submit(submit)
                 try:

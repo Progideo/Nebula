@@ -7,6 +7,7 @@ from pathlib import Path
 from secrets import token_hex
 import sqlite3
 from tempfile import TemporaryDirectory
+from threading import RLock
 from typing import Callable, Mapping, Optional, Union
 
 from . import _checkpoint
@@ -22,6 +23,10 @@ from .turn_account import TurnAccount
 
 class DurabilityError(ValueError):
     """Point de reprise absent, incohérent ou incompatible, ou écriture échouée."""
+
+
+# NBL-D434 : une seule partie entière en texte à la fois dans le processus. Toujours pris avant le verrou de SQLite, jamais après.
+_heavy = RLock()
 
 
 def _digest(payload: str) -> str:
@@ -109,8 +114,9 @@ class DurableGame:
 
     def backup_to(self, path: Union[Path, str]) -> None:
         """Copie interne du dernier état officiel commité, vers un fichier neuf."""
-        _, _, payload = self._read()
-        self._install_checkpoint(Path(path), payload, self._clock)
+        with _heavy:
+            _, _, payload = self._read()
+            self._install_checkpoint(Path(path), payload, self._clock)
 
     @classmethod
     def restore_copy(cls, backup: Union[Path, str], destination: Union[Path, str], *,
@@ -124,7 +130,7 @@ class DurableGame:
     def reopen(cls, path: Union[Path, str], *, clock: Callable[[], datetime]) -> "DurableGame":
         game = cls._connect(Path(path), clock)
         try:
-            game._read()
+            game._state()
         except BaseException:
             game.close_connection()
             raise
@@ -148,16 +154,27 @@ class DurableGame:
 
     @classmethod
     def _payload(cls, app: GameTurns, plans: dict[int, RandomPlan], clock: Callable[[], datetime],
-                 previous: Optional[str] = None) -> str:
+                 known: Optional[str] = None) -> str:
+        """`known` : empreinte de l'état relu, pour ne pas revérifier un état inchangé."""
         try:
             payload = _checkpoint.capture(app, plans)
         except (ValueError, TypeError, OverflowError, RecursionError) as exc:
             raise DurabilityError("etat_invalide") from exc
-        if payload != previous:
+        if known is None or _digest(payload) != known:
             cls._restore(payload, clock)  # Ne jamais commiter un état non restaurable.
         return payload
 
     def _read(self):
+        """(partie, plans, texte entier). Préférer `_state`, qui ne retient pas le texte."""
+        return self._fetch()[:3]
+
+    def _state(self):
+        """(partie, plans, empreinte enregistrée)."""
+        with _heavy:
+            app, plans, _, digest = self._fetch()
+            return app, plans, digest
+
+    def _fetch(self):
         try:
             row = self._connection.execute(
                 "SELECT version, payload, digest FROM nebula_checkpoint WHERE id = 1"
@@ -172,7 +189,7 @@ class DurableGame:
         if type(payload) is not str or _digest(payload) != digest:
             raise DurabilityError("etat_corrompu")
         app, plans = self._restore(payload, self._clock)
-        return app, plans, payload
+        return app, plans, payload, digest
 
     def mark(self) -> str:
         """Empreinte enregistrée du dernier état commité, sans le relire."""
@@ -189,12 +206,12 @@ class DurableGame:
 
     def _apply(self, command):
         try:
-            with self._connection:
+            with _heavy, self._connection:
                 self._connection.execute("BEGIN IMMEDIATE")
-                app, plans, previous = self._read()
+                app, plans, known = self._state()
                 response = command(app, plans)
-                payload = self._payload(app, plans, self._clock, previous)
-                if payload != previous:
+                payload = self._payload(app, plans, self._clock, known)
+                if _digest(payload) != known:
                     self._write_row(payload)
         except sqlite3.Error as exc:
             raise DurabilityError("ecriture_impossible") from exc
@@ -235,15 +252,15 @@ class DurableGame:
         return response
 
     def player_turn(self, account: str) -> Optional[PlayerTurn]:
-        app, _, _ = self._read()
+        app, _, _ = self._state()
         return app.player_turn(account)
 
     def referee_turn(self, actor: str, number: Optional[int] = None) -> RefereeTurn:
-        app, _, _ = self._read()
+        app, _, _ = self._state()
         return app.referee_turn(actor, number)
 
     def receipt(self, account: str, number: int) -> Optional[Receipt]:
-        app, _, _ = self._read()
+        app, _, _ = self._state()
         return app.receipt(account, number)
 
     def cut(self, number: int) -> None:
@@ -330,29 +347,29 @@ class DurableGame:
         self._apply(lambda app, plans: app.publish(number))
 
     def report(self, account: str, number: Optional[int] = None) -> PublishedReport:
-        app, _, _ = self._read()
+        app, _, _ = self._state()
         return app.report(account, number)
 
     def turn_account(self, account: str, number: int) -> Optional[TurnAccount]:
-        app, _, _ = self._read()
+        app, _, _ = self._state()
         return app.turn_account(account, number)
 
     def own_archive(self, account: str) -> Optional[OwnArchive]:
-        app, _, _ = self._read()
+        app, _, _ = self._state()
         return app.own_archive(account)
 
     def final_standings(self, account: str):
-        app, _, _ = self._read()
+        app, _, _ = self._state()
         return app.final_standings(account)
 
     def own_fiche(self, account: str):
-        app, _, _ = self._read()
+        app, _, _ = self._state()
         return app.own_fiche(account)
 
     def replay(self, account: str, turn: int):
-        app, _, _ = self._read()
+        app, _, _ = self._state()
         return app.replay(account, turn)
 
     def authorize_exchange(self, account: str, recipients: tuple[str, ...]) -> None:
-        app, _, _ = self._read()
+        app, _, _ = self._state()
         app.authorize_exchange(account, recipients)

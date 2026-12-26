@@ -58,7 +58,7 @@ def run_scheduled_cycle(game: DurableGame, ledger: NoticeLedger, number: int,
     notices = reconcile_publication_notices(game, ledger)
     if opening is None:
         return ScheduledCycle(progress, notices)
-    app, _, _ = game._read()
+    app, _, _ = game._state()
     previous = app._turn(number).initial
     if previous.turn == previous.final_turn:
         return ScheduledCycle(progress, notices)
@@ -70,7 +70,7 @@ def run_scheduled_cycle(game: DurableGame, ledger: NoticeLedger, number: int,
 
 def run_open_cycle(game: DurableGame, ledger: NoticeLedger) -> GameCycle:
     """Avance le tour ouvert s'il y en a un, puis rattrape les avis non préparés."""
-    app, _, _ = game._read()
+    app, _, _ = game._state()
     number = next((n for n in sorted(app._turns) if not app._publication._progress(n)[1]), None)
     progress = None if number is None else run_due(game, number, use_system_seed=True)
     reminders = (reconcile_order_reminders(game, ledger, number)
@@ -98,7 +98,7 @@ def run_due(
             return Progress.WAIT_DEADLINE
         raise
 
-    app, plans, _ = game._read()
+    app, plans, _ = game._state()
     turn = app._turn(number)
     resolved, published = app._publication._progress(number)
     if plan is not None and number in plans:
