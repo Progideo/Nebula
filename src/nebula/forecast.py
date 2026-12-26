@@ -14,8 +14,8 @@ from ._combat_turn import valid_combat_levels
 from ._jihad_turn import seed_jihad_ledger
 from .annexes import PlayerNote
 from .coloniser import (
-    Action, BombLedger, ConvertCargo, Converts, Fleet, FrozenOrdersWithNames, ObservationResearchPlayer, Player, PopulationCargo, RobotCargo,
-    Snapshot, World, complete_supported, retyped_world,
+    Action, BombLedger, ConvertCargo, Converts, Fleet, FrozenOrdersWithNames, ObservationResearchPlayer, Player, PopulationCargo,
+    RobotCargo, Snapshot, World, complete_supported, retyped_world,
 )
 from .drafts import TREASURE_ORDERS
 from .exploration import ExplorerLedgerEntry, MevaMinesLedger
@@ -206,7 +206,8 @@ def forecast(report: PublishedReport, profile, fiche: OwnFiche, orders, notes: M
     known = report.known_names.names if report.known_names is not None else ()
     try:
         state = suppose(report, profile, fiche, notes, known)
-        played = tuple(o for o in orders if o.id not in blocked and not _doubtful_transfer(o, state, notes, orders))
+        allowed = tuple(o for o in orders if o.id not in blocked)
+        played = tuple(o for o in allowed if not _doubtful_transfer(o, state, notes, allowed))
         result = _play(state, tuple(replace(o, id=prefix + o.id) for o in played), {me.id: tuple(sorted(known))})
         projected = PublishedReport._from_candidate(project_report(result, view, prior_names=report.known_names))
         account = turn_account(result, me.id, SimpleNamespace(orders=played, receipt=None))

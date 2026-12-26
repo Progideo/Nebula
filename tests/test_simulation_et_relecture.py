@@ -126,7 +126,7 @@ class ForecastTests(PlayedGame):
 
     def test_ordres_de_tresor(self):
         """Charger puis décharger ; vers un autre joueur, seulement si sa classe est notée."""
-        tried = 0
+        tried = keepers = 0
         for turn, player, report, profile, fiche, _, _ in self.cases():
             # Un monde qui se dépeuple avant le chargement perd son propriétaire, donc ses trésors : le moteur refuse alors l'ordre.
             alone = forecast(report, profile, fiche, (), {})
@@ -156,15 +156,18 @@ class ForecastTests(PlayedGame):
                 self.assertEqual([o.applied for o in found.account.orders], [given])
                 self.assertEqual(piece.id not in {t.id for t in found.report.own_treasures}, given)
             # D'une de ses flottes, un Antiquaire donne à qui il veut, sauf s'il décharge aussi la pièce ce tour.
-            aboard = forecast(visited, profile, fiche, load, {}).report
-            aboard = replace(aboard, foreign_fleets=(*(f for f in aboard.foreign_fleets if f.id != guest.id), guest))
-            keeper = replace(fiche, player=replace(fiche.player, role="antiquaire"))
+            aboard = forecast(report, profile, fiche, load, {}).report
+            aboard = replace(aboard, foreign_fleets=(*aboard.foreign_fleets, guest))
             both = (*gift, Order("u", player, Action.UNLOAD_TREASURE, piece.id))
-            self.assertEqual(forecast(aboard, profile, fiche, gift, {}).skipped, () if fiche.player.role == "antiquaire" else gift)
-            self.assertEqual([o.applied for o in forecast(aboard, profile, keeper, gift, {}).account.orders], [True])
-            self.assertEqual(forecast(aboard, profile, keeper, both, {}).skipped, gift)
+            if fiche.player.role == "antiquaire":
+                self.assertEqual([o.applied for o in forecast(aboard, profile, fiche, gift, {}).account.orders], [True])
+                self.assertEqual(forecast(aboard, profile, fiche, both, {}).skipped, gift)
+                keepers += 1
+            else:
+                self.assertEqual(forecast(aboard, profile, fiche, gift, {}).skipped, gift)
             tried += 1
         self.assertGreater(tried, 5)
+        self.assertGreater(keepers, 0)
 
     def test_une_flotte_visee_n_est_pas_un_monde(self):
         """Une flotte peut porter le numéro d'un monde jamais observé."""
