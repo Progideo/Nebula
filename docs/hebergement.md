@@ -75,8 +75,10 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
   --administrateur admin@exemple.org
 ```
 
-Écrire ensuite `NEBULA_DOSSIER=site` dans `deploy/.env`, puis `up -d`. Une partie publique est aussitôt ouverte aux inscriptions.
+Écrire ensuite `NEBULA_DOSSIER=site` dans `deploy/.env`, puis `up -d`. Une partie standard et une partie CRUEL sont aussitôt ouvertes aux inscriptions.
 
+- **Revenir à une version sans mode CRUEL** : les parties CRUEL commencées s'arrêtent, sans rien perdre, jusqu'au retour de la version nouvelle. Ne pas lancer ni
+  annuler entre-temps la partie CRUEL ouverte (NBL-D472).
 - **Entrer** : l'administrateur demande un lien par « Mot de passe oublié » et choisit son mot de passe, ou se fait donner le lien par
   `exec nebula python -m nebula.service lien site admin@exemple.org`. Sans réglages d'envoi, personne ne peut créer de compte.
 - **Régler** : la page `/admin` porte la durée d'un tour, le délai avant le départ, le nombre de joueurs, les parties privées,

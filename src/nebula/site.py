@@ -74,9 +74,10 @@ class Site:
     # ------------------------------------------------------------------------------------------- horloge
 
     def launch(self) -> list[int]:
-        """Fige la partie publique si son heure est venue, puis crée les parties figées. Rend les parties commencées."""
+        """Fige la partie publique et la partie CRUEL si leur heure est venue, puis crée les parties figées. Rend les parties commencées."""
         self._sweep()
         self.lobby.freeze_due()
+        self.lobby.freeze_cruel()
         started = []
         for game in self.lobby.games():
             if game.state is not State.LAUNCHING or self._retry.get(game.id, self._clock()) > self._clock():
@@ -122,7 +123,7 @@ class Site:
             staged = Path(private) / "partie"
             staged.mkdir(mode=0o700)
             service.write_game(staged, settings, seats, self._clock() + timedelta(days=game.turn_days),
-                               worlds=game.worlds * len(seats), clock=self._clock, thing=game.thing)
+                               worlds=game.worlds * len(seats), clock=self._clock, thing=game.thing, cruel=game.cruel)
             staged.rename(folder)
 
     def _progress(self, number: int) -> tuple[int, datetime, bool]:
@@ -208,7 +209,7 @@ class Site:
 
         return service.with_health(with_access(
             answer, self.access, self.base_url, secure=self.base_url.startswith("https://"), mail=mail, signup=True,
-            intro=lambda: summary(self.lobby.public_game()), full=self._mail_full))
+            intro=lambda: "".join(map(summary, self.lobby.proposed())), full=self._mail_full))
 
     def _mail_full(self, kind: str) -> None:
         """Prévient les administrateurs, une fois par jour, qu'un plafond de courriels est atteint (NBL-D424)."""
@@ -223,7 +224,7 @@ class Site:
     # -------------------------------------------------------------------------------------- exploitation
 
     def status(self) -> str:
-        return "\n".join(f"partie={g.id} {'privee' if g.private else 'publique'} {g.state.value} joueurs={g.count}"
+        return "\n".join(f"partie={g.id} {'cruel' if g.cruel else 'privee' if g.private else 'publique'} {g.state.value} joueurs={g.count}"
                          + (f" absents={g.absent}" if g.absent else "")
                          + (f" tour={g.turn} cloture={g.deadline.isoformat(timespec='minutes')}" if g.turn else "")
                          for g in self.lobby.games())

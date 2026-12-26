@@ -87,15 +87,26 @@ def _research(role) -> str:
             f'<th scope="col">Maximum</th><th scope="col">UP par niveau</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
 
 
-def help_body(role=None) -> str:
-    """`role` : la classe du lecteur, ouverte d'office ; absente hors d'une partie."""
+_CRUEL = (
+    '<section class="aide"><h2>Les parties CRUEL</h2><p>{}Huit joueurs, tous <strong>Empereurs</strong>, pendant vingt tours : ici, le dernier tour '
+    'est connu de tous. Les règles sont celles d’une partie standard, à ceci près :</p><ul>'
+    '<li>aucune diplomatie : ni allié ou ennemi à déclarer, ni autorisation de charger, de décharger ou de piller, ni don de flotte ou de monde ;</li>'
+    '<li>aucune flotte en paix : toutes restent en guerre et tendent leurs embuscades, sans pouvoir les annuler ;</li>'
+    '<li>ni message, ni carte montrée à un autre joueur ;</li>'
+    '<li>des mondes plus peuplés, et des départs aussi égaux que possible à trois sauts à la ronde ;</li>'
+    '<li>le score du premier et votre place dans le compte rendu des tours 10 et 15.</li></ul></section>')
+
+
+def help_body(role=None, *, cruel: bool = False) -> str:
+    """`role` : la classe du lecteur, ouverte d'office ; absente hors d'une partie. `cruel` : il joue une partie CRUEL."""
     known = role if role in CLASSES else None
     mine = f' La vôtre, <strong>{known.capitalize()}</strong>, est ouverte.' if known else ""
     words = "".join(f"<dt>{escape(word)}</dt><dd>{escape(text)}</dd>" for word, text in _WORDS)
     return (
         '<section class="aide"><h2>Le jeu en bref</h2><p>Chacun part d’un monde riche et de cinq flottes vides, et ne voit que ce que ses mondes et '
         'ses vaisseaux observent. À chaque tour, tous préparent leurs ordres en secret, puis ils sont joués ensemble à l’échéance. Le '
-        'joueur qui a le plus de points au dernier tour gagne. Ce tour reste secret, et chaque classe marque ses points à sa façon.</p></section>'
+        'joueur qui a le plus de points au dernier tour gagne. Ce tour reste secret, sauf dans une partie CRUEL, et chaque classe marque ses points à sa façon.</p></section>'
+        + (_CRUEL.format("C’est votre partie. ") if cruel else "") +
         '<section class="aide"><h2>Votre premier tour</h2><ol>'
         '<li>Sur la <strong>carte</strong>, ouvrez votre monde. Ses 30 industries peuvent dépenser 30 UP.</li>'
         '<li>Dans <strong>Population</strong>, émigrez une population vers chaque monde voisin. Pour 1 UP, vous prenez un monde neutre, si '
@@ -108,10 +119,11 @@ def help_body(role=None) -> str:
         'Prenez des mondes miniers et rapportez leurs MP à votre monde de départ.</p></section>'
         '<section class="aide"><h2>Prendre un monde, ou le garder</h2><ul>'
         '<li>Une flotte <strong>en guerre</strong>, avec au moins un vaisseau, prend un monde peuplé sans VI ni VP si aucun autre joueur n’y est en guerre.</li>'
-        '<li>Une flotte <strong>en paix</strong> ne prend rien et n’embusque personne. Changez son attitude dans sa fiche : « Guerre » ou « Paix ».</li>'
+        + ("" if cruel else '<li>Une flotte <strong>en paix</strong> ne prend rien et n’embusque personne. Changez son attitude dans sa fiche : « Guerre » ou « Paix ».</li>') +
         '<li>Un monde qui garde un VI ou un VP ne se prend pas ainsi : il faut d’abord les détruire.</li>'
-        '<li>Traverser un monde où un autre joueur est en guerre expose à une embuscade, sauf s’il vous a déclaré allié.</li>'
+        '<li>Traverser un monde où un autre joueur est en guerre expose à une embuscade' + (" : aucune alliance n’est possible.</li>" if cruel else ", sauf s’il vous a déclaré allié.</li>") +
         '<li>Une flotte tire, se déplace, attaque avec des robots, largue une bombe ou est offerte : un seul de ces ordres par tour.</li></ul></section>'
         f'<section class="aide"><h2>Les sept classes</h2><p>Toutes, sauf le Robotron, perdent des points en détruisant des populations.{mine}</p>{class_list(known)}</section>'
         f'<section class="aide"><h2>Les mots du jeu</h2><dl>{words}</dl></section>'
-        f'<section class="aide"><h2>La recherche</h2>{_research(known)}</section>')
+        f'<section class="aide"><h2>La recherche</h2>{_research(known)}</section>'
+        + ("" if cruel else _CRUEL.format("")))

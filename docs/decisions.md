@@ -9625,6 +9625,53 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
   et une mine déjà avancée de sept tours par une MEVA garde au moins 1. Quand CAR baisse, ce qui ne tient plus à bord est perdu, au prorata (NBL-D464).
 - **Tests** : `tests/test_regles_code_source.py` (`ThingTests`), `tests/test_lobby.py`.
 
+## NBL-D468 — Le mode CRUEL (acceptée le 26 décembre 2026)
+
+- **Origine** : Jean-Baptiste : « En CRUEL, tout le monde joue Empereur, pas de diplomatie, 20 tours fixes, 8 joueurs. » Le code d'origine a ce mode (`PartieCRUEL`, `DiploInterdite`)
+  et un tirage de mondes à part dans son outil de création.
+- **Règle** : huit joueurs exactement, tous Empereurs ; le dernier tour est le vingtième, et tous le savent. Toutes les autres règles sont celles de `complet/1`.
+- **Code** : profil `cruel/1` ; `complete_supported` y est vrai. `--cruel` en ligne de commande.
+- **Gardés** (interprétation) : les trésors et La Chose, comme dans une partie standard ; l'administrateur peut retirer La Chose.
+- **Tests** : `tests/test_mode_cruel.py` ; parties entières avec `tests/parties_entieres_mesure.py --cruel`.
+
+## NBL-D469 — CRUEL : aucune diplomatie (acceptée le 26 décembre 2026)
+
+- **Code d'origine** : `DiploInterdite` refuse les déclarations d'allié et d'ennemi, de chargeur, de déchargeur et de pilleur, et les dons de flotte ou de monde.
+  Pour un joueur sans coéquipier, il refuse aussi les ordres « paix », « guerre » et « annuler mes embuscades » : seul le Jihad y échappe.
+- **Règle** : ces ordres ne sont ni proposés, ni acceptés à l'envoi, ni exécutés.
+- **Conséquence** : toute flotte reste en guerre, comme au départ, et embusque toujours.
+- **Restent possibles** : les notes privées sur les joueurs, et nommer un monde, comme dans l'original.
+- **Choix du projet** : la messagerie, les messages anonymes et la carte montrée à un autre joueur sont fermés aussi, puisque l'original interdisait la diplomatie que ces écrans servent.
+- **Tests** : `tests/test_mode_cruel.py` (`RulesTests`, `PlayedTests`).
+
+## NBL-D470 — CRUEL : répartition des ressources (acceptée le 26 décembre 2026)
+
+- **Source** : outil de création d'origine, tirage et harmonisation propres à CRUEL.
+- **Tirage d'un monde neutre** : plafond de 20 à 99 (3 sur 10), 70 à 149 (4), 120 à 199 (2) ou 150 à 299 (1) ; population de 3 au plafond moins un ; mines et MP comme dans une
+  partie standard ; industries (1 à 4) deux fois sur sept, toujours avec au moins un VI ou un VP et une mine.
+- **Égalité** : comptée sur les mondes à trois sauts au plus de chaque départ, sans ceux qui sont à trois sauts de deux départs : mêmes industries, même capacité minière,
+  populations à vingt près de la même cible ; trois flottes neutres à un saut, la moyenne à deux sauts, la moyenne à trois sauts (trois au moins).
+- **Écarts** : les flottes en trop sont toutes mises en réserve avant de compléter les autres départs, pour que la réserve suffise ; l'original en vide une partie d'abord, dans le même but.
+  Douze univers sont comparés, comme pour NBL-D466.
+- **Tests** : `tests/test_mode_cruel.py` (`StartTests`).
+
+## NBL-D471 — CRUEL : classement partiel (acceptée le 26 décembre 2026)
+
+- **Code d'origine** : aux tours 10 et 15, le compte rendu donne le score du premier et la place du joueur.
+- **Règle** : la même, dans « Vos points » du compte rendu. Le nom du premier n'est pas dit.
+- **Tests** : `tests/test_mode_cruel.py` (`PlayedTests`).
+
+## NBL-D472 — CRUEL : toujours une partie proposée (acceptée le 26 décembre 2026)
+
+- **Origine** : Jean-Baptiste : « Comme le mode normal, il y aura toujours une partie proposée aux joueurs (à côté de la partie standard). »
+- **Règle** : une partie CRUEL est toujours ouverte. L'inscription ne demande qu'un pseudonyme. Elle commence dès le huitième inscrit, sans délai ni minimum, et la suivante ouvre aussitôt.
+  Elle suit les réglages généraux pour la durée d'un tour seulement. Lancée de force, des absents tiennent les places vides.
+- **Historique** : le classement est lisible de tous ; les statistiques par classe et par joueur ne la comptent pas, car une seule classe y joue.
+- **Stockage** : valeur 2 dans la colonne `private`, qu'une version antérieure du site lit comme une partie privée. Une base existante reçoit sa première partie CRUEL à l'ouverture du site.
+- **Retour à une version antérieure** : elle ne sait pas lire une partie CRUEL commencée, qui s'arrête sans rien perdre et reprend avec la version nouvelle. Les autres parties continuent.
+  D'ici là, ne pas lancer ni annuler la partie CRUEL ouverte, que cette version montre comme privée.
+- **Tests** : `tests/test_mode_cruel.py` (`LobbyTests`), `tests/test_lobby.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

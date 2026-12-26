@@ -82,7 +82,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual({a for a in Action if action_supported(PROFILE, a)},
                          {a for a in Action if action_supported(BASE, a)} | {LR, UR})
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
-                    and n != "COMPLETE_PROFILE"] + [engine.Profile()]
+                    and n not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")] + [engine.Profile()]
         self.assertGreater(len(profiles), 98)
         for profile in profiles:
             # Le lot R9 (`robotron-tirs/1`, NBL-D145) reprend ce profil.
@@ -99,7 +99,7 @@ class ProfileTests(unittest.TestCase):
         # Matrice de main (c7d7fce) : prédicats `*_supported` et `action_supported` des profils existants. Le lot R8
         # n'en change aucun ; la nouvelle colonne n'est vraie que pour le nouveau profil.
         profiles = [getattr(engine, n) for n in sorted(dir(engine)) if n.endswith("_PROFILE")
-                    and n != "COMPLETE_PROFILE"] + [engine.Profile()]
+                    and n not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")] + [engine.Profile()]
         import inspect
         names = sorted(n for n in dir(engine) if n.endswith("_supported") and n != "action_supported"
                        and len(inspect.signature(getattr(engine, n)).parameters) == 1)

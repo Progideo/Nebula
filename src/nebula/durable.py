@@ -370,6 +370,14 @@ class DurableGame:
         app, _, _ = self._state()
         return app.replay(account, turn)
 
+    def is_cruel(self, account: str) -> bool:
+        app, _, _ = self._state()
+        return app.is_cruel(account)
+
+    def interim_standing(self, account: str, turn: int):
+        app, _, _ = self._state()
+        return app.interim_standing(account, turn)
+
     def authorize_exchange(self, account: str, recipients: tuple[str, ...]) -> None:
         app, _, _ = self._state()
         app.authorize_exchange(account, recipients)

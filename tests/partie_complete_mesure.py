@@ -96,7 +96,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from nebula.coloniser import (
-    COMPLETE_PROFILE, Action, Fleet, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, MiningWorld, Order, PlunderedWorld,
+    COMPLETE_PROFILE, CRUEL_PROFILE, Action, Fleet, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, MiningWorld, Order, PlunderedWorld,
     UnsupportedScenario, World, WorldNameOrder, _check_snapshot, frozen_names_supported, resolve_turn,
 )
 from nebula.fallback import resolve_turn as whole_turn
@@ -175,6 +175,16 @@ def draw_roles(rng, classes=CLASSES, fmt="petit"):
     roles = list(classes) + [rng.choice(classes) for _ in range(n - len(classes))]
     rng.shuffle(roles)
     return roles
+
+
+def make_cruel_start(seed):
+    """Départ réel d'une partie CRUEL (NBL-D468), avec ses trésors placés."""
+    from nebula.launch import CRUEL_PLAYERS, Seat, prepare_start
+    from nebula.treasure_setup import place_treasures
+    start, treasures = prepare_start(f"cruel-{seed}", tuple(Seat(f"c-J{i}", f"J{i}", "empereur") for i in range(CRUEL_PLAYERS)),
+                                     seed=seed, cruel=True)
+    state = pilot_snapshot(start, CRUEL_PROFILE, "v1", place_treasures(treasures, start))
+    return state, seed_treasure_reports(state, pilot_reports(start, CRUEL_PROFILE, state)), dict(start.bindings)
 
 
 def make_start(rng, seed, classes=CLASSES, fmt="petit", final_turn=None, treasures=False):

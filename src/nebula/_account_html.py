@@ -381,7 +381,11 @@ def points_section(desk) -> str:
             for name in names]
     rows.append(f'<tr class="total"><th scope="row">Total du tour</th><td>{score.delta:+d}</td>'
                 f'<td>{before.delta if before is not None else 0:+d}</td></tr>')
-    return (f"<h2>Vos points</h2><p><strong>{score.total} points</strong>, dont {score.delta:+d} ce tour.</p>"
+    interim = ""
+    if desk.interim is not None:
+        first, place = desk.interim
+        interim = f"<p>Score du premier : <strong>{first} points</strong>. Votre place : <strong>{place}{'re' if place == 1 else 'e'}</strong>.</p>"
+    return (f"<h2>Vos points</h2><p><strong>{score.total} points</strong>, dont {score.delta:+d} ce tour.</p>{interim}"
             + _table(["Motif", "Ce tour", "Tour précédent"], rows, "Vos points par motif"))
 
 

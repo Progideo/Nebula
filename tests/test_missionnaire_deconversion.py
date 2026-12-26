@@ -97,7 +97,7 @@ class ProfileTests(unittest.TestCase):
         self.assertFalse(CATALOGUE[PC].exclusive)
         # Aucun autre profil n'accepte les PC, hormis M6 et M7, qui reprennent M5.
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
-                    and n != "COMPLETE_PROFILE"] + [Profile()]
+                    and n not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")] + [Profile()]
         for profile in profiles:
             if profile not in (PROFILE, engine.MISSIONARY_PENALTIES_PROFILE, engine.MISSIONARY_JIHAD_PROFILE,
                                engine.MISSIONARY_CARGO_PROFILE, engine.MISSIONARY_WORLD_FIRE_PROFILE):

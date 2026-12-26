@@ -109,7 +109,7 @@ class LobbyTests(SiteCase):
         self.lobby.withdraw(self.account("j0"), 1)
         self.enroll(1)
         self.assertEqual(self.mails(), [])  # Une seule confirmation par partie.
-        (game, entry, removed), = self.lobby.for_player(self.account("j0"))
+        game, entry, removed = self.lobby.for_player(self.account("j0"))[0]
         self.assertEqual((game.count, entry.pseudonym, removed), (1, "Joueur 0", False))
 
     def test_saisies_refusees(self):
@@ -135,7 +135,7 @@ class LobbyTests(SiteCase):
         self.mails()
         self.assertEqual(self.site.launch(), [1])
         self.assertEqual(self.site.launch(), [])
-        first, second = sorted(self.lobby.games(), key=lambda g: g.id)
+        first, second = sorted((g for g in self.lobby.games() if not g.cruel), key=lambda g: g.id)
         self.assertEqual((first.state, first.count, first.turn, first.deadline),
                          (State.RUNNING, 8, 1, self.now + timedelta(days=2)))
         self.assertEqual((second.state, second.count, second.label), (State.OPEN, 0, "Partie n° 2"))
@@ -152,7 +152,7 @@ class LobbyTests(SiteCase):
         self.assertEqual(self.site.launch(), [])
         self.now += timedelta(seconds=1)
         self.assertEqual(self.site.launch(), [1])
-        game, entries, _, _ = self.lobby.roster(2)
+        game, entries, _, _ = self.lobby.roster(3)
         self.assertEqual([(e.pseudonym, e.minimum) for e, _ in entries], [("Joueur 7", 12), ("Joueur 8", 12)])
         self.assertEqual(game.opened, self.now)
         moved = [m for m in self.mails() if "reportée" in m.subject]
@@ -198,8 +198,8 @@ class LobbyTests(SiteCase):
         self.assertEqual(len(self.mails()), 9)
         with self.assertRaises(PlayerAccessDenied):
             self.enroll(1, start=20, game=number)
-        self.assertEqual([g.id for g, _, _ in self.lobby.for_player(self.account("j20"))], [1])
-        self.assertEqual([g.id for g, _, _ in self.lobby.for_player(self.account("j0"))], [1, number])
+        self.assertEqual([g.id for g, _, _ in self.lobby.for_player(self.account("j20"))], [1, 2])
+        self.assertEqual([g.id for g, _, _ in self.lobby.for_player(self.account("j0"))], [1, 2, number])
         self.enroll(6, game=number)
         with self.refused("pas_assez"):
             self.lobby.launch(number)
@@ -256,7 +256,7 @@ class LobbyTests(SiteCase):
         self.lobby.invite(number, ("j0@exemple.test",))
         self.lobby.cancel(number)
         self.assertEqual(["annulée" in m.subject for m in self.mails()], [False, True])
-        self.assertEqual([g.id for g, _, _ in self.lobby.for_player(self.account("j0"))], [1])
+        self.assertEqual([g.id for g, _, _ in self.lobby.for_player(self.account("j0"))], [1, 2])
         for call in (self.lobby.cancel, self.lobby.launch):
             with self.refused("trop_tard"):
                 call(number)
@@ -275,7 +275,7 @@ class LobbyTests(SiteCase):
         self.assertEqual(self.site.launch(), [1])
         game, following = self.lobby.roster(1)[0], self.lobby.public_game()
         self.assertEqual((game.state, game.count, game.absent), (State.RUNNING, 9, 0))
-        self.assertEqual((following.id, following.count, following.label), (2, 0, "Partie n° 2"))
+        self.assertEqual((following.id, following.count, following.label), (3, 0, "Partie n° 2"))
         mails = self.mails()
         self.assertEqual(len(mails), 10)  # Neuf inscrits et l'administrateur.
         self.assertEqual(sum("moins de joueurs que votre minimum de 20" in m.body for m in mails), 8)
@@ -464,7 +464,7 @@ class AdministratorTests(SiteCase):
             access.operator_link(account)
         access.queue_mail(account, "Avis", "Texte")
         self.assertEqual({m.address for m in self.mails()}, {"j1@exemple.test"})
-        self.assertEqual([game.count for game in self.lobby.games()], [0, 1])
+        self.assertEqual([game.count for game in self.lobby.games() if not game.cruel], [0, 1])
         with self.refused("invite_bloque"):
             self.lobby.invite(private, ("j0@exemple.test", "j5@exemple.test"))
         with self.assertRaises(PlayerAccessDenied):  # Même si sa demande était déjà en route.
@@ -478,7 +478,7 @@ class AdministratorTests(SiteCase):
         self.assertEqual(self.mails(), [])
         self.now += timedelta(minutes=2)
         self.assertTrue(access.request_link("j0@exemple.test", URL, signup=True))
-        self.assertEqual(len(self.lobby.for_player(account)), 1)  # Ni l'inscription ni l'invitation ne reviennent.
+        self.assertEqual([game.id for game, _, _ in self.lobby.for_player(account)], [1, 2])  # Ni l'inscription ni l'invitation ne reviennent.
 
     def test_un_courriel_en_cours_d_envoi_n_est_pas_repris(self):
         self.enroll(1)
@@ -524,8 +524,8 @@ class GamesTests(SiteCase):
         self.lobby.configure(Rules(turn_days=1, delay_days=1, minimum=7, maximum=7))
         self.enroll(7)
         self.site.launch()
-        self.enroll(7, start=3, game=2)  # Quatre joueurs sont dans les deux parties.
-        self.assertEqual(self.site.launch(), [2])
+        self.enroll(7, start=3, game=3)  # Quatre joueurs sont dans les deux parties.
+        self.assertEqual(self.site.launch(), [3])
         self.mails()
         self.now += timedelta(days=1)
         real = service.advance
@@ -536,7 +536,7 @@ class GamesTests(SiteCase):
             return real(folder, **options)
         with patch.object(service, "advance", broken), self.assertLogs("nebula", "ERROR"):
             self.site.advance()
-        self.assertEqual([(g.id, g.turn) for g in self.lobby.games()], [(3, None), (2, 2), (1, 1)])
+        self.assertEqual([(g.id, g.turn) for g in self.lobby.games()], [(4, None), (3, 2), (2, None), (1, 1)])
         mails = self.mails()
         # NBL-D417 : l'administrateur apprend la panne par courriel, sans attendre de lire le journal.
         alert = [m for m in mails if m.address == ADMIN]
@@ -545,7 +545,7 @@ class GamesTests(SiteCase):
         mails = [m for m in mails if m.address != ADMIN]
         self.assertEqual(len(mails), 7)
         self.assertTrue(all(m.subject.startswith("Nebula, Partie n° 2 : le rapport du tour 1") for m in mails))
-        self.assertIn(f"{URL}/partie/2/", mails[0].body)
+        self.assertIn(f"{URL}/partie/3/", mails[0].body)
         with patch.object(service, "advance", broken), self.assertLogs("nebula", "ERROR"):
             self.site.advance()
         self.assertEqual(self.mails(), [])  # Une seule alerte par tour, même si la panne dure.
@@ -821,7 +821,7 @@ class ShelfTests(SiteCase):
         self.lobby.record_results(1, self.standings, self.players)
 
     def ids(self, account):
-        return [game.id for game, _, _ in self.lobby.for_player(account)]
+        return [game.id for game, _, _ in self.lobby.for_player(account) if not game.cruel]
 
     def test_archiver_puis_remettre(self):
         j0 = self.account("j0")
@@ -832,13 +832,13 @@ class ShelfTests(SiteCase):
             self.lobby.archive(2)  # Une partie ouverte ne s'archive pas.
         self.lobby.archive(1)
         self.lobby.archive(1)
-        self.assertEqual(self.ids(j0), [2])
+        self.assertEqual(self.ids(j0), [3])
         self.assertTrue(self.lobby.plays(j0, 1))  # Toujours lisible, depuis l'historique.
         self.assertEqual([game.id for game, _ in self.lobby.history(j0)], [1])
         self.site.launch()
         self.assertTrue(self.site.game_folder(1).exists())
         self.lobby.unarchive(1)
-        self.assertEqual(self.ids(j0), [1, 2])
+        self.assertEqual(self.ids(j0), [1, 3])
 
     def test_supprimer_en_gardant_le_classement(self):
         self.record()
@@ -849,7 +849,7 @@ class ShelfTests(SiteCase):
         self.assertTrue(self.lobby.plays(j0, 1))
         self.lobby.erase(1, "  partie N° 1 ", keep=True)
         self.assertFalse(self.lobby.plays(j0, 1))
-        self.assertEqual(self.ids(j0), [2])
+        self.assertEqual(self.ids(j0), [3])
         self.assertEqual([(game.id, len(final)) for game, final in self.lobby.history(j0)], [(1, 7)])
         self.assertEqual(len(self.lobby.public_results()), 7)
         self.assertEqual(self.site.access.address(gone), None)  # Sa place gardée n'a plus de raison d'être.
@@ -868,7 +868,7 @@ class ShelfTests(SiteCase):
         self.site.launch()
         self.assertFalse(self.site.game_folder(1).exists())
         self.site.advance()
-        self.assertEqual(self.lobby.create_private("Autre", 1, 7, 7), 3)
+        self.assertEqual(self.lobby.create_private("Autre", 1, 7, 7), 4)
 
     def test_supprimer_avec_le_classement(self):
         self.record()
@@ -1111,11 +1111,11 @@ class WebTests(SiteCase):
     def test_parcours_d_une_partie_privee(self):
         admin = self.login(ADMIN)
         made = self.post(admin, "/admin/creer", page="/admin", nom="Entre <amis>", jours="1", minimum="7", maximum="7", mondes="16")
-        self.assertEqual(made["headers"]["Location"], "/admin/partie?id=2&avis=creee")
-        place = dict(page="/admin/partie", query="id=2", partie="2")
-        self.assertIn("Remettre La Chose", self.call("/admin/partie", cookie=admin, query="id=2")["body"])  # Case non cochée.
-        self.assertEqual(self.post(admin, "/admin/chose", chose="oui", **place)["headers"]["Location"], "/admin/partie?id=2&avis=chose")
-        self.assertIn("Retirer La Chose", self.call("/admin/partie", cookie=admin, query="id=2")["body"])
+        self.assertEqual(made["headers"]["Location"], "/admin/partie?id=3&avis=creee")
+        place = dict(page="/admin/partie", query="id=3", partie="3")
+        self.assertIn("Remettre La Chose", self.call("/admin/partie", cookie=admin, query="id=3")["body"])  # Case non cochée.
+        self.assertEqual(self.post(admin, "/admin/chose", chose="oui", **place)["headers"]["Location"], "/admin/partie?id=3&avis=chose")
+        self.assertIn("Retirer La Chose", self.call("/admin/partie", cookie=admin, query="id=3")["body"])
         self.assertIn('name="chose" value="oui" checked', self.call("/admin", cookie=admin)["body"])
         invited = " ".join(f"j{i}@exemple.test" for i in range(7)) + ",\nj9@exemple.test"
         self.assertEqual(self.post(admin, "/admin/inviter", adresses=invited, **place)["status"], 303)
@@ -1123,26 +1123,26 @@ class WebTests(SiteCase):
         self.assertEqual(wrong["status"], 400)
         self.assertIn(">rien</textarea>", wrong["body"])
         self.assertEqual(self.post(admin, "/admin/retirer", compte=self.account("j9"), **place)["status"], 303)
-        self.enroll(7, game=2)
-        page = self.call("/admin/partie", cookie=admin, query="id=2")["body"]
+        self.enroll(7, game=3)
+        page = self.call("/admin/partie", cookie=admin, query="id=3")["body"]
         self.assertIn("Entre &lt;amis&gt;", page)
         self.assertIn("j3@exemple.test", page)
         self.assertEqual(self.post(admin, "/admin/lancer", **place)["status"], 404)  # Sans la case cochée.
         self.assertEqual(self.post(admin, "/admin/lancer", confirmer="oui", inscrits="7", **place)["status"], 303)
         self.site.launch()
         player, stranger = self.login("j3@exemple.test"), self.login("j9@exemple.test")
-        self.assertIn('href="/partie/2/"', self.call("/", cookie=player)["body"])
-        self.assertEqual(self.call("/partie/2/", cookie=player)["headers"]["Location"], "/partie/2/carte")
-        board = self.call("/partie/2/carte", cookie=player)
+        self.assertIn('href="/partie/3/"', self.call("/", cookie=player)["body"])
+        self.assertEqual(self.call("/partie/3/", cookie=player)["headers"]["Location"], "/partie/3/carte")
+        board = self.call("/partie/3/carte", cookie=player)
         self.assertEqual(board["status"], 200)
         self.assertIn('<a href="/">Mes parties</a>', board["body"])
         self.assertIn('action="/deconnexion"', board["body"])
         self.assertIn("Joueur 3", board["body"])
         self.assertNotIn("Joueur 4", board["body"])
         for path in ("envoi", "joueurs", "messages", "simulateur", "fichiers"):
-            self.assertEqual(self.call(f"/partie/2/{path}", cookie=player)["status"], 200, path)
+            self.assertEqual(self.call(f"/partie/3/{path}", cookie=player)["status"], 200, path)
         for who in (stranger, admin):  # L'administrateur ne voit pas le jeu des autres.
-            self.assertEqual(self.call("/partie/2/carte", cookie=who)["status"], 404)
+            self.assertEqual(self.call("/partie/3/carte", cookie=who)["status"], 404)
         for path in ("/partie/02/carte", "/partie/9/carte", "/partie/2", "/partie/x/", "/partie/²/"):
             self.assertEqual(self.call(path, cookie=player)["status"], 404, path)
 

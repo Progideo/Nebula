@@ -39,7 +39,7 @@ def predicates():
 
 def existing_profiles():
     return [v for n, v in vars(C).items() if n.endswith("_PROFILE") and isinstance(v, C.Profile)
-            and v != COMPLETE_PROFILE] + [C.Profile()]
+            and not C.complete_supported(v)] + [C.Profile()]
 
 
 def start(seed=11, classes=M.CLASSES):
@@ -87,7 +87,7 @@ class ProfileTests(unittest.TestCase):
         self.assertTrue(all(v is True for k, v in rows["COMPLETE_PROFILE"].items()
                             if k not in ("slice", "_combat_player_type", "_blockade_rules")))
         self.assertTrue(all(row["complete_supported"] is False for name, row in rows.items()
-                            if name != "COMPLETE_PROFILE"))
+                            if name not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")))
 
     def test_matrix_compare(self):
         same = {"P": {"slice": "a", "x_supported": True}}

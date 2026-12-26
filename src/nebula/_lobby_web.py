@@ -16,6 +16,7 @@ from ._history import game_body, history_body
 from .access import INVITE, PER_SITE, AccessStorageError
 from .durable import DurabilityError
 from .launch import (
+    CRUEL_PLAYERS, CRUEL_TURNS,
     MAX_PLAYERS, MAX_TURNS, MAX_WORLDS_PER_PLAYER, MIN_PLAYERS, MIN_TURNS, MIN_WORLDS_PER_PLAYER, WORLDS_PER_PLAYER,
 )
 from .lobby import (
@@ -52,6 +53,8 @@ _NOTICES = {
 }
 _THING = ("Ce trésor agit au hasard, un tour sur deux chez un joueur : il change son monde ou ses technologies, déplace ses points de "
           "1 000 au plus, ou s’en va ailleurs.")
+_CRUEL = (f"{CRUEL_PLAYERS} joueurs, tous Empereurs, {CRUEL_TURNS} tours, sans aucune diplomatie : ni alliance, ni cadeau, ni message, ni carte "
+          "partagée. Les départs sont aussi égaux que possible, et les mondes plus peuplés.")
 _DELETION = {
     "supprimer_administrateur": "Un administrateur ne supprime pas son compte : un autre administrateur doit d’abord lui retirer ce droit.",
     "supprimer_en_partie": "Vous jouez une partie en cours : votre compte y tient une place. Il pourra être supprimé à la fin "
@@ -85,6 +88,10 @@ _ERRORS = {
     "nom_different": "Le nom saisi n’est pas celui de la partie. Rien n’a été supprimé.",
     "pas_assez": "Le nombre d’inscrits ne permet pas de lancer cette partie.",
 }
+
+
+def _kind(game: Game) -> str:
+    return "CRUEL" if game.cruel else "privée" if game.private else "publique"
 
 
 def _pace(days: int) -> str:
@@ -219,6 +226,9 @@ class LobbyPages:
     def _enroll(self, account, fields):
         number = _number(fields["partie"])
         minimum = self._count(fields, "minimum", "minimum") if "minimum" in fields else None
+        if fields.keys() == {"partie", "pseudonyme"}:  # Une partie CRUEL ne demande rien d'autre ; ailleurs, les classes manquent.
+            self._lobby.enroll(account, number, fields["pseudonyme"])
+            return "/?avis=inscrit"
         self._lobby.enroll(account, number, fields["pseudonyme"],
                            tuple(fields[f"classe{rank}"] for rank in range(1, CHOICES + 1)),
                            self._count(fields, "tour_final", "tour_final"), minimum)
@@ -387,7 +397,9 @@ class LobbyPages:
                 f'{plural(game.count, "joueur")}{f" et {plural(game.absent, "absent")}" if game.absent else ""}{when}</p>')
 
     def _open_game(self, account: str, game: Game, entry: Optional[Entry], removed: bool, typed: Optional[dict]) -> str:
-        if game.due is None:
+        if game.cruel:
+            start = f"{_CRUEL} Elle commence dès qu’elle réunit {CRUEL_PLAYERS} joueurs."
+        elif game.due is None:
             start = "Partie privée sur invitation. L’administrateur la lance quand il le décide."
         else:
             start = (f"Elle commence dès qu’elle réunit {game.maximum} joueurs. À partir du {_time(game.due)}, elle commence "
@@ -415,12 +427,12 @@ class LobbyPages:
         form = self._form(account, "/inscription", (
             f'{_hidden(partie=game.id)}<fieldset><legend>Votre personnage</legend><label>Pseudonyme <input type="text" '
             f'name="pseudonyme" value="{escape(str(typed.get("pseudonyme", "")), quote=True)}" maxlength="{PSEUDONYM_LIMIT}" '
-            f'autocomplete="off" required></label>{roles}'
-            + f'<details><summary>Quelle classe choisir ?</summary>{class_list()}</details>'
+            f'autocomplete="off" required></label>'
+            + ("</fieldset>" if game.cruel else f'{roles}<details><summary>Quelle classe choisir ?</summary>{class_list()}</details>'
             + _number_field("tour_final", f"Dernier tour souhaité ({MIN_TURNS} à {MAX_TURNS})",
                             typed.get("tour_final", _DEFAULT_TURNS), MIN_TURNS, MAX_TURNS)
             + "<p class=\"muted\">Votre première classe vous est donnée autant que possible : les sept classes sont réparties "
-            f"également. Le dernier tour est la moyenne des souhaits et reste secret.</p></fieldset>{least}"),
+            f"également. Le dernier tour est la moyenne des souhaits et reste secret.</p></fieldset>{least}")),
             "M’inscrire" if entry is None else "Enregistrer mes choix")
         leave = "" if entry is None else self._form(account, "/retrait", _hidden(partie=game.id), "Me désinscrire", style="discret")
         state = "" if entry is None else '<p class="avis ok">Vous êtes inscrit.</p>'
@@ -451,7 +463,7 @@ class LobbyPages:
             f"La Chose</label><p class=\"muted\">{_THING}</p></fieldset>"), "Créer la partie privée")
         games = self._lobby.games()
         rows = "".join(
-            f'<tr><td><a href="{self._home}/admin/partie?id={g.id}">{escape(g.label)}</a></td><td>{"Privée" if g.private else "Publique"}</td>'
+            f'<tr><td><a href="{self._home}/admin/partie?id={g.id}">{escape(g.label)}</a></td><td>{_kind(g)[0].upper()}{_kind(g)[1:]}</td>'
             f'<td>{_STATES[g.state]}</td><td>{g.count} / {g.maximum}</td><td>{"" if g.turn is None else g.turn}</td></tr>'
             for g in games if g.shelved is None)
         put_away = "".join(f'<li><a href="{self._home}/admin/partie?id={g.id}">{escape(g.label)}</a></li>' for g in games if g.shelved == ARCHIVED)
@@ -475,7 +487,7 @@ class LobbyPages:
             '<section><h2>Parties</h2><div class="tableau"><table><thead><tr><th>Nom</th><th>Type</th><th>État</th><th>Joueurs</th>'
             f'<th>Tour</th></tr></thead><tbody>{rows}</tbody></table></div>{put_away}</section>'
             '<section class="enrollment"><h2>Réglages généraux</h2><p class="muted">Ils valent pour la partie publique ouverte et les '
-            'suivantes. Une partie commencée garde les siens. Le délai compte depuis l’ouverture des inscriptions.</p>'
+            'suivantes. Une partie commencée garde les siens. La partie CRUEL n’en suit que la durée d’un tour. Le délai compte depuis l’ouverture des inscriptions.</p>'
             f'{settings}</section><section class="enrollment"><h2>Nouvelle partie privée</h2>{create}</section>'
             '<section class="enrollment"><h2>Administrateurs</h2><p class="muted">Ils ont tous les mêmes droits, y compris celui '
             f'd’en ajouter ou d’en retirer.</p>{people}{address_form("/admin/nommer", "Ajouter cet administrateur")}</section>'
@@ -539,17 +551,17 @@ class LobbyPages:
         rows = "".join(
             f"<tr><td>{escape(address)}</td><td>{escape(e.pseudonym)}</td>"
             f'<td>{", ".join(role.capitalize() for role in e.roles) if waiting else e.role.capitalize() if game.state is State.ENDED else "masquées"}</td>'
-            f'<td>{"" if game.private else e.minimum}</td><td>{button("/admin/retirer", e.account, "Retirer")}</td></tr>' for e, address in entries)
+            f'<td>{"" if game.private or game.cruel else e.minimum}</td><td>{button("/admin/retirer", e.account, "Retirer")}</td></tr>' for e, address in entries)
         final = self._lobby.results(number)
         ranking = "" if not final else ("<section><h2>Classement final</h2>" + standings_table(final) + "</section>")
         state = "Supprimée" if game.shelved == ERASED else _STATES[game.state] + (", archivée" if game.shelved == ARCHIVED else "")
-        body = (f'<p>{state} · {"partie privée" if game.private else "partie publique"} · {game.count} sur '
+        body = (f'<p>{state} · partie {_kind(game)} · {game.count} sur '
                 f'{game.maximum} joueurs{f" et {plural(game.absent, "absent")}" if game.absent else ""}, {game.minimum} au minimum · {_pace(game.turn_days)}'
                 + (f" · départ possible dès le {_time(game.due)}" if game.due is not None else "")
                 + (f" · tour {game.turn}, clôture le {_time(game.deadline)}" if game.state is State.RUNNING else "") + "</p>"
                 + ranking + '<section><h2>Inscrits</h2>' + (
                     '<div class="tableau"><table><thead><tr><th>Adresse</th><th>Pseudonyme</th><th>Classes</th>'
-                    f'<th>{"" if game.private else "Minimum"}</th><th></th></tr></thead><tbody>{rows}</tbody></table></div>'
+                    f'<th>{"" if game.private or game.cruel else "Minimum"}</th><th></th></tr></thead><tbody>{rows}</tbody></table></div>'
                     if entries else "<p>Aucun inscrit pour l’instant.</p>") + "</section>")
         if waiting and game.private:
             text = "" if typed is None else escape(typed.get("adresses", ""))
@@ -588,13 +600,14 @@ class LobbyPages:
                 body += confirmed("/admin/lancer", f"Commencer avec {plural(game.count, 'joueur')}", "Lancer la partie",
                                   inscrits=game.count)
             else:
-                missing = max(0, MIN_PLAYERS - game.count)
+                missing = max(0, game.places - game.count)
                 body += (f"<p>Il faut {game.minimum} inscrits au moins pour lancer la partie.</p>" if game.private else
+                         f"<p>Cette partie commence d’elle-même dès qu’elle réunit {CRUEL_PLAYERS} joueurs.</p>" if game.cruel else
                          "<p>Cette partie commence d’elle-même quand ses conditions sont réunies.</p>")
                 body += "<p>Pour un essai, vous pouvez forcer le départ dès un inscrit" + (
-                    "." if game.private else ". Tous les inscrits commencent alors, même ceux qui voulaient plus de joueurs, et une "
+                    "." if game.private else ". Une nouvelle partie CRUEL ouvre aussitôt." if game.cruel else ". Tous les inscrits commencent alors, même ceux qui voulaient plus de joueurs, et une "
                     "nouvelle partie publique ouvre.") + (
-                    f" Il y a toujours {MIN_PLAYERS} départs : les places vides sont tenues par des absents, qui ne donnent jamais "
+                    f" Il y a toujours {game.places} départs : les places vides sont tenues par des absents, qui ne donnent jamais "
                     "d’ordres." if missing else "") + "</p>"
                 if game.count:
                     body += confirmed("/admin/lancer", f"Forcer le départ avec {plural(game.count, 'joueur')}" + (

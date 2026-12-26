@@ -9,6 +9,7 @@ from random import Random
 from secrets import randbits, token_hex
 from typing import Optional
 
+from ._start_cruel import draw_world, level_cruel, share_cruel_fleets
 from ._start_balance import level_worlds, share_fleets, surroundings, worth
 from .archive_galaxy import generate_archive_galaxy
 from .coloniser import Fleet, World
@@ -24,6 +25,7 @@ MIN_PLAYERS, MAX_PLAYERS = 7, 24
 WORLDS_PER_PLAYER = 21
 MIN_WORLDS_PER_PLAYER, MAX_WORLDS_PER_PLAYER = 16, 30
 MIN_TURNS, MAX_TURNS = 10, 40
+CRUEL_PLAYERS, CRUEL_TURNS, CRUEL_ROLE = 8, 20, "empereur"  # Mode CRUEL (NBL-D468).
 _MAPS = 12  # Univers comparés ; le plus égal entre les joueurs est gardé.
 _ATTEMPTS = 200
 _HOME = Resources(50, 100, 30, 30, 2, 1, 1)  # R02 § III.2 p. 9 et toutes les archives.
@@ -70,15 +72,20 @@ def _draw(world: World, rng: Random) -> World:
                    mining_capacity=rng.choices(range(len(_MINES)), _MINES)[0])
 
 
-def _furnish(start: StartDossier, rng: Random) -> StartDossier:
+def _furnish(start: StartDossier, rng: Random, cruel: bool = False) -> StartDossier:
     """Mondes neutres peuplés et flottes neutres vides, réparties également entre les joueurs. Une flotte par monde en tout."""
-    worlds = {w.id: _draw(w, rng) if w.owner is None and w.kind == "ordinaire" else w for w in start.worlds}
+    draw = draw_world if cruel else _draw
+    worlds = {w.id: draw(w, rng) if w.owner is None and w.kind == "ordinaire" else w for w in start.worlds}
     neutral = [w.id for w in worlds.values() if w.owner is None and w.kind == "ordinaire"]
     fleets = list(start.fleets)
     fleets += [Fleet(f"neutre-{i}", None, rng.choice(neutral), 0, 0, 0, peaceful=False)
                for i in range(len(worlds) - len(fleets))]
-    fleets = share_fleets(start.galaxy, fleets, neutral, rng)
-    level_worlds(start.galaxy, worlds, fleets, lambda world: _draw(world, rng))
+    if cruel:
+        fleets = share_cruel_fleets(start.galaxy, fleets, neutral, rng)
+        level_cruel(start.galaxy, worlds, rng)
+    else:
+        fleets = share_fleets(start.galaxy, fleets, neutral, rng)
+        level_worlds(start.galaxy, worlds, fleets, lambda world: draw(world, rng))
     # Numéros tirés au sort : `départ-rang` donnerait le monde de départ à quiconque croise une flotte.
     numbers = rng.sample(range(101, 101 + len(fleets)), len(fleets))
     new = {fleet.id: str(number) for fleet, number in zip(fleets, numbers)}
@@ -100,10 +107,15 @@ def _spread(start: StartDossier) -> float:
 
 
 def prepare_start(game: str, seats: tuple[Seat, ...], *, worlds: Optional[int] = None,
-                  seed: Optional[int] = None, thing: bool = True) -> tuple[StartDossier, TreasureSetup]:
-    """Dossier privé et trésors d'une partie automatique. `seed` sert aux essais ; sinon le tirage est secret."""
+                  seed: Optional[int] = None, thing: bool = True, cruel: bool = False) -> tuple[StartDossier, TreasureSetup]:
+    """Dossier privé et trésors d'une partie automatique. `seed` sert aux essais ; sinon le tirage est secret.
+
+    `cruel` : huit Empereurs, vingt tours, et la répartition propre à ce mode (NBL-D468, NBL-D470)."""
     count = len(seats)
-    if not MIN_PLAYERS <= count <= MAX_PLAYERS or {seat.role for seat in seats} != CLASSIC_ROLES:
+    if cruel:
+        if count != CRUEL_PLAYERS or {(seat.role, seat.final_turn) for seat in seats} != {(CRUEL_ROLE, CRUEL_TURNS)}:
+            raise ValueError("huit_empereurs_et_vingt_tours_requis")
+    elif not MIN_PLAYERS <= count <= MAX_PLAYERS or {seat.role for seat in seats} != CLASSIC_ROLES:
         raise ValueError(f"sept_classes_et_{MIN_PLAYERS}_a_{MAX_PLAYERS}_joueurs_requis")
     worlds = WORLDS_PER_PLAYER * count if worlds is None else worlds
     if type(worlds) is not int or not MIN_WORLDS_PER_PLAYER * count <= worlds <= MAX_WORLDS_PER_PLAYER * count:
@@ -119,7 +131,7 @@ def prepare_start(game: str, seats: tuple[Seat, ...], *, worlds: Optional[int] =
         except GalaxyError:
             continue
         homes = rng.sample(draft.starts, count)
-        start = _furnish(freeze_start(draft, settings, entries, tuple(zip((s.pseudonym for s in seats), homes))), rng)
+        start = _furnish(freeze_start(draft, settings, entries, tuple(zip((s.pseudonym for s in seats), homes))), rng, cruel)
         spread = _spread(start)
         if best is None or spread < best[0]:
             best = spread, start

@@ -81,7 +81,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual({CATALOGUE[a].phase for a in (EN, EC, EP)}, {"5"})
         # Aucun autre profil n’accepte « E x C » ou « E x P », hormis M5, M6 et M7, qui reprennent M4.
         profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
-                    and n != "COMPLETE_PROFILE"] + [Profile()]
+                    and n not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")] + [Profile()]
         for profile in profiles:
             if profile not in (PROFILE, engine.MISSIONARY_DECONVERSION_PROFILE, engine.MISSIONARY_PENALTIES_PROFILE,
                                engine.MISSIONARY_JIHAD_PROFILE, engine.MISSIONARY_CARGO_PROFILE,

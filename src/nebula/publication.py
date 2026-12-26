@@ -22,6 +22,9 @@ from .treasure_inventory import TreasureLocation
 from .treasure_scores import museum_points
 
 
+INTERIM_TURNS = (10, 15)  # Classement partiel d'une partie CRUEL, comme dans l'original (NBL-D471).
+
+
 class PlayerAccessDenied(PermissionError):
     """Même refus pour un objet absent, non publié ou non autorisé."""
 
@@ -400,6 +403,15 @@ class GamePublication:
                 sum(other.total == score.total for other in scores) > 1,
                 tuple(result.score(score.player).total for result in turns),
             ) for score in sorted(scores, key=lambda score: (-score.total, score.player)))
+
+    def interim_standing(self, account: str, turn: int) -> Optional[tuple[int, int]]:
+        """Score du premier et place du joueur à la fin d'un tour publié de `INTERIM_TURNS` ; l'appelant dit si la partie le permet."""
+        player = self._pseudonym(account)
+        with self._lock:
+            if turn not in INTERIM_TURNS or turn not in self._published or turn not in self._resolved:
+                return None
+            totals = {score.player: score.total for score in self._resolved[turn].result.scores}
+        return max(totals.values()), 1 + sum(total > totals[player] for total in totals.values())
 
     def final_standings(self, account: str) -> Optional[tuple[Standing, ...]]:
         """Le classement final, pour un joueur de la partie seulement."""
