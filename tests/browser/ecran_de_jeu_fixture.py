@@ -1,7 +1,7 @@
 """Partie fictive du service, servie en local pour la recette navigateur de l'écran de jeu (NBL-D370).
 
 PYTHONPATH=src:tests python3 -u tests/browser/ecran_de_jeu_fixture.py
-Affiche deux liens de connexion du même joueur, puis sert jusqu'à la fermeture de l'entrée standard. Aucun courriel.
+Affiche le lien d'un joueur pour choisir son mot de passe, puis son adresse, et sert jusqu'à la fermeture de l'entrée standard. Aucun courriel.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -24,8 +24,8 @@ def main():
             create_game(folder, Settings("recette", base, 72), PLAYERS, datetime.now(timezone.utc) + timedelta(days=2), seed=3)
             server.set_app(build_site(folder))
             Thread(target=server.serve_forever, daemon=True).start()
-            for _ in range(2):
-                print(entry_link(folder, "Ariane"), flush=True)
+            print(entry_link(folder, "Ariane"), flush=True)
+            print(next(p["courriel"] for p in PLAYERS if p["pseudonyme"] == "Ariane"), flush=True)
             sys.stdin.read()
             server.shutdown()
 
