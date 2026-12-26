@@ -56,7 +56,7 @@ class PlayedGame(unittest.TestCase):
 
 
 class FriendlyPassageTests(PlayedGame):
-    SEED = 4  # Des mondes protégés y sont vus à deux sauts d'une flotte.
+    SEED = 2  # Des mondes protégés y sont vus à deux sauts d'une flotte.
 
     def test_les_protections_d_un_ami_laissent_passer(self):
         """Un trajet par un monde protégé : embuscade d'un inconnu, passage libre chez qui est noté sûr ou déclaré allié."""

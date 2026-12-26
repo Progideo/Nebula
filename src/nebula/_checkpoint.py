@@ -17,7 +17,7 @@ from .coloniser import (
     FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome, PhaseFrame, Player, PlunderedMiningWorld,
     PlunderedNamedWorld, PlunderedWorld, Profile, NamedMiningWorld, PlunderedNamedMiningWorld, ResearchPlayer,
     Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder, ali_intelligence_supported,
-    frozen_names_supported, order_shape, published_names_supported, treasure_load_conflicts,
+    complete_supported, frozen_names_supported, order_shape, published_names_supported, treasure_load_conflicts,
     treasure_transfer_supported, treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported,
     treasure_web_supported,
 )
@@ -432,7 +432,8 @@ def _restore_submissions(app, turn, record):
         if treasure_web_supported(turn.initial.profile):
             orders = tuple(o for o in entry.orders if o.action in (Action.LOAD_TREASURE, Action.UNLOAD_TREASURE))
             report = app._publication._published[number - 1][entry.player]
-            _require(not treasure_unload_conflicts(orders) and not treasure_load_conflicts(orders)
+            _require(not treasure_unload_conflicts(orders)
+                     and (complete_supported(turn.initial.profile) or not treasure_load_conflicts(orders))  # NBL-D482.
                      and all(treasure_order_available(report, order) for order in orders))
         elif treasure_unload_supported(turn.initial.profile):
             _require(not treasure_unload_conflicts(entry.orders)

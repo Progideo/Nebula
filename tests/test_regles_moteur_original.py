@@ -286,7 +286,7 @@ class CargoRightTests(OriginalCase):
         mixed = Order("a", self.pirate, A.LOAD_POPULATIONS, self.raider, None, 9)
         self.assertEqual(self.held(self.play(state, mixed)[2]), (9, 0))
 
-    def test_plusieurs_joueurs_se_partagent_la_population_chargeable(self):
+    def test_plusieurs_joueurs_chargent_dans_l_ordre_de_saisie(self):  # NBL-D480
         ships = (replace(self.ark, vc=30), Fleet(self.raider, self.pirate, self.home, 30, 0, 0, True),
                  Fleet(self.guard, self.empire, self.home, 30, 0, 0, True))
         state = self.build(self.flock, *ships, **self.faithful, **self.grants(self.missionary, self.pirate))
@@ -295,10 +295,8 @@ class CargoRightTests(OriginalCase):
                   Order("c", self.empire, A.LOAD_POPULATION, self.guard))
         result = resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(5))
         taken = {c.fleet: c.count for c in result.population_cargo}
-        self.assertLessEqual(sum(self.held(result)), 20)  # Le monde peut être vidé (NBL-D447).
-        self.assertEqual(sum(taken.values()), 12)  # Tous les non-convertis, sans que l'ordre des joueurs compte.
-        self.assertEqual({c.fleet for c in result.convert_cargo}, {self.scout})
-        self.assertTrue(all(taken.get(f.id) for f in ships))
+        self.assertEqual(taken, {self.scout: 12})  # Le premier vide le monde (NBL-D447), les autres n'ont plus rien.
+        self.assertEqual([(c.fleet, c.count) for c in result.convert_cargo], [(self.scout, 8)])
         swapped = tuple(replace(o, id=i) for o, i in zip(orders, "cba"))
         again = resolve_turn(state, M.frozen(state, swapped), M.rm.seeded_draws(5))
         self.assertEqual((again.population_cargo, again.convert_cargo), (result.population_cargo, result.convert_cargo))

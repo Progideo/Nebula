@@ -65,16 +65,16 @@ class CargoLossTests(L1.RulesCase):
         fleet, living, result = self.separate(probe, mp=0, people=6, robots=0)
         self.assertEqual((living, self.lost(result, "perte_n_sondage")), (5, 1))
 
-    def test_decharger_apres_un_sondage_prend_ce_qui_reste(self):
+    def test_decharger_apres_un_sondage_prend_toute_la_cargaison(self):  # NBL-D488
         probe = Order("s", "", A.PROBE_VC, "F", self.near)
         fleet, living, result = self.separate(probe, Order("d", "", A.UNLOAD_POPULATION, "F", None, 6), mp=0, people=6,
                                               robots=0)
-        self.assertEqual((living, self.lost(result, "dechargement_populations")), (0, 5))
+        self.assertEqual((living, self.lost(result, "dechargement_populations")), (0, 6))
         fleet, _, result = self.separate(probe, Order("d", "", A.UNLOAD_MP, "F", None, 6), mp=6, people=0, robots=0)
-        self.assertEqual((fleet.cargo_mp, self.lost(result, "dechargement_mp")), (0, 5))
+        self.assertEqual((fleet.cargo_mp, self.lost(result, "dechargement_mp")), (0, 6))
         deconvert = Order("d", "", A.UNLOAD_PC, "F", None, 6)
         fleet, _, result = self.separate(probe, deconvert, mp=6, people=0, robots=0)
-        self.assertEqual((fleet.cargo_mp, self.lost(result, "dechargement_pc")), (0, 5))
+        self.assertEqual((fleet.cargo_mp, self.lost(result, "dechargement_pc")), (0, 6))
         # Le dépôt l'admet aussi.
         view = Knowledge("G", self.empire, 4, 1, (WorldIntel("A", 4, ("B",), None, None),),
                          (OwnPosturedFleet("F", "A", 6, 0, 6, True),), ())

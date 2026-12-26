@@ -399,6 +399,8 @@ _CONDITIONS = {
     # Lot C3 (NBL-D121, NBL-D122).
     "possession_ou_autorisation_au_poids_5": "À la phase 5, vous devez posséder le monde, avoir l’autorisation de "
                                              "son propriétaire, ou le monde doit être sans population.",
+    "chargements_un_par_un": "Quand plusieurs flottes chargent sur le même monde, chacune se sert à son tour, dans l’ordre "
+                             "de saisie, jusqu’à épuisement.",
     "partage_au_prorata_des_demandes": "Plusieurs flottes qui chargent sur le même monde se partagent sa "
                                        "population au prorata de leurs demandes.",
     # Lot R8 (NBL-D137, NBL-D138).
@@ -990,8 +992,10 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                           "Laissez vide pour charger le plus possible.</small>")
             if foreign:
                 fields.append("<small>L’ordre dépend de la déclaration de chargeur de populations du "
-                              "propriétaire, en vigueur à cette phase. Les demandes de plusieurs flottes se "
-                              "partagent la population chargeable au prorata.</small>")
+                              "propriétaire, en vigueur à cette phase. "
+                              + ("Plusieurs flottes se servent l’une après l’autre, dans l’ordre de saisie.</small>"
+                                 if complete_supported(profile) else
+                                 "Les demandes de plusieurs flottes se partagent la population chargeable au prorata.</small>"))
         if choice.action is Action.VP_TO_VI:
             fields.append('<small>La possession et les protections doivent être vérifiées.</small>')
         if form_detail is not None:

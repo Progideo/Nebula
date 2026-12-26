@@ -76,11 +76,13 @@ def same_treasure_catalogue(initial, final) -> bool:
                for before, after in zip(initial, final))
 
 
-def load_treasure_piece(piece, donor, receiver_id, worlds, fleets, roles=None):
+def load_treasure_piece(piece, donor, receiver_id, worlds, fleets, roles=None, *, again=False):
     """Projette un transfert admissible à l'entrée du poids 12, sans mutation.
 
     `roles` (`complet/1`, NBL-D358) : classe de chaque joueur. Un trésor va d'un monde à une flotte du même joueur ;
-    toute autre destination est la flotte d'un Antiquaire, sauf sur l'ordre d'un Antiquaire (toute flotte, NBL-D450)."""
+    toute autre destination est la flotte d'un Antiquaire, sauf sur l'ordre d'un Antiquaire (toute flotte, NBL-D450).
+    `again` (NBL-D482) : `donor` a déjà chargé ce trésor plus tôt dans le même poids ; il peut le déplacer de nouveau,
+    même s'il vient de le confier à la flotte d'un autre joueur."""
     receiver = fleets.get(receiver_id)
     antiquarian = roles is not None and roles.get(donor) == "antiquaire"
     if piece is None or receiver is None or receiver.owner is None and not antiquarian:
@@ -93,7 +95,9 @@ def load_treasure_piece(piece, donor, receiver_id, worlds, fleets, roles=None):
             return None
     else:
         source = fleets.get(piece.holder)
-        if source is None or source.id == receiver.id or source.world != world.id or source.owner != donor:
+        if source is None or source.world != world.id:
+            return None
+        if not again and (source.id == receiver.id or source.owner != donor):
             return None
     if roles is not None and not antiquarian and roles.get(receiver.owner) != "antiquaire":
         if piece.location is not TreasureLocation.WORLD or receiver.owner != donor:

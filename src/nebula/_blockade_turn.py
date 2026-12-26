@@ -71,6 +71,18 @@ class BlockadeWindow:
             for ident, s in self._sites.items()
         }
 
+    @classmethod
+    def from_opening(cls, opening_worlds, opening_fleets, opening_alliances, worlds, fleets, alliances):
+        """NBL-D478 (`complet/1`) : budgets relevés à l'ouverture, avant les déclarations du poids 1.
+
+        Le code d'origine fixe les industries libres à la mise au point du tour précédent, celles que le compte rendu
+        montre : une paix, une guerre ou une alliance déclarée ce tour ne change que l'activité de la fin du tour.
+        """
+        window = cls(opening_worlds, opening_fleets, alliances=frozenset(opening_alliances))
+        window._alliances = frozenset(alliances)
+        window.follow(worlds, fleets)
+        return window
+
     def require_stable(self, worlds, fleets):
         """Comportement antérieur à NBL-D103 : tout changement du relevé fait refuser le tour."""
         if self._sites != _sites(worlds, fleets, self._alliances):

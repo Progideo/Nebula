@@ -630,7 +630,7 @@ def validate(
     if world_gift_supported(profile):
         diagnostics.extend(Diagnostic("erreur", "cadeaux_monde_multiples", ids)
                            for ids in world_gift_conflicts(orders))
-    if treasure_transfer_supported(profile):
+    if treasure_transfer_supported(profile) and not complete_supported(profile):  # NBL-D482 : le dernier ordre possible l'emporte.
         diagnostics.extend(Diagnostic("erreur", "chargements_tresor_multiples", ids)
                            for ids in treasure_load_conflicts(orders))
     if treasure_unload_supported(profile):
@@ -1209,8 +1209,9 @@ def validate(
                 diagnostics.append(Diagnostic("erreur", "bombe_flotte_ou_orbite_non_autorisee", (o.id,)))
             elif details.mining_capacity and not complete_supported(profile):  # NBL-D337.
                 diagnostics.append(Diagnostic("erreur", "bombe_mine_hors_tranche", (o.id,)))
-            elif any(a.action is Action.ROBOT_ATTACK and a.subject in fleets and fleets[a.subject].world == fleet.world
-                     for a in orders):
+            elif (not complete_supported(profile)  # NBL-D483.
+                  and any(a.action is Action.ROBOT_ATTACK and a.subject in fleets and fleets[a.subject].world == fleet.world
+                          for a in orders)):
                 diagnostics.append(Diagnostic("erreur", "bombe_et_attaque_robots_hors_tranche", (o.id,)))
         elif o.action in COMBAT_ACTIONS:
             fleet = fleets.get(o.subject)
@@ -2436,6 +2437,7 @@ def preview(
         for action in (Action.LOAD_POPULATION, Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS, Action.LOAD_ROBOTS):
             conditions[action] = tuple(  # NBL-D447
                 "chargement_peut_vider_le_monde" if code in ("un_habitant_reste_sur_le_monde", "un_robot_reste_sur_le_monde")
+                else "chargements_un_par_un" if code == "partage_au_prorata_des_demandes"  # NBL-D480
                 else code for code in conditions.get(action, ()))
     if world_transfers_supported(profile):
         conditions.update({a: ("possession_orbite_et_stock_au_poids_11", "aucun_retransfert")
