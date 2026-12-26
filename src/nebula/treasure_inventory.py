@@ -62,7 +62,7 @@ def valid_inventory(treasures, *, enabled):
             if type(item.kind) is not SpecialTreasure:
                 return False
             special[item.kind] += 1
-    # R02 III.6 : paires distinctes, quatre diamants, quatre mangeurs, neuf tomes.
+    # R02 III.6 : paires distinctes, quatre diamants, quatre mangeurs, neuf tomes, la Chose.
     return (ids == sorted(set(ids)) and len(pairs) <= 182
             and all(count <= (9 if kind is SpecialTreasure.TOME else 1) for kind, count in special.items()))
 
@@ -80,9 +80,10 @@ def load_treasure_piece(piece, donor, receiver_id, worlds, fleets, roles=None):
     """Projette un transfert admissible à l'entrée du poids 12, sans mutation.
 
     `roles` (`complet/1`, NBL-D358) : classe de chaque joueur. Un trésor va d'un monde à une flotte du même joueur ;
-    toute autre destination est la flotte d'un Antiquaire, sauf d'une flotte à une autre sur l'ordre d'un Antiquaire."""
+    toute autre destination est la flotte d'un Antiquaire, sauf sur l'ordre d'un Antiquaire (toute flotte, NBL-D450)."""
     receiver = fleets.get(receiver_id)
-    if piece is None or receiver is None or receiver.owner is None:
+    antiquarian = roles is not None and roles.get(donor) == "antiquaire"
+    if piece is None or receiver is None or receiver.owner is None and not antiquarian:
         return None
     world = worlds.get(receiver.world)
     if world is None or world.kind != "ordinaire":
@@ -94,9 +95,8 @@ def load_treasure_piece(piece, donor, receiver_id, worlds, fleets, roles=None):
         source = fleets.get(piece.holder)
         if source is None or source.id == receiver.id or source.world != world.id or source.owner != donor:
             return None
-    if roles is not None and roles.get(receiver.owner) != "antiquaire":
-        on_world = piece.location is TreasureLocation.WORLD
-        if on_world and receiver.owner != donor or not on_world and roles.get(donor) != "antiquaire":
+    if roles is not None and not antiquarian and roles.get(receiver.owner) != "antiquaire":
+        if piece.location is not TreasureLocation.WORLD or receiver.owner != donor:
             return None
     return replace(piece, location=TreasureLocation.FLEET, holder=receiver.id)
 

@@ -1,12 +1,13 @@
 """Embuscades pendant une traversée : une ou plusieurs flottes en orbite, et protections (lot Q, bloc D)."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
+from fractions import Fraction
 from types import MappingProxyType
 from typing import Mapping, Optional, TYPE_CHECKING
 
 from ._combat_turn import (
-    _ATTACK, _DEFENCE, _force, attack_power, jihad_bonus, split_grouped_loss, split_mixed_loss,
+    _ATTACK, _DEFENCE, _force, attack_power, jihad_bonus, number_order, people_kept, split_grouped_loss, split_mixed_loss,
 )
 from .duel import Damage, NavalForce, resolve_ambush_attack, resolve_concentrated_ambush
 
@@ -137,6 +138,42 @@ def _strike(step, ident, shooters, shield, victim, players, jihads=MappingProxyT
         losses.extend((kind, *authors[rank][:1], shares[rank], authors[rank][1]) for rank, _ in powers if shares.get(rank))
     leg = AmbushLeg(step, ident, tuple(a for a, _, _, _ in authors), damage, tuple(losses), shield is not None)
     return hulls, leg, tuple(count - lost for count, lost in zip(aboard, dead))
+
+
+def _strike_in_turn(step, ident, shooters, shield, victim, players, jihads, aboard):
+    """NBL-D436 (`complet/1`, code d'origine) : les tirs d'une embuscade se suivent. Les VP d'abord, puis les VI, puis les
+    flottes dans l'ordre de leurs numéros ; chaque tir vise ce que le précédent a laissé, cargaison comprise, et ses
+    dégâts reviennent à son auteure seule. Rend les mêmes valeurs que `_strike`."""
+    def bonus(owner):
+        return jihad_bonus(jihads, owner, victim.owner)
+
+    shots = [(shield.id, True, replace(_shield_force(shield, players[shield.owner], bonus(shield.owner)), vc=count))
+             for count in ((shield.vp, shield.vi) if shield is not None else ()) if count]
+    shots += [(f.id, False, _force(f, players[f.owner], bonus(f.owner)))
+              for f in sorted(shooters, key=lambda f: number_order(f.id))]
+    left, losses, hit, defence = victim, Counter(), 0, Fraction(0)
+    for author, site, force in shots:
+        if not (left.vc + left.vt):
+            break
+        people = sum(aboard)
+        hulls, damage = resolve_ambush_attack(force, _force(left, players[victim.owner], carried=people))
+        kept = people_kept(left.cargo_mp + people, hulls.cargo, people)  # NBL-D464.
+        dead = split_mixed_loss(people - kept, aboard) if kept < people else (0, 0, 0)
+        for kind, amount in (("vc", damage.vc_lost), ("vt", damage.vt_lost),
+                             ("mp", damage.cargo_lost - (people - kept)), *zip(("n", "c", "r"), dead)):
+            if amount:
+                losses[kind, author, site] += amount
+        aboard = tuple(count - lost for count, lost in zip(aboard, dead))
+        left = replace(left, vc=hulls.vc, vt=hulls.vt, cargo_mp=hulls.cargo - kept)
+        hit, defence = hit + damage.hit, damage.defence
+    kinds = ("vc", "vt", "mp", "n", "c", "r")
+    total = {kind: sum(n for (k, _, _), n in losses.items() if k == kind) for kind in kinds}
+    published = tuple((kind, author, amount, site) for (kind, author, site), amount in
+                      sorted(losses.items(), key=lambda item: (kinds.index(item[0][0]), item[0][1:])))
+    authors = tuple(dict.fromkeys(author for author, _, _ in sorted(shots, key=lambda shot: shot[:2])))
+    leg = AmbushLeg(step, ident, authors, Damage(hit, defence, total["vc"], total["vt"], total["mp"]), published,
+                    shield is not None)
+    return left, leg, aboard
 
 
 def plan_fleet_ambushes(moves, fleets, worlds, players, exclusive, *,
@@ -270,12 +307,16 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
                 break  # Lot Q (NBL-D243) : de même après une embuscade d'un trajet à plusieurs embuscades.
             site = worlds[ident]
             declarer = suppressed.get(ident) if suppressed else None
+            waived = frozenset()
+            if None in players:
+                # NBL-D437 (`complet/1`) : « Z m » ne retient que les vaisseaux de celui qui le donne.
+                waived, declarer = declarer or waived, None
             shield = None
             if declarer is None and site.owner != victim.owner and (site.vi or site.vp):
                 if not extended or site.owner not in players:
                     raise AmbushOutsideSlice("interaction_en_trajet_hors_tranche")
                 # Lot Q (Q22, NBL-D244) : les VI et VP d'un autre joueur embusquent, sauf alliance déclarée par lui.
-                if (site.owner, victim.owner) not in alliances:
+                if (site.owner, victim.owner) not in alliances and site.owner not in waived:
                     shield = site
             foreign = tuple(f for f in occupants[ident] if f.owner != victim.owner)
             if planned[ident] - {victim.owner} or any(f.id in moving for f in foreign):
@@ -285,8 +326,6 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
                 crossed.setdefault(victim.id, (order, path, set()))
                 foreign = tuple(f for f in foreign if f.id not in moving)
             if declarer is not None:
-                if None in players:
-                    continue  # NBL-D352 (`complet/1`) : tous les vaisseaux présents laissent passer, pour ce tour.
                 if site.owner != declarer:
                     raise AmbushOutsideSlice("annulation_embuscade_possession_changee_hors_tranche")
                 if any(f.owner != declarer and not f.peaceful and f.id not in exclusive
@@ -295,12 +334,10 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
                 # Z m désactive les tirs automatiques du lieu, pas ses forces ni ses protections.
                 continue
             shooters = tuple(f for f in foreign if not f.peaceful and f.id not in exclusive
-                             and (f.owner, victim.owner) not in alliances)
+                             and (f.owner, victim.owner) not in alliances and f.owner not in waived)
             if not shooters and shield is None:
                 continue
-            if None in players and ident in (victim.world, path[-1]):
-                continue  # NBL-D366 : un monde traversé « n'est ni au départ ni à l'arrivée du déplacement ».
-            if ident in (victim.world, path[-1]):
+            if None not in players and ident in (victim.world, path[-1]):
                 raise AmbushOutsideSlice("embuscade_revisite_extremite_hors_tranche")
             if not extended:
                 if len(shooters) != 1 or victim.id in attacks or shooters[0].owner is None:
@@ -316,10 +353,11 @@ def _plan(moves, fleets, worlds, players, exclusive, suppressed, fallback, allia
             if any(f.owner not in players for f in shooters):
                 # Le joueur neutre embusque (§ VII.2 p. 41) avec `with_neutral` seulement (NBL-D347).
                 raise AmbushOutsideSlice("embuscade_multiple_ou_neutre_hors_tranche")
-            hulls, leg, people = _strike(step, ident, shooters, shield, current, players, jihads, people)
+            strike = _strike_in_turn if None in players else _strike
+            hulls, leg, people = strike(step, ident, shooters, shield, current, players, jihads, people)
             if not (hulls.vc + hulls.vt) and not fallback:
                 raise AmbushOutsideSlice("embuscade_flotte_detruite_hors_tranche")
-            current = replace(current, vc=hulls.vc, vt=hulls.vt, cargo_mp=hulls.cargo)
+            current = hulls if None in players else replace(current, vc=hulls.vc, vt=hulls.vt, cargo_mp=hulls.cargo)
             legs.append(leg)
         if legs:
             attacks[victim.id] = _ambush(legs, current)

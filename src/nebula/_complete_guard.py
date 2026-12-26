@@ -22,13 +22,11 @@ UNLOADS = {Action.UNLOAD_POPULATION: (1,), Action.UNLOAD_CONVERTS: (2,), Action.
 
 
 def _trimmed(cargo, room):
-    """(cargaison gardée, vrai si une part est perdue) : MP d'abord, puis le reste au prorata, comme `_trim_cargo`."""
-    mp, living = cargo[0], cargo[1:]
-    excess = sum(living) - room
-    if excess > 0:
-        living = [n - lost for n, lost in zip(living, split_mixed_loss(excess, tuple(living)))]
-    kept = [min(mp, room - sum(living)), *living]
-    return kept, kept != list(cargo)
+    """(cargaison gardée, vrai si une part est perdue) : tout au prorata, comme `_trim_cargo` (NBL-D464)."""
+    excess = sum(cargo) - room
+    if excess <= 0:
+        return list(cargo), False
+    return [n - lost for n, lost in zip(cargo, split_mixed_loss(excess, tuple(cargo)))], True
 
 
 def cargo_loss_diagnostics(fleets, orders, car, cargo_of):

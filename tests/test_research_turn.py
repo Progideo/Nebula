@@ -135,7 +135,7 @@ class ResearchTurnTests(unittest.TestCase):
         self.assertIn(Diagnostic("erreur", "up_au_dela_du_plafond", (DEP.id,)),
                       preview(capped_view, RESEARCH_PROFILE, (DEP,)).review.diagnostics)
         for player in (replace(at_max, dep_credit=1), replace(at_max, dep=8),
-                       replace(at_max, dep=2), replace(at_max, car_credit=10)):
+                       replace(at_max, dep=0), replace(at_max, car_credit=10)):
             with self.assertRaisesRegex(InvalidTurn, "technologie_de_recherche_invalide"):
                 run(state=replace(STATE, players=(player, STATE.players[1])))
         for invalid in (replace(DEP, amount=None), replace(DEP, amount=0), replace(DEP, amount=True),

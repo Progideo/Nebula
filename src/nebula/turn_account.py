@@ -8,7 +8,10 @@ Le reste n'est dit qu'à celui que cela concerne.
 from dataclasses import dataclass, replace
 from typing import Optional
 
-from .coloniser import Action, BlackHoleOutcome, BlackHolePassage, MpLoadOutcome, Resolution
+from .coloniser import (
+    ALL_RESEARCH_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, VESSEL_TRANSFERS, WORLD_BUILD_TYPES, Action, BlackHoleOutcome,
+    BlackHolePassage, MpLoadOutcome, Resolution,
+)
 from .fallback import UNFORESEEN, unforeseen_code
 from .report_mentions import report_scope
 
@@ -22,6 +25,15 @@ _DONE = {
     Action.LOAD_ROBOTS: ("chargement_robots",), Action.UNLOAD_ROBOTS: ("dechargement_robots",),
     Action.ROBOT_ATTACK: ("attaque_robots",),
 }
+# NBL-D443 : ordres exécutés au maximum possible.
+_DONE.update({action: (action.value,) for action in (
+    Action.BUILD_ROBOTS, Action.ROBOTS_TO_VC, Action.ROBOTS_TO_VI, Action.ROBOTS_TO_VP, Action.ROBOTS_TO_INDUSTRY,
+    Action.RAISE_POPULATION_CAP, Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY)})
+_DONE.update({action: (f"construction_{ship}",) for action, ship in (*FLEET_BUILD_TYPES.items(), *WORLD_BUILD_TYPES.items())})
+_DONE.update({action: (f"recherche_{technology.value.lower()}",) for action, technology in ALL_RESEARCH_ACTIONS.items()})
+_DONE.update({action: (rule.event,) for action, rule in VESSEL_TRANSFERS.items()})
+_DONE.update({action: ("emigration", "emigration_perdue") for action in EMIGRATIONS})
+_DONE.update({Action.EMIGRATE_ROBOTS: ("emigration_robots",), Action.SPY: ("espionnage",)})
 _STEPS = ("saut_trajet", "deplacement", "sortie_trou_noir")
 
 # Visible de tous ceux dont le rapport décrit le monde.
@@ -90,11 +102,12 @@ def _orders(result: Resolution, player: str, sent: dict) -> tuple[OrderAccount, 
     own = [e for e in result.events if e.player == player]
     used, found = set(), []
 
-    def take(kinds, subject):
+    def take(kinds, subject, target):
         total = None
         for kind in kinds:
             for rank, event in enumerate(own):
-                if rank not in used and (event.kind, event.subject) == (kind, subject):
+                if (rank not in used and (event.kind, event.subject) == (kind, subject)
+                        and (target is None or event.target in (None, target))):
                     used.add(rank)
                     total = (total or 0) + event.amount
                     break
@@ -108,7 +121,7 @@ def _orders(result: Resolution, player: str, sent: dict) -> tuple[OrderAccount, 
         if isinstance(outcome, MpLoadOutcome):
             done = outcome.amount
         elif outcome.applied and order.action in _DONE:
-            done = take(_DONE[order.action], order.subject)
+            done = take(_DONE[order.action], order.subject, order.target)
         reached = None
         if order.action in (Action.MOVE, Action.ROUTE):
             reached = next((e.target for e in reversed(own) if e.kind in _STEPS and e.subject == order.subject), None)

@@ -31,6 +31,15 @@ def plan_capacity(cap: int, additional: int) -> PopulationCapacity:
     return PopulationCapacity(cap + additional, additional)
 
 
+def shared_opening_losses(population: int, converted: int, cap: int, draw: Callable[[str, int, int], int]) -> PopulationLoss:
+    """Code d'origine (NBL-D461) : une chance sur deux pour chaque habitant en trop, quel qu'en soit le nombre, puis les
+    convertis perdent leur part des morts, arrondie vers le bas."""
+    _quantities(population, converted, cap)
+    dead = sum(draw("survie", index, 2) == 0 for index in range(max(0, population - cap)))
+    faithful = converted * dead // population if population else 0
+    return PopulationLoss(dead - faithful, faithful)
+
+
 def opening_losses(nonconverted: int, converted: int, cap: int,
                    draw: Callable[[str, int, int], int]) -> PopulationLoss:
     """Sélection proportionnelle des excédentaires, puis mortalité à une chance sur deux."""

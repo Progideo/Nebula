@@ -95,6 +95,7 @@ class Game:
     forced: bool = False  # Lancée de force : l'administrateur peut en clore les tours.
     closing: Optional[int] = None  # Tour dont il a demandé la clôture.
     shelved: Optional[str] = None  # `ARCHIVED` ou `ERASED` (NBL-D428).
+    thing: bool = True  # La Chose est parmi les trésors (NBL-D467).
 
     @property
     def absent(self) -> int:
@@ -193,8 +194,9 @@ def _check_sizes(minimum, maximum):
 
 
 _GAME = ("SELECT g.id, g.label, g.private, g.state, g.opened, g.turn_days, g.minimum, g.maximum, g.worlds, g.turn, g.deadline, "
-         "(SELECT count(*) FROM entry e WHERE e.game = g.id), f.game IS NOT NULL, f.closing, s.kind "
-         "FROM game g LEFT JOIN forced f ON f.game = g.id LEFT JOIN shelf s ON s.game = g.id ")
+         "(SELECT count(*) FROM entry e WHERE e.game = g.id), f.game IS NOT NULL, f.closing, s.kind, t.game IS NULL "
+         "FROM game g LEFT JOIN forced f ON f.game = g.id LEFT JOIN shelf s ON s.game = g.id "
+         "LEFT JOIN without_thing t ON t.game = g.id ")
 
 
 def _date(stamp: float) -> datetime:
@@ -216,6 +218,7 @@ class Lobby:
             db.execute("CREATE TABLE IF NOT EXISTS alert (game INTEGER NOT NULL, key TEXT NOT NULL, PRIMARY KEY (game, key))")
             # NBL-D428 : une table à part, pour qu'une version antérieure du site lise encore cette base.
             db.execute("CREATE TABLE IF NOT EXISTS shelf (game INTEGER PRIMARY KEY, kind TEXT NOT NULL, at REAL NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS without_thing (game INTEGER PRIMARY KEY)")  # NBL-D467, à part aussi.
             # NBL-D419 : classement final de chaque partie terminée, gardé ici pour l'historique et les statistiques.
             db.execute("CREATE TABLE IF NOT EXISTS result (game INTEGER NOT NULL, pseudonym TEXT NOT NULL, role TEXT NOT NULL, "
                        "total INTEGER NOT NULL, position INTEGER NOT NULL, tied INTEGER NOT NULL, history TEXT NOT NULL, "
@@ -258,13 +261,13 @@ class Lobby:
     def _games(self, db, where: str = "", values=()) -> list[Game]:
         rules, games = self._rules(db), []
         for (number, label, private, state, opened, days, low, high, worlds, turn, deadline,
-             count, forced, closing, shelved) in db.execute(_GAME + where, values).fetchall():
+             count, forced, closing, shelved, thing) in db.execute(_GAME + where, values).fetchall():
             waiting = not private and state == State.OPEN
             if waiting:
                 days, low, high = rules.turn_days, rules.minimum, rules.maximum
             games.append(Game(number, label, bool(private), State(state), _date(opened), days, low, high, worlds, count,
                               rules.delay_days if waiting else None, turn, None if deadline is None else _date(deadline),
-                              bool(forced), closing, shelved))
+                              bool(forced), closing, shelved, bool(thing)))
         return games
 
     def _game(self, db, number: int, *, state: Optional[State] = None, private: Optional[bool] = None) -> Game:
@@ -442,15 +445,27 @@ class Lobby:
                        (self._now() - 86400 * rules.delay_days,))
 
     def create_private(self, label: str, turn_days: int, minimum: int, maximum: int,
-                       worlds: int = WORLDS_PER_PLAYER) -> int:
+                       worlds: int = WORLDS_PER_PLAYER, *, thing: bool = True) -> int:
         label = _text(label, LABEL_LIMIT, "nom")
         _within(turn_days, 1, MAX_TURN_DAYS, "duree_du_tour")
         _check_sizes(minimum, maximum)
         _within(worlds, MIN_WORLDS_PER_PLAYER, MAX_WORLDS_PER_PLAYER, "mondes")
         with self._access._transaction() as db:
-            return db.execute("INSERT INTO game(label, private, state, opened, turn_days, minimum, maximum, worlds) "
-                              "VALUES (?, 1, 'inscription', ?, ?, ?, ?, ?)",
-                              (label, self._now(), turn_days, minimum, maximum, worlds)).lastrowid
+            number = db.execute("INSERT INTO game(label, private, state, opened, turn_days, minimum, maximum, worlds) "
+                                "VALUES (?, 1, 'inscription', ?, ?, ?, ?, ?)",
+                                (label, self._now(), turn_days, minimum, maximum, worlds)).lastrowid
+            self._set_thing(db, number, thing)
+            return number
+
+    @staticmethod
+    def _set_thing(db, number: int, present: bool) -> None:
+        db.execute("DELETE FROM without_thing WHERE game = ?" if present else "INSERT OR IGNORE INTO without_thing VALUES (?)", (number,))
+
+    def choose_thing(self, number: int, present: bool) -> None:
+        """L'administrateur garde ou retire la Chose, jusqu'au départ de la partie, publique ou privée."""
+        with self._access._transaction() as db:
+            self._game(db, number, state=State.OPEN)
+            self._set_thing(db, number, present)
 
     def invite(self, number: int, addresses: tuple[str, ...]) -> int:
         """Invite des adresses à une partie privée, toutes ou aucune. Rend le nombre de nouveaux invités."""
@@ -753,7 +768,7 @@ class Lobby:
                 raise LobbyError("classement_absent")
             db.execute("UPDATE game SET state = 'annulee' WHERE id = ?", (number,))
             db.execute("INSERT OR REPLACE INTO shelf VALUES (?, ?, ?)", (number, ERASED, self._now()))
-            for table in ("entry", "invitation", "removed", "greeted", "alert", *(() if keep else ("result",))):
+            for table in ("entry", "invitation", "removed", "greeted", "alert", "without_thing", *(() if keep else ("result",))):
                 db.execute(f"DELETE FROM {table} WHERE game = ?", (number,))
             # Un compte supprimé n'était gardé, sans adresse, que pour sa place dans une partie terminée.
             db.execute("DELETE FROM member WHERE instr(address, '@') = 0 AND account NOT IN (SELECT account FROM entry)")

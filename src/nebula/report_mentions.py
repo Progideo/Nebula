@@ -9,6 +9,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Optional
 
+from ._thing_turn import SHOWN
 from .coloniser import PROBE_EVENTS, BlackHoleOutcome, Fleet, Resolution, missionary_conversion_supported
 
 
@@ -81,6 +82,7 @@ def report_scope(result: Resolution, player: str) -> ReportScope:
     passages = tuple(o.passage for o in outcomes if isinstance(o, BlackHoleOutcome))
     probed_or_crossed = {e.target for e in result.events if e.kind in PROBE_EVENTS and e.player == player}
     probed_or_crossed.update(p.entrance for p in passages)
+    probed_or_crossed.update(e.subject for e in result.events if e.kind == SHOWN and e.player == player)  # NBL-D467.
     visible.update(probed_or_crossed)
 
     described, holes, neighbours = set(), set(), set()

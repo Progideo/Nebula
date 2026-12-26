@@ -45,28 +45,27 @@ class FaqTests(L1.RulesCase):
             self.assertEqual(self.lost(result, "perte_vc_combat") > 0, fired, owner)
             self.assertEqual(self.scores(result, self.robotron)["bombes_larguees"], 200)  # Largage jamais empêché.
 
-    # NBL-D354 — FAQ N02 et N03.
+    # NBL-D354, étendue au Robotron par NBL-D441.
     def test_populations_tuees_a_bord_sans_penalite_ni_martyr(self):
         cargo = dict(population_cargo=(PopulationCargo(self.preacher, 2),),
                      convert_cargo=(ConvertCargo(self.preacher, self.missionary, 2),))
         target = Fleet(self.preacher, self.missionary, self.near, 4, 0, 0, True)
-        for player, fleet, points in ((self.empire, self.guard, {}), (self.pirate, self.raider, {}),
-                                      (self.robotron, self.army, {"populations_detruites": 8})):
+        for player, fleet in ((self.empire, self.guard), (self.pirate, self.raider), (self.robotron, self.army)):
             state = self.build({self.near: self.empty}, target, Fleet(fleet, player, self.near, 30, 0, 0, False), **cargo)
             _, _, result = self.play(state, Order("a", player, A.FIRE, fleet, self.preacher))
             self.assertEqual(self.lost(result, "populations_detruites_en_cargaison"), 4)
-            self.assertEqual(self.scores(result, player).get("populations_detruites", 0),
-                             points.get("populations_detruites", 0))
+            self.assertEqual(self.scores(result, player).get("populations_detruites", 0), 0)
             self.assertNotIn("martyrs", self.scores(result, self.missionary))
 
-    # NBL-D355 — R02 p. 45 ; § VI.4.2 p. 30.
-    def test_une_flotte_offerte_embusque(self):
+    # NBL-D463 — remplace NBL-D355 sur ce point.
+    def test_une_flotte_offerte_n_embusque_pas(self):
         traveller = Fleet(self.guard, self.empire, self.home, 20, 0, 0, False)
         state = self.build({self.near: self.empty, self.far: self.empty}, traveller,
                            Fleet(self.raider, self.pirate, self.near, 5, 0, 0, False))
         _, fleets, result = self.play(state, self.route(),
                                       Order("g", self.pirate, A.GIFT_FLEET, self.raider, self.merchant))
-        self.assertGreater(self.lost(result, "perte_vc_embuscade"), 0)
+        self.assertEqual(self.lost(result, "perte_vc_embuscade"), 0)
+        self.assertGreater(self.lost(self.play(state, self.route())[2], "perte_vc_embuscade"), 0)
         self.assertEqual((fleets[self.raider].owner, fleets[self.raider].peaceful), (self.merchant, True))
 
     def route_end(self):
@@ -98,10 +97,11 @@ class FaqTests(L1.RulesCase):
         dead = {k: self.lost(result, f"perte_{k}_embuscade") for k in ("vc", "mp", "n", "r")}
         fleet = fleets[self.guard]
         self.assertEqual((fleet.vc + dead["vc"], fleet.cargo_mp + dead["mp"], left + dead["n"] + dead["r"]), (60, 10, 50))
-        self.assertEqual((fleet.cargo_mp, left), (0, fleet.vc))
+        self.assertEqual(fleet.cargo_mp + left, fleet.vc)
+        self.assertGreater(fleet.cargo_mp, 0)  # NBL-D464 : les MP gardent leur part.
         mine = sum(e.amount for e in result.events if e.kind == "perte_n_embuscade" and e.target == self.army)
         self.assertGreater(mine, 0)
-        self.assertEqual(self.scores(result, self.robotron)["populations_detruites"], 2 * mine)
+        self.assertEqual(self.scores(result, self.robotron)["populations_detruites"], 0)  # NBL-D441.
         self.assertNotIn("populations_detruites", self.scores(result, self.pirate))
 
     def test_les_vp_du_missionnaire_convertissent_pas_ses_vi(self):
@@ -135,11 +135,11 @@ class FaqTests(L1.RulesCase):
         cargo = dict(population_cargo=(PopulationCargo(self.guard, 8),), robot_cargo=(RobotCargo(self.guard, 4),))
         _, fleets, result = self.play(self.build(worlds, traveller, ambusher, **cargo), self.route())
         fleet, left = fleets[self.guard], sum(c.count for c in (*result.population_cargo, *result.robot_cargo))
-        self.assertEqual((fleet.world, fleet.vc, fleet.cargo_mp, left), (self.far, 4, 0, 4))
+        self.assertEqual((fleet.world, fleet.vc, fleet.cargo_mp, left), (self.far, 4, 1, 3))
         dead = {k: self.lost(result, f"perte_{k}_embuscade") for k in ("vc", "mp", "n", "r")}
-        self.assertEqual(dead, {"vc": 16, "mp": 6, "n": 5, "r": 3})
+        self.assertEqual(dead, {"vc": 16, "mp": 5, "n": 6, "r": 3})
         points = self.scores(result, self.robotron)
-        self.assertEqual((points["vaisseaux_detruits"], points["populations_detruites"]), (32, 10))  # Sans les robots.
+        self.assertEqual((points["vaisseaux_detruits"], points["populations_detruites"]), (32, 0))  # NBL-D441 : rien pour ce qui périt à bord.
 
     # NBL-D357 — R02 § VI.7 p. 35.
     def test_le_marchand_livre_a_un_monde_neutre_ou_pris_dans_le_tour(self):
@@ -177,7 +177,7 @@ class FaqTests(L1.RulesCase):
 
 
 class TreasureTests(unittest.TestCase):
-    """NBL-D358 : R02 § V.3 pp. 24-25, FAQ F01."""
+    """NBL-D358, amendée par NBL-D450 : R02 § V.3 pp. 24-25."""
     @classmethod
     def setUpClass(cls):
         import random
@@ -185,7 +185,7 @@ class TreasureTests(unittest.TestCase):
         cls.role = {p.role: p.id for p in cls.state.players}
         cls.roles = {p.id: p.role for p in cls.state.players}
 
-    def test_seuls_les_antiquaires_recoivent_ou_deplacent_entre_flottes(self):
+    def test_un_antiquaire_recoit_de_tous_et_donne_a_tous(self):
         piece, world = self.state.treasures[0], next(w for w in self.state.worlds if w.kind == "ordinaire")
         antiquary, pirate, empire = (self.role[r] for r in ("antiquaire", "pirate", "empereur"))
         fleets = {i: Fleet(i, o, world.id, 1, 0, 0, True) for i, o in (
@@ -199,7 +199,7 @@ class TreasureTests(unittest.TestCase):
 
         cases = ((pirate, world.id, "p1", True), (pirate, world.id, "a1", True), (pirate, world.id, "e1", False),
                  (pirate, "p1", "p2", False), (pirate, "p1", "a1", True), (pirate, "p1", "e1", False),
-                 (antiquary, "a1", "a2", True), (antiquary, "a1", "p1", True), (antiquary, world.id, "p1", False))
+                 (antiquary, "a1", "a2", True), (antiquary, "a1", "p1", True), (antiquary, world.id, "p1", True))
         for donor, holder, target, allowed in cases:
             self.assertEqual(moves(donor, holder, target), allowed, (donor, holder, target))
 

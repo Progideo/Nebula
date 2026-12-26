@@ -60,7 +60,7 @@ class ModuleTests(unittest.TestCase):
         decided = [replace(e, holy=holy_destruction(e, "missionnaire", {"M": "P"}, never)) for e in entries]
         self.assertEqual([e.holy for e in decided], [True, True, False, False])
         motives = destruction_motives(decided, [], ROLES, {"M": "P"})
-        self.assertEqual(motives["M"], {"destructions_en_combat": -1, "destructions_en_jihad": 10})
+        self.assertEqual(motives["M"], {"destructions_en_combat": -1, "destructions_en_jihad": 6})  # NBL-D457 : industries, rien.
 
     def test_corrupted_world_covers_ships_and_populations_only(self):
         # NBL-D181 : sur un monde corrompu par la cible, une industrie d'un tiers reste à −1.
@@ -69,7 +69,7 @@ class ModuleTests(unittest.TestCase):
         people = Destruction("M", "robots", "populations", 1, "E", "w9")
         works = Destruction("M", "bombe", "industries", 1, "E", "w9")
         self.assertEqual([holy_destruction(e, "missionnaire", {"M": "P"}, corrupted) for e in (ships, people, works)],
-                         [True, True, False])
+                         [False, True, False])  # NBL-D462 : les vaisseaux, seulement s'ils sont à la cible.
         self.assertFalse(holy_destruction(ships, "missionnaire", {}, corrupted))
         self.assertFalse(holy_destruction(replace(ships, author="R"), "robotron", {"R": "P"}, corrupted))
 
@@ -83,11 +83,11 @@ class ModuleTests(unittest.TestCase):
 
     def test_robot_and_bomb_events(self):
         # Robots lancés, émigrés ou déchargés (`populations_tuees`, poids 5 et 14) et bombe ; robots détruits : rien.
-        events = (Event("5", "populations_tuees", "w1", "P", "E", 4), Event("5", "robots_detruits", "w1", "P", "E", 1),
+        events = (Event("5", "populations_tuees", "w1", "P", "E", 9), Event("5", "populations_comptees", "w1", "P", amount=4), Event("5", "robots_detruits", "w1", "P", "E", 1),
                   Event("14", "robots_detruits_par_bombe", "w2", "R", "E", 3),
                   Event("14", "protections_detruites_par_bombe", "w2", "R", "E", 2))
         found = complete_destructions([], events)
-        self.assertEqual(found, [Destruction("P", "robots", "populations", 4, "E", "w1"),
+        self.assertEqual(found, [Destruction("P", "robots", "populations", 4, None, "w1"),
                                  Destruction("R", "bombe", "vaisseaux", 2, "E", "w2")])
         self.assertEqual(destruction_motives(found, [], ROLES, {})["P"], {"populations_detruites": -4})
 
@@ -170,7 +170,7 @@ class SceneTests(unittest.TestCase):
                     self.assertEqual(self.motives(result, shooter), {}, role)
 
     def test_missionary_world_fire_and_jihad(self):
-        # NBL-D273 : −1 par population ou industrie ; +2 contre la cible de son Jihad (déclaré au même tour).
+        # NBL-D457 : une industrie détruite ne lui rapporte ni ne lui coûte rien, même chez la cible de son Jihad.
         missionary, victim = self.player("missionnaire"), self.player("empereur")
         world = replace(self.victim_world(victim), vp=0, vi=0, industries=6)
         f = self.fleet(missionary)
@@ -179,10 +179,9 @@ class SceneTests(unittest.TestCase):
         plain = self.resolve(state, (fire,))
         lost = self.amount(plain, "industries_detruites_par_tir", missionary)
         self.assertGreater(lost, 0)
-        self.assertEqual(self.motives(plain, missionary), {"destructions_en_combat": -lost})
+        self.assertEqual(self.motives(plain, missionary), {})
         holy = self.resolve(state, (fire, Order("j1", missionary, Action.DECLARE_JIHAD, missionary, victim)))
-        self.assertEqual(self.motives(holy, missionary), {"destructions_en_jihad": 2 * lost})
-        self.assertIn("bareme:tir_monde:industries:jihad", {e.kind for e in holy.events})
+        self.assertEqual(self.motives(holy, missionary), {})
 
     def test_fleet_fire_points_by_class(self):
         # Robotron +2, Missionnaire −1 par vaisseau ; aucune autre classe ne paie un vaisseau.
@@ -205,8 +204,8 @@ class SceneTests(unittest.TestCase):
                 self.assertEqual(got, {}, role)
 
     def test_cargo_destroyed_by_every_class(self):
-        # PC6 : levée `populations_detruites_en_cargaison_hors_tranche` supprimée ; NBL-D354 (FAQ N03) :
-        # aucune perte pour une population transportée détruite, +2 au Robotron.
+        # PC6 : levée `populations_detruites_en_cargaison_hors_tranche` supprimée ; NBL-D354 et
+        # NBL-D441 : une population transportée détruite ne coûte ni ne rapporte rien, même au Robotron.
         owner = self.player("empereur")
         target = self.fleet(owner)
         world = self.victim_world(self.player("antiquaire")).id
@@ -220,7 +219,7 @@ class SceneTests(unittest.TestCase):
             self.assertGreater(lost, 0, role)
             got = self.motives(result, shooter)
             if role == "robotron":
-                self.assertEqual(got["populations_detruites"], 2 * lost)
+                self.assertEqual(got["populations_detruites"], 0)
             else:
                 self.assertEqual(got, {}, role)
 
@@ -292,10 +291,10 @@ class SceneTests(unittest.TestCase):
         return state, author, world, orders
 
     def test_missionary_bomb(self):
-        # PC7 corrigé (NBL-D274) : −100 et −1 par population, industrie, VI et VP ; sur un monde de la cible de son
+        # PC7 corrigé (NBL-D274) : −100 et −1 par population, VI et VP, rien par industrie (NBL-D457) ; sur un monde de la cible de son
         # Jihad, ni pénalité ni −1, mais +2 par destruction.
         state, author, world, orders = self.bomb_scene("missionnaire")
-        total = world.population + 4 + 5
+        total = world.population + 5
         self.assertEqual(self.motives(self.resolve(state, orders), author),
                          {"bombes_larguees": -100, "destructions_en_combat": -total})
         state, author, world, orders = self.bomb_scene("missionnaire", jihad=True)

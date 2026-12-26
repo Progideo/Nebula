@@ -29,13 +29,13 @@ class TreasureScoresTests(unittest.TestCase):
 
     def test_signed_special_table_uses_class(self):
         expected = ((10, 30), (20, 30), (30, 40), (40, 40), (-15, 30),
-                    (-30, 30), (-35, 40), (-40, 40), (0, 30))
+                    (-30, 30), (-35, 40), (-40, 40), (0, 30), (0, 15))
         for item, points in zip(SpecialTreasure, expected):
             self.assertEqual((special_treasure_points("pirate", item),
                               special_treasure_points("antiquaire", item)), points)
         self.assertEqual(len(SpecialTreasure), len(expected))
         with self.assertRaisesRegex(ValueError, "tresor_special_hors_bareme"):
-            special_treasure_points("antiquaire", "la_chose")
+            special_treasure_points("antiquaire", "la_chose")  # Un texte, pas le trésor.
 
     def test_end_bonus_is_one_tier_and_applies_to_all_classes(self):
         self.assertEqual(tuple(map(tome_end_bonus, range(10))),

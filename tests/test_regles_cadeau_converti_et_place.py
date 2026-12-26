@@ -34,15 +34,16 @@ class CargoLossTests(L1.RulesCase):
                      if e.fleet == ident)
         return fleets[ident], living, result
 
-    def test_ceder_des_vaisseaux_perd_l_excedent_mp_d_abord(self):
+    def test_ceder_des_vaisseaux_perd_l_excedent_au_prorata(self):
         give = Order("t", "", A.TRANSFER_VC, "F", self.OTHER, 1)
-        for amount, cargo in ((1, (1, 4)), (2, (0, 4)), (3, (0, 3)), (6, (0, 0))):
+        # NBL-D464 : 2 MP et 4 passagers se partagent la place, sans donner la priorité aux passagers.
+        for amount, cargo in ((1, (2, 3)), (2, (1, 3)), (3, (1, 2)), (6, (0, 0))):
             fleet, living, result = self.separate(replace(give, amount=amount))
             self.assertEqual((fleet.vc, fleet.cargo_mp, living), (6 - amount, *cargo))
             self.assertEqual(self.lost(result, "perte_mp_transfert"), 2 - cargo[0])
             self.assertEqual(self.lost(result, "perte_n_transfert", "perte_r_transfert"), 4 - cargo[1])
         # Vers les protections du monde aussi ; sans excédent, rien n'est perdu.
-        self.assertEqual(self.separate(Order("t", "", A.TRANSFER_VC_TO_VP, "F", None, 3))[1], 3)
+        self.assertEqual(self.separate(Order("t", "", A.TRANSFER_VC_TO_VP, "F", None, 3))[1], 2)
         self.assertEqual(self.separate(replace(give, amount=1), mp=0, people=3)[1], 4)
 
     def test_les_transferts_sont_simultanes_et_les_vt_comptent_a_la_car(self):
@@ -50,7 +51,7 @@ class CargoLossTests(L1.RulesCase):
         fleet, living, _ = self.separate(Order("t", "", A.TRANSFER_VC, "F", self.OTHER, 3),
                                          Order("u", "", A.TRANSFER_VC, "G", next(
                                              f.id for f in self.state.fleets if f.owner == self.empire), 1))
-        self.assertEqual((fleet.vc, living), (4, 4))
+        self.assertEqual((fleet.vc, fleet.cargo_mp + living), (4, 4))
         car = next(p.car for p in self.state.players if p.id == self.empire)
         fleet, living, _ = self.separate(Order("t", "", A.TRANSFER_VC, "F", self.OTHER, 6), vt=2, mp=8, people=0,
                                          robots=0)
@@ -59,8 +60,8 @@ class CargoLossTests(L1.RulesCase):
     def test_sonder_perd_l_excedent(self):
         probe = Order("s", "", A.PROBE_VC, "F", self.near)
         fleet, living, result = self.separate(probe)
-        self.assertEqual((fleet.vc, fleet.cargo_mp, living), (5, 1, 4))
-        self.assertEqual(self.lost(result, "perte_mp_sondage"), 1)
+        self.assertEqual((fleet.vc, fleet.cargo_mp, living), (5, 2, 3))
+        self.assertEqual(self.lost(result, "perte_n_sondage", "perte_r_sondage"), 1)
         fleet, living, result = self.separate(probe, mp=0, people=6, robots=0)
         self.assertEqual((living, self.lost(result, "perte_n_sondage")), (5, 1))
 
@@ -85,8 +86,8 @@ class CargoLossTests(L1.RulesCase):
         explorer = self.role["explorateur"]
         home = next(w.id for w in self.state.worlds if w.owner == explorer)
         fleet, living, result = self.separate(Order("m", "", A.MEVA, "F", "P", 4), player=explorer, at=home)
-        self.assertEqual((fleet.vc, fleet.cargo_mp, living), (2, 0, 2))
-        self.assertEqual(self.lost(result, "perte_n_meva", "perte_r_meva"), 2)
+        self.assertEqual((fleet.vc, fleet.cargo_mp, living), (2, 1, 1))
+        self.assertEqual(self.lost(result, "perte_n_meva", "perte_r_meva"), 3)
 
     def test_le_missionnaire_perd_ses_convertis_au_prorata(self):
         faith = self.role["missionnaire"]

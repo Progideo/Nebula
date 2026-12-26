@@ -33,6 +33,7 @@ class TransferAttempt:
     order: "Order"
     destination: str
     reason: Optional[str] = None
+    amount: int = 0
 
 
 def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Action", VesselTransfer],
@@ -43,7 +44,8 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
     Les types, l'orbite et l'existence des deux extrémités sont déjà contrôlés.
     La possession du monde source, elle, peut avoir changé au poids 5. `accept_neutral` (NBL-D392) : des vaisseaux
     se versent aussi aux protections d'un monde neutre, qui reste neutre, au lieu de lever.
-    `overflow` (NBL-D376) : la cargaison peut dépasser la place restante, l'appelant retire l'excédent.
+    `overflow` (NBL-D376) : la cargaison peut dépasser la place restante, l'appelant retire l'excédent. Aussi, NBL-D443 :
+    chaque ordre prend au plus ce que les précédents ont laissé (`amount` de sa tentative).
     """
     original = {True: worlds, False: fleets}
     withdrawals, deliveries = defaultdict(Counter), defaultdict(Counter)
@@ -61,28 +63,32 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
         if source.owner != order.player:
             attempts.append(TransferAttempt(order, target, "possession_requise"))
             continue
-        if getattr(source, rule.source_ship) < order.amount:
+        amount = order.amount
+        if overflow:
+            left = getattr(source, rule.source_ship) - withdrawals[(rule.source_world, source.id)][rule.source_ship]
+            amount = min(amount, left)
+        if not amount or getattr(source, rule.source_ship) < amount:
             attempts.append(TransferAttempt(order, target, f"{rule.source_ship}_insuffisants"))
             continue
         if rule.destination_world and worlds[target].owner is None and not accept_neutral:
             raise TransferOutsideSlice("protection_de_monde_neutre_hors_tranche")
 
-        withdrawals[(rule.source_world, source.id)][rule.source_ship] += order.amount
-        deliveries[(rule.destination_world, target)][rule.destination_ship] += order.amount
+        withdrawals[(rule.source_world, source.id)][rule.source_ship] += amount
+        deliveries[(rule.destination_world, target)][rule.destination_ship] += amount
         if rule.same_fleet:
-            local_vt[source.id] += order.amount
+            local_vt[source.id] += amount
         # Les mondes et les flottes peuvent porter le même identifiant.
         # Ce registre ne concerne que la capacité des flottes donneuses.
         if rule.merchant_only and not rule.source_world:
             merchant_sources.add(source.id)
-        attempts.append(TransferAttempt(order, target))
+        attempts.append(TransferAttempt(order, target, amount=amount))
 
     # Le registre réel n'est pas modifié, même si une autre source est hors tranche.
     after = {True: dict(worlds), False: dict(fleets)}
     for (is_world, ident), quantities in sorted(withdrawals.items()):
         source = after[is_world][ident]
         remainder = {ship: getattr(source, ship) - amount for ship, amount in quantities.items()}
-        if min(remainder.values()) < 0:
+        if min(remainder.values(), default=0) < 0:
             raise TransferOutsideSlice("conflit_de_ressource_transfert" if is_world
                                        else "conflit_de_ressource_transfert_flotte")
         if not is_world:

@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from fractions import Fraction
 from math import ceil
-from typing import Mapping
+from typing import Mapping, Optional
 
 
 @dataclass(frozen=True)
@@ -71,6 +71,12 @@ def _damage_for_strength(strength: Fraction, target: NavalForce, *, fleeing: boo
 
 def _shot(shooter: NavalForce, target: NavalForce, *, fleeing: bool = False) -> Damage:
     return _damage_for_strength(_attack_strength(shooter), target, fleeing=fleeing)
+
+
+def shot_loss(shooter: NavalForce, target: NavalForce, *, fleeing: bool = False) -> int:
+    """Vaisseaux que ce tir détruirait seul."""
+    damage = _shot(shooter, target, fleeing=fleeing)
+    return damage.vc_lost + damage.vt_lost
 
 
 def _remaining(original: NavalForce, damage: Damage) -> NavalForce:
@@ -150,6 +156,7 @@ class Attempt:
     actor: str  # Joueur auteur, indépendamment de l'unité.
     target: str  # Joueur propriétaire de la cible.
     kind: Fire
+    site: Optional[str] = None  # Monde où l'ordre s'exécute (NBL-D439), ou `None` où il ne compte pas.
 
 
 def triggered_counterfires(
@@ -159,12 +166,12 @@ def triggered_counterfires(
 
     `bombs` (NBL-D353) : le largage d'une bombe en est une aussi (FAQ I05 et J02)."""
     kinds = (Fire.DIRECT, Fire.ROBOTS, Fire.BOMB) if bombs else (Fire.DIRECT, Fire.ROBOTS)
-    aggressive = {(o.actor, o.target) for o in valid_orders if o.kind in kinds}
+    aggressive = {(o.actor, o.target, o.site) for o in valid_orders if o.kind in kinds}
     ready = []
     for reply in valid_orders:
         if reply.kind is not Fire.CONDITIONAL:
             continue
         protected = {reply.actor, *allies.get(reply.actor, ())}
-        if any((reply.target, player) in aggressive for player in protected):
+        if any((reply.target, player, reply.site) in aggressive for player in protected):
             ready.append(reply.id)
     return tuple(sorted(ready))

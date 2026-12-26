@@ -11,6 +11,7 @@ from hashlib import sha256
 from json import dumps
 from typing import Union
 
+from ._start_balance import surroundings
 from .coloniser import Fleet, World
 from .galaxy import GalaxyError, validate_galaxy
 from .start_setup import ArchiveStartSettings, StartDossier, StartSettings
@@ -24,6 +25,8 @@ from .turn_random import joint_seed_value, valid_seed
 TREASURE_SETUP_VERSION = "placement-tresors/1"
 # NBL-D402 : tous les trésors sur des mondes neutres, comme au tour 0 des parties d'origine.
 WORLDS_ONLY_VERSION = "placement-tresors/2"
+# NBL-D466 : de plus, le même nombre de trésors à deux sauts au plus de chaque départ.
+EVEN_VERSION = "placement-tresors/3"
 _INVALID = "placement_tresors_invalide"
 
 
@@ -53,7 +56,7 @@ class TreasureSetup:
 
 def _catalogue(setup: TreasureSetup) -> tuple[EngineTreasure, ...]:
     if (type(setup) is not TreasureSetup or type(setup.version) is not str
-            or setup.version not in (TREASURE_SETUP_VERSION, WORLDS_ONLY_VERSION) or not valid_seed(setup.seed)
+            or setup.version not in (TREASURE_SETUP_VERSION, WORLDS_ONLY_VERSION, EVEN_VERSION) or not valid_seed(setup.seed)
             or type(setup.catalogue) is not tuple):
         raise TreasureSetupError(_INVALID)
     # Le même validateur que le moteur vérifie IDs, paires et multiplicités.
@@ -115,6 +118,31 @@ def _supports(start: StartDossier) -> tuple[tuple[str, ...], tuple[tuple[str, st
             tuple(sorted((fleet, world) for fleet, world in fleets.items() if worlds[world] == "ordinaire")))
 
 
+def _shared_evenly(placed, start, neutral, draw):
+    """Même nombre de trésors, la moyenne arrondie, à deux sauts au plus de chaque départ."""
+    near = surroundings(start.galaxy, 2)
+    around = {world for worlds in near.values() for world in worlds}
+    away = [world for world in neutral if world not in around]
+    holders = {piece.id: piece.holder for piece in placed}
+    held = {home: [name for name, world in holders.items() if world in set(worlds)] for home, worlds in near.items()}
+    spare = [name for name, world in holders.items() if world not in around]
+    wanted, step = round(sum(map(len, held.values())) / len(held)), 0
+
+    def move(source, target, worlds):
+        nonlocal step
+        name = source.pop(draw(step, len(source)))
+        holders[name] = worlds[draw(step + 1, len(worlds))]
+        target.append(name)
+        step += 2
+
+    for home, names in held.items():
+        while len(names) > wanted and away:
+            move(names, spare, away)
+        while len(names) < wanted and spare:
+            move(spare, names, near[home])
+    return tuple(replace(piece, holder=holders[piece.id]) for piece in placed)
+
+
 def place_treasures(setup: TreasureSetup, start: StartDossier) -> tuple[EngineTreasure, ...]:
     """Place chaque pièce exactement une fois, avec remise, sans modifier le dossier.
 
@@ -129,16 +157,20 @@ def place_treasures(setup: TreasureSetup, start: StartDossier) -> tuple[EngineTr
     if not catalogue:
         return ()
     game = start.settings.game
-    if setup.version == WORLDS_ONLY_VERSION:
+    if setup.version in (WORLDS_ONLY_VERSION, EVEN_VERSION):
         owned = {world.id for world in start.worlds if world.owner is not None}
         neutral = tuple(world for world in worlds if world not in owned)
         if not neutral:
             raise TreasureSetupError(_INVALID)
         payload = dumps((setup.version, game, start.settings.rules, neutral), ensure_ascii=True, separators=(",", ":"))
         scope = sha256(payload.encode("ascii")).hexdigest()
-        return tuple(replace(piece, holder=neutral[joint_seed_value(
+        placed = tuple(replace(piece, holder=neutral[joint_seed_value(
             setup.seed, scope, (game, 0, setup.version, TreasureLocation.WORLD.value, piece.id, 0), len(neutral))])
             for piece in catalogue)
+        if setup.version == WORLDS_ONLY_VERSION:
+            return placed
+        return _shared_evenly(placed, start, neutral, lambda step, count: joint_seed_value(
+            setup.seed, scope, (game, 0, setup.version, "partage", str(step), 0), count))
     payload = dumps((TREASURE_SETUP_VERSION, game, start.settings.rules, worlds, fleets),
                     ensure_ascii=True, separators=(",", ":")).encode("ascii")
     scope = sha256(payload).hexdigest()

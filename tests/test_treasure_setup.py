@@ -87,14 +87,14 @@ class TreasureSetupTests(TestCase):
         moved = replace(START, fleets=(replace(FLEETS[0], world="Z"), *FLEETS[1:]))
         self.assertNotEqual(place_treasures(SETUP, moved), baseline)
 
-    def test_catalogue_explicite_de_zero_a_199_sans_la_chose(self):
+    def test_catalogue_explicite_de_zero_a_200_avec_la_chose(self):
         ordinary = tuple(OrdinaryTreasureSpec(f"normal-{a:02}-{b:02}", f"nom-{a}", f"adjectif-{b}")
                          for a, b in product(range(13), range(14)))
         specials = tuple(SpecialTreasureSpec(f"special-{kind.value}-{number}", kind)
                          for kind in SpecialTreasure for number in range(9 if kind is SpecialTreasure.TOME else 1))
-        self.assertEqual(len(specials), 17)
+        self.assertEqual(len(specials), 18)
         maximum = TreasureSetup((*ordinary, *specials), SEED)
-        self.assertEqual(len(place_treasures(maximum, START)), 199)
+        self.assertEqual(len(place_treasures(maximum, START)), 200)
         empty = replace(SETUP, catalogue=())
         self.assertEqual(place_treasures(empty, replace(START, fleets=())), ())
         self.assert_refused(replace(maximum, catalogue=maximum.catalogue + (

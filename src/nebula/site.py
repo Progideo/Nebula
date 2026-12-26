@@ -122,7 +122,7 @@ class Site:
             staged = Path(private) / "partie"
             staged.mkdir(mode=0o700)
             service.write_game(staged, settings, seats, self._clock() + timedelta(days=game.turn_days),
-                               worlds=game.worlds * len(seats), clock=self._clock)
+                               worlds=game.worlds * len(seats), clock=self._clock, thing=game.thing)
             staged.rename(folder)
 
     def _progress(self, number: int) -> tuple[int, datetime, bool]:

@@ -644,6 +644,8 @@ def combat_guard(published, me, orders, profile=ROBOTRON_COMBAT_PROFILE) -> dict
         if _engine.complete_supported(profile) and robotized(details):  # NBL-D401
             total = humans_left_by_robots(details, ident, sum(o.amount or 0 for o in group), orders)
         cap = details.cap + (raised[ident] if owned else 0)
+        if _engine.complete_supported(profile):
+            continue  # NBL-D461
         if details.mining_capacity and total > cap:
             refused[MINE_CROWDING].update(o.id for o in group)
         elif total > cap + MAX_ARRIVAL_EXCESS:

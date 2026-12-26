@@ -62,9 +62,11 @@ def explorer_points(context: SplitContext, previous_pe: int, eligible: tuple[str
 
 def settle_starting_world_potential(
     game: str, turn: int, starts: Mapping[str, StartingWorldPotential], explorers: frozenset[str],
-    *, worlds: Iterable[World], fleets: Iterable[Fleet],
+    *, worlds: Iterable[World], fleets: Iterable[Fleet], protections: bool = False,
 ) -> tuple[tuple[str, ExplorationAward], ...]:
-    """Bilan privé du PE des départs, quel que soit leur propriétaire courant (D34)."""
+    """Bilan privé du PE des départs, quel que soit leur propriétaire courant (D34).
+
+    `protections` (`complet/1`, NBL-D454) : les VI et VP d'un départ possédé l'observent aussi (R02 § VI.6.1)."""
     if not _valid_id(game) or type(turn) is not int or turn < 1:
         raise ValueError("contexte_pe_invalide")
     if (not isinstance(starts, Mapping) or
@@ -75,16 +77,19 @@ def settle_starting_world_potential(
         raise ValueError("explorateurs_invalides")
 
     checked = set()
+    eligible = {ident: set() for ident in starts}
     for world in worlds:
         if world.id not in starts:
             continue
         if world.kind != "ordinaire" or world.id in checked:
             raise ValueError("monde_depart_pe_invalide")
         checked.add(world.id)
+        if (protections and world.owner in explorers and world.owner != starts[world.id].initial_owner
+                and (world.vi or world.vp)):
+            eligible[world.id].add(world.owner)
     if checked != starts.keys():
         raise ValueError("monde_depart_pe_absent")
 
-    eligible = {ident: set() for ident in starts}
     for fleet in fleets:
         start = starts.get(fleet.world)
         if (start is not None and fleet.owner in explorers and fleet.owner != start.initial_owner

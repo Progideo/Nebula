@@ -21,6 +21,7 @@ from nebula import _lobby_web, service
 from nebula.access import CONFIRM, INVITE, PER_SITE
 from nebula.courier import deliver_mail
 from nebula.durable import DurableGame
+from nebula.launch import treasure_catalogue
 from nebula.lobby import LobbyError, Rules, State, assign_roles, participants
 from nebula.notices import early_reminder
 from nebula.publication import PlayerAccessDenied
@@ -217,6 +218,25 @@ class LobbyTests(SiteCase):
             self.lobby.remove(number, self.account("j0"))
         with closing(sqlite3.connect(self.site.folder / "comptes.sqlite3")) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM game WHERE private = 0").fetchone(), (1,))
+
+    # NBL-D467
+    def test_la_chose_se_retire_avant_le_depart(self):
+        self.assertTrue(self.lobby.roster(1)[0].thing)
+        number = self.lobby.create_private("Sans elle", 1, 7, 7, 16, thing=False)
+        self.assertFalse(self.lobby.roster(number)[0].thing)
+        self.lobby.choose_thing(1, False)
+        self.lobby.choose_thing(1, False)
+        self.lobby.choose_thing(number, True)
+        self.assertEqual([self.lobby.roster(n)[0].thing for n in (1, number)], [False, True])
+        self.lobby.choose_thing(number, False)
+        self.lobby.invite(number, tuple(f"j{i}@exemple.test" for i in range(7)))
+        self.enroll(7, game=number)
+        self.lobby.launch(number)
+        with self.refused("trop_tard"):
+            self.lobby.choose_thing(number, True)
+        with patch("nebula.launch.treasure_catalogue", wraps=treasure_catalogue) as catalogue:
+            self.assertEqual(self.site.launch(), [number])
+        self.assertEqual(catalogue.call_args.kwargs, {"thing": False})
 
     def test_invitations_plafonnees(self):
         number = self.lobby.create_private("Essai", 1, 7, 9)
@@ -1093,6 +1113,10 @@ class WebTests(SiteCase):
         made = self.post(admin, "/admin/creer", page="/admin", nom="Entre <amis>", jours="1", minimum="7", maximum="7", mondes="16")
         self.assertEqual(made["headers"]["Location"], "/admin/partie?id=2&avis=creee")
         place = dict(page="/admin/partie", query="id=2", partie="2")
+        self.assertIn("Remettre La Chose", self.call("/admin/partie", cookie=admin, query="id=2")["body"])  # Case non cochée.
+        self.assertEqual(self.post(admin, "/admin/chose", chose="oui", **place)["headers"]["Location"], "/admin/partie?id=2&avis=chose")
+        self.assertIn("Retirer La Chose", self.call("/admin/partie", cookie=admin, query="id=2")["body"])
+        self.assertIn('name="chose" value="oui" checked', self.call("/admin", cookie=admin)["body"])
         invited = " ".join(f"j{i}@exemple.test" for i in range(7)) + ",\nj9@exemple.test"
         self.assertEqual(self.post(admin, "/admin/inviter", adresses=invited, **place)["status"], 303)
         wrong = self.post(admin, "/admin/inviter", adresses="rien", **place)

@@ -53,6 +53,8 @@ _WORDS = (
     ("Capacité minière", "MP extraites par tour. Elle augmente de 1 après sept tours de possession."),
     ("Mise en valeur", "ordre de l’Explorateur : il sacrifie des VC pour améliorer un monde, huit fois au plus."),
     ("PC", "matières premières déchargées pour la population : elles peuvent la déconvertir."),
+    ("La Chose", "trésor capricieux. Chez un joueur, elle agit un tour sur deux environ : elle change son monde, ses technologies ou "
+                 "son score, ou s’en va ailleurs. L’arbitre peut la retirer avant le départ."),
     ("Trou noir", "faux monde qui détruit une partie des vaisseaux et envoie le reste au hasard."),
 )
 

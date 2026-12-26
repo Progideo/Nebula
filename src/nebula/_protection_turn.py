@@ -6,11 +6,18 @@ from typing import TYPE_CHECKING, Optional
 
 from types import MappingProxyType
 
-from ._combat_turn import IDLE_SHOOTER, IDLE_TARGET, _DEFENCE, _force, attack_power, jihad_bonus, split_grouped_loss
-from .duel import NavalForce, resolve_concentrated, resolve_exchange
+from ._combat_turn import (
+    IDLE_SHOOTER, IDLE_TARGET, _DEFENCE, _force, attack_power, jihad_bonus, number_order, split_grouped_loss,
+    split_in_turn,
+)
+from .duel import NavalForce, resolve_concentrated, resolve_exchange, shot_loss
 
 if TYPE_CHECKING:
     from .coloniser import Order
+
+
+# Valeur de `mixed` dans `complet/1` : pertes partagées par moitié (NBL-D458) au lieu de D12.
+HALVES = "moities"
 
 
 class ProtectionOutsideSlice(ValueError):
@@ -36,6 +43,14 @@ def _mixed_protection_losses(vi: int, vp: int, losses: int) -> tuple[int, int]:
     return pairs + (excess if vi > vp else 0), pairs + tie + (excess if vp > vi else 0)
 
 
+def _halved_protection_losses(vi: int, vp: int, losses: int) -> tuple[int, int]:
+    """NBL-D458 (`complet/1`, code d'origine ; remplace D12) : moitié sur les VI, moitié sur les VP, l'unité impaire sur
+    les VP ; ce qu'un type ne peut pas perdre passe à l'autre."""
+    from_vi = min(vi, losses // 2)
+    from_vp = min(vp, losses - from_vi)
+    return losses - from_vp, from_vp
+
+
 def _protection_losses(shooter: NavalForce, vi: int, vp: int, defence: int, *,
                        mixed: bool = False) -> tuple[int, int]:
     total = vi + vp
@@ -51,7 +66,7 @@ def _concentrated_protection_losses(shooters: tuple[NavalForce, ...], vi: int, v
                                     mixed: bool = False, each: bool = False) -> tuple[int, int]:
     """Lot P8 (NBL-D168) : plusieurs tirs sur les protections d'un même monde, D11 puis D12.
 
-    `each` (NBL-D383, `complet/1`) : chaque tir est arrondi à part ; D12 ne change pas (FAQ R-J04)."""
+    `each` (NBL-D383, `complet/1`) : chaque tir est arrondi à part."""
     total = vi + vp
     if not total:
         raise ProtectionOutsideSlice("protections_absentes_hors_tranche")
@@ -59,14 +74,14 @@ def _concentrated_protection_losses(shooters: tuple[NavalForce, ...], vi: int, v
     return _split_protection_loss(loss, vi, vp, mixed=mixed)
 
 
-def _split_protection_loss(loss: int, vi: int, vp: int, *, mixed: bool) -> tuple[int, int]:
+def _split_protection_loss(loss: int, vi: int, vp: int, *, mixed) -> tuple[int, int]:
     total = vi + vp
     if loss == total:
         return vi, vp
     if vi and vp:
         if not mixed:
             raise ProtectionOutsideSlice("repartition_protections_mixtes_hors_tranche")
-        return _mixed_protection_losses(vi, vp, loss)
+        return (_halved_protection_losses if mixed == HALVES else _mixed_protection_losses)(vi, vp, loss)
     return (loss, 0) if vi else (0, loss)
 
 
@@ -82,6 +97,8 @@ def plan_protection_shots(orders, worlds, fleets, players, *, mixed: bool = Fals
     `idle` (lot Q, bloc D, Q23, NBL-D248) : un tir sur un monde qui n'a plus aucun VI ni VP au poids 14 (retirés ou
     détruits avant le tir) est sans effet, motif `cible_vide`, au lieu de `protections_absentes_hors_tranche`.
     """
+    if mixed and None in players:
+        mixed = HALVES
     orbits = Counter(fleets[o.subject].world for o in orders)
     if any(count > 1 for count in orbits.values()) and not concentrated:
         raise ProtectionOutsideSlice("tirs_concentres_protections_hors_tranche")
@@ -110,7 +127,8 @@ def _admissible(order, worlds, fleets, players):
     fleet = fleets[order.subject]
     world = worlds[fleet.world]
     complete = None in players
-    if (world.kind != "ordinaire" or world.mining_capacity and not complete or world.owner == order.player
+    if (world.kind != "ordinaire" or world.mining_capacity and not complete
+            or world.owner == order.player and not complete  # NBL-D440
             or world.owner not in players):
         raise ProtectionOutsideSlice("protections_non_admissibles_au_poids_14")
     if not (fleet.vc + fleet.vt):
@@ -145,6 +163,18 @@ def _concentrated_protection_shots(orders, worlds, fleets, players, *, mixed, ji
             continue
         vi, vp = _concentrated_protection_losses(forces, world.vi, world.vp, defence, mixed=mixed,
                                                  each=None in players)
+        if None in players:
+            # NBL-D438 : chaque tir à son tour, sur ce que les précédents ont laissé.
+            whole = NavalForce(world.vi + world.vp, 0, 0, 0, defence, 1)
+            hits = sorted(((o.subject, shot_loss(force, whole)) for o, force in zip(group, forces)),
+                          key=lambda hit: number_order(hit[0]))
+            taken, left = split_in_turn(vi + vp, tuple(hits)), (world.vi, world.vp)
+            by_fleet = {o.subject: o for o in group}
+            for ident, _ in hits:
+                lost = _split_protection_loss(taken[ident], *left, mixed=mixed) if taken[ident] else (0, 0)
+                left = (left[0] - lost[0], left[1] - lost[1])
+                parts[by_fleet[ident].id] = lost
+            continue
         powers = tuple((o.subject, attack_power(fleets[o.subject], players[o.player], bonus[o.id])) for o in group)
         vi_shares, vp_shares = split_grouped_loss(vi, powers), split_grouped_loss(vp, powers)
         for o in group:

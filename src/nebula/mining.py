@@ -60,7 +60,7 @@ class MevaMineResult:
 
 
 def settle_meva_mine(capacity: int, possession_turns: Optional[int], advance_before: int, advance_after: int,
-                     available_workers: int) -> MevaMineResult:
+                     available_workers: int, *, immediate: bool = False) -> MevaMineResult:
     """Mise au point d'un monde possédé dont le compteur a été avancé par des effets CM.
 
     R02 § VI.6.2 p. 34 : chaque VC CM avance de trois tours la prochaine
@@ -75,6 +75,9 @@ def settle_meva_mine(capacity: int, possession_turns: Optional[int], advance_bef
       Au premier multiple de 7, la mine s'ouvre avec un compteur de
       possession 0 et une avance égale au compteur, ce qui garde le compteur
       effectif continu.
+
+    `immediate` (NBL-D460, `complet/1`, code d'origine) : sur une capacité nulle, le tour de la MEVA compte déjà comme un
+    tour de possession.
 
     L'extraction utilise la capacité actualisée, comme `settle_ordinary_mine`.
     """
@@ -96,7 +99,7 @@ def settle_meva_mine(capacity: int, possession_turns: Optional[int], advance_bef
             raise ValueError("compteur_mine_invalide")
         # Le tour de la MEVA n'ajoute pas de tour de possession (M_55 : compteur 3 après 1 VC).
         before = advance_before
-        after = advance_after + (1 if advance_before else 0)
+        after = advance_after + (1 if advance_before or immediate else 0)
         turns = None
     new_capacity = min(10, capacity + after // 7 - before // 7)
     if capacity:

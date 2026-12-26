@@ -58,7 +58,9 @@ def allocate_research(terms: ResearchTerms, credit: ResearchCredit, up: int) -> 
     """Cumule la recherche d'une catégorie, déjà payée en UP par l'appelant."""
     if (type(terms) is not ResearchTerms or type(credit) is not ResearchCredit
             or any(type(n) is not int for n in (terms.initial, terms.cost, credit.level, credit.retained_up, up))
-            or terms.initial < 0 or terms.cost <= 0 or credit.level < terms.initial or up < 0
+            or terms.initial < 0 or terms.cost <= 0 or up < 0
+            # La Chose peut faire descendre un DEP sous son niveau de départ, jamais sous 1 (NBL-D467).
+            or credit.level < min(terms.initial, 1)
             or not 0 <= credit.retained_up < terms.cost
             or terms.maximum is not None and (type(terms.maximum) is not int or credit.level > terms.maximum
                                               or credit.level == terms.maximum and credit.retained_up != 0)):

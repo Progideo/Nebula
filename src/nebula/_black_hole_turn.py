@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass, replace
 
+from ._combat_turn import split_mixed_loss
+
 
 @dataclass(frozen=True)
 class BlackHolePassage:
@@ -17,7 +19,8 @@ class BlackHolePassage:
 def plan_black_hole_passage(game, turn, fleet, entrance, ordinary_ids, car, draw, people=0):
     """Prend une flotte non vide et la liste triée complète des mondes ordinaires.
 
-    `people` (`complet/1`, NBL-D367) : populations et robots à bord, gardés avant les MP comme sous un tir (NBL-D115)."""
+    `people` (`complet/1`, NBL-D367) : populations et robots à bord, perdus au prorata des
+    MP, comme sous un tir (NBL-D464)."""
     def pick(kind, bound, index=0):
         return draw((game, turn, "14", f"{kind}_trou_noir_d14", fleet.id, index), bound)
 
@@ -42,8 +45,9 @@ def plan_black_hole_passage(game, turn, fleet, entrance, ordinary_ids, car, draw
             else:
                 vt -= 1
     room = vc + vt * car
-    kept = min(people, room)
-    mp = min(fleet.cargo_mp, room - kept)
+    excess = max(0, fleet.cargo_mp + people - room)
+    lost_mp, lost_people = split_mixed_loss(excess, (fleet.cargo_mp, people)) if excess else (0, 0)
+    kept, mp = people - lost_people, fleet.cargo_mp - lost_mp
     passage = BlackHolePassage(fleet.id, entrance, destination, fleet.vc - vc, fleet.vt - vt, fleet.cargo_mp - mp,
                                people - kept)
     return passage, replace(fleet, world=destination, vc=vc, vt=vt, cargo_mp=mp)

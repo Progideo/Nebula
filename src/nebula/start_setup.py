@@ -1,6 +1,7 @@
 """Dossier privé de préparation du tour zéro, sans publication ni lancement."""
 
 from dataclasses import dataclass, replace
+from fractions import Fraction
 from typing import Mapping
 from unicodedata import normalize
 
@@ -182,10 +183,13 @@ def _entries(settings, entries, wanted):
     return selected
 
 
-def _duration(choices):
-    whole, remainder = divmod(sum(choice.final_turn for choice in choices), len(choices))
+def _duration(choices, original=False):
+    total, count = sum(choice.final_turn for choice in choices), len(choices)
+    if original:
+        return round(Fraction(total, count))  # NBL-D466 : au demi exact, le tour pair, comme l'outil d'origine.
+    whole, remainder = divmod(total, count)
     # NBL-D06 : en cas de demi exact, conserver le tour supérieur.
-    return whole + (2 * remainder >= len(choices))
+    return whole + (2 * remainder >= count)
 
 
 def _report(settings, player, home, worlds, fleet):
@@ -243,5 +247,6 @@ def freeze_start(
     index = {world.id: world for world in worlds}
     reports = tuple(_report(settings, player, index[home], worlds, fleets)
                     for player, (_, home) in zip(players, assignments))
-    return StartDossier(galaxy, settings, entries, _duration(tuple(selected.values())), players,
+    final_turn = _duration(tuple(selected.values()), type(settings) is ArchiveStartSettings)
+    return StartDossier(galaxy, settings, entries, final_turn, players,
                         tuple(worlds), fleets, tuple((a, c.pseudonym) for a, c in selected.items()), reports)

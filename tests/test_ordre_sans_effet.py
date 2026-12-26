@@ -1,6 +1,6 @@
 """NBL-D339 : dans `complet/1`, un cas que les règles codées ne traitent pas rend un ordre sans effet, sans bloquer le tour.
 
-- cas réel (surpopulation sur une mine) : les autres ordres jouent comme si l'ordre retiré n'avait pas été donné ;
+- les autres ordres jouent comme si l'ordre retiré n'avait pas été donné ;
 - choix de l'ordre : déterministe, le plus tardif d'abord, une cause à la fois, indépendant du rang dans le lot ;
 - ce qui remonte encore : tirage manquant, tour impossible même sans ordre, autres profils ;
 - rapport du joueur sans le code, suivi de l'arbitre avec le code seul, reprise exacte et vérification conforme.
@@ -18,7 +18,7 @@ from nebula import _checkpoint, coloniser, fallback
 from nebula._referee_html import referee_html
 from nebula._report_html import _report
 from nebula.coloniser import (
-    Action, FrozenOrders, InvalidTurn, Order, UnsupportedScenario, resolve_turn as engine_turn, retyped_world,
+    Action, FrozenOrders, InvalidTurn, Order, UnsupportedScenario, resolve_turn as engine_turn,
 )
 from nebula.durable import DurableGame
 from nebula.fallback import UNFORESEEN, _smallest_blocking, resolve_turn, unforeseen_code
@@ -84,24 +84,21 @@ class FallbackTests(unittest.TestCase):
     def idle(self, result):
         return {o.id: unforeseen_code(o) for o in result.outcomes if unforeseen_code(o)}
 
-    def test_cas_reel_les_autres_ordres_jouent(self):
-        # L'émigration dépasse la limite de population de plus de dix (R02 § IV.6 p. 21).
-        target = self.home.links[0]
-        state = replace(self.state, worlds=tuple(
-            retyped_world(w, mining=False, population=3, cap=3, owner=None) if w.id == target
-            else replace(w, population=40, cap=100, industries=20, mp=60) if w.id == self.home.id else w
-            for w in self.state.worlds))
+    def test_les_autres_ordres_jouent(self):
+        # La surpopulation à l'arrivée, seul cas réel connu, est une règle ordinaire depuis NBL-D461.
         crowd = self.emigrate("foule", 11)
-        with self.assertRaisesRegex(UnsupportedScenario, CODE):
-            engine_turn(state, M.frozen(state, (self.industry, crowd)), self.draw)
-        result = self.resolve(self.industry, crowd, state=state)
+
+        def blocks(some):
+            return CODE if "foule" in some else None
+
+        result, double = self.blocked(blocks, self.industry, crowd)
         self.assertEqual(self.idle(result), {"foule": CODE})
-        alone = engine_turn(state, M.frozen(state, (self.industry,)), self.draw)
+        alone = engine_turn(self.state, M.frozen(self.state, (self.industry,)), self.draw)
         self.assertEqual(replace(result, outcomes=result.outcomes[:-1]), alone)
         refused = result.outcomes[-1]
         self.assertEqual((refused.id, refused.player, refused.applied, refused.reason),
                          ("foule", self.empire, False, f"{UNFORESEEN}:{CODE}"))
-        self.assertEqual(result, self.resolve(self.industry, crowd, state=state))
+        self.assertEqual(result, self.blocked(blocks, self.industry, crowd)[0])
 
     def test_sans_cas_non_prevu_rien_ne_change(self):
         orders = (self.industry, self.move)

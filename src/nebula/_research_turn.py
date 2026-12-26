@@ -48,6 +48,15 @@ def advance_research(players, investments, *, with_ali_intelligence=False):
     return {ident: replace(players[ident], **changes) for ident, changes in levels.items()}
 
 
+def research_room(player, technology):
+    """UP qu'une technologie peut encore recevoir avant son maximum ; `None` : pas de maximum."""
+    level, retained = _FIELDS[technology]
+    terms = standard_terms(player.role, technology)
+    if terms.maximum is None:
+        return None
+    return max(0, (terms.maximum - getattr(player, level)) * terms.cost - getattr(player, retained))
+
+
 def dep_investment_limit(dep, role=None):
     terms = standard_terms(role, Technology.DEP) if role is not None else _DEP_TERMS
     return max(0, terms.maximum - dep) * terms.cost

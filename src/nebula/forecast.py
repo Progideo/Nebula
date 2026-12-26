@@ -12,6 +12,7 @@ from typing import Mapping, Optional
 
 from ._combat_turn import valid_combat_levels
 from ._jihad_turn import seed_jihad_ledger
+from ._thing_turn import DRAW
 from .annexes import PlayerNote
 from .coloniser import (
     Action, BombLedger, ConvertCargo, Converts, Fleet, FrozenOrdersWithNames, ObservationResearchPlayer, Player, PopulationCargo,
@@ -164,7 +165,7 @@ def suppose(report: PublishedReport, profile, fiche: OwnFiche, notes: Mapping[st
         population_loading_grants=pairs(fiche.population_loading), population_unloading_grants=pairs(fiche.population_unloading),
         convert_cargo=tuple(ConvertCargo(f.id, me.id, carried_converts(f)) for f in sorted(view.own_fleets, key=lambda f: f.id)
                             if carried_converts(f)),
-        robot_cargo=cargo(RobotCargo, carried_robots), 
+        robot_cargo=cargo(RobotCargo, carried_robots),
         # Les protections d'un monde ne se mettent pas en paix : seule l'alliance de leur propriétaire les retient.
         alliance_grants=tuple(sorted({*pairs(fiche.alliances), *((friend, me.id) for friend in friendly)})))
 
@@ -178,8 +179,8 @@ def _doubtful_transfer(order, state: Snapshot, notes: Mapping[str, PlayerNote], 
         return True
     unloaded = any(o.action is Action.UNLOAD_TREASURE and o.subject == piece.id for o in orders)
     role = next(p.role for p in state.players if p.id == order.player)
-    if role == "antiquaire" and piece.location is TreasureLocation.FLEET and not unloaded:
-        return False  # De flotte à flotte, un Antiquaire donne à qui il veut (NBL-D358).
+    if role == "antiquaire" and (piece.location is TreasureLocation.WORLD or not unloaded):
+        return False  # Un Antiquaire donne à qui il veut (NBL-D450).
     receiver = next((f.owner for f in state.fleets if f.id == order.target), None)
     supposed = next((p.role for p in state.players if p.id == receiver), None)
     return receiver not in (None, order.player) and supposed == "empereur" and notes.get(receiver, PlayerNote()).role != "empereur"
@@ -190,7 +191,7 @@ def _play(state: Snapshot, orders, names: Mapping[str, tuple[str, ...]]):
     rubrics = tuple(PublishedNames(state.game, state.turn - 1, player, names.get(player, ())) for player in players)
     binding = NamesFreeze.bind("0" * 64, rubrics, players, game=state.game, turn=state.turn)
     return resolve_turn(state, FrozenOrdersWithNames(state.game, state.turn, state.revision, orders, binding),
-                        lambda key, bound: joint_seed_value(_SEED, _SEED, key, bound))
+                        lambda key, bound: 0 if key[3] == DRAW else joint_seed_value(_SEED, _SEED, key, bound))  # La Chose ne se prévoit pas.
 
 
 def forecast(report: PublishedReport, profile, fiche: OwnFiche, orders, notes: Mapping[str, PlayerNote], *,

@@ -26,6 +26,7 @@ class SpecialTreasure(str, Enum):
     HUGE_EATER = "tres_grand_mangeur"
     GIANT_EATER = "mangeur_gigantesque"
     TOME = "tome_magique"
+    THING = "la_chose"  # NBL-D467.
 
 
 _SPECIAL = MappingProxyType({
@@ -38,6 +39,7 @@ _SPECIAL = MappingProxyType({
     SpecialTreasure.HUGE_EATER: (-35, 40),
     SpecialTreasure.GIANT_EATER: (-40, 40),
     SpecialTreasure.TOME: (0, 30),
+    SpecialTreasure.THING: (0, 15),
 })
 
 
