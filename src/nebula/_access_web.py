@@ -178,7 +178,7 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
         asking["/creer-un-compte"] = ("Créer un compte", True)
 
     def login_page(notice="", address=""):
-        other = (f'<p>{_link(prefix, "/creer-un-compte", "Créer un compte")}</p>' if signup else "")
+        other = (f'<p>Nouveau joueur ? Vous pouvez {_link(prefix, "/creer-un-compte", "créer un compte")}.</p>' if signup else "")
         return _page("Se connecter", f'{intro()}{notice}<form method="post" class="order-form" action="{escape(prefix)}/connexion">'
                      '<label>Votre adresse de courriel <input type="email" name="adresse" autocomplete="username" '
                      f'maxlength="254" value="{escape(address, quote=True)}" required></label>'

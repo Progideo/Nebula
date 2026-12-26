@@ -1,3 +1,4 @@
 *
 !deploy/requirements.txt
 !src/nebula/*.py
+!src/nebula/mots-de-passe-courants.txt
