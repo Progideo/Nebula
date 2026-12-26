@@ -27,7 +27,10 @@ async function enter(browser, link, options, problems) {
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on("pageerror", error => problems.push(error.message));
-  page.on("console", message => { if (message.type() === "error") problems.push(message.text()); });
+  page.on("console", message => {
+    // Le site n'a pas d'icône d'onglet : Firefox signale qu'il ne la demande pas, sans effet sur le jeu.
+    if (message.type() === "error" && !/blocked .*\(img-src\) at \S+\/favicon\.ico /.test(message.text())) problems.push(message.text());
+  });
   await page.goto(link);
   await page.getByRole("button", { name: "Entrer" }).click();
   await page.waitForURL("**/carte");
