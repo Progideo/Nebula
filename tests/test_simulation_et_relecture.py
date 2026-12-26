@@ -11,8 +11,10 @@ import partie_complete_mesure as measure
 import parties_entieres_mesure as whole
 from nebula._replay import replay_body, turn_events
 from nebula._team import merge
+from nebula.annexes import PlayerNote
+from nebula.coloniser import Action, RouteOrder
 from nebula.forecast import HORIZON, forecast
-from nebula.knowledge import BlackHoleIntel, DetailedFleet, TotalFleet, WorldIntel
+from nebula.knowledge import BlackHoleIntel, DetailedFleet, TotalFleet, WorldIntel, published_links
 from nebula.publication import PublishedReport
 from nebula.turns import own_fiche
 
@@ -73,6 +75,29 @@ class ForecastTests(PlayedGame):
         self.assertEqual(forecast(report, profile, fiche, orders, {}), forecast(report, profile, fiche, orders, {}))
         self.assertEqual(self.app.report(f"c-{player}", turn - 1), before)
 
+    def test_les_protections_d_un_ami_laissent_passer(self):
+        """Un trajet par un monde protégé : embuscade d'un inconnu, passage libre chez qui est noté sûr ou déclaré allié."""
+        tried = 0
+        for turn, player, report, profile, fiche, _, _ in self.cases():
+            view = report.knowledge
+            worlds, links = {w.id: w for w in view.worlds}, published_links(view.worlds)
+            for fleet, step in ((f, s) for f in view.own_fleets if f.vc + f.vt and fiche.player.dep > 1 for s in links.get(f.world, ())):
+                seen = worlds[step].details
+                after = next((n for n in links[step] if n != fleet.world and worlds[n].details is not None), None)
+                if (seen is None or seen.owner in (None, player) or not seen.vi + seen.vp or after is None
+                        or any(f.world in (fleet.world, step, after) for f in report.foreign_fleets)):
+                    continue
+                order = (RouteOrder("essai", player, Action.ROUTE, fleet.id, None, None, (step, after)),)
+
+                def ambushed(fiche, trust):
+                    found = forecast(report, profile, fiche, order, {seen.owner: PlayerNote(trust=trust)})
+                    return any(f.kind == "embuscade" for f in found.account.facts)
+                allied = replace(fiche, alliances=tuple(sorted({*fiche.alliances, seen.owner})))
+                self.assertEqual([ambushed(fiche, "inconnu"), ambushed(fiche, "allie"), ambushed(fiche, "fiable"), ambushed(allied, "inconnu")],
+                                 [seen.owner not in fiche.alliances, False, False, False], (turn, fleet.id, step))
+                tried += 1
+        self.assertGreater(tried, 0)
+
     def test_un_ordre_bloque_n_est_pas_joue(self):
         case = next(c for c in self.cases() if c[5])
         _, _, report, profile, fiche, orders, _ = case
@@ -88,7 +113,11 @@ class ReplayTests(PlayedGame):
             frame = self.app.replay(account, turn)
             real = self.resolved[turn]
             places = {f.id: f.world for f in real.result.final.fleets}
-            self.assertEqual(dict(frame.origins), {f.id: f.world for f in real.initial.fleets})
+            self.assertEqual(frame.origins, tuple((f.id, f.world, f.owner) for f in real.initial.fleets))
+            sender = {f.id: f.owner for f in real.initial.fleets}
+            for text in re.findall(r'class="trajet"><title>([^<]*)</title>', replay_body("/partie/1", frame)):
+                who, _, fleets = unescape(text).partition(" : ")
+                self.assertEqual({sender[f] for f in fleets.rpartition("(")[2].rstrip(")").split(", ")}, {who})
             for fleet, path in frame.paths:
                 self.assertEqual(path[-1], places[fleet])
             self.assertEqual({player for player, _, _ in frame.orders}, set(self.app._turns[turn].submissions))

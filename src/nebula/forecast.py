@@ -160,7 +160,9 @@ def suppose(report: PublishedReport, profile, fiche: OwnFiche, notes: Mapping[st
         population_loading_grants=pairs(fiche.population_loading), population_unloading_grants=pairs(fiche.population_unloading),
         convert_cargo=tuple(ConvertCargo(f.id, me.id, carried_converts(f)) for f in sorted(view.own_fleets, key=lambda f: f.id)
                             if carried_converts(f)),
-        robot_cargo=cargo(RobotCargo, carried_robots), alliance_grants=pairs(fiche.alliances))
+        robot_cargo=cargo(RobotCargo, carried_robots), 
+        # Les protections d'un monde ne se mettent pas en paix : seule l'alliance de leur propriétaire les retient.
+        alliance_grants=tuple(sorted({*pairs(fiche.alliances), *((friend, me.id) for friend in friendly)})))
 
 
 def _play(state: Snapshot, orders, names: Mapping[str, tuple[str, ...]]):

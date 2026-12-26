@@ -207,7 +207,7 @@ class ReplayFrame:
     facts: tuple = ()
     paths: tuple[tuple[str, tuple[str, ...]], ...] = ()
     orders: tuple[tuple[str, object, PublishedReport], ...] = ()
-    origins: tuple[tuple[str, str], ...] = ()  # Monde de chaque flotte au début du tour.
+    origins: tuple[tuple[str, str, Optional[str]], ...] = ()  # Flotte, monde et propriétaire au début du tour.
 
 
 class GamePublication:
@@ -423,7 +423,7 @@ class GamePublication:
             result = self._resolved[turn].result
             return ReplayFrame(turn, turns[-1], result.final.worlds, result.final.fleets, roles,
                                tuple((score.player, score.total) for score in result.scores),
-                               origins=tuple((f.id, f.world) for f in self._resolved[turn].initial.fleets))
+                               origins=tuple((f.id, f.world, f.owner) for f in self._resolved[turn].initial.fleets))
 
     def _published_terminal(self) -> Optional[_ResolvedTurn]:
         """À appeler sous verrou. Le calcul privé n'entraîne pas de fin visible."""

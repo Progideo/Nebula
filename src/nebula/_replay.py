@@ -37,7 +37,8 @@ def turn_events(frame) -> dict[str, list[str]]:
 
 def _moves(frame, spot, marks, width: int, height: int) -> str:
     """Les trajets du tour, étape par étape : une flèche par joueur entre deux mondes, quel que soit le nombre de flottes."""
-    origins, owners, steps = dict(frame.origins), {f.id: f.owner for f in frame.fleets}, {}
+    # Prise ou neutralisée pendant le tour, une flotte garde ici la couleur de celui qui l'a envoyée.
+    origins, owners, steps = {f: world for f, world, _ in frame.origins}, {f: owner for f, _, owner in frame.origins}, {}
     for fleet, path in frame.paths:
         for start, end in zip((origins.get(fleet), *path), path):
             if start in spot and end in spot and start != end:

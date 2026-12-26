@@ -9257,7 +9257,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   elle se relit depuis « Historique » et se remet dans les listes.
 - **Supprimer** : sans retour depuis le site, confirmé en tapant le nom de la partie. L'administrateur garde ou efface aussi le classement final ;
   gardé, il compte toujours dans l'historique et les statistiques. Les inscriptions partent aussitôt, les fichiers dans la minute ; un
-  effacement manqué est repris, et il attend la fin d'une copie en cours.
+  effacement manqué est repris, et il attend la fin d'une copie automatique en cours. Une
+  copie lancée à la main au même moment peut échouer, sans rien laisser de partiel : la relancer.
 - **Retour arrière** : l'état est gardé dans une table à part. Une version antérieure du site lit la même base : une partie archivée y
   redevient visible, une partie supprimée y paraît annulée.
 - **Limites** : les sauvegardes déjà faites contiennent encore une partie supprimée, jusqu'à leur propre effacement ; remettre une telle
