@@ -85,8 +85,8 @@ def players_table(frame) -> str:
             f'<td>{escape(role.capitalize())}</td>' + "".join(f'<td class="nombre">{value}</td>' for value in (
                 len(worlds), len(fleets), sum(w.vi + w.vp for w in worlds) + sum(f.vc for f in fleets),
                 sum(w.population for w in worlds), sum(w.industries for w in worlds), totals.get(player, 0))) + "</tr>")
-    head = "".join(f'<th scope="col">{name}</th>' for name in ("Repère", "Joueur", "Classe", "Mondes", "Flottes", "Vaisseaux", "Populations",
-                                                                "Industries", "Points"))
+    head = "".join(f'<th scope="col">{name}</th>' for name in ("Repère", "Joueur", "Classe")) + "".join(
+        f'<th scope="col" class="nombre">{name}</th>' for name in ("Mondes", "Flottes", "Vaisseaux", "Populations", "Industries", "Points"))
     return f'<div class="referee-table"><table><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
 
 
@@ -104,8 +104,9 @@ def worlds_table(frame) -> str:
         rows.append(f'<tr><th scope="row">{escape(world.id)}</th><td>{escape(owner)}</td>' + "".join(
             f'<td class="nombre">{value}</td>' for value in (world.population, world.industries, world.vi, world.vp, len(fleets),
                                                               sum(f.vc for f in fleets))) + f'<td>{escape(", ".join(guests))}</td></tr>')
-    head = "".join(f'<th scope="col">{name}</th>' for name in ("Monde", "Propriétaire", "Populations", "Industries", "VI", "VP", "Flottes",
-                                                                "VC", "Flottes d’autres joueurs"))
+    head = '<th scope="col">Monde</th><th scope="col">Propriétaire</th>' + "".join(
+        f'<th scope="col" class="nombre">{name}</th>' for name in ("Populations", "Industries", "VI", "VP", "Flottes", "VC")
+    ) + '<th scope="col">Flottes d’autres joueurs</th>'
     return ('<details><summary>Tous les mondes en tableau</summary><div class="referee-table"><table><thead><tr>'
             f'{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
 

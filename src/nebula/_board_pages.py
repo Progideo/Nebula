@@ -44,7 +44,7 @@ def standings_table(standings, own: Optional[str] = None) -> str:
         f'<th scope="row">{escape(s.player)}{" (vous)" if s.player == own else ""}</th><td>{escape(s.role.capitalize())}</td>'
         f'<td class="nombre">{s.total}</td></tr>' for s in standings)
     return ('<div class="referee-table"><table><thead><tr><th scope="col">Place</th><th scope="col">Joueur</th>'
-            f'<th scope="col">Classe</th><th scope="col">Points</th></tr></thead><tbody>{rows}</tbody></table></div>')
+            f'<th scope="col">Classe</th><th scope="col" class="nombre">Points</th></tr></thead><tbody>{rows}</tbody></table></div>')
 
 
 def winners(standings) -> str:
@@ -57,7 +57,7 @@ def winners(standings) -> str:
 
 def progress_table(standings) -> str:
     """Total de chacun à la fin de chaque tour."""
-    head = "".join(f'<th scope="col">T{turn}</th>' for turn in range(1, len(standings[0].history) + 1))
+    head = "".join(f'<th scope="col" class="nombre">T{turn}</th>' for turn in range(1, len(standings[0].history) + 1))
     lines = "".join(f'<tr><th scope="row">{escape(s.player)}</th>' + "".join(f'<td class="nombre">{total}</td>' for total in s.history)
                     + "</tr>" for s in standings)
     return (f'<div class="referee-table"><table><thead><tr><th scope="col">Joueur</th>{head}</tr></thead>'

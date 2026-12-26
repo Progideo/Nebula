@@ -511,7 +511,7 @@ def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str]
                 else f'<a class="bouton" href="{desk.link(placer="oui")}">Déplacer les mondes</a>')
     tools = f'{search_box(desk, index)}{map_tools(view, past=bool(scene.past))}<span id="placement">{move}</span>'
     body = (f'<body class="jeu">{header(desk, "carte")}<main class="plateau">{map_section(scene, href, tools, spot)}'
-            f'<aside id="panneau" aria-label="Détails et ordres"><p class="tours">{turns}</p>{unsent_notice(desk)}{notice(code, what)}'
-            f'<div class="onglets">{marks}{folds}</div></aside></main></body>')
+            f'<aside id="panneau" aria-label="Détails et ordres"><p class="tours">{turns}</p>{unsent_notice(desk)}'
+            f'<div class="onglets">{marks}{folds}</div>{notice(code, what)}</aside></main></body>')
     return page(f"Tour {view.turn:02d}", body)
 

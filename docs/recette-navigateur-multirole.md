@@ -211,6 +211,8 @@ ce parcours avec une qualification de toutes les classes.
 
 ## Vérification automatique dans Chromium
 
+L’écran de jeu est aussi joué sous Firefox et WebKit, par un job séparé (NBL-D423).
+
 Le job **Recette navigateur · Chromium** du [workflow de tests](../.github/workflows/tests.yml)
 exécute les [parcours multirôles](../tests/browser/recette_multirole.test.cjs),
 dont le lancement avec plan de trésors,

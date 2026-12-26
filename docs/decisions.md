@@ -9168,6 +9168,16 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   distante se restaure. Un témoin effacé arrête la surveillance.
 - **Tests** : `tests/test_lobby.py` (`test_copie_externe_en_retard`, `test_la_boucle_des_copies_surveille_les_envois`).
 
+## NBL-D423 — Avis au bas de la fiche, et recette sur trois navigateurs (acceptée le 26 décembre 2026)
+
+- **Origine** : Jean-Baptiste, le 26 décembre 2026 : corriger l'affichage et essayer Safari, Firefox et un téléphone avant l'ouverture.
+- **Avis** : le message d'un ordre ajouté, modifié ou refusé se colle au bas du panneau. En haut, il cachait le nom du monde quand la
+  fiche était défilée.
+- **Recette** : l'écran de jeu est joué à chaque proposition sous Chromium, Firefox et WebKit, le moteur de Safari, à la souris puis au
+  doigt dans un écran de téléphone.
+- **Limites** : WebKit sous Linux n'est pas Safari sur un iPhone ; le glissement d'un monde au doigt n'est simulé que sous Chromium.
+- **Tests** : `tests/browser/recette_ecran_de_jeu.test.cjs`, `tests/test_history.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
