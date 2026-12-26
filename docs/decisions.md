@@ -9310,6 +9310,16 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Sans effet** sur les empreintes elles-mêmes, le format du fichier et les contrôles.
 - **Tests** : `tests/test_reprise_partielle.py`.
 
+## NBL-D434 — Une seule relecture de partie à la fois (acceptée le 26 décembre 2026)
+
+- **Origine** : répétition générale à 24 joueurs. Au tour 25, quand huit joueurs envoient ensemble, la mémoire du conteneur montait par pointes à environ 680 Mo ;
+  une partie de quarante tours aurait dépassé la limite de 1 Go.
+- **Cause** : le texte entier de la partie était présent jusqu'à huit fois, dans l'envoi en cours, les relectures et la boucle des échéances.
+- **Décision** : le processus ne relit ou n'écrit qu'une partie à la fois, et ne garde que l'empreinte du texte après l'avoir lu. Les envois attendent ainsi
+  leur tour dans le processus, sans tomber sur le délai de trente secondes de SQLite. Une page déjà à jour ne relit rien et n'attend pas.
+- **Sans effet** sur le format du fichier et les contrôles.
+- **Tests** : `tests/test_durable.py` (`test_une_seule_relecture_entiere_a_la_fois`).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

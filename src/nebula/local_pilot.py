@@ -166,7 +166,7 @@ def _with_meva_indicator(report: PublishedReport, ledger) -> PublishedReport:
 
 def next_snapshot(game: DurableGame, previous: int, revision: str) -> Snapshot:
     """Copie privée du résultat officiel et des scores vers le futur tour."""
-    app, _, _ = game._read()
+    app, _, _ = game._state()
     turn = app._turn(previous)
     if not app._publication._progress(previous)[1]:
         raise TurnFlowError("resultat_non_publie")

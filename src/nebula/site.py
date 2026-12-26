@@ -128,7 +128,7 @@ class Site:
     def _progress(self, number: int) -> tuple[int, datetime, bool]:
         """Tour en cours, son échéance, et si la partie est terminée."""
         with DurableGame.reopen(self.game_folder(number) / service._GAME, clock=self._clock) as game:
-            app, _, _ = game._read()
+            app, _, _ = game._state()
             turn = max(app._turns)
             state = app._turns[turn]
             return (turn, _utc(state.deadline),
@@ -137,7 +137,7 @@ class Site:
     def submissions(self, number: int) -> tuple[int, dict[str, Receipt]]:
         """Tour ouvert d'une partie, et l'accusé de chaque compte qui a déjà envoyé ses ordres. Aucun ordre n'en sort."""
         with DurableGame.reopen(self.game_folder(number) / service._GAME, clock=self._clock) as game:
-            app, _, _ = game._read()
+            app, _, _ = game._state()
         turn = max(app._turns)
         sent = app._turns[turn].submissions
         return turn, {account: sent[player].receipt for account, player in app._members.items() if player in sent}
@@ -175,7 +175,7 @@ class Site:
                 continue
             try:
                 with DurableGame.reopen(self.game_folder(number) / service._GAME, clock=self._clock) as game:
-                    app, _, _ = game._read()
+                    app, _, _ = game._state()
                 standings = app._publication.standings()
                 if standings is not None:
                     self.lobby.record_results(number, standings, {

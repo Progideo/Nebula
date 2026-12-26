@@ -153,7 +153,7 @@ def queue_notices(game: DurableGame, ledger: NoticeLedger, access: AccessStore, 
 
     `title` commence l'objet : il nomme la partie quand le site en porte plusieurs.
     """
-    app, _, _ = game._read()
+    app, _, _ = game._state()
     accounts = {player: account for account, player in app._members.items()}
     queued = 0
     for key in ledger.pending():

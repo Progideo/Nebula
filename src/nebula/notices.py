@@ -144,7 +144,7 @@ class NoticeLedger:
 
 def seed_publication_notices(game: DurableGame, ledger: NoticeLedger, turn: int) -> int:
     """Seul un rapport commité déclenche la préparation de ses avis."""
-    app, _, _ = game._read()
+    app, _, _ = game._state()
     entry = app._turn(turn)
     if not app._publication._progress(turn)[1]:
         return 0
@@ -154,7 +154,7 @@ def seed_publication_notices(game: DurableGame, ledger: NoticeLedger, turn: int)
 
 def reconcile_publication_notices(game: DurableGame, ledger: NoticeLedger) -> int:
     """Prépare les avis manquants à partir d'une lecture cohérente du service."""
-    app, _, _ = game._read()
+    app, _, _ = game._state()
     keys = tuple(NoticeKey(turn.initial.game, number, player, "rapport_publie")
                  for number, turn in sorted(app._turns.items())
                  if app._publication._progress(number)[1]
@@ -177,7 +177,7 @@ def _due_order_reminder_keys(app: GameTurns, number: int, early: timedelta = EAR
 def reconcile_order_reminders(game: DurableGame, ledger: NoticeLedger, number: int,
                               early: timedelta = EARLY_REMINDER) -> int:
     """Préinscrit le créneau courant. Une préinscription n'autorise aucun envoi."""
-    app, _, _ = game._read()
+    app, _, _ = game._state()
     return ledger.enqueue(_due_order_reminder_keys(app, number, early))
 
 

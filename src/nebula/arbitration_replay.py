@@ -33,7 +33,7 @@ def _digest(value) -> str:
 
 def capture_replay(game: DurableGame, number: int) -> str:
     """Prend un tour déjà publié, sans relancer le moteur ni exporter de rapport."""
-    app, plans, _ = game._read()
+    app, plans, _ = game._state()
     try:
         turn = app._turn(number)
     except TurnFlowError as error:

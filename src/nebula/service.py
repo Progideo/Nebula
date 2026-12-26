@@ -39,7 +39,7 @@ from .access import AccessStore
 from .annexes import Annexes
 from .coloniser import COMPLETE_PROFILE
 from .courier import MailServerDown, SmtpSettings, deliver_mail, queue_notices, smtp_sender
-from .durable import DurabilityError, DurableGame, _digest
+from .durable import DurabilityError, DurableGame
 from .durable_conversations import DurableConversations
 from .durable_drafts import DurableDraftStore
 from .launch import Seat, prepare_start
@@ -115,8 +115,7 @@ class GameSource:
             if version != self._seen:
                 with DurableGame._connect(self._path, self._clock) as game:
                     if game.mark() != self._mark:
-                        app, _, payload = game._read()
-                        self._mark, self._app = _digest(payload), app
+                        self._app, _, self._mark = game._state()
                 self._seen = version
             return self._app
 
@@ -224,7 +223,7 @@ def advance(folder: Path, *, clock: Callable[[], datetime] = _now, access: Optio
     """
     settings = Settings.read(folder)
     with DurableGame.reopen(folder / _GAME, clock=clock) as game, NoticeLedger(folder / _NOTICES) as ledger:
-        app, _, _ = game._read()
+        app, _, _ = game._state()
         number = max(app._turns)
         opening = ScheduledOpening(_next_deadline(app._turns[number].deadline, settings.turn_hours, clock()),
                                    f"tour-{number + 1}")
@@ -329,7 +328,7 @@ def serve(folder: Path, host: str, port: int, environ: Mapping[str, str]) -> Non
 
 def status(folder: Path, *, clock: Callable[[], datetime] = _now) -> str:
     with DurableGame.reopen(folder / _GAME, clock=clock) as game:
-        app, _, _ = game._read()
+        app, _, _ = game._state()
         number = max(app._turns)
         done = app._publication._progress(number)[1]
         count = sum(game.receipt(account, number) is not None for account in app._members)
@@ -340,7 +339,7 @@ def status(folder: Path, *, clock: Callable[[], datetime] = _now) -> str:
 def entry_link(folder: Path, pseudonym: str, *, clock: Callable[[], datetime] = _now) -> str:
     """Lien de connexion remis par l'exploitant, si un courriel n'arrive pas. Il vaut celui que le joueur recevrait."""
     with DurableGame.reopen(folder / _GAME, clock=clock) as game:
-        accounts = {player: account for account, player in game._read()[0]._members.items()}
+        accounts = {player: account for account, player in game._state()[0]._members.items()}
     if pseudonym not in accounts:
         raise ValueError("pseudonyme_inconnu")
     token = AccessStore.reopen(folder / _ACCESS, clock=clock).operator_link(accounts[pseudonym])
