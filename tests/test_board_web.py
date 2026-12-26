@@ -1,13 +1,16 @@
 """NBL-D370 à NBL-D375 : écran de jeu unique, carnet privé, trajets, suggestions, fichiers importés et messages anonymes."""
 
+from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from fractions import Fraction
 from html import unescape
 from io import BytesIO
 from pathlib import Path
 from random import Random
 import re
 import shutil
+import sqlite3
 from tempfile import TemporaryDirectory
 from time import monotonic
 from types import SimpleNamespace
@@ -20,16 +23,18 @@ from nebula import _board_map
 from nebula._board_paths import Danger, best_path, dangers, distances
 from nebula._board_place import between
 from nebula._board_html import fleet_notice, sending
-from nebula._board_web import Board, _arranged
+from nebula._board_web import Board, _arranged, _noted
+from nebula._faith_odds import needed, outcomes
 from nebula._player_map import connections
 from nebula._send_checks import Reminder
+from nebula._sheets import Sheet, merged, on_map, received_list, sheet_of
 from nebula.galaxy import GalaxySpec, generate_galaxy
 from nebula._board_style import BOARD_STYLE, POLICY, SCRIPT, _digest
-from nebula.annexes import AnnexError, Annexes, PlayerNote, WorldNote
+from nebula.annexes import AnnexError, Annexes, PlayerNote, SheetRow, WorldNote
 from nebula.coloniser import COMPLETE_PROFILE, Action, Order
 from nebula.durable_drafts import DurableDraftStore
 from nebula.forecast import ForecastUnavailable
-from nebula.knowledge import BlackHoleIntel, DetailedFleet, Knowledge, OwnPosturedFleet, WorldDetails, WorldIntel, validate
+from nebula.knowledge import BlackHoleIntel, BombedWorldIntel, DetailedFleet, Knowledge, OwnPosturedFleet, WorldDetails, WorldIntel, validate
 from nebula.nbt import NbtError, clean, decode, parse
 from nebula.publication import PlayerAccessDenied
 from nebula.service import GameSource, Settings, advance, back_up, build_site, create_game, entry_link
@@ -324,6 +329,51 @@ class AnnexTests(unittest.TestCase):
         received = self.store.anonymous_for("p", "Véga")
         self.assertEqual((len(received), received[0].text), (11, "demain"))
         self.assertEqual(set(vars(received[0])), {"at", "text"})  # Aucun auteur ne sort d'ici.
+
+
+    def test_fiches_de_mondes(self):
+        with patch("nebula.annexes.MAX_SHEETS", 2):
+            for turn in (1, 1, 2):
+                self.store.send_sheet("a", "p", "Véga", "7", turn)
+            with self.assertRaisesRegex(ValueError, "trop_de_fiches"):
+                self.store.send_sheet("a", "p", "Véga", "7", 3)
+        rows = self.store.sheets_for("p", "Véga")
+        self.assertEqual([(r.sender, r.world, r.turn, r.kept) for r in rows], [("a", "7", 2, False), ("a", "7", 1, False)])
+        self.assertFalse(self.store.keep_sheet("p", "Altaïr", rows[1].id, True))
+        self.assertTrue(self.store.keep_sheet("p", "Véga", rows[1].id, True))
+        with patch("nebula.annexes.SHOWN_SHEETS", 1):  # Une fiche posée sur la carte ne se perd pas derrière les nouvelles.
+            self.assertEqual([r.kept for r in self.store.sheets_for("p", "Véga")], [False, True])
+        self.assertEqual(self.store.sheets_for("q", "Véga"), ())
+
+    def test_un_carnet_deja_installe_recoit_la_table_des_fiches(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("DROP TABLE sheet")
+            db.commit()
+        self.assertEqual(Annexes.open(self.path, clock=lambda: self.now).sheets_for("p", "Véga"), ())
+
+
+class OddsTests(unittest.TestCase):
+    """NBL-D475 : le calcul affiché suit la résolution."""
+
+    def test_un_quart_par_unite(self):
+        self.assertEqual(outcomes(20, ((10, 11), (0, 0))), {(0, 15): Fraction(3, 4), (0, 16): Fraction(1, 4)})
+        self.assertEqual(outcomes(20, ((0, 0), (0, 0))), {(None, 0): 1})
+        self.assertEqual(outcomes(12, ((10, 11), (0, 0))), {(0, 12): 1})
+
+    def test_deux_foi(self):
+        self.assertEqual(outcomes(20, ((0, 40), (0, 20))), {(0, 10): Fraction(5, 6), (1, 5): Fraction(1, 6)})
+        self.assertEqual(outcomes(20, ((0, 40), (0, 12))), {(0, 10): 1})
+        for sides in (((3, 6), (2, 9)), ((9, 3), (4, 1))):
+            self.assertEqual(sum(outcomes(9, sides).values()), 1)
+
+    def test_vaisseaux_necessaires(self):
+        for population, converts in ((20, 10), (20, 0), (7, 5), (30, 24)):
+            some, sure = needed(population, converts)
+            whole = lambda ships: outcomes(population, ((converts, ships), (0, 0))).get((0, population), 0)
+            self.assertEqual(whole(sure), 1)
+            self.assertGreater(whole(some), 0)
+            self.assertTrue(sure == 0 or whole(sure - 1) < 1)
+            self.assertTrue(some == 0 or whole(some - 1) == 0)
 
 
 class NbtTests(unittest.TestCase):
@@ -693,6 +743,117 @@ class BoardTests(unittest.TestCase):
             self.assertIn("ne voit plus votre carte", self.call("/equipe/partager", stop)["body"])
             self.assertNotIn(f"monde={hers}\"", self.call("/equipe", name="Bellatrix")["body"])
 
+    def met(self, *names):
+        """Ces joueurs se sont rencontrés ; les autres, personne."""
+        reading, turning, both = GameSource.report, GameSource.player_turn, set(names)
+        meet = lambda view: replace(view, encounters=tuple(sorted(both - {view.player})) if view.player in both else ())
+
+        def report(source, account, turn=None):
+            found = reading(source, account, turn)
+            view = meet(found.knowledge)
+            return replace(found, knowledge=view, known_names=found.known_names and replace(found.known_names, names=view.encounters))
+
+        def player_turn(source, account):
+            context = turning(source, account)
+            return replace(context, knowledge=meet(context.knowledge))
+
+        def authorize(source, account, recipients):
+            if not {self.accounts()[account], *recipients} <= both:
+                raise PlayerAccessDenied()
+        return patch.multiple(GameSource, report=report, player_turn=player_turn, authorize_exchange=authorize)
+
+    def test_envoyer_la_fiche_d_un_monde_et_l_ajouter_a_sa_carte(self):
+        with self.met("Ariane", "Bellatrix"):
+            mine = self.home("Ariane").knowledge
+            hers, fleet = mine.own_fleets[0].world, mine.own_fleets[0].id
+            page = self.call(f"/carte?monde={hers}")["body"]
+            sheet = next(fields for route, fields in self.forms(page) if route == "/carte/envoyer")
+            self.assertEqual(sheet["joueur"], "Bellatrix")
+            self.assertIn("Fiche envoyée", self.call("/carte/envoyer", sheet)["body"])
+            self.call("/carte/envoyer", sheet)  # Une seconde fois : rien de plus.
+            self.assertIn("n’est pas possible", self.call("/carte/envoyer", sheet | {"joueur": "Cassiopée"})["body"])
+            self.assertIn("périmée", self.call("/carte/envoyer", sheet | {"jeton": "faux"})["body"])
+            hinted = next(w.id for w in mine.worlds if w.seen_turn is None)
+            self.assertNotIn('action="/carte/envoyer"', self.call(f"/carte?monde={hinted}")["body"])
+            self.assertIn("n’est pas possible", self.call("/carte/envoyer", sheet | {"monde": hinted})["body"])
+
+            box = self.call("/messages", name="Bellatrix")["body"].partition('id="fiches"')[2]
+            self.assertEqual(box.count("envoyé par <strong>Ariane</strong> au tour 00"), 1)
+            self.assertNotIn(f"Flotte {fleet} ", box)  # Ses propres flottes ne partent pas, ni sa classe, ni son compte.
+            self.assertNotIn(next(p["classe"] for p in PLAYERS if p["pseudonyme"] == "Ariane").capitalize(), box)
+            for account in self.accounts():
+                self.assertNotIn(account, box)
+            self.assertNotIn(f'data-monde="{hers}"', self.call("/carte", name="Bellatrix")["body"])
+            add = next(fields for route, fields in self.forms(self.call("/messages", name="Bellatrix")["body"]) if route == "/messages/fiche")
+            self.assertIn("ajoutée à votre carte", self.call("/messages/fiche", add, name="Bellatrix")["body"])
+            board = self.call(f"/carte?monde={hers}", name="Bellatrix")["body"]
+            self.assertIn(f'data-monde="{hers}"', board)
+            self.assertIn("reçu de Ariane, tour 00", board)
+            self.assertIn("vous ne pouvez pas encore le viser", board)
+            self.assertNotIn('action="/carte/envoyer"', board.partition("fiche-recue")[2])  # Une fiche reçue ne se renvoie pas.
+            # Ni les ordres ni le placement des mondes ne la connaissent.
+            own = self.call("/carte", name="Bellatrix")["body"]
+            self.assertIn("<option value=", own)
+            self.assertNotIn(f'<option value="{hers}"', own)
+            self.assertIn(f"monde={hers}", self.call(f"/carte?cherche={hers}", name="Bellatrix", follow=False)["headers"]["Location"])
+            self.assertNotIn(f'data-monde="{hers}"', self.call("/carte?placer=oui", name="Bellatrix")["body"])
+            self.assertIn("reçu de Ariane", self.call("/joueurs?joueur=Ariane", name="Bellatrix")["body"])
+            self.assertIn("n’est pas possible", self.call("/messages/fiche", add | {"jeton": next(
+                f for r, f in self.forms(self.call("/carte?monde=" + hers)["body"]) if r == "/carte/envoyer")["jeton"]})["body"])  # Pas la sienne.
+            away = self.call("/messages/fiche", add | {"operation": "retirer"}, name="Bellatrix")["body"]
+            self.assertIn("retirée de votre carte", away)
+            self.assertNotIn(f'data-monde="{hers}"', self.call("/carte", name="Bellatrix")["body"])
+
+    def test_la_plus_recente_observation_l_emporte(self):
+        sheet = lambda ident, seen, turn, kept=True, number=1: Sheet(number, "lui", turn, NOW, world(ident, seen, ("9",), held("lui", 30 + turn)), (), kept)
+        view = Knowledge("p", "moi", 6, 3, (world("1", 4, ("2",), held(None), (3, 3)), world("2"), BlackHoleIntel("3", 2)), (), ())
+        found = on_map(view, (sheet("1", 4, 6), sheet("2", 3, 5), sheet("2", 3, 4), sheet("2", 6, 6, kept=False), sheet("3", 5, 5), sheet("7", 1, 1)))
+        self.assertEqual({ident: s.turn for ident, s in found.items()}, {"2": 5, "7": 1})  # À date égale, la sienne reste.
+        newer = merged(view, on_map(view, (sheet("1", 5, 5),)))
+        self.assertEqual([(w.links, w.coordinates, w.details.owner) for w in newer.worlds if w.id == "1"], [(("2", "9"), (3, 3), "lui")])
+
+    def test_la_fiche_ne_garde_ni_la_classe_ni_les_flottes(self):
+        report = self.home("Ariane")
+        site = report.knowledge.own_fleets[0].world
+        self.assertTrue(next(w for w in report.knowledge.worlds if w.id == site).details.own_role)
+        found = sheet_of(SheetRow(1, "compte", site, 0, NOW, False), report)
+        self.assertEqual((found.world.details.own_role, found.fleets, found.sender), ("", (), "Ariane"))
+        bombed = Sheet(1, "lui", 3, NOW, BombedWorldIntel("4", 3, (), None, held("lui")), (), True)
+        desk = SimpleNamespace(base="", view=report.knowledge, sheets=(bombed,), link=lambda **_: "#", ticket=lambda _: "")
+        self.assertIn("Monde bombé", received_list(desk))
+
+    def test_une_fiche_ne_deplace_pas_ses_propres_mondes(self):
+        view = Knowledge("p", "moi", 6, 3, (world("1", 6, ("2", "3", "4"), held("moi")), world("2"), world("3"), world("4")), (), ())
+        given = Sheet(1, "lui", 6, NOW, world("0", 6, ("1", "2", "3", "4"), held("lui", vp=50)), (), True)
+        plan = _board_map.layout(view.worlds, {})
+        notes = _noted(_board_map.Scene(view), plan, plan.grid)
+        shown = _board_map.layout(merged(view, {"0": given}).worlds, notes).grid
+        self.assertEqual({w: shown[w] for w in plan.grid}, plan.grid)
+
+    def test_fiche_d_un_adversaire(self):
+        with self.met("Ariane", "Bellatrix"):
+            self.assertIn('href="/joueurs?joueur=Bellatrix"', self.call("/joueurs")["body"])
+            page = self.call("/joueurs?joueur=Bellatrix")["body"]
+            self.assertIn("rencontré au tour 00", page)
+            note = self.form(page, joueur="Bellatrix", fiche="oui")
+            saved = self.call("/joueurs/note", note | {"classe": "pirate", "att": "5", "accord_mp": "oui", "accord_pille": "oui"})
+            self.assertTrue(saved["url"].startswith("/joueurs?joueur=Bellatrix"))
+            self.assertIn("5 (votre estimation) · 73 % des VC touchent", saved["body"])
+            self.assertIn("Pirate, d’après vos notes", saved["body"])
+            self.assertEqual(re.findall(r'name="accord_(\w+)" value="oui" checked', saved["body"]), ["mp", "pille"])
+            # Depuis la liste, la note garde ce qui avait été coché.
+            self.call("/joueurs/note", self.form(self.call("/joueurs")["body"], joueur="Bellatrix", confiance="inconnu"))
+            self.assertIn('name="accord_mp" value="oui" checked', self.call("/joueurs?joueur=Bellatrix")["body"])
+            self.assertEqual(self.call("/joueurs?joueur=Cassiopée".replace("é", "%C3%A9"), follow=False)["headers"]["Location"], "/joueurs")
+
+    def test_chances_de_conversion(self):
+        page = self.call("/simulateur?calcul=conversion&population=20&convertis=10&vc=11&convertis_b=0&vc_b=0")["body"].partition('id="conversion"')[2]
+        self.assertIn("15 à 16", page)
+        self.assertIn("30 VC en guerre à coup sûr, une chance dès 27", page)
+        rival = self.call("/simulateur?calcul=conversion&population=20&convertis=0&vc=40&convertis_b=0&vc_b=20")["body"]
+        self.assertIn("83 %", rival)
+        self.assertIn("plus de convertis que d’habitants", self.call("/simulateur?calcul=conversion&population=5&convertis=9&vc=0&convertis_b=0&vc_b=0")["body"])
+
     def test_un_carnet_en_panne_ne_nie_pas_un_envoi_recu(self):
         page = self.call("/envoi")["body"]
         with patch.object(Annexes, "mark", side_effect=AnnexError("carnet_indisponible")):
@@ -812,7 +973,7 @@ class BoardTests(unittest.TestCase):
                 raise PlayerAccessDenied()
         with patch.multiple(GameSource, report=report, player_turn=player_turn, authorize_exchange=authorize):
             page = self.call("/joueurs")["body"]
-            self.assertIn("<h2>Bellatrix</h2>", page)
+            self.assertIn(">Bellatrix</a></h2>", page)
             self.assertNotIn("Cassiopée", page)
             note = self.form(page, joueur="Bellatrix", confiance="inconnu")
             saved = self.call("/joueurs/note", note | {"confiance": "hostile", "att": "4", "texte": "à surveiller"})["body"]

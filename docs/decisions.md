@@ -9672,6 +9672,49 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
   D'ici là, ne pas lancer ni annuler la partie CRUEL ouverte, que cette version montre comme privée.
 - **Tests** : `tests/test_mode_cruel.py` (`LobbyTests`), `tests/test_lobby.py`.
 
+## NBL-D473 — Conflit entre plusieurs Foi : les plus faibles d'abord écartées (acceptée le 26 décembre 2026)
+
+- **Code d'origine** (`ResolConflitsConversion`) : une Foi qui n'a pas plus du tiers de la première, ou pas plus de la moitié de la moyenne, est écartée ; la moyenne se recalcule entre celles qui restent, et
+  ainsi de suite. Le tirage se fait ensuite entre les dernières, selon la formule des règles.
+- **Règle** (`complet/1`, `cruel/1`) : la même. Rien ne change entre deux Foi ; à trois ou plus, une Foi faible ne fausse plus la moyenne. Exemple : 10, 3 et 3 donnent la victoire à la première, sans tirage.
+- **Tests** : `tests/test_regles_code_source.py` (`FaithTests`).
+
+## NBL-D474 — Des convertis de Foi différentes se départagent dès leur arrivée (acceptée le 26 décembre 2026)
+
+- **Code d'origine** : le conflit de Foi est résolu une première fois à la fin des émigrations et des déchargements, puis à l'étape de conversion.
+- **Règle** (`complet/1`) : la même. Les convertis d'une Foi perdante redeviennent des non-convertis avant les chargements et les combats. Remplace NBL-D54 sur ce point.
+- **Avec des robots** : si les humains l'emportent, les Foi se départagent avant de compter les morts, et seule la gagnante a des martyrs. Si les robots l'emportent, il n'y a pas de tirage : chaque Foi a les siens
+  (NBL-D334).
+- **Pas repris** : un monde neutre dont les convertis arrivés égalent par hasard la population d'avant leur arrivée passe aussitôt à leur Foi dans l'original. C'est jugé comme un défaut du programme.
+- **Tests** : `tests/test_regles_code_source.py` (`FaithTests`).
+
+## NBL-D475 — Chances de conversion dans le simulateur (acceptée le 26 décembre 2026)
+
+- **Origine** : Jean-Baptiste : « Côté Nebutil on peut ajouter le calcul des chances de conversion, et la fiche par adversaire. »
+- **Écran** : page « Simulateur ». Entrées : population, convertis et VC en guerre d'une Foi, et d'une Foi rivale. Résultats : convertis attendus, chance de garder le monde à sa Foi, chance de le
+  convertir en entier, VC nécessaires. Le calcul suit la résolution du jeu, pas l'ancienne règle de Nebutil, où chaque vaisseau tirait à part.
+- **Accès** : la fiche d'un monde ouvre le calcul déjà rempli, pour un Missionnaire ou pour un monde qui porte des convertis. Absent d'une partie CRUEL.
+- **Tests** : `tests/test_board_web.py` (`OddsTests`, `BoardTests`).
+
+## NBL-D476 — Envoyer la fiche d'un monde (acceptée le 26 décembre 2026)
+
+- **Origine** : partage d'un extrait de compte rendu ; proposition acceptée par Jean-Baptiste (« Oui, ça me convient »).
+- **Règle** : depuis la fiche d'un monde qu'il a vu, un joueur l'envoie à un joueur déjà rencontré, trente fois par jour au plus. Celui-ci la lit dans ses messages, avec le nom de l'expéditeur et le tour, et
+  peut l'ajouter à sa carte, où elle porte « reçu de X, tour N ».
+- **Contenu** : ce que le compte rendu dit du monde, et les flottes d'autres joueurs vues dessus. Ni les flottes de l'expéditeur, ni sa classe. Seuls l'expéditeur, le monde et le tour sont enregistrés : la fiche se
+  relit dans le vrai compte rendu, donc personne ne peut la falsifier.
+- **Priorité** : à date égale ou plus récente, l'observation du joueur l'emporte. Une fiche ne sert ni aux ordres, ni aux conseils, ni à la simulation, et ne se renvoie pas.
+- **Fermé** en CRUEL et après la fin de la partie.
+- **Stockage** : table `sheet` du carnet, ajoutée à l'ouverture ; une version antérieure du site l'ignore.
+- **Tests** : `tests/test_board_web.py`.
+
+## NBL-D477 — Fiche par adversaire (acceptée le 26 décembre 2026)
+
+- **Écran** : « Joueurs », puis le nom d'un joueur. Tour de la rencontre, mondes connus, dernière trace de chaque flotte dans tous les comptes rendus, ATT et DEF avec leur effet, indices sur la classe, notes.
+- **Accords** : le jeu ne dit pas à un joueur ce qu'un autre a déclaré pour lui. Il coche donc lui-même ce qu'on lui a annoncé (allié, chargeur, déchargeur, pilleur), comme dans Nebutil.
+- **Source** : seulement les comptes rendus du joueur, les fiches posées sur sa carte et ses notes.
+- **Tests** : `tests/test_board_web.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

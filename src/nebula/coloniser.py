@@ -3256,6 +3256,19 @@ def _opening_population(state, worlds, draw, events, converts=None, robotized=fr
             events.append(Event("initialisation", "mortalite_convertis", ident, faith, amount=loss.converted))
 
 
+def _settle_arrival(state, ident, present, events, draw) -> tuple[str, int]:
+    """NBL-D474 (`complet/1`) : des convertis de plusieurs Foi réunis par une arrivée se départagent aussitôt."""
+    from .conversion import resolve_faith  # Le module importe ce moteur.
+
+    key = (state.game, state.turn, "5", "conflit_de_foi", ident, 0)
+    outcome = resolve_faith(present, sum(present.values()), key, draw, original=True)
+    events.append(Event("5", "conflit_de_foi", ident, outcome.winner, amount=outcome.converts))
+    for loser in sorted(present):
+        if loser != outcome.winner and present[loser]:
+            events.append(Event("5", "convertis_perdus", ident, loser, outcome.winner, present[loser]))
+    return outcome.winner, outcome.converts
+
+
 def _apply_conversion(state, worlds, fleets, players, converts, events, draw, contested=None,
                       robotized=frozenset(), shields=False) -> None:
     """Étape « Conversion » de R02 § VIII.1 p. 47, après les combats et avant la capture.
@@ -3318,7 +3331,7 @@ def _apply_conversion(state, worlds, fleets, players, converts, events, draw, co
         if not contenders:
             continue
         key = (state.game, state.turn, "conversion", "conflit_de_foi", ident, 0)
-        outcome = resolve_faith(contenders, world.population, key, draw)
+        outcome = resolve_faith(contenders, world.population, key, draw, original=complete_supported(state.profile))
         winner, count = outcome.winner, outcome.converts
         if len(contenders) > 1:
             events.append(Event("conversion", "conflit_de_foi", ident, winner, amount=count))
@@ -5942,8 +5955,16 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         worlds[target] = (_start_mine_possession(changed, taken_mine)
                           if capture_mines and w.mining_capacity and owner != w.owner else changed)
     # Lot M4 : les convertis arrivés rejoignent ceux de leur Foi. Plusieurs Foi
-    # présentes attendent le conflit de l'étape « Conversion » (NBL-D54).
+    # présentes attendent le conflit de l'étape « Conversion » (NBL-D54), sauf dans `complet/1` (NBL-D474).
     contested = {}
+
+    def robots_lose(ident) -> bool:
+        """Dans l'original, les Foi se départagent avant de compter les morts si les humains l'emportent, sinon jamais."""
+        humans, robots = worlds[ident].population, robots_in[ident] + built_robots[ident]
+        if ident in robotized:
+            humans, robots = humans_on_robots[ident], robots + humans
+        return 4 * robots < humans
+
     for target, faiths in sorted(arriving.items()):
         present = Counter(faiths)
         if target in converts:
@@ -5951,6 +5972,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             present[faith] += count
         if len(present) == 1:
             converts[target] = next(iter(present.items()))
+        elif complete_supported(state.profile) and robots_lose(target):
+            converts[target] = _settle_arrival(state, target, present, events, draw)
         else:
             contested[target] = present
     faith_deaths = complete_supported(state.profile) and converts is not None  # NBL-D334
@@ -5985,6 +6008,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         if faith_deaths:
             _apply_faith_deaths(events, before_robots, humans_here, converts, contested, jihad_targets(ledger), martyrs)
     if complete_supported(state.profile):
+        for target in sorted(contested):  # Des humains restent après une victoire des robots : NBL-D474 vaut aussi pour eux.
+            converts[target] = _settle_arrival(state, target, contested[target], events, draw)
+        contested.clear()
         _credit_arrival_kills(events, before_kills, exposed, garrisons, robot_forces, home_built)
     for ident, count in sorted(arriving_built.items()):
         # R02 § VIII.1 p. 46 : « Les robots qui ont été construits en 3. sont également comptés comme

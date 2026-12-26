@@ -340,10 +340,12 @@ def world_marks(report: PublishedReport, world: WorldIntel) -> str:
     if jihad is not None and world.id in jihad.corrupted:
         # R02 § VI.4.1 p. 29 : « indiqué clairement dans le CR du joueur juste en-dessous du nom du monde ».
         lines.append(f'<p><strong>Monde corrompu par {escape(jihad.target)}</strong> · Jihad</p>')
-    if isinstance(world, BombedWorldIntel):
-        # R02 § VII.1.4 p. 39 et notations p. 49 : `M#28`, « détruit par la BOMBE au moins une fois ».
-        lines.append("<p><strong>Monde bombé</strong> · détruit par la bombe au moins une fois</p>")
-    return "".join(lines)
+    return "".join(lines) + bombed_mark(world)
+
+
+def bombed_mark(world: WorldIntel) -> str:
+    """R02 § VII.1.4 p. 39 et notations p. 49 : `M#28`, « détruit par la BOMBE au moins une fois »."""
+    return "<p><strong>Monde bombé</strong> · détruit par la bombe au moins une fois</p>" if isinstance(world, BombedWorldIntel) else ""
 
 
 def own_fleet_text(fleet: OwnFleet) -> str:

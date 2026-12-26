@@ -73,9 +73,28 @@ def faith_probabilities(potential: Mapping[str, int]) -> tuple[tuple[str, Fracti
     return tuple((name, weights[name] / weight_sum) for name in labels)
 
 
+def standing_faiths(potential: Mapping[str, int]) -> dict[str, int]:
+    """NBL-D473 (`complet/1`) : les Foi qui participent au tirage, une fois les plus faibles écartées.
+
+    Est écartée toute Foi qui n'a pas plus du tiers de la première, ou pas plus de la moitié de la moyenne. La moyenne
+    change alors : on recommence tant qu'une Foi s'en va.
+    """
+    _forces(potential)
+    left = {name: n for name, n in potential.items() if n}
+    while left:
+        total, most = sum(left.values()), max(left.values())
+        kept = {name: n for name, n in left.items() if 3 * n > most and 2 * n * len(left) > total}
+        if len(kept) == len(left):
+            break
+        left = kept
+    return left
+
+
 def resolve_faith(potential: Mapping[str, int], population: int, key: DrawKey,
-                  draw: DrawSource) -> FaithResult:
+                  draw: DrawSource, *, original: bool = False) -> FaithResult:
     _count(population)
+    if original:
+        potential = standing_faiths(potential)
     probabilities = tuple((name, p) for name, p in faith_probabilities(potential) if p)
     if not population or not probabilities:
         return FaithResult(None, 0, ())

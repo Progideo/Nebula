@@ -26,6 +26,7 @@ _PATHS = {
     "rapport": "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6",
     "historique": "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 8v4.5l3 2",
     "crayon": "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
+    "envoyer": "M3 6h18v12H3zM3 7l9 7 9-7",
     "fermer": "M6 6l12 12M18 6L6 18",
     "autres": "M4.5 12h1M11.5 12h1M18.5 12h1",
     "bombe": "M11 8a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15 9l2.5-2.5M17.5 3v1.5M21 6.5h-1.5",

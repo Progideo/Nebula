@@ -22,8 +22,11 @@ from ._deposit_web import _closed, read_context
 from ._diplomacy_web import diplomacy_page
 from ._draft_route import decode_path, graph_of
 from ._draft_web import _body, _number, _params, command
+from ._faith_odds import FIELDS as FAITH_FIELDS
 from ._route_turn import connected_path
+from ._rival_html import read_grants
 from ._send_checks import reminders_of
+from ._sheets import merged, on_map, origin, panel as sheet_panel, sendable, sheet_of
 from ._team import team_page
 from ._world_panel import world_panel
 from .annexes import MAX_CELL, AnnexError, Annexes, PlayerNote, WorldNote
@@ -42,11 +45,11 @@ from .suggestions import owned_worlds, suggest
 from .turn_account import TurnAccount
 from .turns import PlayerTurn, TurnFlowError
 
-PATHS = frozenset(("/", "/bilan", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/classement", "/revoir", "/carte", "/carte/note", "/carte/ecarter", "/carte/placer",
-                   "/envoi", "/joueurs", "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme",
+PATHS = frozenset(("/", "/bilan", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/classement", "/revoir", "/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/carte/envoyer",
+                   "/envoi", "/joueurs", "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme", "/messages/fiche",
                    "/aide", "/simulation", "/equipe", "/equipe/partager", "/simulateur", "/fichiers", "/fichiers/voir", "/fichiers/retirer"))
-_POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/envoi", "/joueurs/note", "/joueurs/declarer", "/messages",
-                    "/messages/anonyme", "/equipe/partager", "/fichiers", "/fichiers/retirer"))
+_POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/carte/envoyer", "/envoi", "/joueurs/note", "/joueurs/declarer", "/messages",
+                    "/messages/anonyme", "/messages/fiche", "/equipe/partager", "/fichiers", "/fichiers/retirer"))
 _LOG = logging.getLogger("nebula")
 _RETURNS = {"envoi": "/envoi", "joueurs": "/joueurs", "equipe": "/equipe"}
 
@@ -84,6 +87,18 @@ class Desk:
     _interim: Callable[[int], Optional[tuple[int, int]]] = field(default=lambda turn: None, repr=False)
     shared_with: frozenset[str] = frozenset()  # Joueurs qui voient ma carte (NBL-D427).
     sharers: tuple[str, ...] = field(default=(), repr=False)  # Comptes qui me montrent la leur : jamais affichés.
+    _sheets: Callable[[], tuple] = field(default=tuple, repr=False)
+    _grants: Callable[[], dict[str, str]] = field(default=dict, repr=False)
+
+    @cached_property
+    def sheets(self) -> tuple:
+        """Fiches de mondes reçues d'autres joueurs (NBL-D476)."""
+        return self._sheets()
+
+    @cached_property
+    def grants(self) -> dict[str, frozenset[str]]:
+        """Ce que chaque joueur m'a dit m'avoir accordé (NBL-D477)."""
+        return {name: frozenset(text.split(",")) for name, text in self._grants().items()}
 
     @property
     def view(self) -> Knowledge:
@@ -306,9 +321,21 @@ class Board:
                     _ticket=lambda operation: self._token(account, view.game, operation), home=self._home,
                     _peek=lambda before: self._drafts.peek(account, before),
                     _account=lambda number: self._source.turn_account(account, number), latest=latest.knowledge.turn,
+                    _grants=lambda: self._annexes.marks(account, view.game, "accord"),
                     **({} if archive is not None or cruel else dict(
+                        _sheets=lambda: self._received(view),
                         shared_with=frozenset(self._annexes.marks(account, view.game, "partage")),
                         sharers=self._annexes.holders(view.game, "partage", view.player))))
+
+    def _received(self, view: Knowledge) -> tuple:
+        """Chaque fiche se relit dans le compte rendu de son expéditeur."""
+        found = []
+        for row in self._annexes.sheets_for(view.game, view.player):
+            try:
+                found.append(sheet_of(row, self._report(row.sender, row.turn)))
+            except PlayerAccessDenied:
+                continue
+        return tuple(sheet for sheet in found if sheet is not None)
 
     def _cruel(self, account: str) -> bool:
         ask = getattr(self._source, "is_cruel", None)  # Absent d'une source d'essai.
@@ -358,7 +385,7 @@ class Board:
             return self._go(f"{base}/envoi")
         if path == "/diplomatie":
             return self._go(f"{base}/messages")
-        if path in ("/carte/note", "/carte/ecarter", "/carte/placer", "/joueurs/note", "/joueurs/declarer", "/messages/anonyme", "/equipe/partager", "/fichiers/retirer"):
+        if path in _POSTS and path.count("/") == 2:
             return self._go(f"{base}/{path.split('/')[1]}")
         values = _params(query, 4096, max_fields=16, allow_blank=True)
         code = values.pop("avis", None)
@@ -383,6 +410,10 @@ class Board:
             if values.keys() - {"monde"}:
                 raise PlayerAccessDenied()
             return "200 OK", team_page(desk, self._shared_reports(desk), values.get("monde"), code), None
+        if path == "/joueurs" and values.keys() == {"joueur"}:
+            if values["joueur"] not in pages.known_players(desk):
+                return self._go(f"{base}/joueurs")
+            return "200 OK", pages.rival_page(desk, values["joueur"], code), None
         if values:
             raise PlayerAccessDenied()
         if path == "/envoi":
@@ -423,7 +454,9 @@ class Board:
         desk = self.desk(base, account, None if turn is None else _number(turn))
         report, view = desk.report, desk.view
         shown = None if desk.current else view.turn
-        index = search_index(report)
+        received = on_map(view, desk.sheets) if desk.current else {}
+        known = {w.id for w in view.worlds}
+        index = [*search_index(report), *((f"Monde {ident} · {origin(sheet)}", ident, None) for ident, sheet in received.items() if ident not in known)]
         if "cherche" in values:
             found = search(index, values["cherche"])
             if found is None:
@@ -431,7 +464,7 @@ class Board:
             return self._go(f"{base}/carte", tour=shown, monde=found[0], flotte=found[1])
         worlds = {w.id: w for w in view.worlds}
         selected = values.get("monde") or None
-        if selected not in worlds and selected is not None:
+        if selected not in worlds and selected not in received and selected is not None:
             # Monde inconnu à ce tour : l'écran reste utilisable, sans dire si ce monde existe.
             selected, code = None, code or "introuvable"
         edit = None
@@ -464,10 +497,17 @@ class Board:
             scene = replace(scene, placing=placing, reachable=None)
             if scene.proposed is None:
                 spot = lambda x, y: desk.link(placer=placing, x=x, y=y) if placing else None
+        elif plan is None and received:  # Pour l'affichage seul : les mondes du joueur gardent leur place.
+            whole, place = merged(view, received), layout(view.worlds, scene.notes)
+            scene = replace(scene, view=whole, received={ident: origin(sheet) for ident, sheet in received.items()},
+                            risks=dangers(whole, report.foreign_fleets, desk.player_notes),
+                            notes=_noted(scene, place, place.grid))
         panel = (html.proposal_panel(desk, proposal) if scene.proposed is not None else html.place_panel(desk, scene, world, cell) if placing is not None else "" if world is None else
                  html.route_panel(desk, plan) if plan is not None else world_panel(
             desk, world, fleet=values.get("flotte"),
             edit=edit if edit is not None and edit.action not in GENERAL_ORDERS else None))
+        if plan is None and placing is None and selected in received:
+            panel += sheet_panel(desk, received[selected], alone=world is None)
         if placing is not None:
             href = lambda ident: desk.link(placer=ident)
         elif plan is None:
@@ -563,7 +603,7 @@ class Board:
             return self._go(target, **extra, avis="indisponible")
         except (ValueError, KeyError) as error:
             full = error.args and error.args[0] in ("carnet_plein", "trop_de_fichiers")
-            code = "plein" if full else "trop" if error.args and error.args[0] == "trop_de_messages" else "saisie"
+            code = "plein" if full else {"trop_de_messages": "trop", "trop_de_fiches": "trop_fiches"}.get(error.args[0] if error.args else None, "saisie")
             if path == "/carte/placer":  # Le mode et le monde choisi restent, pour corriger la saisie.
                 code = error.args[0] if error.args and error.args[0] in ("case_prise", "case_invalide", "perime") else code
                 extra = {"placer": form.get("monde") or "oui"}
@@ -669,7 +709,29 @@ class Board:
         level = lambda name: _number(form[name], digits=2) if form.get(name) else None
         self._annexes.save_note(desk.account, desk.view.game, "joueur", form["joueur"], PlayerNote(
             form.get("classe") or None, form["confiance"], level("att"), level("def"), form.get("texte", "").strip()))
-        return "note", {}
+        if form.get("fiche") != "oui":
+            return "note", {}
+        if not desk.cruel:
+            self._annexes.mark(desk.account, desk.view.game, "accord", form["joueur"], read_grants(form))
+        return "note", {"joueur": form["joueur"]}
+
+    def _do_carte_envoyer(self, desk: Desk, form):
+        self._check(desk, form, "fiche")
+        name, world = form["joueur"], next((w for w in desk.view.worlds if w.id == form["monde"]), None)
+        if not desk.may_talk or world is None or not sendable(world):
+            raise PlayerAccessDenied()
+        self._source.authorize_exchange(desk.account, (name,))  # Joueurs qui se sont rencontrés seulement.
+        self._annexes.send_sheet(desk.account, desk.view.game, name, world.id, desk.view.turn)
+        return "fiche", {"monde": world.id}
+
+    def _do_messages_fiche(self, desk: Desk, form):
+        self._check(desk, form, "fiche")
+        keep = form["operation"] == "ajouter"
+        sheet = next((s for s in desk.sheets if s.id == _number(form["fiche"])), None)
+        if sheet is None or not keep and form["operation"] != "retirer":
+            raise PlayerAccessDenied()
+        self._annexes.keep_sheet(desk.view.game, desk.view.player, sheet.id, keep)
+        return "posee" if keep else "otee", {}
 
     def _shared_reports(self, desk: Desk) -> tuple[PublishedReport, ...]:
         """Le rapport du même tour de chaque joueur qui montre sa carte à celui-ci."""
@@ -730,7 +792,11 @@ class Board:
     # --------------------------------------------------------------------------------- simulateur et fichiers
 
     def _simulator(self, desk: Desk, values: dict[str, str]):
-        numbers, asked = {}, "cas" in values
+        numbers, asked, faith_asked = {}, "cas" in values, values.pop("calcul", None) == "conversion"
+        faith = {}
+        for name, _, low, high, start in FAITH_FIELDS:
+            raw = values.pop(name, "")
+            faith[name] = min(high, max(low, _number(raw, digits=9))) if raw else start
         for side in "ab":
             for name, _, low, high in pages.SIDES:
                 raw = values.pop(f"{side}_{name}", "")
@@ -739,7 +805,7 @@ class Board:
         case = values.pop("cas", "echange")
         if values or case not in pages.CASES:
             raise PlayerAccessDenied()
-        return "200 OK", pages.simulator_page(desk, numbers, case, asked), None
+        return "200 OK", pages.simulator_page(desk, numbers, case, asked, faith, faith_asked and not desk.cruel), None
 
     def _upload(self, environ, account: str, base: str):
         desk = self.desk(base, account)

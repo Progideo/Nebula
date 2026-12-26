@@ -20,6 +20,9 @@ from ._player_map import world_status
 from ._team import share_form
 from ._replay import replay_body
 from ._report_html import foreign_fleet_text, own_fleet_text, world_facts
+from ._faith_odds import section as conversion_section
+from ._rival_html import grant_fields, rival_body
+from ._sheets import received_list
 from .annexes import TRUST, PlayerNote, WorldNote
 from .coloniser import CATALOGUE, DIRECTIONAL_DECLARATIONS, Action
 from .drafts import GENERAL_ORDERS
@@ -152,7 +155,8 @@ def _level_field(name: str, label: str, value: Optional[int]) -> str:
     return f'<label>{label} <select name="{name}"><option value="">inconnu</option>{options}</select></label>'
 
 
-def _player_note(desk, name: str) -> str:
+def _player_note(desk, name: str, *, whole: bool = False) -> str:
+    """`whole` : sur la fiche de ce joueur, avec ce qu'il m'a accordé, et retour à cette fiche."""
     note = desk.player_notes.get(name, PlayerNote())
     roles = "".join(f'<option value="{r}"{" selected" if r == note.role else ""}>{r.capitalize()}</option>' for r in sorted(CLASSIC_ROLES))
     guess = f'<label>Classe supposée <select name="classe"><option value="">inconnue</option>{roles}</select></label>'
@@ -162,7 +166,7 @@ def _player_note(desk, name: str) -> str:
             f'<label>Confiance <select name="confiance">{trust}</select></label>'
             f'{_level_field("att", "ATT estimée", note.attack)}{_level_field("def", "DEF estimée", note.defence)}'
             f'<label class="large">Note <textarea name="texte" rows="2" maxlength="2000">{escape(note.text)}</textarea></label>'
-            '<button>Enregistrer</button></form>')
+            f'{_hidden("fiche", "oui") + grant_fields(desk, name) if whole else ""}<button>Enregistrer</button></form>')
 
 
 def _declarations(desk, name: str) -> str:
@@ -211,7 +215,7 @@ def players_page(desk, code: Optional[str]) -> str:
             Action.GIFT_FLEET, Action.GIFT_WORLD, Action.DECLARE_JIHAD))] if desk.draft is not None else []
         prepared = "".join(order_row(desk, o, "joueurs") for o in orders)
         talk = f' · <a href="{desk.base}/messages">Écrire</a>' if desk.may_talk and name in view.encounters else ""
-        cards.append(f'<section class="joueur"><h2>{escape(name)}</h2><p class="muted">{escape(" · ".join(facts))}{talk}</p>'
+        cards.append(f'<section class="joueur"><h2><a href="{url(f"{desk.base}/joueurs", joueur=name)}">{escape(name)}</a></h2><p class="muted">{escape(" · ".join(facts))}{talk}</p>'
                      f'{f"<ul>{rows}</ul>" if rows else ""}{prepared}{_player_note(desk, name)}{share_form(desk, name, "joueurs")}{_declarations(desk, name)}</section>')
     general = ""
     offers = [c for c in desk.offers(None) if not c.targets] if desk.open else []
@@ -224,12 +228,18 @@ def players_page(desk, code: Optional[str]) -> str:
         general = f'<section><h2>Ordres généraux</h2>{"".join(order_row(desk, o, "joueurs") for o in rest)}{forms}</section>'
     people = f'<div class="joueurs">{"".join(cards)}</div>' if cards else (
         "<p>Vous ne connaissez encore personne. Les joueurs apparaissent ici dès que votre rapport cite leur nom.</p>")
-    intro = '<p class="muted">Vos notes ne sont vues que de vous. Elles règlent le mode militaire et le chemin le plus sûr.</p>'
+    intro = ('<p class="muted">Vos notes ne sont vues que de vous. Elles règlent le mode militaire et le chemin le plus sûr. '
+             'Le nom d’un joueur ouvre sa fiche complète.</p>')
     if desk.cruel:
         intro += "<p>Partie CRUEL : tous sont Empereurs, et aucune diplomatie n’est possible.</p>"
     elif view.encounters and desk.archive is None:
         intro += f'<p>Vous pouvez montrer votre carte à un joueur rencontré. <a href="{desk.base}/equipe">Carte d’équipe</a></p>'
     return _screen(desk, "joueurs", "Joueurs", intro + general + people, code)
+
+
+def rival_page(desk, name: str, code: Optional[str]) -> str:
+    tools = share_form(desk, name, "joueurs") + _declarations(desk, name)
+    return _screen(desk, "joueurs", name, rival_body(desk, name, _player_note(desk, name, whole=True), tools), code)
 
 
 # ------------------------------------------------------------------------------------------------- messages
@@ -254,7 +264,7 @@ def messages_page(desk, code: Optional[str]):
             f'{f"<ul>{rows}</ul>" if rows else "<p>Aucune conversation.</p>"}<h3>Écrire à un joueur rencontré</h3>'
             f'{_start(route, peers, create_ticket)}</section>{_conversation(room, route, player, reply_ticket)}'
             f'<section><h2>Messages anonymes</h2>{f"<ul class=\"anonymes\">{received}</ul>" if received else "<p>Aucun message reçu.</p>"}'
-            f'{form}</section></div>'), code)
+            f'{form}</section>{received_list(desk)}</div>'), code)
     return render
 
 
@@ -277,7 +287,7 @@ def simulate(values: dict[str, int], case: str):
     return (a, duel.a), (b, duel.b)
 
 
-def simulator_page(desk, values: dict[str, int], case: str, asked: bool) -> str:
+def simulator_page(desk, values: dict[str, int], case: str, asked: bool, faith: dict[str, int], faith_asked: bool) -> str:
     def side(key, title):
         fields = "".join(f'<label>{label} <input type="number" name="{key}_{name}" min="{low}" max="{high}" '
                          f'value="{values[f"{key}_{name}"]}" required></label>' for name, label, low, high in SIDES)
@@ -294,13 +304,14 @@ def simulator_page(desk, values: dict[str, int], case: str, asked: bool) -> str:
                       f'<th scope="col">VT</th><th scope="col">Cargaison</th></tr></thead><tbody>{rows}</tbody></table></div></section>')
         except ValueError:
             result = '<p class="avis blocking">La cargaison dépasse la place de la flotte : 1 par VC, CAR par VT.</p>'
-    return _screen(desk, "simulateur", "Simulateur de combat", (
+    conversion = "" if desk.cruel else conversion_section(desk.base, faith, faith_asked)
+    return _screen(desk, "simulateur", "Simulateur", (
         (f'<p>Pour voir ce que donneraient tous vos ordres : <a href="{desk.base}/simulation">simuler le tour suivant</a>.</p>'
          if desk.context is not None else "") +
-        '<p>Calcule un combat entre deux flottes avec les règles de la partie. Pour les VI ou les VP d’un monde, saisissez-les '
+        '<section><h2>Combat</h2><p>Calcule un combat entre deux flottes avec les règles de la partie. Pour les VI ou les VP d’un monde, saisissez-les '
         f'comme des VC. Rien n’est enregistré ni envoyé.</p><form method="get" class="simulateur" action="{desk.base}/simulateur">'
         f'{side("a", "Flotte A")}{side("b", "Flotte B")}<label>Situation <select name="cas">{cases}</select></label>'
-        f'<button class="principal">Calculer</button></form>{result}'))
+        f'<button class="principal">Calculer</button></form></section>{result}{conversion}'))
 
 
 # ------------------------------------------------------------------------------------------------- fichiers

@@ -78,6 +78,7 @@ input[type=search], input[type=text], input[type=email], input[type=file], texta
 #carte:has(#mode-tresors:checked) #legende .m-tresors { display: flex; }
 .map .monde rect { fill: #1b2c3d; stroke: #7d97ab; stroke-width: 2; }
 .map .monde.ancien rect { stroke-dasharray: 6 4; fill: #1b2c3d; }
+.map .monde.recu rect { stroke: #ffd287; }
 .map .monde.signale rect { stroke-dasharray: 2 4; fill: #0a1625; }
 .map .monde text { font-weight: 600; font-size: 12px; pointer-events: none; }
 .map .monde .numero { font-size: 17px; font-weight: 800; }
@@ -197,7 +198,8 @@ input[type=file] { width: 100%; min-width: 0; }
 .signe { width: .95rem; height: .95rem; margin-left: .3rem; vertical-align: -.15rem; color: #ffd287; stroke-width: 2.2; }
 .detail { display: none; grid-column: 1 / -1; background: #12283d; border: 1px solid var(--accent); border-radius: .6rem; padding: .6rem .7rem; }
 .bascule:checked + .tuile + .detail, .fiche:has(#p-rapport:checked) .d-rapport, .fiche:has(#p-historique:checked) .d-historique,
-.fiche:has(#p-notes:checked) .d-notes, .fiche:has(#p-autres:checked) .d-autres { display: block; }
+.fiche:has(#p-notes:checked) .d-notes, .fiche:has(#p-autres:checked) .d-autres,
+.fiche:has(#p-envoyer:checked) .d-envoyer { display: block; }
 .detail-tete { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .fiche .detail-tete h3 { color: #edf5fb; font-size: 1.05rem; font-weight: 700; }
 .fermer { margin: -.3rem -.4rem -.3rem 0; }
@@ -256,6 +258,8 @@ body.page section { margin-bottom: .8rem; }
 .enrollment .order-form + p { margin-top: .8rem; }
 .tableau .order-form { margin: 0; }
 .order-form > label + button { margin-top: .4rem; }
+.accords label { display: block; }
+.fiches-recues { list-style: none; padding: 0; } .fiches-recues > li { border-top: 1px solid var(--border); padding: .5rem 0; }
 .simulateur { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; margin-bottom: 1rem; }
 .simulateur fieldset { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; border: 1px solid var(--border); border-radius: .5rem; }
 .simulateur fieldset label { display: grid; gap: .15rem; }

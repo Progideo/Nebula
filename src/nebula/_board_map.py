@@ -41,6 +41,7 @@ class Scene:
     size: Optional[tuple[int, int]] = None
     placing: Optional[str] = None  # Mode « Déplacer les mondes » : le monde choisi, ou "" tant qu'aucun ne l'est.
     proposed: Optional[Mapping[tuple[str, str], str]] = None  # Placement automatique montré : ses liaisons imparfaites.
+    received: Mapping[str, str] = field(default_factory=dict)  # Mondes connus par une fiche reçue : par qui, à quel tour.
 
 
 def owner_kind(scene: Scene, world) -> str:
@@ -294,6 +295,8 @@ def _classes(scene: Scene, world) -> str:
                  else "x2" if world.seen_turn == view.turn else "x1")
     if scene.treasures.get(world.id):
         found.append("t1")
+    if world.id in scene.received:
+        found.append("recu")
     if world.id in scene.rings:
         found.append(f"d{scene.rings[world.id]}")
     if world.id in scene.route:
@@ -312,6 +315,8 @@ def _description(scene: Scene, world, own: Counter, others: Counter) -> str:
         parts += ["neutre" if details.owner is None else f"à {details.owner}",
                   f"population {details.population} sur {details.cap}", f"{details.industries} industries",
                   f"{details.mp} MP", f"{details.vi} VI", f"{details.vp} VP"]
+    if world.id in scene.received:
+        parts.insert(1, scene.received[world.id])
     if own[world.id]:
         parts.append(f"{own[world.id]} de mes flottes")
     if others[world.id]:
@@ -404,7 +409,8 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
             for mode, (one, two) in _lines(scene, world, own, others).items() if one or two)
         note = scene.notes.get(world.id)
         home = world.id in scene.homes or note is not None and note.home
-        badges = ('<text class="depart" x="%d" y="%d">⌂</text>' % (x + 20, y - 17) if home else "")
+        signs = ("⌂" if home else "") + ("✉\ufe0e" if world.id in scene.received else "")
+        badges = f'<text class="depart" x="{x + 20}" y="{y - 17}">{signs}</text>' if signs else ""
         if scene.prepared.get(world.id):
             badges += (f'<circle class="pastille" cx="{x + _HALF - 2}" cy="{y - _HALF + 2}" r="10"/>'
                        f'<text class="compte" x="{x + _HALF - 2}" y="{y - _HALF + 2}">{scene.prepared[world.id]}</text>')
@@ -437,14 +443,14 @@ def _shifted(places, one, other, gap: int = 6):
             (round(x2 - dx * cut + ox), round(y2 - dy * cut + oy)))
 
 
-def legend(view: Knowledge) -> str:
+def legend(view: Knowledge, *, received: bool = False) -> str:
     """Une légende par mode : forme et mots, jamais la couleur seule."""
     def group(mode, rows):
         return f'<ul class="legend mode m-{mode}">' + "".join(
             f'<li><span class="mark {style}" aria-hidden="true">{sign}</span>{escape(text)}</li>' for style, sign, text in rows) + "</ul>"
     return "".join((
         group("general", [(f"o-{kind}", sign, text) for kind, (sign, text) in OWNERS.items()]
-              + [("vide", "▲", "Mes flottes"), ("vide", "▼", "Autres flottes"), ("vide", "⌂", "Départ")]),
+              + [("vide", "▲", "Mes flottes"), ("vide", "▼", "Autres flottes"), ("vide", "⌂", "Départ")] + ([("vide", "✉\ufe0e", "Reçu d’un joueur")] if received else [])),
         group("eco", [("e0", "", "Aucune production"), ("e1", "", "Moins de 10 UP"), ("e2", "", "10 à 29 UP"),
                       ("e3", "", "30 UP et plus"), ("vide", "P", "Population / plafond"), ("vide", "I", "Industries")]),
         group("mil", [("r0", "", "Sûr"), ("r1", "", "À surveiller"), ("r2", "", "Risqué"), ("r3", "", "Dangereux"),

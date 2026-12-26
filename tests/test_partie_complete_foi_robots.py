@@ -293,9 +293,11 @@ class SeveralFaithsTests(unittest.TestCase):
             R: [Order("r", R, Action.EMIGRATE_ROBOTS, sender.id, site.id, 2)],
             H: [Order("e", H, Action.EMIGRATE_CONVERTS, other.id, site.id, 3)]})
         deaths = kinds(result, *DEATHS)
-        # 8 tués sur 11 dont 8 convertis : 5,8 → 6 ; 6 × 5/8 = 3,75 et 6 × 3/8 = 2,25 : 4 et 2.
-        self.assertEqual({e[4]: e[5] for e in deaths if e[1] == DEATHS[0]}, {F: 4, H: 2})
-        self.assertEqual({e[3]: e[5] for e in deaths if e[1] == DEATHS[1]}, {F: 4, H: 2})
+        # Les humains l'emportent : les deux Foi se départagent d'abord (NBL-D474), et seule la gagnante perd des convertis.
+        fight = next(e for e in result.events if e.kind == "conflit_de_foi" and e.phase == "5")
+        lost = {F: 4, H: 2}[fight.player]  # 8 tués sur 11 : 5 × 8/11 = 3,6 et 3 × 8/11 = 2,2.
+        self.assertEqual({e[4]: e[5] for e in deaths if e[1] == DEATHS[0]}, {fight.player: lost})
+        self.assertEqual({e[3]: e[5] for e in deaths if e[1] == DEATHS[1]}, {fight.player: lost})
         self.assertIsNone(verdict(result))
         self.assertEqual(verdict.verified.status.value, "conforme")
 

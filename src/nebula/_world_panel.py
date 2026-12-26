@@ -14,8 +14,10 @@ from ._board_html import (
 from ._board_icons import action_icon, icon, planet
 from ._board_paths import world_order
 from ._draft_html import _ACTIONS, _form, _hidden
+from ._faith_odds import world_link
 from ._player_map import connections, world_status
 from ._report_html import _trail, foreign_fleet_text, own_fleet_text, world_facts, world_marks
+from ._sheets import send_form
 from .annexes import WorldNote
 from .coloniser import (
     ALL_RESEARCH_ACTIONS, BATTERY_FIRES, BATTERY_FLEET_FIRES, BUILD_ACTIONS, CONVERT_EMIGRATIONS, INDUSTRY_ACTIONS, ROBOT_ACTIONS,
@@ -177,6 +179,9 @@ def _head(desk, world, others: str, count: int) -> str:
     if seen:
         tools.append(("historique", "historique", f"Historique ({plural(seen, 'observation')})", table, False))
     tools.append(("notes", "crayon", "Mes notes privées", _note_form(desk, world), bool(note.text or note.home)))
+    send = send_form(desk, world)
+    if send:
+        tools.append(("envoyer", "envoyer", "Envoyer cette fiche à un joueur", send, False))
     if others:
         tools.append(("autres", "autres", "Autres ordres du monde", others, False))
     marks = "".join(f'{_switch(key, False)}<label class="outil{" garni" if full else ""}" for="p-{key}" title="{title}">{icon(picture)}'
@@ -205,6 +210,8 @@ def _world_tiles(desk, world, offers, here, owned: bool) -> str:
             count = sum(c.action in ALL_RESEARCH_ACTIONS for c in offers)
             values[key] = f"{count} axes" if count else "Espions"
         body = _facts_list([(a, b) for a, b in facts if a.startswith(labels)] if labels else []) + (late if items else "") + _gestures(items)
+        if key == "population":
+            body += world_link(desk, world)
         if key == "mp" and owned and desk.open:
             body += '<p class="muted">Pour en charger ou en décharger, choisissez une flotte en orbite.</p>'
         tiles.append(_tile(key, name, str(values[key]), icon("robot" if robots and key == "population" else picture), name, body,
