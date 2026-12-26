@@ -96,7 +96,7 @@ appliquées dans le profil `mines-conventions/1` et couvertes ensemble
 dans le [pilote terminal v4](recette-pilote-integrale.md#pilote-ordinaire-v4).
 Les enveloppes disputées restent hors de ces premiers profils. La
 main-d’œuvre après émigration et le nommage ont leurs propres profils.
-Les vérifications GitHub utilisent Python 3.12 et Chromium.
+Les vérifications GitHub utilisent Python 3.12, avec Chromium ; l’écran de jeu est aussi joué sous Firefox et WebKit (NBL-D423).
 La [recette Chromium](recette-navigateur-multirole.md) partage une seule
 partie entre deux joueurs, l’administrateur et l’arbitre, sans utiliser de
 compte réel. Elle couvre la carte au clavier et sur petit écran, le gel du

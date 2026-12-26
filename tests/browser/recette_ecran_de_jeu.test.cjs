@@ -255,7 +255,7 @@ test("préparer et envoyer un ordre au doigt, sur un téléphone", async t => {
   await page.locator('label.geste[title="Construire des VI"]:visible').first().tap();
   const entry = page.locator(".saisie-ordre:visible");
   await entry.getByRole("button", { name: "Un de plus" }).tap();
-  // Le doigt doit pouvoir viser : icônes et boutons d'au moins 40 pixels.
+  // Le doigt doit pouvoir viser ce petit bouton : au moins 40 pixels.
   assert.ok((await entry.getByRole("button", { name: "Un de plus" }).boundingBox()).height >= 40);
   await page.evaluate(() => scrollBy(0, document.querySelector(".monde-tete h2").getBoundingClientRect().top - 12));
   await entry.getByRole("button", { name: "Ajouter" }).tap();
