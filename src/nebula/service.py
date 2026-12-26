@@ -173,8 +173,7 @@ def create_game(folder: Path, settings: Settings, players: tuple[dict, ...], fir
         for seat in seats:
             access.queue_mail(seat.account, "Nebula : la partie commence",
                               f"Bonjour,\n\nVotre partie de Nebula est ouverte. Vous pouvez donner vos premiers ordres "
-                              f"jusqu'au {limit}.\n\nPour entrer, indiquez cette adresse de courriel sur :\n\n"
-                              f"{settings.base_url}\n")
+                              f"jusqu'au {limit}.\n\n{access.way_in(seat.account, settings.base_url)}\n")
         staged.rename(folder)
 
 

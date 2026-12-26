@@ -1,7 +1,8 @@
-"""Comptes invités, liens de connexion à usage unique, sessions et courriels à envoyer (NBL-D343).
+"""Comptes, mots de passe, liens à usage unique, sessions et courriels à envoyer (NBL-D343, NBL-D424).
 
-Aucun mot de passe : une adresse invitée reçoit un lien, valable une fois et peu de temps. La base ne garde que
-l'empreinte des liens et des sessions. Un lien en clair n'existe que dans le courriel en attente, effacé dès l'envoi.
+Se connecter n'envoie aucun courriel. Un lien reçu par courriel sert seulement à choisir un mot de passe : premier accès,
+oubli ou invitation. Une adresse saisie par un inconnu ne devient un compte qu'à ce moment. La base ne garde que l'empreinte
+des mots de passe, des liens et des sessions. Un lien en clair n'existe que dans le courriel en attente, effacé dès l'envoi.
 """
 
 from contextlib import closing, contextmanager
@@ -13,19 +14,31 @@ from secrets import token_hex, token_urlsafe
 import sqlite3
 from typing import Callable, Optional, Union
 
+from ._passwords import DUMMY, hashed, matches
 from .turns import _utc
 
-LINK_LIFETIME = timedelta(minutes=30)
 SESSION_LIFETIME = timedelta(days=30)
-LINKS_PER_HOUR = 5
-REPEAT_DELAY = timedelta(minutes=1)  # Un double clic, ou une page rechargée même après être entré, ne vaut qu'une demande.
-# Comptes nouveaux sur tout le site : personne ne peut vider le quota d'envoi avec des adresses inventées.
-SIGNUPS_PER_HOUR, SIGNUPS_PER_DAY = 60, 200
+# Courriels qu'une adresse saisie peut faire partir, et durée de leur lien (NBL-D424).
+CONFIRM, RECOVER, INVITE = "confirmation", "oubli", "invitation"
+LIFETIMES = {CONFIRM: timedelta(days=1), RECOVER: timedelta(hours=1), INVITE: timedelta(days=7)}
+_SPOKEN = {CONFIRM: "un jour", RECOVER: "une heure", INVITE: "sept jours"}
+# Plafonds : (période en secondes, nombre) par adresse, puis nombre par jour pour tout le site. Une invitation : une par partie.
+PER_ADDRESS = {CONFIRM: ((86400, 1), (30 * 86400, 2)), RECOVER: ((3600, 1), (86400, 3))}
+PER_SITE = {CONFIRM: 60, RECOVER: 60, INVITE: 100}
+MEMORY = 30 * 86400  # Secondes pendant lesquelles un envoi et un lien « Ne plus m'écrire » sont retenus.
 RETRY_DELAY = timedelta(minutes=5)
 MAIL_LIFETIME = timedelta(days=7)
 _FORMAT = 1
-# Créée aussi à la réouverture : une base d'avant NBL-D407 ne l'a pas.
-_BLOCKED = "CREATE TABLE IF NOT EXISTS blocked (address TEXT PRIMARY KEY NOT NULL)"
+# Créées aussi à la réouverture : une base antérieure ne les a pas (NBL-D407, NBL-D424). Les tables `link` et `signup` d'une telle
+# base ne servent plus ; elles restent, pour qu'une version antérieure puisse encore l'ouvrir.
+_TABLES = (
+    "CREATE TABLE IF NOT EXISTS blocked (address TEXT PRIMARY KEY NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS password (account TEXT PRIMARY KEY NOT NULL, hash TEXT NOT NULL)",
+    # Lien pour choisir un mot de passe. Il porte une adresse, pas un compte : le compte peut ne pas exister encore.
+    "CREATE TABLE IF NOT EXISTS ticket (mark TEXT PRIMARY KEY NOT NULL, address TEXT NOT NULL, expires REAL NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS stop (mark TEXT PRIMARY KEY NOT NULL, address TEXT NOT NULL, created REAL NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS sent (kind TEXT NOT NULL, mark TEXT NOT NULL, created REAL NOT NULL)",  # `mark` : empreinte.
+)
 
 
 class AccessStorageError(RuntimeError):
@@ -72,15 +85,13 @@ class AccessStore:
             db.execute("CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)")
             db.execute("INSERT INTO meta VALUES (1, ?)", (_FORMAT,))
             db.execute("CREATE TABLE member (account TEXT PRIMARY KEY NOT NULL, address TEXT NOT NULL UNIQUE)")
-            db.execute("CREATE TABLE link (mark TEXT PRIMARY KEY NOT NULL, account TEXT NOT NULL, "
-                       "created REAL NOT NULL, used INTEGER NOT NULL DEFAULT 0)")
             db.execute("CREATE TABLE session (mark TEXT PRIMARY KEY NOT NULL, account TEXT NOT NULL, "
                        "created REAL NOT NULL)")
             db.execute("CREATE TABLE mail (id INTEGER PRIMARY KEY AUTOINCREMENT, address TEXT NOT NULL, "
                        "subject TEXT NOT NULL, body TEXT NOT NULL, expires REAL NOT NULL, "
                        "after REAL NOT NULL DEFAULT 0, reserved INTEGER NOT NULL DEFAULT 0)")
-            db.execute("CREATE TABLE signup (created REAL NOT NULL)")
-            db.execute(_BLOCKED)
+            for table in _TABLES:
+                db.execute(table)
         return store
 
     @classmethod
@@ -89,7 +100,8 @@ class AccessStore:
         with store._transaction() as db:
             if db.execute("SELECT version FROM meta WHERE id = 1").fetchone() != (_FORMAT,):
                 raise AccessStorageError("acces_indisponible")
-            db.execute(_BLOCKED)
+            for table in _TABLES:
+                db.execute(table)
         return store
 
     @contextmanager
@@ -135,7 +147,7 @@ class AccessStore:
     @staticmethod
     def _close(db, account: str) -> None:
         db.execute("DELETE FROM session WHERE account = ?", (account,))
-        db.execute("UPDATE link SET used = 1 WHERE account = ?", (account,))
+        db.execute("DELETE FROM ticket WHERE address = (SELECT address FROM member WHERE account = ?)", (account,))
 
     @staticmethod
     def _is_blocked(db, address: str) -> bool:
@@ -149,81 +161,186 @@ class AccessStore:
         """Interdit une adresse : ni lien, ni session, ni courriel, même déjà en file. Rend son compte, s'il existe."""
         db.execute("INSERT OR IGNORE INTO blocked VALUES (?)", (address,))
         db.execute("DELETE FROM mail WHERE address = ?", (address,))
+        db.execute("DELETE FROM ticket WHERE address = ?", (address,))  # Même sans compte.
         row = db.execute("SELECT account FROM member WHERE address = ?", (address,)).fetchone()
         if row is None:
             return None
         self._close(db, row[0])
         return row[0]
 
+    # ------------------------------------------------------------------ liens par courriel
+
     @staticmethod
-    def _signup_full(db, now: float) -> bool:
-        db.execute("DELETE FROM signup WHERE created <= ?", (now - 86400,))
-        return any(db.execute("SELECT count(*) FROM signup WHERE created > ?", (now - span,)).fetchone()[0] >= limit
-                   for span, limit in ((3600, SIGNUPS_PER_HOUR), (86400, SIGNUPS_PER_DAY)))
+    def _site_full(db, kind: str, now: float, more: int = 1) -> bool:
+        count, = db.execute("SELECT count(*) FROM sent WHERE kind = ? AND created > ?", (kind, now - 86400)).fetchone()
+        return count + more > PER_SITE[kind]
 
-    def signup_full(self) -> bool:
-        """Plus aucun compte nouveau pour l'instant. Ne dit rien d'une adresse."""
+    def full(self, kind: str) -> bool:
+        """Le plafond du jour de ce courriel est atteint pour tout le site. Ne dit rien d'une adresse."""
         with self._transaction() as db:
-            return self._signup_full(db, self._now())
+            return self._site_full(db, kind, self._now())
 
-    def request_link(self, address: str, entry_url: str, *, signup: bool = False) -> bool:
-        """Prépare le courriel de connexion d'une adresse connue. Avec `signup`, une adresse nouvelle reçoit un compte.
+    @staticmethod
+    def _password(db, account: str) -> Optional[str]:
+        row = db.execute("SELECT hash FROM password WHERE account = ?", (account,)).fetchone()
+        return None if row is None else row[0]
 
-        Rend `False` si l'adresse n'est pas invitée ou est bloquée, a déjà trop demandé ou a un lien
-        de moins d'une minute (remis à la main compris). L'appelant web répond toujours la même chose.
+    def has_password(self, account: str) -> bool:
+        with self._transaction() as db:
+            return self._password(db, account) is not None
+
+    def _ticket(self, db, address: str, kind: str, now: float) -> str:
+        token = token_urlsafe(32)
+        db.execute("DELETE FROM ticket WHERE expires <= ?", (now,))
+        db.execute("INSERT INTO ticket VALUES (?, ?, ?)", (_mark(token), address, now + LIFETIMES[kind].total_seconds()))
+        return token
+
+    @staticmethod
+    def _stop_text(db, address: str, root: str, now: float) -> str:
+        token = token_urlsafe(32)
+        db.execute("DELETE FROM stop WHERE created <= ?", (now - MEMORY,))
+        db.execute("INSERT INTO stop VALUES (?, ?, ?)", (_mark(token), address, now))
+        return f"\n\nNe plus recevoir de courriel de ce site :\n\n{root}/ne-plus-ecrire?jeton={token}"
+
+    def request_link(self, address: str, root: str, *, signup: bool = False) -> bool:
+        """Met en file le lien pour choisir un mot de passe. `signup` : une adresse inconnue en reçoit un aussi, sans compte encore.
+
+        Rend `False` si rien ne part : adresse inconnue ou bloquée, plafond atteint. L'appelant web répond toujours la même chose.
         """
         try:
             address = canonical_address(address)
         except ValueError:
             return False
-        now, token = self._now(), token_urlsafe(32)
+        now, root = self._now(), root.rstrip("/")
         with self._transaction() as db:
-            db.execute("DELETE FROM link WHERE created <= ?", (now - 3600,))
-            if self._is_blocked(db, address):
-                return False
+            db.execute("DELETE FROM sent WHERE created <= ? AND kind != ?", (now - MEMORY, INVITE))
             row = db.execute("SELECT account FROM member WHERE address = ?", (address,)).fetchone()
-            if row is None and signup:
-                if not self._signup_full(db, now):
-                    db.execute("INSERT INTO signup VALUES (?)", (now,))
-                    row = (self._member(db, address),)
-            if row is None or db.execute("SELECT count(*) FROM link WHERE account = ?",
-                                         row).fetchone()[0] >= LINKS_PER_HOUR:
+            if self._is_blocked(db, address) or row is None and not signup:
                 return False
-            if db.execute("SELECT 1 FROM link WHERE account = ? AND created > ?",
-                          (row[0], now - REPEAT_DELAY.total_seconds())).fetchone() is not None:
+            # Un compte sans mot de passe n'a encore rien prouvé : mêmes plafonds qu'une adresse inconnue.
+            kind = RECOVER if row is not None and self._password(db, row[0]) is not None else CONFIRM
+            mark = _mark(address)
+            if self._site_full(db, kind, now) or any(
+                    db.execute("SELECT count(*) FROM sent WHERE kind = ? AND mark = ? AND created > ?",
+                               (kind, mark, now - span)).fetchone()[0] >= limit for span, limit in PER_ADDRESS[kind]):
                 return False
-            db.execute("INSERT INTO link(mark, account, created) VALUES (?, ?, ?)", (_mark(token), row[0], now))
-            minutes = int(LINK_LIFETIME.total_seconds() // 60)
-            self._queue(db, address, "Nebula : votre lien de connexion",
-                        f"Bonjour,\n\nPour entrer dans Nebula, ouvrez ce lien :\n\n{entry_url}?jeton={token}\n\n"
-                        f"Il fonctionne une seule fois, pendant {minutes} minutes. Si vous n'avez rien demandé, "
-                        "ignorez ce message.\n", now + LINK_LIFETIME.total_seconds())
+            db.execute("INSERT INTO sent VALUES (?, ?, ?)", (kind, mark, now))
+            token = self._ticket(db, address, kind, now)
+            self._queue(db, address, "Nebula : choisissez votre mot de passe",
+                        f"Bonjour,\n\nPour choisir votre mot de passe et entrer dans Nebula, ouvrez ce lien :\n\n"
+                        f"{root}/entrer?jeton={token}\n\nIl fonctionne une seule fois, pendant {_SPOKEN[kind]}. Si vous n'avez rien "
+                        "demandé, ignorez ce message : rien ne change."
+                        # Seulement à une adresse sans compte : ce lien bloque l'adresse, il ne doit pas écarter un joueur.
+                        + (self._stop_text(db, address, root, now) if row is None else "") + "\n",
+                        now + LIFETIMES[kind].total_seconds())
         return True
 
+    def _way_in(self, db, account: str, root: str, *, new: bool = False) -> str:
+        """Comment entrer, pour un courriel d'invitation. `new` : l'adresse était inconnue, elle peut refuser tout courriel."""
+        if self._password(db, account) is not None:
+            return f"Connectez-vous sur :\n\n{root}/"
+        address, = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
+        now = self._now()
+        return (f"Pour choisir votre mot de passe et entrer, ouvrez ce lien :\n\n{root}/entrer?jeton="
+                f"{self._ticket(db, address, INVITE, now)}\n\nIl fonctionne une seule fois, pendant {_SPOKEN[INVITE]}. Ensuite, demandez-en "
+                f"un autre par « Mot de passe oublié » sur {root}/connexion"
+                + (self._stop_text(db, address, root, now) if new else ""))
+
+    def way_in(self, account: str, root: str) -> str:
+        with self._transaction() as db:
+            return self._way_in(db, account, root.rstrip("/"))
+
     def operator_link(self, account: str) -> str:
-        """Jeton d'un lien remis à la main par l'exploitant : même durée, même usage unique."""
-        token = token_urlsafe(32)
+        """Jeton d'un lien remis à la main par l'exploitant : usage unique, même durée qu'après un oubli."""
         with self._transaction() as db:
             row = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
-            if row is None:
+            if row is None or "@" not in row[0]:
                 raise ValueError("compte_inconnu")
             if self._is_blocked(db, row[0]):
                 raise ValueError("adresse_bloquee")
-            db.execute("INSERT INTO link(mark, account, created) VALUES (?, ?, ?)", (_mark(token), account, self._now()))
-        return token
+            return self._ticket(db, row[0], RECOVER, self._now())
 
-    def enter(self, token: str) -> Optional[str]:
-        """Échange un lien encore valable contre une session, une seule fois."""
+    def stop(self, token: str) -> bool:
+        """« Ne plus m'écrire » : bloque l'adresse, comme le ferait un administrateur. Sans effet si elle a un compte confirmé."""
         now = self._now()
         with self._transaction() as db:
-            row = db.execute("UPDATE link SET used = 1 WHERE mark = ? AND used = 0 AND created > ? RETURNING account",
-                             (_mark(token), now - LINK_LIFETIME.total_seconds())).fetchone()
-            if row is None:
+            row = db.execute("SELECT address FROM stop WHERE mark = ? AND created > ?", (_mark(token), now - MEMORY)).fetchone()
+            if row is None or db.execute("SELECT 1 FROM member JOIN password USING (account) WHERE address = ?",
+                                         row).fetchone() is not None:
+                return False
+            db.execute("DELETE FROM stop WHERE address = ?", row)
+            self._block(db, row[0])
+        return True
+
+    # ------------------------------------------------------------------ mots de passe et sessions
+
+    def ticket_address(self, token: str) -> Optional[str]:
+        """Adresse d'un lien encore valable, sans l'utiliser."""
+        with self._transaction() as db:
+            row = db.execute("SELECT address FROM ticket WHERE mark = ? AND expires > ?", (_mark(token), self._now())).fetchone()
+            return None if row is None or self._is_blocked(db, row[0]) else row[0]
+
+    def enter(self, token: str, password: str) -> Optional[str]:
+        """Échange un lien encore valable contre un mot de passe et une session, une seule fois. Crée le compte au besoin.
+
+        Ferme les autres sessions du compte et annule ses autres liens. L'appelant a contrôlé le mot de passe (`weakness`).
+        """
+        if self.ticket_address(token) is None:
+            return None
+        secret = hashed(password)  # Lent exprès : hors de la transaction.
+        with self._transaction() as db:
+            row = db.execute("DELETE FROM ticket WHERE mark = ? AND expires > ? RETURNING address",
+                             (_mark(token), self._now())).fetchone()
+            if row is None or self._is_blocked(db, row[0]):
                 return None
-            session = token_urlsafe(32)
-            db.execute("DELETE FROM session WHERE created <= ?", (now - SESSION_LIFETIME.total_seconds(),))
-            db.execute("INSERT INTO session VALUES (?, ?, ?)", (_mark(session), row[0], now))
-            return session
+            account = self._member(db, row[0])
+            self._close(db, account)
+            db.execute("INSERT OR REPLACE INTO password VALUES (?, ?)", (account, secret))
+            return self._open(db, account)
+
+    def login(self, address: str, password: str) -> Optional[str]:
+        """Session si l'adresse et le mot de passe vont ensemble. Une adresse inconnue demande le même calcul qu'une autre."""
+        try:
+            address = canonical_address(address)
+        except ValueError:
+            address = ""
+        with self._transaction() as db:
+            row = db.execute("SELECT account, hash FROM member JOIN password USING (account) WHERE address = ? "
+                             "AND address NOT IN (SELECT address FROM blocked)", (address,)).fetchone()
+        account, secret = row or (None, None)
+        if not matches(password, secret or DUMMY) or account is None:
+            return None
+        with self._transaction() as db:  # Changé, bloqué ou supprimé pendant le calcul : refusé.
+            if self._password(db, account) != secret or self._is_blocked(db, address):
+                return None
+            return self._open(db, account)
+
+    def change_password(self, account: str, session: str, current: str, password: str) -> bool:
+        """Remplace le mot de passe et ferme les autres sessions. Un compte qui n'en a pas encore n'a rien à prouver de plus."""
+        with self._transaction() as db:
+            before = self._password(db, account)
+        if before is not None and not matches(current, before):
+            return False
+        secret = hashed(password)
+        with self._transaction() as db:
+            if self._password(db, account) != before or db.execute(
+                    "SELECT 1 FROM session WHERE mark = ? AND account = ?", (_mark(session), account)).fetchone() is None:
+                return False
+            db.execute("INSERT OR REPLACE INTO password VALUES (?, ?)", (account, secret))
+            db.execute("DELETE FROM session WHERE account = ? AND mark != ?", (account, _mark(session)))
+            db.execute("DELETE FROM ticket WHERE address = (SELECT address FROM member WHERE account = ?)", (account,))
+        return True
+
+    def _open(self, db, account: str) -> str:
+        now, session = self._now(), token_urlsafe(32)
+        db.execute("DELETE FROM session WHERE created <= ?", (now - SESSION_LIFETIME.total_seconds(),))
+        db.execute("INSERT INTO session VALUES (?, ?, ?)", (_mark(session), account, now))
+        return session
+
+    def open_session(self, account: str) -> str:
+        """Session d'un compte déjà vérifié par l'appelant."""
+        with self._transaction() as db:
+            return self._open(db, account)
 
     def account(self, session: str) -> Optional[str]:
         with self._transaction() as db:

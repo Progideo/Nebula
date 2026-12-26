@@ -9178,6 +9178,32 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Limites** : WebKit sous Linux n'est pas Safari sur un iPhone ; le glissement d'un monde au doigt n'est simulé que sous Chromium.
 - **Tests** : `tests/browser/recette_ecran_de_jeu.test.cjs`, `tests/test_history.py`.
 
+## NBL-D424 — Connexion par mot de passe et courriels plafonnés (acceptée le 26 décembre 2026)
+
+- **Origine** : Jean-Baptiste, le 26 décembre 2026 : un système d'authentification moins exposé à quelqu'un qui saisit des adresses en
+  boucle. Il a choisi « Mot de passe » parmi trois propositions. Remplace la connexion par lien de NBL-D343 et les limites du site de NBL-D418.
+- **Constat** : 60 adresses en boucle depuis plusieurs centaines d'accès faisaient partir 7 200 courriels par jour. Une adresse saisie
+  devenait un compte et n'était plus comptée comme nouvelle.
+- **Connexion** : adresse et mot de passe, sans courriel. Un lien par courriel sert seulement à choisir un mot de passe : création de
+  compte (valable un jour), oubli (une heure), invitation (sept jours). Une adresse saisie ne devient un compte qu'à ce choix.
+- **Plafonds**, gardés dans la base et comptés sur une période glissante : création, une par jour et deux par 30 jours pour une adresse, 60 par
+  jour pour le site ; oubli, un par heure et trois par jour, 60 par jour pour le site ; invitation, une par adresse et par partie, 100
+  par jour. Un compte sans mot de passe suit les plafonds de la création. Les avis de partie ne comptent pas. Au plafond, les
+  administrateurs reçoivent un courriel par jour. L'écran répond la même chose pour toutes les adresses.
+- **« Ne plus m'écrire »** : lien des courriels envoyés à une adresse sans compte ; il la bloque comme le ferait un administrateur, qui peut
+  la débloquer. Sans effet une fois le compte confirmé : un joueur ne s'écarte pas lui-même par erreur.
+- **Mots de passe** : 12 à 128 caractères, sans composition imposée ; refusés s'ils figurent parmi les plus courants ou se devinent
+  aisément. L'OWASP recommande 15 caractères sans second facteur ; 12 est un compromis pour un jeu. Empreinte scrypt (N=2^14, r=8, p=5) avec
+  un sel par compte, deux calculs à la fois. Changer ou remplacer le mot de passe ferme les autres sessions.
+- **Essais** : 10 par quart d'heure et 50 par jour pour une adresse, 30 par 10 minutes et 300 par jour pour un visiteur ; un essai juste ne
+  compte pas. Un formulaire envoyé depuis un autre site est refusé (`Sec-Fetch-Site`).
+- **Comptes antérieurs** : les sessions ouvertes restent ; l'accueil propose de choisir un mot de passe. Les liens déjà envoyés ne valent plus.
+- **Limites** : un attaquant patient peut encore atteindre le plafond de 60 créations et fermer les inscriptions jusqu'au lendemain ; les
+  joueurs inscrits et les invitations n'en souffrent pas. Qui connaît l'adresse d'un joueur peut suspendre sa connexion par des essais
+  faux ; « Mot de passe oublié » la rétablit. Les essais sont comptés en mémoire : un redémarrage les oublie.
+- **Tests** : `tests/test_access.py`, `tests/test_lobby.py` (`test_creations_de_compte_limitees`, `test_invitations_plafonnees`,
+  `test_entrer_par_une_invitation`, `test_compte_d_avant_les_mots_de_passe`).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
