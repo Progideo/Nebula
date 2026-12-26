@@ -17,12 +17,14 @@ async function start(t) {
   const links = [];
   for await (const line of createInterface({ input: child.stdout })) {
     links.push(line);
-    if (links.length === 2) return links;
+    if (links.length === 2) return [{ link: links[0] }, { link: new URL("/connexion", links[0]).href, address: links[1] }];
   }
   throw new Error("partie_fictive_non_servie");
 }
 
-async function enter(browser, link, options, problems) {
+async function enter(browser, { link, address }, options, problems) {
+  // Le lien sert une fois, pour choisir le mot de passe ; ensuite, l'adresse et ce mot de passe suffisent (NBL-D424).
+  const password = "trois chats sur le toit";
   const context = await browser.newContext({ locale: "fr-FR", ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -32,7 +34,14 @@ async function enter(browser, link, options, problems) {
     if (message.type() === "error" && !/blocked .*\(img-src\) at \S+\/favicon\.ico /.test(message.text())) problems.push(message.text());
   });
   await page.goto(link);
-  await page.getByRole("button", { name: "Entrer" }).click();
+  if (address) {
+    await page.getByLabel("Votre adresse de courriel").fill(address);
+    await page.getByLabel("Mot de passe").fill(password);
+    await page.getByRole("button", { name: "Entrer" }).click();
+  } else {
+    for (const label of ["Nouveau mot de passe", "Le même, une seconde fois"]) await page.getByLabel(label).fill(password);
+    await page.getByRole("button", { name: "Enregistrer et entrer" }).click();
+  }
   await page.waitForURL("**/carte");
   return page;
 }

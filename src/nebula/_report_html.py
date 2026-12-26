@@ -101,8 +101,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px s
 .enrollment { max-width: 43rem; margin: 0 auto; overflow-wrap: anywhere; }
 .enrollment aside { margin-top: .8rem; }
 .enrollment .order-form fieldset { flex-wrap: wrap; gap: .55rem 1rem; min-width: 0; }
-.enrollment .order-form label { display: grid; gap: .15rem; min-width: 0; }
-.enrollment input[type=text] { min-width: 0; padding: .3rem .5rem; border: 1px solid var(--border);
+.enrollment .order-form label { display: grid; gap: .15rem; min-width: 0; margin-bottom: .65rem; }
+.enrollment form.order-form { margin-bottom: 1rem; }
+.enrollment :is(input[type=text], input[type=email], input[type=password]) { color: inherit; min-width: 0; padding: .3rem .5rem; border: 1px solid var(--border);
   border-radius: .35rem; background: #0a1625; }
 .enrollment button { background: var(--accent); color: #07111d; font-weight: 700; }
 #saisie ~ nav a[aria-current="true"] { font-weight: 800; color: #fff; }

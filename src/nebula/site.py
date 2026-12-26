@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 from . import service
 from ._access_web import with_access
 from ._lobby_web import LobbyPages, summary
-from .access import AccessStore, canonical_address
+from .access import CONFIRM, PER_SITE, RECOVER, AccessStore, canonical_address
 from .durable import DurableGame
 from .lobby import Game, Lobby, State
 from .notices import LAST_REMINDER, early_reminder
@@ -185,7 +185,17 @@ class Site:
 
         return service.with_health(with_access(
             answer, self.access, self.base_url, secure=self.base_url.startswith("https://"), mail=mail, signup=True,
-            intro=lambda: summary(self.lobby.public_game())))
+            intro=lambda: summary(self.lobby.public_game()), full=self._mail_full))
+
+    def _mail_full(self, kind: str) -> None:
+        """Prévient les administrateurs, une fois par jour, qu'un plafond de courriels est atteint (NBL-D424)."""
+        what, effect = {
+            CONFIRM: ("créations de compte", "Personne ne peut plus créer de compte pour l'instant ; les joueurs inscrits se connectent "
+                                             "normalement, et vos invitations partent toujours."),
+            RECOVER: ("mots de passe oubliés", "Qui a oublié son mot de passe doit attendre ; les autres joueurs se connectent normalement.")}[kind]
+        self.lobby.alert(0, f"plafond:{kind}:{self._clock():%Y-%m-%d}", f"plafond de courriels atteint, {what}",
+                         f"Le site a envoyé {PER_SITE[kind]} courriels de ce type en 24 heures ({what}), son maximum. {effect} Si vous "
+                         "n'attendiez pas autant de monde, quelqu'un saisit sans doute des adresses en boucle.")
 
     # -------------------------------------------------------------------------------------- exploitation
 

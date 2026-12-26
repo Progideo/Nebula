@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.parse import urlencode
 
-from connexion import request
+from connexion import PASSWORD, chosen
 
 from nebula import service
 from nebula.access import AccessStore
@@ -162,7 +162,7 @@ class ServiceTests(unittest.TestCase):
         return seen
 
     def login(self, app, token):
-        entered = self.call(app, "/entrer", {"jeton": token})
+        entered = self.call(app, "/entrer", chosen(token))
         self.assertEqual(entered["status"], 303)
         return dict(entered["headers"])["Set-Cookie"].split(";")[0]
 
@@ -173,9 +173,11 @@ class ServiceTests(unittest.TestCase):
         app = build_site(self.folder, clock=self.clock)
         self.assertEqual(self.call(app, "/sante")["body"], "ok")
         self.assertEqual(self.call(app, "/rapport")["status"], 303)
-        self.call(app, "/connexion", request(self.call(app, "/connexion")["body"], "Joueur2@exemple.test"))
-        (mail,) = self.mails()
-        cookie = self.login(app, re.search(r"jeton=(\S+)", mail.body).group(1))
+        (mail,) = [m for m in welcome if m.address == "joueur2@exemple.test"]
+        self.login(app, re.search(r"jeton=(\S+)", mail.body).group(1))  # Le courriel d'accueil suffit pour choisir son mot de passe.
+        entered = self.call(app, "/connexion", {"adresse": "Joueur2@exemple.test", "motdepasse": PASSWORD})
+        cookie = dict(entered["headers"])["Set-Cookie"].split(";")[0]
+        self.assertEqual(self.mails(), [])
         self.assertEqual(dict(self.call(app, "/", cookie=cookie)["headers"])["Location"], "/carte")
         home = self.call(app, "/carte", cookie=cookie)
         self.assertEqual(home["status"], 200)

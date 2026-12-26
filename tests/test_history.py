@@ -28,7 +28,7 @@ class HistoryTests(SiteCase):
         self.now += timedelta(days=1)
 
     def page(self, account, query=""):
-        session, seen = self.site.access.enter(self.site.access.operator_link(account)), {}
+        session, seen = self.site.access.open_session(account), {}
         environ = {"REQUEST_METHOD": "GET", "PATH_INFO": "/historique", "QUERY_STRING": query, "SCRIPT_NAME": "",
                    "wsgi.input": BytesIO(b""), "HTTP_COOKIE": f"__Host-nebula={session}"}
         body = b"".join(self.site.app()(environ, lambda state, headers, *_: seen.update(status=state[:3]))).decode()

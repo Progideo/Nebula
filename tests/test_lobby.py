@@ -14,10 +14,10 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
 
-from connexion import request
+from connexion import PASSWORD, chosen, request
 
 from nebula import _lobby_web, service
-from nebula.access import SIGNUPS_PER_HOUR
+from nebula.access import CONFIRM, INVITE, PER_SITE
 from nebula.courier import deliver_mail
 from nebula.durable import DurableGame
 from nebula.lobby import LobbyError, Rules, State, assign_roles, participants
@@ -217,6 +217,16 @@ class LobbyTests(SiteCase):
         with closing(sqlite3.connect(self.site.folder / "comptes.sqlite3")) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM game WHERE private = 0").fetchone(), (1,))
 
+    def test_invitations_plafonnees(self):
+        number = self.lobby.create_private("Essai", 1, 7, 9)
+        with patch.dict(PER_SITE, {INVITE: 3}):
+            self.lobby.invite(number, ("j0@exemple.test", "j1@exemple.test"))
+            with self.refused("trop_d_invitations"):
+                self.lobby.invite(number, ("j2@exemple.test", "j3@exemple.test"))
+            self.assertEqual(len(self.lobby.roster(number)[2]), 2)  # Toutes ou aucune.
+            self.assertEqual(len(self.mails()), 2)
+            self.lobby.invite(number, ("j2@exemple.test",))
+
     def test_annulation_et_adresse_invalide(self):
         number = self.lobby.create_private("Essai", 1, 7, 9)
         with self.refused("adresses"):
@@ -298,7 +308,7 @@ class LobbyTests(SiteCase):
             self.now += timedelta(days=1, minutes=1)
             self.site.advance()
         self.assertEqual(self.lobby.roster(number)[0].state, State.ENDED)
-        session = self.site.access.enter(self.site.access.operator_link(player))
+        session = self.site.access.open_session(player)
         self.mails()
         self.lobby.delete_account(player)
         self.assertIsNone(self.site.access.account(session))
@@ -422,12 +432,12 @@ class AdministratorTests(SiteCase):
         self.enroll(2)
         self.enroll(1, game=private)
         access, account = self.site.access, self.account("j0")
-        session = access.enter(access.operator_link(account))
+        session = access.open_session(account)
         waiting = access.operator_link(account)
         self.lobby.block(" J0@exemple.test")
         self.lobby.block("j0@exemple.test")
         self.assertIsNone(access.account(session))
-        self.assertIsNone(access.enter(waiting))
+        self.assertIsNone(access.enter(waiting, PASSWORD))
         self.assertFalse(access.request_link("j0@exemple.test", URL, signup=True))
         with self.assertRaisesRegex(ValueError, "^adresse_bloquee$"):
             access.operator_link(account)
@@ -667,7 +677,7 @@ class GamesTests(SiteCase):
         app = self.site.app()
 
         def get(path, account):
-            session = self.site.access.enter(self.site.access.operator_link(account))
+            session = self.site.access.open_session(account)
             seen = {}
             environ = {"REQUEST_METHOD": "GET", "PATH_INFO": path, "QUERY_STRING": "", "SCRIPT_NAME": "", "wsgi.input": BytesIO(b""),
                        "HTTP_COOKIE": f"__Host-nebula={session}"}
@@ -718,7 +728,7 @@ class GamesTests(SiteCase):
             app, _, _ = game._read()
         self.assertIsNone(app.replay(account, 1))
         self.assertIsNone(app.final_standings(account))
-        session = self.site.access.enter(self.site.access.operator_link(account))
+        session = self.site.access.open_session(account)
         for path in ("/partie/1/revoir", "/partie/1/classement"):
             seen = {}
             environ = {"REQUEST_METHOD": "GET", "PATH_INFO": path, "QUERY_STRING": "", "SCRIPT_NAME": "", "wsgi.input": BytesIO(b""),
@@ -792,13 +802,15 @@ class WebTests(SiteCase):
         """Demande un lien comme une personne : la page, puis le formulaire avec la réponse à sa question."""
         self.visitors = getattr(self, "visitors", 0) + 1  # Un visiteur par demande : la limite par visiteur se vérifie dans test_access.
         more.setdefault("REMOTE_ADDR", f"198.51.100.{self.visitors % 250}")
-        return self.call("/connexion", request(self.call("/connexion")["body"], address), **more)
+        return self.call("/creer-un-compte", request(self.call("/creer-un-compte")["body"], address), **more)
 
     def login(self, address):
+        """Crée le compte ou choisit son mot de passe par courriel, puis se connecte avec."""
         self.assertEqual(self.ask(address)["status"], 200)
         mail = self.mails()[-1]
         self.assertEqual(mail.address, address)
-        entered = self.call("/entrer", {"jeton": re.search(r"jeton=(\S+)", mail.body).group(1)})
+        self.assertEqual(self.call("/entrer", chosen(re.search(r"jeton=(\S+)", mail.body).group(1)))["status"], 303)
+        entered = self.call("/connexion", {"adresse": address, "motdepasse": PASSWORD})
         return entered["headers"]["Set-Cookie"].split(";")[0]
 
     def post(self, cookie, path, page="/", query="", **fields):
@@ -857,15 +869,49 @@ class WebTests(SiteCase):
         self.assertEqual(self.lobby.public_game().count, 0)
 
     def test_creations_de_compte_limitees(self):
-        for i in range(SIGNUPS_PER_HOUR + 5):
-            self.ask(f"n{i}@exemple.test")
-        self.assertEqual(len(self.mails()), SIGNUPS_PER_HOUR)
-        for address in (ADMIN, "tard@exemple.test"):
-            self.assertIn("Trop de comptes", self.ask(address)["body"])
-        self.assertEqual(len(self.mails()), 1)  # Un compte existant entre toujours.
-        self.now += timedelta(hours=1)
-        self.assertNotIn("Trop de comptes", self.ask("tard@exemple.test")["body"])
+        cookie = self.login("ancien@exemple.test")
+        for i in range(PER_SITE[CONFIRM] + 4):
+            page = self.ask(f"n{i}@exemple.test")["body"]
+        self.assertIn("réessayez demain", page)
+        mails = self.mails()
+        self.assertEqual(len([m for m in mails if m.address != ADMIN]), PER_SITE[CONFIRM] - 1)
+        (alert,) = [m for m in mails if m.address == ADMIN]  # Un seul avis, malgré plusieurs demandes refusées.
+        self.assertIn("plafond de courriels atteint, créations de compte", alert.subject)
+        self.assertEqual(self.call("/", cookie=cookie)["status"], 200)
+        self.assertEqual(self.call("/connexion", {"adresse": "ancien@exemple.test", "motdepasse": PASSWORD})["status"], 303)
+        private = self.lobby.create_private("Privée", 1, 7, 7)
+        self.lobby.invite(private, ("ami@exemple.test",))
+        self.assertEqual(len(self.mails()), 1)  # Les invitations ont leur propre plafond.
+        self.now += timedelta(days=1)
+        self.assertNotIn("réessayez demain", self.ask("tard@exemple.test")["body"])
         self.assertEqual(len(self.mails()), 1)
+
+    def test_compte_d_avant_les_mots_de_passe(self):
+        cookie = "__Host-nebula=" + self.site.access.open_session(self.account("ancien"))
+        self.assertIn("Choisissez un mot de passe", self.call("/", cookie=cookie)["body"])
+        self.assertIn("Choisir un mot de passe", self.call("/compte", cookie=cookie)["body"])
+        chose = self.call("/mot-de-passe", {"actuel": "", "motdepasse": PASSWORD, "encore": PASSWORD}, cookie)
+        self.assertEqual(chose["status"], 200)
+        self.assertNotIn("Choisissez un mot de passe", self.call("/", cookie=cookie)["body"])
+        self.assertIn("Changer mon mot de passe", self.call("/compte", cookie=cookie)["body"])
+
+    def test_entrer_par_une_invitation(self):
+        private = self.lobby.create_private("Privée", 1, 7, 7)
+        self.lobby.invite(private, ("ami@exemple.test",))
+        body = self.mails()[0].body
+        self.assertIn("/ne-plus-ecrire?jeton=", body)
+        entered = self.call("/entrer", chosen(re.search(r"entrer\?jeton=(\S+)", body).group(1)))
+        self.assertEqual(self.mails(), [])
+        self.assertIn("Privée", self.call("/", cookie=entered["headers"]["Set-Cookie"].split(";")[0])["body"])
+        self.lobby.remove(private, self.account("ami"))
+        self.mails()
+        self.lobby.invite(private, ("ami@exemple.test",))
+        self.assertEqual(self.mails(), [])  # Un seul courriel par adresse et par partie.
+        other = self.lobby.create_private("Autre", 1, 7, 7)
+        self.lobby.invite(other, ("ami@exemple.test",))
+        body = self.mails()[0].body
+        self.assertIn("Connectez-vous sur", body)
+        self.assertNotIn("jeton=", body)
 
     def test_administration_reservee(self):
         player, admin = self.login("nouveau@exemple.test"), self.login(ADMIN)
@@ -993,7 +1039,8 @@ class WebTests(SiteCase):
 
     def test_courriels_coupes(self):
         self.app = self.site.app(mail=False)
-        self.assertIn("courriels est coupé", self.call("/connexion", {"adresse": "x@exemple.test"})["body"])
+        for path in ("/creer-un-compte", "/mot-de-passe-oublie"):
+            self.assertIn("courriels est coupé", self.call(path, {"adresse": "x@exemple.test"})["body"])
         self.assertEqual(self.mails(), [])
 
 

@@ -1,6 +1,6 @@
 # Héberger une partie
 
-Décisions : NBL-D343 (connexion et courriels), NBL-D344 (départ), NBL-D345 (service), NBL-D370 à D375 (écran de jeu). Rien ici n'autorise un déploiement, une vraie
+Décisions : NBL-D343 et D424 (connexion et courriels), NBL-D344 (départ), NBL-D345 (service), NBL-D370 à D375 (écran de jeu). Rien ici n'autorise un déploiement, une vraie
 partie ou un envoi réel : chacun demande l'accord du propriétaire.
 
 ## Ce qui tourne
@@ -25,8 +25,8 @@ Depuis une copie du dépôt sur le serveur :
 3. `docker compose -f deploy/compose.yaml build`
 4. Adapter `deploy/apache-nebula.conf.example`, obtenir le certificat, vérifier avec `apache2ctl configtest`, puis recharger Apache.
 
-Sans `NEBULA_SMTP_HOTE`, aucun courriel ne part : c'est le réglage d'une partie d'essai. La page de connexion le dit et
-ne promet aucun envoi : on entre avec la commande `lien`.
+Sans `NEBULA_SMTP_HOTE`, aucun courriel ne part : c'est le réglage d'une partie d'essai. La page de demande le dit et
+ne promet aucun envoi : on choisit son mot de passe avec la commande `lien`.
 
 ## Créer une partie
 
@@ -51,7 +51,8 @@ Les courriels d'accueil partent dès que le service tourne avec ses réglages d'
 ## Suivre et sauver
 
 - État du tour : `docker compose -f deploy/compose.yaml exec nebula python -m nebula.service etat partie`
-- Lien de connexion à remettre soi-même : même commande avec `lien partie PSEUDONYME`. Ce lien ouvre la session du joueur.
+- Lien de connexion à remettre soi-même : même commande avec `lien partie PSEUDONYME`. Ce lien, valable une heure, permet de choisir
+  un nouveau mot de passe et ouvre la session du joueur.
 - Copie, service en marche : même commande avec `sauver partie copie-du-jour`. La sortir ensuite du serveur. Elle contient les
   adresses des joueurs et toute la partie, secrets compris.
 - `carnets.sqlite3` garde les notes privées, les fichiers chargés et les messages anonymes. Il est créé au premier démarrage de cette
@@ -76,7 +77,7 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
 
 Écrire ensuite `NEBULA_DOSSIER=site` dans `deploy/.env`, puis `up -d`. Une partie publique est aussitôt ouverte aux inscriptions.
 
-- **Entrer** : l'administrateur reçoit un lien par courriel, comme un joueur, ou se le fait donner par
+- **Entrer** : l'administrateur demande un lien par « Mot de passe oublié » et choisit son mot de passe, ou se fait donner le lien par
   `exec nebula python -m nebula.service lien site admin@exemple.org`. Sans réglages d'envoi, personne ne peut créer de compte.
 - **Régler** : la page `/admin` porte la durée d'un tour, le délai avant le départ, le nombre de joueurs, les parties privées,
   le retrait d'un inscrit, les autres administrateurs et les adresses bloquées (NBL-D407).
@@ -88,10 +89,14 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
 - **Mémoire** : trois parties de 24 joueurs ensemble occupent 420 Mo au tour 9 et grossissent à chaque tour. Le conteneur est limité à
   1 Go ; pour plusieurs grandes parties, écrire par exemple `NEBULA_MEMOIRE=3g` dans `deploy/.env`. Compter environ 150 Mo par
   partie de 24 joueurs en cours, plus une marge pour le calcul d'un tour ; au-delà de la limite, le conteneur est arrêté puis relancé.
-- **Demandes de lien** (NBL-D418) : le formulaire de connexion pose une question simple et porte un champ piège ; chaque visiteur
-  a droit à 8 demandes par 10 minutes et 30 par jour, toutes adresses confondues. Le visiteur est reconnu par la dernière adresse de
-  l'en-tête `X-Forwarded-For`, celle que le serveur frontal a vue : le service ne doit donc jamais être joignable sans lui. Ces comptes
-  sont en mémoire, un redémarrage les remet à zéro. Les limites du site entier restent : 60 comptes nouveaux par heure, 200 par jour.
+- **Connexion** (NBL-D424) : adresse et mot de passe, sans courriel. Un lien par courriel sert à créer un compte, à remplacer un mot de
+  passe oublié ou à répondre à une invitation. Un compte d'avant les mots de passe passe une fois par « Mot de passe oublié ».
+- **Plafonds de courriels** (NBL-D424), sur 24 heures : 60 créations de compte, 60 oublis, 100 invitations ; par adresse, une création par
+  jour et deux par mois, un oubli par heure et trois par jour, une invitation par partie. Au plafond du site, les administrateurs
+  reçoivent un courriel. Un joueur bloqué par un plafond entre avec `lien`. « Ne plus m'écrire » bloque l'adresse : la débloquer dans `/admin`.
+- **Visiteurs** (NBL-D418) : 8 demandes de lien par 10 minutes et 30 par jour, 30 essais de mot de passe par 10 minutes. Le visiteur est
+  reconnu par la dernière adresse de l'en-tête `X-Forwarded-For`, celle que le serveur frontal a vue : le service ne doit donc jamais être
+  joignable sans lui. Ces comptes sont en mémoire, un redémarrage les remet à zéro ; les plafonds de courriels, eux, sont gardés.
 - **Compte** : l'écran « Mon compte » dit au joueur ce que le site garde et lui permet de supprimer son compte, sauf s'il est
   administrateur ou s'il joue une partie en cours. Une partie terminée garde son pseudonyme, sans adresse.
 - **Journal** : une partie dont le calcul ou la création échoue y figure par son numéro ; les autres continuent.

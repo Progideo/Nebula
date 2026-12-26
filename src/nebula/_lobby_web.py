@@ -12,7 +12,7 @@ from ._board_style import POLICY, page
 from ._deposit_html import _time
 from ._draft_web import _body, _number, _params
 from ._history import game_body, history_body
-from .access import AccessStorageError
+from .access import INVITE, PER_SITE, AccessStorageError
 from .durable import DurabilityError
 from .launch import (
     MAX_PLAYERS, MAX_TURNS, MAX_WORLDS_PER_PLAYER, MIN_PLAYERS, MIN_TURNS, MIN_WORLDS_PER_PLAYER, WORLDS_PER_PLAYER,
@@ -34,7 +34,7 @@ _NOTICES = {
     "retire": "Vous n’êtes plus inscrit à cette partie.",
     "reglages": "Les réglages sont enregistrés.",
     "creee": "La partie privée est créée. Invitez maintenant ses joueurs.",
-    "invites": "Les invitations sont enregistrées. Un courriel part vers chaque nouvel invité.",
+    "invites": "Les invitations sont enregistrées. Un courriel part vers chaque nouvel invité, un seul par adresse et par partie.",
     "joueur_retire": "Le joueur est retiré de la partie. Un courriel le prévient.",
     "readmis": "Ce joueur peut de nouveau s’inscrire.",
     "lancee": "La partie démarre. L’univers est créé dans la minute.",
@@ -68,6 +68,7 @@ _ERRORS = {
     "adresse": "Cette adresse de courriel n’est pas valable.",
     "adresse_bloquee": "Cette adresse est bloquée. Débloquez-la d’abord.",
     "invite_bloque": "Une de ces adresses est bloquée : aucune invitation n’est partie.",
+    "trop_d_invitations": f"Le site envoie au plus {PER_SITE[INVITE]} invitations par jour : aucune n’est partie. Invitez moins de joueurs, ou attendez demain.",
     "bloquer_administrateur": "Cette adresse est administratrice. Retirez-lui d’abord ce droit.",
     "soi_meme": "Vous ne pouvez pas vous retirer vous-même. Un autre administrateur peut le faire.",
     "effectif_change": "Le nombre d’inscrits vient de changer. Vérifiez-le, puis recommencez.",
@@ -302,9 +303,10 @@ class LobbyPages:
         address = self._lobby.address(account)
         return self._screen(account, "Mon compte", (
             f'<section><h2>Ce que le site garde</h2><p>Votre adresse de courriel : <strong>{escape(address)}</strong>. '
-            'Elle sert à vous envoyer vos liens de connexion et les courriels de vos parties. Les autres joueurs ne la voient '
+            'Elle sert à vous connecter et à vous envoyer les courriels de vos parties. Les autres joueurs ne la voient '
             'jamais ; les administrateurs du site la voient.</p>'
-            '<ul><li>Vos inscriptions : pseudonyme, classes demandées et réglages choisis pour chaque partie.</li>'
+            '<ul><li>Votre mot de passe : seulement une empreinte, qui ne permet pas de le relire.</li>'
+            '<li>Vos inscriptions : pseudonyme, classes demandées et réglages choisis pour chaque partie.</li>'
             '<li>Vos résultats : à la fin d’une partie, son classement (pseudonymes, classes, points) est lisible de ses joueurs ; '
             'celui d’une partie publique l’est de tous les comptes, dans « Historique », avec les statistiques qui en sont tirées.</li>'
             '<li>Ce que vous jouez : vos ordres, vos messages aux autres joueurs, vos notes et les fichiers que vous chargez '
@@ -312,9 +314,10 @@ class LobbyPages:
             '<li>Votre connexion : un témoin (cookie) de session, nécessaire au fonctionnement, effacé à la déconnexion. '
             'Le site ne pose aucun autre témoin et ne mesure pas votre navigation.</li></ul>'
             '<p>Rien n’est transmis à un tiers, sauf les courriels, qui passent par le service d’envoi du site.</p></section>'
+            f'<section><h2>Mot de passe</h2><p><a class="bouton" href="{self._home}/mot-de-passe">{"Changer mon" if self._lobby.has_password(account) else "Choisir un"} mot de passe</a></p></section>'
             '<section><h2>Supprimer mon compte</h2><p>Votre adresse est effacée, vos inscriptions aux parties qui n’ont pas '
             'commencé sont retirées et vous êtes déconnecté. Les parties terminées gardent votre pseudonyme et ce que vous y '
-            'avez joué, sans votre adresse. C’est définitif : une nouvelle demande de lien créerait un compte neuf.</p>'
+            'avez joué, sans votre adresse. C’est définitif : créer un compte avec la même adresse en ferait un neuf.</p>'
             + self._form(account, "/compte/supprimer", '<label><input type="checkbox" name="confirmer" value="oui" required> '
                          'Je confirme la suppression de mon compte</label>', "Supprimer mon compte")
             + '</section>'), code, "/compte")
@@ -330,6 +333,10 @@ class LobbyPages:
         body = f'<section><h2>Mes parties en cours</h2>{"".join(running)}</section>' if running else ""
         body += "".join(waiting)
         body += f'<section><h2>Mes parties terminées</h2>{"".join(ended)}</section>' if ended else ""
+        if not self._lobby.has_password(account):  # Compte d'avant NBL-D424, encore connecté par un ancien lien.
+            body = ('<section><h2>Choisissez un mot de passe</h2><p>Nebula se connecte maintenant avec votre adresse et un mot de passe, '
+                    'sans courriel. Choisissez le vôtre avant votre prochaine connexion.</p>'
+                    f'<p><a class="bouton" href="{self._home}/mot-de-passe">Choisir un mot de passe</a></p></section>') + body
         return self._screen(account, "Parties", body, code, "/")
 
     def _own_game(self, game: Game, entry: Entry) -> str:

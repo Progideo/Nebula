@@ -15,6 +15,7 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode, urlsplit
 
+from connexion import chosen
 from nebula import _board_map
 from nebula._board_paths import Danger, best_path, dangers, distances
 from nebula._board_place import between
@@ -427,7 +428,7 @@ class BoardTests(unittest.TestCase):
     def call(self, path, form=None, name="Ariane", follow=True, **options):
         if name not in self.cookies:
             token = entry_link(self.folder, name, clock=self.clock).partition("jeton=")[2]
-            self.cookies[name] = self.raw("/entrer", urlencode({"jeton": token}).encode())["headers"]["Set-Cookie"].split(";")[0]
+            self.cookies[name] = self.raw("/entrer", urlencode(chosen(token)).encode())["headers"]["Set-Cookie"].split(";")[0]
         body = form if form is None or type(form) is bytes else urlencode(form).encode()
         answer = self.raw(path, body, cookie=self.cookies[name], **options)
         if follow and answer["status"] == 303:
@@ -864,9 +865,11 @@ class BoardTests(unittest.TestCase):
         self.app = build_site(self.folder, clock=self.clock, mail=False)
         page = self.raw("/connexion")["body"]
         self.assertIn("<title>Nebula · Se connecter</title>", page)
+        self.assertIn('name="motdepasse"', page)  # Se connecter ne dépend pas des courriels.
+        page = self.raw("/mot-de-passe-oublie")["body"]
         self.assertIn("coupé", page)
         self.assertNotIn("Recevoir un lien", page)
-        self.assertIn("<title>Nebula · Bienvenue sur Nebula</title>", self.raw("/entrer?jeton=x")["body"])
+        self.assertIn("<title>Nebula · Lien périmé</title>", self.raw("/entrer?jeton=x")["body"])
         self.call("/carte")
         self.raw("/deconnexion", b"", cookie=self.cookies["Ariane"])
         self.assertEqual(self.raw("/carte", cookie=self.cookies["Ariane"])["status"], 303)

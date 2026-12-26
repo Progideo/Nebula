@@ -13,7 +13,7 @@ from random import Random, SystemRandom
 from typing import Optional
 from unicodedata import category
 
-from .access import MAIL_LIFETIME, AccessStore, canonical_address
+from .access import INVITE, MAIL_LIFETIME, AccessStore, _mark, canonical_address
 from .enrollment import _key
 from .launch import (
     MAX_PLAYERS, MAX_TURNS, MAX_WORLDS_PER_PLAYER, MIN_PLAYERS, MIN_TURNS, MIN_WORLDS_PER_PLAYER, WORLDS_PER_PLAYER, Seat,
@@ -319,6 +319,9 @@ class Lobby:
     def address(self, account: str) -> str:
         return self._access.address(account) or ""
 
+    def has_password(self, account: str) -> bool:
+        return self._access.has_password(account)
+
     def access_lists(self) -> tuple[list[tuple[str, str]], list[str]]:
         """Pour l'administrateur : les administrateurs, compte et adresse, puis les adresses bloquées."""
         with self._access._transaction() as db:
@@ -412,8 +415,8 @@ class Lobby:
                 db.execute(f"DELETE FROM {table} WHERE account = ?", (account,))
             db.execute("DELETE FROM mail WHERE address = ?", row)
             db.execute("UPDATE result SET account = NULL WHERE account = ?", (account,))  # Le classement garde le pseudonyme seul.
-            db.execute("DELETE FROM link WHERE account = ?", (account,))
-            db.execute("DELETE FROM session WHERE account = ?", (account,))
+            self._access._close(db, account)
+            db.execute("DELETE FROM password WHERE account = ?", (account,))
             if db.execute("SELECT 1 FROM entry WHERE account = ?", (account,)).fetchone() is None:
                 db.execute("DELETE FROM member WHERE account = ?", (account,))
             else:  # Une partie terminée garde la place : le compte reste, sans adresse.
@@ -458,14 +461,22 @@ class Lobby:
             if any(self._access._is_blocked(db, address) for address in addresses):
                 raise LobbyError("invite_bloque")
             for address in addresses:
+                new = db.execute("SELECT 1 FROM member WHERE address = ?", (address,)).fetchone() is None
                 account = self._access._member(db, address)
                 db.execute("DELETE FROM removed WHERE game = ? AND account = ?", (number, account))
                 if db.execute("INSERT OR IGNORE INTO invitation VALUES (?, ?)", (number, account)).rowcount:
                     invited += 1
+                    # Un seul courriel par adresse et par partie, même retirée puis invitée de nouveau (NBL-D424).
+                    sent = (INVITE, _mark(f"{number}/{address}"))
+                    if db.execute("SELECT 1 FROM sent WHERE kind = ? AND mark = ?", sent).fetchone() is not None:
+                        continue
+                    if self._access._site_full(db, INVITE, self._now()):
+                        raise LobbyError("trop_d_invitations")
+                    db.execute("INSERT INTO sent VALUES (?, ?, ?)", (*sent, self._now()))
                     self._mail(db, account, f"Nebula : invitation à « {game.label} »",
                                f"Vous êtes invité à une partie privée de Nebula, « {game.label} » : {game.minimum} à "
                                f"{game.maximum} joueurs, {game.turn_days} jour{'s' if game.turn_days > 1 else ''} par tour.\n\n"
-                               f"Pour vous inscrire, indiquez cette adresse de courriel sur :\n\n{self._root}/")
+                               f"{self._access._way_in(db, account, self._root, new=new)}")
         return invited
 
     def remove(self, number: int, account: str) -> None:
@@ -505,7 +516,7 @@ class Lobby:
             if db.execute("INSERT OR IGNORE INTO administrator VALUES (?)", (account,)).rowcount:
                 self._mail(db, account, "Nebula : vous êtes administrateur",
                            "Vous pouvez maintenant administrer Nebula : réglages, parties privées, inscriptions, adresses bloquées."
-                           f"\n\nPour entrer, indiquez cette adresse de courriel sur :\n\n{self._root}/")
+                           f"\n\n{self._access._way_in(db, account, self._root)}")
 
     def remove_administrator(self, actor: str, account: str) -> None:
         """Personne ne se retire soi-même : il reste donc toujours un administrateur, même si deux se retirent ensemble."""
