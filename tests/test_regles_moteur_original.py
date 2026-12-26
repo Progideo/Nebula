@@ -463,6 +463,12 @@ class DepositTests(OriginalCase):
         self.assertTrue(order.target is None or order.target in choice.targets)
         return _form("/", report.knowledge, state.profile, Draft(0, (), None, "x", 1), choice, None)
 
+    def test_le_formulaire_dit_qu_un_chargement_peut_vider_le_monde(self):
+        state = self.build({}, Fleet(self.guard, self.empire, self.home, 0, 40, 0, True))
+        page = self.offer(state, Order("a", self.empire, A.LOAD_POPULATION, self.guard), "empereur")
+        self.assertIn("Un monde vidé devient neutre", page)
+        self.assertNotIn("garde au moins", page)
+
     def test_construire_sur_la_flotte_d_autrui(self):
         state = self.build({}, Fleet(self.raider, self.pirate, self.home, 1, 0, 0, True))
         form = self.offer(state, Order("a", self.empire, A.BUILD_VC, self.home, self.raider, 2), "empereur")

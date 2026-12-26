@@ -9,7 +9,7 @@ from nebula import _thing_turn as thing
 from nebula._protection_turn import _halved_protection_losses
 from nebula._start_balance import surroundings, worth
 from nebula.coloniser import (
-    Action, Converts, Fleet, Order, PopulationCargo, resolve_turn,
+    Action, Converts, Fleet, Order, PopulationCargo, RouteOrder, resolve_turn,
 )
 from nebula._combat_turn import split_in_turn
 from nebula.launch import Seat, prepare_start
@@ -70,6 +70,19 @@ class FireTests(SourceCase):
             self.assertEqual(_halved_protection_losses(*before), lost)
 
 
+class LateAmbushTests(SourceCase):
+    # NBL-D436
+    def test_un_monde_vide_par_un_tir_embusque_encore_pour_son_proprietaire(self):
+        nest = dict(self.open, owner=self.robotron, population=1, industries=0, vi=5, vp=0)
+        state = self.build({self.near: nest, self.far: dict(self.open, population=0)},
+                           Fleet(self.raider, self.pirate, self.near, 9, 0, 0, True), Fleet(self.guard, self.empire, self.home, 20, 0, 0, True))
+        result = self.play(state, Order("a", self.pirate, A.FIRE_POPULATIONS, self.raider),
+                           RouteOrder("b", self.empire, A.ROUTE, self.guard, None, None, (self.near, self.far)))[2]
+        lost = self.lost(result, "perte_vc_embuscade")
+        self.assertGreater(lost, 0)
+        self.assertEqual(self.points(result, self.robotron, "vaisseaux_detruits"), 2 * lost)
+
+
 class ProductionTests(SourceCase):
     # NBL-D443
     def test_un_ordre_trop_grand_prend_ce_qui_reste(self):
@@ -80,8 +93,8 @@ class ProductionTests(SourceCase):
                 ((A.BUILD_VC, self.guard, amounts[0]), (A.BUILD_VP, None, amounts[1]))) if n]
             _, _, result = self.play(replace(state, fleets=tuple(
                 Fleet(f.id, f.owner, self.home, 1, 0, 0, True) if f.id == self.guard else f for f in state.fleets)), *orders)
-            built.append(sum(e.amount for e in result.events if e.kind in ("construire_vc", "construire_vp")))
-        self.assertEqual(built[0], built[1])
+            built.append(sum(e.amount for e in result.events if e.kind in ("construction_vc", "construction_vp")))
+        self.assertEqual(built, [8, 8])
 
     # NBL-D444
     def test_ceux_qui_ont_construit_peuvent_partir(self):
@@ -241,6 +254,44 @@ class ThingTests(SourceCase):
         events = self.act(6, 1, 0, 1)[4]
         self.assertEqual([(kind, player) for kind, _, player, _, _ in events], [(thing.SHOWN, self.empire)] * 2)
         self.assertEqual(self.act(6, owner=self.explorer)[4], [])
+
+    def forced(self, action, **steps):
+        """Tour puis tour suivant, avec une action imposée à la Chose."""
+        steps = {"agir": 1, "action": action - 1, **steps}
+        draws = M.rm.seeded_draws(5)
+
+        def draw(key, bound):
+            return steps.get(key[4], 0) if key[3] == thing.DRAW else draws(key, bound)
+
+        def run(state):
+            result = resolve_turn(state, M.frozen(state, ()), draw)
+            after = following_snapshot(state, result, "suite")
+            resolve_turn(after, M.frozen(after, ()), M.rm.seeded_draws(6))
+            return after
+        return run
+
+    def held(self):
+        return dict(treasures=(SpecialTreasurePiece("200", TreasureLocation.WORLD, self.home, SpecialTreasure.THING),))
+
+    def test_la_capacite_miniere_reste_entre_ses_bornes(self):
+        world = dict(population=20, cap=60, mining=True, possession_turns=3)
+        for capacity, roll, found in ((9, 10, 10), (7, 9, 10), (3, 0, 0)):
+            after = self.forced(4, ecart=roll)(self.build({self.home: dict(world, mining_capacity=capacity)}, **self.held()))
+            self.assertEqual(next(w.mining_capacity for w in after.worlds if w.id == self.home), found)
+        state = self.build({self.home: dict(world, mining_capacity=3)}, **self.held())
+        state = replace(state, exploration=replace(state.exploration, mining=((self.home, self.empire, 8),)))
+        after = self.forced(4, ecart=0)(state)
+        self.assertGreaterEqual(next(w.mining_capacity for w in after.worlds if w.id == self.home), 1)
+
+    def test_une_baisse_de_car_allege_les_flottes(self):
+        for people in (0, 15):
+            ship = Fleet(self.guard, self.empire, self.home, 0, 10, 30 - people, True)
+            cargo = dict(population_cargo=(PopulationCargo(self.guard, people),)) if people else {}
+            state = self.build({}, ship, **self.held(), **cargo)
+            state = replace(state, players=tuple(replace(p, car=3) if p.id == self.empire else p for p in state.players))
+            after = self.forced(17, technologie=5, niveaux=1)(state)
+            left = next(f.cargo_mp for f in after.fleets if f.id == self.guard)
+            self.assertEqual((left, sum(c.count for c in after.population_cargo)), (20, 0) if not people else (10, 10))
 
     def test_partie_entiere_a_la_chose(self):
         pieces = (SpecialTreasurePiece("200", TreasureLocation.WORLD, self.home, SpecialTreasure.THING),)

@@ -334,6 +334,11 @@ class ServiceTests(unittest.TestCase):
                                    "--premier-tour", "2099-01-01T20:00:00+00:00"]), 0)
             self.assertEqual(main(["lien", str(target), "Joueur 1"]), 0)
             self.assertEqual(main(["lien", str(target), "Personne"]), 1)
+            with patch.object(service, "prepare_start", wraps=prepare_start) as prepared:  # NBL-D467
+                for name, option in (("avec", ()), ("sans", ("--sans-la-chose",))):
+                    self.assertEqual(main(["creer", str(self.root / name), "--joueurs", str(players), "--adresse", URL,
+                                           "--premier-tour", "2099-01-01T20:00:00+00:00", *option]), 0)
+            self.assertEqual([call.kwargs["thing"] for call in prepared.call_args_list], [True, False])
             players.write_text('[{"courriel": "a@b.c"}]', "utf-8")
             self.assertEqual(main(["creer", str(self.root / "x"), "--joueurs", str(players), "--adresse", URL,
                                    "--premier-tour", "2099-01-01T20:00:00+00:00"]), 1)

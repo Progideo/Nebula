@@ -198,7 +198,7 @@ def create_game(folder: Path, settings: Settings, players: tuple[dict, ...], fir
         with_access(None, access, settings.base_url, secure=settings.secure)
         seats = tuple(Seat(access.invite(row["courriel"]), row["pseudonyme"], row["classe"], row.get("tour_final", 20))
                       for row in players)
-        write_game(staged, settings, seats, first_deadline, worlds=worlds, clock=clock, seed=seed)
+        write_game(staged, settings, seats, first_deadline, worlds=worlds, clock=clock, seed=seed, thing=thing)
         limit = _utc(first_deadline).strftime("%d/%m/%Y à %H h %M (UTC)")
         for seat in seats:
             access.queue_mail(seat.account, "Nebula : la partie commence",

@@ -91,7 +91,7 @@ def _count(number: int, one: str, many: Optional[str] = None) -> str:
 
 _CAUSES = {
     "sondage": "faute de place après un sondage", "transfert": "faute de place après un transfert",
-    "meva": "faute de place après une mise en valeur", "transformation": "faute de place après une transformation",
+    "la_chose": "faute de place : La Chose a baissé votre niveau CAR", "meva": "faute de place après une mise en valeur", "transformation": "faute de place après une transformation",
     "trou_noir": "dans un trou noir", "changement_proprietaire": "au changement de propriétaire",
 }
 

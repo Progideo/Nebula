@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from html import escape
+import re
 from typing import Optional
 from urllib.parse import urlencode
 
@@ -782,6 +783,9 @@ def _controls(view: Knowledge, draft: Draft, operation: str, order: Optional[str
     return "".join(fields)
 
 
+_KEPT = re.compile("[Ll]e monde garde au moins un (?:habitant|robot)")
+
+
 def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: OrderChoice, edit: Optional[Order]) -> str:
     operation = "ajouter" if edit is None else "modifier"
     title = _ACTIONS[choice.action]
@@ -1015,6 +1019,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                       "alliés, par un tir direct, une attaque de robots ou une bombe.</small>")
     if choice.action in _GENERAL_AND_LATE_FORMS:
         fields.append(f"<small>{escape(_GENERAL_AND_LATE_FORMS[choice.action])}</small>")
+    if complete_supported(profile):  # NBL-D351 et NBL-D447 : plus d'habitant ni de robot obligatoire.
+        fields = [_KEPT.sub("Un monde vidé devient neutre", field) for field in fields]
     return (
         f'<form method="post" action="{route}" class="order-form"><fieldset><legend>{escape(title)}</legend>'
         f'{_controls(view, draft, operation, None if edit is None else edit.id)}'

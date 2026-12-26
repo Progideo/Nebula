@@ -1243,9 +1243,9 @@ def oracle_points(state, result):
             step = e.target
         elif k in ("perte_vc_embuscade", "perte_vt_embuscade", "perte_n_embuscade", "perte_c_embuscade"):
             f = fleets.get(e.target)
-            # NBL-D347 : un monde vidé par un tir du même poids est neutre quand ses protections embusquent.
+            # NBL-D436 : un monde vidé par un tir du même poids embusque encore pour son propriétaire.
             author = (f.owner if f is not None and f.world == step
-                      else None if e.target in emptied else worlds[e.target].owner)
+                      else worlds[e.target].owner)
             found.append((author, "vaisseaux" if k[6] == "v" else "populations_a_bord", e.player, step, e.amount))
     for target, lost in grouped.items():
         victim = fleets[target]

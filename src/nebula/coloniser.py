@@ -3950,12 +3950,14 @@ def _humans_on_robots(ident, humans, worlds, robotized, events, kills, built=Non
     return frozenset(robotized) - {ident}
 
 
-def _act_thing(state, treasures, worlds, fleets, players, robotized, converts, draw, events):
-    """NBL-D467 : la Chose agit au poids 15, puis les mondes qu'elle a changés redeviennent cohérents."""
+def _act_thing(state, treasures, worlds, fleets, players, robotized, converts, draw, events, living):
+    """NBL-D467 : la Chose agit au poids 15, puis les mondes et les cargaisons qu'elle a changés redeviennent cohérents."""
     before = dict(worlds)
     piece = _thing_turn.find(treasures)
     if piece is None:
         return treasures, {}
+    advanced = {ident for ident, _, advance in state.exploration.mining if advance >= 7} if state.exploration else ()
+    cars = {ident: player.car for ident, player in players.items()}
     owner = (fleets if piece.location is TreasureLocation.FLEET else worlds)[piece.holder].owner
     treasures, points = _thing_turn.act(
         treasures, worlds, fleets, players, robotized,
@@ -3964,6 +3966,8 @@ def _act_thing(state, treasures, worlds, fleets, players, robotized, converts, d
     for ident, world in worlds.items():
         if world == before[ident]:
             continue
+        # La capacité va de 0 à 10. Une mine avancée de sept tours par une MEVA a déjà gagné son premier point : elle le garde.
+        world = replace(world, mining_capacity=min(10, max(world.mining_capacity, int(ident in advanced))))
         if converts and ident in converts:
             faith, count = converts[ident]
             if world.population < count:
@@ -3976,6 +3980,10 @@ def _act_thing(state, treasures, worlds, fleets, players, robotized, converts, d
             world = _remove_mine_possession(world)
         worlds[ident] = world
     _follow_mines(worlds, {ident: world.owner for ident, world in before.items()}, frozenset())
+    for ident in sorted(fleets):
+        holder = fleets[ident].owner
+        if holder is not None and players[holder].car < cars[holder]:
+            _trim_cargo("15", ident, fleets, players[holder].car, events, living, "la_chose")
     return treasures, {owner: points}
 
 
@@ -5569,7 +5577,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
             _follow_mines(worlds, {ident: w.owner for ident, w in worlds.items()}, ())
             # NBL-D369 : un monde que sa surpopulation vide est neutre avant le poids 1, ses ordres sont sans effet.
             emptied = {w.id for w in state.worlds if w.owner is not None and worlds[w.id].owner is None}
-            void = {o.id for o in orders if o.subject in emptied and o.action in OPENING_WORLD_ORDERS}
+            void = {o.id for o in orders if o.subject in emptied and o.action in OPENING_WORLD_ORDERS
+                    and o.action is not Action.SUPPRESS_AMBUSH}  # NBL-D437 : « Z m » vaut sur tout monde.
             for o in orders:
                 if o.id in void:
                     outcome(o, "possession_requise")
@@ -6636,7 +6645,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                         for kind, author, amount, site in leg.losses:
                             if kind in ("vc", "vt", "n", "c"):
                                 # NBL-D416 : le genre de l'auteure, pas son numéro, dit à qui vont les points.
-                                owner = worlds[author].owner if site else fleets[author].owner
+                                owner = worlds_at_fire[author].owner if site else fleets[author].owner
                                 if owner is not None:  # Les embuscades du neutre ne comptent pour personne.
                                     destroyed(owner, *(("embuscade", "vaisseaux") if kind in ("vc", "vt") else
                                                        ("cargaison", "populations")), amount, o.player, leg.world)
@@ -6858,7 +6867,8 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                      living=(population_cargo, aboard, robot_cargo))
     thing_points = {}
     if original and treasures:
-        treasures, thing_points = _act_thing(state, treasures, worlds, fleets, players, robotized, converts, draw, events)
+        treasures, thing_points = _act_thing(state, treasures, worlds, fleets, players, robotized, converts, draw, events,
+                                            (population_cargo, aboard, robot_cargo))
     converted_worlds = faith_worlds = frozenset()
     owners_before_capture = {ident: w.owner for ident, w in worlds.items()}
     fleets_before_capture = dict(fleets)

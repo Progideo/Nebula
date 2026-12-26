@@ -208,11 +208,14 @@ class EmptiedWorldTests(TripCase):
     def test_les_ordres_d_un_monde_vide_a_l_ouverture_sont_sans_effet(self):
         state = self.build({self.home: dict(population=1, cap=0, vi=9, vp=9, mp=20, industries=20)})
         for action, target, amount in (
-                (A.SUPPRESS_AMBUSH, None, None), (A.PROBE_VI, self.near, None), (A.PROBE_VP, self.near, None),
+                (A.PROBE_VI, self.near, None), (A.PROBE_VP, self.near, None),
                 (A.BUILD_VC, self.guard, 1), (A.RESEARCH_DEP, None, 1), (A.SPY, "1", 1), (A.EMIGRATE, self.near, 1),
                 (A.RAISE_POPULATION_CAP, None, 1), (A.BUILD_INDUSTRY, None, 1), (A.FIRE_VI, self.raider, None)):
             _, result = self.resolve(state, Order("o", self.empire, action, self.home, target, amount))
             self.assertEqual([(o.applied, o.reason) for o in result.outcomes], [(False, "possession_requise")], action)
+        # NBL-D437 : « Z m » vaut sur tout monde.
+        _, result = self.resolve(state, Order("o", self.empire, A.SUPPRESS_AMBUSH, self.home))
+        self.assertEqual([o.applied for o in result.outcomes], [True])
 
 
 if __name__ == "__main__":

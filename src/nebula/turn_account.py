@@ -59,7 +59,7 @@ OWN = frozenset((
     "mortalite_surpopulation", "mortalite_convertis", "extraction_mp", "augmentation_capacite_miniere", "conversion",
     "convertis_perdus", "deconversion", "martyrs_tir_populations", "martyrs_robots", "martyrs_bombe",
     *(f"perte_{ship}_{how}" for ship in _SHIPS
-      for how in ("sondage", "transfert", "meva", "transformation", "trou_noir", "changement_proprietaire")),
+      for how in ("sondage", "transfert", "meva", "transformation", "trou_noir", "changement_proprietaire", "la_chose")),
     "perte_populations_changement_proprietaire", "perte_robots_changement_proprietaire",
 ))  # Pas `emigration_perdue` : elle dirait qu'un monde seulement signalé est un trou noir (docs/emigration-trou-noir.md).
 _AIMS_WORLD = frozenset(("tir_protections", "tir_populations", "tir_industries", "largage_bombe"))
@@ -143,7 +143,6 @@ def _facts(result: Resolution, player: Optional[str]) -> tuple[Fact, ...]:
     final_fleets = {f.id: f.world for f in result.final.fleets}
     final_owner = {w.id: w.owner for w in result.final.worlds}
     own_targets = {e.target for e in result.events if e.kind == "tir_flotte" and e.player == player}
-    emptied = {e.subject for e in result.events if e.kind == "monde_vide_apres_tir"}
     ambushed, found = {}, []
 
     def battery(ident):
@@ -156,7 +155,7 @@ def _facts(result: Resolution, player: Optional[str]) -> tuple[Fact, ...]:
         if ident != world:
             return (ident, fleet.owner) if fleet is not None and fleet.world == world else (None, None)
         site = worlds[world]
-        owner = None if world in emptied else site.owner  # Vidé par un tir, il est déjà neutre quand il embusque.
+        owner = site.owner  # Même vidé par un tir du même poids (NBL-D436).
         by_fleet = (fleet is not None and fleet.world == world and not fleet.peaceful and bool(fleet.vc + fleet.vt)
                     and fleet.owner != victim)
         if not by_fleet:

@@ -9387,8 +9387,8 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Méthode** : ce code n'a pas de licence. Les règles sont écrites à neuf, sans en copier une ligne. Le programme a été compilé, puis a joué les mêmes tours que
   notre moteur sur des parties tirées au sort ; chaque différence a donné une décision, de NBL-D436 à NBL-D467, ou figure dans « Pas repris ».
 - **Portée** : `complet/1` seulement. Les profils antérieurs gardent leurs règles.
-- **Règle des embuscades** (`complet/1`) : les défenseurs d'un monde tirent l'un après l'autre, chacun sur ce que les précédents ont laissé. Cela vaut aussi
-  pour un monde de départ ou d'arrivée où le trajet repasse. Remplace NBL-D366 sur ce point.
+- **Règle des embuscades** (`complet/1`) : les défenseurs d'un monde tirent l'un après l'autre, chacun sur ce que les précédents ont laissé. Un monde vidé par un tir du même tour embusque encore pour son
+  propriétaire. Cela vaut aussi pour un monde de départ ou d'arrivée où le trajet repasse. Remplace NBL-D366 sur ce point.
 - **Pas repris**, jugé comme un défaut du programme et non comme une règle :
   1. les tirs conditionnels qui se déclenchent eux-mêmes ;
   2. le premier joueur, par son numéro, servi avant les autres quand plusieurs chargent plus que le monde n'a : la part au prorata reste ;
@@ -9425,7 +9425,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 ## NBL-D440 — Tirer sur son propre monde (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : combats.
-- **Décision** (`complet/1`) : l'ordre est permis. Les VP ou les VI du monde sont touchés d'abord. La technologie de défense du propriétaire ne protège rien.
+- **Décision** (`complet/1`) : l'ordre est permis. Les VP ou les VI du monde sont touchés d'abord. Pour un tir sur les populations ou les industries, la technologie de défense du propriétaire ne protège rien ; pour un tir sur les seuls VI ou VP, elle compte, comme dans l'original.
 - **Tests** : `tests/test_regles_code_source.py` (`FireTests`).
 
 ## NBL-D441 — Robots tués par une flotte, passagers perdus (acceptée le 26 décembre 2026)
@@ -9621,7 +9621,8 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 - **Ce que voit le joueur** : le trésor « La Chose », et la ligne « La Chose » de son score, comme dans l'original. La simulation du tour ne prévoit pas ses effets.
 - **Choix** : case cochée à la création d'une partie privée ; bouton sur la page d'administration de toute partie qui n'a pas commencé ; `--sans-la-chose` en ligne de
   commande. Une partie sans elle l'annonce avant l'inscription.
-- **Bornes ajoutées** : l'original laisse DEP, RAD, ALI et CAR descendre sous zéro. Ici, DEP et CAR s'arrêtent à 1, RAD et ALI à 0.
+- **Bornes ajoutées** : l'original laisse DEP, RAD, ALI et CAR descendre sous zéro. Ici, DEP et CAR s'arrêtent à 1, RAD et ALI à 0. La capacité minière reste entre 0 et 10,
+  et une mine déjà avancée de sept tours par une MEVA garde au moins 1. Quand CAR baisse, ce qui ne tient plus à bord est perdu, au prorata (NBL-D464).
 - **Tests** : `tests/test_regles_code_source.py` (`ThingTests`), `tests/test_lobby.py`.
 
 ## Hors périmètre de la référence documentaire
