@@ -1,6 +1,6 @@
 """Dépôts, clôture et autorisation de la tranche Coloniser N, en mémoire."""
 
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -245,6 +245,56 @@ def _label(value) -> bool:
     return type(value) is str and bool(value.strip())
 
 
+_snapshot_digests: "OrderedDict[int, tuple[Snapshot, object]]" = OrderedDict()  # Identité → (instantané retenu, empreinte commencée).
+_snapshot_lock = Lock()
+
+
+def _snapshot_digest(initial: Snapshot):
+    """Début de l'empreinte d'un lot : `["nebula/lot-gele/1",<instantané>,`. Chaque relecture de la partie refait celle de tous les tours ;
+    un instantané est immuable, son début d'empreinte ne se calcule qu'une fois (NBL-D433)."""
+    with _snapshot_lock:
+        known = _snapshot_digests.get(id(initial))  # L'instantané est retenu : son identité ne resservira pas.
+        if known is not None:
+            _snapshot_digests.move_to_end(id(initial))
+            return known[1]
+    initial_fields = asdict(initial)
+    if initial.plunder_grants is None:
+        initial_fields.pop("plunder_grants")  # Empreinte historique des instantanés sans PI/NPI.
+    if initial.mp_loading_grants is None:
+        initial_fields.pop("mp_loading_grants")
+    if initial.treasures is None:
+        initial_fields.pop("treasures")
+    if initial.exploration is None:
+        initial_fields.pop("exploration")
+    if initial.converts is None:
+        initial_fields.pop("converts")  # Empreinte historique des instantanés sans convertis.
+    if initial.jihad is None:
+        initial_fields.pop("jihad")  # Lot M7 : empreinte historique des instantanés sans Jihad.
+    if initial.robots is None:
+        initial_fields.pop("robots")  # Lot R3 : empreinte historique des instantanés sans robots.
+    if initial.bombs is None:
+        initial_fields.pop("bombs")  # Lot R7 : empreinte historique des instantanés sans bombes.
+    if initial.population_cargo is None:
+        initial_fields.pop("population_cargo")  # Lot C1 : empreinte historique sans cargaison de populations.
+    for name in ("population_loading_grants", "population_unloading_grants"):
+        if getattr(initial, name) is None:
+            initial_fields.pop(name)  # Lot C3 : empreinte historique sans « CP : j » ni « DP : j ».
+    if initial.convert_cargo is None:
+        initial_fields.pop("convert_cargo")  # Lot C5 : empreinte historique sans convertis transportés.
+    if initial.robot_cargo is None:
+        initial_fields.pop("robot_cargo")  # Lot R8 : empreinte historique sans robots transportés.
+    if initial.alliance_grants is None:
+        initial_fields.pop("alliance_grants")  # Lot « Alliances » : empreinte historique sans « A : j ».
+    begun = sha256(b'["nebula/lot-gele/1",')
+    begun.update(json.dumps(initial_fields, sort_keys=True, separators=(",", ":")).encode("ascii"))
+    begun.update(b",")
+    with _snapshot_lock:
+        _snapshot_digests[id(initial)] = initial, begun
+        while len(_snapshot_digests) > 256:
+            _snapshot_digests.popitem(last=False)
+    return begun
+
+
 def _close(
     turn: _Turn, players: tuple[str, ...], mode: Mode, now: datetime,
     *, prior_names: Optional[tuple[PublishedNames, ...]] = None,
@@ -278,38 +328,10 @@ def _close(
                           submission.receipt.registered_at.isoformat(), orders))
     initial = turn.initial
     context = (initial.game, initial.turn, initial.revision)
-    initial_fields = asdict(initial)
-    if initial.plunder_grants is None:
-        initial_fields.pop("plunder_grants")  # Empreinte historique des instantanés sans PI/NPI.
-    if initial.mp_loading_grants is None:
-        initial_fields.pop("mp_loading_grants")
-    if initial.treasures is None:
-        initial_fields.pop("treasures")
-    if initial.exploration is None:
-        initial_fields.pop("exploration")
-    if initial.converts is None:
-        initial_fields.pop("converts")  # Empreinte historique des instantanés sans convertis.
-    if initial.jihad is None:
-        initial_fields.pop("jihad")  # Lot M7 : empreinte historique des instantanés sans Jihad.
-    if initial.robots is None:
-        initial_fields.pop("robots")  # Lot R3 : empreinte historique des instantanés sans robots.
-    if initial.bombs is None:
-        initial_fields.pop("bombs")  # Lot R7 : empreinte historique des instantanés sans bombes.
-    if initial.population_cargo is None:
-        initial_fields.pop("population_cargo")  # Lot C1 : empreinte historique sans cargaison de populations.
-    for name in ("population_loading_grants", "population_unloading_grants"):
-        if getattr(initial, name) is None:
-            initial_fields.pop(name)  # Lot C3 : empreinte historique sans « CP : j » ni « DP : j ».
-    if initial.convert_cargo is None:
-        initial_fields.pop("convert_cargo")  # Lot C5 : empreinte historique sans convertis transportés.
-    if initial.robot_cargo is None:
-        initial_fields.pop("robot_cargo")  # Lot R8 : empreinte historique sans robots transportés.
-    if initial.alliance_grants is None:
-        initial_fields.pop("alliance_grants")  # Lot « Alliances » : empreinte historique sans « A : j ».
-    identity = ("nebula/lot-gele/1", initial_fields, turn.deadline.isoformat(),
-                mode.value, revisions, onr)
-    encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
-    digest = sha256(encoded).hexdigest()
+    rest = json.dumps((turn.deadline.isoformat(), mode.value, revisions, onr), sort_keys=True, separators=(",", ":"))
+    begun = _snapshot_digest(initial).copy()
+    begun.update(rest[1:].encode("ascii"))
+    digest = begun.hexdigest()
     if frozen_names_supported(initial.profile):
         if prior_names is None:
             raise TurnFlowError("source_des_noms_geles_non_publiee")
