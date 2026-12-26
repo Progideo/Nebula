@@ -7,6 +7,7 @@ from random import Random
 import re
 import sqlite3
 import unittest
+from unittest.mock import patch
 
 import test_lobby
 from nebula import service
@@ -31,6 +32,7 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(closed, DIPLOMATIC_ACTIONS)
         self.assertEqual({a.value for a in closed}, {
             "declarer_allie", "declarer_ennemi", "declarer_pilleur", "retirer_pilleur", "offrir_flotte", "offrir_monde",
+            Action.SET_PEACE.value, Action.SET_WAR.value, Action.SUPPRESS_AMBUSH.value, Action.SUPPRESS_AMBUSHES.value,
             *(a.value for a in Action if a.name.startswith(("GRANT_", "REVOKE_")))})
 
 
@@ -151,6 +153,8 @@ class PlayedTests(test_lobby.SiteCase):
         board = self.call(f"{base}/carte", cookie=player)["body"]
         self.assertIn(f"Ordres du tour 01 sur {CRUEL_TURNS}", board)
         self.assertNotIn(f'href="{base}/messages"', board)
+        for closed in ("mettre_flotte_en_", "annuler_embuscade", "offrir_"):
+            self.assertNotIn(closed, board)
         for path in ("messages", "equipe"):
             self.assertEqual(self.call(f"{base}/{path}", cookie=player)["headers"]["Location"], f"{base}/carte")
         people = self.call(f"{base}/joueurs", cookie=player)["body"]
@@ -161,6 +165,13 @@ class PlayedTests(test_lobby.SiteCase):
         source, account = service.GameSource(self.site.game_folder(CRUEL) / service._GAME, lambda: self.now), self.account("j0")
         with self.assertRaises(PlayerAccessDenied):
             source.authorize_exchange(account, ("Joueur 1",))
+        app = source._current()  # Refusé même à deux joueurs qui se seraient rencontrés.
+        with patch.object(app._publication, "authorize_exchange") as met, self.assertRaises(PlayerAccessDenied):
+            app.authorize_exchange(account, ("Joueur 1",))
+        met.assert_not_called()
+        simulation = self.call(f"{base}/simulation", cookie=player)["body"]
+        self.assertIn("Simulation du tour 01", simulation)
+        self.assertNotIn("Le dernier tour est secret", simulation)
         refused = source.submit(account, 1, (Order("1", "Joueur 0", Action.DECLARE_ALLY, "Joueur 0", "Joueur 1"),))
         self.assertIsNone(refused.receipt)
         self.assertIn("ordre_hors_tranche", {d.code for d in refused.review.diagnostics})
@@ -183,7 +194,9 @@ class PlayedTests(test_lobby.SiteCase):
         # Dans l'historique de tous, hors des statistiques par classe.
         self.assertEqual([game.id for game, _ in self.lobby.history(self.account("j20"))], [CRUEL])
         self.assertEqual(self.lobby.public_results(), [])
-        self.assertIn("(tous Empereurs)", self.call("/historique", cookie=player)["body"])
+        past = self.call("/historique", cookie=player)["body"]
+        self.assertIn("(tous Empereurs)", past)
+        self.assertIn("que les parties standard publiques", past)
 
 
 if __name__ == "__main__":

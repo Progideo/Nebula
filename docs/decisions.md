@@ -9637,7 +9637,10 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 ## NBL-D469 — CRUEL : aucune diplomatie (acceptée le 26 décembre 2026)
 
 - **Code d'origine** : `DiploInterdite` refuse les déclarations d'allié et d'ennemi, de chargeur, de déchargeur et de pilleur, et les dons de flotte ou de monde.
+  Pour un joueur sans coéquipier, il refuse aussi les ordres « paix », « guerre » et « annuler mes embuscades » : seul le Jihad y échappe.
 - **Règle** : ces ordres ne sont ni proposés, ni acceptés à l'envoi, ni exécutés.
+- **Conséquence** : toute flotte reste en guerre, comme au départ, et embusque toujours.
+- **Restent possibles** : les notes privées sur les joueurs, et nommer un monde, comme dans l'original.
 - **Choix du projet** : la messagerie, les messages anonymes et la carte montrée à un autre joueur sont fermés aussi, puisque l'original interdisait la diplomatie que ces écrans servent.
 - **Tests** : `tests/test_mode_cruel.py` (`RulesTests`, `PlayedTests`).
 
@@ -9665,6 +9668,8 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
   Elle suit les réglages généraux pour la durée d'un tour seulement. Lancée de force, des absents tiennent les places vides.
 - **Historique** : le classement est lisible de tous ; les statistiques par classe et par joueur ne la comptent pas, car une seule classe y joue.
 - **Stockage** : valeur 2 dans la colonne `private`, qu'une version antérieure du site lit comme une partie privée. Une base existante reçoit sa première partie CRUEL à l'ouverture du site.
+- **Retour à une version antérieure** : elle ne sait pas lire une partie CRUEL commencée, qui s'arrête sans rien perdre et reprend avec la version nouvelle. Les autres parties continuent.
+  D'ici là, ne pas lancer ni annuler la partie CRUEL ouverte, que cette version montre comme privée.
 - **Tests** : `tests/test_mode_cruel.py` (`LobbyTests`), `tests/test_lobby.py`.
 
 ## Hors périmètre de la référence documentaire

@@ -309,8 +309,9 @@ POPULATION_DECLARATIONS = POPULATION_LOADING_DECLARATIONS | POPULATION_UNLOADING
 ALLIANCE_DECLARATIONS = frozenset((Action.DECLARE_ALLY, Action.DECLARE_ENEMY))
 DIRECTIONAL_DECLARATIONS = (PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS | POPULATION_DECLARATIONS
                             | ALLIANCE_DECLARATIONS)
-# Ordres fermés dans une partie CRUEL (NBL-D469).
-DIPLOMATIC_ACTIONS = DIRECTIONAL_DECLARATIONS | {Action.GIFT_FLEET, Action.GIFT_WORLD}
+# Ordres fermés dans une partie CRUEL (NBL-D469) : comme l'original, l'attitude des flottes et l'annulation d'embuscade aussi.
+DIPLOMATIC_ACTIONS = (DIRECTIONAL_DECLARATIONS | set(POSTURES)
+                      | {Action.GIFT_FLEET, Action.GIFT_WORLD, Action.SUPPRESS_AMBUSH, Action.SUPPRESS_AMBUSHES})
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))
 # Lot R9 (NBL-D145) : tirs d'une flotte sur les populations et les industries de son monde d'orbite.
 # NBL-D360 : « F_f ? P » et « F_f ? I » de `complet/1` en font partie ; un tir déclenché devient le tir direct associé.
@@ -505,7 +506,7 @@ def complete_supported(profile: Profile) -> bool:
 
 
 def diplomacy_supported(profile: Profile) -> bool:
-    """Faux dans `cruel/1` seul : ni déclarations, ni cadeaux, ni échanges entre joueurs (NBL-D469)."""
+    """Faux dans `cruel/1` seul : ni déclarations, ni cadeaux, ni flotte en paix, ni échanges entre joueurs (NBL-D469)."""
     return profile != CRUEL_PROFILE
 
 

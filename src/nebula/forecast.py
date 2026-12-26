@@ -15,12 +15,14 @@ from ._jihad_turn import seed_jihad_ledger
 from ._thing_turn import DRAW
 from .annexes import PlayerNote
 from .coloniser import (
+    diplomacy_supported,
     Action, BombLedger, ConvertCargo, Converts, Fleet, FrozenOrdersWithNames, ObservationResearchPlayer, Player, PopulationCargo,
     RobotCargo, Snapshot, World, complete_supported, retyped_world,
 )
 from .drafts import TREASURE_ORDERS
 from .exploration import ExplorerLedgerEntry, MevaMinesLedger
 from .fallback import resolve_turn
+from .launch import CRUEL_TURNS
 from .knowledge import (
     BlackHoleIntel, BombedWorldIntel, NamedWorldIntel, PlunderedWorldIntel, carried_converts, carried_population, carried_robots,
     carries_bomb, project_report, published_links, robotized, treasure_piece,
@@ -33,7 +35,7 @@ from .turn_random import joint_seed_value
 from .turns import OwnFiche
 
 HORIZON = 6  # Tours projetés pour les populations, celui des ordres compris.
-_FAR = 1000  # Le dernier tour est secret : la simulation fait comme s'il était loin.
+_FAR = 1000  # Le dernier tour est secret, sauf en CRUEL : la simulation fait comme s'il était loin.
 _SEED = sha256(b"nebula/simulation/1").hexdigest()
 
 
@@ -151,7 +153,7 @@ def suppose(report: PublishedReport, profile, fiche: OwnFiche, notes: Mapping[st
     treasures = tuple(piece for piece in map(treasure_piece, getattr(report, "own_treasures", ()))
                       if piece is not None and piece.holder in holders)
     return Snapshot(
-        view.game, view.turn + 1, "simulation", profile, view.turn + _FAR, players, worlds, tuple(sorted(fleets, key=lambda f: f.id)),
+        view.game, view.turn + 1, "simulation", profile, view.turn + _FAR if diplomacy_supported(profile) else CRUEL_TURNS, players, worlds, tuple(sorted(fleets, key=lambda f: f.id)),
         plunder_grants=pairs(fiche.plunder), mp_loading_grants=pairs(fiche.mp_loading), treasures=treasures,
         exploration=MevaMinesLedger(tuple(explorers), tuple(
             (w.id, getattr(details.get(w.id), "meva_count", int(any(w.id in e.observed for e in explorers))))
@@ -181,6 +183,8 @@ def _doubtful_transfer(order, state: Snapshot, notes: Mapping[str, PlayerNote], 
     role = next(p.role for p in state.players if p.id == order.player)
     if role == "antiquaire" and (piece.location is TreasureLocation.WORLD or not unloaded):
         return False  # Un Antiquaire donne à qui il veut (NBL-D450).
+    if not diplomacy_supported(state.profile):
+        return False  # Partie CRUEL : tous sont Empereurs, l'issue est certaine.
     receiver = next((f.owner for f in state.fleets if f.id == order.target), None)
     supposed = next((p.role for p in state.players if p.id == receiver), None)
     return receiver not in (None, order.player) and supposed == "empereur" and notes.get(receiver, PlayerNote()).role != "empereur"

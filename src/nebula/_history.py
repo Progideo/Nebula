@@ -81,7 +81,7 @@ def history_body(home: str, games, results, account: Optional[str]) -> str:
         return "<section><p>Aucune partie n’est encore terminée. Les classements et les statistiques apparaîtront ici.</p></section>"
     label = {game.id: game.label for game, _ in games}
     listing = _table(("Partie", "Fin", "Joueurs", "Tours", "Vainqueur", "Classe", "Points"), [
-        (f'<a href="{home}/historique?partie={game.id}">{escape(game.label)}</a>{" (tous Empereurs)" if game.cruel else " (privée)" if game.private else " (essai)" if game.forced else ""}', _time(final[0].ended),
+        (f'<a href="{home}/historique?partie={game.id}">{escape(game.label)}</a>{" (tous Empereurs, essai)" if game.cruel and game.forced else " (tous Empereurs)" if game.cruel else " (privée)" if game.private else " (essai)" if game.forced else ""}', _time(final[0].ended),
          sum(r.played for r in final), len(final[0].history),
          escape(" et ".join(r.player for r in final if r.position == 1)),
          escape(" et ".join(r.role.capitalize() for r in final if r.position == 1)), final[0].total)
@@ -89,7 +89,7 @@ def history_body(home: str, games, results, account: Optional[str]) -> str:
     more = f'<p class="muted">Les {SHOWN} parties les plus récentes sont montrées.</p>' if len(games) > SHOWN else ""
     body = f"<section><h2>Parties terminées</h2>{listing}{more}</section>"
     if not results:
-        return body + ("<section><p>Les statistiques ne comptent que les parties publiques qui n’ont pas été lancées de force : aucune n’est encore "
+        return body + ("<section><p>Les statistiques ne comptent que les parties standard publiques qui n’ont pas été lancées de force : aucune n’est encore "
                        "terminée.</p></section>")
     players = by_player(results)
     if account in players:

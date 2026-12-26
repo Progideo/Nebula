@@ -84,13 +84,15 @@ def forecast_body(desk, found) -> str:
              'avec les règles de la partie, comme si aucun autre joueur ne donnait d’ordre.</p>'
              '<details><summary>Ce que la simulation suppose</summary><ul>'
              '<li>Elle ne sait que ce que disent votre dernier rapport, votre fiche et vos notes sur les joueurs.</li>'
-             '<li>Les autres joueurs ne bougent pas, mais leurs flottes et leurs protections embusquent. Seuls ceux que vous avez déclarés '
-             'alliés ou notés « Allié sûr » ou « Plutôt fiable » vous laissent passer.</li>'
+             '<li>Les autres joueurs ne bougent pas, mais leurs flottes et leurs protections embusquent. '
+             f'{"Seuls ceux que vous avez notés" if desk.cruel else "Seuls ceux que vous avez déclarés alliés ou notés"} « Allié sûr » ou '
+             '« Plutôt fiable » vous laissent passer.</li>'
              '<li>Un niveau ATT ou DEF que ni votre rapport ni vos notes ne donnent est supposé égal au vôtre.</li>'
              '<li>Les tirages au sort sont fictifs : une population peut finir à une ou deux unités près.</li>'
              '<li>Vos trésors sont comptés. Ceux d’un monde ou d’une flotte que vous prendriez ne le sont pas, car votre rapport ne les montre pas.</li>'
-             '<li>Le dernier tour est secret : ni ses bonus, ni les effets d’anciennes mises en valeur sur la croissance '
-             'ne sont comptés.</li></ul></details>'
+             + ('<li>Les effets d’anciennes mises en valeur sur la croissance ne sont pas comptés.</li>' if desk.cruel else
+                '<li>Le dernier tour est secret : ni ses bonus, ni les effets d’anciennes mises en valeur sur la croissance '
+                'ne sont comptés.</li>') + '</ul></details>'
              f'{back}</section>')
     if found is None:
         return intro + '<section><p class="avis blocking">Cette situation ne peut pas être simulée. Vos ordres restent valables.</p></section>'
