@@ -89,6 +89,22 @@ class Desk:
     sharers: tuple[str, ...] = field(default=(), repr=False)  # Comptes qui me montrent la leur : jamais affichés.
     _sheets: Callable[[], tuple] = field(default=tuple, repr=False)
     _grants: Callable[[], dict[str, str]] = field(default=dict, repr=False)
+    _active: Callable[[], "Desk"] = field(default=None, repr=False)
+
+    @cached_property
+    def active(self) -> "Desk":
+        """Le tour en cours, même quand la page montre un tour passé (NBL-D491)."""
+        return self if self.current else self._active()
+
+    @cached_property
+    def start(self) -> Optional[str]:
+        """Le monde de départ du joueur, relu dans son premier rapport (NBL-D493)."""
+        return start_world(self._read(0)) if self.first == 0 else None
+
+    @property
+    def homes(self) -> frozenset[str]:
+        """Mondes de départ sûrs : le sien, et ceux que révèlent les fiches posées sur sa carte."""
+        return frozenset({self.start, *(sheet.world.id for sheet in self.sheets if sheet.kept and sheet.home)} - {None})
 
     @cached_property
     def sheets(self) -> tuple:
@@ -234,6 +250,12 @@ class Plan:
     risks: dict
 
 
+def start_world(report: PublishedReport) -> Optional[str]:
+    """Le seul monde possédé au départ de la partie ; rien si le rapport n'en donne pas un seul."""
+    owned = [w.id for w in owned_worlds(report.knowledge)]
+    return owned[0] if report.knowledge.turn == 0 and len(owned) == 1 else None
+
+
 def search_index(report: PublishedReport) -> list[tuple[str, str, Optional[str]]]:
     """(texte, monde, flotte) de tout ce que la recherche sait trouver."""
     found = []
@@ -322,6 +344,7 @@ class Board:
                     _peek=lambda before: self._drafts.peek(account, before),
                     _account=lambda number: self._source.turn_account(account, number), latest=latest.knowledge.turn,
                     _grants=lambda: self._annexes.marks(account, view.game, "accord"),
+                    _active=lambda: self.desk(base, account),
                     **({} if archive is not None or cruel else dict(
                         _sheets=lambda: self._received(view),
                         shared_with=frozenset(self._annexes.marks(account, view.game, "partage")),
@@ -332,10 +355,16 @@ class Board:
         found = []
         for row in self._annexes.sheets_for(view.game, view.player):
             try:
-                found.append(sheet_of(row, self._report(row.sender, row.turn)))
+                found.append(sheet_of(row, self._report(row.sender, row.turn), self._start(row.sender)))
             except PlayerAccessDenied:
                 continue
         return tuple(sheet for sheet in found if sheet is not None)
+
+    def _start(self, account: str) -> Optional[str]:
+        try:
+            return start_world(self._report(account, 0))
+        except PlayerAccessDenied:
+            return None
 
     def _cruel(self, account: str) -> bool:
         ask = getattr(self._source, "is_cruel", None)  # Absent d'une source d'essai.
@@ -409,11 +438,12 @@ class Board:
                 return self._go(f"{base}/carte")
             if values.keys() - {"monde"}:
                 raise PlayerAccessDenied()
-            return "200 OK", team_page(desk, self._shared_reports(desk), values.get("monde"), code), None
-        if path == "/joueurs" and values.keys() == {"joueur"}:
+            others = self._shared_reports(desk)
+            return "200 OK", team_page(desk, tuple(others.values()), values.get("monde"), code, frozenset(filter(None, map(self._start, others)))), None
+        if path == "/joueurs" and "joueur" in values and values.keys() <= {"joueur", "voir"}:
             if values["joueur"] not in pages.known_players(desk):
                 return self._go(f"{base}/joueurs")
-            return "200 OK", pages.rival_page(desk, values["joueur"], code), None
+            return "200 OK", pages.players_page(desk, code, values["joueur"], values.get("voir", "observations")), None
         if values:
             raise PlayerAccessDenied()
         if path == "/envoi":
@@ -568,7 +598,7 @@ class Board:
                 if order.action in (Action.MOVE, Action.ROUTE) and (plan is None or plan.fleet.id != order.subject):
                     planned.append((order.subject, (world, *(order.path if isinstance(order, RouteOrder) else (order.target,)))))
         return Scene(
-            view, report.foreign_fleets, desk.player_notes, desk.world_notes, risks=risks, selected=selected,
+            view, report.foreign_fleets, desk.player_notes, desk.world_notes, desk.homes, risks=risks, selected=selected,
             rings={} if selected is None else distances(graph, selected, RINGS), treasures=Counter(p.world for p in pieces),
             museums=getattr(report, "museum_worlds", ()), past=tuple(past), planned=tuple(planned),
             route=(plan.fleet.world, *plan.path) if plan is not None else (),
@@ -585,7 +615,7 @@ class Board:
         desk = self.desk(base, account)
         back = form.pop("retour", "") if path in ("/carte", "/carte/ecarter", "/equipe/partager") else ""
         target = f"{base}{_RETURNS.get(back, '/carte')}"
-        extra = {"voir": "ordres"} if back == "ordres" else {}
+        extra = {"voir": "ordres"} if back == "ordres" else self._player_tab(desk, form) if back == "joueurs" else {}
         try:
             if path == "/carte":
                 return self._command(desk, form, target, extra)
@@ -608,6 +638,14 @@ class Board:
                 code = error.args[0] if error.args and error.args[0] in ("case_prise", "case_invalide", "perime") else code
                 extra = {"placer": form.get("monde") or "oui"}
             return self._go(f"{base}/{path.split('/')[1]}" if path != "/carte" else target, **extra, avis=code)
+
+    @staticmethod
+    def _player_tab(desk: Desk, form: dict[str, str]) -> dict:
+        """Après une action sur l'écran « Joueurs », la fiche et l'onglet d'où elle vient."""
+        name = form.get("joueur") or form.get("cible")
+        if name is None and desk.draft is not None:
+            name = next((o.target for o in desk.draft.orders if o.id == form.get("ordre")), None)
+        return {"joueur": name, "voir": "partage" if "joueur" in form else "ordres"} if name in pages.known_players(desk) else {}
 
     def _treasures(self, desk: Desk) -> dict:
         report = desk.report if treasure_web_supported(desk.profile) and type(desk.report) is PublishedTreasureReport else None
@@ -709,11 +747,9 @@ class Board:
         level = lambda name: _number(form[name], digits=2) if form.get(name) else None
         self._annexes.save_note(desk.account, desk.view.game, "joueur", form["joueur"], PlayerNote(
             form.get("classe") or None, form["confiance"], level("att"), level("def"), form.get("texte", "").strip()))
-        if form.get("fiche") != "oui":
-            return "note", {}
         if not desk.cruel:
             self._annexes.mark(desk.account, desk.view.game, "accord", form["joueur"], read_grants(form))
-        return "note", {"joueur": form["joueur"]}
+        return "note", {"joueur": form["joueur"], "voir": "notes"}
 
     def _do_carte_envoyer(self, desk: Desk, form):
         self._check(desk, form, "fiche")
@@ -733,17 +769,17 @@ class Board:
         self._annexes.keep_sheet(desk.view.game, desk.view.player, sheet.id, keep)
         return "posee" if keep else "otee", {}
 
-    def _shared_reports(self, desk: Desk) -> tuple[PublishedReport, ...]:
-        """Le rapport du même tour de chaque joueur qui montre sa carte à celui-ci."""
-        found = []
+    def _shared_reports(self, desk: Desk) -> dict[str, PublishedReport]:
+        """Par compte, le rapport du même tour de chaque joueur qui montre sa carte à celui-ci."""
+        found = {}
         for account in desk.sharers:
             try:
                 report = self._report(account, desk.view.turn)
                 self._source.authorize_exchange(desk.account, (report.knowledge.player,))
             except PlayerAccessDenied:
                 continue
-            found.append(report)
-        return tuple(found)
+            found[account] = report
+        return found
 
     def _do_equipe_partager(self, desk: Desk, form):
         self._check(desk, form, "equipe")
@@ -769,7 +805,7 @@ class Board:
                 draft = self._drafts.change(
                     desk.account, desk.view, revision=draft.revision, token=draft.token, operation="ajouter",
                     order=Order("en-attente", desk.view.player, action, desk.view.player, name))
-        return "declare", {}
+        return "declare", {"joueur": name, "voir": "ordres"}
 
     # ------------------------------------------------------------------------------------------------ messages
 

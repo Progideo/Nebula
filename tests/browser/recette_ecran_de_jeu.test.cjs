@@ -266,13 +266,48 @@ test("préparer et envoyer un ordre au doigt, sur un téléphone", async t => {
   await entry.getByRole("button", { name: "Un de plus" }).tap();
   // Le doigt doit pouvoir viser ce petit bouton : au moins 40 pixels.
   assert.ok((await entry.getByRole("button", { name: "Un de plus" }).boundingBox()).height >= 40);
-  await page.evaluate(() => scrollBy(0, document.querySelector(".monde-tete h2").getBoundingClientRect().top - 12));
+  // La fiche défile dans sa feuille, sous la carte (NBL-D492).
+  const rise = () => page.evaluate(() => {
+    const panel = document.querySelector("#panneau");
+    panel.scrollTop += document.querySelector(".monde-tete h2").getBoundingClientRect().top - panel.getBoundingClientRect().top - 12;
+  });
+  await rise();
   await entry.getByRole("button", { name: "Ajouter" }).tap();
   await page.locator("label", { hasText: "Ordres (1)" }).waitFor();
-  await page.evaluate(() => scrollTo(0, scrollY + document.querySelector(".monde-tete h2").getBoundingClientRect().top - 12));
+  await rise();
   assert.deepEqual(await page.evaluate(seen), [true, true]);
   assert.ok(await fits());
   if (process.env.NEBULA_CAPTURES) await page.screenshot({ path: path.join(process.env.NEBULA_CAPTURES, `telephone-${engine}.png`) });
+  // Repliée, la feuille laisse la carte ; choisir un monde la rouvre. En grand, elle prend la place de la carte.
+  const height = choice => page.locator(choice).evaluate(node => node.getBoundingClientRect().height);
+  const shared = await height("#dessin");
+  await page.locator(".poignee .vers-basse").tap();
+  assert.equal(await page.locator("#panneau").isVisible(), false);
+  assert.ok(await height("#dessin") > shared);
+  await page.locator('a.monde[aria-current="true"]').tap();
+  await page.locator("#panneau").waitFor();
+  await page.locator(".poignee .vers-haute").tap();
+  assert.equal(await page.locator("#dessin").isVisible(), false);
+  await page.locator(".poignee .vers-mi").tap();
+  // Le nom de la partie reste à l'écran, le joueur est en tête du menu.
+  assert.ok(await page.locator(".bandeau .partie").isVisible());
+  // Le menu replié mène aux autres écrans, sans dépasser.
+  await page.locator(".ouvrir-menu").tap();
+  assert.ok(await page.getByRole("link", { name: "Joueurs" }).isVisible());
+  assert.ok(await fits());
+  assert.ok(await page.locator("nav .qui").isVisible());
+  assert.ok(await page.getByRole("button", { name: "Se déconnecter" }).isVisible());
+  await page.keyboard.press("Escape");
+  // Un nom de partie long se réduit, jamais l'écran ne s'élargit, quelle que soit la largeur.
+  await page.evaluate(() => { document.querySelector(".bandeau .partie").textContent = "Une partie au nom vraiment très long";
+    for (const item of document.querySelectorAll("#entete *")) item.style.letterSpacing = ".08em";  // Comme une police plus large.
+  });
+  for (const width of [320, 390, 500, 600, 800, 960]) {
+    await page.setViewportSize({ width, height: 664 });
+    assert.ok(await fits(), `${width} pixels`);
+  }
+  await page.setViewportSize(phone.viewport);
+  assert.equal(await page.getByRole("link", { name: "Joueurs" }).isVisible(), false);
   await page.locator("#entete .envoyer").tap();
   await page.getByRole("button", { name: "Envoyer 1 ordre" }).tap();
   await page.getByText("Ordres envoyés.").waitFor();

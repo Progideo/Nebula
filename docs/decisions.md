@@ -9750,6 +9750,52 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 - **Traces** : chaque changement de rôle ou blocage est écrit dans le journal du service, par numéros de compte. La recherche part en POST pour que l'adresse cherchée n'entre pas dans les journaux d'accès.
 - **Tests** : `tests/test_lobby.py` (`test_liste_et_fiche_des_utilisateurs`, `test_administrateurs_et_blocage_par_les_ecrans`).
 
+## NBL-D491 — En-tête d'un tour passé (acceptée le 27 décembre 2026)
+
+- **Origine** : défaut relevé pendant la revue des maquettes de refonte ; correction demandée par Jean-Baptiste le même jour.
+- **Défaut** : la carte et le compte rendu d'un tour passé annonçaient « tour clos, calcul en cours » et retiraient le bouton d'envoi, alors que
+  le tour en cours était ouvert.
+- **Écran** : l'en-tête parle toujours du tour en cours : son numéro, son échéance, les ordres préparés et la couleur du bouton (NBL-D415). Le
+  rapport passé reste en lecture seule : aucun ordre ne s'y prépare.
+- **Tests** : `tests/test_board_web.py` (`test_un_tour_passe_garde_l_echeance_et_l_envoi_du_tour_en_cours`).
+
+## NBL-D492 — Cadre commun des écrans (acceptée le 27 décembre 2026)
+
+- **Origine** : maquettes de `docs/refonte-ux` et consignes de Jean-Baptiste : adapter la charte à tous les écrans, développer ceux qui manquent, garder un style de carte très proche de
+  l'existant à toute taille, une police disponible partout, l'heure locale et le temps restant, les couleurs actuelles du bouton d'envoi (NBL-D415) et la fiche d'un monde en icônes (NBL-D414).
+- **En-tête** : première ligne, les écrans du jeu, le menu « Outils » (Simuler le tour, Simulateur, Fichiers, Aide) et le bouton d'envoi ; seconde ligne, « Mes parties », le nom de la partie, le joueur et sa classe,
+  l'échéance. Le même en-tête sert à l'accueil et à l'administration.
+- **Police** : la police du système de chaque appareil. Rien à télécharger, la règle NBL-D371 (aucune ressource extérieure) reste entière.
+- **Heures** : heure locale et temps restant ; l'heure UTC au survol, en clair sur l'accusé de réception, et partout sans script.
+- **Téléphone** : le menu se replie ; la fiche est une feuille sous la carte, à trois hauteurs (repliée, partagée, en grand). Téléphone couché : carte et fiche côte à côte.
+- **Sans script** : menus, onglets et feuille restent utilisables ; ce sont des cases, des boutons radio et des liens.
+- **Écarts aux maquettes** : les modes de la carte restent des boutons visibles, et non une liste ; la carte garde sa densité.
+- **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+
+## NBL-D493 — Double cadre du monde de départ (acceptée le 27 décembre 2026)
+
+- **Origine** : Jean-Baptiste : « On doit voir clairement son monde départ. […] je préfère le double cadre (à la place). » Le signe ⌂ disparaît.
+- **Écran** : deux traits fins autour du monde de départ, de la couleur de son propriétaire, d'épaisseur constante quel que soit le zoom. Choisi, un trait blanc entoure le tout.
+- **Départ d'un autre joueur** : révélé seulement par le partage existant, fiche d'un monde (NBL-D476) ou carte d'équipe, et par les fichiers importés. Avant l'envoi d'une fiche ou le partage de la carte, l'écran prévient le joueur qu'il le révèle.
+  Le serveur ne transmet rien d'autre de plus.
+- **Partages déjà faits** : le départ se lit du rapport du tour 0, pas de la fiche. Une fiche ou une carte partagée avant cette version le révèle donc aussi. Accepté : le partage lui-même était voulu ; signalé à Jean-Baptiste.
+- **Supposé** : un départ noté par le joueur lui-même a un cadre extérieur en tirets.
+- **Tests** : `tests/test_board_web.py`.
+
+## NBL-D494 — Joueurs et Messages (acceptée le 27 décembre 2026)
+
+- **Joueurs** : la liste des joueurs connus et une seule fiche à onglets, observations, notes privées et partage de carte. Remplace la page séparée de NBL-D477, sans changer ce qu'elle montre. `?joueur=` ouvre un joueur, `&voir=` un onglet.
+- **Messages** : trois onglets, conversations, fiches reçues et messages anonymes.
+- **Tests** : `tests/test_board_web.py`.
+
+## NBL-D495 — Débloquer et changer un rôle depuis la liste (acceptée le 27 décembre 2026)
+
+- **Origine** : Jean-Baptiste : « pouvoir débloquer un joueur et changer les rôles dans les deux sens ». Complète NBL-D490.
+- **Liste** : un bouton débloque, un autre rend administrateur ou redonne le rôle de joueur, et ramène à la liste. Bloquer passe par la fiche, qui dit d'abord ce qui arrivera dans chaque partie de la personne.
+- **Inchangé** : personne ne change son propre rôle, et les droits se vérifient sur le serveur à chaque demande.
+- **Téléphone** : chaque utilisateur se lit en fiche, ses actions toujours à l'écran.
+- **Tests** : `tests/test_lobby.py` (`test_debloquer_et_changer_de_role_depuis_la_liste`).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from html import escape
 from typing import Optional
 
-from ._board_html import header, map_section, map_tools, notice, plural
+from ._board_html import SHEET, header, map_section, map_tools, notice, plural
 from ._board_map import Scene
 from ._board_paths import dangers, world_order
 from ._board_style import page
@@ -78,17 +78,19 @@ def _choices(desk, mates: tuple[str, ...]) -> str:
     return ('<h2>Qui voit quoi</h2>'
             + (f'<ul class="equipiers">{rows}</ul>' if rows else "<p>Vous n’avez encore rencontré personne. Une carte se montre à un joueur rencontré.</p>")
             + '<p class="muted">Montrer sa carte donne à ce joueur, à chaque tour et jusqu’à ce que vous arrêtiez, ce que votre rapport dit des '
-              'mondes et des flottes, les vôtres compris. Vos ordres, vos notes, vos trésors, vos cargaisons, vos points et votre classe ne sont '
+              'mondes et des flottes, les vôtres compris, et votre monde de départ. Vos ordres, vos notes, vos trésors, vos cargaisons, vos points et votre classe ne sont '
               'pas montrés. Ce qu’il a déjà lu ne se reprend pas.</p>')
 
 
-def team_page(desk, others: tuple[PublishedReport, ...], selected: Optional[str], code: Optional[str]) -> str:
+def team_page(desk, others: tuple[PublishedReport, ...], selected: Optional[str], code: Optional[str],
+              homes: frozenset[str] = frozenset()) -> str:
+    """`homes` : mondes de départ de ceux qui montrent leur carte (NBL-D493)."""
     team, view = merge(desk.report, others), desk.view
     mates = tuple(sorted(report.knowledge.player for report in others))
     link = lambda world: escape(f"{desk.base}/equipe?monde={world}")
     worlds, known = {w.id: w for w in team.view.worlds}, {w.id for w in view.worlds}
     world = worlds.get(selected)
-    scene = Scene(team.view, team.foreign_fleets, desk.player_notes, desk.world_notes,
+    scene = Scene(team.view, team.foreign_fleets, desk.player_notes, desk.world_notes, desk.homes | homes,
                   risks=dangers(team.view, team.foreign_fleets, desk.player_notes), selected=None if world is None else selected)
     detail = "<p>Choisissez un monde sur la carte.</p>"
     if world is not None:
@@ -112,6 +114,6 @@ def team_page(desk, others: tuple[PublishedReport, ...], selected: Optional[str]
             f'{plural(more, "monde")} de plus que sur votre carte.</p>' if mates else
             "<p><strong>Carte d’équipe</strong> · personne ne vous montre sa carte pour l’instant : vous ne voyez ici que la vôtre.</p>")
     return page("Carte d’équipe", (
-        f'<body class="jeu">{header(desk, "equipe")}<main class="plateau">{map_section(scene, link, map_tools(team.view, past=False, rings=False))}'
+        f'<body class="jeu">{header(desk, "equipe")}<main class="plateau">{map_section(scene, link, map_tools(team.view, past=False, rings=False))}{SHEET}'
         f'<aside id="panneau" aria-label="Détails">{notice(code)}{head}<p class="condition">En lecture seule : les ordres se préparent sur votre '
         f'carte.</p>{detail}<div class="bloc">{_choices(desk, mates)}</div></aside></main></body>'))

@@ -28,6 +28,7 @@ class Sheet:
     world: object
     fleets: tuple
     kept: bool
+    home: bool = False  # Monde de départ de l'expéditeur, que sa fiche révèle (NBL-D493).
 
 
 def sendable(world) -> bool:
@@ -35,13 +36,13 @@ def sendable(world) -> bool:
     return world.seen_turn is not None
 
 
-def sheet_of(row, report: PublishedReport):
+def sheet_of(row, report: PublishedReport, start=None):
     """La fiche telle que le compte rendu de l'expéditeur la donne, sans sa classe ni ses propres flottes."""
     world = next((w for w in report.knowledge.worlds if w.id == row.world and sendable(w)), None)
     if world is None:
         return None
     return Sheet(row.id, report.knowledge.player, row.turn, row.at, _shown(world),
-                 tuple(f for f in report.foreign_fleets if f.world == row.world), row.kept)
+                 tuple(f for f in report.foreign_fleets if f.world == row.world), row.kept, row.world == start)
 
 
 def _age(world) -> tuple[bool, int]:
@@ -82,7 +83,8 @@ def _content(desk, sheet: Sheet) -> str:
     fleets = "".join(f"<li>Flotte {escape(f.id)} · {escape(foreign_fleet_text(f) or 'contenu inconnu')}</li>"
                      for f in sorted(sheet.fleets, key=lambda f: world_order(f.id)))
     around = " ".join(f'<a href="{desk.link(monde=n)}">{escape(n)}</a>' if n in known else escape(n) for n in sorted(world.links, key=world_order))
-    return (f'<p class="muted">{escape(world_status(world, sheet.turn)[1])}</p>{bombed_mark(world)}<dl>{facts}</dl>'
+    start = f"<p>Monde de départ de {escape(sheet.sender)}.</p>" if sheet.home else ""
+    return (f'<p class="muted">{escape(world_status(world, sheet.turn)[1])}</p>{start}{bombed_mark(world)}<dl>{facts}</dl>'
             f'{f"<h4>Flottes vues au tour {sheet.turn:02d}</h4><ul>{fleets}</ul>" if fleets else ""}'
             f'{f"<p class=\"voisins\">Voisins : {around}</p>" if around else ""}')
 
@@ -129,7 +131,8 @@ def send_form(desk, world) -> str:
     options = "".join(f'<option value="{escape(name)}">{escape(name)}</option>' for name in sorted(desk.view.encounters))
     fleets = sum(f.world == world.id for f in desk.report.foreign_fleets)
     more = f", avec {plural(fleets, 'flotte')} d’autres joueurs ou neutres vue{'s' if fleets > 1 else ''} ici" if fleets else ""
+    start = "La fiche lui dira aussi que c’est votre monde de départ. " if world.id == desk.start else ""
     return (f'<form method="post" class="note" action="{desk.base}/carte/envoyer">{_hidden("jeton", desk.ticket("fiche"))}{_hidden("monde", world.id)}'
             f'<label>À qui ? <select name="joueur">{options}</select></label><button>Envoyer cette fiche</button></form>'
             f'<p class="muted">Ce joueur recevra dans ses messages ce que votre rapport du tour {desk.view.turn:02d} dit de ce monde{more}, avec votre nom. '
-            'Vos propres flottes et votre classe n’y figurent pas. Un envoi ne se reprend pas.</p>')
+            f'{start}Vos propres flottes et votre classe n’y figurent pas. Un envoi ne se reprend pas.</p>')

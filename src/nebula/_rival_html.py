@@ -103,19 +103,16 @@ def grant_fields(desk, name: str) -> str:
     return f'<fieldset class="large accords"><legend>Ce joueur m’a dit qu’il</legend>{boxes}</fieldset>'
 
 
-def rival_body(desk, name: str, note_form: str, tools: str) -> str:
-    """`note_form` et `tools` viennent de l'écran « Joueurs », qui les montre aussi."""
+def rival_body(desk, name: str) -> str:
+    """Ce que mes rapports disent de ce joueur. Les notes et les déclarations ont leurs propres onglets, sur l'écran « Joueurs »."""
     note = desk.player_notes.get(name, PlayerNote())
     met, seen = followed(desk, name)
     facts = [f"rencontré au tour {met:02d}" if met is not None else "pas encore rencontré"]
     if note.role is not None and not desk.cruel:
         facts.append(f"{note.role.capitalize()}, d’après vos notes")
     hints = "".join(f"<li>{escape(text)}</li>" for text in clues(desk, name))
-    return (f'<p><a href="{desk.base}/joueurs">Tous les joueurs</a></p><p class="muted">{escape(" · ".join(facts))}</p>'
-            f'<div class="draft-columns"><div><section><h2>Ses mondes connus</h2>{_worlds(desk, name)}</section>'
-            f'<section><h2>Ses flottes vues</h2>{_fleets(desk, name, seen)}</section></div>'
-            f'<div><section><h2>Sa force</h2>{_levels(desk, name, note)}{f"<h3>Indices sur sa classe</h3><ul>{hints}</ul>" if hints else ""}</section>'
-            f'<section class="joueur"><h2>Mes notes</h2>{note_form}<p class="muted">Visibles de vous seul.</p>{tools}</section></div></div>')
+    return (f'<p class="muted">{escape(" · ".join(facts))}</p><h3>Ses mondes connus</h3>{_worlds(desk, name)}<h3>Ses flottes vues</h3>{_fleets(desk, name, seen)}'
+            f'<h3>Sa force</h3>{_levels(desk, name, note)}{f"<h3>Indices sur sa classe</h3><ul>{hints}</ul>" if hints else ""}')
 
 
 def read_grants(form: dict[str, str]) -> Optional[str]:

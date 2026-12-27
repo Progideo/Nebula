@@ -18,13 +18,13 @@ from .treasure_inventory import TreasureLocation
 
 
 STYLE = """
-:root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; color: #edf5fb;
-  background: #07111d; --panel: #0c1b2c; --border: #355067;
-  --muted: #adc2d3; --accent: #73eee5; }
+:root { color-scheme: dark; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Ubuntu, "Helvetica Neue", Arial, sans-serif; color: #edf5fb;
+  background: #091220; --panel: #101e30; --border: #2f4861; --tile: #16263c; --field: #070e19; --active: #14403f;
+  --muted: #a9bcd0; --accent: #6de8dc; }
 * { box-sizing: border-box; }
 body { margin: 0 auto; max-width: 100rem; padding: 1rem clamp(1rem, 3vw, 2.5rem); }
 a { color: var(--accent); text-underline-offset: .18em; }
-a:focus-visible, .map:focus-visible { outline: 3px solid #ffd287; outline-offset: 3px; }
+a:focus-visible, .map:focus-visible { outline: 3px solid #ffc478; outline-offset: 3px; }
 h1, h2, h3, p { margin: 0 0 .65rem; }
 h1 { font-size: clamp(1.5rem, 3vw, 2.2rem); }
 h2 { font-size: 1.25rem; }
@@ -35,7 +35,19 @@ header, nav { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1
 header, section, aside { background: var(--panel); border: 1px solid var(--border);
   border-radius: .75rem; padding: 1rem; }
 header { margin-bottom: 1.4rem; justify-content: space-between; }
-header strong { color: var(--accent); letter-spacing: .09em; }
+header strong { color: var(--accent); }
+.marque { display: inline-flex; align-items: center; gap: .6rem; font-size: 1.3rem; font-weight: 750; color: #edf5fb; text-decoration: none; }
+.logo { width: 2.6rem; height: 2.1rem; fill: var(--accent); flex: none; }
+.logo ellipse { fill: none; stroke: var(--accent); stroke-width: 1.6; }
+header.entree { background: none; border: 0; padding: .4rem 0; }
+.accueil { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 2rem; align-items: center; min-height: 75vh; }
+.accueil main { width: 100%; }
+.ciel { background: none; border: 0; }
+.ciel svg { width: 100%; max-height: 50vh; fill: none; }
+.ciel .astre { fill: #15345a; } .ciel .stries { stroke: #6de8dc; stroke-width: 5; stroke-opacity: .55; stroke-linecap: round; }
+.ciel .anneau { stroke: #6de8dc; stroke-width: 2.5; } .ciel .orbite { stroke: #2f4861; stroke-width: 1.5; } .ciel .lune { fill: #ffc478; }
+.ciel h2 { font-size: 2rem; }
+@media (max-width: 60rem) { .accueil { display: block; min-height: 0; } .ciel { display: none; } }
 .intro { margin-bottom: 1rem; }
 .muted, dt, .legend { color: var(--muted); }
 .columns { display: grid; align-items: start; grid-template-columns:
@@ -49,36 +61,36 @@ header strong { color: var(--accent); letter-spacing: .09em; }
 .referee-table th, .referee-table td { text-align: left; padding: .3rem; border-bottom: 1px solid var(--border); }
 #resolution { overflow-wrap: anywhere; }
 #resolution textarea { display: block; margin: .4rem 0; width: 100%; font: inherit;
-  background: #0a1625; border: 1px solid var(--border); border-radius: .35rem; }
+  background: #070e19; border: 1px solid var(--border); border-radius: .35rem; }
 #resolution form { margin-bottom: .65rem; }
 .diplomacy-contacts { display: flex; flex-wrap: wrap; gap: .35rem 1rem; }
 .diplomacy textarea { display: block; min-width: 100%; max-width: 100%;
-  background: #0a1625; margin: .4rem 0; border: 1px solid var(--border);
+  background: #070e19; margin: .4rem 0; border: 1px solid var(--border);
   border-radius: .35rem; font: inherit; }
 .diplomacy-messages { padding: 0; list-style: none; }
 .diplomacy-messages header { padding: .35rem .55rem; margin: 0 0 .4rem; }
 .diplomacy-message { white-space: pre-wrap; overflow-wrap: anywhere; }
 .diplomacy [aria-current="page"] { font-weight: 800; }
 .map { display: flex; min-height: min(55vw, 22rem);
-  background: #081524; border: 1px solid var(--border); border-radius: .55rem;
+  background: #070e19; border: 1px solid var(--border); border-radius: .55rem;
   margin-bottom: .6rem; overflow: auto; max-height: 36rem; }
 .map svg { display: block; flex: none; margin: auto; }
 .map line { stroke: #91b1c8; stroke-width: 2.5; }
-.map rect { stroke: #adc2d3; stroke-width: 2; fill: #294457; }
-.map rect.signale { fill: #081524; }
+.map rect { stroke: #a9bcd0; stroke-width: 2; fill: #294457; }
+.map rect.signale { fill: #070e19; }
 .map rect.ancien { fill: #223446; stroke-dasharray: 5 3; }
 .map a { text-decoration: none; }
 .map text { fill: #edf5fb; font-weight: 750; dominant-baseline: central; text-anchor: middle; }
 .map a[aria-current="true"] rect { stroke: #fff; stroke-width: 3; fill: var(--accent); }
-.map a[aria-current="true"] text { fill: #07111d; }
-.map a:hover rect, .map a:focus-visible rect { stroke: #ffd287; stroke-width: 3; }
+.map a[aria-current="true"] text { fill: #091220; }
+.map a:hover rect, .map a:focus-visible rect { stroke: #ffc478; stroke-width: 3; }
 .legend { display: flex; flex-wrap: wrap; gap: .55rem 1rem; padding: 0;
   list-style: none; font-size: .87rem; }
 .legend li { display: flex; align-items: center; gap: .4rem; margin: 0; }
 .mark { display: inline-block; width: .8rem; height: .8rem; border-radius: .12rem;
-  background: #294457; border: 1px solid #adc2d3; }
+  background: #294457; border: 1px solid #a9bcd0; }
 .mark.ancien { border-style: dashed; background: #223446; }
-.mark.signale { background: #081524; }
+.mark.signale { background: #070e19; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: .35rem .8rem; margin: .9rem 0; }
 dd { margin: 0; text-align: right; font-weight: 650; }
 #fiche { scroll-margin-top: .75rem; }
@@ -93,10 +105,12 @@ dd { margin: 0; text-align: right; font-weight: 650; }
 .order-form label { display: inline-flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .order-form input[type=number] { width: 6.8rem; }
 button, select, input { font: inherit; max-width: 100%; }
-button, select, input[type=number] { padding: .3rem .5rem; border: 1px solid var(--border);
-  border-radius: .35rem; background: #0a1625; }
+button, select, input[type=number] { min-height: 2.5rem; padding: .35rem .7rem; border: 1px solid #3f5a76;
+  border-radius: .5rem; background: var(--field); }
+button { background: var(--tile); font-weight: 600; }
 button { color: var(--accent); cursor: pointer; }
-button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #ffd287; }
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 1.15rem; height: 1.15rem; vertical-align: -.2rem; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #ffc478; }
 .order-form { margin-top: .8rem; }
 .enrollment { max-width: 43rem; margin: 0 auto; overflow-wrap: anywhere; }
 .enrollment aside { margin-top: .8rem; }
@@ -104,19 +118,19 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px s
 .enrollment .order-form label { display: grid; gap: .15rem; min-width: 0; margin-bottom: .65rem; }
 .enrollment form.order-form { margin-bottom: 1rem; }
 .enrollment :is(input[type=text], input[type=email], input[type=password]) { color: inherit; min-width: 0; padding: .3rem .5rem; border: 1px solid var(--border);
-  border-radius: .35rem; background: #0a1625; }
-.enrollment button { background: var(--accent); color: #07111d; font-weight: 700; }
+  border-radius: .5rem; background: var(--field); min-height: 2.75rem; }
+.enrollment button { min-height: 2.75rem; padding: .4rem 1.1rem; background: var(--accent); color: #091220; font-weight: 700; }
 #saisie ~ nav a[aria-current="true"] { font-weight: 800; color: #fff; }
 .send-orders { display: flex; justify-content: flex-end; margin-top: .65rem; }
-.send-orders button, .send-actions button { color: #07111d; background: var(--accent); font-weight: 700; }
+.send-orders button, .send-actions button { color: #091220; background: var(--accent); font-weight: 700; }
 .send-overlay { position: fixed; z-index: 2; inset: 0; background: rgb(0 0 0 / 72%);
   display: grid; place-items: center; padding: 1rem; }
 .send-dialog[open] { position: relative; width: min(100%, 36rem); max-height: calc(100vh - 2rem);
   margin: 0; overflow: auto; color: #edf5fb; background: var(--panel); border: 1px solid var(--border);
   border-radius: .8rem; padding: 1.2rem; overflow-wrap: anywhere; }
 .send-dialog form { display: inline-block; margin-right: .5rem; margin-top: .55rem; }
-.blocking { color: #ffaaa1; }
-.condition { color: #ffcf83; }
+.blocking { color: #ff9495; }
+.condition { color: #ffc478; }
 .aide { margin-bottom: 1rem; }
 .aide ol, .aide ul { padding-left: 1.4rem; }
 .aide dl { grid-template-columns: max-content minmax(0, 1fr); gap: .3rem 1rem; }
