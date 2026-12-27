@@ -7,6 +7,7 @@ ne voit que les tours publiés : ni les ordres du tour ouvert, ni les brouillons
 from hmac import compare_digest, digest
 from html import escape
 from json import dumps
+import logging
 from secrets import token_bytes
 from urllib.parse import urlencode
 
@@ -19,17 +20,26 @@ from ._draft_html import _hidden
 from ._draft_web import _body, _params
 from ._page_frame import sign_out, top_bar, unread
 from ._replay_web import replay_screen
+from .access import AccessStorageError
 from .annexes import MAX_TEXT, AnnexError, Annexes
 from .durable import DurabilityError
 from .publication import PlayerAccessDenied
 from .web import _base, _response
 
-_SENT = "Message remis. Le joueur le verra en ouvrant la partie."
+_LOG = logging.getLogger("nebula")
+_ALL = "Tous les joueurs"
+_NOTES = {
+    "remis": ("ok", "Message remis sur le site. Le courriel part dans la minute."),
+    "deja": ("ok", "Ce message venait d’être remis : il n’est pas parti une seconde fois."),
+    "sans_courriel": ("blocking", "Message remis sur le site, mais le courriel n’a pas pu partir. N’envoyez pas le même message une seconde fois."),
+    "saisie": NOTICES["saisie"],
+}
 
 
 class ArbiterPages:
-    def __init__(self, source, annexes: Annexes, label: str, home: str, manage: str):
-        """`manage` : la page d'administration de la partie."""
+    def __init__(self, source, annexes: Annexes, label: str, home: str, manage: str, tell):
+        """`manage` : la page d'administration de la partie. `tell(comptes, texte)` : envoie un courriel à chacun."""
+        self._tell = tell
         self._source, self._annexes, self._label, self._home, self._manage = source, annexes, label, home, manage
         self._secret = token_bytes(32)
 
@@ -70,9 +80,9 @@ class ArbiterPages:
         if path == "/messages":
             asked = _params(query, 1024)
             code = asked.pop("avis", None)
-            if asked.keys() - {"joueur"}:
+            if asked.keys() - {"joueur", "tous"} or len(asked) > 1 or asked.get("tous", "oui") != "oui":
                 raise PlayerAccessDenied()
-            return "200 OK", self._messages(base, account, game, latest, asked.get("joueur"), code, method == "GET"), None
+            return "200 OK", self._messages(base, account, game, latest, _ALL if "tous" in asked else None, asked.get("joueur"), code, method == "GET"), None
         raise PlayerAccessDenied()
 
     # ------------------------------------------------------------------------------------------------ messages
@@ -86,17 +96,26 @@ class ArbiterPages:
 
     def _write(self, environ, base: str, account: str, game: str, latest: int):
         form = _body(environ, max_fields=4, allow_blank=True, limit=32768)
-        if (form.keys() != {"jeton", "joueur", "message"} or form["joueur"] not in self._players(latest)
+        to, players = form.keys() - {"jeton", "message"}, self._players(latest)
+        if (form.keys() - to != {"jeton", "message"} or to not in ({"joueur"}, {"tous"})
+                or "joueur" in form and form["joueur"] not in players or form.get("tous", "oui") != "oui"
                 or not compare_digest(form["jeton"].encode("utf-8"), self._token(account, game).encode("ascii"))):
             raise PlayerAccessDenied()
         try:
-            self._annexes.write_referee(game, form["joueur"], form["message"])
-            code = "remis"
+            told = self._annexes.write_players(game, [form["joueur"]] if "joueur" in form else players, form["message"])
+            code = "remis" if told else "deja"
         except ValueError:  # Vide, ou plus long que le champ ne le permet.
-            code = "saisie"
-        return "303 See Other", "", f"{base}/messages?{urlencode({'joueur': form['joueur'], 'avis': code})}"
+            told, code = (), "saisie"
+        if told:
+            try:
+                self._tell([self._source.member(name) for name in told], form["message"].replace("\r\n", "\n").strip())
+            except AccessStorageError:  # Le message est gardé : le joueur le lira en ouvrant la partie.
+                _LOG.warning("courriel de l’arbitre non envoyé", exc_info=True)
+                code = "sans_courriel"
+        where = {"joueur": form["joueur"]} if "joueur" in form else {"tous": "oui"}
+        return "303 See Other", "", f"{base}/messages?{urlencode({**where, 'avis': code})}"
 
-    def _messages(self, base: str, account: str, game: str, latest: int, chosen, code, reading: bool) -> str:
+    def _messages(self, base: str, account: str, game: str, latest: int, everyone, chosen, code, reading: bool) -> str:
         players, letters = self._players(latest), self._annexes.referee_messages(game)
         if chosen is not None and chosen not in players:
             raise PlayerAccessDenied()
@@ -104,21 +123,32 @@ class ArbiterPages:
             self._annexes.read_referee(game, chosen, by_player=False)
         fresh = {name: sum(m.player == name and m.from_player and not m.read for m in letters) for name in players if name != chosen}
         count = {name: sum(m.player == name for m in letters) for name in players}
-        rows = "".join(
+        rows = (f'<li><a href="{base}/messages?tous=oui"{" aria-current=\"page\"" if everyone else ""}><strong>{_ALL}</strong>'
+                f'<small>{plural(len(players), "joueur")}</small></a></li>') + "".join(
             f'<li><a href="{escape(f"{base}/messages?{urlencode({"joueur": name})}")}"{" aria-current=\"page\"" if name == chosen else ""}><strong>{escape(name)}</strong>'
             f'{unread(fresh.get(name, 0))}<small>{plural(count[name], "message") if count[name] else "aucun message"}</small></a></li>' for name in players)
-        said = (f'<p class="avis ok" role="status">{_SENT}</p>' if code == "remis" else
-                f'<p class="avis blocking" role="alert">{NOTICES["saisie"][1]}</p>' if code == "saisie" else "")
-        detail = '<section><h2>Écrire à un joueur</h2><p>Choisissez un joueur dans la liste.</p></section>'
-        if chosen is not None:
-            detail = (f'<section><h2>{escape(chosen)}</h2>{said}{referee_thread([m for m in letters if m.player == chosen], chosen)}'
-                      f'<form method="post" action="{base}/messages">{_hidden("jeton", self._token(account, game))}{_hidden("joueur", chosen)}'
-                      f'<label>Votre message à {escape(chosen)} <textarea name="message" rows="4" maxlength="{MAX_TEXT}" required></textarea></label>'
-                      '<button class="principal">Envoyer</button></form><p class="muted">Signé « Arbitre », jamais de votre nom ni de votre adresse. '
-                      'Ce joueur seul le lit, et il peut vous répondre.</p></section>')
+        kind, text = _NOTES.get(code, ("", ""))
+        said = text and f'<p class="avis {kind}" role="{"alert" if kind == "blocking" else "status"}">{text}</p>'
+        detail = '<section><h2>Écrire à un joueur</h2><p>Choisissez un joueur dans la liste, ou tous à la fois.</p></section>'
+        if everyone:
+            sent = {}
+            for letter in letters:
+                if not letter.from_player:
+                    sent.setdefault((letter.at, letter.text), []).append(letter)
+            detail = self._writing(base, account, game, _ALL, ("tous", "oui"), said, [found[0] for found in sent.values() if len(found) > 1], "tous les joueurs", (
+                "Chaque joueur le reçoit séparément, sur le site et par courriel, sans voir à qui d’autre vous écrivez. Les réponses arrivent dans la conversation de chacun."))
+        elif chosen is not None:
+            detail = self._writing(base, account, game, chosen, ("joueur", chosen), said, [m for m in letters if m.player == chosen], chosen, (
+                "Ce joueur seul le lit, sur le site et par courriel, et il peut vous répondre."))
         return self._screen(base, game, "messages", "Messages aux joueurs", (
-            f'<div class="diplomacy"><div class="deux{" choisi" if chosen is not None else ""}"><section class="liste"><h2>Joueurs</h2><ul class="liste-choix">{rows}</ul></section>'
-            f'<div class="detail-joueur"><p class="vers-liste"><a href="{base}/messages">← Tous les joueurs</a></p>{detail}</div></div></div>'))
+            f'<div class="diplomacy"><div class="deux{" choisi" if everyone or chosen is not None else ""}"><section class="liste"><h2>Joueurs</h2><ul class="liste-choix">{rows}</ul></section>'
+            f'<div class="detail-joueur"><p class="vers-liste"><a href="{base}/messages">← Liste des joueurs</a></p>{detail}</div></div></div>'))
+
+    def _writing(self, base: str, account: str, game: str, title: str, to: tuple[str, str], said: str, letters, name: str, told: str) -> str:
+        return (f'<section><h2>{escape(title)}</h2>{said}{referee_thread(letters, name)}'
+                f'<form method="post" action="{base}/messages">{_hidden("jeton", self._token(account, game))}{_hidden(*to)}'
+                f'<label>Votre message à {escape(name)} <textarea name="message" rows="4" maxlength="{MAX_TEXT}" required></textarea></label>'
+                f'<button class="principal">Envoyer à {escape(name)}</button></form><p class="muted">Signé « Arbitre », jamais de votre nom ni de votre adresse. {told}</p></section>')
 
     # -------------------------------------------------------------------------------------------------- cadre
 

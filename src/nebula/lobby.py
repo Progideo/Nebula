@@ -982,6 +982,15 @@ class Lobby:
             f"SELECT game, pseudonym, role, total, position, tied, history, account, ended, played FROM result {where} "
             "ORDER BY game, position, pseudonym", values)]
 
+    def tell_players(self, number: int, accounts, text: str) -> None:
+        """Un courriel à chaque joueur à qui l'arbitre écrit (NBL-D501). Aucun ne montre l'adresse de l'arbitre ni celle d'un autre joueur."""
+        with self._access._transaction() as db:
+            label = self._game(db, number).label
+            for account in accounts:
+                self._mail(db, account, f"Nebula, {label} : message de l'arbitre",
+                           f"L'arbitre de la partie « {label} » vous écrit :\n\n{text}\n\n"
+                           f"Pour lui répondre, passez par le site, pas par ce courriel :\n{self._root}/partie/{number}/messages")
+
     def _mail(self, db, account: str, subject: str, text: str) -> None:
         row = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
         if row is None or "@" not in row[0]:  # Compte supprimé : plus d'adresse où écrire.

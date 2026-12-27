@@ -10,10 +10,11 @@ from urllib.parse import quote
 
 from nebula import service
 from nebula._send_checks import Reminder
+from nebula.access import AccessStorageError
 from nebula.annexes import MAX_REPLIES, Annexes
 from nebula.diplomacy import ConversationStorageError
 from nebula.durable_conversations import DurableConversations
-from nebula.lobby import LobbyError, Rules, State
+from nebula.lobby import Lobby, LobbyError, Rules, State
 from nebula.site import Site
 
 import test_board_web
@@ -260,6 +261,49 @@ class LetterTests(RefereeCase):
         self.assertNotIn('class="non-lus"', self.get(player, "/partie/1/classement")["body"])
         self.assertEqual(self.get(self.login("j1@exemple.test"), "/partie/1/messages")["status"], 303)  # Rien à lui montrer.
 
+    def test_courriel_a_chaque_message(self):
+        referee = self.start()
+        self.mails()
+        self.write(referee, "Joueur 0", "Réunion <mardi>\r\nà 20 h")
+        mail, = self.mails()
+        self.assertEqual((mail.address, mail.subject), ("j0@exemple.test", "Nebula, Partie n° 1 : message de l'arbitre"))
+        self.assertIn("\n\nRéunion <mardi>\nà 20 h\n\n", mail.body)
+        self.assertIn(f"{test_lobby.URL}/partie/1/messages", mail.body)
+        self.assertNotIn(ADMIN, mail.body)
+        self.assertIn("avis=deja", self.write(referee, "Joueur 0", "Réunion <mardi>\r\nà 20 h")["headers"]["Location"])  # Un second clic.
+        self.assertIn("avis=saisie", self.write(referee, "Joueur 0", " ")["headers"]["Location"])
+        self.assertEqual(self.mails(), [])
+        self.now += timedelta(minutes=11)
+        self.write(referee, "Joueur 0", "Réunion <mardi>\r\nà 20 h")  # Voulu, plus tard.
+        self.assertEqual(len(self.mails()), 1)
+
+    def test_a_tous_les_joueurs(self):
+        referee = self.start()
+        self.mails()
+        sent = self.post(referee, "/arbitre/1/messages", page="/arbitre/1/messages", query="tous=oui", tous="oui", message="Pause demain")
+        self.assertEqual(sent["headers"]["Location"], "/arbitre/1/messages?tous=oui&avis=remis")
+        mails = self.mails()
+        self.assertEqual(sorted(m.address for m in mails), [f"j{n}@exemple.test" for n in range(7)])
+        self.assertFalse(any("exemple.test" in m.body.replace(test_lobby.URL, "") for m in mails))
+        page = self.get(referee, "/arbitre/1/messages", "tous=oui&avis=remis")["body"]
+        self.assertEqual(page.count('<p class="diplomacy-message">Pause demain</p>'), 1)
+        player, other = self.login("j0@exemple.test"), self.login("j1@exemple.test")
+        self.assertIn("Pause demain", self.get(player, "/partie/1/messages")["body"])
+        self.reply(player, "Entendu de ma part")
+        self.assertNotIn("Entendu", self.get(other, "/partie/1/messages")["body"])
+        self.assertNotIn("Entendu", self.get(referee, "/arbitre/1/messages", "tous=oui")["body"])
+        self.assertIn("Entendu", self.get(referee, "/arbitre/1/messages", "joueur=Joueur+0")["body"])
+        token = re.search(r'name="jeton" value="([^"]+)"', page)[1]
+        for form in ({"tous": "non"}, {"tous": "oui", "joueur": "Joueur 0"}, {}, {"tous": "oui", "autre": "x"}):
+            self.assertEqual(self.call("/arbitre/1/messages", {"jeton": token, "message": "x", **form}, referee)["status"], 404, form)
+        self.assertEqual(self.get(referee, "/arbitre/1/messages", "tous=oui&joueur=Joueur+0")["status"], 404)
+
+    def test_courriel_en_panne(self):
+        referee, player = self.start(), self.login("j0@exemple.test")
+        with patch.object(Lobby, "_mail", side_effect=AccessStorageError("panne")), self.assertLogs("nebula", "WARNING"):
+            self.assertIn("avis=sans_courriel", self.write(referee, "Joueur 0", "Bonsoir")["headers"]["Location"])
+        self.assertIn("Bonsoir", self.get(player, "/partie/1/messages")["body"])
+
     def test_retours_a_la_ligne_du_navigateur(self):
         referee = self.start()
         self.assertIn("avis=remis", self.write(referee, "Joueur 0", "\r\n".join(["12345"] * 333))["headers"]["Location"])
@@ -267,16 +311,16 @@ class LetterTests(RefereeCase):
     def test_reponses_limitees(self):
         annexes = Annexes.open(self.site.folder / "essai.sqlite3", clock=lambda: self.now)
         with self.assertRaises(ValueError):
-            annexes.write_referee("p", "A", "seul", from_player=True)
-        annexes.write_referee("p", "A", "ouvre")
+            annexes.answer_referee("p", "A", "seul")
+        annexes.write_players("p", ["A"], "ouvre")
         for _ in range(MAX_REPLIES):
-            annexes.write_referee("p", "A", "réponse", from_player=True)
+            annexes.answer_referee("p", "A", "réponse")
         with self.assertRaisesRegex(ValueError, "trop_de_reponses"):
-            annexes.write_referee("p", "A", "de trop", from_player=True)
+            annexes.answer_referee("p", "A", "de trop")
         with self.assertRaises(ValueError):
-            annexes.write_referee("p", "B", "pas ouverte", from_player=True)
+            annexes.answer_referee("p", "B", "pas ouverte")
         self.now += timedelta(days=1)
-        annexes.write_referee("p", "A", "le lendemain", from_player=True)
+        annexes.answer_referee("p", "A", "le lendemain")
 
 
 class BoardCase(_bare(test_board_web.BoardTests)):

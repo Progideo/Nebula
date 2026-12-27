@@ -263,10 +263,10 @@ def game_app(folder: Path, *, clock: Callable[[], datetime] = _now, home: Option
                       annexes=Annexes.open(folder / _ANNEXES, clock=clock), home=home)
 
 
-def arbiter_app(source: GameSource, folder: Path, label: str, home: str, manage: str, *, clock: Callable[[], datetime] = _now):
-    """Les écrans de l'arbitre. L'appelant a vérifié que `REMOTE_USER` arbitre cette partie (NBL-D499)."""
+def arbiter_app(source: GameSource, folder: Path, label: str, home: str, manage: str, tell, *, clock: Callable[[], datetime] = _now):
+    """Les écrans de l'arbitre. L'appelant a vérifié que `REMOTE_USER` arbitre cette partie (NBL-D499). `tell(comptes, texte)` envoie les courriels."""
     from ._arbiter_web import ArbiterPages
-    return ArbiterPages(source, Annexes.open(folder / _ANNEXES, clock=clock), label, home, manage)
+    return ArbiterPages(source, Annexes.open(folder / _ANNEXES, clock=clock), label, home, manage, tell)
 
 
 def with_health(app):

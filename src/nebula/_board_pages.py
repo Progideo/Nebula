@@ -272,7 +272,7 @@ def _referee_letters(desk) -> str:
     return (f'<section><h2>Messages de l’arbitre</h2>{referee_thread(desk.referee)}'
             f'<form method="post" action="{desk.base}/messages/arbitre">{_hidden("jeton", desk.ticket("arbitre"))}'
             f'<label>Votre réponse <textarea name="message" rows="4" maxlength="{MAX_TEXT}" required></textarea></label>'
-            '<button>Répondre à l’arbitre</button></form><p class="muted">L’arbitre est un administrateur du site qui ne joue pas cette partie. Vous seul lisez ses messages.</p></section>')
+            '<button>Répondre à l’arbitre</button></form><p class="muted">L’arbitre est un administrateur du site qui ne joue pas cette partie. Les autres joueurs ne voient pas cette conversation.</p></section>')
 
 
 def referee_page(desk, code: Optional[str]) -> str:
