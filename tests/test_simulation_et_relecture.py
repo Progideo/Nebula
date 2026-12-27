@@ -158,7 +158,7 @@ class ForecastTests(PlayedGame):
                 self.assertEqual([o.applied for o in found.account.orders], [True])
             else:
                 self.assertEqual(found.skipped, gift)
-                desk = SimpleNamespace(view=visited.knowledge, report=visited)
+                desk = SimpleNamespace(view=visited.knowledge, report=visited, draft=SimpleNamespace(orders=gift))
                 self.assertIn("Pas simulés (1)</h3>", orders_part(desk, found))
                 self.assertIn(escape(piece.label), orders_part(desk, found))
             for role in ("antiquaire", "pirate", "empereur"):
@@ -238,7 +238,7 @@ class ReplayTests(PlayedGame):
     def test_depart_sans_ordres(self):
         frame = self.app.replay(f"c-{self.resolved[1].initial.players[0].id}", 0)
         self.assertEqual((frame.facts, frame.paths, frame.orders), ((), (), ()))
-        self.assertNotIn("Les ordres du tour", replay_body("/partie/1", frame))
+        self.assertNotIn("Ordres du tour", replay_body("/partie/1", frame))
 
 
 class TeamTests(PlayedGame):

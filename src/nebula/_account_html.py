@@ -4,9 +4,11 @@ from collections import Counter
 from html import escape
 from typing import Callable, Optional
 
+from ._board_icons import action_icon
 from ._board_paths import world_order
-from ._draft_html import _label
+from ._draft_html import _label, order_words
 from ._report_html import _MOTIVES, military_levels, own_fleet_text, passage_text, statistics
+from ._page_frame import chip
 from .coloniser import Action
 from .espionage import LABELS
 from .fallback import UNFORESEEN
@@ -198,14 +200,14 @@ def reason_text(item: OrderAccount, *, third: bool = False) -> str:
 def order_text(item: OrderAccount, before, *, third: bool = False) -> str:
     """L'ordre tel qu'envoyé, puis ce qu'il a donné. Échappé. `third` : lu par tous, donc sans « vous »."""
     order = item.order
-    text = _label(before.knowledge, order, getattr(before, "own_treasures", ()))
-    if order.amount is not None and f" {order.amount} " not in f"{text} ":
-        text += f" · {order.amount}"
+    text, more = order_words(before.knowledge, order, getattr(before, "own_treasures", ()))
     details = []
     if not item.applied:
         details.append(reason_text(item, third=third))
     elif item.passage is not None:
         details.append(passage_text(item.passage))
+    elif item.reached is not None and item.reached == (order.path[-1] if getattr(order, "path", ()) else order.target):
+        pass  # La flotte est arrivée là où l'ordre l'envoyait : l'ordre le dit déjà.
     elif item.reached is not None:
         details.append(f"Arrivée sur le monde {item.reached}.")
     elif item.done is not None and order.action is not Action.ROBOT_ATTACK:
@@ -216,8 +218,8 @@ def order_text(item: OrderAccount, before, *, third: bool = False) -> str:
     elif item.done is not None and item.done < order.amount:
         details.append(f"{item.done} robots seulement sur {order.amount} : des VC avaient été détruits avant l’attaque.")
     mark = "" if item.applied else '<strong class="blocking">Sans effet</strong> · '
-    return (f'<li class="{"fait-ok" if item.applied else "rate"}">{escape(text)}'
-            + (f'<br><small>{mark}{escape(" ".join(details))}</small>' if details else "") + "</li>")
+    return (f'<li class="{"fait-ok" if item.applied else "rate"}">{action_icon(order.action)}<div>{escape(text)}'
+            + (f'<br><small>{" · ".join(filter(None, (escape(more), mark + escape(" ".join(details)))))}</small>' if more or details else "") + "</div></li>")
 
 
 def orders_section(desk, *, title: str = "h2") -> str:
@@ -232,16 +234,16 @@ def orders_section(desk, *, title: str = "h2") -> str:
     failed = [item for item in account.orders if not item.applied]
     done = [item for item in account.orders if item.applied]
     if failed:
-        parts.append(f'<h3>Sans effet ({len(failed)})</h3><ul class="ordres-joues">{"".join(order_text(i, before) for i in failed)}</ul>')
+        parts.append(f'<h3>{chip(f"Sans effet ({len(failed)})", "attention")}</h3><ul class="ordres-joues">{"".join(order_text(i, before) for i in failed)}</ul>')
     if done:
-        parts.append(f'<h3>Exécutés ({len(done)})</h3><ul class="ordres-joues">{"".join(order_text(i, before) for i in done)}</ul>')
+        parts.append(f'<h3>{chip(f"Exécutés ({len(done)})", "ok")}</h3><ul class="ordres-joues">{"".join(order_text(i, before) for i in done)}</ul>')
     if account.receipt is not None and not account.orders:
         parts.append("<p>Vous aviez envoyé zéro ordre.</p>")
     left = desk.never_sent
     if left:
         rows = "".join(f"<li>{escape(_label(before.knowledge, o, getattr(before, 'own_treasures', ())))}"
                        f"{'' if o.amount is None else f' · {o.amount}'}</li>" for o in left)
-        parts.append(f'<h3>Préparés mais pas envoyés ({len(left)})</h3><p>Ces ordres étaient dans votre brouillon à la clôture. '
+        parts.append(f'<h3>{chip(f"Préparés mais pas envoyés ({len(left)})")}</h3><p>Ces ordres étaient dans votre brouillon à la clôture. '
                      f'Ils n’ont pas été joués.</p><ul class="ordres-joues">{rows}</ul>')
     return head + "".join(parts)
 
@@ -427,23 +429,24 @@ def account_body(desk) -> str:
     latest = view.turn if desk.current else desk.latest
     choices = "".join(f'<option value="{turn}"{" selected" if turn == view.turn else ""}>Tour {turn:02d}{" (départ)" if turn == 0 else ""}</option>'
                       for turn in range(latest, desk.first - 1, -1))
-    step = lambda turn, text: f'<a class="bouton" href="{desk.base}/bilan?tour={turn}">{text}</a>' if desk.first <= turn <= latest else ""
-    turns = (f'<div class="tours-bilan">{step(view.turn - 1, "Tour précédent")}{step(view.turn + 1, "Tour suivant")}'
-             f'<form method="get" action="{desk.base}/bilan"><label>Tour <select name="tour">{choices}</select></label> <button>Voir</button></form>'
-             f'<a href="{desk.link()}">Voir la carte de ce tour</a></div>')
-    return turns + account_sections(desk)
+    return account_sections(desk, f'<form method="get" action="{desk.base}/bilan"><label class="cache" for="choix-tour">Tour</label>'
+                                  f'<select id="choix-tour" name="tour">{choices}</select><button class="action">Voir</button></form>')
 
 
-def account_sections(desk) -> str:
-    """Le compte rendu lui-même, sans le choix du tour."""
+def account_sections(desk, turns: str = "") -> str:
+    """Le compte rendu lui-même, et son sommaire. `turns` : le choix du tour, s'il y en a un."""
     report, view = desk.report, desk.view
     link = lambda world, fleet=None: desk.link(monde=world, flotte=fleet)
     people = ""
     if view.encounters:
         people += f'<p>Joueurs rencontrés : {escape(", ".join(view.encounters))}.</p>'
     people += military_levels(report)
-    sections = [orders_section(desk) or "<h2>Position de départ</h2><p>Aucun tour n’a encore été joué.</p>",
-                events_section(desk, link), points_section(desk), evolution_section(desk), worlds_section(desk, link),
-                fleets_section(desk, link), statistics(report, "h2") if report.surveys else "",
-                f"<h2>Autres joueurs</h2>{people}" if people else ""]
-    return summary(desk) + "".join(f"<section>{section}</section>" for section in sections if section)
+    sections = [("ordres", "Ordres du tour", orders_section(desk) or "<h2>Position de départ</h2><p>Aucun tour n’a encore été joué.</p>"),
+                ("evenements", "Événements", events_section(desk, link)), ("points", "Points", points_section(desk)),
+                ("evolution", "Évolution", evolution_section(desk)), ("mondes", "Mondes", worlds_section(desk, link)),
+                ("flottes", "Flottes", fleets_section(desk, link)), ("statistiques", "Statistiques", statistics(report, "h2") if report.surveys else ""),
+                ("autres", "Autres joueurs", f"<h2>Autres joueurs</h2>{people}" if people else "")]
+    kept = [item for item in sections if item[2]]
+    index = "".join(f'<li><a href="#cr-{key}">{title}</a></li>' for key, title, _ in kept)
+    return (summary(desk) + f'<div class="deux bilan"><nav class="sommaire" aria-label="Sommaire du compte rendu">{turns}<ul>{index}</ul></nav>'
+            f'<div>{"".join(f"<section id=\"cr-{key}\">{section}</section>" for key, _, section in kept)}</div></div>')

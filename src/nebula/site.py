@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 
 from . import service
 from ._access_web import with_access
-from ._lobby_web import LobbyPages, summary
+from ._lobby_web import LobbyPages, openings
 from .access import CONFIRM, PER_SITE, RECOVER, AccessStore, canonical_address
 from .durable import DurableGame
 from .lobby import ERASED, Game, Lobby, State
@@ -226,7 +226,7 @@ class Site:
 
         return service.with_health(with_access(
             answer, self.access, self.base_url, secure=self.base_url.startswith("https://"), mail=mail, signup=True,
-            intro=lambda: "".join(map(summary, self.lobby.proposed())), full=self._mail_full))
+            intro=lambda: openings(self.lobby.proposed()), full=self._mail_full))
 
     def _mail_full(self, kind: str) -> None:
         """Prévient les administrateurs, une fois par jour, qu'un plafond de courriels est atteint (NBL-D424)."""

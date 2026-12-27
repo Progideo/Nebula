@@ -458,8 +458,8 @@ class Board:
             if not callable(read) or last is None:  # Partie en cours : rien de l'univers entier ne se lit.
                 return self._go(f"{base}/carte")
             from ._replay_web import replay_screen  # Ce module se sert de `Desk`.
-            title, body = replay_screen(self._source, lambda turn: read(account, turn), base, query, last.turn)
-            return "200 OK", pages.replay_page(self.desk(base, account), title, body), None
+            title, head, body = replay_screen(self._source, lambda turn: read(account, turn), base, query, last.turn)
+            return "200 OK", pages.replay_page(self.desk(base, account), title, body, **head), None
         if path in ("/", "/rapport", "/ordres", "/archive"):  # Adresses de l'ancienne interface, gardées pour les signets.
             old = parse_qs(query[:4096])
             kept = {key: old[key][0] for key in ("tour", "monde") if key in old}
@@ -904,6 +904,7 @@ class Board:
 
     def _simulator(self, desk: Desk, values: dict[str, str]):
         numbers, asked, faith_asked = {}, "cas" in values, values.pop("calcul", None) == "conversion"
+        converting, faith_asked = faith_asked, faith_asked and any(row[0] in values for row in FAITH_FIELDS)
         faith = {}
         for name, _, low, high, start in FAITH_FIELDS:
             raw = values.pop(name, "")
@@ -916,7 +917,7 @@ class Board:
         case = values.pop("cas", "echange")
         if values or case not in pages.CASES:
             raise PlayerAccessDenied()
-        return "200 OK", pages.simulator_page(desk, numbers, case, asked, faith, faith_asked and not desk.cruel), None
+        return "200 OK", pages.simulator_page(desk, numbers, case, asked, faith, faith_asked, converting), None
 
     def _upload(self, environ, account: str, base: str):
         desk = self.desk(base, account)

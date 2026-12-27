@@ -16,8 +16,8 @@ _HALF = TILE // 2
 _FRAME = 7  # Écart entre un monde de départ et son second cadre.
 RINGS = 8
 MODES = {"general": "Général", "eco": "Économique", "mil": "Militaire", "explo": "Exploration", "tresors": "Trésors"}
-OWNERS = {"moi": ("●", "À moi"), "allie": ("◆", "Joueur de confiance"), "autre": ("■", "Autre joueur"),
-          "neutre": ("○", "Neutre"), "inconnu": ("?", "Propriétaire inconnu"), "trou": ("✕", "Trou noir")}
+OWNERS = {"moi": ("●", "À moi"), "allie": ("◆", "Confiance"), "autre": ("■", "Autre joueur"),
+          "neutre": ("○", "Neutre"), "inconnu": ("?", "Inconnu"), "trou": ("✕", "Trou noir")}
 
 
 @dataclass(frozen=True)
@@ -274,8 +274,9 @@ def _lines(scene: Scene, world, own: Counter, others: Counter) -> dict[str, tupl
     mine = sum(f.vc + f.vt for f in view.own_fleets if f.world == world.id)
     theirs = sum(ships(f) for f in scene.foreign_fleets if f.world == world.id)
     force = " ".join(filter(None, (f"▲{mine}v" if mine else "", f"▼{theirs}v" if theirs else "")))
+    old = "" if world.seen_turn is None or world.seen_turn == view.turn else f"T{world.seen_turn:02d}"
     return {
-        "general": (_short(name), fleets),
+        "general": ("Signalé", fleets or "–") if world.seen_turn is None else (_short(name).capitalize() if name == "neutre" else _short(name), fleets or old),
         "eco": ("", "") if details is None else (f"P{details.population}/{details.cap}", f"I{details.industries} MP{details.mp}"),
         "mil": ("" if details is None else f"VI{details.vi} VP{details.vp}", force),
         "explo": (age, f"E {details.meva_count}/8" if isinstance(details, MevaWorldDetails) else ""),
@@ -413,20 +414,20 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
         mark = OWNERS[owner_kind(scene, world)][0]
         lines = _place(plan, grid[world.id], x, y) if scene.placing is not None else "".join(
             f'<g class="mode m-{mode}">' + "".join(
-                f'<text class="info" x="{x}" y="{y + dy}">{escape(line)}</text>'
-                for dy, line in ((8, one), (24, two)) if line) + "</g>"
+                f'<text class="info{style}" x="{x}" y="{y + dy}">{escape(line)}</text>'
+                for dy, line, style in ((7, one, " nom"), (24, two, "")) if line) + "</g>"
             for mode, (one, two) in _lines(scene, world, own, others).items() if one or two)
         home = starts(scene, world.id)
         frame = f'<rect class="cadre {home}" x="{x - _HALF - _FRAME}" y="{y - _HALF - _FRAME}" width="{TILE + 2 * _FRAME}" height="{TILE + 2 * _FRAME}" rx="13"/>' if home else ""
         if home and current:  # Le choix se lit autour des deux cadres, qui restent visibles.
             frame = f'<rect class="choix" x="{x - _HALF - _FRAME - 6}" y="{y - _HALF - _FRAME - 6}" width="{TILE + 2 * _FRAME + 12}" height="{TILE + 2 * _FRAME + 12}" rx="18"/>' + frame
-        badges = f'<text class="lettre" x="{x + 22}" y="{y - 17}">✉\ufe0e</text>' if world.id in scene.received else ""
+        badges = f'<text class="lettre" x="{x + 26}" y="{y - 16}">✉\ufe0e</text>' if world.id in scene.received else ""
         if scene.prepared.get(world.id):
             badges += (f'<circle class="pastille" cx="{x + _HALF - 2}" cy="{y - _HALF + 2}" r="10"/>'
                        f'<text class="compte" x="{x + _HALF - 2}" y="{y - _HALF + 2}">{scene.prepared[world.id]}</text>')
         inside = (f'<title>{text}</title>{frame}<rect x="{x - _HALF}" y="{y - _HALF}" width="{TILE}" height="{TILE}" rx="8"/>'
-                  f'<text class="signe" x="{x - 24}" y="{y - 17}">{mark}</text>'
-                  f'<text class="numero" x="{x}" y="{y - 16}">{label}</text>{badges}{lines}')
+                  f'<text class="signe" x="{x - 25}" y="{y - 16}">{mark}</text>'
+                  f'<text class="numero" x="{x + 2}" y="{y - 15}">{label}</text>{badges}{lines}')
         style = _classes(scene, world) + (" depart" if home else "") + (" mobile" if world.id in movable else "")
         if scene.placing is not None and world.id not in movable or scene.reachable is not None and world.id not in scene.reachable:
             drawn.append(f'<g class="monde {style}" data-monde="{label}">{inside}</g>')
@@ -455,12 +456,28 @@ def _shifted(places, one, other, gap: int = 6):
 
 def legend(view: Knowledge, *, received: bool = False, homes: bool = False, supposed: bool = False) -> str:
     """Une légende par mode : forme et mots, jamais la couleur seule."""
+    def sample(style, more=""):
+        """Une case d'exemple, dessinée comme sur la carte."""
+        return (f'<svg viewBox="0 0 100 100" aria-hidden="true">{more}<rect x="14" y="14" width="72" height="72" rx="8"/><text class="signe" x="25" y="34">●</text>'
+                '<text class="numero" x="52" y="35">42</text><text class="info nom" x="50" y="57">À moi</text><text class="info" x="50" y="74">▲1</text></svg>', style)
+
+    double = '<rect class="cadre sur" x="7" y="7" width="86" height="86" rx="13"/>'
+    samples = "".join(f'<li class="{style}">{drawing}<strong>{title}</strong><small>{text}</small></li>' for (drawing, style), title, text in (
+        (sample("simple"), "Monde ordinaire", "Contour simple"), (sample("choisi"), "Monde choisi", "Contour blanc épais"),
+        (sample("depart", double), "Monde de départ", "Deux traits fins"),
+        (sample("depart choisi", '<rect class="choix" x="2" y="2" width="96" height="96" rx="17"/>' + double), "Départ choisi", "Blanc épais, filet conservé")))
+    guide = ('<details class="menu-carte legende-guide"><summary>Légende</summary><div><strong>Reconnaître un monde de départ</strong>'
+             f'<ul class="exemples map">{samples}</ul><p><strong>▲</strong> mes flottes, <strong>▼</strong> les autres. La pastille orange compte les ordres préparés. '
+             'Le départ d’un autre joueur ne se montre que s’il vous l’a révélé.</p></div></details>')
+    dates = (f'<li class="muted">Vu T{view.turn:02d} sauf mention contraire</li><li class="muted">Signalé · jamais vu</li>')
+
     def group(mode, rows):
         return f'<ul class="legend mode m-{mode}">' + "".join(
-            f'<li><span class="mark {style}" aria-hidden="true">{sign}</span>{escape(text)}</li>' for style, sign, text in rows) + "</ul>"
+            f'<li><span class="mark {style}" aria-hidden="true">{sign}</span>{escape(text)}</li>' for style, sign, text in rows) + (dates if mode == "general" else "") + "</ul>"
+    kinds = [(f"signe o-{kind}", sign, text) for kind, (sign, text) in OWNERS.items() if kind != "trou" or any(isinstance(w, BlackHoleIntel) for w in view.worlds)]
     return "".join((
-        group("general", [(f"o-{kind}", sign, text) for kind, (sign, text) in OWNERS.items()]
-              + [("vide", "▲", "Mes flottes"), ("vide", "▼", "Autres flottes")] + ([("cadre", "", "Monde de départ")] if homes else []) + ([("cadre suppose", "", "Départ supposé, d’après ma note")] if supposed else []) + ([("vide", "✉\ufe0e", "Reçu d’un joueur")] if received else [])),
+        group("general", kinds
+              + ([("cadre", "", "Départ connu")] if homes else []) + [("cadre choisi", "", "Sélection")] + ([("cadre suppose", "", "Départ supposé, d’après ma note")] if supposed else []) + ([("vide", "✉\ufe0e", "Reçu d’un joueur")] if received else [])),
         group("eco", [("e0", "", "Aucune production"), ("e1", "", "Moins de 10 UP"), ("e2", "", "10 à 29 UP"),
                       ("e3", "", "30 UP et plus"), ("vide", "P", "Population / plafond"), ("vide", "I", "Industries")]),
         group("mil", [("r0", "", "Sûr"), ("r1", "", "À surveiller"), ("r2", "", "Risqué"), ("r3", "", "Dangereux"),
@@ -468,4 +485,5 @@ def legend(view: Knowledge, *, received: bool = False, homes: bool = False, supp
         group("explo", [("x2", "", f"Vu au tour {view.turn:02d}"), ("x1", "", "Observation ancienne"),
                         ("x0", "", "Signalé, jamais vu"), ("vide", "E", "Mises en valeur")]),
         group("tresors", [("t1", "◈", "Mes trésors sur ce monde ou à bord"), ("vide", "", "Musée actif en toutes lettres")]),
+        guide,
     ))

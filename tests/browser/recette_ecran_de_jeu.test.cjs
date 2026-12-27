@@ -35,9 +35,9 @@ async function enter(browser, { link, address }, options, problems) {
   });
   await page.goto(link);
   if (address) {
-    await page.getByLabel("Votre adresse de courriel").fill(address);
-    await page.getByLabel("Mot de passe").fill(password);
-    await page.getByRole("button", { name: "Entrer" }).click();
+    await page.getByLabel("Adresse de courriel").fill(address);
+    await page.getByLabel("Mot de passe", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Entrer", exact: true }).click();
   } else {
     for (const label of ["Nouveau mot de passe", "Le même, une seconde fois"]) await page.getByLabel(label).fill(password);
     await page.getByRole("button", { name: "Enregistrer et entrer" }).click();
@@ -47,7 +47,7 @@ async function enter(browser, { link, address }, options, problems) {
 }
 
 // Le nom du monde et l'avis sont-ils tous deux à l'écran, sans rien devant ?
-const seen = () => [".monde-tete h2", "#panneau > .avis"].map(choice => {
+const seen = () => [".monde-tete h2", ".pied-panneau .avis[role=status]"].map(choice => {
   const node = document.querySelector(choice), r = node.getBoundingClientRect();
   const top = document.elementFromPoint(r.x + Math.min(20, r.width / 2), r.y + r.height / 2);
   return !!top && node.contains(top);
@@ -66,19 +66,33 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await page.getByRole("button", { name: "Agrandir" }).click();
   const zoomed = await width();
   assert.ok(zoomed > before);
+  // Aux flèches, le menu reste ouvert d'un mode à l'autre ; à la souris, il se referme sur le choix.
+  await page.locator(".menu-carte.modes summary").click();
+  await page.locator("#mode-general").focus();
+  for (const key of ["ArrowDown", "ArrowDown", "ArrowUp"]) await page.keyboard.press(key);
+  assert.equal(await page.locator(".menu-carte.modes").evaluate(menu => menu.open), true);
   await page.locator("label", { hasText: "Militaire" }).click();
+  assert.equal(await page.locator(".menu-carte.modes").evaluate(menu => menu.open), false);
 
   // Au tour 0 les flottes sont vides : l'écran le dit, et des VC s'y construisent avant le départ.
-  // Une icône ouvre son détail, un ordre sa saisie ; un second clic referme (NBL-D414).
-  const piece = name => page.locator("label.tuile", { hasText: name }).first();
+  // Une tuile ouvre son détail à la place des autres, un ordre sa saisie ; la flèche y revient (NBL-D414, D502).
+  const tile = name => page.locator("label.tuile", { hasText: name }).first(), back = page.locator(".detail .fermer:visible");
+  const piece = async name => { if (await back.count()) await back.click(); await tile(name).click(); };
   const gesture = name => page.locator(`label.geste[title="${name}"]:visible`).first();
   const entry = () => page.locator(".saisie-ordre:visible");
   assert.equal(await page.locator(".detail:visible").count(), 0);
-  await piece("Industries").click();
+  // Au clavier, les flèches passent par toutes les tuiles, celles des flottes en orbite comprises.
+  const ways = await page.locator("input[name=piece]").evaluateAll(nodes => nodes.map(node => node.id)), met = new Set();
+  await page.locator("#p-aucune").focus();
+  for (let i = 0; i < ways.length; i++) { await page.keyboard.press("ArrowRight"); met.add(await page.evaluate(() => document.activeElement.id)); }
+  assert.deepEqual([...met].sort(), [...ways].sort());
+  await page.keyboard.press("Escape");
+  await piece("Industries");
   assert.equal(await page.locator(".detail:visible").count(), 1);
-  await piece("Industries").click();
+  assert.equal(await tile("Population").isVisible(), false);
+  await back.click();
   assert.equal(await page.locator(".detail:visible").count(), 0);
-  await piece("Industries").click();
+  await piece("Industries");
   await gesture("Construire des VC").click();
   const build = entry();
   await build.getByRole("button", { name: "Un de plus" }).click();
@@ -89,6 +103,7 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await page.locator("label", { hasText: "Ordres (1)" }).waitFor();
 
   // Déplacer une flotte : la destination se choisit sur la carte, sans quitter la page.
+  await back.click();
   await page.locator("label.t-mienne").first().click();
   await page.getByRole("link", { name: "Déplacer sur la carte" }).first().click();
   await page.getByRole("heading", { name: /Déplacer la flotte/ }).waitFor();
@@ -103,7 +118,7 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   assert.equal(await page.locator("#mode-mil").isChecked(), true);
 
   // Un ordre qui vise un monde reçoit sa cible d'un clic sur la carte.
-  await piece("Population").click();
+  await piece("Population");
   await gesture("Émigrer des non-convertis").click();
   const aimed = page.locator("a.monde.cible").last();
   const target = await aimed.getAttribute("data-monde");
@@ -114,7 +129,7 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await page.locator("label", { hasText: "Ordres (3)" }).waitFor();
 
   // Un double clic n'ajoute qu'un ordre et n'annonce pas d'échec.
-  await piece("Industries").click();
+  await piece("Industries");
   await gesture("Construire des VP").click();
   const buildVp = entry();
   await buildVp.locator("input[name=quantite]").fill("1");
@@ -142,15 +157,16 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
     await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2); await page.mouse.move(to.x, to.y); await page.mouse.up();
   };
   const order = () => page.locator(".monde").evaluateAll(nodes => nodes.map(n => [n.dataset.monde, n.querySelector("rect").getAttribute("x"), n.querySelector("rect").getAttribute("y")]).sort().join());
-  const tile = page.locator(`.monde[data-monde="${first}"]`), initial = await order();
-  let here = await box(tile);
+  const moved = page.locator(`.monde[data-monde="${first}"]`), initial = await order();
+  let here = await box(moved);
   await drag(here, { x: here.x, y: here.y + 90 });
   assert.equal(await order(), initial);
+  await page.locator(".menu-carte.options summary").click();
   await page.getByRole("link", { name: "Déplacer les mondes" }).click();
   await page.locator(".case").first().waitFor();
   assert.equal(await page.locator("#dessin polyline").count(), 0);  // Ni trajet prévu, ni trajet passé dans ce mode.
   await page.getByRole("button", { name: "Tout voir" }).click();
-  here = await box(tile);
+  here = await box(moved);
   const spots = () => page.locator(".case").evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
   const below = (await spots()).find(c => Math.abs(c.x - here.x) < 2 && c.y > here.y);
   // Pendant le glissement, chaque trait attaché garde ses deux bouts sur ses mondes ; hors d'une case, tout revient.
@@ -168,19 +184,19 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await page.mouse.move(here.x + 15, here.y + 10); await page.mouse.move(here.x + 45, here.y + 33);
   const [tied, astray] = await loose();
   assert.ok(tied > 0); assert.equal(astray, 0);
-  assert.ok(Math.abs((await box(tile)).x - here.x - 45) < 2);
+  assert.ok(Math.abs((await box(moved)).x - here.x - 45) < 2);
   await page.mouse.move(here.x + 3, here.y + 3); await page.mouse.up();
-  assert.deepEqual([await order(), (await loose())[1], Math.round((await box(tile)).x)], [quiet, 0, Math.round(here.x)]);
+  assert.deepEqual([await order(), (await loose())[1], Math.round((await box(moved)).x)], [quiet, 0, Math.round(here.x)]);
   const anchor = page.locator(`.monde:not([data-monde="${first}"])`).first(), fixed = await box(anchor);
   await drag(here, below);
   await page.getByText("Carte enregistrée").waitFor();
-  const dropped = await box(tile), still = await box(anchor);  // Par rapport à un monde qui n'a pas bougé.
+  const dropped = await box(moved), still = await box(anchor);  // Par rapport à un monde qui n'a pas bougé.
   assert.ok(Math.abs(dropped.x - still.x - below.x + fixed.x) < 3 && Math.abs(dropped.y - still.y - below.y + fixed.y) < 3);
 
   // Au doigt aussi : le monde suit, la carte ne défile pas. Seul Chromium sait simuler ce geste ; ailleurs, la souris le remplace.
   const touch = engine === "chromium" && await page.context().newCDPSession(page);
   const finger = (type, at) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
-  const from = await box(tile), step = (await spots()).find(c => Math.abs(c.y - from.y) < 2 && c.x !== from.x), mouse = await order();
+  const from = await box(moved), step = (await spots()).find(c => Math.abs(c.y - from.y) < 2 && c.x !== from.x), mouse = await order();
   const placed = page.waitForResponse(answer => answer.url().endsWith("/carte/placer"));
   if (touch) {
     await finger("touchStart", from);
@@ -200,7 +216,7 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await page.getByText("déjà occupée par un autre monde").waitFor();
   await enterSpot(["6", "4"]);
   await page.getByText("Carte enregistrée").waitFor();
-  assert.deepEqual(await spotOf(tile), ["6", "4"]);
+  assert.deepEqual(await spotOf(moved), ["6", "4"]);
 
   // Placement automatique : une proposition, annulée puis gardée.
   const chosen = await order();
@@ -212,9 +228,9 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await page.getByRole("link", { name: "Placement automatique" }).click();
   await page.getByRole("button", { name: "Garder cette proposition" }).click();
   await page.getByText("Carte enregistrée").waitFor();
-  assert.notDeepEqual(await spotOf(tile), ["6", "4"]);
-  await page.getByRole("link", { name: "Terminer", exact: true }).click();
-  await page.getByRole("link", { name: "Déplacer les mondes" }).waitFor();
+  assert.notDeepEqual(await spotOf(moved), ["6", "4"]);
+  await page.getByRole("link", { name: "Terminer le déplacement" }).click();
+  await page.locator("a", { hasText: "Déplacer les mondes" }).waitFor({ state: "attached" });
   assert.ok(await page.locator("#dessin .prevu").count() > 0);
   const kept = await order();
   assert.notEqual(mouse, initial);
@@ -236,7 +252,7 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await plain.getByRole("button", { name: "Tracer" }).click();
   await plain.getByRole("button", { name: "Modifier le déplacement" }).click();
   await plain.getByText("Ordre modifié.").waitFor();
-  assert.match(await plain.locator("#entete .envoyer").innerText(), /modifiés depuis l’envoi/);
+  assert.match(await plain.locator("#entete .envoyer").innerText(), /Modifiés depuis l’envoi/);
   for (const screen of ["carte", "bilan", "envoi", "simulation", "joueurs", "equipe", "messages", "simulateur", "fichiers"]) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(new URL(`/${screen}`, page.url()).href);
@@ -290,7 +306,7 @@ test("préparer et envoyer un ordre au doigt, sur un téléphone", async t => {
   assert.equal(await page.locator("#dessin").isVisible(), false);
   await page.locator(".poignee .vers-mi").tap();
   // Le nom de la partie reste à l'écran, le joueur est en tête du menu.
-  assert.ok(await page.locator(".bandeau .partie").isVisible());
+  assert.ok(await page.locator(".partie-etroite").isVisible());
   // Le menu replié mène aux autres écrans, sans dépasser.
   await page.locator(".ouvrir-menu").tap();
   assert.ok(await page.getByRole("link", { name: "Joueurs" }).isVisible());
@@ -299,7 +315,7 @@ test("préparer et envoyer un ordre au doigt, sur un téléphone", async t => {
   assert.ok(await page.getByRole("button", { name: "Se déconnecter" }).isVisible());
   await page.keyboard.press("Escape");
   // Un nom de partie long se réduit, jamais l'écran ne s'élargit, quelle que soit la largeur.
-  await page.evaluate(() => { document.querySelector(".bandeau .partie").textContent = "Une partie au nom vraiment très long";
+  await page.evaluate(() => { document.querySelector(".partie-etroite strong").textContent = "Une partie au nom vraiment très long";
     for (const item of document.querySelectorAll("#entete *")) item.style.letterSpacing = ".08em";  // Comme une police plus large.
   });
   for (const width of [320, 390, 500, 600, 800, 960]) {

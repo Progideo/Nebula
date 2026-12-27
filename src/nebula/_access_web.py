@@ -16,9 +16,12 @@ from secrets import randbelow, token_bytes, token_urlsafe
 from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
+from ._board_icons import icon
+from ._board_style import POLICY, page as board_page
 from ._draft_web import _body
-from ._help import help_body
-from ._page_frame import LOGO
+from ._entry_sky import PLANET, STARS
+from ._help import public_help
+from ._page_frame import LOGO, heading
 from ._report_html import shell
 from ._passwords import MAX_LENGTH, MIN_LENGTH, weakness
 from .access import CONFIRM, RECOVER, SESSION_LIFETIME, AccessStorageError, AccessStore
@@ -26,16 +29,29 @@ from .publication import PlayerAccessDenied
 from .web import _response
 
 _LOG = logging.getLogger("nebula")
-_HEADER = f'<header class="entree"><a class="marque" href="{{home}}">{LOGO}<span>Nebula</span></a></header>'
-_SKY = ('<aside class="ciel"><svg viewBox="0 0 400 300" aria-hidden="true"><ellipse class="orbite" cx="200" cy="150" rx="190" ry="120" transform="rotate(-14 200 150)"/>'
-        '<circle class="astre" cx="200" cy="150" r="78"/><path class="stries" d="M128 122q72 30 144-4M123 142q77 32 154-5M123 162q77 32 154-6M130 184q70 28 140-6M146 206q54 18 108-6"/>'
-        '<ellipse class="anneau" cx="200" cy="150" rx="138" ry="34" transform="rotate(-24 200 150)"/><circle class="lune" cx="316" cy="62" r="9"/></svg>'
-        '<h2>Un tour à la fois.</h2><p>Explorez les mondes voisins, négociez et préparez vos ordres en secret. À chaque échéance, tous les ordres sont joués ensemble.</p></aside>')
+_SKY = (f'<aside class="ciel"><svg class="etoiles" viewBox="0 0 775 670" preserveAspectRatio="xMidYMid slice" aria-hidden="true">{STARS}</svg>'
+        f'<a class="marque" href="{{home}}">{LOGO}<span>Nebula</span></a>'
+        f'<svg class="planete" viewBox="40 135 675 525" aria-hidden="true">{PLANET}</svg>'
+        '<p class="surtitre">Stratégie par correspondance</p><h2>Un tour à la fois.</h2><p>Explorez les mondes voisins, négociez et préparez vos ordres en secret. '
+        'À chaque échéance, tous les ordres sont joués ensemble.</p></aside>')
+_MARK = f'<a class="marque" href="{{home}}">{LOGO}<span>Nebula</span></a>'
 
 
-def _page(title, body, *, home, sky=False):
-    card = f'<main class="enrollment"><section><h1>{title}</h1>{body}</section></main>'
-    return shell(title, _HEADER.format(home=escape(home)) + (f'<div class="accueil">{_SKY}{card}</div>' if sky else card))
+def _welcome(body, *, home):
+    """La page de connexion : le décor à gauche, le formulaire à droite. Sur un petit écran, le formulaire seul (NBL-D502)."""
+    home = escape(home)
+    return shell("Se connecter", f'<body class="acces"><div class="accueil">{_SKY.format(home=home)}<main class="entrer">{_MARK.format(home=home)}<h1>Se connecter</h1>{body}</main></div></body>')
+
+
+def _page(title, body, *, home, lead="", steps="", back=""):
+    """Un écran de compte : une carte, et à côté ce qui se passe ensuite."""
+    beside = f'<aside class="etapes"><h2 class="surtitre">Après réception du lien</h2><ol>{steps}</ol></aside>' if steps else ""
+    return shell(title, f'<body class="acces"><header class="entree">{_MARK.format(home=escape(home))}{back}</header><main class="compte"><h1>{title}</h1>'
+                 f'{f"<p class=\"chapeau muted\">{lead}</p>" if lead else ""}<div class="volets{"" if steps else " seul"}"><section>{body}</section>{beside}</div></main></body>')
+
+
+def _step(name, text):
+    return f'<li><strong>{name}</strong><span class="muted">{text}</span></li>'
 
 
 QUESTION_LIFETIME = 1800  # Secondes pendant lesquelles un formulaire affiché peut être envoyé.
@@ -166,7 +182,7 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
                 signup: bool = False, intro=lambda: "", full=lambda kind: None):
     """Protège `app`. Seule la session décide du compte : un `REMOTE_USER` reçu d'ailleurs est toujours retiré.
 
-    `signup` ouvre la création de compte à toute adresse. `intro` rend le HTML placé au-dessus du formulaire de connexion.
+    `signup` ouvre la création de compte à toute adresse. `intro` rend le HTML placé sous le formulaire de connexion.
     `full` est appelé, avec le type de courriel, quand le plafond du site vient d'arrêter ou d'atteindre ses envois.
     """
     base = urlsplit(base_url)
@@ -186,38 +202,46 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
     if signup:
         asking["/creer-un-compte"] = ("Créer un compte", True)
 
+    back = f'<a class="lien" href="{escape(prefix)}/connexion">{icon("retour")}Revenir à la connexion</a>'
+
     def login_page(notice="", address=""):
-        other = (f'<p>Nouveau joueur ? Vous pouvez {_link(prefix, "/creer-un-compte", "créer un compte")}, '
-                 f'ou d’abord lire {_link(prefix, "/aide", "comment jouer")}.</p>' if signup else "")
-        return page("Se connecter", f'{intro()}{notice}<form method="post" class="order-form" action="{escape(prefix)}/connexion">'
-                     '<label>Votre adresse de courriel <input type="email" name="adresse" autocomplete="username" '
-                     f'maxlength="254" value="{escape(address, quote=True)}" required></label>'
-                     '<label>Mot de passe <input type="password" name="motdepasse" autocomplete="current-password" '
-                     f'maxlength="{MAX_LENGTH}" required></label><button type="submit">Entrer</button></form>{other}'
-                     f'<p>{_link(prefix, "/mot-de-passe-oublie", asking["/mot-de-passe-oublie"][0])}</p>'
-                     '<p class="muted">Vous entriez jusqu’ici par un lien reçu par courriel ? Choisissez votre mot de passe en passant '
-                     f'une fois par « {asking["/mot-de-passe-oublie"][0]} ».</p>', sky=True)
+        create = f'<a class="bouton" href="{escape(prefix)}/creer-un-compte">Créer un compte</a>' if signup else ""
+        learn = f'<p class="aider"><a class="lien" href="{escape(prefix)}/aide">{icon("aide")}Comment jouer</a></p>' if signup else ""
+        return _welcome(f'{notice}<form method="post" action="{escape(prefix)}/connexion">'
+                        '<label>Adresse de courriel <input type="email" name="adresse" autocomplete="username" '
+                        f'maxlength="254" value="{escape(address, quote=True)}" required></label>'
+                        '<label>Mot de passe <input type="password" name="motdepasse" autocomplete="current-password" '
+                        f'maxlength="{MAX_LENGTH}" required></label>'
+                        f'<p><a class="lien" href="{escape(prefix)}/mot-de-passe-oublie">{asking["/mot-de-passe-oublie"][0]} ?</a></p>'
+                        f'<button type="submit">{icon("aller")}Entrer</button></form>{create}{intro()}{learn}'
+                        '<p class="muted ancien">Vous entriez jusqu’ici par un lien reçu par courriel ? Choisissez votre mot de passe en passant '
+                        f'une fois par « {asking["/mot-de-passe-oublie"][0]} ».</p>', home=f"{prefix}/")
 
     def ask_page(path, notice="", address=""):
         title, creation = asking[path]
-        back = f'<p>{_link(prefix, "/connexion", "Revenir à la connexion")}</p>'
+        lead = "Votre adresse reste invisible aux autres joueurs." if creation else "Un lien personnel permet de choisir un nouveau mot de passe."
         if not mail:
             return page(title, '<p>L’envoi des courriels est coupé sur ce site : aucun lien ne peut être demandé ici. Demandez votre lien '
-                         f'à l’organisateur de la partie.</p>{back}')
+                         'à l’organisateur de la partie.</p>', lead=lead, back=back)
         question, token = gate.question()
-        return page(title, f'{notice}<form method="post" class="order-form" action="{escape(prefix)}{path}">'
-                     '<label>Votre adresse de courriel <input type="email" name="adresse" autocomplete="email" '
+        steps = (_step("Ouvrez le courriel", "Suivez le lien à usage unique.")
+                 + _step("Choisissez un mot de passe", f"Prévoyez au moins {MIN_LENGTH} caractères et saisissez le mot de passe deux fois.")
+                 + (_step("Rejoignez une partie", "Choisissez un pseudonyme propre à la partie lors de l’inscription.") if creation else
+                    _step("Reprenez vos parties", "Rien n’y change : seul votre mot de passe est remplacé.")))
+        return page(title, f'{notice}<form method="post" action="{escape(prefix)}{path}">'
+                     '<label>Adresse de courriel <input type="email" name="adresse" autocomplete="email" '
                      f'maxlength="254" value="{escape(address, quote=True)}" required></label>'
-                     f'<label>{escape(question)} Répondez en chiffres. <input type="text" name="reponse" inputmode="numeric" '
-                     'maxlength="2" autocomplete="off" required></label>'
+                     f'<label>{escape(question)} <input class="court" type="text" name="reponse" inputmode="numeric" '
+                     'maxlength="2" autocomplete="off" required><small>Répondez en chiffres.</small></label>'
                      f'<input type="hidden" name="jeton" value="{escape(token, quote=True)}">'
                      # Champ piège : invisible et hors du parcours au clavier, seul un robot le remplit.
                      '<p hidden><label>Ne rien écrire ici <input type="text" name="site" tabindex="-1" autocomplete="off"></label></p>'
-                     '<button type="submit">Recevoir un lien</button></form><p class="muted">Un courriel vous apporte un lien pour choisir '
-                     f'votre mot de passe.{" Les autres joueurs ne voient jamais votre adresse. Une fois connecté, l’écran « Mon compte » dit ce que le site garde et permet de supprimer le compte." if creation else ""}</p>{back}')
+                     f'<button type="submit">{icon("envoyer")}Recevoir un lien</button></form><p class="muted">Vous recevrez un lien personnel pour choisir '
+                     f'votre mot de passe.{" Une fois connecté, l’écran « Mon compte » dit ce que le site garde et permet de supprimer le compte." if creation else ""}</p>',
+                    lead=lead, steps=steps, back=back)
 
     def choose_page(token, address, notice=""):
-        return page("Choisissez votre mot de passe", f'{notice}<form method="post" class="order-form" action="{escape(prefix)}/entrer">'
+        return page("Choisissez votre mot de passe", f'{notice}<form method="post" action="{escape(prefix)}/entrer">'
                      f'<input type="hidden" name="jeton" value="{escape(token, quote=True)}">{_new_password(address)}'
                      '<button type="submit">Enregistrer et entrer</button></form>')
 
@@ -225,9 +249,9 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
         current = ('<label>Mot de passe actuel <input type="password" name="actuel" autocomplete="current-password" '
                    f'maxlength="{MAX_LENGTH}" required></label>' if known else '<input type="hidden" name="actuel" value="">')
         return page("Changer de mot de passe" if known else "Choisir un mot de passe",
-                     f'{notice}<form method="post" class="order-form" action="{escape(prefix)}/mot-de-passe">{current}'
-                     f'{_new_password(address)}<button type="submit">Enregistrer</button></form><p class="muted">Vos autres appareils '
-                     f'seront déconnectés.</p><p>{_link(prefix, "/", "Revenir au jeu")}</p>')
+                     f'{notice}<form method="post" action="{escape(prefix)}/mot-de-passe">{current}'
+                     f'{_new_password(address)}<button type="submit">Enregistrer</button></form>', lead="Vos autres appareils seront déconnectés.",
+                    back=f'<a class="lien" href="{escape(prefix)}/">{icon("retour")}Revenir au jeu</a>')
 
     def session_of(environ):
         # Pas de `SimpleCookie` : un cookie mal formé d'un site voisin lui ferait ignorer celui-ci.
@@ -249,8 +273,8 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
         method, path = environ["REQUEST_METHOD"], environ.get("PATH_INFO")
         environ = {key: value for key, value in environ.items() if key != "REMOTE_USER"}
 
-        def reply(page, status="200 OK", location=None, start=start_response):
-            return _response(start, status, page, method=method, forms=True, location=location)
+        def reply(page, status="200 OK", location=None, start=start_response, policy=None):
+            return _response(start, status, page, method=method, forms=True, location=location, policy=policy)
 
         def enter(session):
             return reply("", "303 See Other", f"{prefix}/", setting(start_response, session, int(SESSION_LIFETIME.total_seconds())))
@@ -265,7 +289,10 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
         if path == "/aide" and signup and method in ("GET", "HEAD"):  # Lisible avant de créer un compte.
             session = session_of(environ)
             if session is None or store.account(session) is None:
-                return reply(page("Comment jouer", help_body() + f'<p>{_link(prefix, "/connexion", "Revenir à la connexion")}</p>'))
+                return reply(board_page("Comment jouer à Nebula", (
+                    f'<body class="page"><header id="entete" class="public"><div class="barre"><a class="marque" href="{prefix}/connexion" aria-label="Nebula">{LOGO}<span>Nebula</span></a>'
+                    f'<a class="bouton" href="{prefix}/connexion">Se connecter</a></div></header><main>'
+                    f'{heading("Comment jouer à Nebula", lead="Jeu de stratégie au tour par tour, par correspondance.")}{public_help()}</main></body>')), policy=POLICY)
         if not public:
             session = session_of(environ)
             account = store.account(session) if session is not None else None

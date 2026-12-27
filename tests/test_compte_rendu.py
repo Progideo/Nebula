@@ -10,6 +10,7 @@ import parties_entieres_mesure as whole
 from nebula import turn_account as accounts
 from nebula._account_html import REASONS, OTHER_REASON, _losses, order_text, reason_text, sentence
 from nebula._board_paths import distances
+from nebula._draft_html import order_words
 from nebula._draft_route import graph_of
 from nebula.coloniser import COMPLETE_PROFILE, Action, Event, Order, Outcome, RouteOrder
 from nebula.fallback import UNFORESEEN
@@ -302,8 +303,20 @@ class TextTests(unittest.TestCase):
         order = Order("o1", "Noé", Action.LOAD_MP, "7", None, 6)
         text = lambda done, amount=6: order_text(OrderAccount(replace(order, amount=amount), "13", True, done=done), before)
         self.assertIn("4 seulement sur 6 demandés", text(4))
-        self.assertNotIn("<small>", text(6))
+        self.assertNotIn("seulement", text(6))
         self.assertIn("4 au total", text(4, None))
+
+    def test_un_ordre_en_deux_lignes(self):
+        """Ce qui est fait, puis où et combien : la même phrase au brouillon, à la simulation et au compte rendu (NBL-D502)."""
+        view = Knowledge("p", "Noé", 1, 3, (WorldIntel("4", 1, (), None, None),), (OwnPosturedFleet("7", "4", 9, 0, 0, True),), ())
+        for order, words in ((Order("o1", "Noé", Action.MOVE, "7", "9"), ("Déplacer la flotte 7", "Du monde 4 au monde 9")),
+                             (RouteOrder("o1", "Noé", Action.ROUTE, "7", path=("5", "9")), ("Déplacer la flotte 7", "Du monde 4 au monde 9, par 5")),
+                             (Order("o1", "Noé", Action.BUILD_VC, "4", "7", 3), ("Construire 3 VC", "Flotte 7 · monde 4")),
+                             (RouteOrder("o1", "Noé", Action.ROUTE, "8", path=("9",)), ("Déplacer la flotte 8", "Départ inconnu, au monde 9")),
+                             (Order("o1", "Noé", Action.BUILD_VP, "4", None, 1), ("Construire 1 VP", "Monde 4")),
+                             (Order("o1", "Noé", Action.BUILD_INDUSTRY, "4", None, 1), ("Construire 1 industrie", "Monde 4"))):
+            with self.subTest(words):
+                self.assertEqual(order_words(view, order), words)
 
 
 class ReachTests(unittest.TestCase):

@@ -27,7 +27,7 @@ a { color: var(--accent); text-underline-offset: .18em; }
 a:focus-visible, .map:focus-visible { outline: 3px solid #ffc478; outline-offset: 3px; }
 h1, h2, h3, p { margin: 0 0 .65rem; }
 h1 { font-size: clamp(1.5rem, 3vw, 2.2rem); }
-h2 { font-size: 1.25rem; }
+h2 { font-size: 1.3rem; font-weight: 650; }
 h3 { font-size: 1rem; }
 ul { margin: 0 0 .9rem; padding-left: 1.2rem; }
 li + li { margin-top: .25rem; }
@@ -36,18 +36,64 @@ header, section, aside { background: var(--panel); border: 1px solid var(--borde
   border-radius: .75rem; padding: 1rem; }
 header { margin-bottom: 1.4rem; justify-content: space-between; }
 header strong { color: var(--accent); }
-.marque { display: inline-flex; align-items: center; gap: .6rem; font-size: 1.3rem; font-weight: 750; color: #edf5fb; text-decoration: none; }
-.logo { width: 2.6rem; height: 2.1rem; fill: var(--accent); flex: none; }
-.logo ellipse { fill: none; stroke: var(--accent); stroke-width: 1.6; }
-header.entree { background: none; border: 0; padding: .4rem 0; }
-.accueil { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 2rem; align-items: center; min-height: 75vh; }
-.accueil main { width: 100%; }
-.ciel { background: none; border: 0; }
-.ciel svg { width: 100%; max-height: 50vh; fill: none; }
-.ciel .astre { fill: #15345a; } .ciel .stries { stroke: #6de8dc; stroke-width: 5; stroke-opacity: .55; stroke-linecap: round; }
-.ciel .anneau { stroke: #6de8dc; stroke-width: 2.5; } .ciel .orbite { stroke: #2f4861; stroke-width: 1.5; } .ciel .lune { fill: #ffc478; }
-.ciel h2 { font-size: 2rem; }
-@media (max-width: 60rem) { .accueil { display: block; min-height: 0; } .ciel { display: none; } }
+.marque { display: inline-flex; align-items: center; gap: .8rem; font-size: 1.5rem; font-weight: 750; color: #edf5fb; text-decoration: none; }
+.logo { width: 2.9rem; height: 2.35rem; fill: var(--accent); flex: none; }
+.logo ellipse { fill: none; stroke: var(--accent); stroke-width: 1.6; } .logo .ombre { stroke: #091220; stroke-width: 4; } .logo path { fill: #f1f5ff; }
+/* Avant la connexion (NBL-D502) : accueil en deux moitiés, puis les écrans de compte. */
+body.acces { max-width: none; min-height: 100vh; padding: 0; }
+.surtitre { margin: 0; color: var(--accent); font: 600 .84rem/1.5 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace; letter-spacing: .1em; text-transform: uppercase; }
+.surtitre.muted { color: var(--muted); }
+.acces form { display: grid; gap: 1.6rem; margin: 0; }
+.acces form p { margin: 0; }
+.acces label { display: grid; gap: .5rem; font-weight: 600; min-width: 0; }
+.acces input { width: 100%; min-width: 0; min-height: 3.1rem; padding: .5rem .9rem; font: inherit; font-weight: 400; color: inherit; background: #060d19; border: 1px solid #46607a; border-radius: .6rem; }
+.acces input[readonly] { color: var(--muted); }
+.acces .court { width: min(100%, 19rem); }
+.acces label small { font-weight: 400; font-size: .95rem; color: var(--muted); }
+.acces :is(button, .bouton) { display: flex; width: 100%; min-height: 3.25rem; padding: .5rem 1rem; align-items: center; justify-content: center; gap: .6rem; font: inherit; font-weight: 650; text-decoration: none;
+  color: #091220; background: var(--accent); border: 1px solid var(--accent); border-radius: .6rem; cursor: pointer; }
+.acces .bouton { color: #edf5fb; background: var(--tile); border-color: #46607a; }
+.acces :is(button, .bouton):hover { filter: brightness(1.1); }
+.acces :is(input, button):focus-visible { outline: 3px solid #ffc478; outline-offset: 2px; }
+.lien { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; text-decoration: none; }
+.lien:hover { text-decoration: underline; }
+.acces .icone { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.acces .marque { font-size: 1.5rem; }
+.accueil { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 6fr); min-height: 100vh; }
+.ciel { position: relative; display: flex; flex-direction: column; padding: clamp(1.5rem, 2.6vw, 2.75rem) clamp(1.5rem, 4vw, 4rem) clamp(1.5rem, 3vw, 3.25rem); overflow: hidden; background: #060d19; border: 0; border-radius: 0; }
+.ciel > * { position: relative; }
+.ciel svg:not(.logo) { fill: none; stroke-linecap: round; }
+.ciel .etoiles { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ciel .planete { flex: 1 1 24rem; width: 100%; min-height: 18rem; margin: -1rem 0 .5rem; }
+.ciel h2 { margin: .5rem 0 .6rem; font-size: clamp(2rem, 3.1vw, 2.8rem); line-height: 1.15; }
+.ciel p:last-child { max-width: 40rem; margin: 0; font-size: 1.12rem; color: var(--muted); }
+.entrer { display: flex; flex-direction: column; justify-content: center; width: 100%; max-width: 37rem; margin: 0 auto; padding: 2rem clamp(1.25rem, 4vw, 3.5rem); }
+.entrer > .marque { display: none; }
+.entrer h1 { margin-bottom: 1.8rem; font-size: clamp(1.9rem, 2.7vw, 2.4rem); }
+.entrer .bouton { margin-top: .9rem; }
+.ouvertes { margin-top: 2rem; padding: 1.7rem 0 0; background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+.ouvertes h2 { margin-bottom: .8rem; }
+.ouvertes ul { margin: 0; padding: 0; list-style: none; }
+.ouvertes li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; margin: 0; padding: .4rem 0; }
+.ouvertes li strong { font-weight: 600; }
+.ouvertes p { margin: .7rem 0 0; }
+.entrer .aider { margin: 1.4rem 0 0; }
+header.entree { flex-wrap: nowrap; margin: 0; padding: clamp(1rem, 2.4vw, 2rem) clamp(1rem, 3.7vw, 3.3rem); background: none; border: 0; }
+.compte { max-width: 80rem; margin: 0 auto; padding: clamp(1rem, 4vw, 4rem) clamp(1rem, 3vw, 2.5rem) 3rem; }
+.compte h1 { margin-bottom: .3rem; font-size: clamp(1.8rem, 2.7vw, 2.4rem); }
+.compte .chapeau { margin-bottom: clamp(1.4rem, 3.4vw, 3rem); font-size: 1.12rem; }
+.compte .volets { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); align-items: stretch; gap: clamp(1rem, 2.4vw, 2rem); }
+.compte .volets.seul { grid-template-columns: minmax(0, 45rem); }
+.compte .volets > * { padding: clamp(1.25rem, 3.2vw, 3rem) clamp(1.1rem, 2.8vw, 2.4rem); }
+.compte .volets > section > * + * { margin-top: 1.6rem; }
+.etapes ol { display: grid; gap: 1.6rem; margin: 1.6rem 0 0; padding: 0; list-style: none; }
+.etapes li { margin: 0; }
+.etapes li strong { display: block; margin-bottom: .2rem; font-size: 1.15rem; font-weight: 600; }
+@media (max-width: 60rem) {
+  .accueil { display: block; min-height: 0; } .ciel { display: none; } .entrer { justify-content: flex-start; padding-top: 1.2rem; } .entrer > .marque { display: inline-flex; margin-bottom: 1.8rem; }
+  .compte .volets { grid-template-columns: minmax(0, 1fr); } .acces form { gap: 1.2rem; }
+}
+@media (max-width: 30rem) { header.entree .lien { font-size: .92rem; } }
 .intro { margin-bottom: 1rem; }
 .muted, dt, .legend { color: var(--muted); }
 .columns { display: grid; align-items: start; grid-template-columns:

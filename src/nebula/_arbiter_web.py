@@ -18,7 +18,7 @@ from ._deposit_html import _time
 from ._diplomacy_html import referee_thread
 from ._draft_html import _hidden
 from ._draft_web import _body, _params
-from ._page_frame import sign_out, top_bar, unread
+from ._page_frame import action_link, banner, heading, sign_out, top_bar, unread
 from ._replay_web import replay_screen
 from .access import AccessStorageError
 from .annexes import MAX_TEXT, AnnexError, Annexes
@@ -73,11 +73,11 @@ class ArbiterPages:
         if path == "/" and not query:
             return "303 See Other", "", f"{base}/revoir"
         if path == "/revoir":
-            title, body = replay_screen(self._source, self._source.observe, base, query, latest)
+            title, head, body = replay_screen(self._source, self._source.observe, base, query, latest)
             return "200 OK", self._screen(base, game, "revoir", title, (
                 "" if self._source.open_deadline() is None else
-                f'<p class="condition">Partie en cours : ce que vous lisez ici est secret pour les joueurs. Les ordres du tour {latest + 1} '
-                "se liront une fois ce tour joué.</p>") + body), None
+                banner("archive", "Ce que vous lisez ici est secret pour les joueurs", f"Les ordres du tour {latest + 1} se liront une fois ce tour joué."))
+                + body, **head), None
         if path == "/messages":
             asked = _params(query, 1024)
             code = asked.pop("avis", None)
@@ -149,14 +149,14 @@ class ArbiterPages:
             f'<div class="detail-joueur"><p class="vers-liste"><a href="{base}/messages">← Liste des joueurs</a></p>{detail}</div></div></div>'))
 
     def _writing(self, base: str, account: str, game: str, title: str, to: tuple[str, str], said: str, letters, name: str, told: str) -> str:
-        return (f'<section><h2>{escape(title)}</h2>{said}{referee_thread(letters, name)}'
+        return (f'<section class="conversation"><h2>{escape(title)}</h2>{said}{referee_thread(letters, name)}'
                 f'<form method="post" action="{base}/messages">{_hidden("jeton", self._token(account, game))}{_hidden(*to)}'
                 f'<label>Votre message à {escape(name)} <textarea name="message" rows="4" maxlength="{MAX_TEXT}" required></textarea></label>'
-                f'<button class="principal">Envoyer à {escape(name)}</button></form><p class="muted">Signé « Arbitre », jamais de votre nom ni de votre adresse. {told}</p></section>')
+                f'<div class="fin-formulaire"><button class="principal">{icon("envoyer")}Envoyer à {escape(name)}</button></div></form><p class="muted">Signé « Arbitre », jamais de votre nom ni de votre adresse. {told}</p></section>')
 
     # -------------------------------------------------------------------------------------------------- cadre
 
-    def _screen(self, base: str, game: str, active: str, title: str, body: str) -> str:
+    def _screen(self, base: str, game: str, active: str, title: str, body: str, **head) -> str:
         waiting = sum(m.from_player and not m.read for m in self._annexes.referee_messages(game))
         deadline = self._source.open_deadline()
         state = "Partie terminée" if deadline is None else (
@@ -168,4 +168,4 @@ class ArbiterPages:
         bar = top_bar(f"{base}/revoir", links, strip=strip, alert=bool(waiting),
                       leave=f'<p class="qui replie"><strong>Arbitre</strong> · {escape(self._label)}</p>'
                             f'<a class="rentrer" href="{self._home}/">{icon("retour")}Mes parties</a>' + sign_out(self._home, " replie"))
-        return page(title, f'<body class="page">{bar}<main><h1>{escape(title)}</h1>{body}</main></body>')
+        return page(title, f'<body class="page">{bar}<main>{heading(title, **head)}{body}</main></body>')

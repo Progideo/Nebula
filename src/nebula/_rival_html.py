@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from html import escape
 from typing import Optional
 
+from ._board_icons import icon
 from ._board_paths import world_order
 from ._combat_turn import _ATTACK, _DEFENCE
 from ._report_html import _trail, foreign_fleet_text
@@ -37,6 +38,16 @@ def followed(desk, name: str) -> tuple[Optional[int], tuple[Sighting, ...]]:
             if trail.owner == name:
                 seen.setdefault(trail.fleet, Sighting(turn, trail.fleet, trail.world, _trail(trail)))
     return met, tuple(sorted(seen.values(), key=lambda s: (-s.turn, world_order(s.fleet))))
+
+
+def first_meetings(desk) -> dict[str, int]:
+    """Le tour où chaque joueur a été rencontré, relu dans les comptes rendus déjà publiés."""
+    met: dict[str, int] = {}
+    for turn in range(desk.first, desk.view.turn + 1):
+        report = desk.report if turn == desk.view.turn else desk.read(turn)
+        for name in report.knowledge.encounters:
+            met.setdefault(name, turn)
+    return met
 
 
 def clues(desk, name: str) -> list[str]:
@@ -100,19 +111,19 @@ def grant_fields(desk, name: str) -> str:
     held = desk.grants.get(name, frozenset())
     boxes = "".join(f'<label><input type="checkbox" name="accord_{key}" value="oui"{" checked" if key in held else ""}> {text}</label>'
                     for key, text in GRANTS.items())
-    return f'<fieldset class="large accords"><legend>Ce joueur m’a dit qu’il</legend>{boxes}</fieldset>'
+    return f'<fieldset class="accords"><legend>{escape(name)} m’a dit qu’il…</legend>{boxes}<p class="muted">Ces indications restent privées. Elles ne confirment aucun accord en jeu.</p></fieldset>'
 
 
 def rival_body(desk, name: str) -> str:
     """Ce que mes rapports disent de ce joueur. Les notes et les déclarations ont leurs propres onglets, sur l'écran « Joueurs »."""
     note = desk.player_notes.get(name, PlayerNote())
-    met, seen = followed(desk, name)
-    facts = [f"rencontré au tour {met:02d}" if met is not None else "pas encore rencontré"]
-    if note.role is not None and not desk.cruel:
-        facts.append(f"{note.role.capitalize()}, d’après vos notes")
+    _, seen = followed(desk, name)
+    guess = f'<p class="muted">{escape(note.role.capitalize())}, d’après vos notes.</p>' if note.role is not None and not desk.cruel else ""
+    fold = lambda title, body: f'<details class="deplier" open><summary>{icon("chevron", "chevron")}{title}</summary>{body}</details>'
     hints = "".join(f"<li>{escape(text)}</li>" for text in clues(desk, name))
-    return (f'<p class="muted">{escape(" · ".join(facts))}</p><h3>Ses mondes connus</h3>{_worlds(desk, name)}<h3>Ses flottes vues</h3>{_fleets(desk, name, seen)}'
-            f'<h3>Sa force</h3>{_levels(desk, name, note)}{f"<h3>Indices sur sa classe</h3><ul>{hints}</ul>" if hints else ""}')
+    return (f'<h3>Mondes connus</h3>{_worlds(desk, name)}{fold("Dernières observations des flottes", _fleets(desk, name, seen))}'
+            f'{fold("Force et indices sur la classe", _levels(desk, name, note) + guess + (f"<ul>{hints}</ul>" if hints else ""))}'
+            '<p class="muted">Les observations anciennes restent datées. Vos estimations figurent dans vos notes.</p>')
 
 
 def read_grants(form: dict[str, str]) -> Optional[str]:

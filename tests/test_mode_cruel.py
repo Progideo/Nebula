@@ -135,14 +135,15 @@ class PlayedTests(test_lobby.SiteCase):
         admin, player = self.login(test_lobby.ADMIN), self.login("j0@exemple.test")
         home = self.call("/", cookie=player)["body"]
         self.assertLess(home.index("Partie n° 1"), home.index("CRUEL n° 1"))
-        form = home[home.index("CRUEL n° 1"):]
+        self.assertIn(f'href="/inscription?partie={CRUEL}"', home)
+        form = self.call("/inscription", cookie=player, query=f"partie={CRUEL}")["body"]
         self.assertIn("tous Empereurs", form)
         self.assertNotIn("classe1", form)
         self.assertNotIn("tour_final", form)
         self.assertEqual(self.post(player, "/inscription", partie="1", pseudonyme="Joueur 0")["status"], 400)  # Il manque les classes.
         self.assertEqual(self.post(player, "/inscription", partie=str(CRUEL), pseudonyme="Joueur 0")["headers"]["Location"], "/?avis=inscrit")
         listing = self.call("/admin", cookie=admin)["body"]
-        self.assertRegex(listing, r"CRUEL n° 1</a></td><td>CRUEL</td>")
+        self.assertRegex(listing, r"CRUEL n° 1</th><td>CRUEL</td>")
         page = self.call("/admin/partie", cookie=admin, query=f"id={CRUEL}")["body"]
         self.assertIn("dès qu’elle réunit 8 joueurs", page)
         self.assertIn("Forcer le départ avec 1 joueur et 7 absents", page)
@@ -151,7 +152,7 @@ class PlayedTests(test_lobby.SiteCase):
         self.assertEqual(self.site.launch(), [CRUEL])
         base = f"/partie/{CRUEL}"
         board = self.call(f"{base}/carte", cookie=player)["body"]
-        self.assertIn(f"Ordres du tour 01 sur {CRUEL_TURNS}", board)
+        self.assertIn(f"Ordres T01 / {CRUEL_TURNS}", board)
         self.assertNotIn(f'href="{base}/messages"', board)
         for closed in ("mettre_flotte_en_", "annuler_embuscade", "offrir_"):
             self.assertNotIn(closed, board)
@@ -195,7 +196,7 @@ class PlayedTests(test_lobby.SiteCase):
         self.assertEqual([game.id for game, _ in self.lobby.history(self.account("j20"))], [CRUEL])
         self.assertEqual(self.lobby.public_results(), [])
         past = self.call("/historique", cookie=player)["body"]
-        self.assertIn("(tous Empereurs)", past)
+        self.assertIn("CRUEL n° 1</a> · tous Empereurs", past)
         self.assertIn("que les parties standard publiques", past)
 
 

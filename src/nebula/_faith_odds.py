@@ -5,6 +5,7 @@ from html import escape
 from itertools import product
 from typing import Optional
 
+from ._board_icons import icon
 from ._board_html import url
 from .conversion import faith_probabilities, standing_faiths
 from .knowledge import CONVERTED_DETAILS, ROBOT_DETAILS, OwnPosturedFleet
@@ -81,12 +82,12 @@ def section(base: str, values: dict[str, int], asked: bool) -> str:
     field = lambda name, label, low, high: (f'<label>{label} <input type="number" name="{name}" min="{low}" max="{high}" '
                                             f'value="{values[name]}" required></label>')
     fields = [field(*row[:4]) for row in FIELDS]
-    return ('<section id="conversion"><h2>Chances de conversion</h2><p>Quatre unités font un converti : les convertis déjà présents, les VC des flottes en '
+    return ('<div id="conversion"><p>Quatre unités font un converti : les convertis déjà présents, les VC des flottes en '
             'guerre du Missionnaire et, sur son propre monde, les VP. Le reste de la division donne une chance de plus. Un monde dont toute la population est convertie passe à sa Foi. Les robots ne se convertissent pas.</p>'
             f'<form method="get" class="simulateur" action="{base}/simulateur#conversion"><input type="hidden" name="calcul" value="conversion">'
-            f'<fieldset><legend>Monde et Foi A</legend>{"".join(fields[:3])}</fieldset>'
-            f'<fieldset><legend>Foi rivale, s’il y en a une</legend>{"".join(fields[3:])}</fieldset>'
-            f'<button class="principal">Calculer</button></form>{result(values) if asked else ""}</section>')
+            f'<div class="deux moitie"><section class="camp-a"><h2>{icon("population")}Monde et Foi A</h2><div class="champs trois">{"".join(fields[:3])}</div></section>'
+            f'<section class="camp-b"><h2>{icon("population")}Foi rivale, s’il y en a une</h2><div class="champs trois">{"".join(fields[3:])}</div></section></div>'
+            f'<div class="lancer"><button class="principal">{icon("recherche")}Calculer</button></div></form>{result(values) if asked else ""}</div>')
 
 
 def link_values(desk, world) -> Optional[dict[str, int]]:

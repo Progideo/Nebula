@@ -8,22 +8,22 @@ from ._account_html import account_body
 from ._board_html import (
     SHEET, header, map_section, map_tools, notice, order_list, order_row, plural, reminder_list, url,
 )
-from ._board_icons import icon
+from ._board_icons import icon, planet
 from ._board_map import Scene
 from ._board_paths import dangers, world_order
 from ._board_style import page
 from ._combat_turn import _ATTACK, _DEFENCE
 from ._deposit_html import _time
-from ._diplomacy_html import _conversation, _label as _room_label, _room_link, _start, referee_thread
+from ._diplomacy_html import _conversation, _label as _room_label, _room_link, initial, _start, referee_thread
 from ._forecast_html import forecast_body
 from ._draft_html import _ACTIONS, _controls, _hidden, _message
 from ._help import help_body
-from ._page_frame import tabs, unread
+from ._page_frame import action_link, banner, chip, heading, tabs, unread
 from ._player_map import world_status
 from ._team import share_form
 from ._report_html import foreign_fleet_text, own_fleet_text, world_facts
 from ._faith_odds import section as conversion_section
-from ._rival_html import grant_fields, rival_body
+from ._rival_html import first_meetings, grant_fields, rival_body
 from ._sheets import received_list
 from .annexes import MAX_TEXT, TRUST, PlayerNote
 from .coloniser import CATALOGUE, DIRECTIONAL_DECLARATIONS, Action
@@ -37,8 +37,23 @@ from .suggestions import owned_worlds
 DECLARE_ALL = (Action.GRANT_LOAD_MP, Action.GRANT_LOAD_POPULATION, Action.GRANT_UNLOAD_POPULATION)
 
 
-def _screen(desk, active: str, title: str, body: str, code: Optional[str] = None) -> str:
-    return page(title, f'<body class="page">{header(desk, active)}<main><h1>{escape(title)}</h1>{notice(code)}{body}</main></body>')
+def _screen(desk, active: str, title: str, body: str, code: Optional[str] = None, *, above: str = "", **head) -> str:
+    """`above` : ce qui passe avant le titre ; `head` : le reste du haut d'écran, voir `heading`."""
+    return page(title, f'<body class="page">{header(desk, active)}<main>{above}{heading(title, **head)}{notice(code)}{body}</main></body>')
+
+
+def _tools(desk, active: str) -> str:
+    """Les outils partagent une même rangée : combat, conversion, fichiers, aide, et la simulation du tour."""
+    screens = [("combat", "Combat", "/simulateur"), ("conversion", "Conversion", "/simulateur?calcul=conversion"), ("fichiers", "Fichiers", "/fichiers"), ("aide", "Aide", "/aide")]
+    links = "".join(f'<a href="{desk.base}{path}"{" aria-current=\"page\"" if key == active else ""}>{text}</a>'
+                    for key, text, path in screens if key != "conversion" or not desk.cruel)
+    whole = action_link(f"{desk.base}/simulation", "Simuler le tour complet", "recherche") if desk.context is not None else ""
+    return f'<nav class="sous-ecrans" aria-label="Outils"><div>{links}</div>{whole}</nav>'
+
+
+def _fold(title: str, body: str, *, style: str = "", opened: bool = False) -> str:
+    """Une partie secondaire de l'écran, à déplier."""
+    return f'<details class="deplier{f" {style}" if style else ""}"{" open" if opened else ""}><summary>{icon("chevron", "chevron")}{title}</summary>{body}</details>'
 
 
 def _rank(position: int) -> str:
@@ -74,30 +89,47 @@ def progress_table(standings) -> str:
 
 def standings_page(desk, standings) -> str:
     """Écran de fin : vainqueur, classement complet, et les points de chacun tour après tour (NBL-D419)."""
-    return _screen(desk, "classement", "Partie terminée", (
-        f'<section><p class="avis ok" role="status">{escape(winners(standings))}</p>'
-        f'<h2>Classement final</h2>{standings_table(standings, desk.view.player)}'
+    first, own = [s for s in standings if s.position == 1], next((s for s in standings if s.player == desk.view.player), None)
+    title = (f"{escape(first[0].player)} remporte la partie" if len(first) == 1 else f"{escape(' et '.join(s.player for s in first))} gagnent ex æquo")
+    mine = ("" if own is None else f"Vous gagnez avec {own.total} points." if own in first else f"Vous terminez {_rank(own.position)} avec {own.total} points.")
+    return _screen(desk, "classement", "Classement final", (
+        f'<div class="deux large"><section>{standings_table(standings, desk.view.player)}'
         '<p class="muted">Deux joueurs au même total partagent la même place.</p></section>'
-        f'<section><h2>Points tour après tour</h2>{progress_table(standings)}</section>'
-        f'<section><h2>Revoir la partie</h2><p><a class="bouton" href="{desk.base}/revoir?tour=0">L’univers, chaque monde, les ordres et les comptes rendus de tous, tour par tour</a></p>'
-        f'<p><a href="{desk.base}/carte">Ma carte du dernier tour</a> · '
-        f'<a href="{desk.base}/bilan">Mes comptes rendus, tour par tour</a></p></section>'))
+        f'<section class="vainqueur"><div class="ciel-etoile">{planet("ambre")}</div><h2>{title}</h2><p class="muted">{mine or escape(winners(standings))}</p>'
+        f'<div class="gros-boutons">{action_link(f"{desk.base}/revoir?tour=0", "Revoir la partie", "historique", "bouton principal")}</div>'
+        f'<ul class="liens"><li>{action_link("#points", "Points tour après tour", "chevron")}</li>'
+        f'<li>{action_link(f"{desk.base}/carte", "Ma carte du dernier tour", "carte")}</li>'
+        f'<li>{action_link(f"{desk.base}/bilan", "Mes comptes rendus", "rapport")}</li></ul></section></div>'
+        f'<section id="points"><h2>Points tour après tour</h2>{progress_table(standings)}</section>'),
+        lead=f"{escape(desk.view.game)} / {plural(len(standings[0].history), 'tour')} / {plural(len(standings), 'joueur')}")
 
 
-def replay_page(desk, title: str, body: str) -> str:
-    return _screen(desk, "revoir", title, body)
+def replay_page(desk, title: str, body: str, **head) -> str:
+    return _screen(desk, "revoir", title, body, **head)
 
 
 def account_page(desk) -> str:
-    return _screen(desk, "bilan", f"Compte rendu du tour {desk.view.turn:02d}", account_body(desk))
+    turn, live = desk.view.turn, desk.current
+    step = lambda n, text, picture: action_link(f"{desk.base}/bilan?tour={n}", text, picture, "bouton")
+    actions = step(turn - 1, "Tour précédent", "retour") if turn > desk.first else ""
+    if live:
+        actions += action_link(desk.link(), f"Voir la carte T{turn:02d}", "carte", "bouton principal")
+    else:
+        actions += (step(turn + 1, "Tour suivant", "aller") if turn + 1 < desk.latest else "") + action_link(desk.link(), f"Carte T{turn:02d}", "carte", "bouton")
+        actions += action_link(f"{desk.base}/bilan", f"Revenir au rapport T{desk.latest:02d}", "aller", "bouton principal")
+    past = "" if live else banner("archive", f"Archive T{turn:02d} · Lecture seule",
+                                  f"Vous consultez vos observations du tour {turn:02d}. Le dernier rapport publié est celui du tour {desk.latest:02d}.")
+    return _screen(desk, "bilan", f"Compte rendu du tour {turn:02d}", past + account_body(desk), mark=chip("Publié", "ok", "coche") if live else "", actions=actions)
 
 
 def help_page(desk) -> str:
-    return _screen(desk, "aide", "Comment jouer", help_body(desk.role, cruel=desk.cruel))
+    return _screen(desk, "aide", "Comment jouer", help_body(desk.role, cruel=desk.cruel), above=_tools(desk, "aide"),
+                   lead="Aide pour votre partie" + (f" / {escape(desk.role.capitalize())}" if desk.role else ""))
 
 
 def forecast_page(desk, found) -> str:
-    return _screen(desk, "simulation", f"Simuler le tour {desk.view.turn + 1:02d}", forecast_body(desk, found))
+    return _screen(desk, "simulation", f"Simulation du tour {desk.view.turn + 1:02d}", forecast_body(desk, found),
+                   actions=action_link(desk.link(voir="ordres"), "Modifier mes ordres", "retour", "bouton"))
 
 
 # ---------------------------------------------------------------------------------------------------- envoi
@@ -108,39 +140,51 @@ def _exact(at) -> str:
     return f"{at.astimezone(timezone.utc):%H:%M:%S} UTC"
 
 
+def _outcome(desk, count: int, errors, rejected) -> str:
+    """Le bandeau du haut : ce que la clôture retiendra si le joueur s'arrête là."""
+    receipt = desk.context.receipt
+    kept = "" if receipt is None else f"l’envoi de la version {receipt.revision} ({plural(receipt.order_count, 'ordre')})"
+    if rejected is not None:
+        return ('<div class="avis blocking" role="alert">' + icon("alerte") + '<div><strong>Envoi refusé</strong><p>Votre envoi précédent, s’il existe, reste valable.</p>'
+                f'<ul>{"".join(_message(d) for d in rejected.diagnostics if d.severity == "erreur")}</ul></div></div>')
+    if not desk.open:
+        return banner("archive", f"Tour {desk.context.number:02d} clos", "Les ordres ne peuvent plus changer. " + (f"C’est {kept} qui compte." if kept else "Vous n’avez rien envoyé."))
+    if receipt is None:
+        return banner("blocking", "Rien d’envoyé", f"{plural(count, 'ordre')} au brouillon. Sans envoi, rien ne sera joué à la clôture.")
+    if desk.sent == "modifie":
+        return banner("condition", "Vous avez modifié votre brouillon", f"Si vous ne renvoyez rien, seul {kept} sera pris en compte à la clôture.")
+    return banner("ok", f"Envoi accepté · Version {receipt.revision}", f"{'Votre ordre a été reçu' if receipt.order_count == 1 else f'Vos {receipt.order_count} ordres ont été reçus' if receipt.order_count else 'Vous avez envoyé zéro ordre'}. "
+                  f"Vous pouvez modifier et renvoyer jusqu’à la clôture, {_time(desk.context.deadline)}.")
+
+
 def send_page(desk, code: Optional[str], rejected=None) -> str:
     context, draft = desk.context, desk.draft
-    receipt = context.receipt
-    count = len(draft.orders)
-    if receipt is None:
-        state = "<p>Vous n’avez encore rien envoyé pour ce tour.</p>"
-    else:
-        state = (f'<p id="recu" class="recu"><strong>Dernier envoi reçu</strong> : {plural(receipt.order_count, "ordre")}, le '
-                 f'{_time(receipt.registered_at)} ({_exact(receipt.registered_at)}), version {receipt.revision}. '
-                 f'{"Votre brouillon a changé depuis : envoyez-le de nouveau." if desk.sent == "modifie" else "C’est lui qui compte."}</p>')
+    receipt, count = context.receipt, len(draft.orders)
     errors = [d for d in desk.review.diagnostics if d.severity == "erreur"]
-    refusal = ""
-    if rejected is not None:
-        refusal = ('<div class="avis blocking" role="alert"><p>Envoi refusé. Votre envoi précédent, s’il existe, reste valable.</p>'
-                   f'<ul>{"".join(_message(d) for d in rejected.diagnostics if d.severity == "erreur")}</ul></div>')
-    if not desk.open:
-        send = '<p class="blocking">Le tour est clos. Les ordres ne peuvent plus changer.</p>'
+    if receipt is None:
+        state = '<div id="recu"><h2 class="surtitre">Dernier envoi reçu</h2><p class="grand">Aucun</p><p class="muted">Vous n’avez encore rien envoyé pour ce tour.</p></div>'
     else:
-        empty = ('' if count else '<label><input type="checkbox" name="confirmer_vide" value="oui" required> '
-                 'Je veux envoyer zéro ordre</label>')
-        warn = (f'<p class="blocking">{plural(len(errors), "problème")} à corriger avant l’envoi : voir les ordres marqués '
-                'Bloquant.</p>') if errors else ""
-        send = (f'{warn}<form method="post" class="send-orders" action="{desk.base}/envoi">{_hidden("rapport", desk.view.turn)}'
+        word = ('<p class="condition">Un nouvel envoi remplacera la version ' + f'{receipt.revision} par {"l’ordre" if count == 1 else f"les {count} ordres"} du brouillon.</p>' if desk.sent == "modifie"
+                else '<p class="ok">Votre brouillon correspond au dernier envoi reçu.</p>')
+        state = (f'<div id="recu"><h2 class="surtitre ok">Dernier envoi reçu{icon("coche")}</h2><p class="grand">{plural(receipt.order_count, "ordre")}{chip(f"Version {receipt.revision}", "ok")}</p>'
+                 f'<p class="precis">Tour {context.number:02d} / {_time(receipt.registered_at)} ({_exact(receipt.registered_at)})</p>{word}</div>')
+    trial = action_link(f"{desk.base}/simulation", "Simuler le tour avec ces ordres", "recherche", "bouton")
+    send = trial
+    if desk.open:
+        empty = "" if count else '<label><input type="checkbox" name="confirmer_vide" value="oui" required> Je veux envoyer zéro ordre</label>'
+        warn = f'<p class="blocking">{plural(len(errors), "problème")} à corriger avant l’envoi : voir les ordres marqués Bloquant.</p>' if errors else ""
+        again = desk.sent == "a-jour"
+        send = (f'{warn}{trial}<form method="post" class="send-orders" action="{desk.base}/envoi">{_hidden("rapport", desk.view.turn)}'
                 f'{_hidden("tour", context.number)}{_hidden("revision", draft.revision)}{_hidden("jeton", draft.token)}{empty}'
-                f'<button class="principal"{" disabled" if errors else ""}>Envoyer {plural(count, "ordre")}</button></form>'
+                f'<button class="{"action" if again else "principal"}"{" disabled" if errors else ""}>{icon("envoyer")}{"Renvoyer" if again else "Envoyer"} {plural(count, "ordre")}</button></form>'
                 '<p class="muted">Vous pourrez modifier puis renvoyer vos ordres jusqu’à l’échéance. Le dernier envoi compte.</p>')
     budget = "".join(f'<li class="condition">Monde {escape(i.world)} : au pire {i.lowest} UP pour {i.required} demandées. Des '
                      'ordres de production peuvent être refusés.</li>' for i in desk.exposures)
-    body = (f'<p>Tour {context.number:02d} · échéance {_time(context.deadline)}</p>{refusal}'
-            f'<div class="draft-columns"><section><h2>{plural(count, "ordre")} au brouillon</h2>{order_list(desk, "envoi")}</section>'
-            f'<div><section><h2>Envoi</h2>{state}<p><a class="bouton" href="{desk.base}/simulation">Simuler le tour avec ces ordres</a></p>{send}</section>'
-            f'<section><h2>À vérifier</h2>{f"<ul>{budget}</ul>" if budget else ""}{reminder_list(desk, "envoi")}</section></div></div>')
-    return _screen(desk, "envoi", "Relire et envoyer mes ordres", body, code)
+    seen = sum(not r.empty for r in desk.reminders) + len(desk.exposures)
+    checks = _fold(f"À vérifier et rappels{f' ({seen})' if seen else ''}", f'{f"<ul>{budget}</ul>" if budget else ""}{reminder_list(desk, "envoi")}', style="neutre", opened=bool(budget))
+    body = (f'{_outcome(desk, count, errors, rejected)}<div class="deux moitie"><section><div class="suite"><h2>Brouillon du tour {context.number:02d}</h2>{chip(plural(count, "ordre"), "actif")}</div>'
+            f'{order_list(desk, "envoi")}{checks}</section><section class="envoi">{state}<div class="gros-boutons">{send}</div></section></div>')
+    return _screen(desk, "envoi", "Relire et envoyer mes ordres", body, code, actions=action_link(desk.link(voir="ordres"), "Retour à la carte", "retour"))
 
 
 # -------------------------------------------------------------------------------------------------- joueurs
@@ -168,12 +212,11 @@ def _player_note(desk, name: str) -> str:
     roles = "".join(f'<option value="{r}"{" selected" if r == note.role else ""}>{r.capitalize()}</option>' for r in sorted(CLASSIC_ROLES))
     guess = f'<label>Classe supposée <select name="classe"><option value="">inconnue</option>{roles}</select></label>'
     trust = "".join(f'<option value="{key}"{" selected" if key == note.trust else ""}>{text}</option>' for key, text in TRUST.items())
-    return (f'<form method="post" class="note" action="{desk.base}/joueurs/note">{_hidden("jeton", desk.ticket("note"))}'
-            f'{_hidden("joueur", name)}{"" if desk.cruel else guess}'
-            f'<label>Confiance <select name="confiance">{trust}</select></label>'
+    return (f'<form method="post" class="notes-joueur" action="{desk.base}/joueurs/note">{_hidden("jeton", desk.ticket("note"))}{_hidden("joueur", name)}'
+            f'<div class="champs"><label>Confiance <select name="confiance">{trust}</select></label>{"" if desk.cruel else guess}'
             f'{_level_field("att", "ATT estimée", note.attack)}{_level_field("def", "DEF estimée", note.defence)}'
-            f'<label class="large">Note <textarea name="texte" rows="2" maxlength="2000">{escape(note.text)}</textarea></label>'
-            f'{grant_fields(desk, name)}<button class="principal">Enregistrer mes notes</button></form>'
+            f'<label class="large">Note privée <textarea name="texte" rows="3" maxlength="2000">{escape(note.text)}</textarea></label>'
+            f'<button class="principal">{icon("coche")}Enregistrer mes notes</button></div>{grant_fields(desk, name)}</form>'
             '<p class="muted">Visibles de vous seul. Elles règlent le mode militaire de la carte et le chemin le plus sûr.</p>')
 
 
@@ -211,7 +254,7 @@ def _general_orders(desk) -> str:
                     f'{_hidden("action", c.action.value)}{_hidden("sujet", c.subject)}{_hidden("retour", "joueurs")}'
                     f'<button>{escape(_ACTIONS[c.action])}</button> <small>{escape(CATALOGUE[c.action].historical)}, pour ce tour '
                     'seulement.</small></form>' for c in offers if not rest)
-    return f'<h3>Ordres généraux</h3>{"".join(order_row(desk, o, "joueurs") for o in rest)}{forms}'
+    return _fold("Ordres généraux", f'{"".join(order_row(desk, o, "joueurs") for o in rest)}{forms}', opened=bool(rest))
 
 
 def _prepared(desk, name: str) -> list:
@@ -227,12 +270,16 @@ def _sharing(desk, name: str) -> str:
                                 f'<p class="muted">Montrer sa carte révèle aussi votre monde de départ. <a href="{desk.base}/equipe">Voir la carte d’équipe</a></p>')
 
 
-def _player_sheet(desk, name: str, tab: str) -> str:
-    met = name in desk.view.encounters
-    talk = f'<a class="bouton" href="{desk.base}/messages">{icon("messages")}Écrire</a>' if desk.may_talk and met else ""
+def _met(name: str, desk, met: dict[str, int]) -> str:
+    return f"Rencontré au tour {met[name]:02d}" if name in met else "Rencontré" if name in desk.view.encounters else "Pas encore rencontré"
+
+
+def _player_sheet(desk, name: str, tab: str, met: dict[str, int]) -> str:
+    known = name in desk.view.encounters
+    talk = action_link(f"{desk.base}/messages", f"Écrire à {escape(name)}", "messages", "bouton principal") if desk.may_talk and known else ""
     orders = _prepared(desk, name)
     declared = "".join(order_row(desk, o, "joueurs") for o in orders) + _declarations(desk, name)
-    return (f'<div class="titre-fiche"><h2>{escape(name)}</h2><span class="etiquette{"" if met else " attention"}">{"Rencontré" if met else "Pas encore rencontré"}</span>{talk}</div>'
+    return (f'<div class="titre-fiche"><h2>{escape(name)}</h2>{chip(_met(name, desk, met), "" if known else "attention")}{talk}</div>'
             + tabs("fiche", (("observations", "Observations", rival_body(desk, name)), ("notes", "Mes notes privées", _player_note(desk, name)),
                              ("ordres", "Déclarations et cadeaux" + (f" ({len(orders)})" if orders else ""), declared),
                              ("partage", "Partage de carte", _sharing(desk, name))), tab))
@@ -242,26 +289,27 @@ def players_page(desk, code: Optional[str], name: Optional[str] = None, tab: str
     """La liste des joueurs connus et la fiche de l'un d'eux. Sur un téléphone, la liste seule tant qu'aucun n'est choisi (NBL-D494)."""
     known, report = known_players(desk), desk.report
     shown = name or next(iter(sorted(known, key=lambda n: n not in desk.view.encounters)), None)
-    levels, rows = {t.player: t for t in report.known_military}, ""
+    levels, met, rows = {t.player: t for t in report.known_military}, first_meetings(desk), ""
     for one in known:
-        facts = ["rencontré" if one in desk.view.encounters else "pas encore rencontré"]
+        facts = [_met(one, desk, met)]
         if one in levels:
             facts.append(f"DEF {levels[one].defence}" + ("" if levels[one].attack is None else f", ATT {levels[one].attack}"))
         trust = desk.player_notes.get(one, PlayerNote()).trust
         facts += [TRUST[trust].lower()] if one in desk.player_notes and trust != PlayerNote().trust else []
         facts += [plural(len(_prepared(desk, one)), "ordre") + " au brouillon"] if _prepared(desk, one) else []
-        rows += (f'<li><a href="{url(f"{desk.base}/joueurs", joueur=one)}"{" aria-current=\"page\"" if one == shown else ""}><strong>{escape(one)}</strong>'
+        rows += (f'<li><a href="{url(f"{desk.base}/joueurs", joueur=one)}"{" aria-current=\"page\"" if one == shown else ""}><span class="signe-joueur {"ami" if trust in ("allie", "fiable") else ""}" aria-hidden="true"></span><strong>{escape(one)}</strong>'
                  f'<small>{escape(" · ".join(facts))}</small></a></li>')
-    people = f'<h2>Joueurs connus</h2><ul class="liste-choix">{rows}</ul>' if rows else (
+    people = f'<h2 class="surtitre">Noms connus</h2><ul class="liste-choix">{rows}</ul>' if rows else (
         "<p>Vous ne connaissez encore personne. Les joueurs apparaissent ici dès que votre rapport cite leur nom.</p>")
     if desk.cruel:
         people += "<p>Partie CRUEL : tous sont Empereurs, et aucune diplomatie n’est possible.</p>"
     elif desk.view.encounters and desk.archive is None:
-        people += f'<p>Vous pouvez montrer votre carte à un joueur rencontré. <a href="{desk.base}/equipe">Carte d’équipe</a></p>'
-    sheet = "" if shown is None else (f'<section class="detail-joueur"><p class="vers-liste"><a href="{desk.base}/joueurs">← Tous les joueurs</a></p>'
-                                      f'{_player_sheet(desk, shown, tab)}</section>')
+        people += '<p class="muted apart">Une rencontre publiée permet d’écrire à ce joueur et de lui montrer votre carte.</p>'
+    sheet = "" if shown is None else (f'<section class="detail-joueur"><p class="vers-liste"><a class="lien" href="{desk.base}/joueurs">{icon("retour")}Tous les joueurs</a></p>'
+                                      f'{_player_sheet(desk, shown, tab, met)}</section>')
     return _screen(desk, "joueurs", "Joueurs", (
-        f'<div class="deux{" choisi" if name else ""}"><section class="liste">{people}{_general_orders(desk)}</section>{sheet}</div>'), code)
+        f'<div class="deux{" choisi" if name else ""}"><section class="liste">{people}{_general_orders(desk)}</section>{sheet}</div>'), code,
+        actions="" if desk.cruel else action_link(f"{desk.base}/equipe", "Carte d’équipe", "carte", "bouton"))
 
 
 # ------------------------------------------------------------------------------------------------- messages
@@ -272,7 +320,7 @@ def _referee_letters(desk) -> str:
     return (f'<section><h2>Messages de l’arbitre</h2>{referee_thread(desk.referee)}'
             f'<form method="post" action="{desk.base}/messages/arbitre">{_hidden("jeton", desk.ticket("arbitre"))}'
             f'<label>Votre réponse <textarea name="message" rows="4" maxlength="{MAX_TEXT}" required></textarea></label>'
-            '<button>Répondre à l’arbitre</button></form><p class="muted">L’arbitre est un administrateur du site qui ne joue pas cette partie. Les autres joueurs ne voient pas cette conversation.</p></section>')
+            f'<button class="principal">{icon("envoyer")}Répondre à l’arbitre</button></form><p class="muted">L’arbitre est un administrateur du site qui ne joue pas cette partie. Les autres joueurs ne voient pas cette conversation.</p></section>')
 
 
 def referee_page(desk, code: Optional[str]) -> str:
@@ -290,7 +338,8 @@ def messages_page(desk, code: Optional[str], opened: str):
     """Rend la fonction de rendu attendue par le transport des conversations."""
     def render(route, player, peers, rooms, room, *, create_ticket, reply_ticket=""):
         rows = "".join(f'<li><a href="{_room_link(route, item.id)}"{" aria-current=\"page\"" if room is not None and room.id == item.id else ""}>'
-                       f'{_room_label(item, player)}{unread(desk.unread.get(item.id, 0))}</a></li>' for item in rooms)
+                       f'{initial(_room_label(item, player))}<strong>{_room_label(item, player)}{unread(desk.unread.get(item.id, 0))}</strong>'
+                       f'<small>{"Conversation privée" if len(item.participants) == 2 else f"Groupe de {len(item.participants)}"}</small></a></li>' for item in rooms)
         received = "".join(f'<li><p class="muted">Reçu le {_time(m.at)}</p><p class="diplomacy-message">{escape(m.text)}</p></li>'
                            for m in desk.anonymous)
         options = "".join(f'<option value="{escape(peer)}">{escape(peer)}</option>' for peer in peers)
@@ -298,12 +347,12 @@ def messages_page(desk, code: Optional[str], opened: str):
             f'<form method="post" action="{desk.base}/messages/anonyme">{_hidden("jeton", desk.ticket("anonyme"))}'
             f'<label>Destinataire <select name="destinataire">{options}</select></label>'
             '<label>Message anonyme <textarea name="message" rows="3" maxlength="2000" required></textarea></label>'
-            '<button>Envoyer sans mon nom</button></form><p class="muted">Le destinataire ne voit pas qui écrit et ne peut pas '
+            f'<button class="principal">{icon("envoyer")}Envoyer sans mon nom</button></form><p class="muted">Le destinataire ne voit pas qui écrit et ne peut pas '
             'répondre, mais peut deviner s’il connaît peu de joueurs. L’auteur reste connu du serveur, pour l’arbitre en cas d’abus. Dix messages par jour au plus.</p>')
-        fresh = f'<h3>Écrire à un joueur rencontré</h3>{_start(route, peers, create_ticket)}'
-        talks = (f'<div class="deux{" choisi" if room is not None else ""}"><section class="liste"><h2>Conversations</h2>'
-                 f'{f"<ul class=\"liste-choix\">{rows}</ul>" if rows else "<p>Aucune conversation.</p>"}{fresh}</section>'
-                 f'<div class="detail-joueur"><p class="vers-liste"><a href="{route}">← Toutes les conversations</a></p>{_conversation(room, route, player, reply_ticket)}</div></div>')
+        fresh = (f'<details class="nouvelle"{"" if rooms else " open"}><summary class="bouton">{icon("plus")}Nouvelle conversation</summary>{_start(route, peers, create_ticket)}</details>')
+        talks = (f'<div class="deux{" choisi" if room is not None else ""}"><section class="liste">{fresh}'
+                 f'{f"<ul class=\"liste-choix\">{rows}</ul>" if rows else "<p>Aucune conversation.</p>"}<p class="muted apart prive">{icon("cadenas")}Seuls les joueurs rencontrés peuvent recevoir vos messages.</p></section>'
+                 f'<div class="detail-joueur"><p class="vers-liste"><a class="lien" href="{route}">{icon("retour")}Toutes les conversations</a></p>{_conversation(room, route, player, reply_ticket, f"{desk.base}/joueurs")}</div></div>')
         anonymous = (f'<section><h2>Messages anonymes</h2>{f"<ul class=\"anonymes\">{received}</ul>" if received else "<p>Aucun message reçu.</p>"}{form}</section>')
         count = lambda items: f" ({len(items)})" if items else ""
         return _screen(desk, "messages", "Messages", '<div class="diplomacy">' + tabs("courrier", (
@@ -316,8 +365,8 @@ def messages_page(desk, code: Optional[str], opened: str):
 
 # ----------------------------------------------------------------------------------------------- simulateur
 
-SIDES = (("vc", "VC", 0, 99999), ("vt", "VT", 0, 99999), ("cargo", "Cargaison", 0, 999999), ("att", "ATT", 1, 14),
-         ("def", "DEF", 1, 12), ("car", "CAR", 1, 99))
+SIDES = (("vc", "Combat · VC", 0, 99999), ("vt", "Transport · VT", 0, 99999), ("cargo", "Cargaison", 0, 999999), ("att", "Attaque · ATT", 1, 14),
+         ("def", "Défense · DEF", 1, 12), ("car", "Capacité · CAR", 1, 99))
 CASES = {"echange": "Les deux flottes tirent", "a": "Seule A tire", "fuite": "A tire, B s’en va",
          "embuscade": "A embusque B au passage"}
 
@@ -333,11 +382,11 @@ def simulate(values: dict[str, int], case: str):
     return (a, duel.a), (b, duel.b)
 
 
-def simulator_page(desk, values: dict[str, int], case: str, asked: bool, faith: dict[str, int], faith_asked: bool) -> str:
+def simulator_page(desk, values: dict[str, int], case: str, asked: bool, faith: dict[str, int], faith_asked: bool, converting: bool = False) -> str:
     def side(key, title):
         fields = "".join(f'<label>{label} <input type="number" name="{key}_{name}" min="{low}" max="{high}" '
                          f'value="{values[f"{key}_{name}"]}" required></label>' for name, label, low, high in SIDES)
-        return f'<fieldset><legend>{title}</legend>{fields}</fieldset>'
+        return f'<section class="camp-{key}"><h2>{icon("flotte")}{title}</h2><div class="champs trois">{fields}</div></section>'
     cases = "".join(f'<option value="{key}"{" selected" if key == case else ""}>{text}</option>' for key, text in CASES.items())
     result = ""
     if asked:
@@ -346,42 +395,43 @@ def simulator_page(desk, values: dict[str, int], case: str, asked: bool, faith: 
             for name, (before, after) in zip("AB", simulate(values, case)):
                 rows += f'<tr><th scope="row">Flotte {name}</th>' + "".join(
                     f"<td>{getattr(before, f)} → <strong>{getattr(after, f)}</strong></td>" for f in ("vc", "vt", "cargo")) + "</tr>"
-            result = ('<section><h2>Résultat</h2><div class="tableau"><table><thead><tr><th></th><th scope="col">VC</th>'
+            result = ('<section aria-live="polite"><h2>Résultat</h2><div class="tableau"><table><thead><tr><th></th><th scope="col">VC</th>'
                       f'<th scope="col">VT</th><th scope="col">Cargaison</th></tr></thead><tbody>{rows}</tbody></table></div></section>')
         except ValueError:
             result = '<p class="avis blocking">La cargaison dépasse la place de la flotte : 1 par VC, CAR par VT.</p>'
-    conversion = "" if desk.cruel else conversion_section(desk.base, faith, faith_asked)
-    return _screen(desk, "simulateur", "Simulateur", (
-        (f'<p>Pour voir ce que donneraient tous vos ordres : <a href="{desk.base}/simulation">simuler le tour suivant</a>.</p>'
-         if desk.context is not None else "") +
-        tabs("calcul", (("combat", "Combat", '<section><h2>Combat</h2><p>Calcule un combat entre deux flottes avec les règles de la partie. Pour les VI ou les VP d’un monde, saisissez-les '
-        f'comme des VC. Rien n’est enregistré ni envoyé.</p><form method="get" class="simulateur" action="{desk.base}/simulateur">'
-        f'{side("a", "Flotte A")}{side("b", "Flotte B")}<label>Situation <select name="cas">{cases}</select></label>'
-        f'<button class="principal">Calculer</button></form></section>{result}'),
-                         ("conversion", "Conversions", conversion)), "conversion" if faith_asked else "combat")))
+    if (faith_asked or converting) and not desk.cruel:
+        return _screen(desk, "simulateur", "Chances de conversion", conversion_section(desk.base, faith, faith_asked), above=_tools(desk, "conversion"),
+                       lead="Choisissez le monde et les Fois en présence. Rien ne sera enregistré ni envoyé.")
+    return _screen(desk, "simulateur", "Simulateur de combat", (
+        f'<form method="get" class="simulateur" action="{desk.base}/simulateur"><div class="deux moitie">{side("a", "Flotte A")}{side("b", "Flotte B")}</div>'
+        f'<div class="lancer"><label>Situation <select name="cas">{cases}</select></label><button class="principal">{icon("recherche")}Calculer</button>'
+        f'<p class="muted">Pour les VI et les VP d’un monde, utilisez le champ VC.<br><a class="lien" href="{desk.base}/aide">Consulter le lexique</a></p></div></form>{result}'),
+        above=_tools(desk, "combat"), lead="Choisissez les forces à comparer. Rien ne sera enregistré ni envoyé.")
 
 
 # ------------------------------------------------------------------------------------------------- fichiers
 
 
+_KINDS = {"nbt": "Tour personnel", "nba": "Archive de partie", "txt": "Compte rendu"}
+
+
 def files_page(desk, files, code: Optional[str]) -> str:
     rows = "".join(
-        f'<li><a href="{url(f"{desk.base}/fichiers/voir", id=f.id)}">{escape(f.name)}</a> <span class="muted">{f.kind.upper()}, '
-        f'chargé le {_time(f.at)}</span><form method="post" action="{desk.base}/fichiers/retirer">'
-        f'{_hidden("jeton", desk.ticket("fichier"))}{_hidden("id", f.id)}<button class="discret">Supprimer</button></form></li>' for f in files)
+        f'<li>{icon("dossier")}<div><strong>{escape(f.name)}</strong><small>{_KINDS.get(f.kind, f.kind.upper())} · chargé le {_time(f.at)}</small></div>'
+        f'<a class="lien" href="{url(f"{desk.base}/fichiers/voir", id=f.id)}">Consulter</a><form method="post" action="{desk.base}/fichiers/retirer">'
+        f'{_hidden("jeton", desk.ticket("fichier"))}{_hidden("id", f.id)}<button class="effacer">Supprimer</button></form></li>' for f in files)
     return _screen(desk, "fichiers", "Fichiers Nebutil", (
-        '<p>Chargez un fichier de l’ancien Nebula pour le consulter sur la carte : NBT (votre tour), NBA (archive d’une partie) '
-        'ou TXT (compte rendu). Il reste privé et ne change rien à la partie en cours.</p>'
-        f'<section><form method="post" enctype="multipart/form-data" class="order-form" action="{desk.base}/fichiers">'
-        f'{_hidden("jeton", desk.ticket("fichier"))}<label>Fichier <input type="file" name="fichier" accept=".nbt,.nba,.txt" required></label>'
-        '<button class="principal">Charger</button></form><p class="muted">1 Mo au plus. Les adresses de courriel sont retirées avant '
-        f'l’enregistrement, ainsi que les noms réels et les mots de passe d’un NBT ou d’un NBA.</p></section><section><h2>Mes fichiers</h2>'
-        f'{f"<ul class=\"rappels\">{rows}</ul>" if rows else "<p>Aucun fichier chargé.</p>"}</section>'), code)
+        f'<div class="deux large"><section><h2>Mes fichiers</h2>{f"<ul class=\"fichiers\">{rows}</ul>" if rows else "<p class=\"muted\">Aucun fichier chargé.</p>"}</section>'
+        f'<section><h2>Charger un fichier</h2><p class="muted">NBT (votre tour), NBA (archive d’une partie) ou TXT (compte rendu) · 1 Mo au plus</p>'
+        f'<form method="post" enctype="multipart/form-data" class="gros-boutons" action="{desk.base}/fichiers">{_hidden("jeton", desk.ticket("fichier"))}'
+        '<label>Fichier de l’ancien Nebula <input type="file" name="fichier" accept=".nbt,.nba,.txt" required></label><button class="principal">Charger</button></form>'
+        f'<p>{chip("Fichier importé · Lecture seule", "cruel", "cadenas")}</p><p class="muted">Les adresses de courriel sont retirées avant l’enregistrement, ainsi que les noms réels '
+        'et les mots de passe d’un NBT ou d’un NBA.</p></section></div>'), code, above=_tools(desk, "fichiers"), lead="Ces fichiers restent privés et ne changent rien à votre partie.")
 
 
 def text_page(desk, stored) -> str:
-    return _screen(desk, "fichiers", stored.name, f'<p><a href="{desk.base}/fichiers">Tous mes fichiers</a></p>'
-                   f'<pre class="texte">{escape(stored.content)}</pre>')
+    return _screen(desk, "fichiers", stored.name, f'<pre class="texte">{escape(stored.content)}</pre>',
+                   back=action_link(f"{desk.base}/fichiers", "Tous mes fichiers", "retour"))
 
 
 def imported_page(desk, stored, turn: ImportedTurn, selected: Optional[str]) -> str:
@@ -419,9 +469,8 @@ def imported_page(desk, stored, turn: ImportedTurn, selected: Optional[str]) -> 
     treasures = "".join(f"<li>{escape(name)} · {escape(owner or 'sans propriétaire')} · {escape(where)}</li>" for name, owner, where in turn.treasures)
     whole = "archive de la partie" if turn.whole else f"vu par {escape(view.player)}"
     body = (f'<body class="jeu">{header(desk, "fichiers")}<main class="plateau">{map_section(scene, link, map_tools(view, past=bool(scene.past), rings=False))}{SHEET}'
-            f'<aside id="panneau" aria-label="Détails"><p class="tours"><strong>{escape(view.game)}, tour {view.turn:02d}</strong> {whole} · '
-            f'<a href="{desk.base}/fichiers">Tous mes fichiers</a></p><p class="condition">Fichier importé, non officiel, en lecture seule.</p>'
-            f'{detail}<details class="bloc"><summary>{plural(len(turn.players), "joueur")}</summary><ul>{people}</ul></details>'
+            f'<aside id="panneau" class="simple" aria-label="Détails"><p class="revenir">{action_link(f"{desk.base}/fichiers", "Tous mes fichiers", "retour")}</p>'
+            f'{banner("archive", f"{escape(view.game)}, tour {view.turn:02d}", f"Fichier importé, {whole}. Lecture seule.")}{detail}<details class="bloc"><summary>{plural(len(turn.players), "joueur")}</summary><ul>{people}</ul></details>'
             f'{f"<details class=\"bloc\"><summary>{plural(len(turn.treasures), "trésor")}</summary><ul>{treasures}</ul></details>" if treasures else ""}'
             '</aside></main></body>')
     return page(stored.name, body)

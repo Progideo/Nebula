@@ -717,14 +717,14 @@ class GamesTests(SiteCase):
         self.assertEqual(page["status"], "200")
         for r in results:
             self.assertIn(f">{r.player}{' (vous)' if r is player else ''}</th><td>{r.role.capitalize()}</td>", page["body"])
-        self.assertIn(f"{first.player} ({first.role.capitalize()})", page["body"])
+        self.assertIn(f"{first.player} remporte la partie", page["body"])
         self.assertIn("Points tour après tour", page["body"])
         last = get("/partie/1/revoir", player.account)  # NBL-D421 : l'univers entier, tour par tour, après la fin seulement.
         self.assertEqual(last["status"], "200")
-        self.assertIn("Fin du tour 10 : fin de la partie", last["body"])
+        self.assertIn("Fin du tour 10", last["body"])
         self.assertIn('aria-label="Carte de l’univers à la fin du tour 10"', last["body"])
-        self.assertIn("<h2>Combats et événements du tour</h2>", last["body"])  # NBL-D426.
-        self.assertEqual(last["body"].count("n’a envoyé aucun ordre."), 7)
+        self.assertIn("<h2>Événements et combats</h2>", last["body"])  # NBL-D426.
+        self.assertEqual(last["body"].count("Aucun envoi"), 7)
         self.assertNotIn("Tour suivant", last["body"])
         for r in results:
             self.assertRegex(last["body"], f'<th scope="row"><a href="[^"]*joueur=[^"]*">{r.player}</a></th><td>{r.role.capitalize()}</td>')
@@ -959,7 +959,7 @@ class WebTests(SiteCase):
         entered = self.call("/connexion", {"adresse": address, "motdepasse": PASSWORD})
         return entered["headers"]["Set-Cookie"].split(";")[0]
 
-    def post(self, cookie, path, page="/", query="", **fields):
+    def post(self, cookie, path, page="/compte", query="", **fields):
         token = re.search(r'name="jeton" value="([^"]+)"', self.call(page, cookie=cookie, query=query)["body"]).group(1)
         return self.call(path, {"jeton": token, **fields}, cookie)
 
@@ -970,15 +970,16 @@ class WebTests(SiteCase):
     def test_creer_un_compte_puis_s_inscrire(self):
         self.enroll(1)
         welcome = self.call("/connexion")["body"]
-        self.assertIn("1 inscrit sur 24 places", welcome)
+        self.assertIn("1 / 24 inscrits", welcome)
         cookie = self.login("nouveau@exemple.test")
         home = self.call("/", cookie=cookie)["body"]
         self.assertNotIn("Joueur 0", home)
         self.assertNotIn("Administration", home)
         self.assertEqual(self.post(cookie, "/inscription", **self.choices())["headers"]["Location"], "/?avis=inscrit")
         home = self.call("/", cookie=cookie)["body"]
-        self.assertIn('value="Ariane"', home)
-        self.assertIn("2 inscrits sur 24 places", home)
+        self.assertIn("2 / 24 inscrits", home)
+        self.assertIn('value="Ariane"', self.call("/inscription", cookie=cookie, query="partie=1")["body"])
+        self.assertEqual(self.call("/inscription", cookie=cookie, query="partie=9")["status"], 404)
         wrong = self.post(cookie, "/inscription", **self.choices(pseudonyme="<b>", classe2="pirate"))
         self.assertEqual(wrong["status"], 400)
         self.assertIn('value="&lt;b&gt;"', wrong["body"])
@@ -994,7 +995,7 @@ class WebTests(SiteCase):
         cookie = self.login("nouveau@exemple.test")
         inside = self.call("/aide", cookie=cookie)
         self.assertEqual(inside["status"], 200)
-        home = self.call("/", cookie=cookie)["body"]
+        home = self.call("/inscription", cookie=cookie, query="partie=1")["body"]
         self.assertIn("Quelle classe choisir", home)
         for text in (public["body"], inside["body"], home):
             for name in ("Empereur", "Marchand", "Pirate", "Robotron", "Missionnaire", "Explorateur", "Antiquaire"):
@@ -1005,7 +1006,7 @@ class WebTests(SiteCase):
         account = self.account("nouveau")
         self.post(cookie, "/inscription", **self.choices())
         page = self.call("/compte", cookie=cookie)["body"]
-        self.assertIn("<strong>nouveau@exemple.test</strong>", page)
+        self.assertIn(">nouveau@exemple.test<", page)
         self.assertIn("Supprimer mon compte", page)
         self.assertEqual(self.call("/compte")["status"], 303)  # Sans session : la connexion.
         unsure = self.post(cookie, "/compte/supprimer", page="/compte")
@@ -1126,10 +1127,10 @@ class WebTests(SiteCase):
         self.assertEqual((j0.password, j0.waiting, j0.running, j0.ended), (True, 2, 0, 0))
         self.assertEqual((j1.password, j1.waiting, unknown.account, unknown.blocked), (False, 1, None, True))
         page = self.call("/admin/utilisateurs", cookie=admin)["body"]
-        self.assertIn("3 comptes · 1 administrateur · 1 bloqué.", page)
+        self.assertIn("3 comptes · 1 administrateur · 1 bloqué", page)
 
         def search(text, shown="tous", cookie=admin):
-            return self.post(cookie, "/admin/utilisateurs", page="/admin/utilisateurs" if cookie == admin else "/", cherche=text, montrer=shown)
+            return self.post(cookie, "/admin/utilisateurs", page="/admin/utilisateurs" if cookie == admin else "/compte", cherche=text, montrer=shown)
 
         only = search(" J0@ ")
         self.assertEqual(only["status"], 200)
@@ -1143,15 +1144,20 @@ class WebTests(SiteCase):
 
         query = f"compte={j0.account}"
         card = self.call("/admin/utilisateur", cookie=admin, query=query)["body"]
-        for text in ("Cruel", "Joueur 0", "Rendre administrateur", "Bloquer</button>"):
+        for text in ("Cruel", "Joueur 0", "Rendre administrateur", f"/admin/blocage?{query}"):
             self.assertIn(text, card)
+        asked = self.call("/admin/blocage", cookie=admin, query=query)["body"]
+        self.assertIn("Son inscription est retirée", asked)
+        self.assertIn("Confirmer le blocage", asked)
+        self.assertEqual(self.call("/admin/blocage", cookie=player, query=query)["status"], 404)
+        self.assertFalse(self.lobby.user(j0.account)[0].blocked)  # Lire la question ne bloque personne.
         with self.assertLogs("nebula", "INFO") as logs:
-            done = self.post(admin, "/admin/bloquer", page="/admin/utilisateur", query=query, adresse="j0@exemple.test")
+            done = self.post(admin, "/admin/bloquer", page="/admin/blocage", query=query, adresse="j0@exemple.test")
         self.assertNotIn("@", "".join(logs.output))
         self.assertTrue(done["headers"]["Location"].endswith(f"/admin/utilisateur?{query}&avis=bloquee"))
         card = self.call("/admin/utilisateur", cookie=admin, query=query)["body"]
         self.assertIn("Aucune partie.", card)
-        self.assertIn("Débloquer</button>", card)
+        self.assertIn("Débloquer cette adresse</button>", card)
         self.assertNotIn("Rendre administrateur", card)
         own = self.call("/admin/utilisateur", cookie=admin, query=f"compte={self.site.access.invite(ADMIN)}")["body"]
         self.assertIn("C’est votre compte", own)
@@ -1166,7 +1172,8 @@ class WebTests(SiteCase):
         player = self.login("j0@exemple.test")
         self.enroll(1)
         self.lobby.remove(1, self.account("j0"))
-        shown = self.call("/", cookie=player)["body"].partition("<strong>Partie n° 1</strong>")[2].partition("</details>")[0]
+        shown = self.call("/inscription", cookie=player, query="partie=1")["body"].partition("<main>")[2].partition("</main>")[0]
+        self.assertIn("Retiré", self.call("/", cookie=player)["body"].partition("<strong>Partie n° 1</strong>")[2].partition("</div>")[0])
         self.assertIn("L’administrateur vous a retiré de cette partie.", shown)
         self.assertNotIn("<form", shown)
 
@@ -1177,13 +1184,13 @@ class WebTests(SiteCase):
         line = lambda: next(row for row in re.findall("<tr role.*?</tr>", listed()) if ">j0@exemple.test</a>" in row)
 
         def act(route, cookie=admin, **values):
-            return self.post(cookie, route, page="/admin/utilisateurs" if cookie == admin else "/", retour="liste", **values)
+            return self.post(cookie, route, page="/admin/utilisateurs" if cookie == admin else "/compte", retour="liste", **values)
 
-        self.assertIn(f'/admin/utilisateur?compte={who}#blocage">Bloquer', line())  # Les conséquences se lisent d'abord sur la fiche.
+        self.assertIn(f'/admin/utilisateur?compte={who}"', line())  # Les conséquences se lisent d'abord sur la fiche.
         self.assertNotIn("/admin/bloquer", line())
         done = act("/admin/nommer", adresse="j0@exemple.test")
         self.assertTrue(done["headers"]["Location"].split("&")[0].split("?")[0].endswith("/admin/utilisateurs"))
-        self.assertIn("Administrateur</td>", line())
+        self.assertIn("<strong>Administrateur</strong></td>", line())
         self.assertIn("Repasser joueur</button>", line())
         done = act("/admin/destituer", compte=who)
         self.assertIn("/admin/utilisateurs?", done["headers"]["Location"])
@@ -1200,8 +1207,7 @@ class WebTests(SiteCase):
         self.assertIn(f"/admin/utilisateur?compte={who}&", away["headers"]["Location"])  # Seul « liste » est connu.
         act("/admin/destituer", compte=who)
         own = next(row for row in re.findall("<tr role.*?</tr>", listed()) if "(vous)" in row)
-        self.assertIn("Votre compte", own)
-        self.assertNotIn("<form", own)
+        self.assertNotIn("<form", own)  # Personne ne se retire ni ne se bloque soi-même.
         player = self.login("j0@exemple.test")
         self.assertEqual(act("/admin/nommer", cookie=player, adresse="j0@exemple.test")["status"], 404)
         self.assertEqual(act("/admin/debloquer", cookie=player, adresse="j1@exemple.test")["status"], 404)
@@ -1213,19 +1219,21 @@ class WebTests(SiteCase):
         self.lobby.add_administrator("j0@exemple.test")
         self.assertTrue(self.site.access.stop(stop))
         query = f"compte={self.account('j0')}"
-        self.assertIn("Débloquer</button>", self.call("/admin/utilisateur", cookie=admin, query=query)["body"])
+        self.assertIn("Débloquer cette adresse</button>", self.call("/admin/utilisateur", cookie=admin, query=query)["body"])
         self.post(admin, "/admin/debloquer", page="/admin/utilisateur", query=query, adresse="j0@exemple.test")
         self.assertIn("Retirer le rôle", self.call("/admin/utilisateur", cookie=admin, query=query)["body"])
 
     def test_parcours_d_une_partie_privee(self):
         admin = self.login(ADMIN)
-        made = self.post(admin, "/admin/creer", page="/admin", nom="Entre <amis>", jours="1", minimum="7", maximum="7", mondes="16")
+        self.assertIn('action="/admin/creer"', self.call("/admin/nouvelle", cookie=admin)["body"])
+        self.assertEqual(self.call("/admin/nouvelle", cookie=self.login("j8@exemple.test"))["status"], 404)
+        made = self.post(admin, "/admin/creer", page="/admin/nouvelle", nom="Entre <amis>", jours="1", minimum="7", maximum="7", mondes="16")
         self.assertEqual(made["headers"]["Location"], "/admin/partie?id=3&avis=creee")
         place = dict(page="/admin/partie", query="id=3", partie="3")
         self.assertIn("Remettre La Chose", self.call("/admin/partie", cookie=admin, query="id=3")["body"])  # Case non cochée.
         self.assertEqual(self.post(admin, "/admin/chose", chose="oui", **place)["headers"]["Location"], "/admin/partie?id=3&avis=chose")
         self.assertIn("Retirer La Chose", self.call("/admin/partie", cookie=admin, query="id=3")["body"])
-        self.assertIn('name="chose" value="oui" checked', self.call("/admin", cookie=admin)["body"])
+        self.assertIn('name="chose" value="oui" checked', self.call("/admin/nouvelle", cookie=admin)["body"])
         invited = " ".join(f"j{i}@exemple.test" for i in range(7)) + ",\nj9@exemple.test"
         self.assertEqual(self.post(admin, "/admin/inviter", adresses=invited, **place)["status"], 303)
         wrong = self.post(admin, "/admin/inviter", adresses="rien", **place)
@@ -1242,6 +1250,7 @@ class WebTests(SiteCase):
         player, stranger = self.login("j3@exemple.test"), self.login("j9@exemple.test")
         self.assertIn('href="/partie/3/"', self.call("/", cookie=player)["body"])
         self.assertEqual(self.call("/partie/3/", cookie=player)["headers"]["Location"], "/partie/3/carte")
+        self.assertEqual(self.call("/inscription", cookie=stranger, query="partie=3")["status"], 404)  # Une partie privée ne se montre pas.
         board = self.call("/partie/3/carte", cookie=player)
         self.assertEqual(board["status"], 200)
         self.assertRegex(board["body"], '<a class="retour" href="/">.*?Mes parties</span></a>')
@@ -1277,14 +1286,14 @@ class WebTests(SiteCase):
         self.assertIn("1 sur 24 joueurs et 6 absents", self.call("/admin/partie", cookie=admin, query="id=1")["body"])
         page = self.call("/admin/partie", cookie=admin, query="id=1")["body"]
         self.assertIn("0 sur 1 joueur : ordres rendus", page)
-        self.assertIn('<td>Joueur 0</td><td><strong class="blocking">Ordres non rendus</strong>', page)
+        self.assertIn('<th scope="row">Joueur 0</th><td><strong class="blocking">Ordres non rendus</strong>', page)
         self.assertIn("même si un joueur n’a pas rendu d’ordres", page)
-        self.assertIn("Ne donnent jamais d’ordres", page)
+        self.assertIn("6 places absentes ne donnent jamais d’ordres", page)
         with DurableGame.reopen(self.site.game_folder(1) / service._GAME, clock=lambda: self.now) as game:
             game.submit(self.account("j0"), 1, ())
         page = self.call("/admin/partie", cookie=admin, query="id=1")["body"]
         self.assertIn("1 sur 1 joueur : ordres rendus", page)
-        self.assertIn("<td>Joueur 0</td><td>Ordres rendus : 0 ordre, le ", page)
+        self.assertIn('<th scope="row">Joueur 0</th><td>Ordres rendus : 0 ordre</td><td><time', page)
         self.assertNotIn("même si", page)
         with patch.object(self.site, "game_folder", return_value=self.root / "absent"), self.assertLogs("nebula", "ERROR"):
             page = self.call("/admin/partie", cookie=admin, query="id=1")["body"]

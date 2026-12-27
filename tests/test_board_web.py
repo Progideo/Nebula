@@ -22,7 +22,7 @@ from connexion import chosen
 from nebula import _board_map
 from nebula._board_paths import Danger, best_path, dangers, distances
 from nebula._board_place import between
-from nebula._board_html import fleet_notice, sending
+from nebula._board_html import fleet_notice, sending, unsent_notice
 from nebula._board_web import Board, _arranged, _noted
 from nebula._faith_odds import needed, outcomes
 from nebula._player_map import connections
@@ -549,7 +549,7 @@ class BoardTests(unittest.TestCase):
     def test_la_carte_et_les_ordres_sur_le_meme_ecran(self):
         page = self.call("/")
         self.assertEqual((page["status"], page["url"]), (200, "/carte"))
-        for expected in ('<svg xmlns', "En orbite", "Ordres préparés ici", "Construire des VC", "Déplacer sur la carte", "Se déconnecter"):
+        for expected in ('<svg xmlns', "Flottes en orbite", "Ordres préparés ici", "Construire des VC", "Déplacer sur la carte", "Se déconnecter"):
             self.assertIn(expected, page["body"])
         policy = page["headers"]["Content-Security-Policy"]
         self.assertEqual(policy, POLICY)
@@ -601,14 +601,14 @@ class BoardTests(unittest.TestCase):
 
     def test_envoyer_puis_modifier(self):
         empty = self.call("/envoi")
-        self.assertRegex(empty["body"], r'class="envoyer rouge".*?<small>rien d’envoyé<')
+        self.assertRegex(empty["body"], r'class="envoyer rouge".*?<small>Rien d’envoyé<')
         sending = self.form(empty["body"], tour="1")
         self.assertIn("cochez la confirmation", self.call("/envoi", sending)["body"])
-        self.assertIn("Ordres envoyés", self.call("/envoi", sending | {"confirmer_vide": "oui"})["body"])
+        self.assertIn("Envoi accepté", self.call("/envoi", sending | {"confirmer_vide": "oui"})["body"])
         page = self.call("/carte")["body"]
-        self.assertRegex(page, r'class="envoyer orange".*?<small>zéro ordre envoyé<')
+        self.assertRegex(page, r'class="envoyer orange".*?<small>Zéro ordre envoyé<')
         self.call("/carte", self.form(page, action=Action.BUILD_VP.value) | {"quantite": "1"})
-        self.assertIn("modifiés depuis l’envoi", self.call("/carte")["body"])
+        self.assertIn("Modifiés depuis l’envoi", self.call("/carte")["body"])
         self.assertIn("Le brouillon a changé", self.call("/envoi", sending)["body"])
         # Un ordre impossible bloque l'envoi, sans perdre l'envoi précédent.
         self.call("/carte", self.form(self.call("/carte")["body"], action=Action.BUILD_VP.value) | {"quantite": "9999"})
@@ -620,7 +620,7 @@ class BoardTests(unittest.TestCase):
         self.assertIn("Envoi refusé", refused["body"])
         self.now = FIRST
         closed = self.call("/envoi")
-        self.assertIn("Le tour est clos", closed["body"])
+        self.assertIn("Tour 01 clos", closed["body"])
         late = self.form(blocked["body"], tour="1")
         self.assertIn("clos", self.call("/envoi", late)["body"])
 
@@ -629,21 +629,25 @@ class BoardTests(unittest.TestCase):
         button = lambda body: re.search(r'class="envoyer (\w+)".*?<small>(.*?)</small>', body).groups()
         self.call("/carte", self.form(self.call("/carte")["body"], action=Action.BUILD_VP.value) | {"quantite": "1"})
         page = self.call("/envoi")["body"]
-        self.assertEqual(button(page), ("rouge", "rien d’envoyé"))
+        self.assertEqual(button(page), ("rouge", "Rien d’envoyé"))
         self.call("/envoi", self.form(page, tour="1"))
         self.assertIn("sans ordre.", self.call("/envoi")["body"])
-        self.assertEqual(button(self.call("/carte")["body"]), ("vert", "envoyés, encore modifiables"))
+        self.assertEqual(button(self.call("/carte")["body"]), ("vert", "Envoi reçu, encore modifiable"))
 
         desk = SimpleNamespace(sent="a-jour", draft=SimpleNamespace(orders=(object(),)), review=SimpleNamespace(diagnostics=()),
                                view=None, exposures=(), reminders=(Reminder("flotte", "7", "1", ""),))
         with patch("nebula._board_html._meva_overflows", lambda view, orders: {}):
-            self.assertEqual(sending(desk), ("orange", "envoyés, 1 rappel à voir"))
+            self.assertEqual(sending(desk), ("orange", "Envoyés, 1 rappel à voir"))
             desk.reminders = (Reminder("flotte", "7", "1", "", True),)
             self.assertEqual(sending(desk)[0], "vert")
             desk.reminders = (Reminder("monde", "7", "7", ""),)
             self.assertEqual(sending(desk)[0], "orange")
             desk.reminders, desk.exposures = (), (object(),)
-            self.assertEqual(sending(desk), ("orange", "envoyés, à vérifier"))
+            self.assertEqual(sending(desk), ("orange", "Envoyés, à vérifier"))
+            desk.open, desk.base = True, ""
+            self.assertNotIn("Tout est à jour", unsent_notice(desk))  # Le bas de la fiche dit la même chose que le bouton.
+            desk.exposures = ()
+            self.assertIn("Tout est à jour", unsent_notice(desk))
 
     def test_compte_rendu_complet_d_un_tour(self):
         start = self.call("/bilan")["body"]
@@ -661,30 +665,30 @@ class BoardTests(unittest.TestCase):
         advance(self.folder, clock=self.clock)
         done = self.call("/bilan")["body"]
         self.assertIn("Compte rendu du tour 01", done)
-        self.assertRegex(done, r"Exécutés \(1\)</h3><ul[^>]*><li class=\"fait-ok\">Construire des VP sur \d+ · 1")
-        self.assertRegex(done, r"Préparés mais pas envoyés \(1\)</h3>.*« Tardif »")
+        self.assertRegex(done, r"Exécutés \(1\)</span></h3><ul[^>]*><li class=\"fait-ok\">.*?Construire 1 VP<br><small>Monde \d+")
+        self.assertRegex(done, r"Préparés mais pas envoyés \(1\)</span></h3>.*« Tardif »")
         for title in ("Vos points", "Vos mondes", "Vos flottes", "Combats et événements"):
             self.assertIn(f"<h2>{title}</h2>", done)
         self.assertIn(f'href="/carte?monde={here}"', done)
         silent = self.call("/bilan", name="Bellatrix")["body"]
         self.assertIn("aucun ordre pour ce tour : rien n’a été exécuté", silent)
         self.assertNotIn("Tardif", silent)
-        self.assertNotIn("Construire des VP", silent)
+        self.assertNotIn("Construire 1 VP", silent)
         self.assertIn("Position de départ", self.call("/bilan?tour=0")["body"])
         for path in ("/bilan?tour=2", "/bilan?tour=x", "/bilan?joueur=Ariane"):
             self.assertEqual(self.call(path)["status"], 404, path)
         self.now += timedelta(hours=72)
         advance(self.folder, clock=self.clock)
         self.assertIn("<h2>Évolution</h2>", self.call("/bilan")["body"])
-        self.assertIn("Tour suivant", self.call("/bilan?tour=1")["body"])
+        self.assertIn("Revenir au rapport T02", self.call("/bilan?tour=1")["body"])
 
     def test_simuler_le_tour_sans_rien_envoyer(self):
         page = self.call("/carte")["body"]
         self.assertIn('href="/simulation"', page)
         self.call("/carte", self.form(page, action=Action.BUILD_VP.value) | {"quantite": "1"})
         done = self.call("/simulation")["body"]
-        self.assertIn("Simulation du tour 01, rien n’est envoyé", done)
-        self.assertRegex(done, r"Seraient exécutés \(1\)</h3><ul[^>]*><li class=\"fait-ok\">Construire des VP sur \d+ · 1")
+        self.assertIn("Projection du brouillon · Rien n’est envoyé", done)
+        self.assertRegex(done, r"Seraient exécutés \(1\)</h3><ul[^>]*><li class=\"fait-ok\">.*?Construire 1 VP<br><small>Monde \d+")
         for title in ("Vos ordres", "Évolution des populations", "Vos mondes", "Vos flottes", "Vos points"):
             self.assertIn(f"<h2>{title}</h2>", done)
         self.assertIn('<th scope="col">Fin du tour 06</th>', done)
@@ -692,7 +696,7 @@ class BoardTests(unittest.TestCase):
         self.assertNotIn("signalé à l’arbitre", done)
         self.assertNotRegex(done, r"/carte\?[^\"]*tour=1")  # Les liens mènent à la vraie carte, pas à un tour qui n'existe pas.
         self.assertIn("Vos trésors sont comptés.", done)
-        self.assertIn("rien d’envoyé", self.call("/envoi")["body"])
+        self.assertIn("Rien d’envoyé", self.call("/envoi")["body"])
         self.assertIn("Aucun ordre au brouillon", self.call("/simulation", name="Bellatrix")["body"])
         with patch("nebula._board_web.forecast", side_effect=ForecastUnavailable()):
             self.assertIn("ne peut pas être simulée", self.call("/simulation")["body"])
@@ -729,7 +733,7 @@ class BoardTests(unittest.TestCase):
             self.assertIn("périmée", self.call("/equipe/partager", share | {"jeton": "faux"})["body"])
             seen = self.call(f"/equipe?monde={hers}", name="Bellatrix")["body"]
             self.assertIn("Ariane</strong> vous montre sa carte, et ne voit pas la vôtre", seen)
-            self.assertIn("<li>Ariane : vu au tour 00</li>", seen)
+            self.assertIn("<li><span>Ariane</span> <strong>Tour 00</strong></li>", seen)
             self.assertIn("d’après Ariane", seen)
             self.assertRegex(seen, rf'data-monde="{hers}"[^>]*><title>[^<]*monde de départ[^<]*</title><rect class="choix"[^>]*><rect class="cadre sur"')  # NBL-D493.
             self.assertIn("Votre propre rapport ne connaît pas ce monde", seen)
@@ -744,7 +748,7 @@ class BoardTests(unittest.TestCase):
             self.assertIn("ne voit plus votre carte", self.call("/equipe/partager", stop)["body"])
             after = self.call("/equipe", name="Bellatrix")["body"]
             self.assertNotIn(f"monde={hers}\"", after)
-            self.assertEqual(after.count('<rect class="cadre '), 1)  # Le départ d'Ariane disparaît avec sa carte.
+            self.assertEqual(len(re.findall(r'<a class="monde[^"]* depart', after)), 1)  # Le départ d'Ariane disparaît avec sa carte.
 
     def met(self, *names):
         """Ces joueurs se sont rencontrés ; les autres, personne."""
@@ -843,7 +847,7 @@ class BoardTests(unittest.TestCase):
         with self.met("Ariane", "Bellatrix"):
             self.assertIn('href="/joueurs?joueur=Bellatrix"', self.call("/joueurs")["body"])
             page = self.call("/joueurs?joueur=Bellatrix")["body"]
-            self.assertIn("rencontré au tour 00", page)
+            self.assertIn("Rencontré au tour 00", page)
             note = self.form(page, joueur="Bellatrix", confiance="inconnu")
             saved = self.call("/joueurs/note", note | {"classe": "pirate", "att": "5", "accord_mp": "oui", "accord_pille": "oui"})
             self.assertTrue(saved["url"].startswith("/joueurs?joueur=Bellatrix"))
@@ -876,8 +880,8 @@ class BoardTests(unittest.TestCase):
         self.now = FIRST
         advance(self.folder, clock=self.clock)
         page = self.call("/carte")["body"]
-        self.assertIn("Rapport du tour 01", page)
-        self.assertRegex(page, r'<li class="fait-ok">Construire des VP sur \d+ · 1</li>')
+        self.assertIn("Rapport T01", page)
+        self.assertRegex(page, r'<li class="fait-ok">.*?Construire 1 VP<br><small>Monde \d+')
         self.assertIn("Historique (2 observations)", page)
         old = self.call("/carte?tour=0")["body"]
         self.assertIn("Revenir au tour en cours", old)
@@ -893,21 +897,21 @@ class BoardTests(unittest.TestCase):
             return (send[0] if send else "") + re.sub(r"</?span[^>]*>", "", state)
         old = ("/carte?tour=0", "/bilan?tour=0")
         live = header("/carte")
-        self.assertIn("Ordres du tour 02 · jusqu’au", live)
+        self.assertIn("Clôture ", live)
         self.assertIn('class="envoyer rouge"', live)
         self.assertEqual([header(path) for path in old], [live, live])
 
         self.call("/carte", self.form(self.call("/carte")["body"], action=Action.BUILD_VP.value) | {"quantite": "1"})
         self.call("/envoi", self.form(self.call("/envoi")["body"], tour="2"))
         live = header("/carte")
-        self.assertIn("Envoyer mes ordres (1)", live)
+        self.assertIn("Mes ordres · 1", live)
         self.assertNotIn("rouge", live)
         self.assertEqual([header(path) for path in old], [live, live])
         self.assertNotIn('value="ajouter"', self.call("/carte?tour=0")["body"])  # Le rapport passé reste en lecture seule.
 
         self.now += timedelta(days=4)  # Échéance passée, tour pas encore calculé.
         live = header("/carte")
-        self.assertIn("Ordres du tour 02 · tour clos, calcul en cours", live)
+        self.assertIn("Tour clos, calcul en cours", live)
         self.assertNotIn("envoyer", live)
         self.assertEqual([header(path) for path in old], [live, live])
 
@@ -946,6 +950,7 @@ class BoardTests(unittest.TestCase):
         self.assertIn(f"Flotte {fleet} sans ordre.", orders)
         dismissed = self.call("/carte/ecarter", self.form(orders, cle=f"flotte:{fleet}"))["body"]
         self.assertNotIn(f"Flotte {fleet} sans ordre.", dismissed)
+        self.assertIn('<details class="pli" open><summary>À vérifier', dismissed)
         back = self.call("/carte/ecarter", self.form(dismissed, cle=""))["body"]
         self.assertIn(f"Flotte {fleet} sans ordre.", back)
 
@@ -977,7 +982,7 @@ class BoardTests(unittest.TestCase):
             return self.call("/fichiers", body, kind="multipart/form-data; boundary=x")
         before = self.call("/carte")["body"]
         shown = upload(SAMPLE.read_bytes())
-        self.assertIn("non officiel", shown["body"])
+        self.assertIn("Fichier importé", shown["body"])
         self.assertIn("Port Royal", self.call(shown["url"] + "&monde=1")["body"])
         self.assertNotIn('value="ajouter"', shown["body"])
         self.assertEqual(self.call(shown["url"], name="Bellatrix")["status"], 404)
@@ -1025,7 +1030,7 @@ class BoardTests(unittest.TestCase):
             route, declare = next((r, f) for r, f in self.forms(saved) if r == "/joueurs/declarer")
             done = self.call(route, declare)["body"]
             for text in ("chargement de matières premières", "chargement de populations", "déchargement de populations"):
-                self.assertRegex(done, f"Autoriser le {text} · Bellatrix")
+                self.assertRegex(done, f"Autoriser le {text}<small>Bellatrix")
             self.assertIn("(3)", self.call(route, declare)["body"])  # Une seconde fois n'ajoute rien.
 
             write = self.form(self.call("/messages")["body"], destinataire="Bellatrix")
@@ -1062,7 +1067,7 @@ class BoardTests(unittest.TestCase):
 
         load = self.form(done, action="charger_tresor")
         done = self.call("/carte", load)["body"]
-        self.assertRegex(done, r'role="status">Ordre ajouté au brouillon\. <strong>Charger')
+        self.assertRegex(done, r'role="status">.*?Ordre ajouté au brouillon.*?Charger')
         self.assertIn("Ordre préparé : Charger", done)
         self.assertFalse([f for _, f in self.forms(done) if f.get("action") == "charger_tresor" and f["operation"] == "ajouter"])
         again = self.call("/carte", load)["body"]
