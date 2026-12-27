@@ -11,7 +11,8 @@ from urllib.parse import parse_qs
 from ._account_html import account_sections
 from ._board_web import Desk
 from ._draft_web import _number
-from ._replay import moment, replay_body, replay_link, steps
+from ._page_frame import action_link, banner
+from ._replay import band, moment, nearby, replay_body, replay_link
 from .publication import PlayerAccessDenied
 
 
@@ -31,22 +32,23 @@ def read_desk(source, base: str, member: str, turn: int, last: int) -> ReadDesk:
                     _interim=lambda number: source.interim_standing(member, number) if source.is_cruel(member) else None)
 
 
-def replay_screen(source, observe: Callable, base: str, query: str, start: int) -> tuple[str, str]:
-    """(titre, corps) de l'écran demandé. `observe` rend l'univers d'un tour ; `start` : le tour montré sans choix."""
+def replay_screen(source, observe: Callable, base: str, query: str, start: int) -> tuple[str, dict, str]:
+    """(titre, reste du haut d'écran, corps) de l'écran demandé. `observe` rend l'univers d'un tour ; `start` : le tour montré sans choix."""
     asked = parse_qs(query[:1024], keep_blank_values=True, max_num_fields=4)
     if asked.keys() - {"tour", "monde", "joueur"} or {"monde", "joueur"} <= asked.keys() or any(len(values) != 1 for values in asked.values()):
         raise PlayerAccessDenied()
     frame = observe(_number(asked["tour"][0]) if "tour" in asked else start)
     if "joueur" not in asked:
-        return "Revoir la partie" if frame.over else "Suivre la partie", replay_body(base, frame, asked.get("monde", [None])[0])
+        world = asked.get("monde", [None])[0]
+        kept = {"monde": world} if any(w.id == world for w in frame.worlds) else {}
+        return moment(frame), {"actions": nearby(base, frame, **kept)}, replay_body(base, frame, world)
     player = asked["joueur"][0]
     if player not in dict(frame.roles):
         raise PlayerAccessDenied()
     desk = read_desk(source, base, source.member(player), frame.turn, frame.last)
     others = " ".join(f'<strong aria-current="true">{escape(name)}</strong>' if name == player else
                       f'<a href="{replay_link(base, frame.turn, joueur=name)}">{escape(name)}</a>' for name, _ in frame.roles)
-    return f"Compte rendu de {player}", (
-        f'<section><h2>{moment(frame)}</h2>{steps(base, frame, joueur=player)}<nav class="bande-tours noms" aria-label="Joueurs">{others}</nav>'
-        f'<p><a href="{replay_link(base, frame.turn)}">Revenir à l’univers</a></p>'
-        f'<p class="condition">C’est le compte rendu tel que {escape(player)} l’a reçu : « vous » désigne {escape(player)}.</p></section>'
-        + account_sections(desk))
+    return f"Compte rendu de {player}", {
+        "back": action_link(replay_link(base, frame.turn), "L’univers", "retour"), "actions": nearby(base, frame, joueur=player), "lead": moment(frame)}, (
+        f'{band(base, frame, joueur=player)}<nav class="bande-tours noms" aria-label="Joueurs">{others}</nav>'
+        + banner("archive", f"Le compte rendu tel que {escape(player)} l’a reçu", f"« Vous » désigne {escape(player)}.") + account_sections(desk))

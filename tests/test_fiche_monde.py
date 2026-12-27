@@ -95,7 +95,7 @@ class PanelTests(unittest.TestCase):
             self.assertNotIn('id="jauge"', page)
             others = page.partition('<div class="detail d-autres">')[2].partition("</h3>")[2]
             if (Action.NAME_WORLD.value, world.id) in forms(others):
-                self.assertRegex(others, r'^<label[^>]*>.*?</label></div><p class="condition">Ces ordres ne valent que si le monde devient le vôtre')
+                self.assertRegex(others, r'(?s)^.{0,400}?<p class="condition">Ces ordres ne valent que si le monde devient le vôtre')
                 shown[world.details is None] += 1
         self.assertEqual(set(shown), {False, True})
 
@@ -138,7 +138,7 @@ class PanelTests(unittest.TestCase):
         ready = self.prepared(desk, order)
         self.assertRegex(world_panel(ready, world), r'for="p-autres"[^>]*>.*?<span class="badge">1<')
         self.assertIn('id="p-aucune" aria-label="Aucun détail"', world_panel(ready, world))
-        self.assertNotIn("<svg", order_row(ready, order))  # L'icône reste à la fiche.
+        self.assertIn("<span>Enlever</span>", order_row(ready, order))  # Le mot reste, même à côté d'une icône.
         closed = world_panel(replace(ready, open=False), world)
         self.assertIn('data-ordre="a"', closed)
         self.assertNotIn("Enlever", closed)

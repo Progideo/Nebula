@@ -14,6 +14,7 @@ from ._board_paths import world_order
 from .drafts import world_of
 from .knowledge import _treasure_label
 from .treasure_inventory import TreasureLocation
+from ._page_frame import action_link
 from .turn_account import LOSSES
 
 PITCH, TILE = 64, 52
@@ -33,7 +34,7 @@ def _badge(mark: Optional[tuple[str, str]]) -> str:
         return ""
     letter, colour = mark
     return (f'<svg class="pastille" viewBox="0 0 20 20" width="20" height="20" role="img" aria-label="{letter}"><rect width="20" height="20" rx="4" '
-            f'fill="{colour}"/><text x="10" y="15">{letter}</text></svg>')
+            f'fill="{colour}"/><text x="10" y="14.5">{letter}</text></svg>')
 
 
 def _plural(count: int, word: str) -> str:
@@ -126,19 +127,23 @@ def universe_svg(frame, events=(), base: str = "", selected: Optional[str] = Non
             facts.append("flottes de " + ", ".join(guests))
         dots = "".join(f'<circle cx="{x - _HALF + 7 + 9 * i}" cy="{y + _HALF - 7}" r="3.5" fill="{marks[g][1]}"><title>{escape(g)}</title></circle>'
                        for i, g in enumerate(guests[:5]) if g in marks)
+        alarm = ""
         around = (f'<rect class="combat" x="{x - _HALF - 3}" y="{y - _HALF - 3}" width="{TILE + 6}" height="{TILE + 6}" rx="8"/>'
                   if world.id in events else "")
         if around:
             facts.append("des événements ce tour")
+            alarm = (f'<g class="alarme"><circle cx="{x + _HALF - 1}" cy="{y - _HALF + 1}" r="8"/>'
+                       f'<text x="{x + _HALF - 1}" y="{y - _HALF + 5.5}">!</text></g>')
         chosen = world.id == selected
         if chosen:
             around += (f'<rect id="ici" class="repere" x="{max(0, x - 3 * PITCH)}" y="{max(0, y - 2 * PITCH)}" width="1" height="1"/>'
                        f'<rect class="choix" x="{x - _HALF - 5}" y="{y - _HALF - 5}" width="{TILE + 10}" height="{TILE + 10}" rx="9"/>')
         tiles.append(
             f'<a href="{replay_link(base, frame.turn, monde=world.id)}#ici"{" aria-current=\"true\"" if chosen else ""}><g class="monde{" trou" if hole else ""}"><title>{escape(" · ".join(facts))}</title>{around}'
-            f'<rect x="{x - _HALF}" y="{y - _HALF}" width="{TILE}" height="{TILE}" rx="6" fill="{colour}"/>'
-            f'<text class="numero" x="{x}" y="{y - 6}">{"✕" if hole else escape(world.id)}</text>'
-            f'<text class="garnison" x="{x}" y="{y + 10}">{escape(" · ".join(part for part in (letter, f"{ships} V" if ships else "") if part))}</text>{dots}</g></a>')
+            f'<rect class="fond" x="{x - _HALF}" y="{y - _HALF}" width="{TILE}" height="{TILE}" rx="6"/>'
+            f'<rect class="case" x="{x - _HALF}" y="{y - _HALF}" width="{TILE}" height="{TILE}" rx="6" fill="{colour}" stroke="{colour if letter else "#7d97ab"}"/>'
+            f'<text class="numero" x="{x}" y="{y - 4}">{"✕" if hole else escape(world.id)}</text>'
+            f'<text class="garnison" x="{x}" y="{y + 12}"{f" fill=\"{colour}\"" if letter else ""}>{escape(" · ".join(part for part in (letter, f"{ships} V" if ships else "") if part))}</text>{dots}{alarm}</g></a>')
     return (f'<div class="univers"><svg viewBox="0 0 {width * PITCH} {height * PITCH}" width="{width * PITCH}" height="{height * PITCH}" '
             f'role="img" aria-label="Carte de l’univers à la fin du tour {frame.turn}"><g class="liens">{"".join(lines)}</g>{_moves(frame, spot, marks, width, height)}{"".join(tiles)}</svg></div>')
 
@@ -177,15 +182,23 @@ def worlds_table(frame, base: str = "") -> str:
     head = '<th scope="col">Monde</th><th scope="col">Propriétaire</th>' + "".join(
         f'<th scope="col" class="nombre">{name}</th>' for name in ("Populations", "Industries", "VI", "VP", "Flottes", "VC")
     ) + '<th scope="col">Flottes d’autres joueurs</th>'
-    return ('<details><summary>Tous les mondes en tableau</summary><div class="referee-table"><table><thead><tr>'
+    return (f'<details class="deplier"><summary>{icon("chevron", "chevron")}Consulter les mondes en tableau</summary><div class="referee-table"><table><thead><tr>'
             f'{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div></details>')
 
 
-def events_part(events: dict[str, list[str]]) -> str:
-    blocks = "".join(f'<div class="evenement" id="monde-{escape(world)}"><h3>Monde {escape(world)}</h3>'
-                     f'<ul>{"".join(f"<li>{escape(row)}</li>" for row in rows)}</ul></div>' for world, rows in events.items())
-    return "<h2>Combats et événements du tour</h2>" + (
-        f'<div class="evenements">{blocks}</div>' if blocks else '<p class="muted">Aucun combat, aucune capture et aucun cadeau.</p>')
+_SHOWN = 4  # Au-delà, les mondes suivants se déplient : les ordres du tour restent sous les yeux.
+
+
+def events_part(events: dict[str, list[str]], base: str, turn: int) -> str:
+    blocks = [f'<li><a class="etiquette arret" href="{replay_link(base, turn, monde=world)}#ici">{icon("alerte")}Monde {escape(world)}</a>'
+              f'<ul>{"".join(f"<li>{escape(row)}</li>" for row in rows)}</ul></li>' for world, rows in events.items()]
+    more = _fold(f"{_plural(len(blocks) - _SHOWN, 'autre monde').replace('autre mondes', 'autres mondes')}", f'<ul class="evenements">{"".join(blocks[_SHOWN:])}</ul>') if len(blocks) > _SHOWN else ""
+    return "<h2>Événements et combats</h2>" + (
+        f'<ul class="evenements">{"".join(blocks[:_SHOWN])}</ul>{more}' if blocks else '<p class="muted">Aucun combat, aucune capture et aucun cadeau.</p>')
+
+
+def _fold(title: str, body: str) -> str:
+    return f'<details class="deplier"><summary>{icon("chevron", "chevron")}{title}</summary>{body}</details>'
 
 
 def _fleet_facts(frame, fleet) -> str:
@@ -267,16 +280,17 @@ def orders_part(frame, base: str = "") -> str:
     """Les ordres de chaque joueur, repliés, avec leur résultat : ceux qui ont échoué d'abord."""
     sent, rows = {player: (account, before) for player, account, before in frame.orders}, []
     for player, role in frame.roles:
-        if player not in sent:
-            rows.append(f"<p>{escape(player)} n’a envoyé aucun ordre. {_report_link(base, frame, player)}</p>")
-            continue
-        account, before = sent[player]
-        failed = sum(not item.applied for item in account.orders)
-        items = "".join(order_text(item, before, third=True) for item in sorted(account.orders, key=lambda item: item.applied))
-        rows.append(f'<details><summary>{escape(player)}, {escape(role.capitalize())} · {_plural(len(account.orders), "ordre")}'
-                    f'{f", dont {failed} sans effet" if failed else ""}</summary>'
-                    f'{f"<ul class=\"ordres-joues\">{items}</ul>" if items else "<p>Zéro ordre envoyé.</p>"}<p>{_report_link(base, frame, player)}</p></details>')
-    return f'<h2>Les ordres du tour</h2>{"".join(rows)}'
+        if player in sent:
+            account, before = sent[player]
+            failed = sum(not item.applied for item in account.orders)
+            items = "".join(order_text(item, before, third=True) for item in sorted(account.orders, key=lambda item: item.applied))
+            count = _plural(len(account.orders), "ordre") + (f", dont {failed} sans effet" if failed else "") if items else "Zéro ordre envoyé"
+            body = f'<ul class="ordres-joues">{items}</ul>' if items else ""
+        else:
+            count, body = "Aucun envoi", ""
+        rows.append(f'<details><summary><strong>{escape(player)}</strong><span class="muted">{count}</span>{icon("chevron", "chevron")}</summary>'
+                    f'{body}<p>{escape(role.capitalize())} · {_report_link(base, frame, player)}</p></details>')
+    return f'<h2>Ordres du tour</h2><div class="par-joueur">{"".join(rows)}</div>'
 
 
 def _report_link(base: str, frame, player: str) -> str:
@@ -284,35 +298,40 @@ def _report_link(base: str, frame, player: str) -> str:
 
 
 def moment(frame) -> str:
-    return "Départ de la partie" if frame.turn == 0 else f"Fin du tour {frame.turn}" + (
-        " : fin de la partie" if frame.over and frame.turn == frame.last else "")
+    return "Départ de la partie" if frame.turn == 0 else f"Fin du tour {frame.turn:02d}"
 
 
-def steps(base: str, frame, **where) -> str:
-    """Choix du tour, en gardant le monde ou le joueur ouvert."""
+def nearby(base: str, frame, **where) -> str:
+    """Tour précédent et tour suivant, en gardant le monde ou le joueur ouvert."""
     mark = "#ici" if "monde" in where else ""
+    step = lambda turn, text, picture: action_link(replay_link(base, turn, **where) + mark, text, picture, "bouton")
+    return (step(frame.turn - 1, "Tour précédent", "retour") if frame.turn > 0 else "") + (
+        step(frame.turn + 1, "Tour suivant", "aller") if frame.turn < frame.last else "")
 
-    def link(turn, text):
-        return f'<a class="bouton" href="{replay_link(base, turn, **where)}{mark}">{text}</a>'
 
-    band = "".join(f'<strong aria-current="true">{turn}</strong>' if turn == frame.turn else
-                   f'<a href="{replay_link(base, turn, **where)}{mark}">{turn}</a>' for turn in range(0, frame.last + 1))
-    return (f'<p class="tours">{link(frame.turn - 1, "← Tour précédent") if frame.turn > 0 else ""} '
-            f'{link(frame.turn + 1, "Tour suivant →") if frame.turn < frame.last else ""}</p>'
-            f'<nav class="bande-tours" aria-label="Tours">{band}</nav>')
+def band(base: str, frame, **where) -> str:
+    """Tous les tours, celui qui est montré en évidence."""
+    mark = "#ici" if "monde" in where else ""
+    return '<nav class="bande-tours" aria-label="Tours">' + "".join(
+        f'<strong aria-current="true">{turn:02d}</strong>' if turn == frame.turn else
+        f'<a href="{replay_link(base, turn, **where)}{mark}">{turn:02d}</a>' for turn in range(0, frame.last + 1)) + "</nav>"
 
 
 def replay_body(base: str, frame, selected: Optional[str] = None) -> str:
-    """Corps de l'écran : choix du tour, carte de l'univers, fiche du monde choisi, tableau des joueurs."""
+    """Corps de l'écran : choix du tour, carte de l'univers, puis à côté la fiche du monde choisi ou ce qui s'est passé."""
     events, world = turn_events(frame), next((w for w in frame.worlds if w.id == selected), None)
-    moves = told = ""
-    if frame.turn > 0:
-        moves = (" Une flèche montre le trajet des flottes d’un joueur pendant le tour. Un cadre rouge signale un combat ou un événement.")
-        told = f"<section>{events_part(events)}</section><section>{orders_part(frame, base)}</section>"
     choice = {} if world is None else {"monde": world.id}
-    sheet = "" if world is None else f'<aside id="fiche" aria-label="Fiche du monde {escape(world.id)}">{world_sheet(frame, world, events, base)}</aside>'
-    return (f'<section><h2>{moment(frame)}</h2>{steps(base, frame, **choice)}'
-            f'<div class="relecture{" ouverte" if sheet else ""}">{universe_svg(frame, events, base, selected)}{sheet}</div><p class="muted">Chaque case est un monde : son numéro, la lettre de son propriétaire et les vaisseaux '
-            'présents (VI, VP et VC des flottes). Les points de couleur signalent les flottes d’autres joueurs. Un monde sombre est neutre. '
-            f'Cliquez une case pour tout savoir de ce monde, ou ouvrez le tableau.{moves}</p>{worlds_table(frame, base)}</section>'
-            f'<section><h2>Les joueurs à ce moment</h2><p>Choisissez un joueur pour lire son compte rendu de ce tour.</p>{players_table(frame, base)}</section>{told}')
+    told = f"{events_part(events, base, frame.turn)}{orders_part(frame, base)}" if frame.turn > 0 else ""
+    players = players_table(frame, base)
+    reading = _fold("Lire cette carte", "<p>Chaque case est un monde : son numéro, la lettre de son propriétaire et les vaisseaux présents (VI, VP et VC des flottes). "
+                    "Les points de couleur signalent les flottes d’autres joueurs. Un monde sombre est neutre."
+                    + (" Une flèche montre le trajet des flottes d’un joueur pendant le tour. Un cadre rouge et un point d’exclamation signalent un combat ou un événement."
+                       if frame.turn > 0 else "") + "</p>")
+    universe = (f'<section><p class="surtitre">Univers / {_plural(len(frame.worlds), "monde")}</p>{universe_svg(frame, events, base, selected)}'
+                f'<p class="muted">Choisissez un monde pour lire sa fiche.</p>{worlds_table(frame, base)}{reading}</section>')
+    if world is None:
+        side = f'<section>{told}{_fold("Les joueurs à ce moment", players)}</section>' if told else f"<section><h2>Les joueurs au départ</h2>{players}</section>"
+        return f'{band(base, frame)}<div class="deux large relecture">{universe}{side}</div>'
+    return (f'{band(base, frame, **choice)}<div class="deux large relecture ouverte">{universe}'
+            f'<aside id="fiche" aria-label="Fiche du monde {escape(world.id)}">{world_sheet(frame, world, events, base)}</aside></div>'
+            f'<div class="deux large"><section><h2>Les joueurs à ce moment</h2>{players}</section>{f"<section>{told}</section>" if told else ""}</div>')

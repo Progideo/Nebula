@@ -10,10 +10,10 @@ from ._board_map import MODES, RINGS, Scene, layout, legend, render_map
 from ._board_paths import world_order
 from ._board_style import page
 from ._deposit_html import _time
-from ._draft_html import _controls, _hidden, _label, _message, _meva_overflows, \
+from ._draft_html import _controls, _hidden, _label, order_words, _message, _meva_overflows, \
     meva_warning, weight_one_notice
 from ._draft_route import encode_path
-from ._page_frame import sign_out, top_bar, unread
+from ._page_frame import action_link, banner, sign_out, top_bar, unread
 from ._report_html import _report, foreign_fleet_text, own_fleet_text
 from ._send_checks import _FLEET_SUBJECTS
 from .annexes import MAX_CELL, MAX_REPLIES, MAX_SHEETS
@@ -25,10 +25,11 @@ from .drafts import (
     DRAFT_RESEARCH, GENERAL_ORDERS, TREASURE_ORDERS, WORLD_DEVELOPMENT, world_of,
 )
 from .knowledge import (
-    treasure_destinations, treasure_order_available, treasure_transfer_limited,
+    production_cost, published_budget, treasure_destinations, treasure_order_available, treasure_transfer_limited,
 )
 from .launch import CRUEL_TURNS
 from .research import ResearchOutsideSlice, allocate_research
+from .suggestions import owned_worlds, spent
 from .treasure_inventory import TreasureLocation
 
 _EMIGRATIONS = CONVERT_EMIGRATIONS | {Action.EMIGRATE, Action.EMIGRATE_ROBOTS}
@@ -81,7 +82,7 @@ def notice(code: Optional[str], what: str = "") -> str:
     if code not in NOTICES:
         return ""
     tone, text = NOTICES[code]
-    return f'<p class="avis {tone}" role="status">{escape(text)}{f" <strong>{escape(what)}</strong>" if what else ""}</p>'
+    return banner(tone, escape(text), escape(what), role="status")
 
 
 def plural(count: int, word: str) -> str:
@@ -99,23 +100,23 @@ def url(route: str, **values) -> str:
 def sending(desk) -> tuple[str, str]:
     """Couleur et mots du bouton d'envoi (NBL-D415) : rouge, rien d'envoyé ; orange, à compléter ou à corriger ; vert, tout semble bon."""
     if desk.sent == "jamais":
-        return "rouge", "rien d’envoyé"
+        return "rouge", "Rien d’envoyé"
     orders = desk.draft.orders
     errors = [d.orders for d in desk.review.diagnostics if d.severity == "erreur"]
     if errors:  # Un refus d'ensemble ne nomme aucun ordre.
         wrong = len(set().union(*errors))
-        return "orange", f"{plural(wrong, 'ordre')} à corriger" if wrong else "ordres à corriger"
+        return "orange", f"{plural(wrong, 'ordre')} à corriger" if wrong else "Ordres à corriger"
     if desk.sent == "modifie":
-        return "orange", "modifiés depuis l’envoi"
+        return "orange", "Modifiés depuis l’envoi"
     if not orders:
-        return "orange", "zéro ordre envoyé"
+        return "orange", "Zéro ordre envoyé"
     if desk.exposures or _meva_overflows(desk.view, orders):
-        return "orange", "envoyés, à vérifier"
+        return "orange", "Envoyés, à vérifier"
     # Une flotte vide ne peut rien faire d'elle-même : son rappel ne rend pas les ordres incomplets.
     missing = sum(not r.empty for r in desk.reminders)
     if missing:
-        return "orange", f"envoyés, {plural(missing, 'rappel')} à voir"
-    return "vert", "envoyés, encore modifiables"
+        return "orange", f"Envoyés, {plural(missing, 'rappel')} à voir"
+    return "vert", "Envoi reçu, encore modifiable"
 
 
 _SCREENS = {  # Adresse : nom et icône de chaque écran.
@@ -125,38 +126,43 @@ _SCREENS = {  # Adresse : nom et icône de chaque écran.
 }
 
 
-def header(desk, active: str) -> str:
+def header(desk, active: str, step=None) -> str:
+    """`step(tour)` : adresse du même écran à un autre tour ; sans elle, le rapport affiché est nommé sans flèches."""
     link = lambda path: (f"{desk.base}/{path}", *_SCREENS[path], path == active)
     main = (["classement", "revoir"] if desk.archive is not None else []) + ["carte", "bilan", "joueurs"]
-    if desk.shared_with or desk.sharers:
-        main.append("equipe")
     if desk.may_talk or desk.referee:
         main.append("messages")
     new = sum(desk.unread.values()) if "messages" in main else 0
-    tools = (["simulation"] if desk.active.open else []) + ["simulateur", "fichiers", "aide"]
+    tools = (["equipe"] if desk.shared_with or desk.sharers else []) + (["simulation"] if desk.active.open else []) + ["simulateur", "fichiers", "aide"]
     home = desk.base if desk.home is None else desk.home
     back = "" if desk.home is None else f'<a class="retour" href="{desk.home}/">{icon("retour")}<span>Mes parties</span></a>'
-    role = f", {escape(desk.role.capitalize())}" if desk.role else ""
+    role = f" <span>/</span> {escape(desk.role.capitalize())}" if desk.role else ""
     state, send = "", ""
     if desk.archive is not None:
         rank = "ex æquo" if desk.archive.tied else ""
         state = (f'<a href="{desk.base}/classement">Partie terminée · vous êtes {desk.archive.position}'
                  f'{"er" if desk.archive.position == 1 else "e"} {rank} avec {desk.archive.total} points</a>')
-    elif desk.active.context is not None:
+    turn, latest = desk.view.turn, desk.view.turn if desk.current else desk.latest
+    arrow = lambda to, name, more: (f'<a href="{step(to)}" title="{name}" aria-label="{name}">{icon("suite", more)}</a>'
+                                    if step is not None and desk.first <= to <= latest else "")
+    report = (f'<span class="rapport-lu">{arrow(turn - 1, "Tour précédent", "avant")}{icon("rapport")}Rapport T{turn:02d}{arrow(turn + 1, "Tour suivant", "")}</span>')
+    aim = ""
+    if desk.archive is None and desk.active.context is not None:
         now = desk.active  # Un tour passé ne dit rien de l'échéance ni de l'envoi du tour en cours (NBL-D491).
         when = f'<span class="echeance">{_time(now.context.deadline)}</span>'
-        state = (f'<span class="ordres-du">Ordres du tour {now.context.number:02d}{f" sur {CRUEL_TURNS}" if now.cruel else ""} · </span>'
-                 + (f'<span class="jusque">jusqu’au </span>{when}' if now.open else "tour clos, calcul en cours"))
+        aim = f'{icon("aller")}<strong>Ordres T{now.context.number:02d}{f" / {CRUEL_TURNS}" if now.cruel else ""}</strong>'
+        state = f'<span class="jusque">Clôture </span>{when}' if now.open else "Tour clos, calcul en cours"
         if now.open:
             count = len(now.draft.orders)
             colour, status = sending(now)
-            send = (f'<a class="envoyer {colour}" href="{desk.base}/envoi">{icon("envoyer")}<span>Envoyer mes ordres ({count})'
-                    f'<small>{status}</small></span></a>')
+            send = (f'<a class="envoyer {colour}" href="{desk.base}/envoi">{icon("envoyer")}<span>Mes ordres · {count}'
+                    f'<small>{status}</small></span>{icon("suite", "chevron")}</a>')
     strip = (f'<div class="bandeau">{back}<p class="partie">{escape(desk.view.game)}</p>'
-             f'<p class="qui"><strong>{escape(desk.view.player)}</strong>{role}</p><p class="etat">{icon("historique")}<span>{state}</span></p>'
-             f'{sign_out(home)}</div>')
+             f'<p class="qui">{escape(desk.view.player)}{role}</p><p class="tour-lu">{report}{aim}</p>'
+             f'<p class="etat">{icon("trophee" if desk.archive is not None else "historique")}<span>{state}</span></p></div>')
     links = [(href, text + unread(new) if path == "messages" else text, *rest) for path in main for href, text, *rest in (link(path),)]
-    return top_bar(f"{desk.base}/carte", links, alert=bool(new), tools=[link(path) for path in tools], right=send, strip=strip,
+    return top_bar(f"{desk.base}/carte", links, alert=bool(new), tools=[link(path) for path in tools], more=sign_out(home), right=send, strip=strip,
+                   name=f'<p class="partie-etroite"><strong>{escape(desk.view.game)}</strong><small>{escape(desk.view.player)} <span>/</span> T{turn if desk.archive is not None or desk.active.context is None else desk.active.context.number:02d}</small></p>',
                    leave=f'<p class="qui replie"><strong>{escape(desk.view.player)}</strong>{role} · {escape(desk.view.game)}</p>'
                    + ("" if desk.home is None else f'<a class="rentrer" href="{desk.home}/">{icon("retour")}Mes parties</a>') + sign_out(home, " replie"))
 
@@ -178,16 +184,24 @@ def order_row(desk, order: Order, back: str = "", *, brief: bool = False) -> str
         if order.id in item.orders:
             remarks += ('<li class="condition"><strong>Condition</strong> · Cet ordre peut être refusé à la phase 1. '
                         f'{escape(weight_one_notice(item))}</li>')
-    amount = "" if order.amount is None else f" · {order.amount}"
-    command = (lambda name, text: f'{icon(name)}<span class="cache">{text}</span>') if brief else lambda name, text: text
+    title, rest = order_words(desk.view, order, pieces)
+    cost = _cost(desk, order)
+    under = " · ".join(filter(None, (rest, f"{cost} UP" if cost and not rest.endswith(" UP") else "")))
+    command = lambda name, word: f'{icon(name)}<span{" class=\"cache\"" if brief else ""}>{word}</span>'
     actions = ""
     if desk.open:
         change = "" if order.action in GENERAL_ORDERS else f'<a href="{desk.link(monde=world, modifier=order.id)}">{command("crayon", "Modifier")}</a>'
         actions = (f'<div class="order-row-actions">{change}<form method="post" action="{desk.base}/carte">'
                    f'{_controls(desk.view, desk.draft, "enlever", order.id)}{_hidden("retour", back) if back else ""}'
                    f'<button>{command("fermer", "Enlever")}</button></form></div>')
-    return (f'<article class="order-row" data-ordre="{escape(order.id)}">{action_icon(order.action) if brief else ""}<p>{escape(_label(desk.view, order, pieces))}{amount}</p>'
+    return (f'<article class="order-row" data-ordre="{escape(order.id)}">{action_icon(order.action)}<p>{escape(title)}{f"<small>{escape(under)}</small>" if under else ""}</p>'
             f'{f"<ul>{remarks}</ul>" if remarks else ""}{actions}</article>')
+
+
+def _cost(desk, order: Order) -> int:
+    """Unités de production qu'engage un ordre, quand son monde publie sa production."""
+    details = next((w.details for w in desk.view.worlds if w.id == order.subject), None)
+    return 0 if details is None else production_cost(order, details, desk.role) or 0
 
 
 def research_progress(desk, action: Action) -> str:
@@ -212,17 +226,20 @@ def _research_level(terms, credit) -> str:
 
 
 def order_list(desk, back: str) -> str:
-    """Tout le brouillon, par monde. Le titre de chaque monde mène à la carte."""
+    """Tout le brouillon, par monde, avec la production engagée. Le titre de chaque monde mène à la carte."""
     pieces = getattr(desk.report, "own_treasures", ())
     groups: dict[Optional[str], list[Order]] = {}
     for order in desk.draft.orders:
         groups.setdefault(world_of(desk.view, order, pieces, desk.report.foreign_fleets), []).append(order)
     general = "".join(_message(d) for d in desk.review.diagnostics if not d.orders)
     parts = [f"<ul>{general}</ul>"] if general else []
+    owned = {w.id: w.details for w in owned_worlds(desk.view)}
     for world in sorted(groups, key=lambda w: (w is not None, world_order(w or ""))):
         title = "Ordres généraux" if world is None else f'<a href="{desk.link(monde=world)}">Monde {escape(world)}</a>'
-        parts.append(f'<div class="order-group" data-monde="{escape(world or "")}"><h3>{title}</h3>'
-                     + "".join(order_row(desk, order, back) for order in groups[world]) + "</div>")
+        budget = published_budget(owned[world]) if world in owned else 0
+        used = f'<span class="up">{spent(desk.view, desk.draft.orders, world, desk.role)} / {budget} UP</span>' if budget else ""
+        parts.append(f'<div class="order-group" data-monde="{escape(world or "")}"><h3>{title}{used}</h3>'
+                     + "".join(order_row(desk, order, back, brief=back == "ordres") for order in groups[world]) + "</div>")
     return "".join(parts) or '<p class="muted">Aucun ordre préparé.</p>'
 
 
@@ -315,7 +332,7 @@ def _move_link(desk, fleet) -> str:
     if not set(links) & known:
         return ""
     label = "Changer le déplacement" if move_order(desk, fleet.id) else "Déplacer sur la carte"
-    return f'<a class="bouton" href="{desk.link(trajet=fleet.id)}">{label}</a>'
+    return action_link(desk.link(trajet=fleet.id), label, "carte", "bouton principal")
 
 
 def _fleet_orders(desk, fleet: str) -> list[Order]:
@@ -401,7 +418,8 @@ def route_panel(desk, plan) -> str:
     """Le trajet tracé sur la carte, étape par étape, avec ses dangers."""
     fleet, order = plan.fleet, plan.edit
     common = dict(trajet=fleet.id, modifier=order.id if order is not None else None)
-    parts = [f'<h2>Déplacer la flotte {escape(fleet.id)}</h2><p>{own_fleet_text(fleet)}</p>{_empty_fleet(fleet)}{fleet_notice(fleet)}'
+    parts = [f'<p class="revenir">{action_link(desk.link(monde=fleet.world, flotte=fleet.id), f"Flotte {escape(fleet.id)} / Monde {escape(fleet.world)}", "retour")}</p>'
+             f'<h2>Déplacer la flotte {escape(fleet.id)}</h2><p>{own_fleet_text(fleet)}</p>{_empty_fleet(fleet)}{fleet_notice(fleet)}'
              f'<p>Départ : monde {escape(fleet.world)}. Votre DEP permet {plural(plan.limit, "déplacement")}. '
              'Cliquez la destination sur la carte, ou choisissez-la ici.</p>']
     if plan.reach:
@@ -417,7 +435,7 @@ def route_panel(desk, plan) -> str:
                      f'<option value="sur"{" selected" if plan.safest else ""}>le plus sûr</option></select></label>'
                      '<button>Tracer</button></form>')
     if plan.path:
-        steps = "".join(f'<li>Monde {escape(w)} <span class="risque r{plan.risks[w].level}">{escape(plan.risks[w].text)}</span></li>'
+        steps = f'<li>Monde {escape(fleet.world)} <span class="muted">Origine du trajet</span></li>' + "".join(f'<li>Monde {escape(w)} <span class="risque r{plan.risks[w].level}">{escape(plan.risks[w].text)}</span></li>'
                         for w in plan.path)
         parts.append(f'<ol class="etapes" aria-label="Étapes du trajet">{steps}</ol>')
         operation = "ajouter" if order is None else "modifier"
@@ -441,41 +459,46 @@ def route_panel(desk, plan) -> str:
                          'peut perdre des vaisseaux.</p>')
     elif not plan.reach:
         parts.append('<p class="condition">Aucun monde connu n’est à portée.</p>')
-    parts.append(f'<p class="muted">Le danger vient de votre dernier rapport et de vos notes sur les joueurs. Il ne prédit rien.</p>'
-                 f'<p><a href="{desk.link(monde=fleet.world, flotte=fleet.id)}">Revenir au monde {escape(fleet.world)}</a></p>')
-    return "".join(parts)
+    parts.append('<p class="muted">Le danger vient de votre dernier rapport et de vos notes sur les joueurs. Il ne prédit rien.</p>')
+    return f'<div class="trajet-panneau">{"".join(parts)}</div>'
 
 
 # ------------------------------------------------------------------------------------------- flottes, écran
 
 
 def fleet_list(desk) -> str:
-    rows = []
-    for fleet in sorted(desk.view.own_fleets, key=lambda f: world_order(f.id)):
+    """Une ligne par flotte, à ouvrir : ce qu'elle porte, ses ordres et son déplacement."""
+    rows, opened = [], False
+    for fleet in sorted(desk.view.own_fleets, key=lambda f: (f.vc + f.vt == 0, world_order(f.id))):
         orders = _fleet_orders(desk, fleet.id) if desk.draft is not None else []
-        state = "; ".join(_label(desk.view, o) for o in orders) or "sans ordre"
-        rows.append(f'<li class="mienne{"" if orders else " libre"}"><a href="{desk.link(monde=fleet.world, flotte=fleet.id)}">'
-                    f'Flotte {escape(fleet.id)}</a> · monde {escape(fleet.world)}<br><span>{own_fleet_text(fleet)}</span>'
-                    + (f'<br><span class="muted">{escape(state)}</span>' if desk.open else "") + "</li>")
+        state = "; ".join(" · ".join(filter(None, order_words(desk.view, o))) for o in orders) or "Sans ordre"
+        first, opened = not opened and not orders and fleet.vc + fleet.vt > 0, opened or not orders and fleet.vc + fleet.vt > 0
+        move = _move_link(desk, fleet) if desk.open else ""
+        rows.append(f'<li class="mienne{"" if orders else " libre"}"><details{" open" if first else ""}><summary>{icon("flotte")}<strong>Flotte {escape(fleet.id)}</strong>'
+                    f'<span>Monde {escape(fleet.world)}</span>{icon("suite", "chevron")}</summary><p>{own_fleet_text(fleet)}</p>'
+                    + (f'<p class="muted">{escape(state)}</p>' if desk.open else "") + move
+                    + f'<p>{action_link(desk.link(monde=fleet.world, flotte=fleet.id), "Ouvrir la flotte et ses ordres" if desk.open else "Voir la flotte", "aller")}</p></details></li>')
     for fleet in sorted(desk.report.foreign_fleets, key=lambda f: world_order(f.id)):
         text = foreign_fleet_text(fleet)
         if text:
-            rows.append(f'<li class="autre"><a href="{desk.link(monde=fleet.world)}">Flotte {escape(fleet.id)}</a> · monde '
-                        f'{escape(fleet.world)}<br><span>{escape(text)}</span></li>')
-    filters = "".join(f'<label><input type="radio" name="filtre" id="filtre-{key}"{" checked" if key == "toutes" else ""}> {text}</label>'
-                      for key, text in (("toutes", "Toutes"), ("miennes", "Les miennes"), ("libres", "Sans ordre"), ("autres", "Autres joueurs")))
-    return (f'<div class="filtres" role="group" aria-label="Filtrer les flottes">{filters}</div>'
-            f'<label class="avec-script" hidden>Filtrer <input type="search" id="filtre-texte" placeholder="numéro, monde, joueur"></label>'
+            rows.append(f'<li class="autre"><details><summary>{icon("flotte")}<strong>Flotte {escape(fleet.id)}</strong><span>Monde {escape(fleet.world)}</span>'
+                        f'{icon("suite", "chevron")}</summary><p>{escape(text)}</p><p>{action_link(desk.link(monde=fleet.world), f"Voir le monde {escape(fleet.world)}", "aller")}</p></details></li>')
+    filters = "".join(f'<input type="radio" name="filtre" id="filtre-{key}"{" checked" if key == "toutes" else ""}><label for="filtre-{key}">{text}</label>'
+                      for key, text in (("toutes", "Toutes"), ("miennes", "Les miennes"), ("libres", "Sans ordre"), ("autres", "Autres")))
+    return (f'<label class="avec-script filtre" hidden><span class="cache">Filtrer les flottes</span><input type="search" id="filtre-texte" placeholder="Numéro, monde ou joueur"></label>'
+            f'<div class="onglets filtres" role="group" aria-label="Filtrer les flottes">{filters}</div>'
             f'<ul class="flottes">{"".join(rows)}</ul>') if rows else '<p class="muted">Aucune flotte connue.</p>'
 
 
 def orders_panel(desk) -> str:
     if desk.draft is None:
         return '<p class="muted">Aucun ordre à donner sur ce rapport.</p>'
-    send = (f'<p><a class="bouton" href="{desk.base}/simulation">Simuler le tour</a> '
-            f'<a class="bouton principal" href="{desk.base}/envoi">Relire et envoyer mes ordres</a></p>') if desk.open else ""
-    return (f'{order_list(desk, "ordres")}{send}<h3>Suggestions</h3>{suggestion_list(desk)}<h3>À vérifier</h3>'
-            f'{reminder_list(desk, "ordres")}')
+    changed = banner("condition", "Brouillon modifié", f"La version {desk.context.receipt.revision} reste valable à la clôture tant que vous n’avez pas renvoyé vos ordres.") \
+        if desk.open and desk.sent == "modifie" and desk.context.receipt is not None else ""
+    send = (f'<div class="gros-boutons">{action_link(f"{desk.base}/simulation", "Simuler le tour", "recherche", "bouton")}'
+            f'{action_link(f"{desk.base}/envoi", "Relire et envoyer mes ordres", "envoyer", "bouton principal")}</div>') if desk.open else ""
+    return (f'{changed}{order_list(desk, "ordres")}<details class="pli"><summary>Suggestions{icon("chevron", "chevron")}</summary>{suggestion_list(desk)}</details>'
+            f'<details class="pli"><summary>À vérifier{icon("chevron", "chevron")}</summary>{reminder_list(desk, "ordres")}</details>{send}')
 
 
 def search_box(desk, index) -> str:
@@ -484,23 +507,37 @@ def search_box(desk, index) -> str:
             f'{_hidden("tour", desk.view.turn) if not desk.current else ""}'
             '<input type="search" name="cherche" list="connus" placeholder="Monde, flotte ou trésor" '
             f'aria-label="Chercher un monde, une flotte ou un trésor" required><datalist id="connus">{options}</datalist>'
-            f'<button aria-label="Aller" title="Chercher">{icon("loupe")}</button></form>')
+            f'<button aria-label="Aller" title="Chercher">{icon("loupe")}</button><kbd aria-hidden="true">/</kbd></form>')
 
 
-def map_tools(view, *, past: bool, rings: bool = True) -> str:
-    modes = "".join(f'<label><input type="radio" name="mode" id="mode-{key}"{" checked" if key == "general" else ""}> {text}</label>'
-                    for key, text in MODES.items())
+_MODE_FACTS = {"general": "Propriétaires et flottes", "eco": "Production, population et matières", "mil": "Défenses, vaisseaux et risque",
+               "explo": "Ancienneté et mises en valeur", "tresors": "Pièces et musées actifs"}
+
+
+def _fold(key: str, title: str, picture: str, body: str, more: str = "") -> str:
+    """Un menu de la carte : il s'ouvre par-dessus elle, sans script."""
+    return (f'<details class="menu-carte {key}"><summary>{icon(picture)}{title}{icon("chevron", "chevron")}</summary>'
+            f'<div>{body}</div></details>' + more)
+
+
+def map_tools(view, *, past: bool, rings: bool = True, more: str = "") -> str:
+    """Les réglages de la carte, rangés dans trois menus. `more` : commandes à ajouter aux options."""
+    modes = "".join(f'<label><input type="radio" name="mode" id="mode-{key}"{" checked" if key == "general" else ""}><span><strong>{text}</strong>'
+                    f'<small>{_MODE_FACTS[key]}</small></span></label>' for key, text in MODES.items())
+    current = "".join(f'<span class="mode m-{key}">{text}</span>' for key, text in MODES.items())
     choice = "".join(f'<option value="{n}">{plural(n, "déplacement")}</option>' for n in range(1, RINGS + 1))
-    return (f'<fieldset class="modes"><legend>Carte</legend>{modes}</fieldset>'
-            + (f'<label title="Montrer les mondes à portée du monde choisi">Portée <select id="couronnes"><option value="0">sans</option>{choice}</select></label>'
-               if rings else "")
-            + ('<label class="choix-passes"><input type="checkbox" id="voir-passes" checked> Trajets du tour passé</label>' if past else ""))
+    options = ('<label class="choix-passes"><input type="checkbox" id="voir-passes" checked> Afficher les trajets du tour passé</label>' if past else "") + more
+    return (_fold("modes", current, "carte", f'<fieldset><legend>Affichage de la carte</legend>{modes}</fieldset>')
+            + (_fold("portee", "Portée", "cible", '<label>Portée depuis le monde choisi <select id="couronnes"><option value="0">Ne pas montrer</option>'
+                     f'{choice}</select></label>') if rings else "")
+            + (_fold("options", "Options", "reglages", options) if options else "")
+            + f'<button type="button" class="avec-script tout-voir" data-tout hidden>{icon("cadre")}Tout voir</button>')
 
 
 _ZOOM = '<span class="zoom avec-script" hidden>' + "".join(
     f'<button type="button" {what} aria-label="{name}" title="{name}">{icon(picture)}</button>' for what, name, picture in (
         ('data-zoom="1.25"', "Agrandir", "plus"), ('data-zoom="0.8"', "Réduire", "moins"),
-        ("data-recentrer", "Recentrer", "cible"), ("data-tout", "Tout voir", "cadre"))) + "</span>"
+        ("data-recentrer", "Recentrer", "cible"))) + "</span>"
 
 
 def map_section(scene: Scene, href, tools: str, spot=None) -> str:
@@ -508,7 +545,7 @@ def map_section(scene: Scene, href, tools: str, spot=None) -> str:
     more = "".join(f'<input type="checkbox" class="bascule" id="voir-{key}" aria-label="{text}"><label class="outil" for="voir-{key}" title="{text}">'
                    f'{icon(picture)}</label>' for key, text, picture in (("reglages", "Réglages de la carte", "reglages"), ("legende", "Légende", "aide")))
     return (f'<section id="carte" aria-label="Carte"><div class="petits-outils">{more}</div><div id="reglages">{tools}</div>'
-            f'<div class="cadre-carte"><div id="dessin" class="map" role="region" aria-label="Zone de carte" tabindex="0">{render_map(scene, href, spot)}</div>{_ZOOM}</div>'
+            f'<div class="cadre-carte"><span class="reperes-bord" aria-hidden="true"></span><div id="dessin" class="map" role="region" aria-label="Zone de carte" tabindex="0">{render_map(scene, href, spot)}</div>{_ZOOM}</div>'
             f'<div id="legende">{legend(scene.view, received=bool(scene.received), homes=bool(scene.homes), supposed=any(n.home for n in scene.notes.values()))}</div></section>')
 
 
@@ -522,19 +559,25 @@ SHEET = ('<input type="radio" name="feuille" class="bascule" id="feuille-basse" 
 
 
 def unsent_notice(desk) -> str:
-    """Un ordre préparé mais pas envoyé est perdu à la clôture : le dire sur l'écran même où il se prépare."""
-    if not desk.open or desk.sent == "a-jour" or not (desk.draft.orders or desk.sent == "modifie"):
+    """Un ordre préparé mais pas envoyé est perdu à la clôture : le dire sur l'écran même où il se prépare. Une fois l'envoi à jour, le rappeler."""
+    if not desk.open or desk.draft is None:
         return ""
     count = len(desk.draft.orders)
+    if desk.sent == "a-jour":
+        missing = sum(not r.empty for r in desk.reminders)
+        text, more, tone = f"{plural(count, 'ordre')} envoyé{'s' if count > 1 else ''}", "Des rappels restent à voir." if missing else "Tout est à jour.", " fait" if not missing else ""
+        return f'<div class="non-envoye envoi-fait{tone}"><p><strong>{text}</strong><small>{more}</small></p><a href="{desk.base}/envoi">Voir l’envoi</a></div>'
+    if not (count or desk.sent == "modifie"):
+        return ""
     text = ("Vous avez changé vos ordres depuis l’envoi. À la clôture, c’est l’ancien envoi qui comptera."
             if desk.sent == "modifie" else
             f"{plural(count, 'ordre')} au brouillon, rien d’envoyé. Sans envoi, rien ne sera joué à la clôture.")
-    return f'<p class="non-envoye{" rouge" if desk.sent == "jamais" else ""}"><strong>{text}</strong> <a href="{desk.base}/envoi">Relire et envoyer</a></p>'
+    return f'<div class="non-envoye{" rouge" if desk.sent == "jamais" else ""}"><p><strong>{text}</strong></p><a href="{desk.base}/envoi">Relire et envoyer</a></div>'
 
 
 def report_tab(desk) -> str:
-    full = f'<p><a class="bouton principal" href="{desk.base}/bilan?tour={desk.view.turn}">Voir le compte rendu complet</a></p>'
-    return full + _report(desk.report, lambda w: desk.link(monde=w), orders=orders_section(desk, title="h3"))
+    full = action_link(f"{desk.base}/bilan?tour={desk.view.turn}", "Voir le compte rendu complet", "rapport", "bouton principal")
+    return f'<div class="gros-boutons">{full}</div>' + _report(desk.report, lambda w: desk.link(monde=w), orders=orders_section(desk, title="h3"))
 
 
 def next_world(desk, scene: Scene) -> str:
@@ -553,11 +596,7 @@ def next_world(desk, scene: Scene) -> str:
 def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str], world_html: str,
                done: Optional[Order] = None, spot=None) -> str:
     view = desk.view
-    before = desk.link(tour=view.turn - 1, monde=scene.selected) if view.turn > desk.first else None
-    turns = (f'<a href="{before}">← tour {view.turn - 1:02d}</a> ' if before else "") + f"<strong>Rapport du tour {view.turn:02d}</strong>"
-    if not desk.current:
-        turns += f' <a href="{desk.link(tour=view.turn + 1, monde=scene.selected)}">tour {view.turn + 1:02d} →</a>'
-        turns += f' <a href="{desk.base}/carte">Revenir au tour en cours</a>'
+    past = "" if desk.current else banner("archive", f"Archive T{view.turn:02d} · Lecture seule", f'<a href="{desk.base}/carte">Revenir au tour en cours</a>')
     tabs = (("monde", "Monde", world_html), ("ordres", f"Ordres ({len(desk.draft.orders)})" if desk.draft is not None else "Ordres", orders_panel(desk)),
             ("flottes", "Flottes", fleet_list(desk)),
             ("rapport", "Résumé", report_tab(desk)))
@@ -565,13 +604,17 @@ def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str]
                     for key, title, _ in tabs)
     folds = "".join(f'<div class="volet" id="volet-{key}">{content}</div>' for key, _, content in tabs)
     what = "" if done is None else _label(view, done, getattr(desk.report, "own_treasures", ()))
-    move = ""
+    more, end = "", ""
     if desk.current and any(w.coordinates is None for w in view.worlds):
-        move = (f'<a class="bouton principal" href="{desk.link(monde=scene.selected or None)}">Terminer le déplacement</a>' if scene.placing is not None
-                else f'<a class="bouton" href="{desk.link(placer="oui")}">Déplacer les mondes</a>')
-    tools = f'{search_box(desk, index)}{map_tools(view, past=bool(scene.past))}<span id="placement">{move}</span>'
-    body = (f'<body class="jeu">{header(desk, "carte")}<main class="plateau">{map_section(scene, href, tools, spot)}{SHEET}'
-            f'<aside id="panneau" aria-label="Détails et ordres"><p class="tours">{turns}</p>{unsent_notice(desk)}{next_world(desk, scene)}'
-            f'<div class="onglets">{marks}{folds}</div>{notice(code, what)}</aside></main></body>')
+        if scene.placing is not None:
+            end = f'<a class="bouton principal" href="{desk.link(monde=scene.selected or None)}">Terminer le déplacement</a>'
+        else:
+            more = action_link(desk.link(placer="oui"), "Déplacer les mondes", "carte", "bouton")
+    if desk.shared_with or desk.sharers:
+        more += action_link(f"{desk.base}/equipe", "Carte d’équipe", "population", "bouton")
+    tools = f'{search_box(desk, index)}{map_tools(view, past=bool(scene.past), more=f"<span id=\"placement\">{more}</span>" if more or end else "")}<span id="fin-placement">{end}</span>'
+    foot = f"{notice(code, what)}{unsent_notice(desk)}{next_world(desk, scene)}"
+    body = (f'<body class="jeu">{header(desk, "carte", lambda turn: desk.link(tour=turn, monde=scene.selected))}<main class="plateau">{map_section(scene, href, tools, spot)}{SHEET}'
+            f'<aside id="panneau" aria-label="Détails et ordres"><div class="onglets">{marks}{folds}</div>{past}'
+            f'{f"<div class=\"pied-panneau\">{foot}</div>" if foot else ""}</aside></main></body>')
     return page(f"Tour {view.turn:02d}", body)
-

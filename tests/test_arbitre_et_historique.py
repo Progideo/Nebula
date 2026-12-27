@@ -135,7 +135,7 @@ class ChoiceTests(RefereeCase):
         self.assertEqual(self.post(cookie, "/admin/arbitre", compte=second, **place)["headers"]["Location"], "/admin/partie?id=1&avis=arbitre_choisi")
         page = self.get(cookie, "/admin/partie", "id=1&avis=arbitre_choisi")["body"]
         self.assertIn("L’arbitre est désigné.", page)
-        self.assertIn(f"<p><strong>{SECOND}</strong></p>", page)
+        self.assertIn(f">{SECOND}</strong>", page)
         refused = self.post(cookie, "/admin/arbitre", compte=self.account("j0"), **place)
         self.assertEqual(refused["status"], 400)
         self.assertIn("Cette personne ne peut pas arbitrer", refused["body"])
@@ -154,7 +154,7 @@ class FollowTests(RefereeCase):
         self.assertEqual(self.get(referee, "/arbitre/1/")["headers"]["Location"], "/arbitre/1/revoir")
         page = self.get(referee, "/arbitre/1/revoir")
         self.assertEqual(page["status"], 200)
-        self.assertIn("Suivre la partie", page["body"])
+        self.assertIn("Fin du tour 01", page["body"])
         self.assertIn("secret pour les joueurs", page["body"])
         self.assertEqual(self.get(referee, "/partie/1/carte")["status"], 404)  # Il n'y joue pas.
         for cookie in (self.login(SECOND), self.login("j0@exemple.test"), ""):
@@ -191,7 +191,7 @@ class FollowTests(RefereeCase):
                 seen = self.get(referee, "/arbitre/1/revoir", f"tour={turn}&joueur=Joueur+{n}")
                 self.assertEqual(seen["status"], 200)
                 self.assertIn(f"Compte rendu de Joueur {n}", seen["body"])
-                self.assertIn(f"« vous » désigne Joueur {n}", seen["body"])
+                self.assertIn(f"« Vous » désigne Joueur {n}.", seen["body"])
                 self.assertNotIn("/partie/1/", seen["body"])  # Les liens restent chez l'arbitre.
 
     def test_les_joueurs_seulement_apres_la_fin(self):

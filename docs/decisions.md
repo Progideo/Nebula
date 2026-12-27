@@ -9850,6 +9850,19 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 - **Panne de l'envoi** : le message reste remis sur le site, et l'arbitre en est averti. Il l'est aussi quand le joueur n'a plus de compte où écrire.
 - **Tests** : `tests/test_arbitre_et_historique.py`.
 
+## NBL-D502 — Écrans au plus près des maquettes (acceptée le 27 décembre 2026)
+
+- **Origine** : Jean-Baptiste, après avoir vu la version en ligne : « la plupart des écrans ont été beaucoup simplifiés par rapport à la proposition de base. Refait la conception et met moi côte à côte les propositions de ChatGPT et ta version. » Il a validé la comparaison le soir même. Complète NBL-D492 et suivantes.
+- **Connexion, création de compte, aide publique** : une illustration du ciel dessinée dans la page, sans fichier extérieur. L'aide publique explique le jeu en quatre temps ; le reste se déplie.
+- **Pages séparées** : `/inscription?partie=…` pour s'inscrire, `/admin/nouvelle` pour créer une partie, `/admin/blocage?compte=…` pour confirmer un blocage. Lire ces pages ne change rien ; une partie privée ou une page d'administration reste introuvable pour qui n'y a pas droit.
+- **Carte** : ses réglages sont rangés dans trois menus, « Affichage », « Portée » et « Options », qui s'ouvrent sans script.
+- **Fiche du monde** : une tuile ouverte remplace les autres ; la flèche y revient. Un second clic ne sert plus à refermer (change NBL-D414).
+- **Ordres** : toujours deux lignes, ce qui est fait puis où et combien, avec les mêmes mots au brouillon, à la simulation et au compte rendu.
+- **Relecture** : ordres, événements et combats à côté de la carte ; quatre mondes d'abord, les autres se déplient.
+- **Téléphone** : en partie, le nom de la partie prend la place du logo.
+- **Écarts voulus avec les maquettes** : couleurs du bouton d'envoi, heure locale, fiche du monde en icônes, police du système, notes du joueur dans sa fiche, compte rendu en une page avec sommaire, changement de rôle depuis la liste, question contre les robots.
+- **Tests** : `tests/test_lobby.py`, `tests/test_board_web.py`, `tests/test_compte_rendu.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

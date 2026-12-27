@@ -26,7 +26,9 @@ _PATHS = {
     "rapport": "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6",
     "historique": "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 8v4.5l3 2",
     "crayon": "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
-    "envoyer": "M3 6h18v12H3zM3 7l9 7 9-7",
+    "envoyer": "M21 3L3 10.5l7 3 3 7zM10 13.5L21 3",
+    "courriel": "M3 6h18v12H3zM3 7l9 7 9-7",
+    "flotte": "M12 3l8.5 17L12 16l-8.5 4z",
     "fermer": "M6 6l12 12M18 6L6 18",
     "autres": "M4.5 12h1M11.5 12h1M18.5 12h1",
     "bombe": "M11 8a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15 9l2.5-2.5M17.5 3v1.5M21 6.5h-1.5",
@@ -42,6 +44,12 @@ _PATHS = {
     "retour": "M20 12H5M11 6l-6 6 6 6",
     "plus": "M12 5v14M5 12h14",
     "moins": "M5 12h14",
+    "suite": "M9.5 6l6 6-6 6",
+    "coche": "M4.5 12.5l5 5 10-11",
+    "alerte": "M12 3.5L22 20H2zM12 10v5M12 17.3v.2",
+    "info": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.5M12 7.5v.3",
+    "cadenas": "M5.5 11h13v9.5h-13zM8 11V8a4 4 0 0 1 8 0v3M12 14.5v2.5",
+    "dossier": "M3 6h6.5l2 2.5H21V19H3z",
     "cible": "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10M12 2v4M12 18v4M2 12h4M18 12h4",
     "cadre": "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
     "loupe": "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5L21 21",
@@ -63,7 +71,7 @@ _BY_ACTION = {
     **dict.fromkeys((Action.UNLOAD_MP, Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS,
                      Action.UNLOAD_ROBOTS, Action.UNLOAD_PC), "decharger"),
     **dict.fromkeys((Action.LOAD_TREASURE, Action.UNLOAD_TREASURE), "tresor"),
-    **dict.fromkeys((Action.PROBE_VC, Action.SPY), "oeil"), **dict.fromkeys((Action.MOVE, Action.ROUTE), "aller"),
+    **dict.fromkeys((Action.PROBE_VC, Action.SPY), "oeil"), **dict.fromkeys((Action.MOVE, Action.ROUTE), "flotte"),
     **dict.fromkeys((Action.GIFT_WORLD, Action.GIFT_FLEET), "cadeau"),
     **dict.fromkeys((Action.DROP_BOMB, Action.BUILD_BOMB), "bombe"),
     **dict.fromkeys((Action.SUPPRESS_AMBUSH, Action.SUPPRESS_AMBUSHES), "annuler"),
@@ -81,8 +89,20 @@ def action_icon(action: Action) -> str:
     return icon(_BY_ACTION.get(action, "autres"))
 
 
+def _globe() -> str:
+    """Planète striée à deux anneaux, comme celle de l'accueil : les stries s'allongent et pâlissent vers le bas, l'anneau passe devant."""
+    bands = []
+    for rank in range(12):
+        y = -16.5 + 3 * rank
+        half = (20 ** 2 - y ** 2) ** .5 - .6
+        bands.append(f'<path d="M{-half:.1f} {y:.1f}h{half * (.5 + rank * .125):.1f}" opacity="{1 - rank * .065:.2f}"/>')
+    ring = lambda way, wide, high: f'<path class="anneau" d="M{-wide} 0A{wide} {high} 0 0 {way} {wide} 0"/>'
+    return (f'<g transform="translate(34 34) rotate(-24)">{ring(1, 32, 9.5)}{ring(1, 29, 7.5)}<circle r="20"/><g class="bandes">{"".join(bands)}</g>'
+            f'{ring(0, 32, 9.5)}{ring(0, 29, 7.5)}</g>')
+
+
+_GLOBE = _globe()
+
+
 def planet(kind: str) -> str:
-    return (f'<svg class="planete p-{kind}" viewBox="0 0 68 68" aria-hidden="true"><circle cx="34" cy="34" r="22"/>'
-            '<path class="bandes" d="M15 27c8 4 15-3 24 0s10 1 15-1M13 38c7-3 14 3 22 2s13-4 20-1M20 49c6-3 14 1 26-2"/>'
-            '<path class="ombre" d="M34 12a22 22 0 0 1 0 44c9-6 13-13 13-22s-4-16-13-22z"/>'
-            '<ellipse cx="34" cy="34" rx="32" ry="9" transform="rotate(-20 34 34)"/></svg>')
+    return f'<svg class="planete p-{kind}" viewBox="0 0 68 68" aria-hidden="true">{_GLOBE}</svg>'

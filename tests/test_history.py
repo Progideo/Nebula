@@ -59,14 +59,14 @@ class HistoryTests(SiteCase):
         status, body = self.page(outsider)
         self.assertEqual(status, "200")
         self.assertIn("Partie n° 1</a>", body)
-        self.assertIn("Partie n° 2</a> (essai)", body)
+        self.assertIn("Partie n° 2</a> · essai", body)
         self.assertNotIn("Entre amis", body)  # Une partie privée ne se montre qu'à ses joueurs et aux administrateurs.
         self.assertNotIn("Mes statistiques", body)
         self.assertNotIn("900", body)
         self.assertNotIn("exemple.test", body)
         self.assertIn("Joueur 0 et Joueur 2", body)  # Vainqueurs ex æquo.
         for account in (self.account("j0"), self.site.access.invite(ADMIN)):
-            self.assertIn("Entre amis</a> (privée)", self.page(account)[1])
+            self.assertIn("Entre amis</a> · privée", self.page(account)[1])
         self.assertIn("Mes statistiques", self.page(self.account("j0"))[1])
 
         status, detail = self.page(outsider, "partie=1")
@@ -74,7 +74,7 @@ class HistoryTests(SiteCase):
         self.assertIn("Vainqueurs ex æquo : Joueur 0", detail)
         self.assertIn("Absent 1", detail)
         self.assertNotIn("Revoir ma partie", detail)
-        self.assertIn("10 tours · 3 joueurs</p>", detail)
+        self.assertIn("10 tours / 3 joueurs", detail)
         self.assertIn('<th scope="col" class="nombre">Points</th>', detail)  # Le titre s'aligne comme ses chiffres.
         self.assertIn('<th scope="col" class="nombre">T10</th>', detail)
         self.assertIn('<th scope="col">Classe</th><th scope="col" class="nombre">Parties</th>', body)
@@ -92,4 +92,4 @@ class HistoryTests(SiteCase):
     def test_partie_a_un_seul_inscrit(self):
         self.enroll(1)
         self.finish(1, [300], forced=True)
-        self.assertIn("10 tours · 1 joueur</p>", self.page(self.account("j0"), "partie=1")[1])
+        self.assertIn("10 tours / 1 joueur", self.page(self.account("j0"), "partie=1")[1])

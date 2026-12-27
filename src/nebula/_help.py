@@ -5,6 +5,8 @@ Les classes et la recherche viennent des mêmes tables que l'écran d'inscriptio
 
 from html import escape
 
+from ._board_icons import icon, planet
+from ._page_frame import tabs
 from .research import Technology, standard_terms
 
 # classe : (en une phrase, particularité, trésor le plus recherché, façons de gagner des points)
@@ -99,41 +101,57 @@ _CRUEL = (
 
 def help_body(role=None, *, cruel: bool = False) -> str:
     """`role` : la classe du lecteur, ouverte d'office ; absente hors d'une partie. `cruel` : il joue une partie CRUEL."""
+    items = _topics(role, cruel)
+    return tabs("aide", items, "premier", side=True)
+
+
+def public_help() -> str:
+    """L'aide ouverte à tous, hors d'une partie : les quatre étapes d'un tour, puis chaque rubrique à déplier."""
+    steps = (("Choisissez vos classes", "Indiquez trois préférences pour une partie classique. Votre classe détermine ce qui vous rapporte des points."),
+             ("Lisez votre rapport", "Votre carte ne montre que les mondes connus. Le rapport est personnel et les observations portent une date."),
+             ("Préparez vos ordres", "Depuis la carte, choisissez un monde ou une flotte. Préparez vos constructions et tracez vos déplacements."),
+             ("Envoyez avant l’échéance", "Un ordre préparé mais pas envoyé n’est pas joué. Le joueur qui a le plus de points à la fin de la partie gagne."))
+    cards = "".join(f'<li><strong class="precis">{rank:02d}</strong><h2>{title}</h2><p>{text}</p></li>' for rank, (title, text) in enumerate(steps, 1))
+    folds = "".join(f'<details class="deplier neutre"><summary>{icon("chevron", "chevron")}{escape(title)}</summary>{body}</details>' for _, title, body in _topics(None, False) if body)
+    return f'<div class="deux large"><section><ol class="quatre">{cards}</ol></section><section class="rubriques"><div class="ciel-etoile">{planet("autre")}</div>{folds}</section></div>'
+
+
+def _topics(role, cruel: bool) -> tuple[tuple[str, str, str], ...]:
+    """Les rubriques : (clé, titre, contenu) ; un contenu vide retire la sienne."""
     known = role if role in CLASSES else None
     mine = f' La vôtre, <strong>{known.capitalize()}</strong>, est ouverte.' if known else ""
     words = "".join(f"<dt>{escape(word)}</dt><dd>{escape(text)}</dd>" for word, text in _WORDS)
+    topic = lambda title, body: f'<section class="aide"><h2>{title}</h2>{body}</section>'
+    first = (
+        ("Ouvrez votre monde de départ", "Repérez son double cadre sur la <strong>carte</strong>. Ses 30 industries peuvent dépenser 30 UP."),
+        ("Prenez les mondes voisins", "Dans <strong>Population</strong>, émigrez une population vers chaque monde voisin. Pour 1 UP, vous prenez un monde neutre, si personne n’y en envoie davantage."),
+        ("Préparez vos constructions", "Dans <strong>Industries</strong>, construisez des VC sur vos flottes : une flotte vide ne bouge pas."),
+        ("Tracez vos déplacements", "Faites partir ces flottes le même tour : les constructions se font avant les déplacements."),
+        ("Relisez et envoyez vos ordres", "Cliquez sur <strong>Mes ordres</strong>. Un ordre préparé mais pas envoyé n’est pas joué. Vous pouvez renvoyer vos ordres jusqu’à l’échéance : le dernier envoi compte."))
+    steps = "".join(f"<li><strong>{title}</strong><span>{text}</span></li>" for title, text in first)
     return (
-        '<section class="aide"><h2>Le jeu en bref</h2><p>Chacun part d’un monde riche et de cinq flottes vides, et ne voit que ce que ses mondes et '
-        'ses vaisseaux observent. À chaque tour, tous préparent leurs ordres en secret, puis ils sont joués ensemble à l’échéance. Le '
-        'joueur qui a le plus de points au dernier tour gagne. Ce tour reste secret, sauf dans une partie CRUEL, et chaque classe marque ses points à sa façon.</p></section>'
-        + (_CRUEL.format("C’est votre partie. ") if cruel else "") +
-        '<section class="aide"><h2>Votre premier tour</h2><ol>'
-        '<li>Sur la <strong>carte</strong>, ouvrez votre monde. Ses 30 industries peuvent dépenser 30 UP.</li>'
-        '<li>Dans <strong>Population</strong>, émigrez une population vers chaque monde voisin. Pour 1 UP, vous prenez un monde neutre, si '
-        'personne n’y en envoie davantage.</li>'
-        '<li>Dans <strong>Industries</strong>, construisez des VC sur vos flottes : une flotte vide ne bouge pas.</li>'
-        '<li>Faites partir ces flottes le même tour : les constructions se font avant les déplacements.</li>'
-        '<li>Cliquez sur <strong>Envoyer mes ordres</strong>. Un ordre préparé mais pas envoyé n’est pas joué. Vous pouvez renvoyer '
-        'vos ordres jusqu’à l’échéance : le dernier envoi compte.</li></ol>'
-        '<p><strong>Ensuite</strong>, les matières premières manquent vite : votre mine en donne 2 par tour pour 30 industries. '
-        'Prenez des mondes miniers et rapportez leurs MP à votre monde de départ.</p></section>'
-        '<section class="aide"><h2>S’y retrouver</h2><ul><li>Sur la carte, <strong>Monde suivant à traiter</strong> mène d’un monde sans ordre à l’autre. '
-        '« Rien à faire ici » le retire de la liste pour ce tour.</li>'
-        '<li>Une pastille dans le menu compte vos <strong>messages non lus</strong>.</li>'
-        '<li>L’<strong>arbitre</strong> est un administrateur qui ne joue pas. Lui seul voit la partie pendant qu’elle se joue, jamais les ordres du tour '
-        'en cours. Il peut vous écrire, et vous pouvez lui répondre.</li>'
-        '<li>La partie finie, <strong>Revoir</strong> montre chaque monde et le compte rendu de chaque joueur, tour par tour.</li></ul></section>'
-        '<section class="aide"><h2>Prendre un monde, ou le garder</h2><ul>'
-        '<li>Une flotte <strong>en guerre</strong>, avec au moins un vaisseau, prend un monde peuplé sans VI ni VP si aucun autre joueur n’y est en guerre.</li>'
-        + ("" if cruel else '<li>Une flotte <strong>en paix</strong> ne prend rien et n’embusque personne. Changez son attitude dans sa fiche : « Guerre » ou « Paix ».</li>') +
-        '<li>Un monde qui garde un VI ou un VP ne se prend pas ainsi : il faut d’abord les détruire.</li>'
-        '<li>Traverser un monde où un autre joueur est en guerre expose à une embuscade' + (" : aucune alliance n’est possible.</li>" if cruel else ", sauf s’il vous a déclaré allié.</li>") +
-        '<li>Une flotte tire, se déplace, attaque avec des robots, largue une bombe ou est offerte : un seul de ces ordres par tour.</li></ul></section>'
-        + ("" if cruel else
-           '<section class="aide"><h2>Échanger avec les autres</h2><ul><li>Vous pouvez écrire à un joueur dès que vous l’avez rencontré, ou lui montrer votre carte.</li>'
-           '<li>Sur la fiche d’un monde, l’enveloppe lui envoie ce que votre rapport en dit. Il peut l’ajouter à sa carte ; il ne peut ni la modifier, ni la renvoyer.</li>'
-           '<li>Dans <strong>Joueurs</strong>, le nom d’un joueur ouvre sa fiche : ses mondes connus, ses flottes vues et vos notes.</li></ul></section>') +
-        f'<section class="aide"><h2>Les sept classes</h2><p>Toutes, sauf le Robotron, perdent des points en détruisant des populations.{mine}</p>{class_list(known)}</section>'
-        f'<section class="aide"><h2>Les mots du jeu</h2><dl>{words}</dl></section>'
-        f'<section class="aide"><h2>La recherche</h2>{_research(known)}</section>'
-        + ("" if cruel else _CRUEL.format("")))
+        ("bref", "Le jeu en bref", topic("Le jeu en bref", '<p>Chacun part d’un monde riche et de cinq flottes vides, et ne voit que ce que ses mondes et '
+         'ses vaisseaux observent. À chaque tour, tous préparent leurs ordres en secret, puis ils sont joués ensemble à l’échéance. Le '
+         'joueur qui a le plus de points au dernier tour gagne. Ce tour reste secret, sauf dans une partie CRUEL, et chaque classe marque ses points à sa façon.</p>')),
+        ("premier", "Votre premier tour", topic("Votre premier tour", f'<ol class="pas-a-pas">{steps}</ol>'
+         '<p><strong>Ensuite</strong>, les matières premières manquent vite : votre mine en donne 2 par tour pour 30 industries. '
+         'Prenez des mondes miniers et rapportez leurs MP à votre monde de départ.</p>')),
+        ("reperes", "S’y retrouver", topic("S’y retrouver", '<ul><li>Sur la carte, <strong>Monde suivant à traiter</strong> mène d’un monde sans ordre à l’autre. '
+         '« Rien à faire ici » le retire de la liste pour ce tour.</li>'
+         '<li>Une pastille dans le menu compte vos <strong>messages non lus</strong>.</li>'
+         '<li>L’<strong>arbitre</strong> est un administrateur qui ne joue pas. Lui seul voit la partie pendant qu’elle se joue, jamais les ordres du tour '
+         'en cours. Il peut vous écrire, et vous pouvez lui répondre.</li>'
+         '<li>La partie finie, <strong>Revoir</strong> montre chaque monde et le compte rendu de chaque joueur, tour par tour.</li></ul>')),
+        ("prendre", "Prendre un monde", topic("Prendre un monde, ou le garder", '<ul>'
+         '<li>Une flotte <strong>en guerre</strong>, avec au moins un vaisseau, prend un monde peuplé sans VI ni VP si aucun autre joueur n’y est en guerre.</li>'
+         + ("" if cruel else '<li>Une flotte <strong>en paix</strong> ne prend rien et n’embusque personne. Changez son attitude dans sa fiche : « Guerre » ou « Paix ».</li>') +
+         '<li>Un monde qui garde un VI ou un VP ne se prend pas ainsi : il faut d’abord les détruire.</li>'
+         '<li>Traverser un monde où un autre joueur est en guerre expose à une embuscade' + (" : aucune alliance n’est possible.</li>" if cruel else ", sauf s’il vous a déclaré allié.</li>") +
+         '<li>Une flotte tire, se déplace, attaque avec des robots, largue une bombe ou est offerte : un seul de ces ordres par tour.</li></ul>')),
+        ("echanger", "Échanger", "" if cruel else topic("Échanger avec les autres", '<ul><li>Vous pouvez écrire à un joueur dès que vous l’avez rencontré, ou lui montrer votre carte.</li>'
+         '<li>Sur la fiche d’un monde, « Envoyer la fiche » lui transmet ce que votre rapport en dit. Il peut l’ajouter à sa carte ; il ne peut ni la modifier, ni la renvoyer.</li>'
+         '<li>Dans <strong>Joueurs</strong>, le nom d’un joueur ouvre sa fiche : ses mondes connus, ses flottes vues et vos notes.</li></ul>')),
+        ("classes", "Les sept classes", topic("Les sept classes", f'<p>Toutes, sauf le Robotron, perdent des points en détruisant des populations.{mine}</p>{class_list(known)}')),
+        ("mots", "Les mots du jeu", topic("Les mots du jeu", f"<dl>{words}</dl>")),
+        ("recherche", "La recherche", topic("La recherche", _research(known))),
+        ("cruel", "Les parties CRUEL", _CRUEL.format("C’est votre partie. " if cruel else "")))

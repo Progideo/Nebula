@@ -767,6 +767,27 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
     return "Ordre non pris en charge"
 
 
+def order_words(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...] = ()) -> tuple[str, str]:
+    """Un ordre en deux lignes, sans échappement : ce qui est fait, puis où, sur quoi ou combien."""
+    start = f"Du monde {world_of(view, order)}" if order.action is Action.MOVE or isinstance(order, RouteOrder) else ""
+    if order.action is Action.MOVE:
+        return f"Déplacer la flotte {order.subject}", f"{start} au monde {order.target}"
+    if isinstance(order, RouteOrder) and order.path:
+        middle = f", par {', '.join(order.path[:-1])}" if len(order.path) > 1 else ""
+        return f"Déplacer la flotte {order.subject}", f"{start} au monde {order.path[-1]}{middle}"
+    if order.amount is not None and _ACTIONS[order.action].startswith("Construire des "):
+        what = _ACTIONS[order.action].removeprefix("Construire des ")
+        if order.amount == 1:
+            what = what.removesuffix("s")
+        return f"Construire {order.amount} {what}", f"Flotte {order.target}" if order.target else f"Monde {order.subject}"
+    if order.action in DRAFT_RESEARCH and order.amount is not None:
+        return _ACTIONS[order.action], f"Monde {order.subject} · {order.amount} UP"
+    title, _, rest = _label(view, order, own_treasures).partition(" · ")
+    if order.amount is not None and f" {order.amount} " not in f"{title} {rest} ":
+        rest = " · ".join(filter(None, (rest, str(order.amount))))
+    return title, rest
+
+
 def _link(route: str, view: Knowledge, **values: str) -> str:
     return escape(route + "?" + urlencode({"rapport": view.turn, **values}))
 
