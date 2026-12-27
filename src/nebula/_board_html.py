@@ -490,7 +490,8 @@ def fleet_list(desk) -> str:
             f'<ul class="flottes">{"".join(rows)}</ul>') if rows else '<p class="muted">Aucune flotte connue.</p>'
 
 
-def orders_panel(desk) -> str:
+def orders_panel(desk, *, opened: bool = False) -> str:
+    """`opened` : un rappel vient d'être écarté, la liste des rappels reste dépliée."""
     if desk.draft is None:
         return '<p class="muted">Aucun ordre à donner sur ce rapport.</p>'
     changed = banner("condition", "Brouillon modifié", f"La version {desk.context.receipt.revision} reste valable à la clôture tant que vous n’avez pas renvoyé vos ordres.") \
@@ -498,7 +499,7 @@ def orders_panel(desk) -> str:
     send = (f'<div class="gros-boutons">{action_link(f"{desk.base}/simulation", "Simuler le tour", "recherche", "bouton")}'
             f'{action_link(f"{desk.base}/envoi", "Relire et envoyer mes ordres", "envoyer", "bouton principal")}</div>') if desk.open else ""
     return (f'{changed}{order_list(desk, "ordres")}<details class="pli"><summary>Suggestions{icon("chevron", "chevron")}</summary>{suggestion_list(desk)}</details>'
-            f'<details class="pli"><summary>À vérifier{icon("chevron", "chevron")}</summary>{reminder_list(desk, "ordres")}</details>{send}')
+            f'<details class="pli"{" open" if opened else ""}><summary>À vérifier{icon("chevron", "chevron")}</summary>{reminder_list(desk, "ordres")}</details>{send}')
 
 
 def search_box(desk, index) -> str:
@@ -564,8 +565,8 @@ def unsent_notice(desk) -> str:
         return ""
     count = len(desk.draft.orders)
     if desk.sent == "a-jour":
-        missing = sum(not r.empty for r in desk.reminders)
-        text, more, tone = f"{plural(count, 'ordre')} envoyé{'s' if count > 1 else ''}", "Des rappels restent à voir." if missing else "Tout est à jour.", " fait" if not missing else ""
+        good = sending(desk)[0] == "vert"  # Le même jugement que le bouton d'envoi : les deux ne se contredisent jamais.
+        text, more, tone = f"{plural(count, 'ordre')} envoyé{'s' if count > 1 else ''}", "Tout est à jour." if good else "Il reste des points à voir.", " fait" if good else ""
         return f'<div class="non-envoye envoi-fait{tone}"><p><strong>{text}</strong><small>{more}</small></p><a href="{desk.base}/envoi">Voir l’envoi</a></div>'
     if not (count or desk.sent == "modifie"):
         return ""
@@ -597,7 +598,7 @@ def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str]
                done: Optional[Order] = None, spot=None) -> str:
     view = desk.view
     past = "" if desk.current else banner("archive", f"Archive T{view.turn:02d} · Lecture seule", f'<a href="{desk.base}/carte">Revenir au tour en cours</a>')
-    tabs = (("monde", "Monde", world_html), ("ordres", f"Ordres ({len(desk.draft.orders)})" if desk.draft is not None else "Ordres", orders_panel(desk)),
+    tabs = (("monde", "Monde", world_html), ("ordres", f"Ordres ({len(desk.draft.orders)})" if desk.draft is not None else "Ordres", orders_panel(desk, opened=code == "ecarte")),
             ("flottes", "Flottes", fleet_list(desk)),
             ("rapport", "Résumé", report_tab(desk)))
     marks = "".join(f'<input type="radio" name="onglet" id="ong-{key}"{" checked" if key == tab else ""}><label for="ong-{key}">{escape(title)}</label>'
@@ -612,7 +613,7 @@ def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str]
             more = action_link(desk.link(placer="oui"), "Déplacer les mondes", "carte", "bouton")
     if desk.shared_with or desk.sharers:
         more += action_link(f"{desk.base}/equipe", "Carte d’équipe", "population", "bouton")
-    tools = f'{search_box(desk, index)}{map_tools(view, past=bool(scene.past), more=f"<span id=\"placement\">{more}</span>" if more or end else "")}<span id="fin-placement">{end}</span>'
+    tools = f'{search_box(desk, index)}{map_tools(view, past=bool(scene.past), more=f"<span id=\"placement\">{more}</span>")}<span id="fin-placement">{end}</span>'
     foot = f"{notice(code, what)}{unsent_notice(desk)}{next_world(desk, scene)}"
     body = (f'<body class="jeu">{header(desk, "carte", lambda turn: desk.link(tour=turn, monde=scene.selected))}<main class="plateau">{map_section(scene, href, tools, spot)}{SHEET}'
             f'<aside id="panneau" aria-label="Détails et ordres"><div class="onglets">{marks}{folds}</div>{past}'

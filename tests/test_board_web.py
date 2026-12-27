@@ -22,7 +22,7 @@ from connexion import chosen
 from nebula import _board_map
 from nebula._board_paths import Danger, best_path, dangers, distances
 from nebula._board_place import between
-from nebula._board_html import fleet_notice, sending
+from nebula._board_html import fleet_notice, sending, unsent_notice
 from nebula._board_web import Board, _arranged, _noted
 from nebula._faith_odds import needed, outcomes
 from nebula._player_map import connections
@@ -644,6 +644,10 @@ class BoardTests(unittest.TestCase):
             self.assertEqual(sending(desk)[0], "orange")
             desk.reminders, desk.exposures = (), (object(),)
             self.assertEqual(sending(desk), ("orange", "Envoyés, à vérifier"))
+            desk.open, desk.base = True, ""
+            self.assertNotIn("Tout est à jour", unsent_notice(desk))  # Le bas de la fiche dit la même chose que le bouton.
+            desk.exposures = ()
+            self.assertIn("Tout est à jour", unsent_notice(desk))
 
     def test_compte_rendu_complet_d_un_tour(self):
         start = self.call("/bilan")["body"]
@@ -946,6 +950,7 @@ class BoardTests(unittest.TestCase):
         self.assertIn(f"Flotte {fleet} sans ordre.", orders)
         dismissed = self.call("/carte/ecarter", self.form(orders, cle=f"flotte:{fleet}"))["body"]
         self.assertNotIn(f"Flotte {fleet} sans ordre.", dismissed)
+        self.assertIn('<details class="pli" open><summary>À vérifier', dismissed)
         back = self.call("/carte/ecarter", self.form(dismissed, cle=""))["body"]
         self.assertIn(f"Flotte {fleet} sans ordre.", back)
 

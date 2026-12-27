@@ -138,7 +138,7 @@ body.jeu { display: flex; flex-direction: column; height: 100vh; height: 100dvh;
 .menu-carte > summary .icone, .tout-voir .icone { width: 1.25rem; height: 1.25rem; } .menu-carte > summary .chevron { width: 1rem; height: 1rem; }
 .menu-carte.modes > summary { min-width: 10.4rem; background: var(--active); border-color: #2f7f7a; color: var(--accent); }
 .menu-carte > div { top: calc(100% + .4rem); left: 0; } .menu-carte:not(.modes) > div { padding: 1rem; } .menu-carte.options > div { left: auto; right: 0; display: grid; gap: .7rem; min-width: 19rem; }
-.menu-carte .choix-passes { display: flex; align-items: center; gap: .6rem; } .menu-carte select { display: block; width: 100%; margin-top: .4rem; } #placement { display: grid; gap: .7rem; }
+.menu-carte .choix-passes { display: flex; align-items: center; gap: .6rem; } .menu-carte select { display: block; width: 100%; margin-top: .4rem; } #placement { display: grid; gap: .7rem; } .menu-carte.options:not(:has(.choix-passes)):has(#placement:empty) { display: none; }
 .menu-carte fieldset { min-width: 17rem; margin: 0; padding: .3rem; border: 0; } .menu-carte legend { padding: .3rem .5rem .6rem; font-weight: 650; font-size: 1.1rem; }
 .menu-carte fieldset label { display: flex; align-items: flex-start; gap: .8rem; padding: .5rem; border-radius: .45rem; cursor: pointer; } .menu-carte fieldset label:hover { background: #1f3350; }
 .menu-carte fieldset input { flex: none; margin: .2rem 0 0; } .menu-carte fieldset strong { display: block; font-weight: 600; } .menu-carte fieldset small { color: var(--muted); font-size: .88rem; } .menu-carte label:has(:checked) strong { color: var(--accent); }
@@ -289,7 +289,9 @@ input[type=file] { width: 100%; min-width: 0; }
 .sous-onglets { display: flex; flex-wrap: wrap; position: relative; margin-top: -.5rem; } .sous-onglets label { min-height: 2.6rem; margin-right: 1.35rem; font-size: .97rem; position: relative; }
 .sous-onglets .bascule:checked + label, .fiche:not(:has(:is(#p-historique, #p-notes, #p-envoyer):checked)) .vers-rapport { color: var(--accent); border-bottom-color: var(--accent); font-weight: 650; }
 .sous-onglets .garni::after { content: ""; width: .5rem; height: .5rem; margin-left: .35rem; border-radius: 50%; background: #ffc478; }
-.fiche:has(:is(#p-historique, #p-notes, #p-envoyer, #p-autres):checked) > .corps { display: none; }
+/* Les boutons radio restent en place, invisibles : les flèches du clavier passent ainsi d'une tuile à l'autre. */
+.fiche:has(:is(#p-historique, #p-notes, #p-envoyer, #p-autres):checked) > .corps > :not(.tuiles), .fiche:has(:is(#p-historique, #p-notes, #p-envoyer, #p-autres):checked) > .corps > .tuiles > :not(.bascule) { display: none; }
+.fiche:has(:is(#p-historique, #p-notes, #p-envoyer, #p-autres):checked) > .corps { gap: 0; margin: 0; padding: 0; }
 :is(.d-historique, .d-notes, .d-envoyer) > .detail-tete .fermer { display: none; }
 .outils { display: flex; gap: .25rem; position: relative; }
 .outil { display: grid; place-items: center; position: relative; width: 2.75rem; height: 2.75rem; border-radius: .45rem; cursor: pointer; color: #c3d3e0; }
@@ -317,7 +319,7 @@ input[type=file] { width: 100%; min-width: 0; }
 .t-vide > .icone:first-child { color: #7d97ab; } .t-tresors > .icone:first-child { color: #ffc478; } .t-etrangere > .icone:first-child { color: #ccb5ff; }
 .signe { width: .95rem; height: .95rem; margin-left: .3rem; vertical-align: -.15rem; color: #ffc478; stroke-width: 2.2; }
 /* Une icône ouverte : les autres s'effacent, l'en-tête du détail y ramène. */
-.tuiles:has(> .bascule:checked) > .tuile, .corps:has(> .tuiles > .bascule:checked) > :is(.surtitre, .ordres-ici, .pli), .corps:has(> .tuiles:not(.flottes-tuiles) > .bascule:checked) > .flottes-tuiles, .corps:has(> .flottes-tuiles > .bascule:checked) > :is(.tuiles:not(.flottes-tuiles), .jauge) { display: none; }
+.tuiles:has(> .bascule:checked) > .tuile, .corps:has(> .tuiles > .bascule:checked) > :is(.surtitre, .ordres-ici, .pli), .corps:has(> .tuiles:not(.flottes-tuiles) > .bascule:checked) > .flottes-tuiles > :not(.bascule), .corps:has(> .flottes-tuiles > .bascule:checked) > .tuiles:not(.flottes-tuiles) > :not(.bascule), .corps:has(> .flottes-tuiles > .bascule:checked) > .jauge { display: none; }
 .detail { display: none; grid-column: 1 / -1; }
 .bascule:checked + .tuile + .detail, .fiche:has(#p-historique:checked) .d-historique,
 .fiche:has(#p-notes:checked) .d-notes, .fiche:has(#p-autres:checked) .d-autres,
@@ -753,7 +755,8 @@ SCRIPT = r"""
   });
   addEventListener("popstate", () => aller(location.href, undefined, false));
   document.addEventListener("change", e => {
-    if (e.target.name === "mode") e.target.closest("details").open = false;  // Le mode choisi se lit aussitôt sur la carte.
+    // Choisi à la souris ou au doigt, le mode se lit aussitôt sur la carte ; au clavier, les flèches passent par chacun.
+    if (e.target.name === "mode" && !e.target.matches(":focus-visible")) e.target.closest("details").open = false;
     if (!e.target.matches(".bascule")) return;
     if (e.target.name === "feuille") requestAnimationFrame(recentrer);  // La place laissée à la carte vient de changer.
     if (e.target.name === "piece") tous(".choix:checked").forEach(c => { c.checked = false; });

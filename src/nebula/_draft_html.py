@@ -769,7 +769,8 @@ def _label(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...]
 
 def order_words(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...] = ()) -> tuple[str, str]:
     """Un ordre en deux lignes, sans échappement : ce qui est fait, puis où, sur quoi ou combien."""
-    start = f"Du monde {world_of(view, order)}" if order.action is Action.MOVE or isinstance(order, RouteOrder) else ""
+    known = world_of(view, order)
+    start = (f"Du monde {known}" if known else "Départ inconnu,") if order.action is Action.MOVE or isinstance(order, RouteOrder) else ""
     if order.action is Action.MOVE:
         return f"Déplacer la flotte {order.subject}", f"{start} au monde {order.target}"
     if isinstance(order, RouteOrder) and order.path:
@@ -779,7 +780,7 @@ def order_words(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure,
         what = _ACTIONS[order.action].removeprefix("Construire des ")
         if order.amount == 1:
             what = what.removesuffix("s")
-        return f"Construire {order.amount} {what}", f"Flotte {order.target}" if order.target else f"Monde {order.subject}"
+        return f"Construire {order.amount} {what}", f"Flotte {order.target} · monde {order.subject}" if order.target else f"Monde {order.subject}"
     if order.action in DRAFT_RESEARCH and order.amount is not None:
         return _ACTIONS[order.action], f"Monde {order.subject} · {order.amount} UP"
     title, _, rest = _label(view, order, own_treasures).partition(" · ")

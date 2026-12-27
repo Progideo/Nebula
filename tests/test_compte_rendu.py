@@ -311,7 +311,8 @@ class TextTests(unittest.TestCase):
         view = Knowledge("p", "Noé", 1, 3, (WorldIntel("4", 1, (), None, None),), (OwnPosturedFleet("7", "4", 9, 0, 0, True),), ())
         for order, words in ((Order("o1", "Noé", Action.MOVE, "7", "9"), ("Déplacer la flotte 7", "Du monde 4 au monde 9")),
                              (RouteOrder("o1", "Noé", Action.ROUTE, "7", path=("5", "9")), ("Déplacer la flotte 7", "Du monde 4 au monde 9, par 5")),
-                             (Order("o1", "Noé", Action.BUILD_VC, "4", "7", 3), ("Construire 3 VC", "Flotte 7")),
+                             (Order("o1", "Noé", Action.BUILD_VC, "4", "7", 3), ("Construire 3 VC", "Flotte 7 · monde 4")),
+                             (RouteOrder("o1", "Noé", Action.ROUTE, "8", path=("9",)), ("Déplacer la flotte 8", "Départ inconnu, au monde 9")),
                              (Order("o1", "Noé", Action.BUILD_VP, "4", None, 1), ("Construire 1 VP", "Monde 4")),
                              (Order("o1", "Noé", Action.BUILD_INDUSTRY, "4", None, 1), ("Construire 1 industrie", "Monde 4"))):
             with self.subTest(words):

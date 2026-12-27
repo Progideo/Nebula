@@ -213,7 +213,9 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
                         '<label>Mot de passe <input type="password" name="motdepasse" autocomplete="current-password" '
                         f'maxlength="{MAX_LENGTH}" required></label>'
                         f'<p><a class="lien" href="{escape(prefix)}/mot-de-passe-oublie">{asking["/mot-de-passe-oublie"][0]} ?</a></p>'
-                        f'<button type="submit">{icon("aller")}Entrer</button></form>{create}{intro()}{learn}', home=f"{prefix}/")
+                        f'<button type="submit">{icon("aller")}Entrer</button></form>{create}{intro()}{learn}'
+                        '<p class="muted ancien">Vous entriez jusqu’ici par un lien reçu par courriel ? Choisissez votre mot de passe en passant '
+                        f'une fois par « {asking["/mot-de-passe-oublie"][0]} ».</p>', home=f"{prefix}/")
 
     def ask_page(path, notice="", address=""):
         title, creation = asking[path]

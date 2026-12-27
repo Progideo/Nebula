@@ -66,7 +66,11 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await page.getByRole("button", { name: "Agrandir" }).click();
   const zoomed = await width();
   assert.ok(zoomed > before);
+  // Aux flèches, le menu reste ouvert d'un mode à l'autre ; à la souris, il se referme sur le choix.
   await page.locator(".menu-carte.modes summary").click();
+  await page.locator("#mode-general").focus();
+  for (const step of [1, 2]) await page.keyboard.press("ArrowDown");
+  assert.equal(await page.locator(".menu-carte.modes").evaluate(menu => menu.open), true);
   await page.locator("label", { hasText: "Militaire" }).click();
 
   // Au tour 0 les flottes sont vides : l'écran le dit, et des VC s'y construisent avant le départ.
@@ -76,6 +80,12 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   const gesture = name => page.locator(`label.geste[title="${name}"]:visible`).first();
   const entry = () => page.locator(".saisie-ordre:visible");
   assert.equal(await page.locator(".detail:visible").count(), 0);
+  // Au clavier, les flèches passent par toutes les tuiles, celles des flottes en orbite comprises.
+  const ways = await page.locator("input[name=piece]").evaluateAll(nodes => nodes.map(node => node.id)), met = new Set();
+  await page.locator("#p-aucune").focus();
+  for (let i = 0; i < ways.length; i++) { await page.keyboard.press("ArrowRight"); met.add(await page.evaluate(() => document.activeElement.id)); }
+  assert.deepEqual([...met].sort(), [...ways].sort());
+  await page.keyboard.press("Escape");
   await piece("Industries");
   assert.equal(await page.locator(".detail:visible").count(), 1);
   assert.equal(await tile("Population").isVisible(), false);
