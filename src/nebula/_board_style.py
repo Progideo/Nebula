@@ -817,6 +817,15 @@ SCRIPT = r"""
       $("#p-aucune").checked = true; tous(".choix:checked").forEach(c => { c.checked = false; });
       ouverte.focus(); montrer(); return;
     }
+    // Safari arrête les flèches au premier formulaire rencontré : on passe donc soi-même à la tuile ou à l'ordre voisin.
+    const pas = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], bouton = e.target;
+    if (pas && bouton.matches?.("#panneau .bascule[type=radio]") && !(e.ctrlKey || e.metaKey || e.altKey)) {
+      const groupe = tous("#panneau .bascule[type=radio]").filter(r => r.name === bouton.name && r.getClientRects().length);
+      const voisin = groupe[(groupe.indexOf(bouton) + pas + groupe.length) % groupe.length];
+      e.preventDefault();
+      if (voisin && voisin !== bouton) { voisin.checked = true; voisin.focus(); voisin.dispatchEvent(new Event("change", { bubbles: true })); }
+      return;
+    }
     if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
       const c = $(".recherche input[type=search]");
       if (c) { e.preventDefault(); c.focus(); c.select(); }
