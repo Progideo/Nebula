@@ -384,6 +384,8 @@ body.page :is(main, .volet) > .enrollment { margin-inline: 0; }
 @media (max-width: 75rem) {
   #entete nav a .icone, .menu-outils > summary > .icone:not(.chevron) { display: none; }
   .menu-outils > div a .icone { display: block !important; }
+  .envoyer { flex: 0 1 auto; min-width: 0; }  /* Avec une police large, son texte passe à la ligne au lieu d'élargir l'écran. */
+  .barre { gap: .4rem .9rem; } #entete nav { gap: 0 .8rem; }
   .bandeau { gap: .2rem .9rem; font-size: .88rem; } .retour + .partie { padding-left: .9rem; }
   .onglets > label { padding: 0 .55rem; } .recherche input { width: 9rem; } .modes label { padding: 0 .55rem; }
 }
