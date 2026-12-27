@@ -299,7 +299,9 @@ test("préparer et envoyer un ordre au doigt, sur un téléphone", async t => {
   assert.ok(await page.getByRole("button", { name: "Se déconnecter" }).isVisible());
   await page.keyboard.press("Escape");
   // Un nom de partie long se réduit, jamais l'écran ne s'élargit, quelle que soit la largeur.
-  await page.evaluate(() => { document.querySelector(".bandeau .partie").textContent = "Une partie au nom vraiment très long"; });
+  await page.evaluate(() => { document.querySelector(".bandeau .partie").textContent = "Une partie au nom vraiment très long";
+    for (const item of document.querySelectorAll("#entete *")) item.style.letterSpacing = ".08em";  // Comme une police plus large.
+  });
   for (const width of [320, 390, 500, 600, 800, 960]) {
     await page.setViewportSize({ width, height: 664 });
     assert.ok(await fits(), `${width} pixels`);

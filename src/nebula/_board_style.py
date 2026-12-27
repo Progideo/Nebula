@@ -400,7 +400,7 @@ body.page :is(main, .volet) > .enrollment { margin-inline: 0; }
   #entete nav a, .menu-outils > summary { min-height: 2.9rem; border: 0; } #entete nav a .icone, .menu-outils > summary > .icone { display: block !important; }
   .menu-outils { display: block; } .menu-outils > div { position: static; border: 0; box-shadow: none; background: none; padding: 0 0 0 1.4rem; }
   .bandeau { min-height: 2.4rem; font-size: .87rem; gap: .2rem .9rem; } .bandeau .qui, .ordres-du { display: none; } nav .qui.replie { display: block; order: -1; padding: .5rem 0; border-bottom: 1px solid var(--border); }
-  .bandeau .partie { overflow: hidden; text-overflow: ellipsis; } .bandeau > .retour, .bandeau > .etat { flex: none; } .page .bandeau > .etat { flex: 0 1 auto; }
+  .bandeau .partie { overflow: hidden; text-overflow: ellipsis; } .bandeau > .retour { flex: none; } .bandeau > .partie { flex: 0 20 auto; min-width: 2.5rem; } .bandeau > .etat { flex: 0 1 auto; min-width: 0; }
   .bandeau .sortir { display: none; } .sortir.replie { display: block; padding-top: .4rem; } #entete nav > .rentrer { display: flex; }
   .page .bandeau { flex-wrap: wrap; }
   body.jeu { min-height: 0; }
