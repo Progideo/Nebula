@@ -35,6 +35,12 @@ URL = "https://nebula.exemple.test"
 ADMIN = "admin@exemple.test"
 
 
+def access_lists(lobby):
+    """Administrateurs, compte et adresse, puis adresses bloquées."""
+    users = lobby.users()
+    return [(u.account, u.address) for u in users if u.administrator], [u.address for u in users if u.blocked]
+
+
 class ParticipantsTests(unittest.TestCase):
     def test_plus_grande_partie_acceptee(self):
         cases = (([7] * 6, ()), ([7] * 7, tuple(range(7))), ([7] * 7 + [9], tuple(range(7))),
@@ -443,7 +449,7 @@ class AdministratorTests(SiteCase):
         self.lobby.remove_administrator(second, first)
         with self.assertRaises(PlayerAccessDenied):  # Le retiré ne retire plus personne.
             self.lobby.remove_administrator(first, second)
-        self.assertEqual(self.lobby.access_lists(), ([(second, "second@exemple.test")], []))
+        self.assertEqual(access_lists(self.lobby), ([(second, "second@exemple.test")], []))
         with self.refused("adresse"):
             self.lobby.add_administrator("rien")
 
@@ -514,7 +520,7 @@ class AdministratorTests(SiteCase):
             db.execute("DROP TABLE blocked")
         lobby = Site(self.root / "site", clock=lambda: self.now).lobby
         lobby.block("jamais@exemple.test")
-        self.assertEqual(lobby.access_lists()[1], ["jamais@exemple.test"])
+        self.assertEqual(access_lists(lobby)[1], ["jamais@exemple.test"])
         with closing(sqlite3.connect(path)) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM member WHERE address LIKE 'jamais%'").fetchone(), (0,))
 
@@ -795,9 +801,9 @@ class GamesTests(SiteCase):
             lobby = Site(Path(target)).lobby
             lobby.block("chef@exemple.test")
             self.assertEqual(main(["lien", target, "chef@exemple.test"]), 1)
-            self.assertEqual(lobby.access_lists()[0][0][1], ADMIN)
+            self.assertEqual(access_lists(lobby)[0][0][1], ADMIN)
             self.assertEqual(main(["administrateur", target, "chef@exemple.test"]), 0)
-            self.assertEqual([address for _, address in lobby.access_lists()[0]], [ADMIN, "chef@exemple.test"])
+            self.assertEqual([address for _, address in access_lists(lobby)[0]], [ADMIN, "chef@exemple.test"])
             self.assertEqual(main(["administrateur", str(self.root), ADMIN]), 1)
         written = "".join(str(c.args[0]) for c in out.write.call_args_list)
         self.assertIn("partie=1 publique inscription joueurs=0", written)
@@ -1069,7 +1075,8 @@ class WebTests(SiteCase):
 
     def test_administration_reservee(self):
         player, admin = self.login("nouveau@exemple.test"), self.login(ADMIN)
-        for path, query in (("/admin", ""), ("/admin/partie", "id=1")):
+        for path, query in (("/admin", ""), ("/admin/partie", "id=1"), ("/admin/utilisateurs", ""),
+                            ("/admin/utilisateur", f"compte={self.account('nouveau')}")):
             self.assertEqual(self.call(path, cookie=player, query=query)["status"], 404)
             self.assertEqual(self.call(path, cookie=admin, query=query)["status"], 200)
         rules = {"jours": "5", "delai": "10", "minimum": "8", "maximum": "20"}
@@ -1087,12 +1094,12 @@ class WebTests(SiteCase):
                    "bloquer": {"adresse": "x@exemple.test"}, "debloquer": {"adresse": "x@exemple.test"}}
         for name, fields in actions.items():
             self.assertEqual(self.post(player, f"/admin/{name}", **fields)["status"], 404)
-        self.assertEqual(self.lobby.access_lists(), ([(self.site.access.invite(ADMIN), ADMIN)], []))
+        self.assertEqual(access_lists(self.lobby), ([(self.site.access.invite(ADMIN), ADMIN)], []))
         wrong = self.post(admin, "/admin/bloquer", page="/admin", adresse='"<rien>')
         self.assertEqual(wrong["status"], 400)
         self.assertIn('value="&quot;&lt;rien&gt;"', wrong["body"])
         self.assertEqual(self.post(admin, "/admin/nommer", page="/admin", **actions["nommer"])["status"], 303)
-        self.assertIn("nouveau@exemple.test", self.call("/admin", cookie=player)["body"])
+        self.assertIn("nouveau@exemple.test", self.call("/admin/utilisateurs", cookie=player)["body"])
         self.assertEqual(self.post(admin, "/admin/bloquer", page="/admin", **actions["nommer"])["status"], 400)
         self.assertEqual(self.post(admin, "/admin/destituer", page="/admin", compte=self.account("nouveau"))["status"], 303)
         self.assertEqual(self.post(admin, "/admin/bloquer", page="/admin", **actions["nommer"])["status"], 303)
@@ -1106,7 +1113,65 @@ class WebTests(SiteCase):
         self.assertEqual(*same)
         self.assertEqual([m.address for m in self.mails()], ["autre@exemple.test"])
         self.assertEqual(self.post(admin, "/admin/debloquer", page="/admin", **actions["nommer"])["status"], 303)
-        self.assertEqual(self.lobby.access_lists()[1], [])
+        self.assertEqual(access_lists(self.lobby)[1], [])
+
+    def test_liste_et_fiche_des_utilisateurs(self):
+        admin, player = self.login(ADMIN), self.login("j0@exemple.test")
+        self.enroll(2)
+        self.lobby.enroll(self.account("j0"), 2, "Cruel")
+        self.lobby.block("inconnu@exemple.test")
+        found = {user.address: user for user in self.lobby.users()}
+        self.assertEqual(list(found), [ADMIN, "inconnu@exemple.test", "j0@exemple.test", "j1@exemple.test"])
+        j0, j1, unknown = found["j0@exemple.test"], found["j1@exemple.test"], found["inconnu@exemple.test"]
+        self.assertEqual((j0.password, j0.waiting, j0.running, j0.ended), (True, 2, 0, 0))
+        self.assertEqual((j1.password, j1.waiting, unknown.account, unknown.blocked), (False, 1, None, True))
+        page = self.call("/admin/utilisateurs", cookie=admin)["body"]
+        self.assertIn("3 comptes · 1 administrateur · 1 bloqué.", page)
+
+        def search(text, shown="tous", cookie=admin):
+            return self.post(cookie, "/admin/utilisateurs", page="/admin/utilisateurs" if cookie == admin else "/", cherche=text, montrer=shown)
+
+        only = search(" J0@ ")
+        self.assertEqual(only["status"], 200)
+        self.assertIn("1 sur 4 dans la liste", only["body"])
+        self.assertNotIn("j1@exemple.test", only["body"])
+        for shown, count in (("administrateurs", 1), ("joueurs", 2), ("bloques", 1), ("sans_mot_de_passe", 1)):
+            self.assertIn(f"{count} sur 4 dans la liste", search("", shown)["body"])
+        self.assertIn('value="&quot;&lt;b&gt;"', search('"<b>')["body"])
+        self.assertEqual(search("", "autre")["status"], 404)
+        self.assertEqual(search("", cookie=player)["status"], 404)
+
+        query = f"compte={j0.account}"
+        card = self.call("/admin/utilisateur", cookie=admin, query=query)["body"]
+        for text in ("Cruel", "Joueur 0", "Rendre administrateur", "Bloquer</button>"):
+            self.assertIn(text, card)
+        with self.assertLogs("nebula", "INFO") as logs:
+            done = self.post(admin, "/admin/bloquer", page="/admin/utilisateur", query=query, adresse="j0@exemple.test")
+        self.assertNotIn("@", "".join(logs.output))
+        self.assertTrue(done["headers"]["Location"].endswith(f"/admin/utilisateur?{query}&avis=bloquee"))
+        card = self.call("/admin/utilisateur", cookie=admin, query=query)["body"]
+        self.assertIn("Aucune partie.", card)
+        self.assertIn("Débloquer</button>", card)
+        self.assertNotIn("Rendre administrateur", card)
+        own = self.call("/admin/utilisateur", cookie=admin, query=f"compte={self.site.access.invite(ADMIN)}")["body"]
+        self.assertIn("C’est votre compte", own)
+        self.assertNotIn("/admin/destituer", own)
+        self.assertEqual(self.call("/admin/utilisateur", cookie=admin, query="compte=compte-rien")["status"], 404)
+        gone = self.post(admin, "/admin/debloquer", page="/admin/utilisateurs", adresse="inconnu@exemple.test")
+        self.assertTrue(gone["headers"]["Location"].endswith("/admin/utilisateurs?avis=debloquee"))
+        self.lobby.delete_account(j1.account)  # Un compte supprimé n'est plus dans la liste.
+        self.assertEqual([user.address for user in self.lobby.users()], [ADMIN, "j0@exemple.test"])
+
+    def test_un_administrateur_bloque_par_son_lien_se_debloque(self):
+        admin = self.login(ADMIN)
+        self.lobby.invite(self.lobby.create_private("Privée", 1, 7, 7), ("j0@exemple.test",))
+        stop = re.search(r"ne-plus-ecrire\?jeton=(\S+)", self.mails()[-1].body).group(1)
+        self.lobby.add_administrator("j0@exemple.test")
+        self.assertTrue(self.site.access.stop(stop))
+        query = f"compte={self.account('j0')}"
+        self.assertIn("Débloquer</button>", self.call("/admin/utilisateur", cookie=admin, query=query)["body"])
+        self.post(admin, "/admin/debloquer", page="/admin/utilisateur", query=query, adresse="j0@exemple.test")
+        self.assertIn("Retirer le rôle", self.call("/admin/utilisateur", cookie=admin, query=query)["body"])
 
     def test_parcours_d_une_partie_privee(self):
         admin = self.login(ADMIN)

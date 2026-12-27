@@ -47,6 +47,20 @@ class Result:
     played: bool = True  # Faux pour une place sans joueur (« Absent »).
 
 
+@dataclass(frozen=True)
+class User:
+    """Une personne vue par un administrateur (NBL-D490). `account` est vide pour une adresse bloquée sans compte."""
+
+    account: Optional[str]
+    address: str
+    administrator: bool
+    blocked: bool
+    password: bool  # Faux tant que la personne n'a pas choisi de mot de passe, par exemple après une invitation.
+    waiting: int  # Inscriptions à des parties qui n'ont pas commencé.
+    running: int
+    ended: int
+
+
 class LobbyError(ValueError):
     """Demande refusée. Le code correspond à un message de l'écran."""
 
@@ -346,11 +360,37 @@ class Lobby:
     def has_password(self, account: str) -> bool:
         return self._access.has_password(account)
 
-    def access_lists(self) -> tuple[list[tuple[str, str]], list[str]]:
-        """Pour l'administrateur : les administrateurs, compte et adresse, puis les adresses bloquées."""
+    def users(self) -> list[User]:
+        """Pour l'administrateur : chaque compte qui a une adresse, puis les adresses bloquées sans compte, par ordre alphabétique.
+
+        Un compte supprimé et un joueur d'une partie importée n'ont pas d'adresse : ils n'y sont pas."""
         with self._access._transaction() as db:
-            return (db.execute("SELECT account, address FROM administrator JOIN member USING (account) ORDER BY address").fetchall(),
-                    [address for address, in db.execute("SELECT address FROM blocked ORDER BY address")])
+            rows = db.execute(
+                "SELECT m.account, m.address, a.account IS NOT NULL, b.address IS NOT NULL, p.account IS NOT NULL, "
+                "coalesce(sum(g.state = 'inscription'), 0), coalesce(sum(g.state IN ('lancement', 'en_cours')), 0), "
+                "coalesce(sum(g.state = 'terminee'), 0) FROM member m LEFT JOIN administrator a USING (account) "
+                "LEFT JOIN blocked b USING (address) LEFT JOIN password p USING (account) LEFT JOIN entry e USING (account) "
+                "LEFT JOIN game g ON g.id = e.game WHERE instr(m.address, '@') > 0 GROUP BY m.account "
+                "UNION ALL SELECT NULL, address, 0, 1, 0, 0, 0, 0 FROM blocked WHERE address NOT IN (SELECT address FROM member) "
+                "ORDER BY 2").fetchall()
+        return [User(account, address, bool(chief), bool(blocked), bool(password), *games)
+                for account, address, chief, blocked, password, *games in rows]
+
+    def user(self, account: str) -> tuple[User, list[tuple[Game, str]]]:
+        """Pour l'administrateur : une personne, et ses parties avec le pseudonyme qu'elle y porte, de la plus récente à la plus ancienne."""
+        found = next((user for user in self.users() if user.account == account), None)
+        if found is None:
+            raise PlayerAccessDenied()
+        with self._access._transaction() as db:
+            names = dict(db.execute("SELECT game, pseudonym FROM entry WHERE account = ?", (account,)).fetchall())
+            games = self._games(db, "WHERE g.state != 'annulee' AND g.id IN (SELECT game FROM entry WHERE account = ?) ORDER BY g.id DESC", (account,))
+        return found, [(game, names[game.id]) for game in games]
+
+    def account_at(self, address: str) -> Optional[str]:
+        """Compte d'une adresse, sans le créer."""
+        with self._access._transaction() as db:
+            row = db.execute("SELECT account FROM member WHERE address = ?", (_address(address),)).fetchone()
+        return None if row is None else row[0]
 
     def roster(self, number: int):
         """Pour l'administrateur : la partie, ses inscrits, les invités sans réponse et les retirés, avec leurs adresses."""
