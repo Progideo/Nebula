@@ -36,6 +36,9 @@ body.page section { margin-bottom: .8rem; }
 #entete nav a:hover, .menu-outils > summary:hover { color: #fff; }
 #entete nav > a[aria-current], .menu-outils.ici > summary { color: var(--accent); border-bottom-color: var(--accent); font-weight: 650; }
 .menu-outils { display: flex; position: relative; }
+.non-lus { display: inline-grid; place-items: center; position: relative; min-width: 1.35rem; height: 1.35rem; padding: 0 .3rem; border-radius: .7rem; background: #ffc478; color: #091220; font-size: .8rem; font-weight: 800; }
+.ouvrir-menu { position: relative; } .ouvrir-menu .point { position: absolute; top: .35rem; right: .35rem; width: .65rem; height: .65rem; border-radius: 50%; background: #ffc478; }
+.suite { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin: .5rem 0; } p.suite { color: #7ce6ac; font-size: .93rem; }
 .menu-outils > summary { height: 100%; }
 #entete nav .chevron { width: 1rem; height: 1rem; }
 .menu-outils > div { position: absolute; top: 100%; left: -1rem; min-width: 14rem; padding: .4rem; background: var(--tile); border: 1px solid #3f5a76; border-radius: .6rem;
@@ -71,6 +74,13 @@ button.principal:disabled { opacity: .45; cursor: not-allowed; }
 .univers .trajet line { stroke-width: 4; opacity: .75; } .univers .trajet polygon { stroke: #091220; stroke-width: 1; }
 .univers .monde rect.combat { fill: none; stroke: #ff5c5c; stroke-width: 3; }
 .univers .monde rect[fill="#1b2c3d"] ~ text, .univers .monde.trou text { fill: #edf5fb; }
+.univers a { cursor: pointer; } .univers a:hover .monde > rect:not(.combat, .choix), .univers a:focus-visible .monde > rect:not(.combat, .choix) { stroke: #fff; stroke-width: 3; }
+.univers .monde rect.choix { fill: none; stroke: #fff; stroke-width: 4; } .univers .monde rect.repere { fill: none; stroke: none; }
+.relecture.ouverte { display: grid; grid-template-columns: minmax(0, 1fr) clamp(20rem, 32vw, 27rem); gap: .8rem; align-items: start; }
+#fiche { max-height: 80vh; overflow: auto; overflow-wrap: anywhere; padding: .8rem 1rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--tile); }
+#fiche h3 { margin: .8rem 0 .3rem; font-size: 1rem; } #fiche h4 { margin: .4rem 0 .1rem; } #fiche .fermer { margin-left: auto; } body.page #fiche .ordres-joues { columns: auto; }
+.flottes-vues { list-style: none; padding: 0; } .flottes-vues li { display: flex; gap: .6rem; align-items: start; padding: .35rem 0; border-top: 1px solid var(--border); margin: 0; }
+.pastille { flex: none; } .bande-tours.noms > * { padding: 0 .7rem; }
 .pastille text { text-anchor: middle; font-size: 13px; font-weight: 700; fill: #091220; }
 .tours { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0; }
 .discret { border-color: transparent; background: none; color: var(--muted); font-size: .9rem; font-weight: 500; text-decoration: underline; }
@@ -426,6 +436,8 @@ body.page :is(main, .volet) > .enrollment { margin-inline: 0; }
   #feuille-basse:checked ~ .poignee { padding-bottom: .3rem; }
   .plateau:has(#feuille-haute:checked) #carte { display: none; } #feuille-haute:checked ~ #panneau { flex: 1 1 0; min-height: 0; }
   .deux { grid-template-columns: minmax(0, 1fr); }
+  /* La fiche d'un monde relu se colle au bas de l'écran : la carte reste visible au-dessus. */
+  .relecture.ouverte { grid-template-columns: minmax(0, 1fr); } #fiche { position: sticky; bottom: 0; z-index: 2; max-height: 48vh; box-shadow: 0 -.6rem 1.5rem #000a; }
   /* Une liste d'utilisateurs se lit en fiches : les actions ne sortent jamais de l'écran. */
   .en-fiches thead { display: none; } .en-fiches :is(table, tbody, tr) { display: block; } .en-fiches tr { border-top: 1px solid var(--border); padding: .6rem 0; }
   .en-fiches td { display: inline-block; border: 0; padding: .15rem .7rem .15rem 0; } .en-fiches :is(td:first-child, td:last-child) { display: block; }

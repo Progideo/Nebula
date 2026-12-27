@@ -55,6 +55,14 @@ def _conversation(room: Optional[Conversation], route: str, player: str, ticket:
     )
 
 
+def referee_thread(messages, player: Optional[str] = None) -> str:
+    """Les messages entre l'arbitre et un joueur ; `player` : son nom, pour l'arbitre qui relit (NBL-D500)."""
+    rows = "".join(
+        f'<li><article><header><strong>{escape(player or "Vous") if m.from_player else "Arbitre"}</strong><span>{_time(m.at)}</span></header>'
+        f'<p class="diplomacy-message">{escape(m.text)}</p></article></li>' for m in messages)
+    return f'<ol class="diplomacy-messages">{rows}</ol>' if rows else '<p class="muted">Aucun message pour l’instant.</p>'
+
+
 def render_diplomacy(
     route: str, player: str, peers: tuple[str, ...], rooms: tuple[Conversation, ...],
     room: Optional[Conversation], *, create_ticket: str, reply_ticket: str = "",

@@ -13,10 +13,10 @@ from ._deposit_html import _time
 from ._draft_html import _controls, _hidden, _label, _message, _meva_overflows, \
     meva_warning, weight_one_notice
 from ._draft_route import encode_path
-from ._page_frame import sign_out, top_bar
+from ._page_frame import sign_out, top_bar, unread
 from ._report_html import _report, foreign_fleet_text, own_fleet_text
 from ._send_checks import _FLEET_SUBJECTS
-from .annexes import MAX_CELL, MAX_SHEETS
+from .annexes import MAX_CELL, MAX_REPLIES, MAX_SHEETS
 from .coloniser import (
     BATTERY_FIRES, BUILD_ACTIONS, COMBAT_ACTIONS, CONVERT_EMIGRATIONS, MP_ACTIONS, POPULATION_CARGO_ACTIONS, POSTURES,
     PROTECTION_FIRES, ROBOT_ACTIONS, VESSEL_TRANSFERS, WORLD_FIRE_ACTIONS, WORLD_PROBES, Action, Order,
@@ -52,6 +52,8 @@ NOTICES = {
     "plan": ("ok", "La carte est de nouveau disposée automatiquement."),
     "enleve": ("ok", "Ordre retiré du brouillon."), "note": ("ok", "Note enregistrée."),
     "ecarte": ("ok", "Rappel écarté pour ce tour."), "envoye": ("ok", "Ordres envoyés."),
+    "reponse": ("ok", "Réponse remise à l’arbitre."),
+    "trop_reponses": ("blocking", f"Vous avez déjà envoyé {MAX_REPLIES} réponses à l’arbitre en 24 heures."),
     "declare": ("ok", "Déclarations ajoutées au brouillon."), "message": ("ok", "Message anonyme remis."),
     "montree": ("ok", "Ce joueur voit maintenant votre carte. Vous pouvez arrêter quand vous voulez."),
     "cachee": ("ok", "Ce joueur ne voit plus votre carte."),
@@ -128,8 +130,9 @@ def header(desk, active: str) -> str:
     main = (["classement", "revoir"] if desk.archive is not None else []) + ["carte", "bilan", "joueurs"]
     if desk.shared_with or desk.sharers:
         main.append("equipe")
-    if desk.may_talk:
+    if desk.may_talk or desk.referee:
         main.append("messages")
+    new = sum(desk.unread.values()) if "messages" in main else 0
     tools = (["simulation"] if desk.active.open else []) + ["simulateur", "fichiers", "aide"]
     home = desk.base if desk.home is None else desk.home
     back = "" if desk.home is None else f'<a class="retour" href="{desk.home}/">{icon("retour")}<span>Mes parties</span></a>'
@@ -152,7 +155,8 @@ def header(desk, active: str) -> str:
     strip = (f'<div class="bandeau">{back}<p class="partie">{escape(desk.view.game)}</p>'
              f'<p class="qui"><strong>{escape(desk.view.player)}</strong>{role}</p><p class="etat">{icon("historique")}<span>{state}</span></p>'
              f'{sign_out(home)}</div>')
-    return top_bar(f"{desk.base}/carte", [link(path) for path in main], tools=[link(path) for path in tools], right=send, strip=strip,
+    links = [(href, text + unread(new) if path == "messages" else text, *rest) for path in main for href, text, *rest in (link(path),)]
+    return top_bar(f"{desk.base}/carte", links, alert=bool(new), tools=[link(path) for path in tools], right=send, strip=strip,
                    leave=f'<p class="qui replie"><strong>{escape(desk.view.player)}</strong>{role} · {escape(desk.view.game)}</p>'
                    + ("" if desk.home is None else f'<a class="rentrer" href="{desk.home}/">{icon("retour")}Mes parties</a>') + sign_out(home, " replie"))
 
@@ -533,6 +537,19 @@ def report_tab(desk) -> str:
     return full + _report(desk.report, lambda w: desk.link(monde=w), orders=orders_section(desk, title="h3"))
 
 
+def next_world(desk, scene: Scene) -> str:
+    """D'un monde sans ordre au suivant (NBL-D497)."""
+    if not desk.open or scene.placing is not None or scene.route:
+        return ""
+    here, following, count = scene.selected in desk.waiting, desk.next_world(scene.selected), len(desk.waiting)
+    if not count:
+        return '<p class="suite fait-ok">Aucun monde n’attend d’ordre.</p>'
+    go = "" if following is None else f'<a class="bouton" href="{desk.link(monde=following)}">Monde suivant à traiter ({count - here})</a>'
+    skip = "" if not here else (f'<form method="post" action="{desk.base}/carte/ecarter">{_hidden("jeton", desk.ticket("ecarter"))}'
+                                f'{_hidden("lieu", scene.selected)}<button class="discret" title="Ne plus me rappeler ce monde pendant ce tour">Rien à faire ici</button></form>')
+    return f'<div class="suite">{go or "<span>Dernier monde à traiter.</span>"}{skip}</div>'
+
+
 def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str], world_html: str,
                done: Optional[Order] = None, spot=None) -> str:
     view = desk.view
@@ -554,7 +571,7 @@ def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str]
                 else f'<a class="bouton" href="{desk.link(placer="oui")}">Déplacer les mondes</a>')
     tools = f'{search_box(desk, index)}{map_tools(view, past=bool(scene.past))}<span id="placement">{move}</span>'
     body = (f'<body class="jeu">{header(desk, "carte")}<main class="plateau">{map_section(scene, href, tools, spot)}{SHEET}'
-            f'<aside id="panneau" aria-label="Détails et ordres"><p class="tours">{turns}</p>{unsent_notice(desk)}'
+            f'<aside id="panneau" aria-label="Détails et ordres"><p class="tours">{turns}</p>{unsent_notice(desk)}{next_world(desk, scene)}'
             f'<div class="onglets">{marks}{folds}</div>{notice(code, what)}</aside></main></body>')
     return page(f"Tour {view.turn:02d}", body)
 

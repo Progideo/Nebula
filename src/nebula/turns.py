@@ -849,8 +849,35 @@ class GameTurns:
 
     def replay(self, account: str, turn: int):
         frame = self._publication.replay(account, turn)  # Refusé à qui ne joue pas la partie, absent tant qu'elle dure.
-        result = None if frame is None else self._publication._published_result(turn)
-        if result is None:  # Partie en cours, ou position de départ.
+        return None if frame is None else self._whole(frame)
+
+    def observe(self, turn: int):
+        """Tout ce que « Revoir » montre, même pendant la partie. Sans compte : le site n'y mène que l'arbitre de la partie (NBL-D499)."""
+        with self._lock:
+            start = self._turns[min(self._turns)].initial
+        return self._whole(self._publication.observe(turn, start))
+
+    def published(self) -> int:
+        """Dernier tour publié."""
+        return self._publication.latest()
+
+    def open_deadline(self) -> Optional[datetime]:
+        """Échéance du tour ouvert ; rien une fois la partie terminée."""
+        with self._lock:
+            return None if self._publication.standings() is not None else self._turns[max(self._turns)].deadline
+
+    def member(self, player: str) -> str:
+        """Compte d'un joueur : il sert à relire son compte rendu, et ne s'affiche jamais."""
+        with self._lock:
+            found = next((account for account, name in self._members.items() if name == player), None)
+        if found is None:
+            raise PlayerAccessDenied()
+        return found
+
+    def _whole(self, frame):
+        """Ajoute à l'univers d'un tour publié ses faits, ses trajets et les ordres de tous."""
+        turn, result = frame.turn, self._publication._published_result(frame.turn)
+        if result is None:  # Position de départ.
             return frame
         with self._lock:
             sent = {entry.player: entry for entry in self._turns[turn].batch.accepted}

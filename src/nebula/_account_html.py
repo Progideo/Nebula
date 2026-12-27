@@ -423,8 +423,7 @@ def summary(desk) -> str:
 
 
 def account_body(desk) -> str:
-    report, view = desk.report, desk.view
-    link = lambda world, fleet=None: desk.link(monde=world, flotte=fleet)
+    view = desk.view
     latest = view.turn if desk.current else desk.latest
     choices = "".join(f'<option value="{turn}"{" selected" if turn == view.turn else ""}>Tour {turn:02d}{" (départ)" if turn == 0 else ""}</option>'
                       for turn in range(latest, desk.first - 1, -1))
@@ -432,6 +431,13 @@ def account_body(desk) -> str:
     turns = (f'<div class="tours-bilan">{step(view.turn - 1, "Tour précédent")}{step(view.turn + 1, "Tour suivant")}'
              f'<form method="get" action="{desk.base}/bilan"><label>Tour <select name="tour">{choices}</select></label> <button>Voir</button></form>'
              f'<a href="{desk.link()}">Voir la carte de ce tour</a></div>')
+    return turns + account_sections(desk)
+
+
+def account_sections(desk) -> str:
+    """Le compte rendu lui-même, sans le choix du tour."""
+    report, view = desk.report, desk.view
+    link = lambda world, fleet=None: desk.link(monde=world, flotte=fleet)
     people = ""
     if view.encounters:
         people += f'<p>Joueurs rencontrés : {escape(", ".join(view.encounters))}.</p>'
@@ -440,4 +446,4 @@ def account_body(desk) -> str:
                 events_section(desk, link), points_section(desk), evolution_section(desk), worlds_section(desk, link),
                 fleets_section(desk, link), statistics(report, "h2") if report.surveys else "",
                 f"<h2>Autres joueurs</h2>{people}" if people else ""]
-    return turns + summary(desk) + "".join(f"<section>{section}</section>" for section in sections if section)
+    return summary(desk) + "".join(f"<section>{section}</section>" for section in sections if section)

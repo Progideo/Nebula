@@ -240,6 +240,8 @@ class Lobby:
             db.execute("CREATE TABLE IF NOT EXISTS alert (game INTEGER NOT NULL, key TEXT NOT NULL, PRIMARY KEY (game, key))")
             # NBL-D428 : une table à part, pour qu'une version antérieure du site lise encore cette base.
             db.execute("CREATE TABLE IF NOT EXISTS shelf (game INTEGER PRIMARY KEY, kind TEXT NOT NULL, at REAL NOT NULL)")
+            # NBL-D499 : l'arbitre de chaque partie, à part aussi.
+            db.execute("CREATE TABLE IF NOT EXISTS referee (game INTEGER PRIMARY KEY, account TEXT NOT NULL)")
             if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'game'").fetchone() is not None:
                 self._ensure_open(db)  # Une base d'avant le mode CRUEL n'en propose pas encore (NBL-D472).
             db.execute("CREATE TABLE IF NOT EXISTS without_thing (game INTEGER PRIMARY KEY)")  # NBL-D467, à part aussi.
@@ -350,6 +352,68 @@ class Lobby:
             return db.execute("SELECT 1 FROM entry JOIN game ON game.id = entry.game WHERE game = ? AND account = ? "
                               "AND state IN ('en_cours', 'terminee')", (number, account)).fetchone() is not None
 
+    # NBL-D499 : un arbitre désigné ne vaut que tant qu'il est administrateur, sans blocage et sans jouer la partie.
+    _ABLE = ("SELECT a.account, m.address FROM administrator a JOIN member m USING (account) WHERE m.address NOT IN (SELECT address FROM blocked) "
+             "AND NOT EXISTS (SELECT 1 FROM entry e WHERE e.game = ? AND e.account = a.account) ")
+
+    def _referee(self, db, number: int) -> Optional[tuple[str, str]]:
+        return db.execute(self._ABLE + "AND a.account = (SELECT account FROM referee WHERE game = ?)", (number, number)).fetchone()
+
+    def referee(self, number: int) -> Optional[tuple[str, str]]:
+        """Compte et adresse de l'arbitre d'une partie ; rien si aucun administrateur ne peut l'être."""
+        with self._access._transaction() as db:
+            return self._referee(db, number)
+
+    def able_referees(self, number: int) -> list[tuple[str, str]]:
+        """Administrateurs qui peuvent arbitrer cette partie : ceux qui n'y jouent pas."""
+        with self._access._transaction() as db:
+            return db.execute(self._ABLE + "ORDER BY m.address", (number,)).fetchall()
+
+    def arbitrates(self, account: str, number: int) -> bool:
+        """Vrai pour le seul arbitre d'une partie commencée. Vérifié à chaque demande : le droit se perd aussitôt."""
+        with self._access._transaction() as db:
+            found = self._referee(db, number)
+            return (found is not None and found[0] == account and db.execute(
+                "SELECT 1 FROM game LEFT JOIN shelf ON shelf.game = id WHERE id = ? AND state IN ('en_cours', 'terminee') "
+                "AND kind IS NOT 'supprimee'", (number,)).fetchone() is not None)
+
+    def arbitrated(self, account: str) -> list[Game]:
+        """Parties en cours dont ce compte est l'arbitre."""
+        with self._access._transaction() as db:
+            games = self._games(db, "WHERE g.state = 'en_cours' AND g.id IN (SELECT game FROM referee WHERE account = ?) ORDER BY g.deadline", (account,))
+            return [game for game in games if (self._referee(db, game.id) or ("",))[0] == account]
+
+    def _name_referees(self, db) -> None:
+        """Donne un arbitre à chaque partie ouverte ou en cours qui n'en a pas : un administrateur qui n'y est pas inscrit, celui qui en
+        arbitre le moins. S'il n'y en a aucun, la partie se joue sans arbitre jusqu'à ce qu'un administrateur puisse l'être."""
+        for number, in db.execute("SELECT id FROM game WHERE state IN ('inscription', 'lancement', 'en_cours') ORDER BY id").fetchall():
+            if self._referee(db, number) is not None:
+                continue
+            able = db.execute(self._ABLE + "ORDER BY (SELECT count(*) FROM referee r JOIN game g ON g.id = r.game WHERE r.account = a.account "
+                              "AND g.state IN ('inscription', 'lancement', 'en_cours')), a.rowid LIMIT 1", (number,)).fetchone()
+            if able is None:
+                db.execute("DELETE FROM referee WHERE game = ?", (number,))
+            else:
+                db.execute("INSERT OR REPLACE INTO referee VALUES (?, ?)", (number, able[0]))
+
+    def choose_referee(self, actor: str, number: int, account: str) -> None:
+        """Un administrateur désigne l'arbitre avant le départ. Ensuite, il ne change plus, sauf s'il ne peut plus l'être : personne ne
+        se nomme donc arbitre pour voir une partie en cours. Le nouveau et l'ancien sont prévenus, sauf celui qui agit."""
+        with self._access._transaction() as db:
+            game, former = self._game(db, number, state=State.OPEN), self._referee(db, number)
+            if account not in {able for able, _ in db.execute(self._ABLE, (number,))}:
+                raise LobbyError("arbitre_inscrit")
+            if former is not None and former[0] == account:
+                return
+            db.execute("INSERT OR REPLACE INTO referee VALUES (?, ?)", (number, account))
+            if account != actor:
+                self._mail(db, account, f"Nebula : vous arbitrez « {game.label} »",
+                           f"Vous êtes l'arbitre de la partie « {game.label} ». Vous seul pouvez la suivre pendant qu'elle se joue, et vous pouvez "
+                           f"écrire à ses joueurs. Vous ne pouvez pas y jouer.\n\n{self._root}/admin/partie?id={number}")
+            if former is not None and former[0] != actor:
+                self._mail(db, former[0], f"Nebula : vous n'arbitrez plus « {game.label} »",
+                           f"Un autre administrateur arbitre maintenant la partie « {game.label} ».\n\n{self._root}/admin/partie?id={number}")
+
     def is_administrator(self, account: str) -> bool:
         with self._access._transaction() as db:
             return db.execute("SELECT 1 FROM administrator WHERE account = ?", (account,)).fetchone() is not None
@@ -446,6 +510,7 @@ class Lobby:
                 return
             db.execute("INSERT INTO entry(pseudonym, key, roles, final_turn, minimum, game, account, created) "
                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (*values, number, account, self._now()))
+            self._name_referees(db)  # Un arbitre qui s'inscrit cède sa place.
             # Une seule confirmation par partie : s'inscrire et se retirer en boucle n'envoie rien de plus.
             if db.execute("INSERT OR IGNORE INTO greeted VALUES (?, ?)", (number, account)).rowcount:
                 start = (f"La partie commence dès qu'elle réunit {CRUEL_PLAYERS} joueurs." if game.cruel else
@@ -464,6 +529,7 @@ class Lobby:
                 raise PlayerAccessDenied()
             self._game(db, number, state=State.OPEN)
             db.execute("DELETE FROM entry WHERE game = ? AND account = ?", (number, account))
+            self._name_referees(db)
 
     def delete_account(self, account: str) -> None:
         """Supprime le compte à la demande de la personne : son adresse est effacée, ses sessions et ses liens fermés.
@@ -482,7 +548,7 @@ class Lobby:
                 raise PlayerAccessDenied()
             db.execute("DELETE FROM entry WHERE account = ? AND game IN (SELECT id FROM game WHERE state IN "
                        "('inscription', 'annulee'))", (account,))
-            for table in ("invitation", "removed", "greeted"):
+            for table in ("invitation", "removed", "greeted", "referee"):
                 db.execute(f"DELETE FROM {table} WHERE account = ?", (account,))
             db.execute("DELETE FROM mail WHERE address = ?", row)
             db.execute("UPDATE result SET account = NULL WHERE account = ?", (account,))  # Le classement garde le pseudonyme seul.
@@ -508,7 +574,8 @@ class Lobby:
                        (self._now() - 86400 * rules.delay_days,))
 
     def create_private(self, label: str, turn_days: int, minimum: int, maximum: int,
-                       worlds: int = WORLDS_PER_PLAYER, *, thing: bool = True) -> int:
+                       worlds: int = WORLDS_PER_PLAYER, *, thing: bool = True, creator: Optional[str] = None) -> int:
+        """`creator` : l'administrateur qui la crée en est l'arbitre, sauf s'il s'y inscrit ou en choisit un autre."""
         label = _text(label, LABEL_LIMIT, "nom")
         _within(turn_days, 1, MAX_TURN_DAYS, "duree_du_tour")
         _check_sizes(minimum, maximum)
@@ -518,6 +585,9 @@ class Lobby:
                                 "VALUES (?, 1, 'inscription', ?, ?, ?, ?, ?)",
                                 (label, self._now(), turn_days, minimum, maximum, worlds)).lastrowid
             self._set_thing(db, number, thing)
+            if creator is not None:
+                db.execute("INSERT INTO referee VALUES (?, ?)", (number, creator))
+            self._name_referees(db)
             return number
 
     @staticmethod
@@ -597,6 +667,7 @@ class Lobby:
                 raise LobbyError("adresse_bloquee")
             account = self._access._member(db, address)
             if db.execute("INSERT OR IGNORE INTO administrator VALUES (?)", (account,)).rowcount:
+                self._name_referees(db)
                 self._mail(db, account, "Nebula : vous êtes administrateur",
                            "Vous pouvez maintenant administrer Nebula : réglages, parties privées, inscriptions, adresses bloquées."
                            f"\n\n{self._access._way_in(db, account, self._root)}")
@@ -610,6 +681,7 @@ class Lobby:
                 raise LobbyError("soi_meme")
             if not db.execute("DELETE FROM administrator WHERE account = ?", (account,)).rowcount:
                 raise PlayerAccessDenied()
+            self._name_referees(db)
 
     def block(self, address: str) -> None:
         """Bloque une adresse, connue ou non, et la retire des parties non commencées. Une partie commencée la garde."""
@@ -715,6 +787,7 @@ class Lobby:
             db.execute("INSERT INTO game(label, private, state, opened, turn_days, minimum, maximum, worlds) "
                        "VALUES (?, 2, 'inscription', ?, ?, ?, ?, ?)", (f"CRUEL n° {rank}", self._now(), self._rules(db).turn_days,
                                                                        CRUEL_PLAYERS, CRUEL_PLAYERS, WORLDS_PER_PLAYER))
+        self._name_referees(db)
         return standard
 
     def _open_standard(self, db) -> int:
@@ -858,7 +931,7 @@ class Lobby:
                 raise LobbyError("classement_absent")
             db.execute("UPDATE game SET state = 'annulee' WHERE id = ?", (number,))
             db.execute("INSERT OR REPLACE INTO shelf VALUES (?, ?, ?)", (number, ERASED, self._now()))
-            for table in ("entry", "invitation", "removed", "greeted", "alert", "without_thing", *(() if keep else ("result",))):
+            for table in ("entry", "invitation", "removed", "greeted", "alert", "without_thing", "referee", *(() if keep else ("result",))):
                 db.execute(f"DELETE FROM {table} WHERE game = ?", (number,))
             # Un compte supprimé n'était gardé, sans adresse, que pour sa place dans une partie terminée.
             db.execute("DELETE FROM member WHERE instr(address, '@') = 0 AND account NOT IN (SELECT account FROM entry)")

@@ -117,6 +117,12 @@ def help_body(role=None, *, cruel: bool = False) -> str:
         'vos ordres jusqu’à l’échéance : le dernier envoi compte.</li></ol>'
         '<p><strong>Ensuite</strong>, les matières premières manquent vite : votre mine en donne 2 par tour pour 30 industries. '
         'Prenez des mondes miniers et rapportez leurs MP à votre monde de départ.</p></section>'
+        '<section class="aide"><h2>S’y retrouver</h2><ul><li>Sur la carte, <strong>Monde suivant à traiter</strong> mène d’un monde sans ordre à l’autre. '
+        '« Rien à faire ici » le retire de la liste pour ce tour.</li>'
+        '<li>Une pastille dans le menu compte vos <strong>messages non lus</strong>.</li>'
+        '<li>L’<strong>arbitre</strong> est un administrateur qui ne joue pas. Lui seul voit la partie pendant qu’elle se joue, jamais les ordres du tour '
+        'en cours. Il peut vous écrire, et vous pouvez lui répondre.</li>'
+        '<li>La partie finie, <strong>Revoir</strong> montre chaque monde et le compte rendu de chaque joueur, tour par tour.</li></ul></section>'
         '<section class="aide"><h2>Prendre un monde, ou le garder</h2><ul>'
         '<li>Une flotte <strong>en guerre</strong>, avec au moins un vaisseau, prend un monde peuplé sans VI ni VP si aucun autre joueur n’y est en guerre.</li>'
         + ("" if cruel else '<li>Une flotte <strong>en paix</strong> ne prend rien et n’embusque personne. Changez son attitude dans sa fiche : « Guerre » ou « Paix ».</li>') +

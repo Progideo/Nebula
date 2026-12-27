@@ -197,13 +197,14 @@ class Standing:
 
 @dataclass(frozen=True)
 class ReplayFrame:
-    """L'univers entier à la fin d'un tour d'une partie terminée (tour 0 : le départ). Jamais servi avant la fin (NBL-D421)."""
+    """L'univers entier à la fin d'un tour publié (tour 0 : le départ). Un joueur ne le lit qu'une fois la partie terminée (NBL-D421) ;
+    l'arbitre de la partie le lit aussi pendant qu'elle se joue (NBL-D499)."""
 
     turn: int
-    last: int
+    last: int  # Dernier tour publié.
     worlds: tuple
     fleets: tuple
-    roles: tuple[tuple[str, str], ...]  # (pseudonyme, classe), dans l'ordre du classement final.
+    roles: tuple[tuple[str, str], ...]  # (pseudonyme, classe), dans l'ordre du classement final ; par nom tant que la partie dure.
     totals: tuple[tuple[str, int], ...]  # Points de chacun à la fin de ce tour.
     # NBL-D426, vides pour le départ : faits de tous, étapes des flottes, et par joueur son compte rendu d'ordres et le
     # rapport sur lequel il les a donnés.
@@ -211,6 +212,10 @@ class ReplayFrame:
     paths: tuple[tuple[str, tuple[str, ...]], ...] = ()
     orders: tuple[tuple[str, object, PublishedReport], ...] = ()
     origins: tuple[tuple[str, str, Optional[str]], ...] = ()  # Flotte, monde et propriétaire au début du tour.
+    # NBL-D498 : (tour, mondes, flottes) du départ à ce tour, et ce tour en entier, pour les cargaisons, les trésors et les convertis.
+    past: tuple[tuple[int, tuple, tuple], ...] = ()
+    state: Optional[Union[Snapshot, Resolution]] = None
+    over: bool = True
 
 
 class GamePublication:
@@ -387,6 +392,10 @@ class GamePublication:
             return OwnArchive(pending.result.turn, player, position, total, tied,
                               tuple(sorted(self._published, reverse=True)))
 
+    def latest(self) -> int:
+        with self._lock:
+            return max(self._published)
+
     def standings(self) -> Optional[tuple[Standing, ...]]:
         """Classement final complet, du premier au dernier ; rien tant que le dernier tour n'est pas publié.
 
@@ -421,21 +430,33 @@ class GamePublication:
     def replay(self, account: str, turn: int) -> Optional[ReplayFrame]:
         """L'univers à la fin du tour `turn`, pour un joueur d'une partie terminée ; rien tant qu'elle ne l'est pas."""
         self._pseudonym(account)
+        return None if self.standings() is None else self.observe(turn)
+
+    def observe(self, turn: int, start: Optional[Snapshot] = None) -> ReplayFrame:
+        """Le même univers, sans compte : l'appelant a déjà vérifié le droit de tout voir (NBL-D499).
+
+        Seuls les tours publiés se lisent. `start` : l'état de départ, tant qu'aucun tour n'est publié."""
         final = self.standings()
         with self._lock:
-            if final is None:
-                return None
             turns = [number for number in sorted(self._published) if number in self._resolved]
-            if type(turn) is not int or turn not in (turns[0] - 1, *turns):
+            start = self._resolved[turns[0]].initial if turns else start
+            if start is None or type(turn) is not int:
                 raise PlayerAccessDenied()
-            roles = tuple((s.player, s.role) for s in final)
-            if turn < turns[0]:
-                start = self._resolved[turns[0]].initial
-                return ReplayFrame(turn, turns[-1], start.worlds, start.fleets, roles, tuple((p.id, p.score) for p in start.players))
+            opening = start.turn - 1  # Un instantané porte le numéro du tour qu'il ouvre.
+            if turn not in (opening, *turns):
+                raise PlayerAccessDenied()
+            roles = (tuple((s.player, s.role) for s in final) if final is not None else
+                     tuple(sorted((player.id, player.role) for player in start.players)))
+            last = turns[-1] if turns else opening
+            past = ((opening, start.worlds, start.fleets), *(
+                (number, state.worlds, state.fleets) for number in turns if number <= turn for state in (self._resolved[number].result.final,)))
+            common = dict(past=past, over=final is not None)
+            if turn == opening:
+                return ReplayFrame(turn, last, start.worlds, start.fleets, roles, tuple((p.id, p.score) for p in start.players), state=start, **common)
             result = self._resolved[turn].result
-            return ReplayFrame(turn, turns[-1], result.final.worlds, result.final.fleets, roles,
+            return ReplayFrame(turn, last, result.final.worlds, result.final.fleets, roles,
                                tuple((score.player, score.total) for score in result.scores),
-                               origins=tuple((f.id, f.world, f.owner) for f in self._resolved[turn].initial.fleets))
+                               origins=tuple((f.id, f.world, f.owner) for f in self._resolved[turn].initial.fleets), state=result, **common)
 
     def _published_terminal(self) -> Optional[_ResolvedTurn]:
         """À appeler sous verrou. Le calcul privé n'entraîne pas de fin visible."""

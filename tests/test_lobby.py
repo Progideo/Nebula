@@ -727,7 +727,7 @@ class GamesTests(SiteCase):
         self.assertEqual(last["body"].count("n’a envoyé aucun ordre."), 7)
         self.assertNotIn("Tour suivant", last["body"])
         for r in results:
-            self.assertIn(f'<th scope="row">{r.player}</th><td>{r.role.capitalize()}</td>', last["body"])
+            self.assertRegex(last["body"], f'<th scope="row"><a href="[^"]*joueur=[^"]*">{r.player}</a></th><td>{r.role.capitalize()}</td>')
         self.assertEqual(get("/partie/1/revoir", self.site.access.invite(ADMIN))["status"], "404")
         with DurableGame.reopen(self.site.game_folder(1) / service._GAME, clock=lambda: self.now) as game:
             turns, _, _ = game._read()
