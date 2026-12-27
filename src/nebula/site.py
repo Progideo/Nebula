@@ -9,6 +9,7 @@ encore eu accès : elle est refaite, pour que son premier tour soit entier.
 """
 
 from datetime import datetime, timedelta, timezone
+from functools import partial
 import json
 import logging
 from pathlib import Path
@@ -205,7 +206,8 @@ class Site:
             if number not in self._arbiters:
                 label = next(game.label for game in self.lobby.games() if game.id == number)
                 self._arbiters[number] = service.arbiter_app(self._source(number), self.game_folder(number), label, home,
-                                                             f"{home}/admin/partie?id={number}", clock=self._clock)
+                                                             f"{home}/admin/partie?id={number}",
+                                                             partial(self.lobby.tell_players, number), clock=self._clock)
             return self._arbiters[number]
 
     def app(self, *, mail: bool = True):

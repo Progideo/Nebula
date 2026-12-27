@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 from secrets import token_hex
 import sqlite3
-from typing import Callable, Mapping, Optional, Union
+from typing import Callable, Iterable, Mapping, Optional, Union
 
 from .start_setup import CLASSIC_ROLES
 from .turns import _utc
@@ -21,6 +21,7 @@ _FORMAT = 1
 MAX_CELL = 99  # Plus grande case, en valeur absolue, où un joueur place un monde.
 MAX_TEXT, MAX_FILES, MAX_NOTES, MAX_ANONYMOUS = 2000, 12, 2000, 10
 MAX_REPLIES = 20  # Réponses d'un joueur à l'arbitre en 24 heures.
+SAME_LETTER = 600  # Secondes pendant lesquelles un message identique de l'arbitre est tenu pour un second clic.
 MAX_SHEETS, SHOWN_SHEETS = 30, 100  # Fiches de mondes : envoyées en 24 heures, relues par le destinataire.
 # Du plus sûr au plus dangereux. « inconnu » tant que le joueur n'a rien noté.
 TRUST = {"allie": "Allié sûr", "fiable": "Plutôt fiable", "inconnu": "Inconnu", "mefiance": "Méfiance", "hostile": "Hostile"}
@@ -28,6 +29,14 @@ TRUST = {"allie": "Allié sûr", "fiable": "Plutôt fiable", "inconnu": "Inconnu
 
 class AnnexError(RuntimeError):
     """Le carnet n'est pas lisible ou pas inscriptible."""
+
+
+def _letter(text) -> str:
+    """Le texte d'un message, avec les retours à la ligne du navigateur comptés pour un."""
+    text = text.replace("\r\n", "\n").strip() if type(text) is str else ""
+    if not text or len(text) > MAX_TEXT:
+        raise ValueError("message_invalide")
+    return text
 
 
 def _level(value) -> bool:
@@ -252,10 +261,7 @@ class Annexes:
 
     def send_anonymous(self, account: str, game: str, recipient: str, text: str) -> None:
         """L'appelant a déjà vérifié la rencontre. Le compte auteur reste interne : aucune lecture ne le rend."""
-        text = text.replace("\r\n", "\n").strip() if type(text) is str else ""
-        if not text or len(text) > MAX_TEXT:
-            raise ValueError("message_invalide")
-        now = _utc(self._clock())
+        text, now = _letter(text), _utc(self._clock())
         with self._transaction(write=True) as db:
             sent = [row[0] for row in db.execute("SELECT at FROM anonymous WHERE game = ? AND author = ?", (game, account))]
             if sum((now - datetime.fromisoformat(at)).total_seconds() < 86400 for at in sent) >= MAX_ANONYMOUS:
@@ -271,21 +277,28 @@ class Annexes:
 
     # ------------------------------------------------------------------------------------- messages de l'arbitre
 
-    def write_referee(self, game: str, player: str, text: str, *, from_player: bool = False) -> None:
-        """L'arbitre écrit à qui il veut ; un joueur ne peut que lui répondre. L'appelant a vérifié qui écrit."""
-        text = text.replace("\r\n", "\n").strip() if type(text) is str else ""
-        if not text or len(text) > MAX_TEXT:
-            raise ValueError("message_invalide")
-        now = _utc(self._clock())
+    def write_players(self, game: str, players: Iterable[str], text: str) -> tuple[str, ...]:
+        """L'arbitre écrit à un ou plusieurs joueurs, chacun dans sa propre conversation : tous le reçoivent, ou aucun. Rend ceux à qui
+        le message est vraiment nouveau : un second clic ne l'envoie pas deux fois. L'appelant a vérifié qui écrit et à qui."""
+        text, now, told = _letter(text), _utc(self._clock()), []
         with self._transaction(write=True) as db:
-            if from_player:
-                past = db.execute("SELECT from_player, at FROM referee WHERE game = ? AND player = ?", (game, player)).fetchall()
-                if all(mine for mine, _ in past):
-                    raise ValueError("message_invalide")
-                if sum(bool(mine) and (now - datetime.fromisoformat(at)).total_seconds() < 86400 for mine, at in past) >= MAX_REPLIES:
-                    raise ValueError("trop_de_reponses")
-            db.execute("INSERT INTO referee (game, player, from_player, at, body) VALUES (?, ?, ?, ?, ?)",
-                       (game, player, int(from_player), now.isoformat(), text))
+            for player in players:
+                last = db.execute("SELECT at, body FROM referee WHERE game = ? AND player = ? AND from_player = 0 ORDER BY id DESC LIMIT 1", (game, player)).fetchone()
+                if last is None or last[1] != text or (now - datetime.fromisoformat(last[0])).total_seconds() >= SAME_LETTER:
+                    db.execute("INSERT INTO referee (game, player, from_player, at, body) VALUES (?, ?, 0, ?, ?)", (game, player, now.isoformat(), text))
+                    told.append(player)
+        return tuple(told)
+
+    def answer_referee(self, game: str, player: str, text: str) -> None:
+        """Un joueur répond à l'arbitre ; il n'ouvre pas la conversation."""
+        text, now = _letter(text), _utc(self._clock())
+        with self._transaction(write=True) as db:
+            past = db.execute("SELECT from_player, at FROM referee WHERE game = ? AND player = ?", (game, player)).fetchall()
+            if all(mine for mine, _ in past):
+                raise ValueError("message_invalide")
+            if sum(bool(mine) and (now - datetime.fromisoformat(at)).total_seconds() < 86400 for mine, at in past) >= MAX_REPLIES:
+                raise ValueError("trop_de_reponses")
+            db.execute("INSERT INTO referee (game, player, from_player, at, body) VALUES (?, ?, 1, ?, ?)", (game, player, now.isoformat(), text))
 
     def referee_messages(self, game: str, player: Optional[str] = None) -> tuple[RefereeMessage, ...]:
         """Du plus ancien au plus récent. Sans joueur : ceux de toute la partie, pour l'arbitre."""

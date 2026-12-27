@@ -889,7 +889,7 @@ class Board:
     def _do_messages_arbitre(self, desk: Desk, form):
         """Un joueur répond à l'arbitre ; il n'ouvre pas la conversation (NBL-D500)."""
         self._check(desk, form, "arbitre")
-        self._annexes.write_referee(desk.view.game, desk.view.player, form["message"], from_player=True)
+        self._annexes.answer_referee(desk.view.game, desk.view.player, form["message"])
         return "reponse", {}
 
     def _do_messages_anonyme(self, desk: Desk, form):
