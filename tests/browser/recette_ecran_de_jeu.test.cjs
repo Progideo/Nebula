@@ -296,7 +296,15 @@ test("préparer et envoyer un ordre au doigt, sur un téléphone", async t => {
   assert.ok(await page.getByRole("link", { name: "Joueurs" }).isVisible());
   assert.ok(await fits());
   assert.ok(await page.locator("nav .qui").isVisible());
+  assert.ok(await page.getByRole("button", { name: "Se déconnecter" }).isVisible());
   await page.keyboard.press("Escape");
+  // Un nom de partie long se réduit, jamais l'écran ne s'élargit, quelle que soit la largeur.
+  await page.evaluate(() => { document.querySelector(".bandeau .partie").textContent = "Une partie au nom vraiment très long"; });
+  for (const width of [320, 390, 500, 600, 800, 960]) {
+    await page.setViewportSize({ width, height: 664 });
+    assert.ok(await fits(), `${width} pixels`);
+  }
+  await page.setViewportSize(phone.viewport);
   assert.equal(await page.getByRole("link", { name: "Joueurs" }).isVisible(), false);
   await page.locator("#entete .envoyer").tap();
   await page.getByRole("button", { name: "Envoyer 1 ordre" }).tap();

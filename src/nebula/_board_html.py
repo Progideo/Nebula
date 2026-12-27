@@ -153,7 +153,8 @@ def header(desk, active: str) -> str:
              f'<p class="qui"><strong>{escape(desk.view.player)}</strong>{role}</p><p class="etat">{icon("historique")}<span>{state}</span></p>'
              f'{sign_out(home)}</div>')
     return top_bar(f"{desk.base}/carte", [link(path) for path in main], tools=[link(path) for path in tools], right=send, strip=strip,
-                   leave=f'<p class="qui replie"><strong>{escape(desk.view.player)}</strong>{role} · {escape(desk.view.game)}</p>{sign_out(home, " replie")}')
+                   leave=f'<p class="qui replie"><strong>{escape(desk.view.player)}</strong>{role} · {escape(desk.view.game)}</p>'
+                   + ("" if desk.home is None else f'<a class="rentrer" href="{desk.home}/">{icon("retour")}Mes parties</a>') + sign_out(home, " replie"))
 
 
 # ------------------------------------------------------------------------------------------- ordres préparés
